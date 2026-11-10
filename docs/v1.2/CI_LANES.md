@@ -29,7 +29,7 @@ changes `gate`'s `needs:` list, not the protection rule.
 
 ## Device lane: `.github/workflows/danaview-device.yml`
 
-Runs at 02:30 UTC and on manual dispatch. These suites depend on the runner, not only on the code:
+Runs only on manual dispatch (no scheduled runs; owner, 2026-11-10). These suites depend on the runner, not only on the code:
 the Android emulator's software GPU and encoder, AVFoundation on the iOS simulator, long soak runs.
 
 | Job | What |
@@ -70,7 +70,7 @@ A dispatch does not touch the issue unless you pass `-f report_issue=true`, whic
 
 ## The nightly issue
 
-After a scheduled run, the `report` job looks for the one open issue labelled `ci-nightly`:
+After a dispatched run with `report_issue` on, the `report` job looks for the one open issue labelled `ci-nightly`:
 
 - **When a job failed or was cancelled:** it comments on that issue with the failing jobs and the
   run link. If no such issue is open, it creates "Nightly device lane failing" and adds the label.
