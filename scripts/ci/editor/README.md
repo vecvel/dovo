@@ -16,10 +16,10 @@ CI has two lanes (docs/v1.2/CI_LANES.md): the required gate `.github/workflows/d
 | `android-unit` | ubuntu-latest | `android_unit.sh` | ENG-09 | PR, push |
 | `ios` | GitHub-hosted `macos-26` (Xcode 26.6, iOS 26.5 simulator) | `ios.sh --no-device-build --runner-tests-only` with `DANAVIEW_IOS_RUNNER_LANE=gate` (RunnerTests minus `ios_device_lane_classes.txt`) | ENG-09 | PR, push, dispatch |
 | `gate` | ubuntu-latest | (inline) fails when any job above failed; the one required check | INT-01 | PR, push, dispatch |
-| `android-emulator` (device lane) | ubuntu-latest, KVM, API 35 x86_64 (`reactivecircus/android-emulator-runner`) | `android_emulator.sh` | ENG-09 | cron 02:30 UTC, dispatch |
-| `ios-soak` (device lane) | GitHub-hosted `macos-26` | `ios.sh --no-device-build --runner-tests-only` with `DANAVIEW_IOS_RUNNER_LANE=device` | ENG-09 | cron 02:30 UTC, dispatch |
-| `ios-device` (device lane) | GitHub-hosted `macos-26` | `ios.sh --no-runner-tests` (device build, D-41 check, every integration_test suite) | ENG-09 | cron 02:30 UTC, dispatch |
-| `nightly` (device lane) | ubuntu-latest | `nightly.sh` → every `nightly.d/*.sh` | INT-01 | cron 02:30 UTC, dispatch |
+| `android-emulator` (device lane) | ubuntu-latest, KVM, API 35 x86_64 (`reactivecircus/android-emulator-runner`) | `android_emulator.sh` | ENG-09 | dispatch only |
+| `ios-soak` (device lane) | GitHub-hosted `macos-26` | `ios.sh --no-device-build --runner-tests-only` with `DANAVIEW_IOS_RUNNER_LANE=device` | ENG-09 | dispatch only |
+| `ios-device` (device lane) | GitHub-hosted `macos-26` | `ios.sh --no-runner-tests` (device build, D-41 check, every integration_test suite) | ENG-09 | dispatch only |
+| `nightly` (device lane) | ubuntu-latest | `nightly.sh` → every `nightly.d/*.sh` | INT-01 | dispatch only |
 
 Other scripts in this directory and their owners:
 
@@ -38,7 +38,7 @@ Other scripts in this directory and their owners:
 ## Triggers
 
 - **Pull requests and pushes to `main`** that touch `packages/danaview_editor*/**`, `packages/danaview_transcription/**`, `packages/danaview_whisper/**`, `test/architecture/**`, `scripts/ci/editor/**` or the workflow itself. `packages/danaview_features/**` and `docs/v1.1/editor/BUILD_PLAN.md` also trigger it, because the architecture test guards `danaview_features` (ARCH §4.2 rule 1, ARCH §1.3 Material scan) and reads the BUILD_PLAN owns lists.
-- **Nightly** (cron `30 2 * * *`): `danaview-device.yml` (the device lane), which opens or closes the `ci-nightly` issue.
+- **Device lane** (manual dispatch only, no schedule): `danaview-device.yml`, which opens or closes the `ci-nightly` issue when run with `report_issue`.
 - **Manual** (`workflow_dispatch`): either workflow; `danaview-ci.yml`'s input `device_lane` adds the device lane on any branch.
 
 The existing release workflows (`android-release.yml`, `linux-release.yml`, `windows-release.yml`) don't depend on this workflow. INT-05 adds the release dart-defines and the release-lane checks.
