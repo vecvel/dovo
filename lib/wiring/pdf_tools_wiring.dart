@@ -8,7 +8,7 @@
 // saved signatures live app-private in `<app support>/signatures` ([signatureStoreProvider],
 // excluded from backups, never in the Danaview folders); typed signatures use the OFL script fonts
 // the app already bundles ([pdfSignatureFonts]); a photo of a signature comes through the system
-// photo picker ([signaturePhotoPicker], its staged copy deleted at once). Signed copies are saved
+// photo picker or Files ([signaturePhotoPicker], its staged copy deleted at once). Signed copies are saved
 // as "<name> (signed).pdf" through the same result sink.)
 //
 // S4 wiring of the PDF page tools (BUILD_PLAN v1.2 §1A slice S4; HOM plan §8.5), composed at the
@@ -39,6 +39,7 @@ import 'package:danaview_features/src/flags.dart';
 import 'package:danaview_features/src/library/file_actions/file_actions.dart'
     show libraryFileActionsProvider, mergeIntoPdfHandlerProvider, pdfPageToolsHandlerProvider, signPdfHandlerProvider;
 import 'package:danaview_features/src/library/files/library_store_providers.dart' show libraryStoreProvider;
+import 'package:danaview_features/src/library/import/device_import.dart' show DevicePickKind;
 import 'package:danaview_features/src/library/import/import_providers.dart' show importServiceProvider, importStagingDirectoryProvider;
 import 'package:danaview_library/danaview_library.dart';
 import 'package:danaview_library_native/danaview_library_native.dart'
@@ -47,6 +48,7 @@ import 'package:danaview_pdf/danaview_pdf.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'device_pick_wiring.dart' show devicePickSources;
 import 'documents_wiring.dart' show ProviderRead, openDocumentViewer, viewerFileOfEntry, viewerFileOfLinked;
 
 /// Whether this build wires the S4 PDF tools (`DANAVIEW_FILES_HOME`, default false).
@@ -88,8 +90,12 @@ final pdfToolsSupportedProvider = FutureProvider<Set<PdfTool>>((ref) async {
 /// The app-private saved signatures (HOM-30), or null where signing isn't wired.
 final signatureStoreProvider = Provider<SignatureStore?>((ref) => null);
 
-/// The photo picker of "New signature › Import" (null hides Import); the app root overrides it.
+/// The photo picker of "New signature › Import" (null with [signatureFilePickerProvider] null
+/// hides Import); the app root overrides it.
 final signaturePhotoPickerProvider = Provider<SignaturePhotoPicker?>((ref) => null);
+
+/// The file picker of "New signature › Import" ("Browse Files"); the app root overrides it.
+final signatureFilePickerProvider = Provider<SignaturePhotoPicker?>((ref) => null);
 
 /// Typed signatures: script fonts under the SIL Open Font Licence that the app already bundles
 /// (danaview_editor_fonts, `fonts/*/OFL.txt`); nothing is downloaded.
@@ -111,28 +117,41 @@ final pdfToolsEnvironmentProvider = Provider<PdfToolsEnvironment?>((ref) {
     documents: engine.documents,
     tools: engine.tools,
     sink: LibraryPdfResultSink(imports: imports, actions: actions, staging: pdfToolsStagingIn(staging)),
-    pickMergeInputs: (context, current) => showPdfMergePicker(context, candidates: pdfMergeCandidates(store), current: current),
+    pickMergeInputs: (context, current) {
+      final device = devicePickSources(ProviderScope.containerOf(context, listen: false).read, DevicePickKind.photosAndPdfs);
+      return showPdfMergePicker(
+        context,
+        candidates: pdfMergeCandidates(store),
+        current: current,
+        pickFromPhotos: device.photos,
+        pickFromFiles: device.files,
+      );
+    },
     annotate: engine.annotate,
     signatures: ref.watch(signatureStoreProvider),
     signatureFonts: pdfSignatureFonts,
     pickSignaturePhoto: ref.watch(signaturePhotoPickerProvider),
+    pickSignatureFile: ref.watch(signatureFilePickerProvider),
   );
 });
 
 /// Picks one photo of a signature with the system photo picker (or the file picker where there is
-/// no photo picker, macOS), copied into an app-owned folder under [staging], read, and deleted
-/// again at once; null when cancelled. Nothing is logged (rule 30).
-SignaturePhotoPicker signaturePhotoPicker(String staging, {NativePickers? pickers}) => (context) async {
+/// no photo picker, macOS; always with [fromFiles]), copied into an app-owned folder under
+/// [staging], read, and deleted again at once; null when cancelled. Nothing is logged (rule 30).
+SignaturePhotoPicker signaturePhotoPicker(String staging, {NativePickers? pickers, bool fromFiles = false}) => (context) async {
       final dir = Directory('$staging${Platform.pathSeparator}signature_photo');
       await dir.create(recursive: true);
       final p = pickers ?? NativePickers();
+      Future<List<PickedItem>> files() =>
+          p.pickDocuments(allowMultiple: false, utis: const ['public.image'], mimeTypes: const ['image/*'], stagingDirectory: dir.path);
       try {
         List<PickedItem> picked;
         try {
-          picked = await p.pickPhotos(stagingDirectory: dir.path, limit: 1, filter: PhotoPickFilter.photos);
+          picked = fromFiles ? await files() : await p.pickPhotos(stagingDirectory: dir.path, limit: 1, filter: PhotoPickFilter.photos);
         } on LibraryNativeException catch (e) {
-          if (e.code != LibraryNativeErrorCode.notSupportedOnDevice) rethrow;
-          picked = await p.pickDocuments(allowMultiple: false, utis: const ['public.image'], mimeTypes: const ['image/*'], stagingDirectory: dir.path);
+          if (e.code == LibraryNativeErrorCode.cancelled) return null;
+          if (fromFiles || e.code != LibraryNativeErrorCode.notSupportedOnDevice) rethrow;
+          picked = await files();
         }
         final path = picked.isEmpty ? null : picked.first.path;
         if (path == null) return null;
@@ -254,6 +273,10 @@ List<Override> pdfToolsOverrides({required TargetPlatform platform, PdfToolsEngi
     signaturePhotoPickerProvider.overrideWith((ref) {
       final staging = ref.watch(importStagingDirectoryProvider);
       return native && staging != null ? signaturePhotoPicker(pdfToolsStagingIn(staging)) : null;
+    }),
+    signatureFilePickerProvider.overrideWith((ref) {
+      final staging = ref.watch(importStagingDirectoryProvider);
+      return native && staging != null ? signaturePhotoPicker(pdfToolsStagingIn(staging), fromFiles: true) : null;
     }),
     pdfPageToolsHandlerProvider.overrideWith((ref) {
       final tools = ref.watch(pdfToolsSupportedProvider).valueOrNull ?? const {};

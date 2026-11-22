@@ -4,12 +4,13 @@
 // already exists elsewhere in the app:
 //
 // * Photo: "Rotate and save a copy" (the photo viewer's Save rotated copy, photo_rotation.dart) and
-//   "Merge photos into a PDF" (HOM-28's images-as-pages merge). Each first picks photos from the
-//   library through HOM-28's picker sheet. "Edit photo" waits for the photo editor (S8) behind
-//   [editHubPhotoEditorEnabled].
+//   "Merge photos into a PDF" (HOM-28's images-as-pages merge). Each first picks photos through
+//   HOM-28's picker sheet: from the library, or from the device's photo library or Files (imported
+//   into the library first, device_pick_wiring.dart). "Edit photo" waits for the photo editor (S8)
+//   behind [editHubPhotoEditorEnabled].
 // * Document: Merge PDFs, Organise pages, Annotate, Sign and Compress (HOM-28…HOM-31), each shown
-//   only where the platform reports the tool and its handler is wired; each first picks library
-//   PDFs (Merge two or more).
+//   only where the platform reports the tool and its handler is wired; each first picks PDFs from
+//   the library or Files (Merge two or more).
 // * Recent: the newest video projects and PDF tool outputs mixed. The tools record no source for
 //   their outputs, so an output is a live library PDF whose name carries the tool's suffix
 //   ("(edited)", "(merged)", "(annotated)", "(signed)", "(compressed)", with or without a name
@@ -31,6 +32,7 @@ import 'package:danaview_features/src/flags.dart';
 import 'package:danaview_features/src/library/file_actions/file_actions.dart'
     show compressPdfHandlerProvider, mergeIntoPdfHandlerProvider, pdfPageToolsHandlerProvider, signPdfHandlerProvider;
 import 'package:danaview_features/src/library/files/library_store_providers.dart' show libraryRevisionProvider, libraryStoreProvider;
+import 'package:danaview_features/src/library/import/device_import.dart' show DevicePickKind;
 import 'package:danaview_features/src/library/import/import_providers.dart' show importServiceProvider;
 import 'package:danaview_features/src/library/photo_viewer/photo_rotation.dart';
 import 'package:danaview_features/src/library/photo_viewer/photo_viewer_entry.dart' show resolvePhotoViewerEntry;
@@ -42,6 +44,7 @@ import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'device_pick_wiring.dart' show devicePickSources;
 import 'documents_wiring.dart' show ProviderRead, openDocumentViewer, pdfCapabilitiesProvider, viewerFileOfEntry;
 import 'files_home_wiring.dart' show mediaItemOfEntry;
 import 'pdf_tools_wiring.dart' show pdfToolsEnvironmentProvider, pdfToolsSupportedProvider;
@@ -355,43 +358,44 @@ List<PdfMergeItem> _candidates(LibraryStore store, bool Function(FileEntry e) ke
   ];
 }
 
-Future<List<PdfMergeItem>> _pickPdfs(BuildContext context, LibraryStore store, {required String title, bool many = false}) =>
-    showPdfMergePicker(
-      context,
-      candidates: editHubPdfCandidates(store),
-      title: title,
-      searchHint: 'Search PDFs',
-      emptyTitle: 'No PDFs',
-      emptyMessage: 'Import some into Danaview first.',
-      emptyIcon: DanaviewIcons.pdf,
-      confirmLabel: many ? 'Merge' : 'Choose',
-      minPicks: many ? 2 : 1,
-      single: !many,
-    );
+Future<List<PdfMergeItem>> _pickPdfs(BuildContext context, ProviderRead read, LibraryStore store, {required String title, bool many = false}) {
+  final device = devicePickSources(read, DevicePickKind.pdfs);
+  return showPdfMergePicker(
+    context,
+    candidates: editHubPdfCandidates(store),
+    title: title,
+    searchHint: 'Search PDFs',
+    emptyTitle: 'No PDFs in Danaview yet',
+    emptyIcon: DanaviewIcons.pdf,
+    confirmLabel: many ? 'Merge' : 'Choose',
+    minPicks: many ? 2 : 1,
+    single: !many,
+    pickFromFiles: device.files,
+  );
+}
 
-Future<List<PdfMergeItem>> _pickPhotos(BuildContext context, LibraryStore store, {required String title, bool many = false}) {
-  final byId = {
-    for (final e in store.reader.allEntries())
-      if (e.kind == FileKind.photo) e.id: e
-  };
+Future<List<PdfMergeItem>> _pickPhotos(BuildContext context, ProviderRead read, LibraryStore store, {required String title, bool many = false}) {
+  final device = devicePickSources(read, DevicePickKind.photos);
   return showPdfMergePicker(
     context,
     candidates: editHubPhotoCandidates(store),
     title: title,
     searchHint: 'Search photos',
-    emptyTitle: 'No photos',
-    emptyMessage: 'Import some into Danaview first.',
+    emptyTitle: 'No photos in Danaview yet',
     emptyIcon: DanaviewIcons.photos,
     confirmLabel: many ? 'Merge' : 'Choose',
     minPicks: many ? 2 : 1,
     single: !many,
+    pickFromPhotos: device.photos,
+    pickFromFiles: device.files,
     leadingBuilder: (item) {
-      final entry = item.entryId == null ? null : byId[item.entryId];
+      // Looked up per row, so a photo just picked from the device has its thumbnail too.
+      final entry = item.entryId == null ? null : store.reader.entry(item.entryId!);
       return SizedBox.square(
         dimension: 40,
         child: DanaviewDepth.clip(
           borderRadius: DanaviewRadius.tileAll,
-          child: entry == null
+          child: entry == null || entry.kind != FileKind.photo
               ? const DanaviewIconTile(DanaviewIcons.photo, size: 40)
               : LibraryThumbnail(
                   itemId: entry.id.value,
@@ -422,12 +426,12 @@ Future<void> runEditHubDocumentTool(BuildContext context, ProviderRead read, Edi
   if (tool == EditHubDocumentTool.merge) {
     final environment = read(pdfToolsEnvironmentProvider);
     if (environment == null) return;
-    final picked = await _pickPdfs(context, store, title: tool.label, many: true);
+    final picked = await _pickPdfs(context, read, store, title: tool.label, many: true);
     if (picked.length < 2 || !context.mounted) return;
     await openPdfMerge(context, environment, picked);
     return;
   }
-  final picked = await _pickPdfs(context, store, title: 'Choose a PDF');
+  final picked = await _pickPdfs(context, read, store, title: 'Choose a PDF');
   final entry = picked.isEmpty ? null : _entryOf(store, picked.first);
   if (entry == null || !context.mounted) return;
   final path = store.paths.entryFile(entry.id, entry.displayName);
@@ -456,18 +460,18 @@ Future<void> runEditHubPhotoTool(BuildContext context, ProviderRead read, EditHu
     case EditHubPhotoTool.mergeIntoPdf:
       final environment = read(pdfToolsEnvironmentProvider);
       if (environment == null) return;
-      final picked = await _pickPhotos(context, store, title: tool.label, many: true);
+      final picked = await _pickPhotos(context, read, store, title: tool.label, many: true);
       if (picked.length < 2 || !context.mounted) return;
       await openPdfMerge(context, environment, picked);
     case EditHubPhotoTool.rotateCopy:
-      final picked = await _pickPhotos(context, store, title: 'Choose a photo');
+      final picked = await _pickPhotos(context, read, store, title: 'Choose a photo');
       final entry = picked.isEmpty ? null : _entryOf(store, picked.first);
       if (entry == null || !context.mounted) return;
       await rotateAndSaveCopy(context, read, entry);
     case EditHubPhotoTool.editPhoto:
       final edit = read(editHubEditPhotoHandlerProvider);
       if (edit == null) return;
-      final picked = await _pickPhotos(context, store, title: 'Choose a photo');
+      final picked = await _pickPhotos(context, read, store, title: 'Choose a photo');
       final entry = picked.isEmpty ? null : _entryOf(store, picked.first);
       if (entry == null || !context.mounted) return;
       await edit(context, entry);
