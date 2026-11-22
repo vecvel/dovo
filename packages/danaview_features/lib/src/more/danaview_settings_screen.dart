@@ -70,8 +70,13 @@ class DanaviewSettingsScreen extends StatelessWidget {
                 bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl,
               ),
               children: [
-                _ProfileCard(onTap: () => onNavigate(SettingsDestination.profile)),
-                const DanaviewLibrarySectionHeader('Tools settings', topSpacing: DanaviewSpacing.xl),
+                // On phones the profile lives on the More page (owner 2026-11-22); Settings shows it
+                // only where there is no More page (tablet, desktop: the gear opens Settings).
+                if (!fromMorePage) ...[
+                  ProfileCard(onTap: () => onNavigate(SettingsDestination.profile)),
+                  const DanaviewLibrarySectionHeader('Tools settings', topSpacing: DanaviewSpacing.xl),
+                ] else
+                  const DanaviewLibrarySectionHeader('Tools settings', topSpacing: 0),
                 DanaviewLibraryGroup(
                   children: [
                     if (!fromMorePage) ...[
@@ -213,8 +218,10 @@ class _ShowOnOpenState extends State<_ShowOnOpen> {
   Widget build(BuildContext context) => widget.child;
 }
 
-class _ProfileCard extends ConsumerWidget {
-  const _ProfileCard({required this.onTap});
+/// The profile card: "Set up your profile" until a name or contact is saved, then the avatar
+/// with the name and detail. On the phone's More page, and in Settings on tablet and desktop.
+class ProfileCard extends ConsumerWidget {
+  const ProfileCard({super.key, required this.onTap});
 
   final VoidCallback onTap;
 

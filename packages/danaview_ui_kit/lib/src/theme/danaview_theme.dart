@@ -61,6 +61,10 @@ abstract final class DanaviewColors {
   /// Selected tab-pill hairline: white at 12 %.
   static const Color borderBright = Color(0x1FFFFFFF);
 
+  /// A section separator that must read clearly on black (the line under the Home tab strip):
+  /// white at 20 %.
+  static const Color separator = Color(0x33FFFFFF);
+
   /// 1 px inner top highlight on cards, secondary buttons and toolbar circles: white at 6 %.
   static const Color highlight = Color(0x0FFFFFFF);
 

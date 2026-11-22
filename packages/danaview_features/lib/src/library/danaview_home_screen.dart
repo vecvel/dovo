@@ -93,14 +93,19 @@ export 'home/home_tabs.dart'
         homeProjectsShown,
         visibleHomeTabs;
 
-/// The line under the Files Home's tab strip: 0.5 pt, white at 12 % ([DanaviewColors.borderBright]).
-const Color homeTabStripSeparatorColor = DanaviewColors.borderBright;
+/// The line under the Files Home's tab strip: 1 pt, white at 20 % ([DanaviewColors.separator]), so it
+/// reads clearly on black (owner 2026-11-22).
+const Color homeTabStripSeparatorColor = DanaviewColors.separator;
+
+/// The width of [homeTabStripSeparatorColor]'s line.
+const double homeTabStripSeparatorWidth = 1;
 
 /// The content width from which the Home splits into two columns (iPad landscape, desktop).
 const double homeTwoColumnMinWidth = 1100;
 
 /// The content width from which the Home's grouped lists sit 2-up (tablets in portrait).
 const double homeTwoUpListsMinWidth = 600 - 2 * DanaviewSpacing.xl;
+
 
 /// Start screen: now playing, continue watching, recent photos, playlists, folders and documents.
 class DanaviewHomeScreen extends ConsumerStatefulWidget {
@@ -583,7 +588,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
     ];
     final layout = _overviewColumns(media, lists, width: width);
     // Every Home section (and the empty state) opens with DanaviewSpacing.xl above its header.
-    return leading ? _LeadingSpaceTrim(amount: DanaviewSpacing.xl, child: layout) : layout;
+    return leading ? _LeadingSpaceTrim.toFirstText(child: layout) : layout;
   }
 
   /// [media] and [lists] in one column, the lists 2-up, or two columns (see [_overviewLayout]).
@@ -719,7 +724,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
                 ? const <Widget>[]
                 : switch (destination) {
                     HomeDestination.playlists => [_playlistScreenSection(state.playlists)],
-                    _ => [_LeadingSpaceTrim(amount: DanaviewSpacing.xl, child: _folderSection(state.roots)!)],
+                    _ => [_LeadingSpaceTrim.toFirstText(child: _folderSection(state.roots)!)],
                   };
             return CustomScrollView(
               key: PageStorageKey('home-screen-scroll-${destination.name}'),
@@ -763,6 +768,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
                 // A clearly visible full-width line right under the tab strip on every tab, at
                 // rest and on scroll (owner request 2026-11-22); the pages start 16 pt below it.
                 separatorColor: homeTabStripSeparatorColor,
+                separatorWidth: homeTabStripSeparatorWidth,
                 topBar: LayoutBuilder(
                   builder: (context, constraints) {
                     final insets = danaviewLibraryInsets(constraints.maxWidth);
@@ -1459,15 +1465,25 @@ class _QuickActions extends StatelessWidget {
 /// is a repaint boundary whose paint bounds include the trimmed band, so a section still captures
 /// exactly as it does elsewhere.
 class _LeadingSpaceTrim extends SingleChildRenderObjectWidget {
-  const _LeadingSpaceTrim({required this.amount, required super.child});
+  const _LeadingSpaceTrim({required this.amount, required super.child}) : toText = false;
+
+  /// Trims everything above the first line of text inside [child] (a section's title), so the
+  /// title, not its header row, starts where the page's inset says. A header row is as tall as
+  /// its action and centres the title, so a fixed amount can't do this at every text scale.
+  const _LeadingSpaceTrim.toFirstText({required super.child})
+      : amount = 0,
+        toText = true;
 
   final double amount;
+  final bool toText;
 
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderLeadingSpaceTrim(amount);
+  RenderObject createRenderObject(BuildContext context) => _RenderLeadingSpaceTrim(amount)..toText = toText;
 
   @override
-  void updateRenderObject(BuildContext context, _RenderLeadingSpaceTrim renderObject) => renderObject.amount = amount;
+  void updateRenderObject(BuildContext context, _RenderLeadingSpaceTrim renderObject) => renderObject
+    ..amount = amount
+    ..toText = toText;
 }
 
 class _RenderLeadingSpaceTrim extends RenderProxyBox {
@@ -1478,6 +1494,31 @@ class _RenderLeadingSpaceTrim extends RenderProxyBox {
     if (value == _amount) return;
     _amount = value;
     markNeedsLayout();
+  }
+
+  bool _toText = false;
+  set toText(bool value) {
+    if (value == _toText) return;
+    _toText = value;
+    markNeedsLayout();
+  }
+
+  /// The top of the first paragraph below [root], relative to [root]; null when there is none.
+  static double? _firstTextTop(RenderBox root) {
+    RenderParagraph? found;
+    void visit(RenderObject node) {
+      if (found != null) return;
+      if (node is RenderParagraph) {
+        found = node;
+        return;
+      }
+      node.visitChildren(visit);
+    }
+
+    root.visitChildren(visit);
+    final paragraph = found;
+    if (paragraph == null || !paragraph.hasSize) return null;
+    return MatrixUtils.transformPoint(paragraph.getTransformTo(root), Offset.zero).dy;
   }
 
   Offset get _shift => Offset(0, -_amount);
@@ -1496,6 +1537,12 @@ class _RenderLeadingSpaceTrim extends RenderProxyBox {
     }
     child.layout(constraints.loosen().copyWith(minWidth: constraints.minWidth, maxHeight: double.infinity),
         parentUsesSize: true);
+    if (_toText) {
+      // A section header's title sits a few points inside its row; anything leading with more
+      // above its first text (the empty state's icon) keeps the plain section spacing.
+      final text = _firstTextTop(child);
+      _amount = text != null && text <= DanaviewSpacing.xl + DanaviewSpacing.lg ? text : DanaviewSpacing.xl;
+    }
     size = constraints.constrain(Size(child.size.width, _trimmed(child.size.height)));
   }
 

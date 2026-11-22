@@ -22,21 +22,25 @@ import '../../library_test_utils.dart';
 import '../filters/filters_support.dart';
 import 'home_shell_support.dart';
 
-/// The top of a section header's content (below its own padding).
+/// The top of a section header's title line: the visible start of a Home section (the header row
+/// is as tall as its 44 pt action and centres the title, so the title, not the row, is what lines
+/// up with the other tabs' first content).
 double _headerContentTop(WidgetTester tester, String title) {
-  final finder = find.byWidgetPredicate((w) => w is DanaviewSectionHeader && w.title == title);
+  final finder = find.descendant(
+    of: find.byWidgetPredicate((w) => w is DanaviewSectionHeader && w.title == title),
+    matching: find.text(title),
+  );
   expect(finder, findsOneWidget, reason: title);
-  final header = tester.widget<DanaviewSectionHeader>(finder);
-  return tester.getTopLeft(finder).dy + header.padding.resolve(TextDirection.ltr).top;
+  return tester.getTopLeft(finder).dy;
 }
 
-/// The full-width 0.5 pt line right under the tab strip (owner request 2026-11-22).
+/// The full-width 1 pt line right under the tab strip (owner request 2026-11-22).
 void _expectSeparator(WidgetTester tester, Rect strip, String reason) {
   final box = find.ancestor(of: find.byKey(const ValueKey('home-files-top-bar')), matching: find.byType(DecoratedBox)).first;
   final side = ((tester.widget<DecoratedBox>(box).decoration as BoxDecoration).border! as Border).bottom;
   expect(side.color, homeTabStripSeparatorColor, reason: reason);
-  expect(side.color, DanaviewColors.borderBright, reason: reason);
-  expect(side.width, DanaviewBorders.width, reason: reason);
+  expect(side.color, DanaviewColors.separator, reason: reason);
+  expect(side.width, homeTabStripSeparatorWidth, reason: reason);
   final rect = tester.getRect(box);
   final view = tester.view.physicalSize / tester.view.devicePixelRatio;
   expect(rect.left, 0, reason: reason);
