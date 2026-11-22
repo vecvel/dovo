@@ -72,7 +72,7 @@ import 'package:danaview_pdf/danaview_pdf.dart'
 import 'package:danaview_platform/danaview_platform.dart' show IncomingMediaBridge;
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'pdf_tools_wiring.dart' show pdfToolsOverrides, withPdfTools;

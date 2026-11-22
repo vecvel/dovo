@@ -6,7 +6,7 @@
 // the selected range) and "Select all on this lane" (only that track's cues), the start state,
 // the locked state, the current-cue highlight, and the matrix (no overflow, owner UI rules).
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';

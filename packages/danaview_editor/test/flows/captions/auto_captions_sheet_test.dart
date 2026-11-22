@@ -7,7 +7,7 @@
 // native name and code; semantics of the progress and of disabled tiers; Hide keeps the job
 // running; no Material chrome.
 
-import 'package:flutter/material.dart'
+import 'package:material_ui/material_ui.dart'
     show AlertDialog, CircularProgressIndicator, LinearProgressIndicator, ListTile, Scaffold, Slider, SnackBar, Switch;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';

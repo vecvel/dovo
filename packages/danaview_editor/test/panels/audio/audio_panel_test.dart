@@ -6,7 +6,7 @@
 // "original" lane and moves the panel to it, the extracted video's note, the header reset, the
 // fades focus, locked lanes and the surface matrix.
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/app/strings/audio_strings.dart';

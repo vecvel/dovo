@@ -17,7 +17,7 @@
 // * Rebuilds: only when the editor state the predicates read changes (phase, selection, tool,
 //   inspector, project, modes, history, media), never per playback frame.
 
-import 'package:flutter/material.dart' show Theme;
+import 'package:material_ui/material_ui.dart' show Theme;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart' show EditProject, ProjectId;

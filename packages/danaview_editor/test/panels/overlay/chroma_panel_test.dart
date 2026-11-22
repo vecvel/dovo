@@ -19,6 +19,7 @@ import 'package:danaview_editor_engine_api/danaview_editor_engine_api.dart' show
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import 'overlay_rig.dart';
+import '../../support/tooltip_finder.dart';
 
 Future<OverlayRig> _pumpChroma(
   WidgetTester tester, {
@@ -108,12 +109,12 @@ void main() {
 
     testWidgets('the header reset restores the defaults as one entry', (tester) async {
       final rig = await _pumpChroma(tester, chroma: const ChromaKey(enabled: true, color: ChromaCommands.blue, similarity: 0.7));
-      await tester.tap(find.descendant(of: find.byType(InspectorHeader), matching: find.byTooltip('Reset')));
+      await tester.tap(find.descendant(of: find.byType(InspectorHeader), matching: find.tooltip('Reset')));
       await tester.pump();
       await tester.pump();
       expect(rig.chroma(Ov.p1), ChromaKey.off);
       expect(rig.undoLabel, 'Reset chroma key');
-      expect(find.descendant(of: find.byType(InspectorHeader), matching: find.byTooltip('Reset')), findsNothing);
+      expect(find.descendant(of: find.byType(InspectorHeader), matching: find.tooltip('Reset')), findsNothing);
     });
   });
 

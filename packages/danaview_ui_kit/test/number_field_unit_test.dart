@@ -3,7 +3,7 @@
 // ("3.( s"). The unit now takes its own width (at most a third of the box) and the value gets
 // the rest.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 

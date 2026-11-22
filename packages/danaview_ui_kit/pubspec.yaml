@@ -12,6 +12,8 @@ dependencies:
     sdk: flutter
   danaview_domain:
     path: ../danaview_domain
+  material_ui: ^1.11.1
+  cupertino_ui: ^1.1.7
 
 dev_dependencies:
   flutter_test:

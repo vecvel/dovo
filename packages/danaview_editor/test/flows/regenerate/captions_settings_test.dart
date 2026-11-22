@@ -5,7 +5,7 @@
 // blocked while a job runs (in the section and in the storage row), the default layout preference,
 // the storage usage and its updates.
 
-import 'package:flutter/material.dart' show Scaffold;
+import 'package:material_ui/material_ui.dart' show Scaffold;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/app/editor_prefs.dart';

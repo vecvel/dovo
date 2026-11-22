@@ -15,7 +15,7 @@ import 'package:danaview_features/src/library/badges/media_badge_overlay.dart';
 import 'package:danaview_features/src/library/badges/media_badges.dart';
 import 'package:danaview_library/danaview_library.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 

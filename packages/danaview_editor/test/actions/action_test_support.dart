@@ -4,7 +4,7 @@
 // every action, platform key sending (⌘ is Command on Apple platforms and Ctrl elsewhere), and a
 // harness that mounts `EditorShortcuts` with a focusable tool tile and a text field.
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

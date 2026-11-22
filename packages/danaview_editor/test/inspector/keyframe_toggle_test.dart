@@ -3,7 +3,7 @@
 // KeyframeToggle (ux.md §9.4): the three states, notification only on change, the ‹ › jumps, and
 // the connected toggle adding and removing keys at the playhead through the editor.
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/editor/inspector/keyframe_toggle.dart';
@@ -13,6 +13,7 @@ import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import '../support/support.dart';
 import 'inspector_rig.dart';
+import '../support/tooltip_finder.dart';
 
 /// Frame-grid times on 30 fps.
 TimeUs f(int frames) => FrameRate.fps30.timeOfFrame(frames);
@@ -109,7 +110,7 @@ void main() {
         ));
         final diamond = tester.widget<Icon>(find.byIcon(icon));
         expect(diamond.color, color);
-        expect(find.byTooltip(tooltip), findsOneWidget);
+        expect(find.tooltip(tooltip), findsOneWidget);
         await tester.tap(find.byIcon(icon));
         expect(taps, 1);
         // ‹ › only when the property has keys.
@@ -125,7 +126,7 @@ void main() {
       ));
       await tester.tap(find.byIcon(Icons.diamond_outlined));
       expect(taps, 0);
-      expect(find.byTooltip(KeyframeToggleStrings.outside), findsOneWidget);
+      expect(find.tooltip(KeyframeToggleStrings.outside), findsOneWidget);
     });
   });
 

@@ -14,7 +14,7 @@
 // * The top-level tool sets itself (`EditorController.setTool`) before invoking the action; the
 //   binding only opens the inspector route.
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:danaview_editor_core/model.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';

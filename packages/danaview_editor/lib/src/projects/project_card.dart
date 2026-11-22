@@ -11,7 +11,7 @@ import 'dart:io' show File;
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/widgets.dart';
 import 'package:danaview_editor_core/model.dart' as core show AspectRatio;

@@ -4,7 +4,7 @@
 // the screen, a truncated button label and a known defect; the surface filter; and the real fonts
 // are loaded (Figtree measures narrower than the test font's 1 em squares).
 
-import 'package:flutter/material.dart' show Scaffold;
+import 'package:material_ui/material_ui.dart' show Scaffold;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';

@@ -5,7 +5,7 @@
 // under the finger), fullscreen enter/exit keeping the playback state, wakelock, surface loss and
 // resume, letterboxing, and no overflow on the surface matrix.
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

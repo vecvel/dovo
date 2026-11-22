@@ -15,7 +15,7 @@
 // (`InspectorHeaderActionsPublisher` writes them into the host's `InspectorHeaderSlot` after the
 // frame and clears them when the panel goes away.)
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';

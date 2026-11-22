@@ -15,7 +15,7 @@ import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/widgets.dart';
 // Icons only (rule 31 bans Material chrome widgets, not the icon font).
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 
 import '../viewer/pdf_viewer_panels.dart' show PdfThumbnailLoader;
 import 'pdf_organiser_model.dart';

@@ -5,7 +5,7 @@
 // chrome (and passes kit components and content text), the matrix matches ARCH §17.9, and the fake
 // repository behaves like the store contract.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/editor/contracts/content_text.dart';
 import 'package:danaview_editor/danaview_editor.dart';

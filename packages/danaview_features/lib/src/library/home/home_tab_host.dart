@@ -1,13 +1,16 @@
 // OWNER: HOM-05
+// EXTENDED: Home four tabs (the filter's "Show: All" view is a page of the host beside the tabs)
 //
 // The tab host under the Home's tab strip (ARCH v1.2 V2-101): shows one tab at a time and keeps
 // every visited tab alive, so scroll positions and tab-local state survive tab switches (HOM-10's
 // "scroll position restored"). Tabs are built only on first visit, so an unvisited Photos grid
-// costs nothing. Hidden tabs neither tick, paint, take pointers, focus nor semantics.
+// costs nothing. Hidden tabs neither tick, paint, take pointers, focus nor semantics. The
+// filter's "Show: All" view (every file) is one more page, kept alive the same way and shown in
+// place of the selected tab while [HomeTabHost.showAll] is set.
 // The neutral panes for tabs whose bodies have not been supplied yet live here too.
 
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../library_widgets.dart';
 import 'home_tabs.dart';
@@ -15,10 +18,21 @@ import 'home_tabs.dart';
 /// The key of the page of [tab] in the host.
 ValueKey<String> homeTabPageKey(HomeTab tab) => ValueKey('home-tab-page-${tab.name}');
 
+/// The key of the filter's "Show: All" page (every file) in the host.
+const ValueKey<String> homeAllPageKey = ValueKey('home-all-page');
+
 /// Shows [selected]'s page and keeps the pages of earlier visits alive.
 class HomeTabHost extends StatefulWidget {
-  /// A host of [tabs]; [pageBuilder] builds a tab's page on its first visit.
-  const HomeTabHost({super.key, required this.tabs, required this.selected, required this.pageBuilder});
+  /// A host of [tabs]; [pageBuilder] builds a tab's page on its first visit, [allPageBuilder] the
+  /// "Show: All" page on the first time [showAll] is set.
+  const HomeTabHost({
+    super.key,
+    required this.tabs,
+    required this.selected,
+    required this.pageBuilder,
+    this.showAll = false,
+    this.allPageBuilder,
+  });
 
   /// The visible tabs.
   final List<HomeTab> tabs;
@@ -29,20 +43,34 @@ class HomeTabHost extends StatefulWidget {
   /// Builds the page of a tab.
   final Widget Function(BuildContext context, HomeTab tab) pageBuilder;
 
+  /// Shows the "Show: All" page instead of [selected] (needs [allPageBuilder]).
+  final bool showAll;
+
+  /// Builds the "Show: All" page.
+  final WidgetBuilder? allPageBuilder;
+
   @override
   State<HomeTabHost> createState() => _HomeTabHostState();
 }
 
 class _HomeTabHostState extends State<HomeTabHost> {
-  final Set<HomeTab> _visited = {};
+  /// The visited tabs in visit order: a page never moves once built, so a tab visited later (one
+  /// left of it in the strip) never re-attaches it and its scroll position stays.
+  final List<HomeTab> _visited = [];
+  bool _allVisited = false;
 
   @override
   Widget build(BuildContext context) {
-    _visited
-      ..removeWhere((tab) => !widget.tabs.contains(tab))
-      ..add(widget.selected);
-    final alive = [for (final tab in widget.tabs) if (_visited.contains(tab)) tab];
-    final index = alive.indexOf(widget.selected);
+    final allBuilder = widget.allPageBuilder;
+    final showAll = widget.showAll && allBuilder != null;
+    _visited.removeWhere((tab) => !widget.tabs.contains(tab));
+    if (showAll) {
+      _allVisited = true;
+    } else if (!_visited.contains(widget.selected)) {
+      _visited.add(widget.selected);
+    }
+    final alive = List<HomeTab>.of(_visited);
+    final index = showAll ? alive.length : alive.indexOf(widget.selected);
     return IndexedStack(
       index: index < 0 ? null : index,
       sizing: StackFit.expand,
@@ -51,9 +79,14 @@ class _HomeTabHostState extends State<HomeTabHost> {
           KeyedSubtree(
             key: homeTabPageKey(tab),
             child: _HiddenUnless(
-              visible: tab == widget.selected,
+              visible: !showAll && tab == widget.selected,
               child: Builder(builder: (context) => widget.pageBuilder(context, tab)),
             ),
+          ),
+        if (_allVisited && allBuilder != null)
+          KeyedSubtree(
+            key: homeAllPageKey,
+            child: _HiddenUnless(visible: showAll, child: Builder(builder: allBuilder)),
           ),
       ],
     );
@@ -78,13 +111,14 @@ class _HiddenUnless extends StatelessWidget {
   }
 }
 
-/// The pane of a library tab whose body hasn't been supplied (the app wires it per release slice).
+/// The pane of a library tab (or of the "Show: All" view) whose body hasn't been supplied (the
+/// app wires it per release slice).
 class HomeEmptyTabPane extends StatelessWidget {
-  /// The empty pane of [tab].
+  /// The empty pane of [tab]; null is the "Show: All" view.
   const HomeEmptyTabPane({super.key, required this.tab, required this.padding});
 
-  /// The tab.
-  final HomeTab tab;
+  /// The tab, or null for the "Show: All" view.
+  final HomeTab? tab;
 
   /// Gutters and bottom inset.
   final EdgeInsets padding;
@@ -99,7 +133,6 @@ class HomeEmptyTabPane extends StatelessWidget {
             HomeTab.photos => Icons.photo_library_outlined,
             HomeTab.videos => Icons.video_library_outlined,
             HomeTab.documents => Icons.description_outlined,
-            HomeTab.folders => Icons.folder_outlined,
             _ => Icons.grid_view_rounded,
           },
           title: 'Nothing here yet',

@@ -5,7 +5,7 @@
 // free-space refusal (nothing copied) and retry, unsupported files with platform copy, the
 // iOS-only Photos hint, back while importing cancels, a failing job, and the surface matrix.
 
-import 'package:flutter/material.dart' show Icons, Scaffold;
+import 'package:material_ui/material_ui.dart' show Icons, Scaffold;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/editor/flows/import_media_sheet.dart';
@@ -17,6 +17,7 @@ import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import '../../support/support.dart';
 import 'import_fakes.dart';
+import '../../support/tooltip_finder.dart';
 
 const _mb = 1024 * 1024;
 
@@ -195,7 +196,7 @@ void main() {
       final copy = CopyStep();
       final pool = ScriptedPool()..steps['big.mov'] = copy;
       final opened = await _open(tester, h, [pickOf('big.mov'), pickOf('next.mp4')], sessionImportJob(pool: pool, session: _session()));
-      await tester.tap(find.byTooltip('Close'));
+      await tester.tap(find.tooltip('Close'));
       await _settle(tester);
       expect(find.byKey(const ValueKey('import-media-sheet')), findsOneWidget, reason: 'the sheet stays to show the outcome');
       expect(find.text('Import cancelled'), findsOneWidget);

@@ -165,7 +165,7 @@ void main() {
       final r = await importer.handle(IncomingBatch(
         batchId: 't$i',
         action: IncomingAction.send,
-        items: [IncomingItem(uri: 'content://test/$name', displayName: name, mimeType: 'text/plain')],
+        items: [const IncomingItem(uri: 'content://test/$name', displayName: name, mimeType: 'text/plain')],
       ));
       expect(r!.imported, hasLength(1));
       names.add(r.imported.single.displayName);

@@ -10,7 +10,7 @@
 // Checks: [expectNoOverflow] (`takeException() == null`), [expectInside] (inside the screen) and
 // [fitsFully]/[expectFitsFully] (inside the screen and no text truncated by its line limit).
 
-import 'package:flutter/material.dart' show MaterialApp;
+import 'package:material_ui/material_ui.dart' show MaterialApp;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';

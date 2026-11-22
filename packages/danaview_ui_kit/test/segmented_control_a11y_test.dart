@@ -3,7 +3,7 @@
 // FIX-KIT-1 (QA-08): DanaviewSegmentedControl segments are full-height tap targets (44 px on
 // touch) and read their label once, while the control looks the same (3 px inset indicator).
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';

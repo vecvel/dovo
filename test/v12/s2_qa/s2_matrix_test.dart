@@ -25,7 +25,7 @@ import 'package:danaview_features/danaview_features.dart';
 import 'package:danaview_features/src/flags.dart';
 import 'package:danaview_library/danaview_library.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart' show EventChannel;
 import 'package:flutter_test/flutter_test.dart';
@@ -33,6 +33,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../library_test_utils.dart';
 import '../filters/filters_support.dart';
+import '../../tooltip_finder.dart';
 
 const String _longPhoto = 'A very long holiday photo name from the summer trip to the coast in 2026.jpg';
 const String _longVideo = 'Interview with the whole family recorded on a long winter evening.mp4';
@@ -76,6 +77,13 @@ final class _App {
     await tester.ensureVisible(find.byKey(homeTabKey(tab)));
     await tester.pump();
     await tester.tap(find.byKey(homeTabKey(tab)));
+    await pumpFrames(tester, count: 8);
+  }
+
+  /// Picks "Show: All" in the filter menu: every file, in the All grid (the earlier All tab).
+  Future<void> showAll() async {
+    await tapKey('home-filter');
+    await tester.tap(find.text('All').hitTestable().last);
     await pumpFrames(tester, count: 8);
   }
 
@@ -150,12 +158,12 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
   await app.back();
   await app.back();
 
-  await app.tab(HomeTab.all);
+  await app.showAll();
   await check('All');
   final row = find.byKey(ValueKey('library-entry-${s.doc.id.value}'));
   await tester.ensureVisible(row);
   await tester.pump();
-  await tester.tap(find.descendant(of: row, matching: find.byTooltip('More')));
+  await tester.tap(find.descendant(of: row, matching: find.tooltip('More')));
   await pumpFrames(tester);
   await check('All row menu');
   // Since S3 a document row's tap opens its viewer; the file menu is the row menu's
@@ -188,7 +196,18 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
   await app.back();
   await app.tapKey('photo-viewer-close');
 
-  await app.tab(HomeTab.folders);
+  // The Folders screen, from the Home tab's Folders section (See all) or, without linked folders,
+  // a folder request (the favourite or search hit path).
+  await app.tab(HomeTab.home);
+  final seeAll = find.byKey(const ValueKey('home-folders-see-all'));
+  if (seeAll.evaluate().isNotEmpty) {
+    await app.tapKey('home-folders-see-all');
+  } else {
+    const HomeDestinationRequestNotification(HomeDestination.folders)
+        .dispatch(tester.element(find.byKey(const ValueKey('home-tab-strip'))));
+    await pumpFrames(tester, count: 8);
+  }
+  expect(find.byKey(homeDestinationScreenKey(HomeDestination.folders)), findsOneWidget);
   await check('Folders root');
   await app.tapKey('danaview-folder-${s.trips.value}');
   await app.tapKey('danaview-folder-${s.nested.value}');

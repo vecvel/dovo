@@ -8,7 +8,7 @@ import 'dart:async';
 import 'dart:io' show Directory, FileSystemEntity, FileSystemEntityType, Platform;
 
 import 'package:flutter/widgets.dart';
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_domain/danaview_domain.dart';
 import 'package:danaview_library/danaview_library.dart';

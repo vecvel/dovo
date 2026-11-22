@@ -5,7 +5,7 @@
 // from the user choosing "Run on open network" here, or from that remembered answer (which the
 // user can also give or withdraw in Settings › Privacy). The wording names no provider (D-ST5).
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 

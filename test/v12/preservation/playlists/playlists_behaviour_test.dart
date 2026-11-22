@@ -2,9 +2,11 @@
 //
 // BUILD_PLAN HOM-07 (FILES_MEDIA_HOME_PLAN P-4, P-6; ARCH v1.2 V2-32): the 1.1 Playlists section,
 // the playlist screen, the add-to-playlist sheet and the queue they feed behave exactly as in 1.1
-// with DANAVIEW_FILES_HOME off, in the `Home` tab with it on and in the `Playlists` tab with it on.
-// The transcript test replays one script of playlist actions in every host and requires the same
-// result (same callbacks, same queue, same library), and pins the 1.1 values themselves.
+// with DANAVIEW_FILES_HOME off and, with it on, on the Playlists screen (the Videos tab's See all,
+// DESIGN_SYSTEM §10.4) and in the `Home` tab (Continue watching's add-to-playlist sheet). The
+// transcript test replays one script of playlist actions in every host with a Playlists section
+// and requires the same result (same callbacks, same queue, same library), and pins the 1.1
+// values themselves.
 
 import 'dart:io';
 
@@ -12,12 +14,13 @@ import 'package:danaview_domain/danaview_domain.dart';
 import 'package:danaview_features/danaview_features.dart' show HomeMediaCard;
 import 'package:danaview_features/src/library/library_widgets.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
-import 'package:flutter/material.dart' hide RepeatMode;
+import 'package:material_ui/material_ui.dart' hide RepeatMode;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../library_test_utils.dart';
 import '../../home_shell/home_shell_support.dart' show homeShellSurfaces;
 import 'playlists_support.dart';
+import '../../../tooltip_finder.dart';
 
 Future<void> _enterName(WidgetTester tester, String name, String confirm) async {
   await tester.enterText(find.byType(EditableText), name);
@@ -98,10 +101,8 @@ void main() {
 
   testWidgets('one script of playlist actions gives the 1.1 result in every host', (tester) async {
     final off = await _runScript(tester, tree, PlaylistsHost.flagOff);
-    final homeTab = await _runScript(tester, tree, PlaylistsHost.homeTab);
-    final playlistsTab = await _runScript(tester, tree, PlaylistsHost.playlistsTab);
-    expect(homeTab, off, reason: 'Home tab differs from flag off');
-    expect(playlistsTab, off, reason: 'Playlists tab differs from flag off');
+    final screen = await _runScript(tester, tree, PlaylistsHost.playlistsScreen);
+    expect(screen, off, reason: 'Playlists screen differs from flag off');
 
     // And the 1.1 values themselves.
     List<Object?> step(String name) => off.cast<List<Object?>>().firstWhere((e) => e.first == name);
@@ -124,9 +125,10 @@ void main() {
 
   group('overflow matrix 280-1280 px x 0.85-1.35', () {
     for (final surface in homeShellSurfaces) {
-      testWidgets('Playlists tab and playlist screen at $surface', (tester) async {
-        var env = await pumpPlaylistsHome(tester, host: PlaylistsHost.playlistsTab, tree: tree, surface: surface);
-        await scrollToInHost(tester, PlaylistsHost.playlistsTab, inHost(PlaylistsHost.playlistsTab, find.text('Empty')));
+      testWidgets('Playlists screen and playlist screen at $surface', (tester) async {
+        var env = await pumpPlaylistsHome(tester, host: PlaylistsHost.playlistsScreen, tree: tree, surface: surface);
+        await scrollToInHost(
+            tester, PlaylistsHost.playlistsScreen, inHost(PlaylistsHost.playlistsScreen, find.text('Empty')));
         expect(tester.takeException(), isNull);
         await finishHome(tester, env);
         env = await pumpPlaylistScreen(tester, filesHome: true, tree: tree, surface: surface, name: longPlaylistName);
@@ -138,7 +140,7 @@ void main() {
     }
   });
 
-  for (final host in PlaylistsHost.values) {
+  for (final host in PlaylistsHost.withSection) {
     group(host.label, () {
       testWidgets('P-4: rows in creation order with counts; empty and single disable Play/Shuffle', (tester) async {
         final calls = PlaylistCalls();
@@ -182,7 +184,7 @@ void main() {
       testWidgets('P-4: with no playlists the empty state creates the first one', (tester) async {
         final calls = PlaylistCalls();
         final env = await pumpPlaylistsHome(tester, host: host, tree: tree, calls: calls, seed: false);
-        if (host == PlaylistsHost.playlistsTab) {
+        if (host == PlaylistsHost.playlistsScreen) {
           await scrollToInHost(tester, host, playlistsEmpty(host));
           expect(
               find.descendant(of: playlistsEmpty(host), matching: find.text('Collect videos and links to play them in order.')),
@@ -194,7 +196,7 @@ void main() {
           // the top bar's Import (+) menu.
           expect(inHost(host, find.text('No playlists yet')), findsNothing);
           expect(inHost(host, find.text('Playlists')), findsNothing);
-          await tester.tap(find.byTooltip('Import'));
+          await tester.tap(find.tooltip('Import'));
           await pumpFrames(tester);
           await tester.tap(find.text('New playlist').last);
         }
@@ -272,7 +274,7 @@ void main() {
           host,
           find.descendant(
             of: find.ancestor(of: find.text('Day 1 - Leaving Town.mp4'), matching: find.byType(HomeMediaCard)).first,
-            matching: find.byTooltip('More'),
+            matching: find.tooltip('More'),
           ),
         );
         await tester.ensureVisible(menu);
@@ -346,7 +348,7 @@ void main() {
         expect(queueOf(tester).items.toSet(), trip.toSet());
         expect(queueOf(tester).unShuffledItems, trip);
 
-        await tester.tap(find.byTooltip('More').at(2));
+        await tester.tap(find.tooltip('More').at(2));
         await pumpFrames(tester);
         await tester.tap(find.text('Play from here'));
         await pumpFrames(tester);
@@ -394,14 +396,14 @@ void main() {
       testWidgets('P-4: Remove from playlist, rename and delete from the options menu', (tester) async {
         final calls = PlaylistCalls();
         final env = await pumpPlaylistScreen(tester, filesHome: on, tree: tree, calls: calls);
-        await tester.tap(find.byTooltip('More').at(1));
+        await tester.tap(find.tooltip('More').at(1));
         await pumpFrames(tester);
         await tester.tap(find.text('Remove from playlist'));
         await pumpFrames(tester);
         expect(env.library.getPlaylist('Road Trip'), [trip[0], trip[2], trip[3]]);
         expect(find.text('Playlist · 3 videos'), findsOneWidget);
 
-        await tester.tap(find.byTooltip('Playlist options'));
+        await tester.tap(find.tooltip('Playlist options'));
         await pumpFrames(tester);
         await tester.tap(find.text('Rename'));
         await pumpFrames(tester);
@@ -410,7 +412,7 @@ void main() {
         expect(find.text('Coast'), findsOneWidget);
         expect(env.library.getPlaylist('Coast'), [trip[0], trip[2], trip[3]]);
 
-        await tester.tap(find.byTooltip('Playlist options'));
+        await tester.tap(find.tooltip('Playlist options'));
         await pumpFrames(tester);
         await tester.tap(find.text('Delete playlist'));
         await pumpFrames(tester);
@@ -456,7 +458,7 @@ void main() {
           await pumpFrames(tester, count: 2);
         }
 
-        await tester.tap(find.byTooltip('More').at(2));
+        await tester.tap(find.tooltip('More').at(2));
         await pumpFrames(tester);
         await tester.tap(find.text('Play from here'));
         await pumpFrames(tester);

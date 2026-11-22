@@ -6,7 +6,7 @@
 // ←/→ step frames instead of moving focus); inside a text field Space and the arrows edit text and
 // ⌘S still saves; the focus guard; key repeat; disabled actions swallow the key without running.
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';

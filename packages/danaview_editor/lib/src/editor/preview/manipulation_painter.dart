@@ -22,7 +22,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter/painting.dart';
 import 'package:flutter/rendering.dart' show CustomPainter;
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart' show IconData;
 import 'package:danaview_editor_core/eval.dart' show ItemBox, Offset2;
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';

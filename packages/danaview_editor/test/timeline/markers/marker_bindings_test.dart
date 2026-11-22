@@ -5,7 +5,7 @@
 // key, the transport bar's button), editMarker (list or the selected marker's editor, enablement),
 // deleteMarker (the selected marker, one entry, Delete key) and the wiring contract.
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
