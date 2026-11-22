@@ -35,6 +35,7 @@ dependencies:
     path: ../danaview_documents
   danaview_search:
     path: ../danaview_search
+  material_ui: ^1.11.1
 
 dev_dependencies:
   flutter_test:

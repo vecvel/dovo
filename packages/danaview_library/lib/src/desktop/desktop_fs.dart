@@ -125,7 +125,7 @@ final class IoDesktopFs implements DesktopFs {
     try {
       final type = await FileSystemEntity.type(path, followLinks: false);
       if (type == FileSystemEntityType.notFound) return null;
-      if (type != FileSystemEntityType.link) return stat(path);
+      if (type != FileSystemEntityType.link) return await stat(path);
       final s = await Link(path).stat();
       return DesktopStat(type: DesktopEntryType.link, modified: s.modified, size: s.size);
     } on FileSystemException {

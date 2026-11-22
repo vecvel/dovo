@@ -261,7 +261,7 @@ Future<SignatureBitmap?> _render(Size size, double scale, void Function(Canvas c
   final image = await picture.toImage(w, h);
   picture.dispose();
   try {
-    return cropToInkInBackground(await bitmapOf(image));
+    return await cropToInkInBackground(await bitmapOf(image));
   } finally {
     image.dispose();
   }
