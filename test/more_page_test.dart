@@ -3,8 +3,9 @@
 // each tab's state; the roots have a large title and no back button. Screens opened from More are
 // pushed with a back button that returns to More. More lists Profile, Tools, App and About (no
 // Privacy or Saved signatures rows: Settings has them). Settings opened from More shows only
-// settings; tablets keep the top bar's gear opening the full Settings, whose sections read
-// "Tools settings" and "Privacy settings". No overflow at 280 and 375 px with text scale 1.35.
+// settings (Data usage is a tool on More, Settings' editor section reads "Editor settings");
+// tablets keep the top bar's gear opening the full Settings, whose sections read "Tools",
+// "Editor settings" and "Privacy settings". No overflow at 280 and 375 px with text scale 1.35.
 
 import 'package:danaview/app.dart';
 import 'package:danaview/router/app_router.dart';
@@ -127,7 +128,7 @@ void main() {
     ];
     expect([...groups]..sort(), groups);
     expect(find.descendant(of: _row(MoreRowKeys.profile), matching: find.text('Set up your profile')), findsOneWidget);
-    expect(titles('tools'), ['Speed test', 'Media info', 'Stream check', 'Storage']);
+    expect(titles('tools'), ['Speed test', 'Stream check', 'Data usage', 'Media info', 'Storage']);
     expect(titles('app'), ['Settings']);
     expect(titles('about'), ['Help and feedback', 'Licences', 'About Danaview']);
     // Privacy and Saved signatures moved to Settings.
@@ -196,6 +197,7 @@ void main() {
     (MoreRowKeys.speedTest, '/settings/speed-test', () => find.byType(DanaviewSpeedTestScreen)),
     (MoreRowKeys.mediaInfo, '/settings/media-info', () => find.byType(DanaviewMediaInfoScreen)),
     (MoreRowKeys.streamCheck, '/settings/stream-check', () => find.byType(DanaviewStreamCheckScreen)),
+    (MoreRowKeys.dataUsage, '/settings/data-usage', () => find.byType(DanaviewDataUsageScreen)),
     (MoreRowKeys.storage, '/settings/storage', () => find.byType(DanaviewStorageScreen)),
     (MoreRowKeys.settings, '/settings?from=more', () => find.byType(DanaviewSettingsScreen)),
     (MoreRowKeys.help, '/settings/about', () => find.byType(DanaviewAboutScreen)),
@@ -218,11 +220,13 @@ void main() {
         final settings = tester.widget<DanaviewSettingsScreen>(find.byType(DanaviewSettingsScreen));
         expect(settings.fromMorePage, isTrue);
         // Only settings: the More page's tools and about pages are left out.
-        for (final title in ['Speed test', 'Stream check', 'Media info', 'Storage & history', 'About Danaview']) {
+        for (final title in ['Speed test', 'Stream check', 'Data usage', 'Media info', 'Storage & history', 'About Danaview']) {
           expect(find.text(title), findsNothing, reason: title);
         }
-        expect(find.text('Data usage'), findsOneWidget);
-        expect(find.text('Tools settings'), findsOneWidget);
+        expect(find.text('Tools'), findsNothing);
+        expect(find.text('Tools settings'), findsNothing);
+        // The editors' settings section shows when the app has an editor.
+        expect(find.text('Editor settings'), settings.onOpenEditorSettings == null ? findsNothing : findsOneWidget);
       }
       final back = find.descendant(of: screen(), matching: _back);
       expect(back, findsOneWidget, reason: '$key');
@@ -247,8 +251,10 @@ void main() {
     expect(settings.fromMorePage, isFalse);
     expect(find.text('Speed test'), findsOneWidget);
     // The section labels.
-    expect(find.text('Tools settings'), findsOneWidget);
-    expect(find.text('Tools'), findsNothing);
+    expect(find.text('Tools'), findsOneWidget);
+    expect(find.text('Data usage'), findsOneWidget);
+    expect(find.text('Editor settings'), settings.onOpenEditorSettings == null ? findsNothing : findsOneWidget);
+    expect(find.text('Tools settings'), findsNothing);
     await tester.scrollUntilVisible(find.text('Privacy settings'), 200);
     expect(find.text('Privacy settings'), findsOneWidget);
     expect(find.text('Privacy'), findsNothing);

@@ -92,7 +92,9 @@ class _VideosTabState extends ConsumerState<VideosTab> {
             ),
             if (videos.length > 0)
               SliverPadding(
-                padding: side.copyWith(top: DanaviewSpacing.xs),
+                // No header above the grid: its first row starts at the page's top inset, as on
+                // the Photos and Documents tabs.
+                padding: side,
                 sliver: homeSliverCardGrid(
                   key: ValueKey('videos-grid-${options.sort.name}'),
                   columns: columns,

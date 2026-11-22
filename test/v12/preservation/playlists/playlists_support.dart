@@ -31,10 +31,10 @@ enum PlaylistsHost {
   flagOff('flag off'),
 
   /// DANAVIEW_FILES_HOME on: the `Home` tab (Overview): Continue watching and its add-to-playlist
-  /// sheet; no Playlists section (DESIGN_SYSTEM §10.3).
+  /// sheet, and the Playlists row of cards (not the 1.1 section).
   homeTab('flag on (Home tab)'),
 
-  /// DANAVIEW_FILES_HOME on: the Playlists screen, opened by the Videos tab's See all.
+  /// DANAVIEW_FILES_HOME on: the Playlists screen, opened by the Home Playlists row's See all.
   playlistsScreen('flag on (Playlists screen)');
 
   const PlaylistsHost(this.label);
@@ -150,8 +150,9 @@ Future<LibraryTestEnv> pumpPlaylistsHome(
 /// The Playlists screen.
 final Finder playlistsScreen = find.byKey(homeDestinationScreenKey(HomeDestination.playlists));
 
-/// Opens the Playlists screen the way a user does: the Videos tab, then the Playlists row's See
-/// all. Without playlists the row is hidden, so the screen is requested the same way See all does.
+/// Opens the Playlists screen: the Playlists row's See all where the Videos tab shows one, else
+/// (the Videos tab shows just the videos since 2026-11-22, and without playlists the row is
+/// hidden) the screen is requested the same way See all does.
 Future<void> openPlaylistsScreen(WidgetTester tester) async {
   await tapHomeTab(tester, HomeTab.videos);
   final seeAll = find.byKey(const ValueKey('home-playlists-see-all'));

@@ -20,6 +20,7 @@ abstract final class MoreRowKeys {
   static const speedTest = ValueKey('more-speed-test');
   static const mediaInfo = ValueKey('more-media-info');
   static const streamCheck = ValueKey('more-stream-check');
+  static const dataUsage = ValueKey('more-data-usage');
   static const storage = ValueKey('more-storage');
   static const settings = ValueKey('more-settings');
   static const help = ValueKey('more-help');
@@ -38,7 +39,7 @@ class DanaviewMoreScreen extends StatelessWidget {
     this.onOpenLicences,
   });
 
-  /// Opens Profile, Speed test, Media info, Stream check, Storage and About Danaview.
+  /// Opens Profile, Speed test, Stream check, Data usage, Media info, Storage and About Danaview.
   final ValueChanged<SettingsDestination> onNavigate;
 
   /// Opens Settings.
@@ -83,10 +84,13 @@ class DanaviewMoreScreen extends StatelessWidget {
                   children: [
                     _row(MoreRowKeys.speedTest, DanaviewIcons.speedTest, 'Speed test',
                         () => onNavigate(SettingsDestination.speedTest)),
-                    _row(MoreRowKeys.mediaInfo, DanaviewIcons.mediaInfo, 'Media info',
-                        () => onNavigate(SettingsDestination.mediaInfo)),
                     _row(MoreRowKeys.streamCheck, DanaviewIcons.network, 'Stream check',
                         () => onNavigate(SettingsDestination.streamCheck)),
+                    // A calculator, not a setting (owner 2026-11-22): it sits with the network tools.
+                    _row(MoreRowKeys.dataUsage, DanaviewIcons.dataUsage, 'Data usage',
+                        () => onNavigate(SettingsDestination.dataUsage)),
+                    _row(MoreRowKeys.mediaInfo, DanaviewIcons.mediaInfo, 'Media info',
+                        () => onNavigate(SettingsDestination.mediaInfo)),
                     _row(MoreRowKeys.storage, DanaviewIcons.storage, 'Storage',
                         () => onNavigate(SettingsDestination.storage)),
                   ],
