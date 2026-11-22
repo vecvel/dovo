@@ -11,6 +11,7 @@
 // from its round handle, delete it, place it on several pages; Undo / Redo and Save, which burns
 // the signatures into "<name> (signed).pdf" as a new file (Replace for Danaview folder files); a
 // prompt before unplaced signatures are left. A scope's `startWith: sign` opens it at once.)
+// EXTENDED: edit-hub (a scope's `startWith: annotate` opens annotate mode at once.)
 //
 // The PDF viewer screen (HOM plan §8.4, V2-120; ARCH §10.1 "PDF open ≤ 500 ms"): opens the file
 // read-only through danaview_pdf (rule 27), asks for the password of an encrypted file in a kit
@@ -595,7 +596,8 @@ class _PdfViewerState extends State<PdfViewer> {
   /// reports the sign tool (the place input and the burn-in save both work there).
   bool _canSign(PdfToolsEnvironment? tools) => tools?.annotate != null && tools?.signatures != null && _caps.tools.contains(PdfTool.sign);
 
-  /// Opens the tool the scope asks for (the file menu's "Sign…"), once, when the pages show.
+  /// Opens the tool the scope asks for (the file menu's "Sign…", the Edit hub's "Annotate" and
+  /// "Sign"), once, when the pages show.
   void _maybeStartTool() {
     if (_startToolDone) return;
     final start = PdfToolsScope.startToolOf(context);
@@ -605,6 +607,8 @@ class _PdfViewerState extends State<PdfViewer> {
       if (!mounted) return;
       final tools = PdfToolsScope.maybeOf(context);
       switch (start) {
+        case PdfViewerStartTool.annotate:
+          if (tools != null && _canAnnotate(tools)) unawaited(_startAnnotate(tools));
         case PdfViewerStartTool.sign:
           if (tools != null && _canSign(tools)) unawaited(_startSign(tools));
       }

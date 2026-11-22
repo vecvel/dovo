@@ -1,4 +1,8 @@
 // OWNER: HOM-28
+// EXTENDED: edit-hub (the Edit hub's tool pickers reuse this sheet: its title, search hint, empty
+// texts and button label can be set, [minPicks] keeps Add disabled until enough are checked, and
+// [single] picks the tapped row at once; [leadingBuilder] draws a row's leading, e.g. a photo
+// thumbnail. The merge screen's "Add files" keeps the defaults.)
 //
 // "Add files" of the merge screen (HOM plan §8.5): a kit sheet listing the library's PDFs and
 // photos (newest first, the app root supplies them), filtered by a name search, with a check per
@@ -13,14 +17,33 @@ import 'package:material_ui/material_ui.dart' show Icons;
 import 'pdf_tool_launcher.dart';
 
 /// Shows the picker over [candidates]; resolves to the picked items in list order (empty when
-/// dismissed).
-Future<List<PdfMergeItem>> showPdfMergePicker(BuildContext context, {required List<PdfMergeItem> candidates, List<PdfMergeItem> current = const []}) async {
+/// dismissed). The other arguments are [PdfMergePickerBody]'s; [title] heads the sheet.
+Future<List<PdfMergeItem>> showPdfMergePicker(
+  BuildContext context, {
+  required List<PdfMergeItem> candidates,
+  List<PdfMergeItem> current = const [],
+  String title = 'Add files',
+  String searchHint = 'Search PDFs and photos',
+  String emptyTitle = 'No PDFs or photos',
+  String emptyMessage = 'Import some into Danaview first.',
+  String confirmLabel = 'Add',
+  int minPicks = 1,
+  bool single = false,
+  Widget Function(PdfMergeItem item)? leadingBuilder,
+}) async {
   final picked = await showDanaviewSheet<List<PdfMergeItem>>(
     context,
-    title: 'Add files',
+    title: title,
     builder: (sheetContext) => PdfMergePickerBody(
       candidates: candidates,
       current: current,
+      searchHint: searchHint,
+      emptyTitle: emptyTitle,
+      emptyMessage: emptyMessage,
+      confirmLabel: confirmLabel,
+      minPicks: minPicks,
+      single: single,
+      leadingBuilder: leadingBuilder,
       onDone: (items) => Navigator.of(sheetContext).pop(items),
     ),
   );
@@ -30,7 +53,19 @@ Future<List<PdfMergeItem>> showPdfMergePicker(BuildContext context, {required Li
 /// The body of the merge picker.
 class PdfMergePickerBody extends StatefulWidget {
   /// A picker over [candidates]; [current] are already in the merge.
-  const PdfMergePickerBody({super.key, required this.candidates, required this.onDone, this.current = const []});
+  const PdfMergePickerBody({
+    super.key,
+    required this.candidates,
+    required this.onDone,
+    this.current = const [],
+    this.searchHint = 'Search PDFs and photos',
+    this.emptyTitle = 'No PDFs or photos',
+    this.emptyMessage = 'Import some into Danaview first.',
+    this.confirmLabel = 'Add',
+    this.minPicks = 1,
+    this.single = false,
+    this.leadingBuilder,
+  });
 
   /// PDFs and photos to choose from.
   final List<PdfMergeItem> candidates;
@@ -40,6 +75,27 @@ class PdfMergePickerBody extends StatefulWidget {
 
   /// Called with the picked items.
   final ValueChanged<List<PdfMergeItem>> onDone;
+
+  /// The search field's hint.
+  final String searchHint;
+
+  /// The empty state's title and message (no candidates).
+  final String emptyTitle;
+
+  /// See [emptyTitle].
+  final String emptyMessage;
+
+  /// The button's label; "Add 2" once two are checked.
+  final String confirmLabel;
+
+  /// The button stays disabled until this many rows are checked.
+  final int minPicks;
+
+  /// A tap picks that row at once (no checks, no button).
+  final bool single;
+
+  /// A row's leading (null: the PDF or photo icon tile).
+  final Widget Function(PdfMergeItem item)? leadingBuilder;
 
   @override
   State<PdfMergePickerBody> createState() => _PdfMergePickerBodyState();
@@ -72,17 +128,17 @@ class _PdfMergePickerBodyState extends State<PdfMergePickerBody> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DanaviewSearchField(controller: _query, hint: 'Search PDFs and photos', semanticLabel: 'Search PDFs and photos', onChanged: (_) => setState(() {})),
+        DanaviewSearchField(controller: _query, hint: widget.searchHint, semanticLabel: widget.searchHint, onChanged: (_) => setState(() {})),
         const SizedBox(height: DanaviewSpacing.sm),
         SizedBox(
           height: height.clamp(160.0, 520.0),
           child: shown.isEmpty
-              ? const Center(
+              ? Center(
                   child: DanaviewEmptyState(
                     icon: Icons.picture_as_pdf_outlined,
                     iconColor: DanaviewColors.textSecondary,
-                    title: 'No PDFs or photos',
-                    message: 'Import some into Danaview first.',
+                    title: widget.emptyTitle,
+                    message: widget.emptyMessage,
                   ),
                 )
               : ClipRect(
@@ -93,29 +149,32 @@ class _PdfMergePickerBodyState extends State<PdfMergePickerBody> {
                       final c = shown[i];
                       final picked = _picked.contains(c);
                       final already = widget.current.contains(c);
+                      final leading = widget.leadingBuilder;
                       return DanaviewListTile(
                         key: ValueKey('pdf-merge-pick-$i'),
-                        leading: DanaviewIconTile(c.isImage ? Icons.image_outlined : Icons.picture_as_pdf_outlined),
+                        leading: leading != null ? leading(c) : DanaviewIconTile(c.isImage ? Icons.image_outlined : Icons.picture_as_pdf_outlined),
                         title: c.displayName,
                         subtitle: already ? 'Already in the merge' : (c.isImage ? 'Photo' : 'PDF'),
                         selected: picked,
-                        toggled: picked,
+                        toggled: widget.single ? null : picked,
                         trailing: picked ? const Icon(Icons.check_rounded, size: 20, color: DanaviewColors.primaryLight) : null,
                         semanticLabel: c.displayName,
-                        onTap: () => setState(() => picked ? _picked.remove(c) : _picked.add(c)),
+                        onTap: widget.single ? () => widget.onDone([c]) : () => setState(() => picked ? _picked.remove(c) : _picked.add(c)),
                       );
                     },
                   ),
                 ),
         ),
-        const SizedBox(height: DanaviewSpacing.md),
-        DanaviewButton.primary(
-          key: const ValueKey('pdf-merge-picker-add'),
-          label: _picked.isEmpty ? 'Add' : 'Add ${_picked.length}',
-          expand: true,
-          semanticLabel: 'Add',
-          onPressed: _picked.isEmpty ? null : () => widget.onDone(List.of(_picked)),
-        ),
+        if (!widget.single) ...[
+          const SizedBox(height: DanaviewSpacing.md),
+          DanaviewButton.primary(
+            key: const ValueKey('pdf-merge-picker-add'),
+            label: _picked.isEmpty ? widget.confirmLabel : '${widget.confirmLabel} ${_picked.length}',
+            expand: true,
+            semanticLabel: widget.confirmLabel,
+            onPressed: _picked.isEmpty || _picked.length < widget.minPicks ? null : () => widget.onDone(List.of(_picked)),
+          ),
+        ],
       ],
     );
   }
