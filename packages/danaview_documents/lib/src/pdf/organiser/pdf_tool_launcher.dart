@@ -165,7 +165,7 @@ Route<T> _toolRoute<T>(BuildContext context, String name, WidgetBuilder builder)
 /// Opens the page organiser for the PDF [file] ([password] when the caller already unlocked it).
 /// Resolves to the saved result that ended it (a new file or the replaced original), or null.
 Future<PdfSavedFile?> openPdfOrganiser(BuildContext context, PdfToolsEnvironment environment, ViewerFile file, {String? password}) =>
-    Navigator.of(context).push<PdfSavedFile>(_toolRoute(
+    Navigator.of(context, rootNavigator: true).push<PdfSavedFile>(_toolRoute(
       context,
       'pdf-organiser',
       (routeContext) => PdfPageOrganiser(
@@ -182,7 +182,7 @@ Future<PdfSavedFile?> openPdfOrganiser(BuildContext context, PdfToolsEnvironment
 /// Opens the merge screen with [items] in order; with [pickFirst] the picker opens at once (Merge
 /// with…). Resolves to the merged file, or null.
 Future<PdfSavedFile?> openPdfMerge(BuildContext context, PdfToolsEnvironment environment, List<PdfMergeItem> items, {bool pickFirst = false}) =>
-    Navigator.of(context).push<PdfSavedFile>(_toolRoute(
+    Navigator.of(context, rootNavigator: true).push<PdfSavedFile>(_toolRoute(
       context,
       'pdf-merge',
       (routeContext) => PdfMergeScreen(
