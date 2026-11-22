@@ -327,40 +327,42 @@ void main() {
     final desktop = resolvePhotoViewerEntry(desktopPhoto('/p/beach.jpg'));
     final shareHooks = PhotoViewerHooks(share: (_, __) async {}, deleteSystemPhoto: (_, __) async => true);
 
-    test('Edit only with a callback and on an editor platform', () {
+    test('Edit stays hidden until S8; then only with a callback and on an editor platform', () {
       for (final p in TargetPlatform.values) {
         final withEdit = photoViewerActionsFor(entry: danaview, platform: p, hasEditCallback: true, libraryWritable: true);
-        final editor = p == TargetPlatform.iOS || p == TargetPlatform.android;
+        final editor = photoViewerEditEnabled && (p == TargetPlatform.iOS || p == TargetPlatform.android);
         expect(withEdit.contains(PhotoViewerAction.edit), editor, reason: p.name);
         final without = photoViewerActionsFor(entry: danaview, platform: p, hasEditCallback: false, libraryWritable: true);
         expect(without.contains(PhotoViewerAction.edit), isFalse, reason: p.name);
       }
     });
 
-    test('Danaview photos: Favourite, File info, Delete; Share with its hook; in order', () {
+    test('Danaview photos: Share, Favourite, File info, Rotate, Delete; Share with its hook; in order', () {
       expect(photoViewerActionsFor(entry: danaview, platform: TargetPlatform.iOS, hasEditCallback: true, libraryWritable: true), [
         PhotoViewerAction.favourite,
-        PhotoViewerAction.edit,
         PhotoViewerAction.info,
+        PhotoViewerAction.rotate,
         PhotoViewerAction.delete,
       ]);
       expect(photoViewerActionsFor(entry: danaview, platform: TargetPlatform.iOS, hasEditCallback: true, libraryWritable: true, hooks: shareHooks), [
         PhotoViewerAction.share,
         PhotoViewerAction.favourite,
-        PhotoViewerAction.edit,
         PhotoViewerAction.info,
+        PhotoViewerAction.rotate,
         PhotoViewerAction.delete,
       ]);
-      // A read-only (newer) library: no writes.
-      expect(photoViewerActionsFor(entry: danaview, platform: TargetPlatform.iOS, hasEditCallback: false, libraryWritable: false), [PhotoViewerAction.info]);
+      // A read-only (newer) library: no writes; Rotate is view-only, so it stays.
+      expect(photoViewerActionsFor(entry: danaview, platform: TargetPlatform.iOS, hasEditCallback: false, libraryWritable: false),
+          [PhotoViewerAction.info, PhotoViewerAction.rotate]);
     });
 
     test('system and desktop photos: no Danaview star; system Delete only through its hook', () {
-      expect(photoViewerActionsFor(entry: system, platform: TargetPlatform.iOS, hasEditCallback: false, libraryWritable: true), [PhotoViewerAction.info]);
+      expect(photoViewerActionsFor(entry: system, platform: TargetPlatform.iOS, hasEditCallback: false, libraryWritable: true),
+          [PhotoViewerAction.info, PhotoViewerAction.rotate]);
       expect(photoViewerActionsFor(entry: system, platform: TargetPlatform.iOS, hasEditCallback: true, libraryWritable: true, hooks: shareHooks),
-          [PhotoViewerAction.share, PhotoViewerAction.edit, PhotoViewerAction.info, PhotoViewerAction.delete]);
+          [PhotoViewerAction.share, PhotoViewerAction.info, PhotoViewerAction.rotate, PhotoViewerAction.delete]);
       expect(photoViewerActionsFor(entry: desktop, platform: TargetPlatform.macOS, hasEditCallback: true, libraryWritable: true, hooks: shareHooks),
-          [PhotoViewerAction.share, PhotoViewerAction.info]);
+          [PhotoViewerAction.share, PhotoViewerAction.info, PhotoViewerAction.rotate]);
     });
   });
 }

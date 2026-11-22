@@ -17,6 +17,10 @@ import '../settings/danaview_settings_panel.dart';
 import 'danaview_controls_overlay.dart';
 import 'danaview_player_actions.dart';
 import 'danaview_video_viewport.dart';
+import 'player_gesture_surface.dart';
+import 'player_options.dart';
+import 'player_system_port.dart';
+import 'player_view_transform.dart';
 
 // Shortcut Intents
 class PlayPauseIntent extends Intent { const PlayPauseIntent(); }
@@ -34,6 +38,7 @@ class SpeedDeltaIntent extends Intent { final double delta; const SpeedDeltaInte
 class CycleSubtitleIntent extends Intent { const CycleSubtitleIntent(); }
 class CycleAudioTrackIntent extends Intent { const CycleAudioTrackIntent(); }
 class EditVideoIntent extends Intent { const EditVideoIntent(); }
+class FrameStepIntent extends Intent { final int direction; const FrameStepIntent(this.direction); }
 
 /// What the player's Edit action hands to the video editor (ARCH §17.1, ux.md §4.4). Plain data:
 /// `danaview_features` never imports the editor.
@@ -104,6 +109,8 @@ class _DanaviewPlayerScreenState extends ConsumerState<DanaviewPlayerScreen> {
     CharacterActivator('#'): CycleAudioTrackIntent(),
     SingleActivator(LogicalKeyboardKey.bracketLeft): SpeedDeltaIntent(-0.1),
     SingleActivator(LogicalKeyboardKey.bracketRight): SpeedDeltaIntent(0.1),
+    SingleActivator(LogicalKeyboardKey.comma): FrameStepIntent(-1),
+    SingleActivator(LogicalKeyboardKey.period): FrameStepIntent(1),
     SingleActivator(LogicalKeyboardKey.comma, control: true): ToggleSettingsIntent(),
     SingleActivator(LogicalKeyboardKey.comma, meta: true): ToggleSettingsIntent(),
   };
@@ -121,6 +128,16 @@ class _DanaviewPlayerScreenState extends ConsumerState<DanaviewPlayerScreen> {
   bool _isLocked = false;
   late final VoidCallback _stopFullscreenSync;
   late final AppLifecycleListener _lifecycle;
+  late final PlayerSystemPort _system;
+  late final PlayerBrightness _brightness;
+  late final PlayerViewController _view;
+  late final PlayerSleepTimer _sleep;
+  StreamSubscription<RemoteCommand>? _remote;
+
+  /// The video track to bring back when the app returns after playing on in the background.
+  String? _videoTrackBeforeHide;
+  NowPlayingInfo? _nowPlaying;
+  final Stopwatch _nowPlayingAge = Stopwatch();
 
   static bool get _isMobilePlatform =>
       !kIsWeb && (defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android);
@@ -131,13 +148,32 @@ class _DanaviewPlayerScreenState extends ConsumerState<DanaviewPlayerScreen> {
     _playerCtrl = ref.read(playerControllerProvider.notifier);
     if (_isMobilePlatform) PlayerOrientation.enter(this);
     _stopFullscreenSync = PlatformBridge.listenFullscreen(_playerCtrl.syncFullscreen);
-    _lifecycle = AppLifecycleListener(onInactive: _playerCtrl.saveResumePoint, onHide: _onHide);
+    _lifecycle = AppLifecycleListener(onInactive: _playerCtrl.saveResumePoint, onHide: _onHide, onShow: _onShow);
+    _system = ref.read(playerSystemPortProvider);
+    _brightness = ref.read(playerBrightnessProvider.notifier);
+    _view = ref.read(playerViewProvider.notifier);
+    _sleep = ref.read(playerSleepTimerProvider.notifier);
+    unawaited(_system.activate());
+    _remote = _system.commands.listen(_onRemoteCommand);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncNowPlaying(ref.read(playerControllerProvider));
+    });
   }
 
   @override
   void dispose() {
     _lifecycle.dispose();
     _stopFullscreenSync();
+    _remote?.cancel();
+    unawaited(_brightness.restore());
+    unawaited(_system.deactivate());
+    // The sleep timer and the view-only state end with the player; deferred like the fullscreen
+    // exit below.
+    scheduleMicrotask(() {
+      // The whole scope may be gone when the app (or a test) tears down.
+      if (_sleep.mounted && _sleep.isOn) _sleep.choose(0);
+      if (_view.mounted) _view.reset();
+    });
     // The engine may already be shut down when the whole app tears down.
     _playerCtrl.pause().ignore();
     // Library screens have no fullscreen control, so never leave the window stuck in it.
@@ -149,8 +185,76 @@ class _DanaviewPlayerScreenState extends ConsumerState<DanaviewPlayerScreen> {
 
   void _onHide() {
     _playerCtrl.saveResumePoint();
-    // Without Now Playing controls a backgrounded phone would keep playing unseen.
-    if (_isMobilePlatform) unawaited(_playerCtrl.pause());
+    if (!_isMobilePlatform) return;
+    unawaited(_brightness.restore());
+    final state = ref.read(playerControllerProvider);
+    final keepPlaying = state.isPlaying && _system.supportsBackgroundAudio && ref.read(playerBackgroundAudioProvider);
+    if (!keepPlaying) {
+      // Off by default: a backgrounded phone doesn't keep playing unseen.
+      unawaited(_playerCtrl.pause());
+      return;
+    }
+    // libmpv draws with OpenGL ES, which iOS forbids in the background: drop the picture and keep
+    // the sound; the lock screen's Now Playing card controls it.
+    _videoTrackBeforeHide = state.tracks.selectedVideoTrackId ?? 'auto';
+    unawaited(_playerCtrl.setVideoTrack('no'));
+  }
+
+  void _onShow() {
+    final track = _videoTrackBeforeHide;
+    _videoTrackBeforeHide = null;
+    if (track != null) unawaited(_playerCtrl.setVideoTrack(track));
+  }
+
+  void _onRemoteCommand(RemoteCommand command) {
+    final queueCtrl = ref.read(queueControllerProvider.notifier);
+    switch (command) {
+      case RemotePlay():
+        unawaited(_playerCtrl.play());
+      case RemotePause():
+        unawaited(_playerCtrl.pause());
+      case RemoteTogglePlay():
+        unawaited(_playerCtrl.togglePlay());
+      case RemoteNext():
+        unawaited(queueCtrl.next());
+      case RemotePrevious():
+        unawaited(queueCtrl.previous());
+      case RemoteSeekTo(:final position):
+        unawaited(_playerCtrl.seek(position, mode: SeekMode.exact));
+      case RemoteSkip(:final delta):
+        unawaited(_playerCtrl.seekBy(delta));
+    }
+  }
+
+  /// Keeps the lock-screen card in step: on every change of title, play state, speed, length or
+  /// queue neighbours, and when the position drifts from what the card extrapolates (a seek).
+  void _syncNowPlaying(PlayerState state) {
+    final media = state.currentMediaRef;
+    if (media == null || !playerHasMedia(state)) return;
+    final queue = ref.read(queueControllerProvider);
+    final info = NowPlayingInfo(
+      title: media.title,
+      duration: state.duration,
+      position: state.position,
+      rate: state.isPlaying ? state.speed : 0,
+      hasNext: queue.hasNext,
+      hasPrevious: queue.hasPrevious,
+    );
+    final last = _nowPlaying;
+    if (last != null &&
+        last.title == info.title &&
+        last.duration == info.duration &&
+        last.rate == info.rate &&
+        last.hasNext == info.hasNext &&
+        last.hasPrevious == info.hasPrevious) {
+      final expected = last.position + _nowPlayingAge.elapsed * last.rate;
+      if ((info.position - expected).abs() < const Duration(milliseconds: 1500)) return;
+    }
+    _nowPlaying = info;
+    _nowPlayingAge
+      ..reset()
+      ..start();
+    unawaited(_system.updateNowPlaying(info));
   }
 
   void _handleBack() {
@@ -249,6 +353,11 @@ class _DanaviewPlayerScreenState extends ConsumerState<DanaviewPlayerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<PlayerState>(playerControllerProvider, (_, next) => _syncNowPlaying(next));
+    ref.listen<MediaRef?>(playerControllerProvider.select((s) => s.currentMediaRef), (previous, next) {
+      // Zoom and rotation are per video.
+      if (previous != next) _view.reset();
+    });
     ref.listen<PlayerError?>(playerControllerProvider.select((s) => s.error), (_, error) {
       if (error == null) return;
       showPlayerToast(context, playerErrorMessage(error), kind: playerErrorToastKind(error));
@@ -296,6 +405,7 @@ class _DanaviewPlayerScreenState extends ConsumerState<DanaviewPlayerScreen> {
             CycleSubtitleIntent: CallbackAction<CycleSubtitleIntent>(onInvoke: (_) => _cycleSubtitles()),
             CycleAudioTrackIntent: CallbackAction<CycleAudioTrackIntent>(onInvoke: (_) => _cycleAudioTracks()),
             EditVideoIntent: CallbackAction<EditVideoIntent>(onInvoke: (_) => _editVideo()),
+            FrameStepIntent: CallbackAction<FrameStepIntent>(onInvoke: (intent) => _playerCtrl.frameStep(intent.direction)),
           },
           child: Focus(
             autofocus: true,

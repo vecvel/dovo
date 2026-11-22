@@ -1,0 +1,561 @@
+// The iOS-style player additions: pinch zoom (fit / fill / free, panning), rotate view, swipe to
+// scrub, brightness and volume swipes with their HUD, the lock disabling gestures, frame step, the
+// Playback sheet's loop, sleep timer, background audio and save-frame rows, and the Now Playing
+// card with its remote commands.
+
+// The root package reaches danaview_library through danaview_features.
+// ignore_for_file: depend_on_referenced_packages
+
+import 'dart:async';
+
+import 'package:danaview_data/danaview_data.dart';
+import 'package:danaview_domain/danaview_domain.dart';
+import 'package:danaview_engine/danaview_engine.dart';
+import 'package:danaview_features/danaview_features.dart';
+import 'package:danaview_features/src/library/file_actions/file_action_providers.dart';
+import 'package:danaview_features/src/player/player_gesture_surface.dart';
+import 'package:danaview_features/src/player/player_options.dart';
+import 'package:danaview_features/src/player/player_system_port.dart';
+import 'package:danaview_features/src/player/player_view_transform.dart';
+import 'package:danaview_library/danaview_library.dart';
+import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' hide RepeatMode;
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'tooltip_finder.dart';
+
+class _FakeSystemPort implements PlayerSystemPort {
+  double brightnessValue = 0.4;
+  final List<double> brightnessSets = [];
+  final List<NowPlayingInfo> nowPlaying = [];
+  int activations = 0;
+  int deactivations = 0;
+  final StreamController<RemoteCommand> remote = StreamController<RemoteCommand>.broadcast();
+
+  @override
+  bool get supportsBrightness => true;
+
+  @override
+  bool get supportsBackgroundAudio => true;
+
+  @override
+  Future<double?> brightness() async => brightnessValue;
+
+  @override
+  Future<void> setBrightness(double value) async {
+    brightnessValue = value;
+    brightnessSets.add(value);
+  }
+
+  @override
+  Future<void> activate() async => activations++;
+
+  @override
+  Future<void> deactivate() async => deactivations++;
+
+  @override
+  Future<void> updateNowPlaying(NowPlayingInfo info) async => nowPlaying.add(info);
+
+  @override
+  Stream<RemoteCommand> get commands => remote.stream;
+}
+
+class _FakeFileOut implements FileOutPort {
+  final List<(List<OutFile>, SaveOutTarget)> saves = [];
+
+  @override
+  FileOutCapabilities get capabilities => FileOutCapabilities.of(FileOutPlatform.iOS);
+
+  @override
+  Future<SaveOutOutcome> saveOut(List<OutFile> files, SaveOutTarget target, {OutAnchor? anchor}) async {
+    saves.add((files, target));
+    return SaveOutOutcome(cancelled: false, saved: files.length, failed: 0);
+  }
+
+  @override
+  Future<ShareOutcome> share(List<OutFile> files, {String? subject, OutAnchor? anchor}) async =>
+      const ShareOutcome(completed: true);
+
+  @override
+  Future<bool> openIn(OutFile file, {OutAnchor? anchor}) async => true;
+}
+
+class _Harness {
+  _Harness(this.engine, this.port, this.fileOut);
+  final FakePlaybackEngine engine;
+  final _FakeSystemPort port;
+  final _FakeFileOut fileOut;
+}
+
+const Size _landscape = Size(874, 402);
+
+const PlayerSnapshot _video = PlayerSnapshot(
+  status: PlaybackStatus.paused,
+  position: Duration(minutes: 1),
+  duration: Duration(minutes: 10),
+  volume: 80,
+  tracks: TrackSelection(
+    videoTracks: [MediaTrack(id: '1', type: TrackType.video, width: 1920, height: 1080)],
+    selectedVideoTrackId: '1',
+  ),
+);
+
+Future<_Harness> _pump(WidgetTester tester, {Size size = _landscape, bool home = true}) async {
+  SharedPreferences.setMockInitialValues({});
+  final prefs = await SharedPreferences.getInstance();
+  final engine = FakePlaybackEngine();
+  await engine.initialize();
+  final port = _FakeSystemPort();
+  final fileOut = _FakeFileOut();
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(ProviderScope(
+    overrides: [
+      playbackEngineProvider.overrideWithValue(engine),
+      sessionRepositoryProvider.overrideWithValue(SessionRepository(prefs)),
+      libraryRepositoryProvider.overrideWithValue(LibraryRepository(prefs)),
+      playerSystemPortProvider.overrideWithValue(port),
+      fileOutPortProvider.overrideWithValue(fileOut),
+    ],
+    child: MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: DanaviewTheme.darkTheme,
+      home: home ? DanaviewPlayerScreen(onBack: () {}) : const SizedBox(),
+    ),
+  ));
+  await _settle(tester);
+  return _Harness(engine, port, fileOut);
+}
+
+Future<void> _settle(WidgetTester tester, {int frames = 6}) async {
+  for (var i = 0; i < frames; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  expect(tester.takeException(), isNull);
+}
+
+ProviderContainer _container(WidgetTester tester) =>
+    ProviderScope.containerOf(tester.element(find.byType(DanaviewPlayerScreen)));
+
+Future<void> _open(WidgetTester tester, _Harness h, {PlayerSnapshot snapshot = _video}) async {
+  final container = _container(tester);
+  await container.read(queueControllerProvider.notifier).playFrom([
+    const MediaRef(id: '/v/a.mkv', title: 'Holiday.mkv', pathOrUri: '/v/a.mkv'),
+    const MediaRef(id: '/v/b.mkv', title: 'Second.mkv', pathOrUri: '/v/b.mkv'),
+  ]);
+  await _settle(tester, frames: 2);
+  h.engine.emitMockSnapshot(snapshot);
+  await _settle(tester);
+}
+
+/// Hides the controls so a drag lands on the gesture surface, not on a bar.
+Future<void> _hideControls(WidgetTester tester) async {
+  // Above the centre Play cluster, in the middle third (a tap there toggles the controls).
+  await tester.tapAt(const Offset(437, 110));
+  await _settle(tester, frames: 4);
+}
+
+Future<void> _pinch(WidgetTester tester, {required double spreadTo, Duration over = const Duration(milliseconds: 100)}) async {
+  const centre = Offset(437, 201);
+  final a = await tester.createGesture(pointer: 11);
+  final b = await tester.createGesture(pointer: 12);
+  await a.down(centre - const Offset(50, 0), timeStamp: Duration.zero);
+  await b.down(centre + const Offset(50, 0), timeStamp: Duration.zero);
+  await tester.pump();
+  const steps = 8;
+  for (var i = 1; i <= steps; i++) {
+    final half = 50 + (spreadTo - 50) * i / steps;
+    final stamp = over * (i / steps);
+    await a.moveTo(centre - Offset(half, 0), timeStamp: stamp);
+    await b.moveTo(centre + Offset(half, 0), timeStamp: stamp);
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+  await a.up(timeStamp: over);
+  await b.up(timeStamp: over);
+  await _settle(tester);
+}
+
+Future<void> _openSheet(WidgetTester tester) async {
+  if (find.byIcon(Icons.more_horiz_rounded).hitTestable().evaluate().isEmpty) {
+    await tester.tapAt(const Offset(437, 110));
+    await _settle(tester, frames: 3);
+  }
+  await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+  await _settle(tester);
+}
+
+Future<void> _tapInSheet(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await _settle(tester, frames: 3);
+  await tester.tap(finder);
+  await _settle(tester);
+}
+
+void main() {
+  group('view transform', () {
+    test('a 16:9 video fits a wide phone screen and fills it at 1.22×', () {
+      const box = _landscape;
+      final fitted = playerFittedSize(box, 16 / 9, 0);
+      expect(fitted.height, box.height);
+      expect(fitted.width, closeTo(714.7, 0.1));
+      expect(playerFillScale(box, 16 / 9, 0), closeTo(1.223, 0.001));
+      // Turned a quarter, the video is tall: filling would need more than the 3× cap.
+      expect(playerFillScale(box, 16 / 9, 1), playerMaxZoom);
+      expect(playerFillScale(box, null, 0), 1);
+    });
+
+    test('panning stops at the video edges', () {
+      const box = _landscape;
+      expect(clampPlayerPan(const Offset(500, 500), 1, box, 16 / 9, 0), Offset.zero);
+      final clamped = clampPlayerPan(const Offset(900, -900), 2, box, 16 / 9, 0);
+      expect(clamped.dx, closeTo((714.7 * 2 - 874) / 2, 0.2));
+      expect(clamped.dy, closeTo(-(402 * 2 - 402) / 2, 0.01));
+    });
+
+    test('pinch end: quick out fills, quick in fits, slow stays, below fit springs back', () {
+      const quick = Duration(milliseconds: 120);
+      const slow = Duration(milliseconds: 900);
+      expect(resolvePinchEnd(startScale: 1, endScale: 1.4, elapsed: quick, fillScale: 1.22), PinchOutcome.fill);
+      expect(resolvePinchEnd(startScale: 2, endScale: 1.5, elapsed: quick, fillScale: 1.22), PinchOutcome.fit);
+      expect(resolvePinchEnd(startScale: 1, endScale: 2.2, elapsed: slow, fillScale: 1.22), PinchOutcome.free);
+      expect(resolvePinchEnd(startScale: 1, endScale: 1.24, elapsed: slow, fillScale: 1.22), PinchOutcome.fill);
+      expect(resolvePinchEnd(startScale: 1.5, endScale: 0.8, elapsed: slow, fillScale: 1.22), PinchOutcome.fit);
+      expect(resolvePinchEnd(startScale: 1, endScale: 1.02, elapsed: slow, fillScale: 1.22), PinchOutcome.fit);
+      // Nothing to fill (same aspect as the screen): a quick pinch out keeps the free zoom.
+      expect(resolvePinchEnd(startScale: 1, endScale: 1.8, elapsed: quick, fillScale: 1), PinchOutcome.free);
+    });
+
+    test('the zoom keeps the pinched point under the fingers', () {
+      final offset = playerZoomOffset(
+        startFocal: const Offset(100, 0),
+        focal: const Offset(100, 0),
+        startOffset: Offset.zero,
+        startScale: 1,
+        scale: 2,
+      );
+      // Content point 100 px right of centre now sits at 100 + 2·(100 − 0)… shifted back by −100.
+      expect(offset, const Offset(-100, 0));
+    });
+  });
+
+  group('helpers', () {
+    test('scrub deltas, frame file names, sleep status and remote commands', () {
+      expect(formatScrubDelta(const Duration(seconds: 12)), '+12s');
+      expect(formatScrubDelta(const Duration(seconds: -65)), '−01:05');
+      expect(playerFrameFileName('My/Clip: one.mkv', const Duration(minutes: 1, seconds: 23)), 'My Clip one 01-23.png');
+      expect(playerFrameFileName(null, Duration.zero), 'Frame 00-00.png');
+      final now = DateTime(2026, 1, 1, 12);
+      expect(sleepTimerStatus(SleepTimerState.off, now), isNull);
+      expect(sleepTimerStatus(const SleepTimerState(kind: SleepTimerKind.endOfVideo), now), 'Stops at the end of this video');
+      expect(
+        sleepTimerStatus(SleepTimerState(kind: SleepTimerKind.minutes, minutes: 15, endsAt: now.add(const Duration(minutes: 14, seconds: 10))), now),
+        'Stops in 15 min',
+      );
+      expect(parseRemoteCommand({'command': 'seek', 'positionMs': 5000}), isA<RemoteSeekTo>());
+      expect((parseRemoteCommand({'command': 'skip', 'positionMs': -15000})! as RemoteSkip).delta, const Duration(seconds: -15));
+      expect(parseRemoteCommand({'command': 'toggle'}), isA<RemoteTogglePlay>());
+      expect(parseRemoteCommand({'command': 'nope'}), isNull);
+    });
+  });
+
+  testWidgets('a quick pinch out snaps to fill, a slow one zooms freely and pinching in returns to fit', (tester) async {
+    final h = await _pump(tester);
+    await _open(tester, h);
+    final container = _container(tester);
+
+    await _pinch(tester, spreadTo: 75, over: const Duration(milliseconds: 120));
+    expect(container.read(playerViewProvider).scale, closeTo(1.223, 0.01));
+
+    await _pinch(tester, spreadTo: 150, over: const Duration(milliseconds: 900));
+    final free = container.read(playerViewProvider).scale;
+    expect(free, greaterThan(2.5));
+    expect(free, lessThanOrEqualTo(playerMaxZoom));
+    expect(tester.widget<Transform>(find.byKey(const ValueKey('player-view-zoom'))).transform.getMaxScaleOnAxis(), closeTo(free, 0.01));
+
+    await _pinch(tester, spreadTo: 10, over: const Duration(milliseconds: 900));
+    expect(container.read(playerViewProvider).scale, 1);
+    expect(container.read(playerViewProvider).offset, Offset.zero);
+    await h.engine.dispose();
+  });
+
+  testWidgets('one finger pans a zoomed video instead of scrubbing', (tester) async {
+    final h = await _pump(tester);
+    await _open(tester, h);
+    final container = _container(tester);
+    await _pinch(tester, spreadTo: 120, over: const Duration(milliseconds: 900));
+    expect(container.read(playerViewProvider).isZoomed, isTrue);
+    await tester.dragFrom(const Offset(437, 201), const Offset(120, 0));
+    await _settle(tester);
+    expect(container.read(playerViewProvider).offset.dx, greaterThan(0));
+    expect(container.read(playerControllerProvider).position, const Duration(minutes: 1));
+    await h.engine.dispose();
+  });
+
+  testWidgets('a sideways swipe scrubs with a time preview and seeks on release', (tester) async {
+    final h = await _pump(tester);
+    await _open(tester, h);
+    await _hideControls(tester);
+    final gesture = await tester.startGesture(const Offset(300, 200));
+    for (var i = 0; i < 10; i++) {
+      await gesture.moveBy(const Offset(43.7, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(find.byKey(const ValueKey('player-hud-scrub')), findsOneWidget);
+    // Not seeking yet: only the preview moves.
+    expect(_container(tester).read(playerControllerProvider).position, const Duration(minutes: 1));
+    await gesture.up();
+    await _settle(tester);
+    // Half the width scrubs half of 120 s.
+    final position = _container(tester).read(playerControllerProvider).position;
+    expect(position.inSeconds, inInclusiveRange(118, 121));
+    await _settle(tester, frames: 10);
+    expect(find.byKey(const ValueKey('player-hud-scrub')), findsNothing);
+    await h.engine.dispose();
+  });
+
+  testWidgets('swiping up on the right raises the volume, on the left the brightness, each with a HUD', (tester) async {
+    final h = await _pump(tester);
+    await _open(tester, h);
+    await _hideControls(tester);
+
+    final right = await tester.startGesture(const Offset(700, 300));
+    for (var i = 0; i < 6; i++) {
+      await right.moveBy(const Offset(0, -20));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(find.byKey(const ValueKey('player-hud-volume')), findsOneWidget);
+    await right.up();
+    await _settle(tester);
+    expect(_container(tester).read(playerControllerProvider).volume, greaterThan(80));
+
+    final left = await tester.startGesture(const Offset(150, 300));
+    for (var i = 0; i < 6; i++) {
+      await left.moveBy(const Offset(0, -20));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(find.byKey(const ValueKey('player-hud-brightness')), findsOneWidget);
+    await left.up();
+    await _settle(tester);
+    expect(h.port.brightnessSets, isNotEmpty);
+    expect(h.port.brightnessValue, greaterThan(0.4));
+
+    // Leaving the player puts the screen back where it was.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    expect(h.port.brightnessValue, 0.4);
+    expect(h.port.deactivations, 1);
+    await h.engine.dispose();
+  });
+
+  testWidgets('swipes starting in the system edge strips are left alone', (tester) async {
+    final h = await _pump(tester);
+    await _open(tester, h);
+    await _hideControls(tester);
+    await tester.dragFrom(const Offset(300, 395), const Offset(300, 0));
+    await _settle(tester);
+    expect(_container(tester).read(playerControllerProvider).position, const Duration(minutes: 1));
+    await h.engine.dispose();
+  });
+
+  testWidgets('locked controls ignore pinch and swipes', (tester) async {
+    final h = await _pump(tester);
+    await _open(tester, h);
+    await tester.tap(find.byIcon(Icons.lock_open_rounded));
+    await _settle(tester);
+    expect(find.byKey(const ValueKey('player-gesture-surface')), findsNothing);
+    await tester.dragFrom(const Offset(300, 200), const Offset(300, 0));
+    await _pinch(tester, spreadTo: 120, over: const Duration(milliseconds: 900));
+    final container = _container(tester);
+    expect(container.read(playerControllerProvider).position, const Duration(minutes: 1));
+    expect(container.read(playerViewProvider).scale, 1);
+    await h.engine.dispose();
+  });
+
+  testWidgets('paused mid-video, frame step buttons flank Play', (tester) async {
+    final h = await _pump(tester);
+    await _open(tester, h);
+    expect(find.byKey(const ValueKey('player-frame-back')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('player-frame-forward')));
+    await _settle(tester);
+    expect(_container(tester).read(playerControllerProvider).position, const Duration(minutes: 1, milliseconds: 40));
+    await tester.tap(find.byKey(const ValueKey('player-frame-back')));
+    await _settle(tester);
+    expect(_container(tester).read(playerControllerProvider).position, const Duration(minutes: 1));
+    // Playing: no frame step.
+    await _container(tester).read(playerControllerProvider.notifier).play();
+    await _settle(tester);
+    expect(find.byKey(const ValueKey('player-frame-back')), findsNothing);
+    await h.engine.dispose();
+  });
+
+  testWidgets('Rotate view turns the picture a quarter per tap and resets with the next video', (tester) async {
+    final h = await _pump(tester);
+    await _open(tester, h);
+    RotatedBox rotation() => tester.widget<RotatedBox>(find.byKey(const ValueKey('player-view-rotation')));
+    expect(rotation().quarterTurns, 0);
+    await _openSheet(tester);
+    await _tapInSheet(tester, find.byKey(const ValueKey('player-sheet-rotate')));
+    expect(rotation().quarterTurns, 1);
+    expect(find.byKey(const ValueKey('player-hud-notice')), findsOneWidget);
+    await _openSheet(tester);
+    expect(find.text('Turned 90° · the file is unchanged'), findsOneWidget);
+    await _tapInSheet(tester, find.byKey(const ValueKey('player-sheet-rotate')));
+    expect(rotation().quarterTurns, 2);
+    await _container(tester).read(queueControllerProvider.notifier).next();
+    await _settle(tester);
+    expect(rotation().quarterTurns, 0);
+    await h.engine.dispose();
+  });
+
+  testWidgets('Loop: this video repeats, A–B loops between two points, Off clears both', (tester) async {
+    final h = await _pump(tester);
+    await _open(tester, h);
+    final container = _container(tester);
+    await _openSheet(tester);
+    await _tapInSheet(tester, find.text('This video'));
+    expect(container.read(queueControllerProvider).repeatMode, RepeatMode.one);
+
+    await _tapInSheet(tester, find.text('A–B'));
+    expect(container.read(queueControllerProvider).repeatMode, RepeatMode.off);
+    expect(container.read(playerControllerProvider).abLoop?.a, const Duration(minutes: 1));
+    expect(find.text('A 01:00 · B –'), findsOneWidget);
+
+    await h.engine.seek(const Duration(minutes: 2));
+    await _settle(tester);
+    await _tapInSheet(tester, find.byKey(const ValueKey('player-sheet-set-b')));
+    expect(container.read(playerControllerProvider).abLoop?.b, const Duration(minutes: 2));
+
+    await _tapInSheet(tester, find.descendant(of: find.byKey(const ValueKey('player-sheet-loop')), matching: find.text('Off')));
+    expect(container.read(playerControllerProvider).abLoop, isNull);
+    expect(container.read(queueControllerProvider).repeatMode, RepeatMode.off);
+    await h.engine.dispose();
+  });
+
+  testWidgets('the sleep timer pauses after the chosen minutes; End stops after this video', (tester) async {
+    final h = await _pump(tester);
+    await _open(tester, h);
+    final container = _container(tester);
+    await container.read(playerControllerProvider.notifier).play();
+    await _settle(tester);
+    await _openSheet(tester);
+    await _tapInSheet(tester, find.text('15 min'));
+    expect(find.byKey(const ValueKey('player-sheet-sleep-status')), findsOneWidget);
+    expect(container.read(playerControllerProvider).isPlaying, isTrue);
+    await tester.pump(const Duration(minutes: 15));
+    await _settle(tester);
+    expect(container.read(playerControllerProvider).isPlaying, isFalse);
+    expect(container.read(playerSleepTimerProvider).isOn, isFalse);
+
+    container.read(playerSleepTimerProvider.notifier).choose(-1);
+    expect(container.read(queueControllerProvider).stopAfterCurrent, isTrue);
+    container.read(playerSleepTimerProvider.notifier).choose(0);
+    expect(container.read(queueControllerProvider).stopAfterCurrent, isFalse);
+    await h.engine.dispose();
+  });
+
+  testWidgets('Save frame as photo grabs the frame and saves a PNG to Photos', (tester) async {
+    final h = await _pump(tester);
+    await _open(tester, h);
+    await _openSheet(tester);
+    expect(find.text('To Photos'), findsOneWidget);
+    await _tapInSheet(tester, find.byKey(const ValueKey('player-sheet-save-frame')));
+    for (var i = 0; i < 20 && h.fileOut.saves.isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    await _settle(tester);
+    expect(h.fileOut.saves, hasLength(1));
+    expect(h.fileOut.saves.single.$2, SaveOutTarget.photos);
+    expect(h.fileOut.saves.single.$1.single.displayName, 'Holiday 01-00.png');
+    expect(h.fileOut.saves.single.$1.single.mime, 'image/png');
+    await h.engine.dispose();
+  });
+
+  testWidgets('Play in background keeps the sound and drops the picture while the app is hidden', (tester) async {
+    final h = await _pump(tester);
+    await _open(tester, h);
+    final container = _container(tester);
+    await _openSheet(tester);
+    await _tapInSheet(tester, find.text('Play in background'));
+    expect(container.read(playerBackgroundAudioProvider), isTrue);
+    await tester.tap(find.tooltip('Close').last);
+    await _settle(tester);
+    await container.read(playerControllerProvider.notifier).play();
+    await _settle(tester);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    await _settle(tester);
+    expect(container.read(playerControllerProvider).isPlaying, isTrue);
+    expect(container.read(playerControllerProvider).tracks.selectedVideoTrackId, 'no');
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await _settle(tester);
+    expect(container.read(playerControllerProvider).tracks.selectedVideoTrackId, '1');
+
+    // Off: hiding pauses, as before.
+    await container.read(playerBackgroundAudioProvider.notifier).set(false);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    await _settle(tester);
+    expect(container.read(playerControllerProvider).isPlaying, isFalse);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await h.engine.dispose();
+  });
+
+  testWidgets('Now Playing follows the video and the lock-screen buttons drive the player', (tester) async {
+    final h = await _pump(tester);
+    expect(h.port.activations, 1);
+    await _open(tester, h);
+    final container = _container(tester);
+    expect(h.port.nowPlaying.last.title, 'Holiday.mkv');
+    expect(h.port.nowPlaying.last.rate, 0);
+    expect(h.port.nowPlaying.last.hasNext, isTrue);
+
+    h.port.remote.add(const RemotePlay());
+    await _settle(tester);
+    expect(container.read(playerControllerProvider).isPlaying, isTrue);
+    expect(h.port.nowPlaying.last.rate, 1);
+
+    h.port.remote.add(const RemoteSeekTo(Duration(minutes: 5)));
+    await _settle(tester);
+    // Playing: the fake engine ticks a second at a time.
+    expect(container.read(playerControllerProvider).position.inSeconds, inInclusiveRange(300, 301));
+    expect(h.port.nowPlaying.last.position.inSeconds, inInclusiveRange(300, 301));
+
+    h.port.remote.add(const RemotePause());
+    await _settle(tester);
+    expect(container.read(playerControllerProvider).isPlaying, isFalse);
+
+    h.port.remote.add(const RemoteNext());
+    await _settle(tester);
+    expect(container.read(playerControllerProvider).currentMediaRef?.title, 'Second.mkv');
+    await h.engine.dispose();
+  });
+
+  testWidgets('the subtitle sheet offers loading an external file', (tester) async {
+    final h = await _pump(tester);
+    await _open(tester, h);
+    await _openSheet(tester);
+    expect(find.byKey(const ValueKey('player-sheet-load-subtitles')), findsOneWidget);
+    await h.engine.dispose();
+  });
+
+  testWidgets('frame step keys step while paused', (tester) async {
+    final h = await _pump(tester);
+    await _open(tester, h);
+    await tester.sendKeyEvent(LogicalKeyboardKey.period);
+    await _settle(tester);
+    expect(_container(tester).read(playerControllerProvider).position, const Duration(minutes: 1, milliseconds: 40));
+    await tester.sendKeyEvent(LogicalKeyboardKey.comma);
+    await _settle(tester);
+    expect(_container(tester).read(playerControllerProvider).position, const Duration(minutes: 1));
+    await h.engine.dispose();
+  });
+}

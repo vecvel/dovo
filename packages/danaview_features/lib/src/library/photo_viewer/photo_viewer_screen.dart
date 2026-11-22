@@ -4,12 +4,16 @@
 // Photos tab and the Recent photos tray open it with their list of photos and the tapped index
 // ([openPhotoViewer]); it shows one photo per page:
 //
-// * swipe (or the arrow keys) between photos; pinch, a trackpad pinch or a double tap zooms, and
-//   page swipes pause while a photo is zoomed so a pan never flips the page;
-// * a single tap hides and shows the chrome; Escape or Close leaves;
-// * the top bar names the photo, its position ("3 of 20") and shows the Live Photo indicator;
-// * the bottom toolbar holds Share, Favourite, Edit, File info and Delete (photo_viewer_actions.dart
-//   decides which are shown: hidden, not disabled);
+// * swipe (or the arrow keys) between photos; pinch, a trackpad pinch, a double tap or Space zooms,
+//   and page swipes pause while a photo is zoomed so a pan never flips the page;
+// * a single tap hides and shows the chrome; swiping down shrinks the photo and lets go of the
+//   viewer past a short distance (or a flick), springing back otherwise; Escape or Close leaves;
+// * the top bar names the photo, its position ("3 of 20"), shows the Live Photo indicator, starts
+//   the slideshow (3 s per photo, crossfading) and opens the ⋯ menu: Copy to…, Save to Photos and
+//   Save rotated copy for Danaview photos;
+// * the bottom toolbar holds Share, Favourite, File info, Rotate and Delete
+//   (photo_viewer_actions.dart decides which are shown: hidden, not disabled). Rotate turns the
+//   photo on screen only; "Save rotated copy" writes a new file next to it (photo_rotation.dart);
 // * opening a Danaview photo records it in Recents (HOM-19's hook, once per photo per visit).
 //
 // The viewer is a route above the Home, so it captures the Home's `onEditPhoto` when it opens.
@@ -19,16 +23,23 @@
 import 'dart:async';
 
 import 'package:danaview_library/danaview_library.dart';
+import 'package:danaview_platform/danaview_platform.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../file_actions/file_action_providers.dart';
+import '../file_actions/file_action_runner.dart';
 import '../files/library_store_providers.dart';
 import '../home/home_callbacks.dart';
+import '../import/import_providers.dart';
 import '../organise/organise_providers.dart';
 import '../photos/photo_grid_item.dart';
+import '../thumbs/library_thumbnail.dart';
+import '../thumbs/thumb_key.dart';
 import 'photo_info_sheet.dart';
+import 'photo_rotation.dart';
 import 'photo_viewer_actions.dart';
 import 'photo_viewer_entry.dart';
 import 'photo_zoom_view.dart';
@@ -38,6 +49,18 @@ const Color photoViewerBarColor = DanaviewColors.overlayDark;
 
 /// The viewer's background.
 const Color photoViewerBackground = Color(0xFF000000);
+
+/// How long each photo stays up in the slideshow.
+const Duration photoViewerSlideshowInterval = Duration(seconds: 3);
+
+/// The slideshow's crossfade.
+const Duration photoViewerSlideshowFade = Duration(milliseconds: 700);
+
+/// A swipe down past this distance (or [photoViewerDismissVelocity]) closes the viewer.
+const double photoViewerDismissDistance = 110;
+
+/// A downward flick at least this fast (logical px/s) closes the viewer.
+const double photoViewerDismissVelocity = 900;
 
 /// Opens [photos] at [index] in the viewer. [onEditPhoto] defaults to the Home's
 /// (`HomeCallbacksScope`) callback at [context].
@@ -51,7 +74,8 @@ Future<void> openPhotoViewer(
   final edit = onEditPhoto ?? HomeCallbacksScope.of(context).onEditPhoto;
   final disable = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
   return Navigator.of(context).push<void>(PageRouteBuilder<void>(
-    opaque: true,
+    // See-through, so swiping the photo down reveals the grid it came from.
+    opaque: false,
     transitionDuration: disable ? Duration.zero : DanaviewMotion.normal,
     reverseTransitionDuration: disable ? Duration.zero : DanaviewMotion.fast,
     pageBuilder: (context, _, __) => PhotoViewerScreen(photos: photos, initialIndex: index, onEditPhoto: edit),
@@ -87,7 +111,7 @@ class PhotoViewerScreen extends ConsumerStatefulWidget {
 }
 
 /// The viewer's state (public for tests).
-class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> {
+class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with SingleTickerProviderStateMixin {
   late List<PhotoGridItem> _photos;
   late int _index;
   late final PageController _pages;
@@ -98,6 +122,15 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> {
   bool _chrome = true;
   bool _zoomed = false;
   bool _busy = false;
+  final Map<ItemId, int> _turns = {};
+  bool _slideshow = false;
+  Timer? _slideshowTimer;
+  Offset _drag = Offset.zero;
+  bool _dragging = false;
+  bool _chromeBeforeDrag = true;
+  int _pointers = 0;
+  late final AnimationController _snapBack;
+  Offset _snapFrom = Offset.zero;
 
   /// The photo on screen.
   int get index => _index;
@@ -111,17 +144,33 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> {
   /// Whether page swipes are paused (a zoomed photo).
   bool get swipeLocked => _zoomed;
 
+  /// Quarter turns the photo [id] is shown with.
+  int quarterTurnsOf(ItemId id) => _turns[id] ?? 0;
+
+  /// Whether the slideshow runs.
+  bool get slideshowPlaying => _slideshow;
+
+  /// How far the photo is dragged towards dismissal.
+  Offset get dismissOffset => _drag;
+
   @override
   void initState() {
     super.initState();
     _photos = List.of(widget.photos);
     _index = widget.initialIndex.clamp(0, _photos.isEmpty ? 0 : _photos.length - 1);
     _pages = PageController(initialPage: _index);
+    _snapBack = AnimationController(vsync: this, duration: DanaviewMotion.normal)
+      ..addListener(() {
+        if (!_dragging) setState(() => _drag = Offset.lerp(_snapFrom, Offset.zero, DanaviewMotion.curve.transform(_snapBack.value))!);
+      });
     WidgetsBinding.instance.addPostFrameCallback((_) => _record());
   }
 
   @override
   void dispose() {
+    _slideshowTimer?.cancel();
+    if (_slideshow) unawaited(PlatformBridge.setSleepInhibited(false));
+    _snapBack.dispose();
     _pages.dispose();
     _focus.dispose();
     super.dispose();
@@ -192,6 +241,154 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> {
 
   Future<void> _info(PhotoViewerEntry entry) => showPhotoInfoSheet(context, entry.item);
 
+  /// Turns the photo on screen a quarter clockwise; the file is not changed.
+  void rotate() {
+    final item = _current;
+    if (item == null) return;
+    setState(() {
+      _turns[item.id] = (quarterTurnsOf(item.id) + 1) % 4;
+      _zoomed = false;
+    });
+  }
+
+  /// Saves a new file showing the current turn, next to the original (Danaview photos) or in
+  /// Imported; the original never changes.
+  Future<void> saveRotatedCopy(PhotoViewerEntry entry) async {
+    final imports = ref.read(importServiceProvider);
+    final turns = quarterTurnsOf(entry.id);
+    if (imports == null || turns == 0 || _busy) return;
+    _busy = true;
+    try {
+      final copy = await buildRotatedCopy(entry, turns);
+      if (copy == null) {
+        if (mounted) DanaviewToast.show(context, 'The rotated copy couldn’t be made', kind: DanaviewToastKind.error);
+        return;
+      }
+      final file = await writeRotatedCopy(copy);
+      final item = await imports.result(imports.enqueue(
+        ImportSource.file(file.path, displayName: copy.name, mime: copy.mime, stagedCopy: true),
+        target: entry.item.folderId,
+        duplicates: DuplicatePolicy.keepBoth,
+      ));
+      if (!mounted) return;
+      final ok = item.state == ImportItemState.done;
+      DanaviewToast.show(context, ok ? 'Saved a rotated copy' : 'The rotated copy couldn’t be saved',
+          kind: ok ? DanaviewToastKind.success : DanaviewToastKind.error, icon: ok ? Icons.rotate_90_degrees_cw_rounded : null);
+    } on Object {
+      if (mounted) DanaviewToast.show(context, 'The rotated copy couldn’t be saved', kind: DanaviewToastKind.error);
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<void> _fileAction(FileAction action, PhotoViewerEntry entry) async {
+    await runFileAction(context, ref, action, [entry.toPhotoMediaItem(store: ref.read(libraryStoreProvider))]);
+  }
+
+  /// The ⋯ menu: Copy to… and Save to Photos for Danaview photos, Save rotated copy once turned.
+  List<DanaviewMenuEntry> _menuFor(PhotoViewerEntry entry) {
+    final danaview = entry.entryId != null && ref.read(libraryFileActionsProvider) != null;
+    final port = ref.read(fileOutPortProvider);
+    final canPhotos = danaview && port != null && port.capabilities.canSaveToPhotos;
+    final canRotatedCopy = quarterTurnsOf(entry.id) != 0 && entry.filePath != null && ref.read(importServiceProvider) != null;
+    return [
+      if (danaview)
+        DanaviewMenuItem(
+          label: fileActionLabel(FileAction.copyTo),
+          icon: fileActionIcon(FileAction.copyTo),
+          onTap: () => unawaited(_fileAction(FileAction.copyTo, entry)),
+        ),
+      if (canPhotos)
+        DanaviewMenuItem(
+          label: fileActionLabel(FileAction.saveToPhotos),
+          icon: fileActionIcon(FileAction.saveToPhotos),
+          onTap: () => unawaited(_fileAction(FileAction.saveToPhotos, entry)),
+        ),
+      if (canRotatedCopy)
+        DanaviewMenuItem(
+          label: 'Save rotated copy',
+          icon: Icons.rotate_90_degrees_cw_rounded,
+          subtitle: 'A new file; the original stays as it is',
+          onTap: () => unawaited(saveRotatedCopy(entry)),
+        ),
+    ];
+  }
+
+  // ---- slideshow
+
+  /// Starts the slideshow from the photo on screen.
+  void startSlideshow() {
+    if (_photos.length < 2 || _slideshow) return;
+    final item = _current;
+    if (item != null) _zoomKeys[item.id]?.currentState?.reset();
+    setState(() {
+      _slideshow = true;
+      _chrome = false;
+      _zoomed = false;
+    });
+    unawaited(PlatformBridge.setSleepInhibited(true));
+    _slideshowTimer = Timer.periodic(photoViewerSlideshowInterval, (_) {
+      if (!mounted || _photos.isEmpty) return;
+      setState(() => _index = (_index + 1) % _photos.length);
+      _record();
+    });
+  }
+
+  /// Stops the slideshow on the photo it shows.
+  void stopSlideshow() {
+    if (!_slideshow) return;
+    _slideshowTimer?.cancel();
+    _slideshowTimer = null;
+    unawaited(PlatformBridge.setSleepInhibited(false));
+    setState(() {
+      _slideshow = false;
+      _chrome = true;
+    });
+    if (_pages.hasClients && _pages.page?.round() != _index) _pages.jumpToPage(_index);
+  }
+
+  // ---- swipe down to dismiss
+
+  void _onDismissStart(DragStartDetails d) {
+    if (_zoomed || _slideshow || _pointers > 1) return;
+    _snapBack.stop();
+    _dragging = true;
+    _chromeBeforeDrag = _chrome;
+    setState(() => _chrome = false);
+  }
+
+  void _onDismissUpdate(DragUpdateDetails d) {
+    if (!_dragging) return;
+    // A second finger turns it into a pinch: give up the dismiss.
+    if (_pointers > 1) return _cancelDismiss();
+    setState(() => _drag += d.delta);
+  }
+
+  void _onDismissEnd(DragEndDetails d) {
+    if (!_dragging) return;
+    _dragging = false;
+    if (_drag.dy > photoViewerDismissDistance || d.velocity.pixelsPerSecond.dy > photoViewerDismissVelocity) {
+      _close();
+      return;
+    }
+    _cancelDismiss();
+  }
+
+  void _cancelDismiss() {
+    _dragging = false;
+    setState(() => _chrome = _chromeBeforeDrag);
+    final disable = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disable) {
+      setState(() => _drag = Offset.zero);
+      return;
+    }
+    _snapFrom = _drag;
+    _snapBack.forward(from: 0);
+  }
+
+  /// 0 at rest, 1 once the photo is dragged well down.
+  double _dismissProgress(double height) => height <= 0 ? 0 : (_drag.dy.abs() / (height * 0.5)).clamp(0.0, 1.0);
+
   Future<void> _delete(PhotoViewerEntry entry) async {
     if (_busy) return;
     var deleted = false;
@@ -261,6 +458,8 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> {
         _edit(entry);
       case PhotoViewerAction.info:
         await _info(entry);
+      case PhotoViewerAction.rotate:
+        rotate();
       case PhotoViewerAction.delete:
         await _delete(entry);
     }
@@ -301,6 +500,7 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> {
             key: _zoomKey(item),
             entry: e,
             fullResolution: widget.fullResolution,
+            quarterTurns: quarterTurnsOf(item.id),
             onTap: _toggleChrome,
             onZoomChanged: (z) {
               if (i == _index && z != _zoomed) setState(() => _zoomed = z);
@@ -310,19 +510,56 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> {
       },
     );
 
+    final height = MediaQuery.sizeOf(context).height;
+    final progress = _dismissProgress(height);
+    final dismissScale = 1 - 0.35 * progress;
+    final menu = _menuFor(entry);
+    final draggable = !_zoomed && !_slideshow;
+
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () => goTo(_index - 1),
         const SingleActivator(LogicalKeyboardKey.arrowRight): () => goTo(_index + 1),
-        const SingleActivator(LogicalKeyboardKey.escape): _close,
+        const SingleActivator(LogicalKeyboardKey.space): () => _zoomKeys[current.id]?.currentState?.toggleZoom(),
+        const SingleActivator(LogicalKeyboardKey.escape): () => _slideshow ? stopSlideshow() : _close(),
       },
       child: Focus(
         focusNode: _focus,
         autofocus: true,
         child: ColoredBox(
-          color: photoViewerBackground,
+          key: const ValueKey('photo-viewer-background'),
+          color: photoViewerBackground.withValues(alpha: 1 - progress),
           child: Stack(fit: StackFit.expand, children: [
-            pages,
+            Listener(
+              onPointerDown: (_) => _pointers++,
+              onPointerUp: (_) => _pointers = _pointers > 0 ? _pointers - 1 : 0,
+              onPointerCancel: (_) => _pointers = _pointers > 0 ? _pointers - 1 : 0,
+              child: GestureDetector(
+                key: const ValueKey('photo-viewer-dismiss'),
+                // Only at fit: a zoomed photo pans with every finger movement.
+                onVerticalDragStart: draggable ? _onDismissStart : null,
+                onVerticalDragUpdate: draggable ? _onDismissUpdate : null,
+                onVerticalDragEnd: draggable ? _onDismissEnd : null,
+                onVerticalDragCancel: draggable ? () => _dragging ? _cancelDismiss() : null : null,
+                child: Offstage(
+                  offstage: _slideshow,
+                  child: Transform(
+                    key: const ValueKey('photo-viewer-dismiss-transform'),
+                    alignment: Alignment.center,
+                    transform: Matrix4.identity()
+                      ..translateByDouble(_drag.dx, _drag.dy, 0, 1)
+                      ..scaleByDouble(dismissScale, dismissScale, 1, 1),
+                    child: pages,
+                  ),
+                ),
+              ),
+            ),
+            if (_slideshow)
+              _Slideshow(
+                item: current,
+                quarterTurns: quarterTurnsOf(current.id),
+                onStop: stopSlideshow,
+              ),
             Positioned(
               left: 0,
               right: 0,
@@ -335,6 +572,8 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> {
                   position: '${_index + 1} of ${_photos.length}',
                   isLive: entry.isLivePhoto,
                   onClose: _close,
+                  onSlideshow: _photos.length > 1 ? startSlideshow : null,
+                  menu: menu,
                 ),
               ),
             ),
@@ -395,12 +634,21 @@ class _Bar extends StatelessWidget {
 }
 
 class _TopBar extends StatelessWidget {
-  const _TopBar({required this.name, required this.position, required this.isLive, required this.onClose});
+  const _TopBar({
+    required this.name,
+    required this.position,
+    required this.isLive,
+    required this.onClose,
+    this.onSlideshow,
+    this.menu = const [],
+  });
 
   final String name;
   final String position;
   final bool isLive;
   final VoidCallback onClose;
+  final VoidCallback? onSlideshow;
+  final List<DanaviewMenuEntry> menu;
 
   @override
   Widget build(BuildContext context) {
@@ -451,7 +699,68 @@ class _TopBar extends StatelessWidget {
         ),
         const SizedBox(width: DanaviewSpacing.sm),
       ],
+      if (onSlideshow != null)
+        DanaviewIconButton(
+          key: const ValueKey('photo-viewer-slideshow'),
+          icon: Icons.play_arrow_rounded,
+          size: DanaviewSpacing.minTapTarget,
+          tooltip: 'Slideshow',
+          onPressed: onSlideshow,
+        ),
+      if (menu.isNotEmpty)
+        DanaviewMenuIconTrigger(
+          key: const ValueKey('photo-viewer-more'),
+          icon: Icons.more_horiz_rounded,
+          size: DanaviewSpacing.minTapTarget,
+          tooltip: 'More',
+          menuWidth: 260,
+          entries: menu,
+        ),
     ]);
+  }
+}
+
+/// The slideshow: the photos one after another, crossfading; a tap stops it on the one shown.
+class _Slideshow extends StatelessWidget {
+  const _Slideshow({required this.item, required this.quarterTurns, required this.onStop});
+
+  final PhotoGridItem item;
+  final int quarterTurns;
+  final VoidCallback onStop;
+
+  @override
+  Widget build(BuildContext context) {
+    final disable = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    return Semantics(
+      key: const ValueKey('photo-viewer-slideshow-view'),
+      label: item.name.isEmpty ? 'Slideshow' : 'Slideshow, ${item.name}',
+      onTapHint: 'Stop the slideshow',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onStop,
+        child: ColoredBox(
+          color: photoViewerBackground,
+          child: AnimatedSwitcher(
+            duration: disable ? Duration.zero : photoViewerSlideshowFade,
+            switchInCurve: Curves.easeInOut,
+            switchOutCurve: Curves.easeInOut,
+            layoutBuilder: (current, previous) => Stack(fit: StackFit.expand, children: [...previous, if (current != null) current]),
+            child: RotatedBox(
+              key: ValueKey('photo-viewer-slide-${item.id.value}'),
+              quarterTurns: quarterTurns,
+              child: LibraryThumbnail(
+                itemId: item.id.value,
+                source: item.thumbSource,
+                modifiedAt: item.modifiedAt,
+                sizeClass: ThumbSizeClass.l,
+                fit: BoxFit.contain,
+                placeholder: const SizedBox.shrink(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -471,6 +780,7 @@ class _Toolbar extends StatelessWidget {
           favourite ? (Icons.star_rounded, 'Remove from Favourites') : (Icons.star_border_rounded, 'Add to Favourites'),
         PhotoViewerAction.edit => (Icons.tune_rounded, 'Edit'),
         PhotoViewerAction.info => (Icons.info_outline_rounded, 'File info'),
+        PhotoViewerAction.rotate => (Icons.rotate_90_degrees_cw_rounded, 'Rotate'),
         PhotoViewerAction.delete => (Icons.delete_outline_rounded, 'Delete'),
       };
       return DanaviewIconButton(
@@ -479,7 +789,7 @@ class _Toolbar extends StatelessWidget {
         size: DanaviewSpacing.minTapTarget,
         tooltip: label,
         selected: a == PhotoViewerAction.favourite && favourite,
-        color: a == PhotoViewerAction.favourite && favourite ? DanaviewColors.warning : null,
+        color: a == PhotoViewerAction.favourite && favourite ? DanaviewColors.primaryLight : null,
         onPressed: () => onInvoke(a),
       );
     }
