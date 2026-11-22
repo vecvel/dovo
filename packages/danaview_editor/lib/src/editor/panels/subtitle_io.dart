@@ -29,6 +29,8 @@
 //   marks"), D-54 defaults resolved per track; with every option off the bytes equal v1's. A
 //   translated track is labelled "<Language> (translated)" and exports under its own language
 //   code (`<project>.<bcp47>.srt|vtt`).
+//   [SubtitleFileOptionsView] (the option rows) is shared with the video export's side files
+//   (`flows/export/export_sheet.dart`), which write through [SubtitleIo.fileBytesOf].
 
 import 'dart:async';
 import 'dart:isolate';

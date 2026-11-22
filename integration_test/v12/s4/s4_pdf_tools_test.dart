@@ -2,6 +2,8 @@
 // EXTENDED: S4-FIX (the viewer's tools are reached in the top bar or, where it has no room, in View
 // options (FIX-S4Q-1); the selection bar's Merge into PDF starts from a PDF row and adds the photos
 // (FIX-S4Q-2))
+// EXTENDED: S4-Q2 (the device check of S4-FIX: the top bar on a PDF with a table of contents at the
+// device's width and at 375 pt; the All page's long-press selection to Merge into PDF)
 //
 // Slice S4 E2E (BUILD_PLAN v1.2 §1A, S4-Q; the S4 share of HOM-32 and of QA-101 scenario 1) on the
 // iOS Simulator (iPhone and iPad), with the real app router and the real S2 + S3 + S4 wiring
@@ -751,6 +753,52 @@ void main() {
 
     // ---- 2. Organise pages ----
     await openPdf(lib[_report]!);
+    // EXTENDED: S4-Q2 — the top bar on a PDF with a table of contents (FIX-S4Q-1 on the device):
+    // at the device's own width and at 375 pt (the view emulated narrower), nothing overflows,
+    // every bar button is fully on screen, View options and the file menu stay in the bar, and
+    // each of the six tools is in the bar or in View options exactly once.
+    const barTools = ['Search in PDF', 'Pages', 'Contents', 'Organise pages', 'Annotate', 'Sign'];
+    Future<void> checkTopBar(String at) async {
+      await _settle(tester, 600);
+      final err = tester.takeException();
+      if (err != null) finding('Viewer top bar at $at: ${err.toString().split('\n').first}');
+      final width = tester.view.physicalSize.width / tester.view.devicePixelRatio;
+      final bar = find.byType(DocumentTopBar).first;
+      final inBar = <String>[];
+      for (final e in find.descendant(of: bar, matching: find.byType(DanaviewIconButton)).evaluate()) {
+        final b = e.widget as DanaviewIconButton;
+        final label = b.tooltip ?? b.semanticLabel ?? '(unlabelled)';
+        final box = e.renderObject! as RenderBox;
+        final r = box.localToGlobal(Offset.zero) & box.size;
+        inBar.add(label);
+        if (r.left < -0.5 || r.right > width + 0.5) {
+          finding('Viewer top bar at $at: "$label" is off the screen (${r.left.toStringAsFixed(1)}–${r.right.toStringAsFixed(1)} of ${width.toStringAsFixed(0)} pt)');
+        }
+        if (r.width < 43.5 || r.height < 43.5) finding('Viewer top bar at $at: "$label" is ${r.size} (< 44 pt)', block: false);
+      }
+      if (!inBar.contains('View options')) finding('Viewer top bar at $at: no View options');
+      await _tapTooltip(tester, 'View options');
+      await _settle(tester);
+      final inMenu = [
+        for (final t in barTools)
+          if (find.text(t == 'Sign' ? 'Sign…' : t).evaluate().isNotEmpty) t,
+      ];
+      await tester.tapAt(const Offset(2, 2));
+      await _settle(tester);
+      for (final t in barTools) {
+        final n = (inBar.contains(t) ? 1 : 0) + (inMenu.contains(t) ? 1 : 0);
+        if (n != 1) finding('Viewer top bar at $at: "$t" is ${n == 0 ? 'neither in the bar nor in View options' : 'in both'}');
+      }
+      _say('top bar at $at (${width.toStringAsFixed(0)} pt, table of contents): bar $inBar; View options adds $inMenu');
+    }
+
+    await E2eApp.pumpUntil(tester, () => find.tooltip('Contents').evaluate().isNotEmpty, what: 'Contents (the report has a table of contents)');
+    await checkTopBar('the device width');
+    final deviceSize = tester.view.physicalSize;
+    tester.view.physicalSize = Size(375 * tester.view.devicePixelRatio, deviceSize.height);
+    await checkTopBar('375 pt');
+    tester.view.resetPhysicalSize();
+    await _settle(tester, 600);
     // Each tool is in the top bar or, where the bar has no room (FIX-S4Q-1), in View options.
     final inMenu = [
       for (final (key, label) in _viewerTools)
@@ -1114,6 +1162,48 @@ void main() {
     _say('selection bar Merge into PDF: ${multi.displayName}, ${multiOut.pages} pages (the form + 2 photos), text kept');
     _keep('merge_photos', _pathOf(store, multi), {'pages': 4, 'tokens': _tokens[_form]});
     await _settle(tester, 800);
+
+    // EXTENDED: S4-Q2 — the All page (the Home's search, empty query): a long press on a PDF card
+    // starts the selection, a tap adds a second PDF, Merge into PDF merges them in pick order
+    // (FIX-S4Q-2 on the device).
+    await _tab(tester, HomeTab.documents);
+    await E2eApp.tapKey(tester, 'library-search-field');
+    await E2eApp.hideKeyboard(tester);
+    await E2eApp.pumpUntil(tester, () => find.byKey(const PageStorageKey('library-all-tab')).evaluate().isNotEmpty, what: 'the All page');
+    await _settle(tester, 600);
+    await _reveal(tester, _entryRow(lib[_report]!.id), what: 'the report card');
+    await _longPress(tester, _entryRow(lib[_report]!.id), what: 'long-press a PDF card on the All page');
+    await _settle(tester, 600);
+    if (find.byType(DocumentViewer).evaluate().isNotEmpty) {
+      finding('All page: a long press on a PDF card opened the file instead of selecting it (FIX-S4Q-2)');
+      await viewerBack();
+    } else if (_key('home-selection-bar').evaluate().isEmpty) {
+      finding('All page: a long press on a PDF card does not start a selection (FIX-S4Q-2)');
+    } else {
+      await _reveal(tester, _entryRow(lib[_form]!.id), what: 'the form card');
+      await E2eApp.tap(tester, _entryRow(lib[_form]!.id).hitTestable().first, what: 'form card');
+      await _settle(tester);
+      expect(find.byType(DocumentViewer), findsNothing, reason: 'a tap while selecting opens nothing');
+      await E2eApp.screenshot(tester, 's4-13b-all-page-selection');
+      expect(_key('selection-action-file-merge-pdf'), findsOneWidget, reason: 'Merge into PDF for two PDFs on the All page');
+      await _tapKey(tester, 'selection-action-file-merge-pdf');
+      await E2eApp.pumpUntil(tester, () => _key('pdf-merge-go').hitTestable().evaluate().isNotEmpty, what: 'the merge screen');
+      before = _ids(store);
+      final allMerged = await timed('merge 2 PDFs (All page selection)', () async {
+        await _tapKey(tester, 'pdf-merge-go');
+        return (await _awaitNew(tester, store, before, what: 'the All page merge')).single;
+      });
+      final allOut = await _inspect(_pathOf(store, allMerged));
+      expect(allOut.pages, 6 + 2);
+      expect(allOut.hasTokens([..._tokens[_report]!, ..._tokens[_form]!]), isTrue);
+      expect(allOut.text.first.contains('S4QR-P0001') && allOut.text.last.contains('S4QF-P0002'), isTrue,
+          reason: 'pick order: the report, then the form');
+      _say('All page selection Merge into PDF: ${allOut.pages} pages (report + form, pick order), text kept');
+      _keep('merge_all_page', _pathOf(store, allMerged), {'pages': 8, 'tokens': [..._tokens[_report]!, ..._tokens[_form]!]});
+      await _settle(tester, 800);
+    }
+    if (_key('library-search-cancel').hitTestable().evaluate().isNotEmpty) await E2eApp.tapKey(tester, 'library-search-cancel');
+    await _settle(tester, 600);
 
     // ---- 6. Compress… ----
     await openPdf(lib[_scan]!);

@@ -1,4 +1,6 @@
 // OWNER: S4-Q
+// EXTENDED: S4-Q2 (the report gets a table of contents, so the viewer's top bar shows Contents on
+// the device as in FIX-S4Q-1's widths)
 //
 // Real-world style PDFs for the S4 E2E (integration_test/v12/s4), written with the Mac's own
 // Core Graphics, Core Text and PDFKit (nothing downloaded). Called by make_s4_docs.sh:
@@ -7,7 +9,8 @@
 //
 //   s4_report.pdf   6 A4 pages, two text columns per page in embedded system fonts (Georgia body,
 //                   Helvetica Neue headings), a photo-like picture on page 1, a running header with
-//                   the page token S4QR-P000n: an "Office export" with a picture
+//                   the page token S4QR-P000n, and a table of contents (an outline of 6 entries,
+//                   one per page): an "Office export" with a picture
 //   s4_form.pdf     2 pages of text (tokens S4QF-P000n) with AcroForm fields (a text field, a
 //                   check box) and annotations (highlight, note, free text): forms and annotations
 //   s4_locked.pdf   3 pages (tokens S4QL-P000n), user password "s4qa-open", owner password
@@ -83,8 +86,10 @@ func photo(width: Int, height: Int) -> CGImage {
   return ctx.makeImage()!
 }
 
-/// Writes [pages] pages of [columns]-column text with the header token "<prefix>-P000n".
-func textPDF(_ path: String, pages: Int, prefix: String, title: String, columns: Int, picture: Bool, info extra: [CFString: Any] = [:]) {
+/// Writes [pages] pages of [columns]-column text with the header token "<prefix>-P000n"; with
+/// [toc], a table of contents (an outline entry "Section n" per page).
+func textPDF(_ path: String, pages: Int, prefix: String, title: String, columns: Int, picture: Bool, toc: Bool = false,
+             info extra: [CFString: Any] = [:]) {
   var box = a4
   var info: [CFString: Any] = [kCGPDFContextTitle: title, kCGPDFContextCreator: "Danaview S4-Q fixtures"]
   for (k, v) in extra { info[k] = v }
@@ -122,11 +127,18 @@ func textPDF(_ path: String, pages: Int, prefix: String, title: String, columns:
     }
     ctx.endPDFPage()
   }
+  if toc {
+    let entries: [[String: Any]] = (1...pages).map { p in
+      [kCGPDFOutlineTitle as String: "Section \(p)", kCGPDFOutlineDestination as String: p,
+       kCGPDFOutlineDestinationRect as String: CGRect(x: 0, y: a4.height, width: 0, height: 0).dictionaryRepresentation]
+    }
+    CGPDFContextSetOutline(ctx, [kCGPDFOutlineChildren as String: entries] as CFDictionary)
+  }
   ctx.closePDF()
 }
 
 let report = "\(out)/s4_report.pdf"
-textPDF(report, pages: 6, prefix: "S4QR", title: "S4 QA quarterly report", columns: 2, picture: true)
+textPDF(report, pages: 6, prefix: "S4QR", title: "S4 QA quarterly report", columns: 2, picture: true, toc: true)
 
 // Forms and annotations: a two-page text file, then PDFKit adds the fields and the marks.
 let formBase = "\(out)/s4_form_base.pdf"

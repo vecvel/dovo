@@ -1,5 +1,6 @@
 // OWNER: CORE-34
 // EXTENDED: AIS-05 (the ten rich cue command names)
+// EXTENDED: AIS-06 (the five AI cue command names)
 //
 // The command coverage report of the model fuzzer: which `EditCommand` subtypes ran and how they
 // ended (applied, no-op, refused).
@@ -32,6 +33,8 @@ const List<String> allCommandNames = [
   // AIS-05 rich cues
   'SplitCueAtGrapheme', 'ApplyCueStyle', 'ClearCueStyle', 'SetCuePlacement', 'SetCueWords', 'SetSubtitleKaraoke',
   'SetSubtitleDirection', 'SetSpeakerDisplay', 'SetEmotionStyles', 'ApplySubtitlePreset',
+  // AIS-06 AI cue commands
+  'ApplyCueEdits', 'AddDerivedSubtitleTrack', 'SetTrackSpeakers', 'AssignSpeaker', 'RemoveEmojis',
   // CORE-16 transitions
   'SetTransition', 'ApplyTransitionToAll',
   // CORE-17 tracks, markers, project
@@ -114,6 +117,11 @@ String commandName(EditCommand c) => switch (c) {
       SetSpeakerDisplay() => 'SetSpeakerDisplay',
       SetEmotionStyles() => 'SetEmotionStyles',
       ApplySubtitlePreset() => 'ApplySubtitlePreset',
+      ApplyCueEdits() => 'ApplyCueEdits',
+      AddDerivedSubtitleTrack() => 'AddDerivedSubtitleTrack',
+      SetTrackSpeakers() => 'SetTrackSpeakers',
+      AssignSpeaker() => 'AssignSpeaker',
+      RemoveEmojis() => 'RemoveEmojis',
     };
 
 /// How one command run ended.

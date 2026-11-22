@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # OWNER: S4-Q
+# EXTENDED: S4-Q2 (the report has a table of contents)
 #
 # Generates the local test documents of the S4 E2E scenario (integration_test/v12/s4): nothing is
 # downloaded. Writes into <out> (default build/e2e/s4_docs, ignored by git):
 #
 #   s4_report.pdf    6 A4 pages, two columns of text in embedded system fonts and a photo-like
-#                    picture on page 1 (make_s4_docs.swift; tokens S4QR-P0001…6): an Office export
+#                    picture on page 1 and a table of contents (make_s4_docs.swift; tokens
+#                    S4QR-P0001…6): an Office export
 #   s4_form.pdf      2 pages with AcroForm fields (text, check box) and annotations (highlight,
 #                    note, free text) (make_s4_docs.swift; tokens S4QF-P0001…2)
 #   s4_locked.pdf    3 pages, user password "s4qa-open" (make_s4_docs.swift; tokens S4QL-P0001…3)

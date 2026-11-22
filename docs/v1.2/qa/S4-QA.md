@@ -319,7 +319,7 @@ folder.
 
 | Check | Sizes | Result |
 |---|---|---|
-| No exception (overflow) on every surface | 280, 375, 768, 1280 px × 0.85, 1.35 | pass except **the viewer's top bar on a PDF with a table of contents: 88 px overflow at 280 px ("View options" off the screen), 37 px at 375 px** (FIX-S4Q-1; reported, `S4Q_STRICT_TOP_BAR=true` fails it) |
+| No exception (overflow) on every surface | 280, 375, 768, 1280 px × 0.85, 1.35 | pass except **the viewer's top bar on a PDF with a table of contents: 88 px overflow at 280 px ("View options" off the screen), 37 px at 375 px** (FIX-S4Q-1; reported, `S4Q_STRICT_TOP_BAR=true` fails it). **S4-FIX:** fixed; the matrix now fails any top-bar overflow, **11 pass** (§9) |
 | iOS 44 pt targets, labelled targets, text contrast | 375 px × 1.0, 1280 px × 1.35 | pass |
 | No text in Flutter's fallback style (S3-Q's check) | 375 px × 1.0 | pass |
 
@@ -343,10 +343,10 @@ Pending: Windows lane (HOM-28A / HOM-31A surfaces now; annotate and sign after H
 
 | # | Defect | Evidence | Owner | Status |
 |---|---|---|---|---|
-| FIX-S4Q-1 | The PDF viewer's top bar (Back, Search, Pages, Contents, Organise pages, Annotate, Sign, View options, 44 pt each) overflows below ~412 pt when the PDF has a table of contents: 37 px on every 375–402 pt iPhone (the owner's iPhone 17 Pro included), 88 px at 280 pt where "View options" (Merge with…, Compress…, Sign…, Open in another app) is off the screen. Only Sign moves to the menu, and only under 360 pt. Fix: move bar actions into the options menu as the width demands, keeping View options visible | §5 matrix lines `S4Q known defect FIX-S4Q-1` | HOM-24's `pdf_viewer.dart`, extended by HOM-28 / 29 / 30 | **open, blocking** |
-| FIX-S4Q-2 | Rows of the All / Documents tabs take no part in the Home selection (HOM-12's `SelectionDragRegion`): a long-press opens nothing, so a PDF can't be selected and the bar's "Merge into PDF" (spec: "select across types"; "Merge into PDF" when only PDFs / images) starts only from photos; PDFs come in through Add files | §2, E2E finding | HOM-18 rows with HOM-12 selection | **open, blocking** |
-| FIX-S4Q-3 | Compress "High quality" on a phone scan (JPEG q90, 200 dpi) says "not smaller" and saves nothing (stage 2 at q0.75 saves < 10 % per image); Medium and Small shrink it 61 % / 83 %. Consider a lower High quality for scans, or the sheet showing High as not useful when its estimate is not smaller | §2 compress table | HOM-31 | open, low |
-| FIX-S4Q-4 | Compress saves a copy when the result is smaller by any amount: an 11 041 B text PDF gives "Saved" for 14 B (−0.1 %). A minimum saving (e.g. 2 % or 4 KB) should give "already as small" instead | §2 compress table; `pdf_compress_controller.dart` compares `>= before` | HOM-31 | open, low |
+| FIX-S4Q-1 | The PDF viewer's top bar (Back, Search, Pages, Contents, Organise pages, Annotate, Sign, View options, 44 pt each) overflows below ~412 pt when the PDF has a table of contents: 37 px on every 375–402 pt iPhone (the owner's iPhone 17 Pro included), 88 px at 280 pt where "View options" (Merge with…, Compress…, Sign…, Open in another app) is off the screen. Only Sign moves to the menu, and only under 360 pt. Fix: move bar actions into the options menu as the width demands, keeping View options visible | §5 matrix lines `S4Q known defect FIX-S4Q-1` | HOM-24's `pdf_viewer.dart`, extended by HOM-28 / 29 / 30 | **fixed (S4-FIX)**, §9; device check with the S4-R pass |
+| FIX-S4Q-2 | Rows of the All / Documents tabs take no part in the Home selection (HOM-12's `SelectionDragRegion`): a long-press opens nothing, so a PDF can't be selected and the bar's "Merge into PDF" (spec: "select across types"; "Merge into PDF" when only PDFs / images) starts only from photos; PDFs come in through Add files | §2, E2E finding | HOM-18 rows with HOM-12 selection | **fixed (S4-FIX)**, §9; device check with the S4-R pass |
+| FIX-S4Q-3 | Compress "High quality" on a phone scan (JPEG q90, 200 dpi) says "not smaller" and saves nothing (stage 2 at q0.75 saves < 10 % per image); Medium and Small shrink it 61 % / 83 %. Consider a lower High quality for scans, or the sheet showing High as not useful when its estimate is not smaller | §2 compress table | HOM-31 | **documented behaviour** (lead, S4-FIX round): High keeps image quality on purpose; on an already-compressed scan the sheet says so plainly and saves nothing; Medium / Small are there for scans |
+| FIX-S4Q-4 | Compress saves a copy when the result is smaller by any amount: an 11 041 B text PDF gives "Saved" for 14 B (−0.1 %). A minimum saving (e.g. 2 % or 4 KB) should give "already as small" instead | §2 compress table; `pdf_compress_controller.dart` compares `>= before` | HOM-31 | **fixed (S4-FIX)**, §9: kept only when it saves ≥ 5 % and ≥ 4 KB |
 | D-S4W-4…7 | As §Wiring | — | as §Wiring | unchanged |
 
 ### Files added or changed by S4-Q
@@ -358,3 +358,81 @@ Pending: Windows lane (HOM-28A / HOM-31A surfaces now; annotate and sign after H
 | `test/v12/s4_qa/s4_matrix_test.dart` | Overflow, accessibility and network matrix (earlier run) |
 
 Evidence (not committed): `build/e2e/s4_out/iphone17pro/` (12 result PDFs and `manifest.json`).
+
+### 9. Fixes (S4-FIX)
+
+Ticket **S4-FIX**, Mac lane, on `v1.2-wip`, 2026-11-22: FIX-S4Q-1, FIX-S4Q-2 and FIX-S4Q-4 fixed in
+the owning S4 files (lead approval); FIX-S4Q-3 left as documented behaviour (§8). No flag changed,
+version `1.0.0+1`, nothing downloaded.
+
+**FIX-S4Q-1: the viewer's top bar fits every width.** `pdf_viewer.dart` builds the bar's actions as one
+ordered list (Search, Pages, Contents, Organise pages, Annotate, Sign) and, under a `LayoutBuilder`,
+keeps as many in the bar as fit beside the back button, a name at least 64 pt wide, View options and
+the host's own buttons (the app's file menu; safe-area insets counted); the rest move, last first, to
+the top of View options (each with its icon; a panel shows as selected; "Sign…" keeps its label). View
+options and the host's file menu are always in the bar. The old "Sign… under 360 pt" rule is this rule
+now. Annotate and Sign mode bars (Back, Undo, Redo, Save) leave out the host's file actions: they act on
+the saved file, not on unsaved marks, and at 280 pt @1.35 Save overflowed by 18 px next to them (the
+same `Row` as the viewer bar, so S4-Q's matrix saw only the viewer bar's overflow). With the app's file
+menu, the bar keeps 1 action at 280 pt, 3 at 375 pt and 4 at 402 pt (iPhone 17 Pro: Search, Pages,
+Contents, Organise pages; Annotate and Sign in View options), 5 at 440 pt, all 6 from 476 pt.
+
+**FIX-S4Q-2: documents take part in the Home selection.** `LibraryEntryActions.mediaOf` (the app passes
+`mediaItemOfEntry`, `files_home_wiring.dart`) puts the Documents tab's Danaview rows and the All page's
+cards into HOM-12's selection: `LibraryEntrySelectionRegion` (in `entry_widgets.dart`) wraps the tab's
+scroll view in `SelectionDragRegion`; each row / card is tagged with its index (`MetaData`), so the
+region finds the row under the finger by a hit test (lists and the 2-up / adaptive grids alike); a long
+press selects (or deselects) the row and dragging extends the range; while selecting, a tap toggles and
+opens nothing; a selected row shows its pick number where its menu was and says "selected N". Items are
+read only when a long press starts. Linked-folder rows stay read-only and out of the selection. The
+region's detector adds no unlabelled semantics node (`excludeFromSemantics`; VoiceOver's
+double-tap-and-hold still long-presses a row). The S4 E2E's step 5 now starts from the form's
+Documents row and adds the two photos from the Photos tab (Add files only if the row can't be selected).
+
+**FIX-S4Q-4: Compress keeps a copy only when it is worth it.** No spec threshold, so the controller's
+rule is: saved bytes ≥ 4 KB **and** ≥ 5 % of the file (`pdfCompressSavingWorthKeeping`); otherwise the
+existing "already as small as <preset> can make it. Nothing was saved." with the temporary file deleted.
+S4-Q's 11 041 B → 11 027 B is now "not smaller"; the scan's Medium (−61.5 %) and the report (−93 %)
+still save.
+
+| File | Change |
+|---|---|
+| `packages/danaview_documents/lib/src/pdf/viewer/pdf_viewer.dart` (`EXTENDED: S4-FIX`) | FIX-S4Q-1 (above) |
+| `packages/danaview_documents/lib/src/pdf/compress/pdf_compress_controller.dart` (`EXTENDED: S4-FIX`) | FIX-S4Q-4 |
+| `packages/danaview_features/lib/src/library/filters/entry_widgets.dart` (`EXTENDED: S4-FIX`) | `mediaOf`, `LibraryEntrySelectionRegion`, `libraryEntrySlot`; rows and cards toggle, mark and announce the selection |
+| `packages/danaview_features/lib/src/library/tabs/{documents_tab,all_tab}.dart` (`EXTENDED: S4-FIX`) | the region around the scroll view, slots on the rows / cards, `mediaOf` passed on |
+| `packages/danaview_features/lib/src/library/selection/selection_gestures.dart` (`EXTENDED: S4-FIX`) | `excludeFromSemantics: true` on the region's detector (one line) |
+| `lib/wiring/files_home_wiring.dart` (`EXTENDED: S4-FIX`) | `_rowActions` passes `mediaOf` (one line) |
+| `packages/danaview_documents/test/pdf/viewer/pdf_viewer_top_bar_test.dart`, `test/pdf/compress/pdf_compress_threshold_test.dart`, `test/v12/s4_fix/s4_fix_selection_test.dart` (new, `OWNER: S4-FIX`) | the fixes' tests (below) |
+| `packages/danaview_documents/test/pdf/{viewer/pdf_viewer_test,annotate/pdf_annotate_viewer_test,sign/pdf_sign_viewer_test}.dart`, `test/v12/s3_qa/s3_matrix_test.dart`, `test/v12/s4_qa/s4_matrix_test.dart`, `integration_test/v12/s4/s4_pdf_tools_test.dart` (`EXTENDED: S4-FIX`) | reach a moved action through View options; the S4 matrix checks the top bar strictly (`S4Q_STRICT_TOP_BAR` is gone) and scrolls a long menu to its item; the E2E as above |
+
+**Tests (S4-FIX)**
+
+- `pdf_viewer_top_bar_test.dart` (74): every S4 tool reported, a table of contents and the app's file
+  menu, at 280, 320, 360, 375, 390, 402, 414, 440, 568, 768, 1024, 1280 pt × text scale 0.85, 1.0,
+  1.35: no overflow; View options and the file menu on screen; the name ≥ 64 pt; the bar shows the
+  actions in order and View options lists exactly the rest; everything in the bar from 768 pt, Search,
+  Pages and Contents in it from 375 pt; 44 pt labelled targets in the bar and the menu. Annotate and
+  Sign mode bars at 280–1280 × 0.85–1.35 without the file menu (it comes back on leaving). At 280 pt
+  Contents, Annotate, Sign… and Organise pages work from the menu.
+- `s4_fix_selection_test.dart` (7, the app composition over an in-process library, 390 and 1280 px): a
+  long press selects a PDF in Documents and nothing opens; a tap toggles a PDF and a Word file while
+  selecting; a selected row says "selected 1"; a long press on a selected row deselects; a long press
+  dragged over three rows selects the range in drag order; the selection continues on the All page and
+  "Merge into PDF" receives the two PDFs and the photo in pick order; a Word file in the selection
+  hides it; a long press on an All page card starts the selection. With the wiring line removed, all 7
+  fail.
+- `pdf_compress_threshold_test.dart` (5): the rule's edges (S4-Q's 14 B, exactly 4 KB, exactly 5 %, a byte
+  under) and the controller: 14 B of 11 KB, 3 % of 300 KB and 3.5 KB of 20 KB end "not smaller" with
+  nothing saved and no temporary file; 50 % saves "Notes (compressed).pdf".
+
+
+Also run green (plain, `-j 1`): `danaview_documents` `test/pdf` (**246**, incl. the viewer, annotate, sign,
+merge and compress tests), `test/v12/s4_qa/s4_matrix_test.dart` (**11**, strict top bar, no "known
+defect" line) and `test/v12/s3_qa/s3_matrix_test.dart` (**11**), `test/v12/filters` + `test/v12/selection`
+(**57**), `test/v12/wiring/{s3_wiring,s4_wiring,s4_pdf_tools_wiring,s4_compress_wiring,s4_annotate_wiring,s4_sign_wiring}_test.dart`
+(**51**), `test/architecture/dependency_rules_test.dart`, `scripts/ci/v12/home_preservation.sh -j 1`
+(**403**); `flutter analyze --fatal-infos` clean for `danaview_documents`, `danaview_features`,
+`lib/wiring`, the touched test directories and `integration_test/v12/s4`. Not run (lean QA; device only):
+the S4 E2E on the iPhone 17 Pro with the updated step 5 and tool access (`run_s4_e2e_ios.sh`), for S4-R's
+pass. Deferred: no device available.

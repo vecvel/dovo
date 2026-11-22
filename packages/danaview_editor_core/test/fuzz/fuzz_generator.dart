@@ -1,6 +1,7 @@
 // OWNER: CORE-34
 // EXTENDED: AIS-05 (the rich cue commands: `richCue`, the last bucket of `subtitle`, appended so
 // recorded fixtures replay unchanged; `_relabel` keeps a cue's rich fields)
+// EXTENDED: AIS-06 (the AI cue commands: `aiCue`, a bucket appended after AIS-05's in `subtitle`)
 //
 // The action generator of the model fuzzer: one random session action per step, drawn from a
 // `Choices` stream against the current project.
@@ -778,7 +779,7 @@ final class _Step {
 
   EditCommand subtitle() {
     final cueItems = cues;
-    switch (c.weighted(const [14, 14, 10, 10, 9, 8, 7, 8, 5, 5, 5, 5, 40])) {
+    switch (c.weighted(const [14, 14, 10, 10, 9, 8, 7, 8, 5, 5, 5, 5, 40, 25])) {
       case 0:
         return AddCue(time(), text(), track: c.chance(1, 2) ? lane((t) => t.kind == TrackKind.subtitle) : null,
             duration: c.chance(1, 2) ? length() : null);
@@ -826,8 +827,71 @@ final class _Step {
         return SetBurnIn(lane((t) => t.kind == TrackKind.subtitle), c.flip());
       case 11:
         return SetSubtitleLanguage(lane((t) => t.kind == TrackKind.subtitle), c.pick(const [null, 'en', 'fr', 'zh-Hant', 'x']));
-      default:
+      case 12:
         return richCue();
+      default:
+        return aiCue();
+    }
+  }
+
+  // ----- AIS-06 AI cue commands -----
+
+  EditCommand aiCue() {
+    final cueItems = cues;
+    TrackId subtitleLane() => lane((t) => t.kind == TrackKind.subtitle);
+    Track? laneOfId(TrackId id) => tracks.where((t) => t.id == id).firstOrNull;
+    List<Speaker> speakersOf(TrackId id) => laneOfId(id)?.subtitle?.speakers ?? const [];
+    switch (c.below(5)) {
+      case 0:
+        final t = subtitleLane();
+        final laneCues = laneOfId(t)?.items.whereType<SubtitleCue>().toList() ?? const <SubtitleCue>[];
+        final picked = laneCues.isEmpty ? <SubtitleCue>[] : [for (var i = 0; i < 1 + c.below(3); i++) c.pick(laneCues)];
+        final speakers = speakersOf(t);
+        return ApplyCueEdits(t, [
+          for (final x in {for (final p in picked) p.id: p}.values)
+            CueEdit(
+              x.id,
+              baseHash: c.chance(1, 8) ? 'stale' : cueContentHash(x),
+              text: c.chance(2, 3) ? text() : null,
+              emotion: switch (c.below(4)) {
+                0 => const Opt.off(),
+                1 => Opt.value(CueEmotion(label: c.pick(EmotionLabel.values), intensity: 1 + c.below(c.chance(1, 20) ? 5 : 3))),
+                _ => const Opt.inherit(),
+              },
+              speaker: speakers.isEmpty || c.flip() ? const Opt.inherit() : Opt.value(c.pick(speakers).id),
+            ),
+        ], record: c.flip() ? AiEditRecord(action: 'cleanup', provider: 'p', model: 'm', contract: 'c', at: DateTime.utc(2026, 11, 22)) : null);
+      case 1:
+        final source = subtitleLane();
+        final sourceCues = laneOfId(source)?.items.whereType<SubtitleCue>().toList() ?? const <SubtitleCue>[];
+        return AddDerivedSubtitleTrack(
+          sourceTrack: source,
+          name: 'Translated',
+          cues: [
+            for (final x in sourceCues.take(1 + c.below(6)))
+              DerivedCueDraft(x.range, c.chance(1, 10) ? '' : text(), styleOverride: x.styleOverride, emotion: x.emotion, speaker: x.speaker),
+          ],
+          translation: TranslationProvenance(
+              sourceTrack: c.chance(1, 20) ? unknownTrack : source, targetLanguage: c.pick(const ['es', 'ar', 'ja']), provider: 'p', model: 'm', contract: 'c'),
+          at: DateTime.utc(2026, 11, 22),
+        );
+      case 2:
+        final t = subtitleLane();
+        final old = speakersOf(t);
+        final keep = [for (final s in old) if (c.chance(2, 3)) s.copyWith(name: c.chance(1, 4) ? 'Renamed' : null)];
+        return SetTrackSpeakers(t, [
+          ...keep,
+          for (var i = 0; i < c.below(3); i++) Speaker(id: newSpeakerId, name: c.chance(1, 20) ? ' ' : 'Speaker ${i + 1}', colorIndex: c.below(8)),
+        ], merge: {
+          if (old.isNotEmpty && keep.isNotEmpty && c.flip()) c.pick(old).id: c.pick(keep).id,
+        });
+      case 3:
+        final cue = cueItems.isEmpty ? null : c.pick(cueItems);
+        final lane = cue == null ? null : tracks.where((t) => t.items.any((i) => i.id == cue.id)).firstOrNull;
+        final speakers = lane?.subtitle?.speakers ?? const <Speaker>[];
+        return AssignSpeaker({cue?.id ?? unknownItem}, speakers.isEmpty || c.chance(1, 4) ? null : c.pick(speakers).id);
+      default:
+        return RemoveEmojis(subtitleLane(), onlyAiAdded: c.chance(1, 3));
     }
   }
 

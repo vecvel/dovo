@@ -1,4 +1,6 @@
 // OWNER: API-04
+// EXTENDED: AIS-13 (a caller-given minimum raster extent: the karaoke base and highlight sprites
+// share their union extent so they align pixel for pixel; AI_STUDIO_PLAN D-68)
 //
 // Text sprite rasterizer (ARCH §10.3, D-05, D-06). Renders a `SpriteRequest` (a TextLayoutSpec
 // laid out by TextLayoutEngine) to premultiplied, sRGB-encoded RGBA8 at the request's raster
@@ -12,7 +14,10 @@
 //   item position matches the preview overlay;
 // * the scale is lowered so neither side exceeds `min(maxTextureSize, 2 × output long side)`
 //   (the request's canvas is the output canvas); the result reports the scale actually used
-//   (f32-rounded, as stored in the `.vsprite` header).
+//   (f32-rounded, as stored in the `.vsprite` header);
+// * a caller may widen the extent ([TextSpriteRasterizer.prepare]'s `minExtent`, layout px, still
+//   centred on the block): the sprite pre-pass passes the union extent of a karaoke cue's base and
+//   highlight variants, so both sprites get the same size, scale and origin (D-68).
 //
 // Threading: [TextSpriteRasterizer.prepare] (layout + picture recording) runs on the UI isolate
 // and is what the pre-pass slices; [PreparedSprite.render] rasterizes on the raster thread
@@ -124,11 +129,26 @@ class TextSpriteRasterizer {
 
   static double _f32(double v) => (Float32List(1)..[0] = v)[0];
 
-  /// Lays out [request] and records its picture (UI isolate; the part the pre-pass slices).
-  PreparedSprite prepare(SpriteRequest request, {int maxTextureSize = defaultMaxTextureSize}) {
+  /// The raster extent of [request]'s layout in layout px (block plus margin).
+  ui.Size rasterExtentOf(SpriteRequest request) => engine.layout(request.layoutSpec).rasterSize;
+
+  /// The smallest extent holding every one of [extents] centred on the same point (D-68).
+  static ui.Size unionExtent(Iterable<ui.Size> extents) {
+    var w = 0.0, h = 0.0;
+    for (final e in extents) {
+      w = math.max(w, e.width);
+      h = math.max(h, e.height);
+    }
+    return ui.Size(w, h);
+  }
+
+  /// Lays out [request] and records its picture (UI isolate; the part the pre-pass slices). The
+  /// raster extent is at least [minExtent] (layout px, centred on the block; file header).
+  PreparedSprite prepare(SpriteRequest request, {int maxTextureSize = defaultMaxTextureSize, ui.Size? minExtent}) {
     if (!(request.scale > 0) || !request.scale.isFinite) throw ArgumentError.value(request.scale, 'request.scale');
     final layout = engine.layout(request.layoutSpec);
-    final extent = layout.rasterSize;
+    final own = layout.rasterSize;
+    final extent = minExtent == null ? own : unionExtent([own, minExtent]);
     final outputLong = math.max(request.canvasWidth, request.canvasHeight);
     final limit = math.min(maxTextureSize, 2 * outputLong);
     var scale = clampScale(request.scale, extent, maxTextureSize: maxTextureSize, outputLongSide: outputLong);
@@ -164,9 +184,10 @@ class TextSpriteRasterizer {
   }
 
   /// Rasterizes [request]: premultiplied RGBA, plus the glyph map (computed in an isolate) when
-  /// `request.reveal`.
-  Future<RasterizedSprite> rasterize(SpriteRequest request, {int maxTextureSize = defaultMaxTextureSize}) async {
-    final p = prepare(request, maxTextureSize: maxTextureSize);
+  /// `request.reveal`. [minExtent] as in [prepare].
+  Future<RasterizedSprite> rasterize(SpriteRequest request,
+      {int maxTextureSize = defaultMaxTextureSize, ui.Size? minExtent}) async {
+    final p = prepare(request, maxTextureSize: maxTextureSize, minExtent: minExtent);
     final rgba = await p.renderRgba();
     Uint16List? glyphs;
     if (request.reveal) {

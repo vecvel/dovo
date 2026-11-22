@@ -5,6 +5,8 @@
 // EXTENDED: AIS-05 (imports of cue_text_ops.dart and cue_rich.dart; rich cues kept whole by the
 // generic re-timing, id and link helpers, their words fitted to the new duration; a cue added to
 // a lane that lacks its speaker loses the speaker)
+// EXTENDED: AIS-06 (import of formats/emoji.dart for the emoji marks and removal of
+// ai_cue_commands.dart)
 //
 // The command framework (ARCH §7.1, domain.md §6.1).
 //
@@ -50,6 +52,7 @@ import '../eval/speed_math.dart';
 import '../eval/text_animation_eval.dart';
 import '../eval/text_layout_spec.dart';
 import '../eval/transition_limits.dart';
+import '../formats/emoji.dart';
 import '../ids/ids.dart';
 import '../model/audio_props.dart';
 import '../model/cue_rich.dart';
