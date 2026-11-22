@@ -1,4 +1,6 @@
 // OWNER: S4-Q
+// EXTENDED: S4-FIX (FIX-S4Q-1 fixed: the top bar is checked strictly; a tool the bar moved into
+// View options is opened from there)
 //
 // Slice S4 QA (BUILD_PLAN v1.2 §1A, S4-Q; the S4 share of QA-105 and QA-103): the overflow and
 // accessibility matrix of every S4 surface as the app composes it (DanaviewApp, the app router,
@@ -7,7 +9,7 @@
 //
 // Surfaces: a PDF's file menu (Organise pages, Merge with…, Compress…, Sign…); the selection bar
 // with Merge into PDF; the PDF viewer's top bar (Organise pages, Annotate, Sign) and menu (Merge
-// with…, Compress…; Sign… under 360 pt); the organiser (grid, a selection, the split sheet in both
+// with…, Compress…; the bar's actions that don't fit, FIX-S4Q-1); the organiser (grid, a selection, the split sheet in both
 // modes, the save choice, the progress sheet, the discard prompt); the merge picker and the merge
 // screen; the compress sheet (presets with estimates, progress, done, not smaller, error); annotate
 // (each tool, a text selection, the text prompt, a selected mark, the discard prompt); sign (the
@@ -20,8 +22,7 @@
 // (overflow) on every surface, with a PDF that has a table of contents (as most real reports do); at 375 px × 1.0 and 1280 px × 1.35 every surface also meets the iOS
 // 44 pt tap target, labelled tap target and text contrast guidelines; at 375 px × 1.0 no text is
 // drawn with Flutter's fallback style (S3-Q's check, FIX-S3Q-2). These two run on a PDF without
-// a table of contents, so FIX-S4Q-1's top-bar overflow doesn't hide their own results. With
-// `--dart-define=S4Q_SKIP_TEXT_STYLE=true` the last check is skipped.
+// a table of contents. With `--dart-define=S4Q_SKIP_TEXT_STYLE=true` the last check is skipped.
 //
 // Network guard: an HttpOverrides spy fails any HttpClient the S4 flows create (S4 adds no host).
 
@@ -55,11 +56,8 @@ import '../filters/filters_support.dart';
 
 const bool _skipTextStyle = bool.fromEnvironment('S4Q_SKIP_TEXT_STYLE');
 
-/// FIX-S4Q-1 (open): the PDF viewer's top bar overflows below ~412 px (Back, Search, Pages,
-/// Contents, Organise pages, Annotate, Sign, View options and the host's file menu, 44 px each;
-/// Sign leaves for the menu only under 360 px). Until it lands, that one overflow on that one
-/// surface is reported, not failed; `--dart-define=S4Q_STRICT_TOP_BAR=true` fails it.
-const bool _strictTopBar = bool.fromEnvironment('S4Q_STRICT_TOP_BAR');
+/// FIX-S4Q-1 (fixed by S4-FIX): the PDF viewer's top bar moves the actions that don't fit into
+/// View options; any overflow there fails like every other surface.
 const String _topBarSurface = 'PDF viewer with the S4 top bar';
 
 const String _longPdf = 'Signed lease agreement for the flat in the old town with every annex and schedule.pdf';
@@ -306,7 +304,7 @@ final class _App {
   final _Compress compress;
   final _Tools tools;
 
-  /// Top-bar controls that were pushed off the screen (FIX-S4Q-1) and pressed directly.
+  /// Top-bar controls that were built but not on the screen (FIX-S4Q-1 regressions).
   final List<String> offScreen = [];
 
   Future<void> settle({int frames = 8}) async {
@@ -347,12 +345,18 @@ final class _App {
 
   Future<void> tapTooltip(String tooltip) => tapFinder(find.tooltip(tooltip).hitTestable().last);
 
-  /// Taps a viewer top-bar control ([key] or the button with [tooltip]). A control the bar's
-  /// overflow pushed off the screen (FIX-S4Q-1) is pressed through its own callback and recorded
-  /// in [offScreen], so the surfaces behind it are still visited.
-  Future<void> tapBar({String? key, String? tooltip}) async {
+  /// Taps a viewer top-bar control ([key] or the button with [tooltip]); when the bar moved it into
+  /// View options (FIX-S4Q-1), taps its [menu] item there. A control that is built but off the
+  /// screen is pressed through its own callback and recorded in [offScreen], so the surfaces
+  /// behind it are still visited and the matrix fails.
+  Future<void> tapBar({String? key, String? tooltip, String? menu}) async {
     final f = key != null ? find.byKey(ValueKey<String>(key)) : find.tooltip(tooltip!);
     await waitFor(f);
+    if (f.evaluate().isEmpty && menu != null) {
+      await tapBar(tooltip: 'View options');
+      await tapText(menu);
+      return;
+    }
     if (f.hitTestable().evaluate().isNotEmpty) {
       await tester.tap(f.hitTestable().last);
       await settle();
@@ -458,7 +462,6 @@ Future<_App> _pumpApp(WidgetTester tester, double textScale, {bool outline = tru
 /// Visits every S4 surface; [check] runs on each.
 Future<void> _visit(_App app, Future<void> Function(String where) check) async {
   final tester = app.tester;
-  final narrow = tester.view.physicalSize.width / tester.view.devicePixelRatio < 360;
 
   // A PDF's file menu.
   await app.tab(HomeTab.documents);
@@ -493,11 +496,11 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
   expect(find.byType(PdfViewer), findsOneWidget);
   await check(_topBarSurface);
   await app.tapBar(tooltip: 'View options');
-  await check('PDF viewer menu (Merge with…, Compress…${narrow ? ', Sign…' : ''})');
+  await check('PDF viewer menu (Merge with…, Compress…, the actions the bar has no room for)');
   await app.closeMenu();
 
   // Organise pages.
-  await app.tapBar(key: 'pdf-viewer-organise');
+  await app.tapBar(key: 'pdf-viewer-organise', menu: 'Organise pages');
   await app.settle(frames: 12);
   await check('organiser');
   await app.tapKey('pdf-organiser-page-1');
@@ -581,7 +584,7 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
   await app.popTop();
 
   // Annotate.
-  await app.tapBar(key: 'pdf-viewer-annotate');
+  await app.tapBar(key: 'pdf-viewer-annotate', menu: 'Annotate');
   await app.settle(frames: 12);
   expect(find.byKey(const ValueKey('pdf-annotate-toolbar')), findsOneWidget);
   await check('annotate: select tool with a text selection');
@@ -603,14 +606,8 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
   await app.tapText('Discard');
   await app.settle();
 
-  // Sign (in the menu under 360 pt).
-  if (narrow) {
-    expect(find.byKey(const ValueKey('pdf-viewer-sign')), findsNothing);
-    await app.tapBar(tooltip: 'View options');
-    await app.tapText('Sign…');
-  } else {
-    await app.tapBar(key: 'pdf-viewer-sign');
-  }
+  // Sign (in View options when the bar has no room for it).
+  await app.tapBar(key: 'pdf-viewer-sign', menu: 'Sign…');
   await app.settle(frames: 12);
   expect(find.byKey(const ValueKey('signature-pad')), findsOneWidget, reason: 'New signature opens with none saved');
   await check('New signature: Draw');
@@ -691,22 +688,10 @@ void main() {
               final e = tester.takeException();
               if (e == null) return;
               final text = e.toString().split('\n').first;
-              if (!_strictTopBar && where == _topBarSurface && text.contains('RenderFlex overflowed')) {
-                // ignore: avoid_print
-                print('S4Q known defect FIX-S4Q-1 at ${width.toInt()} px @${scale}x: $text');
-                return;
-              }
               failures.add('$where: $text');
             });
             final off = app.offScreen.toSet();
-            if (off.isNotEmpty) {
-              if (_strictTopBar) {
-                failures.add('$_topBarSurface: off the screen: ${off.join(', ')}');
-              } else {
-                // ignore: avoid_print
-                print('S4Q known defect FIX-S4Q-1 at ${width.toInt()} px @${scale}x: off the screen: ${off.join(', ')}');
-              }
-            }
+            if (off.isNotEmpty) failures.add('$_topBarSurface: off the screen: ${off.join(', ')}');
             await app.dispose();
           }, spy);
           expect(failures, isEmpty, reason: failures.join('\n'));

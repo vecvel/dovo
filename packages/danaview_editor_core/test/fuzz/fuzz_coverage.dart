@@ -1,4 +1,5 @@
 // OWNER: CORE-34
+// EXTENDED: AIS-05 (the ten rich cue command names)
 //
 // The command coverage report of the model fuzzer: which `EditCommand` subtypes ran and how they
 // ended (applied, no-op, refused).

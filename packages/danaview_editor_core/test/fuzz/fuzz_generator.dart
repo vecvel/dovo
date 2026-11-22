@@ -1,4 +1,6 @@
 // OWNER: CORE-34
+// EXTENDED: AIS-05 (the rich cue commands: `richCue`, the last bucket of `subtitle`, appended so
+// recorded fixtures replay unchanged; `_relabel` keeps a cue's rich fields)
 //
 // The action generator of the model fuzzer: one random session action per step, drawn from a
 // `Choices` stream against the current project.
@@ -15,6 +17,7 @@
 
 import 'dart:math' as math;
 
+import 'package:characters/characters.dart';
 import 'package:danaview_editor_core/eval.dart';
 import 'package:danaview_editor_core/model.dart';
 import 'package:danaview_editor_core/ops.dart';
@@ -775,7 +778,7 @@ final class _Step {
 
   EditCommand subtitle() {
     final cueItems = cues;
-    switch (c.weighted(const [14, 14, 10, 10, 9, 8, 7, 8, 5, 5, 5, 5])) {
+    switch (c.weighted(const [14, 14, 10, 10, 9, 8, 7, 8, 5, 5, 5, 5, 40])) {
       case 0:
         return AddCue(time(), text(), track: c.chance(1, 2) ? lane((t) => t.kind == TrackKind.subtitle) : null,
             duration: c.chance(1, 2) ? length() : null);
@@ -821,8 +824,89 @@ final class _Step {
         );
       case 10:
         return SetBurnIn(lane((t) => t.kind == TrackKind.subtitle), c.flip());
-      default:
+      case 11:
         return SetSubtitleLanguage(lane((t) => t.kind == TrackKind.subtitle), c.pick(const [null, 'en', 'fr', 'zh-Hant', 'x']));
+      default:
+        return richCue();
+    }
+  }
+
+  // ----- AIS-05 rich cues -----
+
+  /// A grapheme range of a cue of [n] graphemes (sometimes empty, negative or past the end).
+  GraphemeRange graphemeRange(int n) {
+    if (c.chance(1, 30)) return GraphemeRange(c.below(4) - 2, c.below(4));
+    final a = c.below(n + 1);
+    return GraphemeRange(a, a + 1 + c.below(math.max(1, n - a + 1)));
+  }
+
+  /// A cue style patch (sometimes out of range).
+  CueStyleOverride cueStyle() {
+    if (c.chance(1, 40)) return CueStyleOverride(sizeScale: c.flip() ? 9 : 0.1);
+    return CueStyleOverride(
+      fontFamily: c.chance(1, 5) ? c.pick(const ['inter', 'lora', 'montserrat']) : null,
+      sizeScale: c.chance(1, 4) ? 0.5 + c.below(6) * 0.5 : null,
+      bold: c.chance(1, 3) ? c.flip() : null,
+      italic: c.chance(1, 4) ? c.flip() : null,
+      underline: c.chance(1, 5) ? c.flip() : null,
+      color: c.chance(1, 2) ? color() : null,
+      highlight: switch (c.below(8)) { 0 => const Opt.off(), 1 => Opt.value(color()), _ => const Opt.inherit() },
+      outline: switch (c.below(8)) { 0 => const Opt.off(), 1 => const Opt.value(StrokeStyle(widthPt: 3)), _ => const Opt.inherit() },
+    );
+  }
+
+  EditCommand richCue() {
+    final cueItems = cues;
+    final cue = cueItems.isEmpty || c.chance(1, 25) ? null : c.pick(cueItems);
+    final id = cue?.id ?? unknownItem;
+    final n = cue?.text.characters.length ?? 0;
+    Set<ItemId> some() => {id, for (var i = 0; i < c.below(3); i++) item(cueItems)};
+    TrackId subtitleLane() => lane((t) => t.kind == TrackKind.subtitle);
+    switch (c.below(10)) {
+      case 0:
+        return SplitCueAtGrapheme(id, c.below(n + 2));
+      case 1:
+        return ApplyCueStyle(some(), cueStyle(), range: c.chance(1, 3) ? null : graphemeRange(n));
+      case 2:
+        return ClearCueStyle(some(),
+            range: c.flip() ? null : graphemeRange(n),
+            fields: c.flip() ? null : {for (var i = 0; i < 1 + c.below(3); i++) c.pick(CueStyleField.values)});
+      case 3:
+        return SetCuePlacement(
+            some(),
+            c.chance(1, 4)
+                ? null
+                : CuePlacement(
+                    vertical: c.pick([null, SubtitlePosition.top, SubtitlePosition.bottom, CustomSubtitlePosition(c.chance(1, 20) ? 1.4 : c.unit())]),
+                    x: c.chance(1, 2) ? (c.chance(1, 20) ? 0.99 : 0.05 + c.unit() * 0.9) : null,
+                    align: c.chance(1, 3) ? c.pick(TextAlignH.values) : null,
+                  ));
+      case 4:
+        final words = cue == null ? const <CueWord>[] : estimateWordTimings(cue.text, cue.duration);
+        return SetCueWords(id, c.chance(1, 6) && words.length >= 2 ? [words[1], words[0]] : (c.chance(1, 8) ? const [] : words));
+      case 5:
+        return SetSubtitleKaraoke(
+            subtitleLane(),
+            KaraokeSettings(
+                mode: c.pick(KaraokeMode.values),
+                highlight: c.chance(1, 10) ? const CueStyleOverride(sizeScale: 7) : CueStyleOverride(color: color())));
+      case 6:
+        return SetSubtitleDirection(subtitleLane(), c.pick(SubtitleDirection.values));
+      case 7:
+        return SetSpeakerDisplay(subtitleLane(), c.pick(SpeakerDisplay.values));
+      case 8:
+        return SetEmotionStyles(subtitleLane(), c.flip());
+      default:
+        return ApplySubtitlePreset(
+          subtitleLane(),
+          style: subtitleStyle(),
+          karaoke: KaraokeSettings(mode: c.pick(KaraokeMode.values)),
+          position: c.pick([SubtitlePosition.bottom, SubtitlePosition.top, const CustomSubtitlePosition(0.62)]),
+          speakerDisplay: c.pick(SpeakerDisplay.values),
+          emotionStyles: c.flip(),
+          presetRef: SubtitlePresetRef(
+              id: c.chance(1, 15) ? 'bad id' : c.pick(const ['builtin.karaoke', 'user.1']), builtIn: c.flip(), revision: 1 + c.below(3)),
+        );
     }
   }
 
@@ -1083,16 +1167,7 @@ EditProject _relabel(EditProject p, ItemId id, String label) {
                       : switch (i) {
                           MediaClip() => i.copyWith(label: label),
                           TextItem() => i.copyWith(label: label),
-                          SubtitleCue() => SubtitleCue(
-                              id: i.id,
-                              start: i.start,
-                              duration: i.duration,
-                              link: i.link,
-                              label: label,
-                              text: i.text,
-                              origin: i.origin,
-                              editedAfterGeneration: i.editedAfterGeneration,
-                            ),
+                          SubtitleCue() => i.copyWith(label: label),
                         },
               ])
             : t,

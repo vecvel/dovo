@@ -1,4 +1,5 @@
 // OWNER: CORE-10
+// EXTENDED: AIS-05 (`trimStart` keeps a cue's words where they are on the timeline: D-69)
 //
 // Structural clip commands (ARCH §7.2, domain.md §6.2–6.3): `InsertMedia`, `MoveItems`,
 // `TrimItem`, `SplitItems`, `DeleteItems`, `DeleteGap`.
@@ -628,7 +629,9 @@ extension _TrimOps on _Draft {
       case TextItem():
         return item.copyWith(start: newStart, duration: d1, keyframes: KeyframeOps.shift(item.keyframes, -delta));
       case SubtitleCue():
-        return item.copyWith(start: newStart, duration: d1);
+        // Words keep their timeline times: those left outside are dropped, the rest clamped.
+        final words = item.words.isEmpty ? null : _cleanWords(item.words, d1, shift: delta);
+        return item.copyWith(start: newStart, duration: d1, words: words);
       case MediaClip():
         final keys = KeyframeOps.shift(item.keyframes, -delta);
         if (!isTimeBased(item)) return item.copyWith(start: newStart, duration: d1, keyframes: keys);

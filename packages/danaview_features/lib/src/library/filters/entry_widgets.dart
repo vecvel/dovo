@@ -7,9 +7,17 @@
 // offers Open, Rename, Move, More actions… (the host's file menu) and Delete; a linked-folder
 // file offers Open only: actions that change a file exist only inside Danaview folders (§8.1).
 // Kit components only, ≥ 44 px targets, semantics labels, ellipsised text so nothing overflows at 280 px and text scale 1.35.
+// EXTENDED: S4-FIX (FIX-S4Q-2: with [LibraryEntryActions.mediaOf] the rows and cards take part in
+// the Home selection, HOM-12: [LibraryEntrySelectionRegion] around a tab's list starts selection
+// mode with a long press on a row and extends it by dragging; a tap toggles while selecting; a
+// selected row shows its pick number. So PDFs and other documents can be selected and "Merge into
+// PDF" works across types.)
+
+import 'dart:collection';
 
 import 'package:danaview_library/danaview_library.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -20,6 +28,8 @@ import '../home/home_media_card.dart';
 import '../library_format.dart';
 import '../library_widgets.dart';
 import '../organise/organise_widgets.dart';
+import '../selection/selection_gestures.dart';
+import '../selection/selection_model.dart';
 import '../thumbs/library_thumbnail.dart';
 import '../thumbs/thumb_key.dart';
 import 'filter_providers.dart';
@@ -34,7 +44,7 @@ typedef LinkedDocumentOpen = void Function(DocumentItem document);
 @immutable
 class LibraryEntryActions {
   /// Actions; every one optional.
-  const LibraryEntryActions({this.onOpen, this.onRename, this.onMove, this.onDelete, this.onMore});
+  const LibraryEntryActions({this.onOpen, this.onRename, this.onMove, this.onDelete, this.onMore, this.mediaOf});
 
   /// None: the row only shows.
   static const LibraryEntryActions none = LibraryEntryActions();
@@ -55,7 +65,140 @@ class LibraryEntryActions {
   /// Favourite, File info, …). From S3 a document row tap opens the viewer, so this is how a
   /// document row reaches the file actions (FIX-S3Q-1).
   final ValueChanged<FileEntry>? onMore;
+
+  /// The entry as the Home selection's item (the app passes its `mediaItemOfEntry`); null keeps
+  /// the rows out of the selection (FIX-S4Q-2).
+  final MediaItem? Function(FileEntry entry)? mediaOf;
 }
+
+/// Marks a row or card of a [LibraryEntrySelectionRegion] with its index in the region's entries.
+@immutable
+final class LibraryEntrySlot {
+  /// The slot of the entry at [index].
+  const LibraryEntrySlot(this.index);
+
+  /// The index in the region's entries.
+  final int index;
+
+  @override
+  bool operator ==(Object other) => other is LibraryEntrySlot && other.index == index;
+
+  @override
+  int get hashCode => index.hashCode;
+}
+
+/// Tags [child] as the entry at [index] of the enclosing [LibraryEntrySelectionRegion].
+Widget libraryEntrySlot(int index, Widget child) =>
+    MetaData(metaData: LibraryEntrySlot(index), behavior: HitTestBehavior.opaque, child: child);
+
+/// A tab's list of [entries] taking part in the Home selection (HOM-12, FIX-S4Q-2): a long press on
+/// a row (tagged with [libraryEntrySlot]) starts selection mode on it, and dragging without lifting
+/// extends the range. Without [mediaOf] it is [child] alone.
+class LibraryEntrySelectionRegion extends StatelessWidget {
+  /// The region over [entries] in display order.
+  const LibraryEntrySelectionRegion({super.key, required this.entries, required this.mediaOf, required this.child});
+
+  /// The tab's entries, in the order the slots index them.
+  final LibraryEntryPages entries;
+
+  /// The entry as a selection item.
+  final MediaItem? Function(FileEntry entry)? mediaOf;
+
+  /// The tab's scroll view.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final mediaOf = this.mediaOf;
+    if (mediaOf == null || entries.isEmpty) return child;
+    BuildContext? body;
+    return SelectionDragRegion(
+      items: _EntryItems(entries, mediaOf),
+      indexAt: (position) => body == null ? null : _slotAt(body!, position),
+      child: Builder(builder: (context) {
+        body = context;
+        return child;
+      }),
+    );
+  }
+
+  /// The slot under [position] in [context]'s box.
+  static int? _slotAt(BuildContext context, Offset position) {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize || !box.attached) return null;
+    final result = BoxHitTestResult();
+    if (!box.hitTest(result, position: position)) return null;
+    for (final hit in result.path) {
+      final target = hit.target;
+      if (target is RenderMetaData && target.metaData is LibraryEntrySlot) return (target.metaData as LibraryEntrySlot).index;
+    }
+    return null;
+  }
+}
+
+/// The region's entries as selection items, read when a long press starts. A row that vanished
+/// between the count and the page read (the next revision rebuilds the list) stands in as its
+/// nearest neighbour, which the selection already holds or adds once.
+final class _EntryItems extends ListBase<MediaItem> {
+  _EntryItems(this._entries, this._mediaOf);
+
+  final LibraryEntryPages _entries;
+  final MediaItem? Function(FileEntry) _mediaOf;
+  final Map<int, MediaItem?> _cache = {};
+
+  MediaItem? _at(int i) => _cache.putIfAbsent(i, () {
+        final e = _entries.at(i);
+        return e == null ? null : _mediaOf(e);
+      });
+
+  @override
+  int get length => _entries.length;
+
+  @override
+  set length(int value) => throw UnsupportedError('read-only');
+
+  @override
+  MediaItem operator [](int index) {
+    RangeError.checkValidIndex(index, this);
+    for (var d = 0; d < length; d++) {
+      for (final i in [index - d, index + d]) {
+        if (i < 0 || i >= length) continue;
+        final item = _at(i);
+        if (item != null) return item;
+      }
+    }
+    throw StateError('no entries');
+  }
+
+  @override
+  void operator []=(int index, MediaItem value) => throw UnsupportedError('read-only');
+}
+
+/// The selection state of one entry: (selection mode on, its pick number or null).
+typedef _EntrySelection = ({bool active, int? order});
+
+_EntrySelection _selectionOf(WidgetRef ref, MediaItem? item) => item == null
+    ? (active: false, order: null)
+    : ref.watch(homeSelectionProvider.select((s) => (active: s.isActive, order: s.orderOf(item))));
+
+/// The tap of an entry: toggles it while selecting, otherwise opens it.
+VoidCallback? _entryTap(WidgetRef ref, FileEntry entry, LibraryEntryActions actions, MediaItem? item) {
+  final open = actions.onOpen == null ? null : () => actions.onOpen!(entry);
+  if (item == null) return open;
+  return selectionAwareTap(ref, item, open);
+}
+
+/// The spoken label with the selection state.
+String _selectedLabel(String label, _EntrySelection selection) => selection.order == null
+    ? label
+    : '$label, selected ${selection.order}';
+
+/// The pick mark shown instead of the menu while selecting (44 pt wide, as the menu button).
+Widget _selectionMark(_EntrySelection selection) => SizedBox(
+      width: 44,
+      height: 44,
+      child: Center(child: SelectionCheckMark(order: selection.order)),
+    );
 
 const List<String> _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -197,6 +340,8 @@ class LibraryEntryCard extends ConsumerWidget {
     final meta = entry.kind == FileKind.document ? ref.watch(libraryEntryMetaProvider(entry.id)) : null;
     final subtitle = libraryFileSubtitle(sizeBytes: entry.sizeBytes, date: entry.addedAt, pageCount: meta?.pageCount);
     final menu = libraryEntryMenu(entry, actions);
+    final item = actions.mediaOf?.call(entry);
+    final selection = _selectionOf(ref, item);
     return KeyedSubtree(
       key: ValueKey('library-entry-${entry.id.value}'),
       child: HomeMediaCard(
@@ -205,9 +350,11 @@ class LibraryEntryCard extends ConsumerWidget {
         icon: libraryEntryIcon(entry),
         showPlay: entry.kind == FileKind.video,
         thumbnail: LibraryEntryThumb(entry: entry),
-        semanticLabel: '${organiseKindLabel(entry.kind)} ${entry.displayName}, $subtitle',
-        onTap: actions.onOpen == null ? null : () => actions.onOpen!(entry),
-        trailing: menu.isEmpty ? null : DanaviewMenuIconTrigger(icon: DanaviewIcons.more, tooltip: 'More', entries: menu),
+        semanticLabel: _selectedLabel('${organiseKindLabel(entry.kind)} ${entry.displayName}, $subtitle', selection),
+        onTap: _entryTap(ref, entry, actions, item),
+        trailing: selection.active
+            ? _selectionMark(selection)
+            : (menu.isEmpty ? null : DanaviewMenuIconTrigger(icon: DanaviewIcons.more, tooltip: 'More', entries: menu)),
       ),
     );
   }
@@ -229,15 +376,19 @@ class LibraryEntryRow extends ConsumerWidget {
     final meta = entry.kind == FileKind.document ? ref.watch(libraryEntryMetaProvider(entry.id)) : null;
     final subtitle = libraryFileSubtitle(sizeBytes: entry.sizeBytes, date: entry.addedAt, pageCount: meta?.pageCount);
     final menu = libraryEntryMenu(entry, actions);
+    final item = actions.mediaOf?.call(entry);
+    final selection = _selectionOf(ref, item);
     return KeyedSubtree(
       key: ValueKey('library-entry-${entry.id.value}'),
       child: DanaviewLibraryRow(
         leading: LibraryEntryLeading(entry: entry),
         title: entry.displayName,
         subtitle: subtitle,
-        semanticLabel: '${organiseKindLabel(entry.kind)} ${entry.displayName}, $subtitle',
-        onTap: actions.onOpen == null ? null : () => actions.onOpen!(entry),
-        trailing: menu.isEmpty ? null : DanaviewMenuIconTrigger(icon: DanaviewIcons.more, tooltip: 'More', entries: menu),
+        semanticLabel: _selectedLabel('${organiseKindLabel(entry.kind)} ${entry.displayName}, $subtitle', selection),
+        onTap: _entryTap(ref, entry, actions, item),
+        trailing: selection.active
+            ? _selectionMark(selection)
+            : (menu.isEmpty ? null : DanaviewMenuIconTrigger(icon: DanaviewIcons.more, tooltip: 'More', entries: menu)),
       ),
     );
   }

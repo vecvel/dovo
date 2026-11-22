@@ -403,4 +403,94 @@ void main() {
       }
     });
   });
+
+  group('generic edits of rich cues', () {
+    test('trimming the end drops the words left outside and clamps the rest', () {
+      final out = applyCommand(rich(), TrimItem(id('a'), TrimEdge.end, f(40)), ctx());
+      expect(out.rejection, isNull);
+      expectValid(out.project);
+      final c = cueIn(out.project, 'a');
+      expect(c.duration, f(40));
+      expect(c.words, [word(0, 5, 0, 600000), word(6, 11, 700000, 1200000), word(12, 17, 1300000, f(40), estimated: true)]);
+      expect(c.spans, const [CueSpan(GraphemeRange(6, 11), bold)]);
+      final shorter = applyCommand(rich(), TrimItem(id('a'), TrimEdge.end, f(20)), ctx());
+      expect(cueIn(shorter.project, 'a').words, [word(0, 5, 0, 600000)]);
+    });
+
+    test('trimming the start keeps the words where they are on the timeline', () {
+      final out = applyCommand(rich(), TrimItem(id('a'), TrimEdge.start, f(30)), ctx());
+      expect(out.rejection, isNull);
+      expectValid(out.project);
+      final c = cueIn(out.project, 'a');
+      expect(c.start, f(30));
+      final cut = f(30);
+      expect(c.words, [word(6, 11, 0, 1200000 - cut, estimated: true), word(12, 17, 1300000 - cut, 1900000 - cut)]);
+    });
+
+    test('a move keeps every rich field and the relative word times', () {
+      final p = rich();
+      final out = applyCommand(p, MoveItems(ids(['b']), f(10)), ctx());
+      expect(out.rejection, isNull);
+      expectValid(out.project);
+      final before = cueIn(p, 'b');
+      final c = cueIn(out.project, 'b');
+      expect(c.start, f(80));
+      expect(c.copyWith(start: before.start, duration: before.duration), before);
+    });
+
+    test('a cue moved to a lane without its speaker loses the speaker only', () {
+      final p = rich();
+      final out = applyCommand(p, MoveItems(ids(['b']), 0, toTrack: r2), ctx());
+      expect(out.rejection, isNull);
+      expectValid(out.project);
+      final before = cueIn(p, 'b');
+      final c = cueIn(out.project, 'b');
+      expect(cuesOf(out.project, r2).map((x) => x.id), contains(id('b')));
+      expect(c.speaker, isNull);
+      expect(c, before.copyWith(speaker: null));
+    });
+
+    test('a new frame rate fits the words into the re-snapped cue', () {
+      final p = project([
+        lane('tr_main', TrackKind.video, [vclip('v', 0, 30)], main: true),
+        richLane('tr_r1', [richCue('w', 0, 3, 'hi there', words: [word(0, 2, 0, 40000), word(3, 8, 50000, f(3))])]),
+      ]);
+      final out = applyCommand(p, const SetFrameRate(FrameRate.fps24), ctx());
+      expect(out.rejection, isNull);
+      expectValid(out.project);
+      final c = cueIn(out.project, 'w');
+      expect(c.duration, FrameRate.fps24.timeOfFrame(2));
+      expect(c.words, [word(0, 2, 0, 40000), word(3, 8, 50000, c.duration, estimated: true)]);
+    });
+
+    test('duplicate and paste keep the rich fields; the speaker only where the lane has it', () {
+      final p = rich();
+      final before = cueIn(p, 'b');
+      final dup = applyCommand(p, DuplicateItems(ids(['b'])), ctx());
+      expect(dup.rejection, isNull);
+      expectValid(dup.project);
+      final copy = dup.project.index.item(dup.selection!.primary!)! as SubtitleCue;
+      expect(copy.id, isNot(before.id));
+      expect(copy.withId(before.id).copyWith(start: before.start, duration: before.duration), before);
+
+      final payload = copyItems(p, ids(['b']));
+      final same = applyCommand(p, PasteItems(payload, f(320), preferTrack: r1), ctx());
+      expect(same.rejection, isNull);
+      expectValid(same.project);
+      final onR1 = cuesOf(same.project, r1).last;
+      expect(onR1.speaker, anna.id);
+      expect(onR1.spans, before.spans);
+      expect(onR1.words, before.words);
+      expect(onR1.styleOverride, red);
+
+      final other = applyCommand(p, PasteItems(payload, f(320), preferTrack: r2), ctx());
+      expect(other.rejection, isNull);
+      expectValid(other.project);
+      final onR2 = cuesOf(other.project, r2).last;
+      expect(onR2.speaker, isNull);
+      expect(onR2.spans, before.spans);
+      expect(onR2.words, before.words);
+      expect(onR2.styleOverride, red);
+    });
+  });
 }

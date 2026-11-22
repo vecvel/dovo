@@ -1,4 +1,5 @@
 // OWNER: CORE-31
+// EXTENDED: AIS-12 (schema-2 cue fixtures: plain text plus spans instead of inline markup)
 //
 // One compile golden per transition kind and direction, per text animation, for burn-in on and
 // off, and for the audio rows of ARCH §11.7. Each case pins `compile(project) ==
@@ -278,7 +279,9 @@ List<LoweringCase> cases() {
   // --- Burned subtitles ----------------------------------------------------------------------
   EditProject subtitleProject() => project([
         mainLane([clip('it_main0000001', 0, 120, 'md_videoA00001')]),
-        lane('tr_sub_bottom', TrackKind.subtitle, [cue('it_cue00000001', 0, 30, 'Hi <i>there</i>'), cue('it_cue00000002', 45, 90, 'Two\nlines')],
+        lane('tr_sub_bottom', TrackKind.subtitle, [
+          cue('it_cue00000001', 0, 30, 'Hi there').copyWith(spans: const [CueSpan(GraphemeRange(3, 8), CueStyleOverride(italic: true))]),
+          cue('it_cue00000002', 45, 90, 'Two\nlines')],
             subtitle: const SubtitleTrackData()),
         lane('tr_sub_top', TrackKind.subtitle, [cue('it_cue00000003', 30, 60, 'Top')],
             subtitle: const SubtitleTrackData(position: SubtitlePosition.top)),
