@@ -23,8 +23,12 @@
 //  * `translation.sourceTrack` may name a deleted track (history, never dereferenced).
 //
 // Cost: a cue without rich fields costs a few null checks. Grapheme counts are computed only for
-// cues with spans, marks or words, with an ASCII/Latin fast path (code units below U+0300 other
-// than CR are each one cluster).
+// cues with spans, marks or words. A fast scan counts text made only of characters that always
+// form a cluster of their own (Latin below U+0300 except CR, Greek, Cyrillic, Hebrew and Arabic
+// letters, CJK, kana, fullwidth forms, common punctuation, and lone pictographs U+1F000–U+1FAFF
+// other than regional indicators and skin-tone modifiers: none of them is Extend, SpacingMark,
+// Prepend, ZWJ, Hangul or CR, so a boundary falls between every two of them); anything else
+// (combining marks, Indic, ZWJ sequences, flags, keycaps, VS16) goes through `package:characters`.
 
 import 'package:characters/characters.dart';
 import 'package:collection/collection.dart' show mergeSort;
@@ -39,11 +43,56 @@ typedef RichViolationSink = void Function(ViolationCode code, String message);
 
 /// Number of extended grapheme clusters of [text].
 int cueGraphemeCount(String text) {
-  for (var i = 0; i < text.length; i++) {
+  final n = _fastScan(text, const [], const []);
+  return n >= 0 ? n : text.characters.length;
+}
+
+/// Whether the BMP code unit [c] (≥ U+0300, not a surrogate) always forms a cluster of its own.
+bool _simpleBmp(int c) =>
+    (c >= 0x4E00 && c <= 0x9FFF) || // CJK unified ideographs
+    (c >= 0x3400 && c <= 0x4DBF) || // CJK extension A
+    (c >= 0x3001 && c <= 0x3029) || // CJK punctuation (U+302A… are Extend)
+    (c >= 0x3041 && c <= 0x3096) || // hiragana
+    (c >= 0x30A1 && c <= 0x30FF) || // katakana
+    (c >= 0xFF01 && c <= 0xFF9D) || // fullwidth forms (U+FF9E/F are Extend)
+    (c >= 0x0370 && c <= 0x0482) || // Greek, Cyrillic
+    (c >= 0x048A && c <= 0x052F) || // Cyrillic
+    (c >= 0x05D0 && c <= 0x05EA) || // Hebrew letters
+    (c >= 0x0621 && c <= 0x064A) || // Arabic letters
+    (c >= 0x0660 && c <= 0x0669) || // Arabic-Indic digits
+    (c >= 0x2010 && c <= 0x2027) || // dashes, quotes, bullets
+    (c >= 0x2030 && c <= 0x205E) || // per mille … (no U+2060 joiners)
+    (c >= 0x20A0 && c <= 0x20C0); // currency
+
+/// The grapheme count of [text] when every character is in the fast set (see the file header),
+/// else -1. For each index of [probe] (ascending, distinct) below the count, [flags] receives
+/// whether that grapheme is an emoji.
+int _fastScan(String text, List<int> probe, List<bool> flags) {
+  final len = text.length;
+  var g = 0;
+  var p = 0;
+  for (var i = 0; i < len; i++) {
     final c = text.codeUnitAt(i);
-    if (c >= 0x300 || c == 0x0D) return text.characters.length;
+    final from = i;
+    if (c < 0x300) {
+      if (c == 0x0D) return -1;
+    } else if (c >= 0xD800 && c <= 0xDBFF) {
+      if (i + 1 >= len) return -1;
+      final d = text.codeUnitAt(i + 1);
+      if (d < 0xDC00 || d > 0xDFFF) return -1;
+      final cp = 0x10000 + ((c - 0xD800) << 10) + (d - 0xDC00);
+      if (cp < 0x1F000 || cp > 0x1FAFF || (cp >= 0x1F1E6 && cp <= 0x1F1FF) || (cp >= 0x1F3FB && cp <= 0x1F3FF)) return -1;
+      i++;
+    } else if (!_simpleBmp(c)) {
+      return -1;
+    }
+    if (p < probe.length && probe[p] == g) {
+      flags[p] = isEmojiCluster(text.substring(from, i + 1));
+      p++;
+    }
+    g++;
   }
-  return text.length;
+  return g;
 }
 
 final RegExp _emojiCodePoint = RegExp(r'\p{Extended_Pictographic}|\p{Regional_Indicator}|⃣', unicode: true);
@@ -54,9 +103,31 @@ final RegExp _emojiCodePoint = RegExp(r'\p{Extended_Pictographic}|\p{Regional_In
 bool isEmojiCluster(String g) {
   if (g.isEmpty) return false;
   final c = g.codeUnitAt(0);
-  // ASCII other than digits, '#' and '*' (keycap bases) can never be an emoji cluster.
+  // A lone ASCII character is never an emoji (keycaps carry U+20E3 after the base).
   if (c < 0x80 && g.length == 1) return false;
+  // High surrogates of U+1F000–U+1FBFF: pictographs, emoticons, flags (regional indicators).
+  if (c >= 0xD83C && c <= 0xD83E) return true;
   return _emojiCodePoint.hasMatch(g);
+}
+
+/// The grapheme count of [text] and, for each index of [probe] (ascending, distinct), whether
+/// that grapheme is an emoji ([isEmojiCluster]); indices at or beyond the count stay false.
+(int, List<bool>) _scanGraphemes(String text, List<int> probe) {
+  final flags = List<bool>.filled(probe.length, false);
+  final fast = _fastScan(text, probe, flags);
+  if (fast >= 0) return (fast, flags);
+  flags.fillRange(0, flags.length, false);
+  final it = text.characters.iterator;
+  var g = 0;
+  var p = 0;
+  while (it.moveNext()) {
+    if (p < probe.length && probe[p] == g) {
+      flags[p] = isEmojiCluster(it.current);
+      p++;
+    }
+    g++;
+  }
+  return (g, flags);
 }
 
 bool _argb(int c) => c >= 0 && c <= 0xFFFFFFFF;
@@ -117,9 +188,23 @@ void checkRichCue(SubtitleCue cue, SubtitleTrackData? data, RichViolationSink ad
   final marks = cue.emojiMarks;
   final words = cue.words;
   if (spans.isNotEmpty || marks.isNotEmpty || words.isNotEmpty) {
-    final n = cueGraphemeCount(cue.text);
+    final int n;
+    if (marks.isEmpty) {
+      n = cueGraphemeCount(cue.text);
+    } else {
+      // One pass counts the graphemes and classifies the marked ones.
+      final text = cue.text;
+      final probe = <int>{
+        for (final r in marks)
+          if (r.start >= 0 && r.end <= text.length)
+            for (var g = r.start; g < r.end; g++) g,
+      }.toList()
+        ..sort();
+      final (count, flags) = _scanGraphemes(text, probe);
+      n = count;
+      _checkMarks(marks, n, probe, flags, add);
+    }
     if (spans.isNotEmpty) _checkSpans(spans, n, add);
-    if (marks.isNotEmpty) _checkMarks(cue.text, marks, n, add);
     if (words.isNotEmpty) _checkWords(words, n, cue.duration, add);
   }
   final ov = cue.styleOverride;
@@ -171,8 +256,7 @@ void _checkSpans(List<CueSpan> spans, int n, RichViolationSink add) {
   }
 }
 
-void _checkMarks(String text, List<GraphemeRange> marks, int n, RichViolationSink add) {
-  List<String>? clusters;
+void _checkMarks(List<GraphemeRange> marks, int n, List<int> probe, List<bool> emoji, RichViolationSink add) {
   for (var k = 0; k < marks.length; k++) {
     final r = marks[k];
     if (r.isEmpty || r.start < 0 || r.end > n) {
@@ -182,14 +266,28 @@ void _checkMarks(String text, List<GraphemeRange> marks, int n, RichViolationSin
     if (k > 0 && r.start < marks[k - 1].end) {
       add(ViolationCode.cueEmojiMarksInvalid, 'mark $k overlaps or unsorted');
     }
-    clusters ??= text.characters.toList(growable: false);
     for (var g = r.start; g < r.end; g++) {
-      if (!isEmojiCluster(clusters[g])) {
+      if (!emoji[_indexOf(probe, g)]) {
         add(ViolationCode.cueEmojiMarksInvalid, 'mark $k not on an emoji');
         break;
       }
     }
   }
+}
+
+/// Index of [g] in the ascending [probe] (present by construction).
+int _indexOf(List<int> probe, int g) {
+  var lo = 0;
+  var hi = probe.length - 1;
+  while (lo < hi) {
+    final mid = (lo + hi) >> 1;
+    if (probe[mid] < g) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  return lo;
 }
 
 void _checkWords(List<CueWord> words, int n, int duration, RichViolationSink add) {
