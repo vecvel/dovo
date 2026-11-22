@@ -1,5 +1,5 @@
-// How the player shows the frame, on top of what the engine draws: a pinch zoom (up to
-// [playerMaxZoom], panned while zoomed) and a quarter-turn rotation. Both are view-only: the file
+// How the player shows the frame, on top of what the engine draws: a pinch zoom (no upper
+// limit, owner 2026-11-22; panned while zoomed) and a quarter-turn rotation. Both are view-only: the file
 // and the engine's own transform (Settings > Video) are never touched, and both reset when another
 // video opens.
 
@@ -9,8 +9,8 @@ import 'package:danaview_domain/danaview_domain.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// The deepest pinch zoom.
-const double playerMaxZoom = 3.0;
+/// The deepest pinch zoom: none (owner 2026-11-22: the user zooms as far as they like).
+const double playerMaxZoom = double.infinity;
 
 /// A pinch shorter than this counts as a quick flick: out snaps to fill, in snaps back to fit.
 const Duration playerQuickPinch = Duration(milliseconds: 320);

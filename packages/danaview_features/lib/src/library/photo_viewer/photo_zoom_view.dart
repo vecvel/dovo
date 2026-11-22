@@ -25,7 +25,7 @@ import 'photo_viewer_entry.dart';
 const int photoViewerFullResolutionCap = 4096;
 
 /// The largest zoom.
-const double photoViewerMaxScale = 8;
+const double photoViewerMaxScale = double.infinity; // no upper limit (owner 2026-11-22)
 
 /// The zoom a double tap goes to.
 const double photoViewerDoubleTapScale = 2.5;
