@@ -270,6 +270,9 @@ abstract final class RichTextStrings {
   /// Estimate the timings.
   static const String estimate = 'Estimate timings';
 
+  /// The timing tools' group.
+  static const String timing = 'Timing';
+
   // ---- Track switches --------------------------------------------------------------------------
 
   /// The track group.

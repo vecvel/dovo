@@ -13,7 +13,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/eval.dart' show CueStyleField;
 import 'package:danaview_editor_core/model.dart';
-import 'package:danaview_editor_core/ops.dart' show ApplyCueStyle, ClearCueStyle, EditCommand, EditResult;
+import 'package:danaview_editor_core/ops.dart' show ApplyCueStyle, ClearCueStyle, EditCommand;
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import '../../../app/strings/rich_text_strings.dart';

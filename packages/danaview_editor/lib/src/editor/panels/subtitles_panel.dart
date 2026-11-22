@@ -2,6 +2,9 @@
 // EXTENDED: AIS-01 (the 1.2.0 sections show the cue list until AIS-17/AIS-18/AIS-33 host them)
 // EXTENDED: AIS-17 (the Transcript header button and the transcript section, AI_STUDIO_PLAN U4/U11;
 //   rich subtitles ride `DANAVIEW_AUTO_CAPTIONS`, so with it off the panel is exactly 1.1's)
+// EXTENDED: AIS-18 (the cue section, U13, and the transcript's Style and Speaker actions; same flag)
+// EXTENDED: AIS-20 (track menu rows Karaoke…, Remove all emojis…, Review emojis…; shown only while
+//   their actions are bound and enabled, so with the flag off the menu is exactly 1.1's)
 //
 // The captions panel (ux.md §10.9) for one subtitle track, optionally focused on one cue.
 //
@@ -72,6 +75,10 @@ import '../state/editor_controller.dart';
 import '../state/editor_state.dart' show EditorSelection;
 import '../text/font_catalog.dart';
 import 'font_picker.dart';
+import 'subtitles/karaoke_section.dart' show karaokeTrackMenuActions;
+import 'cue/cue_section.dart';
+import 'cue/speaker_editor.dart' show showSpeakerPicker;
+import 'transcript/style_toolbar.dart' show showCueStyleSheet;
 import 'transcript/transcript_view.dart';
 import 'transform_panel.dart' show PanelNotice;
 
@@ -571,6 +578,21 @@ class _SubtitlesPanelState extends ConsumerState<SubtitlesPanel> {
         rate: rate,
         ready: ready,
         onAskAi: _actionEnabled(EditorActionId.askAi) ? (_) => _runSelectionAction(EditorActionId.askAi) : null,
+        onStyle: (lines) => lines.length == 1
+            ? _openRoute(SubtitlesInspector(track: track.id, cue: lines.first.id, section: SubtitlesPanelSection.cue))
+            : showCueStyleSheet(context, projectId: id, track: track.id, cueIds: [for (final c in lines) c.id]),
+        onSpeaker: (lines) => showSpeakerPicker(context, projectId: id, track: track.id, cueIds: [for (final c in lines) c.id]),
+      );
+    }
+    if (section == SubtitlesPanelSection.cue) {
+      return CueSection(
+        key: ValueKey<String>('subtitles.cueSection.${track.id}'),
+        header: header,
+        track: track,
+        cue: route.cue,
+        rate: rate,
+        ready: ready,
+        onBack: () => _openRoute(SubtitlesInspector(track: track.id, cue: route.cue, section: SubtitlesPanelSection.transcript)),
       );
     }
     return CustomScrollView(
@@ -667,6 +689,7 @@ class _SubtitlesPanelState extends ConsumerState<SubtitlesPanel> {
     final name = SubtitlesPanelModel.nameOf(project, track);
     final route = widget.route;
     final transcript = _shownSection(route.section) == SubtitlesPanelSection.transcript;
+    final cueSection = _shownSection(route.section) == SubtitlesPanelSection.cue;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -712,7 +735,7 @@ class _SubtitlesPanelState extends ConsumerState<SubtitlesPanel> {
           const SizedBox(height: DanaviewSpacing.sm),
           const PanelNotice(SubtitleStrings.locked, key: SubtitlesPanelKeys.locked),
         ],
-        if (!transcript) ...[
+        if (!transcript && !cueSection) ...[
           const SizedBox(height: DanaviewSpacing.sm),
           Semantics(
             container: true,
@@ -769,6 +792,7 @@ class _SubtitlesPanelState extends ConsumerState<SubtitlesPanel> {
       _actionItem(EditorActionId.autoCaptions, SubtitleStrings.autoCaptions, DanaviewIcons.ai, track),
       _actionItem(EditorActionId.importSubtitles, SubtitleStrings.importFile, DanaviewIcons.import, track),
       _actionItem(EditorActionId.exportSubtitles, SubtitleStrings.exportFile, DanaviewIcons.share, track),
+      for (final (action, label, icon) in karaokeTrackMenuActions) if (_actionEnabled(action)) _actionItem(action, label, icon, track), // EXTENDED: AIS-20
       const DanaviewMenuDivider(),
       DanaviewMenuItem(
         label: range == null ? SubtitleStrings.shiftAll : SubtitleStrings.shiftSelected,
@@ -1831,8 +1855,9 @@ class _PositionSectionState extends ConsumerState<_PositionSection> with _TrackE
 }
 
 /// The 1.1 section the panel shows for [section]: the 1.2.0 sections (transcript, review, cue)
-/// show the cue list until their owners (AIS-17, AIS-33, AIS-18) add them to the panel (AIS-01).
-SubtitlesPanelSection _shownSection(SubtitlesPanelSection section) =>
-    SubtitlesPanelSection.v11.contains(section) || (section == SubtitlesPanelSection.transcript && EditorFlags.autoCaptionsEnabled)
+/// show the cue list until their owners (AIS-17, AIS-33, AIS-18) add them to the panel (AIS-01);
+/// the transcript and the cue section show with rich subtitles on.
+SubtitlesPanelSection _shownSection(SubtitlesPanelSection section) => SubtitlesPanelSection.v11.contains(section) ||
+        ((section == SubtitlesPanelSection.transcript || section == SubtitlesPanelSection.cue) && EditorFlags.autoCaptionsEnabled)
         ? section
         : SubtitlesPanelSection.cues;

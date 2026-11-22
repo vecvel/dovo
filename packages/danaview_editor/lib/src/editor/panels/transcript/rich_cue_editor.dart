@@ -1,4 +1,5 @@
 // OWNER: AIS-17
+// EXTENDED: AIS-18 (`fieldBuilder`: the style toolbar and ⌘B/⌘I/⌘U around the field)
 //
 // The rich cue editor (AI_STUDIO_PLAN §4.3 U11): one cue's text edited in place in the transcript.
 //
@@ -56,6 +57,7 @@ class RichCueEditor extends StatefulWidget {
     this.onDone,
     this.marks = const [],
     this.autofocus = true,
+    this.fieldBuilder,
   });
 
   /// The cue.
@@ -84,6 +86,10 @@ class RichCueEditor extends StatefulWidget {
 
   /// Whether the field takes focus when it opens.
   final bool autofocus;
+
+  /// Wraps the field (AIS-18: the style toolbar above it and its shortcuts), given the editor's
+  /// controller; null shows the field alone.
+  final Widget Function(BuildContext context, RichCueController controller, Widget field)? fieldBuilder;
 
   @override
   State<RichCueEditor> createState() => RichCueEditorState();
@@ -238,6 +244,8 @@ class RichCueEditorState extends State<RichCueEditor> implements TextSelectionGe
     return _KitTextMenu(anchors: anchors, items: items);
   }
 
+  Widget _wrapField(Widget field) => widget.fieldBuilder?.call(context, _controller, field) ?? field;
+
   @override
   Widget build(BuildContext context) {
     final style = DanaviewTextStyles.body.copyWith(fontFamily: DanaviewFonts.family, color: DanaviewColors.textPrimary);
@@ -246,7 +254,7 @@ class RichCueEditorState extends State<RichCueEditor> implements TextSelectionGe
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ListenableBuilder(
+        _wrapField(ListenableBuilder(
           listenable: _focus,
           builder: (context, child) => DecoratedBox(
             decoration: ShapeDecoration(
@@ -301,7 +309,7 @@ class RichCueEditorState extends State<RichCueEditor> implements TextSelectionGe
               ),
             ),
           ),
-        ),
+        )),
         ListenableBuilder(
           listenable: _controller,
           builder: (context, _) {

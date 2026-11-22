@@ -1,4 +1,5 @@
 // OWNER: AIS-17
+// EXTENDED: AIS-18 (the style toolbar above the rich editor's field, U12)
 //
 // The transcript view (`SubtitlesPanelSection.transcript`, AI_STUDIO_PLAN §4.3 U11) of one
 // subtitle track, hosted by the captions panel (UX-31, extended by AIS-17).
@@ -31,11 +32,13 @@ import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import '../../../app/editor_providers.dart';
 import '../../../app/strings/transcript_strings.dart';
+import '../../contracts/contracts.dart' show SubtitlesInspector, SubtitlesPanelSection;
 import '../../editor_scope.dart';
 import '../../state/editor_controller.dart';
 import '../../state/editor_state.dart' show SelectMode;
 import '../../timeline/timeline_semantics.dart' show editorAnnounce;
 import 'rich_cue_editor.dart';
+import 'style_toolbar.dart';
 import 'transcript_controller.dart';
 import 'transcript_row.dart';
 
@@ -442,6 +445,16 @@ class TranscriptViewState extends ConsumerState<TranscriptView> {
                       onSplit: widget.ready ? (k) => _split(cues[editing], k) : null,
                       onMergePrevious: widget.ready && editing > 0 ? () => _mergePrevious(cues[editing]) : null,
                       onDone: _controller.stopEditing,
+                      fieldBuilder: (context, controller, field) => StyleToolbarFrame(
+                        track: widget.track,
+                        cue: cues[editing],
+                        controller: controller,
+                        enabled: widget.ready,
+                        onAskAi: widget.onAskAi == null ? null : () => widget.onAskAi!([cues[editing]]),
+                        onLineSettings: () => _editor.openInspector(
+                            SubtitlesInspector(track: widget.track.id, cue: cues[editing].id, section: SubtitlesPanelSection.cue)),
+                        child: field,
+                      ),
                     ),
                     onSeek: () => _seek(cues[editing]),
                   ),

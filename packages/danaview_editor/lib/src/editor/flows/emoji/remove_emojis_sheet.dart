@@ -15,7 +15,6 @@
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/eval.dart' show stripEmojis;
@@ -177,8 +176,8 @@ class _RemoveEmojisSheetState extends ConsumerState<RemoveEmojisSheet> {
     if (result is! EditApplied) return;
     var removed = 0, deleted = 0;
     for (final n in result.notices) {
-      if (n.code == AiCueNoticeCodes.emojisRemoved) removed = n.count ?? 0;
-      if (n.code == AiCueNoticeCodes.emptyCuesDeleted) deleted = n.count ?? 0;
+      if (n.code == AiCueNoticeCodes.emojisRemoved) removed = n.count;
+      if (n.code == AiCueNoticeCodes.emptyCuesDeleted) deleted = n.count;
     }
     DanaviewToast.show(
       context,

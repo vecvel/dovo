@@ -26,7 +26,16 @@ At most 8 MB added to the compressed iOS and Android download (D-60, ARCH §10.3
 measurement exceeds it, drop Noto Naskh Arabic first, then Noto Sans Sinhala. Measure with
 `packages/danaview_editor/tool/measure_font_budget.dart` (see its header).
 
-MEASUREMENTS
+Measured 2026-11-22 (AIS-22, V-S11), Flutter 3.50, Xcode 27.2, all 13 families (nothing dropped):
+
+| Measurement | Raw | Compressed | Budget |
+|---|---|---|---|
+| iOS: `flutter build ipa --release --no-codesign`, `Runner.app` zipped as `Payload/` (zip -9), entries below `danaview_editor_fonts/noto/` | 2,687,118 B (2.56 MB) | 1,187,176 B (1.13 MB) | 8 MB: within |
+| Estimate: deflate level 6 of `noto/` (tool default and `--app` on the built `Runner.app`) | 2,687,118 B | 1,201,855 B (1.15 MB) | 8 MB: within |
+| Android: AAB delta | – | not measured here (Windows lane) | 8 MB |
+
+The font and asset manifests grow by a few hundred bytes on top (13 families, 13 licence assets).
+No drop was needed.
 
 ## Files
 

@@ -11,7 +11,8 @@
 //   are one entry each (InspectorEditSession).
 // * Word timings: "290 timed, 22 estimated" (+ captions without timings) counted per caption, and
 //   "Estimate missing timings": one `CompositeCommand` of `SetCueWords` (proportional estimates,
-//   `estimated = true`) for every caption without words — one history entry.
+//   `estimated = true`) for every caption without words — one history entry; the counts update in
+//   place and the result is announced.
 // * Loop preview: plays the caption under the playhead (else the next one, else the last one) in a
 //   loop through the transport's loop range; stopping (or closing the sheet) restores the loop
 //   range that was set before.
@@ -36,6 +37,7 @@ import '../../editor_scope.dart';
 import '../../inspector/inspector_rows.dart';
 import '../../state/edit_transaction.dart' show EditApplied;
 import '../../state/transport_controller.dart';
+import '../../timeline/timeline_semantics.dart' show editorAnnounce;
 import '../transcript/transcript_row.dart' show transcriptTimestamp;
 import '../transform_panel.dart' show PanelNotice;
 
@@ -300,14 +302,12 @@ class KaraokeSectionState extends ConsumerState<KaraokeSection> {
     );
   }
 
-  Future<void> _estimate(Track lane) async {
+  void _estimate(Track lane) {
     final command = KaraokeEdits.estimateMissing(lane);
     if (command == null) return;
     final result = ref.read(editorControllerProvider(widget.projectId).notifier).apply(command);
-    if (result is EditApplied && mounted) {
-      final n = (command as CompositeCommand).commands.length;
-      DanaviewToast.show(context, KaraokeStrings.estimated(n), kind: DanaviewToastKind.success, icon: DanaviewIcons.timing);
-    }
+    // The counts line updates in place; a toast would cover the sheet's buttons.
+    if (result is EditApplied && mounted) editorAnnounce(context, KaraokeStrings.estimated((command as CompositeCommand).commands.length));
   }
 
   // ---- Loop preview ---------------------------------------------------------------------------
@@ -467,7 +467,7 @@ class KaraokeSectionState extends ConsumerState<KaraokeSection> {
                 key: KaraokeSectionKeys.estimate,
                 label: KaraokeStrings.estimateMissing,
                 icon: DanaviewIcons.timing,
-                onPressed: ready && counts.none > 0 ? () => unawaited(_estimate(lane)) : null,
+                onPressed: ready && counts.none > 0 ? () => _estimate(lane) : null,
               ),
             ),
           ],
