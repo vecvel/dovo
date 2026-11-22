@@ -456,9 +456,9 @@ final class HttpTransport {
   }
 
   void _emit(TransportEventKind kind, int attempt, {int? status, Duration? wait, AiFailureKind? failure}) {
-    final log = _log;
-    if (log == null) return;
-    log(TransportLogEvent(provider: provider, kind: kind, attempt: attempt, status: status, wait: wait, failure: failure));
+    final sink = _log;
+    if (sink == null) return;
+    sink(TransportLogEvent(provider: provider, kind: kind, attempt: attempt, status: status, wait: wait, failure: failure));
   }
 
   @override

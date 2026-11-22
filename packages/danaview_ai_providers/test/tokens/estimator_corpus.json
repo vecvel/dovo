@@ -1,0 +1,74 @@
+[
+  {
+    "id": "latin-en",
+    "text": "Meet me at the old lighthouse at midnight, and bring the map.",
+    "latin": 61,
+    "dense": 0,
+    "other": 0,
+    "tokenizerReference": null
+  },
+  {
+    "id": "latin-fr",
+    "text": "Le café était fermé, alors nous avons marché jusqu'à la rivière.",
+    "latin": 64,
+    "dense": 0,
+    "other": 0,
+    "tokenizerReference": null
+  },
+  {
+    "id": "cjk-zh",
+    "text": "我们明天早上八点在车站见面。",
+    "latin": 0,
+    "dense": 14,
+    "other": 0,
+    "tokenizerReference": null
+  },
+  {
+    "id": "cjk-ja",
+    "text": "明日の朝、駅で待っています。遅れないでね。",
+    "latin": 0,
+    "dense": 21,
+    "other": 0,
+    "tokenizerReference": null
+  },
+  {
+    "id": "hangul-ko",
+    "text": "내일 아침 여덟 시에 역에서 만나요.",
+    "latin": 6,
+    "dense": 14,
+    "other": 0,
+    "tokenizerReference": null
+  },
+  {
+    "id": "arabic",
+    "text": "سنلتقي غدا في المحطة عند الساعة الثامنة صباحا.",
+    "latin": 8,
+    "dense": 0,
+    "other": 38,
+    "tokenizerReference": null
+  },
+  {
+    "id": "devanagari",
+    "text": "हम कल सुबह आठ बजे स्टेशन पर मिलेंगे।",
+    "latin": 7,
+    "dense": 0,
+    "other": 29,
+    "tokenizerReference": null
+  },
+  {
+    "id": "emoji",
+    "text": "Great job 🎉🎉 see you soon 👋🏽 ❤️",
+    "latin": 25,
+    "dense": 5,
+    "other": 0,
+    "tokenizerReference": null
+  },
+  {
+    "id": "mixed",
+    "text": "OK 好的 — شكرا! नमस्ते 👍",
+    "latin": 9,
+    "dense": 3,
+    "other": 10,
+    "tokenizerReference": null
+  }
+]

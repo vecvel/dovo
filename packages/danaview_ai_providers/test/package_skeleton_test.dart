@@ -12,8 +12,8 @@ library;
 
 import 'dart:io';
 
-// Compiling this test proves both barrels and every file they export resolve. The placeholders
-// declare no names yet, so the imports are otherwise unused until AIS-08 lands.
+// Compiling this test proves both barrels and every file they export resolve; no name from them is
+// used here.
 // ignore: unused_import
 import 'package:danaview_ai_providers/danaview_ai_providers.dart';
 // ignore: unused_import
