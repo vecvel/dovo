@@ -101,7 +101,7 @@ abstract final class StorageStrings {
   static const String section = 'Video editor';
 
   /// Projects contributor title.
-  static const String projectsTitle = 'Video editor projects';
+  static const String projectsTitle = 'Projects';
 
   /// Projects contributor explanation.
   static const String projectsSubtitle = 'Projects keep their recordings, stills and copies of picked media. '
@@ -114,17 +114,33 @@ abstract final class StorageStrings {
   static String projectCount(int count) => count == 1 ? '1 project' : '$count projects';
 
   /// Cache contributor title.
-  static const String cacheTitle = 'Editor cache';
+  static const String cacheTitle = 'Editor caches';
 
   /// Cache contributor explanation.
-  static const String cacheSubtitle = 'The editor cache holds thumbnails, waveforms and preview files that are made again when needed.';
+  static const String cacheSubtitle = 'Editor caches hold timeline thumbnails, proxies and preview files that are made again when needed.';
 
   /// Cache clear row and confirmation title.
-  static const String clearCache = 'Clear editor cache';
+  static const String clearCache = 'Clear editor caches';
 
   /// Cache clear confirmation message.
-  static const String clearCacheMessage = 'Thumbnails, waveforms, preview proxies and look previews are deleted '
-      'and made again when needed. Your projects and media stay.';
+  static const String clearCacheMessage = 'Timeline thumbnails, preview proxies, look previews and rendered previews '
+      'are deleted and made again when needed. Your projects and media stay.';
+
+  /// Waveforms contributor title.
+  static const String wavesTitle = 'Waveforms';
+
+  /// Waveforms contributor explanation.
+  static const String wavesSubtitle = 'Waveforms of the audio in your projects are drawn again when needed.';
+
+  /// Waveforms clear row and confirmation title.
+  static const String clearWaves = 'Clear waveforms';
+
+  /// Waveforms clear confirmation message.
+  static const String clearWavesMessage = 'Audio waveforms are deleted and drawn again when a project needs them. '
+      'Your projects and media stay.';
+
+  /// Waveforms cleared with nothing to free.
+  static const String wavesAlreadyEmpty = 'There are no waveforms to clear';
 
   /// Cache clear confirmation button.
   static const String clearCacheConfirm = 'Clear';

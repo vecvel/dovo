@@ -162,7 +162,7 @@ void main() {
       final c = SpeechStorageContributor(service: _fake());
       expect(c.id, 'editor.speech');
       expect(c.section, 'Video editor');
-      expect(c.title, 'Speech model');
+      expect(c.title, 'Models');
       expect(c.ownedPaths, isEmpty);
       final a = c.clearAction;
       expect(a.label, SpeechStorageStrings.deleteAll);
@@ -179,11 +179,11 @@ void main() {
       f.extraStorage = const SpeechStorageUsage(partialBytes: 1000, transcriptBytes: 5000);
       final usage = await SpeechStorageContributor(service: f).measure();
       expect(usage.bytes, SpeechModelCatalog.fast.bytes + SpeechModelCatalog.balanced.bytes + 1000);
-      expect(usage.detail, 'Fast and Balanced');
+      expect(usage.detail, 'Speech model: Fast and Balanced');
       expect(usage.clearBlockedReason, isNull);
       final none = await SpeechStorageContributor(service: _fake()).measure();
       expect(none.bytes, 0);
-      expect(none.detail, 'Not downloaded');
+      expect(none.detail, 'Speech model not downloaded');
     });
 
     test('delete is blocked while a job runs', () async {
@@ -213,7 +213,7 @@ void main() {
       expect(f.statuses, isEmpty);
       await Future<void>.delayed(const Duration(milliseconds: 5));
       expect(seen.last.bytes, 0);
-      expect(seen.last.detail, 'Not downloaded');
+      expect(seen.last.detail, 'Speech model not downloaded');
       await sub.cancel();
 
       final again = await c.clear();

@@ -95,6 +95,7 @@ export 'home/home_tabs.dart'
         HomeTabRequestNotification,
         HomeTabSlots,
         homeEditorPlatform,
+        homeTabRequestProvider,
         homeProjectsShown,
         visibleHomeTabs;
 
@@ -186,6 +187,22 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
 
   /// The tab shell's reselect events (null outside a [DanaviewPhoneTabShell]).
   ValueListenable<({DanaviewRootTab tab, int count})?>? _reselected;
+
+  @override
+  void initState() {
+    super.initState();
+    // A screen outside the Home (Storage's Manage) asked for a tab before going back to the Home.
+    ref.listenManual<HomeTab?>(homeTabRequestProvider, (_, tab) => _onTabRequest(tab), fireImmediately: true);
+  }
+
+  void _onTabRequest(HomeTab? tab) {
+    if (tab == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(homeTabRequestProvider.notifier).state = null;
+      if (FeatureFlags.filesHomeEnabled && _visibleTabs().contains(tab)) _selectTab(tab);
+    });
+  }
 
   @override
   void didChangeDependencies() {

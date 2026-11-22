@@ -14,8 +14,8 @@
 
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
+import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewIcons;
 import 'package:danaview_features/storage.dart';
 import 'package:danaview_transcription/danaview_transcription.dart';
 
@@ -24,8 +24,15 @@ import 'strings/settings_strings.dart' show StorageStrings;
 
 /// Copy of the "Speech model" storage row and the captions settings model rows (ai.md §5.6).
 abstract final class SpeechStorageStrings {
-  /// Row title.
+  /// The model's name.
   static const String title = 'Speech model';
+
+  /// The Storage row title (the Caches group's downloaded models).
+  static const String storageTitle = 'Models';
+
+  /// The Storage row detail: what is downloaded.
+  static String storageDetail(List<SpeechModelTier> tiers) =>
+      tiers.isEmpty ? 'Speech model not downloaded' : 'Speech model: ${installed(tiers)}';
 
   /// What it holds.
   static const String subtitle = 'The speech-recognition model Auto captions use on this device. '
@@ -76,13 +83,16 @@ final class SpeechStorageContributor extends StorageContributor {
   String get section => StorageStrings.section;
 
   @override
-  String get title => SpeechStorageStrings.title;
+  String get title => SpeechStorageStrings.storageTitle;
+
+  @override
+  StorageGroup get group => StorageGroup.caches;
 
   @override
   String get subtitle => SpeechStorageStrings.subtitle;
 
   @override
-  IconData get icon => Icons.record_voice_over_rounded;
+  IconData get icon => DanaviewIcons.model;
 
   @override
   StorageClearAction get clearAction => StorageClearAction(
@@ -90,8 +100,9 @@ final class SpeechStorageContributor extends StorageContributor {
         confirmTitle: SpeechStorageStrings.deleteTitle,
         confirmMessage: SpeechStorageStrings.deleteMessage(service.defaultModel.bytes),
         confirmLabel: SpeechStorageStrings.delete,
+        buttonLabel: SpeechStorageStrings.delete,
         destructive: true,
-        icon: Icons.delete_outline_rounded,
+        icon: DanaviewIcons.delete,
         run: clear,
       );
 
@@ -139,7 +150,7 @@ final class SpeechStorageContributor extends StorageContributor {
     return StorageContributorUsage(
       bytes: bytes,
       complete: complete,
-      detail: SpeechStorageStrings.installed(tiers),
+      detail: SpeechStorageStrings.storageDetail(tiers),
       clearBlockedReason: service.activeJob == null ? null : SpeechStorageStrings.inUse,
     );
   }
