@@ -20,7 +20,7 @@ Pod::Spec.new do |s|
   s.osx.dependency 'FlutterMacOS'
   s.ios.deployment_target = '15.0'
   s.osx.deployment_target = '10.15'
-  s.frameworks       = 'Photos', 'ImageIO'
+  s.frameworks       = 'Photos', 'ImageIO', 'PDFKit'
   s.ios.frameworks   = 'PhotosUI', 'UIKit'
   s.osx.frameworks   = 'Cocoa'
   s.weak_frameworks  = 'UniformTypeIdentifiers'

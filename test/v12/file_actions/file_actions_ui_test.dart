@@ -389,6 +389,7 @@ void main() {
     expect(find.text('JPG photo'), findsOneWidget);
     expect(find.text('Trips'), findsOneWidget);
     expect(find.text('Files'), findsOneWidget, reason: 'where it came from');
+    expect(find.byKey(const ValueKey('file-info-more-details')), findsOneWidget, reason: 'Media info with the file');
     await tester.tapAt(const Offset(5, 5));
     await _settle(tester);
 

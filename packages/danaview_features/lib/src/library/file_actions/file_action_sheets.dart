@@ -2,6 +2,8 @@
 // EXTENDED: HOM-28 (a PDF's menu lists "Organise pages" and "Merge with…" when the page tools are
 // wired.)
 // EXTENDED: HOM-30 (a PDF's menu lists "Sign…" when a sign handler is wired.)
+// EXTENDED: MI-01 (the File info sheet of a file with a local path ends with "More details", which
+// opens Media info with that file.)
 //
 // The sheets of the file actions (ARCH v1.2 §1.4, V2-118; HOM plan §8.3), kit components only:
 // the single-file menu (long-press menus and viewer toolbars call [showFileActionsMenu]), the
@@ -13,6 +15,7 @@ import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../tools/danaview_media_info_screen.dart' show openMediaInfo;
 import 'file_action_providers.dart';
 import 'file_action_runner.dart';
 
@@ -185,6 +188,20 @@ Future<void> showFileInfoSheet(BuildContext context, WidgetRef ref, MediaItem it
                     ),
                     Text(value, style: DanaviewTextStyles.body.copyWith(color: DanaviewColors.textPrimary)),
                   ],
+                ),
+              ),
+            ),
+          if (localPathOf(item.uri) case final path?)
+            Padding(
+              padding: const EdgeInsets.only(top: DanaviewSpacing.md),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: DanaviewButton.secondary(
+                  key: const ValueKey('file-info-more-details'),
+                  label: 'More details',
+                  icon: DanaviewIcons.mediaInfo,
+                  size: DanaviewButtonSize.sm,
+                  onPressed: () => openMediaInfo(context, path),
                 ),
               ),
             ),

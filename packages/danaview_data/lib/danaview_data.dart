@@ -1,6 +1,8 @@
 library danaview_data;
 
+export 'src/media/document_inspector.dart';
 export 'src/media/media_inspector.dart';
+export 'src/media/photo_file_info.dart';
 export 'src/network/speed_test.dart';
 export 'src/network/stream_probe.dart';
 export 'src/repositories/library_repository.dart';

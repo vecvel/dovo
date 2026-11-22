@@ -15,6 +15,9 @@
 //   IncomingHostApi     → Glue/IncomingHostApiImpl           (Android only: notSupportedOnDevice)
 //   BackupFlagHostApi   → Glue/BackupFlagHostApiImpl         (HOM-02)
 //
+// Beside the Pigeon surface, Media info's readers answer on their own method channel
+// (MediaInfo/MediaInfoReader.swift, MI-01).
+//
 // Classes of later tickets start as placeholders answering `notSupportedOnDevice`.
 
 #if os(iOS)
@@ -36,6 +39,7 @@ public final class DanaviewLibraryNativePlugin: NSObject, FlutterPlugin {
   private let inbox: InboxHostApiImpl
   private let incoming: IncomingHostApiImpl
   private let backupFlags: BackupFlagHostApiImpl
+  private var mediaInfo: MediaInfoChannel?
 
   init(messenger: FlutterBinaryMessenger) {
     context = LibraryPluginContext(messenger: messenger, events: LibraryEventHub())
@@ -65,6 +69,8 @@ public final class DanaviewLibraryNativePlugin: NSObject, FlutterPlugin {
     IncomingHostApiSetup.setUp(binaryMessenger: messenger, api: attach ? incoming : nil)
     BackupFlagHostApiSetup.setUp(binaryMessenger: messenger, api: attach ? backupFlags : nil)
     if attach { LibraryEventsStreamHandler.register(with: messenger, streamHandler: context.events) }
+    mediaInfo?.detach()
+    mediaInfo = attach ? MediaInfoChannel(messenger: messenger) : nil
   }
 
   public static func register(with registrar: FlutterPluginRegistrar) {

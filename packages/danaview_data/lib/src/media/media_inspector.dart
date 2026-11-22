@@ -6,6 +6,10 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+import 'media_location.dart';
+
+export 'media_location.dart';
+
 /// Container formats, recognised from a file's leading bytes rather than its extension.
 enum MediaContainer {
   mp4('MPEG-4', 'MP4'),
@@ -125,6 +129,8 @@ class MediaFileInfo {
     this.duration,
     this.title,
     this.encoder,
+    this.createdAt,
+    this.location,
     this.fastStart,
     this.fragmented = false,
     this.tracks = const [],
@@ -144,6 +150,13 @@ class MediaFileInfo {
 
   /// The application or library that wrote the file.
   final String? encoder;
+
+  /// When the recording was made, as the file states it (QuickTime/MP4 metadata or the Matroska
+  /// date); null when unknown.
+  final DateTime? createdAt;
+
+  /// Where it was recorded (QuickTime/MP4 location metadata); null when the file has none.
+  final MediaLocation? location;
 
   /// MP4/MOV only: true when the index (moov) comes before the media, so playback over a network
   /// can start before the whole file has arrived. Null for other formats or when unknown.
@@ -223,7 +236,7 @@ MediaFileInfo _inspectFile(String path, int maxBytesRead) {
       throw const MediaInspectorException("This file isn't available. It may have been moved or deleted.");
     }
     if (type == FileSystemEntityType.directory) {
-      throw const MediaInspectorException('This is a folder, not a video file.');
+      throw const MediaInspectorException('This is a folder, not a file.');
     }
     raf = file.openSync();
     modified = _tryOrNull(file.lastModifiedSync);
@@ -390,6 +403,8 @@ class _InfoBuilder {
   Duration? duration;
   String? title;
   String? encoder;
+  DateTime? createdAt;
+  MediaLocation? location;
   bool? fastStart;
   bool fragmented = false;
   final List<MediaTrackInfo> tracks = [];
@@ -409,6 +424,8 @@ class _InfoBuilder {
         duration: duration,
         title: title,
         encoder: encoder,
+        createdAt: createdAt,
+        location: location,
         fastStart: fastStart,
         fragmented: fragmented,
         tracks: List.unmodifiable(tracks),
@@ -573,6 +590,7 @@ class _IsoBmffReader {
   int _timescale = 0;
   int _duration = 0;
   int _fragmentDuration = 0;
+  DateTime? _movieCreated;
 
   void read() {
     var pos = 0;
@@ -657,6 +675,7 @@ class _IsoBmffReader {
           _timescale = d.u32(v1 ? 20 : 12);
           _duration = v1 ? d.u64(24) : d.u32(16);
           if (!v1 && _duration == 0xFFFFFFFF) _duration = 0;
+          _movieCreated = _quickTimeDate(v1 ? d.u64(4) : d.u32(4));
         case 'trak':
           try {
             _readTrak(box);
@@ -910,6 +929,9 @@ class _IsoBmffReader {
           _out.title ??= _userDataText(_data(box, 4096));
         case '©too' || '©swr' || '©enc':
           _out.encoder ??= _userDataText(_data(box, 4096));
+        case '©xyz':
+          final text = _userDataText(_data(box, 256));
+          if (text != null) _out.location ??= MediaLocation.parseIso6709(text);
       }
     });
   }
@@ -918,17 +940,46 @@ class _IsoBmffReader {
     // ISO 'meta' is a full box (4 bytes of version/flags); QuickTime's isn't.
     final head = _src.read(meta.dataStart, math.min(meta.dataLength, 8));
     final skip = head.length >= 8 && head.tag(4) == 'hdlr' ? 0 : 4;
+    // QuickTime metadata ('mdta' handler) names its items in a 'keys' box; 'ilst' items are then
+    // typed by their 1-based index into it.
+    final keys = <int, String>{};
+    _walk(meta, skip: skip, (box) {
+      if (box.type == 'keys') keys.addAll(_readKeys(box));
+    });
     _walk(meta, skip: skip, (box) {
       if (box.type != 'ilst') return;
       _walk(box, (item) {
-        switch (item.type) {
-          case '©nam':
+        final key = keys[latin1.encode(item.type).fold<int>(0, (v, b) => (v << 8) | b)];
+        switch (key ?? item.type) {
+          case '©nam' || 'com.apple.quicktime.title':
             _out.title ??= _userDataText(_data(item, 4096));
-          case '©too' || '©swr' || '©enc':
+          case '©too' || '©swr' || '©enc' || 'com.apple.quicktime.software':
             _out.encoder ??= _userDataText(_data(item, 4096));
+          case '©xyz' || 'com.apple.quicktime.location.ISO6709':
+            final text = _userDataText(_data(item, 256));
+            if (text != null) _out.location ??= MediaLocation.parseIso6709(text);
+          case 'com.apple.quicktime.creationdate':
+            final text = _userDataText(_data(item, 256));
+            if (text != null) _out.createdAt ??= DateTime.tryParse(text.trim());
         }
       });
     });
+  }
+
+  /// The key names of a QuickTime 'keys' box by their 1-based index.
+  Map<int, String> _readKeys(_Box box) {
+    final d = _data(box, 16384);
+    final out = <int, String>{};
+    if (d.length < 8) return out;
+    final count = d.u32(4);
+    var pos = 8;
+    for (var i = 1; i <= count && pos + 8 <= d.length; i++) {
+      final size = d.u32(pos);
+      if (size < 8 || pos + size > d.length) break;
+      out[i] = latin1.decode(Uint8List.sublistView(d, pos + 8, pos + size), allowInvalid: true);
+      pos += size;
+    }
+    return out;
   }
 
   /// A user-data string, either iTunes style (a 'data' box with a type and a locale before the
@@ -942,6 +993,7 @@ class _IsoBmffReader {
   }
 
   void _finish() {
+    _out.createdAt ??= _movieCreated;
     var duration = Duration.zero;
     if (_timescale > 0 && _duration > 0) {
       duration = _durationOf(_duration, _timescale);
@@ -970,6 +1022,14 @@ class _IsoBmffReader {
 }
 
 Duration _durationOf(int units, int timescale) => Duration(microseconds: (units / timescale * 1e6).round());
+
+/// A QuickTime/MP4 header time (seconds since 1904-01-01 UTC); null for 0 (unset) and for values
+/// before 1970 or past 2100, which are what broken writers leave behind.
+DateTime? _quickTimeDate(int seconds) {
+  if (seconds <= 0) return null;
+  final time = DateTime.utc(1904).add(Duration(seconds: seconds));
+  return time.year < 1970 || time.year > 2100 ? null : time;
+}
 
 /// Clockwise display rotation from the first column of a track's transform matrix.
 int _rotationOf(int a, int b) {
@@ -1580,6 +1640,12 @@ class _MatroskaReader {
           muxingApp = _ebmlString(d, s, e);
         case 0x5741:
           writingApp = _ebmlString(d, s, e);
+        case 0x4461:
+          // Nanoseconds since 2001-01-01 UTC; 0 is what muxers write when they don't know.
+          final nanos = _ebmlUint(d, s, e).toSigned(64);
+          if (nanos != 0) {
+            _out.createdAt = DateTime.utc(2001).add(Duration(microseconds: nanos ~/ 1000));
+          }
       }
     });
     _out.encoder = writingApp ?? muxingApp;

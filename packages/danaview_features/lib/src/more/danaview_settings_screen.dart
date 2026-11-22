@@ -105,7 +105,7 @@ class DanaviewSettingsScreen extends StatelessWidget {
                       _row(
                         SettingsDestination.mediaInfo,
                         'Media info',
-                        'Format, size and details of a video file',
+                        'Details of any video, audio, photo or document',
                         DanaviewIcons.mediaInfo,
                       ),
                       _row(
