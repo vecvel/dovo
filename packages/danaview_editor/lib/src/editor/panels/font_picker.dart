@@ -181,7 +181,7 @@ class _FontPickerState extends State<FontPicker> {
   // ---- v2 (AIS-25) ----------------------------------------------------------------------------
 
   List<_PickerFont> _allFonts(FontLibraryState library) => [
-        for (final f in _catalog.available) _PickerFont.bundled(f),
+        for (final f in _catalog.pickerFamilies) _PickerFont.bundled(f), // EXTENDED: AIS-22 (curated + Noto)
         for (final f in library.fonts) _PickerFont.imported(f, library.loadStateOf(f.id)),
       ];
 

@@ -100,7 +100,7 @@ void main() {
           "Only import fonts you have the right to use in videos you make and share. Some font licences don't allow this.");
       expect(FontsStrings.reminderRestricted,
           "This font's licence restricts embedding. Check its licence before you publish videos that use it.");
-      expect(FontsStrings.deleteMessage(2), 'Used in 2 projects. Captions using it will show in Figtree.');
+      expect(FontsStrings.deleteMessage(2), 'Used in 2 projects. Captions using it will show in the app’s default font.');
       expect(FontsStrings.missingBanner(1), '1 font used in this project is missing');
     });
   });

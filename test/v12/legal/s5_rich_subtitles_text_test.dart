@@ -66,8 +66,9 @@ void main() {
   test('choices name the places the app really offers (Settings › Video editor › Fonts, the Caption presets sheet)', () {
     expect(choices, contains('Settings › Video editor › Fonts'));
     expect(FontsStrings.section, 'Fonts', reason: 'the section the text names');
-    expect(choices, contains('show in Figtree'));
-    expect(FontsStrings.settingsDescription, contains('Figtree'));
+    expect(choices, contains('show in the app’s default font'));
+    expect(FontsStrings.settingsDescription, contains('default font'));
+    expect(FontsStrings.settingsDescription, isNot(contains('Figtree')));
     expect(choices, contains(PresetsStrings.title));
   });
 

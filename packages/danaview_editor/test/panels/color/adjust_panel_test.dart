@@ -227,7 +227,7 @@ void main() {
       await tester.pump();
       expect(tester.widget<CompareButton>(find.byType(CompareButton)).active, isTrue);
       expect(deco().border, const Border.fromBorderSide(DanaviewBorders.hairline), reason: 'no primary outline when active');
-      expect(tester.widget<Icon>(find.descendant(of: compare, matching: find.byType(Icon))).color, DanaviewColors.primaryLight);
+      expect(tester.widget<Icon>(find.descendant(of: compare, matching: find.byType(DanaviewIcon))).color, DanaviewColors.primaryLight);
       expectNeutralBorders(tester, of: compare);
       await g.up();
       await tester.pump();

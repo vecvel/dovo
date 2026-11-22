@@ -293,7 +293,7 @@ const List<LegalBullet> richSubtitlesPermissionBullets = [
 const List<LegalBullet> richSubtitlesChoiceBullets = [
   LegalBullet(
     'On iPhone, iPad and Android, delete imported fonts in Settings › Video editor › Fonts (captions that '
-    "use a deleted font show in Figtree), and caption presets in the editor's Caption presets sheet.",
+    "use a deleted font show in the app’s default font), and caption presets in the editor's Caption presets sheet.",
   ),
 ];
 

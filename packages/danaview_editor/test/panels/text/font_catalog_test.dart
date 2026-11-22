@@ -94,7 +94,7 @@ void main() {
         expect(tester.widget<Text>(name).style!.fontFamily, f.packagedFamily);
         expect(find.ancestor(of: name, matching: find.byType(EditorContentTextRegion)), findsOneWidget);
       }
-      expect(find.descendant(of: find.byKey(FontPicker.rowKey('inter')), matching: find.byType(Icon)), findsOneWidget,
+      expect(find.descendant(of: find.byKey(FontPicker.rowKey('inter')), matching: find.byType(DanaviewIcon)), findsOneWidget,
           reason: 'the selected row shows a check');
       await tester.tap(find.byKey(FontPicker.rowKey('caveat')));
       await tester.pump();

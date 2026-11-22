@@ -181,7 +181,7 @@ abstract final class FontsStrings {
 
   /// The banner's second line.
   static String missingHint(int count) =>
-      count == 1 ? 'Captions using it show in Figtree until you import it again.' : 'Captions using them show in Figtree until you import them again.';
+      count == 1 ? 'Captions using it show in the app’s default font until you import it again.' : 'Captions using them show in the app’s default font until you import them again.';
 
   /// Semantics label of the banner.
   static String missingSemantics(int count) => '${missingBanner(count)}. ${missingHint(count)}';
@@ -205,7 +205,7 @@ abstract final class FontsStrings {
 
   /// The description of the section's card.
   static const String settingsDescription =
-      'Fonts you import work in every project. Deleting one makes captions that use it show in Figtree.';
+      'Fonts you import work in every project. Deleting one makes captions that use it show in the app’s default font.';
 
   /// How many fonts the library holds.
   static String librarySummary(int count) => count == 1 ? '1 of $maxLibraryFonts fonts' : '$count of $maxLibraryFonts fonts';
@@ -265,9 +265,9 @@ abstract final class FontsStrings {
   /// Title of the delete confirmation.
   static String deleteTitle(String name) => 'Delete $name?';
 
-  /// The delete confirmation (U16): "Used in 2 projects. Captions using it will show in Figtree."
+  /// The delete confirmation (U16): "Used in 2 projects. Captions using it will show in the app’s default font."
   static String deleteMessage(int usage) =>
-      usage == 0 ? 'No project uses it. You can import it again later.' : '${usedIn(usage)}. Captions using it will show in Figtree.';
+      usage == 0 ? 'No project uses it. You can import it again later.' : '${usedIn(usage)}. Captions using it will show in the app’s default font.';
 
   /// Toast after a delete.
   static String deleted(String name) => '$name deleted';

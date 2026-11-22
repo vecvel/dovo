@@ -103,7 +103,7 @@ void main() {
 
     await tapKey(tester, FontsSettingsSection.deleteKey(font.id));
     expect(find.text(FontsStrings.deleteTitle('Bebas')), findsOneWidget);
-    expect(find.text('Used in 2 projects. Captions using it will show in Figtree.'), findsOneWidget);
+    expect(find.text('Used in 2 projects. Captions using it will show in the app’s default font.'), findsOneWidget);
     await tapButton(tester, FontsStrings.cancel);
     expect((await w.store.list()).map((f) => f.id), [font.id, keep.id], reason: 'Cancel keeps it');
 

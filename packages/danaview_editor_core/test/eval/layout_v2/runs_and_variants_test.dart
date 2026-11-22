@@ -110,6 +110,31 @@ void main() {
       expect(cueLayoutSpecOf(cue, const SubtitleTrackData(direction: SubtitleDirection.ltr), _canvas).direction, TextDirectionHint.ltr);
     });
 
+    test('a speaker prefix never sets the auto direction: the cue text decides (D-56)', () {
+      const speaker1 = Speaker(id: SpeakerId('sp_spk100000001'), name: 'Speaker 1');
+      const track = SubtitleTrackData(speakers: [speaker1], speakerDisplay: SpeakerDisplay.prefix);
+      final arabic = cueOf('مرحبا بالعالم 2024', speaker: speaker1.id);
+      final s = cueLayoutSpecOf(arabic, track, _canvas);
+      expect(s.text, 'Speaker 1: مرحبا بالعالم 2024');
+      expect(s.direction, TextDirectionHint.rtl, reason: 'a Latin name before an Arabic cue is still an RTL paragraph');
+      expect(s.direction, resolveTextDirection(arabic.text), reason: 'agrees with the SRT/VTT side, which reads the cue text');
+      expect(cueLayoutSpecOf(arabic, track, _canvas, variant: CueLayoutVariant.karaokeHighlight).direction, TextDirectionHint.rtl,
+          reason: 'the highlight sprite has the base metrics');
+      // Without a prefix, or when the prefix resolves the same way, the spec keeps `auto` (v1 JSON).
+      expect(cueLayoutSpecOf(cueOf('مرحبا'), track, _canvas).direction, TextDirectionHint.auto);
+      expect(cueLayoutSpecOf(cueOf('Hello', speaker: speaker1.id), track, _canvas).direction, TextDirectionHint.auto);
+      expect(cueLayoutSpecOf(cueOf('مرحبا', speaker: speaker1.id), const SubtitleTrackData(speakers: [speaker1]), _canvas).direction,
+          TextDirectionHint.auto, reason: 'speakerDisplay none: no prefix');
+      // A Hebrew name before a Latin cue: the cue text decides ltr.
+      const hebrew = Speaker(id: SpeakerId('sp_dana00000001'), name: 'דנה');
+      final latin = cueOf('Hello', speaker: hebrew.id);
+      expect(cueLayoutSpecOf(latin, track.copyWith(speakers: const [hebrew]), _canvas).direction, TextDirectionHint.ltr);
+      // A cue text without strong characters leaves the decision to the laid-out text.
+      expect(cueLayoutSpecOf(cueOf('2024', speaker: speaker1.id), track, _canvas).direction, TextDirectionHint.auto);
+      // The track override still wins.
+      expect(cueLayoutSpecOf(arabic, track.copyWith(direction: SubtitleDirection.ltr), _canvas).direction, TextDirectionHint.ltr);
+    });
+
     test('the cue placement alignment wins over the track', () {
       final s = cueLayoutSpecOf(cueOf('Hi', placement: const CuePlacement(align: TextAlignH.right)), const SubtitleTrackData(), _canvas);
       expect(s.align, TextAlignH.right);

@@ -42,7 +42,7 @@ abstract final class PresetsStrings {
   static const String missingFont = 'Font missing';
 
   /// Semantics and tooltip of the missing-font badge.
-  static const String missingFontHint = 'This preset uses an imported font that isn’t available. Captions will show in Figtree.';
+  static const String missingFontHint = 'This preset uses an imported font that isn’t available. Captions will show in the app’s default font.';
 
   /// Empty "My presets" (U17).
   static const String emptyMine = 'Save a track’s style to reuse it in any project.';

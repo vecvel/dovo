@@ -13,9 +13,12 @@
 //   the bundled Figtree, as API-04 requires ("unknown -> Figtree").
 // * Resolved names are package-qualified (`packages/danaview_editor_fonts/Inter`), so content
 //   Figtree never depends on the UI kit's chrome font.
-// * The picker lists [FontCatalog.available]: the bundled curated families, then the bundled Noto
-//   families, then imported fonts. Search matches the display name, the id and the category,
-//   ignoring case, spaces, hyphens and underscores.
+// * The v1 picker (UX-30) lists [FontCatalog.available]: the bundled curated families only, as in
+//   1.1, whatever the flags. Search matches the display name, the id and the category, ignoring
+//   case, spaces, hyphens and underscores. The bundled Noto families are listed only by picker v2
+//   (AIS-25, behind the rich-subtitles flag) through [FontCatalog.pickerFamilies]; they resolve by
+//   id everywhere ([FontCatalog.isAvailable], [FontCatalog.resolve], [FontCatalog.entries] and the
+//   fallback chain).
 //
 // v2 (AIS-22, D-60):
 // * [FontCatalog.entries] describe every font the catalog knows: id, Flutter family, display
@@ -250,13 +253,20 @@ final class FontCatalog {
           if (e.scripts.contains(script)) e,
       ];
 
-  /// The families the picker offers (bundled curated, then bundled Noto), in picker order.
+  /// The families the v1 picker (UX-30) offers: the bundled curated families, in picker order. The
+  /// Noto families are not among them (picker v2 lists them, [pickerFamilies]).
   List<ContentFontFamily> get available => [
+        for (final f in families)
+          if (_bundled.contains(f.id)) f,
+      ];
+
+  /// The bundled families picker v2 (AIS-25) offers: the curated ones, then the Noto ones.
+  List<ContentFontFamily> get pickerFamilies => [
         for (final f in [...families, ...noto])
           if (isAvailable(f.id)) f,
       ];
 
-  /// Whether [id] names a bundled family.
+  /// Whether [id] names a bundled family (curated or Noto; what [resolve] renders as itself).
   bool isAvailable(String id) => _bundled.contains(id) && (families.any((f) => f.id == id) || noto.any((f) => f.id == id));
 
   /// The bundled family of [id] (curated or Noto), or null when [id] is not one of them.
@@ -313,7 +323,7 @@ final class FontCatalog {
   /// Figtree's name.
   String displayName(String id) => _importedOrSystem(id)?.displayName ?? familyFor(id).family;
 
-  /// The available families matching [query] (all of them for a blank query).
+  /// The [available] families (the v1 picker's) matching [query] (all of them for a blank query).
   List<ContentFontFamily> search(String query) {
     final q = normalize(query);
     if (q.isEmpty) return available;

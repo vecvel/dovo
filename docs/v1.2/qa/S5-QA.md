@@ -329,3 +329,144 @@ block the iOS gate.
 | `integration_test/v12/s5/tool/run_s5_e2e_ios.sh` (new) | Runs it on the booted device with `--no-uninstall` and puts the installed app, its data, its App Group container and its preferences back afterwards; never boots, shuts down or erases a simulator |
 | `packages/danaview_editor/test/s5_qa/s5_a11y_matrix_test.dart` (new) | The S5 accessibility matrix (§5) |
 | `packages/danaview_editor_engine_api/lib/src/render_prep/text_layout_engine.dart` | FIX-S5Q-1: one dartdoc line (AIS-13's `GlyphHighlight`) |
+
+## Release candidate
+
+Ticket **S5-R** (Mac half), on `v1.2-wip`, 2026-11-23, 00:33–00:50. **Gate check:** S5-Q (§Slice QA) is
+green on the Mac half (its open findings are low), so the candidate was built. Nothing was signed,
+uploaded or changed in the signing settings; no flag was flipped in code; the version files were not
+touched (`pubspec.yaml` `1.0.0+1`, `app_info.dart` `1.0.0`); nothing was downloaded. This section is the
+only file S5-R changed.
+
+**Tree.** `6f1a59ba` (the S5 feature tickets, S5-W and S5-Q's product fix) with S5-Q's uncommitted report
+and E2E edits; the backup job committed those two files as `9aff2461` while the archive built, so the
+library code of the candidate is exactly `9aff2461`. Unlike the S4 candidate (N-S4R-1) no builder had
+uncommitted product code in the checkout. Since the S4 candidate (`abe9760c`) no native iOS file changed
+(`ios/`, `packages/*/ios`): 131 files, all Dart, tests and docs. After the builds (00:50) another
+builder started a copy-only change in the same checkout (`fonts_strings.dart`, `presets_strings.dart`,
+`legal_texts.dart`: the "show in Figtree" wording of the font-deletion lines, with their tests); it is
+**not** in this candidate. If it lands before signing, the signed build is that commit plus this
+command (copy only; the checks above don't depend on it, but the owner's legal review should read the
+landed wording).
+
+### iOS release build
+
+```text
+LANG=en_US.UTF-8 flutter build ipa --release --no-codesign --build-name=1.0.0 --build-number=1 \
+  --dart-define=DANAVIEW_EDITOR=true --dart-define=DANAVIEW_AUTO_CAPTIONS=true \
+  --dart-define=DANAVIEW_FILES_HOME=true --dart-define=DANAVIEW_PHOTO_EDITOR=false \
+  --dart-define=DANAVIEW_BEAUTY=false --dart-define=DANAVIEW_AI_STUDIO=false
+```
+
+The S5 flag set of §Wiring "Flag set of the S5 build" (the S4 set: S5 adds no define, it extends
+`DANAVIEW_AUTO_CAPTIONS`); `DANAVIEW_AI_STUDIO` (S6), `DANAVIEW_PHOTO_EDITOR` (S8) and `DANAVIEW_BEAUTY`
+(S9) off. `WhisperCore.xcframework --status` still says **stale** (N-S4R-2: the stamp records Xcode
+26.6, the machine has 27.2; same sources); used as is, nothing rebuilt or downloaded.
+
+| Check | Result |
+|---|---|
+| Build | **pass**, Xcode archive 110.8 s (2 min 1 s in all): `build/ios/archive/Runner.xcarchive` (257.5 MB with dSYMs; S4 257.1 MB). `--no-codesign` skips the IPA export. Flutter's only warning: the default launch image (owner asset, as S1–S4) |
+| Info.plist (archived `Runner.app`) | `1.0.0` / `1`, `MinimumOSVersion 15.0`, `com.vecvel.danaview`; `NSPhotoLibraryUsageDescription`, `NSPhotoLibraryAddUsageDescription` the S2 texts; `LSSupportsOpeningDocumentsInPlace true`, `UIFileSharingEnabled true`. S5 adds no key (no permission: fonts come through the document picker) |
+| Document types | all five as S3/S4: Video Media **Owner**; Image, PDF Document, Office Document, Text Document **Alternate** |
+| Share Extension | `PlugIns/DanaviewShare.appex` (172 KB): `com.vecvel.danaview.share`, `1.0.0` / `1`, min 15.0, `com.apple.share-services` |
+| Privacy manifests | unchanged from S4: app and appex (FileTimestamp `C617.1`, DiskSpace `E174.1`, no tracking), `danaview_pdf_privacy` (FileTimestamp `C617.1`, DiskSpace `E174.1`), `danaview_editor_engine` (FileTimestamp, DiskSpace, SystemBootTime: covers AIS-24's font pick, §Wiring "Store-answer deltas"), `danaview_library_native`, `danaview_whisper`, Flutter, file_selector, shared_preferences, wakelock_plus, package_info_plus; 11 manifests, no collected data |
+| `check_ios_min_os.sh --min 15.0` on the archived `Runner.app` | **OK**: 30 binaries (S4 30), 1608 strongly bound symbols probed (S4 1608), weak allowlist BackgroundTasks; the weak-linked list as S4 (incl. Flutter 3.50's `_Translation_SwiftUI`) |
+| `nm -um` `NEWLAPACK` on `Runner`, `Frameworks/*` and the appex | none |
+| Bundled Noto set (AIS-22) | in `App.framework/flutter_assets/packages/danaview_editor_fonts/noto/`: 13 families, 26 `.ttf` (2 630 256 B) + 13 `OFL.txt`, 2 687 118 B in all, byte-identical to the S4 candidate's |
+| App Group entitlement | not in the unsigned bundle (`--no-codesign`); sources unchanged since S3 (`group.com.vecvel.danaview` in both targets). Confirm on the owner's signed archive (checklist item 6) |
+
+**Size** (unsigned, archive's `Runner.app`, same method as S2–S4):
+
+| Measure | S4 candidate | S5 candidate | Delta |
+|---|---|---|---|
+| `Runner.app` on disk | 71.4 MB (73 156 KB) | **71.7 MB (73 416 KB)** | +260 KB (+0.36 %) |
+| `Payload/Runner.app` zipped (`zip -9`) | 28.3 MB (28 323 978 B) | **28.4 MB (28 435 170 B)** | +111 192 B (+0.39 %) |
+| Files (214 in both) | — | — | only `App.framework/App` (the Dart AOT code) changed: +264 192 B (17 470 032 B); every other file the same size |
+
+**The Noto fonts delta is 0 against S4:** the 13 families (2.69 MB with their licences) were already in
+the S4 candidate, which carried the S5 work in progress (N-S4R-1, measured there as +2.7 MB over S3,
+inside V2-216's 8 MB budget). S5 over S3 is therefore about +5.6 MB on disk / +2.37 MB zipped in all
+(S4 tools + S5), of which 2.7 MB are the fonts and about 0.26 MB the S5 Dart finished since S4.
+
+### Install and smoke on the iOS Simulator (iPhone 17 Pro, iOS 26.5)
+
+Debug simulator build of the same tree and defines (`flutter build ios --simulator --debug`, Xcode build
+61.2 s, 1 min 13 s in all; release can't run on a simulator), installed **over** the owner's Danaview on
+the owner's booted iPhone 17 Pro (`03808BF6`) with the `run_s5_e2e_ios.sh` procedure by hand: the
+installed `Runner.app`, its data container (522 MB) and its App Group container copied aside first;
+afterwards the copy reinstalled, the data and App Group put back (`rsync --delete`) and the preferences
+imported. **Restore check: binary, data (without `SplashBoard`) and App Group identical to the copies**;
+the copies were then deleted. No simulator booted, shut down or erased; the iPad was not touched; the
+owner's other app session on the device was left alone. Inputs, placed in the app's Documents folder only
+(wiped by the restore): the OFL `BebasNeue-Regular.ttf` fixture and the `styles.vtt` v2 fixture of
+`danaview_editor_core`. Driven by hand, every system sheet real (unlike S5-Q's E2E, which used the
+picker seam):
+
+| Step | Result |
+|---|---|
+| Launch | pass: the owner's Library (Home, Videos, Photos, Documents; Library, Editor, More bar); no prompt, no error |
+| More › Licences | pass: the 13 "Noto Sans … (video editor script font)" entries, one licence each (D-S5W-3 holds in the release defines); the curated "(video editor content font)" entries as before |
+| More › Settings › Video editor | pass: Auto captions section with its on-device note; **Fonts** section "Imported fonts", "0 of 200 fonts", Import font…, empty-state line |
+| Import font… (real system document picker, On My iPhone › Danaview) | pass: the picker lists the `.ttf`; the rights reminder "Import this font?" names "Bebas Neue"; Import → "Bebas Neue imported", "1 of 200 fonts", the row with its preview; on disk `<support>/danaview/editor/fonts/<sha256>.ttf` + `index.json` (`usr_08e4623805102d81`, no path stored); the picked file unchanged |
+| Editor tab | pass: the Edit hub (Video: New project and the owner's project; Photo; Document); no AI Studio entry |
+| Owner's project › Captions | pass: empty state with Add subtitle track, Auto captions, Import SRT or VTT |
+| Import SRT or VTT (real picker) › `styles.vtt` | pass: "Found 3 captions in styles.vtt · WebVTT", the v2 mapping note "Styles kept on 3 captions: underline, colour, highlight.", New track; Import → "Imported 3 captions", lane "styles" with 3 cues (see O-S5R-1 for the summary's wording) |
+| Track menu | pass: Add subtitle track, Auto captions, Import / Export SRT or VTT, **Karaoke…**, **Remove all emojis…**, **Review emojis…**, Shift selected captions…, Select all on this lane; no AI row |
+| Karaoke… | pass: Mode Off / Progressive / Fill, highlight colour #FFD400, background and outline rows, "Word timings: 0 timed, 0 estimated, 3 without timings", Estimate missing timings, preview with Loop this caption |
+| Style section | pass: "Preset: None · Presets…" row; font picker v2 (search, Import font…, All / Favourites / Recent / Imported, script chips); Imported → Bebas Neue → "Font: Bebas Neue" |
+| Caption presets sheet | pass: Built-in grid (YouTube classic, TikTok bold, Karaoke, Cinema, Minimal) with live previews, My presets with "Save current style as preset" |
+| Rule 30 | pass: of the session's 1 518 `Runner` log lines, the only one naming a test file is iOS's own file coordination (`com.apple.foundation.filecoordination`); no cue text, font or file name from Flutter or the app |
+
+Not repeated (lean QA; S5-Q's E2E ran them on this device 30 minutes earlier with the real engine and
+Whisper): auto captions with word timings, the rich editor, timing tools, export with the karaoke burn-in,
+reopening projects, the missing-font banner. Not done: the flag-off build (S5-W's flag-off tests), the
+Share Extension (unchanged since S3-R), VoiceOver. Device smoke of a signed build (iPhone 12, iPhone 7
+iOS 15.8, iPhone 8 iOS 16.7): deferred: no device available.
+
+### Android candidate
+
+Windows / Android lane: **pending** (owner priority 2026-11-22: iOS first; does not block the iOS
+candidate). The S5 Android half of S5-Q (§7: SAF font pick, Auto Backup exclusion of
+`files/danaview/editor/{fonts,presets}`) is pending as well.
+
+### Release checklist (S5)
+
+| # | Item | Owner | Status |
+|---|---|---|---|
+| 1 | Gate: S5-Q Mac half green; Android half | S5-Q; Windows | **Mac green** (§Slice QA); Android half pending Windows (§7), does not block iOS |
+| 2 | Version `1.0.0+1` (never bumped) | S5-R | **done** (in the tree) |
+| 3 | iOS release build with the S1–S5 flag set (AI Studio, Photo editor, Beauty off), Info.plist, document types, appex, privacy manifests, min-OS, `NEWLAPACK`, Noto set, size | S5-R | **done** (above) |
+| 4 | Simulator install and smoke, owner app data kept | S5-R | **done** (debug build, iPhone 17 Pro, restore verified) |
+| 5 | Which tree to sign (S4 item 5): this candidate is the S5-gated tree (`9aff2461`) with no uncommitted product code, so it can stand in for the S4 candidate too; or rebuild the command above on the commit the lead names | **owner** / lead | open (recommend this tree) |
+| 6 | Signing: two App IDs with the App Group `group.com.vecvel.danaview` (`ios/fastlane/SHARE_EXTENSION.md`), S1 §Signing commands with `DANAVIEW_EDITOR`, `DANAVIEW_AUTO_CAPTIONS`, `DANAVIEW_FILES_HOME` on; check both signed entitlements; fastlane still blocked by FIX-S1R-1 (no dart-defines in the lanes) | **owner** | open |
+| 7 | Rebuild `WhisperCore.xcframework` under Xcode 27.2 before the signed build (`build_ios_xcframework.sh --if-missing`; N-S4R-2) | **owner** / ENG | open, low |
+| 8 | Device smoke incl. a font import from Files and a karaoke export on iOS 15–17, VoiceOver on the S5 sheets, the AIS-39 budgets | owner / lab | deferred: no device available |
+| 9 | Upload (internal until the owner's go); privacy report from the signed archive (manifests unchanged since S4; no data collected) | **owner** | open |
+| 10 | `legalEffectiveDate` (still `11 October 2026`); the owner's review of the S4 and S5 privacy and terms wording (§Wiring "Privacy policy, terms and licences"); the hosted privacy page regenerated from a flag-on build | **owner** | open |
+| 11 | Store answers: App Privacy unchanged ("Data Not Collected"); Play Data safety unchanged; optional App Review line for imported fonts (§Wiring "Store-answer deltas"); export compliance unchanged | **owner** | open |
+| 12 | Reconcile ARCH V2-04 / V2-221 (rich subtitles unflagged under `DANAVIEW_EDITOR`) with BUILD_PLAN §1A (behind `DANAVIEW_AUTO_CAPTIONS`; the code follows §1A) | lead (D-S5W-5) | open |
+| 13 | Android release build and emulator smoke | Windows lane | pending |
+| 14 | `macos/Podfile.lock` checksums (D-S4W-6) at the next macOS `pod install` | macOS build owner | open, low |
+
+### Notes (S5-R)
+
+- **O-S5R-1** (low, AIS-21): with the flag on, the import summary of a styled VTT shows both 1.1's note
+  "Removed 14 formatting tags (colour, font or position). Italic and bold were kept." and AIS-21's
+  "Styles kept on 3 captions: underline, colour, highlight.", which contradict each other on colour and
+  underline (`subtitle_io.dart` shows `strippedTags` next to `_mappingNotes`). With the mapping on, the
+  stripped-tags note should count only the tags that were really dropped, or name only those. Copy only;
+  the import itself mapped the styles correctly.
+- N-S4R-1 is closed by this candidate: the S5 code that the S4 candidate carried unflagged by ARCH's
+  reading is now finished, QA'd (S5-Q) and wired behind `DANAVIEW_AUTO_CAPTIONS` (S5-W).
+- N-S4R-2 (Whisper stamp), N-S4R-3 (two size formatters), S4-Q2-1 (View options scroll), FIX-S5Q-2,
+  O-S5Q-1, O-S5Q-2 and D-S5W-5…8: unchanged, as in their sections.
+
+**S5-R Mac verdict: green as a build and packaging candidate.** The iOS candidate (`1.0.0+1`, S1–S5
+flags, AI Studio / Photo editor / Beauty off) builds in release with all five document types, the
+embedded Share Extension and the unchanged privacy manifests, passes the 15.0 min-OS and `NEWLAPACK`
+checks, grows 260 KB on disk / 111 KB zipped over S4 (the Noto fonts were already in S4: delta 0), and
+smokes green on the owner's iPhone 17 Pro simulator through the real system pickers (licences, Settings ›
+Fonts with a real font import, Edit hub without AI, SRT/VTT v2 import, karaoke, emoji rows, font picker v2,
+presets, rule 30) with the owner's app and data restored exactly. Not signed or uploaded. Open for the
+owner: which tree to sign (recommend this one), signing with the App Group, the Whisper rebuild, the legal
+date and wording, the store answers and upload; Android is the Windows lane.

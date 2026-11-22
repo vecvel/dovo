@@ -412,7 +412,9 @@ final class TextLayoutSpec {
   /// Optional drop shadow.
   final TextShadowSpec? shadow;
 
-  /// Paragraph direction (always [TextDirectionHint.auto] from the spec builders).
+  /// Paragraph direction: the track's override, else [TextDirectionHint.auto], except that a
+  /// cue whose speaker prefix would decide `auto` differently from the cue text gets the cue
+  /// text's direction ([cueLayoutSpecOf], D-56).
   final TextDirectionHint direction;
 
   /// Canvas px per point (`min(W, H) / 1080`).
@@ -494,12 +496,15 @@ String graphemePrefix(String text, int count) => count <= 0 ? '' : text.characte
 /// The direction of the first strong character of [text] (ai.md §10.4): rtl for Hebrew, Arabic,
 /// Syriac, Thaana, N'Ko and the other right-to-left blocks, ltr for any other letter, ltr when no
 /// strong character exists.
-TextDirectionHint resolveTextDirection(String text) {
+TextDirectionHint resolveTextDirection(String text) => _firstStrongDirection(text) ?? TextDirectionHint.ltr;
+
+/// The direction of the first strong character of [text], or null when it has none.
+TextDirectionHint? _firstStrongDirection(String text) {
   for (final r in text.runes) {
     if (_isRtl(r)) return TextDirectionHint.rtl;
     if (_isLetter(r)) return TextDirectionHint.ltr;
   }
-  return TextDirectionHint.ltr;
+  return null;
 }
 
 final RegExp _letter = RegExp(r'\p{L}', unicode: true);
@@ -822,7 +827,10 @@ CueStyleOverride metricsNeutralHighlightOf(CueStyleOverride patch) =>
 /// * the block holds the cue-level style ([effectiveCueStyle]) resolved to canvas px, the track's
 ///   letter spacing, line height, box, wrap width and `maxLines`, the cue placement's alignment
 ///   (else the track's) and the track's direction override (`auto` keeps the first strong
-///   character);
+///   character of the cue text: when a speaker prefix would resolve `auto` to another direction,
+///   e.g. a Latin name before an Arabic cue, the block carries the cue text's direction
+///   explicitly, so the prefix never sets the paragraph direction and the burned cue agrees with
+///   the SRT/VTT side file);
 /// * runs come from the cue's spans over the plain text (schema 2 text has no markup), each run
 ///   relative to the block; adjacent runs of equal style merge, so a plain cue has v1's single
 ///   run and v1's JSON. Bold and italic are additive in [TextRun]: the block is bold only when
@@ -955,7 +963,7 @@ TextLayoutSpec cueLayoutSpecOf(
     stroke: blockStroke,
     shadow: blockShadow,
     direction: switch (data.direction) {
-      SubtitleDirection.auto => TextDirectionHint.auto,
+      SubtitleDirection.auto => _autoCueDirection(cue.text, prefix),
       SubtitleDirection.ltr => TextDirectionHint.ltr,
       SubtitleDirection.rtl => TextDirectionHint.rtl,
     },
@@ -963,6 +971,17 @@ TextLayoutSpec cueLayoutSpecOf(
     canvasWidth: canvas.widthPx,
     canvasHeight: canvas.heightPx,
   );
+}
+
+/// The block direction of a cue on an `auto` track (D-56): the first strong character of the
+/// cue [text] decides, not the speaker [prefix]. [TextDirectionHint.auto] when the laid-out text
+/// (prefix plus cue text) resolves the same way, or the cue text has no strong character (so a
+/// plain cue keeps v1's JSON); else the cue text's direction, explicitly.
+TextDirectionHint _autoCueDirection(String text, String? prefix) {
+  if (prefix == null) return TextDirectionHint.auto;
+  final own = _firstStrongDirection(text);
+  if (own == null || own == resolveTextDirection(prefix + text)) return TextDirectionHint.auto;
+  return own;
 }
 
 /// Whether [rune] belongs to a cursive or joining script whose letters must not be spaced apart
