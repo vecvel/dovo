@@ -4,7 +4,9 @@
 // (ARCH §12.4, §15, D-18).
 //
 // Rules:
-// - MobileMediaPicker: an empty list (or a `cancelled` reply) means the user cancelled.
+// - MobileMediaPicker: an empty list (or a `cancelled` reply) means the user cancelled. A
+//   `MediaPickKind.font` request from Photos is refused in Dart with `EngineError(internal)`
+//   before any channel call (AIS-24: font picks are Files only, as on the fake engine).
 // - MobileFileHandoff: a `cancelled` reply maps to FileHandoffOutcome.cancelled and
 //   `permissionDenied` to FileHandoffOutcome.denied; every other failure is rethrown as the typed
 //   EngineFailure.
@@ -38,6 +40,9 @@ final class MobileMediaPicker implements MediaPicker {
 
   @override
   Future<List<PickedMedia>> pick(MediaPickRequest request) async {
+    if (request.kinds.contains(MediaPickKind.font) && request.source != MediaPickSource.files) {
+      throw EngineFailure.of(EngineErrorCode.internal, debugDetail: 'invalid argument request.kinds: font picks come from Files only');
+    }
     try {
       final picked = await _channels.invoke(() => _channels.platform.pick(mediaPickRequestToMsg(request)));
       return List<PickedMedia>.unmodifiable(picked.map(pickedMediaFromMsg));

@@ -17,6 +17,9 @@
 // back as is); [IntegrationContractProbe.recordingOutputPath] checks the recording state (start ->
 // `isRecording` true and a `recordingChanged(true)`, cancel -> false) and, with
 // [IntegrationContractProbe.previewMuted], that open preview sessions are muted meanwhile.
+// AIS-24 font case, opt-in with a [FontPickContractProbe]: a font pick from Photos fails with
+// `EngineError(internal)` before any picker shows; a Files font pick returns the arranged items in
+// order and unchanged (names, temporary-copy flag), and an empty pick (cancel) is an empty list.
 
 import 'dart:async';
 
@@ -112,6 +115,24 @@ final class IntegrationContractProbe {
   final FutureOr<bool> Function(PreviewSession session)? previewMuted;
 }
 
+/// What [checkEngineContract] needs to check the AIS-24 font pick kind: a way to make the
+/// engine's next picker call return given items, as if the user picked them (the fake's
+/// `nextPicks`, a mocked-channel reply). A real system picker cannot be scripted, so on a device
+/// the font case is skipped (manual pick, AIS-24).
+///
+/// See ARCH §12.4, AI_STUDIO_PLAN D-61.
+final class FontPickContractProbe {
+  /// Creates the probe.
+  const FontPickContractProbe({required this.arrangeNextPick, this.workDirectory = '/c/danaview/editor/work'});
+
+  /// Makes the next `picker.pick` call answer with [items].
+  final FutureOr<void> Function(List<PickedMedia> items) arrangeNextPick;
+
+  /// Absolute path of the engine's `<cache>/danaview/editor/work` directory; the arranged items are
+  /// temporary copies under its `picks/`.
+  final String workDirectory;
+}
+
 /// Runs the preview, job and export contract against [engine] and returns violations (empty =
 /// pass).
 ///
@@ -125,6 +146,7 @@ final class IntegrationContractProbe {
 /// * [renderPreview]: when set, also checks the D-45 render-preview job, rendered ranges and the
 ///   power state (engines that still answer `notSupportedOnDevice` leave it null).
 /// * [integration]: when set, also checks the INT-07 additions it names.
+/// * [fontPick]: when set, also checks the AIS-24 font pick kind.
 Future<List<String>> checkEngineContract(
   EditorEngine engine, {
   Duration settle = Duration.zero,
@@ -132,6 +154,7 @@ Future<List<String>> checkEngineContract(
   bool checkExportRecords = true,
   RenderPreviewContractProbe? renderPreview,
   IntegrationContractProbe? integration,
+  FontPickContractProbe? fontPick,
 }) async {
   final v = <String>[];
   final caps = await engine.capabilities();
@@ -157,6 +180,57 @@ Future<List<String>> checkEngineContract(
   if (integration != null) {
     await _checkMaterialize(engine, v, integration);
     await _checkRecordingState(engine, v, integration, settle);
+  }
+  if (fontPick != null) v.addAll(await checkFontPickContract(engine, fontPick));
+  return v;
+}
+
+/// The AIS-24 font case of [checkEngineContract] on its own (it only uses [EditorEngine.picker]);
+/// returns violations (empty = pass).
+///
+/// See ARCH §12.4, AI_STUDIO_PLAN D-61.
+Future<List<String>> checkFontPickContract(EditorEngine engine, FontPickContractProbe probe) async {
+  final v = <String>[];
+  // Font picks come from Files only: a Photos request is a caller bug, refused before a picker shows.
+  try {
+    await engine.picker.pick(const MediaPickRequest(source: MediaPickSource.photos, kinds: {MediaPickKind.font}));
+    v.add('a font pick from Photos must throw EngineError(internal)');
+  } on EngineError catch (e) {
+    if (e.code != EngineErrorCode.internal) v.add('a font pick from Photos threw ${e.code.name}, expected internal');
+  } on Object catch (e) {
+    v.add('a font pick from Photos threw ${e.runtimeType}, expected EngineError(internal)');
+  }
+
+  final work = probe.workDirectory.endsWith('/') ? probe.workDirectory.substring(0, probe.workDirectory.length - 1) : probe.workDirectory;
+  final arranged = [
+    PickedMedia(uri: 'file://$work/picks/kit1/KitSans.ttf', displayName: 'KitSans.ttf', origin: MediaOrigin.files, isTemporaryCopy: true, sizeBytes: 1024),
+    PickedMedia(uri: 'file://$work/picks/kit2/KitSerif.OTF', displayName: 'KitSerif.OTF', origin: MediaOrigin.files, isTemporaryCopy: true, sizeBytes: 2048),
+  ];
+  const request = MediaPickRequest(source: MediaPickSource.files, kinds: {MediaPickKind.font});
+  try {
+    await probe.arrangeNextPick(arranged);
+    final picked = await engine.picker.pick(request);
+    if (picked.length != arranged.length) {
+      v.add('a Files font pick returned ${picked.length} items, expected ${arranged.length}');
+    } else {
+      for (var i = 0; i < picked.length; i++) {
+        final p = picked[i], a = arranged[i];
+        if (p.uri != a.uri || p.displayName != a.displayName || p.isTemporaryCopy != a.isTemporaryCopy || p.origin != a.origin) {
+          v.add('a Files font pick must return the picked items in order and unchanged (item $i differs)');
+        }
+        if (!isFontPickName(p.displayName)) v.add('item $i of a font pick is not a .ttf/.otf name');
+      }
+    }
+  } on Object catch (e) {
+    v.add('a Files font pick failed: $e');
+  }
+
+  try {
+    await probe.arrangeNextPick(const []);
+    final cancelled = await engine.picker.pick(request);
+    if (cancelled.isNotEmpty) v.add('a cancelled font pick must be an empty list');
+  } on Object catch (e) {
+    v.add('a cancelled font pick failed: $e');
   }
   return v;
 }

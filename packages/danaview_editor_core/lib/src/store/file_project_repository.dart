@@ -676,6 +676,7 @@ final class _Open {
   ProjectRefs mainRefs = ProjectRefs.empty;
   MediaPool? refsPool;
   Set<String> refsFonts = const {};
+  Set<String> mainFonts = const {};
   int missingMediaCount = 0;
   SaveReceipt? lastReceipt;
 }
@@ -1081,6 +1082,7 @@ final class FileProjectRepository implements ProjectRepository {
         ..mainRefs = ProjectRefs.ofProject(project)
         ..refsPool = project.pool
         ..refsFonts = importedFontIdsOf(project)
+        ..mainFonts = importedFontIdsOf(project)
         ..missingMediaCount = _scanned[id]?.meta?.missingMediaCount ?? 0;
       _open[id] = st;
       _emit();
@@ -1157,7 +1159,8 @@ final class FileProjectRepository implements ProjectRepository {
     st
       ..mainRefs = ProjectRefs.ofProject(project)
       ..refsPool = project.pool
-      ..refsFonts = fonts;
+      ..refsFonts = fonts
+      ..mainFonts = importedFontIdsOf(project);
     await _writeMeta(st.dir, project, saveId, missing: st.missingMediaCount);
     await recovery.journal.truncate();
     st.pending = null;
@@ -1201,7 +1204,8 @@ final class FileProjectRepository implements ProjectRepository {
     final savedAt = _clock();
     await w.writeDocument(recovery.journal.pathOf(slot), body, _stamp(project, saveId, baseSaveId: st.mainSaveId), atomic: false);
     st.persistedRevision = project.docRevision;
-    final fonts = _sessionFonts(session);
+    // The saved main document still uses its fonts until the next main save (like `mainRefs`).
+    final fonts = {..._sessionFonts(session), ...st.mainFonts};
     final fontsChanged = fonts.length != st.refsFonts.length || !st.refsFonts.containsAll(fonts);
     if (!identical(project.pool, st.refsPool) || fontsChanged) {
       // New media must be marked before the next main save (GC, ARCH §9.4); font usage follows

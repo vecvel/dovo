@@ -1,4 +1,4 @@
-// OWNER: IOS-15
+// OWNER: IOS-15 (font kind: AIS-24)
 //
 // Pickers (ARCH §9.1, §15), on main:
 // - Photos: PHPickerViewController without a photo library (no NSPhotoLibraryUsageDescription),
@@ -12,6 +12,14 @@
 // - Files: UIDocumentPickerViewController with `asCopy: false` (the user's file stays where it
 //   is): video, audio, image, `.cube` (public.data + extension check) and srt/vtt. Each URL comes
 //   back with a bookmark made inside its security scope (`origin = files`, not a temp copy).
+// - Fonts (AIS-24, AI_STUDIO_PLAN D-61): Files only (a Photos request without video or image is an
+//   invalid argument). The document picker offers `public.truetype-ttf-font` and
+//   `public.opentype-font` (the `.ttf` / `.otf` system types, verified on iOS by
+//   FontPickTests); a picked `.ttf` / `.otf` is copied, coordinated and inside its security scope,
+//   into `<cache>/danaview/editor/work/picks/<uuid>/<name>` and returned with
+//   `isTemporaryCopy = true` and no bookmark (the font library reads the copy once; `work/picks/`
+//   is wiped after 24 h). A font that fails to copy is skipped; when every picked item failed the
+//   pick fails with the first error. Nothing is logged but error codes (rule 30).
 // - An empty list means cancelled. One picker at a time (`busy` otherwise).
 //
 // `ItemProviderImport` is shared with the drop target (IOS-16): it classifies providers by kind,
@@ -29,6 +37,8 @@ enum ItemProviderImport {
     /// Extensions accepted for the kinds that have no system UTType.
     static let lutExtensions: Set<String> = ["cube"]
     static let subtitleExtensions: Set<String> = ["srt", "vtt"]
+    /// Font extensions the font library imports (D-61); collections (`.ttc`) and others are not fonts here.
+    static let fontExtensions: Set<String> = ["ttf", "otf"]
 
     /// The type identifier to load from [provider] and the kind it matched, or nil when no
     /// registered representation is one of [kinds].
@@ -49,6 +59,7 @@ enum ItemProviderImport {
         let extensions: Set<String> = [ext.lowercased(), typeExtension]
         if kinds.contains(.lut), !extensions.isDisjoint(with: lutExtensions) { return .lut }
         if kinds.contains(.subtitle), !extensions.isDisjoint(with: subtitleExtensions) { return .subtitle }
+        if kinds.contains(.font), fontExtensions.contains(ext.lowercased()) { return .font }
         guard let type = type else { return nil }
         if kinds.contains(.video), type.conforms(to: .movie) { return .video }
         if kinds.contains(.audio), type.conforms(to: .audio) { return .audio }
@@ -204,7 +215,7 @@ final class MediaPicker: NSObject, MediaPicking {
                 let controller = UIDocumentPickerViewController(
                     forOpeningContentTypes: MediaPicker.documentTypes(kinds), asCopy: false)
                 controller.allowsMultipleSelection = request.multiple
-                let session = FilesPickSession(kinds: kinds, reply: finish)
+                let session = FilesPickSession(kinds: kinds, picksDirectory: paths.workPicks, reply: finish)
                 controller.delegate = session
                 controller.presentationController?.delegate = session
                 active = session
@@ -242,26 +253,79 @@ final class MediaPicker: NSObject, MediaPicking {
         }
         // `.cube` has no system type: offer public.data and check the extension after the pick.
         if kinds.contains(.lut) || kinds.contains(.subtitle) { types.append(.data) }
+        if kinds.contains(.font) { types += fontTypes }
         return types
     }
 
+    /// The system types of `.ttf` and `.otf` files (the fonts the library imports).
+    static let fontTypeIdentifiers = ["public.truetype-ttf-font", "public.opentype-font"]
+
+    /// [fontTypeIdentifiers] as types, or `public.font` when the system declares neither.
+    static var fontTypes: [UTType] {
+        let types = fontTypeIdentifiers.compactMap { UTType($0) }
+        return types.isEmpty ? [.font] : types
+    }
+
     /// The picked Files URLs of [kinds] as messages with bookmarks (security scope held while
-    /// the bookmark and size are read).
-    static func filesItems(_ urls: [URL], kinds: Set<MediaPickKindMsg>, scopes: ScopedAccessRegistry = .shared) -> [PickedMediaMsg] {
-        urls.compactMap { url in
+    /// the bookmark and size are read). Fonts are copied into [picksDirectory] (skipped without
+    /// one, or when the copy fails); see [filesResult].
+    static func filesItems(
+        _ urls: [URL], kinds: Set<MediaPickKindMsg>, picksDirectory: URL? = nil, scopes: ScopedAccessRegistry = .shared
+    ) -> [PickedMediaMsg] {
+        (try? filesResult(urls, kinds: kinds, picksDirectory: picksDirectory, scopes: scopes).get()) ?? []
+    }
+
+    /// [filesItems] with failures: the items in order, or the first error when every supported
+    /// item failed (a font copy; the other kinds are kept by reference and cannot fail).
+    static func filesResult(
+        _ urls: [URL], kinds: Set<MediaPickKindMsg>, picksDirectory: URL?, scopes: ScopedAccessRegistry = .shared
+    ) -> Result<[PickedMediaMsg], Error> {
+        var items: [PickedMediaMsg] = []
+        var firstError: Error?
+        for url in urls {
             let ext = url.pathExtension
-            guard ItemProviderImport.kind(of: UTType(filenameExtension: ext), extension: ext, kinds: kinds) != nil else {
+            guard let kind = ItemProviderImport.kind(of: UTType(filenameExtension: ext), extension: ext, kinds: kinds) else {
                 Log.info(.platform, "picked file of an unsupported kind skipped")
-                return nil
+                continue
             }
-            return scopes.with(url) {
-                let bookmark = try? MediaAccess.bookmarkData(url)
-                let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value
-                return PickedMediaMsg(
-                    uri: url.standardizedFileURL.absoluteString, displayName: url.lastPathComponent, origin: .files,
-                    isTemporaryCopy: false, bookmark: bookmark.map { FlutterStandardTypedData(bytes: $0) }, sizeBytes: size)
+            if kind == .font {
+                do {
+                    guard let directory = picksDirectory else { throw EngineError(.internal, "no picks directory for a font pick") }
+                    items.append(try scopes.with(url) { try copyFont(url, into: directory) })
+                } catch {
+                    Log.error(.platform, "font pick copy failed: \(EngineError.from(error).code.rawValue)")
+                    if firstError == nil { firstError = error }
+                }
+                continue
             }
+            items.append(
+                scopes.with(url) {
+                    let bookmark = try? MediaAccess.bookmarkData(url)
+                    let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value
+                    return PickedMediaMsg(
+                        uri: url.standardizedFileURL.absoluteString, displayName: url.lastPathComponent, origin: .files,
+                        isTemporaryCopy: false, bookmark: bookmark.map { FlutterStandardTypedData(bytes: $0) }, sizeBytes: size)
+                })
         }
+        if items.isEmpty, let error = firstError { return .failure(EngineError.from(error)) }
+        return .success(items)
+    }
+
+    /// Copies the picked font [url] (security scope held by the caller) into a new
+    /// `<directory>/<uuid>/<name>`, reading through a file coordinator so a file provider can
+    /// materialize it first, and returns the temporary-copy message.
+    static func copyFont(_ url: URL, into directory: URL) throws -> PickedMediaMsg {
+        let name = ItemProviderImport.sanitize(url.lastPathComponent)
+        var coordinationError: NSError?
+        var result: Result<URL, Error> = .failure(EngineError(.io, "font was not read"))
+        NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &coordinationError) { readable in
+            result = Result { try ItemProviderImport.cloneIntoWork(readable, directory: directory, name: name) }
+        }
+        if let error = coordinationError { throw EngineError.from(error) }
+        let copy = try result.get()
+        let size = (try? FileManager.default.attributesOfItem(atPath: copy.path)[.size] as? NSNumber)?.int64Value
+        return PickedMediaMsg(
+            uri: copy.absoluteString, displayName: name, origin: .files, isTemporaryCopy: true, bookmark: nil, sizeBytes: size)
     }
 }
 
@@ -298,17 +362,27 @@ private final class PhotosPickSession: NSObject, PHPickerViewControllerDelegate,
 /// One document picker presentation.
 private final class FilesPickSession: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
     private let kinds: Set<MediaPickKindMsg>
+    private let picksDirectory: URL
     private var reply: EngineReply<[PickedMediaMsg]>?
 
-    init(kinds: Set<MediaPickKindMsg>, reply: @escaping EngineReply<[PickedMediaMsg]>) {
+    init(kinds: Set<MediaPickKindMsg>, picksDirectory: URL, reply: @escaping EngineReply<[PickedMediaMsg]>) {
         self.kinds = kinds
+        self.picksDirectory = picksDirectory
         self.reply = reply
     }
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         guard let reply = reply else { return }
         self.reply = nil
-        reply(.success(MediaPicker.filesItems(urls, kinds: kinds)))
+        let (kinds, directory) = (self.kinds, picksDirectory)
+        guard kinds.contains(.font) else {
+            reply(MediaPicker.filesResult(urls, kinds: kinds, picksDirectory: directory))
+            return
+        }
+        // Font copies read files (possibly through a file provider): off the main thread.
+        DispatchQueue.global(qos: .userInitiated).async {
+            reply(MediaPicker.filesResult(urls, kinds: kinds, picksDirectory: directory))
+        }
     }
 
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {

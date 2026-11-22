@@ -252,13 +252,14 @@ enum MediaPickSourceMsg {
   files;
 }
 
-/// `MediaPickKind` (ARCH §12.4).
+/// `MediaPickKind` (ARCH §12.4). `font` (AIS-24): `.ttf` / `.otf`, Files source only.
 enum MediaPickKindMsg {
   video,
   audio,
   image,
   lut,
-  subtitle;
+  subtitle,
+  font;
 }
 
 /// Where a picked or dropped item came from (core `MediaOrigin` subset).

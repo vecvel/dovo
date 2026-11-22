@@ -11,6 +11,8 @@
 // `EngineConfigMsg.exportTexts` and `ExportHostApi.start`), `RecorderHostApi.isRecording` and the
 // `recordingChanged` event (the preview mutes its audio while a recording captures). Frozen again
 // after INT-07.
+// Approved amendment AIS-24 (2026-11-22, AI_STUDIO_PLAN AIS-24, D-61): `MediaPickKindMsg.font`
+// appended (the existing values keep their indices). Frozen again after AIS-24.
 //
 // Pigeon surface of the editor engine plugin (ARCH §12.6). Regenerate from the package root with
 //
@@ -116,8 +118,8 @@ enum RecordingInterruptionMsg { interrupted, routeChanged, deviceRemoved }
 /// `MediaPickSource` (ARCH §12.4).
 enum MediaPickSourceMsg { photos, files }
 
-/// `MediaPickKind` (ARCH §12.4).
-enum MediaPickKindMsg { video, audio, image, lut, subtitle }
+/// `MediaPickKind` (ARCH §12.4). `font` (AIS-24): `.ttf` / `.otf`, Files source only.
+enum MediaPickKindMsg { video, audio, image, lut, subtitle, font }
 
 /// Where a picked or dropped item came from (core `MediaOrigin` subset).
 enum PickOriginMsg { photos, files, drop }
