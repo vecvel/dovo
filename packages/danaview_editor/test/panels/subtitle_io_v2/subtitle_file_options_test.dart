@@ -1,4 +1,5 @@
 // OWNER: AIS-21
+// EXTENDED: S5-W (the AIS-21 surfaces follow the rich-subtitles flag: these tests run with it on)
 //
 // SRT/VTT file options (D-54, U18) through the editor's subtitle IO: a track's exported bytes per
 // option set equal AIS-07's fixtures; "Keep basic styling" off equals v1's output; D-54's automatic
@@ -9,6 +10,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:danaview_editor/src/app/editor_availability.dart' show EditorFlags;
 import 'package:danaview_editor/src/app/strings/subtitle_file_strings.dart';
 import 'package:danaview_editor/src/editor/panels/subtitle_io.dart';
 import 'package:danaview_editor_core/formats.dart';
@@ -23,6 +25,9 @@ String _show(List<int> b) => utf8.decode(b).replaceAll('\r', r'\r').replaceAll('
 SubtitleParseResult _parse(String name) => SubtitleCodec.parse(coreFixture(name), hint: SubtitleIo.formatOf(name));
 
 void main() {
+  setUp(() => EditorFlags.debugAutoCaptionsOverride = true);
+  tearDown(() => EditorFlags.debugAutoCaptionsOverride = null);
+
   group('exported bytes per option match the AIS-07 fixtures', () {
     final track = richTrack();
     for (final e in exportOptionSets.entries) {

@@ -1,6 +1,8 @@
 // OWNER: UX-30
 // EXTENDED: AIS-25 (font picker v2: tabs, script chips, favourites, recent, imported fonts, live
 // preview of the selection's text, Import font…; AI_STUDIO_PLAN U16, D-61)
+// EXTENDED: S5-W (the bundled Noto families of AIS-22 are listed only with the rich-subtitles flag,
+// `DANAVIEW_AUTO_CAPTIONS`; with it off the v1 picker lists the ten curated families as in 1.1)
 //
 // The content-font picker (ux.md §10.8, ARCH §17.8): a search field over the catalog's available
 // families and one row per family whose name is drawn *in that family* (content preview, exempt
@@ -142,7 +144,7 @@ class _FontPickerState extends State<FontPicker> {
   // ---- v1 (UX-30) -----------------------------------------------------------------------------
 
   Widget _v1(BuildContext context) {
-    final matches = _catalog.search(_query);
+    final matches = [for (final f in _catalog.search(_query)) if (fontsV2Enabled || !f.isNoto) f]; // EXTENDED: S5-W
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,

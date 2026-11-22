@@ -1,4 +1,5 @@
 // OWNER: AIS-21
+// EXTENDED: S5-W (the AIS-21 surfaces follow the rich-subtitles flag: these tests run with it on)
 //
 // The sheets of U18: the import result lists the mapped styles, speakers and karaoke timings; the
 // caption file export sheet labels a translated track "Spanish (translated)", offers "Keep basic
@@ -11,6 +12,7 @@ import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:danaview_editor/src/app/editor_availability.dart' show EditorFlags;
 import 'package:danaview_editor/src/app/strings/subtitle_file_strings.dart';
 import 'package:danaview_editor/src/app/strings/subtitle_io_strings.dart';
 import 'package:danaview_editor/src/editor/contracts/contracts.dart';
@@ -58,6 +60,9 @@ Future<void> _tap(WidgetTester tester, Finder f) async {
 bool _switchOn(WidgetTester tester, String key) => tester.widget<DanaviewSwitchRow>(_key(key)).value;
 
 void main() {
+  setUp(() => EditorFlags.debugAutoCaptionsOverride = true);
+  tearDown(() => EditorFlags.debugAutoCaptionsOverride = null);
+
   group('import result lists the mapping', () {
     testWidgets('styles, speakers and karaoke timings of a v2 VTT file', (tester) async {
       final rig = await SubtitleIoRig.pump(tester, surface: SurfaceMatrix.phone);

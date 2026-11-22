@@ -1,4 +1,7 @@
 // OWNER: INT-02
+// EXTENDED: S5-W (the rich subtitles' app-level stores, the slice's share of AIS-37: with
+// `DANAVIEW_AUTO_CAPTIONS` on, `fontLibraryProvider` and `subtitlePresetStoreProvider` over the
+// runtime's roots ([EditorBootstrap.richSubtitleOverrides]); none with it off)
 //
 // Wires the editor into the app (ARCH §4.1, §8, §9, §17.3). Only the app root constructs the
 // platform engine (`MobileEditorEngine`) and hands it to [EditorBootstrap.create], which returns the
@@ -30,6 +33,10 @@
 // * The render-preview cache (D-45): `IndexRenderPreviewStore` over CORE-37's `RenderCacheIndex`
 //   in `<cache>/danaview/editor/renders/`, LRU-bounded by the device tier
 //   (`RenderCacheIndex.limitForTier`), for `renderPreviewStoreProvider`.
+// * Rich subtitles (slice S5, `DANAVIEW_AUTO_CAPTIONS`; S5-W): the imported-font library
+//   (`FileFontLibraryStore`, `<support>/danaview/editor/fonts/`, D-61) and the caption preset store
+//   (`FilePresetStore`, `<support>/danaview/editor/presets/subtitle_presets.json`, D-62) for
+//   `fontLibraryProvider` and `subtitlePresetStoreProvider`. With the flag off neither is wired.
 //
 // On desktop, web, with `DANAVIEW_EDITOR` off or without an engine, [EditorBootstrap.create] returns
 // [EditorBootstrap.unavailable]: no contributors, no root providers, the router hides every entry
@@ -421,6 +428,7 @@ abstract final class EditorBootstrap {
       planCompilerPortProvider.overrideWithValue(runtime.compiler),
       renderPreviewStoreProvider.overrideWithValue(runtime.renderPreview),
       if (caps != null) editorCapabilitiesProvider.overrideWith((ref) async => caps),
+      ...richSubtitleOverrides(runtime), // EXTENDED: S5-W
       storageContributorsProvider.overrideWithValue(
         onOpenProjects == null
             ? const <StorageContributor>[]
@@ -435,6 +443,19 @@ abstract final class EditorBootstrap {
                 exports: runtime.exportSweeper,
               ),
       ),
+    ];
+  }
+
+  /// The rich subtitles' stores over [runtime]'s roots (S5-W): the imported-font library and the
+  /// caption preset store, both app-level (shared by every project). Empty with
+  /// `DANAVIEW_AUTO_CAPTIONS` off. [fs] is a test seam; the app uses the local file system.
+  static List<Override> richSubtitleOverrides(EditorRuntime runtime, {StoreFs fs = const LocalStoreFs()}) {
+    if (!EditorFlags.autoCaptionsEnabled) return const <Override>[];
+    final roots = runtime.roots;
+    final deleter = OwnedFileDeleter(roots, fs: fs);
+    return [
+      fontLibraryProvider.overrideWithValue(FileFontLibraryStore(roots: roots, deleter: deleter, fs: fs)),
+      subtitlePresetStoreProvider.overrideWithValue(FilePresetStore(roots: roots, deleter: deleter, fs: fs)),
     ];
   }
 

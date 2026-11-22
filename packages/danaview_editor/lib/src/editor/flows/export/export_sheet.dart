@@ -1,5 +1,7 @@
 // OWNER: UX-39
 // EXTENDED: AIS-21 (caption side-file options, D-54 / U18)
+// EXTENDED: S5-W (the side-file options follow the rich-subtitles flag, `DANAVIEW_AUTO_CAPTIONS`; with
+//   it off they are hidden and the side files are v1's, as in 1.1)
 //
 // The export sheet (ux.md §11.2, §11.4, D-24): one `showDanaviewSheet` that follows the
 // `ExportController` state: pre-check steps, presets and settings, preparing, progress, completion
@@ -28,6 +30,7 @@ import 'package:danaview_editor_core/model.dart' show ProjectId;
 import 'package:danaview_editor_core/plan.dart' show SideFileFormat;
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
+import '../../../app/editor_availability.dart' show EditorFlags; // EXTENDED: S5-W
 import '../../../app/strings/export_strings.dart';
 import '../../actions/editor_action_registry.dart';
 import '../../contracts/contracts.dart';
@@ -263,7 +266,7 @@ class ExportSideFileOptions extends StatelessWidget {
   Widget build(BuildContext context) {
     final settings = setup.draft.settings;
     final sides = settings.sideFiles;
-    if (sides.isEmpty) return const SizedBox.shrink();
+    if (sides.isEmpty || !EditorFlags.autoCaptionsEnabled) return const SizedBox.shrink(); // EXTENDED: S5-W
     final tracks = setup.subtitleTracks;
     return SubtitleFileOptionsView(
       key: const ValueKey('export-side-options'),

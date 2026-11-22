@@ -1,4 +1,5 @@
 // OWNER: AIS-21
+// EXTENDED: S5-W (the AIS-21 surfaces follow the rich-subtitles flag: these tests run with it on)
 //
 // The video export's caption side files (U18, D-54): the Captions section labels a translated track
 // "Spanish (translated)"; once SRT or VTT is chosen it shows the file options; every track's file is
@@ -8,6 +9,7 @@
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:danaview_editor/src/app/editor_availability.dart' show EditorFlags;
 import 'package:danaview_editor/src/app/editor_providers.dart' show exportControllerProvider;
 import 'package:danaview_editor/src/editor/flows/export/export_controller.dart';
 import 'package:danaview_editor/src/editor/panels/subtitle_io.dart' show SubtitleIo;
@@ -55,6 +57,9 @@ Future<ExportUiCompleted> _export(ExportRig rig, ExportController c) async {
 }
 
 void main() {
+  setUp(() => EditorFlags.debugAutoCaptionsOverride = true);
+  tearDown(() => EditorFlags.debugAutoCaptionsOverride = null);
+
   group('controller', () {
     test('the Captions tracks: translated label, resolved file options per track', () async {
       final rig = ExportRig(project: _project);

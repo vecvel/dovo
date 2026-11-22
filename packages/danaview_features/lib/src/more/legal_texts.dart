@@ -4,11 +4,14 @@
 // Extension, in the same builds; ARCH v1.2 §5.2, §5.6, §9.3)
 // EXTENDED: S4-W (slice S4 share of INT-106: the PDF tools and saved signatures, in the same builds;
 // HOM plan §8.5, ARCH v1.2 §5.2, §9.1)
+// EXTENDED: S5-W (slice S5 share of AIS-36/INT-106: imported fonts and caption presets of the rich
+// subtitles, in builds with DANAVIEW_AUTO_CAPTIONS; AI_STUDIO_PLAN D-61, D-62; on-device only)
 
 /// The Privacy Policy and Terms of Use as structured data, rendered by the legal screen.
 ///
 /// Edited in order UX-42 (v1.1) → ST-05 (speed-test providers, V2-406) → S2-W (Files & Media Home)
-/// → S3-W (documents, share-in) → S4-W (PDF tools, saved signatures) → AIS-36 → INT-106 (ARCH §9.5).
+/// → S3-W (documents, share-in) → S4-W (PDF tools, saved signatures) → S5-W (imported fonts, caption
+/// presets) → AIS-36 → INT-106 (ARCH §9.5).
 library;
 
 import '../flags.dart';
@@ -250,6 +253,61 @@ const LegalSection pdfToolsTermsSection = LegalSection('PDF tools and signatures
   ),
 ]);
 
+// ---- Rich subtitles (S5-W; AI_STUDIO_PLAN D-61, D-62; ARCH v1.2 §5.2, §9.1) ----
+//
+// The bullets below join the policy and the terms only in builds with DANAVIEW_AUTO_CAPTIONS, the
+// flag slice S5 extends to the rich subtitles (BUILD_PLAN v1.2 §1A). S5 runs on the device only, so
+// no host is named and none is added. INT-106 folds them into the final 1.2.0 text.
+
+/// What the rich subtitles store ("What Danaview stores on your device").
+const List<LegalBullet> richSubtitlesStoredBullets = [
+  LegalBullet(
+    lead: 'Imported fonts',
+    'On iPhone, iPad and Android, font files you import for captions and titles are copied into '
+    "Danaview's own storage on this device, so every project can use them. The file you picked is never "
+    'changed. Imported fonts are kept with your video editing projects, so on Android they are not '
+    'included in device backups either.',
+  ),
+  LegalBullet(
+    lead: 'Caption presets',
+    'On iPhone, iPad and Android, the caption styles you save as presets, kept in one file in '
+    "Danaview's storage on this device and shared by all your projects.",
+  ),
+];
+
+/// How the rich subtitles use files ("Files and permissions").
+const List<LegalBullet> richSubtitlesPermissionBullets = [
+  LegalBullet(
+    lead: 'Fonts',
+    'On iPhone, iPad and Android, when you import a font, Danaview receives only the file you pick in the '
+    'system file picker.',
+  ),
+  LegalBullet(
+    lead: 'Captions',
+    'On iPhone, iPad and Android, caption styling, word timings and karaoke, timing and emoji tools, fonts, '
+    'presets, and caption file import and export all work on your device. Nothing is uploaded.',
+  ),
+];
+
+/// What the user can delete ("Your choices").
+const List<LegalBullet> richSubtitlesChoiceBullets = [
+  LegalBullet(
+    'On iPhone, iPad and Android, delete imported fonts in Settings › Video editor › Fonts (captions that '
+    "use a deleted font show in Figtree), and caption presets in the editor's Caption presets sheet.",
+  ),
+];
+
+/// The terms for imported fonts, after "Editing and exports".
+const LegalSection richSubtitlesTermsSection = LegalSection('Fonts and caption styles', [
+  LegalBlock.paragraph(
+    'On iPhone, iPad and Android, only import fonts you have the right to use in the videos you make and '
+    "share. Some font licences don't allow this. Danaview points out a font whose licence restricts "
+    "embedding, but it doesn't check your licence. The Noto fonts Danaview includes for other writing "
+    'systems are open-source fonts listed with their licences in '
+    '$openSourceLicencesLocation.',
+  ),
+]);
+
 const LegalDocumentText privacyPolicyText = LegalDocumentText(
   title: 'Privacy Policy',
   summary: 'Danaview keeps everything on your device. There are no accounts, no analytics, no ads and no '
@@ -299,6 +357,7 @@ const LegalDocumentText privacyPolicyText = LegalDocumentText(
         if (FeatureFlags.filesHome) ...filesHomeStoredBullets,
         if (FeatureFlags.filesHome) ...documentsStoredBullets,
         if (FeatureFlags.filesHome) ...pdfToolsStoredBullets,
+        if (FeatureFlags.richSubtitles) ...richSubtitlesStoredBullets,
       ]),
       if (FeatureFlags.filesHome) LegalBlock.paragraph(filesHomeBackupText),
       LegalBlock.paragraph(
@@ -387,6 +446,7 @@ const LegalDocumentText privacyPolicyText = LegalDocumentText(
         if (FeatureFlags.filesHome) ...filesHomePermissionBullets,
         if (FeatureFlags.filesHome) ...documentsPermissionBullets,
         if (FeatureFlags.filesHome) ...pdfToolsPermissionBullets,
+        if (FeatureFlags.richSubtitles) ...richSubtitlesPermissionBullets,
       ]),
     ]),
     LegalSection('Your choices', [
@@ -415,6 +475,7 @@ const LegalDocumentText privacyPolicyText = LegalDocumentText(
         ),
         if (FeatureFlags.filesHome) ...filesHomeChoiceBullets,
         if (FeatureFlags.filesHome) ...pdfToolsChoiceBullets,
+        if (FeatureFlags.richSubtitles) ...richSubtitlesChoiceBullets,
       ]),
     ]),
     LegalSection("Children's privacy", [
@@ -475,6 +536,7 @@ const LegalDocumentText termsOfUseText = LegalDocumentText(
         'Instagram or TikTok are conveniences and are not made or endorsed by those services.',
       ),
     ]),
+    if (FeatureFlags.richSubtitles) richSubtitlesTermsSection,
     if (FeatureFlags.filesHome) filesHomeTermsSection,
     if (FeatureFlags.filesHome) documentsTermsSection,
     if (FeatureFlags.filesHome) pdfToolsTermsSection,

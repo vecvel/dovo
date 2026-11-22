@@ -1,5 +1,8 @@
 // OWNER: UX-32
 // EXTENDED: AIS-21 (SRT/VTT file options, import mapping summary, translated labels; D-54, U18)
+// EXTENDED: S5-W (the AIS-21 additions follow the rich-subtitles flag, `DANAVIEW_AUTO_CAPTIONS`: with it
+//   off the import reads the v1 cues, the result sheet lists no mapping, the export sheet shows no
+//   option rows and every file is written with `SubtitleFileOptions.v1`, so the flow is 1.1's)
 //
 // SRT/VTT import and export (ux.md §10.9, ARCH §10.1, §12.4, §9.6).
 //
@@ -47,6 +50,7 @@ import 'package:danaview_editor_engine_api/danaview_editor_engine_api.dart'
     show FileHandoff, FileHandoffOutcome, MediaPickKind, MediaPickRequest, MediaPickSource, MediaPicker;
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
+import '../../app/editor_availability.dart' show EditorFlags; // EXTENDED: S5-W
 import '../../app/editor_bootstrap.dart' show editorRuntimeProvider;
 import '../../app/editor_providers.dart' show EditorNotConfiguredError, editorEngineProvider;
 import '../../app/strings/captions_strings.dart' show CaptionsStrings;
@@ -207,8 +211,9 @@ abstract final class SubtitleIo {
 
   /// The parsed cues as drafts for `ImportSubtitles`: the codec's rich cues (D-54: plain text,
   /// style spans, word timings relative to the cue start), or the v1 cues of a result without them.
+  /// With rich subtitles off (`DANAVIEW_AUTO_CAPTIONS`) always the v1 cues (S5-W).
   static List<SubtitleCueDraft> draftsOf(SubtitleParseResult result) {
-    if (result.richCues.isEmpty) {
+    if (result.richCues.isEmpty || !EditorFlags.autoCaptionsEnabled) {
       return [
         for (final c in result.cues)
           if (c.endUs >= c.startUs) SubtitleCueDraft(TimeRange(c.startUs, c.endUs), c.text),
@@ -222,7 +227,7 @@ abstract final class SubtitleIo {
 
   /// The speaker name of each draft of [draftsOf] (null: none), in the same order, for the
   /// speaker table of the imported track.
-  static List<String?> draftSpeakersOf(SubtitleParseResult result) => result.richCues.isEmpty
+  static List<String?> draftSpeakersOf(SubtitleParseResult result) => result.richCues.isEmpty || !EditorFlags.autoCaptionsEnabled
       ? [for (final c in result.cues) if (c.endUs >= c.startUs) null]
       : [for (final c in result.richCues) if (c.endUs >= c.startUs) c.speaker];
 
@@ -288,9 +293,11 @@ abstract final class SubtitleIo {
   }
 
   /// The SRT/VTT bytes of [track] per [options] (D-54; automatic fields resolved for the track by
-  /// [optionsFor]). [SubtitleFileOptions.v1] writes v1's bytes exactly.
+  /// [optionsFor]). [SubtitleFileOptions.v1] writes v1's bytes exactly, and is what every file gets
+  /// with rich subtitles off (`DANAVIEW_AUTO_CAPTIONS`, S5-W).
   static Uint8List fileBytesOf(Track track, SubtitleFormat format, [SubtitleFileOptions options = const SubtitleFileOptions()]) =>
-      SubtitleCodec.serializeRich(richCuesOf(track), format, options: optionsFor(track, options));
+      SubtitleCodec.serializeRich(richCuesOf(track), format,
+          options: EditorFlags.autoCaptionsEnabled ? optionsFor(track, options) : SubtitleFileOptions.v1);
 
   /// `<project>.<bcp47>.srt|vtt` for [track] of [project].
   static String exportFileName(EditProject project, Track track, SubtitleFormat format) =>
@@ -723,7 +730,9 @@ class _SubtitleImportSheetState extends State<SubtitleImportSheet> {
     );
   }
 
-  List<Widget> _mappingNotes(SubtitleImportMapping m) => [
+  List<Widget> _mappingNotes(SubtitleImportMapping m) => !EditorFlags.autoCaptionsEnabled // EXTENDED: S5-W
+      ? const <Widget>[]
+      : [
         if (m.styledCues > 0)
           _Note(SubtitleFileStrings.stylesMapped(m.styledCues, m.styles),
               key: const ValueKey<String>('subtitleIo.mapped.styles'), icon: DanaviewIcons.captionStyle, color: DanaviewColors.textSecondary),
@@ -1042,7 +1051,7 @@ class _SubtitleExportSheetState extends State<SubtitleExportSheet> {
           _format == SubtitleFormat.srt ? SubtitleIoStrings.srtHint : SubtitleIoStrings.vttHint,
           style: _style(DanaviewTextStyles.caption, DanaviewColors.textSecondary),
         ),
-        if (resolved != null)
+        if (resolved != null && EditorFlags.autoCaptionsEnabled) // EXTENDED: S5-W
           SubtitleFileOptionsView(
             options: _options,
             speakersOn: resolved.speakerNames ?? false,
