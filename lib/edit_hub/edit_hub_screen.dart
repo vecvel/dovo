@@ -315,9 +315,9 @@ class EditHubActionGrid extends StatelessWidget {
                   if (i > 0) const SizedBox(width: editHubTileGap),
                   SizedBox(
                     width: width,
-                    child: i < row.length
-                        ? ConstrainedBox(constraints: BoxConstraints(minHeight: math.max(96, width * 0.66)), child: row[i])
-                        : null,
+                    // Tiles take their natural height: the icon, the standard 12 pt gap and one line
+                    // of label (owner 2026-11-22: no tall empty space between them).
+                    child: i < row.length ? row[i] : null,
                   ),
                 ],
               ],
@@ -355,7 +355,7 @@ class EditHubActionTile extends StatelessWidget {
         foregroundDecoration: DanaviewDepth.focusRing(focused: state.focused, borderRadius: DanaviewRadius.cardAll),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          mainAxisSize: MainAxisSize.min,
           children: [
             DanaviewIconTile(icon, size: 36),
             const SizedBox(height: DanaviewSpacing.md),
