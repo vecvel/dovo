@@ -5,17 +5,19 @@
 //   Projects row (Projects, with Manage in the top bar), the Videos Playlists row (Playlists, with
 //   New in the top bar and Play / Shuffle / Rename / Delete in each card's menu); Back pops them;
 // * the Videos tab's sections in order (Continue watching with Clear, Projects with a New project
-//   card, Playlists, All videos with Sort), with the editor wired and not, on mobile and desktop,
-//   and no tabs at all with DANAVIEW_FILES_HOME off;
-// * the search field reads "Search everything" and an empty search with the filter's "Show: All"
-//   lists every file;
-// * the filter's Show menu offers All / Videos / Photos / Documents and checks the shown one.
+//   card, Playlists, All videos in the Sort and filter order), with the editor wired and not, on
+//   mobile and desktop, and no tabs at all with DANAVIEW_FILES_HOME off;
+// * the search field reads "Search everything"; opening the search lists every file (an empty
+//   query), and Cancel or a tab closes it;
+// * the Sort and filter button is hidden on Home and opens the current tab's sheet elsewhere.
 
 // The root package reaches danaview_library through danaview_features.
 // ignore_for_file: depend_on_referenced_packages
 
 import 'package:danaview_features/danaview_features.dart';
 import 'package:danaview_features/src/library/files/library_store_providers.dart';
+import 'package:danaview_features/src/library/filters/home_tab_options.dart';
+import 'package:danaview_features/src/library/filters/sort_filter_sheet.dart';
 import 'package:danaview_features/src/library/home/home_tab_strip.dart' show HomeTabStrip;
 import 'package:danaview_features/src/library/search/library_search_field.dart';
 import 'package:danaview_features/src/library/tabs/all_tab.dart';
@@ -136,14 +138,6 @@ Future<void> _back(WidgetTester tester) async {
 Future<void> _openFilter(WidgetTester tester) async {
   await tester.tap(find.byKey(const ValueKey('home-filter')));
   await pumpFrames(tester);
-}
-
-/// The labels of the open filter menu's rows (the header excluded), and the checked one.
-(List<String>, String?) _filterMenu(WidgetTester tester) {
-  final items = tester.widgetList<DanaviewMenuAnchor>(find.byType(DanaviewMenuAnchor)).expand((a) => a.entries);
-  final rows = [for (final e in items) if (e is DanaviewMenuItem && ['All', ...HomeTab.values.map((t) => t.label)].contains(e.label)) e];
-  final checked = rows.where((e) => e.selected).map((e) => e.label);
-  return ([for (final e in rows) e.label], checked.isEmpty ? null : checked.single);
 }
 
 double _top(WidgetTester tester, Finder finder) => tester.getTopLeft(finder).dy;
@@ -383,12 +377,12 @@ void main() {
       await finishHome(tester, env);
     });
 
-    testWidgets('All videos: Sort orders by Newest, Oldest and Name', (tester) async {
+    testWidgets('All videos follow the Sort and filter order: Newest, Oldest, Name and Size', (tester) async {
       useSurface(tester, const TestSurface(Size(1280, 2000), 1.0));
       final env = await LibraryTestEnv.create();
       final lib = await FixtureLibrary.open(tester);
-      for (final name in ['Beta.mp4', 'Alpha.mp4', 'Gamma.mp4']) {
-        await lib.add(tester, name);
+      for (final (name, bytes) in [('Beta.mp4', 5), ('Alpha.mp4', 9), ('Gamma.mp4', 2)]) {
+        await lib.add(tester, name, bytes: bytes);
         lib.now = lib.now.add(const Duration(minutes: 1));
       }
       await tester.pumpWidget(filtersApp(env, VideosTab(onOpenPlayer: () {}), lib: lib));
@@ -398,18 +392,19 @@ void main() {
         return names..sort((a, b) => tester.getTopLeft(find.text(a)).dx.compareTo(tester.getTopLeft(find.text(b)).dx));
       }
 
+      // The sort moved into the Home's sheet: no Sort button in the header.
+      expect(find.byKey(const ValueKey('videos-sort')), findsNothing);
       expect(order(), ['Gamma.mp4', 'Alpha.mp4', 'Beta.mp4'], reason: 'Newest first');
+      final container = ProviderScope.containerOf(tester.element(find.byType(VideosTab)));
       for (final (sort, expected) in [
-        ('Oldest', ['Beta.mp4', 'Alpha.mp4', 'Gamma.mp4']),
-        ('Name', ['Alpha.mp4', 'Beta.mp4', 'Gamma.mp4']),
-        ('Newest', ['Gamma.mp4', 'Alpha.mp4', 'Beta.mp4']),
+        (LibraryAllSort.oldest, ['Beta.mp4', 'Alpha.mp4', 'Gamma.mp4']),
+        (LibraryAllSort.name, ['Alpha.mp4', 'Beta.mp4', 'Gamma.mp4']),
+        (LibraryAllSort.size, ['Alpha.mp4', 'Beta.mp4', 'Gamma.mp4']),
+        (LibraryAllSort.newest, ['Gamma.mp4', 'Alpha.mp4', 'Beta.mp4']),
       ]) {
-        await tester.tap(find.byKey(const ValueKey('videos-sort')));
+        container.read(homeTabOptionsProvider(HomeTab.videos).notifier).state = HomeTabOptions(sort: sort);
         await pumpFrames(tester);
-        expect(find.text('Sort by'), findsOneWidget);
-        await tester.tap(find.text(sort).last);
-        await pumpFrames(tester);
-        expect(order(), expected, reason: sort);
+        expect(order(), expected, reason: '$sort');
       }
       expect(tester.takeException(), isNull);
       await lib.close(tester);
@@ -417,57 +412,67 @@ void main() {
     });
   });
 
-  group('the filter and the search', () {
-    testWidgets('Show offers All / Videos / Photos / Documents and checks the shown one', (tester) async {
-      final env = await _pump(tester, _home(_Calls(), slots: _editorSlots(all: (_) => const Text('ALL BODY'))));
-      await _openFilter(tester);
-      expect(find.text('Show'), findsOneWidget);
-      expect(_filterMenu(tester).$1, ['All', 'Videos', 'Photos', 'Documents']);
-      expect(_filterMenu(tester).$2, isNull, reason: 'Home: nothing checked');
+  group('Sort and filter and the search', () {
+    testWidgets('the button is hidden on Home and opens the current tab\'s sheet elsewhere', (tester) async {
+      final env = await _pump(tester, _home(_Calls(), slots: _editorSlots()));
+      expect(find.byKey(HomeSortFilterLabels.button), findsNothing, reason: 'Home has nothing to sort');
+      for (final (tab, sections) in [
+        (HomeTab.videos, ['Sort by', 'Show', 'Length']),
+        (HomeTab.photos, ['Sort by', 'Show']),
+        (HomeTab.documents, ['Sort by', 'Type']),
+      ]) {
+        await _tapTab(tester, tab);
+        expect(find.tooltip(HomeSortFilterLabels.title), findsOneWidget, reason: '$tab');
+        await _openFilter(tester);
+        final sheet = find.byKey(HomeSortFilterLabels.sheet);
+        expect(sheet, findsOneWidget, reason: '$tab');
+        expect(find.text(HomeSortFilterLabels.title), findsWidgets);
+        for (final section in sections) {
+          expect(find.descendant(of: sheet, matching: find.text(section)), findsOneWidget, reason: '$tab $section');
+        }
+        for (final sort in LibraryAllSort.values) {
+          expect(find.byKey(HomeSortFilterLabels.sort(sort)), findsOneWidget, reason: '$tab $sort');
+        }
+        expect(tester.widget<DanaviewChoiceChip>(find.byKey(HomeSortFilterLabels.sort(LibraryAllSort.newest))).selected, isTrue);
+        await tester.tap(find.byKey(HomeSortFilterLabels.done));
+        await pumpFrames(tester);
+        expect(sheet, findsNothing, reason: '$tab');
+      }
+      await finishHome(tester, env);
+    });
 
-      // Videos: the tab.
-      await tester.tap(find.text('Videos').hitTestable().last);
-      await pumpFrames(tester);
-      expect(_selected(tester), HomeTab.videos);
-      await _openFilter(tester);
-      expect(_filterMenu(tester).$2, 'Videos');
-
-      // All: every file in place of the tab; no pill selected.
-      await tester.tap(find.text('All').hitTestable().last);
+    testWidgets('opening the search lists every file in place of the tab; Cancel and the tabs close it', (tester) async {
+      final env = await _pump(
+        tester,
+        _home(_Calls(), slots: _editorSlots(all: (_) => const Text('ALL BODY'), search: (_) => LibrarySearchField(onOpen: (_) {}))),
+      );
+      final field = find.byKey(const ValueKey('library-search-field'));
+      await _tapTab(tester, HomeTab.videos);
+      await tester.tap(field);
       await pumpFrames(tester, count: 4);
       expect(_selected(tester), isNull);
       expect(find.byKey(homeAllPageKey).hitTestable(), findsOneWidget);
       expect(find.text('ALL BODY').hitTestable(), findsOneWidget);
       expect(_page(HomeTab.videos).hitTestable(), findsNothing);
-      expect(find.bySemanticsLabel('Filter: showing All'), findsOneWidget);
-      await _openFilter(tester);
-      expect(_filterMenu(tester).$2, 'All');
+      // The every-file view has no Sort and filter button of its own; Cancel closes it.
+      expect(find.byKey(HomeSortFilterLabels.button), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('library-search-cancel')));
+      await pumpFrames(tester, count: 4);
+      expect(_selected(tester), HomeTab.videos);
+      expect(find.text('ALL BODY').hitTestable(), findsNothing);
+      expect(find.byKey(const ValueKey('library-search-cancel')), findsNothing);
 
-      // Photos from the menu leaves All; so does a tab.
-      await tester.tap(find.text('Photos').hitTestable().last);
-      await pumpFrames(tester);
+      // Picking a tab closes it too.
+      await tester.tap(field);
+      await pumpFrames(tester, count: 4);
+      expect(find.text('ALL BODY').hitTestable(), findsOneWidget);
+      await _tapTab(tester, HomeTab.photos);
       expect(_selected(tester), HomeTab.photos);
       expect(find.text('ALL BODY').hitTestable(), findsNothing);
-      await _openFilter(tester);
-      await tester.tap(find.text('All').hitTestable().last);
-      await pumpFrames(tester);
-      await _tapTab(tester, HomeTab.home);
-      expect(_selected(tester), HomeTab.home);
-      expect(find.text('ALL BODY').hitTestable(), findsNothing);
       await finishHome(tester, env);
     });
 
-    testWidgets('Show omits Documents while the Documents tab is hidden', (tester) async {
-      final env = await _pump(
-        tester,
-        _home(_Calls(), slots: HomeTabSlots(search: (_) => const SizedBox(height: 44), showDocuments: false)),
-      );
-      await _openFilter(tester);
-      expect(_filterMenu(tester).$1, ['All', 'Videos', 'Photos']);
-      await finishHome(tester, env);
-    });
-
-    testWidgets('an empty search with Show: All lists every file', (tester) async {
+    testWidgets('an empty search lists every file', (tester) async {
       useFilesHome(true);
       useSurface(tester, const TestSurface(Size(1280, 3000), 1.0));
       final env = await LibraryTestEnv.create();
@@ -493,8 +498,8 @@ void main() {
               if (find.byKey(ValueKey('library-entry-${e.id.value}')).hitTestable().evaluate().isNotEmpty) e.displayName,
           };
 
-      await _openFilter(tester);
-      await tester.tap(find.text('All').hitTestable().last);
+      expect(shown(), isEmpty, reason: 'the Home tab lists no library grid');
+      await tester.tap(find.byType(EditableText));
       await pumpFrames(tester, count: 4);
       expect(shown(), entries.keys.toSet(), reason: 'every kind, the unknown one included');
 

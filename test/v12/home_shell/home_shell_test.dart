@@ -16,6 +16,8 @@
 //   view and every screen.
 
 import 'package:danaview_features/danaview_features.dart';
+import 'package:danaview_features/src/library/search/home_search_state.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_features/src/library/home/home_tab_host.dart';
 import 'package:danaview_features/src/library/home/home_tab_strip.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
@@ -101,11 +103,10 @@ Future<void> _back(WidgetTester tester) async {
   await pumpFrames(tester, count: 8);
 }
 
-/// Picks "Show: All" in the filter menu.
+/// Opens the search (what focusing the search field does): every file shows while the query is
+/// empty.
 Future<void> _showAll(WidgetTester tester) async {
-  await tester.tap(find.byKey(const ValueKey('home-filter')));
-  await pumpFrames(tester);
-  await tester.tap(find.text('All').hitTestable().last);
+  ProviderScope.containerOf(tester.element(find.byType(DanaviewHomeScreen))).read(homeSearchOpenProvider.notifier).state = true;
   await pumpFrames(tester, count: 6);
 }
 
@@ -343,7 +344,7 @@ void main() {
         expect(find.descendant(of: _page(tab), matching: find.text(text)), findsOneWidget);
       }
       expect(seen, same(callbacks));
-      // The "Show: All" view of the filter.
+      // The every-file view of the open search.
       await _showAll(tester);
       expect(find.descendant(of: find.byKey(homeAllPageKey), matching: find.text('ALL BODY')), findsOneWidget);
       expect(seen, same(callbacks));

@@ -69,7 +69,10 @@ enum LibraryAllSort {
   oldest('Oldest'),
 
   /// By name, A to Z.
-  name('Name');
+  name('Name'),
+
+  /// Largest first.
+  size('Size');
 
   const LibraryAllSort(this.label);
 
@@ -77,7 +80,17 @@ enum LibraryAllSort {
   final String label;
 
   /// Whether the grid is split by month.
-  bool get byDate => this != LibraryAllSort.name;
+  bool get byDate => this == LibraryAllSort.newest || this == LibraryAllSort.oldest;
+
+  /// The query order of this sort.
+  EntrySortKey get entrySortKey => switch (this) {
+        LibraryAllSort.newest || LibraryAllSort.oldest => EntrySortKey.addedAt,
+        LibraryAllSort.name => EntrySortKey.name,
+        LibraryAllSort.size => EntrySortKey.size,
+      };
+
+  /// Whether the query order is descending (newest and largest first).
+  bool get descending => this == LibraryAllSort.newest || this == LibraryAllSort.size;
 }
 
 /// The All tab's type chips.
@@ -120,11 +133,7 @@ final libraryAllEntriesProvider = Provider.family<LibraryEntryPages, LibraryAllK
   ref.watch(libraryRevisionProvider);
   return LibraryEntryPages(
     store.reader,
-    EntryQuery(
-      kinds: key.type.kinds,
-      sort: key.sort == LibraryAllSort.name ? EntrySortKey.name : EntrySortKey.addedAt,
-      descending: key.sort == LibraryAllSort.newest,
-    ),
+    EntryQuery(kinds: key.type.kinds, sort: key.sort.entrySortKey, descending: key.sort.descending),
   );
 });
 

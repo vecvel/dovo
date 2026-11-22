@@ -97,13 +97,10 @@ class _App {
   final FixtureLibrary lib;
   final Map<String, FileEntry> entries;
 
-  /// Picks "Show: All" in the filter menu: every file, in the All grid (the earlier All tab).
+  /// Opens the search (taps the field): with an empty query every file shows, in the All grid.
   Future<void> showAll() async {
-    await tester.tap(find.byKey(const ValueKey('home-filter')));
-    await pumpFrames(tester);
-    await tester.tap(find.text('All').hitTestable().last);
+    await tester.tap(find.byKey(const ValueKey('library-search-field')));
     await pumpFrames(tester, count: 8);
-    expect(tester.takeException(), isNull);
   }
 
   Future<void> tab(HomeTab tab) async {

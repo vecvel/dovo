@@ -78,6 +78,7 @@ final class PhotoGridItem {
     this.isFavourite = false,
     this.badges = MediaBadges.none,
     this.media,
+    this.sizeBytes = 0,
   });
 
   /// The V2-09 id (`fe_`, `ph:`, `ms:` or `lk:`).
@@ -116,6 +117,9 @@ final class PhotoGridItem {
   /// The library item for system and desktop photos (the viewer's input), null for Danaview ones.
   final MediaItem? media;
 
+  /// The file size in bytes, 0 when unknown (the Size sort).
+  final int sizeBytes;
+
   /// The cell aspect.
   PhotoAspectBucket get bucket => PhotoAspectBucket.of(width, height);
 
@@ -130,7 +134,8 @@ final class PhotoGridItem {
       other.isFavourite == isFavourite &&
       other.badges == badges &&
       other.name == name &&
-      other.folderId == folderId;
+      other.folderId == folderId &&
+      other.sizeBytes == sizeBytes;
 
   @override
   int get hashCode => Object.hash(id, modifiedAt.millisecondsSinceEpoch, width, height, isFavourite);
@@ -156,6 +161,7 @@ PhotoGridItem photoGridItemOf(PhotoMediaItem photo, PhotoOrigin origin) {
     height: photo.height,
     badges: MediaBadges.ofItem(photo),
     media: photo,
+    sizeBytes: photo.sizeBytes ?? 0,
   );
 }
 

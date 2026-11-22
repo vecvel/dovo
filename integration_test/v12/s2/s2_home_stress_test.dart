@@ -227,9 +227,8 @@ void main() {
       final switchWatch = Stopwatch()..start();
       switch (view) {
         case 'all':
-          await E2eApp.tap(tester, find.byKey(const ValueKey<String>('home-filter')), what: 'filter');
-          await tester.pump(const Duration(milliseconds: 300));
-          await E2eApp.tap(tester, find.text('All').hitTestable().last, what: 'Show: All');
+          // "Show: All" moved into the search: an empty query lists every file.
+          await E2eApp.tap(tester, find.byKey(const ValueKey<String>('library-search-field')), what: 'search');
         case 'folders':
           await E2eApp.tap(tester, find.byKey(homeTabKey(HomeTab.home)), what: 'home tab');
           await tester.pump(const Duration(milliseconds: 300));

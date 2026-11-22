@@ -250,9 +250,8 @@ Future<void> _closeHomeScreen(WidgetTester tester) async {
 /// The filter's "Show: All": every file in the All grid (the earlier All tab).
 Future<void> _showAll(WidgetTester tester) async {
   await _closeHomeScreen(tester);
-  await E2eApp.tap(tester, find.byKey(const ValueKey<String>('home-filter')), what: 'filter');
-  await tester.pump(const Duration(milliseconds: 300));
-  await E2eApp.tap(tester, find.text('All').hitTestable().last, what: 'Show: All');
+  // "Show: All" moved into the search: opening it with an empty query lists every file.
+  await E2eApp.tap(tester, find.byKey(const ValueKey<String>('library-search-field')), what: 'search');
   await tester.pump(const Duration(milliseconds: 300));
 }
 

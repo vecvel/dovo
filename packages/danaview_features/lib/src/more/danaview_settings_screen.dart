@@ -71,7 +71,7 @@ class DanaviewSettingsScreen extends StatelessWidget {
               ),
               children: [
                 _ProfileCard(onTap: () => onNavigate(SettingsDestination.profile)),
-                const DanaviewLibrarySectionHeader('Tools', topSpacing: DanaviewSpacing.xl),
+                const DanaviewLibrarySectionHeader('Tools settings', topSpacing: DanaviewSpacing.xl),
                 DanaviewLibraryGroup(
                   children: [
                     if (!fromMorePage) ...[

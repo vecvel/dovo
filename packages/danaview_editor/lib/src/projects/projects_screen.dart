@@ -64,10 +64,20 @@ int projectsColumns(double width) {
 /// The Projects screen (ARCH §17.1, ux.md §5). Navigation comes from the router (INT-02).
 class ProjectsScreen extends ConsumerStatefulWidget {
   /// Creates the screen.
-  const ProjectsScreen({super.key, required this.onBack, required this.onOpenProject, this.onManageStorage});
+  const ProjectsScreen({
+    super.key,
+    required this.onBack,
+    required this.onOpenProject,
+    this.onManageStorage,
+    this.tabRoot = false,
+  });
 
-  /// Leaves the screen.
-  final VoidCallback onBack;
+  /// Leaves the screen; null shows no back button (the phone's Edit tab root).
+  final VoidCallback? onBack;
+
+  /// The phone's Edit tab root: a large "Edit" title (the Home's top-area style) with New project
+  /// beside it, in place of the pushed screen's top bar.
+  final bool tabRoot;
 
   /// Opens a project.
   final OpenProjectCallback onOpenProject;
@@ -133,28 +143,35 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
     final unsupported = support is EditorUnsupported ? support : null;
     _markFirstPaint(state);
     final showNew = unsupported == null && state.projects.hasValue;
+    final newButton = DanaviewButton.primary(
+      key: const ValueKey('projects-new'),
+      label: ProjectsStrings.newShort,
+      icon: Icons.add_rounded,
+      size: DanaviewButtonSize.sm,
+      semanticLabel: ProjectsStrings.newSemantic,
+      onPressed: _create,
+    );
     return Scaffold(
       backgroundColor: DanaviewColors.background,
       body: Stack(
         children: [
           Positioned.fill(
             child: DanaviewLibraryFrame(
-              topBar: _ProjectsTopBar(
-                title: ProjectsStrings.title,
-                subtitle: unsupported == null && state.projects.hasValue && state.count > 0 ? ProjectsStrings.count(state.count) : null,
-                onBack: widget.onBack,
-                actions: [
-                  if (showNew)
-                    DanaviewButton.primary(
-                      key: const ValueKey('projects-new'),
-                      label: ProjectsStrings.newShort,
-                      icon: Icons.add_rounded,
-                      size: DanaviewButtonSize.sm,
-                      semanticLabel: ProjectsStrings.newSemantic,
-                      onPressed: _create,
+              topBar: widget.tabRoot
+                  ? DanaviewRootTitleBar(
+                      key: const ValueKey('projects-root-title-bar'),
+                      title: ProjectsStrings.tabTitle,
+                      onBack: widget.onBack,
+                      actions: [if (showNew) newButton],
+                    )
+                  : _ProjectsTopBar(
+                      title: ProjectsStrings.title,
+                      subtitle: unsupported == null && state.projects.hasValue && state.count > 0
+                          ? ProjectsStrings.count(state.count)
+                          : null,
+                      onBack: widget.onBack,
+                      actions: [if (showNew) newButton],
                     ),
-                ],
-              ),
               body: unsupported != null ? _UnsupportedState(reason: unsupported.reason, onBack: widget.onBack) : _body(state),
             ),
           ),
@@ -298,7 +315,7 @@ class _ProjectsTopBar extends StatelessWidget {
 
   final String title;
   final String? subtitle;
-  final VoidCallback onBack;
+  final VoidCallback? onBack;
   final List<Widget> actions;
 
   @override
@@ -307,12 +324,16 @@ class _ProjectsTopBar extends StatelessWidget {
       builder: (context, constraints) {
         final insets = projectsInsets(constraints.maxWidth);
         final sub = subtitle;
+        final back = onBack;
         return Padding(
           padding: EdgeInsets.fromLTRB(math.max(4.0, insets.left - 12), 6, math.max(4.0, insets.right - 8), 6),
           child: Row(
             children: [
-              DanaviewIconButton(icon: Icons.arrow_back_ios_new_rounded, iconSize: 18, tooltip: ProjectsStrings.back, onPressed: onBack),
-              const SizedBox(width: DanaviewSpacing.xs),
+              if (back != null) ...[
+                DanaviewIconButton(icon: Icons.arrow_back_ios_new_rounded, iconSize: 18, tooltip: ProjectsStrings.back, onPressed: back),
+                const SizedBox(width: DanaviewSpacing.xs),
+              ] else
+                SizedBox(width: math.max(0.0, insets.left - math.max(4.0, insets.left - 12))),
               Expanded(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -513,7 +534,7 @@ class _UnsupportedState extends StatelessWidget {
   const _UnsupportedState({required this.reason, required this.onBack});
 
   final String reason;
-  final VoidCallback onBack;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) => DanaviewEmptyState(
@@ -522,6 +543,9 @@ class _UnsupportedState extends StatelessWidget {
         iconColor: DanaviewColors.warning,
         title: ProjectsStrings.unsupportedTitle,
         message: ProjectsStrings.unsupportedMessage(reason),
-        actions: [DanaviewButton.secondary(label: ProjectsStrings.back, icon: Icons.arrow_back_rounded, onPressed: onBack)],
+        actions: [
+          if (onBack case final back?)
+            DanaviewButton.secondary(label: ProjectsStrings.back, icon: Icons.arrow_back_rounded, onPressed: back),
+        ],
       );
 }

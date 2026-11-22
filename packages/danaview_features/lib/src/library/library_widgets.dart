@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:danaview_platform/danaview_platform.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
+import '../shell/danaview_tab_shell.dart';
+
 /// Side margin of library content at [width]: 16 below 600, 24 below 1024, 32 from 1024.
 double danaviewLibraryGutter(double width) => DanaviewSpacing.pageGutter(width);
 
@@ -432,10 +434,14 @@ class DanaviewInlineEmpty extends StatelessWidget {
 /// Library page chrome: an opaque area behind the status bar (and the pinned [topBar]) that [body]
 /// scrolls under, so content never looks cut off at the clock; a hairline marks the edge once scrolled.
 class DanaviewLibraryFrame extends StatefulWidget {
-  const DanaviewLibraryFrame({super.key, this.topBar, required this.body});
+  const DanaviewLibraryFrame({super.key, this.topBar, required this.body, this.separatorColor});
 
   final Widget? topBar;
   final Widget body;
+
+  /// The colour of the full-width 0.5 pt line under [topBar], kept the same at rest and on scroll;
+  /// null uses the default (a subtle hairline that brightens once the body scrolls).
+  final Color? separatorColor;
 
   @override
   State<DanaviewLibraryFrame> createState() => _DanaviewLibraryFrameState();
@@ -454,11 +460,12 @@ class _DanaviewLibraryFrameState extends State<DanaviewLibraryFrame> {
 
   @override
   Widget build(BuildContext context) {
-    final edge = _scrolled
-        ? DanaviewColors.hairline
+    final edge = widget.separatorColor ??
+        (_scrolled
+            ? DanaviewColors.hairline
         : widget.topBar != null
             ? DanaviewColors.hairlineSubtle
-            : DanaviewColors.hairline.withValues(alpha: 0);
+            : DanaviewColors.hairline.withValues(alpha: 0));
     return Column(
       children: [
         // The window has no native title bar on desktop; this one drags it and holds its buttons.
@@ -607,7 +614,9 @@ class DanaviewRefreshOnReturn extends StatefulWidget {
 }
 
 class _DanaviewRefreshOnReturnState extends State<DanaviewRefreshOnReturn> with WidgetsBindingObserver {
-  Animation<double>? _secondary;
+  /// The secondary animations watched: this page's route and, under the phone tab shell, the
+  /// route holding the shell (screens pushed from a tab cover the shell, not the tab's route).
+  List<Animation<double>> _secondaries = const [];
   bool _covered = false;
 
   @override
@@ -619,10 +628,20 @@ class _DanaviewRefreshOnReturnState extends State<DanaviewRefreshOnReturn> with 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final next = ModalRoute.of(context)?.secondaryAnimation;
-    if (next == _secondary) return;
-    _secondary?.removeStatusListener(_onSecondaryStatus);
-    _secondary = next?..addStatusListener(_onSecondaryStatus);
+    final next = [
+      ModalRoute.of(context)?.secondaryAnimation,
+      DanaviewTabShellScope.maybeOf(context)?.routeSecondaryAnimation,
+    ].whereType<Animation<double>>().toList();
+    if (next.length == _secondaries.length && [for (var i = 0; i < next.length; i++) next[i] == _secondaries[i]].every((same) => same)) {
+      return;
+    }
+    for (final animation in _secondaries) {
+      animation.removeStatusListener(_onSecondaryStatus);
+    }
+    _secondaries = next;
+    for (final animation in next) {
+      animation.addStatusListener(_onSecondaryStatus);
+    }
   }
 
   void _onSecondaryStatus(AnimationStatus status) {
@@ -642,7 +661,9 @@ class _DanaviewRefreshOnReturnState extends State<DanaviewRefreshOnReturn> with 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _secondary?.removeStatusListener(_onSecondaryStatus);
+    for (final animation in _secondaries) {
+      animation.removeStatusListener(_onSecondaryStatus);
+    }
     super.dispose();
   }
 

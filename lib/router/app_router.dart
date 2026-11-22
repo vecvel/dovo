@@ -17,7 +17,6 @@ import 'package:danaview_features/licenses.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewToast, DanaviewToastKind;
 
 import '../wiring/files_home_wiring.dart' show appHomeScreen, appSettingsSectionsFor;
-import '../wiring/more_wiring.dart' show AppMoreScreen;
 
 String folderLocation(String path) => '/folder?path=${Uri.encodeQueryComponent(path)}';
 
@@ -34,8 +33,11 @@ const editorSettingsLocation = '/settings/editor';
 /// Settings › About › Open-source licences, an explicit child of `/settings` (ARCH §17.1).
 const licensesLocation = '/settings/licenses';
 
-/// The phone's More page (the tab bar's More).
+/// The phone's More page (the tab bar's More tab root).
 const moreLocation = '/more';
+
+/// The phone's Edit tab root: the video editor's projects with a large "Edit" title.
+const editLocation = '/edit';
 
 /// Settings opened from the More page: settings only (the More page lists the tools and the about
 /// pages), scrolled to [section] when set.
@@ -195,142 +197,202 @@ Widget _settingsPage(BuildContext context, SettingsDestination destination) {
 SettingsSections get appSettingsSections =>
     appSettingsSectionsFor(const SettingsSections(privacy: buildPrivacySettingsSection));
 
-/// Pages are nested under Home so Back always has somewhere to go, even after a deep link.
+/// The phone tab bar's tabs, one shell branch each, in branch order.
+const _branchTabs = [DanaviewRootTab.library, DanaviewRootTab.edit, DanaviewRootTab.more];
+
+/// The tab roots: Library (the Home), Edit and More are branches of one stateful shell, so each
+/// tab keeps its state and the phone tab bar stays visible (owner request 2026-11-22). Every other
+/// page is a top-level route pushed above the shell, with a back button: Back returns to the tab it
+/// was opened from. Full-screen surfaces (the editor, the player) cover the bar the same way.
 GoRouter createAppRouter() => GoRouter(
       navigatorKey: appNavigatorKey,
       initialLocation: '/',
       // Unknown locations (e.g. a file URL the OS handed over) land on Home instead of an error page.
       onException: (context, state, router) => router.go('/'),
       routes: [
-        GoRoute(
-          path: '/',
-          name: 'home',
-          // DANAVIEW_FILES_HOME off: the 1.1 DanaviewHomeScreen with these same arguments (S2-W).
-          builder: (context, state) => appHomeScreen(
-            onOpenPlayer: () => context.push('/player'),
-            onOpenFolder: (path) => context.push(folderLocation(path)),
-            onOpenPlaylist: (name) => context.push(playlistLocation(name)),
-            onOpenSettings: () => context.push('/settings'),
-            onOpenMore: () => context.push(moreLocation),
-            onOpenEditor: editorReachable(context) ? () => openProjects(context) : null,
-            onOpenProjects: editorReachable(context) ? () => openProjects(context) : null,
-            onOpenProject: editorReachable(context) ? (id) => context.push(editorLocation(ProjectId(id))) : null,
-            onNewProject: editorReachable(context) ? () => unawaited(createProjectFromHome(context)) : null,
+        StatefulShellRoute.indexedStack(
+          builder: (context, state, shell) => DanaviewPhoneTabShell(
+            tabs: [
+              for (final tab in _branchTabs)
+                if (tab != DanaviewRootTab.edit || editorReachable(context)) tab,
+            ],
+            current: _branchTabs[shell.currentIndex],
+            onSelect: (tab) {
+              final index = _branchTabs.indexOf(tab);
+              shell.goBranch(index, initialLocation: index == shell.currentIndex);
+            },
+            child: shell,
           ),
-          routes: [
-            GoRoute(
-              path: 'settings',
-              name: 'settings',
-              builder: (context, state) => DanaviewSettingsScreen(
-                onBack: () => _back(context),
-                onNavigate: (destination) => context.push(settingsLocation(destination)),
-                onOpenEditorSettings: editorReachable(context) ? () => context.push(editorSettingsLocation) : null,
-                sections: appSettingsSections,
-                fromMorePage: state.uri.queryParameters['from'] == 'more',
-                initialSection: SettingsSectionSlot.values.asNameMap()[state.uri.queryParameters['section']],
-              ),
+          branches: [
+            StatefulShellBranch(
               routes: [
-                for (final destination in SettingsDestination.values)
-                  GoRoute(
-                    path: destination.path,
-                    builder: (context, state) => _settingsPage(context, destination),
+                GoRoute(
+                  path: '/',
+                  name: 'home',
+                  // DANAVIEW_FILES_HOME off: the 1.1 DanaviewHomeScreen with these same arguments
+                  // (S2-W). On phones the shell draws the tab bar; the editor and settings
+                  // callbacks serve the tablet and desktop top bar.
+                  builder: (context, state) => appHomeScreen(
+                    onOpenPlayer: () => context.push('/player'),
+                    onOpenFolder: (path) => context.push(folderLocation(path)),
+                    onOpenPlaylist: (name) => context.push(playlistLocation(name)),
+                    onOpenSettings: () => context.push('/settings'),
+                    onOpenEditor: editorReachable(context) ? () => openProjects(context) : null,
+                    onOpenProjects: editorReachable(context) ? () => openProjects(context) : null,
+                    onOpenProject: editorReachable(context) ? (id) => context.push(editorLocation(ProjectId(id))) : null,
+                    onNewProject: editorReachable(context) ? () => unawaited(createProjectFromHome(context)) : null,
                   ),
-                GoRoute(
-                  path: 'licenses',
-                  name: 'licenses',
-                  builder: (context, state) {
-                    registerAppLicenses();
-                    return DanaviewLicensesScreen(onBack: () => _back(context));
-                  },
-                ),
-                GoRoute(
-                  path: 'editor',
-                  name: 'editorSettings',
-                  redirect: _editorGate,
-                  builder: (context, state) => EditorSettingsScreen(onBack: () => _back(context)),
                 ),
               ],
             ),
-            GoRoute(
-              path: 'more',
-              name: 'more',
-              builder: (context, state) => AppMoreScreen(
-                onBack: () => _back(context),
-                onNavigate: (destination) => context.push(settingsLocation(destination)),
-                onOpenSettings: () => context.push(settingsFromMoreLocation()),
-                onOpenPrivacy: () => context.push(settingsFromMoreLocation(section: SettingsSectionSlot.privacy)),
-                // The saved signatures are rows of Settings › Privacy (HOM-30).
-                onOpenSavedSignatures: () => context.push(settingsFromMoreLocation(section: SettingsSectionSlot.privacy)),
-                // There is no help screen yet: About holds Support › Contact support.
-                onOpenHelp: () => context.push(settingsLocation(SettingsDestination.about)),
-                onOpenLicences: () => context.push(licensesLocation),
-              ),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: editLocation,
+                  name: 'edit',
+                  redirect: _editorGate,
+                  builder: (context, state) => _TabRoot(
+                    builder: (context, onBack) => ProjectsScreen(
+                      tabRoot: true,
+                      onBack: onBack,
+                      onOpenProject: (id, {initialPlayhead}) =>
+                          context.push(editorLocation(id, initialPlayhead: initialPlayhead)),
+                      onManageStorage: () => context.push(settingsLocation(SettingsDestination.storage)),
+                    ),
+                  ),
+                ),
+              ],
             ),
-            GoRoute(
-              path: 'projects',
-              name: 'projects',
-              redirect: _editorGate,
-              builder: (context, state) => ProjectsScreen(
-                onBack: () => _back(context),
-                onOpenProject: (id, {initialPlayhead}) => context.push(editorLocation(id, initialPlayhead: initialPlayhead)),
-                onManageStorage: () => context.push(settingsLocation(SettingsDestination.storage)),
-              ),
-            ),
-            GoRoute(
-              path: 'editor/:projectId',
-              name: 'editor',
-              redirect: _editorGate,
-              builder: (context, state) {
-                final id = ProjectId(state.pathParameters['projectId']!);
-                return EditorScreen(
-                  key: ValueKey(id),
-                  projectId: id,
-                  initialPlayhead: _initialPlayheadOf(state),
-                  onClose: () => _back(context),
-                  onOpenProjects: () => context.go(projectsLocation),
-                );
-              },
-            ),
-            GoRoute(
-              path: 'player',
-              name: 'player',
-              builder: (context, state) => DanaviewPlayerScreen(
-                onBack: () => _back(context),
-                // Hidden on desktop, with DANAVIEW_EDITOR off and when the editor failed to wire (D-17).
-                onEditVideo: editorReachable(context) ? (request) => unawaited(editFromPlayer(context, request)) : null,
-              ),
-            ),
-            GoRoute(
-              path: 'folder',
-              name: 'folder',
-              redirect: (context, state) => (state.uri.queryParameters['path'] ?? '').isEmpty ? '/' : null,
-              builder: (context, state) {
-                final path = state.uri.queryParameters['path']!;
-                return DanaviewFolderScreen(
-                  key: ValueKey(path),
-                  path: path,
-                  onBack: () => _back(context),
-                  onOpenFolder: (child) => context.push(folderLocation(child)),
-                  onJumpToFolder: (ancestor) => context.go(folderLocation(ancestor)),
-                  onOpenPlayer: () => context.push('/player'),
-                );
-              },
-            ),
-            GoRoute(
-              path: 'playlist/:name',
-              name: 'playlist',
-              builder: (context, state) {
-                final name = state.pathParameters['name']!;
-                return DanaviewPlaylistScreen(
-                  key: ValueKey(name),
-                  name: name,
-                  onBack: () => _back(context),
-                  onOpenPlayer: () => context.push('/player'),
-                  onRenamed: (newName) => context.replace(playlistLocation(newName)),
-                );
-              },
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: moreLocation,
+                  name: 'more',
+                  builder: (context, state) => _TabRoot(
+                    builder: (context, onBack) => DanaviewMoreScreen(
+                      onBack: onBack,
+                      onNavigate: (destination) => context.push(settingsLocation(destination)),
+                      onOpenSettings: () => context.push(settingsFromMoreLocation()),
+                      // There is no help screen yet: About holds Support › Contact support.
+                      onOpenHelp: () => context.push(settingsLocation(SettingsDestination.about)),
+                      onOpenLicences: () => context.push(licensesLocation),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
+        GoRoute(
+          path: '/settings',
+          name: 'settings',
+          builder: (context, state) => DanaviewSettingsScreen(
+            onBack: () => _back(context),
+            onNavigate: (destination) => context.push(settingsLocation(destination)),
+            onOpenEditorSettings: editorReachable(context) ? () => context.push(editorSettingsLocation) : null,
+            sections: appSettingsSections,
+            fromMorePage: state.uri.queryParameters['from'] == 'more',
+            initialSection: SettingsSectionSlot.values.asNameMap()[state.uri.queryParameters['section']],
+          ),
+          routes: [
+            for (final destination in SettingsDestination.values)
+              GoRoute(
+                path: destination.path,
+                builder: (context, state) => _settingsPage(context, destination),
+              ),
+            GoRoute(
+              path: 'licenses',
+              name: 'licenses',
+              builder: (context, state) {
+                registerAppLicenses();
+                return DanaviewLicensesScreen(onBack: () => _back(context));
+              },
+            ),
+            GoRoute(
+              path: 'editor',
+              name: 'editorSettings',
+              redirect: _editorGate,
+              builder: (context, state) => EditorSettingsScreen(onBack: () => _back(context)),
+            ),
+          ],
+        ),
+        GoRoute(
+          path: projectsLocation,
+          name: 'projects',
+          redirect: _editorGate,
+          builder: (context, state) => ProjectsScreen(
+            onBack: () => _back(context),
+            onOpenProject: (id, {initialPlayhead}) => context.push(editorLocation(id, initialPlayhead: initialPlayhead)),
+            onManageStorage: () => context.push(settingsLocation(SettingsDestination.storage)),
+          ),
+        ),
+        GoRoute(
+          path: '/editor/:projectId',
+          name: 'editor',
+          redirect: _editorGate,
+          builder: (context, state) {
+            final id = ProjectId(state.pathParameters['projectId']!);
+            return EditorScreen(
+              key: ValueKey(id),
+              projectId: id,
+              initialPlayhead: _initialPlayheadOf(state),
+              onClose: () => _back(context),
+              // Phones go back to the Edit tab; tablets and desktops (no tab bar) to Projects.
+              onOpenProjects: () =>
+                  context.go(homeIsCompact(MediaQuery.sizeOf(context).width) ? editLocation : projectsLocation),
+            );
+          },
+        ),
+        GoRoute(
+          path: '/player',
+          name: 'player',
+          builder: (context, state) => DanaviewPlayerScreen(
+            onBack: () => _back(context),
+            // Hidden on desktop, with DANAVIEW_EDITOR off and when the editor failed to wire (D-17).
+            onEditVideo: editorReachable(context) ? (request) => unawaited(editFromPlayer(context, request)) : null,
+          ),
+        ),
+        GoRoute(
+          path: '/folder',
+          name: 'folder',
+          redirect: (context, state) => (state.uri.queryParameters['path'] ?? '').isEmpty ? '/' : null,
+          builder: (context, state) {
+            final path = state.uri.queryParameters['path']!;
+            return DanaviewFolderScreen(
+              key: ValueKey(path),
+              path: path,
+              onBack: () => _back(context),
+              onOpenFolder: (child) => context.push(folderLocation(child)),
+              onJumpToFolder: (ancestor) => context.go(folderLocation(ancestor)),
+              onOpenPlayer: () => context.push('/player'),
+            );
+          },
+        ),
+        GoRoute(
+          path: '/playlist/:name',
+          name: 'playlist',
+          builder: (context, state) {
+            final name = state.pathParameters['name']!;
+            return DanaviewPlaylistScreen(
+              key: ValueKey(name),
+              name: name,
+              onBack: () => _back(context),
+              onOpenPlayer: () => context.push('/player'),
+              onRenamed: (newName) => context.replace(playlistLocation(newName)),
+            );
+          },
+        ),
       ],
     );
+
+/// A tab root: no back button on phones (the tab bar switches tabs); where there is no tab bar
+/// (a window widened past the phone layout) a back button returns to the Home.
+class _TabRoot extends StatelessWidget {
+  const _TabRoot({required this.builder});
+
+  final Widget Function(BuildContext context, VoidCallback? onBack) builder;
+
+  @override
+  Widget build(BuildContext context) =>
+      builder(context, homeIsCompact(MediaQuery.sizeOf(context).width) ? null : () => context.go('/'));
+}

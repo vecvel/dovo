@@ -20,6 +20,7 @@ import 'package:danaview_features/danaview_features.dart';
 import 'package:danaview_features/src/library/badges/media_badges.dart';
 import 'package:danaview_features/src/library/filters/entry_widgets.dart';
 import 'package:danaview_features/src/library/filters/filter_providers.dart';
+import 'package:danaview_features/src/library/filters/home_tab_options.dart';
 import 'package:danaview_features/src/library/filters/library_filters.dart';
 import 'package:danaview_features/src/library/files/library_store_providers.dart';
 import 'package:danaview_features/src/library/home/home_tab_strip.dart' show HomeTabStrip;
@@ -46,6 +47,13 @@ Set<String> _shownRows(WidgetTester tester, Map<String, FileEntry> entries) => {
       for (final e in entries.values)
         if (find.byKey(ValueKey('library-entry-${e.id.value}')).evaluate().isNotEmpty) e.displayName,
     };
+
+/// Sets the Documents type of the Home's Sort and filter sheet (what its Type chips do).
+Future<void> _setDocumentKind(WidgetTester tester, DocumentKind? kind) async {
+  ProviderScope.containerOf(tester.element(find.byType(DocumentsTab))).read(homeTabOptionsProvider(HomeTab.documents).notifier).state =
+      HomeTabOptions(documentKind: kind);
+  await pumpFrames(tester);
+}
 
 void main() {
   group('the S2 switch', () {
@@ -189,13 +197,13 @@ void main() {
       await tester.pumpWidget(filtersApp(env, const DocumentsTab(), lib: lib));
       await pumpFrames(tester);
       expect(_shownRows(tester, entries), _expected(entries, LibraryFilter.documents));
+      // The type chips moved into the Home's Sort and filter sheet; the tab reads its choice.
+      expect(find.byKey(const ValueKey('documents-sub-filters')), findsNothing);
       for (final sub in DocumentKind.values) {
-        await tester.tap(find.byKey(ValueKey('documents-sub-${sub.code}')));
-        await pumpFrames(tester);
+        await _setDocumentKind(tester, sub);
         expect(_shownRows(tester, entries), _expected(entries, LibraryFilter.documents, sub: sub), reason: sub.name);
       }
-      await tester.tap(find.byKey(const ValueKey('documents-sub-all')));
-      await pumpFrames(tester);
+      await _setDocumentKind(tester, null);
       expect(_shownRows(tester, entries), _expected(entries, LibraryFilter.documents));
       // The PDF row shows its size, date and page count.
       expect(find.textContaining('12 pages'), findsOneWidget);
@@ -289,9 +297,8 @@ void main() {
       await tester.tapAt(const Offset(5, 5));
       await pumpFrames(tester);
 
-      // A linked document follows the sub-filters too.
-      await tester.tap(find.byKey(const ValueKey('documents-sub-word')));
-      await pumpFrames(tester);
+      // A linked document follows the type filter too.
+      await _setDocumentKind(tester, DocumentKind.word);
       expect(linkedRow, findsNothing);
       await lib.close(tester);
       await env.dispose();
