@@ -8,7 +8,6 @@ import 'package:danaview_library/danaview_library.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 // Icons only (rule 31 bans Material chrome widgets, not the icon font).
-import 'package:material_ui/material_ui.dart' show Icons;
 
 import '../card/document_format.dart';
 import '../card/document_out.dart';
@@ -56,7 +55,7 @@ class TruncationNotice extends StatelessWidget {
         ? Builder(
             builder: (context) => DanaviewButton.tonal(
               label: 'Open in another app',
-              icon: Icons.open_in_new_rounded,
+              icon: DanaviewIcons.openExternal,
               semanticLabel: 'Open in another app',
               onPressed: () => openInAnotherApp(context, port, file),
             ),
@@ -107,7 +106,7 @@ class ViewerOptionsButton extends StatelessWidget {
       alignment: DanaviewMenuAlignment.end,
       entries: entries,
       builder: (context, open, isOpen) => DanaviewIconButton(
-        icon: Icons.more_horiz_rounded,
+        icon: DanaviewIcons.more,
         size: 44,
         selected: isOpen,
         onPressed: open,

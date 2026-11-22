@@ -7,6 +7,7 @@ import '../foundation/danaview_internal.dart';
 import '../theme/danaview_theme.dart';
 import '../theme/danaview_tokens.dart';
 import 'danaview_icon_button.dart';
+import '../icons/danaview_icons.dart';
 
 /// The two resting heights of a [DanaviewDockedPanel].
 enum DanaviewDockDetent { standard, expanded }
@@ -257,7 +258,7 @@ class _DanaviewDockedPanelState extends State<DanaviewDockedPanel> {
           if (widget.onClose != null) ...[
             const SizedBox(width: 8),
             DanaviewIconButton(
-              icon: Icons.close_rounded,
+              icon: DanaviewIcons.close,
               size: 32,
               iconSize: 18,
               variant: DanaviewIconButtonVariant.filled,

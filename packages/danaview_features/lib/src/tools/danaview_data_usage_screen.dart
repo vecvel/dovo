@@ -48,8 +48,8 @@ class _DanaviewDataUsageScreenState extends State<DanaviewDataUsageScreen> {
         DanaviewSegmentedControl<_Mode>(
           value: _mode,
           options: const [
-            DanaviewOption(value: _Mode.data, label: 'Data needed', icon: Icons.data_usage_rounded),
-            DanaviewOption(value: _Mode.watchTime, label: 'Watch time', icon: Icons.schedule_rounded),
+            DanaviewOption(value: _Mode.data, label: 'Data needed', icon: DanaviewIcons.dataUsage),
+            DanaviewOption(value: _Mode.watchTime, label: 'Watch time', icon: DanaviewIcons.clock),
           ],
           onChanged: (mode) => setState(() => _mode = mode),
         ),
@@ -75,7 +75,7 @@ class _DanaviewDataUsageScreenState extends State<DanaviewDataUsageScreen> {
               ),
             _qualityRow(
               title: 'Custom bitrate',
-              icon: Icons.tune_rounded,
+              icon: DanaviewIcons.adjust,
               mbps: _customMbps,
               selected: _quality == null,
               onTap: () => setState(() => _quality = null),
@@ -202,7 +202,7 @@ class _DanaviewDataUsageScreenState extends State<DanaviewDataUsageScreen> {
       trailing: selected
           ? const Padding(
               padding: EdgeInsets.all(DanaviewSpacing.sm),
-              child: Icon(Icons.check_rounded, size: 22, color: DanaviewColors.primaryLight),
+              child: DanaviewIcon(DanaviewIcons.check, size: 22, color: DanaviewColors.primaryLight),
             )
           : null,
     );
@@ -210,9 +210,9 @@ class _DanaviewDataUsageScreenState extends State<DanaviewDataUsageScreen> {
 }
 
 const _qualityIcons = {
-  StreamQuality.sd480: Icons.sd_rounded,
-  StreamQuality.hd720: Icons.hd_rounded,
-  StreamQuality.fullHd1080: Icons.hd_rounded,
-  StreamQuality.qhd1440: Icons.high_quality_rounded,
-  StreamQuality.uhd4k: Icons.four_k_rounded,
+  StreamQuality.sd480: DanaviewIcons.qualitySd,
+  StreamQuality.hd720: DanaviewIcons.qualityHd,
+  StreamQuality.fullHd1080: DanaviewIcons.qualityHd,
+  StreamQuality.qhd1440: DanaviewIcons.qualityHigh,
+  StreamQuality.uhd4k: DanaviewIcons.quality4k,
 };

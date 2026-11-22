@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../files/library_store_providers.dart';
 import 'file_out_ports.dart';
+import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 /// The file-out platform of [platform].
 FileOutPlatform fileOutPlatformOf(TargetPlatform platform) => switch (platform) {
@@ -92,21 +93,21 @@ String fileActionLabel(FileAction action, {FileOutCapabilities? capabilities, bo
 
 /// The icon of [action].
 IconData fileActionIcon(FileAction action, {bool favourite = false}) => switch (action) {
-      FileAction.share => Icons.ios_share_rounded,
-      FileAction.copyTo => Icons.copy_rounded,
-      FileAction.moveTo => Icons.drive_file_move_outline,
-      FileAction.rename => Icons.drive_file_rename_outline_rounded,
-      FileAction.info => Icons.info_outline_rounded,
-      FileAction.openIn => Icons.open_in_new_rounded,
-      FileAction.favourite => favourite ? Icons.star_rounded : Icons.star_outline_rounded,
-      FileAction.saveOut => Icons.save_alt_rounded,
-      FileAction.saveToPhotos => Icons.add_photo_alternate_outlined,
-      FileAction.mergeIntoPdf => Icons.picture_as_pdf_outlined,
-      FileAction.organisePages => Icons.dashboard_customize_outlined,
-      FileAction.mergeWith => Icons.merge_rounded,
-      FileAction.compressPdf => Icons.compress_rounded,
-      FileAction.signPdf => Icons.history_edu_rounded,
-      FileAction.delete => Icons.delete_outline_rounded,
+      FileAction.share => DanaviewIcons.share,
+      FileAction.copyTo => DanaviewIcons.copy,
+      FileAction.moveTo => DanaviewIcons.move,
+      FileAction.rename => DanaviewIcons.edit,
+      FileAction.info => DanaviewIcons.info,
+      FileAction.openIn => DanaviewIcons.openExternal,
+      FileAction.favourite => favourite ? DanaviewIcons.favouriteFilled : DanaviewIcons.favourite,
+      FileAction.saveOut => DanaviewIcons.export,
+      FileAction.saveToPhotos => DanaviewIcons.photoAdd,
+      FileAction.mergeIntoPdf => DanaviewIcons.pdf,
+      FileAction.organisePages => DanaviewIcons.organise,
+      FileAction.mergeWith => DanaviewIcons.merge,
+      FileAction.compressPdf => DanaviewIcons.compress,
+      FileAction.signPdf => DanaviewIcons.sign,
+      FileAction.delete => DanaviewIcons.delete,
     };
 
 /// The stable id of [action] in keys and tests (`file-share`, `file-move-to`, …).

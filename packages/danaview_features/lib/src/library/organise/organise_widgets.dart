@@ -17,11 +17,11 @@ import 'organise_providers.dart';
 
 /// The icon of a file kind (folders draw the kit's folder glyph).
 IconData organiseKindIcon(FileKind kind) => switch (kind) {
-      FileKind.video => Icons.movie_outlined,
-      FileKind.photo => Icons.image_outlined,
-      FileKind.document => Icons.description_outlined,
-      FileKind.audio => Icons.music_note_outlined,
-      FileKind.other => Icons.insert_drive_file_outlined,
+      FileKind.video => DanaviewIcons.video,
+      FileKind.photo => DanaviewIcons.photo,
+      FileKind.document => DanaviewIcons.document,
+      FileKind.audio => DanaviewIcons.audio,
+      FileKind.other => DanaviewIcons.file,
     };
 
 /// The singular label of a file kind.
@@ -53,7 +53,7 @@ class FavouriteToggleButton extends ConsumerWidget {
     final starred = ref.watch(isFavouriteProvider(id));
     return DanaviewIconButton(
       key: ValueKey('favourite-toggle-${id.value}'),
-      icon: starred ? Icons.star_rounded : Icons.star_border_rounded,
+      icon: starred ? DanaviewIcons.favouriteFilled : DanaviewIcons.favourite,
       color: starred ? DanaviewColors.warning : null,
       selected: starred,
       size: size,
@@ -91,7 +91,7 @@ class FavouritesFilterToggle extends StatelessWidget {
             child: DanaviewChoiceChip(
               key: const ValueKey('favourites-filter'),
               label: label,
-              icon: Icons.star_rounded,
+              icon: DanaviewIcons.favouriteFilled,
               selected: selected,
               onTap: () => onChanged(!selected),
             ),
@@ -257,7 +257,7 @@ class LibrarySortButton extends ConsumerWidget {
     final memory = ref.read(librarySortMemoryProvider);
     return DanaviewMenuIconTrigger(
       key: const ValueKey('library-sort'),
-      icon: Icons.sort_rounded,
+      icon: DanaviewIcons.sort,
       tooltip: 'Sort',
       semanticLabel: 'Sort by ${sort.mode.label}, ${directionLabel(sort.mode, descending: sort.descending)}',
       menuWidth: 220,

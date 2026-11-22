@@ -97,12 +97,12 @@ Color libraryKindColor(FileKind kind) => switch (kind) {
 
 /// The icon of a document sub-kind.
 IconData documentKindIcon(DocumentKind kind) => switch (kind) {
-      DocumentKind.pdf => Icons.picture_as_pdf_outlined,
-      DocumentKind.word => Icons.article_outlined,
-      DocumentKind.excel => Icons.table_chart_outlined,
-      DocumentKind.powerpoint => Icons.slideshow_outlined,
-      DocumentKind.text => Icons.notes_rounded,
-      DocumentKind.other => Icons.insert_drive_file_outlined,
+      DocumentKind.pdf => DanaviewIcons.pdf,
+      DocumentKind.word => DanaviewIcons.word,
+      DocumentKind.excel => DanaviewIcons.excel,
+      DocumentKind.powerpoint => DanaviewIcons.powerpoint,
+      DocumentKind.text => DanaviewIcons.text,
+      DocumentKind.other => DanaviewIcons.file,
     };
 
 /// The leading tile of an entry: a thumbnail for photos, videos and PDFs (first page), else the
@@ -144,15 +144,15 @@ class LibraryEntryLeading extends ConsumerWidget {
 /// The menu of a Danaview entry's row or card: Open, Rename…, Move to…, More actions… and Delete,
 /// as [actions] allow.
 List<DanaviewMenuEntry> libraryEntryMenu(FileEntry entry, LibraryEntryActions actions) => [
-      if (actions.onOpen case final open?) DanaviewMenuItem(label: 'Open', icon: Icons.open_in_new_rounded, onTap: () => open(entry)),
-      if (actions.onRename case final rename?) DanaviewMenuItem(label: 'Rename…', icon: Icons.edit_rounded, onTap: () => rename(entry)),
+      if (actions.onOpen case final open?) DanaviewMenuItem(label: 'Open', icon: DanaviewIcons.openExternal, onTap: () => open(entry)),
+      if (actions.onRename case final rename?) DanaviewMenuItem(label: 'Rename…', icon: DanaviewIcons.edit, onTap: () => rename(entry)),
       if (actions.onMove case final move?)
         DanaviewMenuItem(label: 'Move to…', glyph: DanaviewGlyphKind.folderOpen, onTap: () => move(entry)),
       if (actions.onMore case final more?)
-        DanaviewMenuItem(label: 'More actions…', icon: Icons.more_horiz_rounded, onTap: () => more(entry)),
+        DanaviewMenuItem(label: 'More actions…', icon: DanaviewIcons.more, onTap: () => more(entry)),
       if (actions.onDelete case final delete?) ...[
         const DanaviewMenuDivider(),
-        DanaviewMenuItem(label: 'Delete', icon: Icons.delete_outline_rounded, destructive: true, onTap: () => delete(entry)),
+        DanaviewMenuItem(label: 'Delete', icon: DanaviewIcons.delete, destructive: true, onTap: () => delete(entry)),
       ],
     ];
 
@@ -215,7 +215,7 @@ class LibraryEntryCard extends ConsumerWidget {
         thumbnail: LibraryEntryThumb(entry: entry),
         semanticLabel: '${organiseKindLabel(entry.kind)} ${entry.displayName}, $subtitle',
         onTap: actions.onOpen == null ? null : () => actions.onOpen!(entry),
-        trailing: menu.isEmpty ? null : DanaviewMenuIconTrigger(icon: Icons.more_horiz_rounded, tooltip: 'More', entries: menu),
+        trailing: menu.isEmpty ? null : DanaviewMenuIconTrigger(icon: DanaviewIcons.more, tooltip: 'More', entries: menu),
       ),
     );
   }
@@ -245,7 +245,7 @@ class LibraryEntryRow extends ConsumerWidget {
         subtitle: subtitle,
         semanticLabel: '${organiseKindLabel(entry.kind)} ${entry.displayName}, $subtitle',
         onTap: actions.onOpen == null ? null : () => actions.onOpen!(entry),
-        trailing: menu.isEmpty ? null : DanaviewMenuIconTrigger(icon: Icons.more_horiz_rounded, tooltip: 'More', entries: menu),
+        trailing: menu.isEmpty ? null : DanaviewMenuIconTrigger(icon: DanaviewIcons.more, tooltip: 'More', entries: menu),
       ),
     );
   }
@@ -276,9 +276,9 @@ class LinkedDocumentRow extends StatelessWidget {
         trailing: onOpen == null
             ? null
             : DanaviewMenuIconTrigger(
-                icon: Icons.more_horiz_rounded,
+                icon: DanaviewIcons.more,
                 tooltip: 'More',
-                entries: [DanaviewMenuItem(label: 'Open', icon: Icons.open_in_new_rounded, onTap: () => onOpen!(document))],
+                entries: [DanaviewMenuItem(label: 'Open', icon: DanaviewIcons.openExternal, onTap: () => onOpen!(document))],
               ),
       ),
     );
@@ -309,7 +309,7 @@ class LibraryVideoTile extends ConsumerWidget {
       child: HomeMediaCard(
         title: entry.displayName,
         subtitle: libraryFileSubtitle(sizeBytes: entry.sizeBytes, date: entry.addedAt),
-        icon: Icons.movie_rounded,
+        icon: DanaviewIcons.video,
         showPlay: false,
         thumbnail: Stack(
           fit: StackFit.expand,

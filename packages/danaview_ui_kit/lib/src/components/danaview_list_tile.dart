@@ -6,6 +6,8 @@ import '../theme/danaview_theme.dart';
 import '../theme/danaview_tokens.dart';
 import 'danaview_glyph.dart';
 import 'danaview_pressable.dart';
+import '../icons/danaview_icon.dart';
+import '../icons/danaview_icons.dart';
 
 class DanaviewListTile extends StatelessWidget {
   const DanaviewListTile({
@@ -150,7 +152,7 @@ class DanaviewListTile extends StatelessWidget {
                 ],
                 if (showChevron) ...[
                   const SizedBox(width: 6),
-                  const Icon(Icons.chevron_right_rounded, size: 20, color: DanaviewColors.chevron),
+                  const DanaviewIcon(DanaviewIcons.chevronRight, size: 20, color: DanaviewColors.chevron),
                 ],
               ],
             ),

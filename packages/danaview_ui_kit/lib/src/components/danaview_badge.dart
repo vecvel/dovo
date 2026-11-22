@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/danaview_theme.dart';
 import '../theme/danaview_tokens.dart';
+import '../icons/danaview_icon.dart';
 
 class DanaviewBadge extends StatelessWidget {
   const DanaviewBadge(
@@ -37,7 +38,7 @@ class DanaviewBadge extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 12, color: fg),
+            DanaviewIcon(icon, size: 12, color: fg),
             const SizedBox(width: 4),
           ],
           Flexible(

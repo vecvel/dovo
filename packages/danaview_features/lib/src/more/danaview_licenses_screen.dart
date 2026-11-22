@@ -473,8 +473,8 @@ class _LicenseRow extends StatelessWidget {
               subtitleMaxLines: 3,
               trailing: Padding(
                 padding: const EdgeInsets.all(DanaviewSpacing.sm),
-                child: Icon(
-                  open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                child: DanaviewIcon(
+                  open ? DanaviewIcons.chevronUp : DanaviewIcons.chevronDown,
                   size: 22,
                   color: DanaviewColors.textMuted,
                 ),

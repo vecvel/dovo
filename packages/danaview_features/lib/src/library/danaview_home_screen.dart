@@ -288,7 +288,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
         context,
         "This file isn't available anymore. It may have been moved or deleted.",
         kind: DanaviewToastKind.error,
-        icon: Icons.error_outline_rounded,
+        icon: DanaviewIcons.error,
       );
       return;
     }
@@ -302,7 +302,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
       message: 'Your watch history and resume points will be cleared. Your files stay on disk.',
       confirmLabel: 'Clear',
       destructive: true,
-      icon: Icons.history_rounded,
+      icon: DanaviewIcons.history,
     );
     if (!confirmed) return;
     await _library.clearHistory();
@@ -324,12 +324,12 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
     final listing = await LibraryRepository.browseDirectory(folder.path);
     if (!mounted) return;
     if (listing.hasError) {
-      DanaviewToast.show(context, listing.error!, kind: DanaviewToastKind.error, icon: Icons.error_outline_rounded);
+      DanaviewToast.show(context, listing.error!, kind: DanaviewToastKind.error, icon: DanaviewIcons.error);
     } else if (listing.media.isEmpty) {
       DanaviewToast.show(
         context,
         'No videos directly in "${folder.label}". Open it to browse its folders.',
-        icon: Icons.info_outline_rounded,
+        icon: DanaviewIcons.info,
       );
     } else {
       _play(listing.media);
@@ -343,7 +343,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
       message: '"${folder.label}" will be removed from Danaview. Your files stay on disk.',
       confirmLabel: 'Remove',
       destructive: true,
-      icon: Icons.remove_circle_outline_rounded,
+      icon: DanaviewIcons.removeCircle,
     );
     if (confirmed) await _library.removeFolder(folder.path);
   }
@@ -352,9 +352,9 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
 
   /// The quick actions: the empty state's buttons and the Import menu's first rows.
   List<_QuickAction> get _quickActions => [
-        _QuickAction('Open file', _openFile, icon: Icons.video_file_rounded),
+        _QuickAction('Open file', _openFile, icon: DanaviewIcons.video),
         _QuickAction('Open folder', _openFolder, glyph: DanaviewGlyphKind.folderOpen),
-        _QuickAction('Open link', _openLink, icon: Icons.link_rounded),
+        _QuickAction('Open link', _openLink, icon: DanaviewIcons.link),
       ];
 
   /// The Import (+) menu: import into the library (Files Home), the quick actions, then New
@@ -364,7 +364,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
         if (canImport) ...[
           DanaviewMenuItem(
             label: HomeChromeLabels.importToLibrary,
-            icon: Icons.download_rounded,
+            icon: DanaviewIcons.import,
             onTap: () => showImportSheet(context),
           ),
           const DanaviewMenuDivider(),
@@ -372,7 +372,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
         for (final action in _quickActions)
           DanaviewMenuItem(label: action.label, icon: action.icon, glyph: action.glyph, onTap: action.onTap),
         const DanaviewMenuDivider(),
-        DanaviewMenuItem(label: 'New playlist', icon: Icons.playlist_add_rounded, onTap: _newPlaylist),
+        DanaviewMenuItem(label: 'New playlist', icon: DanaviewIcons.playlistAdd, onTap: _newPlaylist),
         if (canPickFolders) DanaviewMenuItem(label: 'Add folder', glyph: DanaviewGlyphKind.folderAdd, onTap: _addFolder),
       ];
 
@@ -381,7 +381,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
   List<Widget> _topBarActions({required bool compact, required bool canImport}) => [
         if (!compact && widget.onOpenEditor != null)
           DanaviewIconButton.toolbar(
-            icon: Icons.movie_edit,
+            icon: DanaviewIcons.editor,
             tooltip: HomeChromeLabels.editor,
             semanticLabel: HomeChromeLabels.editorSemantics,
             onPressed: widget.onOpenEditor,
@@ -389,7 +389,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
         HomeImportButton(entries: _importEntries(canImport: canImport)),
         if (!compact && widget.onOpenSettings != null)
           DanaviewIconButton.toolbar(
-            icon: Icons.settings_rounded,
+            icon: DanaviewIcons.settings,
             tooltip: HomeChromeLabels.settings,
             semanticLabel: HomeChromeLabels.settings,
             onPressed: widget.onOpenSettings,
@@ -430,21 +430,21 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
         HomeTabBarItem(
           key: const ValueKey('home-tabbar-ai-studio'),
           label: 'AI Studio',
-          icon: Icons.auto_awesome_rounded,
+          icon: DanaviewIcons.ai,
           onTap: aiStudio,
         ),
       if (widget.onOpenMore case final openMore?)
         HomeTabBarItem(
           key: const ValueKey('home-tabbar-more'),
           label: 'More',
-          icon: Icons.more_horiz_rounded,
+          icon: DanaviewIcons.more,
           onTap: openMore,
         )
       else if (widget.onOpenSettings case final openSettings?)
         HomeTabBarItem(
           key: const ValueKey('home-tabbar-more'),
           label: 'More',
-          icon: Icons.more_horiz_rounded,
+          icon: DanaviewIcons.more,
           tooltip: HomeChromeLabels.settings,
           semanticLabel: 'More: ${HomeChromeLabels.settings}',
           onTap: openSettings,
@@ -525,13 +525,13 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
         trimmed(errorLeads, card, Padding(
           padding: const EdgeInsets.only(top: card),
           child: DanaviewInlineEmpty(
-            icon: Icons.error_outline_rounded,
+            icon: DanaviewIcons.error,
             iconColor: DanaviewColors.error,
             title: state.error!,
             message: 'Your files are safe. Try loading the library again.',
             action: DanaviewButton.secondary(
               label: 'Try again',
-              icon: Icons.refresh_rounded,
+              icon: DanaviewIcons.refresh,
               size: DanaviewButtonSize.sm,
               onPressed: () => _library.refresh(),
             ),
@@ -978,26 +978,26 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
       dimmed: !item.exists,
       onTap: () => _playRecent(item),
       trailing: DanaviewMenuIconTrigger(
-        icon: Icons.more_horiz_rounded,
+        icon: DanaviewIcons.more,
         tooltip: 'More',
         size: 32,
         iconSize: 18,
         entries: [
           DanaviewMenuItem(
             label: 'Play',
-            icon: Icons.play_arrow_rounded,
+            icon: DanaviewIcons.play,
             enabled: item.exists,
             onTap: () => _playRecent(item),
           ),
           DanaviewMenuItem(
             label: 'Add to playlist…',
-            icon: Icons.playlist_add_rounded,
+            icon: DanaviewIcons.playlistAdd,
             onTap: () => showDanaviewAddToPlaylistSheet(context, [media]),
           ),
           const DanaviewMenuDivider(),
           DanaviewMenuItem(
             label: 'Remove from history',
-            icon: Icons.remove_circle_outline_rounded,
+            icon: DanaviewIcons.removeCircle,
             destructive: true,
             onTap: () => _library.removeFromHistory(media),
           ),
@@ -1025,7 +1025,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
           children: [
             for (final playlist in playlists)
               DanaviewLibraryRow(
-                leading: const DanaviewIconTile(Icons.queue_music_rounded),
+                leading: const DanaviewIconTile(DanaviewIcons.playlist),
                 title: playlist.name,
                 subtitle: HomePlaylistActions.subtitle(playlist),
                 onTap: () => widget.onOpenPlaylist(playlist.name),
@@ -1038,12 +1038,12 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
 
   /// The empty state of the Playlists section and screen: New playlist.
   Widget _playlistsEmpty() => DanaviewInlineEmpty(
-        icon: Icons.queue_music_rounded,
+        icon: DanaviewIcons.playlist,
         title: 'No playlists yet',
         message: 'Collect videos and links to play them in order.',
         action: DanaviewButton.secondary(
           label: 'New playlist',
-          icon: Icons.add_rounded,
+          icon: DanaviewIcons.add,
           size: DanaviewButtonSize.sm,
           onPressed: _newPlaylist,
         ),
@@ -1116,7 +1116,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
         onTap: () => widget.onOpenFolder(folder.path),
         trailing: const Padding(
           padding: EdgeInsets.all(DanaviewSpacing.sm),
-          child: Icon(Icons.chevron_right_rounded, size: 20, color: DanaviewColors.chevron),
+          child: DanaviewIcon(DanaviewIcons.chevronRight, size: 20, color: DanaviewColors.chevron),
         ),
       );
     }
@@ -1126,7 +1126,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
       subtitle: folder.path,
       onTap: () => widget.onOpenFolder(folder.path),
       trailing: DanaviewMenuIconTrigger(
-        icon: Icons.more_horiz_rounded,
+        icon: DanaviewIcons.more,
         tooltip: 'More',
         entries: [
           DanaviewMenuItem(
@@ -1136,13 +1136,13 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
           ),
           DanaviewMenuItem(
             label: 'Play all',
-            icon: Icons.play_arrow_rounded,
+            icon: DanaviewIcons.play,
             onTap: () => _playFolder(folder),
           ),
           const DanaviewMenuDivider(),
           DanaviewMenuItem(
             label: 'Remove from library',
-            icon: Icons.remove_circle_outline_rounded,
+            icon: DanaviewIcons.removeCircle,
             destructive: true,
             onTap: () => _removeFolder(folder),
           ),
@@ -1282,8 +1282,8 @@ class _NowPlayingCard extends ConsumerWidget {
                 children: [
                   DanaviewIconTile(
                     isError
-                        ? Icons.error_outline_rounded
-                        : (playing ? Icons.graphic_eq_rounded : mediaIcon(media)),
+                        ? DanaviewIcons.error
+                        : (playing ? DanaviewIcons.equalizer : mediaIcon(media)),
                     color: isError ? DanaviewColors.error : DanaviewColors.textPrimary,
                     size: 44,
                   ),
@@ -1324,7 +1324,7 @@ class _NowPlayingCard extends ConsumerWidget {
                   const SizedBox(width: DanaviewSpacing.xs),
                   if (isError)
                     DanaviewIconButton(
-                      icon: Icons.refresh_rounded,
+                      icon: DanaviewIcons.refresh,
                       variant: DanaviewIconButtonVariant.filled,
                       size: 40,
                       tooltip: 'Retry',
@@ -1332,7 +1332,7 @@ class _NowPlayingCard extends ConsumerWidget {
                     )
                   else
                     DanaviewIconButton(
-                      icon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                      icon: playing ? DanaviewIcons.pause : DanaviewIcons.play,
                       variant: DanaviewIconButtonVariant.primary,
                       size: 40,
                       tooltip: playing ? 'Pause' : 'Play',
@@ -1340,7 +1340,7 @@ class _NowPlayingCard extends ConsumerWidget {
                     ),
                   const SizedBox(width: 4),
                   DanaviewIconButton(
-                    icon: Icons.close_rounded,
+                    icon: DanaviewIcons.close,
                     variant: DanaviewIconButtonVariant.plain,
                     size: 40,
                     tooltip: 'Clear',
@@ -1387,7 +1387,7 @@ class _HomeEmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const DanaviewIconTile(Icons.video_library_rounded, size: 48, iconSize: 24),
+            const DanaviewIconTile(DanaviewIcons.videos, size: 48, iconSize: 24),
             const SizedBox(height: DanaviewSpacing.md),
             Semantics(
               header: true,

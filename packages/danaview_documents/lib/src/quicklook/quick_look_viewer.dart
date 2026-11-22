@@ -21,7 +21,6 @@ import 'package:danaview_library_native/danaview_library_native.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 // Icons only (rule 31 bans Material chrome widgets, not the icon font).
-import 'package:material_ui/material_ui.dart' show Icons;
 
 import '../card/document_format.dart';
 import '../card/viewer_bar.dart';
@@ -162,7 +161,7 @@ class _QuickLookViewerState extends State<QuickLookViewer> {
                             borderRadius: DanaviewRadius.xlAll,
                             border: DanaviewBorders.all,
                           ),
-                          child: Icon(documentIcon(file), size: 44, color: documentAccent(file), semanticLabel: documentTypeLabel(file)),
+                          child: DanaviewIcon(documentIcon(file), size: 44, color: documentAccent(file), semanticLabel: documentTypeLabel(file)),
                         ),
                         const SizedBox(height: DanaviewSpacing.lg),
                         Text(
@@ -174,7 +173,7 @@ class _QuickLookViewerState extends State<QuickLookViewer> {
                           const SizedBox(height: DanaviewSpacing.md),
                           DanaviewButton.tonal(
                             label: 'Show preview again',
-                            icon: Icons.visibility_outlined,
+                            icon: DanaviewIcons.preview,
                             size: DanaviewButtonSize.lg,
                             expand: true,
                             semanticLabel: 'Show preview again',

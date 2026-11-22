@@ -6,6 +6,7 @@ import '../theme/danaview_theme.dart';
 import '../theme/danaview_tokens.dart';
 import 'danaview_glyph.dart';
 import 'danaview_pressable.dart';
+import '../icons/danaview_icon.dart';
 
 /// §8 buttons. [primary] is the one filled red control per view; [secondary] is the neutral
 /// raised sibling; [text] is the `primaryLight` text action ("See all", "New", "Add").
@@ -207,7 +208,7 @@ class DanaviewButton extends StatelessWidget {
               ),
               if (trailingIcon != null) ...[
                 SizedBox(width: gap),
-                Icon(trailingIcon, size: iconSize, color: fg),
+                DanaviewIcon(trailingIcon, size: iconSize, color: fg),
               ],
             ],
           ),

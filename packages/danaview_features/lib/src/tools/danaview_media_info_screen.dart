@@ -50,7 +50,7 @@ class _DanaviewMediaInfoScreenState extends ConsumerState<DanaviewMediaInfoScree
           context,
           "Couldn't open the file picker. Please try again.",
           kind: DanaviewToastKind.error,
-          icon: Icons.error_outline_rounded,
+          icon: DanaviewIcons.error,
         );
       }
     } finally {
@@ -87,7 +87,7 @@ class _DanaviewMediaInfoScreenState extends ConsumerState<DanaviewMediaInfoScree
     try {
       await Clipboard.setData(ClipboardData(text: mediaInfoSummary(info)));
       if (mounted) {
-        DanaviewToast.show(context, 'Details copied', kind: DanaviewToastKind.success, icon: Icons.check_circle_rounded);
+        DanaviewToast.show(context, 'Details copied', kind: DanaviewToastKind.success, icon: DanaviewIcons.checkCircle);
       }
     } catch (e) {
       debugPrint('[MediaInfo] copy failed: $e');
@@ -96,7 +96,7 @@ class _DanaviewMediaInfoScreenState extends ConsumerState<DanaviewMediaInfoScree
           context,
           "Couldn't copy the details.",
           kind: DanaviewToastKind.error,
-          icon: Icons.error_outline_rounded,
+          icon: DanaviewIcons.error,
         );
       }
     }
@@ -120,13 +120,13 @@ class _DanaviewMediaInfoScreenState extends ConsumerState<DanaviewMediaInfoScree
           Padding(
             padding: const EdgeInsets.only(top: DanaviewSpacing.xl),
             child: DanaviewInlineEmpty(
-              icon: Icons.error_outline_rounded,
+              icon: DanaviewIcons.error,
               iconColor: DanaviewColors.errorLight,
               title: "Couldn't read this file",
               message: error,
               action: DanaviewButton.secondary(
                 label: 'Try again',
-                icon: Icons.refresh_rounded,
+                icon: DanaviewIcons.refresh,
                 size: DanaviewButtonSize.sm,
                 onPressed: () => _inspect(_errorPath!),
               ),
@@ -146,12 +146,12 @@ class _DanaviewMediaInfoScreenState extends ConsumerState<DanaviewMediaInfoScree
   Widget _sources(MediaRef? current, {required bool busy}) {
     const chevron = Padding(
       padding: EdgeInsets.all(DanaviewSpacing.sm),
-      child: Icon(Icons.chevron_right_rounded, size: 22, color: DanaviewColors.textMuted),
+      child: DanaviewIcon(DanaviewIcons.chevronRight, size: 22, color: DanaviewColors.textMuted),
     );
     return DanaviewLibraryGroup(
       children: [
         DanaviewLibraryRow(
-          leading: const DanaviewIconTile(Icons.video_file_rounded, size: 40),
+          leading: const DanaviewIconTile(DanaviewIcons.video, size: 40),
           title: 'Choose a video',
           subtitle: _info == null ? 'Pick a file to inspect' : 'Inspect another file',
           onTap: busy ? null : _choose,
@@ -159,7 +159,7 @@ class _DanaviewMediaInfoScreenState extends ConsumerState<DanaviewMediaInfoScree
         ),
         if (current != null)
           DanaviewLibraryRow(
-            leading: const DanaviewIconTile(Icons.play_circle_rounded, size: 40),
+            leading: const DanaviewIconTile(DanaviewIcons.video, size: 40),
             title: current.title,
             titleMaxLines: 2,
             subtitle: 'Now in the player',
@@ -274,7 +274,7 @@ class _DanaviewMediaInfoScreenState extends ConsumerState<DanaviewMediaInfoScree
       if (t.encrypted) 'Encrypted',
     ];
     return DanaviewLibraryRow(
-      leading: const DanaviewIconTile(Icons.subtitles_rounded, size: 40),
+      leading: const DanaviewIconTile(DanaviewIcons.subtitles, size: 40),
       title: t.language == null ? 'Unknown language' : formatLanguage(t.language!),
       titleMaxLines: 2,
       subtitle: details.join(' · '),
@@ -357,7 +357,7 @@ class _SummaryCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const DanaviewIconTile(Icons.movie_rounded, size: 44),
+              const DanaviewIconTile(DanaviewIcons.video, size: 44),
               const SizedBox(width: DanaviewSpacing.md),
               Expanded(
                 child: Column(
@@ -392,7 +392,7 @@ class _SummaryCard extends StatelessWidget {
           const SizedBox(height: DanaviewSpacing.md),
           DanaviewButton.secondary(
             label: 'Copy details',
-            icon: Icons.copy_rounded,
+            icon: DanaviewIcons.copy,
             size: DanaviewButtonSize.sm,
             onPressed: onCopy,
           ),
@@ -422,7 +422,7 @@ class _NotesCard extends StatelessWidget {
               children: [
                 const Padding(
                   padding: EdgeInsets.only(top: 1),
-                  child: Icon(Icons.info_outline_rounded, size: 18, color: DanaviewColors.warning),
+                  child: DanaviewIcon(DanaviewIcons.info, size: 18, color: DanaviewColors.warning),
                 ),
                 const SizedBox(width: 10),
                 Expanded(child: Text(notes[i], style: DanaviewTextStyles.bodySecondary)),

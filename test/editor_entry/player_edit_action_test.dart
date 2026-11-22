@@ -113,7 +113,7 @@ Future<void> _pausedAt(WidgetTester tester, _Player player, Duration position) a
 }
 
 Future<void> _openMoreSheet(WidgetTester tester) async {
-  await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+  await tester.tap(find.byIcon(DanaviewIcons.more));
   await _settle(tester);
 }
 
@@ -135,7 +135,7 @@ void main() {
       final player = await _pump(tester);
       expect(find.byKey(_editKey), findsOneWidget);
       final button = tester.widget<DanaviewIconButton>(find.byKey(_editKey));
-      expect(button.icon, Icons.movie_edit);
+      expect(button.icon, DanaviewIcons.editor);
       expect(button.iconSize, 20);
       expect(button.tooltip, 'Edit video (E)');
       expect(button.semanticLabel, 'Edit this video');
@@ -150,7 +150,7 @@ void main() {
 
     testWidgets('no callback (unsupported platform or flag off): no button, no sheet row, E does nothing', (tester) async {
       final player = await _pump(tester, withEdit: false);
-      expect(find.byIcon(Icons.movie_edit), findsNothing);
+      expect(find.byIcon(DanaviewIcons.editor), findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
       await _settle(tester, frames: 2);
       expect(player.requests, isEmpty);
@@ -195,7 +195,7 @@ void main() {
       await tester.tap(find.tooltip('Lock controls'));
       await _settle(tester);
       expect(find.byKey(_editKey), findsNothing);
-      expect(find.byIcon(Icons.movie_edit), findsNothing);
+      expect(find.byIcon(DanaviewIcons.editor), findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
       await _settle(tester, frames: 2);
       expect(player.requests, isEmpty);

@@ -45,10 +45,10 @@ class LibraryFilterEmpty extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DanaviewInlineEmpty(
         icon: switch (filter) {
-          LibraryFilter.all => Icons.grid_view_rounded,
-          LibraryFilter.videos => Icons.video_library_outlined,
-          LibraryFilter.photos => Icons.photo_library_outlined,
-          LibraryFilter.documents => Icons.description_outlined,
+          LibraryFilter.all => DanaviewIcons.grid,
+          LibraryFilter.videos => DanaviewIcons.videos,
+          LibraryFilter.photos => DanaviewIcons.photos,
+          LibraryFilter.documents => DanaviewIcons.document,
         },
         title: 'Nothing here yet',
         message: switch (filter) {
@@ -178,7 +178,7 @@ class _AllTabState extends ConsumerState<AllTab> {
             DanaviewChoiceChip(
               key: ValueKey('library-all-sort-${sort.name}'),
               label: sort.label,
-              icon: sort == _sort ? Icons.swap_vert_rounded : null,
+              icon: sort == _sort ? DanaviewIcons.sortOrder : null,
               selected: sort == _sort,
               onTap: () => setState(() => _sort = sort),
             ),
@@ -214,7 +214,7 @@ class _AllTabState extends ConsumerState<AllTab> {
                       child: _type == LibraryAllType.all
                           ? const LibraryFilterEmpty(filter: LibraryFilter.all)
                           : const DanaviewInlineEmpty(
-                              icon: Icons.filter_alt_off_rounded,
+                              icon: DanaviewIcons.filterOff,
                               title: 'Nothing of this type',
                               message: 'Pick another type to see more of your library.',
                             ),

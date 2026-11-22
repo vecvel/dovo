@@ -53,7 +53,7 @@ class HomePlaylistActions {
   void play(String name, {bool shuffle = false}) {
     final list = items(name);
     if (list.isEmpty) {
-      DanaviewToast.show(context, '"$name" is empty. Add videos to play it.', icon: Icons.info_outline_rounded);
+      DanaviewToast.show(context, '"$name" is empty. Add videos to play it.', icon: DanaviewIcons.info);
       return;
     }
     danaviewPlayItems(ref, list, shuffle: shuffle);
@@ -75,30 +75,30 @@ class HomePlaylistActions {
 
   /// The More menu of a playlist row or card: Play, Shuffle, Rename and Delete.
   Widget menu(PlaylistSummary playlist) => DanaviewMenuIconTrigger(
-        icon: Icons.more_horiz_rounded,
+        icon: DanaviewIcons.more,
         tooltip: 'More',
         entries: [
           DanaviewMenuItem(
             label: 'Play',
-            icon: Icons.play_arrow_rounded,
+            icon: DanaviewIcons.play,
             enabled: playlist.itemCount > 0,
             onTap: () => play(playlist.name),
           ),
           DanaviewMenuItem(
             label: 'Shuffle',
-            icon: Icons.shuffle_rounded,
+            icon: DanaviewIcons.shuffle,
             enabled: playlist.itemCount > 1,
             onTap: () => play(playlist.name, shuffle: true),
           ),
           const DanaviewMenuDivider(),
           DanaviewMenuItem(
             label: 'Rename',
-            icon: Icons.edit_rounded,
+            icon: DanaviewIcons.edit,
             onTap: () => rename(playlist.name),
           ),
           DanaviewMenuItem(
             label: 'Delete',
-            icon: Icons.delete_outline_rounded,
+            icon: DanaviewIcons.delete,
             destructive: true,
             onTap: () => delete(playlist.name),
           ),
@@ -198,7 +198,7 @@ class HomePlaylistCard extends StatelessWidget {
       child: HomeMediaCard(
         title: name,
         subtitle: subtitle,
-        icon: Icons.queue_music_rounded,
+        icon: DanaviewIcons.playlist,
         showPlay: false,
         thumbnail: items.isEmpty ? null : _Mosaic(items: items.take(4).toList()),
         onTap: onOpen,

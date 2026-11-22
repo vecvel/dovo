@@ -16,7 +16,6 @@ import 'package:danaview_pdf/danaview_pdf.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 // Icons only (rule 31 bans Material chrome widgets, not the icon font).
-import 'package:material_ui/material_ui.dart' show Icons;
 
 import '../../card/viewer_bar.dart';
 import '../../router/viewer_file.dart';
@@ -146,7 +145,7 @@ class _PdfPageOrganiserState extends State<PdfPageOrganiser> {
       context,
       message,
       kind: error ? DanaviewToastKind.error : DanaviewToastKind.success,
-      icon: error ? Icons.error_outline_rounded : null,
+      icon: error ? DanaviewIcons.error : null,
     );
   }
 
@@ -285,13 +284,13 @@ class _PdfPageOrganiserState extends State<PdfPageOrganiser> {
       if (merge != null)
         DanaviewMenuItem(
           label: model != null && model.isDirty ? 'Merge with… (save first)' : 'Merge with…',
-          icon: Icons.merge_rounded,
+          icon: DanaviewIcons.merge,
           enabled: !_busy && model != null && !model.isDirty,
           onTap: () => unawaited(merge(_password)),
         ),
       DanaviewMenuItem(
         label: 'Undo all changes',
-        icon: Icons.restart_alt_rounded,
+        icon: DanaviewIcons.reset,
         enabled: !_busy && model != null && model.isDirty,
         onTap: () => _model?.reset(),
       ),
@@ -333,7 +332,7 @@ class _PdfPageOrganiserState extends State<PdfPageOrganiser> {
   Widget _body(BuildContext context) {
     if (_failed) {
       return const DanaviewEmptyState(
-        icon: Icons.error_outline_rounded,
+        icon: DanaviewIcons.error,
         iconColor: DanaviewColors.textSecondary,
         title: 'Can’t open this PDF',
         message: 'Danaview couldn’t read its pages.',
@@ -344,7 +343,7 @@ class _PdfPageOrganiserState extends State<PdfPageOrganiser> {
     final model = _model;
     if (_needsPassword || model == null) {
       return DanaviewEmptyState(
-        icon: Icons.lock_outline_rounded,
+        icon: DanaviewIcons.lock,
         iconColor: DanaviewColors.textSecondary,
         title: 'This PDF is protected',
         message: 'Enter its password to organise its pages.',
@@ -373,21 +372,21 @@ class _PdfPageOrganiserState extends State<PdfPageOrganiser> {
     final actions = [
       _ToolAction(
         key: 'pdf-organiser-select-all',
-        icon: model.allSelected ? Icons.deselect_rounded : Icons.select_all_rounded,
+        icon: model.allSelected ? DanaviewIcons.deselect : DanaviewIcons.selectAll,
         label: model.allSelected ? 'Select none' : 'Select all',
         onPressed: idle ? model.toggleAll : null,
       ),
-      _ToolAction(key: 'pdf-organiser-rotate', icon: Icons.rotate_right_rounded, label: 'Rotate', onPressed: idle && model.hasSelection ? _rotate : null),
-      _ToolAction(key: 'pdf-organiser-delete', icon: Icons.delete_outline_rounded, label: 'Delete', onPressed: idle && model.canDelete ? _delete : null),
+      _ToolAction(key: 'pdf-organiser-rotate', icon: DanaviewIcons.rotateRight, label: 'Rotate', onPressed: idle && model.hasSelection ? _rotate : null),
+      _ToolAction(key: 'pdf-organiser-delete', icon: DanaviewIcons.delete, label: 'Delete', onPressed: idle && model.canDelete ? _delete : null),
       _ToolAction(
         key: 'pdf-organiser-extract',
-        icon: Icons.file_copy_outlined,
+        icon: DanaviewIcons.duplicate,
         label: 'Extract',
         onPressed: idle && model.hasSelection ? () => unawaited(_extract()) : null,
       ),
       _ToolAction(
         key: 'pdf-organiser-split',
-        icon: Icons.call_split_rounded,
+        icon: DanaviewIcons.split,
         label: 'Split',
         onPressed: idle && model.length > 1 ? () => unawaited(_split()) : null,
       ),
@@ -467,7 +466,7 @@ class _CompactToolButton extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(action.icon, size: 20, color: color),
+                DanaviewIcon(action.icon, size: 20, color: color),
                 const SizedBox(height: DanaviewSpacing.xxs),
                 Text(
                   action.label,
@@ -497,7 +496,7 @@ Future<PdfSaveMode?> showPdfSaveModeSheet(BuildContext context, String newName) 
           children: [
             DanaviewListTile(
               key: const ValueKey('pdf-save-new'),
-              leading: const DanaviewIconTile(Icons.note_add_outlined),
+              leading: const DanaviewIconTile(DanaviewIcons.fileAdd),
               title: 'Save as a new file',
               subtitle: newName,
               subtitleMaxLines: 2,
@@ -505,7 +504,7 @@ Future<PdfSaveMode?> showPdfSaveModeSheet(BuildContext context, String newName) 
             ),
             DanaviewListTile(
               key: const ValueKey('pdf-save-replace'),
-              leading: const DanaviewIconTile(Icons.published_with_changes_rounded),
+              leading: const DanaviewIconTile(DanaviewIcons.fileReplace),
               title: 'Replace the original',
               subtitle: 'The file in its Danaview folder changes',
               subtitleMaxLines: 2,

@@ -8,6 +8,7 @@ import '../theme/danaview_theme.dart';
 import '../theme/danaview_tokens.dart';
 import 'danaview_icon_button.dart';
 import 'danaview_toast.dart';
+import '../icons/danaview_icons.dart';
 
 /// The sheet is its own route: read providers inside [builder] with Consumer/ref.watch so it stays live.
 Future<T?> showDanaviewSheet<T>(
@@ -254,7 +255,7 @@ class _DanaviewSheetState extends State<_DanaviewSheet> with SingleTickerProvide
                           ),
                           const SizedBox(width: 8),
                           DanaviewIconButton(
-                            icon: Icons.close_rounded,
+                            icon: DanaviewIcons.close,
                             size: 30,
                             iconSize: 17,
                             variant: DanaviewIconButtonVariant.toolbar,

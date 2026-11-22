@@ -196,8 +196,8 @@ void main() {
 
       expect(_clearRow('editor.projects'), findsNothing);
       expect(find.text('Clear Video editor projects'), findsNothing);
-      expect(find.descendant(of: _row('editor.projects'), matching: find.byIcon(Icons.chevron_right_rounded)), findsOneWidget);
-      expect(find.descendant(of: _row('editor.cache'), matching: find.byIcon(Icons.chevron_right_rounded)), findsNothing);
+      expect(find.descendant(of: _row('editor.projects'), matching: find.byIcon(DanaviewIcons.chevronRight)), findsOneWidget);
+      expect(find.descendant(of: _row('editor.cache'), matching: find.byIcon(DanaviewIcons.chevronRight)), findsNothing);
       await _tapVisible(tester, _row('editor.projects'));
       expect(projects.opened, hasLength(1));
       expect(find.bySemanticsLabel(RegExp('Video editor projects.*Opens Projects')), findsOneWidget);
@@ -384,7 +384,7 @@ void main() {
       final env = await pumpSettings(tester);
       expect(find.byKey(const ValueKey('settings-video-editor')), findsNothing);
       expect(find.text('Video editor'), findsNothing);
-      expect(find.byIcon(Icons.movie_edit), findsNothing);
+      expect(find.byIcon(DanaviewIcons.editor), findsNothing);
       await _finish(tester, env);
     });
 

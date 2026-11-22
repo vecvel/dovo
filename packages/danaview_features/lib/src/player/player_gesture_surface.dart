@@ -130,14 +130,14 @@ class PlayerHudLayer extends StatelessWidget {
           key: ValueKey('player-hud-${kind.name}'),
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
+            DanaviewIcon(
               kind == LevelKind.brightness
-                  ? (value < 0.34 ? Icons.brightness_low_rounded : Icons.brightness_high_rounded)
+                  ? (value < 0.34 ? DanaviewIcons.brightnessLow : DanaviewIcons.brightnessHigh)
                   : (value <= 0
-                      ? Icons.volume_off_rounded
+                      ? DanaviewIcons.volumeMuted
                       : value < 0.5
-                          ? Icons.volume_down_rounded
-                          : Icons.volume_up_rounded),
+                          ? DanaviewIcons.volumeLow
+                          : DanaviewIcons.volumeHigh),
               size: 18,
               color: DanaviewColors.textPrimary,
             ),
@@ -169,7 +169,7 @@ class PlayerHudLayer extends StatelessWidget {
           key: const ValueKey('player-hud-zoom'),
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.zoom_in_rounded, size: 18, color: DanaviewColors.textPrimary),
+            const DanaviewIcon(DanaviewIcons.zoomIn, size: 18, color: DanaviewColors.textPrimary),
             const SizedBox(width: 8),
             Text(label, maxLines: 1, style: textStyle),
           ],
@@ -178,7 +178,7 @@ class PlayerHudLayer extends StatelessWidget {
           key: const ValueKey('player-hud-notice'),
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 18, color: DanaviewColors.textPrimary),
+            DanaviewIcon(icon, size: 18, color: DanaviewColors.textPrimary),
             const SizedBox(width: 8),
             Text(label, maxLines: 1, style: textStyle),
           ],

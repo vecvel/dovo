@@ -59,13 +59,13 @@ const int editHubPickerLimit = 2000;
 /// A photo tool of the hub.
 enum EditHubPhotoTool {
   /// The photo viewer's Save rotated copy.
-  rotateCopy('Rotate photo', Icons.rotate_90_degrees_cw_rounded),
+  rotateCopy('Rotate photo', DanaviewIcons.rotateRight),
 
   /// HOM-28's merge of photos as pages.
-  mergeIntoPdf('Photos to PDF', Icons.picture_as_pdf_outlined),
+  mergeIntoPdf('Photos to PDF', DanaviewIcons.pdf),
 
   /// The photo editor (S8; hidden until [editHubPhotoEditorEnabled]).
-  editPhoto('Edit photo', Icons.tune_rounded);
+  editPhoto('Edit photo', DanaviewIcons.editPhoto);
 
   const EditHubPhotoTool(this.label, this.icon);
 
@@ -82,19 +82,19 @@ enum EditHubPhotoTool {
 /// A PDF tool of the hub (S4).
 enum EditHubDocumentTool {
   /// Merge PDFs (HOM-28).
-  merge('Merge PDFs', Icons.merge_type_rounded),
+  merge('Merge PDFs', DanaviewIcons.merge),
 
   /// Organise pages (HOM-28).
-  organise('Organise pages', Icons.grid_view_rounded),
+  organise('Organise pages', DanaviewIcons.grid),
 
   /// Annotate (HOM-29).
-  annotate('Annotate', Icons.edit_note_rounded),
+  annotate('Annotate', DanaviewIcons.annotate),
 
   /// Sign (HOM-30).
-  sign('Sign', Icons.draw_rounded),
+  sign('Sign', DanaviewIcons.sign),
 
   /// Compress (HOM-31).
-  compress('Compress', Icons.compress_rounded);
+  compress('Compress', DanaviewIcons.compress);
 
   const EditHubDocumentTool(this.label, this.icon);
 
@@ -363,6 +363,7 @@ Future<List<PdfMergeItem>> _pickPdfs(BuildContext context, LibraryStore store, {
       searchHint: 'Search PDFs',
       emptyTitle: 'No PDFs',
       emptyMessage: 'Import some into Danaview first.',
+      emptyIcon: DanaviewIcons.pdf,
       confirmLabel: many ? 'Merge' : 'Choose',
       minPicks: many ? 2 : 1,
       single: !many,
@@ -380,6 +381,7 @@ Future<List<PdfMergeItem>> _pickPhotos(BuildContext context, LibraryStore store,
     searchHint: 'Search photos',
     emptyTitle: 'No photos',
     emptyMessage: 'Import some into Danaview first.',
+    emptyIcon: DanaviewIcons.photos,
     confirmLabel: many ? 'Merge' : 'Choose',
     minPicks: many ? 2 : 1,
     single: !many,
@@ -390,12 +392,12 @@ Future<List<PdfMergeItem>> _pickPhotos(BuildContext context, LibraryStore store,
         child: DanaviewDepth.clip(
           borderRadius: DanaviewRadius.tileAll,
           child: entry == null
-              ? const DanaviewIconTile(Icons.image_outlined, size: 40)
+              ? const DanaviewIconTile(DanaviewIcons.photo, size: 40)
               : LibraryThumbnail(
                   itemId: entry.id.value,
                   source: item.path,
                   modifiedAt: entry.modifiedAt,
-                  placeholder: const Icon(Icons.image_outlined, size: 20, color: DanaviewColors.textSecondary),
+                  placeholder: const DanaviewIcon(DanaviewIcons.photo, size: 20, color: DanaviewColors.textSecondary),
                 ),
         ),
       );
@@ -474,9 +476,9 @@ Future<void> runEditHubPhotoTool(BuildContext context, ProviderRead read, EditHu
 
 /// The turns "Rotate and save a copy" offers, in sheet order.
 const List<(int turns, String label, IconData icon)> editHubRotations = [
-  (1, 'Rotate right', Icons.rotate_right_rounded),
-  (3, 'Rotate left', Icons.rotate_left_rounded),
-  (2, 'Upside down', Icons.flip_rounded),
+  (1, 'Rotate right', DanaviewIcons.rotateRight),
+  (3, 'Rotate left', DanaviewIcons.rotateLeft),
+  (2, 'Upside down', DanaviewIcons.rotateUpsideDown),
 ];
 
 /// Asks which way to turn the library photo [entry], then saves the rotated copy next to it (the
@@ -527,7 +529,7 @@ Future<void> rotateAndSaveCopy(BuildContext context, ProviderRead read, FileEntr
       RotatedCopyOutcome.notSaved => 'The rotated copy couldn’t be saved',
     },
     kind: ok ? DanaviewToastKind.success : DanaviewToastKind.error,
-    icon: ok ? Icons.rotate_90_degrees_cw_rounded : null,
+    icon: ok ? DanaviewIcons.rotateRight : null,
   );
 }
 

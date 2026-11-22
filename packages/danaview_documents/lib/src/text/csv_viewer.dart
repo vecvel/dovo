@@ -12,7 +12,6 @@ import 'package:danaview_library/danaview_library.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 // Icons only (rule 31 bans Material chrome widgets, not the icon font).
-import 'package:material_ui/material_ui.dart' show Icons;
 
 import '../card/document_format.dart';
 import '../card/document_out.dart';
@@ -149,7 +148,7 @@ class _CsvViewerState extends State<CsvViewer> {
             child: ClipRect(
               child: _failed
                   ? const DanaviewEmptyState(
-                      icon: Icons.error_outline_rounded,
+                      icon: DanaviewIcons.error,
                       iconColor: DanaviewColors.textSecondary,
                       title: 'Can\'t show this file',
                       message: 'Danaview couldn\'t read it.')
@@ -165,7 +164,7 @@ class _CsvViewerState extends State<CsvViewer> {
 
   Widget _grid(BuildContext context, CsvTable t) {
     if (t.columnCount == 0) {
-      return const DanaviewEmptyState(icon: Icons.grid_on_outlined, iconColor: DanaviewColors.textSecondary, title: 'This table is empty');
+      return const DanaviewEmptyState(icon: DanaviewIcons.excel, iconColor: DanaviewColors.textSecondary, title: 'This table is empty');
     }
     final scaler = MediaQuery.textScalerOf(context);
     const cellPad = DanaviewSpacing.md;

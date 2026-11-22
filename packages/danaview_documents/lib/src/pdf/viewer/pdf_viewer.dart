@@ -30,7 +30,6 @@ import 'package:danaview_pdf/danaview_pdf.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 // Icons only (rule 31 bans Material chrome widgets, not the icon font).
-import 'package:material_ui/material_ui.dart' show Icons;
 
 import '../../card/document_format.dart';
 import '../../card/document_out.dart';
@@ -394,7 +393,7 @@ class _PdfViewerState extends State<PdfViewer> {
       context,
       message,
       kind: error ? DanaviewToastKind.error : DanaviewToastKind.success,
-      icon: error ? Icons.error_outline_rounded : null,
+      icon: error ? DanaviewIcons.error : null,
     );
   }
 
@@ -560,7 +559,7 @@ class _PdfViewerState extends State<PdfViewer> {
       actions: [
         DanaviewIconButton(
           key: const ValueKey('pdf-annotate-undo'),
-          icon: Icons.undo_rounded,
+          icon: DanaviewIcons.undo,
           size: 44,
           semanticLabel: 'Undo',
           tooltip: 'Undo',
@@ -568,7 +567,7 @@ class _PdfViewerState extends State<PdfViewer> {
         ),
         DanaviewIconButton(
           key: const ValueKey('pdf-annotate-redo'),
-          icon: Icons.redo_rounded,
+          icon: DanaviewIcons.redo,
           size: 44,
           semanticLabel: 'Redo',
           tooltip: 'Redo',
@@ -761,7 +760,7 @@ class _PdfViewerState extends State<PdfViewer> {
       actions: [
         DanaviewIconButton(
           key: const ValueKey('pdf-sign-undo'),
-          icon: Icons.undo_rounded,
+          icon: DanaviewIcons.undo,
           size: 44,
           semanticLabel: 'Undo',
           tooltip: 'Undo',
@@ -769,7 +768,7 @@ class _PdfViewerState extends State<PdfViewer> {
         ),
         DanaviewIconButton(
           key: const ValueKey('pdf-sign-redo'),
-          icon: Icons.redo_rounded,
+          icon: DanaviewIcons.redo,
           size: 44,
           semanticLabel: 'Redo',
           tooltip: 'Redo',
@@ -820,7 +819,7 @@ class _PdfViewerState extends State<PdfViewer> {
       if (_canSign(tools) && _signInMenu(context)) ...[
         DanaviewMenuItem(
           label: 'Sign…',
-          icon: Icons.history_edu_rounded,
+          icon: DanaviewIcons.sign,
           enabled: open,
           onTap: () => unawaited(_startSign(tools!)),
         ),
@@ -829,7 +828,7 @@ class _PdfViewerState extends State<PdfViewer> {
       if (canMerge) ...[
         DanaviewMenuItem(
           label: 'Merge with…',
-          icon: Icons.merge_rounded,
+          icon: DanaviewIcons.merge,
           enabled: doc != null && !doc.locked,
           onTap: () => unawaited(_mergeWith(tools)),
         ),
@@ -838,11 +837,11 @@ class _PdfViewerState extends State<PdfViewer> {
       if (_caps.selection && doc != null && doc.allowsCopying)
         DanaviewMenuItem(
           label: 'Copy selected text',
-          icon: Icons.copy_rounded,
+          icon: DanaviewIcons.copy,
           enabled: open && (_state?.hasSelection ?? false),
           onTap: () => unawaited(_copy()),
         ),
-      DanaviewMenuItem(label: 'Fit width', icon: Icons.fit_screen_rounded, enabled: open, onTap: () => pdfIgnore(_view!.zoomToFit())),
+      DanaviewMenuItem(label: 'Fit width', icon: DanaviewIcons.fitPage, enabled: open, onTap: () => pdfIgnore(_view!.zoomToFit())),
       if (_caps.platformView) ...[
         const DanaviewMenuHeader('Layout'),
         for (final (m, label) in const [
@@ -856,7 +855,7 @@ class _PdfViewerState extends State<PdfViewer> {
         const DanaviewMenuDivider(),
         DanaviewMenuItem(
           label: 'Compress…',
-          icon: Icons.compress_rounded,
+          icon: DanaviewIcons.compress,
           enabled: doc != null && !doc.locked,
           onTap: () => unawaited(compress(_menuKey.currentContext ?? context, widget.file, password: _password)),
         ),
@@ -865,7 +864,7 @@ class _PdfViewerState extends State<PdfViewer> {
         const DanaviewMenuDivider(),
         DanaviewMenuItem(
           label: 'Open in another app',
-          icon: Icons.open_in_new_rounded,
+          icon: DanaviewIcons.openExternal,
           onTap: () => unawaited(openInAnotherApp(_menuKey.currentContext ?? context, port, widget.file)),
         ),
       ],
@@ -919,13 +918,13 @@ class _PdfViewerState extends State<PdfViewer> {
         subtitle: _subtitle(),
         onClose: widget.onClose == null ? null : () => unawaited(_close()),
         actions: [
-          if (_caps.search) _barButton(_Panel.search, Icons.search_rounded, 'Search in PDF', enabled: ready),
-          _barButton(_Panel.pages, Icons.grid_view_rounded, 'Pages', enabled: ready),
-          if (_caps.outline && (_outline?.isNotEmpty ?? false)) _barButton(_Panel.outline, Icons.toc_rounded, 'Contents', enabled: ready),
+          if (_caps.search) _barButton(_Panel.search, DanaviewIcons.search, 'Search in PDF', enabled: ready),
+          _barButton(_Panel.pages, DanaviewIcons.grid, 'Pages', enabled: ready),
+          if (_caps.outline && (_outline?.isNotEmpty ?? false)) _barButton(_Panel.outline, DanaviewIcons.contents, 'Contents', enabled: ready),
           if (organise)
             DanaviewIconButton(
               key: const ValueKey('pdf-viewer-organise'),
-              icon: Icons.dashboard_customize_outlined,
+              icon: DanaviewIcons.organise,
               size: 44,
               semanticLabel: 'Organise pages',
               tooltip: 'Organise pages',
@@ -934,7 +933,7 @@ class _PdfViewerState extends State<PdfViewer> {
           if (_canAnnotate(tools))
             DanaviewIconButton(
               key: const ValueKey('pdf-viewer-annotate'),
-              icon: Icons.edit_note_rounded,
+              icon: DanaviewIcons.annotate,
               size: 44,
               semanticLabel: 'Annotate',
               tooltip: 'Annotate',
@@ -943,7 +942,7 @@ class _PdfViewerState extends State<PdfViewer> {
           if (_canSign(tools) && !_signInMenu(context))
             DanaviewIconButton(
               key: const ValueKey('pdf-viewer-sign'),
-              icon: Icons.history_edu_rounded,
+              icon: DanaviewIcons.sign,
               size: 44,
               semanticLabel: 'Sign',
               tooltip: 'Sign',
@@ -957,7 +956,7 @@ class _PdfViewerState extends State<PdfViewer> {
     if (_failed) {
       final port = widget.fileOut;
       return DanaviewEmptyState(
-        icon: Icons.error_outline_rounded,
+        icon: DanaviewIcons.error,
         iconColor: DanaviewColors.textSecondary,
         title: 'Can\'t show this PDF',
         message: 'Danaview couldn\'t open it.',
@@ -966,7 +965,7 @@ class _PdfViewerState extends State<PdfViewer> {
             Builder(
               builder: (context) => DanaviewButton.tonal(
                 label: 'Open in another app',
-                icon: Icons.open_in_new_rounded,
+                icon: DanaviewIcons.openExternal,
                 semanticLabel: 'Open in another app',
                 onPressed: () => openInAnotherApp(context, port, widget.file),
               ),
@@ -977,7 +976,7 @@ class _PdfViewerState extends State<PdfViewer> {
     if (doc == null) return const DocumentLoading();
     if (_needsPassword) {
       return DanaviewEmptyState(
-        icon: Icons.lock_outline_rounded,
+        icon: DanaviewIcons.lock,
         iconColor: DanaviewColors.textSecondary,
         title: 'This PDF is protected',
         message: 'Enter its password to open it.',

@@ -14,7 +14,6 @@ import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/widgets.dart';
 // Icons only (rule 31 bans Material chrome widgets, not the icon font).
-import 'package:material_ui/material_ui.dart' show Icons;
 
 import '../../card/viewer_bar.dart';
 import '../viewer/pdf_password_sheet.dart';
@@ -139,11 +138,11 @@ class _PdfMergeScreenState extends State<PdfMergeScreen> {
       if (mounted) DanaviewToast.show(context, 'Saved as ${saved.displayName}', kind: DanaviewToastKind.success);
       widget.onClose?.call(saved);
     } on PdfException catch (e) {
-      if (mounted) DanaviewToast.show(context, pdfToolErrorMessage(e), kind: DanaviewToastKind.error, icon: Icons.error_outline_rounded);
+      if (mounted) DanaviewToast.show(context, pdfToolErrorMessage(e), kind: DanaviewToastKind.error, icon: DanaviewIcons.error);
     } on Object {
       if (mounted) {
         DanaviewToast.show(context, 'The result couldn’t be saved. Try again.',
-            kind: DanaviewToastKind.error, icon: Icons.error_outline_rounded);
+            kind: DanaviewToastKind.error, icon: DanaviewIcons.error);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -164,7 +163,7 @@ class _PdfMergeScreenState extends State<PdfMergeScreen> {
           child: ClipRect(
             child: count == 0
                 ? const DanaviewEmptyState(
-                    icon: Icons.picture_as_pdf_outlined,
+                    icon: DanaviewIcons.pdf,
                     iconColor: DanaviewColors.textSecondary,
                     title: 'Nothing to merge',
                     message: 'Add PDFs or photos to merge them into one PDF.',
@@ -202,14 +201,14 @@ class _PdfMergeScreenState extends State<PdfMergeScreen> {
                       DanaviewButton.secondary(
                         key: const ValueKey('pdf-merge-add'),
                         label: 'Add files',
-                        icon: Icons.add_rounded,
+                        icon: DanaviewIcons.add,
                         semanticLabel: 'Add files',
                         onPressed: _busy ? null : () => unawaited(_add()),
                       ),
                     DanaviewButton.primary(
                       key: const ValueKey('pdf-merge-go'),
                       label: 'Merge',
-                      icon: Icons.merge_rounded,
+                      icon: DanaviewIcons.merge,
                       semanticLabel: 'Merge',
                       onPressed: !_busy && count >= 2 ? () => unawaited(_merge()) : null,
                     ),
@@ -268,7 +267,7 @@ class _MergeRow extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: DanaviewSpacing.md, vertical: DanaviewSpacing.sm),
                       child: Row(
                         children: [
-                          DanaviewIconTile(item.isImage ? Icons.image_outlined : Icons.picture_as_pdf_outlined),
+                          DanaviewIconTile(item.isImage ? DanaviewIcons.photo : DanaviewIcons.pdf),
                           const SizedBox(width: DanaviewSpacing.md),
                           Expanded(
                             child: Column(
@@ -293,7 +292,7 @@ class _MergeRow extends StatelessWidget {
               ),
             ),
             DanaviewIconButton(
-              icon: Icons.close_rounded,
+              icon: DanaviewIcons.close,
               size: 44,
               iconSize: 18,
               semanticLabel: 'Remove ${item.displayName}',
@@ -307,7 +306,7 @@ class _MergeRow extends StatelessWidget {
                 child: SizedBox(
                   width: 44,
                   height: 44,
-                  child: Icon(Icons.drag_indicator_rounded, size: 20, color: DanaviewColors.textSecondary),
+                  child: DanaviewIcon(DanaviewIcons.dragHandle, size: 20, color: DanaviewColors.textSecondary),
                 ),
               ),
             ),

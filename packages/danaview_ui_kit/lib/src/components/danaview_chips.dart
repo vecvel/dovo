@@ -8,6 +8,7 @@ import '../theme/danaview_theme.dart';
 import '../theme/danaview_tokens.dart';
 import 'danaview_menu.dart';
 import 'danaview_pressable.dart';
+import '../icons/danaview_icon.dart';
 
 /// The §8 pill look shared by [DanaviewChoiceChip] and [DanaviewTabPill]: a capsule; selected is
 /// the [DanaviewColors.primary] fill with a 12 % hairline and an 18 % top highlight and a white
@@ -53,7 +54,7 @@ Widget _pill(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (icon != null) ...[
-              Icon(icon, size: fontSize + 2, color: fg),
+              DanaviewIcon(icon, size: fontSize + 2, color: fg),
               const SizedBox(width: 6),
             ],
             Flexible(
@@ -330,7 +331,7 @@ class _Segment<T> extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (showIcon && option.icon != null) ...[
-                Icon(option.icon, size: 15, color: foreground),
+                DanaviewIcon(option.icon, size: 15, color: foreground),
                 const SizedBox(width: 6),
               ],
               Flexible(

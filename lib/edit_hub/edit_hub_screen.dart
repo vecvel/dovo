@@ -182,7 +182,7 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
             ? const Center(
                 child: DanaviewEmptyState(
                   key: ValueKey('edit-hub-empty'),
-                  icon: Icons.edit_rounded,
+                  icon: DanaviewIcons.edit,
                   iconColor: DanaviewColors.textSecondary,
                   title: 'Nothing to edit yet',
                   message: 'Import photos or PDFs into Danaview to edit them here.',
@@ -406,7 +406,7 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
   Widget _recentRow(BuildContext context, EditHubRecent item, DateTime now, {Key? key}) => switch (item) {
         EditHubRecentProject(:final project) => DanaviewListTile(
             key: key ?? item.key,
-            leading: const DanaviewIconTile(Icons.movie_edit),
+            leading: const DanaviewIconTile(DanaviewIcons.project),
             title: project.name,
             subtitle: 'Video project · ${homeProjectEditedLabel(project.updatedAt, now)}',
             showChevron: true,
@@ -416,7 +416,7 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
           ),
         EditHubRecentFile(:final entry, :final kind) => DanaviewListTile(
             key: key ?? item.key,
-            leading: const DanaviewIconTile(Icons.picture_as_pdf_outlined),
+            leading: const DanaviewIconTile(DanaviewIcons.pdf),
             title: entry.displayName,
             subtitle: '$kind · ${homeProjectEditedLabel(entry.addedAt, now).replaceFirst('Edited', 'Saved')}',
             showChevron: true,

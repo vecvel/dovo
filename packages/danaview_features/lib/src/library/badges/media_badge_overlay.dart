@@ -136,7 +136,7 @@ class MediaBadgePill extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
           child: kind == MediaBadgeKind.live
               ? Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.motion_photos_on_outlined, size: 11, color: mediaBadgeForeground),
+                  const DanaviewIcon(DanaviewIcons.livePhoto, size: 11, color: mediaBadgeForeground),
                   const SizedBox(width: 3),
                   Flexible(child: text),
                 ])

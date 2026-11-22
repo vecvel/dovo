@@ -8,7 +8,6 @@ import 'dart:async';
 import 'dart:io' show Directory, FileSystemEntity, FileSystemEntityType, Platform;
 
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_domain/danaview_domain.dart';
 import 'package:danaview_library/danaview_library.dart';
@@ -178,7 +177,7 @@ DanaviewMenuItem? saveToDanaviewFolderMenuItem(BuildContext context, WidgetRef r
   if (!canSaveToDanaviewFolder(ref)) return null;
   return DanaviewMenuItem(
     label: 'Save to Danaview folder',
-    icon: Icons.drive_folder_upload_outlined,
+    icon: DanaviewIcons.import,
     onTap: () {
       beforeSave?.call();
       unawaited(saveToDanaviewFolder(context, ref, target: target));
