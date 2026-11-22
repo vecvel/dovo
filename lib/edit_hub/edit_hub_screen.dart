@@ -111,15 +111,24 @@ class EditHubScreen extends ConsumerWidget {
             : LayoutBuilder(
                 builder: (context, constraints) {
                   final insets = DanaviewSpacing.pageInsets(constraints.maxWidth);
+                  // The first section starts 16 pt under the title bar, as every tab root's content does.
+                  var first = true;
+                  bool takeFirst() {
+                    final f = first;
+                    first = false;
+                    return f;
+                  }
+
                   return ListView(
                     key: const PageStorageKey('edit-hub-list'),
-                    padding: insets.copyWith(top: 0, bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl),
+                    padding: insets.copyWith(top: DanaviewSpacing.lg, bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl),
                     children: [
                       if (showVideo)
                         _Section(
                           key: EditHubKeys.video,
                           header: DanaviewSectionHeader.large(
                             'Video',
+                            padding: _headerPadding(takeFirst()),
                             action: onSeeAllProjects == null
                                 ? null
                                 : DanaviewButton.text(
@@ -150,7 +159,7 @@ class EditHubScreen extends ConsumerWidget {
                       if (photoTools.isNotEmpty)
                         _Section(
                           key: EditHubKeys.photo,
-                          header: const DanaviewSectionHeader.large('Photo'),
+                          header: DanaviewSectionHeader.large('Photo', padding: _headerPadding(takeFirst())),
                           children: [
                             EditHubActionGrid(
                               children: [
@@ -168,7 +177,7 @@ class EditHubScreen extends ConsumerWidget {
                       if (documentTools.isNotEmpty)
                         _Section(
                           key: EditHubKeys.document,
-                          header: const DanaviewSectionHeader.large('Document'),
+                          header: DanaviewSectionHeader.large('Document', padding: _headerPadding(takeFirst())),
                           children: [
                             EditHubActionGrid(
                               children: [
@@ -186,7 +195,7 @@ class EditHubScreen extends ConsumerWidget {
                       if (recent.isNotEmpty)
                         _Section(
                           key: EditHubKeys.recent,
-                          header: const DanaviewSectionHeader.large('Recent'),
+                          header: DanaviewSectionHeader.large('Recent', padding: _headerPadding(takeFirst())),
                           children: [
                             DanaviewGroupedList(
                               children: [
@@ -225,6 +234,8 @@ class EditHubScreen extends ConsumerWidget {
     );
   }
 }
+
+EdgeInsets _headerPadding(bool first) => EdgeInsets.fromLTRB(0, first ? 0 : DanaviewSpacing.xl, 0, DanaviewSpacing.sm);
 
 class _Section extends StatelessWidget {
   const _Section({super.key, required this.header, required this.children});
