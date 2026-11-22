@@ -14,7 +14,7 @@ import 'package:danaview_domain/danaview_domain.dart';
 import 'package:danaview_features/danaview_features.dart' show HomeMediaCard;
 import 'package:danaview_features/src/library/library_widgets.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
-import 'package:flutter/material.dart' hide RepeatMode;
+import 'package:material_ui/material_ui.dart' hide RepeatMode;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../library_test_utils.dart';

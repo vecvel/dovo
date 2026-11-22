@@ -5,7 +5,7 @@
 // had as tabs (menus, keyboard, semantics, keys).
 
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 
 import '../library_widgets.dart';

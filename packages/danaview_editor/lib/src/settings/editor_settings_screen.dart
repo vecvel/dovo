@@ -8,7 +8,7 @@
 // value is an `editor.` preference written through `EditorPrefs` the moment it changes. Reached
 // from Settings › Video editor (`/settings/editor`, INT-02); navigation comes from the router.
 
-import 'package:flutter/material.dart' show Icons, Scaffold;
+import 'package:material_ui/material_ui.dart' show Icons, Scaffold;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_features/chrome.dart';

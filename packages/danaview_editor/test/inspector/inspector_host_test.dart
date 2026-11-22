@@ -4,7 +4,7 @@
 // mapping, dock in compactPortrait and side pane elsewhere, re-targeting on selection change,
 // header back/done/reset/keyframe-all, and the surface matrix.
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/editor/contracts/contracts.dart';

@@ -14,7 +14,7 @@
 import 'package:danaview_features/danaview_features.dart';
 import 'package:danaview_features/src/library/home/home_tab_strip.dart';
 import 'package:danaview_features/src/library/library_widgets.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../library_test_utils.dart';

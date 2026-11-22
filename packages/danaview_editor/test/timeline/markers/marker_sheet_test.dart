@@ -4,7 +4,7 @@
 // add), the editor (name, colour, note staged and committed as one entry by Done, back and
 // dismissal; delete; go to), semantics, and the no-overflow matrix with long content.
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/widgets.dart';

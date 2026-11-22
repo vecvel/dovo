@@ -132,7 +132,7 @@ void main() {
         if (!allowed.hasMatch(line)) {
           bad.add('${f.path}: $line');
         }
-        if (line.contains('package:flutter/material.dart') || line.contains('package:flutter/cupertino.dart')) {
+        if (const ['package:flutter/material.dart', 'package:flutter/cupertino.dart', 'package:material_ui/', 'package:cupertino_ui/'].any(line.contains)) {
           bad.add('Material/Cupertino chrome: ${f.path}: $line');
         }
         if (line.contains("'dart:io'") || line.contains('"dart:io"')) {

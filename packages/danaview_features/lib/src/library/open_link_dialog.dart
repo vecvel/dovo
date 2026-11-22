@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:danaview_domain/danaview_domain.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';

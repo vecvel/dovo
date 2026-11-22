@@ -4,7 +4,7 @@
 // (one history entry each, undo restores), the header column follows the snapshot, tapping a header
 // selects the lane and opens its menu, and the lane height mode resizes the headers.
 
-import 'package:flutter/material.dart' show Material;
+import 'package:material_ui/material_ui.dart' show Material;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/app/strings/track_strings.dart';

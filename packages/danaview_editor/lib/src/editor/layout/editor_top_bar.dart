@@ -11,7 +11,7 @@
 // * Ladder step 4: the transport widget replaces the title (play/pause and compact time).
 // Width at 280: close 44 + undo 44 + redo 44 + export 44 + paddings 16 = 192, the title keeps 88.
 
-import 'package:flutter/material.dart' show Icons, Theme;
+import 'package:material_ui/material_ui.dart' show Icons, Theme;
 import 'package:flutter/widgets.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 

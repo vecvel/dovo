@@ -6,7 +6,7 @@
 // context tools (text tabs, subtitle sections, transition settings) and the explanations of tiles
 // that are not actions.
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
 import '../contracts/contracts.dart';

@@ -21,7 +21,7 @@ import 'package:danaview_features/src/library/search/library_search_field.dart';
 import 'package:danaview_features/src/library/tabs/all_tab.dart';
 import 'package:danaview_features/src/library/tabs/videos_tab.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

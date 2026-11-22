@@ -16,7 +16,7 @@ import 'package:danaview_features/src/library/folders/folder_actions.dart';
 import 'package:danaview_features/src/library/folders/folder_widgets.dart';
 import 'package:danaview_features/src/library/tabs/folders_tab.dart';
 import 'package:danaview_library/danaview_library.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../library_test_utils.dart';

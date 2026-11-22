@@ -6,7 +6,7 @@
 // overflows and the owner UI rules hold. Plus the splitter (persisted per kind, reset, semantics),
 // the opening and unavailable states and the rebuild contract (ux.md §16.6).
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';

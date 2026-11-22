@@ -2,7 +2,7 @@
 // tile, track-header toggle and filter look tile paint the same on hover and press as idle; the
 // active tool keeps its fill and the selected look its ring.
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/editor/timeline/track_headers.dart';

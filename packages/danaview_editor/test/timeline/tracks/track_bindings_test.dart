@@ -4,7 +4,7 @@
 // height (Compact, Normal, Large), both are disabled when the project can't be edited, and the file
 // merges with the other binding files without a duplicate id.
 
-import 'package:flutter/material.dart' show Material;
+import 'package:material_ui/material_ui.dart' show Material;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/app/strings/track_strings.dart';

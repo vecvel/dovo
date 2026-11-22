@@ -1386,6 +1386,8 @@ void _forbidWidgetCode(PackageView pkg, void Function(String location, String me
     'package:flutter/widgets.dart',
     'package:flutter/material.dart',
     'package:flutter/cupertino.dart',
+    'package:material_ui/material_ui.dart',
+    'package:cupertino_ui/cupertino_ui.dart',
   };
   final widgetClass = RegExp(
     r'\b(?:extends|with|implements)\s+(?:StatelessWidget|StatefulWidget|InheritedWidget|RenderObjectWidget|State\s*<)',

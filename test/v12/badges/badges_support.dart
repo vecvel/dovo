@@ -6,7 +6,7 @@
 import 'package:danaview_features/src/library/badges/media_badge_overlay.dart';
 import 'package:danaview_features/src/library/badges/media_badges.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The light frame (worst case for white text).
 const Color lightThumb = Color(0xFFFFFFFF);

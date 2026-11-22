@@ -5,7 +5,7 @@
 // EditorController over FakeEditorEngine and a FakeTranscriptionService (AI-08); a host that records
 // the wakelock and the privacy link and reports `en-US` as the device locale.
 
-import 'package:flutter/material.dart' show Scaffold;
+import 'package:material_ui/material_ui.dart' show Scaffold;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

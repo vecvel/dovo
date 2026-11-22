@@ -4,7 +4,7 @@
 // (rows in every state, long names, the confirm list of Relink several) and the read-only banner:
 // no overflow, Figtree only, round buttons only for single icons, and the actions reachable.
 
-import 'package:flutter/material.dart' show Scaffold;
+import 'package:material_ui/material_ui.dart' show Scaffold;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/editor/editor_scope.dart';

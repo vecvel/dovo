@@ -7,7 +7,7 @@
 // the top-bar buttons keep their hover tooltips.
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';

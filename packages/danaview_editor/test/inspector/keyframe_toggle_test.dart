@@ -3,7 +3,7 @@
 // KeyframeToggle (ux.md §9.4): the three states, notification only on change, the ‹ › jumps, and
 // the connected toggle adding and removing keys at the playhead through the editor.
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/editor/inspector/keyframe_toggle.dart';

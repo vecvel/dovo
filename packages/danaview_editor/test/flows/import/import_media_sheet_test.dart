@@ -5,7 +5,7 @@
 // free-space refusal (nothing copied) and retry, unsupported files with platform copy, the
 // iOS-only Photos hint, back while importing cancels, a failing job, and the surface matrix.
 
-import 'package:flutter/material.dart' show Icons, Scaffold;
+import 'package:material_ui/material_ui.dart' show Icons, Scaffold;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/editor/flows/import_media_sheet.dart';
