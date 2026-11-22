@@ -1,8 +1,8 @@
 // OWNER: UX-23
 //
 // Colour sampling with a magnifier (ux.md §7.5). The eyedropper is started by a caller (the chroma
-// key panel, a colour field's eyedropper button) through `PreviewToolController.pickColor` /
-// `pickPreviewColor`; this overlay covers the preview while it runs:
+// key panel, a colour field's eyedropper button) through `PreviewToolController.pickColor`; this
+// overlay covers the preview while it runs:
 //
 // * A reticle follows the finger with a 40 px swatch of the sampled colour beside it (above the
 //   finger, below it near the top of the view), so the finger never hides the colour.
