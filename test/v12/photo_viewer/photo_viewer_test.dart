@@ -3,8 +3,7 @@
 // BUILD_PLAN HOM-11, widget half: the fullscreen photo viewer over a real library store and a fake
 // system library — opening at the tapped photo, swiping and arrow keys between items, double-tap
 // and pinch zoom (page swipes paused while zoomed), a single tap toggling the chrome, Escape and
-// Close; the toolbar: Edit calls `onEditPhoto` (from the Home's HomeCallbacksScope) and is hidden
-// with a null callback and on desktop, Favourite stars in library.db, Delete moves to Recently
+// Close; the toolbar: Edit stays hidden until S8 (Rotate takes its place), Favourite stars in library.db, Delete moves to Recently
 // deleted after the confirmation (and closes on the last photo), File info opens the EXIF sheet,
 // Share calls its hook; the Live Photo indicator; Recents recorded; and the layout matrix 280–1280
 // px × text scale 0.85–1.35 with ≥ 44 px targets, semantics labels and computed bar contrast
@@ -233,43 +232,28 @@ void main() {
     await env.dispose();
   });
 
-  testWidgets('Edit calls onEditPhoto with the photo; hidden with a null callback and on desktop', (tester) async {
+  testWidgets('Edit stays hidden until S8, even with onEditPhoto on an editor platform', (tester) async {
     useSurface(tester, librarySurfaces[2]);
     final env = await LibraryTestEnv.create();
     final lib = await ViewerLib.open(tester);
     final photos = await _seed(tester, lib);
     final edited = <PhotoMediaItem>[];
     final callbacks = HomeCallbacks(onEditPhoto: edited.add);
-    await tester.pumpWidget(_app(env, _launcher(photos, callbacks: callbacks), store: lib.store));
-    await _open(tester, 2);
-    expect(find.byKey(const ValueKey('photo-viewer-edit')), findsOneWidget);
-    expect(find.bySemanticsLabel('Edit'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('photo-viewer-edit')));
-    await tester.pumpAndSettle();
-    expect(edited.single.id, photos[2].id);
-    expect(edited.single.name, 'three.dng');
-    expect(edited.single.isRaw, isTrue);
-    expect(edited.single.uri, photos[2].thumbSource);
-
-    // No callback: no Edit.
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpWidget(_app(env, _launcher(photos), store: lib.store));
-    await _open(tester, 0);
-    expect(find.byKey(const ValueKey('photo-viewer-edit')), findsNothing);
-    expect(find.byKey(const ValueKey('photo-viewer-info')), findsOneWidget);
-
-    // Desktop (the editor doesn't run there in 1.2.0): no Edit even with the callback.
-    for (final platform in [TargetPlatform.macOS, TargetPlatform.windows, TargetPlatform.linux]) {
+    for (final platform in [TargetPlatform.iOS, TargetPlatform.android, TargetPlatform.macOS]) {
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(_app(env, _launcher(photos, callbacks: callbacks), store: lib.store, platform: platform));
-      await _open(tester, 0);
+      await _open(tester, 2);
       expect(find.byKey(const ValueKey('photo-viewer-edit')), findsNothing, reason: platform.name);
+      expect(find.byKey(const ValueKey('photo-viewer-rotate')), findsOneWidget, reason: platform.name);
     }
-    // Android shows it.
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpWidget(_app(env, _launcher(photos, callbacks: callbacks), store: lib.store, platform: TargetPlatform.android));
-    await _open(tester, 0);
-    expect(find.byKey(const ValueKey('photo-viewer-edit')), findsOneWidget);
+    expect(edited, isEmpty);
+    // The hand-off itself still builds the editor's item (used again once Edit returns).
+    final entry = resolvePhotoViewerEntry(photos[2], store: lib.store);
+    final item = entry.toPhotoMediaItem(store: lib.store);
+    expect(item.id, photos[2].id);
+    expect(item.name, 'three.dng');
+    expect(item.isRaw, isTrue);
+    expect(item.uri, photos[2].thumbSource);
 
     await tester.pumpWidget(const SizedBox());
     await lib.close(tester);
@@ -443,7 +427,7 @@ void main() {
         await tester.pumpWidget(_app(env, _launcher(photos, callbacks: callbacks), store: lib.store, hooks: hooks, textScale: scale));
         await _open(tester, 0);
         expect(tester.takeException(), isNull, reason: '$surface');
-        for (final key in ['close', 'share', 'favourite', 'edit', 'info', 'delete']) {
+        for (final key in ['close', 'share', 'favourite', 'info', 'rotate', 'delete', 'slideshow', 'more']) {
           final f = find.byKey(ValueKey('photo-viewer-$key'));
           expect(f, findsOneWidget, reason: '$key $surface');
           final box = tester.getSize(f);
@@ -452,7 +436,7 @@ void main() {
           final rect = tester.getRect(f);
           expect(rect.left >= 0 && rect.right <= size.width + 0.5, isTrue, reason: '$key on screen $surface');
         }
-        for (final label in ['Close', 'Share', 'Add to Favourites', 'Edit', 'File info', 'Delete', 'Live Photo']) {
+        for (final label in ['Close', 'Share', 'Add to Favourites', 'File info', 'Rotate', 'Delete', 'Live Photo', 'Slideshow']) {
           expect(find.bySemanticsLabel(label), findsOneWidget, reason: '$label $surface');
         }
         expect(find.bySemanticsLabel(RegExp(r'^Photo A very long photo name.*, 1 of 2$')), findsOneWidget);
@@ -494,9 +478,11 @@ void main() {
     await tester.pumpWidget(_app(env, _launcher([desktopPhoto('/nowhere/beach.jpg')]), platform: TargetPlatform.macOS));
     await _open(tester, 0);
     expect(_position(tester), '1 of 1');
-    // Desktop photos: only File info (no star, no delete, no edit).
+    // Desktop photos: only File info and the view-only Rotate (no star, no delete, no edit), and
+    // no slideshow or ⋯ menu for a lone photo outside the library.
     expect(find.byKey(const ValueKey('photo-viewer-info')), findsOneWidget);
-    for (final key in ['favourite', 'delete', 'edit', 'share']) {
+    expect(find.byKey(const ValueKey('photo-viewer-rotate')), findsOneWidget);
+    for (final key in ['favourite', 'delete', 'edit', 'share', 'slideshow', 'more']) {
       expect(find.byKey(ValueKey('photo-viewer-$key')), findsNothing, reason: key);
     }
     await tester.pumpWidget(const SizedBox());

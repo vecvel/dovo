@@ -1,15 +1,19 @@
 // OWNER: HOM-11
 //
 // The photo viewer's toolbar (ARCH v1.2 V2-106, §3, rule 23; BUILD_PLAN HOM-11): Share, Favourite,
-// Edit, File info and Delete. Every action a photo can't take is hidden, not disabled (§3):
+// File info, Rotate and Delete (Edit returns with S8). Every action a photo can't take is hidden,
+// not disabled (§3):
 //
 // * Share goes through [PhotoViewerHooks.share], which HOM-22 (system share sheet, temporary
 //   read-only copy) supplies at the app root; without it the button is hidden.
 // * Favourite stars Danaview photos in library.db (HOM-19's organiser); system and desktop photos
 //   have no Danaview star, so the button is hidden for them.
-// * Edit calls `HomeCallbacks.onEditPhoto` (Still Photo Mode, wired by INT-105); it is shown only
-//   when that callback is set and the platform runs the editor (iOS and Android in 1.2.0).
+// * Edit calls `HomeCallbacks.onEditPhoto` (Still Photo Mode, wired by INT-105); it is hidden until
+//   S8 ([photoViewerEditEnabled]), then shown only when that callback is set and the platform runs
+//   the editor (iOS and Android).
 // * File info opens the info sheet (EXIF and file facts).
+// * Rotate turns the photo a quarter clockwise on screen; the top bar's ⋯ menu then offers "Save
+//   rotated copy" (a new file; the original never changes).
 // * Delete moves a Danaview photo to Recently deleted after a confirmation that names the
 //   projects using it (V2-08); a system photo is deleted only through
 //   [PhotoViewerHooks.deleteSystemPhoto] (the platform's own confirmation), otherwise hidden.
@@ -56,9 +60,15 @@ enum PhotoViewerAction {
   /// The info sheet.
   info,
 
+  /// Turn the photo 90° on screen.
+  rotate,
+
   /// Move to Recently deleted.
   delete,
 }
+
+/// Whether the toolbar offers Edit (Still Photo Mode). Off until S8 brings the photo editor.
+const bool photoViewerEditEnabled = false;
 
 /// The actions the toolbar shows for [entry].
 ///
@@ -75,8 +85,9 @@ List<PhotoViewerAction> photoViewerActionsFor({
   return [
     if (hooks.share != null) PhotoViewerAction.share,
     if (danaview && libraryWritable) PhotoViewerAction.favourite,
-    if (hasEditCallback && homeEditorPlatform(platform)) PhotoViewerAction.edit,
+    if (photoViewerEditEnabled && hasEditCallback && homeEditorPlatform(platform)) PhotoViewerAction.edit,
     PhotoViewerAction.info,
+    PhotoViewerAction.rotate,
     if ((danaview && libraryWritable) || (entry.item.origin == PhotoOrigin.system && hooks.deleteSystemPhoto != null))
       PhotoViewerAction.delete,
   ];
