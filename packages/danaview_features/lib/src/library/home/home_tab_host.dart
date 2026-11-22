@@ -15,6 +15,12 @@ import 'package:material_ui/material_ui.dart';
 import '../library_widgets.dart';
 import 'home_tabs.dart';
 
+/// The distance from the tab strip's bottom edge (its hairline) to the first content of every
+/// page of the host: Home, Videos, Photos, Documents and "Show: All", and of the "See all"
+/// screens below their top bar. Pages put it in their own scroll padding (so content still scrolls
+/// up to the hairline), and their first section adds nothing on top ([LibraryLeadingSection]).
+const double homeTabTopInset = DanaviewSpacing.lg;
+
 /// The key of the page of [tab] in the host.
 ValueKey<String> homeTabPageKey(HomeTab tab) => ValueKey('home-tab-page-${tab.name}');
 

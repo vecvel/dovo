@@ -465,12 +465,26 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
 
   /// The Home sections below the top bar (§10.3). With [slots] (DANAVIEW_FILES_HOME on) the Files
   /// Home rows join them; the 1.1 sections are the same widgets either way.
-  List<Widget> _overviewSections(LibraryState state, {required double width, HomeTabSlots? slots, bool filesContent = false}) {
+  ///
+  /// With [nowPlaying] given (the Files Home's `Home` tab, whether the Now Playing card shows), the
+  /// top spacing of the first content is trimmed ([_LeadingSpaceTrim]): the page's
+  /// [homeTabTopInset] alone places it.
+  List<Widget> _overviewSections(
+    LibraryState state, {
+    required double width,
+    HomeTabSlots? slots,
+    bool filesContent = false,
+    bool? nowPlaying,
+  }) {
+    final leading = nowPlaying != null;
+    final errorLeads = leading && !nowPlaying;
+    const card = DanaviewSpacing.lg;
+    Widget trimmed(bool trim, double amount, Widget child) => trim ? _LeadingSpaceTrim(amount: amount, child: child) : child;
     return [
-      _NowPlayingCard(onOpen: widget.onOpenPlayer),
+      trimmed(nowPlaying ?? false, card, _NowPlayingCard(onOpen: widget.onOpenPlayer)),
       if (state.error != null)
-        Padding(
-          padding: const EdgeInsets.only(top: DanaviewSpacing.lg),
+        trimmed(errorLeads, card, Padding(
+          padding: const EdgeInsets.only(top: card),
           child: DanaviewInlineEmpty(
             icon: Icons.error_outline_rounded,
             iconColor: DanaviewColors.error,
@@ -483,8 +497,15 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
               onPressed: () => _library.refresh(),
             ),
           ),
+        )),
+      if (state.hasLoaded)
+        _overviewLayout(
+          state,
+          width: width,
+          slots: slots,
+          filesContent: filesContent,
+          leading: errorLeads && state.error == null,
         ),
-      if (state.hasLoaded) _overviewLayout(state, width: width, slots: slots, filesContent: filesContent),
     ];
   }
 
@@ -499,7 +520,16 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
   /// The one empty state shows only when every content type is empty: the 1.1 history, playlists
   /// and folders and, with the Files Home ([filesContent], see [homeHasFilesContentProvider]),
   /// its videos, photos, documents, Danaview folders and projects.
-  Widget _overviewLayout(LibraryState state, {required double width, HomeTabSlots? slots, bool filesContent = false}) {
+  ///
+  /// With [leading] the layout is the page's first content: the top spacing of its first shown
+  /// section is trimmed ([_LeadingSpaceTrim]), so the page's [homeTabTopInset] places it.
+  Widget _overviewLayout(
+    LibraryState state, {
+    required double width,
+    HomeTabSlots? slots,
+    bool filesContent = false,
+    bool leading = false,
+  }) {
     final empty = state.recent.isEmpty && state.playlists.isEmpty && state.roots.isEmpty && !filesContent;
     final media = <Widget>[
       if (empty) _HomeEmptyState(actions: _quickActions),
@@ -522,6 +552,13 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
         if (_folderSection(state.roots, hideEmpty: true, seeAll: true) case final folders?) folders,
       ],
     ];
+    final layout = _overviewColumns(media, lists, width: width);
+    // Every Home section (and the empty state) opens with DanaviewSpacing.xl above its header.
+    return leading ? _LeadingSpaceTrim(amount: DanaviewSpacing.xl, child: layout) : layout;
+  }
+
+  /// [media] and [lists] in one column, the lists 2-up, or two columns (see [_overviewLayout]).
+  Widget _overviewColumns(List<Widget> media, List<Widget> lists, {required double width}) {
     Widget column(List<Widget> children) => Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -645,7 +682,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
           builder: (context, constraints) => HomeProjectsPane(
             onOpenProjects: widget.callbacks.onOpenProjects!,
             padding: danaviewLibraryInsets(constraints.maxWidth).copyWith(
-              top: DanaviewSpacing.lg,
+              top: homeTabTopInset,
               bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl,
             ),
           ),
@@ -657,7 +694,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
       builder: (context, constraints) {
         final insets = danaviewLibraryInsets(constraints.maxWidth);
         final padding = insets.copyWith(
-          top: destination == HomeDestination.playlists ? DanaviewSpacing.lg : DanaviewSpacing.xs,
+          top: homeTabTopInset,
           bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl,
         );
         // The screen reads the latest library state itself (it lives on its own route).
@@ -668,7 +705,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
                 ? const <Widget>[]
                 : switch (destination) {
                     HomeDestination.playlists => [_playlistScreenSection(state.playlists)],
-                    _ => [_folderSection(state.roots)!],
+                    _ => [_LeadingSpaceTrim(amount: DanaviewSpacing.xl, child: _folderSection(state.roots)!)],
                   };
             return CustomScrollView(
               key: PageStorageKey('home-screen-scroll-${destination.name}'),
@@ -803,7 +840,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
       builder: (context, constraints) => HomeEmptyTabPane(
         tab: null,
         padding: danaviewLibraryInsets(constraints.maxWidth).copyWith(
-          top: DanaviewSpacing.xs,
+          top: homeTabTopInset,
           bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl,
         ),
       ),
@@ -826,7 +863,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
       builder: (context, constraints) {
         final insets = danaviewLibraryInsets(constraints.maxWidth);
         final padding = insets.copyWith(
-          top: DanaviewSpacing.xs,
+          top: homeTabTopInset,
           bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl,
         );
         if (tab != HomeTab.home) return HomeEmptyTabPane(tab: tab, padding: padding);
@@ -840,6 +877,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
               width: width,
               slots: widget.tabSlots,
               filesContent: ref.watch(homeHasFilesContentProvider),
+              nowPlaying: ref.watch(queueControllerProvider.select((q) => q.currentItem != null)),
             );
             return CustomScrollView(
               key: PageStorageKey('home-tab-scroll-${tab.name}'),
@@ -1385,4 +1423,80 @@ class _QuickActions extends StatelessWidget {
       },
     );
   }
+}
+
+/// Drops the top spacing [amount] of a page's first content, so the page's own top padding
+/// ([homeTabTopInset]) alone places it: the child is laid out as is and drawn [amount] higher, and
+/// its height shrinks by as much. Wrapped around the Home's sections, whichever section shows
+/// first is the one trimmed (hidden sections take no space). The child keeps its own pixels: this
+/// is a repaint boundary whose paint bounds include the trimmed band, so a section still captures
+/// exactly as it does elsewhere.
+class _LeadingSpaceTrim extends SingleChildRenderObjectWidget {
+  const _LeadingSpaceTrim({required this.amount, required super.child});
+
+  final double amount;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderLeadingSpaceTrim(amount);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderLeadingSpaceTrim renderObject) => renderObject.amount = amount;
+}
+
+class _RenderLeadingSpaceTrim extends RenderProxyBox {
+  _RenderLeadingSpaceTrim(this._amount);
+
+  double _amount;
+  set amount(double value) {
+    if (value == _amount) return;
+    _amount = value;
+    markNeedsLayout();
+  }
+
+  Offset get _shift => Offset(0, -_amount);
+
+  double _trimmed(double height) => height - _amount < 0 ? 0 : height - _amount;
+
+  @override
+  bool get isRepaintBoundary => true;
+
+  @override
+  void performLayout() {
+    final child = this.child;
+    if (child == null) {
+      size = constraints.smallest;
+      return;
+    }
+    child.layout(constraints.loosen().copyWith(minWidth: constraints.minWidth, maxHeight: double.infinity),
+        parentUsesSize: true);
+    size = constraints.constrain(Size(child.size.width, _trimmed(child.size.height)));
+  }
+
+  @override
+  Rect get paintBounds => Rect.fromLTWH(0, -_amount, size.width, size.height + _amount);
+
+  @override
+  double computeMinIntrinsicHeight(double width) => _trimmed(super.computeMinIntrinsicHeight(width));
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => _trimmed(super.computeMaxIntrinsicHeight(width));
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (child case final child?) context.paintChild(child, offset + _shift);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    final child = this.child;
+    if (child == null) return false;
+    return result.addWithPaintOffset(
+      offset: _shift,
+      position: position,
+      hitTest: (result, transformed) => child.hitTest(result, position: transformed),
+    );
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) => transform.translateByDouble(_shift.dx, _shift.dy, 0, 1);
 }

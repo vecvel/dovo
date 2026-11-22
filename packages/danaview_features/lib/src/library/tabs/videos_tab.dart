@@ -31,6 +31,7 @@ import '../home/home_grid.dart';
 import '../home/home_media_card.dart';
 import '../home/home_playlists.dart';
 import '../home/home_projects.dart';
+import '../home/home_tab_host.dart' show homeTabTopInset;
 import '../library_actions.dart';
 import '../library_controller.dart';
 import '../library_format.dart';
@@ -143,7 +144,7 @@ class _VideosTabState extends ConsumerState<VideosTab> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final insets = danaviewLibraryInsets(constraints.maxWidth);
-        final padding = insets.copyWith(top: DanaviewSpacing.lg, bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl);
+        final padding = insets.copyWith(top: homeTabTopInset, bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl);
         final side = padding.copyWith(top: 0, bottom: 0);
         final gridWidth = constraints.maxWidth - side.horizontal;
         final columns = homeAdaptiveColumns(gridWidth);

@@ -19,6 +19,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../filters/entry_widgets.dart';
 import '../filters/filter_providers.dart';
 import '../filters/library_filters.dart';
+import '../home/home_tab_host.dart' show homeTabTopInset;
 import '../library_widgets.dart';
 import 'all_tab.dart' show LibraryFilterEmpty;
 
@@ -65,7 +66,7 @@ class _DocumentsTabState extends ConsumerState<DocumentsTab> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final insets = danaviewLibraryInsets(constraints.maxWidth);
-        final padding = insets.copyWith(top: DanaviewSpacing.lg, bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl);
+        final padding = insets.copyWith(top: homeTabTopInset, bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl);
         final side = padding.copyWith(top: 0, bottom: 0);
         final columns = documentsTabColumns(constraints.maxWidth - side.horizontal);
         return CustomScrollView(
