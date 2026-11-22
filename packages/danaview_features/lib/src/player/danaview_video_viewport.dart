@@ -4,6 +4,7 @@ import 'package:media_kit_video/media_kit_video.dart' as mkv;
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import '../controllers/providers.dart';
 import 'danaview_player_actions.dart';
+import 'player_view_transform.dart';
 
 class DanaviewVideoViewport extends ConsumerWidget {
   const DanaviewVideoViewport({super.key});
@@ -35,17 +36,28 @@ class DanaviewVideoViewport extends ConsumerWidget {
       );
     }
 
+    final view = ref.watch(playerViewProvider);
+    Widget video = videoCtrl is mkv.VideoController
+        ? mkv.Video(
+            controller: videoCtrl,
+            controls: mkv.NoVideoControls,
+            fit: _boxFit(state.transform.aspectOverride),
+          )
+        : const SizedBox.shrink();
+    // View-only: the frame is turned and zoomed on screen, the file and the engine stay as they are.
+    // The wrappers are always there so turning or zooming never remounts the video surface.
+    video = Transform(
+      key: const ValueKey('player-view-zoom'),
+      alignment: Alignment.center,
+      transform: Matrix4.identity()
+        ..translateByDouble(view.offset.dx, view.offset.dy, 0, 1)
+        ..scaleByDouble(view.scale, view.scale, 1, 1),
+      child: RotatedBox(key: const ValueKey('player-view-rotation'), quarterTurns: view.quarterTurns, child: video),
+    );
+
     return ColoredBox(
       color: Colors.black,
-      child: Center(
-        child: videoCtrl is mkv.VideoController
-            ? mkv.Video(
-                controller: videoCtrl,
-                controls: mkv.NoVideoControls,
-                fit: _boxFit(state.transform.aspectOverride),
-              )
-            : const SizedBox.shrink(),
-      ),
+      child: ClipRect(child: Center(child: video)),
     );
   }
 
