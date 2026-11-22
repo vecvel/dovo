@@ -22,7 +22,7 @@ import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import 'package:flutter/services.dart' show TextCapitalization;
 import 'package:flutter/widgets.dart';
 // Icons only (rule 31 bans Material chrome widgets, not the icon font).
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 
 import 'signature_image.dart';
 import 'signature_pad.dart';

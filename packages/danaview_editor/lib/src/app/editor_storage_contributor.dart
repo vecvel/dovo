@@ -22,7 +22,7 @@
 import 'dart:async';
 import 'dart:isolate';
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
 import 'package:danaview_editor_core/store.dart';

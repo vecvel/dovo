@@ -14,7 +14,7 @@
 // (label, icon, [renderPreviewMeta]'s combo). Until that id exists the binding list is empty, so
 // this file never binds an id it does not own; [renderPreviewActionId] finds it by name.
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:danaview_editor_core/model.dart' show TimeRange, TimeUs;
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';

@@ -6,7 +6,7 @@
 // ETA, finishing up), the paused lines and a one-line partial preview (not a live region). Cancel
 // stops the work and adds nothing; Hide closes the sheet and keeps the job running (Tasks sheet).
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:danaview_transcription/danaview_transcription.dart' show ModelDownloadProgress, PauseReason, TranscriptionPhase, TranscriptionProgress;
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';

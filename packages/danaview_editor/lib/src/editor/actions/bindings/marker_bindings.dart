@@ -13,7 +13,7 @@
 // * Markers are edit points for Up/Down (UX-14) and snap targets for drags (UX-13); neither needs
 //   a binding.
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/widgets.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';

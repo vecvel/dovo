@@ -28,6 +28,7 @@ import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import '../support/support.dart';
 import 'a11y_support.dart';
+import '../support/tooltip_finder.dart';
 
 const EditorSurface _phone = EditorSurface(Size(390, 844), textScale: 1.35);
 const EditorSurface _wide = EditorSurface(Size(1280, 800), platform: TargetPlatform.iOS);
@@ -85,7 +86,7 @@ void main() {
         for (final dir in TextDirection.values) {
           await A11yEditorRig.pump(tester, surface: surface, textDirection: dir);
           final width = surface.size.width;
-          final close = tester.getRect(find.byTooltip(EditorShellStrings.closeEditor).first);
+          final close = tester.getRect(find.tooltip(EditorShellStrings.closeEditor).first);
           final headers = tester.getRect(find.byType(TrackHeaders).first);
           final canvas = tester.getRect(find.byType(TimelineCanvas));
           if (dir == TextDirection.rtl) {

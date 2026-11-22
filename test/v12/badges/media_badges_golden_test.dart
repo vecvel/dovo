@@ -5,7 +5,7 @@
 //   flutter test test/v12/badges/media_badges_golden_test.dart --update-goldens
 // and inspect the images in goldens/ before keeping them.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'badges_support.dart';

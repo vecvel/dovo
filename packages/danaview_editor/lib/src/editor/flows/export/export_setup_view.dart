@@ -10,7 +10,7 @@
 // `DanaviewSlider`, `DanaviewButton`. Text wraps instead of truncating, so nothing overflows from 280 px
 // at a text scale of 1.35.
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:danaview_editor_core/plan.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';

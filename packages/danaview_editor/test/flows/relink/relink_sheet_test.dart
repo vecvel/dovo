@@ -7,7 +7,7 @@
 // is one history entry.
 
 
-import 'package:flutter/material.dart' show Icons, Scaffold;
+import 'package:material_ui/material_ui.dart' show Icons, Scaffold;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/editor/editor_scope.dart';

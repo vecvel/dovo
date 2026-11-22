@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
 import 'support/e2e.dart';
+import '../../test/tooltip_finder.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -14,7 +15,7 @@ void main() {
   testWidgets('scenario 1: Home edit button left of the gear opens Projects', (tester) async {
     await E2eApp.launch(tester);
     final edit = find.bySemanticsLabel('Open video editor');
-    final gear = find.byTooltip('Settings');
+    final gear = find.tooltip('Settings');
     expect(edit, findsOneWidget);
     expect(gear, findsWidgets);
     final e = tester.getRect(edit);

@@ -22,7 +22,7 @@
 
 import 'dart:async';
 
-import 'package:flutter/material.dart' show Icons, Theme;
+import 'package:material_ui/material_ui.dart' show Icons, Theme;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart' show MediaAsset, MediaKind, MediaOrigin, PickedMedia, ProjectId;

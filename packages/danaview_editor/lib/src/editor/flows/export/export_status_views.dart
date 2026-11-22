@@ -6,7 +6,7 @@
 // "Resume export", Completed with the destinations, Failed with the fallbacks, and the one-shot
 // "Your export finished" card (D-39). Custom components only; text wraps instead of truncating.
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter/widgets.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';

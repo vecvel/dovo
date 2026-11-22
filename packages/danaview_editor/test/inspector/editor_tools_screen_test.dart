@@ -21,6 +21,7 @@ import 'package:danaview_editor_engine_api/testing.dart';
 
 import '../support/support.dart';
 import 'inspector_rig.dart';
+import '../support/tooltip_finder.dart';
 
 void main() {
   testSurfaces('select, open a panel, close it: tools and inspector in the real screen', (tester, surface) async {
@@ -69,7 +70,7 @@ void main() {
     expectNoOverflow(tester);
     expectOwnerUiRules(tester);
 
-    await tester.tap(find.byTooltip(InspectorStrings.back));
+    await tester.tap(find.tooltip(InspectorStrings.back));
     await tester.pump();
     await tester.pump();
     expect(state().inspector, isNull);

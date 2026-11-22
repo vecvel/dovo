@@ -3,7 +3,6 @@
 // ARCH §21.2 scenario 3: create, rename, duplicate and delete a project from the Projects screen.
 
 import 'package:danaview_editor/danaview_editor.dart';
-import 'package:danaview_editor_core/store.dart' show ProjectSummary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 

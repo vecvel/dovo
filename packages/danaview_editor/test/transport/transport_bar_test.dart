@@ -5,7 +5,7 @@
 // (120 clock samples rebuild only the readout), the priority row with its "more" menu, and the
 // no-overflow matrix with the owner UI rules.
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/debug/rebuild_counters.dart';

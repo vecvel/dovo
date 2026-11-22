@@ -8,7 +8,7 @@
 import 'dart:math' as math;
 
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// One media card.
 class HomeMediaCard extends StatelessWidget {

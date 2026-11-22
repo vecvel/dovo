@@ -7,7 +7,7 @@
 // readers. Tapping a row reports its id; the selected row shows a check. The list is a Column (ten
 // families): the text panel scrolls it.
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 

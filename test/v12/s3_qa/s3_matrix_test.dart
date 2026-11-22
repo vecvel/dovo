@@ -36,12 +36,13 @@ import 'package:danaview_library/danaview_library.dart';
 import 'package:danaview_pdf/danaview_pdf.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../library_test_utils.dart';
 import '../filters/filters_support.dart';
+import '../../tooltip_finder.dart';
 
 const String _longPdf = 'Quarterly report of the whole family business with a name far too long for a phone.pdf';
 const String _longTxt = 'Meeting notes from a very long planning session about the next big release.txt';
@@ -249,7 +250,7 @@ final class _App {
 
   Future<void> tapKey(String key) => tapFinder(find.byKey(ValueKey<String>(key)).hitTestable());
 
-  Future<void> tapTooltip(String tooltip) => tapFinder(find.byTooltip(tooltip).hitTestable());
+  Future<void> tapTooltip(String tooltip) => tapFinder(find.tooltip(tooltip).hitTestable());
 
   /// Scrolls the tab's list until [target] is built and on screen (rows are built lazily).
   Future<void> reveal(Finder target) async {
@@ -259,8 +260,21 @@ final class _App {
     await pumpFrames(tester);
   }
 
-  Future<void> open(String name, {HomeTab tab = HomeTab.documents}) async {
-    await this.tab(tab);
+  /// Picks "Show: All" in the filter menu: every file, in the All grid (the earlier All tab).
+  Future<void> showAll() async {
+    await tester.tap(find.byKey(const ValueKey('home-filter')));
+    await pumpFrames(tester);
+    await tester.tap(find.text('All').hitTestable().last);
+    await pumpFrames(tester, count: 8);
+  }
+
+  /// Opens [name] from the Documents tab, or with [all] from the filter's Show: All view.
+  Future<void> open(String name, {bool all = false}) async {
+    if (all) {
+      await showAll();
+    } else {
+      await tab(HomeTab.documents);
+    }
     final row = find.byKey(ValueKey('library-entry-${entries[name]!.id.value}'));
     await reveal(row);
     await tapFinder(row);
@@ -349,7 +363,7 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
   await app.tapKey('documents-sub-all');
   final row = find.byKey(ValueKey('library-entry-${app.entries[_longPdf]!.id.value}'));
   await app.reveal(row);
-  await tester.tap(find.descendant(of: row, matching: find.byTooltip('More')));
+  await tester.tap(find.descendant(of: row, matching: find.tooltip('More')));
   await pumpFrames(tester);
   await check('Documents row menu');
   await app.closeMenu();
@@ -392,7 +406,7 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
   await check('CSV grid');
   await app.back();
 
-  await app.open(_longZip, tab: HomeTab.all);
+  await app.open(_longZip, all: true);
   expect(find.byType(FileCard), findsOneWidget);
   await check('file card');
   await app.back();

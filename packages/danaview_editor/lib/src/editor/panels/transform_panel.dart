@@ -18,7 +18,7 @@
 // * Direct manipulation on the preview edits the same properties; the rows read the working project,
 //   so they follow a gesture live.
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart';

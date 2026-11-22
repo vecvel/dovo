@@ -7,7 +7,7 @@
 // from that disclosure and hands it to [ModelConsentView.onAccept]. Nothing is remembered; every
 // download asks again.
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:danaview_transcription/danaview_transcription.dart' show ConsentDisclosure, UserConsent;
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';

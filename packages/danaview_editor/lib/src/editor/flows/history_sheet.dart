@@ -13,7 +13,7 @@
 //   follows the history, so further taps keep working.
 // * The sheet route sits outside the editor's `EditorScope`, so it takes the project id.
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart' show ProjectId;

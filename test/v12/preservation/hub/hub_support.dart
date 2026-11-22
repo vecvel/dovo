@@ -11,7 +11,7 @@ import 'dart:io';
 import 'package:danaview_domain/danaview_domain.dart';
 import 'package:danaview_features/danaview_features.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,6 +20,7 @@ import '../../../library_test_utils.dart';
 import '../../home_shell/home_shell_support.dart';
 
 export '../../home_shell/home_shell_support.dart' show finishHome, useFilesHome;
+import '../../../tooltip_finder.dart';
 
 /// The stream the Now Playing card shows in the goldens and the return-to-player test.
 final MediaRef hubStream = remoteRef('https://streaming.example.com/live/channel/master.m3u8');
@@ -78,12 +79,13 @@ class HubCalls {
   final List<String> folders = [];
   final List<String> playlists = [];
 
-  DanaviewHomeScreen home() => DanaviewHomeScreen(
+  DanaviewHomeScreen home({HomeTabSlots tabSlots = HomeTabSlots.none}) => DanaviewHomeScreen(
         onOpenPlayer: () => playerOpens++,
         onOpenFolder: folders.add,
         onOpenPlaylist: playlists.add,
         onOpenSettings: () {},
         onOpenEditor: () {},
+        tabSlots: tabSlots,
       );
 }
 
@@ -95,12 +97,13 @@ Future<LibraryTestEnv> pumpHub(
   HubCalls? calls,
   TestSurface surface = const TestSurface(Size(402, 1600), 1.0, padding: EdgeInsets.only(top: 47, bottom: 34)),
   bool seed = true,
+  HomeTabSlots tabSlots = HomeTabSlots.none,
 }) async {
   useFilesHome(filesHome);
   useSurface(tester, surface);
   final env = await LibraryTestEnv.create();
   if (seed) await seedHub(env, tree);
-  await tester.pumpWidget(libraryTestApp(env, (calls ?? HubCalls()).home(), textScale: surface.textScale));
+  await tester.pumpWidget(libraryTestApp(env, (calls ?? HubCalls()).home(tabSlots: tabSlots), textScale: surface.textScale));
   await pumpFrames(tester);
   expect(tester.takeException(), isNull);
   return env;
@@ -134,7 +137,7 @@ Finder get nowPlayingCard => _private('_NowPlayingCard');
 Finder get quickActions => _private('_QuickActions');
 
 /// The top bar's Import (+) button.
-Finder get importButton => find.byTooltip('Import');
+Finder get importButton => find.tooltip('Import');
 
 /// P-3: taps the quick action [label]: the empty state's button when it shows, else the Import
 /// menu's row (the menu is opened first).
@@ -171,7 +174,7 @@ Finder get showAllButton => find
 
 /// The `More` menu trigger of the Continue watching row [index].
 Finder recentMenu(int index) =>
-    find.descendant(of: continueWatchingRows, matching: find.byTooltip('More')).at(index);
+    find.descendant(of: continueWatchingRows, matching: find.tooltip('More')).at(index);
 
 /// Answers the file_selector method channel: `openFile` returns [files], `getDirectoryPath`
 /// returns [directory]. Cleared at the end of the test.

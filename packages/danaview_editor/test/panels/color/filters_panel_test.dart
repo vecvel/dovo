@@ -23,6 +23,7 @@ import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import '../../support/support.dart';
 import 'color_rig.dart';
 import 'filters_support.dart';
+import '../../support/tooltip_finder.dart';
 
 const List<String> _names = [
   'None',
@@ -169,7 +170,7 @@ void main() {
 
     testWidgets('the header reset removes the look', (tester) async {
       final rig = await pumpFilters(tester, project: withVisuals({ColorIds.a: const VisualProps(look: BuiltinLook('warm', intensity: 0.4))}));
-      await tester.tap(find.byTooltip(InspectorStrings.reset));
+      await tester.tap(find.tooltip(InspectorStrings.reset));
       await tester.pump();
       expect(rig.visual(ColorIds.a).look, isNull);
       expect(rig.entries, 1);
@@ -301,7 +302,7 @@ void main() {
       expect(rig.visual(ColorIds.a).look, isNull);
       expect(rig.entries, 0);
       // The message is dismissable and the button works again.
-      await tester.tap(find.byTooltip('Dismiss'));
+      await tester.tap(find.tooltip('Dismiss'));
       await tester.pump();
       expect(message, findsNothing);
       expect(tester.widget<DanaviewButton>(importButton).onPressed, isNotNull);

@@ -89,7 +89,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  FLUTTER_VERSION: '3.44.2'
+  FLUTTER_VERSION: '3.50.0'
   # GitHub-hosted Apple-silicon image for the ios job and the macOS leg of whisper-host (no
   # self-hosted Mac is registered). macos-26 ships Xcode 26.6 (default) with the iOS 26.5 simulator.
   XCODE_VERSION: '26.6'

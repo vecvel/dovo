@@ -5,7 +5,7 @@
 // Spanish captions lane with one cue every 2.5 s; the editor harness of the Auto captions rig (UX-37)
 // with a real EditorController over FakeEditorEngine and a FakeTranscriptionService (AI-08).
 
-import 'package:flutter/material.dart' show Scaffold;
+import 'package:material_ui/material_ui.dart' show Scaffold;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

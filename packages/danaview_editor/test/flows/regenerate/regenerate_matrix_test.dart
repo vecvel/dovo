@@ -5,7 +5,7 @@
 // settings section (installed, damaged and in-use rows). Each surface checks no overflow, the owner
 // UI rules and that the actions stay inside the screen.
 
-import 'package:flutter/material.dart' show Scaffold;
+import 'package:material_ui/material_ui.dart' show Scaffold;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/settings/captions_settings_section.dart';

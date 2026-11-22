@@ -1,12 +1,12 @@
 // OWNER: HOM-08
 //
 // BUILD_PLAN HOM-08 (FILES_MEDIA_HOME_PLAN P-5, P-8; ARCH v1.2 V2-32, G-R2): linked folders behave
-// exactly as in 1.1 with DANAVIEW_FILES_HOME off, in the `Home` tab with it on, and in the
-// `Folders` tab with it on: the device storage root first, user-added folders, their menu (Open,
-// Play all, Remove from library), the folder screen (natural sort, breadcrumbs, Play all,
-// Shuffle, Add to queue, Play next), desktop drag-and-drop onto the player and `danaview://`
-// links. Each script runs under every host and must produce the same transcript, and the 1.1
-// values themselves are pinned once.
+// exactly as in 1.1 with DANAVIEW_FILES_HOME off, in the `Home` tab with it on, and on the Folders
+// screen with it on (the Home tab's Folders "See all"): the device storage root first, user-added
+// folders, their menu (Open, Play all, Remove from library), the folder screen (natural sort,
+// breadcrumbs, Play all, Shuffle, Add to queue, Play next), desktop drag-and-drop onto the player
+// and `danaview://` links. Each script runs under every host and must produce the same transcript,
+// and the 1.1 values themselves are pinned once.
 
 import 'dart:io';
 
@@ -16,11 +16,12 @@ import 'package:danaview_features/danaview_features.dart';
 import 'package:danaview_features/src/library/library_widgets.dart' show DanaviewLibraryRow;
 import 'package:danaview_platform/danaview_platform.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../library_test_utils.dart';
 import 'folders_support.dart';
+import '../../../tooltip_finder.dart';
 
 const String _onlyFolders = 'Only Folders';
 
@@ -67,7 +68,7 @@ Future<List<Object?>> _homeScript(WidgetTester tester, Directory tree, Directory
   log.add([
     'device menu',
     find
-        .descendant(of: folderRow(host, LibraryRepository.deviceFolderLabel), matching: find.byTooltip('More'))
+        .descendant(of: folderRow(host, LibraryRepository.deviceFolderLabel), matching: find.tooltip('More'))
         .evaluate()
         .length
   ]);
@@ -131,7 +132,7 @@ Future<List<Object?>> _folderScript(WidgetTester tester, Directory tree, {requir
 
   Finder more(String title) => find.descendant(
         of: find.ancestor(of: find.text(title), matching: find.byType(DanaviewLibraryRow)).first,
-        matching: find.byTooltip('More'),
+        matching: find.tooltip('More'),
       );
   Future<void> menu(String title, String item) async {
     await tester.tap(more(title));
@@ -173,7 +174,7 @@ Future<List<Object?>> _folderScript(WidgetTester tester, Directory tree, {requir
   await tester.tap(find.text('Disc 2'));
   await pumpFrames(tester);
   record('tap folder');
-  await tester.tap(find.byTooltip('Back').first);
+  await tester.tap(find.tooltip('Back').first);
   log.add(['back', screenLog.backs]);
 
   expect(tester.takeException(), isNull);
@@ -306,7 +307,7 @@ void main() {
 
   testWidgets('Home folders: device root, user folders and the folder menu match 1.1 in every host', (tester) async {
     final off = await _homeScript(tester, tree, device, FoldersHost.flagOff);
-    for (final host in [FoldersHost.homeTab, FoldersHost.foldersTab, FoldersHost.linkedFolders]) {
+    for (final host in [FoldersHost.homeTab, FoldersHost.foldersScreen, FoldersHost.linkedFolders]) {
       expect(await _homeScript(tester, tree, device, host), off, reason: host.label);
     }
 

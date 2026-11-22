@@ -7,7 +7,7 @@
 // free-space refusal), Start empty, the iOS-only Photos hint, picker failures and the surface
 // matrix.
 
-import 'package:flutter/material.dart' show Scaffold;
+import 'package:material_ui/material_ui.dart' show Scaffold;
 import 'package:flutter/widgets.dart' hide AspectRatio;
 import 'package:flutter_riverpod/flutter_riverpod.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';

@@ -16,7 +16,7 @@
 // Labels, icons and shortcuts come from the registry (UX-15); copy from `ClipStrings`.
 
 import 'package:flutter/foundation.dart' show debugPrint;
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:danaview_editor_core/model.dart';
 import 'package:danaview_editor_core/ops.dart' show EditNoticeCodes, ReplaceMedia;
 import 'package:danaview_editor_engine_api/danaview_editor_engine_api.dart' show MediaPickKind, MediaPickRequest, MediaPickSource;

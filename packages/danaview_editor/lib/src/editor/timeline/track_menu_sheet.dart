@@ -16,7 +16,7 @@
 // [TrackMenuModel] decides what is offered (pure, unit-tested), [TrackMenuView] draws it,
 // [TrackMenuSheet] feeds it from the providers and keeps it live while commands apply.
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart';

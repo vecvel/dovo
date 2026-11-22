@@ -25,6 +25,7 @@ import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import '../../support/support.dart';
 import 'speed_rig.dart';
+import '../../support/tooltip_finder.dart';
 
 Finder key(String k) => find.byKey(ValueKey<String>(k));
 
@@ -830,18 +831,18 @@ void main() {
   group('reset', () {
     testSpeed('the header offers Reset only away from 1x; it returns to 1x as one entry', (tester) async {
       final rig = await SpeedRig.pump(tester);
-      expect(find.byTooltip(InspectorStrings.reset), findsNothing);
+      expect(find.tooltip(InspectorStrings.reset), findsNothing);
       await tester.tap(chip(3));
       await tester.pump();
       await tester.pump();
-      expect(find.byTooltip(InspectorStrings.reset), findsOneWidget);
+      expect(find.tooltip(InspectorStrings.reset), findsOneWidget);
       final before = rig.entries;
-      await tester.tap(find.byTooltip(InspectorStrings.reset));
+      await tester.tap(find.tooltip(InspectorStrings.reset));
       await tester.pumpAndSettle();
       expect(rig.clip(SpeedIds.video).speed, SpeedSpec.normal);
       expect(rig.clip(SpeedIds.video).duration, 12 * s);
       expect(rig.entries, before + 1);
-      expect(find.byTooltip(InspectorStrings.reset), findsNothing);
+      expect(find.tooltip(InspectorStrings.reset), findsNothing);
     });
 
     testSpeed('resets a curve to 1x constant', (tester) async {
@@ -850,7 +851,7 @@ void main() {
       await tester.tap(preset('montage'));
       await tester.pump();
       await tester.pump();
-      await tester.tap(find.byTooltip(InspectorStrings.reset));
+      await tester.tap(find.tooltip(InspectorStrings.reset));
       await tester.pumpAndSettle();
       expect(rig.clip(SpeedIds.video).speed, SpeedSpec.normal);
       expect(find.byType(SpeedCurveEditor), findsNothing);
@@ -875,7 +876,7 @@ void main() {
       }
       expect(tester.widget<DanaviewNumberField>(key('speed.custom')).enabled, isFalse);
       expect(tester.widget<DanaviewSwitchRow>(key('speed.keepPitch')).onChanged, isNull);
-      expect(find.byTooltip(InspectorStrings.reset), findsNothing);
+      expect(find.tooltip(InspectorStrings.reset), findsNothing);
       await tester.tap(chip(2), warnIfMissed: false);
       await tester.pump();
       expect(rig.clip(SpeedIds.locked).speed, SpeedSpec.normal);

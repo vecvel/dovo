@@ -9,6 +9,7 @@ analyzer:
   exclude:
     # Negative fixtures for the architecture tests are data, not sources.
     - test/architecture/fixtures/**
+    - build/**
 
 linter:
   rules:

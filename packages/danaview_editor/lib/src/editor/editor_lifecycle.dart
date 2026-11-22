@@ -34,7 +34,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:danaview_editor_core/model.dart' show TimeUs;
 import 'package:danaview_editor_engine_api/danaview_editor_engine_api.dart' show DeviceTier;

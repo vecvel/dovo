@@ -8,7 +8,7 @@
 // surface matrix. Every edit is checked against the CORE-13 command it dispatches (the model change
 // and its history entry).
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction, SemanticsAction, SemanticsActionEvent, SemanticsBinding, SemanticsNode;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,6 +23,7 @@ import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewIconButton;
 
 import '../../support/support.dart';
 import 'keyframes_rig.dart';
+import '../../support/tooltip_finder.dart';
 
 Finder key(String k) => find.byKey(ValueKey<String>(k));
 
@@ -164,7 +165,7 @@ void main() {
       expect(find.text(KeyframeStrings.addTitle), findsOneWidget);
       expect(key('kf.removeAll'), findsNothing);
       expect(find.byType(InspectorHeader), findsOneWidget);
-      expect(find.byTooltip(InspectorStrings.reset), findsNothing, reason: 'nothing to reset');
+      expect(find.tooltip(InspectorStrings.reset), findsNothing, reason: 'nothing to reset');
     });
   });
 
@@ -233,13 +234,13 @@ void main() {
 
     testKf('‹ › jump the playhead to the previous and next key', (tester) async {
       final rig = await KfRig.pump(tester, at: 2 * s);
-      await tap(tester, inBlock(PropertyKeys.opacity, find.byTooltip(KeyframeToggleStrings.next)));
+      await tap(tester, inBlock(PropertyKeys.opacity, find.tooltip(KeyframeToggleStrings.next)));
       await rig.real(() async {});
       expect(rig.playhead.value, 3 * s);
-      await tap(tester, inBlock(PropertyKeys.opacity, find.byTooltip(KeyframeToggleStrings.previous)));
+      await tap(tester, inBlock(PropertyKeys.opacity, find.tooltip(KeyframeToggleStrings.previous)));
       await rig.real(() async {});
       expect(rig.playhead.value, 1 * s);
-      await tap(tester, inBlock(PropertyKeys.opacity, find.byTooltip(KeyframeToggleStrings.previous)));
+      await tap(tester, inBlock(PropertyKeys.opacity, find.tooltip(KeyframeToggleStrings.previous)));
       await rig.real(() async {});
       expect(rig.playhead.value, 0);
     });
@@ -452,7 +453,7 @@ void main() {
 
     testKf('the header reset asks first, then removes every key', (tester) async {
       final rig = await KfRig.pump(tester);
-      await tester.tap(find.byTooltip(InspectorStrings.reset));
+      await tester.tap(find.tooltip(InspectorStrings.reset));
       await tester.pumpAndSettle();
       expect(find.text('Reset Keyframes?'), findsOneWidget);
       await tester.tap(find.text(InspectorStrings.reset).last);
@@ -500,7 +501,7 @@ void main() {
     testKf('every edit is disabled; selecting and jumping still work', (tester) async {
       final rig = await KfRig.pump(tester, open: KfIds.locked, selectOpen: false, at: 1 * s);
       expect(find.text(KeyframeStrings.trackLocked), findsOneWidget);
-      expect(find.byTooltip(InspectorStrings.reset), findsNothing);
+      expect(find.tooltip(InspectorStrings.reset), findsNothing);
       final before = rig.project;
       await tap(tester, key('kf.removeAll'));
       expect(rig.project.timeline, before.timeline);

@@ -12,7 +12,7 @@
 // there the harness waits for the shared wiring to be idle before each launch (E2eApp.launch).
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,6 +27,7 @@ import 'package:danaview_editor_engine_api/testing.dart' show FakeEditorEngine;
 import 'package:danaview_transcription/testing.dart' show FakeTranscriptionService;
 
 import 'library_test_utils.dart';
+import 'tooltip_finder.dart';
 
 const _roots = StoreRoots(support: '/fake/support', cache: '/fake/cache', documents: '/fake/documents');
 
@@ -74,7 +75,7 @@ Future<void> _createAndOpen(WidgetTester tester, String name, {bool withMedia = 
   final overrides = _world ??= await _boot();
   await tester.pumpWidget(ProviderScope(overrides: overrides, child: const DanaviewApp()));
   await _frames(tester);
-  await tester.tap(find.byTooltip('Video editor'));
+  await tester.tap(find.tooltip('Video editor'));
   await _frames(tester);
   expect(find.byType(ProjectsScreen), findsOneWidget);
   await _tapKey(tester, 'projects-new');

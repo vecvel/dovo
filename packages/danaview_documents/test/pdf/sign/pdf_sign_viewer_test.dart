@@ -24,6 +24,7 @@ import '../../signatures/signature_fakes.dart';
 import '../annotate/annotate_fakes.dart';
 import '../organiser/organiser_fakes.dart';
 import '../viewer/pdf_fakes.dart';
+import '../../tooltip_finder.dart';
 
 const _linked = ViewerFile(path: '/docs/Contract.pdf', displayName: 'Contract.pdf', kind: FileKind.document, docKind: DocumentKind.pdf);
 final _entry = ViewerFile(
@@ -110,7 +111,7 @@ void main() {
   /// "Sign" in the top bar, or "Sign…" in the viewer's menu on windows under 360 px.
   Future<void> enter(WidgetTester tester) async {
     if (_key('pdf-viewer-sign').evaluate().isNotEmpty) return tap(tester, 'pdf-viewer-sign');
-    await tester.tap(find.byTooltip('View options'));
+    await tester.tap(find.tooltip('View options'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Sign…'));
     await tester.pumpAndSettle();

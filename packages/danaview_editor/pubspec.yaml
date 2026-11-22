@@ -49,6 +49,7 @@ dependencies:
     path: ../danaview_transcription
   danaview_ui_kit:
     path: ../danaview_ui_kit
+  material_ui: ^1.11.1
 
 dev_dependencies:
   flutter_test:

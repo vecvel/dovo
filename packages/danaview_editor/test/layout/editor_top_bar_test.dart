@@ -4,7 +4,7 @@
 // undo/redo with their labels and shortcuts, long-press history, Export (label at ≥ 360 px, a
 // round icon below) and the project sheet, wired to the shell and the action bindings.
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/editor/contracts/contracts.dart';

@@ -4,7 +4,7 @@
 // context tools with the leading chip, the Audio tab, registry-driven enablement, disabled tiles
 // that explain themselves, icon-only tiles, the rail and pane placements, and the surface matrix.
 
-import 'package:flutter/material.dart' show Icons, Tooltip;
+import 'package:material_ui/material_ui.dart' show Icons, Tooltip;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/debug/rebuild_counters.dart';

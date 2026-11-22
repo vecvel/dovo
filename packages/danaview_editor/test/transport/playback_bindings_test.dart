@@ -6,7 +6,7 @@
 // transport; the registry's built-ins (undo, redo, save) work on the real editor; focus on the
 // transport's own buttons does not stop the editor keys.
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
