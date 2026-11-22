@@ -152,7 +152,10 @@ void main() {
       testWidgets('${width.toInt()} px: Continue watching cards share one height, 10 pt gaps', (tester) async {
         final env = await _pump(tester, Size(width, 900));
         final cards = [
-          for (final e in find.byType(HomeMediaCard).evaluate()) tester.getRect(find.byWidget(e.widget)),
+          for (final e in find
+              .descendant(of: find.byKey(const ValueKey('home-continue-watching')), matching: find.byType(HomeMediaCard))
+              .evaluate())
+            tester.getRect(find.byWidget(e.widget)),
         ];
         expect(cards.length, greaterThan(1));
         for (var i = 1; i < cards.length; i++) {

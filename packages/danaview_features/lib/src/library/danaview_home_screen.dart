@@ -14,8 +14,8 @@
 // With DANAVIEW_FILES_HOME off the header scrolls with the sections and there are no tabs (pinned
 // by test/home_screen_test.dart and the goldens of test/v12/home_shell/). With it on, the header,
 // the search row and a tab strip (Home · Videos · Photos · Documents) sit in the top bar and a tab
-// host shows one tab: `Home` holds Continue watching, Recent photos, Recent projects, Documents and
-// Folders; `Videos` holds Continue watching, Projects, Playlists and every video; the other tabs
+// host shows one tab: `Home` holds Continue watching, Playlists, Recent photos, Recent projects,
+// Documents and Folders; `Videos` holds every video; the other tabs
 // come from [HomeTabSlots]. A section's "See all" pushes the Projects, Playlists or Folders screen
 // ([HomeDestination]); the filter's "Show: All" swaps the tab for the view of every file.
 
@@ -552,8 +552,8 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
   /// in portrait, and two columns (media ≈ 60 %, lists ≈ 40 %) from [homeTwoColumnMinWidth].
   ///
   /// With [slots] (the Files Home's `Home` tab) the sections are Continue watching, Recent photos,
-  /// Recent projects, Documents and Folders (with "See all" opening the Folders screen); the
-  /// playlists live on the Videos tab and the Playlists screen. Without (flag off) they are the
+  /// Playlists, Recent projects, Documents and Folders (with "See all" opening the Folders and
+  /// Playlists screens). Without (flag off) they are the
   /// 1.1 sections: Continue watching, Playlists and Folders.
   ///
   /// The one empty state shows only when every content type is empty: the 1.1 history, playlists
@@ -573,6 +573,10 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
     final media = <Widget>[
       if (empty) _HomeEmptyState(actions: _quickActions),
       if (_recentSection(state.recent) case final recent?) recent,
+      // The Files Home's Playlists row (owner 2026-11-22: the Videos tab shows just the videos,
+      // so the playlists sit here, after Continue watching; See all opens the Playlists screen).
+      if (slots != null && state.playlists.isNotEmpty)
+        HomePlaylistsRow(onOpenPlayer: widget.onOpenPlayer, onOpenPlaylist: widget.onOpenPlaylist),
       if (slots?.recentPhotos case final tray?)
         KeyedSubtree(key: const ValueKey('home-slot-recent-photos'), child: Builder(builder: tray)),
       if (slots?.favourites case final favourites?)

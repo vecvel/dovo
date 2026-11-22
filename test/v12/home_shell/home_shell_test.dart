@@ -154,7 +154,7 @@ void main() {
       await finishHome(tester, env);
     });
 
-    testWidgets('the Home tab hosts Continue watching, the slots and Folders', (tester) async {
+    testWidgets('the Home tab hosts Continue watching, Playlists, the slots and Folders', (tester) async {
       useFilesHome(true);
       final env = await _pump(
         tester,
@@ -169,7 +169,11 @@ void main() {
       for (final label in ['Continue watching', 'Folders']) {
         expect(find.descendant(of: _page(HomeTab.home), matching: find.text(label)), findsWidgets, reason: label);
       }
-      expect(find.descendant(of: _page(HomeTab.home), matching: find.text('Playlists')), findsNothing);
+      // The playlists sit on the Home tab, after Continue watching (the Videos tab shows just the
+      // videos), with See all opening the Playlists screen.
+      expect(find.descendant(of: _page(HomeTab.home), matching: find.byKey(const ValueKey('home-playlists-row'))),
+          findsOneWidget);
+      expect(find.byKey(const ValueKey('home-playlists-see-all')), findsOneWidget);
       expect(find.byKey(const ValueKey('home-folders-see-all')), findsOneWidget);
       // The header stays in the top bar, with Open file / folder / link in its Import (+) menu.
       expect(find.text('Danaview'), findsOneWidget);
@@ -177,7 +181,8 @@ void main() {
           findsOneWidget);
       double y(String text) =>
           tester.getTopLeft(find.descendant(of: _page(HomeTab.home), matching: find.text(text)).first).dy;
-      expect(y('Continue watching'), lessThan(y('TRAY')));
+      expect(y('Continue watching'), lessThan(y('Playlists')));
+      expect(y('Playlists'), lessThan(y('TRAY')));
       expect(y('TRAY'), lessThan(y('FAVS')));
       expect(y('FAVS'), lessThan(y('Folders')));
       await finishHome(tester, env);
