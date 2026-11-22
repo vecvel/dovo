@@ -47,13 +47,6 @@ Future<LibraryTestEnv> _pump(
 
 final _grids = find.byKey(const ValueKey('library-card-grid'));
 
-Future<void> _openTab(WidgetTester tester, HomeTab tab) async {
-  await tester.ensureVisible(find.byKey(homeTabKey(tab)));
-  await tester.pump(const Duration(milliseconds: 300));
-  await tester.tap(find.byKey(homeTabKey(tab)));
-  await pumpFrames(tester);
-}
-
 Rect _pill(WidgetTester tester, HomeTab tab) => tester.getRect(
       find.descendant(of: find.byKey(homeTabKey(tab)), matching: find.byType(AnimatedContainer)).first,
     );
@@ -122,14 +115,15 @@ void main() {
       expect(danaviewLibraryGridColumns(1280 - 64), 4);
     });
 
-    // The Playlists screen (DESIGN_SYSTEM §10.4), opened by the Videos tab's See all: playlist
-    // cards in the adaptive 2 / 4 / 6 column grid, 10 pt gaps, every card of a row the same height.
+    // The Playlists screen (DESIGN_SYSTEM §10.4), opened the way the Playlists row's See all does:
+    // playlist cards in the adaptive 2 / 4 / 6 column grid, 10 pt gaps, every card of a row the
+    // same height.
     for (final (width, columns) in [(375.0, 2), (600.0, 2), (820.0, 4), (1024.0, 6), (1280.0, 6)]) {
       testWidgets('${width.toInt()} px Playlists screen: $columns columns, 10 pt gaps, equal heights per row',
           (tester) async {
         final env = await _pump(tester, Size(width, 900));
-        await _openTab(tester, HomeTab.videos);
-        await tester.tap(find.byKey(const ValueKey('home-playlists-see-all')));
+        const HomeDestinationRequestNotification(HomeDestination.playlists)
+            .dispatch(tester.element(find.byKey(const ValueKey('home-tab-strip'))));
         await pumpFrames(tester, count: 8);
         expect(find.byKey(homeDestinationScreenKey(HomeDestination.playlists)), findsOneWidget);
         final gutter = danaviewLibraryInsets(width).left;
@@ -158,7 +152,10 @@ void main() {
       testWidgets('${width.toInt()} px: Continue watching cards share one height, 10 pt gaps', (tester) async {
         final env = await _pump(tester, Size(width, 900));
         final cards = [
-          for (final e in find.byType(HomeMediaCard).evaluate()) tester.getRect(find.byWidget(e.widget)),
+          for (final e in find
+              .descendant(of: find.byKey(const ValueKey('home-continue-watching')), matching: find.byType(HomeMediaCard))
+              .evaluate())
+            tester.getRect(find.byWidget(e.widget)),
         ];
         expect(cards.length, greaterThan(1));
         for (var i = 1; i < cards.length; i++) {

@@ -1,6 +1,6 @@
 // The four Home tabs start their first content the same distance below the tab strip (owner
 // request 2026-11-22): exactly homeTabTopInset (DanaviewSpacing.lg) below the strip's bottom edge
-// and hairline on Home (the Folders section), Videos (All videos), Photos (the opt-in row or the first date header) and
+// and hairline on Home (the Folders section), Videos (the first video card), Photos (the opt-in row or the first date header) and
 // Documents (the first rows); the Folders "See all" screen keeps the same distance below its top
 // bar.
 
@@ -100,7 +100,16 @@ void main() {
 
       offsets[HomeTab.home] = _headerContentTop(tester, 'Folders') - strip.bottom;
       await show(HomeTab.videos);
-      offsets[HomeTab.videos] = _headerContentTop(tester, 'All videos') - strip.bottom;
+      // Just the videos grid (no section headers): its first card.
+      final videosPage = find.byKey(homeTabPageKey(HomeTab.videos));
+      expect(find.descendant(of: videosPage, matching: find.text('All videos')), findsNothing);
+      final firstVideo = find.descendant(
+        of: videosPage,
+        matching: find.byWidgetPredicate(
+            (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('library-video-')),
+      );
+      expect(firstVideo, findsWidgets);
+      offsets[HomeTab.videos] = tester.getTopLeft(firstVideo.first).dy - strip.bottom;
       // The line stays the same once the page scrolls under it.
       await tester.drag(find.byKey(homeTabPageKey(HomeTab.videos)), const Offset(0, -80));
       await pumpFrames(tester);

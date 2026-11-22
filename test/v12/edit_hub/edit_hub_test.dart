@@ -5,7 +5,9 @@
 //   the tools the platform reports;
 // * every Document action opens the PDF picker, then its tool (Merge picks two or more);
 // * the Photo actions pick photos, then merge them into a PDF or save a rotated copy;
-// * Recent mixes video projects and PDF tool outputs, newest first, ten at most.
+// * Recent mixes video projects and PDF tool outputs, newest first, ten at most;
+// * Video holds the New project card, then the projects newest first (the Videos tab's former
+//   Projects row; the Videos tab shows just the videos since 2026-11-22), and See all.
 
 // The root package reaches the library through danaview_features in its fixtures.
 // ignore_for_file: depend_on_referenced_packages, implementation_imports
@@ -18,7 +20,7 @@ import 'package:danaview/wiring/documents_wiring.dart' show pdfCapabilitiesProvi
 import 'package:danaview/wiring/edit_hub_wiring.dart';
 import 'package:danaview/wiring/pdf_tools_wiring.dart';
 import 'package:danaview_documents/danaview_documents.dart';
-import 'package:danaview_features/danaview_features.dart' show HomeProject, homeProjectsProvider;
+import 'package:danaview_features/danaview_features.dart' show HomeProject, HomeProjectCard, homeProjectsProvider;
 import 'package:danaview_features/src/flags.dart';
 import 'package:danaview_features/src/library/file_actions/file_actions.dart' show compressPdfHandlerProvider;
 import 'package:danaview_features/src/library/files/library_store_providers.dart' show libraryStoreProvider;
@@ -197,6 +199,8 @@ void main() {
       List<Override> overrides = const [],
       List<HomeProject> projects = const [],
       ValueChanged<String>? onOpenProject,
+      VoidCallback? onNewProject,
+      VoidCallback? onSeeAllProjects,
     }) async {
       useSurface(tester, const TestSurface(Size(390, 844), 1.0));
       final container = ProviderContainer(overrides: [
@@ -217,9 +221,9 @@ void main() {
           home: EditHubScreen(
             showVideo: showVideo,
             showFiles: showFiles,
-            onNewProject: showVideo ? () {} : null,
+            onNewProject: showVideo ? (onNewProject ?? () {}) : null,
             onOpenProject: onOpenProject,
-            onSeeAllProjects: showVideo ? () {} : null,
+            onSeeAllProjects: showVideo ? (onSeeAllProjects ?? () {}) : null,
           ),
         ),
       ));
@@ -262,6 +266,56 @@ void main() {
       expect(tester.getSemantics(find.descendant(of: titleBar, matching: find.text('Danaview'))).label,
           startsWith(EditHubScreen.title));
       expect(find.tooltip('Back'), findsNothing);
+    });
+
+    testWidgets('Video: the New project card, then the projects newest first; New, a card and See all act',
+        (tester) async {
+      await setUpLibrary(tester);
+      final opened = <String>[];
+      var created = 0;
+      var seeAll = 0;
+      await pump(
+        tester,
+        overrides: pdfOverrides(),
+        onOpenProject: opened.add,
+        onNewProject: () => created++,
+        onSeeAllProjects: () => seeAll++,
+        projects: [
+          for (var i = 0; i < 3; i++)
+            HomeProject(id: 'p$i', name: 'Project $i', updatedAt: lib.now.subtract(Duration(hours: 1 + i * 5))),
+        ],
+      );
+      final video = find.byKey(EditHubKeys.video);
+      final newCard = find.descendant(of: video, matching: find.byKey(EditHubKeys.newProject));
+      final row = find.descendant(of: video, matching: find.byKey(EditHubKeys.projectsRow));
+      expect(newCard, findsOneWidget);
+      expect(row, findsOneWidget);
+      expect(tester.getTopLeft(newCard).dy, lessThan(tester.getTopLeft(row).dy), reason: 'New project comes first');
+      final cards = tester.widgetList<HomeProjectCard>(find.descendant(of: row, matching: find.byType(HomeProjectCard)));
+      expect([for (final c in cards) c.project.id], ['p0', 'p1', 'p2']);
+      await tester.tap(newCard);
+      await tester.pump();
+      expect(created, 1);
+      final p1 = find.descendant(of: row, matching: find.byKey(const ValueKey('home-project-p1')));
+      await tester.ensureVisible(p1);
+      await pumpFrames(tester);
+      await tester.tap(p1);
+      await tester.pump();
+      expect(opened, ['p1']);
+      final seeAllButton = find.descendant(of: video, matching: find.byKey(EditHubKeys.seeAll));
+      await tester.ensureVisible(seeAllButton);
+      await pumpFrames(tester);
+      await tester.tap(seeAllButton);
+      await tester.pump();
+      expect(seeAll, 1);
+    });
+
+    testWidgets('Video with no projects yet holds the New project card alone', (tester) async {
+      await setUpLibrary(tester);
+      await pump(tester, overrides: pdfOverrides());
+      expect(find.descendant(of: find.byKey(EditHubKeys.video), matching: find.byKey(EditHubKeys.newProject)), findsOneWidget);
+      expect(find.byKey(EditHubKeys.projectsRow), findsNothing);
+      expect(find.byType(HomeProjectCard), findsNothing);
     });
 
     testWidgets('sections follow the flags: Photo and Document without the editor, every PDF tool on iOS', (tester) async {
