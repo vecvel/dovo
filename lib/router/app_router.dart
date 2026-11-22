@@ -16,7 +16,8 @@ import 'package:danaview_features/danaview_features.dart';
 import 'package:danaview_features/licenses.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewToast, DanaviewToastKind;
 
-import '../wiring/files_home_wiring.dart' show appHomeScreen, appSettingsSectionsFor;
+import '../edit_hub/edit_hub_screen.dart';
+import '../wiring/files_home_wiring.dart' show appHomeScreen, appSettingsSectionsFor, filesHomeWired;
 
 String folderLocation(String path) => '/folder?path=${Uri.encodeQueryComponent(path)}';
 
@@ -36,7 +37,8 @@ const licensesLocation = '/settings/licenses';
 /// The phone's More page (the tab bar's More tab root).
 const moreLocation = '/more';
 
-/// The phone's Edit tab root: the video editor's projects with a large "Edit" title.
+/// The phone's Edit tab root: the Edit hub (lib/edit_hub/edit_hub_screen.dart) with a large "Edit"
+/// title; the video editor's projects when no hub section is on.
 const editLocation = '/edit';
 
 /// Settings opened from the More page: settings only (the More page lists the tools and the about
@@ -163,6 +165,12 @@ bool editorReachable(BuildContext context) {
 
 String? _editorGate(BuildContext context, GoRouterState state) => editorReachable(context) ? null : '/';
 
+/// Whether the Edit hub has a section: Video with the editor reachable, Photo and Document with
+/// DANAVIEW_FILES_HOME (the Edit tab shows then).
+bool editHubReachable(BuildContext context) => editorReachable(context) || filesHomeWired;
+
+String? _editHubGate(BuildContext context, GoRouterState state) => editHubReachable(context) ? null : '/';
+
 /// The `t` query parameter (µs, non-negative), or null.
 TimeUs? _initialPlayheadOf(GoRouterState state) {
   final t = int.tryParse(state.uri.queryParameters['t'] ?? '');
@@ -194,8 +202,7 @@ Widget _settingsPage(BuildContext context, SettingsDestination destination) {
 /// The 1.2.0 Settings sections the app shows (INT-101 slots). S1 adds Settings › Privacy (ST-04,
 /// no flag: the open-network speed test is consent-gated); S2 adds Library storage (HOM-17) with
 /// DANAVIEW_FILES_HOME on; the search index (INT-103, S7) joins with its slice.
-SettingsSections get appSettingsSections =>
-    appSettingsSectionsFor(const SettingsSections(privacy: buildPrivacySettingsSection));
+SettingsSections get appSettingsSections => appSettingsSectionsFor(const SettingsSections(privacy: buildPrivacySettingsSection));
 
 /// The phone tab bar's tabs, one shell branch each, in branch order.
 const _branchTabs = [DanaviewRootTab.library, DanaviewRootTab.edit, DanaviewRootTab.more];
@@ -214,7 +221,7 @@ GoRouter createAppRouter() => GoRouter(
           builder: (context, state, shell) => DanaviewPhoneTabShell(
             tabs: [
               for (final tab in _branchTabs)
-                if (tab != DanaviewRootTab.edit || editorReachable(context)) tab,
+                if (tab != DanaviewRootTab.edit || editHubReachable(context)) tab,
             ],
             current: _branchTabs[shell.currentIndex],
             onSelect: (tab) {
@@ -250,16 +257,27 @@ GoRouter createAppRouter() => GoRouter(
                 GoRoute(
                   path: editLocation,
                   name: 'edit',
-                  redirect: _editorGate,
-                  builder: (context, state) => _TabRoot(
-                    builder: (context, onBack) => ProjectsScreen(
-                      tabRoot: true,
+                  redirect: _editHubGate,
+                  builder: (context, state) => _TabRoot(builder: (context, onBack) {
+                    final video = editorReachable(context);
+                    // Every hub section off: the 1.1 root, the editor's projects.
+                    if (!video && !filesHomeWired) {
+                      return ProjectsScreen(
+                        tabRoot: true,
+                        onBack: onBack,
+                        onOpenProject: (id, {initialPlayhead}) => context.push(editorLocation(id, initialPlayhead: initialPlayhead)),
+                        onManageStorage: () => context.push(settingsLocation(SettingsDestination.storage)),
+                      );
+                    }
+                    return EditHubScreen(
+                      showVideo: video,
+                      showFiles: filesHomeWired,
                       onBack: onBack,
-                      onOpenProject: (id, {initialPlayhead}) =>
-                          context.push(editorLocation(id, initialPlayhead: initialPlayhead)),
-                      onManageStorage: () => context.push(settingsLocation(SettingsDestination.storage)),
-                    ),
-                  ),
+                      onNewProject: video ? () => unawaited(createProjectFromHome(context)) : null,
+                      onOpenProject: video ? (id) => context.push(editorLocation(ProjectId(id))) : null,
+                      onSeeAllProjects: video ? () => openProjects(context) : null,
+                    );
+                  }),
                 ),
               ],
             ),
@@ -338,8 +356,7 @@ GoRouter createAppRouter() => GoRouter(
               initialPlayhead: _initialPlayheadOf(state),
               onClose: () => _back(context),
               // Phones go back to the Edit tab; tablets and desktops (no tab bar) to Projects.
-              onOpenProjects: () =>
-                  context.go(homeIsCompact(MediaQuery.sizeOf(context).width) ? editLocation : projectsLocation),
+              onOpenProjects: () => context.go(homeIsCompact(MediaQuery.sizeOf(context).width) ? editLocation : projectsLocation),
             );
           },
         ),
@@ -393,6 +410,5 @@ class _TabRoot extends StatelessWidget {
   final Widget Function(BuildContext context, VoidCallback? onBack) builder;
 
   @override
-  Widget build(BuildContext context) =>
-      builder(context, homeIsCompact(MediaQuery.sizeOf(context).width) ? null : () => context.go('/'));
+  Widget build(BuildContext context) => builder(context, homeIsCompact(MediaQuery.sizeOf(context).width) ? null : () => context.go('/'));
 }

@@ -6,11 +6,15 @@
 // stores a rotation), patched in place or added as a minimal Exif segment when the file has none.
 // Any other format (or a JPEG whose Exif lacks the tag) is decoded, turned on a canvas and saved as
 // PNG, capped at [photoRotatedCopyCap] px on the long side. Nothing is logged (rule 30).
+//
+// [saveRotatedCopyOf] runs the whole save (build, stage, import next to the original); the viewer's
+// "Save rotated copy" and the Edit hub's "Rotate and save a copy" share it.
 
 import 'dart:io' show Directory, File;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:danaview_library/danaview_library.dart' show DuplicatePolicy, ImportItemState, ImportService, ImportSource;
 import 'package:flutter/foundation.dart';
 
 import 'photo_viewer_entry.dart';
@@ -199,3 +203,33 @@ Future<File> writeRotatedCopy(RotatedCopy copy) async {
   return file;
 }
 
+
+/// How [saveRotatedCopyOf] ended.
+enum RotatedCopyOutcome {
+  /// The copy is in the library.
+  saved,
+
+  /// The file couldn't be read or decoded.
+  notMade,
+
+  /// The import failed.
+  notSaved,
+}
+
+/// Saves a copy of [entry] turned [quarterTurns] clockwise through [imports]: next to the original
+/// (a Danaview photo) or in Imported, a name clash keeping both; the original never changes.
+Future<RotatedCopyOutcome> saveRotatedCopyOf(ImportService imports, PhotoViewerEntry entry, int quarterTurns) async {
+  try {
+    final copy = await buildRotatedCopy(entry, quarterTurns);
+    if (copy == null) return RotatedCopyOutcome.notMade;
+    final file = await writeRotatedCopy(copy);
+    final item = await imports.result(imports.enqueue(
+      ImportSource.file(file.path, displayName: copy.name, mime: copy.mime, stagedCopy: true),
+      target: entry.item.folderId,
+      duplicates: DuplicatePolicy.keepBoth,
+    ));
+    return item.state == ImportItemState.done ? RotatedCopyOutcome.saved : RotatedCopyOutcome.notSaved;
+  } on Object {
+    return RotatedCopyOutcome.notSaved;
+  }
+}

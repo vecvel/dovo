@@ -4,6 +4,8 @@
 // EXTENDED: HOM-30 (the environment carries the saved signatures, the script fonts and the photo
 // picker of the sign mode; the scope can open the viewer straight in sign mode, the file menu's
 // "Sign…".)
+// EXTENDED: edit-hub (the scope can also open the viewer straight in annotate mode, the Edit hub's
+// "Annotate".)
 //
 // How screens reach the PDF page tools (HOM plan §8.5): the app root builds one
 // [PdfToolsEnvironment] (documents for thumbnails and passwords, the page tools, the library result
@@ -112,8 +114,11 @@ final class PdfToolsEnvironment {
 /// Picks a photo of a signature (HOM-30).
 typedef PdfSignaturePhotoPicker = SignaturePhotoPicker;
 
-/// A tool the PDF viewer opens in at once (the file menu's entries).
+/// A tool the PDF viewer opens in at once (the file menu's entries, the Edit hub's actions).
 enum PdfViewerStartTool {
+  /// Annotate mode (HOM-29; the Edit hub's "Annotate").
+  annotate,
+
   /// Sign mode (HOM-30, "Sign…").
   sign,
 }
