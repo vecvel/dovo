@@ -253,7 +253,14 @@ void main() {
       expect(find.byKey(EditHubKeys.seeAll), findsOneWidget);
       expect(find.byKey(EditHubKeys.photo), findsNothing);
       expect(find.byKey(EditHubKeys.document), findsNothing);
-      expect(find.text('Edit'), findsOneWidget);
+      // A tab root without a back button: the logo and "Danaview", with "Editor" as the header's
+      // spoken name.
+      final titleBar = find.byKey(EditHubKeys.titleBar);
+      expect(find.descendant(of: titleBar, matching: find.byKey(const ValueKey('root-title-logo'))), findsOneWidget);
+      expect(find.descendant(of: titleBar, matching: find.text('Danaview')), findsOneWidget);
+      expect(find.text(EditHubScreen.title), findsNothing);
+      expect(tester.getSemantics(find.descendant(of: titleBar, matching: find.text('Danaview'))).label,
+          startsWith(EditHubScreen.title));
       expect(find.tooltip('Back'), findsNothing);
     });
 
@@ -278,6 +285,20 @@ void main() {
       expect(annotate.top, greaterThan(merge.bottom));
       expect(merge.left, 16);
       expect(merge.height, greaterThanOrEqualTo(44));
+      // One-line tool names (owner 2026-11-22): every tile's label is held to one line (the test
+      // font's square glyphs are too wide to check the real fit), so the photo tiles keep one height.
+      expect(find.descendant(of: find.byKey(EditHubPhotoTool.rotateCopy.key), matching: find.text('Rotate photo')),
+          findsOneWidget);
+      expect(find.descendant(of: find.byKey(EditHubPhotoTool.mergeIntoPdf.key), matching: find.text('Photos to PDF')),
+          findsOneWidget);
+      final labels = find.descendant(of: find.byType(EditHubActionTile), matching: find.byType(Text));
+      expect(labels, findsNWidgets(2 + EditHubDocumentTool.values.length));
+      for (final label in tester.widgetList<Text>(labels)) {
+        expect(label.maxLines, 1, reason: label.data);
+        expect(label.softWrap, isFalse, reason: label.data);
+      }
+      expect(tester.getSize(find.byKey(EditHubPhotoTool.rotateCopy.key)),
+          tester.getSize(find.byKey(EditHubPhotoTool.mergeIntoPdf.key)));
       expect(tester.takeException(), isNull);
     });
 
@@ -343,7 +364,7 @@ void main() {
       });
     }
 
-    testWidgets('Merge photos into a PDF picks photos, then opens the merge screen', (tester) async {
+    testWidgets('Photos to PDF picks photos, then opens the merge screen', (tester) async {
       await setUpLibrary(tester);
       await pump(tester, overrides: pdfOverrides());
       await tapTile(tester, EditHubPhotoTool.mergeIntoPdf.key);
@@ -356,7 +377,7 @@ void main() {
       expect(find.text('2 files'), findsOneWidget);
     });
 
-    testWidgets('Rotate and save a copy picks a photo, asks the turn and runs the save', (tester) async {
+    testWidgets('Rotate photo picks a photo, asks the turn and runs the save', (tester) async {
       await setUpLibrary(tester);
       await pump(tester, overrides: pdfOverrides());
       await tapTile(tester, EditHubPhotoTool.rotateCopy.key);

@@ -94,8 +94,11 @@ final class _App {
     await pumpFrames(tester, count: 8);
   }
 
+  /// Pops the topmost route: what sits on the root navigator above the tab shell (the photo
+  /// viewer and its sheets open there, above the tab bar), else the innermost navigator's.
   Future<void> back() async {
-    Navigator.of(tester.element(find.byType(Navigator).last)).maybePop();
+    final root = tester.state<NavigatorState>(find.byType(Navigator).first);
+    (root.canPop() ? root : tester.state<NavigatorState>(find.byType(Navigator).last)).maybePop();
     await pumpFrames(tester, count: 8);
   }
 

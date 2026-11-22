@@ -97,12 +97,18 @@ void main() {
     expect(find.byType(DanaviewMoreScreen), findsOneWidget);
     expect(find.byType(DanaviewSettingsScreen), findsNothing);
     expect(_router(tester).state.uri.toString(), moreLocation);
-    // A tab root: the tab bar stays, More is selected, no back button, a large "More" title.
+    // A tab root: the tab bar stays, More is selected, no back button; the logo and a large
+    // "Danaview" title like Library, with "More" as the header's spoken name.
     _expectTabBar(tester, 'More');
     expect(_back, findsNothing);
-    final title = find.descendant(of: find.byKey(const ValueKey('more-title-bar')), matching: find.text('More'));
+    final titleBar = find.byKey(const ValueKey('more-title-bar'));
+    expect(find.descendant(of: titleBar, matching: find.byKey(const ValueKey('root-title-logo'))), findsOneWidget);
+    expect(find.descendant(of: titleBar, matching: find.text('More')), findsNothing);
+    final title = find.descendant(of: titleBar, matching: find.text('Danaview'));
     expect(title, findsOneWidget);
     expect(tester.widget<Text>(title).style, DanaviewTextStyles.largeTitle);
+    expect(tester.getSemantics(title), isSemantics(isHeader: true));
+    expect(tester.getSemantics(title).label, startsWith('More'));
     for (final section in _sections) {
       expect(find.widgetWithText(DanaviewSectionHeader, section), findsOneWidget, reason: section);
     }

@@ -151,7 +151,7 @@ void main() {
 
   group('iOS/Android with DANAVIEW_EDITOR on', () {
     for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
-      testWidgets('$platform: the tab bar Edit opens the Edit tab root; storage lists the editor contributors', (tester) async {
+      testWidgets('$platform: the tab bar Editor opens the Editor tab root; storage lists the editor contributors', (tester) async {
         final app = await _pumpApp(tester, platform: platform, flag: true);
         try {
           expect(app.container.read(storageContributorsProvider).map((c) => c.id), ['editor.projects', 'editor.cache', 'editor.exports']);
@@ -182,7 +182,7 @@ void main() {
         expect(find.text("This project isn't available"), findsOneWidget);
         expect(find.text('Go to Projects'), findsOneWidget);
 
-        // On a phone, Go to Projects returns to the Edit tab root (the Edit hub).
+        // On a phone, Go to Projects returns to the Editor tab root (the Edit hub).
         await tester.tap(find.text('Go to Projects'));
         await pumpFrames(tester, count: 10);
         expect(app.location, editLocation);
@@ -253,13 +253,13 @@ void main() {
     });
   });
 
-  group('the Edit tab root (phones)', () {
+  group('the Editor tab root (phones)', () {
     final tabBar = find.byType(HomePhoneTabBar);
     final editTab = find.byKey(const ValueKey('home-tabbar-editor'));
     List<String> selected(WidgetTester tester) =>
         [for (final item in tester.widget<HomePhoneTabBar>(tabBar).items) if (item.selected) item.label];
 
-    testWidgets('shows the Edit hub with a large "Edit" title, New project, the tab bar and no back button',
+    testWidgets('shows the Editor hub with the logo and a large "Danaview" title, New project, the tab bar and no back button',
         (tester) async {
       final app = await _pumpApp(tester, platform: TargetPlatform.iOS, flag: true);
       try {
@@ -268,12 +268,19 @@ void main() {
         await pumpFrames(tester, count: 10);
         expect(app.location, editLocation);
         expect(tabBar, findsOneWidget);
-        expect(selected(tester), ['Edit']);
+        expect(selected(tester), ['Editor']);
         final hub = find.byType(EditHubScreen);
         expect(find.descendant(of: hub, matching: find.tooltip('Back')), findsNothing);
-        final title = find.descendant(of: find.byKey(EditHubKeys.titleBar), matching: find.text('Edit'));
+        // A tab root reads "Danaview" next to the logo, like Library; "Editor" names the header for
+        // screen readers.
+        final titleBar = find.byKey(EditHubKeys.titleBar);
+        expect(find.descendant(of: titleBar, matching: find.byKey(const ValueKey('root-title-logo'))), findsOneWidget);
+        expect(find.descendant(of: titleBar, matching: find.text(EditHubScreen.title)), findsNothing);
+        final title = find.descendant(of: titleBar, matching: find.text('Danaview'));
         expect(title, findsOneWidget);
         expect(tester.widget<Text>(title).style, DanaviewTextStyles.largeTitle);
+        expect(tester.getSemantics(title), isSemantics(isHeader: true));
+        expect(tester.getSemantics(title).label, startsWith(EditHubScreen.title));
         expect(find.byKey(EditHubKeys.video), findsOneWidget);
         expect(find.byKey(EditHubKeys.photo), findsNothing, reason: 'DANAVIEW_FILES_HOME is off');
         expect(find.byKey(EditHubKeys.document), findsNothing);
@@ -291,7 +298,7 @@ void main() {
       }
     });
 
-    testWidgets('switching tabs keeps the Edit tab; a project opens full screen and Back returns to Edit', (tester) async {
+    testWidgets('switching tabs keeps the Editor tab; a project opens full screen and Back returns to Editor', (tester) async {
       final app = await _pumpApp(tester, platform: TargetPlatform.iOS, flag: true);
       try {
         final id = await app.container.read(projectRepositoryProvider).create(const EmptyProjectSpec(name: 'Trip'));
@@ -320,19 +327,19 @@ void main() {
         await pumpFrames(tester, count: 20);
         expect(find.byType(EditorScreen), findsNothing);
         expect(app.location, editLocation);
-        expect(selected(tester), ['Edit']);
+        expect(selected(tester), ['Editor']);
         expect(tester.element(find.byType(EditHubScreen)), same(hub));
       } finally {
         await app.dispose();
       }
     });
 
-    testWidgets('DANAVIEW_FILES_HOME without the editor: the Edit tab shows the hub without Video', (tester) async {
+    testWidgets('DANAVIEW_FILES_HOME without the editor: the Editor tab shows the hub without Video', (tester) async {
       FeatureFlags.debugFilesHomeOverride = true;
       addTearDown(FeatureFlags.debugReset);
       final app = await _pumpApp(tester, platform: TargetPlatform.iOS, flag: false);
       try {
-        expect([for (final item in tester.widget<HomePhoneTabBar>(tabBar).items) item.label], ['Library', 'Edit', 'More']);
+        expect([for (final item in tester.widget<HomePhoneTabBar>(tabBar).items) item.label], ['Library', 'Editor', 'More']);
         await tester.tap(editTab);
         await pumpFrames(tester, count: 10);
         expect(app.location, editLocation);
@@ -348,7 +355,7 @@ void main() {
       }
     });
 
-    testWidgets('the editor-off build has no Edit tab and /edit redirects to the Home', (tester) async {
+    testWidgets('the editor-off build has no Editor tab and /edit redirects to the Home', (tester) async {
       final app = await _pumpApp(tester, platform: TargetPlatform.iOS, flag: false);
       try {
         expect(editTab, findsNothing);
