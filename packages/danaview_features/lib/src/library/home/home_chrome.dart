@@ -37,16 +37,6 @@ abstract final class HomeChromeLabels {
   static const String settings = 'Settings';
 }
 
-/// The scroll distance over which the large title collapses into the inline title (§10.1).
-const double homeTitleCollapseDistance = 44;
-
-/// The inline (collapsed) title's size: iOS's 17 pt navigation-bar title.
-const double homeInlineTitleSize = 17;
-
-/// How far the title has collapsed for a scroll [offset]: always 0. The logo and "Danaview" keep
-/// their size while the page scrolls (owner 2026-11-22: no shrinking header).
-double homeTitleCollapseFor(double offset, {bool reduceMotion = false}) => 0;
-
 /// The top bar's row height: the toolbar buttons (a 44 pt target on touch, the 34 pt circle with
 /// a pointer), or the large title's line when the text scale makes it taller.
 double homeTopBarRowHeight(BuildContext context) => math.max(
@@ -56,14 +46,11 @@ double homeTopBarRowHeight(BuildContext context) => math.max(
 
 /// The Home's top bar row: the logo tile, "Danaview" and the trailing [actions].
 ///
-/// [collapse] (0 to 1) morphs the large title into the inline title iOS shows once the content
-/// scrolls (§10.1): the title shrinks from 30 pt to 17 pt in place and the logo tile from 28/32 pt
-/// to 22 pt. Both are paint-only transforms, so a scroll frame neither lays out the text again nor
-/// moves the buttons; the row keeps its height. The title stays one "Danaview" header for screen
-/// readers whatever the collapse.
+/// The logo and the large title keep their size while the page scrolls (§10.1; owner 2026-11-22:
+/// no shrinking header). The title is one "Danaview" header for screen readers.
 class HomeTopBar extends StatelessWidget {
   /// A bar with [actions] (toolbar circles) at the end.
-  const HomeTopBar({super.key, required this.actions, required this.compact, this.collapse = 0});
+  const HomeTopBar({super.key, required this.actions, required this.compact});
 
   /// The round buttons, in order.
   final List<Widget> actions;
@@ -71,43 +58,23 @@ class HomeTopBar extends StatelessWidget {
   /// Phone layout: a 28 pt logo tile (32 pt otherwise).
   final bool compact;
 
-  /// 0 shows the large title, 1 the inline title.
-  final double collapse;
-
   @override
   Widget build(BuildContext context) {
-    final t = collapse.clamp(0.0, 1.0);
-    final logo = compact ? 28.0 : 32.0;
-    final logoScale = 1 - t * (1 - 22 / logo);
-    final titleScale = 1 - t * (1 - homeInlineTitleSize / DanaviewTextStyles.largeTitle.fontSize!);
     return SizedBox(
       height: homeTopBarRowHeight(context),
       child: Row(
         children: [
-          Transform.scale(
-            key: const ValueKey('home-title-logo'),
-            scale: logoScale,
-            alignment: AlignmentDirectional.centerStart,
-            child: DanaviewLogo(size: logo),
-          ),
+          DanaviewLogo(key: const ValueKey('home-title-logo'), size: compact ? 28 : 32),
           const SizedBox(width: DanaviewSpacing.sm),
           Expanded(
-            child: Transform.translate(
-              // The shrunken logo leaves room: the inline title follows it.
-              offset: Offset(logo * (logoScale - 1) * (Directionality.of(context) == TextDirection.rtl ? -1 : 1), 0),
-              child: Transform.scale(
-                key: const ValueKey('home-title'),
-                scale: titleScale,
-                alignment: AlignmentDirectional.centerStart,
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    'Danaview',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: DanaviewTextStyles.largeTitle,
-                  ),
-                ),
+            child: Semantics(
+              key: const ValueKey('home-title'),
+              header: true,
+              child: Text(
+                'Danaview',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: DanaviewTextStyles.largeTitle,
               ),
             ),
           ),

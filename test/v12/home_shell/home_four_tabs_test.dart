@@ -411,7 +411,7 @@ void main() {
         await lib.add(tester, name, bytes: bytes);
         lib.now = lib.now.add(const Duration(minutes: 1));
       }
-      await tester.pumpWidget(filtersApp(env, VideosTab(onOpenPlayer: () {}), lib: lib));
+      await tester.pumpWidget(filtersApp(env, const VideosTab(), lib: lib));
       await pumpFrames(tester);
       List<String> order() {
         final names = ['Alpha.mp4', 'Beta.mp4', 'Gamma.mp4'];
