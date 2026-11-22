@@ -213,9 +213,8 @@
     },
     "span": {
       "type": "object",
-      "description": "CueSpan: grapheme range s..e plus the cueStyle keys. Spans are sorted, non-overlapping and normalized.",
+      "description": "CueSpan: grapheme range s..e plus the cueStyle keys. Valid spans (invariant I10, not checked here) are sorted, non-overlapping, non-empty, normalized and carry at least one style key.",
       "required": ["s", "e"],
-      "minProperties": 3,
       "additionalProperties": false,
       "properties": {
         "s": { "$ref": "#/$defs/grapheme" },

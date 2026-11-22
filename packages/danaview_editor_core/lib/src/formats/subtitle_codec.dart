@@ -801,7 +801,43 @@ final class _ColorEntry {
 }
 
 final RegExp _fontColorAttr = RegExp(r'''color\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))''', caseSensitive: false);
-final RegExp _stampTag = RegExp(r'^(?:(\d{1,6}):)?(\d{1,2}):(\d{2})[.,](\d{3})$');
+/// Microseconds of a WebVTT timestamp tag body `[hh:]mm:ss.ttt`, or null.
+int? _parseStampTag(String t) {
+  final fields = <int>[];
+  var v = 0, digits = 0, i = 0;
+  final n = t.length;
+  for (; i < n; i++) {
+    final c = t.codeUnitAt(i);
+    if (c >= 0x30 && c <= 0x39) {
+      v = v * 10 + (c - 0x30);
+      if (++digits > 6) return null;
+    } else if (c == 0x3A) {
+      if (digits == 0 || fields.length == 2) return null;
+      fields.add(v);
+      v = 0;
+      digits = 0;
+    } else if (c == 0x2E || c == 0x2C) {
+      if (digits != 2 && fields.isNotEmpty || digits == 0) return null;
+      break;
+    } else {
+      return null;
+    }
+  }
+  if (i >= n || fields.isEmpty || n - i - 1 != 3) return null;
+  final sec = v;
+  var ms = 0;
+  for (var k = i + 1; k < n; k++) {
+    final c = t.codeUnitAt(k);
+    if (c < 0x30 || c > 0x39) return null;
+    ms = ms * 10 + (c - 0x30);
+  }
+  final h = fields.length == 2 ? fields[0] : 0;
+  final mi = fields.last;
+  if (mi > 59 || sec > 59) return null;
+  return (((h * 60 + mi) * 60 + sec) * 1000 + ms) * 1000;
+}
+
+const Map<int, String> _oneLetter = {0x62: 'b', 0x69: 'i', 0x75: 'u', 0x63: 'c', 0x76: 'v'};
 
 bool _isNameEnd(int c) => c == 0x20 || c == 0x09 || c == 0x2E || c == 0x2F || c == 0x0A;
 
@@ -818,14 +854,18 @@ RichCueBuild? richCueBuild(List<String> lines, Timing timing, List<VttCssRule> c
   var runStart = 0;
   var len = 0;
 
+  var dirty = true;
+  CueStyleOverride? cached;
   CueStyleOverride? style() {
+    if (!dirty) return cached;
+    dirty = false;
     int? color, bg;
     for (var k = colors.length - 1; k >= 0 && (color == null || bg == null); k--) {
       color ??= colors[k].color;
       bg ??= colors[k].background;
     }
-    if (bold == 0 && italic == 0 && underline == 0 && color == null && bg == null) return null;
-    return CueStyleOverride(
+    if (bold == 0 && italic == 0 && underline == 0 && color == null && bg == null) return cached = null;
+    return cached = CueStyleOverride(
       bold: bold > 0 ? true : null,
       italic: italic > 0 ? true : null,
       underline: underline > 0 ? true : null,
@@ -840,6 +880,7 @@ RichCueBuild? richCueBuild(List<String> lines, Timing timing, List<VttCssRule> c
       if (st != null) runs.add((runStart, len, st));
     }
     runStart = len;
+    dirty = true;
   }
 
   void put(String s) {
@@ -903,21 +944,15 @@ RichCueBuild? richCueBuild(List<String> lines, Timing timing, List<VttCssRule> c
     }
     final c0 = t.codeUnitAt(0);
     if (c0 >= 0x30 && c0 <= 0x39) {
-      final m = _stampTag.firstMatch(t);
-      if (m != null) {
-        final h = m[1] == null ? 0 : int.parse(m[1]!);
-        final mi = int.parse(m[2]!), s = int.parse(m[3]!), ms = int.parse(m[4]!);
-        if (mi <= 59 && s <= 59) {
-          marks.add((len, ((((h * 60 + mi) * 60 + s) * 1000 + ms) * 1000) - timing.startUs));
-        }
-      }
+      final us = _parseStampTag(t);
+      if (us != null) marks.add((len, us - timing.startUs));
       return;
     }
     var p = 0;
     while (p < t.length && !_isNameEnd(t.codeUnitAt(p))) {
       p++;
     }
-    final name = t.substring(0, p).toLowerCase();
+    final name = p == 1 ? _oneLetter[c0 | 0x20] ?? '' : t.substring(0, p).toLowerCase();
     switch (name) {
       case 'b':
         flush();
@@ -942,9 +977,9 @@ RichCueBuild? richCueBuild(List<String> lines, Timing timing, List<VttCssRule> c
         colors.add(_ColorEntry(true, cm == null ? null : parseMarkupColor(cm[1] ?? cm[2] ?? cm[3] ?? ''), null));
       case 'v':
         if (voice == null) {
-          final sp = t.indexOf(RegExp(r'[ \t]'), p);
+          final sp = t.indexOf(_hSpace, p);
           if (sp > 0) {
-            final n = _decodeEntities(t.substring(sp + 1)).replaceAll(RegExp(r'\s+'), ' ').trim();
+            final n = _decodeEntities(t.substring(sp + 1)).replaceAll(_spaces, ' ').trim();
             if (n.isNotEmpty) voice = n;
           }
         }
@@ -999,16 +1034,33 @@ RichCueBuild? richCueBuild(List<String> lines, Timing timing, List<VttCssRule> c
   return _normalizeBuild(build) ? build : null;
 }
 
+final RegExp _hSpace = RegExp(r'[ \t]');
+final RegExp _spaces = RegExp(r'\s+');
+final RegExp _entityRef = RegExp(r'&([^;\s&]{1,9});');
+
 String _decodeEntities(String s) {
   if (!s.contains('&')) return s;
-  return s.replaceAllMapped(RegExp(r'&([^;\s&]{1,9});'), (m) => _decodeEntity(m[1]!) ?? m[0]!);
+  return s.replaceAllMapped(_entityRef, (m) => _decodeEntity(m[1]!) ?? m[0]!);
 }
 
 /// Trims every line of [b] and drops blank lines, remapping runs and marks; false when no text is
 /// left.
+bool _isEdgeSpace(int c) =>
+    c == 0x20 || c == 0x09 || c == 0x0B || c == 0x0C || c == 0x0D || c == 0x85 || c == 0xA0 || c == 0x1680 ||
+    (c >= 0x2000 && c <= 0x200A) || c == 0x2028 || c == 0x2029 || c == 0x202F || c == 0x205F || c == 0x3000 ||
+    c == 0xFEFF;
+
 bool _normalizeBuild(RichCueBuild b) {
   final text = b.text;
   final n = text.length;
+  // Fast path: no line starts or ends with whitespace and none is empty.
+  var clean = n > 0;
+  for (var i = 0, ls = 0; clean && i <= n; i++) {
+    if (i < n && text.codeUnitAt(i) != 0x0A) continue;
+    if (i == ls || _isEdgeSpace(text.codeUnitAt(ls)) || _isEdgeSpace(text.codeUnitAt(i - 1))) clean = false;
+    ls = i + 1;
+  }
+  if (clean) return true;
   final starts = <int>[], ends = <int>[], breaks = <int>[]; // kept trimmed ranges, raw line end
   var changed = false;
   var ls = 0;
@@ -1074,13 +1126,18 @@ void applySpeakerPrefixes(List<RichCueBuild> cues) {
   final matches = List<RegExpMatch?>.filled(cues.length, null);
   var count = 0;
   for (var k = 0; k < cues.length; k++) {
-    final m = _speakerPrefix.firstMatch(cues[k].text);
+    final text = cues[k].text;
+    final colon = text.indexOf(':');
+    if (colon <= 0 || colon > 60) continue;
+    final nl = text.indexOf('\n');
+    if (nl >= 0 && nl < colon) continue;
+    final m = _speakerPrefix.firstMatch(text);
     if (m != null) {
       matches[k] = m;
       count++;
     }
   }
-  if (count * 5 < cues.length * 4) return;
+  if (count == 0 || count * 5 < cues.length * 4) return;
   for (var k = 0; k < cues.length; k++) {
     final m = matches[k];
     final c = cues[k];
@@ -1475,7 +1532,7 @@ bool _lineIsRtl(String line) {
 }
 
 String _escapeName(String name, {required bool vtt}) {
-  final s = name.replaceAll(RegExp(r'\s+'), ' ').trim();
+  final s = name.replaceAll(_spaces, ' ').trim();
   final out = StringBuffer();
   for (var i = 0; i < s.length; i++) {
     final c = s.codeUnitAt(i);

@@ -4,12 +4,17 @@
 // `lib/src/codec/project_json.dart` as shipped on the v1.1 line, branch `editor-wip`), kept as a
 // test fixture for ARCH v1.2 V2-V17: a 1.1.x app must open a schema-2 document read-only without
 // failing, ignoring every schema-2 key (rich cue and track fields, the reserved `ph`, `bt`, `e`
-// and `lane`). Only the class name and this header changed; the body is verbatim, so do not
-// "fix" it when the live decoder evolves.
+// and `lane`). Changes from the shipped code: the class name, this header, and enum lists that
+// 1.2.0 widened (`CueOrigin` gained `translated`) are the 1.1.x lists ([_v11CueOrigins]), since the
+// copy compiles against today's model. Otherwise the body is verbatim, so do not "fix" it when the
+// live decoder evolves.
 
 import 'package:danaview_editor_core/codec.dart';
 import 'package:danaview_editor_core/eval.dart' show ProjectOpenWarning;
 import 'package:danaview_editor_core/model.dart';
+
+/// `CueOrigin` as 1.1.x knew it.
+const List<CueOrigin> _v11CueOrigins = [CueOrigin.manual, CueOrigin.imported, CueOrigin.generated];
 
 /// Decodes [body] the way a 1.1.x build does.
 ProjectDecodeResult decodeAsV11(Map<String, Object?> body) {
@@ -315,7 +320,7 @@ final class V11Decoder {
         link: _optLink(j, p),
         label: _optStr(j, 'label', p),
         text: _str(j, 'text', p),
-        origin: _enum(CueOrigin.values, j['origin'], CueOrigin.manual, 'cue.origin', '$p.origin'),
+        origin: _enum(_v11CueOrigins, j['origin'], CueOrigin.manual, 'cue.origin', '$p.origin'),
         editedAfterGeneration: _bool(j, 'edited', false, p),
       );
 

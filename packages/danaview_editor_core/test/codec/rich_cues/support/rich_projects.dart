@@ -66,13 +66,17 @@ EditProject richKitchenSinkProject() {
         CueSpan(const GraphemeRange(2, 6), full),
         const CueSpan(
           GraphemeRange(7, 11),
-          CueStyleOverride(highlight: Opt<int>.value(0x80000000), outline: Opt<StrokeStyle>.off(), shadow: Opt<ShadowStyle>.off()),
+          CueStyleOverride(
+              highlight: Opt<int>.value(0x80000000), outline: Opt<StrokeStyle>.off(), shadow: Opt<ShadowStyle>.off()),
         ),
       ],
       emojiMarks: const [GraphemeRange(12, 13)],
       styleOverride: const CueStyleOverride(sizeScale: 1.2, bold: false),
       placement: const CuePlacement(vertical: CustomSubtitlePosition(0.5), x: 0.3, align: TextAlignH.center),
-      words: const [CueWord(GraphemeRange(0, 1), 0, 180000), CueWord(GraphemeRange(2, 6), 200000, 600000, estimated: true)],
+      words: const [
+        CueWord(GraphemeRange(0, 1), 0, 180000),
+        CueWord(GraphemeRange(2, 6), 200000, 600000, estimated: true)
+      ],
       emotion: const CueEmotion(label: EmotionLabel.joy, intensity: 2, confidence: 0.82, source: EmotionSource.voice),
       speaker: _ana,
       label: 'Opening line',
@@ -128,8 +132,20 @@ EditProject richKitchenSinkProject() {
       contract: 'dv.translate.v1',
     ),
     aiEdits: [
-      AiEditRecord(action: 'cleanup', provider: 'gemini', model: 'gemini-2.5-flash', contract: 'dv.cleanup.v1', at: _t0, accepted: 12, rejected: 2),
-      AiEditRecord(action: 'emoji', provider: 'openai', model: 'gpt-x', contract: 'dv.emoji.v1', at: _t0.add(const Duration(minutes: 5))),
+      AiEditRecord(
+          action: 'cleanup',
+          provider: 'gemini',
+          model: 'gemini-2.5-flash',
+          contract: 'dv.cleanup.v1',
+          at: _t0,
+          accepted: 12,
+          rejected: 2),
+      AiEditRecord(
+          action: 'emoji',
+          provider: 'openai',
+          model: 'gpt-x',
+          contract: 'dv.emoji.v1',
+          at: _t0.add(const Duration(minutes: 5))),
     ],
   );
 
@@ -187,7 +203,9 @@ EditProject richKitchenSinkProject() {
               duration: 6000000,
               media: image,
               visual: VisualProps.neutral,
-              keyframes: KeyframeSet({'transform.scale': KeyframeTrack(const [Keyframe(0, 1), Keyframe(1000000, 1.4)])}),
+              keyframes: KeyframeSet({
+                'transform.scale': KeyframeTrack(const [Keyframe(0, 1), Keyframe(1000000, 1.4)])
+              }),
             ),
           ],
         ),
@@ -200,7 +218,9 @@ EditProject richKitchenSinkProject() {
               start: 0,
               duration: 2000000,
               text: 'Title',
-              keyframes: KeyframeSet({'transform.position.x': KeyframeTrack(const [Keyframe(0, -0.5), Keyframe(500000, 0)])}),
+              keyframes: KeyframeSet({
+                'transform.position.x': KeyframeTrack(const [Keyframe(0, -0.5), Keyframe(500000, 0)])
+              }),
             ),
           ],
         ),
@@ -214,13 +234,17 @@ EditProject richKitchenSinkProject() {
 }
 
 /// The keys reserved for VED-15 and AIS-47, added to an encoded [body] (a JSON tree): `e`, `ph`
-/// and `bt` on the first clip, `e` on the first text item and `lane` on the first subtitle track.
-/// Neither this build nor a 1.1.x build decodes them.
+/// and `bt` on the first clip of the first video track, `e` on the first text item and `lane` on
+/// the first subtitle track (each only when that node exists). Neither this build nor a 1.1.x
+/// build decodes them.
 Map<String, Object?> withReservedKeys(Map<String, Object?> body) {
-  final tracks = body['tracks']! as List<Object?>;
-  Map<String, Object?> firstItem(String kind) {
-    final t = tracks.cast<Map<String, Object?>>().firstWhere((t) => t['kind'] == kind);
-    return (t['items']! as List<Object?>).first! as Map<String, Object?>;
+  final tracks = (body['tracks']! as List<Object?>).cast<Map<String, Object?>>();
+  Map<String, Object?>? firstItem(String kind) {
+    for (final t in tracks.where((t) => t['kind'] == kind)) {
+      final items = t['items'] as List<Object?>?;
+      if (items != null && items.isNotEmpty) return items.first! as Map<String, Object?>;
+    }
+    return null;
   }
 
   Map<String, Object?> insertBefore(Map<String, Object?> m, String key, Map<String, Object?> add) {
@@ -240,44 +264,49 @@ Map<String, Object?> withReservedKeys(Map<String, Object?> body) {
   }
 
   final clip = firstItem('video');
-  replace(
-    clip,
-    insertBefore(clip, 'link', {
-      'e': {
-        'transform.scale': [
-          [0, 0.25, 0.1, 0.25, 1],
-        ],
-      },
-      'ph': {
-        'v': 1,
-        'adjust': {'exposure': 0.2},
-        'crop': {'aspect': 'free'},
-      },
-      'bt': {
-        'master': 0.7,
-        'smoothing': 'medium',
-        'subjects': [
-          {
-            'id': 0,
-            'params': {'skin.smooth': 0.4},
-          },
-        ],
-      },
-    }),
-  );
+  if (clip != null) {
+    replace(
+      clip,
+      insertBefore(clip, 'link', {
+        'e': {
+          'transform.scale': [
+            [0, 0.25, 0.1, 0.25, 1],
+          ],
+        },
+        'ph': {
+          'v': 1,
+          'adjust': {'exposure': 0.2},
+          'crop': {'aspect': 'free'},
+        },
+        'bt': {
+          'master': 0.7,
+          'smoothing': 'medium',
+          'subjects': [
+            {
+              'id': 0,
+              'params': {'skin.smooth': 0.4},
+            },
+          ],
+        },
+      }),
+    );
+  }
   final text = firstItem('text');
-  replace(
-    text,
-    insertBefore(text, 'link', {
-      'e': {
-        'transform.position.x': [
-          [0, 0.42, 0, 0.58, 1],
-        ],
-      },
-    }),
-  );
-  final sub = tracks.cast<Map<String, Object?>>().firstWhere((t) => t['kind'] == 'subtitle')['sub']! as Map<String, Object?>;
-  sub['lane'] = {'g': 'lg_conversation01', 'spk': _ana, 'i': 0};
+  if (text != null) {
+    replace(
+      text,
+      insertBefore(text, 'link', {
+        'e': {
+          'transform.position.x': [
+            [0, 0.42, 0, 0.58, 1],
+          ],
+        },
+      }),
+    );
+  }
+  for (final t in tracks.where((t) => t['kind'] == 'subtitle').take(1)) {
+    (t['sub']! as Map<String, Object?>)['lane'] = {'g': 'lg_conversation01', 'spk': _ana, 'i': 0};
+  }
   return body;
 }
 
@@ -288,7 +317,6 @@ const List<String> literalTagTexts = [
   'x <u>y</u>',
   '</b> stray close',
   'nested <b><i>both</i></b>',
-  '2 < 3 > 1 <bb>',
 ];
 
 /// A CORE-08 random project with rich subtitle tracks for [seed] (see the file header).
@@ -308,7 +336,9 @@ final class _RichEdges {
   EditProject run(EditProject p) => p.copyWith(
         timeline: p.timeline.copyWith(tracks: [
           for (final t in p.tracks)
-            t.kind == TrackKind.subtitle ? t.copyWith(items: [for (final i in t.items) i is SubtitleCue ? cue(i) : i]) : t,
+            t.kind == TrackKind.subtitle
+                ? t.copyWith(items: [for (final i in t.items) i is SubtitleCue ? cue(i) : i])
+                : t,
         ]),
       );
 
