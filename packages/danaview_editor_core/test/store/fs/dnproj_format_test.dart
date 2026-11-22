@@ -36,7 +36,7 @@ void main() {
       expect(header.bodyBytes, body.length, reason: 'UTF-8 byte length, not code units');
       expect(header.bodySha256, hasLength(64));
       expect(utf8.encode(lines[1]), body);
-      expect(lines[0], startsWith('{"format":"danaview.editor.project","schema":1,"minReader":1,"app":"1.1.0+3"'));
+      expect(lines[0], startsWith('{"format":"danaview.editor.project","schema":2,"minReader":1,"app":"1.1.0+3"'));
       final doc = DnprojFormat.parse(bytes);
       expect(doc.body, body);
       expect(doc.header, header);

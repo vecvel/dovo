@@ -1,4 +1,5 @@
 // OWNER: CORE-20
+// EXTENDED: AIS-07 (rich reading and writing, D-54)
 //
 // SubRip reader/writer (ARCH §10.1). Tolerant reader: the index line is optional, fractions use
 // ',' or '.', have 1-3 digits, hours may exceed 99, trailing coordinates are ignored, and cues
@@ -25,6 +26,8 @@ void parseSrt(List<String> lines, ParseAccumulator acc) {
     }
     if (timing.hasSettings) acc.ignoredSettings++;
     acc.cues.add(SubtitleCueData(timing.startUs, timing.endUs, clean));
+    final rich = richCueBuild(t, timing, acc.css);
+    if (rich != null) acc.rich.add(rich);
   }
 
   final n = lines.length;
@@ -82,6 +85,32 @@ String writeSrt(List<SubtitleCueData> cues, int offset) {
     final end = c.endUs + offset;
     if (end <= 0 && offset != 0) continue;
     final text = escapeCueText(c.text, vtt: false);
+    if (text.isEmpty) continue;
+    var start = c.startUs + offset;
+    if (start < 0) start = 0;
+    index++;
+    sb
+      ..write(index)
+      ..write('\r\n')
+      ..write(formatStamp(start, ','))
+      ..write(' --> ')
+      ..write(formatStamp(end < 0 ? 0 : end, ','))
+      ..write('\r\n')
+      ..write(text.replaceAll('\n', '\r\n'))
+      ..write('\r\n\r\n');
+  }
+  return sb.toString();
+}
+
+/// Writes rich [cues] as SRT text per resolved options [o] (D-54): numbering, times and line
+/// endings as [writeSrt].
+String writeSrtRich(List<RichSubtitleCue> cues, int offset, SubtitleFileOptions o) {
+  final sb = StringBuffer();
+  var index = 0;
+  for (final c in cues) {
+    final end = c.endUs + offset;
+    if (end <= 0 && offset != 0) continue;
+    final text = richCueBody(c, o, vtt: false, absStart: c.startUs + offset);
     if (text.isEmpty) continue;
     var start = c.startUs + offset;
     if (start < 0) start = 0;

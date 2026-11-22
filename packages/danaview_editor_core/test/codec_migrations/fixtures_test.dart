@@ -1,4 +1,5 @@
 // OWNER: CORE-23
+// EXTENDED: AIS-04 (schema 2: the s0 and s1 fixtures migrate to s2, the s2 fixtures are current)
 //
 // Every schema keeps `test/fixtures/projects/s<N>/` files that must migrate, validate, re-encode
 // and round-trip (ARCH §8.5). This test walks every committed fixture through the whole open path:
@@ -27,11 +28,15 @@ void main() {
   }
 
   final schema = JsonSchema.create(
+    jsonDecode(File('schema/project.v2.schema.json').readAsStringSync()) as Object,
+    schemaVersion: SchemaVersion.draft2020_12,
+  );
+  // `project.v1.schema.json` is kept for the s1 fixtures (AIS-04).
+  final schemaV1 = JsonSchema.create(
     jsonDecode(File('schema/project.v1.schema.json').readAsStringSync()) as Object,
     schemaVersion: SchemaVersion.draft2020_12,
   );
-  // Today's chain is the test-only s0 -> s1. When schema 2 lands, the chain becomes
-  // `Migrations.standard` (+ this step for the s0 fixtures) and s2 fixtures are added to allFixtures.
+  // The test-only s0 -> s1 step followed by the production chain (s1 -> s2).
   final migrations = testMigrationsS0ToS1();
   final codec = ProjectJsonCodec();
 
@@ -60,17 +65,25 @@ void main() {
         final bytes = readDocument(spec);
 
         // Header alone decides what to do with it.
+        final old = spec.schema < currentProjectSchema;
         final compat = migrations.classifyDocument(bytes);
-        expect(compat, spec.schema == 0 ? SchemaCompatibility.needsMigration : SchemaCompatibility.current);
+        expect(compat, old ? SchemaCompatibility.needsMigration : SchemaCompatibility.current);
+        if (spec.schema >= 1) {
+          expect(Migrations.standard.classifyDocument(bytes), compat, reason: 'the shipped chain classifies alike');
+        }
 
         final doc = DnprojFormat.parse(bytes);
         expect(doc.header.schema, spec.schema);
         final body = jsonDecode(utf8.decode(doc.body)) as Map<String, Object?>;
+        if (spec.schema == 1) {
+          final v1 = schemaV1.validate(body);
+          expect(v1.isValid, isTrue, reason: v1.errors.take(8).join('\n'));
+        }
 
         final result = migrations.migrate(body, from: doc.header.schema);
         expect(result.toSchema, currentProjectSchema);
-        expect(result.migratedFrom, spec.schema == 0 ? 0 : isNull);
-        expect(result.needsPreMigrationBackup, spec.schema == 0);
+        expect(result.migratedFrom, old ? spec.schema : isNull);
+        expect(result.needsPreMigrationBackup, old);
 
         final check = schema.validate(result.body);
         expect(check.isValid, isTrue, reason: check.errors.take(8).join('\n'));
@@ -88,9 +101,11 @@ void main() {
     }
   });
 
-  test('s0/rich migrates to exactly the CORE-22 kitchen sink body', () {
+  test('s0/rich migrates to exactly the CORE-22 kitchen sink body (then s1 -> s2)', () {
     final s0 = jsonDecode(File('$projectFixtureRoot/s0/rich.body.json').readAsStringSync()) as Map<String, Object?>;
-    final s1 = jsonDecode(File('$projectFixtureRoot/s1/kitchen_sink.body.json').readAsStringSync()) as Map<String, Object?>;
+    final s1 = Migrations.standard
+        .migrate(jsonDecode(File('$projectFixtureRoot/s1/kitchen_sink.body.json').readAsStringSync()) as Map<String, Object?>, from: 1)
+        .body;
     final migrated = migrations.migrate(s0, from: 0).body;
     expect(const DeepCollectionEquality().equals(migrated, s1), isTrue);
     final project = codec.decodeJson(migrated).project;

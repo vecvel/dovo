@@ -1,4 +1,5 @@
 // OWNER: CORE-23
+// EXTENDED: AIS-04 (the test chain continues with the production s1 → s2 step)
 //
 // The test-only `s0 → s1` migration (ARCH §8.5: "v1 ships the framework plus a test-only
 // `s0 → s1` migration"). Schema 0 never shipped: it is a fictional pre-release shape that differs
@@ -17,16 +18,17 @@
 // idempotent: an s1 body, or an s0 body it already converted, comes back equal.
 //
 // It is exported by the codec barrel so the repository tests (CORE-25) and the QA fixtures can
-// register it with `Migrations([testMigrationS0ToS1], ...)`; it is **not** part of
-// [Migrations.standard].
+// register it with `Migrations([testMigrationS0ToS1, ...Migrations.standard.chain])`; it is **not**
+// part of [Migrations.standard].
 
 part of 'migrations.dart';
 
 /// The test-only migration from the fictional schema 0 to schema 1 (see the file header).
 const MigrationStep testMigrationS0ToS1 = MigrationStep(from: 0, name: 's0-to-s1', apply: _s0ToS1);
 
-/// A [Migrations] whose chain is only [testMigrationS0ToS1] (target schema 1).
-Migrations testMigrationsS0ToS1() => Migrations(const [testMigrationS0ToS1]);
+/// A [Migrations] whose chain is [testMigrationS0ToS1] followed by the production chain
+/// ([migrationS1ToS2]), so it reaches the schema this build writes.
+Migrations testMigrationsS0ToS1() => Migrations(const [testMigrationS0ToS1, migrationS1ToS2]);
 
 Map<String, Object?> _s0ToS1(Map<String, Object?> body) {
   const metaKeys = ['name', 'created', 'updated', 'edits', 'origin'];

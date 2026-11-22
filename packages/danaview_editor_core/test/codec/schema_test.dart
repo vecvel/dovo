@@ -1,6 +1,6 @@
 // OWNER: CORE-22
 //
-// `schema/project.v1.schema.json` is the normative body schema (BUILD_PLAN CORE-22): the committed
+// `schema/project.v2.schema.json` is the normative body schema (BUILD_PLAN CORE-22; schema 2, AIS-04): the committed
 // fixtures and the encodings of random projects validate against it, and it rejects malformed
 // bodies (misspelled keys, wrong enum values, bad colours, missing required fields).
 
@@ -18,7 +18,7 @@ const String _fixtures = 'test/codec/fixtures';
 
 void main() {
   final schema = JsonSchema.create(
-    jsonDecode(File('schema/project.v1.schema.json').readAsStringSync()) as Object,
+    jsonDecode(File('schema/project.v2.schema.json').readAsStringSync()) as Object,
     schemaVersion: SchemaVersion.draft2020_12,
   );
   final codec = ProjectJsonCodec();
@@ -33,7 +33,7 @@ void main() {
   }
 
   test('the schema is draft 2020-12 and describes a closed body object', () {
-    final raw = jsonDecode(File('schema/project.v1.schema.json').readAsStringSync()) as Map<String, Object?>;
+    final raw = jsonDecode(File('schema/project.v2.schema.json').readAsStringSync()) as Map<String, Object?>;
     expect(raw[r'$schema'], 'https://json-schema.org/draft/2020-12/schema');
     expect(raw['required'], ['id', 'meta', 'settings', 'tracks', 'markers', 'pool', 'view']);
     expect(raw['additionalProperties'], isFalse);

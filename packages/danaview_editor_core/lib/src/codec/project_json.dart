@@ -1,7 +1,8 @@
 // OWNER: CORE-22
+// EXTENDED: AIS-04 (schema 2: rich cue and rich subtitle track fields, AI_STUDIO_PLAN D-52, D-53)
 //
 // Project body codec (ARCH §8.2, domain.md §9.2). Normative schema:
-// `schema/project.v1.schema.json`.
+// `schema/project.v2.schema.json` (`project.v1.schema.json` is kept for the schema-1 fixtures).
 //
 // Body conventions (deterministic bytes, so equal projects built the same way encode to identical
 // bytes and every decode → encode is the identity on bytes):
@@ -22,6 +23,20 @@
 // repository's relativizer, falling back to iOS/Android container detection); a container path
 // outside the three roots keeps only its file name (it cannot survive an app update anyway, and the
 // relink flow takes over). `BookmarkLocator.lastKnownPath` is the only exception: a display hint.
+//
+// Schema 2 (AIS-04, ARCH v1.2 §5.8) adds only optional object keys, so a 1.1.x reader ignores them
+// and opens the document read-only (minReader stays 1):
+// - cue: `sp` spans (`{"s","e", …style}`), `em` emoji marks (`[[s,e],…]`), `ov` cue style override,
+//   `pl` placement (`{"v","y","x","al"}`), `w` words (`[s,e,startUs,endUs(,1 = estimated)]`),
+//   `emo` emotion (`{"l","i","c","src"}`), `spk` speaker id; ranges count grapheme clusters;
+// - style override keys `f sz b i u st c hl ol sh` (bools written both ways because absent means
+//   inherit; `hl`/`ol`/`sh` are `false` for off, a value otherwise);
+// - subtitle track: `speakers`, `karaoke`, `dir`, `spkDisplay`, `emoStyles`, `preset`; style
+//   `underline`, `spacing`, `lineHeight`; provenance `translation`, `aiEdits`;
+// - literal-tag rule (D-53): a cue without spans whose plain text holds a literal `<b>`, `<i>` or
+//   `<u>` is written with `"sp":[]`, so the s1 → s2 step never turns that text into styling;
+// - reserved, not decoded by this build: clip `ph`/`bt` and item `e` (VED-15), subtitle `lane`
+//   (AIS-47). Font ids never persist a container path (only the last segment is kept).
 //
 // Incremental encoding: `encode` splices fragments from a `FragmentCache`, so after a one-item edit
 // only the edited item, its track and the small root objects are re-serialized (≤ 3 ms at 2,000
@@ -56,7 +71,9 @@ import '../model/view_state.dart';
 import '../model/visual_props.dart';
 import '../time/time.dart';
 import '../validate/validate.dart' show ProjectOpenWarning;
+import '../model/cue_rich.dart';
 import 'fragment_cache.dart';
+import 'migrations/s1_to_s2.dart' show hasLiteralCueMarkup;
 import 'schema_version.dart';
 
 /// Maps an absolute path to an [AppRelativeLocator] when it lies inside one of the app roots, or
@@ -381,12 +398,31 @@ final class ProjectJsonCodec {
     }
     if (!d.burnIn) j['burnIn'] = false;
     if (d.provenance != null) j['prov'] = _provenance(d.provenance!);
+    if (d.speakers.isNotEmpty) {
+      j['speakers'] = [
+        for (final s in d.speakers) {'id': s.id, 'name': s.name, if (s.colorIndex != 0) 'c': s.colorIndex},
+      ];
+    }
+    final k = d.karaoke;
+    if (k != KaraokeSettings.off) {
+      j['karaoke'] = {
+        if (k.mode != KaraokeMode.off) 'mode': k.mode.name,
+        if (k.highlight != KaraokeSettings.defaultHighlight) 'hl': _cueStyle(k.highlight),
+      };
+    }
+    if (d.direction != SubtitleDirection.auto) j['dir'] = d.direction.name;
+    if (d.speakerDisplay != SpeakerDisplay.none) j['spkDisplay'] = d.speakerDisplay.name;
+    if (d.emotionStyles) j['emoStyles'] = true;
+    final preset = d.presetRef;
+    if (preset != null) {
+      j['preset'] = {'id': preset.id, if (preset.builtIn) 'builtIn': true, if (preset.revision != 1) 'rev': preset.revision};
+    }
     return j;
   }
 
   static Map<String, Object?> _subtitleStyle(SubtitleStyle s) {
     final j = <String, Object?>{};
-    if (s.fontFamily != 'figtree') j['font'] = s.fontFamily;
+    if (s.fontFamily != 'figtree') j['font'] = _fontId(s.fontFamily);
     _putNum(j, 'size', s.fontSizePt, 42);
     if (s.bold) j['bold'] = true;
     if (s.italic) j['italic'] = true;
@@ -401,6 +437,9 @@ final class ProjectJsonCodec {
     if (s.maxLines != 2) j['maxLines'] = s.maxLines;
     _putNum(j, 'maxWidth', s.maxWidth, 0.9);
     if (s.align != TextAlignH.center) j['align'] = s.align.name;
+    if (s.underline) j['underline'] = true;
+    _putNum(j, 'spacing', s.letterSpacing, 0);
+    _putNum(j, 'lineHeight', s.lineHeight, SubtitleStyle.cueLineHeight);
     return j;
   }
 
@@ -431,6 +470,31 @@ final class ProjectJsonCodec {
     if (v.transcriptKeys.isNotEmpty) j['transcriptKeys'] = v.transcriptKeys;
     j['generatedAt'] = _time(v.generatedAt);
     if (v.schema != 1) j['schema'] = v.schema;
+    final tr = v.translation;
+    if (tr != null) {
+      j['translation'] = {
+        'sourceTrack': tr.sourceTrack,
+        if (tr.sourceLanguage != null) 'sourceLanguage': tr.sourceLanguage,
+        'targetLanguage': tr.targetLanguage,
+        'provider': tr.provider,
+        'model': tr.model,
+        'contract': tr.contract,
+      };
+    }
+    if (v.aiEdits.isNotEmpty) {
+      j['aiEdits'] = [
+        for (final e in v.aiEdits)
+          {
+            'action': e.action,
+            'provider': e.provider,
+            'model': e.model,
+            'contract': e.contract,
+            'at': _time(e.at),
+            if (e.accepted != 0) 'accepted': e.accepted,
+            if (e.rejected != 0) 'rejected': e.rejected,
+          },
+      ];
+    }
     return j;
   }
 
@@ -476,7 +540,68 @@ final class ProjectJsonCodec {
     final j = <String, Object?>{'t': 'cue', 'id': c.id, 'start': c.start, 'dur': c.duration, 'text': c.text};
     if (c.origin != CueOrigin.manual) j['origin'] = c.origin.name;
     if (c.editedAfterGeneration) j['edited'] = true;
+    if (c.spans.isNotEmpty) {
+      j['sp'] = [for (final s in c.spans) _span(s)];
+    } else if (hasLiteralCueMarkup(c.text)) {
+      j['sp'] = const <Object?>[];
+    }
+    if (c.emojiMarks.isNotEmpty) j['em'] = [for (final m in c.emojiMarks) _graphemes(m)];
+    if (c.styleOverride != null) j['ov'] = _cueStyle(c.styleOverride!);
+    if (c.placement != null) j['pl'] = _placement(c.placement!);
+    if (c.words.isNotEmpty) {
+      j['w'] = [
+        for (final w in c.words) [w.range.start, w.range.end, w.start, w.end, if (w.estimated) 1],
+      ];
+    }
+    if (c.emotion != null) j['emo'] = _emotion(c.emotion!);
+    if (c.speaker != null) j['spk'] = c.speaker;
     _linkAndLabel(j, c);
+    return j;
+  }
+
+  static List<int> _graphemes(GraphemeRange r) => [r.start, r.end];
+
+  static Map<String, Object?> _span(CueSpan s) => {'s': s.range.start, 'e': s.range.end, ..._cueStyle(s.style)};
+
+  /// A [CueStyleOverride] in the fixed key order `f sz b i u st c hl ol sh`; absent keys inherit.
+  static Map<String, Object?> _cueStyle(CueStyleOverride o) {
+    final j = <String, Object?>{};
+    if (o.fontFamily != null) j['f'] = _fontId(o.fontFamily!);
+    if (o.sizeScale != null) j['sz'] = _num(o.sizeScale!);
+    if (o.bold != null) j['b'] = o.bold;
+    if (o.italic != null) j['i'] = o.italic;
+    if (o.underline != null) j['u'] = o.underline;
+    if (o.strike != null) j['st'] = o.strike;
+    if (o.color != null) j['c'] = _color(o.color!);
+    if (!o.highlight.isInherit) j['hl'] = o.highlight.isOff ? false : _color(o.highlight.value);
+    if (!o.outline.isInherit) j['ol'] = o.outline.isOff ? false : _stroke(o.outline.value);
+    if (!o.shadow.isInherit) j['sh'] = o.shadow.isOff ? false : _shadow(o.shadow.value);
+    return j;
+  }
+
+  static Map<String, Object?> _placement(CuePlacement pl) {
+    final j = <String, Object?>{};
+    switch (pl.vertical) {
+      case TopSubtitlePosition():
+        j['v'] = 'top';
+      case BottomSubtitlePosition():
+        j['v'] = 'bottom';
+      case CustomSubtitlePosition(:final yFraction):
+        j['v'] = 'custom';
+        j['y'] = _num(yFraction);
+      case null:
+        break;
+    }
+    if (pl.x != null) j['x'] = _num(pl.x!);
+    if (pl.align != null) j['al'] = pl.align!.name;
+    return j;
+  }
+
+  static Map<String, Object?> _emotion(CueEmotion e) {
+    final j = <String, Object?>{'l': e.label.name};
+    if (e.intensity != 1) j['i'] = e.intensity;
+    _putNum(j, 'c', e.confidence, 1);
+    if (e.source != EmotionSource.manual) j['src'] = e.source.name;
     return j;
   }
 
@@ -735,6 +860,10 @@ final class ProjectJsonCodec {
   /// A display name never persists a container path: such a name keeps only its last segment.
   String _displayName(String name) => AppContainerPaths.contains(name) ? _basename(name) : name;
 
+  /// A font id never persists a container path either (ids are family names or imported-font
+  /// ids; a path would be a caller bug that must not leak into the document).
+  static String _fontId(String id) => AppContainerPaths.contains(id) ? _basename(id) : id;
+
   static String _basename(String path) {
     final trimmed = path.endsWith('/') ? path.substring(0, path.length - 1) : path;
     final i = trimmed.lastIndexOf('/');
@@ -989,12 +1118,40 @@ final class _Decoder {
         _warn(ProjectCodecWarnings.unknownVariant, 'subtitle.pos');
       }
     }
+    var karaoke = KaraokeSettings.off;
+    if (j['karaoke'] != null) {
+      final k = _obj(j['karaoke'], '$p.karaoke');
+      final kp = '$p.karaoke';
+      karaoke = KaraokeSettings(
+        mode: _enum(KaraokeMode.values, k['mode'], KaraokeMode.off, 'subtitle.karaoke.mode', '$kp.mode'),
+        highlight: k['hl'] == null ? KaraokeSettings.defaultHighlight : cueStyle(_obj(k['hl'], '$kp.hl'), '$kp.hl'),
+      );
+    }
+    SubtitlePresetRef? presetRef;
+    if (j['preset'] != null) {
+      final r = _obj(j['preset'], '$p.preset');
+      final rp = '$p.preset';
+      presetRef = SubtitlePresetRef(id: _str(r, 'id', rp), builtIn: _bool(r, 'builtIn', false, rp), revision: _optInt(r, 'rev', rp) ?? 1);
+    }
     return SubtitleTrackData(
       language: _optStr(j, 'lang', p),
       style: j['style'] == null ? const SubtitleStyle() : subtitleStyle(_obj(j['style'], '$p.style'), '$p.style'),
       position: position,
       burnIn: _bool(j, 'burnIn', true, p),
       provenance: j['prov'] == null ? null : provenance(_obj(j['prov'], '$p.prov'), '$p.prov'),
+      speakers: List.unmodifiable([
+        for (final (i, raw) in _optList(j, 'speakers', p).indexed)
+          () {
+            final s = _obj(raw, '$p.speakers[$i]');
+            final sp = '$p.speakers[$i]';
+            return Speaker(id: SpeakerId(_str(s, 'id', sp)), name: _str(s, 'name', sp), colorIndex: _optInt(s, 'c', sp) ?? 0);
+          }(),
+      ]),
+      karaoke: karaoke,
+      direction: _enum(SubtitleDirection.values, j['dir'], SubtitleDirection.auto, 'subtitle.dir', '$p.dir'),
+      speakerDisplay: _enum(SpeakerDisplay.values, j['spkDisplay'], SpeakerDisplay.none, 'subtitle.spkDisplay', '$p.spkDisplay'),
+      emotionStyles: _bool(j, 'emoStyles', false, p),
+      presetRef: presetRef,
     );
   }
 
@@ -1012,6 +1169,9 @@ final class _Decoder {
         maxLines: _optInt(j, 'maxLines', p) ?? 2,
         maxWidth: _dbl(j, 'maxWidth', 0.9, p),
         align: _enum(TextAlignH.values, j['align'], TextAlignH.center, 'subtitle.style.align', '$p.align'),
+        underline: _bool(j, 'underline', false, p),
+        letterSpacing: _dbl(j, 'spacing', 0, p),
+        lineHeight: _dbl(j, 'lineHeight', SubtitleStyle.cueLineHeight, p),
       );
 
   CaptionProvenance provenance(Map<String, Object?> j, String p) {
@@ -1049,8 +1209,31 @@ final class _Decoder {
       transcriptKeys: _strings(j, 'transcriptKeys', p),
       generatedAt: _date(j, 'generatedAt', p),
       schema: _optInt(j, 'schema', p) ?? 1,
+      translation: j['translation'] == null ? null : translation(_obj(j['translation'], '$p.translation'), '$p.translation'),
+      aiEdits: [
+        for (final (i, raw) in _optList(j, 'aiEdits', p).indexed) aiEdit(_obj(raw, '$p.aiEdits[$i]'), '$p.aiEdits[$i]'),
+      ],
     );
   }
+
+  TranslationProvenance translation(Map<String, Object?> j, String p) => TranslationProvenance(
+        sourceTrack: TrackId(_str(j, 'sourceTrack', p)),
+        sourceLanguage: _optStr(j, 'sourceLanguage', p),
+        targetLanguage: _str(j, 'targetLanguage', p),
+        provider: _str(j, 'provider', p),
+        model: _str(j, 'model', p),
+        contract: _str(j, 'contract', p),
+      );
+
+  AiEditRecord aiEdit(Map<String, Object?> j, String p) => AiEditRecord(
+        action: _str(j, 'action', p),
+        provider: _str(j, 'provider', p),
+        model: _str(j, 'model', p),
+        contract: _str(j, 'contract', p),
+        at: _date(j, 'at', p),
+        accepted: _optInt(j, 'accepted', p) ?? 0,
+        rejected: _optInt(j, 'rejected', p) ?? 0,
+      );
 
   // ---------------------------------------------------------------- items
 
@@ -1108,7 +1291,99 @@ final class _Decoder {
         text: _str(j, 'text', p),
         origin: _enum(CueOrigin.values, j['origin'], CueOrigin.manual, 'cue.origin', '$p.origin'),
         editedAfterGeneration: _bool(j, 'edited', false, p),
+        spans: List.unmodifiable([
+          for (final (i, raw) in _optList(j, 'sp', p).indexed)
+            () {
+              final s = _obj(raw, '$p.sp[$i]');
+              final sp = '$p.sp[$i]';
+              return CueSpan(GraphemeRange(_int(s, 's', sp), _int(s, 'e', sp)), cueStyle(s, sp));
+            }(),
+        ]),
+        emojiMarks: List.unmodifiable([
+          for (final (i, raw) in _optList(j, 'em', p).indexed) _graphemes(raw, '$p.em[$i]'),
+        ]),
+        styleOverride: j['ov'] == null ? null : cueStyle(_obj(j['ov'], '$p.ov'), '$p.ov'),
+        placement: j['pl'] == null ? null : placement(_obj(j['pl'], '$p.pl'), '$p.pl'),
+        words: List.unmodifiable([
+          for (final (i, raw) in _optList(j, 'w', p).indexed) word(raw, '$p.w[$i]'),
+        ]),
+        emotion: j['emo'] == null ? null : emotion(_obj(j['emo'], '$p.emo'), '$p.emo'),
+        speaker: j['spk'] == null ? null : SpeakerId(_str(j, 'spk', p)),
       );
+
+  /// A [CueStyleOverride] from the keys `f sz b i u st c hl ol sh` of [j] (other keys, such as a
+  /// span's `s` and `e`, are ignored).
+  CueStyleOverride cueStyle(Map<String, Object?> j, String p) => CueStyleOverride(
+        fontFamily: _optStr(j, 'f', p),
+        sizeScale: _optDbl(j, 'sz', p),
+        bold: _optBool(j, 'b', p),
+        italic: _optBool(j, 'i', p),
+        underline: _optBool(j, 'u', p),
+        strike: _optBool(j, 'st', p),
+        color: j['c'] == null ? null : _color(_str(j, 'c', p), '$p.c'),
+        highlight: _opt(j['hl'], '$p.hl', (raw, at) => raw is String ? _color(raw, at) : throw ProjectFormatException('expected false or a colour', at)),
+        outline: _opt(j['ol'], '$p.ol', (raw, at) => stroke(_obj(raw, at), at)),
+        shadow: _opt(j['sh'], '$p.sh', (raw, at) => shadow(_obj(raw, at), at)),
+      );
+
+  /// An [Opt]: absent inherits, `false` is off, anything else is read by [value].
+  static Opt<T> _opt<T extends Object>(Object? raw, String p, T Function(Object raw, String p) value) {
+    if (raw == null) return Opt<T>.inherit();
+    if (raw == false) return Opt<T>.off();
+    return Opt<T>.value(value(raw, p));
+  }
+
+  CuePlacement placement(Map<String, Object?> j, String p) {
+    SubtitlePosition? vertical;
+    final v = j['v'];
+    if (v != null) {
+      if (v is! String) throw ProjectFormatException('expected a string', '$p.v');
+      switch (v) {
+        case 'top':
+          vertical = SubtitlePosition.top;
+        case 'bottom':
+          vertical = SubtitlePosition.bottom;
+        case 'custom':
+          vertical = CustomSubtitlePosition(_dbl(j, 'y', 0.5, p));
+        default:
+          _warn(ProjectCodecWarnings.unknownEnum, 'cue.pl.v: "${_clip(v)}"');
+      }
+    }
+    return CuePlacement(vertical: vertical, x: _optDbl(j, 'x', p), align: _optEnum(TextAlignH.values, j['al'], 'cue.pl.al'));
+  }
+
+  static CueWord word(Object? raw, String p) {
+    final w = _list(raw, p);
+    if (w.length != 4 && w.length != 5) throw ProjectFormatException('expected [s, e, start, end(, 1)]', p);
+    final flag = w.length == 5 ? w[4] : 0;
+    final estimated = switch (flag) {
+      1 || true => true,
+      0 || false => false,
+      _ => throw ProjectFormatException('expected 1 for an estimated word', '$p[4]'),
+    };
+    return CueWord(
+      GraphemeRange(_asInt(w[0], '$p[0]'), _asInt(w[1], '$p[1]')),
+      _asInt(w[2], '$p[2]'),
+      _asInt(w[3], '$p[3]'),
+      estimated: estimated,
+    );
+  }
+
+  CueEmotion emotion(Map<String, Object?> j, String p) {
+    if (j['l'] == null) throw ProjectFormatException('expected a string', '$p.l');
+    return CueEmotion(
+      label: _enum(EmotionLabel.values, j['l'], EmotionLabel.neutral, 'cue.emo.l', '$p.l'),
+      intensity: _optInt(j, 'i', p) ?? 1,
+      confidence: _dbl(j, 'c', 1, p),
+      source: _enum(EmotionSource.values, j['src'], EmotionSource.manual, 'cue.emo.src', '$p.src'),
+    );
+  }
+
+  static GraphemeRange _graphemes(Object? raw, String p) {
+    final v = _list(raw, p);
+    if (v.length != 2) throw ProjectFormatException('expected [start, end]', p);
+    return GraphemeRange(_asInt(v[0], '$p[0]'), _asInt(v[1], '$p[1]'));
+  }
 
   LinkId? _optLink(Map<String, Object?> j, String p) {
     final s = _optStr(j, 'link', p);
@@ -1470,6 +1745,12 @@ final class _Decoder {
       j[k] == null ? def : _asDouble(j[k], _at(p, k));
 
   static double? _optDbl(Map<String, Object?> j, String k, String p) => j[k] == null ? null : _asDouble(j[k], _at(p, k));
+
+  static bool? _optBool(Map<String, Object?> j, String k, String p) {
+    final v = j[k];
+    if (v == null || v is bool) return v as bool?;
+    throw ProjectFormatException('expected a boolean', _at(p, k));
+  }
 
   static bool _bool(Map<String, Object?> j, String k, bool def, String p) {
     final v = j[k];

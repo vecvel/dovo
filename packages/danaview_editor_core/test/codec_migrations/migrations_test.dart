@@ -1,4 +1,5 @@
 // OWNER: CORE-23
+// EXTENDED: AIS-04 (this build writes schema 2; `Migrations.standard` holds s1 → s2)
 //
 // The migration framework (ARCH §8.5, D-12): header-only classification, the chain runner,
 // idempotence, input immutability and "opening never writes".
@@ -32,23 +33,26 @@ void main() {
     final withS0 = testMigrationsS0ToS1();
 
     test('schema equals the build: current', () {
-      expect(standard.classify(schema: 1, minReader: 1), SchemaCompatibility.current);
+      expect(standard.classify(schema: 2, minReader: 1), SchemaCompatibility.current);
+      expect(standard.classify(schema: 2, minReader: 2), SchemaCompatibility.current);
     });
 
     test('newer schema, minReader readable: read-only', () {
-      expect(standard.classify(schema: 2, minReader: 1), SchemaCompatibility.readOnlyNewer);
+      expect(standard.classify(schema: 3, minReader: 1), SchemaCompatibility.readOnlyNewer);
+      expect(standard.classify(schema: 3, minReader: 2), SchemaCompatibility.readOnlyNewer);
       expect(standard.classify(schema: 9, minReader: 1), SchemaCompatibility.readOnlyNewer);
       expect(standard.classify(schema: 3, minReader: 0), SchemaCompatibility.readOnlyNewer);
     });
 
     test('minReader above the build: needs a newer app, even when schema equals', () {
-      expect(standard.classify(schema: 2, minReader: 2), SchemaCompatibility.needsNewerApp);
+      expect(standard.classify(schema: 3, minReader: 3), SchemaCompatibility.needsNewerApp);
       expect(standard.classify(schema: 7, minReader: 5), SchemaCompatibility.needsNewerApp);
-      expect(standard.classify(schema: 1, minReader: 2), SchemaCompatibility.needsNewerApp);
+      expect(standard.classify(schema: 2, minReader: 3), SchemaCompatibility.needsNewerApp);
     });
 
     test('older schema: migratable only when the chain reaches it', () {
       expect(withS0.classify(schema: 0, minReader: 0), SchemaCompatibility.needsMigration);
+      expect(standard.classify(schema: 1, minReader: 1), SchemaCompatibility.needsMigration);
       expect(standard.classify(schema: 0, minReader: 0), SchemaCompatibility.unsupportedOld);
     });
 
@@ -56,7 +60,8 @@ void main() {
       final body = Uint8List.fromList(utf8.encode('{}'));
       ProjectHeader header(int schema, int minReader) => ProjectHeader.forBody(body,
           app: '9.0.0+1', savedAt: DateTime.utc(2027), docRevision: 1, saveId: 'sv_x', schema: schema, minReader: minReader);
-      expect(standard.classifyHeader(header(1, 1)), SchemaCompatibility.current);
+      expect(standard.classifyHeader(header(2, 1)), SchemaCompatibility.current);
+      expect(standard.classifyHeader(header(1, 1)), SchemaCompatibility.needsMigration);
       expect(standard.classifyHeader(header(4, 1)), SchemaCompatibility.readOnlyNewer);
       expect(standard.classifyHeader(header(4, 3)), SchemaCompatibility.needsNewerApp);
     });
@@ -66,7 +71,7 @@ void main() {
       expect(standard.classifyDocument(_document(schema: 5, minReader: 1, tail: garbage)), SchemaCompatibility.readOnlyNewer);
       expect(standard.classifyDocument(_document(schema: 5, minReader: 4, tail: garbage)), SchemaCompatibility.needsNewerApp);
       // A prefix that ends right after the header's newline is enough.
-      expect(standard.classifyDocument(_document(schema: 2, minReader: 1)), SchemaCompatibility.readOnlyNewer);
+      expect(standard.classifyDocument(_document(schema: 3, minReader: 1)), SchemaCompatibility.readOnlyNewer);
     });
 
     test('a newer app may have changed everything in the header except format, schema, minReader', () {
@@ -139,7 +144,7 @@ void main() {
       expect(chain3.classify(schema: 4, minReader: 3), SchemaCompatibility.readOnlyNewer);
       expect(chain3.classify(schema: 4, minReader: 4), SchemaCompatibility.needsNewerApp);
       expect(chain3.oldestMigratable, 0);
-      expect(Migrations.standard.oldestMigratable, currentProjectSchema);
+      expect(Migrations.standard.oldestMigratable, 1, reason: 'schema 1 is the first shipped schema');
     });
 
     test('the caller\'s body is never modified and the result shares nothing with it', () {
@@ -163,16 +168,16 @@ void main() {
       expect(Migrations.preMigrationBackupName(7), 'pre-migration-s7.dnproj');
       final m = testMigrationsS0ToS1();
       expect(m.needsPreMigrationBackup(0), isTrue);
-      expect(m.needsPreMigrationBackup(1), isFalse);
+      expect(m.needsPreMigrationBackup(1), isTrue);
       expect(m.needsPreMigrationBackup(2), isFalse);
-      final none = m.migrate(jsonDecode(File('$projectFixtureRoot/s1/minimal.body.json').readAsStringSync()) as Map<String, Object?>, from: 1);
+      final none = m.migrate(jsonDecode(File('$projectFixtureRoot/s1/minimal.body.json').readAsStringSync()) as Map<String, Object?>, from: 2);
       expect(none.needsPreMigrationBackup, isFalse);
       expect(none.preMigrationBackupName, isNull);
     });
 
     test('documents the chain cannot reach are refused with ProjectFormatException', () {
       expect(() => Migrations.standard.migrate({}, from: 0), throwsA(isA<ProjectFormatException>()));
-      expect(() => testMigrationsS0ToS1().migrate({}, from: 2), throwsA(isA<ProjectFormatException>()), reason: 'newer than the build');
+      expect(() => testMigrationsS0ToS1().migrate({}, from: 3), throwsA(isA<ProjectFormatException>()), reason: 'newer than the build');
       final s2only = Migrations([s2ToS3], target: 3);
       expect(() => s2only.migrate({}, from: 1), throwsA(isA<ProjectFormatException>()), reason: 'below the oldest step');
       expect(s2only.migrate({'meta': {}}, from: 2).applied, ['s2-to-s3']);
@@ -197,7 +202,7 @@ void main() {
       expect((error! as ProjectFormatException).path, 'startMs');
       expect(_eq.equals(bad, before), isTrue);
 
-      final crash = Migrations([MigrationStep(from: 0, name: 'boom', apply: (b) => throw StateError('x'))]);
+      final crash = Migrations([MigrationStep(from: 0, name: 'boom', apply: (b) => throw StateError('x'))], target: 1);
       expect(
         () => crash.migrate({}, from: 0),
         throwsA(isA<ProjectFormatException>().having((e) => e.message, 'message', contains('boom'))),
@@ -212,7 +217,7 @@ void main() {
       expect(() => Migrations([step(1)], target: 1), throwsArgumentError, reason: 'starts at the target');
       expect(() => Migrations([step(0)], target: 1), returnsNormally);
       expect(() => Migrations(const []), returnsNormally);
-      expect(Migrations.standard.chain, isEmpty);
+      expect(Migrations.standard.chain.map((s) => s.name), ['s1-to-s2']);
       expect(() => Migrations.standard.chain.add(step(0)), throwsUnsupportedError, reason: 'the chain is unmodifiable');
     });
   });
