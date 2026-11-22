@@ -34,7 +34,7 @@ class PrivacySettingsSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const DanaviewLibrarySectionHeader('Privacy'),
+        const DanaviewLibrarySectionHeader('Privacy settings'),
         DanaviewLibraryGroup(
           children: [
             DanaviewSwitchRow(

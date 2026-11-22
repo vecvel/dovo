@@ -256,7 +256,7 @@ void main() {
       await env.prefs.setString(_consentKey, 'accepted:1760000000000');
       await tester.pumpWidget(_privacyApp(env));
       await pumpFrames(tester);
-      expect(find.text('Privacy'), findsOneWidget);
+      expect(find.text('Privacy settings'), findsOneWidget);
       expect(find.text(PrivacySettingsSection.title), findsOneWidget);
       expect(_switchOn(tester), isTrue);
       expect(find.bySemanticsLabel(RegExp(PrivacySettingsSection.title)), findsWidgets);

@@ -20,6 +20,7 @@
 // ([HomeDestination]); the filter's "Show: All" swaps the tab for the view of every file.
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_data/danaview_data.dart';
@@ -29,6 +30,7 @@ import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import '../controllers/providers.dart';
 import '../flags.dart';
 import '../player/danaview_player_actions.dart';
+import '../shell/danaview_tab_shell.dart';
 import 'add_to_playlist_sheet.dart';
 import 'home/home_callbacks.dart';
 import 'home/home_chrome.dart';
@@ -165,8 +167,26 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
   /// The last collapse of each page (a tab or [_allPage]), restored when it is shown again.
   final Map<Object, double> _tabCollapse = {};
 
+  /// The tab shell's reselect events (null outside a [DanaviewPhoneTabShell]).
+  ValueListenable<({DanaviewRootTab tab, int count})?>? _reselected;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reselected = DanaviewTabShellScope.maybeOf(context)?.reselected;
+    if (reselected == _reselected) return;
+    _reselected?.removeListener(_onReselected);
+    _reselected = reselected?..addListener(_onReselected);
+  }
+
+  /// Tapping Library again in the tab shell goes back to the `Home` tab, as the Home's own bar did.
+  void _onReselected() {
+    if (_reselected?.value?.tab == DanaviewRootTab.library && mounted) _selectTab(HomeTab.home);
+  }
+
   @override
   void dispose() {
+    _reselected?.removeListener(_onReselected);
     _titleCollapse.dispose();
     super.dispose();
   }
@@ -368,8 +388,10 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
 
   /// The phone tab bar (compact widths only): Library · Edit · AI Studio · More, or null when it
   /// would hold Library alone. Library and Edit use the kit's tab glyphs.
+  ///
+  /// Under a [DanaviewPhoneTabShell] (the app's tab roots) the shell draws the bar instead.
   Widget? _phoneTabBar(BuildContext context, {required bool compact}) {
-    if (!compact) return null;
+    if (!compact || DanaviewTabShellScope.hostsTabBar(context)) return null;
     final aiStudio = widget.callbacks.onOpenAiStudio;
     final items = [
       HomeTabBarItem(

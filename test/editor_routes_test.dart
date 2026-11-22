@@ -146,7 +146,7 @@ void main() {
 
   group('iOS/Android with DANAVIEW_EDITOR on', () {
     for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
-      testWidgets('$platform: Home edit button opens Projects; storage lists the editor contributors', (tester) async {
+      testWidgets('$platform: the tab bar Edit opens the Edit tab root; storage lists the editor contributors', (tester) async {
         final app = await _pumpApp(tester, platform: platform, flag: true);
         try {
           expect(app.container.read(storageContributorsProvider).map((c) => c.id), ['editor.projects', 'editor.cache', 'editor.exports']);
@@ -155,8 +155,8 @@ void main() {
           expect(button, findsOneWidget);
           await tester.tap(button);
           await pumpFrames(tester, count: 10);
-          expect(app.location, '/projects');
-          expect(find.byType(ProjectsScreen), findsOneWidget);
+          expect(app.location, editLocation);
+          expect(tester.widget<ProjectsScreen>(find.byType(ProjectsScreen)).tabRoot, isTrue);
           expect(tester.takeException(), isNull);
         } finally {
           await app.dispose();
@@ -175,10 +175,12 @@ void main() {
         expect(find.text("This project isn't available"), findsOneWidget);
         expect(find.text('Go to Projects'), findsOneWidget);
 
+        // On a phone, Go to Projects returns to the Edit tab root.
         await tester.tap(find.text('Go to Projects'));
         await pumpFrames(tester, count: 10);
-        expect(app.location, '/projects');
+        expect(app.location, editLocation);
         expect(find.byType(ProjectsScreen), findsOneWidget);
+        expect(find.byType(HomePhoneTabBar), findsOneWidget);
       } finally {
         await app.dispose();
       }
@@ -238,6 +240,85 @@ void main() {
         await pumpFrames(tester, count: 10);
         expect(app.location, settingsLocation(SettingsDestination.storage));
         expect(find.byType(DanaviewStorageScreen), findsOneWidget);
+      } finally {
+        await app.dispose();
+      }
+    });
+  });
+
+  group('the Edit tab root (phones)', () {
+    final tabBar = find.byType(HomePhoneTabBar);
+    final editTab = find.byKey(const ValueKey('home-tabbar-editor'));
+    List<String> selected(WidgetTester tester) =>
+        [for (final item in tester.widget<HomePhoneTabBar>(tabBar).items) if (item.selected) item.label];
+
+    testWidgets('shows the projects with a large "Edit" title, New project, the tab bar and no back button',
+        (tester) async {
+      final app = await _pumpApp(tester, platform: TargetPlatform.iOS, flag: true);
+      try {
+        await app.container.read(projectRepositoryProvider).create(const EmptyProjectSpec(name: 'Trip'));
+        await tester.tap(editTab);
+        await pumpFrames(tester, count: 10);
+        expect(app.location, editLocation);
+        expect(tabBar, findsOneWidget);
+        expect(selected(tester), ['Edit']);
+        final screen = find.byType(ProjectsScreen);
+        expect(find.descendant(of: screen, matching: find.tooltip('Back')), findsNothing);
+        final title = find.descendant(of: find.byKey(const ValueKey('projects-root-title-bar')), matching: find.text('Edit'));
+        expect(title, findsOneWidget);
+        expect(tester.widget<Text>(title).style, DanaviewTextStyles.largeTitle);
+        expect(find.text('Projects'), findsNothing);
+        expect(find.byKey(const ValueKey('projects-new')), findsOneWidget);
+        expect(find.text('Trip'), findsWidgets);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await app.dispose();
+      }
+    });
+
+    testWidgets('switching tabs keeps the Edit tab; a project opens full screen and Back returns to Edit', (tester) async {
+      final app = await _pumpApp(tester, platform: TargetPlatform.iOS, flag: true);
+      try {
+        final id = await app.container.read(projectRepositoryProvider).create(const EmptyProjectSpec(name: 'Trip'));
+        await tester.tap(editTab);
+        await pumpFrames(tester, count: 10);
+        final projects = tester.state(find.byType(ProjectsScreen));
+
+        await tester.tap(find.byKey(const ValueKey('home-tabbar-library')));
+        await pumpFrames(tester, count: 6);
+        expect(app.location, '/');
+        expect(selected(tester), ['Library']);
+        await tester.tap(find.byKey(const ValueKey('home-tabbar-more')));
+        await pumpFrames(tester, count: 6);
+        expect(selected(tester), ['More']);
+        await tester.tap(editTab);
+        await pumpFrames(tester, count: 6);
+        expect(app.location, editLocation);
+        expect(tester.state(find.byType(ProjectsScreen)), same(projects));
+
+        await tester.tap(find.byKey(ValueKey('project-card-$id')));
+        await pumpFrames(tester, count: 10);
+        expect(app.location, editorLocation(id));
+        // The editor covers the tab bar.
+        expect(tabBar.hitTestable(), findsNothing);
+        await tester.binding.handlePopRoute();
+        await pumpFrames(tester, count: 20);
+        expect(find.byType(EditorScreen), findsNothing);
+        expect(app.location, editLocation);
+        expect(selected(tester), ['Edit']);
+        expect(tester.state(find.byType(ProjectsScreen)), same(projects));
+      } finally {
+        await app.dispose();
+      }
+    });
+
+    testWidgets('the editor-off build has no Edit tab and /edit redirects to the Home', (tester) async {
+      final app = await _pumpApp(tester, platform: TargetPlatform.iOS, flag: false);
+      try {
+        expect(editTab, findsNothing);
+        expect([for (final item in tester.widget<HomePhoneTabBar>(tabBar).items) item.label], ['Library', 'More']);
+        await app.go(editLocation);
+        expect(app.location, '/');
       } finally {
         await app.dispose();
       }

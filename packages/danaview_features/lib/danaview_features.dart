@@ -25,6 +25,7 @@ export 'src/player/danaview_player_screen.dart';
 export 'src/player/danaview_video_viewport.dart';
 export 'src/queue/danaview_queue_sheet.dart';
 export 'src/settings/danaview_settings_panel.dart';
+export 'src/shell/danaview_tab_shell.dart';
 export 'src/tools/danaview_data_usage_screen.dart';
 export 'src/tools/danaview_media_info_screen.dart';
 export 'src/tools/danaview_speed_test_screen.dart';

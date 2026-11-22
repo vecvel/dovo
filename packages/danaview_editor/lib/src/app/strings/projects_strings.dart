@@ -14,6 +14,9 @@ abstract final class ProjectsStrings {
   /// Screen title.
   static const String title = 'Projects';
 
+  /// Title of the screen as the phone's Edit tab root.
+  static const String tabTitle = 'Edit';
+
   /// Top-bar button that opens the New project sheet.
   static const String newShort = 'New';
 
