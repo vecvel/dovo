@@ -121,7 +121,8 @@ class PhotoMonthHeaderDelegate extends SliverPersistentHeaderDelegate {
   }
 
   @override
-  bool shouldRebuild(PhotoMonthHeaderDelegate oldDelegate) => oldDelegate.group != group || oldDelegate.extent != extent;
+  bool shouldRebuild(PhotoMonthHeaderDelegate oldDelegate) =>
+      oldDelegate.group != group || oldDelegate.extent != extent;
 }
 
 /// "Show my photo library" (Q-N8) and, once on, what access allows.
@@ -137,7 +138,9 @@ class PhotoLibraryOptInRow extends ConsumerWidget {
     final on = ref.watch(photosLibraryOptInProvider);
     final system = ref.watch(systemPhotosControllerProvider);
     final asked = on && system.available && system.opened;
-    final blocked = asked && (system.authorization == PhotoLibraryAuthorization.denied || system.authorization == PhotoLibraryAuthorization.restricted);
+    final blocked = asked &&
+        (system.authorization == PhotoLibraryAuthorization.denied ||
+            system.authorization == PhotoLibraryAuthorization.restricted);
     final limited = asked && system.limited;
     final subtitle = !on
         ? 'Only photos in Danaview folders are shown. Turn this on to see your device library too.'
@@ -146,42 +149,47 @@ class PhotoLibraryOptInRow extends ConsumerWidget {
             : limited
                 ? 'Showing the photos you selected.'
                 : 'Your device photos are shown with your Danaview photos.';
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: DanaviewSpacing.md, vertical: DanaviewSpacing.xs),
-      child: DecoratedBox(
-        decoration: BoxDecoration(color: DanaviewColors.surface, borderRadius: DanaviewRadius.mdAll, border: DanaviewBorders.all),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          DanaviewSwitchRow(
-            key: const ValueKey('photos-show-library'),
-            title: 'Show my photo library',
-            subtitle: subtitle,
-            value: on,
-            leading: const DanaviewIconTile(Icons.photo_library_outlined),
-            onChanged: onChanged,
-          ),
-          if (blocked || limited)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(DanaviewSpacing.md, 0, DanaviewSpacing.md, DanaviewSpacing.sm),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: blocked
-                    ? DanaviewButton.secondary(
-                        key: const ValueKey('photos-open-settings'),
-                        label: 'Open Settings',
-                        semanticLabel: 'Open Settings to allow photo access',
-                        onPressed: () => ref.read(systemPhotosControllerProvider.notifier).openSettings(),
-                      )
-                    : DanaviewButton.ghost(
-                        key: const ValueKey('photos-manage-selection'),
-                        label: 'Manage selection',
-                        semanticLabel: 'Manage the selected photos',
-                        onPressed: () => ref.read(systemPhotosControllerProvider.notifier).manageLimitedSelection(),
-                      ),
-              ),
+    // No top padding: the page's homeTabTopInset alone places it, like every tab's first content;
+    // the page gutter on the sides, like the Documents tab's cards (owner 2026-11-22).
+    return LayoutBuilder(builder: (context, constraints) {
+      final gutter = DanaviewSpacing.pageInsets(constraints.maxWidth).left;
+      return Padding(
+        padding: EdgeInsets.fromLTRB(gutter, 0, gutter, DanaviewSpacing.xs),
+        child: DecoratedBox(
+          decoration: DanaviewDepth.card(borderRadius: DanaviewRadius.controlAll),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            DanaviewSwitchRow(
+              key: const ValueKey('photos-show-library'),
+              title: 'Show my photo library',
+              subtitle: subtitle,
+              value: on,
+              leading: const DanaviewIconTile(Icons.photo_library_outlined),
+              onChanged: onChanged,
             ),
-        ]),
-      ),
-    );
+            if (blocked || limited)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(DanaviewSpacing.md, 0, DanaviewSpacing.md, DanaviewSpacing.sm),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: blocked
+                      ? DanaviewButton.secondary(
+                          key: const ValueKey('photos-open-settings'),
+                          label: 'Open Settings',
+                          semanticLabel: 'Open Settings to allow photo access',
+                          onPressed: () => ref.read(systemPhotosControllerProvider.notifier).openSettings(),
+                        )
+                      : DanaviewButton.ghost(
+                          key: const ValueKey('photos-manage-selection'),
+                          label: 'Manage selection',
+                          semanticLabel: 'Manage the selected photos',
+                          onPressed: () => ref.read(systemPhotosControllerProvider.notifier).manageLimitedSelection(),
+                        ),
+                ),
+              ),
+          ]),
+        ),
+      );
+    });
   }
 }
 
