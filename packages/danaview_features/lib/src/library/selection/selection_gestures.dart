@@ -140,9 +140,6 @@ class SelectionCheckMark extends StatelessWidget {
   }
 }
 
-/// The semantics a selectable cell adds to its own label while the Home is in selection mode.
-String selectionCellLabel(String label, int? order) => order == null ? '$label, not selected' : '$label, selected, $order';
-
 /// "Select all" / "Deselect all" for one group of items (a date group, a folder, a section).
 class SelectAllInGroupButton extends ConsumerWidget {
   /// The button for [items]; [groupLabel] names the group for screen readers.

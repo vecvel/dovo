@@ -47,7 +47,7 @@ void main() {
         onOpenFolder: (_) {},
         onOpenPlaylist: (_) {},
         tabSlots: HomeTabSlots(
-          videos: (_) => VideosTab(onOpenPlayer: () {}),
+          videos: (_) => const VideosTab(),
           documents: (_) => const DocumentsTab(),
           search: (_) => const SizedBox(height: 44),
         ),

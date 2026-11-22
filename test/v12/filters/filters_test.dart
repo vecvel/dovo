@@ -185,7 +185,7 @@ void main() {
       expect(_shownRows(tester, entries), _expected(entries, LibraryFilter.all));
       expect(find.text('October 2026'), findsOneWidget);
 
-      await tester.pumpWidget(filtersApp(env, VideosTab(onOpenPlayer: () {}), lib: lib));
+      await tester.pumpWidget(filtersApp(env, const VideosTab(), lib: lib));
       await pumpFrames(tester);
       final videos = {
         for (final e in entries.values)
@@ -237,7 +237,7 @@ void main() {
         await pumpFrames(tester);
         expect(find.text('Nothing here yet'), findsOneWidget);
       }
-      await tester.pumpWidget(filtersApp(env, VideosTab(onOpenPlayer: () {})));
+      await tester.pumpWidget(filtersApp(env, const VideosTab()));
       await pumpFrames(tester);
       expect(find.text('All videos'), findsNothing, reason: 'no header: just the videos or the empty pane');
       expect(find.text('Nothing here yet'), findsOneWidget);
@@ -320,16 +320,9 @@ void main() {
         meta: const EntryMeta(width: 3840, height: 2160, duration: Duration(minutes: 3, seconds: 5), fps: 59.94),
       );
       final opened = <String>[];
-      final folders = <String>[];
-      final playlists = <String>[];
       await tester.pumpWidget(filtersApp(
         env,
-        VideosTab(
-          onOpenPlayer: () {},
-          onOpenEntry: (e) => opened.add(e.displayName),
-          onOpenFolder: folders.add,
-          onOpenPlaylist: playlists.add,
-        ),
+        VideosTab(onOpenEntry: (e) => opened.add(e.displayName)),
         lib: lib,
       ));
       await pumpFrames(tester);
@@ -351,8 +344,6 @@ void main() {
       await tester.tap(tile);
       await pumpFrames(tester);
       expect(opened, ['Drone.mp4']);
-      expect(playlists, isEmpty);
-      expect(folders, isEmpty);
       await lib.close(tester);
       await env.dispose();
     });
@@ -381,7 +372,7 @@ void main() {
         await lib.seedFixture(tester);
         await lib.add(tester, 'An Extraordinarily Long Video File Name That Never Ends Anywhere.mp4',
             meta: const EntryMeta(width: 1920, height: 1080, duration: Duration(hours: 2, minutes: 3), fps: 120));
-        for (final tab in <Widget>[const AllTab(), VideosTab(onOpenPlayer: () {}), const DocumentsTab()]) {
+        for (final tab in <Widget>[const AllTab(), const VideosTab(), const DocumentsTab()]) {
           await tester.pumpWidget(filtersApp(env, tab, lib: lib, textScale: scale));
           await pumpFrames(tester);
           expect(tester.takeException(), isNull, reason: '${tab.runtimeType}');

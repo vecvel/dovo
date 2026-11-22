@@ -86,14 +86,6 @@ String libraryFileSubtitle({required int? sizeBytes, required DateTime date, int
       if (pageCount != null) formatCount(pageCount, 'page'),
     ].join(' · ');
 
-/// The accent of a kind's icon.
-Color libraryKindColor(FileKind kind) => switch (kind) {
-      FileKind.video => DanaviewColors.primaryLight,
-      FileKind.photo => DanaviewColors.cyan,
-      FileKind.document => DanaviewColors.purple,
-      FileKind.audio => DanaviewColors.primaryLight,
-      FileKind.other => DanaviewColors.textSecondary,
-    };
 
 /// The icon of a document sub-kind.
 IconData documentKindIcon(DocumentKind kind) => switch (kind) {

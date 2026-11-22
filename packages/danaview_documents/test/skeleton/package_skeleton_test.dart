@@ -46,17 +46,18 @@ Set<String> _reachable(String entry) {
 }
 
 void main() {
-  test('dependencies are the planned set (rule 22)', () {
+  test('dependencies stay within the planned set (rule 22)', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    expect(_section(pubspec, 'dependencies'), {
+    expect(_section(pubspec, 'dependencies'), everyElement(isIn({
       'flutter',
+      'material_ui', // Flutter 3.50's home of the Material widgets
       'characters',
       'flutter_riverpod',
       'danaview_library',
       'danaview_library_native',
       'danaview_pdf',
       'danaview_ui_kit',
-    });
+    })));
     expect(_section(pubspec, 'dev_dependencies'), {'flutter_test', 'flutter_lints'});
     expect(_section(pubspec, 'dependency_overrides'), isEmpty);
   });

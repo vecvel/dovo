@@ -32,9 +32,6 @@ import '../../state/tasks_controller.dart';
 import '../../timeline/timeline_semantics.dart' show editorAnnounce;
 import 'media_bindings.dart' show MediaOperations;
 
-/// Default length of a freeze frame (ux.md §10.15).
-const TimeUs defaultFreezeDuration = 3 * microsPerSecond;
-
 /// Why a clip action can't run on the selection.
 enum ClipBlocker {
   /// The project does not accept edits.

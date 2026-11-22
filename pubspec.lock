@@ -89,13 +89,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.1.7"
-  danaview_ai_providers:
-    dependency: transitive
-    description:
-      path: "packages/danaview_ai_providers"
-      relative: true
-    source: path
-    version: "1.2.0"
   danaview_ai_studio:
     dependency: transitive
     description:
@@ -201,13 +194,6 @@ packages:
       relative: true
     source: path
     version: "1.0.0"
-  danaview_search:
-    dependency: transitive
-    description:
-      path: "packages/danaview_search"
-      relative: true
-    source: path
-    version: "1.2.0"
   danaview_transcription:
     dependency: "direct main"
     description:
@@ -238,7 +224,7 @@ packages:
     source: hosted
     version: "0.7.15"
   desktop_drop:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: desktop_drop
       sha256: d55a010fe46c8e8fcff4ea4b451a9ff84a162217bdb3b2a0aa1479776205e15d
@@ -545,7 +531,7 @@ packages:
     source: hosted
     version: "1.11.1"
   media_kit:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: media_kit
       sha256: ae9e79597500c7ad6083a3c7b7b7544ddabfceacce7ae5c9709b0ec16a5d6643
@@ -601,7 +587,7 @@ packages:
     source: hosted
     version: "1.0.11"
   media_kit_video:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: media_kit_video
       sha256: "813858c3fe84eb46679eb698695f60665e2bfbef757766fac4d2e683f926e15a"
@@ -998,7 +984,7 @@ packages:
     source: hosted
     version: "15.3.0"
   volume_controller:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: volume_controller
       sha256: "9e77687434a3f4095d8faf5321ed1c8014f78d5c555231543717c155f03b446f"
@@ -1006,7 +992,7 @@ packages:
     source: hosted
     version: "3.6.1"
   wakelock_plus:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: wakelock_plus
       sha256: "22b3e7e937721de70e63c85e7139f4ac781dc22863b9262431a53ac030eb074b"
@@ -1046,7 +1032,7 @@ packages:
     source: hosted
     version: "6.4.0"
   window_manager:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: window_manager
       sha256: "8699323b30da4cdbe2aa2e7c9de567a6abd8a97d9a5c850a3c86dcd0b34bbfbf"

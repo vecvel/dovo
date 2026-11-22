@@ -1,7 +1,7 @@
 // OWNER: HOM-17
 //
-// Riverpod providers of the library store (ARCH v1.2 §5.2–§5.4). The app root opens the store with
-// [openDanaviewLibraryStore] (behind DANAVIEW_FILES_HOME) and overrides [libraryStoreProvider];
+// Riverpod providers of the library store (ARCH v1.2 §5.2–§5.4). The app root opens the store
+// (behind DANAVIEW_FILES_HOME, lib/wiring/files_home_wiring.dart) and overrides [libraryStoreProvider];
 // with the flag off nothing opens it and every provider here yields null or empty, so the 1.1
 // screens are untouched. [libraryRevisionProvider] ticks after every write, so folder screens,
 // filters and the Settings sizes re-read in the same frame.
@@ -21,17 +21,6 @@ export 'package:danaview_library/danaview_library.dart'
         TrashedItem,
         daysLeftUntil,
         libraryRootIn;
-
-/// Opens the library under the platform's application-support directory [supportDir]
-/// (`Library/Application Support` on iOS and macOS, `filesDir` on Android): the root is
-/// `DanaviewLibrary/` there, `library/` on Android (ARCH §5.2). [backup] is the adapter of the
-/// native plugin's backup-flag API (HOM-02); the default keeps everything included.
-Future<LibraryStore> openDanaviewLibraryStore({
-  required String supportDir,
-  required LibraryRootStyle style,
-  BackupFlagPort backup = const NoBackupFlagPort(),
-}) =>
-    LibraryStore.open(root: libraryRootIn(supportDir, style), backup: backup);
 
 /// The open library store, or null (flag off, or not opened yet). The app root overrides it.
 final libraryStoreProvider = Provider<LibraryStore?>((ref) => null);

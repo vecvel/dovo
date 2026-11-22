@@ -22,38 +22,16 @@ import '../home/home_tabs.dart';
 import '../library_widgets.dart';
 import 'all_tab.dart' show LibraryFilterEmpty;
 
-/// Continue watching cards shown in the row before "Show all".
-const int videosTabRecentPreview = 6;
-
 /// The `Videos` tab.
-class VideosTab extends ConsumerStatefulWidget {
-  /// The tab. [onOpenPlayer] shows the player; [onOpenPlaylist] opens the 1.1 playlist screen
-  /// (null hides the Playlists row); [onOpenEntry] plays a Danaview video. [onOpenFolder] is kept
-  /// for callers of the earlier tab (folders now live on the Home tab and the Folders screen).
-  const VideosTab({super.key, required this.onOpenPlayer, this.onOpenPlaylist, this.onOpenFolder, this.onOpenEntry});
-
-  /// Shows the player.
-  final VoidCallback onOpenPlayer;
-
-  /// Opens a playlist by name.
-  final ValueChanged<String>? onOpenPlaylist;
-
-  /// Opens a linked folder's path in the 1.1 browser (unused by this tab).
-  final ValueChanged<String>? onOpenFolder;
+class VideosTab extends ConsumerWidget {
+  /// The tab; [onOpenEntry] plays a Danaview video.
+  const VideosTab({super.key, this.onOpenEntry});
 
   /// Plays a Danaview video.
   final LibraryEntryOpen? onOpenEntry;
 
   @override
-  ConsumerState<VideosTab> createState() => _VideosTabState();
-}
-
-class _VideosTabState extends ConsumerState<VideosTab> {
-
-
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     // The Home's Sort and filter sheet sets the order and filters of All videos.
     final options = ref.watch(homeTabOptionsProvider(HomeTab.videos));
     final videos = ref.watch(libraryVideosProvider(options));
@@ -105,7 +83,7 @@ class _VideosTabState extends ConsumerState<VideosTab> {
                   itemBuilder: (context, i) {
                     final entry = videos.at(i);
                     if (entry == null) return const SizedBox.shrink();
-                    return LibraryVideoTile(entry: entry, onOpen: widget.onOpenEntry);
+                    return LibraryVideoTile(entry: entry, onOpen: onOpenEntry);
                   },
                 ),
               ),

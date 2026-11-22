@@ -79,10 +79,8 @@ Future<LibraryTestEnv> _pump(
   return env;
 }
 
-HomeTopBar _bar(WidgetTester tester) => tester.widget<HomeTopBar>(find.byKey(const ValueKey('home-top-bar')));
-
-double _titleScale(WidgetTester tester) =>
-    tester.widget<Transform>(find.byKey(const ValueKey('home-title'))).transform.storage[0];
+/// Where the large title is drawn (the same place and size while the page scrolls).
+Rect _title(WidgetTester tester) => tester.getRect(find.byKey(const ValueKey('home-title')));
 
 /// Jumps [scrollable] to [offset] (below the drag slop a finger drag wouldn't scroll at all).
 Future<void> _jump(WidgetTester tester, Finder scrollable, double offset) async {
@@ -112,19 +110,12 @@ Future<void> _openTab(WidgetTester tester, HomeTab tab) async {
 
 void main() {
   group('fixed large title (§10.1, owner 2026-11-22: no shrinking header)', () {
-    test('the title never collapses, whatever the scroll or Reduce Motion', () {
-      for (final offset in [-20.0, 0.0, 1.0, homeTitleCollapseDistance / 2, homeTitleCollapseDistance, 500.0]) {
-        expect(homeTitleCollapseFor(offset), 0, reason: '$offset');
-        expect(homeTitleCollapseFor(offset, reduceMotion: true), 0, reason: '$offset, Reduce Motion');
-      }
-    });
-
     testWidgets('flag off: the bar is pinned and keeps its size and its large title while the sections scroll',
         (tester) async {
       final env = await _pump(tester, _home(), filesHome: false);
       final bar = tester.getRect(find.byKey(const ValueKey('home-top-bar')));
-      expect(_bar(tester).collapse, 0);
-      expect(_titleScale(tester), moreOrLessEquals(1));
+      final title = _title(tester);
+      expect(tester.widget<Text>(find.text('Danaview')).style, DanaviewTextStyles.largeTitle);
       _expectTitleHeader(tester);
       final labels = find.bySemanticsLabel('Danaview').evaluate().length;
 
@@ -132,8 +123,7 @@ void main() {
       for (final offset in [8.0, 300.0]) {
         await _jump(tester, find.byType(Scrollable).first, offset);
         await pumpFrames(tester);
-        expect(_bar(tester).collapse, 0, reason: '$offset');
-        expect(_titleScale(tester), moreOrLessEquals(1), reason: '$offset');
+        expect(_title(tester), title, reason: '$offset');
         expect(tester.getRect(find.byKey(const ValueKey('home-top-bar'))), bar, reason: 'pinned, same size at $offset');
       }
       _expectTitleHeader(tester);
@@ -143,7 +133,6 @@ void main() {
 
       await tester.drag(find.byType(Scrollable).first, const Offset(0, 600));
       await pumpFrames(tester);
-      expect(_bar(tester).collapse, 0);
       expect(tester.getRect(find.byKey(const ValueKey('home-top-bar'))), bar);
       expect(tester.takeException(), isNull);
       await finishHome(tester, env);
@@ -152,12 +141,11 @@ void main() {
     testWidgets('flag off, Reduce Motion: the bar stays as it is too', (tester) async {
       final env = await _pump(tester, _home(reduceMotion: true), filesHome: false);
       final bar = tester.getRect(find.byKey(const ValueKey('home-top-bar')));
+      final title = _title(tester);
       await _jump(tester, find.byType(Scrollable).first, 2);
-      expect(_bar(tester).collapse, 0);
-      expect(_titleScale(tester), moreOrLessEquals(1));
+      expect(_title(tester), title);
       expect(tester.getRect(find.byKey(const ValueKey('home-top-bar'))), bar);
       await _jump(tester, find.byType(Scrollable).first, 0);
-      expect(_bar(tester).collapse, 0);
       await finishHome(tester, env);
     });
 
@@ -169,20 +157,17 @@ void main() {
       );
       final bar = tester.getRect(find.byKey(const ValueKey('home-top-bar')));
       final search = tester.getRect(find.byKey(const ValueKey('home-slot-search')));
-      expect(_bar(tester).collapse, 0);
+      final title = _title(tester);
       await tester.drag(_pageScrollable(HomeTab.home), const Offset(0, -300));
       await pumpFrames(tester);
-      expect(_bar(tester).collapse, 0);
-      expect(_titleScale(tester), moreOrLessEquals(1));
+      expect(_title(tester), title);
       expect(tester.getRect(find.byKey(const ValueKey('home-top-bar'))), bar, reason: 'no shrinking header');
       expect(tester.getRect(find.byKey(const ValueKey('home-slot-search'))), search, reason: 'pinned under the bar');
 
       // Switching tabs leaves the bar as it is: every tab shows the large title.
       await _openTab(tester, HomeTab.videos);
-      expect(_bar(tester).collapse, 0);
       await _openTab(tester, HomeTab.home);
-      expect(_bar(tester).collapse, 0);
-      expect(_titleScale(tester), moreOrLessEquals(1));
+      expect(_title(tester), title);
       _expectTitleHeader(tester);
       expect(tester.takeException(), isNull);
       await finishHome(tester, env);
@@ -190,9 +175,9 @@ void main() {
 
     testWidgets('flag on, Reduce Motion: the bar stays as it is too', (tester) async {
       final env = await _pump(tester, _home(reduceMotion: true), filesHome: true);
+      final title = _title(tester);
       await _jump(tester, _pageScrollable(HomeTab.home), 2);
-      expect(_bar(tester).collapse, 0);
-      expect(_titleScale(tester), moreOrLessEquals(1));
+      expect(_title(tester), title);
       await finishHome(tester, env);
     });
 
@@ -201,7 +186,6 @@ void main() {
         final env = await _pump(tester, _home(), filesHome: filesHome, size: const Size(280, 653), textScale: 1.35);
         await tester.drag(find.byType(Scrollable).first, const Offset(0, -400));
         await pumpFrames(tester);
-        expect(_bar(tester).collapse, 0);
         expect(tester.takeException(), isNull);
         await finishHome(tester, env);
       });

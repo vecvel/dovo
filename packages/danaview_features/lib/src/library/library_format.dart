@@ -51,8 +51,6 @@ IconData mediaIcon(MediaRef media) {
   return scheme == 'http' || scheme == 'https' ? DanaviewIcons.web : DanaviewIcons.stream;
 }
 
-Color mediaIconColor(MediaRef media) => media.isRemote ? DanaviewColors.cyan : DanaviewColors.primaryLight;
-
 /// Secondary line for a media row: missing state, time left, host, length, then [fallback].
 String mediaSubtitle(MediaRef media, ResumeInfo? resume, {required bool exists, required String fallback}) {
   if (!exists) return 'File not found';

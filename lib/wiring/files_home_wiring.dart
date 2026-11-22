@@ -722,12 +722,7 @@ class FilesHomeState extends State<FilesHome> {
           selectionBar: (context) => HomeSelectionBar(onOpenPlayer: widget.onOpenPlayer),
         ),
         all: _consumer((context, ref) => AllTab(onOpenEntry: (e) => _openEntry(context, ref, e), actions: _rowActions(context, ref))),
-        videos: _consumer((context, ref) => VideosTab(
-              onOpenPlayer: widget.onOpenPlayer,
-              onOpenPlaylist: widget.onOpenPlaylist,
-              onOpenFolder: widget.onOpenFolder,
-              onOpenEntry: (e) => _openEntry(context, ref, e),
-            )),
+        videos: _consumer((context, ref) => VideosTab(onOpenEntry: (e) => _openEntry(context, ref, e))),
         folders: _consumer((context, ref) => FoldersTab(
               onOpenFolder: widget.onOpenFolder,
               onOpenEntry: (e) => _openEntry(context, ref, e),
