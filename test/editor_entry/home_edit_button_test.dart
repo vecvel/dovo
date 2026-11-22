@@ -96,10 +96,10 @@ void main() {
     expect(edit.right, lessThanOrEqualTo(more.left));
     expect(edit.height, greaterThanOrEqualTo(44));
     expect(find.descendant(of: _tabBar, matching: find.text('More')), findsOneWidget);
-    // The tab bar's editor item reads "Edit" (label and spoken name) and draws the kit glyphs.
-    expect(find.descendant(of: _tabBar, matching: find.text('Edit')), findsOneWidget);
-    expect(find.descendant(of: _tabBar, matching: find.text('Editor')), findsNothing);
-    expect(find.bySemanticsLabel('Edit'), findsOneWidget);
+    // The tab bar's editor item reads "Editor" (label and spoken name) and draws the kit glyphs.
+    expect(find.descendant(of: _tabBar, matching: find.text('Editor')), findsOneWidget);
+    expect(find.descendant(of: _tabBar, matching: find.text('Edit')), findsNothing);
+    expect(find.bySemanticsLabel('Editor'), findsOneWidget);
     expect(find.bySemanticsLabel('Open video editor'), findsNothing);
     final glyphs = tester.widgetList<DanaviewTabGlyph>(find.descendant(of: _tabBar, matching: find.byType(DanaviewTabGlyph)));
     expect([for (final g in glyphs) (g.kind, g.color)], [

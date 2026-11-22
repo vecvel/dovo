@@ -34,7 +34,7 @@ void main() {
       await pumpFrames(tester);
       expect(find.byType(HomePhoneTabBar), findsOneWidget);
       final items = tester.widget<HomePhoneTabBar>(find.byType(HomePhoneTabBar)).items;
-      expect([for (final item in items) item.label], ['Library', 'Edit', 'More']);
+      expect([for (final item in items) item.label], ['Library', 'Editor', 'More']);
       expect([for (final item in items) item.selected], [true, false, false]);
       await tester.tap(find.byKey(const ValueKey('home-tabbar-more')));
       await tester.tap(find.byKey(const ValueKey('home-tabbar-editor')));

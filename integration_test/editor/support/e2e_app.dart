@@ -327,9 +327,9 @@ abstract final class E2eApp {
     }
   }
 
-  /// The Home's edit button: the top bar's "Open video editor" on tablets, the tab bar's "Edit"
+  /// The Home's edit button: the top bar's "Open video editor" on tablets, the tab bar's "Editor"
   /// on phones.
-  static Finder get homeEditButton => find.bySemanticsLabel(RegExp(r'^(Open video editor|Edit)$'));
+  static Finder get homeEditButton => find.bySemanticsLabel(RegExp(r'^(Open video editor|Editor)$'));
 
   /// Opens Projects from Home through the edit button left of the gear (scenario 1).
   static Future<void> openProjectsFromHome(WidgetTester tester) async {
