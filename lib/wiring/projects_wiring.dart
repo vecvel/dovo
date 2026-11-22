@@ -5,7 +5,8 @@
 // editor's only where the editor runs and was wired (`editorAppOverrides` in main.dart); elsewhere
 // `homeProjectsProvider` stays empty and the Home hides its Projects section.
 
-import 'package:danaview_editor/danaview_editor.dart' show ProjectHealth, ProjectSummary, projectRepositoryProvider;
+import 'package:danaview_editor/danaview_editor.dart'
+    show ProjectHealth, ProjectSummary, ProjectsStrings, projectRepositoryProvider;
 import 'package:danaview_features/danaview_features.dart' show HomeProject, homeProjectsProvider;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -15,12 +16,15 @@ final editorProjectSummariesProvider = StreamProvider<List<ProjectSummary>>(
   name: 'editorProjectSummariesProvider',
 );
 
-/// The Home's view of one project summary.
+/// The Home's view of one project summary: with the length and aspect the Projects screen card
+/// shows (`1:24 · 9:16`), so the Home's and the Editor hub's cards read the same.
 HomeProject homeProjectOf(ProjectSummary summary) => HomeProject(
       id: summary.id,
       name: summary.name,
       updatedAt: summary.updatedAt,
       thumbnailPath: summary.thumbnailPath,
+      details: '${ProjectsStrings.clock(summary.duration)} · ${ProjectsStrings.aspect(summary.aspect)}',
+      aspectRatio: summary.aspect.value,
     );
 
 /// The Home's projects from [summaries]: every project that opens (a damaged one is left to the

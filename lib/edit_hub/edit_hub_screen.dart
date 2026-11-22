@@ -288,7 +288,7 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
             if (widget.onNewProject case final create?) _NewProjectCard(onTap: create),
             if (projects.isNotEmpty) ...[
               const SizedBox(height: DanaviewSpacing.md),
-              HomeMediaCardRow(
+              HomeProjectCardRow(
                 key: EditHubKeys.projectsRow,
                 children: [
                   for (final p in projects.take(editHubRecentLimit))
