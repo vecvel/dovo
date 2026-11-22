@@ -20,6 +20,7 @@ import 'dart:math' as math;
 
 import 'package:danaview_features/danaview_features.dart';
 import 'package:danaview_features/src/library/library_widgets.dart' show DanaviewLibraryFrame;
+import 'package:danaview_features/src/library/home/leading_space_trim.dart' show LeadingSpaceTrim;
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -121,8 +122,8 @@ class EditHubScreen extends ConsumerWidget {
 
                   return ListView(
                     key: const PageStorageKey('edit-hub-list'),
-                    padding: insets.copyWith(top: DanaviewSpacing.lg, bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl),
-                    children: [
+                    padding: insets.copyWith(top: DanaviewSpacing.sm, bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl),
+                    children: _leadingTrimmed([
                       if (showVideo)
                         _Section(
                           key: EditHubKeys.video,
@@ -226,7 +227,7 @@ class EditHubScreen extends ConsumerWidget {
                             ),
                           ],
                         ),
-                    ],
+                    ]),
                   );
                 },
               ),
@@ -250,6 +251,12 @@ class _Section extends StatelessWidget {
         children: [header, ...children],
       );
 }
+
+/// [children] with the first one trimmed to its first line's capitals, so the page's first
+/// content starts the same distance under the title as the Library's search field (owner
+/// 2026-11-22).
+List<Widget> _leadingTrimmed(List<Widget> children) =>
+    [if (children.isNotEmpty) LeadingSpaceTrim.toFirstText(child: children.first), ...children.skip(1)];
 
 /// The Video section's primary card: the one red surface of the hub.
 class _NewProjectCard extends StatelessWidget {

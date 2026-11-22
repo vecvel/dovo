@@ -68,7 +68,7 @@ class DanaviewMoreScreen extends StatelessWidget {
             return ListView(
               key: const PageStorageKey('more-list'),
               padding: insets.copyWith(
-                top: DanaviewSpacing.lg,
+                top: DanaviewSpacing.sm,
                 bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl,
               ),
               children: [
