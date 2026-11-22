@@ -15,6 +15,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:danaview_features/src/library/badges/media_badge_overlay.dart';
 import 'package:danaview_features/src/library/files/library_store_providers.dart';
@@ -25,7 +26,6 @@ import 'package:danaview_features/src/library/photos/photo_grid_item.dart';
 import 'package:danaview_features/src/library/photos/photo_masonry_layout.dart';
 import 'package:danaview_features/src/library/photos/photos_tab_providers.dart';
 import 'package:danaview_features/src/library/photos/photos_tab_widgets.dart';
-import 'package:danaview_features/src/library/photos/sliver_photo_masonry.dart';
 import 'package:danaview_features/src/library/sources/desktop_photos_source.dart';
 import 'package:danaview_features/src/library/sources/system_photos_source.dart';
 import 'package:danaview_features/src/library/tabs/photos_tab.dart';
@@ -221,7 +221,33 @@ Widget _app(
 ScrollPosition _gridPosition(WidgetTester tester) =>
     tester.state<ScrollableState>(find.descendant(of: find.byKey(const ValueKey('photos-grid')), matching: find.byType(Scrollable)).first).position;
 
-RenderSliverPhotoMasonry _sliver(WidgetTester tester) => tester.renderObject<RenderSliverPhotoMasonry>(find.byType(SliverPhotoMasonry));
+/// The grid's columns (every date group's grid has the same).
+int _columns(WidgetTester tester) =>
+    (tester.widget<SliverGrid>(find.byType(SliverGrid).first).gridDelegate as SliverGridDelegateWithFixedCrossAxisCount).crossAxisCount;
+
+/// The pinned date headers: every header on screen whose top is at the grid's top.
+Finder _headers() => find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('photos-header-'));
+
+/// The index in [photos] of the first photo on screen below the pinned header.
+int? _firstVisible(WidgetTester tester, List<PhotoGridItem> photos) {
+  final grid = tester.getRect(find.byKey(const ValueKey('photos-grid')));
+  final headerBottom = [
+    for (final e in _headers().evaluate())
+      if (tester.getRect(find.byWidget(e.widget)).top <= grid.top + 0.5) tester.getRect(find.byWidget(e.widget)).bottom,
+  ].fold(grid.top, math.max);
+  final index = {for (final (i, p) in photos.indexed) p.id.value: i};
+  int? best;
+  Rect? bestRect;
+  for (final e in find.byType(PhotoGridCell).evaluate()) {
+    final r = tester.getRect(find.byWidget(e.widget));
+    if (r.bottom <= headerBottom + 1 || r.top >= grid.bottom) continue;
+    if (bestRect == null || r.top < bestRect.top - 0.5 || ((r.top - bestRect.top).abs() < 0.5 && r.left < bestRect.left)) {
+      bestRect = r;
+      best = index[(e.widget as PhotoGridCell).photo.id.value];
+    }
+  }
+  return best;
+}
 
 /// Opens the Home's Sort and filter sheet of the Photos tab over the tab.
 Future<void> _openSheet(WidgetTester tester) async {
@@ -256,7 +282,7 @@ void main() {
     // sits outside it).
     final scrollable = find.descendant(of: find.byKey(const ValueKey('photos-grid')), matching: find.byType(Scrollable)).first;
     for (final label in ['Today', 'Yesterday', 'This month', 'August', 'March 2024']) {
-      final header = find.descendant(of: find.byType(SliverPhotoMasonry), matching: find.text(label));
+      final header = find.byKey(ValueKey('photos-header-$label'));
       await tester.scrollUntilVisible(header, 120, scrollable: scrollable);
       expect(header, findsOneWidget, reason: label);
     }
@@ -269,6 +295,99 @@ void main() {
     await tester.pump();
     expect(opened, [(5, 2)]);
     await lib.close(tester);
+    await env.dispose();
+  });
+
+  testWidgets('one date header is pinned at a time, opaque with a hairline, and the next one pushes it away', (tester) async {
+    useSurface(tester, librarySurfaces[2]);
+    final env = await LibraryTestEnv.create();
+    await tester.pumpWidget(_app(env, const PhotosTab(), photos: synthetic(600)));
+    await pumpFrames(tester, count: 2);
+    final grid = tester.getRect(find.byKey(const ValueKey('photos-grid')));
+    final position = _gridPosition(tester);
+    final extent = tester.getSize(find.byKey(const ValueKey('photos-header-Today'))).height;
+    // Headers on screen that cover the top of the grid.
+    List<(String, Rect)> atTop() => [
+          for (final e in _headers().evaluate())
+            if (tester.getRect(find.byWidget(e.widget)) case final r when r.bottom > grid.top + 0.5 && r.top < grid.top + extent - 0.5)
+              ((e.widget.key! as ValueKey<String>).value.substring('photos-header-'.length), r),
+        ];
+
+    // Scrolling through the grid: never two headers stacked at the top (only a pushed one and the
+    // header pushing it, edge to edge).
+    for (var offset = 40.0; offset < 6000; offset += 97) {
+      position.jumpTo(offset);
+      await tester.pump();
+      final top = atTop();
+      expect(top.length, inInclusiveRange(1, 2), reason: 'at $offset: $top');
+      if (top.length == 2) {
+        final [(_, a), (_, b)] = top..sort((x, y) => x.$2.top.compareTo(y.$2.top));
+        expect(a.top, lessThan(grid.top), reason: 'the upper header is being pushed off at $offset');
+        expect(b.top, moreOrLessEquals(a.bottom, epsilon: 0.5), reason: 'pushed by the next header at $offset');
+      } else {
+        expect(top.single.$2.top, moreOrLessEquals(grid.top, epsilon: 0.5), reason: 'pinned at the top at $offset');
+      }
+    }
+
+    // September's header halfway into the pinned band pushes "This month" up by as much.
+    position.jumpTo(0);
+    await tester.pump();
+    final september = find.byKey(const ValueKey('photos-header-September'));
+    // Scroll until September's header is on screen below the pinned band (not yet pinned).
+    while (september.evaluate().isEmpty || tester.getRect(september).top > grid.bottom - extent) {
+      position.jumpTo(position.pixels + 100);
+      await tester.pump();
+    }
+    expect(tester.getRect(september).top, greaterThan(grid.top + extent));
+    position.jumpTo(position.pixels + tester.getRect(september).top - grid.top - extent / 2);
+    await tester.pump();
+    final pushed = tester.getRect(find.byKey(const ValueKey('photos-header-This month')));
+    expect(pushed.top, moreOrLessEquals(grid.top - extent / 2, epsilon: 0.5));
+    expect(tester.getRect(september).top, moreOrLessEquals(pushed.bottom, epsilon: 0.5));
+    // Scrolled past: September alone is pinned, opaque black with the hairline under it.
+    position.jumpTo(position.pixels + extent);
+    await tester.pump();
+    expect(atTop().map((h) => h.$1), ['September']);
+    final box = tester.widget<DecoratedBox>(september);
+    final decoration = box.decoration as BoxDecoration;
+    expect(decoration.color, DanaviewColors.background);
+    expect((decoration.border! as Border).bottom.color, DanaviewColors.borderBright);
+    expect((decoration.border! as Border).bottom.width, DanaviewBorders.width);
+    // Square cells, 2 pt apart, edge to edge.
+    final cells = [for (final e in find.byType(PhotoGridCell).evaluate()) tester.getRect(find.byWidget(e.widget))]
+      ..sort((a, b) => a.top != b.top ? a.top.compareTo(b.top) : a.left.compareTo(b.left));
+    final row = [for (final c in cells) if ((c.top - cells[2].top).abs() < 0.5) c];
+    expect(row.first.left, moreOrLessEquals(0, epsilon: 0.5));
+    expect(row.last.right, moreOrLessEquals(grid.right, epsilon: 0.5));
+    expect(row[1].left - row[0].right, moreOrLessEquals(2, epsilon: 0.01));
+    expect(row.first.width, moreOrLessEquals(row.first.height, epsilon: 0.01));
+    expect(tester.takeException(), isNull);
+    await env.dispose();
+  });
+
+  testWidgets('the zoom pill floats at the bottom right over the grid and the last row clears it', (tester) async {
+    useSurface(tester, librarySurfaces[2]);
+    final env = await LibraryTestEnv.create();
+    await tester.pumpWidget(_app(env, const PhotosTab(), photos: synthetic(300)));
+    await pumpFrames(tester, count: 2);
+    final pill = find.byKey(const ValueKey('photos-zoom-pill'));
+    final tab = tester.getRect(find.byType(PhotosTab));
+    Rect pillRect() => tester.getRect(pill);
+    final before = pillRect();
+    expect(tab.right - before.right, moreOrLessEquals(16, epsilon: 0.5));
+    expect(tab.bottom - before.bottom, moreOrLessEquals(16, epsilon: 0.5));
+    expect(before.height, 44);
+    expect(tester.getSize(find.byKey(const ValueKey('photos-density-smaller'))).height, greaterThanOrEqualTo(44));
+    // It stays put while the grid scrolls.
+    final position = _gridPosition(tester);
+    position.jumpTo(position.maxScrollExtent);
+    await pumpFrames(tester, count: 2);
+    expect(pillRect(), before);
+    // The last row ends above the pill.
+    final last = [for (final e in find.byType(PhotoGridCell).evaluate()) tester.getRect(find.byWidget(e.widget)).bottom].reduce(math.max);
+    expect(last, lessThanOrEqualTo(before.top));
+    expect(find.bySemanticsLabel('Show smaller photos'), findsOneWidget);
+    expect(find.bySemanticsLabel('Show larger photos'), findsOneWidget);
     await env.dispose();
   });
 
@@ -346,7 +465,7 @@ void main() {
     await pumpFrames(tester, count: 2);
     expect(find.byKey(const ValueKey('photos-empty')), findsOneWidget);
     expect(find.text('No photos yet'), findsOneWidget);
-    expect(find.byType(SliverPhotoMasonry), findsNothing);
+    expect(find.byType(SliverGrid), findsNothing);
     await env.dispose();
   });
 
@@ -540,20 +659,11 @@ void main() {
     final env = await LibraryTestEnv.create();
     await tester.pumpWidget(_app(env, const PhotosTab(), photos: synthetic(3000)));
     await pumpFrames(tester, count: 2);
-    final defaultColumns = _sliver(tester).masonry.columns;
+    final defaultColumns = _columns(tester);
     _gridPosition(tester).jumpTo(20000);
     await pumpFrames(tester, count: 2);
-
-    int? firstVisible() {
-      final layout = _sliver(tester).masonry;
-      final grid = _gridPosition(tester);
-      final start = _sliver(tester).constraints.precedingScrollExtent;
-      final r = layout.visibleRange(grid.pixels - start, grid.pixels - start + 1)!;
-      for (var i = r.$1; i < layout.childCount; i++) {
-        if (!layout.isHeader(i)) return layout.photoOf(i);
-      }
-      return null;
-    }
+    final photos = synthetic(3000);
+    int? firstVisible() => _firstVisible(tester, photos);
 
     final anchor = firstVisible()!;
     final centre = tester.getCenter(find.byKey(const ValueKey('photos-grid')));
@@ -566,11 +676,11 @@ void main() {
     await a.up();
     await b.up();
     await pumpFrames(tester, count: 3);
-    final larger = _sliver(tester).masonry.columns;
+    final larger = _columns(tester);
     expect(larger, lessThan(defaultColumns));
     final afterPinch = firstVisible()!;
     expect((afterPinch - anchor).abs(), lessThanOrEqualTo(defaultColumns * 2), reason: 'the first visible photo stays in place');
-    final cell = find.byWidgetPredicate((w) => w is PhotoGridCell && w.photo == synthetic(3000)[anchor]);
+    final cell = find.byWidgetPredicate((w) => w is PhotoGridCell && w.photo == photos[anchor]);
     expect(cell, findsOneWidget);
 
     // Pinch in: smaller photos, more columns.
@@ -582,13 +692,13 @@ void main() {
     await c.up();
     await d.up();
     await pumpFrames(tester, count: 3);
-    expect(_sliver(tester).masonry.columns, greaterThan(larger));
+    expect(_columns(tester), greaterThan(larger));
 
-    // The buttons step one level each way and disable at the ends.
-    final before = _sliver(tester).masonry.columns;
+    // The floating pill's buttons step one level each way and disable at the ends.
+    final before = _columns(tester);
     await tester.tap(find.byKey(const ValueKey('photos-density-smaller')));
     await pumpFrames(tester, count: 2);
-    expect(_sliver(tester).masonry.columns, greaterThanOrEqualTo(before));
+    expect(_columns(tester), greaterThanOrEqualTo(before));
     for (var i = 0; i < 5; i++) {
       await tester.tap(find.byKey(const ValueKey('photos-density-smaller')));
       await pumpFrames(tester, count: 1);
@@ -596,7 +706,7 @@ void main() {
     int density() => ProviderScope.containerOf(tester.element(find.byType(PhotosTab))).read(photosTabMemoryProvider).density;
     expect(density(), photoGridDensityTargets.length - 1);
     expect(find.byKey(const ValueKey('photos-density-smaller')), findsOneWidget);
-    final densest = _sliver(tester).masonry.columns;
+    final densest = _columns(tester);
     expect(densest, photoGridSquareColumns(402, photoGridDensityTargets.length - 1));
 
     // Ctrl + = enlarges again (desktop).
@@ -609,7 +719,7 @@ void main() {
       await pumpFrames(tester, count: 2);
     }
     expect(density(), photoGridDensityTargets.length - 3);
-    expect(_sliver(tester).masonry.columns, lessThan(densest));
+    expect(_columns(tester), lessThan(densest));
     await tester.sendKeyDownEvent(LogicalKeyboardKey.control);
     await tester.sendKeyEvent(LogicalKeyboardKey.minus);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
@@ -652,9 +762,8 @@ void main() {
             expect(s.height, greaterThanOrEqualTo(44));
           }
           // The grid fits the width (no horizontal overflow).
-          final layout = _sliver(tester).masonry;
-          for (var i = 0; i < layout.childCount; i++) {
-            expect(layout.leftOf(i) + layout.widthOf(i), lessThanOrEqualTo(size.width + 0.01));
+          for (final e in find.byType(PhotoGridCell).evaluate()) {
+            expect(tester.getRect(find.byWidget(e.widget)).right, lessThanOrEqualTo(size.width + 0.01));
           }
           expect(find.bySemanticsLabel(RegExp(r'^Photo ')), findsWidgets);
           expect(find.bySemanticsLabel('Show smaller photos'), findsOneWidget);

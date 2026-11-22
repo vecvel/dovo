@@ -1,6 +1,6 @@
 // The four Home tabs start their first content the same distance below the tab strip (owner
 // request 2026-11-22): exactly homeTabTopInset (DanaviewSpacing.lg) below the strip's bottom edge
-// and hairline on Home (the Folders section), Videos (All videos), Photos (the zoom buttons) and
+// and hairline on Home (the Folders section), Videos (All videos), Photos (the opt-in row or the first date header) and
 // Documents (the first rows); the Folders "See all" screen keeps the same distance below its top
 // bar.
 
@@ -11,7 +11,7 @@ import 'package:danaview_features/danaview_features.dart';
 import 'package:danaview_features/src/library/files/library_store_providers.dart';
 import 'package:danaview_features/src/library/filters/entry_widgets.dart' show LibraryEntryRow;
 import 'package:danaview_features/src/library/home/home_tab_host.dart' show homeTabTopInset;
-import 'package:danaview_features/src/library/photos/photos_tab_widgets.dart' show PhotoDensityButtons;
+import 'package:danaview_features/src/library/photos/photos_tab_widgets.dart' show PhotoLibraryOptInRow;
 import 'package:danaview_features/src/library/tabs/documents_tab.dart';
 import 'package:danaview_features/src/library/tabs/photos_tab.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
@@ -101,7 +101,13 @@ void main() {
       await tester.drag(find.byKey(homeTabPageKey(HomeTab.videos)), const Offset(0, 200));
       await pumpFrames(tester);
       await show(HomeTab.photos);
-      offsets[HomeTab.photos] = tester.getTopLeft(find.byType(PhotoDensityButtons)).dy - strip.bottom;
+      // The Photos grid's first content: the "Show my photo library" row where the system library
+      // exists, else the first date header.
+      final optIn = find.byType(PhotoLibraryOptInRow);
+      final firstHeader = find.byWidgetPredicate(
+          (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('photos-header-'));
+      offsets[HomeTab.photos] =
+          tester.getTopLeft(optIn.evaluate().isNotEmpty ? optIn : firstHeader.first).dy - strip.bottom;
       await show(HomeTab.documents);
       // The Documents rows start right under the page inset (the type chips moved into the sheet).
       offsets[HomeTab.documents] =

@@ -1,22 +1,22 @@
 // OWNER: HOM-10
 //
 // The Photos tab (ARCH v1.2 V2-102, V2-103, V2-108; HOM plan §5.2, D-87, D-93; Q-N8; BUILD_PLAN
-// HOM-10): the density buttons over a virtualised masonry grid of every photo (the album,
-// Favourites, Year and the order are set in the Home's Sort and filter sheet),
-// grouped by date (Today, Yesterday, This month, then months). Danaview folders are shown by
-// default; the "Show my photo library" row opts in to the system library (PhotoKit, MediaStore)
-// and, on desktop, the Pictures folders — access is asked only then. Pinch (or a trackpad pinch,
-// Ctrl/Cmd + plus/minus, or the density buttons) changes the number of columns while keeping the
-// first visible photo in place. The tab remembers density, album and scroll offset for the app's
-// lifetime, so switching tabs and coming back lands on the same photo. The 1.1 Home is untouched:
-// HOM-05 shows this tab only with DANAVIEW_FILES_HOME on.
+// HOM-10): a virtualised grid of every photo grouped by date (Today, Yesterday, This month, then
+// months); the album, Favourites, Year and the order are set in the Home's Sort and filter sheet.
+// Danaview folders are shown by default; the "Show my photo library" row opts in to the system
+// library (PhotoKit, MediaStore) and, on desktop, the Pictures folders — access is asked only then.
+// Pinch (or a trackpad pinch, Ctrl/Cmd + plus/minus, or the floating zoom pill at the bottom
+// right) changes the number of columns while keeping the first visible photo in place. The tab
+// remembers density, album and scroll offset for the app's lifetime, so switching tabs and coming
+// back lands on the same photo. The 1.1 Home is untouched: HOM-05 shows this tab only with
+// DANAVIEW_FILES_HOME on.
 //
-// DESIGN_SYSTEM §10.4: the grid is a full-width square grid with 2 pt gaps (3 / 5 / 8 columns by
-// width at the default density, [photoGridSquareColumns]); the masonry layout lays square cells
-// out row by row. The date-group header of the photos at the top stays pinned over the grid
-// (sticky month headers) until the next group's header pushes it away.
+// DESIGN_SYSTEM §10.4: a full-width square grid with 2 pt gaps and square-cornered cells (3 / 5 / 8
+// columns by width at the default density, [photoGridSquareColumns]). Each date group is one
+// SliverMainAxisGroup: its opaque header pins at the top of the tab (with a hairline under it
+// while pinned) and the next group's header pushes it away, so exactly one header is pinned at a
+// time and nothing scrolls half-visible above it (owner request 2026-11-22).
 
-import '../home/home_tab_host.dart' show homeTabTopInset;
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -29,13 +29,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../filters/home_tab_options.dart';
+import '../home/home_tab_host.dart' show homeTabTopInset;
 import '../home/home_tabs.dart';
 import '../photos/photo_date_groups.dart' show PhotoDateGroup;
 import '../photos/photo_grid_item.dart';
 import '../photos/photo_masonry_layout.dart';
 import '../photos/photos_tab_providers.dart';
 import '../photos/photos_tab_widgets.dart';
-import '../photos/sliver_photo_masonry.dart';
 import '../sources/desktop_photos_source.dart';
 import '../sources/system_photos_source.dart';
 
@@ -59,27 +59,26 @@ class PhotosTab extends ConsumerStatefulWidget {
   ConsumerState<PhotosTab> createState() => _PhotosTabState();
 }
 
-/// Horizontal inset (none: full width) and gap of the grid.
-const double _gridPadding = 0;
-const double _gridSpacing = 2;
+/// The gap between cells (and rows) of the grid; the grid has no side inset.
+const double photoGridGap = 2;
 
 /// Pinch ratio that steps one density level.
 const double _pinchStep = 1.25;
 
+/// The floating zoom pill's distance from the tab's right edge and from its bottom (above the
+/// tab bar and the safe area).
+const double photoZoomPillMargin = DanaviewSpacing.lg;
+
 class _PhotosTabState extends ConsumerState<PhotosTab> {
   late final ScrollController _scroll;
   final FocusNode _focus = FocusNode(debugLabel: 'Photos tab');
-  final GlobalKey _gridKey = GlobalKey();
+  final GlobalKey _firstGroup = GlobalKey(debugLabel: 'Photos first group');
   final Map<int, Offset> _pointers = {};
   double? _pinchBaseline;
   double _panZoomBaseline = 1;
 
-  // Layout memo: recomputed only when the model, width, columns or header height change.
-  PhotosGridModel? _memoModel;
-  double _memoWidth = -1;
-  int _memoColumns = -1;
-  double _memoHeader = -1;
-  PhotoMasonryLayout? _memoLayout;
+  /// The metrics of the last laid-out grid (the density change keeps its first photo in view).
+  PhotoGroupedGridMetrics? _metrics;
 
   @override
   void initState() {
@@ -145,36 +144,27 @@ class _PhotosTabState extends ConsumerState<PhotosTab> {
     memory.setDensity(next);
     if (anchor == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final layout = _memoLayout;
-      if (!mounted || layout == null || !_scroll.hasClients || anchor >= layout.photoCount) return;
-      final target = _gridStart() + layout.topOf(layout.childOfPhoto(anchor));
+      final metrics = _metrics;
+      final start = _gridStart();
+      if (!mounted || metrics == null || start == null || !_scroll.hasClients || anchor >= metrics.photoCount) return;
+      // The photo's row right under the pinned header of its group.
+      final target = start + metrics.photoTop(anchor) - metrics.headerExtent;
       _scroll.jumpTo(target.clamp(0.0, _scroll.position.maxScrollExtent));
     });
   }
 
-  double _gridStart() {
-    final render = _gridKey.currentContext?.findRenderObject();
-    return render is RenderSliver ? render.constraints.precedingScrollExtent : 0;
+  /// The scroll offset where the first date group starts, or null before it is laid out.
+  double? _gridStart() {
+    final render = _firstGroup.currentContext?.findRenderObject();
+    return render is RenderSliver && render.geometry != null ? render.constraints.precedingScrollExtent : null;
   }
 
-  /// [_gridStart] for the sticky header, which can build before the grid's first layout: the last
-  /// laid-out value until then (null before any).
-  double? _laidOutGridStart() {
-    final render = _gridKey.currentContext?.findRenderObject();
-    if (render is! RenderSliver || render.geometry == null) return null;
-    return render.constraints.precedingScrollExtent;
-  }
-
+  /// The first photo below the pinned header, or null.
   int? _firstVisiblePhoto() {
-    final layout = _memoLayout;
-    if (layout == null || layout.photoCount == 0 || !_scroll.hasClients) return null;
-    final offset = math.max(0.0, _scroll.offset - _gridStart());
-    final range = layout.visibleRange(offset, offset + 1);
-    if (range == null) return null;
-    for (var i = range.$1; i < layout.childCount; i++) {
-      if (!layout.isHeader(i)) return layout.photoOf(i);
-    }
-    return null;
+    final metrics = _metrics;
+    final start = _gridStart();
+    if (metrics == null || start == null || metrics.photoCount == 0 || !_scroll.hasClients) return null;
+    return metrics.photoAt(math.max(0.0, _scroll.offset - start) + metrics.headerExtent);
   }
 
   // Pinch from raw pointers, so the scroll view keeps every one-finger drag.
@@ -221,29 +211,6 @@ class _PhotosTabState extends ConsumerState<PhotosTab> {
     }
   }
 
-  PhotoMasonryLayout _layoutFor(PhotosGridModel model, double width, int columns, double header) {
-    final memo = _memoLayout;
-    if (memo != null && identical(model, _memoModel) && width == _memoWidth && columns == _memoColumns && header == _memoHeader) {
-      return memo;
-    }
-    final layout = PhotoMasonryLayout.compute(
-      buckets: model.buckets,
-      groups: model.groups,
-      width: width,
-      columns: columns,
-      headerExtent: header,
-      padding: _gridPadding,
-      spacing: _gridSpacing,
-      square: true,
-    );
-    _memoModel = model;
-    _memoWidth = width;
-    _memoColumns = columns;
-    _memoHeader = header;
-    _memoLayout = layout;
-    return layout;
-  }
-
   @override
   Widget build(BuildContext context) {
     final model = ref.watch(photosGridModelProvider);
@@ -257,99 +224,96 @@ class _PhotosTabState extends ConsumerState<PhotosTab> {
         if (mounted) _maybeLoadMore();
       });
     });
-    final header = PhotoDateHeader.extentFor(MediaQuery.textScalerOf(context));
-    final open = widget.onOpenPhoto;
-    final longPress = widget.onLongPressPhoto;
-
     // A new album, filter or order starts the grid at the top.
     void toTop(Object? previous, Object? next) {
       if (previous != next && _scroll.hasClients) _scroll.jumpTo(0);
     }
     ref.listen(effectivePhotoAlbumProvider, toTop);
     ref.listen(homeTabOptionsProvider(HomeTab.photos), toTop);
-
-    // The album, Favourites, Year and the order are in the Home's Sort and filter sheet; the zoom
-    // buttons stay here.
-    final toolbar = Padding(
-      padding: const EdgeInsets.only(top: homeTabTopInset, right: DanaviewSpacing.xs),
-      child: Row(children: [
-        const Spacer(),
-        PhotoDensityButtons(density: density, onChanged: (level) => _changeDensity(level - density)),
-      ]),
-    );
+    final header = PhotoDateHeader.extentFor(MediaQuery.textScalerOf(context));
+    final open = widget.onOpenPhoto;
+    final longPress = widget.onLongPressPhoto;
+    // The tab bar (or the selection bar) and the safe area below the tab.
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
 
     final grid = LayoutBuilder(builder: (context, constraints) {
       final width = constraints.maxWidth;
-      final columns = photoGridSquareColumns(math.max(0.0, width - 2 * _gridPadding), density, spacing: _gridSpacing);
-      final layout = _layoutFor(model, width, columns, header);
+      final columns = photoGridSquareColumns(width, density, spacing: photoGridGap);
+      final metrics = _metrics = PhotoGroupedGridMetrics(
+        groups: model.groups,
+        columns: columns,
+        width: width,
+        headerExtent: header,
+      );
       return Semantics(
         customSemanticsActions: {
           if (density > 0) const CustomSemanticsAction(label: 'Show larger photos'): () => _changeDensity(-1),
           if (density < photoGridDensityTargets.length - 1)
             const CustomSemanticsAction(label: 'Show smaller photos'): () => _changeDensity(1),
         },
-        child: Stack(children: [
-          CustomScrollView(
-            key: const ValueKey('photos-grid'),
-            controller: _scroll,
-            slivers: [
-              if (libraryAvailable) SliverToBoxAdapter(child: PhotoLibraryOptInRow(onChanged: _setOptIn)),
-              if (model.isEmpty)
-                SliverToBoxAdapter(
-                  child: Center(
-                    child: DanaviewEmptyState(
-                      key: const ValueKey('photos-empty'),
-                      icon: Icons.photo_library_outlined,
-                      title: album is AllPhotosSelection ? 'No photos yet' : 'No photos here',
-                      message: album is AllPhotosSelection
-                          ? (libraryAvailable && !optIn
-                              ? 'Import photos into a Danaview folder, or show your photo library.'
-                              : 'Import photos into a Danaview folder to see them here.')
-                          : 'Photos you add to this album appear here.',
-                    ),
-                  ),
-                )
-              else
-                SliverPadding(
-                  padding: const EdgeInsets.only(top: DanaviewSpacing.xs, bottom: DanaviewSpacing.xl),
-                  sliver: SliverPhotoMasonry(
-                    key: _gridKey,
-                    layout: layout,
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) {
-                        if (index >= layout.childCount) return null;
-                        if (layout.isHeader(index)) return PhotoDateHeader(group: model.groups[layout.groupOf(index)]);
-                        final p = layout.photoOf(index);
-                        final photo = model.photos[p];
-                        return PhotoGridCell(
-                          key: ValueKey(photo.id.value),
-                          photo: photo,
-                          cellWidth: layout.cellWidth,
-                          onTap: open == null ? null : () => open(model.photos, p),
-                          onLongPress: longPress == null ? null : () => longPress(photo),
-                        );
-                      },
-                      childCount: layout.childCount,
-                      addAutomaticKeepAlives: false,
-                    ),
+        child: CustomScrollView(
+          key: const ValueKey('photos-grid'),
+          controller: _scroll,
+          slivers: [
+            // The first content sits homeTabTopInset below the tab strip, like every tab's.
+            const SliverToBoxAdapter(child: SizedBox(height: homeTabTopInset)),
+            if (libraryAvailable) SliverToBoxAdapter(child: PhotoLibraryOptInRow(onChanged: _setOptIn)),
+            if (model.isEmpty)
+              SliverToBoxAdapter(
+                child: Center(
+                  child: DanaviewEmptyState(
+                    key: const ValueKey('photos-empty'),
+                    icon: Icons.photo_library_outlined,
+                    title: album is AllPhotosSelection ? 'No photos yet' : 'No photos here',
+                    message: album is AllPhotosSelection
+                        ? (libraryAvailable && !optIn
+                            ? 'Import photos into a Danaview folder, or show your photo library.'
+                            : 'Import photos into a Danaview folder to see them here.')
+                        : 'Photos you add to this album appear here.',
                   ),
                 ),
-            ],
-          ),
-          if (!model.isEmpty)
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: _StickyGroupHeader(
-                scroll: _scroll,
-                layout: layout,
-                groups: model.groups,
-                extent: header,
-                gridStart: _laidOutGridStart,
-              ),
+              )
+            else
+              for (final (index, group) in model.groups.indexed)
+                // A group without photos never renders (no header without photos under it).
+                if (group.count > 0)
+                  SliverMainAxisGroup(
+                    key: index == 0 ? _firstGroup : ValueKey('photos-group-$index'),
+                    slivers: [
+                      SliverPersistentHeader(
+                        pinned: true,
+                        delegate: PhotoMonthHeaderDelegate(group: group, extent: header),
+                      ),
+                      SliverGrid(
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: columns,
+                          mainAxisSpacing: photoGridGap,
+                          crossAxisSpacing: photoGridGap,
+                        ),
+                        delegate: SliverChildBuilderDelegate(
+                          (context, i) {
+                            final p = group.start + i;
+                            final photo = model.photos[p];
+                            return PhotoGridCell(
+                              key: ValueKey(photo.id.value),
+                              photo: photo,
+                              cellWidth: metrics.cell,
+                              onTap: open == null ? null : () => open(model.photos, p),
+                              onLongPress: longPress == null ? null : () => longPress(photo),
+                            );
+                          },
+                          childCount: group.count,
+                          addAutomaticKeepAlives: false,
+                        ),
+                      ),
+                    ],
+                  ),
+            // The last row clears the floating zoom pill and the tab bar.
+            SliverToBoxAdapter(
+              child: SizedBox(height: bottomInset + 2 * photoZoomPillMargin + PhotoZoomPill.height),
             ),
-        ]),
+          ],
+        ),
       );
     });
 
@@ -365,9 +329,8 @@ class _PhotosTabState extends ConsumerState<PhotosTab> {
         focusNode: _focus,
         child: ColoredBox(
           color: DanaviewColors.background,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            toolbar,
-            Expanded(
+          child: Stack(children: [
+            Positioned.fill(
               child: Listener(
                 onPointerDown: _onPointerDown,
                 onPointerMove: _onPointerMove,
@@ -378,6 +341,12 @@ class _PhotosTabState extends ConsumerState<PhotosTab> {
                 child: grid,
               ),
             ),
+            // The zoom pill floats over the grid at the bottom right and stays put while it scrolls.
+            PositionedDirectional(
+              end: photoZoomPillMargin,
+              bottom: bottomInset + photoZoomPillMargin,
+              child: PhotoZoomPill(density: density, onChanged: (level) => _changeDensity(level - density)),
+            ),
           ]),
         ),
       ),
@@ -385,56 +354,66 @@ class _PhotosTabState extends ConsumerState<PhotosTab> {
   }
 }
 
-/// The pinned date-group header over the grid (sticky month headers, §10.4): it shows the group of
-/// the photos at the top of the viewport once its own header has scrolled away, and the next
-/// group's header pushes it up. Paint only: it follows the scroll controller without rebuilding
-/// the grid, it takes no pointers (taps reach the photos) and screen readers hear the real headers
-/// in the grid instead.
-class _StickyGroupHeader extends StatelessWidget {
-  const _StickyGroupHeader({
-    required this.scroll,
-    required this.layout,
-    required this.groups,
-    required this.extent,
-    required this.gridStart,
-  });
+/// The geometry of the grouped square grid (each group: its header, then rows of square cells
+/// [photoGridGap] apart), for keeping a photo in view across a density change.
+final class PhotoGroupedGridMetrics {
+  /// The metrics of [groups] in [columns] columns across [width] under [headerExtent] headers.
+  PhotoGroupedGridMetrics({
+    required List<PhotoDateGroup> groups,
+    required this.columns,
+    required double width,
+    required this.headerExtent,
+  })  : cell = math.max(0.0, (width - (columns - 1) * photoGridGap) / columns),
+        _groups = [for (final g in groups) if (g.count > 0) g] {
+    var top = 0.0;
+    for (final g in _groups) {
+      _tops.add(top);
+      final rows = (g.count / columns).ceil();
+      top += headerExtent + rows * cell + math.max(0, rows - 1) * photoGridGap;
+    }
+    extent = top;
+  }
 
-  final ScrollController scroll;
-  final PhotoMasonryLayout layout;
-  final List<PhotoDateGroup> groups;
-  final double extent;
-  final double? Function() gridStart;
+  final List<PhotoDateGroup> _groups;
+  final List<double> _tops = [];
 
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: ExcludeSemantics(
-        child: ListenableBuilder(
-          listenable: scroll,
-          builder: (context, _) {
-            if (!scroll.hasClients || layout.groupCount == 0) return const SizedBox.shrink();
-            final start = gridStart();
-            if (start == null) return const SizedBox.shrink();
-            final offset = scroll.offset - start;
-            if (offset <= 0) return const SizedBox.shrink();
-            final g = layout.groupAt(offset);
-            if (g < 0 || g >= groups.length) return const SizedBox.shrink();
-            var dy = 0.0;
-            if (g + 1 < layout.groupCount) {
-              final next = layout.topOf(layout.headerChildOf(g + 1));
-              dy = math.min(0.0, next - offset - extent);
-            }
-            return Transform.translate(
-              key: const ValueKey('photos-sticky-header'),
-              offset: Offset(0, dy),
-              child: SizedBox(
-                height: extent,
-                child: ColoredBox(color: DanaviewColors.background, child: PhotoDateHeader(group: groups[g])),
-              ),
-            );
-          },
-        ),
-      ),
-    );
+  /// Columns.
+  final int columns;
+
+  /// The header height.
+  final double headerExtent;
+
+  /// The cell side.
+  final double cell;
+
+  /// The height of every group together.
+  late final double extent;
+
+  /// Photos in the grid.
+  int get photoCount => _groups.isEmpty ? 0 : _groups.last.end;
+
+  /// The top of photo [index] (from the first group's top).
+  double photoTop(int index) {
+    for (var g = _groups.length - 1; g >= 0; g--) {
+      final group = _groups[g];
+      if (index >= group.start) {
+        final row = (index - group.start) ~/ columns;
+        return _tops[g] + headerExtent + row * (cell + photoGridGap);
+      }
+    }
+    return 0;
+  }
+
+  /// The first photo of the row at [offset] (from the first group's top), or null without photos.
+  int? photoAt(double offset) {
+    if (_groups.isEmpty) return null;
+    var g = 0;
+    while (g + 1 < _groups.length && _tops[g + 1] <= offset) {
+      g++;
+    }
+    final group = _groups[g];
+    final rows = (group.count / columns).ceil();
+    final row = ((offset - _tops[g] - headerExtent) / (cell + photoGridGap)).floor().clamp(0, rows - 1);
+    return group.start + row * columns;
   }
 }
