@@ -748,7 +748,7 @@ class _MediaThumbState extends ConsumerState<_MediaThumb> {
 
 Widget _kindPlaceholder(MediaKind kind, {double size = 28}) => ColoredBox(
       color: DanaviewColors.surfaceElevatedHigher,
-      child: Center(child: Icon(MediaBin.iconOf(kind), size: size, color: DanaviewColors.textMuted)),
+      child: Center(child: DanaviewIcon(MediaBin.iconOf(kind), size: size, color: DanaviewColors.textMuted)),
     );
 
 // =================================================================================================
@@ -906,7 +906,7 @@ class _MediaCard extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      ExcludeSemantics(child: Icon(MediaBin.iconOf(asset.kind), size: 13, color: DanaviewColors.textSecondary)),
+                      ExcludeSemantics(child: DanaviewIcon(MediaBin.iconOf(asset.kind), size: 13, color: DanaviewColors.textSecondary)),
                       const SizedBox(width: DanaviewSpacing.xs),
                       Expanded(
                         child: Text(
@@ -1030,7 +1030,7 @@ class _DragFeedback extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(MediaBin.iconOf(asset.kind), size: 16, color: DanaviewColors.textSecondary),
+                  DanaviewIcon(MediaBin.iconOf(asset.kind), size: 16, color: DanaviewColors.textSecondary),
                   const SizedBox(width: DanaviewSpacing.xs),
                   Flexible(child: Text(asset.displayName, maxLines: 1, overflow: TextOverflow.ellipsis)),
                 ],

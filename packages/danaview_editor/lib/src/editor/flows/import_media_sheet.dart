@@ -777,9 +777,9 @@ class _ImportMediaSheetState extends ConsumerState<ImportMediaSheet> {
       };
 
   Widget? _trailingOf(_ItemState item) => switch (item.phase) {
-        ImportItemPhase.done => const Icon(DanaviewIcons.checkCircle, size: 20, color: DanaviewColors.success),
-        ImportItemPhase.failed => const Icon(DanaviewIcons.error, size: 20, color: DanaviewColors.errorLight),
-        ImportItemPhase.cancelled => const Icon(DanaviewIcons.removeCircle, size: 20, color: DanaviewColors.textMuted),
+        ImportItemPhase.done => const DanaviewIcon(DanaviewIcons.checkCircle, size: 20, color: DanaviewColors.success),
+        ImportItemPhase.failed => const DanaviewIcon(DanaviewIcons.error, size: 20, color: DanaviewColors.errorLight),
+        ImportItemPhase.cancelled => const DanaviewIcon(DanaviewIcons.removeCircle, size: 20, color: DanaviewColors.textMuted),
         _ => null,
       };
 
@@ -842,7 +842,7 @@ class ImportPhotosHint extends StatelessWidget {
         children: [
           const Padding(
             padding: EdgeInsets.only(top: 1),
-            child: Icon(DanaviewIcons.info, size: 16, color: DanaviewColors.textSecondary),
+            child: DanaviewIcon(DanaviewIcons.info, size: 16, color: DanaviewColors.textSecondary),
           ),
           const SizedBox(width: DanaviewSpacing.sm),
           Expanded(

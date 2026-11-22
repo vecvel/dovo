@@ -260,7 +260,7 @@ class _DerivedStatus extends ConsumerWidget {
             Semantics(
               liveRegion: true,
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Icon(failed ? DanaviewIcons.error : (still ? DanaviewIcons.freeze : DanaviewIcons.reverse),
+                DanaviewIcon(failed ? DanaviewIcons.error : (still ? DanaviewIcons.freeze : DanaviewIcons.reverse),
                     size: 16, color: failed ? DanaviewColors.error : DanaviewColors.primaryLight),
                 const SizedBox(width: 8),
                 Expanded(

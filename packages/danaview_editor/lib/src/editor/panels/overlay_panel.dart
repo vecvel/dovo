@@ -197,7 +197,7 @@ class _OverlayRow extends StatelessWidget {
         title: name,
         subtitle: OverlayStrings.rowSubtitle(entry.laneName, clip.start, clip.end),
         leading: DanaviewIconTile(video ? DanaviewIcons.video : DanaviewIcons.photo),
-        trailing: entry.lane.locked ? const Icon(DanaviewIcons.lock, size: 16, color: DanaviewColors.textMuted) : null,
+        trailing: entry.lane.locked ? const DanaviewIcon(DanaviewIcons.lock, size: 16, color: DanaviewColors.textMuted) : null,
         selected: selected,
         dense: true,
         onTap: onTap,

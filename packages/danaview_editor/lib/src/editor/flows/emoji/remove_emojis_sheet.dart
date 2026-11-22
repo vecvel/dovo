@@ -256,7 +256,7 @@ class _RemoveEmojisSheetState extends ConsumerState<RemoveEmojisSheet> {
                 children: [
                   const Padding(
                     padding: EdgeInsets.only(top: 1),
-                    child: Icon(DanaviewIcons.info, size: 18, color: DanaviewColors.textSecondary),
+                    child: DanaviewIcon(DanaviewIcons.info, size: 18, color: DanaviewColors.textSecondary),
                   ),
                   const SizedBox(width: DanaviewSpacing.xs),
                   Expanded(child: Text(EmojiStrings.emptiedNote(emptied), style: _bodyStyle)),
@@ -310,7 +310,7 @@ class _ChoiceTile extends StatelessWidget {
             toggled: selected,
             enabled: onTap != null,
             onTap: onTap,
-            trailing: selected ? const Icon(DanaviewIcons.check, size: 20, color: DanaviewColors.primaryLight) : null,
+            trailing: selected ? const DanaviewIcon(DanaviewIcons.check, size: 20, color: DanaviewColors.primaryLight) : null,
           ),
         ),
       );

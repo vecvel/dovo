@@ -296,7 +296,7 @@ class ExportRunningView extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Padding(padding: EdgeInsets.only(top: 1), child: Icon(DanaviewIcons.info, size: 16, color: DanaviewColors.textSecondary)),
+            const Padding(padding: EdgeInsets.only(top: 1), child: DanaviewIcon(DanaviewIcons.info, size: 16, color: DanaviewColors.textSecondary)),
             const SizedBox(width: DanaviewSpacing.sm),
             Expanded(child: Text(note, key: const ValueKey('export-background-copy'), style: ExportText.caption.copyWith(color: DanaviewColors.textSecondary))),
           ],
@@ -500,7 +500,7 @@ class _InfoLine extends StatelessWidget {
   Widget build(BuildContext context) => Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(padding: const EdgeInsets.only(top: 1), child: Icon(icon, size: 16, color: DanaviewColors.textSecondary)),
+          Padding(padding: const EdgeInsets.only(top: 1), child: DanaviewIcon(icon, size: 16, color: DanaviewColors.textSecondary)),
           const SizedBox(width: DanaviewSpacing.sm),
           Expanded(child: Text(text, style: ExportText.caption.copyWith(color: DanaviewColors.textSecondary))),
         ],

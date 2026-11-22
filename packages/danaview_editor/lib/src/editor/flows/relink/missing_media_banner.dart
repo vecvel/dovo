@@ -180,7 +180,7 @@ class _BannerFrame extends StatelessWidget {
           Text(detail!, style: DanaviewTextStyles.caption.copyWith(color: DanaviewColors.textSecondary, height: 1.3)),
       ],
     );
-    final lead = Padding(padding: const EdgeInsets.only(top: 2), child: Icon(icon, size: 18, color: color));
+    final lead = Padding(padding: const EdgeInsets.only(top: 2), child: DanaviewIcon(icon, size: 18, color: color));
     return Semantics(
       container: true,
       liveRegion: true,

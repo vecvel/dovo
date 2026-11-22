@@ -279,7 +279,7 @@ class TrackMenuView extends StatelessWidget {
         title: TrackStrings.nameRow,
         subtitle: lane.displayName,
         leading: DanaviewIconTile(trackKindIcon(lane.kind)),
-        trailing: const Icon(DanaviewIcons.edit, size: 18, color: DanaviewColors.textMuted),
+        trailing: const DanaviewIcon(DanaviewIcons.edit, size: 18, color: DanaviewColors.textMuted),
         enabled: editLane,
         onTap: editLane ? () => _rename(context) : null,
       ),

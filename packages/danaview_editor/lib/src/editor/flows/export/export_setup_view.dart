@@ -178,7 +178,7 @@ class _Summary extends StatelessWidget {
             children: [
               Padding(
                 padding: const EdgeInsets.only(top: 1),
-                child: Icon(hardware ? DanaviewIcons.model : DanaviewIcons.pending, size: 16, color: DanaviewColors.textSecondary),
+                child: DanaviewIcon(hardware ? DanaviewIcons.model : DanaviewIcons.pending, size: 16, color: DanaviewColors.textSecondary),
               ),
               const SizedBox(width: DanaviewSpacing.sm),
               Expanded(
@@ -246,7 +246,7 @@ class _NoticeRow extends StatelessWidget {
             children: [
               const Padding(
                 padding: EdgeInsets.only(top: 1),
-                child: Icon(DanaviewIcons.info, size: 18, color: DanaviewColors.warning),
+                child: DanaviewIcon(DanaviewIcons.info, size: 18, color: DanaviewColors.warning),
               ),
               const SizedBox(width: DanaviewSpacing.sm),
               Expanded(child: Text(text, style: ExportText.secondary)),
@@ -502,7 +502,7 @@ class _StorageIssue extends StatelessWidget {
             children: [
               const Padding(
                 padding: EdgeInsets.only(top: 1),
-                child: Icon(DanaviewIcons.storageWarning, size: 18, color: DanaviewColors.warning),
+                child: DanaviewIcon(DanaviewIcons.storageWarning, size: 18, color: DanaviewColors.warning),
               ),
               const SizedBox(width: DanaviewSpacing.sm),
               Expanded(

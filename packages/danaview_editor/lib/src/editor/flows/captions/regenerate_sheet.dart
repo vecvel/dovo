@@ -640,7 +640,7 @@ class _ModeTile extends StatelessWidget {
           toggled: selected,
           enabled: onTap != null,
           onTap: onTap,
-          trailing: selected ? const Icon(DanaviewIcons.check, size: 20, color: DanaviewColors.primaryLight) : null,
+          trailing: selected ? const DanaviewIcon(DanaviewIcons.check, size: 20, color: DanaviewColors.primaryLight) : null,
         ),
       );
 }

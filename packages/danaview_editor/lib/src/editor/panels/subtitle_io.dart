@@ -687,8 +687,8 @@ class _SubtitleImportSheetState extends State<SubtitleImportSheet> {
                 key: ValueKey<String>('subtitleIo.track.${t.id.value}'),
                 title: SubtitlesPanelModel.nameOf(widget.project, t),
                 subtitle: t.locked ? '${SubtitleIoStrings.cueCount(t.items.length)} · ${SubtitleIoStrings.locked}' : SubtitleIoStrings.cueCount(t.items.length),
-                leading: Icon(t.locked ? DanaviewIcons.lock : DanaviewIcons.subtitles, size: 20, color: DanaviewColors.textSecondary),
-                trailing: t.id == _target ? const Icon(DanaviewIcons.check, size: 20, color: DanaviewColors.primaryLight) : null,
+                leading: DanaviewIcon(t.locked ? DanaviewIcons.lock : DanaviewIcons.subtitles, size: 20, color: DanaviewColors.textSecondary),
+                trailing: t.id == _target ? const DanaviewIcon(DanaviewIcons.check, size: 20, color: DanaviewColors.primaryLight) : null,
                 selected: t.id == _target,
                 enabled: !t.locked,
                 dense: true,
@@ -803,7 +803,7 @@ class _Note extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(padding: const EdgeInsets.only(top: 1), child: ExcludeSemantics(child: Icon(icon, size: 18, color: color))),
+            Padding(padding: const EdgeInsets.only(top: 1), child: ExcludeSemantics(child: DanaviewIcon(icon, size: 18, color: color))),
             const SizedBox(width: DanaviewSpacing.sm),
             Expanded(child: Text(text, style: _style(DanaviewTextStyles.caption, color))),
           ],
@@ -1025,12 +1025,12 @@ class _SubtitleExportSheetState extends State<SubtitleExportSheet> {
               subtitle: SubtitleIo.isGenerated(t)
                   ? '${SubtitleIoStrings.cueCount(SubtitleIo.cuesOf(t).length)} · ${SubtitleIoStrings.generated}'
                   : SubtitleIoStrings.cueCount(SubtitleIo.cuesOf(t).length),
-              leading: Icon(
+              leading: DanaviewIcon(
                 SubtitleIo.isTranslated(t) ? DanaviewIcons.translate : (SubtitleIo.isGenerated(t) ? DanaviewIcons.ai : DanaviewIcons.subtitles),
                 size: 20,
                 color: DanaviewColors.textSecondary,
               ),
-              trailing: t.id == _track ? const Icon(DanaviewIcons.check, size: 20, color: DanaviewColors.primaryLight) : null,
+              trailing: t.id == _track ? const DanaviewIcon(DanaviewIcons.check, size: 20, color: DanaviewColors.primaryLight) : null,
               selected: t.id == _track,
               dense: true,
               onTap: () => setState(() => _track = t.id),

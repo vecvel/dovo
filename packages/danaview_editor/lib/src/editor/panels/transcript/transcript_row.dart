@@ -311,7 +311,7 @@ class TranscriptRow extends StatelessWidget {
                                 if (selecting && selected)
                                   const Padding(
                                     padding: EdgeInsets.only(left: DanaviewSpacing.xs),
-                                    child: Icon(DanaviewIcons.checkCircle, size: 20, color: DanaviewColors.primaryLight),
+                                    child: DanaviewIcon(DanaviewIcons.checkCircle, size: 20, color: DanaviewColors.primaryLight),
                                   ),
                               ],
                             ),

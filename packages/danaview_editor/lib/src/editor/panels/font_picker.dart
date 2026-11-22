@@ -528,7 +528,7 @@ class _FontRowV2 extends StatelessWidget {
                         ),
                         SizedBox(
                           width: 24,
-                          child: selected ? const Icon(DanaviewIcons.check, size: 20, color: DanaviewColors.primary) : null,
+                          child: selected ? const DanaviewIcon(DanaviewIcons.check, size: 20, color: DanaviewColors.primary) : null,
                         ),
                       ],
                     ),
@@ -625,7 +625,7 @@ class _FontRow extends StatelessWidget {
                 ),
                 SizedBox(
                   width: 28,
-                  child: selected ? const Icon(DanaviewIcons.check, size: 20, color: DanaviewColors.primary) : null,
+                  child: selected ? const DanaviewIcon(DanaviewIcons.check, size: 20, color: DanaviewColors.primary) : null,
                 ),
               ],
             ),

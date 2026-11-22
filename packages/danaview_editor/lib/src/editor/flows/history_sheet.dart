@@ -127,7 +127,7 @@ class HistorySheet extends ConsumerWidget {
                 : row.undone
                     ? ProjectStrings.historyUndone
                     : (row.isStart ? ProjectStrings.historyStartHint : null),
-            leading: Icon(
+            leading: DanaviewIcon(
               row.current
                   ? DanaviewIcons.checkCircle
                   : row.undone

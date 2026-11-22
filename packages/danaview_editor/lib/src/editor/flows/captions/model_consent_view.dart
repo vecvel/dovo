@@ -81,7 +81,7 @@ class ModelConsentView extends StatelessWidget {
             key: const ValueKey('captions-consent-space'),
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(DanaviewIcons.warning, size: 18, color: DanaviewColors.warning),
+              const DanaviewIcon(DanaviewIcons.warning, size: 18, color: DanaviewColors.warning),
               const SizedBox(width: DanaviewSpacing.sm),
               Expanded(child: Text(CaptionsStrings.notEnoughSpace(space), style: CaptionsText.body)),
             ],

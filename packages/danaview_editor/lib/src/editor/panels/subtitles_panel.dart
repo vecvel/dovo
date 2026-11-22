@@ -814,7 +814,7 @@ class _SubtitlesPanelState extends ConsumerState<SubtitlesPanel> {
         label: SubtitleStrings.burnIn,
         icon: DanaviewIcons.burnIn,
         selected: burnIn,
-        trailing: burnIn ? const Icon(DanaviewIcons.check, size: 18, color: DanaviewColors.primaryLight) : null,
+        trailing: burnIn ? const DanaviewIcon(DanaviewIcons.check, size: 18, color: DanaviewColors.primaryLight) : null,
         enabled: ready,
         onTap: () => _apply(SetBurnIn(track.id, !burnIn)),
       ),
@@ -910,7 +910,7 @@ class _StartState extends StatelessWidget {
                   for (final t in tracks)
                     DanaviewListTile(
                       key: ValueKey<String>('subtitles.track.${t.id}'),
-                      leading: const Icon(DanaviewIcons.subtitles, color: DanaviewColors.textSecondary),
+                      leading: const DanaviewIcon(DanaviewIcons.subtitles, color: DanaviewColors.textSecondary),
                       title: nameOf(t),
                       subtitle: SubtitleStrings.cueCount(t.items.length),
                       onTap: () => onOpen(t),

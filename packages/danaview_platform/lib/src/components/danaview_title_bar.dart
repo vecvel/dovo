@@ -1,6 +1,6 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewIcons;
+import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewIcon, DanaviewIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -56,7 +56,7 @@ class DanaviewTitleBar extends StatelessWidget {
               if (!isMac && title != null)
                 const Padding(
                   padding: EdgeInsets.only(right: 8),
-                  child: Icon(DanaviewIcons.play, color: _primary, size: 18),
+                  child: DanaviewIcon(DanaviewIcons.play, color: _primary, size: 18),
                 ),
               Expanded(
                 child: title == null
@@ -148,7 +148,7 @@ class _TitleBarButton extends StatelessWidget {
                 child: SizedBox(
                   width: 28,
                   height: 28,
-                  child: Icon(icon, size: 16, color: color),
+                  child: DanaviewIcon(icon, size: 16, color: color),
                 ),
               ),
             ),

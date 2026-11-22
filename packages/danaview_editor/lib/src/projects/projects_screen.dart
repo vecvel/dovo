@@ -503,7 +503,7 @@ class _UndoBar extends StatelessWidget {
                     padding: const EdgeInsets.fromLTRB(DanaviewSpacing.md, DanaviewSpacing.xs, DanaviewSpacing.xs, DanaviewSpacing.xs),
                     child: Row(
                       children: [
-                        const Icon(DanaviewIcons.delete, size: 20, color: DanaviewColors.textSecondary),
+                        const DanaviewIcon(DanaviewIcons.delete, size: 20, color: DanaviewColors.textSecondary),
                         const SizedBox(width: DanaviewSpacing.sm),
                         Expanded(
                           child: Text(text, maxLines: 2, overflow: TextOverflow.ellipsis, style: DanaviewTextStyles.body),
