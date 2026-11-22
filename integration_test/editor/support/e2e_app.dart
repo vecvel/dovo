@@ -327,9 +327,13 @@ abstract final class E2eApp {
     }
   }
 
+  /// The Home's edit button: the top bar's "Open video editor" on tablets, the tab bar's "Edit"
+  /// on phones.
+  static Finder get homeEditButton => find.bySemanticsLabel(RegExp(r'^(Open video editor|Edit)$'));
+
   /// Opens Projects from Home through the edit button left of the gear (scenario 1).
   static Future<void> openProjectsFromHome(WidgetTester tester) async {
-    await tap(tester, find.bySemanticsLabel('Open video editor'), what: 'Home edit button');
+    await tap(tester, homeEditButton, what: 'Home edit button');
     await pumpUntil(tester, () => find.byType(ProjectsScreen).evaluate().isNotEmpty, what: 'Projects screen');
   }
 

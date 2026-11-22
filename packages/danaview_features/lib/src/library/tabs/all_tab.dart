@@ -20,6 +20,7 @@ import '../files/library_store_providers.dart';
 import '../filters/library_filters.dart';
 import '../home/home_grid.dart';
 import '../home/home_media_card.dart';
+import '../home/home_tab_host.dart' show homeTabTopInset;
 import '../library_widgets.dart';
 
 const List<String> _monthNames = [
@@ -187,7 +188,7 @@ class _AllTabState extends ConsumerState<AllTab> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final insets = danaviewLibraryInsets(constraints.maxWidth);
-        final padding = insets.copyWith(top: DanaviewSpacing.lg, bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl);
+        final padding = insets.copyWith(top: homeTabTopInset, bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl);
         final width = constraints.maxWidth - padding.horizontal;
         final columns = homeAdaptiveColumns(width);
         return CustomScrollView(

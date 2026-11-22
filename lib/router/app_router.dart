@@ -17,6 +17,7 @@ import 'package:danaview_features/licenses.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewToast, DanaviewToastKind;
 
 import '../wiring/files_home_wiring.dart' show appHomeScreen, appSettingsSectionsFor;
+import '../wiring/more_wiring.dart' show AppMoreScreen;
 
 String folderLocation(String path) => '/folder?path=${Uri.encodeQueryComponent(path)}';
 
@@ -32,6 +33,14 @@ const editorSettingsLocation = '/settings/editor';
 
 /// Settings › About › Open-source licences, an explicit child of `/settings` (ARCH §17.1).
 const licensesLocation = '/settings/licenses';
+
+/// The phone's More page (the tab bar's More).
+const moreLocation = '/more';
+
+/// Settings opened from the More page: settings only (the More page lists the tools and the about
+/// pages), scrolled to [section] when set.
+String settingsFromMoreLocation({SettingsSectionSlot? section}) =>
+    Uri(path: '/settings', queryParameters: {'from': 'more', if (section != null) 'section': section.name}).toString();
 
 /// Registers the licence texts the page shows beyond Flutter's NOTICES: the Figtree app font and
 /// the editor's content fonts (OFL-1.1). Idempotent.
@@ -202,6 +211,7 @@ GoRouter createAppRouter() => GoRouter(
             onOpenFolder: (path) => context.push(folderLocation(path)),
             onOpenPlaylist: (name) => context.push(playlistLocation(name)),
             onOpenSettings: () => context.push('/settings'),
+            onOpenMore: () => context.push(moreLocation),
             onOpenEditor: editorReachable(context) ? () => openProjects(context) : null,
             onOpenProjects: editorReachable(context) ? () => openProjects(context) : null,
             onOpenProject: editorReachable(context) ? (id) => context.push(editorLocation(ProjectId(id))) : null,
@@ -216,6 +226,8 @@ GoRouter createAppRouter() => GoRouter(
                 onNavigate: (destination) => context.push(settingsLocation(destination)),
                 onOpenEditorSettings: editorReachable(context) ? () => context.push(editorSettingsLocation) : null,
                 sections: appSettingsSections,
+                fromMorePage: state.uri.queryParameters['from'] == 'more',
+                initialSection: SettingsSectionSlot.values.asNameMap()[state.uri.queryParameters['section']],
               ),
               routes: [
                 for (final destination in SettingsDestination.values)
@@ -238,6 +250,21 @@ GoRouter createAppRouter() => GoRouter(
                   builder: (context, state) => EditorSettingsScreen(onBack: () => _back(context)),
                 ),
               ],
+            ),
+            GoRoute(
+              path: 'more',
+              name: 'more',
+              builder: (context, state) => AppMoreScreen(
+                onBack: () => _back(context),
+                onNavigate: (destination) => context.push(settingsLocation(destination)),
+                onOpenSettings: () => context.push(settingsFromMoreLocation()),
+                onOpenPrivacy: () => context.push(settingsFromMoreLocation(section: SettingsSectionSlot.privacy)),
+                // The saved signatures are rows of Settings › Privacy (HOM-30).
+                onOpenSavedSignatures: () => context.push(settingsFromMoreLocation(section: SettingsSectionSlot.privacy)),
+                // There is no help screen yet: About holds Support › Contact support.
+                onOpenHelp: () => context.push(settingsLocation(SettingsDestination.about)),
+                onOpenLicences: () => context.push(licensesLocation),
+              ),
             ),
             GoRoute(
               path: 'projects',

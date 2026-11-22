@@ -26,6 +26,7 @@ import '../folders/folder_actions.dart';
 import '../folders/folder_widgets.dart';
 import '../home/home_grid.dart';
 import '../home/home_media_card.dart';
+import '../home/home_tab_host.dart' show homeTabTopInset;
 import '../library_format.dart';
 import '../library_widgets.dart';
 
@@ -102,7 +103,7 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final insets = danaviewLibraryInsets(constraints.maxWidth);
-        final padding = insets.copyWith(top: DanaviewSpacing.lg, bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl);
+        final padding = insets.copyWith(top: homeTabTopInset, bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl);
         _contentWidth = constraints.maxWidth - padding.horizontal;
         final slivers = switch (at) {
           FoldersRoot() => _root(store),
