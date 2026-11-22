@@ -18,7 +18,6 @@
 
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -95,7 +94,7 @@ class _OverlayPanelState extends ConsumerState<OverlayPanel> {
       }
     } on Object catch (e) {
       debugPrint('[OverlayPanel] Picker failed: ${e.runtimeType}');
-      _toast(OverlayStrings.pickerFailed, icon: Icons.error_outline_rounded, kind: DanaviewToastKind.error);
+      _toast(OverlayStrings.pickerFailed, icon: DanaviewIcons.error, kind: DanaviewToastKind.error);
     } finally {
       if (mounted) setState(() => _picking = false);
     }
@@ -131,13 +130,13 @@ class _OverlayPanelState extends ConsumerState<OverlayPanel> {
           DanaviewButton.primary(
             key: const ValueKey<String>('overlay.addVideo'),
             label: OverlayStrings.addVideo,
-            icon: Icons.video_library_rounded,
+            icon: DanaviewIcons.videos,
             onPressed: canAdd ? () => _add(video: true) : null,
           ),
           DanaviewButton.secondary(
             key: const ValueKey<String>('overlay.addImage'),
             label: OverlayStrings.addImage,
-            icon: Icons.add_photo_alternate_rounded,
+            icon: DanaviewIcons.photoAdd,
             onPressed: canAdd ? () => _add(video: false) : null,
           ),
         ],
@@ -197,8 +196,8 @@ class _OverlayRow extends StatelessWidget {
       child: DanaviewListTile(
         title: name,
         subtitle: OverlayStrings.rowSubtitle(entry.laneName, clip.start, clip.end),
-        leading: DanaviewIconTile(video ? Icons.videocam_rounded : Icons.image_rounded),
-        trailing: entry.lane.locked ? const Icon(Icons.lock_rounded, size: 16, color: DanaviewColors.textMuted) : null,
+        leading: DanaviewIconTile(video ? DanaviewIcons.video : DanaviewIcons.photo),
+        trailing: entry.lane.locked ? const Icon(DanaviewIcons.lock, size: 16, color: DanaviewColors.textMuted) : null,
         selected: selected,
         dense: true,
         onTap: onTap,
@@ -234,13 +233,13 @@ class _SelectedOverlay extends ConsumerWidget {
             DanaviewButton.secondary(
               key: const ValueKey<String>('overlay.forward'),
               label: OverlayStrings.bringForward,
-              icon: Icons.flip_to_front_rounded,
+              icon: DanaviewIcons.bringForward,
               onPressed: forwardBlocked == null ? () => ops.moveZ(item, forward: true) : null,
             ),
             DanaviewButton.secondary(
               key: const ValueKey<String>('overlay.backward'),
               label: OverlayStrings.sendBackward,
-              icon: Icons.flip_to_back_rounded,
+              icon: DanaviewIcons.sendBackward,
               onPressed: backwardBlocked == null ? () => ops.moveZ(item, forward: false) : null,
             ),
           ],
@@ -258,25 +257,25 @@ class _SelectedOverlay extends ConsumerWidget {
             DanaviewButton.tonal(
               key: const ValueKey<String>('overlay.transform'),
               label: OverlayStrings.transform,
-              icon: Icons.open_with_rounded,
+              icon: DanaviewIcons.transform,
               onPressed: editable ? () => open(TransformInspector(item)) : null,
             ),
             DanaviewButton.tonal(
               key: const ValueKey<String>('overlay.crop'),
               label: OverlayStrings.crop,
-              icon: Icons.crop_rounded,
+              icon: DanaviewIcons.crop,
               onPressed: editable ? () => open(CropInspector(item)) : null,
             ),
             DanaviewButton.tonal(
               key: const ValueKey<String>('overlay.chroma'),
               label: OverlayStrings.chroma,
-              icon: Icons.gradient_rounded,
+              icon: DanaviewIcons.chromaKey,
               onPressed: editable ? () => open(ChromaInspector(item)) : null,
             ),
             DanaviewButton.tonal(
               key: const ValueKey<String>('overlay.mask'),
               label: OverlayStrings.mask,
-              icon: Icons.blur_circular_rounded,
+              icon: DanaviewIcons.blur,
               onPressed: editable ? () => open(MaskInspector(item)) : null,
             ),
           ],

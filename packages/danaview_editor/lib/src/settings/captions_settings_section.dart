@@ -16,7 +16,6 @@
 
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart' show SegmentationPreset;
@@ -167,7 +166,7 @@ class _CaptionsSettingsSectionState extends ConsumerState<CaptionsSettingsSectio
       message: SpeechStorageStrings.deleteMessage(spec.bytes),
       confirmLabel: SpeechStorageStrings.delete,
       destructive: true,
-      icon: Icons.delete_outline_rounded,
+      icon: DanaviewIcons.delete,
     );
     if (!ok || !mounted) return;
     if (service.activeJob != null) {
@@ -188,7 +187,7 @@ class _CaptionsSettingsSectionState extends ConsumerState<CaptionsSettingsSectio
     if (!mounted) return;
     setState(() => _deleting.remove(spec.id));
     if (deleted) {
-      DanaviewToast.show(context, CaptionsSettingsStrings.deleted(spec.tier), kind: DanaviewToastKind.success, icon: Icons.check_rounded);
+      DanaviewToast.show(context, CaptionsSettingsStrings.deleted(spec.tier), kind: DanaviewToastKind.success, icon: DanaviewIcons.check);
     }
     await _load();
   }
@@ -256,7 +255,7 @@ class _CaptionsSettingsSectionState extends ConsumerState<CaptionsSettingsSectio
             children: [
               const Padding(
                 padding: EdgeInsets.only(top: 1),
-                child: Icon(Icons.lock_outline_rounded, size: 16, color: DanaviewColors.textSecondary),
+                child: Icon(DanaviewIcons.lock, size: 16, color: DanaviewColors.textSecondary),
               ),
               const SizedBox(width: DanaviewSpacing.sm),
               Expanded(
@@ -302,7 +301,7 @@ class _ModelRow extends StatelessWidget {
         child: Row(
           children: [
             DanaviewIconTile(
-              installed ? Icons.record_voice_over_rounded : Icons.cloud_outlined,
+              installed ? DanaviewIcons.speakers : DanaviewIcons.cloud,
               size: 36,
               color: offer.available ? (installed ? DanaviewColors.success : DanaviewColors.textSecondary) : DanaviewColors.textMuted,
             ),
@@ -369,7 +368,7 @@ class _LayoutSetting extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const DanaviewIconTile(Icons.subtitles_rounded, size: 40),
+                const DanaviewIconTile(DanaviewIcons.subtitles, size: 40),
                 const SizedBox(width: DanaviewSpacing.md),
                 Expanded(
                   child: Column(

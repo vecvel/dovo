@@ -18,7 +18,6 @@
 // * Direct manipulation on the preview edits the same properties; the rows read the working project,
 //   so they follow a gesture live.
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart';
@@ -189,7 +188,7 @@ class _TransformBody extends ConsumerWidget {
                       DanaviewButton.secondary(
                         key: const ValueKey<String>('transform.crop'),
                         label: TransformStrings.cropButton,
-                        icon: Icons.crop_rounded,
+                        icon: DanaviewIcons.crop,
                         onPressed: ready ? () => editor.openInspector(CropInspector(item.id)) : null,
                       ),
                     Semantics(
@@ -197,7 +196,7 @@ class _TransformBody extends ConsumerWidget {
                       child: DanaviewButton.ghost(
                         key: const ValueKey<String>('transform.reset'),
                         label: TransformStrings.resetTransform,
-                        icon: Icons.restart_alt_rounded,
+                        icon: DanaviewIcons.reset,
                         onPressed: ready ? onReset : null,
                       ),
                     ),
@@ -234,7 +233,7 @@ class FlipRow extends StatelessWidget {
       final label = horizontal ? TransformStrings.flipHorizontal : TransformStrings.flipVertical;
       final b = DanaviewIconButton(
         key: ValueKey<String>(horizontal ? 'transform.flipH' : 'transform.flipV'),
-        icon: Icons.flip_rounded,
+        icon: DanaviewIcons.flip,
         variant: DanaviewIconButtonVariant.filled,
         selected: on,
         size: 40,

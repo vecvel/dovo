@@ -27,7 +27,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -570,7 +569,7 @@ class _KeyframesPanelState extends ConsumerState<KeyframesPanel> {
     final item = _item();
     if (item == null) return;
     final result = _editor.apply(KeyframeCommands.removeAll(item, _playhead()));
-    if (result.applied && mounted) DanaviewToast.show(context, KeyframeStrings.removedAll, icon: Icons.check_circle_outline_rounded);
+    if (result.applied && mounted) DanaviewToast.show(context, KeyframeStrings.removedAll, icon: DanaviewIcons.checkCircle);
   }
 
   void _keyframeAll() {
@@ -650,7 +649,7 @@ class _KeyframesBody extends ConsumerWidget {
                       child: DanaviewButton.ghost(
                         key: const ValueKey<String>('kf.removeAll'),
                         label: KeyframeStrings.removeAll,
-                        icon: Icons.delete_outline_rounded,
+                        icon: DanaviewIcons.delete,
                         onPressed: editable ? onRemoveAll : null,
                       ),
                     ),
@@ -754,7 +753,7 @@ class _AddArea extends ConsumerWidget {
                 builder: (context, open, isOpen) => DanaviewButton.secondary(
                   key: const ValueKey<String>('kf.add'),
                   label: KeyframeStrings.addButton,
-                  icon: Icons.add_rounded,
+                  icon: DanaviewIcons.add,
                   onPressed: canAdd ? open : null,
                 ),
               ),
@@ -937,7 +936,7 @@ class _PropertyBlockState extends ConsumerState<_PropertyBlock> {
                       Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: _bodyStyle.copyWith(fontWeight: FontWeight.w600))),
               DanaviewMenuIconTrigger(
                 key: ValueKey<String>('kf.menu.${key.id}'),
-                icon: Icons.more_horiz_rounded,
+                icon: DanaviewIcons.more,
                 size: 32,
                 iconSize: 20,
                 tooltip: KeyframeStrings.rowMenu,
@@ -947,7 +946,7 @@ class _PropertyBlockState extends ConsumerState<_PropertyBlock> {
                 entries: [
                   DanaviewMenuItem(
                     label: KeyframeStrings.removeAllOfProperty,
-                    icon: Icons.delete_outline_rounded,
+                    icon: DanaviewIcons.delete,
                     destructive: true,
                     onTap: _removeAllOfProperty,
                   ),
@@ -1102,7 +1101,7 @@ class _SelectedKeyframe extends StatelessWidget {
                 children: [
                   DanaviewIconButton(
                     key: const ValueKey<String>('kf.frameBack'),
-                    icon: Icons.chevron_left_rounded,
+                    icon: DanaviewIcons.chevronLeft,
                     size: 32,
                     iconSize: 20,
                     color: DanaviewColors.textSecondary,
@@ -1122,7 +1121,7 @@ class _SelectedKeyframe extends StatelessWidget {
                   ),
                   DanaviewIconButton(
                     key: const ValueKey<String>('kf.frameForward'),
-                    icon: Icons.chevron_right_rounded,
+                    icon: DanaviewIcons.chevronRight,
                     size: 32,
                     iconSize: 20,
                     color: DanaviewColors.textSecondary,
@@ -1167,13 +1166,13 @@ class _SelectedKeyframe extends StatelessWidget {
               DanaviewButton.secondary(
                 key: const ValueKey<String>('kf.jumpHere'),
                 label: KeyframeStrings.jumpHere,
-                icon: Icons.my_location_rounded,
+                icon: DanaviewIcons.jumpTo,
                 onPressed: onJump,
               ),
               DanaviewButton.ghost(
                 key: const ValueKey<String>('kf.delete'),
                 label: KeyframeStrings.delete,
-                icon: Icons.delete_outline_rounded,
+                icon: DanaviewIcons.delete,
                 onPressed: editable ? onDelete : null,
               ),
             ],

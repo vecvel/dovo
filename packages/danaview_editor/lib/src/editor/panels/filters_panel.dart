@@ -25,7 +25,6 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show ValueListenable;
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -466,7 +465,7 @@ class _FiltersPanelState extends ConsumerState<FiltersPanel> {
         });
         final item = _item();
         if (item != null) _apply(ImportedLut(asset.id, intensity: _intensity(item)));
-        if (mounted) DanaviewToast.show(context, ColorStrings.lutAdded(lutName(asset)), icon: Icons.check_circle_outline_rounded);
+        if (mounted) DanaviewToast.show(context, ColorStrings.lutAdded(lutName(asset)), icon: DanaviewIcons.checkCircle);
         _scheduleStills(Duration.zero);
     }
   }
@@ -509,7 +508,7 @@ class _FiltersPanelState extends ConsumerState<FiltersPanel> {
     final removed = editor.applyPoolEdit(RemoveAssets({lut.id}), label: ColorStrings.removeFromProject);
     if (!mounted) return;
     if (removed.applied) {
-      DanaviewToast.show(context, ColorStrings.lutRemoved(lutName(lut)), icon: Icons.check_circle_outline_rounded);
+      DanaviewToast.show(context, ColorStrings.lutRemoved(lutName(lut)), icon: DanaviewIcons.checkCircle);
       _scheduleStills(Duration.zero);
     }
   }
@@ -591,7 +590,7 @@ class _FiltersPanelState extends ConsumerState<FiltersPanel> {
                 action: DanaviewButton.secondary(
                   key: const ValueKey<String>('lut.import'),
                   label: _busy ? ColorStrings.importing : ColorStrings.importCube,
-                  icon: Icons.upload_file_rounded,
+                  icon: DanaviewIcons.import,
                   size: DanaviewButtonSize.sm,
                   onPressed: enabled && !_busy ? _import : null,
                 ),
@@ -693,7 +692,7 @@ class _MessageView extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.only(top: DanaviewSpacing.xs + 2),
-              child: Icon(message.error ? Icons.error_outline_rounded : Icons.info_outline_rounded, size: 18, color: color),
+              child: Icon(message.error ? DanaviewIcons.error : DanaviewIcons.info, size: 18, color: color),
             ),
             const SizedBox(width: DanaviewSpacing.sm),
             Expanded(
@@ -702,7 +701,7 @@ class _MessageView extends StatelessWidget {
                 child: Text(message.text, style: DanaviewTextStyles.caption.copyWith(fontFamily: DanaviewFonts.family, color: color)),
               ),
             ),
-            DanaviewIconButton(icon: Icons.close_rounded, iconSize: 18, size: 36, tooltip: 'Dismiss', onPressed: onDismiss),
+            DanaviewIconButton(icon: DanaviewIcons.close, iconSize: 18, size: 36, tooltip: 'Dismiss', onPressed: onDismiss),
           ],
         ),
       ),
@@ -872,8 +871,8 @@ class _LutTile extends StatelessWidget {
     return DanaviewMenuAnchor(
       width: 220,
       entries: [
-        DanaviewMenuItem(label: ColorStrings.rename, icon: Icons.drive_file_rename_outline_rounded, onTap: onRename),
-        DanaviewMenuItem(label: ColorStrings.removeFromProject, icon: Icons.delete_outline_rounded, destructive: true, onTap: onRemove),
+        DanaviewMenuItem(label: ColorStrings.rename, icon: DanaviewIcons.rename, onTap: onRename),
+        DanaviewMenuItem(label: ColorStrings.removeFromProject, icon: DanaviewIcons.delete, destructive: true, onTap: onRemove),
       ],
       builder: (context, open, isOpen) => _LookTile(
         label: label,
@@ -921,6 +920,6 @@ class _NoneThumb extends StatelessWidget {
   @override
   Widget build(BuildContext context) => const ColoredBox(
         color: DanaviewColors.surfaceElevated,
-        child: Center(child: Icon(Icons.block_rounded, size: 22, color: DanaviewColors.textSecondary)),
+        child: Center(child: Icon(DanaviewIcons.none, size: 22, color: DanaviewColors.textSecondary)),
       );
 }

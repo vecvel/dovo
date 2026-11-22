@@ -18,11 +18,10 @@
 // * Labels, icons and shortcuts come from the registry (UX-15); copy from `AudioStrings`.
 
 import 'package:flutter/foundation.dart' show debugPrint;
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:danaview_editor_core/model.dart';
 import 'package:danaview_editor_core/ops.dart' show ExtractAudio;
 import 'package:danaview_editor_engine_api/danaview_editor_engine_api.dart' show MediaPickKind, MediaPickRequest, MediaPickSource;
-import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewToast, DanaviewToastKind;
+import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewIcons, DanaviewToast, DanaviewToastKind;
 
 import '../../../app/editor_providers.dart';
 import '../../../app/strings/audio_strings.dart';
@@ -189,7 +188,7 @@ Future<void> _addMusic(EditorActionContext ctx) async {
   } on Object catch (e) {
     debugPrint('[AudioBindings] Picker failed: ${e.runtimeType}');
     if (context.mounted) {
-      DanaviewToast.show(context, AudioStrings.pickerFailed, icon: Icons.error_outline_rounded, kind: DanaviewToastKind.error);
+      DanaviewToast.show(context, AudioStrings.pickerFailed, icon: DanaviewIcons.error, kind: DanaviewToastKind.error);
     }
   }
 }

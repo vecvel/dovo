@@ -8,7 +8,7 @@
 // value is an `editor.` preference written through `EditorPrefs` the moment it changes. Reached
 // from Settings › Video editor (`/settings/editor`, INT-02); navigation comes from the router.
 
-import 'package:material_ui/material_ui.dart' show Icons, Scaffold;
+import 'package:material_ui/material_ui.dart' show Scaffold;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_features/chrome.dart';
@@ -56,7 +56,7 @@ class EditorSettingsScreen extends ConsumerWidget {
                   ),
                   _ChoiceSetting<ProxyMediaMode>(
                     key: const ValueKey('editor-settings-proxy'),
-                    icon: Icons.speed_rounded,
+                    icon: DanaviewIcons.bolt,
                     title: SettingsStrings.proxyTitle,
                     description: SettingsStrings.proxyDescription,
                     hint: _proxyHint(proxyMode, tierDefault: defaults.proxyMedia),
@@ -69,7 +69,7 @@ class EditorSettingsScreen extends ConsumerWidget {
                   const SizedBox(height: DanaviewSpacing.md),
                   _ChoiceSetting<PreviewQualityPreference>(
                     key: const ValueKey('editor-settings-preview-quality'),
-                    icon: Icons.high_quality_rounded,
+                    icon: DanaviewIcons.qualityHigh,
                     title: SettingsStrings.previewQualityTitle,
                     description: SettingsStrings.previewQualityDescription,
                     value: prefs.previewQuality,
@@ -84,7 +84,7 @@ class EditorSettingsScreen extends ConsumerWidget {
                     children: [
                       DanaviewSwitchRow(
                         key: const ValueKey('editor-settings-center-playhead'),
-                        leading: const DanaviewIconTile(Icons.center_focus_strong_rounded, size: 40),
+                        leading: const DanaviewIconTile(DanaviewIcons.centre, size: 40),
                         title: SettingsStrings.centerPlayheadTitle,
                         subtitle: SettingsStrings.centerPlayheadSubtitle,
                         value: prefs.centerPlayheadOnTouch,
@@ -92,7 +92,7 @@ class EditorSettingsScreen extends ConsumerWidget {
                       ),
                       DanaviewSwitchRow(
                         key: const ValueKey('editor-settings-snapping-haptics'),
-                        leading: const DanaviewIconTile(Icons.vibration_rounded, size: 40),
+                        leading: const DanaviewIconTile(DanaviewIcons.haptics, size: 40),
                         title: SettingsStrings.snappingHapticsTitle,
                         subtitle: SettingsStrings.snappingHapticsSubtitle,
                         value: prefs.snappingHaptics,
@@ -103,7 +103,7 @@ class EditorSettingsScreen extends ConsumerWidget {
                   const DanaviewLibrarySectionHeader(SettingsStrings.newProjectsSection),
                   _ChoiceSetting<NewProjectAspect>(
                     key: const ValueKey('editor-settings-aspect'),
-                    icon: Icons.aspect_ratio_rounded,
+                    icon: DanaviewIcons.aspectRatio,
                     title: SettingsStrings.aspectTitle,
                     description: SettingsStrings.aspectDescription,
                     value: prefs.newProjectAspect,

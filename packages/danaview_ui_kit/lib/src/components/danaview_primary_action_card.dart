@@ -6,6 +6,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../icons/danaview_icons.dart';
 import '../theme/danaview_depth.dart';
 import '../theme/danaview_theme.dart';
 import '../theme/danaview_tokens.dart';
@@ -19,7 +20,7 @@ class DanaviewPrimaryActionCard extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
-    this.icon = Icons.add_rounded,
+    this.icon = DanaviewIcons.add,
     this.semanticLabel,
   });
 
@@ -79,7 +80,7 @@ class DanaviewPrimaryActionCard extends StatelessWidget {
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right_rounded, size: 22, color: Color(0xD9FFFFFF)),
+            const Icon(DanaviewIcons.chevronRight, size: 22, color: Color(0xD9FFFFFF)),
           ],
         ),
       ),

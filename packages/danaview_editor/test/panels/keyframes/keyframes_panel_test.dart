@@ -8,7 +8,7 @@
 // surface matrix. Every edit is checked against the CORE-13 command it dispatches (the model change
 // and its history entry).
 
-import 'package:material_ui/material_ui.dart' show Icons;
+import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewIconButton, DanaviewIcons;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction, SemanticsAction, SemanticsActionEvent, SemanticsBinding, SemanticsNode;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,7 +19,6 @@ import 'package:danaview_editor/src/editor/inspector/keyframe_toggle.dart';
 import 'package:danaview_editor/src/editor/panels/keyframes_panel.dart';
 import 'package:danaview_editor/src/editor/timeline/timeline_semantics.dart' show EditorAnnouncer;
 import 'package:danaview_editor_core/model.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewIconButton;
 
 import '../../support/support.dart';
 import 'keyframes_rig.dart';
@@ -217,7 +216,7 @@ void main() {
     testKf('a tap on a key removes it (RemoveKeyframe); a tap between keys adds one (AddKeyframe)', (tester) async {
       final rig = await KfRig.pump(tester, at: 1 * s);
       var before = rig.entries;
-      await tap(tester, inBlock(PropertyKeys.opacity, find.byIcon(Icons.diamond_rounded)));
+      await tap(tester, inBlock(PropertyKeys.opacity, find.byIcon(DanaviewIcons.keyframeFilled)));
       expect(rig.keys(KfIds.video, PropertyKeys.opacity), [0, 3 * s]);
       expect(rig.entries, before + 1);
       expect(rig.state.history.undoLabel, 'Remove keyframe');
@@ -225,7 +224,7 @@ void main() {
 
       await rig.seek(2 * s);
       before = rig.entries;
-      await tap(tester, inBlock(PropertyKeys.opacity, find.byIcon(Icons.diamond_outlined)));
+      await tap(tester, inBlock(PropertyKeys.opacity, find.byIcon(DanaviewIcons.keyframe)));
       expect(rig.keys(KfIds.video, PropertyKeys.opacity), [0, 2 * s, 3 * s]);
       expect(rig.entries, before + 1);
       expect(rig.state.history.undoLabel, 'Add keyframe');
@@ -470,7 +469,7 @@ void main() {
       final rig = await KfRig.pump(tester, at: frames(45));
       expect(headerToggle(tester).status.state, KeyframeToggleState.animated);
       final before = rig.entries;
-      await tester.tap(find.descendant(of: find.byType(InspectorHeader), matching: find.byIcon(Icons.diamond_outlined)));
+      await tester.tap(find.descendant(of: find.byType(InspectorHeader), matching: find.byIcon(DanaviewIcons.keyframe)));
       await tester.pump();
       await tester.pump();
       expect(rig.keys(KfIds.video, PropertyKeys.opacity), contains(frames(45)));
@@ -478,7 +477,7 @@ void main() {
       expect(rig.entries, before + 1);
       expect(rig.state.history.undoLabel, KeyframeStrings.historyKeyframeAll);
       expect(headerToggle(tester).status.state, KeyframeToggleState.atPlayhead);
-      await tester.tap(find.descendant(of: find.byType(InspectorHeader), matching: find.byIcon(Icons.diamond_rounded)));
+      await tester.tap(find.descendant(of: find.byType(InspectorHeader), matching: find.byIcon(DanaviewIcons.keyframeFilled)));
       await tester.pump();
       await tester.pump();
       expect(rig.keys(KfIds.video, PropertyKeys.opacity), [0, 1 * s, 3 * s]);

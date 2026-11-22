@@ -11,7 +11,7 @@
 //
 // Both render nothing (zero height) when there is nothing to say.
 
-import 'package:material_ui/material_ui.dart' show Icons, Theme;
+import 'package:material_ui/material_ui.dart' show Theme;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart' show ProjectId;
@@ -65,7 +65,7 @@ class MissingMediaBanner extends ConsumerWidget {
     final controller = ref.read(mediaHealthControllerProvider(id).notifier);
     return _BannerFrame(
       key: const ValueKey('missing-media-banner'),
-      icon: Icons.link_off_rounded,
+      icon: DanaviewIcons.linkOff,
       color: DanaviewColors.warning,
       title: text,
       semanticLabel: RelinkStrings.bannerSemantics(text),
@@ -73,13 +73,13 @@ class MissingMediaBanner extends ConsumerWidget {
         DanaviewButton.tonal(
           key: const ValueKey('missing-media-relink'),
           label: RelinkStrings.relink,
-          icon: Icons.link_rounded,
+          icon: DanaviewIcons.link,
           size: DanaviewButtonSize.sm,
           onPressed: onRelink ?? () => _openRelink(context, ref, id),
         ),
         DanaviewIconButton(
           key: const ValueKey('missing-media-dismiss'),
-          icon: Icons.close_rounded,
+          icon: DanaviewIcons.close,
           size: 32,
           iconSize: 16,
           tooltip: RelinkStrings.dismissBanner,
@@ -111,7 +111,7 @@ class ReadOnlyBanner extends ConsumerWidget {
     if (!readOnly) return const SizedBox.shrink();
     return const _BannerFrame(
       key: ValueKey('read-only-banner'),
-      icon: Icons.lock_outline_rounded,
+      icon: DanaviewIcons.lock,
       color: DanaviewColors.textSecondary,
       title: RelinkStrings.readOnlyBannerTitle,
       detail: RelinkStrings.readOnlyBannerDetail,
@@ -132,7 +132,7 @@ class BackupRestoredBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _BannerFrame(
         key: const ValueKey('backup-restored-banner'),
-        icon: Icons.history_rounded,
+        icon: DanaviewIcons.history,
         color: DanaviewColors.warning,
         title: RelinkStrings.backupRestoredTitle,
         detail: RelinkStrings.backupRestoredDetail,
@@ -140,7 +140,7 @@ class BackupRestoredBanner extends StatelessWidget {
         actions: [
           DanaviewIconButton(
             key: const ValueKey('backup-restored-dismiss'),
-            icon: Icons.close_rounded,
+            icon: DanaviewIcons.close,
             size: 32,
             iconSize: 16,
             tooltip: RelinkStrings.dismissNotice,

@@ -13,7 +13,6 @@
 // Keep the constructor contract `ClipInfoPanel({Key? key, required ClipInfoInspector route})`:
 // InspectorHost (UX-16) builds panels with it.
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/eval.dart' show MediaClipTimeMap;
@@ -261,7 +260,7 @@ class _DerivedStatus extends ConsumerWidget {
             Semantics(
               liveRegion: true,
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Icon(failed ? Icons.error_outline_rounded : (still ? Icons.ac_unit_rounded : Icons.fast_rewind_rounded),
+                Icon(failed ? DanaviewIcons.error : (still ? DanaviewIcons.freeze : DanaviewIcons.reverse),
                     size: 16, color: failed ? DanaviewColors.error : DanaviewColors.primaryLight),
                 const SizedBox(width: 8),
                 Expanded(

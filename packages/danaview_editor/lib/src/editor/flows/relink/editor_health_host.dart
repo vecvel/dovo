@@ -16,7 +16,6 @@
 
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart' show ProjectId;
@@ -91,7 +90,7 @@ class _EditorHealthHostState extends ConsumerState<EditorHealthHost> with Widget
       DanaviewToast.show(
         context,
         restored ? RelinkStrings.restored : RelinkStrings.restoreFailed,
-        icon: restored ? Icons.restore_rounded : Icons.error_outline_rounded,
+        icon: restored ? DanaviewIcons.recovery : DanaviewIcons.error,
         kind: restored ? DanaviewToastKind.success : DanaviewToastKind.error,
       );
     } finally {

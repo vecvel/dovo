@@ -25,7 +25,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/widgets.dart';
@@ -448,7 +447,7 @@ class TimelineDropTargetState extends ConsumerState<TimelineDropTarget> with Sin
     if (!mounted || drop.items.isEmpty) return;
     final ops = _ops;
     if (!ops.canEdit || ops.readOnly) {
-      DanaviewToast.show(context, MediaStrings.dropNotEditable, icon: Icons.lock_rounded);
+      DanaviewToast.show(context, MediaStrings.dropNotEditable, icon: DanaviewIcons.lock);
       return;
     }
     final target = _externalTarget(drop.position);

@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -55,7 +56,7 @@ class DanaviewTitleBar extends StatelessWidget {
               if (!isMac && title != null)
                 const Padding(
                   padding: EdgeInsets.only(right: 8),
-                  child: Icon(Icons.play_circle_fill_rounded, color: _primary, size: 18),
+                  child: Icon(DanaviewIcons.play, color: _primary, size: 18),
                 ),
               Expanded(
                 child: title == null
@@ -76,7 +77,7 @@ class DanaviewTitleBar extends StatelessWidget {
               ),
               if (onToggleAlwaysOnTop != null)
                 _TitleBarButton(
-                  icon: isAlwaysOnTop ? Icons.push_pin_rounded : Icons.push_pin_outlined,
+                  icon: isAlwaysOnTop ? DanaviewIcons.pinFilled : DanaviewIcons.pin,
                   color: isAlwaysOnTop ? _primaryLight : _textSecondary,
                   tooltip: isAlwaysOnTop ? 'Unpin window (T)' : 'Pin window on top (T)',
                   onPressed: onToggleAlwaysOnTop!,
@@ -85,12 +86,12 @@ class DanaviewTitleBar extends StatelessWidget {
               if (Platform.isWindows || Platform.isLinux) ...[
                 const SizedBox(width: 4),
                 _TitleBarButton(
-                  icon: Icons.minimize_rounded,
+                  icon: DanaviewIcons.windowMinimize,
                   tooltip: 'Minimize',
                   onPressed: () => windowManager.minimize(),
                 ),
                 _TitleBarButton(
-                  icon: Icons.crop_square_rounded,
+                  icon: DanaviewIcons.windowMaximize,
                   tooltip: 'Maximize',
                   onPressed: () async {
                     if (await windowManager.isMaximized()) {
@@ -101,7 +102,7 @@ class DanaviewTitleBar extends StatelessWidget {
                   },
                 ),
                 _TitleBarButton(
-                  icon: Icons.close_rounded,
+                  icon: DanaviewIcons.close,
                   tooltip: 'Close',
                   onPressed: () => windowManager.close(),
                 ),

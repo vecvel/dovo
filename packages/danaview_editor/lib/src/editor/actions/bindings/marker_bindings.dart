@@ -13,7 +13,6 @@
 // * Markers are edit points for Up/Down (UX-14) and snap targets for drags (UX-13); neither needs
 //   a binding.
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/widgets.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
@@ -43,7 +42,7 @@ void _add(EditorActionContext ctx) {
       _say(ctx, MarkerStrings.added(marker.time, ops.project!.settings.frameRate));
     case MarkerExists():
       HapticFeedback.selectionClick();
-      _say(ctx, MarkerStrings.alreadyHere, toast: true, icon: Icons.bookmark_rounded);
+      _say(ctx, MarkerStrings.alreadyHere, toast: true, icon: DanaviewIcons.marker);
     case MarkerNotAdded():
       break;
   }

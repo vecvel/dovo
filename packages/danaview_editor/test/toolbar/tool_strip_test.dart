@@ -4,7 +4,7 @@
 // context tools with the leading chip, the Audio tab, registry-driven enablement, disabled tiles
 // that explain themselves, icon-only tiles, the rail and pane placements, and the surface matrix.
 
-import 'package:material_ui/material_ui.dart' show Icons, Tooltip;
+import 'package:material_ui/material_ui.dart' show Tooltip;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/debug/rebuild_counters.dart';
@@ -155,7 +155,7 @@ void main() {
       expect(await tileKeys(tester), topLevel);
       expect(find.byType(ToolbarChipView), findsNothing);
       expect((await data(tester, 'tool.media')).label, 'Media');
-      expect((await data(tester, 'tool.media')).icon, Icons.video_library_rounded);
+      expect((await data(tester, 'tool.media')).icon, DanaviewIcons.videos);
       expectNoOverflow(tester);
     });
 
@@ -278,8 +278,8 @@ void main() {
     testWidgets('width clamp(label + 16, 64, 112); icon-only tiles hide the label and keep it in the tooltip and semantics',
         (tester) async {
       final handle = tester.ensureSemantics();
-      final long = ToolTileData(key: 'k', label: 'A very long tool label indeed', icon: Icons.video_library_rounded, onTap: _noop);
-      final short = ToolTileData(key: 's', label: 'Hi', icon: Icons.video_library_rounded, onTap: _noop);
+      final long = ToolTileData(key: 'k', label: 'A very long tool label indeed', icon: DanaviewIcons.videos, onTap: _noop);
+      final short = ToolTileData(key: 's', label: 'Hi', icon: DanaviewIcons.videos, onTap: _noop);
       await tester.pumpWidget(surfaceApp(
         SurfaceMatrix.phone,
         Row(mainAxisSize: MainAxisSize.min, children: [

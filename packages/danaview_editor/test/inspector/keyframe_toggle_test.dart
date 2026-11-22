@@ -3,7 +3,6 @@
 // KeyframeToggle (ux.md §9.4): the three states, notification only on change, the ‹ › jumps, and
 // the connected toggle adding and removing keys at the playhead through the editor.
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/editor/inspector/keyframe_toggle.dart';
@@ -97,9 +96,9 @@ void main() {
 
   group('KeyframeToggle', () {
     final cases = <KeyframeToggleState, (IconData, Color, String)>{
-      KeyframeToggleState.none: (Icons.diamond_outlined, DanaviewColors.textMuted, 'Add keyframe'),
-      KeyframeToggleState.animated: (Icons.diamond_outlined, DanaviewColors.primaryLight, 'Add keyframe'),
-      KeyframeToggleState.atPlayhead: (Icons.diamond_rounded, DanaviewColors.primaryLight, 'Remove keyframe'),
+      KeyframeToggleState.none: (DanaviewIcons.keyframe, DanaviewColors.textMuted, 'Add keyframe'),
+      KeyframeToggleState.animated: (DanaviewIcons.keyframe, DanaviewColors.primaryLight, 'Add keyframe'),
+      KeyframeToggleState.atPlayhead: (DanaviewIcons.keyframeFilled, DanaviewColors.primaryLight, 'Remove keyframe'),
     };
     for (final MapEntry(key: state, value: (icon, color, tooltip)) in cases.entries) {
       testWidgets('${state.name}: icon, colour and tooltip of ux.md §9.4', (tester) async {
@@ -114,7 +113,7 @@ void main() {
         await tester.tap(find.byIcon(icon));
         expect(taps, 1);
         // ‹ › only when the property has keys.
-        expect(find.byIcon(Icons.chevron_left_rounded), state == KeyframeToggleState.none ? findsNothing : findsOneWidget);
+        expect(find.byIcon(DanaviewIcons.chevronLeft), state == KeyframeToggleState.none ? findsNothing : findsOneWidget);
       });
     }
 
@@ -124,7 +123,7 @@ void main() {
         SurfaceMatrix.phone,
         Center(child: KeyframeToggle(status: const KeyframeStatus(KeyframeToggleState.none, enabled: false), onToggle: () => taps++)),
       ));
-      await tester.tap(find.byIcon(Icons.diamond_outlined));
+      await tester.tap(find.byIcon(DanaviewIcons.keyframe));
       expect(taps, 0);
       expect(find.tooltip(KeyframeToggleStrings.outside), findsOneWidget);
     });
@@ -139,29 +138,29 @@ void main() {
       final item = rig.items.textA;
       await tester.pump();
       await rig.seek(f(15));
-      expect(find.byIcon(Icons.diamond_outlined), findsOneWidget);
-      expect(find.byIcon(Icons.chevron_left_rounded), findsNothing);
+      expect(find.byIcon(DanaviewIcons.keyframe), findsOneWidget);
+      expect(find.byIcon(DanaviewIcons.chevronLeft), findsNothing);
 
-      await tester.tap(find.byIcon(Icons.diamond_outlined));
+      await tester.tap(find.byIcon(DanaviewIcons.keyframe));
       await tester.pump();
       expect(rig.state.history.undoLabel, 'Add keyframe');
-      expect(find.byIcon(Icons.diamond_rounded), findsOneWidget);
+      expect(find.byIcon(DanaviewIcons.keyframeFilled), findsOneWidget);
 
       // A second key at frame 45, then the playhead between them shows "animated".
       rig.editor.apply(AddKeyframe(KeyframeRef(item, 'transform.opacity', f(45))));
       await rig.seek(f(30));
-      expect(find.byIcon(Icons.diamond_outlined), findsOneWidget);
+      expect(find.byIcon(DanaviewIcons.keyframe), findsOneWidget);
       final toggle = tester.widget<KeyframeToggle>(find.byType(KeyframeToggle));
       expect(toggle.status.state, KeyframeToggleState.animated);
       expect(toggle.status.previous, f(15));
       expect(toggle.status.next, f(45));
 
-      await tester.tap(find.byIcon(Icons.chevron_left_rounded));
+      await tester.tap(find.byIcon(DanaviewIcons.chevronLeft));
       await rig.real(() async {});
       expect(rig.playhead.value, f(15));
-      expect(find.byIcon(Icons.diamond_rounded), findsOneWidget);
+      expect(find.byIcon(DanaviewIcons.keyframeFilled), findsOneWidget);
 
-      await tester.tap(find.byIcon(Icons.diamond_rounded));
+      await tester.tap(find.byIcon(DanaviewIcons.keyframeFilled));
       await tester.pump();
       expect(rig.state.history.undoLabel, 'Remove keyframe');
       expect(tester.widget<KeyframeToggle>(find.byType(KeyframeToggle)).status.state, KeyframeToggleState.animated);

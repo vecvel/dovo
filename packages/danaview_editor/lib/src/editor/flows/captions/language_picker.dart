@@ -6,7 +6,6 @@
 // user chose it before), then every language by English name. Used by the configure step and by
 // "Other language…" of the low-confidence question (where "Detect automatically" is hidden).
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:danaview_transcription/danaview_transcription.dart' show AutoLanguage, FixedLanguage, SpokenLanguage, TranscriptionLanguage;
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
@@ -78,7 +77,7 @@ class _LanguagePickerState extends State<LanguagePicker> {
         subtitle: l.nativeName == l.englishName ? null : l.nativeName,
         selected: _isSelected(l),
         dense: true,
-        trailing: _isSelected(l) ? const Icon(Icons.check_rounded, size: 18, color: DanaviewColors.primaryLight) : null,
+        trailing: _isSelected(l) ? const Icon(DanaviewIcons.check, size: 18, color: DanaviewColors.primaryLight) : null,
         onTap: () => widget.onSelected(FixedLanguage(l.whisperCode)),
       );
 
@@ -105,7 +104,7 @@ class _LanguagePickerState extends State<LanguagePicker> {
             if (widget.onBack != null) ...[
               DanaviewIconButton(
                 key: const ValueKey('captions-language-back'),
-                icon: Icons.arrow_back_rounded,
+                icon: DanaviewIcons.back,
                 size: 36,
                 iconSize: 18,
                 tooltip: CaptionsStrings.back,
@@ -141,7 +140,7 @@ class _LanguagePickerState extends State<LanguagePicker> {
               subtitle: CaptionsStrings.detectHint,
               subtitleMaxLines: 2,
               dense: true,
-              leading: const Icon(Icons.hearing_rounded, size: 18, color: DanaviewColors.textSecondary),
+              leading: const Icon(DanaviewIcons.listen, size: 18, color: DanaviewColors.textSecondary),
               selected: widget.selected is AutoLanguage,
               onTap: () => widget.onSelected(const AutoLanguage()),
             ),

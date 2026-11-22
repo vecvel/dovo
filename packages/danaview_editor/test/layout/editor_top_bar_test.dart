@@ -4,7 +4,6 @@
 // undo/redo with their labels and shortcuts, long-press history, Export (label at ≥ 360 px, a
 // round icon below) and the project sheet, wired to the shell and the action bindings.
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/editor/contracts/contracts.dart';
@@ -92,13 +91,13 @@ void main() {
               opened++;
             }),
       });
-      expect(_inTopBar(find.byIcon(Icons.expand_more_rounded)), findsOneWidget);
+      expect(_inTopBar(find.byIcon(DanaviewIcons.chevronDown)), findsOneWidget);
       await tester.tap(_inTopBar(find.text('Goa trip')));
       await tester.pump();
       expect(opened, 1);
 
       await _pump(tester, bindings: const {});
-      expect(_inTopBar(find.byIcon(Icons.expand_more_rounded)), findsNothing);
+      expect(_inTopBar(find.byIcon(DanaviewIcons.chevronDown)), findsNothing);
     });
 
     testWidgets('a long name ellipsizes; every control stays on screen at 280 @1.35', (tester) async {
@@ -161,9 +160,9 @@ void main() {
   group('close and export', () {
     testWidgets('close icon: ✕ on compact kinds, ‹ on medium and expanded', (tester) async {
       await _pump(tester);
-      expect(_inTopBar(find.byIcon(Icons.close_rounded)), findsOneWidget);
+      expect(_inTopBar(find.byIcon(DanaviewIcons.close)), findsOneWidget);
       await _pump(tester, surface: const EditorSurface(Size(834, 1194), platform: TargetPlatform.iOS));
-      expect(_inTopBar(find.byIcon(Icons.arrow_back_ios_new_rounded)), findsOneWidget);
+      expect(_inTopBar(find.byIcon(DanaviewIcons.back)), findsOneWidget);
     });
 
     testWidgets('Export: a labelled primary button at ≥ 360 px, a round icon below; runs the export binding', (tester) async {
@@ -177,7 +176,7 @@ void main() {
 
       await _pump(tester, bindings: bindings, surface: SurfaceMatrix.narrowest);
       expect(_inTopBar(find.widgetWithText(DanaviewButton, EditorShellStrings.export)), findsNothing);
-      final icon = tester.widget<DanaviewIconButton>(_inTopBar(find.widgetWithIcon(DanaviewIconButton, Icons.upload_rounded)));
+      final icon = tester.widget<DanaviewIconButton>(_inTopBar(find.widgetWithIcon(DanaviewIconButton, DanaviewIcons.export)));
       expect(icon.variant, DanaviewIconButtonVariant.primary);
       expect(icon.tooltip, EditorShellStrings.export);
       await tester.tap(find.bySemanticsLabel(EditorShellStrings.export));

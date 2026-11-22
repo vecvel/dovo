@@ -11,7 +11,6 @@
 // * `FreezeFrameSheet` asks for the still's duration (`DanaviewNumberField`, default 3 s, 0.1-60 s)
 //   and returns it, or null when cancelled.
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart' show ProjectId, TimeUs, microsPerSecond;
@@ -27,12 +26,12 @@ TextStyle get _caption => DanaviewTextStyles.caption.copyWith(fontFamily: Danavi
 
 /// The icon of a task kind.
 IconData taskIcon(EditorTaskKind kind) => switch (kind) {
-      EditorTaskKind.proxy => Icons.speed_rounded,
-      EditorTaskKind.reverse => Icons.fast_rewind_rounded,
-      EditorTaskKind.freeze => Icons.ac_unit_rounded,
-      EditorTaskKind.waveform => Icons.graphic_eq_rounded,
-      EditorTaskKind.captions => Icons.closed_caption_rounded,
-      EditorTaskKind.download => Icons.download_rounded,
+      EditorTaskKind.proxy => DanaviewIcons.bolt,
+      EditorTaskKind.reverse => DanaviewIcons.reverse,
+      EditorTaskKind.freeze => DanaviewIcons.freeze,
+      EditorTaskKind.waveform => DanaviewIcons.waveform,
+      EditorTaskKind.captions => DanaviewIcons.subtitles,
+      EditorTaskKind.download => DanaviewIcons.download,
     };
 
 /// The Tasks sheet's content (ux.md §10.15).
@@ -135,7 +134,7 @@ class TaskRow extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
                     child: Icon(
-                      failed ? Icons.error_outline_rounded : taskIcon(task.kind),
+                      failed ? DanaviewIcons.error : taskIcon(task.kind),
                       size: 20,
                       color: failed ? DanaviewColors.error : DanaviewColors.textSecondary,
                     ),
@@ -239,7 +238,7 @@ class _FreezeFrameSheetState extends State<FreezeFrameSheet> {
               DanaviewButton.primary(
                 key: const ValueKey<String>('freeze.confirm'),
                 label: ClipStrings.freezeConfirm,
-                icon: Icons.ac_unit_rounded,
+                icon: DanaviewIcons.freeze,
                 onPressed: () => widget.onDone((_seconds * microsPerSecond).round()),
               ),
             ],

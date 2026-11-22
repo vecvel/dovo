@@ -6,7 +6,6 @@
 // the selected range) and "Select all on this lane" (only that track's cues), the start state,
 // the locked state, the current-cue highlight, and the matrix (no overflow, owner UI rules).
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -221,14 +220,14 @@ void main() {
       Future<void> step(String edge, IconData icon) =>
           tap(tester, find.descendant(of: key(SubtitlesPanelKeys.field(edge)), matching: find.byIcon(icon)));
 
-      await step('start', Icons.add_rounded);
+      await step('start', DanaviewIcons.add);
       expect(rig.cueOf(Subs.a2)!.start, frames(121));
       expect(rig.entries, ++entries);
       expect(rig.state.history.undoLabel, 'Retime caption');
-      await step('start', Icons.remove_rounded);
+      await step('start', DanaviewIcons.remove);
       expect(rig.cueOf(Subs.a2)!.start, frames(120));
       expect(rig.entries, ++entries);
-      await step('end', Icons.remove_rounded);
+      await step('end', DanaviewIcons.remove);
       expect(rig.cueOf(Subs.a2)!.end, frames(179));
       expect(rig.entries, ++entries);
 

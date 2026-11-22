@@ -21,7 +21,6 @@
 
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/widgets.dart';
 import 'package:danaview_editor_core/model.dart';
@@ -270,7 +269,7 @@ void _split(EditorActionContext ctx) {
   final result = _ops(ctx).split();
   if (result == null) {
     HapticFeedback.selectionClick();
-    _say(ctx, EditStrings.splitNoTarget, icon: Icons.content_cut_rounded);
+    _say(ctx, EditStrings.splitNoTarget, icon: DanaviewIcons.split);
   } else if (result is EditApplied) {
     HapticFeedback.lightImpact();
   }
@@ -299,7 +298,7 @@ String? _copyReason(EditorActionContext ctx) => EditStrings.selectClipFirst;
 
 void _copy(EditorActionContext ctx) {
   final n = _ops(ctx).copy();
-  if (n > 0) _say(ctx, EditStrings.copied(n), icon: Icons.content_copy_rounded);
+  if (n > 0) _say(ctx, EditStrings.copied(n), icon: DanaviewIcons.copy);
 }
 
 void _cut(EditorActionContext ctx) {

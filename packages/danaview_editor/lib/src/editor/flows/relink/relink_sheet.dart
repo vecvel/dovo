@@ -16,7 +16,7 @@
 
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart' show Icons, Theme;
+import 'package:material_ui/material_ui.dart' show Theme;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart' show MediaAsset, MediaKind, PickedMedia, ProjectId;
@@ -53,7 +53,7 @@ class RelinkSheet extends ConsumerWidget {
         DanaviewToast.show(
           context,
           RelinkStrings.relinkedToast(ref.read(provider).lastRelinked),
-          icon: Icons.check_circle_rounded,
+          icon: DanaviewIcons.checkCircle,
           kind: DanaviewToastKind.success,
         );
       }
@@ -123,11 +123,11 @@ class _ListView extends StatelessWidget {
           Text(RelinkStrings.sheetIntro, style: DanaviewTextStyles.bodySecondary),
           const SizedBox(height: DanaviewSpacing.md),
           if (failure != null) ...[
-            _Message(message: failure, color: DanaviewColors.errorLight, icon: Icons.error_outline_rounded, onDismiss: controller.dismissFailure),
+            _Message(message: failure, color: DanaviewColors.errorLight, icon: DanaviewIcons.error, onDismiss: controller.dismissFailure),
             const SizedBox(height: DanaviewSpacing.sm),
           ],
           if (note != null) ...[
-            _Line(text: note, color: DanaviewColors.textSecondary, icon: Icons.info_outline_rounded),
+            _Line(text: note, color: DanaviewColors.textSecondary, icon: DanaviewIcons.info),
             const SizedBox(height: DanaviewSpacing.sm),
           ],
           for (final row in rows) ...[
@@ -149,7 +149,7 @@ class _ListView extends StatelessWidget {
               DanaviewButton.primary(
                 key: const ValueKey('relink-apply'),
                 label: RelinkStrings.relinkFiles(ready == 0 ? rows.length : ready),
-                icon: Icons.link_rounded,
+                icon: DanaviewIcons.link,
                 onPressed: ready == 0 || state.busy ? null : () => unawaited(controller.apply()),
               ),
           ],
@@ -170,7 +170,7 @@ class _AllGood extends StatelessWidget {
           key: const ValueKey('relink-all-good'),
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const DanaviewIconTile(Icons.check_circle_rounded, color: DanaviewColors.success, size: 40),
+            const DanaviewIconTile(DanaviewIcons.checkCircle, color: DanaviewColors.success, size: 40),
             const SizedBox(width: DanaviewSpacing.md),
             Expanded(
               child: Column(
@@ -255,10 +255,10 @@ class _Line extends StatelessWidget {
 
 /// The icon of a media kind.
 IconData relinkKindIcon(MediaKind kind) => switch (kind) {
-      MediaKind.video => Icons.movie_rounded,
-      MediaKind.image || MediaKind.still => Icons.image_rounded,
-      MediaKind.audio || MediaKind.recording => Icons.music_note_rounded,
-      MediaKind.lut => Icons.palette_rounded,
+      MediaKind.video => DanaviewIcons.video,
+      MediaKind.image || MediaKind.still => DanaviewIcons.photo,
+      MediaKind.audio || MediaKind.recording => DanaviewIcons.audio,
+      MediaKind.lut => DanaviewIcons.palette,
     };
 
 /// Whether the system photo picker can offer [kind] (videos and photos only).
@@ -287,24 +287,24 @@ class RelinkRowTile extends StatelessWidget {
     switch (row.phase) {
       case RelinkRowPhase.needsFile:
         return switch (row.availability) {
-          MediaAvailability.accessLost => (RelinkStrings.statusAccessLost, DanaviewColors.errorLight, Icons.lock_outline_rounded),
-          MediaAvailability.changed => (RelinkStrings.statusChanged, DanaviewColors.warning, Icons.edit_note_rounded),
-          _ => (RelinkStrings.statusMissing, DanaviewColors.warning, Icons.link_off_rounded),
+          MediaAvailability.accessLost => (RelinkStrings.statusAccessLost, DanaviewColors.errorLight, DanaviewIcons.lock),
+          MediaAvailability.changed => (RelinkStrings.statusChanged, DanaviewColors.warning, DanaviewIcons.edit),
+          _ => (RelinkStrings.statusMissing, DanaviewColors.warning, DanaviewIcons.linkOff),
         };
       case RelinkRowPhase.checking:
-        return (RelinkStrings.checkingFile, DanaviewColors.textSecondary, Icons.hourglass_top_rounded);
+        return (RelinkStrings.checkingFile, DanaviewColors.textSecondary, DanaviewIcons.pending);
       case RelinkRowPhase.ready:
         final check = row.check;
         final exact = check is RelinkMatch && check.exactFingerprint;
-        return (exact ? RelinkStrings.matchesExactly : RelinkStrings.matches, DanaviewColors.success, Icons.check_circle_rounded);
+        return (exact ? RelinkStrings.matchesExactly : RelinkStrings.matches, DanaviewColors.success, DanaviewIcons.checkCircle);
       case RelinkRowPhase.confirm:
         final check = row.check;
-        if (row.accepted) return (RelinkStrings.durationAccepted, DanaviewColors.warning, Icons.check_circle_outline_rounded);
+        if (row.accepted) return (RelinkStrings.durationAccepted, DanaviewColors.warning, DanaviewIcons.checkCircle);
         return check is RelinkDurationMismatch
-            ? (RelinkStrings.durationQuestion(check.expectedUs, check.actualUs), DanaviewColors.warning, Icons.help_outline_rounded)
-            : (RelinkStrings.matches, DanaviewColors.success, Icons.check_circle_rounded);
+            ? (RelinkStrings.durationQuestion(check.expectedUs, check.actualUs), DanaviewColors.warning, DanaviewIcons.help)
+            : (RelinkStrings.matches, DanaviewColors.success, DanaviewIcons.checkCircle);
       case RelinkRowPhase.rejected:
-        return (row.message ?? RelinkStrings.unsupported('io'), DanaviewColors.errorLight, Icons.error_outline_rounded);
+        return (row.message ?? RelinkStrings.unsupported('io'), DanaviewColors.errorLight, DanaviewIcons.error);
     }
   }
 
@@ -362,7 +362,7 @@ class RelinkRowTile extends StatelessWidget {
                 if (pick != null && !checking)
                   DanaviewIconButton(
                     key: ValueKey('relink-clear-${asset.id.value}'),
-                    icon: Icons.close_rounded,
+                    icon: DanaviewIcons.close,
                     size: 32,
                     iconSize: 16,
                     tooltip: RelinkStrings.clearPick,
@@ -415,7 +415,7 @@ class RelinkRowTile extends StatelessWidget {
                   DanaviewButton.secondary(
                     key: ValueKey('relink-updated-${asset.id.value}'),
                     label: RelinkStrings.useUpdated,
-                    icon: Icons.refresh_rounded,
+                    icon: DanaviewIcons.refresh,
                     size: DanaviewButtonSize.sm,
                     onPressed: busy ? null : () => unawaited(controller.useUpdatedFile(asset.id)),
                   ),
@@ -423,7 +423,7 @@ class RelinkRowTile extends StatelessWidget {
                   DanaviewButton.secondary(
                     key: ValueKey('relink-folder-${asset.id.value}'),
                     label: RelinkStrings.findInFolder,
-                    icon: Icons.folder_open_rounded,
+                    icon: DanaviewIcons.folderOpen,
                     size: DanaviewButtonSize.sm,
                     onPressed: busy ? null : () => unawaited(controller.findInSameFolder(asset.id)),
                   ),
@@ -440,10 +440,10 @@ class RelinkRowTile extends StatelessWidget {
         if (relinkSupportsPhotos(_asset.kind))
           DanaviewMenuItem(
             label: RelinkStrings.fromPhotos(platform),
-            icon: Icons.photo_library_outlined,
+            icon: DanaviewIcons.photos,
             onTap: () => pick(MediaPickSource.photos),
           ),
-        DanaviewMenuItem(label: RelinkStrings.fromFiles, icon: Icons.folder_open_rounded, onTap: () => pick(MediaPickSource.files)),
+        DanaviewMenuItem(label: RelinkStrings.fromFiles, icon: DanaviewIcons.folderOpen, onTap: () => pick(MediaPickSource.files)),
       ];
 
   Widget _locate(String label) {
@@ -452,7 +452,7 @@ class RelinkRowTile extends StatelessWidget {
       return DanaviewButton.secondary(
         key: ValueKey('relink-locate-${id.value}'),
         label: label,
-        icon: Icons.search_rounded,
+        icon: DanaviewIcons.search,
         size: DanaviewButtonSize.sm,
         onPressed: busy ? null : () => unawaited(controller.locate(id, MediaPickSource.files)),
       );
@@ -462,7 +462,7 @@ class RelinkRowTile extends StatelessWidget {
       builder: (context, open, isOpen) => DanaviewButton.secondary(
         key: ValueKey('relink-locate-${id.value}'),
         label: label,
-        icon: Icons.search_rounded,
+        icon: DanaviewIcons.search,
         size: DanaviewButtonSize.sm,
         onPressed: busy ? null : open,
       ),
@@ -477,14 +477,14 @@ class RelinkRowTile extends StatelessWidget {
       const DanaviewMenuDivider(),
       DanaviewMenuItem(
         label: RelinkStrings.removeClips,
-        icon: Icons.delete_outline_rounded,
+        icon: DanaviewIcons.delete,
         destructive: true,
         onTap: () => unawaited(_remove(context)),
       ),
     ];
     return DanaviewMenuIconTrigger(
       key: ValueKey('relink-more-${id.value}'),
-      icon: Icons.more_horiz_rounded,
+      icon: DanaviewIcons.more,
       entries: entries,
       enabled: !busy,
       size: 36,
@@ -503,19 +503,19 @@ class RelinkRowTile extends StatelessWidget {
       message: RelinkStrings.removeClipsMessage,
       confirmLabel: RelinkStrings.removeClipsConfirm,
       destructive: true,
-      icon: Icons.delete_outline_rounded,
+      icon: DanaviewIcons.delete,
     );
     if (!ok || !context.mounted) return;
     final removed = controller.removeClips(_asset.id);
     if (removed > 0 && context.mounted) {
-      DanaviewToast.show(context, RelinkStrings.removedClips(removed), icon: Icons.delete_outline_rounded);
+      DanaviewToast.show(context, RelinkStrings.removedClips(removed), icon: DanaviewIcons.delete);
     }
   }
 
   Future<void> _replace(BuildContext context, MediaPickSource source) async {
     final replaced = await controller.replaceWith(_asset.id, source);
     if (replaced > 0 && context.mounted) {
-      DanaviewToast.show(context, RelinkStrings.replacedClips(replaced), icon: Icons.swap_horiz_rounded, kind: DanaviewToastKind.success);
+      DanaviewToast.show(context, RelinkStrings.replacedClips(replaced), icon: DanaviewIcons.fileReplace, kind: DanaviewToastKind.success);
     }
   }
 }
@@ -543,7 +543,7 @@ class _SeveralCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const ExcludeSemantics(child: DanaviewIconTile(Icons.auto_fix_high_rounded, size: 36)),
+              const ExcludeSemantics(child: DanaviewIconTile(DanaviewIcons.ai, size: 36)),
               const SizedBox(width: DanaviewSpacing.md),
               Expanded(
                 child: Column(
@@ -564,19 +564,19 @@ class _SeveralCard extends StatelessWidget {
               entries: [
                 DanaviewMenuItem(
                   label: RelinkStrings.fromPhotos(platform),
-                  icon: Icons.photo_library_outlined,
+                  icon: DanaviewIcons.photos,
                   onTap: () => unawaited(controller.relinkSeveral(MediaPickSource.photos)),
                 ),
                 DanaviewMenuItem(
                   label: RelinkStrings.fromFiles,
-                  icon: Icons.folder_open_rounded,
+                  icon: DanaviewIcons.folderOpen,
                   onTap: () => unawaited(controller.relinkSeveral(MediaPickSource.files)),
                 ),
               ],
               builder: (context, open, isOpen) => DanaviewButton.secondary(
                 key: const ValueKey('relink-several-button'),
                 label: RelinkStrings.relinkSeveral,
-                icon: Icons.photo_library_rounded,
+                icon: DanaviewIcons.photos,
                 size: DanaviewButtonSize.sm,
                 onPressed: busy ? null : open,
               ),
@@ -680,7 +680,7 @@ class _ConfirmView extends StatelessWidget {
               DanaviewButton.primary(
                 key: const ValueKey('relink-confirm-apply'),
                 label: RelinkStrings.confirmRelink(kept),
-                icon: Icons.link_rounded,
+                icon: DanaviewIcons.link,
                 onPressed: kept == 0 || state.busy ? null : () => unawaited(controller.confirmSeveral()),
               ),
           ],
@@ -739,7 +739,7 @@ class _UnmatchedRow extends StatelessWidget {
       RelinkUnsupported(:final reason) => RelinkStrings.unsupported(reason),
       _ => RelinkStrings.notMatched,
     };
-    return _NameRow(icon: Icons.help_outline_rounded, color: DanaviewColors.textMuted, title: pick.displayName, subtitle: text);
+    return _NameRow(icon: DanaviewIcons.help, color: DanaviewColors.textMuted, title: pick.displayName, subtitle: text);
   }
 }
 

@@ -22,7 +22,6 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -319,7 +318,7 @@ class _Controls extends ConsumerWidget {
     final top = Row(
       children: [
         DanaviewIconButton(
-          icon: Icons.fullscreen_exit_rounded,
+          icon: DanaviewIcons.fullscreenExit,
           tooltip: PreviewStrings.exitFullscreen,
           variant: DanaviewIconButtonVariant.tonal,
           onPressed: onClose,
@@ -327,7 +326,7 @@ class _Controls extends ConsumerWidget {
         const Spacer(),
         if (phone)
           DanaviewIconButton(
-            icon: Icons.screen_rotation_rounded,
+            icon: DanaviewIcons.orientation,
             tooltip: PreviewStrings.rotate,
             variant: DanaviewIconButtonVariant.tonal,
             onPressed: () {
@@ -337,7 +336,7 @@ class _Controls extends ConsumerWidget {
           ),
         const SizedBox(width: DanaviewSpacing.sm),
         DanaviewMenuIconTrigger(
-          icon: Icons.hd_rounded,
+          icon: DanaviewIcons.qualityHd,
           tooltip: TransportStrings.quality,
           semanticLabel: TransportStrings.quality,
           variant: DanaviewIconButtonVariant.tonal,
@@ -383,7 +382,7 @@ class _Controls extends ConsumerWidget {
               ValueListenableBuilder<bool>(
                 valueListenable: transport.playing,
                 builder: (context, playing, _) => DanaviewIconButton(
-                  icon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                  icon: playing ? DanaviewIcons.pause : DanaviewIcons.play,
                   tooltip: playing ? PreviewStrings.pause : PreviewStrings.play,
                   iconSize: 28,
                   onPressed: transport.canPlay

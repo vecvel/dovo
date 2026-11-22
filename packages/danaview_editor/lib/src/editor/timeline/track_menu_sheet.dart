@@ -16,7 +16,6 @@
 // [TrackMenuModel] decides what is offered (pure, unit-tested), [TrackMenuView] draws it,
 // [TrackMenuSheet] feeds it from the providers and keeps it live while commands apply.
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart';
@@ -261,7 +260,7 @@ class TrackMenuView extends StatelessWidget {
         confirmLabel: TrackStrings.deleteConfirm,
         cancelLabel: TrackStrings.cancel,
         destructive: true,
-        icon: Icons.delete_outline_rounded,
+        icon: DanaviewIcons.delete,
       );
       if (!ok) return;
     }
@@ -280,7 +279,7 @@ class TrackMenuView extends StatelessWidget {
         title: TrackStrings.nameRow,
         subtitle: lane.displayName,
         leading: DanaviewIconTile(trackKindIcon(lane.kind)),
-        trailing: const Icon(Icons.edit_rounded, size: 18, color: DanaviewColors.textMuted),
+        trailing: const Icon(DanaviewIcons.edit, size: 18, color: DanaviewColors.textMuted),
         enabled: editLane,
         onTap: editLane ? () => _rename(context) : null,
       ),
@@ -352,7 +351,7 @@ class TrackMenuView extends StatelessWidget {
         key: const ValueKey('track-move-up'),
         title: TrackStrings.moveUp,
         subtitle: model.moveUpTo == null ? model.moveUpReason : null,
-        leading: const DanaviewIconTile(Icons.arrow_upward_rounded),
+        leading: const DanaviewIconTile(DanaviewIcons.arrowUp),
         enabled: edit && model.moveUpTo != null,
         onTap: edit && model.moveUpTo != null ? () => actions.move(lane.id, model.moveUpTo!) : null,
       ),
@@ -360,7 +359,7 @@ class TrackMenuView extends StatelessWidget {
         key: const ValueKey('track-move-down'),
         title: TrackStrings.moveDown,
         subtitle: model.moveDownTo == null ? model.moveDownReason : null,
-        leading: const DanaviewIconTile(Icons.arrow_downward_rounded),
+        leading: const DanaviewIconTile(DanaviewIcons.arrowDown),
         enabled: edit && model.moveDownTo != null,
         onTap: edit && model.moveDownTo != null ? () => actions.move(lane.id, model.moveDownTo!) : null,
       ),
@@ -368,7 +367,7 @@ class TrackMenuView extends StatelessWidget {
         key: const ValueKey('track-select-all'),
         title: TrackStrings.selectAll,
         subtitle: model.itemCount == 0 ? TrackStrings.selectAllEmpty : null,
-        leading: const DanaviewIconTile(Icons.select_all_rounded),
+        leading: const DanaviewIconTile(DanaviewIcons.selectAll),
         enabled: model.itemCount > 0,
         onTap: model.itemCount > 0
             ? () {
@@ -404,7 +403,7 @@ class TrackMenuView extends StatelessWidget {
         title: TrackStrings.delete,
         subtitle: model.deleteReason,
         destructive: true,
-        leading: const DanaviewIconTile(Icons.delete_outline_rounded, color: DanaviewColors.destructive),
+        leading: const DanaviewIconTile(DanaviewIcons.delete, color: DanaviewColors.destructive),
         enabled: edit && model.canDelete,
         onTap: edit && model.canDelete ? () => _delete(context) : null,
       ),
@@ -441,10 +440,10 @@ class TrackMenuView extends StatelessWidget {
       _ => TrackStrings.subtitleRegenerate,
     };
     final icon = switch (id) {
-      EditorActionId.captions => Icons.style_rounded,
-      EditorActionId.importSubtitles => Icons.file_download_outlined,
-      EditorActionId.exportSubtitles => Icons.file_upload_outlined,
-      _ => Icons.refresh_rounded,
+      EditorActionId.captions => DanaviewIcons.captionStyle,
+      EditorActionId.importSubtitles => DanaviewIcons.import,
+      EditorActionId.exportSubtitles => DanaviewIcons.export,
+      _ => DanaviewIcons.refresh,
     };
     final enabled = slot?.enabled ?? false;
     return DanaviewListTile(

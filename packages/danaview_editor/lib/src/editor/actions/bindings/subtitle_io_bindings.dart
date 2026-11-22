@@ -16,10 +16,9 @@
 // * Labels, icons and shortcuts come from the registry (UX-15); copy from `SubtitleIoStrings`.
 
 import 'package:flutter/foundation.dart' show debugPrint;
-import 'package:material_ui/material_ui.dart' show Icons;
+import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewIcons, DanaviewToast, DanaviewToastKind;
 import 'package:danaview_editor_core/model.dart';
 import 'package:danaview_editor_core/ops.dart' show SubtitleNoticeCodes;
-import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewToast, DanaviewToastKind;
 
 import '../../../app/editor_providers.dart';
 import '../../../app/strings/subtitle_io_strings.dart';
@@ -41,9 +40,9 @@ void _toast(EditorActionContext ctx, String message, {DanaviewToastKind kind = D
     message,
     kind: kind,
     icon: switch (kind) {
-      DanaviewToastKind.error => Icons.error_outline_rounded,
-      DanaviewToastKind.success => Icons.check_circle_outline_rounded,
-      DanaviewToastKind.info => Icons.info_outline_rounded,
+      DanaviewToastKind.error => DanaviewIcons.error,
+      DanaviewToastKind.success => DanaviewIcons.checkCircle,
+      DanaviewToastKind.info => DanaviewIcons.info,
     },
   );
 }

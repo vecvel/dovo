@@ -5,7 +5,6 @@
 // (120 clock samples rebuild only the readout), the priority row with its "more" menu, and the
 // no-overflow matrix with the owner UI rules.
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/debug/rebuild_counters.dart';
@@ -45,38 +44,38 @@ void main() {
   group('play and time readout', () {
     testWidgets('shows play and the time over the duration; disabled until the editor is open', (tester) async {
       final rig = await TransportRig.pump(tester, bar, open: false, surface: wide);
-      expect(icon(Icons.play_arrow_rounded), findsOneWidget);
-      expect(tester.widget<DanaviewIconButton>(button(Icons.play_arrow_rounded)).onPressed, isNull);
+      expect(icon(DanaviewIcons.play), findsOneWidget);
+      expect(tester.widget<DanaviewIconButton>(button(DanaviewIcons.play)).onPressed, isNull);
       await rig.openEditor();
-      expect(tester.widget<DanaviewIconButton>(button(Icons.play_arrow_rounded)).onPressed, isNotNull);
+      expect(tester.widget<DanaviewIconButton>(button(DanaviewIcons.play)).onPressed, isNotNull);
       expect(timecodeText(tester), '00:00:00 / 00:07:00');
       expectNoOverflow(tester);
     });
 
     testWidgets('an empty project cannot play', (tester) async {
       await TransportRig.pump(tester, bar, project: false, surface: wide);
-      expect(tester.widget<DanaviewIconButton>(button(Icons.play_arrow_rounded)).onPressed, isNull);
+      expect(tester.widget<DanaviewIconButton>(button(DanaviewIcons.play)).onPressed, isNull);
       expect(timecodeText(tester), '00:00:00 / 00:00:00');
     });
 
     testWidgets('play and pause go to the preview and the icon follows', (tester) async {
       final rig = await TransportRig.pump(tester, bar, surface: wide);
-      await tester.tap(icon(Icons.play_arrow_rounded));
+      await tester.tap(icon(DanaviewIcons.play));
       await rig.real(() async {});
       expect(rig.engine.calls, contains('preview.play'));
-      expect(icon(Icons.pause_rounded), findsOneWidget);
+      expect(icon(DanaviewIcons.pause), findsOneWidget);
       expect(rig.transport.playing.value, isTrue);
-      await tester.tap(icon(Icons.pause_rounded));
+      await tester.tap(icon(DanaviewIcons.pause));
       await rig.real(() async {});
       expect(rig.engine.calls.last, 'preview.pause');
-      expect(icon(Icons.play_arrow_rounded), findsOneWidget);
+      expect(icon(DanaviewIcons.play), findsOneWidget);
     });
 
     testWidgets('the readout follows the playhead and the tooltip carries the shortcut', (tester) async {
       final rig = await TransportRig.pump(tester, bar, surface: wide);
       await rig.real(() => rig.transport.seekTo(rig.preview.config.fps * 0 + 2 * s + 15 * 33333));
       expect(timecodeText(tester), startsWith('00:02:'));
-      final play = tester.widget<DanaviewIconButton>(button(Icons.play_arrow_rounded));
+      final play = tester.widget<DanaviewIconButton>(button(DanaviewIcons.play));
       expect(play.tooltip, 'Play (Space)');
       expect(play.semanticLabel, 'Play');
     });
@@ -97,7 +96,7 @@ void main() {
   group('rebuild budget', () {
     testWidgets('120 clock samples rebuild only the readout', (tester) async {
       final rig = await TransportRig.pump(tester, bar, surface: wide);
-      await tester.tap(icon(Icons.play_arrow_rounded));
+      await tester.tap(icon(DanaviewIcons.play));
       await rig.real(() async {});
       final counts = await EditorRebuildCounters.record(() async {
         for (var i = 0; i < 120; i++) {
@@ -166,7 +165,7 @@ void main() {
   group('frame step and jumps', () {
     testWidgets('tapping next frame steps one frame', (tester) async {
       final rig = await TransportRig.pump(tester, bar, surface: wide);
-      await tester.tap(icon(Icons.keyboard_arrow_right_rounded));
+      await tester.tap(icon(DanaviewIcons.chevronRight));
       await rig.real(() async {});
       expect(rig.playhead.value, rig.playhead.frameRate.timeOfFrame(1));
       expect(rig.engine.calls.where((c) => c == 'preview.seek').length, greaterThanOrEqualTo(2), reason: 'open + step');
@@ -174,7 +173,7 @@ void main() {
 
     testWidgets('a tap steps exactly once, not twice', (tester) async {
       final rig = await TransportRig.pump(tester, bar, surface: wide);
-      await tester.tap(icon(Icons.keyboard_arrow_right_rounded));
+      await tester.tap(icon(DanaviewIcons.chevronRight));
       await tester.pump(const Duration(milliseconds: 600));
       await rig.real(() async {});
       expect(rig.playhead.value, rig.playhead.frameRate.timeOfFrame(1));
@@ -182,7 +181,7 @@ void main() {
 
     testWidgets('holding repeats after 400 ms at 8 Hz and releasing stops', (tester) async {
       final rig = await TransportRig.pump(tester, bar, surface: wide);
-      final gesture = await tester.startGesture(tester.getCenter(icon(Icons.keyboard_arrow_right_rounded)));
+      final gesture = await tester.startGesture(tester.getCenter(icon(DanaviewIcons.chevronRight)));
       await rig.real(() async {});
       final first = rig.playhead.value;
       expect(first, rig.playhead.frameRate.timeOfFrame(1));
@@ -204,12 +203,12 @@ void main() {
       final rig = await TransportRig.pump(tester, bar, surface: wide);
       final visited = <TimeUs>[];
       for (var i = 0; i < 3; i++) {
-        await tester.tap(icon(Icons.last_page_rounded));
+        await tester.tap(icon(DanaviewIcons.editNext));
         await rig.real(() async {});
         visited.add(rig.playhead.value);
       }
       expect(visited, [3 * s, 4 * s, 5 * s]);
-      await tester.tap(icon(Icons.first_page_rounded));
+      await tester.tap(icon(DanaviewIcons.editPrev));
       await rig.real(() async {});
       expect(rig.playhead.value, 4 * s);
     });
@@ -218,33 +217,33 @@ void main() {
   group('priority row', () {
     testWidgets('a wide bar shows everything that exists and no more menu', (tester) async {
       await TransportRig.pump(tester, bar, surface: const EditorSurface(Size(1280, 800), platform: TargetPlatform.macOS));
-      for (final i in [Icons.keyboard_arrow_left_rounded, Icons.keyboard_arrow_right_rounded, Icons.first_page_rounded, Icons.last_page_rounded, Icons.zoom_out_rounded, Icons.zoom_in_rounded, Icons.hd_rounded]) {
+      for (final i in [DanaviewIcons.chevronLeft, DanaviewIcons.chevronRight, DanaviewIcons.editPrev, DanaviewIcons.editNext, DanaviewIcons.zoomOut, DanaviewIcons.zoomIn, DanaviewIcons.qualityHd]) {
         expect(icon(i), findsOneWidget, reason: '$i');
       }
-      expect(icon(Icons.more_horiz_rounded), findsNothing);
+      expect(icon(DanaviewIcons.more), findsNothing);
       expectNoOverflow(tester);
     });
 
     testWidgets('feature actions appear once bound: add marker (UX-17), snapping and ripple (UX-13)', (tester) async {
       await TransportRig.pump(tester, bar, surface: const EditorSurface(Size(1280, 800), platform: TargetPlatform.macOS));
-      expect(icon(Icons.bookmark_add_rounded), findsOneWidget, reason: 'marker_bindings binds addMarker');
-      expect(icon(Icons.vertical_align_center_rounded), findsOneWidget, reason: 'edit_bindings binds toggleSnapping');
-      expect(icon(Icons.swap_horiz_rounded), findsOneWidget, reason: 'edit_bindings binds toggleRipple');
+      expect(icon(DanaviewIcons.markerAdd), findsOneWidget, reason: 'marker_bindings binds addMarker');
+      expect(icon(DanaviewIcons.snap), findsOneWidget, reason: 'edit_bindings binds toggleSnapping');
+      expect(icon(DanaviewIcons.ripple), findsOneWidget, reason: 'edit_bindings binds toggleRipple');
     });
 
     testWidgets('a narrow bar moves the lowest priorities into the more menu and loses nothing', (tester) async {
       final rig = await TransportRig.pump(tester, bar, surface: const EditorSurface(Size(320, 568)));
-      expect(icon(Icons.more_horiz_rounded), findsOneWidget);
-      expect(icon(Icons.hd_rounded), findsNothing, reason: 'quality has the lowest priority');
+      expect(icon(DanaviewIcons.more), findsOneWidget);
+      expect(icon(DanaviewIcons.qualityHd), findsNothing, reason: 'quality has the lowest priority');
       // Priority order: whatever is not on the bar is in the menu.
       final onBar = {
-        TransportItem.frames: icon(Icons.keyboard_arrow_right_rounded).evaluate().isNotEmpty,
-        TransportItem.edits: icon(Icons.last_page_rounded).evaluate().isNotEmpty,
-        TransportItem.zoom: icon(Icons.zoom_in_rounded).evaluate().isNotEmpty,
+        TransportItem.frames: icon(DanaviewIcons.chevronRight).evaluate().isNotEmpty,
+        TransportItem.edits: icon(DanaviewIcons.editNext).evaluate().isNotEmpty,
+        TransportItem.zoom: icon(DanaviewIcons.zoomIn).evaluate().isNotEmpty,
       };
       if (onBar[TransportItem.zoom]!) expect(onBar[TransportItem.edits], isTrue, reason: 'a lower priority never shows without a higher one');
       if (onBar[TransportItem.edits]!) expect(onBar[TransportItem.frames], isTrue);
-      await tester.tap(icon(Icons.more_horiz_rounded));
+      await tester.tap(icon(DanaviewIcons.more));
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text(TransportStrings.qualityHalf), findsOneWidget);
       expect(find.text(TransportStrings.useProxies), findsOneWidget);
@@ -262,8 +261,8 @@ void main() {
 
     testWidgets('a hidden frame step still steps from the more menu', (tester) async {
       final rig = await TransportRig.pump(tester, bar, surface: const EditorSurface(Size(280, 500), textScale: 1.35));
-      expect(icon(Icons.keyboard_arrow_right_rounded), findsNothing);
-      await tester.tap(icon(Icons.more_horiz_rounded));
+      expect(icon(DanaviewIcons.chevronRight), findsNothing);
+      await tester.tap(icon(DanaviewIcons.more));
       await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(find.text(TransportStrings.nextFrame));
       await tester.pump(const Duration(milliseconds: 300));
@@ -273,7 +272,7 @@ void main() {
 
     testWidgets('the quality menu sets proxies', (tester) async {
       final rig = await TransportRig.pump(tester, bar, surface: const EditorSurface(Size(1280, 800), platform: TargetPlatform.macOS));
-      await tester.tap(icon(Icons.hd_rounded));
+      await tester.tap(icon(DanaviewIcons.qualityHd));
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text(TransportStrings.qualityNote), findsOneWidget);
       final before = rig.editor.state.preview.useProxies;
@@ -298,9 +297,9 @@ void main() {
         surface: SurfaceMatrix.narrowest,
       );
       await rig.real(() => rig.transport.seekTo(1 * s));
-      expect(icon(Icons.play_arrow_rounded), findsOneWidget);
-      expect(icon(Icons.keyboard_arrow_right_rounded), findsNothing);
-      expect(icon(Icons.more_horiz_rounded), findsNothing);
+      expect(icon(DanaviewIcons.play), findsOneWidget);
+      expect(icon(DanaviewIcons.chevronRight), findsNothing);
+      expect(icon(DanaviewIcons.more), findsNothing);
       expect(timecodeText(tester), '0:01 / 0:07');
       expectNoOverflow(tester);
     });

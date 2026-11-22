@@ -6,7 +6,6 @@
 // "Resume export", Completed with the destinations, Failed with the fallbacks, and the one-shot
 // "Your export finished" card (D-39). Custom components only; text wraps instead of truncating.
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter/widgets.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
@@ -47,7 +46,7 @@ class ExportStatusHeader extends StatelessWidget {
             if (spinner)
               const SizedBox(width: 40, height: 40, child: Center(child: DanaviewSpinner(size: 24, semanticLabel: 'Working')))
             else
-              ExcludeSemantics(child: DanaviewIconTile(icon ?? Icons.ios_share_rounded, color: color, size: 40)),
+              ExcludeSemantics(child: DanaviewIconTile(icon ?? DanaviewIcons.share, color: color, size: 40)),
             const SizedBox(width: DanaviewSpacing.md),
             Expanded(
               child: Column(
@@ -113,11 +112,11 @@ class ExportRelinkView extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ExportStatusHeader(icon: Icons.link_off_rounded, color: DanaviewColors.warning, title: ExportStrings.relinkHeadline(count), detail: ExportStrings.relinkDetail),
+          ExportStatusHeader(icon: DanaviewIcons.linkOff, color: DanaviewColors.warning, title: ExportStrings.relinkHeadline(count), detail: ExportStrings.relinkDetail),
           _gap,
           DanaviewButtonBar(children: [
             DanaviewButton.secondary(key: const ValueKey('export-relink-cancel'), label: ExportStrings.cancel, onPressed: onClose),
-            DanaviewButton.primary(key: const ValueKey('export-relink-button'), label: ExportStrings.relinkButton, icon: Icons.link_rounded, onPressed: onRelink),
+            DanaviewButton.primary(key: const ValueKey('export-relink-button'), label: ExportStrings.relinkButton, icon: DanaviewIcons.link, onPressed: onRelink),
           ]),
         ],
       );
@@ -169,7 +168,7 @@ class ExportNoticeView extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ExportStatusHeader(
-            icon: Icons.notifications_active_rounded,
+            icon: DanaviewIcons.notify,
             title: ExportStrings.backgroundNoticeTitle,
             detail: state.explainNotifications ? ExportStrings.notificationExplainer : ExportStrings.backgroundCopy(state.kind),
           ),
@@ -203,7 +202,7 @@ class ExportWarningsView extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const ExportStatusHeader(icon: Icons.warning_amber_rounded, color: DanaviewColors.warning, title: ExportStrings.warningsTitle),
+          const ExportStatusHeader(icon: DanaviewIcons.warning, color: DanaviewColors.warning, title: ExportStrings.warningsTitle),
           const SizedBox(height: DanaviewSpacing.sm),
           for (final w in state.warnings)
             Padding(
@@ -297,7 +296,7 @@ class ExportRunningView extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Padding(padding: EdgeInsets.only(top: 1), child: Icon(Icons.info_outline_rounded, size: 16, color: DanaviewColors.textSecondary)),
+            const Padding(padding: EdgeInsets.only(top: 1), child: Icon(DanaviewIcons.info, size: 16, color: DanaviewColors.textSecondary)),
             const SizedBox(width: DanaviewSpacing.sm),
             Expanded(child: Text(note, key: const ValueKey('export-background-copy'), style: ExportText.caption.copyWith(color: DanaviewColors.textSecondary))),
           ],
@@ -310,7 +309,7 @@ class ExportRunningView extends StatelessWidget {
             ),
         _gap,
         DanaviewButtonBar(children: [
-          DanaviewButton.secondary(key: const ValueKey('export-cancel'), label: ExportStrings.cancel, icon: Icons.close_rounded, onPressed: onCancel),
+          DanaviewButton.secondary(key: const ValueKey('export-cancel'), label: ExportStrings.cancel, icon: DanaviewIcons.close, onPressed: onCancel),
         ]),
       ],
     );
@@ -352,7 +351,7 @@ class ExportInterruptedView extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ExportStatusHeader(
-            icon: Icons.pause_circle_outline_rounded,
+            icon: DanaviewIcons.pause,
             color: DanaviewColors.warning,
             title: ExportStrings.interruptedTitle,
             detail: state.canResume ? ExportStrings.interruptedCanResume(state.doneFraction) : ExportStrings.interruptedStartAgain,
@@ -361,7 +360,7 @@ class ExportInterruptedView extends StatelessWidget {
           DanaviewButtonBar(children: [
             DanaviewButton.secondary(key: const ValueKey('export-interrupted-close'), label: ExportStrings.close, onPressed: onClose),
             if (state.canResume)
-              DanaviewButton.primary(key: const ValueKey('export-resume'), label: ExportStrings.resume, icon: Icons.play_arrow_rounded, onPressed: controller.resume)
+              DanaviewButton.primary(key: const ValueKey('export-resume'), label: ExportStrings.resume, icon: DanaviewIcons.play, onPressed: controller.resume)
             else
               DanaviewButton.primary(key: const ValueKey('export-start-again'), label: ExportStrings.startAgain, onPressed: controller.startAgain),
           ]),
@@ -414,7 +413,7 @@ class ExportCompletedView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ExportStatusHeader(
-          icon: saved ? Icons.check_circle_rounded : Icons.movie_rounded,
+          icon: saved ? DanaviewIcons.checkCircle : DanaviewIcons.video,
           color: saved ? DanaviewColors.success : DanaviewColors.primaryLight,
           spinner: state.handoff == ExportHandoffStatus.pending,
           title: _title,
@@ -431,11 +430,11 @@ class ExportCompletedView extends StatelessWidget {
         ],
         if (state.keptCopyName != null) ...[
           const SizedBox(height: DanaviewSpacing.sm),
-          _InfoLine(icon: Icons.check_rounded, text: ExportStrings.keptCopy(state.keptCopyName!), key: const ValueKey('export-kept-copy')),
+          _InfoLine(icon: DanaviewIcons.check, text: ExportStrings.keptCopy(state.keptCopyName!), key: const ValueKey('export-kept-copy')),
         ],
         if (state.keepCopyFailed) ...[
           const SizedBox(height: DanaviewSpacing.sm),
-          const _InfoLine(icon: Icons.info_outline_rounded, text: ExportStrings.keepCopyFailed, key: ValueKey('export-keep-copy-failed')),
+          const _InfoLine(icon: DanaviewIcons.info, text: ExportStrings.keepCopyFailed, key: ValueKey('export-keep-copy-failed')),
         ],
         if (state.sideFiles.isNotEmpty) ...[
           const SizedBox(height: DanaviewSpacing.md),
@@ -449,7 +448,7 @@ class ExportCompletedView extends StatelessWidget {
                 child: DanaviewButton.secondary(
                   key: ValueKey('export-side-file-$i'),
                   label: f.saved ? ExportStrings.savedToFiles : ExportStrings.saveCaptionFile(f.name),
-                  icon: f.saved ? Icons.check_rounded : Icons.subtitles_rounded,
+                  icon: f.saved ? DanaviewIcons.check : DanaviewIcons.subtitles,
                   size: DanaviewButtonSize.sm,
                   onPressed: busy || f.saved ? null : () => controller.saveSideFile(i),
                 ),
@@ -462,26 +461,26 @@ class ExportCompletedView extends StatelessWidget {
             DanaviewButton.secondary(
               key: const ValueKey('export-save-library'),
               label: ExportStrings.saveToLibraryButton(platform),
-              icon: Icons.photo_library_rounded,
+              icon: DanaviewIcons.photos,
               onPressed: busy ? null : controller.saveToLibrary,
             ),
           DanaviewButton.secondary(
             key: const ValueKey('export-save-files'),
             label: ExportStrings.saveToFilesButton,
-            icon: Icons.folder_rounded,
+            icon: DanaviewIcons.folder,
             onPressed: busy ? null : controller.saveToFiles,
           ),
           DanaviewButton.secondary(
             key: const ValueKey('export-share'),
             label: ExportStrings.shareButton,
-            icon: Icons.ios_share_rounded,
+            icon: DanaviewIcons.share,
             onPressed: busy ? null : controller.share,
           ),
           if (controller.canPlay && state.playablePath != null)
             DanaviewButton.secondary(
               key: const ValueKey('export-play'),
               label: ExportStrings.play,
-              icon: Icons.play_arrow_rounded,
+              icon: DanaviewIcons.play,
               onPressed: busy ? null : controller.play,
             ),
           DanaviewButton.primary(key: const ValueKey('export-done'), label: ExportStrings.done, onPressed: busy ? null : onDone),
@@ -534,7 +533,7 @@ class ExportFailedView extends StatelessWidget {
         DanaviewButton.primary(key: const ValueKey('export-fallback-settings'), label: ExportStrings.openSettings, onPressed: controller.openSettings),
       _ => () {
           retryIsPrimary = true;
-          return DanaviewButton.primary(key: const ValueKey('export-try-again'), label: ExportStrings.tryAgain, icon: Icons.refresh_rounded, onPressed: controller.retry);
+          return DanaviewButton.primary(key: const ValueKey('export-try-again'), label: ExportStrings.tryAgain, icon: DanaviewIcons.refresh, onPressed: controller.retry);
         }(),
     };
     // The fallbacks that leave the export as it is keep "Try again" next to them.
@@ -544,13 +543,13 @@ class ExportFailedView extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ExportStatusHeader(icon: Icons.error_outline_rounded, color: DanaviewColors.errorLight, title: message.title, detail: message.detail),
+        ExportStatusHeader(icon: DanaviewIcons.error, color: DanaviewColors.errorLight, title: message.title, detail: message.detail),
         _gap,
         DanaviewButtonBar(children: [
           DanaviewButton.secondary(
             key: const ValueKey('export-copy-details'),
             label: ExportStrings.copyDetails,
-            icon: Icons.copy_rounded,
+            icon: DanaviewIcons.copy,
             onPressed: () async {
               await Clipboard.setData(ClipboardData(text: state.details));
               if (context.mounted) DanaviewToast.show(context, ExportStrings.detailsCopied);
@@ -593,7 +592,7 @@ class ExportFinishedAwayView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ExportStatusHeader(
-          icon: Icons.check_circle_rounded,
+          icon: DanaviewIcons.checkCircle,
           color: DanaviewColors.success,
           title: ExportStrings.finishedTitle,
           detail: [
@@ -611,7 +610,7 @@ class ExportFinishedAwayView extends StatelessWidget {
             DanaviewButton.destructive(
               key: const ValueKey('export-finished-delete'),
               label: ExportStrings.deleteExport,
-              icon: Icons.delete_outline_rounded,
+              icon: DanaviewIcons.delete,
               onPressed: busy ? null : () async {
                 await controller.deleteFinished();
                 onDone();
@@ -620,13 +619,13 @@ class ExportFinishedAwayView extends StatelessWidget {
             DanaviewButton.secondary(
               key: const ValueKey('export-finished-files'),
               label: ExportStrings.saveToFilesButton,
-              icon: Icons.folder_rounded,
+              icon: DanaviewIcons.folder,
               onPressed: busy ? null : controller.saveFinishedToFiles,
             ),
             DanaviewButton.secondary(
               key: const ValueKey('export-finished-share'),
               label: ExportStrings.shareButton,
-              icon: Icons.ios_share_rounded,
+              icon: DanaviewIcons.share,
               onPressed: busy ? null : controller.shareFinished,
             ),
           ],

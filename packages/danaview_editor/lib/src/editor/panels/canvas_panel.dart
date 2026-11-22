@@ -21,7 +21,6 @@
 
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart' hide AspectRatio;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart';
@@ -158,7 +157,7 @@ class _CanvasPanelState extends ConsumerState<CanvasPanel> {
 
   void _setAspect(AspectRatio aspect) {
     if (_apply(SetCanvas(aspect: aspect)) && mounted) {
-      DanaviewToast.show(context, ProjectStrings.aspectChanged, icon: Icons.aspect_ratio_rounded);
+      DanaviewToast.show(context, ProjectStrings.aspectChanged, icon: DanaviewIcons.aspectRatio);
     }
   }
 
@@ -175,7 +174,7 @@ class _CanvasPanelState extends ConsumerState<CanvasPanel> {
           message: ProjectStrings.frameRateConfirmMessage,
           confirmLabel: ProjectStrings.frameRateConfirm,
           cancelLabel: ProjectStrings.cancel,
-          icon: Icons.slow_motion_video_rounded,
+          icon: DanaviewIcons.frameRate,
         );
         if (!ok || !mounted) return;
       } finally {
@@ -292,8 +291,8 @@ class _CanvasPanelState extends ConsumerState<CanvasPanel> {
                   value: blur,
                   enabled: enabled,
                   options: const [
-                    DanaviewOption<bool>(value: false, label: ProjectStrings.backgroundColor, icon: Icons.format_color_fill_rounded),
-                    DanaviewOption<bool>(value: true, label: ProjectStrings.backgroundBlur, icon: Icons.blur_on_rounded),
+                    DanaviewOption<bool>(value: false, label: ProjectStrings.backgroundColor, icon: DanaviewIcons.fillColour),
+                    DanaviewOption<bool>(value: true, label: ProjectStrings.backgroundBlur, icon: DanaviewIcons.blur),
                   ],
                   onChanged: (v) => _setMode(v, background),
                 ),

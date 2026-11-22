@@ -29,7 +29,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -586,7 +585,7 @@ class _VoiceoverPanelState extends ConsumerState<VoiceoverPanel> {
       DanaviewToast.show(
         context,
         notice.message,
-        icon: notice.error ? Icons.error_outline_rounded : Icons.mic_rounded,
+        icon: notice.error ? DanaviewIcons.error : DanaviewIcons.mic,
         kind: notice.error ? DanaviewToastKind.error : DanaviewToastKind.info,
       );
     }
@@ -653,7 +652,7 @@ class _Idle extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (blocker case final text?) ...[
-          _Note(key: const ValueKey<String>('voiceover.blocker'), text: text, icon: Icons.lock_rounded),
+          _Note(key: const ValueKey<String>('voiceover.blocker'), text: text, icon: DanaviewIcons.lock),
           const SizedBox(height: DanaviewSpacing.sm),
         ],
         Center(
@@ -697,7 +696,7 @@ class _Explain extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(children: [
-            const Icon(Icons.mic_rounded, size: 20, color: DanaviewColors.primaryLight),
+            const Icon(DanaviewIcons.mic, size: 20, color: DanaviewColors.primaryLight),
             const SizedBox(width: DanaviewSpacing.sm),
             Expanded(
               child: Semantics(
@@ -739,7 +738,7 @@ class _Denied extends StatelessWidget {
         key: const ValueKey<String>('voiceover.denied'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const _Note(text: VoiceoverStrings.denied, icon: Icons.mic_off_rounded),
+          const _Note(text: VoiceoverStrings.denied, icon: DanaviewIcons.micOff),
           const SizedBox(height: DanaviewSpacing.md),
           Wrap(
             spacing: DanaviewSpacing.sm,
@@ -748,7 +747,7 @@ class _Denied extends StatelessWidget {
               DanaviewButton.primary(
                 key: const ValueKey<String>('voiceover.openSettings'),
                 label: VoiceoverStrings.openSettings,
-                icon: Icons.settings_rounded,
+                icon: DanaviewIcons.settings,
                 onPressed: () => unawaited(controller.openSettings()),
               ),
               if (controller.permission != MicPermission.permanentlyDenied)
@@ -808,7 +807,7 @@ class _Countdown extends StatelessWidget {
             DanaviewButton.primary(
               key: const ValueKey<String>('voiceover.skip'),
               label: VoiceoverStrings.skip,
-              icon: Icons.mic_rounded,
+              icon: DanaviewIcons.mic,
               onPressed: () => unawaited(controller.skipCountdown()),
             ),
             DanaviewButton.ghost(
@@ -904,7 +903,7 @@ class _RoundRecordButton extends StatelessWidget {
           decoration: BoxDecoration(shape: BoxShape.circle, color: fill, boxShadow: DanaviewShadows.subtle),
           child: Center(
             child: Icon(
-              recording ? Icons.stop_rounded : Icons.mic_rounded,
+              recording ? DanaviewIcons.stop : DanaviewIcons.mic,
               size: 30,
               color: enabled ? fg : DanaviewColors.disabled(fg),
             ),
@@ -1065,7 +1064,7 @@ class _Message extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => _Note(text: text, icon: Icons.mic_off_rounded);
+  Widget build(BuildContext context) => _Note(text: text, icon: DanaviewIcons.micOff);
 }
 
 /// A quiet explanation with an icon.

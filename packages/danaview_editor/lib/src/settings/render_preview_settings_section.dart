@@ -15,7 +15,6 @@
 
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/render_cache.dart' show RenderPreviewSetting;
@@ -59,7 +58,7 @@ class _RenderPreviewSettingsSectionState extends ConsumerState<RenderPreviewSett
       message: RenderPreviewStrings.clearConfirmMessage,
       confirmLabel: RenderPreviewStrings.clear,
       destructive: true,
-      icon: Icons.delete_sweep_rounded,
+      icon: DanaviewIcons.clean,
     );
     if (!ok || !mounted) return;
     setState(() => _clearing = true);
@@ -70,7 +69,7 @@ class _RenderPreviewSettingsSectionState extends ConsumerState<RenderPreviewSett
     }
     if (!mounted) return;
     setState(() => _clearing = false);
-    DanaviewToast.show(context, RenderPreviewStrings.cleared, icon: Icons.check_circle_rounded, kind: DanaviewToastKind.success);
+    DanaviewToast.show(context, RenderPreviewStrings.cleared, icon: DanaviewIcons.checkCircle, kind: DanaviewToastKind.success);
     await _measure(store);
   }
 
@@ -104,7 +103,7 @@ class _RenderPreviewSettingsSectionState extends ConsumerState<RenderPreviewSett
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const DanaviewIconTile(Icons.movie_filter_rounded, size: 40),
+                        const DanaviewIconTile(DanaviewIcons.render, size: 40),
                         const SizedBox(width: DanaviewSpacing.md),
                         Expanded(
                           child: Column(

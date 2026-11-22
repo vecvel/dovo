@@ -5,7 +5,7 @@
 // free-space refusal (nothing copied) and retry, unsupported files with platform copy, the
 // iOS-only Photos hint, back while importing cancels, a failing job, and the surface matrix.
 
-import 'package:material_ui/material_ui.dart' show Icons, Scaffold;
+import 'package:material_ui/material_ui.dart' show Scaffold;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/editor/flows/import_media_sheet.dart';
@@ -128,7 +128,7 @@ void main() {
       expect(find.text('2 of 3 added'), findsOneWidget);
       expect(find.text("1 item couldn't be added."), findsOneWidget);
       expect(_statusOf(tester, 1), "MKV, WebM and AVI videos can't be edited on iPhone and iPad. Convert it to MP4 or MOV first.");
-      expect(find.descendant(of: _item(1), matching: find.byIcon(Icons.error_outline_rounded)), findsOneWidget);
+      expect(find.descendant(of: _item(1), matching: find.byIcon(DanaviewIcons.error)), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('import-finish')));
       await _settle(tester);
       expect(opened.value!.job!.addedCount, 2);

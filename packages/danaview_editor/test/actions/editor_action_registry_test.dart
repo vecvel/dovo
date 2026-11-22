@@ -7,7 +7,6 @@
 // and tooltip helpers read the same specs.
 
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -96,10 +95,10 @@ void main() {
 
     test('a binding overrides the label and the icon', () {
       final r = registry(bindings: {
-        EditorActionId.split: EditorActionBinding(id: EditorActionId.split, handler: (_) {}, label: 'Cut here', icon: Icons.add_rounded),
+        EditorActionId.split: EditorActionBinding(id: EditorActionId.split, handler: (_) {}, label: 'Cut here', icon: DanaviewIcons.add),
       });
       expect(r.spec(EditorActionId.split).label, 'Cut here');
-      expect(r.spec(EditorActionId.split).icon, Icons.add_rounded);
+      expect(r.spec(EditorActionId.split).icon, DanaviewIcons.add);
       expect(r.spec(EditorActionId.delete).label, 'Delete');
     });
   });

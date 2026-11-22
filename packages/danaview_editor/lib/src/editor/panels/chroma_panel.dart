@@ -6,7 +6,7 @@
 //
 // * Enable switch: one labelled entry ("Turn on chroma key").
 // * Key colour: the swatch (ColorField over DanaviewColorPicker; one gesture is one entry "Change key
-//   colour"), the eyedropper (`Icons.colorize_rounded`, ux.md §7.5) and the quick chips Green
+//   colour"), the eyedropper (`DanaviewIcons.eyedropper`, ux.md §7.5) and the quick chips Green
 //   (#00B140) and Blue (#0047BB). Choosing a colour turns keying on in the same entry.
 // * Eyedropper: `PreviewToolController.pickColor` shows UX-23's eyedropper overlay; it samples the
 //   pre-key source at ≤ 15 Hz while dragging. The first sample opens an `EditTransaction` ("Pick key
@@ -22,7 +22,6 @@
 
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart';
@@ -313,7 +312,7 @@ class ChromaPanelState extends ConsumerState<ChromaPanel> {
           ),
           DanaviewIconButton(
             key: const ValueKey<String>('chroma.eyedropper'),
-            icon: Icons.colorize_rounded,
+            icon: DanaviewIcons.eyedropper,
             variant: DanaviewIconButtonVariant.filled,
             selected: _picking,
             size: 40,

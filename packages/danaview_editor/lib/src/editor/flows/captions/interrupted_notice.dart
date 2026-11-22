@@ -20,7 +20,6 @@
 
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart';
@@ -314,7 +313,7 @@ class _InterruptedNoticeState extends ConsumerState<InterruptedNotice> {
       _busy = false;
       _pending = null;
     });
-    DanaviewToast.show(context, InterruptedCaptionsStrings.discarded, icon: Icons.closed_caption_off_rounded);
+    DanaviewToast.show(context, InterruptedCaptionsStrings.discarded, icon: DanaviewIcons.subtitlesOff);
   }
 
   Future<void> _resume(ResumableTranscription job) async {
@@ -369,7 +368,7 @@ class _InterruptedNoticeState extends ConsumerState<InterruptedNotice> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const DanaviewIconTile(Icons.closed_caption_rounded, size: 36, color: DanaviewColors.warning),
+                const DanaviewIconTile(DanaviewIcons.subtitles, size: 36, color: DanaviewColors.warning),
                 const SizedBox(width: DanaviewSpacing.md),
                 Expanded(
                   child: Column(

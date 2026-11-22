@@ -7,7 +7,6 @@
 // from that disclosure and hands it to [ModelConsentView.onAccept]. Nothing is remembered; every
 // download asks again.
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:danaview_transcription/danaview_transcription.dart' show ConsentDisclosure, UserConsent;
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
@@ -65,7 +64,7 @@ class ModelConsentView extends StatelessWidget {
         const SizedBox(height: DanaviewSpacing.md),
         const Align(
           alignment: AlignmentDirectional.centerStart,
-          child: DanaviewIconTile(Icons.cloud_download_rounded, size: 40),
+          child: DanaviewIconTile(DanaviewIcons.download, size: 40),
         ),
         const SizedBox(height: DanaviewSpacing.sm),
         Semantics(
@@ -82,7 +81,7 @@ class ModelConsentView extends StatelessWidget {
             key: const ValueKey('captions-consent-space'),
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(Icons.warning_amber_rounded, size: 18, color: DanaviewColors.warning),
+              const Icon(DanaviewIcons.warning, size: 18, color: DanaviewColors.warning),
               const SizedBox(width: DanaviewSpacing.sm),
               Expanded(child: Text(CaptionsStrings.notEnoughSpace(space), style: CaptionsText.body)),
             ],
@@ -95,7 +94,7 @@ class ModelConsentView extends StatelessWidget {
             child: DanaviewButton.ghost(
               key: const ValueKey('captions-consent-privacy'),
               label: CaptionsStrings.privacyPolicy,
-              icon: Icons.privacy_tip_outlined,
+              icon: DanaviewIcons.privacy,
               size: DanaviewButtonSize.sm,
               onPressed: onOpenPrivacyPolicy,
             ),
@@ -108,7 +107,7 @@ class ModelConsentView extends StatelessWidget {
             DanaviewButton.primary(
               key: const ValueKey('captions-consent-accept'),
               label: corrupt ? CaptionsStrings.downloadAgain(d) : CaptionsStrings.download(d),
-              icon: Icons.download_rounded,
+              icon: DanaviewIcons.download,
               onPressed: space == null ? _accept : null,
             ),
           ],

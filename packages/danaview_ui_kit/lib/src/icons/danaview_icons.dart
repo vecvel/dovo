@@ -312,7 +312,7 @@ abstract final class DanaviewIcons {
   /// A grid of tiles: pages as thumbnails, or everything (the All filter).
   static const DanaviewIconData grid = DanaviewIconData(IconData(0xE13D, fontFamily: _f));
 
-  /// Compress a file (make it smaller): a page with arrows pressing on a line.
+  /// Compress a file (make it smaller): a page with two corner arrows pointing into its middle.
   static const DanaviewIconData compress = DanaviewIconData(IconData(0xE13E, fontFamily: _f));
 
   /// Copy (to the clipboard or to another folder): two sheets.
@@ -557,6 +557,328 @@ abstract final class DanaviewIcons {
   static const DanaviewIconData camera = DanaviewIconData(IconData(0xE31F, fontFamily: _f));
 
   /// Every icon, in code-point order.
+
+  // Editor.
+
+  /// A keyframe: a diamond outline.
+  static const DanaviewIconData keyframe = DanaviewIconData(IconData(0xE400, fontFamily: _f));
+
+  /// A keyframe at the playhead: a filled diamond (same outline as keyframe, filled).
+  static const DanaviewIconData keyframeFilled = DanaviewIconData(IconData(0xE401, fontFamily: _f));
+
+  /// A timeline marker: a bookmark ribbon (outline).
+  static const DanaviewIconData marker = DanaviewIconData(IconData(0xE402, fontFamily: _f));
+
+  /// Add a marker: the bookmark ribbon with a plus inside or at its corner.
+  static const DanaviewIconData markerAdd = DanaviewIconData(IconData(0xE403, fontFamily: _f));
+
+  /// Delete a marker: the bookmark ribbon with a minus.
+  static const DanaviewIconData markerRemove = DanaviewIconData(IconData(0xE404, fontFamily: _f));
+
+  /// Cut to the clipboard: scissors.
+  static const DanaviewIconData cut = DanaviewIconData(IconData(0xE405, fontFamily: _f));
+
+  /// Crop: two overlapping crop corners (the classic crop mark).
+  static const DanaviewIconData crop = DanaviewIconData(IconData(0xE406, fontFamily: _f));
+
+  /// Flip (mirror): two triangles facing each other across a dashed vertical line.
+  static const DanaviewIconData flip = DanaviewIconData(IconData(0xE407, fontFamily: _f));
+
+  /// Transform / move freely: a four-way arrow (cross with arrowheads).
+  static const DanaviewIconData transform = DanaviewIconData(IconData(0xE408, fontFamily: _f));
+
+  /// Snapping on the timeline: a horseshoe magnet.
+  static const DanaviewIconData snap = DanaviewIconData(IconData(0xE409, fontFamily: _f));
+
+  /// Height (track height): a vertical double-headed arrow between two short horizontal bars.
+  static const DanaviewIconData height = DanaviewIconData(IconData(0xE40A, fontFamily: _f));
+
+  /// Jump to the previous edit point: a vertical bar at the left with an arrow pointing to it from
+  /// the right.
+  static const DanaviewIconData editPrev = DanaviewIconData(IconData(0xE40B, fontFamily: _f));
+
+  /// Jump to the next edit point: mirror of editPrev (arrow pointing right to a bar at the right).
+  static const DanaviewIconData editNext = DanaviewIconData(IconData(0xE40C, fontFamily: _f));
+
+  /// Move the playhead here: a crosshair (circle with four ticks and a centre dot).
+  static const DanaviewIconData jumpTo = DanaviewIconData(IconData(0xE40D, fontFamily: _f));
+
+  /// Centre the view on the playhead: four corner brackets round a filled dot.
+  static const DanaviewIconData centre = DanaviewIconData(IconData(0xE40E, fontFamily: _f));
+
+  /// Zoom to fit: four corner brackets round a horizontal double-headed arrow.
+  static const DanaviewIconData zoomFit = DanaviewIconData(IconData(0xE40F, fontFamily: _f));
+
+  /// Delete a gap: a space-bar bracket (a U-shaped open bracket lying flat) with an x above it or
+  /// in it.
+  static const DanaviewIconData gapDelete = DanaviewIconData(IconData(0xE410, fontFamily: _f));
+
+  /// Move to another track: two stacked horizontal bars (tracks) with a vertical arrow between
+  /// them.
+  static const DanaviewIconData trackMove = DanaviewIconData(IconData(0xE411, fontFamily: _f));
+
+  /// Apply to all: a double check mark.
+  static const DanaviewIconData applyAll = DanaviewIconData(IconData(0xE412, fontFamily: _f));
+
+  /// Freeze frame (a still frame from a clip): a snowflake.
+  static const DanaviewIconData freeze = DanaviewIconData(IconData(0xE413, fontFamily: _f));
+
+  /// Play backwards / reversed clip: a filled play triangle pointing left.
+  static const DanaviewIconData reverse = DanaviewIconData(IconData(0xE414, fontFamily: _f));
+
+  /// A ramp / fade curve: an S-curve rising from bottom-left to top-right with dots at its ends.
+  static const DanaviewIconData ramp = DanaviewIconData(IconData(0xE415, fontFamily: _f));
+
+  /// Detach / extract audio from a clip: a horizontal bar splitting into two branches (like a Y on
+  /// its side).
+  static const DanaviewIconData detach = DanaviewIconData(IconData(0xE416, fontFamily: _f));
+
+  /// Processing / waiting: an hourglass.
+  static const DanaviewIconData pending = DanaviewIconData(IconData(0xE417, fontFamily: _f));
+
+  /// Background tasks: a clipboard with a small clock.
+  static const DanaviewIconData tasks = DanaviewIconData(IconData(0xE418, fontFamily: _f));
+
+  /// A rendered preview / render cache: a film frame (rectangle with sprocket ticks on the top and
+  /// bottom edges) with a small sparkle.
+  static const DanaviewIconData render = DanaviewIconData(IconData(0xE419, fontFamily: _f));
+
+  /// Frame rate: a film strip (rectangle with sprocket holes) with a small dial/gauge needle.
+  static const DanaviewIconData frameRate = DanaviewIconData(IconData(0xE41A, fontFamily: _f));
+
+  /// Save: a floppy disk.
+  static const DanaviewIconData save = DanaviewIconData(IconData(0xE41B, fontFamily: _f));
+
+  /// A recovered autosave: a page with a circular arrow on it.
+  static const DanaviewIconData recovery = DanaviewIconData(IconData(0xE41C, fontFamily: _f));
+
+  /// Needs a newer app version: a phone outline with a down arrow on its screen.
+  static const DanaviewIconData update = DanaviewIconData(IconData(0xE41D, fontFamily: _f));
+
+  /// Not enough storage: a memory card (rectangle with a cut corner) with an exclamation mark.
+  static const DanaviewIconData storageWarning = DanaviewIconData(IconData(0xE41E, fontFamily: _f));
+
+  /// Missing / unlinked media: a broken chain (two chain links pulled apart with small break
+  /// ticks).
+  static const DanaviewIconData linkOff = DanaviewIconData(IconData(0xE41F, fontFamily: _f));
+
+  /// Minimise the window: a short horizontal line low in the box.
+  static const DanaviewIconData windowMinimize = DanaviewIconData(IconData(0xE420, fontFamily: _f));
+
+  /// Maximise the window: a rounded square outline.
+  static const DanaviewIconData windowMaximize = DanaviewIconData(IconData(0xE421, fontFamily: _f));
+
+  /// Keep the window on top: a push pin (outline).
+  static const DanaviewIconData pin = DanaviewIconData(IconData(0xE422, fontFamily: _f));
+
+  /// Pinned on top: the same push pin, filled.
+  static const DanaviewIconData pinFilled = DanaviewIconData(IconData(0xE423, fontFamily: _f));
+
+  /// An overlay (picture in picture on the edit): a large rounded frame with a smaller filled frame
+  /// placed over its lower-right corner.
+  static const DanaviewIconData overlay = DanaviewIconData(IconData(0xE424, fontFamily: _f));
+
+  /// Caption position: a rounded square with a short thick bar near its bottom and an up/down arrow
+  /// above the bar.
+  static const DanaviewIconData captionPosition = DanaviewIconData(IconData(0xE425, fontFamily: _f));
+
+  /// Aspect ratio: a rounded rectangle with two inner corner marks (top-left and bottom-right).
+  static const DanaviewIconData aspectRatio = DanaviewIconData(IconData(0xE426, fontFamily: _f));
+
+  /// Safe area guides: a rounded rectangle with a dashed rectangle inside it.
+  static const DanaviewIconData safeArea = DanaviewIconData(IconData(0xE427, fontFamily: _f));
+
+  /// A mask: a rounded square with a filled circle inside (circle cut out of the frame look).
+  static const DanaviewIconData mask = DanaviewIconData(IconData(0xE428, fontFamily: _f));
+
+  /// Blur: a grid of dots that get smaller toward the edges (3x3 dots, centre largest).
+  static const DanaviewIconData blur = DanaviewIconData(IconData(0xE429, fontFamily: _f));
+
+  /// Vignette: a rounded rectangle with a soft oval inside (an oval outline inset in the frame).
+  static const DanaviewIconData vignette = DanaviewIconData(IconData(0xE42A, fontFamily: _f));
+
+  /// Chroma key (remove a colour background): a person silhouette (head and shoulders) in front of
+  /// a hatched / striped backdrop square.
+  static const DanaviewIconData chromaKey = DanaviewIconData(IconData(0xE42B, fontFamily: _f));
+
+  /// Compare before and after: a rounded square split by a vertical line, the left half filled.
+  static const DanaviewIconData compare = DanaviewIconData(IconData(0xE42C, fontFamily: _f));
+
+  /// Colour looks (filters, LUTs) and a colour choice: an artist's palette with three filled dots
+  /// and a thumb notch.
+  static const DanaviewIconData palette = DanaviewIconData(IconData(0xE42D, fontFamily: _f));
+
+  /// Fill colour (background colour of text): a tipped paint bucket, half full, with a drop.
+  static const DanaviewIconData fillColour = DanaviewIconData(IconData(0xE42E, fontFamily: _f));
+
+  /// Text colour: a letter A above a short thick filled bar.
+  static const DanaviewIconData textColour = DanaviewIconData(IconData(0xE42F, fontFamily: _f));
+
+  /// A font (import a font, the font tool): an uppercase A and a lowercase a side by side (Aa).
+  static const DanaviewIconData font = DanaviewIconData(IconData(0xE430, fontFamily: _f));
+
+  /// Bold: a heavy B.
+  static const DanaviewIconData bold = DanaviewIconData(IconData(0xE431, fontFamily: _f));
+
+  /// Italic: a slanted I with serifs (two short bars and a slanted stem).
+  static const DanaviewIconData italic = DanaviewIconData(IconData(0xE432, fontFamily: _f));
+
+  /// Clear text formatting: a T with a small x at its lower right.
+  static const DanaviewIconData formatClear = DanaviewIconData(IconData(0xE433, fontFamily: _f));
+
+  /// Align text left: four horizontal lines, left-aligned, alternating long and short.
+  static const DanaviewIconData alignLeft = DanaviewIconData(IconData(0xE434, fontFamily: _f));
+
+  /// Align text centre: four horizontal lines, centred, alternating long and short.
+  static const DanaviewIconData alignCenter = DanaviewIconData(IconData(0xE435, fontFamily: _f));
+
+  /// Align text right: four horizontal lines, right-aligned, alternating long and short.
+  static const DanaviewIconData alignRight = DanaviewIconData(IconData(0xE436, fontFamily: _f));
+
+  /// Place at the top: a horizontal bar at the top with an arrow pointing up to it.
+  static const DanaviewIconData alignTop = DanaviewIconData(IconData(0xE437, fontFamily: _f));
+
+  /// Place in the middle: a horizontal bar across the middle with arrows pointing to it from above
+  /// and below.
+  static const DanaviewIconData alignMiddle = DanaviewIconData(IconData(0xE438, fontFamily: _f));
+
+  /// Place at the bottom: a horizontal bar at the bottom with an arrow pointing down to it.
+  static const DanaviewIconData alignBottom = DanaviewIconData(IconData(0xE439, fontFamily: _f));
+
+  /// Bring forward (layer order): two overlapping rounded squares, the front one filled.
+  static const DanaviewIconData bringForward = DanaviewIconData(IconData(0xE43A, fontFamily: _f));
+
+  /// Send backward (layer order): two overlapping rounded squares, the back one filled and the
+  /// front one outlined.
+  static const DanaviewIconData sendBackward = DanaviewIconData(IconData(0xE43B, fontFamily: _f));
+
+  /// Transitions (the tool): two rounded rectangles overlapping in the middle, the overlap region
+  /// filled.
+  static const DanaviewIconData transition = DanaviewIconData(IconData(0xE43C, fontFamily: _f));
+
+  /// Fade transition: a rounded square in three vertical bands: solid, dotted, empty.
+  static const DanaviewIconData transitionFade = DanaviewIconData(IconData(0xE43D, fontFamily: _f));
+
+  /// Cross dissolve: two overlapping circles (Venn), the overlap filled.
+  static const DanaviewIconData transitionDissolve = DanaviewIconData(IconData(0xE43E, fontFamily: _f));
+
+  /// Dip to black: a rounded frame with a dipping curve, the dip filled.
+  static const DanaviewIconData transitionDipBlack = DanaviewIconData(IconData(0xE43F, fontFamily: _f));
+
+  /// Dip to white: a rounded frame with the same dipping curve, the dip left empty.
+  static const DanaviewIconData transitionDipWhite = DanaviewIconData(IconData(0xE440, fontFamily: _f));
+
+  /// Wipe: a rounded frame with a vertical line and a small arrow pushing right.
+  static const DanaviewIconData transitionWipe = DanaviewIconData(IconData(0xE441, fontFamily: _f));
+
+  /// Slide transition: two side-by-side rounded rectangles with a right arrow beneath them.
+  static const DanaviewIconData transitionSlide = DanaviewIconData(IconData(0xE442, fontFamily: _f));
+
+  /// Direction up: a straight arrow pointing up.
+  static const DanaviewIconData arrowUp = DanaviewIconData(IconData(0xE443, fontFamily: _f));
+
+  /// Direction down: a straight arrow pointing down.
+  static const DanaviewIconData arrowDown = DanaviewIconData(IconData(0xE444, fontFamily: _f));
+
+  /// Direction left: a straight arrow pointing left.
+  static const DanaviewIconData arrowLeft = DanaviewIconData(IconData(0xE445, fontFamily: _f));
+
+  /// Direction right: a straight arrow pointing right.
+  static const DanaviewIconData arrowRight = DanaviewIconData(IconData(0xE446, fontFamily: _f));
+
+  /// Add a caption: a speech/caption box (rounded rectangle with a tail) with a plus inside.
+  static const DanaviewIconData captionAdd = DanaviewIconData(IconData(0xE447, fontFamily: _f));
+
+  /// Caption presets / styles: two stacked rounded cards, offset, the front one with a short line.
+  static const DanaviewIconData captionStyle = DanaviewIconData(IconData(0xE448, fontFamily: _f));
+
+  /// A transcript: a speech bubble with three text lines inside.
+  static const DanaviewIconData transcript = DanaviewIconData(IconData(0xE449, fontFamily: _f));
+
+  /// Burn captions into the video: a flame.
+  static const DanaviewIconData burnIn = DanaviewIconData(IconData(0xE44A, fontFamily: _f));
+
+  /// Karaoke captions: a music note beside three horizontal lines.
+  static const DanaviewIconData karaoke = DanaviewIconData(IconData(0xE44B, fontFamily: _f));
+
+  /// Translate: a large letter A and a smaller CJK-like character (or two speech bubbles with A and
+  /// a glyph).
+  static const DanaviewIconData translate = DanaviewIconData(IconData(0xE44C, fontFamily: _f));
+
+  /// Timing (cue timing, word timings): a stopwatch with a filled quarter of elapsed time.
+  static const DanaviewIconData timing = DanaviewIconData(IconData(0xE44D, fontFamily: _f));
+
+  /// The spoken language / listening: an ear.
+  static const DanaviewIconData listen = DanaviewIconData(IconData(0xE44E, fontFamily: _f));
+
+  /// A microphone / record a voiceover: a capsule microphone on a stand arc.
+  static const DanaviewIconData mic = DanaviewIconData(IconData(0xE44F, fontFamily: _f));
+
+  /// Microphone off: the microphone with a slash (use an erase path for the gap, like folderOff /
+  /// subtitlesOff).
+  static const DanaviewIconData micOff = DanaviewIconData(IconData(0xE450, fontFamily: _f));
+
+  /// Speakers (who is speaking): a head-and-shoulders person with sound arcs in front of the face.
+  static const DanaviewIconData speakers = DanaviewIconData(IconData(0xE451, fontFamily: _f));
+
+  /// No speech found: the speaking person with a slash (erase gap + stroke).
+  static const DanaviewIconData noSpeech = DanaviewIconData(IconData(0xE452, fontFamily: _f));
+
+  /// Ask AI: a speech bubble with a small sparkle inside.
+  static const DanaviewIconData askAi = DanaviewIconData(IconData(0xE453, fontFamily: _f));
+
+  /// Review suggestions: a list of three lines with a check on the first and an x on the second.
+  static const DanaviewIconData review = DanaviewIconData(IconData(0xE454, fontFamily: _f));
+
+  /// An emoji: a smiling face.
+  static const DanaviewIconData emoji = DanaviewIconData(IconData(0xE455, fontFamily: _f));
+
+  /// Remove characters (remove emojis): a backspace key (pentagon pointing left) with an x inside.
+  static const DanaviewIconData backspace = DanaviewIconData(IconData(0xE456, fontFamily: _f));
+
+  /// Beauty / face retouch: a face outline with a small sparkle beside it.
+  static const DanaviewIconData beauty = DanaviewIconData(IconData(0xE457, fontFamily: _f));
+
+  /// Animation (in/out motion): a filled ball with two trailing motion arcs.
+  static const DanaviewIconData animation = DanaviewIconData(IconData(0xE458, fontFamily: _f));
+
+  /// A note on a marker: a sticky note with a folded bottom-right corner and two short text lines.
+  static const DanaviewIconData note = DanaviewIconData(IconData(0xE459, fontFamily: _f));
+
+  /// Notify when done: a bell with two small ringing arcs.
+  static const DanaviewIconData notify = DanaviewIconData(IconData(0xE45A, fontFamily: _f));
+
+  /// Hidden (a hidden track): an eye with a slash (erase gap + stroke).
+  static const DanaviewIconData hidden = DanaviewIconData(IconData(0xE45B, fontFamily: _f));
+
+  /// No search results: the magnifier with a slash from top right to bottom left, clear of the
+  /// handle (erase gap + stroke).
+  static const DanaviewIconData searchOff = DanaviewIconData(IconData(0xE45C, fontFamily: _f));
+
+  /// Haptic feedback: a phone outline with short vibration lines on both sides.
+  static const DanaviewIconData haptics = DanaviewIconData(IconData(0xE45D, fontFamily: _f));
+
+  /// Online / not downloaded yet: a cloud outline.
+  static const DanaviewIconData cloud = DanaviewIconData(IconData(0xE45E, fontFamily: _f));
+
+  /// A fast proxy (proxy media ready, proxy generation): a lightning bolt, filled.
+  static const DanaviewIconData bolt = DanaviewIconData(IconData(0xE45F, fontFamily: _f));
+
+  /// None (no filter, no transition): a circle with a diagonal slash.
+  static const DanaviewIconData none = DanaviewIconData(IconData(0xE460, fontFamily: _f));
+
+  /// A status dot: a filled circle about 10 units wide, centred.
+  static const DanaviewIconData dot = DanaviewIconData(IconData(0xE461, fontFamily: _f));
+
+  /// Rename: a text field (rounded rectangle) with a text cursor (I-beam) at its right.
+  static const DanaviewIconData rename = DanaviewIconData(IconData(0xE462, fontFamily: _f));
+
+  /// A starting point (the first row of the edit history): a flag on a pole.
+  static const DanaviewIconData flag = DanaviewIconData(IconData(0xE463, fontFamily: _f));
+
+  /// Ripple editing (later clips close the gap): two clips on a track with an arrow pulling the
+  /// second one left.
+  static const DanaviewIconData ripple = DanaviewIconData(IconData(0xE464, fontFamily: _f));
   static const List<DanaviewIconData> values = [
     video,
     videos,
@@ -735,6 +1057,107 @@ abstract final class DanaviewIcons {
     model,
     location,
     camera,
+    keyframe,
+    keyframeFilled,
+    marker,
+    markerAdd,
+    markerRemove,
+    cut,
+    crop,
+    flip,
+    transform,
+    snap,
+    height,
+    editPrev,
+    editNext,
+    jumpTo,
+    centre,
+    zoomFit,
+    gapDelete,
+    trackMove,
+    applyAll,
+    freeze,
+    reverse,
+    ramp,
+    detach,
+    pending,
+    tasks,
+    render,
+    frameRate,
+    save,
+    recovery,
+    update,
+    storageWarning,
+    linkOff,
+    windowMinimize,
+    windowMaximize,
+    pin,
+    pinFilled,
+    overlay,
+    captionPosition,
+    aspectRatio,
+    safeArea,
+    mask,
+    blur,
+    vignette,
+    chromaKey,
+    compare,
+    palette,
+    fillColour,
+    textColour,
+    font,
+    bold,
+    italic,
+    formatClear,
+    alignLeft,
+    alignCenter,
+    alignRight,
+    alignTop,
+    alignMiddle,
+    alignBottom,
+    bringForward,
+    sendBackward,
+    transition,
+    transitionFade,
+    transitionDissolve,
+    transitionDipBlack,
+    transitionDipWhite,
+    transitionWipe,
+    transitionSlide,
+    arrowUp,
+    arrowDown,
+    arrowLeft,
+    arrowRight,
+    captionAdd,
+    captionStyle,
+    transcript,
+    burnIn,
+    karaoke,
+    translate,
+    timing,
+    listen,
+    mic,
+    micOff,
+    speakers,
+    noSpeech,
+    askAi,
+    review,
+    emoji,
+    backspace,
+    beauty,
+    animation,
+    note,
+    notify,
+    hidden,
+    searchOff,
+    haptics,
+    cloud,
+    bolt,
+    none,
+    dot,
+    rename,
+    flag,
+    ripple,
   ];
 
   /// The drawing of each icon, by code point.
@@ -1152,7 +1575,7 @@ abstract final class DanaviewIcons {
     0xE13E: DanaviewIconDrawing('compress', [
       DanaviewIconPath.stroke('M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8M14 3l5 5'),
       DanaviewIconPath.fill('M14 3v4a1 1 0 0 0 1 1h4z'),
-      DanaviewIconPath.stroke('M8.5 14h7M9.5 9.8 12 11.6l2.5-1.8M9.5 18.2 12 16.4l2.5 1.8'),
+      DanaviewIconPath.stroke('M8.5 10.5l2.6 2.6M11.1 10.6v2.5H8.6M15.5 18l-2.6-2.6M12.9 17.9v-2.5h2.5'),
     ]),
     0xE13F: DanaviewIconDrawing('copy', [
       DanaviewIconPath.stroke('M11 8.5h7a2.5 2.5 0 0 1 2.5 2.5v7a2.5 2.5 0 0 1 -2.5 2.5h-7a2.5 2.5 0 0 1 -2.5 -2.5v-7a2.5 2.5 0 0 1 2.5 -2.5z'),
@@ -1500,6 +1923,456 @@ abstract final class DanaviewIcons {
       DanaviewIconPath.stroke('M5.5 7h2.3l1.5-2.2h5.4L16.2 7h2.3a3 3 0 0 1 3 3v7a3 3 0 0 1 -3 3h-13a3 3 0 0 1 -3 -3v-7a3 3 0 0 1 3 -3z'),
       DanaviewIconPath.stroke('M8.6 13.4a3.4 3.4 0 1 0 6.8 0a3.4 3.4 0 1 0 -6.8 0z'),
       DanaviewIconPath.fill('M17.4 9.9a0.9 0.9 0 1 0 1.8 0a0.9 0.9 0 1 0 -1.8 0z'),
+    ]),
+    0xE400: DanaviewIconDrawing('keyframe', [
+      DanaviewIconPath.stroke('M10.6 4.4a2 2 0 0 1 2.8 0l6.2 6.2a2 2 0 0 1 0 2.8l-6.2 6.2a2 2 0 0 1 -2.8 0l-6.2 -6.2a2 2 0 0 1 0 -2.8z'),
+    ]),
+    0xE401: DanaviewIconDrawing('keyframeFilled', [
+      DanaviewIconPath.fill('M10.6 4.4a2 2 0 0 1 2.8 0l6.2 6.2a2 2 0 0 1 0 2.8l-6.2 6.2a2 2 0 0 1 -2.8 0l-6.2 -6.2a2 2 0 0 1 0 -2.8z'),
+      DanaviewIconPath.stroke('M10.6 4.4a2 2 0 0 1 2.8 0l6.2 6.2a2 2 0 0 1 0 2.8l-6.2 6.2a2 2 0 0 1 -2.8 0l-6.2 -6.2a2 2 0 0 1 0 -2.8z'),
+    ]),
+    0xE402: DanaviewIconDrawing('marker', [
+      DanaviewIconPath.stroke('M8 3.5h8a2 2 0 0 1 2 2v14.1a.8.8 0 0 1 -1.3.6L12 16.5l-4.7 3.7a.8.8 0 0 1 -1.3 -.6V5.5a2 2 0 0 1 2 -2z'),
+    ]),
+    0xE403: DanaviewIconDrawing('markerAdd', [
+      DanaviewIconPath.stroke('M8 3.5h8a2 2 0 0 1 2 2v14.1a.8.8 0 0 1 -1.3.6L12 16.5l-4.7 3.7a.8.8 0 0 1 -1.3 -.6V5.5a2 2 0 0 1 2 -2z'),
+      DanaviewIconPath.stroke('M12 7.2v4.6M9.7 9.5h4.6'),
+    ]),
+    0xE404: DanaviewIconDrawing('markerRemove', [
+      DanaviewIconPath.stroke('M8 3.5h8a2 2 0 0 1 2 2v14.1a.8.8 0 0 1 -1.3.6L12 16.5l-4.7 3.7a.8.8 0 0 1 -1.3 -.6V5.5a2 2 0 0 1 2 -2z'),
+      DanaviewIconPath.stroke('M9.7 9.5h4.6'),
+    ]),
+    0xE405: DanaviewIconDrawing('cut', [
+      DanaviewIconPath.stroke('M4.2 17.2a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0zM14.6 17.2a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0z'),
+      DanaviewIconPath.stroke('M8.6 14.9 16.6 3.8M15.4 14.9 7.4 3.8'),
+    ]),
+    0xE406: DanaviewIconDrawing('crop', [
+      DanaviewIconPath.stroke('M7 3.5v12a1.5 1.5 0 0 0 1.5 1.5h12M3.5 7h12a1.5 1.5 0 0 1 1.5 1.5v12'),
+    ]),
+    0xE407: DanaviewIconDrawing('flip', [
+      DanaviewIconPath.fill('M8.6 6.3v11.4H3.2z'),
+      DanaviewIconPath.stroke('M8.6 6.3v11.4H3.2z'),
+      DanaviewIconPath.stroke('M15.4 6.3v11.4h5.4z'),
+      DanaviewIconPath.stroke('M12 3.6v1.2M12 8.8v1.2M12 14v1.2M12 19.2v1.2'),
+    ]),
+    0xE408: DanaviewIconDrawing('transform', [
+      DanaviewIconPath.stroke('M12 3.5v17M3.5 12h17'),
+      DanaviewIconPath.stroke('M9.5 6 12 3.5 14.5 6M9.5 18 12 20.5 14.5 18M6 9.5 3.5 12 6 14.5M18 9.5 20.5 12 18 14.5'),
+    ]),
+    0xE409: DanaviewIconDrawing('snap', [
+      DanaviewIconPath.stroke('M5 4.5h4v8a3 3 0 0 0 6 0v-8h4v8a7 7 0 0 1 -14 0z'),
+      DanaviewIconPath.fill('M5 4.5h4v3H5zM15 4.5h4v3h-4z'),
+      DanaviewIconPath.stroke('M5 7.5h4M15 7.5h4'),
+    ]),
+    0xE40A: DanaviewIconDrawing('height', [
+      DanaviewIconPath.stroke('M6 3.5h12M6 20.5h12'),
+      DanaviewIconPath.stroke('M12 7.2v9.6M9.5 9.7 12 7.2l2.5 2.5M9.5 14.3 12 16.8l2.5-2.5'),
+    ]),
+    0xE40B: DanaviewIconDrawing('editPrev', [
+      DanaviewIconPath.stroke('M5 5v14'),
+      DanaviewIconPath.stroke('M19 12H9.2M13.2 8 9.2 12l4 4'),
+    ]),
+    0xE40C: DanaviewIconDrawing('editNext', [
+      DanaviewIconPath.stroke('M19 5v14'),
+      DanaviewIconPath.stroke('M5 12h9.8M10.8 8l4 4-4 4'),
+    ]),
+    0xE40D: DanaviewIconDrawing('jumpTo', [
+      DanaviewIconPath.stroke('M5.5 12a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0z'),
+      DanaviewIconPath.stroke('M12 3v4M12 17v4M3 12h4M17 12h4'),
+      DanaviewIconPath.fill('M10.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z'),
+    ]),
+    0xE40E: DanaviewIconDrawing('centre', [
+      DanaviewIconPath.stroke('M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M20 15.5V18a2 2 0 0 1-2 2h-2.5M8.5 20H6a2 2 0 0 1-2-2v-2.5'),
+      DanaviewIconPath.fill('M9.6 12a2.4 2.4 0 1 0 4.8 0a2.4 2.4 0 1 0 -4.8 0z'),
+    ]),
+    0xE40F: DanaviewIconDrawing('zoomFit', [
+      DanaviewIconPath.stroke('M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M20 15.5V18a2 2 0 0 1-2 2h-2.5M8.5 20H6a2 2 0 0 1-2-2v-2.5'),
+      DanaviewIconPath.stroke('M7.7 12h8.6M10 9.7 7.7 12l2.3 2.3M14 9.7l2.3 2.3-2.3 2.3'),
+    ]),
+    0xE410: DanaviewIconDrawing('gapDelete', [
+      DanaviewIconPath.stroke('M3.5 11.5v4a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-4'),
+      DanaviewIconPath.stroke('M9.6 6.2l4.8 4.8M14.4 6.2l-4.8 4.8'),
+    ]),
+    0xE411: DanaviewIconDrawing('trackMove', [
+      DanaviewIconPath.fill('M5 3.75h14a1.25 1.25 0 0 1 0 2.5H5a1.25 1.25 0 0 1 0-2.5zM5 17.75h14a1.25 1.25 0 0 1 0 2.5H5a1.25 1.25 0 0 1 0-2.5z'),
+      DanaviewIconPath.stroke('M12 8.8v6.4M9.6 12.8 12 15.2l2.4-2.4'),
+    ]),
+    0xE412: DanaviewIconDrawing('applyAll', [
+      DanaviewIconPath.stroke('M2.5 12.5l4.3 4.3 9-9'),
+      DanaviewIconPath.erase('M8 12.5l4.3 4.3 9-9'),
+      DanaviewIconPath.stroke('M8 12.5l4.3 4.3 9-9'),
+    ]),
+    0xE413: DanaviewIconDrawing('freeze', [
+      DanaviewIconPath.stroke('M12 3.5L12 20.5M19.36 7.75L4.64 16.25M19.36 16.25L4.64 7.75'),
+      DanaviewIconPath.stroke('M14.3 4.1L12 6.4L9.7 4.1M19.99 10.04L16.85 9.2L17.69 6.06M17.69 17.94L16.85 14.8L19.99 13.96M9.7 19.9L12 17.6L14.3 19.9M4.01 13.96L7.15 14.8L6.31 17.94M6.31 6.06L7.15 9.2L4.01 10.04'),
+    ]),
+    0xE414: DanaviewIconDrawing('reverse', [
+      DanaviewIconPath.fill('M16 5.6v12.8L5.6 12z'),
+      DanaviewIconPath.stroke('M16 5.6v12.8L5.6 12z'),
+    ]),
+    0xE415: DanaviewIconDrawing('ramp', [
+      DanaviewIconPath.stroke('M5.5 18C12 18 12 6 18.5 6'),
+      DanaviewIconPath.fill('M3.5 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0zM16.5 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z'),
+    ]),
+    0xE416: DanaviewIconDrawing('detach', [
+      DanaviewIconPath.stroke('M3.5 12h5c3 0 3.5-5 7-5h5M8.5 12c3 0 3.5 5 7 5h5'),
+    ]),
+    0xE417: DanaviewIconDrawing('pending', [
+      DanaviewIconPath.stroke('M6 3.5h12M6 20.5h12'),
+      DanaviewIconPath.stroke('M7.5 3.5V6c0 2 1.3 3.6 4.5 6s4.5 4 4.5 6v2.5M16.5 3.5V6c0 2-1.3 3.6-4.5 6s-4.5 4-4.5 6v2.5'),
+    ]),
+    0xE418: DanaviewIconDrawing('tasks', [
+      DanaviewIconPath.stroke('M8.5 4.5H7a2 2 0 0 0-2 2V18.5a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V6.5a2 2 0 0 0-2-2h-1.5'),
+      DanaviewIconPath.stroke('M9.5 3h4a1 1 0 0 1 1 1v1a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-1a1 1 0 0 1 1 -1z'),
+      DanaviewIconPath.stroke('M8.5 10h6M8.5 13.5h2.5'),
+      DanaviewIconPath.erase('M13 17a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z'),
+      DanaviewIconPath.stroke('M13 17a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z'),
+      DanaviewIconPath.stroke('M17 15v2.2l1.4.9'),
+    ]),
+    0xE419: DanaviewIconDrawing('render', [
+      DanaviewIconPath.stroke('M5.5 5h13a3 3 0 0 1 3 3v8a3 3 0 0 1 -3 3h-13a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3z'),
+      DanaviewIconPath.stroke('M6.75 5v2M6.75 19v-2M10.25 5v2M10.25 19v-2M13.75 5v2M13.75 19v-2M17.25 5v2M17.25 19v-2'),
+      DanaviewIconPath.fill('M12 8.5Q12.4 11.6 15.5 12Q12.4 12.4 12 15.5Q11.6 12.4 8.5 12Q11.6 11.6 12 8.5z'),
+    ]),
+    0xE41A: DanaviewIconDrawing('frameRate', [
+      DanaviewIconPath.stroke('M5.5 4h13a3 3 0 0 1 3 3v10a3 3 0 0 1 -3 3h-13a3 3 0 0 1 -3 -3v-10a3 3 0 0 1 3 -3z'),
+      DanaviewIconPath.fill('M6.1 6.9h0.8a0.4 0.4 0 0 1 0.4 0.4v0.8a0.4 0.4 0 0 1 -0.4 0.4h-0.8a0.4 0.4 0 0 1 -0.4 -0.4v-0.8a0.4 0.4 0 0 1 0.4 -0.4zM9.77 6.9h0.8a0.4 0.4 0 0 1 0.4 0.4v0.8a0.4 0.4 0 0 1 -0.4 0.4h-0.8a0.4 0.4 0 0 1 -0.4 -0.4v-0.8a0.4 0.4 0 0 1 0.4 -0.4zM13.43 6.9h0.8a0.4 0.4 0 0 1 0.4 0.4v0.8a0.4 0.4 0 0 1 -0.4 0.4h-0.8a0.4 0.4 0 0 1 -0.4 -0.4v-0.8a0.4 0.4 0 0 1 0.4 -0.4zM17.1 6.9h0.8a0.4 0.4 0 0 1 0.4 0.4v0.8a0.4 0.4 0 0 1 -0.4 0.4h-0.8a0.4 0.4 0 0 1 -0.4 -0.4v-0.8a0.4 0.4 0 0 1 0.4 -0.4z'),
+      DanaviewIconPath.stroke('M6.6 16.6a5.4 5.4 0 0 1 10.8 0'),
+      DanaviewIconPath.stroke('M12 16.6L13.67 14.61'),
+      DanaviewIconPath.fill('M10.7 16.6a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0z'),
+    ]),
+    0xE41B: DanaviewIconDrawing('save', [
+      DanaviewIconPath.stroke('M5.5 3.5h10.3a2 2 0 0 1 1.4.6l2.7 2.7a2 2 0 0 1 .6 1.4v10.3a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2z'),
+      DanaviewIconPath.stroke('M8 3.5v3.5a1 1 0 0 0 1 1h5a1 1 0 0 0 1-1V3.5'),
+      DanaviewIconPath.stroke('M7.5 20.5v-5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v5'),
+    ]),
+    0xE41C: DanaviewIconDrawing('recovery', [
+      DanaviewIconPath.stroke('M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8M14 3l5 5'),
+      DanaviewIconPath.fill('M14 3v4a1 1 0 0 0 1 1h4z'),
+      DanaviewIconPath.stroke('M8 14.4a4 4 0 1 0 1.17-2.83L8 12.74'),
+      DanaviewIconPath.stroke('M8 10.3v2.45h2.45'),
+    ]),
+    0xE41D: DanaviewIconDrawing('update', [
+      DanaviewIconPath.stroke('M8.5 2.5h7a2.5 2.5 0 0 1 2.5 2.5v14a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 6 19v-14a2.5 2.5 0 0 1 2.5-2.5z'),
+      DanaviewIconPath.stroke('M11 18.5h2'),
+      DanaviewIconPath.stroke('M12 6.5v7M9.5 11 12 13.5l2.5-2.5'),
+    ]),
+    0xE41E: DanaviewIconDrawing('storageWarning', [
+      DanaviewIconPath.stroke('M10.5 3H17a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V8.5z'),
+      DanaviewIconPath.stroke('M12 9.5v4.6'),
+      DanaviewIconPath.fill('M10.85 17.3a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0 -2.3 0z'),
+    ]),
+    0xE41F: DanaviewIconDrawing('linkOff', [
+      DanaviewIconPath.stroke('M12.23 16.86L10.39 18.7A3.6 3.6 0 0 1 5.3 13.61L7.14 11.77M11.77 7.14L13.61 5.3A3.6 3.6 0 0 1 18.7 10.39L16.86 12.23'),
+      DanaviewIconPath.stroke('M8.5 3.5V6M3.5 8.5H6M15.5 20.5V18M20.5 15.5H18'),
+    ]),
+    0xE420: DanaviewIconDrawing('windowMinimize', [
+      DanaviewIconPath.stroke('M7 17.5h10'),
+    ]),
+    0xE421: DanaviewIconDrawing('windowMaximize', [
+      DanaviewIconPath.stroke('M7 4.5h10a2.5 2.5 0 0 1 2.5 2.5v10a2.5 2.5 0 0 1 -2.5 2.5h-10a2.5 2.5 0 0 1 -2.5 -2.5v-10a2.5 2.5 0 0 1 2.5 -2.5z'),
+    ]),
+    0xE422: DanaviewIconDrawing('pin', [
+      DanaviewIconPath.stroke('M9 3.5h6l-1 1.5v4.5l3.5 3.5v1.5H6.5V13L10 9.5V5z'),
+      DanaviewIconPath.stroke('M12 14.5v6'),
+    ]),
+    0xE423: DanaviewIconDrawing('pinFilled', [
+      DanaviewIconPath.fill('M9 3.5h6l-1 1.5v4.5l3.5 3.5v1.5H6.5V13L10 9.5V5z'),
+      DanaviewIconPath.stroke('M9 3.5h6l-1 1.5v4.5l3.5 3.5v1.5H6.5V13L10 9.5V5z'),
+      DanaviewIconPath.stroke('M12 14.5v6'),
+    ]),
+    0xE424: DanaviewIconDrawing('overlay', [
+      DanaviewIconPath.stroke('M5 4.5h10a2.5 2.5 0 0 1 2.5 2.5v6.5a2.5 2.5 0 0 1 -2.5 2.5h-10a2.5 2.5 0 0 1 -2.5 -2.5v-6.5a2.5 2.5 0 0 1 2.5 -2.5z'),
+      DanaviewIconPath.erase('M14 11.5h6a2 2 0 0 1 2 2v4.5a2 2 0 0 1 -2 2h-6a2 2 0 0 1 -2 -2v-4.5a2 2 0 0 1 2 -2z'),
+      DanaviewIconPath.fill('M14 12h6a1.5 1.5 0 0 1 1.5 1.5v4.5a1.5 1.5 0 0 1 -1.5 1.5h-6a1.5 1.5 0 0 1 -1.5 -1.5v-4.5a1.5 1.5 0 0 1 1.5 -1.5z'),
+      DanaviewIconPath.stroke('M14 12h6a1.5 1.5 0 0 1 1.5 1.5v4.5a1.5 1.5 0 0 1 -1.5 1.5h-6a1.5 1.5 0 0 1 -1.5 -1.5v-4.5a1.5 1.5 0 0 1 1.5 -1.5z'),
+    ]),
+    0xE425: DanaviewIconDrawing('captionPosition', [
+      DanaviewIconPath.stroke('M6.5 3.5h11a3 3 0 0 1 3 3v11a3 3 0 0 1 -3 3h-11a3 3 0 0 1 -3 -3v-11a3 3 0 0 1 3 -3z'),
+      DanaviewIconPath.fill('M9.1 15.6h5.8a1.1 1.1 0 0 1 1.1 1.1v0a1.1 1.1 0 0 1 -1.1 1.1h-5.8a1.1 1.1 0 0 1 -1.1 -1.1v0a1.1 1.1 0 0 1 1.1 -1.1z'),
+      DanaviewIconPath.stroke('M12 6.9v6.2M10.5 8.4 12 6.9l1.5 1.5M10.5 11.6 12 13.1l1.5-1.5'),
+    ]),
+    0xE426: DanaviewIconDrawing('aspectRatio', [
+      DanaviewIconPath.stroke('M5.5 5h13a3 3 0 0 1 3 3v8a3 3 0 0 1 -3 3h-13a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3z'),
+      DanaviewIconPath.stroke('M6.5 11.5v-3h3M17.5 12.5v3h-3'),
+    ]),
+    0xE427: DanaviewIconDrawing('safeArea', [
+      DanaviewIconPath.stroke('M5.5 5h13a3 3 0 0 1 3 3v8a3 3 0 0 1 -3 3h-13a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3z'),
+      DanaviewIconPath.stroke('M6 10V8.5h1.5M16.5 8.5H18V10M18 14v1.5h-1.5M7.5 15.5H6V14M10.8 8.5h2.4M10.8 15.5h2.4'),
+    ]),
+    0xE428: DanaviewIconDrawing('mask', [
+      DanaviewIconPath.stroke('M6.5 3.5h11a3 3 0 0 1 3 3v11a3 3 0 0 1 -3 3h-11a3 3 0 0 1 -3 -3v-11a3 3 0 0 1 3 -3z'),
+      DanaviewIconPath.fill('M7.2 12a4.8 4.8 0 1 0 9.6 0a4.8 4.8 0 1 0 -9.6 0z'),
+    ]),
+    0xE429: DanaviewIconDrawing('blur', [
+      DanaviewIconPath.fill('M4.4 5.5a1.1 1.1 0 1 0 2.2 0a1.1 1.1 0 1 0 -2.2 0zM10.45 5.5a1.55 1.55 0 1 0 3.1 0a1.55 1.55 0 1 0 -3.1 0zM17.4 5.5a1.1 1.1 0 1 0 2.2 0a1.1 1.1 0 1 0 -2.2 0zM3.95 12a1.55 1.55 0 1 0 3.1 0a1.55 1.55 0 1 0 -3.1 0zM9.8 12a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0zM16.95 12a1.55 1.55 0 1 0 3.1 0a1.55 1.55 0 1 0 -3.1 0zM4.4 18.5a1.1 1.1 0 1 0 2.2 0a1.1 1.1 0 1 0 -2.2 0zM10.45 18.5a1.55 1.55 0 1 0 3.1 0a1.55 1.55 0 1 0 -3.1 0zM17.4 18.5a1.1 1.1 0 1 0 2.2 0a1.1 1.1 0 1 0 -2.2 0z'),
+    ]),
+    0xE42A: DanaviewIconDrawing('vignette', [
+      DanaviewIconPath.stroke('M5.5 4.5h13a3 3 0 0 1 3 3v9a3 3 0 0 1 -3 3h-13a3 3 0 0 1 -3 -3v-9a3 3 0 0 1 3 -3z'),
+      DanaviewIconPath.stroke('M6 12a6 3.8 0 1 0 12 0a6 3.8 0 1 0 -12 0z'),
+    ]),
+    0xE42B: DanaviewIconDrawing('chromaKey', [
+      DanaviewIconPath.stroke('M6.5 3.5h11a3 3 0 0 1 3 3v11a3 3 0 0 1 -3 3h-11a3 3 0 0 1 -3 -3v-11a3 3 0 0 1 3 -3z'),
+      DanaviewIconPath.stroke('M3.5 8.5L8.5 3.5M3.5 14.5L14.5 3.5M4.38 19.62L19.62 4.38M9.5 20.5L20.5 9.5M15.5 20.5L20.5 15.5'),
+      DanaviewIconPath.erase('M9.3 10.2a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0 -5.4 0z'),
+      DanaviewIconPath.erase('M6.8 20.5a5.2 5.2 0 0 1 10.4 0z'),
+      DanaviewIconPath.fill('M9.3 10.2a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0 -5.4 0z'),
+      DanaviewIconPath.fill('M6.8 20.5a5.2 5.2 0 0 1 10.4 0z'),
+      DanaviewIconPath.stroke('M6.8 20.5a5.2 5.2 0 0 1 10.4 0z'),
+    ]),
+    0xE42C: DanaviewIconDrawing('compare', [
+      DanaviewIconPath.stroke('M6.5 3.5h11a3 3 0 0 1 3 3v11a3 3 0 0 1 -3 3h-11a3 3 0 0 1 -3 -3v-11a3 3 0 0 1 3 -3z'),
+      DanaviewIconPath.fill('M12 3.5H6.5a3 3 0 0 0 -3 3v11a3 3 0 0 0 3 3H12z'),
+      DanaviewIconPath.stroke('M12 2.5v19'),
+    ]),
+    0xE42D: DanaviewIconDrawing('palette', [
+      DanaviewIconPath.stroke('M12 3.5c-4.7 0-8.5 3.8-8.5 8.5s3.8 8.5 8.5 8.5c.9 0 1.6-.7 1.6-1.5 0-.5-.2-.8-.4-1.1-.3-.3-.4-.6-.4-1 0-.9.7-1.6 1.6-1.6h1.9c2.6 0 4.7-2.1 4.7-4.7 0-4-3.8-7.1-8.5-7.1z'),
+      DanaviewIconPath.fill('M6.6 12.2a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0zM8.7 8a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0zM13.5 8.2a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0z'),
+    ]),
+    0xE42E: DanaviewIconDrawing('fillColour', [
+      DanaviewIconPath.stroke('M10 6.5l6 6-6 6-6-6z'),
+      DanaviewIconPath.fill('M4 12.5h12l-6 6z'),
+      DanaviewIconPath.stroke('M10 6.5 7.5 4'),
+      DanaviewIconPath.fill('M19 13.6c-.9 1.1-1.9 2.4-1.9 3.4a1.9 1.9 0 0 0 3.8 0c0-1-1-2.3-1.9-3.4z'),
+      DanaviewIconPath.stroke('M19 13.6c-.9 1.1-1.9 2.4-1.9 3.4a1.9 1.9 0 0 0 3.8 0c0-1-1-2.3-1.9-3.4z'),
+    ]),
+    0xE42F: DanaviewIconDrawing('textColour', [
+      DanaviewIconPath.stroke('M7 15L12 4L17 15M8.68 11.3H15.32'),
+      DanaviewIconPath.fill('M6.2 18h11.6a1.2 1.2 0 0 1 1.2 1.2v0.6a1.2 1.2 0 0 1 -1.2 1.2h-11.6a1.2 1.2 0 0 1 -1.2 -1.2v-0.6a1.2 1.2 0 0 1 1.2 -1.2z'),
+    ]),
+    0xE430: DanaviewIconDrawing('font', [
+      DanaviewIconPath.stroke('M3.5 18.5L7.8 5L12.1 18.5M4.93 14H10.67'),
+      DanaviewIconPath.stroke('M14.4 15.6a2.9 2.9 0 1 0 5.8 0a2.9 2.9 0 1 0 -5.8 0zM20.2 12.3v6.2'),
+    ]),
+    0xE431: DanaviewIconDrawing('bold', [
+      DanaviewIconPath.stroke('M7 4.5h5.5a3.75 3.75 0 0 1 0 7.5H7zM7 12h6.5a3.75 3.75 0 0 1 0 7.5H7z'),
+      DanaviewIconPath.stroke('M7.8 5.2h4.7a3.2 3.2 0 0 1 0 6.4H7.8zM7.8 12.4h5.7a3.2 3.2 0 0 1 0 6.4H7.8z'),
+    ]),
+    0xE432: DanaviewIconDrawing('italic', [
+      DanaviewIconPath.stroke('M11 4.5h6M7 19.5h6M14 4.5l-4 15'),
+    ]),
+    0xE433: DanaviewIconDrawing('formatClear', [
+      DanaviewIconPath.stroke('M4 7.5V5.5h12v2M10 5.5v13M8 18.5h4'),
+      DanaviewIconPath.stroke('M15 14.5l5 5M20 14.5l-5 5'),
+    ]),
+    0xE434: DanaviewIconDrawing('alignLeft', [
+      DanaviewIconPath.stroke('M4 5.25H20M4 9.75H14M4 14.25H20M4 18.75H14'),
+    ]),
+    0xE435: DanaviewIconDrawing('alignCenter', [
+      DanaviewIconPath.stroke('M4 5.25H20M7 9.75H17M4 14.25H20M7 18.75H17'),
+    ]),
+    0xE436: DanaviewIconDrawing('alignRight', [
+      DanaviewIconPath.stroke('M4 5.25H20M10 9.75H20M4 14.25H20M10 18.75H20'),
+    ]),
+    0xE437: DanaviewIconDrawing('alignTop', [
+      DanaviewIconPath.stroke('M4 4.5h16'),
+      DanaviewIconPath.stroke('M12 20V8.5M9 11.5l3-3 3 3'),
+    ]),
+    0xE438: DanaviewIconDrawing('alignMiddle', [
+      DanaviewIconPath.stroke('M4 12h16'),
+      DanaviewIconPath.stroke('M12 3.5v5M9 5.5l3 3 3-3M12 20.5v-5M9 18.5l3-3 3 3'),
+    ]),
+    0xE439: DanaviewIconDrawing('alignBottom', [
+      DanaviewIconPath.stroke('M4 19.5h16'),
+      DanaviewIconPath.stroke('M12 4v11.5M9 12.5l3 3 3-3'),
+    ]),
+    0xE43A: DanaviewIconDrawing('bringForward', [
+      DanaviewIconPath.stroke('M6 3.5h6a2.5 2.5 0 0 1 2.5 2.5v6a2.5 2.5 0 0 1 -2.5 2.5h-6a2.5 2.5 0 0 1 -2.5 -2.5v-6a2.5 2.5 0 0 1 2.5 -2.5z'),
+      DanaviewIconPath.erase('M12 9.5h6a2.5 2.5 0 0 1 2.5 2.5v6a2.5 2.5 0 0 1 -2.5 2.5h-6a2.5 2.5 0 0 1 -2.5 -2.5v-6a2.5 2.5 0 0 1 2.5 -2.5z'),
+      DanaviewIconPath.fill('M12 9.5h6a2.5 2.5 0 0 1 2.5 2.5v6a2.5 2.5 0 0 1 -2.5 2.5h-6a2.5 2.5 0 0 1 -2.5 -2.5v-6a2.5 2.5 0 0 1 2.5 -2.5z'),
+      DanaviewIconPath.stroke('M12 9.5h6a2.5 2.5 0 0 1 2.5 2.5v6a2.5 2.5 0 0 1 -2.5 2.5h-6a2.5 2.5 0 0 1 -2.5 -2.5v-6a2.5 2.5 0 0 1 2.5 -2.5z'),
+    ]),
+    0xE43B: DanaviewIconDrawing('sendBackward', [
+      DanaviewIconPath.fill('M6 3.5h6a2.5 2.5 0 0 1 2.5 2.5v6a2.5 2.5 0 0 1 -2.5 2.5h-6a2.5 2.5 0 0 1 -2.5 -2.5v-6a2.5 2.5 0 0 1 2.5 -2.5z'),
+      DanaviewIconPath.stroke('M6 3.5h6a2.5 2.5 0 0 1 2.5 2.5v6a2.5 2.5 0 0 1 -2.5 2.5h-6a2.5 2.5 0 0 1 -2.5 -2.5v-6a2.5 2.5 0 0 1 2.5 -2.5z'),
+      DanaviewIconPath.erase('M12 9.5h6a2.5 2.5 0 0 1 2.5 2.5v6a2.5 2.5 0 0 1 -2.5 2.5h-6a2.5 2.5 0 0 1 -2.5 -2.5v-6a2.5 2.5 0 0 1 2.5 -2.5z'),
+      DanaviewIconPath.erase('M12.5 12.5h2v2h-2z'),
+      DanaviewIconPath.stroke('M12 9.5h6a2.5 2.5 0 0 1 2.5 2.5v6a2.5 2.5 0 0 1 -2.5 2.5h-6a2.5 2.5 0 0 1 -2.5 -2.5v-6a2.5 2.5 0 0 1 2.5 -2.5z'),
+    ]),
+    0xE43C: DanaviewIconDrawing('transition', [
+      DanaviewIconPath.stroke('M5 6.5h7a2.5 2.5 0 0 1 2.5 2.5v6a2.5 2.5 0 0 1 -2.5 2.5h-7a2.5 2.5 0 0 1 -2.5 -2.5v-6a2.5 2.5 0 0 1 2.5 -2.5z'),
+      DanaviewIconPath.stroke('M12 6.5h7a2.5 2.5 0 0 1 2.5 2.5v6a2.5 2.5 0 0 1 -2.5 2.5h-7a2.5 2.5 0 0 1 -2.5 -2.5v-6a2.5 2.5 0 0 1 2.5 -2.5z'),
+      DanaviewIconPath.fill('M12 6.5a2.5 2.5 0 0 1 2.5 2.5v6a2.5 2.5 0 0 1 -2.5 2.5a2.5 2.5 0 0 1 -2.5 -2.5v-6a2.5 2.5 0 0 1 2.5 -2.5z'),
+    ]),
+    0xE43D: DanaviewIconDrawing('transitionFade', [
+      DanaviewIconPath.stroke('M6.5 3.5h11a3 3 0 0 1 3 3v11a3 3 0 0 1 -3 3h-11a3 3 0 0 1 -3 -3v-11a3 3 0 0 1 3 -3z'),
+      DanaviewIconPath.fill('M9 3.5H6.5a3 3 0 0 0 -3 3v11a3 3 0 0 0 3 3H9z'),
+      DanaviewIconPath.fill('M11 7a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0zM11 12a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0zM11 17a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0zM13.8 9.5a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0zM13.8 14.5a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0z'),
+    ]),
+    0xE43E: DanaviewIconDrawing('transitionDissolve', [
+      DanaviewIconPath.stroke('M3.5 12a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0zM10.1 12a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0z'),
+      DanaviewIconPath.fill('M12 7.98A5.2 5.2 0 0 1 12 16.02A5.2 5.2 0 0 1 12 7.98z'),
+    ]),
+    0xE43F: DanaviewIconDrawing('transitionDipBlack', [
+      DanaviewIconPath.stroke('M5.5 5h13a3 3 0 0 1 3 3v8a3 3 0 0 1 -3 3h-13a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3z'),
+      DanaviewIconPath.fill('M6 8.5C8.8 8.5 9.2 15.5 12 15.5S15.2 8.5 18 8.5z'),
+      DanaviewIconPath.stroke('M6 8.5C8.8 8.5 9.2 15.5 12 15.5S15.2 8.5 18 8.5z'),
+    ]),
+    0xE440: DanaviewIconDrawing('transitionDipWhite', [
+      DanaviewIconPath.stroke('M5.5 5h13a3 3 0 0 1 3 3v8a3 3 0 0 1 -3 3h-13a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3z'),
+      DanaviewIconPath.stroke('M6 8.5C8.8 8.5 9.2 15.5 12 15.5S15.2 8.5 18 8.5'),
+    ]),
+    0xE441: DanaviewIconDrawing('transitionWipe', [
+      DanaviewIconPath.stroke('M5.5 5h13a3 3 0 0 1 3 3v8a3 3 0 0 1 -3 3h-13a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3z'),
+      DanaviewIconPath.stroke('M9 5v14'),
+      DanaviewIconPath.stroke('M12.3 12h5.2M15.2 9.7l2.3 2.3-2.3 2.3'),
+    ]),
+    0xE442: DanaviewIconDrawing('transitionSlide', [
+      DanaviewIconPath.stroke('M4.5 4h4a2 2 0 0 1 2 2v5a2 2 0 0 1 -2 2h-4a2 2 0 0 1 -2 -2v-5a2 2 0 0 1 2 -2zM15.5 4h4a2 2 0 0 1 2 2v5a2 2 0 0 1 -2 2h-4a2 2 0 0 1 -2 -2v-5a2 2 0 0 1 2 -2z'),
+      DanaviewIconPath.stroke('M5 18.5h14M17 16.5l2 2-2 2'),
+    ]),
+    0xE443: DanaviewIconDrawing('arrowUp', [
+      DanaviewIconPath.stroke('M12 19.5V4.5M6 10.5l6-6 6 6'),
+    ]),
+    0xE444: DanaviewIconDrawing('arrowDown', [
+      DanaviewIconPath.stroke('M12 4.5v15M6 13.5l6 6 6-6'),
+    ]),
+    0xE445: DanaviewIconDrawing('arrowLeft', [
+      DanaviewIconPath.stroke('M19.5 12H4.5M10.5 6l-6 6 6 6'),
+    ]),
+    0xE446: DanaviewIconDrawing('arrowRight', [
+      DanaviewIconPath.stroke('M4.5 12h15M13.5 6l6 6-6 6'),
+    ]),
+    0xE447: DanaviewIconDrawing('captionAdd', [
+      DanaviewIconPath.stroke('M6 3.5h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-6.5L7.5 21v-3.5H6a3 3 0 0 1-3-3v-8a3 3 0 0 1 3-3z'),
+      DanaviewIconPath.stroke('M12 7v7M8.5 10.5h7'),
+    ]),
+    0xE448: DanaviewIconDrawing('captionStyle', [
+      DanaviewIconPath.stroke('M5.5 9.5h10a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-2.5 2.5h-10A2.5 2.5 0 0 1 3 17v-5a2.5 2.5 0 0 1 2.5-2.5z'),
+      DanaviewIconPath.stroke('M6.5 9.5V7A2.5 2.5 0 0 1 9 4.5h9.5A2.5 2.5 0 0 1 21 7v5a2.5 2.5 0 0 1-2.5 2.5H18'),
+      DanaviewIconPath.stroke('M6.5 16h5'),
+    ]),
+    0xE449: DanaviewIconDrawing('transcript', [
+      DanaviewIconPath.stroke('M6 3.5h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-6.5L7.5 21v-3.5H6a3 3 0 0 1-3-3v-8a3 3 0 0 1 3-3z'),
+      DanaviewIconPath.stroke('M7 7.5h10M7 10.5h10M7 13.5h6'),
+    ]),
+    0xE44A: DanaviewIconDrawing('burnIn', [
+      DanaviewIconPath.stroke('M12 21.3c3.6 0 6.3-2.6 6.3-6.1 0-3.1-1.9-5.4-3.7-7.4-.3 1.6-1 2.8-2.2 3.4.2-3-1.3-5.7-3.8-7.4.3 2.8-.9 4.6-2.3 6.3-1.4 1.7-2.6 3.5-2.6 5.1 0 3.5 2.7 6.1 6.3 6.1z'),
+      DanaviewIconPath.stroke('M12 18.6a2.2 2.2 0 0 0 2.2-2.2c0-1.2-.9-2.2-2.2-3.5-1.3 1.3-2.2 2.3-2.2 3.5a2.2 2.2 0 0 0 2.2 2.2z'),
+    ]),
+    0xE44B: DanaviewIconDrawing('karaoke', [
+      DanaviewIconPath.stroke('M8.5 17V5l3.2 1.4'),
+      DanaviewIconPath.fill('M4.3 17.1a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0z'),
+      DanaviewIconPath.stroke('M14.5 7h6M14.5 12h6M14.5 17h4'),
+    ]),
+    0xE44C: DanaviewIconDrawing('translate', [
+      DanaviewIconPath.stroke('M3 6h9M7.5 3.5V6M5 6c.8 2.8 2.8 5 5.5 6.5M10 6c-.8 2.8-2.8 5-6 6.5'),
+      DanaviewIconPath.stroke('M12.5 20.5 16.5 10l4 10.5M14 17h5'),
+    ]),
+    0xE44D: DanaviewIconDrawing('timing', [
+      DanaviewIconPath.stroke('M4.5 13.5a7.5 7.5 0 1 0 15 0a7.5 7.5 0 1 0 -15 0z'),
+      DanaviewIconPath.stroke('M10 2.5h4M12 2.5V6'),
+      DanaviewIconPath.fill('M12 13.5V9A4.5 4.5 0 0 1 16.5 13.5z'),
+    ]),
+    0xE44E: DanaviewIconDrawing('listen', [
+      DanaviewIconPath.stroke('M6 10a6.5 6.5 0 1 1 12.2 3.2c-.6 1-1.3 1.6-2 2.3-.8.8-1.3 1.8-1.7 2.8a4 4 0 0 1-6.8 1.5'),
+      DanaviewIconPath.stroke('M9.6 10a2.9 2.9 0 1 1 4.9 2.1'),
+    ]),
+    0xE44F: DanaviewIconDrawing('mic', [
+      DanaviewIconPath.stroke('M9 6a3 3 0 0 1 6 0v4.5a3 3 0 0 1-6 0z'),
+      DanaviewIconPath.stroke('M5.5 10.5a6.5 6.5 0 0 0 13 0M12 17v3.5M8.5 20.5h7'),
+    ]),
+    0xE450: DanaviewIconDrawing('micOff', [
+      DanaviewIconPath.stroke('M9 6a3 3 0 0 1 6 0v4.5a3 3 0 0 1-6 0z'),
+      DanaviewIconPath.stroke('M5.5 10.5a6.5 6.5 0 0 0 13 0M12 17v3.5M8.5 20.5h7'),
+      DanaviewIconPath.erase('M3.5 3.5l17 17'),
+      DanaviewIconPath.stroke('M3.5 3.5l17 17'),
+    ]),
+    0xE451: DanaviewIconDrawing('speakers', [
+      DanaviewIconPath.stroke('M5 8a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0z'),
+      DanaviewIconPath.stroke('M3 20.5a5.5 5.5 0 0 1 11 0'),
+      DanaviewIconPath.stroke('M15.18 5.59A3.6 3.6 0 0 1 15.18 10.41M17.85 3.18A7.2 7.2 0 0 1 17.85 12.82'),
+    ]),
+    0xE452: DanaviewIconDrawing('noSpeech', [
+      DanaviewIconPath.stroke('M5 8a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0z'),
+      DanaviewIconPath.stroke('M3 20.5a5.5 5.5 0 0 1 11 0'),
+      DanaviewIconPath.stroke('M15.18 5.59A3.6 3.6 0 0 1 15.18 10.41M17.85 3.18A7.2 7.2 0 0 1 17.85 12.82'),
+      DanaviewIconPath.erase('M3.5 3.5l17 17'),
+      DanaviewIconPath.stroke('M3.5 3.5l17 17'),
+    ]),
+    0xE453: DanaviewIconDrawing('askAi', [
+      DanaviewIconPath.stroke('M6 3.5h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-6.5L7.5 21v-3.5H6a3 3 0 0 1-3-3v-8a3 3 0 0 1 3-3z'),
+      DanaviewIconPath.fill('M12 6.2Q12 10.5 16.3 10.5Q12 10.5 12 14.8Q12 10.5 7.7 10.5Q12 10.5 12 6.2z'),
+    ]),
+    0xE454: DanaviewIconDrawing('review', [
+      DanaviewIconPath.stroke('M4 6l1.8 1.8L9.2 4.5M4.6 10.3l3.4 3.4M8 10.3l-3.4 3.4'),
+      DanaviewIconPath.stroke('M12.5 6.2H20M12.5 12H20M12.5 17.8H20'),
+    ]),
+    0xE455: DanaviewIconDrawing('emoji', [
+      DanaviewIconPath.stroke('M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0z'),
+      DanaviewIconPath.fill('M7.85 10a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0 -2.3 0zM13.85 10a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0 -2.3 0z'),
+      DanaviewIconPath.stroke('M8.3 14.2a4.5 4.5 0 0 0 7.4 0'),
+    ]),
+    0xE456: DanaviewIconDrawing('backspace', [
+      DanaviewIconPath.stroke('M9.5 5H19a2.5 2.5 0 0 1 2.5 2.5v9A2.5 2.5 0 0 1 19 19H9.5L3 12z'),
+      DanaviewIconPath.stroke('M11.8 9.5l5 5M16.8 9.5l-5 5'),
+    ]),
+    0xE457: DanaviewIconDrawing('beauty', [
+      DanaviewIconPath.stroke('M3 13.5a7 7 0 1 0 14 0a7 7 0 1 0 -14 0z'),
+      DanaviewIconPath.stroke('M7.2 15.2a3.8 3.8 0 0 0 5.6 0'),
+      DanaviewIconPath.fill('M18.2 2.4Q18.2 5.6 21.4 5.6Q18.2 5.6 18.2 8.8Q18.2 5.6 15 5.6Q18.2 5.6 18.2 2.4z'),
+    ]),
+    0xE458: DanaviewIconDrawing('animation', [
+      DanaviewIconPath.fill('M12.5 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z'),
+      DanaviewIconPath.stroke('M12.5 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z'),
+      DanaviewIconPath.stroke('M9.6 6.4a6.5 6.5 0 0 0 0 11.2'),
+      DanaviewIconPath.stroke('M5.4 4.6a9.5 9.5 0 0 0 0 14.8'),
+    ]),
+    0xE459: DanaviewIconDrawing('note', [
+      DanaviewIconPath.stroke('M6 3.5h12a2.5 2.5 0 0 1 2.5 2.5v8.5l-6 6H6A2.5 2.5 0 0 1 3.5 18V6A2.5 2.5 0 0 1 6 3.5z'),
+      DanaviewIconPath.fill('M14.5 20.5v-4a2 2 0 0 1 2-2h4z'),
+      DanaviewIconPath.stroke('M14.5 20.5v-4a2 2 0 0 1 2-2h4'),
+      DanaviewIconPath.stroke('M7.5 8.5h9M7.5 12h5'),
+    ]),
+    0xE45A: DanaviewIconDrawing('notify', [
+      DanaviewIconPath.stroke('M7 10a5 5 0 0 1 10 0v3.3l1.5 2.7h-13L7 13.3z'),
+      DanaviewIconPath.stroke('M10 18.8a2 2 0 0 0 4 0'),
+      DanaviewIconPath.stroke('M4.29 6.7A8.2 8.2 0 0 1 6.73 3.22M17.27 3.22A8.2 8.2 0 0 1 19.71 6.7'),
+    ]),
+    0xE45B: DanaviewIconDrawing('hidden', [
+      DanaviewIconPath.stroke('M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z'),
+      DanaviewIconPath.stroke('M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z'),
+      DanaviewIconPath.erase('M3.5 3.5l17 17'),
+      DanaviewIconPath.stroke('M3.5 3.5l17 17'),
+    ]),
+    0xE45C: DanaviewIconDrawing('searchOff', [
+      DanaviewIconPath.stroke('M4 10.5a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0z'),
+      DanaviewIconPath.stroke('M15.3 15.3 20 20'),
+      DanaviewIconPath.erase('M20.5 3.5 3.5 20.5'),
+      DanaviewIconPath.stroke('M20.5 3.5 3.5 20.5'),
+    ]),
+    0xE45D: DanaviewIconDrawing('haptics', [
+      DanaviewIconPath.stroke('M10.5 3.5h3A2.5 2.5 0 0 1 16 6v12a2.5 2.5 0 0 1-2.5 2.5h-3A2.5 2.5 0 0 1 8 18V6a2.5 2.5 0 0 1 2.5-2.5z'),
+      DanaviewIconPath.stroke('M11 17.5h2'),
+      DanaviewIconPath.stroke('M4.6 8.5v7M19.4 8.5v7'),
+    ]),
+    0xE45E: DanaviewIconDrawing('cloud', [
+      DanaviewIconPath.stroke('M7 18.5a4.5 4.5 0 0 1-.4-9A6 6 0 0 1 18 10.8a3.9 3.9 0 0 1-.5 7.7z'),
+    ]),
+    0xE45F: DanaviewIconDrawing('bolt', [
+      DanaviewIconPath.fill('M13.5 3 6 13.2h5.5l-1 7.8L18 10.8h-5.5z'),
+      DanaviewIconPath.stroke('M13.5 3 6 13.2h5.5l-1 7.8L18 10.8h-5.5z'),
+    ]),
+    0xE460: DanaviewIconDrawing('none', [
+      DanaviewIconPath.stroke('M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0 -17 0z'),
+      DanaviewIconPath.stroke('M6 6l12 12'),
+    ]),
+    0xE461: DanaviewIconDrawing('dot', [
+      DanaviewIconPath.fill('M7 12a5 5 0 1 0 10 0a5 5 0 1 0 -10 0z'),
+    ]),
+    0xE462: DanaviewIconDrawing('rename', [
+      DanaviewIconPath.stroke('M5 7.5h14a2.5 2.5 0 0 1 2.5 2.5v4a2.5 2.5 0 0 1-2.5 2.5H5A2.5 2.5 0 0 1 2.5 14v-4A2.5 2.5 0 0 1 5 7.5z'),
+      DanaviewIconPath.stroke('M6 12h5'),
+      DanaviewIconPath.erase('M17 6v12'),
+      DanaviewIconPath.stroke('M17 4.5v15M15 4.5h4M15 19.5h4'),
+    ]),
+    0xE463: DanaviewIconDrawing('flag', [
+      DanaviewIconPath.stroke('M5.5 21V4'),
+      DanaviewIconPath.stroke('M5.5 4.5h11.2a.8.8 0 0 1 .6 1.3L15 9l2.3 3.2a.8.8 0 0 1-.6 1.3H5.5'),
+    ]),
+    0xE464: DanaviewIconDrawing('ripple', [
+      DanaviewIconPath.stroke('M5 13.5h3a1.5 1.5 0 0 1 1.5 1.5v2.5A1.5 1.5 0 0 1 8 19H5a1.5 1.5 0 0 1-1.5-1.5V15A1.5 1.5 0 0 1 5 13.5zM13.5 13.5H19a1.5 1.5 0 0 1 1.5 1.5v2.5A1.5 1.5 0 0 1 19 19h-5.5a1.5 1.5 0 0 1-1.5-1.5V15a1.5 1.5 0 0 1 1.5-1.5z'),
+      DanaviewIconPath.stroke('M19 7.5H9M12 4.5l-3 3 3 3'),
     ]),
   };
 }

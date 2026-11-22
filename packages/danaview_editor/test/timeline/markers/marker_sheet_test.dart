@@ -4,7 +4,6 @@
 // add), the editor (name, colour, note staged and committed as one entry by Done, back and
 // dismissal; delete; go to), semantics, and the no-overflow matrix with long content.
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/widgets.dart';
@@ -44,7 +43,7 @@ void main() {
       expect(key('marker-add'), findsOneWidget);
       // The flag takes the marker's palette colour.
       final flag =
-          tester.widget<Icon>(find.descendant(of: key(rowKey(named(rig, 'Intro'))), matching: find.byIcon(Icons.bookmark_rounded)));
+          tester.widget<Icon>(find.descendant(of: key(rowKey(named(rig, 'Intro'))), matching: find.byIcon(DanaviewIcons.marker)));
       expect(flag.color, DanaviewColors.error, reason: 'palette index 1 is the error token (orange in Cinema B)');
     });
 
@@ -178,7 +177,7 @@ void main() {
         expect(ring(i).top.color, DanaviewColors.border, reason: 'swatch $i');
       }
       expect(ring(1).top.color, DanaviewColors.textPrimary, reason: 'the selected swatch keeps its meaning-carrying ring');
-      expect(find.descendant(of: key('marker-color-1'), matching: find.byIcon(Icons.check_rounded)), findsOneWidget);
+      expect(find.descendant(of: key('marker-color-1'), matching: find.byIcon(DanaviewIcons.check)), findsOneWidget);
       expectNeutralBorders(tester, skip: key('marker-color-1'));
     });
 

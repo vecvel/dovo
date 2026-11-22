@@ -34,7 +34,6 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:danaview_editor_core/model.dart' show TimeUs;
 import 'package:danaview_editor_engine_api/danaview_editor_engine_api.dart' show DeviceTier;
@@ -549,7 +548,7 @@ class _EditorLifecycleState extends State<EditorLifecycle> with WidgetsBindingOb
         confirmLabel: EditorShellStrings.leave,
         cancelLabel: EditorShellStrings.stay,
         destructive: true,
-        icon: Icons.save_rounded,
+        icon: DanaviewIcons.save,
       );
     }
     var landed = false;
@@ -674,7 +673,7 @@ class _StillSavingDialogState extends State<_StillSavingDialog> {
   @override
   Widget build(BuildContext context) {
     return DanaviewDialog(
-      icon: Icons.save_rounded,
+      icon: DanaviewIcons.save,
       iconColor: _failed ? DanaviewColors.errorLight : DanaviewColors.primaryLight,
       title: _failed ? EditorShellStrings.leaveTitle : EditorShellStrings.stillSavingTitle,
       message: _failed ? EditorShellStrings.leaveMessage : EditorShellStrings.stillSavingMessage,

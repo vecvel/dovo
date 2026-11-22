@@ -14,7 +14,6 @@
 // * The top-level tool sets itself (`EditorController.setTool`) before invoking the action; the
 //   binding only opens the inspector route.
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:danaview_editor_core/model.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
@@ -101,7 +100,7 @@ void _open(EditorActionContext ctx, InspectorRoute Function(ItemId item) route) 
   if (target.autoTargeted) {
     editor.select(target.item);
     final context = ctx.context;
-    if (context.mounted) DanaviewToast.show(context, ColorStrings.editingClipAtPlayhead, icon: Icons.tune_rounded);
+    if (context.mounted) DanaviewToast.show(context, ColorStrings.editingClipAtPlayhead, icon: DanaviewIcons.adjust);
   }
   editor.openInspector(route(target.item));
 }

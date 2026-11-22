@@ -23,11 +23,10 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart' show Icons;
+import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewIcons, DanaviewRadius;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:danaview_editor_core/model.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewRadius;
 
 import '../caches/paragraph_cache.dart';
 import '../state/editor_state.dart' show EditorSelection;
@@ -695,17 +694,17 @@ class TimelineCanvasPainter {
     String icon(IconData d) => String.fromCharCode(d.codePoint);
     return [
       if (b & ItemBadges.speed != 0) (ItemBadges.speed, speedText(item.avgSpeed), false),
-      if (b & ItemBadges.ramp != 0) (ItemBadges.ramp, icon(Icons.show_chart_rounded), true),
-      if (b & ItemBadges.reversed != 0) (ItemBadges.reversed, icon(Icons.fast_rewind_rounded), true),
-      if (b & ItemBadges.freeze != 0) (ItemBadges.freeze, icon(Icons.ac_unit_rounded), true),
-      if (b & ItemBadges.muted != 0) (ItemBadges.muted, icon(Icons.volume_off_rounded), true),
+      if (b & ItemBadges.ramp != 0) (ItemBadges.ramp, icon(DanaviewIcons.ramp), true),
+      if (b & ItemBadges.reversed != 0) (ItemBadges.reversed, icon(DanaviewIcons.reverse), true),
+      if (b & ItemBadges.freeze != 0) (ItemBadges.freeze, icon(DanaviewIcons.freeze), true),
+      if (b & ItemBadges.muted != 0) (ItemBadges.muted, icon(DanaviewIcons.volumeMuted), true),
       if (b & ItemBadges.fx != 0) (ItemBadges.fx, 'fx', false),
-      if (b & ItemBadges.color != 0) (ItemBadges.color, icon(Icons.tune_rounded), true),
-      if (b & ItemBadges.lut != 0) (ItemBadges.lut, icon(Icons.palette_rounded), true),
-      if (b & ItemBadges.chroma != 0) (ItemBadges.chroma, icon(Icons.colorize_rounded), true),
-      if (b & ItemBadges.mask != 0) (ItemBadges.mask, icon(Icons.filter_center_focus_rounded), true),
-      if (b & ItemBadges.keyframes != 0) (ItemBadges.keyframes, icon(Icons.diamond_outlined), true),
-      if (b & ItemBadges.pending != 0) (ItemBadges.pending, icon(Icons.hourglass_top_rounded), true),
+      if (b & ItemBadges.color != 0) (ItemBadges.color, icon(DanaviewIcons.adjust), true),
+      if (b & ItemBadges.lut != 0) (ItemBadges.lut, icon(DanaviewIcons.palette), true),
+      if (b & ItemBadges.chroma != 0) (ItemBadges.chroma, icon(DanaviewIcons.eyedropper), true),
+      if (b & ItemBadges.mask != 0) (ItemBadges.mask, icon(DanaviewIcons.mask), true),
+      if (b & ItemBadges.keyframes != 0) (ItemBadges.keyframes, icon(DanaviewIcons.keyframe), true),
+      if (b & ItemBadges.pending != 0) (ItemBadges.pending, icon(DanaviewIcons.pending), true),
     ];
   }
 
@@ -722,7 +721,7 @@ class TimelineCanvasPainter {
       {required double right, required double top, required double available}) {
     const size = TimelineMetrics.badgeSize, gap = 2.0;
     final glyph = TimelineTextStyle(
-        fontFamily: Icons.tune_rounded.fontFamily ?? 'MaterialIcons', fontSize: 12, color: style.labelForeground, ellipsis: false);
+        fontFamily: DanaviewIcons.adjust.fontFamily ?? 'MaterialIcons', fontSize: 12, color: style.labelForeground, ellipsis: false);
     final text = TimelineTextStyle(
         fontFamily: style.fontFamily, fontSize: 9, fontWeight: FontWeight.w700, color: style.labelForeground, ellipsis: false);
     double widthOf((int, String, bool) b) => b.$3 ? size : math.max(size, paragraphs.widthOf(b.$2, text) + 4);
@@ -766,8 +765,8 @@ class TimelineCanvasPainter {
   void _offlineMark(Canvas canvas, Rect visible, List<String> labels) {
     if (visible.width < 24) return;
     final glyph = paragraphs.paragraph(
-      String.fromCharCode(Icons.link_off_rounded.codePoint),
-      TimelineTextStyle(fontFamily: Icons.link_off_rounded.fontFamily ?? 'MaterialIcons', fontSize: 14, color: style.labelForeground, ellipsis: false),
+      String.fromCharCode(DanaviewIcons.linkOff.codePoint),
+      TimelineTextStyle(fontFamily: DanaviewIcons.linkOff.fontFamily ?? 'MaterialIcons', fontSize: 14, color: style.labelForeground, ellipsis: false),
     );
     final text = paragraphs.paragraph(
       TimelineCanvasStrings.missing,

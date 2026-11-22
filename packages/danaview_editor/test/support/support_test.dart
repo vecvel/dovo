@@ -148,10 +148,10 @@ void main() {
       await tester.pumpWidget(_plainHost(Column(mainAxisSize: MainAxisSize.min, children: [
         DanaviewButton.primary(label: 'Export', onPressed: () {}),
         DanaviewButton.secondary(label: 'Cancel', onPressed: () {}, size: DanaviewButtonSize.sm),
-        DanaviewIconButton(icon: Icons.close_rounded, onPressed: () {}, semanticLabel: 'Close'),
+        DanaviewIconButton(icon: DanaviewIcons.close, onPressed: () {}, semanticLabel: 'Close'),
         SizedBox(width: 240, child: DanaviewTextField(controller: TextEditingController(text: 'Typed'))),
         const Text('Chrome'),
-        const Icon(Icons.movie_edit),
+        const Icon(DanaviewIcons.project),
       ])));
       expectOwnerUiRules(tester);
     });

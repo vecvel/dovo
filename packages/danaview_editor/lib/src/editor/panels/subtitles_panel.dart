@@ -35,7 +35,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart' show TextInputAction, TextInputType;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -203,9 +202,9 @@ abstract final class SubtitlesPanelModel {
 
   /// The alignment glyph.
   static IconData alignIcon(TextAlignH a) => switch (a) {
-        TextAlignH.left => Icons.format_align_left_rounded,
-        TextAlignH.center => Icons.format_align_center_rounded,
-        TextAlignH.right => Icons.format_align_right_rounded,
+        TextAlignH.left => DanaviewIcons.alignLeft,
+        TextAlignH.center => DanaviewIcons.alignCenter,
+        TextAlignH.right => DanaviewIcons.alignRight,
       };
 
   /// The default custom position (where Bottom sits).
@@ -393,7 +392,7 @@ class _SubtitlesPanelState extends ConsumerState<SubtitlesPanel> {
 
   EditResult _apply(EditCommand command, {String? coalesceKey}) => _editor.apply(command, coalesceKey: coalesceKey);
 
-  void _toast(String message, {IconData icon = Icons.check_circle_outline_rounded}) {
+  void _toast(String message, {IconData icon = DanaviewIcons.checkCircle}) {
     if (mounted) DanaviewToast.show(context, message, icon: icon);
   }
 
@@ -670,7 +669,7 @@ class _SubtitlesPanelState extends ConsumerState<SubtitlesPanel> {
             DanaviewButton.primary(
               key: SubtitlesPanelKeys.add,
               label: SubtitleStrings.add,
-              icon: Icons.add_rounded,
+              icon: DanaviewIcons.add,
               size: DanaviewButtonSize.sm,
               semanticLabel: SubtitleStrings.addSemantics,
               onPressed: ready ? () => _addCue(track) : null,
@@ -714,40 +713,40 @@ class _SubtitlesPanelState extends ConsumerState<SubtitlesPanel> {
         for (final t in others)
           DanaviewMenuItem(
             label: SubtitlesPanelModel.nameOf(project, t),
-            icon: Icons.closed_caption_outlined,
+            icon: DanaviewIcons.subtitles,
             onTap: () => _openRoute(SubtitlesInspector(track: t.id, section: widget.route.section)),
           ),
         const DanaviewMenuDivider(),
       ],
-      DanaviewMenuItem(label: SubtitleStrings.addTrack, icon: Icons.playlist_add_rounded, enabled: canEdit, onTap: _addTrack),
-      _actionItem(EditorActionId.autoCaptions, SubtitleStrings.autoCaptions, Icons.auto_awesome_rounded, track),
-      _actionItem(EditorActionId.importSubtitles, SubtitleStrings.importFile, Icons.file_download_outlined, track),
-      _actionItem(EditorActionId.exportSubtitles, SubtitleStrings.exportFile, Icons.ios_share_rounded, track),
+      DanaviewMenuItem(label: SubtitleStrings.addTrack, icon: DanaviewIcons.playlistAdd, enabled: canEdit, onTap: _addTrack),
+      _actionItem(EditorActionId.autoCaptions, SubtitleStrings.autoCaptions, DanaviewIcons.ai, track),
+      _actionItem(EditorActionId.importSubtitles, SubtitleStrings.importFile, DanaviewIcons.import, track),
+      _actionItem(EditorActionId.exportSubtitles, SubtitleStrings.exportFile, DanaviewIcons.share, track),
       const DanaviewMenuDivider(),
       DanaviewMenuItem(
         label: range == null ? SubtitleStrings.shiftAll : SubtitleStrings.shiftSelected,
-        icon: Icons.swap_horiz_rounded,
+        icon: DanaviewIcons.timing,
         enabled: ready && track.items.isNotEmpty,
         onTap: () => _shift(project, track),
       ),
       DanaviewMenuItem(
         label: SubtitleStrings.selectAll,
-        icon: Icons.select_all_rounded,
+        icon: DanaviewIcons.selectAll,
         enabled: !track.locked && track.items.isNotEmpty,
         onTap: () => _selectAll(track),
       ),
       DanaviewMenuItem(
         label: SubtitleStrings.burnIn,
-        icon: Icons.local_fire_department_outlined,
+        icon: DanaviewIcons.burnIn,
         selected: burnIn,
-        trailing: burnIn ? const Icon(Icons.check_rounded, size: 18, color: DanaviewColors.primaryLight) : null,
+        trailing: burnIn ? const Icon(DanaviewIcons.check, size: 18, color: DanaviewColors.primaryLight) : null,
         enabled: ready,
         onTap: () => _apply(SetBurnIn(track.id, !burnIn)),
       ),
       const DanaviewMenuDivider(),
       DanaviewMenuItem(
         label: SubtitleStrings.deleteTrack,
-        icon: Icons.delete_outline_rounded,
+        icon: DanaviewIcons.delete,
         destructive: true,
         enabled: ready,
         onTap: () => _deleteTrack(project, track),
@@ -759,7 +758,7 @@ class _SubtitlesPanelState extends ConsumerState<SubtitlesPanel> {
       alignment: DanaviewMenuAlignment.end,
       entries: entries,
       builder: (context, open, isOpen) => DanaviewIconButton(
-        icon: Icons.more_vert_rounded,
+        icon: DanaviewIcons.more,
         semanticLabel: SubtitleStrings.menu,
         tooltip: SubtitleStrings.menu,
         selected: isOpen,
@@ -836,7 +835,7 @@ class _StartState extends StatelessWidget {
                   for (final t in tracks)
                     DanaviewListTile(
                       key: ValueKey<String>('subtitles.track.${t.id}'),
-                      leading: const Icon(Icons.closed_caption_outlined, color: DanaviewColors.textSecondary),
+                      leading: const Icon(DanaviewIcons.subtitles, color: DanaviewColors.textSecondary),
                       title: nameOf(t),
                       subtitle: SubtitleStrings.cueCount(t.items.length),
                       onTap: () => onOpen(t),
@@ -850,13 +849,13 @@ class _StartState extends StatelessWidget {
                     DanaviewButton.primary(
                       key: SubtitlesPanelKeys.addTrack,
                       label: SubtitleStrings.addTrack,
-                      icon: Icons.playlist_add_rounded,
+                      icon: DanaviewIcons.playlistAdd,
                       onPressed: canEdit ? onAddTrack : null,
                     ),
                     if (autoCaptions != null)
-                      DanaviewButton.secondary(label: SubtitleStrings.autoCaptions, icon: Icons.auto_awesome_rounded, onPressed: autoCaptions),
+                      DanaviewButton.secondary(label: SubtitleStrings.autoCaptions, icon: DanaviewIcons.ai, onPressed: autoCaptions),
                     if (importFile != null)
-                      DanaviewButton.secondary(label: SubtitleStrings.importFile, icon: Icons.file_download_outlined, onPressed: importFile),
+                      DanaviewButton.secondary(label: SubtitleStrings.importFile, icon: DanaviewIcons.import, onPressed: importFile),
                   ],
                 ),
               ],
@@ -1216,7 +1215,7 @@ class _CueEditorState extends ConsumerState<_CueEditor> {
                   DanaviewButton.secondary(
                     key: SubtitlesPanelKeys.split,
                     label: SubtitleStrings.split,
-                    icon: Icons.content_cut_rounded,
+                    icon: DanaviewIcons.split,
                     size: DanaviewButtonSize.sm,
                     tooltip: canSplit ? null : SubtitleStrings.splitNeedsPlayhead,
                     onPressed: canSplit ? _split : null,
@@ -1224,7 +1223,7 @@ class _CueEditorState extends ConsumerState<_CueEditor> {
                   DanaviewButton.secondary(
                     key: SubtitlesPanelKeys.merge,
                     label: SubtitleStrings.merge,
-                    icon: Icons.merge_rounded,
+                    icon: DanaviewIcons.merge,
                     size: DanaviewButtonSize.sm,
                     tooltip: widget.next == null ? SubtitleStrings.mergeNeedsNext : null,
                     onPressed: ready && widget.next != null ? _merge : null,
@@ -1232,14 +1231,14 @@ class _CueEditorState extends ConsumerState<_CueEditor> {
                   DanaviewButton.secondary(
                     key: SubtitlesPanelKeys.jump,
                     label: SubtitleStrings.jump,
-                    icon: Icons.first_page_rounded,
+                    icon: DanaviewIcons.jumpTo,
                     size: DanaviewButtonSize.sm,
                     onPressed: _jump,
                   ),
                   DanaviewButton.destructive(
                     key: SubtitlesPanelKeys.delete,
                     label: SubtitleStrings.delete,
-                    icon: Icons.delete_outline_rounded,
+                    icon: DanaviewIcons.delete,
                     size: DanaviewButtonSize.sm,
                     onPressed: ready ? _delete : null,
                   ),
@@ -1323,7 +1322,7 @@ class _CueEditorState extends ConsumerState<_CueEditor> {
               DanaviewButton.ghost(
                 key: SubtitlesPanelKeys.toPlayhead(edge),
                 label: SubtitleStrings.toPlayhead,
-                icon: Icons.vertical_align_center_rounded,
+                icon: DanaviewIcons.snap,
                 size: DanaviewButtonSize.sm,
                 semanticLabel: SubtitleStrings.toPlayheadSemantics(label.toLowerCase()),
                 onPressed: ready ? () => _setEdge(edge, _playhead) : null,
@@ -1750,9 +1749,9 @@ class _PositionSectionState extends ConsumerState<_PositionSection> with _TrackE
           value: placement,
           enabled: ready,
           options: const [
-            DanaviewOption<_Placement>(value: _Placement.bottom, label: SubtitleStrings.bottom, icon: Icons.vertical_align_bottom_rounded),
-            DanaviewOption<_Placement>(value: _Placement.top, label: SubtitleStrings.top, icon: Icons.vertical_align_top_rounded),
-            DanaviewOption<_Placement>(value: _Placement.custom, label: SubtitleStrings.custom, icon: Icons.height_rounded),
+            DanaviewOption<_Placement>(value: _Placement.bottom, label: SubtitleStrings.bottom, icon: DanaviewIcons.alignBottom),
+            DanaviewOption<_Placement>(value: _Placement.top, label: SubtitleStrings.top, icon: DanaviewIcons.alignTop),
+            DanaviewOption<_Placement>(value: _Placement.custom, label: SubtitleStrings.custom, icon: DanaviewIcons.height),
           ],
           onChanged: (p) {
             if (p == placement) return;

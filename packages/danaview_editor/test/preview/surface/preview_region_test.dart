@@ -5,7 +5,6 @@
 // under the finger), fullscreen enter/exit keeping the playback state, wakelock, surface loss and
 // resume, letterboxing, and no overflow on the surface matrix.
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -364,7 +363,7 @@ void main() {
       await tester.tapAt(const Offset(20, 400));
       await rig.settle();
       expect(rig.playhead.value, 1 * s);
-      expect(find.byIcon(Icons.fullscreen_exit_rounded), findsOneWidget);
+      expect(find.byIcon(DanaviewIcons.fullscreenExit), findsOneWidget);
       expectNoOverflow(tester);
       expectOwnerUiRules(tester);
     });

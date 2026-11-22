@@ -32,7 +32,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart' show Icons, Scaffold;
+import 'package:material_ui/material_ui.dart' show Scaffold;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart' show ProjectId, TimeUs;
@@ -456,20 +456,20 @@ class _EditorUnavailable extends StatelessWidget {
     final closeButton = Padding(
       padding: const EdgeInsets.symmetric(horizontal: EditorTopBar.sidePadding, vertical: DanaviewSpacing.xxs),
       child: DanaviewIconButton(
-        icon: Icons.close_rounded,
+        icon: DanaviewIcons.close,
         iconSize: 22,
         tooltip: EditorShellStrings.closeEditor,
         onPressed: () => unawaited(dispatcher.requestClose()),
       ),
     );
-    final icon = notFound ? Icons.folder_off_rounded : Icons.error_outline_rounded;
+    final icon = notFound ? DanaviewIcons.folderOff : DanaviewIcons.error;
     final iconColor = notFound ? DanaviewColors.textPrimary : DanaviewColors.errorLight;
     final title = notFound ? EditorShellStrings.unavailableTitle : (status.failureTitle ?? EditorShellStrings.failedTitle);
     final message = notFound ? EditorShellStrings.unavailableMessage : status.failureMessage;
     final action = goToProjects != null
         ? DanaviewButton.primary(
             label: EditorShellStrings.goToProjects,
-            icon: Icons.video_library_rounded,
+            icon: DanaviewIcons.videos,
             onPressed: () => unawaited(dispatcher.requestClose(exitWith: goToProjects)),
           )
         : DanaviewButton.secondary(

@@ -15,7 +15,7 @@
 
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart' show Icons, Theme;
+import 'package:material_ui/material_ui.dart' show Theme;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart' show ProjectId;
@@ -116,7 +116,7 @@ class _ExportSheetState extends ConsumerState<ExportSheet> {
       confirmLabel: ExportStrings.stopExport,
       cancelLabel: ExportStrings.keepExporting,
       destructive: true,
-      icon: Icons.stop_circle_outlined,
+      icon: DanaviewIcons.stop,
     );
     if (stop && mounted) unawaited(_controller.cancel());
   }
@@ -226,7 +226,7 @@ class _SheetHeader extends StatelessWidget {
             if (!busy)
               DanaviewIconButton(
                 key: const ValueKey('export-close'),
-                icon: Icons.close_rounded,
+                icon: DanaviewIcons.close,
                 size: 32,
                 iconSize: 18,
                 variant: DanaviewIconButtonVariant.filled,

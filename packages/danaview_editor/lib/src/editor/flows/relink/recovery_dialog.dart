@@ -12,7 +12,6 @@
 
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart' show ProjectId;
@@ -55,7 +54,7 @@ class EditorRecoveryDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final when = RelinkStrings.when(session.journalSavedAt, now);
     return DanaviewDialog(
-      icon: Icons.history_rounded,
+      icon: DanaviewIcons.history,
       title: RelinkStrings.recoveryTitle,
       message: RelinkStrings.recoveryMessage(session.projectName, when),
       content: Text(RelinkStrings.openLastSavedNote, style: DanaviewTextStyles.caption.copyWith(color: DanaviewColors.textSecondary, height: 1.35)),

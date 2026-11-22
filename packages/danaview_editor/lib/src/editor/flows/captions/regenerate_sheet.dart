@@ -22,7 +22,6 @@
 
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart';
@@ -477,7 +476,7 @@ class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
   Future<bool?> _confirmEdited(int count) => showDanaviewDialog<bool>(
         context,
         builder: (dialogContext) => DanaviewDialog(
-          icon: Icons.edit_note_rounded,
+          icon: DanaviewIcons.edit,
           title: RegenerateStrings.editedTitle(count),
           message: RegenerateStrings.editedMessage,
           actions: [
@@ -516,7 +515,7 @@ class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
     if (!mounted) return;
     switch (outcome) {
       case RegenerateApplied(:final cues, :final newTrack):
-        DanaviewToast.show(context, RegenerateStrings.done(cues, newTrack: newTrack), kind: DanaviewToastKind.success, icon: Icons.closed_caption_rounded);
+        DanaviewToast.show(context, RegenerateStrings.done(cues, newTrack: newTrack), kind: DanaviewToastKind.success, icon: DanaviewIcons.subtitles);
         _close();
       case RegenerateNeedsTranscription():
         _followup(_Followup(target: target, segmentation: settings, asNewTrack: asNewTrack, autoStart: true));
@@ -563,7 +562,7 @@ class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
           const SizedBox(height: DanaviewSpacing.md),
           _ModeTile(
             key: const ValueKey('regenerate-mode-resplit'),
-            icon: Icons.view_agenda_rounded,
+            icon: DanaviewIcons.split,
             title: RegenerateStrings.resplit,
             subtitle: RegenerateStrings.resplitHint,
             selected: resplit,
@@ -572,7 +571,7 @@ class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
           const SizedBox(height: DanaviewSpacing.xs),
           _ModeTile(
             key: const ValueKey('regenerate-mode-transcribe'),
-            icon: Icons.hearing_rounded,
+            icon: DanaviewIcons.listen,
             title: RegenerateStrings.transcribe,
             subtitle: RegenerateStrings.transcribeHint,
             selected: !resplit,
@@ -641,7 +640,7 @@ class _ModeTile extends StatelessWidget {
           toggled: selected,
           enabled: onTap != null,
           onTap: onTap,
-          trailing: selected ? const Icon(Icons.check_rounded, size: 20, color: DanaviewColors.primaryLight) : null,
+          trailing: selected ? const Icon(DanaviewIcons.check, size: 20, color: DanaviewColors.primaryLight) : null,
         ),
       );
 }

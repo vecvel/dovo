@@ -9,14 +9,13 @@
 
 import 'dart:io' show Platform;
 
-import 'package:material_ui/material_ui.dart' show Icons;
+import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewColors, DanaviewIcons, DanaviewSurface;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/app/editor_providers.dart';
 import 'package:danaview_editor/src/editor/flows/captions/regenerate_sheet.dart';
 import 'package:danaview_editor_core/model.dart';
 import 'package:danaview_transcription/danaview_transcription.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewColors, DanaviewSurface;
 
 import '../../support/support.dart';
 import 'regenerate_rig.dart';
@@ -222,11 +221,11 @@ void main() {
         final surface = find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(DanaviewSurface), matchRoot: true).first;
         expect(tester.widget<DanaviewSurface>(surface).borderColor, DanaviewColors.hairline, reason: key);
       }
-      expect(find.descendant(of: find.byKey(const ValueKey('regenerate-mode-resplit')), matching: find.byIcon(Icons.check_rounded)), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const ValueKey('regenerate-mode-resplit')), matching: find.byIcon(DanaviewIcons.check)), findsOneWidget);
       expectNeutralBorders(tester, of: find.byKey(const ValueKey('regenerate-sheet')));
       await tester.tap(find.byKey(const ValueKey('regenerate-mode-transcribe')));
       await rig.pumpSome(tester);
-      expect(find.descendant(of: find.byKey(const ValueKey('regenerate-mode-transcribe')), matching: find.byIcon(Icons.check_rounded)), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const ValueKey('regenerate-mode-transcribe')), matching: find.byIcon(DanaviewIcons.check)), findsOneWidget);
       expectNeutralBorders(tester, of: find.byKey(const ValueKey('regenerate-sheet')));
       await tester.pump(const Duration(seconds: 3));
     });

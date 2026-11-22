@@ -11,7 +11,7 @@
 // * Ladder step 4: the transport widget replaces the title (play/pause and compact time).
 // Width at 280: close 44 + undo 44 + redo 44 + export 44 + paddings 16 = 192, the title keeps 88.
 
-import 'package:material_ui/material_ui.dart' show Icons, Theme;
+import 'package:material_ui/material_ui.dart' show Theme;
 import 'package:flutter/widgets.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
@@ -108,21 +108,21 @@ class EditorTopBar extends StatelessWidget {
             child: Row(
               children: [
                 DanaviewIconButton(
-                  icon: compact ? Icons.close_rounded : Icons.arrow_back_ios_new_rounded,
+                  icon: compact ? DanaviewIcons.close : DanaviewIcons.back,
                   iconSize: compact ? 22 : 18,
                   tooltip: EditorShellStrings.closeEditor,
                   onPressed: onClose,
                 ),
                 Expanded(child: transport ?? _title(context)),
                 DanaviewIconButton(
-                  icon: Icons.undo_rounded,
+                  icon: DanaviewIcons.undo,
                   iconSize: 20,
                   tooltip: EditorShellStrings.undoTooltip(status.undoLabel, apple: apple),
                   onPressed: status.canUndo && !closing ? onUndo : null,
                   onLongPress: closing || !(status.canUndo || status.canRedo) ? null : onHistory,
                 ),
                 DanaviewIconButton(
-                  icon: Icons.redo_rounded,
+                  icon: DanaviewIcons.redo,
                   iconSize: 20,
                   tooltip: EditorShellStrings.redoTooltip(status.redoLabel, apple: apple),
                   onPressed: status.canRedo && !closing ? onRedo : null,
@@ -132,12 +132,12 @@ class EditorTopBar extends StatelessWidget {
                   DanaviewButton.primary(
                     label: EditorShellStrings.export,
                     size: DanaviewButtonSize.sm,
-                    icon: Icons.upload_rounded,
+                    icon: DanaviewIcons.export,
                     onPressed: closing ? null : onExport,
                   )
                 else
                   DanaviewIconButton(
-                    icon: Icons.upload_rounded,
+                    icon: DanaviewIcons.export,
                     variant: DanaviewIconButtonVariant.primary,
                     size: 36,
                     iconSize: 18,
@@ -205,7 +205,7 @@ class EditorTopBar extends StatelessWidget {
                 if (onTap != null && !failed)
                   const Padding(
                     padding: EdgeInsets.only(left: DanaviewSpacing.xxs),
-                    child: Icon(Icons.expand_more_rounded, size: 18, color: DanaviewColors.textSecondary),
+                    child: Icon(DanaviewIcons.chevronDown, size: 18, color: DanaviewColors.textSecondary),
                   ),
               ],
             ),

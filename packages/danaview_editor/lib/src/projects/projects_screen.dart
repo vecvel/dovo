@@ -14,7 +14,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart' show Icons, Scaffold;
+import 'package:material_ui/material_ui.dart' show Scaffold;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart' show ProjectId, TimeUs;
@@ -205,11 +205,11 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
       skipLoadingOnRefresh: false,
       loading: () => const Center(child: DanaviewSpinner(semanticLabel: ProjectsStrings.loading)),
       error: (_, __) => DanaviewEmptyState(
-        icon: Icons.error_outline_rounded,
+        icon: DanaviewIcons.error,
         iconColor: DanaviewColors.errorLight,
         title: ProjectsStrings.errorTitle,
         message: ProjectsStrings.errorMessage,
-        actions: [DanaviewButton.primary(label: ProjectsStrings.retry, icon: Icons.refresh_rounded, onPressed: _controller.refresh)],
+        actions: [DanaviewButton.primary(label: ProjectsStrings.retry, icon: DanaviewIcons.refresh, onPressed: _controller.refresh)],
       ),
       data: (_) => state.count == 0 && state.recoverable.isEmpty
           ? LayoutBuilder(
@@ -219,7 +219,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                   if (_newCard case final card?) card,
                   const DanaviewEmptyState(
                     key: ValueKey('projects-empty'),
-                    icon: Icons.movie_edit,
+                    icon: DanaviewIcons.project,
                     title: ProjectsStrings.emptyTitle,
                     message: ProjectsStrings.emptyMessage,
                   ),
@@ -283,7 +283,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                 sliver: SliverToBoxAdapter(
                   child: DanaviewInlineEmpty(
                     key: const ValueKey('projects-no-match'),
-                    icon: Icons.search_off_rounded,
+                    icon: DanaviewIcons.searchOff,
                     title: ProjectsStrings.noMatchTitle(state.query.trim()),
                     message: ProjectsStrings.noMatchMessage,
                   ),
@@ -346,7 +346,7 @@ class _Toolbar extends StatelessWidget {
       key: const ValueKey('projects-sort'),
       value: sort,
       label: ProjectsStrings.sortLabel,
-      icon: Icons.sort_rounded,
+      icon: DanaviewIcons.sort,
       // Beside the search field the trigger takes the field's height.
       field: searchable,
       maxWidth: 220,
@@ -379,7 +379,7 @@ class _Toolbar extends StatelessWidget {
                 ],
                 builder: (context, open, isOpen) => DanaviewIconButton(
                   key: const ValueKey('projects-sort'),
-                  icon: Icons.sort_rounded,
+                  icon: DanaviewIcons.sort,
                   size: DanaviewSpacing.controlHeight,
                   variant: DanaviewIconButtonVariant.filled,
                   selected: isOpen,
@@ -453,7 +453,7 @@ class _Footer extends StatelessWidget {
                         child: DanaviewButton.ghost(
                         key: const ValueKey('projects-manage-storage'),
                         label: ProjectsStrings.manageStorage,
-                        trailingIcon: Icons.chevron_right_rounded,
+                        trailingIcon: DanaviewIcons.chevronRight,
                         size: DanaviewButtonSize.sm,
                           onPressed: open,
                         ),
@@ -503,7 +503,7 @@ class _UndoBar extends StatelessWidget {
                     padding: const EdgeInsets.fromLTRB(DanaviewSpacing.md, DanaviewSpacing.xs, DanaviewSpacing.xs, DanaviewSpacing.xs),
                     child: Row(
                       children: [
-                        const Icon(Icons.delete_outline_rounded, size: 20, color: DanaviewColors.textSecondary),
+                        const Icon(DanaviewIcons.delete, size: 20, color: DanaviewColors.textSecondary),
                         const SizedBox(width: DanaviewSpacing.sm),
                         Expanded(
                           child: Text(text, maxLines: 2, overflow: TextOverflow.ellipsis, style: DanaviewTextStyles.body),
@@ -512,7 +512,7 @@ class _UndoBar extends StatelessWidget {
                         DanaviewButton.tonal(
                           key: const ValueKey('projects-undo'),
                           label: ProjectsStrings.undo,
-                          icon: Icons.undo_rounded,
+                          icon: DanaviewIcons.undo,
                           size: DanaviewButtonSize.sm,
                           onPressed: onUndo,
                         ),
@@ -539,13 +539,13 @@ class _UnsupportedState extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DanaviewEmptyState(
         key: const ValueKey('projects-unsupported'),
-        icon: Icons.movie_edit,
+        icon: DanaviewIcons.project,
         iconColor: DanaviewColors.warning,
         title: ProjectsStrings.unsupportedTitle,
         message: ProjectsStrings.unsupportedMessage(reason),
         actions: [
           if (onBack case final back?)
-            DanaviewButton.secondary(label: ProjectsStrings.back, icon: Icons.arrow_back_rounded, onPressed: back),
+            DanaviewButton.secondary(label: ProjectsStrings.back, icon: DanaviewIcons.back, onPressed: back),
         ],
       );
 }
