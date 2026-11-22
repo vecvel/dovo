@@ -17,7 +17,7 @@ import 'package:danaview_editor_core/render_cache.dart';
 import 'package:danaview_editor_engine_api/danaview_editor_engine_api.dart';
 import 'package:danaview_editor_engine_api/testing.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
-import 'package:flutter/material.dart' show Scaffold;
+import 'package:material_ui/material_ui.dart' show Scaffold;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 

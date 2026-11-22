@@ -14,7 +14,7 @@ import 'dart:io' show File;
 import 'dart:math' as math;
 
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../thumbs/library_thumbnail.dart';
 import '../thumbs/thumb_key.dart';

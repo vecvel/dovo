@@ -14,7 +14,7 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -42,6 +42,7 @@ import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import 'package:danaview_whisper/danaview_whisper.dart';
 
 import 'library_test_utils.dart';
+import 'tooltip_finder.dart';
 
 const _roots = StoreRoots(support: '/fake/support', cache: '/fake/cache', documents: '/fake/documents');
 const _videoPath = '/fake/documents/holiday.mp4';
@@ -510,7 +511,7 @@ void main() {
         expect(app.location, '/settings/licenses');
         expect(find.byType(DanaviewLicensesScreen), findsOneWidget);
         expect(find.byType(DanaviewHomeScreen), findsNothing);
-        await tester.tap(find.byTooltip('Back'));
+        await tester.tap(find.tooltip('Back'));
         await pumpFrames(tester, count: 10);
         expect(find.byType(DanaviewLicensesScreen), findsNothing);
         expect(tester.takeException(), isNull);
@@ -535,7 +536,7 @@ void main() {
         final screen = tester.widget<DanaviewPlayerScreen>(find.byType(DanaviewPlayerScreen));
         expect(screen.onEditVideo, isNull);
         expect(find.byKey(_editKey), findsNothing);
-        expect(find.byTooltip('Edit video (E)'), findsNothing);
+        expect(find.tooltip('Edit video (E)'), findsNothing);
 
         // E does nothing.
         await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
@@ -544,7 +545,7 @@ void main() {
         expect(find.byType(EditorScreen), findsNothing);
 
         // The Playback sheet has no Edit row.
-        final more = find.byTooltip('Playback');
+        final more = find.tooltip('Playback');
         if (more.evaluate().isNotEmpty) {
           await tester.tap(more.first);
           await pumpFrames(tester);

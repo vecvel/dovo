@@ -9,7 +9,7 @@
 //   media, `work/`, the speech tree or Documents. Clearing is blocked while a project is open or a
 //   job runs.
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/app/strings/settings_strings.dart';

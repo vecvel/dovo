@@ -7,7 +7,7 @@
 // transfer (HOM plan §8.1). The app root hands [buildLibraryStorageSettingsSection] to
 // `SettingsSections.libraryStorage` with DANAVIEW_FILES_HOME on.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 

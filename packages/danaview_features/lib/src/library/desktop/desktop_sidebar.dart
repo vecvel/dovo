@@ -8,7 +8,7 @@
 // `desktopPhotosControllerProvider`. Danaview kit components only (ARCH §1.4, rule 31).
 
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

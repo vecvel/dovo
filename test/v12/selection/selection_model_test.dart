@@ -10,7 +10,7 @@
 import 'package:danaview_features/src/library/home/home_callbacks.dart';
 import 'package:danaview_features/src/library/selection/selection_bar.dart';
 import 'package:danaview_library/danaview_library.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'selection_fixtures.dart';

@@ -3,7 +3,7 @@
 
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_data/danaview_data.dart';
@@ -13,6 +13,7 @@ import 'package:danaview_features/danaview_features.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import 'library_test_utils.dart';
+import 'tooltip_finder.dart';
 
 const _longPlaylist = 'Weekend Anime Marathon With An Absurdly Long Playlist Name That Never Ends';
 
@@ -52,7 +53,7 @@ Finder _glyphIn(String text, DanaviewGlyphKind kind, {Type within = DanaviewPres
 Future<void> _tapQuickAction(WidgetTester tester, String label) async {
   final button = find.descendant(of: find.byKey(const ValueKey('home-empty-state')), matching: find.text(label));
   if (button.evaluate().isEmpty) {
-    await tester.tap(find.byTooltip(HomeChromeLabels.import));
+    await tester.tap(find.tooltip(HomeChromeLabels.import));
     await pumpFrames(tester);
     await tester.tap(find.text(label).last);
   } else {
@@ -100,7 +101,7 @@ void main() {
         await pumpFrames(tester);
         expect(tester.takeException(), isNull);
         // Open file is a row of the top bar's Import menu once the Home has content.
-        expect(find.byTooltip(HomeChromeLabels.import), findsOneWidget);
+        expect(find.tooltip(HomeChromeLabels.import), findsOneWidget);
         expect(find.text('Continue watching'), findsOneWidget);
 
         await _tapShowAll(tester);
@@ -197,7 +198,7 @@ void main() {
         textScale: 1.35,
       ));
       await pumpFrames(tester);
-      await tester.tap(find.byTooltip('More').first);
+      await tester.tap(find.tooltip('More').first);
       await pumpFrames(tester);
       expect(find.text('Add to playlist…'), findsOneWidget);
       await tester.tap(find.text('Remove from history'));
@@ -338,7 +339,7 @@ void main() {
         DanaviewHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
       ));
       await pumpFrames(tester);
-      await tester.tap(find.byTooltip('More'));
+      await tester.tap(find.tooltip('More'));
       await pumpFrames(tester);
       await tester.tap(find.text('Delete'));
       await pumpFrames(tester);
@@ -365,7 +366,7 @@ void main() {
       final first = env.library.getRecentlyPlayed().first;
 
       Future<void> addFirstTo(String playlist) async {
-        await tester.tap(find.byTooltip('More').first);
+        await tester.tap(find.tooltip('More').first);
         await pumpFrames(tester);
         await tester.tap(find.text('Add to playlist…'));
         await pumpFrames(tester);
@@ -439,7 +440,7 @@ void main() {
       );
       // The empty Home hides the empty Folders section; Add folder is a row of the Import menu.
       expect(find.text('No folders yet'), findsNothing);
-      await tester.tap(find.byTooltip(HomeChromeLabels.import));
+      await tester.tap(find.tooltip(HomeChromeLabels.import));
       await pumpFrames(tester);
       expect(_glyphIn('Add folder', DanaviewGlyphKind.folderAdd), findsOneWidget);
       expect(_glyphIn('Open folder', DanaviewGlyphKind.folderOpen), findsWidgets);
@@ -459,7 +460,7 @@ void main() {
       await pumpFrames(tester);
       final more = find.descendant(
         of: find.ancestor(of: find.text(tree.path), matching: find.byType(DanaviewPressable)).first,
-        matching: find.byTooltip('More'),
+        matching: find.tooltip('More'),
       );
       await tester.scrollUntilVisible(more, 300, scrollable: find.byType(Scrollable).first);
       await tester.tap(more);
@@ -694,13 +695,13 @@ void main() {
       ));
       await pumpFrames(tester);
 
-      await tester.tap(find.byTooltip('More').first);
+      await tester.tap(find.tooltip('More').first);
       await pumpFrames(tester);
       await tester.tap(find.text('Remove from playlist'));
       await pumpFrames(tester);
       expect(env.library.getPlaylist('Mix'), hasLength(3));
 
-      await tester.tap(find.byTooltip('Playlist options'));
+      await tester.tap(find.tooltip('Playlist options'));
       await pumpFrames(tester);
       await tester.tap(find.text('Rename'));
       await pumpFrames(tester);
@@ -711,7 +712,7 @@ void main() {
       expect(env.library.getPlaylist('Late Night'), hasLength(3));
       expect(find.text('Late Night'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Playlist options'));
+      await tester.tap(find.tooltip('Playlist options'));
       await pumpFrames(tester);
       await tester.tap(find.text('Delete playlist'));
       await pumpFrames(tester);
@@ -768,18 +769,18 @@ void main() {
       await pumpFrames(tester);
 
       expect(find.text('Now playing'), findsOneWidget);
-      expect(find.byTooltip('Clear'), findsOneWidget);
+      expect(find.tooltip('Clear'), findsOneWidget);
 
       // Simulate player error
       engine.emitMockError(const UnsupportedFormat('stream.m3u8', details: 'Unrecognized'));
       await pumpFrames(tester);
 
       expect(find.text("Couldn't play"), findsOneWidget);
-      expect(find.byTooltip('Retry'), findsOneWidget);
+      expect(find.tooltip('Retry'), findsOneWidget);
       expect(find.byIcon(Icons.error_outline_rounded), findsWidgets);
 
       // Tap Clear to dismiss
-      await tester.tap(find.byTooltip('Clear'));
+      await tester.tap(find.tooltip('Clear'));
       await pumpFrames(tester);
 
       expect(find.text("Couldn't play"), findsNothing);

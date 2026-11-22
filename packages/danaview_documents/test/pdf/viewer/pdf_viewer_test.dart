@@ -19,6 +19,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../card/doc_harness.dart';
 import '../../row_heights.dart';
 import 'pdf_fakes.dart';
+import '../../tooltip_finder.dart';
 
 const _file = ViewerFile(path: '/tmp/doc.pdf', displayName: 'Quarterly report.pdf', kind: FileKind.document, docKind: DocumentKind.pdf);
 
@@ -69,7 +70,7 @@ void main() {
     // TOKEN-1, TOKEN-10, TOKEN-11, TOKEN-12.
     expect(find.text('1 of 4 matches'), findsOneWidget);
     expectEqualRowHeights(
-        tester, [find.byType(DanaviewSearchField), find.byTooltip('Previous match'), find.byTooltip('Next match')],
+        tester, [find.byType(DanaviewSearchField), find.tooltip('Previous match'), find.tooltip('Next match')],
         height: DanaviewSpacing.controlHeight);
     expect(find.text('Page 1'), findsOneWidget);
     expect(find.text('Page 12'), findsOneWidget);

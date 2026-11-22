@@ -5,7 +5,7 @@
 // stored values, the Auto captions slot (UX-38) appears only with DANAVIEW_AUTO_CAPTIONS, and the
 // screen has no overflow and follows the owner UI rules on the surface matrix.
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';

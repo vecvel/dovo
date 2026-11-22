@@ -22,6 +22,7 @@ import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import '../../support/support.dart';
 import 'color_rig.dart';
+import '../../support/tooltip_finder.dart';
 
 Finder row(String label) => find.widgetWithText(InspectorSliderRow, label);
 
@@ -379,7 +380,7 @@ void main() {
   group('header: reset and keyframe-all', () {
     testWidgets('reset asks first only when keyframes would go', (tester) async {
       final rig = await pumpAdjust(tester, project: withVisuals({ColorIds.a: const VisualProps(adjust: ColorAdjust(exposure: 0.3))}));
-      await tester.tap(find.byTooltip(InspectorStrings.reset));
+      await tester.tap(find.tooltip(InspectorStrings.reset));
       await tester.pump();
       expect(find.text(InspectorStrings.resetTitle('Adjust')), findsNothing);
       expect(rig.visual(ColorIds.a).adjust, ColorAdjust.neutral);
@@ -390,13 +391,13 @@ void main() {
         tester,
         project: withVisuals({ColorIds.a: const VisualProps(adjust: ColorAdjust(exposure: 0.3))}, keysOfA: keysAt({'adjust.exposure': [0, 30]}, v: 0.3)),
       );
-      await tester.tap(find.byTooltip(InspectorStrings.reset));
+      await tester.tap(find.tooltip(InspectorStrings.reset));
       await tester.pumpAndSettle();
       expect(find.text(InspectorStrings.resetTitle('Adjust')), findsOneWidget);
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       expect(rig.entries, 0);
-      await tester.tap(find.byTooltip(InspectorStrings.reset));
+      await tester.tap(find.tooltip(InspectorStrings.reset));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(DanaviewButton, InspectorStrings.reset));
       await tester.pumpAndSettle();

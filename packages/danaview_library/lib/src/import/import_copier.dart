@@ -278,7 +278,7 @@ final class _IsolateCopyRun implements ImportCopyRun {
       }
     });
     Isolate.spawn(_copyMain, (run._port.sendPort, args), onExit: run._port.sendPort, onError: run._port.sendPort, debugName: 'library-import-copy')
-        .then((isolate) => run._isolate = isolate, onError: (Object _) => run._fail(const ImportException(ImportFailure.ioError, 'copy worker did not start')));
+        .then<void>((isolate) => run._isolate = isolate, onError: (Object _) => run._fail(const ImportException(ImportFailure.ioError, 'copy worker did not start')));
     return run;
   }
 

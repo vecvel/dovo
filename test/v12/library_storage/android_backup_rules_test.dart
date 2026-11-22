@@ -81,7 +81,7 @@ void main() {
     // The store lives in the app support folder, which is filesDir on Android.
     final folder = SignatureStore.signaturesPathIn('/data/user/0/app/files').replaceAll(r'\', '/');
     expect(folder, '/data/user/0/app/files/signatures');
-    final rule = ('exclude', SignatureStore.folderName);
+    const rule = ('exclude', SignatureStore.folderName);
     final extraction = _read('res/xml/danaview_data_extraction_rules.xml');
     expect(_fileRules(_section(extraction, 'cloud-backup')), contains(rule));
     expect(_fileRules(_section(extraction, 'device-transfer')), contains(rule));

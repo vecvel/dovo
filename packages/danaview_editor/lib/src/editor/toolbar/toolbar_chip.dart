@@ -4,7 +4,7 @@
 // `Icons.close_rounded` that clears the selection (or closes a tool tab such as Audio). Its
 // semantics hint says what a tap does.
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 

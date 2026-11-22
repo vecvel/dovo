@@ -14,12 +14,13 @@ import 'package:danaview_domain/danaview_domain.dart';
 import 'package:danaview_features/danaview_features.dart' show HomeMediaCard;
 import 'package:danaview_features/src/library/library_widgets.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
-import 'package:flutter/material.dart' hide RepeatMode;
+import 'package:material_ui/material_ui.dart' hide RepeatMode;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../library_test_utils.dart';
 import '../../home_shell/home_shell_support.dart' show homeShellSurfaces;
 import 'playlists_support.dart';
+import '../../../tooltip_finder.dart';
 
 Future<void> _enterName(WidgetTester tester, String name, String confirm) async {
   await tester.enterText(find.byType(EditableText), name);
@@ -195,7 +196,7 @@ void main() {
           // the top bar's Import (+) menu.
           expect(inHost(host, find.text('No playlists yet')), findsNothing);
           expect(inHost(host, find.text('Playlists')), findsNothing);
-          await tester.tap(find.byTooltip('Import'));
+          await tester.tap(find.tooltip('Import'));
           await pumpFrames(tester);
           await tester.tap(find.text('New playlist').last);
         }
@@ -273,7 +274,7 @@ void main() {
           host,
           find.descendant(
             of: find.ancestor(of: find.text('Day 1 - Leaving Town.mp4'), matching: find.byType(HomeMediaCard)).first,
-            matching: find.byTooltip('More'),
+            matching: find.tooltip('More'),
           ),
         );
         await tester.ensureVisible(menu);
@@ -347,7 +348,7 @@ void main() {
         expect(queueOf(tester).items.toSet(), trip.toSet());
         expect(queueOf(tester).unShuffledItems, trip);
 
-        await tester.tap(find.byTooltip('More').at(2));
+        await tester.tap(find.tooltip('More').at(2));
         await pumpFrames(tester);
         await tester.tap(find.text('Play from here'));
         await pumpFrames(tester);
@@ -395,14 +396,14 @@ void main() {
       testWidgets('P-4: Remove from playlist, rename and delete from the options menu', (tester) async {
         final calls = PlaylistCalls();
         final env = await pumpPlaylistScreen(tester, filesHome: on, tree: tree, calls: calls);
-        await tester.tap(find.byTooltip('More').at(1));
+        await tester.tap(find.tooltip('More').at(1));
         await pumpFrames(tester);
         await tester.tap(find.text('Remove from playlist'));
         await pumpFrames(tester);
         expect(env.library.getPlaylist('Road Trip'), [trip[0], trip[2], trip[3]]);
         expect(find.text('Playlist · 3 videos'), findsOneWidget);
 
-        await tester.tap(find.byTooltip('Playlist options'));
+        await tester.tap(find.tooltip('Playlist options'));
         await pumpFrames(tester);
         await tester.tap(find.text('Rename'));
         await pumpFrames(tester);
@@ -411,7 +412,7 @@ void main() {
         expect(find.text('Coast'), findsOneWidget);
         expect(env.library.getPlaylist('Coast'), [trip[0], trip[2], trip[3]]);
 
-        await tester.tap(find.byTooltip('Playlist options'));
+        await tester.tap(find.tooltip('Playlist options'));
         await pumpFrames(tester);
         await tester.tap(find.text('Delete playlist'));
         await pumpFrames(tester);
@@ -457,7 +458,7 @@ void main() {
           await pumpFrames(tester, count: 2);
         }
 
-        await tester.tap(find.byTooltip('More').at(2));
+        await tester.tap(find.tooltip('More').at(2));
         await pumpFrames(tester);
         await tester.tap(find.text('Play from here'));
         await pumpFrames(tester);

@@ -8,18 +8,16 @@
 # overflow matrix, AI eval). Nothing here is a required check. The required gate is
 # danaview-ci.yml (job `gate`).
 #
-# Runs at 02:30 UTC, on manual dispatch (`gh workflow run danaview-device.yml --ref <branch>`, once
-# this file is on main) and from danaview-ci.yml's dispatch input `device_lane` (any branch, also
-# before this file reaches main). A failed scheduled run opens or updates the one open issue
-# labelled `ci-nightly`; the next green scheduled run closes it.
+# Runs only when started by hand (owner, 2026-11-10: no scheduled runs): manual dispatch
+# (`gh workflow run danaview-device.yml --ref <branch>`) or danaview-ci.yml's dispatch input
+# `device_lane` (any branch). With `report_issue` on, a failed run opens or updates the one open
+# issue labelled `ci-nightly`, and a later green run closes it.
 #
 # DV_PERF_STRICT is deliberately unset everywhere: the strict run is a real device's
 # (docs/v1.2/BUILD_STATE.md).
 name: Danaview device lane
 
 on:
-  schedule:
-    - cron: '30 2 * * *'
   workflow_dispatch:
     inputs:
       android_emulator:
@@ -35,7 +33,7 @@ on:
         type: boolean
         default: true
       report_issue:
-        description: 'Open, update or close the ci-nightly issue (scheduled runs always do)'
+        description: 'Open, update or close the ci-nightly issue'
         type: boolean
         default: false
   workflow_call:
@@ -62,14 +60,14 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  FLUTTER_VERSION: '3.44.2'
+  FLUTTER_VERSION: '3.50.0'
   XCODE_VERSION: '26.6'
   JAVA_VERSION: '17'
 
 jobs:
   android-emulator:
     name: android-emulator (API 35 x86_64)
-    if: github.event_name == 'schedule' || inputs.android_emulator
+    if: inputs.android_emulator
     runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
@@ -170,7 +168,7 @@ jobs:
 
   ios-soak:
     name: ios-soak (RunnerTests soak and perf-heavy classes)
-    if: github.event_name == 'schedule' || inputs.ios
+    if: inputs.ios
     # The classes of scripts/ci/editor/ios_device_lane_classes.txt only (the gate skips them).
     runs-on: macos-26
     timeout-minutes: 90
@@ -208,7 +206,7 @@ jobs:
 
   ios-device:
     name: ios-device (device build, D-41, integration_test suites)
-    if: github.event_name == 'schedule' || inputs.ios
+    if: inputs.ios
     # The release device build of the engine example host and check_ios_min_os.sh on it (D-41), then
     # every integration_test suite on the simulator; RunnerTests run in the gate and in ios-soak.
     runs-on: macos-26
@@ -248,7 +246,7 @@ jobs:
 
   nightly:
     name: nightly
-    if: github.event_name == 'schedule' || inputs.nightly
+    if: inputs.nightly
     runs-on: ubuntu-latest
     timeout-minutes: 240
     env:
@@ -292,7 +290,7 @@ jobs:
   report:
     name: report (ci-nightly issue)
     needs: [android-emulator, ios-soak, ios-device, nightly]
-    if: always() && (github.event_name == 'schedule' || inputs.report_issue)
+    if: always() && (inputs.report_issue)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -319,7 +317,7 @@ jobs:
             exit 0
           fi
           # shellcheck disable=SC2016 # the backticks are literal Markdown, not a command substitution
-          body="$(printf 'Device lane run %s on `%s` @ %s failed:\n\n%s\n\nThe device lane does not block merges (docs/v1.2/CI_LANES.md). This issue closes itself after the next green scheduled run.\n' "$RUN_URL" "$REF" "${SHA:0:8}" "$failed")"
+          body="$(printf 'Device lane run %s on `%s` @ %s failed:\n\n%s\n\nThe device lane does not block merges (docs/v1.2/CI_LANES.md). This issue closes itself after the next green device-lane run with report_issue on.\n' "$RUN_URL" "$REF" "${SHA:0:8}" "$failed")"
           if [ -n "$issue" ]; then
             gh issue comment "$issue" --body "$body"
           else

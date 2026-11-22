@@ -10,7 +10,7 @@
 // The neutral panes for tabs whose bodies have not been supplied yet live here too.
 
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../library_widgets.dart';
 import 'home_tabs.dart';

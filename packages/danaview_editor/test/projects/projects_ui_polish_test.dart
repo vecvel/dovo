@@ -5,7 +5,7 @@
 // equal-height cards with "Show all (N)" past four, and the search field takes all the width but
 // the Sort control right next to it (an icon button below 480 px). Plus the surface matrix.
 
-import 'package:flutter/material.dart' show Scaffold;
+import 'package:material_ui/material_ui.dart' show Scaffold;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/danaview_editor.dart';

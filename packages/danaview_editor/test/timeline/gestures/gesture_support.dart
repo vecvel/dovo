@@ -4,7 +4,7 @@
 // FakeEditorEngine) opened on a small project, a TimelineView filling the screen, and helpers that
 // turn (time, lane) into global positions through the canvas geometry.
 
-import 'package:flutter/material.dart' show MaterialApp;
+import 'package:material_ui/material_ui.dart' show MaterialApp;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

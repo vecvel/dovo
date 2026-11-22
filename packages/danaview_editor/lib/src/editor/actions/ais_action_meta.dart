@@ -19,7 +19,7 @@
 // AIS-19 [splitCueAtCursorCombo], AIS-34 [askAiCombo], the latter only when
 // `EditorFlags.aiStudioEnabled`) and adds it to UX-15's shortcut table test.
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 
 import '../contracts/contracts.dart';

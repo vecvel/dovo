@@ -5,7 +5,7 @@
 // `RegionFrame`, which resolves the EditorLayoutSpec for the test surface and places one widget in
 // one region rect (so the toolbar and inspector are tested without the other regions).
 
-import 'package:flutter/material.dart' show Theme;
+import 'package:material_ui/material_ui.dart' show Theme;
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

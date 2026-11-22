@@ -36,12 +36,13 @@ import 'package:danaview_library/danaview_library.dart';
 import 'package:danaview_pdf/danaview_pdf.dart' show PdfDocuments, PdfProbe;
 import 'package:danaview_platform/danaview_platform.dart' show IncomingMediaBridge;
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../library_test_utils.dart';
 import '../filters/filters_support.dart';
+import '../../tooltip_finder.dart';
 
 const ValueKey<String> _fakePdf = ValueKey('s3-fake-pdf-viewer');
 
@@ -518,7 +519,7 @@ void main() {
       final app = await _pumpApp(tester);
       await app.tab(HomeTab.documents);
       final row = find.byKey(ValueKey('library-entry-${app.entries['Notes.docx']!.id.value}'));
-      await tester.tap(find.descendant(of: row, matching: find.byTooltip('More')));
+      await tester.tap(find.descendant(of: row, matching: find.tooltip('More')));
       await pumpFrames(tester, count: 6);
       expect(find.text('Open'), findsOneWidget);
       await tester.tap(find.text('More actions…'));

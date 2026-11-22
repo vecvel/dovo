@@ -6,7 +6,7 @@
 // no overflow at 280 px and 1.35x, and PlayerController.suspendForEditor / resumeAfterEditor in
 // both handoff modes.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +16,7 @@ import 'package:danaview_domain/danaview_domain.dart';
 import 'package:danaview_engine/danaview_engine.dart';
 import 'package:danaview_features/danaview_features.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import '../tooltip_finder.dart';
 
 const _local = MediaRef(id: '/videos/holiday.mp4', title: 'Holiday at the lake', pathOrUri: '/videos/holiday.mp4');
 const _remote = MediaRef(
@@ -139,8 +140,8 @@ void main() {
       expect(button.tooltip, 'Edit video (E)');
       expect(button.semanticLabel, 'Edit this video');
       final edit = tester.getRect(find.byKey(_editKey));
-      final lock = tester.getRect(find.byTooltip('Lock controls'));
-      final info = tester.getRect(find.byTooltip('Stats for nerds (I)'));
+      final lock = tester.getRect(find.tooltip('Lock controls'));
+      final info = tester.getRect(find.tooltip('Stats for nerds (I)'));
       expect(edit.right, lessThanOrEqualTo(lock.left));
       expect(lock.right, lessThanOrEqualTo(info.left));
       expect(edit.center.dy, closeTo(lock.center.dy, 0.01));
@@ -191,7 +192,7 @@ void main() {
 
     testWidgets('locked controls hide Edit and ignore E; unlocking brings it back', (tester) async {
       final player = await _pump(tester);
-      await tester.tap(find.byTooltip('Lock controls'));
+      await tester.tap(find.tooltip('Lock controls'));
       await _settle(tester);
       expect(find.byKey(_editKey), findsNothing);
       expect(find.byIcon(Icons.movie_edit), findsNothing);

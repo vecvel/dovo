@@ -7,7 +7,7 @@
 
 import 'dart:ui' show Tristate;
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/app/strings/track_strings.dart';
@@ -20,6 +20,7 @@ import 'package:danaview_editor_core/ops.dart' show SetTrackFlags;
 
 import '../../support/support.dart';
 import 'track_test_support.dart';
+import '../../support/tooltip_finder.dart';
 
 /// Pumps [TrackHeaders] over [project] in a [width] x [height] box.
 Future<({RecordingSink sink, TimelineViewportController viewport, List<LaneModel> opened, TimelineSnapshot snapshot})> pumpHeaders(
@@ -188,8 +189,8 @@ void main() {
     testWidgets('toggles are tooltips of their current state', (tester) async {
       await pumpHeaders(tester, withTrack(project, 'tr_music', (t) => t.copyWith(muted: true)), width: 220, touch: true);
       // The tooltip text is the action the next tap performs.
-      expect(find.byTooltip(TrackStrings.muteTooltip(true)), findsOneWidget);
-      expect(find.byTooltip(TrackStrings.lockTooltip(false)), findsWidgets);
+      expect(find.tooltip(TrackStrings.muteTooltip(true)), findsOneWidget);
+      expect(find.tooltip(TrackStrings.lockTooltip(false)), findsWidgets);
     });
 
     testWidgets('a header is one labelled button naming the track, its kind and its flags', (tester) async {

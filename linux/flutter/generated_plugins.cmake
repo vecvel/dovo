@@ -6,10 +6,10 @@ list(APPEND FLUTTER_PLUGIN_LIST
   desktop_drop
   file_selector_linux
   media_kit_libs_linux
-  media_kit_video
   screen_retriever
   sqlite3_flutter_libs
   volume_controller
+  media_kit_video
   window_manager
 )
 

@@ -9,7 +9,7 @@
 // Opened by the `showShortcuts` action (⌘/ or ?), the Project sheet's "Keyboard shortcuts" row
 // and the more-menu of the transport bar: `ShortcutsSheet.show(context)`.
 
-import 'package:flutter/material.dart' show Theme;
+import 'package:material_ui/material_ui.dart' show Theme;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart' show ProjectId;

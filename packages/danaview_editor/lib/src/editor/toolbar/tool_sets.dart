@@ -18,7 +18,7 @@
 //   (Audio: Add music, Record voiceover, Extract audio).
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart' show IconData;
 import 'package:danaview_editor_core/model.dart';
 

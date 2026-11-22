@@ -61,6 +61,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../editor/support/e2e.dart';
+import '../../../test/tooltip_finder.dart';
 
 const String _mediaDir = String.fromEnvironment('DV_S2_MEDIA');
 const bool _realPhotos = bool.fromEnvironment('DV_S2_REAL_PHOTOS');
@@ -242,7 +243,7 @@ Future<void> _tab(WidgetTester tester, HomeTab tab) async {
 Future<void> _closeHomeScreen(WidgetTester tester) async {
   final screen = find.byType(HomeDestinationScreen);
   if (screen.evaluate().isEmpty) return;
-  await E2eApp.tap(tester, find.descendant(of: screen, matching: find.byTooltip('Back')).first, what: 'Back');
+  await E2eApp.tap(tester, find.descendant(of: screen, matching: find.tooltip('Back')).first, what: 'Back');
   await tester.pump(const Duration(milliseconds: 500));
 }
 
@@ -291,7 +292,7 @@ Future<void> _prompt(WidgetTester tester, String text, String confirm) async {
 
 /// Opens the More menu of [row] and picks [item].
 Future<void> _menu(WidgetTester tester, Finder row, String item) async {
-  await E2eApp.tap(tester, find.descendant(of: row, matching: find.byTooltip('More')).hitTestable(), what: 'More of $row');
+  await E2eApp.tap(tester, find.descendant(of: row, matching: find.tooltip('More')).hitTestable(), what: 'More of $row');
   await E2eApp.tap(tester, find.text(item).hitTestable().last, what: 'menu $item');
 }
 

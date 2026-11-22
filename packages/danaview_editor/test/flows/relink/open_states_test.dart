@@ -5,7 +5,7 @@
 // blocked (the editor's message), a damaged project that opened from its last good copy (banner),
 // and a repaired project.
 
-import 'package:flutter/material.dart' show Scaffold;
+import 'package:material_ui/material_ui.dart' show Scaffold;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/app/editor_messages.dart';

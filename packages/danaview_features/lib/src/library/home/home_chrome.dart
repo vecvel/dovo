@@ -7,7 +7,7 @@
 import 'dart:math' as math;
 
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Whether the Home at [width] is a phone layout: the top bar keeps only Import, and the editor
 /// and settings move to the bottom tab bar (§10.5).

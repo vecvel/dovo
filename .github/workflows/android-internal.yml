@@ -24,7 +24,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  FLUTTER_VERSION: '3.44.2'
+  FLUTTER_VERSION: '3.50.0'
   JAVA_VERSION: '17'
   # Feature flags passed as --dart-define=<NAME>=<value> to every build below. Only FINISHED
   # features are 'true'; flip a flag here when its slice passes its gates (QA/device checks).

@@ -4,7 +4,7 @@
 // mapping, dock in compactPortrait and side pane elsewhere, re-targeting on selection change,
 // header back/done/reset/keyframe-all, and the surface matrix.
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/editor/contracts/contracts.dart';
@@ -36,6 +36,7 @@ import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import '../support/support.dart';
 import 'inspector_rig.dart';
+import '../support/tooltip_finder.dart';
 
 const ItemId _i = ItemId('it_x');
 
@@ -197,13 +198,13 @@ void main() {
       await rig.select(rig.items.textA);
       rig.editor.setTool(ToolId.text);
       await _open(rig, TextInspector(rig.items.textA));
-      await tester.tap(find.byTooltip(InspectorStrings.back));
+      await tester.tap(find.tooltip(InspectorStrings.back));
       await tester.pump();
       expect(rig.state.inspector, isNull);
       expect(rig.state.selection.primary, rig.items.textA);
       expect(rig.state.tool, ToolId.text);
       await _open(rig, TextInspector(rig.items.textA));
-      await tester.tap(find.byTooltip(InspectorStrings.done));
+      await tester.tap(find.tooltip(InspectorStrings.done));
       await tester.pump();
       expect(rig.state.inspector, isNull);
       expect(rig.state.tool, isNull);
@@ -240,9 +241,9 @@ void main() {
         ),
       ));
       await tester.pump();
-      expect(find.byTooltip(InspectorStrings.reset), findsOneWidget);
+      expect(find.tooltip(InspectorStrings.reset), findsOneWidget);
       expect(find.byIcon(Icons.diamond_outlined), findsOneWidget);
-      await tester.tap(find.byTooltip(InspectorStrings.reset));
+      await tester.tap(find.tooltip(InspectorStrings.reset));
       await tester.pumpAndSettle();
       expect(resets, 1);
       await tester.tap(find.byIcon(Icons.diamond_outlined));
@@ -252,13 +253,13 @@ void main() {
       setOuter(() => removesKeys = true);
       await tester.pump();
       await tester.pump();
-      await tester.tap(find.byTooltip(InspectorStrings.reset));
+      await tester.tap(find.tooltip(InspectorStrings.reset));
       await tester.pumpAndSettle();
       expect(find.text('Reset Adjust?'), findsOneWidget);
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       expect(resets, 1);
-      await tester.tap(find.byTooltip(InspectorStrings.reset));
+      await tester.tap(find.tooltip(InspectorStrings.reset));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(DanaviewButton, 'Reset'));
       await tester.pumpAndSettle();

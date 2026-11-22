@@ -6,7 +6,7 @@
 // user chose it before), then every language by English name. Used by the configure step and by
 // "Other language…" of the low-confidence question (where "Detect automatically" is hidden).
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:danaview_transcription/danaview_transcription.dart' show AutoLanguage, FixedLanguage, SpokenLanguage, TranscriptionLanguage;
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';

@@ -41,7 +41,7 @@ permissions:
   contents: write
 
 env:
-  FLUTTER_VERSION: '3.44.2'
+  FLUTTER_VERSION: '3.50.0'
   # Feature flags passed as --dart-define=<NAME>=<value> to every build below: only FINISHED
   # features are 'true'. Same list as android-internal.yml (keep the two in sync). Tag pushes build
   # with DANAVIEW_AUTO_CAPTIONS=false; a manual run can turn it on with the auto_captions input.

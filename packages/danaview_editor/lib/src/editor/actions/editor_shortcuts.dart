@@ -28,7 +28,7 @@
 // * When nothing has focus (after a sheet or a text field closed) the editor is still in scope,
 //   so shortcuts resume at once.
 
-import 'package:flutter/material.dart' show Theme;
+import 'package:material_ui/material_ui.dart' show Theme;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

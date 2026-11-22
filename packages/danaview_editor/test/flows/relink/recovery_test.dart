@@ -5,7 +5,7 @@
 // changes?" dialog (Restore rebuilds the editor on the restored project, Open last saved keeps the
 // journal), plus the surface matrix.
 
-import 'package:flutter/material.dart' show Scaffold;
+import 'package:material_ui/material_ui.dart' show Scaffold;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

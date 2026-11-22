@@ -15,7 +15,7 @@ import 'dart:io';
 import 'package:danaview_domain/danaview_domain.dart';
 import 'package:danaview_features/danaview_features.dart';
 import 'package:danaview_features/src/library/library_widgets.dart' show DanaviewLibraryRow;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -23,6 +23,7 @@ import '../../../library_test_utils.dart';
 import '../../home_shell/home_shell_support.dart';
 
 export '../../home_shell/home_shell_support.dart' show finishHome, useFilesHome;
+import '../../../tooltip_finder.dart';
 
 /// Where the 1.1 playlist actions are shown.
 enum PlaylistsHost {
@@ -277,7 +278,7 @@ Finder playlistMenu(PlaylistsHost host, String name) => inHost(
       host,
       find.descendant(
         of: find.ancestor(of: find.text(name), matching: find.byType(playlistItemType(host))).first,
-        matching: find.byTooltip('More'),
+        matching: find.tooltip('More'),
       ),
     );
 

@@ -19,7 +19,7 @@ import 'package:danaview_features/danaview_features.dart';
 import 'package:danaview_features/src/library/library_widgets.dart' show DanaviewLibraryRow;
 import 'package:danaview_features/src/library/tabs/folders_tab.dart' show FoldersTab;
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,6 +29,7 @@ import '../../../library_test_utils.dart';
 import '../../home_shell/home_shell_support.dart';
 
 export '../../home_shell/home_shell_support.dart' show finishHome, useFilesHome;
+import '../../../tooltip_finder.dart';
 
 /// Where the 1.1 Folders section is shown.
 enum FoldersHost {
@@ -262,7 +263,7 @@ Finder folderRow(FoldersHost host, String title) => find
 
 /// The `More` trigger of the row titled [title].
 Finder folderRowMenu(FoldersHost host, String title) =>
-    find.descendant(of: folderRow(host, title), matching: find.byTooltip('More'));
+    find.descendant(of: folderRow(host, title), matching: find.tooltip('More'));
 
 /// Row titles of the group holding [anyTitle], top to bottom.
 List<String> rowTitles(WidgetTester tester, Finder group) => [

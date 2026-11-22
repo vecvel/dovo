@@ -25,6 +25,7 @@ import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import '../../support/support.dart';
 import 'project_rig.dart';
+import '../../support/tooltip_finder.dart';
 
 Finder key(String k) => find.byKey(ValueKey<String>(k));
 
@@ -165,7 +166,7 @@ void main() {
       final rig = await ProjectRig.pump(tester, withPanel: false, surface: const EditorSurface(Size(1280, 800), platform: TargetPlatform.macOS));
       await rig.invoke(EditorActionId.projectSheet);
       expect(find.descendant(of: key('project.save'), matching: find.text('⌘S')), findsOneWidget);
-      await tester.tap(find.byTooltip('Close'));
+      await tester.tap(find.tooltip('Close'));
       await tester.pumpAndSettle();
     });
 

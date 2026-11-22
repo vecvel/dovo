@@ -14,7 +14,7 @@
 //   Done. The readout shows the kept size in source pixels.
 // * The header's reset is the panel's Reset.
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/eval.dart' show Size2, evaluate;
