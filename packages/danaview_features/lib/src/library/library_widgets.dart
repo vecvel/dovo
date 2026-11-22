@@ -434,10 +434,14 @@ class DanaviewInlineEmpty extends StatelessWidget {
 /// Library page chrome: an opaque area behind the status bar (and the pinned [topBar]) that [body]
 /// scrolls under, so content never looks cut off at the clock; a hairline marks the edge once scrolled.
 class DanaviewLibraryFrame extends StatefulWidget {
-  const DanaviewLibraryFrame({super.key, this.topBar, required this.body});
+  const DanaviewLibraryFrame({super.key, this.topBar, required this.body, this.separatorColor});
 
   final Widget? topBar;
   final Widget body;
+
+  /// The colour of the full-width 0.5 pt line under [topBar], kept the same at rest and on scroll;
+  /// null uses the default (a subtle hairline that brightens once the body scrolls).
+  final Color? separatorColor;
 
   @override
   State<DanaviewLibraryFrame> createState() => _DanaviewLibraryFrameState();
@@ -456,11 +460,12 @@ class _DanaviewLibraryFrameState extends State<DanaviewLibraryFrame> {
 
   @override
   Widget build(BuildContext context) {
-    final edge = _scrolled
-        ? DanaviewColors.hairline
+    final edge = widget.separatorColor ??
+        (_scrolled
+            ? DanaviewColors.hairline
         : widget.topBar != null
             ? DanaviewColors.hairlineSubtle
-            : DanaviewColors.hairline.withValues(alpha: 0);
+            : DanaviewColors.hairline.withValues(alpha: 0));
     return Column(
       children: [
         // The window has no native title bar on desktop; this one drags it and holds its buttons.

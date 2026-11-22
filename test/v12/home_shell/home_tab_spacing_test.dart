@@ -29,6 +29,20 @@ double _headerContentTop(WidgetTester tester, String title) {
   return tester.getTopLeft(finder).dy + header.padding.resolve(TextDirection.ltr).top;
 }
 
+/// The full-width 0.5 pt line right under the tab strip (owner request 2026-11-22).
+void _expectSeparator(WidgetTester tester, Rect strip, String reason) {
+  final box = find.ancestor(of: find.byKey(const ValueKey('home-files-top-bar')), matching: find.byType(DecoratedBox)).first;
+  final side = ((tester.widget<DecoratedBox>(box).decoration as BoxDecoration).border! as Border).bottom;
+  expect(side.color, homeTabStripSeparatorColor, reason: reason);
+  expect(side.color, DanaviewColors.borderBright, reason: reason);
+  expect(side.width, DanaviewBorders.width, reason: reason);
+  final rect = tester.getRect(box);
+  final view = tester.view.physicalSize / tester.view.devicePixelRatio;
+  expect(rect.left, 0, reason: reason);
+  expect(rect.width, view.width, reason: reason);
+  expect(rect.bottom, strip.bottom, reason: reason);
+}
+
 void main() {
   for (final surface in const [
     TestSurface(Size(402, 874), 1.0, padding: EdgeInsets.only(top: 47, bottom: 34)),
@@ -71,11 +85,20 @@ void main() {
         await tester.tap(find.byKey(homeTabKey(tab)));
         await pumpFrames(tester);
         expect(tester.takeException(), isNull);
+        _expectSeparator(tester, strip, '$tab');
       }
+
+      _expectSeparator(tester, strip, 'home');
 
       offsets[HomeTab.home] = _headerContentTop(tester, 'Folders') - strip.bottom;
       await show(HomeTab.videos);
       offsets[HomeTab.videos] = _headerContentTop(tester, 'All videos') - strip.bottom;
+      // The line stays the same once the page scrolls under it.
+      await tester.drag(find.byKey(homeTabPageKey(HomeTab.videos)), const Offset(0, -80));
+      await pumpFrames(tester);
+      _expectSeparator(tester, strip, 'videos scrolled');
+      await tester.drag(find.byKey(homeTabPageKey(HomeTab.videos)), const Offset(0, 200));
+      await pumpFrames(tester);
       await show(HomeTab.photos);
       offsets[HomeTab.photos] = tester.getTopLeft(find.byType(PhotoAlbumChips)).dy - strip.bottom;
       await show(HomeTab.documents);
