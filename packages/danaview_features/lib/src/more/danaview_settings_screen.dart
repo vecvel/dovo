@@ -1,6 +1,7 @@
 // EXTENDED: INT-101 (settings section slots: privacy, library storage, search index; BUILD_PLAN §5)
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_data/danaview_data.dart';
 import 'package:danaview_domain/danaview_domain.dart';
@@ -176,7 +177,9 @@ class DanaviewSettingsScreen extends StatelessWidget {
   }
 }
 
-/// Scrolls its child to the top of the screen once, after the first frame.
+/// Scrolls its child to the top of the screen after the first frame, and again over the next few
+/// frames while sections finish loading (their height can still change), unless the user drags
+/// the list first.
 class _ShowOnOpen extends StatefulWidget {
   const _ShowOnOpen({required this.child});
 
@@ -187,12 +190,23 @@ class _ShowOnOpen extends StatefulWidget {
 }
 
 class _ShowOnOpenState extends State<_ShowOnOpen> {
+  static const int _frames = 10;
+  int _left = _frames;
+
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) Scrollable.ensureVisible(context);
-    });
+    WidgetsBinding.instance.addPostFrameCallback(_show);
+  }
+
+  void _show(Duration _) {
+    if (!mounted || _left <= 0) return;
+    // The user is dragging the list: leave it where they put it.
+    if (Scrollable.maybeOf(context)?.position.userScrollDirection != ScrollDirection.idle) return;
+    _left--;
+    Scrollable.ensureVisible(context);
+    WidgetsBinding.instance.addPostFrameCallback(_show);
+    WidgetsBinding.instance.scheduleFrame();
   }
 
   @override

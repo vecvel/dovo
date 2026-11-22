@@ -4,7 +4,7 @@
 // Licences, About Danaview). Each row opens a screen that already exists; the router supplies the
 // navigation. Tablets and desktops have no tab bar and keep the top bar's Settings button.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import '../library/library_widgets.dart';
