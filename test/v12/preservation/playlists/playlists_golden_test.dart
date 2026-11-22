@@ -7,8 +7,9 @@
 //
 // Since the Cinema B Home (DESIGN_SYSTEM §10.3) the Home hides an empty Playlists section and, on
 // wide screens, puts the grouped lists in a right-hand column. Since the four-tab Home (§10.2–10.4)
-// the flag-on Home tab has no Playlists section: the playlists live on the Playlists screen (the
-// Videos tab's See all; full width, with the empty state), which has goldens of its own
+// the flag-on Home tab shows the playlists as one row of cards after Continue watching (owner
+// 2026-11-22: the Videos tab shows just the videos), not the 1.1 grouped section; its See all opens
+// the Playlists screen (full width, with the empty state), which has goldens of its own
 // (`playlists_screen_*`: its top bar with New, the card grid and the empty state).
 //
 // The goldens in goldens/ are written with:
@@ -128,10 +129,10 @@ void main() {
       await _captureScreen(tester, tree, width, filesHome: false);
     });
 
-    testWidgets('flag on: the Home tab has no Playlists section (they moved to the Playlists screen) at $w px',
-        (tester) async {
+    testWidgets('flag on: the Home tab shows the Playlists row, not the 1.1 section, at $w px', (tester) async {
       final env = await pumpPlaylistsHome(tester, host: PlaylistsHost.homeTab, tree: tree, surface: _surface(width));
-      expect(inHost(PlaylistsHost.homeTab, find.text('Playlists')), findsNothing);
+      expect(inHost(PlaylistsHost.homeTab, find.byKey(const ValueKey('home-playlists-row'))), findsOneWidget);
+      expect(inHost(PlaylistsHost.homeTab, find.byKey(const ValueKey('home-playlists-see-all'))), findsOneWidget);
       expect(inHost(PlaylistsHost.homeTab, find.byKey(const ValueKey('home-playlists'))), findsNothing);
       await finishHome(tester, env);
     });

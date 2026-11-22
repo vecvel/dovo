@@ -31,10 +31,10 @@ enum PlaylistsHost {
   flagOff('flag off'),
 
   /// DANAVIEW_FILES_HOME on: the `Home` tab (Overview): Continue watching and its add-to-playlist
-  /// sheet; no Playlists section (DESIGN_SYSTEM §10.3).
+  /// sheet, and the Playlists row of cards (not the 1.1 section).
   homeTab('flag on (Home tab)'),
 
-  /// DANAVIEW_FILES_HOME on: the Playlists screen, opened by the Videos tab's See all.
+  /// DANAVIEW_FILES_HOME on: the Playlists screen, opened by the Home Playlists row's See all.
   playlistsScreen('flag on (Playlists screen)');
 
   const PlaylistsHost(this.label);
