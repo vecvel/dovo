@@ -462,7 +462,7 @@ void main() {
       const dobError = 'Enter an age of 120 or under';
       await tester.scrollUntilVisible(find.text(dobError), 200, scrollable: find.byType(Scrollable).first);
       expect(tester.widget<Text>(find.text(dobError)).style!.color, DanaviewColors.errorLight);
-      final dob = find.ancestor(of: find.byIcon(Icons.cake_rounded), matching: find.byType(AnimatedContainer)).first;
+      final dob = find.ancestor(of: find.byIcon(DanaviewIcons.birthday), matching: find.byType(AnimatedContainer)).first;
       final dobBorder = (tester.widget<AnimatedContainer>(dob).foregroundDecoration! as BoxDecoration).border! as Border;
       expect(dobBorder.top, DanaviewBorders.hairline, reason: 'no red outline around the date of birth');
 

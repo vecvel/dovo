@@ -71,7 +71,7 @@ void main() {
     expect(gear.size, const Size(44, 44));
     expect(edit.center.dy, closeTo(gear.center.dy, 0.01));
 
-    final button = tester.widget<DanaviewIconButton>(find.widgetWithIcon(DanaviewIconButton, Icons.movie_edit));
+    final button = tester.widget<DanaviewIconButton>(find.widgetWithIcon(DanaviewIconButton, DanaviewIcons.editor));
     expect(button.variant, DanaviewIconButtonVariant.toolbar);
     expect(button.size, DanaviewIconButton.toolbarSize);
     expect(button.tooltip, _editorTooltip);
@@ -114,7 +114,7 @@ void main() {
     for (final size in const [Size(390, 844), Size(820, 1180)]) {
       final env = await _pumpHome(tester, size: size, onOpenSettings: () {});
       expect(find.tooltip(_editorTooltip), findsNothing, reason: '$size');
-      expect(find.byIcon(Icons.movie_edit), findsNothing, reason: '$size');
+      expect(find.byIcon(DanaviewIcons.editor), findsNothing, reason: '$size');
       expect(find.tooltip(_settingsTooltip), findsOneWidget, reason: '$size');
       await _finish(tester, env);
     }

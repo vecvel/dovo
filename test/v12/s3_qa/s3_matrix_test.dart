@@ -430,7 +430,7 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
   await pumpFrames(tester);
   await check('inbox toast');
   DanaviewToast.dismiss();
-  DanaviewToast.show(home, "Couldn't open this file.", kind: DanaviewToastKind.error, icon: Icons.error_outline_rounded);
+  DanaviewToast.show(home, "Couldn't open this file.", kind: DanaviewToastKind.error, icon: DanaviewIcons.error);
   await pumpFrames(tester);
   await check('Open with failure toast');
   DanaviewToast.dismiss();

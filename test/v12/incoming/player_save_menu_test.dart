@@ -98,7 +98,7 @@ Future<void> _settle(WidgetTester tester, {int frames = 6}) async {
 }
 
 Future<void> _openMore(WidgetTester tester) async {
-  await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+  await tester.tap(find.byIcon(DanaviewIcons.more));
   await _settle(tester);
 }
 
@@ -117,7 +117,7 @@ void main() {
         final video = File('${lib.src.path}/Holiday.mov')..writeAsBytesSync(List<int>.generate(6000, (i) => (i * 7 + 3) % 251));
         final engine = await _pump(tester, size: size, media: LibraryRepository.mediaRefForFile(video.path), lib: lib);
 
-        expect(find.byIcon(Icons.more_horiz_rounded), findsOneWidget, reason: 'the menu is reachable at every width');
+        expect(find.byIcon(DanaviewIcons.more), findsOneWidget, reason: 'the menu is reachable at every width');
         await _openMore(tester);
         final row = find.byKey(_saveRow);
         await tester.ensureVisible(row);
@@ -166,7 +166,7 @@ void main() {
       await _finish(tester, engine);
 
       engine = await _pump(tester, size: _wide, media: media);
-      expect(find.byIcon(Icons.more_horiz_rounded), findsNothing);
+      expect(find.byIcon(DanaviewIcons.more), findsNothing);
       await _finish(tester, engine);
     });
   });
