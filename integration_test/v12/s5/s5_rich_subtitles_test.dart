@@ -88,8 +88,9 @@ final class _HttpSpy extends HttpOverrides {
 }
 
 /// Samples (every 2nd px) in the lower [fromY]..1 of [f] that read as the karaoke highlight
-/// (KaraokeSettings.defaultHighlight, #FFD400) after a software H.264 encode.
-int _yellow(E2eFrame f, {double fromY = 0.5}) {
+/// (KaraokeSettings.defaultHighlight, #FFD400) after a software H.264 encode. The default band is
+/// the caption area below the frame counter's own yellow marker (it moves at about 0.62–0.69).
+int _yellow(E2eFrame f, {double fromY = 0.75}) {
   var n = 0;
   for (var y = (f.height * fromY).floor(); y < f.height; y += 2) {
     for (var x = 0; x < f.width; x += 2) {
@@ -452,7 +453,7 @@ void main() {
     final displayAfterPresets = laneNow().subtitle!.speakerDisplay;
     final speakerKept = cuesNow().first.speaker == anna;
     if (displayAfterPresets != SpeakerDisplay.prefix) ed.apply(SetSpeakerDisplay(lane, SpeakerDisplay.prefix));
-    step('speaker: display after the presets ${displayAfterPresets.name}; first cue still Anna after split/merge/estimate: $speakerKept');
+    step('speaker: display after the presets ${displayAfterPresets.name}; first cue keeps its speaker after split/merge/estimate: $speakerKept');
     expect(speakerKept, isTrue, reason: 'split + merge and the estimate keep the cue\'s speaker');
     final vtt = await exportSubtitles(SubtitleFormat.vtt, karaoke: true);
     final vttText = vtt.readAsStringSync();
@@ -506,8 +507,9 @@ void main() {
     final again = await E2eEditor.openFromProjects(tester, projectA);
     final reopened = again.project.tracks.firstWhere((t) => t.id == lane);
     final reCues = [for (final i in reopened.items) i as SubtitleCue]..sort((a, b) => a.start.compareTo(b.start));
-    expect(reCues.map((c) => (c.start, c.end, c.text, c.spans, c.words, c.speaker)),
-        keptCues.map((c) => (c.start, c.end, c.text, c.spans, c.words, c.speaker)));
+    // Lists compare by identity inside records: compare a signature (text by hash, rule 30).
+    String sig(SubtitleCue c) => '${c.start}-${c.end} #${c.text.hashCode} ${c.spans} ${c.words} ${c.speaker} ${c.styleOverride}';
+    expect(reCues.map(sig).toList(), keptCues.map(sig).toList());
     expect(reopened.subtitle!.karaoke.mode, KaraokeMode.fill);
     expect(reopened.subtitle!.style.fontFamily, font.id);
     expect(reopened.subtitle!.speakers.map((s) => s.name), contains('Anna'));

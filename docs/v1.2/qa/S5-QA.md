@@ -171,3 +171,161 @@ flag); `flutter analyze --fatal-infos` clean on every touched file.
 | D-S5W-8 | `test/app/availability/editor_availability_test.dart` ("defaults to false") and `test/app/ai_studio_flag_test.dart` ("no shortcut yet") fail when the package's tests are run with `DANAVIEW_EDITOR` / `DANAVIEW_AUTO_CAPTIONS` defines; they are plain-run tests (not changed by S5-W) | UX-01 / AIS-01 | open, low (run them plain) |
 | — | `legalEffectiveDate`, the owner's review of the S5 wording, regenerating the hosted privacy page from a build with the flag | S5-R with the owner | open |
 | — | For S5-Q: drive every surface of the table above on the iOS Simulator (iPhone 17 Pro) with the flag on and off: transcript, styles, placement drag, speakers, timing tools, karaoke, emoji tools, presets (save in one project, apply in another), Import font… through Files (AIS-24's manual pick), the missing-font banner after deleting a used font, Settings › Video editor › Fonts, SRT/VTT import and export with options; the network guard (no socket in any S5 flow); persistence of the font index and presets across a relaunch; the overflow / accessibility matrix of the new sheets | S5-Q | open |
+
+## Slice QA
+
+Ticket **S5-Q**, Mac half, on `v1.2-wip`, 2026-11-23, 00:05–00:45. Tree: `6f1a59ba` (the S5 feature
+tickets and S5-W) plus S5-Q's files below. Owner's lean-QA rule (2026-11-22): **one** focused iOS pass
+of the S5 features (the S5 E2E with the S5 flag set, the S5 packages' tests, `home_preservation.sh`,
+the overflow / accessibility matrix of the new surfaces); no v1.1 full-suite batches. Every simulator
+step ran on the owner's booted **iPhone 17 Pro** (iOS 26.5, `03808BF6`); no other simulator was
+booted, the iPad Pro 13 was not touched, and the installed app, its data, its App Group container and
+its preferences were put back after every run (binary and data checked equal to the copies). QA
+changed no product code except one dartdoc line (FIX-S5Q-1). The Android Emulator half runs on the
+Windows laptop (**pending: Windows**, does not block the iOS gate).
+
+**Gate verdict (Mac half): green.** Everything S5 does works on the simulator with the real engine,
+the real Whisper pipeline and the real stores, reads back correctly and survives closing and reopening
+the project; the karaoke highlight is burned into the export and grows word by word; no S5 flow
+creates an `HttpClient`. One test-contract failure in an S5 file was fixed (FIX-S5Q-1); the other
+findings are low (FIX-S5Q-2 test infrastructure, O-S5Q-1 / O-S5Q-2 product questions).
+
+### 1. S5 packages and suites
+
+| Package / suite | Command | Analyze | Tests |
+|---|---|---|---|
+| `danaview_editor`: transcript, rich text, presets, timing, subtitle IO v1 + v2, karaoke, emoji, fonts v2, font catalog v2, rich overlay, settings, font wiring | `flutter analyze --fatal-infos`; `flutter test -j 2 --dart-define=DANAVIEW_EDITOR=true --dart-define=DANAVIEW_AUTO_CAPTIONS=true test/panels/{transcript,rich_text,presets,timing,subtitle_io,subtitle_io_v2,karaoke} test/flows/emoji test/text/{fonts_v2,font_catalog_v2} test/preview/rich_overlay test/settings test/panels/text/font_wiring_test.dart` | clean | **630 pass** |
+| `danaview_editor_core`: cue text ops, layout v2, rich cue validation, rich compile, rich codec, preset and font stores, rich commands, sfnt, emoji, s1→s2 migration, speech snap, AI cue commands, rich model | `flutter analyze --fatal-infos`; `flutter test -j 2` on those 14 directories | clean | **682 pass** |
+| `danaview_transcription`: word timings (AIS-15) | `flutter test -j 2 test/segmentation/words test/pipeline/words` | clean | **57 pass** |
+| `danaview_editor_engine_api`: rich render prep, API contract | `flutter test -j 2 test/render_prep/rich test/contract` | clean | **152 pass, 1 fail → FIX-S5Q-1 → 153 pass** |
+| `danaview_editor_engine`: services (AIS-24's font pick kind) | `flutter test -j 1 test/services` | — | **85 pass** |
+| Root S5 wiring and legal: `test/v12/wiring/s5_wiring_test.dart`, `test/v12/legal/s5_rich_subtitles_text_test.dart` | `flutter test -j 1`, plain and with `DANAVIEW_EDITOR`, `DANAVIEW_AUTO_CAPTIONS`, `DANAVIEW_FILES_HOME` | — | **23 pass; 23 pass** |
+| HOM-15 preservation suite | `scripts/ci/v12/home_preservation.sh -j 1` (flag off and on inside) | — | **403 pass** |
+| S5-Q matrix `packages/danaview_editor/test/s5_qa/s5_a11y_matrix_test.dart` (§5) | `flutter test -j 1 test/s5_qa` | clean | **45 pass** |
+| Ticket matrices on the **full** ARCH §17.9 matrix (14 sizes × 0.85 / 1.0 / 1.35 × keyboard) | `flutter test -j 2 --dart-define=DANAVIEW_SURFACE_MATRIX=full` transcript, rich text, presets, timing, emoji/karaoke matrices | — | **1 597 pass** |
+| Analyze of S5-Q's files | `flutter analyze --fatal-infos integration_test/v12/s5`; `packages/danaview_editor`: `test/s5_qa` | clean | — |
+
+Not re-run (lean QA): the v1.1 suites, the other `test/v12` directories, the goldens of the S5 tickets
+outside the directories above, the native XCTests (S5 adds no native code beyond AIS-24's pick kind,
+covered by `danaview_editor_engine/test/services`).
+
+### 2. S5 E2E on the iOS Simulator (iPhone 17 Pro, iOS 26.5)
+
+`integration_test/v12/s5/s5_rich_subtitles_test.dart` (`// OWNER: S5-Q`) boots the app as
+`lib/main.dart` does through the QA-00 suite's support (`integration_test/editor/support`: real
+router, `editorAppOverrides` → `EditorBootstrap.richSubtitleOverrides` with the real
+`FileFontLibraryStore` and `FilePresetStore` over the app's own roots, the production
+`MobileEditorEngine`, the real Whisper pipeline). Only the system pickers and the export handoff go
+through the suite's seams. Inputs are local: the ENG-05 media (`frame_counter_1080p30.mp4`,
+`speech_10s.m4a`), the tiny model and the VAD staged from `~/danaview-models` through
+`ModelStore.installFromFile` (no download), the SRT/VTT v2 fixtures and the OFL `BebasNeue-Regular.ttf`
+fixture of `danaview_editor_core`. Run by `integration_test/v12/s5/tool/run_s5_e2e_ios.sh` (new; the
+S4-Q procedure: copies the installed app, data, App Group container and preferences aside, runs
+`flutter test --no-uninstall` with `DANAVIEW_EDITOR`, `DANAVIEW_AUTO_CAPTIONS`, `DANAVIEW_FILES_HOME`
+on and `DANAVIEW_AI_STUDIO` off, restores and verifies). The owner's `flutter run` session lost its
+connection (accepted).
+
+**Result: 1 test, passed** (00:29–00:30; Xcode build 16.7 s, scenario 51.2 s). Earlier runs of the
+same session were iterations on the test itself (the Edit hub, FIX-S5Q-2; a lazy transcript list;
+list equality inside records; the preset's speaker display, O-S5Q-1); none found a product defect.
+
+| Step | Result |
+|---|---|
+| Settings › Video editor › Fonts › Import font… (Files pick of kind `font`, the rights reminder, the library) | pass: `usr_08e4623805102d81` in the library and its row in Settings |
+| Auto captions on the speech clip ("This clip", tiny model) | pass: 3 cues, **34 words, every cue with word timings** (AIS-15), every word inside its cue; 1 415 ms |
+| Transcript view (T action) | pass: Transcript section of the caption lane, 3 rows (lazy list scrolled), a row's time button seeks the playhead to the cue (6 233 334 µs) |
+| Rich styles | pass: italic span over the first word (the toolbar's `ApplyCueStyle` with a grapheme range); Bold and Underline from the registry on another cue, Clear removes them and leaves the other cue's span; Placement opens the cue section |
+| Speakers | pass: speaker editor → Add → "Anna" → Save writes the speaker table; assigned to the first cue, shown as prefix (burned in as "ANNA:") |
+| Timing tools | pass: split at the playhead (1 000 000 µs) → 4 cues, merge with previous → 3 cues with the original range and words; snap to speech moved a cue end −200 000 µs; estimate after clearing a cue's words → 6 estimated words |
+| Presets | pass: built-in "YouTube classic" applied from the presets sheet (`presetRef`); the imported font and karaoke **Fill** (Karaoke sheet) set on the track; "Save current style as preset" through the sheet's prompt → user preset `up_…` holding the font and Fill |
+| SRT/VTT v2 import | pass: `styles.vtt` → the summary lists the mapped styles, 3 cues with 5 spans on a new lane |
+| SRT/VTT v2 export | pass: VTT with speaker names and karaoke timings → parses back to 3 cues with 34 word timings, `<v Anna>`, the italic span; SRT → 3 cues, no issues |
+| Video export (720p H.264, karaoke lane burned in, the VTT lane not) | pass: conformant MP4 (1280×720, 10.2 s, H.264 + AAC; ffprobe agrees), 1 767 964 B in 4.2 s; **karaoke probe** (a 13-word cue, freeze frames of the export): highlight samples **0 → 968** from the first word's start to the last word's end. The frames show Bebas Neue, the italic first word and the speaker prefix |
+| Close and reopen project A | pass: every cue's range, text, spans, words, speaker and override equal; karaoke Fill, the imported font and the speaker table kept (schema 2) |
+| Project B | pass: a new caption + the user preset → the imported font and karaoke Fill come with it; Review emojis: Keep 🎉, Remove 👍; Remove emojis clears the rest |
+| Missing font | pass: the font deleted from the library (as Settings › Fonts › Delete does) → reopening B shows the missing-font banner → Import font… re-links the same id → banner gone |
+| On disk | pass: `<support>/danaview/editor/fonts/<sha256>.ttf` + `index.json` and `presets/subtitle_presets.json` in the editor support tree; the picked font file unchanged |
+| Network | pass: **0** `HttpClient` created at boot and during every S5 flow (HttpOverrides spy) |
+
+Evidence (not committed): `build/e2e/s5_out/03808BF6-…/` (`s5_export.mp4`, `s5_track.vtt`,
+`s5_track.srt`, `manifest.json`, the run log).
+
+Not done in this lean pass: the flag-off run on the simulator (S5-W's flag-off tests run plain, §1);
+the iPad (left alone); real finger checks on the simulator (the rich editor's text selection, the
+on-preview cue drag: the ticket tests drive them); the AIS-24 document picker UI itself (seam);
+VoiceOver on a device and the AIS-39 device budgets (deferred: no device available); a kill-and-relaunch
+of the app process (the stores were read back from disk and the project reopened from its store in
+the same process; §4).
+
+### 3. v1.1 suite
+
+Not re-run (owner, lean QA 2026-11-22). With `DANAVIEW_AUTO_CAPTIONS` off the S5 Dart side is absent
+(S5-W's flag-off tests, §1) and the HOM-15 preservation suite is green (§1).
+
+### 4. Persistence (QA-106 scope for S5)
+
+S5 stores imported fonts (`<support>/danaview/editor/fonts/<sha256>.ttf|otf` + `index.json`), user
+caption presets (`<support>/danaview/editor/presets/subtitle_presets.json`) and schema 2 project data
+(spans, words, speakers, karaoke, presets refs, fonts by id). Shown in §2: the project reopens with
+every rich field equal; the font index and the preset file are on disk in the editor support tree and
+were read back from disk; deleting a font leaves the project's id in place and the banner re-links the
+same file to the same id. Backup classes: the editor support tree is in iPhone and iPad device backups
+and out of Android's backups (S5-W). Device backup / restore: deferred: no device available.
+
+### 5. Overflow and accessibility (QA-105 scope for S5)
+
+The S5 tickets' own matrices (transcript, rich text with the speaker and emotion editors, timing,
+presets, karaoke and emoji, subtitle file sheets, fonts) check overflow, the owner UI rules, neutral
+borders and 44 px heights on the ARCH §17.9 surfaces; none of them ran Flutter's accessibility
+guidelines. S5-Q adds `packages/danaview_editor/test/s5_qa/s5_a11y_matrix_test.dart`
+(`// OWNER: S5-Q`): every new surface opened through its real entry (registry action, panel route,
+sheet button) in the tickets' rigs.
+
+| Check | Surfaces | Sizes | Result |
+|---|---|---|---|
+| No exception (overflow) | transcript view, rich cue editor + style toolbar, cue section (placement, speaker, word timings), speaker editor, Style section preset row, presets sheet, Karaoke sheet, Remove emojis, emoji review, Settings › Fonts with an imported font | 402×874 @1.0 and @1.35 (the owner's phone), 280×500 @0.85 and @1.35, 1280×800 @1.35 | **pass (45)** |
+| Every tappable node labelled (`labeledTapTargetGuideline`) | same | same | pass |
+| Every tappable node ≥ 44×44 (`iOSTapTargetGuideline`) | same | same | pass |
+| Text contrast (`textContrastGuideline`, WCAG AA) | same | 402×874 @1.0 | pass |
+| Ticket matrices on the full ARCH §17.9 matrix (84 surfaces) | transcript, rich text, presets, timing, karaoke / emoji | 280–1280, 0.85 / 1.0 / 1.35, keyboard 0 / 40 % | **pass (1 597)** |
+
+VoiceOver on the S5 screens: deferred: no device available.
+
+### 6. Network guard (QA-103 scope for S5)
+
+- S5 adds **no host** (on-device only; ARCH v1.2 §9.1 unchanged; the CJK pack host N-5 unused).
+  Static scan of the 103 files owned or extended by AIS-02…AIS-27 (`danaview_editor_core`,
+  `danaview_editor`, `danaview_transcription`, `danaview_editor_engine(_api)`, `danaview_editor_fonts`,
+  `lib/`) for `HttpClient`, `package:http`, sockets, `URLSession`, `NSURLConnection`, `Uri.http(s)` and
+  URLs outside comments: **none**. (`danaview_editor_fonts/tool/fetch_fonts.dart` is AIS-22's
+  build-time fetch of the Noto files from the official upstream, not shipped.)
+- Rule 30 scan of the same files for `print`, `debugPrint`, `NSLog`, `os_log`: every line logs a
+  type, a code or a count; no file name, path, font name or cue text. The E2E's device log holds no cue
+  text, font or file name from the app.
+- HttpOverrides spy: no `HttpClient` in the E2E (§2).
+
+### 7. Android Emulator half
+
+Pending: Windows lane (the S5 E2E with the same defines on API 35; SAF font pick, AIS-24's Android
+section; `bmgr` check that `files/danaview/editor/{fonts,presets}` stay out of Auto Backup). Does not
+block the iOS gate.
+
+### 8. Defects and observations (FIX tickets; block the gate unless marked low)
+
+| # | Item | Evidence | Owner | Status |
+|---|---|---|---|---|
+| FIX-S5Q-1 | `danaview_editor_engine_api` API contract test failed: `GlyphHighlight` (added by AIS-13 to `render_prep/text_layout_engine.dart`) had no dartdoc link to an ARCH section or decision | `test/contract/api_surface_test.dart` "every public top-level type has dartdoc that links an ARCH section or decision" | AIS-13 | **fixed in S5-Q** (the dartdoc names D-52 and D-68; 153 pass) |
+| FIX-S5Q-2 | The QA-00 E2E driver's `E2eApp.openProjectsFromHome` waits for the Projects screen after the Home's Editor button, but with `DANAVIEW_FILES_HOME` on that button opens the Edit hub (owner 2026-11-22): every QA-00 scenario that creates a project times out with the S2+ flag set. S5-Q's test goes through the hub's "See all" itself | first S5 run: "Timed out after 30 s waiting for Projects screen" with the hub on screen | QA-00 support (`integration_test/editor/support/e2e_app.dart`) with the Edit hub ticket | open, low (test infrastructure) |
+| O-S5Q-1 | Applying a preset resets the track's speaker display (D-62: a preset holds style, karaoke, position, **speaker display** and emotion styles), so after "YouTube classic" a track that showed "Anna:" shows no names and its VTT export drops `<v Anna>` until the display is set again | §2: "display after the presets none" | AIS-26 / lead (D-62) | open, low (by design; consider keeping a track's speaker display when the preset's is the default) |
+| O-S5Q-2 | "Save current style as preset" saves the values but leaves the track linked to the preset it came from (shown as "Modified"); the new preset is applied only when picked | §2: reopened track's `presetRef` is `builtin.youtubeClassic` | AIS-26 | open, low (product question) |
+| D-S5W-5…8 | As §Wiring | — | as §Wiring | unchanged |
+| — | §Wiring's open item "For S5-Q" | answered by §2 (every surface driven with the flag on, presets across two projects, Import font… and the re-link, SRT/VTT with options), §4, §5, §6; the flag-off simulator run and a process kill-and-relaunch were left out by the lean-QA rule (flag off is covered by S5-W's tests) | S5-Q | closed for the Mac half |
+
+### Files added or changed by S5-Q
+
+| File | Change |
+|---|---|
+| `integration_test/v12/s5/s5_rich_subtitles_test.dart` (new) | The S5 E2E (§2) |
+| `integration_test/v12/s5/tool/run_s5_e2e_ios.sh` (new) | Runs it on the booted device with `--no-uninstall` and puts the installed app, its data, its App Group container and its preferences back afterwards; never boots, shuts down or erases a simulator |
+| `packages/danaview_editor/test/s5_qa/s5_a11y_matrix_test.dart` (new) | The S5 accessibility matrix (§5) |
+| `packages/danaview_editor_engine_api/lib/src/render_prep/text_layout_engine.dart` | FIX-S5Q-1: one dartdoc line (AIS-13's `GlyphHighlight`) |
