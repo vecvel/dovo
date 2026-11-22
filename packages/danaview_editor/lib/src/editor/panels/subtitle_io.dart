@@ -26,7 +26,6 @@ import 'dart:async';
 import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -465,18 +464,18 @@ class _SubtitleImportSheetState extends State<SubtitleImportSheet> {
           style: _style(DanaviewTextStyles.caption, DanaviewColors.textSecondary),
         ),
         const SizedBox(height: DanaviewSpacing.sm),
-        if (!preview.canImport) _Note(SubtitleIoStrings.nothingNextStep, icon: Icons.info_outline_rounded),
+        if (!preview.canImport) _Note(SubtitleIoStrings.nothingNextStep, icon: DanaviewIcons.info),
         if (encoding != null)
           _Note(
             encoding,
             key: const ValueKey<String>('subtitleIo.encoding'),
-            icon: SubtitleIoStrings.isFallback(result.detectedEncoding) ? Icons.warning_amber_rounded : Icons.info_outline_rounded,
+            icon: SubtitleIoStrings.isFallback(result.detectedEncoding) ? DanaviewIcons.warning : DanaviewIcons.info,
             color: SubtitleIoStrings.isFallback(result.detectedEncoding) ? DanaviewColors.warning : DanaviewColors.textSecondary,
           ),
         if (result.strippedTags > 0)
-          _Note(SubtitleIoStrings.strippedTags(result.strippedTags), key: const ValueKey<String>('subtitleIo.stripped'), icon: Icons.format_clear_rounded),
+          _Note(SubtitleIoStrings.strippedTags(result.strippedTags), key: const ValueKey<String>('subtitleIo.stripped'), icon: DanaviewIcons.formatClear),
         if (result.ignoredSettings > 0)
-          _Note(SubtitleIoStrings.ignoredSettings(result.ignoredSettings), key: const ValueKey<String>('subtitleIo.ignored'), icon: Icons.info_outline_rounded),
+          _Note(SubtitleIoStrings.ignoredSettings(result.ignoredSettings), key: const ValueKey<String>('subtitleIo.ignored'), icon: DanaviewIcons.info),
         if (issues.isNotEmpty) _Issues(issues),
         if (preview.canImport) ...[
           DanaviewSectionHeader(SubtitleIoStrings.destination, padding: const EdgeInsets.fromLTRB(0, DanaviewSpacing.md, 0, DanaviewSpacing.sm)),
@@ -484,8 +483,8 @@ class _SubtitleImportSheetState extends State<SubtitleImportSheet> {
             key: const ValueKey<String>('subtitleIo.mode'),
             value: _mode,
             options: [
-              const DanaviewOption(value: SubtitleImportMode.newTrack, label: SubtitleIoStrings.newTrack, icon: Icons.add_rounded),
-              DanaviewOption(value: SubtitleImportMode.replace, label: SubtitleIoStrings.replaceTrack, icon: Icons.swap_horiz_rounded, enabled: canReplace),
+              const DanaviewOption(value: SubtitleImportMode.newTrack, label: SubtitleIoStrings.newTrack, icon: DanaviewIcons.add),
+              DanaviewOption(value: SubtitleImportMode.replace, label: SubtitleIoStrings.replaceTrack, icon: DanaviewIcons.fileReplace, enabled: canReplace),
             ],
             onChanged: (m) => setState(() => _mode = m),
           ),
@@ -496,7 +495,7 @@ class _SubtitleImportSheetState extends State<SubtitleImportSheet> {
                 preview.trackName.isEmpty ? SubtitleStrings.laneName(tracks.length + 1) : preview.trackName,
                 preview.language,
               ),
-              icon: Icons.closed_caption_rounded,
+              icon: DanaviewIcons.subtitles,
               color: DanaviewColors.textSecondary,
             )
           else ...[
@@ -505,8 +504,8 @@ class _SubtitleImportSheetState extends State<SubtitleImportSheet> {
                 key: ValueKey<String>('subtitleIo.track.${t.id.value}'),
                 title: SubtitlesPanelModel.nameOf(widget.project, t),
                 subtitle: t.locked ? '${SubtitleIoStrings.cueCount(t.items.length)} · ${SubtitleIoStrings.locked}' : SubtitleIoStrings.cueCount(t.items.length),
-                leading: Icon(t.locked ? Icons.lock_rounded : Icons.closed_caption_rounded, size: 20, color: DanaviewColors.textSecondary),
-                trailing: t.id == _target ? const Icon(Icons.check_rounded, size: 20, color: DanaviewColors.primaryLight) : null,
+                leading: Icon(t.locked ? DanaviewIcons.lock : DanaviewIcons.subtitles, size: 20, color: DanaviewColors.textSecondary),
+                trailing: t.id == _target ? const Icon(DanaviewIcons.check, size: 20, color: DanaviewColors.primaryLight) : null,
                 selected: t.id == _target,
                 enabled: !t.locked,
                 dense: true,
@@ -517,12 +516,12 @@ class _SubtitleImportSheetState extends State<SubtitleImportSheet> {
                 padding: const EdgeInsets.only(top: DanaviewSpacing.xs),
                 child: _Note(
                   SubtitleIoStrings.replaceNote(t.items.length, SubtitlesPanelModel.nameOf(widget.project, t)),
-                  icon: Icons.info_outline_rounded,
+                  icon: DanaviewIcons.info,
                   color: DanaviewColors.textSecondary,
                 ),
               ),
           ],
-          if (!canReplace) _Note(SubtitleIoStrings.noReplaceTarget, icon: Icons.info_outline_rounded, color: DanaviewColors.textMuted),
+          if (!canReplace) _Note(SubtitleIoStrings.noReplaceTarget, icon: DanaviewIcons.info, color: DanaviewColors.textMuted),
         ],
         const SizedBox(height: DanaviewSpacing.lg),
         if (preview.canImport)
@@ -532,7 +531,7 @@ class _SubtitleImportSheetState extends State<SubtitleImportSheet> {
               DanaviewButton.primary(
                 key: const ValueKey<String>('subtitleIo.importButton'),
                 label: SubtitleIoStrings.importAction,
-                icon: Icons.file_download_outlined,
+                icon: DanaviewIcons.import,
                 onPressed: _mode == SubtitleImportMode.replace && _target == null ? null : _confirm,
               ),
             ],
@@ -577,7 +576,7 @@ class _Issues extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _Note(SubtitleIoStrings.problemsHeading(issues.length), icon: Icons.warning_amber_rounded),
+          _Note(SubtitleIoStrings.problemsHeading(issues.length), icon: DanaviewIcons.warning),
           for (final i in listed)
             Padding(
               padding: const EdgeInsets.only(left: 26, bottom: DanaviewSpacing.xxs),
@@ -816,8 +815,8 @@ class _SubtitleExportSheetState extends State<SubtitleExportSheet> {
               subtitle: SubtitleIo.isGenerated(t)
                   ? '${SubtitleIoStrings.cueCount(SubtitleIo.cuesOf(t).length)} · ${SubtitleIoStrings.generated}'
                   : SubtitleIoStrings.cueCount(SubtitleIo.cuesOf(t).length),
-              leading: Icon(SubtitleIo.isGenerated(t) ? Icons.auto_awesome_rounded : Icons.closed_caption_rounded, size: 20, color: DanaviewColors.textSecondary),
-              trailing: t.id == _track ? const Icon(Icons.check_rounded, size: 20, color: DanaviewColors.primaryLight) : null,
+              leading: Icon(SubtitleIo.isGenerated(t) ? DanaviewIcons.ai : DanaviewIcons.subtitles, size: 20, color: DanaviewColors.textSecondary),
+              trailing: t.id == _track ? const Icon(DanaviewIcons.check, size: 20, color: DanaviewColors.primaryLight) : null,
               selected: t.id == _track,
               dense: true,
               onTap: () => setState(() => _track = t.id),
@@ -848,13 +847,13 @@ class _SubtitleExportSheetState extends State<SubtitleExportSheet> {
             DanaviewButton.secondary(
               key: const ValueKey<String>('subtitleIo.share'),
               label: SubtitleIoStrings.share,
-              icon: Icons.ios_share_rounded,
+              icon: DanaviewIcons.share,
               onPressed: track == null ? null : () => _done(SubtitleHandoff.share),
             ),
             DanaviewButton.primary(
               key: const ValueKey<String>('subtitleIo.saveToFiles'),
               label: SubtitleIoStrings.saveToFiles,
-              icon: Icons.save_alt_rounded,
+              icon: DanaviewIcons.export,
               onPressed: track == null ? null : () => _done(SubtitleHandoff.files),
             ),
           ],

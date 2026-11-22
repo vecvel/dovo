@@ -16,11 +16,10 @@
 // Labels, icons and shortcuts come from the registry (UX-15); copy from `ClipStrings`.
 
 import 'package:flutter/foundation.dart' show debugPrint;
-import 'package:material_ui/material_ui.dart' show Icons;
+import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewIcons, DanaviewToast, DanaviewToastKind;
 import 'package:danaview_editor_core/model.dart';
 import 'package:danaview_editor_core/ops.dart' show EditNoticeCodes, ReplaceMedia;
 import 'package:danaview_editor_engine_api/danaview_editor_engine_api.dart' show MediaPickKind, MediaPickRequest, MediaPickSource;
-import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewToast, DanaviewToastKind;
 
 import '../../../app/editor_providers.dart';
 import '../../../app/strings/clip_strings.dart';
@@ -187,7 +186,7 @@ Future<void> _replace(EditorActionContext ctx) async {
     if (ops.project?.index.locate(clip.id) == null) return;
     final blocker = ops.replaceBlocker(current);
     if (blocker != null && ops.selectedClip?.id == clip.id) {
-      DanaviewToast.show(context, blocker, icon: Icons.info_outline_rounded);
+      DanaviewToast.show(context, blocker, icon: DanaviewIcons.info);
       return;
     }
     final applied = _editor(ctx).apply(ReplaceMedia(clip.id, current.id));
@@ -196,7 +195,7 @@ Future<void> _replace(EditorActionContext ctx) async {
       final now = ops.project?.index.item(clip.id);
       final length = clipLengthLabel(now is MediaClip ? now.duration : clip.duration);
       final message = ClipStrings.replaceTrimmed(current.kind, length);
-      DanaviewToast.show(context, message, icon: Icons.content_cut_rounded);
+      DanaviewToast.show(context, message, icon: DanaviewIcons.split);
       editorAnnounce(context, message);
     } else {
       editorAnnounce(context, ClipStrings.replaced);
@@ -204,7 +203,7 @@ Future<void> _replace(EditorActionContext ctx) async {
   } on Object catch (e) {
     debugPrint('[ClipBindings] Replace failed: ${e.runtimeType}');
     if (context.mounted) {
-      DanaviewToast.show(context, ClipStrings.pickerFailed, icon: Icons.error_outline_rounded, kind: DanaviewToastKind.error);
+      DanaviewToast.show(context, ClipStrings.pickerFailed, icon: DanaviewIcons.error, kind: DanaviewToastKind.error);
     }
   }
 }

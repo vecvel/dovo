@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" overflow="visible">
+  <defs><mask id="hidden-cut1" maskUnits="userSpaceOnUse" x="-2" y="-2" width="28" height="28"><rect x="-2" y="-2" width="28" height="28" fill="#fff" stroke="none"/><path d="M3.5 3.5l17 17" stroke="#000" stroke-width="4.2"/></mask></defs>
+  <g mask="url(#hidden-cut1)"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><path d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z"/></g>
+  <path d="M3.5 3.5l17 17"/>
+</svg>

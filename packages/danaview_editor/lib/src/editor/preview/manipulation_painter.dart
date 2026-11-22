@@ -22,7 +22,6 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter/painting.dart';
 import 'package:flutter/rendering.dart' show CustomPainter;
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart' show IconData;
 import 'package:danaview_editor_core/eval.dart' show ItemBox, Offset2;
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
@@ -240,7 +239,7 @@ class ManipulationPainter extends CustomPainter {
   static const double outlineWidth = 1.5;
 
   /// Rotate glyph.
-  static const IconData rotateIcon = Icons.rotate_right_rounded;
+  static const IconData rotateIcon = DanaviewIcons.rotateRight;
 
   /// Builds the guide segments of [segments] (canvas px) in the view of [geometry].
   static List<(Offset, Offset)> viewGuides(CanvasGeometry geometry, List<(Offset2, Offset2)> segments) =>

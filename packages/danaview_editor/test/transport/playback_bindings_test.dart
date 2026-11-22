@@ -6,7 +6,7 @@
 // transport; the registry's built-ins (undo, redo, save) work on the real editor; focus on the
 // transport's own buttons does not stop the editor keys.
 
-import 'package:material_ui/material_ui.dart' show Icons;
+import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewIcons;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -57,7 +57,7 @@ void main() {
       final rig = await TransportRig.pump(tester, scoped, surface: android);
       final keys = Keys(tester, TargetPlatform.android);
       // Keyboard-focus the next-frame button, as Tab or a focusing tap would.
-      final button = find.ancestor(of: find.byIcon(Icons.keyboard_arrow_right_rounded), matching: find.byType(Focus)).first;
+      final button = find.ancestor(of: find.byIcon(DanaviewIcons.chevronRight), matching: find.byType(Focus)).first;
       Focus.of(tester.element(button)).requestFocus();
       await tester.pump();
       await keys.press(LogicalKeyboardKey.space);

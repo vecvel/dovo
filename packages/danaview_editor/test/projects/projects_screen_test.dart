@@ -10,7 +10,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart' hide AspectRatio;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/debug/perf_hooks.dart';
@@ -207,7 +206,7 @@ void main() {
       await _pump(tester, h);
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await _settle(tester);
-      expect(find.byIcon(Icons.movie_edit), findsWidgets);
+      expect(find.byIcon(DanaviewIcons.project), findsWidgets);
       expectNoOverflow(tester);
     });
 
@@ -487,7 +486,7 @@ void main() {
 
     testWidgets('back goes through the router callback', (tester) async {
       final nav = await _pump(tester, _harness(ProjectsRepository()..add(projectNamed('A'))));
-      await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
+      await tester.tap(find.byIcon(DanaviewIcons.back));
       expect(nav.back, 1);
     });
   });

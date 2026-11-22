@@ -6,7 +6,6 @@
 // "original" lane and moves the panel to it, the extracted video's note, the header reset, the
 // fades focus, locked lanes and the surface matrix.
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/app/strings/audio_strings.dart';
@@ -145,7 +144,7 @@ void main() {
     testAudio('the volume keyframe toggle keys the volume at the playhead; drags then write keys', (tester) async {
       final rig = await AudioRig.pump(tester, open: AudioIds.music);
       await rig.seek(rate(30));
-      await tap(tester, find.descendant(of: key('audio.volume'), matching: find.byIcon(Icons.diamond_outlined)));
+      await tap(tester, find.descendant(of: key('audio.volume'), matching: find.byIcon(DanaviewIcons.keyframe)));
       var keys = keyframesOf(rig.clip(AudioIds.music));
       expect(KeyframeOps.isAnimated(keys, PropertyKeys.volume), isTrue);
       expect(KeyframeOps.hasKeyAt(keys, PropertyKeys.volume, rate(30)), isTrue);
@@ -202,13 +201,13 @@ void main() {
 
     testAudio('header reset: unity, unmuted, no fades and no volume keys, after a confirmation, as one entry', (tester) async {
       final rig = await AudioRig.pump(tester, open: AudioIds.music);
-      expect(find.byIcon(Icons.settings_backup_restore_rounded), findsNothing, reason: 'nothing to reset');
+      expect(find.byIcon(DanaviewIcons.reset), findsNothing, reason: 'nothing to reset');
       await rig.seek(rate(30));
-      await tap(tester, find.descendant(of: key('audio.volume'), matching: find.byIcon(Icons.diamond_outlined)));
+      await tap(tester, find.descendant(of: key('audio.volume'), matching: find.byIcon(DanaviewIcons.keyframe)));
       await tap(tester, key('audio.mute'));
       await drag(tester, 'audio.fadeIn', 60);
       final before = rig.entries;
-      await tap(tester, find.byIcon(Icons.settings_backup_restore_rounded));
+      await tap(tester, find.byIcon(DanaviewIcons.reset));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Reset').last);
       await tester.pumpAndSettle();
@@ -276,7 +275,7 @@ void main() {
       expect(tester.widget<DanaviewSwitchRow>(key('audio.keepPitch')).onChanged, isNull);
       expect(tester.widget<DanaviewChoiceChip>(key('audio.role.music')).enabled, isFalse);
       expect(rowOf(tester, 'audio.fadeIn').enabled, isFalse);
-      expect(find.byIcon(Icons.settings_backup_restore_rounded), findsNothing);
+      expect(find.byIcon(DanaviewIcons.reset), findsNothing);
       expect(rig.entries, 0);
     });
   });

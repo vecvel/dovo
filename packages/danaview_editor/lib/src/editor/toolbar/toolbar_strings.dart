@@ -6,7 +6,7 @@
 // context tools (text tabs, subtitle sections, transition settings) and the explanations of tiles
 // that are not actions.
 
-import 'package:material_ui/material_ui.dart' show Icons;
+import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewIcons;
 import 'package:flutter/widgets.dart';
 
 import '../contracts/contracts.dart';
@@ -47,15 +47,15 @@ abstract final class ToolbarStrings {
 
   /// The icon of a top-level tool (ux.md §9.1).
   static IconData toolIcon(ToolId tool) => switch (tool) {
-        ToolId.media => Icons.video_library_rounded,
-        ToolId.audio => Icons.music_note_rounded,
-        ToolId.text => Icons.text_fields_rounded,
-        ToolId.captions => Icons.closed_caption_rounded,
-        ToolId.overlay => Icons.picture_in_picture_alt_rounded,
-        ToolId.effects => Icons.tune_rounded,
-        ToolId.filters => Icons.palette_rounded,
-        ToolId.transitions => Icons.compare_rounded,
-        ToolId.format => Icons.aspect_ratio_rounded,
+        ToolId.media => DanaviewIcons.videos,
+        ToolId.audio => DanaviewIcons.audio,
+        ToolId.text => DanaviewIcons.textTool,
+        ToolId.captions => DanaviewIcons.subtitles,
+        ToolId.overlay => DanaviewIcons.overlay,
+        ToolId.effects => DanaviewIcons.adjust,
+        ToolId.filters => DanaviewIcons.palette,
+        ToolId.transitions => DanaviewIcons.transition,
+        ToolId.format => DanaviewIcons.aspectRatio,
       };
 
   /// The leading chip of a selection ("Video clip"; [count] items for a multi-selection).

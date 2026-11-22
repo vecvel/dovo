@@ -20,7 +20,6 @@
 // * The panel owns its scrolling under the pinned section row; it sits in the 240 px dock as well as
 //   in the side pane.
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/eval.dart' show evaluate;
@@ -245,7 +244,7 @@ class _AdjustPanelState extends ConsumerState<AdjustPanel> {
   void _run(EditCommand command, {String? toast}) {
     _endCompare();
     final EditResult result = _editor.apply(command);
-    if (toast != null && result.applied && mounted) DanaviewToast.show(context, toast, icon: Icons.check_circle_outline_rounded);
+    if (toast != null && result.applied && mounted) DanaviewToast.show(context, toast, icon: DanaviewIcons.checkCircle);
   }
 
   List<MediaClip> _lanePeers(MediaClip item) {
@@ -371,14 +370,14 @@ class _AdjustPanelState extends ConsumerState<AdjustPanel> {
                           child: DanaviewButton.secondary(
                             key: const ValueKey<String>('adjust.applyAll'),
                             label: ColorStrings.applyToAll,
-                            icon: Icons.copy_all_rounded,
+                            icon: DanaviewIcons.copy,
                             onPressed: ready && peers > 0 ? _applyToAll : null,
                           ),
                         ),
                         DanaviewButton.ghost(
                           key: const ValueKey<String>('adjust.resetAll'),
                           label: ColorStrings.resetAll,
-                          icon: Icons.settings_backup_restore_rounded,
+                          icon: DanaviewIcons.reset,
                           onPressed: ready ? _resetAll : null,
                         ),
                       ],
@@ -460,7 +459,7 @@ class CompareButton extends StatelessWidget {
               border: const Border.fromBorderSide(DanaviewBorders.hairline),
               boxShadow: active ? DanaviewShadows.none : DanaviewShadows.subtle,
             ),
-            child: Icon(Icons.compare_rounded, size: 22, color: active ? DanaviewColors.primaryLight : DanaviewColors.textPrimary),
+            child: Icon(DanaviewIcons.compare, size: 22, color: active ? DanaviewColors.primaryLight : DanaviewColors.textPrimary),
           ),
         ),
       ),

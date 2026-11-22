@@ -18,7 +18,7 @@
 //   (Audio: Add music, Record voiceover, Extract audio).
 
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart' show Icons;
+import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewIcons;
 import 'package:flutter/widgets.dart' show IconData;
 import 'package:danaview_editor_core/model.dart';
 
@@ -253,29 +253,29 @@ abstract final class ToolSets {
 
   /// Marker (ux.md §9.2): the marker sheet edits name, colour and note.
   static const List<ToolEntry> marker = [
-    ActionToolEntry(EditorActionId.editMarker, label: ToolbarStrings.markerRename, icon: Icons.drive_file_rename_outline_rounded),
-    ActionToolEntry(EditorActionId.editMarker, label: ToolbarStrings.markerColor, icon: Icons.palette_outlined),
-    ActionToolEntry(EditorActionId.editMarker, label: ToolbarStrings.markerNote, icon: Icons.notes_rounded),
+    ActionToolEntry(EditorActionId.editMarker, label: ToolbarStrings.markerRename, icon: DanaviewIcons.rename),
+    ActionToolEntry(EditorActionId.editMarker, label: ToolbarStrings.markerColor, icon: DanaviewIcons.palette),
+    ActionToolEntry(EditorActionId.editMarker, label: ToolbarStrings.markerNote, icon: DanaviewIcons.note),
     ActionToolEntry(EditorActionId.deleteMarker, label: 'Delete'),
   ];
 
   /// Text tools for [item] (ux.md §9.2).
   static List<ToolEntry> text(ItemId item) => [
-        PanelToolEntry(key: 'text.edit', label: ToolbarStrings.textEdit, icon: Icons.edit_rounded, route: TextInspector(item)),
+        PanelToolEntry(key: 'text.edit', label: ToolbarStrings.textEdit, icon: DanaviewIcons.edit, route: TextInspector(item)),
         PanelToolEntry(
             key: 'text.font',
             label: ToolbarStrings.textFont,
-            icon: Icons.font_download_rounded,
+            icon: DanaviewIcons.font,
             route: TextInspector(item, tab: TextPanelTab.font)),
         PanelToolEntry(
             key: 'text.style',
             label: ToolbarStrings.textStyle,
-            icon: Icons.format_color_text_rounded,
+            icon: DanaviewIcons.textColour,
             route: TextInspector(item, tab: TextPanelTab.style)),
         PanelToolEntry(
             key: 'text.animation',
             label: ToolbarStrings.textAnimation,
-            icon: Icons.animation_rounded,
+            icon: DanaviewIcons.animation,
             route: TextInspector(item, tab: TextPanelTab.animation)),
         _transform,
         _keyframes,
@@ -288,16 +288,16 @@ abstract final class ToolSets {
   static List<ToolEntry> subtitleCue(TrackId track, ItemId cue) {
     SubtitlesInspector at(SubtitlesPanelSection section) => SubtitlesInspector(track: track, cue: cue, section: section);
     return [
-      PanelToolEntry(key: 'cue.edit', label: ToolbarStrings.cueEdit, icon: Icons.edit_rounded, route: at(SubtitlesPanelSection.cues)),
-      PanelToolEntry(key: 'cue.timing', label: ToolbarStrings.cueTiming, icon: Icons.timer_outlined, route: at(SubtitlesPanelSection.cues)),
+      PanelToolEntry(key: 'cue.edit', label: ToolbarStrings.cueEdit, icon: DanaviewIcons.edit, route: at(SubtitlesPanelSection.cues)),
+      PanelToolEntry(key: 'cue.timing', label: ToolbarStrings.cueTiming, icon: DanaviewIcons.timing, route: at(SubtitlesPanelSection.cues)),
       _split,
-      PanelToolEntry(key: 'cue.merge', label: ToolbarStrings.cueMerge, icon: Icons.merge_rounded, route: at(SubtitlesPanelSection.cues)),
+      PanelToolEntry(key: 'cue.merge', label: ToolbarStrings.cueMerge, icon: DanaviewIcons.merge, route: at(SubtitlesPanelSection.cues)),
       PanelToolEntry(
-          key: 'cue.style', label: ToolbarStrings.cueStyle, icon: Icons.format_color_text_rounded, route: at(SubtitlesPanelSection.style)),
+          key: 'cue.style', label: ToolbarStrings.cueStyle, icon: DanaviewIcons.textColour, route: at(SubtitlesPanelSection.style)),
       PanelToolEntry(
           key: 'cue.position',
           label: ToolbarStrings.cuePosition,
-          icon: Icons.vertical_align_bottom_rounded,
+          icon: DanaviewIcons.alignBottom,
           route: at(SubtitlesPanelSection.position)),
       _delete,
     ];
@@ -308,10 +308,10 @@ abstract final class ToolSets {
   static List<ToolEntry> transition(TransitionRef cut) {
     final route = TransitionInspector(cut);
     return [
-      PanelToolEntry(key: 'transition.type', label: ToolbarStrings.transitionType, icon: Icons.compare_rounded, route: route),
-      PanelToolEntry(key: 'transition.duration', label: ToolbarStrings.transitionDuration, icon: Icons.timelapse_rounded, route: route),
-      PanelToolEntry(key: 'transition.direction', label: ToolbarStrings.transitionDirection, icon: Icons.swap_horiz_rounded, route: route),
-      PanelToolEntry(key: 'transition.applyAll', label: ToolbarStrings.transitionApplyAll, icon: Icons.done_all_rounded, route: route),
+      PanelToolEntry(key: 'transition.type', label: ToolbarStrings.transitionType, icon: DanaviewIcons.compare, route: route),
+      PanelToolEntry(key: 'transition.duration', label: ToolbarStrings.transitionDuration, icon: DanaviewIcons.clock, route: route),
+      PanelToolEntry(key: 'transition.direction', label: ToolbarStrings.transitionDirection, icon: DanaviewIcons.arrowRight, route: route),
+      PanelToolEntry(key: 'transition.applyAll', label: ToolbarStrings.transitionApplyAll, icon: DanaviewIcons.applyAll, route: route),
       const ActionToolEntry(EditorActionId.delete, label: ToolbarStrings.transitionRemove),
     ];
   }

@@ -10,7 +10,6 @@
 // `DanaviewSlider`, `DanaviewButton`. Text wraps instead of truncating, so nothing overflows from 280 px
 // at a text scale of 1.35.
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:danaview_editor_core/plan.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
@@ -118,9 +117,9 @@ class ExportSetupView extends StatelessWidget {
           key: const ValueKey('export-destination'),
           value: draft.destination,
           options: [
-            DanaviewOption(value: ExportDestination.photos, label: ExportStrings.photosDestination(platform), icon: Icons.photo_library_rounded),
-            const DanaviewOption(value: ExportDestination.files, label: ExportStrings.filesDestination, icon: Icons.folder_rounded),
-            const DanaviewOption(value: ExportDestination.share, label: ExportStrings.shareDestination, icon: Icons.ios_share_rounded),
+            DanaviewOption(value: ExportDestination.photos, label: ExportStrings.photosDestination(platform), icon: DanaviewIcons.photos),
+            const DanaviewOption(value: ExportDestination.files, label: ExportStrings.filesDestination, icon: DanaviewIcons.folder),
+            const DanaviewOption(value: ExportDestination.share, label: ExportStrings.shareDestination, icon: DanaviewIcons.share),
           ],
           onChanged: controller.setDestination,
         ),
@@ -140,7 +139,7 @@ class ExportSetupView extends StatelessWidget {
         DanaviewButton.primary(
           key: const ValueKey('export-start'),
           label: ExportStrings.exportButton,
-          icon: Icons.ios_share_rounded,
+          icon: DanaviewIcons.share,
           expand: true,
           onPressed: busy ? null : controller.start,
         ),
@@ -178,7 +177,7 @@ class _Summary extends StatelessWidget {
             children: [
               Padding(
                 padding: const EdgeInsets.only(top: 1),
-                child: Icon(hardware ? Icons.memory_rounded : Icons.hourglass_bottom_rounded, size: 16, color: DanaviewColors.textSecondary),
+                child: Icon(hardware ? DanaviewIcons.model : DanaviewIcons.pending, size: 16, color: DanaviewColors.textSecondary),
               ),
               const SizedBox(width: DanaviewSpacing.sm),
               Expanded(
@@ -197,7 +196,7 @@ class _Summary extends StatelessWidget {
               child: DanaviewButton.ghost(
                 key: const ValueKey('export-edit'),
                 label: ExportStrings.editSettings,
-                icon: Icons.tune_rounded,
+                icon: DanaviewIcons.adjust,
                 size: DanaviewButtonSize.sm,
                 onPressed: onEdit,
               ),
@@ -246,7 +245,7 @@ class _NoticeRow extends StatelessWidget {
             children: [
               const Padding(
                 padding: EdgeInsets.only(top: 1),
-                child: Icon(Icons.info_outline_rounded, size: 18, color: DanaviewColors.warning),
+                child: Icon(DanaviewIcons.info, size: 18, color: DanaviewColors.warning),
               ),
               const SizedBox(width: DanaviewSpacing.sm),
               Expanded(child: Text(text, style: ExportText.secondary)),
@@ -501,7 +500,7 @@ class _StorageIssue extends StatelessWidget {
             children: [
               const Padding(
                 padding: EdgeInsets.only(top: 1),
-                child: Icon(Icons.sd_card_alert_rounded, size: 18, color: DanaviewColors.warning),
+                child: Icon(DanaviewIcons.storageWarning, size: 18, color: DanaviewColors.warning),
               ),
               const SizedBox(width: DanaviewSpacing.sm),
               Expanded(

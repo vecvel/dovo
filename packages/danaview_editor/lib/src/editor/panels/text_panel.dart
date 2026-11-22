@@ -28,7 +28,6 @@
 
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart' show TextCapitalization, TextInputAction;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -111,17 +110,17 @@ abstract final class TextPanelModel {
 
   /// The glyph of a slide direction.
   static IconData directionIcon(TextSlideDirection d) => switch (d) {
-        TextSlideDirection.left => Icons.arrow_back_rounded,
-        TextSlideDirection.right => Icons.arrow_forward_rounded,
-        TextSlideDirection.up => Icons.arrow_upward_rounded,
-        TextSlideDirection.down => Icons.arrow_downward_rounded,
+        TextSlideDirection.left => DanaviewIcons.arrowLeft,
+        TextSlideDirection.right => DanaviewIcons.arrowRight,
+        TextSlideDirection.up => DanaviewIcons.arrowUp,
+        TextSlideDirection.down => DanaviewIcons.arrowDown,
       };
 
   /// The glyph of an alignment.
   static IconData alignIcon(TextAlignH a) => switch (a) {
-        TextAlignH.left => Icons.format_align_left_rounded,
-        TextAlignH.center => Icons.format_align_center_rounded,
-        TextAlignH.right => Icons.format_align_right_rounded,
+        TextAlignH.left => DanaviewIcons.alignLeft,
+        TextAlignH.center => DanaviewIcons.alignCenter,
+        TextAlignH.right => DanaviewIcons.alignRight,
       };
 
   /// Seconds of [t].
@@ -640,7 +639,7 @@ class _TextPanelState extends ConsumerState<TextPanel> {
             return DanaviewButton.secondary(
               key: const ValueKey<String>('text.preview'),
               label: running ? TextStrings.stopPreview : TextStrings.playPreview,
-              icon: running ? Icons.stop_rounded : Icons.play_arrow_rounded,
+              icon: running ? DanaviewIcons.stop : DanaviewIcons.play,
               onPressed: running ? _stopPreview : () => _startPreview(item),
             );
           },

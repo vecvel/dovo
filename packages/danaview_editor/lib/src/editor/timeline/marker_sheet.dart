@@ -18,7 +18,6 @@
 
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart' show LengthLimitingTextInputFormatter, TextCapitalization, TextInputAction;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -402,7 +401,7 @@ class MarkerFlag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      ExcludeSemantics(child: Icon(Icons.bookmark_rounded, size: size, color: TimelineStyle.standard.markerColor(colorIndex)));
+      ExcludeSemantics(child: Icon(DanaviewIcons.marker, size: size, color: TimelineStyle.standard.markerColor(colorIndex)));
 }
 
 /// The list of markers: pure, driven by [model].
@@ -431,14 +430,14 @@ class MarkerListView extends StatelessWidget {
     if (model.isEmpty) {
       return DanaviewEmptyState(
         key: const ValueKey('markers-empty'),
-        icon: Icons.bookmark_add_outlined,
+        icon: DanaviewIcons.markerAdd,
         title: MarkerStrings.emptyTitle,
         message: MarkerStrings.emptyBody,
         actions: [
           DanaviewButton.primary(
             key: const ValueKey('marker-add'),
             label: MarkerStrings.addAtPlayhead,
-            icon: Icons.bookmark_add_rounded,
+            icon: DanaviewIcons.markerAdd,
             onPressed: canEdit ? onAdd : null,
           ),
         ],
@@ -459,7 +458,7 @@ class MarkerListView extends StatelessWidget {
             semanticLabel: MarkerStrings.rowLabel(row.marker, model.frameRate),
             trailing: DanaviewIconButton(
               key: ValueKey('marker-edit-${row.marker.id.value}'),
-              icon: Icons.edit_rounded,
+              icon: DanaviewIcons.edit,
               iconSize: 18,
               size: 36,
               tooltip: MarkerStrings.editRow,
@@ -474,7 +473,7 @@ class MarkerListView extends StatelessWidget {
           child: DanaviewButton.tonal(
             key: const ValueKey('marker-add'),
             label: MarkerStrings.addAtPlayhead,
-            icon: Icons.bookmark_add_rounded,
+            icon: DanaviewIcons.markerAdd,
             onPressed: canEdit ? onAdd : null,
           ),
         ),
@@ -573,7 +572,7 @@ class _MarkerEditViewState extends State<MarkerEditView> {
           children: [
             DanaviewIconButton(
               key: const ValueKey('marker-back'),
-              icon: Icons.arrow_back_rounded,
+              icon: DanaviewIcons.back,
               tooltip: MarkerStrings.allMarkers,
               onPressed: widget.onBack,
             ),
@@ -642,7 +641,7 @@ class _MarkerEditViewState extends State<MarkerEditView> {
               key: const ValueKey('marker-delete'),
               variant: DanaviewButtonVariant.destructive,
               label: MarkerStrings.delete,
-              icon: Icons.delete_outline_rounded,
+              icon: DanaviewIcons.delete,
               onPressed: edit ? widget.onDelete : null,
             ),
             DanaviewButton.primary(key: const ValueKey('marker-done'), label: MarkerStrings.done, onPressed: widget.onDone),
@@ -682,7 +681,7 @@ class _Swatch extends StatelessWidget {
               color: style.markerColor(index),
               border: Border.all(color: selected ? DanaviewColors.textPrimary : DanaviewColors.border, width: selected ? 2 : 1),
             ),
-            child: selected ? Icon(Icons.check_rounded, size: 18, color: style.markerForeground(index)) : null,
+            child: selected ? Icon(DanaviewIcons.check, size: 18, color: style.markerForeground(index)) : null,
           ),
         ),
       ),
@@ -811,7 +810,7 @@ class _MarkerSheetState extends ConsumerState<MarkerSheet> {
                   ),
                 ),
                 DanaviewIconButton(
-                  icon: Icons.close_rounded,
+                  icon: DanaviewIcons.close,
                   size: 32,
                   iconSize: 18,
                   variant: DanaviewIconButtonVariant.filled,

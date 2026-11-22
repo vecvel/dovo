@@ -22,7 +22,7 @@
 
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart' show Icons, Theme;
+import 'package:material_ui/material_ui.dart' show Theme;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart' show MediaAsset, MediaKind, MediaOrigin, PickedMedia, ProjectId;
@@ -683,24 +683,24 @@ class _ImportMediaSheetState extends ConsumerState<ImportMediaSheet> {
   Widget _header() {
     final (IconData icon, Color color, String title, String? message) = switch (_stage) {
       _Stage.preflight => (
-          Icons.storage_rounded,
+          DanaviewIcons.storage,
           DanaviewColors.primaryLight,
           ImportStrings.adding(widget.picks.length),
           ImportStrings.checkingSpace
         ),
       _Stage.running => (
-          Icons.downloading_rounded,
+          DanaviewIcons.download,
           DanaviewColors.primaryLight,
           ImportStrings.adding(widget.picks.length),
           _cancellation?.isCancelled ?? false ? ImportStrings.cancelling : null,
         ),
       _Stage.refused => (
-          Icons.sd_card_alert_rounded,
+          DanaviewIcons.storageWarning,
           DanaviewColors.warning,
           ImportStrings.spaceTitle,
           ImportStrings.spaceMessage(formatDataSize(_verdict?.neededBytes ?? 0), formatDataSize(_verdict?.freeBytes ?? 0)),
         ),
-      _Stage.failed => (Icons.error_outline_rounded, DanaviewColors.errorLight, ImportStrings.failedTitle, ImportStrings.failedMessage),
+      _Stage.failed => (DanaviewIcons.error, DanaviewColors.errorLight, ImportStrings.failedTitle, ImportStrings.failedMessage),
       _Stage.finished => _summary(),
     };
     return Semantics(
@@ -735,18 +735,18 @@ class _ImportMediaSheetState extends ConsumerState<ImportMediaSheet> {
     final total = result.items.length;
     if (result.cancelled) {
       return (
-        Icons.cancel_outlined,
+        DanaviewIcons.removeCircle,
         DanaviewColors.textSecondary,
         ImportStrings.cancelledTitle,
         result.addedCount == 0 ? ImportStrings.cancelledNothingKept : ImportStrings.cancelledKept(result.addedCount),
       );
     }
     if (result.addedCount == 0) {
-      return (Icons.error_outline_rounded, DanaviewColors.errorLight, ImportStrings.noneAdded, ImportStrings.noneAddedMessage);
+      return (DanaviewIcons.error, DanaviewColors.errorLight, ImportStrings.noneAdded, ImportStrings.noneAddedMessage);
     }
-    if (result.allAdded) return (Icons.check_circle_rounded, DanaviewColors.success, ImportStrings.allAdded(total), null);
+    if (result.allAdded) return (DanaviewIcons.checkCircle, DanaviewColors.success, ImportStrings.allAdded(total), null);
     return (
-      Icons.check_circle_outline_rounded,
+      DanaviewIcons.checkCircle,
       DanaviewColors.warning,
       ImportStrings.someAdded(result.addedCount, total),
       ImportStrings.failedCount(result.failedCount),
@@ -777,9 +777,9 @@ class _ImportMediaSheetState extends ConsumerState<ImportMediaSheet> {
       };
 
   Widget? _trailingOf(_ItemState item) => switch (item.phase) {
-        ImportItemPhase.done => const Icon(Icons.check_circle_rounded, size: 20, color: DanaviewColors.success),
-        ImportItemPhase.failed => const Icon(Icons.error_outline_rounded, size: 20, color: DanaviewColors.errorLight),
-        ImportItemPhase.cancelled => const Icon(Icons.cancel_outlined, size: 20, color: DanaviewColors.textMuted),
+        ImportItemPhase.done => const Icon(DanaviewIcons.checkCircle, size: 20, color: DanaviewColors.success),
+        ImportItemPhase.failed => const Icon(DanaviewIcons.error, size: 20, color: DanaviewColors.errorLight),
+        ImportItemPhase.cancelled => const Icon(DanaviewIcons.removeCircle, size: 20, color: DanaviewColors.textMuted),
         _ => null,
       };
 
@@ -795,7 +795,7 @@ class _ImportMediaSheetState extends ConsumerState<ImportMediaSheet> {
             DanaviewButton.secondary(
               key: const ValueKey('import-cancel'),
               label: cancelling ? ImportStrings.cancelling : ImportStrings.cancel,
-              icon: Icons.close_rounded,
+              icon: DanaviewIcons.close,
               onPressed: cancelling ? null : _cancel,
             ),
           ],
@@ -805,7 +805,7 @@ class _ImportMediaSheetState extends ConsumerState<ImportMediaSheet> {
           children: [
             DanaviewButton.secondary(key: const ValueKey('import-back'), label: backLabel, onPressed: _back),
             DanaviewButton.primary(
-                key: const ValueKey('import-retry'), label: ImportStrings.tryAgain, icon: Icons.refresh_rounded, onPressed: _start),
+                key: const ValueKey('import-retry'), label: ImportStrings.tryAgain, icon: DanaviewIcons.refresh, onPressed: _start),
           ],
         );
       case _Stage.finished:
@@ -842,7 +842,7 @@ class ImportPhotosHint extends StatelessWidget {
         children: [
           const Padding(
             padding: EdgeInsets.only(top: 1),
-            child: Icon(Icons.info_outline_rounded, size: 16, color: DanaviewColors.textSecondary),
+            child: Icon(DanaviewIcons.info, size: 16, color: DanaviewColors.textSecondary),
           ),
           const SizedBox(width: DanaviewSpacing.sm),
           Expanded(
@@ -857,11 +857,11 @@ class ImportPhotosHint extends StatelessWidget {
 IconData importItemIcon(PickedMedia picked, [MediaKind? kind]) {
   final k = kind ?? guessMediaKind(picked.displayName);
   return switch (k) {
-    MediaKind.video => Icons.movie_rounded,
-    MediaKind.image || MediaKind.still => Icons.image_rounded,
-    MediaKind.audio || MediaKind.recording => Icons.music_note_rounded,
-    MediaKind.lut => Icons.palette_rounded,
-    null => Icons.insert_drive_file_rounded,
+    MediaKind.video => DanaviewIcons.video,
+    MediaKind.image || MediaKind.still => DanaviewIcons.photo,
+    MediaKind.audio || MediaKind.recording => DanaviewIcons.audio,
+    MediaKind.lut => DanaviewIcons.palette,
+    null => DanaviewIcons.file,
   };
 }
 

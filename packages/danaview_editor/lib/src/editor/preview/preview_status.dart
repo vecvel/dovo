@@ -25,7 +25,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart' show Icons, Theme;
+import 'package:material_ui/material_ui.dart' show Theme;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart';
@@ -241,7 +241,7 @@ class PreviewStatusOverlay extends ConsumerWidget {
           isButton: false,
           tooltip: PreviewStrings.degradedTooltip,
           semanticLabel: '${PreviewStrings.degraded(preview.quality)}. ${PreviewStrings.degradedTooltip}',
-          child: DanaviewBadge(PreviewStrings.degraded(preview.quality), color: DanaviewColors.warning, icon: Icons.speed_rounded),
+          child: DanaviewBadge(PreviewStrings.degraded(preview.quality), color: DanaviewColors.warning, icon: DanaviewIcons.qualitySd),
         ),
       ));
     }
@@ -253,7 +253,7 @@ class PreviewStatusOverlay extends ConsumerWidget {
           child: Semantics(
             label: PreviewStrings.tasksSemantics(view.tasks),
             excludeSemantics: true,
-            child: DanaviewBadge(PreviewStrings.tasks(view.tasks), icon: Icons.sync_rounded),
+            child: DanaviewBadge(PreviewStrings.tasks(view.tasks), icon: DanaviewIcons.tasks),
           ),
         ),
       ));
@@ -288,7 +288,7 @@ class _EmptyHint extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.video_library_outlined, color: DanaviewColors.textSecondary, size: 28),
+          const Icon(DanaviewIcons.videos, color: DanaviewColors.textSecondary, size: 28),
           const SizedBox(height: DanaviewSpacing.sm),
           Text(
             PreviewStrings.empty,
@@ -315,7 +315,7 @@ class _FailedCard extends ConsumerWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.error_outline_rounded, color: DanaviewColors.errorLight, size: 28),
+          const Icon(DanaviewIcons.error, color: DanaviewColors.errorLight, size: 28),
           const SizedBox(height: DanaviewSpacing.sm),
           Text(PreviewStrings.stopped,
               textAlign: TextAlign.center, style: DanaviewTextStyles.headline.copyWith(fontFamily: DanaviewFonts.family)),
@@ -328,7 +328,7 @@ class _FailedCard extends ConsumerWidget {
           const SizedBox(height: DanaviewSpacing.md),
           DanaviewButton.primary(
             label: PreviewStrings.restart,
-            icon: Icons.refresh_rounded,
+            icon: DanaviewIcons.refresh,
             onPressed: () => unawaited(ref.read(editorControllerProvider(projectId).notifier).restartPreview()),
           ),
         ],
@@ -362,14 +362,14 @@ class _OfflineCard extends ConsumerWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.link_off_rounded, color: DanaviewColors.warning, size: 28),
+              const Icon(DanaviewIcons.linkOff, color: DanaviewColors.warning, size: 28),
               const SizedBox(height: DanaviewSpacing.sm),
               Text(PreviewStrings.mediaMissing,
                   textAlign: TextAlign.center, style: DanaviewTextStyles.headline.copyWith(fontFamily: DanaviewFonts.family)),
               const SizedBox(height: DanaviewSpacing.md),
               DanaviewButton.secondary(
                 label: PreviewStrings.relink,
-                icon: Icons.link_rounded,
+                icon: DanaviewIcons.link,
                 onPressed: enabled ? () => registry.invoke(EditorActionId.relink, ctx) : null,
               ),
             ],

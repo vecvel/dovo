@@ -6,7 +6,6 @@
 // `ProjectsController.requestDelete`). Failures are typed `ProjectsFailure`s shown as toasts with a
 // next step.
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart' show TextInputAction;
 import 'package:flutter/widgets.dart';
 import 'package:danaview_editor_core/model.dart' show ProjectId;
@@ -36,25 +35,25 @@ final class ProjectActions {
   List<DanaviewMenuEntry> menuFor(BuildContext context, ProjectSummary summary) => [
         DanaviewMenuItem(
           label: ProjectsStrings.open,
-          icon: Icons.open_in_new_rounded,
+          icon: DanaviewIcons.openExternal,
           onTap: () => open(context, summary),
         ),
         DanaviewMenuItem(
           label: ProjectsStrings.rename,
-          icon: Icons.drive_file_rename_outline_rounded,
+          icon: DanaviewIcons.rename,
           enabled: editable(summary),
           onTap: () => rename(context, summary),
         ),
         DanaviewMenuItem(
           label: ProjectsStrings.duplicate,
-          icon: Icons.copy_all_rounded,
+          icon: DanaviewIcons.duplicate,
           enabled: editable(summary),
           onTap: () => duplicate(context, summary),
         ),
         const DanaviewMenuDivider(),
         DanaviewMenuItem(
           label: ProjectsStrings.delete,
-          icon: Icons.delete_outline_rounded,
+          icon: DanaviewIcons.delete,
           destructive: true,
           onTap: () => delete(context, summary),
         ),
@@ -71,9 +70,9 @@ final class ProjectActions {
   Future<void> open(BuildContext context, ProjectSummary summary) async {
     switch (summary.health) {
       case ProjectHealth.needsNewerApp:
-        await _explain(context, ProjectsStrings.needsUpdateTitle, ProjectsStrings.needsUpdateMessage, Icons.system_update_rounded);
+        await _explain(context, ProjectsStrings.needsUpdateTitle, ProjectsStrings.needsUpdateMessage, DanaviewIcons.update);
       case ProjectHealth.corrupt:
-        await _explain(context, ProjectsStrings.corruptTitle, ProjectsStrings.corruptMessage, Icons.report_rounded);
+        await _explain(context, ProjectsStrings.corruptTitle, ProjectsStrings.corruptMessage, DanaviewIcons.error);
       case ProjectHealth.ok || ProjectHealth.readOnlyNewer:
         onOpen(summary.id);
     }
@@ -122,7 +121,7 @@ final class ProjectActions {
       message: ProjectsStrings.deleteMessage,
       confirmLabel: ProjectsStrings.deleteConfirm,
       destructive: true,
-      icon: Icons.delete_outline_rounded,
+      icon: DanaviewIcons.delete,
     );
     if (!confirmed) return;
     controller.requestDelete(summary.id);
@@ -132,7 +131,7 @@ final class ProjectActions {
         context,
         message,
         kind: success ? DanaviewToastKind.success : DanaviewToastKind.info,
-        icon: success ? Icons.check_circle_rounded : Icons.info_outline_rounded,
+        icon: success ? DanaviewIcons.checkCircle : DanaviewIcons.info,
       );
 
   static void _fail(BuildContext context, String action, String name, ProjectsFailure failure) => showProjectsFailure(
@@ -143,7 +142,7 @@ final class ProjectActions {
 
 /// Shows a failed project action as an error toast with its next step.
 void showProjectsFailure(BuildContext context, ProjectsNotice notice) => DanaviewToast.show(context, notice.text,
-    kind: DanaviewToastKind.error, icon: Icons.error_outline_rounded, duration: const Duration(seconds: 4));
+    kind: DanaviewToastKind.error, icon: DanaviewIcons.error, duration: const Duration(seconds: 4));
 
 /// Asks for a project name in a sheet; resolves to the trimmed name, or null when cancelled.
 Future<String?> showRenameProjectSheet(BuildContext context, {required String initialName}) => showDanaviewSheet<String>(

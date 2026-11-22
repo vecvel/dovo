@@ -9,7 +9,6 @@
 
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart';
@@ -48,7 +47,7 @@ class AutoCaptionsSheet extends ConsumerStatefulWidget {
     try {
       final controller = container.read(provider.notifier);
       controller.toaster = (message) {
-        if (context.mounted) DanaviewToast.show(context, message, kind: DanaviewToastKind.success, icon: Icons.closed_caption_rounded);
+        if (context.mounted) DanaviewToast.show(context, message, kind: DanaviewToastKind.success, icon: DanaviewIcons.subtitles);
       };
       unawaited(controller.open(scope: scope, regenerateFrom: regenerateFrom, replaceTrack: replaceTrack));
       await showDanaviewSheet<void>(
@@ -86,7 +85,7 @@ class _AutoCaptionsSheetState extends ConsumerState<AutoCaptionsSheet> {
         confirmLabel: CaptionsStrings.stop,
         cancelLabel: CaptionsStrings.keepGoing,
         destructive: true,
-        icon: Icons.stop_circle_outlined,
+        icon: DanaviewIcons.stop,
       );
       if (!stop || !mounted) return;
     }
@@ -110,7 +109,7 @@ class _AutoCaptionsSheetState extends ConsumerState<AutoCaptionsSheet> {
       AutoCaptionsStage.checking || AutoCaptionsStage.done => const _Checking(),
       AutoCaptionsStage.unsupported => _Message(
           key: const ValueKey('captions-unsupported'),
-          icon: Icons.closed_caption_disabled_rounded,
+          icon: DanaviewIcons.subtitlesOff,
           copy: CaptionsStrings.unsupported,
           actions: [DanaviewButton.secondary(label: CaptionsStrings.close, onPressed: _close)],
         ),
@@ -286,7 +285,7 @@ class _FailedView extends StatelessWidget {
     }
     return _Message(
       key: const ValueKey('captions-failed'),
-      icon: failure is NoSpeechFailure ? Icons.voice_over_off_rounded : Icons.error_outline_rounded,
+      icon: failure is NoSpeechFailure ? DanaviewIcons.noSpeech : DanaviewIcons.error,
       iconColor: failure is NoSpeechFailure ? DanaviewColors.textSecondary : DanaviewColors.errorLight,
       copy: copy,
       actions: actions,
@@ -342,7 +341,7 @@ class _NeedsLanguageView extends StatelessWidget {
             child: DanaviewButton.ghost(
               key: const ValueKey('captions-other-language'),
               label: CaptionsStrings.otherLanguage,
-              icon: Icons.translate_rounded,
+              icon: DanaviewIcons.translate,
               onPressed: onOther,
             ),
           ),
@@ -399,7 +398,7 @@ class _ConfigureView extends StatelessWidget {
           subtitle:
               language == null ? CaptionsStrings.detectHint : (language.nativeName == language.englishName ? null : language.nativeName),
           subtitleMaxLines: 2,
-          leading: const Icon(Icons.translate_rounded, size: 20, color: DanaviewColors.textSecondary),
+          leading: const Icon(DanaviewIcons.translate, size: 20, color: DanaviewColors.textSecondary),
           showChevron: true,
           onTap: onPickLanguage,
         ),
@@ -460,7 +459,7 @@ class _ConfigureView extends StatelessWidget {
           title: CaptionsStrings.advanced,
           dense: true,
           toggled: advanced,
-          trailing: Icon(advanced ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 20, color: DanaviewColors.textSecondary),
+          trailing: Icon(advanced ? DanaviewIcons.chevronUp : DanaviewIcons.chevronDown, size: 20, color: DanaviewColors.textSecondary),
           onTap: onToggleAdvanced,
         ),
         if (advanced) _Advanced(state: state, controller: controller),
@@ -468,7 +467,7 @@ class _ConfigureView extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(Icons.lock_outline_rounded, size: 16, color: DanaviewColors.textSecondary),
+            const Icon(DanaviewIcons.lock, size: 16, color: DanaviewColors.textSecondary),
             const SizedBox(width: DanaviewSpacing.sm),
             Expanded(child: Text(CaptionsStrings.onDeviceNote, key: const ValueKey('captions-note'), style: CaptionsText.caption)),
           ],
@@ -480,7 +479,7 @@ class _ConfigureView extends StatelessWidget {
             DanaviewButton.primary(
               key: const ValueKey('captions-create'),
               label: state.starting ? CaptionsStrings.starting : CaptionsStrings.createCaptions,
-              icon: Icons.auto_awesome_rounded,
+              icon: DanaviewIcons.ai,
               onPressed: state.starting || state.selectedOffer?.available != true ? null : () => unawaited(controller.start()),
             ),
           ],

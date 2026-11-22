@@ -22,7 +22,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:material_ui/material_ui.dart' show Icons, Theme;
+import 'package:material_ui/material_ui.dart' show Theme;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/widgets.dart';
@@ -132,11 +132,11 @@ abstract final class MediaBin {
 
   /// The icon of [kind].
   static IconData iconOf(MediaKind kind) => switch (kind) {
-        MediaKind.video => Icons.movie_rounded,
-        MediaKind.image || MediaKind.still => Icons.image_rounded,
-        MediaKind.audio => Icons.music_note_rounded,
-        MediaKind.recording => Icons.mic_rounded,
-        MediaKind.lut => Icons.palette_rounded,
+        MediaKind.video => DanaviewIcons.video,
+        MediaKind.image || MediaKind.still => DanaviewIcons.photo,
+        MediaKind.audio => DanaviewIcons.audio,
+        MediaKind.recording => DanaviewIcons.mic,
+        MediaKind.lut => DanaviewIcons.palette,
       };
 
   /// The facts line of the preview strip: "Video · 0:12 · 1920×1080 · 24 MB".
@@ -181,9 +181,9 @@ enum _Badge {
       };
 
   IconData get icon => switch (this) {
-        _Badge.missing || _Badge.noAccess || _Badge.changed || _Badge.failed => Icons.error_outline_rounded,
-        _Badge.processing || _Badge.optimizing => Icons.hourglass_top_rounded,
-        _Badge.proxyReady => Icons.bolt_rounded,
+        _Badge.missing || _Badge.noAccess || _Badge.changed || _Badge.failed => DanaviewIcons.error,
+        _Badge.processing || _Badge.optimizing => DanaviewIcons.pending,
+        _Badge.proxyReady => DanaviewIcons.bolt,
       };
 
   bool get offline => index <= _Badge.failed.index;
@@ -297,7 +297,7 @@ class _MediaPanelState extends ConsumerState<MediaPanel> {
       await showImportMediaSheet(context, picks: picked, job: job, title: MediaStrings.importTitle);
     } on Object catch (e) {
       debugPrint('[MediaPanel] Picker failed: ${e.runtimeType}');
-      _toast(MediaStrings.pickerFailed, icon: Icons.error_outline_rounded, kind: DanaviewToastKind.error);
+      _toast(MediaStrings.pickerFailed, icon: DanaviewIcons.error, kind: DanaviewToastKind.error);
     } finally {
       if (mounted) setState(() => _picking = false);
     }
@@ -335,7 +335,7 @@ class _MediaPanelState extends ConsumerState<MediaPanel> {
     final blocker = ops.replaceBlocker(asset);
     if (blocker != null) return _toast(blocker);
     final result = ops.replaceSelected(asset.id);
-    if (result is EditApplied && result.notices.isEmpty) _toast(MediaStrings.replaced, icon: Icons.swap_horiz_rounded);
+    if (result is EditApplied && result.notices.isEmpty) _toast(MediaStrings.replaced, icon: DanaviewIcons.fileReplace);
   }
 
   void _relink() => ref.actionRegistry(Theme.of(context).platform).invoke(EditorActionId.relink, _actionContext);
@@ -355,7 +355,7 @@ class _MediaPanelState extends ConsumerState<MediaPanel> {
     final result = ops.remove(asset.id);
     if (result is EditApplied) {
       if (_previewed == asset.id) setState(() => _previewed = null);
-      _toast(MediaStrings.removed, icon: Icons.delete_outline_rounded);
+      _toast(MediaStrings.removed, icon: DanaviewIcons.delete);
     }
   }
 
@@ -473,7 +473,7 @@ class _MediaPanelState extends ConsumerState<MediaPanel> {
             const SliverToBoxAdapter(
               child: DanaviewEmptyState(
                 key: ValueKey('media-empty'),
-                icon: Icons.video_library_rounded,
+                icon: DanaviewIcons.videos,
                 title: MediaStrings.emptyTitle,
                 message: MediaStrings.emptyMessage,
               ),
@@ -482,7 +482,7 @@ class _MediaPanelState extends ConsumerState<MediaPanel> {
             const SliverToBoxAdapter(
               child: DanaviewEmptyState(
                 key: ValueKey('media-no-match'),
-                icon: Icons.search_off_rounded,
+                icon: DanaviewIcons.searchOff,
                 title: MediaStrings.noMatchTitle,
                 message: MediaStrings.noMatchMessage,
               ),
@@ -584,14 +584,14 @@ class _Header extends StatelessWidget {
             DanaviewButton.tonal(
               key: const ValueKey('media-pick-photos'),
               label: MediaStrings.photosButton(platform),
-              icon: Icons.photo_library_rounded,
+              icon: DanaviewIcons.photos,
               size: DanaviewButtonSize.sm,
               onPressed: enabled ? () => onPick(MediaPickSource.photos) : null,
             ),
             DanaviewButton.tonal(
               key: const ValueKey('media-pick-files'),
               label: MediaStrings.filesButton,
-              icon: Icons.folder_open_rounded,
+              icon: DanaviewIcons.folderOpen,
               size: DanaviewButtonSize.sm,
               onPressed: enabled ? () => onPick(MediaPickSource.files) : null,
             ),
@@ -790,30 +790,30 @@ class _MediaCard extends StatelessWidget {
     return [
       DanaviewMenuItem(
           label: MediaStrings.addAtPlayhead,
-          icon: Icons.add_rounded,
+          icon: DanaviewIcons.add,
           enabled: placeable,
           subtitle: placeable ? null : _placeReason(),
           onTap: actions.add),
       DanaviewMenuItem(
         label: MediaStrings.addAsOverlay,
-        icon: Icons.layers_rounded,
+        icon: DanaviewIcons.overlay,
         enabled: placeable && visual,
         subtitle: placeable && visual ? null : (visual ? _placeReason() : MediaStrings.overlayNeedsVisual),
         onTap: actions.overlay,
       ),
       DanaviewMenuItem(
         label: MediaStrings.replaceSelected,
-        icon: Icons.swap_horiz_rounded,
+        icon: DanaviewIcons.fileReplace,
         enabled: replace == null,
         subtitle: replace,
         onTap: actions.replace,
       ),
-      if (badge?.offline ?? false) DanaviewMenuItem(label: MediaStrings.relink, icon: Icons.link_rounded, onTap: actions.relink),
+      if (badge?.offline ?? false) DanaviewMenuItem(label: MediaStrings.relink, icon: DanaviewIcons.link, onTap: actions.relink),
       const DanaviewMenuDivider(),
-      DanaviewMenuItem(label: MediaStrings.info, icon: Icons.info_outline_rounded, onTap: actions.info),
+      DanaviewMenuItem(label: MediaStrings.info, icon: DanaviewIcons.info, onTap: actions.info),
       DanaviewMenuItem(
         label: MediaStrings.remove,
-        icon: Icons.delete_outline_rounded,
+        icon: DanaviewIcons.delete,
         destructive: true,
         enabled: remove == null,
         subtitle: remove,
@@ -872,7 +872,7 @@ class _MediaCard extends StatelessWidget {
                       entries: _menu(),
                       builder: (context, open, isOpen) => DanaviewIconButton(
                         key: ValueKey('media-menu-${asset.id.value}'),
-                        icon: Icons.more_horiz_rounded,
+                        icon: DanaviewIcons.more,
                         size: 28,
                         iconSize: 16,
                         variant: DanaviewIconButtonVariant.filled,
@@ -887,7 +887,7 @@ class _MediaCard extends StatelessWidget {
                     end: 0,
                     child: DanaviewIconButton(
                       key: ValueKey('media-add-${asset.id.value}'),
-                      icon: Icons.add_rounded,
+                      icon: DanaviewIcons.add,
                       size: 28,
                       iconSize: 18,
                       variant: DanaviewIconButtonVariant.primary,
@@ -1134,7 +1134,7 @@ class _PreviewStrip extends StatelessWidget {
                 ),
                 DanaviewIconButton(
                   key: const ValueKey('media-preview-close'),
-                  icon: Icons.close_rounded,
+                  icon: DanaviewIcons.close,
                   size: 32,
                   iconSize: 18,
                   color: DanaviewColors.textSecondary,
@@ -1151,7 +1151,7 @@ class _PreviewStrip extends StatelessWidget {
                 DanaviewButton.primary(
                   key: const ValueKey('media-preview-add'),
                   label: MediaStrings.addAtPlayhead,
-                  icon: Icons.add_rounded,
+                  icon: DanaviewIcons.add,
                   size: DanaviewButtonSize.sm,
                   onPressed: placeable ? actions.add : null,
                 ),
@@ -1159,14 +1159,14 @@ class _PreviewStrip extends StatelessWidget {
                   DanaviewButton.secondary(
                     key: const ValueKey('media-preview-overlay'),
                     label: MediaStrings.addAsOverlay,
-                    icon: Icons.layers_rounded,
+                    icon: DanaviewIcons.overlay,
                     size: DanaviewButtonSize.sm,
                     onPressed: placeable ? actions.overlay : null,
                   ),
                 DanaviewButton.secondary(
                   key: const ValueKey('media-preview-replace'),
                   label: MediaStrings.replaceSelected,
-                  icon: Icons.swap_horiz_rounded,
+                  icon: DanaviewIcons.fileReplace,
                   size: DanaviewButtonSize.sm,
                   tooltip: replace,
                   onPressed: replace == null ? actions.replace : null,
@@ -1175,21 +1175,21 @@ class _PreviewStrip extends StatelessWidget {
                   DanaviewButton.secondary(
                     key: const ValueKey('media-preview-relink'),
                     label: MediaStrings.relink,
-                    icon: Icons.link_rounded,
+                    icon: DanaviewIcons.link,
                     size: DanaviewButtonSize.sm,
                     onPressed: actions.relink,
                   ),
                 DanaviewButton.ghost(
                   key: const ValueKey('media-preview-info'),
                   label: MediaStrings.info,
-                  icon: Icons.info_outline_rounded,
+                  icon: DanaviewIcons.info,
                   size: DanaviewButtonSize.sm,
                   onPressed: actions.info,
                 ),
                 DanaviewButton.destructive(
                   key: const ValueKey('media-preview-remove'),
                   label: MediaStrings.remove,
-                  icon: Icons.delete_outline_rounded,
+                  icon: DanaviewIcons.delete,
                   size: DanaviewButtonSize.sm,
                   tooltip: remove,
                   onPressed: remove == null ? actions.remove : null,

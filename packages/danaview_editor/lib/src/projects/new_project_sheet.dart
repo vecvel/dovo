@@ -17,7 +17,7 @@
 
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart' show Icons, Theme;
+import 'package:material_ui/material_ui.dart' show Theme;
 import 'package:flutter/services.dart' show LengthLimitingTextInputFormatter, TextInputAction;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -350,13 +350,13 @@ class _NewProjectSheetState extends ConsumerState<NewProjectSheet> {
             DanaviewButton.secondary(
               key: const ValueKey('new-project-photos'),
               label: NewProjectStrings.photosButton(platform),
-              icon: Icons.photo_library_rounded,
+              icon: DanaviewIcons.photos,
               onPressed: _busy ? null : () => _pick(MediaPickSource.photos),
             ),
             DanaviewButton.secondary(
               key: const ValueKey('new-project-files'),
               label: NewProjectStrings.filesButton,
-              icon: Icons.folder_open_rounded,
+              icon: DanaviewIcons.folderOpen,
               onPressed: _busy ? null : () => _pick(MediaPickSource.files),
             ),
           ],
@@ -384,7 +384,7 @@ class _NewProjectSheetState extends ConsumerState<NewProjectSheet> {
                     status: _errors.containsKey(p.uri) ? ImportStrings.itemError(_errors[p.uri]!) : _describe(p),
                     statusColor: _errors.containsKey(p.uri) ? DanaviewColors.errorLight : DanaviewColors.textSecondary,
                     trailing: DanaviewIconButton(
-                      icon: Icons.close_rounded,
+                      icon: DanaviewIcons.close,
                       size: 32,
                       iconSize: 18,
                       color: DanaviewColors.textSecondary,
@@ -435,7 +435,7 @@ class _NewProjectSheetState extends ConsumerState<NewProjectSheet> {
             DanaviewButton.primary(
               key: const ValueKey('new-project-create'),
               label: NewProjectStrings.create,
-              icon: Icons.check_rounded,
+              icon: DanaviewIcons.check,
               onPressed: _busy || _picks.isEmpty ? null : _create,
             ),
           ],
@@ -486,7 +486,7 @@ class _Notice extends StatelessWidget {
           children: [
             const Padding(
               padding: EdgeInsets.only(top: 1),
-              child: Icon(Icons.error_outline_rounded, size: 16, color: DanaviewColors.errorLight),
+              child: Icon(DanaviewIcons.error, size: 16, color: DanaviewColors.errorLight),
             ),
             const SizedBox(width: DanaviewSpacing.sm),
             Expanded(child: Text(text, style: DanaviewTextStyles.caption.copyWith(color: DanaviewColors.errorLight, height: 1.35))),

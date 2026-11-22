@@ -18,7 +18,6 @@
 //   disabled (a key can't be written there).
 
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart';
@@ -212,7 +211,7 @@ class KeyframeToggle extends StatelessWidget {
 
   /// The icon of [state].
   static IconData iconOf(KeyframeToggleState state) =>
-      state == KeyframeToggleState.atPlayhead ? Icons.diamond_rounded : Icons.diamond_outlined;
+      state == KeyframeToggleState.atPlayhead ? DanaviewIcons.keyframeFilled : DanaviewIcons.keyframe;
 
   /// The colour of [state].
   static Color colorOf(KeyframeToggleState state) => state == KeyframeToggleState.none ? DanaviewColors.textMuted : DanaviewColors.primaryLight;
@@ -243,7 +242,7 @@ class KeyframeToggle extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         DanaviewIconButton(
-          icon: Icons.chevron_left_rounded,
+          icon: DanaviewIcons.chevronLeft,
           size: 24,
           iconSize: 18,
           color: DanaviewColors.textSecondary,
@@ -252,7 +251,7 @@ class KeyframeToggle extends StatelessWidget {
         ),
         diamond,
         DanaviewIconButton(
-          icon: Icons.chevron_right_rounded,
+          icon: DanaviewIcons.chevronRight,
           size: 24,
           iconSize: 18,
           color: DanaviewColors.textSecondary,

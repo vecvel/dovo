@@ -15,7 +15,6 @@
 // (`InspectorHeaderActionsPublisher` writes them into the host's `InspectorHeaderSlot` after the
 // frame and clears them when the panel goes away.)
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
@@ -260,7 +259,7 @@ class InspectorHeader extends StatelessWidget {
           children: [
             if (onBack != null)
               DanaviewIconButton(
-                icon: Icons.arrow_back_ios_new_rounded,
+                icon: DanaviewIcons.back,
                 iconSize: 18,
                 size: 36,
                 tooltip: InspectorStrings.back,
@@ -280,7 +279,7 @@ class InspectorHeader extends StatelessWidget {
             ),
             if (actions.onReset != null)
               DanaviewIconButton(
-                icon: Icons.settings_backup_restore_rounded,
+                icon: DanaviewIcons.reset,
                 iconSize: 20,
                 size: 36,
                 tooltip: InspectorStrings.reset,
@@ -296,7 +295,7 @@ class InspectorHeader extends StatelessWidget {
               ),
             if (onDone != null)
               DanaviewIconButton(
-                icon: Icons.check_rounded,
+                icon: DanaviewIcons.check,
                 iconSize: 20,
                 size: 36,
                 variant: DanaviewIconButtonVariant.tonal,

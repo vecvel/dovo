@@ -19,7 +19,7 @@
 // AIS-19 [splitCueAtCursorCombo], AIS-34 [askAiCombo], the latter only when
 // `EditorFlags.aiStudioEnabled`) and adds it to UX-15's shortcut table test.
 
-import 'package:material_ui/material_ui.dart' show Icons;
+import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewIcons;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 
 import '../contracts/contracts.dart';
@@ -40,33 +40,33 @@ const EditorKeyCombo transcriptViewCombo = EditorKeyCombo(LogicalKeyboardKey.key
 EditorActionMeta aisActionMeta(EditorActionId id) {
   return switch (id) {
     // Editing.
-    EditorActionId.cueStyleBold => const EditorActionMeta('Bold', Icons.format_bold_rounded),
-    EditorActionId.cueStyleItalic => const EditorActionMeta('Italic', Icons.format_italic_rounded),
-    EditorActionId.cueStyleUnderline => const EditorActionMeta('Underline', Icons.format_underlined_rounded),
-    EditorActionId.cueStyleClear => const EditorActionMeta('Clear styles', Icons.format_clear_rounded),
-    EditorActionId.cuePlacement => const EditorActionMeta('Caption position', Icons.picture_in_picture_alt_rounded),
-    EditorActionId.splitCueAtCursor => const EditorActionMeta('Split at cursor', Icons.call_split_rounded),
-    EditorActionId.mergeCueWithPrevious => const EditorActionMeta('Merge with previous', Icons.merge_rounded),
-    EditorActionId.snapCueToSpeech => const EditorActionMeta('Snap to speech', Icons.graphic_eq_rounded),
-    EditorActionId.estimateWordTimings => const EditorActionMeta('Estimate word timings', Icons.timer_outlined),
-    EditorActionId.removeEmojis => const EditorActionMeta('Remove emojis', Icons.backspace_outlined),
+    EditorActionId.cueStyleBold => const EditorActionMeta('Bold', DanaviewIcons.bold),
+    EditorActionId.cueStyleItalic => const EditorActionMeta('Italic', DanaviewIcons.italic),
+    EditorActionId.cueStyleUnderline => const EditorActionMeta('Underline', DanaviewIcons.underline),
+    EditorActionId.cueStyleClear => const EditorActionMeta('Clear styles', DanaviewIcons.formatClear),
+    EditorActionId.cuePlacement => const EditorActionMeta('Caption position', DanaviewIcons.captionPosition),
+    EditorActionId.splitCueAtCursor => const EditorActionMeta('Split at cursor', DanaviewIcons.detach),
+    EditorActionId.mergeCueWithPrevious => const EditorActionMeta('Merge with previous', DanaviewIcons.merge),
+    EditorActionId.snapCueToSpeech => const EditorActionMeta('Snap to speech', DanaviewIcons.waveform),
+    EditorActionId.estimateWordTimings => const EditorActionMeta('Estimate word timings', DanaviewIcons.timing),
+    EditorActionId.removeEmojis => const EditorActionMeta('Remove emojis', DanaviewIcons.backspace),
     // Tools.
-    EditorActionId.aiStudio => const EditorActionMeta('AI Studio', Icons.auto_fix_high_rounded),
-    EditorActionId.askAi => const EditorActionMeta('Ask AI', Icons.question_answer_rounded),
-    EditorActionId.translateTrack => const EditorActionMeta('Translate', Icons.translate_rounded),
-    EditorActionId.reviewAiChanges => const EditorActionMeta('Review suggestions', Icons.rule_rounded),
-    EditorActionId.transcriptView => const EditorActionMeta('Transcript', Icons.article_rounded),
-    EditorActionId.karaokeSettings => const EditorActionMeta('Karaoke', Icons.queue_music_rounded),
-    EditorActionId.speakers => const EditorActionMeta('Speakers', Icons.record_voice_over_rounded),
-    EditorActionId.reviewEmojis => const EditorActionMeta('Review emojis', Icons.emoji_emotions_rounded),
-    EditorActionId.subtitlePresets => const EditorActionMeta('Caption presets', Icons.style_rounded),
-    EditorActionId.importFont => const EditorActionMeta('Import font', Icons.font_download_rounded),
+    EditorActionId.aiStudio => const EditorActionMeta('AI Studio', DanaviewIcons.ai),
+    EditorActionId.askAi => const EditorActionMeta('Ask AI', DanaviewIcons.askAi),
+    EditorActionId.translateTrack => const EditorActionMeta('Translate', DanaviewIcons.translate),
+    EditorActionId.reviewAiChanges => const EditorActionMeta('Review suggestions', DanaviewIcons.review),
+    EditorActionId.transcriptView => const EditorActionMeta('Transcript', DanaviewIcons.transcript),
+    EditorActionId.karaokeSettings => const EditorActionMeta('Karaoke', DanaviewIcons.karaoke),
+    EditorActionId.speakers => const EditorActionMeta('Speakers', DanaviewIcons.speakers),
+    EditorActionId.reviewEmojis => const EditorActionMeta('Review emojis', DanaviewIcons.emoji),
+    EditorActionId.subtitlePresets => const EditorActionMeta('Caption presets', DanaviewIcons.captionStyle),
+    EditorActionId.importFont => const EditorActionMeta('Import font', DanaviewIcons.font),
     // Photo and beauty (VED plan §6; INT-101).
-    EditorActionId.editPhoto => const EditorActionMeta('Edit photo', Icons.photo_filter_rounded),
-    EditorActionId.beauty => const EditorActionMeta('Beauty', Icons.face_retouching_natural_rounded),
-    EditorActionId.compareBeforeAfter => const EditorActionMeta('Compare', Icons.compare_rounded),
-    EditorActionId.photoToVideo => const EditorActionMeta('To video', Icons.movie_creation_rounded),
-    EditorActionId.batchEditPhotos => const EditorActionMeta('Batch edit photos', Icons.burst_mode_rounded),
+    EditorActionId.editPhoto => const EditorActionMeta('Edit photo', DanaviewIcons.editPhoto),
+    EditorActionId.beauty => const EditorActionMeta('Beauty', DanaviewIcons.beauty),
+    EditorActionId.compareBeforeAfter => const EditorActionMeta('Compare', DanaviewIcons.compare),
+    EditorActionId.photoToVideo => const EditorActionMeta('To video', DanaviewIcons.video),
+    EditorActionId.batchEditPhotos => const EditorActionMeta('Batch edit photos', DanaviewIcons.photos),
     _ => throw ArgumentError.value(id, 'id', 'not a 1.2.0 action; see editorActionMeta'),
   };
 }

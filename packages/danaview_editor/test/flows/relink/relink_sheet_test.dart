@@ -7,7 +7,7 @@
 // is one history entry.
 
 
-import 'package:material_ui/material_ui.dart' show Icons, Scaffold;
+import 'package:material_ui/material_ui.dart' show Scaffold;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/editor/editor_scope.dart';
@@ -16,7 +16,7 @@ import 'package:danaview_editor_core/model.dart';
 import 'package:danaview_editor_core/ops.dart' show DeleteItems;
 import 'package:danaview_editor_core/store.dart';
 import 'package:danaview_features/storage.dart' show formatDataSize;
-import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewButton, DanaviewColors, DanaviewSurface, DanaviewSwitch;
+import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewButton, DanaviewColors, DanaviewIcons, DanaviewSurface, DanaviewSwitch;
 
 import '../../support/support.dart';
 import 'relink_support.dart';
@@ -194,7 +194,7 @@ void main() {
       final rig = await open(tester);
       await _locate(tester, rig, 'md_1', _pick('IMG_0001_copy.MOV'));
       expect(find.text('Matches · ready to relink'), findsOneWidget);
-      expect(find.byIcon(Icons.check_circle_rounded), findsWidgets);
+      expect(find.byIcon(DanaviewIcons.checkCircle), findsWidgets);
       expect(find.text('IMG_0001_copy.MOV'), findsOneWidget);
       expect(find.text('Relink 1 file'), findsOneWidget);
       expect(rig.harness.engine.picker.requests.single.multiple, isFalse);
@@ -228,7 +228,7 @@ void main() {
       expect(find.text("MKV, WebM and AVI videos can't be edited on iPhone and iPad. Convert it to MP4 or MOV first."), findsOneWidget);
       await _locate(tester, rig, 'md_3', _pick('big.mov'));
       expect(find.textContaining('different picture size'), findsOneWidget);
-      expect(find.byIcon(Icons.error_outline_rounded), findsNWidgets(3));
+      expect(find.byIcon(DanaviewIcons.error), findsNWidgets(3));
       expect(find.text('Relink 3 files'), findsOneWidget);
       expect(tester.widget<DanaviewButton>(_key('relink-apply')).onPressed, isNull);
       expectNoOverflow(tester);
@@ -342,7 +342,7 @@ void main() {
       await _tap(tester, _key('relink-apply'));
       final message = find.ancestor(of: find.text("Couldn't relink these files"), matching: find.byType(DanaviewSurface)).first;
       expect(tester.widget<DanaviewSurface>(message).borderColor, DanaviewColors.hairline);
-      expect(tester.widget<Icon>(find.descendant(of: message, matching: find.byIcon(Icons.error_outline_rounded))).color, DanaviewColors.errorLight);
+      expect(tester.widget<Icon>(find.descendant(of: message, matching: find.byIcon(DanaviewIcons.error))).color, DanaviewColors.errorLight);
       expectNeutralBorders(tester, of: _key('relink-sheet'));
     });
   });

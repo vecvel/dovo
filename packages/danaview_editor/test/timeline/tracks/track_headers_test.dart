@@ -7,7 +7,7 @@
 
 import 'dart:ui' show Tristate;
 
-import 'package:material_ui/material_ui.dart' show Icons;
+import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewIcons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/app/strings/track_strings.dart';
@@ -206,11 +206,11 @@ void main() {
   group('compact header (44 px)', () {
     testWidgets('one icon per lane, no inline toggles; the kind icons of ux.md §8.10', (tester) async {
       await pumpHeaders(tester, project, width: 44);
-      expect(find.byIcon(Icons.movie_rounded), findsNWidgets(2));
-      expect(find.byIcon(Icons.picture_in_picture_alt_rounded), findsOneWidget);
-      expect(find.byIcon(Icons.text_fields_rounded), findsOneWidget);
-      expect(find.byIcon(Icons.subtitles_rounded), findsOneWidget);
-      expect(find.byIcon(Icons.music_note_rounded), findsNWidgets(2));
+      expect(find.byIcon(DanaviewIcons.video), findsNWidgets(2));
+      expect(find.byIcon(DanaviewIcons.overlay), findsOneWidget);
+      expect(find.byIcon(DanaviewIcons.textTool), findsOneWidget);
+      expect(find.byIcon(DanaviewIcons.subtitles), findsOneWidget);
+      expect(find.byIcon(DanaviewIcons.audio), findsNWidgets(2));
       expect(find.bySemanticsLabel(RegExp('^(Lock|Mute|Solo|Show) ')), findsNothing);
     });
 
@@ -218,9 +218,9 @@ void main() {
       var p = withTrack(project, 'tr_music', (t) => t.copyWith(locked: true, muted: true, solo: true));
       p = withTrack(p, 'tr_text', (t) => t.copyWith(hidden: true));
       await pumpHeaders(tester, p, width: 44);
-      expect(find.byIcon(Icons.lock_rounded), findsOneWidget);
-      expect(find.byIcon(Icons.volume_off_rounded), findsOneWidget);
-      expect(find.byIcon(Icons.visibility_off_rounded), findsOneWidget);
+      expect(find.byIcon(DanaviewIcons.lock), findsOneWidget);
+      expect(find.byIcon(DanaviewIcons.volumeMuted), findsOneWidget);
+      expect(find.byIcon(DanaviewIcons.hidden), findsOneWidget);
       expect(find.text('S'), findsOneWidget);
     });
 
@@ -242,7 +242,7 @@ void main() {
       await tester.tap(find.text(name('tr_music')));
       await tester.pump();
       expect(r.opened.map((l) => l.id), [const TrackId('tr_music')]);
-      await tester.tap(find.byIcon(Icons.subtitles_rounded));
+      await tester.tap(find.byIcon(DanaviewIcons.subtitles));
       await tester.pump();
       expect(r.opened.last.id, const TrackId('tr_subs'));
     });
@@ -252,7 +252,7 @@ void main() {
       final r = await pumpHeaders(tester, p, width: 132, touch: true);
       // 132 px with touch: only visibility is inline; lock shows as a glyph.
       expect(find.bySemanticsLabel(RegExp('^Lock ')), findsNothing);
-      expect(find.byIcon(Icons.lock_rounded), findsOneWidget);
+      expect(find.byIcon(DanaviewIcons.lock), findsOneWidget);
       await tester.tap(find.text('Main'));
       expect(r.opened.single.id, const TrackId('tr_main'));
     });

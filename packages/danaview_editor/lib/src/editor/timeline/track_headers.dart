@@ -25,7 +25,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart' show Icons, Theme;
+import 'package:material_ui/material_ui.dart' show Theme;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart';
@@ -106,11 +106,11 @@ abstract final class TrackFlags {
 
 /// The icon of a lane kind (ux.md §8.10).
 IconData trackKindIcon(TrackKind kind) => switch (kind) {
-      TrackKind.video => Icons.movie_rounded,
-      TrackKind.overlay => Icons.picture_in_picture_alt_rounded,
-      TrackKind.audio => Icons.music_note_rounded,
-      TrackKind.text => Icons.text_fields_rounded,
-      TrackKind.subtitle => Icons.subtitles_rounded,
+      TrackKind.video => DanaviewIcons.video,
+      TrackKind.overlay => DanaviewIcons.overlay,
+      TrackKind.audio => DanaviewIcons.audio,
+      TrackKind.text => DanaviewIcons.textTool,
+      TrackKind.subtitle => DanaviewIcons.subtitles,
     };
 
 // -------------------------------------------------------------------------------------------------
@@ -559,9 +559,9 @@ class _Glyphs extends StatelessWidget {
   Widget _glyph(TrackFlag f) {
     const color = DanaviewColors.primaryLight;
     return switch (f) {
-      TrackFlag.lock => Icon(Icons.lock_rounded, size: size, color: color),
-      TrackFlag.hidden => Icon(Icons.visibility_off_rounded, size: size, color: color),
-      TrackFlag.muted => Icon(Icons.volume_off_rounded, size: size, color: color),
+      TrackFlag.lock => Icon(DanaviewIcons.lock, size: size, color: color),
+      TrackFlag.hidden => Icon(DanaviewIcons.hidden, size: size, color: color),
+      TrackFlag.muted => Icon(DanaviewIcons.volumeMuted, size: size, color: color),
       TrackFlag.solo => SizedBox(
           width: size,
           child: Text(
@@ -646,10 +646,10 @@ class TrackToggle extends StatelessWidget {
   }
 
   Widget _icon(bool on, Color color) => switch (flag) {
-        TrackFlag.lock => Icon(on ? Icons.lock_rounded : Icons.lock_open_rounded, size: 16, color: color),
-        TrackFlag.hidden => Icon(on ? Icons.visibility_off_rounded : Icons.visibility_rounded, size: 16, color: color),
-        TrackFlag.muted => Icon(on ? Icons.volume_off_rounded : Icons.volume_up_rounded, size: 16, color: color),
-        TrackFlag.solo => Icon(Icons.headphones_rounded, size: 16, color: color),
+        TrackFlag.lock => Icon(on ? DanaviewIcons.lock : DanaviewIcons.unlock, size: 16, color: color),
+        TrackFlag.hidden => Icon(on ? DanaviewIcons.hidden : DanaviewIcons.preview, size: 16, color: color),
+        TrackFlag.muted => Icon(on ? DanaviewIcons.volumeMuted : DanaviewIcons.volumeHigh, size: 16, color: color),
+        TrackFlag.solo => Icon(DanaviewIcons.headphones, size: 16, color: color),
       };
 }
 

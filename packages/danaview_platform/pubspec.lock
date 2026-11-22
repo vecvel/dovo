@@ -57,6 +57,20 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.1.7"
+  danaview_domain:
+    dependency: transitive
+    description:
+      path: "../danaview_domain"
+      relative: true
+    source: path
+    version: "1.0.0"
+  danaview_ui_kit:
+    dependency: "direct main"
+    description:
+      path: "../danaview_ui_kit"
+      relative: true
+    source: path
+    version: "1.0.0"
   dbus:
     dependency: transitive
     description:

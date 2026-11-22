@@ -7,7 +7,6 @@
 // readers. Tapping a row reports its id; the selected row shows a check. The list is a Column (ten
 // families): the text panel scrolls it.
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
@@ -135,7 +134,7 @@ class _FontRow extends StatelessWidget {
                 ),
                 SizedBox(
                   width: 28,
-                  child: selected ? const Icon(Icons.check_rounded, size: 20, color: DanaviewColors.primary) : null,
+                  child: selected ? const Icon(DanaviewIcons.check, size: 20, color: DanaviewColors.primary) : null,
                 ),
               ],
             ),

@@ -24,7 +24,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/eval.dart' show TransitionLimits;
@@ -68,24 +67,24 @@ abstract final class TransitionPanelModel {
 
   /// The glyph of a tile (ux.md §10.12).
   static IconData iconOf(TransitionKind? kind) => switch (kind) {
-        null => Icons.block_rounded,
-        TransitionKind.fade => Icons.gradient_rounded,
-        TransitionKind.crossDissolve => Icons.join_inner_rounded,
-        TransitionKind.dipToBlack => Icons.contrast_rounded,
-        TransitionKind.dipToWhite => Icons.wb_sunny_rounded,
-        TransitionKind.slide => Icons.swap_horiz_rounded,
-        TransitionKind.wipe => Icons.vertical_split_rounded,
-        TransitionKind.zoom => Icons.zoom_in_rounded,
+        null => DanaviewIcons.none,
+        TransitionKind.fade => DanaviewIcons.transitionFade,
+        TransitionKind.crossDissolve => DanaviewIcons.transitionDissolve,
+        TransitionKind.dipToBlack => DanaviewIcons.transitionDipBlack,
+        TransitionKind.dipToWhite => DanaviewIcons.transitionDipWhite,
+        TransitionKind.slide => DanaviewIcons.transitionSlide,
+        TransitionKind.wipe => DanaviewIcons.transitionWipe,
+        TransitionKind.zoom => DanaviewIcons.zoomIn,
       };
 
   /// The glyph of a direction.
   static IconData directionIcon(TransitionDirection d) => switch (d) {
-        TransitionDirection.left => Icons.arrow_back_rounded,
-        TransitionDirection.right => Icons.arrow_forward_rounded,
-        TransitionDirection.up => Icons.arrow_upward_rounded,
-        TransitionDirection.down => Icons.arrow_downward_rounded,
-        TransitionDirection.zoomIn => Icons.zoom_in_rounded,
-        TransitionDirection.zoomOut => Icons.zoom_out_rounded,
+        TransitionDirection.left => DanaviewIcons.arrowLeft,
+        TransitionDirection.right => DanaviewIcons.arrowRight,
+        TransitionDirection.up => DanaviewIcons.arrowUp,
+        TransitionDirection.down => DanaviewIcons.arrowDown,
+        TransitionDirection.zoomIn => DanaviewIcons.zoomIn,
+        TransitionDirection.zoomOut => DanaviewIcons.zoomOut,
       };
 
   /// The tile key of [kind].
@@ -444,7 +443,7 @@ class _TransitionsPanelState extends ConsumerState<TransitionsPanel> {
               return DanaviewButton.secondary(
                 key: const ValueKey<String>('transitions.preview'),
                 label: running ? TransitionStrings.stopPreview : TransitionStrings.playPreview,
-                icon: running ? Icons.stop_rounded : Icons.play_arrow_rounded,
+                icon: running ? DanaviewIcons.stop : DanaviewIcons.play,
                 onPressed: view.isCut ? (running ? _stopPreview : _startPreview) : null,
               );
             },
@@ -452,7 +451,7 @@ class _TransitionsPanelState extends ConsumerState<TransitionsPanel> {
           DanaviewButton.secondary(
             key: const ValueKey<String>('transitions.applyAll'),
             label: current == null ? TransitionStrings.removeAll : TransitionStrings.applyAll,
-            icon: Icons.done_all_rounded,
+            icon: DanaviewIcons.applyAll,
             onPressed: ready ? () => _applyAll(view) : null,
           ),
         ],

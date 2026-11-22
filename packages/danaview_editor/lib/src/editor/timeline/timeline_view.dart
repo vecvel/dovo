@@ -32,7 +32,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart' show Icons, Theme;
+import 'package:material_ui/material_ui.dart' show Theme;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -464,7 +464,7 @@ class TimelineViewState extends ConsumerState<TimelineView> with TickerProviderS
   void _showLocked(TrackId lane) {
     final m = EditorMessages.forRejection(ops.TrackLocked(lane));
     final text = m.detail == null ? m.title : '${m.title}. ${m.detail}';
-    DanaviewToast.show(context, text, icon: Icons.lock_rounded);
+    DanaviewToast.show(context, text, icon: DanaviewIcons.lock);
     HapticFeedback.selectionClick();
     _announce(m.title);
   }
@@ -506,7 +506,7 @@ class TimelineViewState extends ConsumerState<TimelineView> with TickerProviderS
           entries
             ..add(DanaviewMenuItem(
               label: TimelineViewStrings.selectMultiple,
-              icon: Icons.checklist_rounded,
+              icon: DanaviewIcons.select,
               onTap: () => _enterMultiSelect(item),
             ))
             ..add(const DanaviewMenuDivider());
@@ -526,16 +526,16 @@ class TimelineViewState extends ConsumerState<TimelineView> with TickerProviderS
             destructive: (a) => a == EditorActionId.delete || a == EditorActionId.rippleDelete));
       case HitEmpty(:final lane, :final time) when lane != null:
         entries.addAll([
-          atTime(TimelineViewStrings.pasteHere, Icons.content_paste_rounded, EditorActionId.paste, time),
-          atTime(TimelineViewStrings.addMediaHere, Icons.video_library_rounded, EditorActionId.media, time),
-          atTime(TimelineViewStrings.addTextHere, Icons.title_rounded, EditorActionId.addText, time),
+          atTime(TimelineViewStrings.pasteHere, DanaviewIcons.paste, EditorActionId.paste, time),
+          atTime(TimelineViewStrings.addMediaHere, DanaviewIcons.videos, EditorActionId.media, time),
+          atTime(TimelineViewStrings.addTextHere, DanaviewIcons.textTool, EditorActionId.addText, time),
         ]);
       case HitGap(:final lane, :final gap):
         c.selectGap(ops.GapRef(lane, gap));
         entries.addAll([
           ...registry.menuEntries(ctx, const [EditorActionId.deleteGap]),
-          atTime(TimelineViewStrings.pasteHere, Icons.content_paste_rounded, EditorActionId.paste, gap.start),
-          atTime(TimelineViewStrings.addMediaHere, Icons.video_library_rounded, EditorActionId.media, gap.start),
+          atTime(TimelineViewStrings.pasteHere, DanaviewIcons.paste, EditorActionId.paste, gap.start),
+          atTime(TimelineViewStrings.addMediaHere, DanaviewIcons.videos, EditorActionId.media, gap.start),
         ]);
       case HitMarker(:final id):
         c.selectMarker(id);
@@ -546,7 +546,7 @@ class TimelineViewState extends ConsumerState<TimelineView> with TickerProviderS
         entries.addAll(registry.menuEntries(ctx, const [EditorActionId.keyframes]));
         entries.add(DanaviewMenuItem(
           label: TimelineViewStrings.deleteKeyframe,
-          icon: Icons.delete_outline_rounded,
+          icon: DanaviewIcons.delete,
           destructive: true,
           onTap: () => c.apply(ops.RemoveKeyframe(ref)),
         ));
@@ -554,7 +554,7 @@ class TimelineViewState extends ConsumerState<TimelineView> with TickerProviderS
         c.selectTransition(ref);
         entries.addAll(registry.menuEntries(ctx, const [EditorActionId.transitions]));
       case HitRuler(:final time):
-        entries.add(atTime(TimelineViewStrings.addMarkerHere, Icons.bookmark_add_rounded, EditorActionId.addMarker, time));
+        entries.add(atTime(TimelineViewStrings.addMarkerHere, DanaviewIcons.markerAdd, EditorActionId.addMarker, time));
       case HitEmpty() || HitPlayheadKnob() || HitTrimHandle() || HitFadeHandle():
         break;
     }
@@ -1036,7 +1036,7 @@ class _MultiSelectBanner extends StatelessWidget {
                   const SizedBox(width: DanaviewSpacing.xs),
                   if (compact)
                     DanaviewIconButton(
-                      icon: Icons.select_all_rounded,
+                      icon: DanaviewIcons.selectAll,
                       onPressed: onSelectAll,
                       size: 36,
                       tooltip: TimelineViewStrings.selectAllOnTrack,

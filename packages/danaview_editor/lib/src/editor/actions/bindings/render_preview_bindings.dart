@@ -14,7 +14,6 @@
 // (label, icon, [renderPreviewMeta]'s combo). Until that id exists the binding list is empty, so
 // this file never binds an id it does not own; [renderPreviewActionId] finds it by name.
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:danaview_editor_core/model.dart' show TimeRange, TimeUs;
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
@@ -42,7 +41,7 @@ const EditorKeyCombo renderPreviewCombo = EditorKeyCombo(LogicalKeyboardKey.keyR
 /// Label, icon and shortcut of the action (the registry entry UX-15 lists for it).
 const EditorActionMeta renderPreviewMeta = EditorActionMeta(
   RenderPreviewStrings.action,
-  Icons.movie_filter_rounded,
+  DanaviewIcons.render,
   combos: [renderPreviewCombo],
 );
 
@@ -95,7 +94,7 @@ Future<void> _render(EditorActionContext ctx) async {
     RenderRequestOutcome.started => RenderPreviewStrings.started(controller.value.queued.length + (controller.value.active == null ? 0 : 1)),
     _ => blockedMessage(outcome),
   };
-  DanaviewToast.show(context, message, icon: Icons.movie_filter_rounded);
+  DanaviewToast.show(context, message, icon: DanaviewIcons.render);
 }
 
 /// The render-preview actions bound by UX-44 (ARCH §17.6). Empty until UX-01 adds

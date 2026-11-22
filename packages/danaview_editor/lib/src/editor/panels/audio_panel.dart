@@ -22,7 +22,6 @@
 
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/eval.dart' show evaluate;
@@ -149,9 +148,9 @@ class _AudioPanelState extends ConsumerState<AudioPanel> {
     final changed = clip.audio != AudioProps.unity || KeyframeOps.isAnimated(keyframesOf(clip), PropertyKeys.volume);
 
     final rows = <Widget>[
-      if (locked) const _Note(key: ValueKey<String>('audio.lockedNote'), text: AudioStrings.trackLocked, icon: Icons.lock_rounded),
+      if (locked) const _Note(key: ValueKey<String>('audio.lockedNote'), text: AudioStrings.trackLocked, icon: DanaviewIcons.lock),
       if (detached) ...[
-        const _Note(key: ValueKey<String>('audio.extractedNote'), text: AudioStrings.alreadyExtracted, icon: Icons.call_split_rounded),
+        const _Note(key: ValueKey<String>('audio.extractedNote'), text: AudioStrings.alreadyExtracted, icon: DanaviewIcons.detach),
         const SizedBox(height: DanaviewSpacing.md),
         if (view.extracted case final audio?)
           Align(
@@ -159,7 +158,7 @@ class _AudioPanelState extends ConsumerState<AudioPanel> {
             child: DanaviewButton.secondary(
               key: const ValueKey<String>('audio.selectExtracted'),
               label: AudioStrings.selectExtracted,
-              icon: Icons.graphic_eq_rounded,
+              icon: DanaviewIcons.waveform,
               onPressed: () => _selectExtracted(audio),
             ),
           ),
@@ -218,7 +217,7 @@ class _AudioPanelState extends ConsumerState<AudioPanel> {
           child: DanaviewButton.secondary(
             key: const ValueKey<String>('audio.extract'),
             label: AudioStrings.extract,
-            icon: Icons.call_split_rounded,
+            icon: DanaviewIcons.detach,
             tooltip: extractBlocker == null ? null : AudioOperations.reasonOf(extractBlocker),
             onPressed: ready && extractBlocker == null ? _extract : null,
           ),

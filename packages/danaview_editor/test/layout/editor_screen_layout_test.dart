@@ -6,7 +6,6 @@
 // overflows and the owner UI rules hold. Plus the splitter (persisted per kind, reset, semantics),
 // the opening and unavailable states and the rebuild contract (ux.md §16.6).
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -477,7 +476,7 @@ void main() {
       await h.pumpEditor(tester, surface: SurfaceMatrix.narrowest);
       expect(find.text('This project was made by a newer version'), findsOneWidget);
       expect(find.text('Update Danaview to open it.'), findsOneWidget);
-      expect(find.byIcon(Icons.error_outline_rounded), findsOneWidget);
+      expect(find.byIcon(DanaviewIcons.error), findsOneWidget);
       expectNoOverflow(tester);
       expectOwnerUiRules(tester);
       await tester.tap(find.bySemanticsLabel(EditorShellStrings.closeEditor));

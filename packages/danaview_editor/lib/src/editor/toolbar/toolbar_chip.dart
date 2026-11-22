@@ -1,10 +1,9 @@
 // OWNER: UX-16
 //
 // The leading chip of the toolbar (ux.md §9.2): `[✕ Video clip]`, a selected DanaviewChoiceChip with
-// `Icons.close_rounded` that clears the selection (or closes a tool tab such as Audio). Its
+// `DanaviewIcons.close` that clears the selection (or closes a tool tab such as Audio). Its
 // semantics hint says what a tap does.
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
@@ -31,7 +30,7 @@ class ToolbarChipView extends StatelessWidget {
           child: DanaviewChoiceChip(
             label: chip.label,
             selected: true,
-            icon: Icons.close_rounded,
+            icon: DanaviewIcons.close,
             onTap: chip.onTap,
           ),
         ),

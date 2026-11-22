@@ -11,7 +11,6 @@ import 'dart:io' show File;
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/widgets.dart';
 import 'package:danaview_editor_core/model.dart' as core show AspectRatio;
@@ -47,14 +46,14 @@ final class ProjectBadge {
   /// The badges [summary] shows, most important first.
   static List<ProjectBadge> of(ProjectSummary summary) => [
         if (summary.health == ProjectHealth.corrupt)
-          const ProjectBadge(ProjectsStrings.corruptBadge, DanaviewColors.errorLight, Icons.report_rounded),
+          const ProjectBadge(ProjectsStrings.corruptBadge, DanaviewColors.errorLight, DanaviewIcons.error),
         if (summary.health == ProjectHealth.needsNewerApp)
-          const ProjectBadge(ProjectsStrings.needsUpdateBadge, DanaviewColors.warning, Icons.system_update_rounded),
+          const ProjectBadge(ProjectsStrings.needsUpdateBadge, DanaviewColors.warning, DanaviewIcons.update),
         if (summary.health == ProjectHealth.readOnlyNewer)
-          const ProjectBadge(ProjectsStrings.readOnlyBadge, DanaviewColors.textSecondary, Icons.lock_outline_rounded),
+          const ProjectBadge(ProjectsStrings.readOnlyBadge, DanaviewColors.textSecondary, DanaviewIcons.lock),
         if (summary.missingMediaCount > 0)
-          ProjectBadge(ProjectsStrings.missingBadge(summary.missingMediaCount), DanaviewColors.errorLight, Icons.link_off_rounded),
-        if (summary.hasRecovery) const ProjectBadge(ProjectsStrings.recoveryBadge, DanaviewColors.warning, Icons.restore_rounded),
+          ProjectBadge(ProjectsStrings.missingBadge(summary.missingMediaCount), DanaviewColors.errorLight, DanaviewIcons.linkOff),
+        if (summary.hasRecovery) const ProjectBadge(ProjectsStrings.recoveryBadge, DanaviewColors.warning, DanaviewIcons.recovery),
       ];
 }
 
@@ -124,7 +123,7 @@ class ProjectCard extends StatelessWidget {
     final more = openMenu == null
         ? null
         : DanaviewIconButton(
-            icon: Icons.more_horiz_rounded,
+            icon: DanaviewIcons.more,
             size: 36,
             iconSize: 20,
             color: DanaviewColors.textSecondary,
@@ -309,7 +308,7 @@ class _BadgeLine extends StatelessWidget {
         maintainSize: true,
         maintainAnimation: true,
         maintainState: true,
-        child: Align(alignment: Alignment.centerLeft, child: DanaviewBadge(' ', icon: Icons.circle)),
+        child: Align(alignment: Alignment.centerLeft, child: DanaviewBadge(' ', icon: DanaviewIcons.dot)),
       );
     }
     return Row(
@@ -378,7 +377,7 @@ class _PosterPlaceholder extends StatelessWidget {
           return Center(
             child: Semantics(
               label: ProjectsStrings.noPoster,
-              child: DanaviewIconTile(Icons.movie_edit, size: math.min(40, side * 0.7)),
+              child: DanaviewIconTile(DanaviewIcons.project, size: math.min(40, side * 0.7)),
             ),
           );
         },

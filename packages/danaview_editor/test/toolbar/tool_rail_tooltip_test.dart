@@ -7,7 +7,6 @@
 // the top-bar buttons keep their hover tooltips.
 
 import 'package:flutter/gestures.dart';
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -155,9 +154,9 @@ void main() {
 
   group('top bar tooltips (unchanged)', () {
     const tips = [
-      (Icons.arrow_back_ios_new_rounded, EditorShellStrings.closeEditor),
-      (Icons.undo_rounded, 'Undo Split clip (⌘Z)'),
-      (Icons.redo_rounded, 'Redo Trim (⇧⌘Z)'),
+      (DanaviewIcons.back, EditorShellStrings.closeEditor),
+      (DanaviewIcons.undo, 'Undo Split clip (⌘Z)'),
+      (DanaviewIcons.redo, 'Redo Trim (⇧⌘Z)'),
     ];
 
     Future<void> pumpBar(WidgetTester tester) async {

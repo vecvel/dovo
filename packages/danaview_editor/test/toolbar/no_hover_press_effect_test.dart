@@ -2,7 +2,6 @@
 // tile, track-header toggle and filter look tile paint the same on hover and press as idle; the
 // active tool keeps its fill and the selected look its ring.
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/editor/timeline/track_headers.dart';
@@ -21,7 +20,7 @@ Future<void> _pumpTile(WidgetTester tester, {bool selected = false}) async {
     Center(
       child: ToolTile(
         height: 64,
-        data: ToolTileData(key: 'split', label: 'Split', icon: Icons.content_cut_rounded, selected: selected, onTap: () {}),
+        data: ToolTileData(key: 'split', label: 'Split', icon: DanaviewIcons.split, selected: selected, onTap: () {}),
       ),
     ),
   ));

@@ -19,7 +19,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/eval.dart' show boxAt;
@@ -323,7 +322,7 @@ class _Banner extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(DanaviewSpacing.md, DanaviewSpacing.xxs, DanaviewSpacing.xxs, DanaviewSpacing.xxs),
             child: Row(
               children: [
-                const Icon(Icons.colorize_rounded, size: 18, color: DanaviewColors.textPrimary),
+                const Icon(DanaviewIcons.eyedropper, size: 18, color: DanaviewColors.textPrimary),
                 const SizedBox(width: DanaviewSpacing.sm),
                 Expanded(
                   child: Text(

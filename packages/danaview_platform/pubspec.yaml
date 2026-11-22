@@ -14,3 +14,5 @@ dependencies:
   wakelock_plus: ^1.2.8
   file_selector: ^0.9.4
   material_ui: ^1.11.1
+  danaview_ui_kit:
+    path: ../danaview_ui_kit

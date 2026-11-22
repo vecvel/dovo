@@ -18,7 +18,7 @@
 
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart' show Icons, Theme;
+import 'package:material_ui/material_ui.dart' show Theme;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart' show ProjectId;
@@ -45,25 +45,25 @@ final projectRenameProvider = Provider<ProjectRename>(
 /// A row of the Project sheet.
 enum ProjectSheetChoice {
   /// Rename the project.
-  rename(null, Icons.drive_file_rename_outline_rounded),
+  rename(null, DanaviewIcons.rename),
 
   /// The Format panel.
-  format(EditorActionId.format, Icons.aspect_ratio_rounded),
+  format(EditorActionId.format, DanaviewIcons.aspectRatio),
 
   /// Save now.
-  save(EditorActionId.save, Icons.save_rounded),
+  save(EditorActionId.save, DanaviewIcons.save),
 
   /// The media bin.
-  media(EditorActionId.media, Icons.video_library_rounded),
+  media(EditorActionId.media, DanaviewIcons.videos),
 
   /// The shortcuts sheet.
-  shortcuts(EditorActionId.showShortcuts, Icons.keyboard_rounded),
+  shortcuts(EditorActionId.showShortcuts, DanaviewIcons.keyboard),
 
   /// The tasks sheet.
-  tasks(EditorActionId.tasks, Icons.pending_actions_rounded),
+  tasks(EditorActionId.tasks, DanaviewIcons.tasks),
 
   /// The History sheet.
-  history(EditorActionId.history, Icons.history_rounded);
+  history(EditorActionId.history, DanaviewIcons.history);
 
   const ProjectSheetChoice(this.action, this.icon);
 
@@ -136,7 +136,7 @@ class ProjectSheet extends ConsumerWidget {
       confirmLabel: ProjectStrings.renameConfirm,
       cancelLabel: ProjectStrings.cancel,
       validator: ProjectsStrings.validateName,
-      prefixIcon: Icons.drive_file_rename_outline_rounded,
+      prefixIcon: DanaviewIcons.rename,
     );
     if (name == null || !context.mounted) return;
     final trimmed = name.trim();
@@ -157,7 +157,7 @@ class ProjectSheet extends ConsumerWidget {
       context,
       message,
       kind: ok ? DanaviewToastKind.success : DanaviewToastKind.error,
-      icon: ok ? Icons.check_circle_rounded : Icons.error_outline_rounded,
+      icon: ok ? DanaviewIcons.checkCircle : DanaviewIcons.error,
     );
   }
 

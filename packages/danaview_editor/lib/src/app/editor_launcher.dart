@@ -43,7 +43,7 @@ import 'dart:async';
 import 'dart:io' show File;
 
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart' show Icons, Theme;
+import 'package:material_ui/material_ui.dart' show Theme;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart'
@@ -507,7 +507,7 @@ class EditorLauncher {
   static Future<void> _explain(BuildContext context, {required String title, required String message}) => showDanaviewDialog<void>(
         context,
         builder: (dialogContext) => DanaviewDialog(
-          icon: Icons.movie_edit,
+          icon: DanaviewIcons.project,
           title: title,
           message: message,
           actions: [

@@ -4,7 +4,6 @@
 // mapping, dock in compactPortrait and side pane elsewhere, re-targeting on selection change,
 // header back/done/reset/keyframe-all, and the surface matrix.
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/editor/contracts/contracts.dart';
@@ -242,11 +241,11 @@ void main() {
       ));
       await tester.pump();
       expect(find.tooltip(InspectorStrings.reset), findsOneWidget);
-      expect(find.byIcon(Icons.diamond_outlined), findsOneWidget);
+      expect(find.byIcon(DanaviewIcons.keyframe), findsOneWidget);
       await tester.tap(find.tooltip(InspectorStrings.reset));
       await tester.pumpAndSettle();
       expect(resets, 1);
-      await tester.tap(find.byIcon(Icons.diamond_outlined));
+      await tester.tap(find.byIcon(DanaviewIcons.keyframe));
       await tester.pump();
       expect(keyframeAll, 1);
 

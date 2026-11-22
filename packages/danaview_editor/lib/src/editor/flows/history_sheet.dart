@@ -13,7 +13,6 @@
 //   follows the history, so further taps keep working.
 // * The sheet route sits outside the editor's `EditorScope`, so it takes the project id.
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart' show ProjectId;
@@ -130,10 +129,10 @@ class HistorySheet extends ConsumerWidget {
                     : (row.isStart ? ProjectStrings.historyStartHint : null),
             leading: Icon(
               row.current
-                  ? Icons.check_circle_rounded
+                  ? DanaviewIcons.checkCircle
                   : row.undone
-                      ? Icons.redo_rounded
-                      : (row.isStart ? Icons.flag_outlined : Icons.history_rounded),
+                      ? DanaviewIcons.redo
+                      : (row.isStart ? DanaviewIcons.flag : DanaviewIcons.history),
               size: 20,
               color: row.current ? DanaviewColors.primaryLight : (row.undone ? DanaviewColors.textMuted : DanaviewColors.textSecondary),
             ),

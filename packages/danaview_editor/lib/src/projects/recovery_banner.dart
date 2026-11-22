@@ -15,7 +15,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart' show ProjectId;
@@ -48,11 +47,11 @@ class _RecoveryBannerState extends ConsumerState<RecoveryBanner> {
     try {
       final id = await ref.read(projectsControllerProvider.notifier).restore(session);
       if (!mounted) return;
-      DanaviewToast.show(context, RelinkStrings.restoredProject(session.projectName), icon: Icons.restore_rounded, kind: DanaviewToastKind.success);
+      DanaviewToast.show(context, RelinkStrings.restoredProject(session.projectName), icon: DanaviewIcons.recovery, kind: DanaviewToastKind.success);
       widget.onRestored?.call(id);
     } on Object catch (e) {
       if (e is Error) rethrow;
-      if (mounted) DanaviewToast.show(context, RelinkStrings.recoveryActionFailed, icon: Icons.error_outline_rounded, kind: DanaviewToastKind.error);
+      if (mounted) DanaviewToast.show(context, RelinkStrings.recoveryActionFailed, icon: DanaviewIcons.error, kind: DanaviewToastKind.error);
     } finally {
       if (mounted) setState(() => _working.remove(session.projectId));
     }
@@ -66,17 +65,17 @@ class _RecoveryBannerState extends ConsumerState<RecoveryBanner> {
       message: RelinkStrings.discardMessage,
       confirmLabel: RelinkStrings.discardConfirm,
       destructive: true,
-      icon: Icons.delete_outline_rounded,
+      icon: DanaviewIcons.delete,
     );
     if (!ok || !mounted) return;
     setState(() => _working.add(session.projectId));
     try {
       await ref.read(projectsControllerProvider.notifier).discard(session);
       if (!mounted) return;
-      DanaviewToast.show(context, RelinkStrings.discardedProject(session.projectName), icon: Icons.delete_outline_rounded);
+      DanaviewToast.show(context, RelinkStrings.discardedProject(session.projectName), icon: DanaviewIcons.delete);
     } on Object catch (e) {
       if (e is Error) rethrow;
-      if (mounted) DanaviewToast.show(context, RelinkStrings.recoveryActionFailed, icon: Icons.error_outline_rounded, kind: DanaviewToastKind.error);
+      if (mounted) DanaviewToast.show(context, RelinkStrings.recoveryActionFailed, icon: DanaviewIcons.error, kind: DanaviewToastKind.error);
     } finally {
       if (mounted) setState(() => _working.remove(session.projectId));
     }
@@ -118,7 +117,7 @@ class _RecoveryBannerState extends ConsumerState<RecoveryBanner> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const ExcludeSemantics(child: DanaviewIconTile(Icons.history_rounded, color: DanaviewColors.warning, size: 36)),
+                const ExcludeSemantics(child: DanaviewIconTile(DanaviewIcons.history, color: DanaviewColors.warning, size: 36)),
                 const SizedBox(width: DanaviewSpacing.md),
                 Expanded(
                   child: ExcludeSemantics(
@@ -219,7 +218,7 @@ class _SessionCard extends StatelessWidget {
         DanaviewButton.primary(
           key: ValueKey('recovery-restore-${session.projectId.value}'),
           label: RelinkStrings.bannerRestore,
-          icon: Icons.restore_rounded,
+          icon: DanaviewIcons.recovery,
           size: DanaviewButtonSize.sm,
           semanticLabel: RelinkStrings.restoreSemantics(session.projectName),
           onPressed: working ? null : onRestore,

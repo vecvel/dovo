@@ -5,7 +5,6 @@
 // stored values, the Auto captions slot (UX-38) appears only with DANAVIEW_AUTO_CAPTIONS, and the
 // screen has no overflow and follows the owner UI rules on the surface matrix.
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -149,7 +148,7 @@ void main() {
       var back = 0;
       final h = EditorTestHarness();
       await h.pumpApp(tester, EditorSettingsScreen(onBack: () => back++));
-      await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded).first);
+      await tester.tap(find.byIcon(DanaviewIcons.back).first);
       await tester.pump();
       expect(back, 1);
     });

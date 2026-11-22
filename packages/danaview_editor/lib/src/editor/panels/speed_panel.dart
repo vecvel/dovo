@@ -22,7 +22,6 @@
 // project's ripple mode.
 
 import 'package:flutter/foundation.dart' show ValueListenable;
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/eval.dart' show ClipTimeMap;
@@ -217,7 +216,7 @@ class _SpeedPanelState extends ConsumerState<SpeedPanel> {
             _DurationRow(from: from, to: to),
             if (mutedNote != null) ...[
               const SizedBox(height: 8),
-              _Note(key: const ValueKey<String>('speed.audioNote'), text: mutedNote, icon: Icons.volume_off_rounded),
+              _Note(key: const ValueKey<String>('speed.audioNote'), text: mutedNote, icon: DanaviewIcons.volumeMuted),
             ],
             if (view.hasAudio) ...[
               const SizedBox(height: 8),
@@ -233,7 +232,7 @@ class _SpeedPanelState extends ConsumerState<SpeedPanel> {
             _EntryPoints(clip: clip, enabled: enabled, playhead: ref.read(playheadProvider(id))),
             if (view.locked) ...[
               const SizedBox(height: 12),
-              const _Note(key: ValueKey<String>('speed.lockedNote'), text: SpeedStrings.trackLocked, icon: Icons.lock_rounded),
+              const _Note(key: ValueKey<String>('speed.lockedNote'), text: SpeedStrings.trackLocked, icon: DanaviewIcons.lock),
             ],
           ])),
         ),
@@ -349,14 +348,14 @@ class _SpeedPanelState extends ConsumerState<SpeedPanel> {
         DanaviewButton(
           key: const ValueKey<String>('speed.addPoint'),
           label: SpeedStrings.addPoint,
-          icon: Icons.add_rounded,
+          icon: DanaviewIcons.add,
           size: DanaviewButtonSize.sm,
           onPressed: enabled && canAdd ? () => _addPoint(ramp, lo, hi) : null,
         ),
         DanaviewButton(
           key: const ValueKey<String>('speed.deletePoint'),
           label: SpeedStrings.deletePoint,
-          icon: Icons.remove_rounded,
+          icon: DanaviewIcons.remove,
           size: DanaviewButtonSize.sm,
           onPressed: enabled && selected != null && SpeedRampEdit.canRemove(ramp, selected) ? () => _deletePoint(ramp, selected) : null,
         ),
@@ -537,9 +536,9 @@ class _EntryPoints extends ConsumerWidget {
         }
 
         return Wrap(spacing: 8, runSpacing: 8, children: [
-          button(EditorActionId.reverse, clip.reversed ? SpeedStrings.reversed : SpeedStrings.reverse, Icons.fast_rewind_rounded,
+          button(EditorActionId.reverse, clip.reversed ? SpeedStrings.reversed : SpeedStrings.reverse, DanaviewIcons.reverse,
               on: clip.reversed),
-          button(EditorActionId.freeze, SpeedStrings.freeze, Icons.ac_unit_rounded),
+          button(EditorActionId.freeze, SpeedStrings.freeze, DanaviewIcons.freeze),
         ]);
       },
     );

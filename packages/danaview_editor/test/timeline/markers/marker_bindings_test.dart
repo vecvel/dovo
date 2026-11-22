@@ -5,7 +5,6 @@
 // key, the transport bar's button), editMarker (list or the selected marker's editor, enablement),
 // deleteMarker (the selected marker, one entry, Delete key) and the wiring contract.
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -110,7 +109,7 @@ void main() {
         surface: const EditorSurface(Size(1280, 800), platform: TargetPlatform.macOS),
         extra: const SizedBox(height: 44, child: TransportBar()),
       );
-      final button = find.byIcon(Icons.bookmark_add_rounded);
+      final button = find.byIcon(DanaviewIcons.markerAdd);
       expect(button, findsOneWidget);
       await rig.real(() => rig.playhead.seekExact(2 * s));
       await tester.tap(button);

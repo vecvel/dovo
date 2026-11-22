@@ -17,7 +17,6 @@
 
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart' show ProjectId, TimeUs;
@@ -349,7 +348,7 @@ class RenderRangeSheetBody extends StatelessWidget {
                   DanaviewButton.primary(
                     key: const ValueKey('render-range-this'),
                     label: RenderPreviewStrings.renderThis,
-                    icon: Icons.movie_filter_rounded,
+                    icon: DanaviewIcons.render,
                     onPressed: blocked != null
                         ? null
                         : () => controller.render(RenderTarget.range(range.range.range)),

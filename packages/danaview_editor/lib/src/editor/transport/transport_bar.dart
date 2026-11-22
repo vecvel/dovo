@@ -30,7 +30,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable, immutable;
-import 'package:material_ui/material_ui.dart' show Icons, Theme;
+import 'package:material_ui/material_ui.dart' show Theme;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart' show FrameRate, TimeUs, Timecode;
@@ -295,7 +295,7 @@ class _PlayButton extends StatelessWidget {
         final label = playing ? TransportStrings.pause : TransportStrings.play;
         return ExpandedHitArea(
           child: DanaviewIconButton(
-            icon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+            icon: playing ? DanaviewIcons.pause : DanaviewIcons.play,
             iconSize: 28,
             size: TransportBar.buttonSize,
             tooltip: registry.tooltip(EditorActionId.playPause, label),
@@ -386,7 +386,7 @@ class _StepButtonState extends State<_StepButton> {
         onPointerUp: _pointerEnd,
         onPointerCancel: _pointerEnd,
         child: DanaviewIconButton(
-          icon: back ? Icons.keyboard_arrow_left_rounded : Icons.keyboard_arrow_right_rounded,
+          icon: back ? DanaviewIcons.chevronLeft : DanaviewIcons.chevronRight,
           iconSize: 26,
           size: TransportBar.buttonSize,
           tooltip: widget.registry.tooltip(_id, label),
@@ -428,7 +428,7 @@ class _TimecodeButton extends StatelessWidget {
       initialValue: Timecode.format(from, frameRate),
       confirmLabel: TransportStrings.entryConfirm,
       validator: (value) => Timecode.parse(value, frameRate, base: playhead.value) == null ? TransportStrings.entryInvalid : null,
-      prefixIcon: Icons.schedule_rounded,
+      prefixIcon: DanaviewIcons.clock,
     );
     if (text == null) return;
     final t = Timecode.parse(text, frameRate, base: playhead.value);
@@ -495,7 +495,7 @@ class _QualityMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     return ExpandedHitArea(
         child: DanaviewMenuIconTrigger(
-      icon: Icons.hd_rounded,
+      icon: DanaviewIcons.qualityHd,
       iconSize: 22,
       size: TransportBar.buttonSize,
       tooltip: TransportStrings.quality,
@@ -523,8 +523,8 @@ class _MoreMenu extends StatelessWidget {
       switch (item) {
         case TransportItem.frames:
           out
-            ..add(_step(-1, TransportStrings.previousFrame, Icons.keyboard_arrow_left_rounded, EditorActionId.prevFrame))
-            ..add(_step(1, TransportStrings.nextFrame, Icons.keyboard_arrow_right_rounded, EditorActionId.nextFrame));
+            ..add(_step(-1, TransportStrings.previousFrame, DanaviewIcons.chevronLeft, EditorActionId.prevFrame))
+            ..add(_step(1, TransportStrings.nextFrame, DanaviewIcons.chevronRight, EditorActionId.nextFrame));
         case TransportItem.edits:
           out.addAll(registry.menuEntries(ctx, const [EditorActionId.prevEdit, EditorActionId.nextEdit]));
         case TransportItem.marker:
@@ -559,7 +559,7 @@ class _MoreMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     return ExpandedHitArea(
         child: DanaviewMenuIconTrigger(
-      icon: Icons.more_horiz_rounded,
+      icon: DanaviewIcons.more,
       iconSize: 22,
       size: TransportBar.buttonSize,
       tooltip: TransportStrings.more,

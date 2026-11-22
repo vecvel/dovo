@@ -14,7 +14,6 @@
 //   Done. The readout shows the kept size in source pixels.
 // * The header's reset is the panel's Reset.
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/eval.dart' show Size2, evaluate;
@@ -182,19 +181,19 @@ class _CropPanelState extends ConsumerState<CropPanel> {
                       DanaviewButton.secondary(
                         key: const ValueKey<String>('crop.rotate'),
                         label: TransformStrings.rotate90,
-                        icon: Icons.rotate_90_degrees_cw_rounded,
+                        icon: DanaviewIcons.rotateRight,
                         onPressed: ready ? () => _editor.apply(CropCommands.rotate90(item, ref.read(playheadProvider(id)).value)) : null,
                       ),
                       DanaviewButton.ghost(
                         key: const ValueKey<String>('crop.reset'),
                         label: TransformStrings.resetCrop,
-                        icon: Icons.settings_backup_restore_rounded,
+                        icon: DanaviewIcons.reset,
                         onPressed: ready && !crop.isFull ? _reset : null,
                       ),
                       DanaviewButton.primary(
                         key: const ValueKey<String>('crop.done'),
                         label: TransformStrings.done,
-                        icon: Icons.check_rounded,
+                        icon: DanaviewIcons.check,
                         onPressed: _editor.closeInspector,
                       ),
                     ],
