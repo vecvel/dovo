@@ -172,7 +172,7 @@ final class FontImportFlow {
         case FontImportRejected(:final reason, :final sfnt):
           return FontImportFailed(FontsStrings.importError(reason, sfnt));
         case FontInspected(:final existing?):
-          await controller.ensureLoaded(existing.id);
+          await controller.retryLoad(existing.id);
           return FontImportDone(existing, duplicate: true);
         case FontInspected(candidate: final c):
           candidate = c;
@@ -380,25 +380,24 @@ class _MissingFontsBannerState extends ConsumerState<MissingFontsBanner> {
         ),
       ],
     );
-    final actions = [
-      if (canImport)
-        DanaviewButton.tonal(
-          key: MissingFontsBanner.importKey,
-          label: FontsStrings.importFont,
-          icon: DanaviewIcons.import,
-          size: DanaviewButtonSize.sm,
-          onPressed: _busy ? null : () => unawaited(_import(missing)),
-        ),
-      DanaviewIconButton(
-        key: MissingFontsBanner.dismissKey,
-        icon: DanaviewIcons.close,
-        size: 44,
-        iconSize: 16,
-        tooltip: FontsStrings.dismissMissing,
-        semanticLabel: FontsStrings.dismissMissing,
-        onPressed: () => setState(() => _dismissed = missing),
-      ),
-    ];
+    final importButton = canImport
+        ? DanaviewButton.tonal(
+            key: MissingFontsBanner.importKey,
+            label: FontsStrings.importFont,
+            icon: DanaviewIcons.import,
+            size: DanaviewButtonSize.sm,
+            onPressed: _busy ? null : () => unawaited(_import(missing)),
+          )
+        : null;
+    final dismiss = DanaviewIconButton(
+      key: MissingFontsBanner.dismissKey,
+      icon: DanaviewIcons.close,
+      size: 44,
+      iconSize: 16,
+      tooltip: FontsStrings.dismissMissing,
+      semanticLabel: FontsStrings.dismissMissing,
+      onPressed: () => setState(() => _dismissed = missing),
+    );
     return Padding(
       key: MissingFontsBanner.bannerKey,
       padding: const EdgeInsets.symmetric(horizontal: DanaviewSpacing.sm, vertical: DanaviewSpacing.xs),
@@ -416,15 +415,24 @@ class _MissingFontsBannerState extends ConsumerState<MissingFontsBanner> {
                 child: DanaviewIcon(DanaviewIcons.font, size: 18, color: DanaviewColors.warning),
               );
               if (constraints.maxWidth < _stackBelow) {
+                // Narrow: the text beside the hide button, Import font… on its own line.
                 return Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.only(top: DanaviewSpacing.xs),
-                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [icon, Expanded(child: ExcludeSemantics(child: text))]),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(padding: const EdgeInsets.only(top: DanaviewSpacing.xs), child: icon),
+                        Expanded(child: Padding(padding: const EdgeInsets.only(top: DanaviewSpacing.xs), child: ExcludeSemantics(child: text))),
+                        dismiss,
+                      ],
                     ),
-                    Row(mainAxisAlignment: MainAxisAlignment.end, children: actions),
+                    if (importButton != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: DanaviewSpacing.xs),
+                        child: Align(alignment: AlignmentDirectional.centerStart, child: importButton),
+                      ),
                   ],
                 );
               }
@@ -433,7 +441,8 @@ class _MissingFontsBannerState extends ConsumerState<MissingFontsBanner> {
                   icon,
                   Expanded(child: ExcludeSemantics(child: text)),
                   const SizedBox(width: DanaviewSpacing.sm),
-                  ...actions,
+                  if (importButton != null) importButton,
+                  dismiss,
                 ],
               );
             },

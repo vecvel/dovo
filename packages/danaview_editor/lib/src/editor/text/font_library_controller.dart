@@ -363,6 +363,15 @@ class FontLibraryController extends StateNotifier<FontLibraryState> {
     return l.ensureLoaded(id);
   }
 
+  /// Loads [id] again after a failure (a re-import of the same file); true when registered.
+  Future<bool> retryLoad(String id) async {
+    final l = _loader;
+    if (l == null) return false;
+    await whenReady;
+    if (state.byId(id) == null) return false;
+    return l.retry(id);
+  }
+
   /// Loads every library font of [ids].
   Future<void> loadAll(Iterable<String> ids) async {
     final l = _loader;

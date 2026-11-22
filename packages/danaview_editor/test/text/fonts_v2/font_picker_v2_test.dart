@@ -22,15 +22,15 @@ import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import '../../support/support.dart';
 import 'fonts_v2_support.dart';
 
-final class _Rig {
-  _Rig(this.world, this.prefs, this.picks);
+final class PickerRig {
+  PickerRig(this.world, this.prefs, this.picks);
 
   final FontWorld world;
   final EditorPrefs prefs;
   final List<String> picks;
 }
 
-Future<_Rig> pumpPicker(
+Future<PickerRig> pumpPicker(
   WidgetTester tester, {
   EditorSurface surface = const EditorSurface(Size(390, 2400)),
   String selected = 'inter',
@@ -73,7 +73,7 @@ Future<_Rig> pumpPicker(
     surface: surface,
   );
   await settleLibrary(tester);
-  return _Rig(w, p, picks);
+  return PickerRig(w, p, picks);
 }
 
 Future<void> tapKey(WidgetTester tester, Key key) async {

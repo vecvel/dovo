@@ -39,15 +39,15 @@ class _Host extends ConsumerWidget {
       );
 }
 
-final class _Run {
-  _Run(this.world, this.result, this.container);
+final class ImportRun {
+  ImportRun(this.world, this.result, this.container);
 
   final FontWorld world;
   final List<LibraryFont?> result;
   final ProviderContainer container;
 }
 
-Future<_Run> pumpHost(WidgetTester tester, FontWorld world, {EditorSurface surface = SurfaceMatrix.phone}) async {
+Future<ImportRun> pumpHost(WidgetTester tester, FontWorld world, {EditorSurface surface = SurfaceMatrix.phone}) async {
   final result = <LibraryFont?>[];
   final harness = EditorTestHarness(overrides: world.overrides);
   await harness.pumpApp(
@@ -56,7 +56,7 @@ Future<_Run> pumpHost(WidgetTester tester, FontWorld world, {EditorSurface surfa
     surface: surface,
   );
   await settleLibrary(tester);
-  return _Run(world, result, harness.containerOf(tester));
+  return ImportRun(world, result, harness.containerOf(tester));
 }
 
 Future<void> run(WidgetTester tester) async {
