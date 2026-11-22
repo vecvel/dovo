@@ -10,7 +10,6 @@ import 'package:danaview_library/danaview_library.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 // Icons only (rule 31 bans Material chrome widgets, not the icon font).
-import 'package:material_ui/material_ui.dart' show Icons;
 
 import '../router/viewer_file.dart';
 import 'document_format.dart';
@@ -68,7 +67,7 @@ class FileCard extends StatelessWidget {
                   borderRadius: DanaviewRadius.xlAll,
                   border: DanaviewBorders.all,
                 ),
-                child: Icon(documentIcon(file), size: 44, color: accent, semanticLabel: documentTypeLabel(file)),
+                child: DanaviewIcon(documentIcon(file), size: 44, color: accent, semanticLabel: documentTypeLabel(file)),
               ),
               const SizedBox(height: DanaviewSpacing.lg),
               Text(
@@ -107,7 +106,7 @@ class FileCard extends StatelessWidget {
                   Builder(
                     builder: (context) => DanaviewButton.primary(
                       label: 'Open in another app',
-                      icon: Icons.open_in_new_rounded,
+                      icon: DanaviewIcons.openExternal,
                       size: DanaviewButtonSize.lg,
                       expand: true,
                       semanticLabel: 'Open in another app',
@@ -119,7 +118,7 @@ class FileCard extends StatelessWidget {
                   Builder(
                     builder: (context) => DanaviewButton.secondary(
                       label: 'Share',
-                      icon: Icons.ios_share_rounded,
+                      icon: DanaviewIcons.share,
                       size: DanaviewButtonSize.lg,
                       expand: true,
                       semanticLabel: 'Share',

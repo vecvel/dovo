@@ -14,7 +14,6 @@ import 'package:danaview_library/danaview_library.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 // Icons only (rule 31 bans Material chrome widgets, not the icon font).
-import 'package:material_ui/material_ui.dart' show Icons;
 
 import '../card/document_format.dart';
 import '../card/document_out.dart';
@@ -157,7 +156,7 @@ class _TextViewerState extends State<TextViewer> {
             child: ClipRect(
               child: _failed
                   ? const DanaviewEmptyState(
-                      icon: Icons.error_outline_rounded,
+                      icon: DanaviewIcons.error,
                       iconColor: DanaviewColors.textSecondary,
                       title: 'Can\'t show this file',
                       message: 'Danaview couldn\'t read it.')

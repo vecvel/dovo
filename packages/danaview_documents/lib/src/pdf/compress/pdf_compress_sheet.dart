@@ -13,7 +13,6 @@ import 'package:danaview_pdf/danaview_pdf.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 // Icons only (rule 31 bans Material chrome widgets, not the icon font).
-import 'package:material_ui/material_ui.dart' show Icons;
 
 import '../../card/document_format.dart';
 import 'pdf_compress_controller.dart';
@@ -148,14 +147,14 @@ class _PdfCompressPanelState extends State<PdfCompressPanel> {
       case PdfCompressPhase.idle:
         return [
           if (_c.notice case final notice?) ...[
-            _Status(icon: Icons.info_outline_rounded, color: DanaviewColors.textSecondary, text: notice),
+            _Status(icon: DanaviewIcons.info, color: DanaviewColors.textSecondary, text: notice),
             const SizedBox(height: DanaviewSpacing.md),
           ],
           DanaviewButton.primary(
             key: const ValueKey('compress-run'),
             label: 'Compress',
             semanticLabel: 'Compress with ${compressPresetTitle(_c.preset)}',
-            icon: Icons.compress_rounded,
+            icon: DanaviewIcons.compress,
             expand: true,
             onPressed: () => unawaited(_c.run()),
           ),
@@ -184,7 +183,7 @@ class _PdfCompressPanelState extends State<PdfCompressPanel> {
         return [
           _Status(
             key: const ValueKey('compress-done'),
-            icon: Icons.check_circle_rounded,
+            icon: DanaviewIcons.checkCircle,
             color: DanaviewColors.success,
             text: 'Saved as “${_c.savedName ?? compressedPdfName(_c.displayName)}”',
           ),
@@ -213,7 +212,7 @@ class _PdfCompressPanelState extends State<PdfCompressPanel> {
         return [
           _Status(
             key: const ValueKey('compress-not-smaller'),
-            icon: Icons.info_outline_rounded,
+            icon: DanaviewIcons.info,
             color: DanaviewColors.textSecondary,
             text: 'This PDF is already as small as ${compressPresetTitle(_c.preset)} can make it. Nothing was saved.',
           ),
@@ -240,7 +239,7 @@ class _PdfCompressPanelState extends State<PdfCompressPanel> {
         return [
           _Status(
             key: const ValueKey('compress-error'),
-            icon: Icons.error_outline_rounded,
+            icon: DanaviewIcons.error,
             color: DanaviewColors.error,
             text: _c.error ?? 'That didn’t work. Try again.',
           ),
@@ -271,7 +270,7 @@ class _Status extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(padding: const EdgeInsets.only(top: 1), child: Icon(icon, size: 20, color: color)),
+            Padding(padding: const EdgeInsets.only(top: 1), child: DanaviewIcon(icon, size: 20, color: color)),
             const SizedBox(width: 8),
             Expanded(child: Text(text, style: DanaviewTextStyles.body)),
           ],

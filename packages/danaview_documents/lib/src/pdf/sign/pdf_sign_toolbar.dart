@@ -9,7 +9,6 @@
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 // Icons only (rule 31 bans Material chrome widgets, not the icon font).
-import 'package:material_ui/material_ui.dart' show Icons;
 
 import '../../signatures/signature_list.dart';
 import '../../signatures/signature_store.dart';
@@ -94,14 +93,14 @@ class PdfSignToolbar extends StatelessWidget {
                             ? DanaviewButton.secondary(
                                 key: const ValueKey('pdf-sign-delete'),
                                 label: 'Delete',
-                                icon: Icons.delete_outline_rounded,
+                                icon: DanaviewIcons.delete,
                                 size: DanaviewButtonSize.sm,
                                 semanticLabel: 'Delete signature from the page',
                                 onPressed: enabled ? onDeleteSelected : null,
                               )
                             : DanaviewIconButton.toolbar(
                                 key: const ValueKey('pdf-sign-delete'),
-                                icon: Icons.delete_outline_rounded,
+                                icon: DanaviewIcons.delete,
                                 tooltip: 'Delete',
                                 semanticLabel: 'Delete signature from the page',
                                 onPressed: enabled ? onDeleteSelected : null,

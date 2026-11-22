@@ -11,7 +11,6 @@ import 'package:danaview_pdf/danaview_pdf.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 // Icons only (rule 31 bans Material chrome widgets, not the icon font).
-import 'package:material_ui/material_ui.dart' show Icons;
 
 /// The search state the viewer keeps.
 enum PdfSearchStatus {
@@ -100,14 +99,14 @@ class PdfSearchPanel extends StatelessWidget {
               ),
               const SizedBox(width: DanaviewSpacing.md),
               DanaviewIconButton(
-                icon: Icons.keyboard_arrow_up_rounded,
+                icon: DanaviewIcons.chevronUp,
                 size: DanaviewSpacing.controlHeight,
                 semanticLabel: 'Previous match',
                 tooltip: 'Previous match',
                 onPressed: canStep ? () => onSelect(current <= 0 ? hits.length - 1 : current - 1) : null,
               ),
               DanaviewIconButton(
-                icon: Icons.keyboard_arrow_down_rounded,
+                icon: DanaviewIcons.chevronDown,
                 size: DanaviewSpacing.controlHeight,
                 semanticLabel: 'Next match',
                 tooltip: 'Next match',
@@ -340,7 +339,7 @@ class PdfOutlinePanel extends StatelessWidget {
     if (entries.isEmpty) {
       return const Center(
         child: DanaviewEmptyState(
-            icon: Icons.toc_rounded, iconColor: DanaviewColors.textSecondary, title: 'No contents', message: 'This PDF has no outline.'),
+            icon: DanaviewIcons.contents, iconColor: DanaviewColors.textSecondary, title: 'No contents', message: 'This PDF has no outline.'),
       );
     }
     return ClipRect(

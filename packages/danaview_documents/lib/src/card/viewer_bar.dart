@@ -8,7 +8,6 @@
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 // Icons only (rule 31 bans Material chrome widgets, not the icon font).
-import 'package:material_ui/material_ui.dart' show Icons;
 
 /// Actions the host adds to every viewer's top bar below it (after the viewer's own), e.g. the
 /// app's single-file menu (Share, Save out, File info) for a Danaview folder file.
@@ -61,7 +60,7 @@ class DocumentTopBar extends StatelessWidget {
               children: [
                 if (onClose != null)
                   DanaviewIconButton(
-                    icon: Icons.arrow_back_ios_new_rounded,
+                    icon: DanaviewIcons.back,
                     iconSize: 18,
                     size: 44,
                     onPressed: onClose,
