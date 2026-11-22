@@ -1,8 +1,9 @@
 // The Edit hub: the phone's Edit tab root (large title "Edit", no back button, the tab bar below),
 // one place to start any edit. iOS grouped sections, each under a large section header:
 //
-// * Video (DANAVIEW_EDITOR): the "New project" primary card, then the recent projects as the Home's
-//   project cards in one horizontal row; the header's "See all" opens the Projects screen.
+// * Video (DANAVIEW_EDITOR): the "New project" primary card, then the recent projects in one
+//   horizontal row of the Projects screen's cards (each a Projects grid column wide); the header's
+//   "See all" opens the Projects screen.
 // * Photo and Document (DANAVIEW_FILES_HOME): wrapping grids of quick action tiles (a neutral icon
 //   tile and the label; two per row on phones, more on wider screens, never width-capped), only the
 //   tools this build and platform offer (lib/wiring/edit_hub_wiring.dart).
@@ -144,7 +145,7 @@ class EditHubScreen extends ConsumerWidget {
                             if (onNewProject case final create?) _NewProjectCard(onTap: create),
                             if (projects.isNotEmpty) ...[
                               const SizedBox(height: DanaviewSpacing.md),
-                              HomeMediaCardRow(
+                              HomeProjectCardRow(
                                 key: EditHubKeys.projectsRow,
                                 children: [
                                   for (final p in projects.take(editHubRecentLimit))

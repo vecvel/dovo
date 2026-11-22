@@ -297,10 +297,11 @@ void main() {
   group('§10.4 grid columns at 320 / 820 / 1280 pt', () {
     double content(double window) => window - danaviewLibraryInsets(window).horizontal;
 
-    test('All, Videos, Playlists and Projects: 2 / 4 / 6', () {
+    test('All, Videos and Playlists: 2 / 4 / 6; Projects: 2 / 4 / 7', () {
       expect([for (final w in [320.0, 820.0, 1280.0]) homeAdaptiveColumns(content(w))], [2, 4, 6]);
       expect([for (final w in [320.0, 820.0, 1280.0]) homePlaylistColumns(content(w))], [2, 4, 6]);
-      expect([for (final w in [320.0, 820.0, 1280.0]) homeProjectColumns(content(w))], [2, 4, 6]);
+      // Projects follow the editor's Projects screen grid (160 pt cards, 12 pt gaps, 2–8 columns).
+      expect([for (final w in [320.0, 820.0, 1280.0]) homeProjectColumns(content(w))], [2, 4, 7]);
     });
 
     test('Photos: a full-width square grid of 3 / 5 / 8 at the default density', () {
@@ -319,7 +320,7 @@ void main() {
       expect([for (final w in [320.0, 820.0, 1280.0]) documentsTabColumns(content(w))], [1, 2, 2]);
     });
 
-    for (final (width, columns) in [(320.0, 2), (820.0, 4), (1280.0, 6)]) {
+    for (final (width, columns) in [(320.0, 2), (820.0, 4), (1280.0, 7)]) {
       testWidgets('${width.toInt()} pt Projects screen: $columns cards a row, equal heights, no overflow', (tester) async {
         final env = await _pump(
           tester,
