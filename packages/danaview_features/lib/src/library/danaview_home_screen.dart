@@ -93,8 +93,12 @@ export 'home/home_tabs.dart'
         homeProjectsShown,
         visibleHomeTabs;
 
-/// The line under the Files Home's tab strip: 0.5 pt, white at 12 % ([DanaviewColors.borderBright]).
-const Color homeTabStripSeparatorColor = DanaviewColors.borderBright;
+/// The line under the Files Home's tab strip: 1 pt, white at 20 % ([DanaviewColors.separator]), so it
+/// reads clearly on black (owner 2026-11-22).
+const Color homeTabStripSeparatorColor = DanaviewColors.separator;
+
+/// The width of [homeTabStripSeparatorColor]'s line.
+const double homeTabStripSeparatorWidth = 1;
 
 /// The content width from which the Home splits into two columns (iPad landscape, desktop).
 const double homeTwoColumnMinWidth = 1100;
@@ -763,6 +767,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
                 // A clearly visible full-width line right under the tab strip on every tab, at
                 // rest and on scroll (owner request 2026-11-22); the pages start 16 pt below it.
                 separatorColor: homeTabStripSeparatorColor,
+                separatorWidth: homeTabStripSeparatorWidth,
                 topBar: LayoutBuilder(
                   builder: (context, constraints) {
                     final insets = danaviewLibraryInsets(constraints.maxWidth);

@@ -106,7 +106,9 @@ void main() {
     for (final section in _sections) {
       expect(find.widgetWithText(DanaviewSectionHeader, section), findsOneWidget, reason: section);
     }
-    expect(find.byType(DanaviewGroupedList), findsNWidgets(4));
+    // Profile is the profile card (owner 2026-11-22); Tools, App and About are grouped lists.
+    expect(find.byKey(MoreRowKeys.profile), findsOneWidget);
+    expect(find.byType(DanaviewGroupedList), findsNWidgets(3));
     // Rows in their groups and order; Profile is the first group.
     List<String> titles(String group) => [
           for (final tile in tester.widgetList<DanaviewListTile>(
@@ -118,8 +120,7 @@ void main() {
       for (final group in ['profile', 'tools', 'app', 'about']) tester.getRect(find.byKey(ValueKey('more-group-$group'))).top,
     ];
     expect([...groups]..sort(), groups);
-    expect(titles('profile'), ['Profile']);
-    expect(tester.widget<DanaviewListTile>(_row(MoreRowKeys.profile)).subtitle, 'Add your name and contact details');
+    expect(find.descendant(of: _row(MoreRowKeys.profile), matching: find.text('Set up your profile')), findsOneWidget);
     expect(titles('tools'), ['Speed test', 'Media info', 'Stream check', 'Storage']);
     expect(titles('app'), ['Settings']);
     expect(titles('about'), ['Help and feedback', 'Licences', 'About Danaview']);
@@ -136,15 +137,21 @@ void main() {
     await _finish(tester, env);
   });
 
+  testWidgets('the More page shows "Set up your profile" until a profile is saved', (tester) async {
+    final env = await _pumpApp(tester);
+    await _openMore(tester);
+    expect(find.descendant(of: _row(MoreRowKeys.profile), matching: find.text('Set up your profile')), findsOneWidget);
+    await _finish(tester, env);
+  });
+
   testWidgets('the Profile row shows the saved profile', (tester) async {
     final env = await _pumpApp(
       tester,
       before: (env) => ProfileRepository(env.prefs).save(const UserProfile(name: 'Ada Lovelace', email: 'ada@example.com')),
     );
     await _openMore(tester);
-    final row = tester.widget<DanaviewListTile>(_row(MoreRowKeys.profile));
-    expect(row.title, 'Ada Lovelace');
-    expect(row.subtitle, 'ada@example.com');
+    expect(find.descendant(of: _row(MoreRowKeys.profile), matching: find.text('Ada Lovelace')), findsOneWidget);
+    expect(find.descendant(of: _row(MoreRowKeys.profile), matching: find.text('ada@example.com')), findsOneWidget);
     expect(find.descendant(of: _row(MoreRowKeys.profile), matching: find.text('AL')), findsOneWidget);
     await _finish(tester, env);
   });

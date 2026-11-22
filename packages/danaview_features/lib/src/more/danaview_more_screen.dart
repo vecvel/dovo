@@ -5,17 +5,14 @@
 // signatures are reached through Settings. Tablets and desktops have no tab bar and keep the top
 // bar's Settings button.
 
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:danaview_domain/danaview_domain.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import '../library/library_widgets.dart';
 import '../shell/danaview_tab_shell.dart';
 import 'app_info.dart';
-import 'profile_controller.dart';
+import 'danaview_settings_screen.dart' show ProfileCard;
 import 'settings_destination.dart';
-import 'settings_widgets.dart';
 
 /// The keys of the More page's rows, for tests and the router.
 abstract final class MoreRowKeys {
@@ -75,9 +72,9 @@ class DanaviewMoreScreen extends StatelessWidget {
                 bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl,
               ),
               children: [
-                DanaviewGroupedList(
+                KeyedSubtree(
                   key: const ValueKey('more-group-profile'),
-                  children: [_ProfileRow(onTap: () => onNavigate(SettingsDestination.profile))],
+                  child: ProfileCard(key: MoreRowKeys.profile, onTap: () => onNavigate(SettingsDestination.profile)),
                 ),
                 const DanaviewLibrarySectionHeader('Tools'),
                 DanaviewGroupedList(
@@ -137,33 +134,3 @@ class DanaviewMoreScreen extends StatelessWidget {
       );
 }
 
-/// The Profile row, as iOS puts the account first: the avatar with the saved name (or "Profile"
-/// with a prompt to set it up), opening the profile screen.
-class _ProfileRow extends ConsumerWidget {
-  const _ProfileRow({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final profile = ref.watch(profileProvider).valueOrNull ?? UserProfile.empty;
-    final detail = profile.email.isNotEmpty ? profile.email : (profile.phone.isNotEmpty ? profile.phone : null);
-    final name = profile.name.isNotEmpty ? profile.name : null;
-    final title = name ?? detail ?? 'Profile';
-    final subtitle = profile.isEmpty
-        ? 'Add your name and contact details'
-        : name != null && detail != null
-            ? detail
-            : 'View and edit your profile';
-    return DanaviewListTile(
-      key: MoreRowKeys.profile,
-      leading: ProfileAvatar(initials: profile.initials, size: 40),
-      title: title,
-      subtitle: subtitle,
-      showChevron: true,
-      borderRadius: BorderRadius.zero,
-      semanticLabel: 'Profile: $title. $subtitle',
-      onTap: onTap,
-    );
-  }
-}

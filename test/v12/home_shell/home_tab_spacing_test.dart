@@ -30,13 +30,13 @@ double _headerContentTop(WidgetTester tester, String title) {
   return tester.getTopLeft(finder).dy + header.padding.resolve(TextDirection.ltr).top;
 }
 
-/// The full-width 0.5 pt line right under the tab strip (owner request 2026-11-22).
+/// The full-width 1 pt line right under the tab strip (owner request 2026-11-22).
 void _expectSeparator(WidgetTester tester, Rect strip, String reason) {
   final box = find.ancestor(of: find.byKey(const ValueKey('home-files-top-bar')), matching: find.byType(DecoratedBox)).first;
   final side = ((tester.widget<DecoratedBox>(box).decoration as BoxDecoration).border! as Border).bottom;
   expect(side.color, homeTabStripSeparatorColor, reason: reason);
-  expect(side.color, DanaviewColors.borderBright, reason: reason);
-  expect(side.width, DanaviewBorders.width, reason: reason);
+  expect(side.color, DanaviewColors.separator, reason: reason);
+  expect(side.width, homeTabStripSeparatorWidth, reason: reason);
   final rect = tester.getRect(box);
   final view = tester.view.physicalSize / tester.view.devicePixelRatio;
   expect(rect.left, 0, reason: reason);
