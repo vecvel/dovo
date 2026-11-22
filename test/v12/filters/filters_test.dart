@@ -34,6 +34,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../library_test_utils.dart';
 import '../home_shell/home_shell_support.dart' show finishHome, useFilesHome;
 import 'filters_support.dart';
+import '../../tooltip_finder.dart';
 
 /// The names the classifier puts under [filter] (and [sub]) among [entries].
 Set<String> _expected(Map<String, FileEntry> entries, LibraryFilter filter, {DocumentKind? sub}) => {
@@ -269,7 +270,7 @@ void main() {
       expect(find.text('In linked folders'), findsOneWidget);
       expect(find.textContaining('3 pages'), findsOneWidget);
 
-      await tester.tap(find.descendant(of: linkedRow, matching: find.byTooltip('More')));
+      await tester.tap(find.descendant(of: linkedRow, matching: find.tooltip('More')));
       await pumpFrames(tester);
       expect(find.text('Open'), findsOneWidget);
       expect(find.text('Rename…'), findsNothing);
@@ -280,7 +281,7 @@ void main() {
       expect(opened, ['Manual.pdf']);
 
       final mineRow = find.byKey(ValueKey('library-entry-${mine.id.value}'));
-      await tester.tap(find.descendant(of: mineRow, matching: find.byTooltip('More')));
+      await tester.tap(find.descendant(of: mineRow, matching: find.tooltip('More')));
       await pumpFrames(tester);
       expect(find.text('Rename…'), findsOneWidget);
       expect(find.text('Move to…'), findsOneWidget);

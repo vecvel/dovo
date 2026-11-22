@@ -15,6 +15,7 @@ import 'package:danaview_editor_core/model.dart';
 
 import '../../support/support.dart';
 import 'track_test_support.dart';
+import '../../support/tooltip_finder.dart';
 
 Future<TrackRig> pumpProjectHeaders(WidgetTester tester, {double width = 168, double height = 640, EditorSurface surface = const EditorSurface(Size(500, 700), platform: TargetPlatform.macOS)}) {
   return pumpTrackRig(
@@ -41,11 +42,11 @@ void main() {
     await rig.settle();
     expect(rig.track('tr_music').muted, isTrue);
     expect(rig.state.history.position, 1);
-    expect(find.byTooltip(TrackStrings.muteTooltip(true)), findsOneWidget, reason: 'the header shows the new state');
+    expect(find.tooltip(TrackStrings.muteTooltip(true)), findsOneWidget, reason: 'the header shows the new state');
     rig.rig.controller.undo();
     await rig.settle();
     expect(rig.track('tr_music').muted, isFalse);
-    expect(find.byTooltip(TrackStrings.muteTooltip(false)), findsWidgets);
+    expect(find.tooltip(TrackStrings.muteTooltip(false)), findsWidgets);
   });
 
   testWidgets('locking from the header: the lock toggle and the lane flag agree', (tester) async {

@@ -25,6 +25,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../library_test_utils.dart';
 import '../photos_tab/photo_masonry_layout_test.dart' show synthetic;
 import 'home_shell_support.dart';
+import '../../tooltip_finder.dart';
 
 final DateTime _now = DateTime(2026, 10, 29, 12);
 
@@ -147,7 +148,7 @@ void main() {
       _expectTitleHeader(tester);
       expect(find.bySemanticsLabel('Danaview').evaluate(), hasLength(labels), reason: 'no second title node');
       // The toolbar keeps working while collapsed.
-      expect(find.byTooltip(HomeChromeLabels.import), findsOneWidget);
+      expect(find.tooltip(HomeChromeLabels.import), findsOneWidget);
 
       await tester.drag(find.byType(Scrollable).first, const Offset(0, 600));
       await pumpFrames(tester);

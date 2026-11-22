@@ -42,6 +42,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../library_test_utils.dart';
 import '../filters/filters_support.dart';
+import '../../tooltip_finder.dart';
 
 const String _longPdf = 'Quarterly report of the whole family business with a name far too long for a phone.pdf';
 const String _longTxt = 'Meeting notes from a very long planning session about the next big release.txt';
@@ -249,7 +250,7 @@ final class _App {
 
   Future<void> tapKey(String key) => tapFinder(find.byKey(ValueKey<String>(key)).hitTestable());
 
-  Future<void> tapTooltip(String tooltip) => tapFinder(find.byTooltip(tooltip).hitTestable());
+  Future<void> tapTooltip(String tooltip) => tapFinder(find.tooltip(tooltip).hitTestable());
 
   /// Scrolls the tab's list until [target] is built and on screen (rows are built lazily).
   Future<void> reveal(Finder target) async {
@@ -362,7 +363,7 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
   await app.tapKey('documents-sub-all');
   final row = find.byKey(ValueKey('library-entry-${app.entries[_longPdf]!.id.value}'));
   await app.reveal(row);
-  await tester.tap(find.descendant(of: row, matching: find.byTooltip('More')));
+  await tester.tap(find.descendant(of: row, matching: find.tooltip('More')));
   await pumpFrames(tester);
   await check('Documents row menu');
   await app.closeMenu();

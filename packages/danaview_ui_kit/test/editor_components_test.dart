@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import 'test_utils.dart';
+import 'tooltip_finder.dart';
 
 const Surface _phone = Surface('phone', Size(390, 800), 1.0, TargetPlatform.iOS);
 const Surface _desktop = Surface('desktop', Size(1000, 800), 1.0, TargetPlatform.macOS);
@@ -700,13 +701,13 @@ void main() {
     testWidgets('eyedropper callback result is applied, cancel is ignored', (tester) async {
       Color? answer = const Color(0xFF00FF00);
       final changes = await pumpPicker(tester, eyedropper: () => answer);
-      await tester.tap(find.byTooltip('Pick color from screen'));
+      await tester.tap(find.tooltip('Pick color from screen'));
       await tester.pump();
       await tester.pump();
       expect(changes.last.toARGB32(), 0xFF00FF00);
       final count = changes.length;
       answer = null;
-      await tester.tap(find.byTooltip('Pick color from screen'));
+      await tester.tap(find.tooltip('Pick color from screen'));
       await tester.pump();
       await tester.pump();
       expect(changes.length, count);
@@ -714,7 +715,7 @@ void main() {
 
     testWidgets('no eyedropper button without a callback', (tester) async {
       await pumpPicker(tester);
-      expect(find.byTooltip('Pick color from screen'), findsNothing);
+      expect(find.tooltip('Pick color from screen'), findsNothing);
     });
 
     testWidgets('an external color change updates the hex field and the preview', (tester) async {
@@ -923,7 +924,7 @@ void main() {
       var closed = 0;
       await pumpKit(tester, _phone, _dock(onClose: () => closed++));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Close'));
+      await tester.tap(find.tooltip('Close'));
       expect(closed, 1);
       final decorated = tester
           .widgetList<DecoratedBox>(find.descendant(of: find.byType(DanaviewDockedPanel), matching: find.byType(DecoratedBox)))

@@ -27,6 +27,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../../library_test_utils.dart';
 import 'playlists_support.dart';
+import '../../../tooltip_finder.dart';
 
 const _widths = [320.0, 402.0, 1280.0];
 
@@ -85,7 +86,7 @@ Future<Uint8List> _captureSheet(WidgetTester tester, Directory tree, double widt
     host,
     find.descendant(
       of: find.ancestor(of: find.text('Day 1 - Leaving Town.mp4'), matching: find.byType(HomeMediaCard)).first,
-      matching: find.byTooltip('More'),
+      matching: find.tooltip('More'),
     ),
   ));
   await pumpFrames(tester);

@@ -51,6 +51,7 @@ import '../../library_test_utils.dart';
 import '../filters/filters_support.dart';
 
 import '../../row_heights_test_utils.dart';
+import '../../tooltip_finder.dart';
 
 final Finder _tabStrip = find.byKey(const ValueKey('home-tab-strip'));
 final Finder _storageSection = find.byKey(const ValueKey('settings-section-libraryStorage'));
@@ -390,7 +391,7 @@ void main() {
       await pumpFrames(tester, count: 8);
       expect(find.byKey(homeDestinationScreenKey(HomeDestination.folders)), findsOneWidget);
       expect(find.text('Danaview folders'), findsWidgets);
-      await tester.tap(find.byTooltip('Back').last);
+      await tester.tap(find.tooltip('Back').last);
       await pumpFrames(tester, count: 8);
       expect(find.byKey(homeDestinationScreenKey(HomeDestination.folders)), findsNothing);
       expect(tester.state(find.byType(DanaviewHomeScreen)), same(shell), reason: 'no keyed re-mount');
@@ -509,11 +510,11 @@ void main() {
         expect(b.width, moreOrLessEquals(b.height));
         expect(b.center.dy, moreOrLessEquals(f.center.dy, epsilon: 1));
         expectEqualRowHeights(tester, [field, filter], height: DanaviewSpacing.controlHeight);
-        expect(find.byTooltip(HomeChromeLabels.filter), findsOneWidget);
+        expect(find.tooltip(HomeChromeLabels.filter), findsOneWidget);
         // Import is the title row's 44 pt (+) target with a tooltip and an "Import" label.
         final import = find.byKey(const ValueKey('home-import'));
         expect(tester.getSize(import), const Size(44, 44));
-        expect(find.byTooltip(HomeChromeLabels.import), findsOneWidget);
+        expect(find.tooltip(HomeChromeLabels.import), findsOneWidget);
         await app.dispose();
       });
     }
@@ -547,7 +548,7 @@ void main() {
           await app.showAll();
           await app.tab(HomeTab.photos);
           await app.screen(HomeDestination.folders);
-          await tester.tap(find.byTooltip('Back').last);
+          await tester.tap(find.tooltip('Back').last);
           await pumpFrames(tester, count: 8);
           expect(tester.takeException(), isNull);
           await app.go('/settings');

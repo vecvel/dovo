@@ -11,6 +11,7 @@ import 'package:danaview/app.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import 'library_test_utils.dart';
+import 'tooltip_finder.dart';
 
 Future<FakePlaybackEngine> _pumpApp(WidgetTester tester) async {
   SharedPreferences.setMockInitialValues({});
@@ -51,7 +52,7 @@ void main() {
     expect(find.text('Playlists'), findsNothing);
     expect(find.text('Folders'), findsNothing);
     expect(find.text('Continue watching'), findsNothing);
-    await tester.tap(find.byTooltip(HomeChromeLabels.import));
+    await tester.tap(find.tooltip(HomeChromeLabels.import));
     await pumpFrames(tester);
     expect(find.text('New playlist'), findsOneWidget);
     expect(find.text('Add folder'), findsOneWidget);
@@ -98,7 +99,7 @@ void main() {
     expect(tester.takeException(), isNull);
 
     // Tapping Clear dismisses the Now Playing banner
-    final clearBtn = find.byTooltip('Clear');
+    final clearBtn = find.tooltip('Clear');
     expect(clearBtn, findsOneWidget);
     await tester.tap(clearBtn);
     await pumpFrames(tester, count: 5);

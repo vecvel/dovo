@@ -29,6 +29,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../library_test_utils.dart';
 import '../filters/filters_support.dart';
 import 'home_shell_support.dart';
+import '../../tooltip_finder.dart';
 
 final DateTime _now = DateTime(2026, 10, 30, 12);
 
@@ -128,7 +129,7 @@ Future<void> _tapKey(WidgetTester tester, String key) async {
 }
 
 Future<void> _back(WidgetTester tester) async {
-  await tester.tap(find.byTooltip('Back').last);
+  await tester.tap(find.tooltip('Back').last);
   await pumpFrames(tester, count: 8);
 }
 
@@ -213,7 +214,7 @@ void main() {
       await _tapKey(tester, 'home-folders-see-all');
       expect(_screen(HomeDestination.folders), findsOneWidget);
       expect(find.descendant(of: _screen(HomeDestination.folders), matching: find.text('Movies')), findsOneWidget);
-      expect(find.descendant(of: _screen(HomeDestination.folders), matching: find.byTooltip('Back')), findsOneWidget);
+      expect(find.descendant(of: _screen(HomeDestination.folders), matching: find.tooltip('Back')), findsOneWidget);
       await _back(tester);
       expect(_screen(HomeDestination.folders), findsNothing);
       expect(_page(HomeTab.home).hitTestable(), findsOneWidget);
@@ -279,7 +280,7 @@ void main() {
       // Each card's menu: Play, Shuffle, Rename, Delete.
       await tester.tap(find.descendant(
         of: find.descendant(of: screen, matching: find.byKey(const ValueKey('home-playlist-Docs'))),
-        matching: find.byTooltip('More'),
+        matching: find.tooltip('More'),
       ));
       await pumpFrames(tester);
       for (final item in ['Play', 'Shuffle', 'Rename', 'Delete']) {

@@ -21,11 +21,12 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../library_test_utils.dart';
 import '../filters/filters_support.dart';
+import '../../tooltip_finder.dart';
 
 Finder _folderRow(FolderId id) => find.byKey(ValueKey('danaview-folder-${id.value}'));
 
 Future<void> _menu(WidgetTester tester, Finder row, String item) async {
-  await tester.tap(find.descendant(of: row, matching: find.byTooltip('More')));
+  await tester.tap(find.descendant(of: row, matching: find.tooltip('More')));
   await tester.pumpAndSettle();
   await tester.tap(find.text(item).last);
   await tester.pumpAndSettle();
@@ -61,7 +62,7 @@ void main() {
     expect(find.text('Linked folders'), findsOneWidget);
     // `Imported` is a system folder: Open only.
     final imported = reader.systemFolder(FolderSystemRole.imported)!;
-    await tester.tap(find.descendant(of: _folderRow(imported.id), matching: find.byTooltip('More')));
+    await tester.tap(find.descendant(of: _folderRow(imported.id), matching: find.tooltip('More')));
     await tester.pumpAndSettle();
     expect(find.text('Rename…'), findsNothing);
     expect(find.text('Delete'), findsNothing);
@@ -283,7 +284,7 @@ void main() {
     await pumpFrames(tester);
     expect(opened, [media.path]);
 
-    await tester.tap(find.descendant(of: group, matching: find.byTooltip('More')).first);
+    await tester.tap(find.descendant(of: group, matching: find.tooltip('More')).first);
     await tester.pumpAndSettle();
     expect(find.text('Open'), findsOneWidget);
     expect(find.text('Play all'), findsOneWidget);

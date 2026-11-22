@@ -10,6 +10,7 @@ import 'package:danaview_features/danaview_features.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import 'library_test_utils.dart';
+import 'tooltip_finder.dart';
 
 /// The library surfaces plus the narrowest phone width.
 final List<TestSurface> _surfaces = [
@@ -349,7 +350,7 @@ void main() {
         expect(find.text('4.5\u00A0GB'), findsOneWidget);
 
         await _scrollTo(tester, find.text('Hours'));
-        await tester.tap(find.byTooltip('More').first);
+        await tester.tap(find.tooltip('More').first);
         await pumpFrames(tester);
         await _scrollToTop(tester);
         expect(find.text('6.75\u00A0GB'), findsOneWidget);

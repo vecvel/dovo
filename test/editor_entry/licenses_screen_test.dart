@@ -21,6 +21,7 @@ import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import '../full_width_test_utils.dart';
 import '../library_test_utils.dart';
+import '../tooltip_finder.dart';
 
 /// A registry entry for a package, as Flutter's NOTICES would give it.
 LicenseEntry _entry(String package, String text) => LicenseEntryWithLineBreaks([package], text);
@@ -231,7 +232,7 @@ void main() {
     testWidgets('Back calls onBack', (tester) async {
       var back = 0;
       final env = await _pump(tester, onBack: () => back++);
-      await tester.tap(find.byTooltip('Back'));
+      await tester.tap(find.tooltip('Back'));
       expect(back, 1);
       await _finish(tester, env);
     });

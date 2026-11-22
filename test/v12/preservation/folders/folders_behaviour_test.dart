@@ -21,6 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../../library_test_utils.dart';
 import 'folders_support.dart';
+import '../../../tooltip_finder.dart';
 
 const String _onlyFolders = 'Only Folders';
 
@@ -67,7 +68,7 @@ Future<List<Object?>> _homeScript(WidgetTester tester, Directory tree, Directory
   log.add([
     'device menu',
     find
-        .descendant(of: folderRow(host, LibraryRepository.deviceFolderLabel), matching: find.byTooltip('More'))
+        .descendant(of: folderRow(host, LibraryRepository.deviceFolderLabel), matching: find.tooltip('More'))
         .evaluate()
         .length
   ]);
@@ -131,7 +132,7 @@ Future<List<Object?>> _folderScript(WidgetTester tester, Directory tree, {requir
 
   Finder more(String title) => find.descendant(
         of: find.ancestor(of: find.text(title), matching: find.byType(DanaviewLibraryRow)).first,
-        matching: find.byTooltip('More'),
+        matching: find.tooltip('More'),
       );
   Future<void> menu(String title, String item) async {
     await tester.tap(more(title));
@@ -173,7 +174,7 @@ Future<List<Object?>> _folderScript(WidgetTester tester, Directory tree, {requir
   await tester.tap(find.text('Disc 2'));
   await pumpFrames(tester);
   record('tap folder');
-  await tester.tap(find.byTooltip('Back').first);
+  await tester.tap(find.tooltip('Back').first);
   log.add(['back', screenLog.backs]);
 
   expect(tester.takeException(), isNull);

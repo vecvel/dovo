@@ -33,6 +33,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../library_test_utils.dart';
 import '../filters/filters_support.dart';
+import '../../tooltip_finder.dart';
 
 const String _longPhoto = 'A very long holiday photo name from the summer trip to the coast in 2026.jpg';
 const String _longVideo = 'Interview with the whole family recorded on a long winter evening.mp4';
@@ -162,7 +163,7 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
   final row = find.byKey(ValueKey('library-entry-${s.doc.id.value}'));
   await tester.ensureVisible(row);
   await tester.pump();
-  await tester.tap(find.descendant(of: row, matching: find.byTooltip('More')));
+  await tester.tap(find.descendant(of: row, matching: find.tooltip('More')));
   await pumpFrames(tester);
   await check('All row menu');
   // Since S3 a document row's tap opens its viewer; the file menu is the row menu's

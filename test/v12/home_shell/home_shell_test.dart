@@ -26,6 +26,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../library_test_utils.dart';
 import 'home_shell_support.dart';
+import '../../tooltip_finder.dart';
 
 const _libraryTabs = [HomeTab.home, HomeTab.videos, HomeTab.photos, HomeTab.documents];
 
@@ -96,7 +97,7 @@ Future<void> _openScreen(WidgetTester tester, HomeDestination destination) async
 
 /// Pops the screen on top with its Back button.
 Future<void> _back(WidgetTester tester) async {
-  await tester.tap(find.byTooltip('Back').last);
+  await tester.tap(find.tooltip('Back').last);
   await pumpFrames(tester, count: 8);
 }
 
@@ -170,7 +171,7 @@ void main() {
       expect(find.byKey(const ValueKey('home-folders-see-all')), findsOneWidget);
       // The header stays in the top bar, with Open file / folder / link in its Import (+) menu.
       expect(find.text('Danaview'), findsOneWidget);
-      expect(find.descendant(of: find.byKey(const ValueKey('home-files-top-bar')), matching: find.byTooltip('Import')),
+      expect(find.descendant(of: find.byKey(const ValueKey('home-files-top-bar')), matching: find.tooltip('Import')),
           findsOneWidget);
       double y(String text) =>
           tester.getTopLeft(find.descendant(of: _page(HomeTab.home), matching: find.text(text)).first).dy;

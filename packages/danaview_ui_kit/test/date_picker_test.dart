@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import 'test_utils.dart';
+import 'tooltip_finder.dart';
 
 /// Opens the picker from a button and records what it resolves to.
 class _Harness {
@@ -160,7 +161,7 @@ void main() {
     expect(find.text('Choose a date'), findsNothing);
 
     await _open(tester);
-    await tester.tap(find.byTooltip('Close'));
+    await tester.tap(find.tooltip('Close'));
     await tester.pumpAndSettle();
     expect(harness.resolved, isTrue);
     expect(harness.result, isNull);

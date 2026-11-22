@@ -18,6 +18,7 @@ import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import '../support/support.dart';
 import 'action_test_support.dart';
+import '../support/tooltip_finder.dart';
 
 const ProjectId _id = ProjectId('pj_sheet');
 
@@ -141,7 +142,7 @@ void main() {
     expect(find.byType(ShortcutsSheet), findsOneWidget);
     expect(find.text(EditorActionStrings.sheetTitle), findsWidgets);
     expect(rows(tester), isNotEmpty);
-    await tester.tap(find.byTooltip('Close'));
+    await tester.tap(find.tooltip('Close'));
     await tester.pumpAndSettle();
     expect(find.byType(ShortcutsSheet), findsNothing);
   });

@@ -19,6 +19,7 @@ import 'package:danaview_features/danaview_features.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import 'library_test_utils.dart';
+import 'tooltip_finder.dart';
 
 const _roots = StoreRoots(support: '/fake/support', cache: '/fake/cache', documents: '/fake/documents');
 const _editorTooltip = 'Video editor';
@@ -101,7 +102,7 @@ void main() {
       final app = await _pumpApp(tester, platform: TargetPlatform.macOS, flag: true);
       try {
         expect(find.byType(DanaviewHomeScreen), findsOneWidget);
-        expect(find.byTooltip(_editorTooltip), findsNothing);
+        expect(find.tooltip(_editorTooltip), findsNothing);
         expect(app.container.read(storageContributorsProvider), isEmpty);
         expect(app.container.read(editorRuntimeProvider), isNull);
         expect(app.engine.log.calls, isEmpty);
@@ -130,7 +131,7 @@ void main() {
       testWidgets('$platform: hidden entry points and redirects', (tester) async {
         final app = await _pumpApp(tester, platform: platform, flag: false);
         try {
-          expect(find.byTooltip(_editorTooltip), findsNothing);
+          expect(find.tooltip(_editorTooltip), findsNothing);
           expect(app.container.read(storageContributorsProvider), isEmpty);
           await app.go('/projects');
           expect(app.location, '/');
@@ -150,7 +151,7 @@ void main() {
         try {
           expect(app.container.read(storageContributorsProvider).map((c) => c.id), ['editor.projects', 'editor.cache', 'editor.exports']);
 
-          final button = find.byTooltip(_editorTooltip);
+          final button = find.tooltip(_editorTooltip);
           expect(button, findsOneWidget);
           await tester.tap(button);
           await pumpFrames(tester, count: 10);

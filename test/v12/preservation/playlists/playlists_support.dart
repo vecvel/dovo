@@ -23,6 +23,7 @@ import '../../../library_test_utils.dart';
 import '../../home_shell/home_shell_support.dart';
 
 export '../../home_shell/home_shell_support.dart' show finishHome, useFilesHome;
+import '../../../tooltip_finder.dart';
 
 /// Where the 1.1 playlist actions are shown.
 enum PlaylistsHost {
@@ -277,7 +278,7 @@ Finder playlistMenu(PlaylistsHost host, String name) => inHost(
       host,
       find.descendant(
         of: find.ancestor(of: find.text(name), matching: find.byType(playlistItemType(host))).first,
-        matching: find.byTooltip('More'),
+        matching: find.tooltip('More'),
       ),
     );
 

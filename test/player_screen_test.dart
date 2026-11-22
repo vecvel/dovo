@@ -10,6 +10,7 @@ import 'package:danaview_engine/danaview_engine.dart';
 import 'package:danaview_features/danaview_features.dart';
 import 'package:danaview_platform/danaview_platform.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'tooltip_finder.dart';
 
 const String _longTitle =
     'An Extraordinarily Long Episode Title That Keeps Going Well Past Any Reasonable Width '
@@ -248,7 +249,7 @@ Future<void> _runFullFlow(WidgetTester tester, _Surface surface, double textScal
     expect(find.text('Playback'), findsOneWidget);
     expect(find.text('Volume'), findsOneWidget);
     expect(find.text('Next'), findsOneWidget);
-    await tester.tap(find.byTooltip('Close').last);
+    await tester.tap(find.tooltip('Close').last);
     await _settle(tester);
     expect(find.text('Volume'), findsNothing);
   } else {
@@ -267,7 +268,7 @@ Future<void> _runFullFlow(WidgetTester tester, _Surface surface, double textScal
   expect(find.byType(DanaviewSettingsPanel), findsOneWidget);
   _expectWithin(tester, find.byType(DanaviewSettingsPanel), _safeRect(surface));
   await _openSettingsCategories(tester, surface);
-  await tester.tap(_inPanel(DanaviewSettingsPanel, find.byTooltip('Close')));
+  await tester.tap(_inPanel(DanaviewSettingsPanel, find.tooltip('Close')));
   await _settle(tester);
   expect(find.byType(DanaviewSettingsPanel), findsNothing);
 
@@ -284,7 +285,7 @@ Future<void> _runFullFlow(WidgetTester tester, _Surface surface, double textScal
   _expectWithin(tester, find.byType(DanaviewQueueSheet), _safeRect(surface));
   await tester.drag(_inPanel(DanaviewQueueSheet, find.byType(Scrollable)).first, const Offset(0, -400));
   await _settle(tester);
-  await tester.tap(_inPanel(DanaviewQueueSheet, find.byTooltip('Close')));
+  await tester.tap(_inPanel(DanaviewQueueSheet, find.tooltip('Close')));
   await _settle(tester);
 
   await tester.tap(find.byIcon(Icons.info_outline_rounded));
@@ -498,7 +499,7 @@ void main() {
     await _settle(tester);
     expect(calls, [isEmpty]);
     for (var i = 0; i < 3; i++) {
-      await tester.tap(find.byTooltip('Rotate screen'));
+      await tester.tap(find.tooltip('Rotate screen'));
       await _settle(tester, frames: 2);
     }
     expect(calls.skip(1), [landscape, portrait, landscape]);
@@ -522,9 +523,9 @@ void main() {
     final harness = await _pumpPlayer(tester, _touchSurfaces[3], 1.0);
     harness.engine.open(MediaSource.file('/videos/a.mkv', title: 'a.mkv'));
     await _settle(tester);
-    await tester.tap(find.byTooltip('Rotate screen'));
+    await tester.tap(find.tooltip('Rotate screen'));
     await _settle(tester, frames: 2);
-    await tester.tap(find.byTooltip('Back'));
+    await tester.tap(find.tooltip('Back'));
     await tester.pump();
     expect(harness.backCalls, [1]);
     expect(calls.last, portrait);
@@ -542,7 +543,7 @@ void main() {
     await _settle(tester);
     final lockedIcon = find.byIcon(Icons.lock_rounded);
 
-    await tester.tap(find.byTooltip('Lock controls'));
+    await tester.tap(find.tooltip('Lock controls'));
     await tester.pump();
     expect(_effectiveOpacity(tester, lockedIcon), 1.0);
     await tester.pump(const Duration(seconds: 2));
@@ -635,7 +636,7 @@ void main() {
     final harness = await _pumpPlayer(tester, _touchSurfaces[3], 1.0);
     harness.engine.open(MediaSource.file('/videos/a.mkv', title: 'a.mkv'));
     await _settle(tester);
-    await tester.tap(find.byTooltip('Settings'));
+    await tester.tap(find.tooltip('Settings'));
     await _settle(tester);
     await tester.tap(_inPanel(DanaviewSettingsPanel, find.text('Playback')));
     await _settle(tester);
@@ -749,7 +750,7 @@ void main() {
     await _settle(tester);
     expect(container.read(playerControllerProvider).status, PlaybackStatus.ended);
 
-    await tester.tap(find.byTooltip('Replay'));
+    await tester.tap(find.tooltip('Replay'));
     await _settle(tester, frames: 2);
     expect(container.read(playerControllerProvider).isPlaying, isTrue);
     expect(container.read(playerControllerProvider).position, lessThan(const Duration(seconds: 1)));
@@ -812,9 +813,9 @@ void main() {
       await _settle(tester);
       final titleBar = find.byType(DanaviewTitleBar);
       expect(find.descendant(of: titleBar, matching: find.text(items.single.title)), findsOneWidget);
-      expect(find.descendant(of: titleBar, matching: find.byTooltip('Pin window on top (T)')), findsOneWidget);
+      expect(find.descendant(of: titleBar, matching: find.tooltip('Pin window on top (T)')), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Lock controls'));
+      await tester.tap(find.tooltip('Lock controls'));
       await _settle(tester);
       expect(find.descendant(of: titleBar, matching: find.byType(Text)), findsNothing);
       expect(find.descendant(of: titleBar, matching: find.byIcon(Icons.push_pin_outlined)), findsNothing);

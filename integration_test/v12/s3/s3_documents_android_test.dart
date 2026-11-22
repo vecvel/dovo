@@ -71,6 +71,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../editor/support/e2e.dart';
+import '../../../test/tooltip_finder.dart';
 
 const String _docsDir = String.fromEnvironment('DV_S3_DOCS');
 
@@ -249,7 +250,7 @@ Future<void> _tab(WidgetTester tester, HomeTab tab) async {
 Future<void> _closeHomeScreen(WidgetTester tester) async {
   final screen = find.byType(HomeDestinationScreen);
   if (screen.evaluate().isEmpty) return;
-  await E2eApp.tap(tester, find.descendant(of: screen, matching: find.byTooltip('Back')).first, what: 'Back');
+  await E2eApp.tap(tester, find.descendant(of: screen, matching: find.tooltip('Back')).first, what: 'Back');
   await tester.pump(const Duration(milliseconds: 500));
 }
 
@@ -300,7 +301,7 @@ Future<FileEntry> _awaitImport(WidgetTester tester, LibraryStore store, String n
 
 /// Taps the round button with [tooltip] (kit icon buttons carry their label as tooltip).
 Future<void> _tapTooltip(WidgetTester tester, String tooltip) =>
-    E2eApp.tap(tester, find.byTooltip(tooltip).hitTestable().first, what: tooltip);
+    E2eApp.tap(tester, find.tooltip(tooltip).hitTestable().first, what: tooltip);
 
 Future<void> _viewerBack(WidgetTester tester) async {
   await _tapTooltip(tester, 'Back');
@@ -441,7 +442,7 @@ void main() {
     await E2eApp.tapKey(tester, 'documents-sub-all');
     await tester.pump(const Duration(milliseconds: 300));
     await _reveal(tester, _entryRow(imported[_pdf]!.id), what: 'the PDF row');
-    await E2eApp.tap(tester, find.descendant(of: _entryRow(imported[_pdf]!.id), matching: find.byTooltip('More')).hitTestable(),
+    await E2eApp.tap(tester, find.descendant(of: _entryRow(imported[_pdf]!.id), matching: find.tooltip('More')).hitTestable(),
         what: 'More of the PDF row');
     final rowMenu = ['Open', 'Rename…', 'Move to…', 'More actions…', 'Delete']
         .where((t) => find.text(t).hitTestable().evaluate().isNotEmpty)

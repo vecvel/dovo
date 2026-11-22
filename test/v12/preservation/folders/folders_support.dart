@@ -29,6 +29,7 @@ import '../../../library_test_utils.dart';
 import '../../home_shell/home_shell_support.dart';
 
 export '../../home_shell/home_shell_support.dart' show finishHome, useFilesHome;
+import '../../../tooltip_finder.dart';
 
 /// Where the 1.1 Folders section is shown.
 enum FoldersHost {
@@ -262,7 +263,7 @@ Finder folderRow(FoldersHost host, String title) => find
 
 /// The `More` trigger of the row titled [title].
 Finder folderRowMenu(FoldersHost host, String title) =>
-    find.descendant(of: folderRow(host, title), matching: find.byTooltip('More'));
+    find.descendant(of: folderRow(host, title), matching: find.tooltip('More'));
 
 /// Row titles of the group holding [anyTitle], top to bottom.
 List<String> rowTitles(WidgetTester tester, Finder group) => [

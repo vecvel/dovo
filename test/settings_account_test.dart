@@ -15,6 +15,7 @@ import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import 'full_width_test_utils.dart';
 import 'library_test_utils.dart';
+import 'tooltip_finder.dart';
 
 const _longName = 'Maximilian Alexander Konstantin Wolfeschlegelsteinhausen Jr';
 const _longEmail = 'maximilian.alexander.konstantin.wolfeschlegelsteinhausen@a-very-long-domain-example.com';
@@ -286,7 +287,7 @@ void main() {
       }
 
       await tester.scrollUntilVisible(find.text('Danaview $danaviewAppVersion ($danaviewBuildNumber)'), 200);
-      await tester.tap(find.byTooltip('Back'));
+      await tester.tap(find.tooltip('Back'));
       expect(backs, 1);
       expect(tester.takeException(), isNull);
       await _finish(tester, env);
@@ -444,7 +445,7 @@ void main() {
       await _tapVisible(tester, find.widgetWithText(DanaviewButton, 'Save'));
       expect(ProfileRepository(env.prefs).load().dateOfBirth, expected);
 
-      await _tapVisible(tester, find.byTooltip('Clear date of birth'));
+      await _tapVisible(tester, find.tooltip('Clear date of birth'));
       expect(find.text('Add date of birth'), findsOneWidget);
       expect((await _button(tester, 'Save')).onPressed, isNotNull);
       await _tapVisible(tester, find.widgetWithText(DanaviewButton, 'Undo changes'));
@@ -483,13 +484,13 @@ void main() {
       final env = await LibraryTestEnv.create();
       final backs = await pumpProfile(tester, env);
 
-      await tester.tap(find.byTooltip('Back'));
+      await tester.tap(find.tooltip('Back'));
       await pumpFrames(tester);
       expect(backs(), 1, reason: 'nothing to lose');
 
       await _enter(tester, 0, 'Grace');
       await tester.pump();
-      await tester.tap(find.byTooltip('Back'));
+      await tester.tap(find.tooltip('Back'));
       await pumpFrames(tester);
       expect(find.widgetWithText(DanaviewDialog, 'Discard changes'), findsOneWidget);
       await tester.tap(find.text('Keep editing'));
@@ -497,7 +498,7 @@ void main() {
       expect(backs(), 1);
       expect(find.text('Grace'), findsWidgets);
 
-      await tester.tap(find.byTooltip('Back'));
+      await tester.tap(find.tooltip('Back'));
       await pumpFrames(tester);
       await tester.tap(find.widgetWithText(DanaviewButton, 'Discard'));
       await pumpFrames(tester);
@@ -691,7 +692,7 @@ void main() {
         await _tapVisible(tester, find.text('14 March 1990'));
         expect(find.byType(DanaviewDateWheels), findsOneWidget);
         expect(tester.takeException(), isNull);
-        await tester.tap(find.byTooltip('Close'));
+        await tester.tap(find.tooltip('Close'));
         await pumpFrames(tester);
 
         await show(DanaviewAboutScreen(onBack: () {}, onOpenPrivacy: () {}, onOpenTerms: () {}));

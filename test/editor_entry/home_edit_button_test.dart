@@ -5,6 +5,7 @@ import 'package:danaview_features/danaview_features.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import '../library_test_utils.dart';
+import '../tooltip_finder.dart';
 
 const _editorTooltip = 'Video editor';
 const _settingsTooltip = 'Settings';
@@ -54,9 +55,9 @@ void main() {
     final env = await _pumpHome(tester, size: const Size(820, 1180), onOpenEditor: () {}, onOpenSettings: () {});
     final logo = tester.getRect(find.byType(DanaviewLogo));
     final title = tester.getRect(_title);
-    final edit = tester.getRect(find.byTooltip(_editorTooltip));
-    final import = tester.getRect(find.byTooltip(HomeChromeLabels.import));
-    final gear = tester.getRect(find.byTooltip(_settingsTooltip));
+    final edit = tester.getRect(find.tooltip(_editorTooltip));
+    final import = tester.getRect(find.tooltip(HomeChromeLabels.import));
+    final gear = tester.getRect(find.tooltip(_settingsTooltip));
 
     expect(_tabBar, findsNothing);
     expect(logo.right, lessThanOrEqualTo(title.left));
@@ -83,14 +84,14 @@ void main() {
   testWidgets('phones keep Import in the header and move the editor and settings to the tab bar', (tester) async {
     final env = await _pumpHome(tester, size: const Size(390, 844), onOpenEditor: () {}, onOpenSettings: () {});
     final header = find.byKey(const ValueKey('home-top-bar'));
-    expect(find.descendant(of: header, matching: find.byTooltip(HomeChromeLabels.import)), findsOneWidget);
-    expect(find.descendant(of: header, matching: find.byTooltip(_editorTooltip)), findsNothing);
-    expect(find.descendant(of: header, matching: find.byTooltip(_settingsTooltip)), findsNothing);
+    expect(find.descendant(of: header, matching: find.tooltip(HomeChromeLabels.import)), findsOneWidget);
+    expect(find.descendant(of: header, matching: find.tooltip(_editorTooltip)), findsNothing);
+    expect(find.descendant(of: header, matching: find.tooltip(_settingsTooltip)), findsNothing);
 
     expect(_tabBar, findsOneWidget);
     final library = tester.getRect(find.descendant(of: _tabBar, matching: find.text('Library')));
-    final edit = tester.getRect(find.descendant(of: _tabBar, matching: find.byTooltip(_editorTooltip)));
-    final more = tester.getRect(find.descendant(of: _tabBar, matching: find.byTooltip(_settingsTooltip)));
+    final edit = tester.getRect(find.descendant(of: _tabBar, matching: find.tooltip(_editorTooltip)));
+    final more = tester.getRect(find.descendant(of: _tabBar, matching: find.tooltip(_settingsTooltip)));
     expect(library.right, lessThanOrEqualTo(edit.left));
     expect(edit.right, lessThanOrEqualTo(more.left));
     expect(edit.height, greaterThanOrEqualTo(44));
@@ -103,21 +104,21 @@ void main() {
   testWidgets('the edit button is hidden when the callback is null', (tester) async {
     for (final size in const [Size(390, 844), Size(820, 1180)]) {
       final env = await _pumpHome(tester, size: size, onOpenSettings: () {});
-      expect(find.byTooltip(_editorTooltip), findsNothing, reason: '$size');
+      expect(find.tooltip(_editorTooltip), findsNothing, reason: '$size');
       expect(find.byIcon(Icons.movie_edit), findsNothing, reason: '$size');
-      expect(find.byTooltip(_settingsTooltip), findsOneWidget, reason: '$size');
+      expect(find.tooltip(_settingsTooltip), findsOneWidget, reason: '$size');
       await _finish(tester, env);
     }
   });
 
   testWidgets('the edit button works without a settings button', (tester) async {
     var env = await _pumpHome(tester, size: const Size(820, 1180), onOpenEditor: () {});
-    expect(find.byTooltip(_settingsTooltip), findsNothing);
-    final edit = tester.getRect(find.byTooltip(_editorTooltip));
+    expect(find.tooltip(_settingsTooltip), findsNothing);
+    final edit = tester.getRect(find.tooltip(_editorTooltip));
     expect(tester.getRect(_title).right, lessThanOrEqualTo(edit.left));
     await _finish(tester, env);
     env = await _pumpHome(tester, size: const Size(390, 844), onOpenEditor: () {});
-    expect(find.descendant(of: _tabBar, matching: find.byTooltip(_editorTooltip)), findsOneWidget);
+    expect(find.descendant(of: _tabBar, matching: find.tooltip(_editorTooltip)), findsOneWidget);
     expect(find.text('More'), findsNothing);
     await _finish(tester, env);
   });
@@ -132,11 +133,11 @@ void main() {
         onOpenEditor: () => editor++,
         onOpenSettings: () => settings++,
       );
-      await tester.tap(find.byTooltip(_editorTooltip));
+      await tester.tap(find.tooltip(_editorTooltip));
       await tester.pump();
       expect(editor, 1);
       expect(settings, 0);
-      await tester.tap(find.byTooltip(_settingsTooltip));
+      await tester.tap(find.tooltip(_settingsTooltip));
       await tester.pump();
       expect(editor, 1);
       expect(settings, 1);
@@ -156,12 +157,12 @@ void main() {
             onOpenSettings: () {},
           );
           expect(tester.takeException(), isNull);
-          expect(find.byTooltip(_editorTooltip), findsOneWidget);
+          expect(find.tooltip(_editorTooltip), findsOneWidget);
           final screen = Rect.fromLTWH(0, 0, width, 700);
           for (final finder in [
-            find.byTooltip(_editorTooltip),
-            find.byTooltip(_settingsTooltip),
-            find.byTooltip(HomeChromeLabels.import),
+            find.tooltip(_editorTooltip),
+            find.tooltip(_settingsTooltip),
+            find.tooltip(HomeChromeLabels.import),
             _title,
           ]) {
             final rect = tester.getRect(finder);
@@ -169,9 +170,9 @@ void main() {
             expect(screen.expandToInclude(rect), screen, reason: '$rect');
           }
           // The buttons never shrink; the title gives way first and keeps at least 96 px.
-          expect(tester.getSize(find.byTooltip(HomeChromeLabels.import)), const Size(44, 44));
-          expect(tester.getSize(find.byTooltip(_editorTooltip)).height, greaterThanOrEqualTo(44));
-          expect(tester.getSize(find.byTooltip(_settingsTooltip)).height, greaterThanOrEqualTo(44));
+          expect(tester.getSize(find.tooltip(HomeChromeLabels.import)), const Size(44, 44));
+          expect(tester.getSize(find.tooltip(_editorTooltip)).height, greaterThanOrEqualTo(44));
+          expect(tester.getSize(find.tooltip(_settingsTooltip)).height, greaterThanOrEqualTo(44));
           expect(_titleSlot(tester).width, greaterThanOrEqualTo(96));
           await _finish(tester, env);
         });
