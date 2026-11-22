@@ -61,6 +61,7 @@ class DanaviewMoreScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: DanaviewColors.background,
       body: DanaviewLibraryFrame(
+        separatorAtRest: false,
         topBar: DanaviewRootTitleBar(key: const ValueKey('more-title-bar'), title: title, onBack: onBack),
         body: LayoutBuilder(
           builder: (context, constraints) {

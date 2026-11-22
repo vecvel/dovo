@@ -98,6 +98,7 @@ class EditHubScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: DanaviewColors.background,
       body: DanaviewLibraryFrame(
+        separatorAtRest: false,
         topBar: DanaviewRootTitleBar(key: EditHubKeys.titleBar, title: title, onBack: onBack),
         body: empty
             ? const Center(
