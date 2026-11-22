@@ -9,7 +9,7 @@
 
 *A private, all-in-one media app for iPhone, iPad, Android, macOS, Windows and Linux, built with Flutter, native GPU engines and on-device AI.*
 
-[![Flutter](https://img.shields.io/badge/Flutter-3.44-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
+[![Flutter](https://img.shields.io/badge/Flutter-3.50-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
 [![Player](https://img.shields.io/badge/Player-libmpv-5C2D91)](https://mpv.io)
 [![On-device AI](https://img.shields.io/badge/AI-whisper.cpp%20on%20device-FF6F00)](https://github.com/ggml-org/whisper.cpp)
 [![Platforms](https://img.shields.io/badge/Platforms-iOS%20%7C%20Android%20%7C%20macOS%20%7C%20Windows%20%7C%20Linux-22c55e)](#-platforms)
@@ -402,7 +402,7 @@ danaview/
 ## 🚀 Getting started
 
 ### Prerequisites
-- [Flutter SDK](https://docs.flutter.dev/get-started/install) 3.44 (stable)
+- [Flutter SDK](https://docs.flutter.dev/get-started/install) 3.50 (stable)
 - Xcode 26 for iOS and macOS
 - Android Studio with the Android SDK, NDK and CMake 3.22.1 for Android and the AI subtitle engine
 - Visual Studio with C++ build tools for Windows
