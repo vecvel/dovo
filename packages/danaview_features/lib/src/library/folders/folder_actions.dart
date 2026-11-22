@@ -287,9 +287,7 @@ class _PickRow extends StatelessWidget {
           padding: EdgeInsetsDirectional.fromSTEB(8 + indent, 8, 8, 8),
           child: Row(
             children: [
-              icon == null
-                  ? const DanaviewGlyph(DanaviewGlyphKind.folderOpen, size: 22, color: DanaviewColors.primaryLight)
-                  : DanaviewIcon(icon, size: 22, color: DanaviewColors.primaryLight),
+              DanaviewIcon(icon ?? DanaviewIcons.folderOpen, size: 22, color: DanaviewColors.primaryLight),
               const SizedBox(width: DanaviewSpacing.md),
               Expanded(
                 child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: DanaviewTextStyles.body),

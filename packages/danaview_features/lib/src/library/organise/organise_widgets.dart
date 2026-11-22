@@ -165,7 +165,7 @@ class _FavouriteTile extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                icon == null ? const DanaviewIconTile.glyph(DanaviewGlyphKind.folder, size: 48) : DanaviewIconTile(icon, size: 48),
+                icon == null ? const DanaviewIconTile(DanaviewIcons.folder, size: 48) : DanaviewIconTile(icon, size: 48),
                 const SizedBox(height: DanaviewSpacing.sm),
                 Text(
                   item.name,

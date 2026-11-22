@@ -1,12 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../foundation/danaview_internal.dart';
+import '../icons/danaview_icon.dart';
 import '../theme/danaview_depth.dart';
 import '../theme/danaview_theme.dart';
 import '../theme/danaview_tokens.dart';
 import 'danaview_button.dart';
 import 'danaview_button_bar.dart';
-import 'danaview_glyph.dart';
 import 'danaview_surface.dart';
 import 'danaview_text_field.dart';
 
@@ -118,7 +118,6 @@ class DanaviewDialog extends StatelessWidget {
   const DanaviewDialog({
     super.key,
     this.icon,
-    this.glyph,
     this.iconColor = DanaviewColors.primaryLight,
     this.title,
     this.message,
@@ -129,8 +128,6 @@ class DanaviewDialog extends StatelessWidget {
 
   final IconData? icon;
 
-  /// Drawn instead of [icon] when set.
-  final DanaviewGlyphKind? glyph;
   final Color iconColor;
   final String? title;
   final String? message;
@@ -143,14 +140,14 @@ class DanaviewDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final body = <Widget>[
-      if (icon != null || glyph != null) ...[
+      if (icon != null) ...[
         Container(
           width: 44,
           height: 44,
           alignment: Alignment.center,
-          // Neutral icon tile (§7); the glyph carries any status colour.
+          // Neutral icon tile (§7); the icon carries any status colour.
           decoration: DanaviewDepth.iconTile(borderRadius: DanaviewRadius.controlAll),
-          child: danaviewIconOrGlyph(icon, glyph, size: 22, color: iconColor),
+          child: DanaviewIcon(icon, size: 22, color: iconColor),
         ),
         const SizedBox(height: 14),
       ],
@@ -209,13 +206,11 @@ Future<bool> showDanaviewConfirm(
   String cancelLabel = 'Cancel',
   bool destructive = false,
   IconData? icon,
-  DanaviewGlyphKind? glyph,
 }) async {
   final result = await showDanaviewDialog<bool>(
     context,
     builder: (context) => DanaviewDialog(
       icon: icon,
-      glyph: glyph,
       iconColor: destructive ? DanaviewColors.destructive : DanaviewColors.primaryLight,
       title: title,
       message: message,

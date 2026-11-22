@@ -4,7 +4,6 @@ import '../foundation/danaview_internal.dart';
 import '../theme/danaview_depth.dart';
 import '../theme/danaview_theme.dart';
 import '../theme/danaview_tokens.dart';
-import 'danaview_glyph.dart';
 import 'danaview_pressable.dart';
 import '../icons/danaview_icon.dart';
 
@@ -30,7 +29,6 @@ class DanaviewButton extends StatelessWidget {
     this.variant = DanaviewButtonVariant.secondary,
     this.size = DanaviewButtonSize.md,
     this.icon,
-    this.glyph,
     this.trailingIcon,
     this.expand = false,
     this.tooltip,
@@ -43,7 +41,6 @@ class DanaviewButton extends StatelessWidget {
     required this.onPressed,
     this.size = DanaviewButtonSize.md,
     this.icon,
-    this.glyph,
     this.trailingIcon,
     this.expand = false,
     this.tooltip,
@@ -56,7 +53,6 @@ class DanaviewButton extends StatelessWidget {
     required this.onPressed,
     this.size = DanaviewButtonSize.md,
     this.icon,
-    this.glyph,
     this.trailingIcon,
     this.expand = false,
     this.tooltip,
@@ -69,7 +65,6 @@ class DanaviewButton extends StatelessWidget {
     required this.onPressed,
     this.size = DanaviewButtonSize.md,
     this.icon,
-    this.glyph,
     this.trailingIcon,
     this.expand = false,
     this.tooltip,
@@ -82,7 +77,6 @@ class DanaviewButton extends StatelessWidget {
     required this.onPressed,
     this.size = DanaviewButtonSize.md,
     this.icon,
-    this.glyph,
     this.trailingIcon,
     this.expand = false,
     this.tooltip,
@@ -96,7 +90,6 @@ class DanaviewButton extends StatelessWidget {
     required this.onPressed,
     this.size = DanaviewButtonSize.md,
     this.icon,
-    this.glyph,
     this.trailingIcon,
     this.expand = false,
     this.tooltip,
@@ -109,7 +102,6 @@ class DanaviewButton extends StatelessWidget {
     required this.onPressed,
     this.size = DanaviewButtonSize.md,
     this.icon,
-    this.glyph,
     this.trailingIcon,
     this.expand = false,
     this.tooltip,
@@ -122,8 +114,6 @@ class DanaviewButton extends StatelessWidget {
   final DanaviewButtonSize size;
   final IconData? icon;
 
-  /// Drawn instead of [icon] when set.
-  final DanaviewGlyphKind? glyph;
   final IconData? trailingIcon;
 
   /// Fills the available width; requires bounded width constraints.
@@ -187,8 +177,8 @@ class DanaviewButton extends StatelessWidget {
             mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              if (icon != null || glyph != null) ...[
-                danaviewIconOrGlyph(icon, glyph, size: iconSize, color: fg),
+              if (icon != null) ...[
+                DanaviewIcon(icon, size: iconSize, color: fg),
                 SizedBox(width: gap),
               ],
               Flexible(

@@ -166,7 +166,6 @@ Future<void> openPlaylistsScreen(WidgetTester tester) async {
   }
   await pumpFrames(tester, count: 8);
   expect(playlistsScreen, findsOneWidget);
-  await repaintGlyphs(tester);
 }
 
 /// Installs the playlist screen of [name] with DANAVIEW_FILES_HOME = [filesHome].

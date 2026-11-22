@@ -341,7 +341,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
   /// The quick actions: the empty state's buttons and the Import menu's first rows.
   List<_QuickAction> get _quickActions => [
         _QuickAction('Open file', _openFile, icon: DanaviewIcons.video),
-        _QuickAction('Open folder', _openFolder, glyph: DanaviewGlyphKind.folderOpen),
+        _QuickAction('Open folder', _openFolder, icon: DanaviewIcons.folderOpen),
         _QuickAction('Open link', _openLink, icon: DanaviewIcons.link),
       ];
 
@@ -358,10 +358,10 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
           const DanaviewMenuDivider(),
         ],
         for (final action in _quickActions)
-          DanaviewMenuItem(label: action.label, icon: action.icon, glyph: action.glyph, onTap: action.onTap),
+          DanaviewMenuItem(label: action.label, icon: action.icon, onTap: action.onTap),
         const DanaviewMenuDivider(),
         DanaviewMenuItem(label: 'New playlist', icon: DanaviewIcons.playlistAdd, onTap: _newPlaylist),
-        if (canPickFolders) DanaviewMenuItem(label: 'Add folder', glyph: DanaviewGlyphKind.folderAdd, onTap: _addFolder),
+        if (canPickFolders) DanaviewMenuItem(label: 'Add folder', icon: DanaviewIcons.folderAdd, onTap: _addFolder),
       ];
 
   /// The top bar's round buttons: Import only on phones; Video editor, Import and Settings on
@@ -1058,7 +1058,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
       ),
       if (roots.isEmpty)
         DanaviewInlineEmpty(
-          glyph: DanaviewGlyphKind.folderVideo,
+          icon: DanaviewIcons.folderVideo,
           title: 'No folders yet',
           message: canPickFolders
               ? 'Add a folder to browse its videos here. Nothing is copied or moved.'
@@ -1066,7 +1066,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
           action: canPickFolders
               ? DanaviewButton.secondary(
                   label: 'Add folder',
-                  glyph: DanaviewGlyphKind.folderAdd,
+                  icon: DanaviewIcons.folderAdd,
                   size: DanaviewButtonSize.sm,
                   onPressed: _addFolder,
                 )
@@ -1080,7 +1080,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
   Widget _folderRow(LibraryFolder folder) {
     if (folder.isDevice) {
       return DanaviewLibraryRow(
-        leading: const DanaviewIconTile.glyph(DanaviewGlyphKind.device),
+        leading: const DanaviewIconTile(DanaviewIcons.device),
         title: folder.label,
         subtitle: Theme.of(context).platform == TargetPlatform.iOS
             ? 'Files app › ${LibraryStorage.iosFilesLocation(tablet: LibraryStorage.isTabletWidth(MediaQuery.sizeOf(context).shortestSide))}'
@@ -1094,7 +1094,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
       );
     }
     return DanaviewLibraryRow(
-      leading: const DanaviewIconTile.glyph(DanaviewGlyphKind.folderVideo),
+      leading: const DanaviewIconTile(DanaviewIcons.folderVideo),
       title: folder.label,
       subtitle: folder.path,
       onTap: () => widget.onOpenFolder(folder.path),
@@ -1104,7 +1104,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
         entries: [
           DanaviewMenuItem(
             label: 'Open',
-            glyph: DanaviewGlyphKind.folderOpen,
+            icon: DanaviewIcons.folderOpen,
             onTap: () => widget.onOpenFolder(folder.path),
           ),
           DanaviewMenuItem(
@@ -1323,12 +1323,11 @@ class _NowPlayingCard extends ConsumerWidget {
 }
 
 class _QuickAction {
-  const _QuickAction(this.label, this.onTap, {this.icon, this.glyph}) : assert(icon != null || glyph != null);
+  const _QuickAction(this.label, this.onTap, {required this.icon});
 
   final String label;
   final VoidCallback onTap;
-  final IconData? icon;
-  final DanaviewGlyphKind? glyph;
+  final IconData icon;
 }
 
 /// The one empty state of an empty Home (§8, §10.3): a neutral icon tile, a title, a line of body
@@ -1393,7 +1392,6 @@ class _QuickActions extends StatelessWidget {
             DanaviewButton.secondary(
               label: action.label,
               icon: action.icon,
-              glyph: action.glyph,
               expand: true,
               onPressed: action.onTap,
             ),

@@ -9,7 +9,6 @@ export 'src/components/danaview_date_picker.dart';
 export 'src/components/danaview_dialog.dart';
 export 'src/components/danaview_docked_panel.dart';
 export 'src/components/danaview_empty_state.dart';
-export 'src/components/danaview_glyph.dart';
 export 'src/components/danaview_icon_button.dart';
 export 'src/components/danaview_list_tile.dart';
 export 'src/components/danaview_logo.dart';
