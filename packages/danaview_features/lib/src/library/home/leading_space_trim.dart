@@ -43,6 +43,9 @@ class LeadingSpaceTrim extends SingleChildRenderObjectWidget {
     ..fallback = fallback;
 }
 
+/// Figtree's capital height as a share of the font size.
+const double _capHeight = 0.7;
+
 class RenderLeadingSpaceTrim extends RenderProxyBox {
   RenderLeadingSpaceTrim(this._amount);
 
@@ -77,7 +80,13 @@ class RenderLeadingSpaceTrim extends RenderProxyBox {
     root.visitChildren(visit);
     final paragraph = found;
     if (paragraph == null || !paragraph.hasSize) return null;
-    return MatrixUtils.transformPoint(paragraph.getTransformTo(root), Offset.zero).dy;
+    final top = MatrixUtils.transformPoint(paragraph.getTransformTo(root), Offset.zero).dy;
+    // The capitals' top, not the line box's: a line box has leading and ascent above its
+    // capitals, so its title would sit visibly lower than a card edge at the same inset.
+    final baseline = paragraph.computeDistanceToActualBaseline(TextBaseline.alphabetic);
+    final fontSize = paragraph.text.style?.fontSize;
+    if (fontSize == null) return top;
+    return top + baseline - paragraph.textScaler.scale(fontSize) * _capHeight;
   }
 
   Offset get _shift => Offset(0, -_amount);

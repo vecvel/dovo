@@ -15,6 +15,7 @@ import 'package:danaview_features/src/library/photos/photos_tab_widgets.dart' sh
 import 'package:danaview_features/src/library/tabs/documents_tab.dart';
 import 'package:danaview_features/src/library/tabs/photos_tab.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -22,16 +23,18 @@ import '../../library_test_utils.dart';
 import '../filters/filters_support.dart';
 import 'home_shell_support.dart';
 
-/// The top of a section header's title line: the visible start of a Home section (the header row
-/// is as tall as its 44 pt action and centres the title, so the title, not the row, is what lines
-/// up with the other tabs' first content).
+/// The top of a section title's capitals: the visible start of a Home or Videos section, which
+/// lines up with the top edge of the other tabs' first card (owner 2026-11-22).
 double _headerContentTop(WidgetTester tester, String title) {
   final finder = find.descendant(
     of: find.byWidgetPredicate((w) => w is DanaviewSectionHeader && w.title == title),
     matching: find.text(title),
   );
   expect(finder, findsOneWidget, reason: title);
-  return tester.getTopLeft(finder).dy;
+  final paragraph = tester.renderObject<RenderParagraph>(finder);
+  final baseline = paragraph.computeDistanceToActualBaseline(TextBaseline.alphabetic);
+  final fontSize = paragraph.textScaler.scale(paragraph.text.style!.fontSize!);
+  return tester.getTopLeft(finder).dy + baseline - fontSize * 0.7;
 }
 
 /// The full-width 1 pt line right under the tab strip (owner request 2026-11-22).
