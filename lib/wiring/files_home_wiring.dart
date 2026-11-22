@@ -392,7 +392,7 @@ void _toast(BuildContext context, String message, {bool error = false}) {
     context,
     message,
     kind: error ? DanaviewToastKind.error : DanaviewToastKind.info,
-    icon: error ? Icons.error_outline_rounded : null,
+    icon: error ? DanaviewIcons.error : null,
   );
 }
 

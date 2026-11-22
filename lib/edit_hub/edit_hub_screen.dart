@@ -102,7 +102,7 @@ class EditHubScreen extends ConsumerWidget {
             ? const Center(
                 child: DanaviewEmptyState(
                   key: ValueKey('edit-hub-empty'),
-                  icon: Icons.edit_rounded,
+                  icon: DanaviewIcons.edit,
                   iconColor: DanaviewColors.textSecondary,
                   title: 'Nothing to edit yet',
                   message: 'Import photos or PDFs into Danaview to edit them here.',
@@ -203,7 +203,7 @@ class EditHubScreen extends ConsumerWidget {
                                   switch (item) {
                                     EditHubRecentProject(:final project) => DanaviewListTile(
                                         key: item.key,
-                                        leading: const DanaviewIconTile(Icons.movie_edit),
+                                        leading: const DanaviewIconTile(DanaviewIcons.project),
                                         title: project.name,
                                         subtitle: 'Video project · ${homeProjectEditedLabel(project.updatedAt, now)}',
                                         showChevron: true,
@@ -213,7 +213,7 @@ class EditHubScreen extends ConsumerWidget {
                                       ),
                                     EditHubRecentFile(:final entry, :final kind) => DanaviewListTile(
                                         key: item.key,
-                                        leading: const DanaviewIconTile(Icons.picture_as_pdf_outlined),
+                                        leading: const DanaviewIconTile(DanaviewIcons.pdf),
                                         title: entry.displayName,
                                         subtitle: '$kind · ${homeProjectEditedLabel(entry.addedAt, now).replaceFirst('Edited', 'Saved')}',
                                         showChevron: true,
@@ -274,7 +274,7 @@ class _NewProjectCard extends StatelessWidget {
               dimension: 40,
               child: DecoratedBox(
                 decoration: ShapeDecoration(color: Color(0x33FFFFFF), shape: CircleBorder()),
-                child: Icon(Icons.add_rounded, size: 24, color: DanaviewColors.textPrimary),
+                child: DanaviewIcon(DanaviewIcons.add, size: 24, color: DanaviewColors.textPrimary),
               ),
             ),
             const SizedBox(width: DanaviewSpacing.md),
@@ -299,7 +299,7 @@ class _NewProjectCard extends StatelessWidget {
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right_rounded, size: 22, color: Color(0xD9FFFFFF)),
+            const DanaviewIcon(DanaviewIcons.chevronRight, size: 22, color: Color(0xD9FFFFFF)),
           ],
         ),
       ),
