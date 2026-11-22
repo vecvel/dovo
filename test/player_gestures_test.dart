@@ -203,8 +203,8 @@ void main() {
       expect(fitted.height, box.height);
       expect(fitted.width, closeTo(714.7, 0.1));
       expect(playerFillScale(box, 16 / 9, 0), closeTo(1.223, 0.001));
-      // Turned a quarter, the video is tall: filling would need more than the 3× cap.
-      expect(playerFillScale(box, 16 / 9, 1), playerMaxZoom);
+      // Turned a quarter, the video is tall: filling needs the full ratio (no zoom cap).
+      expect(playerFillScale(box, 16 / 9, 1), greaterThan(3));
       expect(playerFillScale(box, null, 0), 1);
     });
 
