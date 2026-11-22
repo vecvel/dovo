@@ -173,8 +173,15 @@ scale up to 1.35 without clipping.
 
 ## 7. Icons
 
-- Use **Material Symbols Rounded** (the `Icons.*_rounded` set already in use) at weight 400.
-  Don't mix in outlined or sharp sets.
+- Use **Danaview's own icons**, `DanaviewIcons.*` in the UI kit, drawn by `DanaviewIcon` (the
+  kit's buttons, tiles, menus and chips take them as `IconData`). They share the tab glyphs'
+  language: a 24-unit grid, a 1.8-unit stroke with round caps and joins, and filled accents only
+  where a family has them (the page's folded corner, play and pause, badges, dots). Each meaning
+  has one icon, named for the meaning (`photos`, `sign`, `playbackSpeed`), so the same action
+  looks the same everywhere; pick by meaning, never by looks. The path data in
+  `danaview_icons.dart` is the source; `bash scripts/icons/export_svgs.sh` writes the SVG copies to
+  `assets/icons/svg/`. Material icons remain only in the editor and desktop chrome until they move
+  over.
 - Sizes are 20 (toolbar, tab bar, list tile glyph 15–16), 24 (empty states inside a 48 tile)
   and 14 (chevrons, inline).
 - Colours: `textPrimary` by default; `textSecondary` for chevrons and inline metadata;
@@ -197,7 +204,7 @@ scale up to 1.35 without clipping.
 | **Text action** | `primaryLight` 15/600, no background (section headers: "See all", "New", "Add"). |
 | **Tab pill** | Capsule, padding 13 × 6; selected `primary` with white 600 label, 12 % hairline and 18 % highlight; idle `surfaceElevated` with `textSecondary` label. Sized to its label; the strip scrolls. |
 | **Search field** | `surfaceElevated`, radius 12, search glyph, placeholder "Search videos, photos, docs", mic glyph on iOS. It takes all the width the filter button leaves. |
-| **Filter button** | A square the same height as the search field, radius 12, with a `tune` glyph. It opens the filter menu (no inline dropdown). |
+| **Filter button** | A square the same height as the search field, radius 12, with the `filter` glyph (sliders). It opens the filter menu (no inline dropdown). |
 | **Grouped list** | A `surface` card, radius 12. Each row is an icon tile, a title, a trailing value in `textSecondary` and a chevron. Inset dividers. |
 | **Media card** | A `surface` card, radius 14, padding 5, holding a thumbnail at radius 10. Overlays on the thumbnail: a play disc (30 pt, black 45 %), a duration badge (black 55 %, radius 5) and a 3 pt progress bar (`primary` on white 18 %). Title 1 line, 500. |
 | **Photo strip** | Square cells with 3 pt gaps in one container at radius 14, edge to edge. |
