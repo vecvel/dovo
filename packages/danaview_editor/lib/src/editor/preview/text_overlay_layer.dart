@@ -1,5 +1,6 @@
 // OWNER: UX-19
 // EXTENDED: AIS-16 (ghost project: the review panel's preview of a suggestion; AI_STUDIO_PLAN U8)
+// EXTENDED: AIS-22 (the engine carries FontCatalog v2's bundled Noto fallback chain, D-56/D-60)
 //
 // TextOverlayLayer (D-05, ARCH §13.1): the text items and subtitle cues of the open project painted
 // above the preview texture, letterboxed with the preview's `CanvasGeometry`. The editor preview
@@ -39,7 +40,7 @@ export 'text_overlay_painter.dart' show TextOverlayEntry, TextOverlayPainter, Te
 ///
 /// See D-05, ARCH §13.1.
 final previewTextEngineProvider = Provider<TextLayoutEngine>((ref) {
-  final engine = TextLayoutEngine(fontResolver: ref.watch(fontCatalogProvider).resolve);
+  final engine = ref.watch(fontCatalogProvider).textLayoutEngine(); // AIS-22: resolver + fallbackChain()
   ref.onDispose(engine.trim);
   return engine;
 }, name: 'previewTextEngineProvider');

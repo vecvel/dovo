@@ -1,8 +1,11 @@
 # OWNER: UX-30
+# EXTENDED: AIS-22 (the Noto script families of D-60 in noto/, provenance in FONTS.md)
 #
 # Assets-only content-font package of the video editor (ARCH §17.8, D-30): the curated OFL-1.1
 # families users can pick for text overlays and subtitles (Figtree, Inter, Montserrat, Oswald,
-# Bebas Neue, Playfair Display, Lora, Caveat, Pacifico, JetBrains Mono), each with its OFL text.
+# Bebas Neue, Playfair Display, Lora, Caveat, Pacifico, JetBrains Mono), each with its OFL text,
+# and the Noto script families (Arabic, Naskh Arabic, Hebrew, Indic, Sinhala, Thai; D-60, AIS-22)
+# that FontCatalog v2 puts in the fallback chain. CJK uses the system fonts (D-60 option a).
 # Content fonts are for user text only; the editor chrome stays Figtree from danaview_ui_kit.
 #
 # Families are registered as `packages/danaview_editor_fonts/<Family>`. The font section between

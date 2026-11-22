@@ -182,7 +182,8 @@ void _writeNotoRecord(Directory root, String? ref) {
       final bytes = File('${d.path}/$name').readAsBytesSync();
       total += bytes.length;
       final version = name.endsWith('.ttf') ? fontVersionOf(bytes) ?? '' : '';
-      rows.add('| `noto/$dir/$name` | `${notoUpstreamPath(dir, name)}` | $version | ${bytes.length} | `${sha256.convert(bytes)}` |');
+      rows.add(
+          '| `noto/$dir/$name` | `${notoUpstreamPath(dir, name)}` | $version | ${bytes.length} | `${sha256.convert(bytes)}` |');
     }
   }
   final generated = StringBuffer()
