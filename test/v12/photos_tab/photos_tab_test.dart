@@ -1,8 +1,9 @@
 // OWNER: HOM-10
 //
 // BUILD_PLAN HOM-10, widget half: the Photos tab over a real library store and a fake system
-// library — date-group headers and cells, tap opens the viewer callback at the right index, album
-// chips (All photos, Favourites, Danaview folders, system albums once shown), the "Show my photo
+// library — date-group headers and cells, tap opens the viewer callback at the right index, the
+// Sort and filter sheet's Favourites and albums (Danaview folders, system albums once shown), the
+// "Show my photo
 // library" opt-in (Q-N8: never asks for access until turned on; denied and limited states), a
 // 50,000-photo library that builds only the visible cells, the scroll position restored across a
 // tab switch, pinch / buttons / keyboard changing the density while keeping the first photo in
@@ -17,6 +18,8 @@ import 'dart:io';
 
 import 'package:danaview_features/src/library/badges/media_badge_overlay.dart';
 import 'package:danaview_features/src/library/files/library_store_providers.dart';
+import 'package:danaview_features/src/library/filters/sort_filter_sheet.dart';
+import 'package:danaview_features/src/library/home/home_tabs.dart' show HomeTab;
 import 'package:danaview_features/src/library/organise/organise_providers.dart';
 import 'package:danaview_features/src/library/photos/photo_grid_item.dart';
 import 'package:danaview_features/src/library/photos/photo_masonry_layout.dart';
@@ -220,6 +223,20 @@ ScrollPosition _gridPosition(WidgetTester tester) =>
 
 RenderSliverPhotoMasonry _sliver(WidgetTester tester) => tester.renderObject<RenderSliverPhotoMasonry>(find.byType(SliverPhotoMasonry));
 
+/// Opens the Home's Sort and filter sheet of the Photos tab over the tab.
+Future<void> _openSheet(WidgetTester tester) async {
+  unawaited(showHomeSortFilterSheet(tester.element(find.byType(PhotosTab)), HomeTab.photos));
+  await pumpFrames(tester, count: 4);
+}
+
+/// Taps the sheet's chip [key].
+Future<void> _tapInSheet(WidgetTester tester, Key key, {int frames = 2}) async {
+  await tester.ensureVisible(find.byKey(key));
+  await tester.pump();
+  await tester.tap(find.byKey(key));
+  await pumpFrames(tester, count: frames);
+}
+
 void main() {
   testWidgets('Danaview photos group by date; a tap opens the viewer at that photo', (tester) async {
     useSurface(tester, librarySurfaces[4]);
@@ -333,7 +350,7 @@ void main() {
     await env.dispose();
   });
 
-  testWidgets('album chips: Favourites and each Danaview folder holding photos', (tester) async {
+  testWidgets('Sort and filter sheet: Favourites and each Danaview folder holding photos', (tester) async {
     useSurface(tester, librarySurfaces[2]);
     final env = await LibraryTestEnv.create();
     final lib = await _Lib.open(tester);
@@ -346,23 +363,24 @@ void main() {
     await tester.pumpWidget(_app(env, const PhotosTab(), store: lib.store));
     await pumpFrames(tester, count: 2);
     expect(find.byType(PhotoGridCell), findsNWidgets(3));
+    // The tab itself has no album chips any more: they are in the Home's Sort and filter sheet.
+    expect(find.byKey(ValueKey('photos-album-${trips.value}')), findsNothing);
+    await _openSheet(tester);
     expect(find.byKey(ValueKey('photos-album-${trips.value}')), findsOneWidget);
     expect(find.text('Empty folder'), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('photos-album-favourites')));
-    await pumpFrames(tester, count: 2);
+    await _tapInSheet(tester, const ValueKey('photos-album-favourites'));
     expect(find.byType(PhotoGridCell), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp(r'^Photo a\.jpg')), findsOneWidget);
 
-    await tester.ensureVisible(find.byKey(ValueKey('photos-album-${trips.value}')));
-    await tester.tap(find.byKey(ValueKey('photos-album-${trips.value}')));
-    await pumpFrames(tester, count: 2);
+    // Favourites and the album combine: no favourite in Trips.
+    await _tapInSheet(tester, ValueKey('photos-album-${trips.value}'));
+    expect(find.byType(PhotoGridCell), findsNothing);
+    await _tapInSheet(tester, const ValueKey('photos-album-all'));
     expect(find.byType(PhotoGridCell), findsNWidgets(2));
     expect(find.bySemanticsLabel(RegExp(r'^Photo a\.jpg')), findsNothing);
 
-    await tester.ensureVisible(find.byKey(const ValueKey('photos-album-all')));
-    await tester.tap(find.byKey(const ValueKey('photos-album-all')));
-    await pumpFrames(tester, count: 2);
+    await _tapInSheet(tester, const ValueKey('photos-album-every'));
     expect(find.byType(PhotoGridCell), findsNWidgets(3));
     await lib.close(tester);
     await env.dispose();
@@ -407,20 +425,19 @@ void main() {
       expect(prefs.read(photosShowSystemLibraryKey), 'true');
       // 2 Danaview + 3 system photos (the video is not a photo).
       expect(find.byType(PhotoGridCell), findsNWidgets(5));
+      await _openSheet(tester);
       expect(find.byKey(const ValueKey('photos-album-system-FAV')), findsOneWidget);
       expect(find.text('Bursts'), findsNothing, reason: 'empty albums are left out');
 
-      await tester.ensureVisible(find.byKey(const ValueKey('photos-album-system-FAV')));
-      await tester.tap(find.byKey(const ValueKey('photos-album-system-FAV')));
-      await pumpFrames(tester, count: 4);
+      await _tapInSheet(tester, const ValueKey('photos-album-system-FAV'), frames: 4);
       expect(fake.albumFetches.last, 'FAV');
       expect(find.byType(PhotoGridCell), findsNWidgets(2));
 
-      await tester.ensureVisible(find.byKey(const ValueKey('photos-album-all')));
-      await tester.tap(find.byKey(const ValueKey('photos-album-all')));
-      await pumpFrames(tester, count: 4);
+      await _tapInSheet(tester, const ValueKey('photos-album-every'), frames: 4);
       expect(fake.albumFetches.last, isNull);
       expect(find.byType(PhotoGridCell), findsNWidgets(5));
+      await tester.tap(find.byKey(HomeSortFilterLabels.done));
+      await pumpFrames(tester, count: 4);
 
       // Turning it off hides the system photos and albums again.
       await tester.tap(find.byKey(const ValueKey('photos-show-library')));
@@ -628,9 +645,7 @@ void main() {
             expect(box.height, greaterThanOrEqualTo(44), reason: key);
             expect(box.width, greaterThanOrEqualTo(44), reason: key);
           }
-          for (final key in ['photos-album-all', 'photos-album-favourites', 'photos-album-${folder.value}']) {
-            expect(tester.getSize(find.byKey(ValueKey(key))).height, greaterThanOrEqualTo(44), reason: key);
-          }
+          expect(folder.value, isNotEmpty);
           for (final e in find.byType(PhotoGridCell).evaluate()) {
             final s = (e.renderObject! as RenderBox).size;
             expect(s.width, greaterThanOrEqualTo(44));

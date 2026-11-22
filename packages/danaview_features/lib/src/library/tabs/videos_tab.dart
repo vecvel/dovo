@@ -13,7 +13,8 @@
 //    "See all" opens the Playlists screen (New, Play, Shuffle, Rename, Delete).
 // 4. **All videos**: the Danaview library's videos as a grid of 16:9 media cards (2 / 4 / 6
 //    columns) with HOM-13's badge overlay (duration pill, resolution, frame rate >= 50, HDR;
-//    V2-110), and "Sort" (Newest, Oldest, Name) in the header.
+//    V2-110), in the order and with the filters of the Home's Sort and filter sheet (Newest,
+//    Oldest, Name, Size; Favourites, Unwatched, length).
 //
 // Empty sections are hidden (All videos keeps its empty state). The 1.1 sections themselves stay
 // on the Home tab unchanged; this tab only reads the same providers.
@@ -24,7 +25,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../filters/entry_widgets.dart';
-import '../filters/filter_providers.dart';
+import '../filters/home_tab_options.dart';
 import '../filters/library_filters.dart';
 import '../home/home_callbacks.dart';
 import '../home/home_grid.dart';
@@ -32,12 +33,13 @@ import '../home/home_media_card.dart';
 import '../home/home_playlists.dart';
 import '../home/home_projects.dart';
 import '../home/home_tab_host.dart' show homeTabTopInset;
+import '../home/home_tabs.dart';
 import '../library_actions.dart';
 import '../library_controller.dart';
 import '../library_format.dart';
 import '../library_providers.dart';
 import '../library_widgets.dart';
-import 'all_tab.dart' show LibraryAllSort, LibraryAllType, LibraryFilterEmpty, libraryAllEntriesProvider;
+import 'all_tab.dart' show LibraryFilterEmpty;
 
 /// Continue watching cards shown in the row before "Show all".
 const int videosTabRecentPreview = 6;
@@ -67,7 +69,6 @@ class VideosTab extends ConsumerStatefulWidget {
 
 class _VideosTabState extends ConsumerState<VideosTab> {
   bool _showAllRecent = false;
-  LibraryAllSort _sort = LibraryAllSort.newest;
 
   void _play(List<MediaRef> items) {
     if (items.isEmpty) return;
@@ -103,39 +104,13 @@ class _VideosTabState extends ConsumerState<VideosTab> {
     if (mounted) setState(() => _showAllRecent = false);
   }
 
-  /// The videos in the current sort: the `Videos` filter list for Newest, else the All tab's
-  /// paged query of videos.
-  LibraryEntryPages _videos() => _sort == LibraryAllSort.newest
-      ? ref.watch(libraryFilterEntriesProvider((filter: LibraryFilter.videos, subFilter: null)))
-      : ref.watch(libraryAllEntriesProvider((sort: _sort, type: LibraryAllType.videos)));
-
-  /// "Sort" in the All videos header: Newest, Oldest or Name, the current one checked.
-  Widget _sortButton() => DanaviewMenuAnchor(
-        alignment: DanaviewMenuAlignment.end,
-        width: 200,
-        entries: [
-          const DanaviewMenuHeader('Sort by'),
-          for (final sort in LibraryAllSort.values)
-            DanaviewMenuItem(
-              label: sort.label,
-              selected: sort == _sort,
-              onTap: () => setState(() => _sort = sort),
-            ),
-        ],
-        builder: (context, open, isOpen) => DanaviewButton.text(
-          key: const ValueKey('videos-sort'),
-          label: 'Sort',
-          icon: Icons.swap_vert_rounded,
-          size: DanaviewButtonSize.sm,
-          semanticLabel: 'Sort videos: ${_sort.label}',
-          onPressed: open,
-        ),
-      );
-
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(libraryControllerProvider);
-    final videos = _videos();
+    // The Home's Sort and filter sheet sets the order and filters of All videos.
+    final options = ref.watch(homeTabOptionsProvider(HomeTab.videos));
+    final videos = ref.watch(libraryVideosProvider(options));
+    final filtered = options.filterLabels.isNotEmpty;
     final callbacks = HomeCallbacksScope.of(context);
     final projectsShown = homeProjectsRowShown(context) &&
         (callbacks.onNewProject != null || ref.watch(homeProjectsProvider).isNotEmpty);
@@ -194,9 +169,16 @@ class _VideosTabState extends ConsumerState<VideosTab> {
             key: const ValueKey('videos-all-header'),
             prominent: true,
             topSpacing: spacing(),
-            action: videos.isEmpty ? null : _sortButton(),
           ),
-          if (videos.isEmpty) const LibraryFilterEmpty(filter: LibraryFilter.videos),
+          if (videos.isEmpty)
+            filtered
+                ? const DanaviewInlineEmpty(
+                    key: ValueKey('videos-filtered-empty'),
+                    icon: Icons.filter_alt_off_rounded,
+                    title: 'No videos match',
+                    message: 'Change or clear the filters to see more videos.',
+                  )
+                : const LibraryFilterEmpty(filter: LibraryFilter.videos),
         ];
         return CustomScrollView(
           key: const PageStorageKey('library-videos-tab'),
@@ -206,7 +188,7 @@ class _VideosTabState extends ConsumerState<VideosTab> {
               SliverPadding(
                 padding: side.copyWith(top: DanaviewSpacing.xs),
                 sliver: homeSliverCardGrid(
-                  key: ValueKey('videos-grid-${_sort.name}'),
+                  key: ValueKey('videos-grid-${options.sort.name}'),
                   columns: columns,
                   width: gridWidth,
                   // A 16:9 media card with the name and the size · date line; no menu.

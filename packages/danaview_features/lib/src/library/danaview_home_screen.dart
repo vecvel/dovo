@@ -32,6 +32,7 @@ import '../flags.dart';
 import '../player/danaview_player_actions.dart';
 import '../shell/danaview_tab_shell.dart';
 import 'add_to_playlist_sheet.dart';
+import 'filters/sort_filter_sheet.dart';
 import 'home/home_callbacks.dart';
 import 'home/home_chrome.dart';
 import 'home/home_content.dart';
@@ -52,6 +53,7 @@ import 'library_providers.dart';
 import 'library_widgets.dart';
 import 'media_picker.dart';
 import 'open_link_dialog.dart';
+import 'search/home_search_state.dart';
 import 'tabs/videos_tab.dart';
 
 export 'home/home_callbacks.dart' show HomeCallbacks, HomeCallbacksScope;
@@ -153,8 +155,10 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
   /// The selected tab with DANAVIEW_FILES_HOME on.
   late HomeTab _tab = widget.initialTab;
 
-  /// The filter's "Show: All" view (every file) is shown in place of [_tab].
-  bool _showAll = false;
+  /// The search is open with the Files Home's search slot: every file (the All page) is shown in
+  /// place of [_tab] while its query is empty (owner request 2026-11-22: "Show: All" moved into
+  /// the search).
+  bool get _showAll => widget.tabSlots.search != null && ref.read(homeSearchOpenProvider);
 
   /// The page whose scroll drives the top bar: the selected tab, or [_allPage].
   Object get _page => _showAll ? _allPage : _tab;
@@ -621,31 +625,16 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
 
   List<HomeTab> _visibleTabs() => visibleHomeTabs(showDocuments: widget.tabSlots.showDocuments);
 
+  /// Shows [tab]; picking a tab closes an open search.
   void _selectTab(HomeTab tab) {
-    if (tab == _tab && !_showAll) return;
-    setState(() {
-      _tab = tab;
-      _showAll = false;
-    });
+    if (_showAll) {
+      ref.read(homeSearchOpenProvider.notifier).state = false;
+    } else if (tab == _tab) {
+      return;
+    }
+    setState(() => _tab = tab);
     _titleCollapse.value = _tabCollapse[tab] ?? 0;
   }
-
-  /// The filter's "Show: All": every file, in place of the selected tab.
-  void _showEverything() {
-    if (_showAll) return;
-    setState(() => _showAll = true);
-    _titleCollapse.value = _tabCollapse[_allPage] ?? 0;
-  }
-
-  /// The filter menu: Show All (every file), then one row per visible library tab (Videos,
-  /// Photos, Documents); the shown one is checked.
-  List<DanaviewMenuEntry> _filterEntries(List<HomeTab> tabs, HomeTab selected) => [
-        const DanaviewMenuHeader('Show'),
-        DanaviewMenuItem(label: 'All', selected: _showAll, onTap: _showEverything),
-        for (final tab in tabs)
-          if (tab != HomeTab.home)
-            DanaviewMenuItem(label: tab.label, selected: !_showAll && tab == selected, onTap: () => _selectTab(tab)),
-      ];
 
   /// Whether the Projects screen exists: the app opens projects (or gave a projects body) and the
   /// platform runs the editor.
@@ -747,6 +736,9 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
     final selected = tabs.contains(_tab) ? _tab : HomeTab.home;
     final selectionBar = widget.tabSlots.selectionBar;
     final search = widget.tabSlots.search;
+    final showAll = search != null && ref.watch(homeSearchOpenProvider);
+    ref.listen(homeSearchOpenProvider, (_, open) => _titleCollapse.value = _tabCollapse[open ? _allPage : _tab] ?? 0);
+    final sortable = !showAll && homeTabSortable(selected);
     return HomeCallbacksScope(
       callbacks: widget.callbacks,
       // A page, slot or the search row asks for a tab (See all of the Recent photos tray) or a
@@ -791,18 +783,16 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
                             padding: insets.copyWith(top: DanaviewSpacing.md),
                             child: HomeSearchRow(
                               search: KeyedSubtree(key: const ValueKey('home-slot-search'), child: Builder(builder: search)),
-                              filter: HomeFilterButton(
-                                entries: _filterEntries(tabs, selected),
-                                active: _showAll || selected != HomeTab.home,
-                                semanticLabel: 'Filter: showing ${_showAll ? 'All' : selected.label}',
-                              ),
+                              // Sort and filter for the current tab; the Home tab has nothing to
+                              // sort, and the search's every-file view has its own chips.
+                              filter: sortable ? HomeSortFilterButton(key: ValueKey('home-filter-${selected.name}'), tab: selected) : null,
                             ),
                           ),
                         const SizedBox(height: DanaviewSpacing.xs),
                         HomeTabStrip(
                           key: const ValueKey('home-tab-strip'),
                           tabs: tabs,
-                          selected: _showAll ? null : selected,
+                          selected: showAll ? null : selected,
                           onSelected: _selectTab,
                           padding: insets,
                         ),
@@ -810,7 +800,13 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
                     );
                   },
                 ),
-                body: Stack(
+                body: Column(
+                  children: [
+                    // The one "Filtered: …" capsule of the current tab (always in the tree, so
+                    // the tab pages below keep their state when it appears).
+                    _FilterCapsuleSlot(tab: sortable ? selected : null),
+                    Expanded(
+                      child: Stack(
                   children: [
                     Positioned.fill(
                       child: Builder(
@@ -818,7 +814,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
                           final host = HomeTabHost(
                             tabs: tabs,
                             selected: selected,
-                            showAll: _showAll,
+                            showAll: showAll,
                             pageBuilder: (context, tab) => NotificationListener<ScrollNotification>(
                               onNotification: (notification) => _onPageScroll(tab, notification),
                               child: _tabPage(context, tab),
@@ -851,6 +847,9 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
                           child: KeyedSubtree(key: const ValueKey('home-slot-selection-bar'), child: Builder(builder: selectionBar)),
                         ),
                       ),
+                  ],
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -1527,4 +1526,24 @@ class _RenderLeadingSpaceTrim extends RenderProxyBox {
 
   @override
   void applyPaintTransform(RenderBox child, Matrix4 transform) => transform.translateByDouble(_shift.dx, _shift.dy, 0, 1);
+}
+
+/// The "Filtered: …" capsule of [tab] (null: none), page-inset, above the tab pages; nothing
+/// while no filter of the tab is on.
+class _FilterCapsuleSlot extends ConsumerWidget {
+  const _FilterCapsuleSlot({required this.tab});
+
+  final HomeTab? tab;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tab = this.tab;
+    if (tab == null || homeTabFilterLabels(ref, tab).isEmpty) return const SizedBox(width: double.infinity);
+    return LayoutBuilder(
+      builder: (context, constraints) => Padding(
+        padding: danaviewLibraryInsets(constraints.maxWidth).copyWith(top: DanaviewSpacing.sm),
+        child: HomeFilterCapsule(tab: tab),
+      ),
+    );
+  }
 }

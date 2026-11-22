@@ -1,7 +1,7 @@
 // The four Home tabs start their first content the same distance below the tab strip (owner
 // request 2026-11-22): exactly homeTabTopInset (DanaviewSpacing.lg) below the strip's bottom edge
-// and hairline on Home (the Folders section), Videos (All videos), Photos (the album chips) and
-// Documents (the type chips); the Folders "See all" screen keeps the same distance below its top
+// and hairline on Home (the Folders section), Videos (All videos), Photos (the zoom buttons) and
+// Documents (the first rows); the Folders "See all" screen keeps the same distance below its top
 // bar.
 
 // The root package reaches danaview_library through danaview_features.
@@ -9,8 +9,9 @@
 
 import 'package:danaview_features/danaview_features.dart';
 import 'package:danaview_features/src/library/files/library_store_providers.dart';
+import 'package:danaview_features/src/library/filters/entry_widgets.dart' show LibraryEntryRow;
 import 'package:danaview_features/src/library/home/home_tab_host.dart' show homeTabTopInset;
-import 'package:danaview_features/src/library/photos/photos_tab_widgets.dart' show PhotoAlbumChips;
+import 'package:danaview_features/src/library/photos/photos_tab_widgets.dart' show PhotoDensityButtons;
 import 'package:danaview_features/src/library/tabs/documents_tab.dart';
 import 'package:danaview_features/src/library/tabs/photos_tab.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
@@ -100,10 +101,11 @@ void main() {
       await tester.drag(find.byKey(homeTabPageKey(HomeTab.videos)), const Offset(0, 200));
       await pumpFrames(tester);
       await show(HomeTab.photos);
-      offsets[HomeTab.photos] = tester.getTopLeft(find.byType(PhotoAlbumChips)).dy - strip.bottom;
+      offsets[HomeTab.photos] = tester.getTopLeft(find.byType(PhotoDensityButtons)).dy - strip.bottom;
       await show(HomeTab.documents);
+      // The Documents rows start right under the page inset (the type chips moved into the sheet).
       offsets[HomeTab.documents] =
-          tester.getTopLeft(find.byKey(const ValueKey('documents-sub-filters'))).dy - strip.bottom;
+          tester.getTopLeft(find.byType(LibraryEntryRow).first).dy - strip.bottom;
 
       for (final MapEntry(key: tab, value: offset) in offsets.entries) {
         expect(offset, closeTo(homeTabTopInset, 0.01), reason: '$tab: $offsets');

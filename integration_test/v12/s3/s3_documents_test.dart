@@ -298,9 +298,8 @@ Future<void> _closeHomeScreen(WidgetTester tester) async {
 /// The filter's "Show: All": every file in the All grid (the earlier All tab).
 Future<void> _showAll(WidgetTester tester) async {
   await _closeHomeScreen(tester);
-  await E2eApp.tap(tester, find.byKey(const ValueKey<String>('home-filter')), what: 'filter');
-  await tester.pump(const Duration(milliseconds: 300));
-  await E2eApp.tap(tester, find.text('All').hitTestable().last, what: 'Show: All');
+  // "Show: All" moved into the search: opening it with an empty query lists every file.
+  await E2eApp.tap(tester, find.byKey(const ValueKey<String>('library-search-field')), what: 'search');
   await tester.pump(const Duration(milliseconds: 300));
 }
 
@@ -505,11 +504,15 @@ void main() {
       await _reveal(tester, _entryRow(imported[n]!.id), what: 'Documents row $n');
     }
     await E2eApp.screenshot(tester, 's3-03-documents-tab');
+    // The type filter is in the Home's Sort and filter sheet.
+    await E2eApp.tapKey(tester, 'home-filter');
+    await tester.pump(const Duration(milliseconds: 300));
     await E2eApp.tapKey(tester, 'documents-sub-pdf');
+    await E2eApp.tapKey(tester, 'sort-filter-done');
     await tester.pump(const Duration(milliseconds: 300));
     await _reveal(tester, _entryRow(imported[_pdf]!.id), what: 'the PDF under the PDF sub-filter');
     expect(_entryRow(imported[_txt]!.id), findsNothing, reason: 'PDF sub-filter');
-    await E2eApp.tapKey(tester, 'documents-sub-all');
+    await E2eApp.tapKey(tester, 'home-filter-capsule');
     await tester.pump(const Duration(milliseconds: 300));
     await _reveal(tester, _entryRow(imported[_pdf]!.id), what: 'the PDF row');
     // FIX-S3Q-1 (re-check): the row menu offers "More actions…", HOM-22's single-file menu.

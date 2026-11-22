@@ -1,10 +1,12 @@
 // OWNER: HOM-10
 //
-// Pieces of the Photos tab (ARCH v1.2 §1.4, V2-103, V2-108; Q-N8): the album chips, the density
+// Pieces of the Photos tab (ARCH v1.2 §1.4, V2-103, V2-108; Q-N8): the album selection, the density
 // buttons, the "Show my photo library" opt-in row with its access states, the date-group header
 // and the photo cell. Kit components only, Figtree through the kit theme, dark surfaces, targets
 // ≥ 44 px, semantics labels on every control; every text is one line with an ellipsis or wraps
 // inside a scrollable, so nothing overflows at 280–1280 px and text scale 0.85–1.35.
+
+import 'dart:async';
 
 import 'package:danaview_library_native/danaview_library_native.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
@@ -20,47 +22,14 @@ import 'photo_grid_item.dart';
 import 'photo_masonry_layout.dart';
 import 'photos_tab_providers.dart';
 
-/// The album chips: All photos, Favourites, Danaview folders, then system albums.
-class PhotoAlbumChips extends ConsumerWidget {
-  /// The chips; [onSelect] gets the chosen album.
-  const PhotoAlbumChips({super.key, required this.onSelect});
-
-  /// Called with the album the user picked.
-  final ValueChanged<PhotoAlbumSelection> onSelect;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final selected = ref.watch(effectivePhotoAlbumProvider);
-    final folders = ref.watch(danaviewPhotoFoldersProvider);
-    final albums = ref.watch(systemPhotoAlbumsProvider).valueOrNull ?? const <SystemPhotoAlbum>[];
-    Widget chip(String key, String label, PhotoAlbumSelection value, {IconData? icon}) => Padding(
-          padding: const EdgeInsets.only(right: DanaviewSpacing.sm),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 200),
-            child: DanaviewChoiceChip(
-              key: ValueKey('photos-album-$key'),
-              label: label,
-              icon: icon,
-              selected: selected == value,
-              onTap: () => onSelect(value),
-            ),
-          ),
-        );
-    return Semantics(
-      container: true,
-      label: 'Albums',
-      child: SingleChildScrollView(
-        key: const ValueKey('photos-albums'),
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: DanaviewSpacing.md),
-        child: Row(children: [
-          chip('all', 'All photos', PhotoAlbumSelection.all, icon: Icons.photo_library_outlined),
-          chip('favourites', 'Favourites', PhotoAlbumSelection.favourites, icon: Icons.star_border_rounded),
-          for (final f in folders) chip(f.id.value, f.name, DanaviewFolderSelection(f.id), icon: Icons.folder_outlined),
-          for (final a in albums) chip('system-${a.albumId}', a.title, SystemAlbumSelection(a.albumId), icon: Icons.photo_album_outlined),
-        ]),
-      ),
-    );
+/// Shows [album] in the Photos tab (the Sort and filter sheet's Album chips): remembers it and, for
+/// a system album (or leaving one), points the system library's listing at it.
+void selectPhotoAlbum(WidgetRef ref, PhotoAlbumSelection album) {
+  final previous = ref.read(effectivePhotoAlbumProvider);
+  ref.read(photosTabMemoryProvider.notifier).setAlbum(album);
+  if (album is SystemAlbumSelection || previous is SystemAlbumSelection) {
+    final albumId = album is SystemAlbumSelection ? album.albumId : null;
+    unawaited(ref.read(systemPhotosControllerProvider.notifier).setFilter(SystemPhotoFilter.photos, albumId: albumId));
   }
 }
 

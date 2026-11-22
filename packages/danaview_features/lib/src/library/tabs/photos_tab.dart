@@ -1,7 +1,8 @@
 // OWNER: HOM-10
 //
 // The Photos tab (ARCH v1.2 V2-102, V2-103, V2-108; HOM plan §5.2, D-87, D-93; Q-N8; BUILD_PLAN
-// HOM-10): the album chips and density buttons over a virtualised masonry grid of every photo,
+// HOM-10): the density buttons over a virtualised masonry grid of every photo (the album,
+// Favourites, Year and the order are set in the Home's Sort and filter sheet),
 // grouped by date (Today, Yesterday, This month, then months). Danaview folders are shown by
 // default; the "Show my photo library" row opts in to the system library (PhotoKit, MediaStore)
 // and, on desktop, the Pictures folders — access is asked only then. Pinch (or a trackpad pinch,
@@ -27,6 +28,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../filters/home_tab_options.dart';
+import '../home/home_tabs.dart';
 import '../photos/photo_date_groups.dart' show PhotoDateGroup;
 import '../photos/photo_grid_item.dart';
 import '../photos/photo_masonry_layout.dart';
@@ -121,16 +124,6 @@ class _PhotosTabState extends ConsumerState<PhotosTab> {
     await ref.read(photosLibraryOptInProvider.notifier).set(on);
     if (!mounted) return;
     if (on) _showLibrary();
-  }
-
-  void _selectAlbum(PhotoAlbumSelection album) {
-    final previous = ref.read(effectivePhotoAlbumProvider);
-    ref.read(photosTabMemoryProvider.notifier).setAlbum(album);
-    if (_scroll.hasClients) _scroll.jumpTo(0);
-    if (album is SystemAlbumSelection || previous is SystemAlbumSelection) {
-      final albumId = album is SystemAlbumSelection ? album.albumId : null;
-      unawaited(ref.read(systemPhotosControllerProvider.notifier).setFilter(SystemPhotoFilter.photos, albumId: albumId));
-    }
   }
 
   void _maybeLoadMore() {
@@ -268,10 +261,19 @@ class _PhotosTabState extends ConsumerState<PhotosTab> {
     final open = widget.onOpenPhoto;
     final longPress = widget.onLongPressPhoto;
 
+    // A new album, filter or order starts the grid at the top.
+    void toTop(Object? previous, Object? next) {
+      if (previous != next && _scroll.hasClients) _scroll.jumpTo(0);
+    }
+    ref.listen(effectivePhotoAlbumProvider, toTop);
+    ref.listen(homeTabOptionsProvider(HomeTab.photos), toTop);
+
+    // The album, Favourites, Year and the order are in the Home's Sort and filter sheet; the zoom
+    // buttons stay here.
     final toolbar = Padding(
       padding: const EdgeInsets.only(top: homeTabTopInset, right: DanaviewSpacing.xs),
       child: Row(children: [
-        Expanded(child: PhotoAlbumChips(onSelect: _selectAlbum)),
+        const Spacer(),
         PhotoDensityButtons(density: density, onChanged: (level) => _changeDensity(level - density)),
       ]),
     );

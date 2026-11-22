@@ -398,9 +398,14 @@ void main() {
       tester.state<ScrollableState>(scroll).position.jumpTo(0);
       await _run(tester, const Duration(milliseconds: 200));
       final chipWatch = Stopwatch()..start();
+      // The type chips are in the Home's Sort and filter sheet; the timing covers the tap only.
+      await E2eApp.tapKey(tester, 'home-filter');
+      await _run(tester, const Duration(milliseconds: 300));
+      chipWatch.reset();
       await E2eApp.tapKey(tester, 'documents-sub-$code');
       await tester.pump();
       chipWatch.stop();
+      await E2eApp.tapKey(tester, 'sort-filter-done');
       await _run(tester, const Duration(milliseconds: 600));
       final s0 = (thumbs.stats.generated, thumbs.stats.diskHits, thumbs.stats.memoryHits, thumbs.stats.failures);
       final evict0 = thumbs.memory.evictions;
