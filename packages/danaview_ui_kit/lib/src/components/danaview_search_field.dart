@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'danaview_text_field.dart';
+import '../icons/danaview_icons.dart';
 
 /// [DanaviewTextField] preset for searching: search icon, clear button, search keyboard action and a
 /// debounced [onChanged].
@@ -88,7 +89,7 @@ class _DanaviewSearchFieldState extends State<DanaviewSearchField> {
       controller: widget.controller,
       focusNode: widget.focusNode,
       hint: widget.hint,
-      prefixIcon: Icons.search_rounded,
+      prefixIcon: DanaviewIcons.search,
       autofocus: widget.autofocus,
       enabled: widget.enabled,
       keyboardType: TextInputType.text,

@@ -237,7 +237,7 @@ void main() {
 
       final row = find.ancestor(of: subtitle, matching: find.byType(HomeMediaCard)).first;
       final title = find.descendant(of: row, matching: find.textContaining('Missing Movie'));
-      final leading = find.descendant(of: row, matching: find.byType(Icon)).first;
+      final leading = find.descendant(of: row, matching: find.byWidgetPredicate((w) => w is Icon)).first;
       expect(opacityOf(leading), lessThan(1));
       for (final text in [subtitle, title]) {
         expect(opacityOf(text), 1.0);
@@ -470,7 +470,7 @@ void main() {
       await tester.tap(find.text('Remove from library'));
       await pumpFrames(tester);
       // The confirm keeps the menu entry's metaphor; the slashed folder means "can't open".
-      expect(find.descendant(of: find.byType(DanaviewDialog), matching: find.byIcon(Icons.remove_circle_outline_rounded)),
+      expect(find.descendant(of: find.byType(DanaviewDialog), matching: find.byIcon(DanaviewIcons.removeCircle)),
           findsOneWidget);
       expect(find.byWidgetPredicate((w) => w is DanaviewGlyph && w.kind == DanaviewGlyphKind.folderOff), findsNothing);
       await tester.tap(find.text('Cancel'));
@@ -663,7 +663,7 @@ void main() {
       ));
       await pumpFrames(tester);
 
-      final handles = find.byIcon(Icons.drag_indicator_rounded);
+      final handles = find.byIcon(DanaviewIcons.dragHandle);
       final rowHeight = tester.getCenter(handles.at(1)).dy - tester.getCenter(handles.at(0)).dy;
       final gesture = await tester.startGesture(tester.getCenter(handles.first));
       await tester.pump();
@@ -777,7 +777,7 @@ void main() {
 
       expect(find.text("Couldn't play"), findsOneWidget);
       expect(find.tooltip('Retry'), findsOneWidget);
-      expect(find.byIcon(Icons.error_outline_rounded), findsWidgets);
+      expect(find.byIcon(DanaviewIcons.error), findsWidgets);
 
       // Tap Clear to dismiss
       await tester.tap(find.tooltip('Clear'));

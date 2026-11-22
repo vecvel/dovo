@@ -13,7 +13,6 @@ import 'package:danaview_pdf/danaview_pdf.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 // Icons only (rule 31 bans Material chrome widgets, not the icon font).
-import 'package:material_ui/material_ui.dart' show Icons;
 
 import 'pdf_annotate_model.dart';
 
@@ -34,10 +33,10 @@ const Map<int, String> pdfAnnotateColorNames = {
 
 /// The label and icon of [tool].
 (String, IconData) pdfAnnotateToolLook(PdfAnnotateTool tool) => switch (tool) {
-      PdfAnnotateTool.select => ('Select', Icons.highlight_alt_rounded),
-      PdfAnnotateTool.pen => ('Pen', Icons.draw_rounded),
-      PdfAnnotateTool.text => ('Text', Icons.title_rounded),
-      PdfAnnotateTool.eraser => ('Eraser', Icons.auto_fix_normal_rounded),
+      PdfAnnotateTool.select => ('Select', DanaviewIcons.select),
+      PdfAnnotateTool.pen => ('Pen', DanaviewIcons.pen),
+      PdfAnnotateTool.text => ('Text', DanaviewIcons.textTool),
+      PdfAnnotateTool.eraser => ('Eraser', DanaviewIcons.eraser),
     };
 
 /// The toolbar of an annotate session.
@@ -119,18 +118,18 @@ class PdfAnnotateToolbar extends StatelessWidget {
     final selected = model.selected;
     if (selected != null) {
       if (selected.annotation?.kind == PdfAnnotationKind.freeText) {
-        children.add(_action('pdf-annotate-edit', Icons.edit_rounded, 'Edit text', enabled ? onEditSelected : null, wide));
+        children.add(_action('pdf-annotate-edit', DanaviewIcons.edit, 'Edit text', enabled ? onEditSelected : null, wide));
       }
-      children.add(_action('pdf-annotate-delete', Icons.delete_outline_rounded, 'Delete', enabled ? onDeleteSelected : null, wide));
+      children.add(_action('pdf-annotate-delete', DanaviewIcons.delete, 'Delete', enabled ? onDeleteSelected : null, wide));
     }
     switch (model.tool) {
       case PdfAnnotateTool.select:
         final can = enabled && hasTextSelection;
         children
-          ..add(_action('pdf-annotate-highlight', Icons.border_color_rounded, 'Highlight', can ? () => onMarkup(PdfAnnotationKind.highlight) : null, wide))
-          ..add(_action('pdf-annotate-underline', Icons.format_underlined_rounded, 'Underline', can ? () => onMarkup(PdfAnnotationKind.underline) : null, wide))
+          ..add(_action('pdf-annotate-highlight', DanaviewIcons.highlighter, 'Highlight', can ? () => onMarkup(PdfAnnotationKind.highlight) : null, wide))
+          ..add(_action('pdf-annotate-underline', DanaviewIcons.underline, 'Underline', can ? () => onMarkup(PdfAnnotationKind.underline) : null, wide))
           ..add(_action(
-              'pdf-annotate-strike', Icons.format_strikethrough_rounded, 'Strike through', can ? () => onMarkup(PdfAnnotationKind.strikeOut) : null, wide))
+              'pdf-annotate-strike', DanaviewIcons.strikethrough, 'Strike through', can ? () => onMarkup(PdfAnnotationKind.strikeOut) : null, wide))
           ..addAll(_swatches(PdfAnnotateModel.markupColors, model.markupColor, (c) => model.markupColor = c, 'markup'));
         if (!hasTextSelection && selected == null) children.add(_hint('Select text to mark it'));
       case PdfAnnotateTool.pen:
@@ -242,7 +241,7 @@ class PdfAnnotateToolCapsule extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(icon, size: 20, color: fg),
+                  DanaviewIcon(icon, size: 20, color: fg),
                   if (showLabel) ...[
                     const SizedBox(width: DanaviewSpacing.xs),
                     Flexible(
@@ -300,7 +299,7 @@ class PdfAnnotateSwatch extends StatelessWidget {
               side: color.computeLuminance() < 0.05 ? const BorderSide(color: Color(0x4DFFFFFF)) : DanaviewBorders.hairline,
             ),
             foregroundDecoration: DanaviewDepth.focusRing(focused: state.focused, circle: true),
-            child: selected ? Icon(Icons.check_rounded, size: 16, color: check) : null,
+            child: selected ? DanaviewIcon(DanaviewIcons.check, size: 16, color: check) : null,
           ),
         ),
       ),

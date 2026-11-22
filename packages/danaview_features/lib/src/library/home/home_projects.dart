@@ -18,8 +18,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../library_widgets.dart';
 import 'home_callbacks.dart';
-import 'home_grid.dart';
-import 'home_media_card.dart';
 import 'home_tab_host.dart' show homeTabTopInset;
 import 'home_tabs.dart';
 
@@ -27,7 +25,14 @@ import 'home_tabs.dart';
 @immutable
 class HomeProject {
   /// A project [id] named [name], last edited at [updatedAt].
-  const HomeProject({required this.id, required this.name, required this.updatedAt, this.thumbnailPath});
+  const HomeProject({
+    required this.id,
+    required this.name,
+    required this.updatedAt,
+    this.thumbnailPath,
+    this.details,
+    this.aspectRatio,
+  });
 
   /// The editor's project id (the router opens `/editor/<id>`).
   final String id;
@@ -41,16 +46,25 @@ class HomeProject {
   /// The absolute poster path, or null (a neutral placeholder is drawn).
   final String? thumbnailPath;
 
+  /// The length and canvas aspect (`1:24 · 9:16`) the editor's Projects screen shows before
+  /// "Edited …", or null.
+  final String? details;
+
+  /// The canvas aspect (width / height) the poster is letterboxed to, or null (16:9).
+  final double? aspectRatio;
+
   @override
   bool operator ==(Object other) =>
       other is HomeProject &&
       other.id == id &&
       other.name == name &&
       other.updatedAt == updatedAt &&
-      other.thumbnailPath == thumbnailPath;
+      other.thumbnailPath == thumbnailPath &&
+      other.details == details &&
+      other.aspectRatio == aspectRatio;
 
   @override
-  int get hashCode => Object.hash(id, name, updatedAt, thumbnailPath);
+  int get hashCode => Object.hash(id, name, updatedAt, thumbnailPath, details, aspectRatio);
 }
 
 /// The editor's projects, most recently edited first. Empty unless the app root overrides it
@@ -85,7 +99,9 @@ const int homeProjectsOverviewLimit = 2;
 void homeOpenProjectsScreen(BuildContext context) =>
     const HomeDestinationRequestNotification(HomeDestination.projects).dispatch(context);
 
-/// One project card: the poster in a 16:9 media card, the name and "Edited 2 h ago".
+/// One project card, drawn exactly like the editor's Projects screen card on phones (its grid
+/// layout): a surface card with the poster letterboxed in a 16:9 area, the name and the one-line
+/// meta (`1:24 · 9:16 · Edited 2 h ago`, or just "Edited …").
 class HomeProjectCard extends StatelessWidget {
   /// The card of [project]; [onOpen] opens it in the editor.
   const HomeProjectCard({super.key, required this.project, required this.now, this.onOpen});
@@ -102,39 +118,250 @@ class HomeProjectCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final edited = homeProjectEditedLabel(project.updatedAt, now);
-    final poster = project.thumbnailPath;
+    final details = project.details;
+    final meta = details == null || details.isEmpty ? edited : '$details · $edited';
     return KeyedSubtree(
       key: ValueKey('home-project-${project.id}'),
-      child: HomeMediaCard(
+      child: _ProjectCardShell(
         title: project.name,
-        subtitle: edited,
-        icon: Icons.movie_edit,
-        showPlay: false,
-        thumbnail: poster == null ? null : _ProjectPoster(path: poster),
-        semanticLabel: 'Project ${project.name}, $edited',
+        meta: meta,
+        semanticLabel: 'Project ${project.name}, $meta',
         onTap: onOpen,
+        poster: _ProjectPoster(path: project.thumbnailPath, aspectRatio: project.aspectRatio ?? 16 / 9),
       ),
     );
   }
 }
 
-class _ProjectPoster extends StatelessWidget {
-  const _ProjectPoster({required this.path});
+/// The height of a project card's name row in [context]: the Projects screen card's 36 pt More
+/// button, whose target grows to 44 pt on touch platforms.
+double homeProjectNameRowHeight(BuildContext context) => context.isTouchPlatform ? DanaviewSpacing.minTapTarget : 36;
 
-  final String path;
+/// The Projects screen card's frame (project_card.dart, grid layout): the poster area, then the
+/// name (headline, semibold) and the meta (caption, secondary) under `sm`/`md` padding.
+class _ProjectCardShell extends StatelessWidget {
+  const _ProjectCardShell({required this.title, required this.meta, required this.semanticLabel, required this.poster, this.onTap});
+
+  final String title;
+  final String meta;
+  final String semanticLabel;
+  final Widget poster;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final dpr = MediaQuery.devicePixelRatioOf(context);
-    return Image.file(
-      File(path),
-      fit: BoxFit.cover,
-      cacheWidth: math.max(1, (320 * dpr).round()),
-      gaplessPlayback: true,
-      excludeFromSemantics: true,
-      errorBuilder: (context, error, stack) => const HomeMediaPlaceholder(icon: Icons.movie_edit),
+    return DanaviewPressable(
+      onTap: onTap,
+      semanticLabel: semanticLabel,
+      borderRadius: DanaviewRadius.mediaAll,
+      child: DanaviewSurface(
+        color: DanaviewColors.surface,
+        shadow: DanaviewShadow.subtle,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AspectRatio(aspectRatio: 16 / 9, child: ExcludeSemantics(child: poster)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(DanaviewSpacing.md, DanaviewSpacing.sm, DanaviewSpacing.md, DanaviewSpacing.md),
+              child: ExcludeSemantics(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // As tall as the Projects card's name row with its More button, so both
+                    // cards have one height.
+                    ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: homeProjectNameRowHeight(context)),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: DanaviewTextStyles.headline.copyWith(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ),
+                    Text(
+                      meta,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: DanaviewTextStyles.caption.copyWith(color: DanaviewColors.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
+}
+
+/// A poster letterboxed to the project's aspect inside the 16:9 area, or the placeholder tile
+/// (the Projects screen's `ProjectPoster`).
+class _ProjectPoster extends StatelessWidget {
+  const _ProjectPoster({required this.path, required this.aspectRatio, this.icon = DanaviewIcons.project});
+
+  final String? path;
+  final double aspectRatio;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final poster = path;
+    final placeholder = _PosterPlaceholder(icon: icon);
+    return ColoredBox(
+      color: DanaviewColors.surfaceElevatedHigher,
+      child: Center(
+        child: AspectRatio(
+          aspectRatio: aspectRatio.clamp(0.25, 4.0),
+          child: poster == null
+              ? placeholder
+              : LayoutBuilder(
+                  builder: (context, constraints) {
+                    final dpr = MediaQuery.devicePixelRatioOf(context);
+                    final width = constraints.hasBoundedWidth ? constraints.maxWidth : 320.0;
+                    return Image.file(
+                      File(poster),
+                      fit: BoxFit.cover,
+                      cacheWidth: math.max(1, (width * dpr).round()),
+                      gaplessPlayback: true,
+                      excludeFromSemantics: true,
+                      errorBuilder: (context, error, stack) => placeholder,
+                    );
+                  },
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PosterPlaceholder extends StatelessWidget {
+  const _PosterPlaceholder({required this.icon});
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: DanaviewColors.surfaceElevated,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final side = math.min(constraints.maxWidth, constraints.maxHeight);
+          if (!side.isFinite || side < 20) return const SizedBox.expand();
+          return Center(child: DanaviewIconTile(icon, size: math.min(40, side * 0.7)));
+        },
+      ),
+    );
+  }
+}
+
+/// The gap between project cards, both ways (the Projects screen's).
+const double homeProjectCardGap = 12;
+
+/// The narrowest project card (the Projects screen's grid minimum).
+const double _homeProjectMinCardWidth = 160;
+
+/// Columns of project cards in a content [width]: the Projects screen's grid,
+/// `clamp(floor((width + 12) / (160 + 12)), 2, 8)`.
+int homeProjectColumns(double width) =>
+    ((width + homeProjectCardGap) / (_homeProjectMinCardWidth + homeProjectCardGap)).floor().clamp(2, 8);
+
+/// The width of one project card in a content [width]: a Projects screen grid column (179 pt in a
+/// 402 pt window's 370 pt column).
+double homeProjectCardWidth(double width) {
+  if (!width.isFinite || width <= 0) return _homeProjectMinCardWidth;
+  final columns = homeProjectColumns(width);
+  return math.max(0.0, (width - homeProjectCardGap * (columns - 1)) / columns);
+}
+
+/// An eager grid of project cards laid out like the Projects screen's: [homeProjectColumns]
+/// columns, 12 pt gaps, each card as tall as its content.
+class HomeProjectGrid extends StatelessWidget {
+  /// A grid of [children] (project cards).
+  const HomeProjectGrid({super.key, required this.children});
+
+  /// The cards.
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = homeProjectColumns(constraints.maxWidth);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var start = 0; start < children.length; start += columns) ...[
+              if (start > 0) const SizedBox(height: homeProjectCardGap),
+              _homeProjectGridRow(children, start, columns),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+Widget _homeProjectGridRow(List<Widget> cards, int start, int columns) => Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < columns; i++) ...[
+          if (i > 0) const SizedBox(width: homeProjectCardGap),
+          Expanded(child: start + i < cards.length ? cards[start + i] : const SizedBox.shrink()),
+        ],
+      ],
+    );
+
+/// One horizontal, scrollable row of project cards, each a Projects screen grid column wide
+/// ([homeProjectCardWidth]). Clipped to its column at the sides only, so a focus ring is never cut.
+class HomeProjectCardRow extends StatelessWidget {
+  /// A row of [children] (project cards).
+  const HomeProjectCardRow({super.key, required this.children});
+
+  /// The cards.
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cardWidth = homeProjectCardWidth(constraints.maxWidth);
+        return ClipRect(
+          clipper: const _SidesClipper(),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var i = 0; i < children.length; i++) ...[
+                  if (i > 0) const SizedBox(width: homeProjectCardGap),
+                  SizedBox(width: cardWidth, child: children[i]),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Clips at the left and right edges only, with room above and below for focus rings.
+class _SidesClipper extends CustomClipper<Rect> {
+  const _SidesClipper();
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(0, -DanaviewSpacing.sm, size.width, size.height + DanaviewSpacing.sm);
+
+  @override
+  bool shouldReclip(_SidesClipper oldClipper) => false;
 }
 
 /// The Overview's Recent projects section (§10.3): the newest project cards ([limit]) with "See
@@ -169,10 +396,8 @@ class HomeProjectsSection extends ConsumerWidget {
             onPressed: () => homeOpenProjectsScreen(context),
           ),
         ),
-        HomeCardGrid(
+        HomeProjectGrid(
           key: const ValueKey('home-projects-grid'),
-          columnsFor: homeProjectColumns,
-          extent: homeProjectCardExtent,
           children: [
             for (final p in projects.take(limit)) HomeProjectCard(project: p, now: now, onOpen: () => open(p.id)),
           ],
@@ -181,12 +406,6 @@ class HomeProjectsSection extends ConsumerWidget {
     );
   }
 }
-
-/// The height of a project card [width] wide (no More menu).
-double homeProjectCardExtent(double width, BuildContext context) => homeMediaCardExtent(width, context, menu: false);
-
-/// Columns of project cards in a [width]-wide column: the adaptive 2 / 4 / 6.
-int homeProjectColumns(double width) => homeAdaptiveColumns(width);
 
 /// The Projects screen's body (§10.4): every project as a card grid, with "New project" as the
 /// screen's one primary button; an empty state with the same button when there are none.
@@ -212,14 +431,14 @@ class HomeProjectsTab extends ConsumerWidget {
         : DanaviewButton.primary(
             key: const ValueKey('home-projects-new'),
             label: 'New project',
-            icon: Icons.add_rounded,
+            icon: DanaviewIcons.add,
             onPressed: create,
           );
     return LayoutBuilder(
       builder: (context, constraints) {
         final insets = danaviewLibraryInsets(constraints.maxWidth);
         final padding = insets.copyWith(top: homeTabTopInset, bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl);
-        final width = constraints.maxWidth - padding.horizontal;
+        final columns = homeProjectColumns(constraints.maxWidth - padding.horizontal);
         return CustomScrollView(
           key: const PageStorageKey('home-projects-tab'),
           slivers: [
@@ -236,7 +455,7 @@ class HomeProjectsTab extends ConsumerWidget {
                 sliver: SliverToBoxAdapter(
                   child: DanaviewInlineEmpty(
                     key: const ValueKey('home-projects-empty'),
-                    icon: Icons.movie_edit,
+                    icon: DanaviewIcons.project,
                     title: 'No projects yet',
                     message: 'Edit videos and photos, then export them back to your library.',
                     action: newProject,
@@ -251,16 +470,20 @@ class HomeProjectsTab extends ConsumerWidget {
                 ),
               SliverPadding(
                 padding: padding.copyWith(top: 0),
-                sliver: homeSliverCardGrid(
+                sliver: SliverList.builder(
                   key: const ValueKey('home-projects-tab-grid'),
-                  columns: homeProjectColumns(width),
-                  width: width,
-                  extent: homeProjectCardExtent,
-                  itemCount: projects.length,
-                  itemBuilder: (context, i) {
-                    final p = projects[i];
-                    return HomeProjectCard(project: p, now: now, onOpen: open == null ? null : () => open(p.id));
-                  },
+                  itemCount: (projects.length / columns).ceil(),
+                  itemBuilder: (context, row) => Padding(
+                    padding: EdgeInsets.only(top: row == 0 ? 0 : homeProjectCardGap),
+                    child: _homeProjectGridRow(
+                      [
+                        for (final p in projects.skip(row * columns).take(columns))
+                          HomeProjectCard(project: p, now: now, onOpen: open == null ? null : () => open(p.id)),
+                      ],
+                      0,
+                      columns,
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -347,17 +570,16 @@ class HomeProjectsRow extends ConsumerWidget {
             onPressed: () => homeOpenProjectsScreen(context),
           ),
         ),
-        HomeMediaCardRow(
+        HomeProjectCardRow(
           children: [
             if (create != null)
               KeyedSubtree(
                 key: const ValueKey('home-projects-new-card'),
-                child: HomeMediaCard(
+                child: _ProjectCardShell(
                   title: 'New project',
-                  subtitle: 'Edit videos and photos',
-                  icon: Icons.add_rounded,
-                  showPlay: false,
+                  meta: 'Edit videos and photos',
                   semanticLabel: 'New project',
+                  poster: const _ProjectPoster(path: null, aspectRatio: 16 / 9, icon: DanaviewIcons.add),
                   onTap: create,
                 ),
               ),

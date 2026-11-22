@@ -33,7 +33,7 @@ class MediaToolPage extends StatelessWidget {
             final insets = DanaviewSpacing.pageInsets(constraints.maxWidth);
             return ListView(
               padding: insets.copyWith(
-                top: DanaviewSpacing.lg,
+                top: danaviewInnerTopInset,
                 bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl,
               ),
               children: children,
@@ -200,7 +200,7 @@ class MediaStepperSlider extends StatelessWidget {
             ),
             const SizedBox(width: DanaviewSpacing.sm),
             DanaviewIconButton(
-              icon: Icons.remove_rounded,
+              icon: DanaviewIcons.remove,
               variant: DanaviewIconButtonVariant.filled,
               size: 36,
               iconSize: 20,
@@ -210,7 +210,7 @@ class MediaStepperSlider extends StatelessWidget {
             ),
             const SizedBox(width: DanaviewSpacing.xs),
             DanaviewIconButton(
-              icon: Icons.add_rounded,
+              icon: DanaviewIcons.add,
               variant: DanaviewIconButtonVariant.filled,
               size: 36,
               iconSize: 20,

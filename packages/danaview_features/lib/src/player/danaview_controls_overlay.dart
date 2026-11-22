@@ -238,7 +238,7 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
   void _rotateView() {
     ref.read(playerViewProvider.notifier).rotateClockwise();
     final turns = ref.read(playerViewProvider).quarterTurns;
-    _notice(Icons.rotate_90_degrees_cw_rounded, turns == 0 ? 'Rotation off' : 'Rotated ${turns * 90}°');
+    _notice(DanaviewIcons.rotateRight, turns == 0 ? 'Rotation off' : 'Rotated ${turns * 90}°');
   }
 
   @override
@@ -351,7 +351,7 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
                   child: DecoratedBox(
                     decoration: const BoxDecoration(shape: BoxShape.circle, boxShadow: DanaviewShadows.subtle),
                     child: DanaviewIconButton(
-                      icon: Icons.lock_rounded,
+                      icon: DanaviewIcons.lock,
                       variant: DanaviewIconButtonVariant.filled,
                       size: 52,
                       iconSize: 24,
@@ -375,7 +375,7 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
     if (ended || state.duration <= Duration.zero) return play;
     Widget step(int direction) => DanaviewIconButton(
           key: ValueKey(direction < 0 ? 'player-frame-back' : 'player-frame-forward'),
-          icon: direction < 0 ? Icons.navigate_before_rounded : Icons.navigate_next_rounded,
+          icon: direction < 0 ? DanaviewIcons.frameBack : DanaviewIcons.frameForward,
           variant: DanaviewIconButtonVariant.filled,
           size: DanaviewSpacing.minTapTarget,
           iconSize: 26,
@@ -394,7 +394,7 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
     return DecoratedBox(
       decoration: const BoxDecoration(shape: BoxShape.circle, boxShadow: DanaviewShadows.subtle),
       child: DanaviewIconButton(
-        icon: ended ? Icons.replay_rounded : Icons.play_arrow_rounded,
+        icon: ended ? DanaviewIcons.replay : DanaviewIcons.play,
         variant: DanaviewIconButtonVariant.primary,
         size: 64,
         iconSize: 34,
@@ -418,7 +418,7 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
         children: [
           if (widget.onBack != null)
             DanaviewIconButton(
-              icon: Icons.arrow_back_ios_new_rounded,
+              icon: DanaviewIcons.back,
               iconSize: 18,
               tooltip: 'Back',
               semanticLabel: 'Back',
@@ -442,7 +442,7 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
             if (widget.onEditVideo != null)
               DanaviewIconButton(
                 key: const ValueKey('player-edit-video'),
-                icon: Icons.movie_edit,
+                icon: DanaviewIcons.editor,
                 iconSize: 20,
                 tooltip: 'Edit video (E)',
                 semanticLabel: 'Edit this video',
@@ -450,13 +450,13 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
               ),
             if (ref.watch(playerAirPlayAvailableProvider)) const PlayerAirPlayButton(),
             DanaviewIconButton(
-              icon: Icons.lock_open_rounded,
+              icon: DanaviewIcons.unlock,
               iconSize: 20,
               tooltip: 'Lock controls',
               onPressed: widget.onToggleLock,
             ),
             DanaviewIconButton(
-              icon: Icons.info_outline_rounded,
+              icon: DanaviewIcons.info,
               iconSize: 20,
               tooltip: 'Stats for nerds (I)',
               onPressed: widget.onToggleDiagnostics,
@@ -554,21 +554,21 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
     return Row(
       children: [
         DanaviewIconButton(
-          icon: state.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+          icon: state.isPlaying ? DanaviewIcons.pause : DanaviewIcons.play,
           iconSize: 28,
           tooltip: state.isPlaying ? 'Pause (Space)' : 'Play (Space)',
           onPressed: playerCtrl.togglePlay,
         ),
         if (shown.contains(_BarItem.previous))
           DanaviewIconButton(
-            icon: Icons.skip_previous_rounded,
+            icon: DanaviewIcons.skipPrevious,
             iconSize: 24,
             tooltip: 'Previous',
             onPressed: queueCtrl.previous,
           ),
         if (shown.contains(_BarItem.next))
           DanaviewIconButton(
-            icon: Icons.skip_next_rounded,
+            icon: DanaviewIcons.skipNext,
             iconSize: 24,
             tooltip: 'Next',
             onPressed: queueCtrl.next,
@@ -607,35 +607,35 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
           ),
         if (shown.contains(_BarItem.queue))
           DanaviewIconButton(
-            icon: Icons.playlist_play_rounded,
+            icon: DanaviewIcons.queue,
             iconSize: 24,
             tooltip: 'Queue (P)',
             onPressed: widget.onOpenQueue,
           ),
         if (shown.contains(_BarItem.settings))
           DanaviewIconButton(
-            icon: Icons.settings_rounded,
+            icon: DanaviewIcons.settings,
             iconSize: 20,
             tooltip: 'Settings',
             onPressed: widget.onOpenSettings,
           ),
         if (rotate)
           DanaviewIconButton(
-            icon: Icons.screen_rotation_rounded,
+            icon: DanaviewIcons.orientation,
             iconSize: 20,
             tooltip: 'Rotate screen',
             onPressed: _toggleOrientation,
           ),
         if (fullscreen)
           DanaviewIconButton(
-            icon: state.viewMode == ViewMode.fullscreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
+            icon: state.viewMode == ViewMode.fullscreen ? DanaviewIcons.fullscreenExit : DanaviewIcons.fullscreen,
             iconSize: 24,
             tooltip: 'Fullscreen (F)',
             onPressed: playerCtrl.toggleFullscreen,
           ),
         if (showMore)
           DanaviewIconButton(
-            icon: Icons.more_horiz_rounded,
+            icon: DanaviewIcons.more,
             iconSize: 24,
             tooltip: 'More options',
             onPressed: () => _showMoreSheet(context),
@@ -665,7 +665,7 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
     final selectedId = tracks.selectedSubtitleTrackId;
     final isOn = selectedId != null && selectedId != 'no';
     return DanaviewMenuIconTrigger(
-      icon: isOn ? Icons.subtitles_rounded : Icons.subtitles_off_outlined,
+      icon: isOn ? DanaviewIcons.subtitles : DanaviewIcons.subtitlesOff,
       iconSize: 20,
       tooltip: 'Subtitles (C)',
       menuWidth: 240,
@@ -682,7 +682,7 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
         const DanaviewMenuDivider(),
         DanaviewMenuItem(
           label: 'Load subtitle file…',
-          icon: Icons.upload_file_rounded,
+          icon: DanaviewIcons.fileAdd,
           onTap: () => unawaited(loadExternalSubtitle(context, ref)),
         ),
       ],
@@ -692,7 +692,7 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
   Widget _buildAudioButton(PlayerState state, PlayerController playerCtrl) {
     final tracks = state.tracks;
     return DanaviewMenuIconTrigger(
-      icon: Icons.audiotrack_rounded,
+      icon: DanaviewIcons.audio,
       iconSize: 20,
       tooltip: 'Audio track (#)',
       menuWidth: 240,
@@ -746,13 +746,13 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
                     if (hasPrevious)
                       DanaviewButton.secondary(
                         label: 'Previous',
-                        icon: Icons.skip_previous_rounded,
+                        icon: DanaviewIcons.skipPrevious,
                         onPressed: () => closeThen(queueCtrl.previous),
                       ),
                     if (queue.hasNext)
                       DanaviewButton.secondary(
                         label: 'Next',
-                        icon: Icons.skip_next_rounded,
+                        icon: DanaviewIcons.skipNext,
                         onPressed: () => closeThen(queueCtrl.next),
                       ),
                   ],
@@ -775,7 +775,7 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
               DanaviewDropdown<String>(
                 value: tracks.selectedSubtitleTrackId ?? 'no',
                 expand: true,
-                icon: Icons.subtitles_rounded,
+                icon: DanaviewIcons.subtitles,
                 placeholder: 'Auto',
                 options: [
                   const DanaviewOption(value: 'no', label: 'Off'),
@@ -787,7 +787,7 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
               DanaviewButton.secondary(
                 key: const ValueKey('player-sheet-load-subtitles'),
                 label: 'Load subtitle file…',
-                icon: Icons.upload_file_rounded,
+                icon: DanaviewIcons.fileAdd,
                 expand: true,
                 onPressed: () => closeThen(() => unawaited(loadExternalSubtitle(overlayContext, this.ref))),
               ),
@@ -796,7 +796,7 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
                 DanaviewDropdown<String>(
                   value: tracks.selectedAudioTrackId ?? '',
                   expand: true,
-                  icon: Icons.audiotrack_rounded,
+                  icon: DanaviewIcons.audio,
                   placeholder: 'Default',
                   enabled: tracks.audioTracks.length > 1,
                   options: [
@@ -855,7 +855,7 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
               const SizedBox(height: 8),
               DanaviewListTile(
                 key: const ValueKey('player-sheet-rotate'),
-                leading: const DanaviewIconTile(Icons.rotate_90_degrees_cw_rounded),
+                leading: const DanaviewIconTile(DanaviewIcons.rotateRight),
                 title: 'Rotate view',
                 subtitle: view.isRotated ? 'Turned ${view.quarterTurns * 90}° · the file is unchanged' : 'Turn the picture 90°',
                 onTap: () => closeThen(_rotateView),
@@ -863,7 +863,7 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
               if (frameDestination != null)
                 DanaviewListTile(
                   key: const ValueKey('player-sheet-save-frame'),
-                  leading: const DanaviewIconTile(Icons.add_photo_alternate_outlined),
+                  leading: const DanaviewIconTile(DanaviewIcons.photoAdd),
                   title: 'Save frame as photo',
                   subtitle: frameDestination == FrameDestination.library ? 'To your Danaview folders' : 'To Photos',
                   onTap: () => closeThen(() => unawaited(savePlayerFrame(overlayContext, this.ref))),
@@ -871,7 +871,7 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
               if (supportsBackground)
                 DanaviewSwitchRow(
                   key: const ValueKey('player-sheet-background-audio'),
-                  leading: const DanaviewIconTile(Icons.headphones_rounded),
+                  leading: const DanaviewIconTile(DanaviewIcons.headphones),
                   title: 'Play in background',
                   subtitle: 'Keep the sound going outside Danaview',
                   value: ref.watch(playerBackgroundAudioProvider),
@@ -880,7 +880,7 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
               if (widget.onEditVideo case final onEdit?)
                 DanaviewListTile(
                   key: const ValueKey('player-sheet-edit-video'),
-                  leading: const DanaviewIconTile(Icons.movie_edit),
+                  leading: const DanaviewIconTile(DanaviewIcons.editor),
                   title: 'Edit video',
                   subtitle: 'Trim, add text, captions and more',
                   showChevron: true,
@@ -889,20 +889,20 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
               if (ref.watch(importServiceProvider) != null && saveableCurrentMedia(ref) != null)
                 DanaviewListTile(
                   key: const ValueKey('player-sheet-save-to-danaview'),
-                  leading: const DanaviewIconTile(Icons.drive_folder_upload_outlined),
+                  leading: const DanaviewIconTile(DanaviewIcons.import),
                   title: 'Save to Danaview folder',
                   subtitle: 'Keep a copy in your Danaview folders',
                   onTap: () => closeThen(() => unawaited(saveToDanaviewFolder(overlayContext, this.ref))),
                 ),
               DanaviewListTile(
-                leading: const DanaviewIconTile(Icons.playlist_play_rounded),
+                leading: const DanaviewIconTile(DanaviewIcons.queue),
                 title: 'Queue',
                 subtitle: count == 1 ? '1 video' : '$count videos',
                 showChevron: true,
                 onTap: () => closeThen(widget.onOpenQueue),
               ),
               DanaviewListTile(
-                leading: const DanaviewIconTile(Icons.settings_rounded),
+                leading: const DanaviewIconTile(DanaviewIcons.settings),
                 title: 'Settings',
                 subtitle: 'Video, audio, subtitles and more',
                 showChevron: true,
@@ -1037,10 +1037,10 @@ class _SheetVolumeRow extends StatelessWidget {
       children: [
         DanaviewIconButton(
           icon: effective == 0
-              ? Icons.volume_off_rounded
+              ? DanaviewIcons.volumeMuted
               : effective <= 100
-                  ? Icons.volume_down_rounded
-                  : Icons.volume_up_rounded,
+                  ? DanaviewIcons.volumeLow
+                  : DanaviewIcons.volumeHigh,
           iconSize: 20,
           color: boosted ? DanaviewColors.boostBand : DanaviewColors.textPrimary,
           tooltip: muted ? 'Unmute' : 'Mute',
@@ -1122,7 +1122,7 @@ class _SeekIndicator extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (back) const Icon(Icons.fast_rewind_rounded, size: 22, color: DanaviewColors.textPrimary),
+                    if (back) const DanaviewIcon(DanaviewIcons.seekBack, size: 22, color: DanaviewColors.textPrimary),
                     if (back) const SizedBox(width: 6),
                     Text(
                       '${seconds}s',
@@ -1135,7 +1135,7 @@ class _SeekIndicator extends StatelessWidget {
                       ),
                     ),
                     if (!back) const SizedBox(width: 6),
-                    if (!back) const Icon(Icons.fast_forward_rounded, size: 22, color: DanaviewColors.textPrimary),
+                    if (!back) const DanaviewIcon(DanaviewIcons.seekForward, size: 22, color: DanaviewColors.textPrimary),
                   ],
                 ),
               ),

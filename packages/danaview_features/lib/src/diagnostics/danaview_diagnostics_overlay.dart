@@ -69,7 +69,7 @@ class DanaviewDiagnosticsOverlay extends ConsumerWidget {
                       padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
                       child: Row(
                         children: [
-                          const Icon(Icons.query_stats_rounded, size: 18, color: DanaviewColors.primaryLight),
+                          const DanaviewIcon(DanaviewIcons.diagnostics, size: 18, color: DanaviewColors.primaryLight),
                           const SizedBox(width: 8),
                           const Expanded(
                             child: Text(
@@ -80,7 +80,7 @@ class DanaviewDiagnosticsOverlay extends ConsumerWidget {
                             ),
                           ),
                           DanaviewIconButton(
-                            icon: Icons.close_rounded,
+                            icon: DanaviewIcons.close,
                             size: 32,
                             iconSize: 18,
                             tooltip: 'Close',
@@ -102,7 +102,7 @@ class DanaviewDiagnosticsOverlay extends ConsumerWidget {
                             const SizedBox(height: 12),
                             DanaviewButton.secondary(
                               label: 'Copy report',
-                              icon: Icons.copy_rounded,
+                              icon: DanaviewIcons.copy,
                               size: DanaviewButtonSize.sm,
                               expand: true,
                               onPressed: copyReport,

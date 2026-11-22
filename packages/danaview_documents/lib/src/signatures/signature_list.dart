@@ -14,7 +14,6 @@ import 'dart:io';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 // Icons only (rule 31 bans Material chrome widgets, not the icon font).
-import 'package:material_ui/material_ui.dart' show Icons;
 
 import 'signature_pad.dart' show signaturePaperColor;
 import 'signature_store.dart';
@@ -62,7 +61,7 @@ class SignatureTile extends StatelessWidget {
                   File(signature.path),
                   fit: BoxFit.contain,
                   excludeFromSemantics: true,
-                  errorBuilder: (context, _, __) => const Icon(Icons.broken_image_outlined, size: 18, color: Color(0xFF8A8A8E)),
+                  errorBuilder: (context, _, __) => const DanaviewIcon(DanaviewIcons.photoOff, size: 18, color: Color(0xFF8A8A8E)),
                 ),
               ),
             ),
@@ -73,7 +72,7 @@ class SignatureTile extends StatelessWidget {
               top: 3,
               child: DecoratedBox(
                 decoration: BoxDecoration(color: Color(0xFF1C1C1E), shape: BoxShape.circle),
-                child: Padding(padding: EdgeInsets.all(1), child: Icon(Icons.check_rounded, size: 14, color: Color(0xFFFFFFFF))),
+                child: Padding(padding: EdgeInsets.all(1), child: DanaviewIcon(DanaviewIcons.check, size: 14, color: Color(0xFFFFFFFF))),
               ),
             ),
         ],
@@ -189,7 +188,7 @@ class SignatureStrip extends StatelessWidget {
         DanaviewButton.secondary(
           key: const ValueKey('sign-new-signature'),
           label: 'New',
-          icon: Icons.add_rounded,
+          icon: DanaviewIcons.add,
           size: DanaviewButtonSize.sm,
           semanticLabel: 'New signature',
           onPressed: enabled ? onNew : null,
@@ -197,7 +196,7 @@ class SignatureStrip extends StatelessWidget {
         if (signatures.isNotEmpty)
           DanaviewIconButton.toolbar(
             key: const ValueKey('sign-manage-signatures'),
-            icon: Icons.tune_rounded,
+            icon: DanaviewIcons.sign,
             tooltip: 'Saved signatures',
             semanticLabel: 'Saved signatures',
             onPressed: enabled ? onManage : null,
@@ -286,7 +285,7 @@ class SavedSignaturesPanel extends StatelessWidget {
                       onTap: () => onUse(s),
                       trailing: DanaviewIconButton(
                         key: ValueKey('saved-signature-delete-${s.id}'),
-                        icon: Icons.delete_outline_rounded,
+                        icon: DanaviewIcons.delete,
                         size: 44,
                         semanticLabel: 'Delete ${signatureLabel(s, i + 1)}',
                         tooltip: 'Delete',
@@ -307,7 +306,7 @@ class SavedSignaturesPanel extends StatelessWidget {
                   child: DanaviewButton.destructive(
                     key: const ValueKey('saved-signatures-delete-all'),
                     label: 'Delete all',
-                    icon: Icons.delete_sweep_outlined,
+                    icon: DanaviewIcons.delete,
                     semanticLabel: 'Delete all saved signatures',
                     onPressed: () => unawaited(confirmDeleteAllSignatures(context, store)),
                   ),
@@ -350,7 +349,7 @@ class SavedSignaturesSettingsSection extends StatelessWidget {
               children: [
                 DanaviewListTile(
                   key: const ValueKey('privacy-saved-signatures'),
-                  leading: const DanaviewIconTile(Icons.history_edu_rounded, size: 40),
+                  leading: const DanaviewIconTile(DanaviewIcons.sign, size: 40),
                   title: 'Saved signatures',
                   subtitle: subtitle,
                   semanticLabel: 'Saved signatures, $subtitle',
@@ -364,7 +363,7 @@ class SavedSignaturesSettingsSection extends StatelessWidget {
               child: DanaviewButton.destructive(
                 key: const ValueKey('privacy-saved-signatures-delete-all'),
                 label: 'Delete all saved signatures',
-                icon: Icons.delete_sweep_outlined,
+                icon: DanaviewIcons.delete,
                 size: DanaviewButtonSize.sm,
                 semanticLabel: 'Delete all saved signatures',
                 onPressed: (n ?? 0) == 0

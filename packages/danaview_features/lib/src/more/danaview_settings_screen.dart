@@ -8,6 +8,7 @@ import 'package:danaview_domain/danaview_domain.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import '../controllers/providers.dart';
+import '../library/home/leading_space_trim.dart';
 import '../library/library_widgets.dart';
 import 'app_info.dart';
 import 'profile_controller.dart';
@@ -60,13 +61,13 @@ class DanaviewSettingsScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: DanaviewColors.background,
       body: DanaviewLibraryFrame(
-        topBar: DanaviewLibraryTopBar(title: 'Settings', onBack: onBack),
+        topBar: DanaviewLibraryTopBar(title: 'Settings', subtitle: 'Playback, editor and app', onBack: onBack),
         body: LayoutBuilder(
           builder: (context, constraints) {
             final insets = DanaviewSpacing.pageInsets(constraints.maxWidth);
             return ListView(
               padding: insets.copyWith(
-                top: DanaviewSpacing.lg,
+                top: danaviewInnerTopInset,
                 bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl,
               ),
               children: [
@@ -76,7 +77,8 @@ class DanaviewSettingsScreen extends StatelessWidget {
                   ProfileCard(onTap: () => onNavigate(SettingsDestination.profile)),
                   const DanaviewLibrarySectionHeader('Tools settings', topSpacing: DanaviewSpacing.xl),
                 ] else
-                  const DanaviewLibrarySectionHeader('Tools settings', topSpacing: 0),
+                  // Its capitals, not its row, sit danaviewInnerTopInset under the bar.
+                  const LeadingSpaceTrim.toFirstText(child: DanaviewLibrarySectionHeader('Tools settings', topSpacing: 0)),
                 DanaviewLibraryGroup(
                   children: [
                     if (!fromMorePage) ...[
@@ -84,38 +86,38 @@ class DanaviewSettingsScreen extends StatelessWidget {
                         SettingsDestination.speedTest,
                         'Speed test',
                         'Internet download, upload and ping',
-                        Icons.speed_rounded,
+                        DanaviewIcons.speedTest,
                       ),
                       _row(
                         SettingsDestination.streamCheck,
                         'Stream check',
                         'Test a video link before you play it',
-                        Icons.network_check_rounded,
+                        DanaviewIcons.network,
                       ),
                       _row(
                         SettingsDestination.mediaInfo,
                         'Media info',
                         'Format, size and details of a video file',
-                        Icons.movie_filter_rounded,
+                        DanaviewIcons.mediaInfo,
                       ),
                     ],
                     _row(
                       SettingsDestination.dataUsage,
                       'Data usage',
                       'Estimate data used by streaming',
-                      Icons.data_usage_rounded,
+                      DanaviewIcons.dataUsage,
                     ),
                     if (!fromMorePage)
                       _row(
                         SettingsDestination.storage,
                         'Storage & history',
                         'History, resume points and saved data',
-                        Icons.storage_rounded,
+                        DanaviewIcons.storage,
                       ),
                     if (onOpenEditorSettings case final openEditorSettings?)
                       SettingsNavRow(
                         key: const ValueKey('settings-video-editor'),
-                        icon: Icons.movie_edit,
+                        icon: DanaviewIcons.editor,
                         title: 'Video editor',
                         subtitle: 'Proxy media, preview quality and new projects',
                         onTap: openEditorSettings,
@@ -147,13 +149,13 @@ class DanaviewSettingsScreen extends StatelessWidget {
                         SettingsDestination.privacy,
                         'Privacy Policy',
                         null,
-                        Icons.privacy_tip_rounded,
+                        DanaviewIcons.privacy,
                       ),
                       _row(
                         SettingsDestination.terms,
                         'Terms of Use',
                         null,
-                        Icons.gavel_rounded,
+                        DanaviewIcons.legal,
                       ),
                     ],
                   ),
@@ -301,7 +303,7 @@ class _DoubleTapSeekSetting extends ConsumerWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const DanaviewIconTile(Icons.touch_app_rounded, size: 40),
+                const DanaviewIconTile(DanaviewIcons.touch, size: 40),
                 const SizedBox(width: DanaviewSpacing.md),
                 Expanded(
                   child: Column(

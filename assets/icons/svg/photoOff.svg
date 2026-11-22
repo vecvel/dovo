@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" overflow="visible">
+  <defs><mask id="photoOff-cut1" maskUnits="userSpaceOnUse" x="-2" y="-2" width="28" height="28"><rect x="-2" y="-2" width="28" height="28" fill="#fff" stroke="none"/><path d="M3.5 3.5l17 17" stroke="#000" stroke-width="4.2"/></mask></defs>
+  <g mask="url(#photoOff-cut1)"><path d="M6 4h12a3 3 0 0 1 3 3v10a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-10a3 3 0 0 1 3 -3z"/><path d="M3.5 15.5l4.1-4.1a1.5 1.5 0 0 1 2.1 0l8 8M13.4 15.1l1.7-1.7a1.5 1.5 0 0 1 2.1 0l3.3 3.3"/></g>
+  <path d="M3.5 3.5l17 17"/>
+</svg>

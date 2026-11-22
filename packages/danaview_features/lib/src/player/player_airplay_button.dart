@@ -30,7 +30,7 @@ class PlayerAirPlayButton extends StatelessWidget {
                   creationParamsCodec: StandardMessageCodec(),
                   creationParams: <String, Object>{'tint': 0xFFFFFFFF, 'activeTint': 0xFFFF5A62},
                 )
-              : const Icon(Icons.airplay_rounded, size: 20, color: DanaviewColors.textPrimary),
+              : const DanaviewIcon(DanaviewIcons.airplay, size: 20, color: DanaviewColors.textPrimary),
         ),
       ),
     );

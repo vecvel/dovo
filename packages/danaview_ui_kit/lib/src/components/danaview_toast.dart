@@ -5,6 +5,8 @@ import '../theme/danaview_theme.dart';
 import '../theme/danaview_tokens.dart';
 import 'danaview_button.dart';
 import 'danaview_surface.dart';
+import '../icons/danaview_icon.dart';
+import '../icons/danaview_icons.dart';
 
 enum DanaviewToastKind { info, success, error }
 
@@ -143,9 +145,9 @@ class _DanaviewToastViewState extends State<_DanaviewToastView> with SingleTicke
     // §8: a status mark (§2.3 allows a dot or an icon plus words), the message and an optional
     // primaryLight action. Errors are orange; info is neutral.
     final (IconData defaultIcon, Color accent) = switch (widget.kind) {
-      DanaviewToastKind.info => (Icons.info_rounded, DanaviewColors.textSecondary),
-      DanaviewToastKind.success => (Icons.check_circle_rounded, DanaviewColors.success),
-      DanaviewToastKind.error => (Icons.error_rounded, DanaviewColors.error),
+      DanaviewToastKind.info => (DanaviewIcons.info, DanaviewColors.textSecondary),
+      DanaviewToastKind.success => (DanaviewIcons.checkCircle, DanaviewColors.success),
+      DanaviewToastKind.error => (DanaviewIcons.error, DanaviewColors.error),
     };
     // With the keyboard up the band above it belongs to the focused field and a dialog's
     // buttons, so the toast moves to the top.
@@ -184,7 +186,7 @@ class _DanaviewToastViewState extends State<_DanaviewToastView> with SingleTicke
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(widget.icon ?? defaultIcon, size: 18, color: accent),
+                        DanaviewIcon(widget.icon ?? defaultIcon, size: 18, color: accent),
                         const SizedBox(width: 10),
                         Flexible(
                           child: Padding(

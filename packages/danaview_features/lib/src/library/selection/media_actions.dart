@@ -15,7 +15,6 @@
 import 'package:danaview_domain/danaview_domain.dart';
 import 'package:danaview_library/danaview_library.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../add_to_playlist_sheet.dart';
 import '../library_actions.dart';
@@ -38,7 +37,7 @@ SelectionActionGroup? mediaSelectionGroup(SelectionActionContext context) {
       SelectionAction(
         id: 'montage',
         label: 'Make video montage',
-        icon: Icons.movie_creation_outlined,
+        icon: DanaviewIcons.project,
         onInvoke: (inv) {
           final items = inv.selection.media;
           inv.clearSelection();
@@ -49,7 +48,7 @@ SelectionActionGroup? mediaSelectionGroup(SelectionActionContext context) {
       SelectionAction(
         id: 'batch-edit',
         label: selection.length == 1 ? 'Edit photo' : 'Batch edit photos',
-        icon: Icons.auto_fix_high_outlined,
+        icon: DanaviewIcons.editPhoto,
         onInvoke: (inv) {
           final photos = inv.selection.photos;
           inv.clearSelection();
@@ -60,14 +59,14 @@ SelectionActionGroup? mediaSelectionGroup(SelectionActionContext context) {
       SelectionAction(
         id: 'play',
         label: 'Play all',
-        icon: Icons.play_arrow_rounded,
+        icon: DanaviewIcons.play,
         onInvoke: _playAll,
       ),
     if (mix != SelectionMix.photos)
       SelectionAction(
         id: 'add-to-playlist',
         label: mix == SelectionMix.media ? 'Add videos to playlist' : 'Add to playlist',
-        icon: Icons.playlist_add_rounded,
+        icon: DanaviewIcons.playlistAdd,
         onInvoke: _addToPlaylist,
       ),
   ];
@@ -125,7 +124,7 @@ void _playAll(SelectionInvocation inv) {
     DanaviewToast.show(
       context,
       skippedPhotosNotice(queue.skippedPhotos, nothingQueued: queue.refs.isEmpty),
-      icon: Icons.info_outline_rounded,
+      icon: DanaviewIcons.info,
     );
   }
   if (queue.refs.isEmpty) return;

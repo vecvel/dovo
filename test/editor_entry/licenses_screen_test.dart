@@ -283,6 +283,12 @@ void main() {
             tester.getSemantics(find.text(name)).getSemanticsData().flagsCollection.isExpanded == Tristate.isTrue;
         expect(tester.getSemantics(find.text('mpv')).getSemanticsData().label, 'mpv\nLGPL-2.1-or-later · Video player');
         expect(expanded('mpv'), isFalse);
+        // The whole row on screen (the short window cuts it under the bar's subtitle line).
+        await Scrollable.ensureVisible(
+          tester.element(find.byKey(const ValueKey('bundled:mpv'))),
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        );
+        await tester.pump();
         await tester.tap(find.text('mpv'));
         await tester.pump();
 

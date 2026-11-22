@@ -84,7 +84,7 @@ class _DocumentsTabState extends ConsumerState<DocumentsTab> {
                       ? const LibraryFilterEmpty(filter: LibraryFilter.documents)
                       : DanaviewInlineEmpty(
                           key: const ValueKey('documents-filtered-empty'),
-                          icon: Icons.filter_alt_off_rounded,
+                          icon: DanaviewIcons.filterOff,
                           title: 'No ${documentSubFilterLabel(sub)} documents',
                           message: 'Change or clear the filter to see more documents.',
                         ),

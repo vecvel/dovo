@@ -52,7 +52,7 @@ class _DanaviewPlaylistScreenState extends ConsumerState<DanaviewPlaylistScreen>
         context,
         "This file isn't available anymore. It may have been moved or deleted.",
         kind: DanaviewToastKind.error,
-        icon: Icons.error_outline_rounded,
+        icon: DanaviewIcons.error,
       );
       return;
     }
@@ -71,7 +71,7 @@ class _DanaviewPlaylistScreenState extends ConsumerState<DanaviewPlaylistScreen>
         context,
         "None of these videos are available. They may have been moved or deleted.",
         kind: DanaviewToastKind.error,
-        icon: Icons.error_outline_rounded,
+        icon: DanaviewIcons.error,
       );
       return;
     }
@@ -97,7 +97,7 @@ class _DanaviewPlaylistScreenState extends ConsumerState<DanaviewPlaylistScreen>
       context,
       title: 'Add link',
       confirmLabel: 'Add',
-      confirmIcon: Icons.add_rounded,
+      confirmIcon: DanaviewIcons.add,
     );
     if (media != null && mounted) await addToPlaylistWithFeedback(context, ref, _name, [media]);
   }
@@ -151,18 +151,18 @@ class _DanaviewPlaylistScreenState extends ConsumerState<DanaviewPlaylistScreen>
         body: DanaviewLibraryFrame(
           topBar: DanaviewLibraryTopBar(
             title: _name,
-            subtitle: items == null ? null : 'Playlist · ${formatCount(items.length, 'video')}',
+            subtitle: items == null ? 'Playlist' : 'Playlist · ${formatCount(items.length, 'video')}',
             onBack: widget.onBack,
             actions: [
               if (items != null)
                 DanaviewMenuIconTrigger(
-                  icon: Icons.more_horiz_rounded,
+                  icon: DanaviewIcons.more,
                   tooltip: 'Playlist options',
                   entries: [
-                    DanaviewMenuItem(label: 'Rename', icon: Icons.edit_rounded, onTap: _rename),
+                    DanaviewMenuItem(label: 'Rename', icon: DanaviewIcons.edit, onTap: _rename),
                     DanaviewMenuItem(
                       label: 'Delete playlist',
-                      icon: Icons.delete_outline_rounded,
+                      icon: DanaviewIcons.delete,
                       destructive: true,
                       onTap: _delete,
                     ),
@@ -179,20 +179,20 @@ class _DanaviewPlaylistScreenState extends ConsumerState<DanaviewPlaylistScreen>
   Widget _body(BuildContext context, List<MediaRef>? items) {
     if (items == null) {
       return DanaviewEmptyState(
-        icon: Icons.playlist_remove_rounded,
+        icon: DanaviewIcons.playlistRemove,
         title: 'Playlist not found',
         message: 'It may have been renamed or deleted.',
-        actions: [DanaviewButton.secondary(label: 'Go back', icon: Icons.arrow_back_rounded, onPressed: widget.onBack)],
+        actions: [DanaviewButton.secondary(label: 'Go back', icon: DanaviewIcons.back, onPressed: widget.onBack)],
       );
     }
     if (items.isEmpty) {
       return DanaviewEmptyState(
-        icon: Icons.queue_music_rounded,
+        icon: DanaviewIcons.playlist,
         title: 'This playlist is empty',
         message: 'Add videos from your device or paste a link to a stream.',
         actions: [
-          DanaviewButton.primary(label: 'Add videos', icon: Icons.video_library_rounded, onPressed: _addVideos),
-          DanaviewButton.secondary(label: 'Add link', icon: Icons.link_rounded, onPressed: _addLink),
+          DanaviewButton.primary(label: 'Add videos', icon: DanaviewIcons.videos, onPressed: _addVideos),
+          DanaviewButton.secondary(label: 'Add link', icon: DanaviewIcons.link, onPressed: _addLink),
         ],
       );
     }
@@ -203,7 +203,7 @@ class _DanaviewPlaylistScreenState extends ConsumerState<DanaviewPlaylistScreen>
         return ReorderableListView.builder(
           buildDefaultDragHandles: false,
           padding:
-              insets.copyWith(top: DanaviewSpacing.lg, bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl),
+              insets.copyWith(top: danaviewInnerTopInset, bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl),
           header: _PlaylistHeader(
             count: items.length,
             onPlay: () => _playAll(items),
@@ -257,19 +257,19 @@ class _DanaviewPlaylistScreenState extends ConsumerState<DanaviewPlaylistScreen>
         mainAxisSize: MainAxisSize.min,
         children: [
           DanaviewMenuIconTrigger(
-            icon: Icons.more_horiz_rounded,
+            icon: DanaviewIcons.more,
             tooltip: 'More',
             entries: [
               DanaviewMenuItem(
                 label: 'Play from here',
-                icon: Icons.play_arrow_rounded,
+                icon: DanaviewIcons.play,
                 enabled: exists,
                 onTap: () => _playFrom(items, index),
               ),
               const DanaviewMenuDivider(),
               DanaviewMenuItem(
                 label: 'Remove from playlist',
-                icon: Icons.remove_circle_outline_rounded,
+                icon: DanaviewIcons.removeCircle,
                 destructive: true,
                 onTap: () => ref.read(libraryControllerProvider.notifier).removeFromPlaylist(_name, index),
               ),
@@ -282,7 +282,7 @@ class _DanaviewPlaylistScreenState extends ConsumerState<DanaviewPlaylistScreen>
               child: SizedBox(
                 width: 36,
                 height: 44,
-                child: Icon(Icons.drag_indicator_rounded, size: 20, color: DanaviewColors.textMuted),
+                child: DanaviewIcon(DanaviewIcons.dragHandle, size: 20, color: DanaviewColors.textMuted),
               ),
             ),
           ),
@@ -322,7 +322,7 @@ class _PlaylistHeader extends StatelessWidget {
         children: [
           Row(
             children: [
-              const DanaviewIconTile(Icons.queue_music_rounded, size: 56),
+              const DanaviewIconTile(DanaviewIcons.playlist, size: 56),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -357,10 +357,10 @@ class _PlaylistHeader extends StatelessWidget {
                 children: [
                   DanaviewButtonBar(
                     children: [
-                      DanaviewButton.primary(label: 'Play', icon: Icons.play_arrow_rounded, onPressed: onPlay),
+                      DanaviewButton.primary(label: 'Play', icon: DanaviewIcons.play, onPressed: onPlay),
                       DanaviewButton.secondary(
                         label: 'Shuffle',
-                        icon: Icons.shuffle_rounded,
+                        icon: DanaviewIcons.shuffle,
                         onPressed: count > 1 ? onShuffle : null,
                       ),
                     ],
@@ -371,13 +371,13 @@ class _PlaylistHeader extends StatelessWidget {
                     children: [
                       DanaviewButton.ghost(
                         label: 'Add videos',
-                        icon: Icons.video_library_rounded,
+                        icon: DanaviewIcons.videos,
                         size: DanaviewButtonSize.sm,
                         onPressed: onAddVideos,
                       ),
                       DanaviewButton.ghost(
                         label: 'Add link',
-                        icon: Icons.add_link_rounded,
+                        icon: DanaviewIcons.link,
                         size: DanaviewButtonSize.sm,
                         onPressed: onAddLink,
                       ),

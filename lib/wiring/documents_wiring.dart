@@ -244,7 +244,7 @@ Widget _withFileMenu(MediaItem? item, Widget viewer) {
       Consumer(
         builder: (context, ref, _) => DanaviewIconButton(
           key: const ValueKey('viewer-file-menu'),
-          icon: Icons.more_horiz_rounded,
+          icon: DanaviewIcons.more,
           size: 44,
           onPressed: () => unawaited(showViewerFileMenu(context, ref, item)),
           semanticLabel: 'File actions',
@@ -598,7 +598,7 @@ bool installIncomingDocumentOpen(GlobalKey<NavigatorState> navigator, {required 
     IncomingMediaBridge.interceptor = (media) async {
       if (routeIncoming(media) != IncomingRoute.importAndView) return false;
       final c = _insideOverlayOf(navigator);
-      if (c != null && c.mounted) DanaviewToast.show(c, incomingNotSupportedMessage, icon: Icons.info_outline_rounded);
+      if (c != null && c.mounted) DanaviewToast.show(c, incomingNotSupportedMessage, icon: DanaviewIcons.info);
       return true;
     };
     return false;
@@ -626,7 +626,7 @@ bool installIncomingDocumentOpen(GlobalKey<NavigatorState> navigator, {required 
       // context inside one of the overlay's entries.
       final c = _insideOverlayOf(navigator);
       if (c != null && c.mounted) {
-        DanaviewToast.show(c, incomingOpenFailedMessage, kind: DanaviewToastKind.error, icon: Icons.error_outline_rounded);
+        DanaviewToast.show(c, incomingOpenFailedMessage, kind: DanaviewToastKind.error, icon: DanaviewIcons.error);
       }
     },
   );
@@ -687,7 +687,7 @@ class _InboxImportHostState extends ConsumerState<InboxImportHost> {
         if (entry != null && open != null) {
           open(entry);
         } else if (mounted) {
-          DanaviewToast.show(context, "Couldn't open this file.", kind: DanaviewToastKind.error, icon: Icons.error_outline_rounded);
+          DanaviewToast.show(context, "Couldn't open this file.", kind: DanaviewToastKind.error, icon: DanaviewIcons.error);
         }
         return;
       }

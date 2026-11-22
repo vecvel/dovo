@@ -13,7 +13,6 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart' hide AspectRatio;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:danaview_editor/src/app/strings/projects_strings.dart';
 import 'package:danaview_editor/src/debug/perf_hooks.dart';
 import 'package:danaview_editor/src/projects/project_card.dart';
 import 'package:danaview_editor/src/projects/projects_controller.dart';
@@ -520,6 +519,45 @@ void main() {
       expect(find.text('Projects use 1.4 GB'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('projects-manage-storage')));
       expect(nav.storage, 1);
+    });
+
+    for (final count in [2, 30]) {
+      testWidgets('the footer is pinned to the bottom with $count projects: 44 pt, not in the list', (tester) async {
+        final repo = ProjectsRepository();
+        for (var i = 0; i < count; i++) {
+          repo.add(projectNamed('P$i', updatedAt: DateTime.utc(2026, 10, 1 + i % 20)), const SummaryExtras(bytes: 551));
+        }
+        await _pump(tester, _harness(repo), storageLink: true);
+        final bar = find.byKey(const ValueKey('projects-footer-bar'));
+        final footer = find.byKey(const ValueKey('projects-footer'));
+        expect(find.descendant(of: find.byKey(const ValueKey('projects-list')), matching: footer), findsNothing);
+        final screen = tester.getSize(find.byType(ProjectsScreen));
+        final safeBottom = MediaQuery.paddingOf(tester.element(find.byType(ProjectsScreen))).bottom;
+        Future<void> expectPinned() async {
+          expect(tester.getRect(bar).bottom, moreOrLessEquals(screen.height));
+          expect(tester.getRect(footer).height, moreOrLessEquals(44));
+          expect(tester.getRect(footer).bottom, moreOrLessEquals(screen.height - safeBottom));
+          expect(tester.getSize(find.byKey(const ValueKey('projects-manage-storage'))).height, moreOrLessEquals(44));
+        }
+
+        await expectPinned();
+        await tester.drag(find.byKey(const ValueKey('projects-list')), const Offset(0, -600));
+        await _settle(tester);
+        await expectPinned();
+      });
+    }
+
+    testWidgets('the undo bar sits above the pinned footer', (tester) async {
+      final repo = ProjectsRepository()
+        ..add(projectNamed('A'), const SummaryExtras(bytes: 1000))
+        ..add(projectNamed('B', updatedAt: DateTime.utc(2026, 10, 2)), const SummaryExtras(bytes: 1000));
+      await _pump(tester, _harness(repo), storageLink: true);
+      await _openMenu(tester, 'A');
+      await _tapText(tester, ProjectsStrings.delete);
+      await _tapText(tester, ProjectsStrings.delete);
+      final undo = find.byKey(const ValueKey('projects-undo-bar'));
+      expect(undo, findsOneWidget);
+      expect(tester.getRect(undo).bottom, lessThanOrEqualTo(tester.getRect(find.byKey(const ValueKey('projects-footer-bar'))).top));
     });
 
     testWidgets('first paint is measured once (QA-04)', (tester) async {

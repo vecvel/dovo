@@ -139,7 +139,7 @@ class HomeImportButton extends StatelessWidget {
       alignment: DanaviewMenuAlignment.end,
       builder: (context, open, isOpen) => DanaviewIconButton.toolbar(
         key: const ValueKey('home-import'),
-        icon: Icons.add_rounded,
+        icon: DanaviewIcons.add,
         accent: true,
         tooltip: HomeChromeLabels.import,
         semanticLabel: HomeChromeLabels.import,
@@ -295,7 +295,7 @@ class _TabBarButton extends StatelessWidget {
                 DanaviewTabGlyph(glyph, size: 22, color: color)
               else
                 // The 20 pt icons sit in a 22 pt slot, so every item's label shares one baseline.
-                SizedBox.square(dimension: 22, child: Center(child: Icon(item.icon, size: 20, color: color))),
+                SizedBox.square(dimension: 22, child: Center(child: DanaviewIcon(item.icon, size: 20, color: color))),
               const SizedBox(height: 2),
               Text(
                 item.label,

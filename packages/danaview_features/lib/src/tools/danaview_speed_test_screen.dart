@@ -131,7 +131,7 @@ class _DanaviewSpeedTestScreenState extends ConsumerState<DanaviewSpeedTestScree
             final details = _detailsColumn();
             return SingleChildScrollView(
               padding: insets.copyWith(
-                top: DanaviewSpacing.lg,
+                top: danaviewInnerTopInset,
                 bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl,
               ),
               child: contentWidth >= _twoColumnWidth
@@ -250,28 +250,28 @@ class _DanaviewSpeedTestScreenState extends ConsumerState<DanaviewSpeedTestScree
     return switch (_status) {
       _TestStatus.idle => DanaviewButton.primary(
           label: 'Start test',
-          icon: Icons.play_arrow_rounded,
+          icon: DanaviewIcons.play,
           size: DanaviewButtonSize.lg,
           expand: true,
           onPressed: _start,
         ),
       _TestStatus.running => DanaviewButton.secondary(
           label: 'Stop',
-          icon: Icons.stop_rounded,
+          icon: DanaviewIcons.stop,
           size: DanaviewButtonSize.lg,
           expand: true,
           onPressed: _stop,
         ),
       _TestStatus.failed => DanaviewButton.primary(
           label: 'Try again',
-          icon: Icons.refresh_rounded,
+          icon: DanaviewIcons.refresh,
           size: DanaviewButtonSize.lg,
           expand: true,
           onPressed: _start,
         ),
       _TestStatus.done || _TestStatus.stopped => DanaviewButton.primary(
           label: 'Test again',
-          icon: Icons.refresh_rounded,
+          icon: DanaviewIcons.refresh,
           size: DanaviewButtonSize.lg,
           expand: true,
           onPressed: _start,
@@ -299,28 +299,28 @@ class _DanaviewSpeedTestScreenState extends ConsumerState<DanaviewSpeedTestScree
     final metrics = [
       _Metric(
         label: 'Download',
-        icon: Icons.download_rounded,
+        icon: DanaviewIcons.download,
         value: mbps(download, SpeedTestPhase.download),
         unit: 'Mbps',
         measured: download != null,
       ),
       _Metric(
         label: 'Upload',
-        icon: Icons.upload_rounded,
+        icon: DanaviewIcons.upload,
         value: mbps(upload, SpeedTestPhase.upload),
         unit: 'Mbps',
         measured: upload != null,
       ),
       _Metric(
         label: 'Ping',
-        icon: Icons.timer_rounded,
+        icon: DanaviewIcons.latency,
         value: latency == null ? '–' : formatMsValue(latency),
         unit: 'ms',
         measured: latencyDone,
       ),
       _Metric(
         label: 'Jitter',
-        icon: Icons.waves_rounded,
+        icon: DanaviewIcons.jitter,
         value: jitter == null ? '–' : formatMsValue(jitter),
         unit: 'ms',
         measured: latencyDone,
@@ -337,7 +337,7 @@ class _DanaviewSpeedTestScreenState extends ConsumerState<DanaviewSpeedTestScree
         if (_status == _TestStatus.failed) ...[
           if (_unavailable != null)
             DanaviewInlineEmpty(
-              icon: Icons.cloud_off_rounded,
+              icon: DanaviewIcons.cloudOff,
               iconColor: DanaviewColors.warning,
               title: "Couldn't reach a test server",
               message: _unavailable == SpeedTestUnavailableReason.consentDeclined
@@ -346,7 +346,7 @@ class _DanaviewSpeedTestScreenState extends ConsumerState<DanaviewSpeedTestScree
             )
           else
             DanaviewInlineEmpty(
-              icon: Icons.wifi_off_rounded,
+              icon: DanaviewIcons.networkOff,
               iconColor: DanaviewColors.errorLight,
               title: "The test didn't finish",
               message: _error,
@@ -374,7 +374,7 @@ class _DanaviewSpeedTestScreenState extends ConsumerState<DanaviewSpeedTestScree
                     const Padding(
                       padding: EdgeInsets.only(top: 1),
                       child: ExcludeSemantics(
-                        child: Icon(Icons.info_outline_rounded, size: 14, color: DanaviewColors.textMuted),
+                        child: DanaviewIcon(DanaviewIcons.info, size: 14, color: DanaviewColors.textMuted),
                       ),
                     ),
                     const SizedBox(width: 6),
@@ -393,7 +393,7 @@ class _DanaviewSpeedTestScreenState extends ConsumerState<DanaviewSpeedTestScree
     final seconds = (config.downloadDuration + config.uploadDuration).inSeconds + 2;
     final roughSeconds = math.max(5, (seconds / 5).round() * 5);
     return DanaviewInlineEmpty(
-      icon: Icons.data_usage_rounded,
+      icon: DanaviewIcons.dataUsage,
       iconColor: DanaviewColors.warning,
       title: 'Uses up to ${formatDataSize(config.maxTotalBytes)} of data',
       message: 'The test downloads and uploads data for about $roughSeconds seconds; fast connections '
@@ -685,7 +685,7 @@ class _VideoVerdict extends StatelessWidget {
       return (
         title: 'Great for 4K streaming',
         message: 'Ultra HD video should play without buffering.',
-        icon: Icons.four_k_rounded,
+        icon: DanaviewIcons.quality4k,
         color: DanaviewColors.success,
       );
     }
@@ -693,7 +693,7 @@ class _VideoVerdict extends StatelessWidget {
       return (
         title: 'Good for Full HD',
         message: 'Full HD 1080p plays smoothly; 4K may buffer.',
-        icon: Icons.hd_rounded,
+        icon: DanaviewIcons.qualityHd,
         color: DanaviewColors.success,
       );
     }
@@ -701,7 +701,7 @@ class _VideoVerdict extends StatelessWidget {
       return (
         title: 'Fine for HD 720p',
         message: 'HD plays smoothly; Full HD may pause to buffer at times.',
-        icon: Icons.hd_rounded,
+        icon: DanaviewIcons.qualityHd,
         color: DanaviewColors.textPrimary,
       );
     }
@@ -709,14 +709,14 @@ class _VideoVerdict extends StatelessWidget {
       return (
         title: 'Good enough for SD',
         message: 'Expect standard definition; higher qualities may buffer.',
-        icon: Icons.sd_rounded,
+        icon: DanaviewIcons.qualitySd,
         color: DanaviewColors.warning,
       );
     }
     return (
       title: 'Too slow for smooth streaming',
       message: 'Even SD video may pause to buffer. Try moving closer to your router or switching networks.',
-      icon: Icons.signal_cellular_alt_rounded,
+      icon: DanaviewIcons.signal,
       color: DanaviewColors.errorLight,
     );
   }
@@ -823,7 +823,7 @@ class _VideoVerdict extends StatelessWidget {
   Widget _verdictRow({required bool ok, required String title, required String subtitle}) {
     return DanaviewLibraryRow(
       leading: DanaviewIconTile(
-        ok ? Icons.check_circle_rounded : Icons.error_rounded,
+        ok ? DanaviewIcons.checkCircle : DanaviewIcons.error,
         color: ok ? DanaviewColors.success : DanaviewColors.warning,
         size: 40,
       ),

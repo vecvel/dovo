@@ -5,6 +5,8 @@ import '../theme/danaview_depth.dart';
 import '../theme/danaview_theme.dart';
 import '../theme/danaview_tokens.dart';
 import 'danaview_icon_button.dart';
+import '../icons/danaview_icon.dart';
+import '../icons/danaview_icons.dart';
 
 class DanaviewTextField extends StatefulWidget {
   const DanaviewTextField({
@@ -128,7 +130,7 @@ class _DanaviewTextFieldState extends State<DanaviewTextField> {
       child: Row(
         children: [
           if (widget.prefixIcon != null) ...[
-            Icon(
+            DanaviewIcon(
               widget.prefixIcon,
               size: 18,
               color: focused ? DanaviewColors.primaryLight : DanaviewColors.textMuted,
@@ -178,7 +180,7 @@ class _DanaviewTextFieldState extends State<DanaviewTextField> {
           ),
           if (showClear)
             DanaviewIconButton(
-              icon: Icons.cancel_rounded,
+              icon: DanaviewIcons.clear,
               size: 30,
               iconSize: 18,
               color: DanaviewColors.textMuted,

@@ -620,7 +620,7 @@ void main() {
         (find.byType(DanaviewButton).at(2), find.byType(DanaviewButton).at(3)),
       ]) {
         final glyph = tester.getRect(find.descendant(of: glyphButton, matching: find.byType(DanaviewGlyph)));
-        final icon = tester.getRect(find.descendant(of: iconButton, matching: find.byType(Icon)));
+        final icon = tester.getRect(find.descendant(of: iconButton, matching: find.byWidgetPredicate((w) => w is Icon)));
         final label = tester.getRect(find.descendant(of: glyphButton, matching: find.byType(Text)));
         expect(glyph.size, icon.size);
         expect(glyph.center.dy - tester.getRect(glyphButton).top,

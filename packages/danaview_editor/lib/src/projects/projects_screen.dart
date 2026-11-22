@@ -3,10 +3,10 @@
 // The Projects screen (ARCH §17.1, ux.md §5): a responsive grid of project cards (one column of
 // horizontal cards below 340 px), sort (Recent, Name; remembered) and search (more than 8
 // projects), the recovery banner (UX-40's widget) when a project closed unexpectedly, the storage
-// footer, and the empty, loading, error and unsupported-device states. "New" opens UX-06's New
-// project sheet and opens the created project. Deleting hides a card at once and shows an undo bar
-// for 5 s; the deletion is committed when the bar expires, when the screen goes away or when the
-// app is hidden. Navigation comes from the router (INT-02).
+// footer pinned to the bottom, and the empty, loading, error and unsupported-device states. "New"
+// opens UX-06's New project sheet and opens the created project. Deleting hides a card at once
+// and shows an undo bar for 5 s; the deletion is committed when the bar expires, when the screen
+// goes away or when the app is hidden. Navigation comes from the router (INT-02).
 //
 // QA-04: the time from the screen's first build to the first frame with the project list is
 // recorded as `EditorPerfMarks.projectsFirstPaint`.
@@ -35,8 +35,10 @@ import 'recovery_banner.dart';
 // The Home's Projects tab opens the same New project sheet (its one primary button); the app root
 // wires it through HomeCallbacks.onNewProject.
 export 'new_project_sheet.dart' show showNewProjectSheet;
-// …and lists the same project summaries (the app maps them onto the Home's own model).
+// …and lists the same project summaries (the app maps them onto the Home's own model)…
 export 'package:danaview_editor_core/store.dart' show ProjectHealth, ProjectSummary;
+// …with the same card meta wording (`1:24 · 9:16 · Edited 2 h ago`).
+export '../app/strings/projects_strings.dart' show ProjectsStrings;
 
 /// Opens a project in the editor (the router pushes `/editor/:id?t=`).
 typedef OpenProjectCallback = void Function(ProjectId id, {TimeUs? initialPlayhead});
@@ -156,8 +158,15 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
       onTap: _create,
     );
     _newCard = showNew ? newCard : null;
+    // The storage footer is pinned to the bottom (above the safe area and tab bar) whenever the list
+    // shows, however short it is (owner 2026-11-22).
+    final listShown = unsupported == null && state.projects.hasValue && !(state.count == 0 && state.recoverable.isEmpty);
+    final footer = listShown && (state.totalBytes > 0 || widget.onManageStorage != null)
+        ? _Footer(totalBytes: state.totalBytes, onManageStorage: widget.onManageStorage)
+        : null;
     return Scaffold(
       backgroundColor: DanaviewColors.background,
+      bottomNavigationBar: footer,
       body: Stack(
         children: [
           Positioned.fill(
@@ -168,13 +177,13 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                       title: ProjectsStrings.tabTitle,
                       onBack: widget.onBack,
                     )
-                  : _ProjectsTopBar(
+                  : DanaviewLibraryTopBar(
+                      key: const ValueKey('projects-top-bar'),
                       title: ProjectsStrings.title,
                       subtitle: unsupported == null && state.projects.hasValue && state.count > 0
                           ? ProjectsStrings.count(state.count)
-                          : null,
+                          : ProjectsStrings.subtitle,
                       onBack: widget.onBack,
-                      actions: const [],
                     ),
               body: unsupported != null ? _UnsupportedState(reason: unsupported.reason, onBack: widget.onBack) : _body(state),
             ),
@@ -205,7 +214,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
       data: (_) => state.count == 0 && state.recoverable.isEmpty
           ? LayoutBuilder(
               builder: (context, constraints) => ListView(
-                padding: projectsInsets(constraints.maxWidth).copyWith(top: DanaviewSpacing.lg),
+                padding: projectsInsets(constraints.maxWidth).copyWith(top: danaviewInnerTopInset),
                 children: [
                   if (_newCard case final card?) card,
                   const DanaviewEmptyState(
@@ -248,7 +257,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
           slivers: [
             if (_newCard case final card?)
               SliverPadding(
-                padding: insets.copyWith(top: DanaviewSpacing.lg),
+                padding: insets.copyWith(top: danaviewInnerTopInset),
                 sliver: SliverToBoxAdapter(child: card),
               ),
             if (state.recoverable.isNotEmpty)
@@ -306,67 +315,10 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                   },
                 ),
               ),
-            if (state.totalBytes > 0 || widget.onManageStorage != null)
-              SliverPadding(
-                padding: insets.copyWith(top: DanaviewSpacing.sm),
-                sliver: SliverToBoxAdapter(
-                  child: _Footer(totalBytes: state.totalBytes, onManageStorage: widget.onManageStorage),
-                ),
-              ),
             SliverToBoxAdapter(
               child: SizedBox(height: bottomSafe + DanaviewSpacing.xl + (state.pendingDelete.isNotEmpty ? 76 : 0)),
             ),
           ],
-        );
-      },
-    );
-  }
-}
-
-/// The library top bar (back, title with the project count, actions) aligned with the full-width Projects content.
-class _ProjectsTopBar extends StatelessWidget {
-  const _ProjectsTopBar({required this.title, required this.subtitle, required this.onBack, required this.actions});
-
-  final String title;
-  final String? subtitle;
-  final VoidCallback? onBack;
-  final List<Widget> actions;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final insets = projectsInsets(constraints.maxWidth);
-        final sub = subtitle;
-        final back = onBack;
-        return Padding(
-          padding: EdgeInsets.fromLTRB(math.max(4.0, insets.left - 12), 6, math.max(4.0, insets.right - 8), 6),
-          child: Row(
-            children: [
-              if (back != null) ...[
-                DanaviewIconButton(icon: Icons.arrow_back_ios_new_rounded, iconSize: 18, tooltip: ProjectsStrings.back, onPressed: back),
-                const SizedBox(width: DanaviewSpacing.xs),
-              ] else
-                SizedBox(width: math.max(0.0, insets.left - math.max(4.0, insets.left - 12))),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Semantics(
-                      header: true,
-                      child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: DanaviewTextStyles.title),
-                    ),
-                    if (sub != null) Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: DanaviewTextStyles.caption),
-                  ],
-                ),
-              ),
-              if (actions.isNotEmpty) ...[
-                const SizedBox(width: DanaviewSpacing.xs),
-                ...actions,
-              ],
-            ],
-          ),
         );
       },
     );
@@ -452,7 +404,11 @@ class _Toolbar extends StatelessWidget {
   }
 }
 
-/// `Projects use 1.4 GB · Manage storage ›`.
+/// The height of the pinned storage footer (above the bottom safe area).
+const double projectsFooterHeight = DanaviewSpacing.minTapTarget;
+
+/// `Projects use 1.4 GB · Manage storage ›`: a 44 pt bar pinned to the bottom of the screen, on the
+/// surface colour under a top hairline, above the bottom safe area (and the tab bar).
 class _Footer extends StatelessWidget {
   const _Footer({required this.totalBytes, required this.onManageStorage});
 
@@ -463,22 +419,52 @@ class _Footer extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = DanaviewTextStyles.caption.copyWith(color: DanaviewColors.textSecondary);
     final open = onManageStorage;
-    return Wrap(
-      key: const ValueKey('projects-footer'),
-      alignment: WrapAlignment.center,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: DanaviewSpacing.xs,
-      children: [
-        if (totalBytes > 0) Text(ProjectsStrings.footer(formatDataSize(totalBytes)), style: style, textAlign: TextAlign.center),
-        if (open != null)
-          DanaviewButton.ghost(
-            key: const ValueKey('projects-manage-storage'),
-            label: ProjectsStrings.manageStorage,
-            trailingIcon: Icons.chevron_right_rounded,
-            size: DanaviewButtonSize.sm,
-            onPressed: open,
+    return DecoratedBox(
+      key: const ValueKey('projects-footer-bar'),
+      decoration: const BoxDecoration(
+        color: DanaviewColors.surface,
+        border: Border(top: BorderSide(color: DanaviewColors.hairline, width: DanaviewBorders.width)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: LayoutBuilder(
+          builder: (context, constraints) => Padding(
+            padding: projectsInsets(constraints.maxWidth),
+            child: SizedBox(
+              height: projectsFooterHeight,
+              child: Row(
+                key: const ValueKey('projects-footer'),
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (totalBytes > 0)
+                    Flexible(
+                      child: Text(
+                        ProjectsStrings.footer(formatDataSize(totalBytes)),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: style,
+                      ),
+                    ),
+                  if (totalBytes > 0 && open != null) const SizedBox(width: DanaviewSpacing.xs),
+                  if (open != null)
+                    Flexible(
+                      child: SizedBox(
+                        height: projectsFooterHeight,
+                        child: DanaviewButton.ghost(
+                        key: const ValueKey('projects-manage-storage'),
+                        label: ProjectsStrings.manageStorage,
+                        trailingIcon: Icons.chevron_right_rounded,
+                        size: DanaviewButtonSize.sm,
+                          onPressed: open,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
-      ],
+        ),
+      ),
     );
   }
 }

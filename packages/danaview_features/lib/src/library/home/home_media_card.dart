@@ -85,7 +85,7 @@ class HomeMediaCard extends StatelessWidget {
                   width: 30,
                   height: 30,
                   decoration: const BoxDecoration(color: Color(0x73000000), shape: BoxShape.circle),
-                  child: const Icon(Icons.play_arrow_rounded, size: 18, color: DanaviewColors.textPrimary),
+                  child: const DanaviewIcon(DanaviewIcons.play, size: 18, color: DanaviewColors.textPrimary),
                 ),
               ),
             if (badge case final badge?) PositionedDirectional(top: 6, start: 6, child: _ThumbLabel(badge)),
@@ -171,7 +171,7 @@ class HomeMediaPlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ColoredBox(
         color: DanaviewColors.mediaPlaceholder,
-        child: Center(child: Icon(icon, size: 20, color: DanaviewColors.textSecondary)),
+        child: Center(child: DanaviewIcon(icon, size: 20, color: DanaviewColors.textSecondary)),
       );
 }
 

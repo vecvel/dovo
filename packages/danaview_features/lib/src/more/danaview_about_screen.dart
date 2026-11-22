@@ -40,13 +40,13 @@ class DanaviewAboutScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: DanaviewColors.background,
       body: DanaviewLibraryFrame(
-        topBar: DanaviewLibraryTopBar(title: 'About', onBack: onBack),
+        topBar: DanaviewLibraryTopBar(title: 'About', subtitle: 'Version and support', onBack: onBack),
         body: LayoutBuilder(
           builder: (context, constraints) {
             final insets = DanaviewSpacing.pageInsets(constraints.maxWidth);
             return ListView(
               padding: insets.copyWith(
-                top: DanaviewSpacing.xxl,
+                top: danaviewInnerTopInset,
                 bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl,
               ),
               children: [
@@ -55,19 +55,19 @@ class DanaviewAboutScreen extends ConsumerWidget {
                 DanaviewLibraryGroup(
                   children: [
                     SettingsNavRow(
-                      icon: Icons.privacy_tip_rounded,
+                      icon: DanaviewIcons.privacy,
                       title: 'Privacy Policy',
                       subtitle: 'Everything stays on your device',
                       onTap: onOpenPrivacy,
                     ),
                     SettingsNavRow(
-                      icon: Icons.gavel_rounded,
+                      icon: DanaviewIcons.legal,
                       title: 'Terms of Use',
                       onTap: onOpenTerms,
                     ),
                     if (onOpenLicenses case final open?)
                       SettingsNavRow(
-                        icon: Icons.description_rounded,
+                        icon: DanaviewIcons.licences,
                         title: 'Open-source licences',
                         subtitle: 'Software, fonts and models in Danaview',
                         onTap: open,
@@ -79,13 +79,13 @@ class DanaviewAboutScreen extends ConsumerWidget {
                   DanaviewLibraryGroup(
                     children: [
                       SettingsNavRow(
-                        icon: Icons.mail_rounded,
+                        icon: DanaviewIcons.mail,
                         title: 'Contact support',
                         subtitle: email,
                         subtitleMaxLines: 1,
                         trailing: const Padding(
                           padding: EdgeInsets.all(DanaviewSpacing.sm),
-                          child: Icon(Icons.content_copy_rounded, size: 18, color: DanaviewColors.textMuted),
+                          child: DanaviewIcon(DanaviewIcons.copy, size: 18, color: DanaviewColors.textMuted),
                         ),
                         semanticLabel: 'Contact support, $email. Copy address',
                         onTap: () => _copyEmail(context, email),

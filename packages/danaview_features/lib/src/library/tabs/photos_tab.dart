@@ -263,7 +263,7 @@ class _PhotosTabState extends ConsumerState<PhotosTab> {
                 child: Center(
                   child: DanaviewEmptyState(
                     key: const ValueKey('photos-empty'),
-                    icon: Icons.photo_library_outlined,
+                    icon: DanaviewIcons.photos,
                     title: album is AllPhotosSelection ? 'No photos yet' : 'No photos here',
                     message: album is AllPhotosSelection
                         ? (libraryAvailable && !optIn

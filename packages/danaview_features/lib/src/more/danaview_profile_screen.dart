@@ -162,7 +162,7 @@ class _DanaviewProfileScreenState extends ConsumerState<DanaviewProfileScreen> {
           context,
           "Couldn't save your profile. Please try again.",
           kind: DanaviewToastKind.error,
-          icon: Icons.error_outline_rounded,
+          icon: DanaviewIcons.error,
         );
       }
     } finally {
@@ -179,7 +179,7 @@ class _DanaviewProfileScreenState extends ConsumerState<DanaviewProfileScreen> {
       message: 'Your name, email, phone number and date of birth will be removed from this device.',
       confirmLabel: 'Clear',
       destructive: true,
-      icon: Icons.person_remove_rounded,
+      icon: DanaviewIcons.personRemove,
     );
     if (!confirmed || !mounted) return;
     try {
@@ -194,7 +194,7 @@ class _DanaviewProfileScreenState extends ConsumerState<DanaviewProfileScreen> {
           context,
           "Couldn't clear your profile. Please try again.",
           kind: DanaviewToastKind.error,
-          icon: Icons.error_outline_rounded,
+          icon: DanaviewIcons.error,
         );
       }
     }
@@ -226,15 +226,19 @@ class _DanaviewProfileScreenState extends ConsumerState<DanaviewProfileScreen> {
       child: Scaffold(
         backgroundColor: DanaviewColors.background,
         body: DanaviewLibraryFrame(
-          topBar: DanaviewLibraryTopBar(title: 'Profile', onBack: _leave),
+          topBar: DanaviewLibraryTopBar(
+            title: 'Profile',
+            subtitle: 'Your name and contact, on this device',
+            onBack: _leave,
+          ),
           body: _loadError != null
               ? DanaviewEmptyState(
-                  icon: Icons.error_outline_rounded,
+                  icon: DanaviewIcons.error,
                   iconColor: DanaviewColors.errorLight,
                   title: "Couldn't load your profile",
                   message: 'Nothing was changed. Try loading it again.',
                   actions: [
-                    DanaviewButton.secondary(label: 'Try again', icon: Icons.refresh_rounded, onPressed: _retry),
+                    DanaviewButton.secondary(label: 'Try again', icon: DanaviewIcons.refresh, onPressed: _retry),
                   ],
                 )
               : !_loaded
@@ -255,7 +259,7 @@ class _DanaviewProfileScreenState extends ConsumerState<DanaviewProfileScreen> {
         final cardPadding = EdgeInsets.all(constraints.maxWidth < 360 ? DanaviewSpacing.md : DanaviewSpacing.lg);
         return ListView(
           padding: insets.copyWith(
-            top: DanaviewSpacing.xl,
+            top: danaviewInnerTopInset,
             bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl,
           ),
           children: [
@@ -273,7 +277,7 @@ class _DanaviewProfileScreenState extends ConsumerState<DanaviewProfileScreen> {
                     _Field.name,
                     label: 'Name',
                     hint: 'Your name',
-                    icon: Icons.person_rounded,
+                    icon: DanaviewIcons.profile,
                     keyboardType: TextInputType.name,
                     capitalization: TextCapitalization.words,
                     next: _Field.email,
@@ -283,7 +287,7 @@ class _DanaviewProfileScreenState extends ConsumerState<DanaviewProfileScreen> {
                     _Field.email,
                     label: 'Email',
                     hint: 'name@example.com',
-                    icon: Icons.mail_rounded,
+                    icon: DanaviewIcons.mail,
                     keyboardType: TextInputType.emailAddress,
                     next: _Field.phone,
                   ),
@@ -292,7 +296,7 @@ class _DanaviewProfileScreenState extends ConsumerState<DanaviewProfileScreen> {
                     _Field.phone,
                     label: 'Phone',
                     hint: '+1 555 010 0199',
-                    icon: Icons.phone_rounded,
+                    icon: DanaviewIcons.phone,
                     keyboardType: TextInputType.phone,
                     formatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9+()\-. ]'))],
                   ),
@@ -313,7 +317,7 @@ class _DanaviewProfileScreenState extends ConsumerState<DanaviewProfileScreen> {
                 DanaviewButton.secondary(label: 'Undo changes', onPressed: _dirty && !_saving ? _revert : null),
                 DanaviewButton.primary(
                   label: _saving ? 'Saving…' : 'Save',
-                  icon: Icons.check_rounded,
+                  icon: DanaviewIcons.check,
                   onPressed: _canSave ? _save : null,
                 ),
               ],
@@ -333,7 +337,7 @@ class _DanaviewProfileScreenState extends ConsumerState<DanaviewProfileScreen> {
                   const SizedBox(height: DanaviewSpacing.md),
                   DanaviewButton.destructive(
                     label: 'Clear profile',
-                    icon: Icons.delete_outline_rounded,
+                    icon: DanaviewIcons.delete,
                     size: DanaviewButtonSize.sm,
                     onPressed: _saved.isEmpty && draft.isEmpty ? null : _clear,
                   ),
@@ -454,7 +458,7 @@ class _OnDeviceNote extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const DanaviewIconTile(Icons.lock_rounded, size: 32),
+          const DanaviewIconTile(DanaviewIcons.lock, size: 32),
           const SizedBox(width: DanaviewSpacing.md),
           Expanded(
             child: Padding(
@@ -514,8 +518,8 @@ class _DateOfBirthField extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(
-                Icons.cake_rounded,
+              DanaviewIcon(
+                DanaviewIcons.birthday,
                 size: 18,
                 color: state.focused ? DanaviewColors.primaryLight : DanaviewColors.textMuted,
               ),
@@ -536,10 +540,10 @@ class _DateOfBirthField extends StatelessWidget {
                 ),
               ),
               if (date == null)
-                const Icon(Icons.calendar_month_rounded, size: 18, color: DanaviewColors.textMuted)
+                const DanaviewIcon(DanaviewIcons.calendar, size: 18, color: DanaviewColors.textMuted)
               else
                 DanaviewIconButton(
-                  icon: Icons.cancel_rounded,
+                  icon: DanaviewIcons.clear,
                   size: 30,
                   iconSize: 18,
                   color: DanaviewColors.textMuted,

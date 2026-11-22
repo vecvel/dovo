@@ -22,7 +22,6 @@ import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import 'package:flutter/services.dart' show TextCapitalization;
 import 'package:flutter/widgets.dart';
 // Icons only (rule 31 bans Material chrome widgets, not the icon font).
-import 'package:material_ui/material_ui.dart' show Icons;
 
 import 'signature_image.dart';
 import 'signature_pad.dart';
@@ -280,9 +279,9 @@ class _SignatureCreatePanelState extends State<SignatureCreatePanel> {
   @override
   Widget build(BuildContext context) {
     final modes = [
-      const DanaviewOption(value: SignatureCreateMode.draw, label: 'Draw', icon: Icons.gesture_rounded),
-      const DanaviewOption(value: SignatureCreateMode.type, label: 'Type', icon: Icons.keyboard_rounded),
-      if (widget.pickPhoto != null) const DanaviewOption(value: SignatureCreateMode.import, label: 'Import', icon: Icons.photo_outlined),
+      const DanaviewOption(value: SignatureCreateMode.draw, label: 'Draw', icon: DanaviewIcons.sign),
+      const DanaviewOption(value: SignatureCreateMode.type, label: 'Type', icon: DanaviewIcons.keyboard),
+      if (widget.pickPhoto != null) const DanaviewOption(value: SignatureCreateMode.import, label: 'Import', icon: DanaviewIcons.photo),
     ];
     final message = _message ?? (_full == true ? signatureStoreFullText : null);
     return SingleChildScrollView(
@@ -351,14 +350,14 @@ class _SignatureCreatePanelState extends State<SignatureCreatePanel> {
                 ..._inks(),
                 DanaviewIconButton.toolbar(
                   key: const ValueKey('signature-pad-undo'),
-                  icon: Icons.undo_rounded,
+                  icon: DanaviewIcons.undo,
                   tooltip: 'Undo stroke',
                   semanticLabel: 'Undo stroke',
                   onPressed: _pad.isEmpty || _working ? null : _pad.undo,
                 ),
                 DanaviewIconButton.toolbar(
                   key: const ValueKey('signature-pad-clear'),
-                  icon: Icons.delete_sweep_outlined,
+                  icon: DanaviewIcons.delete,
                   tooltip: 'Clear',
                   semanticLabel: 'Clear drawing',
                   onPressed: _pad.isEmpty || _working ? null : _pad.clear,
@@ -402,7 +401,7 @@ class _SignatureCreatePanelState extends State<SignatureCreatePanel> {
                 child: Semantics(label: 'Imported signature', image: true, child: Image.memory(
                     png,
                     fit: BoxFit.contain,
-                    errorBuilder: (context, _, __) => const Icon(Icons.broken_image_outlined, size: 24, color: Color(0xFF8A8A8E)),
+                    errorBuilder: (context, _, __) => const DanaviewIcon(DanaviewIcons.photoOff, size: 24, color: Color(0xFF8A8A8E)),
                   ),
                 ),
               )
@@ -417,7 +416,7 @@ class _SignatureCreatePanelState extends State<SignatureCreatePanel> {
               child: DanaviewButton.tonal(
                 key: const ValueKey('signature-import-pick'),
                 label: _photo == null ? 'Choose photo' : 'Choose another photo',
-                icon: Icons.photo_library_outlined,
+                icon: DanaviewIcons.photos,
                 semanticLabel: _photo == null ? 'Choose photo' : 'Choose another photo',
                 onPressed: _working ? null : () => unawaited(_pickPhoto()),
               ),
@@ -474,7 +473,7 @@ class _FontChoice extends StatelessWidget {
               child: selected
                   ? const DecoratedBox(
                       decoration: BoxDecoration(color: Color(0xFF1C1C1E), shape: BoxShape.circle),
-                      child: Icon(Icons.check_rounded, size: 18, color: Color(0xFFFFFFFF)),
+                      child: DanaviewIcon(DanaviewIcons.check, size: 18, color: Color(0xFFFFFFFF)),
                     )
                   : null,
             ),
@@ -518,7 +517,7 @@ class SignatureInkSwatch extends StatelessWidget {
             height: 28,
             decoration: DanaviewDepth.circle(color: color, side: const BorderSide(color: Color(0x4DFFFFFF))),
             foregroundDecoration: DanaviewDepth.focusRing(focused: state.focused, circle: true),
-            child: selected ? const Icon(Icons.check_rounded, size: 16, color: Color(0xFFFFFFFF)) : null,
+            child: selected ? const DanaviewIcon(DanaviewIcons.check, size: 16, color: Color(0xFFFFFFFF)) : null,
           ),
         ),
       ),

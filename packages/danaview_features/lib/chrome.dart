@@ -13,5 +13,7 @@ export 'src/library/library_widgets.dart'
         DanaviewLibrarySectionHeader,
         DanaviewLibraryTopBar,
         DanaviewRefreshOnReturn,
+        danaviewInnerTopInset,
         danaviewLibraryInsets;
+export 'src/library/home/leading_space_trim.dart' show LeadingSpaceTrim;
 export 'src/shell/danaview_tab_shell.dart' show DanaviewRootTitleBar;

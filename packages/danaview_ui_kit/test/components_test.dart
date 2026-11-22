@@ -346,7 +346,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 300));
         expectNoErrors(tester);
 
-        await tester.tap(find.byIcon(Icons.cancel_rounded));
+        await tester.tap(find.byIcon(DanaviewIcons.clear));
         await tester.pump();
         expect(controller.text, isEmpty);
         expectNoErrors(tester);

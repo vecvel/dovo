@@ -8,7 +8,6 @@
 // `desktopPhotosControllerProvider`. Danaview kit components only (ARCH §1.4, rule 31).
 
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -58,7 +57,7 @@ class DesktopPhotoSidebar extends StatelessWidget {
             dense: true,
             title: 'All photos',
             subtitle: state.scanning && total == 0 ? 'Scanning…' : desktopPhotoCountLabel(total),
-            leading: const DanaviewIconTile(Icons.photo_library_outlined),
+            leading: const DanaviewIconTile(DanaviewIcons.photos),
             selected: state.selectedRootId == null,
             onTap: () => onSelect(null),
           ),
@@ -77,7 +76,7 @@ class DesktopPhotoSidebar extends StatelessWidget {
               ),
             )
           else
-            for (final r in volumes) _tile(r, const DanaviewIconTile(Icons.sd_storage_outlined)),
+            for (final r in volumes) _tile(r, const DanaviewIconTile(DanaviewIcons.storage)),
           if (custom.isNotEmpty) ...[
             const DanaviewSectionHeader('Added folders'),
             for (final r in custom) _tile(r, const DanaviewIconTile.glyph(DanaviewGlyphKind.folderOpen), removable: true),
@@ -110,7 +109,7 @@ class DesktopPhotoSidebar extends StatelessWidget {
       trailing: removable && remove != null
           ? DanaviewIconButton(
               key: ValueKey('desktop-remove-${status.root.id}'),
-              icon: Icons.close_rounded,
+              icon: DanaviewIcons.close,
               size: DanaviewSpacing.minTapTarget,
               tooltip: 'Remove ${status.root.label}',
               semanticLabel: 'Remove ${status.root.label}',

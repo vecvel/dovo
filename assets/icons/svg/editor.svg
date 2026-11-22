@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" overflow="visible">
+  <defs><mask id="editor-cut1" maskUnits="userSpaceOnUse" x="-2" y="-2" width="28" height="28"><rect x="-2" y="-2" width="28" height="28" fill="#fff" stroke="none"/><path d="M22.03 12.97L14.53 20.47" stroke="#000" stroke-width="6.2"/></mask></defs>
+  <g mask="url(#editor-cut1)"><path d="M13.5 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4.5M13.5 3 18.5 8v2.5"/><path d="M13.5 3v4a1 1 0 0 0 1 1h4z" fill="currentColor" fill-rule="evenodd" stroke="none"/></g>
+  <path d="M21.32 10.99L24.01 13.68L17.22 20.47L14.53 17.78z" fill="currentColor" fill-rule="evenodd" stroke="none"/>
+  <path d="M14.25 18.07L16.93 20.75L13.4 21.6z" fill="currentColor" fill-rule="evenodd" stroke="none"/>
+  <path d="M22.45 9.86L25.14 12.55L24.43 13.26L21.74 10.57z" fill="currentColor" fill-rule="evenodd" stroke="none"/>
+</svg>

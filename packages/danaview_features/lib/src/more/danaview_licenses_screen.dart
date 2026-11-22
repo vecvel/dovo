@@ -18,6 +18,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
+import '../library/home/leading_space_trim.dart';
 import '../library/library_widgets.dart';
 
 /// A licence notice the app shows by itself, for code or data that does not come with a Dart
@@ -382,7 +383,8 @@ class _DanaviewLicensesScreenState extends State<DanaviewLicensesScreen> {
   @override
   Widget build(BuildContext context) {
     final items = <Widget Function()>[
-      () => const _Intro(),
+      // Its capitals, not its line box, sit danaviewInnerTopInset under the bar.
+      () => const LeadingSpaceTrim.toFirstText(child: _Intro()),
       () => const DanaviewLibrarySectionHeader('Included in Danaview', topSpacing: DanaviewSpacing.xl),
       for (final item in _bundled) () => _row('bundled:${item.name}', item),
       () => const DanaviewLibrarySectionHeader('Fonts and Flutter packages'),
@@ -402,13 +404,17 @@ class _DanaviewLicensesScreenState extends State<DanaviewLicensesScreen> {
     return Scaffold(
       backgroundColor: DanaviewColors.background,
       body: DanaviewLibraryFrame(
-        topBar: DanaviewLibraryTopBar(title: 'Open-source licences', onBack: widget.onBack),
+        topBar: DanaviewLibraryTopBar(
+          title: 'Open-source licences',
+          subtitle: 'Open-source software we use',
+          onBack: widget.onBack,
+        ),
         body: LayoutBuilder(
           builder: (context, constraints) {
             final insets = DanaviewSpacing.pageInsets(constraints.maxWidth);
             return ListView.builder(
               padding: insets.copyWith(
-                top: DanaviewSpacing.lg,
+                top: danaviewInnerTopInset,
                 bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl,
               ),
               itemCount: items.length,
@@ -467,8 +473,8 @@ class _LicenseRow extends StatelessWidget {
               subtitleMaxLines: 3,
               trailing: Padding(
                 padding: const EdgeInsets.all(DanaviewSpacing.sm),
-                child: Icon(
-                  open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                child: DanaviewIcon(
+                  open ? DanaviewIcons.chevronUp : DanaviewIcons.chevronDown,
                   size: 22,
                   color: DanaviewColors.textMuted,
                 ),

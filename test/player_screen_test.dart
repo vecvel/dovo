@@ -209,7 +209,7 @@ Future<void> _openSettingsCategories(WidgetTester tester, _Surface surface) asyn
     await tester.tap(tile);
     await _settle(tester, frames: 4);
     _expectWithin(tester, find.byType(DanaviewSettingsPanel), _safeRect(surface));
-    await tester.tap(_inPanel(DanaviewSettingsPanel, find.byIcon(Icons.arrow_back_ios_new_rounded)));
+    await tester.tap(_inPanel(DanaviewSettingsPanel, find.byIcon(DanaviewIcons.back)));
     await _settle(tester, frames: 4);
   }
 }
@@ -221,7 +221,7 @@ Future<void> _runFullFlow(WidgetTester tester, _Surface surface, double textScal
   expect(find.text('No Media Loaded'), findsOneWidget);
   expect(find.text('Open file'), findsOneWidget);
   // The same icon as Home's Open file action; the open-folder glyph is kept for folders.
-  expect(find.widgetWithIcon(DanaviewButton, Icons.video_file_rounded), findsOneWidget);
+  expect(find.widgetWithIcon(DanaviewButton, DanaviewIcons.video), findsOneWidget);
   expect(find.byType(DanaviewSeekBar), findsNothing);
 
   final container = _container(tester);
@@ -234,15 +234,15 @@ Future<void> _runFullFlow(WidgetTester tester, _Surface surface, double textScal
   await _settle(tester);
   expect(find.text('No Media Loaded'), findsNothing);
   expect(find.byType(DanaviewSeekBar), findsOneWidget);
-  expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
+  expect(find.byIcon(DanaviewIcons.pause), findsOneWidget);
   if (touch) expect(find.text('1. $_longTitle'), findsOneWidget);
 
   engine.emitMockSnapshot(_stressSnapshot());
   await _settle(tester);
   expect(find.byType(DanaviewControlsOverlay), findsOneWidget);
-  expect(find.byIcon(Icons.play_arrow_rounded), findsWidgets);
+  expect(find.byIcon(DanaviewIcons.play), findsWidgets);
 
-  final more = find.byIcon(Icons.more_horiz_rounded);
+  final more = find.byIcon(DanaviewIcons.more);
   if (more.evaluate().isNotEmpty) {
     await tester.tap(more);
     await _settle(tester);
@@ -256,7 +256,7 @@ Future<void> _runFullFlow(WidgetTester tester, _Surface surface, double textScal
     expect(find.byType(DanaviewVolumeSlider), findsOneWidget);
   }
 
-  final settingsButton = find.byIcon(Icons.settings_rounded);
+  final settingsButton = find.byIcon(DanaviewIcons.settings);
   if (settingsButton.evaluate().isNotEmpty) {
     await tester.tap(settingsButton);
   } else {
@@ -272,7 +272,7 @@ Future<void> _runFullFlow(WidgetTester tester, _Surface surface, double textScal
   await _settle(tester);
   expect(find.byType(DanaviewSettingsPanel), findsNothing);
 
-  final queueButton = find.byIcon(Icons.playlist_play_rounded);
+  final queueButton = find.byIcon(DanaviewIcons.queue);
   if (queueButton.evaluate().isNotEmpty) {
     await tester.tap(queueButton);
   } else {
@@ -288,29 +288,29 @@ Future<void> _runFullFlow(WidgetTester tester, _Surface surface, double textScal
   await tester.tap(_inPanel(DanaviewQueueSheet, find.tooltip('Close')));
   await _settle(tester);
 
-  await tester.tap(find.byIcon(Icons.info_outline_rounded));
+  await tester.tap(find.byIcon(DanaviewIcons.info));
   await _settle(tester);
   expect(find.text('Stats for Nerds'), findsOneWidget);
   _expectWithin(tester, find.byType(DanaviewSurface).last, _safeRect(surface));
-  await tester.tap(_inPanel(DanaviewDiagnosticsOverlay, find.byIcon(Icons.close_rounded)));
+  await tester.tap(_inPanel(DanaviewDiagnosticsOverlay, find.byIcon(DanaviewIcons.close)));
   await _settle(tester);
   expect(find.text('Stats for Nerds'), findsNothing);
 
-  await tester.tap(find.byIcon(Icons.lock_open_rounded));
+  await tester.tap(find.byIcon(DanaviewIcons.unlock));
   await _settle(tester);
-  expect(find.byIcon(Icons.lock_rounded), findsOneWidget);
+  expect(find.byIcon(DanaviewIcons.lock), findsOneWidget);
   expect(find.byType(DanaviewSeekBar), findsNothing);
   expect(find.descendant(of: find.byType(DanaviewControlsOverlay), matching: find.byType(Text)), findsNothing);
   expect(find.bySemanticsLabel('Unlock controls'), findsOneWidget);
-  _expectWithin(tester, find.byIcon(Icons.lock_rounded), _safeRect(surface));
-  await tester.tap(find.byIcon(Icons.lock_rounded));
+  _expectWithin(tester, find.byIcon(DanaviewIcons.lock), _safeRect(surface));
+  await tester.tap(find.byIcon(DanaviewIcons.lock));
   await _settle(tester);
   expect(find.byType(DanaviewSeekBar), findsOneWidget);
 
   playerCtrl.play();
   await _settle(tester, frames: 2);
   expect(container.read(playerControllerProvider).isPlaying, isTrue);
-  await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
+  await tester.tap(find.byIcon(DanaviewIcons.back));
   await _settle(tester, frames: 2);
   expect(harness.backCalls, hasLength(1));
   expect(container.read(playerControllerProvider).status, PlaybackStatus.paused);
@@ -344,10 +344,10 @@ void main() {
       _container(tester).read(queueControllerProvider.notifier).playFrom(_queueItems(3));
       await _settle(tester);
       expect(find.byType(DanaviewVolumeSlider), findsOneWidget);
-      expect(find.byIcon(Icons.fullscreen_rounded), findsOneWidget);
-      expect(find.byIcon(Icons.more_horiz_rounded), findsNothing);
-      expect(find.byIcon(Icons.skip_next_rounded), findsOneWidget);
-      expect(find.byIcon(Icons.screen_rotation_rounded), findsNothing);
+      expect(find.byIcon(DanaviewIcons.fullscreen), findsOneWidget);
+      expect(find.byIcon(DanaviewIcons.more), findsNothing);
+      expect(find.byIcon(DanaviewIcons.skipNext), findsOneWidget);
+      expect(find.byIcon(DanaviewIcons.orientation), findsNothing);
       await harness.engine.dispose();
     } finally {
       debugDefaultTargetPlatformOverride = null;
@@ -359,7 +359,7 @@ void main() {
     final container = _container(tester);
     harness.engine.open(MediaSource.file('/videos/a.mkv', title: 'a.mkv'));
     await _settle(tester);
-    await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+    await tester.tap(find.byIcon(DanaviewIcons.more));
     await _settle(tester);
     await _tapVisible(tester, find.text('Queue'));
     await _settle(tester);
@@ -412,7 +412,7 @@ void main() {
     expect(find.text(notice), findsOneWidget);
     expect(find.text(failure), findsNothing);
     final toast = find.ancestor(of: find.text(notice), matching: find.byType(DanaviewSurface)).first;
-    expect(find.descendant(of: toast, matching: find.byIcon(Icons.info_rounded)), findsOneWidget);
+    expect(find.descendant(of: toast, matching: find.byIcon(DanaviewIcons.info)), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
     await _settle(tester);
 
@@ -541,7 +541,7 @@ void main() {
     final harness = await _pumpPlayer(tester, _touchSurfaces[3], 1.0);
     harness.engine.open(MediaSource.file('/videos/a.mkv', title: 'a.mkv'));
     await _settle(tester);
-    final lockedIcon = find.byIcon(Icons.lock_rounded);
+    final lockedIcon = find.byIcon(DanaviewIcons.lock);
 
     await tester.tap(find.tooltip('Lock controls'));
     await tester.pump();
@@ -572,7 +572,7 @@ void main() {
     // Let the auto-hide start, then lock while the controls are fading out.
     await tester.pump(const Duration(seconds: 3));
     await tester.pump(const Duration(milliseconds: 100));
-    final lockButton = find.widgetWithIcon(DanaviewIconButton, Icons.lock_open_rounded);
+    final lockButton = find.widgetWithIcon(DanaviewIconButton, DanaviewIcons.unlock);
     expect(_effectiveOpacity(tester, lockButton), inExclusiveRange(0.0, 1.0));
     tester.widget<DanaviewIconButton>(lockButton).onPressed!();
     await tester.pump();
@@ -792,7 +792,7 @@ void main() {
         expect(_worstContrast(tester, color, rect), greaterThanOrEqualTo(4.5), reason: '${element.widget}');
         checked++;
       }
-      for (final element in find.descendant(of: overlay, matching: find.byType(Icon)).evaluate()) {
+      for (final element in find.descendant(of: overlay, matching: find.byWidgetPredicate((w) => w is Icon)).evaluate()) {
         final rect = tester.getRect(find.byWidget(element.widget));
         if (!inBars(rect)) continue;
         final color = (element.widget as Icon).color ?? DanaviewColors.textPrimary;
@@ -819,7 +819,7 @@ void main() {
       await _settle(tester);
       expect(find.descendant(of: titleBar, matching: find.byType(Text)), findsNothing);
       expect(find.descendant(of: titleBar, matching: find.byIcon(Icons.push_pin_outlined)), findsNothing);
-      expect(find.byIcon(Icons.lock_rounded), findsOneWidget);
+      expect(find.byIcon(DanaviewIcons.lock), findsOneWidget);
       await harness.engine.dispose();
     } finally {
       debugDefaultTargetPlatformOverride = null;
