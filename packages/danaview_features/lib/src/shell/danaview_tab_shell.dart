@@ -166,6 +166,10 @@ class DanaviewRootTitleBar extends StatelessWidget {
                     onPressed: back,
                   ),
                   const SizedBox(width: DanaviewSpacing.xs),
+                ] else ...[
+                  // Tab roots carry the Danaview logo tile like the Library header (owner 2026-11-22).
+                  DanaviewLogo(key: const ValueKey('root-title-logo'), size: constraints.maxWidth < 600 ? 28 : 32),
+                  const SizedBox(width: DanaviewSpacing.sm),
                 ],
                 Expanded(
                   child: Semantics(

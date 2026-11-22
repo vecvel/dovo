@@ -22,12 +22,16 @@ import '../../library_test_utils.dart';
 import '../filters/filters_support.dart';
 import 'home_shell_support.dart';
 
-/// The top of a section header's content (below its own padding).
+/// The top of a section header's title line: the visible start of a Home section (the header row
+/// is as tall as its 44 pt action and centres the title, so the title, not the row, is what lines
+/// up with the other tabs' first content).
 double _headerContentTop(WidgetTester tester, String title) {
-  final finder = find.byWidgetPredicate((w) => w is DanaviewSectionHeader && w.title == title);
+  final finder = find.descendant(
+    of: find.byWidgetPredicate((w) => w is DanaviewSectionHeader && w.title == title),
+    matching: find.text(title),
+  );
   expect(finder, findsOneWidget, reason: title);
-  final header = tester.widget<DanaviewSectionHeader>(finder);
-  return tester.getTopLeft(finder).dy + header.padding.resolve(TextDirection.ltr).top;
+  return tester.getTopLeft(finder).dy;
 }
 
 /// The full-width 1 pt line right under the tab strip (owner request 2026-11-22).
