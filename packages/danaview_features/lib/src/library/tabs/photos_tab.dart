@@ -15,6 +15,7 @@
 // out row by row. The date-group header of the photos at the top stays pinned over the grid
 // (sticky month headers) until the next group's header pushes it away.
 
+import '../home/home_tab_host.dart' show homeTabTopInset;
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -268,7 +269,7 @@ class _PhotosTabState extends ConsumerState<PhotosTab> {
     final longPress = widget.onLongPressPhoto;
 
     final toolbar = Padding(
-      padding: const EdgeInsets.only(top: DanaviewSpacing.xs, right: DanaviewSpacing.xs),
+      padding: const EdgeInsets.only(top: homeTabTopInset, right: DanaviewSpacing.xs),
       child: Row(children: [
         Expanded(child: PhotoAlbumChips(onSelect: _selectAlbum)),
         PhotoDensityButtons(density: density, onChanged: (level) => _changeDensity(level - density)),

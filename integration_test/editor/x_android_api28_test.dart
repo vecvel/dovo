@@ -55,8 +55,8 @@ void main() {
       return;
     }
     expect(verdict, const EditorUnsupported('android_too_old'), reason: 'SDK $sdk is below API $_minSdk');
-    expect(find.bySemanticsLabel('Open video editor'), findsOneWidget);
-    await E2eApp.tap(tester, find.bySemanticsLabel('Open video editor'), what: 'Home edit button');
+    expect(E2eApp.homeEditButton, findsOneWidget);
+    await E2eApp.tap(tester, E2eApp.homeEditButton, what: 'Home edit button');
     await E2eApp.waitKey(tester, 'projects-unsupported');
     expect(find.textContaining('Android'), findsWidgets, reason: 'the android_too_old copy names the Android version');
     await E2eApp.screenshot(tester, 'api28_projects');

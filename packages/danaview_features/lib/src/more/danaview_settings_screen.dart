@@ -1,6 +1,7 @@
 // EXTENDED: INT-101 (settings section slots: privacy, library storage, search index; BUILD_PLAN §5)
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_data/danaview_data.dart';
 import 'package:danaview_domain/danaview_domain.dart';
@@ -18,6 +19,9 @@ export 'settings_sections/settings_sections.dart';
 
 /// Settings hub: the profile card, built-in tools, playback preferences (touch screens only) and
 /// the about pages. Each row is named like the page it opens.
+///
+/// Opened from the phone's More page ([fromMorePage]), it shows only settings: the tools and the
+/// about pages are rows of the More page there. [initialSection] scrolls to a 1.2.0 section.
 class DanaviewSettingsScreen extends StatelessWidget {
   const DanaviewSettingsScreen({
     super.key,
@@ -25,6 +29,8 @@ class DanaviewSettingsScreen extends StatelessWidget {
     required this.onNavigate,
     this.onOpenEditorSettings,
     this.sections = const SettingsSections(),
+    this.fromMorePage = false,
+    this.initialSection,
   });
 
   final VoidCallback onBack;
@@ -39,6 +45,15 @@ class DanaviewSettingsScreen extends StatelessWidget {
   /// by the app root (INT-103). Each set builder adds its section after the Tools group; the
   /// default (none) is the 1.1 screen.
   final SettingsSections sections;
+
+  /// Opened from the phone's More page: Speed test, Stream check, Media info, Storage and the
+  /// About group are left out (the More page lists them). The top bar's Settings button on tablets
+  /// and desktops opens the full screen.
+  final bool fromMorePage;
+
+  /// The section shown at the top on open (the More page's Privacy and Saved signatures rows), or
+  /// null for the top of the screen.
+  final SettingsSectionSlot? initialSection;
 
   @override
   Widget build(BuildContext context) {
@@ -59,36 +74,39 @@ class DanaviewSettingsScreen extends StatelessWidget {
                 const DanaviewLibrarySectionHeader('Tools', topSpacing: DanaviewSpacing.xl),
                 DanaviewLibraryGroup(
                   children: [
-                    _row(
-                      SettingsDestination.speedTest,
-                      'Speed test',
-                      'Internet download, upload and ping',
-                      Icons.speed_rounded,
-                    ),
-                    _row(
-                      SettingsDestination.streamCheck,
-                      'Stream check',
-                      'Test a video link before you play it',
-                      Icons.network_check_rounded,
-                    ),
-                    _row(
-                      SettingsDestination.mediaInfo,
-                      'Media info',
-                      'Format, size and details of a video file',
-                      Icons.movie_filter_rounded,
-                    ),
+                    if (!fromMorePage) ...[
+                      _row(
+                        SettingsDestination.speedTest,
+                        'Speed test',
+                        'Internet download, upload and ping',
+                        Icons.speed_rounded,
+                      ),
+                      _row(
+                        SettingsDestination.streamCheck,
+                        'Stream check',
+                        'Test a video link before you play it',
+                        Icons.network_check_rounded,
+                      ),
+                      _row(
+                        SettingsDestination.mediaInfo,
+                        'Media info',
+                        'Format, size and details of a video file',
+                        Icons.movie_filter_rounded,
+                      ),
+                    ],
                     _row(
                       SettingsDestination.dataUsage,
                       'Data usage',
                       'Estimate data used by streaming',
                       Icons.data_usage_rounded,
                     ),
-                    _row(
-                      SettingsDestination.storage,
-                      'Storage & history',
-                      'History, resume points and saved data',
-                      Icons.storage_rounded,
-                    ),
+                    if (!fromMorePage)
+                      _row(
+                        SettingsDestination.storage,
+                        'Storage & history',
+                        'History, resume points and saved data',
+                        Icons.storage_rounded,
+                      ),
                     if (onOpenEditorSettings case final openEditorSettings?)
                       SettingsNavRow(
                         key: const ValueKey('settings-video-editor'),
@@ -100,35 +118,41 @@ class DanaviewSettingsScreen extends StatelessWidget {
                   ],
                 ),
                 for (final (slot, build) in sections.ordered)
-                  KeyedSubtree(key: ValueKey('settings-section-${slot.name}'), child: Builder(builder: build)),
+                  KeyedSubtree(
+                    key: ValueKey('settings-section-${slot.name}'),
+                    child:
+                        slot == initialSection ? _ShowOnOpen(child: Builder(builder: build)) : Builder(builder: build),
+                  ),
                 // Desktops have no double-tap: a double-click there toggles fullscreen.
                 if (context.isTouchPlatform) ...[
                   const DanaviewLibrarySectionHeader('Playback'),
                   const _DoubleTapSeekSetting(),
                 ],
-                const DanaviewLibrarySectionHeader('About'),
-                DanaviewLibraryGroup(
-                  children: [
-                    SettingsNavRow(
-                      leading: const DanaviewLogo(size: 40, semanticLabel: null),
-                      title: 'About Danaview',
-                      subtitle: 'Version $danaviewAppVersion',
-                      onTap: () => onNavigate(SettingsDestination.about),
-                    ),
-                    _row(
-                      SettingsDestination.privacy,
-                      'Privacy Policy',
-                      null,
-                      Icons.privacy_tip_rounded,
-                    ),
-                    _row(
-                      SettingsDestination.terms,
-                      'Terms of Use',
-                      null,
-                      Icons.gavel_rounded,
-                    ),
-                  ],
-                ),
+                if (!fromMorePage) ...[
+                  const DanaviewLibrarySectionHeader('About'),
+                  DanaviewLibraryGroup(
+                    children: [
+                      SettingsNavRow(
+                        leading: const DanaviewLogo(size: 40, semanticLabel: null),
+                        title: 'About Danaview',
+                        subtitle: 'Version $danaviewAppVersion',
+                        onTap: () => onNavigate(SettingsDestination.about),
+                      ),
+                      _row(
+                        SettingsDestination.privacy,
+                        'Privacy Policy',
+                        null,
+                        Icons.privacy_tip_rounded,
+                      ),
+                      _row(
+                        SettingsDestination.terms,
+                        'Terms of Use',
+                        null,
+                        Icons.gavel_rounded,
+                      ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: DanaviewSpacing.xl),
                 const Text(
                   'Danaview $danaviewAppVersion ($danaviewBuildNumber)',
@@ -151,6 +175,42 @@ class DanaviewSettingsScreen extends StatelessWidget {
       onTap: () => onNavigate(destination),
     );
   }
+}
+
+/// Scrolls its child to the top of the screen after the first frame, and again over the next few
+/// frames while sections finish loading (their height can still change), unless the user drags
+/// the list first.
+class _ShowOnOpen extends StatefulWidget {
+  const _ShowOnOpen({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_ShowOnOpen> createState() => _ShowOnOpenState();
+}
+
+class _ShowOnOpenState extends State<_ShowOnOpen> {
+  static const int _frames = 10;
+  int _left = _frames;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback(_show);
+  }
+
+  void _show(Duration _) {
+    if (!mounted || _left <= 0) return;
+    // The user is dragging the list: leave it where they put it.
+    if (Scrollable.maybeOf(context)?.position.userScrollDirection != ScrollDirection.idle) return;
+    _left--;
+    Scrollable.ensureVisible(context);
+    WidgetsBinding.instance.addPostFrameCallback(_show);
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 class _ProfileCard extends ConsumerWidget {

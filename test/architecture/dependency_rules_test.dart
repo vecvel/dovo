@@ -931,6 +931,7 @@ final v12DependencyRules = <DependencyRule>[
     (repo, pkg, report) {
       const allowed = {
         'flutter',
+        'material_ui', // Flutter 3.50's home of the Material widgets (was package:flutter/material.dart)
         'danaview_ui_kit',
         'danaview_library',
         'danaview_pdf',

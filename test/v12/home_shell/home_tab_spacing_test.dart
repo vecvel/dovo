@@ -1,0 +1,102 @@
+// The four Home tabs start their first content the same distance below the tab strip (owner
+// request 2026-11-22): exactly homeTabTopInset (DanaviewSpacing.lg) below the strip's bottom edge
+// and hairline on Home (the Folders section), Videos (All videos), Photos (the album chips) and
+// Documents (the type chips); the Folders "See all" screen keeps the same distance below its top
+// bar.
+
+// The root package reaches danaview_library through danaview_features.
+// ignore_for_file: depend_on_referenced_packages
+
+import 'package:danaview_features/danaview_features.dart';
+import 'package:danaview_features/src/library/files/library_store_providers.dart';
+import 'package:danaview_features/src/library/home/home_tab_host.dart' show homeTabTopInset;
+import 'package:danaview_features/src/library/photos/photos_tab_widgets.dart' show PhotoAlbumChips;
+import 'package:danaview_features/src/library/tabs/documents_tab.dart';
+import 'package:danaview_features/src/library/tabs/photos_tab.dart';
+import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../library_test_utils.dart';
+import '../filters/filters_support.dart';
+import 'home_shell_support.dart';
+
+/// The top of a section header's content (below its own padding).
+double _headerContentTop(WidgetTester tester, String title) {
+  final finder = find.byWidgetPredicate((w) => w is DanaviewSectionHeader && w.title == title);
+  expect(finder, findsOneWidget, reason: title);
+  final header = tester.widget<DanaviewSectionHeader>(finder);
+  return tester.getTopLeft(finder).dy + header.padding.resolve(TextDirection.ltr).top;
+}
+
+void main() {
+  for (final surface in const [
+    TestSurface(Size(402, 874), 1.0, padding: EdgeInsets.only(top: 47, bottom: 34)),
+    TestSurface(Size(375, 667), 1.35, padding: EdgeInsets.only(top: 20)),
+  ]) {
+    testWidgets('every tab starts its first content homeTabTopInset below the strip at $surface', (tester) async {
+      useFilesHome(true);
+      useSurface(tester, surface);
+      final env = await LibraryTestEnv.create();
+      await env.library.addFolder('/Volumes/Media/Movies');
+      final lib = await FixtureLibrary.open(tester);
+      await lib.seedFixture(tester);
+      await tester.pumpWidget(libraryTestApp(
+        env,
+        DanaviewHomeScreen(
+          onOpenPlayer: () {},
+          onOpenFolder: (_) {},
+          onOpenPlaylist: (_) {},
+          onOpenSettings: () {},
+          tabSlots: HomeTabSlots(
+            photos: (_) => const PhotosTab(),
+            documents: (_) => const DocumentsTab(),
+            showDocuments: true,
+          ),
+        ),
+        textScale: surface.textScale,
+        overrides: [libraryStoreProvider.overrideWithValue(lib.store)],
+      ));
+      await pumpFrames(tester);
+      expect(tester.takeException(), isNull);
+
+      final strip = tester.getRect(find.byKey(const ValueKey('home-tab-strip')));
+      // The strip is the top bar's last row: the page starts at its bottom edge (the hairline).
+      expect(tester.getTopLeft(find.byKey(homeTabPageKey(HomeTab.home))).dy, strip.bottom);
+
+      final offsets = <HomeTab, double>{};
+      Future<void> show(HomeTab tab) async {
+        await tester.ensureVisible(find.byKey(homeTabKey(tab)));
+        await tester.pump();
+        await tester.tap(find.byKey(homeTabKey(tab)));
+        await pumpFrames(tester);
+        expect(tester.takeException(), isNull);
+      }
+
+      offsets[HomeTab.home] = _headerContentTop(tester, 'Folders') - strip.bottom;
+      await show(HomeTab.videos);
+      offsets[HomeTab.videos] = _headerContentTop(tester, 'All videos') - strip.bottom;
+      await show(HomeTab.photos);
+      offsets[HomeTab.photos] = tester.getTopLeft(find.byType(PhotoAlbumChips)).dy - strip.bottom;
+      await show(HomeTab.documents);
+      offsets[HomeTab.documents] =
+          tester.getTopLeft(find.byKey(const ValueKey('documents-sub-filters'))).dy - strip.bottom;
+
+      for (final MapEntry(key: tab, value: offset) in offsets.entries) {
+        expect(offset, closeTo(homeTabTopInset, 0.01), reason: '$tab: $offsets');
+      }
+      expect(homeTabTopInset, DanaviewSpacing.lg);
+
+      // The Folders "See all" screen: the same distance below its top bar.
+      await show(HomeTab.home);
+      await tester.tap(find.byKey(const ValueKey('home-folders-see-all')));
+      await pumpFrames(tester, count: 8);
+      final bar = tester.getRect(find.byKey(const ValueKey('home-screen-top-bar-folders')));
+      final barBottom = bar.bottom.ceilToDouble();
+      expect(_headerContentTop(tester, 'Folders') - barBottom, closeTo(homeTabTopInset, 0.01));
+
+      await lib.close(tester);
+      await env.dispose();
+    });
+  }
+}

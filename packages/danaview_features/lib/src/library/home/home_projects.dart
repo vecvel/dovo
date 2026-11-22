@@ -20,6 +20,7 @@ import '../library_widgets.dart';
 import 'home_callbacks.dart';
 import 'home_grid.dart';
 import 'home_media_card.dart';
+import 'home_tab_host.dart' show homeTabTopInset;
 import 'home_tabs.dart';
 
 /// One editor project as the Home shows it.
@@ -217,7 +218,7 @@ class HomeProjectsTab extends ConsumerWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final insets = danaviewLibraryInsets(constraints.maxWidth);
-        final padding = insets.copyWith(top: DanaviewSpacing.lg, bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl);
+        final padding = insets.copyWith(top: homeTabTopInset, bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl);
         final width = constraints.maxWidth - padding.horizontal;
         return CustomScrollView(
           key: const PageStorageKey('home-projects-tab'),

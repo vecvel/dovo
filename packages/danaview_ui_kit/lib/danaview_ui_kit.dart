@@ -26,6 +26,7 @@ export 'src/components/danaview_spinner.dart';
 export 'src/components/danaview_step_indicator.dart';
 export 'src/components/danaview_surface.dart';
 export 'src/components/danaview_switch.dart';
+export 'src/components/danaview_tab_glyph.dart';
 export 'src/components/danaview_text_field.dart';
 export 'src/components/danaview_toast.dart';
 export 'src/components/danaview_volume_slider.dart';

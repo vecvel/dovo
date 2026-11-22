@@ -16,6 +16,7 @@ export 'src/more/app_info.dart';
 export 'src/more/settings_destination.dart';
 export 'src/more/danaview_about_screen.dart';
 export 'src/more/danaview_legal_screen.dart';
+export 'src/more/danaview_more_screen.dart';
 export 'src/more/danaview_profile_screen.dart';
 export 'src/more/danaview_settings_screen.dart';
 export 'src/player/danaview_controls_overlay.dart';
