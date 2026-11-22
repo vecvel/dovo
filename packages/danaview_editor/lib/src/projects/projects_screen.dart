@@ -168,13 +168,13 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                       title: ProjectsStrings.tabTitle,
                       onBack: widget.onBack,
                     )
-                  : _ProjectsTopBar(
+                  : DanaviewLibraryTopBar(
+                      key: const ValueKey('projects-top-bar'),
                       title: ProjectsStrings.title,
                       subtitle: unsupported == null && state.projects.hasValue && state.count > 0
                           ? ProjectsStrings.count(state.count)
-                          : null,
+                          : ProjectsStrings.subtitle,
                       onBack: widget.onBack,
-                      actions: const [],
                     ),
               body: unsupported != null ? _UnsupportedState(reason: unsupported.reason, onBack: widget.onBack) : _body(state),
             ),
@@ -205,7 +205,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
       data: (_) => state.count == 0 && state.recoverable.isEmpty
           ? LayoutBuilder(
               builder: (context, constraints) => ListView(
-                padding: projectsInsets(constraints.maxWidth).copyWith(top: DanaviewSpacing.lg),
+                padding: projectsInsets(constraints.maxWidth).copyWith(top: danaviewInnerTopInset),
                 children: [
                   if (_newCard case final card?) card,
                   const DanaviewEmptyState(
@@ -248,7 +248,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
           slivers: [
             if (_newCard case final card?)
               SliverPadding(
-                padding: insets.copyWith(top: DanaviewSpacing.lg),
+                padding: insets.copyWith(top: danaviewInnerTopInset),
                 sliver: SliverToBoxAdapter(child: card),
               ),
             if (state.recoverable.isNotEmpty)
@@ -317,56 +317,6 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
               child: SizedBox(height: bottomSafe + DanaviewSpacing.xl + (state.pendingDelete.isNotEmpty ? 76 : 0)),
             ),
           ],
-        );
-      },
-    );
-  }
-}
-
-/// The library top bar (back, title with the project count, actions) aligned with the full-width Projects content.
-class _ProjectsTopBar extends StatelessWidget {
-  const _ProjectsTopBar({required this.title, required this.subtitle, required this.onBack, required this.actions});
-
-  final String title;
-  final String? subtitle;
-  final VoidCallback? onBack;
-  final List<Widget> actions;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final insets = projectsInsets(constraints.maxWidth);
-        final sub = subtitle;
-        final back = onBack;
-        return Padding(
-          padding: EdgeInsets.fromLTRB(math.max(4.0, insets.left - 12), 6, math.max(4.0, insets.right - 8), 6),
-          child: Row(
-            children: [
-              if (back != null) ...[
-                DanaviewIconButton(icon: Icons.arrow_back_ios_new_rounded, iconSize: 18, tooltip: ProjectsStrings.back, onPressed: back),
-                const SizedBox(width: DanaviewSpacing.xs),
-              ] else
-                SizedBox(width: math.max(0.0, insets.left - math.max(4.0, insets.left - 12))),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Semantics(
-                      header: true,
-                      child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: DanaviewTextStyles.title),
-                    ),
-                    if (sub != null) Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: DanaviewTextStyles.caption),
-                  ],
-                ),
-              ),
-              if (actions.isNotEmpty) ...[
-                const SizedBox(width: DanaviewSpacing.xs),
-                ...actions,
-              ],
-            ],
-          ),
         );
       },
     );

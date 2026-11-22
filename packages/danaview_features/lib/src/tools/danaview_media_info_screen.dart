@@ -110,6 +110,7 @@ class _DanaviewMediaInfoScreenState extends ConsumerState<DanaviewMediaInfoScree
     final error = _error;
     return MediaToolPage(
       title: 'Media info',
+      subtitle: 'Inspect a video or audio file',
       onBack: widget.onBack,
       children: [
         _sources(current != null && !current.isRemote ? current : null, busy: loadingName != null),

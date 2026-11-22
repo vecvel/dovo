@@ -40,13 +40,13 @@ class DanaviewAboutScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: DanaviewColors.background,
       body: DanaviewLibraryFrame(
-        topBar: DanaviewLibraryTopBar(title: 'About', onBack: onBack),
+        topBar: DanaviewLibraryTopBar(title: 'About', subtitle: 'Version and support', onBack: onBack),
         body: LayoutBuilder(
           builder: (context, constraints) {
             final insets = DanaviewSpacing.pageInsets(constraints.maxWidth);
             return ListView(
               padding: insets.copyWith(
-                top: DanaviewSpacing.xxl,
+                top: danaviewInnerTopInset,
                 bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl,
               ),
               children: [

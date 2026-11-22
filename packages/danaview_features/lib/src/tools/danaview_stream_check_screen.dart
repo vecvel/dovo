@@ -6,6 +6,7 @@ import 'package:danaview_domain/danaview_domain.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import '../controllers/providers.dart';
+import '../library/home/leading_space_trim.dart';
 import '../library/library_widgets.dart';
 import 'media_tool_format.dart' show formatDataSize;
 import 'media_tool_widgets.dart';
@@ -152,7 +153,7 @@ class _DanaviewStreamCheckScreenState extends ConsumerState<DanaviewStreamCheckS
             return SingleChildScrollView(
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: insets.copyWith(
-                top: DanaviewSpacing.lg,
+                top: danaviewInnerTopInset,
                 bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl,
               ),
               child: Column(
@@ -174,12 +175,15 @@ class _DanaviewStreamCheckScreenState extends ConsumerState<DanaviewStreamCheckS
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 4),
-          child: Text(
-            'Paste the address of a video or live stream to see whether it will play, and why not if it '
-            "won't.",
-            style: DanaviewTextStyles.bodySecondary,
+        // Its capitals, not its line box, sit danaviewInnerTopInset under the bar.
+        const LeadingSpaceTrim.toFirstText(
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: 4),
+            child: Text(
+              'Paste the address of a video or live stream to see whether it will play, and why not if it '
+              "won't.",
+              style: DanaviewTextStyles.bodySecondary,
+            ),
           ),
         ),
         const SizedBox(height: DanaviewSpacing.md),

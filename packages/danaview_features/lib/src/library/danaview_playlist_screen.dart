@@ -151,7 +151,7 @@ class _DanaviewPlaylistScreenState extends ConsumerState<DanaviewPlaylistScreen>
         body: DanaviewLibraryFrame(
           topBar: DanaviewLibraryTopBar(
             title: _name,
-            subtitle: items == null ? null : 'Playlist · ${formatCount(items.length, 'video')}',
+            subtitle: items == null ? 'Playlist' : 'Playlist · ${formatCount(items.length, 'video')}',
             onBack: widget.onBack,
             actions: [
               if (items != null)
@@ -203,7 +203,7 @@ class _DanaviewPlaylistScreenState extends ConsumerState<DanaviewPlaylistScreen>
         return ReorderableListView.builder(
           buildDefaultDragHandles: false,
           padding:
-              insets.copyWith(top: DanaviewSpacing.lg, bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl),
+              insets.copyWith(top: danaviewInnerTopInset, bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl),
           header: _PlaylistHeader(
             count: items.length,
             onPlay: () => _playAll(items),

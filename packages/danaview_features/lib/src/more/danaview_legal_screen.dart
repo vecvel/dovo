@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
+import '../library/home/leading_space_trim.dart';
 import '../library/library_widgets.dart';
 import 'app_info.dart';
 import 'legal_texts.dart';
@@ -33,20 +34,30 @@ class DanaviewLegalScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: DanaviewColors.background,
       body: DanaviewLibraryFrame(
-        topBar: DanaviewLibraryTopBar(title: text.title, onBack: onBack),
+        topBar: DanaviewLibraryTopBar(
+          title: text.title,
+          subtitle: switch (document) {
+            LegalDocument.privacy => 'What stays on your device',
+            LegalDocument.terms => 'The rules for using Danaview',
+          },
+          onBack: onBack,
+        ),
         body: LayoutBuilder(
           builder: (context, constraints) {
             final insets = DanaviewSpacing.pageInsets(constraints.maxWidth);
             return ListView(
               padding: insets.copyWith(
-                top: DanaviewSpacing.xl,
+                top: danaviewInnerTopInset,
                 bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl,
               ),
               children: [
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text('Effective $legalEffectiveDate', style: DanaviewTextStyles.caption),
+                    // Its capitals, not its line box, sit danaviewInnerTopInset under the bar.
+                    const LeadingSpaceTrim.toFirstText(
+                      child: Text('Effective $legalEffectiveDate', style: DanaviewTextStyles.caption),
+                    ),
                     const SizedBox(height: DanaviewSpacing.lg),
                     if (document == LegalDocument.privacy)
                       _Summary(text.summary, icon: Icons.verified_user_rounded)

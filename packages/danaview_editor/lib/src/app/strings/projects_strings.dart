@@ -29,6 +29,9 @@ abstract final class ProjectsStrings {
   /// The New project card's subtitle (the same red card as the Editor hub's).
   static const String newCardSubtitle = 'Start from videos, photos and music';
 
+  /// Top-bar subtitle while there is no project count to show.
+  static const String subtitle = 'Your video projects';
+
   /// `1 project`, `3 projects` (top-bar subtitle).
   static String count(int n) => n == 1 ? '1 project' : '$n projects';
 

@@ -14,6 +14,13 @@ import 'home_tabs.dart';
 /// The key of the screen of [destination].
 ValueKey<String> homeDestinationScreenKey(HomeDestination destination) => ValueKey('home-screen-${destination.name}');
 
+/// The top bar's subtitle of the screen [destination]: what it is for.
+String homeDestinationSubtitle(HomeDestination destination) => switch (destination) {
+      HomeDestination.projects => 'Your video projects',
+      HomeDestination.playlists => 'Your saved playlists',
+      HomeDestination.folders => 'Your folders and linked folders',
+    };
+
 /// One full screen of the Home.
 class HomeDestinationScreen extends StatelessWidget {
   /// The screen of [destination] around [body]; [actions] sit at the end of the top bar.
@@ -52,6 +59,7 @@ class HomeDestinationScreen extends StatelessWidget {
           child: DanaviewLibraryTopBar(
             key: ValueKey('home-screen-top-bar-${destination.name}'),
             title: destination.label,
+            subtitle: homeDestinationSubtitle(destination),
             onBack: () => Navigator.of(context).maybePop(),
             actions: actions,
           ),
