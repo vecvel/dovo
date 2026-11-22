@@ -153,7 +153,7 @@ void main() {
   });
 
   group('flag off', () {
-    testWidgets('no row in the Playback sheet, and the wide bar keeps its 1.1 layout', (tester) async {
+    testWidgets('no row in the Playback sheet with the flag off, at phone and wide sizes', (tester) async {
       final dir = Directory.systemTemp.createTempSync('d_s3w_2_off_');
       addTearDown(() => dir.deleteSync(recursive: true));
       final video = File('${dir.path}/Trip.mov')..writeAsBytesSync(List<int>.filled(4000, 5));
@@ -165,8 +165,11 @@ void main() {
       expect(find.byKey(_saveRow), findsNothing);
       await _finish(tester, engine);
 
+      // On touch the More button shows at every width now (Rotate, Loop and the sleep timer live
+      // in its sheet, owner 2026-11-22); with the flag off its sheet still has no save row.
       engine = await _pump(tester, size: _wide, media: media);
-      expect(find.byIcon(Icons.more_horiz_rounded), findsNothing);
+      await _openMore(tester);
+      expect(find.byKey(_saveRow), findsNothing);
       await _finish(tester, engine);
     });
   });
