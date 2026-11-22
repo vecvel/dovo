@@ -76,7 +76,7 @@ final class DanaviewFolderActions {
       context,
       message,
       kind: error ? DanaviewToastKind.error : DanaviewToastKind.success,
-      icon: error ? Icons.error_outline_rounded : Icons.check_circle_rounded,
+      icon: error ? DanaviewIcons.error : DanaviewIcons.checkCircle,
     );
   }
 
@@ -87,7 +87,7 @@ final class DanaviewFolderActions {
       title: 'New folder',
       hint: 'Folder name',
       confirmLabel: 'Create',
-      prefixIcon: Icons.create_new_folder_outlined,
+      prefixIcon: DanaviewIcons.folderAdd,
       validator: validateLibraryName,
     );
     if (name == null) return null;
@@ -103,7 +103,7 @@ final class DanaviewFolderActions {
       initialValue: folder.name,
       hint: 'Folder name',
       confirmLabel: 'Rename',
-      prefixIcon: Icons.edit_rounded,
+      prefixIcon: DanaviewIcons.edit,
       validator: validateLibraryName,
     );
     if (name == null || name.trim() == folder.name) return;
@@ -120,7 +120,7 @@ final class DanaviewFolderActions {
       initialValue: entry.displayName,
       hint: 'File name',
       confirmLabel: 'Rename',
-      prefixIcon: Icons.edit_rounded,
+      prefixIcon: DanaviewIcons.edit,
       validator: validateLibraryName,
     );
     if (name == null || name.trim() == entry.displayName) return;
@@ -160,7 +160,7 @@ final class DanaviewFolderActions {
       message: '"${folder.name}" and everything in it move to Recently deleted for 30 days.',
       confirmLabel: 'Delete',
       destructive: true,
-      icon: Icons.delete_outline_rounded,
+      icon: DanaviewIcons.delete,
     );
     if (!ok) return false;
     final id = folder.id;
@@ -179,7 +179,7 @@ final class DanaviewFolderActions {
       message: '"${entry.displayName}" moves to Recently deleted for 30 days.',
       confirmLabel: 'Delete',
       destructive: true,
-      icon: Icons.delete_outline_rounded,
+      icon: DanaviewIcons.delete,
     );
     if (!ok) return;
     final id = entry.id;
@@ -207,7 +207,7 @@ final class DanaviewFolderActions {
       message: 'Everything in Recently deleted is removed for good. This cannot be undone.',
       confirmLabel: 'Empty now',
       destructive: true,
-      icon: Icons.delete_forever_outlined,
+      icon: DanaviewIcons.delete,
     );
     if (!ok) return;
     await _write((w, _) => w.emptyTrash());
@@ -246,7 +246,7 @@ Future<FolderPick?> showFolderPicker(
             key: const ValueKey('folder-pick-top'),
             label: 'Top level',
             depth: 0,
-            icon: Icons.home_outlined,
+            icon: DanaviewIcons.home,
             onTap: () => Navigator.of(context).pop(const FolderPick(null)),
           ),
         for (final (folder, depth) in rows)
@@ -289,7 +289,7 @@ class _PickRow extends StatelessWidget {
             children: [
               icon == null
                   ? const DanaviewGlyph(DanaviewGlyphKind.folderOpen, size: 22, color: DanaviewColors.primaryLight)
-                  : Icon(icon, size: 22, color: DanaviewColors.primaryLight),
+                  : DanaviewIcon(icon, size: 22, color: DanaviewColors.primaryLight),
               const SizedBox(width: DanaviewSpacing.md),
               Expanded(
                 child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: DanaviewTextStyles.body),

@@ -62,15 +62,15 @@ class DanaviewFolderRow extends StatelessWidget {
         semanticLabel: 'Folder ${folder.name}',
         onTap: onOpen,
         trailing: DanaviewMenuIconTrigger(
-          icon: Icons.more_horiz_rounded,
+          icon: DanaviewIcons.more,
           tooltip: 'More',
           entries: [
             DanaviewMenuItem(label: 'Open', glyph: DanaviewGlyphKind.folderOpen, onTap: onOpen),
-            if (editable && onRename != null) DanaviewMenuItem(label: 'Rename…', icon: Icons.edit_rounded, onTap: onRename),
+            if (editable && onRename != null) DanaviewMenuItem(label: 'Rename…', icon: DanaviewIcons.edit, onTap: onRename),
             if (editable && onMove != null) DanaviewMenuItem(label: 'Move to…', glyph: DanaviewGlyphKind.folderOpen, onTap: onMove),
             if (editable && onDelete != null) ...[
               const DanaviewMenuDivider(),
-              DanaviewMenuItem(label: 'Delete', icon: Icons.delete_outline_rounded, destructive: true, onTap: onDelete),
+              DanaviewMenuItem(label: 'Delete', icon: DanaviewIcons.delete, destructive: true, onTap: onDelete),
             ],
           ],
         ),
@@ -97,7 +97,7 @@ class FolderBreadcrumbs extends StatelessWidget {
       for (var i = 0; i < path.length; i++) ...[
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: 2),
-          child: Icon(Icons.chevron_right_rounded, size: 18, color: DanaviewColors.textMuted),
+          child: DanaviewIcon(DanaviewIcons.chevronRight, size: 18, color: DanaviewColors.textMuted),
         ),
         _Crumb(label: path[i].name, current: i == path.length - 1, onTap: () => onSelect(path[i].id)),
       ],
@@ -173,14 +173,14 @@ class RecentlyDeletedEntryRow extends StatelessWidget {
     final subtitle = itemCount == 0 ? 'Empty' : '${formatCount(itemCount, 'item')} · ${formatFileSize(usage.trashedBytes)}';
     return DanaviewLibraryRow(
       key: const ValueKey('recently-deleted-row'),
-      leading: const DanaviewIconTile(Icons.delete_outline_rounded, color: DanaviewColors.textSecondary),
+      leading: const DanaviewIconTile(DanaviewIcons.delete, color: DanaviewColors.textSecondary),
       title: 'Recently deleted',
       subtitle: subtitle,
       semanticLabel: 'Recently deleted, $subtitle',
       onTap: onOpen,
       trailing: const Padding(
         padding: EdgeInsets.all(DanaviewSpacing.sm),
-        child: Icon(Icons.chevron_right_rounded, size: 22, color: DanaviewColors.textMuted),
+        child: DanaviewIcon(DanaviewIcons.chevronRight, size: 22, color: DanaviewColors.textMuted),
       ),
     );
   }
@@ -210,7 +210,7 @@ class TrashedItemRow extends StatelessWidget {
       child: DanaviewLibraryRow(
         leading: item.isFolder
             ? const DanaviewIconTile.glyph(DanaviewGlyphKind.folder, color: DanaviewColors.textSecondary)
-            : DanaviewIconTile(Icons.insert_drive_file_outlined, color: DanaviewColors.textSecondary),
+            : DanaviewIconTile(DanaviewIcons.file, color: DanaviewColors.textSecondary),
         title: item.name,
         subtitle: subtitle,
         semanticLabel: '${item.isFolder ? 'Folder' : 'File'} ${item.name}, $subtitle',
@@ -263,9 +263,9 @@ class _LinkedFoldersGroupState extends ConsumerState<LinkedFoldersGroup> {
     final listing = await data.LibraryRepository.browseDirectory(folder.path);
     if (!mounted) return;
     if (listing.hasError) {
-      DanaviewToast.show(context, listing.error!, kind: DanaviewToastKind.error, icon: Icons.error_outline_rounded);
+      DanaviewToast.show(context, listing.error!, kind: DanaviewToastKind.error, icon: DanaviewIcons.error);
     } else if (listing.media.isEmpty) {
-      DanaviewToast.show(context, 'No videos directly in "${folder.label}". Open it to browse its folders.', icon: Icons.info_outline_rounded);
+      DanaviewToast.show(context, 'No videos directly in "${folder.label}". Open it to browse its folders.', icon: DanaviewIcons.info);
     } else {
       _play(listing.media);
     }
@@ -278,7 +278,7 @@ class _LinkedFoldersGroupState extends ConsumerState<LinkedFoldersGroup> {
       message: '"${folder.label}" will be removed from Danaview. Your files stay on disk.',
       confirmLabel: 'Remove',
       destructive: true,
-      icon: Icons.remove_circle_outline_rounded,
+      icon: DanaviewIcons.removeCircle,
     );
     if (confirmed) await ref.read(libraryControllerProvider.notifier).removeFolder(folder.path);
   }
@@ -331,7 +331,7 @@ class _LinkedFoldersGroupState extends ConsumerState<LinkedFoldersGroup> {
         onTap: () => widget.onOpenFolder(folder.path),
         trailing: const Padding(
           padding: EdgeInsets.all(DanaviewSpacing.sm),
-          child: Icon(Icons.chevron_right_rounded, size: 20, color: DanaviewColors.chevron),
+          child: DanaviewIcon(DanaviewIcons.chevronRight, size: 20, color: DanaviewColors.chevron),
         ),
       );
     }
@@ -341,15 +341,15 @@ class _LinkedFoldersGroupState extends ConsumerState<LinkedFoldersGroup> {
       subtitle: folder.path,
       onTap: () => widget.onOpenFolder(folder.path),
       trailing: DanaviewMenuIconTrigger(
-        icon: Icons.more_horiz_rounded,
+        icon: DanaviewIcons.more,
         tooltip: 'More',
         entries: [
           DanaviewMenuItem(label: 'Open', glyph: DanaviewGlyphKind.folderOpen, onTap: () => widget.onOpenFolder(folder.path)),
-          DanaviewMenuItem(label: 'Play all', icon: Icons.play_arrow_rounded, onTap: () => _playFolder(folder)),
+          DanaviewMenuItem(label: 'Play all', icon: DanaviewIcons.play, onTap: () => _playFolder(folder)),
           const DanaviewMenuDivider(),
           DanaviewMenuItem(
             label: 'Remove from library',
-            icon: Icons.remove_circle_outline_rounded,
+            icon: DanaviewIcons.removeCircle,
             destructive: true,
             onTap: () => _removeFolder(folder),
           ),

@@ -136,10 +136,10 @@ class HomeEmptyTabPane extends StatelessWidget {
       children: [
         DanaviewInlineEmpty(
           icon: switch (tab) {
-            HomeTab.photos => Icons.photo_library_outlined,
-            HomeTab.videos => Icons.video_library_outlined,
-            HomeTab.documents => Icons.description_outlined,
-            _ => Icons.grid_view_rounded,
+            HomeTab.photos => DanaviewIcons.photos,
+            HomeTab.videos => DanaviewIcons.videos,
+            HomeTab.documents => DanaviewIcons.document,
+            _ => DanaviewIcons.grid,
           },
           title: 'Nothing here yet',
           message: switch (tab) {
@@ -172,12 +172,12 @@ class HomeProjectsPane extends StatelessWidget {
       padding: padding,
       children: [
         DanaviewInlineEmpty(
-          icon: Icons.movie_edit,
+          icon: DanaviewIcons.project,
           title: 'Video projects',
           message: 'Edit videos and photos, then export them back to your library.',
           action: DanaviewButton.secondary(
             label: 'Open projects',
-            icon: Icons.folder_open_rounded,
+            icon: DanaviewIcons.folderOpen,
             size: DanaviewButtonSize.sm,
             onPressed: onOpenProjects,
           ),

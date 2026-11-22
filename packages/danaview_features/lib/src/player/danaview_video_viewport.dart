@@ -19,7 +19,7 @@ class DanaviewVideoViewport extends ConsumerWidget {
         color: DanaviewColors.background,
         child: SafeArea(
           child: DanaviewEmptyState(
-            icon: Icons.movie_creation_outlined,
+            icon: DanaviewIcons.video,
             title: 'No Media Loaded',
             message: context.isTouchPlatform
                 ? 'Open a video from your device to start watching.'
@@ -27,7 +27,7 @@ class DanaviewVideoViewport extends ConsumerWidget {
             actions: [
               DanaviewButton.primary(
                 label: 'Open file',
-                icon: Icons.video_file_rounded,
+                icon: DanaviewIcons.video,
                 onPressed: () => openVideoFiles(context, ref),
               ),
             ],

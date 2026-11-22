@@ -82,7 +82,7 @@ Future<FolderChoice?> showFolderPicker(BuildContext context, List<FolderChoice> 
       context,
       title: title,
       builder: (sheetContext) => choices.isEmpty
-          ? const DanaviewEmptyState(icon: Icons.folder_off_outlined, title: 'No folders yet')
+          ? const DanaviewEmptyState(icon: DanaviewIcons.folderOff, title: 'No folders yet')
           : ListView(
               key: const ValueKey('file-folder-picker'),
               shrinkWrap: true,
@@ -92,7 +92,7 @@ Future<FolderChoice?> showFolderPicker(BuildContext context, List<FolderChoice> 
                     padding: EdgeInsets.only(left: DanaviewSpacing.md * c.depth.clamp(0, 4)),
                     child: DanaviewListTile(
                       key: ValueKey('file-folder-${c.id.value}'),
-                      leading: const DanaviewIconTile(Icons.folder_rounded),
+                      leading: const DanaviewIconTile(DanaviewIcons.folder),
                       title: c.name,
                       subtitle: c.depth > 0 ? c.path.sublist(0, c.path.length - 1).join(' › ') : null,
                       semanticLabel: c.label,

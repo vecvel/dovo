@@ -147,14 +147,14 @@ class _DanaviewStorageScreenState extends ConsumerState<DanaviewStorageScreen> {
     try {
       final message = await action();
       if (mounted) {
-        DanaviewToast.show(context, message, kind: DanaviewToastKind.success, icon: Icons.check_circle_rounded);
+        DanaviewToast.show(context, message, kind: DanaviewToastKind.success, icon: DanaviewIcons.checkCircle);
       }
     } on _ClearBlocked catch (blocked) {
-      if (mounted) DanaviewToast.show(context, blocked.reason, icon: Icons.info_outline_rounded);
+      if (mounted) DanaviewToast.show(context, blocked.reason, icon: DanaviewIcons.info);
     } catch (e) {
       debugPrint('[Storage] $failure: $e');
       if (mounted) {
-        DanaviewToast.show(context, failure, kind: DanaviewToastKind.error, icon: Icons.error_outline_rounded);
+        DanaviewToast.show(context, failure, kind: DanaviewToastKind.error, icon: DanaviewIcons.error);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -169,7 +169,7 @@ class _DanaviewStorageScreenState extends ConsumerState<DanaviewStorageScreen> {
           'Your videos, playlists and folders stay.',
       confirmLabel: 'Clear',
       destructive: true,
-      icon: Icons.history_rounded,
+      icon: DanaviewIcons.history,
     );
     if (!confirmed || !mounted) return;
     await _run(failure: "Couldn't clear the watch history.", () async {
@@ -186,7 +186,7 @@ class _DanaviewStorageScreenState extends ConsumerState<DanaviewStorageScreen> {
           'Your watch history stays.',
       confirmLabel: 'Clear',
       destructive: true,
-      icon: Icons.restart_alt_rounded,
+      icon: DanaviewIcons.reset,
     );
     if (!confirmed || !mounted) return;
     await _run(failure: "Couldn't clear the resume points.", () async {
@@ -209,7 +209,7 @@ class _DanaviewStorageScreenState extends ConsumerState<DanaviewStorageScreen> {
               'Your videos and library stay.'
           : 'Temporary files Danaview made will be deleted. Your videos and library stay.',
       confirmLabel: 'Clear',
-      icon: Icons.cleaning_services_rounded,
+      icon: DanaviewIcons.clean,
     );
     if (!confirmed || !mounted) return;
     await _run(failure: "Couldn't clear the cache.", () async {
@@ -227,7 +227,7 @@ class _DanaviewStorageScreenState extends ConsumerState<DanaviewStorageScreen> {
   Future<void> _clearContributor(StorageContributor contributor, StorageClearAction action) async {
     final blocked = _contributorUsage[contributor.id]?.clearBlockedReason;
     if (blocked != null) {
-      DanaviewToast.show(context, blocked, icon: Icons.info_outline_rounded);
+      DanaviewToast.show(context, blocked, icon: DanaviewIcons.info);
       return;
     }
     final confirmed = await showDanaviewConfirm(
@@ -236,7 +236,7 @@ class _DanaviewStorageScreenState extends ConsumerState<DanaviewStorageScreen> {
       message: action.confirmMessage,
       confirmLabel: action.confirmLabel,
       destructive: action.destructive,
-      icon: action.icon ?? Icons.cleaning_services_rounded,
+      icon: action.icon ?? DanaviewIcons.clean,
     );
     if (!confirmed || !mounted) return;
     await _run(failure: "Couldn't finish: ${action.label}.", () async {
@@ -298,19 +298,19 @@ class _DanaviewStorageScreenState extends ConsumerState<DanaviewStorageScreen> {
           DanaviewLibraryGroup(
             children: [
               _actionRow(
-                icon: Icons.history_rounded,
+                icon: DanaviewIcons.history,
                 title: 'Clear watch history',
                 subtitle: library.recent.isEmpty ? 'History is empty' : 'Continue watching and its resume points',
                 onTap: library.recent.isEmpty ? null : () => _clearHistory(library.recent.length),
               ),
               _actionRow(
-                icon: Icons.restart_alt_rounded,
+                icon: DanaviewIcons.reset,
                 title: 'Clear resume points',
                 subtitle: resumable.isEmpty ? 'No saved positions' : 'Start videos from the beginning; history stays',
                 onTap: resumable.isEmpty ? null : () => _clearResumePoints(resumable),
               ),
               _actionRow(
-                icon: Icons.cleaning_services_rounded,
+                icon: DanaviewIcons.clean,
                 title: 'Clear cache',
                 subtitle: switch (cache) {
                   null when _measuring => 'Calculating…',
@@ -401,7 +401,7 @@ class _DanaviewStorageScreenState extends ConsumerState<DanaviewStorageScreen> {
           ? const Padding(padding: EdgeInsets.all(DanaviewSpacing.sm), child: DanaviewSpinner(size: 18))
           : open == null
               ? null
-              : const Icon(Icons.chevron_right_rounded, color: DanaviewColors.textMuted),
+              : const DanaviewIcon(DanaviewIcons.chevronRight, color: DanaviewColors.textMuted),
       onTap: open == null ? null : () => open.onOpen(context),
       semanticLabel: open == null ? '${contributor.title}. $size' : '${contributor.title}. $size. ${open.label}',
     );
@@ -420,7 +420,7 @@ class _DanaviewStorageScreenState extends ConsumerState<DanaviewStorageScreen> {
     return KeyedSubtree(
       key: ValueKey('storage-contributor-${contributor.id}-clear'),
       child: _actionRow(
-        icon: action.icon ?? Icons.cleaning_services_rounded,
+        icon: action.icon ?? DanaviewIcons.clean,
         color: action.destructive ? DanaviewColors.destructive : contributor.color,
         title: action.label,
         subtitle: subtitle,

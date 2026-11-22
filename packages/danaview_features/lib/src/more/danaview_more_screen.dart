@@ -80,13 +80,13 @@ class DanaviewMoreScreen extends StatelessWidget {
                 DanaviewGroupedList(
                   key: const ValueKey('more-group-tools'),
                   children: [
-                    _row(MoreRowKeys.speedTest, Icons.speed_rounded, 'Speed test',
+                    _row(MoreRowKeys.speedTest, DanaviewIcons.speedTest, 'Speed test',
                         () => onNavigate(SettingsDestination.speedTest)),
-                    _row(MoreRowKeys.mediaInfo, Icons.movie_filter_rounded, 'Media info',
+                    _row(MoreRowKeys.mediaInfo, DanaviewIcons.mediaInfo, 'Media info',
                         () => onNavigate(SettingsDestination.mediaInfo)),
-                    _row(MoreRowKeys.streamCheck, Icons.network_check_rounded, 'Stream check',
+                    _row(MoreRowKeys.streamCheck, DanaviewIcons.network, 'Stream check',
                         () => onNavigate(SettingsDestination.streamCheck)),
-                    _row(MoreRowKeys.storage, Icons.storage_rounded, 'Storage',
+                    _row(MoreRowKeys.storage, DanaviewIcons.storage, 'Storage',
                         () => onNavigate(SettingsDestination.storage)),
                   ],
                 ),
@@ -94,7 +94,7 @@ class DanaviewMoreScreen extends StatelessWidget {
                 DanaviewGroupedList(
                   key: const ValueKey('more-group-app'),
                   children: [
-                    _row(MoreRowKeys.settings, Icons.settings_rounded, 'Settings', onOpenSettings),
+                    _row(MoreRowKeys.settings, DanaviewIcons.settings, 'Settings', onOpenSettings),
                   ],
                 ),
                 const DanaviewLibrarySectionHeader('About'),
@@ -102,12 +102,12 @@ class DanaviewMoreScreen extends StatelessWidget {
                   key: const ValueKey('more-group-about'),
                   children: [
                     if (onOpenHelp case final open?)
-                      _row(MoreRowKeys.help, Icons.help_outline_rounded, 'Help and feedback', open),
+                      _row(MoreRowKeys.help, DanaviewIcons.help, 'Help and feedback', open),
                     if (onOpenLicences case final open?)
-                      _row(MoreRowKeys.licences, Icons.description_rounded, 'Licences', open),
+                      _row(MoreRowKeys.licences, DanaviewIcons.licences, 'Licences', open),
                     _row(
                       MoreRowKeys.about,
-                      Icons.info_outline_rounded,
+                      DanaviewIcons.info,
                       'About Danaview',
                       () => onNavigate(SettingsDestination.about),
                       value: danaviewAppVersion,

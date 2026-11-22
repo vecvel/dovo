@@ -230,7 +230,7 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
     final starred = await organiser.toggleFavourite(entry.id);
     if (!mounted) return;
     DanaviewToast.show(context, starred ? 'Added to Favourites' : 'Removed from Favourites',
-        icon: starred ? Icons.star_rounded : Icons.star_border_rounded);
+        icon: starred ? DanaviewIcons.favouriteFilled : DanaviewIcons.favourite);
   }
 
   void _edit(PhotoViewerEntry entry) {
@@ -270,7 +270,7 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
           RotatedCopyOutcome.notSaved => 'The rotated copy couldn’t be saved',
         },
         kind: ok ? DanaviewToastKind.success : DanaviewToastKind.error,
-        icon: ok ? Icons.rotate_90_degrees_cw_rounded : null,
+        icon: ok ? DanaviewIcons.rotateRight : null,
       );
     } finally {
       _busy = false;
@@ -303,7 +303,7 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
       if (canRotatedCopy)
         DanaviewMenuItem(
           label: 'Save rotated copy',
-          icon: Icons.rotate_90_degrees_cw_rounded,
+          icon: DanaviewIcons.rotateRight,
           subtitle: 'A new file; the original stays as it is',
           onTap: () => unawaited(saveRotatedCopy(entry)),
         ),
@@ -403,7 +403,7 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
         message: photoDeleteMessage(projects: usage.projects, recipes: usage.photos),
         confirmLabel: 'Delete',
         destructive: true,
-        icon: Icons.delete_outline_rounded,
+        icon: DanaviewIcons.delete,
       );
       if (!ok || !mounted) return;
       _busy = true;
@@ -421,7 +421,7 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
       DanaviewToast.show(context, 'The photo couldn’t be deleted', kind: DanaviewToastKind.error);
       return;
     }
-    DanaviewToast.show(context, 'Moved to Recently deleted', icon: Icons.delete_outline_rounded);
+    DanaviewToast.show(context, 'Moved to Recently deleted', icon: DanaviewIcons.delete);
     _removeCurrent();
   }
 
@@ -652,7 +652,7 @@ class _TopBar extends StatelessWidget {
     return Row(children: [
       DanaviewIconButton(
         key: const ValueKey('photo-viewer-close'),
-        icon: Icons.close_rounded,
+        icon: DanaviewIcons.close,
         size: DanaviewSpacing.minTapTarget,
         tooltip: 'Close',
         onPressed: onClose,
@@ -690,7 +690,7 @@ class _TopBar extends StatelessWidget {
             key: const ValueKey('photo-viewer-live'),
             label: 'Live Photo',
             excludeSemantics: true,
-            child: const DanaviewBadge('LIVE', icon: Icons.motion_photos_on_outlined, color: DanaviewColors.textPrimary),
+            child: const DanaviewBadge('LIVE', icon: DanaviewIcons.livePhoto, color: DanaviewColors.textPrimary),
           ),
         ),
         const SizedBox(width: DanaviewSpacing.sm),
@@ -698,7 +698,7 @@ class _TopBar extends StatelessWidget {
       if (onSlideshow != null)
         DanaviewIconButton(
           key: const ValueKey('photo-viewer-slideshow'),
-          icon: Icons.play_arrow_rounded,
+          icon: DanaviewIcons.play,
           size: DanaviewSpacing.minTapTarget,
           tooltip: 'Slideshow',
           onPressed: onSlideshow,
@@ -706,7 +706,7 @@ class _TopBar extends StatelessWidget {
       if (menu.isNotEmpty)
         DanaviewMenuIconTrigger(
           key: const ValueKey('photo-viewer-more'),
-          icon: Icons.more_horiz_rounded,
+          icon: DanaviewIcons.more,
           size: DanaviewSpacing.minTapTarget,
           tooltip: 'More',
           menuWidth: 260,
@@ -771,13 +771,13 @@ class _Toolbar extends StatelessWidget {
   Widget build(BuildContext context) {
     Widget button(PhotoViewerAction a) {
       final (IconData icon, String label) = switch (a) {
-        PhotoViewerAction.share => (Icons.ios_share_rounded, 'Share'),
+        PhotoViewerAction.share => (DanaviewIcons.share, 'Share'),
         PhotoViewerAction.favourite =>
-          favourite ? (Icons.star_rounded, 'Remove from Favourites') : (Icons.star_border_rounded, 'Add to Favourites'),
-        PhotoViewerAction.edit => (Icons.tune_rounded, 'Edit'),
-        PhotoViewerAction.info => (Icons.info_outline_rounded, 'File info'),
-        PhotoViewerAction.rotate => (Icons.rotate_90_degrees_cw_rounded, 'Rotate'),
-        PhotoViewerAction.delete => (Icons.delete_outline_rounded, 'Delete'),
+          favourite ? (DanaviewIcons.favouriteFilled, 'Remove from Favourites') : (DanaviewIcons.favourite, 'Add to Favourites'),
+        PhotoViewerAction.edit => (DanaviewIcons.editPhoto, 'Edit'),
+        PhotoViewerAction.info => (DanaviewIcons.info, 'File info'),
+        PhotoViewerAction.rotate => (DanaviewIcons.rotateRight, 'Rotate'),
+        PhotoViewerAction.delete => (DanaviewIcons.delete, 'Delete'),
       };
       return DanaviewIconButton(
         key: ValueKey('photo-viewer-${a.name}'),

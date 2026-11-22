@@ -107,7 +107,7 @@ class _DanaviewPhoneTabShellState extends State<DanaviewPhoneTabShell> {
           DanaviewRootTab.edit => DanaviewTabGlyphKind.edit,
           DanaviewRootTab.more => null,
         },
-        icon: tab == DanaviewRootTab.more ? Icons.more_horiz_rounded : null,
+        icon: tab == DanaviewRootTab.more ? DanaviewIcons.more : null,
         tooltip: tab == DanaviewRootTab.edit ? HomeChromeLabels.editor : null,
         selected: tab == widget.current,
         onTap: () => _tap(tab),
@@ -160,7 +160,7 @@ class DanaviewRootTitleBar extends StatelessWidget {
               children: [
                 if (back != null) ...[
                   DanaviewIconButton(
-                    icon: Icons.arrow_back_ios_new_rounded,
+                    icon: DanaviewIcons.back,
                     iconSize: 18,
                     tooltip: 'Back',
                     onPressed: back,

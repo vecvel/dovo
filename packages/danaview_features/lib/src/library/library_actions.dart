@@ -30,11 +30,11 @@ String danaviewErrorMessage(Object error) => switch (error) {
 
 void showDanaviewError(BuildContext context, Object error) {
   if (error is! MediaPickerException && error is! PlaylistException) debugPrint('[Library] $error');
-  DanaviewToast.show(context, danaviewErrorMessage(error), kind: DanaviewToastKind.error, icon: Icons.error_outline_rounded);
+  DanaviewToast.show(context, danaviewErrorMessage(error), kind: DanaviewToastKind.error, icon: DanaviewIcons.error);
 }
 
 void showDanaviewSuccess(BuildContext context, String message) {
-  DanaviewToast.show(context, message, kind: DanaviewToastKind.success, icon: Icons.check_circle_rounded);
+  DanaviewToast.show(context, message, kind: DanaviewToastKind.success, icon: DanaviewIcons.checkCircle);
 }
 
 /// Asks for a name and creates the playlist; returns its stored name, or null when cancelled.
@@ -45,7 +45,7 @@ Future<String?> promptNewPlaylist(BuildContext context, WidgetRef ref) async {
     title: 'New playlist',
     hint: 'Playlist name',
     confirmLabel: 'Create',
-    prefixIcon: Icons.queue_music_rounded,
+    prefixIcon: DanaviewIcons.playlist,
     validator: (value) => library.validatePlaylistName(value),
   );
   if (name == null) return null;
@@ -66,7 +66,7 @@ Future<String?> promptRenamePlaylist(BuildContext context, WidgetRef ref, String
     initialValue: name,
     hint: 'Playlist name',
     confirmLabel: 'Rename',
-    prefixIcon: Icons.queue_music_rounded,
+    prefixIcon: DanaviewIcons.playlist,
     validator: (value) => library.validatePlaylistName(value, renaming: name),
   );
   if (newName == null || newName == name) return null;
@@ -86,7 +86,7 @@ Future<bool> confirmDeletePlaylist(BuildContext context, String name) {
     message: '"$name" will be deleted. The videos stay on disk.',
     confirmLabel: 'Delete',
     destructive: true,
-    icon: Icons.delete_outline_rounded,
+    icon: DanaviewIcons.delete,
   );
 }
 
@@ -104,7 +104,7 @@ Future<void> addToPlaylistWithFeedback(
       DanaviewToast.show(
         context,
         items.length == 1 ? 'Already in $playlist' : 'These videos are already in $playlist',
-        icon: Icons.info_outline_rounded,
+        icon: DanaviewIcons.info,
       );
     } else {
       showDanaviewSuccess(

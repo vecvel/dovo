@@ -46,14 +46,14 @@ class LibraryStorageSettingsSection extends ConsumerWidget {
           children: [
             _SizeRow(
               key: const ValueKey('library-storage-folders'),
-              icon: Icons.folder_rounded,
+              icon: DanaviewIcons.folder,
               title: foldersTitle,
               subtitle: formatCount(usage.liveCount, 'file'),
               bytes: usage.liveBytes,
             ),
             _SizeRow(
               key: const ValueKey('library-storage-trash'),
-              icon: Icons.delete_outline_rounded,
+              icon: DanaviewIcons.delete,
               title: trashTitle,
               subtitle: usage.trashedCount == 0 ? trashSubtitle : '${formatCount(usage.trashedCount, 'file')} · $trashSubtitle',
               bytes: usage.trashedBytes,

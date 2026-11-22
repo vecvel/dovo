@@ -196,7 +196,7 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
           children: [
             DanaviewIconButton(
               key: const ValueKey('folders-up'),
-              icon: Icons.arrow_back_rounded,
+              icon: DanaviewIcons.back,
               variant: DanaviewIconButtonVariant.plain,
               size: 44,
               tooltip: 'Back',
@@ -212,7 +212,7 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
             if (writable)
               DanaviewIconButton(
                 key: const ValueKey('folders-new-here'),
-                icon: Icons.create_new_folder_outlined,
+                icon: DanaviewIcons.folderAdd,
                 variant: DanaviewIconButtonVariant.tonal,
                 size: 44,
                 tooltip: 'New folder',
@@ -284,7 +284,7 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
           children: [
             DanaviewIconButton(
               key: const ValueKey('folders-up'),
-              icon: Icons.arrow_back_rounded,
+              icon: DanaviewIcons.back,
               variant: DanaviewIconButtonVariant.plain,
               size: 44,
               tooltip: 'Back',
@@ -316,7 +316,7 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
       if (items.isEmpty)
         const SliverToBoxAdapter(
           child: DanaviewInlineEmpty(
-            icon: Icons.delete_outline_rounded,
+            icon: DanaviewIcons.delete,
             title: 'Recently deleted is empty',
             message: 'Deleted files and folders stay here for 30 days, then are removed for good.',
           ),

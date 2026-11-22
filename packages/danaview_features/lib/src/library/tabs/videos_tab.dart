@@ -83,7 +83,7 @@ class _VideosTabState extends ConsumerState<VideosTab> {
         context,
         "This file isn't available anymore. It may have been moved or deleted.",
         kind: DanaviewToastKind.error,
-        icon: Icons.error_outline_rounded,
+        icon: DanaviewIcons.error,
       );
       return;
     }
@@ -98,7 +98,7 @@ class _VideosTabState extends ConsumerState<VideosTab> {
       message: 'Your watch history and resume points will be cleared. Your files stay on disk.',
       confirmLabel: 'Clear',
       destructive: true,
-      icon: Icons.history_rounded,
+      icon: DanaviewIcons.history,
     );
     if (!confirmed) return;
     await ref.read(libraryControllerProvider.notifier).clearHistory();
@@ -175,7 +175,7 @@ class _VideosTabState extends ConsumerState<VideosTab> {
             filtered
                 ? const DanaviewInlineEmpty(
                     key: ValueKey('videos-filtered-empty'),
-                    icon: Icons.filter_alt_off_rounded,
+                    icon: DanaviewIcons.filterOff,
                     title: 'No videos match',
                     message: 'Change or clear the filters to see more videos.',
                   )

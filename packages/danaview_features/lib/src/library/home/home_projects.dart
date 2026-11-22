@@ -108,7 +108,7 @@ class HomeProjectCard extends StatelessWidget {
       child: HomeMediaCard(
         title: project.name,
         subtitle: edited,
-        icon: Icons.movie_edit,
+        icon: DanaviewIcons.project,
         showPlay: false,
         thumbnail: poster == null ? null : _ProjectPoster(path: poster),
         semanticLabel: 'Project ${project.name}, $edited',
@@ -132,7 +132,7 @@ class _ProjectPoster extends StatelessWidget {
       cacheWidth: math.max(1, (320 * dpr).round()),
       gaplessPlayback: true,
       excludeFromSemantics: true,
-      errorBuilder: (context, error, stack) => const HomeMediaPlaceholder(icon: Icons.movie_edit),
+      errorBuilder: (context, error, stack) => const HomeMediaPlaceholder(icon: DanaviewIcons.project),
     );
   }
 }
@@ -212,7 +212,7 @@ class HomeProjectsTab extends ConsumerWidget {
         : DanaviewButton.primary(
             key: const ValueKey('home-projects-new'),
             label: 'New project',
-            icon: Icons.add_rounded,
+            icon: DanaviewIcons.add,
             onPressed: create,
           );
     return LayoutBuilder(
@@ -236,7 +236,7 @@ class HomeProjectsTab extends ConsumerWidget {
                 sliver: SliverToBoxAdapter(
                   child: DanaviewInlineEmpty(
                     key: const ValueKey('home-projects-empty'),
-                    icon: Icons.movie_edit,
+                    icon: DanaviewIcons.project,
                     title: 'No projects yet',
                     message: 'Edit videos and photos, then export them back to your library.',
                     action: newProject,
@@ -355,7 +355,7 @@ class HomeProjectsRow extends ConsumerWidget {
                 child: HomeMediaCard(
                   title: 'New project',
                   subtitle: 'Edit videos and photos',
-                  icon: Icons.add_rounded,
+                  icon: DanaviewIcons.add,
                   showPlay: false,
                   semanticLabel: 'New project',
                   onTap: create,

@@ -47,7 +47,7 @@ class SpeedConsentSheet extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const ExcludeSemantics(
-              child: DanaviewIconTile(Icons.public_rounded, size: 44),
+              child: DanaviewIconTile(DanaviewIcons.web, size: 44),
             ),
             const SizedBox(width: DanaviewSpacing.md),
             Expanded(
@@ -65,7 +65,7 @@ class SpeedConsentSheet extends StatelessWidget {
         const SizedBox(height: DanaviewSpacing.lg),
         DanaviewButton.primary(
           label: SpeedConsentCopy.accept,
-          icon: Icons.public_rounded,
+          icon: DanaviewIcons.web,
           size: DanaviewButtonSize.lg,
           expand: true,
           onPressed: () => Navigator.of(context).pop(SpeedConsentSheetResult.run),

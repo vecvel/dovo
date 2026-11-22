@@ -85,7 +85,7 @@ class HomeSelectionBar extends ConsumerWidget {
                       Row(children: [
                         DanaviewIconButton(
                           key: const ValueKey('selection-clear'),
-                          icon: Icons.close_rounded,
+                          icon: DanaviewIcons.close,
                           semanticLabel: 'Clear selection',
                           tooltip: 'Clear selection',
                           onPressed: clear,

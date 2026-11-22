@@ -28,7 +28,7 @@ class ProfileAvatar extends StatelessWidget {
           boxShadow: DanaviewShadows.subtle,
         ),
         child: initials.isEmpty
-            ? Icon(Icons.person_rounded, size: size * 0.52, color: DanaviewColors.onPrimary)
+            ? DanaviewIcon(DanaviewIcons.profile, size: size * 0.52, color: DanaviewColors.onPrimary)
             // Initials keep their size at large text scales; the circle is fixed.
             : FittedBox(
                 fit: BoxFit.scaleDown,
@@ -59,7 +59,7 @@ class SettingsChevron extends StatelessWidget {
   Widget build(BuildContext context) {
     return const Padding(
       padding: EdgeInsets.all(DanaviewSpacing.sm),
-      child: Icon(Icons.chevron_right_rounded, size: 22, color: DanaviewColors.textMuted),
+      child: DanaviewIcon(DanaviewIcons.chevronRight, size: 22, color: DanaviewColors.textMuted),
     );
   }
 }

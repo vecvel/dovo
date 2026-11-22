@@ -206,7 +206,7 @@ Future<bool> _library(BuildContext context, WidgetRef ref, LibraryFileActions ac
       return true;
     case FileAction.favourite:
       final on = await actions.toggleFavourites(ids);
-      if (context.mounted) _toast(context, on ? 'Added to favourites' : 'Removed from favourites', icon: on ? Icons.star_rounded : Icons.star_outline_rounded);
+      if (context.mounted) _toast(context, on ? 'Added to favourites' : 'Removed from favourites', icon: on ? DanaviewIcons.favouriteFilled : DanaviewIcons.favourite);
       return true;
     case FileAction.delete:
       final usage = actions.deleteUsage(ids);
@@ -216,7 +216,7 @@ Future<bool> _library(BuildContext context, WidgetRef ref, LibraryFileActions ac
         message: deleteMessage(usage),
         confirmLabel: 'Delete',
         destructive: true,
-        icon: Icons.delete_outline_rounded,
+        icon: DanaviewIcons.delete,
       );
       if (!ok) return false;
       await actions.delete(ids);

@@ -84,13 +84,13 @@ class _DanaviewFolderScreenState extends ConsumerState<DanaviewFolderScreen> {
             subtitle: listing == null || listing.hasError || listing.isEmpty ? null : _summary(listing),
             onBack: widget.onBack,
             actions: [
-              DanaviewIconButton(icon: Icons.refresh_rounded, tooltip: 'Refresh', onPressed: _reload),
+              DanaviewIconButton(icon: DanaviewIcons.refresh, tooltip: 'Refresh', onPressed: _reload),
             ],
           ),
           body: listingAsync.when(
             loading: () => const Center(child: DanaviewSpinner(size: 28)),
             error: (error, _) => DanaviewEmptyState(
-              icon: Icons.error_outline_rounded,
+              icon: DanaviewIcons.error,
               iconColor: DanaviewColors.errorLight,
               title: "Couldn't open this folder",
               message: danaviewErrorMessage(error),
@@ -104,7 +104,7 @@ class _DanaviewFolderScreenState extends ConsumerState<DanaviewFolderScreen> {
   }
 
   Widget _tryAgainButton() =>
-      DanaviewButton.secondary(label: 'Try again', icon: Icons.refresh_rounded, onPressed: _reload);
+      DanaviewButton.secondary(label: 'Try again', icon: DanaviewIcons.refresh, onPressed: _reload);
 
   Widget _body(BuildContext context, DirectoryListing listing, LibraryFolder? root, {required bool isDevice}) {
     if (listing.hasError) {
@@ -122,7 +122,7 @@ class _DanaviewFolderScreenState extends ConsumerState<DanaviewFolderScreen> {
         title: isDevice ? 'No videos on this device yet' : 'No videos here',
         message: _emptyMessage(context, isDevice: isDevice),
         actions: [
-          DanaviewButton.secondary(label: 'Refresh', icon: Icons.refresh_rounded, onPressed: _reload),
+          DanaviewButton.secondary(label: 'Refresh', icon: DanaviewIcons.refresh, onPressed: _reload),
         ],
       );
     }
@@ -161,12 +161,12 @@ class _DanaviewFolderScreenState extends ConsumerState<DanaviewFolderScreen> {
                           children: [
                             DanaviewButton.primary(
                               label: 'Play all',
-                              icon: Icons.play_arrow_rounded,
+                              icon: DanaviewIcons.play,
                               onPressed: media.isEmpty ? null : () => _play(media),
                             ),
                             DanaviewButton.secondary(
                               label: 'Shuffle',
-                              icon: Icons.shuffle_rounded,
+                              icon: DanaviewIcons.shuffle,
                               onPressed: media.isEmpty ? null : () => _play(media, shuffle: true),
                             ),
                           ],
@@ -226,7 +226,7 @@ class _DanaviewFolderScreenState extends ConsumerState<DanaviewFolderScreen> {
       onTap: () => widget.onOpenFolder(folder.path),
       trailing: const Padding(
         padding: EdgeInsets.all(DanaviewSpacing.sm),
-        child: Icon(Icons.chevron_right_rounded, size: 22, color: DanaviewColors.textMuted),
+        child: DanaviewIcon(DanaviewIcons.chevronRight, size: 22, color: DanaviewColors.textMuted),
       ),
     );
   }
@@ -235,7 +235,7 @@ class _DanaviewFolderScreenState extends ConsumerState<DanaviewFolderScreen> {
     final item = media[index];
     final resume = ref.read(libraryControllerProvider.notifier).resumeInfoFor(item);
     return DanaviewLibraryRow(
-      leading: const DanaviewIconTile(Icons.movie_rounded),
+      leading: const DanaviewIconTile(DanaviewIcons.video),
       title: item.title,
       titleMaxLines: 2,
       badge: episodeLabel(item),
@@ -243,28 +243,28 @@ class _DanaviewFolderScreenState extends ConsumerState<DanaviewFolderScreen> {
       progress: resume?.progress,
       onTap: () => _play(media, startIndex: index),
       trailing: DanaviewMenuIconTrigger(
-        icon: Icons.more_horiz_rounded,
+        icon: DanaviewIcons.more,
         tooltip: 'More',
         entries: [
           DanaviewMenuItem(
             label: 'Play',
-            icon: Icons.play_arrow_rounded,
+            icon: DanaviewIcons.play,
             onTap: () => _play(media, startIndex: index),
           ),
           DanaviewMenuItem(
             label: 'Play next',
-            icon: Icons.queue_play_next_rounded,
+            icon: DanaviewIcons.playNext,
             onTap: () => _playNext(item),
           ),
           DanaviewMenuItem(
             label: 'Add to queue',
-            icon: Icons.add_to_queue_rounded,
+            icon: DanaviewIcons.addToQueue,
             onTap: () => _addToQueue(item),
           ),
           const DanaviewMenuDivider(),
           DanaviewMenuItem(
             label: 'Add to playlist…',
-            icon: Icons.playlist_add_rounded,
+            icon: DanaviewIcons.playlistAdd,
             onTap: () => showDanaviewAddToPlaylistSheet(context, [item]),
           ),
         ],
@@ -357,7 +357,7 @@ class _Breadcrumbs extends StatelessWidget {
                 if (i > 0)
                   const Padding(
                     padding: EdgeInsets.symmetric(horizontal: 2),
-                    child: Icon(Icons.chevron_right_rounded, size: 16, color: DanaviewColors.textMuted),
+                    child: DanaviewIcon(DanaviewIcons.chevronRight, size: 16, color: DanaviewColors.textMuted),
                   ),
                 if (i == crumbs.length - 1)
                   ConstrainedBox(
