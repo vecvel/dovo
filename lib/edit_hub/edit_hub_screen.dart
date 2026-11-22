@@ -389,9 +389,11 @@ class EditHubActionTile extends StatelessWidget {
           children: [
             DanaviewIconTile(icon, size: 36),
             const SizedBox(height: DanaviewSpacing.md),
+            // One line on every tile, so the cards keep one height (owner 2026-11-22).
             Text(
               label,
-              maxLines: 2,
+              maxLines: 1,
+              softWrap: false,
               overflow: TextOverflow.ellipsis,
               style: DanaviewTextStyles.body
                   .copyWith(fontSize: 15, fontWeight: FontWeight.w600, height: 1.25, color: DanaviewColors.textPrimary),

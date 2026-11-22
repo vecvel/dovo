@@ -57,10 +57,10 @@ const int editHubPickerLimit = 2000;
 /// A photo tool of the hub.
 enum EditHubPhotoTool {
   /// The photo viewer's Save rotated copy.
-  rotateCopy('Rotate and save a copy', Icons.rotate_90_degrees_cw_rounded),
+  rotateCopy('Rotate photo', Icons.rotate_90_degrees_cw_rounded),
 
   /// HOM-28's merge of photos as pages.
-  mergeIntoPdf('Merge photos into a PDF', Icons.picture_as_pdf_outlined),
+  mergeIntoPdf('Photos to PDF', Icons.picture_as_pdf_outlined),
 
   /// The photo editor (S8; hidden until [editHubPhotoEditorEnabled]).
   editPhoto('Edit photo', Icons.tune_rounded);
