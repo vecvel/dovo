@@ -80,10 +80,9 @@ final class _App {
     await pumpFrames(tester, count: 8);
   }
 
-  /// Picks "Show: All" in the filter menu: every file, in the All grid (the earlier All tab).
+  /// Opens the search (taps the field): with an empty query every file shows, in the All grid.
   Future<void> showAll() async {
-    await tapKey('home-filter');
-    await tester.tap(find.text('All').hitTestable().last);
+    await tester.tap(find.byKey(const ValueKey('library-search-field')));
     await pumpFrames(tester, count: 8);
   }
 
@@ -161,7 +160,9 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
   await app.showAll();
   await check('All');
   final row = find.byKey(ValueKey('library-entry-${s.doc.id.value}'));
-  await tester.ensureVisible(row);
+  // The grid builds lazily: scroll it until the row is built (the open search's Cancel takes room).
+  await tester.scrollUntilVisible(row, 120,
+      scrollable: find.descendant(of: find.byKey(homeAllPageKey), matching: find.byType(Scrollable)).first);
   await tester.pump();
   await tester.tap(find.descendant(of: row, matching: find.tooltip('More')));
   await pumpFrames(tester);

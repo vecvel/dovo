@@ -73,13 +73,10 @@ class _App {
     await pumpFrames(tester, count: 10);
   }
 
-  /// Picks "Show: All" in the filter menu: every file, in the All grid.
+  /// Opens the search (taps the field): with an empty query every file shows, in the All grid.
   Future<void> showAll() async {
-    await tester.tap(find.byKey(const ValueKey('home-filter')));
-    await pumpFrames(tester);
-    await tester.tap(find.text('All').hitTestable().last);
+    await tester.tap(find.byKey(const ValueKey('library-search-field')));
     await pumpFrames(tester, count: 8);
-    expect(tester.takeException(), isNull);
   }
 
   /// Pushes the screen [destination] the way its See all does.
@@ -330,11 +327,12 @@ void main() {
       expect(s2DocumentsShown, isFalse, reason: "HOM-18's package default");
       expect(s3DocumentsShown, isTrue);
       // The top bar holds Import (+) (Open file / folder / link and Import to Danaview…) and, under
-      // the title, the search field with the filter button (DESIGN_SYSTEM §10.1).
+      // the title, the search field (DESIGN_SYSTEM §10.1); the Home tab has nothing to sort, so
+      // its Sort and filter button is hidden.
       expect(find.byKey(const ValueKey('home-import')), findsOneWidget);
       expect(find.byKey(const ValueKey('s2-search')), findsOneWidget);
       expect(find.text('Search everything'), findsOneWidget);
-      expect(find.byKey(const ValueKey('home-filter')), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-filter')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('home-import')));
       await pumpFrames(tester);
       // (The empty library also shows Open file / folder / link in its one empty state.)
@@ -502,6 +500,10 @@ void main() {
           (tester) async {
         useSurface(tester, TestSurface(Size(width, 812), 1.0, padding: const EdgeInsets.only(top: 47, bottom: 34)));
         final app = await _pumpApp(tester, filesHome: true);
+        // Home: the field takes the whole row.
+        expect(filter, findsNothing);
+        expect(tester.getRect(field).right, moreOrLessEquals(width - gutter, epsilon: 0.5));
+        await app.tab(HomeTab.videos);
         final f = tester.getRect(field);
         final b = tester.getRect(filter);
         expect(b.left - f.right, moreOrLessEquals(DanaviewSpacing.sm, epsilon: 0.5));
@@ -519,16 +521,17 @@ void main() {
       });
     }
 
-    testWidgets('the filter menu selects a library tab', (tester) async {
+    testWidgets('the Sort and filter button opens the current tab\'s sheet', (tester) async {
       useSurface(tester, const TestSurface(Size(390, 844), 1.0, padding: EdgeInsets.only(top: 47, bottom: 34)));
       final app = await _pumpApp(tester, filesHome: true);
+      await app.tab(HomeTab.documents);
       await tester.tap(filter);
       await pumpFrames(tester);
-      expect(find.text('Show'), findsOneWidget);
-      // The menu row (it covers the tab strip's pill of the same name).
-      await tester.tap(find.text('Videos').hitTestable().first);
+      expect(find.text('Sort and filter'), findsWidgets);
+      expect(find.text('Type'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('sort-filter-done')));
       await pumpFrames(tester);
-      expect(tester.widget<HomeTabHost>(find.byType(HomeTabHost)).selected, HomeTab.videos);
+      expect(tester.widget<HomeTabHost>(find.byType(HomeTabHost)).selected, HomeTab.documents);
       await app.dispose();
     });
   });

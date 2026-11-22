@@ -14,3 +14,4 @@ export 'src/library/library_widgets.dart'
         DanaviewLibraryTopBar,
         DanaviewRefreshOnReturn,
         danaviewLibraryInsets;
+export 'src/shell/danaview_tab_shell.dart' show DanaviewRootTitleBar;

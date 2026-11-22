@@ -260,11 +260,9 @@ final class _App {
     await pumpFrames(tester);
   }
 
-  /// Picks "Show: All" in the filter menu: every file, in the All grid (the earlier All tab).
+  /// Opens the search (taps the field): with an empty query every file shows, in the All grid.
   Future<void> showAll() async {
-    await tester.tap(find.byKey(const ValueKey('home-filter')));
-    await pumpFrames(tester);
-    await tester.tap(find.text('All').hitTestable().last);
+    await tester.tap(find.byKey(const ValueKey('library-search-field')));
     await pumpFrames(tester, count: 8);
   }
 
@@ -356,11 +354,18 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
 
   await app.tab(HomeTab.documents);
   await check('Documents tab (Danaview and linked rows)');
+  // The type filter is in the Home's Sort and filter sheet.
+  await app.tapKey('home-filter');
   await app.tapKey('documents-sub-word');
-  await check('Documents tab, Word sub-filter');
+  await check('Sort and filter sheet (Documents)');
+  await app.tapKey('sort-filter-done');
+  await check('Documents tab, Word filter');
+  await app.tapKey('home-filter');
   await app.tapKey('documents-sub-powerpoint');
-  await check('Documents tab, empty sub-filter');
-  await app.tapKey('documents-sub-all');
+  await app.tapKey('sort-filter-done');
+  await check('Documents tab, empty filter');
+  // The "Filtered: PowerPoint" capsule clears it.
+  await app.tapKey('home-filter-capsule');
   final row = find.byKey(ValueKey('library-entry-${app.entries[_longPdf]!.id.value}'));
   await app.reveal(row);
   await tester.tap(find.descendant(of: row, matching: find.tooltip('More')));

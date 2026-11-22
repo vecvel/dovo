@@ -1,11 +1,12 @@
 // OWNER: HOM-18
 //
-// The `Documents` filter tab (ARCH v1.2 V2-114; HOM plan §5.2, §8.1, D-98a): sub-filter chips
-// (`All documents`, `PDF`, `Word`, `Excel`, `PowerPoint`, `Text/CSV`, `Other`) over the Danaview
+// The `Documents` filter tab (ARCH v1.2 V2-114; HOM plan §5.2, §8.1, D-98a): the Danaview
 // folder documents (type icon or first-page thumbnail, name, size, date, page count where known)
 // and the documents of the user's linked folders, which are read-only: they open, and nothing
-// renames, moves or deletes them (§8.1). DESIGN_SYSTEM §10.4: a grouped list on phones (one card,
-// inset dividers), a 2-up grid of row cards on tablets and wider.
+// renames, moves or deletes them (§8.1). The type (`All documents`, `PDF`, `Word`, `Excel`,
+// `PowerPoint`, `Text/CSV`, `Other`) and the order are set in the Home's Sort and filter sheet
+// (owner request 2026-11-22). DESIGN_SYSTEM §10.4: a grouped list on phones (one card, inset
+// dividers), a 2-up grid of row cards on tablets and wider.
 //
 // Slice S2 hides this tab: [documentsFilterShown] (filters/library_filters.dart) is false, so
 // [libraryFilterTabSlots] never hands this body to the Home. It is built and tested now so S3
@@ -18,8 +19,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../filters/entry_widgets.dart';
 import '../filters/filter_providers.dart';
+import '../filters/home_tab_options.dart';
 import '../filters/library_filters.dart';
 import '../home/home_tab_host.dart' show homeTabTopInset;
+import '../home/home_tabs.dart';
 import '../library_widgets.dart';
 import 'all_tab.dart' show LibraryFilterEmpty;
 
@@ -47,15 +50,16 @@ class DocumentsTab extends ConsumerStatefulWidget {
 }
 
 class _DocumentsTabState extends ConsumerState<DocumentsTab> {
-  DocumentKind? _sub;
-
   @override
   Widget build(BuildContext context) {
-    final entries = ref.watch(libraryFilterEntriesProvider((filter: LibraryFilter.documents, subFilter: _sub)));
-    final linked = [
+    // The Home's Sort and filter sheet sets the order and the type.
+    final options = ref.watch(homeTabOptionsProvider(HomeTab.documents));
+    final sub = options.documentKind;
+    final entries = ref.watch(libraryDocumentsProvider((sort: options.sort, kind: sub)));
+    final linked = sortLinkedDocuments([
       for (final d in ref.watch(linkedDocumentsProvider))
-        if (_sub == null || d.docKind == _sub) d,
-    ];
+        if (sub == null || d.docKind == sub) d,
+    ], options.sort);
     final rowActions = LibraryEntryActions(
       onOpen: widget.onOpenEntry,
       onRename: widget.actions?.onRename,
@@ -72,32 +76,23 @@ class _DocumentsTabState extends ConsumerState<DocumentsTab> {
         return CustomScrollView(
           key: const PageStorageKey('library-documents-tab'),
           slivers: [
-            SliverPadding(
-              padding: padding.copyWith(bottom: DanaviewSpacing.md),
-              sliver: SliverToBoxAdapter(
-                child: Semantics(
-                  container: true,
-                  label: 'Document types',
-                  child: DanaviewChipGroup(
-                    key: const ValueKey('documents-sub-filters'),
-                    children: [
-                      for (final sub in documentSubFilters)
-                        DanaviewChoiceChip(
-                          key: ValueKey('documents-sub-${sub?.code ?? 'all'}'),
-                          label: documentSubFilterLabel(sub),
-                          selected: _sub == sub,
-                          onTap: () => setState(() => _sub = sub),
+            if (entries.isEmpty && linked.isEmpty)
+              SliverPadding(
+                padding: padding.copyWith(bottom: 0),
+                sliver: SliverToBoxAdapter(
+                  child: sub == null
+                      ? const LibraryFilterEmpty(filter: LibraryFilter.documents)
+                      : DanaviewInlineEmpty(
+                          key: const ValueKey('documents-filtered-empty'),
+                          icon: Icons.filter_alt_off_rounded,
+                          title: 'No ${documentSubFilterLabel(sub)} documents',
+                          message: 'Change or clear the filter to see more documents.',
                         ),
-                    ],
-                  ),
                 ),
               ),
-            ),
-            if (entries.isEmpty && linked.isEmpty)
-              SliverPadding(padding: side, sliver: const SliverToBoxAdapter(child: LibraryFilterEmpty(filter: LibraryFilter.documents))),
             if (entries.length > 0)
               SliverPadding(
-                padding: side,
+                padding: padding.copyWith(bottom: 0),
                 sliver: _list(
                   columns,
                   entries.length,
@@ -109,7 +104,12 @@ class _DocumentsTabState extends ConsumerState<DocumentsTab> {
                 ),
               ),
             if (linked.isNotEmpty) ...[
-              SliverPadding(padding: side, sliver: const SliverToBoxAdapter(child: DanaviewLibrarySectionHeader('In linked folders'))),
+              SliverPadding(
+                padding: entries.length > 0 ? side : padding.copyWith(bottom: 0),
+                sliver: SliverToBoxAdapter(
+                  child: DanaviewLibrarySectionHeader('In linked folders', topSpacing: entries.length > 0 ? DanaviewSpacing.xl : 0),
+                ),
+              ),
               SliverPadding(
                 padding: side,
                 sliver: _list(
@@ -130,4 +130,21 @@ class _DocumentsTabState extends ConsumerState<DocumentsTab> {
   static Widget _list(int columns, int count, IndexedWidgetBuilder builder) => columns > 1
       ? danaviewLibrarySliverGrid(columns: columns, itemCount: count, itemBuilder: builder)
       : danaviewLibrarySliverGroup(itemCount: count, itemBuilder: builder);
+}
+
+/// [documents] in [sort]: as listed for Newest (the scan's order), else by added date, name or size.
+List<DocumentItem> sortLinkedDocuments(List<DocumentItem> documents, LibraryAllSort sort) {
+  if (sort == LibraryAllSort.newest || documents.length < 2) return documents;
+  final sorted = [...documents];
+  switch (sort) {
+    case LibraryAllSort.newest:
+      break;
+    case LibraryAllSort.oldest:
+      sorted.sort((a, b) => a.modifiedAt.compareTo(b.modifiedAt));
+    case LibraryAllSort.name:
+      sorted.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    case LibraryAllSort.size:
+      sorted.sort((a, b) => (b.sizeBytes ?? 0).compareTo(a.sizeBytes ?? 0));
+  }
+  return sorted;
 }

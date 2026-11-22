@@ -45,6 +45,9 @@ final class EntryQuery {
     this.kinds,
     this.subKind,
     this.favouritesOnly = false,
+    this.unopenedOnly = false,
+    this.minDurationUs,
+    this.maxDurationUs,
     this.sort = EntrySortKey.addedAt,
     this.descending = true,
   });
@@ -60,6 +63,15 @@ final class EntryQuery {
 
   /// Only starred entries.
   final bool favouritesOnly;
+
+  /// Only entries never opened in Danaview (`last_opened_at` unset): the Videos tab's Unwatched.
+  final bool unopenedOnly;
+
+  /// Only entries whose known duration (µs, `entry_meta.duration_us`) is at least this.
+  final int? minDurationUs;
+
+  /// Only entries whose known duration (µs) is below this.
+  final int? maxDurationUs;
 
   /// The order.
   final EntrySortKey sort;
@@ -292,6 +304,19 @@ final class LibraryReader {
       args.add(sub);
     }
     if (q.favouritesOnly) clauses.add('is_favourite = 1');
+    if (q.unopenedOnly) clauses.add('last_opened_at IS NULL');
+    if (q.minDurationUs != null || q.maxDurationUs != null) {
+      final meta = <String>['duration_us IS NOT NULL'];
+      if (q.minDurationUs case final min?) {
+        meta.add('duration_us >= ?');
+        args.add(min);
+      }
+      if (q.maxDurationUs case final max?) {
+        meta.add('duration_us < ?');
+        args.add(max);
+      }
+      clauses.add('id IN (SELECT entry_id FROM entry_meta WHERE ${meta.join(' AND ')})');
+    }
     return (clauses.join(' AND '), args);
   }
 

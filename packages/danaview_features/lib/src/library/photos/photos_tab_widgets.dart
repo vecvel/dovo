@@ -1,10 +1,12 @@
 // OWNER: HOM-10
 //
-// Pieces of the Photos tab (ARCH v1.2 §1.4, V2-103, V2-108; Q-N8): the album chips, the density
-// buttons, the "Show my photo library" opt-in row with its access states, the date-group header
-// and the photo cell. Kit components only, Figtree through the kit theme, dark surfaces, targets
+// Pieces of the Photos tab (ARCH v1.2 §1.4, V2-103, V2-108; Q-N8): the album selection, the
+// floating zoom pill, the "Show my photo library" opt-in row with its access states, the pinned
+// date-group header and the square photo cell. Kit components only, Figtree through the kit theme, dark surfaces, targets
 // ≥ 44 px, semantics labels on every control; every text is one line with an ellipsis or wraps
 // inside a scrollable, so nothing overflows at 280–1280 px and text scale 0.85–1.35.
+
+import 'dart:async';
 
 import 'package:danaview_library_native/danaview_library_native.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
@@ -20,54 +22,26 @@ import 'photo_grid_item.dart';
 import 'photo_masonry_layout.dart';
 import 'photos_tab_providers.dart';
 
-/// The album chips: All photos, Favourites, Danaview folders, then system albums.
-class PhotoAlbumChips extends ConsumerWidget {
-  /// The chips; [onSelect] gets the chosen album.
-  const PhotoAlbumChips({super.key, required this.onSelect});
-
-  /// Called with the album the user picked.
-  final ValueChanged<PhotoAlbumSelection> onSelect;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final selected = ref.watch(effectivePhotoAlbumProvider);
-    final folders = ref.watch(danaviewPhotoFoldersProvider);
-    final albums = ref.watch(systemPhotoAlbumsProvider).valueOrNull ?? const <SystemPhotoAlbum>[];
-    Widget chip(String key, String label, PhotoAlbumSelection value, {IconData? icon}) => Padding(
-          padding: const EdgeInsets.only(right: DanaviewSpacing.sm),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 200),
-            child: DanaviewChoiceChip(
-              key: ValueKey('photos-album-$key'),
-              label: label,
-              icon: icon,
-              selected: selected == value,
-              onTap: () => onSelect(value),
-            ),
-          ),
-        );
-    return Semantics(
-      container: true,
-      label: 'Albums',
-      child: SingleChildScrollView(
-        key: const ValueKey('photos-albums'),
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: DanaviewSpacing.md),
-        child: Row(children: [
-          chip('all', 'All photos', PhotoAlbumSelection.all, icon: Icons.photo_library_outlined),
-          chip('favourites', 'Favourites', PhotoAlbumSelection.favourites, icon: Icons.star_border_rounded),
-          for (final f in folders) chip(f.id.value, f.name, DanaviewFolderSelection(f.id), icon: Icons.folder_outlined),
-          for (final a in albums) chip('system-${a.albumId}', a.title, SystemAlbumSelection(a.albumId), icon: Icons.photo_album_outlined),
-        ]),
-      ),
-    );
+/// Shows [album] in the Photos tab (the Sort and filter sheet's Album chips): remembers it and, for
+/// a system album (or leaving one), points the system library's listing at it.
+void selectPhotoAlbum(WidgetRef ref, PhotoAlbumSelection album) {
+  final previous = ref.read(effectivePhotoAlbumProvider);
+  ref.read(photosTabMemoryProvider.notifier).setAlbum(album);
+  if (album is SystemAlbumSelection || previous is SystemAlbumSelection) {
+    final albumId = album is SystemAlbumSelection ? album.albumId : null;
+    unawaited(ref.read(systemPhotosControllerProvider.notifier).setFilter(SystemPhotoFilter.photos, albumId: albumId));
   }
 }
 
-/// The two density buttons (an accessible alternative to pinching).
-class PhotoDensityButtons extends StatelessWidget {
-  /// Buttons for [density]; [onChanged] gets the new level.
-  const PhotoDensityButtons({super.key, required this.density, required this.onChanged});
+/// The floating zoom pill of the Photos tab (owner request 2026-11-22): one capsule holding zoom
+/// out and zoom in (an accessible alternative to pinching), `surfaceElevated` at 92 % with the
+/// hairline, the top highlight and a soft shadow; 44 pt targets.
+class PhotoZoomPill extends StatelessWidget {
+  /// The pill for [density]; [onChanged] gets the new level.
+  const PhotoZoomPill({super.key, required this.density, required this.onChanged});
+
+  /// The pill's height (one 44 pt target).
+  static const double height = DanaviewSpacing.minTapTarget;
 
   /// The current level.
   final int density;
@@ -78,23 +52,71 @@ class PhotoDensityButtons extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final densest = photoGridDensityTargets.length - 1;
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      DanaviewIconButton(
-        key: const ValueKey('photos-density-smaller'),
-        icon: Icons.zoom_out_rounded,
-        tooltip: 'Smaller photos',
-        semanticLabel: 'Show smaller photos',
-        onPressed: density < densest ? () => onChanged(density + 1) : null,
+    return DecoratedBox(
+      key: const ValueKey('photos-zoom-pill'),
+      decoration: DanaviewDepth.card(
+        color: DanaviewColors.surfaceElevated.withValues(alpha: 0.92),
+        borderRadius: DanaviewRadius.capsuleAll,
+        shadows: DanaviewShadows.soft,
       ),
-      DanaviewIconButton(
-        key: const ValueKey('photos-density-larger'),
-        icon: Icons.zoom_in_rounded,
-        tooltip: 'Larger photos',
-        semanticLabel: 'Show larger photos',
-        onPressed: density > 0 ? () => onChanged(density - 1) : null,
-      ),
-    ]);
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        DanaviewIconButton(
+          key: const ValueKey('photos-density-smaller'),
+          icon: Icons.remove_rounded,
+          tooltip: 'Smaller photos',
+          semanticLabel: 'Show smaller photos',
+          onPressed: density < densest ? () => onChanged(density + 1) : null,
+        ),
+        DanaviewIconButton(
+          key: const ValueKey('photos-density-larger'),
+          icon: Icons.add_rounded,
+          tooltip: 'Larger photos',
+          semanticLabel: 'Show larger photos',
+          onPressed: density > 0 ? () => onChanged(density - 1) : null,
+        ),
+      ]),
+    );
   }
+}
+
+/// The pinned header of one date group: opaque black, the group's label, and a 0.5 pt divider at
+/// its bottom while it is pinned over the photos.
+class PhotoMonthHeaderDelegate extends SliverPersistentHeaderDelegate {
+  /// The header of [group], [extent] tall.
+  PhotoMonthHeaderDelegate({required this.group, required this.extent});
+
+  /// The group.
+  final PhotoDateGroup group;
+
+  /// The header height ([PhotoDateHeader.extentFor]).
+  final double extent;
+
+  @override
+  double get minExtent => extent;
+
+  @override
+  double get maxExtent => extent;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
+    final pinned = overlapsContent || shrinkOffset > 0;
+    return DecoratedBox(
+      key: ValueKey('photos-header-${group.label}'),
+      decoration: BoxDecoration(
+        color: DanaviewColors.background,
+        border: Border(
+          bottom: BorderSide(
+            color: pinned ? DanaviewColors.borderBright : DanaviewColors.background,
+            width: DanaviewBorders.width,
+          ),
+        ),
+      ),
+      child: PhotoDateHeader(group: group),
+    );
+  }
+
+  @override
+  bool shouldRebuild(PhotoMonthHeaderDelegate oldDelegate) => oldDelegate.group != group || oldDelegate.extent != extent;
 }
 
 /// "Show my photo library" (Q-N8) and, once on, what access allows.
@@ -231,9 +253,9 @@ class PhotoGridCell extends StatelessWidget {
       onTap: onTap,
       onLongPress: onLongPress,
       semanticLabel: photoCellLabel(photo),
-      borderRadius: DanaviewRadius.xsAll,
-      child: ClipRRect(
-        borderRadius: DanaviewRadius.xsAll,
+      // Square corners (DESIGN_SYSTEM §10.4): the grid is edge to edge with 2 pt gaps.
+      borderRadius: BorderRadius.zero,
+      child: ClipRect(
         child: Stack(fit: StackFit.expand, children: [
           LibraryThumbnail(
             itemId: photo.id.value,

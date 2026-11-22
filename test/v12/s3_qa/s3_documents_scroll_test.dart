@@ -6,9 +6,12 @@
 // No simulator: a widget test on a real LibraryStore in a temp dir.
 
 import 'package:danaview_features/src/library/filters/entry_widgets.dart';
+import 'package:danaview_features/src/library/filters/home_tab_options.dart';
+import 'package:danaview_features/src/library/home/home_tabs.dart' show HomeTab;
 import 'package:danaview_features/src/library/tabs/documents_tab.dart';
 import 'package:danaview_library/danaview_library.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../library_test_utils.dart';
@@ -78,7 +81,9 @@ void main() {
     // The PDF sub-filter: a fifth of the list, still lazily built.
     position.jumpTo(0);
     await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('documents-sub-pdf')));
+    // (The Home's Sort and filter sheet sets the type.)
+    ProviderScope.containerOf(tester.element(find.byType(DocumentsTab))).read(homeTabOptionsProvider(HomeTab.documents).notifier).state =
+        const HomeTabOptions(documentKind: DocumentKind.pdf);
     await pumpFrames(tester);
     final pdfPosition = tester.state<ScrollableState>(find.descendant(
       of: find.byKey(const PageStorageKey('library-documents-tab')),

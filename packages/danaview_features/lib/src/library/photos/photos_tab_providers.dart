@@ -19,6 +19,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../badges/media_badges.dart';
 import '../files/library_store_providers.dart';
+import '../filters/home_tab_options.dart';
+import '../home/home_tabs.dart';
 import '../organise/organise_providers.dart';
 import '../sources/desktop_photos_source.dart';
 import '../sources/system_photos_source.dart';
@@ -49,7 +51,7 @@ final Expando<List<PhotoGridItem>> _lastDanaviewPhotos = Expando('danaview photo
 
 // One query: the live photo entries with their size, capture time and badge flags, newest capture
 // (or, without one, modification) first. `id` breaks ties so the order is stable.
-final String _danaviewPhotosSql = 'SELECT e.id, e.folder_id, e.display_name, e.modified_at, e.is_favourite, '
+final String _danaviewPhotosSql = 'SELECT e.id, e.folder_id, e.display_name, e.modified_at, e.is_favourite, e.size_bytes, '
     'm.width, m.height, m.taken_at, m.flags, m.entry_id AS meta_id '
     'FROM entries e LEFT JOIN entry_meta m ON m.entry_id = e.id '
     "WHERE e.trashed_at IS NULL AND e.kind = '${FileKind.photo.code}' "
@@ -82,6 +84,7 @@ List<PhotoGridItem> readDanaviewPhotos(LibraryStore store, {List<PhotoGridItem>?
       folderId: FolderId.parse(row['folder_id'] as String),
       isFavourite: row['is_favourite'] == 1,
       badges: MediaBadges.ofMeta(FileKind.photo, meta),
+      sizeBytes: row['size_bytes'] as int? ?? 0,
     );
     final before = old?[id];
     final kept = before != null && before == item ? before : item;
@@ -318,8 +321,8 @@ final class PhotosGridModel {
 PhotosGridModel photosGridModelOf(List<PhotoGridItem> photos, DateTime now) =>
     photos.isEmpty ? PhotosGridModel.empty : PhotosGridModel(photos, groupPhotosByDate(photos, now));
 
-/// The photos of the effective album, newest first.
-final photosTabItemsProvider = Provider<List<PhotoGridItem>>((ref) {
+/// The photos of the effective album, newest first, before the Sort and filter sheet's filters.
+final photosAlbumItemsProvider = Provider<List<PhotoGridItem>>((ref) {
   final album = ref.watch(effectivePhotoAlbumProvider);
   final danaview = ref.watch(danaviewPhotoItemsProvider);
   return switch (album) {
@@ -334,8 +337,49 @@ final photosTabItemsProvider = Provider<List<PhotoGridItem>>((ref) {
   };
 });
 
-/// The grid model of the Photos tab.
+/// The years the effective album's photos were taken in, newest first (the sheet's Year chips).
+final photosYearsProvider = Provider<List<int>>((ref) {
+  final years = {for (final p in ref.watch(photosAlbumItemsProvider)) p.date.toLocal().year};
+  return List.unmodifiable(years.toList()..sort((a, b) => b.compareTo(a)));
+});
+
+/// The photos the grid shows: the effective album's, with the Sort and filter sheet's Favourites
+/// and Year applied, in its order (newest first by default).
+final photosTabItemsProvider = Provider<List<PhotoGridItem>>((ref) {
+  final options = ref.watch(homeTabOptionsProvider(HomeTab.photos));
+  final album = ref.watch(photosAlbumItemsProvider);
+  final year = options.year;
+  final filtered = !options.favouritesOnly && year == null
+      ? album
+      : List<PhotoGridItem>.unmodifiable(album.where(
+          (p) => (!options.favouritesOnly || p.isFavourite) && (year == null || p.date.toLocal().year == year),
+        ));
+  return sortPhotos(filtered, options.sort);
+});
+
+/// [photos] (newest first) in [sort]: Oldest reverses them, Name and Size reorder them.
+List<PhotoGridItem> sortPhotos(List<PhotoGridItem> photos, LibraryAllSort sort) {
+  if (photos.length < 2) return photos;
+  return switch (sort) {
+    LibraryAllSort.newest => photos,
+    LibraryAllSort.oldest => List.unmodifiable(photos.reversed),
+    LibraryAllSort.name => List.unmodifiable([...photos]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()))),
+    LibraryAllSort.size => List.unmodifiable([...photos]..sort((a, b) => b.sizeBytes.compareTo(a.sizeBytes))),
+  };
+}
+
+/// The grid model of the Photos tab: date groups for the date sorts, one "By name" or "By size"
+/// group otherwise.
 final photosGridModelProvider = Provider<PhotosGridModel>((ref) {
   final photos = ref.watch(photosTabItemsProvider);
-  return photosGridModelOf(photos, ref.watch(photosTabClockProvider)());
+  final sort = ref.watch(homeTabOptionsProvider(HomeTab.photos).select((o) => o.sort));
+  if (sort.byDate || photos.isEmpty) return photosGridModelOf(photos, ref.watch(photosTabClockProvider)());
+  return PhotosGridModel(photos, [
+    PhotoDateGroup(
+      kind: PhotoDateGroupKind.month,
+      label: sort == LibraryAllSort.name ? 'By name' : 'By size',
+      start: 0,
+      count: photos.length,
+    ),
+  ]);
 });

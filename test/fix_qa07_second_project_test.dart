@@ -127,7 +127,10 @@ void main() {
       await _createAndOpen(tester, 'Two');
       expect(find.text('Two'), findsWidgets);
       await _closeEditor(tester);
-      expect(find.text('2 projects'), findsOneWidget);
+      // Back on the Edit tab root (no count line): both projects are listed.
+      expect(find.byKey(const ValueKey('projects-root-title-bar')), findsOneWidget);
+      expect(find.text('One'), findsWidgets);
+      expect(find.text('Two'), findsWidgets);
       await tester.pumpWidget(Container(key: UniqueKey()));
       await _frames(tester, 40);
     } finally {

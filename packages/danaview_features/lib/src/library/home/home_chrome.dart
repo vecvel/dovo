@@ -21,8 +21,8 @@ abstract final class HomeChromeLabels {
   /// The Import menu item that opens the import sheet (Files Home only).
   static const String importToLibrary = 'Import to Danaview…';
 
-  /// The filter button's tooltip.
-  static const String filter = 'Filter';
+  /// The Sort and filter button's tooltip.
+  static const String filter = 'Sort and filter';
 
   /// The video editor button's tooltip.
   static const String editor = 'Video editor';
@@ -162,71 +162,31 @@ double homeSearchFieldHeight(BuildContext context) => math.max(
     );
 
 /// The search row under the title: [search] takes all the width the square [filter] button
-/// leaves; both are the same height. Search hits open under the field.
+/// leaves (all of it without one); both are the same height. Search hits open under the field.
 class HomeSearchRow extends StatelessWidget {
   /// A row of [search] and [filter].
-  const HomeSearchRow({super.key, required this.search, required this.filter});
+  const HomeSearchRow({super.key, required this.search, this.filter});
 
   /// The search field (and its hits).
   final Widget search;
 
-  /// The filter button.
-  final Widget filter;
+  /// The Sort and filter button, or null (the Home tab, the open search).
+  final Widget? filter;
 
   @override
   Widget build(BuildContext context) {
     final height = homeSearchFieldHeight(context);
+    final filter = this.filter;
     return Row(
       // The hits open below the field; the filter button stays level with the field.
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(child: search),
-        const SizedBox(width: DanaviewSpacing.sm),
-        SizedBox(width: height, height: height, child: filter),
+        if (filter != null) ...[
+          const SizedBox(width: DanaviewSpacing.sm),
+          SizedBox(width: height, height: height, child: filter),
+        ],
       ],
-    );
-  }
-}
-
-/// The square filter button (§8): radius 12, a `tune` glyph, raised like a field. It opens the
-/// type menu ([entries]), never an inline dropdown.
-class HomeFilterButton extends StatelessWidget {
-  /// The button; [entries] are the menu's rows, [active] marks a filter other than Home.
-  const HomeFilterButton({super.key, required this.entries, this.active = false, this.semanticLabel});
-
-  /// The menu.
-  final List<DanaviewMenuEntry> entries;
-
-  /// A filter is applied: the glyph turns `primaryLight`.
-  final bool active;
-
-  /// The spoken label (defaults to the tooltip).
-  final String? semanticLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    return DanaviewMenuAnchor(
-      entries: entries,
-      width: 220,
-      alignment: DanaviewMenuAlignment.end,
-      builder: (context, open, isOpen) => DanaviewPressable.builder(
-        key: const ValueKey('home-filter'),
-        onTap: open,
-        tooltip: HomeChromeLabels.filter,
-        semanticLabel: semanticLabel ?? HomeChromeLabels.filter,
-        builder: (context, state) => AnimatedContainer(
-          duration: DanaviewMotion.fast,
-          curve: DanaviewMotion.curve,
-          alignment: Alignment.center,
-          decoration: DanaviewDepth.raised(),
-          foregroundDecoration: DanaviewDepth.focusRing(focused: state.focused),
-          child: Icon(
-            Icons.tune_rounded,
-            size: 20,
-            color: active || isOpen ? DanaviewColors.primaryLight : DanaviewColors.textPrimary,
-          ),
-        ),
-      ),
     );
   }
 }

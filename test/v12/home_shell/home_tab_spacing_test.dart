@@ -1,7 +1,7 @@
 // The four Home tabs start their first content the same distance below the tab strip (owner
 // request 2026-11-22): exactly homeTabTopInset (DanaviewSpacing.lg) below the strip's bottom edge
-// and hairline on Home (the Folders section), Videos (All videos), Photos (the album chips) and
-// Documents (the type chips); the Folders "See all" screen keeps the same distance below its top
+// and hairline on Home (the Folders section), Videos (All videos), Photos (the opt-in row or the first date header) and
+// Documents (the first rows); the Folders "See all" screen keeps the same distance below its top
 // bar.
 
 // The root package reaches danaview_library through danaview_features.
@@ -9,8 +9,9 @@
 
 import 'package:danaview_features/danaview_features.dart';
 import 'package:danaview_features/src/library/files/library_store_providers.dart';
+import 'package:danaview_features/src/library/filters/entry_widgets.dart' show LibraryEntryRow;
 import 'package:danaview_features/src/library/home/home_tab_host.dart' show homeTabTopInset;
-import 'package:danaview_features/src/library/photos/photos_tab_widgets.dart' show PhotoAlbumChips;
+import 'package:danaview_features/src/library/photos/photos_tab_widgets.dart' show PhotoLibraryOptInRow;
 import 'package:danaview_features/src/library/tabs/documents_tab.dart';
 import 'package:danaview_features/src/library/tabs/photos_tab.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
@@ -27,6 +28,20 @@ double _headerContentTop(WidgetTester tester, String title) {
   expect(finder, findsOneWidget, reason: title);
   final header = tester.widget<DanaviewSectionHeader>(finder);
   return tester.getTopLeft(finder).dy + header.padding.resolve(TextDirection.ltr).top;
+}
+
+/// The full-width 0.5 pt line right under the tab strip (owner request 2026-11-22).
+void _expectSeparator(WidgetTester tester, Rect strip, String reason) {
+  final box = find.ancestor(of: find.byKey(const ValueKey('home-files-top-bar')), matching: find.byType(DecoratedBox)).first;
+  final side = ((tester.widget<DecoratedBox>(box).decoration as BoxDecoration).border! as Border).bottom;
+  expect(side.color, homeTabStripSeparatorColor, reason: reason);
+  expect(side.color, DanaviewColors.borderBright, reason: reason);
+  expect(side.width, DanaviewBorders.width, reason: reason);
+  final rect = tester.getRect(box);
+  final view = tester.view.physicalSize / tester.view.devicePixelRatio;
+  expect(rect.left, 0, reason: reason);
+  expect(rect.width, view.width, reason: reason);
+  expect(rect.bottom, strip.bottom, reason: reason);
 }
 
 void main() {
@@ -71,16 +86,32 @@ void main() {
         await tester.tap(find.byKey(homeTabKey(tab)));
         await pumpFrames(tester);
         expect(tester.takeException(), isNull);
+        _expectSeparator(tester, strip, '$tab');
       }
+
+      _expectSeparator(tester, strip, 'home');
 
       offsets[HomeTab.home] = _headerContentTop(tester, 'Folders') - strip.bottom;
       await show(HomeTab.videos);
       offsets[HomeTab.videos] = _headerContentTop(tester, 'All videos') - strip.bottom;
+      // The line stays the same once the page scrolls under it.
+      await tester.drag(find.byKey(homeTabPageKey(HomeTab.videos)), const Offset(0, -80));
+      await pumpFrames(tester);
+      _expectSeparator(tester, strip, 'videos scrolled');
+      await tester.drag(find.byKey(homeTabPageKey(HomeTab.videos)), const Offset(0, 200));
+      await pumpFrames(tester);
       await show(HomeTab.photos);
-      offsets[HomeTab.photos] = tester.getTopLeft(find.byType(PhotoAlbumChips)).dy - strip.bottom;
+      // The Photos grid's first content: the "Show my photo library" row where the system library
+      // exists, else the first date header.
+      final optIn = find.byType(PhotoLibraryOptInRow);
+      final firstHeader = find.byWidgetPredicate(
+          (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('photos-header-'));
+      offsets[HomeTab.photos] =
+          tester.getTopLeft(optIn.evaluate().isNotEmpty ? optIn : firstHeader.first).dy - strip.bottom;
       await show(HomeTab.documents);
+      // The Documents rows start right under the page inset (the type chips moved into the sheet).
       offsets[HomeTab.documents] =
-          tester.getTopLeft(find.byKey(const ValueKey('documents-sub-filters'))).dy - strip.bottom;
+          tester.getTopLeft(find.byType(LibraryEntryRow).first).dy - strip.bottom;
 
       for (final MapEntry(key: tab, value: offset) in offsets.entries) {
         expect(offset, closeTo(homeTabTopInset, 0.01), reason: '$tab: $offsets');
