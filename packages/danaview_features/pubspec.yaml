@@ -31,4 +31,6 @@ dependencies:
     path: ../danaview_library
   danaview_library_native:
     path: ../danaview_library_native
+  danaview_documents:
+    path: ../danaview_documents
   material_ui: ^1.11.1
