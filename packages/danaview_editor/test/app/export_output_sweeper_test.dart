@@ -293,8 +293,8 @@ void main() {
       Future<EditorCacheUse> use() async => EditorCacheUse.none;
       final without = EditorStorageContributor.all(repository: repo, cache: cache, cacheUse: use, onOpenProjects: (_) {});
       final withExports = EditorStorageContributor.all(repository: repo, cache: cache, cacheUse: use, onOpenProjects: (_) {}, exports: sweeper());
-      expect(without.map((c) => c.id), ['editor.projects', 'editor.cache']);
-      expect(withExports.map((c) => c.id), ['editor.projects', 'editor.cache', 'editor.exports']);
+      expect(without.map((c) => c.id), ['editor.projects', 'editor.waves', 'editor.cache']);
+      expect(withExports.map((c) => c.id), ['editor.projects', 'editor.waves', 'editor.cache', 'editor.exports']);
       expect(withExports.last, isA<StorageContributor>());
     });
   });

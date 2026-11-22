@@ -438,6 +438,21 @@ final class LibraryReader {
     );
   }
 
+  /// Files and bytes outside Recently deleted per stored kind code (`entries.kind`), for the
+  /// Storage screen. A code this build doesn't know is kept as stored; callers decode it.
+  Map<String, ({int count, int bytes})> liveUsageByKind() => {
+        for (final row in db.select(
+          'SELECT kind, COUNT(*) AS n, COALESCE(SUM(size_bytes), 0) AS bytes FROM entries '
+          'WHERE trashed_at IS NULL GROUP BY kind',
+        ))
+          row['kind'] as String: (count: row['n'] as int, bytes: row['bytes'] as int),
+      };
+
+  /// How many files Recents lists (trashed files never show there).
+  int recentsCount() => db
+      .select('SELECT COUNT(*) AS n FROM recents r JOIN entries e ON e.id = r.entry_id WHERE e.trashed_at IS NULL')
+      .first['n'] as int;
+
   /// The holders of entry [id].
   List<RefHolder> holdersOf(EntryId id) => [
         for (final row in db.select('SELECT holder FROM refs WHERE entry_id = ? ORDER BY holder', [id.value]))

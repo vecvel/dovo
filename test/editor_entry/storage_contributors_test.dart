@@ -40,8 +40,9 @@ class _FakeContributor extends StorageContributor {
     required this.title,
     required this.usage,
     this.section = 'Video editor',
+    this.group = StorageGroup.caches,
     this.subtitle = 'What it keeps.',
-    this.icon = Icons.movie_edit,
+    this.icon = DanaviewIcons.project,
     this.withClear = false,
     this.withOpen = false,
     this.owned = const {},
@@ -58,6 +59,8 @@ class _FakeContributor extends StorageContributor {
   final String subtitle;
   @override
   final IconData icon;
+  @override
+  final StorageGroup group;
 
   StorageContributorUsage usage;
   final bool withClear;
@@ -102,6 +105,7 @@ _FakeContributor _projects() => _FakeContributor(
       id: 'editor.projects',
       title: 'Video editor projects',
       subtitle: 'Delete projects in Projects to free this space.',
+      group: StorageGroup.editor,
       usage: const StorageContributorUsage(bytes: 1200000000, detail: '3 projects'),
       withOpen: true,
     );
@@ -110,7 +114,7 @@ _FakeContributor _cache({StorageContributorUsage usage = const StorageContributo
       id: 'editor.cache',
       title: 'Editor cache',
       subtitle: 'Thumbnails and waveforms, made again when needed.',
-      icon: Icons.auto_awesome_motion_rounded,
+      icon: DanaviewIcons.editor,
       usage: usage,
       withClear: true,
       owned: {'/cache/danaview/editor'},
@@ -159,47 +163,57 @@ final List<TestSurface> _surfaces = [
   const TestSurface(Size(568, 320), 1.35, padding: EdgeInsets.only(left: 20, right: 20)),
 ];
 
-Finder _row(String id) => find.byKey(ValueKey('storage-contributor-$id'));
+Finder _row(String id) => find.byKey(ValueKey('storage-row-$id'));
 
-Finder _clearRow(String id) => find.byKey(ValueKey('storage-contributor-$id-clear'));
+/// The row's action button (Clear, Delete or Manage).
+Finder _action(String id) => find.byKey(ValueKey('storage-row-$id-action'));
+
+DanaviewButton _button(WidgetTester tester, String id) =>
+    tester.widget<DanaviewButton>(find.descendant(of: _action(id), matching: find.byType(DanaviewButton)));
 
 void main() {
   group('Storage screen contributors', () {
-    testWidgets('each contributor shows its size under its section and the total includes it', (tester) async {
+    testWidgets('each contributor shows its size under its group and the total includes it', (tester) async {
       final projects = _projects();
       final cache = _cache();
       final (env, _) = await _pumpStorage(tester, [projects, cache]);
 
-      expect(find.text('Video editor'), findsWidgets);
+      // The cache is listed under Caches, the projects under Editor (after Caches).
       await tester.scrollUntilVisible(_row('editor.projects'), 200, scrollable: find.byType(Scrollable).first);
       expect(find.text('Video editor projects'), findsOneWidget);
       expect(find.text('3 projects · 1.2 GB'), findsOneWidget);
+      expect(find.text('Editor'), findsOneWidget);
+      expect(tester.getTopLeft(_row('editor.projects')).dy, greaterThan(tester.getTopLeft(_row('editor.cache')).dy));
       expect(find.text('Editor cache'), findsOneWidget);
-      expect(find.text('240 MB'), findsOneWidget);
-      final footnote = find.text('Delete projects in Projects to free this space. Thumbnails and waveforms, made again when needed.');
+      expect(find.descendant(of: _row('editor.cache'), matching: find.text('240 MB')), findsOneWidget);
+      expect(find.textContaining('Thumbnails and waveforms, made again when needed.'), findsOneWidget);
+      final footnote = find.text('Delete projects in Projects to free this space.');
       await tester.scrollUntilVisible(footnote, 200, scrollable: find.byType(Scrollable).first);
       expect(footnote, findsOneWidget);
-      // 3 GB videos + 50 MB cache + 1.2 GB projects + 240 MB editor cache.
+      // 3 GB videos + 50 MB cache + 1.2 GB projects + 240 MB editor cache.
       tester.state<ScrollableState>(find.byType(Scrollable).first).position.jumpTo(0);
       await pumpFrames(tester);
-      expect(find.text('4.49 GB'), findsOneWidget);
-      expect(find.textContaining('Video editor is included.'), findsOneWidget);
+      expect(find.text('Danaview uses 4.49 GB on this device'), findsOneWidget);
+      expect(find.text('Editor 1.2 GB'), findsOneWidget);
+      expect(find.text('Caches 290 MB'), findsOneWidget);
       expect(projects.measured, 1);
       expect(cache.measured, 1);
       expect(tester.takeException(), isNull);
       await _finish(tester, env);
     });
 
-    testWidgets('a contributor with an open action opens its screen; one without a clear action has no clean-up row', (tester) async {
+    testWidgets('a contributor with an open action offers Manage; one without a clear action has no Clear', (tester) async {
       final projects = _projects();
       final (env, _) = await _pumpStorage(tester, [projects, _cache()]);
 
-      expect(_clearRow('editor.projects'), findsNothing);
-      expect(find.text('Clear Video editor projects'), findsNothing);
-      expect(find.descendant(of: _row('editor.projects'), matching: find.byIcon(DanaviewIcons.chevronRight)), findsOneWidget);
-      expect(find.descendant(of: _row('editor.cache'), matching: find.byIcon(DanaviewIcons.chevronRight)), findsNothing);
-      await _tapVisible(tester, _row('editor.projects'));
+      await tester.scrollUntilVisible(_row('editor.projects'), 200, scrollable: find.byType(Scrollable).first);
+      expect(find.descendant(of: _action('editor.projects'), matching: find.text('Manage')), findsOneWidget);
+      expect(find.descendant(of: _row('editor.projects'), matching: find.text('Clear')), findsNothing);
+      expect(find.descendant(of: _action('editor.cache'), matching: find.text('Clear')), findsOneWidget);
+      await _tapVisible(tester, _action('editor.projects'));
       expect(projects.opened, hasLength(1));
+      await _tapVisible(tester, _row('editor.projects'));
+      expect(projects.opened, hasLength(2));
       expect(find.bySemanticsLabel(RegExp('Video editor projects.*Opens Projects')), findsOneWidget);
       await _finish(tester, env);
     });
@@ -208,20 +222,21 @@ void main() {
       final cache = _cache();
       final (env, storage) = await _pumpStorage(tester, [_projects(), cache]);
 
-      await _tapVisible(tester, find.text('Clear Editor cache'));
+      await _tapVisible(tester, _action('editor.cache'));
       expect(find.text('Clear Editor cache?'), findsOneWidget);
       expect(find.text('Made again when needed. Your projects stay.'), findsOneWidget);
       await tester.tap(find.text('Cancel'));
       await pumpFrames(tester);
       expect(cache.cleared, 0);
 
-      await _tapVisible(tester, find.text('Clear Editor cache'));
-      await tester.tap(find.text('Clear'));
+      await _tapVisible(tester, _action('editor.cache'));
+      await tester.tap(find.text('Clear').last);
       await pumpFrames(tester);
       expect(cache.cleared, 1);
       expect(cache.measured, 2);
       expect(find.text('Freed 240 MB'), findsOneWidget);
-      expect(find.text('Nothing to clear'), findsOneWidget);
+      // Nothing left: the action is disabled.
+      expect(_button(tester, 'editor.cache').onPressed, isNull);
       // The app's own cache was never cleared by a contributor's clean-up.
       expect(storage.cleared, isEmpty);
       await _finish(tester, env);
@@ -233,10 +248,11 @@ void main() {
       );
       final (env, _) = await _pumpStorage(tester, [cache]);
 
-      await tester.scrollUntilVisible(_clearRow('editor.cache'), 200, scrollable: find.byType(Scrollable).first);
-      expect(find.descendant(of: _clearRow('editor.cache'), matching: find.text('Close the video editor to clear its cache.')),
+      await tester.scrollUntilVisible(_row('editor.cache'), 200, scrollable: find.byType(Scrollable).first);
+      expect(find.descendant(of: _row('editor.cache'), matching: find.textContaining('Close the video editor to clear its cache.')),
           findsOneWidget);
-      await tester.tap(_clearRow('editor.cache'), warnIfMissed: false);
+      expect(_button(tester, 'editor.cache').onPressed, isNull);
+      await tester.tap(_action('editor.cache'), warnIfMissed: false);
       await pumpFrames(tester);
       expect(find.text('Clear Editor cache?'), findsNothing);
       expect(cache.cleared, 0);
@@ -247,12 +263,12 @@ void main() {
       final cache = _cache()..clearResult = const StorageClearOutcome.blocked('An export is running. Clear the cache when it finishes.');
       final (env, _) = await _pumpStorage(tester, [cache]);
 
-      await _tapVisible(tester, find.text('Clear Editor cache'));
-      await tester.tap(find.text('Clear'));
+      await _tapVisible(tester, _action('editor.cache'));
+      await tester.tap(find.text('Clear').last);
       await pumpFrames(tester);
       expect(cache.cleared, 1);
       expect(find.text('An export is running. Clear the cache when it finishes.'), findsOneWidget);
-      expect(find.text('Frees about 240 MB'), findsOneWidget);
+      expect(find.descendant(of: _row('editor.cache'), matching: find.text('240 MB')), findsOneWidget);
       await _finish(tester, env);
     });
 
@@ -267,7 +283,7 @@ void main() {
       );
       final (env, _) = await _pumpStorage(tester, [broken]);
       await tester.scrollUntilVisible(_row('speech.model'), 200, scrollable: find.byType(Scrollable).first);
-      expect(find.text("Couldn't be measured"), findsNWidgets(2));
+      expect(find.descendant(of: _row('speech.model'), matching: find.text("Couldn't be measured")), findsOneWidget);
       expect(tester.takeException(), isNull);
       await _finish(tester, env);
     });

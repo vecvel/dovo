@@ -21,6 +21,7 @@
 // unchanged (P-5).
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// A tab of the Files & Media Home, in strip order.
 enum HomeTab {
@@ -84,6 +85,10 @@ class HomeTabRequestNotification extends Notification {
   /// The tab to show.
   final HomeTab tab;
 }
+
+/// A tab a screen outside the Home asked it to show (Storage's Manage): the Home selects it when
+/// visible and sets this back to null.
+final homeTabRequestProvider = StateProvider<HomeTab?>((ref) => null);
 
 /// Asks the Home shell to push the full screen [destination] (a section's "See all", a folder
 /// hit in search, a favourite folder). `DanaviewHomeScreen` pushes it and stops the notification.

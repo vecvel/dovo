@@ -154,7 +154,7 @@ void main() {
       testWidgets('$platform: the tab bar Editor opens the Editor tab root; storage lists the editor contributors', (tester) async {
         final app = await _pumpApp(tester, platform: platform, flag: true);
         try {
-          expect(app.container.read(storageContributorsProvider).map((c) => c.id), ['editor.projects', 'editor.cache', 'editor.exports']);
+          expect(app.container.read(storageContributorsProvider).map((c) => c.id), ['editor.projects', 'editor.waves', 'editor.cache', 'editor.exports']);
 
           final button = find.tooltip(_editorTooltip);
           expect(button, findsOneWidget);
