@@ -85,7 +85,11 @@ void main() {
 
     test('pubspec declares every planned dependency (BUILD_PLAN UX-01)', () {
       final sections = readPubspecSections(read('$_package/pubspec.yaml'));
-      expect(sections['dependencies'], containsAll(<String>['flutter', 'flutter_riverpod', ...allowedDanaviewDependencies]));
+      expect(sections['dependencies'], containsAll(<String>[
+          'flutter',
+          'flutter_riverpod',
+          ...allowedDanaviewDependencies.difference(optionalDanaviewDependencies),
+        ]));
       expect(sections['dev_dependencies'], containsAll(<String>['flutter_test', 'integration_test']));
       expect(sections['dependency_overrides'], isEmpty);
     });

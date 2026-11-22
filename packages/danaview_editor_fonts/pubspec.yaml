@@ -24,8 +24,6 @@ dependencies:
 
 dev_dependencies:
   crypto: ^3.0.5 # tool/fetch_fonts.dart (sha256 of the bundled files)
-  flutter_test:
-    sdk: flutter
 
 flutter:
   # BEGIN GENERATED FONTS (tool/fetch_fonts.dart)

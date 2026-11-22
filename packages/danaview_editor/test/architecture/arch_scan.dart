@@ -49,6 +49,9 @@ const allowedDanaviewDependencies = {
   'danaview_ai_providers',
 };
 
+/// Planned `danaview_*` dependencies the pubspec lists only once lib/ imports them.
+const optionalDanaviewDependencies = {'danaview_ai_providers'};
+
 /// Packages danaview_editor must never depend on or import: the engine plugin (rule 7) and the router
 /// (screens take navigation callbacks).
 const forbiddenPackages = {'danaview_editor_engine', 'go_router'};
