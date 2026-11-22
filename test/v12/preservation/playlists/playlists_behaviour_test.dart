@@ -376,7 +376,7 @@ void main() {
       testWidgets('P-4: drag the handle to reorder; the order is stored', (tester) async {
         final env = await pumpPlaylistScreen(tester, filesHome: on, tree: tree);
         expect(titles(tester), [for (final m in trip) m.title]);
-        final handle = find.byIcon(Icons.drag_indicator_rounded).first;
+        final handle = find.byIcon(DanaviewIcons.dragHandle).first;
         final rowHeight = tester.getSize(find.byType(DanaviewLibraryRow).first).height;
         final gesture = await tester.startGesture(tester.getCenter(handle));
         await tester.pump(const Duration(milliseconds: 50));

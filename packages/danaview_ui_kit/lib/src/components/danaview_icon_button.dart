@@ -7,6 +7,7 @@ import '../theme/danaview_depth.dart';
 import '../theme/danaview_theme.dart';
 import '../theme/danaview_tokens.dart';
 import 'danaview_pressable.dart';
+import '../icons/danaview_icon.dart';
 
 /// [toolbar] is the §7 round toolbar button: a 34 pt `surfaceElevated` circle with a 6 % top
 /// highlight and a 17 pt glyph (use `DanaviewIconButton.toolbar`).
@@ -114,7 +115,7 @@ class DanaviewIconButton extends StatelessWidget {
           alignment: Alignment.center,
           decoration: _decoration(danaviewInteractiveFill(background, state)),
           foregroundDecoration: DanaviewDepth.focusRing(focused: state.focused, circle: true),
-          child: Icon(icon, size: iconSize ?? size * 0.5, color: foreground),
+          child: DanaviewIcon(icon, size: iconSize ?? size * 0.5, color: foreground),
         );
         return danaviewDimmed(
           enabled,

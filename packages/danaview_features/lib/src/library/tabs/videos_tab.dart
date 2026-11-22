@@ -72,7 +72,7 @@ class _VideosTabState extends ConsumerState<VideosTab> {
             filtered
                 ? const DanaviewInlineEmpty(
                     key: ValueKey('videos-filtered-empty'),
-                    icon: Icons.filter_alt_off_rounded,
+                    icon: DanaviewIcons.filterOff,
                     title: 'No videos match',
                     message: 'Change or clear the filters to see more videos.',
                   )

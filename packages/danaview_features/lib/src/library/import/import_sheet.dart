@@ -137,7 +137,7 @@ class _ImportSheetState extends ConsumerState<ImportSheet> {
         DanaviewSurface(
           child: DanaviewListTile(
             key: const ValueKey('import-target'),
-            leading: const DanaviewIconTile(Icons.folder_outlined),
+            leading: const DanaviewIconTile(DanaviewIcons.folder),
             title: targetName,
             subtitle: 'Save to',
             showChevron: true,
@@ -154,7 +154,7 @@ class _ImportSheetState extends ConsumerState<ImportSheet> {
               DanaviewButton.primary(
                 key: const ValueKey('import-from-photos'),
                 label: 'From Photos',
-                icon: Icons.photo_library_outlined,
+                icon: DanaviewIcons.photos,
                 semanticLabel: 'Import from Photos',
                 onPressed: canPick ? () => _pick(photos: true) : null,
               ),
@@ -162,7 +162,7 @@ class _ImportSheetState extends ConsumerState<ImportSheet> {
               key: const ValueKey('import-from-files'),
               variant: picker?.canPickPhotos ?? false ? DanaviewButtonVariant.secondary : DanaviewButtonVariant.primary,
               label: 'From Files',
-              icon: Icons.folder_open_outlined,
+              icon: DanaviewIcons.folderOpen,
               semanticLabel: 'Import from Files',
               onPressed: canPick ? () => _pick(photos: false) : null,
             ),
@@ -200,11 +200,11 @@ class ImportProgressRow extends StatelessWidget {
   final ImportService service;
 
   IconData get _icon => switch (item.state) {
-        ImportItemState.done => Icons.check_circle_outline_rounded,
-        ImportItemState.failed => Icons.error_outline_rounded,
-        ImportItemState.skipped || ImportItemState.cancelled => Icons.remove_circle_outline_rounded,
-        ImportItemState.awaitingDuplicateDecision => Icons.content_copy_rounded,
-        _ => Icons.downloading_rounded,
+        ImportItemState.done => DanaviewIcons.checkCircle,
+        ImportItemState.failed => DanaviewIcons.error,
+        ImportItemState.skipped || ImportItemState.cancelled => DanaviewIcons.removeCircle,
+        ImportItemState.awaitingDuplicateDecision => DanaviewIcons.duplicate,
+        _ => DanaviewIcons.import,
       };
 
   Color get _color => switch (item.state) {
@@ -226,7 +226,7 @@ class ImportProgressRow extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(_icon, size: 22, color: _color),
+              DanaviewIcon(_icon, size: 22, color: _color),
               const SizedBox(width: 12),
               Expanded(
                 child: Semantics(
@@ -245,7 +245,7 @@ class ImportProgressRow extends StatelessWidget {
               if (!item.state.isFinal)
                 DanaviewIconButton(
                   key: ValueKey('import-cancel-${item.id}'),
-                  icon: Icons.close_rounded,
+                  icon: DanaviewIcons.close,
                   size: 44,
                   tooltip: 'Cancel',
                   semanticLabel: 'Cancel import of ${item.displayName}',
@@ -329,10 +329,10 @@ class _FolderChooser extends StatelessWidget {
       return DanaviewListTile(
         key: ValueKey('import-folder-${id?.value ?? 'imported'}'),
         padding: EdgeInsetsDirectional.only(start: 12 + 16.0 * (depth > 4 ? 4 : depth), end: 12, top: 6, bottom: 6),
-        leading: DanaviewIconTile(f == null ? Icons.move_to_inbox_outlined : Icons.folder_outlined),
+        leading: DanaviewIconTile(f == null ? DanaviewIcons.import : DanaviewIcons.folder),
         title: name,
         selected: isSelected,
-        trailing: isSelected ? const Icon(Icons.check_rounded, size: 20) : null,
+        trailing: isSelected ? const DanaviewIcon(DanaviewIcons.check, size: 20) : null,
         semanticLabel: 'Save to $name',
         onTap: () => Navigator.of(context).pop(_FolderChoice(id)),
       );

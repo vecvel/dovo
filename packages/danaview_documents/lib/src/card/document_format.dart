@@ -7,7 +7,6 @@ import 'package:danaview_library/danaview_library.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 // Icons only (rule 31 bans Material chrome widgets, not the icon font).
-import 'package:material_ui/material_ui.dart' show Icons;
 
 import '../router/viewer_file.dart';
 
@@ -37,16 +36,16 @@ String documentTypeLabel(ViewerFile file) {
 
 /// The icon of [file]'s type.
 IconData documentIcon(ViewerFile file) => switch (file.kind) {
-      FileKind.photo => Icons.image_outlined,
-      FileKind.video => Icons.movie_outlined,
-      FileKind.audio => Icons.audiotrack_outlined,
+      FileKind.photo => DanaviewIcons.photo,
+      FileKind.video => DanaviewIcons.video,
+      FileKind.audio => DanaviewIcons.audio,
       FileKind.document || FileKind.other => switch (file.effectiveDocKind ?? DocumentKind.other) {
-          DocumentKind.pdf => Icons.picture_as_pdf_outlined,
-          DocumentKind.word => Icons.description_outlined,
-          DocumentKind.excel => Icons.table_chart_outlined,
-          DocumentKind.powerpoint => Icons.slideshow_outlined,
-          DocumentKind.text => file.isDelimited ? Icons.grid_on_outlined : Icons.article_outlined,
-          DocumentKind.other => Icons.insert_drive_file_outlined,
+          DocumentKind.pdf => DanaviewIcons.pdf,
+          DocumentKind.word => DanaviewIcons.word,
+          DocumentKind.excel => DanaviewIcons.excel,
+          DocumentKind.powerpoint => DanaviewIcons.powerpoint,
+          DocumentKind.text => file.isDelimited ? DanaviewIcons.excel : DanaviewIcons.text,
+          DocumentKind.other => DanaviewIcons.file,
         },
     };
 

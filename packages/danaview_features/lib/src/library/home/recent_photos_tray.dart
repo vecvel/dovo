@@ -289,13 +289,13 @@ class _RecentPhotoTile extends StatelessWidget {
                 source: photo.thumbSource,
                 modifiedAt: photo.modifiedAt,
                 sizeClass: sizeClass,
-                placeholder: const Icon(Icons.image_outlined, size: 20, color: DanaviewColors.textSecondary),
+                placeholder: const DanaviewIcon(DanaviewIcons.photo, size: 20, color: DanaviewColors.textSecondary),
               ),
               if (photo.isFavourite)
                 const PositionedDirectional(
                   start: 6,
                   bottom: 6,
-                  child: Icon(Icons.star_rounded, size: 16, color: DanaviewColors.warning),
+                  child: DanaviewIcon(DanaviewIcons.favouriteFilled, size: 16, color: DanaviewColors.warning),
                 ),
             ]),
           ),
@@ -331,7 +331,7 @@ class _SeeAllTile extends StatelessWidget {
                 fit: BoxFit.scaleDown,
                 child: ExcludeSemantics(
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(Icons.photo_library_outlined, size: 24, color: foreground),
+                    DanaviewIcon(DanaviewIcons.photos, size: 24, color: foreground),
                     const SizedBox(height: DanaviewSpacing.xs),
                     Text('+$remaining', maxLines: 1, style: DanaviewTextStyles.rowTitle.copyWith(color: foreground)),
                     Text('See all', maxLines: 1, style: DanaviewTextStyles.footnote.copyWith(color: foreground)),

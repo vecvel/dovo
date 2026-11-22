@@ -60,9 +60,9 @@ class DanaviewLegalScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: DanaviewSpacing.lg),
                     if (document == LegalDocument.privacy)
-                      _Summary(text.summary, icon: Icons.verified_user_rounded)
+                      _Summary(text.summary, icon: DanaviewIcons.privacy)
                     else
-                      _Summary(text.summary, icon: Icons.gavel_rounded),
+                      _Summary(text.summary, icon: DanaviewIcons.legal),
                     for (final section in text.sections) _section(section),
                     if (email != null) _section(_contact(text, email)),
                     const SizedBox(height: DanaviewSpacing.xxl),

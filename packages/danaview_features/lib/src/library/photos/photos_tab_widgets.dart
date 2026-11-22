@@ -66,7 +66,7 @@ class PhotoZoomPill extends StatelessWidget {
       children: [
         circle(DanaviewIconButton(
           key: const ValueKey('photos-density-smaller'),
-          icon: Icons.zoom_out_rounded,
+          icon: DanaviewIcons.zoomOut,
           tooltip: 'Smaller photos',
           semanticLabel: 'Show smaller photos',
           onPressed: density < densest ? () => onChanged(density + 1) : null,
@@ -74,7 +74,7 @@ class PhotoZoomPill extends StatelessWidget {
         const SizedBox(width: DanaviewSpacing.sm),
         circle(DanaviewIconButton(
           key: const ValueKey('photos-density-larger'),
-          icon: Icons.zoom_in_rounded,
+          icon: DanaviewIcons.zoomIn,
           tooltip: 'Larger photos',
           semanticLabel: 'Show larger photos',
           onPressed: density > 0 ? () => onChanged(density - 1) : null,
@@ -163,7 +163,7 @@ class PhotoLibraryOptInRow extends ConsumerWidget {
               title: 'Show my photo library',
               subtitle: subtitle,
               value: on,
-              leading: const DanaviewIconTile(Icons.photo_library_outlined),
+              leading: const DanaviewIconTile(DanaviewIcons.photos),
               onChanged: onChanged,
             ),
             if (blocked || limited)
@@ -275,13 +275,13 @@ class PhotoGridCell extends StatelessWidget {
             source: photo.thumbSource,
             modifiedAt: photo.modifiedAt,
             sizeClass: sizeClass,
-            placeholder: const Icon(Icons.image_outlined, size: 20, color: DanaviewColors.textMuted),
+            placeholder: const DanaviewIcon(DanaviewIcons.photo, size: 20, color: DanaviewColors.textMuted),
           ),
           if (photo.isFavourite)
             const PositionedDirectional(
               start: 4,
               bottom: 4,
-              child: Icon(Icons.star_rounded, size: 14, color: DanaviewColors.warning),
+              child: DanaviewIcon(DanaviewIcons.favouriteFilled, size: 14, color: DanaviewColors.warning),
             ),
           MediaBadgeOverlay(badges: photo.badges, excludeSemantics: true),
         ]),

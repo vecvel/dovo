@@ -15,7 +15,6 @@ import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/widgets.dart';
 // Icons only (rule 31 bans Material chrome widgets, not the icon font).
-import 'package:material_ui/material_ui.dart' show Icons;
 
 import '../viewer/pdf_viewer_panels.dart' show PdfThumbnailLoader;
 import 'pdf_organiser_model.dart';
@@ -327,7 +326,7 @@ class _PageCell extends StatelessWidget {
                     ),
                     if (page.rotation != 0) ...[
                       const SizedBox(width: DanaviewSpacing.xs),
-                      const Icon(Icons.rotate_right_rounded, size: 14, color: DanaviewColors.textSecondary),
+                      const DanaviewIcon(DanaviewIcons.rotateRight, size: 14, color: DanaviewColors.textSecondary),
                     ],
                   ],
                 ),
@@ -355,6 +354,6 @@ class _CheckMark extends StatelessWidget {
           color: selected ? DanaviewColors.primary : DanaviewColors.scrim,
           border: Border.all(color: DanaviewColors.textPrimary, width: 1.5),
         ),
-        child: selected ? const Icon(Icons.check_rounded, size: 14, color: DanaviewColors.onPrimary) : null,
+        child: selected ? const DanaviewIcon(DanaviewIcons.check, size: 14, color: DanaviewColors.onPrimary) : null,
       );
 }

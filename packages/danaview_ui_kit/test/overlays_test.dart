@@ -236,7 +236,7 @@ void main() {
           builder: (context) => const Text('Content'),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.byIcon(Icons.close_rounded));
+        await tester.tap(find.byIcon(DanaviewIcons.close));
         await tester.pumpAndSettle();
         await first;
         expect(find.text('Content'), findsNothing);

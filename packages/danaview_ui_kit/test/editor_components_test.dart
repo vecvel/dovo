@@ -993,7 +993,7 @@ void main() {
     testWidgets('has a search icon, a search keyboard action and a semantic label', (tester) async {
       final handle = tester.ensureSemantics();
       await pumpKit(tester, _phone, const DanaviewSearchField(hint: 'Find a font', semanticLabel: 'Search fonts'));
-      expect(find.byIcon(Icons.search_rounded), findsOneWidget);
+      expect(find.byIcon(DanaviewIcons.search), findsOneWidget);
       expect(tester.widget<EditableText>(find.byType(EditableText)).textInputAction, TextInputAction.search);
       expect(find.bySemanticsLabel(RegExp('Search fonts')), findsWidgets);
       handle.dispose();
@@ -1008,7 +1008,7 @@ void main() {
       await tester.pump();
       await tester.enterText(find.byType(EditableText), 'hello!');
       await tester.pump();
-      final clear = find.byIcon(Icons.cancel_rounded);
+      final clear = find.byIcon(DanaviewIcons.clear);
       expect(clear, findsWidgets);
       await tester.tap(clear.first);
       await tester.pump();

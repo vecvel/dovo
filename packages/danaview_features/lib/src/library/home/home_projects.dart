@@ -203,7 +203,7 @@ class _ProjectCardShell extends StatelessWidget {
 /// A poster letterboxed to the project's aspect inside the 16:9 area, or the placeholder tile
 /// (the Projects screen's `ProjectPoster`).
 class _ProjectPoster extends StatelessWidget {
-  const _ProjectPoster({required this.path, required this.aspectRatio, this.icon = Icons.movie_edit});
+  const _ProjectPoster({required this.path, required this.aspectRatio, this.icon = DanaviewIcons.project});
 
   final String? path;
   final double aspectRatio;
@@ -431,7 +431,7 @@ class HomeProjectsTab extends ConsumerWidget {
         : DanaviewButton.primary(
             key: const ValueKey('home-projects-new'),
             label: 'New project',
-            icon: Icons.add_rounded,
+            icon: DanaviewIcons.add,
             onPressed: create,
           );
     return LayoutBuilder(
@@ -455,7 +455,7 @@ class HomeProjectsTab extends ConsumerWidget {
                 sliver: SliverToBoxAdapter(
                   child: DanaviewInlineEmpty(
                     key: const ValueKey('home-projects-empty'),
-                    icon: Icons.movie_edit,
+                    icon: DanaviewIcons.project,
                     title: 'No projects yet',
                     message: 'Edit videos and photos, then export them back to your library.',
                     action: newProject,
@@ -579,7 +579,7 @@ class HomeProjectsRow extends ConsumerWidget {
                   title: 'New project',
                   meta: 'Edit videos and photos',
                   semanticLabel: 'New project',
-                  poster: const _ProjectPoster(path: null, aspectRatio: 16 / 9, icon: Icons.add_rounded),
+                  poster: const _ProjectPoster(path: null, aspectRatio: 16 / 9, icon: DanaviewIcons.add),
                   onTap: create,
                 ),
               ),

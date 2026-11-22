@@ -43,7 +43,7 @@ class _DanaviewAddToPlaylistSheet extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         DanaviewLibraryRow(
-          leading: const DanaviewIconTile(Icons.add_rounded),
+          leading: const DanaviewIconTile(DanaviewIcons.add),
           title: 'New playlist…',
           onTap: () => _createAndAdd(context, ref),
         ),
@@ -59,7 +59,7 @@ class _DanaviewAddToPlaylistSheet extends ConsumerWidget {
           for (final playlist in playlists) ...[
             const DanaviewRowDivider(),
             DanaviewLibraryRow(
-              leading: const DanaviewIconTile(Icons.queue_music_rounded),
+              leading: const DanaviewIconTile(DanaviewIcons.playlist),
               title: playlist.name,
               subtitle: playlist.itemCount == 0 ? 'No videos yet' : formatCount(playlist.itemCount, 'video'),
               onTap: () => _add(context, ref, playlist.name),

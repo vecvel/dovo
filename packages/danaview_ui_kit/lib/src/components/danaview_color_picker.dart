@@ -12,6 +12,8 @@ import '../theme/danaview_tokens.dart';
 import 'danaview_icon_button.dart';
 import 'danaview_pressable.dart';
 import 'danaview_text_field.dart';
+import '../icons/danaview_icon.dart';
+import '../icons/danaview_icons.dart';
 
 /// Custom HSV color picker: a saturation/brightness square, a hue strip, an optional opacity strip,
 /// a hex field, quick swatches and an optional eyedropper.
@@ -286,7 +288,7 @@ class _DanaviewColorPickerState extends State<DanaviewColorPicker> {
               if (widget.onEyedropper != null) ...[
                 const SizedBox(width: DanaviewSpacing.xs),
                 DanaviewIconButton(
-                  icon: Icons.colorize_rounded,
+                  icon: DanaviewIcons.eyedropper,
                   variant: DanaviewIconButtonVariant.filled,
                   size: 40,
                   iconSize: 20,
@@ -413,7 +415,7 @@ class _Swatch extends StatelessWidget {
                   width: selected ? 2 : DanaviewBorders.width,
                 ),
               ),
-              child: selected ? Icon(Icons.check_rounded, size: 18, color: check) : null,
+              child: selected ? DanaviewIcon(DanaviewIcons.check, size: 18, color: check) : null,
             ),
           ),
         );

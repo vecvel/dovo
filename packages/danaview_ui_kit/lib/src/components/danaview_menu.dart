@@ -11,6 +11,8 @@ import 'danaview_glyph.dart';
 import 'danaview_icon_button.dart';
 import 'danaview_pressable.dart';
 import 'danaview_surface.dart';
+import '../icons/danaview_icon.dart';
+import '../icons/danaview_icons.dart';
 
 enum DanaviewMenuAlignment { start, center, end }
 
@@ -521,7 +523,7 @@ class _DanaviewMenuItemTile extends StatelessWidget {
                   ],
                   if (item.selected) ...[
                     const SizedBox(width: 8),
-                    const Icon(Icons.check_rounded, size: 18, color: DanaviewColors.primaryLight),
+                    const DanaviewIcon(DanaviewIcons.check, size: 18, color: DanaviewColors.primaryLight),
                   ],
                 ],
               ),
@@ -678,7 +680,7 @@ class _DanaviewDropdownTrigger extends StatelessWidget {
             mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
             children: [
               if (icon != null) ...[
-                Icon(icon, size: compact ? 16 : 18, color: DanaviewColors.textSecondary),
+                DanaviewIcon(icon, size: compact ? 16 : 18, color: DanaviewColors.textSecondary),
                 SizedBox(width: compact ? 6 : 8),
               ],
               Flexible(
@@ -709,8 +711,8 @@ class _DanaviewDropdownTrigger extends StatelessWidget {
                 turns: isOpen ? 0.5 : 0,
                 duration: DanaviewMotion.normal,
                 curve: DanaviewMotion.curve,
-                child: Icon(
-                  Icons.keyboard_arrow_down_rounded,
+                child: DanaviewIcon(
+                  DanaviewIcons.chevronDown,
                   size: compact ? 18 : 20,
                   color: DanaviewColors.textMuted,
                 ),

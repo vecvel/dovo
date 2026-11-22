@@ -172,7 +172,7 @@ class PhotoZoomViewState extends State<PhotoZoomView> with SingleTickerProviderS
       modifiedAt: item.modifiedAt,
       sizeClass: ThumbSizeClass.l,
       fit: BoxFit.contain,
-      placeholder: const Icon(Icons.image_outlined, color: DanaviewColors.textMuted, size: 40),
+      placeholder: const DanaviewIcon(DanaviewIcons.photo, color: DanaviewColors.textMuted, size: 40),
     );
     return LayoutBuilder(builder: (context, constraints) {
       Widget? fullLayer;

@@ -42,7 +42,7 @@ class DanaviewQueueSheet extends ConsumerWidget {
                   ),
                 ),
                 DanaviewIconButton(
-                  icon: Icons.shuffle_rounded,
+                  icon: DanaviewIcons.shuffle,
                   size: 36,
                   iconSize: 18,
                   selected: queue.isShuffled,
@@ -50,7 +50,7 @@ class DanaviewQueueSheet extends ConsumerWidget {
                   onPressed: () => queueCtrl.setShuffle(!queue.isShuffled),
                 ),
                 DanaviewIconButton(
-                  icon: queue.repeatMode == RepeatMode.one ? Icons.repeat_one_rounded : Icons.repeat_rounded,
+                  icon: queue.repeatMode == RepeatMode.one ? DanaviewIcons.repeatOne : DanaviewIcons.repeat,
                   size: 36,
                   iconSize: 18,
                   selected: queue.repeatMode != RepeatMode.off,
@@ -62,7 +62,7 @@ class DanaviewQueueSheet extends ConsumerWidget {
                   onPressed: queueCtrl.cycleRepeatMode,
                 ),
                 DanaviewIconButton(
-                  icon: Icons.close_rounded,
+                  icon: DanaviewIcons.close,
                   size: 36,
                   iconSize: 18,
                   tooltip: 'Close',
@@ -76,13 +76,13 @@ class DanaviewQueueSheet extends ConsumerWidget {
           Expanded(
             child: queue.items.isEmpty
                 ? DanaviewEmptyState(
-                    icon: Icons.queue_music_rounded,
+                    icon: DanaviewIcons.playlist,
                     title: 'Queue is empty',
                     message: 'Add videos to watch them one after another.',
                     actions: [
                       DanaviewButton.primary(
                         label: 'Add videos',
-                        icon: Icons.add_rounded,
+                        icon: DanaviewIcons.add,
                         onPressed: () => openVideoFiles(context, ref, append: true),
                       ),
                     ],
@@ -150,7 +150,7 @@ class _QueueRow extends StatelessWidget {
         subtitle: isCurrent ? (duration == null ? 'Now playing' : 'Now playing · $duration') : duration,
         padding: const EdgeInsets.fromLTRB(8, 4, 0, 4),
         leading: isCurrent
-            ? const DanaviewIconTile(Icons.play_arrow_rounded, size: 28)
+            ? const DanaviewIconTile(DanaviewIcons.play, size: 28)
             : SizedBox(
                 width: 28,
                 child: Text(
@@ -171,7 +171,7 @@ class _QueueRow extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             DanaviewIconButton(
-              icon: Icons.close_rounded,
+              icon: DanaviewIcons.close,
               size: 32,
               iconSize: 16,
               color: DanaviewColors.textMuted,
@@ -183,7 +183,7 @@ class _QueueRow extends StatelessWidget {
               index: index,
               child: const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-                child: Icon(Icons.drag_indicator_rounded, size: 20, color: DanaviewColors.textMuted),
+                child: DanaviewIcon(DanaviewIcons.dragHandle, size: 20, color: DanaviewColors.textMuted),
               ),
             ),
           ],

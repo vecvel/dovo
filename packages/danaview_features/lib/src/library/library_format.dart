@@ -46,9 +46,9 @@ String parentFolderName(String path) {
 }
 
 IconData mediaIcon(MediaRef media) {
-  if (!media.isRemote) return Icons.movie_rounded;
+  if (!media.isRemote) return DanaviewIcons.video;
   final scheme = Uri.tryParse(media.pathOrUri)?.scheme.toLowerCase();
-  return scheme == 'http' || scheme == 'https' ? Icons.language_rounded : Icons.podcasts_rounded;
+  return scheme == 'http' || scheme == 'https' ? DanaviewIcons.web : DanaviewIcons.stream;
 }
 
 Color mediaIconColor(MediaRef media) => media.isRemote ? DanaviewColors.cyan : DanaviewColors.primaryLight;

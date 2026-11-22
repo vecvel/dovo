@@ -180,11 +180,11 @@ Future<void> _pinch(WidgetTester tester, {required double spreadTo, Duration ove
 }
 
 Future<void> _openSheet(WidgetTester tester) async {
-  if (find.byIcon(Icons.more_horiz_rounded).hitTestable().evaluate().isEmpty) {
+  if (find.byIcon(DanaviewIcons.more).hitTestable().evaluate().isEmpty) {
     await tester.tapAt(const Offset(437, 110));
     await _settle(tester, frames: 3);
   }
-  await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+  await tester.tap(find.byIcon(DanaviewIcons.more));
   await _settle(tester);
 }
 
@@ -364,7 +364,7 @@ void main() {
   testWidgets('locked controls ignore pinch and swipes', (tester) async {
     final h = await _pump(tester);
     await _open(tester, h);
-    await tester.tap(find.byIcon(Icons.lock_open_rounded));
+    await tester.tap(find.byIcon(DanaviewIcons.unlock));
     await _settle(tester);
     expect(find.byKey(const ValueKey('player-gesture-surface')), findsNothing);
     await tester.dragFrom(const Offset(300, 200), const Offset(300, 0));

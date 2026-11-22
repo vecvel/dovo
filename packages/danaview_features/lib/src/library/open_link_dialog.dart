@@ -8,7 +8,7 @@ Future<MediaRef?> showDanaviewOpenLinkDialog(
   BuildContext context, {
   String title = 'Open link',
   String confirmLabel = 'Play',
-  IconData confirmIcon = Icons.play_arrow_rounded,
+  IconData confirmIcon = DanaviewIcons.play,
 }) {
   return showDanaviewDialog<MediaRef>(
     context,
@@ -69,7 +69,7 @@ class _DanaviewOpenLinkDialogState extends State<_DanaviewOpenLinkDialog> {
     if (!mounted) return;
     final text = data?.text?.trim() ?? '';
     if (text.isEmpty) {
-      DanaviewToast.show(context, 'Nothing to paste. Copy a link first.', icon: Icons.content_paste_off_rounded);
+      DanaviewToast.show(context, 'Nothing to paste. Copy a link first.', icon: DanaviewIcons.pasteOff);
       return;
     }
     _controller.value = TextEditingValue(
@@ -82,7 +82,7 @@ class _DanaviewOpenLinkDialogState extends State<_DanaviewOpenLinkDialog> {
   @override
   Widget build(BuildContext context) {
     return DanaviewDialog(
-      icon: Icons.link_rounded,
+      icon: DanaviewIcons.link,
       title: widget.title,
       message: 'Paste the address of a video or live stream: HTTP(S), HLS, DASH, RTSP, RTMP and more.',
       content: Column(
@@ -92,7 +92,7 @@ class _DanaviewOpenLinkDialogState extends State<_DanaviewOpenLinkDialog> {
           DanaviewTextField(
             controller: _controller,
             hint: 'https://example.com/video.mp4',
-            prefixIcon: Icons.link_rounded,
+            prefixIcon: DanaviewIcons.link,
             errorText: _error,
             autofocus: true,
             keyboardType: TextInputType.url,
@@ -106,7 +106,7 @@ class _DanaviewOpenLinkDialogState extends State<_DanaviewOpenLinkDialog> {
             alignment: AlignmentDirectional.centerStart,
             child: DanaviewButton.ghost(
               label: 'Paste',
-              icon: Icons.content_paste_rounded,
+              icon: DanaviewIcons.paste,
               size: DanaviewButtonSize.sm,
               onPressed: _paste,
             ),

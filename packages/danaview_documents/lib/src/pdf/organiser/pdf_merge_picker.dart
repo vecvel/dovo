@@ -12,7 +12,6 @@
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 // Icons only (rule 31 bans Material chrome widgets, not the icon font).
-import 'package:material_ui/material_ui.dart' show Icons;
 
 import 'pdf_tool_launcher.dart';
 
@@ -26,6 +25,7 @@ Future<List<PdfMergeItem>> showPdfMergePicker(
   String searchHint = 'Search PDFs and photos',
   String emptyTitle = 'No PDFs or photos',
   String emptyMessage = 'Import some into Danaview first.',
+  IconData emptyIcon = DanaviewIcons.file,
   String confirmLabel = 'Add',
   int minPicks = 1,
   bool single = false,
@@ -40,6 +40,7 @@ Future<List<PdfMergeItem>> showPdfMergePicker(
       searchHint: searchHint,
       emptyTitle: emptyTitle,
       emptyMessage: emptyMessage,
+      emptyIcon: emptyIcon,
       confirmLabel: confirmLabel,
       minPicks: minPicks,
       single: single,
@@ -61,6 +62,7 @@ class PdfMergePickerBody extends StatefulWidget {
     this.searchHint = 'Search PDFs and photos',
     this.emptyTitle = 'No PDFs or photos',
     this.emptyMessage = 'Import some into Danaview first.',
+    this.emptyIcon = DanaviewIcons.file,
     this.confirmLabel = 'Add',
     this.minPicks = 1,
     this.single = false,
@@ -84,6 +86,9 @@ class PdfMergePickerBody extends StatefulWidget {
 
   /// See [emptyTitle].
   final String emptyMessage;
+
+  /// The empty state's icon: the kind of file the picker offers (a page for PDFs and photos).
+  final IconData emptyIcon;
 
   /// The button's label; "Add 2" once two are checked.
   final String confirmLabel;
@@ -135,7 +140,7 @@ class _PdfMergePickerBodyState extends State<PdfMergePickerBody> {
           child: shown.isEmpty
               ? Center(
                   child: DanaviewEmptyState(
-                    icon: Icons.picture_as_pdf_outlined,
+                    icon: widget.emptyIcon,
                     iconColor: DanaviewColors.textSecondary,
                     title: widget.emptyTitle,
                     message: widget.emptyMessage,
@@ -152,12 +157,12 @@ class _PdfMergePickerBodyState extends State<PdfMergePickerBody> {
                       final leading = widget.leadingBuilder;
                       return DanaviewListTile(
                         key: ValueKey('pdf-merge-pick-$i'),
-                        leading: leading != null ? leading(c) : DanaviewIconTile(c.isImage ? Icons.image_outlined : Icons.picture_as_pdf_outlined),
+                        leading: leading != null ? leading(c) : DanaviewIconTile(c.isImage ? DanaviewIcons.photo : DanaviewIcons.pdf),
                         title: c.displayName,
                         subtitle: already ? 'Already in the merge' : (c.isImage ? 'Photo' : 'PDF'),
                         selected: picked,
                         toggled: widget.single ? null : picked,
-                        trailing: picked ? const Icon(Icons.check_rounded, size: 20, color: DanaviewColors.primaryLight) : null,
+                        trailing: picked ? const DanaviewIcon(DanaviewIcons.check, size: 20, color: DanaviewColors.primaryLight) : null,
                         semanticLabel: c.displayName,
                         onTap: widget.single ? () => widget.onDone([c]) : () => setState(() => picked ? _picked.remove(c) : _picked.add(c)),
                       );

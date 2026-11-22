@@ -12,7 +12,6 @@ import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 // Icons only (rule 31 bans Material chrome widgets, not the icon font).
-import 'package:material_ui/material_ui.dart' show Icons;
 
 /// Tries a password; true when it unlocked the document.
 typedef PdfPasswordAttempt = Future<bool> Function(String password);
@@ -84,7 +83,7 @@ class _PdfPasswordFormState extends State<PdfPasswordForm> {
     final field = DanaviewTextField(
       controller: _controller,
       hint: 'Password',
-      prefixIcon: Icons.lock_outline_rounded,
+      prefixIcon: DanaviewIcons.lock,
       obscureText: true,
       autofocus: true,
       enabled: !_busy,

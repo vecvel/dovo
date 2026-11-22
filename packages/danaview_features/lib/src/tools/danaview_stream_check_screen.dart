@@ -62,7 +62,7 @@ class _DanaviewStreamCheckScreenState extends ConsumerState<DanaviewStreamCheckS
     if (!mounted) return;
     final text = data?.text?.trim() ?? '';
     if (text.isEmpty) {
-      DanaviewToast.show(context, 'Nothing to paste. Copy a link first.', icon: Icons.content_paste_off_rounded);
+      DanaviewToast.show(context, 'Nothing to paste. Copy a link first.', icon: DanaviewIcons.pasteOff);
       return;
     }
     _controller.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
@@ -191,7 +191,7 @@ class _DanaviewStreamCheckScreenState extends ConsumerState<DanaviewStreamCheckS
           controller: _controller,
           focusNode: _focusNode,
           hint: 'https://example.com/video.m3u8',
-          prefixIcon: Icons.link_rounded,
+          prefixIcon: DanaviewIcons.link,
           errorText: _inputError,
           enabled: !_checking,
           keyboardType: TextInputType.url,
@@ -205,12 +205,12 @@ class _DanaviewStreamCheckScreenState extends ConsumerState<DanaviewStreamCheckS
           children: [
             DanaviewButton.secondary(
               label: 'Paste',
-              icon: Icons.content_paste_rounded,
+              icon: DanaviewIcons.paste,
               onPressed: _checking ? null : _paste,
             ),
             DanaviewButton.primary(
               label: _checking ? 'Checking…' : 'Check link',
-              icon: Icons.fact_check_rounded,
+              icon: DanaviewIcons.checklist,
               onPressed: _checking ? null : _check,
             ),
           ],
@@ -225,13 +225,13 @@ class _DanaviewStreamCheckScreenState extends ConsumerState<DanaviewStreamCheckS
     if (_unsupported != null) {
       return [
         DanaviewInlineEmpty(
-          icon: Icons.podcasts_rounded,
+          icon: DanaviewIcons.stream,
           iconColor: DanaviewColors.textSecondary,
           title: "This kind of link can't be checked",
           message: _unsupported,
           action: DanaviewButton.tonal(
             label: 'Play in Danaview',
-            icon: Icons.play_arrow_rounded,
+            icon: DanaviewIcons.play,
             size: DanaviewButtonSize.sm,
             onPressed: _play,
           ),
@@ -241,13 +241,13 @@ class _DanaviewStreamCheckScreenState extends ConsumerState<DanaviewStreamCheckS
     if (_failure != null) {
       return [
         DanaviewInlineEmpty(
-          icon: Icons.error_outline_rounded,
+          icon: DanaviewIcons.error,
           iconColor: DanaviewColors.errorLight,
           title: "Couldn't check this link",
           message: _failure,
           action: DanaviewButton.secondary(
             label: 'Try again',
-            icon: Icons.refresh_rounded,
+            icon: DanaviewIcons.refresh,
             size: DanaviewButtonSize.sm,
             onPressed: _check,
           ),
@@ -258,7 +258,7 @@ class _DanaviewStreamCheckScreenState extends ConsumerState<DanaviewStreamCheckS
     if (result == null || media == null) {
       return const [
         DanaviewInlineEmpty(
-          icon: Icons.fact_check_rounded,
+          icon: DanaviewIcons.checklist,
           iconColor: DanaviewColors.textSecondary,
           title: 'Check before you play',
           message: 'Works with direct video and audio files, HLS (.m3u8) and DASH (.mpd) links. '
@@ -378,12 +378,12 @@ class _DanaviewStreamCheckScreenState extends ConsumerState<DanaviewStreamCheckS
     return DanaviewLibraryRow(
       leading: DanaviewIconTile(
         height != null && height >= 2160
-            ? Icons.four_k_rounded
+            ? DanaviewIcons.quality4k
             : height != null && height >= 720
-                ? Icons.hd_rounded
+                ? DanaviewIcons.qualityHd
                 : height == null
-                    ? Icons.audiotrack_rounded
-                    : Icons.sd_rounded,
+                    ? DanaviewIcons.audio
+                    : DanaviewIcons.qualitySd,
         size: 40,
       ),
       title: title,
@@ -396,7 +396,7 @@ class _DanaviewStreamCheckScreenState extends ConsumerState<DanaviewStreamCheckS
 
   Widget _redirectRow(StreamRedirect redirect) {
     return DanaviewLibraryRow(
-      leading: const DanaviewIconTile(Icons.route_rounded, size: 40),
+      leading: const DanaviewIconTile(DanaviewIcons.route, size: 40),
       title: '${redirect.statusCode} ${_redirectName(redirect.statusCode)}',
       subtitle: _readableUrl(redirect.to),
       subtitleMaxLines: 3,
@@ -450,19 +450,19 @@ _VerdictStyle _verdictStyle(StreamVerdict verdict) => switch (verdict) {
       StreamVerdict.playable => (
           label: 'Playable',
           message: 'This link should play in Danaview.',
-          icon: Icons.check_circle_rounded,
+          icon: DanaviewIcons.checkCircle,
           color: DanaviewColors.success,
         ),
       StreamVerdict.mightNotPlay => (
           label: 'Might not play',
           message: 'It may play, but check the warnings below.',
-          icon: Icons.warning_rounded,
+          icon: DanaviewIcons.warning,
           color: DanaviewColors.warning,
         ),
       StreamVerdict.notPlayable => (
           label: 'Not playable',
           message: "This link won't play as it is. See what we found below.",
-          icon: Icons.error_rounded,
+          icon: DanaviewIcons.error,
           color: DanaviewColors.errorLight,
         ),
     };
@@ -541,13 +541,13 @@ class _SummaryCard extends StatelessWidget {
                   child: verdict == StreamVerdict.playable
                       ? DanaviewButton.primary(
                           label: 'Play in Danaview',
-                          icon: Icons.play_arrow_rounded,
+                          icon: DanaviewIcons.play,
                           expand: true,
                           onPressed: onPlay,
                         )
                       : DanaviewButton.secondary(
                           label: 'Play anyway',
-                          icon: Icons.play_arrow_rounded,
+                          icon: DanaviewIcons.play,
                           expand: true,
                           onPressed: onPlay,
                         ),
@@ -615,9 +615,9 @@ class _IssueRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (icon, color, label) = switch (issue.level) {
-      StreamIssueLevel.error => (Icons.error_rounded, DanaviewColors.errorLight, 'Problem'),
-      StreamIssueLevel.warning => (Icons.warning_rounded, DanaviewColors.warning, 'Warning'),
-      StreamIssueLevel.info => (Icons.info_rounded, DanaviewColors.primaryLight, 'Note'),
+      StreamIssueLevel.error => (DanaviewIcons.error, DanaviewColors.errorLight, 'Problem'),
+      StreamIssueLevel.warning => (DanaviewIcons.warning, DanaviewColors.warning, 'Warning'),
+      StreamIssueLevel.info => (DanaviewIcons.info, DanaviewColors.primaryLight, 'Note'),
     };
     return Semantics(
       label: '$label: ${issue.message}',
@@ -627,7 +627,7 @@ class _IssueRow extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(padding: const EdgeInsets.only(top: 1), child: Icon(icon, size: 18, color: color)),
+            Padding(padding: const EdgeInsets.only(top: 1), child: DanaviewIcon(icon, size: 18, color: color)),
             const SizedBox(width: 10),
             Expanded(child: Text(issue.message, style: DanaviewTextStyles.body)),
           ],

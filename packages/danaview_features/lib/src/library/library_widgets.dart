@@ -536,7 +536,7 @@ class DanaviewLibraryTopBar extends StatelessWidget {
             children: [
               if (onBack != null)
                 DanaviewIconButton(
-                  icon: Icons.arrow_back_ios_new_rounded,
+                  icon: DanaviewIcons.back,
                   iconSize: 18,
                   tooltip: 'Back',
                   onPressed: onBack,

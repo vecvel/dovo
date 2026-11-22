@@ -121,7 +121,7 @@ class HomeSortFilterButton extends ConsumerWidget {
           clipBehavior: Clip.none,
           alignment: Alignment.center,
           children: [
-            const Icon(Icons.tune_rounded, size: 20, color: DanaviewColors.textPrimary),
+            const DanaviewIcon(DanaviewIcons.filter, size: 20, color: DanaviewColors.textPrimary),
             if (filters > 0)
               const PositionedDirectional(
                 top: -3,
@@ -188,7 +188,7 @@ class HomeFilterCapsule extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(width: 6),
-                  const Icon(Icons.close_rounded, size: 15, color: DanaviewColors.textSecondary),
+                  const DanaviewIcon(DanaviewIcons.close, size: 15, color: DanaviewColors.textSecondary),
                 ],
               ),
             ),

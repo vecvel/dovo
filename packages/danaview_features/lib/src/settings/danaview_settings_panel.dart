@@ -98,10 +98,10 @@ class _DanaviewSettingsPanelState extends ConsumerState<DanaviewSettingsPanel> {
       child: Row(
         children: [
           if (isMain)
-            const DanaviewIconTile(Icons.tune_rounded, size: 28)
+            const DanaviewIconTile(DanaviewIcons.settings, size: 28)
           else
             DanaviewIconButton(
-              icon: Icons.arrow_back_ios_new_rounded,
+              icon: DanaviewIcons.back,
               size: 36,
               iconSize: 16,
               tooltip: 'Back',
@@ -116,7 +116,7 @@ class _DanaviewSettingsPanelState extends ConsumerState<DanaviewSettingsPanel> {
             ),
           ),
           DanaviewIconButton(
-            icon: Icons.close_rounded,
+            icon: DanaviewIcons.close,
             size: 36,
             iconSize: 18,
             tooltip: 'Close',
@@ -158,17 +158,17 @@ class _DanaviewSettingsPanelState extends ConsumerState<DanaviewSettingsPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: 4),
-        tile(Icons.videocam_rounded, 'Video', 'Aspect $aspect · ${_hwdecLabel(playerCtrl.hwdecMode)} decoding',
+        tile(DanaviewIcons.video, 'Video', 'Aspect $aspect · ${_hwdecLabel(playerCtrl.hwdecMode)} decoding',
             SettingsCategory.video),
-        tile(Icons.palette_rounded, 'Color', _isNeutral(state.adjust) ? 'Brightness, contrast, saturation' : 'Adjusted',
+        tile(DanaviewIcons.colour, 'Color', _isNeutral(state.adjust) ? 'Brightness, contrast, saturation' : 'Adjusted',
             SettingsCategory.color),
-        tile(Icons.graphic_eq_rounded, 'Audio & Equalizer',
+        tile(DanaviewIcons.equalizer, 'Audio & Equalizer',
             '${preset ?? 'Custom'} EQ · Delay ${_formatMs(state.audioDelay)}', SettingsCategory.audio),
-        tile(Icons.subtitles_rounded, 'Subtitles',
+        tile(DanaviewIcons.subtitles, 'Subtitles',
             '${state.subtitleStyle.fontSize.round()} pt · Delay ${_formatMs(state.subtitleDelay)}',
             SettingsCategory.subtitles),
-        tile(Icons.speed_rounded, 'Playback', '${formatPlaybackSpeed(state.speed)} · $loop', SettingsCategory.playback),
-        tile(Icons.keyboard_rounded, 'Keyboard Shortcuts', 'Hotkey cheat sheet', SettingsCategory.shortcuts),
+        tile(DanaviewIcons.playbackSpeed, 'Playback', '${formatPlaybackSpeed(state.speed)} · $loop', SettingsCategory.playback),
+        tile(DanaviewIcons.keyboard, 'Keyboard Shortcuts', 'Hotkey cheat sheet', SettingsCategory.shortcuts),
       ],
     );
   }
@@ -245,7 +245,7 @@ class _DanaviewSettingsPanelState extends ConsumerState<DanaviewSettingsPanel> {
         const SizedBox(height: 16),
         DanaviewButton.secondary(
           label: 'Reset colors',
-          icon: Icons.refresh_rounded,
+          icon: DanaviewIcons.reset,
           expand: true,
           onPressed: _isNeutral(adjust) ? null : () => playerCtrl.setVideoAdjust(VideoAdjust.normal),
         ),
@@ -330,7 +330,7 @@ class _DanaviewSettingsPanelState extends ConsumerState<DanaviewSettingsPanel> {
         DanaviewDropdown<String>(
           value: tracks.selectedSubtitleTrackId ?? 'no',
           expand: true,
-          icon: Icons.subtitles_rounded,
+          icon: DanaviewIcons.subtitles,
           placeholder: 'Auto',
           options: [
             const DanaviewOption(value: 'no', label: 'Off'),
@@ -412,17 +412,17 @@ class _DanaviewSettingsPanelState extends ConsumerState<DanaviewSettingsPanel> {
           children: [
             DanaviewButton.secondary(
               label: 'Set A',
-              icon: Icons.first_page_rounded,
+              icon: DanaviewIcons.loopStart,
               onPressed: () => playerCtrl.setAbLoop(state.position, null),
             ),
             DanaviewButton.secondary(
               label: 'Set B',
-              icon: Icons.last_page_rounded,
+              icon: DanaviewIcons.loopEnd,
               onPressed: loop == null ? null : () => playerCtrl.setAbLoop(loop.a, state.position),
             ),
             DanaviewButton.ghost(
               label: 'Clear',
-              icon: Icons.clear_rounded,
+              icon: DanaviewIcons.clear,
               onPressed: loop == null ? null : () => playerCtrl.setAbLoop(null, null),
             ),
           ],
