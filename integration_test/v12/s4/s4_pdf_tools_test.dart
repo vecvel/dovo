@@ -93,6 +93,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../editor/support/e2e.dart';
+import '../../../test/tooltip_finder.dart';
 
 const String _docsDir = String.fromEnvironment('DV_S4_DOCS');
 const String _outDir = String.fromEnvironment('DV_S4_OUT');
@@ -134,10 +135,10 @@ final class _StagingPicker implements ImportPicker {
   bool get canPickPhotos => true;
 
   @override
-  Future<List<ImportSource>> pickPhotos() async => const [];
+  Future<List<ImportSource>> pickPhotos({PhotoPickFilter filter = PhotoPickFilter.all, int limit = 0}) async => const [];
 
   @override
-  Future<List<ImportSource>> pickFiles() async {
+  Future<List<ImportSource>> pickFiles({bool allowMultiple = true, List<String> utis = const [], List<String> mimeTypes = const []}) async {
     final out = <ImportSource>[];
     for (final p in files) {
       final name = p.split('/').last;
@@ -404,8 +405,8 @@ Future<void> _tapText(WidgetTester tester, String text) async {
 }
 
 Future<void> _tapTooltip(WidgetTester tester, String tooltip) async {
-  await E2eApp.pumpUntil(tester, () => find.byTooltip(tooltip).hitTestable().evaluate().isNotEmpty, what: tooltip);
-  await E2eApp.tap(tester, find.byTooltip(tooltip).hitTestable().last, what: tooltip);
+  await E2eApp.pumpUntil(tester, () => find.tooltip(tooltip).hitTestable().evaluate().isNotEmpty, what: tooltip);
+  await E2eApp.tap(tester, find.tooltip(tooltip).hitTestable().last, what: tooltip);
 }
 
 Future<void> _settle(WidgetTester tester, [int ms = 400]) async {
@@ -1021,7 +1022,7 @@ void main() {
     // File menu of a PDF: the S4 entries.
     await _tab(tester, HomeTab.documents);
     await _reveal(tester, _entryRow(lib[_form]!.id), what: 'the form row');
-    await E2eApp.tap(tester, find.descendant(of: _entryRow(lib[_form]!.id), matching: find.byTooltip('More')).hitTestable(), what: 'More');
+    await E2eApp.tap(tester, find.descendant(of: _entryRow(lib[_form]!.id), matching: find.tooltip('More')).hitTestable(), what: 'More');
     await _tapText(tester, 'More actions…');
     await E2eApp.pumpUntil(tester, () => _key('file-share').evaluate().isNotEmpty, what: 'the file menu');
     final s4Menu = [

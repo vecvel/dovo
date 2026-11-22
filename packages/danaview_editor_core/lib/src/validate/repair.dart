@@ -1,4 +1,5 @@
 // OWNER: CORE-08
+// EXTENDED: AIS-02 (I10/I11 repairs: steps 2 and 5b, rich_cue_rules.dart)
 //
 // `repair(project)` (ARCH §6.9, domain.md §5): run after decode on a project that fails
 // validation. It never refuses to open a project; it returns the closest valid project and one
@@ -9,7 +10,8 @@
 //  1. settings: unsupported frame rate → nearest supported; odd/tiny canvas → nearest supported
 //     short side;
 //  2. tracks: duplicate track ids renamed; `SubtitleTrackData` added on subtitle tracks, removed
-//     elsewhere, clamped; canonical band order restored (stable); exactly one main track, the first
+//     elsewhere, clamped (I11: invalid, duplicate and excess speakers dropped, malformed preset
+//     refs cleared, style values and the karaoke highlight clamped, AI edit records capped); canonical band order restored (stable); exactly one main track, the first
 //     video track (an empty one is created when there is none);
 //  3. items: items that cannot live on their lane move to a lane of the right kind (LUT clips and
 //     items beyond 24 h are dropped); visual props added/removed to match the lane; edges snapped
@@ -22,6 +24,9 @@
 //  4. overlaps: per lane in start order, an item overlapping the previous one moves to the next
 //     lane of its kind above where it fits, else to a new lane at the top of its band;
 //  5. duplicate item ids renamed (later occurrences in track order);
+// 5b. rich cues, on their final lanes (I10/I11): spans, emoji marks and words clamped to the text
+//     and duration, sorted, overlaps and empties dropped, spans normalized; out-of-range styles,
+//     placement and emotion clamped (empty ones cleared); speakers missing from the lane cleared;
 //  6. dangling media references get a placeholder asset (status failed `missing`, sized to the
 //     clips that use it) so the relink flow can restore them;
 //  7. transitions: dropped when not between touching neighbours on a visual lane, on a duplicate
@@ -57,6 +62,7 @@ import '../model/track.dart';
 import '../model/transition.dart';
 import '../model/visual_props.dart';
 import '../time/time.dart';
+import 'rich_cue_rules.dart';
 import 'validate.dart';
 
 /// Stable codes of the warnings [repair] emits.
@@ -120,6 +126,13 @@ abstract final class RepairCodes {
 
   /// Markers were fixed.
   static const String markersRepaired = 'markersRepaired';
+
+  /// Rich cue spans, emoji marks, words, overrides, placement or emotion were clamped or dropped
+  /// (I10).
+  static const String richCueRepaired = 'richCueRepaired';
+
+  /// Track speakers were fixed or cue speakers missing from their track cleared (I11).
+  static const String speakersRepaired = 'speakersRepaired';
 }
 
 /// Repairs [project] into a valid project (see the file header) and lists what was fixed, one
@@ -211,6 +224,7 @@ final class _Repair {
     _items(lanes);
     _overlaps(lanes);
     _duplicateItems(lanes);
+    _richCues(lanes);
     _placeholders(lanes);
     _transitions(lanes);
     _links(lanes);
@@ -326,6 +340,9 @@ final class _Repair {
     if (pos is CustomSubtitlePosition && !(pos.yFraction >= 0 && pos.yFraction <= 1)) {
       data = data.copyWith(position: pos.yFraction.isNaN ? SubtitlePosition.bottom : CustomSubtitlePosition(pos.yFraction.clamp(0, 1).toDouble()));
     }
+    final log = RichRepairLog();
+    data = repairRichTrack(data, log);
+    if (log.speakers) fix(RepairCodes.speakersRepaired, t.id);
     if (identical(data, t.subtitle)) return t;
     fix(RepairCodes.tracksRepaired, t.id);
     return t.copyWith(subtitle: data);
@@ -773,17 +790,30 @@ final class _Repair {
             transform: item.transform,
             keyframes: item.keyframes,
           ),
-        SubtitleCue() => SubtitleCue(
-            id: id,
-            start: item.start,
-            duration: item.duration,
-            link: item.link,
-            label: item.label,
-            text: item.text,
-            origin: item.origin,
-            editedAfterGeneration: item.editedAfterGeneration,
-          ),
+        SubtitleCue() => item.withId(id),
       };
+
+  // -------------------------------------------------------------------------------------------
+  // 5b. Rich cues (I10/I11), on their final lanes.
+  // -------------------------------------------------------------------------------------------
+
+  void _richCues(List<_Lane> lanes) {
+    for (final lane in lanes) {
+      final data = lane.track.subtitle;
+      if (data == null) continue;
+      final items = lane.items;
+      for (var i = 0; i < items.length; i++) {
+        final item = items[i];
+        if (item is! SubtitleCue || !item.isRich) continue;
+        final log = RichRepairLog();
+        final fixed = repairRichCue(item, data, log);
+        if (identical(fixed, item)) continue;
+        if (log.cue) fix(RepairCodes.richCueRepaired, item.id);
+        if (log.speakers) fix(RepairCodes.speakersRepaired, item.id);
+        lane.mutable[i] = fixed;
+      }
+    }
+  }
 
   // -------------------------------------------------------------------------------------------
   // 6. Placeholders for missing media.
@@ -965,15 +995,7 @@ final class _Repair {
   static TimelineItem _withoutLink(TimelineItem item) => switch (item) {
         MediaClip() => item.copyWith(link: null),
         TextItem() => item.copyWith(link: null),
-        SubtitleCue() => SubtitleCue(
-            id: item.id,
-            start: item.start,
-            duration: item.duration,
-            label: item.label,
-            text: item.text,
-            origin: item.origin,
-            editedAfterGeneration: item.editedAfterGeneration,
-          ),
+        SubtitleCue() => item.copyWith(link: null),
       };
 
   // -------------------------------------------------------------------------------------------
