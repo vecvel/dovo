@@ -6,9 +6,9 @@
 // * the Documents filter and its tab are hidden in slice S2 behind HOM-18's switch (BUILD_PLAN
 //   §1A), and appear when the switch is on;
 // * linked-folder documents are read-only: Open only, no Rename / Move / Delete;
-// * the Videos tab keeps the player hub (Continue watching, the Playlists row) and grids the
-//   library's videos under "All videos" with HOM-13's badges (duration, resolution, frame rate,
-//   HDR); the video folders moved to the Home tab and the Folders screen (DESIGN_SYSTEM §10.4);
+// * the Videos tab shows just the library's videos as a grid with HOM-13's badges (duration,
+//   resolution, frame rate, HDR), like Photos and Documents (owner 2026-11-22): Continue watching
+//   and Playlists are on the Home tab, the video folders on the Home tab and the Folders screen;
 // * a write re-reads the lists in the next frame;
 // * the matrix 280–1280 px × text scale 0.85–1.35 with no overflow, ≥ 44 px targets, semantics
 //   labels (ARCH §1.4).
@@ -239,7 +239,7 @@ void main() {
       }
       await tester.pumpWidget(filtersApp(env, VideosTab(onOpenPlayer: () {})));
       await pumpFrames(tester);
-      expect(find.text('All videos'), findsOneWidget);
+      expect(find.text('All videos'), findsNothing, reason: 'no header: just the videos or the empty pane');
       expect(find.text('Nothing here yet'), findsOneWidget);
       await finishHome(tester, env);
     });
@@ -306,7 +306,7 @@ void main() {
   });
 
   group('Videos tab', () {
-    testWidgets('keeps the hub sections (Playlists row, All videos) and labels each video', (tester) async {
+    testWidgets('shows just the videos grid (no Playlists row or header) and labels each video', (tester) async {
       useSurface(tester, const TestSurface(Size(1280, 2000), 1.0));
       final env = await LibraryTestEnv.create();
       final media = createMediaTree();
@@ -333,10 +333,14 @@ void main() {
         lib: lib,
       ));
       await pumpFrames(tester);
-      expect(find.text('Playlists'), findsOneWidget);
-      expect(find.byKey(const ValueKey('home-playlists-row')), findsOneWidget);
+      // A playlist and a linked folder exist, yet the tab lists only the videos.
+      expect(find.text('Playlists'), findsNothing, reason: 'Playlists are on the Home tab');
+      expect(find.byKey(const ValueKey('home-playlists-row')), findsNothing);
+      expect(find.text('Road trip'), findsNothing);
+      expect(find.text('Continue watching'), findsNothing);
       expect(find.text('Video folders'), findsNothing, reason: 'folders live on the Home tab and the Folders screen');
-      expect(find.text('All videos'), findsOneWidget);
+      expect(find.text('All videos'), findsNothing);
+      expect(find.byKey(const ValueKey('videos-grid-newest')), findsOneWidget);
       final tile = find.byKey(ValueKey('library-video-${clip.id.value}'));
       expect(tile, findsOneWidget);
       expect(find.descendant(of: tile, matching: find.text('4K')), findsOneWidget);
@@ -345,10 +349,9 @@ void main() {
       expect(find.bySemanticsLabel(RegExp('^Video Drone.mp4, 4K, 60 frames per second, 3:05')), findsOneWidget);
 
       await tester.tap(tile);
-      await tester.tap(find.text('Road trip'));
       await pumpFrames(tester);
       expect(opened, ['Drone.mp4']);
-      expect(playlists, ['Road trip']);
+      expect(playlists, isEmpty);
       expect(folders, isEmpty);
       await lib.close(tester);
       await env.dispose();
