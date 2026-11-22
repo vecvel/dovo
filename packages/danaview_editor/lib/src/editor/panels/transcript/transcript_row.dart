@@ -306,19 +306,7 @@ class TranscriptRow extends StatelessWidget {
                                 ),
                                 const SizedBox(width: DanaviewSpacing.xs),
                                 Expanded(
-                                  child: ExcludeSemantics(
-                                    child: ClipRect(
-                                      child: Row(
-                                        children: [
-                                          if (speaker != null)
-                                            Flexible(child: DanaviewBadge(speaker!, color: DanaviewColors.textSecondary, icon: DanaviewIcons.speakers)),
-                                          if (speaker != null && emotion != null) const SizedBox(width: DanaviewSpacing.xs),
-                                          if (emotion != null)
-                                            Flexible(child: DanaviewBadge(emotion!, color: DanaviewColors.textSecondary, icon: DanaviewIcons.emoji)),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
+                                  child: ExcludeSemantics(child: TranscriptChips(speaker: speaker, emotion: emotion)),
                                 ),
                                 if (selecting && selected)
                                   const Padding(
@@ -335,18 +323,7 @@ class TranscriptRow extends StatelessWidget {
                             const SizedBox(height: TranscriptRowLayout.gap),
                             SizedBox(
                               height: metrics.badgeHeight,
-                              child: ExcludeSemantics(
-                                child: ClipRect(
-                                  child: Row(
-                                    children: [
-                                      for (final b in badges) ...[
-                                        Flexible(child: DanaviewBadge(b, color: DanaviewColors.textSecondary, icon: DanaviewIcons.font)),
-                                        const SizedBox(width: DanaviewSpacing.xs),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                              ),
+                              child: ExcludeSemantics(child: _ClippedStrip(children: [for (final b in badges) DanaviewBadge(b, color: DanaviewColors.textSecondary, icon: DanaviewIcons.font)])),
                             ),
                           ],
                         ],
@@ -359,6 +336,52 @@ class TranscriptRow extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// The speaker and emotion chips of a line, in one row clipped to its width (they never wrap or
+/// squeeze; the row's semantics label carries them in full).
+class TranscriptChips extends StatelessWidget {
+  /// Creates the chips.
+  const TranscriptChips({super.key, required this.speaker, required this.emotion});
+
+  /// The speaker name, or null.
+  final String? speaker;
+
+  /// The emotion label, or null.
+  final String? emotion;
+
+  @override
+  Widget build(BuildContext context) => _ClippedStrip(children: [
+        if (speaker != null) DanaviewBadge(speaker!, color: DanaviewColors.textSecondary, icon: DanaviewIcons.speakers),
+        if (emotion != null) DanaviewBadge(emotion!, color: DanaviewColors.textSecondary, icon: DanaviewIcons.emoji),
+      ]);
+}
+
+/// A single line of [children] at their natural widths, clipped at the end of the space it gets.
+class _ClippedStrip extends StatelessWidget {
+  const _ClippedStrip({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    if (children.isEmpty) return const SizedBox.shrink();
+    return ClipRect(
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        physics: const NeverScrollableScrollPhysics(),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < children.length; i++) ...[
+              if (i > 0) const SizedBox(width: DanaviewSpacing.xs),
+              children[i],
+            ],
+          ],
+        ),
+      ),
     );
   }
 }

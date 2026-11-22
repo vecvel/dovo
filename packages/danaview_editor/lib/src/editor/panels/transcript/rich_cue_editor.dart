@@ -393,14 +393,18 @@ class _KitTextMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final padding = MediaQuery.paddingOf(context);
-    final above = anchors.primaryAnchor.dy - _gap;
+    final top = padding.top + DanaviewSpacing.sm;
+    // The anchors are global; the layout below sits inside the screen padding.
+    final local = Offset(DanaviewSpacing.sm, top);
+    final above = anchors.primaryAnchor.translate(0, -_gap);
+    final below = (anchors.secondaryAnchor ?? anchors.primaryAnchor).translate(0, _gap);
     return Padding(
-      padding: EdgeInsets.fromLTRB(DanaviewSpacing.sm, padding.top + DanaviewSpacing.sm, DanaviewSpacing.sm, DanaviewSpacing.sm),
+      padding: EdgeInsets.fromLTRB(DanaviewSpacing.sm, top, DanaviewSpacing.sm, DanaviewSpacing.sm),
       child: CustomSingleChildLayout(
         delegate: TextSelectionToolbarLayoutDelegate(
-          anchorAbove: Offset(anchors.primaryAnchor.dx, above),
-          anchorBelow: Offset(anchors.secondaryAnchor?.dx ?? anchors.primaryAnchor.dx, (anchors.secondaryAnchor?.dy ?? anchors.primaryAnchor.dy) + _gap),
-          fitsAbove: above - padding.top - DanaviewSpacing.sm > DanaviewSpacing.controlHeight + 12,
+          anchorAbove: above - local,
+          anchorBelow: below - local,
+          fitsAbove: above.dy - top > DanaviewSpacing.controlHeight + 12,
         ),
         child: DanaviewSurface(
           key: RichCueEditorKeys.menu,

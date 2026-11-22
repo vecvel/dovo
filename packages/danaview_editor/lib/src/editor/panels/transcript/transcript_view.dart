@@ -227,7 +227,7 @@ class TranscriptViewState extends ConsumerState<TranscriptView> {
     final metrics = _metrics;
     if (top == null || metrics == null) return;
     final p = _scroll.position;
-    final pinned = _extentOfKey(_barKey);
+    final pinned = _pinBar ? _extentOfKey(_barKey) : 0.0;
     final extent = index == _editingIndex ? _extentOfKey(_editingKey) : metrics.extentOf(cues[index]);
     final bottom = top + extent;
     if (top >= p.pixels + pinned && bottom <= p.pixels + p.viewportDimension) return;
@@ -381,6 +381,20 @@ class TranscriptViewState extends ConsumerState<TranscriptView> {
     final cues = _controller.cues;
     final speakers = {for (final s in widget.track.subtitle?.speakers ?? const <Speaker>[]) s.id: s};
     final editing = _editingIndex;
+    return LayoutBuilder(builder: (context, constraints) {
+      // A short panel (the dock above the keyboard) keeps its height for the lines: the bar
+      // scrolls away instead of staying pinned.
+      _pinBar = !constraints.hasBoundedHeight || constraints.maxHeight >= minHeightToPin;
+      return _list(cues, speakers, metrics, editing);
+    });
+  }
+
+  /// The panel height below which the find bar scrolls with the lines instead of staying pinned.
+  static const double minHeightToPin = 240;
+
+  bool _pinBar = true;
+
+  Widget _list(List<SubtitleCue> cues, Map<SpeakerId, Speaker> speakers, TranscriptRowMetrics metrics, int editing) {
     return NotificationListener<UserScrollNotification>(
       onNotification: _onScrollNotification,
       child: CustomScrollView(
@@ -403,7 +417,10 @@ class TranscriptViewState extends ConsumerState<TranscriptView> {
               ),
             )
           else ...[
-            PinnedHeaderSliver(child: KeyedSubtree(key: _barKey, child: _bar())),
+            if (_pinBar)
+              PinnedHeaderSliver(child: KeyedSubtree(key: _barKey, child: _bar()))
+            else
+              SliverToBoxAdapter(child: KeyedSubtree(key: _barKey, child: _bar())),
             _rows(cues, speakers, metrics, from: 0, to: editing >= 0 ? editing : cues.length),
             if (editing >= 0) ...[
               SliverPadding(
@@ -709,17 +726,7 @@ class _EditingRow extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: DanaviewSpacing.xs),
-                Expanded(
-                  child: ClipRect(
-                    child: Row(
-                      children: [
-                        if (speaker != null) Flexible(child: DanaviewBadge(speaker!, color: DanaviewColors.textSecondary, icon: DanaviewIcons.speakers)),
-                        if (speaker != null && emotion != null) const SizedBox(width: DanaviewSpacing.xs),
-                        if (emotion != null) Flexible(child: DanaviewBadge(emotion!, color: DanaviewColors.textSecondary, icon: DanaviewIcons.emoji)),
-                      ],
-                    ),
-                  ),
-                ),
+                Expanded(child: ExcludeSemantics(child: TranscriptChips(speaker: speaker, emotion: emotion))),
               ],
             ),
           ),

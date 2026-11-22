@@ -54,7 +54,7 @@ List<EditCommand> _karaoke(CueIds ids, List<CueWord> words, {KaraokeMode mode = 
       SetSubtitleStyle(ids.track, const SubtitleStyle(background: null, outline: StrokeStyle(widthPt: 3))),
       SetSubtitlePosition(ids.track, const CustomSubtitlePosition(0.75)),
       SetSubtitleKaraoke(ids.track, KaraokeSettings(mode: mode, highlight: _highlight)),
-      SetCueWords(ids.cue, words),
+      if (words.isNotEmpty) SetCueWords(ids.cue, words),
     ];
 
 /// A parity case: a cue and the times to compare. Vertical positions are custom Y, which places
@@ -130,6 +130,20 @@ Future<ui.Image> _overlay(TextOverlayScene scene, EditProject project, TimeUs t,
 
 bool _yellow(int r, int g, int b, int a) => a > 200 && r > 200 && g > 170 && b < 90;
 
+/// Bounds of the highlight-coloured pixels of a 1920-wide RGBA buffer, or null.
+ui.Rect? _yellowBounds(List<int> rgba, {int w = 1920}) {
+  var x0 = 1 << 30, y0 = 1 << 30, x1 = -1, y1 = -1;
+  for (var i = 0; i < rgba.length; i += 4) {
+    if (!_yellow(rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3])) continue;
+    final x = (i ~/ 4) % w, y = (i ~/ 4) ~/ w;
+    if (x < x0) x0 = x;
+    if (y < y0) y0 = y;
+    if (x > x1) x1 = x;
+    if (y > y1) y1 = y;
+  }
+  return x1 < 0 ? null : ui.Rect.fromLTRB(x0.toDouble(), y0.toDouble(), x1 + 1.0, y1 + 1.0);
+}
+
 int _count(List<int> rgba, bool Function(int r, int g, int b, int a) test) {
   var n = 0;
   for (var i = 0; i < rgba.length; i += 4) {
@@ -156,9 +170,18 @@ void main() {
           expectWithin1px(a, b, w, h, reason: c.name);
           final (cue, data) = cueOf(project, ids.cue);
           if (data.karaoke.isOn) {
-            // The highlight colour covers the same glyphs in both.
+            // The highlight colour covers the same glyphs in both: the lit region's bounds agree
+            // within 2 px (the sprite is resampled at a half-pixel offset, which also thins its
+            // fully opaque yellow core, so counts only agree roughly).
             final ya = _count(a, _yellow), yb = _count(b, _yellow);
-            expect((ya - yb).abs(), lessThanOrEqualTo(yb * 0.03 + 30), reason: 'highlight px $ya vs $yb');
+            final ra = _yellowBounds(a), rb = _yellowBounds(b);
+            expect(ra == null, rb == null, reason: 'highlight $ra vs $rb');
+            if (ra != null && rb != null) {
+              for (final (p, q) in [(ra.left, rb.left), (ra.top, rb.top), (ra.right, rb.right), (ra.bottom, rb.bottom)]) {
+                expect((p - q).abs(), lessThanOrEqualTo(2), reason: 'highlight $ra vs $rb');
+              }
+            }
+            expect((ya - yb).abs(), lessThanOrEqualTo(yb * 0.3 + 30), reason: 'highlight px $ya vs $yb');
             final n = karaokeRevealAt(cue, data, t - cue.start)!;
             if (n.floor() <= cuePrefixClusters(cue, data)) expect(ya, 0, reason: 'nothing revealed yet');
             if (n.floor() > 0) expect(ya, greaterThan(0), reason: '${n.floor()} clusters revealed');
@@ -174,7 +197,7 @@ void main() {
       final a = await rgbaOf(image);
       image.dispose();
       final b = await exportLikeCueRgba(rasterizer, project, ids.cue, 899999);
-      expect((_count(a, _yellow) - _count(b, _yellow)).abs(), greaterThan(200));
+      expect((_yellowBounds(a)!.right - _yellowBounds(b)!.right).abs(), greaterThan(50));
     });
 
     test('karaoke reveals word by word: highlight pixels grow at each word start', () async {

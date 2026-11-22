@@ -127,7 +127,7 @@ EditProject transcriptProject(ProjectId id, {int? cueCount}) {
           subtitle: const SubtitleTrackData(),
           items: [cue(Tr.l1, 0, 2 * s, 'Locked cue')],
         ),
-        const Track(id: Tr.empty, kind: TrackKind.subtitle, name: 'Empty', subtitle: SubtitleTrackData()),
+        Track(id: Tr.empty, kind: TrackKind.subtitle, name: 'Empty', subtitle: const SubtitleTrackData()),
         Track(
           id: Tr.t,
           kind: TrackKind.subtitle,
@@ -264,12 +264,16 @@ class TranscriptRig {
         await playhead.seekExact(t);
       });
 
+  /// Scrolls the row of [cue] fully into view (rows in the cache extent count as offstage).
+  Future<void> showRow(ItemId cue) async {
+    await tester.ensureVisible(find.byKey(TranscriptViewKeys.row(cue), skipOffstage: false));
+    await tester.pump();
+  }
+
   /// Opens the rich editor on [cue] (a tap on its text) and settles.
   Future<void> edit(ItemId cue) async {
-    final row = key(TranscriptViewKeys.row(cue));
-    await tester.ensureVisible(row);
-    await tester.pump();
-    final rect = tester.getRect(row);
+    await showRow(cue);
+    final rect = tester.getRect(key(TranscriptViewKeys.row(cue)));
     // Below the header line (the timestamp button), on the text.
     await tester.tapAt(Offset(rect.center.dx, rect.top + 44 + 10));
     await tester.pump();

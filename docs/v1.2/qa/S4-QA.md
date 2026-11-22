@@ -203,7 +203,10 @@ owner's booted **iPhone 17 Pro** (iOS 26.5, `03808BF6`); no other simulator was 
 was not touched. QA changed no product code; defects below are FIX tickets. The Android Emulator half
 runs on the Windows laptop (**pending: Windows**, does not block the iOS gate).
 
-**Gate verdict (Mac half): red** on two blocking defects. Everything S4 does with a PDF works on the
+**Gate verdict (Mac half), after S4-FIX and the S4-Q2 re-check (§10): green.** The first pass below
+was red:
+
+**First pass (2026-11-22, 21:00): red** on two blocking defects. Everything S4 does with a PDF works on the
 simulator and reads back correctly with a second PDF reader: organise, extract, split, Replace, merge,
 annotate, sign, compress, password PDFs, saved signatures, originals untouched, no network. Blocking:
 the PDF viewer's top bar overflows on every iPhone narrower than 412 pt, the owner's iPhone 17 Pro
@@ -343,8 +346,8 @@ Pending: Windows lane (HOM-28A / HOM-31A surfaces now; annotate and sign after H
 
 | # | Defect | Evidence | Owner | Status |
 |---|---|---|---|---|
-| FIX-S4Q-1 | The PDF viewer's top bar (Back, Search, Pages, Contents, Organise pages, Annotate, Sign, View options, 44 pt each) overflows below ~412 pt when the PDF has a table of contents: 37 px on every 375–402 pt iPhone (the owner's iPhone 17 Pro included), 88 px at 280 pt where "View options" (Merge with…, Compress…, Sign…, Open in another app) is off the screen. Only Sign moves to the menu, and only under 360 pt. Fix: move bar actions into the options menu as the width demands, keeping View options visible | §5 matrix lines `S4Q known defect FIX-S4Q-1` | HOM-24's `pdf_viewer.dart`, extended by HOM-28 / 29 / 30 | **fixed (S4-FIX)**, §9; device check with the S4-R pass |
-| FIX-S4Q-2 | Rows of the All / Documents tabs take no part in the Home selection (HOM-12's `SelectionDragRegion`): a long-press opens nothing, so a PDF can't be selected and the bar's "Merge into PDF" (spec: "select across types"; "Merge into PDF" when only PDFs / images) starts only from photos; PDFs come in through Add files | §2, E2E finding | HOM-18 rows with HOM-12 selection | **fixed (S4-FIX)**, §9; device check with the S4-R pass |
+| FIX-S4Q-1 | The PDF viewer's top bar (Back, Search, Pages, Contents, Organise pages, Annotate, Sign, View options, 44 pt each) overflows below ~412 pt when the PDF has a table of contents: 37 px on every 375–402 pt iPhone (the owner's iPhone 17 Pro included), 88 px at 280 pt where "View options" (Merge with…, Compress…, Sign…, Open in another app) is off the screen. Only Sign moves to the menu, and only under 360 pt. Fix: move bar actions into the options menu as the width demands, keeping View options visible | §5 matrix lines `S4Q known defect FIX-S4Q-1` | HOM-24's `pdf_viewer.dart`, extended by HOM-28 / 29 / 30 | **fixed (S4-FIX)**, §9; **verified on the iPhone 17 Pro (S4-Q2, §10)** |
+| FIX-S4Q-2 | Rows of the All / Documents tabs take no part in the Home selection (HOM-12's `SelectionDragRegion`): a long-press opens nothing, so a PDF can't be selected and the bar's "Merge into PDF" (spec: "select across types"; "Merge into PDF" when only PDFs / images) starts only from photos; PDFs come in through Add files | §2, E2E finding | HOM-18 rows with HOM-12 selection | **fixed (S4-FIX)**, §9; **verified on the iPhone 17 Pro (S4-Q2, §10)** |
 | FIX-S4Q-3 | Compress "High quality" on a phone scan (JPEG q90, 200 dpi) says "not smaller" and saves nothing (stage 2 at q0.75 saves < 10 % per image); Medium and Small shrink it 61 % / 83 %. Consider a lower High quality for scans, or the sheet showing High as not useful when its estimate is not smaller | §2 compress table | HOM-31 | **documented behaviour** (lead, S4-FIX round): High keeps image quality on purpose; on an already-compressed scan the sheet says so plainly and saves nothing; Medium / Small are there for scans |
 | FIX-S4Q-4 | Compress saves a copy when the result is smaller by any amount: an 11 041 B text PDF gives "Saved" for 14 B (−0.1 %). A minimum saving (e.g. 2 % or 4 KB) should give "already as small" instead | §2 compress table; `pdf_compress_controller.dart` compares `>= before` | HOM-31 | **fixed (S4-FIX)**, §9: kept only when it saves ≥ 5 % and ≥ 4 KB |
 | D-S4W-4…7 | As §Wiring | — | as §Wiring | unchanged |
@@ -436,3 +439,71 @@ defect" line) and `test/v12/s3_qa/s3_matrix_test.dart` (**11**), `test/v12/filte
 `lib/wiring`, the touched test directories and `integration_test/v12/s4`. Not run (lean QA; device only):
 the S4 E2E on the iPhone 17 Pro with the updated step 5 and tool access (`run_s4_e2e_ios.sh`), for S4-R's
 pass. Deferred: no device available.
+
+### 10. Re-check after S4-FIX (S4-Q2)
+
+Ticket **S4-Q2**, Mac half, on `v1.2-wip`, 2026-11-22, 22:35–23:00. Lean QA: only what failed or changed
+in S4-FIX is re-run (the S4 E2E on the device, the top bar at 375 / 402 pt on a PDF with a table of
+contents, the long-press selection of a PDF in the All and Documents tabs through Merge into PDF); no
+other suite. Simulator: the owner's booted **iPhone 17 Pro** (iOS 26.5, `03808BF6`, 402 pt) only, through
+`run_s4_e2e_ios.sh` (installed app, data, App Group container and preferences copied aside and put back;
+nothing booted, shut down or erased). No product code changed, no flag flipped, version `1.0.0+1`,
+nothing downloaded.
+
+**Gate verdict (Mac half): green.** FIX-S4Q-1 and FIX-S4Q-2 hold on the device; every other E2E step
+passes as in §2; the second reader passes every result. Android Emulator half: pending Windows (§7),
+does not block the iOS gate. Next: S4-R.
+
+**What changed in the QA harness** (no product code):
+
+- `make_s4_docs.swift` / `.sh` (`EXTENDED: S4-Q2`): the report now has a **table of contents** (6
+  outline entries through `CGPDFContextSetOutline`; PDFKit's `outlineRoot` + `write` drops the outline on
+  this macOS), so the viewer shows Contents, the case FIX-S4Q-1 failed on. Text, pages and picture are as
+  before (all 6 tokens in `pdftotext`).
+- `s4_pdf_tools_test.dart` (`EXTENDED: S4-Q2`): step 2 checks the top bar on the report at the device's
+  width and at **375 pt** (the view emulated narrower, `tester.view.physicalSize`, then reset): no
+  exception, every bar button fully on screen and 44 pt, View options and the file menu in the bar, each
+  of the six tools in the bar or View options exactly once. Step 5 adds the **All page** (the Home's
+  search, empty query): a long press on the report's card, a tap on the form's card, Merge into PDF.
+  `viewerMenu` scrolls View options to its item (S4-Q2-1 below).
+- `run_s4_e2e_ios.sh` (`EXTENDED: S4-Q2`): the restore check leaves out `Library/SplashBoard` (launch
+  snapshots iOS writes on install / launch). The first run's check flagged only those four `.ktx`
+  snapshots; the binary, the data and the App Group container were identical (checked by hand), so the
+  copy was then removed.
+
+**Results**
+
+| Check | Where | Result |
+|---|---|---|
+| S4 E2E, flag on (`run_s4_e2e_ios.sh`) | iPhone 17 Pro | **1 test, pass** (4 min 6 s in all, Xcode build 23 s); restore: binary and data match the copies. A first run failed at step 6 only because the E2E's `viewerMenu` did not scroll the menu (S4-Q2-1); fixed in the test, re-run green |
+| Top bar, report with a table of contents, 402 pt (device) | iPhone 17 Pro | **pass**: bar Back, Search, Pages, Contents, Organise pages, View options, File actions; View options adds Annotate, Sign…; no overflow, all on screen |
+| Top bar, same, 375 pt (emulated on the device) | iPhone 17 Pro | **pass**: bar Back, Search, Pages, Contents, View options, File actions; View options adds Organise pages, Annotate, Sign…; no overflow |
+| Top bar 280–1280 pt × 0.85–1.35 (incl. 375, 390, 402) with a table of contents | `danaview_documents` `test/pdf/viewer/pdf_viewer_top_bar_test.dart` | **74 pass** |
+| Documents tab: long press on the form's row → selection; two photos added in Photos; Merge into PDF | iPhone 17 Pro (E2E step 5) | **pass**: the selection starts from the PDF row (no Add files fallback), 4 pages, text kept, 1 393 ms |
+| All page: long press on the report's card → selection (nothing opens); tap the form's card; Merge into PDF | iPhone 17 Pro (E2E step 5) | **pass**: 8 pages in pick order (report, then form), all tokens, 737 ms |
+| Selection in Documents / All, Merge into PDF (composition test) | `test/v12/s4_fix/s4_fix_selection_test.dart` | **7 pass** (plain and with the flag) |
+| S4 overflow / accessibility matrix (strict top bar) | `test/v12/s4_qa/s4_matrix_test.dart` | **11 pass** (plain and with the flag) |
+| Second reader (poppler) | `check_s4_outputs.py build/e2e/s4_out/03808BF6-… build/e2e/s4_docs` | **ALL PASS (12 files)**, incl. the new `merge_all_page` (8 pages, 8/8 tokens) |
+| Analyze | `flutter analyze --fatal-infos integration_test/v12/s4 test/v12/s4_qa test/v12/s4_fix` | clean |
+
+Other E2E numbers, unchanged in kind from §2: organise 1 534 ms; 200-page organise 4 993 ms; Replace and
+the outside-file rule; Merge with… 10 pages; compress scan High "not smaller" (FIX-S4Q-3, documented),
+Medium 837 403 B, Small 379 180 B; the report (now with its outline, 2 231 579 B) Medium 154 604 B; the
+200-page file, the partner and the small text PDF "not smaller", no file (FIX-S4Q-4's threshold); annotate,
+sign (3 stamps burned in), password outputs encrypted, saved signatures backup-excluded and deleted from
+Settings › Privacy, originals unchanged, staging empty, no `HttpClient`.
+
+**Defects and observations (S4-Q2)**
+
+| # | Item | Owner | Status |
+|---|---|---|---|
+| S4-Q2-1 | View options is capped at 420 pt and scrolls. On the iPhone 17 Pro with a table of contents, Annotate and Sign… move into it (FIX-S4Q-1), so Compress… and Open in another app start below the fold: the user scrolls the menu to reach them. Works; could be tidier (e.g. a taller cap on tall phones, or the tools grouped) | UX / HOM-24 viewer | open, low (does not block) |
+| FIX-S4Q-1, FIX-S4Q-2 | As §8 | S4-FIX | verified on the device |
+| FIX-S4Q-3 | As §8 | HOM-31 | documented behaviour (seen again: High on the scan "not smaller") |
+
+Not done (lean QA): the flag-off E2E run, the iPad, VoiceOver, manual finger checks, the native XCTests
+(no native code changed since S4-W). Device-only checks (real iPhone): deferred: no device available.
+
+Evidence (not committed): `build/e2e/s4_out/03808BF6-4E05-4FAD-8A27-94DE9CBA99E2/` (12 result PDFs,
+`manifest.json`) and `….log`.
+
