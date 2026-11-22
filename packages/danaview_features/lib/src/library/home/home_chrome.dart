@@ -30,6 +30,9 @@ abstract final class HomeChromeLabels {
   /// The video editor button's semantics label.
   static const String editorSemantics = 'Open video editor';
 
+  /// The phone tab bar's editor item (its label and spoken name).
+  static const String editTab = 'Edit';
+
   /// The settings button's tooltip.
   static const String settings = 'Settings';
 }
@@ -231,10 +234,11 @@ class HomeFilterButton extends StatelessWidget {
 /// One item of the phone tab bar.
 @immutable
 class HomeTabBarItem {
-  /// An item labelled [label] with [icon]; [onTap] navigates.
+  /// An item labelled [label] with [icon] or the kit's tab [glyph]; [onTap] navigates.
   const HomeTabBarItem({
     required this.label,
-    required this.icon,
+    this.icon,
+    this.glyph,
     required this.onTap,
     this.selected = false,
     this.tooltip,
@@ -245,8 +249,11 @@ class HomeTabBarItem {
   /// The visible label.
   final String label;
 
-  /// The 20 pt glyph.
-  final IconData icon;
+  /// The 20 pt icon (used when [glyph] is null).
+  final IconData? icon;
+
+  /// The kit's 22 pt tab glyph (Library, Edit), drawn in the item's state colour.
+  final DanaviewTabGlyphKind? glyph;
 
   /// Opens the destination.
   final VoidCallback onTap;
@@ -264,7 +271,7 @@ class HomeTabBarItem {
   final Key? key;
 }
 
-/// The phone tab bar (§8, §10.5): `surface` at 92 % with a 7 % top hairline, 20 pt glyphs and
+/// The phone tab bar (§8, §10.5): `surface` at 92 % with a 7 % top hairline, 22 pt glyph slots and
 /// 11 pt labels; the selected item is `primaryLight`, idle items `tabIdle`.
 class HomePhoneTabBar extends StatelessWidget {
   /// A bar of [items].
@@ -328,7 +335,11 @@ class _TabBarButton extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(item.icon, size: 20, color: color),
+              if (item.glyph case final glyph?)
+                DanaviewTabGlyph(glyph, size: 22, color: color)
+              else
+                // The 20 pt icons sit in a 22 pt slot, so every item's label shares one baseline.
+                SizedBox.square(dimension: 22, child: Center(child: Icon(item.icon, size: 20, color: color))),
               const SizedBox(height: 2),
               Text(
                 item.label,

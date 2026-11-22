@@ -103,6 +103,7 @@ class DanaviewHomeScreen extends ConsumerStatefulWidget {
     required this.onOpenFolder,
     required this.onOpenPlaylist,
     this.onOpenSettings,
+    this.onOpenMore,
     this.onOpenEditor,
     this.callbacks = HomeCallbacks.none,
     this.tabSlots = HomeTabSlots.none,
@@ -113,8 +114,12 @@ class DanaviewHomeScreen extends ConsumerStatefulWidget {
   final ValueChanged<String> onOpenFolder;
   final ValueChanged<String> onOpenPlaylist;
 
-  /// Shows a settings button at the end of the top bar when set (the tab bar's More on phones).
+  /// Shows a settings button at the end of the top bar when set (tablets and desktops; on phones
+  /// the tab bar's More opens it when [onOpenMore] is null).
   final VoidCallback? onOpenSettings;
+
+  /// Opens the More page from the phone tab bar's More; null falls back to [onOpenSettings].
+  final VoidCallback? onOpenMore;
 
   /// Shows the video editor button left of Import when set (the tab bar's Editor on phones); null
   /// hides it (the app passes null where the editor is unavailable). This package never imports
@@ -361,8 +366,8 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
         actions: _topBarActions(compact: compact, canImport: ref.watch(importServiceProvider) != null),
       );
 
-  /// The phone tab bar (compact widths only): Library · Editor · AI Studio · More, or null when it
-  /// would hold Library alone.
+  /// The phone tab bar (compact widths only): Library · Edit · AI Studio · More, or null when it
+  /// would hold Library alone. Library and Edit use the kit's tab glyphs.
   Widget? _phoneTabBar(BuildContext context, {required bool compact}) {
     if (!compact) return null;
     final aiStudio = widget.callbacks.onOpenAiStudio;
@@ -370,17 +375,16 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
       HomeTabBarItem(
         key: const ValueKey('home-tabbar-library'),
         label: 'Library',
-        icon: Icons.video_library_rounded,
+        glyph: DanaviewTabGlyphKind.library,
         selected: true,
         onTap: () => _selectTab(HomeTab.home),
       ),
       if (widget.onOpenEditor case final openEditor?)
         HomeTabBarItem(
           key: const ValueKey('home-tabbar-editor'),
-          label: 'Editor',
-          icon: Icons.movie_edit,
+          label: HomeChromeLabels.editTab,
+          glyph: DanaviewTabGlyphKind.edit,
           tooltip: HomeChromeLabels.editor,
-          semanticLabel: HomeChromeLabels.editorSemantics,
           onTap: openEditor,
         ),
       if (FeatureFlags.aiStudioEnabled && aiStudio != null)
@@ -390,7 +394,14 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
           icon: Icons.auto_awesome_rounded,
           onTap: aiStudio,
         ),
-      if (widget.onOpenSettings case final openSettings?)
+      if (widget.onOpenMore case final openMore?)
+        HomeTabBarItem(
+          key: const ValueKey('home-tabbar-more'),
+          label: 'More',
+          icon: Icons.more_horiz_rounded,
+          onTap: openMore,
+        )
+      else if (widget.onOpenSettings case final openSettings?)
         HomeTabBarItem(
           key: const ValueKey('home-tabbar-more'),
           label: 'More',

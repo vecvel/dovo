@@ -508,6 +508,7 @@ Widget appHomeScreen({
   required ValueChanged<String> onOpenFolder,
   required ValueChanged<String> onOpenPlaylist,
   VoidCallback? onOpenSettings,
+  VoidCallback? onOpenMore,
   VoidCallback? onOpenEditor,
   VoidCallback? onOpenProjects,
   ValueChanged<String>? onOpenProject,
@@ -519,6 +520,7 @@ Widget appHomeScreen({
       onOpenFolder: onOpenFolder,
       onOpenPlaylist: onOpenPlaylist,
       onOpenSettings: onOpenSettings,
+      onOpenMore: onOpenMore,
       onOpenEditor: onOpenEditor,
     );
   }
@@ -527,6 +529,7 @@ Widget appHomeScreen({
     onOpenFolder: onOpenFolder,
     onOpenPlaylist: onOpenPlaylist,
     onOpenSettings: onOpenSettings,
+    onOpenMore: onOpenMore,
     onOpenEditor: onOpenEditor,
     onOpenProjects: onOpenProjects,
     onOpenProject: onOpenProject,
@@ -546,6 +549,7 @@ class FilesHome extends StatefulWidget {
     required this.onOpenFolder,
     required this.onOpenPlaylist,
     this.onOpenSettings,
+    this.onOpenMore,
     this.onOpenEditor,
     this.onOpenProjects,
     this.onOpenProject,
@@ -563,6 +567,9 @@ class FilesHome extends StatefulWidget {
 
   /// Opens Settings.
   final VoidCallback? onOpenSettings;
+
+  /// Opens the phone's More page (the tab bar's More).
+  final VoidCallback? onOpenMore;
 
   /// The header's editor button (null hides it).
   final VoidCallback? onOpenEditor;
@@ -738,6 +745,7 @@ class FilesHomeState extends State<FilesHome> {
         onOpenFolder: widget.onOpenFolder,
         onOpenPlaylist: widget.onOpenPlaylist,
         onOpenSettings: widget.onOpenSettings,
+        onOpenMore: widget.onOpenMore,
         onOpenEditor: widget.onOpenEditor,
         // onOpenAiStudio stays null until slice S6 adds the AI Studio screen and its route; the
         // phone tab bar's AI Studio item is hidden until then (see HomeCallbacks.onOpenAiStudio).
