@@ -25,6 +25,7 @@ import 'dart:math';
 import 'package:characters/characters.dart';
 import 'package:danaview_editor_core/eval.dart';
 import 'package:danaview_editor_core/model.dart';
+import 'package:danaview_editor_core/src/validate/rich_cue_rules.dart' show isEmojiCluster;
 
 /// What [randomProject] generates.
 final class RandomProjectSpec {
@@ -371,9 +372,8 @@ final class RandomRichCues {
     return p.isEmpty ? p.copyWith(align: _pick(TextAlignH.values)) : p;
   }
 
-  static final RegExp _emoji = RegExp(r'\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3', unicode: true);
-
-  static bool _isEmoji(String g) => (g.length > 1 || g.codeUnitAt(0) >= 0x80) && _emoji.hasMatch(g);
+  /// The validator's emoji test, so every generated mark passes I10.
+  static bool _isEmoji(String g) => isEmojiCluster(g);
 }
 
 final class _Gen {
