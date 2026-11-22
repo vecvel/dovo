@@ -1,4 +1,5 @@
 // OWNER: AIS-01
+// EXTENDED: AIS-17 (transcriptView follows the rich-subtitles flag)
 //
 // The DANAVIEW_AI_STUDIO build flag (AI_STUDIO_PLAN D-65, §4.2; ARCH v1.2 V2-04): with the flag
 // off there is no AI action in the registry (hidden, no shortcut, cannot run), in any tool set, in
@@ -94,9 +95,9 @@ void main() {
       expect(registry.shortcutSpecs.map((s) => s.id).toSet().intersection(_ai), isEmpty);
       final intents = registry.activators.values.whereType<EditorActionIntent>().map((i) => i.id).toSet();
       expect(intents.intersection(_ai), isEmpty);
-      // Rich-subtitle actions are not flagged (D-65): they stay visible (unbound until their
-      // tickets land).
-      expect(registry.spec(EditorActionId.transcriptView).isVisible(ctx), isTrue);
+      // Rich-subtitle actions are not AI-flagged (D-65): they follow the rich-subtitles flag
+      // (`DANAVIEW_AUTO_CAPTIONS` until S5 ships), not this one. EXTENDED: AIS-17.
+      expect(registry.spec(EditorActionId.transcriptView).isVisible(ctx), EditorFlags.autoCaptionsEnabled);
     });
 
     test('the gate hides AI actions whatever the AI binding files provide', () {

@@ -531,7 +531,12 @@ final class AddDerivedSubtitleTrack extends EditCommand {
     final to = d.indexOfTrack(sourceTrack) + 1;
     if (from != to) {
       final lane = d.tracks.removeAt(from);
-      d.tracks.insert(to < from ? to : to - 1, lane);
+      final at = to < from ? to : to - 1;
+      d.tracks.insert(at, lane);
+      // The lanes it passed moved up one z position: their composite order changed too.
+      for (var i = at < from ? at : from; i <= (at < from ? from : at); i++) {
+        d.changed.add(d.tracks[i].id);
+      }
       d._invalidate();
     }
     d.addItems(id, created);

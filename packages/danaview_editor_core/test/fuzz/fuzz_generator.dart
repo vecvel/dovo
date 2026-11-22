@@ -859,6 +859,8 @@ final class _Step {
                 _ => const Opt.inherit(),
               },
               speaker: speakers.isEmpty || c.flip() ? const Opt.inherit() : Opt.value(c.pick(speakers).id),
+              // Cue-level overrides also give ClearCueStyle (AIS-05) styled cues to clear.
+              styleOverride: c.chance(1, 3) ? Opt.value(cueStyle()) : const Opt.inherit(),
             ),
         ], record: c.flip() ? AiEditRecord(action: 'cleanup', provider: 'p', model: 'm', contract: 'c', at: DateTime.utc(2026, 11, 22)) : null);
       case 1:

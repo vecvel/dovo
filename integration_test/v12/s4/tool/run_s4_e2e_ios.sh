@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # OWNER: S4-Q
+# EXTENDED: S4-Q2 (the restore check ignores iOS's launch snapshots)
 #
 # Runs the S4 E2E (integration_test/v12/s4/s4_pdf_tools_test.dart) on the owner's booted iPhone
 # simulator without losing the Danaview app or its data there (owner 2026-11-22: one simulator,
@@ -67,7 +68,9 @@ restore() {
   if [ -f "$BACKUP/data/$p" ]; then
     xcrun simctl spawn "$UDID" defaults import "$d/${p%.plist}" "$BACKUP/data/$p"
   fi
-  if diff -rq "$BACKUP/data" "$d" >/dev/null && cmp -s "$BACKUP/Runner.app/Runner" \
+  # iOS writes new launch snapshots (Library/SplashBoard) whenever the app is installed or
+  # launched; they are system caches, not the app's data, so the check leaves them out.
+  if diff -rq -x SplashBoard "$BACKUP/data" "$d" >/dev/null && cmp -s "$BACKUP/Runner.app/Runner" \
       "$(xcrun simctl get_app_container "$UDID" "$APP_ID" app)/Runner"; then
     say "restored: binary and data match the copies; removing $BACKUP"
     rm -rf "$BACKUP"

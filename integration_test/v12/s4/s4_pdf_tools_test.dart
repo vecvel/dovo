@@ -732,6 +732,14 @@ void main() {
 
     Future<void> viewerMenu(String label) async {
       await _tapTooltip(tester, 'View options');
+      // EXTENDED: S4-Q2 — the menu is at most 420 pt tall and scrolls; with tools moved into it
+      // (FIX-S4Q-1) its lower items start below the fold, so scroll it to the item first.
+      await E2eApp.pumpUntil(tester, () => find.text(label).evaluate().isNotEmpty, what: '"$label" in View options');
+      if (find.text(label).hitTestable().evaluate().isEmpty) {
+        final lists = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down);
+        await tester.scrollUntilVisible(find.text(label).last, 120, scrollable: lists.last, maxScrolls: 40);
+        await _settle(tester, 300);
+      }
       await _tapText(tester, label);
     }
 
