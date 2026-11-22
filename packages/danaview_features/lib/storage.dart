@@ -14,5 +14,6 @@ export 'src/tools/storage_usage.dart'
         StorageClearOutcome,
         StorageContributor,
         StorageContributorUsage,
+        StorageGroup,
         StorageOpenAction,
         storageContributorsProvider;

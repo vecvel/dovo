@@ -9,7 +9,7 @@
 //   media, `work/`, the speech tree or Documents. Clearing is blocked while a project is open or a
 //   job runs.
 
-import 'package:material_ui/material_ui.dart' show Icons;
+import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewIcons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/app/strings/settings_strings.dart';
@@ -167,11 +167,11 @@ void main() {
       );
       expect(contributor.id, 'editor.cache');
       expect(contributor.section, 'Video editor');
-      expect(contributor.title, 'Editor cache');
+      expect(contributor.title, 'Editor caches');
       expect(contributor.ownedPaths, {'/app/cache/danaview/editor'});
       expect(contributor.openAction, isNull);
       final action = contributor.clearAction;
-      expect(action.label, 'Clear editor cache');
+      expect(action.label, 'Clear editor caches');
       expect(action.confirmMessage, contains('Your projects and media stay'));
       expect(action.destructive, isFalse);
     });
@@ -270,9 +270,9 @@ void main() {
       final contributor = EditorProjectsStorageContributor(repository: repo, onOpenProjects: (_) {});
       final usage = await contributor.watchUsage().first;
       expect(usage, const StorageContributorUsage(bytes: 21300, detail: '3 projects'));
-      expect(contributor.title, 'Video editor projects');
+      expect(contributor.title, 'Projects');
       expect(contributor.section, 'Video editor');
-      expect(contributor.icon, Icons.movie_edit);
+      expect(contributor.icon, DanaviewIcons.project);
     });
 
     test('has no clear action and opens Projects', () {
@@ -309,14 +309,15 @@ void main() {
     });
   });
 
-  test('EditorStorageContributor.all lists projects, then cache, in the Video editor section', () {
+  test('EditorStorageContributor.all lists projects, waveforms, then the other caches', () {
     final all = EditorStorageContributor.all(
       repository: FakeProjectRepository(),
       cache: EditorCacheCleaner(roots: _roots, fs: _world().fs),
       cacheUse: () async => EditorCacheUse.none,
       onOpenProjects: (_) {},
     );
-    expect([for (final c in all) c.id], ['editor.projects', 'editor.cache']);
+    expect([for (final c in all) c.id], ['editor.projects', 'editor.waves', 'editor.cache']);
+    expect([for (final c in all) c.group], [StorageGroup.editor, StorageGroup.caches, StorageGroup.caches]);
     expect({for (final c in all) c.section}, {'Video editor'});
     expect(all.expand((c) => c.ownedPaths), ['/app/cache/danaview/editor']);
   });

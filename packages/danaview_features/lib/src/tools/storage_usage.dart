@@ -6,6 +6,7 @@ import 'package:danaview_data/danaview_data.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import '../controllers/providers.dart';
+import 'storage_inventory.dart' show storageInventoryServiceProvider;
 
 /// How many files a folder holds and how much space they take.
 @immutable
@@ -330,6 +331,8 @@ final storageUsageServiceProvider = Provider<StorageUsageService>((ref) {
     cacheDirectories: AppStorage.appCacheDirectories,
     excludedPaths: {
       for (final contributor in ref.watch(storageContributorsProvider)) ...contributor.ownedPaths,
+      // The library thumbnails have their own row (and clear) on the Storage screen.
+      ...ref.watch(storageInventoryServiceProvider).ownedCachePaths,
     },
   );
 });
@@ -406,6 +409,7 @@ class StorageClearAction {
     required this.confirmMessage,
     required this.run,
     this.confirmLabel = 'Clear',
+    this.buttonLabel = 'Clear',
     this.destructive = false,
     this.icon,
   });
@@ -422,6 +426,9 @@ class StorageClearAction {
   /// Confirmation button label.
   final String confirmLabel;
 
+  /// The short action on the row, e.g. `Clear` or `Delete`.
+  final String buttonLabel;
+
   /// Whether the confirmation is styled as destructive (deleting downloads rather than caches).
   final bool destructive;
 
@@ -436,28 +443,54 @@ class StorageClearAction {
 /// Opens the place where this storage is managed (e.g. the editor's Projects screen).
 @immutable
 class StorageOpenAction {
-  const StorageOpenAction({required this.label, required this.onOpen});
+  const StorageOpenAction({required this.label, required this.onOpen, this.buttonLabel = 'Manage'});
 
   /// Spoken after the row, e.g. `Opens Projects`.
   final String label;
+
+  /// The short action on the row.
+  final String buttonLabel;
 
   /// Navigates; called with the Storage screen's context.
   final void Function(BuildContext context) onOpen;
 }
 
+/// The groups of the Storage screen, in display order.
+enum StorageGroup {
+  /// Files in the Danaview library and Recently deleted.
+  library('Library'),
+
+  /// Data made again when needed: thumbnails, waveforms, editor caches, downloaded models.
+  caches('Caches'),
+
+  /// Editor projects and export files.
+  editor('Editor'),
+
+  /// What Danaview remembers about what you watched, opened and signed.
+  privacy('Privacy data');
+
+  const StorageGroup(this.label);
+
+  /// The section header.
+  final String label;
+}
+
 /// Storage that another package (the video editor, the speech model) keeps on this device, shown on
 /// the Storage screen without `danaview_features` depending on that package (ARCH §17.10, ux.md §4.8).
 ///
-/// The app root lists contributors by overriding [storageContributorsProvider]. Contributors that
-/// share a [section] are shown together under that header.
+/// The app root lists contributors by overriding [storageContributorsProvider]. Each is listed under
+/// its [group], after the screen's own rows of that group, in the order given.
 abstract class StorageContributor {
   const StorageContributor();
 
   /// Stable id (widget keys, tests).
   String get id;
 
-  /// Section header, e.g. `Video editor`.
+  /// Section header, e.g. `Video editor` (spoken in the summary; rows are grouped by [group]).
   String get section;
+
+  /// The Storage screen group the row is listed under.
+  StorageGroup get group => StorageGroup.caches;
 
   /// Row title, e.g. `Video editor projects`.
   String get title;

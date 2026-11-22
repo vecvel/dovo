@@ -177,6 +177,12 @@ TimeUs? _initialPlayheadOf(GoRouterState state) {
   return t == null || t < 0 ? null : t;
 }
 
+/// Goes back to the Home and shows its [tab] (Storage's Manage).
+void openHomeTab(BuildContext context, HomeTab tab) {
+  ProviderScope.containerOf(context, listen: false).read(homeTabRequestProvider.notifier).state = tab;
+  context.go('/');
+}
+
 void _back(BuildContext context) => context.canPop() ? context.pop() : context.go('/');
 
 Widget _settingsPage(BuildContext context, SettingsDestination destination) {
@@ -187,7 +193,11 @@ Widget _settingsPage(BuildContext context, SettingsDestination destination) {
     SettingsDestination.streamCheck => DanaviewStreamCheckScreen(onBack: back, onOpenPlayer: () => context.push('/player')),
     SettingsDestination.mediaInfo => DanaviewMediaInfoScreen(onBack: back),
     SettingsDestination.dataUsage => DanaviewDataUsageScreen(onBack: back),
-    SettingsDestination.storage => DanaviewStorageScreen(onBack: back),
+    SettingsDestination.storage => DanaviewStorageScreen(
+        onBack: back,
+        // Manage opens the type's tab of the Files & Media Home (DANAVIEW_FILES_HOME only).
+        onOpenLibraryTab: filesHomeWired ? (tab) => openHomeTab(context, tab) : null,
+      ),
     SettingsDestination.about => DanaviewAboutScreen(
         onBack: back,
         onOpenPrivacy: () => context.push(settingsLocation(SettingsDestination.privacy)),

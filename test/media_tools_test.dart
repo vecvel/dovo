@@ -53,6 +53,9 @@ Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
   await pumpFrames(tester);
 }
 
+/// The action button of the Storage row [id].
+Finder _storageAction(String id) => find.byKey(ValueKey('storage-row-$id-action'));
+
 Future<void> _finish(WidgetTester tester, LibraryTestEnv env) async {
   DanaviewToast.dismiss();
   await tester.pumpWidget(const SizedBox());
@@ -398,7 +401,7 @@ void main() {
               ),
             );
           } else {
-            expect(find.text('Nothing is copied'), findsOneWidget);
+            expect(find.textContaining('Nothing is copied'), findsOneWidget);
           }
           await _scrollTo(tester, find.text('11 videos'));
           await _scrollThrough(tester);
@@ -421,14 +424,15 @@ void main() {
       await pumpFrames(tester);
       await _scrollTo(tester, find.text('6 saved positions'));
 
-      await _tapVisible(tester, find.text('Clear watch history'));
+      await _tapVisible(tester, _storageAction('history'));
+      expect(find.text('Clear watch history'), findsOneWidget);
       expect(find.text('Cancel'), findsOneWidget);
       await tester.tap(find.text('Cancel'));
       await pumpFrames(tester);
       expect(env.library.getRecentlyPlayed(), hasLength(history.length));
 
-      await _tapVisible(tester, find.text('Clear watch history'));
-      await tester.tap(find.text('Clear'));
+      await _tapVisible(tester, _storageAction('history'));
+      await tester.tap(find.text('Clear').last);
       await pumpFrames(tester);
       expect(env.library.getRecentlyPlayed(), isEmpty);
       for (final media in history) {
@@ -454,9 +458,9 @@ void main() {
       ));
       await pumpFrames(tester);
 
-      await _tapVisible(tester, find.text('Clear resume points'));
+      await _tapVisible(tester, _storageAction('resume'));
       expect(find.textContaining('6 videos will start from the beginning'), findsOneWidget);
-      await tester.tap(find.text('Clear'));
+      await tester.tap(find.text('Clear').last);
       await pumpFrames(tester);
       expect(env.library.getRecentlyPlayed(), hasLength(history.length));
       for (final media in history) {
@@ -482,22 +486,24 @@ void main() {
       await container.read(playerControllerProvider.notifier).openMedia(localRef(playing));
       await pumpFrames(tester);
       expect(storage.measured, 1);
-      await _scrollTo(tester, find.text('Frees at least 120\u00A0MB of temporary files'));
+      await _scrollTo(tester, find.text('37 files · At least 120\u00A0MB'));
 
-      await _tapVisible(tester, find.text('Clear cache'));
+      await _tapVisible(tester, _storageAction('temporary'));
+      expect(find.text('Clear temporary files'), findsOneWidget);
       await tester.tap(find.text('Cancel'));
       await pumpFrames(tester);
       expect(storage.cleared, isEmpty);
 
-      await _tapVisible(tester, find.text('Clear cache'));
-      await tester.tap(find.text('Clear'));
+      await _tapVisible(tester, _storageAction('temporary'));
+      await tester.tap(find.text('Clear').last);
       await pumpFrames(tester);
       expect(storage.cleared, [
         {playing},
       ]);
       expect(storage.measured, 2);
       expect(find.text('Freed 120\u00A0MB. Files in use were kept.'), findsOneWidget);
-      expect(find.text('The cache is empty'), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const ValueKey('storage-row-temporary')), matching: find.text('Nothing to clear')),
+          findsOneWidget);
       // Imported videos are never part of a clean-up.
       await _scrollToTop(tester);
       expect(find.text('1,234 videos · 988\u00A0GB'), findsOneWidget);

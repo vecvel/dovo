@@ -342,9 +342,9 @@ void main() {
       var opened = 0;
       final withNav = containerOf(await create(onOpenProjects: (_) => opened++));
       final contributors = withNav.read(storageContributorsProvider);
-      expect(contributors.map((c) => c.id), ['editor.projects', 'editor.cache', 'editor.exports']);
+      expect(contributors.map((c) => c.id), ['editor.projects', 'editor.waves', 'editor.cache', 'editor.exports']);
       expect(contributors.first, isA<EditorProjectsStorageContributor>());
-      expect(contributors[1].ownedPaths, {_roots.editorCache});
+      expect(contributors[2].ownedPaths, {_roots.editorCache});
       expect(contributors.last, isA<EditorExportsStorageContributor>(), reason: 'FIX-QA05-D8-2');
 
       final withoutNav = containerOf(await create());

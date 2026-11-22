@@ -40,6 +40,7 @@ import 'package:danaview_features/src/library/file_actions/file_actions.dart'
     show libraryFileActionsProvider, mergeIntoPdfHandlerProvider, pdfPageToolsHandlerProvider, signPdfHandlerProvider;
 import 'package:danaview_features/src/library/files/library_store_providers.dart' show libraryStoreProvider;
 import 'package:danaview_features/src/library/import/import_providers.dart' show importServiceProvider, importStagingDirectoryProvider;
+import 'package:danaview_features/src/tools/storage_inventory.dart' show storageSignatureStoreProvider;
 import 'package:danaview_library/danaview_library.dart';
 import 'package:danaview_library_native/danaview_library_native.dart'
     show LibraryNativeErrorCode, LibraryNativeException, NativeBackupFlags, NativePickers, PhotoPickFilter, PickedItem;
@@ -251,6 +252,11 @@ List<Override> pdfToolsOverrides({required TargetPlatform platform, PdfToolsEngi
   return [
     if (chosen != null) pdfToolsEngineProvider.overrideWithValue(chosen),
     if (store != null) signatureStoreProvider.overrideWithValue(store),
+    // Settings › Storage lists the saved signatures where the sign tool is available.
+    storageSignatureStoreProvider.overrideWith((ref) {
+      final tools = ref.watch(pdfToolsSupportedProvider).valueOrNull ?? const {};
+      return tools.contains(PdfTool.sign) ? ref.watch(signatureStoreProvider) : null;
+    }),
     signaturePhotoPickerProvider.overrideWith((ref) {
       final staging = ref.watch(importStagingDirectoryProvider);
       return native && staging != null ? signaturePhotoPicker(pdfToolsStagingIn(staging)) : null;

@@ -5,8 +5,9 @@
 // * "Video editor projects": bytes from `ProjectRepository.storageReport()` (bundles, managed copies
 //   and reversed renditions), re-measured whenever the project list changes. No clear action:
 //   projects are deleted in the Projects screen, which the row opens.
-// * "Editor cache": the regenerable folders under `<cache>/danaview/editor` (thumbs, waves, proxies,
-//   sprites, looks, and the render-preview files in renders/, D-45; ARCH §8.1). Clearing asks the
+// * "Editor caches": the regenerable folders under `<cache>/danaview/editor` (thumbs, proxies,
+//   sprites, looks, and the render-preview files in renders/, D-45; ARCH §8.1). "Waveforms" lists
+//   the `waves` folder on its own row of the Caches group, cleared the same way. Clearing asks the
 //   engine to drop its caches, then deletes the folders' contents through `OwnedFileDeleter` (the
 //   only delete path, D-44). It never touches `work/` (in-progress picks, drops and exports) or
 //   anything under `<support>` (projects and media), and it is disabled while a project is open or a job runs. The contributor owns the whole
@@ -22,8 +23,8 @@
 import 'dart:async';
 import 'dart:isolate';
 
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
+import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewIcons;
 import 'package:path/path.dart' as p;
 import 'package:danaview_editor_core/store.dart';
 import 'package:danaview_editor_engine_api/danaview_editor_engine_api.dart';
@@ -92,14 +93,34 @@ final class EditorCacheCleaner {
     StoreFs fs = const LocalStoreFs(),
     OwnedFileDeleter? deleter,
     this.trimEngine,
+    this.folders = defaultFolders,
   })  : _fs = fs,
         _deleter = deleter ?? OwnedFileDeleter(roots, fs: fs);
 
-  /// Folders under `<cache>/danaview/editor` that "Clear editor cache" empties. `work/` (picks, drops,
+  EditorCacheCleaner._subset(EditorCacheCleaner from, this.folders)
+      : roots = from.roots,
+        trimEngine = from.trimEngine,
+        _fs = from._fs,
+        _deleter = from._deleter;
+
+  /// The same cleaner over [only] (e.g. `['waves']` for the Waveforms row).
+  EditorCacheCleaner only(List<String> only) => EditorCacheCleaner._subset(this, [for (final f in folders) if (only.contains(f)) f]);
+
+  /// The same cleaner without [excluded].
+  EditorCacheCleaner without(List<String> excluded) =>
+      EditorCacheCleaner._subset(this, [for (final f in folders) if (!excluded.contains(f)) f]);
+
+  /// Folders under `<cache>/danaview/editor` that "Clear editor caches" and "Clear waveforms" empty. `work/` (picks, drops,
   /// in-progress exports) and `engine/` are never cleared from here.
   /// `renders/` holds the render-preview cache (D-45): its files and `index.json` go together, so a
   /// reopened index finds no renders.
-  static const List<String> folders = ['thumbs', 'waves', 'proxies', 'sprites', 'looks', 'renders'];
+  static const List<String> defaultFolders = ['thumbs', 'waves', 'proxies', 'sprites', 'looks', 'renders'];
+
+  /// The folders this cleaner measures and empties (a subset of [defaultFolders]).
+  final List<String> folders;
+
+  /// The waveform folder, listed on its own row.
+  static const String wavesFolder = 'waves';
 
   /// App roots.
   final StoreRoots roots;
@@ -175,8 +196,9 @@ final class EditorCacheCleaner {
 sealed class EditorStorageContributor extends StorageContributor {
   const EditorStorageContributor();
 
-  /// The editor's contributors in display order: projects, cache, then (with [exports]) the
-  /// export files. [onOpenProjects] opens the Projects screen (the router pushes `/projects`).
+  /// The editor's contributors in display order: projects, waveforms, the other caches, then (with
+  /// [exports]) the export files. [onOpenProjects] opens the Projects screen (the router pushes
+  /// `/projects`).
   static List<EditorStorageContributor> all({
     required ProjectRepository repository,
     required EditorCacheCleaner cache,
@@ -186,7 +208,8 @@ sealed class EditorStorageContributor extends StorageContributor {
   }) =>
       [
         EditorProjectsStorageContributor(repository: repository, onOpenProjects: onOpenProjects),
-        EditorCacheStorageContributor(cleaner: cache, cacheUse: cacheUse),
+        EditorWaveformsStorageContributor(cleaner: cache.only(const [EditorCacheCleaner.wavesFolder]), cacheUse: cacheUse),
+        EditorCacheStorageContributor(cleaner: cache.without(const [EditorCacheCleaner.wavesFolder]), cacheUse: cacheUse),
         if (exports != null) EditorExportsStorageContributor(sweeper: exports, cacheUse: cacheUse),
       ];
 
@@ -215,7 +238,10 @@ final class EditorProjectsStorageContributor extends EditorStorageContributor {
   String get subtitle => StorageStrings.projectsSubtitle;
 
   @override
-  IconData get icon => Icons.movie_edit;
+  StorageGroup get group => StorageGroup.editor;
+
+  @override
+  IconData get icon => DanaviewIcons.project;
 
   @override
   StorageOpenAction get openAction => StorageOpenAction(label: StorageStrings.openProjects, onOpen: onOpenProjects);
@@ -235,7 +261,7 @@ final class EditorProjectsStorageContributor extends EditorStorageContributor {
   }
 }
 
-/// "Editor cache": thumbnails, waveforms, proxies, sprites, look previews and rendered previews. Clearing is blocked
+/// "Editor caches": thumbnails, proxies, sprites, look previews and rendered previews. Clearing is blocked
 /// while a project is open or a job runs; projects and media are never touched.
 final class EditorCacheStorageContributor extends EditorStorageContributor {
   /// Creates the contributor.
@@ -259,7 +285,7 @@ final class EditorCacheStorageContributor extends EditorStorageContributor {
   String get subtitle => StorageStrings.cacheSubtitle;
 
   @override
-  IconData get icon => Icons.auto_awesome_motion_rounded;
+  IconData get icon => DanaviewIcons.editor;
 
   /// The whole `<cache>/danaview/editor` folder: the app's own "Clear cache" never deletes it.
   @override
@@ -271,7 +297,7 @@ final class EditorCacheStorageContributor extends EditorStorageContributor {
         confirmTitle: StorageStrings.clearCache,
         confirmMessage: StorageStrings.clearCacheMessage,
         confirmLabel: StorageStrings.clearCacheConfirm,
-        icon: Icons.cleaning_services_rounded,
+        icon: DanaviewIcons.clean,
         run: clear,
       );
 
@@ -290,8 +316,11 @@ final class EditorCacheStorageContributor extends EditorStorageContributor {
     if (use != EditorCacheUse.none) return StorageClearOutcome.blocked(StorageStrings.cacheBlocked(use));
     final freed = await cleaner.clear();
     _changed.add(null);
-    return StorageClearOutcome.done(freedBytes: freed, message: freed == 0 ? StorageStrings.cacheAlreadyEmpty : null);
+    return StorageClearOutcome.done(freedBytes: freed, message: freed == 0 ? alreadyEmpty : null);
   }
+
+  /// The toast when there was nothing to clear.
+  String get alreadyEmpty => StorageStrings.cacheAlreadyEmpty;
 
   Future<StorageContributorUsage> _measure() async {
     final (bytes, use) = await (cleaner.measure(), cacheUse()).wait;
@@ -300,6 +329,42 @@ final class EditorCacheStorageContributor extends EditorStorageContributor {
       clearBlockedReason: use == EditorCacheUse.none ? null : StorageStrings.cacheBlocked(use),
     );
   }
+}
+
+/// "Waveforms": the editor's audio waveforms (`<cache>/danaview/editor/waves`), made again when
+/// needed. Cleared like the other editor caches, and blocked the same way while the editor is busy.
+final class EditorWaveformsStorageContributor extends EditorCacheStorageContributor {
+  /// Creates the contributor over a cleaner of the waves folder.
+  EditorWaveformsStorageContributor({required super.cleaner, required super.cacheUse});
+
+  @override
+  String get id => 'editor.waves';
+
+  @override
+  String get title => StorageStrings.wavesTitle;
+
+  @override
+  String get subtitle => StorageStrings.wavesSubtitle;
+
+  @override
+  IconData get icon => DanaviewIcons.waveform;
+
+  /// The parent folder is owned by "Editor caches".
+  @override
+  Set<String> get ownedPaths => const {};
+
+  @override
+  String get alreadyEmpty => StorageStrings.wavesAlreadyEmpty;
+
+  @override
+  StorageClearAction get clearAction => StorageClearAction(
+        label: StorageStrings.clearWaves,
+        confirmTitle: StorageStrings.clearWaves,
+        confirmMessage: StorageStrings.clearWavesMessage,
+        confirmLabel: StorageStrings.clearCacheConfirm,
+        icon: DanaviewIcons.waveform,
+        run: clear,
+      );
 }
 
 /// "Export files": exports written to `<support>/danaview/editor/exports` that no job still needs
@@ -327,7 +392,10 @@ final class EditorExportsStorageContributor extends EditorStorageContributor {
   String get subtitle => StorageStrings.exportsSubtitle;
 
   @override
-  IconData get icon => Icons.ios_share_rounded;
+  StorageGroup get group => StorageGroup.editor;
+
+  @override
+  IconData get icon => DanaviewIcons.export;
 
   @override
   StorageClearAction get clearAction => StorageClearAction(
@@ -335,7 +403,7 @@ final class EditorExportsStorageContributor extends EditorStorageContributor {
         confirmTitle: StorageStrings.clearExports,
         confirmMessage: StorageStrings.clearExportsMessage,
         confirmLabel: StorageStrings.clearCacheConfirm,
-        icon: Icons.cleaning_services_rounded,
+        icon: DanaviewIcons.clean,
         run: clear,
       );
 
