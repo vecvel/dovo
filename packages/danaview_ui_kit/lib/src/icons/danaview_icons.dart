@@ -536,6 +536,12 @@ abstract final class DanaviewIcons {
   /// High quality: HQ.
   static const DanaviewIconData qualityHigh = DanaviewIconData(IconData(0xE31C, fontFamily: _f));
 
+  /// A place (where a photo or video was taken): a map pin.
+  static const DanaviewIconData location = DanaviewIconData(IconData(0xE31D, fontFamily: _f));
+
+  /// A camera and its settings (the camera that took a photo): a camera body with a lens.
+  static const DanaviewIconData camera = DanaviewIconData(IconData(0xE31E, fontFamily: _f));
+
   /// Every icon, in code-point order.
   static const List<DanaviewIconData> values = [
     video,
@@ -709,6 +715,8 @@ abstract final class DanaviewIcons {
     qualityHd,
     quality4k,
     qualityHigh,
+    location,
+    camera,
   ];
 
   /// The drawing of each icon, by code point.
@@ -1443,6 +1451,15 @@ abstract final class DanaviewIcons {
       DanaviewIconPath.stroke('M6 9v6M9.5 9v6M6 12h3.5'),
       DanaviewIconPath.stroke('M12.5 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z'),
       DanaviewIconPath.stroke('M16.6 14l1.8 1.8'),
+    ]),
+    0xE31D: DanaviewIconDrawing('location', [
+      DanaviewIconPath.stroke('M12 21c-3.6-3.9-6.5-7.4-6.5-11a6.5 6.5 0 0 1 13 0c0 3.6-2.9 7.1-6.5 11z'),
+      DanaviewIconPath.fill('M9.8 10a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0z'),
+    ]),
+    0xE31E: DanaviewIconDrawing('camera', [
+      DanaviewIconPath.stroke('M5.5 7h2.3l1.5-2.2h5.4L16.2 7h2.3a3 3 0 0 1 3 3v7a3 3 0 0 1 -3 3h-13a3 3 0 0 1 -3 -3v-7a3 3 0 0 1 3 -3z'),
+      DanaviewIconPath.stroke('M8.6 13.4a3.4 3.4 0 1 0 6.8 0a3.4 3.4 0 1 0 -6.8 0z'),
+      DanaviewIconPath.fill('M17.4 9.9a0.9 0.9 0 1 0 1.8 0a0.9 0.9 0 1 0 -1.8 0z'),
     ]),
   };
 }

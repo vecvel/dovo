@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_data/danaview_data.dart';
 import 'package:danaview_features/danaview_features.dart';
+import 'package:danaview_platform/danaview_platform.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import 'library_test_utils.dart';
@@ -152,6 +153,137 @@ const _mp4Info = MediaFileInfo(
   ],
 );
 
+/// Hands back a fixed path from either picker and records which one was used.
+class _FakePicker extends MediaInfoPicker {
+  _FakePicker(this.path, {this.canPickPhotos = true});
+
+  final String? path;
+  final List<String> picks = [];
+
+  @override
+  final bool canPickPhotos;
+
+  @override
+  Future<String?> pickFromPhotos() async {
+    picks.add('photos');
+    return path;
+  }
+
+  @override
+  Future<String?> pickFromFiles() async {
+    picks.add('files');
+    return path;
+  }
+}
+
+/// Answers every read with a fixed result.
+class _FakeReader extends MediaInfoReader {
+  const _FakeReader(this.result);
+
+  final MediaInfoResult result;
+
+  @override
+  Future<MediaInfoResult> read(String path) async => result;
+}
+
+final _photoInfo = PhotoFileInfo(
+  path: '/private/var/mobile/tmp/IMG_4021.HEIC',
+  fileName: 'IMG_4021.HEIC',
+  sizeBytes: 2843112,
+  modified: DateTime(2026, 10, 3, 9, 41),
+  format: 'HEIC',
+  uti: 'public.heic',
+  width: 4032,
+  height: 3024,
+  colorModel: 'RGB',
+  colorProfile: 'Display P3',
+  bitDepth: 10,
+  gainMap: 'Apple',
+  depthMap: true,
+  livePhoto: true,
+  cameraMake: 'Apple',
+  cameraModel: 'iPhone 17 Pro',
+  lens: 'iPhone 17 Pro back triple camera 6.765mm f/1.78',
+  software: '26.1',
+  focalLength: 6.765,
+  focalLength35: 24,
+  aperture: 1.78,
+  exposureSeconds: 1 / 120,
+  iso: 64,
+  flash: 16,
+  exposureBias: 0,
+  whiteBalance: 0,
+  takenAt: DateTime(2026, 10, 3, 9, 41, 22),
+  takenOffset: '+01:00',
+  orientation: 6,
+  location: const MediaLocation(latitude: 51.50135, longitude: -0.14189, altitude: 21.4),
+);
+
+final _pdfInfo = DocumentFileInfo(
+  path: '/private/var/mobile/tmp/Annual report 2026.pdf',
+  fileName: 'Annual report 2026.pdf',
+  sizeBytes: 4810022,
+  modified: DateTime(2026, 11, 1, 12),
+  type: DocumentFileType.pdf,
+  typeLabel: 'PDF document',
+  pdfVersion: '1.7',
+  pageCount: 248,
+  pageWidth: 595.28,
+  pageHeight: 841.89,
+  title: 'Annual report 2026',
+  author: 'Finance team',
+  subject: 'Results',
+  keywords: 'report, finance',
+  creator: 'Pages',
+  producer: 'macOS Quartz PDFContext',
+  createdAt: DateTime.utc(2026, 10, 30, 8),
+  modifiedAt: DateTime.utc(2026, 10, 31, 8),
+  encrypted: true,
+  locked: false,
+  allowsCopying: false,
+  allowsPrinting: true,
+  hasText: true,
+  hasOutline: true,
+  hasForms: true,
+  annotationCount: 12,
+  pagesChecked: 200,
+);
+
+const _docxInfo = DocumentFileInfo(
+  path: '/tmp/Notes.docx',
+  fileName: 'Notes.docx',
+  sizeBytes: 18000,
+  type: DocumentFileType.word,
+  typeLabel: 'Word document (DOCX)',
+  pageCount: 3,
+  wordCount: 1204,
+  author: 'Sam',
+);
+
+Future<String?> _copiedText(WidgetTester tester, Future<void> Function() action) async {
+  String? copied;
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String?;
+    return null;
+  });
+  addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+  await action();
+  return copied;
+}
+
+class _RecordingReader extends MediaInfoReader {
+  const _RecordingReader(this.reads, this.result);
+
+  final List<String> reads;
+  final MediaInfoResult result;
+
+  @override
+  Future<MediaInfoResult> read(String path) async {
+    reads.add(path);
+    return result;
+  }
+}
+
 /// Reports fixed figures and records clean-ups instead of touching the disk.
 class _FakeStorage extends StorageUsageService {
   _FakeStorage(this.usage) : super(deviceDirectory: () async => null, cacheDirectories: () async => const []);
@@ -202,16 +334,18 @@ void main() {
           platform: _platformFor(surface),
           overrides: [
             mediaInspectorProvider.overrideWithValue(inspector),
-            mediaInfoPickerProvider.overrideWithValue(() async => _richInfo.path),
+            mediaInfoPickerProvider.overrideWithValue(_FakePicker(_richInfo.path)),
           ],
         ));
         await pumpFrames(tester);
         expect(tester.takeException(), isNull);
-        expect(find.text('Choose a video'), findsOneWidget);
+        expect(find.text('From Files'), findsOneWidget);
+        expect(find.text('From Photos'), findsOneWidget);
+        expect(find.textContaining('Works with videos, audio, photos and documents'), findsOneWidget);
         // No local video in the player yet, so there is no shortcut.
         expect(find.text('Now in the player'), findsNothing);
 
-        await tester.tap(find.text('Choose a video'));
+        await tester.tap(find.text('From Files'));
         await pumpFrames(tester);
         expect(find.text('Reading the file…'), findsOneWidget);
         expect(tester.takeException(), isNull);
@@ -288,10 +422,10 @@ void main() {
         platform: TargetPlatform.macOS,
         overrides: [
           mediaInspectorProvider.overrideWithValue(_FakeInspector((_) async => _richInfo)),
-          mediaInfoPickerProvider.overrideWithValue(() async => _richInfo.path),
+          mediaInfoPickerProvider.overrideWithValue(_FakePicker(_richInfo.path)),
         ],
       ));
-      await tester.tap(find.text('Choose a video'));
+      await tester.tap(find.text('From Files'));
       await pumpFrames(tester);
       String? summary;
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
@@ -311,6 +445,250 @@ void main() {
       expect(summary, contains('Note: Only the first 16 MB'));
       expect(summary, contains('Dolby Vision'));
       expect(summary, contains('Portuguese (pt-BR)'));
+      await _finish(tester, env);
+    });
+  });
+
+  group('Media info: photos, documents and pickers', () {
+    Future<void> pumpWith(WidgetTester tester, LibraryTestEnv env, MediaInfoResult result, {TestSurface? surface}) async {
+      await tester.pumpWidget(libraryTestApp(
+        env,
+        DanaviewMediaInfoScreen(onBack: () {}),
+        textScale: surface?.textScale ?? 1,
+        platform: surface == null ? TargetPlatform.iOS : _platformFor(surface),
+        overrides: [
+          mediaInfoReaderProvider.overrideWithValue(_FakeReader(result)),
+          mediaInfoPickerProvider.overrideWithValue(_FakePicker(result.path)),
+        ],
+      ));
+      await pumpFrames(tester);
+      await tester.tap(find.text('From Files'));
+      await pumpFrames(tester);
+    }
+
+    for (final surface in [librarySurfaces.first, _surfaces.last]) {
+      testWidgets('a photo shows File, Image, Camera and Location without overflow at $surface', (tester) async {
+        useSurface(tester, surface);
+        final env = await LibraryTestEnv.create();
+        await pumpWith(tester, env, MediaInfoPhoto(_photoInfo), surface: surface);
+        for (final header in ['File', 'Image', 'Camera', 'Location']) {
+          await _scrollTo(tester, find.text(header));
+          expect(find.text(header), findsOneWidget, reason: header);
+        }
+        await _scrollToTop(tester);
+        await _scrollThrough(tester);
+        expect(find.text('Contains location'), findsOneWidget);
+        expect(find.text('51.50135°\u00A0N, 0.14189°\u00A0W'), findsOneWidget);
+        await _finish(tester, env);
+      });
+    }
+
+    testWidgets('photo rows read plainly', (tester) async {
+      useSurface(tester, librarySurfaces[4]);
+      final env = await LibraryTestEnv.create();
+      await pumpWith(tester, env, MediaInfoPhoto(_photoInfo));
+      for (final value in [
+        '4032 × 3024 (12.2\u00A0MP)',
+        'Display P3',
+        'Yes (Apple)',
+        'Yes (Portrait)',
+        '3 Oct 2026, 09:41 (UTC+01:00)',
+        'Rotated 90° clockwise',
+        'Apple iPhone 17 Pro',
+        '6.8\u00A0mm (24\u00A0mm in 35\u00A0mm terms)',
+        'ƒ/1.8',
+        '1/120\u00A0s',
+        '64',
+        'Did not fire (off)',
+        '0\u00A0EV',
+        'Auto',
+        '21\u00A0m above sea level',
+      ]) {
+        await _scrollTo(tester, find.text(value));
+        expect(find.text(value), findsOneWidget, reason: value);
+      }
+      await _finish(tester, env);
+    });
+
+    testWidgets('Copy details leaves the location out until Include location is on', (tester) async {
+      useSurface(tester, librarySurfaces[1]);
+      final env = await LibraryTestEnv.create();
+      await pumpWith(tester, env, MediaInfoPhoto(_photoInfo));
+      final plain = await _copiedText(tester, () async {
+        await tester.tap(find.text('Copy details'));
+        await pumpFrames(tester);
+      });
+      expect(plain, contains('Camera: Apple iPhone 17 Pro'));
+      expect(plain, contains('Live Photo: Yes'));
+      expect(plain, isNot(contains('Location')));
+      expect(plain, isNot(contains('51.5')));
+      expect(plain, isNot(contains('Altitude')));
+
+      await _tapVisible(tester, find.byKey(const ValueKey('media-info-include-location')));
+      await _scrollToTop(tester);
+      final withLocation = await _copiedText(tester, () async {
+        await tester.tap(find.text('Copy details'));
+        await pumpFrames(tester);
+      });
+      expect(withLocation, contains('Location: 51.50135° N, 0.14189° W'));
+      expect(withLocation, contains('Altitude: 21 m above sea level'));
+      expect(withLocation, isNot(contains('\u00A0')));
+      await _finish(tester, env);
+    });
+
+    testWidgets('a video with QuickTime location keeps it out of the copy by default', (tester) async {
+      useSurface(tester, librarySurfaces[1]);
+      final env = await LibraryTestEnv.create();
+      final video = MediaFileInfo(
+        path: _mp4Info.path,
+        fileName: _mp4Info.fileName,
+        sizeBytes: _mp4Info.sizeBytes,
+        container: _mp4Info.container,
+        duration: _mp4Info.duration,
+        tracks: _mp4Info.tracks,
+        createdAt: DateTime(2026, 10, 3, 9, 41),
+        location: const MediaLocation(latitude: 37.3349, longitude: -122.009),
+      );
+      await pumpWith(tester, env, MediaInfoMedia(video));
+      await _scrollTo(tester, find.text('Recorded'));
+      await _scrollTo(tester, find.text('Contains location'));
+      await _scrollToTop(tester);
+      final copied = await _copiedText(tester, () async {
+        await tester.tap(find.text('Copy details'));
+        await pumpFrames(tester);
+      });
+      expect(copied, contains('Recorded: 3 Oct 2026, 09:41'));
+      expect(copied, isNot(contains('Location')));
+      await _finish(tester, env);
+    });
+
+    for (final surface in [librarySurfaces.first, _surfaces.last]) {
+      testWidgets('a PDF shows File, Document and Security without overflow at $surface', (tester) async {
+        useSurface(tester, surface);
+        final env = await LibraryTestEnv.create();
+        await pumpWith(tester, env, MediaInfoDocument(_pdfInfo), surface: surface);
+        for (final header in ['File', 'Document', 'Security']) {
+          await _scrollTo(tester, find.text(header));
+          expect(find.text(header), findsOneWidget, reason: header);
+        }
+        await _scrollToTop(tester);
+        await _scrollThrough(tester);
+        expect(find.text('Camera'), findsNothing);
+        expect(find.text('Location'), findsNothing);
+        await _finish(tester, env);
+      });
+    }
+
+    testWidgets('PDF rows and summary', (tester) async {
+      useSurface(tester, librarySurfaces[4]);
+      final env = await LibraryTestEnv.create();
+      await pumpWith(tester, env, MediaInfoDocument(_pdfInfo));
+      for (final value in ['1.7', '248', 'A4 (210 × 297\u00A0mm)', 'Finance team', 'macOS Quartz PDFContext', '12 in the first 200 pages', 'Encrypted', 'Not allowed']) {
+        await _scrollTo(tester, find.text(value));
+        expect(find.text(value), findsOneWidget, reason: value);
+      }
+      await _scrollToTop(tester);
+      final copied = await _copiedText(tester, () async {
+        await tester.tap(find.text('Copy details'));
+        await pumpFrames(tester);
+      });
+      expect(copied, contains('Type: PDF document'));
+      expect(copied, contains('Pages: 248'));
+      expect(copied, contains('Page size: A4 (210 × 297 mm)'));
+      expect(copied, contains('Security: Encrypted'));
+      await _finish(tester, env);
+    });
+
+    testWidgets('a Word document shows its counts and no Security section', (tester) async {
+      useSurface(tester, librarySurfaces[1]);
+      final env = await LibraryTestEnv.create();
+      await pumpWith(tester, env, const MediaInfoDocument(_docxInfo));
+      expect(find.text('Word document (DOCX)'), findsWidgets);
+      await _scrollTo(tester, find.text('1,204'));
+      expect(find.text('Security'), findsNothing);
+      await _finish(tester, env);
+    });
+
+    testWidgets('pickers: Photos only where the platform has it; each source reads what it returns', (tester) async {
+      useSurface(tester, librarySurfaces[1]);
+      final env = await LibraryTestEnv.create();
+      final picker = _FakePicker(_photoInfo.path);
+      final reads = <String>[];
+      await tester.pumpWidget(libraryTestApp(
+        env,
+        DanaviewMediaInfoScreen(onBack: () {}),
+        overrides: [
+          mediaInfoReaderProvider.overrideWithValue(_RecordingReader(reads, MediaInfoPhoto(_photoInfo))),
+          mediaInfoPickerProvider.overrideWithValue(picker),
+        ],
+      ));
+      await pumpFrames(tester);
+      await tester.tap(find.text('From Photos'));
+      await pumpFrames(tester);
+      expect(picker.picks, ['photos']);
+      expect(reads, [_photoInfo.path]);
+      expect(find.text('From Danaview library'), findsNothing, reason: 'no library store in this app');
+
+      await tester.pumpWidget(libraryTestApp(
+        env,
+        DanaviewMediaInfoScreen(key: const ValueKey('desktop'), onBack: () {}),
+        overrides: [
+          mediaInfoReaderProvider.overrideWithValue(_RecordingReader(reads, MediaInfoPhoto(_photoInfo))),
+          mediaInfoPickerProvider.overrideWithValue(_FakePicker(null, canPickPhotos: false)),
+        ],
+      ));
+      await pumpFrames(tester);
+      expect(find.text('From Photos'), findsNothing);
+      expect(find.text('From Files'), findsOneWidget);
+      await _finish(tester, env);
+    });
+
+    test('the Files picker offers every supported kind', () {
+      for (final uti in ['public.movie', 'public.audio', 'public.image', 'com.adobe.pdf', 'public.text',
+          'org.openxmlformats.wordprocessingml.document', 'org.openxmlformats.spreadsheetml.sheet',
+          'org.openxmlformats.presentationml.presentation', 'org.idpf.epub-container']) {
+        expect(mediaInfoFileTypes, contains(uti));
+      }
+      for (final ext in ['mp4', 'mp3', 'heic', 'dng', 'pdf', 'docx', 'xlsx', 'pptx', 'txt', 'epub']) {
+        expect(PlatformBridge.inspectableExtensions, contains(ext));
+      }
+    });
+
+    test('camera names never repeat the make', () {
+      expect(cameraName('Canon', 'Canon EOS R5'), 'Canon EOS R5');
+      expect(cameraName('Apple', 'iPhone 17 Pro'), 'Apple iPhone 17 Pro');
+      expect(cameraName(null, 'X100VI'), 'X100VI');
+      expect(cameraName('FUJIFILM', null), 'FUJIFILM');
+    });
+
+    test('files are routed to the right reader by extension and leading bytes', () {
+      expect(mediaInfoKindOf('/a/clip.MOV', const []), MediaInfoKind.media);
+      expect(mediaInfoKindOf('/a/song.mp3', const []), MediaInfoKind.media);
+      expect(mediaInfoKindOf('/a/IMG_1.HEIC', const []), MediaInfoKind.photo);
+      expect(mediaInfoKindOf('/a/raw.dng', const []), MediaInfoKind.photo);
+      expect(mediaInfoKindOf('/a/r.pdf', const []), MediaInfoKind.document);
+      expect(mediaInfoKindOf('/a/notes.md', const []), MediaInfoKind.document);
+      expect(mediaInfoKindOf('/a/noext', '%PDF-1.7'.codeUnits), MediaInfoKind.document);
+      expect(mediaInfoKindOf('/a/noext', const [0xFF, 0xD8, 0xFF, 0xE1]), MediaInfoKind.photo);
+      expect(mediaInfoKindOf('/a/noext', [0, 0, 0, 24, ...'ftypheic'.codeUnits]), MediaInfoKind.photo);
+      expect(mediaInfoKindOf('/a/noext', [0, 0, 0, 24, ...'ftypisom'.codeUnits]), MediaInfoKind.media);
+    });
+
+    testWidgets('opened with a file, it reads it at once', (tester) async {
+      useSurface(tester, librarySurfaces[1]);
+      final env = await LibraryTestEnv.create();
+      final reads = <String>[];
+      await tester.pumpWidget(libraryTestApp(
+        env,
+        DanaviewMediaInfoScreen(onBack: () {}, initialPath: _pdfInfo.path),
+        overrides: [
+          mediaInfoReaderProvider.overrideWithValue(_RecordingReader(reads, MediaInfoDocument(_pdfInfo))),
+          mediaInfoPickerProvider.overrideWithValue(_FakePicker(null)),
+        ],
+      ));
+      await pumpFrames(tester);
+      expect(reads, [_pdfInfo.path]);
+      expect(find.text('Copy details'), findsOneWidget);
       await _finish(tester, env);
     });
   });
