@@ -124,8 +124,9 @@ void main() {
       expect(ofl.readAsStringSync(), contains('SIL OPEN FONT LICENSE'), reason: f.dir);
     }
     final fontsMd = File('packages/danaview_editor_fonts/FONTS.md').readAsStringSync();
+    expect(fontsMd, contains('SIL Open Font License'));
     for (final f in notoFontFamilies) {
-      expect(fontsMd, contains(f.family), reason: f.family);
+      expect(fontsMd, contains('`noto/${f.dir}/'), reason: '${f.family}: provenance row');
     }
   });
 }

@@ -261,8 +261,8 @@ final class TextBlockLayout {
   }
 }
 
-/// The glyph highlight of one colour (AIS-13): the union of the highlighted runs' boxes, widened
-/// by [highlightPaddingEm] and rounded, in block coordinates.
+/// The glyph highlight of one colour (AIS-13, D-52, D-68): the union of the highlighted runs'
+/// boxes, widened by [highlightPaddingEm] and rounded, in block coordinates.
 @immutable
 final class GlyphHighlight {
   /// Creates a highlight.
