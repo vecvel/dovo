@@ -133,7 +133,11 @@ class PlayerHudLayer extends StatelessWidget {
             Icon(
               kind == LevelKind.brightness
                   ? (value < 0.34 ? Icons.brightness_low_rounded : Icons.brightness_high_rounded)
-                  : (value <= 0 ? Icons.volume_off_rounded : value < 0.5 ? Icons.volume_down_rounded : Icons.volume_up_rounded),
+                  : (value <= 0
+                      ? Icons.volume_off_rounded
+                      : value < 0.5
+                          ? Icons.volume_down_rounded
+                          : Icons.volume_up_rounded),
               size: 18,
               color: DanaviewColors.textPrimary,
             ),
@@ -156,7 +160,8 @@ class PlayerHudLayer extends StatelessWidget {
             const SizedBox(width: 10),
             SizedBox(
               width: 36,
-              child: Text('${(value * 100).round()}%', maxLines: 1, textAlign: TextAlign.end, style: textStyle.copyWith(fontSize: 12.5)),
+              child: Text('${(value * 100).round()}%',
+                  maxLines: 1, textAlign: TextAlign.end, style: textStyle.copyWith(fontSize: 12.5)),
             ),
           ],
         ),
@@ -272,10 +277,17 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
   _Mode _mode = _Mode.none;
   Size _size = Size.zero;
   Offset _startLocal = Offset.zero;
+
+  /// Where the first finger touched down: the recognizer only starts after some movement, and the
+  /// swipes measure from the touch itself so the picture follows the finger exactly.
+  Offset _downLocal = Offset.zero;
+  int _pointers = 0;
   Offset _startFocal = Offset.zero;
   double _startScale = 1;
   Offset _startOffset = Offset.zero;
   final Stopwatch _pinchClock = Stopwatch();
+  Duration? _pinchStartStamp;
+  Duration? _pinchLastStamp;
   double _pinchFrom = 1;
   bool _edgeStart = false;
 
@@ -364,7 +376,8 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
   // ---- scale callbacks (one finger is a scale gesture with one pointer)
 
   void _onScaleStart(ScaleStartDetails d) {
-    _settle.stop();
+    // A pinch that just lost a finger is settling; the remaining finger pans once it has.
+    if (d.pointerCount >= 2 || !_settle.isAnimating) _settle.stop();
     final view = ref.read(playerViewProvider);
     _startScale = view.scale;
     _startOffset = view.offset;
@@ -375,6 +388,8 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
         _pinchClock
           ..reset()
           ..start();
+        _pinchStartStamp = d.sourceTimeStamp;
+        _pinchLastStamp = null;
         _pinchFrom = view.scale;
         widget.onGestureStart?.call();
       }
@@ -385,10 +400,10 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
       _mode = _Mode.pan;
       return;
     }
-    _startLocal = d.localFocalPoint;
+    _startLocal = _downLocal;
     final insets = MediaQuery.paddingOf(context);
-    _edgeStart = d.localFocalPoint.dy < insets.top + playerSystemEdge ||
-        d.localFocalPoint.dy > _size.height - insets.bottom - playerSystemEdge;
+    _edgeStart = _startLocal.dy < insets.top + playerSystemEdge ||
+        _startLocal.dy > _size.height - insets.bottom - playerSystemEdge;
     _mode = _Mode.undecided;
   }
 
@@ -396,6 +411,7 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
     switch (_mode) {
       case _Mode.pinch:
         if (d.pointerCount < 2) return;
+        _pinchLastStamp = d.sourceTimeStamp ?? _pinchLastStamp;
         final aspect = _aspect;
         final turns = ref.read(playerViewProvider).quarterTurns;
         final scale = (_startScale * d.scale).clamp(0.6, playerMaxZoom);
@@ -410,6 +426,7 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
         _view.setZoom(scale, offset);
         _showHud(ZoomHud(_zoomLabel(scale, playerFillScale(_size, aspect, turns))));
       case _Mode.pan:
+        if (_settle.isAnimating) return;
         final view = ref.read(playerViewProvider);
         final offset = clampPlayerPan(view.offset + d.focalPointDelta, view.scale, _size, _aspect, view.quarterTurns);
         _view.setZoom(view.scale, offset);
@@ -495,8 +512,16 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
 
   void _onScaleEnd(ScaleEndDetails d) {
     if (d.pointerCount > 0) {
-      // A finger was added or lifted mid-gesture; the recognizer restarts with the new count.
-      if (_mode == _Mode.pinch) return;
+      // A finger was added or lifted mid-gesture; the recognizer restarts with the new count. A
+      // pinch settles as soon as it is no longer two fingers.
+      if (_mode == _Mode.pinch) {
+        if (d.pointerCount < 2) {
+          _pinchClock.stop();
+          _settlePinch();
+          _mode = _Mode.none;
+        }
+        return;
+      }
       if (_mode == _Mode.scrub || _mode == _Mode.brightness || _mode == _Mode.volume) {
         _finishOneFinger(commit: false);
       }
@@ -532,6 +557,13 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
     _hideHudSoon();
   }
 
+  /// How long the pinch took, from the events' own timestamps when the platform gives them.
+  Duration get _pinchElapsed {
+    final start = _pinchStartStamp, last = _pinchLastStamp;
+    if (start != null && last != null && last >= start) return last - start;
+    return _pinchClock.elapsed;
+  }
+
   void _settlePinch() {
     final view = ref.read(playerViewProvider);
     final aspect = _aspect;
@@ -539,7 +571,7 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
     final outcome = resolvePinchEnd(
       startScale: _pinchFrom,
       endScale: view.scale,
-      elapsed: _pinchClock.elapsed,
+      elapsed: _pinchElapsed,
       fillScale: fill,
     );
     final scale = switch (outcome) {
@@ -556,14 +588,21 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, constraints) {
       _size = constraints.biggest;
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapUp: (details) => widget.onTapUp(details.localPosition, constraints.maxWidth),
-        onDoubleTapDown: (details) => widget.onDoubleTapDown(details.localPosition),
-        onDoubleTap: () => widget.onDoubleTap(constraints.maxWidth),
-        onScaleStart: _onScaleStart,
-        onScaleUpdate: _onScaleUpdate,
-        onScaleEnd: _onScaleEnd,
+      return Listener(
+        onPointerDown: (event) {
+          if (_pointers++ == 0) _downLocal = event.localPosition;
+        },
+        onPointerUp: (_) => _pointers = math.max(0, _pointers - 1),
+        onPointerCancel: (_) => _pointers = math.max(0, _pointers - 1),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapUp: (details) => widget.onTapUp(details.localPosition, constraints.maxWidth),
+          onDoubleTapDown: (details) => widget.onDoubleTapDown(details.localPosition),
+          onDoubleTap: () => widget.onDoubleTap(constraints.maxWidth),
+          onScaleStart: _onScaleStart,
+          onScaleUpdate: _onScaleUpdate,
+          onScaleEnd: _onScaleEnd,
+        ),
       );
     });
   }
