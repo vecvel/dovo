@@ -1,0 +1,2 @@
+{"format":"danaview.photo","schema":2,"minReader":1,"app":"1.0.0+1","savedAt":"2026-11-23T09:00:00.000Z","bodyBytes":138,"bodySha256":"1ad0fcb288e2889aa17f8cb0f5bab86dddcb895a8f2edb67b0fee9485929bcd3"}
+{"id":"ph_NewerSchema1","source":{"ref":{"kind":"library","id":"fe_A1b2C3d4E5f6"}},"tone":{"exp":1},"relight":{"dir":[0.2,0.5],"amt":0.4}}

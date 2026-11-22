@@ -1,0 +1,52 @@
+{
+  "method": "POST",
+  "path": "/v1/chat/completions",
+  "headers": {
+    "authorization": "Bearer <redacted>",
+    "content-type": "application/json",
+    "user-agent": "Danaview/1.0.0"
+  },
+  "body": {
+    "model": "gpt-audio-mini",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Label the emotion of each caption from its text and its audio clip.\n\nReply with only one JSON object that matches this JSON Schema:\n{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"items\"],\"properties\":{\"items\":{\"type\":\"array\",\"minItems\":1,\"items\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"id\",\"label\",\"confidence\"],\"properties\":{\"id\":{\"type\":\"string\"},\"label\":{\"type\":\"string\",\"enum\":[\"neutral\",\"happy\",\"sad\",\"angry\"]},\"confidence\":{\"type\":\"number\",\"minimum\":0,\"maximum\":1},\"note\":{\"type\":[\"string\",\"null\"],\"description\":\"Optional reason, at most one sentence.\"}}}}}}"
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"items\":[{\"id\":\"c1\",\"text\":\"Meet me at the old lighthouse at midnight\"},{\"id\":\"c2\",\"text\":\"bring the lantern\"}]}"
+          },
+          {
+            "type": "text",
+            "text": "Audio clip c1:"
+          },
+          {
+            "type": "input_audio",
+            "input_audio": {
+              "data": "UklGRjQAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YRAAAAAAALAEUPtgCaD2sARQ+wAA",
+              "format": "wav"
+            }
+          },
+          {
+            "type": "text",
+            "text": "Audio clip c2:"
+          },
+          {
+            "type": "input_audio",
+            "input_audio": {
+              "data": "UklGRjQAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YRAAAAAAALAEUPtgCaD2sARQ+wAA",
+              "format": "wav"
+            }
+          }
+        ]
+      }
+    ],
+    "temperature": 0.2,
+    "max_completion_tokens": 800,
+    "store": false
+  }
+}
