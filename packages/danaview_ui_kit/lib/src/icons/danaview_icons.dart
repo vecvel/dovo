@@ -447,6 +447,9 @@ abstract final class DanaviewIcons {
   /// A custom setting: vertical sliders.
   static const DanaviewIconData adjust = DanaviewIconData(IconData(0xE219, fontFamily: _f));
 
+  /// The waveform of a clip (the editor's waveform cache): level bars in a clip.
+  static const DanaviewIconData waveform = DanaviewIconData(IconData(0xE21A, fontFamily: _f));
+
   // Device and tools.
 
   /// The internet speed test: a speedometer.
@@ -535,6 +538,9 @@ abstract final class DanaviewIcons {
 
   /// High quality: HQ.
   static const DanaviewIconData qualityHigh = DanaviewIconData(IconData(0xE31C, fontFamily: _f));
+
+  /// An on-device model (the speech-recognition model Auto captions download): a chip.
+  static const DanaviewIconData model = DanaviewIconData(IconData(0xE31D, fontFamily: _f));
 
   /// Every icon, in code-point order.
   static const List<DanaviewIconData> values = [
@@ -680,6 +686,7 @@ abstract final class DanaviewIcons {
     sleepTimer,
     keyboard,
     adjust,
+    waveform,
     speedTest,
     storage,
     network,
@@ -709,6 +716,7 @@ abstract final class DanaviewIcons {
     qualityHd,
     quality4k,
     qualityHigh,
+    model,
   ];
 
   /// The drawing of each icon, by code point.
@@ -1313,6 +1321,10 @@ abstract final class DanaviewIcons {
       DanaviewIconPath.stroke('M6 4v4M6 12v8M12 4v10M12 18v2M18 4v2M18 10v10'),
       DanaviewIconPath.stroke('M4 10a2 2 0 1 0 4 0a2 2 0 1 0 -4 0zM10 16a2 2 0 1 0 4 0a2 2 0 1 0 -4 0zM16 8a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z'),
     ]),
+    0xE21A: DanaviewIconDrawing('waveform', [
+      DanaviewIconPath.stroke('M5 5h14a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1 -2.5 2.5h-14a2.5 2.5 0 0 1 -2.5 -2.5v-9a2.5 2.5 0 0 1 2.5 -2.5z'),
+      DanaviewIconPath.stroke('M7 11v2M9.7 9v6M12.4 10.2v3.6M15.1 8.5v7M17.4 11v2'),
+    ]),
     0xE300: DanaviewIconDrawing('speedTest', [
       DanaviewIconPath.stroke('M4.3 18.5a8.5 8.5 0 1 1 15.4 0'),
       DanaviewIconPath.stroke('M12 14.9l3.6-4.4'),
@@ -1443,6 +1455,11 @@ abstract final class DanaviewIcons {
       DanaviewIconPath.stroke('M6 9v6M9.5 9v6M6 12h3.5'),
       DanaviewIconPath.stroke('M12.5 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z'),
       DanaviewIconPath.stroke('M16.6 14l1.8 1.8'),
+    ]),
+    0xE31D: DanaviewIconDrawing('model', [
+      DanaviewIconPath.stroke('M8 6h8a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2z'),
+      DanaviewIconPath.stroke('M10 2.8v3.2M14 2.8v3.2M10 18v3.2M14 18v3.2M2.8 10h3.2M2.8 14h3.2M18 10h3.2M18 14h3.2'),
+      DanaviewIconPath.fill('M10 10h4v4h-4z'),
     ]),
   };
 }
