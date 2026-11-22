@@ -1,0 +1,76 @@
+{
+  "method": "POST",
+  "path": "/v1beta/models/gemini-2.5-flash-lite:generateContent",
+  "headers": {
+    "content-type": "application/json",
+    "user-agent": "Danaview/1.0.0",
+    "x-goog-api-key": "<redacted>"
+  },
+  "body": {
+    "systemInstruction": {
+      "parts": [
+        {
+          "text": "Fix punctuation and casing of each caption. Keep the words."
+        }
+      ]
+    },
+    "contents": [
+      {
+        "role": "user",
+        "parts": [
+          {
+            "text": "{\"items\":[{\"id\":\"c1\",\"text\":\"Meet me at the old lighthouse at midnight\"},{\"id\":\"c2\",\"text\":\"bring the lantern\"}]}"
+          }
+        ]
+      }
+    ],
+    "generationConfig": {
+      "temperature": 0.2,
+      "maxOutputTokens": 1200,
+      "responseMimeType": "application/json",
+      "responseSchema": {
+        "type": "OBJECT",
+        "properties": {
+          "items": {
+            "type": "ARRAY",
+            "items": {
+              "type": "OBJECT",
+              "properties": {
+                "id": {
+                  "type": "STRING",
+                  "maxLength": 8
+                },
+                "text": {
+                  "type": "STRING",
+                  "maxLength": 400
+                },
+                "confidence": {
+                  "type": "NUMBER",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "propertyOrdering": [
+                "id",
+                "text",
+                "confidence"
+              ],
+              "required": [
+                "id",
+                "text",
+                "confidence"
+              ]
+            },
+            "maxItems": 50
+          }
+        },
+        "propertyOrdering": [
+          "items"
+        ],
+        "required": [
+          "items"
+        ]
+      }
+    }
+  }
+}
