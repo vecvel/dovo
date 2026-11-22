@@ -40,6 +40,7 @@ import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
 
 import '../eval/clip_time_map.dart';
+import '../eval/cue_text_ops.dart';
 import '../eval/evaluate.dart';
 import '../eval/geometry.dart';
 import '../eval/speed_math.dart';
@@ -48,6 +49,7 @@ import '../eval/text_layout_spec.dart';
 import '../eval/transition_limits.dart';
 import '../ids/ids.dart';
 import '../model/audio_props.dart';
+import '../model/cue_rich.dart';
 import '../model/items.dart';
 import '../model/keyframes/keyframes.dart';
 import '../model/marker.dart';

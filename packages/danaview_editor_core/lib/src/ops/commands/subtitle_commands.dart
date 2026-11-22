@@ -1,9 +1,12 @@
 // OWNER: CORE-15
+// EXTENDED: AIS-05 (span-aware text, split, merge, range and import; `SplitCueAtGrapheme`; the
+// 1.2.0 style fields checked by `SetSubtitleStyle`; shared helpers of rich_cue_commands.dart)
 //
 // Subtitle commands (ARCH §7.2, domain.md §4.9 and §6.7, ai.md §10.2; schema 1): `AddCue`,
-// `SetCueText`, `SetCueRange`, `SplitCue`, `MergeCues`, `DeleteCues`, `ShiftCues`,
-// `ImportSubtitles`, `SetSubtitleStyle`, `SetSubtitlePosition`, `SetBurnIn`,
-// `SetSubtitleLanguage`. The two AI commands live in caption_commands.dart.
+// `SetCueText`, `SetCueRange`, `SplitCue`, `SplitCueAtGrapheme` (AIS-05), `MergeCues`,
+// `DeleteCues`, `ShiftCues`, `ImportSubtitles`, `SetSubtitleStyle`, `SetSubtitlePosition`,
+// `SetBurnIn`, `SetSubtitleLanguage`. The two AI commands live in caption_commands.dart; the cue
+// style, placement, word and track display commands of 1.2.0 in rich_cue_commands.dart.
 //
 // Rules shared by all of them:
 // * cues are items of subtitle lanes: sorted, never overlapping, on the frame grid, at least one
@@ -18,6 +21,20 @@
 // * each command is one history entry.
 //
 // Coalescing is the session's: the UI passes `SetCueText.coalesceKey(id)` for typing.
+//
+// Rich cues (AIS-05, AI_STUDIO_PLAN D-52 interaction table, D-69). A cue's text is plain in
+// schema 2; its style runs, AI emoji marks and word timings follow every edit through the pure
+// functions of eval/cue_text_ops.dart (AIS-03):
+// * `SetCueText` remaps them by the grapheme diff (`remapForEdit`);
+// * `SplitCue` and `SplitCueAtGrapheme` partition them (`splitRich`), `MergeCues` offsets them
+//   (`mergeRich`); the cue-level override, placement, emotion and speaker go to both halves of a
+//   split and the merged cue keeps the first cue's;
+// * `SetCueRange` keeps the relative word times when the cue only moves; any other change keeps
+//   the words where they are on the timeline, drops those left outside and clamps the rest;
+//   `ShiftCues` keeps them relative;
+// * `ImportSubtitles` takes the drafts' spans and words (cleaned, clamped to the cue).
+// A cue with no spans, marks and words keeps v1's behaviour exactly (inline `<i>`/`<b>` of
+// unmigrated text included).
 
 part of '../edit_command.dart';
 
@@ -77,21 +94,102 @@ Track _subtitleLane(_Draft d, TrackId id) {
 SubtitleCue _edited(SubtitleCue cue) =>
     cue.origin == CueOrigin.generated && !cue.editedAfterGeneration ? cue.copyWith(editedAfterGeneration: true) : cue;
 
-/// A cue of [text] on frames `[k0, k1)`.
-SubtitleCue _newCue(_Draft d, int k0, int k1, String text, {required CueOrigin origin}) => SubtitleCue(
-      id: d.ids.itemId(),
-      start: d.timeOf(k0),
-      duration: d.timeOf(k1) - d.timeOf(k0),
-      text: text,
-      origin: origin,
-    );
+/// A cue of [text] on frames `[k0, k1)`. [spans] (over [text]) and [absoluteWords] (word times on
+/// the timeline, not relative) are cleaned and clamped to the new cue.
+SubtitleCue _newCue(_Draft d, int k0, int k1, String text,
+    {required CueOrigin origin, List<CueSpan> spans = const [], List<CueWord> absoluteWords = const []}) {
+  final start = d.timeOf(k0);
+  final duration = d.timeOf(k1) - start;
+  var cleanSpans = const <CueSpan>[];
+  var words = const <CueWord>[];
+  if (spans.isNotEmpty || absoluteWords.isNotEmpty) {
+    final n = text.characters.length;
+    cleanSpans = _cleanSpans(spans, n);
+    words = _cleanWords(absoluteWords, duration, n: n, shift: start);
+  }
+  return SubtitleCue(
+    id: d.ids.itemId(),
+    start: start,
+    duration: duration,
+    text: text,
+    origin: origin,
+    spans: cleanSpans,
+    words: words,
+  );
+}
 
-/// A cue proposal on the project grid: frames `[k0, k1)` (k1 > k0 ≥ 0) and normalized text.
-typedef _GridCue = ({int k0, int k1, String text});
+/// Whether [cue] has grapheme-range runs (spans, emoji marks or words) that text edits carry.
+bool _hasRuns(SubtitleCue cue) => cue.spans.isNotEmpty || cue.emojiMarks.isNotEmpty || cue.words.isNotEmpty;
+
+bool _argbOk(int c) => c >= 0 && c <= 0xFFFFFFFF;
+
+/// The field of [s] outside its I10 range (`sizeScale`, `fontFamily`, `color`, `highlight`), or null.
+String? _cueStyleProblem(CueStyleOverride s) {
+  final sz = s.sizeScale;
+  if (sz != null && !(sz >= minCueSizeScale && sz <= maxCueSizeScale)) return 'sizeScale';
+  final ff = s.fontFamily;
+  if (ff != null && ff.trim().isEmpty) return 'fontFamily';
+  final c = s.color;
+  if (c != null && !_argbOk(c)) return 'color';
+  final h = s.highlight.valueOrNull;
+  if (h != null && !_argbOk(h)) return 'highlight';
+  return null;
+}
+
+/// [spans] from outside (drafts): ranges clamped to `[0, n]`, spans with invalid styles dropped,
+/// normalized (I10).
+List<CueSpan> _cleanSpans(List<CueSpan> spans, int n) {
+  if (spans.isEmpty) return const [];
+  return normalizeCueSpans([
+    for (final s in spans)
+      if (_cueStyleProblem(s.style) == null)
+        CueSpan(GraphemeRange(math.max(0, s.range.start), math.min(n, s.range.end)), s.style),
+  ]);
+}
+
+/// [words] made valid for a cue of [duration] (I10): times moved by `-shift`, ranges clamped to
+/// `[0, n]` (when [n] is given), words sorted by range, then words that overlap an earlier one
+/// or have no time left dropped and the rest clamped to `[0, duration]`. A word whose time
+/// changed by clamping becomes estimated.
+List<CueWord> _cleanWords(List<CueWord> words, TimeUs duration, {int? n, TimeUs shift = 0}) {
+  if (words.isEmpty) return const [];
+  final sorted = [...words];
+  mergeSort<CueWord>(sorted, compare: (a, b) => a.range.compareTo(b.range));
+  final out = <CueWord>[];
+  var rangeEnd = 0;
+  var timeEnd = 0;
+  for (final w in sorted) {
+    final rs = math.max(0, w.range.start);
+    final re = n == null ? w.range.end : math.min(n, w.range.end);
+    if (re <= rs || rs < rangeEnd) continue;
+    var s = w.start - shift;
+    var e = w.end - shift;
+    final s0 = s, e0 = e;
+    if (s < timeEnd) s = timeEnd;
+    if (e > duration) e = duration;
+    if (s >= e) continue;
+    final range = rs == w.range.start && re == w.range.end ? w.range : GraphemeRange(rs, re);
+    out.add(CueWord(range, s, e, estimated: w.estimated || s != s0 || e != e0));
+    rangeEnd = re;
+    timeEnd = e;
+  }
+  return out;
+}
+
+/// [cue] with its words clamped to its (possibly re-timed) duration.
+SubtitleCue _wordsFitted(SubtitleCue cue) {
+  final w = cue.words;
+  if (w.isEmpty || (w.first.start >= 0 && w.last.end <= cue.duration)) return cue;
+  return cue.copyWith(words: _cleanWords(w, cue.duration));
+}
+
+/// A cue proposal on the project grid: frames `[k0, k1)` (k1 > k0 ≥ 0), normalized text, its
+/// style [spans] and its [words] with timeline (absolute) times; [_newCue] makes them relative.
+typedef _GridCue = ({int k0, int k1, String text, List<CueSpan> spans, List<CueWord> words});
 
 /// [drafts] on the grid, sorted by start: starts and ends to the nearest frame (start ≥ 0, at least
 /// one frame long), text trimmed with `\n` line breaks. Cues with blank text are counted in
-/// [skipped] and left out.
+/// [skipped] and left out. Rich drafts keep their spans and words, remapped onto the cleaned text.
 List<_GridCue> _gridCues(_Draft d, List<SubtitleCueDraft> drafts, void Function() skipped) {
   final out = <_GridCue>[];
   for (final draft in drafts) {
@@ -104,7 +202,25 @@ List<_GridCue> _gridCues(_Draft d, List<SubtitleCueDraft> drafts, void Function(
     if (k0 < 0) k0 = 0;
     var k1 = d.rate.frameIndexNearest(draft.range.end);
     if (k1 <= k0) k1 = k0 + 1;
-    out.add((k0: k0, k1: k1, text: text));
+    var spans = const <CueSpan>[];
+    var words = const <CueWord>[];
+    if (draft.spans.isNotEmpty || draft.words.isNotEmpty) {
+      final n = draft.text.characters.length;
+      final length = math.max(0, draft.range.duration);
+      spans = _cleanSpans(draft.spans, n);
+      words = _cleanWords(draft.words, length, n: n);
+      // CR LF and CR are one grapheme each, so the line-break normalized text has the same
+      // grapheme indices; diffing from it keeps the kept line breaks matched.
+      final base = _lineBreaks(draft.text);
+      if (text != base) {
+        final r = remapForEdit(base, text, spans, const [], words, duration: length);
+        spans = r.spans;
+        words = r.words;
+      }
+      final at = draft.range.start;
+      words = [for (final w in words) CueWord(w.range, w.start + at, w.end + at, estimated: w.estimated)];
+    }
+    out.add((k0: k0, k1: k1, text: text, spans: spans, words: words));
   }
   // A stable sort by start (then end).
   final indexed = [for (var i = 0; i < out.length; i++) (i, out[i])];
@@ -145,7 +261,7 @@ List<_GridCue> _fitCues(_Draft d, List<_GridCue> cues, List<TimelineItem> fixed,
       dropped();
       continue;
     }
-    out.add((k0: k0, k1: k1, text: c.text));
+    out.add((k0: k0, k1: k1, text: c.text, spans: c.spans, words: c.words));
     prevEnd = k1;
   }
   return out;
@@ -270,6 +386,56 @@ String _joinCueTexts(List<String> texts) {
   return parts.join('\n');
 }
 
+/// The grapheme cut of a rich cue's plain [text]: the grapheme boundary nearest the UTF-16
+/// [utf16Index] when given, else the whitespace grapheme nearest the middle (dropped by the
+/// trimming split), else the middle grapheme. Null when the text has fewer than two graphemes.
+int? _richCut(String text, int? utf16Index) {
+  final gs = text.characters.toList(growable: false);
+  final n = gs.length;
+  if (n < 2) return null;
+  if (utf16Index != null) {
+    var best = 0;
+    var bestDelta = 1 << 40;
+    var pos = 0;
+    for (var k = 0; k <= n; k++) {
+      final delta = (pos - utf16Index).abs();
+      if (delta < bestDelta) {
+        bestDelta = delta;
+        best = k;
+      }
+      if (k < n) pos += gs[k].length;
+    }
+    return best;
+  }
+  final mid = n / 2;
+  int? best;
+  var bestDist = double.infinity;
+  for (var k = 0; k < n; k++) {
+    if (!_isSpace(gs[k])) continue;
+    final dist = (k - mid).abs();
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = k;
+    }
+  }
+  return best ?? n ~/ 2;
+}
+
+/// [cue]'s text with leading and trailing whitespace dropped, its runs re-based.
+SubtitleCue _trimmedRich(SubtitleCue cue) {
+  final text = cue.text;
+  if (text.trim() == text) return cue;
+  var c = cue.withRichPart(splitRich(cue, 0, cue.start, trim: true).$2);
+  c = c.withRichPart(splitRich(c, c.text.characters.length, c.end, trim: true).$1);
+  return c;
+}
+
+/// The separator [_joinCueTexts] puts between [texts] (already trimmed, plain).
+String _joinSeparator(List<String> texts) {
+  final spaced = texts.join(' ');
+  return !spaced.contains('\n') && spaced.characters.length <= 42 ? ' ' : '\n';
+}
+
 // -------------------------------------------------------------------------------------------
 // AddCue
 // -------------------------------------------------------------------------------------------
@@ -372,7 +538,9 @@ final class AddCue extends EditCommand {
 // -------------------------------------------------------------------------------------------
 
 /// Sets the text of a cue (`\n` line breaks, inline `<i>`/`<b>` kept as given). Sets
-/// `editedAfterGeneration` on generated cues. Setting the same text is a no-op.
+/// `editedAfterGeneration` on generated cues. Setting the same text is a no-op. Spans, emoji marks
+/// and words follow the edit (`remapForEdit`: unchanged graphemes keep their style, inserted ones
+/// inherit their neighbour's, words of changed regions become estimated).
 ///
 /// Rejections: `ItemNotFound`, `UnsupportedForKind` (not a cue), `TrackLocked`, `EmptyText`
 /// (blank after trimming; the UI offers Delete instead).
@@ -397,8 +565,14 @@ final class SetCueText extends EditCommand {
     final loc = _cueOf(d, cue);
     final clean = _lineBreaks(text);
     if (_blank(clean)) d.reject(const EmptyText());
-    if (clean == loc.cue.text) return;
-    d.replaceItems([_edited(loc.cue.copyWith(text: clean))]);
+    final cur = loc.cue;
+    if (clean == cur.text) return;
+    var next = cur.copyWith(text: clean);
+    if (_hasRuns(cur)) {
+      final r = remapForEdit(cur.text, clean, cur.spans, cur.emojiMarks, cur.words, duration: cur.duration);
+      next = next.copyWith(spans: r.spans, emojiMarks: r.emojiMarks, words: r.words);
+    }
+    d.replaceItems([_edited(next)]);
   }
 
   @override
@@ -417,6 +591,10 @@ final class SetCueText extends EditCommand {
 /// used and reported as `EditPreview.clampedTo`: an edge stops at 0 and at the neighbouring cue,
 /// and the edge that moved never crosses the one that did not (it stops one frame short of it);
 /// when both edges move and cross, the end becomes one frame after the start.
+///
+/// Words (D-69): a move (same length in frames) keeps their times relative to the cue; any other
+/// change keeps them where they are on the timeline, drops the words left outside the cue and
+/// clamps the rest (a clamped word becomes estimated).
 final class SetCueRange extends EditCommand {
   /// Creates the command.
   const SetCueRange(this.cue, this.start, this.end, {this.clamp = false});
@@ -475,7 +653,12 @@ final class SetCueRange extends EditCommand {
     }
     if (k1 - k0 < 1) d.reject(const BelowMinDuration());
     if (k0 == oldK0 && k1 == oldK1) return;
-    final moved = loc.cue.copyWith(start: d.timeOf(k0), duration: d.timeOf(k1) - d.timeOf(k0));
+    final newStart = d.timeOf(k0);
+    var moved = loc.cue.copyWith(start: newStart, duration: d.timeOf(k1) - newStart);
+    if (moved.words.isNotEmpty) {
+      final shift = k1 - k0 == oldK1 - oldK0 ? 0 : newStart - loc.cue.start;
+      moved = moved.copyWith(words: _cleanWords(moved.words, moved.duration, shift: shift));
+    }
     d.replaceItems([_edited(moved)]);
     if (clamp && (k0, k1) != requested) d.clampedTo = moved.range;
   }
@@ -493,6 +676,11 @@ final class SetCueRange extends EditCommand {
 /// boundary between graphemes and tags is used); without it the text splits at the word boundary
 /// nearest the middle, by graphemes. Inline tags are closed and reopened across the cut; both
 /// halves must have visible text. Both halves of a generated cue are marked edited.
+///
+/// A rich cue (spans, emoji marks or words) splits its plain text at a grapheme instead: the
+/// boundary nearest [textSplit], else the whitespace nearest the middle (dropped), else the middle
+/// grapheme; its runs are partitioned (`splitRich`, words also at [at]). Both halves keep the
+/// cue-level override, placement, emotion and speaker.
 ///
 /// Rejections: `ItemNotFound`, `UnsupportedForKind`, `TrackLocked`, `NothingAtTime(at)`,
 /// `InvalidValue('textSplit')` (outside the text), `EmptyText` (a half would be empty).
@@ -520,20 +708,24 @@ final class SplitCue extends EditCommand {
     final k1 = d.frameOf(loc.cue.end);
     if (k <= k0 || k >= k1) d.reject(NothingAtTime(d.timeOf(k)));
     final idx = textSplit;
-    final text = loc.cue.text;
+    final cue0 = loc.cue;
+    final text = cue0.text;
     if (idx != null && (idx <= 0 || idx >= text.length)) d.reject(const InvalidValue('textSplit'));
+    final t = d.timeOf(k);
+    if (_hasRuns(cue0)) {
+      final g = _richCut(text, idx);
+      if (g == null) d.reject(const EmptyText());
+      _splitRichAt(d, loc.track.id, cue0, g, t);
+      return;
+    }
     final halves = _splitCueText(text, idx);
     if (halves == null) d.reject(const EmptyText());
-    final t = d.timeOf(k);
-    final left = _edited(loc.cue.copyWith(duration: t - loc.cue.start, text: halves.$1));
-    final right = _edited(SubtitleCue(
-      id: d.ids.itemId(),
+    final left = _edited(cue0.copyWith(duration: t - cue0.start, text: halves.$1));
+    final right = _edited(cue0.withId(d.ids.itemId()).copyWith(
       start: t,
-      duration: loc.cue.end - t,
-      label: loc.cue.label,
+      duration: cue0.end - t,
+      link: null,
       text: halves.$2,
-      origin: loc.cue.origin,
-      editedAfterGeneration: loc.cue.editedAfterGeneration,
     ));
     d.replaceItems([left]);
     d.addItems(loc.track.id, [right]);
@@ -544,6 +736,70 @@ final class SplitCue extends EditCommand {
   String toString() => 'SplitCue($cue, $at, textSplit: $textSplit)';
 }
 
+/// Splits [cue] (on [lane]) at grapheme [g] and time [t] (strictly inside it) with its runs
+/// partitioned; whitespace at the cut is dropped and both halves need visible text.
+void _splitRichAt(_Draft d, TrackId lane, SubtitleCue cue, int g, TimeUs t) {
+  final (l, r) = splitRich(cue, g, t, trim: true);
+  if (l.text.trim().isEmpty || r.text.trim().isEmpty) d.reject(const EmptyText());
+  final left = _edited(cue.copyWith(duration: t - cue.start).withRichPart(l));
+  final right = _edited(cue.withId(d.ids.itemId()).copyWith(start: t, duration: cue.end - t, link: null).withRichPart(r));
+  d.replaceItems([left]);
+  d.addItems(lane, [right]);
+  d.selection = SelectionHint({left.id, right.id}, primary: right.id, lane: lane);
+}
+
+// -------------------------------------------------------------------------------------------
+// SplitCueAtGrapheme
+// -------------------------------------------------------------------------------------------
+
+/// Splits a cue's text before grapheme [k] (the transcript cursor, AIS-17), with its spans, emoji
+/// marks and words partitioned (D-52). The time is the start of the first word at or after [k],
+/// else proportional to the graphemes; it is snapped to the nearest frame and kept so that both
+/// halves are at least one frame long. Whitespace at the cut is dropped. The left half keeps the
+/// id; both keep the cue-level override, placement, emotion and speaker; generated halves are
+/// marked edited.
+///
+/// Rejections: `ItemNotFound`, `UnsupportedForKind`, `TrackLocked`, `InvalidValue('k')` (not
+/// strictly inside the text), `BelowMinDuration` (a one-frame cue), `EmptyText` (a half would be
+/// blank).
+final class SplitCueAtGrapheme extends EditCommand {
+  /// Creates the command.
+  const SplitCueAtGrapheme(this.cue, this.k);
+
+  /// The cue.
+  final ItemId cue;
+
+  /// The first grapheme of the right half.
+  final int k;
+
+  @override
+  String get label => 'Split caption';
+
+  @override
+  void _apply(_Draft d) {
+    final loc = _cueOf(d, cue);
+    final c = loc.cue;
+    final n = c.text.characters.length;
+    if (k <= 0 || k >= n) d.reject(const InvalidValue('k'));
+    final k0 = d.frameOf(c.start);
+    final k1 = d.frameOf(c.end);
+    if (k1 - k0 < 2) d.reject(const BelowMinDuration());
+    TimeUs? rel;
+    for (final w in c.words) {
+      if (w.range.start >= k) {
+        rel = w.start;
+        break;
+      }
+    }
+    rel ??= (c.duration * k / n).round();
+    final f = d.rate.frameIndexNearest(c.start + rel).clamp(k0 + 1, k1 - 1);
+    _splitRichAt(d, loc.track.id, c, k, d.timeOf(f));
+  }
+
+  @override
+  String toString() => 'SplitCueAtGrapheme($cue, $k)';
+}
+
 // -------------------------------------------------------------------------------------------
 // MergeCues
 // -------------------------------------------------------------------------------------------
@@ -552,6 +808,11 @@ final class SplitCue extends EditCommand {
 /// union (a gap between them is absorbed) and the texts are joined with a space when the result
 /// has at most 42 graphemes and no line break, else with `\n`. A merge involving generated cues
 /// marks a generated result as edited.
+///
+/// When a cue has spans, emoji marks or words, the plain texts are trimmed and joined by the same
+/// rule (`mergeRich`): later cues' runs move by the graphemes before them and their word times by
+/// their start offset. The merged cue keeps the first cue's override, placement, emotion and
+/// speaker.
 ///
 /// Rejections: `InvalidValue('cues')` (fewer than two), `ItemNotFound`, `UnsupportedForKind`,
 /// `TrackLocked`, `NotAdjacent` (different lanes, or another cue lies between them).
@@ -577,10 +838,21 @@ final class MergeCues extends EditCommand {
     }
     final first = located.first.cue;
     final last = located.last.cue;
-    final merged = _edited(first.copyWith(
-      duration: last.end - first.start,
-      text: _joinCueTexts([for (final l in located) l.cue.text]),
-    ));
+    final SubtitleCue merged;
+    if (located.any((l) => _hasRuns(l.cue))) {
+      final parts = [for (final l in located) _trimmedRich(l.cue)];
+      final sep = _joinSeparator([for (final p in parts) p.text]);
+      var acc = parts.first;
+      for (final p in parts.skip(1)) {
+        acc = acc.withRichPart(mergeRich(acc, sep, p));
+      }
+      merged = _edited(first.copyWith(duration: last.end - first.start).withRichPart(RichCuePart.of(acc)));
+    } else {
+      merged = _edited(first.copyWith(
+        duration: last.end - first.start,
+        text: _joinCueTexts([for (final l in located) l.cue.text]),
+      ));
+    }
     d.removeItems({for (final l in located.skip(1)) l.cue.id});
     d.replaceItems([merged]);
     d.selection = SelectionHint({merged.id}, primary: merged.id, lane: lane.id);
@@ -671,7 +943,7 @@ final class ShiftCues extends EditCommand {
       d.notices.add(EditNotice(SubtitleNoticeCodes.shiftClampedAtZero, count: df.abs()));
       if (df == 0) return;
     }
-    final shifted = [for (final c in moving) _edited(d.shiftFrames(c, df) as SubtitleCue)];
+    final shifted = [for (final c in moving) _edited(_wordsFitted(d.shiftFrames(c, df) as SubtitleCue))];
     // The shifted run must not touch the cues that stay.
     for (final s in shifted) {
       for (final o in still) {
@@ -707,6 +979,9 @@ enum SubtitleImportMode {
 /// further subtitle lanes (first lane that is free, greedy by start) so nothing is lost (notice
 /// `cuesSpilled`, count = cues that left the first lane); spill lanes copy the first lane's
 /// language, style, position and burn-in and are named `<name> 2`, `<name> 3`, …
+///
+/// Rich drafts (D-52, D-69) keep their spans and words: remapped onto the cleaned text, word
+/// times re-based on the grid start and clamped to the cue; invalid spans and words are dropped.
 ///
 /// [mode] [SubtitleImportMode.newTrack] creates the lane ([name], [language]); [mode]
 /// [SubtitleImportMode.replace] needs [track].
@@ -769,13 +1044,13 @@ final class ImportSubtitles extends EditCommand {
     if (target != null) {
       first = target.id;
       d.affected.addAll([for (final i in target.items) i.id]);
-      final cuesOfFirst = [for (final c in lanes.first) _newCue(d, c.k0, c.k1, c.text, origin: CueOrigin.imported)];
+      final cuesOfFirst = [for (final c in lanes.first) _newCue(d, c.k0, c.k1, c.text, origin: CueOrigin.imported, spans: c.spans, absoluteWords: c.words)];
       d.putTrack(target.copyWith(items: cuesOfFirst, transitions: const [], subtitle: spillData));
       d.affected.addAll([for (final c in cuesOfFirst) c.id]);
       ids.addAll([for (final c in cuesOfFirst) c.id]);
     } else {
       first = d.createTrack(TrackKind.subtitle, name: name, subtitle: SubtitleTrackData(language: language));
-      final created = [for (final c in lanes.first) _newCue(d, c.k0, c.k1, c.text, origin: CueOrigin.imported)];
+      final created = [for (final c in lanes.first) _newCue(d, c.k0, c.k1, c.text, origin: CueOrigin.imported, spans: c.spans, absoluteWords: c.words)];
       d.addItems(first, created);
       ids.addAll([for (final c in created) c.id]);
     }
@@ -784,7 +1059,7 @@ final class ImportSubtitles extends EditCommand {
     for (var l = 1; l < lanes.length; l++) {
       final lane = d.createTrack(TrackKind.subtitle,
           name: baseName.isEmpty ? '' : '$baseName ${l + 1}', subtitle: spillData);
-      final created = [for (final c in lanes[l]) _newCue(d, c.k0, c.k1, c.text, origin: CueOrigin.imported)];
+      final created = [for (final c in lanes[l]) _newCue(d, c.k0, c.k1, c.text, origin: CueOrigin.imported, spans: c.spans, absoluteWords: c.words)];
       d.addItems(lane, created);
       ids.addAll([for (final c in created) c.id]);
       spilled += created.length;
@@ -802,6 +1077,24 @@ final class ImportSubtitles extends EditCommand {
 // Track-wide settings: style, position, burn-in, language
 // -------------------------------------------------------------------------------------------
 
+/// Refuses a track style outside its ranges (`InvalidValue(<field>)`).
+void _checkSubtitleStyle(_Draft d, SubtitleStyle s) {
+  if (!(s.fontSizePt >= 8 && s.fontSizePt <= 200)) d.reject(const InvalidValue('fontSizePt'));
+  if (s.maxLines < 1 || s.maxLines > 3) d.reject(const InvalidValue('maxLines'));
+  if (!(s.maxWidth > 0 && s.maxWidth <= 1)) d.reject(const InvalidValue('maxWidth'));
+  if (!(s.letterSpacing >= SubtitleStyle.minLetterSpacing && s.letterSpacing <= SubtitleStyle.maxLetterSpacing)) {
+    d.reject(const InvalidValue('letterSpacing'));
+  }
+  if (!(s.lineHeight >= SubtitleStyle.minLineHeight && s.lineHeight <= SubtitleStyle.maxLineHeight)) {
+    d.reject(const InvalidValue('lineHeight'));
+  }
+}
+
+/// Refuses a custom position outside [0, 1] (`InvalidValue('position')`).
+void _checkSubtitlePosition(_Draft d, SubtitlePosition p) {
+  if (p is CustomSubtitlePosition && !(p.yFraction >= 0 && p.yFraction <= 1)) d.reject(const InvalidValue('position'));
+}
+
 /// Edits the subtitle data of an unlocked subtitle lane.
 void _editSubtitleData(_Draft d, TrackId id, SubtitleTrackData Function(SubtitleTrackData data) edit) {
   final lane = _subtitleLane(d, id);
@@ -812,7 +1105,8 @@ void _editSubtitleData(_Draft d, TrackId id, SubtitleTrackData Function(Subtitle
 }
 
 /// Sets the style shared by the cues of a lane. Ranges: `fontSizePt` in [8, 200], `maxLines`
-/// 1..3, `maxWidth` in (0, 1]; anything else is `InvalidValue(<field>)`.
+/// 1..3, `maxWidth` in (0, 1], `letterSpacing` and `lineHeight` within `SubtitleStyle`'s bounds;
+/// anything else is `InvalidValue(<field>)`.
 final class SetSubtitleStyle extends EditCommand {
   /// Creates the command.
   const SetSubtitleStyle(this.track, this.style);
@@ -829,9 +1123,7 @@ final class SetSubtitleStyle extends EditCommand {
   @override
   void _apply(_Draft d) {
     final s = style;
-    if (!(s.fontSizePt >= 8 && s.fontSizePt <= 200)) d.reject(const InvalidValue('fontSizePt'));
-    if (s.maxLines < 1 || s.maxLines > 3) d.reject(const InvalidValue('maxLines'));
-    if (!(s.maxWidth > 0 && s.maxWidth <= 1)) d.reject(const InvalidValue('maxWidth'));
+    _checkSubtitleStyle(d, s);
     _editSubtitleData(d, track, (data) => data.copyWith(style: s));
   }
 
@@ -856,7 +1148,7 @@ final class SetSubtitlePosition extends EditCommand {
   @override
   void _apply(_Draft d) {
     final p = position;
-    if (p is CustomSubtitlePosition && !(p.yFraction >= 0 && p.yFraction <= 1)) d.reject(const InvalidValue('position'));
+    _checkSubtitlePosition(d, p);
     _editSubtitleData(d, track, (data) => data.copyWith(position: p));
   }
 

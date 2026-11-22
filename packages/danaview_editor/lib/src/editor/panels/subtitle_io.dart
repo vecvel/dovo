@@ -1,4 +1,5 @@
 // OWNER: UX-32
+// EXTENDED: AIS-21 (SRT/VTT file options, import mapping summary, translated labels; D-54, U18)
 //
 // SRT/VTT import and export (ux.md §10.9, ARCH §10.1, §12.4, §9.6).
 //
@@ -21,6 +22,13 @@
 // * [SubtitleIoEnvironment] holds the collaborators (picker, handoff, file system, deleter, work
 //   folder, parser); `subtitleIoEnvironmentProvider` builds it from the wired runtime and tests
 //   override it. The actions themselves live in `actions/bindings/subtitle_io_bindings.dart`.
+// * 1.2.0 (AIS-21, AI_STUDIO_PLAN D-54 and U18): the import reads the codec's rich cues (plain text,
+//   style spans, word timings) into the drafts, and the result sheet lists what was mapped (styles,
+//   speakers, word timings). The export writes `SubtitleCodec.serializeRich` with
+//   [SubtitleFileOptions] ("Keep basic styling", "Speaker names", "Karaoke timings" for VTT, "RTL
+//   marks"), D-54 defaults resolved per track; with every option off the bytes equal v1's. A
+//   translated track is labelled "<Language> (translated)" and exports under its own language
+//   code (`<project>.<bcp47>.srt|vtt`).
 
 import 'dart:async';
 import 'dart:isolate';
@@ -39,6 +47,7 @@ import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import '../../app/editor_bootstrap.dart' show editorRuntimeProvider;
 import '../../app/editor_providers.dart' show EditorNotConfiguredError, editorEngineProvider;
+import '../../app/strings/captions_strings.dart' show CaptionsStrings;
 import '../../app/strings/subtitle_io_strings.dart';
 import '../../app/strings/subtitle_strings.dart' show SubtitleStrings;
 import 'subtitles_panel.dart' show SubtitlesPanelModel;
@@ -193,11 +202,26 @@ abstract final class SubtitleIo {
     return (name, language);
   }
 
-  /// The parsed cues as drafts for `ImportSubtitles`.
-  static List<SubtitleCueDraft> draftsOf(SubtitleParseResult result) => [
+  /// The parsed cues as drafts for `ImportSubtitles`: the codec's rich cues (D-54: plain text,
+  /// style spans, word timings relative to the cue start), or the v1 cues of a result without them.
+  static List<SubtitleCueDraft> draftsOf(SubtitleParseResult result) {
+    if (result.richCues.isEmpty) {
+      return [
         for (final c in result.cues)
           if (c.endUs >= c.startUs) SubtitleCueDraft(TimeRange(c.startUs, c.endUs), c.text),
       ];
+    }
+    return [
+      for (final c in result.richCues)
+        if (c.endUs >= c.startUs) SubtitleCueDraft(TimeRange(c.startUs, c.endUs), c.text, spans: c.spans, words: c.words),
+    ];
+  }
+
+  /// The speaker name of each draft of [draftsOf] (null: none), in the same order, for the
+  /// speaker table of the imported track.
+  static List<String?> draftSpeakersOf(SubtitleParseResult result) => result.richCues.isEmpty
+      ? [for (final c in result.cues) if (c.endUs >= c.startUs) null]
+      : [for (final c in result.richCues) if (c.endUs >= c.startUs) c.speaker];
 
   /// The cues of [track] for `SubtitleCodec.serialize`.
   static List<SubtitleCueData> cuesOf(Track track) => [
@@ -205,11 +229,56 @@ abstract final class SubtitleIo {
           if (i is SubtitleCue) SubtitleCueData(i.start, i.end, i.text),
       ];
 
-  /// The BCP-47 tag of [track] (its language, else the generator's, else `und`).
+  /// The cues of [track] for `SubtitleCodec.serializeRich`: plain text, spans, word timings and
+  /// the speaker's name from the track's speaker table. A cue without spans or words is read as v1
+  /// (its balanced `<i>`/`<b>` markup becomes spans), so v1 text exports as before.
+  static List<RichSubtitleCue> richCuesOf(Track track) {
+    final data = track.subtitle;
+    return [
+      for (final i in track.items)
+        if (i is SubtitleCue) _richCueOf(i, i.speaker == null ? null : data?.speakerById(i.speaker!)?.name),
+    ];
+  }
+
+  static RichSubtitleCue _richCueOf(SubtitleCue cue, String? speaker) {
+    if (cue.spans.isEmpty && cue.words.isEmpty) {
+      return RichSubtitleCue.fromV1(SubtitleCueData(cue.start, cue.end, cue.text)).copyWith(speaker: speaker);
+    }
+    return RichSubtitleCue(cue.start, cue.end, cue.text, spans: cue.spans, words: cue.words, speaker: speaker);
+  }
+
+  /// [options] with the automatic fields decided for [track] (D-54): speaker names on when the
+  /// track shows the name prefix and has speakers, RTL marks on for a right-to-left track.
+  static SubtitleFileOptions optionsFor(Track track, SubtitleFileOptions options) {
+    if (options.isResolved) return options;
+    final data = track.subtitle ?? const SubtitleTrackData();
+    final cues = [for (final i in track.items) if (i is SubtitleCue) i];
+    return options.resolvedForTrack(
+      direction: data.direction,
+      showsPrefix: data.speakerDisplay.showsPrefix,
+      hasSpeakers: cues.any((c) => c.speaker != null && data.speakerById(c.speaker!) != null),
+      cueTexts: [for (final c in cues) c.text],
+    );
+  }
+
+  /// The BCP-47 tag of [track] (its language, else a translation's target, else the generator's,
+  /// else `und`).
   static String languageOf(Track track) {
     final data = track.subtitle;
-    final tag = data?.language ?? data?.provenance?.language;
+    final tag = data?.language ?? data?.provenance?.translation?.targetLanguage ?? data?.provenance?.language;
     return tag == null || tag.trim().isEmpty ? 'und' : tag.trim();
+  }
+
+  /// Whether [track] was made by translating another track (D-57).
+  static bool isTranslated(Track track) =>
+      track.subtitle?.provenance?.translation != null || track.items.any((i) => i is SubtitleCue && i.origin == CueOrigin.translated);
+
+  /// The name of [track] in the export sheets: "Spanish (translated)" for a translated track
+  /// (U18), else its lane name.
+  static String exportLabelOf(EditProject project, Track track) {
+    if (!isTranslated(track)) return SubtitlesPanelModel.nameOf(project, track);
+    final tag = languageOf(track);
+    return SubtitleFileStrings.translated(tag == 'und' ? SubtitleFileStrings.unknownLanguage : CaptionsStrings.languageName(tag));
   }
 
   /// `<project>.<bcp47>.srt|vtt` for [track] of [project].
@@ -220,9 +289,10 @@ abstract final class SubtitleIo {
   static List<Track> exportableTracks(EditProject project) =>
       [for (final t in SubtitlesPanelModel.subtitleTracks(project)) if (t.items.any((i) => i is SubtitleCue)) t];
 
-  /// Whether [track]'s captions came from Auto captions.
+  /// Whether [track]'s captions came from Auto captions (a translated track is not generated).
   static bool isGenerated(Track track) =>
-      track.subtitle?.provenance != null || track.items.any((i) => i is SubtitleCue && i.origin == CueOrigin.generated);
+      !isTranslated(track) &&
+      (track.subtitle?.provenance != null || track.items.any((i) => i is SubtitleCue && i.origin == CueOrigin.generated));
 
   /// The track a replace defaults to: [preferred] when it is an unlocked subtitle track, else the
   /// topmost unlocked one; null when there is none.
@@ -268,6 +338,9 @@ final class SubtitleImportPreview {
 
   /// The cues to import.
   final List<SubtitleCueDraft> drafts;
+
+  /// What the D-54 mapping read from the file (styles, speakers, word timings).
+  SubtitleImportMapping get mapping => SubtitleImportMapping.of(result);
 
   /// Name of a new track ('' lets the lane take its default name).
   final String trackName;

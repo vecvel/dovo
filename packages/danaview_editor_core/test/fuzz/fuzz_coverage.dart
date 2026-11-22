@@ -28,6 +28,9 @@ const List<String> allCommandNames = [
   'AddCue', 'SetCueText', 'SetCueRange', 'SplitCue', 'MergeCues', 'DeleteCues', 'ShiftCues', 'ImportSubtitles',
   'SetSubtitleStyle', 'SetSubtitlePosition', 'SetBurnIn', 'SetSubtitleLanguage',
   'AddGeneratedCaptionTrack', 'ReplaceGeneratedCaptions',
+  // AIS-05 rich cues
+  'SplitCueAtGrapheme', 'ApplyCueStyle', 'ClearCueStyle', 'SetCuePlacement', 'SetCueWords', 'SetSubtitleKaraoke',
+  'SetSubtitleDirection', 'SetSpeakerDisplay', 'SetEmotionStyles', 'ApplySubtitlePreset',
   // CORE-16 transitions
   'SetTransition', 'ApplyTransitionToAll',
   // CORE-17 tracks, markers, project
@@ -100,6 +103,16 @@ String commandName(EditCommand c) => switch (c) {
       SetCanvas() => 'SetCanvas',
       SetFrameRate() => 'SetFrameRate',
       SetBackground() => 'SetBackground',
+      SplitCueAtGrapheme() => 'SplitCueAtGrapheme',
+      ApplyCueStyle() => 'ApplyCueStyle',
+      ClearCueStyle() => 'ClearCueStyle',
+      SetCuePlacement() => 'SetCuePlacement',
+      SetCueWords() => 'SetCueWords',
+      SetSubtitleKaraoke() => 'SetSubtitleKaraoke',
+      SetSubtitleDirection() => 'SetSubtitleDirection',
+      SetSpeakerDisplay() => 'SetSpeakerDisplay',
+      SetEmotionStyles() => 'SetEmotionStyles',
+      ApplySubtitlePreset() => 'ApplySubtitlePreset',
     };
 
 /// How one command run ended.

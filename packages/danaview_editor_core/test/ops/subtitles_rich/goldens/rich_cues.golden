@@ -1,0 +1,3980 @@
+== text: insert keeps unchanged styles and words
+-- command: Edit caption | SetCueText(a)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave new world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: a
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave new world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 15) 1200000..1300000 est
+    word [16, 21) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== text: replace a styled word
+-- command: Edit caption | SetCueText(a)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello bold world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: a
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello bold world"
+    span [6, 10) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 10) 600000..1300000 est
+    word [11, 16) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== text: generated cue is marked edited
+-- command: Edit caption | SetCueText(g1)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words there"
+unchanged: tr_main, tr_r1, tr_rl
+-- affected: g1
+-- changed lanes: tr_r2
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated edited "Generated words there"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 17) 1400000..1500000 est
+    word [17, 21) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== text: emoji mark survives an edit
+-- command: Edit caption | SetCueText(e)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now!"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: e
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now!"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== text: removing the emoji drops its mark
+-- command: Edit caption | SetCueText(e)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: e
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave now"
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== text: a cue without runs stays plain
+-- command: Edit caption | SetCueText(p)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain text"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: p
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain text"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== text: locked lane
+-- command: Edit caption | SetCueText(l1)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: TrackLocked(tr_rl)
+
+== split: rich: whitespace nearest the middle, words partitioned
+-- command: Split caption | SplitCue(a, 1000000, textSplit: null)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,30) cue "Hello brave"
+  it_#1 [30,60) cue "world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: a, it_#1
+-- changed lanes: tr_r1
+-- selection: {a, it_#1} primary it_#1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,30) manual "Hello brave"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1000000 est
+  new1 [30,60) manual "world"
+    word [0, 5) 300000..900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== split: rich: text cut from the cursor
+-- command: Split caption | SplitCue(a, 666667, textSplit: 6)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,20) cue "Hello"
+  it_#1 [20,60) cue "brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: a, it_#1
+-- changed lanes: tr_r1
+-- selection: {a, it_#1} primary it_#1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,20) manual "Hello"
+    word [0, 5) 0..600000
+  new1 [20,60) manual "brave world"
+    span [0, 5) {bold=true}
+    word [0, 5) 33333..533333
+    word [6, 11) 633333..1233333
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== split: rich: cursor inside a word cuts the word
+-- command: Split caption | SplitCue(a, 833334, textSplit: 8)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,25) cue "Hello br"
+  it_#1 [25,60) cue "ave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: a, it_#1
+-- changed lanes: tr_r1
+-- selection: {a, it_#1} primary it_#1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,25) manual "Hello br"
+    span [6, 8) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 8) 700000..833334 est
+  new1 [25,60) manual "ave world"
+    span [0, 3) {bold=true}
+    word [0, 3) 66666..366666 est
+    word [4, 9) 466666..1066666
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== split: rich: override, speaker and spans on both halves
+-- command: Split caption | SplitCue(b, 2833334, textSplit: null)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,85) cue "Second"
+  it_#1 [85,100) cue "line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: b, it_#1
+-- changed lanes: tr_r1
+-- selection: {b, it_#1} primary it_#1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,85) manual "Second"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  new1 [85,100) manual "line"
+    word [0, 4) 0..400000 est
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== split: rich: emoji marks partitioned, placement and emotion kept
+-- command: Split caption | SplitCue(e, 4833334, textSplit: null)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,145) cue "Wave"
+  it_#1 [145,160) cue "👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: e, it_#1
+-- changed lanes: tr_r1
+-- selection: {e, it_#1} primary it_#1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,145) manual "Wave"
+    placement y=0.5
+    emotion joy 2
+  new1 [145,160) manual "👋 now"
+    mark [0, 1)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== split: locked lane
+-- command: Split caption | SplitCue(l1, 500000, textSplit: null)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: TrackLocked(tr_rl)
+
+== grapheme split: time from the next word
+-- command: Split caption | SplitCueAtGrapheme(a, 6)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,21) cue "Hello"
+  it_#1 [21,60) cue "brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: a, it_#1
+-- changed lanes: tr_r1
+-- selection: {a, it_#1} primary it_#1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,21) manual "Hello"
+    word [0, 5) 0..600000
+  new1 [21,60) manual "brave world"
+    span [0, 5) {bold=true}
+    word [0, 5) 0..500000
+    word [6, 11) 600000..1200000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== grapheme split: inside a word: the word is cut, time from the next one
+-- command: Split caption | SplitCueAtGrapheme(a, 8)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,39) cue "Hello br"
+  it_#1 [39,60) cue "ave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: a, it_#1
+-- changed lanes: tr_r1
+-- selection: {a, it_#1} primary it_#1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,39) manual "Hello br"
+    span [6, 8) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 8) 700000..900000 est
+  new1 [39,60) manual "ave world"
+    span [0, 3) {bold=true}
+    word [4, 9) 0..600000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== grapheme split: no word after k: proportional time
+-- command: Split caption | SplitCueAtGrapheme(a, 14)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,49) cue "Hello brave wo"
+  it_#1 [49,60) cue "rld"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: a, it_#1
+-- changed lanes: tr_r1
+-- selection: {a, it_#1} primary it_#1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,49) manual "Hello brave wo"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 14) 1300000..1540000 est
+  new1 [49,60) manual "rld"
+    word [0, 3) 0..266666 est
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== grapheme split: no words: proportional time snapped to the grid
+-- command: Split caption | SplitCueAtGrapheme(p, 2)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,212) cue "Pl"
+  it_#1 [212,230) cue "ain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: it_#1, p
+-- changed lanes: tr_r1
+-- selection: {it_#1, p} primary it_#1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,212) manual "Pl"
+  new1 [212,230) manual "ain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== grapheme split: emoji cue at the emoji
+-- command: Split caption | SplitCueAtGrapheme(e, 5)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,145) cue "Wave"
+  it_#1 [145,160) cue "👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: e, it_#1
+-- changed lanes: tr_r1
+-- selection: {e, it_#1} primary it_#1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,145) manual "Wave"
+    placement y=0.5
+    emotion joy 2
+  new1 [145,160) manual "👋 now"
+    mark [0, 1)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== grapheme split: generated halves are marked edited
+-- command: Split caption | SplitCueAtGrapheme(g1, 10)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r2 subtitle
+  g1 [0,27) cue "Generated"
+  it_#1 [27,60) cue "words here"
+unchanged: tr_main, tr_r1, tr_rl
+-- affected: g1, it_#1
+-- changed lanes: tr_r2
+-- selection: {g1, it_#1} primary it_#1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,27) generated edited "Generated"
+    word [0, 9) 0..800000
+  new1 [27,60) generated edited "words here"
+    word [0, 5) 0..500000
+    word [6, 10) 600000..1000000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== grapheme split: k = 0 is refused
+-- command: Split caption | SplitCueAtGrapheme(a, 0)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: InvalidValue(k)
+
+== grapheme split: k = length is refused
+-- command: Split caption | SplitCueAtGrapheme(a, 17)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: InvalidValue(k)
+
+== grapheme split: a one-frame cue is refused
+-- command: Split caption | SplitCueAtGrapheme(o, 3)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: BelowMinDuration()
+
+== grapheme split: a blank half is refused
+-- command: Split caption | SplitCueAtGrapheme(s, 4)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: EmptyText()
+
+== grapheme split: locked lane
+-- command: Split caption | SplitCueAtGrapheme(l1, 3)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: TrackLocked(tr_rl)
+
+== grapheme split: not a cue
+-- command: Split caption | SplitCueAtGrapheme(v, 3)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: UnsupportedForKind(clip)
+
+== merge: spans and words offset
+-- command: Merge captions | MergeCues({a, b})
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,100) cue "Hello brave world Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: a, b
+-- changed lanes: tr_r1
+-- selection: {a} primary a
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,100) manual "Hello brave world Second line"
+    span [6, 11) {bold=true}
+    span [18, 24) {italic=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+    word [18, 24) 2333334..2733334
+    word [25, 29) 2783334..3233334
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== merge: rich and plain cues
+-- command: Merge captions | MergeCues({e, p})
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,230) cue "Wave 👋 now Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: e, p
+-- changed lanes: tr_r1
+-- selection: {e} primary e
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,230) manual "Wave 👋 now Plain"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== merge: three cues, the trailing space trimmed
+-- command: Merge captions | MergeCues({p, s, o})
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,301) cue "Plain Edge Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: o, p, s
+-- changed lanes: tr_r1
+-- selection: {p} primary p
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,301) manual "Plain Edge Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== merge: locked lane
+-- command: Merge captions | MergeCues({l1, a})
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: TrackLocked(tr_rl)
+
+== range: move keeps relative word times
+-- command: Retime caption | SetCueRange(b, 2166667, 3166667, clamp: false)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [65,95) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: b
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [65,95) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== range: trim start drops and clamps words
+-- command: Retime caption | SetCueRange(a, 666667, 2000000, clamp: false)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [20,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: a
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [20,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [6, 11) 33333..533333
+    word [12, 17) 633333..1233333
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== range: trim end drops and clamps words
+-- command: Retime caption | SetCueRange(a, 0, 1333334, clamp: false)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,40) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: a
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,40) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1333334 est
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== range: trim to inside one word
+-- command: Retime caption | SetCueRange(a, 733334, 1000000, clamp: false)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [22,30) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: a
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [22,30) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [6, 11) 0..266666 est
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== range: extend keeps the timeline positions
+-- command: Retime caption | SetCueRange(b, 2166667, 3666667, clamp: false)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [65,110) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: b
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [65,110) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 166667..566667
+    word [7, 11) 616667..1066667
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== range: generated cue is marked edited
+-- command: Retime caption | SetCueRange(g1, 0, 1666667, clamp: false)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r2 subtitle
+  g1 [0,50) cue "Generated words here"
+unchanged: tr_main, tr_r1, tr_rl
+-- affected: g1
+-- changed lanes: tr_r2
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,50) generated edited "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1666667 est
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== range: locked lane
+-- command: Retime caption | SetCueRange(l1, 0, 666667, clamp: false)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: TrackLocked(tr_rl)
+
+== shift: words stay relative
+-- command: Shift captions | ShiftCues(tr_r1, 166667, range: null)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [5,65) cue "Hello brave world"
+  b [75,105) cue "Second line"
+  e [135,165) cue "Wave 👋 now"
+  p [205,235) cue "Plain"
+  s [245,275) cue "Edge "
+  o [305,306) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: a, b, e, o, p, s
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [5,65) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [75,105) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [135,165) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [205,235) manual "Plain"
+  s [245,275) manual "Edge "
+  o [305,306) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== import: rich drafts keep spans and words
+-- command: Import subtitles | ImportSubtitles(2 cues, newTrack, track: null)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_#1 subtitle
+  it_#1 [400,460) cue "Hello there"
+  it_#2 [470,500) cue "Plain draft"
+unchanged: tr_main, tr_r1, tr_r2, tr_rl
+-- affected: it_#1, it_#2
+-- changed lanes: tr_#1
+-- created lanes: tr_#1
+-- selection: {it_#1, it_#2} primary it_#1
+-- preview creates: subtitle@4
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+lane new1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  new2 [400,460) imported "Hello there"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..900000
+    word [6, 11) 1000000..1900000
+  new3 [470,500) imported "Plain draft"
+
+== import: cleaned text remaps the runs
+-- command: Import subtitles | ImportSubtitles(1 cues, newTrack, track: null)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_#1 subtitle
+  it_#1 [400,460) cue "Hi
+there"
+unchanged: tr_main, tr_r1, tr_r2, tr_rl
+-- affected: it_#1
+-- changed lanes: tr_#1
+-- created lanes: tr_#1
+-- selection: {it_#1} primary it_#1
+-- preview creates: subtitle@4
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+lane new1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  new2 [400,460) imported "Hi\nthere"
+    span [0, 2) {italic=true}
+    word [0, 2) 0..500000
+    word [3, 8) 600000..1500000
+
+== import: invalid runs are dropped and clamped
+-- command: Import subtitles | ImportSubtitles(1 cues, newTrack, track: null)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_#1 subtitle
+  it_#1 [400,430) cue "Bad runs"
+unchanged: tr_main, tr_r1, tr_r2, tr_rl
+-- affected: it_#1
+-- changed lanes: tr_#1
+-- created lanes: tr_#1
+-- selection: {it_#1} primary it_#1
+-- preview creates: subtitle@4
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+lane new1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  new2 [400,430) imported "Bad runs"
+    span [4, 8) {bold=true}
+    word [0, 3) 0..400000
+    word [4, 8) 600000..1000000 est
+
+== import: replace keeps the lane data
+-- command: Import subtitles | ImportSubtitles(1 cues, replace, track: tr_r2)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r2 subtitle
+  it_#1 [0,30) cue "Replaced"
+unchanged: tr_main, tr_r1, tr_rl
+-- affected: g1, it_#1
+-- changed lanes: tr_r2
+-- selection: {it_#1} primary it_#1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  new1 [0,30) imported "Replaced"
+    word [0, 8) 0..900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== style: range inside a span splits it
+-- command: Caption style | ApplyCueStyle(1 cues, range: [7, 9))
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: a
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 7) {bold=true}
+    span [7, 9) {bold=true color=#FFFF0000}
+    span [9, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== style: the same style next to a span merges
+-- command: Caption style | ApplyCueStyle(1 cues, range: [11, 17))
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: a
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 17) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== style: range across a span edge
+-- command: Caption style | ApplyCueStyle(1 cues, range: [3, 8))
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: a
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [3, 6) {italic=true}
+    span [6, 8) {bold=true italic=true}
+    span [8, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== style: cue-level override on several cues is one entry
+-- command: Caption style | ApplyCueStyle(3 cues, range: null)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: a, b, p
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+    override {size×1.5}
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {size×1.5 color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+    override {size×1.5}
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== style: override merges over the existing one
+-- command: Caption style | ApplyCueStyle(1 cues, range: null)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: b
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {bold=true color=#FF00FF00}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== style: range clamped to each cue
+-- command: Caption style | ApplyCueStyle(2 cues, range: [0, 1000))
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: a, p
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [0, 6) {underline=true}
+    span [6, 11) {bold=true underline=true}
+    span [11, 17) {underline=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+    span [0, 5) {underline=true}
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== style: range past a short cue leaves it alone
+-- command: Caption style | ApplyCueStyle(2 cues, range: [10, 12))
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: a
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 10) {bold=true}
+    span [10, 11) {bold=true color=#FFFF0000}
+    span [11, 12) {color=#FFFF0000}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== style: tri-state fields
+-- command: Caption style | ApplyCueStyle(1 cues, range: [0, 2))
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: p
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+    span [0, 2) {highlight=off outline=#FF000000/4.0}
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== style: generated cue is marked edited
+-- command: Caption style | ApplyCueStyle(1 cues, range: [0, 9))
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+unchanged: tr_main, tr_r1, tr_rl
+-- affected: g1
+-- changed lanes: tr_r2
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated edited "Generated words here"
+    span [0, 9) {bold=true}
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== style: empty patch is a no-op
+-- command: Caption style | ApplyCueStyle(1 cues, range: null)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- noop
+
+== style: the same style again is a no-op
+-- command: Caption style | ApplyCueStyle(1 cues, range: [6, 11))
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- noop
+
+== style: locked lane refuses the whole edit
+-- command: Caption style | ApplyCueStyle(2 cues, range: null)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: TrackLocked(tr_rl)
+
+== style: sizeScale out of range
+-- command: Caption style | ApplyCueStyle(1 cues, range: null)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: InvalidValue(sizeScale)
+
+== style: blank font
+-- command: Caption style | ApplyCueStyle(1 cues, range: null)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: InvalidValue(fontFamily)
+
+== style: empty range
+-- command: Caption style | ApplyCueStyle(1 cues, range: [3, 3))
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: InvalidValue(range)
+
+== style: negative range
+-- command: Caption style | ApplyCueStyle(1 cues, range: [-1, 3))
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: InvalidValue(range)
+
+== style: no cues
+-- command: Caption style | ApplyCueStyle(0 cues, range: null)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: InvalidValue(cues)
+
+== style: not a cue
+-- command: Caption style | ApplyCueStyle(1 cues, range: null)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: UnsupportedForKind(clip)
+
+== clear: range inside a span splits it
+-- command: Clear caption style | ClearCueStyle(1 cues, range: [8, 10), fields: null)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: a
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 8) {bold=true}
+    span [10, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== clear: one field over a range
+-- command: Clear caption style | ClearCueStyle(2 cues, range: [0, 100), fields: 1)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: b
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== clear: a field that is not set is a no-op
+-- command: Clear caption style | ClearCueStyle(1 cues, range: [0, 17), fields: 1)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- noop
+
+== clear: cue-level override removed
+-- command: Clear caption style | ClearCueStyle(2 cues, range: null, fields: null)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: b
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== clear: override field cleared, the override left empty is removed
+-- command: Clear caption style | ClearCueStyle(1 cues, range: null, fields: 1)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: b
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== clear: generated cue is marked edited
+-- command: Style | CompositeCommand(Style, [ApplyCueStyle(1 cues, range: null), ClearCueStyle(1 cues, range: null, fields: null)])
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+unchanged: tr_main, tr_r1, tr_rl
+-- affected: g1
+-- changed lanes: tr_r2
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated edited "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== clear: locked lane
+-- command: Clear caption style | ClearCueStyle(1 cues, range: [0, 6), fields: null)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: TrackLocked(tr_rl)
+
+== placement: placement on several cues
+-- command: Caption placement | SetCuePlacement(2 cues, cue)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: a, b
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+    placement top x=0.3 align=left
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    placement top x=0.3 align=left
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== placement: null returns to the track placement
+-- command: Caption placement | SetCuePlacement(1 cues, track)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: e
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== placement: an empty placement clears too
+-- command: Caption placement | SetCuePlacement(1 cues, cue)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: e
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== placement: generated cue is marked edited
+-- command: Caption placement | SetCuePlacement(1 cues, cue)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+unchanged: tr_main, tr_r1, tr_rl
+-- affected: g1
+-- changed lanes: tr_r2
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated edited "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+    placement x=0.5
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== placement: x out of range
+-- command: Caption placement | SetCuePlacement(1 cues, cue)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: InvalidValue(x)
+
+== placement: y out of range
+-- command: Caption placement | SetCuePlacement(1 cues, cue)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: InvalidValue(position)
+
+== placement: locked lane
+-- command: Caption placement | SetCuePlacement(1 cues, cue)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: TrackLocked(tr_rl)
+
+== words: words on a plain cue
+-- command: Word timings | SetCueWords(p, 1 words)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: p
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+    word [0, 5) 0..900000
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== words: empty list clears
+-- command: Word timings | SetCueWords(a, 0 words)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: a
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== words: generated cue is marked edited
+-- command: Word timings | SetCueWords(g1, 1 words)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+unchanged: tr_main, tr_r1, tr_rl
+-- affected: g1
+-- changed lanes: tr_r2
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated edited "Generated words here"
+    word [0, 9) 0..1000000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== words: the same words are a no-op
+-- command: Word timings | SetCueWords(b, 2 words)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- noop
+
+== words: overlapping ranges
+-- command: Word timings | SetCueWords(a, 2 words)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: InvalidValue(words)
+
+== words: overlapping times
+-- command: Word timings | SetCueWords(a, 2 words)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: InvalidValue(words)
+
+== words: beyond the duration
+-- command: Word timings | SetCueWords(p, 1 words)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: InvalidValue(words)
+
+== words: beyond the text
+-- command: Word timings | SetCueWords(p, 1 words)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: InvalidValue(words)
+
+== words: empty time
+-- command: Word timings | SetCueWords(p, 1 words)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: InvalidValue(words)
+
+== words: locked lane
+-- command: Word timings | SetCueWords(l1, 1 words)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: TrackLocked(tr_rl)
+
+== track: karaoke progressive
+-- command: Karaoke | SetSubtitleKaraoke(tr_r1, progressive)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: 
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=progressive dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== track: karaoke fill with a highlight
+-- command: Karaoke | SetSubtitleKaraoke(tr_r1, fill)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: 
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=fill{color=#FF00FFFF highlight=#80000000} dir=auto speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== track: karaoke highlight out of range
+-- command: Karaoke | SetSubtitleKaraoke(tr_r1, off)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: InvalidValue(highlight)
+
+== track: karaoke unchanged is a no-op
+-- command: Karaoke | SetSubtitleKaraoke(tr_r1, off)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- noop
+
+== track: direction rtl
+-- command: Text direction | SetSubtitleDirection(tr_r1, rtl)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: 
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=rtl speakers=none/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== track: speaker display prefix and colour
+-- command: Speaker display | SetSpeakerDisplay(tr_r1, prefixAndColor)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: 
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=prefixAndColor/1 emotion=false
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== track: emotion styles on
+-- command: Emotion styles on | SetEmotionStyles(tr_r1, true)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: 
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/1 emotion=true
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== track: emotion styles already off is a no-op
+-- command: Emotion styles off | SetEmotionStyles(tr_r1, false)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- noop
+
+== track: locked lane
+-- command: Text direction | SetSubtitleDirection(tr_rl, ltr)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: TrackLocked(tr_rl)
+
+== track: not a subtitle lane
+-- command: Emotion styles on | SetEmotionStyles(tr_main, true)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: IncompatibleTrack(tr_main)
+
+== track: preset applies every value as one entry
+-- command: Apply caption preset | ApplySubtitlePreset(tr_r1, builtin.tiktokBold)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- after
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+unchanged: tr_main, tr_r2, tr_rl
+-- affected: 
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=y=0.62 size=56.0 spacing=2.0 lineHeight=1.1 karaoke=progressive dir=auto speakers=color/1 emotion=true preset=builtin.tiktokBold built-in r2
+  a [0,60) manual "Hello brave world"
+    span [6, 11) {bold=true}
+    word [0, 5) 0..600000
+    word [6, 11) 700000..1200000
+    word [12, 17) 1300000..1900000
+  b [70,100) manual "Second line"
+    span [0, 6) {italic=true}
+    word [0, 6) 0..400000
+    word [7, 11) 450000..900000
+    override {color=#FFFF0000}
+    speaker sp_anna
+  e [130,160) manual "Wave 👋 now"
+    mark [5, 6)
+    placement y=0.5
+    emotion joy 2
+  p [200,230) manual "Plain"
+  s [240,270) manual "Edge "
+  o [300,301) manual "Tiny cue"
+lane tr_r2 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  g1 [0,60) generated "Generated words here"
+    word [0, 9) 0..800000
+    word [10, 15) 900000..1400000
+    word [16, 20) 1500000..1900000
+lane tr_rl locked pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  l1 [0,30) manual "Locked"
+    span [0, 6) {bold=true}
+
+== track: malformed preset ref
+-- command: Apply caption preset | ApplySubtitlePreset(tr_r1, bad id!)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: InvalidValue(presetRef)
+
+== track: preset style out of range
+-- command: Apply caption preset | ApplySubtitlePreset(tr_r1, builtin.tiktokBold)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: InvalidValue(letterSpacing)
+
+== track: preset on a locked lane
+-- command: Apply caption preset | ApplySubtitlePreset(tr_rl, builtin.tiktokBold)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: TrackLocked(tr_rl)
+
+== track: track style line height out of range
+-- command: Caption style | SetSubtitleStyle(tr_r1)
+-- before
+tr_main video main
+  v [0,400) md_video src[0,13333334)
+tr_r1 subtitle
+  a [0,60) cue "Hello brave world"
+  b [70,100) cue "Second line"
+  e [130,160) cue "Wave 👋 now"
+  p [200,230) cue "Plain"
+  s [240,270) cue "Edge "
+  o [300,301) cue "Tiny cue"
+tr_r2 subtitle
+  g1 [0,60) cue "Generated words here"
+tr_rl subtitle locked
+  l1 [0,30) cue "Locked"
+-- rejected: InvalidValue(lineHeight)
