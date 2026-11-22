@@ -1,4 +1,7 @@
+import AVFoundation
+import AVKit
 import Flutter
+import MediaPlayer
 import UIKit
 
 @main
@@ -60,6 +63,177 @@ import UIKit
         channel.invokeMethod("onOpenMedia", arguments: pending)
       }
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DanaviewPlayerSystem") {
+      PlayerSystemBridge.shared.attach(messenger: registrar.messenger())
+      registrar.register(AirPlayRoutePickerFactory(), withId: "danaview/airplay_route_picker")
+    }
+  }
+}
+
+/// The player's link to the phone (`danaview/player_system`): the screen brightness for the
+/// left-side swipe, the playback audio session (sound with the silent switch on and, when the user
+/// turns it on, in the background) and the lock-screen / Control Center Now Playing card, whose
+/// buttons come back to Dart as `remoteCommand` calls.
+final class PlayerSystemBridge: NSObject {
+  static let shared = PlayerSystemBridge()
+
+  private var channel: FlutterMethodChannel?
+  private var commandTargets: [(MPRemoteCommand, Any)] = []
+
+  func attach(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "danaview/player_system", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      self?.handle(call, result: result)
+    }
+    self.channel = channel
+  }
+
+  private var screen: UIScreen {
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    return (scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.screen ?? UIScreen.main
+  }
+
+  private func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    let args = call.arguments as? [String: Any] ?? [:]
+    switch call.method {
+    case "getBrightness":
+      result(Double(screen.brightness))
+    case "setBrightness":
+      if let value = args["value"] as? Double {
+        screen.brightness = CGFloat(min(max(value, 0), 1))
+      }
+      result(nil)
+    case "activate":
+      activate()
+      result(nil)
+    case "deactivate":
+      deactivate()
+      result(nil)
+    case "setNowPlaying":
+      setNowPlaying(args)
+      result(nil)
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  private func activate() {
+    let session = AVAudioSession.sharedInstance()
+    do {
+      try session.setCategory(.playback, mode: .moviePlayback, options: [])
+      try session.setActive(true)
+    } catch {
+      // Playback still works on the previous category; the silent switch then mutes it.
+    }
+    registerCommands()
+  }
+
+  private func deactivate() {
+    unregisterCommands()
+    MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+    do {
+      try AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
+    } catch {
+      // Another part of the app (the editor) may still hold the session.
+    }
+  }
+
+  private func registerCommands() {
+    if !commandTargets.isEmpty { return }
+    let center = MPRemoteCommandCenter.shared()
+    func add(_ command: MPRemoteCommand, _ handler: @escaping (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus) {
+      command.isEnabled = true
+      commandTargets.append((command, command.addTarget(handler: handler)))
+    }
+    add(center.playCommand) { [weak self] _ in self?.send("play") ?? .commandFailed }
+    add(center.pauseCommand) { [weak self] _ in self?.send("pause") ?? .commandFailed }
+    add(center.togglePlayPauseCommand) { [weak self] _ in self?.send("toggle") ?? .commandFailed }
+    add(center.nextTrackCommand) { [weak self] _ in self?.send("next") ?? .commandFailed }
+    add(center.previousTrackCommand) { [weak self] _ in self?.send("previous") ?? .commandFailed }
+    add(center.changePlaybackPositionCommand) { [weak self] event in
+      guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+      return self?.send("seek", positionMs: Int(event.positionTime * 1000)) ?? .commandFailed
+    }
+    center.skipForwardCommand.preferredIntervals = [15]
+    center.skipBackwardCommand.preferredIntervals = [15]
+    add(center.skipForwardCommand) { [weak self] _ in self?.send("skip", positionMs: 15000) ?? .commandFailed }
+    add(center.skipBackwardCommand) { [weak self] _ in self?.send("skip", positionMs: -15000) ?? .commandFailed }
+  }
+
+  private func unregisterCommands() {
+    for (command, target) in commandTargets {
+      command.removeTarget(target)
+      command.isEnabled = false
+    }
+    commandTargets.removeAll()
+  }
+
+  private func send(_ command: String, positionMs: Int? = nil) -> MPRemoteCommandHandlerStatus {
+    guard let channel = channel else { return .commandFailed }
+    var args: [String: Any] = ["command": command]
+    if let positionMs = positionMs { args["positionMs"] = positionMs }
+    channel.invokeMethod("remoteCommand", arguments: args)
+    return .success
+  }
+
+  private func setNowPlaying(_ args: [String: Any]) {
+    let durationMs = (args["durationMs"] as? NSNumber)?.doubleValue ?? 0
+    let positionMs = (args["positionMs"] as? NSNumber)?.doubleValue ?? 0
+    let rate = (args["rate"] as? NSNumber)?.doubleValue ?? 0
+    let hasNext = args["hasNext"] as? Bool ?? false
+    let hasPrevious = args["hasPrevious"] as? Bool ?? false
+    let center = MPRemoteCommandCenter.shared()
+    // A queue shows next/previous; a single video shows 15-second skips instead.
+    center.nextTrackCommand.isEnabled = hasNext
+    center.previousTrackCommand.isEnabled = hasPrevious
+    center.skipForwardCommand.isEnabled = !hasNext
+    center.skipBackwardCommand.isEnabled = !hasPrevious
+    var info: [String: Any] = [
+      MPMediaItemPropertyTitle: args["title"] as? String ?? "",
+      MPMediaItemPropertyPlaybackDuration: durationMs / 1000,
+      MPNowPlayingInfoPropertyElapsedPlaybackTime: positionMs / 1000,
+      MPNowPlayingInfoPropertyPlaybackRate: rate,
+      MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.video.rawValue,
+    ]
+    if rate > 0 { info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = rate }
+    MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    MPNowPlayingInfoCenter.default().playbackState = rate > 0 ? .playing : .paused
+  }
+}
+
+/// The system AirPlay button (AVRoutePickerView) for the player's top bar.
+final class AirPlayRoutePickerFactory: NSObject, FlutterPlatformViewFactory {
+  func create(withFrame frame: CGRect, viewIdentifier viewId: Int64, arguments args: Any?) -> FlutterPlatformView {
+    AirPlayRoutePickerView(frame: frame, arguments: args as? [String: Any] ?? [:])
+  }
+
+  func createArgsCodec() -> FlutterMessageCodec & NSObjectProtocol {
+    FlutterStandardMessageCodec.sharedInstance()
+  }
+}
+
+final class AirPlayRoutePickerView: NSObject, FlutterPlatformView {
+  private let picker: AVRoutePickerView
+
+  init(frame: CGRect, arguments: [String: Any]) {
+    picker = AVRoutePickerView(frame: frame)
+    super.init()
+    picker.backgroundColor = .clear
+    picker.prioritizesVideoDevices = true
+    picker.tintColor = AirPlayRoutePickerView.color(arguments["tint"]) ?? .white
+    picker.activeTintColor = AirPlayRoutePickerView.color(arguments["activeTint"]) ?? .systemRed
+  }
+
+  func view() -> UIView { picker }
+
+  private static func color(_ value: Any?) -> UIColor? {
+    guard let argb = (value as? NSNumber)?.uint32Value else { return nil }
+    return UIColor(
+      red: CGFloat((argb >> 16) & 0xFF) / 255,
+      green: CGFloat((argb >> 8) & 0xFF) / 255,
+      blue: CGFloat(argb & 0xFF) / 255,
+      alpha: CGFloat((argb >> 24) & 0xFF) / 255
+    )
   }
 }
 

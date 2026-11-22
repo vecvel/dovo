@@ -8,7 +8,8 @@
 // from the file itself (read-only, capped at [photoViewerFullResolutionCap] px so a 48 MP photo
 // never decodes at full size) for formats the engine decodes; a decode failure leaves the large
 // thumbnail in place. The page reports whether it is zoomed so the viewer stops page swipes while
-// the user pans a zoomed photo.
+// the user pans a zoomed photo. [PhotoZoomView.quarterTurns] turns the photo on screen only (the
+// viewer's Rotate button); the file is never changed.
 
 import 'dart:io' show File;
 import 'dart:math' as math;
@@ -39,7 +40,11 @@ class PhotoZoomView extends StatefulWidget {
     this.onZoomChanged,
     this.onTap,
     this.fullResolution = true,
+    this.quarterTurns = 0,
   });
+
+  /// Clockwise quarter turns the photo is shown with (view only).
+  final int quarterTurns;
 
   /// The photo.
   final PhotoViewerEntry entry;
@@ -147,6 +152,10 @@ class PhotoZoomViewState extends State<PhotoZoomView> with SingleTickerProviderS
     if (oldWidget.entry.id != widget.entry.id) {
       _transform.value = Matrix4.identity();
       _wantFull = false;
+    } else if (oldWidget.quarterTurns != widget.quarterTurns) {
+      // A turned photo starts again from fit.
+      _animation.stop();
+      _transform.value = Matrix4.identity();
     }
   }
 
@@ -205,10 +214,14 @@ class PhotoZoomViewState extends State<PhotoZoomView> with SingleTickerProviderS
           child: SizedBox(
             width: constraints.maxWidth,
             height: constraints.maxHeight,
-            child: Stack(fit: StackFit.expand, children: [
-              base,
-              if (fullLayer != null) fullLayer,
-            ]),
+            child: RotatedBox(
+              key: const ValueKey('photo-viewer-rotation'),
+              quarterTurns: widget.quarterTurns,
+              child: Stack(fit: StackFit.expand, children: [
+                base,
+                if (fullLayer != null) fullLayer,
+              ]),
+            ),
           ),
         ),
       );

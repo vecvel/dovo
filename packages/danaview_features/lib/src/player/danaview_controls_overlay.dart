@@ -10,6 +10,11 @@ import '../controllers/player_controller.dart';
 import '../controllers/providers.dart';
 import '../library/import/import_providers.dart' show importServiceProvider;
 import 'danaview_player_actions.dart';
+import 'player_airplay_button.dart';
+import 'player_gesture_surface.dart';
+import 'player_options.dart';
+import 'player_system_port.dart';
+import 'player_view_transform.dart';
 
 enum TimeDisplayMode {
   currentAndTotal,
@@ -80,6 +85,8 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
   Timer? _lockHideTimer;
 
   Offset? _doubleTapPosition;
+  final ValueNotifier<PlayerHud?> _hud = ValueNotifier<PlayerHud?>(null);
+  Timer? _noticeTimer;
   _SeekSide _seekSide = _SeekSide.forward;
   bool _seekActive = false;
   int _seekTotal = 0;
@@ -122,6 +129,8 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
     _hideTimer?.cancel();
     _lockHideTimer?.cancel();
     _seekStreakTimer?.cancel();
+    _noticeTimer?.cancel();
+    _hud.dispose();
     super.dispose();
   }
 
@@ -216,6 +225,22 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
 
   void _toggleOrientation() => PlayerOrientation.toggle(MediaQuery.orientationOf(context));
 
+  /// A short notice in the HUD capsule ("Rotated 90°").
+  void _notice(IconData icon, String label) {
+    _noticeTimer?.cancel();
+    _hud.value = NoticeHud(icon, label);
+    _noticeTimer = Timer(const Duration(milliseconds: 1200), () {
+      if (mounted && _hud.value is NoticeHud) _hud.value = null;
+    });
+  }
+
+  /// Turns the picture a quarter clockwise on screen; the file is not changed.
+  void _rotateView() {
+    ref.read(playerViewProvider.notifier).rotateClockwise();
+    final turns = ref.read(playerViewProvider).quarterTurns;
+    _notice(Icons.rotate_90_degrees_cw_rounded, turns == 0 ? 'Rotation off' : 'Rotated ${turns * 90}°');
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen<bool>(playerControllerProvider.select((s) => s.isPlaying), (_, playing) {
@@ -244,13 +269,15 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
       child: Stack(
         children: [
           Positioned.fill(
-            child: LayoutBuilder(
-              builder: (context, constraints) => GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTapUp: (details) => _onBackgroundTap(details.localPosition, constraints.maxWidth),
-                onDoubleTapDown: (details) => _doubleTapPosition = details.localPosition,
-                onDoubleTap: () => _onBackgroundDoubleTap(constraints.maxWidth),
-              ),
+            child: PlayerGestureSurface(
+              key: const ValueKey('player-gesture-surface'),
+              hud: _hud,
+              onTapUp: _onBackgroundTap,
+              onDoubleTapDown: (position) => _doubleTapPosition = position,
+              onDoubleTap: _onBackgroundDoubleTap,
+              onGestureStart: () {
+                if (_isVisible) _hide();
+              },
             ),
           ),
           Positioned.fill(
@@ -293,6 +320,7 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
               ),
             ),
           ),
+          Positioned.fill(child: PlayerHudLayer(hud: _hud)),
         ],
       ),
     );
@@ -341,6 +369,27 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
   }
 
   Widget _buildCenterPlay(PlayerState state, PlayerController playerCtrl) {
+    final ended = state.isEnded;
+    final play = _buildPlayDisc(state, playerCtrl);
+    // Paused mid-video: step one frame back or forward on either side of Play.
+    if (ended || state.duration <= Duration.zero) return play;
+    Widget step(int direction) => DanaviewIconButton(
+          key: ValueKey(direction < 0 ? 'player-frame-back' : 'player-frame-forward'),
+          icon: direction < 0 ? Icons.navigate_before_rounded : Icons.navigate_next_rounded,
+          variant: DanaviewIconButtonVariant.filled,
+          size: DanaviewSpacing.minTapTarget,
+          iconSize: 26,
+          tooltip: direction < 0 ? 'Previous frame (,)' : 'Next frame (.)',
+          semanticLabel: direction < 0 ? 'Previous frame' : 'Next frame',
+          onPressed: () => playerCtrl.frameStep(direction),
+        );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [step(-1), const SizedBox(width: 28), play, const SizedBox(width: 28), step(1)],
+    );
+  }
+
+  Widget _buildPlayDisc(PlayerState state, PlayerController playerCtrl) {
     final ended = state.isEnded;
     return DecoratedBox(
       decoration: const BoxDecoration(shape: BoxShape.circle, boxShadow: DanaviewShadows.subtle),
@@ -399,6 +448,7 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
                 semanticLabel: 'Edit this video',
                 onPressed: widget.onEditVideo,
               ),
+            if (ref.watch(playerAirPlayAvailableProvider)) const PlayerAirPlayButton(),
             DanaviewIconButton(
               icon: Icons.lock_open_rounded,
               iconSize: 20,
@@ -480,7 +530,9 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
     // HOM-21: "Save to Danaview folder" lives in the More sheet, so the sheet is reachable at every
     // width while it is offered (DANAVIEW_FILES_HOME, a local file playing; D-S3W-2).
     final canSave = ref.watch(importServiceProvider) != null && saveableCurrentMedia(ref) != null;
-    final showMore = compact || everything > width || canSave;
+    // Touch layouts always offer the Playback sheet: rotate, loop, sleep timer and the frame tools
+    // live only there.
+    final showMore = touch || compact || everything > width || canSave;
 
     final shown = <_BarItem>{};
     if (showMore) {
@@ -627,6 +679,12 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
             selected: track.id == selectedId,
             onTap: () => playerCtrl.setSubtitleTrack(track.id),
           ),
+        const DanaviewMenuDivider(),
+        DanaviewMenuItem(
+          label: 'Load subtitle file…',
+          icon: Icons.upload_file_rounded,
+          onTap: () => unawaited(loadExternalSubtitle(context, ref)),
+        ),
       ],
     );
   }
@@ -665,6 +723,11 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
           final tracks = state.tracks;
           final hasPrevious = queue.hasPrevious || state.position.inSeconds > 5;
           final count = queue.items.length;
+          final loopMode = playerLoopModeOf(state, queue);
+          final sleep = ref.watch(playerSleepTimerProvider);
+          final view = ref.watch(playerViewProvider);
+          final frameDestination = playerFrameDestination(ref);
+          final supportsBackground = ref.watch(playerSystemPortProvider).supportsBackgroundAudio;
 
           void closeThen(VoidCallback action) {
             Navigator.of(sheetContext).pop();
@@ -720,6 +783,14 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
                 ],
                 onChanged: playerCtrl.setSubtitleTrack,
               ),
+              const SizedBox(height: 8),
+              DanaviewButton.secondary(
+                key: const ValueKey('player-sheet-load-subtitles'),
+                label: 'Load subtitle file…',
+                icon: Icons.upload_file_rounded,
+                expand: true,
+                onPressed: () => closeThen(() => unawaited(loadExternalSubtitle(overlayContext, this.ref))),
+              ),
               if (tracks.audioTracks.isNotEmpty) ...[
                 const _SheetLabel('Audio track'),
                 DanaviewDropdown<String>(
@@ -734,9 +805,78 @@ class _DanaviewControlsOverlayState extends ConsumerState<DanaviewControlsOverla
                   onChanged: playerCtrl.setAudioTrack,
                 ),
               ],
+              const _SheetLabel('Loop'),
+              DanaviewSegmentedControl<PlayerLoopMode>(
+                key: const ValueKey('player-sheet-loop'),
+                value: loopMode,
+                options: const [
+                  DanaviewOption(value: PlayerLoopMode.off, label: 'Off'),
+                  DanaviewOption(value: PlayerLoopMode.one, label: 'This video'),
+                  DanaviewOption(value: PlayerLoopMode.ab, label: 'A–B'),
+                ],
+                onChanged: (mode) => unawaited(setPlayerLoopMode(ref, mode)),
+              ),
+              if (state.abLoop case final loop?) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'A ${formatPlaybackDuration(loop.a)} · B ${loop.b == null ? '–' : formatPlaybackDuration(loop.b!)}',
+                  key: const ValueKey('player-sheet-ab-status'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: DanaviewTextStyles.body.copyWith(color: DanaviewColors.textSecondary),
+                ),
+                const SizedBox(height: 8),
+                DanaviewButton.secondary(
+                  key: const ValueKey('player-sheet-set-b'),
+                  label: loop.b == null ? 'Set B here' : 'Move B here',
+                  expand: true,
+                  onPressed: () => unawaited(setPlayerLoopB(ref)),
+                ),
+              ],
+              const _SheetLabel('Sleep timer'),
+              DanaviewSegmentedControl<int>(
+                key: const ValueKey('player-sheet-sleep'),
+                value: sleep.choice,
+                options: [for (final c in sleepTimerChoices) DanaviewOption(value: c, label: sleepTimerChoiceLabel(c))],
+                onChanged: ref.read(playerSleepTimerProvider.notifier).choose,
+              ),
+              if (sleepTimerStatus(sleep, DateTime.now()) case final status?) ...[
+                const SizedBox(height: 8),
+                Text(
+                  status,
+                  key: const ValueKey('player-sheet-sleep-status'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: DanaviewTextStyles.body.copyWith(color: DanaviewColors.textSecondary),
+                ),
+              ],
               const SizedBox(height: 16),
               Container(height: DanaviewBorders.width, color: DanaviewColors.hairline),
               const SizedBox(height: 8),
+              DanaviewListTile(
+                key: const ValueKey('player-sheet-rotate'),
+                leading: const DanaviewIconTile(Icons.rotate_90_degrees_cw_rounded),
+                title: 'Rotate view',
+                subtitle: view.isRotated ? 'Turned ${view.quarterTurns * 90}° · the file is unchanged' : 'Turn the picture 90°',
+                onTap: () => closeThen(_rotateView),
+              ),
+              if (frameDestination != null)
+                DanaviewListTile(
+                  key: const ValueKey('player-sheet-save-frame'),
+                  leading: const DanaviewIconTile(Icons.add_photo_alternate_outlined),
+                  title: 'Save frame as photo',
+                  subtitle: frameDestination == FrameDestination.library ? 'To your Danaview folders' : 'To Photos',
+                  onTap: () => closeThen(() => unawaited(savePlayerFrame(overlayContext, this.ref))),
+                ),
+              if (supportsBackground)
+                DanaviewSwitchRow(
+                  key: const ValueKey('player-sheet-background-audio'),
+                  leading: const DanaviewIconTile(Icons.headphones_rounded),
+                  title: 'Play in background',
+                  subtitle: 'Keep the sound going outside Danaview',
+                  value: ref.watch(playerBackgroundAudioProvider),
+                  onChanged: (on) => unawaited(ref.read(playerBackgroundAudioProvider.notifier).set(on)),
+                ),
               if (widget.onEditVideo case final onEdit?)
                 DanaviewListTile(
                   key: const ValueKey('player-sheet-edit-video'),
