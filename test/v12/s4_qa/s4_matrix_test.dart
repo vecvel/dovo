@@ -354,7 +354,7 @@ final class _App {
     await waitFor(f);
     if (f.evaluate().isEmpty && menu != null) {
       await tapBar(tooltip: 'View options');
-      await tapText(menu);
+      await tapMenu(menu);
       return;
     }
     if (f.hitTestable().evaluate().isNotEmpty) {
@@ -370,6 +370,10 @@ final class _App {
   }
 
   Future<void> tapText(String text) => tapFinder(find.text(text).hitTestable().last);
+
+  /// Taps the open menu's item [label], scrolling a long menu to it first (a short screen with the
+  /// top bar's actions moved into View options, FIX-S4Q-1).
+  Future<void> tapMenu(String label) => tapFinder(find.text(label).last);
 
   Future<void> reveal(Finder target) async {
     if (target.hitTestable().evaluate().isNotEmpty) return;
@@ -536,7 +540,7 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
 
   // Merge with….
   await app.tapBar(tooltip: 'View options');
-  await app.tapText('Merge with…');
+  await app.tapMenu('Merge with…');
   await app.settle(frames: 12);
   expect(find.byKey(const ValueKey('pdf-merge-picker-list')), findsOneWidget);
   await check('merge picker');
@@ -552,7 +556,7 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
   // Compress….
   Future<void> openCompress() async {
     await app.tapBar(tooltip: 'View options');
-    await app.tapText('Compress…');
+    await app.tapMenu('Compress…');
     await app.settle(frames: 12);
   }
 

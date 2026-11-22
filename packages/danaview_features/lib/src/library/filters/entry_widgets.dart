@@ -193,10 +193,11 @@ String _selectedLabel(String label, _EntrySelection selection) => selection.orde
     ? label
     : '$label, selected ${selection.order}';
 
-/// The pick mark shown instead of the menu while selecting (44 pt wide, as the menu button).
+/// The pick mark shown instead of the menu while selecting (no larger than the menu button, so
+/// the row and the card keep their size).
 Widget _selectionMark(_EntrySelection selection) => SizedBox(
-      width: 44,
-      height: 44,
+      width: 40,
+      height: 40,
       child: Center(child: SelectionCheckMark(order: selection.order)),
     );
 

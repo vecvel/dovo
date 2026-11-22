@@ -1,11 +1,22 @@
 // OWNER: CORE-29
+// EXTENDED: AIS-14 (the cue layout `variant` of a request, part of its key; AI_STUDIO_PLAN D-68)
 //
 // Export sprite pre-pass contract (ARCH §10.3, §14.1 step 4). CORE-31 `collectSpriteRequests`
 // produces requests; API-04 `SpritePrepass` rasterizes missing `.vsprite` files and returns the
 // manifest that `compileExport` (CORE-33) turns into sprite assets.
+//
+// A karaoke cue has two requests with the same [SpriteRequest.itemId]: the base layout
+// ([CueLayoutVariant.base], sprite `<cueId>#c`) and the karaoke highlight
+// ([CueLayoutVariant.karaokeHighlight], sprite `<cueId>#k`, `reveal: true`). The highlight has the
+// base's metrics and raster scale; the pre-pass rasterizes the pair with their union raster extent
+// so the two align pixel for pixel (AIS-13).
 
 import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
+
+import '../eval/text_layout_spec.dart' show CueLayoutVariant;
+
+export '../eval/text_layout_spec.dart' show CueLayoutVariant;
 
 /// What a sprite renders.
 enum SpriteSource {
@@ -30,10 +41,11 @@ final class SpriteRequest {
     required this.canvasHeight,
     required this.fontsVersion,
     this.reveal = false,
+    this.variant = CueLayoutVariant.base,
   }) : layoutSpec = Map.unmodifiable(layoutSpec);
 
-  /// Content key: `sha1(TextLayoutSpec JSON, scale, canvas, fontsVersion)` (file name of the
-  /// cached `.vsprite`).
+  /// Content key: `sha1(TextLayoutSpec JSON, scale, canvas, fontsVersion, reveal, variant)` (file
+  /// name of the cached `.vsprite`).
   final String key;
 
   /// Item or cue id.
@@ -58,8 +70,12 @@ final class SpriteRequest {
   /// Version of the bundled content fonts (part of the key).
   final int fontsVersion;
 
-  /// Whether a glyph-order map is needed (typewriter).
+  /// Whether a glyph-order map is needed (typewriter, karaoke highlight).
   final bool reveal;
+
+  /// Which layout of the cue this is: the base sprite or the karaoke highlight (D-68). Text items
+  /// are always [CueLayoutVariant.base].
+  final CueLayoutVariant variant;
 
   @override
   bool operator ==(Object other) =>
@@ -72,10 +88,11 @@ final class SpriteRequest {
       other.canvasWidth == canvasWidth &&
       other.canvasHeight == canvasHeight &&
       other.fontsVersion == fontsVersion &&
-      other.reveal == reveal;
+      other.reveal == reveal &&
+      other.variant == variant;
 
   @override
-  int get hashCode => Object.hash(key, itemId, source, scale, canvasWidth, canvasHeight, fontsVersion, reveal);
+  int get hashCode => Object.hash(key, itemId, source, scale, canvasWidth, canvasHeight, fontsVersion, reveal, variant);
 }
 
 /// A rasterized sprite file.

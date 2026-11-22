@@ -1,4 +1,7 @@
 // OWNER: S4-Q
+// EXTENDED: S4-FIX (the viewer's tools are reached in the top bar or, where it has no room, in View
+// options (FIX-S4Q-1); the selection bar's Merge into PDF starts from a PDF row and adds the photos
+// (FIX-S4Q-2))
 //
 // Slice S4 E2E (BUILD_PLAN v1.2 §1A, S4-Q; the S4 share of HOM-32 and of QA-101 scenario 1) on the
 // iOS Simulator (iPhone and iPad), with the real app router and the real S2 + S3 + S4 wiring
@@ -16,7 +19,8 @@
 //   3. Replace: only for a Danaview folder file (same entry, new bytes); a file from outside the
 //      library is never offered Replace and its result goes to Imported;
 //   4. Merge with… (viewer menu) a PDF, the partner and a photo; Cancel during a merge;
-//   5. the multi-select bar's Merge into PDF (two photos, then Add files adds a PDF);
+//   5. the multi-select bar's Merge into PDF across tabs and types (a long press on the form's
+//      Documents row, then two photos from the Photos tab);
 //   6. Compress… every preset on the scan (sizes and times), the report and the 200-page file;
 //      "not smaller" on a tiny text PDF (no file); Cancel (no file);
 //   7. Annotate: highlight, underline and strike-through of real text (line rects of real search
@@ -381,6 +385,13 @@ Future<void> _tab(WidgetTester tester, HomeTab tab) async {
   await tester.pump(const Duration(milliseconds: 300));
 }
 
+/// The viewer's tools: (top-bar key, View options label).
+const List<(String, String)> _viewerTools = [
+  ('pdf-viewer-organise', 'Organise pages'),
+  ('pdf-viewer-annotate', 'Annotate'),
+  ('pdf-viewer-sign', 'Sign…'),
+];
+
 Future<void> _tapKey(WidgetTester tester, String key, {String? what}) async {
   await E2eApp.pumpUntil(tester, () => _key(key).evaluate().isNotEmpty, what: what ?? key);
   if (_key(key).hitTestable().evaluate().isEmpty) {
@@ -722,6 +733,14 @@ void main() {
       await _tapText(tester, label);
     }
 
+    /// A viewer tool: its top-bar button, or its View options item where the bar has no room
+    /// (FIX-S4Q-1).
+    Future<void> viewerTool(String key) async {
+      await E2eApp.pumpUntil(tester, () => find.tooltip('View options').evaluate().isNotEmpty, what: 'the viewer top bar');
+      if (_key(key).evaluate().isNotEmpty) return _tapKey(tester, key);
+      await viewerMenu(_viewerTools.firstWhere((t) => t.$1 == key).$2);
+    }
+
     Future<void> chooseSave(String key) async {
       await E2eApp.pumpUntil(tester, () => _key('pdf-save-new').evaluate().isNotEmpty, what: 'the save choice');
       await E2eApp.screenshot(tester, 's4-save-choice');
@@ -732,11 +751,22 @@ void main() {
 
     // ---- 2. Organise pages ----
     await openPdf(lib[_report]!);
-    expect(_key('pdf-viewer-organise'), findsOneWidget);
-    expect(_key('pdf-viewer-annotate'), findsOneWidget);
-    expect(_key('pdf-viewer-sign'), findsOneWidget);
+    // Each tool is in the top bar or, where the bar has no room (FIX-S4Q-1), in View options.
+    final inMenu = [
+      for (final (key, label) in _viewerTools)
+        if (_key(key).evaluate().isEmpty) label,
+    ];
     await E2eApp.screenshot(tester, 's4-02-viewer');
-    await _tapKey(tester, 'pdf-viewer-organise');
+    if (inMenu.isNotEmpty) {
+      await _tapTooltip(tester, 'View options');
+      for (final label in inMenu) {
+        expect(find.text(label), findsOneWidget, reason: '$label in View options');
+      }
+      // The menu's barrier closes it on any touch outside.
+      await tester.tapAt(const Offset(2, 2));
+      await _settle(tester);
+    }
+    await viewerTool('pdf-viewer-organise');
     await E2eApp.pumpUntil(tester, () => _key('pdf-organiser-page-5').evaluate().isNotEmpty, what: 'the organiser grid');
     await _settle(tester, 1000);
     await E2eApp.screenshot(tester, 's4-03-organiser');
@@ -806,7 +836,7 @@ void main() {
     await _settle(tester, 800);
 
     // Extract and split from the organiser again (on the viewer of the original).
-    await _tapKey(tester, 'pdf-viewer-organise');
+    await viewerTool('pdf-viewer-organise');
     await E2eApp.pumpUntil(tester, () => _key('pdf-organiser-page-5').evaluate().isNotEmpty, what: 'the organiser grid');
     await _tapKey(tester, 'pdf-organiser-page-1');
     await _tapKey(tester, 'pdf-organiser-page-2');
@@ -856,7 +886,7 @@ void main() {
 
     // Cancel during a 200-page organise leaves no file.
     await openPdf(lib[_long]!);
-    await _tapKey(tester, 'pdf-viewer-organise');
+    await viewerTool('pdf-viewer-organise');
     await E2eApp.pumpUntil(tester, () => _key('pdf-organiser-page-0').evaluate().isNotEmpty, what: 'the 200-page organiser');
     await _tapKey(tester, 'pdf-organiser-select-all');
     await _tapKey(tester, 'pdf-organiser-rotate');
@@ -905,7 +935,7 @@ void main() {
     final partnerPath = _pathOf(store, partner);
     final partnerBefore = File(partnerPath).readAsBytesSync();
     await openPdf(partner);
-    await _tapKey(tester, 'pdf-viewer-organise');
+    await viewerTool('pdf-viewer-organise');
     await E2eApp.pumpUntil(tester, () => _key('pdf-organiser-page-2').evaluate().isNotEmpty, what: 'the organiser');
     await _tapKey(tester, 'pdf-organiser-page-0');
     await _tapKey(tester, 'pdf-organiser-rotate');
@@ -933,7 +963,7 @@ void main() {
     final outside = ViewerFile(path: hostFiles[_partner]!.path, displayName: _partner, kind: FileKind.document, docKind: DocumentKind.pdf);
     unawaited(openDocumentViewer(appNavigatorKey.currentContext!, c.read, outside));
     await E2eApp.pumpUntil(tester, () => find.textContaining('Page 1 of').evaluate().isNotEmpty, what: 'the outside PDF', timeout: const Duration(seconds: 30));
-    await _tapKey(tester, 'pdf-viewer-organise');
+    await viewerTool('pdf-viewer-organise');
     await E2eApp.pumpUntil(tester, () => _key('pdf-organiser-page-2').evaluate().isNotEmpty, what: 'the organiser');
     await _tapKey(tester, 'pdf-organiser-page-2');
     await _tapKey(tester, 'pdf-organiser-delete');
@@ -1040,7 +1070,8 @@ void main() {
     await _settle(tester, 600);
 
     // ---- 5. Multi-select Merge into PDF ----
-    // Documents rows have no selection; try it and report.
+    // Across tabs and types (FIX-S4Q-2): a long press on the form's Documents row starts the
+    // selection, the two photos join it from the Photos tab (a tap toggles while selecting).
     await _tab(tester, HomeTab.documents);
     await _reveal(tester, _entryRow(lib[_form]!.id), what: 'the form row');
     await _longPress(tester, _entryRow(lib[_form]!.id), what: 'long-press a PDF row');
@@ -1048,13 +1079,15 @@ void main() {
     final pdfSelectable = _key('home-selection-bar').evaluate().isNotEmpty;
     if (!pdfSelectable) {
       if (find.byType(DocumentViewer).evaluate().isNotEmpty) await viewerBack();
-      finding('Multi-select Merge into PDF: no list lets a PDF be selected (a long-press on a Documents / All row does not start a '
-          'selection; only Photos cells do), so the selection bar can only merge photos');
-    } else {
-      tester.state<NavigatorState>(find.byType(Navigator).last).maybePop();
+      finding('Multi-select Merge into PDF: a long-press on a Documents row does not start a selection (FIX-S4Q-2)');
     }
     await _tab(tester, HomeTab.photos);
-    await _longPress(tester, find.byKey(ValueKey<String>(lib[_photo]!.id.value)), what: 'photo cell');
+    final firstPhoto = find.byKey(ValueKey<String>(lib[_photo]!.id.value));
+    if (pdfSelectable) {
+      await E2eApp.tap(tester, firstPhoto.hitTestable().first, what: 'photo cell');
+    } else {
+      await _longPress(tester, firstPhoto, what: 'photo cell');
+    }
     await E2eApp.waitKey(tester, 'home-selection-bar');
     await E2eApp.tap(tester, find.byKey(ValueKey<String>(lib[_sigPhoto]!.id.value)).hitTestable().first, what: 'second photo');
     await _settle(tester);
@@ -1062,20 +1095,23 @@ void main() {
     expect(_key('selection-action-file-merge-pdf'), findsOneWidget, reason: 'Merge into PDF in the selection bar (S4-W fix)');
     await _tapKey(tester, 'selection-action-file-merge-pdf');
     await E2eApp.pumpUntil(tester, () => _key('pdf-merge-go').hitTestable().evaluate().isNotEmpty, what: 'the merge screen');
-    await _tapKey(tester, 'pdf-merge-add');
-    await E2eApp.pumpUntil(tester, () => _key('pdf-merge-picker-list').evaluate().isNotEmpty, what: 'the picker');
-    await pick(lib[_form]!.displayName);
-    await E2eApp.hideKeyboard(tester);
-    await _tapKey(tester, 'pdf-merge-picker-add');
+    if (!pdfSelectable) {
+      // Without a PDF in the selection, the form comes in through Add files.
+      await _tapKey(tester, 'pdf-merge-add');
+      await E2eApp.pumpUntil(tester, () => _key('pdf-merge-picker-list').evaluate().isNotEmpty, what: 'the picker');
+      await pick(lib[_form]!.displayName);
+      await E2eApp.hideKeyboard(tester);
+      await _tapKey(tester, 'pdf-merge-picker-add');
+    }
     before = _ids(store);
-    final multi = await timed('merge 2 photos + a PDF (selection bar)', () async {
+    final multi = await timed('merge a PDF + 2 photos (selection bar)', () async {
       await _tapKey(tester, 'pdf-merge-go');
       return (await _awaitNew(tester, store, before, what: 'the merged photos')).single;
     });
     final multiOut = await _inspect(_pathOf(store, multi));
     expect(multiOut.pages, 2 + 2);
     expect(multiOut.hasTokens(_tokens[_form]!), isTrue);
-    _say('selection bar Merge into PDF: ${multi.displayName}, ${multiOut.pages} pages (2 photos + the form), text kept');
+    _say('selection bar Merge into PDF: ${multi.displayName}, ${multiOut.pages} pages (the form + 2 photos), text kept');
     _keep('merge_photos', _pathOf(store, multi), {'pages': 4, 'tokens': _tokens[_form]});
     await _settle(tester, 800);
 
@@ -1200,7 +1236,7 @@ void main() {
     final body = await view.search('application');
     _say('annotate: real search hits for line rects: ${[for (final h in hits) 'p${h.pageIndex} ${h.bounds.width.toStringAsFixed(0)}x${h.bounds.height.toStringAsFixed(0)}']}');
     await view.clearSearch();
-    await _tapKey(tester, 'pdf-viewer-annotate');
+    await viewerTool('pdf-viewer-annotate');
     await E2eApp.pumpUntil(tester, () => _key('pdf-annotate-toolbar').evaluate().isNotEmpty, what: 'the annotate toolbar');
     await E2eApp.screenshot(tester, 's4-18-annotate');
     final vid = view.viewId;
@@ -1288,7 +1324,7 @@ void main() {
     _keep('annotate', _pathOf(store, annotated), {'pages': 2, 'tokens': _tokens[_form], 'annots': ['Highlight', 'Underline', 'StrikeOut', 'Ink', 'FreeText', 'Widget']});
     await _settle(tester, 800);
     // Discard: a mark, Back, Discard, no file.
-    await _tapKey(tester, 'pdf-viewer-annotate');
+    await viewerTool('pdf-viewer-annotate');
     await _tapKey(tester, 'pdf-annotate-tool-pen');
     world.annotate.emit(PdfInkStrokeEvent(vid, 0, const [Offset(50, 50), Offset(150, 80), Offset(250, 60)]));
     await _settle(tester, 400);
@@ -1304,7 +1340,7 @@ void main() {
     // ---- 8. Sign ----
     await openPdf(lib[_report]!);
     final sview = world.view;
-    await _tapKey(tester, 'pdf-viewer-sign');
+    await viewerTool('pdf-viewer-sign');
     await E2eApp.pumpUntil(tester, () => _key('signature-pad').evaluate().isNotEmpty, what: 'New signature (none saved yet)');
     await E2eApp.screenshot(tester, 's4-21-new-signature');
     // Draw.
@@ -1399,7 +1435,7 @@ void main() {
     // ---- 9. Password PDF: encrypted in, encrypted out ----
     await openPdf(lib[_locked]!, password: _password);
     await E2eApp.screenshot(tester, 's4-25-locked-unlocked');
-    await _tapKey(tester, 'pdf-viewer-organise');
+    await viewerTool('pdf-viewer-organise');
     await E2eApp.pumpUntil(tester, () => _key('pdf-organiser-page-2').evaluate().isNotEmpty, what: 'the organiser (unlocked)');
     await _tapKey(tester, 'pdf-organiser-page-2');
     await _tapKey(tester, 'pdf-organiser-delete');

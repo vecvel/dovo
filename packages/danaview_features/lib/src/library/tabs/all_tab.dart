@@ -8,6 +8,8 @@
 // changes. Rows are read a page at a time from HOM-17's paged queries, so a 50,000-entry library
 // builds only what is on screen. The tab re-reads after every library write. Without a store it
 // shows the neutral empty pane.
+// EXTENDED: S4-FIX (FIX-S4Q-2: the cards take part in the Home selection through
+// LibraryEntrySelectionRegion when the app passes `actions.mediaOf`.)
 
 import 'package:danaview_library/danaview_library.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
@@ -167,6 +169,7 @@ class _AllTabState extends ConsumerState<AllTab> {
       onMove: actions?.onMove,
       onDelete: actions?.onDelete,
       onMore: actions?.onMore,
+      mediaOf: actions?.mediaOf,
     );
     final chips = Semantics(
       container: true,
@@ -200,28 +203,32 @@ class _AllTabState extends ConsumerState<AllTab> {
         final padding = insets.copyWith(top: homeTabTopInset, bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl);
         final width = constraints.maxWidth - padding.horizontal;
         final columns = homeAdaptiveColumns(width);
-        return CustomScrollView(
-          key: const PageStorageKey('library-all-tab'),
-          slivers: [
-            SliverPadding(
-              padding: padding.copyWith(bottom: DanaviewSpacing.md),
-              sliver: SliverToBoxAdapter(child: chips),
-            ),
-            SliverPadding(
-              padding: padding.copyWith(top: 0),
-              sliver: entries.isEmpty
-                  ? SliverToBoxAdapter(
-                      child: _type == LibraryAllType.all
-                          ? const LibraryFilterEmpty(filter: LibraryFilter.all)
-                          : const DanaviewInlineEmpty(
-                              icon: DanaviewIcons.filterOff,
-                              title: 'Nothing of this type',
-                              message: 'Pick another type to see more of your library.',
-                            ),
-                    )
-                  : _grid(entries, columns, homeCardCellWidth(width, columns), cardActions),
-            ),
-          ],
+        return LibraryEntrySelectionRegion(
+          entries: entries,
+          mediaOf: cardActions.mediaOf,
+          child: CustomScrollView(
+            key: const PageStorageKey('library-all-tab'),
+            slivers: [
+              SliverPadding(
+                padding: padding.copyWith(bottom: DanaviewSpacing.md),
+                sliver: SliverToBoxAdapter(child: chips),
+              ),
+              SliverPadding(
+                padding: padding.copyWith(top: 0),
+                sliver: entries.isEmpty
+                    ? SliverToBoxAdapter(
+                        child: _type == LibraryAllType.all
+                            ? const LibraryFilterEmpty(filter: LibraryFilter.all)
+                            : const DanaviewInlineEmpty(
+                                icon: DanaviewIcons.filterOff,
+                                title: 'Nothing of this type',
+                                message: 'Pick another type to see more of your library.',
+                              ),
+                      )
+                    : _grid(entries, columns, homeCardCellWidth(width, columns), cardActions),
+              ),
+            ],
+          ),
         );
       },
     );
@@ -229,7 +236,7 @@ class _AllTabState extends ConsumerState<AllTab> {
 
   static Widget _card(LibraryEntryPages entries, int index, LibraryEntryActions actions) {
     final entry = index < 0 ? null : entries.at(index);
-    return entry == null ? const SizedBox.shrink() : LibraryEntryCard(entry: entry, actions: actions);
+    return entry == null ? const SizedBox.shrink() : libraryEntrySlot(index, LibraryEntryCard(entry: entry, actions: actions));
   }
 
   /// The mixed grid, lazily in order: month headers between rows for the date sorts (a row never

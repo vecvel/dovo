@@ -1,4 +1,5 @@
 // OWNER: CORE-31
+// EXTENDED: AIS-14 (per-cue placement, karaoke highlight layers; AI_STUDIO_PLAN D-68, §3.4)
 //
 // Text items and burned subtitle cues → sprite layers (ARCH §11.7 "Text item / subtitle cue",
 // "Text animations", D-05, D-06). **Export plans only**: preview plans carry no text or subtitle
@@ -14,13 +15,21 @@
 //   [textAnimationBreakpoints] (opacity and scale multiply, the slide offset adds; exact, since
 //   the animation is linear between those breakpoints) and, for a typewriter, `reveal` 0 → n over
 //   the in-duration (engines apply floor, ARCH §11.6 "Sprite");
-// * cue `<cueId>#c` on its subtitle track's z: `base` from the sprite, centred horizontally and
-//   placed vertically by the track's `SubtitlePosition` using the sprite height ([cueCenter]).
+// * cue `<cueId>#c` on its subtitle track's z: `base` from the sprite, placed by AIS-12's
+//   `cueAnchorOf` from the sprite size: the cue's own placement (vertical position, x, safe
+//   margins) or else the track's position, as v1 placed it ([cueCenter]);
+// * karaoke cue `<cueId>#k` (D-68) at the lane's z + 1 (`PlanZ.karaokeSub`): the highlight
+//   sprite at the base layer's centre, with a `reveal` channel holding AIS-12's
+//   `karaokeRevealKeys` shifted to absolute µs (progressive steps `[tw − 1 µs, n_prev]`,
+//   `[tw, n_w]`; fill ramps; counts offset by the speaker prefix). Lowered only together with its
+//   `#c` layer and only from a sprite with a glyph-order map.
 //
 // A request without a manifest file is skipped here; `compileExport` (CORE-33) refuses to compile
 // in that case and returns `ExportBlocked` with the missing keys instead.
 
 import '../eval/geometry.dart';
+import '../eval/karaoke_eval.dart';
+import '../eval/text_layout_spec.dart';
 import '../eval/text_animation_eval.dart';
 import '../ids/ids.dart';
 import '../model/items.dart';
@@ -75,7 +84,14 @@ final class TextLoweringStage implements PlanLoweringStage {
     final list = requests ??
         collectSpriteRequests(c.project, Size2(c.canvas.w.toDouble(), c.canvas.h.toDouble()), exportScale,
             maxTextureSize: maxTextureSize, burnIn: burnIn, fontsVersion: fontsVersion);
-    final byItem = {for (final r in list) r.itemId: r};
+    final byItem = {
+      for (final r in list)
+        if (r.variant == CueLayoutVariant.base) r.itemId: r,
+    };
+    final highlights = {
+      for (final r in list)
+        if (r.variant == CueLayoutVariant.karaokeHighlight) r.itemId: r,
+    };
     for (final lane in c.lanes) {
       if (lane.hidden) continue;
       final track = lane.track;
@@ -94,8 +110,14 @@ final class TextLoweringStage implements PlanLoweringStage {
           if (item is! SubtitleCue) continue;
           final placed = _sprite(c, byItem[item.id]);
           if (placed == null) continue;
-          final layer = lowerCue(item, data.position, z: lane.z, assetId: placed.$1, asset: placed.$2, c: c);
+          final layer = lowerCue(item, data, z: lane.z, assetId: placed.$1, asset: placed.$2, c: c);
           c.layers[layer.id] = layer;
+          final keys = cueKaraokeKeys(item, data);
+          if (keys == null) continue;
+          final hl = _sprite(c, highlights[item.id]);
+          if (hl == null || hl.$2.reveal != true) continue;
+          final k = lowerCueKaraoke(item, keys, base: layer, z: lane.karaokeZ, assetId: hl.$1, asset: hl.$2);
+          c.layers[k.id] = k;
         }
       }
     }
@@ -209,12 +231,13 @@ PlanLayer lowerTextItem(TextItem item, {required int z, required String assetId,
   return out;
 }
 
-/// The sprite layer of burned [cue] placed at [position] (file header).
-PlanLayer lowerCue(SubtitleCue cue, SubtitlePosition position, {required int z, required String assetId, required PlanAsset asset, required PlanCompilation c}) {
+/// The sprite layer of burned [cue] on a track with [data] (file header): `cueAnchorOf` places the
+/// sprite's project-px size on the project canvas, mapped into the plan canvas.
+PlanLayer lowerCue(SubtitleCue cue, SubtitleTrackData data, {required int z, required String assetId, required PlanAsset asset, required PlanCompilation c}) {
   // Project px size of the sprite: plan size / exportScale.
   final base = spriteBaseOf(asset);
   final k = c.mapping.scale;
-  final centre = cueCenter(Size2(base.w / k, base.h / k), position, c.visual.projectCanvas);
+  final centre = cueAnchorOf(cue, data, Size2(base.w / k, base.h / k), c.visual.projectCanvas).center;
   final cx = c.mapping.x(centre.dx);
   final cy = c.mapping.y(centre.dy);
   return PlanLayer(
@@ -228,6 +251,25 @@ PlanLayer lowerCue(SubtitleCue cue, SubtitlePosition position, {required int z, 
     xf: PlanTransform(cx: cx == c.canvas.w / 2 ? null : cx, cy: cy == c.canvas.h / 2 ? null : cy),
   );
 }
+
+/// The karaoke highlight layer `<cueId>#k` of [cue] (file header): over the cue's [base] layer
+/// (same time range and centre) at [z], with [keys] (cue-local, [cueKaraokeKeys]) as the absolute
+/// `reveal` channel.
+PlanLayer lowerCueKaraoke(SubtitleCue cue, List<KaraokeRevealKey> keys,
+        {required PlanLayer base, required int z, required String assetId, required PlanAsset asset}) =>
+    PlanLayer(
+      id: PlanIds.karaoke(cue.id),
+      z: z,
+      t0: base.t0,
+      t1: base.t1,
+      kind: PlanLayerKind.sprite,
+      asset: assetId,
+      base: spriteBaseOf(asset),
+      xf: base.xf,
+      anim: {
+        PlanChannels.reveal: [for (final k in keys) AnimKey(cue.start + k.t, k.n)],
+      },
+    );
 
 PlanLayer _withAnim(PlanLayer l, Map<String, List<AnimKey>> anim) => PlanLayer(
       id: l.id,

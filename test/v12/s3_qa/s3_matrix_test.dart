@@ -1,4 +1,6 @@
 // OWNER: S3-Q
+// EXTENDED: S4-FIX (a PDF panel the top bar moved into View options on a narrow screen, FIX-S4Q-1,
+// is opened from there)
 //
 // Slice S3 QA (BUILD_PLAN v1.2 §1A, S3-Q; the S3 share of QA-105 and QA-103): the overflow and
 // accessibility matrix of the S3 surfaces as the app composes them (DanaviewApp, the app router,
@@ -252,6 +254,14 @@ final class _App {
 
   Future<void> tapTooltip(String tooltip) => tapFinder(find.tooltip(tooltip).hitTestable());
 
+  /// A PDF viewer panel button, or its item in View options when the top bar has no room for it
+  /// (FIX-S4Q-1).
+  Future<void> tapPanel(String label) async {
+    if (find.tooltip(label).hitTestable().evaluate().isNotEmpty) return tapTooltip(label);
+    await tapTooltip('View options');
+    await tapFinder(find.text(label).last);
+  }
+
   /// Scrolls the tab's list until [target] is built and on screen (rows are built lazily).
   Future<void> reveal(Finder target) async {
     if (target.hitTestable().evaluate().isNotEmpty) return;
@@ -376,18 +386,18 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
   await app.open(_longPdf);
   expect(find.byType(PdfViewer), findsOneWidget);
   await check('PDF viewer');
-  await app.tapTooltip('Search in PDF');
+  await app.tapPanel('Search in PDF');
   await tester.enterText(find.byType(EditableText).hitTestable().last, 'budget');
   await tester.pump(const Duration(milliseconds: 400));
   await app.settle();
   expect(find.byKey(const ValueKey('pdf-search-results')), findsOneWidget);
   await check('PDF search panel with results');
   FocusManager.instance.primaryFocus?.unfocus();
-  await app.tapTooltip('Pages');
+  await app.tapPanel('Pages');
   await check('PDF pages panel');
-  await app.tapTooltip('Contents');
+  await app.tapPanel('Contents');
   await check('PDF contents panel');
-  await app.tapTooltip('Contents');
+  await app.tapPanel('Contents');
   await app.tapTooltip('View options');
   await check('PDF options menu');
   await app.closeMenu();

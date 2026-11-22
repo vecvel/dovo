@@ -48,6 +48,7 @@ import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import '../../app/editor_bootstrap.dart' show editorRuntimeProvider;
 import '../../app/editor_providers.dart' show EditorNotConfiguredError, editorEngineProvider;
 import '../../app/strings/captions_strings.dart' show CaptionsStrings;
+import '../../app/strings/subtitle_file_strings.dart';
 import '../../app/strings/subtitle_io_strings.dart';
 import '../../app/strings/subtitle_strings.dart' show SubtitleStrings;
 import 'subtitles_panel.dart' show SubtitlesPanelModel;
@@ -275,11 +276,19 @@ abstract final class SubtitleIo {
 
   /// The name of [track] in the export sheets: "Spanish (translated)" for a translated track
   /// (U18), else its lane name.
-  static String exportLabelOf(EditProject project, Track track) {
-    if (!isTranslated(track)) return SubtitlesPanelModel.nameOf(project, track);
+  static String exportLabelOf(EditProject project, Track track) => translatedLabelOf(track) ?? SubtitlesPanelModel.nameOf(project, track);
+
+  /// "Spanish (translated)" for a translated [track] (U18); null for any other track.
+  static String? translatedLabelOf(Track track) {
+    if (!isTranslated(track)) return null;
     final tag = languageOf(track);
     return SubtitleFileStrings.translated(tag == 'und' ? SubtitleFileStrings.unknownLanguage : CaptionsStrings.languageName(tag));
   }
+
+  /// The SRT/VTT bytes of [track] per [options] (D-54; automatic fields resolved for the track by
+  /// [optionsFor]). [SubtitleFileOptions.v1] writes v1's bytes exactly.
+  static Uint8List fileBytesOf(Track track, SubtitleFormat format, [SubtitleFileOptions options = const SubtitleFileOptions()]) =>
+      SubtitleCodec.serializeRich(richCuesOf(track), format, options: optionsFor(track, options));
 
   /// `<project>.<bcp47>.srt|vtt` for [track] of [project].
   static String exportFileName(EditProject project, Track track, SubtitleFormat format) =>
@@ -350,6 +359,97 @@ final class SubtitleImportPreview {
 
   /// Whether anything can be imported.
   bool get canImport => drafts.isNotEmpty;
+}
+
+/// What the D-54 import mapping read from a file: the basic styles kept (and on how many cues),
+/// the speakers (VTT `<v>` voices or the SRT `NAME: ` prefix) and the karaoke word timings (VTT
+/// timestamp tags). The import sheet lists it (U18).
+@immutable
+final class SubtitleImportMapping {
+  /// Creates a mapping.
+  const SubtitleImportMapping({this.styledCues = 0, this.styles = const [], this.speakers = const [], this.timedCues = 0, this.words = 0});
+
+  /// What [result]'s rich cues carry (only cues that import, as [SubtitleIo.draftsOf]).
+  factory SubtitleImportMapping.of(SubtitleParseResult result) {
+    final found = <SubtitleFileStyle>{};
+    final speakers = <String>[];
+    final seen = <String>{};
+    var styled = 0, timed = 0, words = 0;
+    for (final c in result.richCues) {
+      if (c.endUs < c.startUs) continue;
+      var any = false;
+      for (final span in c.spans) {
+        final st = span.style;
+        void add(bool on, SubtitleFileStyle s) {
+          if (!on) return;
+          found.add(s);
+          any = true;
+        }
+
+        add(st.bold == true, SubtitleFileStyle.bold);
+        add(st.italic == true, SubtitleFileStyle.italic);
+        add(st.underline == true, SubtitleFileStyle.underline);
+        add(st.color != null, SubtitleFileStyle.colour);
+        add(st.highlight.hasValue, SubtitleFileStyle.highlight);
+      }
+      if (any) styled++;
+      if (c.words.isNotEmpty) {
+        timed++;
+        words += c.words.length;
+      }
+      final name = c.speaker?.trim();
+      if (name != null && name.isNotEmpty && seen.add(name)) speakers.add(name);
+    }
+    return SubtitleImportMapping(
+      styledCues: styled,
+      styles: [for (final s in SubtitleFileStyle.values) if (found.contains(s)) s],
+      speakers: List.unmodifiable(speakers),
+      timedCues: timed,
+      words: words,
+    );
+  }
+
+  /// Cues with at least one mapped style.
+  final int styledCues;
+
+  /// The styles found, in [SubtitleFileStyle] order.
+  final List<SubtitleFileStyle> styles;
+
+  /// Speaker names in order of first appearance.
+  final List<String> speakers;
+
+  /// Cues with word timings.
+  final int timedCues;
+
+  /// Word timings in all.
+  final int words;
+
+  /// Whether nothing beyond plain text was mapped.
+  bool get isEmpty => styledCues == 0 && speakers.isEmpty && timedCues == 0;
+
+  /// The summary lines of the import sheet: styles, speakers, word timings (the ones present).
+  List<String> get lines => [
+        if (styledCues > 0) SubtitleFileStrings.stylesMapped(styledCues, styles),
+        if (speakers.isNotEmpty) SubtitleFileStrings.speakersMapped(speakers),
+        if (timedCues > 0) SubtitleFileStrings.wordTimingsMapped(timedCues, words),
+      ];
+
+  @override
+  bool operator ==(Object other) =>
+      other is SubtitleImportMapping &&
+      other.styledCues == styledCues &&
+      listEquals(other.styles, styles) &&
+      listEquals(other.speakers, speakers) &&
+      other.timedCues == timedCues &&
+      other.words == words;
+
+  @override
+  int get hashCode => Object.hash(styledCues, Object.hashAll(styles), Object.hashAll(speakers), timedCues, words);
+
+  // Privacy (rule 30): counts only, never the speaker names.
+  @override
+  String toString() => 'SubtitleImportMapping(styled: $styledCues, styles: ${styles.map((s) => s.name).join('/')}, '
+      'speakers: ${speakers.length}, timed: $timedCues, words: $words)';
 }
 
 /// Outcome of [SubtitleImporter.pickAndLoad].
@@ -549,6 +649,7 @@ class _SubtitleImportSheetState extends State<SubtitleImportSheet> {
           _Note(SubtitleIoStrings.strippedTags(result.strippedTags), key: const ValueKey<String>('subtitleIo.stripped'), icon: DanaviewIcons.formatClear),
         if (result.ignoredSettings > 0)
           _Note(SubtitleIoStrings.ignoredSettings(result.ignoredSettings), key: const ValueKey<String>('subtitleIo.ignored'), icon: DanaviewIcons.info),
+        ..._mappingNotes(preview.mapping),
         if (issues.isNotEmpty) _Issues(issues),
         if (preview.canImport) ...[
           DanaviewSectionHeader(SubtitleIoStrings.destination, padding: const EdgeInsets.fromLTRB(0, DanaviewSpacing.md, 0, DanaviewSpacing.sm)),
@@ -619,6 +720,18 @@ class _SubtitleImportSheetState extends State<SubtitleImportSheet> {
       ],
     );
   }
+
+  List<Widget> _mappingNotes(SubtitleImportMapping m) => [
+        if (m.styledCues > 0)
+          _Note(SubtitleFileStrings.stylesMapped(m.styledCues, m.styles),
+              key: const ValueKey<String>('subtitleIo.mapped.styles'), icon: DanaviewIcons.captionStyle, color: DanaviewColors.textSecondary),
+        if (m.speakers.isNotEmpty)
+          _Note(SubtitleFileStrings.speakersMapped(m.speakers),
+              key: const ValueKey<String>('subtitleIo.mapped.speakers'), icon: DanaviewIcons.speakers, color: DanaviewColors.textSecondary),
+        if (m.timedCues > 0)
+          _Note(SubtitleFileStrings.wordTimingsMapped(m.timedCues, m.words),
+              key: const ValueKey<String>('subtitleIo.mapped.words'), icon: DanaviewIcons.karaoke, color: DanaviewColors.textSecondary),
+      ];
 
   Track? _targetTrack(List<Track> tracks) {
     for (final t in tracks) {
@@ -705,8 +818,8 @@ enum SubtitleHandoff {
 /// What the user chose in the export sheet.
 @immutable
 final class SubtitleExportChoice {
-  /// Creates a choice.
-  const SubtitleExportChoice({required this.track, required this.format, required this.handoff});
+  /// Creates a choice; [options] default to D-54's (automatic fields resolved per track on export).
+  const SubtitleExportChoice({required this.track, required this.format, required this.handoff, this.options = const SubtitleFileOptions()});
 
   /// The track.
   final TrackId track;
@@ -717,11 +830,15 @@ final class SubtitleExportChoice {
   /// Files or share.
   final SubtitleHandoff handoff;
 
-  @override
-  bool operator ==(Object other) => other is SubtitleExportChoice && other.track == track && other.format == format && other.handoff == handoff;
+  /// The file options (D-54).
+  final SubtitleFileOptions options;
 
   @override
-  int get hashCode => Object.hash(track, format, handoff);
+  bool operator ==(Object other) =>
+      other is SubtitleExportChoice && other.track == track && other.format == format && other.handoff == handoff && other.options == options;
+
+  @override
+  int get hashCode => Object.hash(track, format, handoff, options);
 }
 
 /// How an export ended.
@@ -763,11 +880,18 @@ final class SubtitleExporter {
   /// The collaborators.
   final SubtitleIoEnvironment env;
 
-  /// The bytes of [track] in [format].
-  static Uint8List bytesOf(Track track, SubtitleFormat format) => SubtitleCodec.serialize(SubtitleIo.cuesOf(track), format);
+  /// The bytes of [track] in [format] per [options] (D-54).
+  static Uint8List bytesOf(Track track, SubtitleFormat format, [SubtitleFileOptions options = const SubtitleFileOptions()]) =>
+      SubtitleIo.fileBytesOf(track, format, options);
 
-  /// Exports [track] of [project] as [format] through [handoff].
-  Future<SubtitleExportOutcome> export(EditProject project, Track track, SubtitleFormat format, SubtitleHandoff handoff) async {
+  /// Exports [track] of [project] as [format] through [handoff], written per [options].
+  Future<SubtitleExportOutcome> export(
+    EditProject project,
+    Track track,
+    SubtitleFormat format,
+    SubtitleHandoff handoff, {
+    SubtitleFileOptions options = const SubtitleFileOptions(),
+  }) async {
     final name = SubtitleIo.exportFileName(project, track, format);
     await _sweep();
     final dir = p.join(env.workDir, '${SubtitleIo.exportFolderPrefix}${env.newToken()}');
@@ -775,7 +899,7 @@ final class SubtitleExporter {
     try {
       try {
         await env.fs.createDirectory(dir);
-        await env.fs.writeBytesSynced(path, bytesOf(track, format));
+        await env.fs.writeBytesSynced(path, bytesOf(track, format, options));
       } on Object catch (e) {
         debugPrint('[SubtitleIo] Could not write the caption file: ${e.runtimeType}');
         return SubtitleExportOutcome(SubtitleExportStatus.writeFailed, name);
@@ -835,8 +959,8 @@ Future<SubtitleExportChoice?> showSubtitleExportSheet(BuildContext context, {req
       ),
     );
 
-/// The export sheet: track (when there are several), SRT or VTT, the file name, Save to Files and
-/// Share.
+/// The export sheet: track (when there are several; a translated one as "Spanish (translated)"),
+/// SRT or VTT, the file options (D-54), the file name, Save to Files and Share.
 class SubtitleExportSheet extends StatefulWidget {
   /// Creates the sheet content.
   const SubtitleExportSheet({super.key, required this.project, required this.onDone, this.initialTrack});
@@ -857,6 +981,7 @@ class SubtitleExportSheet extends StatefulWidget {
 class _SubtitleExportSheetState extends State<SubtitleExportSheet> {
   SubtitleFormat _format = SubtitleFormat.srt;
   TrackId? _track;
+  SubtitleFileOptions _options = const SubtitleFileOptions();
 
   @override
   void initState() {
@@ -874,6 +999,7 @@ class _SubtitleExportSheetState extends State<SubtitleExportSheet> {
       if (t.id == _track) track = t;
     }
     final name = track == null ? null : SubtitleIo.exportFileName(project, track, _format);
+    final resolved = track == null ? null : SubtitleIo.optionsFor(track, _options);
     return Column(
       key: const ValueKey<String>('subtitleIo.export'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -884,11 +1010,15 @@ class _SubtitleExportSheetState extends State<SubtitleExportSheet> {
           for (final t in tracks)
             DanaviewListTile(
               key: ValueKey<String>('subtitleIo.exportTrack.${t.id.value}'),
-              title: SubtitlesPanelModel.nameOf(project, t),
+              title: SubtitleIo.exportLabelOf(project, t),
               subtitle: SubtitleIo.isGenerated(t)
                   ? '${SubtitleIoStrings.cueCount(SubtitleIo.cuesOf(t).length)} · ${SubtitleIoStrings.generated}'
                   : SubtitleIoStrings.cueCount(SubtitleIo.cuesOf(t).length),
-              leading: Icon(SubtitleIo.isGenerated(t) ? DanaviewIcons.ai : DanaviewIcons.subtitles, size: 20, color: DanaviewColors.textSecondary),
+              leading: Icon(
+                SubtitleIo.isTranslated(t) ? DanaviewIcons.translate : (SubtitleIo.isGenerated(t) ? DanaviewIcons.ai : DanaviewIcons.subtitles),
+                size: 20,
+                color: DanaviewColors.textSecondary,
+              ),
               trailing: t.id == _track ? const Icon(DanaviewIcons.check, size: 20, color: DanaviewColors.primaryLight) : null,
               selected: t.id == _track,
               dense: true,
@@ -910,6 +1040,15 @@ class _SubtitleExportSheetState extends State<SubtitleExportSheet> {
           _format == SubtitleFormat.srt ? SubtitleIoStrings.srtHint : SubtitleIoStrings.vttHint,
           style: _style(DanaviewTextStyles.caption, DanaviewColors.textSecondary),
         ),
+        if (resolved != null)
+          SubtitleFileOptionsView(
+            options: _options,
+            speakersOn: resolved.speakerNames ?? false,
+            rtlOn: resolved.rtlMarks ?? false,
+            srt: _format == SubtitleFormat.srt,
+            vtt: _format == SubtitleFormat.vtt,
+            onChanged: (o) => setState(() => _options = o),
+          ),
         if (name != null) ...[
           DanaviewSectionHeader(SubtitleIoStrings.fileName, padding: const EdgeInsets.fromLTRB(0, DanaviewSpacing.md, 0, DanaviewSpacing.xs)),
           Text(name, key: const ValueKey<String>('subtitleIo.fileName'), style: _style(DanaviewTextStyles.body)),
@@ -938,6 +1077,109 @@ class _SubtitleExportSheetState extends State<SubtitleExportSheet> {
   void _done(SubtitleHandoff handoff) {
     final track = _track;
     if (track == null) return;
-    widget.onDone(SubtitleExportChoice(track: track, format: _format, handoff: handoff));
+    Track? t;
+    for (final x in SubtitleIo.exportableTracks(widget.project)) {
+      if (x.id == track) t = x;
+    }
+    final options = t == null ? _options : SubtitleIo.optionsFor(t, _options);
+    widget.onDone(SubtitleExportChoice(track: track, format: _format, handoff: handoff, options: options));
+  }
+}
+
+/// The SRT/VTT file options of D-54 as switch rows (U18): "Keep basic styling", "Speaker names",
+/// "Karaoke timings (VTT)" and "RTL marks". Shared by the caption file export sheet and the video
+/// export's side files. [options] may leave speaker names and RTL marks automatic (null); the rows
+/// then show [speakersOn] / [rtlOn] with an "Automatic" hint, and a tap makes the value explicit.
+class SubtitleFileOptionsView extends StatelessWidget {
+  /// Creates the rows; [srt] and [vtt] say which formats are written (karaoke needs VTT).
+  const SubtitleFileOptionsView({
+    super.key,
+    required this.options,
+    required this.speakersOn,
+    required this.rtlOn,
+    required this.srt,
+    required this.vtt,
+    required this.onChanged,
+    this.singleTrack = true,
+    this.padding = const EdgeInsets.fromLTRB(0, DanaviewSpacing.md, 0, DanaviewSpacing.xs),
+  });
+
+  /// The options as chosen (automatic fields null).
+  final SubtitleFileOptions options;
+
+  /// What "Speaker names" does while automatic.
+  final bool speakersOn;
+
+  /// What "RTL marks" does while automatic.
+  final bool rtlOn;
+
+  /// SRT is written.
+  final bool srt;
+
+  /// VTT is written.
+  final bool vtt;
+
+  /// Whether the options apply to one track (the automatic hint names "this track").
+  final bool singleTrack;
+
+  /// Padding of the section header.
+  final EdgeInsets padding;
+
+  /// Called with the new options.
+  final ValueChanged<SubtitleFileOptions> onChanged;
+
+  String _hint(String base, bool automatic, bool on, String severalTracks) {
+    if (!automatic) return base;
+    final auto = singleTrack ? (on ? SubtitleFileStrings.automaticOn : SubtitleFileStrings.automaticOff) : severalTracks;
+    return '$base $auto';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final speakers = options.speakerNames ?? speakersOn;
+    final rtl = options.rtlMarks ?? rtlOn;
+    final speakerHint = srt && vtt
+        ? SubtitleFileStrings.speakerNamesBothHint
+        : (vtt ? SubtitleFileStrings.speakerNamesVttHint : SubtitleFileStrings.speakerNamesSrtHint);
+    return Column(
+      key: const ValueKey<String>('subtitleIo.options'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        DanaviewSectionHeader(SubtitleFileStrings.optionsSection, padding: padding),
+        DanaviewSwitchRow(
+          key: const ValueKey<String>('subtitleIo.opt.styling'),
+          title: SubtitleFileStrings.keepStyling,
+          subtitle: SubtitleFileStrings.keepStylingHint,
+          value: options.keepStyling,
+          dense: true,
+          onChanged: (v) => onChanged(options.copyWith(keepStyling: v)),
+        ),
+        DanaviewSwitchRow(
+          key: const ValueKey<String>('subtitleIo.opt.speakers'),
+          title: SubtitleFileStrings.speakerNames,
+          subtitle: _hint(speakerHint, options.speakerNames == null, speakersOn, SubtitleFileStrings.automaticSpeakers),
+          value: speakers,
+          dense: true,
+          onChanged: (v) => onChanged(options.copyWith(speakerNames: v)),
+        ),
+        DanaviewSwitchRow(
+          key: const ValueKey<String>('subtitleIo.opt.karaoke'),
+          title: SubtitleFileStrings.karaokeTimings,
+          subtitle: vtt ? SubtitleFileStrings.karaokeTimingsHint : SubtitleFileStrings.karaokeTimingsSrtOnly,
+          value: vtt && options.karaokeTimings,
+          dense: true,
+          onChanged: vtt ? (v) => onChanged(options.copyWith(karaokeTimings: v)) : null,
+        ),
+        DanaviewSwitchRow(
+          key: const ValueKey<String>('subtitleIo.opt.rtl'),
+          title: SubtitleFileStrings.rtlMarks,
+          subtitle: _hint(SubtitleFileStrings.rtlMarksHint, options.rtlMarks == null, rtlOn, SubtitleFileStrings.automaticRtl),
+          value: rtl,
+          dense: true,
+          onChanged: (v) => onChanged(options.copyWith(rtlMarks: v)),
+        ),
+      ],
+    );
   }
 }

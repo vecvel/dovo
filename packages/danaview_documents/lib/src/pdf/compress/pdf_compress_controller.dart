@@ -5,6 +5,8 @@
 // NEW file saved through [PdfCompressSave] as "<name> (compressed).pdf" (the original is never
 // touched) or, when the result isn't smaller, nothing saved and the temporary file deleted.
 // Nothing here logs a path, a name or a password (rule 30).
+// EXTENDED: S4-FIX (FIX-S4Q-4: a copy is saved only when it saves at least 5 % and at least 4 KB,
+// [pdfCompressSavingWorthKeeping]; a smaller saving is "not smaller" and nothing is saved.)
 
 import 'dart:async';
 import 'dart:io';
@@ -27,7 +29,7 @@ enum PdfCompressPhase {
   /// Saved as a new file ([PdfCompressController.savedName]).
   done,
 
-  /// The result was not smaller; nothing was saved.
+  /// The result was not meaningfully smaller ([pdfCompressSavingWorthKeeping]); nothing was saved.
   notSmaller,
 
   /// The run or the save failed ([PdfCompressController.error]).
@@ -54,6 +56,20 @@ String compressErrorMessage(Object error) {
     };
   }
   return 'That didn’t work. Try again.';
+}
+
+/// The least share of the size a compressed copy must save to be kept (FIX-S4Q-4).
+const double pdfCompressMinSavingFraction = 0.05;
+
+/// The least number of bytes a compressed copy must save to be kept (FIX-S4Q-4).
+const int pdfCompressMinSavingBytes = 4 * 1024;
+
+/// Whether a result of [after] bytes from [before] bytes saves enough to keep as a new file: at
+/// least [pdfCompressMinSavingFraction] of the size and at least [pdfCompressMinSavingBytes]. A
+/// copy 14 B smaller than an 11 KB file is not worth a second file (FIX-S4Q-4).
+bool pdfCompressSavingWorthKeeping(int before, int after) {
+  final saved = before - after;
+  return saved >= pdfCompressMinSavingBytes && saved >= before * pdfCompressMinSavingFraction;
 }
 
 int _jobCounter = 0;
@@ -225,7 +241,7 @@ class PdfCompressController extends ChangeNotifier {
       _actual[preset] = out.sizeBytes;
       _afterBytes = out.sizeBytes;
       final before = _beforeBytes;
-      if (before != null && out.sizeBytes >= before) {
+      if (before != null && !pdfCompressSavingWorthKeeping(before, out.sizeBytes)) {
         _phase = PdfCompressPhase.notSmaller;
         return;
       }

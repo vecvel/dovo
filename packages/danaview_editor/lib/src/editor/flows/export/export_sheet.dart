@@ -1,4 +1,5 @@
 // OWNER: UX-39
+// EXTENDED: AIS-21 (caption side-file options, D-54 / U18)
 //
 // The export sheet (ux.md §11.2, §11.4, D-24): one `showDanaviewSheet` that follows the
 // `ExportController` state: pre-check steps, presets and settings, preparing, progress, completion
@@ -12,6 +13,11 @@
 //   to a running or resumable export and shows one-shot records (interrupted, finished while away).
 // * "Relink files" and "Change project to 9:16" close the sheet and run the `relink` and `format`
 //   actions through the action registry (UX-40, the Canvas panel).
+// * 1.2.0 (AIS-21, U18): the Captions section labels a translated track "Spanish (translated)" and,
+//   once an SRT or VTT side file is chosen, shows [ExportSideFileOptions] ("Keep basic styling",
+//   "Speaker names", "Karaoke timings (VTT)", "RTL marks"; `ExportSettings.subtitleFileOptions`).
+//   Speaker names and RTL marks stay automatic per track (D-54) until the user sets them. Each side
+//   file is named `<project>.<bcp47>.srt|vtt` with its own track's language code.
 
 import 'dart:async';
 
@@ -19,11 +25,13 @@ import 'package:material_ui/material_ui.dart' show Theme;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_editor_core/model.dart' show ProjectId;
+import 'package:danaview_editor_core/plan.dart' show SideFileFormat;
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import '../../../app/strings/export_strings.dart';
 import '../../actions/editor_action_registry.dart';
 import '../../contracts/contracts.dart';
+import '../../panels/subtitle_io.dart' show SubtitleFileOptionsView;
 import '../../../app/editor_providers.dart';
 import 'export_controller.dart';
 import 'export_setup_view.dart';
@@ -236,4 +244,37 @@ class _SheetHeader extends StatelessWidget {
           ],
         ),
       );
+}
+
+/// The side-file options of the export's Captions section (AIS-21, D-54): shown once SRT or VTT
+/// side files are chosen; they apply to every track's files, with speaker names and RTL marks
+/// automatic per track until set.
+class ExportSideFileOptions extends StatelessWidget {
+  /// Creates the options for [setup].
+  const ExportSideFileOptions({super.key, required this.setup, required this.controller});
+
+  /// The setup state.
+  final ExportUiSetup setup;
+
+  /// The controller.
+  final ExportController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = setup.draft.settings;
+    final sides = settings.sideFiles;
+    if (sides.isEmpty) return const SizedBox.shrink();
+    final tracks = setup.subtitleTracks;
+    return SubtitleFileOptionsView(
+      key: const ValueKey('export-side-options'),
+      options: settings.subtitleFileOptions,
+      speakersOn: tracks.any((t) => t.fileOptions?.speakerNames ?? false),
+      rtlOn: tracks.any((t) => t.fileOptions?.rtlMarks ?? false),
+      srt: sides.contains(SideFileFormat.srt),
+      vtt: sides.contains(SideFileFormat.vtt),
+      singleTrack: tracks.length <= 1,
+      padding: const EdgeInsets.fromLTRB(0, DanaviewSpacing.sm, 0, DanaviewSpacing.xs),
+      onChanged: (o) => controller.updateSettings((s) => s.copyWith(subtitleFileOptions: o)),
+    );
+  }
 }

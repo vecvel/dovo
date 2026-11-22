@@ -136,7 +136,8 @@ Future<void> _export(EditorActionContext ctx) async {
     _toast(ctx, SubtitleIoStrings.handoffFailed, kind: DanaviewToastKind.error);
     return;
   }
-  final outcome = await SubtitleExporter(env).export(now, now.tracks[at], choice.format, choice.handoff);
+  // EXTENDED: AIS-21 (the sheet's D-54 file options)
+  final outcome = await SubtitleExporter(env).export(now, now.tracks[at], choice.format, choice.handoff, options: choice.options);
   switch (outcome.status) {
     case SubtitleExportStatus.done:
       final message = choice.handoff == SubtitleHandoff.files ? SubtitleIoStrings.saved(outcome.fileName) : SubtitleIoStrings.shared(outcome.fileName);

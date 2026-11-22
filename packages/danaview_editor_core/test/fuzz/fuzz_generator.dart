@@ -868,9 +868,12 @@ final class _Step {
       case 1:
         return ApplyCueStyle(some(), cueStyle(), range: c.chance(1, 3) ? null : graphemeRange(n));
       case 2:
-        return ClearCueStyle(some(),
-            range: c.flip() ? null : graphemeRange(n),
-            fields: c.flip() ? null : {for (var i = 0; i < 1 + c.below(3); i++) c.pick(CueStyleField.values)});
+        // Mostly a styled cue: the start projects have none until ApplyCueStyle made some.
+        final styled = [for (final x in cueItems) if (x.spans.isNotEmpty || x.styleOverride != null) x];
+        final target = styled.isNotEmpty && c.chance(3, 4) ? c.pick(styled) : cue;
+        final range = target == null || target.spans.isEmpty || c.flip() ? null : graphemeRange(target.text.characters.length);
+        return ClearCueStyle({target?.id ?? unknownItem, for (var i = 0; i < c.below(3); i++) item(cueItems)},
+            range: range, fields: c.flip() ? null : {for (var i = 0; i < 1 + c.below(3); i++) c.pick(CueStyleField.values)});
       case 3:
         return SetCuePlacement(
             some(),

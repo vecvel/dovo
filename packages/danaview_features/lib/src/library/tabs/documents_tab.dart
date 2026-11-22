@@ -11,6 +11,9 @@
 // Slice S2 hides this tab: [documentsFilterShown] (filters/library_filters.dart) is false, so
 // [libraryFilterTabSlots] never hands this body to the Home. It is built and tested now so S3
 // only flips the switch.
+// EXTENDED: S4-FIX (FIX-S4Q-2: the Danaview rows take part in the Home selection through
+// LibraryEntrySelectionRegion when the app passes `actions.mediaOf`; linked-folder rows stay
+// read-only and out of it.)
 
 import 'package:danaview_library/danaview_library.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
@@ -66,6 +69,7 @@ class _DocumentsTabState extends ConsumerState<DocumentsTab> {
       onMove: widget.actions?.onMove,
       onDelete: widget.actions?.onDelete,
       onMore: widget.actions?.onMore,
+      mediaOf: widget.actions?.mediaOf,
     );
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -73,54 +77,58 @@ class _DocumentsTabState extends ConsumerState<DocumentsTab> {
         final padding = insets.copyWith(top: homeTabTopInset, bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl);
         final side = padding.copyWith(top: 0, bottom: 0);
         final columns = documentsTabColumns(constraints.maxWidth - side.horizontal);
-        return CustomScrollView(
-          key: const PageStorageKey('library-documents-tab'),
-          slivers: [
-            if (entries.isEmpty && linked.isEmpty)
-              SliverPadding(
-                padding: padding.copyWith(bottom: 0),
-                sliver: SliverToBoxAdapter(
-                  child: sub == null
-                      ? const LibraryFilterEmpty(filter: LibraryFilter.documents)
-                      : DanaviewInlineEmpty(
-                          key: const ValueKey('documents-filtered-empty'),
-                          icon: DanaviewIcons.filterOff,
-                          title: 'No ${documentSubFilterLabel(sub)} documents',
-                          message: 'Change or clear the filter to see more documents.',
-                        ),
+        return LibraryEntrySelectionRegion(
+          entries: entries,
+          mediaOf: rowActions.mediaOf,
+          child: CustomScrollView(
+            key: const PageStorageKey('library-documents-tab'),
+            slivers: [
+              if (entries.isEmpty && linked.isEmpty)
+                SliverPadding(
+                  padding: padding.copyWith(bottom: 0),
+                  sliver: SliverToBoxAdapter(
+                    child: sub == null
+                        ? const LibraryFilterEmpty(filter: LibraryFilter.documents)
+                        : DanaviewInlineEmpty(
+                            key: const ValueKey('documents-filtered-empty'),
+                            icon: DanaviewIcons.filterOff,
+                            title: 'No ${documentSubFilterLabel(sub)} documents',
+                            message: 'Change or clear the filter to see more documents.',
+                          ),
+                  ),
                 ),
-              ),
-            if (entries.length > 0)
-              SliverPadding(
-                padding: padding.copyWith(bottom: 0),
-                sliver: _list(
-                  columns,
-                  entries.length,
-                  (context, i) {
-                    final entry = entries.at(i);
-                    if (entry == null) return const SizedBox(height: 56);
-                    return LibraryEntryRow(entry: entry, actions: rowActions);
-                  },
+              if (entries.length > 0)
+                SliverPadding(
+                  padding: padding.copyWith(bottom: 0),
+                  sliver: _list(
+                    columns,
+                    entries.length,
+                    (context, i) {
+                      final entry = entries.at(i);
+                      if (entry == null) return const SizedBox(height: 56);
+                      return libraryEntrySlot(i, LibraryEntryRow(entry: entry, actions: rowActions));
+                    },
+                  ),
                 ),
-              ),
-            if (linked.isNotEmpty) ...[
-              SliverPadding(
-                padding: entries.length > 0 ? side : padding.copyWith(bottom: 0),
-                sliver: SliverToBoxAdapter(
-                  child: DanaviewLibrarySectionHeader('In linked folders', topSpacing: entries.length > 0 ? DanaviewSpacing.xl : 0),
+              if (linked.isNotEmpty) ...[
+                SliverPadding(
+                  padding: entries.length > 0 ? side : padding.copyWith(bottom: 0),
+                  sliver: SliverToBoxAdapter(
+                    child: DanaviewLibrarySectionHeader('In linked folders', topSpacing: entries.length > 0 ? DanaviewSpacing.xl : 0),
+                  ),
                 ),
-              ),
-              SliverPadding(
-                padding: side,
-                sliver: _list(
-                  columns,
-                  linked.length,
-                  (context, i) => LinkedDocumentRow(document: linked[i], onOpen: widget.onOpenLinked),
+                SliverPadding(
+                  padding: side,
+                  sliver: _list(
+                    columns,
+                    linked.length,
+                    (context, i) => LinkedDocumentRow(document: linked[i], onOpen: widget.onOpenLinked),
+                  ),
                 ),
-              ),
+              ],
+              SliverToBoxAdapter(child: SizedBox(height: padding.bottom)),
             ],
-            SliverToBoxAdapter(child: SizedBox(height: padding.bottom)),
-          ],
+          ),
         );
       },
     );

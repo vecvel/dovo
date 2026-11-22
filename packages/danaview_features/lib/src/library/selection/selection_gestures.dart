@@ -10,6 +10,9 @@
 // * [selectionAwareTap]: while something is selected a tap toggles the item, otherwise it opens it.
 // * [SelectionCheckMark]: the check (with the pick number) drawn on a selected cell.
 // * [SelectAllInGroupButton]: "Select all" / "Deselect all" on a date group or section header.
+// EXTENDED: S4-FIX (the region's long-press drag is a pointer gesture only: its detector adds no
+// unlabelled semantics node over the whole list; VoiceOver's double-tap-and-hold still long-presses
+// a row, FIX-S4Q-2.)
 
 import 'package:danaview_library/danaview_library.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
@@ -77,6 +80,7 @@ class _SelectionDragRegionState extends ConsumerState<SelectionDragRegion> {
     if (!widget.enabled) return widget.child;
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
+      excludeFromSemantics: true,
       onLongPressStart: _start,
       onLongPressMoveUpdate: _move,
       onLongPressEnd: (_) => _end(),

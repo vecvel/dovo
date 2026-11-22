@@ -78,6 +78,10 @@ abstract final class PlanIds {
   /// Burned subtitle cue: `<cueId>#c`.
   static String cue(String cueId) => '$cueId#c';
 
+  /// Karaoke highlight sprite of a burned cue: `<cueId>#k` (AI_STUDIO_PLAN D-68).
+  // EXTENDED: AIS-14
+  static String karaoke(String cueId) => '$cueId#k';
+
   /// Audio segment: `<itemId>#a`.
   static String audio(String itemId) => '$itemId#a';
 
