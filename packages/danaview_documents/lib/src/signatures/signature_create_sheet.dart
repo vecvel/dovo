@@ -109,6 +109,7 @@ Future<SavedSignature?> showSignatureCreateSheet(
   required SignatureStore store,
   List<SignatureFont> fonts = const [],
   SignaturePhotoPicker? pickPhoto,
+  SignaturePhotoPicker? pickFile,
   SignatureImageMaker maker = const SignatureImageMaker(),
 }) =>
     showDanaviewSheet<SavedSignature>(
@@ -118,6 +119,7 @@ Future<SavedSignature?> showSignatureCreateSheet(
         store: store,
         fonts: fonts,
         pickPhoto: pickPhoto,
+        pickFile: pickFile,
         maker: maker,
         onDone: (saved) => Navigator.of(sheetContext).pop(saved),
       ),
@@ -144,6 +146,7 @@ class SignatureCreatePanel extends StatefulWidget {
     required this.onDone,
     this.fonts = const [],
     this.pickPhoto,
+    this.pickFile,
     this.maker = const SignatureImageMaker(),
   });
 
@@ -153,8 +156,11 @@ class SignatureCreatePanel extends StatefulWidget {
   /// The script fonts (empty: the fallback).
   final List<SignatureFont> fonts;
 
-  /// The photo picker; null hides Import.
+  /// The photo picker ("Choose photo"); Import shows when it or [pickFile] is set.
   final SignaturePhotoPicker? pickPhoto;
+
+  /// The file picker for an image of a signature ("Browse Files"; null: not offered).
+  final SignaturePhotoPicker? pickFile;
 
   /// Makes the PNGs.
   final SignatureImageMaker maker;
@@ -212,8 +218,7 @@ class _SignatureCreatePanelState extends State<SignatureCreatePanel> {
         SignatureCreateMode.import => _photo != null,
       };
 
-  Future<void> _pickPhoto() async {
-    final pick = widget.pickPhoto;
+  Future<void> _pickPhoto(SignaturePhotoPicker? pick) async {
     if (pick == null || _working) return;
     setState(() {
       _working = true;
@@ -281,7 +286,7 @@ class _SignatureCreatePanelState extends State<SignatureCreatePanel> {
     final modes = [
       const DanaviewOption(value: SignatureCreateMode.draw, label: 'Draw', icon: DanaviewIcons.sign),
       const DanaviewOption(value: SignatureCreateMode.type, label: 'Type', icon: DanaviewIcons.keyboard),
-      if (widget.pickPhoto != null) const DanaviewOption(value: SignatureCreateMode.import, label: 'Import', icon: DanaviewIcons.photo),
+      if (widget.pickPhoto != null || widget.pickFile != null) const DanaviewOption(value: SignatureCreateMode.import, label: 'Import', icon: DanaviewIcons.photo),
     ];
     final message = _message ?? (_full == true ? signatureStoreFullText : null);
     return SingleChildScrollView(
@@ -413,12 +418,27 @@ class _SignatureCreatePanelState extends State<SignatureCreatePanel> {
             const SizedBox(height: DanaviewSpacing.sm),
             Align(
               alignment: Alignment.centerLeft,
-              child: DanaviewButton.tonal(
-                key: const ValueKey('signature-import-pick'),
-                label: _photo == null ? 'Choose photo' : 'Choose another photo',
-                icon: DanaviewIcons.photos,
-                semanticLabel: _photo == null ? 'Choose photo' : 'Choose another photo',
-                onPressed: _working ? null : () => unawaited(_pickPhoto()),
+              child: Wrap(
+                spacing: DanaviewSpacing.sm,
+                runSpacing: DanaviewSpacing.sm,
+                children: [
+                  if (widget.pickPhoto != null)
+                    DanaviewButton.tonal(
+                      key: const ValueKey('signature-import-pick'),
+                      label: _photo == null ? 'Choose photo' : 'Choose another photo',
+                      icon: DanaviewIcons.photos,
+                      semanticLabel: _photo == null ? 'Choose photo' : 'Choose another photo',
+                      onPressed: _working ? null : () => unawaited(_pickPhoto(widget.pickPhoto)),
+                    ),
+                  if (widget.pickFile != null)
+                    DanaviewButton.tonal(
+                      key: const ValueKey('signature-import-files'),
+                      label: 'Browse Files',
+                      icon: DanaviewIcons.folderOpen,
+                      semanticLabel: 'Browse Files for a signature image',
+                      onPressed: _working ? null : () => unawaited(_pickPhoto(widget.pickFile)),
+                    ),
+                ],
               ),
             ),
           ],

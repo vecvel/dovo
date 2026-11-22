@@ -171,6 +171,33 @@ void main() {
     expect(picks, 3);
   });
 
+  testWidgets('Import: Browse Files takes a signature image from Files', (tester) async {
+    var filePicks = 0;
+    await tester.pumpWidget(docApp(
+      Padding(
+        padding: const EdgeInsets.all(16),
+        child: SignatureCreatePanel(
+          store: store,
+          fonts: _fonts,
+          maker: maker,
+          pickFile: (context) async {
+            filePicks++;
+            return Uint8List.fromList([7, 8, 9]);
+          },
+          onDone: done.add,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Import'));
+    await tester.pumpAndSettle();
+    expect(_key('signature-import-pick'), findsNothing, reason: 'no photo picker given');
+    await tap(tester, 'signature-import-files');
+    expect(filePicks, 1);
+    expect(maker.photoCalls, 1);
+    expect(_key('signature-import-preview'), findsOneWidget);
+  });
+
   testWidgets('without a photo picker there is no Import', (tester) async {
     await tester.pumpWidget(panel(canImport: false));
     await tester.pumpAndSettle();

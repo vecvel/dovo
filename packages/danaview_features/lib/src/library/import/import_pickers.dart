@@ -14,6 +14,8 @@ import 'dart:io';
 import 'package:danaview_library/danaview_library.dart';
 import 'package:danaview_library_native/danaview_library_native.dart';
 
+export 'package:danaview_library_native/danaview_library_native.dart' show PhotoPickFilter;
+
 /// Why a pick failed (the user cancelling is an empty result, not a failure).
 final class ImportPickException implements Exception {
   /// A failure; [unsupported] when the platform has no such picker.
@@ -32,10 +34,13 @@ abstract interface class ImportPicker {
   bool get canPickPhotos;
 
   /// Photos and videos from the system photo picker (no library permission); empty on cancel.
-  Future<List<ImportSource>> pickPhotos();
+  /// [filter] limits what it shows (a Live Photo comes as its still with [PhotoPickFilter.photos]);
+  /// [limit] caps the selection (0: no cap).
+  Future<List<ImportSource>> pickPhotos({PhotoPickFilter filter = PhotoPickFilter.all, int limit = 0});
 
-  /// Any files from the system file picker; empty on cancel.
-  Future<List<ImportSource>> pickFiles();
+  /// Files from the system file picker; empty on cancel. [utis] (Apple) and [mimeTypes] (Android)
+  /// limit the types (empty: any).
+  Future<List<ImportSource>> pickFiles({bool allowMultiple = true, List<String> utis = const [], List<String> mimeTypes = const []});
 }
 
 /// [ImportSource]s of native picker results. Items with a readable [PickedItem.path] are read
@@ -101,10 +106,12 @@ final class NativeImportPicker implements ImportPicker {
   }
 
   @override
-  Future<List<ImportSource>> pickPhotos() => _guard(() => _pickers.pickPhotos(stagingDirectory: stagingDirectory));
+  Future<List<ImportSource>> pickPhotos({PhotoPickFilter filter = PhotoPickFilter.all, int limit = 0}) =>
+      _guard(() => _pickers.pickPhotos(stagingDirectory: stagingDirectory, filter: filter, limit: limit));
 
   @override
-  Future<List<ImportSource>> pickFiles() => _guard(() => _pickers.pickDocuments(stagingDirectory: stagingDirectory));
+  Future<List<ImportSource>> pickFiles({bool allowMultiple = true, List<String> utis = const [], List<String> mimeTypes = const []}) =>
+      _guard(() => _pickers.pickDocuments(allowMultiple: allowMultiple, utis: utis, mimeTypes: mimeTypes, stagingDirectory: stagingDirectory));
 }
 
 /// A desktop picker over a callback returning chosen paths (the app root passes `file_selector`'s
@@ -120,10 +127,11 @@ final class CallbackImportPicker implements ImportPicker {
   bool get canPickPhotos => false;
 
   @override
-  Future<List<ImportSource>> pickPhotos() async => const [];
+  Future<List<ImportSource>> pickPhotos({PhotoPickFilter filter = PhotoPickFilter.all, int limit = 0}) async => const [];
 
+  /// The desktop dialog takes no type filter; the caller checks what was picked.
   @override
-  Future<List<ImportSource>> pickFiles() async {
+  Future<List<ImportSource>> pickFiles({bool allowMultiple = true, List<String> utis = const [], List<String> mimeTypes = const []}) async {
     try {
       return [for (final path in await openFiles()) ImportSource.file(path)];
     } on Object {

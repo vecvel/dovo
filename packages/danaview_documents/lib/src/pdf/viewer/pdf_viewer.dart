@@ -695,7 +695,7 @@ class _PdfViewerState extends State<PdfViewer> {
     if (store == null || _choosingSignature || !mounted) return;
     _choosingSignature = true;
     try {
-      final saved = await showSignatureCreateSheet(context, store: store, fonts: tools.signatureFonts, pickPhoto: tools.pickSignaturePhoto);
+      final saved = await showSignatureCreateSheet(context, store: store, fonts: tools.signatureFonts, pickPhoto: tools.pickSignaturePhoto, pickFile: tools.pickSignatureFile);
       final model = _signModel;
       if (saved != null && model != null && mounted) model.signature = saved;
     } finally {

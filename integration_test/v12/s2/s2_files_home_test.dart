@@ -84,10 +84,10 @@ final class _StagingPicker implements ImportPicker {
   bool get canPickPhotos => true;
 
   @override
-  Future<List<ImportSource>> pickPhotos() async => _stage(photos, SourceHint.photos);
+  Future<List<ImportSource>> pickPhotos({PhotoPickFilter filter = PhotoPickFilter.all, int limit = 0}) async => _stage(photos, SourceHint.photos);
 
   @override
-  Future<List<ImportSource>> pickFiles() async => _stage(files, SourceHint.files);
+  Future<List<ImportSource>> pickFiles({bool allowMultiple = true, List<String> utis = const [], List<String> mimeTypes = const []}) async => _stage(files, SourceHint.files);
 
   List<ImportSource> _stage(List<String> paths, SourceHint hint) {
     final out = <ImportSource>[];

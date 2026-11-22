@@ -84,6 +84,7 @@ final class PdfToolsEnvironment {
     this.signatures,
     this.signatureFonts = const [],
     this.pickSignaturePhoto,
+    this.pickSignatureFile,
   });
 
   /// Read-only documents (thumbnails, passwords, page counts).
@@ -107,8 +108,12 @@ final class PdfToolsEnvironment {
   /// Script fonts for typed signatures (empty: the app font in italic).
   final List<SignatureFont> signatureFonts;
 
-  /// Picks a photo of a signature; null hides Import.
+  /// Picks a photo of a signature from the photo library (Import shows when it or
+  /// [pickSignatureFile] is set).
   final PdfSignaturePhotoPicker? pickSignaturePhoto;
+
+  /// Picks an image of a signature from Files (null: not offered).
+  final PdfSignaturePhotoPicker? pickSignatureFile;
 }
 
 /// Picks a photo of a signature (HOM-30).
