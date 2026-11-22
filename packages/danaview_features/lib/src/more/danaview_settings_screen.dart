@@ -18,6 +18,9 @@ import 'settings_widgets.dart';
 
 export 'settings_sections/settings_sections.dart';
 
+/// The Settings section that holds the editors' own settings (named like "Privacy settings").
+const String settingsEditorSection = 'Editor settings';
+
 /// Settings hub: the profile card, built-in tools, playback preferences (touch screens only) and
 /// the about pages. Each row is named like the page it opens.
 ///
@@ -73,15 +76,14 @@ class DanaviewSettingsScreen extends StatelessWidget {
               children: [
                 // On phones the profile lives on the More page (owner 2026-11-22); Settings shows it
                 // only where there is no More page (tablet, desktop: the gear opens Settings).
+                // On phones the profile and the tools live on the More page (owner 2026-11-22);
+                // Settings shows them only where there is no More page (tablet, desktop: the gear
+                // opens Settings).
                 if (!fromMorePage) ...[
                   ProfileCard(onTap: () => onNavigate(SettingsDestination.profile)),
-                  const DanaviewLibrarySectionHeader('Tools settings', topSpacing: DanaviewSpacing.xl),
-                ] else
-                  // Its capitals, not its row, sit danaviewInnerTopInset under the bar.
-                  const LeadingSpaceTrim.toFirstText(child: DanaviewLibrarySectionHeader('Tools settings', topSpacing: 0)),
-                DanaviewLibraryGroup(
-                  children: [
-                    if (!fromMorePage) ...[
+                  const DanaviewLibrarySectionHeader('Tools', topSpacing: DanaviewSpacing.xl),
+                  DanaviewLibraryGroup(
+                    children: [
                       _row(
                         SettingsDestination.speedTest,
                         'Speed test',
@@ -95,26 +97,37 @@ class DanaviewSettingsScreen extends StatelessWidget {
                         DanaviewIcons.network,
                       ),
                       _row(
+                        SettingsDestination.dataUsage,
+                        'Data usage',
+                        'Estimate data used by streaming',
+                        DanaviewIcons.dataUsage,
+                      ),
+                      _row(
                         SettingsDestination.mediaInfo,
                         'Media info',
                         'Format, size and details of a video file',
                         DanaviewIcons.mediaInfo,
                       ),
-                    ],
-                    _row(
-                      SettingsDestination.dataUsage,
-                      'Data usage',
-                      'Estimate data used by streaming',
-                      DanaviewIcons.dataUsage,
-                    ),
-                    if (!fromMorePage)
                       _row(
                         SettingsDestination.storage,
                         'Storage & history',
                         'History, resume points and saved data',
                         DanaviewIcons.storage,
                       ),
-                    if (onOpenEditorSettings case final openEditorSettings?)
+                    ],
+                  ),
+                ],
+                // The editors' own settings (video now; photo and document editing join here).
+                if (onOpenEditorSettings case final openEditorSettings?) ...[
+                  if (fromMorePage)
+                    // Its capitals, not its row, sit danaviewInnerTopInset under the bar.
+                    const LeadingSpaceTrim.toFirstText(
+                      child: DanaviewLibrarySectionHeader(settingsEditorSection, topSpacing: 0),
+                    )
+                  else
+                    const DanaviewLibrarySectionHeader(settingsEditorSection),
+                  DanaviewLibraryGroup(
+                    children: [
                       SettingsNavRow(
                         key: const ValueKey('settings-video-editor'),
                         icon: DanaviewIcons.editor,
@@ -122,8 +135,9 @@ class DanaviewSettingsScreen extends StatelessWidget {
                         subtitle: 'Proxy media, preview quality and new projects',
                         onTap: openEditorSettings,
                       ),
-                  ],
-                ),
+                    ],
+                  ),
+                ],
                 for (final (slot, build) in sections.ordered)
                   KeyedSubtree(
                     key: ValueKey('settings-section-${slot.name}'),
