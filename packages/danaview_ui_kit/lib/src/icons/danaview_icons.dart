@@ -116,6 +116,14 @@ abstract final class DanaviewIcons {
   /// A live stream or a non-web link: a broadcast mark.
   static const DanaviewIconData stream = DanaviewIconData(IconData(0xE020, fontFamily: _f));
 
+  /// A library folder of videos (a folder added to the library, the Folders root): a folder with
+  /// a play mark.
+  static const DanaviewIconData folderVideo = DanaviewIconData(IconData(0xE021, fontFamily: _f));
+
+  /// The app's own video storage on this device ("On This Device"): a phone with a play mark on
+  /// its screen.
+  static const DanaviewIconData device = DanaviewIconData(IconData(0xE022, fontFamily: _f));
+
   // Actions.
 
   /// Play.
@@ -304,7 +312,7 @@ abstract final class DanaviewIcons {
   /// A grid of tiles: pages as thumbnails, or everything (the All filter).
   static const DanaviewIconData grid = DanaviewIconData(IconData(0xE13D, fontFamily: _f));
 
-  /// Compress: arrows pressing on a line.
+  /// Compress a file (make it smaller): a page with arrows pressing on a line.
   static const DanaviewIconData compress = DanaviewIconData(IconData(0xE13E, fontFamily: _f));
 
   /// Copy (to the clipboard or to another folder): two sheets.
@@ -583,6 +591,8 @@ abstract final class DanaviewIcons {
     link,
     web,
     stream,
+    folderVideo,
+    device,
     play,
     pause,
     stop,
@@ -888,6 +898,17 @@ abstract final class DanaviewIcons {
       DanaviewIconPath.fill('M10 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z'),
       DanaviewIconPath.stroke('M8.5 15.5a5 5 0 0 1 0-7M15.5 8.5a5 5 0 0 1 0 7M5.6 18.4a9 9 0 0 1 0-12.8M18.4 5.6a9 9 0 0 1 0 12.8'),
     ]),
+    0xE021: DanaviewIconDrawing('folderVideo', [
+      DanaviewIconPath.stroke('M3 7.5A2.5 2.5 0 0 1 5.5 5h3.3a2 2 0 0 1 1.5.7l1.5 1.8h6.7A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z'),
+      DanaviewIconPath.fill('M10.3 11.2v5L14.5 13.7z'),
+      DanaviewIconPath.stroke('M10.3 11.2v5L14.5 13.7z'),
+    ]),
+    0xE022: DanaviewIconDrawing('device', [
+      DanaviewIconPath.stroke('M8.5 2.5h7a2.5 2.5 0 0 1 2.5 2.5v14a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 6 19v-14a2.5 2.5 0 0 1 2.5-2.5z'),
+      DanaviewIconPath.stroke('M11 18.5h2'),
+      DanaviewIconPath.fill('M10.6 8.8v4.4l3.6-2.2z'),
+      DanaviewIconPath.stroke('M10.6 8.8v4.4l3.6-2.2z'),
+    ]),
     0xE100: DanaviewIconDrawing('play', [
       DanaviewIconPath.fill('M8 5.6v12.8L18.4 12z'),
       DanaviewIconPath.stroke('M8 5.6v12.8L18.4 12z'),
@@ -1129,7 +1150,9 @@ abstract final class DanaviewIcons {
       DanaviewIconPath.stroke('M5.5 3.5h3a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-3a2 2 0 0 1 -2 -2v-3a2 2 0 0 1 2 -2zM15.5 3.5h3a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-3a2 2 0 0 1 -2 -2v-3a2 2 0 0 1 2 -2zM5.5 13.5h3a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-3a2 2 0 0 1 -2 -2v-3a2 2 0 0 1 2 -2zM15.5 13.5h3a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-3a2 2 0 0 1 -2 -2v-3a2 2 0 0 1 2 -2z'),
     ]),
     0xE13E: DanaviewIconDrawing('compress', [
-      DanaviewIconPath.stroke('M4 12h16M12 3.5V9M8.5 5.5 12 9l3.5-3.5M12 20.5V15M8.5 18.5 12 15l3.5 3.5'),
+      DanaviewIconPath.stroke('M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8M14 3l5 5'),
+      DanaviewIconPath.fill('M14 3v4a1 1 0 0 0 1 1h4z'),
+      DanaviewIconPath.stroke('M8.5 14h7M9.5 9.8 12 11.6l2.5-1.8M9.5 18.2 12 16.4l2.5 1.8'),
     ]),
     0xE13F: DanaviewIconDrawing('copy', [
       DanaviewIconPath.stroke('M11 8.5h7a2.5 2.5 0 0 1 2.5 2.5v7a2.5 2.5 0 0 1 -2.5 2.5h-7a2.5 2.5 0 0 1 -2.5 -2.5v-7a2.5 2.5 0 0 1 2.5 -2.5z'),

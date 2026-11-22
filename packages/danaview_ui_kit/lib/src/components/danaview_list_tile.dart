@@ -4,7 +4,6 @@ import '../foundation/danaview_internal.dart';
 import '../theme/danaview_depth.dart';
 import '../theme/danaview_theme.dart';
 import '../theme/danaview_tokens.dart';
-import 'danaview_glyph.dart';
 import 'danaview_pressable.dart';
 import '../icons/danaview_icon.dart';
 import '../icons/danaview_icons.dart';
@@ -167,23 +166,14 @@ class DanaviewListTile extends StatelessWidget {
 /// so new and restyled rows use [DanaviewIconTile].
 class DanaviewTileIcon extends StatelessWidget {
   const DanaviewTileIcon(
-    IconData this.icon, {
+    this.icon, {
     super.key,
     this.color = DanaviewColors.primaryLight,
     this.backgroundColor,
     this.size = 32,
-  }) : glyph = null;
+  });
 
-  const DanaviewTileIcon.glyph(
-    DanaviewGlyphKind this.glyph, {
-    super.key,
-    this.color = DanaviewColors.primaryLight,
-    this.backgroundColor,
-    this.size = 32,
-  }) : icon = null;
-
-  final IconData? icon;
-  final DanaviewGlyphKind? glyph;
+  final IconData icon;
   final Color color;
 
   final Color? backgroundColor;
@@ -199,7 +189,7 @@ class DanaviewTileIcon extends StatelessWidget {
         color: backgroundColor ?? color.withValues(alpha: 0.16),
         borderRadius: DanaviewRadius.smAll,
       ),
-      child: danaviewIconOrGlyph(icon, glyph, size: size * 0.56, color: color),
+      child: DanaviewIcon(icon, size: size * 0.56, color: color),
     );
   }
 }
@@ -209,25 +199,16 @@ class DanaviewTileIcon extends StatelessWidget {
 /// 15 pt glyph. Always neutral, never a coloured square. Use it as a [DanaviewListTile.leading].
 class DanaviewIconTile extends StatelessWidget {
   const DanaviewIconTile(
-    IconData this.icon, {
+    this.icon, {
     super.key,
     this.color = DanaviewColors.textPrimary,
     this.size = 28,
     this.iconSize,
-  }) : glyph = null;
+  });
 
-  const DanaviewIconTile.glyph(
-    DanaviewGlyphKind this.glyph, {
-    super.key,
-    this.color = DanaviewColors.textPrimary,
-    this.size = 28,
-    this.iconSize,
-  }) : icon = null;
+  final IconData icon;
 
-  final IconData? icon;
-  final DanaviewGlyphKind? glyph;
-
-  /// Glyph colour; white by default ([DanaviewColors.primaryLight] only for an active state).
+  /// Icon colour; white by default ([DanaviewColors.primaryLight] only for an active state).
   final Color color;
   final double size;
 
@@ -243,7 +224,7 @@ class DanaviewIconTile extends StatelessWidget {
       height: size,
       alignment: Alignment.center,
       decoration: DanaviewDepth.iconTile(borderRadius: radius),
-      child: danaviewIconOrGlyph(icon, glyph, size: iconSize ?? size * 15 / 28, color: color),
+      child: DanaviewIcon(icon, size: iconSize ?? size * 15 / 28, color: color),
     );
   }
 }

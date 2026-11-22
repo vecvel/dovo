@@ -1,33 +1,28 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../foundation/danaview_internal.dart';
+import '../icons/danaview_icon.dart';
 import '../theme/danaview_depth.dart';
 import '../theme/danaview_theme.dart';
 import '../theme/danaview_tokens.dart';
-import 'danaview_glyph.dart';
 
 class DanaviewEmptyState extends StatelessWidget {
   const DanaviewEmptyState({
     super.key,
-    this.icon,
-    this.glyph,
+    required this.icon,
     required this.title,
     this.message,
     this.actions = const [],
     this.iconColor = DanaviewColors.textPrimary,
-  }) : assert(icon != null || glyph != null, 'Pass an icon or a glyph');
+  });
 
-  final IconData? icon;
-
-  /// Drawn instead of [icon] when set.
-  final DanaviewGlyphKind? glyph;
+  final IconData icon;
   final String title;
   final String? message;
 
   /// Use one secondary button (§8); the view's one primary button lives elsewhere.
   final List<Widget> actions;
 
-  /// Glyph colour inside the neutral tile; white by default.
+  /// Icon colour inside the neutral tile; white by default.
   final Color iconColor;
 
   @override
@@ -44,7 +39,7 @@ class DanaviewEmptyState extends StatelessWidget {
               height: 48,
               alignment: Alignment.center,
               decoration: DanaviewDepth.iconTile(borderRadius: DanaviewRadius.controlAll),
-              child: danaviewIconOrGlyph(icon, glyph, size: 24, color: iconColor),
+              child: DanaviewIcon(icon, size: 24, color: iconColor),
             ),
             const SizedBox(height: 16),
             Text(

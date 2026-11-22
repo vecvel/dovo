@@ -230,7 +230,7 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
       if (subfolders.isEmpty && entries.isEmpty)
         const SliverToBoxAdapter(
           child: DanaviewInlineEmpty(
-            glyph: DanaviewGlyphKind.folder,
+            icon: DanaviewIcons.folder,
             title: 'This folder is empty',
             message: 'Import files or move them here. Folders can hold photos, videos and documents.',
           ),

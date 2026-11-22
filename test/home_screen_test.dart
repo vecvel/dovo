@@ -41,11 +41,11 @@ Future<void> _tapShowAll(WidgetTester tester) async {
   expect(find.text('Show less'), findsOneWidget);
 }
 
-/// The [DanaviewGlyph] of [kind] inside the nearest [within] around [text]: by default the
+/// The [DanaviewIcon] showing [icon] inside the nearest [within] around [text]: by default the
 /// [DanaviewPressable] of the library row showing it.
-Finder _glyphIn(String text, DanaviewGlyphKind kind, {Type within = DanaviewPressable}) => find.descendant(
+Finder _iconIn(String text, IconData icon, {Type within = DanaviewPressable}) => find.descendant(
       of: find.ancestor(of: find.text(text), matching: find.byType(within)).first,
-      matching: find.byWidgetPredicate((w) => w is DanaviewGlyph && w.kind == kind),
+      matching: find.byWidgetPredicate((w) => w is DanaviewIcon && w.icon == icon),
     );
 
 /// Taps the quick action [label]: the empty Home's button, else the row of the top bar's Import
@@ -411,8 +411,8 @@ void main() {
       final deviceTop = tester.getTopLeft(find.text(LibraryRepository.deviceFolderLabel)).dy;
       final userTop = tester.getTopLeft(find.text(tree.path)).dy;
       expect(deviceTop, lessThan(userTop));
-      expect(_glyphIn(LibraryRepository.deviceFolderLabel, DanaviewGlyphKind.device), findsOneWidget);
-      expect(_glyphIn(tree.path, DanaviewGlyphKind.folderVideo), findsOneWidget);
+      expect(_iconIn(LibraryRepository.deviceFolderLabel, DanaviewIcons.device), findsOneWidget);
+      expect(_iconIn(tree.path, DanaviewIcons.folderVideo), findsOneWidget);
 
       await tester.tap(find.text(LibraryRepository.deviceFolderLabel));
       await tester.pump();
@@ -434,7 +434,7 @@ void main() {
       expect(
         find.descendant(
           of: find.ancestor(of: find.text('Open folder'), matching: find.byType(DanaviewPressable)).first,
-          matching: find.byWidgetPredicate((w) => w is DanaviewGlyph && w.kind == DanaviewGlyphKind.folderOpen),
+          matching: find.byWidgetPredicate((w) => w is DanaviewIcon && w.icon == DanaviewIcons.folderOpen),
         ),
         findsOneWidget,
       );
@@ -442,8 +442,8 @@ void main() {
       expect(find.text('No folders yet'), findsNothing);
       await tester.tap(find.tooltip(HomeChromeLabels.import));
       await pumpFrames(tester);
-      expect(_glyphIn('Add folder', DanaviewGlyphKind.folderAdd), findsOneWidget);
-      expect(_glyphIn('Open folder', DanaviewGlyphKind.folderOpen), findsWidgets);
+      expect(_iconIn('Add folder', DanaviewIcons.folderAdd), findsOneWidget);
+      expect(_iconIn('Open folder', DanaviewIcons.folderOpen), findsWidgets);
       expect(tester.takeException(), isNull);
       await _finish(tester, env);
     });
@@ -465,14 +465,14 @@ void main() {
       await tester.scrollUntilVisible(more, 300, scrollable: find.byType(Scrollable).first);
       await tester.tap(more);
       await pumpFrames(tester);
-      expect(find.byWidgetPredicate((w) => w is DanaviewGlyph && w.kind == DanaviewGlyphKind.folderOpen), findsWidgets);
+      expect(find.byWidgetPredicate((w) => w is DanaviewIcon && w.icon == DanaviewIcons.folderOpen), findsWidgets);
 
       await tester.tap(find.text('Remove from library'));
       await pumpFrames(tester);
       // The confirm keeps the menu entry's metaphor; the slashed folder means "can't open".
       expect(find.descendant(of: find.byType(DanaviewDialog), matching: find.byIcon(DanaviewIcons.removeCircle)),
           findsOneWidget);
-      expect(find.byWidgetPredicate((w) => w is DanaviewGlyph && w.kind == DanaviewGlyphKind.folderOff), findsNothing);
+      expect(find.byWidgetPredicate((w) => w is DanaviewIcon && w.icon == DanaviewIcons.folderOff), findsNothing);
       await tester.tap(find.text('Cancel'));
       await pumpFrames(tester);
       expect(env.library.getFolders().map((f) => f.path), contains(tree.path));
@@ -504,7 +504,7 @@ void main() {
       final videoTop = tester.getTopLeft(find.text(rootListing.media.first.title)).dy;
       expect(folderTop, lessThan(videoTop));
       expect(find.text('9 videos'), findsOneWidget);
-      expect(_glyphIn('Season 1', DanaviewGlyphKind.folder), findsOneWidget);
+      expect(_iconIn('Season 1', DanaviewIcons.folder), findsOneWidget);
 
       await tester.tap(find.text('Season 1'));
       expect(openedFolder, seasonPath);
@@ -538,7 +538,7 @@ void main() {
       ));
       await pumpFrames(tester);
       final rootLabel = env.library.getFolders().single.label;
-      expect(_glyphIn(rootLabel, DanaviewGlyphKind.folderVideo, within: DanaviewButton), findsOneWidget);
+      expect(_iconIn(rootLabel, DanaviewIcons.folderVideo, within: DanaviewButton), findsOneWidget);
       await tester.tap(find.widgetWithText(DanaviewButton, rootLabel));
       expect(jumped, tree.path);
       expect(find.text('S01E01'), findsOneWidget);
@@ -559,7 +559,7 @@ void main() {
       await pumpFrames(tester);
       expect(find.text("Can't open this folder"), findsOneWidget);
       expect(find.text('Try again'), findsOneWidget);
-      expect(_glyphIn("Can't open this folder", DanaviewGlyphKind.folderOff, within: DanaviewEmptyState), findsOneWidget);
+      expect(_iconIn("Can't open this folder", DanaviewIcons.folderOff, within: DanaviewEmptyState), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       await tester.runAsync(() async {
@@ -635,7 +635,7 @@ void main() {
       await pumpFrames(tester);
       expect(find.text(LibraryRepository.deviceFolderLabel), findsOneWidget);
       expect(find.text('No videos on this device yet'), findsOneWidget);
-      expect(_glyphIn('No videos on this device yet', DanaviewGlyphKind.device, within: DanaviewEmptyState), findsOneWidget);
+      expect(_iconIn('No videos on this device yet', DanaviewIcons.device, within: DanaviewEmptyState), findsOneWidget);
       expect(find.textContaining('On My iPhone › Danaview'), findsOneWidget);
       await _finish(tester, env);
     });

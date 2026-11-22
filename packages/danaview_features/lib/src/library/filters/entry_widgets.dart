@@ -139,7 +139,7 @@ List<DanaviewMenuEntry> libraryEntryMenu(FileEntry entry, LibraryEntryActions ac
       if (actions.onOpen case final open?) DanaviewMenuItem(label: 'Open', icon: DanaviewIcons.openExternal, onTap: () => open(entry)),
       if (actions.onRename case final rename?) DanaviewMenuItem(label: 'Rename…', icon: DanaviewIcons.edit, onTap: () => rename(entry)),
       if (actions.onMove case final move?)
-        DanaviewMenuItem(label: 'Move to…', glyph: DanaviewGlyphKind.folderOpen, onTap: () => move(entry)),
+        DanaviewMenuItem(label: 'Move to…', icon: DanaviewIcons.move, onTap: () => move(entry)),
       if (actions.onMore case final more?)
         DanaviewMenuItem(label: 'More actions…', icon: DanaviewIcons.more, onTap: () => more(entry)),
       if (actions.onDelete case final delete?) ...[

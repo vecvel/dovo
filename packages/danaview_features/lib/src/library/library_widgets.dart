@@ -375,23 +375,19 @@ class DanaviewLibraryGroup extends StatelessWidget {
 class DanaviewInlineEmpty extends StatelessWidget {
   const DanaviewInlineEmpty({
     super.key,
-    this.icon,
-    this.glyph,
+    required this.icon,
     required this.title,
     this.message,
     this.action,
     this.iconColor = DanaviewColors.textPrimary,
-  }) : assert(icon != null || glyph != null, 'Pass an icon or a glyph');
+  });
 
-  final IconData? icon;
-
-  /// Drawn instead of [icon] when set.
-  final DanaviewGlyphKind? glyph;
+  final IconData icon;
   final String title;
   final String? message;
   final Widget? action;
 
-  /// The glyph colour: white by default; status icons (an error) pass their status colour.
+  /// The icon colour: white by default; status icons (an error) pass their status colour.
   final Color iconColor;
 
   @override
@@ -403,10 +399,7 @@ class DanaviewInlineEmpty extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (glyph != null)
-            DanaviewIconTile.glyph(glyph!, color: iconColor, size: 40)
-          else
-            DanaviewIconTile(icon!, color: iconColor, size: 40),
+          DanaviewIconTile(icon, color: iconColor, size: 40),
           const SizedBox(width: DanaviewSpacing.md),
           Expanded(
             child: Column(

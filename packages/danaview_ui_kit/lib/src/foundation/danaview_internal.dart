@@ -3,11 +3,9 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 
-import '../components/danaview_glyph.dart';
 import '../components/danaview_pressable.dart';
 import '../theme/danaview_theme.dart';
 import '../theme/danaview_tokens.dart';
-import '../icons/danaview_icon.dart';
 
 // Owner rule: hover and press paint nothing on controls. Only hardware-keyboard focus
 // (onShowFocusHighlight) tints the fill. Brighter fills (primary, accents) darken so their white
@@ -24,12 +22,6 @@ Color danaviewInteractiveFill(Color base, DanaviewPressState state) {
 Widget danaviewTapTarget(BuildContext context, Widget child) {
   if (!context.isTouchPlatform) return child;
   return DanaviewMinHeightCenter(minHeight: DanaviewSpacing.minTapTarget, child: child);
-}
-
-/// [glyph] when set, else [icon]: lets the IconData-based components draw a [DanaviewGlyph] too.
-Widget danaviewIconOrGlyph(IconData? icon, DanaviewGlyphKind? glyph, {required double size, required Color color}) {
-  if (glyph != null) return DanaviewGlyph(glyph, size: size, color: color);
-  return DanaviewIcon(icon, size: size, color: color);
 }
 
 Widget danaviewDimmed(bool enabled, Widget child) {

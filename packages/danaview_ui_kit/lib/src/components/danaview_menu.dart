@@ -7,7 +7,6 @@ import '../foundation/danaview_internal.dart';
 import '../theme/danaview_depth.dart';
 import '../theme/danaview_theme.dart';
 import '../theme/danaview_tokens.dart';
-import 'danaview_glyph.dart';
 import 'danaview_icon_button.dart';
 import 'danaview_pressable.dart';
 import 'danaview_surface.dart';
@@ -24,7 +23,6 @@ final class DanaviewMenuItem extends DanaviewMenuEntry {
   const DanaviewMenuItem({
     required this.label,
     this.icon,
-    this.glyph,
     this.subtitle,
     this.trailing,
     this.selected = false,
@@ -36,8 +34,6 @@ final class DanaviewMenuItem extends DanaviewMenuEntry {
   final String label;
   final IconData? icon;
 
-  /// Drawn instead of [icon] when set.
-  final DanaviewGlyphKind? glyph;
   final String? subtitle;
   final Widget? trailing;
   final bool selected;
@@ -475,10 +471,9 @@ class _DanaviewMenuItemTile extends StatelessWidget {
             child: LayoutBuilder(
               builder: (context, constraints) => Row(
                 children: [
-                  if (item.icon != null || item.glyph != null) ...[
-                    danaviewIconOrGlyph(
+                  if (item.icon != null) ...[
+                    DanaviewIcon(
                       item.icon,
-                      item.glyph,
                       size: 18,
                       color: item.destructive ? DanaviewColors.destructive : DanaviewColors.textSecondary,
                     ),

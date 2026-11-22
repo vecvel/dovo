@@ -220,7 +220,6 @@ Future<void> openFoldersScreen(WidgetTester tester) async {
   await pumpFrames(tester, count: 8);
   await settleDisk(tester);
   expect(foldersScreen, findsOneWidget);
-  await repaintGlyphs(tester);
 }
 
 /// The part of the tree that holds the host's Folders section.

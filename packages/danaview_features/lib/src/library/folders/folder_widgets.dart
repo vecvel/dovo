@@ -56,7 +56,7 @@ class DanaviewFolderRow extends StatelessWidget {
     return KeyedSubtree(
       key: ValueKey('danaview-folder-${folder.id.value}'),
       child: DanaviewLibraryRow(
-        leading: const DanaviewIconTile.glyph(DanaviewGlyphKind.folder),
+        leading: const DanaviewIconTile(DanaviewIcons.folder),
         title: folder.name,
         subtitle: subtitle ?? (folder.isSystem ? 'Danaview folder · kept by Danaview' : 'Danaview folder'),
         semanticLabel: 'Folder ${folder.name}',
@@ -65,9 +65,9 @@ class DanaviewFolderRow extends StatelessWidget {
           icon: DanaviewIcons.more,
           tooltip: 'More',
           entries: [
-            DanaviewMenuItem(label: 'Open', glyph: DanaviewGlyphKind.folderOpen, onTap: onOpen),
+            DanaviewMenuItem(label: 'Open', icon: DanaviewIcons.folderOpen, onTap: onOpen),
             if (editable && onRename != null) DanaviewMenuItem(label: 'Rename…', icon: DanaviewIcons.edit, onTap: onRename),
-            if (editable && onMove != null) DanaviewMenuItem(label: 'Move to…', glyph: DanaviewGlyphKind.folderOpen, onTap: onMove),
+            if (editable && onMove != null) DanaviewMenuItem(label: 'Move to…', icon: DanaviewIcons.move, onTap: onMove),
             if (editable && onDelete != null) ...[
               const DanaviewMenuDivider(),
               DanaviewMenuItem(label: 'Delete', icon: DanaviewIcons.delete, destructive: true, onTap: onDelete),
@@ -209,8 +209,8 @@ class TrashedItemRow extends StatelessWidget {
       key: ValueKey('trashed-${item.id.value}'),
       child: DanaviewLibraryRow(
         leading: item.isFolder
-            ? const DanaviewIconTile.glyph(DanaviewGlyphKind.folder, color: DanaviewColors.textSecondary)
-            : DanaviewIconTile(DanaviewIcons.file, color: DanaviewColors.textSecondary),
+            ? const DanaviewIconTile(DanaviewIcons.folder, color: DanaviewColors.textSecondary)
+            : const DanaviewIconTile(DanaviewIcons.file, color: DanaviewColors.textSecondary),
         title: item.name,
         subtitle: subtitle,
         semanticLabel: '${item.isFolder ? 'Folder' : 'File'} ${item.name}, $subtitle',
@@ -302,13 +302,13 @@ class _LinkedFoldersGroupState extends ConsumerState<LinkedFoldersGroup> {
           const SizedBox.shrink()
         else if (roots.isEmpty)
           DanaviewInlineEmpty(
-            glyph: DanaviewGlyphKind.folderVideo,
+            icon: DanaviewIcons.folderVideo,
             title: 'No folders yet',
             message: canPickFolders
                 ? 'Add a folder to browse its videos here. Nothing is copied or moved.'
                 : 'Use Open file to add videos from your device.',
             action: canPickFolders
-                ? DanaviewButton.secondary(label: 'Add folder', glyph: DanaviewGlyphKind.folderAdd, size: DanaviewButtonSize.sm, onPressed: _addFolder)
+                ? DanaviewButton.secondary(label: 'Add folder', icon: DanaviewIcons.folderAdd, size: DanaviewButtonSize.sm, onPressed: _addFolder)
                 : null,
           )
         else
@@ -322,7 +322,7 @@ class _LinkedFoldersGroupState extends ConsumerState<LinkedFoldersGroup> {
   Widget _row(domain.LibraryFolder folder) {
     if (folder.isDevice) {
       return DanaviewLibraryRow(
-        leading: const DanaviewIconTile.glyph(DanaviewGlyphKind.device),
+        leading: const DanaviewIconTile(DanaviewIcons.device),
         title: folder.label,
         subtitle: Theme.of(context).platform == TargetPlatform.iOS
             ? 'Files app › ${data.LibraryStorage.iosFilesLocation(tablet: data.LibraryStorage.isTabletWidth(MediaQuery.sizeOf(context).shortestSide))}'
@@ -336,7 +336,7 @@ class _LinkedFoldersGroupState extends ConsumerState<LinkedFoldersGroup> {
       );
     }
     return DanaviewLibraryRow(
-      leading: const DanaviewIconTile.glyph(DanaviewGlyphKind.folderVideo),
+      leading: const DanaviewIconTile(DanaviewIcons.folderVideo),
       title: folder.label,
       subtitle: folder.path,
       onTap: () => widget.onOpenFolder(folder.path),
@@ -344,7 +344,7 @@ class _LinkedFoldersGroupState extends ConsumerState<LinkedFoldersGroup> {
         icon: DanaviewIcons.more,
         tooltip: 'More',
         entries: [
-          DanaviewMenuItem(label: 'Open', glyph: DanaviewGlyphKind.folderOpen, onTap: () => widget.onOpenFolder(folder.path)),
+          DanaviewMenuItem(label: 'Open', icon: DanaviewIcons.folderOpen, onTap: () => widget.onOpenFolder(folder.path)),
           DanaviewMenuItem(label: 'Play all', icon: DanaviewIcons.play, onTap: () => _playFolder(folder)),
           const DanaviewMenuDivider(),
           DanaviewMenuItem(

@@ -63,7 +63,7 @@ class DesktopPhotoSidebar extends StatelessWidget {
           ),
           if (pictures.isNotEmpty) ...[
             const DanaviewSectionHeader('Pictures'),
-            for (final r in pictures) _tile(r, const DanaviewIconTile.glyph(DanaviewGlyphKind.folder)),
+            for (final r in pictures) _tile(r, const DanaviewIconTile(DanaviewIcons.folder)),
           ],
           const DanaviewSectionHeader('Drives'),
           if (volumes.isEmpty)
@@ -79,7 +79,7 @@ class DesktopPhotoSidebar extends StatelessWidget {
             for (final r in volumes) _tile(r, const DanaviewIconTile(DanaviewIcons.storage)),
           if (custom.isNotEmpty) ...[
             const DanaviewSectionHeader('Added folders'),
-            for (final r in custom) _tile(r, const DanaviewIconTile.glyph(DanaviewGlyphKind.folderOpen), removable: true),
+            for (final r in custom) _tile(r, const DanaviewIconTile(DanaviewIcons.folderOpen), removable: true),
           ],
           const Padding(
             key: ValueKey('desktop-drop-hint'),

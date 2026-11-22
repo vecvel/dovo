@@ -109,7 +109,7 @@ class _DanaviewFolderScreenState extends ConsumerState<DanaviewFolderScreen> {
   Widget _body(BuildContext context, DirectoryListing listing, LibraryFolder? root, {required bool isDevice}) {
     if (listing.hasError) {
       return DanaviewEmptyState(
-        glyph: DanaviewGlyphKind.folderOff,
+        icon: DanaviewIcons.folderOff,
         iconColor: DanaviewColors.errorLight,
         title: "Can't open this folder",
         message: listing.error,
@@ -118,7 +118,7 @@ class _DanaviewFolderScreenState extends ConsumerState<DanaviewFolderScreen> {
     }
     if (listing.isEmpty) {
       return DanaviewEmptyState(
-        glyph: isDevice ? DanaviewGlyphKind.device : DanaviewGlyphKind.folderOpen,
+        icon: isDevice ? DanaviewIcons.device : DanaviewIcons.folderOpen,
         title: isDevice ? 'No videos on this device yet' : 'No videos here',
         message: _emptyMessage(context, isDevice: isDevice),
         actions: [
@@ -148,7 +148,7 @@ class _DanaviewFolderScreenState extends ConsumerState<DanaviewFolderScreen> {
                     if (crumbs.length > 1) ...[
                       _Breadcrumbs(
                         crumbs: crumbs,
-                        rootGlyph: root?.isDevice == true ? DanaviewGlyphKind.device : DanaviewGlyphKind.folderVideo,
+                        rootIcon: root?.isDevice == true ? DanaviewIcons.device : DanaviewIcons.folderVideo,
                         onTap: widget.onJumpToFolder ?? widget.onOpenFolder,
                       ),
                       const SizedBox(height: DanaviewSpacing.md),
@@ -219,7 +219,7 @@ class _DanaviewFolderScreenState extends ConsumerState<DanaviewFolderScreen> {
   Widget _folderRow(LibraryFolderEntry folder) {
     final count = folder.mediaCount;
     return DanaviewLibraryRow(
-      leading: const DanaviewIconTile.glyph(DanaviewGlyphKind.folder),
+      leading: const DanaviewIconTile(DanaviewIcons.folder),
       title: folder.name,
       titleMaxLines: 2,
       subtitle: count == null ? null : (count == 0 ? 'No videos' : formatCount(count, 'video')),
@@ -336,10 +336,10 @@ List<_Crumb> _crumbs(String path, LibraryFolder? root) {
 }
 
 class _Breadcrumbs extends StatelessWidget {
-  const _Breadcrumbs({required this.crumbs, required this.rootGlyph, required this.onTap});
+  const _Breadcrumbs({required this.crumbs, required this.rootIcon, required this.onTap});
 
   final List<_Crumb> crumbs;
-  final DanaviewGlyphKind rootGlyph;
+  final IconData rootIcon;
   final ValueChanged<String> onTap;
 
   @override
@@ -377,7 +377,7 @@ class _Breadcrumbs extends StatelessWidget {
                     constraints: const BoxConstraints(maxWidth: 200),
                     child: DanaviewButton.ghost(
                       label: crumbs[i].label,
-                      glyph: i == 0 ? rootGlyph : null,
+                      icon: i == 0 ? rootIcon : null,
                       size: DanaviewButtonSize.sm,
                       onPressed: () => onTap(crumbs[i].path),
                     ),
