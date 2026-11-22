@@ -50,10 +50,11 @@
 // tool/check_s4_outputs.py reads them with a second reader (poppler).
 //
 // Run: integration_test/v12/s4/tool/make_s4_docs.sh
-//      DV_E2E_IPHONE="iPhone 17" DV_E2E_EXTRA_DEFINES="DANAVIEW_FILES_HOME=true DV_S4_DOCS=$PWD/build/e2e/s4_docs \
-//        DV_S4_OUT=$PWD/build/e2e/s4_out/iphone" \
-//        scripts/ci/editor/e2e_ios.sh --target integration_test/v12/s4/s4_pdf_tools_test.dart iphone
-//      (flag off: the same without DANAVIEW_FILES_HOME=true; the iPad: DV_E2E_IPAD=… ipad)
+//      integration_test/v12/s4/tool/run_s4_e2e_ios.sh [udid] [--flag-off]
+//      (the owner's booted iPhone 17 Pro by default; the scenario uses the app's real storage and
+//      `flutter test` would uninstall the app, so the script runs it with --no-uninstall and puts
+//      the installed app and its data back afterwards; never through e2e_ios.sh on that device)
+//      python3 integration_test/v12/s4/tool/check_s4_outputs.py build/e2e/s4_out/<udid> build/e2e/s4_docs
 
 // ignore_for_file: avoid_print, implementation_imports, depend_on_referenced_packages
 

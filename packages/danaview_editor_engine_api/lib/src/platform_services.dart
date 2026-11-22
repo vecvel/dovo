@@ -3,7 +3,8 @@
 // Pickers, file handoff, media access, background leases and external drops (ARCH §12.4, §9,
 // §15, D-13, D-18, D-44). The power state (`BackgroundWorkGuard.powerState` and
 // `powerStateChanged`, the D-45 `PlatformServices.powerState` idle-and-charging signal) was added
-// by INT-06; `MediaAccess.materializePick` (the core `PickMaterializer`) by INT-07.
+// by INT-06; `MediaAccess.materializePick` (the core `PickMaterializer`) by INT-07;
+// `MediaPickKind.font` with [fontPickExtensions] / [isFontPickName] by AIS-24 (AI_STUDIO_PLAN D-61).
 
 import 'dart:ui' show Offset;
 
@@ -39,6 +40,23 @@ enum MediaPickKind {
 
   /// SRT / VTT files.
   subtitle,
+
+  /// `.ttf` / `.otf` fonts (AIS-24, D-61). Files only: a Photos request that asks for it fails
+  /// with `EngineError(internal)` (a caller bug) before any picker shows. iOS returns app-owned
+  /// temporary copies under `work/picks/`; Android returns SAF `content://` picks (copy them with
+  /// [MediaAccess.materializePick] before reading) matched by MIME type, which includes
+  /// `application/octet-stream`, so callers keep only the names [isFontPickName] accepts.
+  font,
+}
+
+/// File extensions (lowercase, without the dot) a [MediaPickKind.font] pick may have (D-61).
+const Set<String> fontPickExtensions = {'ttf', 'otf'};
+
+/// Whether [displayName] (a file name, not a path) names a font a [MediaPickKind.font] pick may
+/// return: a non-empty stem and an extension in [fontPickExtensions], in any case.
+bool isFontPickName(String displayName) {
+  final dot = displayName.lastIndexOf('.');
+  return dot > 0 && fontPickExtensions.contains(displayName.substring(dot + 1).toLowerCase());
 }
 
 /// A picker request.
@@ -52,7 +70,7 @@ final class MediaPickRequest {
   /// Source.
   final MediaPickSource source;
 
-  /// Allowed kinds.
+  /// Allowed kinds. [MediaPickKind.font] needs [MediaPickSource.files].
   final Set<MediaPickKind> kinds;
 
   /// Multi-select.
