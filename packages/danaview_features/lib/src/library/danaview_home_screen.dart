@@ -42,6 +42,7 @@ import 'home/home_media_card.dart';
 import 'home/home_playlists.dart';
 import 'home/home_projects.dart';
 import 'home/home_tab_host.dart';
+import 'home/leading_space_trim.dart';
 import 'home/home_tab_strip.dart';
 import 'home/home_tabs.dart';
 import 'import/import_providers.dart';
@@ -501,7 +502,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
   /// Home rows join them; the 1.1 sections are the same widgets either way.
   ///
   /// With [nowPlaying] given (the Files Home's `Home` tab, whether the Now Playing card shows), the
-  /// top spacing of the first content is trimmed ([_LeadingSpaceTrim]): the page's
+  /// top spacing of the first content is trimmed ([LeadingSpaceTrim]): the page's
   /// [homeTabTopInset] alone places it.
   List<Widget> _overviewSections(
     LibraryState state, {
@@ -513,7 +514,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
     final leading = nowPlaying != null;
     final errorLeads = leading && !nowPlaying;
     const card = DanaviewSpacing.lg;
-    Widget trimmed(bool trim, double amount, Widget child) => trim ? _LeadingSpaceTrim(amount: amount, child: child) : child;
+    Widget trimmed(bool trim, double amount, Widget child) => trim ? LeadingSpaceTrim(amount: amount, child: child) : child;
     return [
       trimmed(nowPlaying ?? false, card, _NowPlayingCard(onOpen: widget.onOpenPlayer)),
       if (state.error != null)
@@ -556,7 +557,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
   /// its videos, photos, documents, Danaview folders and projects.
   ///
   /// With [leading] the layout is the page's first content: the top spacing of its first shown
-  /// section is trimmed ([_LeadingSpaceTrim]), so the page's [homeTabTopInset] places it.
+  /// section is trimmed ([LeadingSpaceTrim]), so the page's [homeTabTopInset] places it.
   Widget _overviewLayout(
     LibraryState state, {
     required double width,
@@ -588,7 +589,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
     ];
     final layout = _overviewColumns(media, lists, width: width);
     // Every Home section (and the empty state) opens with DanaviewSpacing.xl above its header.
-    return leading ? _LeadingSpaceTrim.toFirstText(child: layout) : layout;
+    return leading ? LeadingSpaceTrim.toFirstText(fallback: DanaviewSpacing.xl, child: layout) : layout;
   }
 
   /// [media] and [lists] in one column, the lists 2-up, or two columns (see [_overviewLayout]).
@@ -724,7 +725,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
                 ? const <Widget>[]
                 : switch (destination) {
                     HomeDestination.playlists => [_playlistScreenSection(state.playlists)],
-                    _ => [_LeadingSpaceTrim.toFirstText(child: _folderSection(state.roots)!)],
+                    _ => [LeadingSpaceTrim.toFirstText(fallback: DanaviewSpacing.xl, child: _folderSection(state.roots)!)],
                   };
             return CustomScrollView(
               key: PageStorageKey('home-screen-scroll-${destination.name}'),
@@ -1456,123 +1457,6 @@ class _QuickActions extends StatelessWidget {
       },
     );
   }
-}
-
-/// Drops the top spacing [amount] of a page's first content, so the page's own top padding
-/// ([homeTabTopInset]) alone places it: the child is laid out as is and drawn [amount] higher, and
-/// its height shrinks by as much. Wrapped around the Home's sections, whichever section shows
-/// first is the one trimmed (hidden sections take no space). The child keeps its own pixels: this
-/// is a repaint boundary whose paint bounds include the trimmed band, so a section still captures
-/// exactly as it does elsewhere.
-class _LeadingSpaceTrim extends SingleChildRenderObjectWidget {
-  const _LeadingSpaceTrim({required this.amount, required super.child}) : toText = false;
-
-  /// Trims everything above the first line of text inside [child] (a section's title), so the
-  /// title, not its header row, starts where the page's inset says. A header row is as tall as
-  /// its action and centres the title, so a fixed amount can't do this at every text scale.
-  const _LeadingSpaceTrim.toFirstText({required super.child})
-      : amount = 0,
-        toText = true;
-
-  final double amount;
-  final bool toText;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) => _RenderLeadingSpaceTrim(amount)..toText = toText;
-
-  @override
-  void updateRenderObject(BuildContext context, _RenderLeadingSpaceTrim renderObject) => renderObject
-    ..amount = amount
-    ..toText = toText;
-}
-
-class _RenderLeadingSpaceTrim extends RenderProxyBox {
-  _RenderLeadingSpaceTrim(this._amount);
-
-  double _amount;
-  set amount(double value) {
-    if (value == _amount) return;
-    _amount = value;
-    markNeedsLayout();
-  }
-
-  bool _toText = false;
-  set toText(bool value) {
-    if (value == _toText) return;
-    _toText = value;
-    markNeedsLayout();
-  }
-
-  /// The top of the first paragraph below [root], relative to [root]; null when there is none.
-  static double? _firstTextTop(RenderBox root) {
-    RenderParagraph? found;
-    void visit(RenderObject node) {
-      if (found != null) return;
-      if (node is RenderParagraph) {
-        found = node;
-        return;
-      }
-      node.visitChildren(visit);
-    }
-
-    root.visitChildren(visit);
-    final paragraph = found;
-    if (paragraph == null || !paragraph.hasSize) return null;
-    return MatrixUtils.transformPoint(paragraph.getTransformTo(root), Offset.zero).dy;
-  }
-
-  Offset get _shift => Offset(0, -_amount);
-
-  double _trimmed(double height) => height - _amount < 0 ? 0 : height - _amount;
-
-  @override
-  bool get isRepaintBoundary => true;
-
-  @override
-  void performLayout() {
-    final child = this.child;
-    if (child == null) {
-      size = constraints.smallest;
-      return;
-    }
-    child.layout(constraints.loosen().copyWith(minWidth: constraints.minWidth, maxHeight: double.infinity),
-        parentUsesSize: true);
-    if (_toText) {
-      // A section header's title sits a few points inside its row; anything leading with more
-      // above its first text (the empty state's icon) keeps the plain section spacing.
-      final text = _firstTextTop(child);
-      _amount = text != null && text <= DanaviewSpacing.xl + DanaviewSpacing.lg ? text : DanaviewSpacing.xl;
-    }
-    size = constraints.constrain(Size(child.size.width, _trimmed(child.size.height)));
-  }
-
-  @override
-  Rect get paintBounds => Rect.fromLTWH(0, -_amount, size.width, size.height + _amount);
-
-  @override
-  double computeMinIntrinsicHeight(double width) => _trimmed(super.computeMinIntrinsicHeight(width));
-
-  @override
-  double computeMaxIntrinsicHeight(double width) => _trimmed(super.computeMaxIntrinsicHeight(width));
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    if (child case final child?) context.paintChild(child, offset + _shift);
-  }
-
-  @override
-  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
-    final child = this.child;
-    if (child == null) return false;
-    return result.addWithPaintOffset(
-      offset: _shift,
-      position: position,
-      hitTest: (result, transformed) => child.hitTest(result, position: transformed),
-    );
-  }
-
-  @override
-  void applyPaintTransform(RenderBox child, Matrix4 transform) => transform.translateByDouble(_shift.dx, _shift.dy, 0, 1);
 }
 
 /// The "Filtered: …" capsule of [tab] (null: none), page-inset, above the tab pages; nothing

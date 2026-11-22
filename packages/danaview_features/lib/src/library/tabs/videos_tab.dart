@@ -33,6 +33,7 @@ import '../home/home_media_card.dart';
 import '../home/home_playlists.dart';
 import '../home/home_projects.dart';
 import '../home/home_tab_host.dart' show homeTabTopInset;
+import '../home/leading_space_trim.dart';
 import '../home/home_tabs.dart';
 import '../library_actions.dart';
 import '../library_controller.dart';
@@ -183,7 +184,15 @@ class _VideosTabState extends ConsumerState<VideosTab> {
         return CustomScrollView(
           key: const PageStorageKey('library-videos-tab'),
           slivers: [
-            SliverPadding(padding: padding.copyWith(bottom: 0), sliver: SliverList.list(children: header)),
+            SliverPadding(
+              padding: padding.copyWith(bottom: 0),
+              sliver: SliverList.list(children: [
+                // The first section's title starts right at the page's top inset, as on every tab
+                // (its header row centres the title inside the action's taller tap target).
+                if (header.isNotEmpty) LeadingSpaceTrim.toFirstText(child: header.first),
+                ...header.skip(1),
+              ]),
+            ),
             if (videos.length > 0)
               SliverPadding(
                 padding: side.copyWith(top: DanaviewSpacing.xs),

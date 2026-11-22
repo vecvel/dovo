@@ -33,14 +33,14 @@ void selectPhotoAlbum(WidgetRef ref, PhotoAlbumSelection album) {
   }
 }
 
-/// The floating zoom pill of the Photos tab (owner request 2026-11-22): one capsule holding zoom
-/// out and zoom in (an accessible alternative to pinching), `surfaceElevated` at 92 % with the
-/// hairline, the top highlight and a soft shadow; 44 pt targets.
+/// The floating zoom buttons of the Photos tab (owner 2026-11-22): two separate round buttons,
+/// zoom out and zoom in (an accessible alternative to pinching), each a 44 pt circle in
+/// `surfaceElevated` at 92 % with the hairline, the top highlight and a soft shadow.
 class PhotoZoomPill extends StatelessWidget {
-  /// The pill for [density]; [onChanged] gets the new level.
+  /// The buttons for [density]; [onChanged] gets the new level.
   const PhotoZoomPill({super.key, required this.density, required this.onChanged});
 
-  /// The pill's height (one 44 pt target).
+  /// The buttons' height (one 44 pt target).
   static const double height = DanaviewSpacing.minTapTarget;
 
   /// The current level.
@@ -52,29 +52,34 @@ class PhotoZoomPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final densest = photoGridDensityTargets.length - 1;
-    return DecoratedBox(
+    Widget circle(Widget button) => DecoratedBox(
+          decoration: DanaviewDepth.card(
+            color: DanaviewColors.surfaceElevated.withValues(alpha: 0.92),
+            borderRadius: DanaviewRadius.capsuleAll,
+            shadows: DanaviewShadows.soft,
+          ),
+          child: SizedBox.square(dimension: height, child: Center(child: button)),
+        );
+    return Row(
       key: const ValueKey('photos-zoom-pill'),
-      decoration: DanaviewDepth.card(
-        color: DanaviewColors.surfaceElevated.withValues(alpha: 0.92),
-        borderRadius: DanaviewRadius.capsuleAll,
-        shadows: DanaviewShadows.soft,
-      ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        DanaviewIconButton(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        circle(DanaviewIconButton(
           key: const ValueKey('photos-density-smaller'),
-          icon: Icons.remove_rounded,
+          icon: Icons.zoom_out_rounded,
           tooltip: 'Smaller photos',
           semanticLabel: 'Show smaller photos',
           onPressed: density < densest ? () => onChanged(density + 1) : null,
-        ),
-        DanaviewIconButton(
+        )),
+        const SizedBox(width: DanaviewSpacing.sm),
+        circle(DanaviewIconButton(
           key: const ValueKey('photos-density-larger'),
-          icon: Icons.add_rounded,
+          icon: Icons.zoom_in_rounded,
           tooltip: 'Larger photos',
           semanticLabel: 'Show larger photos',
           onPressed: density > 0 ? () => onChanged(density - 1) : null,
-        ),
-      ]),
+        )),
+      ],
     );
   }
 }
