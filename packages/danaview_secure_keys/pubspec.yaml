@@ -1,0 +1,41 @@
+# OWNER: AIS-11
+#
+# The AI Studio key store (AIS plan D-46, ARCH v1.2 V2-202): bring-your-own provider API keys kept
+# in the iOS Keychain (generic password, service com.vecvel.danaview.ai, WhenUnlockedThisDeviceOnly,
+# never synchronised) or, on Android, encrypted under a non-exportable AndroidKeyStore AES-256-GCM
+# key in noBackupFilesDir. Keys never reach backups, logs, URLs or project files.
+#
+# Rule 11 (test/architecture/dependency_rules_test.dart): no danaview_* package, and only the app
+# root imports this plugin (lib/adapters/secure_key_store_adapter.dart adapts it to danaview_ai's
+# AiKeyStore port, AIS-37). Rule 21: no sockets. Rule 30: nothing logs an account, a secret or a
+# message that could carry one.
+name: danaview_secure_keys
+description: Danaview secure keys - the AI Studio provider key store (iOS Keychain, Android Keystore-wrapped file outside backups).
+version: 1.2.0
+publish_to: 'none'
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+  flutter: ">=3.22.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  # Generates lib/src/pigeon/, ios/Classes/Glue/SecureKeysApi.g.swift and the Android Kotlin from
+  # pigeons/secure_keys_api.dart (Mac only; Windows never runs Pigeon). Pinned to the 29.x line
+  # (ARCH §12.6), checked by test/pigeon_regeneration_test.dart.
+  pigeon: ^29.0.0
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.vecvel.danaview.securekeys.glue
+        pluginClass: DanaviewSecureKeysPlugin
+      ios:
+        pluginClass: DanaviewSecureKeysPlugin

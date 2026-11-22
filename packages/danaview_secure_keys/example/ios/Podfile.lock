@@ -1,0 +1,22 @@
+PODS:
+  - danaview_secure_keys (1.2.0):
+    - Flutter
+  - Flutter (1.0.0)
+
+DEPENDENCIES:
+  - danaview_secure_keys (from `.symlinks/plugins/danaview_secure_keys/ios`)
+  - Flutter (from `Flutter`)
+
+EXTERNAL SOURCES:
+  danaview_secure_keys:
+    :path: ".symlinks/plugins/danaview_secure_keys/ios"
+  Flutter:
+    :path: Flutter
+
+SPEC CHECKSUMS:
+  danaview_secure_keys: d7788de3d7c744aef0981e69a9f7292d370b2189
+  Flutter: 71a624a5bc0c04062bf19101d501e466baf2fb47
+
+PODFILE CHECKSUM: c0a1fc840e648de85998ce39779ecfae5d98074b
+
+COCOAPODS: 1.16.2

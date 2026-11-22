@@ -70,6 +70,13 @@ void main() {
       expect(painterOf(tester).color, const Color(0xFFFF0000));
     });
 
+    testWidgets('a parent that forces a larger box centres it at its own size, like Icon', (tester) async {
+      await tester.pumpWidget(host(const SizedBox.square(dimension: 40, child: DanaviewIcon(DanaviewIcons.add, size: 24))));
+      final paint = find.descendant(of: find.byType(DanaviewIcon), matching: find.byType(CustomPaint));
+      expect(tester.getSize(paint), const Size(24, 24));
+      expect(tester.getCenter(paint), tester.getCenter(find.byType(DanaviewIcon)));
+    });
+
     testWidgets('scales with text only when asked', (tester) async {
       await tester.pumpWidget(MediaQuery(
         data: const MediaQueryData(textScaler: TextScaler.linear(2)),

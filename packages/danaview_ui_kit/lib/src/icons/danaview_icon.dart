@@ -48,14 +48,21 @@ class DanaviewIcon extends Icon {
     return Semantics(
       label: semanticLabel,
       child: ExcludeSemantics(
+        // Like Icon: a parent that forces a larger box (a tight 40 px badge, say) centres the
+        // drawing at its own size instead of stretching it.
         child: SizedBox.square(
           dimension: iconSize,
-          child: CustomPaint(
-            painter: DanaviewIconPainter(
-              drawing: drawing,
-              color: iconColor,
-              mirror: icon!.matchTextDirection && direction == TextDirection.rtl,
-              shadows: shadows ?? iconTheme.shadows,
+          child: Center(
+            child: SizedBox.square(
+              dimension: iconSize,
+              child: CustomPaint(
+                painter: DanaviewIconPainter(
+                  drawing: drawing,
+                  color: iconColor,
+                  mirror: icon!.matchTextDirection && direction == TextDirection.rtl,
+                  shadows: shadows ?? iconTheme.shadows,
+                ),
+              ),
             ),
           ),
         ),
@@ -78,10 +85,12 @@ class DanaviewIconPainter extends CustomPainter {
   static final Map<DanaviewIconDrawing, List<ui.Path>> _cache = Map.identity();
 
   /// The parsed paths of [drawing], parsed once per drawing.
-  static List<ui.Path> pathsOf(DanaviewIconDrawing drawing) =>
-      _cache.putIfAbsent(drawing, () => [
+  static List<ui.Path> pathsOf(DanaviewIconDrawing drawing) => _cache.putIfAbsent(
+      drawing,
+      () => [
             for (final p in drawing.paths)
-              parseSvgPath(p.data)..fillType = p.kind == DanaviewIconPathKind.fill ? PathFillType.evenOdd : PathFillType.nonZero,
+              parseSvgPath(p.data)
+                ..fillType = p.kind == DanaviewIconPathKind.fill ? PathFillType.evenOdd : PathFillType.nonZero,
           ]);
 
   @override

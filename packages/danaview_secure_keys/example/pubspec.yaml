@@ -1,0 +1,30 @@
+# OWNER: AIS-11
+#
+# Example host of the danaview_secure_keys plugin (AIS-11): it builds the plugin, hosts the
+# native XCTests (ios/RunnerTests, Keychain on the simulator) and runs the Dart -> Pigeon ->
+# Keychain round trip in integration_test/. It is not shipped. iOS only for now; the Windows lane
+# adds android/ for the Keystore instrumented tests.
+name: danaview_secure_keys_example
+description: Example host and native test harness of the Danaview secure keys plugin.
+publish_to: 'none'
+version: 1.2.0+1
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+  flutter: ">=3.22.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  danaview_secure_keys:
+    path: ../
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: false
