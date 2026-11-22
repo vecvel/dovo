@@ -23,7 +23,6 @@
 		E1040A1B2C3D4E5F60710012 /* FolderPickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1040A1B2C3D4E5F60710002 /* FolderPickerView.swift */; };
 		E1040A1B2C3D4E5F60710013 /* InboxWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1040A1B2C3D4E5F60710003 /* InboxWriter.swift */; };
 		E1040A1B2C3D4E5F60710014 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = E1040A1B2C3D4E5F60710006 /* PrivacyInfo.xcprivacy */; };
-		E1040A1B2C3D4E5F60710015 /* DanaviewShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E1040A1B2C3D4E5F60710007 /* DanaviewShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -52,17 +51,6 @@
 			files = (
 			);
 			name = "Embed Frameworks";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		E1040A1B2C3D4E5F60710034 /* Embed Foundation Extensions */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 13;
-			files = (
-				E1040A1B2C3D4E5F60710015 /* DanaviewShare.appex in Embed Foundation Extensions */,
-			);
-			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
@@ -262,7 +250,6 @@
 				97C146EB1CF9000F007C117D /* Frameworks */,
 				97C146EC1CF9000F007C117D /* Resources */,
 				9705A1C41CF9048500538489 /* Embed Frameworks */,
-				E1040A1B2C3D4E5F60710034 /* Embed Foundation Extensions */,
 				E1040A1B2C3D4E5F60710050 /* Gate Files Home declarations */,
 				3B06AD1E1E4923F5004D2608 /* Thin Binary */,
 				703A4E039868AAA5C3BD797D /* [CP] Embed Pods Frameworks */,
@@ -480,7 +467,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# INT-104: Files & Media Home declarations follow DANAVIEW_FILES_HOME (ARCH §8). Flag off: the built\n# app carries only the 1.1 declarations (no rank-Alternate document types, no Share Extension).\nset -e\nfiles_home=0\nold_ifs=$IFS; IFS=','\nfor define in ${DART_DEFINES:-}; do\n  if [ \"$(printf '%s' \"$define\" | /usr/bin/base64 -D 2>/dev/null)\" = \"DANAVIEW_FILES_HOME=true\" ]; then files_home=1; fi\ndone\nIFS=$old_ifs\nbuilt_plist=\"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\nmkdir -p \"${TARGET_TEMP_DIR}\"\ntypes_xml=\"${TARGET_TEMP_DIR}/danaview-document-types.xml\"\n/usr/bin/plutil -extract CFBundleDocumentTypes xml1 -o \"$types_xml\" \"${SRCROOT}/${INFOPLIST_FILE}\"\n/usr/bin/plutil -replace CFBundleDocumentTypes -xml \"$(cat \"$types_xml\")\" \"$built_plist\"\nrm -f \"$types_xml\"\nif [ \"$files_home\" = 1 ]; then\n  if [ ! -d \"${TARGET_BUILD_DIR}/${PLUGINS_FOLDER_PATH}/DanaviewShare.appex\" ]; then\n    echo \"error: DanaviewShare.appex is not embedded; clean the build folder and build again.\" >&2\n    exit 1\n  fi\n  exit 0\nfi\ncount=$(/usr/libexec/PlistBuddy -c \"Print :CFBundleDocumentTypes\" \"$built_plist\" | grep -c \"LSHandlerRank\" || true)\ni=$((count - 1))\nwhile [ \"$i\" -ge 0 ]; do\n  rank=$(/usr/libexec/PlistBuddy -c \"Print :CFBundleDocumentTypes:$i:LSHandlerRank\" \"$built_plist\" 2>/dev/null || true)\n  if [ \"$rank\" = \"Alternate\" ]; then /usr/libexec/PlistBuddy -c \"Delete :CFBundleDocumentTypes:$i\" \"$built_plist\"; fi\n  i=$((i - 1))\ndone\nrm -rf \"${TARGET_BUILD_DIR}/${PLUGINS_FOLDER_PATH}/DanaviewShare.appex\"\n";
+			shellScript = "# INT-104: Files & Media Home declarations follow DANAVIEW_FILES_HOME (ARCH §8). Flag off: the built\n# app carries only the 1.1 declarations (no rank-Alternate document types, no Share Extension).\n# The DanaviewShare target always builds (target dependency), but only this phase embeds it, and only\n# with the flag on. An Embed App Extensions phase cannot be made conditional, and deleting the appex\n# after that phase copied it fails ValidateEmbeddedBinary, which Xcode runs after the app is signed.\n# This phase runs before Thin Binary and the app's CodeSign, so the signature seals PlugIns/ as left here.\nset -e\nfiles_home=0\nold_ifs=$IFS; IFS=','\nfor define in ${DART_DEFINES:-}; do\n  if [ \"$(printf '%s' \"$define\" | /usr/bin/base64 -D 2>/dev/null)\" = \"DANAVIEW_FILES_HOME=true\" ]; then files_home=1; fi\ndone\nIFS=$old_ifs\nbuilt_plist=\"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\nmkdir -p \"${TARGET_TEMP_DIR}\"\ntypes_xml=\"${TARGET_TEMP_DIR}/danaview-document-types.xml\"\n/usr/bin/plutil -extract CFBundleDocumentTypes xml1 -o \"$types_xml\" \"${SRCROOT}/${INFOPLIST_FILE}\"\n/usr/bin/plutil -replace CFBundleDocumentTypes -xml \"$(cat \"$types_xml\")\" \"$built_plist\"\nrm -f \"$types_xml\"\nplugins_dir=\"${TARGET_BUILD_DIR}/${PLUGINS_FOLDER_PATH}\"\nembedded=\"${plugins_dir}/DanaviewShare.appex\"\nrm -rf \"$embedded\"\nif [ \"$files_home\" = 1 ]; then\n  built_appex=\"${BUILT_PRODUCTS_DIR}/DanaviewShare.appex\"\n  if [ ! -d \"$built_appex\" ]; then\n    echo \"error: DanaviewShare.appex was not built; clean the build folder and build again.\" >&2\n    exit 1\n  fi\n  built_appex=$(cd -P \"$built_appex\" && pwd)\n  mkdir -p \"$plugins_dir\"\n  # ditto keeps the signature the DanaviewShare target applied, as the copy phase did.\n  /usr/bin/ditto \"$built_appex\" \"$embedded\"\n  # The checks ValidateEmbeddedBinary made for the copy phase.\n  app_id=$(/usr/libexec/PlistBuddy -c \"Print :CFBundleIdentifier\" \"$built_plist\")\n  ext_id=$(/usr/libexec/PlistBuddy -c \"Print :CFBundleIdentifier\" \"$embedded/Info.plist\")\n  case \"$ext_id\" in\n    \"$app_id\".*) ;;\n    *) echo \"error: DanaviewShare.appex bundle identifier $ext_id is not prefixed by $app_id.\" >&2; exit 1 ;;\n  esac\n  for key in CFBundleShortVersionString CFBundleVersion; do\n    app_value=$(/usr/libexec/PlistBuddy -c \"Print :$key\" \"$built_plist\")\n    ext_value=$(/usr/libexec/PlistBuddy -c \"Print :$key\" \"$embedded/Info.plist\")\n    if [ \"$app_value\" != \"$ext_value\" ]; then\n      echo \"warning: DanaviewShare.appex $key $ext_value does not match the app's $app_value.\" >&2\n    fi\n  done\n  exit 0\nfi\ncount=$(/usr/libexec/PlistBuddy -c \"Print :CFBundleDocumentTypes\" \"$built_plist\" | grep -c \"LSHandlerRank\" || true)\ni=$((count - 1))\nwhile [ \"$i\" -ge 0 ]; do\n  rank=$(/usr/libexec/PlistBuddy -c \"Print :CFBundleDocumentTypes:$i:LSHandlerRank\" \"$built_plist\" 2>/dev/null || true)\n  if [ \"$rank\" = \"Alternate\" ]; then /usr/libexec/PlistBuddy -c \"Delete :CFBundleDocumentTypes:$i\" \"$built_plist\"; fi\n  i=$((i - 1))\ndone\nrmdir \"$plugins_dir\" 2>/dev/null || true\n";
 			showEnvVarsInLog = 0;
 		};
 /* End PBXShellScriptBuildPhase section */
