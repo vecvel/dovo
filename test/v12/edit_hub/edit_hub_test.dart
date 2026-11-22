@@ -1,0 +1,423 @@
+// The Edit hub (lib/edit_hub/edit_hub_screen.dart, lib/wiring/edit_hub_wiring.dart) over an
+// in-process fixture library and fake danaview_pdf engines:
+//
+// * the sections follow the flags (Video: the editor; Photo and Document: DANAVIEW_FILES_HOME) and
+//   the tools the platform reports;
+// * every Document action opens the PDF picker, then its tool (Merge picks two or more);
+// * the Photo actions pick photos, then merge them into a PDF or save a rotated copy;
+// * Recent mixes video projects and PDF tool outputs, newest first, ten at most.
+
+// The root package reaches the library through danaview_features in its fixtures.
+// ignore_for_file: depend_on_referenced_packages, implementation_imports
+
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:danaview/edit_hub/edit_hub_screen.dart';
+import 'package:danaview/wiring/documents_wiring.dart' show pdfCapabilitiesProvider;
+import 'package:danaview/wiring/edit_hub_wiring.dart';
+import 'package:danaview/wiring/pdf_tools_wiring.dart';
+import 'package:danaview_documents/danaview_documents.dart';
+import 'package:danaview_features/danaview_features.dart' show HomeProject, homeProjectsProvider;
+import 'package:danaview_features/src/flags.dart';
+import 'package:danaview_features/src/library/file_actions/file_actions.dart' show compressPdfHandlerProvider;
+import 'package:danaview_features/src/library/files/library_store_providers.dart' show libraryStoreProvider;
+import 'package:danaview_features/src/library/home/home_projects.dart' show homeProjectsClockProvider;
+import 'package:danaview_features/src/library/import/import_providers.dart' show importStagingDirectoryProvider;
+import 'package:danaview_library/danaview_library.dart';
+import 'package:danaview_pdf/danaview_pdf.dart';
+import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../library_test_utils.dart';
+import '../../tooltip_finder.dart';
+import '../filters/filters_support.dart';
+
+const Set<PdfTool> _allTools = {...PdfTool.values};
+
+final Uint8List _png = Uint8List.fromList(const [
+  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, //
+  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53, //
+  0xDE, 0x00, 0x00, 0x00, 0x0C, 0x49, 0x44, 0x41, 0x54, 0x08, 0xD7, 0x63, 0xF8, 0xFF, 0xFF, 0x3F, //
+  0x00, 0x05, 0xFE, 0x02, 0xFE, 0xDC, 0xCC, 0x59, 0xE7, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, //
+  0x44, 0xAE, 0x42, 0x60, 0x82,
+]);
+
+final class _Docs implements PdfDocuments {
+  _Docs(this.tools);
+
+  final Set<PdfTool> tools;
+
+  @override
+  Future<PdfCapabilities> capabilities() async => PdfCapabilities(platformView: true, tools: tools);
+
+  @override
+  Future<PdfProbe> probe(String path) async => const PdfProbe(canOpen: true, pageCount: 3);
+
+  @override
+  Future<PdfDocumentInfo> open(String path, {String? password}) async =>
+      const PdfDocumentInfo(handle: 1, pageCount: 3, pageSizes: [PdfPageSize(612, 792), PdfPageSize(612, 792), PdfPageSize(612, 792)]);
+
+  @override
+  Future<PdfDocumentInfo?> unlock(int handle, String password) async => null;
+
+  @override
+  Future<List<PdfOutlineEntry>> outline(int handle) async => const [];
+
+  @override
+  Future<PdfPageImage> thumbnail(int handle, int pageIndex, {required int maxWidth, required int maxHeight}) async =>
+      PdfPageImage(png: _png, width: 1, height: 1);
+
+  @override
+  Future<void> close(int handle) async {}
+}
+
+final class _Tools implements PdfPageTools {
+  _Tools(this.tools);
+
+  final Set<PdfTool> tools;
+
+  PdfToolJob _never() => PdfToolJobHandle.failed('x', const PdfException(PdfErrorCode.notSupportedOnDevice, 'fake'));
+
+  @override
+  Future<Set<PdfTool>> supported() async => tools;
+
+  @override
+  PdfToolJob merge(List<PdfToolInput> inputs, {required String outPath}) => _never();
+
+  @override
+  PdfToolJob split(PdfToolInput input, List<PdfPageRange> ranges, {required List<String> outPaths}) => _never();
+
+  @override
+  PdfToolJob reorder(PdfToolInput input, List<int> order, {required String outPath}) => _never();
+
+  @override
+  PdfToolJob rotate(PdfToolInput input, List<int> pages, {int degrees = 90, required String outPath}) => _never();
+
+  @override
+  PdfToolJob deletePages(PdfToolInput input, List<int> pages, {required String outPath}) => _never();
+
+  @override
+  PdfToolJob organise(PdfToolInput input, List<PdfPagePlan> plan, {required String outPath}) => _never();
+}
+
+/// Present so the hub offers Annotate and Sign; the viewer never reaches it in these tests.
+final class _Annotate implements PdfAnnotateEngine {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _Signatures extends SignatureStore {
+  @override
+  Future<List<SavedSignature>> list() async => const [];
+
+  @override
+  Future<SavedSignature> add(Uint8List png, {required SignatureKind kind}) => throw UnimplementedError();
+
+  @override
+  Future<void> delete(String id) async {}
+
+  @override
+  Future<void> deleteAll() async {}
+}
+
+/// Records the names of the routes pushed.
+final class _Routes extends NavigatorObserver {
+  final List<String?> pushed = [];
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) => pushed.add(route.settings.name);
+}
+
+void main() {
+  tearDown(FeatureFlags.debugReset);
+
+  group('pure helpers', () {
+    test('a PDF tool output is named by its suffix, with or without a name clash number', () {
+      expect(editHubOutputKindOf('Report (edited).pdf'), 'Edited PDF');
+      expect(editHubOutputKindOf('Report (merged).pdf'), 'Merged PDF');
+      expect(editHubOutputKindOf('Report (annotated).PDF'), 'Annotated PDF');
+      expect(editHubOutputKindOf('Contract (signed) (2).pdf'), 'Signed PDF');
+      expect(editHubOutputKindOf('Big (compressed).pdf'), 'Compressed PDF');
+      expect(editHubOutputKindOf('Report.pdf'), isNull);
+      expect(editHubOutputKindOf('Report (pages 1–3).pdf'), isNull);
+      expect(editHubOutputKindOf('Notes (edited).txt'), isNull);
+    });
+
+    test('Recent keeps the newest ten', () {
+      final base = DateTime.utc(2026, 11, 1);
+      final projects = [for (var i = 0; i < 12; i++) HomeProject(id: 'p$i', name: 'P$i', updatedAt: base.add(Duration(hours: i)))];
+      final recent = editHubRecentEdits(projects: projects);
+      expect(recent, hasLength(editHubRecentLimit));
+      expect([for (final r in recent) (r as EditHubRecentProject).project.id], [for (var i = 11; i >= 2; i--) 'p$i']);
+    });
+  });
+
+  group('the hub', () {
+    late LibraryTestEnv env;
+    late FixtureLibrary lib;
+    late Map<String, FileEntry> files;
+    late Directory staging;
+    late _Routes routes;
+    late List<String> compressed;
+
+    Future<void> setUpLibrary(WidgetTester tester) async {
+      FeatureFlags.debugFilesHomeOverride = true;
+      env = await LibraryTestEnv.create();
+      lib = await FixtureLibrary.open(tester);
+      files = await lib.seedFixture(tester);
+      files['Contract.pdf'] = await lib.add(tester, 'Contract.pdf');
+      staging = Directory.systemTemp.createTempSync('edit_hub_staging_');
+      routes = _Routes();
+      compressed = [];
+      addTearDown(() async {
+        await lib.close(tester);
+        await env.dispose();
+        if (staging.existsSync()) staging.deleteSync(recursive: true);
+      });
+    }
+
+    List<Override> pdfOverrides({Set<PdfTool> tools = _allTools}) => [
+          ...pdfToolsOverrides(
+            platform: TargetPlatform.iOS,
+            engine: PdfToolsEngine(documents: _Docs(tools), tools: _Tools(tools), annotate: _Annotate()),
+            signatures: _Signatures(),
+          ),
+          pdfCapabilitiesProvider.overrideWith((ref) async => PdfCapabilities(platformView: true, tools: tools)),
+          if (tools.contains(PdfTool.compress))
+            compressPdfHandlerProvider.overrideWithValue((context, item) async => compressed.add(item.name)),
+        ];
+
+    Future<ProviderContainer> pump(
+      WidgetTester tester, {
+      bool showVideo = true,
+      bool showFiles = true,
+      List<Override> overrides = const [],
+      List<HomeProject> projects = const [],
+      ValueChanged<String>? onOpenProject,
+    }) async {
+      useSurface(tester, const TestSurface(Size(390, 844), 1.0));
+      final container = ProviderContainer(overrides: [
+        ...env.overrides,
+        libraryStoreProvider.overrideWithValue(lib.store),
+        importStagingDirectoryProvider.overrideWithValue(staging.path),
+        homeProjectsProvider.overrideWithValue(projects),
+        homeProjectsClockProvider.overrideWithValue(() => lib.now),
+        ...overrides,
+      ]);
+      addTearDown(container.dispose);
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: DanaviewTheme.darkTheme.copyWith(platform: TargetPlatform.iOS),
+          navigatorObservers: [routes],
+          home: EditHubScreen(
+            showVideo: showVideo,
+            showFiles: showFiles,
+            onNewProject: showVideo ? () {} : null,
+            onOpenProject: onOpenProject,
+            onSeeAllProjects: showVideo ? () {} : null,
+          ),
+        ),
+      ));
+      await tester.runAsync(() async {
+        await container.read(pdfToolsSupportedProvider.future);
+        await container.read(pdfCapabilitiesProvider.future);
+      });
+      await pumpFrames(tester, count: 3);
+      return container;
+    }
+
+    Future<void> tapTile(WidgetTester tester, Key key) async {
+      await tester.ensureVisible(find.byKey(key));
+      await tester.tap(find.byKey(key));
+      await pumpFrames(tester, count: 4);
+    }
+
+    Future<void> pick(WidgetTester tester, String name) async {
+      final row = find.descendant(of: find.byKey(const ValueKey('pdf-merge-picker-list')), matching: find.text(name));
+      expect(row, findsOneWidget, reason: name);
+      await tester.tap(row);
+      await pumpFrames(tester, count: 4);
+    }
+
+    testWidgets('sections follow the flags: Video only with DANAVIEW_FILES_HOME off', (tester) async {
+      await setUpLibrary(tester);
+      FeatureFlags.debugFilesHomeOverride = false;
+      await pump(tester, showFiles: false, overrides: pdfOverrides());
+      expect(find.byKey(EditHubKeys.video), findsOneWidget);
+      expect(find.byKey(EditHubKeys.newProject), findsOneWidget);
+      expect(find.byKey(EditHubKeys.seeAll), findsOneWidget);
+      expect(find.byKey(EditHubKeys.photo), findsNothing);
+      expect(find.byKey(EditHubKeys.document), findsNothing);
+      expect(find.text('Edit'), findsOneWidget);
+      expect(find.tooltip('Back'), findsNothing);
+    });
+
+    testWidgets('sections follow the flags: Photo and Document without the editor, every PDF tool on iOS', (tester) async {
+      await setUpLibrary(tester);
+      await pump(tester, showVideo: false, overrides: pdfOverrides());
+      expect(find.byKey(EditHubKeys.video), findsNothing);
+      expect(find.byKey(EditHubKeys.photo), findsOneWidget);
+      expect(find.byKey(EditHubKeys.document), findsOneWidget);
+      for (final tool in EditHubPhotoTool.values) {
+        expect(find.byKey(tool.key), tool == EditHubPhotoTool.editPhoto ? findsNothing : findsOneWidget, reason: tool.name);
+      }
+      for (final tool in EditHubDocumentTool.values) {
+        expect(find.byKey(tool.key), findsOneWidget, reason: tool.name);
+      }
+      // Two tiles per row on a phone, the same size.
+      final merge = tester.getRect(find.byKey(EditHubDocumentTool.merge.key));
+      final organise = tester.getRect(find.byKey(EditHubDocumentTool.organise.key));
+      final annotate = tester.getRect(find.byKey(EditHubDocumentTool.annotate.key));
+      expect(organise.top, merge.top);
+      expect(organise.size, merge.size);
+      expect(annotate.top, greaterThan(merge.bottom));
+      expect(merge.left, 16);
+      expect(merge.height, greaterThanOrEqualTo(44));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('only the tools the platform reports; no PDF engine hides Document', (tester) async {
+      await setUpLibrary(tester);
+      await pump(tester, showVideo: false, overrides: pdfOverrides(tools: const {PdfTool.merge, PdfTool.compress}));
+      expect(find.byKey(EditHubDocumentTool.merge.key), findsOneWidget);
+      expect(find.byKey(EditHubDocumentTool.compress.key), findsOneWidget);
+      expect(find.byKey(EditHubDocumentTool.organise.key), findsNothing);
+      expect(find.byKey(EditHubDocumentTool.annotate.key), findsNothing);
+      expect(find.byKey(EditHubDocumentTool.sign.key), findsNothing);
+
+      await tester.pumpWidget(const SizedBox());
+      await pump(tester, showVideo: false);
+      expect(find.byKey(EditHubKeys.document), findsNothing);
+      expect(find.byKey(EditHubPhotoTool.rotateCopy.key), findsOneWidget);
+      expect(find.byKey(EditHubPhotoTool.mergeIntoPdf.key), findsNothing, reason: 'no merge without the PDF tools');
+    });
+
+    testWidgets('Merge PDFs picks two or more PDFs, then opens the merge screen', (tester) async {
+      await setUpLibrary(tester);
+      await pump(tester, overrides: pdfOverrides());
+      await tapTile(tester, EditHubDocumentTool.merge.key);
+      expect(find.text('Merge PDFs'), findsWidgets, reason: 'the picker sheet');
+      expect(find.text('Beach.jpg'), findsNothing, reason: 'PDFs only');
+      await pick(tester, 'Report.pdf');
+      final add = find.byKey(const ValueKey('pdf-merge-picker-add'));
+      expect(tester.widget<DanaviewButton>(add).onPressed, isNull, reason: 'two at least');
+      await pick(tester, 'Contract.pdf');
+      await tester.tap(add);
+      await pumpFrames(tester, count: 6);
+      expect(routes.pushed, contains('pdf-merge'));
+      expect(find.text('2 files'), findsOneWidget);
+    });
+
+    for (final (tool, check) in [
+      (EditHubDocumentTool.organise, 'pdf-organiser'),
+      (EditHubDocumentTool.annotate, 'document-viewer'),
+      (EditHubDocumentTool.sign, 'document-viewer'),
+      (EditHubDocumentTool.compress, 'compress'),
+    ]) {
+      testWidgets('${tool.label} picks one PDF, then opens the tool', (tester) async {
+        await setUpLibrary(tester);
+        await pump(tester, overrides: pdfOverrides());
+        await tapTile(tester, tool.key);
+        expect(find.text('Choose a PDF'), findsOneWidget);
+        expect(find.byKey(const ValueKey('pdf-merge-picker-add')), findsNothing, reason: 'a tap picks');
+        await pick(tester, 'Report.pdf');
+        await pumpFrames(tester, count: 6);
+        switch (tool) {
+          case EditHubDocumentTool.compress:
+            expect(compressed, ['Report.pdf']);
+          case EditHubDocumentTool.annotate || EditHubDocumentTool.sign:
+            expect(routes.pushed, contains(check));
+            expect(
+              tester.widget<PdfToolsScope>(find.byType(PdfToolsScope)).startWith,
+              tool == EditHubDocumentTool.annotate ? PdfViewerStartTool.annotate : PdfViewerStartTool.sign,
+            );
+          case EditHubDocumentTool.organise || EditHubDocumentTool.merge:
+            expect(routes.pushed, contains(check));
+            expect(find.text('Report.pdf · 3 pages'), findsOneWidget);
+        }
+      });
+    }
+
+    testWidgets('Merge photos into a PDF picks photos, then opens the merge screen', (tester) async {
+      await setUpLibrary(tester);
+      await pump(tester, overrides: pdfOverrides());
+      await tapTile(tester, EditHubPhotoTool.mergeIntoPdf.key);
+      expect(find.text('Report.pdf'), findsNothing, reason: 'photos only');
+      await pick(tester, 'Beach.jpg');
+      await pick(tester, 'Portrait.heic');
+      await tester.tap(find.byKey(const ValueKey('pdf-merge-picker-add')));
+      await pumpFrames(tester, count: 6);
+      expect(routes.pushed, contains('pdf-merge'));
+      expect(find.text('2 files'), findsOneWidget);
+    });
+
+    testWidgets('Rotate and save a copy picks a photo, asks the turn and runs the save', (tester) async {
+      await setUpLibrary(tester);
+      await pump(tester, overrides: pdfOverrides());
+      await tapTile(tester, EditHubPhotoTool.rotateCopy.key);
+      expect(find.text('Choose a photo'), findsOneWidget);
+      await pick(tester, 'Beach.jpg');
+      expect(find.text('Rotate right'), findsOneWidget);
+      expect(find.text('Rotate left'), findsOneWidget);
+      expect(find.text('Upside down'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('edit-hub-rotate-1')));
+      for (var i = 0; i < 20 && find.textContaining('rotated copy').evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      // The fixture's bytes are no real photo: the save reports it, the library is unchanged.
+      expect(find.text('The rotated copy couldn’t be made'), findsOneWidget);
+      DanaviewToast.dismiss();
+      await pumpFrames(tester, count: 2);
+    });
+
+    testWidgets('Recent mixes projects and PDF outputs, newest first; rows open their items', (tester) async {
+      await setUpLibrary(tester);
+      final merged = await lib.add(tester, 'Report (merged).pdf');
+      lib.now = lib.now.add(const Duration(hours: 2));
+      final signed = await lib.add(tester, 'Contract (signed) (2).pdf');
+      lib.now = lib.now.add(const Duration(hours: 1));
+      final opened = <String>[];
+      await pump(
+        tester,
+        overrides: pdfOverrides(),
+        onOpenProject: opened.add,
+        projects: [
+          HomeProject(id: 'newest', name: 'Trip', updatedAt: lib.now.subtract(const Duration(minutes: 5))),
+          HomeProject(id: 'middle', name: 'Party', updatedAt: merged.addedAt.add(const Duration(hours: 1))),
+          HomeProject(id: 'oldest', name: 'Old', updatedAt: merged.addedAt.subtract(const Duration(days: 3))),
+        ],
+      );
+      final recent = find.byKey(EditHubKeys.recent);
+      final list = find.descendant(of: find.byKey(const PageStorageKey('edit-hub-list')), matching: find.byType(Scrollable)).first;
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('edit-hub-recent-project-oldest')), 200, scrollable: list);
+      await pumpFrames(tester, count: 2);
+      final rows = [
+        const ValueKey('edit-hub-recent-project-newest'),
+        ValueKey('edit-hub-recent-file-${signed.id.value}'),
+        const ValueKey('edit-hub-recent-project-middle'),
+        ValueKey('edit-hub-recent-file-${merged.id.value}'),
+        const ValueKey('edit-hub-recent-project-oldest'),
+      ];
+      for (var i = 1; i < rows.length; i++) {
+        expect(tester.getTopLeft(find.byKey(rows[i])).dy, greaterThan(tester.getTopLeft(find.byKey(rows[i - 1])).dy), reason: '$i');
+      }
+      expect(find.text('Signed PDF · Saved 1 h ago'), findsOneWidget);
+      expect(find.byKey(const ValueKey('edit-hub-recent-file-')), findsNothing);
+      expect(find.descendant(of: recent, matching: find.text('Report.pdf')), findsNothing, reason: 'originals are not edits');
+
+      await tester.tap(find.byKey(rows.first));
+      await pumpFrames(tester, count: 2);
+      expect(opened, ['newest']);
+      await tester.ensureVisible(find.byKey(rows[1]));
+      await tester.tap(find.byKey(rows[1]));
+      await pumpFrames(tester, count: 6);
+      expect(routes.pushed, contains('document-viewer'));
+    });
+  });
+}

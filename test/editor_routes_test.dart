@@ -10,12 +10,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:danaview/app.dart';
+import 'package:danaview/edit_hub/edit_hub_screen.dart';
 import 'package:danaview/router/app_router.dart';
+import 'package:danaview/wiring/projects_wiring.dart' show homeProjectsOverrides;
 import 'package:danaview_editor/danaview_editor.dart';
 import 'package:danaview_editor_core/store.dart' show EmptyProjectSpec, StoreRoots;
 import 'package:danaview_editor_core/testing.dart' show MemoryStoreFs;
 import 'package:danaview_editor_engine_api/testing.dart' show FakeEditorEngine;
 import 'package:danaview_features/danaview_features.dart';
+// ignore: implementation_imports
+import 'package:danaview_features/src/flags.dart' show FeatureFlags;
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import 'library_test_utils.dart';
@@ -40,7 +44,8 @@ Future<_App> _pumpApp(WidgetTester tester, {required TargetPlatform platform, re
     listenToLifecycle: false,
     onOpenProjects: openProjects,
   );
-  final container = ProviderContainer(overrides: [...env.overrides, ...editor]);
+  // The Home's and the Edit hub's project cards read the editor's store, as main.dart wires them.
+  final container = ProviderContainer(overrides: [...env.overrides, ...editor, if (flag) ...homeProjectsOverrides()]);
   await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const DanaviewApp()));
   await pumpFrames(tester);
   return _App(tester, env, container, engine);
@@ -156,7 +161,9 @@ void main() {
           await tester.tap(button);
           await pumpFrames(tester, count: 10);
           expect(app.location, editLocation);
-          expect(tester.widget<ProjectsScreen>(find.byType(ProjectsScreen)).tabRoot, isTrue);
+          final hub = tester.widget<EditHubScreen>(find.byType(EditHubScreen));
+          expect(hub.showVideo, isTrue);
+          expect(hub.showFiles, isFalse, reason: 'DANAVIEW_FILES_HOME is off');
           expect(tester.takeException(), isNull);
         } finally {
           await app.dispose();
@@ -175,11 +182,11 @@ void main() {
         expect(find.text("This project isn't available"), findsOneWidget);
         expect(find.text('Go to Projects'), findsOneWidget);
 
-        // On a phone, Go to Projects returns to the Edit tab root.
+        // On a phone, Go to Projects returns to the Edit tab root (the Edit hub).
         await tester.tap(find.text('Go to Projects'));
         await pumpFrames(tester, count: 10);
         expect(app.location, editLocation);
-        expect(find.byType(ProjectsScreen), findsOneWidget);
+        expect(find.byType(EditHubScreen), findsOneWidget);
         expect(find.byType(HomePhoneTabBar), findsOneWidget);
       } finally {
         await app.dispose();
@@ -252,7 +259,7 @@ void main() {
     List<String> selected(WidgetTester tester) =>
         [for (final item in tester.widget<HomePhoneTabBar>(tabBar).items) if (item.selected) item.label];
 
-    testWidgets('shows the projects with a large "Edit" title, New project, the tab bar and no back button',
+    testWidgets('shows the Edit hub with a large "Edit" title, New project, the tab bar and no back button',
         (tester) async {
       final app = await _pumpApp(tester, platform: TargetPlatform.iOS, flag: true);
       try {
@@ -262,15 +269,23 @@ void main() {
         expect(app.location, editLocation);
         expect(tabBar, findsOneWidget);
         expect(selected(tester), ['Edit']);
-        final screen = find.byType(ProjectsScreen);
-        expect(find.descendant(of: screen, matching: find.tooltip('Back')), findsNothing);
-        final title = find.descendant(of: find.byKey(const ValueKey('projects-root-title-bar')), matching: find.text('Edit'));
+        final hub = find.byType(EditHubScreen);
+        expect(find.descendant(of: hub, matching: find.tooltip('Back')), findsNothing);
+        final title = find.descendant(of: find.byKey(EditHubKeys.titleBar), matching: find.text('Edit'));
         expect(title, findsOneWidget);
         expect(tester.widget<Text>(title).style, DanaviewTextStyles.largeTitle);
-        expect(find.text('Projects'), findsNothing);
-        expect(find.byKey(const ValueKey('projects-new')), findsOneWidget);
-        expect(find.text('Trip'), findsWidgets);
+        expect(find.byKey(EditHubKeys.video), findsOneWidget);
+        expect(find.byKey(EditHubKeys.photo), findsNothing, reason: 'DANAVIEW_FILES_HOME is off');
+        expect(find.byKey(EditHubKeys.document), findsNothing);
+        expect(find.byKey(EditHubKeys.newProject), findsOneWidget);
+        expect(find.descendant(of: find.byKey(EditHubKeys.projectsRow), matching: find.text('Trip')), findsOneWidget);
         expect(tester.takeException(), isNull);
+
+        // See all opens the full Projects screen above the shell.
+        await tester.tap(find.byKey(EditHubKeys.seeAll));
+        await pumpFrames(tester, count: 10);
+        expect(app.location, projectsLocation);
+        expect(find.byType(ProjectsScreen), findsOneWidget);
       } finally {
         await app.dispose();
       }
@@ -282,7 +297,7 @@ void main() {
         final id = await app.container.read(projectRepositoryProvider).create(const EmptyProjectSpec(name: 'Trip'));
         await tester.tap(editTab);
         await pumpFrames(tester, count: 10);
-        final projects = tester.state(find.byType(ProjectsScreen));
+        final hub = tester.element(find.byType(EditHubScreen));
 
         await tester.tap(find.byKey(const ValueKey('home-tabbar-library')));
         await pumpFrames(tester, count: 6);
@@ -294,9 +309,9 @@ void main() {
         await tester.tap(editTab);
         await pumpFrames(tester, count: 6);
         expect(app.location, editLocation);
-        expect(tester.state(find.byType(ProjectsScreen)), same(projects));
+        expect(tester.element(find.byType(EditHubScreen)), same(hub));
 
-        await tester.tap(find.byKey(ValueKey('project-card-$id')));
+        await tester.tap(find.byKey(ValueKey('home-project-$id')));
         await pumpFrames(tester, count: 10);
         expect(app.location, editorLocation(id));
         // The editor covers the tab bar.
@@ -306,7 +321,28 @@ void main() {
         expect(find.byType(EditorScreen), findsNothing);
         expect(app.location, editLocation);
         expect(selected(tester), ['Edit']);
-        expect(tester.state(find.byType(ProjectsScreen)), same(projects));
+        expect(tester.element(find.byType(EditHubScreen)), same(hub));
+      } finally {
+        await app.dispose();
+      }
+    });
+
+    testWidgets('DANAVIEW_FILES_HOME without the editor: the Edit tab shows the hub without Video', (tester) async {
+      FeatureFlags.debugFilesHomeOverride = true;
+      addTearDown(FeatureFlags.debugReset);
+      final app = await _pumpApp(tester, platform: TargetPlatform.iOS, flag: false);
+      try {
+        expect([for (final item in tester.widget<HomePhoneTabBar>(tabBar).items) item.label], ['Library', 'Edit', 'More']);
+        await tester.tap(editTab);
+        await pumpFrames(tester, count: 10);
+        expect(app.location, editLocation);
+        final hub = tester.widget<EditHubScreen>(find.byType(EditHubScreen));
+        expect(hub.showVideo, isFalse);
+        expect(hub.showFiles, isTrue);
+        expect(find.byKey(EditHubKeys.video), findsNothing);
+        expect(find.byType(ProjectsScreen), findsNothing);
+        expect(tabBar, findsOneWidget);
+        expect(find.descendant(of: find.byType(EditHubScreen), matching: find.tooltip('Back')), findsNothing);
       } finally {
         await app.dispose();
       }
