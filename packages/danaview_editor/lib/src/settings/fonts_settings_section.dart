@@ -8,6 +8,8 @@
 //   Figtree detail line (style, format, size, "Used in 2 projects"), Rename (display name only) and
 //   Delete. Delete confirms with the usage count: "Used in 2 projects. Captions using it will show
 //   in Figtree." Fonts are never removed any other way (D-61).
+// * Each tile loads its font lazily, once it reaches the viewport ([FontVisibilityLoad]); until
+//   then its name draws in Figtree.
 // * Rows wrap into a grid on wide screens. The section renders nothing while the library is
 //   unavailable (not wired, or fonts v2 off).
 //
@@ -27,6 +29,7 @@ import '../editor/text/font_catalog.dart';
 import '../editor/text/font_import_flow.dart' show fontImportAvailable, runFontImport;
 import '../editor/text/font_library_controller.dart';
 import '../editor/text/font_loader.dart' show FontLoadState;
+import '../editor/text/font_visibility_load.dart';
 
 /// Settings › Video editor › Fonts (file header).
 class FontsSettingsSection extends ConsumerStatefulWidget {
@@ -130,9 +133,6 @@ class _FontsSettingsSectionState extends ConsumerState<FontsSettingsSection> {
     if (!library.available) return const SizedBox.shrink();
     final controller = ref.read(fontLibraryControllerProvider.notifier);
     if (library.ready && !identical(_counted, library.fonts)) unawaited(_count(controller, library.fonts));
-    for (final f in library.fonts) {
-      if (library.loadStateOf(f.id) == FontLoadState.idle) unawaited(controller.ensureLoaded(f.id));
-    }
     final canImport = fontImportAvailable(ref);
     final usage = _usage;
     return Column(
@@ -216,13 +216,18 @@ class _FontsSettingsSectionState extends ConsumerState<FontsSettingsSection> {
                 for (final f in library.fonts)
                   SizedBox(
                     width: cell,
-                    child: _FontTile(
+                    child: FontVisibilityLoad(
                       key: FontsSettingsSection.rowKey(f.id),
-                      font: f,
-                      usage: usage == null ? null : (usage[f.id] ?? 0),
-                      busy: _busy,
-                      onRename: () => unawaited(_rename(f)),
-                      onDelete: () => unawaited(_delete(f)),
+                      active: library.loadStateOf(f.id) == FontLoadState.idle,
+                      onVisible: () => unawaited(controller.ensureLoaded(f.id)),
+                      child: _FontTile(
+                        font: f,
+                        loaded: library.loadStateOf(f.id) == FontLoadState.loaded,
+                        usage: usage == null ? null : (usage[f.id] ?? 0),
+                        busy: _busy,
+                        onRename: () => unawaited(_rename(f)),
+                        onDelete: () => unawaited(_delete(f)),
+                      ),
                     ),
                   ),
               ],
@@ -246,9 +251,12 @@ class _Note extends StatelessWidget {
 }
 
 class _FontTile extends StatelessWidget {
-  const _FontTile({super.key, required this.font, required this.usage, required this.busy, required this.onRename, required this.onDelete});
+  const _FontTile({required this.font, required this.loaded, required this.usage, required this.busy, required this.onRename, required this.onDelete});
 
   final LibraryFont font;
+
+  /// Whether the font is registered; until then the name draws in Figtree.
+  final bool loaded;
   final int? usage;
   final bool busy;
   final VoidCallback onRename;
@@ -277,7 +285,7 @@ class _FontTile extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontFamily: FontCatalog.importedFamilyOf(font.id),
+                          fontFamily: loaded ? FontCatalog.importedFamilyOf(font.id) : FontCatalog.instance.fallback.packagedFamily,
                           fontFamilyFallback: [FontCatalog.instance.fallback.packagedFamily],
                           fontSize: 18,
                           height: 1.3,

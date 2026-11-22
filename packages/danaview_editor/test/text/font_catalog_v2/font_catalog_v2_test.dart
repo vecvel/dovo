@@ -232,16 +232,23 @@ void main() {
       expect(c.entries.map((e) => e.id), ['figtree', 'noto-sans-thai']);
       expect(c.resolve('noto-sans-thai'), pkg('Noto Sans Thai'));
       expect(c.resolve('noto-sans-arabic'), pkg('Figtree'));
-      expect(c.available.map((f) => f.id), ['figtree', 'noto-sans-thai']);
+      expect(c.available.map((f) => f.id), ['figtree']);
+      expect(c.pickerFamilies.map((f) => f.id), ['figtree', 'noto-sans-thai']);
     });
 
-    test('Noto families are pickable content fonts', () {
+    test('Noto families resolve by id; only picker v2 lists them (the v1 list stays the curated ten)', () {
       final c = FontCatalog.instance;
       expect(c.resolve('noto-sans-devanagari'), pkg('Noto Sans Devanagari'));
       expect(c.displayName('noto-naskh-arabic'), 'Noto Naskh Arabic');
-      expect(c.available.map((f) => f.id), [...contentFontFamilies.map((f) => f.id), ...notoFontFamilies.map((f) => f.id)]);
-      expect(c.search('arabic').map((f) => f.id), ['noto-sans-arabic', 'noto-naskh-arabic']);
-      expect(c.search('noto sans tamil').map((f) => f.id), ['noto-sans-tamil']);
+      for (final f in notoFontFamilies) {
+        expect(c.isAvailable(f.id), isTrue, reason: f.id);
+        expect(c.familyFor(f.id), same(f), reason: f.id);
+      }
+      expect(c.available.map((f) => f.id), contentFontFamilies.map((f) => f.id));
+      expect(c.search('').map((f) => f.id), contentFontFamilies.map((f) => f.id));
+      expect(c.search('arabic'), isEmpty);
+      expect(c.search('noto sans tamil'), isEmpty);
+      expect(c.pickerFamilies.map((f) => f.id), [...contentFontFamilies.map((f) => f.id), ...notoFontFamilies.map((f) => f.id)]);
     });
 
     test('imported fonts (D-61) resolve to their registered family; unknown usr_ ids to Figtree', () {

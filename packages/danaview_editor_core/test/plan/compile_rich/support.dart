@@ -8,6 +8,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:danaview_editor_core/eval.dart';
 import 'package:danaview_editor_core/model.dart';
 import 'package:danaview_editor_core/plan.dart';
 
@@ -80,6 +81,14 @@ SubtitleTrackData karaokeTrack(
       direction: direction,
       karaoke: KaraokeSettings(mode: mode, highlight: highlight),
     );
+
+/// The block (plan px) of the burned layer [l] of [cue] on a track with [data], in a plan with
+/// [k] plan px per project px: the sprite `base` minus API-04's raster margin on every side, as
+/// `lowerCue` measures it (`cueBlockSizeOf`). Cues are placed by this block, like the preview.
+Size2 cueLayerBlock(PlanLayer l, SubtitleCue cue, SubtitleTrackData data, {double k = 1, CanvasSpec canvas = const CanvasSpec()}) {
+  final m2 = 2 * cueSpriteRasterMarginOf(cue, data, canvas) * k;
+  return Size2(l.base!.w - m2, l.base!.h - m2);
+}
 
 /// A 4 s project: one main clip and the subtitle [tracks].
 EditProject subtitleProject(List<Track> tracks, {ProjectSettings settings = const ProjectSettings()}) => project(

@@ -93,8 +93,13 @@ Future<void> _import(EditorActionContext ctx) async {
   );
   if (choice == null || !context.mounted) return;
   final editor = _editor(ctx);
-  final result = editor.apply(SubtitleIo.commandFor(preview, choice));
+  // EXTENDED: AIS-21 (the file's speakers go on the imported cues in the same history entry, D-54/D-59)
+  final key = SubtitleIo.importCoalesceKey();
+  final result = editor.apply(SubtitleIo.commandFor(preview, choice), coalesceKey: key);
   if (result is! EditApplied) return;
+  final imported = ctx.read(editorControllerProvider(ctx.projectId));
+  final speakers = imported.project == null ? null : SubtitleIo.speakerCommandFor(preview, imported.project!, imported.selection.items);
+  if (speakers != null) editor.apply(speakers, coalesceKey: key);
   final after = ctx.read(editorControllerProvider(ctx.projectId));
   final lane = after.selection.lane;
   if (lane != null) editor.openInspector(SubtitlesInspector(track: lane));

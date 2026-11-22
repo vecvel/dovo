@@ -13,15 +13,19 @@
 //   first, estimated ones only when no recognised boundary is in reach) plus an optional energy
 //   envelope. The timeline uses [SpeechSnapIndex.nearestBoundary] while a cue edge is dragged.
 // * [SpeechSnapIndex.snapCueEdges] (tolerance 400 ms):
-//   - start: the first recognised word's start when it is within the tolerance, else the speech
-//     onset nearest the start within the tolerance, else unchanged;
-//   - end: the last recognised word's end, else the speech offset nearest the end within the
-//     tolerance; plus 120 ms of linger, capped by the next cue's start minus 2 frames;
+//   - start: the first word's start when that word is recognised and within the tolerance, else
+//     the speech onset nearest the start within the tolerance, else unchanged;
+//   - end: the last word's end when that word is recognised, else the speech offset nearest the
+//     end within the tolerance; plus 120 ms of linger, capped by the next cue's start minus 2
+//     frames;
 //   - on the grid: the start is floored and the end ceiled to frames, so a word is never cut; the
 //     start never goes before the previous cue's end (or 0); a result shorter than a frame keeps
 //     the old end, and if that is still too short the cue is left alone.
 //   Estimated words are not speech evidence (they are proportional guesses), so a cue with only
-//   estimated words snaps to the energy or not at all.
+//   estimated words snaps to the energy or not at all. In a cue that mixes them (a word the user
+//   corrected is re-estimated), an estimated first or last word is never cut: that edge never
+//   jumps to an inner recognised word, and the energy may move it only so far that the word stays
+//   inside the cue, else the edge is left alone.
 // * [planSpeechSnap]: one cue, several cues or a whole lane, in lane order (each cue sees its
 //   neighbours' new times, so the result never overlaps), as one `CompositeCommand` of
 //   `SetCueRange`s: one history entry. Words keep their timeline times (a same-length change is
@@ -350,27 +354,38 @@ final class SpeechSnapIndex {
     TimeUs tolerance = defaultTolerance,
     TimeUs linger = defaultLinger,
   }) {
-    final words = [for (final w in cue.words) if (!w.estimated) w];
+    // The edge words decide: a recognised first (last) word is the start (end); an estimated one
+    // (re-estimated after a text edit) is never snapped past, so the energy may only move that
+    // edge outward of it, else the edge stays. A cue with only estimated words has no word
+    // evidence at all and snaps to the energy freely.
+    final words = cue.words;
+    final first = words.isEmpty ? null : words.first;
+    final last = words.isEmpty ? null : words.last;
+    final mixed = words.any((w) => !w.estimated);
     final env = energy;
 
     TimeUs? s;
     var startSource = SpeechSnapSource.none;
-    if (words.isNotEmpty && words.first.start <= tolerance) {
-      s = cue.start + words.first.start;
+    if (first != null && !first.estimated && first.start <= tolerance) {
+      s = cue.start + first.start;
       startSource = SpeechSnapSource.words;
-    } else if (env != null) {
-      s = env.nearestOnset(cue.start, tolerance);
-      if (s != null) startSource = SpeechSnapSource.energy;
+    }
+    if (startSource == SpeechSnapSource.none && env != null) {
+      final on = env.nearestOnset(cue.start, tolerance);
+      if (on != null && !(mixed && first!.estimated && on > cue.start + first.start)) {
+        s = on;
+        startSource = SpeechSnapSource.energy;
+      }
     }
 
     TimeUs? e;
     var endSource = SpeechSnapSource.none;
-    if (words.isNotEmpty) {
-      e = cue.start + words.last.end + linger;
+    if (last != null && !last.estimated) {
+      e = cue.start + last.end + linger;
       endSource = SpeechSnapSource.words;
     } else if (env != null) {
       final off = env.nearestOffset(cue.end, tolerance);
-      if (off != null) {
+      if (off != null && !(mixed && off + linger < cue.start + last!.end)) {
         e = off + linger;
         endSource = SpeechSnapSource.energy;
       }

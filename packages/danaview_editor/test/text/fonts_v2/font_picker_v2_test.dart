@@ -16,6 +16,7 @@ import 'package:danaview_editor/src/editor/panels/font_picker.dart';
 import 'package:danaview_editor/src/editor/text/font_catalog.dart';
 import 'package:danaview_editor/src/editor/text/font_import_flow.dart';
 import 'package:danaview_editor/src/editor/text/font_library_controller.dart';
+import 'package:danaview_editor/src/editor/text/font_loader.dart' show FontLoadState;
 import 'package:danaview_editor_core/store.dart' show LibraryFont;
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
@@ -124,6 +125,22 @@ void main() {
     expect(rig.picks, [bebas.id]);
     expectNoOverflow(tester);
     expectOwnerUiRules(tester);
+  });
+
+  testWidgets('an imported font off screen loads only when its row scrolls into view, previewed in Figtree until then', (tester) async {
+    late LibraryFont bebas;
+    final rig = await pumpPicker(tester, surface: const EditorSurface(Size(390, 600)), seed: (w) async => bebas = await seedBebas(w));
+    final c = ProviderScope.containerOf(tester.element(find.byType(FontPicker)));
+    expect(find.byKey(FontPicker.rowKey(bebas.id)), findsOneWidget, reason: 'listed below the bundled fonts');
+    expect(registered(rig.world.registrar, bebas.id), isFalse, reason: 'not read while off screen');
+    expect(loadStateIn(c, bebas.id), FontLoadState.idle);
+    final placeholder = tester.widget<Text>(find.byKey(FontPicker.previewKey(bebas.id)));
+    expect(placeholder.style!.fontFamily, FontCatalog.instance.fallback.packagedFamily);
+
+    await tester.ensureVisible(find.byKey(FontPicker.rowKey(bebas.id)));
+    await settleLibrary(tester);
+    expect(registered(rig.world.registrar, bebas.id), isTrue, reason: 'loads once on screen');
+    expect(tester.widget<Text>(find.byKey(FontPicker.previewKey(bebas.id))).style!.fontFamily, FontCatalog.importedFamilyOf(bebas.id));
   });
 
   testWidgets('Favourites: empty state, the star toggles, and the list persists', (tester) async {

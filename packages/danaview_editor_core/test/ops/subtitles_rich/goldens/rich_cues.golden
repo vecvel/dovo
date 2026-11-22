@@ -1307,6 +1307,91 @@ tr_rl subtitle locked
   l1 [0,30) cue "Locked"
 -- rejected: TrackLocked(tr_rl)
 
+== literal: split at the middle keeps the literal tag
+-- command: Split caption | SplitCue(t, 1000000, textSplit: null)
+-- before
+tr_main video main
+  v [0,120) md_video src[0,4000000)
+tr_r1 subtitle
+  t [0,60) cue "type <b> to make bold text"
+  u [60,90) cue "</b>"
+-- after
+tr_r1 subtitle
+  t [0,30) cue "type <b> to"
+  it_#1 [30,60) cue "make bold text"
+  u [60,90) cue "</b>"
+unchanged: tr_main
+-- affected: it_#1, t
+-- changed lanes: tr_r1
+-- selection: {it_#1, t} primary it_#1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  t [0,30) manual "type <b> to"
+  new1 [30,60) manual "make bold text"
+  u [60,90) manual "</b>"
+
+== literal: split at the cursor keeps the literal tag
+-- command: Split caption | SplitCue(t, 1000000, textSplit: 16)
+-- before
+tr_main video main
+  v [0,120) md_video src[0,4000000)
+tr_r1 subtitle
+  t [0,60) cue "type <b> to make bold text"
+  u [60,90) cue "</b>"
+-- after
+tr_r1 subtitle
+  t [0,30) cue "type <b> to make"
+  it_#1 [30,60) cue "bold text"
+  u [60,90) cue "</b>"
+unchanged: tr_main
+-- affected: it_#1, t
+-- changed lanes: tr_r1
+-- selection: {it_#1, t} primary it_#1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  t [0,30) manual "type <b> to make"
+  new1 [30,60) manual "bold text"
+  u [60,90) manual "</b>"
+
+== literal: merge counts and keeps the literal tags
+-- command: Merge captions | MergeCues({t, u})
+-- before
+tr_main video main
+  v [0,120) md_video src[0,4000000)
+tr_r1 subtitle
+  t [0,60) cue "type <b> to make bold text"
+  u [60,90) cue "</b>"
+-- after
+tr_r1 subtitle
+  t [0,90) cue "type <b> to make bold text </b>"
+unchanged: tr_main
+-- affected: t, u
+-- changed lanes: tr_r1
+-- selection: {t} primary t
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  t [0,90) manual "type <b> to make bold text </b>"
+
+== literal: tag-only text is literal, not empty
+-- command: Edit caption | SetCueText(t)
+-- before
+tr_main video main
+  v [0,120) md_video src[0,4000000)
+tr_r1 subtitle
+  t [0,60) cue "type <b> to make bold text"
+  u [60,90) cue "</b>"
+-- after
+tr_r1 subtitle
+  t [0,60) cue "<b></b>"
+  u [60,90) cue "</b>"
+unchanged: tr_main
+-- affected: t
+-- changed lanes: tr_r1
+-- rich
+lane tr_r1 pos=bottom size=42.0 spacing=0.0 lineHeight=1.2 karaoke=off dir=auto speakers=none/0 emotion=false
+  t [0,60) manual "<b></b>"
+  u [60,90) manual "</b>"
+
 == range: move keeps relative word times
 -- command: Retime caption | SetCueRange(b, 2166667, 3166667, clamp: false)
 -- before

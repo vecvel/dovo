@@ -173,6 +173,48 @@ void main() {
       expect(silent.snapCueEdges(c, rate: rate).hasSource, isFalse);
     });
 
+    test('an estimated last word (a corrected word) is never cut: the end uses the energy or stays', () {
+      // Cue [1 s, 3 s); "one" recognised at 1.1–1.6 s, the edited "two" re-estimated at 1.7–2.8 s.
+      final c = wcue('a', 30, 60, 'one two', [w(0, 3, 100, 600), w(4, 7, 700, 1800, est: true)]);
+      final plain = SpeechSnapIndex.of([c]).snapCueEdges(c, rate: rate);
+      expect(plain.startSource, SpeechSnapSource.words);
+      expect(plain.to.start, f(33));
+      expect(plain.endSource, SpeechSnapSource.none, reason: 'not the previous word end + linger');
+      expect(plain.to.end, c.end);
+      final energy = SpeechSnapIndex.of([c], energy: speech([(1100, 2900)])).snapCueEdges(c, rate: rate);
+      expect(energy.endSource, SpeechSnapSource.energy);
+      expect(energy.to.end, f(91), reason: '2.9 + 0.12 = 3.02 s ceils to frame 91');
+      final early = SpeechSnapIndex.of([c], energy: speech([(1100, 2650)])).snapCueEdges(c, rate: rate);
+      expect(early.endSource, SpeechSnapSource.none, reason: '2.65 + 0.12 s would cut the word ending at 2.8 s');
+      expect(early.to.end, c.end);
+      for (final s in [plain, energy, early]) {
+        expect(s.to.end, greaterThanOrEqualTo(c.start + 1800 * ms));
+      }
+    });
+
+    test('an estimated first word is never cut: the start uses an earlier onset or stays', () {
+      // Cue [1 s, 3 s); the edited "one" re-estimated at 1.0–1.25 s, "two" recognised at 1.3–2.4 s.
+      final c = wcue('a', 30, 60, 'one two', [w(0, 3, 0, 250, est: true), w(4, 7, 300, 1400)]);
+      final plain = SpeechSnapIndex.of([c]).snapCueEdges(c, rate: rate);
+      expect(plain.startSource, SpeechSnapSource.none, reason: 'not the second word at 1.3 s');
+      expect(plain.to.start, c.start);
+      expect(plain.endSource, SpeechSnapSource.words);
+      expect(plain.to.end, f(76), reason: '2.4 + 0.12 = 2.52 s ceils to frame 76');
+      final earlier = SpeechSnapIndex.of([c], energy: speech([(900, 2500)])).snapCueEdges(c, rate: rate);
+      expect(earlier.startSource, SpeechSnapSource.energy);
+      expect(earlier.to.start, f(27), reason: 'onset 0.9 s, before the word');
+      final later = SpeechSnapIndex.of([c], energy: speech([(1150, 2500)])).snapCueEdges(c, rate: rate);
+      expect(later.startSource, SpeechSnapSource.none, reason: 'onset 1.15 s would cut the word starting at 1.0 s');
+      expect(later.to.start, c.start);
+      // Only estimated words: no word evidence, the energy snaps both edges freely.
+      final guesses = wcue('b', 30, 60, 'one two', [w(0, 3, 0, 1000, est: true), w(4, 7, 1000, 2000, est: true)]);
+      final free = SpeechSnapIndex.of([guesses], energy: speech([(1200, 2700)])).snapCueEdges(guesses, rate: rate);
+      expect(free.startSource, SpeechSnapSource.energy);
+      expect(free.to.start, f(36));
+      expect(free.endSource, SpeechSnapSource.energy);
+      expect(free.to.end, f(85), reason: '2.7 + 0.12 = 2.82 s ceils to frame 85');
+    });
+
     test('the cap can leave one frame; a result shorter than a frame keeps the old end', () {
       final c = wcue('a', 30, 3, 'hi', [w(0, 2, 0, 50)]);
       final capped = SpeechSnapIndex.of([c]).snapCueEdges(c, rate: rate, nextStart: f(33));

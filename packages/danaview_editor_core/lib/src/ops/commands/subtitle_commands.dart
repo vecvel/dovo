@@ -10,8 +10,9 @@
 //
 // Rules shared by all of them:
 // * cues are items of subtitle lanes: sorted, never overlapping, on the frame grid, at least one
-//   frame long, with text that is non-empty after trimming (`EmptyText`); text uses `\n` between
-//   lines and only the inline markup `<i>` / `<b>` (balanced; splits close and reopen tags);
+//   frame long, with text that is non-empty after trimming (`EmptyText`); text is plain with `\n`
+//   between lines (schema 2: styling lives in spans, and a literal `<b>`, `<i>` or `<u>` in the
+//   text is just text, D-53 literal-tag rule);
 // * locked lanes refuse (`TrackLocked`), lanes of another kind are `IncompatibleTrack`, cue ids
 //   that are not cues are `UnsupportedForKind`;
 // * every text or timing change of a `CueOrigin.generated` cue sets `editedAfterGeneration`
@@ -33,8 +34,8 @@
 //   the words where they are on the timeline, drops those left outside and clamps the rest;
 //   `ShiftCues` keeps them relative;
 // * `ImportSubtitles` takes the drafts' spans and words (cleaned, clamped to the cue).
-// A cue with no spans, marks and words keeps v1's behaviour exactly (inline `<i>`/`<b>` of
-// unmigrated text included).
+// A cue with no spans, marks and words takes the same grapheme paths with empty runs; its text is
+// never parsed for markup.
 
 part of '../edit_command.dart';
 
@@ -56,11 +57,6 @@ abstract final class SubtitleNoticeCodes {
 // Helpers
 // -------------------------------------------------------------------------------------------
 
-final RegExp _markupTag = RegExp(r'</?[ibIB]>');
-
-/// The text of [s] without inline markup.
-String _visibleText(String s) => s.replaceAll(_markupTag, '');
-
 /// Line endings normalized to `\n`.
 String _lineBreaks(String s) => s.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
 
@@ -71,8 +67,8 @@ String _cleanCueText(String s) => [
         if (line.trim().isNotEmpty) line.trim(),
     ].join('\n');
 
-/// Whether [s] has no visible text.
-bool _blank(String s) => _visibleText(s).trim().isEmpty;
+/// Whether [s] is empty after trimming (plain text: tag-like brackets count as text).
+bool _blank(String s) => s.trim().isEmpty;
 
 /// The subtitle lane [id], unlocked.
 Track _subtitleLane(_Draft d, TrackId id) {
@@ -271,122 +267,16 @@ List<_GridCue> _fitCues(_Draft d, List<_GridCue> cues, List<TimelineItem> fixed,
 // Text splitting and joining
 // -------------------------------------------------------------------------------------------
 
-/// A piece of cue text: an inline tag or one grapheme cluster, at a UTF-16 [offset].
-typedef _Tok = ({String text, bool tag, int offset});
-
-List<_Tok> _tokens(String s) {
-  final out = <_Tok>[];
-  var pos = 0;
-  void graphemes(String segment) {
-    for (final g in segment.characters) {
-      out.add((text: g, tag: false, offset: pos));
-      pos += g.length;
-    }
-  }
-
-  var last = 0;
-  for (final m in _markupTag.allMatches(s)) {
-    if (m.start > last) graphemes(s.substring(last, m.start));
-    out.add((text: m[0]!, tag: true, offset: pos));
-    pos += m[0]!.length;
-    last = m.end;
-  }
-  if (last < s.length) graphemes(s.substring(last));
-  return out;
-}
-
 bool _isSpace(String grapheme) => grapheme.trim().isEmpty;
-
-/// Splits [text] in two: at the token boundary nearest [utf16Index] when given, else at the word
-/// boundary nearest the middle (whitespace between words is dropped; without any, the middle
-/// grapheme). Returns null when a half has no visible text. Inline tags are closed in the left
-/// half and reopened in the right.
-(String, String)? _splitCueText(String text, int? utf16Index) {
-  final toks = _tokens(text);
-  int? cut; // boundary: left = toks[0, cut), right = toks[cut ..]
-  var dropSpace = false;
-  if (utf16Index != null) {
-    var bestDelta = 1 << 40;
-    for (var i = 1; i < toks.length; i++) {
-      final delta = (toks[i].offset - utf16Index).abs();
-      if (delta < bestDelta) {
-        bestDelta = delta;
-        cut = i;
-      }
-    }
-  } else {
-    var visible = 0;
-    for (final t in toks) {
-      if (!t.tag) visible++;
-    }
-    final mid = visible / 2;
-    var seen = 0;
-    var best = 1 << 40;
-    double bestDist = double.infinity;
-    for (var i = 0; i < toks.length; i++) {
-      final t = toks[i];
-      if (t.tag) continue;
-      if (_isSpace(t.text)) {
-        final dist = (seen - mid).abs();
-        if (dist < bestDist) {
-          bestDist = dist;
-          best = i;
-        }
-      }
-      seen++;
-    }
-    if (best != 1 << 40) {
-      cut = best;
-      dropSpace = true;
-    } else if (visible >= 2) {
-      // No whitespace (one word, CJK): the middle grapheme.
-      final want = visible ~/ 2;
-      var count = 0;
-      for (var i = 0; i < toks.length; i++) {
-        if (toks[i].tag) continue;
-        if (count == want) {
-          cut = i;
-          break;
-        }
-        count++;
-      }
-    }
-  }
-  if (cut == null) return null;
-  var left = toks.take(cut).map((t) => t.text).join();
-  var right = toks.skip(dropSpace ? cut + 1 : cut).map((t) => t.text).join();
-  left = left.trimRight();
-  right = right.trimLeft();
-  // Balance the inline tags the cut opened or closed.
-  final open = <String>[];
-  for (final m in _markupTag.allMatches(left)) {
-    final tag = m[0]!.toLowerCase();
-    final name = tag[tag.length - 2];
-    if (tag.startsWith('</')) {
-      final at = open.lastIndexOf(name);
-      if (at >= 0) open.removeAt(at);
-    } else {
-      open.add(name);
-    }
-  }
-  if (open.isNotEmpty) {
-    left = left + open.reversed.map((n) => '</$n>').join();
-    right = open.map((n) => '<$n>').join() + right;
-  }
-  if (_blank(left) || _blank(right)) return null;
-  return (left, right);
-}
 
 /// How the texts of merged cues are joined (domain.md §6.7): with a space when the result has at
 /// most 42 graphemes and no line break, else with `\n`.
 String _joinCueTexts(List<String> texts) {
   final parts = [for (final t in texts) t.trim()];
-  final spaced = parts.join(' ');
-  if (!spaced.contains('\n') && _visibleText(spaced).characters.length <= 42) return spaced;
-  return parts.join('\n');
+  return parts.join(_joinSeparator(parts));
 }
 
-/// The grapheme cut of a rich cue's plain [text]: the grapheme boundary nearest the UTF-16
+/// The grapheme cut of a cue's plain [text]: the grapheme boundary nearest the UTF-16
 /// [utf16Index] when given, else the whitespace grapheme nearest the middle (dropped by the
 /// trimming split), else the middle grapheme. Null when the text has fewer than two graphemes.
 int? _richCut(String text, int? utf16Index) {
@@ -537,7 +427,7 @@ final class AddCue extends EditCommand {
 // SetCueText
 // -------------------------------------------------------------------------------------------
 
-/// Sets the text of a cue (`\n` line breaks, inline `<i>`/`<b>` kept as given). Sets
+/// Sets the text of a cue (plain, `\n` line breaks; a literal `<b>`/`<i>`/`<u>` stays text). Sets
 /// `editedAfterGeneration` on generated cues. Setting the same text is a no-op. Spans, emoji marks
 /// and words follow the edit (`remapForEdit`: unchanged graphemes keep their style, inserted ones
 /// inherit their neighbour's, words of changed regions become estimated).
@@ -672,15 +562,12 @@ final class SetCueRange extends EditCommand {
 // -------------------------------------------------------------------------------------------
 
 /// Splits a cue at [at] (floored to its frame start, strictly inside the cue). The left half
-/// keeps the id. [textSplit] is a UTF-16 index into the text from the UI cursor (the nearest
-/// boundary between graphemes and tags is used); without it the text splits at the word boundary
-/// nearest the middle, by graphemes. Inline tags are closed and reopened across the cut; both
-/// halves must have visible text. Both halves of a generated cue are marked edited.
-///
-/// A rich cue (spans, emoji marks or words) splits its plain text at a grapheme instead: the
-/// boundary nearest [textSplit], else the whitespace nearest the middle (dropped), else the middle
-/// grapheme; its runs are partitioned (`splitRich`, words also at [at]). Both halves keep the
-/// cue-level override, placement, emotion and speaker.
+/// keeps the id. The plain text splits at a grapheme: the boundary nearest [textSplit] (a UTF-16
+/// index from the UI cursor), else the whitespace nearest the middle (dropped), else the middle
+/// grapheme. Whitespace at the cut is dropped and both halves must be non-blank; tag-like text is
+/// never balanced or rewritten (D-53). Spans, emoji marks and words are partitioned (`splitRich`,
+/// words also at [at]). Both halves keep the cue-level override, placement, emotion and speaker;
+/// both halves of a generated cue are marked edited.
 ///
 /// Rejections: `ItemNotFound`, `UnsupportedForKind`, `TrackLocked`, `NothingAtTime(at)`,
 /// `InvalidValue('textSplit')` (outside the text), `EmptyText` (a half would be empty).
@@ -711,25 +598,9 @@ final class SplitCue extends EditCommand {
     final cue0 = loc.cue;
     final text = cue0.text;
     if (idx != null && (idx <= 0 || idx >= text.length)) d.reject(const InvalidValue('textSplit'));
-    final t = d.timeOf(k);
-    if (_hasRuns(cue0)) {
-      final g = _richCut(text, idx);
-      if (g == null) d.reject(const EmptyText());
-      _splitRichAt(d, loc.track.id, cue0, g, t);
-      return;
-    }
-    final halves = _splitCueText(text, idx);
-    if (halves == null) d.reject(const EmptyText());
-    final left = _edited(cue0.copyWith(duration: t - cue0.start, text: halves.$1));
-    final right = _edited(cue0.withId(d.ids.itemId()).copyWith(
-      start: t,
-      duration: cue0.end - t,
-      link: null,
-      text: halves.$2,
-    ));
-    d.replaceItems([left]);
-    d.addItems(loc.track.id, [right]);
-    d.selection = SelectionHint({left.id, right.id}, primary: right.id, lane: loc.track.id);
+    final g = _richCut(text, idx);
+    if (g == null) d.reject(const EmptyText());
+    _splitRichAt(d, loc.track.id, cue0, g, d.timeOf(k));
   }
 
   @override
@@ -809,8 +680,8 @@ final class SplitCueAtGrapheme extends EditCommand {
 /// has at most 42 graphemes and no line break, else with `\n`. A merge involving generated cues
 /// marks a generated result as edited.
 ///
-/// When a cue has spans, emoji marks or words, the plain texts are trimmed and joined by the same
-/// rule (`mergeRich`): later cues' runs move by the graphemes before them and their word times by
+/// The texts are plain (a literal `<b>`/`<i>`/`<u>` is text and counts as graphemes). When a cue
+/// has spans, emoji marks or words, the texts are trimmed and joined by the same rule (`mergeRich`): later cues' runs move by the graphemes before them and their word times by
 /// their start offset. The merged cue keeps the first cue's override, placement, emotion and
 /// speaker.
 ///

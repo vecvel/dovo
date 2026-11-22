@@ -27,7 +27,9 @@
 //   override it. The actions themselves live in `actions/bindings/subtitle_io_bindings.dart`.
 // * 1.2.0 (AIS-21, AI_STUDIO_PLAN D-54 and U18): the import reads the codec's rich cues (plain text,
 //   style spans, word timings) into the drafts, and the result sheet lists what was mapped (styles,
-//   speakers, word timings). The export writes `SubtitleCodec.serializeRich` with
+//   speakers, word timings). The file's speakers (SRT `NAME: ` prefix, VTT `<v Name>`) go into the
+//   imported lanes' speaker tables and onto their cues in the import's history entry
+//   ([SubtitleIo.speakerCommandFor], applied with the import's coalesce key). The export writes `SubtitleCodec.serializeRich` with
 //   [SubtitleFileOptions] ("Keep basic styling", "Speaker names", "Karaoke timings" for VTT, "RTL
 //   marks"), D-54 defaults resolved per track; with every option off the bytes equal v1's. A
 //   translated track is labelled "<Language> (translated)" and exports under its own language
@@ -44,7 +46,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:danaview_editor_core/formats.dart';
 import 'package:danaview_editor_core/model.dart';
-import 'package:danaview_editor_core/ops.dart' show ImportSubtitles, SubtitleImportMode;
+import 'package:danaview_editor_core/ops.dart'
+    show AssignSpeaker, CompositeCommand, EditCommand, ImportSubtitles, SetSpeakerDisplay, SetTrackSpeakers, SubtitleImportMode;
 import 'package:danaview_editor_core/store.dart' show ImportPolicy, LocalStoreFs, OwnedFileDeleter, StoreEntityType, StoreFailure, StoreFs;
 import 'package:danaview_editor_engine_api/danaview_editor_engine_api.dart'
     show FileHandoff, FileHandoffOutcome, MediaPickKind, MediaPickRequest, MediaPickSource, MediaPicker;
@@ -293,11 +296,13 @@ abstract final class SubtitleIo {
   }
 
   /// The SRT/VTT bytes of [track] per [options] (D-54; automatic fields resolved for the track by
-  /// [optionsFor]). [SubtitleFileOptions.v1] writes v1's bytes exactly, and is what every file gets
-  /// with rich subtitles off (`DANAVIEW_AUTO_CAPTIONS`, S5-W).
+  /// [optionsFor]). [SubtitleFileOptions.v1] writes v1's bytes. With rich subtitles off
+  /// (`DANAVIEW_AUTO_CAPTIONS`, S5-W) every file is 1.1's `SubtitleCodec.serialize` of [cuesOf],
+  /// whatever [options] say.
   static Uint8List fileBytesOf(Track track, SubtitleFormat format, [SubtitleFileOptions options = const SubtitleFileOptions()]) =>
-      SubtitleCodec.serializeRich(richCuesOf(track), format,
-          options: EditorFlags.autoCaptionsEnabled ? optionsFor(track, options) : SubtitleFileOptions.v1);
+      EditorFlags.autoCaptionsEnabled
+          ? SubtitleCodec.serializeRich(richCuesOf(track), format, options: optionsFor(track, options))
+          : SubtitleCodec.serialize(cuesOf(track), format);
 
   /// `<project>.<bcp47>.srt|vtt` for [track] of [project].
   static String exportFileName(EditProject project, Track track, SubtitleFormat format) =>
@@ -325,6 +330,94 @@ abstract final class SubtitleIo {
     return null;
   }
 
+  /// The history label of an import (the speaker step joins the import's entry).
+  static const String importLabel = 'Import subtitles';
+
+  static int _importCounter = 0;
+
+  /// A coalesce key unique to one import: the import and its speaker step
+  /// ([speakerCommandFor]) are applied with it, so they make one history entry.
+  static String importCoalesceKey() => 'subtitle-import:${DateTime.now().microsecondsSinceEpoch}:${_importCounter++}';
+
+  /// The speaker step of an import (D-54, D-59): the file's speaker names ([SubtitleImportPreview.speakers])
+  /// go into the speaker table of each lane that received [imported] cues (a name already in the
+  /// table keeps its speaker; at most [maxSpeakersPerTrack]), and each imported cue is assigned its
+  /// speaker. An SRT file showed the names as a `NAME: ` prefix, so a lane that does not show the
+  /// prefix starts showing it (the captions read as in the file and export with the names again);
+  /// a VTT voice was never shown, so the display stays. Null when the file names no speaker.
+  ///
+  /// [imported] is the import's selection (every cue it created). A cue is matched to its draft by
+  /// frame range and cleaned text, as `ImportSubtitles` put it on the grid.
+  static EditCommand? speakerCommandFor(SubtitleImportPreview preview, EditProject project, Set<ItemId> imported) {
+    final names = preview.speakers;
+    if (imported.isEmpty || !names.any((n) => n != null && n.trim().isNotEmpty)) return null;
+    final rate = project.settings.frameRate;
+    String keyOf(int k0, int k1, String text) => '$k0:$k1:$text';
+    final pending = <String, List<String?>>{};
+    for (var i = 0; i < preview.drafts.length && i < names.length; i++) {
+      final draft = preview.drafts[i];
+      final text = _cleanCueText(draft.text);
+      if (text.trim().isEmpty) continue;
+      var k0 = rate.frameIndexNearest(draft.range.start);
+      if (k0 < 0) k0 = 0;
+      var k1 = rate.frameIndexNearest(draft.range.end);
+      if (k1 <= k0) k1 = k0 + 1;
+      final name = names[i]?.trim();
+      (pending[keyOf(k0, k1, text)] ??= <String?>[]).add(name == null || name.isEmpty ? null : name);
+    }
+    final commands = <EditCommand>[];
+    for (final track in project.tracks) {
+      if (track.kind != TrackKind.subtitle) continue;
+      final byName = <String, Set<ItemId>>{};
+      for (final item in track.items) {
+        if (item is! SubtitleCue || !imported.contains(item.id)) continue;
+        final queue = pending[keyOf(rate.frameIndexNearest(item.start), rate.frameIndexNearest(item.end), item.text)];
+        if (queue == null || queue.isEmpty) continue;
+        final name = queue.removeAt(0);
+        if (name != null) (byName[name] ??= <ItemId>{}).add(item.id);
+      }
+      if (byName.isEmpty) continue;
+      final data = track.subtitle ?? const SubtitleTrackData();
+      final table = [...data.speakers];
+      final idOf = <String, SpeakerId>{};
+      for (final s in table) {
+        idOf.putIfAbsent(s.name.trim(), () => s.id);
+      }
+      final used = {for (final s in table) s.id};
+      var added = false;
+      var n = 1;
+      for (final name in byName.keys) {
+        if (idOf.containsKey(name) || table.length >= maxSpeakersPerTrack) continue;
+        SpeakerId id;
+        do {
+          id = SpeakerId('${speakerIdPrefix}import$n');
+          n++;
+        } while (used.contains(id));
+        used.add(id);
+        idOf[name] = id;
+        table.add(Speaker(id: id, name: name, colorIndex: table.length));
+        added = true;
+      }
+      if (added) commands.add(SetTrackSpeakers(track.id, table));
+      if (preview.result.format == SubtitleFormat.srt && !data.speakerDisplay.showsPrefix) {
+        commands.add(SetSpeakerDisplay(
+            track.id, data.speakerDisplay == SpeakerDisplay.color ? SpeakerDisplay.prefixAndColor : SpeakerDisplay.prefix));
+      }
+      for (final e in byName.entries) {
+        final id = idOf[e.key];
+        if (id != null) commands.add(AssignSpeaker(e.value, id));
+      }
+    }
+    return commands.isEmpty ? null : CompositeCommand(importLabel, commands);
+  }
+
+  /// Cue text as `ImportSubtitles` stores it: line endings normalized, every line trimmed, blank
+  /// lines dropped.
+  static String _cleanCueText(String s) => [
+        for (final line in s.replaceAll('\r\n', '\n').replaceAll('\r', '\n').split('\n'))
+          if (line.trim().isNotEmpty) line.trim(),
+      ].join('\n');
+
   /// The command for [choice] on [preview].
   static ImportSubtitles commandFor(SubtitleImportPreview preview, SubtitleImportChoice choice) => switch (choice.mode) {
         SubtitleImportMode.newTrack => ImportSubtitles(preview.drafts, name: preview.trackName, language: preview.language),
@@ -343,10 +436,11 @@ final class SubtitleImportPreview {
   /// from the file name (`movie.en.srt` -> `movie`, `en`).
   factory SubtitleImportPreview({required String fileName, required SubtitleParseResult result}) {
     final (name, language) = SubtitleIo.trackNameOf(fileName);
-    return SubtitleImportPreview._(fileName, result, SubtitleIo.draftsOf(result), name, language);
+    return SubtitleImportPreview._(
+        fileName, result, SubtitleIo.draftsOf(result), List.unmodifiable(SubtitleIo.draftSpeakersOf(result)), name, language);
   }
 
-  const SubtitleImportPreview._(this.fileName, this.result, this.drafts, this.trackName, this.language);
+  const SubtitleImportPreview._(this.fileName, this.result, this.drafts, this.speakers, this.trackName, this.language);
 
   /// The picked file's name.
   final String fileName;
@@ -356,6 +450,10 @@ final class SubtitleImportPreview {
 
   /// The cues to import.
   final List<SubtitleCueDraft> drafts;
+
+  /// The speaker name of each of [drafts] (null: none), from the SRT `NAME: ` prefix or the VTT
+  /// `<v Name>` voice; [SubtitleIo.speakerCommandFor] puts them on the imported track.
+  final List<String?> speakers;
 
   /// What the D-54 mapping read from the file (styles, speakers, word timings).
   SubtitleImportMapping get mapping => SubtitleImportMapping.of(result);

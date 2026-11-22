@@ -292,9 +292,18 @@ List<LoweringCase> cases() {
     final c3 = layer(c.plan, 'it_cue00000003#c');
     expect((c1.z, c3.z), (30010, 30020));
     expect(c1.xf.cx, isNull, reason: 'horizontally centred');
-    // Bottom: the sprite's bottom edge sits 6% of the height above the canvas bottom.
-    expect(c1.xf.cy! + c1.base!.h / 2, closeTo(h - 0.06 * h, 1e-9));
-    expect(c3.xf.cy! - c3.base!.h / 2, closeTo(0.06 * h, 1e-9));
+    // Bottom: the block's bottom edge sits 6% of the height above the canvas bottom.
+    // EXTENDED: AIS-14 (cues are placed by their block, the sprite minus its raster margin, as the
+    // preview places them)
+    final p = subtitleProject();
+    double blockH(PlanLayer l, String track) {
+      final t = p.tracks.firstWhere((t) => t.id.value == track);
+      final cue = t.items.firstWhere((i) => PlanIds.cue(i.id) == l.id) as SubtitleCue;
+      return l.base!.h - 2 * cueSpriteRasterMarginOf(cue, t.subtitle!, p.settings.canvas);
+    }
+
+    expect(c1.xf.cy! + blockH(c1, 'tr_sub_bottom') / 2, closeTo(h - 0.06 * h, 1e-9));
+    expect(c3.xf.cy! - blockH(c3, 'tr_sub_top') / 2, closeTo(0.06 * h, 1e-9));
     expect(c.violations(), isEmpty);
   }));
 

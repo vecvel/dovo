@@ -3,6 +3,8 @@
 // preview of the selection's text, Import font…; AI_STUDIO_PLAN U16, D-61)
 // EXTENDED: S5-W (the bundled Noto families of AIS-22 are listed only with the rich-subtitles flag,
 // `DANAVIEW_AUTO_CAPTIONS`; with it off the v1 picker lists the ten curated families as in 1.1)
+// EXTENDED: AIS-22 (FontCatalog.available is the curated ten for the v1 picker; picker v2 lists
+// FontCatalog.pickerFamilies, the curated and the Noto families)
 //
 // The content-font picker (ux.md §10.8, ARCH §17.8): a search field over the catalog's available
 // families and one row per family whose name is drawn *in that family* (content preview, exempt
@@ -22,9 +24,10 @@
 //   host passes no text. Below it a Figtree caption (name and kind) and a script badge; a star
 //   toggles the favourite (`editor.fonts.favourites`), and a pick is recorded in
 //   `editor.fonts.recent`. On wide pickers (≥ 560 px) the rows wrap into a grid.
-// * Imported fonts are listed from the library and load lazily: a row asks the loader for its font
-//   when the picker shows it (the open project's fonts are already loaded, `projectFontsProvider`).
-//   Until then the caption says "Loading…" (or "Couldn't load").
+// * Imported fonts are listed from the library and load lazily, per row: a row asks the loader for
+//   its font only once it is laid out in (or near) the viewport of the enclosing scrollable
+//   ([FontVisibilityLoad]; the open project's fonts are already loaded, `projectFontsProvider`).
+//   Until then its preview draws in Figtree and the caption says "Loading…" (or "Couldn't load").
 // * "Import font…" runs the import flow (picker, validation, rights reminder, done toast) and
 //   switches to the Imported tab. Empty states per tab; the CJK chip explains that CJK text uses the
 //   device's fonts (D-60).
@@ -46,6 +49,7 @@ import '../text/font_catalog.dart';
 import '../text/font_import_flow.dart' show fontImportAvailable, runFontImport;
 import '../text/font_library_controller.dart';
 import '../text/font_loader.dart' show FontLoadState;
+import '../text/font_visibility_load.dart';
 
 /// Content-font picker; each family previewed in itself (ARCH §17.8).
 class FontPicker extends StatefulWidget {
@@ -241,10 +245,6 @@ class _FontPickerState extends State<FontPicker> {
       for (final s in FontScriptFilter.values)
         if (s == FontScriptFilter.cjk || s == script || all.any((f) => s.matches(f.scripts))) s,
     ];
-    // Lazy loading: imported fonts the picker shows load now.
-    for (final f in matches) {
-      if (f.imported && f.loadState == FontLoadState.idle) data.ensureLoaded(f.id);
-    }
     final favourites = data.favourites.toSet();
     final preview = _previewOf(widget.previewText);
     final fallback = _catalog.fallbackChain();
@@ -266,20 +266,26 @@ class _FontPickerState extends State<FontPicker> {
             onPressed: widget.enabled ? () => unawaited(_import(data)) : null,
           );
 
-    Widget row(_PickerFont f) => _FontRowV2(
+    // Lazy loading: an imported font loads when its row reaches the viewport (file header).
+    Widget row(_PickerFont f) => FontVisibilityLoad(
           key: FontPicker.rowKey(f.id),
-          font: f,
-          preview: preview,
-          fallback: fallback,
-          selected: f.id == widget.selectedId,
-          favourite: favourites.contains(f.id),
-          enabled: widget.enabled,
-          onTap: () {
-            if (f.imported) data.ensureLoaded(f.id);
-            data.onUsed?.call(f.id);
-            widget.onSelected(f.id);
-          },
-          onToggleFavourite: data.onToggleFavourite == null ? null : () => data.onToggleFavourite!(f.id),
+          active: f.imported && f.loadState == FontLoadState.idle,
+          onVisible: () => data.ensureLoaded(f.id),
+          child: _FontRowV2(
+            font: f,
+            placeholderFamily: _catalog.fallback.packagedFamily,
+            preview: preview,
+            fallback: fallback,
+            selected: f.id == widget.selectedId,
+            favourite: favourites.contains(f.id),
+            enabled: widget.enabled,
+            onTap: () {
+              if (f.imported) data.ensureLoaded(f.id);
+              data.onUsed?.call(f.id);
+              widget.onSelected(f.id);
+            },
+            onToggleFavourite: data.onToggleFavourite == null ? null : () => data.onToggleFavourite!(f.id),
+          ),
         );
 
     return LayoutBuilder(builder: (context, constraints) {
@@ -432,8 +438,8 @@ final class _PickerFont {
 
 class _FontRowV2 extends StatelessWidget {
   const _FontRowV2({
-    super.key,
     required this.font,
+    required this.placeholderFamily,
     required this.preview,
     required this.fallback,
     required this.selected,
@@ -444,6 +450,9 @@ class _FontRowV2 extends StatelessWidget {
   });
 
   final _PickerFont font;
+
+  /// The family the preview draws in until an imported font is registered (Figtree).
+  final String placeholderFamily;
   final String? preview;
   final List<String> fallback;
   final bool selected;
@@ -504,7 +513,7 @@ class _FontRowV2 extends StatelessWidget {
                                   softWrap: false,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontFamily: font.family,
+                                    fontFamily: font.loadState == FontLoadState.loaded ? font.family : placeholderFamily,
                                     fontFamilyFallback: fallback,
                                     fontSize: 18,
                                     height: 1.3,

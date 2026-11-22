@@ -1,9 +1,10 @@
 // OWNER: AIS-22
-// EXTENDED: S5-W (the Noto rows follow the rich-subtitles flag: on here, off lists the curated ten)
 //
-// The font picker (UX-30, picker v2 is AIS-25) offers the bundled Noto families of FontCatalog v2
-// after the curated ones; the longer list stays within the owner UI rules at every surface
-// (280–1280 px, text scale 0.85–1.35) and a Noto pick reports its id.
+// The v1 font picker (UX-30) is unchanged by FontCatalog v2: it lists the ten curated families of
+// 1.1 and none of the bundled Noto families, with the rich-subtitles flag off or on (outside the
+// editor's ProviderScope the v1 picker is shown either way), and stays within the owner UI rules
+// at every surface (280–1280 px, text scale 0.85–1.35). Picker v2 lists the Noto families; its
+// expectations live in AIS-25's test/text/fonts_v2/font_picker_v2_test.dart.
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,37 +33,41 @@ Future<void> pump(WidgetTester tester, EditorSurface surface, {List<String>? pic
   await tester.pump();
 }
 
+void expectCuratedOnly() {
+  for (final f in contentFontFamilies) {
+    expect(find.byKey(FontPicker.rowKey(f.id)), findsOneWidget, reason: f.id);
+  }
+  for (final f in notoFontFamilies) {
+    expect(find.byKey(FontPicker.rowKey(f.id)), findsNothing, reason: f.id);
+  }
+}
+
 void main() {
-  setUp(() => EditorFlags.debugAutoCaptionsOverride = true);
   tearDown(() => EditorFlags.debugAutoCaptionsOverride = null);
 
-  testWidgets('with rich subtitles off the v1 picker lists only the curated families (S5-W)', (tester) async {
-    EditorFlags.debugAutoCaptionsOverride = false;
-    await pump(tester, const EditorSurface(Size(390, 3200)));
-    for (final f in contentFontFamilies) {
-      expect(find.byKey(FontPicker.rowKey(f.id)), findsOneWidget, reason: f.id);
-    }
-    for (final f in notoFontFamilies) {
-      expect(find.byKey(FontPicker.rowKey(f.id)), findsNothing, reason: f.id);
-    }
-  });
-
-  testWidgets('the Noto families follow the curated ones and report their ids', (tester) async {
-    final picks = <String>[];
-    await pump(tester, const EditorSurface(Size(390, 3200)), picks: picks);
-    for (final f in [...contentFontFamilies, ...notoFontFamilies]) {
-      expect(find.byKey(FontPicker.rowKey(f.id)), findsOneWidget, reason: f.id);
-    }
-    final lastCurated = tester.getTopLeft(find.byKey(FontPicker.rowKey('jetbrains'))).dy;
-    expect(tester.getTopLeft(find.byKey(FontPicker.rowKey('noto-sans-arabic'))).dy, greaterThan(lastCurated));
-    await tester.tap(find.byKey(FontPicker.rowKey('noto-sans-thai')));
-    await tester.pump();
-    expect(picks, ['noto-sans-thai']);
-    expectOwnerUiRules(tester);
-  });
+  for (final flag in [false, true]) {
+    testWidgets('rich subtitles ${flag ? 'on' : 'off'}: the v1 picker lists only the curated families', (tester) async {
+      EditorFlags.debugAutoCaptionsOverride = flag;
+      final picks = <String>[];
+      await pump(tester, const EditorSurface(Size(390, 1600)), picks: picks);
+      expectCuratedOnly();
+      await tester.enterText(find.byKey(FontPicker.searchKey), 'arabic');
+      await tester.pump();
+      expect(find.byKey(FontPicker.rowKey('noto-sans-arabic')), findsNothing);
+      expect(find.byKey(FontPicker.emptyKey), findsOneWidget);
+      await tester.enterText(find.byKey(FontPicker.searchKey), '');
+      await tester.pump();
+      await tester.tap(find.byKey(FontPicker.rowKey('lora')));
+      await tester.pump();
+      expect(picks, ['lora']);
+      expectOwnerUiRules(tester);
+    });
+  }
 
   testSurfaces('no overflow, owner UI rules', (tester, surface) async {
+    EditorFlags.debugAutoCaptionsOverride = true;
     await pump(tester, surface);
+    expectCuratedOnly();
     expectNoOverflow(tester);
     expectOwnerUiRules(tester);
   });

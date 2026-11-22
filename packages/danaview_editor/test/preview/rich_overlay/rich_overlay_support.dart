@@ -4,7 +4,7 @@
 // Arabic font as the fallback, Playfair Display as a per-run family), an engine resolving them,
 // projects with one subtitle cue edited by AIS-05 commands, and the export path's pixels of a cue:
 // the AIS-13 sprites (`#c`, and `#k` with its glyph map and the union raster extent for karaoke)
-// placed like AIS-14's `lowerCue` (AIS-12 `cueAnchorOf` from the sprite size) with the `#k` texels
+// placed like AIS-14's `lowerCue` (AIS-12 `cueAnchorOf` from the cue's block) with the `#k` texels
 // kept by `RenderMath.spriteTexelDrawn` at `karaokeRevealAt`.
 
 import 'dart:io';
@@ -15,7 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor_core/eval.dart';
 import 'package:danaview_editor_core/model.dart';
 import 'package:danaview_editor_core/ops.dart';
-import 'package:danaview_editor_core/plan.dart' show SpriteRequest, SpriteSource, contentFontsVersion, spriteKeyOf;
+import 'package:danaview_editor_core/plan.dart' show SpriteRequest, SpriteSource, contentFontsVersion, cueSpriteRasterMarginOf, spriteKeyOf;
 import 'package:danaview_editor_engine_api/danaview_editor_engine_api.dart';
 
 import '../text_overlay/text_overlay_support.dart';
@@ -136,7 +136,9 @@ Future<Uint8List> exportLikeCueRgba(TextSpriteRasterizer rasterizer, EditProject
       }
     }
   }
-  final size = Size2(base.width / base.scale, base.height / base.scale);
+  // EXTENDED: AIS-14 (lowerCue places the cue by its block: the sprite minus the raster margin)
+  final m2 = 2 * cueSpriteRasterMarginOf(cue, data, c);
+  final size = Size2(base.width / base.scale - m2, base.height / base.scale - m2);
   final centre = cueAnchorOf(cue, data, size, c.sizePx).center;
   final rec = ui.PictureRecorder();
   final canvas = ui.Canvas(rec);

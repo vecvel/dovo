@@ -1,10 +1,12 @@
 // OWNER: AIS-14
+// EXTENDED: AIS-12 (rtl_speaker_prefix golden: the prefix does not set the direction, D-56)
 //
 // Compile goldens of rich cues (AI_STUDIO_PLAN AIS-14, D-68, §3.4): a placed cue, a burned
 // translated track, karaoke progressive and fill, a speaker prefix and RTL karaoke. Each case pins
 // `compile(project) == goldens/<name>.json` byte for byte (canonical JSON), checks the lowering
-// explicitly (placement by `cueAnchorOf`, `#k` at the lane's z + 1 with `karaokeRevealKeys`
-// shifted to absolute µs) and validates the plan with CORE-29's validator.
+// explicitly (placement by `cueAnchorOf` from the cue's block, i.e. the sprite minus its raster
+// margin as the preview places it, `#k` at the lane's z + 1 with `karaokeRevealKeys` shifted to
+// absolute µs) and validates the plan with CORE-29's validator.
 //
 // Regenerate after an intended change with `DANAVIEW_UPDATE_GOLDENS=1 dart test <this file>` and
 // review the diff.
@@ -67,27 +69,31 @@ List<RichCase> cases() {
             lane('tr_sub_bottom', TrackKind.subtitle, [placedTop, placedMiddle, placedEdge, inherits], subtitle: const SubtitleTrackData()),
           ]),
           PlanTarget.export), (c) {
+    const data = SubtitleTrackData();
     final top = layer(c.plan, 'it_cue00000001#c');
     expect(top.xf.cx, 0.25 * w);
-    expect(top.xf.cy! - top.base!.h / 2, closeTo(0.06 * h, 1e-9), reason: 'top, 6% safe margin');
+    expect(top.xf.cy! - cueLayerBlock(top, placedTop, data).height / 2, closeTo(0.06 * h, 1e-9), reason: 'top, 6% safe margin');
     final middle = layer(c.plan, 'it_cue00000002#c');
     expect((middle.xf.cx, middle.xf.cy), (null, null), reason: 'centred: the defaults are omitted');
     final edge = layer(c.plan, 'it_cue00000003#c');
-    expect(edge.xf.cx! + edge.base!.w / 2, closeTo(w - 0.06 * w, 1e-9), reason: 'x = 1 is clamped into the safe area');
+    expect(edge.xf.cx! + cueLayerBlock(edge, placedEdge, data).width / 2, closeTo(w - 0.06 * w, 1e-9),
+        reason: 'x = 1 is clamped into the safe area by the block, as the preview clamps it');
     final plain = layer(c.plan, 'it_cue00000004#c');
     expect(plain.xf.cx, isNull);
-    expect(plain.xf.cy! + plain.base!.h / 2, closeTo(h - 0.06 * h, 1e-9), reason: 'as v1 placed it');
+    expect(plain.xf.cy! + cueLayerBlock(plain, inherits, data).height / 2, closeTo(h - 0.06 * h, 1e-9), reason: 'as v1 placed it');
     for (final l in c.plan.layers) {
       expect(l.id.endsWith('#k'), isFalse, reason: 'karaoke is off');
     }
   }));
 
   // --- Translated track burned ---------------------------------------------------------------
+  final frCue = richCue('it_cue00000002', 0, 60, 'Bonjour à tous');
+  SubtitleTrackData? frData;
   out.add(RichCase('translated_track_burned', () {
     final source = lane('tr_sub_source', TrackKind.subtitle, [richCue('it_cue00000001', 0, 60, 'Good morning')],
         subtitle: const SubtitleTrackData(language: 'en', burnIn: false));
-    final translated = lane('tr_sub_french', TrackKind.subtitle, [richCue('it_cue00000002', 0, 60, 'Bonjour à tous')],
-        subtitle: SubtitleTrackData(
+    final translated = lane('tr_sub_french', TrackKind.subtitle, [frCue],
+        subtitle: frData = SubtitleTrackData(
           language: 'fr',
           position: SubtitlePosition.top,
           provenance: CaptionProvenance(
@@ -117,7 +123,8 @@ List<RichCase> cases() {
     expect(c.plan.layers.map((l) => l.id), ['it_main0000001#v', 'it_cue00000002#c'], reason: 'only the translation burns');
     final l = layer(c.plan, 'it_cue00000002#c');
     expect(l.z, 30020, reason: 'second subtitle lane');
-    expect(l.xf.cy! - l.base!.h / 2, closeTo(0.06 * 720, 1e-9), reason: 'top on the 1280×720 output');
+    expect(l.xf.cy! - cueLayerBlock(l, frCue, frData!, k: 720 / h).height / 2, closeTo(0.06 * 720, 1e-9),
+        reason: 'top on the 1280×720 output');
   }));
 
   // --- Karaoke progressive and fill ----------------------------------------------------------
@@ -184,6 +191,22 @@ List<RichCase> cases() {
         AnimKey(s + 900000, 5),
         AnimKey(s + 1800000, 13),
       ], reason: 'clusters in logical order; the rasterizer maps them to RTL glyphs');
+    }));
+  }
+  // --- RTL cue with a Latin speaker prefix (EXTENDED: AIS-12) ------------------------------------
+  // A diarized speaker keeps its Latin default name ("Speaker 1") on an Arabic cue of an `auto`
+  // track: the cue text, not the prefix, sets the paragraph direction (D-56).
+  {
+    const speaker1 = Speaker(id: SpeakerId('sp_speaker1'), name: 'Speaker 1');
+    final data = karaokeTrack(KaraokeMode.off, speakers: const [speaker1], speakerDisplay: SpeakerDisplay.prefix, language: 'ar');
+    final cue = richCue('it_cue00000001', 0, 60, arabicText, speaker: speaker1.id);
+    final project = subtitleProject([lane('tr_sub_bottom', TrackKind.subtitle, [cue], subtitle: data)]);
+    out.add(RichCase('rtl_speaker_prefix', () => compileStd(project, PlanTarget.export), (c) {
+      expect(c.plan.layers.map((l) => l.id), ['it_main0000001#v', 'it_cue00000001#c'], reason: 'karaoke is off');
+      final [request] = collectSpriteRequests(project, const Size2(w, h), 1);
+      final spec = request.layoutSpec;
+      expect((spec['runs']! as List).map((r) => (r as Map)['text']).join(), 'Speaker 1: $arabicText');
+      expect(spec['direction'], 'rtl', reason: 'the Latin prefix does not make the Arabic cue LTR');
     }));
   }
   return out;

@@ -4,7 +4,7 @@
 // before/after golden for every command (applied results validate fully, the dry run agrees with
 // the apply), including multi-cue edits, range splitting and merging of spans, word partitioning,
 // the trim policy and locked rejection; plus checks of one history entry per command, undo
-// identity, coalescing and the v1 path of cues without runs. Regenerate with
+// identity, coalescing and literal tag-like text in cues without runs (D-53). Regenerate with
 // `UPDATE_GOLDENS=1 dart test test/ops/subtitles_rich` and review the diff.
 
 import 'package:characters/characters.dart';
@@ -58,6 +58,20 @@ final List<RichCase> mergeCases = [
   ('rich and plain cues', rich, MergeCues(ids(['e', 'p']))),
   ('three cues, the trailing space trimmed', rich, MergeCues(ids(['p', 's', 'o']))),
   ('locked lane', rich, MergeCues(ids(['l1', 'a']))),
+];
+
+/// Cues without runs whose plain text holds literal tags (D-53 literal-tag rule, `"sp":[]`):
+/// t [0,60) "type <b> to make bold text", u [60,90) "</b>".
+EditProject literalTags() => project([
+      lane('tr_main', TrackKind.video, [vclip('v', 0, 120)], main: true),
+      richLane('tr_r1', [richCue('t', 0, 60, 'type <b> to make bold text'), richCue('u', 60, 30, '</b>')]),
+    ]);
+
+final List<RichCase> literalTagCases = [
+  ('split at the middle keeps the literal tag', literalTags, SplitCue(id('t'), f(30))),
+  ('split at the cursor keeps the literal tag', literalTags, SplitCue(id('t'), f(30), textSplit: 16)),
+  ('merge counts and keeps the literal tags', literalTags, MergeCues(ids(['t', 'u']))),
+  ('tag-only text is literal, not empty', literalTags, SetCueText(id('t'), '<b></b>')),
 ];
 
 final List<RichCase> rangeCases = [
@@ -263,6 +277,7 @@ void main() {
   group('SplitCue', () => richGoldenCases(golden, 'split', splitCases));
   group('SplitCueAtGrapheme', () => richGoldenCases(golden, 'grapheme split', graphemeSplitCases));
   group('MergeCues', () => richGoldenCases(golden, 'merge', mergeCases));
+  group('literal tags', () => richGoldenCases(golden, 'literal', literalTagCases));
   group('SetCueRange', () => richGoldenCases(golden, 'range', rangeCases));
   group('ShiftCues', () => richGoldenCases(golden, 'shift', shiftCases));
   group('ImportSubtitles', () => richGoldenCases(golden, 'import', importCases));
@@ -374,14 +389,22 @@ void main() {
       expect(rate.frameIndexOf(cueIn(out.project, 't').end), 1);
     });
 
-    test('cues without runs keep the v1 markup handling', () {
-      final p = project([
-        lane('tr_main', TrackKind.video, [vclip('v', 0, 90)], main: true),
-        richLane('tr_r1', [richCue('m', 0, 60, '<i>one two three four</i>')]),
-      ]);
-      final out = applyCommand(p, SplitCue(id('m'), f(30)), ctx());
-      final cues = cuesOf(out.project, r1);
-      expect(cues.map((c) => c.text), ['<i>one two</i>', '<i>three four</i>']);
+    test('cues without runs keep tag-like text literal (D-53)', () {
+      final p = literalTags();
+      final split = applyCommand(p, SplitCue(id('t'), f(30)), ctx());
+      expect(split.rejection, isNull);
+      final cues = cuesOf(split.project, r1);
+      expect(cues.map((c) => c.text).take(2), ['type <b> to', 'make bold text']);
+      expect(cues.every((c) => c.spans.isEmpty), isTrue);
+      final cursor = applyCommand(p, SplitCue(id('t'), f(30), textSplit: 16), ctx());
+      expect(cuesOf(cursor.project, r1).map((c) => c.text).take(2), ['type <b> to make', 'bold text']);
+      final merged = applyCommand(p, MergeCues(ids(['t', 'u'])), ctx());
+      expect(cueIn(merged.project, 't').text, 'type <b> to make bold text </b>');
+      expect(cueIn(merged.project, 't').spans, isEmpty);
+      final tags = applyCommand(p, SetCueText(id('t'), '<b></b>'), ctx());
+      expect(tags.rejection, isNull);
+      expect(cueIn(tags.project, 't').text, '<b></b>');
+      expect(applyCommand(p, SetCueText(id('t'), ' \n '), ctx()).rejection, const EmptyText());
     });
 
     test('a rich edit keeps the cue-level override, placement, emotion and speaker', () {
