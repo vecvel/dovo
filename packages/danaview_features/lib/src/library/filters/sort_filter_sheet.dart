@@ -227,7 +227,6 @@ class HomeSortFilterSheet extends ConsumerWidget {
                     DanaviewChoiceChip(
                       key: HomeSortFilterLabels.sort(sort),
                       label: sort.label,
-                      icon: sort == options.sort ? Icons.check_rounded : null,
                       selected: sort == options.sort,
                       onTap: () => set(options.copyWith(sort: sort)),
                     ),
@@ -270,7 +269,6 @@ class HomeSortFilterSheet extends ConsumerWidget {
   static Widget _toggle(String key, String label, bool on, VoidCallback onTap) => DanaviewChoiceChip(
         key: ValueKey(key),
         label: label,
-        icon: on ? Icons.check_rounded : null,
         selected: on,
         onTap: onTap,
       );
