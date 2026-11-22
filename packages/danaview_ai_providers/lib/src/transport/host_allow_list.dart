@@ -63,10 +63,13 @@ final class HostAllowList {
 
   static bool _isLoopbackHost(String host) => host == '127.0.0.1' || host == '::1' || host == 'localhost';
 
+  static final RegExp _loopbackAuthority = RegExp(r'^(?:127\.0\.0\.1|localhost|\[::1\]):(\d{1,5})$');
+
   static bool _isLoopbackAuthority(String authority) {
-    final uri = Uri.tryParse('http://$authority');
-    if (uri == null || uri.path.isNotEmpty || uri.hasQuery || uri.userInfo.isNotEmpty) return false;
-    return _isLoopbackHost(uri.host) && uri.hasPort;
+    final m = _loopbackAuthority.firstMatch(authority);
+    if (m == null) return false;
+    final port = int.parse(m[1]!);
+    return port > 0 && port < 65536;
   }
 
   @override

@@ -124,7 +124,8 @@ abstract interface class SecureKeyStore {
   /// not modified.
   Future<void> set(String account, Uint8List secret);
 
-  /// The secret of [account], or null when none is saved. Clear it after use.
+  /// The secret of [account] as a writable buffer of its own, or null when none is saved. Clear it
+  /// after use.
   Future<Uint8List?> get(String account);
 
   /// Removes the secret of [account]; removing a missing key is not an error.

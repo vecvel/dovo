@@ -16,16 +16,11 @@ abstract interface class TransportClock {
   /// The current time.
   DateTime now();
 
-  /// Runs [onFire] once after [duration].
+  /// Runs [onFire] once after [duration] (deadlines, rate-limit windows).
   TransportTimer timer(Duration duration, void Function() onFire);
-}
 
-/// Waits [duration] on [clock].
-Future<void> clockDelay(TransportClock clock, Duration duration) {
-  if (duration <= Duration.zero) return Future<void>.value();
-  final done = Completer<void>();
-  clock.timer(duration, done.complete);
-  return done.future;
+  /// Waits [duration] (retry backoff).
+  Future<void> sleep(Duration duration);
 }
 
 /// The wall clock and `dart:async` timers.
@@ -38,6 +33,9 @@ final class SystemTransportClock implements TransportClock {
 
   @override
   TransportTimer timer(Duration duration, void Function() onFire) => _SystemTimer(Timer(duration, onFire));
+
+  @override
+  Future<void> sleep(Duration duration) => Future<void>.delayed(duration);
 }
 
 final class _SystemTimer implements TransportTimer {

@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart' show Scaffold;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/danaview_editor.dart';
+import 'package:danaview_editor/src/app/flags_v12.dart';
 import 'package:danaview_editor/src/editor/flows/import_media_sheet.dart';
 import 'package:danaview_editor/src/editor/photo/photo_editor_screen.dart';
 import 'package:danaview_editor_core/model.dart';

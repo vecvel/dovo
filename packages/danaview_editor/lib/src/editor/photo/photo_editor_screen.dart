@@ -297,64 +297,67 @@ class PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
       focusNode: _focus,
       autofocus: true,
       onKeyEvent: _onKey,
-      child: ColoredBox(
-        color: DanaviewColors.background,
-        child: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final dock = constraints.maxWidth >= PhotoEditorScreen.dockMinWidth && constraints.maxWidth > constraints.maxHeight;
-              return Column(
-                children: [
-                  _PhotoTopBar(
-                    name: _session.photo.displayName.trim().isEmpty ? PhotoEditorStrings.untitled : _session.photo.displayName.trim(),
-                    pixelSize: _pixelSize,
-                    onBack: _back,
-                    comparing: comparing,
-                    onCompare: compareOverlay == null ? null : () => setState(() => _compare = !_compare),
-                    onToVideo: slots.toVideo == null ? null : () => unawaited(slots.toVideo!(context, _session)),
-                    onExport: slots.export == null ? null : () => unawaited(slots.export!(context, _session)),
-                  ),
-                  Expanded(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(child: canvas),
-                        if (dock && panel != null)
-                          SizedBox(
-                            width: math.min(PhotoEditorScreen.dockWidth, constraints.maxWidth * 0.4),
-                            child: DecoratedBox(
-                              decoration: const BoxDecoration(
-                                color: DanaviewColors.surface,
-                                border: Border(left: DanaviewBorders.subtle),
-                              ),
-                              child: panel,
-                            ),
-                          ),
-                      ],
+      child: DefaultTextStyle(
+        style: DanaviewTextStyles.body.copyWith(fontFamily: DanaviewFonts.family, color: DanaviewColors.textPrimary),
+        child: ColoredBox(
+          color: DanaviewColors.background,
+          child: SafeArea(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final dock = constraints.maxWidth >= PhotoEditorScreen.dockMinWidth && constraints.maxWidth > constraints.maxHeight;
+                return Column(
+                  children: [
+                    _PhotoTopBar(
+                      name: _session.photo.displayName.trim().isEmpty ? PhotoEditorStrings.untitled : _session.photo.displayName.trim(),
+                      pixelSize: _pixelSize,
+                      onBack: _back,
+                      comparing: comparing,
+                      onCompare: compareOverlay == null ? null : () => setState(() => _compare = !_compare),
+                      onToVideo: slots.toVideo == null ? null : () => unawaited(slots.toVideo!(context, _session)),
+                      onExport: slots.export == null ? null : () => unawaited(slots.export!(context, _session)),
                     ),
-                  ),
-                  if (!dock && panel != null)
-                    ConstrainedBox(
-                      constraints: BoxConstraints(maxHeight: constraints.maxHeight * PhotoEditorScreen.panelMaxHeightFraction),
-                      child: DecoratedBox(
-                        decoration: const BoxDecoration(
-                          color: DanaviewColors.surface,
-                          border: Border(top: DanaviewBorders.subtle),
-                        ),
-                        child: SizedBox(width: double.infinity, child: panel),
+                    Expanded(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: canvas),
+                          if (dock && panel != null)
+                            SizedBox(
+                              width: math.min(PhotoEditorScreen.dockWidth, constraints.maxWidth * 0.4),
+                              child: DecoratedBox(
+                                decoration: const BoxDecoration(
+                                  color: DanaviewColors.surface,
+                                  border: Border(left: DanaviewBorders.subtle),
+                                ),
+                                child: panel,
+                              ),
+                            ),
+                        ],
                       ),
                     ),
-                  if (_session.isBatch)
-                    _BatchBar(
-                      index: _session.index,
-                      count: _session.photos.length,
-                      onPrevious: _session.index > 0 ? () => _goTo(_session.index - 1) : null,
-                      onNext: _session.index < _session.photos.length - 1 ? () => _goTo(_session.index + 1) : null,
-                    ),
-                  PhotoToolTray(tools: tools, selected: tool, onSelect: _select),
-                ],
-              );
-            },
+                    if (!dock && panel != null)
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxHeight: constraints.maxHeight * PhotoEditorScreen.panelMaxHeightFraction),
+                        child: DecoratedBox(
+                          decoration: const BoxDecoration(
+                            color: DanaviewColors.surface,
+                            border: Border(top: DanaviewBorders.subtle),
+                          ),
+                          child: SizedBox(width: double.infinity, child: panel),
+                        ),
+                      ),
+                    if (_session.isBatch)
+                      _BatchBar(
+                        index: _session.index,
+                        count: _session.photos.length,
+                        onPrevious: _session.index > 0 ? () => _goTo(_session.index - 1) : null,
+                        onNext: _session.index < _session.photos.length - 1 ? () => _goTo(_session.index + 1) : null,
+                      ),
+                    PhotoToolTray(tools: tools, selected: tool, onSelect: _select),
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -421,9 +424,19 @@ class _PhotoTopBar extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(name, key: const ValueKey('photo.name'), maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: nameStyle),
+                            Text(name,
+                                key: const ValueKey('photo.name'),
+                                maxLines: 1,
+                                softWrap: false,
+                                overflow: TextOverflow.ellipsis,
+                                style: nameStyle),
                             if (sizeText != null)
-                              Text(sizeText, key: const ValueKey('photo.size'), maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: sizeStyle),
+                              Text(sizeText,
+                                  key: const ValueKey('photo.size'),
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: sizeStyle),
                           ],
                         ),
                       ),

@@ -2,8 +2,8 @@
 //
 // The platform key store: SecureKeyStore over the Pigeon host API (pigeons/secure_keys_api.dart).
 // Arguments are checked here first, so a bad account or secret never crosses the channel; native
-// errors map to SecureKeyErrorCode. A missing plugin (desktop, tests without a mock) is
-// notSupportedOnDevice.
+// errors map to SecureKeyErrorCode. Argument errors arrive as failed futures, like native ones. A
+// missing plugin (desktop, tests without a mock) is notSupportedOnDevice.
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
@@ -23,22 +23,25 @@ final class PlatformSecureKeyStore implements SecureKeyStore {
   final SecureKeysHostApi _api;
 
   @override
-  Future<void> set(String account, Uint8List secret) {
+  Future<void> set(String account, Uint8List secret) async {
     SecureKeyStore.checkAccount(account);
     SecureKeyStore.checkSecret(secret);
-    return _guard(() => _api.set(account, secret));
+    await _guard(() => _api.set(account, secret));
+  }
+
+  /// The secret of [account] as a fresh, writable buffer the caller can clear: the channel's own
+  /// reply buffer is read-only, so it is copied once and left to the garbage collector.
+  @override
+  Future<Uint8List?> get(String account) async {
+    SecureKeyStore.checkAccount(account);
+    final reply = await _guard(() => _api.get(account));
+    return reply == null ? null : Uint8List.fromList(reply);
   }
 
   @override
-  Future<Uint8List?> get(String account) {
+  Future<void> delete(String account) async {
     SecureKeyStore.checkAccount(account);
-    return _guard(() => _api.get(account));
-  }
-
-  @override
-  Future<void> delete(String account) {
-    SecureKeyStore.checkAccount(account);
-    return _guard(() => _api.delete(account));
+    await _guard(() => _api.delete(account));
   }
 
   @override
