@@ -5,6 +5,9 @@
 //   the tools the platform reports;
 // * every Document action opens the PDF picker, then its tool (Merge picks two or more);
 // * the Photo actions pick photos, then merge them into a PDF or save a rotated copy;
+// * the pickers also take photos and files straight from the device (a fake native picker): the
+//   picks are imported into the library (once: a repeated pick reuses the library's copy) and
+//   handed to the tool, one for a single picker, all checked for a multiple one;
 // * Recent mixes video projects and PDF tool outputs, newest first, ten at most;
 // * Video holds the New project card, then the projects newest first (the Videos tab's former
 //   Projects row; the Videos tab shows just the videos since 2026-11-22), and See all.
@@ -16,6 +19,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:danaview/edit_hub/edit_hub_screen.dart';
+import 'package:danaview/wiring/device_pick_wiring.dart' show devicePickProblem;
 import 'package:danaview/wiring/documents_wiring.dart' show pdfCapabilitiesProvider;
 import 'package:danaview/wiring/edit_hub_wiring.dart';
 import 'package:danaview/wiring/pdf_tools_wiring.dart';
@@ -25,7 +29,9 @@ import 'package:danaview_features/src/flags.dart';
 import 'package:danaview_features/src/library/file_actions/file_actions.dart' show compressPdfHandlerProvider;
 import 'package:danaview_features/src/library/files/library_store_providers.dart' show libraryStoreProvider;
 import 'package:danaview_features/src/library/home/home_projects.dart' show homeProjectsClockProvider;
-import 'package:danaview_features/src/library/import/import_providers.dart' show importStagingDirectoryProvider;
+import 'package:danaview_features/src/library/import/device_import.dart' show DevicePickKind, DevicePickResult;
+import 'package:danaview_features/src/library/import/import_pickers.dart';
+import 'package:danaview_features/src/library/import/import_providers.dart' show importPickerProvider, importStagingDirectoryProvider;
 import 'package:danaview_library/danaview_library.dart';
 import 'package:danaview_pdf/danaview_pdf.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
@@ -125,6 +131,37 @@ final class _Signatures extends SignatureStore {
   Future<void> deleteAll() async {}
 }
 
+/// The system pickers: each pick writes [picks] (name, bytes) into [dir], as the platform stages
+/// its copies, and records what it was asked for.
+final class _DevicePicker implements ImportPicker {
+  _DevicePicker(this.dir);
+
+  final Directory dir;
+  List<(String, List<int>)> picks = const [];
+  final List<(PhotoPickFilter, int)> photoCalls = [];
+  final List<(bool, List<String>)> fileCalls = [];
+
+  @override
+  bool get canPickPhotos => true;
+
+  List<ImportSource> _stage(SourceHint hint) => [
+        for (final (name, bytes) in picks)
+          ImportSource.file((File('${dir.path}/$name')..writeAsBytesSync(bytes)).path, sourceHint: hint),
+      ];
+
+  @override
+  Future<List<ImportSource>> pickPhotos({PhotoPickFilter filter = PhotoPickFilter.all, int limit = 0}) async {
+    photoCalls.add((filter, limit));
+    return _stage(SourceHint.photos);
+  }
+
+  @override
+  Future<List<ImportSource>> pickFiles({bool allowMultiple = true, List<String> utis = const [], List<String> mimeTypes = const []}) async {
+    fileCalls.add((allowMultiple, utis));
+    return _stage(SourceHint.files);
+  }
+}
+
 /// Records the names of the routes pushed.
 final class _Routes extends NavigatorObserver {
   final List<String?> pushed = [];
@@ -146,6 +183,16 @@ void main() {
       expect(editHubOutputKindOf('Report.pdf'), isNull);
       expect(editHubOutputKindOf('Report (pages 1–3).pdf'), isNull);
       expect(editHubOutputKindOf('Notes (edited).txt'), isNull);
+    });
+
+    test('a device pick that went wrong is said; one that arrived says nothing', () {
+      expect(devicePickProblem(const DevicePickResult(), DevicePickKind.photos), isNull);
+      expect(devicePickProblem(const DevicePickResult(rejected: 1), DevicePickKind.photos), 'Only photos can be used here.');
+      expect(devicePickProblem(const DevicePickResult(rejected: 2), DevicePickKind.pdfs), 'Only PDFs can be used here.');
+      expect(devicePickProblem(const DevicePickResult(failed: 1), DevicePickKind.photos), "Couldn't add it to Danaview.");
+      expect(devicePickProblem(const DevicePickResult(failed: 2), DevicePickKind.photosAndPdfs), "Couldn't add 2 to Danaview.");
+      expect(DevicePickKind.pdfs.fromPhotos, isFalse);
+      expect(DevicePickKind.photosAndPdfs.utis, ['com.adobe.pdf', 'public.image']);
     });
 
     test('Recent keeps the newest ten', () {
@@ -449,6 +496,86 @@ void main() {
       expect(find.text('The rotated copy couldn’t be made'), findsOneWidget);
       DanaviewToast.dismiss();
       await pumpFrames(tester, count: 2);
+    });
+
+    group('from the device', () {
+      late _DevicePicker device;
+
+      List<Override> deviceOverrides() {
+        device = _DevicePicker(Directory(staging.path)..createSync(recursive: true));
+        return [...pdfOverrides(), importPickerProvider.overrideWithValue(device)];
+      }
+
+      /// Lets the import queue run (real I/O) until [done].
+      Future<void> until(WidgetTester tester, bool Function() done) async {
+        for (var i = 0; i < 200 && !done(); i++) {
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        expect(done(), isTrue);
+      }
+
+      List<FileEntry> named(String name) => [for (final e in lib.store.reader.allEntries()) if (e.displayName == name) e];
+
+      testWidgets('Rotate photo: From Photos imports one photo and runs the tool on it', (tester) async {
+        await setUpLibrary(tester);
+        await pump(tester, overrides: deviceOverrides());
+        await tapTile(tester, EditHubPhotoTool.rotateCopy.key);
+        expect(find.text('Choose a photo'), findsOneWidget);
+        expect(find.text('From Photos'), findsOneWidget);
+        expect(find.text('From Files'), findsOneWidget);
+        device.picks = [('IMG_0001.heic', List.generate(64, (i) => i))];
+        await tester.tap(find.byKey(const ValueKey('pdf-merge-picker-from-photos')));
+        await until(tester, () => find.text('Rotate right').evaluate().isNotEmpty);
+        expect(device.photoCalls, [(PhotoPickFilter.photos, 1)], reason: 'one photo, a Live Photo as its still');
+        final imported = named('IMG_0001.heic');
+        expect(imported, hasLength(1), reason: 'the pick is in the library now');
+        expect(imported.single.kind, FileKind.photo);
+      });
+
+      testWidgets('Photos to PDF: several device photos are checked; a repeated pick reuses its library copy', (tester) async {
+        await setUpLibrary(tester);
+        await pump(tester, overrides: deviceOverrides());
+        await tapTile(tester, EditHubPhotoTool.mergeIntoPdf.key);
+        device.picks = [('IMG_0002.jpg', List.generate(80, (i) => i)), ('IMG_0003.png', List.generate(90, (i) => 255 - i))];
+        await tester.tap(find.byKey(const ValueKey('pdf-merge-picker-from-photos')));
+        await until(tester, () => find.text('Merge 2').evaluate().isNotEmpty);
+        expect(device.photoCalls, [(PhotoPickFilter.photos, 0)], reason: 'several photos');
+        final before = lib.store.reader.allEntries().length;
+
+        device.picks = [('IMG_0002 copy.jpg', List.generate(80, (i) => i))];
+        await tester.tap(find.byKey(const ValueKey('pdf-merge-picker-from-files')));
+        await until(tester, () => device.fileCalls.isNotEmpty && find.byKey(const ValueKey('pdf-merge-picker-importing')).evaluate().isEmpty);
+        expect(device.fileCalls.single.$2, ['public.image']);
+        expect(lib.store.reader.allEntries().length, before, reason: 'already in Danaview: not copied again');
+        expect(named('IMG_0002.jpg'), hasLength(1));
+        expect(find.text('Merge 2'), findsOneWidget, reason: 'the same photo, listed once');
+
+        await tester.ensureVisible(find.byKey(const ValueKey('pdf-merge-picker-add')));
+        await tester.tap(find.byKey(const ValueKey('pdf-merge-picker-add')));
+        await pumpFrames(tester, count: 6);
+        expect(routes.pushed, contains('pdf-merge'));
+        expect(find.text('2 files'), findsOneWidget);
+      });
+
+      testWidgets('Merge PDFs offers Files only and takes PDFs from it', (tester) async {
+        await setUpLibrary(tester);
+        await pump(tester, overrides: deviceOverrides());
+        await tapTile(tester, EditHubDocumentTool.merge.key);
+        expect(find.text('From Photos'), findsNothing, reason: 'the photo library holds no PDFs');
+        expect(find.text('From Files'), findsOneWidget);
+        device.picks = [('Scan.pdf', List.generate(120, (i) => i % 7))];
+        await tester.tap(find.byKey(const ValueKey('pdf-merge-picker-from-files')));
+        await until(tester, () => find.text('Merge 1').evaluate().isNotEmpty);
+        expect(device.fileCalls.single.$1, isTrue, reason: 'several files');
+        expect(device.fileCalls.single.$2, ['com.adobe.pdf']);
+        await pick(tester, 'Report.pdf');
+        await tester.ensureVisible(find.byKey(const ValueKey('pdf-merge-picker-add')));
+        await tester.tap(find.byKey(const ValueKey('pdf-merge-picker-add')));
+        await pumpFrames(tester, count: 6);
+        expect(routes.pushed, contains('pdf-merge'));
+        expect(find.text('2 files'), findsOneWidget);
+      });
     });
 
     testWidgets('Recent mixes projects and PDF outputs, newest first; rows open their items', (tester) async {

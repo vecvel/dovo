@@ -37,13 +37,13 @@ final class _FakePicker implements ImportPicker {
   bool get canPickPhotos => true;
 
   @override
-  Future<List<ImportSource>> pickFiles() async {
+  Future<List<ImportSource>> pickFiles({bool allowMultiple = true, List<String> utis = const [], List<String> mimeTypes = const []}) async {
     calls++;
     return [for (final f in files) ImportSource.file(f)];
   }
 
   @override
-  Future<List<ImportSource>> pickPhotos() async {
+  Future<List<ImportSource>> pickPhotos({PhotoPickFilter filter = PhotoPickFilter.all, int limit = 0}) async {
     calls++;
     return [for (final f in photos) ImportSource.file(f, sourceHint: SourceHint.photos)];
   }
