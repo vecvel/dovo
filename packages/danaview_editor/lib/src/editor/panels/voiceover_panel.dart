@@ -696,7 +696,7 @@ class _Explain extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(children: [
-            const Icon(DanaviewIcons.mic, size: 20, color: DanaviewColors.primaryLight),
+            const DanaviewIcon(DanaviewIcons.mic, size: 20, color: DanaviewColors.primaryLight),
             const SizedBox(width: DanaviewSpacing.sm),
             Expanded(
               child: Semantics(
@@ -902,7 +902,7 @@ class _RoundRecordButton extends StatelessWidget {
         child: DecoratedBox(
           decoration: BoxDecoration(shape: BoxShape.circle, color: fill, boxShadow: DanaviewShadows.subtle),
           child: Center(
-            child: Icon(
+            child: DanaviewIcon(
               recording ? DanaviewIcons.stop : DanaviewIcons.mic,
               size: 30,
               color: enabled ? fg : DanaviewColors.disabled(fg),
@@ -1084,7 +1084,7 @@ class _Note extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(10),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Padding(padding: const EdgeInsets.only(top: 1), child: Icon(icon, size: 16, color: DanaviewColors.warning)),
+            Padding(padding: const EdgeInsets.only(top: 1), child: DanaviewIcon(icon, size: 16, color: DanaviewColors.warning)),
             const SizedBox(width: 8),
             Expanded(child: Text(text, style: _captionStyle.copyWith(color: DanaviewColors.textPrimary))),
           ]),

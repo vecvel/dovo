@@ -1,4 +1,5 @@
 // OWNER: CORE-22
+// EXTENDED: AIS-04 (schema 2, AI_STUDIO_PLAN D-53; ARCH v1.2 V2-03)
 //
 // Project document versions and the `.dnproj` header line model (ARCH §8.2, §8.5, D-12).
 //
@@ -17,12 +18,17 @@ import 'package:meta/meta.dart';
 /// The `format` value of every project document header.
 const String projectFormatName = 'danaview.editor.project';
 
-/// The body schema this build writes and reads natively (`schema/project.v1.schema.json`).
+/// The body schema this build writes and reads natively (`schema/project.v2.schema.json`).
 /// Increments on every format change (ARCH §8.5).
-const int currentProjectSchema = 1;
+///
+/// Schema 2 (AI_STUDIO_PLAN D-53, ARCH v1.2 V2-03) is the only 1.2.0 schema: rich cue fields,
+/// rich subtitle track fields and the keys reserved for VED-15 and AIS-47 are additive and
+/// optional; the only migration is `s1 → s2` (cue markup → spans).
+const int currentProjectSchema = 2;
 
 /// The oldest reader schema that can still read documents this build writes. Increments only when
-/// an older app would misread a newer document (ARCH §8.5, D-12).
+/// an older app would misread a newer document (ARCH §8.5, D-12). Schema 2 keeps 1: a 1.1.x app
+/// opens a 1.2.0 project read-only and shows plain cue text (D-53).
 const int currentProjectMinReader = 1;
 
 /// A malformed project header or body (wrong JSON shape, missing required field, bad value).

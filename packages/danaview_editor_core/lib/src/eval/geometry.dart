@@ -1,4 +1,5 @@
 // OWNER: CORE-07
+// EXTENDED: AIS-16 (cue boxes follow the per-cue placement through AIS-12's `cueAnchorOf`)
 //
 // The single implementation of placement math (ARCH §6.1, §11.6 "Place", domain.md §8) used by the
 // preview handles (UX-22), the RenderPlan compiler (CORE-30/31), the Dart reference renderer
@@ -538,7 +539,7 @@ Offset2 cueCenter(Size2 measured, SubtitlePosition position, Size2 canvas) {
 ///   is keyframe-evaluated, and the text animation ([evaluateTextAnimation]) adds its offset and
 ///   multiplies scale and opacity; flips are ignored;
 /// * subtitle cues: null without [text] or [subtitle]; the measured [cueLayoutSpecOf] block placed
-///   by [cueCenter].
+///   by [cueAnchorOf] (the cue's own placement, else the track's position as [cueCenter]).
 ///
 /// [t] is not clamped to the item (keyframes hold outside their range).
 ItemBox? itemBoxAt(
@@ -584,7 +585,7 @@ ItemBox? itemBoxAt(
     case SubtitleCue():
       if (text == null || subtitle == null) return null;
       final base = text.measure(cueLayoutSpecOf(item, subtitle, settings.canvas));
-      return ItemBox(center: cueCenter(base, subtitle.position, canvas), base: base);
+      return ItemBox(center: cueAnchorOf(item, subtitle, base, canvas).center, base: base);
   }
 }
 

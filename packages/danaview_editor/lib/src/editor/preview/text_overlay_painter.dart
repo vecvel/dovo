@@ -1,4 +1,5 @@
 // OWNER: UX-19
+// EXTENDED: AIS-16 (rich cues, per-cue placement and karaoke; AI_STUDIO_PLAN §3.4, D-68)
 //
 // TextOverlayPainter (D-05, ARCH §13.1): paints the text items and subtitle cues active at the
 // playhead above the preview texture. The preview plan has no text layers; this painter is the
@@ -13,8 +14,14 @@
 //   rotated clockwise by the evaluated rotation, painted with `opacity × anim.opacity` and the
 //   typewriter's `revealCount` (`TextBlockLayout.paint(revealCount:)`, the same strips as the
 //   sprite's glyph map). This is exactly how the export places a sprite layer (ARCH §10.3).
-// * cue: `cueLayoutSpecOf(cue, track, canvas)` centred at core `cueCenter` (bottom/top margin or
-//   custom Y).
+// * cue (AIS-16): `cueLayoutSpecOf(cue, track, canvas)` (rich runs from the cue's spans, effective
+//   style, speaker prefix, direction; AIS-12) centred at AIS-12's `cueAnchorOf`: the cue's own
+//   placement (top/middle/bottom/custom Y, x, alignment), else the track's position as v1. On a
+//   karaoke track the base layout is painted in full, then the highlight layout
+//   (`CueLayoutVariant.karaokeHighlight`, same metrics) clipped with `revealClip` to the
+//   `floor(karaokeRevealAt(cue, t))` clusters, the rule the `#k` sprite's glyph map follows in the
+//   export (D-68). The reveal keys come from core `karaokeRevealKeys` (memoized per cue instance
+//   and track data), so the preview and the compiled `reveal` channel agree by construction.
 //
 // The scene is resolved from canvas px and painted through `CanvasGeometry` (scale + letterbox
 // offset), clipped to the canvas rect. It repaints only when the playhead's frame changes (the
@@ -46,6 +53,8 @@ final class TextOverlayEntry {
     this.opacity = 1,
     this.revealCount,
     this.cue = false,
+    this.highlight,
+    this.highlightReveal = 0,
   });
 
   /// The item (text item or cue).
@@ -72,7 +81,15 @@ final class TextOverlayEntry {
   /// Whether this is a subtitle cue.
   final bool cue;
 
-  /// Paints the block on [canvas] in canvas-px coordinates.
+  /// The karaoke highlight layout of a cue (same metrics as [layout]), or null without karaoke
+  /// (D-68).
+  final TextBlockLayout? highlight;
+
+  /// Clusters of [highlight] shown: `floor(karaokeRevealAt(cue, t))`.
+  final int highlightReveal;
+
+  /// Paints the block on [canvas] in canvas-px coordinates: the base, then the karaoke
+  /// highlight clipped to its first [highlightReveal] clusters.
   void paint(ui.Canvas canvas) {
     if (opacity <= 0 || scale == 0) return;
     final b = layout.blockSize;
@@ -80,12 +97,19 @@ final class TextOverlayEntry {
     canvas.translate(center.dx, center.dy);
     if (rotationDeg != 0) canvas.rotate(rotationDeg * math.pi / 180);
     if (scale != 1) canvas.scale(scale);
-    layout.paint(canvas, ui.Offset(-b.width / 2, -b.height / 2), revealCount: revealCount, opacity: opacity);
+    final origin = ui.Offset(-b.width / 2, -b.height / 2);
+    layout.paint(canvas, origin, revealCount: revealCount, opacity: opacity);
+    final h = highlight;
+    if (h != null && highlightReveal > 0) {
+      final hb = h.blockSize;
+      h.paint(canvas, ui.Offset(-hb.width / 2, -hb.height / 2), revealCount: highlightReveal, opacity: opacity);
+    }
     canvas.restore();
   }
 
   @override
-  String toString() => 'TextOverlayEntry($item at $center ×$scale $rotationDeg° α$opacity reveal $revealCount)';
+  String toString() => 'TextOverlayEntry($item at $center ×$scale $rotationDeg° α$opacity reveal $revealCount'
+      '${highlight == null ? '' : ' karaoke $highlightReveal'})';
 }
 
 /// Resolves the text entries of a project at a time, memoizing layouts per item instance.
@@ -99,6 +123,10 @@ class TextOverlayScene {
   final Expando<(CanvasSpec, TextBlockLayout)> _text = Expando<(CanvasSpec, TextBlockLayout)>('TextOverlayScene.text');
   final Expando<(CanvasSpec, SubtitleTrackData, TextBlockLayout)> _cues =
       Expando<(CanvasSpec, SubtitleTrackData, TextBlockLayout)>('TextOverlayScene.cue');
+  final Expando<(CanvasSpec, SubtitleTrackData, TextBlockLayout)> _highlights =
+      Expando<(CanvasSpec, SubtitleTrackData, TextBlockLayout)>('TextOverlayScene.karaoke');
+  final Expando<(SubtitleTrackData, List<KaraokeRevealKey>)> _keys =
+      Expando<(SubtitleTrackData, List<KaraokeRevealKey>)>('TextOverlayScene.keys');
 
   /// The block of [item] on [canvas].
   TextBlockLayout layoutOfText(TextItem item, CanvasSpec canvas) {
@@ -116,6 +144,32 @@ class TextOverlayScene {
     final l = engine.layoutSpec(cueLayoutSpecOf(cue, data, canvas));
     _cues[cue] = (canvas, data, l);
     return l;
+  }
+
+  /// The karaoke highlight block of [cue] (`CueLayoutVariant.karaokeHighlight`, D-68).
+  TextBlockLayout layoutOfCueHighlight(SubtitleCue cue, SubtitleTrackData data, CanvasSpec canvas) {
+    final cached = _highlights[cue];
+    if (cached != null && cached.$1 == canvas && identical(cached.$2, data)) return cached.$3;
+    final l = engine.layoutSpec(cueLayoutSpecOf(cue, data, canvas, variant: CueLayoutVariant.karaokeHighlight));
+    _highlights[cue] = (canvas, data, l);
+    return l;
+  }
+
+  /// The karaoke `reveal` keys of [cue] on a track with [data] (core `karaokeRevealKeys`, cue-local
+  /// µs), memoized per cue instance and track data.
+  List<KaraokeRevealKey> karaokeKeysOf(SubtitleCue cue, SubtitleTrackData data) {
+    final cached = _keys[cue];
+    if (cached != null && identical(cached.$1, data)) return cached.$2;
+    final keys = karaokeRevealKeys(cue, data);
+    _keys[cue] = (data, keys);
+    return keys;
+  }
+
+  /// Clusters of [cue]'s highlight revealed at timeline time [t]: `floor(karaokeRevealAt)` (the
+  /// sprite's glyph-map rule), or null when the track's karaoke is off.
+  int? karaokeRevealOf(SubtitleCue cue, SubtitleTrackData data, TimeUs t) {
+    if (!data.karaoke.isOn) return null;
+    return evaluateRevealKeys(karaokeKeysOf(cue, data), t - cue.start).floor();
   }
 
   /// The entries active at [t], bottom → top.
@@ -148,11 +202,14 @@ class TextOverlayScene {
           if (data == null) continue;
           final layout = layoutOfCue(item, data, canvas);
           final b = layout.blockSize;
+          final reveal = karaokeRevealOf(item, data, t);
           out.add(TextOverlayEntry(
             item: item.id,
             layout: layout,
-            center: cueCenter(Size2(b.width, b.height), data.position, size),
+            center: cueAnchorOf(item, data, Size2(b.width, b.height), size).center,
             cue: true,
+            highlight: reveal == null ? null : layoutOfCueHighlight(item, data, canvas),
+            highlightReveal: reveal ?? 0,
           ));
         case MediaClip():
           break;

@@ -838,7 +838,7 @@ tr_sl subtitle locked
   l1 [0,30) cue "Locked"
 -- rejected: EmptyText()
 
-== text: markup only
+== text: tag-like text is literal, not empty
 -- command: Edit caption | SetCueText(c1)
 -- before
 tr_main video main
@@ -854,7 +854,24 @@ tr_s2 subtitle
   g2 [45,75) cue "Generated two"
 tr_sl subtitle locked
   l1 [0,30) cue "Locked"
--- rejected: EmptyText()
+-- after
+tr_s1 subtitle
+  c1 [0,30) cue "<i></i>"
+  c2 [30,60) cue "Second one"
+  c3 [90,120) cue "Third"
+unchanged: tr_main, tr_txt, tr_s2, tr_sl
+-- affected: c1
+-- changed lanes: tr_s1
+-- cues
+lane tr_s1 "" lang=null burn=true pos=bottom lines=2 size=42.0 prov=null
+  [0,30) manual "<i></i>"
+  [30,60) manual "Second one"
+  [90,120) manual "Third"
+lane tr_s2 "" lang=en burn=true pos=bottom lines=2 size=42.0 prov=whisper-base-q5_1
+  [0,30) generated "Generated one"
+  [45,75) generated edited "Generated two"
+lane tr_sl "" lang=null burn=true pos=bottom lines=2 size=42.0 prov=null locked
+  [0,30) manual "Locked"
 
 == text: empty
 -- command: Edit caption | SetCueText(c1)
@@ -1646,7 +1663,7 @@ lane tr_s1 "" lang=null burn=true pos=bottom lines=2 size=42.0 prov=null
   [0,30) manual "Short top\nA much longer"
   [30,60) manual "second line here"
 
-== split: markup open across the cut is closed and reopened
+== split: literal tags are never closed or reopened across the cut
 -- command: Split caption | SplitCue(a, 1000000, textSplit: null)
 -- before
 tr_main video main
@@ -1655,18 +1672,18 @@ tr_s1 subtitle
   a [0,60) cue "<i>one two three four</i>"
 -- after
 tr_s1 subtitle
-  a [0,30) cue "<i>one two</i>"
-  it_#1 [30,60) cue "<i>three four</i>"
+  a [0,30) cue "<i>one two"
+  it_#1 [30,60) cue "three four</i>"
 unchanged: tr_main
 -- affected: a, it_#1
 -- changed lanes: tr_s1
 -- selection: {a, it_#1} primary it_#1
 -- cues
 lane tr_s1 "" lang=null burn=true pos=bottom lines=2 size=42.0 prov=null
-  [0,30) manual "<i>one two</i>"
-  [30,60) manual "<i>three four</i>"
+  [0,30) manual "<i>one two"
+  [30,60) manual "three four</i>"
 
-== split: nested markup across the cut
+== split: literal nested tags across the cut stay as typed
 -- command: Split caption | SplitCue(a, 1000000, textSplit: 15)
 -- before
 tr_main video main
@@ -1675,16 +1692,16 @@ tr_s1 subtitle
   a [0,60) cue "<b>bold <i>both words</i> bold</b> tail"
 -- after
 tr_s1 subtitle
-  a [0,30) cue "<b>bold <i>both</i></b>"
-  it_#1 [30,60) cue "<b><i>words</i> bold</b> tail"
+  a [0,30) cue "<b>bold <i>both"
+  it_#1 [30,60) cue "words</i> bold</b> tail"
 unchanged: tr_main
 -- affected: a, it_#1
 -- changed lanes: tr_s1
 -- selection: {a, it_#1} primary it_#1
 -- cues
 lane tr_s1 "" lang=null burn=true pos=bottom lines=2 size=42.0 prov=null
-  [0,30) manual "<b>bold <i>both</i></b>"
-  [30,60) manual "<b><i>words</i> bold</b> tail"
+  [0,30) manual "<b>bold <i>both"
+  [30,60) manual "words</i> bold</b> tail"
 
 == split: CJK without spaces splits the middle
 -- command: Split caption | SplitCue(a, 1000000, textSplit: null)

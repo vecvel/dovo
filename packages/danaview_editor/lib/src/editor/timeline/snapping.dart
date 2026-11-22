@@ -1,4 +1,5 @@
 // OWNER: UX-13
+// EXTENDED: AIS-19 (word boundaries of the edited cue's lane while a cue edge is dragged)
 //
 // Snapping UI over the core `SnapIndex` (ux.md §8.9, ARCH §17.4).
 //
@@ -15,6 +16,10 @@
 // * Snapping is off while Alt/Option is held (`TimelineDragUpdate.snapDisabled`) and while the
 //   project's snapping mode is off (the N key, `toggleSnapping`); a disabled lookup also clears
 //   the guide.
+// * Cue edges (AIS-19): while a cue edge is dragged, the word boundaries of that cue's lane are
+//   targets too (`SpeechSnapIndex.nearestBoundary`: recognised words first). The nearer of the
+//   index hit and the word boundary wins (the index on a tie); a word guide has `word` set and
+//   the item-edge kind.
 
 import 'dart:math' as math;
 
@@ -22,13 +27,13 @@ import 'package:flutter/foundation.dart';
 import 'package:danaview_editor_core/model.dart';
 import 'package:danaview_editor_core/ops.dart';
 
-export 'package:danaview_editor_core/ops.dart' show SnapHit, SnapIndex, SnapKind, SnapSide;
+export 'package:danaview_editor_core/ops.dart' show SnapHit, SnapIndex, SnapKind, SnapSide, SpeechSnapIndex;
 
 /// The engaged snap target shown by the interaction layer.
 @immutable
 final class SnapGuide {
-  /// Creates a guide at [time] of [kind].
-  const SnapGuide(this.time, this.kind);
+  /// Creates a guide at [time] of [kind]; [word] marks a word boundary of a cue lane (AIS-19).
+  const SnapGuide(this.time, this.kind, {this.word = false});
 
   /// Where the guide line is drawn.
   final TimeUs time;
@@ -36,36 +41,51 @@ final class SnapGuide {
   /// What was snapped to.
   final SnapKind kind;
 
-  @override
-  bool operator ==(Object other) => other is SnapGuide && other.time == time && other.kind == kind;
+  /// Whether the target is a word boundary (then [kind] is `itemEdge`).
+  final bool word;
 
   @override
-  int get hashCode => Object.hash(time, kind);
+  bool operator ==(Object other) => other is SnapGuide && other.time == time && other.kind == kind && other.word == word;
 
   @override
-  String toString() => 'SnapGuide(${kind.name} @ $time)';
+  int get hashCode => Object.hash(time, kind, word);
+
+  @override
+  String toString() => 'SnapGuide(${word ? 'word' : kind.name} @ $time)';
 }
 
 /// The snapping state of one drag (ux.md §8.9).
 class TimelineSnapping {
   /// Creates the snapping over [index]; [thresholdPx] is the reach in pixels; [onEngage] runs on
   /// each new engagement (haptic).
-  TimelineSnapping(this.index, {required this.thresholdPx, this.onEngage});
+  TimelineSnapping(this.index, {required this.thresholdPx, this.onEngage, this.words});
 
   /// Builds the index of [project] for a drag of [dragged] (link partners are excluded too).
   ///
   /// [markers] is off for marker drags (the dragged marker would hold itself in place).
+  /// [wordsOf] names the subtitle lane whose word boundaries are targets too (a cue edge drag).
   factory TimelineSnapping.forDrag(
     EditProject project, {
     Set<ItemId> dragged = const {},
     TimeUs? playhead,
     bool markers = true,
+    TrackId? wordsOf,
     required double thresholdPx,
     VoidCallback? onEngage,
   }) {
     final exclude = dragged.isEmpty ? const <ItemId>{} : SelectionRules.expand(project, dragged);
     final index = SnapIndex.build(project, exclude: exclude, playhead: playhead, markers: markers);
-    return TimelineSnapping(index, thresholdPx: thresholdPx, onEngage: onEngage);
+    return TimelineSnapping(index, thresholdPx: thresholdPx, onEngage: onEngage, words: _wordsOf(project, wordsOf));
+  }
+
+  static SpeechSnapIndex? _wordsOf(EditProject project, TrackId? lane) {
+    if (lane == null) return null;
+    final at = project.index.trackIndexOf(lane);
+    if (at == null) return null;
+    final track = project.tracks[at];
+    if (track.kind != TrackKind.subtitle) return null;
+    final words = SpeechSnapIndex.ofTrack(track);
+    return words.hasWords ? words : null;
   }
 
   /// Snap reach with a pointer (ux.md §8.9).
@@ -83,6 +103,9 @@ class TimelineSnapping {
 
   /// The targets.
   final SnapIndex index;
+
+  /// Word boundaries of the dragged cue's lane, or null.
+  final SpeechSnapIndex? words;
 
   /// Reach in pixels.
   final double thresholdPx;
@@ -102,8 +125,14 @@ class TimelineSnapping {
   /// [t] snapped to the nearest target within reach at [pxPerSecond]; [t] unchanged (and the
   /// guide cleared) when nothing is in reach or [enabled] is false.
   TimeUs snapTime(TimeUs t, {required double pxPerSecond, bool enabled = true}) {
-    if (!enabled || index.isEmpty) return _engage(null, t);
-    final hit = index.nearest(t, toleranceUs(thresholdPx, pxPerSecond));
+    final words = this.words;
+    if (!enabled || (index.isEmpty && words == null)) return _engage(null, t);
+    final tolerance = toleranceUs(thresholdPx, pxPerSecond);
+    final hit = index.isEmpty ? null : index.nearest(t, tolerance);
+    final word = words?.nearestBoundary(t, tolerance);
+    if (word != null && (hit == null || word.distance < hit.distance)) {
+      return _engageGuide(SnapGuide(word.time, SnapKind.itemEdge, word: true), word.time);
+    }
     return _engage(hit, hit?.time ?? t);
   }
 
@@ -122,8 +151,9 @@ class TimelineSnapping {
   /// Clears the guide (the drag ended).
   void release() => _guide = null;
 
-  TimeUs _engage(SnapHit? hit, TimeUs result) {
-    final next = hit == null ? null : SnapGuide(hit.time, hit.kind);
+  TimeUs _engage(SnapHit? hit, TimeUs result) => _engageGuide(hit == null ? null : SnapGuide(hit.time, hit.kind), result);
+
+  TimeUs _engageGuide(SnapGuide? next, TimeUs result) {
     if (next != null && next != _guide) {
       _engagements++;
       onEngage?.call();

@@ -322,7 +322,7 @@ class _Banner extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(DanaviewSpacing.md, DanaviewSpacing.xxs, DanaviewSpacing.xxs, DanaviewSpacing.xxs),
             child: Row(
               children: [
-                const Icon(DanaviewIcons.eyedropper, size: 18, color: DanaviewColors.textPrimary),
+                const DanaviewIcon(DanaviewIcons.eyedropper, size: 18, color: DanaviewColors.textPrimary),
                 const SizedBox(width: DanaviewSpacing.sm),
                 Expanded(
                   child: Text(

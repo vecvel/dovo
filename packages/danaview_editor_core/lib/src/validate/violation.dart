@@ -1,4 +1,5 @@
 // OWNER: CORE-08
+// EXTENDED: AIS-02 (invariants I10 and I11, AI_STUDIO_PLAN §3.3)
 //
 // Validation results (ARCH §6.9, domain.md §5): which invariant failed, a stable code, and where.
 // Messages hold ids and numbers only — never media paths, text content or other user content.
@@ -7,7 +8,7 @@ import 'package:meta/meta.dart';
 
 import '../ids/ids.dart';
 
-/// The project invariants of ARCH §6.9.
+/// The project invariants of ARCH §6.9, plus I10/I11 of AI_STUDIO_PLAN §3.3 (1.2.0).
 enum Invariant {
   /// I1 grid: item edges, keys, markers, transitions and fades on the frame grid; durations ≥ 1
   /// frame; project ≤ 24 h.
@@ -40,9 +41,17 @@ enum Invariant {
   i8Subtitles,
 
   /// I9 settings: canvas even and ≥ 16 px; supported frame rate; fades fit.
-  i9Settings;
+  i9Settings,
 
-  /// `I1` … `I9`.
+  /// I10 rich cues: spans, emoji marks, words, overrides, placement and emotion consistent with
+  /// the cue text and duration (AI_STUDIO_PLAN §3.3).
+  i10RichCues,
+
+  /// I11 rich subtitle tracks: speakers, cue speakers, preset reference and the other 1.2.0 track
+  /// values (AI_STUDIO_PLAN §3.3).
+  i11SubtitleTracks;
+
+  /// `I1` … `I11`.
   String get label => 'I${index + 1}';
 }
 
@@ -160,7 +169,40 @@ enum ViolationCode {
   frameRateUnsupported(Invariant.i9Settings),
 
   /// An audio fade longer than half the clip.
-  fadeTooLong(Invariant.i9Settings);
+  fadeTooLong(Invariant.i9Settings),
+
+  // I10
+  /// Cue spans unsorted, overlapping, empty, beyond the text, not merged or with an empty style.
+  cueSpansInvalid(Invariant.i10RichCues),
+
+  /// Emoji marks out of range, unsorted, overlapping or not on emoji graphemes.
+  cueEmojiMarksInvalid(Invariant.i10RichCues),
+
+  /// Word timings unsorted, overlapping, beyond the text or outside `[0, duration]`.
+  cueWordsInvalid(Invariant.i10RichCues),
+
+  /// A cue or span style override out of range, or an empty cue override.
+  cueStyleInvalid(Invariant.i10RichCues),
+
+  /// A cue placement out of range or empty.
+  cuePlacementInvalid(Invariant.i10RichCues),
+
+  /// A cue emotion with an intensity outside 1..3 or a confidence outside [0, 1].
+  cueEmotionInvalid(Invariant.i10RichCues),
+
+  // I11
+  /// Track speakers with malformed or duplicate ids, negative colour indexes or more than 32.
+  speakersInvalid(Invariant.i11SubtitleTracks),
+
+  /// A cue's speaker is not on its track.
+  cueSpeakerMissing(Invariant.i11SubtitleTracks),
+
+  /// A malformed preset reference.
+  presetRefInvalid(Invariant.i11SubtitleTracks),
+
+  /// Letter spacing or line height out of range, an invalid karaoke highlight or more than 50 AI
+  /// edit records.
+  subtitleTrackRichInvalid(Invariant.i11SubtitleTracks);
 
   const ViolationCode(this.invariant);
 

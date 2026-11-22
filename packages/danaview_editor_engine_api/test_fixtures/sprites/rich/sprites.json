@@ -1,0 +1,165 @@
+{
+  "format": "vsprite",
+  "version": 1,
+  "spec": "Same format and manifest fields as ../sprites.json (API-04). karaoke_base and karaoke_highlight share width, height and scale (D-68 union raster extent).",
+  "sprites": [
+    {
+      "file": "rich_runs.vsprite",
+      "note": "Figtree 48 px: colour run, bold + underline + glyph highlight run, Arabic run with its own outline; block outline; scale 1",
+      "width": 331,
+      "height": 87,
+      "scale": 1.0,
+      "reveal": false,
+      "rgbaAdler32": 1431283828,
+      "samples": [
+        {
+          "x": 0,
+          "y": 0,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 165,
+          "y": 43,
+          "rgba": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        {
+          "x": 330,
+          "y": 86,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 45,
+          "y": 20,
+          "rgba": [
+            0,
+            0,
+            0,
+            255
+          ]
+        }
+      ]
+    },
+    {
+      "file": "karaoke_base.vsprite",
+      "note": "karaoke cue \"Sing مرحبا\" base sprite (#c), no glyph map; scale 1.5",
+      "width": 295,
+      "height": 114,
+      "scale": 1.5,
+      "reveal": false,
+      "rgbaAdler32": 902734187,
+      "samples": [
+        {
+          "x": 0,
+          "y": 0,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 147,
+          "y": 57,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 294,
+          "y": 113,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 29,
+          "y": 24,
+          "rgba": [
+            0,
+            0,
+            0,
+            255
+          ]
+        }
+      ]
+    },
+    {
+      "file": "karaoke_highlight.vsprite",
+      "note": "the same cue's highlight sprite (#k): same size, scale and origin as karaoke_base, glyph map in logical order; scale 1.5",
+      "width": 295,
+      "height": 114,
+      "scale": 1.5,
+      "reveal": true,
+      "rgbaAdler32": 2097129954,
+      "glyphsAdler32": 2080903056,
+      "samples": [
+        {
+          "x": 0,
+          "y": 0,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "glyph": 65535
+        },
+        {
+          "x": 147,
+          "y": 57,
+          "rgba": [
+            19,
+            19,
+            19,
+            153
+          ],
+          "glyph": 4
+        },
+        {
+          "x": 294,
+          "y": 113,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "glyph": 65535
+        },
+        {
+          "x": 28,
+          "y": 24,
+          "rgba": [
+            6,
+            6,
+            6,
+            223
+          ],
+          "glyph": 0
+        }
+      ]
+    }
+  ]
+}

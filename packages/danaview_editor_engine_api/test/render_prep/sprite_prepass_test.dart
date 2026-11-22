@@ -7,6 +7,7 @@
 
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor_core/eval.dart';
@@ -243,9 +244,9 @@ final class _TimedRasterizer extends TextSpriteRasterizer {
   final void Function(int index) onPrepare;
   int _n = 0;
 
-  @override
-  PreparedSprite prepare(SpriteRequest request, {int maxTextureSize = defaultMaxTextureSize}) {
-    final p = super.prepare(request, maxTextureSize: maxTextureSize);
+  @override // EXTENDED: AIS-13 (minExtent of karaoke variant groups)
+  PreparedSprite prepare(SpriteRequest request, {int maxTextureSize = defaultMaxTextureSize, ui.Size? minExtent}) {
+    final p = super.prepare(request, maxTextureSize: maxTextureSize, minExtent: minExtent);
     onPrepare(_n++);
     return p;
   }

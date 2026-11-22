@@ -124,7 +124,7 @@ class ShortcutRow extends StatelessWidget {
           builder: (context, constraints) {
             final icon = Padding(
               padding: const EdgeInsets.only(right: DanaviewSpacing.md),
-              child: Icon(spec.icon, size: 18, color: dim ? DanaviewColors.textMuted : DanaviewColors.textSecondary),
+              child: DanaviewIcon(spec.icon, size: 18, color: dim ? DanaviewColors.textMuted : DanaviewColors.textSecondary),
             );
             if (constraints.maxWidth < ShortcutsSheet.stackBelow) {
               return Column(

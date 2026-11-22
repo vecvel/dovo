@@ -1,4 +1,6 @@
 // OWNER: API-04
+// EXTENDED: AIS-13 (karaoke variant requests: base and highlight sprites share their union
+// raster extent and are reused or redone together; AI_STUDIO_PLAN D-68)
 //
 // Export sprite pre-pass (ARCH §10.3, §14.1 step 4 "Preparing"): turns CORE-31's
 // `collectSpriteRequests` output into `.vsprite` files under `<cache>/danaview/editor/sprites/` and
@@ -16,6 +18,11 @@
 //   yields to the event loop between slices. Rasterization runs on the raster thread; glyph
 //   maps and `.vsprite` encoding (zlib) run in `Isolate.run`, one isolate per batch, pipelined
 //   with the next batch's layout; file writes are asynchronous I/O.
+// * **Karaoke variants** (D-68): a cue's base request and its `karaokeHighlight` request (same
+//   item id) form a group; groups sharing a key (content-addressed sprites) merge. Every member of
+//   a group is rasterized with the group's union raster extent, so the highlight sprite lies on
+//   the base pixel for pixel (same size, scale and origin). A group is reused only when every
+//   member is cached with the same size and scale; otherwise all its members are redone.
 // * **Progress** is reported as the fraction of unique keys done (reused or written), from 0 to 1.
 // * **Cancel**: `isCancelled` is polled between slices; a cancelled run throws
 //   [SpritePrepassCancelled] (files already written stay valid cache entries).
@@ -23,6 +30,7 @@
 import 'dart:async';
 import 'dart:isolate';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:danaview_editor_core/plan.dart';
 import 'package:danaview_editor_core/store.dart' show LocalStoreFs, StoreFailure, StoreFs;
@@ -177,19 +185,52 @@ class SpritePrepass {
     progress();
     await fs.createDirectory(cacheDir);
 
-    // Reuse.
+    // Karaoke groups (D-68): key → the keys sharing its raster extent.
+    final groups = variantGroupsOf(unique.values.toList());
+    final groupExtent = <List<String>, ui.Size>{};
+
+    // Reuse (a group only as a whole, with equal sizes).
     final missing = <SpriteRequest>[];
+    final seen = <String>{};
     for (final r in unique.values) {
-      final f = await cachedFile(cacheDir, r.key, needReveal: r.reveal);
-      if (f == null) {
-        missing.add(r);
+      if (!seen.add(r.key)) continue;
+      final group = groups[r.key];
+      if (group == null) {
+        final f = await cachedFile(cacheDir, r.key, needReveal: r.reveal);
+        if (f == null) {
+          missing.add(r);
+          continue;
+        }
+        files[r.key] = f;
+        st.reused++;
+        done++;
         continue;
       }
-      files[r.key] = f;
-      st.reused++;
-      done++;
+      seen.addAll(group);
+      final cached = <String, SpriteFile?>{
+        for (final k in group) k: await cachedFile(cacheDir, k, needReveal: unique[k]!.reveal),
+      };
+      final first = cached.values.first;
+      final whole = first != null &&
+          cached.values.every((f) => f != null && f.sw == first.sw && f.sh == first.sh && f.sscale == first.sscale);
+      if (!whole) {
+        missing.addAll([for (final k in group) unique[k]!]);
+        continue;
+      }
+      for (final k in group) {
+        files[k] = cached[k]!;
+        st.reused++;
+        done++;
+      }
     }
     progress();
+
+    ui.Size? minExtentOf(SpriteRequest r) {
+      final group = groups[r.key];
+      if (group == null) return null;
+      return groupExtent[group] ??=
+          TextSpriteRasterizer.unionExtent([for (final k in group) rasterizer.rasterExtentOf(unique[k]!)]);
+    }
 
     // Rasterize: slice → render → encode/write (pipelined, ≤ 2 batches encoding).
     final writes = <Future<void>>[];
@@ -209,7 +250,8 @@ class SpritePrepass {
             batch.length < maxBatch &&
             (batch.isEmpty || _clock() - sliceStart + _predictMicros() <= sliceBudget.inMicroseconds)) {
           final t0 = _clock();
-          batch.add(rasterizer.prepare(missing[next], maxTextureSize: maxTextureSize));
+          final r = missing[next];
+          batch.add(rasterizer.prepare(r, maxTextureSize: maxTextureSize, minExtent: minExtentOf(r)));
           next++;
           _recentMicros.add(_clock() - t0);
           if (_recentMicros.length > 8) _recentMicros.removeAt(0);
@@ -255,6 +297,53 @@ class SpritePrepass {
     st.elapsed = watch.elapsed;
     return SpriteManifest({for (final r in requests) r.key: files[r.key]!});
   }
+}
+
+/// The karaoke groups of [requests] (D-68; file header): for every key of a group with more than
+/// one key, the group's keys (one shared, identical list per group, in first-seen order). A
+/// group joins the base and `karaokeHighlight` requests of an item id, transitively over shared
+/// keys. Keys outside every group are absent.
+Map<String, List<String>> variantGroupsOf(List<SpriteRequest> requests) {
+  final parent = <String, String>{};
+  String find(String k) {
+    var r = k;
+    while (parent[r] != r) {
+      r = parent[r]!;
+    }
+    var c = k;
+    while (parent[c] != r) {
+      final n = parent[c]!;
+      parent[c] = r;
+      c = n;
+    }
+    return r;
+  }
+
+  void union(String a, String b) {
+    final ra = find(a), rb = find(b);
+    if (ra != rb) parent[rb] = ra;
+  }
+
+  final byItem = <String, List<SpriteRequest>>{};
+  for (final r in requests) {
+    parent.putIfAbsent(r.key, () => r.key);
+    (byItem['${r.source.name}:${r.itemId}'] ??= []).add(r);
+  }
+  for (final rs in byItem.values) {
+    if (!rs.any((r) => r.variant == CueLayoutVariant.karaokeHighlight)) continue;
+    for (final r in rs.skip(1)) {
+      union(rs.first.key, r.key);
+    }
+  }
+  final members = <String, List<String>>{};
+  for (final k in parent.keys) {
+    (members[find(k)] ??= []).add(k);
+  }
+  return {
+    for (final g in members.values)
+      if (g.length > 1)
+        for (final k in g) k: g,
+  };
 }
 
 final class _WriteJob {

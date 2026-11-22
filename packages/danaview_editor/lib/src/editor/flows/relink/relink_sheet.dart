@@ -206,7 +206,7 @@ class _Message extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, size: 18, color: color),
+              DanaviewIcon(icon, size: 18, color: color),
               const SizedBox(width: DanaviewSpacing.sm),
               Expanded(
                 child: Column(
@@ -241,7 +241,7 @@ class _Line extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(padding: const EdgeInsets.only(top: 1), child: Icon(icon, size: 16, color: color)),
+            Padding(padding: const EdgeInsets.only(top: 1), child: DanaviewIcon(icon, size: 16, color: color)),
             const SizedBox(width: DanaviewSpacing.sm),
             Expanded(child: Text(text, style: DanaviewTextStyles.caption.copyWith(color: color, height: 1.35))),
           ],
@@ -376,7 +376,7 @@ class RelinkRowTile extends StatelessWidget {
               key: ValueKey('relink-status-${asset.id.value}'),
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Padding(padding: const EdgeInsets.only(top: 1), child: Icon(statusIcon, size: 16, color: statusColor)),
+                Padding(padding: const EdgeInsets.only(top: 1), child: DanaviewIcon(statusIcon, size: 16, color: statusColor)),
                 const SizedBox(width: DanaviewSpacing.sm),
                 Expanded(child: Text(status, style: DanaviewTextStyles.caption.copyWith(color: statusColor, height: 1.35))),
               ],
@@ -758,7 +758,7 @@ class _NameRow extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(padding: const EdgeInsets.only(top: 1), child: Icon(icon, size: 18, color: color)),
+            Padding(padding: const EdgeInsets.only(top: 1), child: DanaviewIcon(icon, size: 18, color: color)),
             const SizedBox(width: DanaviewSpacing.sm),
             Expanded(
               child: Column(

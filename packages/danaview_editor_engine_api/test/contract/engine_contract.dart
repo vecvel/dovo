@@ -7,9 +7,11 @@
 export 'package:danaview_editor_engine_api/testing.dart'
     show
         checkEngineContract,
+        checkFontPickContract,
         contractKitGrid,
         contractKitItem,
         contractKitPatch,
         contractKitPlan,
         contractKitShortPatch,
+        FontPickContractProbe,
         RenderPreviewContractProbe;

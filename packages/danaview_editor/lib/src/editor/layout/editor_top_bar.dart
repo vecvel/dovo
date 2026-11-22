@@ -205,7 +205,7 @@ class EditorTopBar extends StatelessWidget {
                 if (onTap != null && !failed)
                   const Padding(
                     padding: EdgeInsets.only(left: DanaviewSpacing.xxs),
-                    child: Icon(DanaviewIcons.chevronDown, size: 18, color: DanaviewColors.textSecondary),
+                    child: DanaviewIcon(DanaviewIcons.chevronDown, size: 18, color: DanaviewColors.textSecondary),
                   ),
               ],
             ),

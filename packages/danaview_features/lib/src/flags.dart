@@ -1,4 +1,5 @@
 // OWNER: INT-101
+// EXTENDED: S5-W (the rich-subtitles flag as danaview_features sees it, for the S5 privacy and terms text)
 //
 // The 1.2.0 build flags of danaview_features (ARCH v1.2 V2-04, BUILD_PLAN §0.1 rule 5). This is the
 // only file of the package that reads them (architecture rule F in
@@ -11,6 +12,9 @@
 // * `DANAVIEW_PHOTO_EDITOR`: the Home entry points into Still Photo Mode (Edit photo, Batch edit).
 // * `DANAVIEW_BEAUTY`: Home copy that names beauty tools (the beauty UI itself is the editor's).
 // * `DANAVIEW_AI_STUDIO`: the "Search with AI" entry and any other AI entry point in the Home.
+// * `DANAVIEW_AUTO_CAPTIONS` (v1.1's flag, extended by slice S5 to the rich subtitles, BUILD_PLAN
+//   v1.2 §1A): read here only so the privacy policy and terms describe imported fonts and caption
+//   presets in exactly the builds that have them ([FeatureFlags.richSubtitles]).
 //
 // Surfaces read the effective getters ([FeatureFlags.filesHomeEnabled], …) so widget tests can
 // override a flag without a rebuild; the overrides are test-only.
@@ -33,6 +37,10 @@ abstract final class FeatureFlags {
   /// `DANAVIEW_AI_STUDIO`: AI Studio and AI search entry points. Default false.
   static const bool aiStudio = bool.fromEnvironment('DANAVIEW_AI_STUDIO');
 
+  /// `DANAVIEW_AUTO_CAPTIONS`: the editor's Auto captions and, from slice S5, its rich subtitles
+  /// (imported fonts, caption presets). Default false.
+  static const bool richSubtitles = bool.fromEnvironment('DANAVIEW_AUTO_CAPTIONS');
+
   /// Test-only override of [filesHome]; null uses the compile-time value.
   @visibleForTesting
   static bool? debugFilesHomeOverride;
@@ -49,6 +57,10 @@ abstract final class FeatureFlags {
   @visibleForTesting
   static bool? debugAiStudioOverride;
 
+  /// Test-only override of [richSubtitles]; null uses the compile-time value.
+  @visibleForTesting
+  static bool? debugRichSubtitlesOverride;
+
   /// The effective `DANAVIEW_FILES_HOME` value.
   static bool get filesHomeEnabled => debugFilesHomeOverride ?? filesHome;
 
@@ -61,6 +73,9 @@ abstract final class FeatureFlags {
   /// The effective `DANAVIEW_AI_STUDIO` value.
   static bool get aiStudioEnabled => debugAiStudioOverride ?? aiStudio;
 
+  /// The effective `DANAVIEW_AUTO_CAPTIONS` value.
+  static bool get richSubtitlesEnabled => debugRichSubtitlesOverride ?? richSubtitles;
+
   /// Clears every test override.
   @visibleForTesting
   static void debugReset() {
@@ -68,5 +83,6 @@ abstract final class FeatureFlags {
     debugPhotoEditorOverride = null;
     debugBeautyOverride = null;
     debugAiStudioOverride = null;
+    debugRichSubtitlesOverride = null;
   }
 }

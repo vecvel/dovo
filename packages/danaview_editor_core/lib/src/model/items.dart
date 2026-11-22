@@ -1,4 +1,5 @@
 // OWNER: CORE-03
+// EXTENDED: AIS-02 (rich cue fields, D-52)
 //
 // Timeline items (ARCH §6.3): media clips, text overlays and subtitle cues. Every start and
 // duration lies on the project frame grid; durations are ≥ 1 frame.
@@ -8,6 +9,7 @@ import 'package:meta/meta.dart';
 import '../ids/ids.dart';
 import '../time/time.dart';
 import 'audio_props.dart';
+import 'cue_rich.dart';
 import 'keyframes/keyframe_data.dart';
 import 'speed_spec.dart';
 import 'subtitle.dart';
@@ -252,6 +254,14 @@ final class TextItem extends TimelineItem {
 }
 
 /// A subtitle cue on a subtitle lane. Cues on a track are sorted and never overlap.
+///
+/// Since 1.2.0 (AIS-02, D-52) the text is plain (`\n` breaks) and styling lives in grapheme-range
+/// [spans], a cue-level [styleOverride] and [placement]; [words] carry word timings, [emojiMarks]
+/// the emoji an AI added, [emotion] and [speaker] the AI Studio labels. The defaults reproduce a
+/// v1 cue exactly. Invariant I10 keeps these consistent with [text] and [duration]; I11 requires
+/// [speaker] to be on the track.
+///
+/// The list fields must not be mutated; [copyWith] stores unmodifiable copies.
 final class SubtitleCue extends TimelineItem {
   /// Creates a cue.
   const SubtitleCue({
@@ -263,9 +273,17 @@ final class SubtitleCue extends TimelineItem {
     required this.text,
     this.origin = CueOrigin.manual,
     this.editedAfterGeneration = false,
+    this.spans = const [],
+    this.emojiMarks = const [],
+    this.styleOverride,
+    this.placement,
+    this.words = const [],
+    this.emotion,
+    this.speaker,
   });
 
-  /// Text with `\n` line breaks and inline `<i>`/`<b>` only (ARCH §10.1).
+  /// Text with `\n` line breaks. v1 bodies may hold inline `<i>`/`<b>` (ARCH §10.1); the s1 → s2
+  /// migration (AIS-04) turns them into [spans].
   final String text;
 
   /// Where the cue came from.
@@ -274,23 +292,91 @@ final class SubtitleCue extends TimelineItem {
   /// Set by any text or timing edit of a generated cue (Regenerate asks before replacing).
   final bool editedAfterGeneration;
 
-  /// A copy with the given fields replaced.
+  /// Style runs over grapheme ranges of [text]: sorted, non-overlapping, normalized (I10).
+  final List<CueSpan> spans;
+
+  /// Grapheme ranges of emoji added by AI (D-55), so "remove AI emoji" can find them.
+  final List<GraphemeRange> emojiMarks;
+
+  /// Cue-level style override (null = none; never empty, I10). Named `styleOverride` rather than
+  /// D-52's `override`, which would shadow the `@override` annotation inside this class.
+  final CueStyleOverride? styleOverride;
+
+  /// Cue-level placement (null = the track's; never empty, I10).
+  final CuePlacement? placement;
+
+  /// Word timings relative to the cue start (D-69).
+  final List<CueWord> words;
+
+  /// Emotion label (D-58).
+  final CueEmotion? emotion;
+
+  /// Speaker on this cue's track (D-59).
+  final SpeakerId? speaker;
+
+  /// Whether the cue carries any 1.2.0 rich field.
+  bool get isRich =>
+      spans.isNotEmpty ||
+      emojiMarks.isNotEmpty ||
+      styleOverride != null ||
+      placement != null ||
+      words.isNotEmpty ||
+      emotion != null ||
+      speaker != null;
+
+  /// A copy with the given fields replaced; pass null to clear `link`, `label`, `styleOverride`,
+  /// `placement`, `emotion` or `speaker`.
   SubtitleCue copyWith({
     TimeUs? start,
     TimeUs? duration,
+    Object? link = _keep,
+    Object? label = _keep,
     String? text,
     CueOrigin? origin,
     bool? editedAfterGeneration,
+    List<CueSpan>? spans,
+    List<GraphemeRange>? emojiMarks,
+    Object? styleOverride = _keep,
+    Object? placement = _keep,
+    List<CueWord>? words,
+    Object? emotion = _keep,
+    Object? speaker = _keep,
   }) =>
       SubtitleCue(
         id: id,
         start: start ?? this.start,
         duration: duration ?? this.duration,
-        link: link,
-        label: label,
+        link: identical(link, _keep) ? this.link : link as LinkId?,
+        label: identical(label, _keep) ? this.label : label as String?,
         text: text ?? this.text,
         origin: origin ?? this.origin,
         editedAfterGeneration: editedAfterGeneration ?? this.editedAfterGeneration,
+        spans: spans == null ? this.spans : _frozen(spans),
+        emojiMarks: emojiMarks == null ? this.emojiMarks : _frozen(emojiMarks),
+        styleOverride: identical(styleOverride, _keep) ? this.styleOverride : styleOverride as CueStyleOverride?,
+        placement: identical(placement, _keep) ? this.placement : placement as CuePlacement?,
+        words: words == null ? this.words : _frozen(words),
+        emotion: identical(emotion, _keep) ? this.emotion : emotion as CueEmotion?,
+        speaker: identical(speaker, _keep) ? this.speaker : speaker as SpeakerId?,
+      );
+
+  /// A copy with a new id (paste, duplicate).
+  SubtitleCue withId(ItemId newId) => SubtitleCue(
+        id: newId,
+        start: start,
+        duration: duration,
+        link: link,
+        label: label,
+        text: text,
+        origin: origin,
+        editedAfterGeneration: editedAfterGeneration,
+        spans: spans,
+        emojiMarks: emojiMarks,
+        styleOverride: styleOverride,
+        placement: placement,
+        words: words,
+        emotion: emotion,
+        speaker: speaker,
       );
 
   @override
@@ -303,8 +389,27 @@ final class SubtitleCue extends TimelineItem {
       other.label == label &&
       other.text == text &&
       other.origin == origin &&
-      other.editedAfterGeneration == editedAfterGeneration;
+      other.editedAfterGeneration == editedAfterGeneration &&
+      _listEq(other.spans, spans) &&
+      _listEq(other.emojiMarks, emojiMarks) &&
+      other.styleOverride == styleOverride &&
+      other.placement == placement &&
+      _listEq(other.words, words) &&
+      other.emotion == emotion &&
+      other.speaker == speaker;
 
   @override
-  int get hashCode => Object.hash(id, start, duration, link, label, text, origin, editedAfterGeneration);
+  int get hashCode => Object.hash(id, start, duration, link, label, text, origin, editedAfterGeneration,
+      Object.hashAll(spans), Object.hashAll(emojiMarks), styleOverride, placement, Object.hashAll(words), emotion, speaker);
+}
+
+List<T> _frozen<T>(List<T> xs) => xs.isEmpty ? List<T>.empty() : List<T>.unmodifiable(xs);
+
+bool _listEq<T>(List<T> a, List<T> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }

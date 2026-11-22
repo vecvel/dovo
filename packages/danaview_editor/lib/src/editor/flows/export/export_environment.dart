@@ -1,4 +1,5 @@
 // OWNER: UX-39
+// EXTENDED: AIS-22 (export sprites lay text out with FontCatalog v2's bundled Noto fallback chain)
 //
 // What the export flow needs from the app besides the open editor session (ARCH §14.1, §4.1):
 //
@@ -186,11 +187,13 @@ final class ExportEnvironment {
 
   /// The environment over the app's storage roots and the local file system. Export sprites lay
   /// text out with [fontResolver] (default: UX-30's `FontCatalog.instance`), the resolver of the
-  /// preview overlay, so the exported text uses the chosen content font (FIX-FONTS).
+  /// preview overlay, so the exported text uses the chosen content font (FIX-FONTS), and with
+  /// [fallbackFamilies] (default: the catalog's bundled Noto chain, AIS-22) like the preview.
   factory ExportEnvironment.local(
     StoreRoots roots, {
     StoreFs fs = const LocalStoreFs(),
     FontResolver? fontResolver,
+    List<String>? fallbackFamilies,
     ExportAssetResolver resolveAssets = defaultExportAssetResolver,
     ExportCompile compile = defaultExportCompile,
     ExportWakelock wakelock = _defaultWakelock,
@@ -204,7 +207,13 @@ final class ExportEnvironment {
         deleter: OwnedFileDeleter(roots, fs: fs),
         spriteRunner: (caps) => PrepassSpriteRunner(
           SpritePrepass(
-            rasterizer: TextSpriteRasterizer(engine: TextLayoutEngine(fontResolver: fontResolver ?? FontCatalog.instance.resolve)),
+            // AIS-22: the bundled Noto fallback chain, as in the preview engine (D-56/D-60).
+            rasterizer: TextSpriteRasterizer(
+              engine: TextLayoutEngine(
+                fontResolver: fontResolver ?? FontCatalog.instance.resolve,
+                fallbackFamilies: fallbackFamilies ?? FontCatalog.instance.fallbackChain(),
+              ),
+            ),
             maxTextureSize: caps.maxTextureSize,
             fs: fs,
           ),
@@ -294,6 +303,7 @@ final exportEnvironmentProvider = Provider<ExportEnvironment>((ref) {
   return ExportEnvironment.local(
     runtime.roots,
     fontResolver: ref.watch(fontCatalogProvider).resolve,
+    fallbackFamilies: ref.watch(fontCatalogProvider).fallbackChain(), // AIS-22
     outputLeases: runtime.exportLeases,
     onJobEnded: runtime.exportSweeper.sweepSoon,
   );

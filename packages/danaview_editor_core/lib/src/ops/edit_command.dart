@@ -2,6 +2,11 @@
 // EXTENDED: AIS-01 (part directives for rich_cue_commands.dart and ai_cue_commands.dart)
 // EXTENDED: INT-101 (part directives for photo_bridge_commands.dart, beauty_commands.dart and
 // keyframe_easing_commands.dart)
+// EXTENDED: AIS-05 (imports of cue_text_ops.dart and cue_rich.dart; rich cues kept whole by the
+// generic re-timing, id and link helpers, their words fitted to the new duration; a cue added to
+// a lane that lacks its speaker loses the speaker)
+// EXTENDED: AIS-06 (import of formats/emoji.dart for the emoji marks and removal of
+// ai_cue_commands.dart)
 //
 // The command framework (ARCH §7.1, domain.md §6.1).
 //
@@ -40,14 +45,17 @@ import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
 
 import '../eval/clip_time_map.dart';
+import '../eval/cue_text_ops.dart';
 import '../eval/evaluate.dart';
 import '../eval/geometry.dart';
 import '../eval/speed_math.dart';
 import '../eval/text_animation_eval.dart';
 import '../eval/text_layout_spec.dart';
 import '../eval/transition_limits.dart';
+import '../formats/emoji.dart';
 import '../ids/ids.dart';
 import '../model/audio_props.dart';
+import '../model/cue_rich.dart';
 import '../model/items.dart';
 import '../model/keyframes/keyframes.dart';
 import '../model/marker.dart';
@@ -486,10 +494,15 @@ final class _Draft {
   }
 
   /// Adds [items] to lane [lane] (kept sorted).
+  ///
+  /// Cues whose speaker is not on [lane] (moved or pasted from another lane) lose the speaker
+  /// (D-59: speakers belong to their track), so a command that adds cues with speakers puts the
+  /// speakers on the lane first.
   void addItems(TrackId lane, List<TimelineItem> items) {
     if (items.isEmpty) return;
     final t = track(lane);
-    setItems(lane, [...t.items, ...items]);
+    final placed = t.kind == TrackKind.subtitle ? [for (final i in items) _speakerOnLane(i, t.subtitle)] : items;
+    setItems(lane, [...t.items, ...placed]);
     for (final i in items) {
       affected.add(i.id);
     }
@@ -827,12 +840,22 @@ int _byStart(TimelineItem a, TimelineItem b) => a.start.compareTo(b.start);
 
 bool _timeBased(MediaKind k) => k == MediaKind.video || k == MediaKind.audio || k == MediaKind.recording;
 
-/// [item] with a new start and duration (nothing else changes).
+/// [item] with a new start and duration (nothing else changes). A cue's word timings stay relative
+/// to its start: those left outside the new duration are dropped and the rest clamped (D-69, the
+/// trim policy of `SetCueRange`).
 TimelineItem _retimed(TimelineItem item, TimeUs start, TimeUs duration) => switch (item) {
       MediaClip() => item.copyWith(start: start, duration: duration),
       TextItem() => item.copyWith(start: start, duration: duration),
-      SubtitleCue() => item.copyWith(start: start, duration: duration),
+      SubtitleCue() => _wordsFitted(item.copyWith(start: start, duration: duration)),
     };
+
+/// [item] without its speaker when it is a cue whose speaker is not in [data] (D-59).
+TimelineItem _speakerOnLane(TimelineItem item, SubtitleTrackData? data) {
+  if (item is! SubtitleCue) return item;
+  final sp = item.speaker;
+  if (sp == null || data?.speakerById(sp) != null) return item;
+  return item.copyWith(speaker: null);
+}
 
 /// [item] with a new id.
 TimelineItem _withId(TimelineItem item, ItemId id) => switch (item) {
@@ -849,32 +872,14 @@ TimelineItem _withId(TimelineItem item, ItemId id) => switch (item) {
           transform: item.transform,
           keyframes: item.keyframes,
         ),
-      SubtitleCue() => SubtitleCue(
-          id: id,
-          start: item.start,
-          duration: item.duration,
-          link: item.link,
-          label: item.label,
-          text: item.text,
-          origin: item.origin,
-          editedAfterGeneration: item.editedAfterGeneration,
-        ),
+      SubtitleCue() => item.withId(id),
     };
 
 /// [item] with its link set to [link] (null clears it).
 TimelineItem _withLink(TimelineItem item, LinkId? link) => switch (item) {
       MediaClip() => item.copyWith(link: link),
       TextItem() => item.copyWith(link: link),
-      SubtitleCue() => SubtitleCue(
-          id: item.id,
-          start: item.start,
-          duration: item.duration,
-          link: link,
-          label: item.label,
-          text: item.text,
-          origin: item.origin,
-          editedAfterGeneration: item.editedAfterGeneration,
-        ),
+      SubtitleCue() => item.copyWith(link: link),
     };
 
 /// [clip] with fades shortened so each is at most half of the clip (in frames, I9).

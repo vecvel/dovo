@@ -1,4 +1,5 @@
 // OWNER: HOM-29
+// EXTENDED: S4-FIX (Annotate is entered through View options when the bar is too narrow)
 //
 // Annotate mode in the PDF viewer (BUILD_PLAN HOM-29, HOM plan §8.5) against fakes of the
 // documents, the native view, the annotate engine and the result sink: "Annotate" shows only with
@@ -22,6 +23,7 @@ import '../../card/doc_harness.dart';
 import '../organiser/organiser_fakes.dart';
 import '../viewer/pdf_fakes.dart';
 import 'annotate_fakes.dart';
+import '../../tooltip_finder.dart';
 
 const _linked = ViewerFile(path: '/docs/Report.pdf', displayName: 'Report.pdf', kind: FileKind.document, docKind: DocumentKind.pdf);
 final _entry = ViewerFile(
@@ -95,8 +97,15 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// "Annotate" in the top bar, or in View options when the bar is too narrow (FIX-S4Q-1).
   Future<void> enter(WidgetTester tester) async {
-    await tester.tap(_key('pdf-viewer-annotate'));
+    if (_key('pdf-viewer-annotate').evaluate().isNotEmpty) {
+      await tester.tap(_key('pdf-viewer-annotate'));
+    } else {
+      await tester.tap(find.tooltip('View options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Annotate'));
+    }
     await tester.pumpAndSettle();
   }
 

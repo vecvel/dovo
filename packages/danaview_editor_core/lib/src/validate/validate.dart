@@ -1,12 +1,16 @@
 // OWNER: CORE-08
+// EXTENDED: AIS-02 (rich cue rules, invariants I10 and I11)
 //
 // Sub-barrel of `lib/src/validate/` (exported by `lib/eval.dart`): the project validator for
-// invariants I1–I9 and `repair()` (ARCH §6.9, domain.md §5). `ProjectOpenWarning` stays declared
-// here because the repository contract (`LoadedProject.warnings`, CORE-25) refers to it.
+// invariants I1–I11 and `repair()` (ARCH §6.9, domain.md §5, AI_STUDIO_PLAN §3.3).
+// `ProjectOpenWarning` stays declared here because the repository contract
+// (`LoadedProject.warnings`, CORE-25) refers to it. Of the rich cue rules only the grapheme count
+// is public; the checks and repairs stay internal to the validator and `repair()`.
 
 import 'package:meta/meta.dart';
 
 export 'repair.dart';
+export 'rich_cue_rules.dart' show cueGraphemeCount;
 export 'transition_bounds.dart';
 export 'validator.dart';
 export 'violation.dart';

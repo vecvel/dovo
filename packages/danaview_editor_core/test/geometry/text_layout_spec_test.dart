@@ -1,4 +1,5 @@
 // OWNER: CORE-07
+// EXTENDED: AIS-12 (schema-2 cue fixtures: plain text plus spans instead of inline markup)
 //
 // textLayoutSpecOf / cueLayoutSpecOf (domain.md §8, §12.5): points resolved to canvas px at a
 // 1,080 px short side, wrap width, box/stroke/shadow, cue markup runs, direction, canonical JSON.
@@ -80,8 +81,11 @@ void main() {
       style: SubtitleStyle(fontSizePt: 42, maxLines: 2, maxWidth: 0.8, outline: StrokeStyle(widthPt: 2)),
     );
 
-    test('resolves the subtitle style with maxLines and markup runs', () {
-      const cue = SubtitleCue(id: ItemId('it_c'), start: 0, duration: 1, text: 'Say <i>hello</i> <b>now</b>!');
+    test('resolves the subtitle style with maxLines and span runs', () {
+      const cue = SubtitleCue(id: ItemId('it_c'), start: 0, duration: 1, text: 'Say hello now!', spans: [
+        CueSpan(GraphemeRange(4, 9), CueStyleOverride(italic: true)),
+        CueSpan(GraphemeRange(10, 13), CueStyleOverride(bold: true)),
+      ]);
       final s = cueLayoutSpecOf(cue, data, const CanvasSpec());
       expect(s.runs, const [
         TextRun('Say '),

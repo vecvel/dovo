@@ -1,4 +1,5 @@
 // OWNER: CORE-31
+// EXTENDED: AIS-12 (schema-2 cue fixtures: plain text plus spans instead of inline markup)
 //
 // One compile golden per transition kind and direction, per text animation, for burn-in on and
 // off, and for the audio rows of ARCH §11.7. Each case pins `compile(project) ==
@@ -278,7 +279,9 @@ List<LoweringCase> cases() {
   // --- Burned subtitles ----------------------------------------------------------------------
   EditProject subtitleProject() => project([
         mainLane([clip('it_main0000001', 0, 120, 'md_videoA00001')]),
-        lane('tr_sub_bottom', TrackKind.subtitle, [cue('it_cue00000001', 0, 30, 'Hi <i>there</i>'), cue('it_cue00000002', 45, 90, 'Two\nlines')],
+        lane('tr_sub_bottom', TrackKind.subtitle, [
+          cue('it_cue00000001', 0, 30, 'Hi there').copyWith(spans: const [CueSpan(GraphemeRange(3, 8), CueStyleOverride(italic: true))]),
+          cue('it_cue00000002', 45, 90, 'Two\nlines')],
             subtitle: const SubtitleTrackData()),
         lane('tr_sub_top', TrackKind.subtitle, [cue('it_cue00000003', 30, 60, 'Top')],
             subtitle: const SubtitleTrackData(position: SubtitlePosition.top)),
@@ -289,9 +292,18 @@ List<LoweringCase> cases() {
     final c3 = layer(c.plan, 'it_cue00000003#c');
     expect((c1.z, c3.z), (30010, 30020));
     expect(c1.xf.cx, isNull, reason: 'horizontally centred');
-    // Bottom: the sprite's bottom edge sits 6% of the height above the canvas bottom.
-    expect(c1.xf.cy! + c1.base!.h / 2, closeTo(h - 0.06 * h, 1e-9));
-    expect(c3.xf.cy! - c3.base!.h / 2, closeTo(0.06 * h, 1e-9));
+    // Bottom: the block's bottom edge sits 6% of the height above the canvas bottom.
+    // EXTENDED: AIS-14 (cues are placed by their block, the sprite minus its raster margin, as the
+    // preview places them)
+    final p = subtitleProject();
+    double blockH(PlanLayer l, String track) {
+      final t = p.tracks.firstWhere((t) => t.id.value == track);
+      final cue = t.items.firstWhere((i) => PlanIds.cue(i.id) == l.id) as SubtitleCue;
+      return l.base!.h - 2 * cueSpriteRasterMarginOf(cue, t.subtitle!, p.settings.canvas);
+    }
+
+    expect(c1.xf.cy! + blockH(c1, 'tr_sub_bottom') / 2, closeTo(h - 0.06 * h, 1e-9));
+    expect(c3.xf.cy! - blockH(c3, 'tr_sub_top') / 2, closeTo(0.06 * h, 1e-9));
     expect(c.violations(), isEmpty);
   }));
 

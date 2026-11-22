@@ -1,6 +1,8 @@
 // OWNER: CORE-08
+// EXTENDED: AIS-02 (I10/I11 per subtitle track and cue, rich_cue_rules.dart)
 //
-// The project validator (ARCH §6.9 invariants I1–I9, domain.md §5). It runs
+// The project validator (ARCH §6.9 invariants I1–I9, domain.md §5; I10/I11 of AI_STUDIO_PLAN
+// §3.3). It runs
 //
 // * on the changed tracks after every command (`validate(project, only: changed)`, CORE-09: a
 //   violation turns the outcome into `InternalInconsistency` and leaves the project unchanged);
@@ -38,6 +40,7 @@ import '../model/timeline.dart';
 import '../model/track.dart';
 import '../model/visual_props.dart';
 import '../time/time.dart';
+import 'rich_cue_rules.dart';
 import 'transition_bounds.dart';
 import 'violation.dart';
 
@@ -51,7 +54,7 @@ int itemLengthFrames(FrameRate rate, TimelineItem item, TimeUs length, {required
     ? rate.frameIndexOf(item.end) - rate.frameIndexNearest(item.end - length)
     : rate.frameIndexNearest(item.start + length) - rate.frameIndexOf(item.start);
 
-/// Validates [project] against invariants I1–I9 (ARCH §6.9). With [only], checks the tracks in
+/// Validates [project] against invariants I1–I11 (ARCH §6.9, AI_STUDIO_PLAN §3.3). With [only], checks the tracks in
 /// [only] plus the project-level invariants (see the incremental contract in the file header).
 /// Returns an empty list for a valid project.
 List<Violation> validate(EditProject project, {Set<TrackId>? only}) =>
@@ -184,6 +187,7 @@ final class _Validator {
       if (pos is CustomSubtitlePosition && !(pos.yFraction >= 0 && pos.yFraction <= 1)) {
         add(ViolationCode.subtitleData, track: id, subject: id, message: 'position');
       }
+      checkRichTrack(sub, (code, message) => add(code, track: id, subject: id, message: message));
     }
 
     final items = track.items;
@@ -215,6 +219,7 @@ final class _Validator {
           _ranges(id, item);
         case SubtitleCue():
           if (item.text.trim().isEmpty) add(ViolationCode.emptyText, track: id, subject: item.id);
+          if (item.isRich) checkRichCue(item, sub, (code, message) => add(code, track: id, subject: item.id, message: message));
       }
       final link = item.link;
       if (link != null) _link(ti, id, item, link);

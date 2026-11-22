@@ -1,4 +1,5 @@
 // OWNER: CORE-15
+// EXTENDED: AIS-06 (the drafts' words and spans are carried onto the generated cues, D-69)
 //
 // The generated-caption commands (ai.md §10.2, adopted verbatim; schema 1): `AddGeneratedCaptionTrack`
 // ("Auto captions") and `ReplaceGeneratedCaptions` ("Regenerate captions"). AI proposes
@@ -16,7 +17,9 @@
 // Drafts are put on the grid (nearest frames, at least one frame, text trimmed). The AI pipeline
 // hands over non-overlapping cues, but the commands do not trust that: a draft that starts before
 // the previous one ended starts at its end, and a draft with no frame left is dropped (notice
-// `cuesSkipped`). Blank drafts are dropped too.
+// `cuesSkipped`). Blank drafts are dropped too. Rich drafts (1.2.0) keep their word timings and
+// style spans: remapped onto the trimmed text, cleaned and clamped to the fitted cue (a word cut
+// by the fitting becomes estimated, one left outside is dropped).
 
 part of '../edit_command.dart';
 
@@ -60,7 +63,7 @@ final class AddGeneratedCaptionTrack extends EditCommand {
       name: trackName,
       subtitle: SubtitleTrackData(language: language, provenance: provenance),
     );
-    final created = [for (final c in grid) _newCue(d, c.k0, c.k1, c.text, origin: CueOrigin.generated)];
+    final created = [for (final c in grid) _newCue(d, c.k0, c.k1, c.text, origin: CueOrigin.generated, spans: c.spans, absoluteWords: c.words)];
     d.addItems(lane, created);
     if (dropped > 0) d.notices.add(EditNotice(SubtitleNoticeCodes.cuesSkipped, count: dropped));
     d.selection = SelectionHint(const {}, lane: lane);
@@ -118,7 +121,7 @@ final class ReplaceGeneratedCaptions extends EditCommand {
     }
     var dropped = 0;
     final grid = _fitCues(d, _gridCues(d, cues, () => dropped++), kept, () => dropped++);
-    final created = [for (final c in grid) _newCue(d, c.k0, c.k1, c.text, origin: CueOrigin.generated)];
+    final created = [for (final c in grid) _newCue(d, c.k0, c.k1, c.text, origin: CueOrigin.generated, spans: c.spans, absoluteWords: c.words)];
     final data = lane.subtitle ?? const SubtitleTrackData();
     d.affected.addAll([for (final c in removed) c.id]);
     d.setItems(lane.id, [...kept, ...created]);

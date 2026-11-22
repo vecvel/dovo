@@ -93,8 +93,13 @@ Future<void> _import(EditorActionContext ctx) async {
   );
   if (choice == null || !context.mounted) return;
   final editor = _editor(ctx);
-  final result = editor.apply(SubtitleIo.commandFor(preview, choice));
+  // EXTENDED: AIS-21 (the file's speakers go on the imported cues in the same history entry, D-54/D-59)
+  final key = SubtitleIo.importCoalesceKey();
+  final result = editor.apply(SubtitleIo.commandFor(preview, choice), coalesceKey: key);
   if (result is! EditApplied) return;
+  final imported = ctx.read(editorControllerProvider(ctx.projectId));
+  final speakers = imported.project == null ? null : SubtitleIo.speakerCommandFor(preview, imported.project!, imported.selection.items);
+  if (speakers != null) editor.apply(speakers, coalesceKey: key);
   final after = ctx.read(editorControllerProvider(ctx.projectId));
   final lane = after.selection.lane;
   if (lane != null) editor.openInspector(SubtitlesInspector(track: lane));
@@ -136,7 +141,8 @@ Future<void> _export(EditorActionContext ctx) async {
     _toast(ctx, SubtitleIoStrings.handoffFailed, kind: DanaviewToastKind.error);
     return;
   }
-  final outcome = await SubtitleExporter(env).export(now, now.tracks[at], choice.format, choice.handoff);
+  // EXTENDED: AIS-21 (the sheet's D-54 file options)
+  final outcome = await SubtitleExporter(env).export(now, now.tracks[at], choice.format, choice.handoff, options: choice.options);
   switch (outcome.status) {
     case SubtitleExportStatus.done:
       final message = choice.handoff == SubtitleHandoff.files ? SubtitleIoStrings.saved(outcome.fileName) : SubtitleIoStrings.shared(outcome.fileName);

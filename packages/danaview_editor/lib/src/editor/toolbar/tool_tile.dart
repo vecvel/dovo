@@ -158,7 +158,7 @@ class ToolTile extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(data.icon, size: iconSize, color: fg),
+                DanaviewIcon(data.icon, size: iconSize, color: fg),
                 if (showLabel) ...[
                   const SizedBox(height: 4),
                   // The full name always shows: a label wider than the tile (the fixed-width rail at

@@ -413,7 +413,7 @@ class _Note extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(10),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Padding(padding: const EdgeInsets.only(top: 1), child: Icon(icon, size: 16, color: DanaviewColors.warning)),
+              Padding(padding: const EdgeInsets.only(top: 1), child: DanaviewIcon(icon, size: 16, color: DanaviewColors.warning)),
               const SizedBox(width: 8),
               Expanded(child: Text(text, style: _captionStyle.copyWith(color: DanaviewColors.textPrimary))),
             ]),

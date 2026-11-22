@@ -270,7 +270,7 @@ void main() {
             app: '9.0.0', savedAt: when, docRevision: project.docRevision, saveId: 'sv_x', schema: schema, minReader: minReader);
 
     test('readOnlyNewer: opens read-only, saving is refused, summary says so', () async {
-      final id = await putDoc('pr_newer', docWith(smallProject(id: 'pr_newer'), schema: 2));
+      final id = await putDoc('pr_newer', docWith(smallProject(id: 'pr_newer'), schema: currentProjectSchema + 1));
       final loaded = await repo.open(id);
       expect(loaded.health, ProjectHealth.readOnlyNewer);
       expect(loaded.readOnly, isTrue);
@@ -283,7 +283,7 @@ void main() {
     });
 
     test('needsNewerApp: blocked with newerSchema; summary says so', () async {
-      final id = await putDoc('pr_block', docWith(smallProject(id: 'pr_block'), schema: 3, minReader: 2));
+      final id = await putDoc('pr_block', docWith(smallProject(id: 'pr_block'), schema: currentProjectSchema + 2, minReader: currentProjectSchema + 1));
       await expectLater(repo.open(id), throwsA(isA<StoreFailure>().having((f) => f.kind, 'kind', StoreFailureKind.newerSchema)));
       expect((await repo.summaries()).single.health, ProjectHealth.needsNewerApp);
     });

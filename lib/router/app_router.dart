@@ -4,6 +4,8 @@
 // EXTENDED: S2-W (S2 wiring: the Files & Media Home and Settings › Library storage behind
 // DANAVIEW_FILES_HOME, through lib/wiring/files_home_wiring.dart; with the flag off the Home and
 // Settings are built exactly as in S1.)
+// EXTENDED: S5-W (the OFL texts of the bundled Noto script fonts of the rich subtitles, AIS-22, on
+// the licences screen in every build, through lib/wiring/rich_subtitles_wiring.dart.)
 
 import 'dart:async';
 
@@ -18,6 +20,7 @@ import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewToast, Danavi
 
 import '../edit_hub/edit_hub_screen.dart';
 import '../wiring/files_home_wiring.dart' show appHomeScreen, appSettingsSectionsFor, filesHomeWired;
+import '../wiring/rich_subtitles_wiring.dart' show registerSubtitleFontLicenses;
 
 String folderLocation(String path) => '/folder?path=${Uri.encodeQueryComponent(path)}';
 
@@ -46,11 +49,12 @@ const editLocation = '/edit';
 String settingsFromMoreLocation({SettingsSectionSlot? section}) =>
     Uri(path: '/settings', queryParameters: {'from': 'more', if (section != null) 'section': section.name}).toString();
 
-/// Registers the licence texts the page shows beyond Flutter's NOTICES: the Figtree app font and
-/// the editor's content fonts (OFL-1.1). Idempotent.
+/// Registers the licence texts the page shows beyond Flutter's NOTICES: the Figtree app font, the
+/// editor's content fonts and the bundled Noto script fonts (OFL-1.1). Idempotent.
 void registerAppLicenses() {
   registerDanaviewLicenses();
   registerContentFontLicenses();
+  registerSubtitleFontLicenses();
 }
 
 /// The editor on [id], seeking exactly to [initialPlayhead] (µs) on open (ARCH §17.1).

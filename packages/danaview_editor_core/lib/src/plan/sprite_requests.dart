@@ -1,4 +1,6 @@
 // OWNER: CORE-31
+// EXTENDED: AIS-14 (rich cues, karaoke highlight variants, contentFontsVersion 2; AI_STUDIO_PLAN
+// D-68, §3.4)
 //
 // Export sprite requests (ARCH §10.3, §14.1 step 4, D-05, D-06): what the sprite pre-pass
 // (API-04 `SpritePrepass`) must rasterize before an export compiles.
@@ -24,7 +26,14 @@
 // (symmetric padding), so the sprite centre is the block centre.
 //
 // The content key (the `.vsprite` file name) is `sha1` of the canonical JSON of
-// `{spec, scale, canvas: [w, h], fontsVersion, reveal}`; equal content shares one file.
+// `{spec, scale, canvas: [w, h], fontsVersion, reveal}` (plus `variant` for a karaoke highlight);
+// equal content shares one file.
+//
+// Rich cues (AIS-14): a cue's spec is AIS-12's `cueLayoutSpecOf` (runs from spans, speaker
+// prefix, direction, per-cue alignment). A cue on a track with karaoke on that reveals at least
+// one cluster ([cueKaraokeKeys]) gets a second request right after its base one: the
+// [CueLayoutVariant.karaokeHighlight] layout with `reveal: true` and the base request's raster
+// scale (the highlight only changes paint, so the metrics are the base's).
 
 import 'dart:convert';
 
@@ -32,17 +41,20 @@ import 'package:crypto/crypto.dart';
 
 import '../eval/geometry.dart';
 import '../eval/text_animation_eval.dart';
+import '../eval/karaoke_eval.dart';
 import '../eval/text_layout_spec.dart';
 import '../ids/ids.dart';
 import '../model/items.dart';
 import '../model/project.dart';
 import '../model/settings.dart';
+import '../model/subtitle.dart';
 import '../model/text_style.dart';
 import '../model/track.dart';
 import 'sprite_request.dart';
 
 /// Version of the bundled content fonts; part of every sprite key (bump when fonts change).
-const int contentFontsVersion = 1;
+/// 2 since 1.2.0: the bundled fallback chain (AIS-22) changes how cues render (AI_STUDIO_PLAN §3.4).
+const int contentFontsVersion = 2;
 
 /// Default `capabilities.maxTextureSize` when the caller has none (a common low-end GLES limit).
 const int defaultMaxTextureSize = 4096;
@@ -120,16 +132,46 @@ double clampRasterScale(double wanted, Size2 block, {required int maxTextureSize
   return limit / side;
 }
 
-/// The content key of a sprite (file header).
-String spriteKeyOf(TextLayoutSpec spec, double scale, int canvasWidth, int canvasHeight, int fontsVersion, bool reveal) {
+/// The content key of a sprite (file header). [variant] is written only for a karaoke highlight,
+/// so base keys keep the v1 formula.
+String spriteKeyOf(
+  TextLayoutSpec spec,
+  double scale,
+  int canvasWidth,
+  int canvasHeight,
+  int fontsVersion,
+  bool reveal, {
+  CueLayoutVariant variant = CueLayoutVariant.base,
+}) {
   final json = jsonEncode({
     'spec': spec.toJson(),
     'scale': scale,
     'canvas': [canvasWidth, canvasHeight],
     'fontsVersion': fontsVersion,
     'reveal': reveal,
+    if (variant != CueLayoutVariant.base) 'variant': variant.name,
   });
   return sha1.convert(utf8.encode(json)).toString();
+}
+
+/// [data] with its karaoke highlight restricted to the metrics-neutral fields (colour, glyph
+/// highlight, outline colour; D-68). A valid track may hold other fields (the validator only
+/// checks ranges); the highlight sprite ignores them so its metrics stay the base's.
+SubtitleTrackData metricsNeutralKaraoke(SubtitleTrackData data) {
+  final h = data.karaoke.highlight;
+  if (isMetricsNeutralHighlight(h)) return data;
+  return data.copyWith(karaoke: data.karaoke.copyWith(highlight: metricsNeutralHighlightOf(h)));
+}
+
+/// The `reveal` keys (cue-local µs) of the karaoke highlight sprite of [cue] on a track with
+/// [data] (AIS-12's [karaokeRevealKeys]), or null when the cue has no highlight sprite: karaoke
+/// off, or nothing is ever revealed. [collectSpriteRequests] and the lowering both use this, so
+/// a highlight request exists exactly when a `#k` layer is lowered.
+List<KaraokeRevealKey>? cueKaraokeKeys(SubtitleCue cue, SubtitleTrackData data) {
+  if (!data.karaoke.isOn) return null;
+  final keys = karaokeRevealKeys(cue, data);
+  if (keys.isEmpty || !(keys.last.n >= 1)) return null;
+  return keys;
 }
 
 /// Whether [item] needs a glyph-order map (a typewriter in-animation that takes time).
@@ -161,19 +203,22 @@ List<SpriteRequest> collectSpriteRequests(
   final ch = canvas.height.round();
   final longSide = canvas.longSide;
   final spec0 = project.settings.canvas;
-  SpriteRequest request(String id, SpriteSource source, TextLayoutSpec spec, double animScale, bool reveal) {
-    final block = metrics?.measure(spec) ?? estimateTextBlockSize(spec);
-    final scale = clampRasterScale(exportScale * animScale, block, maxTextureSize: maxTextureSize, outputLongSide: longSide);
+  SpriteRequest request(String id, SpriteSource source, TextLayoutSpec spec, double animScale, bool reveal,
+      {CueLayoutVariant variant = CueLayoutVariant.base, double? scale}) {
+    final s = scale ??
+        clampRasterScale(exportScale * animScale, metrics?.measure(spec) ?? estimateTextBlockSize(spec),
+            maxTextureSize: maxTextureSize, outputLongSide: longSide);
     return SpriteRequest(
-      key: spriteKeyOf(spec, scale, cw, ch, fontsVersion, reveal),
+      key: spriteKeyOf(spec, s, cw, ch, fontsVersion, reveal, variant: variant),
       itemId: id,
       source: source,
       layoutSpec: spec.toJson(),
-      scale: scale,
+      scale: s,
       canvasWidth: cw,
       canvasHeight: ch,
       fontsVersion: fontsVersion,
       reveal: reveal,
+      variant: variant,
     );
   }
 
@@ -189,7 +234,11 @@ List<SpriteRequest> collectSpriteRequests(
       if (data == null) continue;
       for (final item in track.items) {
         if (item is! SubtitleCue) continue;
-        out.add(request(item.id, SpriteSource.cue, cueLayoutSpecOf(item, data, spec0), 1, false));
+        final base = request(item.id, SpriteSource.cue, cueLayoutSpecOf(item, data, spec0), 1, false);
+        out.add(base);
+        if (cueKaraokeKeys(item, data) == null) continue;
+        final highlight = cueLayoutSpecOf(item, metricsNeutralKaraoke(data), spec0, variant: CueLayoutVariant.karaokeHighlight);
+        out.add(request(item.id, SpriteSource.cue, highlight, 1, true, variant: CueLayoutVariant.karaokeHighlight, scale: base.scale));
       }
     }
   }

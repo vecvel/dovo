@@ -14,6 +14,10 @@
 // session while a recording captures (`FakePreviewSession.audioMuted`, also for sessions opened
 // meanwhile); `FakeMediaAccess.materializePick` "copies" a pick into a `work/` directory (paths
 // only, recorded in `materialized`) with the native refusals.
+//
+// AIS-24: `FakeMediaPicker` refuses a `MediaPickKind.font` request from the Photos source with
+// `EngineError(internal)` (a caller bug, as native reports an invalid argument), like the mobile
+// engine: font picks are Files only.
 
 import 'dart:async';
 import 'dart:typed_data';
@@ -1116,7 +1120,8 @@ final class FakeRecordingSession implements RecordingSession {
   }
 }
 
-/// Fake picker returning [nextPicks] once.
+/// Fake picker returning [nextPicks] once. A [MediaPickKind.font] request from
+/// [MediaPickSource.photos] throws `EngineError(internal)` (a caller bug; recorded, picks kept).
 ///
 /// See ARCH §12.4.
 final class FakeMediaPicker implements MediaPicker {
@@ -1135,6 +1140,9 @@ final class FakeMediaPicker implements MediaPicker {
   Future<List<PickedMedia>> pick(MediaPickRequest request) async {
     _log.hit('picker.pick');
     requests.add(request);
+    if (request.kinds.contains(MediaPickKind.font) && request.source != MediaPickSource.files) {
+      throw EngineFailure.of(EngineErrorCode.internal, debugDetail: 'invalid argument request.kinds: font picks come from Files only');
+    }
     final out = nextPicks;
     nextPicks = const [];
     return out;

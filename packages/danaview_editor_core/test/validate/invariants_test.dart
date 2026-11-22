@@ -219,7 +219,8 @@ void main() {
   test('the base fixture is valid', () => expect(validate(base()), isEmpty));
 
   test('every violation code has a fixture', () {
-    expect({for (final c in cases) c.$3}, ViolationCode.values.toSet());
+    // EXTENDED: AIS-02 — I10/I11 codes are covered by test/validate/rich_cues/rich_invariants_test.dart.
+    expect({for (final c in cases) c.$3}, ViolationCode.values.where((c) => c.invariant.index <= Invariant.i9Settings.index).toSet());
   });
 
   for (final (name, build, code, warning) in cases) {

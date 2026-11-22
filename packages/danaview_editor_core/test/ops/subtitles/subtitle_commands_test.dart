@@ -4,6 +4,7 @@
 // (applied results validate fully, the dry run agrees with the apply) plus targeted checks of
 // text handling, timing, notices and flags. Regenerate with
 // `UPDATE_GOLDENS=1 dart test test/ops/subtitles` and review the diff.
+// EXTENDED: AIS-05 (schema-2 text is plain: tag-like `<i>`/`<b>` cases expect literal text, D-53)
 
 import 'package:test/test.dart';
 import 'package:danaview_editor_core/model.dart';
@@ -53,7 +54,7 @@ final List<Case> textCases = [
   ('already edited stays edited', subs, SetCueText(id('g2'), 'Fixed again')),
   ('same text on a generated cue stays unedited', subs, SetCueText(id('g1'), 'Generated one')),
   ('whitespace only', subs, SetCueText(id('c1'), '  \n ')),
-  ('markup only', subs, SetCueText(id('c1'), '<i></i>')),
+  ('tag-like text is literal, not empty', subs, SetCueText(id('c1'), '<i></i>')),
   ('empty', subs, SetCueText(id('c1'), '')),
   ('missing cue', subs, SetCueText(id('nope'), 'x')),
   ('a text item', subs, SetCueText(id('x'), 'x')),
@@ -97,11 +98,11 @@ final List<Case> splitCases = [
         lane('tr_main', TrackKind.video, [vclip('v', 0, 300)], main: true),
         subLane('tr_s1', [cueOf('a', 0, 60, 'Short top\nA much longer second line here')]),
       ]), SplitCue(id('a'), f(30))),
-  ('markup open across the cut is closed and reopened', () => project([
+  ('literal tags are never closed or reopened across the cut', () => project([
         lane('tr_main', TrackKind.video, [vclip('v', 0, 300)], main: true),
         subLane('tr_s1', [cueOf('a', 0, 60, '<i>one two three four</i>')]),
       ]), SplitCue(id('a'), f(30))),
-  ('nested markup across the cut', () => project([
+  ('literal nested tags across the cut stay as typed', () => project([
         lane('tr_main', TrackKind.video, [vclip('v', 0, 300)], main: true),
         subLane('tr_s1', [cueOf('a', 0, 60, '<b>bold <i>both words</i> bold</b> tail')]),
       ]), SplitCue(id('a'), f(30), textSplit: 15)),
@@ -397,18 +398,14 @@ void main() {
         }
         final cues = cuesOf(out.project, 'tr_s1');
         expect(cues, hasLength(2), reason: 'cursor $cursor');
-        final visible = [for (final c in cues) c.text.replaceAll(RegExp(r'</?[ib]>'), '')].join();
-        expect(visible.replaceAll(RegExp(r'\s+'), ''), 'Hellobravenewworld,again', reason: 'cursor $cursor');
-        for (final c in cues) {
-          final opens = RegExp(r'<i>').allMatches(c.text).length;
-          final closes = RegExp(r'</i>').allMatches(c.text).length;
-          expect(opens, closes, reason: 'cursor $cursor: ${c.text}');
-        }
+        // Tag-like text is literal (D-53): nothing is added, balanced or lost.
+        final joined = [for (final c in cues) c.text].join();
+        expect(joined.replaceAll(RegExp(r'\s+'), ''), text.replaceAll(RegExp(r'\s+'), ''), reason: 'cursor $cursor');
         expectValid(out.project, 'cursor $cursor');
       }
     });
 
-    test('a cursor inside a tag moves to the nearest boundary outside it', () {
+    test('a cursor inside a tag-like literal cuts the literal text there', () {
       final p = project([
         lane('tr_main', TrackKind.video, [vclip('v', 0, 300)], main: true),
         subLane('tr_s1', [cueOf('a', 0, 60, 'one <i>two</i> three')]),
@@ -416,7 +413,8 @@ void main() {
       final out = applyCommand(p, SplitCue(id('a'), f(30), textSplit: 6), ctx());
       expect(out.rejection, isNull);
       final cues = cuesOf(out.project, 'tr_s1');
-      expect(cues.every((c) => !c.text.contains('<i') || c.text.contains('<i>')), isTrue);
+      expect(cues.map((c) => c.text), ['one <i', '>two</i> three']);
+      expect(cues.every((c) => c.spans.isEmpty), isTrue);
     });
   });
 
@@ -431,7 +429,7 @@ void main() {
       expect(out.selection?.primary, id('c2'));
     });
 
-    test('the space join limit is 42 graphemes of visible text', () {
+    test('the space join limit is 42 graphemes of the plain text', () {
       String joined(String a, String b) {
         final p = project([
           lane('tr_main', TrackKind.video, [vclip('v', 0, 300)], main: true),
@@ -442,7 +440,7 @@ void main() {
 
       expect(joined('x' * 20, 'y' * 21), '${'x' * 20} ${'y' * 21}', reason: '42 graphemes exactly');
       expect(joined('x' * 20, 'y' * 22), '${'x' * 20}\n${'y' * 22}', reason: '43 graphemes');
-      expect(joined('<i>${'x' * 20}</i>', 'y' * 21), '<i>${'x' * 20}</i> ${'y' * 21}', reason: 'tags are not counted');
+      expect(joined('<i>${'x' * 20}</i>', 'y' * 21), '<i>${'x' * 20}</i>\n${'y' * 21}', reason: 'literal tags are counted');
       expect(joined('👨‍👩‍👧‍👦' * 20, 'ab'), '${'👨‍👩‍👧‍👦' * 20} ab', reason: 'graphemes, not code units');
     });
 
@@ -574,10 +572,10 @@ void main() {
       expect(out.notices, isEmpty);
     });
 
-    test('blank cues are skipped with a notice', () {
+    test('blank cues are skipped with a notice; tag-like text is literal and kept', () {
       final out = applyCommand(empty(), ImportSubtitles([draft(0, 1, 'A'), draft(1, 2, '  '), draft(2, 3, '<i></i>')]), ctx());
-      expect(out.project.tracks.last.items, hasLength(1));
-      expect(out.notices, [EditNotice(SubtitleNoticeCodes.cuesSkipped, count: 2)]);
+      expect(out.project.tracks.last.items.map((i) => (i as SubtitleCue).text), ['A', '<i></i>']);
+      expect(out.notices, [EditNotice(SubtitleNoticeCodes.cuesSkipped, count: 1)]);
     });
 
     test('replace swaps every cue of the lane and keeps its settings', () {

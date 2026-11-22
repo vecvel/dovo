@@ -1,4 +1,5 @@
 // OWNER: CORE-31
+// EXTENDED: AIS-14 (the fonts-version case no longer assumes the default is 1)
 //
 // Sprite requests (ARCH §10.3): raster scale = exportScale × max animated scale, clamped so the
 // longer sprite side stays within min(maxTextureSize, 2 × output long side); content keys; which
@@ -73,7 +74,7 @@ void main() {
     final p = scaledTitle();
     final a = collectSpriteRequests(p, uhd, 2).single;
     expect(collectSpriteRequests(p, uhd, 2).single.key, a.key);
-    expect(collectSpriteRequests(p, uhd, 2, fontsVersion: 2).single.key, isNot(a.key));
+    expect(collectSpriteRequests(p, uhd, 2, fontsVersion: contentFontsVersion + 1).single.key, isNot(a.key));
     expect(collectSpriteRequests(p, const Size2(1920, 1080), 1).single.key, isNot(a.key));
     final typed = scaledTitle(animation: TextAnimation(inKind: TextAnimKind.typewriter, inDuration: fr(10)));
     final t = collectSpriteRequests(typed, uhd, 2).single;

@@ -315,7 +315,7 @@ void main() {
       await settle(tester, () => message.evaluate().isNotEmpty);
       final box = tester.widget<Container>(message).decoration! as BoxDecoration;
       expect(box.border, const Border.fromBorderSide(DanaviewBorders.hairline), reason: 'no red outline');
-      expect(tester.widget<Icon>(find.descendant(of: message, matching: find.byType(Icon)).first).color, DanaviewColors.errorLight);
+      expect(tester.widget<Icon>(find.descendant(of: message, matching: find.byType(DanaviewIcon)).first).color, DanaviewColors.errorLight);
       expectNeutralBorders(tester, of: message);
     });
 

@@ -1,4 +1,5 @@
 // OWNER: UX-39
+// EXTENDED: AIS-21 (side files per SubtitleFileOptions, translated-track labels and language codes)
 //
 // The export controller (ARCH §14.1, ux.md §11, D-22, D-23, D-24, D-39, D-44).
 //
@@ -38,7 +39,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
-import 'package:danaview_editor_core/formats.dart' show SubtitleCodec, SubtitleCueData, SubtitleFormat;
+import 'package:danaview_editor_core/formats.dart' show SubtitleCodec, SubtitleFormat;
 import 'package:danaview_editor_core/model.dart';
 import 'package:danaview_editor_core/plan.dart';
 import 'package:danaview_editor_engine_api/danaview_editor_engine_api.dart' hide MediaAccessFailure;
@@ -46,6 +47,7 @@ import 'package:danaview_editor_engine_api/danaview_editor_engine_api.dart' hide
 import '../../../app/editor_prefs.dart';
 import '../../../app/editor_providers.dart';
 import '../../../app/strings/export_strings.dart';
+import '../../panels/subtitle_io.dart' show SubtitleIo;
 import '../../state/editor_session.dart';
 import '../../state/editor_state.dart';
 import 'export_environment.dart';
@@ -360,10 +362,11 @@ class ExportController extends StateNotifier<ExportUiState> {
           if (track.kind == TrackKind.subtitle && track.subtitle != null && track.items.isNotEmpty)
             ExportSubtitleTrack(
               id: track.id,
-              name: track.name.isEmpty ? 'Captions' : track.name,
+              name: SubtitleIo.translatedLabelOf(track) ?? (track.name.isEmpty ? 'Captions' : track.name),
               language: track.subtitle!.language,
               burnIn: settings.burnInSubtitles[track.id] ?? track.subtitle!.burnIn,
               cueCount: track.items.length,
+              fileOptions: SubtitleIo.optionsFor(track, settings.subtitleFileOptions),
             ),
       ];
 
@@ -861,6 +864,7 @@ class ExportController extends StateNotifier<ExportUiState> {
       audioBitrateKbps: encode.audioBitrate ~/ 1000,
       burnInSubtitles: s.burnInSubtitles,
       sideFiles: s.sideFiles,
+      subtitleFileOptions: s.subtitleFileOptions,
     );
   }
 
@@ -968,14 +972,10 @@ class ExportController extends StateNotifier<ExportUiState> {
     for (final track in project.timeline.tracks) {
       final data = track.subtitle;
       if (track.kind != TrackKind.subtitle || data == null || track.items.isEmpty) continue;
-      final cues = [
-        for (final item in track.items)
-          if (item is SubtitleCue) SubtitleCueData(item.start, item.end, item.text),
-      ];
       for (final format in SideFileFormat.values) {
         if (!settings.sideFiles.contains(format)) continue;
         final codecFormat = format == SideFileFormat.srt ? SubtitleFormat.srt : SubtitleFormat.vtt;
-        var name = SubtitleCodec.suggestedFileName(project.name, data.language ?? 'und', codecFormat);
+        var name = SubtitleCodec.suggestedFileName(project.name, SubtitleIo.languageOf(track), codecFormat);
         for (var k = 2; used.contains(name); k++) {
           final ext = p.extension(name);
           name = '${p.basenameWithoutExtension(name)} ($k)$ext';
@@ -983,7 +983,7 @@ class ExportController extends StateNotifier<ExportUiState> {
         used.add(name);
         final path = p.join(_e.workDir, '$stem-captions-${n++}.${format.name}');
         try {
-          await _e.fs.writeBytesSynced(path, SubtitleCodec.serialize(cues, codecFormat));
+          await _e.fs.writeBytesSynced(path, SubtitleIo.fileBytesOf(track, codecFormat, settings.subtitleFileOptions));
           out.add(ExportSideFile(name: name, path: path, format: format));
         } on Object catch (e) {
           debugPrint('[Export] Could not write a caption file: ${e.runtimeType}');

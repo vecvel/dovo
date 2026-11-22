@@ -77,7 +77,7 @@ class _LanguagePickerState extends State<LanguagePicker> {
         subtitle: l.nativeName == l.englishName ? null : l.nativeName,
         selected: _isSelected(l),
         dense: true,
-        trailing: _isSelected(l) ? const Icon(DanaviewIcons.check, size: 18, color: DanaviewColors.primaryLight) : null,
+        trailing: _isSelected(l) ? const DanaviewIcon(DanaviewIcons.check, size: 18, color: DanaviewColors.primaryLight) : null,
         onTap: () => widget.onSelected(FixedLanguage(l.whisperCode)),
       );
 
@@ -140,7 +140,7 @@ class _LanguagePickerState extends State<LanguagePicker> {
               subtitle: CaptionsStrings.detectHint,
               subtitleMaxLines: 2,
               dense: true,
-              leading: const Icon(DanaviewIcons.listen, size: 18, color: DanaviewColors.textSecondary),
+              leading: const DanaviewIcon(DanaviewIcons.listen, size: 18, color: DanaviewColors.textSecondary),
               selected: widget.selected is AutoLanguage,
               onTap: () => widget.onSelected(const AutoLanguage()),
             ),

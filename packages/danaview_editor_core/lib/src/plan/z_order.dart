@@ -1,4 +1,5 @@
 // OWNER: CORE-30
+// EXTENDED: AIS-14 (karaoke highlight sprites `#k` at sub +1, AI_STUDIO_PLAN D-68)
 //
 // Z order and compositing bands of the RenderPlan (ARCH §11.4, D-05, D-09):
 //
@@ -7,8 +8,8 @@
 // * bands bottom → top: video 0 (the main lane is the lowest), overlay 1, text 2, subtitle 3;
 // * `laneIndexInBand` counts the lanes of the same kind in canonical track order, hidden lanes
 //   included, so hiding or showing a lane never moves the others (stable ids and z for diffs);
-// * `sub` is 0 for clip layers, +5 for transition helper solids (`#tx`) and −5 for blurred
-//   backdrops (`#bd`).
+// * `sub` is 0 for clip layers, +5 for transition helper solids (`#tx`), −5 for blurred
+//   backdrops (`#bd`) and +1 for karaoke highlight sprites (`#k`, drawn over their cue's `#c`).
 //
 // Examples: the main lane is 10 and its backdrop 5; the first overlay lane 10010; the first text
 // lane 20010; the first subtitle track 30010. Engines treat `z` as an opaque sort key; within one
@@ -35,6 +36,9 @@ abstract final class PlanZ {
 
   /// `sub` of blurred backdrops (`#bd`).
   static const int backdropSub = -5;
+
+  /// `sub` of karaoke highlight sprites (`<cueId>#k`, AIS-14, D-68): one above the lane's cues.
+  static const int karaokeSub = 1;
 
   /// Lanes a band can hold before its z values would reach the next band.
   static const int maxLanesPerBand = bandStride ~/ laneStride - 1;
@@ -76,6 +80,9 @@ abstract final class PlanZ {
   /// The z of the transition helper solids of a lane whose clip layers sit at [laneZ].
   static int transitionHelper(int laneZ) => laneZ + transitionHelperSub;
 
+  /// The z of the karaoke highlight sprites of a subtitle lane whose cue layers sit at [laneZ].
+  static int karaoke(int laneZ) => laneZ + karaokeSub;
+
   /// The band a plan `z` belongs to (0 video … 3 subtitle).
   static int bandOf(int z) => z ~/ bandStride;
 }
@@ -109,6 +116,9 @@ final class PlanLane {
 
   /// z of this lane's `#tx` transition helper solids.
   int get transitionHelperZ => PlanZ.transitionHelper(z);
+
+  /// z of this lane's `#k` karaoke highlight sprites (subtitle lanes).
+  int get karaokeZ => PlanZ.karaoke(z);
 
   @override
   bool operator ==(Object other) =>

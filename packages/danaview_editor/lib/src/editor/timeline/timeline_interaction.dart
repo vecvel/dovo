@@ -1,4 +1,5 @@
 // OWNER: UX-13
+// EXTENDED: AIS-19 (cue trim drags pass their lane to the snapping for word boundaries)
 //
 // TimelineInteractionController (ux.md §8.7, §8.9, ARCH §17.4): the interaction slot of the
 // timeline (UX-12's `TimelineInteractionSlot`). It takes every drag except scrubbing:
@@ -286,8 +287,8 @@ class TimelineInteractionController extends ChangeNotifier implements TimelineDr
     final snapshot = _snapshot;
     final playhead = _playhead?.value;
     final threshold = TimelineSnapping.thresholdFor(touch: start.deviceKind == PointerDeviceKind.touch || _metrics.touch);
-    TimelineSnapping snapping({Set<ItemId> dragged = const {}, bool markers = true}) => TimelineSnapping.forDrag(project,
-        dragged: dragged, playhead: playhead, markers: markers, thresholdPx: threshold, onEngage: _onSnapEngage);
+    TimelineSnapping snapping({Set<ItemId> dragged = const {}, bool markers = true, TrackId? wordsOf}) => TimelineSnapping.forDrag(project,
+        dragged: dragged, playhead: playhead, markers: markers, wordsOf: wordsOf, thresholdPx: threshold, onEngage: _onSnapEngage);
 
     final String label;
     switch ((start.kind, start.hit)) {
@@ -325,7 +326,8 @@ class TimelineInteractionController extends ChangeNotifier implements TimelineDr
         _cue = model.source is SubtitleCue;
         _ids = {item};
         _lifted = SelectionRules.expand(project, {item});
-        _snap = snapping(dragged: {item});
+        // EXTENDED: AIS-19 — a cue edge also snaps to the word boundaries of its lane.
+        _snap = snapping(dragged: {item}, wordsOf: _cue ? project.index.locate(item)?.track.id : null);
         label = _cue ? EditStrings.retimeCaption : EditStrings.trimClip;
       case (TimelineDragKind.fade, HitFadeHandle(:final item, :final edge)):
         final model = snapshot.item(item);

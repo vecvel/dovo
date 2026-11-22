@@ -398,7 +398,7 @@ class _ConfigureView extends StatelessWidget {
           subtitle:
               language == null ? CaptionsStrings.detectHint : (language.nativeName == language.englishName ? null : language.nativeName),
           subtitleMaxLines: 2,
-          leading: const Icon(DanaviewIcons.translate, size: 20, color: DanaviewColors.textSecondary),
+          leading: const DanaviewIcon(DanaviewIcons.translate, size: 20, color: DanaviewColors.textSecondary),
           showChevron: true,
           onTap: onPickLanguage,
         ),
@@ -459,7 +459,7 @@ class _ConfigureView extends StatelessWidget {
           title: CaptionsStrings.advanced,
           dense: true,
           toggled: advanced,
-          trailing: Icon(advanced ? DanaviewIcons.chevronUp : DanaviewIcons.chevronDown, size: 20, color: DanaviewColors.textSecondary),
+          trailing: DanaviewIcon(advanced ? DanaviewIcons.chevronUp : DanaviewIcons.chevronDown, size: 20, color: DanaviewColors.textSecondary),
           onTap: onToggleAdvanced,
         ),
         if (advanced) _Advanced(state: state, controller: controller),
@@ -467,7 +467,7 @@ class _ConfigureView extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(DanaviewIcons.lock, size: 16, color: DanaviewColors.textSecondary),
+            const DanaviewIcon(DanaviewIcons.lock, size: 16, color: DanaviewColors.textSecondary),
             const SizedBox(width: DanaviewSpacing.sm),
             Expanded(child: Text(CaptionsStrings.onDeviceNote, key: const ValueKey('captions-note'), style: CaptionsText.caption)),
           ],

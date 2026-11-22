@@ -12,6 +12,9 @@
 // the signatures into "<name> (signed).pdf" as a new file (Replace for Danaview folder files); a
 // prompt before unplaced signatures are left. A scope's `startWith: sign` opens it at once.)
 // EXTENDED: edit-hub (a scope's `startWith: annotate` opens annotate mode at once.)
+// EXTENDED: S4-FIX (FIX-S4Q-1: the top bar's actions move into View options, last first, when the
+// bar's width can't fit them next to a readable name; View options always stays in the bar. The
+// annotate and sign modes' bars leave out the host's file actions.)
 //
 // The PDF viewer screen (HOM plan §8.4, V2-120; ARCH §10.1 "PDF open ≤ 500 ms"): opens the file
 // read-only through danaview_pdf (rule 27), asks for the password of an encrypted file in a kit
@@ -24,6 +27,7 @@
 // query, a password or document text (rule 30).
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:danaview_library/danaview_library.dart';
 import 'package:danaview_pdf/danaview_pdf.dart';
@@ -67,9 +71,46 @@ enum _Panel { none, search, pages, outline }
 /// Windows at least this wide dock panels on the right.
 const double _dockWidth = 720;
 
-/// Narrower windows show "Sign…" in the viewer's menu instead of the top bar (HOM-30), so the bar's
-/// buttons keep their 44 pt.
-const double _signInBarWidth = 360;
+/// The name in the top bar keeps at least this width; actions that don't fit beside it move into
+/// View options (FIX-S4Q-1).
+const double _minTitleWidth = 64;
+
+/// The width of every top-bar button.
+const double _barButtonWidth = 44;
+
+/// One action of the viewer's top bar: a 44 pt button while the bar has room, otherwise an item of
+/// View options (FIX-S4Q-1).
+final class _BarAction {
+  const _BarAction({this.key, required this.icon, required this.label, String? menuLabel, required this.onPressed, this.selected = false})
+      : menuLabel = menuLabel ?? label;
+
+  final Key? key;
+  final IconData icon;
+
+  /// The button's label and tooltip.
+  final String label;
+
+  /// The menu item's label.
+  final String menuLabel;
+
+  /// Null disables it.
+  final VoidCallback? onPressed;
+
+  /// The panel it toggles is open.
+  final bool selected;
+
+  Widget button() => DanaviewIconButton(
+        key: key,
+        icon: icon,
+        size: _barButtonWidth,
+        selected: selected,
+        semanticLabel: label,
+        tooltip: label,
+        onPressed: onPressed,
+      );
+
+  DanaviewMenuItem menuItem() => DanaviewMenuItem(label: menuLabel, icon: icon, selected: selected, enabled: onPressed != null, onTap: onPressed);
+}
 
 /// The PDF viewer of [file].
 class PdfViewer extends StatefulWidget {
@@ -807,22 +848,64 @@ class _PdfViewerState extends State<PdfViewer> {
     return 'Page ${state.pageIndex + 1} of ${formatCount(doc.pageCount)}';
   }
 
-  bool _signInMenu(BuildContext context) => MediaQuery.sizeOf(context).width < _signInBarWidth;
+  /// How many of the viewer's own actions fit in a top bar [width] wide, beside the back button,
+  /// a name at least [_minTitleWidth] wide, View options and the host's actions (FIX-S4Q-1).
+  int _barSlots(BuildContext context, double width) {
+    if (!width.isFinite) return 1 << 20;
+    final insets = MediaQuery.paddingOf(context);
+    final hosts = DocumentHostActions.of(context).length;
+    final fixed = insets.left +
+        insets.right +
+        DanaviewSpacing.xs * 2 + // the bar's padding
+        (widget.onClose != null ? _barButtonWidth : DanaviewSpacing.sm) +
+        DanaviewSpacing.xs * 2 + // around the name
+        _minTitleWidth +
+        (hosts + 1) * _barButtonWidth; // the host's actions and View options
+    return math.max(0, ((width - fixed) / _barButtonWidth).floor());
+  }
 
-  List<DanaviewMenuEntry> _menu(PdfToolsEnvironment? tools) {
+  /// The top bar's actions in bar order; the last ones move into View options first.
+  List<_BarAction> _barActions(PdfToolsEnvironment? tools, {required bool ready, required bool organise}) {
+    VoidCallback? panel(_Panel p) => ready ? () => _togglePanel(p) : null;
+    return [
+      if (_caps.search) _BarAction(icon: DanaviewIcons.search, label: 'Search in PDF', selected: _panel == _Panel.search, onPressed: panel(_Panel.search)),
+      _BarAction(icon: DanaviewIcons.grid, label: 'Pages', selected: _panel == _Panel.pages, onPressed: panel(_Panel.pages)),
+      if (_caps.outline && (_outline?.isNotEmpty ?? false))
+        _BarAction(icon: DanaviewIcons.contents, label: 'Contents', selected: _panel == _Panel.outline, onPressed: panel(_Panel.outline)),
+      if (organise)
+        _BarAction(
+          key: const ValueKey('pdf-viewer-organise'),
+          icon: DanaviewIcons.organise,
+          label: 'Organise pages',
+          onPressed: ready ? () => unawaited(_organise(tools!)) : null,
+        ),
+      if (_canAnnotate(tools))
+        _BarAction(
+          key: const ValueKey('pdf-viewer-annotate'),
+          icon: DanaviewIcons.annotate,
+          label: 'Annotate',
+          onPressed: ready && _view != null ? () => unawaited(_startAnnotate(tools!)) : null,
+        ),
+      if (_canSign(tools))
+        _BarAction(
+          key: const ValueKey('pdf-viewer-sign'),
+          icon: DanaviewIcons.sign,
+          label: 'Sign',
+          menuLabel: 'Sign…',
+          onPressed: ready && _view != null ? () => unawaited(_startSign(tools!)) : null,
+        ),
+    ];
+  }
+
+  List<DanaviewMenuEntry> _menu(PdfToolsEnvironment? tools, {List<_BarAction> moved = const []}) {
     final doc = _doc;
     final port = widget.fileOut;
     final open = doc != null && !doc.locked && _view != null;
     final mode = _state?.displayMode ?? PdfDisplayMode.continuous;
     final canMerge = tools != null && tools.pickMergeInputs != null && _caps.tools.contains(PdfTool.merge);
     return [
-      if (_canSign(tools) && _signInMenu(context)) ...[
-        DanaviewMenuItem(
-          label: 'Sign…',
-          icon: DanaviewIcons.sign,
-          enabled: open,
-          onTap: () => unawaited(_startSign(tools!)),
-        ),
+      if (moved.isNotEmpty) ...[
+        for (final a in moved) a.menuItem(),
         const DanaviewMenuDivider(),
       ],
       if (canMerge) ...[
@@ -871,15 +954,6 @@ class _PdfViewerState extends State<PdfViewer> {
     ];
   }
 
-  Widget _barButton(_Panel panel, IconData icon, String label, {bool enabled = true}) => DanaviewIconButton(
-        icon: icon,
-        size: 44,
-        selected: _panel == panel,
-        semanticLabel: label,
-        tooltip: label,
-        onPressed: enabled ? () => _togglePanel(panel) : null,
-      );
-
   @override
   Widget build(BuildContext context) {
     final doc = _doc;
@@ -889,10 +963,13 @@ class _PdfViewerState extends State<PdfViewer> {
     final annotate = _annotateModel;
     final sign = _signModel;
     final Widget topBar;
+    // The annotate and sign modes' bars (Back, Undo, Redo, Save) leave out the host's file actions:
+    // they act on the file as saved, not on the unsaved marks, and at 280 pt the bar has no room
+    // for them next to Save (FIX-S4Q-1).
     if (annotate != null && tools != null) {
-      topBar = _annotateTopBar(tools, annotate);
+      topBar = DocumentHostActions(actions: const [], child: _annotateTopBar(tools, annotate));
     } else if (sign != null && tools != null) {
-      topBar = _signTopBar(tools, sign);
+      topBar = DocumentHostActions(actions: const [], child: _signTopBar(tools, sign));
     } else {
       topBar = _viewerTopBar(tools, ready: ready, organise: organise);
     }
@@ -913,44 +990,23 @@ class _PdfViewerState extends State<PdfViewer> {
     );
   }
 
-  Widget _viewerTopBar(PdfToolsEnvironment? tools, {required bool ready, required bool organise}) => DocumentTopBar(
-        title: widget.file.displayName,
-        subtitle: _subtitle(),
-        onClose: widget.onClose == null ? null : () => unawaited(_close()),
-        actions: [
-          if (_caps.search) _barButton(_Panel.search, DanaviewIcons.search, 'Search in PDF', enabled: ready),
-          _barButton(_Panel.pages, DanaviewIcons.grid, 'Pages', enabled: ready),
-          if (_caps.outline && (_outline?.isNotEmpty ?? false)) _barButton(_Panel.outline, DanaviewIcons.contents, 'Contents', enabled: ready),
-          if (organise)
-            DanaviewIconButton(
-              key: const ValueKey('pdf-viewer-organise'),
-              icon: DanaviewIcons.organise,
-              size: 44,
-              semanticLabel: 'Organise pages',
-              tooltip: 'Organise pages',
-              onPressed: ready ? () => unawaited(_organise(tools!)) : null,
-            ),
-          if (_canAnnotate(tools))
-            DanaviewIconButton(
-              key: const ValueKey('pdf-viewer-annotate'),
-              icon: DanaviewIcons.annotate,
-              size: 44,
-              semanticLabel: 'Annotate',
-              tooltip: 'Annotate',
-              onPressed: ready && _view != null ? () => unawaited(_startAnnotate(tools!)) : null,
-            ),
-          if (_canSign(tools) && !_signInMenu(context))
-            DanaviewIconButton(
-              key: const ValueKey('pdf-viewer-sign'),
-              icon: DanaviewIcons.sign,
-              size: 44,
-              semanticLabel: 'Sign',
-              tooltip: 'Sign',
-              onPressed: ready && _view != null ? () => unawaited(_startSign(tools!)) : null,
-            ),
-          ViewerOptionsButton(key: _menuKey, entries: _menu(tools)),
-        ],
-      );
+  Widget _viewerTopBar(PdfToolsEnvironment? tools, {required bool ready, required bool organise}) {
+    final actions = _barActions(tools, ready: ready, organise: organise);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final fit = math.min(actions.length, _barSlots(context, constraints.maxWidth));
+        return DocumentTopBar(
+          title: widget.file.displayName,
+          subtitle: _subtitle(),
+          onClose: widget.onClose == null ? null : () => unawaited(_close()),
+          actions: [
+            for (final a in actions.take(fit)) a.button(),
+            ViewerOptionsButton(key: _menuKey, entries: _menu(tools, moved: actions.sublist(fit))),
+          ],
+        );
+      },
+    );
+  }
 
   Widget _body(BuildContext context, PdfDocumentInfo? doc) {
     if (_failed) {

@@ -45,7 +45,7 @@ void main() {
         'unknownEnum subtitle.pos: "middle"',
         'unknownEnum subtitle.style.align: "start"',
         'unknownEnum provenance.segmentation.preset: "karaoke"',
-        'unknownEnum cue.origin: "translated"',
+        'unknownEnum cue.origin: "dubbed"',
         'unknownEnum track.role: "ambience"',
         'unknownEnum asset.loc.app: "shared"',
         'unknownEnum asset.own: "cloud"',
@@ -112,7 +112,7 @@ void main() {
 
     test('re-encoding drops what this build does not know (why D-12 opens newer schemas read-only) and is schema-valid', () {
       final schema = JsonSchema.create(
-        jsonDecode(File('schema/project.v1.schema.json').readAsStringSync()) as Object,
+        jsonDecode(File('schema/project.v2.schema.json').readAsStringSync()) as Object,
         schemaVersion: SchemaVersion.draft2020_12,
       );
       final body = codec.encode(p);

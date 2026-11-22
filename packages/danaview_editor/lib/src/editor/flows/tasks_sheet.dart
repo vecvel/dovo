@@ -133,7 +133,7 @@ class TaskRow extends StatelessWidget {
                 children: [
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
-                    child: Icon(
+                    child: DanaviewIcon(
                       failed ? DanaviewIcons.error : taskIcon(task.kind),
                       size: 20,
                       color: failed ? DanaviewColors.error : DanaviewColors.textSecondary,

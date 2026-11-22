@@ -486,7 +486,7 @@ class _Notice extends StatelessWidget {
           children: [
             const Padding(
               padding: EdgeInsets.only(top: 1),
-              child: Icon(DanaviewIcons.error, size: 16, color: DanaviewColors.errorLight),
+              child: DanaviewIcon(DanaviewIcons.error, size: 16, color: DanaviewColors.errorLight),
             ),
             const SizedBox(width: DanaviewSpacing.sm),
             Expanded(child: Text(text, style: DanaviewTextStyles.caption.copyWith(color: DanaviewColors.errorLight, height: 1.35))),

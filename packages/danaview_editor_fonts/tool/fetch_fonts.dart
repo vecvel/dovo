@@ -1,11 +1,25 @@
 // OWNER: UX-30
+// EXTENDED: AIS-22 (the Noto script families of D-60 in noto/<dir>/, FONTS.md, and the generated
+// scripts and weights tables of FontCatalog v2; AI_STUDIO_PLAN AIS-22)
 //
-// Fetches the curated content fonts (ARCH §17.8, D-30) into fonts/<dir>/ and regenerates the
-// GENERATED font section of pubspec.yaml and lib/src/bundled_fonts.g.dart from the files present.
+// Fetches the curated content fonts (ARCH §17.8, D-30) into fonts/<dir>/ and the Noto script
+// families (D-60) into noto/<dir>/, and regenerates the GENERATED font section of pubspec.yaml and
+// lib/src/bundled_fonts.g.dart from the files present.
 //
-//   dart run tool/fetch_fonts.dart                 # download missing families, then regenerate
-//   dart run tool/fetch_fonts.dart --ref=<commit>  # pin another google/fonts commit
-//   dart run tool/fetch_fonts.dart --offline       # only regenerate from what is in fonts/
+//   dart run tool/fetch_fonts.dart                      # download missing families, then regenerate
+//   dart run tool/fetch_fonts.dart --ref=<commit>       # pin another google/fonts commit
+//   dart run tool/fetch_fonts.dart --noto-ref=<commit>  # pin another notofonts.github.io commit
+//   dart run tool/fetch_fonts.dart --offline            # only regenerate from what is in fonts/, noto/
+//
+// Noto (AIS-22, D-60, owner decision Q-A7 option a): the static unhinted Regular and Bold TTF of each
+// family listed in [notoManifest], from the official Noto project repository
+// github.com/notofonts/notofonts.github.io at the pinned commit [_notoRef]
+// (`fonts/<Family>/unhinted/ttf/`), plus the project's OFL-1.1 text (`fonts/LICENSE`) as each
+// family's OFL.txt. Unhinted files: Flutter's renderers do not use TrueType hinting on iOS or
+// Android, and the unhinted files are the smaller ones. Their provenance (upstream path, commit,
+// font version, byte size and SHA-256 of every file) is written to FONTS.md between its GENERATED
+// markers; fonts/SOURCES.json stays the record of the curated set. CJK is not bundled (system
+// fonts, D-60 option a).
 //
 // Downloading third-party files needs the owner's approval (given 2026-10-15, FIX-FONTS-BUNDLE).
 // Sources are the google/fonts repository at a pinned commit ([_ref]; OFL-1.1, each family's
@@ -29,6 +43,8 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
+import 'font_tables.dart';
+
 /// The google/fonts commit the files are fetched from (main on 2026-10-14).
 const String _ref = '67bc647ce1910e92f461bcc82aae30f21d21a9cc';
 
@@ -47,6 +63,36 @@ const Map<String, (String, List<String>)> _manifest = {
   'pacifico': ('Pacifico', ['Pacifico-Regular.ttf']),
   'jetbrainsmono': ('JetBrains Mono', ['JetBrainsMono[wght].ttf', 'JetBrainsMono-Italic[wght].ttf']),
 };
+
+/// The notofonts.github.io commit the Noto files are fetched from (main on 2026-11-22).
+const String _notoRef = 'c6f674cf56243b4c0b650134a9020e047eab702e';
+
+String _notoBase(String ref) => 'https://raw.githubusercontent.com/notofonts/notofonts.github.io/$ref/fonts';
+
+/// The Noto families of D-60: dir (below noto/) -> (family, stable id). Upstream names are the
+/// family without spaces (`Noto Sans Arabic` -> `NotoSansArabic-Regular.ttf`). Drop order when the
+/// size budget is exceeded: Naskh, then Sinhala (D-60).
+const Map<String, (String, String)> notoManifest = {
+  'notosansarabic': ('Noto Sans Arabic', 'noto-sans-arabic'),
+  'notonaskharabic': ('Noto Naskh Arabic', 'noto-naskh-arabic'),
+  'notosanshebrew': ('Noto Sans Hebrew', 'noto-sans-hebrew'),
+  'notosansdevanagari': ('Noto Sans Devanagari', 'noto-sans-devanagari'),
+  'notosansbengali': ('Noto Sans Bengali', 'noto-sans-bengali'),
+  'notosansgurmukhi': ('Noto Sans Gurmukhi', 'noto-sans-gurmukhi'),
+  'notosansgujarati': ('Noto Sans Gujarati', 'noto-sans-gujarati'),
+  'notosanstamil': ('Noto Sans Tamil', 'noto-sans-tamil'),
+  'notosanstelugu': ('Noto Sans Telugu', 'noto-sans-telugu'),
+  'notosanskannada': ('Noto Sans Kannada', 'noto-sans-kannada'),
+  'notosansmalayalam': ('Noto Sans Malayalam', 'noto-sans-malayalam'),
+  'notosanssinhala': ('Noto Sans Sinhala', 'noto-sans-sinhala'),
+  'notosansthai': ('Noto Sans Thai', 'noto-sans-thai'),
+};
+
+/// The upstream file names of a Noto family (Regular and Bold).
+List<String> notoFiles(String family) {
+  final base = family.replaceAll(' ', '');
+  return ['$base-Regular.ttf', '$base-Bold.ttf'];
+}
 
 /// dir -> stable content-font id (lib/src/content_fonts.dart).
 const Map<String, String> _ids = {
@@ -67,12 +113,96 @@ Future<void> main(List<String> args) async {
   final offline = args.contains('--offline');
   final refArg = args.where((a) => a.startsWith('--ref=')).map((a) => a.substring(6)).firstOrNull;
   final ref = refArg ?? _ref;
-  if (!offline) await _fetch(root, ref);
+  final notoRef = args.where((a) => a.startsWith('--noto-ref=')).map((a) => a.substring(11)).firstOrNull ?? _notoRef;
+  if (!offline) {
+    await _fetch(root, ref);
+    await _fetchNoto(root, notoRef);
+  }
   final section = generate(root);
   _writePubspec(root, section.pubspec);
   File('${root.path}/lib/src/bundled_fonts.g.dart').writeAsStringSync(section.bundled);
   _writeSources(root, offline ? null : ref);
+  _writeNotoRecord(root, offline ? null : notoRef);
   stdout.writeln('Bundled: ${section.ids.join(', ')}');
+}
+
+/// Downloads the Noto families of [notoManifest] that are not in noto/ yet (AIS-22, D-60).
+Future<void> _fetchNoto(Directory root, String ref) async {
+  final client = HttpClient();
+  try {
+    for (final MapEntry(key: dir, value: (family, _)) in notoManifest.entries) {
+      final out = Directory('${root.path}/noto/$dir')..createSync(recursive: true);
+      final base = family.replaceAll(' ', '');
+      final wanted = {
+        for (final f in notoFiles(family)) f: Uri.parse('${_notoBase(ref)}/$base/unhinted/ttf/$f'),
+        'OFL.txt': Uri.parse('${_notoBase(ref)}/LICENSE'),
+      };
+      for (final MapEntry(key: name, value: url) in wanted.entries) {
+        final target = File('${out.path}/$name');
+        if (target.existsSync()) continue;
+        final response = await (await client.getUrl(url)).close();
+        if (response.statusCode != 200) throw HttpException('HTTP ${response.statusCode} for $url', uri: url);
+        var bytes = await response.fold<List<int>>(<int>[], (a, b) => a..addAll(b));
+        if (name.endsWith('.txt')) bytes = normalizeLineEndings(bytes);
+        target.writeAsBytesSync(bytes);
+        stdout.writeln('fetched noto/$dir/$name (${bytes.length} bytes)');
+      }
+    }
+  } finally {
+    client.close();
+  }
+}
+
+/// The upstream path (below the notofonts.github.io repository root) of a file in noto/[dir].
+String notoUpstreamPath(String dir, String name) {
+  if (name == 'OFL.txt') return 'fonts/LICENSE';
+  final base = notoManifest[dir]!.$1.replaceAll(' ', '');
+  return 'fonts/$base/unhinted/ttf/$name';
+}
+
+const String _notoBegin = '<!-- BEGIN GENERATED (tool/fetch_fonts.dart) -->';
+const String _notoEnd = '<!-- END GENERATED -->';
+
+/// Rewrites the GENERATED part of FONTS.md: one row per file below noto/ (provenance of the Noto
+/// set). The commit of an earlier run is kept on an offline run ([ref] null).
+void _writeNotoRecord(Directory root, String? ref) {
+  final file = File('${root.path}/FONTS.md');
+  final text = file.existsSync() ? file.readAsStringSync() : '$_notoBegin\n$_notoEnd\n';
+  final a = text.indexOf(_notoBegin), b = text.indexOf(_notoEnd);
+  if (a < 0 || b < a) throw StateError('FONTS.md has no GENERATED markers');
+  final previousRef = RegExp(r'Upstream commit: `([0-9a-f]{40})`').firstMatch(text.substring(a, b))?.group(1);
+  final commit = ref ?? previousRef ?? _notoRef;
+  final rows = <String>[];
+  var total = 0;
+  for (final dir in notoManifest.keys) {
+    final d = Directory('${root.path}/noto/$dir');
+    if (!d.existsSync()) continue;
+    final names = d.listSync().whereType<File>().map((f) => f.uri.pathSegments.last).toList()..sort();
+    for (final name in names) {
+      final bytes = File('${d.path}/$name').readAsBytesSync();
+      total += bytes.length;
+      final version = name.endsWith('.ttf') ? fontVersionOf(bytes) ?? '' : '';
+      rows.add(
+          '| `noto/$dir/$name` | `${notoUpstreamPath(dir, name)}` | $version | ${bytes.length} | `${sha256.convert(bytes)}` |');
+    }
+  }
+  final generated = StringBuffer()
+    ..writeln(_notoBegin)
+    ..writeln()
+    ..writeln('Upstream: https://github.com/notofonts/notofonts.github.io (the Noto project, OFL-1.1)  ')
+    ..writeln('Upstream commit: `$commit`  ')
+    ..writeln('Files: ${rows.length}, $total bytes (uncompressed)')
+    ..writeln()
+    ..writeln('| File | Upstream path | Font version | Bytes | SHA-256 |')
+    ..writeln('|---|---|---|---|---|');
+  for (final r in rows) {
+    generated.writeln(r);
+  }
+  generated
+    ..writeln()
+    ..write(_notoEnd);
+  file.writeAsStringSync('${text.substring(0, a)}$generated${text.substring(b + _notoEnd.length)}');
+  stdout.writeln('FONTS.md: ${rows.length} files, $total bytes');
 }
 
 Future<void> _fetch(Directory root, String ref) async {
@@ -118,13 +248,20 @@ List<int> normalizeLineEndings(List<int> bytes) {
   return out;
 }
 
-/// The generated pubspec section and bundled-id file for the files present under [root]/fonts.
+/// The generated pubspec section and bundled-id file for the files present under [root]/fonts and
+/// [root]/noto.
 ({String pubspec, String bundled, List<String> ids}) generate(Directory root) {
   final assets = <String>[];
   final fonts = StringBuffer();
   final ids = <String>[];
-  for (final MapEntry(key: dir, value: (family, _)) in _manifest.entries) {
-    final d = Directory('${root.path}/fonts/$dir');
+  final scripts = <String, List<String>>{};
+  final weights = <String, List<int>>{};
+  final sources = [
+    for (final MapEntry(key: dir, value: (family, _)) in _manifest.entries) ('fonts', dir, family, _ids[dir]!),
+    for (final MapEntry(key: dir, value: (family, id)) in notoManifest.entries) ('noto', dir, family, id),
+  ];
+  for (final (folder, dir, family, id) in sources) {
+    final d = Directory('${root.path}/$folder/$dir');
     if (!d.existsSync()) continue;
     final names = d.listSync().whereType<File>().map((f) => f.uri.pathSegments.last).toList()..sort();
     final styles = <(int, bool, String)>[];
@@ -138,19 +275,39 @@ List<int> normalizeLineEndings(List<int> bytes) {
     styles.sort((a, b) => a.$2 != b.$2 ? (a.$2 ? 1 : -1) : a.$1.compareTo(b.$1));
     final entries = [
       for (final (weight, italic, name) in styles)
-        '        - asset: fonts/$dir/$name\n          weight: $weight${italic ? '\n          style: italic' : ''}',
+        '        - asset: $folder/$dir/$name\n          weight: $weight${italic ? '\n          style: italic' : ''}',
     ];
     if (entries.isEmpty || !names.contains('OFL.txt')) continue;
-    ids.add(_ids[dir]!);
-    assets.add('    - fonts/$dir/OFL.txt');
+    ids.add(id);
+    assets.add('    - $folder/$dir/OFL.txt');
     fonts.writeln('    - family: $family\n      fonts:\n${entries.join('\n')}');
+    // Scripts of the upright regular face (the first upright file), weights of the upright faces.
+    final upright = styles.where((s) => !s.$2).toList();
+    final first = (upright.isEmpty ? styles : upright).first.$3;
+    scripts[id] = scriptsOf(File('${d.path}/$first').readAsBytesSync());
+    weights[id] = {for (final s in upright) s.$1}.toList()..sort();
   }
   final pubspec = '  assets:\n${assets.join('\n')}\n  fonts:\n${fonts.toString().trimRight()}';
-  final bundled = '// OWNER: UX-30\n'
-      '// GENERATED by tool/fetch_fonts.dart from the files in fonts/. Do not edit by hand.\n\n'
-      '/// Ids of the content-font families whose files are in this bundle.\n'
-      'const Set<String> bundledContentFontIds = {${ids.map((i) => "'$i'").join(', ')}};\n';
-  return (pubspec: pubspec, bundled: bundled, ids: ids);
+  String list(Iterable<Object> xs) => '[${xs.map((x) => x is String ? "'$x'" : '$x').join(', ')}]';
+  final bundled = StringBuffer()
+    ..write('// OWNER: UX-30\n'
+        '// EXTENDED: AIS-22 (Noto ids, scripts and weights tables)\n'
+        '// GENERATED by tool/fetch_fonts.dart from the files in fonts/ and noto/. Do not edit by hand.\n\n'
+        '/// Ids of the content-font families whose files are in this bundle.\n'
+        'const Set<String> bundledContentFontIds = {${ids.map((i) => "'$i'").join(', ')}};\n\n'
+        '/// Scripts (`FontScript` names of danaview_editor_core) each bundled family supports, read from\n'
+        '/// the `cmap` of its upright regular file (tool/font_tables.dart).\n'
+        'const Map<String, List<String>> bundledFontScripts = {\n');
+  for (final id in ids) {
+    bundled.write("  '$id': ${list(scripts[id]!)},\n");
+  }
+  bundled.write('};\n\n/// Upright weights each bundled family declares (italic faces follow the same weights).\n'
+      'const Map<String, List<int>> bundledFontWeights = {\n');
+  for (final id in ids) {
+    bundled.write("  '$id': ${list(weights[id]!)},\n");
+  }
+  bundled.write('};\n');
+  return (pubspec: pubspec, bundled: bundled.toString(), ids: ids);
 }
 
 /// The bundle's name of a google/fonts file: the axis tag of a variable font becomes `-VF`

@@ -1,4 +1,5 @@
 // OWNER: CORE-23
+// EXTENDED: AIS-04 (the first production step, s1 → s2; AI_STUDIO_PLAN D-53)
 //
 // Schema classification and the migration framework (ARCH §8.5, D-12).
 //
@@ -18,9 +19,10 @@
 //   caller's map is never touched. A step must be idempotent (running it on a body that already
 //   has the target shape returns an equal body) and must keep keys it does not know (the later
 //   steps and the decoder decide what to do with them).
-// - v1 ships the framework with an empty production chain (schema 1 is the first shipped schema)
-//   plus the test-only [testMigrationS0ToS1] that exercises every part of it (see
-//   `test/codec_migrations/`).
+// - v1.1 shipped the framework with an empty production chain (schema 1 is the first shipped
+//   schema) plus the test-only [testMigrationS0ToS1] that exercises every part of it (see
+//   `test/codec_migrations/`). 1.2.0 adds the first production step, `s1 → s2` (cue markup →
+//   spans, `s1_to_s2.dart`); schema 2 is the only 1.2.0 schema (ARCH v1.2 V2-03).
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -28,6 +30,7 @@ import 'dart:typed_data';
 import 'package:meta/meta.dart';
 
 import '../schema_version.dart';
+import 's1_to_s2.dart';
 
 part 's0_to_s1.dart';
 
@@ -168,9 +171,9 @@ final class Migrations {
       : chain = List.unmodifiable(_validated(chain, target)),
         supportedMinReader = supportedMinReader ?? target;
 
-  /// The migrations this build ships: schema 1 is the first shipped schema, so the chain is empty
-  /// and every `schema < 1` document is [SchemaCompatibility.unsupportedOld].
-  static final Migrations standard = Migrations(const []);
+  /// The migrations this build ships: `s1 → s2` ([migrationS1ToS2]). Schema 1 is the first shipped
+  /// schema, so every `schema < 1` document is [SchemaCompatibility.unsupportedOld].
+  static final Migrations standard = Migrations(const [migrationS1ToS2]);
 
   /// The steps, ordered by `from`.
   final List<MigrationStep> chain;

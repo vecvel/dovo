@@ -125,7 +125,7 @@ class CaptionsProgressPanel extends StatelessWidget {
         Row(
           key: const ValueKey('captions-paused'),
           children: [
-            const Icon(DanaviewIcons.pause, size: 16, color: DanaviewColors.warning),
+            const DanaviewIcon(DanaviewIcons.pause, size: 16, color: DanaviewColors.warning),
             const SizedBox(width: DanaviewSpacing.xs),
             Expanded(
               child: Text(

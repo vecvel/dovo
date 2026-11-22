@@ -1,4 +1,6 @@
 // OWNER: UX-19
+// EXTENDED: AIS-16 (ghost project: the review panel's preview of a suggestion; AI_STUDIO_PLAN U8)
+// EXTENDED: AIS-22 (the engine carries FontCatalog v2's bundled Noto fallback chain, D-56/D-60)
 //
 // TextOverlayLayer (D-05, ARCH §13.1): the text items and subtitle cues of the open project painted
 // above the preview texture, letterboxed with the preview's `CanvasGeometry`. The editor preview
@@ -13,6 +15,11 @@
 //   sprites use (UX-39's `ExportEnvironment`), so a chosen font shows identically in both (FIX-FONTS).
 // * The layer is user content: it is wrapped in `EditorContentTextRegion` (the owner UI rules allow
 //   content fonts there) and ignores pointers (the manipulation overlay above it handles them).
+// * Ghost project (AIS-16): while the review panel previews a suggestion it puts the suggested
+//   project in [previewGhostProjectProvider] (or a host passes [TextOverlayLayer.ghostProject]);
+//   the overlay then paints that project instead of the shown one. It is overlay-only: nothing
+//   reads it into EditorState, history or PlanSync, so the video frame and the export never see
+//   it. Clearing it (null) shows the real project again.
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -33,22 +40,32 @@ export 'text_overlay_painter.dart' show TextOverlayEntry, TextOverlayPainter, Te
 ///
 /// See D-05, ARCH §13.1.
 final previewTextEngineProvider = Provider<TextLayoutEngine>((ref) {
-  final engine = TextLayoutEngine(fontResolver: ref.watch(fontCatalogProvider).resolve);
+  final engine = ref.watch(fontCatalogProvider).textLayoutEngine(); // AIS-22: resolver + fallbackChain()
   ref.onDispose(engine.trim);
   return engine;
 }, name: 'previewTextEngineProvider');
+
+/// The review panel's ghost preview of a suggestion for a project (AIS-16, AI_STUDIO_PLAN U8): when
+/// set, the text overlay paints this project instead of the shown one. Overlay-only: it never
+/// reaches EditorState, history or PlanSync. Set it back to null to end the preview.
+final previewGhostProjectProvider =
+    StateProvider.autoDispose.family<EditProject?, ProjectId>((ref, id) => null, name: 'previewGhostProjectProvider');
 
 /// Text items and subtitle cues over the preview (D-05).
 class TextOverlayLayer extends ConsumerStatefulWidget {
   /// Creates the layer for the project of the nearest `EditorScope` (or [projectId]) mapped through
   /// [geometry].
-  const TextOverlayLayer({super.key, required this.geometry, this.projectId});
+  const TextOverlayLayer({super.key, required this.geometry, this.projectId, this.ghostProject});
 
   /// Letterbox mapping of the preview this layer covers.
   final CanvasGeometry geometry;
 
   /// The project, when the layer is not below an `EditorScope` (fullscreen route).
   final ProjectId? projectId;
+
+  /// A project to paint instead of the shown one (AIS-16 ghost preview); it wins over
+  /// [previewGhostProjectProvider]. Overlay-only.
+  final EditProject? ghostProject;
 
   @override
   ConsumerState<TextOverlayLayer> createState() => _TextOverlayLayerState();
@@ -66,7 +83,8 @@ class _TextOverlayLayerState extends ConsumerState<TextOverlayLayer> {
   @override
   Widget build(BuildContext context) {
     final id = widget.projectId ?? EditorScope.idOf(context);
-    final project = ref.watch(editorControllerProvider(id).select<EditProject?>((s) => s.project));
+    final shown = ref.watch(editorControllerProvider(id).select<EditProject?>((s) => s.project));
+    final project = widget.ghostProject ?? ref.watch(previewGhostProjectProvider(id)) ?? shown;
     final playhead = ref.watch(playheadProvider(id));
     final scene = _sceneFor(ref.watch(previewTextEngineProvider));
     return IgnorePointer(

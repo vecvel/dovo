@@ -288,7 +288,7 @@ class _EmptyHint extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(DanaviewIcons.videos, color: DanaviewColors.textSecondary, size: 28),
+          const DanaviewIcon(DanaviewIcons.videos, color: DanaviewColors.textSecondary, size: 28),
           const SizedBox(height: DanaviewSpacing.sm),
           Text(
             PreviewStrings.empty,
@@ -315,7 +315,7 @@ class _FailedCard extends ConsumerWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(DanaviewIcons.error, color: DanaviewColors.errorLight, size: 28),
+          const DanaviewIcon(DanaviewIcons.error, color: DanaviewColors.errorLight, size: 28),
           const SizedBox(height: DanaviewSpacing.sm),
           Text(PreviewStrings.stopped,
               textAlign: TextAlign.center, style: DanaviewTextStyles.headline.copyWith(fontFamily: DanaviewFonts.family)),
@@ -362,7 +362,7 @@ class _OfflineCard extends ConsumerWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(DanaviewIcons.linkOff, color: DanaviewColors.warning, size: 28),
+              const DanaviewIcon(DanaviewIcons.linkOff, color: DanaviewColors.warning, size: 28),
               const SizedBox(height: DanaviewSpacing.sm),
               Text(PreviewStrings.mediaMissing,
                   textAlign: TextAlign.center, style: DanaviewTextStyles.headline.copyWith(fontFamily: DanaviewFonts.family)),

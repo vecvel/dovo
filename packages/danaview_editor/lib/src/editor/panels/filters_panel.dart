@@ -692,7 +692,7 @@ class _MessageView extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.only(top: DanaviewSpacing.xs + 2),
-              child: Icon(message.error ? DanaviewIcons.error : DanaviewIcons.info, size: 18, color: color),
+              child: DanaviewIcon(message.error ? DanaviewIcons.error : DanaviewIcons.info, size: 18, color: color),
             ),
             const SizedBox(width: DanaviewSpacing.sm),
             Expanded(
@@ -920,6 +920,6 @@ class _NoneThumb extends StatelessWidget {
   @override
   Widget build(BuildContext context) => const ColoredBox(
         color: DanaviewColors.surfaceElevated,
-        child: Center(child: Icon(DanaviewIcons.none, size: 22, color: DanaviewColors.textSecondary)),
+        child: Center(child: DanaviewIcon(DanaviewIcons.none, size: 22, color: DanaviewColors.textSecondary)),
       );
 }

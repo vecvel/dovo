@@ -1,4 +1,5 @@
 // OWNER: UX-39
+// EXTENDED: AIS-21 (side-file options remembered with the draft; per-track resolved file options)
 //
 // The state of the export flow (ux.md §11.4, ARCH §14.1): one sealed hierarchy the export sheet
 // switches over. Names carry the `ExportUi` prefix because the engine API owns `ExportRunning`,
@@ -13,7 +14,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:danaview_editor_core/model.dart' show AspectRatio, TrackId;
 import 'package:danaview_editor_core/plan.dart'
-    show ExportCapabilities, ExportContainer, ExportPresetId, ExportQuality, ExportSettings, ResolvedExport, SideFileFormat, VideoCodec;
+    show ExportCapabilities, ExportContainer, ExportPresetId, ExportQuality, ExportSettings, ResolvedExport, SideFileFormat, SubtitleFileOptions, VideoCodec;
 import 'package:danaview_editor_engine_api/danaview_editor_engine_api.dart' show BackgroundExportKind, ExportPhase, ExportResult, ExportWarning;
 
 import '../../state/editor_state.dart' show EditorFailure;
@@ -64,6 +65,12 @@ final class ExportDraft {
         'audioKbps': settings.audioBitrateKbps,
         'burnIn': {for (final e in settings.burnInSubtitles.entries) e.key.value: e.value},
         'sideFiles': [for (final f in settings.sideFiles) f.name],
+        'sideFileOptions': {
+          'styling': settings.subtitleFileOptions.keepStyling,
+          'speakers': settings.subtitleFileOptions.speakerNames,
+          'karaoke': settings.subtitleFileOptions.karaokeTimings,
+          'rtl': settings.subtitleFileOptions.rtlMarks,
+        },
         'destination': destination.name,
         'keepCopy': keepCopy,
       });
@@ -83,6 +90,8 @@ final class ExportDraft {
 
       final burn = j['burnIn'];
       final sides = j['sideFiles'];
+      final fo = j['sideFileOptions'];
+      final o = fo is Map<String, Object?> ? fo : const <String, Object?>{};
       return ExportDraft(
         settings: ExportSettings(
           preset: pick(ExportPresetId.values, j['preset'], ExportPresetId.youtube),
@@ -104,6 +113,12 @@ final class ExportDraft {
                 for (final f in SideFileFormat.values)
                   if (f.name == s) f,
           },
+          subtitleFileOptions: SubtitleFileOptions(
+            keepStyling: o['styling'] is bool ? o['styling']! as bool : true,
+            speakerNames: o['speakers'] is bool ? o['speakers']! as bool : null,
+            karaokeTimings: o['karaoke'] == true,
+            rtlMarks: o['rtl'] is bool ? o['rtl']! as bool : null,
+          ),
         ),
         destination: pick(ExportDestination.values, j['destination'], ExportDestination.photos),
         keepCopy: j['keepCopy'] == true,
@@ -182,7 +197,7 @@ final class ExportLimits {
 @immutable
 final class ExportSubtitleTrack {
   /// Creates the entry.
-  const ExportSubtitleTrack({required this.id, required this.name, required this.burnIn, required this.cueCount, this.language});
+  const ExportSubtitleTrack({required this.id, required this.name, required this.burnIn, required this.cueCount, this.language, this.fileOptions});
 
   /// Track id.
   final TrackId id;
@@ -198,6 +213,9 @@ final class ExportSubtitleTrack {
 
   /// Number of cues.
   final int cueCount;
+
+  /// The side-file options as this track's files are written (D-54 defaults resolved; AIS-21).
+  final SubtitleFileOptions? fileOptions;
 }
 
 /// Why the Export button cannot start yet (shown inline in the setup).

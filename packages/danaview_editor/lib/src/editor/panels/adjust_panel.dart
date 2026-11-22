@@ -459,7 +459,7 @@ class CompareButton extends StatelessWidget {
               border: const Border.fromBorderSide(DanaviewBorders.hairline),
               boxShadow: active ? DanaviewShadows.none : DanaviewShadows.subtle,
             ),
-            child: Icon(DanaviewIcons.compare, size: 22, color: active ? DanaviewColors.primaryLight : DanaviewColors.textPrimary),
+            child: DanaviewIcon(DanaviewIcons.compare, size: 22, color: active ? DanaviewColors.primaryLight : DanaviewColors.textPrimary),
           ),
         ),
       ),

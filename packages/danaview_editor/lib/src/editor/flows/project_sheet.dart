@@ -195,7 +195,7 @@ class ProjectSheet extends ConsumerWidget {
         key: ValueKey<String>('project.${c.name}'),
         title: c.title,
         subtitle: enabled ? subtitleOf(c) : reason,
-        leading: Icon(c.icon, size: 20, color: DanaviewColors.textSecondary),
+        leading: DanaviewIcon(c.icon, size: 20, color: DanaviewColors.textSecondary),
         trailing: shortcut == null
             ? null
             : Text(shortcut, style: DanaviewTextStyles.caption.copyWith(fontFamily: DanaviewFonts.family, color: DanaviewColors.textSecondary)),

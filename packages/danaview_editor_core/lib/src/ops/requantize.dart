@@ -1,4 +1,5 @@
 // OWNER: CORE-17
+// EXTENDED: AIS-05 (a cue's word timings fitted to its new duration: D-69)
 //
 // `requantize(project, newRate)` (ARCH §7.2, domain.md §6.6): moves a whole project to another
 // frame grid for `SetFrameRate`. It is a pure function of the project and returns a project that
@@ -38,6 +39,7 @@ import 'package:collection/collection.dart';
 
 import '../eval/clip_time_map.dart';
 import '../ids/ids.dart';
+import '../model/cue_rich.dart';
 import '../model/items.dart';
 import '../model/keyframes/keyframes.dart';
 import '../model/marker.dart';
@@ -103,12 +105,23 @@ final class _Requantizer {
         case TextItem():
           next = _text(item, ks0, ke0, ks, ke);
         case SubtitleCue():
-          next = item.copyWith(start: at(ks), duration: at(ke) - at(ks));
+          final duration = at(ke) - at(ks);
+          next = item.copyWith(start: at(ks), duration: duration, words: _fitWords(item.words, duration));
       }
       items.add(next);
       cursor = ke;
     }
     return track.copyWith(items: items, transitions: _transitions(track, items));
+  }
+
+  /// [words] (relative to their cue) fitted to [duration], or null when they already fit: words
+  /// that start at or after it are dropped and an end past it is clamped (estimated).
+  static List<CueWord>? _fitWords(List<CueWord> words, TimeUs duration) {
+    if (words.isEmpty || words.last.end <= duration) return null;
+    return [
+      for (final w in words)
+        if (w.start < duration) w.end <= duration ? w : CueWord(w.range, w.start, duration, estimated: true),
+    ];
   }
 
   // ----- media clips -----

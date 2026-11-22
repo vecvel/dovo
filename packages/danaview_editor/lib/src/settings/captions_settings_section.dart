@@ -255,7 +255,7 @@ class _CaptionsSettingsSectionState extends ConsumerState<CaptionsSettingsSectio
             children: [
               const Padding(
                 padding: EdgeInsets.only(top: 1),
-                child: Icon(DanaviewIcons.lock, size: 16, color: DanaviewColors.textSecondary),
+                child: DanaviewIcon(DanaviewIcons.lock, size: 16, color: DanaviewColors.textSecondary),
               ),
               const SizedBox(width: DanaviewSpacing.sm),
               Expanded(

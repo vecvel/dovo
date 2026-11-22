@@ -339,13 +339,14 @@ enum MediaPickSourceMsg: Int, CaseIterable {
   case files = 1
 }
 
-/// `MediaPickKind` (ARCH §12.4).
+/// `MediaPickKind` (ARCH §12.4). `font` (AIS-24): `.ttf` / `.otf`, Files source only.
 enum MediaPickKindMsg: Int, CaseIterable {
   case video = 0
   case audio = 1
   case image = 2
   case lut = 3
   case subtitle = 4
+  case font = 5
 }
 
 /// Where a picked or dropped item came from (core `MediaOrigin` subset).

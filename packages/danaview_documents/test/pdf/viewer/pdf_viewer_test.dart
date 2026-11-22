@@ -1,4 +1,5 @@
 // OWNER: HOM-24
+// EXTENDED: S4-FIX (the matrix reaches a panel through View options when the bar is too narrow)
 //
 // The PDF viewer screen (BUILD_PLAN HOM-24, HOM plan §8.4) against fakes of danaview_pdf: opens
 // read-only and closes the handle, search with a result list finds fixture strings and steps
@@ -308,7 +309,14 @@ void main() {
         await expectTargetsAndLabels(tester);
 
         for (final label in ['Search in PDF', 'Pages', 'Contents']) {
-          await tester.tap(find.bySemanticsLabel(label).first);
+          // In the top bar, or in View options when the bar is too narrow (FIX-S4Q-1).
+          if (find.bySemanticsLabel(label).evaluate().isEmpty) {
+            await tester.tap(find.tooltip('View options'));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text(label).last);
+          } else {
+            await tester.tap(find.bySemanticsLabel(label).first);
+          }
           await tester.pumpAndSettle();
           if (label == 'Search in PDF') {
             await tester.enterText(find.byType(EditableText), 'token');

@@ -1,4 +1,5 @@
 // OWNER: AI-11
+// EXTENDED: AIS-15 (drafts carry word timings, D-69)
 //
 // The deterministic caption segmenter (ai.md §9.3): timed words in, subtitle cue drafts out.
 //
@@ -13,6 +14,14 @@
 //    extended to the minimum duration, chained to the next cue when the gap is small, never
 //    closer to the next cue than the minimum gap; a cue that cannot keep one frame is merged with
 //    its neighbour.
+// 4. Word timings (D-69, AIS-15): every word of a draft maps to its grapheme range in the draft
+//    text (after trimming and line breaking; a hard-wrapped word's range spans its inserted line
+//    break) with times relative to the draft start, kept monotonic, non-overlapping and inside
+//    the draft. A time moved to satisfy that is marked estimated. A word whose graphemes fused
+//    with the previous word's cluster shares (extends) the previous word's range.
+//
+// Pseudo-timed words (the AIS-30 translation aligner) come in as ordinary [TimedWord]s; the caller
+// marks the resulting word timings estimated with [markWordsEstimated].
 //
 // Pure and deterministic: no hash-map iteration, stable tie-breaks (the shorter cue wins a tie).
 
@@ -83,6 +92,15 @@ double fractionOverReadingSpeed(List<SubtitleCueDraft> drafts, double maxCps) {
   }
   return over / drafts.length;
 }
+
+/// [drafts] with every word timing marked estimated: for drafts segmented from pseudo-timed words
+/// (proportional times, the AIS-30 aligner) rather than recognized ones (D-69).
+List<SubtitleCueDraft> markWordsEstimated(List<SubtitleCueDraft> drafts) => [
+      for (final d in drafts)
+        d.words.every((w) => w.estimated)
+            ? d
+            : d.copyWith(words: [for (final w in d.words) w.estimated ? w : w.copyWith(estimated: true)]),
+    ];
 
 bool _isLatinChar(String g) {
   final r = g.runes.first;
@@ -316,7 +334,14 @@ class _Run {
       } else if (eF < sF + 1) {
         eF = sF + 1;
       }
-      out.add(SubtitleCueDraft(TimeRange(rate.timeOfFrame(sF), rate.timeOfFrame(eF)), _text(a, b)));
+      final cueStart = rate.timeOfFrame(sF);
+      final cueEnd = rate.timeOfFrame(eF);
+      final (text, wordStarts, wordEnds) = _text(a, b);
+      out.add(SubtitleCueDraft(
+        TimeRange(cueStart, cueEnd),
+        text,
+        words: List.unmodifiable(_cueWords(a, b, text, wordStarts, wordEnds, cueStart, cueEnd - cueStart)),
+      ));
       gi++;
     }
     return out;
@@ -326,7 +351,73 @@ class _Run {
   // Step 2: line breaking.
   // -------------------------------------------------------------------------------------------
 
-  String _text(int a, int b) {
+  // -------------------------------------------------------------------------------------------
+  // Step 4: word timings (D-69).
+  // -------------------------------------------------------------------------------------------
+
+  /// The words `a..b` of the cue [text] as [CueWord]s: grapheme ranges from the UTF-16 offsets
+  /// [wordStarts]/[wordEnds] (exclusive) of each word in [text], times relative to [cueStart]
+  /// clamped into `[0, duration]`, strictly increasing and at least 1 µs long.
+  List<CueWord> _cueWords(int a, int b, String text, Int32List wordStarts, Int32List wordEnds, TimeUs cueStart, TimeUs duration) {
+    final m = b - a + 1;
+    final gs = Int32List(m);
+    final ge = Int32List(m);
+    var g = 0;
+    var off = 0;
+    var si = 0;
+    var ei = 0;
+    for (final c in text.characters) {
+      final next = off + c.length;
+      while (si < m && wordStarts[si] < next) {
+        gs[si++] = g;
+      }
+      while (ei < m && wordEnds[ei] <= next) {
+        ge[ei++] = g + 1;
+      }
+      off = next;
+      g++;
+      if (ei == m) break;
+    }
+    final out = <CueWord>[];
+    var prevEnd = 0;
+    for (var i = 0; i < m; i++) {
+      final k = a + i;
+      final rawS = start[k] - cueStart;
+      final rawE = end[k] - cueStart;
+      // Leave 1 µs for each word after this one (a cue shorter than its word count, which the
+      // frame grid never produces, fuses the words that find no time instead).
+      final hi = duration - (duration >= m ? m - 1 - i : 0);
+      var rs = gs[i];
+      final re = ge[i];
+      if (out.isNotEmpty && rs < out.last.range.end) rs = out.last.range.end;
+      if (re <= rs || hi <= prevEnd) {
+        // Its graphemes fused with the previous word's (or no time is left): extend that word.
+        if (out.isNotEmpty) {
+          final last = out.last;
+          final e = _clamp(rawE, last.end, hi > last.end ? hi : last.end);
+          out[out.length - 1] = CueWord(
+            GraphemeRange(last.range.start, re > last.range.end ? re : last.range.end),
+            last.start,
+            e,
+            estimated: last.estimated || e != rawE,
+          );
+          prevEnd = e;
+        }
+        continue;
+      }
+      final s = _clamp(rawS, prevEnd, hi - 1);
+      final e = _clamp(rawE, s + 1, hi);
+      out.add(CueWord(GraphemeRange(rs, re), s, e, estimated: s != rawS || e != rawE));
+      prevEnd = e;
+    }
+    return out;
+  }
+
+  static int _clamp(int v, int lo, int hi) => v < lo ? lo : (v > hi ? hi : v);
+
+  /// The cue text of the words `a..b`, with the UTF-16 start and end (exclusive) offsets of each
+  /// word in it.
+  (String, Int32List, Int32List) _text(int a, int b) {
     // Items: words (space-delimited scripts) or graphemes (CJK, no-space); a word wider than a
     // line is split into graphemes as well so it can be hard-wrapped.
     final text = <String>[];
@@ -334,12 +425,14 @@ class _Run {
     final isp = <int>[];
     final pen = <double>[]; // penalty of a break AFTER the item
     final wordBoundary = <bool>[]; // the item ends a word
+    final itemWord = <int>[]; // the word (k - a) of the item
     for (var k = a; k <= b; k++) {
       final w = words[k].text;
       final chars = w.characters.toList();
       final split = !atoms || chars.length > _c;
       if (!split) {
         text.add(w);
+        itemWord.add(k - a);
         ilen.add(chars.length);
         isp.add(k > a ? sp[k] : 0);
         wordBoundary.add(true);
@@ -358,6 +451,7 @@ class _Run {
           final g = chars[c];
           final last = c == chars.length - 1;
           text.add(g);
+          itemWord.add(k - a);
           ilen.add(1);
           isp.add(c == 0 && k > a ? sp[k] : 0);
           wordBoundary.add(last);
@@ -382,15 +476,24 @@ class _Run {
 
     final lines = _layoutLines(ilen, isp, pen);
     final buffer = StringBuffer();
+    final wordStarts = Int32List(b - a + 1);
+    final wordEnds = Int32List(b - a + 1);
+    var lastWord = -1;
     for (var li = 0; li < lines.length; li++) {
       if (li > 0) buffer.write('\n');
       final (from, to) = lines[li];
       for (var k = from; k < to; k++) {
         if (k > from && isp[k] == 1) buffer.write(' ');
+        final wi = itemWord[k];
+        if (wi != lastWord) {
+          wordStarts[wi] = buffer.length;
+          lastWord = wi;
+        }
         buffer.write(text[k]);
+        wordEnds[wi] = buffer.length;
       }
     }
-    return buffer.toString();
+    return (buffer.toString(), wordStarts, wordEnds);
   }
 
   /// Splits the items into the fewest lines that fit and balances them.

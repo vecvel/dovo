@@ -1,5 +1,7 @@
 // OWNER: AIS-01
 // EXTENDED: INT-101 (the photo and beauty actions, EditorActionId.vedAdditions)
+// EXTENDED: AIS-17 (T attached to transcriptView while `DANAVIEW_AUTO_CAPTIONS` is on)
+// EXTENDED: AIS-19 (⌘/Ctrl+Enter attached to splitCueAtCursor while `DANAVIEW_AUTO_CAPTIONS` is on)
 //
 // Registry metadata (label, icon, shortcuts) of the 1.2.0 actions (AI_STUDIO_PLAN §4.4; the VED
 // plan's photo and beauty actions, INT-101, have no shortcut and are bound by VED-01, VED-12,
@@ -22,6 +24,7 @@
 import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewIcons;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 
+import '../../app/editor_availability.dart' show EditorFlags;
 import '../contracts/contracts.dart';
 import 'editor_action_registry.dart' show EditorActionMeta, EditorKeyCombo;
 
@@ -45,7 +48,9 @@ EditorActionMeta aisActionMeta(EditorActionId id) {
     EditorActionId.cueStyleUnderline => const EditorActionMeta('Underline', DanaviewIcons.underline),
     EditorActionId.cueStyleClear => const EditorActionMeta('Clear styles', DanaviewIcons.formatClear),
     EditorActionId.cuePlacement => const EditorActionMeta('Caption position', DanaviewIcons.captionPosition),
-    EditorActionId.splitCueAtCursor => const EditorActionMeta('Split at cursor', DanaviewIcons.detach),
+    // AIS-19: ⌘/Ctrl+Enter only while rich subtitles are on.
+    EditorActionId.splitCueAtCursor => EditorActionMeta('Split at cursor', DanaviewIcons.detach,
+        combos: EditorFlags.autoCaptionsEnabled ? const [splitCueAtCursorCombo] : const <EditorKeyCombo>[]),
     EditorActionId.mergeCueWithPrevious => const EditorActionMeta('Merge with previous', DanaviewIcons.merge),
     EditorActionId.snapCueToSpeech => const EditorActionMeta('Snap to speech', DanaviewIcons.waveform),
     EditorActionId.estimateWordTimings => const EditorActionMeta('Estimate word timings', DanaviewIcons.timing),
@@ -55,7 +60,9 @@ EditorActionMeta aisActionMeta(EditorActionId id) {
     EditorActionId.askAi => const EditorActionMeta('Ask AI', DanaviewIcons.askAi),
     EditorActionId.translateTrack => const EditorActionMeta('Translate', DanaviewIcons.translate),
     EditorActionId.reviewAiChanges => const EditorActionMeta('Review suggestions', DanaviewIcons.review),
-    EditorActionId.transcriptView => const EditorActionMeta('Transcript', DanaviewIcons.transcript),
+    // AIS-17: T only while rich subtitles are on (with them off the shortcuts sheet stays 1.1's).
+    EditorActionId.transcriptView => EditorActionMeta('Transcript', DanaviewIcons.transcript,
+        combos: EditorFlags.autoCaptionsEnabled ? const [transcriptViewCombo] : const <EditorKeyCombo>[]),
     EditorActionId.karaokeSettings => const EditorActionMeta('Karaoke', DanaviewIcons.karaoke),
     EditorActionId.speakers => const EditorActionMeta('Speakers', DanaviewIcons.speakers),
     EditorActionId.reviewEmojis => const EditorActionMeta('Review emojis', DanaviewIcons.emoji),

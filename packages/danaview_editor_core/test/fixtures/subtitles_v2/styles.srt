@@ -1,0 +1,16 @@
+1
+00:00:01,000 --> 00:00:02,000
+<b>Bold</b> <i>italic</i> <u>under</u>
+
+2
+00:00:02,500 --> 00:00:04,000
+<font color="#FF8800">orange <b>bold orange</b></font> plain
+
+3
+00:00:04,500 --> 00:00:06,000
+<FONT COLOR=red>red</FONT> &amp; <font color='#0f0'>green</font>
+<U><I>both lines</I></U>
+
+4
+00:00:07,000 --> 00:00:08,000
+{\an8}<font face="Arial">no colour</font> <b>unclosed bold

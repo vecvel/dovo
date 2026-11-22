@@ -471,7 +471,7 @@ class TrackHeaderCell extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(trackKindIcon(lane.kind), size: 18, color: lane.hidden ? DanaviewColors.textMuted : DanaviewColors.textPrimary),
+            DanaviewIcon(trackKindIcon(lane.kind), size: 18, color: lane.hidden ? DanaviewColors.textMuted : DanaviewColors.textPrimary),
             if (plan.glyphs.isNotEmpty) ...[
               const SizedBox(height: 1),
               _Glyphs(flags: plan.glyphs, size: 9),
@@ -498,7 +498,7 @@ class TrackHeaderCell extends StatelessWidget {
                   child: Row(
                     children: [
                       const SizedBox(width: 4),
-                      Icon(trackKindIcon(lane.kind), size: 18, color: lane.hidden ? DanaviewColors.textMuted : DanaviewColors.textPrimary),
+                      DanaviewIcon(trackKindIcon(lane.kind), size: 18, color: lane.hidden ? DanaviewColors.textMuted : DanaviewColors.textPrimary),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
@@ -559,9 +559,9 @@ class _Glyphs extends StatelessWidget {
   Widget _glyph(TrackFlag f) {
     const color = DanaviewColors.primaryLight;
     return switch (f) {
-      TrackFlag.lock => Icon(DanaviewIcons.lock, size: size, color: color),
-      TrackFlag.hidden => Icon(DanaviewIcons.hidden, size: size, color: color),
-      TrackFlag.muted => Icon(DanaviewIcons.volumeMuted, size: size, color: color),
+      TrackFlag.lock => DanaviewIcon(DanaviewIcons.lock, size: size, color: color),
+      TrackFlag.hidden => DanaviewIcon(DanaviewIcons.hidden, size: size, color: color),
+      TrackFlag.muted => DanaviewIcon(DanaviewIcons.volumeMuted, size: size, color: color),
       TrackFlag.solo => SizedBox(
           width: size,
           child: Text(
@@ -646,10 +646,10 @@ class TrackToggle extends StatelessWidget {
   }
 
   Widget _icon(bool on, Color color) => switch (flag) {
-        TrackFlag.lock => Icon(on ? DanaviewIcons.lock : DanaviewIcons.unlock, size: 16, color: color),
-        TrackFlag.hidden => Icon(on ? DanaviewIcons.hidden : DanaviewIcons.preview, size: 16, color: color),
-        TrackFlag.muted => Icon(on ? DanaviewIcons.volumeMuted : DanaviewIcons.volumeHigh, size: 16, color: color),
-        TrackFlag.solo => Icon(DanaviewIcons.headphones, size: 16, color: color),
+        TrackFlag.lock => DanaviewIcon(on ? DanaviewIcons.lock : DanaviewIcons.unlock, size: 16, color: color),
+        TrackFlag.hidden => DanaviewIcon(on ? DanaviewIcons.hidden : DanaviewIcons.preview, size: 16, color: color),
+        TrackFlag.muted => DanaviewIcon(on ? DanaviewIcons.volumeMuted : DanaviewIcons.volumeHigh, size: 16, color: color),
+        TrackFlag.solo => DanaviewIcon(DanaviewIcons.headphones, size: 16, color: color),
       };
 }
 

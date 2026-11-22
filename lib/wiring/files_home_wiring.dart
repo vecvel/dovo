@@ -8,6 +8,8 @@
 // EXTENDED: S4-W (the selection bar's file group offers "Merge into PDF" once the S4 merge handler
 // is wired, [fileSelectionGroupMerging]; before, the bar always used the group without it, so the
 // S4 entry point was never reached.)
+// EXTENDED: S4-FIX (the All and Documents rows' actions carry `mediaOf`, so a long press selects
+// PDFs and other documents and "Merge into PDF" works across types, FIX-S4Q-2.)
 //
 // S2 wiring (BUILD_PLAN v1.2 §1A, slice S2 "Photos & Files Home"; the slice's share of INT-103):
 // the Files & Media Home behind DANAVIEW_FILES_HOME. With the flag off (the default, never flipped
@@ -655,6 +657,8 @@ class FilesHomeState extends State<FilesHome> {
       onMove: (e) => run(FileAction.moveTo, e),
       onDelete: (e) => run(FileAction.delete, e),
       onMore: (e) => unawaited(showLibraryEntryFileMenu(context, ref, e)),
+      // EXTENDED: S4-FIX (FIX-S4Q-2: the All and Documents rows take part in the Home selection).
+      mediaOf: (e) => _itemOf(ref, e),
     );
   }
 

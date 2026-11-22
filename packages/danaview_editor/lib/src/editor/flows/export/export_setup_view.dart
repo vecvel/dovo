@@ -16,6 +16,7 @@ import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import '../../../app/strings/export_strings.dart';
 import 'export_controller.dart';
+import 'export_sheet.dart' show ExportSideFileOptions; // EXTENDED: AIS-21
 
 /// Text styles of the export sheet (Figtree, ARCH §1.3 rule 6).
 abstract final class ExportText {
@@ -177,7 +178,7 @@ class _Summary extends StatelessWidget {
             children: [
               Padding(
                 padding: const EdgeInsets.only(top: 1),
-                child: Icon(hardware ? DanaviewIcons.model : DanaviewIcons.pending, size: 16, color: DanaviewColors.textSecondary),
+                child: DanaviewIcon(hardware ? DanaviewIcons.model : DanaviewIcons.pending, size: 16, color: DanaviewColors.textSecondary),
               ),
               const SizedBox(width: DanaviewSpacing.sm),
               Expanded(
@@ -245,7 +246,7 @@ class _NoticeRow extends StatelessWidget {
             children: [
               const Padding(
                 padding: EdgeInsets.only(top: 1),
-                child: Icon(DanaviewIcons.info, size: 18, color: DanaviewColors.warning),
+                child: DanaviewIcon(DanaviewIcons.info, size: 18, color: DanaviewColors.warning),
               ),
               const SizedBox(width: DanaviewSpacing.sm),
               Expanded(child: Text(text, style: ExportText.secondary)),
@@ -473,6 +474,7 @@ class _Captions extends StatelessWidget {
               onTap: () => controller.setSideFile(f, !sides.contains(f)),
             ),
         ]),
+        ExportSideFileOptions(setup: setup, controller: controller), // EXTENDED: AIS-21
       ],
     );
   }
@@ -500,7 +502,7 @@ class _StorageIssue extends StatelessWidget {
             children: [
               const Padding(
                 padding: EdgeInsets.only(top: 1),
-                child: Icon(DanaviewIcons.storageWarning, size: 18, color: DanaviewColors.warning),
+                child: DanaviewIcon(DanaviewIcons.storageWarning, size: 18, color: DanaviewColors.warning),
               ),
               const SizedBox(width: DanaviewSpacing.sm),
               Expanded(

@@ -469,13 +469,14 @@ enum class MediaPickSourceMsg(val raw: Int) {
   }
 }
 
-/** `MediaPickKind` (ARCH §12.4). */
+/** `MediaPickKind` (ARCH §12.4). `font` (AIS-24): `.ttf` / `.otf`, Files source only. */
 enum class MediaPickKindMsg(val raw: Int) {
   VIDEO(0),
   AUDIO(1),
   IMAGE(2),
   LUT(3),
-  SUBTITLE(4);
+  SUBTITLE(4),
+  FONT(5);
 
   companion object {
     fun ofRaw(raw: Int): MediaPickKindMsg? {

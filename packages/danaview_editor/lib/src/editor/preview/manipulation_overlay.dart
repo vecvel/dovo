@@ -1,4 +1,5 @@
 // OWNER: UX-22
+// EXTENDED: AIS-16 (cue drag: a caption with its own placement moves itself; AI_STUDIO_PLAN U13, §4.5)
 //
 // ManipulationOverlay (ux.md §7.3, §7.4, §19.1): direct manipulation of the selected item on the
 // preview: one `ScaleGestureRecognizer` for one-finger moves, two-finger pinch/rotate and trackpad
@@ -19,6 +20,10 @@
 //   Send backward, Reset transform, Keyframe at playhead: registry actions).
 // * Subtitle cues move their whole track vertically (custom Y position, `SetSubtitlePosition`); they
 //   have no corner or rotate handles.
+// * Cue drag (AIS-16): a selected cue whose placement is not "track default" moves itself instead
+//   (`CueDragController`): free x and y, snapping to the top, middle and bottom safe positions and
+//   the horizontal centre (8/12 px), one "Move caption" entry holding one `SetCuePlacement`. Its
+//   semantics actions are "Move caption up / down / to top / to middle / to bottom".
 //
 // Pipeline per gesture: `beginTransaction(label)` at the start; pointer updates are coalesced to one
 // `tx.update` per frame (so at most one transient per frame reaches PlanSync, which also coalesces
@@ -56,6 +61,7 @@ import '../editor_scope.dart';
 import '../state/editor_controller.dart';
 import '../state/editor_state.dart';
 import 'canvas_geometry.dart';
+import 'cue_drag_controller.dart';
 import 'manipulation_painter.dart';
 import 'snap_guides.dart';
 import 'text_overlay_layer.dart' show previewTextEngineProvider;
@@ -200,6 +206,7 @@ final class _Gesture {
     required this.animOffset,
     required this.animScale,
     required this.keyed,
+    this.place,
   })  : pos = pos0,
         scale = scale0,
         rot = rot0,
@@ -220,6 +227,15 @@ final class _Gesture {
   final Offset2 animOffset;
   final double animScale;
   final Set<String> keyed;
+
+  /// The cue drag of a cue with its own placement (AIS-16), or null.
+  final CueDragController? place;
+
+  /// The latest cue-drag frame.
+  CueDragFrame? frame;
+
+  /// Cue drag: the block centre at the segment start (canvas px).
+  Offset2 segCenter = Offset2.zero;
 
   Vec2 pos;
   double scale;
@@ -243,10 +259,16 @@ final class _Gesture {
     segScale = scale;
     segRot = rot;
     segY = y;
+    final p = place;
+    if (p != null) segCenter = frame?.center ?? p.start;
     needsSegment = true;
   }
 
-  bool get moved => cue ? y != y0 : pos != pos0;
+  bool get moved {
+    final p = place;
+    if (p != null) return frame != null && frame!.placement != p.initial;
+    return cue ? y != y0 : pos != pos0;
+  }
   bool get scaled => scale != scale0;
   bool get rotated => rot != rot0;
 }
@@ -542,7 +564,8 @@ class ManipulationOverlayState extends ConsumerState<ManipulationOverlay> {
     final it = loc.item;
     final canvas = project.settings.canvas.sizePx;
     if (it is SubtitleCue) {
-      final tx = _controller.beginTransaction(ManipulationStrings.moveCaptions);
+      final placed = CueDragController.canDrag(it);
+      final tx = _controller.beginTransaction(placed ? CueDragStrings.moveCaption : ManipulationStrings.moveCaptions);
       final y = box.center.dy / canvas.height;
       return _Gesture(
         item: item,
@@ -558,6 +581,7 @@ class ManipulationOverlayState extends ConsumerState<ManipulationOverlay> {
         animOffset: Offset2.zero,
         animScale: 1,
         keyed: const {},
+        place: placed ? CueDragController(cue: it, canvas: canvas, block: box.base, start: box.center) : null,
       );
     }
     final local = t - it.start;
@@ -610,6 +634,8 @@ class ManipulationOverlayState extends ConsumerState<ManipulationOverlay> {
     final project = _project;
     if (project == null) return Offset.zero;
     final canvas = project.settings.canvas.sizePx;
+    final place = g.place;
+    if (place != null) return widget.geometry.toView2(g.frame?.center ?? place.start);
     if (g.cue) return widget.geometry.toView2(Offset2(canvas.width / 2, g.y * canvas.height));
     return widget.geometry.toView2(positionToCanvas(pos, canvas) + g.animOffset);
   }
@@ -643,7 +669,15 @@ class ManipulationOverlayState extends ConsumerState<ManipulationOverlay> {
     var rotSnapped = false;
     final p = d.localFocalPoint;
 
-    if (g.cue) {
+    final place = g.place;
+    if (place != null) {
+      final delta = p - g.segPointer;
+      final raw = g.segCenter + Offset2(geo.viewToCanvasLength(delta.dx), geo.viewToCanvasLength(delta.dy));
+      final tolerance = geo.viewToCanvasLength(CueDragSnap.toleranceFor(touch: _touch));
+      final f = place.frameAt(raw, tolerance: tolerance, snapping: snapping);
+      g.frame = f;
+      shown = f.guides;
+    } else if (g.cue) {
       final dy = geo.viewToCanvasLength(p.dy - g.segPointer.dy);
       var cy = g.segY * canvas.height + dy;
       if (snapping) {
@@ -745,6 +779,7 @@ class ManipulationOverlayState extends ConsumerState<ManipulationOverlay> {
   }
 
   String _labelOf(_Gesture g) {
+    if (g.place != null) return CueDragStrings.moveCaption;
     if (g.cue) return ManipulationStrings.moveCaptions;
     final changes = [g.moved, g.scaled, g.rotated].where((c) => c).length;
     final String base;
@@ -766,6 +801,8 @@ class ManipulationOverlayState extends ConsumerState<ManipulationOverlay> {
   }
 
   EditCommand _command(_Gesture g, String label) {
+    final place = g.place;
+    if (place != null) return place.commandFor(g.frame?.placement ?? place.initial);
     if (g.cue) return SetSubtitlePosition(g.track, CustomSubtitlePosition(g.y));
     final t = _t;
     final cmds = <EditCommand>[
@@ -858,8 +895,32 @@ class ManipulationOverlayState extends ConsumerState<ManipulationOverlay> {
 
   static Vec2 _add(Vec2 v, Offset2 d) => Vec2(v.x + d.dx, v.y + d.dy);
 
-  Map<CustomSemanticsAction, VoidCallback> _semanticsActions(bool cue) {
+  /// A semantics step of a caption with its own placement (AIS-16, §4.5): one "Move caption" entry.
+  void _placeStep({CueSnapPosition? to, double dy = 0}) {
+    final project = _project;
+    final item = _primary;
+    if (project == null || item == null) return;
+    final it = project.index.locate(item)?.item;
+    if (!CueDragController.canDrag(it)) return;
+    final box = _boxOf(project, item, _t);
+    if (box == null) return;
+    final drag = CueDragController(cue: it! as SubtitleCue, canvas: project.settings.canvas.sizePx, block: box.base, start: box.center);
+    final placement = drag.stepped(to: to, dy: dy);
+    if (placement == drag.initial) return;
+    _controller.apply(CompositeCommand(CueDragStrings.moveCaption, [drag.commandFor(placement)]));
+  }
+
+  Map<CustomSemanticsAction, VoidCallback> _semanticsActions(bool cue, {bool placed = false}) {
     const m = ManipulationSteps.move;
+    if (placed) {
+      return {
+        const CustomSemanticsAction(label: CueDragStrings.moveUp): () => _placeStep(dy: -CueDragSnap.step),
+        const CustomSemanticsAction(label: CueDragStrings.moveDown): () => _placeStep(dy: CueDragSnap.step),
+        const CustomSemanticsAction(label: CueDragStrings.toTop): () => _placeStep(to: CueSnapPosition.top),
+        const CustomSemanticsAction(label: CueDragStrings.toMiddle): () => _placeStep(to: CueSnapPosition.middle),
+        const CustomSemanticsAction(label: CueDragStrings.toBottom): () => _placeStep(to: CueSnapPosition.bottom),
+      };
+    }
     return {
       if (!cue) ...{
         const CustomSemanticsAction(label: ManipulationStrings.moveLeft): () => _step(move: const Offset2(-m, 0)),
@@ -897,6 +958,7 @@ class ManipulationOverlayState extends ConsumerState<ManipulationOverlay> {
     final selected = view.primary;
     final selectedItem = project == null || selected == null ? null : project.index.locate(selected)?.item;
     final cue = selectedItem is SubtitleCue;
+    final placed = CueDragController.canDrag(selectedItem);
 
     final guidesCanvas = g == null || project == null
         ? const <(Offset2, Offset2)>[]
@@ -955,11 +1017,13 @@ class ManipulationOverlayState extends ConsumerState<ManipulationOverlay> {
       container: true,
       label: !selectedVisible
           ? ManipulationStrings.idle
-          : cue
-              ? ManipulationStrings.selectedCaptions
+          : placed
+              ? CueDragStrings.selectedCaption
+              : cue
+                  ? ManipulationStrings.selectedCaptions
               : ManipulationStrings.selected(_kindOf(selectedItem), transform?.$1 ?? 1, transform?.$2 ?? 0),
       hint: selectedVisible ? null : ManipulationStrings.idleHint,
-      customSemanticsActions: selectedVisible ? _semanticsActions(cue) : null,
+      customSemanticsActions: selectedVisible ? _semanticsActions(cue, placed: placed) : null,
       child: overlay,
     );
 

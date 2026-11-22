@@ -1,4 +1,5 @@
 // OWNER: CORE-07
+// EXTENDED: AIS-12 (schema-2 cue fixtures: plain text plus spans instead of inline markup)
 //
 // Placement math (ARCH §11.6 "Place"): the matrix M with flips and 90° rotations, baseSize for
 // every fit mode with crops, canvas ↔ normalized conversions, boxAt (keyframe-aware, exact at
@@ -326,7 +327,9 @@ void main() {
     });
 
     test('cue boxes sit inside the safe margin', () {
-      final cue = SubtitleCue(id: const ItemId('it_cue'), start: 0, duration: f(30), text: '<i>Hi</i> there');
+      final cue = SubtitleCue(id: const ItemId('it_cue'), start: 0, duration: f(30), text: 'Hi there', spans: const [
+        CueSpan(GraphemeRange(0, 2), CueStyleOverride(italic: true)),
+      ]);
       final p = project([], cues: [cue]);
       final box = boxAt(p, cue.id, 0, text: FakeMetrics())!;
       expect(box.base.width, 8 * 20.0);

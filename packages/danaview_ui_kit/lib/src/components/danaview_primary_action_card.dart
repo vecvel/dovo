@@ -6,6 +6,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../icons/danaview_icon.dart';
 import '../icons/danaview_icons.dart';
 import '../theme/danaview_depth.dart';
 import '../theme/danaview_theme.dart';
@@ -55,7 +56,7 @@ class DanaviewPrimaryActionCard extends StatelessWidget {
               dimension: 40,
               child: DecoratedBox(
                 decoration: const ShapeDecoration(color: Color(0x33FFFFFF), shape: CircleBorder()),
-                child: Icon(icon, size: 24, color: DanaviewColors.textPrimary),
+                child: DanaviewIcon(icon, size: 24, color: DanaviewColors.textPrimary),
               ),
             ),
             const SizedBox(width: DanaviewSpacing.md),
@@ -80,7 +81,7 @@ class DanaviewPrimaryActionCard extends StatelessWidget {
                 ],
               ),
             ),
-            const Icon(DanaviewIcons.chevronRight, size: 22, color: Color(0xD9FFFFFF)),
+            const DanaviewIcon(DanaviewIcons.chevronRight, size: 22, color: Color(0xD9FFFFFF)),
           ],
         ),
       ),

@@ -1,4 +1,5 @@
 // OWNER: HOM-30
+// EXTENDED: S4-FIX (Sign… is in View options whenever the bar is too narrow, not only under 360 pt)
 //
 // Sign mode in the PDF viewer (BUILD_PLAN HOM-30, HOM plan §8.5) against fakes of the documents,
 // the native view, the annotate engine, the signature store and the result sink: "Sign" shows only
@@ -108,7 +109,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// "Sign" in the top bar, or "Sign…" in the viewer's menu on windows under 360 px.
+  /// "Sign" in the top bar, or "Sign…" in View options when the bar is too narrow (FIX-S4Q-1).
   Future<void> enter(WidgetTester tester) async {
     if (_key('pdf-viewer-sign').evaluate().isNotEmpty) return tap(tester, 'pdf-viewer-sign');
     await tester.tap(find.tooltip('View options'));

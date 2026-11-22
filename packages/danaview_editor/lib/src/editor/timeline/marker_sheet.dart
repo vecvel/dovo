@@ -401,7 +401,7 @@ class MarkerFlag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      ExcludeSemantics(child: Icon(DanaviewIcons.marker, size: size, color: TimelineStyle.standard.markerColor(colorIndex)));
+      ExcludeSemantics(child: DanaviewIcon(DanaviewIcons.marker, size: size, color: TimelineStyle.standard.markerColor(colorIndex)));
 }
 
 /// The list of markers: pure, driven by [model].
@@ -681,7 +681,7 @@ class _Swatch extends StatelessWidget {
               color: style.markerColor(index),
               border: Border.all(color: selected ? DanaviewColors.textPrimary : DanaviewColors.border, width: selected ? 2 : 1),
             ),
-            child: selected ? Icon(DanaviewIcons.check, size: 18, color: style.markerForeground(index)) : null,
+            child: selected ? DanaviewIcon(DanaviewIcons.check, size: 18, color: style.markerForeground(index)) : null,
           ),
         ),
       ),

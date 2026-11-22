@@ -1,4 +1,6 @@
 // OWNER: API-04
+// EXTENDED: AIS-13 (rich runs: per-run styles, decorations, glyph highlight, per-run outline and
+// shadow, joining-script letter spacing, rich JSON decoding; AI_STUDIO_PLAN D-52, D-56, D-68)
 //
 // The one text layout implementation (ARCH §10.3, §13.1, D-05): the preview overlay (UX-19),
 // manipulation handles (via [TextMetricsProvider]) and export sprites (TextSpriteRasterizer) all
@@ -35,13 +37,38 @@
 // diacritics mix Figtree base letters with fallback marks, which UX-30 can fix by preferring
 // Inter (full Vietnamese) for those languages.
 //
+// Rich runs (AIS-13; AI_STUDIO_PLAN §3.4, D-52, D-56): a spec whose runs carry 1.2.0 style
+// fields (`TextRun.hasRichStyle`), or whose non-zero letter spacing meets a joining script, is
+// built run by run; plain specs keep API-04's paragraph exactly (v1 pixels):
+// * each run gets its own `ui.TextStyle`: family through the [FontResolver] (then
+//   [TextLayoutEngine.fallbackFamilies]), size, weight, slant and colour, each the run's or the
+//   block's;
+// * underline / strike are `ui.TextDecoration`s in the run colour; their thickness is the font's
+//   own underline / strike thickness × [decorationThicknessScale], so it scales with the run's
+//   size (D-56);
+// * the glyph highlight (highlighter pen) is painted behind the text as the run's boxes widened
+//   by [highlightPaddingEm] of the run size with that corner radius; boxes of one colour are
+//   unioned so overlaps never double-blend. Same geometry as a `background` paint, plus rounding;
+// * outline: the stroke paragraph holds every run; outlined runs get their own stroke foreground
+//   (`2 × widthPx`, round joins), the others a transparent one, so the outline paragraph keeps the
+//   fill's layout. A run's shadow is cast from its outline when it has one, else from its fill;
+// * letter spacing is 0 inside joining-script runs (Arabic, Syriac, N'Ko, Mongolian…; D-56):
+//   runs hinted `TextScriptHint.joining` and, for specs without hints (text items), the joining
+//   parts found by core's `splitJoiningScript`;
+// * the raster margin takes the largest outline, shadow and font size over the runs.
+// The karaoke highlight variant (D-68) only changes paint (colour, glyph highlight, outline
+// colour), so its layout, glyph boxes and reveal strips equal the base's; the sprite pre-pass
+// rasterizes both with their union raster extent (sprite_prepass.dart).
+//
 // Typewriter reveal regions: each grapheme cluster (`package:characters`) owns a set of strips
 // that tile the plane: per line, the cluster's boxes extended vertically to the line band
 // (first line up to −∞, last line down to +∞, midpoint between lines) and horizontally to the
 // midpoint between neighbouring boxes (the line's first and last box out to ∓∞). A pixel belongs
 // to the strip containing its centre, so the box, outline and shadow reveal together with their
 // nearest glyph and the box "grows" with the typed text. The sprite's u16 glyph map and the
-// preview's [TextBlockLayout.revealClip] use the same strips.
+// preview's [TextBlockLayout.revealClip] use the same strips. Strips are cut along x per line, so
+// right-to-left and mixed-direction lines reveal in logical order too (right to left on screen
+// for RTL text; D-56).
 
 import 'dart:collection';
 import 'dart:math' as math;
@@ -63,6 +90,13 @@ String figtreeOnlyResolver(String fontId) => figtreeFamily;
 
 /// Glyph overhang allowance of the raster extent, in em.
 const double glyphOverhangEm = 0.1;
+
+/// Horizontal padding and corner radius of a run's glyph highlight, in em of the run size
+/// (AIS-13). Smaller than [glyphOverhangEm], so the raster margin always holds it.
+const double highlightPaddingEm = 0.08;
+
+/// Multiplier of the font's own underline / strike thickness (which scales with the run size).
+const double decorationThicknessScale = 1.0;
 
 /// One grapheme cluster of a laid-out block (ARCH §10.3, D-05).
 @immutable
@@ -121,6 +155,7 @@ final class TextBlockLayout {
     required this.margin,
     required this.direction,
     required this.lines,
+    this.highlights = const [],
   });
 
   /// What was laid out.
@@ -143,6 +178,9 @@ final class TextBlockLayout {
 
   /// Resolved paragraph direction.
   final ui.TextDirection direction;
+
+  /// Glyph highlights (block coordinates): one unioned path per colour, painted behind the text.
+  final List<GlyphHighlight> highlights;
 
   /// Grapheme clusters in logical order (computed on first use: export sprites without a reveal
   /// never need them).
@@ -189,6 +227,9 @@ final class TextBlockLayout {
           ui.RRect.fromRectAndRadius(ui.Offset.zero & s, ui.Radius.circular(box.cornerRadiusPx.clamp(0.0, s.shortestSide / 2))),
           paint);
     }
+    for (final h in highlights) {
+      canvas.drawPath(h.path, ui.Paint()..color = ui.Color(h.color));
+    }
     final stroke = strokeParagraph;
     if (stroke != null) canvas.drawParagraph(stroke, textOffset);
     canvas.drawParagraph(paragraph, textOffset);
@@ -218,6 +259,20 @@ final class TextBlockLayout {
     }
     return best;
   }
+}
+
+/// The glyph highlight of one colour (AIS-13, D-52, D-68): the union of the highlighted runs'
+/// boxes, widened by [highlightPaddingEm] and rounded, in block coordinates.
+@immutable
+final class GlyphHighlight {
+  /// Creates a highlight.
+  const GlyphHighlight(this.color, this.path);
+
+  /// ARGB colour.
+  final int color;
+
+  /// Area to fill.
+  final ui.Path path;
 }
 
 bool _containsHalfOpen(ui.Rect r, ui.Offset p) => p.dx >= r.left && p.dx < r.right && p.dy >= r.top && p.dy < r.bottom;
@@ -317,7 +372,143 @@ class TextLayoutEngine implements TextMetricsProvider {
     );
   }
 
-  /// Builds and lays out a paragraph of [spec] at [width].
+  /// Whether [spec] is built run by run (file header "Rich runs"): a run sets a 1.2.0 style field,
+  /// or a non-zero letter spacing meets a joining-script character.
+  static bool isRich(TextLayoutSpec spec) {
+    for (final r in spec.runs) {
+      if (r.hasRichStyle) return true;
+    }
+    if (spec.letterSpacingPx == 0) return false;
+    for (final r in spec.runs) {
+      if (r.text.runes.any(isJoiningScriptRune)) return true;
+    }
+    return false;
+  }
+
+  /// The outline of [run] in [spec]: the block's unless the run switches it off or sets its own.
+  static TextStrokeSpec? runStrokeOf(TextLayoutSpec spec, TextRun run) =>
+      run.stroke.isInherit ? spec.stroke : run.stroke.valueOrNull;
+
+  /// The drop shadow of [run] in [spec]: the block's unless the run switches it off or sets its own.
+  static TextShadowSpec? runShadowOf(TextLayoutSpec spec, TextRun run) =>
+      run.shadow.isInherit ? spec.shadow : run.shadow.valueOrNull;
+
+  static bool _outlined(TextStrokeSpec? s) => s != null && s.widthPx > 0;
+
+  static List<ui.Shadow>? _shadows(TextShadowSpec? sh) => sh == null
+      ? null
+      : [ui.Shadow(color: _withOpacity(sh.color, sh.opacity), offset: ui.Offset(sh.offset.dx, sh.offset.dy), blurRadius: sh.blurPx)];
+
+  static ui.Paint _strokePaint(TextStrokeSpec stroke) => ui.Paint()
+    ..style = ui.PaintingStyle.stroke
+    ..strokeWidth = 2 * stroke.widthPx
+    ..strokeJoin = ui.StrokeJoin.round
+    ..strokeCap = ui.StrokeCap.round
+    ..color = ui.Color(stroke.color);
+
+  /// Whether any run of [spec] is outlined (a rich spec needs a stroke paragraph).
+  static bool hasOutline(TextLayoutSpec spec) {
+    if (!isRich(spec)) return _outlined(spec.stroke);
+    return spec.runs.any((r) => _outlined(runStrokeOf(spec, r)));
+  }
+
+  /// The text style of [run] of a rich [spec] (file header "Rich runs"). [strokePass] gives the
+  /// outline paragraph's style (stroke foreground or transparent); [joining] zeroes the letter
+  /// spacing (D-56).
+  ui.TextStyle runStyleOf(TextLayoutSpec spec, TextRun run, {bool strokePass = false, bool joining = false}) {
+    final stroke = runStrokeOf(spec, run);
+    final outlined = _outlined(stroke);
+    final shadow = runShadowOf(spec, run);
+    final color = ui.Color(run.color ?? spec.color);
+    final ui.Paint? foreground;
+    final ui.Color decorationColor;
+    List<ui.Shadow>? shadows;
+    if (strokePass) {
+      if (outlined) {
+        foreground = _strokePaint(stroke!);
+        decorationColor = ui.Color(stroke.color);
+        shadows = _shadows(shadow);
+      } else {
+        foreground = ui.Paint()..color = const ui.Color(0x00000000);
+        decorationColor = const ui.Color(0x00000000);
+      }
+    } else {
+      foreground = null;
+      decorationColor = color;
+      if (!outlined) shadows = _shadows(shadow);
+    }
+    return ui.TextStyle(
+      color: foreground == null ? color : null,
+      foreground: foreground,
+      decoration: ui.TextDecoration.combine([
+        if (run.underline) ui.TextDecoration.underline,
+        if (run.strike) ui.TextDecoration.lineThrough,
+      ]),
+      decorationColor: decorationColor,
+      decorationStyle: ui.TextDecorationStyle.solid,
+      decorationThickness: decorationThicknessScale,
+      fontFamily: fontResolver(run.fontFamily ?? spec.fontFamily),
+      fontFamilyFallback: fallbackFamilies.isEmpty ? null : fallbackFamilies,
+      fontSize: run.fontSizePx ?? spec.fontSizePx,
+      fontWeight: spec.bold || run.bold ? ui.FontWeight.w700 : ui.FontWeight.w400,
+      fontStyle: spec.italic || run.italic ? ui.FontStyle.italic : ui.FontStyle.normal,
+      letterSpacing: joining ? 0 : spec.letterSpacingPx,
+      height: spec.lineHeight,
+      shadows: shadows,
+    );
+  }
+
+  /// The runs of a rich [spec] as built: each run split into joining-script and other parts when
+  /// the letter spacing is non-zero (a part is joining when its run is hinted joining or, for an
+  /// unhinted run, when core's `splitJoiningScript` says so).
+  static List<(TextRun, String, bool)> builtRunsOf(TextLayoutSpec spec) {
+    final out = <(TextRun, String, bool)>[];
+    for (final r in spec.runs) {
+      if (r.text.isEmpty) continue;
+      if (spec.letterSpacingPx == 0) {
+        out.add((r, r.text, false));
+      } else if (r.script == TextScriptHint.joining) {
+        out.add((r, r.text, true));
+      } else {
+        for (final (part, joining) in splitJoiningScript(r.text)) {
+          out.add((r, part, joining));
+        }
+      }
+    }
+    return out;
+  }
+
+  ui.Paragraph _buildRich(TextLayoutSpec spec, double width, {required bool strokePass}) {
+    final b = ui.ParagraphBuilder(paragraphStyleOf(spec))
+      ..pushStyle(textStyleOf(spec, foreground: strokePass ? (ui.Paint()..color = const ui.Color(0x00000000)) : null));
+    for (final (run, text, joining) in builtRunsOf(spec)) {
+      b
+        ..pushStyle(runStyleOf(spec, run, strokePass: strokePass, joining: joining))
+        ..addText(text)
+        ..pop();
+    }
+    return b.build()..layout(ui.ParagraphConstraints(width: width));
+  }
+
+  /// The fill paragraph of [spec] at [width] (rich specs run by run; plain specs as
+  /// [buildParagraph] with the shadow when there is no outline).
+  ui.Paragraph buildFillParagraph(TextLayoutSpec spec, double width) {
+    if (isRich(spec)) return _buildRich(spec, width, strokePass: false);
+    return buildParagraph(spec, width, shadow: spec.shadow != null && !_outlined(spec.stroke));
+  }
+
+  /// The outline paragraph of [spec] at [width], or null when no run is outlined.
+  ui.Paragraph? buildStrokeParagraph(TextLayoutSpec spec, double width) {
+    if (isRich(spec)) {
+      return spec.runs.any((r) => _outlined(runStrokeOf(spec, r))) ? _buildRich(spec, width, strokePass: true) : null;
+    }
+    final stroke = spec.stroke;
+    if (!_outlined(stroke)) return null;
+    return buildParagraph(spec, width, shadow: spec.shadow != null, foreground: _strokePaint(stroke!));
+  }
+
+  /// Builds and lays out a plain (API-04) paragraph of [spec] at [width]: the block style with
+  /// v1's bold / italic runs only. Rich specs use [buildFillParagraph] / [buildStrokeParagraph].
   ui.Paragraph buildParagraph(TextLayoutSpec spec, double width, {ui.Paint? foreground, bool shadow = false}) {
     final b = ui.ParagraphBuilder(paragraphStyleOf(spec))..pushStyle(textStyleOf(spec, foreground: foreground, shadow: shadow));
     for (final r in spec.runs) {
@@ -336,7 +527,7 @@ class TextLayoutEngine implements TextMetricsProvider {
   /// The tight layout width of [spec]: the longest line at `maxWidthPx`, rounded up (capped at
   /// `maxWidthPx`).
   double tightWidthOf(TextLayoutSpec spec) {
-    final p = buildParagraph(spec, _wrapOf(spec));
+    final p = buildFillParagraph(spec, _wrapOf(spec));
     final w = _tight(spec, p);
     p.dispose();
     return w;
@@ -351,27 +542,11 @@ class TextLayoutEngine implements TextMetricsProvider {
   }
 
   TextBlockLayout _layout(TextLayoutSpec spec) {
-    final hasShadow = spec.shadow != null;
-    final stroke = spec.stroke;
-    final strokeOn = stroke != null && stroke.widthPx > 0;
     // Lay out at the wrap width, then re-lay out the same paragraph at its tight width.
-    final fill = buildParagraph(spec, _wrapOf(spec), shadow: hasShadow && !strokeOn);
+    final fill = buildFillParagraph(spec, _wrapOf(spec));
     final width = _tight(spec, fill);
     if (fill.width != width) fill.layout(ui.ParagraphConstraints(width: width));
-    ui.Paragraph? outline;
-    if (strokeOn) {
-      outline = buildParagraph(
-        spec,
-        width,
-        shadow: hasShadow,
-        foreground: ui.Paint()
-          ..style = ui.PaintingStyle.stroke
-          ..strokeWidth = 2 * stroke.widthPx
-          ..strokeJoin = ui.StrokeJoin.round
-          ..strokeCap = ui.StrokeCap.round
-          ..color = ui.Color(stroke.color),
-      );
-    }
+    final outline = buildStrokeParagraph(spec, width);
     final padding = spec.box?.paddingPx ?? 0;
     final textSize = ui.Size(width, fill.height);
     final lines = fill.computeLineMetrics();
@@ -385,19 +560,55 @@ class TextLayoutEngine implements TextMetricsProvider {
       margin: margin,
       direction: directionOf(spec),
       lines: lines,
+      highlights: _highlightsOf(spec, fill, padding),
     );
   }
 
-  /// Symmetric raster margin of [spec] (file header).
-  static double rasterMarginOf(TextLayoutSpec spec) {
-    final s = spec.stroke?.widthPx ?? 0;
-    var shadow = 0.0;
-    final sh = spec.shadow;
-    if (sh != null) {
-      final sigma = sh.blurPx > 0 ? sh.blurPx * 0.57735 + 0.5 : 0.0;
-      shadow = math.max(sh.offset.dx.abs(), sh.offset.dy.abs()) + 3 * sigma;
+  /// The glyph highlights of [spec] laid out in [p] (block coordinates; file header).
+  static List<GlyphHighlight> _highlightsOf(TextLayoutSpec spec, ui.Paragraph p, double padding) {
+    if (!spec.runs.any((r) => r.highlight != null)) return const [];
+    final byColor = <int, ui.Path>{};
+    var start = 0;
+    for (final r in spec.runs) {
+      final end = start + r.text.length;
+      final color = r.highlight;
+      if (color != null && end > start) {
+        final pad = highlightPaddingEm * (r.fontSizePx ?? spec.fontSizePx);
+        for (final b in p.getBoxesForRange(start, end)) {
+          if (b.right - b.left <= 0 || b.bottom - b.top <= 0) continue;
+          final rect = ui.Rect.fromLTRB(b.left - pad, b.top, b.right + pad, b.bottom).shift(ui.Offset(padding, padding));
+          final box = ui.Path()..addRRect(ui.RRect.fromRectAndRadius(rect, ui.Radius.circular(pad)));
+          final prev = byColor[color];
+          byColor[color] = prev == null ? box : ui.Path.combine(ui.PathOperation.union, prev, box);
+        }
+      }
+      start = end;
     }
-    return s + shadow + glyphOverhangEm * spec.fontSizePx + 1;
+    return [for (final e in byColor.entries) GlyphHighlight(e.key, e.value)];
+  }
+
+  /// Symmetric raster margin of [spec] (file header): the largest outline and shadow extent and
+  /// the overhang of the largest font over its runs, plus 1 px.
+  static double rasterMarginOf(TextLayoutSpec spec) {
+    double shadowExtent(TextShadowSpec? sh) {
+      if (sh == null) return 0;
+      final sigma = sh.blurPx > 0 ? sh.blurPx * 0.57735 + 0.5 : 0.0;
+      return math.max(sh.offset.dx.abs(), sh.offset.dy.abs()) + 3 * sigma;
+    }
+
+    var s = spec.stroke?.widthPx ?? 0;
+    var shadow = shadowExtent(spec.shadow);
+    var font = spec.fontSizePx;
+    if (isRich(spec)) {
+      s = 0;
+      shadow = 0;
+      for (final r in spec.runs) {
+        s = math.max(s, runStrokeOf(spec, r)?.widthPx ?? 0);
+        shadow = math.max(shadow, shadowExtent(runShadowOf(spec, r)));
+        font = math.max(font, r.fontSizePx ?? 0);
+      }
+    }
+    return s + shadow + glyphOverhangEm * font + 1;
   }
 
   static List<GlyphBox> _glyphsOf(String text, ui.Paragraph p, double padding, List<ui.LineMetrics> lines) {
@@ -515,7 +726,7 @@ TextLayoutSpec textLayoutSpecFromJson(Map<String, Object?> j) {
   final runs = <TextRun>[
     for (final r in req<List<Object?>>(j, 'runs'))
       if (r is Map<String, Object?>)
-        TextRun(req<String>(r, 'text'), bold: req<bool>(r, 'bold'), italic: req<bool>(r, 'italic'))
+        TextRun.fromJson(r)
       else
         throw const FormatException('TextLayoutSpec: a run must be an object'),
   ];

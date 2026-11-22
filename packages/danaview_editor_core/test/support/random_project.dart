@@ -1,4 +1,5 @@
 // OWNER: CORE-08
+// EXTENDED: AIS-02 (rich cues and rich subtitle tracks behind `RandomProjectSpec.richCues`)
 //
 // Seeded random **valid** project generator (BUILD_PLAN CORE-08), shared with the fuzzer (CORE-34)
 // and benchmarks. The same seed and spec always produce the same project (ids from
@@ -11,11 +12,20 @@
 // text items with every animation kind and multi-script text, cues with inline markup, transitions
 // of every kind within their limits, links (video clips with extracted-audio partners) and
 // markers.
+//
+// With `richCues` (AIS-02) subtitle lanes are re-drawn as 1.2.0 rich tracks: plain multi-script
+// text with emoji, normalized spans, AI emoji marks, word timings, cue overrides, placement,
+// emotion and speakers, plus track speakers, karaoke, direction, speaker display, emotion styles,
+// preset refs, 1.2.0 style values and translation/AI-edit provenance. The rich pass uses its own
+// random stream and id generator, so the rest of the project is identical to the plain project of
+// the same seed, and the default (off) keeps every v1 seed's project unchanged.
 
 import 'dart:math';
 
+import 'package:characters/characters.dart';
 import 'package:danaview_editor_core/eval.dart';
 import 'package:danaview_editor_core/model.dart';
+import 'package:danaview_editor_core/src/validate/rich_cue_rules.dart' show isEmojiCluster;
 
 /// What [randomProject] generates.
 final class RandomProjectSpec {
@@ -33,6 +43,7 @@ final class RandomProjectSpec {
     this.keyframes = true,
     this.links = true,
     this.markers = true,
+    this.richCues = false,
   });
 
   /// Approximate number of timeline items (partners of linked clips included).
@@ -71,8 +82,11 @@ final class RandomProjectSpec {
   /// Whether to add markers.
   final bool markers;
 
+  /// Whether subtitle lanes are rich 1.2.0 tracks (AIS-02).
+  final bool richCues;
+
   /// A copy with the given fields replaced.
-  RandomProjectSpec copyWith({int? items, FrameRate? frameRate}) => RandomProjectSpec(
+  RandomProjectSpec copyWith({int? items, FrameRate? frameRate, bool? richCues}) => RandomProjectSpec(
         items: items ?? this.items,
         maxVideoLanes: maxVideoLanes,
         maxOverlayLanes: maxOverlayLanes,
@@ -85,11 +99,15 @@ final class RandomProjectSpec {
         keyframes: keyframes,
         links: links,
         markers: markers,
+        richCues: richCues ?? this.richCues,
       );
 }
 
 /// A random valid project for [seed] (deterministic).
-EditProject randomProject(int seed, [RandomProjectSpec spec = const RandomProjectSpec()]) => _Gen(seed, spec).build();
+EditProject randomProject(int seed, [RandomProjectSpec spec = const RandomProjectSpec()]) {
+  final p = _Gen(seed, spec).build();
+  return spec.richCues ? RandomRichCues(seed).enrich(p) : p;
+}
 
 /// Text samples covering scripts, emoji ZWJ sequences, combining marks and line breaks.
 const List<String> randomTextSamples = [
@@ -114,6 +132,249 @@ const List<String> randomCueSamples = [
   'Ça va ?',
   '你好，世界',
 ];
+
+const List<CueOrigin> _v1Origins = [CueOrigin.manual, CueOrigin.imported, CueOrigin.generated];
+
+/// Plain cue samples for rich cues: scripts, emoji (ZWJ families, flags, keycaps, skin tones),
+/// combining marks and line breaks.
+const List<String> randomRichCueSamples = [
+  'I love this 😍',
+  'Hello there',
+  'Two lines\nof text',
+  'Ça va ? 🎉🔥',
+  '你好，世界',
+  'مرحبا بالعالم',
+  'नमस्ते दुनिया',
+  'Family 👨‍👩‍👧‍👦 trip',
+  'Flags 🇯🇵 and 🇫🇷',
+  'Press 1️⃣ now 👍🏽',
+  'Just a few more words to read',
+  'Crème brûlée ❤️',
+];
+
+/// Generates rich cues and rich subtitle tracks (AIS-02) from its own seeded stream.
+final class RandomRichCues {
+  /// Creates a generator for [seed].
+  RandomRichCues(int seed)
+      : rnd = Random(seed * 7919 + 104729),
+        ids = SeededIdGenerator(seed + 1000003);
+
+  /// Values.
+  final Random rnd;
+
+  /// Speaker ids.
+  final IdGenerator ids;
+
+  static const List<String> _fonts = ['figtree', 'inter', 'lora', 'montserrat'];
+
+  double _uniform(double a, double b) => a + rnd.nextDouble() * (b - a);
+  double _round2(double x) => (x * 100).roundToDouble() / 100;
+  bool _chance(double p) => rnd.nextDouble() < p;
+  T _pick<T>(List<T> xs) => xs[rnd.nextInt(xs.length)];
+  int _argb() => 0xFF000000 | rnd.nextInt(0xFFFFFF);
+
+  /// [p] with every subtitle lane re-drawn as a rich track (same ids, times and items count).
+  EditProject enrich(EditProject p) {
+    if (!p.tracks.any((t) => t.kind == TrackKind.subtitle)) return p;
+    final tracks = [
+      for (final t in p.tracks)
+        if (t.kind == TrackKind.subtitle && t.subtitle != null) _track(t) else t,
+    ];
+    return p.copyWith(timeline: p.timeline.copyWith(tracks: tracks));
+  }
+
+  Track _track(Track t) {
+    final data = track(t.subtitle!);
+    return t.copyWith(
+      subtitle: data,
+      items: [
+        for (final i in t.items)
+          if (i is SubtitleCue) cue(i, data.speakers) else i,
+      ],
+    );
+  }
+
+  /// A random non-empty style override with values in range.
+  CueStyleOverride style() {
+    var s = CueStyleOverride(
+      fontFamily: _chance(0.2) ? _pick(_fonts) : null,
+      sizeScale: _chance(0.3) ? _round2(_uniform(minCueSizeScale, maxCueSizeScale)) : null,
+      bold: _chance(0.4) ? rnd.nextBool() : null,
+      italic: _chance(0.3) ? rnd.nextBool() : null,
+      underline: _chance(0.2) ? rnd.nextBool() : null,
+      strike: _chance(0.1) ? rnd.nextBool() : null,
+      color: _chance(0.4) ? _argb() : null,
+      highlight: switch (rnd.nextInt(5)) { 0 => const Opt<int>.off(), 1 => Opt<int>.value(_argb()), _ => const Opt<int>.inherit() },
+      outline: switch (rnd.nextInt(6)) {
+        0 => const Opt<StrokeStyle>.off(),
+        1 => Opt<StrokeStyle>.value(StrokeStyle(color: _argb(), widthPt: _round2(_uniform(0, 8)))),
+        _ => const Opt<StrokeStyle>.inherit(),
+      },
+      shadow: switch (rnd.nextInt(6)) {
+        0 => const Opt<ShadowStyle>.off(),
+        1 => Opt<ShadowStyle>.value(ShadowStyle(opacity: _round2(_uniform(0, 1)), blurPt: _round2(_uniform(0, 20)))),
+        _ => const Opt<ShadowStyle>.inherit(),
+      },
+    );
+    if (s.isEmpty) s = const CueStyleOverride(bold: true);
+    return s;
+  }
+
+  /// Rich track data over [base] (its language, style, position and burn-in kept).
+  SubtitleTrackData track(SubtitleTrackData base) {
+    final speakers = [
+      for (var k = 0, n = rnd.nextInt(5); k < n; k++)
+        Speaker(id: ids.speakerId(), name: 'Speaker ${k + 1}', colorIndex: rnd.nextInt(8)),
+    ];
+    final translated = _chance(0.2);
+    final edits = rnd.nextInt(3);
+    final when = DateTime.utc(2026, 10, 16, 12);
+    final provenance = translated || edits > 0
+        ? CaptionProvenance(
+            generator: translated ? 'translation' : 'whisper.cpp',
+            engineVersion: '1.9.4',
+            modelId: 'whisper-base-q5_1',
+            modelSha256: 'ab' * 32,
+            language: base.language ?? 'en',
+            languageDetected: false,
+            segmentation: const SegmentationSettings(),
+            scope: CaptionScopeData(),
+            generatedAt: when,
+            translation: translated
+                ? TranslationProvenance(
+                    sourceTrack: TrackId('tr_${'x' * 12}'),
+                    sourceLanguage: _chance(0.5) ? 'en' : null,
+                    targetLanguage: 'fr',
+                    provider: 'gemini',
+                    model: 'gemini-2.5-flash',
+                    contract: 'dv.translate.v1',
+                  )
+                : null,
+            aiEdits: [
+              for (var k = 0; k < edits; k++)
+                AiEditRecord(
+                  action: _pick(const ['cleanup', 'emotion', 'emoji']),
+                  provider: 'gemini',
+                  model: 'gemini-2.5-flash',
+                  contract: 'dv.cleanup.v1',
+                  at: when.add(Duration(minutes: k)),
+                  accepted: rnd.nextInt(20),
+                  rejected: rnd.nextInt(5),
+                ),
+            ],
+          )
+        : base.provenance;
+    return base.copyWith(
+      style: base.style.copyWith(
+        underline: _chance(0.2),
+        letterSpacing: _chance(0.3) ? _round2(_uniform(-5, 20)) : 0,
+        lineHeight: _chance(0.3) ? _round2(_uniform(0.8, 2)) : SubtitleStyle.cueLineHeight,
+      ),
+      provenance: provenance,
+      speakers: speakers,
+      karaoke: _chance(0.4) ? KaraokeSettings(mode: _pick(KaraokeMode.values), highlight: _chance(0.5) ? style() : KaraokeSettings.defaultHighlight) : KaraokeSettings.off,
+      direction: _pick(SubtitleDirection.values),
+      speakerDisplay: _pick(SpeakerDisplay.values),
+      emotionStyles: _chance(0.3),
+      presetRef: _chance(0.3) ? SubtitlePresetRef(id: _pick(const ['youtubeClassic', 'karaoke', 'ps_user01']), builtIn: rnd.nextBool(), revision: 1 + rnd.nextInt(3)) : null,
+    );
+  }
+
+  /// [base] (id, times, link and label kept) as a rich cue with valid I10/I11 fields; [speakers]
+  /// are the track's.
+  SubtitleCue cue(SubtitleCue base, List<Speaker> speakers) {
+    final text = _pick(randomRichCueSamples);
+    final clusters = text.characters.toList();
+    final n = clusters.length;
+
+    // Spans: random cut points, every other segment styled, then normalized.
+    final cuts = <int>{0, n};
+    for (var k = rnd.nextInt(4); k > 0; k--) {
+      cuts.add(rnd.nextInt(n + 1));
+    }
+    final points = cuts.toList()..sort();
+    final spans = <CueSpan>[];
+    for (var k = 0; k + 1 < points.length; k++) {
+      if (points[k] < points[k + 1] && _chance(0.5)) {
+        final st = _chance(0.3) && spans.isNotEmpty ? spans.last.style : style();
+        spans.add(CueSpan(GraphemeRange(points[k], points[k + 1]), st));
+      }
+    }
+    final normalized = <CueSpan>[];
+    for (final sp in spans) {
+      if (normalized.isNotEmpty && normalized.last.range.end == sp.range.start && normalized.last.style == sp.style) {
+        normalized[normalized.length - 1] = CueSpan(GraphemeRange(normalized.last.range.start, sp.range.end), sp.style);
+      } else {
+        normalized.add(sp);
+      }
+    }
+
+    // Emoji marks: some emoji graphemes, one mark each.
+    final marks = <GraphemeRange>[
+      for (var g = 0; g < n; g++)
+        if (_isEmoji(clusters[g]) && _chance(0.5)) GraphemeRange(g, g + 1),
+    ];
+
+    // Words: whitespace-separated runs (or the whole text), spread over the cue.
+    final runs = <GraphemeRange>[];
+    var s0 = -1;
+    for (var g = 0; g <= n; g++) {
+      final space = g == n || clusters[g].trim().isEmpty;
+      if (space) {
+        if (s0 >= 0) runs.add(GraphemeRange(s0, g));
+        s0 = -1;
+      } else if (s0 < 0) {
+        s0 = g;
+      }
+    }
+    final words = <CueWord>[];
+    if (_chance(0.6) && runs.isNotEmpty && base.duration >= 2 * runs.length) {
+      final slot = base.duration ~/ runs.length;
+      for (var k = 0; k < runs.length; k++) {
+        final start = k * slot + (slot > 4 ? rnd.nextInt(slot ~/ 4) : 0);
+        final end = (k + 1) * slot - (slot > 4 ? rnd.nextInt(slot ~/ 4) : 0);
+        words.add(CueWord(runs[k], start, end <= start ? start + 1 : end, estimated: _chance(0.3)));
+      }
+    }
+
+    return base.copyWith(
+      text: text,
+      origin: _pick(CueOrigin.values),
+      spans: normalized,
+      emojiMarks: marks,
+      words: words,
+      styleOverride: _chance(0.3) ? style() : null,
+      placement: _chance(0.3) ? placement() : null,
+      emotion: _chance(0.5)
+          ? CueEmotion(
+              label: _pick(EmotionLabel.values),
+              intensity: minEmotionIntensity + rnd.nextInt(maxEmotionIntensity),
+              confidence: _round2(rnd.nextDouble()),
+              source: _pick(EmotionSource.values),
+            )
+          : null,
+      speaker: speakers.isNotEmpty && _chance(0.7) ? _pick(speakers).id : null,
+    );
+  }
+
+  /// A random non-empty placement with values in range.
+  CuePlacement placement() {
+    final p = CuePlacement(
+      vertical: switch (rnd.nextInt(4)) {
+        0 => SubtitlePosition.top,
+        1 => SubtitlePosition.bottom,
+        2 => CustomSubtitlePosition(_round2(_uniform(0, 1))),
+        _ => null,
+      },
+      x: _chance(0.5) ? _round2(_uniform(minCuePlacementX, maxCuePlacementX)) : null,
+      align: _chance(0.5) ? _pick(TextAlignH.values) : null,
+    );
+    return p.isEmpty ? p.copyWith(align: _pick(TextAlignH.values)) : p;
+  }
+
+  /// The validator's emoji test, so every generated mark passes I10.
+  static bool _isEmoji(String g) => isEmojiCluster(g);
+}
 
 final class _Gen {
   _Gen(int seed, this.spec)
@@ -332,7 +593,7 @@ final class _Gen {
             start: at(k0),
             duration: at(k0 + n) - at(k0),
             text: pick(randomCueSamples),
-            origin: pick(CueOrigin.values),
+            origin: pick(_v1Origins),
           );
         }),
       );

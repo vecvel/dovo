@@ -1,4 +1,5 @@
 // OWNER: CORE-25
+// EXTENDED: AIS-23 (`refs.json` gains `fonts`: the imported-font ids a project uses, D-61)
 //
 // The on-disk project store (ARCH §8.1-8.5): `FileProjectRepository implements ProjectRepository`.
 //
@@ -27,6 +28,11 @@
 // * **delete** renames the bundle into `trash/` (atomic), deletes it through `OwnedFileDeleter`
 //   and calls [FileProjectRepository.onProjectDeleted] (the GC hook, CORE-28). Originals are never
 //   touched: only the bundle's own files are deleted.
+// * **fonts in `refs.json`** (AIS-23, D-61): every write of `refs.json` adds a sorted `"fonts"`
+//   list with the imported-font ids (`usr_<sha256[0:16]>`) the project uses ([importedFontIdsOf]),
+//   so `FontLibraryStore.usage()` can say "Used in 3 projects" without opening documents. Ids only:
+//   never a path or a family name. A `refs.json` written before 1.2.0 has no `fonts` key and reads
+//   as no fonts (no 1.1 project can use an imported font).
 
 import 'dart:async';
 import 'dart:convert';
@@ -42,6 +48,7 @@ import '../codec/migrations/migrations.dart';
 import '../codec/project_json.dart';
 import '../codec/schema_version.dart';
 import '../ids/ids.dart';
+import '../model/items.dart';
 import '../model/pool/fingerprint.dart';
 import '../model/pool/media_access_port.dart';
 import '../model/pool/media_asset.dart';
@@ -71,7 +78,68 @@ import 'storage_report.dart';
 import 'store_fs.dart';
 import 'store_roots.dart';
 import 'dnproj_format.dart';
+import 'font_library_store.dart' show isImportedFontId;
 import 'writer_isolate.dart';
+
+/// The imported-font ids (D-61) [project] uses: track styles, karaoke highlights, cue overrides,
+/// cue spans and text items. Bundled font ids are not included.
+Set<String> importedFontIdsOf(EditProject project) {
+  final out = <String>{};
+  void add(String? id) {
+    if (id != null && isImportedFontId(id)) out.add(id);
+  }
+
+  for (final t in project.tracks) {
+    final sub = t.subtitle;
+    if (sub != null) {
+      add(sub.style.fontFamily);
+      add(sub.karaoke.highlight.fontFamily);
+    }
+    for (final item in t.items) {
+      switch (item) {
+        case SubtitleCue():
+          add(item.styleOverride?.fontFamily);
+          for (final span in item.spans) {
+            add(span.style.fontFamily);
+          }
+        case TextItem():
+          add(item.style.fontFamily);
+        case MediaClip():
+          break;
+      }
+    }
+  }
+  return out;
+}
+
+/// The bytes of `refs.json`: [refs] (`ProjectRefs.encode`) plus the sorted `"fonts"` list.
+Uint8List encodeProjectRefs(ProjectRefs refs, Set<String> fonts) {
+  final j = jsonDecode(utf8.decode(refs.encode())) as Map<String, Object?>;
+  j['fonts'] = fonts.toList()..sort();
+  return Uint8List.fromList(utf8.encode(jsonEncode(j)));
+}
+
+/// The imported-font ids listed in a `refs.json` ([encodeProjectRefs]); empty when the file has no
+/// `fonts` key (written before 1.2.0). Throws [FormatException] when it is not a `refs.json` or the
+/// list is malformed; ids that are not imported-font ids are skipped.
+Set<String> decodeProjectRefsFonts(List<int> bytes) {
+  final Object? j;
+  try {
+    j = jsonDecode(utf8.decode(bytes));
+  } on FormatException {
+    rethrow;
+  } on Object {
+    throw const FormatException('not a refs.json');
+  }
+  if (j is! Map<String, Object?> || j['v'] != 1) throw const FormatException('not a refs.json');
+  final fonts = j['fonts'];
+  if (fonts == null) return const {};
+  if (fonts is! List<Object?>) throw const FormatException('refs.json: fonts');
+  return {
+    for (final f in fonts)
+      if (f is String && isImportedFontId(f)) f,
+  };
+}
 
 /// Renders the poster (JPEG bytes) of a session on lifecycle/close saves (engine thumbnail; null
 /// when none is available).
@@ -500,7 +568,7 @@ Future<_Scanned?> _scanProject(StoreFs fs, StoreRoots roots, Migrations migratio
       }
       if (refs == null) {
         refs = ProjectRefs.ofProject(project);
-        await atomic.write(refsPath, refs.encode());
+        await atomic.write(refsPath, encodeProjectRefs(refs, importedFontIdsOf(project)));
       }
     } on Object {
       if (meta == null) health = ProjectHealth.corrupt;
@@ -607,6 +675,8 @@ final class _Open {
   bool posterWanted = false;
   ProjectRefs mainRefs = ProjectRefs.empty;
   MediaPool? refsPool;
+  Set<String> refsFonts = const {};
+  Set<String> mainFonts = const {};
   int missingMediaCount = 0;
   SaveReceipt? lastReceipt;
 }
@@ -950,11 +1020,15 @@ final class FileProjectRepository implements ProjectRepository {
   }
 
   /// Writes main, refs and meta of a closed project; returns the new `saveId`.
+  /// The imported fonts of an open session: its project and the committed (saved) project.
+  static Set<String> _sessionFonts(EditSession session) =>
+      {...importedFontIdsOf(session.project), ...importedFontIdsOf(session.committedProject)};
+
   Future<String> _writeMain(String dir, EditProject project, Uint8List body, ProjectRefs refs, {int missing = 0}) async {
     final w = await _w;
     final saveId = _ids.next(IdKind.save);
     await w.writeDocument(_mainPath(dir), body, _stamp(project, saveId));
-    await w.writeFile(p.join(dir, 'refs.json'), refs.encode());
+    await w.writeFile(p.join(dir, 'refs.json'), encodeProjectRefs(refs, importedFontIdsOf(project)));
     await _writeMeta(dir, project, saveId, missing: missing);
     return saveId;
   }
@@ -1007,6 +1081,8 @@ final class FileProjectRepository implements ProjectRepository {
         ..pending = loaded.pending
         ..mainRefs = ProjectRefs.ofProject(project)
         ..refsPool = project.pool
+        ..refsFonts = importedFontIdsOf(project)
+        ..mainFonts = importedFontIdsOf(project)
         ..missingMediaCount = _scanned[id]?.meta?.missingMediaCount ?? 0;
       _open[id] = st;
       _emit();
@@ -1078,10 +1154,13 @@ final class FileProjectRepository implements ProjectRepository {
       }
     }
     final refs = ProjectRefs.ofSession(session);
-    await w.writeFile(p.join(st.dir, 'refs.json'), refs.encode());
+    final fonts = _sessionFonts(session);
+    await w.writeFile(p.join(st.dir, 'refs.json'), encodeProjectRefs(refs, fonts));
     st
       ..mainRefs = ProjectRefs.ofProject(project)
-      ..refsPool = project.pool;
+      ..refsPool = project.pool
+      ..refsFonts = fonts
+      ..mainFonts = importedFontIdsOf(project);
     await _writeMeta(st.dir, project, saveId, missing: st.missingMediaCount);
     await recovery.journal.truncate();
     st.pending = null;
@@ -1125,10 +1204,17 @@ final class FileProjectRepository implements ProjectRepository {
     final savedAt = _clock();
     await w.writeDocument(recovery.journal.pathOf(slot), body, _stamp(project, saveId, baseSaveId: st.mainSaveId), atomic: false);
     st.persistedRevision = project.docRevision;
-    if (!identical(project.pool, st.refsPool)) {
-      // New media must be marked before the next main save (GC, ARCH §9.4).
-      await w.writeFile(p.join(st.dir, 'refs.json'), ProjectRefs.ofSession(session).union(st.mainRefs).encode());
-      st.refsPool = project.pool;
+    // The saved main document still uses its fonts until the next main save (like `mainRefs`).
+    final fonts = {..._sessionFonts(session), ...st.mainFonts};
+    final fontsChanged = fonts.length != st.refsFonts.length || !st.refsFonts.containsAll(fonts);
+    if (!identical(project.pool, st.refsPool) || fontsChanged) {
+      // New media must be marked before the next main save (GC, ARCH §9.4); font usage follows
+      // the session (D-61).
+      await w.writeFile(
+          p.join(st.dir, 'refs.json'), encodeProjectRefs(ProjectRefs.ofSession(session).union(st.mainRefs), fonts));
+      st
+        ..refsPool = project.pool
+        ..refsFonts = fonts;
     }
     final receipt = SaveReceipt(projectId: st.id, docRevision: project.docRevision, saveId: saveId, savedAt: savedAt, reason: SaveReason.autosave);
     st.lastReceipt = receipt;
@@ -1356,7 +1442,8 @@ final class FileProjectRepository implements ProjectRepository {
     // meta.json and refs.json follow the promoted document.
     final now = _open[id]!;
     await _writeMeta(dir, loaded.project, now.mainSaveId ?? '', missing: now.missingMediaCount);
-    await (await _w).writeFile(p.join(dir, 'refs.json'), ProjectRefs.ofProject(loaded.project).encode());
+    await (await _w).writeFile(
+        p.join(dir, 'refs.json'), encodeProjectRefs(ProjectRefs.ofProject(loaded.project), importedFontIdsOf(loaded.project)));
     await _rescan(id);
     return loaded;
   }
