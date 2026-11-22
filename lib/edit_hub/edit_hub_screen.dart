@@ -62,7 +62,7 @@ class EditHubScreen extends ConsumerWidget {
   });
 
   /// The large title.
-  static const String title = 'Edit';
+  static const String title = 'Editor';
 
   /// The Video section (the editor is reachable).
   final bool showVideo;

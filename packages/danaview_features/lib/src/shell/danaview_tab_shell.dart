@@ -174,7 +174,11 @@ class DanaviewRootTitleBar extends StatelessWidget {
                 Expanded(
                   child: Semantics(
                     header: true,
-                    child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: DanaviewTextStyles.largeTitle),
+                    // Tab roots read "Danaview" with the logo, like the Library header (owner
+                    // 2026-11-22); the page's own [title] names it for screen readers.
+                    label: back == null ? title : null,
+                    child: Text(back == null ? 'Danaview' : title,
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: DanaviewTextStyles.largeTitle),
                   ),
                 ),
                 for (final action in actions) ...[
