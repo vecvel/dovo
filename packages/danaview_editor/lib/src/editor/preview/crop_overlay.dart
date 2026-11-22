@@ -289,11 +289,6 @@ void afterFrame(VoidCallback body) {
   }
 }
 
-/// Picks a colour of [item] on the preview of the open project (colour fields, the chroma key
-/// panel); see [PreviewToolController.pickColor].
-Future<Color?> pickPreviewColor(WidgetRef ref, ProjectId project, ItemId item, {ValueChanged<Color>? onSample}) =>
-    ref.read(previewToolProvider(project)).pickColor(item, onSample: onSample);
-
 /// The overlay of the active preview tool (see the file comment); empty and transparent to
 /// pointers when no tool is active.
 class PreviewToolLayer extends ConsumerWidget {

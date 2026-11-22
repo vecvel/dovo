@@ -59,7 +59,7 @@ import 'tabs/videos_tab.dart';
 
 export 'home/home_callbacks.dart' show HomeCallbacks, HomeCallbacksScope;
 export 'home/home_chrome.dart'
-    show HomeChromeLabels, HomePhoneTabBar, HomeTopBar, homeIsCompact, homeTitleCollapseFor, homeTitleCollapseDistance;
+    show HomeChromeLabels, HomePhoneTabBar, HomeTopBar, homeIsCompact;
 export 'home/home_content.dart' show homeHasFilesContentProvider;
 export 'home/home_destination_screen.dart' show HomeDestinationScreen, homeDestinationScreenKey;
 export 'home/home_grid.dart' show HomeCardGrid, homeAdaptiveColumns, homeCardGridGap;
@@ -171,20 +171,6 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
   /// the search).
   bool get _showAll => widget.tabSlots.search != null && ref.read(homeSearchOpenProvider);
 
-  /// The page whose scroll drives the top bar: the selected tab, or [_allPage].
-  Object get _page => _showAll ? _allPage : _tab;
-
-  /// The "Show: All" page's id in [_tabCollapse].
-  static const Object _allPage = 'all';
-
-  /// How far the top bar's large title has collapsed (0 to 1) with DANAVIEW_FILES_HOME on: the
-  /// visible page's scroll drives it, and only the top bar listens, so a scroll frame rebuilds
-  /// nothing else (§10.1).
-  final ValueNotifier<double> _titleCollapse = ValueNotifier(0);
-
-  /// The last collapse of each page (a tab or [_allPage]), restored when it is shown again.
-  final Map<Object, double> _tabCollapse = {};
-
   /// The tab shell's reselect events (null outside a [DanaviewPhoneTabShell]).
   ValueListenable<({DanaviewRootTab tab, int count})?>? _reselected;
 
@@ -221,22 +207,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
   @override
   void dispose() {
     _reselected?.removeListener(_onReselected);
-    _titleCollapse.dispose();
     super.dispose();
-  }
-
-  /// Records the scroll of page [tab] (a tab or [_allPage]); the top bar follows the visible page
-  /// only.
-  bool _onPageScroll(Object tab, ScrollNotification notification) {
-    if (notification.depth != 0 || notification.metrics.axis != Axis.vertical) return false;
-    final metrics = notification.metrics;
-    final collapse = homeTitleCollapseFor(
-      metrics.pixels - metrics.minScrollExtent,
-      reduceMotion: MediaQuery.maybeDisableAnimationsOf(context) ?? false,
-    );
-    _tabCollapse[tab] = collapse;
-    if (tab == _page) _titleCollapse.value = collapse;
-    return false;
   }
 
   /// The laid-out height of the selection bar slot (0 while it shows nothing). The tab host gets it
@@ -413,10 +384,9 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
           ),
       ];
 
-  Widget _topBar(BuildContext context, {required bool compact, double collapse = 0}) => HomeTopBar(
+  Widget _topBar(BuildContext context, {required bool compact}) => HomeTopBar(
         key: const ValueKey('home-top-bar'),
         compact: compact,
-        collapse: collapse,
         actions: _topBarActions(compact: compact, canImport: ref.watch(importServiceProvider) != null),
       );
 
@@ -496,8 +466,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
                       delegate: _HomeHeaderDelegate(
                         insets: insets,
                         rowHeight: homeTopBarRowHeight(context),
-                        reduceMotion: MediaQuery.disableAnimationsOf(context),
-                        bar: (collapse) => _topBar(context, compact: compact, collapse: collapse),
+                        bar: _topBar(context, compact: compact),
                       ),
                     ),
                     SliverPadding(
@@ -664,7 +633,6 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
       return;
     }
     setState(() => _tab = tab);
-    _titleCollapse.value = _tabCollapse[tab] ?? 0;
   }
 
   /// Whether the Projects screen exists: the app opens projects (or gave a projects body) and the
@@ -768,7 +736,6 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
     final selectionBar = widget.tabSlots.selectionBar;
     final search = widget.tabSlots.search;
     final showAll = search != null && ref.watch(homeSearchOpenProvider);
-    ref.listen(homeSearchOpenProvider, (_, open) => _titleCollapse.value = _tabCollapse[open ? _allPage : _tab] ?? 0);
     final sortable = !showAll && homeTabSortable(selected);
     return HomeCallbacksScope(
       callbacks: widget.callbacks,
@@ -805,10 +772,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
                       children: [
                         Padding(
                           padding: insets.copyWith(top: DanaviewSpacing.md),
-                          child: ValueListenableBuilder<double>(
-                            valueListenable: _titleCollapse,
-                            builder: (context, collapse, _) => _topBar(context, compact: compact, collapse: collapse),
-                          ),
+                          child: _topBar(context, compact: compact),
                         ),
                         if (search != null)
                           Padding(
@@ -847,14 +811,8 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
                             tabs: tabs,
                             selected: selected,
                             showAll: showAll,
-                            pageBuilder: (context, tab) => NotificationListener<ScrollNotification>(
-                              onNotification: (notification) => _onPageScroll(tab, notification),
-                              child: _tabPage(context, tab),
-                            ),
-                            allPageBuilder: (context) => NotificationListener<ScrollNotification>(
-                              onNotification: (notification) => _onPageScroll(_allPage, notification),
-                              child: _allPageBody(context),
-                            ),
+                            pageBuilder: _tabPage,
+                            allPageBuilder: _allPageBody,
                           );
                           final barHeight = selectionBar == null ? 0.0 : _selectionBarHeight;
                           // Always wrapped (same tree shape) so the tab pages keep their state when
@@ -911,13 +869,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
   Widget _tabPage(BuildContext context, HomeTab tab) {
     final body = widget.tabSlots.bodyOf(tab);
     if (body != null) return body(context);
-    if (tab == HomeTab.videos) {
-      return VideosTab(
-        onOpenPlayer: widget.onOpenPlayer,
-        onOpenPlaylist: widget.onOpenPlaylist,
-        onOpenFolder: widget.onOpenFolder,
-      );
-    }
+    if (tab == HomeTab.videos) return const VideosTab();
     return LayoutBuilder(
       builder: (context, constraints) {
         final insets = danaviewLibraryInsets(constraints.maxWidth);
@@ -1173,11 +1125,11 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
   }
 }
 
-/// The flag-off Home's pinned header (§10.1): the top bar on the background, its large title
-/// collapsing into the inline title as the sections scroll under it. Only the top padding
-/// shrinks; a hairline appears under the bar once content is beneath it.
+/// The flag-off Home's pinned header (§10.1): the top bar on the background, keeping its size
+/// while the sections scroll under it (no shrinking header, owner 2026-11-22); a hairline appears
+/// under the bar once content is beneath it.
 class _HomeHeaderDelegate extends SliverPersistentHeaderDelegate {
-  _HomeHeaderDelegate({required this.insets, required this.rowHeight, required this.reduceMotion, required this.bar});
+  _HomeHeaderDelegate({required this.insets, required this.rowHeight, required this.bar});
 
   /// The page gutters.
   final EdgeInsets insets;
@@ -1185,30 +1137,19 @@ class _HomeHeaderDelegate extends SliverPersistentHeaderDelegate {
   /// The bar row's height (homeTopBarRowHeight).
   final double rowHeight;
 
-  /// Reduce Motion: the title jumps to its end state.
-  final bool reduceMotion;
+  /// The top bar.
+  final Widget bar;
 
-  /// Builds the bar at a collapse.
-  final Widget Function(double collapse) bar;
-
-  static const double _expandedTop = DanaviewSpacing.lg;
-  // The bar keeps its height while the page scrolls (no shrinking header, owner 2026-11-22).
-  static const double _collapsedTop = _expandedTop;
+  static const double _top = DanaviewSpacing.lg;
 
   @override
-  double get maxExtent => _expandedTop + rowHeight;
+  double get maxExtent => _top + rowHeight;
 
   @override
-  double get minExtent => _collapsedTop + rowHeight;
+  double get minExtent => maxExtent;
 
   @override
   Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
-    final range = maxExtent - minExtent;
-    final collapse = homeTitleCollapseFor(
-      range <= 0 ? shrinkOffset : shrinkOffset / range * homeTitleCollapseDistance,
-      reduceMotion: reduceMotion,
-    );
-    final top = _expandedTop - (_expandedTop - _collapsedTop) * (shrinkOffset / range).clamp(0.0, 1.0);
     return DecoratedBox(
       decoration: BoxDecoration(
         color: DanaviewColors.background,
@@ -1220,8 +1161,8 @@ class _HomeHeaderDelegate extends SliverPersistentHeaderDelegate {
         ),
       ),
       child: Padding(
-        padding: insets.copyWith(top: top, bottom: 0),
-        child: Align(alignment: Alignment.bottomCenter, child: bar(collapse)),
+        padding: insets.copyWith(top: _top, bottom: 0),
+        child: Align(alignment: Alignment.bottomCenter, child: bar),
       ),
     );
   }

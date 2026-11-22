@@ -13,8 +13,8 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_riverpod: ^2.5.1
+  shared_preferences: ^2.2.3
   desktop_drop: ^0.4.4
-  media_kit: ^1.1.10
   media_kit_video: ^1.2.4
   danaview_domain:
     path: ../danaview_domain
@@ -31,12 +31,4 @@ dependencies:
     path: ../danaview_library
   danaview_library_native:
     path: ../danaview_library_native
-  danaview_documents:
-    path: ../danaview_documents
-  danaview_search:
-    path: ../danaview_search
   material_ui: ^1.11.1
-
-dev_dependencies:
-  flutter_test:
-    sdk: flutter

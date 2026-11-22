@@ -18,8 +18,6 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  characters: ^1.3.0
-  flutter_riverpod: ^2.5.1
   danaview_library:
     path: ../danaview_library
   danaview_library_native:

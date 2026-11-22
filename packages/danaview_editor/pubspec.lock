@@ -34,7 +34,7 @@ packages:
     source: hosted
     version: "2.1.2"
   characters:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: characters
       sha256: faf38497bda5ead2a8c7615f4f7939df04333478bf32e4173fcb06d428b5716b
@@ -58,7 +58,7 @@ packages:
     source: hosted
     version: "1.2.1"
   collection:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: collection
       sha256: "2f5709ae4d3d59dd8f7cd309b4e023046b57d8a6c82130785d2b0e5868084e76"
@@ -89,13 +89,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.1.7"
-  danaview_ai_providers:
-    dependency: "direct main"
-    description:
-      path: "../danaview_ai_providers"
-      relative: true
-    source: path
-    version: "1.2.0"
   danaview_ai_studio:
     dependency: "direct main"
     description:
@@ -110,13 +103,6 @@ packages:
       relative: true
     source: path
     version: "1.0.0"
-  danaview_documents:
-    dependency: transitive
-    description:
-      path: "../danaview_documents"
-      relative: true
-    source: path
-    version: "1.2.0"
   danaview_domain:
     dependency: "direct main"
     description:
@@ -173,13 +159,6 @@ packages:
       relative: true
     source: path
     version: "1.2.0"
-  danaview_pdf:
-    dependency: transitive
-    description:
-      path: "../danaview_pdf"
-      relative: true
-    source: path
-    version: "1.2.0"
   danaview_platform:
     dependency: "direct main"
     description:
@@ -187,13 +166,6 @@ packages:
       relative: true
     source: path
     version: "1.0.0"
-  danaview_search:
-    dependency: transitive
-    description:
-      path: "../danaview_search"
-      relative: true
-    source: path
-    version: "1.2.0"
   danaview_transcription:
     dependency: "direct main"
     description:

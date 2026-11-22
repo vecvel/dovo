@@ -6,10 +6,7 @@ import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import '../shell/danaview_tab_shell.dart';
 
-/// Side margin of library content at [width]: 16 below 600, 24 below 1024, 32 from 1024.
-double danaviewLibraryGutter(double width) => DanaviewSpacing.pageGutter(width);
-
-/// Side padding of library content: full width minus [danaviewLibraryGutter] each side (no cap).
+/// Side padding of library content: [DanaviewSpacing.pageGutter] each side (no cap).
 EdgeInsets danaviewLibraryInsets(double width) => DanaviewSpacing.pageInsets(width);
 
 /// The gap from a pushed screen's top bar (its separator line) to the visible top of its first

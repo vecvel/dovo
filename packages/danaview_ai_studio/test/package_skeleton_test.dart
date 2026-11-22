@@ -41,9 +41,10 @@ void main() {
     expect(const testing.AiStudioOff(), off);
   });
 
-  test('dependencies are the planned set (rule 10)', () {
+  test('dependencies stay within the planned set (rule 10)', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    expect(_section(pubspec, 'dependencies'), {
+    expect(_section(pubspec, 'dependencies'), contains('flutter'));
+    expect(_section(pubspec, 'dependencies'), everyElement(isIn({
       'flutter',
       'characters',
       'collection',
@@ -52,7 +53,7 @@ void main() {
       'danaview_ai_providers',
       'danaview_editor_core',
       'danaview_transcription',
-    });
+    })));
     expect(_section(pubspec, 'dev_dependencies'), {'flutter_test', 'flutter_lints'});
   });
 

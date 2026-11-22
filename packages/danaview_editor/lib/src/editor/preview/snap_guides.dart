@@ -12,8 +12,6 @@
 //   was not shown before appears), never continuously.
 // * Holding Alt/Option (with a keyboard) disables snapping; the global snapping mode does too.
 
-import 'dart:math' as math;
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show HapticFeedback, HardwareKeyboard;
 import 'package:danaview_editor_core/eval.dart' show ItemBox, Offset2, Rect2, Size2;
@@ -275,6 +273,3 @@ double normalizeDegrees(double deg) {
   if (d <= -180) d += 360;
   return d;
 }
-
-/// The angle in degrees (clockwise, y down) of [v].
-double angleOf(Offset2 v) => math.atan2(v.dy, v.dx) * 180 / math.pi;

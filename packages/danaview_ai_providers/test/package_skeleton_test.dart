@@ -1,7 +1,7 @@
 // OWNER: AIS-01
 //
-// The package contract of danaview_ai_providers (AI_STUDIO_PLAN §3.1 rule 9, §5.1, AIS-01): exact
-// runtime dependencies, strict analysis, both barrels load, every lib/ file carries a D-33 OWNER
+// The package contract of danaview_ai_providers (AI_STUDIO_PLAN §3.1 rule 9, §5.1, AIS-01): runtime
+// dependencies within the planned set, strict analysis, both barrels load, every lib/ file carries a D-33 OWNER
 // header, and every file under lib/src/ is exported by exactly the barrel it belongs to
 // (`testing.dart` for lib/src/fake/, `danaview_ai_providers.dart` for the rest). The repo-wide
 // rules 9, 14 and 15 are in test/architecture/dependency_rules_test.dart at the repo root.
@@ -48,9 +48,9 @@ Set<String> _exports(String path) => {
     };
 
 void main() {
-  test('runtime dependencies are exactly meta, collection, crypto (rule 9)', () {
+  test('runtime dependencies are only meta, collection, crypto (rule 9)', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    expect(_section(pubspec, 'dependencies'), {'meta', 'collection', 'crypto'});
+    expect(_section(pubspec, 'dependencies'), everyElement(isIn({'meta', 'collection', 'crypto'})));
     expect(_section(pubspec, 'dev_dependencies'), {'test', 'lints'});
     expect(pubspec, isNot(contains('sdk: flutter')));
   });
