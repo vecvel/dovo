@@ -313,6 +313,40 @@ void main() {
       expect(info.audioTracks, isEmpty);
     });
 
+    test('reads the recording date and location from QuickTime metadata', () {
+      // An iPhone-style movie: an mvhd creation time plus 'mdta' keys for the date and place.
+      List<int> keyEntry(String name) => [..._u32(8 + name.length), ..._ascii('mdta'), ..._ascii(name)];
+      List<int> indexedItem(int index, String value) =>
+          [..._u32(8 + 16 + utf8.encode(value).length), ..._u32(index), ..._box('data', [..._u32(1), ..._u32(0), ...utf8.encode(value)])];
+      final created = DateTime.utc(2026, 10, 3, 8, 41).difference(DateTime.utc(1904)).inSeconds;
+      final mvhd = _fullBox('mvhd', [
+        ..._u32(created), ..._u32(created), ..._u32(1000), ..._u32(60000),
+        ..._u32(0x00010000), ..._u16(0x0100), ...List.filled(10, 0),
+        for (final m in _identityMatrix) ..._u32(m),
+        ...List.filled(24, 0), ..._u32(3),
+      ]);
+      final meta = _box('meta', [
+        ..._hdlr('mdta'),
+        ..._fullBox('keys', [
+          ..._u32(2),
+          ...keyEntry('com.apple.quicktime.location.ISO6709'),
+          ...keyEntry('com.apple.quicktime.make'),
+        ]),
+        ..._box('ilst', [...indexedItem(1, '+37.3349-122.0090+010.000/'), ...indexedItem(2, 'Apple')]),
+      ]);
+      final info = inspector.inspectSync(write([..._ftyp('qt  '), ..._box('moov', [...mvhd, ...meta]), ..._mdat()], 'mov'));
+      expect(info.createdAt, DateTime.utc(2026, 10, 3, 8, 41));
+      expect(info.location, const MediaLocation(latitude: 37.3349, longitude: -122.009, altitude: 10));
+
+      // The older udta ©xyz form, and no date when the header leaves it at 0.
+      final xyz = _box('©xyz', [..._u16(18), ..._u16(0x15C7), ..._ascii('-33.8688+151.2093/')]);
+      final plain = inspector.inspectSync(write([..._ftyp(), ..._box('moov', [..._mvhd(timescale: 1000, duration: 1000), ..._box('udta', xyz)])]));
+      expect(plain.createdAt, isNull);
+      expect(plain.location?.latitude, -33.8688);
+      expect(plain.location?.longitude, 151.2093);
+      expect(plain.location?.altitude, isNull);
+    });
+
     test('lists subtitle tracks and skips chapter text tracks', () {
       final moov = _box('moov', [
         ..._mvhd(timescale: 1000, duration: 1000),

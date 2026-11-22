@@ -134,6 +134,24 @@ class PlatformBridge {
     return files.map((f) => f.path).toList();
   }
 
+  /// Extensions Media info inspects: videos, audio, photos and documents.
+  static const List<String> inspectableExtensions = <String>[
+    ...videoExtensions,
+    'm4a', 'mp3', 'aac', 'wav', 'flac', 'ogg', 'opus', 'aif', 'aiff', 'wma',
+    'jpg', 'jpeg', 'png', 'heic', 'heif', 'avif', 'gif', 'tif', 'tiff', 'webp', 'bmp', 'dng',
+    'cr2', 'cr3', 'nef', 'arw', 'raf', 'orf', 'rw2',
+    'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp', 'rtf', 'txt', 'md',
+    'csv', 'json', 'xml', 'epub', 'pages', 'numbers', 'key',
+  ];
+
+  /// Picks one file of any type Media info inspects; null when cancelled. Desktop fallback for
+  /// platforms without the native document picker.
+  static Future<String?> pickInspectableFile() async {
+    const typeGroup = XTypeGroup(label: 'Videos, audio, photos and documents', extensions: inspectableExtensions);
+    final file = await openFile(acceptedTypeGroups: const <XTypeGroup>[typeGroup]);
+    return file?.path;
+  }
+
   /// Pick single directory for folder playback / library scanning.
   /// Returns null when cancelled or when [supportsDirectoryPicking] is false.
   static Future<String?> pickDirectory() async {

@@ -42,7 +42,7 @@ EXTERNAL SOURCES:
 
 SPEC CHECKSUMS:
   danaview_editor_engine: 1ad18f0cc056003d20e5a6f67ee29aa80009d5de
-  danaview_library_native: ab47237f6d839cebb4b6b30ce240bfadb5e4bc7d
+  danaview_library_native: 2950459c89b3a4a6846a9bae0851c9f7be5d1e8b
   danaview_pdf: 40047daab463fbb7ccea13d5307afeeb26a29e7c
   danaview_whisper: bf70bbab49c665b622873ed0c1cd8f8c83fe8c1a
   Flutter: 71a624a5bc0c04062bf19101d501e466baf2fb47
