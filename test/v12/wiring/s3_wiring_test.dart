@@ -400,6 +400,9 @@ void main() {
       await tester.tap(find.byKey(ValueKey('linked-document-${_linked.id.value}')));
       await pumpFrames(tester, count: 8);
       expect(find.byKey(_fakePdf), findsOneWidget);
+      // No file menu outside the library: an Info button opens Media info with the file instead.
+      final host = tester.widget<DocumentHostActions>(find.byType(DocumentHostActions));
+      expect(host.actions.map((a) => a.key), [const ValueKey('viewer-media-info')]);
       await app.dispose();
     });
 
@@ -535,6 +538,7 @@ void main() {
       await tester.tap(_row('Archive.zip'));
       await pumpFrames(tester, count: 8);
       expect(find.byKey(const ValueKey(ViewerKind.fileCard)), findsOneWidget);
+      expect(find.byKey(const ValueKey('viewer-media-info')), findsNothing, reason: 'File info is in the file menu');
       await tester.tap(find.byKey(const ValueKey('viewer-file-menu')));
       await pumpFrames(tester, count: 8);
       expect(find.byKey(const ValueKey('file-share')), findsOneWidget);

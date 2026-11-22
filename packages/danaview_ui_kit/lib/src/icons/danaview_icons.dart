@@ -542,6 +542,12 @@ abstract final class DanaviewIcons {
   /// An on-device model (the speech-recognition model Auto captions download): a chip.
   static const DanaviewIconData model = DanaviewIconData(IconData(0xE31D, fontFamily: _f));
 
+  /// A place (where a photo or video was taken): a map pin.
+  static const DanaviewIconData location = DanaviewIconData(IconData(0xE31E, fontFamily: _f));
+
+  /// A camera and its settings (the camera that took a photo): a camera body with a lens.
+  static const DanaviewIconData camera = DanaviewIconData(IconData(0xE31F, fontFamily: _f));
+
   /// Every icon, in code-point order.
   static const List<DanaviewIconData> values = [
     video,
@@ -717,6 +723,8 @@ abstract final class DanaviewIcons {
     quality4k,
     qualityHigh,
     model,
+    location,
+    camera,
   ];
 
   /// The drawing of each icon, by code point.
@@ -1460,6 +1468,15 @@ abstract final class DanaviewIcons {
       DanaviewIconPath.stroke('M8 6h8a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2z'),
       DanaviewIconPath.stroke('M10 2.8v3.2M14 2.8v3.2M10 18v3.2M14 18v3.2M2.8 10h3.2M2.8 14h3.2M18 10h3.2M18 14h3.2'),
       DanaviewIconPath.fill('M10 10h4v4h-4z'),
+    ]),
+    0xE31E: DanaviewIconDrawing('location', [
+      DanaviewIconPath.stroke('M12 21c-3.6-3.9-6.5-7.4-6.5-11a6.5 6.5 0 0 1 13 0c0 3.6-2.9 7.1-6.5 11z'),
+      DanaviewIconPath.fill('M9.8 10a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0z'),
+    ]),
+    0xE31F: DanaviewIconDrawing('camera', [
+      DanaviewIconPath.stroke('M5.5 7h2.3l1.5-2.2h5.4L16.2 7h2.3a3 3 0 0 1 3 3v7a3 3 0 0 1 -3 3h-13a3 3 0 0 1 -3 -3v-7a3 3 0 0 1 3 -3z'),
+      DanaviewIconPath.stroke('M8.6 13.4a3.4 3.4 0 1 0 6.8 0a3.4 3.4 0 1 0 -6.8 0z'),
+      DanaviewIconPath.fill('M17.4 9.9a0.9 0.9 0 1 0 1.8 0a0.9 0.9 0 1 0 -1.8 0z'),
     ]),
   };
 }

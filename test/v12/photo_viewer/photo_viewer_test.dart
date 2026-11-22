@@ -12,7 +12,10 @@
 // The root package reaches danaview_library(_native) through danaview_features.
 // ignore_for_file: depend_on_referenced_packages
 
+import 'dart:io';
+
 import 'package:danaview_features/src/library/files/library_store_providers.dart';
+import 'package:danaview_features/src/tools/danaview_media_info_screen.dart' show DanaviewMediaInfoScreen;
 import 'package:danaview_features/src/library/home/home_callbacks.dart';
 import 'package:danaview_features/src/library/photo_viewer/photo_info.dart';
 import 'package:danaview_features/src/library/photo_viewer/photo_viewer_actions.dart';
@@ -395,6 +398,16 @@ void main() {
     expect(find.text('2.05 KB'), findsOneWidget);
     expect(find.text('HEIC · Live Photo'), findsOneWidget);
     expect(tester.takeException(), isNull);
+
+    // More details opens Media info with the photo's own library file.
+    final more = find.byKey(const ValueKey('photo-info-more-details'));
+    await tester.ensureVisible(more);
+    await tester.pumpAndSettle();
+    await tester.tap(more);
+    await pumpFrames(tester, count: 6);
+    final screen = tester.widget<DanaviewMediaInfoScreen>(find.byType(DanaviewMediaInfoScreen));
+    expect(screen.initialPath, isNotNull);
+    expect(File(screen.initialPath!).existsSync(), isTrue);
     await tester.pumpWidget(const SizedBox());
     await lib.close(tester);
     await env.dispose();
