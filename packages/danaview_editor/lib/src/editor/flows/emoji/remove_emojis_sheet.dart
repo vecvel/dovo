@@ -294,19 +294,24 @@ class _ChoiceTile extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => DanaviewSurface(
-        color: DanaviewColors.surface,
-        child: DanaviewListTile(
-          leading: DanaviewIconTile(icon, size: 36, color: selected ? DanaviewColors.primaryLight : DanaviewColors.textSecondary),
-          title: title,
-          titleMaxLines: 2,
-          subtitle: subtitle,
-          subtitleMaxLines: 3,
-          selected: selected,
-          toggled: selected,
-          enabled: onTap != null,
-          onTap: onTap,
-          trailing: selected ? const Icon(DanaviewIcons.check, size: 20, color: DanaviewColors.primaryLight) : null,
+  Widget build(BuildContext context) => LayoutBuilder(
+        // Narrow sheets give the words the icon's room.
+        builder: (context, box) => DanaviewSurface(
+          color: DanaviewColors.surface,
+          child: DanaviewListTile(
+            leading: box.maxWidth < 320
+                ? null
+                : DanaviewIconTile(icon, size: 36, color: selected ? DanaviewColors.primaryLight : DanaviewColors.textSecondary),
+            title: title,
+            titleMaxLines: 4,
+            subtitle: subtitle,
+            subtitleMaxLines: 3,
+            selected: selected,
+            toggled: selected,
+            enabled: onTap != null,
+            onTap: onTap,
+            trailing: selected ? const Icon(DanaviewIcons.check, size: 20, color: DanaviewColors.primaryLight) : null,
+          ),
         ),
       );
 }

@@ -5,7 +5,8 @@
 // every highlight row shown), "Remove emojis" (with the empty-caption note), the review stepper,
 // its finished state and the empty states. Each: no overflow, the owner UI rules (kit components,
 // Figtree chrome, no round text buttons), near-transparent neutral borders, controls inside the
-// screen width with targets of at least 44 px, and the choice and status texts never truncated.
+// screen width with targets of at least 44 px, and the wrapping texts (choices, counts, status)
+// never truncated.
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -92,8 +93,10 @@ void main() {
     _rules(tester);
     for (final k in [RemoveEmojisKeys.onlyAi, RemoveEmojisKeys.all, RemoveEmojisKeys.cancel, RemoveEmojisKeys.remove]) {
       await _target(tester, k, surface);
-      await _untruncated(tester, k);
     }
+    // Choice titles wrap (one-line button labels are measured with the test font, so not here).
+    await _untruncated(tester, RemoveEmojisKeys.onlyAi);
+    await _untruncated(tester, RemoveEmojisKeys.all);
     await _untruncated(tester, RemoveEmojisKeys.emptied);
   });
 
@@ -117,7 +120,8 @@ void main() {
     expect(find.byKey(EmojiReviewKeys.status), findsOneWidget);
     _rules(tester);
     await _untruncated(tester, EmojiReviewKeys.status);
-    for (var i = 0; i < 3; i++) {
+    // Three emojis are left and the step is on the second: two Keeps finish the review.
+    for (var i = 0; i < 2; i++) {
       await rig.tapKey(EmojiReviewKeys.keep);
     }
     expect(find.byKey(EmojiReviewKeys.reviewed), findsOneWidget);

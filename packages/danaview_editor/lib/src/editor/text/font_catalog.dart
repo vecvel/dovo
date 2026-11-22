@@ -1,6 +1,7 @@
 // OWNER: UX-30
 // EXTENDED: AIS-22 (FontCatalog v2: entries with category, scripts, weights and source; the
 // bundled Noto families of D-60; fallbackChain(); fontsVersion; AI_STUDIO_PLAN AIS-22)
+// EXTENDED: AIS-25 (fontCatalogProvider adds the registered imported fonts: libraryFontCatalog)
 //
 // FontCatalog (ARCH §17.8, D-30): stable content-font ids -> family names, the families the font
 // picker offers, search, and the FontResolver API-04's TextLayoutEngine takes (preview overlay,
@@ -51,6 +52,8 @@ import 'package:danaview_editor_core/store.dart' show LibraryFont;
 import 'package:danaview_editor_engine_api/danaview_editor_engine_api.dart' show FontResolver, TextLayoutEngine;
 import 'package:danaview_editor_fonts/danaview_editor_fonts.dart';
 
+import 'font_library_controller.dart' show libraryFontCatalog;
+
 export 'package:danaview_editor_fonts/danaview_editor_fonts.dart'
     show
         ContentFontCategory,
@@ -62,8 +65,9 @@ export 'package:danaview_editor_fonts/danaview_editor_fonts.dart'
         registerContentFontLicenses;
 
 /// The content-font catalog of the editor (the text panel and font picker read it; tests and
-/// INT-02 may override it).
-final Provider<FontCatalog> fontCatalogProvider = Provider<FontCatalog>((ref) => FontCatalog.instance);
+/// INT-02 may override it). AIS-25: the bundled catalog plus the imported fonts that are registered
+/// ([libraryFontCatalog]; just the bundled catalog while the library is unavailable).
+final Provider<FontCatalog> fontCatalogProvider = Provider<FontCatalog>(libraryFontCatalog);
 
 /// Where a catalog font comes from (AIS-22).
 enum FontSource {

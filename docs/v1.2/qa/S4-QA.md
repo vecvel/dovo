@@ -507,3 +507,133 @@ Not done (lean QA): the flag-off E2E run, the iPad, VoiceOver, manual finger che
 Evidence (not committed): `build/e2e/s4_out/03808BF6-4E05-4FAD-8A27-94DE9CBA99E2/` (12 result PDFs,
 `manifest.json`) and `….log`.
 
+
+## Release candidate
+
+Ticket **S4-R2** (Mac half; the first S4-R stopped because S4-Q was red), on `v1.2-wip`,
+2026-11-22, 23:15–23:40. **Gate check:** S4-Q2 (§10) is green on the Mac half, so the candidate was
+built. Nothing was signed, uploaded or changed in the signing settings; no flag was flipped in code;
+the version files were not touched (`pubspec.yaml` `1.0.0+1`, `app_info.dart` `1.0.0`); nothing was
+downloaded. This report is the only file S4-R2 changed.
+
+**Tree.** The release archive was built on `abe9760c` plus the uncommitted S5 editor work of the
+builders working in the same checkout (18 files of `danaview_editor/lib`, `danaview_editor_fonts/FONTS.md`;
+the backup job committed them as `f8c5e4af` at 23:24, and `karaoke_section.dart` changed while the
+archive built). The smoke build is `f8c5e4af` (library code clean, only S5 tests uncommitted). See
+N-S4R-1: the S5 code is in the candidate by design.
+
+### iOS release build
+
+```text
+LANG=en_US.UTF-8 flutter build ipa --release --no-codesign --build-name=1.0.0 --build-number=1 \
+  --dart-define=DANAVIEW_EDITOR=true --dart-define=DANAVIEW_AUTO_CAPTIONS=true \
+  --dart-define=DANAVIEW_FILES_HOME=true --dart-define=DANAVIEW_PHOTO_EDITOR=false \
+  --dart-define=DANAVIEW_BEAUTY=false --dart-define=DANAVIEW_AI_STUDIO=false
+```
+
+The S3-R flag set (S4 adds no flag). `DANAVIEW_AI_STUDIO=false` is the S5/S6 flag that must stay off;
+rich subtitles, fonts and presets ship unflagged under `DANAVIEW_EDITOR` (ARCH v1.2 V2-04, V2-221).
+`WhisperCore.xcframework --status` reports **stale** only because its stamp records Xcode 26.6 and the
+machine now has Xcode 27.2 (with the stamp's Xcode the status is up-to-date: same whisper commit,
+vendored tree and script); used as is, nothing rebuilt or downloaded (N-S4R-2).
+
+| Check | Result |
+|---|---|
+| Build | **pass**, Xcode archive 202.6 s (225 s in all): `build/ios/archive/Runner.xcarchive` (257.1 MB with dSYMs; S3 264.0 MB); `--no-codesign` skips the IPA export. Flutter's only warning: the default launch image (owner asset, as S1–S3) |
+| Info.plist (archived `Runner.app`) | `1.0.0` / `1`, `MinimumOSVersion 15.0`, `com.vecvel.danaview`; `NSPhotoLibraryUsageDescription`, `NSPhotoLibraryAddUsageDescription` the S2 texts; `LSSupportsOpeningDocumentsInPlace true`, `UIFileSharingEnabled true` |
+| Document types (flag on) | all five as S3: Video Media **Owner**; Image, PDF Document, Office Document, Text Document **Alternate** |
+| Share Extension | `PlugIns/DanaviewShare.appex` (172 KB): `com.vecvel.danaview.share`, `1.0.0` / `1`, min 15.0, `com.apple.share-services` |
+| **`danaview_pdf_privacy` bundle (D-S4W-2)** | **present**: `Frameworks/danaview_pdf.framework/danaview_pdf_privacy.bundle/PrivacyInfo.xcprivacy` — FileTimestamp `C617.1`, DiskSpace `E174.1`, no tracking, no collected data. The binary's required-reason symbols (`volumeAvailableCapacity`, `NSURLVolumeAvailableCapacityKey`) are covered |
+| Privacy manifests | app and `DanaviewShare.appex` (FileTimestamp `C617.1`, DiskSpace `E174.1`), `danaview_pdf`, `danaview_library_native`, `danaview_editor_engine`, `danaview_whisper`, Flutter, file_selector, shared_preferences, wakelock_plus, package_info_plus. `objective_c.framework` ships none and imports no required-reason API (`nm -um`) |
+| `check_ios_min_os.sh --min 15.0` on the archived `Runner.app` | **OK**: 30 binaries (S3 30), 1608 strongly bound symbols probed (S3 1524), weak allowlist BackgroundTasks. New in the weak-linked list: `_Translation_SwiftUI`, from Flutter 3.50's `Flutter.framework` (weak, allowed) |
+| `nm -um` `NEWLAPACK` on `Runner`, `Frameworks/*` and the appex | none |
+| App Group entitlement | not in the unsigned bundle (`--no-codesign`); unchanged sources since S3 (`group.com.vecvel.danaview` in both targets). Confirm on the owner's signed archive (checklist item 6) |
+
+**Size** (unsigned, archive's `Runner.app`, same method as S2/S3):
+
+| Measure | S3 candidate | S4 candidate | Delta |
+|---|---|---|---|
+| `Runner.app` on disk | 66.1 MB (67 736 KB) | **71.4 MB (73 156 KB)** | +5.3 MB (+8.0 %) |
+| `Payload/Runner.app` zipped (`zip -9`) | 26.1 MB (26 066 864 B) | **28.3 MB (28 323 978 B)** | +2.26 MB (+8.7 %) |
+| Parts | App 23.3 MB, `danaview_pdf` 732 KB, appex 172 KB | App 28.7 MB (Dart 16.8 MB, assets 11.8 MB), `danaview_pdf` 1 200 KB, appex 172 KB | App +5.4 MB, of which **2.7 MB are S5's bundled Noto script fonts** (AIS-22, `danaview_editor_fonts/noto`, 13 families) and the rest S4 + S5 Dart; `danaview_pdf` +468 KB (the S4 native tools); other frameworks slightly smaller (Flutter 3.50) |
+
+Without the S5 fonts the S4 growth would be about +2.6 MB on disk; the S4 tools themselves cost about
+0.5 MB native plus their Dart.
+
+### Install and smoke on the iOS Simulator (iPhone 17 Pro, iOS 26.5)
+
+Debug simulator build of the same defines (`flutter build ios --simulator --debug`, 127 s; release
+can't run on a simulator), installed **over** the owner's Danaview on the owner's booted iPhone 17 Pro
+(`03808BF6`) with the `run_s4_e2e_ios.sh` procedure by hand: the installed `Runner.app`, its data
+container (522 MB) and its App Group container copied aside first; afterwards the copy reinstalled and
+the data, App Group and preferences put back (`rsync --delete`, `defaults import`). **Restore check:
+binary, data (without `SplashBoard`) and App Group identical to the copies**; the copies were then
+deleted. No simulator booted, shut down or erased; the iPad was not touched. The smoke ran on the
+owner's library (photos, one project) plus `s4_report.pdf` (6 pages with a table of contents) and
+`s4_scan.pdf` from `build/e2e/s4_docs/` (local, `make_s4_docs.sh`), placed in the app's Documents
+folder only (wiped by the restore). Driven by hand, every system sheet real:
+
+| Step | Result |
+|---|---|
+| Launch | pass: the owner's Home (Home, Videos, Photos, Documents tabs; Library, Editor, More bar); no prompt, no error |
+| Import › From Files (system picker, On My iPhone › Danaview, multi-select 2 PDFs) | pass: both "Imported" in the sheet's list |
+| Documents tab | pass: `s4_report.pdf 2.1 MB · 22 Nov 2026 · 6 pages`, `s4_scan.pdf … · 4 pages` with page thumbnails (the S3-R note N-S3R-1, no page count, is closed) |
+| Open the report | pass: PDFKit viewer "Page 1 of 6"; top bar at 402 pt **Back, name, Search, Pages, Contents, Organise pages, View options, File actions**, no overflow (FIX-S4Q-1 holds in the release defines); View options lists Annotate, Sign…, Merge with…, Copy selected text, Fit width, Layout, and after a scroll Compress…, Open in another app (S4-Q2-1, low) |
+| Compress… › Medium | pass: estimate "about 142 KB"; "Saved as "s4_report (compressed).pdf"", 2.23 MB → 155 KB, 93 % smaller (the E2E's 154 604 B); the new row appears first in Documents, 6 pages, original unchanged (see N-S4R-3 for the units) |
+| Organise pages (top bar) | pass: "s4_report.pdf · 6 pages", 2-up page grid, bottom bar Select all, Rotate, Delete, Extract, Split; Save disabled until a change; Back leaves without a file |
+| Editor tab | pass: the hub (Video: New project and the owner's project; Photo: Rotate photo, Photos to PDF; Document: Merge PDFs, Organise pages); no AI Studio entry seen (`DANAVIEW_AI_STUDIO=false`) |
+| Rule 30 | pass: of the session's 1 177 `Runner` log lines, the 6 naming a test file are iOS's own (DocumentManager, file coordination); none from Flutter or the app. The Flutter lines are only engine frame-time notices |
+
+Not repeated (lean QA; S4-Q2 ran them on this device two hours earlier): Annotate, Sign, Merge, password
+PDFs, saved signatures, the All-page selection, the second reader. Not done: the flag-off build, the
+Share Extension (unchanged since S3-R), VoiceOver. Device smoke of a signed build (iPhone 12, iPhone 7
+iOS 15.8, iPhone 8 iOS 16.7): deferred: no device available.
+
+### Android candidate
+
+Windows / Android lane: **pending** (owner priority 2026-11-22: iOS first; does not block the iOS
+candidate). On Android today the S4 surfaces are HOM-28A / HOM-31A (organise, merge, compress);
+Annotate and Sign wait for HOM-29A / HOM-30A (D-S4W-4).
+
+### Release checklist (S4)
+
+| # | Item | Owner | Status |
+|---|---|---|---|
+| 1 | Gate: S4-Q Mac half green; Android half | S4-FIX / S4-Q2; Windows | **Mac green** (S4-Q2, §10); Android half pending Windows (§7), does not block iOS |
+| 2 | Version `1.0.0+1` (never bumped) | S4-R | **done** (in the tree) |
+| 3 | iOS release build with the S1–S4 flag set (AI Studio off), Info.plist, document types, appex, `danaview_pdf_privacy` inside `Runner.app`, min-OS, `NEWLAPACK`, privacy manifests, size | S4-R | **done** (above) |
+| 4 | Simulator install and smoke, owner app data kept | S4-R | **done** (debug build, iPhone 17 Pro, restore verified) |
+| 5 | Which tree to sign: this candidate carries unfinished S5 editor work (N-S4R-1). Sign either the S5-gated tree once S5-Q is green, or rebuild this command on the commit the lead names as the S4 gate | **owner** / lead | open |
+| 6 | Signing: two App IDs with the App Group `group.com.vecvel.danaview` (`ios/fastlane/SHARE_EXTENSION.md`), S1 §Signing commands with `DANAVIEW_FILES_HOME=true`; check both signed entitlements; fastlane still blocked by FIX-S1R-1 (no dart-defines in the lanes) | **owner** | open |
+| 7 | Rebuild `WhisperCore.xcframework` under Xcode 27.2 before the signed build (`build_ios_xcframework.sh --if-missing`; N-S4R-2) | **owner** / ENG | open, low |
+| 8 | Device smoke incl. the PDF tools on iOS 15–17 and the Share Extension under its memory limit | owner / lab | deferred: no device available |
+| 9 | Upload (internal until the owner's go); privacy report from the signed archive (app, extension and the new `danaview_pdf` manifest: FileTimestamp, DiskSpace; no data collected) | **owner** | open |
+| 10 | `legalEffectiveDate` (still `11 October 2026`); the owner's review of the S4 privacy and terms wording (§Wiring); the hosted privacy page regenerated from a flag-on build | **owner** | open |
+| 11 | Store answers: App Privacy unchanged ("Data Not Collected"); add the App Review note for the PDF tools (§Wiring "Store-answer deltas"); confirm export compliance (encrypted PDF results use PDFKit's standard PDF security with the user's own password, no cryptography of Danaview's own) | **owner** | open |
+| 12 | Android release build and emulator smoke | Windows lane | pending |
+| 13 | `macos/Podfile.lock` checksums (D-S4W-6) at the next macOS `pod install` | macOS build owner | open, low |
+
+### Notes (S4-R2)
+
+- **N-S4R-1** (owner decision, not a defect): by ARCH v1.2 V2-04 / V2-221 rich subtitles, fonts and
+  presets are not flagged, so this candidate's editor contains the S5 work in progress (rich cue
+  editing, karaoke, timing tools, emoji flows, the 13 bundled Noto families, 2.7 MB) even with every S5
+  flag off. Nothing of it was smoked here. The S4 PDF tools themselves are unaffected (`danaview_pdf`,
+  `danaview_documents`, the S4 wiring did not change since S4-Q2). Checklist item 5.
+- **N-S4R-2** (low, ENG): `WhisperCore.stamp` records Xcode 26.6; the machine is on Xcode 27.2, so
+  `--status` says stale although the sources and script are unchanged. The candidate links the 26.6
+  build (min-OS check OK). Rebuild before signing so the stamp and the toolchain match.
+- **N-S4R-3** (low, HOM-31 / HOM-18): file sizes use two unit systems. The Compress sheet shows
+  decimal units ("2.23 MB → 155 KB" for 2 231 579 → 154 604 B), the library rows binary ones ("2.1 MB",
+  "151 KB" for the same files), so the saved file looks 4 KB smaller in the list than the sheet said.
+  Pick one formatter for both.
+- S4-Q2-1 (View options needs a scroll to reach Compress… on the iPhone 17 Pro) seen again; low, open.
+
+**S4-R2 Mac verdict: green as a build and packaging candidate.** The iOS candidate (`1.0.0+1`, S1–S4
+flags, AI Studio off) builds in release with all five document types, the embedded Share Extension and
+the new `danaview_pdf_privacy` bundle, passes the 15.0 min-OS and `NEWLAPACK` checks, grows 5.3 MB on
+disk / 2.26 MB zipped over S3 (2.7 MB of it S5's Noto fonts), and smokes green on the owner's iPhone 17
+Pro simulator (import, Documents with page counts, viewer top bar, Compress, Organise pages, Editor hub,
+rule 30) with the owner's app and data restored exactly. Not signed or uploaded. Open for the owner:
+which tree to sign (N-S4R-1), signing with the App Group, the Whisper rebuild, the legal date and
+wording, the store answers and upload; Android is the Windows lane.

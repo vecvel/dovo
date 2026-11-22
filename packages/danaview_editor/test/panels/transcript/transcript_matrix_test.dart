@@ -1,4 +1,5 @@
 // OWNER: AIS-17
+// EXTENDED: AIS-18 (the selection bar scrolls to Merge past Style and Speaker)
 //
 // The transcript surfaces on the PR matrix (280×500 @1.35, 568×320 @1.35, the keyboard inset, iPad
 // and desktop; the full ARCH §17.9 matrix with DANAVIEW_SURFACE_MATRIX=full): no overflow and the
@@ -50,6 +51,9 @@ void main() {
     expectNoOverflow(tester);
     expectOwnerUiRules(tester);
     _insideWidth(tester, key(TranscriptViewKeys.action('close')), surface);
+    // EXTENDED: AIS-18 (Style and Speaker come first; the bar scrolls sideways to Merge).
+    await tester.ensureVisible(find.byKey(TranscriptViewKeys.action('merge'), skipOffstage: false));
+    await tester.pump();
     _insideWidth(tester, key(TranscriptViewKeys.action('merge')), surface);
   });
 

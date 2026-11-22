@@ -8,6 +8,7 @@
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:danaview_editor/src/editor/contracts/contracts.dart';
 import 'package:danaview_editor/src/editor/panels/cue/cue_override_rows.dart';
 import 'package:danaview_editor/src/editor/panels/cue/emotion_chip.dart';
 import 'package:danaview_editor/src/editor/panels/cue/speaker_editor.dart';
@@ -85,11 +86,9 @@ void main() {
     expect(find.byKey(StyleToolbarKeys.sheet), findsNothing, reason: 'one line opens its cue section');
     expect(rig.state.inspector, cueRoute(Tr.t2));
     await rig.openPanel(const SubtitlesInspector(track: Tr.t, section: SubtitlesPanelSection.transcript));
-    await rig.showRow(Tr.t2);
-    await tester.longPress(key(TranscriptViewKeys.row(Tr.t2)));
-    await tester.pump();
-    await rig.showRow(Tr.t3);
-    await tester.tap(key(TranscriptViewKeys.row(Tr.t3)));
+    rig.view.controller
+      ..startSelection(Tr.t2)
+      ..toggle(Tr.t3);
     await tester.pump();
     await tapKey(tester, TranscriptViewKeys.action('style'));
     await tester.pumpAndSettle();

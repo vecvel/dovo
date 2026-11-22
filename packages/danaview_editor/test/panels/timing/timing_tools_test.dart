@@ -6,7 +6,6 @@
 // ⌘/Ctrl+Enter, split at the playhead, merge with previous, snap a whole lane or the selected
 // cues, estimate word timings) and a cue edge drag on the timeline snapping to a word boundary.
 
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview_editor/src/editor/actions/ais_action_meta.dart' show splitCueAtCursorCombo;
 import 'package:danaview_editor/src/editor/actions/editor_action_registry.dart';
@@ -207,7 +206,7 @@ void main() {
       final registry = rig.container.read(editorActionRegistryProvider);
       rig.editor.selectAt(Tm.locked, 5 * s);
       expect(registry.spec(EditorActionId.snapCueToSpeech).isEnabled(rig.actionContext), isFalse);
-      expect(registry.spec(EditorActionId.snapCueToSpeech).disabledReason?.call(rig.actionContext), TimingStrings.notEditable);
+      expect(registry.spec(EditorActionId.snapCueToSpeech).disabledReason(rig.actionContext), TimingStrings.notEditable);
     });
   });
 

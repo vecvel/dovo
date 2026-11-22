@@ -171,10 +171,14 @@ class CueSection extends ConsumerWidget {
         SpeakerRow(track: track, cue: c, ready: ready),
         EmotionChip(track: track, cue: c, ready: ready),
         cueGroupTitle(RichTextStrings.wordTimings),
-        Row(
+        Wrap(
           key: CueSectionKeys.row('words'),
+          spacing: DanaviewSpacing.sm,
+          runSpacing: DanaviewSpacing.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Expanded(
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 96),
               child: Text(
                 switch (timing) {
                   CueWordTiming.timed => RichTextStrings.timed,

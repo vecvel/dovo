@@ -1,4 +1,5 @@
 // OWNER: AIS-17
+// EXTENDED: AIS-18 (the selection bar scrolls to Delete past Style and Speaker)
 //
 // The transcript view and the rich cue editor in the real captions panel (AI_STUDIO_PLAN §4.3 U4,
 // U11): the header button (only with rich subtitles on), the `transcriptView` action and its T
@@ -325,6 +326,9 @@ void main() {
       await tester.tap(key(TranscriptViewKeys.row(Tr.t4)));
       await tester.pump();
       expect(tester.widget<DanaviewButton>(key(TranscriptViewKeys.action('merge'))).onPressed, isNull, reason: 'not neighbours');
+      // EXTENDED: AIS-18 (Style and Speaker sit before Delete in the scrolling bar).
+      await tester.ensureVisible(key(TranscriptViewKeys.action('delete')));
+      await tester.pump();
       await tester.tap(key(TranscriptViewKeys.action('delete')));
       await tester.pump();
       await tester.pump();
