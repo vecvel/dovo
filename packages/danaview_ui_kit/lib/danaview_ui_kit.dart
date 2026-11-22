@@ -19,6 +19,7 @@ export 'src/components/danaview_pressable.dart';
 export 'src/components/danaview_progress_bar.dart';
 export 'src/components/danaview_search_field.dart';
 export 'src/components/danaview_section_header.dart';
+export 'src/components/danaview_primary_action_card.dart';
 export 'src/components/danaview_seek_bar.dart';
 export 'src/components/danaview_sheet.dart';
 export 'src/components/danaview_slider.dart';

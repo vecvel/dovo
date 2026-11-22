@@ -258,54 +258,16 @@ class _NewProjectCard extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    return DanaviewPressable.builder(
-      key: EditHubKeys.newProject,
-      semanticLabel: 'New project',
-      onTap: onTap,
-      builder: (context, state) => Container(
-        constraints: const BoxConstraints(minHeight: 72),
-        padding: const EdgeInsets.symmetric(horizontal: DanaviewSpacing.lg, vertical: DanaviewSpacing.md),
-        decoration: DanaviewDepth.primary(borderRadius: DanaviewRadius.cardAll),
-        foregroundDecoration: DanaviewDepth.focusRing(focused: state.focused, borderRadius: DanaviewRadius.cardAll),
-        child: Row(
-          children: [
-            const SizedBox.square(
-              dimension: 40,
-              child: DecoratedBox(
-                decoration: ShapeDecoration(color: Color(0x33FFFFFF), shape: CircleBorder()),
-                child: Icon(Icons.add_rounded, size: 24, color: DanaviewColors.textPrimary),
-              ),
-            ),
-            const SizedBox(width: DanaviewSpacing.md),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'New project',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: DanaviewTextStyles.body.copyWith(fontSize: 17, fontWeight: FontWeight.w600, color: DanaviewColors.textPrimary),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Start from videos, photos and music',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: DanaviewTextStyles.caption.copyWith(color: const Color(0xD9FFFFFF)),
-                  ),
-                ],
-              ),
-            ),
-            const Icon(Icons.chevron_right_rounded, size: 22, color: Color(0xD9FFFFFF)),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => DanaviewPrimaryActionCard(
+        key: EditHubKeys.newProject,
+        title: 'New project',
+        subtitle: newProjectCardSubtitle,
+        onTap: onTap,
+      );
 }
+
+/// The New project card's subtitle (the Editor hub and the Projects screen share the card).
+const String newProjectCardSubtitle = 'Start from videos, photos and music';
 
 /// The gap between quick action tiles, both ways.
 const double editHubTileGap = DanaviewSpacing.md;
