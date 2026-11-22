@@ -1,4 +1,5 @@
 // OWNER: AIS-17
+// EXTENDED: AIS-26 (TranscriptRig.pump takes extra overrides)
 //
 // A rig for the transcript tests: the editor harness with a real EditorController opened over
 // FakeEditorEngine at 30 fps, and the captions panel placed in the inspector region by the real
@@ -209,6 +210,7 @@ class TranscriptRig {
     SubtitlesInspector? open = const SubtitlesInspector(track: Tr.t, section: SubtitlesPanelSection.transcript),
     int? cueCount,
     bool flag = true,
+    List<Override> overrides = const [], // EXTENDED: AIS-26 (extra root overrides, e.g. the presets store)
   }) async {
     EditorFlags.debugAutoCaptionsOverride = flag;
     final repo = FakeProjectRepository();
@@ -221,6 +223,7 @@ class TranscriptRig {
       repository: repo,
       overrides: [
         playheadProvider.overrideWith((ref, pid) => createPlayheadController(ref, pid, ticker: ticker, clock: () => Duration.zero)),
+        ...overrides, // EXTENDED: AIS-26
       ],
     );
     final rig = TranscriptRig._(harness, project.id, tester, ticker);

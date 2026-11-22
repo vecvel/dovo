@@ -129,7 +129,7 @@ class FontLoader extends ChangeNotifier {
         // Reported as a state; the id is not logged (rule 30).
         ok = false;
       }
-      _pending.remove(id);
+      _pending.remove(id)?.ignore();
       if (_states[id] == FontLoadState.loading) {
         _states[id] = ok ? FontLoadState.loaded : FontLoadState.failed;
         _notify();

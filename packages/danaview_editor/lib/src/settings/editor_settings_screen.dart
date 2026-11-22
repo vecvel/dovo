@@ -1,4 +1,5 @@
 // OWNER: UX-04
+// EXTENDED: AIS-25 (the Fonts section after Render preview, AI_STUDIO_PLAN U16)
 //
 // The Editor settings screen (ARCH §17.10, ux.md §4.8): proxy media, default preview quality,
 // centre playhead on touch, snapping haptics, default new-project format, the slot for UX-38's
@@ -20,6 +21,7 @@ import '../app/editor_providers.dart';
 import '../app/editor_tier_defaults.dart';
 import '../app/strings/settings_strings.dart';
 import 'captions_settings_section.dart';
+import 'fonts_settings_section.dart';
 import 'render_preview_settings_section.dart';
 
 /// Editor preferences (ARCH §17.10). Navigation comes from the router (INT-02).
@@ -120,6 +122,8 @@ class EditorSettingsScreen extends ConsumerWidget {
                   ],
                   // Second slot: UX-44 (Render preview Auto/Manual, clear rendered previews).
                   const RenderPreviewSettingsSection(),
+                  // Fonts (AIS-25): manage imported fonts; nothing while the library is unavailable.
+                  const FontsSettingsSection(),
                 ],
               );
             },

@@ -5,6 +5,9 @@
 // EXTENDED: AIS-18 (the cue section, U13, and the transcript's Style and Speaker actions; same flag)
 // EXTENDED: AIS-20 (track menu rows Karaoke…, Remove all emojis…, Review emojis…; shown only while
 //   their actions are bound and enabled, so with the flag off the menu is exactly 1.1's)
+// EXTENDED: AIS-26 (the Style section's preset row: the track's preset, "Modified", "Presets…"; U17;
+//   shown only with `DANAVIEW_AUTO_CAPTIONS`)
+// EXTENDED: AIS-25 (font picker v2: an imported track font stays selected)
 //
 // The captions panel (ux.md §10.9) for one subtitle track, optionally focused on one cue.
 //
@@ -78,6 +81,7 @@ import 'font_picker.dart';
 import 'subtitles/karaoke_section.dart' show karaokeTrackMenuActions;
 import 'cue/cue_section.dart';
 import 'cue/speaker_editor.dart' show showSpeakerPicker;
+import 'presets/presets_sheet.dart' show PresetStyleRow; // EXTENDED: AIS-26
 import 'transcript/style_toolbar.dart' show showCueStyleSheet;
 import 'transcript/transcript_view.dart';
 import 'transform_panel.dart' show PanelNotice;
@@ -1597,6 +1601,7 @@ class _StyleSectionState extends ConsumerState<_StyleSection> with _TrackEdits<_
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (EditorFlags.autoCaptionsEnabled) PresetStyleRow(track: widget.track), // EXTENDED: AIS-26
         // Font.
         Padding(
           padding: const EdgeInsets.symmetric(vertical: DanaviewSpacing.xs),
@@ -1623,7 +1628,7 @@ class _StyleSectionState extends ConsumerState<_StyleSection> with _TrackEdits<_
           FontPicker(
             key: SubtitlesPanelKeys.style('fonts'),
             catalog: catalog,
-            selectedId: catalog.familyFor(style.fontFamily).id,
+            selectedId: FontPicker.selectionOf(catalog, style.fontFamily),
             enabled: ready,
             onSelected: (fontId) {
               if (fontId != style.fontFamily) editor.apply(_style((s) => s.copyWith(fontFamily: fontId)));

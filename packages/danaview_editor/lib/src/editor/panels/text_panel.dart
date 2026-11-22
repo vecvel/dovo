@@ -1,4 +1,5 @@
 // OWNER: UX-30
+// EXTENDED: AIS-25 (font picker v2: imported ids stay selected; rows preview the item text)
 //
 // The text panel (ux.md §10.8, ARCH §17.7) for one text item, addressed by its `TextInspector`.
 //
@@ -477,7 +478,8 @@ class _TextPanelState extends ConsumerState<TextPanel> {
       FontPicker(
         key: const ValueKey<String>('text.fontPicker'),
         catalog: catalog,
-        selectedId: catalog.familyFor(style.fontFamily).id,
+        selectedId: FontPicker.selectionOf(catalog, style.fontFamily),
+        previewText: item.text,
         enabled: ready,
         onSelected: (fontId) {
           if (fontId == style.fontFamily) return;

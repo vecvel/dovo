@@ -1,4 +1,5 @@
 // OWNER: UX-07
+// EXTENDED: AIS-25 (MissingFontsBanner under the top bar, AI_STUDIO_PLAN U19 / D-61)
 //
 // EditorScreen (ARCH §17.1, §17.2; ux.md §4.7, §6): the editor for one project.
 //
@@ -46,6 +47,7 @@ import 'contracts/contracts.dart';
 import 'editor_lifecycle.dart';
 import 'editor_scope.dart';
 import 'flows/captions/interrupted_notice.dart' show InterruptedCaptionsBanner;
+import 'text/font_import_flow.dart' show MissingFontsBanner;
 import 'flows/export/export_sheet.dart' show ExportSheet;
 import 'flows/relink/editor_health_host.dart';
 import 'layout/editor_layout_scope.dart';
@@ -301,7 +303,7 @@ class _EditorBanners extends StatelessWidget {
   Widget build(BuildContext context) => const Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [EditorHealthHost(), InterruptedCaptionsBanner()],
+        children: [EditorHealthHost(), InterruptedCaptionsBanner(), MissingFontsBanner()],
       );
 }
 

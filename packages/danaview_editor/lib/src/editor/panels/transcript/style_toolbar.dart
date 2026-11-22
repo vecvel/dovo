@@ -1,4 +1,5 @@
 // OWNER: AIS-18
+// EXTENDED: AIS-25 (the font sheet previews the selection or cue text; imported ids stay selected)
 //
 // The rich text style toolbar (AI_STUDIO_PLAN §4.3 U12).
 //
@@ -375,6 +376,18 @@ class StyleToolbarState extends ConsumerState<StyleToolbar> {
     );
   }
 
+  /// The font picker's live preview (AIS-25, U16): the selected graphemes, else the first cue.
+  String? get _fontPreviewText {
+    if (widget.cues.isEmpty) return null;
+    final text = widget.cues.first.text;
+    final r = widget.range;
+    if (r == null || r.isEmpty) return text;
+    final chars = text.characters;
+    final start = r.start.clamp(0, chars.length);
+    final end = r.end.clamp(start, chars.length);
+    return start == end ? text : chars.getRange(start, end).toString();
+  }
+
   Future<void> _pickFont(CueStyleSummary summary) async {
     final catalog = ref.read(fontCatalogProvider);
     final id = EditorScope.idOf(context);
@@ -385,7 +398,8 @@ class StyleToolbarState extends ConsumerState<StyleToolbar> {
         child: FontPicker(
           key: StyleToolbarKeys.fonts,
           catalog: catalog,
-          selectedId: catalog.familyFor(summary.fontFamily).id,
+          selectedId: FontPicker.selectionOf(catalog, summary.fontFamily),
+          previewText: _fontPreviewText,
           enabled: widget.enabled,
           onSelected: (fontId) {
             final command = _cueEdits.apply(CueStyleOverride(fontFamily: fontId));
