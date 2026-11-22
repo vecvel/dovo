@@ -1,12 +1,15 @@
 // The four-tab Files & Media Home (DESIGN_SYSTEM §10.2–10.4, approved by the owner from a preview):
 // * the strip is Home · Videos · Photos · Documents (Documents follows its slice switch), with or
 //   without the editor, and the arrow keys walk the four tabs;
-// * every "See all" pushes its full screen: Folders (Home), Recent projects and the Videos
-//   Projects row (Projects, with Manage in the top bar), the Videos Playlists row (Playlists, with
-//   New in the top bar and Play / Shuffle / Rename / Delete in each card's menu); Back pops them;
-// * the Videos tab's sections in order (Continue watching with Clear, Projects with a New project
-//   card, Playlists, All videos in the Sort and filter order), with the editor wired and not, on
-//   mobile and desktop, and no tabs at all with DANAVIEW_FILES_HOME off;
+// * every "See all" pushes its full screen: Folders (Home), Recent projects (Projects, with Manage
+//   in the top bar), the Playlists row (Playlists, with New in the top bar and Play / Shuffle /
+//   Rename / Delete in each card's menu); Back pops them;
+// * Continue watching, with Clear, is on the Home tab;
+// * the Videos tab shows just the videos grid (owner 2026-11-22), like Photos and Documents: no
+//   Continue watching, Projects, Playlists or "All videos" header, with the editor wired and not,
+//   on mobile and desktop; the grid follows the Sort and filter order and keeps its empty state;
+//   no tabs at all with DANAVIEW_FILES_HOME off. The Edit hub's tests cover the projects row
+//   (test/v12/edit_hub/edit_hub_test.dart);
 // * the search field reads "Search everything"; opening the search lists every file (an empty
 //   query), and Cancel or a tab closes it;
 // * the Sort and filter button is hidden on Home and opens the current tab's sheet elsewhere.
@@ -16,6 +19,7 @@
 
 import 'package:danaview_features/danaview_features.dart';
 import 'package:danaview_features/src/library/files/library_store_providers.dart';
+import 'package:danaview_features/src/library/filters/entry_widgets.dart' show LibraryVideoTile;
 import 'package:danaview_features/src/library/filters/home_tab_options.dart';
 import 'package:danaview_features/src/library/filters/sort_filter_sheet.dart';
 import 'package:danaview_features/src/library/home/home_tab_strip.dart' show HomeTabStrip;
@@ -84,6 +88,7 @@ Future<LibraryTestEnv> _pump(
   int projects = 3,
   List<Override> overrides = const [],
   bool seed = true,
+  FixtureLibrary? lib,
 }) async {
   useFilesHome(filesHome);
   useSurface(tester, TestSurface(size, 1.0, padding: const EdgeInsets.only(top: 47, bottom: 34)));
@@ -96,6 +101,7 @@ Future<LibraryTestEnv> _pump(
     overrides: [
       homeProjectsProvider.overrideWithValue(_projects(projects)),
       homeProjectsClockProvider.overrideWithValue(() => _now),
+      if (lib != null) libraryStoreProvider.overrideWithValue(lib.store),
       ...overrides,
     ],
   ));
@@ -139,8 +145,6 @@ Future<void> _openFilter(WidgetTester tester) async {
   await tester.tap(find.byKey(const ValueKey('home-filter')));
   await pumpFrames(tester);
 }
-
-double _top(WidgetTester tester, Finder finder) => tester.getTopLeft(finder).dy;
 
 void main() {
   group('the four tabs', () {
@@ -250,22 +254,35 @@ void main() {
       await finishHome(tester, env);
     });
 
-    testWidgets('Videos: the Projects row See all opens the Projects screen', (tester) async {
-      final env = await _pump(tester, _home(_Calls(), slots: _editorSlots()));
-      await _tapTab(tester, HomeTab.videos);
-      await _tapKey(tester, 'home-projects-row-see-all');
-      expect(_screen(HomeDestination.projects), findsOneWidget);
-      await finishHome(tester, env);
-    });
-
-    testWidgets('Videos: the Playlists row See all opens the Playlists screen with New and the card menu',
-        (tester) async {
-      final calls = _Calls();
-      final env = await _pump(tester, _home(calls));
-      await _tapTab(tester, HomeTab.videos);
+    testWidgets('the Playlists row: its cards, and See all asks for the Playlists screen', (tester) async {
+      final env = await LibraryTestEnv.create();
+      await seedFixedLibrary(env);
+      final requested = <HomeDestination>[];
+      await tester.pumpWidget(libraryTestApp(
+        env,
+        NotificationListener<HomeDestinationRequestNotification>(
+          onNotification: (n) {
+            requested.add(n.destination);
+            return true;
+          },
+          child: SingleChildScrollView(child: HomePlaylistsRow(onOpenPlayer: () {}, onOpenPlaylist: (_) {})),
+        ),
+      ));
+      await pumpFrames(tester);
       final row = find.byKey(const ValueKey('home-playlists-row'));
       expect(find.descendant(of: row, matching: find.byType(HomePlaylistCard)), findsNWidgets(3));
       await _tapKey(tester, 'home-playlists-see-all');
+      expect(requested, [HomeDestination.playlists]);
+      await finishHome(tester, env);
+    });
+
+    testWidgets('the Playlists screen: the cards, New in the top bar and the card menu', (tester) async {
+      final calls = _Calls();
+      final env = await _pump(tester, _home(calls));
+      // Asked for the way the Playlists row's See all does.
+      const HomeDestinationRequestNotification(HomeDestination.playlists).dispatch(tester.element(_strip));
+      await pumpFrames(tester, count: 8);
+      expect(tester.takeException(), isNull);
       final screen = _screen(HomeDestination.playlists);
       expect(screen, findsOneWidget);
       expect(find.descendant(of: screen, matching: find.byKey(const ValueKey('home-playlists-grid'))), findsOneWidget);
@@ -295,85 +312,94 @@ void main() {
     });
   });
 
-  group('the Videos tab', () {
-    testWidgets('editor on: Continue watching, Projects, Playlists, All videos, in that order', (tester) async {
-      final calls = _Calls();
-      final env = await _pump(tester, _home(calls, slots: _editorSlots()));
-      await _tapTab(tester, HomeTab.videos);
-      final page = _page(HomeTab.videos);
-      Finder inPage(Finder f) => find.descendant(of: page, matching: f);
-      final continueWatching = inPage(find.byKey(const ValueKey('videos-continue-watching')));
-      final projects = inPage(find.byKey(const ValueKey('home-projects-row')));
-      final playlists = inPage(find.byKey(const ValueKey('home-playlists-row')));
-      final all = inPage(find.byKey(const ValueKey('videos-all-header')));
-      for (final f in [continueWatching, projects, playlists, all]) {
-        expect(f, findsOneWidget);
-      }
-      expect(_top(tester, continueWatching), lessThan(_top(tester, projects)));
-      expect(_top(tester, projects), lessThan(_top(tester, playlists)));
-      expect(_top(tester, playlists), lessThan(_top(tester, all)));
-      expect(find.descendant(of: continueWatching, matching: find.text('Clear')), findsOneWidget);
-      expect(find.descendant(of: all, matching: find.text('All videos')), findsOneWidget);
-      // The Projects row: the New project card first, then the projects, newest first.
-      final cards = tester.widgetList(find.descendant(
-        of: projects,
-        matching: find.byWidgetPredicate((w) => w is HomeProjectCard || w.key == const ValueKey('home-projects-new-card')),
-      ));
-      expect(cards.first.key, const ValueKey('home-projects-new-card'));
-      expect([for (final c in cards.skip(1)) (c as HomeProjectCard).project.id], ['p0', 'p1', 'p2']);
-      await tester.tap(find.byKey(const ValueKey('home-projects-new-card')));
-      await tester.pump();
-      expect(calls.created, 1);
-      final p1 = find.descendant(of: projects, matching: find.byKey(const ValueKey('home-project-p1')));
-      await tester.ensureVisible(p1);
-      await pumpFrames(tester);
-      await tester.tap(p1);
-      await tester.pump();
-      expect(calls.opened, ['p1']);
-      await finishHome(tester, env);
-    });
-
-    testWidgets('editor on, no projects yet: the row holds New project alone', (tester) async {
-      final env = await _pump(tester, _home(_Calls(), slots: _editorSlots()), projects: 0);
-      await _tapTab(tester, HomeTab.videos);
-      expect(find.byKey(const ValueKey('home-projects-new-card')), findsOneWidget);
-      expect(find.byType(HomeProjectCard), findsNothing);
-      await finishHome(tester, env);
-    });
-
-    for (final (label, editor, platform) in [
-      ('editor off', false, TargetPlatform.iOS),
-      ('desktop (macOS) with the callbacks', true, TargetPlatform.macOS),
-    ]) {
-      testWidgets('$label: no Projects row, the other sections stay', (tester) async {
-        final env = await _pump(tester, _home(_Calls(), editor: editor, slots: _editorSlots()), platform: platform);
-        await _tapTab(tester, HomeTab.videos);
-        expect(find.byKey(const ValueKey('home-projects-row')), findsNothing);
-        expect(find.byKey(const ValueKey('videos-continue-watching')), findsOneWidget);
-        expect(find.byKey(const ValueKey('home-playlists-row')), findsOneWidget);
-        expect(find.byKey(const ValueKey('videos-all-header')), findsOneWidget);
-        await finishHome(tester, env);
-      });
-    }
-
-    testWidgets('an empty library hides the empty sections; All videos keeps its empty state', (tester) async {
-      final env = await _pump(tester, _home(_Calls(), editor: false), seed: false);
-      await _tapTab(tester, HomeTab.videos);
-      expect(find.byKey(const ValueKey('videos-continue-watching')), findsNothing);
-      expect(find.byKey(const ValueKey('home-playlists-row')), findsNothing);
-      expect(find.text('All videos'), findsOneWidget);
-      expect(find.descendant(of: _page(HomeTab.videos), matching: find.text('Nothing here yet')), findsOneWidget);
+  group('Continue watching on the Home tab', () {
+    testWidgets('Continue watching with Clear sits on the Home tab, not on Videos', (tester) async {
+      final env = await _pump(tester, _home(_Calls(), slots: _editorSlots()));
+      final section = find.descendant(of: _page(HomeTab.home), matching: find.byKey(const ValueKey('home-continue-watching')));
+      expect(section, findsOneWidget);
+      expect(find.descendant(of: section, matching: find.text('Continue watching')), findsOneWidget);
+      expect(find.descendant(of: section, matching: find.widgetWithText(DanaviewButton, 'Clear')), findsOneWidget);
+      expect(find.descendant(of: section, matching: find.byType(HomeMediaCard)), findsWidgets);
       await finishHome(tester, env);
     });
 
     testWidgets('Clear asks first, then empties Continue watching', (tester) async {
       final env = await _pump(tester, _home(_Calls()));
-      await _tapTab(tester, HomeTab.videos);
-      await _tapKey(tester, 'videos-continue-clear');
+      final section = find.descendant(of: _page(HomeTab.home), matching: find.byKey(const ValueKey('home-continue-watching')));
+      final clear = find.descendant(of: section, matching: find.widgetWithText(DanaviewButton, 'Clear'));
+      await tester.ensureVisible(clear);
+      await tester.pump();
+      await tester.tap(clear);
+      await pumpFrames(tester, count: 8);
+      expect(tester.takeException(), isNull);
       expect(find.text('Clear Continue watching'), findsOneWidget);
       await tester.tap(find.widgetWithText(DanaviewButton, 'Clear').last);
       await pumpFrames(tester);
+      expect(find.byKey(const ValueKey('home-continue-watching')), findsNothing);
+      await finishHome(tester, env);
+    });
+  });
+
+  group('the Videos tab', () {
+    for (final (label, editor, platform) in [
+      ('editor on', true, TargetPlatform.iOS),
+      ('editor off', false, TargetPlatform.iOS),
+      ('desktop (macOS) with the callbacks', true, TargetPlatform.macOS),
+    ]) {
+      testWidgets('$label: just the videos grid, no Continue watching, Projects, Playlists or header', (tester) async {
+        final lib = await FixtureLibrary.open(tester);
+        final names = ['Alpha.mp4', 'Beta.mp4', 'Gamma.mp4'];
+        for (final name in names) {
+          await lib.add(tester, name);
+          lib.now = lib.now.add(const Duration(minutes: 1));
+        }
+        final env = await _pump(
+          tester,
+          _home(_Calls(), editor: editor, slots: _editorSlots()),
+          platform: platform,
+          lib: lib,
+        );
+        // Home keeps Continue watching (and Recent projects where the editor runs).
+        expect(find.descendant(of: _page(HomeTab.home), matching: find.byKey(const ValueKey('home-continue-watching'))),
+            findsOneWidget);
+        await _tapTab(tester, HomeTab.videos);
+        final page = _page(HomeTab.videos);
+        Finder inPage(Finder f) => find.descendant(of: page, matching: f);
+        final grid = inPage(find.byKey(const ValueKey('videos-grid-newest')));
+        expect(grid, findsOneWidget);
+        for (final name in names) {
+          expect(find.descendant(of: grid, matching: find.text(name)), findsOneWidget, reason: name);
+        }
+        expect(inPage(find.byType(LibraryVideoTile)), findsNWidgets(names.length));
+        for (final key in [
+          'videos-continue-watching',
+          'home-continue-watching',
+          'home-projects-row',
+          'home-projects-new-card',
+          'home-playlists-row',
+          'videos-all-header',
+        ]) {
+          expect(inPage(find.byKey(ValueKey(key))), findsNothing, reason: key);
+        }
+        expect(inPage(find.byType(HomeProjectCard)), findsNothing);
+        expect(inPage(find.byType(HomePlaylistCard)), findsNothing);
+        for (final text in ['Continue watching', 'Projects', 'Playlists', 'All videos']) {
+          expect(inPage(find.text(text)), findsNothing, reason: text);
+        }
+        expect(tester.takeException(), isNull);
+        await lib.close(tester);
+        await finishHome(tester, env);
+      });
+    }
+
+    testWidgets('an empty library shows the empty state alone', (tester) async {
+      final env = await _pump(tester, _home(_Calls(), editor: false), seed: false);
+      await _tapTab(tester, HomeTab.videos);
       expect(find.byKey(const ValueKey('videos-continue-watching')), findsNothing);
+      expect(find.byKey(const ValueKey('home-playlists-row')), findsNothing);
+      expect(find.text('All videos'), findsNothing);
+      expect(find.descendant(of: _page(HomeTab.videos), matching: find.text('Nothing here yet')), findsOneWidget);
+      expect(find.descendant(of: _page(HomeTab.videos), matching: find.byType(LibraryVideoTile)), findsNothing);
       await finishHome(tester, env);
     });
 

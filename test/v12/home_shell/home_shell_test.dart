@@ -20,6 +20,7 @@ import 'package:danaview_features/src/library/search/home_search_state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:danaview_features/src/library/home/home_tab_host.dart';
 import 'package:danaview_features/src/library/home/home_tab_strip.dart';
+import 'package:danaview_features/src/library/tabs/videos_tab.dart' show VideosTab;
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
@@ -153,7 +154,7 @@ void main() {
       await finishHome(tester, env);
     });
 
-    testWidgets('the Home tab hosts Continue watching, the slots and Folders; Playlists moved to Videos', (tester) async {
+    testWidgets('the Home tab hosts Continue watching, the slots and Folders', (tester) async {
       useFilesHome(true);
       final env = await _pump(
         tester,
@@ -192,10 +193,13 @@ void main() {
         expect(_selectedTab(tester), tab);
         expect(_page(tab).hitTestable(), findsOneWidget, reason: '$tab');
       }
-      // Fallbacks: the shell's Videos page (its Playlists row), the 1.1 Folders section on the
-      // Folders screen, neutral panes for the others.
+      // Fallbacks: the shell's Videos page (just the videos: the empty state without a library
+      // store, no Playlists row), the 1.1 Folders section on the Folders screen, neutral panes for
+      // the others.
       await _tapTab(tester, HomeTab.videos);
-      expect(find.descendant(of: _page(HomeTab.videos), matching: find.text('Docs')), findsOneWidget);
+      expect(find.byType(VideosTab), findsOneWidget);
+      expect(find.descendant(of: _page(HomeTab.videos), matching: find.text('Nothing here yet')), findsOneWidget);
+      expect(find.descendant(of: _page(HomeTab.videos), matching: find.text('Docs')), findsNothing);
       await _openScreen(tester, HomeDestination.folders);
       expect(find.descendant(of: _screen(HomeDestination.folders), matching: find.text('Movies')), findsOneWidget);
       await _back(tester);
