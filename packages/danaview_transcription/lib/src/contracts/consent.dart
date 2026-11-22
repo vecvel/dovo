@@ -1,4 +1,6 @@
 // OWNER: AI-08
+// EXTENDED: AIS-45 (ConsentDisclosure.ofSpeakers, isSpeakerPack and the speaker branch of
+// matchesCatalog: the speaker-model pack uses the same consent view and UserConsent.)
 //
 // Model download consent (ARCH §16.3, §20.2; ai.md §5.5). `UserConsent.accepted(` may be called
 // only in packages/danaview_editor/lib/src/editor/flows/captions/model_consent_view.dart (ARCH §4.2
@@ -7,6 +9,7 @@
 
 import 'package:meta/meta.dart';
 
+import '../catalog/speaker_model_catalog.dart';
 import '../catalog/speech_model_catalog.dart';
 
 /// Exactly what the consent view displays. Compared again against the catalog and the server's
@@ -22,6 +25,18 @@ final class ConsentDisclosure {
         sha256: spec.sha256,
         totalBytes: spec.bytes + (includesVad ? SpeechModelCatalog.vad.bytes : 0),
         includesVad: includesVad,
+      );
+
+  /// The disclosure for downloading the speaker-model [pack] (AIS-45): both file names and both
+  /// SHA-256 values, segmentation first, joined by ", "; the total of both files; no VAD.
+  factory ConsentDisclosure.ofSpeakers(SpeakerModelSpec pack) => ConsentDisclosure._(
+        modelId: pack.id,
+        fileName: [for (final f in pack.files) f.fileName].join(', '),
+        host: pack.host,
+        cdnHost: SpeakerModelCatalog.cdnHost,
+        sha256: [for (final f in pack.files) f.sha256].join(', '),
+        totalBytes: pack.totalBytes,
+        includesVad: false,
       );
 
   /// A disclosure with arbitrary fields, to test how a downloader reacts to one that no longer
@@ -71,9 +86,15 @@ final class ConsentDisclosure {
   /// Whether this is exactly what the catalog entry [modelId] would disclose today. The downloader
   /// refuses anything else with `ModelDownloadFailureKind.consentMismatch` before the first request.
   bool get matchesCatalog {
+    final pack = SpeakerModelCatalog.byId(modelId);
+    if (pack != null) return this == ConsentDisclosure.ofSpeakers(pack);
     final spec = SpeechModelCatalog.byId(modelId);
     return spec != null && this == ConsentDisclosure.of(spec, includesVad: includesVad);
   }
+
+  /// Whether this discloses a speaker-model pack (AIS-45) rather than a speech model, so the
+  /// consent view can word its title and body for speaker detection.
+  bool get isSpeakerPack => SpeakerModelCatalog.byId(modelId) != null;
 
   @override
   bool operator ==(Object other) =>

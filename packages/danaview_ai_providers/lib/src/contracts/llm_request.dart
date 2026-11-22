@@ -1,4 +1,5 @@
 // OWNER: AIS-08
+// EXTENDED: AIS-43 (LlmImagePart and LlmRequest.hasImages: image parts of D-70a, V2-227)
 //
 // LlmRequest and PreparedRequest: messages, schema, limits and the prepared bytes with their SHA-256
 // (AI_STUDIO_PLAN D-48, §3.5). Preparing is pure and needs no key; the disclosure is built from the
@@ -21,6 +22,9 @@ sealed class LlmPart {
 
   /// A 16 kHz mono WAV clip; [label] (e.g. a short cue id `c3`) names it in the prompt.
   factory LlmPart.wavAudio(Uint8List wavBytes, {String? label}) = LlmWavAudioPart;
+
+  /// An inline JPEG, PNG or WebP image (D-70a); [label] names it in the prompt.
+  factory LlmPart.image(Uint8List imageBytes, {required String mimeType, String? label}) = LlmImagePart;
 }
 
 /// Text sent as data in the user message.
@@ -48,6 +52,51 @@ final class LlmWavAudioPart extends LlmPart {
 
   @override
   String toString() => 'LlmWavAudioPart(${wavBytes.length} bytes)';
+}
+
+/// An inline image (D-70a; deep indexing sends 512 px JPEG thumbnails without EXIF, V2-235). Only
+/// for models with `imageInput`. The bytes must start with the signature of [mimeType], so a part
+/// can never carry other data under an image label.
+final class LlmImagePart extends LlmPart {
+  /// Creates an image part over an unmodifiable copy of [imageBytes]. Throws [ArgumentError] when
+  /// [mimeType] is not one of [mimeTypes] or the bytes do not start with its signature.
+  LlmImagePart(Uint8List imageBytes, {required this.mimeType, this.label})
+      : imageBytes = Uint8List.fromList(imageBytes).asUnmodifiableView() {
+    if (!mimeTypes.contains(mimeType)) throw ArgumentError.value(mimeType, 'mimeType', 'must be one of ${mimeTypes.join(', ')}');
+    if (!_hasSignature(this.imageBytes, mimeType)) throw ArgumentError('The bytes are not a $mimeType image.', 'imageBytes');
+  }
+
+  /// The image types a part may carry.
+  static const Set<String> mimeTypes = {'image/jpeg', 'image/png', 'image/webp'};
+
+  /// The image file bytes.
+  final Uint8List imageBytes;
+
+  /// `image/jpeg`, `image/png` or `image/webp`.
+  final String mimeType;
+
+  /// An optional label that ties the image to an item of the text input.
+  final String? label;
+
+  static bool _hasSignature(Uint8List b, String mimeType) {
+    bool startsWith(List<int> sig, [int at = 0]) {
+      if (b.length < at + sig.length) return false;
+      for (var i = 0; i < sig.length; i++) {
+        if (b[at + i] != sig[i]) return false;
+      }
+      return true;
+    }
+
+    return switch (mimeType) {
+      'image/jpeg' => startsWith(const [0xff, 0xd8, 0xff]),
+      'image/png' => startsWith(const [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      'image/webp' => startsWith(const [0x52, 0x49, 0x46, 0x46]) && startsWith(const [0x57, 0x45, 0x42, 0x50], 8),
+      _ => false,
+    };
+  }
+
+  @override
+  String toString() => 'LlmImagePart($mimeType, ${imageBytes.length} bytes)';
 }
 
 /// A provider-neutral request for one contract call (D-48, D-51).
@@ -86,6 +135,9 @@ final class LlmRequest {
 
   /// Whether any part is audio.
   bool get hasAudio => parts.any((p) => p is LlmWavAudioPart);
+
+  /// Whether any part is an image (D-70a).
+  bool get hasImages => parts.any((p) => p is LlmImagePart);
 
   @override
   String toString() => 'LlmRequest($contractId, ${parts.length} parts)';

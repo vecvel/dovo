@@ -1,4 +1,5 @@
 // OWNER: AIS-08
+// EXTENDED: AIS-43 (image count and bytes for image parts, ARCH v1.2 §7.2 item 3)
 //
 // AiSendDisclosure and AiSendConsent: the disclosure-bound consent that only the send view may
 // accept (AI_STUDIO_PLAN D-45, §3.6; ARCH v1.2 §7.2, rule 17: `AiSendConsent.accepted(` appears only
@@ -26,6 +27,8 @@ final class AiSendDisclosure {
     this.audioClips = 0,
     this.audioDurationUs = 0,
     this.audioBytes = 0,
+    this.images = 0,
+    this.imageBytes = 0,
     required List<String> payloadSha256,
     required this.totalBytes,
   })  : host = provider.host,
@@ -42,6 +45,8 @@ final class AiSendDisclosure {
       ('audioClips', audioClips),
       ('audioDurationUs', audioDurationUs),
       ('audioBytes', audioBytes),
+      ('images', images),
+      ('imageBytes', imageBytes),
       ('totalBytes', totalBytes),
     ]) {
       if (v < 0) throw ArgumentError.value(v, name, 'must not be negative');
@@ -63,6 +68,8 @@ final class AiSendDisclosure {
     int audioClips = 0,
     int audioDurationUs = 0,
     int audioBytes = 0,
+    int images = 0,
+    int imageBytes = 0,
   }) {
     if (requests.isEmpty) throw ArgumentError('A disclosure covers at least one body.', 'requests');
     if (requests.any((r) => r.provider != provider || r.host != provider.host)) {
@@ -79,6 +86,8 @@ final class AiSendDisclosure {
       audioClips: audioClips,
       audioDurationUs: audioDurationUs,
       audioBytes: audioBytes,
+      images: images,
+      imageBytes: imageBytes,
       payloadSha256: [for (final r in requests) r.sha256],
       totalBytes: requests.fold(0, (sum, r) => sum + r.bytes.length),
     );
@@ -116,6 +125,12 @@ final class AiSendDisclosure {
 
   /// Their total raw bytes.
   final int audioBytes;
+
+  /// Images sent (D-70a; deep indexing, V2-235).
+  final int images;
+
+  /// Their total raw bytes.
+  final int imageBytes;
 
   /// One SHA-256 per body (one per batch).
   final List<String> payloadSha256;

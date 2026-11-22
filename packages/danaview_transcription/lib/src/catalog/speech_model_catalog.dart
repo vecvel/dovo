@@ -1,4 +1,6 @@
 // OWNER: AI-08
+// EXTENDED: AIS-45 (SpeechModelFileFormat and SpeechModelSpec.format, so the AI-09 downloader can
+// verify the ONNX speaker models of speaker_model_catalog.dart; whisper and VAD files stay ggml.)
 //
 // Pinned speech models (ARCH §16.2, ai.md §5.1). All multilingual; the user picks the language.
 // Stored in <support>/danaview/speech/models/ (backup-excluded).
@@ -18,6 +20,15 @@ enum SpeechModelTier {
   accurate,
 }
 
+/// The container of a model file, checked after the SHA-256 (AI-09) and at load time.
+enum SpeechModelFileFormat {
+  /// whisper.cpp / ggml (`lmgg` magic): the speech and VAD models.
+  ggml,
+
+  /// ONNX protobuf: the speaker models of `SpeakerModelCatalog` (AIS-45).
+  onnx,
+}
+
 const int _gib = 1024 * 1024 * 1024;
 const int _mib = 1024 * 1024;
 
@@ -35,6 +46,7 @@ final class SpeechModelSpec {
     required this.minDeviceRamBytes,
     required this.peakMemoryBudgetBytes,
     this.dtwPreset = WhisperDtwPreset.none,
+    this.format = SpeechModelFileFormat.ggml,
   });
 
   /// Catalog id (`whisper-base-q5_1`).
@@ -65,6 +77,9 @@ final class SpeechModelSpec {
 
   /// DTW preset.
   final WhisperDtwPreset dtwPreset;
+
+  /// File container (ggml for whisper and the VAD, ONNX for the speaker models).
+  final SpeechModelFileFormat format;
 
   /// Download host shown in the consent view (`huggingface.co`).
   String get host => Uri.parse(url).host;

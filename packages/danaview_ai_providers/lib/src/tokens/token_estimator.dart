@@ -1,4 +1,5 @@
 // OWNER: AIS-08
+// EXTENDED: AIS-43 (image parts: a per-provider token count per image, D-70a)
 //
 // Token estimates before a send (AI_STUDIO_PLAN D-49). Local only: provider count-token endpoints
 // are never used, because they would send content before consent.
@@ -57,7 +58,11 @@ final class TokenEstimate {
 ///   audio rates differ; AIS-40 checks both live].
 final class TokenEstimator {
   /// Creates an estimator.
-  const TokenEstimator({this.requestOverheadTokens = 16, this.audioTokensPerSecond = defaultAudioTokensPerSecond});
+  const TokenEstimator({
+    this.requestOverheadTokens = 16,
+    this.audioTokensPerSecond = defaultAudioTokensPerSecond,
+    this.imageTokensPerImage = defaultImageTokensPerImage,
+  });
 
   /// The ±fraction the disclosure shows (D-49).
   static const double tolerance = 0.25;
@@ -72,11 +77,27 @@ final class TokenEstimator {
   /// The rate used for a provider not in the map (conservative: the highest known).
   static const int fallbackAudioTokensPerSecond = 32;
 
+  /// Tokens per inline image by provider, for the 512 px thumbnails of deep indexing (D-70a)
+  /// [VERIFY: AIS-53, AIS-40]: Gemini documents 258 per 768 px tile; OpenAI's high-detail 512 px
+  /// image is 255 (85 base + one 170 tile), counted here as its 765 worst case; Anthropic's rule
+  /// (width × height / 750) gives about 350 for 512 × 512.
+  static const Map<AiProviderId, int> defaultImageTokensPerImage = {
+    AiProviderId.gemini: 258,
+    AiProviderId.openai: 765,
+    AiProviderId.anthropic: 350,
+  };
+
+  /// The per-image count for a provider not in the map (conservative: the highest known).
+  static const int fallbackImageTokensPerImage = 765;
+
   /// Tokens added to every request for message framing.
   final int requestOverheadTokens;
 
   /// Audio tokens per second by provider.
   final Map<AiProviderId, int> audioTokensPerSecond;
+
+  /// Tokens per inline image by provider.
+  final Map<AiProviderId, int> imageTokensPerImage;
 
   /// The point estimate of [text]'s tokens.
   int textTokens(String text) {
@@ -108,10 +129,15 @@ final class TokenEstimator {
       tokens += switch (part) {
         LlmTextPart(:final text) => textTokens(text),
         LlmWavAudioPart(:final wavBytes) => audioTokens(wavDurationUs(wavBytes), provider: provider),
+        LlmImagePart() => imageTokens(provider: provider),
       };
     }
     return TokenEstimate.of(tokens);
   }
+
+  /// Tokens of one inline image on [provider].
+  int imageTokens({AiProviderId? provider}) =>
+      (provider == null ? null : imageTokensPerImage[provider]) ?? fallbackImageTokensPerImage;
 
   /// Tokens of [durationUs] of audio on [provider].
   int audioTokens(int durationUs, {AiProviderId? provider}) {

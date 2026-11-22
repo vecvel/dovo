@@ -91,6 +91,8 @@ final class FakeLlmProvider implements LlmProvider {
   PreparedRequest prepare(String modelId, LlmRequest request) {
     final caps = capabilitiesOf(modelId);
     if (request.hasAudio && !caps.audioInput) throw ArgumentError('Model `$modelId` cannot take audio.');
+    // EXTENDED: AIS-43 (image parts need imageInput, D-70a)
+    if (request.hasImages && !caps.imageInput) throw ArgumentError('Model `$modelId` cannot take images.');
     final body = {
       'model': modelId,
       'contract': request.contractId,
@@ -103,6 +105,12 @@ final class FakeLlmProvider implements LlmProvider {
           switch (p) {
             LlmTextPart(:final text) => {'text': text},
             LlmWavAudioPart(:final wavBytes, :final label) => {'wav': base64Encode(wavBytes), if (label != null) 'label': label},
+            // EXTENDED: AIS-43 (image parts, D-70a)
+            LlmImagePart(:final imageBytes, :final mimeType, :final label) => {
+                'image': base64Encode(imageBytes),
+                'mime': mimeType,
+                if (label != null) 'label': label,
+              },
           },
       ],
     };
