@@ -259,23 +259,19 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
     if (imports == null || turns == 0 || _busy) return;
     _busy = true;
     try {
-      final copy = await buildRotatedCopy(entry, turns);
-      if (copy == null) {
-        if (mounted) DanaviewToast.show(context, 'The rotated copy couldn’t be made', kind: DanaviewToastKind.error);
-        return;
-      }
-      final file = await writeRotatedCopy(copy);
-      final item = await imports.result(imports.enqueue(
-        ImportSource.file(file.path, displayName: copy.name, mime: copy.mime, stagedCopy: true),
-        target: entry.item.folderId,
-        duplicates: DuplicatePolicy.keepBoth,
-      ));
+      final outcome = await saveRotatedCopyOf(imports, entry, turns);
       if (!mounted) return;
-      final ok = item.state == ImportItemState.done;
-      DanaviewToast.show(context, ok ? 'Saved a rotated copy' : 'The rotated copy couldn’t be saved',
-          kind: ok ? DanaviewToastKind.success : DanaviewToastKind.error, icon: ok ? Icons.rotate_90_degrees_cw_rounded : null);
-    } on Object {
-      if (mounted) DanaviewToast.show(context, 'The rotated copy couldn’t be saved', kind: DanaviewToastKind.error);
+      final ok = outcome == RotatedCopyOutcome.saved;
+      DanaviewToast.show(
+        context,
+        switch (outcome) {
+          RotatedCopyOutcome.saved => 'Saved a rotated copy',
+          RotatedCopyOutcome.notMade => 'The rotated copy couldn’t be made',
+          RotatedCopyOutcome.notSaved => 'The rotated copy couldn’t be saved',
+        },
+        kind: ok ? DanaviewToastKind.success : DanaviewToastKind.error,
+        icon: ok ? Icons.rotate_90_degrees_cw_rounded : null,
+      );
     } finally {
       _busy = false;
     }
