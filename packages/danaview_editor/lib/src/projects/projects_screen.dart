@@ -90,6 +90,9 @@ class ProjectsScreen extends ConsumerStatefulWidget {
 }
 
 class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
+  /// The New project card for this frame (null while hidden), built in [build].
+  Widget? _newCard;
+
   EditorPerfSpan? _firstPaint = EditorPerfHooks.begin(EditorPerfMarks.projectsFirstPaint);
   StreamSubscription<ProjectsNotice>? _notices;
   late final AppLifecycleListener _lifecycle;
@@ -143,14 +146,16 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
     final unsupported = support is EditorUnsupported ? support : null;
     _markFirstPaint(state);
     final showNew = unsupported == null && state.projects.hasValue;
-    final newButton = DanaviewButton.primary(
+    // The red New project card (the Editor hub's), at the top of the list or above the empty
+    // message, instead of a top-bar button (owner 2026-11-22).
+    final newCard = DanaviewPrimaryActionCard(
       key: const ValueKey('projects-new'),
-      label: ProjectsStrings.newShort,
-      icon: Icons.add_rounded,
-      size: DanaviewButtonSize.sm,
+      title: ProjectsStrings.newProject,
+      subtitle: ProjectsStrings.newCardSubtitle,
       semanticLabel: ProjectsStrings.newSemantic,
-      onPressed: _create,
+      onTap: _create,
     );
+    _newCard = showNew ? newCard : null;
     return Scaffold(
       backgroundColor: DanaviewColors.background,
       body: Stack(
@@ -162,7 +167,6 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                       key: const ValueKey('projects-root-title-bar'),
                       title: ProjectsStrings.tabTitle,
                       onBack: widget.onBack,
-                      actions: [if (showNew) newButton],
                     )
                   : _ProjectsTopBar(
                       title: ProjectsStrings.title,
@@ -170,7 +174,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                           ? ProjectsStrings.count(state.count)
                           : null,
                       onBack: widget.onBack,
-                      actions: [if (showNew) newButton],
+                      actions: const [],
                     ),
               body: unsupported != null ? _UnsupportedState(reason: unsupported.reason, onBack: widget.onBack) : _body(state),
             ),
@@ -199,14 +203,19 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
         actions: [DanaviewButton.primary(label: ProjectsStrings.retry, icon: Icons.refresh_rounded, onPressed: _controller.refresh)],
       ),
       data: (_) => state.count == 0 && state.recoverable.isEmpty
-          ? DanaviewEmptyState(
-              key: const ValueKey('projects-empty'),
-              icon: Icons.movie_edit,
-              title: ProjectsStrings.emptyTitle,
-              message: ProjectsStrings.emptyMessage,
-              actions: [
-                DanaviewButton.primary(label: ProjectsStrings.newProject, icon: Icons.add_rounded, onPressed: _create),
-              ],
+          ? LayoutBuilder(
+              builder: (context, constraints) => ListView(
+                padding: projectsInsets(constraints.maxWidth).copyWith(top: DanaviewSpacing.lg),
+                children: [
+                  if (_newCard case final card?) card,
+                  const DanaviewEmptyState(
+                    key: ValueKey('projects-empty'),
+                    icon: Icons.movie_edit,
+                    title: ProjectsStrings.emptyTitle,
+                    message: ProjectsStrings.emptyMessage,
+                  ),
+                ],
+              ),
             )
           : _list(state),
     );
@@ -237,6 +246,11 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
           key: const ValueKey('projects-list'),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           slivers: [
+            if (_newCard case final card?)
+              SliverPadding(
+                padding: insets.copyWith(top: DanaviewSpacing.lg),
+                sliver: SliverToBoxAdapter(child: card),
+              ),
             if (state.recoverable.isNotEmpty)
               SliverPadding(
                 padding: insets.copyWith(top: DanaviewSpacing.md),

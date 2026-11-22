@@ -1167,7 +1167,8 @@ class _HomeHeaderDelegate extends SliverPersistentHeaderDelegate {
   final Widget Function(double collapse) bar;
 
   static const double _expandedTop = DanaviewSpacing.lg;
-  static const double _collapsedTop = DanaviewSpacing.xs;
+  // The bar keeps its height while the page scrolls (no shrinking header, owner 2026-11-22).
+  static const double _collapsedTop = _expandedTop;
 
   @override
   double get maxExtent => _expandedTop + rowHeight;

@@ -15,7 +15,7 @@ abstract final class ProjectsStrings {
   static const String title = 'Projects';
 
   /// Title of the screen as the phone's Edit tab root.
-  static const String tabTitle = 'Edit';
+  static const String tabTitle = 'Editor';
 
   /// Top-bar button that opens the New project sheet.
   static const String newShort = 'New';
@@ -25,6 +25,9 @@ abstract final class ProjectsStrings {
 
   /// Empty-state button.
   static const String newProject = 'New project';
+
+  /// The New project card's subtitle (the same red card as the Editor hub's).
+  static const String newCardSubtitle = 'Start from videos, photos and music';
 
   /// `1 project`, `3 projects` (top-bar subtitle).
   static String count(int n) => n == 1 ? '1 project' : '$n projects';

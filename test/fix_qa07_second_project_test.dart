@@ -17,6 +17,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:danaview/app.dart';
+import 'package:danaview/edit_hub/edit_hub_screen.dart';
 import 'package:danaview/main.dart' show editorAppOverrides;
 import 'package:danaview_editor/danaview_editor.dart';
 import 'package:danaview_editor_core/store.dart' show StoreRoots;
@@ -67,7 +68,8 @@ Future<void> _tapKey(WidgetTester tester, String key) async {
   await _frames(tester);
 }
 
-/// Pumps a new DanaviewApp over the shared wiring and creates [name] through Projects › New project.
+/// Pumps a new DanaviewApp over the shared wiring and creates [name] through the Editor tab's New
+/// project (the Edit hub is the tab root on phones).
 Future<void> _createAndOpen(WidgetTester tester, String name, {bool withMedia = true}) async {
   debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
   EditorFlags.debugEditorOverride = true;
@@ -77,8 +79,8 @@ Future<void> _createAndOpen(WidgetTester tester, String name, {bool withMedia = 
   await _frames(tester);
   await tester.tap(find.tooltip('Video editor'));
   await _frames(tester);
-  expect(find.byType(ProjectsScreen), findsOneWidget);
-  await _tapKey(tester, 'projects-new');
+  expect(find.byType(EditHubScreen), findsOneWidget);
+  await _tapKey(tester, 'edit-hub-new-project');
   await tester.enterText(find.byKey(const ValueKey('new-project-name')), name);
   await _frames(tester, 2);
   if (withMedia) {
@@ -108,7 +110,7 @@ Future<void> _closeEditor(WidgetTester tester) async {
     await _frames(tester, 3);
   }
   expect(find.byType(EditorScreen), findsNothing);
-  expect(find.byType(ProjectsScreen), findsOneWidget);
+  expect(find.byType(EditHubScreen), findsOneWidget);
 }
 
 void main() {
@@ -127,10 +129,16 @@ void main() {
       await _createAndOpen(tester, 'Two');
       expect(find.text('Two'), findsWidgets);
       await _closeEditor(tester);
-      // Back on the Edit tab root (no count line): both projects are listed.
-      expect(find.byKey(const ValueKey('projects-root-title-bar')), findsOneWidget);
-      expect(find.text('One'), findsWidgets);
-      expect(find.text('Two'), findsWidgets);
+      // Back on the Editor tab root: the logo and "Danaview", "Editor" naming the header for screen
+      // readers, and both projects listed.
+      final titleBar = find.byKey(EditHubKeys.titleBar);
+      expect(find.descendant(of: titleBar, matching: find.byKey(const ValueKey('root-title-logo'))), findsOneWidget);
+      final title = find.descendant(of: titleBar, matching: find.text('Danaview'));
+      expect(title, findsOneWidget);
+      expect(tester.getSemantics(title).label, startsWith(EditHubScreen.title));
+      final projects = find.byKey(EditHubKeys.projectsRow);
+      expect(find.descendant(of: projects, matching: find.text('One')), findsWidgets);
+      expect(find.descendant(of: projects, matching: find.text('Two')), findsWidgets);
       await tester.pumpWidget(Container(key: UniqueKey()));
       await _frames(tester, 40);
     } finally {

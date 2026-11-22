@@ -61,6 +61,7 @@ class DanaviewMoreScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: DanaviewColors.background,
       body: DanaviewLibraryFrame(
+        separatorAtRest: false,
         topBar: DanaviewRootTitleBar(key: const ValueKey('more-title-bar'), title: title, onBack: onBack),
         body: LayoutBuilder(
           builder: (context, constraints) {
@@ -68,7 +69,7 @@ class DanaviewMoreScreen extends StatelessWidget {
             return ListView(
               key: const PageStorageKey('more-list'),
               padding: insets.copyWith(
-                top: DanaviewSpacing.lg,
+                top: DanaviewSpacing.sm,
                 bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl,
               ),
               children: [

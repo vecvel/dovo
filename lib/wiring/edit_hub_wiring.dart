@@ -14,6 +14,8 @@
 //   their outputs, so an output is a live library PDF whose name carries the tool's suffix
 //   ("(edited)", "(merged)", "(annotated)", "(signed)", "(compressed)", with or without a name
 //   clash's " (2)"), dated by when it was added.
+// * Search: the hub's field filters, in memory, what the hub already loaded: projects by name,
+//   tools by label and keyword ("pdf", "shrink", "signature"), PDF tool outputs by file name.
 //
 // Nothing here logs a name or a path (ARCH v1.2 rule 30).
 
@@ -57,10 +59,10 @@ const int editHubPickerLimit = 2000;
 /// A photo tool of the hub.
 enum EditHubPhotoTool {
   /// The photo viewer's Save rotated copy.
-  rotateCopy('Rotate and save a copy', Icons.rotate_90_degrees_cw_rounded),
+  rotateCopy('Rotate photo', Icons.rotate_90_degrees_cw_rounded),
 
   /// HOM-28's merge of photos as pages.
-  mergeIntoPdf('Merge photos into a PDF', Icons.picture_as_pdf_outlined),
+  mergeIntoPdf('Photos to PDF', Icons.picture_as_pdf_outlined),
 
   /// The photo editor (S8; hidden until [editHubPhotoEditorEnabled]).
   editPhoto('Edit photo', Icons.tune_rounded);
@@ -247,6 +249,92 @@ List<EditHubRecent> editHubRecentEdits({
       return c != 0 ? c : a.key.value.compareTo(b.key.value);
     });
   return all.take(limit).toList(growable: false);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Search.
+// ---------------------------------------------------------------------------------------------
+
+/// The words a hub search matches a photo tool by, besides its label.
+List<String> editHubPhotoToolKeywords(EditHubPhotoTool tool) => switch (tool) {
+      EditHubPhotoTool.rotateCopy => const ['rotate', 'turn', 'orientation', 'photo', 'image', 'picture', 'copy'],
+      EditHubPhotoTool.mergeIntoPdf => const ['pdf', 'photos', 'images', 'pictures', 'convert', 'combine', 'merge', 'scan'],
+      EditHubPhotoTool.editPhoto => const ['edit', 'adjust', 'crop', 'filter', 'photo', 'image', 'picture'],
+    };
+
+/// The words a hub search matches a PDF tool by, besides its label.
+List<String> editHubDocumentToolKeywords(EditHubDocumentTool tool) => switch (tool) {
+      EditHubDocumentTool.merge => const ['pdf', 'merge', 'combine', 'join', 'document'],
+      EditHubDocumentTool.organise => const ['pdf', 'organize', 'pages', 'reorder', 'arrange', 'rotate', 'delete', 'split', 'document'],
+      EditHubDocumentTool.annotate => const ['pdf', 'markup', 'highlight', 'draw', 'notes', 'comment', 'document'],
+      EditHubDocumentTool.sign => const ['pdf', 'signature', 'autograph', 'document'],
+      EditHubDocumentTool.compress => const ['pdf', 'shrink', 'reduce', 'smaller', 'size', 'document'],
+    };
+
+/// The query's words, lowercased; empty for a blank query.
+List<String> editHubQueryTerms(String query) =>
+    query.trim().toLowerCase().split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList(growable: false);
+
+bool _matches(List<String> terms, String haystack) {
+  final text = haystack.toLowerCase();
+  return terms.every(text.contains);
+}
+
+/// What a hub search finds: projects by name, tools by label and keyword, recent edits by file
+/// name, each in the hub's own order.
+@immutable
+final class EditHubSearchResults {
+  /// The matches.
+  const EditHubSearchResults({
+    this.projects = const [],
+    this.photoTools = const [],
+    this.documentTools = const [],
+    this.recentFiles = const [],
+  });
+
+  /// The matching video projects.
+  final List<HomeProject> projects;
+
+  /// The matching photo tools.
+  final List<EditHubPhotoTool> photoTools;
+
+  /// The matching PDF tools.
+  final List<EditHubDocumentTool> documentTools;
+
+  /// The matching PDF tool outputs.
+  final List<EditHubRecentFile> recentFiles;
+
+  /// Whether nothing matched.
+  bool get isEmpty => projects.isEmpty && photoTools.isEmpty && documentTools.isEmpty && recentFiles.isEmpty;
+}
+
+/// Searches what the hub already shows, in memory: [projects] by name, [photoTools] and
+/// [documentTools] by label and keyword, and the PDF tool outputs [files] by file name. Every word
+/// of [query] must match (case-insensitive); a blank query finds nothing.
+EditHubSearchResults searchEditHub(
+  String query, {
+  List<HomeProject> projects = const [],
+  List<EditHubPhotoTool> photoTools = const [],
+  List<EditHubDocumentTool> documentTools = const [],
+  List<FileEntry> files = const [],
+}) {
+  final terms = editHubQueryTerms(query);
+  if (terms.isEmpty) return const EditHubSearchResults();
+  return EditHubSearchResults(
+    projects: [for (final p in projects) if (_matches(terms, p.name)) p],
+    photoTools: [
+      for (final t in photoTools)
+        if (_matches(terms, [t.label, ...editHubPhotoToolKeywords(t)].join(' '))) t,
+    ],
+    documentTools: [
+      for (final t in documentTools)
+        if (_matches(terms, [t.label, ...editHubDocumentToolKeywords(t)].join(' '))) t,
+    ],
+    recentFiles: [
+      for (final f in files)
+        if (editHubOutputKindOf(f.displayName) case final kind? when _matches(terms, f.displayName)) EditHubRecentFile(f, kind),
+    ],
+  );
 }
 
 // ---------------------------------------------------------------------------------------------

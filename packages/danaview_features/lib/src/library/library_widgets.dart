@@ -434,7 +434,7 @@ class DanaviewInlineEmpty extends StatelessWidget {
 /// Library page chrome: an opaque area behind the status bar (and the pinned [topBar]) that [body]
 /// scrolls under, so content never looks cut off at the clock; a hairline marks the edge once scrolled.
 class DanaviewLibraryFrame extends StatefulWidget {
-  const DanaviewLibraryFrame({super.key, this.topBar, required this.body, this.separatorColor, this.separatorWidth});
+  const DanaviewLibraryFrame({super.key, this.topBar, required this.body, this.separatorColor, this.separatorWidth, this.separatorAtRest = true});
 
   final Widget? topBar;
   final Widget body;
@@ -445,6 +445,10 @@ class DanaviewLibraryFrame extends StatefulWidget {
 
   /// The separator's width; [DanaviewBorders.width] when null.
   final double? separatorWidth;
+
+  /// Whether the line under the top bar shows before the body scrolls (tab roots like More and
+  /// Editor show it only once content scrolls under the bar, like Library's title).
+  final bool separatorAtRest;
 
   @override
   State<DanaviewLibraryFrame> createState() => _DanaviewLibraryFrameState();
@@ -466,7 +470,7 @@ class _DanaviewLibraryFrameState extends State<DanaviewLibraryFrame> {
     final edge = widget.separatorColor ??
         (_scrolled
             ? DanaviewColors.hairline
-        : widget.topBar != null
+        : widget.topBar != null && widget.separatorAtRest
             ? DanaviewColors.hairlineSubtle
             : DanaviewColors.hairline.withValues(alpha: 0));
     return Column(

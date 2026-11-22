@@ -1,14 +1,13 @@
 // The deferred items of the Home redesign (DESIGN_SYSTEM §10):
-// * the collapsing large title (§10.1): the "Danaview" title shrinks into the inline title as the
-//   content scrolls, iOS style; the bar and the search row stay pinned; Reduce Motion shows only
-//   the end state; one "Danaview" header for screen readers throughout;
+// * the large title (§10.1): the bar and the search row stay pinned and the "Danaview" title keeps
+//   its size while the content scrolls (owner 2026-11-22: the header no longer shrinks, with or
+//   without Reduce Motion); one "Danaview" header for screen readers throughout;
 // * the Recent projects section (§10.3) and the Projects screen its See all opens (§10.4), editor
 //   only;
 // * the §10.4 grids' column counts at 320 / 820 / 1280 pt;
 // * the empty-state rule: every content type counts, so a library of photos alone isn't "empty".
 
 import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/library/home/home_chrome.dart' show homeInlineTitleSize;
 import 'package:danaview_features/src/library/home/recent_photos_tray.dart';
 import 'package:danaview_features/src/library/photos/photo_grid_item.dart';
 import 'package:danaview_features/src/library/photos/photo_masonry_layout.dart';
@@ -112,96 +111,97 @@ Future<void> _openTab(WidgetTester tester, HomeTab tab) async {
 }
 
 void main() {
-  group('collapsing large title (§10.1)', () {
-    test('collapse follows the scroll over 44 pt; Reduce Motion jumps to the end state', () {
-      expect(homeTitleCollapseFor(-20), 0);
-      expect(homeTitleCollapseFor(0), 0);
-      expect(homeTitleCollapseFor(homeTitleCollapseDistance / 2), closeTo(0.5, 1e-9));
-      expect(homeTitleCollapseFor(homeTitleCollapseDistance), 1);
-      expect(homeTitleCollapseFor(500), 1);
-      expect(homeTitleCollapseFor(0, reduceMotion: true), 0);
-      expect(homeTitleCollapseFor(1, reduceMotion: true), 1);
-      expect(homeTitleCollapseFor(homeTitleCollapseDistance / 2, reduceMotion: true), 1);
+  group('fixed large title (§10.1, owner 2026-11-22: no shrinking header)', () {
+    test('the title never collapses, whatever the scroll or Reduce Motion', () {
+      for (final offset in [-20.0, 0.0, 1.0, homeTitleCollapseDistance / 2, homeTitleCollapseDistance, 500.0]) {
+        expect(homeTitleCollapseFor(offset), 0, reason: '$offset');
+        expect(homeTitleCollapseFor(offset, reduceMotion: true), 0, reason: '$offset, Reduce Motion');
+      }
     });
 
-    testWidgets('flag off: the bar is pinned and its title collapses into the inline title', (tester) async {
+    testWidgets('flag off: the bar is pinned and keeps its size and its large title while the sections scroll',
+        (tester) async {
       final env = await _pump(tester, _home(), filesHome: false);
-      final top = tester.getRect(find.byKey(const ValueKey('home-top-bar'))).top;
+      final bar = tester.getRect(find.byKey(const ValueKey('home-top-bar')));
       expect(_bar(tester).collapse, 0);
       expect(_titleScale(tester), moreOrLessEquals(1));
       _expectTitleHeader(tester);
       final labels = find.bySemanticsLabel('Danaview').evaluate().length;
 
-      // Part-way through the header's shrink: between the large and the inline title.
-      await _jump(tester, find.byType(Scrollable).first, 8);
-      expect(_bar(tester).collapse, inExclusiveRange(0, 1));
-      expect(_titleScale(tester), inExclusiveRange(homeInlineTitleSize / DanaviewTextStyles.largeTitle.fontSize!, 1));
-
-      await tester.drag(find.byType(Scrollable).first, const Offset(0, -300));
-      await pumpFrames(tester);
-      expect(_bar(tester).collapse, 1);
-      expect(_titleScale(tester), moreOrLessEquals(homeInlineTitleSize / DanaviewTextStyles.largeTitle.fontSize!));
-      // Pinned: still on screen, risen only by the shrinking top padding.
-      final pinned = tester.getRect(find.byKey(const ValueKey('home-top-bar')));
-      expect(pinned.top, lessThan(top));
-      expect(pinned.top, greaterThanOrEqualTo(20));
+      // A small scroll and a long one: the bar neither shrinks nor moves, the title stays large.
+      for (final offset in [8.0, 300.0]) {
+        await _jump(tester, find.byType(Scrollable).first, offset);
+        await pumpFrames(tester);
+        expect(_bar(tester).collapse, 0, reason: '$offset');
+        expect(_titleScale(tester), moreOrLessEquals(1), reason: '$offset');
+        expect(tester.getRect(find.byKey(const ValueKey('home-top-bar'))), bar, reason: 'pinned, same size at $offset');
+      }
       _expectTitleHeader(tester);
       expect(find.bySemanticsLabel('Danaview').evaluate(), hasLength(labels), reason: 'no second title node');
-      // The toolbar keeps working while collapsed.
+      // The toolbar keeps working while content scrolls under the bar.
       expect(find.tooltip(HomeChromeLabels.import), findsOneWidget);
 
       await tester.drag(find.byType(Scrollable).first, const Offset(0, 600));
       await pumpFrames(tester);
       expect(_bar(tester).collapse, 0);
+      expect(tester.getRect(find.byKey(const ValueKey('home-top-bar'))), bar);
       expect(tester.takeException(), isNull);
       await finishHome(tester, env);
     });
 
-    testWidgets('flag off, Reduce Motion: no in-between, just the end state', (tester) async {
+    testWidgets('flag off, Reduce Motion: the bar stays as it is too', (tester) async {
       final env = await _pump(tester, _home(reduceMotion: true), filesHome: false);
+      final bar = tester.getRect(find.byKey(const ValueKey('home-top-bar')));
       await _jump(tester, find.byType(Scrollable).first, 2);
-      expect(_bar(tester).collapse, 1);
+      expect(_bar(tester).collapse, 0);
+      expect(_titleScale(tester), moreOrLessEquals(1));
+      expect(tester.getRect(find.byKey(const ValueKey('home-top-bar'))), bar);
       await _jump(tester, find.byType(Scrollable).first, 0);
       expect(_bar(tester).collapse, 0);
       await finishHome(tester, env);
     });
 
-    testWidgets('flag on: the visible page drives the title; the search row stays pinned', (tester) async {
+    testWidgets('flag on: scrolling a page keeps the bar and its title; the search row stays pinned', (tester) async {
       final env = await _pump(
         tester,
         _home(slots: HomeTabSlots(search: (_) => const SizedBox(key: ValueKey('search-probe'), height: 44))),
         filesHome: true,
       );
+      final bar = tester.getRect(find.byKey(const ValueKey('home-top-bar')));
       final search = tester.getRect(find.byKey(const ValueKey('home-slot-search')));
       expect(_bar(tester).collapse, 0);
       await tester.drag(_pageScrollable(HomeTab.home), const Offset(0, -300));
       await pumpFrames(tester);
-      expect(_bar(tester).collapse, 1);
-      expect(_titleScale(tester), lessThan(1));
+      expect(_bar(tester).collapse, 0);
+      expect(_titleScale(tester), moreOrLessEquals(1));
+      expect(tester.getRect(find.byKey(const ValueKey('home-top-bar'))), bar, reason: 'no shrinking header');
       expect(tester.getRect(find.byKey(const ValueKey('home-slot-search'))), search, reason: 'pinned under the bar');
 
-      // Each tab keeps its own collapse: a fresh tab shows the large title, Home its collapsed one.
+      // Switching tabs leaves the bar as it is: every tab shows the large title.
       await _openTab(tester, HomeTab.videos);
       expect(_bar(tester).collapse, 0);
       await _openTab(tester, HomeTab.home);
-      expect(_bar(tester).collapse, 1);
+      expect(_bar(tester).collapse, 0);
+      expect(_titleScale(tester), moreOrLessEquals(1));
       _expectTitleHeader(tester);
       expect(tester.takeException(), isNull);
       await finishHome(tester, env);
     });
 
-    testWidgets('flag on, Reduce Motion: the end state at once', (tester) async {
+    testWidgets('flag on, Reduce Motion: the bar stays as it is too', (tester) async {
       final env = await _pump(tester, _home(reduceMotion: true), filesHome: true);
       await _jump(tester, _pageScrollable(HomeTab.home), 2);
-      expect(_bar(tester).collapse, 1);
+      expect(_bar(tester).collapse, 0);
+      expect(_titleScale(tester), moreOrLessEquals(1));
       await finishHome(tester, env);
     });
 
     for (final filesHome in [false, true]) {
-      testWidgets('flag ${filesHome ? 'on' : 'off'}: collapsed at 280 pt and text scale 1.35 without overflow', (tester) async {
+      testWidgets('flag ${filesHome ? 'on' : 'off'}: scrolled at 280 pt and text scale 1.35 without overflow', (tester) async {
         final env = await _pump(tester, _home(), filesHome: filesHome, size: const Size(280, 653), textScale: 1.35);
         await tester.drag(find.byType(Scrollable).first, const Offset(0, -400));
         await pumpFrames(tester);
+        expect(_bar(tester).collapse, 0);
         expect(tester.takeException(), isNull);
         await finishHome(tester, env);
       });

@@ -31,7 +31,7 @@ abstract final class HomeChromeLabels {
   static const String editorSemantics = 'Open video editor';
 
   /// The phone tab bar's editor item (its label and spoken name).
-  static const String editTab = 'Edit';
+  static const String editTab = 'Editor';
 
   /// The settings button's tooltip.
   static const String settings = 'Settings';
@@ -43,13 +43,9 @@ const double homeTitleCollapseDistance = 44;
 /// The inline (collapsed) title's size: iOS's 17 pt navigation-bar title.
 const double homeInlineTitleSize = 17;
 
-/// How far the title has collapsed for a scroll [offset] past the top: 0 (large) to 1 (inline).
-/// With Reduce Motion ([reduceMotion]) there is no in-between: any scroll shows the end state.
-double homeTitleCollapseFor(double offset, {bool reduceMotion = false}) {
-  if (!offset.isFinite || offset <= 0) return 0;
-  if (reduceMotion) return 1;
-  return (offset / homeTitleCollapseDistance).clamp(0.0, 1.0);
-}
+/// How far the title has collapsed for a scroll [offset]: always 0. The logo and "Danaview" keep
+/// their size while the page scrolls (owner 2026-11-22: no shrinking header).
+double homeTitleCollapseFor(double offset, {bool reduceMotion = false}) => 0;
 
 /// The top bar's row height: the toolbar buttons (a 44 pt target on touch, the 34 pt circle with
 /// a pointer), or the large title's line when the text scale makes it taller.
