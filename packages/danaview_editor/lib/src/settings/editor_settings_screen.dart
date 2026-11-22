@@ -37,7 +37,7 @@ class EditorSettingsScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: DanaviewColors.background,
       body: DanaviewLibraryFrame(
-        topBar: DanaviewLibraryTopBar(title: SettingsStrings.title, onBack: onBack),
+        topBar: DanaviewLibraryTopBar(title: SettingsStrings.title, subtitle: SettingsStrings.subtitle, onBack: onBack),
         body: LayoutBuilder(
           builder: (context, constraints) => ListenableBuilder(
             listenable: prefs,
@@ -46,11 +46,14 @@ class EditorSettingsScreen extends ConsumerWidget {
               return ListView(
                 key: const ValueKey('editor-settings-list'),
                 padding: DanaviewSpacing.pageInsets(constraints.maxWidth).copyWith(
-                  top: DanaviewSpacing.sm,
+                  top: danaviewInnerTopInset,
                   bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl,
                 ),
                 children: [
-                  const DanaviewLibrarySectionHeader(SettingsStrings.previewSection, topSpacing: DanaviewSpacing.md),
+                  // Its capitals, not its row, sit danaviewInnerTopInset under the bar.
+                  const LeadingSpaceTrim.toFirstText(
+                    child: DanaviewLibrarySectionHeader(SettingsStrings.previewSection, topSpacing: 0),
+                  ),
                   _ChoiceSetting<ProxyMediaMode>(
                     key: const ValueKey('editor-settings-proxy'),
                     icon: Icons.speed_rounded,

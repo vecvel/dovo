@@ -65,7 +65,7 @@ class RenderLeadingSpaceTrim extends RenderProxyBox {
     markNeedsLayout();
   }
 
-  /// The top of the first paragraph below [root], relative to [root]; null when there is none.
+  /// The top of the first paragraph at or below [root], relative to [root]; null when there is none.
   static double? _firstTextTop(RenderBox root) {
     RenderParagraph? found;
     void visit(RenderObject node) {
@@ -77,7 +77,7 @@ class RenderLeadingSpaceTrim extends RenderProxyBox {
       node.visitChildren(visit);
     }
 
-    root.visitChildren(visit);
+    visit(root);
     final paragraph = found;
     if (paragraph == null || !paragraph.hasSize) return null;
     final top = MatrixUtils.transformPoint(paragraph.getTransformTo(root), Offset.zero).dy;

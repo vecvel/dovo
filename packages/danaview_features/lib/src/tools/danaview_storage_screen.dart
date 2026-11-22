@@ -275,6 +275,7 @@ class _DanaviewStorageScreenState extends ConsumerState<DanaviewStorageScreen> {
       onReturn: _refresh,
       child: MediaToolPage(
         title: 'Storage & history',
+        subtitle: 'What Danaview stores on this device',
         onBack: widget.onBack,
         children: [
           _summary(usage),

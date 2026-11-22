@@ -8,6 +8,7 @@ import 'package:danaview_domain/danaview_domain.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import '../controllers/providers.dart';
+import '../library/home/leading_space_trim.dart';
 import '../library/library_widgets.dart';
 import 'app_info.dart';
 import 'profile_controller.dart';
@@ -60,13 +61,13 @@ class DanaviewSettingsScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: DanaviewColors.background,
       body: DanaviewLibraryFrame(
-        topBar: DanaviewLibraryTopBar(title: 'Settings', onBack: onBack),
+        topBar: DanaviewLibraryTopBar(title: 'Settings', subtitle: 'Playback, editor and app', onBack: onBack),
         body: LayoutBuilder(
           builder: (context, constraints) {
             final insets = DanaviewSpacing.pageInsets(constraints.maxWidth);
             return ListView(
               padding: insets.copyWith(
-                top: DanaviewSpacing.lg,
+                top: danaviewInnerTopInset,
                 bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl,
               ),
               children: [
@@ -76,7 +77,8 @@ class DanaviewSettingsScreen extends StatelessWidget {
                   ProfileCard(onTap: () => onNavigate(SettingsDestination.profile)),
                   const DanaviewLibrarySectionHeader('Tools settings', topSpacing: DanaviewSpacing.xl),
                 ] else
-                  const DanaviewLibrarySectionHeader('Tools settings', topSpacing: 0),
+                  // Its capitals, not its row, sit danaviewInnerTopInset under the bar.
+                  const LeadingSpaceTrim.toFirstText(child: DanaviewLibrarySectionHeader('Tools settings', topSpacing: 0)),
                 DanaviewLibraryGroup(
                   children: [
                     if (!fromMorePage) ...[

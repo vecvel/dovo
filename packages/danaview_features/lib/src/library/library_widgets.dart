@@ -12,6 +12,11 @@ double danaviewLibraryGutter(double width) => DanaviewSpacing.pageGutter(width);
 /// Side padding of library content: full width minus [danaviewLibraryGutter] each side (no cap).
 EdgeInsets danaviewLibraryInsets(double width) => DanaviewSpacing.pageInsets(width);
 
+/// The gap from a pushed screen's top bar (its separator line) to the visible top of its first
+/// content: a card's edge, or the capitals of a leading title or paragraph (trimmed with
+/// `LeadingSpaceTrim.toFirstText`). The same as the Home tabs' `homeTabTopInset`.
+const double danaviewInnerTopInset = DanaviewSpacing.lg;
+
 /// The narrowest card of a library grid (~280 pt; 264 so a 600 pt window gets two columns).
 const double danaviewLibraryGridMinTileWidth = 264;
 
@@ -430,7 +435,6 @@ class DanaviewInlineEmpty extends StatelessWidget {
   }
 }
 
-/// Opaque top bar for pushed library screens: back, title with an optional subtitle, actions.
 /// Library page chrome: an opaque area behind the status bar (and the pinned [topBar]) that [body]
 /// scrolls under, so content never looks cut off at the clock; a hairline marks the edge once scrolled.
 class DanaviewLibraryFrame extends StatefulWidget {
@@ -496,6 +500,8 @@ class _DanaviewLibraryFrameState extends State<DanaviewLibraryFrame> {
   }
 }
 
+/// The top bar of every pushed (inner) screen: Back, the title and a one-line subtitle saying what
+/// the screen is for, then the screen's actions. Tab roots use `DanaviewRootTitleBar` instead.
 class DanaviewLibraryTopBar extends StatelessWidget {
   const DanaviewLibraryTopBar({
     super.key,

@@ -33,7 +33,7 @@ class MediaToolPage extends StatelessWidget {
             final insets = DanaviewSpacing.pageInsets(constraints.maxWidth);
             return ListView(
               padding: insets.copyWith(
-                top: DanaviewSpacing.lg,
+                top: danaviewInnerTopInset,
                 bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl,
               ),
               children: children,

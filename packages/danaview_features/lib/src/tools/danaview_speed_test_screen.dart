@@ -131,7 +131,7 @@ class _DanaviewSpeedTestScreenState extends ConsumerState<DanaviewSpeedTestScree
             final details = _detailsColumn();
             return SingleChildScrollView(
               padding: insets.copyWith(
-                top: DanaviewSpacing.lg,
+                top: danaviewInnerTopInset,
                 bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl,
               ),
               child: contentWidth >= _twoColumnWidth

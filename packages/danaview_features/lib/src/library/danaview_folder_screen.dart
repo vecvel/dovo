@@ -81,7 +81,7 @@ class _DanaviewFolderScreenState extends ConsumerState<DanaviewFolderScreen> {
         body: DanaviewLibraryFrame(
           topBar: DanaviewLibraryTopBar(
             title: isRoot ? root.label : listing?.name ?? _basename(widget.path),
-            subtitle: listing == null || listing.hasError || listing.isEmpty ? null : _summary(listing),
+            subtitle: listing == null || listing.hasError || listing.isEmpty ? 'Videos in this folder' : _summary(listing),
             onBack: widget.onBack,
             actions: [
               DanaviewIconButton(icon: Icons.refresh_rounded, tooltip: 'Refresh', onPressed: _reload),
@@ -140,7 +140,7 @@ class _DanaviewFolderScreenState extends ConsumerState<DanaviewFolderScreen> {
         return CustomScrollView(
           slivers: [
             SliverPadding(
-              padding: insets.copyWith(top: DanaviewSpacing.lg),
+              padding: insets.copyWith(top: danaviewInnerTopInset),
               sliver: SliverToBoxAdapter(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

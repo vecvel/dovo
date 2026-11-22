@@ -11,6 +11,9 @@ abstract final class SettingsStrings {
   /// Screen title (also the Settings row title in `danaview_features`).
   static const String title = 'Video editor';
 
+  /// Top-bar subtitle: what the screen is for.
+  static const String subtitle = 'Preview, timeline and new projects';
+
   /// Back button.
   static const String back = 'Back';
 

@@ -226,7 +226,11 @@ class _DanaviewProfileScreenState extends ConsumerState<DanaviewProfileScreen> {
       child: Scaffold(
         backgroundColor: DanaviewColors.background,
         body: DanaviewLibraryFrame(
-          topBar: DanaviewLibraryTopBar(title: 'Profile', onBack: _leave),
+          topBar: DanaviewLibraryTopBar(
+            title: 'Profile',
+            subtitle: 'Your name and contact, on this device',
+            onBack: _leave,
+          ),
           body: _loadError != null
               ? DanaviewEmptyState(
                   icon: Icons.error_outline_rounded,
@@ -255,7 +259,7 @@ class _DanaviewProfileScreenState extends ConsumerState<DanaviewProfileScreen> {
         final cardPadding = EdgeInsets.all(constraints.maxWidth < 360 ? DanaviewSpacing.md : DanaviewSpacing.lg);
         return ListView(
           padding: insets.copyWith(
-            top: DanaviewSpacing.xl,
+            top: danaviewInnerTopInset,
             bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl,
           ),
           children: [
