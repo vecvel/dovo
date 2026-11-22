@@ -196,7 +196,7 @@ Future<void> openDocumentViewer(BuildContext context, ProviderRead read, ViewerF
   final fileOut = read(fileOutPortProvider);
   final record = read(recordLibraryOpenProvider);
   final disable = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-  return Navigator.of(context).push<void>(PageRouteBuilder<void>(
+  return Navigator.of(context, rootNavigator: true).push<void>(PageRouteBuilder<void>(
     opaque: true,
     settings: const RouteSettings(name: 'document-viewer'),
     transitionDuration: disable ? Duration.zero : DanaviewMotion.normal,

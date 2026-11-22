@@ -654,7 +654,7 @@ class _DanaviewHomeScreenState extends ConsumerState<DanaviewHomeScreen> {
   /// Pushes the full screen [destination] (a section's "See all").
   void _openDestination(HomeDestination destination) {
     if (destination == HomeDestination.projects && !_projectsShown) return;
-    Navigator.of(context).push<void>(
+    Navigator.of(context, rootNavigator: true).push<void>(
       MaterialPageRoute<void>(
         settings: RouteSettings(name: 'home-${destination.name}'),
         builder: (context) => HomeCallbacksScope(

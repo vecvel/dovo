@@ -73,7 +73,7 @@ Future<void> openPhotoViewer(
   if (photos.isEmpty) return Future<void>.value();
   final edit = onEditPhoto ?? HomeCallbacksScope.of(context).onEditPhoto;
   final disable = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-  return Navigator.of(context).push<void>(PageRouteBuilder<void>(
+  return Navigator.of(context, rootNavigator: true).push<void>(PageRouteBuilder<void>(
     // See-through, so swiping the photo down reveals the grid it came from.
     opaque: false,
     transitionDuration: disable ? Duration.zero : DanaviewMotion.normal,
