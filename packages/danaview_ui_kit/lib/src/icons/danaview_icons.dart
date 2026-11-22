@@ -301,8 +301,8 @@ abstract final class DanaviewIcons {
   /// Organise pages: tiles with a plus.
   static const DanaviewIconData organise = DanaviewIconData(IconData(0xE13C, fontFamily: _f));
 
-  /// Pages as a grid of thumbnails, or everything (the All filter): four tiles.
-  static const DanaviewIconData pages = DanaviewIconData(IconData(0xE13D, fontFamily: _f));
+  /// A grid of tiles: pages as thumbnails, or everything (the All filter).
+  static const DanaviewIconData grid = DanaviewIconData(IconData(0xE13D, fontFamily: _f));
 
   /// Compress: arrows pressing on a line.
   static const DanaviewIconData compress = DanaviewIconData(IconData(0xE13E, fontFamily: _f));
@@ -632,7 +632,7 @@ abstract final class DanaviewIcons {
     merge,
     split,
     organise,
-    pages,
+    grid,
     compress,
     copy,
     duplicate,
@@ -1109,7 +1109,7 @@ abstract final class DanaviewIcons {
       DanaviewIconPath.stroke('M5.5 3.5h3a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-3a2 2 0 0 1 -2 -2v-3a2 2 0 0 1 2 -2zM15.5 3.5h3a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-3a2 2 0 0 1 -2 -2v-3a2 2 0 0 1 2 -2zM5.5 13.5h3a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-3a2 2 0 0 1 -2 -2v-3a2 2 0 0 1 2 -2z'),
       DanaviewIconPath.stroke('M17 13.5v7M13.5 17h7'),
     ]),
-    0xE13D: DanaviewIconDrawing('pages', [
+    0xE13D: DanaviewIconDrawing('grid', [
       DanaviewIconPath.stroke('M5.5 3.5h3a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-3a2 2 0 0 1 -2 -2v-3a2 2 0 0 1 2 -2zM15.5 3.5h3a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-3a2 2 0 0 1 -2 -2v-3a2 2 0 0 1 2 -2zM5.5 13.5h3a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-3a2 2 0 0 1 -2 -2v-3a2 2 0 0 1 2 -2zM15.5 13.5h3a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-3a2 2 0 0 1 -2 -2v-3a2 2 0 0 1 2 -2z'),
     ]),
     0xE13E: DanaviewIconDrawing('compress', [

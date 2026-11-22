@@ -194,10 +194,10 @@ void main() {
     await tester.pumpAndSettle();
     final looks = await captureStates(tester, find.text('1.5x'));
     expectNoEffect(looks, 'menu item');
-    final selected = visualSignature(tester.renderObject(find.ancestor(of: find.text('1.0x'), matching: find.byType(DanaviewPressable)).first));
-    expect(selected.where((s) => s.startsWith('text ')).length,
-        greaterThan(looks.first.signature.where((s) => s.startsWith('text ')).length),
+    Finder item(String label) => find.ancestor(of: find.text(label), matching: find.byType(DanaviewPressable)).first;
+    expect(find.descendant(of: item('1.0x'), matching: find.byIcon(DanaviewIcons.check)), findsOneWidget,
         reason: 'the selected item draws its check');
+    expect(find.descendant(of: item('1.5x'), matching: find.byIcon(DanaviewIcons.check)), findsNothing);
   });
 
   testWidgets('hardware-keyboard focus still draws the ring (the one kept interaction state)', (tester) async {

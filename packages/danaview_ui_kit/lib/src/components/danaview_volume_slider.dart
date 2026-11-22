@@ -4,6 +4,7 @@ import '../theme/danaview_theme.dart';
 import '../theme/danaview_tokens.dart';
 import 'danaview_icon_button.dart';
 import 'danaview_slider.dart';
+import '../icons/danaview_icons.dart';
 
 class DanaviewVolumeSlider extends StatelessWidget {
   final double volume; // 0.0 to 300.0
@@ -29,12 +30,12 @@ class DanaviewVolumeSlider extends StatelessWidget {
     final isBoosted = effectiveVol > 100.0;
     final accent = isBoosted ? DanaviewColors.boostBand : DanaviewColors.primary;
     final icon = muted || effectiveVol == 0
-        ? Icons.volume_off_rounded
+        ? DanaviewIcons.volumeMuted
         : effectiveVol < 50
-            ? Icons.volume_mute_rounded
+            ? DanaviewIcons.volumeNone
             : effectiveVol <= 100
-                ? Icons.volume_down_rounded
-                : Icons.volume_up_rounded;
+                ? DanaviewIcons.volumeLow
+                : DanaviewIcons.volumeHigh;
     final iconExtent = context.isTouchPlatform ? DanaviewSpacing.minTapTarget : _iconSize;
 
     final muteButton = DanaviewIconButton(

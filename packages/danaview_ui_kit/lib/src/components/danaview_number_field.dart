@@ -10,6 +10,7 @@ import '../theme/danaview_depth.dart';
 import '../theme/danaview_theme.dart';
 import '../theme/danaview_tokens.dart';
 import 'danaview_icon_button.dart';
+import '../icons/danaview_icons.dart';
 
 typedef DanaviewNumberFormatter = String Function(double value);
 typedef DanaviewNumberParser = double? Function(String text);
@@ -439,13 +440,13 @@ class _DanaviewNumberFieldState extends State<DanaviewNumberField> {
         final control = Row(
           children: [
             if (steppers) ...[
-              _stepper(Icons.remove_rounded, 'Decrease', -widget.step, !atMin),
+              _stepper(DanaviewIcons.remove, 'Decrease', -widget.step, !atMin),
               const SizedBox(width: 4),
             ],
             Expanded(child: ExcludeFocus(excluding: !_editable, child: danaviewTapTarget(context, _frame(context)))),
             if (steppers) ...[
               const SizedBox(width: 4),
-              _stepper(Icons.add_rounded, 'Increase', widget.step, !atMax),
+              _stepper(DanaviewIcons.add, 'Increase', widget.step, !atMax),
             ],
           ],
         );
