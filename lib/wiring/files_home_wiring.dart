@@ -54,7 +54,7 @@ import 'dart:io';
 import 'package:dovo_data/dovo_data.dart' show AppStorage, LibraryRepository;
 import 'package:dovo_documents/dovo_documents.dart' show SavedSignaturesSettingsSection;
 import 'package:dovo_domain/dovo_domain.dart' show MediaRef;
-import 'package:dovo_engine/dovo_engine.dart' show MpvFrameGrabber;
+import 'package:dovo_engine/dovo_engine.dart' show MpvFrameGrabber, MpvFrameGrabberSurface;
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/library/file_actions/file_actions.dart';
@@ -360,6 +360,10 @@ Future<LibraryStore> _openStore(String root, BackupFlagPort backup) async {
   return LibraryStore.open(root: root, backup: backup);
 }
 
+/// The app's one libmpv frame grabber (MKV and other thumbnails AVFoundation can't make). Its
+/// surface is mounted under the Home ([MpvFrameGrabberSurface]), which stays under every route.
+final MpvFrameGrabber appFrameGrabber = MpvFrameGrabber();
+
 /// Video frames from libmpv for files the platform thumbnailers can't read (MKV and the like).
 final class _MpvVideoFrames implements VideoFrameFallback {
   _MpvVideoFrames(this._grabber);
@@ -376,7 +380,7 @@ Future<ThumbnailService> _openThumbnails(String cache, {required bool native}) {
   final flags = NativeBackupFlags();
   return openThumbnailService(
     cacheDir: cache,
-    videoFallback: _MpvVideoFrames(MpvFrameGrabber()),
+    videoFallback: _MpvVideoFrames(appFrameGrabber),
     excludeFromBackup: (path) async {
       try {
         await flags.setExcludedFromBackup(path, excluded: true);
@@ -756,7 +760,7 @@ class FilesHomeState extends State<FilesHome> {
   Widget build(BuildContext context) {
     // The Share Extension inbox runs while the Home is mounted (it stays under every route).
     return InboxImportHost(
-      child: DovoHomeScreen(
+      child: _withFrameGrabber(DovoHomeScreen(
         onOpenPlayer: widget.onOpenPlayer,
         onOpenFolder: widget.onOpenFolder,
         onOpenPlaylist: widget.onOpenPlaylist,
@@ -771,10 +775,19 @@ class FilesHomeState extends State<FilesHome> {
           onNewProject: widget.onNewProject,
         ),
         tabSlots: slots,
-      ),
+      )),
     );
   }
 }
+
+/// [home] with the frame grabber's 1×1 surface painted under it (MKV thumbnails, owner 2026-11-23).
+Widget _withFrameGrabber(Widget home) => Stack(
+      fit: StackFit.expand,
+      children: [
+        Positioned(left: 0, top: 0, child: MpvFrameGrabberSurface(grabber: appFrameGrabber)),
+        home,
+      ],
+    );
 
 /// The Photos tab with, on macOS, Windows and Linux, HOM-03's photo-location sidebar: shortcuts to
 /// every photo root and the drop target that adds dropped folders as roots (V2-109). Picking a

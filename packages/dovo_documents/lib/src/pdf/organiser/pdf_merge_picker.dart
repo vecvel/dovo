@@ -279,27 +279,45 @@ class _PdfMergePickerBodyState extends State<PdfMergePickerBody> {
                       title: 'No matches',
                       message: 'Try another name.',
                     )
-                  : ClipRect(
-                      child: ListView.builder(
-                        key: const ValueKey('pdf-merge-picker-list'),
-                        itemCount: shown.length,
-                        itemBuilder: (context, i) {
-                          final c = shown[i];
-                          final picked = _picked.contains(c);
-                          final already = widget.current.contains(c);
-                          final leading = widget.leadingBuilder;
-                          return DovoListTile(
-                            key: ValueKey('pdf-merge-pick-$i'),
-                            leading: leading != null ? leading(c) : DovoIconTile(c.isImage ? DovoIcons.photo : DovoIcons.pdf),
-                            title: c.displayName,
-                            subtitle: already ? 'Already in the merge' : (c.isImage ? 'Photo' : 'PDF'),
-                            selected: picked,
-                            toggled: widget.single ? null : picked,
-                            trailing: picked ? const DovoIcon(DovoIcons.check, size: 20, color: DovoColors.primaryLight) : null,
-                            semanticLabel: c.displayName,
-                            onTap: widget.single ? () => widget.onDone([c]) : () => setState(() => picked ? _picked.remove(c) : _picked.add(c)),
-                          );
-                        },
+                  // One grouped card, iOS-style (owner 2026-11-23): hairline separators between the
+                  // rows and a check circle on each, instead of rounded rows that touched. The card
+                  // is as tall as its rows and scrolls inside the box when they don't fit; the list
+                  // adds no safe-area padding of its own (that left a gap above the first row).
+                  : Align(
+                      alignment: Alignment.topCenter,
+                      child: Container(
+                        clipBehavior: Clip.antiAlias,
+                        decoration: ShapeDecoration(color: DovoColors.surface, shape: DovoDepth.shape(DovoRadius.controlAll)),
+                        foregroundDecoration: ShapeDecoration(shape: DovoDepth.border(borderRadius: DovoRadius.controlAll)),
+                        child: ListView.separated(
+                          key: const ValueKey('pdf-merge-picker-list'),
+                          shrinkWrap: true,
+                          padding: EdgeInsets.zero,
+                          itemCount: shown.length,
+                          separatorBuilder: (context, i) => const Padding(
+                            padding: EdgeInsetsDirectional.only(start: 68),
+                            child: SizedBox(height: DovoBorders.width, child: ColoredBox(color: DovoColors.divider)),
+                          ),
+                          itemBuilder: (context, i) {
+                            final c = shown[i];
+                            final picked = _picked.contains(c);
+                            final already = widget.current.contains(c);
+                            final leading = widget.leadingBuilder;
+                            return DovoListTile(
+                              key: ValueKey('pdf-merge-pick-$i'),
+                              leading: leading != null ? leading(c) : DovoIconTile(c.isImage ? DovoIcons.photo : DovoIcons.pdf),
+                              title: c.displayName,
+                              subtitle: already ? 'Already in the merge' : (c.isImage ? 'Photo' : 'PDF'),
+                              borderRadius: BorderRadius.zero,
+                              toggled: widget.single ? null : picked,
+                              trailing: widget.single ? null : _PickCircle(picked: picked),
+                              semanticLabel: c.displayName,
+                              onTap: widget.single
+                                  ? () => widget.onDone([c])
+                                  : () => setState(() => picked ? _picked.remove(c) : _picked.add(c)),
+                            );
+                          },
+                        ),
                       ),
                     ),
         ),
@@ -319,6 +337,28 @@ class _PdfMergePickerBodyState extends State<PdfMergePickerBody> {
 }
 
 /// "Adding to Dovo…" while a device pick is copied in.
+/// The pick mark of a multi-pick row: an empty ring, or the theme's red check circle once picked.
+class _PickCircle extends StatelessWidget {
+  const _PickCircle({required this.picked});
+
+  final bool picked;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+        child: Container(
+          width: 22,
+          height: 22,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: picked ? DovoColors.primary : null,
+            border: Border.all(color: picked ? DovoColors.primary : DovoColors.textMuted, width: 1.5),
+          ),
+          child: picked ? DovoIcon(DovoIcons.check, size: 14, color: DovoColors.foregroundOn(DovoColors.primary)) : null,
+        ),
+      );
+}
+
 class _ImportingNote extends StatelessWidget {
   const _ImportingNote();
 

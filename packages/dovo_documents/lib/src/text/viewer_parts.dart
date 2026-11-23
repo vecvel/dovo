@@ -6,6 +6,8 @@
 
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+
+import '../card/viewer_bar.dart' show DocumentHostActions;
 import 'package:flutter/widgets.dart';
 // Icons only (rule 31 bans Material chrome widgets, not the icon font).
 
@@ -22,7 +24,10 @@ TextStyle documentRowStyle(Color color) => TextStyle(
     );
 
 /// The height of one unwrapped row at the ambient text scale.
-double documentRowExtent(BuildContext context, {double padding = 0}) => MediaQuery.textScalerOf(context).scale(13) * 1.45 + padding;
+// Rounded up to a quarter point, which binary floating point holds exactly: with a fraction like
+// 18.85 the list's extent over millions of rows drifts past the framework's tolerance.
+double documentRowExtent(BuildContext context, {double padding = 0}) =>
+    ((MediaQuery.textScalerOf(context).scale(13) * 1.45 + padding) * 4).ceilToDouble() / 4;
 
 /// Tabs as four spaces (a Text lays out a tab as one narrow glyph).
 String displayRow(String row) => row.contains('\t') ? row.replaceAll('\t', '    ') : row;
@@ -101,10 +106,22 @@ class ViewerOptionsButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The app's file menu joins this one (owner 2026-11-23: one "⋯" in the bar, not two).
+    final fileActions = DocumentHostActions.fileActionsOf(context);
     return DovoMenuAnchor(
       width: 240,
       alignment: DovoMenuAlignment.end,
-      entries: entries,
+      entries: [
+        ...entries,
+        if (fileActions != null) ...[
+          if (entries.isNotEmpty) const DovoMenuDivider(),
+          DovoMenuItem(
+            label: 'File actions…',
+            icon: DovoIcons.share,
+            onTap: () => fileActions(context),
+          ),
+        ],
+      ],
       builder: (context, open, isOpen) => DovoIconButton(
         icon: DovoIcons.more,
         size: 44,

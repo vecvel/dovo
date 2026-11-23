@@ -130,7 +130,8 @@ void main() {
     expect(find.descendant(of: _row(MoreRowKeys.profile), matching: find.text('Set up your profile')), findsOneWidget);
     expect(titles('tools'), ['Speed test', 'Stream check', 'Data usage', 'Media info', 'Storage']);
     expect(titles('app'), ['Settings']);
-    expect(titles('about'), ['Help and feedback', 'Licences', 'About Dovo']);
+    // No Help row: it only opened About (owner 2026-11-23).
+    expect(titles('about'), ['Licences', 'About Dovo']);
     // Privacy and Saved signatures moved to Settings.
     expect(find.text('Privacy'), findsNothing);
     expect(find.text('Saved signatures'), findsNothing);
@@ -200,7 +201,6 @@ void main() {
     (MoreRowKeys.dataUsage, '/settings/data-usage', () => find.byType(DovoDataUsageScreen)),
     (MoreRowKeys.storage, '/settings/storage', () => find.byType(DovoStorageScreen)),
     (MoreRowKeys.settings, '/settings?from=more', () => find.byType(DovoSettingsScreen)),
-    (MoreRowKeys.help, '/settings/about', () => find.byType(DovoAboutScreen)),
     (MoreRowKeys.licences, '/settings/licenses', () => find.byType(DovoLicensesScreen)),
     (MoreRowKeys.about, '/settings/about', () => find.byType(DovoAboutScreen)),
   ];

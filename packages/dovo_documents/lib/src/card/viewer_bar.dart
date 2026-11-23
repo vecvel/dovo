@@ -6,6 +6,8 @@
 // viewer's actions, then the host's (DocumentHostActions: the app's file menu, FIX-S3Q-1).
 
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+
+import '../text/viewer_parts.dart' show ViewerOptionsButton;
 import 'package:flutter/widgets.dart';
 // Icons only (rule 31 bans Material chrome widgets, not the icon font).
 
@@ -13,17 +15,32 @@ import 'package:flutter/widgets.dart';
 /// app's single-file menu (Share, Save out, File info) for a Dovo folder file.
 class DocumentHostActions extends InheritedWidget {
   /// Adds [actions] to the top bars in [child].
-  const DocumentHostActions({super.key, required this.actions, required super.child});
+  const DocumentHostActions({super.key, required this.actions, this.onFileActions, required super.child});
 
   /// The trailing widgets (round icon buttons).
   final List<Widget> actions;
+
+  /// Opens the app's file menu. When set, a viewer with its own options menu offers it there as
+  /// "File actions…" and the bar leaves out [actions], so there is one "⋯", not two
+  /// (owner 2026-11-23).
+  final void Function(BuildContext context)? onFileActions;
 
   /// The actions above [context]; empty when there are none.
   static List<Widget> of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<DocumentHostActions>()?.actions ?? const [];
 
+  /// The file menu callback above [context], or null.
+  static void Function(BuildContext context)? fileActionsOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<DocumentHostActions>()?.onFileActions;
+
+  /// The host widgets a bar shows next to its own [barActions]: none when the file menu goes into
+  /// the bar's options menu instead.
+  static List<Widget> forBar(BuildContext context, List<Widget> barActions) =>
+      fileActionsOf(context) != null && barActions.any((a) => a is ViewerOptionsButton) ? const [] : of(context);
+
   @override
-  bool updateShouldNotify(DocumentHostActions oldWidget) => !identical(actions, oldWidget.actions);
+  bool updateShouldNotify(DocumentHostActions oldWidget) =>
+      !identical(actions, oldWidget.actions) || !identical(onFileActions, oldWidget.onFileActions);
 }
 
 /// A document viewer's top bar.
@@ -86,7 +103,7 @@ class DocumentTopBar extends StatelessWidget {
                 ),
                 const SizedBox(width: DovoSpacing.xs),
                 ...actions,
-                ...DocumentHostActions.of(context),
+                ...DocumentHostActions.forBar(context, actions),
               ],
             ),
           ),

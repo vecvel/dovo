@@ -260,20 +260,24 @@ Widget _withFileMenu(MediaItem? item, ViewerFile file, Widget viewer) {
       child: viewer,
     );
   }
-  return DocumentHostActions(
-    actions: [
-      Consumer(
-        builder: (context, ref, _) => DovoIconButton(
-          key: const ValueKey('viewer-file-menu'),
-          icon: DovoIcons.more,
-          size: 44,
-          onPressed: () => unawaited(showViewerFileMenu(context, ref, item)),
-          semanticLabel: 'File actions',
-          tooltip: 'File actions',
+  return Consumer(
+    builder: (context, ref, _) => DocumentHostActions(
+      actions: [
+        Builder(
+          builder: (context) => DovoIconButton(
+            key: const ValueKey('viewer-file-menu'),
+            icon: DovoIcons.more,
+            size: 44,
+            onPressed: () => unawaited(showViewerFileMenu(context, ref, item)),
+            semanticLabel: 'File actions',
+            tooltip: 'File actions',
+          ),
         ),
-      ),
-    ],
-    child: viewer,
+      ],
+      // Viewers with their own "⋯" show these inside it instead of a second "⋯".
+      onFileActions: (context) => unawaited(showViewerFileMenu(context, ref, item)),
+      child: viewer,
+    ),
   );
 }
 

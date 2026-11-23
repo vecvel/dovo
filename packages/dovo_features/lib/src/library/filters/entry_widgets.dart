@@ -491,20 +491,12 @@ class LibraryVideoTile extends ConsumerWidget {
   }
 }
 
-/// The frame over a picked card's thumbnail (owner 2026-11-23): a light dim and a red border inside
-/// the thumbnail, so it is never clipped.
+/// The light dim over a picked card's thumbnail; the numbered check says it is picked, so there is
+/// no border (owner 2026-11-23).
 class LibrarySelectedFrame extends StatelessWidget {
-  /// The frame.
+  /// The dim.
   const LibrarySelectedFrame({super.key});
 
   @override
-  Widget build(BuildContext context) => const IgnorePointer(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: Color(0x33000000),
-            border: Border.fromBorderSide(BorderSide(color: DovoColors.primary, width: 3)),
-            borderRadius: DovoRadius.thumbAll,
-          ),
-        ),
-      );
+  Widget build(BuildContext context) => const IgnorePointer(child: ColoredBox(color: Color(0x40000000)));
 }
