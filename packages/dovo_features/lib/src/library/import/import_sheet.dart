@@ -208,7 +208,8 @@ class ImportProgressRow extends StatelessWidget {
       };
 
   Color get _color => switch (item.state) {
-        ImportItemState.done => DovoColors.success,
+        // The theme's red check (owner 2026-11-23), not the system green.
+        ImportItemState.done => DovoColors.primaryLight,
         ImportItemState.failed => DovoColors.errorLight,
         ImportItemState.awaitingDuplicateDecision => DovoColors.warning,
         ImportItemState.skipped || ImportItemState.cancelled => DovoColors.textMuted,

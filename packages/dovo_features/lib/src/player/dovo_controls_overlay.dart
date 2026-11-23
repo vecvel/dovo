@@ -223,7 +223,8 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
     });
   }
 
-  void _toggleOrientation() => PlayerOrientation.toggle(MediaQuery.orientationOf(context));
+  /// The rotate button: the next side each tap (portrait, landscape left, landscape right).
+  void _toggleOrientation() => PlayerOrientation.rotateNext(MediaQuery.orientationOf(context));
 
   /// A short notice in the HUD capsule ("Rotated 90°").
   void _notice(IconData icon, String label) {

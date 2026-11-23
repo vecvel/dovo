@@ -219,15 +219,23 @@ class RecentFilesSection extends ConsumerWidget {
             onPressed: organiser == null ? null : organiser.clearRecents,
           ),
         ),
-        for (final e in recents.take(maxRows))
-          DovoListTile(
-            key: ValueKey('recent-${e.id.value}'),
-            title: e.displayName,
-            subtitle: organiseKindLabel(e.kind),
-            leading: DovoIconTile(organiseKindIcon(e.kind)),
-            semanticLabel: '${organiseKindLabel(e.kind)} ${e.displayName}, opened recently',
-            onTap: () => onOpen(e),
-          ),
+        // One grouped card with separators, like the Home's other lists (owner 2026-11-23): the rows'
+        // padding sits inside a background instead of floating on the page.
+        DovoGroupedList(
+          key: const ValueKey('recents-list'),
+          children: [
+            for (final e in recents.take(maxRows))
+              DovoListTile(
+                key: ValueKey('recent-${e.id.value}'),
+                title: e.displayName,
+                subtitle: organiseKindLabel(e.kind),
+                leading: DovoIconTile(organiseKindIcon(e.kind)),
+                borderRadius: BorderRadius.zero,
+                semanticLabel: '${organiseKindLabel(e.kind)} ${e.displayName}, opened recently',
+                onTap: () => onOpen(e),
+              ),
+          ],
+        ),
       ],
     );
   }

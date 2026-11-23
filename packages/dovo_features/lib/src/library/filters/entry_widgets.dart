@@ -350,7 +350,9 @@ class LibraryEntryCard extends ConsumerWidget {
         subtitle: subtitle,
         icon: libraryEntryIcon(entry),
         showPlay: entry.kind == FileKind.video,
-        thumbnail: LibraryEntryThumb(entry: entry),
+        thumbnail: selection.order == null
+            ? LibraryEntryThumb(entry: entry)
+            : Stack(fit: StackFit.expand, children: [LibraryEntryThumb(entry: entry), const LibrarySelectedFrame()]),
         semanticLabel: _selectedLabel('${organiseKindLabel(entry.kind)} ${entry.displayName}, $subtitle', selection),
         onTap: _entryTap(ref, entry, actions, item),
         trailing: selection.active
@@ -434,20 +436,36 @@ class LinkedDocumentRow extends StatelessWidget {
 /// and the name. The tile speaks the badges in its own label, so the overlay's semantics are
 /// excluded.
 class LibraryVideoTile extends ConsumerWidget {
-  /// The tile of [entry].
-  const LibraryVideoTile({super.key, required this.entry, this.onOpen});
+  /// The tile of [entry]; [actions] decide its menu and whether it takes part in the selection.
+  const LibraryVideoTile({super.key, required this.entry, this.onOpen, this.actions = LibraryEntryActions.none});
 
   /// The video entry.
   final FileEntry entry;
 
-  /// Opens it.
+  /// Opens it (used when [actions] has no `onOpen`).
   final LibraryEntryOpen? onOpen;
+
+  /// The menu (Delete, Move, More…) and the selection item (owner 2026-11-23).
+  final LibraryEntryActions actions;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final meta = ref.watch(libraryEntryMetaProvider(entry.id));
     final badges = MediaBadges.ofMeta(FileKind.video, meta);
     final spoken = badges.semanticsLabel;
+    final open = actions.onOpen ?? onOpen;
+    final withOpen = LibraryEntryActions(
+      onOpen: open,
+      onRename: actions.onRename,
+      onMove: actions.onMove,
+      onDelete: actions.onDelete,
+      onMore: actions.onMore,
+      mediaOf: actions.mediaOf,
+    );
+    final item = actions.mediaOf?.call(entry);
+    final selection = _selectionOf(ref, item);
+    final menu = libraryEntryMenu(entry, withOpen);
+    final label = spoken.isEmpty ? 'Video ${entry.displayName}' : 'Video ${entry.displayName}, $spoken';
     return KeyedSubtree(
       key: ValueKey('library-video-${entry.id.value}'),
       child: HomeMediaCard(
@@ -460,11 +478,33 @@ class LibraryVideoTile extends ConsumerWidget {
           children: [
             LibraryEntryThumb(entry: entry),
             MediaBadgeOverlay(badges: badges, excludeSemantics: true),
+            if (selection.order != null) const LibrarySelectedFrame(),
           ],
         ),
-        semanticLabel: spoken.isEmpty ? 'Video ${entry.displayName}' : 'Video ${entry.displayName}, $spoken',
-        onTap: onOpen == null ? null : () => onOpen!(entry),
+        semanticLabel: _selectedLabel(label, selection),
+        onTap: _entryTap(ref, entry, withOpen, item),
+        trailing: selection.active
+            ? _selectionMark(selection)
+            : (menu.isEmpty ? null : DovoMenuIconTrigger(icon: DovoIcons.more, tooltip: 'More', entries: menu)),
       ),
     );
   }
+}
+
+/// The frame over a picked card's thumbnail (owner 2026-11-23): a light dim and a red border inside
+/// the thumbnail, so it is never clipped.
+class LibrarySelectedFrame extends StatelessWidget {
+  /// The frame.
+  const LibrarySelectedFrame({super.key});
+
+  @override
+  Widget build(BuildContext context) => const IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: Color(0x33000000),
+            border: Border.fromBorderSide(BorderSide(color: DovoColors.primary, width: 3)),
+            borderRadius: DovoRadius.thumbAll,
+          ),
+        ),
+      );
 }

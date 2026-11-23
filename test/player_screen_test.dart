@@ -481,7 +481,7 @@ void main() {
     });
   }
 
-  testWidgets('rotate toggles on every tap and leaving the player returns to portrait', (tester) async {
+  testWidgets('rotate turns to the next side on every tap and leaving the player returns to portrait', (tester) async {
     final calls = <List<String>>[];
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
@@ -491,18 +491,20 @@ void main() {
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
-    const landscape = ['DeviceOrientation.landscapeLeft', 'DeviceOrientation.landscapeRight'];
+    const left = ['DeviceOrientation.landscapeLeft'];
+    const right = ['DeviceOrientation.landscapeRight'];
     const portrait = ['DeviceOrientation.portraitUp'];
 
     final harness = await _pumpPlayer(tester, _touchSurfaces[3], 1.0);
     harness.engine.open(MediaSource.file('/videos/a.mkv', title: 'a.mkv'));
     await _settle(tester);
     expect(calls, [isEmpty]);
-    for (var i = 0; i < 3; i++) {
+    // Every side in turn (owner 2026-11-23): landscape left, landscape right, portrait, and again.
+    for (var i = 0; i < 4; i++) {
       await tester.tap(find.tooltip('Rotate screen'));
       await _settle(tester, frames: 2);
     }
-    expect(calls.skip(1), [landscape, portrait, landscape]);
+    expect(calls.skip(1), [left, right, portrait, left]);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));

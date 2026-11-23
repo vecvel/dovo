@@ -434,7 +434,7 @@ abstract final class DovoIcons {
   /// Leave full screen.
   static const DovoIconData fullscreenExit = DovoIconData(IconData(0xE212, fontFamily: _f));
 
-  /// Rotate the screen: a phone between circling arrows.
+  /// Rotate the screen: a rounded square between circling arrows, with space around it.
   static const DovoIconData orientation = DovoIconData(IconData(0xE213, fontFamily: _f));
 
   /// Background audio: headphones.
@@ -1749,7 +1749,7 @@ abstract final class DovoIcons {
       DovoIconPath.stroke('M8.5 4v2.5a2 2 0 0 1-2 2H4M20 8.5h-2.5a2 2 0 0 1-2-2V4M15.5 20v-2.5a2 2 0 0 1 2-2H20M4 15.5h2.5a2 2 0 0 1 2 2V20'),
     ]),
     0xE213: DovoIconDrawing('orientation', [
-      DovoIconPath.stroke('M10.3 6h3.4a1.8 1.8 0 0 1 1.8 1.8v8.4a1.8 1.8 0 0 1 -1.8 1.8h-3.4a1.8 1.8 0 0 1 -1.8 -1.8v-8.4a1.8 1.8 0 0 1 1.8 -1.8z'),
+      DovoIconPath.stroke('M10.3 8.5h3.4a1.8 1.8 0 0 1 1.8 1.8v3.4a1.8 1.8 0 0 1 -1.8 1.8h-3.4a1.8 1.8 0 0 1 -1.8 -1.8v-3.4a1.8 1.8 0 0 1 1.8 -1.8z'),
       DovoIconPath.stroke('M3.06 9.44A9.3 9.3 0 0 1 9.13 3.16M7.67 5.31L9.13 3.16L6.68 2.27M20.94 14.56A9.3 9.3 0 0 1 14.87 20.84M16.33 18.69L14.87 20.84L17.32 21.73'),
     ]),
     0xE214: DovoIconDrawing('headphones', [
