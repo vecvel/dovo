@@ -54,6 +54,7 @@ import 'dart:io';
 import 'package:danaview_data/danaview_data.dart' show AppStorage, LibraryRepository;
 import 'package:danaview_documents/danaview_documents.dart' show SavedSignaturesSettingsSection;
 import 'package:danaview_domain/danaview_domain.dart' show MediaRef;
+import 'package:danaview_engine/danaview_engine.dart' show MpvFrameGrabber;
 import 'package:danaview_features/danaview_features.dart';
 import 'package:danaview_features/src/flags.dart';
 import 'package:danaview_features/src/library/file_actions/file_actions.dart';
@@ -80,7 +81,7 @@ import 'package:danaview_features/src/library/tabs/folders_tab.dart';
 import 'package:danaview_features/src/library/tabs/photos_tab.dart';
 import 'package:danaview_features/src/library/tabs/videos_tab.dart';
 import 'package:danaview_features/src/library/thumbs/thumbnail_providers.dart';
-import 'package:danaview_features/src/library/thumbs/thumbnail_service.dart' show ThumbnailService;
+import 'package:danaview_features/src/library/thumbs/thumbnail_service.dart' show ThumbnailService, VideoFrameFallback;
 import 'package:danaview_features/src/more/settings_sections/library_storage_section.dart';
 import 'package:danaview_library/danaview_library.dart';
 import 'package:danaview_library_native/danaview_library_native.dart' show NativeBackupFlags;
@@ -356,11 +357,23 @@ Future<LibraryStore> _openStore(String root, BackupFlagPort backup) async {
   return LibraryStore.open(root: root, backup: backup);
 }
 
+/// Video frames from libmpv for files the platform thumbnailers can't read (MKV and the like).
+final class _MpvVideoFrames implements VideoFrameFallback {
+  _MpvVideoFrames(this._grabber);
+
+  final MpvFrameGrabber _grabber;
+
+  @override
+  Future<bool> grab({required String path, required int maxPixels, required String outputPath}) =>
+      _grabber.grab(path: path, maxPixels: maxPixels, outputPath: outputPath);
+}
+
 Future<ThumbnailService> _openThumbnails(String cache, {required bool native}) {
   if (!native) return openThumbnailService(cacheDir: cache);
   final flags = NativeBackupFlags();
   return openThumbnailService(
     cacheDir: cache,
+    videoFallback: _MpvVideoFrames(MpvFrameGrabber()),
     excludeFromBackup: (path) async {
       try {
         await flags.setExcludedFromBackup(path, excluded: true);

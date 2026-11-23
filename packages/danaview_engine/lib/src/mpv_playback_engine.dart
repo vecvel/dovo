@@ -12,6 +12,16 @@ import 'playback_engine.dart';
 class MpvPlaybackEngine implements PlaybackEngine {
   MpvPlaybackEngine({this.subtitleFontAssets = const []});
 
+  /// Whether media_kit draws video through its GPU path. On iPhone and iPad that path is OpenGL ES,
+  /// which shows no picture on current iOS (sound plays, the texture stays black), so iOS uses
+  /// media_kit's software output; decoding stays on the hardware through [hwdecFor].
+  static bool get useHardwareVideoOutput => !Platform.isIOS;
+
+  /// The mpv `hwdec` value for a requested [mode] on this platform. With the software output the
+  /// hardware decoder must copy frames back to memory, so the automatic modes become
+  /// `videotoolbox-copy` on iOS; `no` stays software decoding.
+  static String hwdecFor(String mode) => !useHardwareVideoOutput && mode.startsWith('auto') ? 'videotoolbox-copy' : mode;
+
   /// Font files (asset keys) that subtitles and the OSD render with, so they use the app's own
   /// typeface rather than whatever the system has installed.
   final List<String> subtitleFontAssets;
@@ -61,7 +71,10 @@ class MpvPlaybackEngine implements PlaybackEngine {
     );
 
     _player = mk.Player(configuration: playerConfig);
-    _videoController = mkv.VideoController(_player!);
+    _videoController = mkv.VideoController(
+      _player!,
+      configuration: mkv.VideoControllerConfiguration(enableHardwareAcceleration: useHardwareVideoOutput),
+    );
 
     // Not awaited: media_kit's setProperty waits for the VideoController's
     // native texture, which is only created once the Video widget mounts after
@@ -110,7 +123,7 @@ class MpvPlaybackEngine implements PlaybackEngine {
       await setProperty('audio-file-auto', config.audioFileAuto);
       await setProperty('demuxer-max-bytes', '${config.demuxerMaxBytes}');
       await setProperty('demuxer-readahead-secs', '${config.demuxerReadaheadSecs}');
-      await setProperty('hwdec', config.hwdec);
+      await setProperty('hwdec', hwdecFor(config.hwdec));
     } catch (e) {
       debugPrint('[MpvPlaybackEngine] Note: mpv initial options config: $e');
     }
@@ -557,7 +570,7 @@ class MpvPlaybackEngine implements PlaybackEngine {
 
   @override
   Future<void> setHwdec(HwdecMode mode) async {
-    await setProperty('hwdec', mode.mpvValue);
+    await setProperty('hwdec', hwdecFor(mode.mpvValue));
   }
 
   @override
