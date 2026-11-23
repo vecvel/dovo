@@ -64,16 +64,32 @@ void main() {
     print('HYB-SMOKE mp4 avPlayer playing, seek ok at ${last.position.inMilliseconds} ms');
 
     // 2. Picture in Picture starts and stops.
-    await waitFor((s) => s.pipPossible, 'pipPossible', seconds: 10);
-    await engine.startPictureInPicture();
-    await waitFor((s) => s.pipActive, 'PiP active', seconds: 10);
-    // ignore: avoid_print
-    print('HYB-SMOKE pip started');
-    await tester.pump(const Duration(seconds: 2));
-    await engine.stopPictureInPicture();
-    await waitFor((s) => !s.pipActive, 'PiP stopped', seconds: 10);
-    // ignore: avoid_print
-    print('HYB-SMOKE pip stopped');
+    // Some simulator runtimes report AVPictureInPictureController.isPictureInPictureSupported() NO;
+    // then pipPossible must stay false and start / stop must be harmless no-ops.
+    final pipEnd = DateTime.now().add(const Duration(seconds: 6));
+    while (!last.pipPossible && DateTime.now().isBefore(pipEnd)) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    if (last.pipPossible) {
+      await engine.startPictureInPicture();
+      await waitFor((s) => s.pipActive, 'PiP active', seconds: 10);
+      // ignore: avoid_print
+      print('HYB-SMOKE pip started');
+      await tester.pump(const Duration(seconds: 2));
+      await engine.stopPictureInPicture();
+      await waitFor((s) => !s.pipActive, 'PiP stopped', seconds: 10);
+      // ignore: avoid_print
+      print('HYB-SMOKE pip stopped');
+    } else {
+      await engine.startPictureInPicture();
+      await tester.pump(const Duration(seconds: 1));
+      expect(last.pipActive, isFalse);
+      await engine.stopPictureInPicture();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(last.status, PlaybackStatus.playing, reason: 'the no-op PiP calls leave playback alone');
+      // ignore: avoid_print
+      print('HYB-SMOKE pip unsupported here: pipPossible false, start/stop no-ops, still playing');
+    }
 
     // 3. A libmpv-only feature hands the MP4 over to libmpv at about the same position.
     await engine.seek(const Duration(seconds: 18), mode: SeekMode.exact);

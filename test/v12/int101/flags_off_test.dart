@@ -198,8 +198,11 @@ void main() {
       final intents = registry.activators.values.whereType<EditorActionIntent>().map((i) => i.id).toSet();
       expect(intents.intersection(_ved), isEmpty);
       expect(_toolSetActions().intersection(_ved), isEmpty);
-      // The rich-subtitle actions are not flagged and stay visible.
-      expect(registry.spec(EditorActionId.transcriptView).isVisible(ctx), isTrue);
+      // The rich-subtitle actions follow DOVO_AUTO_CAPTIONS since S5-W (not the photo or beauty flags).
+      expect(
+        registry.spec(EditorActionId.transcriptView).isVisible(ctx),
+        const bool.fromEnvironment('DOVO_AUTO_CAPTIONS'),
+      );
     });
 
     test('the photo and beauty gate follows each flag; compare needs either', () {
