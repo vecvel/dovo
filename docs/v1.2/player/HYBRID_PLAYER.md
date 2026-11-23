@@ -241,3 +241,83 @@ this should not happen.
   thermal warnings.
 - HDR / Dolby Vision MP4 or MOV on AVPlayer shows in HDR.
 - libmpv sound on device after a handoff and for MKV (the simulator has no libmpv audio device).
+
+## Player sheets and live settings
+
+Gate PLS-GATE, run 2026-11-23 on the Mac (Flutter 3.50, Xcode 27.2), branch `v1.2-wip`.
+
+### Fix made in this gate: styled subtitles on libmpv
+
+The smoke showed that Settings › Subtitles had no visible effect on libmpv. The style reached
+libmpv (`sub-color #FFFFE14D`, `sub-font-size 78`), but media_kit's player was created without
+libass. media_kit then sets `sub-visibility no`, and its Flutter subtitle view in `Video` drew
+every line in plain white 32 pt on a dark box, whatever the style was. Fixed:
+
+- `MpvPlaybackEngine.drawsSubtitles` (true everywhere except Android, where libass finds no
+  system font) turns on `PlayerConfiguration.libass`. libmpv then draws the subtitles with the
+  bundled fonts and the player's style: font, size, color, outline, box and position.
+- The viewport hides media_kit's Flutter subtitle view where libmpv draws them
+  (`playerEngineDrawsSubtitlesProvider`, `playerSubtitleView`), so no line shows twice. Android
+  keeps the Flutter view as before.
+- Test: `test/player_controls_live_test.dart` checks the flag and the hidden view.
+- On iOS the viewport draws the color adjustments over libmpv's picture, so the subtitles are
+  tinted with the video while colors are adjusted. They are not tinted at neutral.
+
+### Analyze (`flutter analyze --fatal-infos`)
+
+App (`lib`, `test`, `integration_test`), `dovo_features`, `dovo_engine`, `dovo_avplayer`,
+`dovo_ui_kit`: clean. The app-root run still lists the known `spikes/**` issues (separate
+projects with their own unresolved dependencies), as in the Gate above.
+
+### Tests
+
+| Suite | Result |
+| --- | --- |
+| `scripts/ci/v12/home_preservation.sh` | 419 passed |
+| `test/player_screen_test.dart`, `test/player_gestures_test.dart`, `test/hybrid_player_ui_test.dart`, `test/player_controls_live_test.dart`, `test/v12/wiring/` | 222 passed |
+| `packages/dovo_engine` | 113 passed |
+| `packages/dovo_avplayer` | 10 passed |
+
+### iOS build
+
+`flutter build ios --release --no-codesign --dart-define=DOVO_EDITOR=true
+--dart-define=DOVO_FILES_HOME=true --dart-define=DOVO_AUTO_CAPTIONS=true`: passed, `Runner.app`
+75.7 MB (before and after the subtitle fix).
+
+### Simulator smoke (iPhone 17 Pro, debug build with the same defines)
+
+A temporary integration test (since deleted) started the real app (`main()`, hybrid engine).
+The media was made with ffmpeg in a temp folder: a 30 s H.264 High + AAC MP4, the same MP4
+with an SRT next to it, and an MKV. Taps were 0.1 s pointer presses. The host took a simulator
+screenshot of each sheet. `tester.takeException()` was null after every step. Every sheet was
+opened alone: each check found exactly one active sheet route once the open animation had
+finished.
+
+| Check | Result |
+| --- | --- |
+| MP4 without subtitles routes to AVPlayer | pass |
+| ⋯ sheet, Speed 1.5x while paused: stays paused at the same position, then plays at 1.5x | pass, measured 1.47 to 1.57x on AVPlayer |
+| ⋯ › Settings opens Settings as the only sheet | pass |
+| Color › Brightness +40 (paused) hands the MP4 to libmpv | pass: 15 376 ms before, 15 400 ms after, still paused, speed 1.5 carried (`speed 1.500000`) |
+| Brightness / Contrast reach the picture | pass: the viewport's `PlayerColorAdjust` has the state's values and a `ColorFilterLayer` is painted (libmpv's iOS software output has no equalizer, see `appliesVideoAdjust`) |
+| Audio › Audio delay +400 ms | pass, libmpv `audio-delay 0.400000` |
+| Playback › Set A, Set B, loop wraps back to A, Clear | pass, libmpv `ab-loop-a/b` equal to the state |
+| Video › Aspect 4:3 | pass, the picture box measures 402 × 302 |
+| Reopen Settings: aspect 4:3, "Adjusted", delay +400 ms and 1.5x still shown | pass |
+| Queue (from ⋯) and Stats (top bar) as sheets, one at a time | pass |
+| MP4 with an SRT next to it routes to libmpv with 1 subtitle track | pass |
+| Subtitles › Yellow and font size 78 | pass: libmpv `sub-color #FFFFE14D`, `sub-font-size 78`, `sub-visibility yes`. The screenshot shows a large yellow line on the picture (after the fix above) |
+| Reopen Settings › Subtitles: Yellow selected, 78 pt shown | pass |
+| Scrolling inside the Settings sheet | portrait: Subtitles and Audio fit the 17 Pro, so there is nothing to scroll; landscape: Subtitles scrolls (346 → 371 of 381 pt) and the sheet stays open |
+| Landscape (rotate button policy): ⋯, Settings, Subtitles (Cyan reaches libmpv), Queue and Stats | pass, centred sheets at most 560 pt wide, no overflow |
+| MKV on libmpv: Playback speed to 0.25x while paused, then play | pass: stays paused, libmpv `speed 0.250000`, measured 0.25x |
+| Back to portrait | pass |
+
+Notes from the smoke (no change made):
+
+- Audio and subtitle delays are per video by design. `PlayerController` restores each file's
+  saved delay on open, so the next file shows "Delay 0 ms".
+- A sidecar subtitle on libmpv reports the track as `auto` (media_kit's automatic choice), so
+  the Subtitles dropdown shows "Auto" rather than the track name while it plays.
+- libmpv logs its known "Could not open/initialize audio device" on the simulator (no libmpv
+  audio device there, as in the Gate above).
