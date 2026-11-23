@@ -11,6 +11,7 @@ import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/library/files/library_store_providers.dart';
 import 'package:dovo_features/src/library/filters/entry_widgets.dart' show LibraryEntryRow;
 import 'package:dovo_features/src/library/home/home_tab_host.dart' show homeTabTopInset;
+import 'package:dovo_features/src/library/library_widgets.dart' show DovoLibraryFrame;
 import 'package:dovo_features/src/library/photos/photos_tab_widgets.dart' show PhotoLibraryOptInRow;
 import 'package:dovo_features/src/library/tabs/documents_tab.dart';
 import 'package:dovo_features/src/library/tabs/photos_tab.dart';
@@ -37,19 +38,27 @@ double _headerContentTop(WidgetTester tester, String title) {
   return tester.getTopLeft(finder).dy + baseline - fontSize * 0.7;
 }
 
-/// The full-width line right under the tab strip: the theme's 0.5 pt divider, invisible at rest
-/// and shown once a page scrolls under the strip (owner 2026-11-23).
+/// The full-width line right under the tab strip: the bottom bar's 0.5 pt hairline, invisible at
+/// rest and shown once a page scrolls under the strip (owner 2026-11-23).
 void _expectSeparator(WidgetTester tester, Rect strip, String reason) {
   final box = find.ancestor(of: find.byKey(const ValueKey('home-files-top-bar')), matching: find.byType(DecoratedBox)).first;
   final side = ((tester.widget<DecoratedBox>(box).decoration as BoxDecoration).border! as Border).bottom;
   expect(side.color.a, 0, reason: '$reason: no line at rest');
-  expect(homeTabStripSeparatorColor, DovoColors.divider, reason: reason);
+  expect(homeTabStripSeparatorColor, DovoColors.hairline, reason: 'the bottom bar\'s top border');
   expect(side.width, homeTabStripSeparatorWidth, reason: reason);
   final rect = tester.getRect(box);
   final view = tester.view.physicalSize / tester.view.devicePixelRatio;
   expect(rect.left, 0, reason: reason);
   expect(rect.width, view.width, reason: reason);
   expect(rect.bottom, strip.bottom, reason: reason);
+}
+
+/// The line under the strip once a page has scrolled under it: the bottom bar's hairline.
+void _expectSeparatorShown(WidgetTester tester, String reason) {
+  final box = find.ancestor(of: find.byKey(const ValueKey('home-files-top-bar')), matching: find.byType(DecoratedBox)).first;
+  final side = ((tester.widget<DecoratedBox>(box).decoration as BoxDecoration).border! as Border).bottom;
+  expect(side.color, DovoColors.hairline, reason: reason);
+  expect(side.width, DovoBorders.width, reason: reason);
 }
 
 void main() {
@@ -111,12 +120,8 @@ void main() {
       );
       expect(firstVideo, findsWidgets);
       offsets[HomeTab.videos] = tester.getTopLeft(firstVideo.first).dy - strip.bottom;
-      // The line stays the same once the page scrolls under it.
-      await tester.drag(find.byKey(homeTabPageKey(HomeTab.videos)), const Offset(0, -80));
-      await pumpFrames(tester);
-      _expectSeparator(tester, strip, 'videos scrolled');
-      await tester.drag(find.byKey(homeTabPageKey(HomeTab.videos)), const Offset(0, 200));
-      await pumpFrames(tester);
+      // (Scrolling shows the line: see 'the line under the tabs shows once a page scrolls' below; the
+      // fixture's Videos page is too short to scroll.)
       await show(HomeTab.photos);
       // The Photos grid's first content: the "Show my photo library" row where the system library
       // exists, else the first date header.
@@ -147,4 +152,69 @@ void main() {
       await env.dispose();
     });
   }
+
+  testWidgets('the line under the tabs shows once a page scrolls, like the bottom bar border', (tester) async {
+    useSurface(tester, const TestSurface(Size(402, 874), 1.0));
+    // The Home's nesting: the frame, then the tab host's IndexedStack, then a tab's scroll view.
+    await tester.pumpWidget(Directionality(
+      textDirection: TextDirection.ltr,
+      child: MediaQuery(
+        data: const MediaQueryData(size: Size(402, 874)),
+        child: DovoLibraryFrame(
+          separatorAtRest: false,
+          scrolledSeparatorColor: homeTabStripSeparatorColor,
+          separatorWidth: homeTabStripSeparatorWidth,
+          scrollDepth: 2,
+          topBar: const SizedBox(key: ValueKey('home-files-top-bar'), height: 44),
+          body: IndexedStack(children: [
+            ListView(key: const ValueKey('page'), children: [for (var i = 0; i < 60; i++) SizedBox(height: 40, child: Text('$i'))]),
+          ]),
+        ),
+      ),
+    ));
+    Color edge() {
+      final box = find.ancestor(of: find.byKey(const ValueKey('home-files-top-bar')), matching: find.byType(DecoratedBox)).first;
+      return ((tester.widget<DecoratedBox>(box).decoration as BoxDecoration).border! as Border).bottom.color;
+    }
+
+    expect(edge().a, 0, reason: 'nothing at rest');
+    await tester.drag(find.byKey(const ValueKey('page')), const Offset(0, -120));
+    await tester.pump();
+    _expectSeparatorShown(tester, 'scrolled');
+    expect(edge(), homeTabStripSeparatorColor);
+    await tester.drag(find.byKey(const ValueKey('page')), const Offset(0, 400));
+    await tester.pumpAndSettle();
+    expect(edge().a, 0, reason: 'back at the top');
+  });
+
+  testWidgets('on the real Home, scrolling a tab shows the line under the strip', (tester) async {
+    useFilesHome(true);
+    useSurface(tester, const TestSurface(Size(402, 874), 1.0));
+    final env = await LibraryTestEnv.create();
+    final lib = await FixtureLibrary.open(tester);
+    await tester.pumpWidget(libraryTestApp(
+      env,
+      DovoHomeScreen(
+        onOpenPlayer: () {},
+        onOpenFolder: (_) {},
+        onOpenPlaylist: (_) {},
+        onOpenSettings: () {},
+        tabSlots: HomeTabSlots(
+          videos: (_) => ListView(
+            key: const ValueKey('long-videos'),
+            children: [for (var i = 0; i < 80; i++) SizedBox(height: 40, child: Text('row $i'))],
+          ),
+        ),
+      ),
+      overrides: [libraryStoreProvider.overrideWithValue(lib.store)],
+    ));
+    await pumpFrames(tester);
+    await tester.tap(find.byKey(homeTabKey(HomeTab.videos)));
+    await pumpFrames(tester);
+    await tester.drag(find.byKey(const ValueKey('long-videos')), const Offset(0, -200));
+    await pumpFrames(tester);
+    _expectSeparatorShown(tester, 'real Home, Videos scrolled');
+    await lib.close(tester);
+    await env.dispose();
+  });
 }
