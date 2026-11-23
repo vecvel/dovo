@@ -351,16 +351,20 @@ ResumeFrameSkip? resumeFrameSkipReason(PlayerState state, {Duration? position, b
 /// Saves the frame on screen into the [ResumeFrameStore] when the player pauses, is left, or the
 /// app goes to the background.
 final class ResumeFrameCapturer {
-  /// A capturer reading pictures from [engine] into [store] (null: never captures).
-  ResumeFrameCapturer({required PlaybackEngine engine, required ResumeFrameStore? store})
+  /// A capturer reading pictures from [engine] into [store] (null: never captures). [keyOf] names
+  /// the media a frame is stored under (default its `pathOrUri`); the player passes the saved copy
+  /// of a link still playing after Save to Dovo finished (LNK-02).
+  ResumeFrameCapturer({required PlaybackEngine engine, required ResumeFrameStore? store, String Function(MediaRef media)? keyOf})
       : _engine = engine,
-        _store = store;
+        _store = store,
+        _keyOf = keyOf;
 
   /// Frames from earlier than this are not saved (the opening seconds say little).
   static const Duration minPosition = Duration(seconds: 2);
 
   final PlaybackEngine _engine;
   final ResumeFrameStore? _store;
+  final String Function(MediaRef media)? _keyOf;
 
   /// The media and position of the last saved frame; the same one again is skipped.
   (String, Duration)? _last;
@@ -373,7 +377,12 @@ final class ResumeFrameCapturer {
     if (store == null || media == null) return false;
     final at = position ?? state.position;
     if (resumeFrameSkipReason(state, position: at, videoHidden: videoHidden) != null) return false;
-    final key = media.pathOrUri;
+    String key;
+    try {
+      key = _keyOf?.call(media) ?? media.pathOrUri;
+    } on Object {
+      key = media.pathOrUri;
+    }
     final last = _last;
     if (last != null && last.$1 == key && (last.$2 - at).abs() < const Duration(milliseconds: 500) && store.lookup(key) != null) {
       return false;

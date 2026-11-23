@@ -1017,14 +1017,20 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
   }
 }
 
-/// Near-solid shade behind the top and bottom bars that eases out toward the middle, so the
-/// controls stay legible over bright frames without a hard edge.
+/// A soft shade behind the top and bottom bars (owner 2026-11-23): [_topPeak] / [_bottomPeak] black
+/// behind the bars themselves (white text still reads 4.5:1 over a white frame), then a cosine ease
+/// to clear over [_fade] that starts and ends flat, so there is no visible edge and the picture
+/// shows through.
 class _Scrims extends StatelessWidget {
   const _Scrims({required this.padding, required this.topInset, required this.bottomReserve});
 
-  static const double _alpha = 0.86;
+  static const double _topPeak = 0.55;
+  static const double _bottomPeak = 0.6;
   static const double _topBar = 56;
-  static const double _fade = 64;
+  static const double _fade = 120;
+
+  /// Stops per side: enough that the eased curve shows no banding.
+  static const int _steps = 12;
 
   final EdgeInsets padding;
   final double topInset;
@@ -1037,37 +1043,39 @@ class _Scrims extends StatelessWidget {
         final height = constraints.maxHeight;
         if (height <= 0) return const SizedBox.shrink();
         double frac(double y) => (y / height).clamp(0.0, 1.0);
-        final topSolid = padding.top + topInset + _topBar;
-        final bottomSolid = math.max(height - padding.bottom - bottomReserve, topSolid);
-        final mid = (topSolid + bottomSolid) / 2;
-        final topClear = math.min(topSolid + _fade, math.max(mid, topSolid));
-        final bottomClear = math.max(bottomSolid - _fade, math.min(mid, bottomSolid));
+        final topBar = padding.top + topInset + _topBar;
+        final bottomBar = math.max(height - padding.bottom - bottomReserve, topBar);
+        final mid = (topBar + bottomBar) / 2;
+        // Where each shade has faded out: past its bar, never beyond the middle.
+        final topEnd = math.max(1.0, math.min(topBar + _fade, mid));
+        final bottomStart = math.min(height - 1, math.max(bottomBar - _fade, mid));
+        // Cosine ease: full at the edge, half way down the fade, zero with a flat tangent.
+        double ease(double t) => 0.5 + 0.5 * math.cos(math.pi * t.clamp(0.0, 1.0));
         Color shade(double alpha) => DovoColors.background.withValues(alpha: alpha);
+        // Behind each bar the shade holds (legible text over a white frame), then eases out.
+        final topHold = math.min(topBar, topEnd);
+        final bottomHold = math.max(bottomBar, bottomStart);
+        final stops = <double>[0];
+        final colors = <Color>[shade(_topPeak)];
+        for (var i = 0; i <= _steps; i++) {
+          final t = i / _steps;
+          stops.add(frac(topHold + (topEnd - topHold) * t));
+          colors.add(shade(_topPeak * ease(t)));
+        }
+        for (var i = _steps; i >= 0; i--) {
+          final t = i / _steps;
+          stops.add(frac(bottomHold - (bottomHold - bottomStart) * t));
+          colors.add(shade(_bottomPeak * ease(t)));
+        }
+        stops.add(1);
+        colors.add(shade(_bottomPeak));
         return DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              stops: [
-                0,
-                frac(topSolid),
-                frac((topSolid + topClear) / 2),
-                frac(topClear),
-                frac(bottomClear),
-                frac((bottomClear + bottomSolid) / 2),
-                frac(bottomSolid),
-                1,
-              ],
-              colors: [
-                shade(_alpha),
-                shade(_alpha),
-                shade(_alpha * 0.4),
-                shade(0),
-                shade(0),
-                shade(_alpha * 0.4),
-                shade(_alpha),
-                shade(_alpha),
-              ],
+              stops: stops,
+              colors: colors,
             ),
           ),
         );

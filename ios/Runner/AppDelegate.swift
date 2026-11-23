@@ -131,6 +131,7 @@ final class PlayerSystemBridge: NSObject {
   private func deactivate() {
     unregisterCommands()
     MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+    cachedArtwork = nil
     do {
       try AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
     } catch {
@@ -176,6 +177,29 @@ final class PlayerSystemBridge: NSObject {
     return .success
   }
 
+  /// The last video picture sent, by its file and that file's modification time (a resume frame
+  /// is rewritten in place), so position updates never decode it again.
+  private var cachedArtwork: (key: String, artwork: MPMediaItemArtwork)?
+  private lazy var logoArtwork: MPMediaItemArtwork? = UIImage(named: "NowPlayingLogo").map(Self.artwork)
+
+  /// The card's picture: the image at [path] when it is a readable image, else the Dovo logo.
+  /// Paths are never logged (rule 30).
+  private func artwork(at path: String?) -> MPMediaItemArtwork? {
+    guard let path, path.hasPrefix("/"),
+          let attributes = try? FileManager.default.attributesOfItem(atPath: path),
+          let modified = attributes[.modificationDate] as? Date else { return logoArtwork }
+    let key = "\(path)|\(modified.timeIntervalSince1970)"
+    if let cached = cachedArtwork, cached.key == key { return cached.artwork }
+    guard let image = UIImage(contentsOfFile: path) else { return logoArtwork }
+    let artwork = Self.artwork(image)
+    cachedArtwork = (key, artwork)
+    return artwork
+  }
+
+  private static func artwork(_ image: UIImage) -> MPMediaItemArtwork {
+    MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+  }
+
   private func setNowPlaying(_ args: [String: Any]) {
     let durationMs = (args["durationMs"] as? NSNumber)?.doubleValue ?? 0
     let positionMs = (args["positionMs"] as? NSNumber)?.doubleValue ?? 0
@@ -196,6 +220,9 @@ final class PlayerSystemBridge: NSObject {
       MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.video.rawValue,
     ]
     if rate > 0 { info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = rate }
+    if let artwork = artwork(at: args["artworkPath"] as? String) {
+      info[MPMediaItemPropertyArtwork] = artwork
+    }
     MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     MPNowPlayingInfoCenter.default().playbackState = rate > 0 ? .playing : .paused
   }

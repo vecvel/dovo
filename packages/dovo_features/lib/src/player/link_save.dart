@@ -23,6 +23,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../controllers/player_controller.dart' show PlayerController;
 import '../controllers/providers.dart';
 import '../library/files/library_store_providers.dart';
 import '../library/import/import_providers.dart';
@@ -39,12 +40,26 @@ const linkSaveVideoExtensions = <String>{
   'mp4', 'm4v', 'mov', 'mkv', 'webm', 'avi', 'ts', 'mpg', 'mpeg', '3gp', 'wmv', 'flv', 'ogv',
 };
 
-/// Whether [url] is a direct video link Dovo can save: http(s), a path ending in one of
+/// Whether [url] is a direct video link Dovo can save: http(s) (plain http only with
+/// [allowInsecure]; iOS App Transport Security blocks it), a path ending in one of
 /// [linkSaveVideoExtensions] (a query string is fine), no HTTP headers needed ([hasHeaders]) and
 /// not a live stream ([isLive]). HLS, RTSP/RTMP and every other scheme are never saveable.
-bool isSaveableLink(String url, {bool hasHeaders = false, bool isLive = false}) {
+bool isSaveableLink(String url, {bool hasHeaders = false, bool isLive = false, bool allowInsecure = true}) {
   if (hasHeaders || isLive) return false;
+  if (!allowInsecure && !isSecureLink(url)) return false;
   return linkFileName(url) != null;
+}
+
+/// Whether [url] is an https link.
+bool isSecureLink(String url) => Uri.tryParse(url.trim())?.isScheme('https') ?? false;
+
+/// Whether [media]'s length is known: a duration in the history entry, or the one saved with its
+/// resume point. A link whose length was never known may be a live stream (IPTV and HTTP-FLV
+/// links often end in `.ts` or `.flv`), so the Continue watching card does not offer to save it.
+bool linkLengthKnown(MediaRef media, SessionRepository session) {
+  if (media.duration > Duration.zero) return true;
+  final resume = session.getResumeInfo(media.id);
+  return resume != null && resume.duration > Duration.zero;
 }
 
 /// The file name a saveable [url] saves as (its last path segment, decoded), or null when [url]
@@ -176,6 +191,10 @@ final class LinkSaveCancelledEvent extends LinkSaveEvent {
 abstract interface class LinkDownloadPort {
   /// The app-owned directory downloads land in before the import.
   String get stagingDirectory;
+
+  /// Whether plain http links can be downloaded (false on iOS: App Transport Security blocks them,
+  /// so they are never offered).
+  bool get allowsInsecureLinks;
 
   /// A HEAD request for [url]; never throws.
   Future<LinkHeadInfo> head(String url);
@@ -369,13 +388,30 @@ final class LinkSaveController extends StateNotifier<Map<String, LinkSaveProgres
 
   /// What a menu offers for [media]. [hasHeaders] and [isLive] come from the player when it knows.
   LinkSaveAvailability availability(MediaRef media, {bool hasHeaders = false, bool isLive = false}) {
-    if (port == null || !media.isRemote) return const LinkSaveHidden();
+    final p = port;
+    if (p == null || !media.isRemote) return const LinkSaveHidden();
     final running = state[media.pathOrUri];
     if (running != null) return LinkSaveRunning(running);
     if (_ref.read(importServiceProvider) == null) return const LinkSaveHidden();
-    if (!isSaveableLink(media.pathOrUri, hasHeaders: hasHeaders, isLive: isLive)) return const LinkSaveHidden();
+    if (!isSaveableLink(media.pathOrUri, hasHeaders: hasHeaders, isLive: isLive, allowInsecure: p.allowsInsecureLinks)) {
+      return const LinkSaveHidden();
+    }
     if (mediaAlreadyInDovo(media, repo: _repo, store: _ref.read(libraryStoreProvider))) return const LinkSaveHidden();
     return const LinkSaveOffered();
+  }
+
+  /// What the Continue watching card offers for [media]: like [availability], with a link whose
+  /// length was never known ([linkLengthKnown]) treated as a possible live stream.
+  LinkSaveAvailability cardAvailability(MediaRef media) {
+    if (port == null || !media.isRemote) return const LinkSaveHidden();
+    if (state.containsKey(media.pathOrUri)) return availability(media);
+    final bool known;
+    try {
+      known = linkLengthKnown(media, _ref.read(sessionRepositoryProvider));
+    } on Object {
+      return const LinkSaveHidden();
+    }
+    return availability(media, isLive: !known);
   }
 
   /// Saves [media] (a link) into Imported. [confirmMobileData] asks first on mobile data;
@@ -386,6 +422,9 @@ final class LinkSaveController extends StateNotifier<Map<String, LinkSaveProgres
     final url = media.pathOrUri;
     final name = linkFileName(url);
     if (p == null || imports == null || !media.isRemote || name == null) return const LinkSaveResult(LinkSaveResultKind.unavailable);
+    if (!p.allowsInsecureLinks && !isSecureLink(url)) {
+      return const LinkSaveResult(LinkSaveResultKind.failed, failure: LinkSaveFailure.insecure);
+    }
     if (state.containsKey(url)) return const LinkSaveResult(LinkSaveResultKind.unavailable);
     if (mediaAlreadyInDovo(media, repo: _repo, store: _ref.read(libraryStoreProvider))) {
       return LinkSaveResult(LinkSaveResultKind.alreadySaved, entry: _savedEntry(url));
@@ -533,20 +572,36 @@ final class LinkSaveController extends StateNotifier<Map<String, LinkSaveProgres
     final store = _ref.read(libraryStoreProvider);
     if (store == null) return;
     final saved = LibraryRepository.mediaRefForFile(store.paths.entryFile(entry.id, entry.displayName));
+    final session = _ref.read(sessionRepositoryProvider);
+    PlayerController? player;
+    var playing = false;
     try {
-      final player = _ref.read(playerControllerProvider);
+      final controller = player = _ref.read(playerControllerProvider.notifier);
+      playing = _ref.read(playerControllerProvider).currentMediaRef?.pathOrUri == link.pathOrUri;
       // The latest position of a link still playing goes with it.
-      if (player.currentMediaRef?.pathOrUri == link.pathOrUri) _ref.read(playerControllerProvider.notifier).saveResumePoint();
+      if (playing) controller.saveResumePoint();
     } on Object {
       // No player (tests, or the engine is not ready): the stored point moves as it is.
+      player = null;
     }
     await repointContinueWatchingItem(
       from: link,
       to: saved,
       library: _repo,
-      session: _ref.read(sessionRepositoryProvider),
+      session: session,
       moveResumeFrame: _ref.read(resumeFrameStoreProvider)?.move,
     );
+    // A link still playing (or opened again later) now stores its resume point, per-file values,
+    // history duration and frame under the saved copy, so Continue watching keeps following it.
+    if (player != null && player.mounted) {
+      player.adoptSavedCopy(link, saved);
+      if (playing) {
+        // A periodic save that landed under the link during the move goes along too; then the
+        // current position is written under the copy.
+        await session.moveMediaValues(link.id, saved.id);
+        if (player.mounted) player.saveResumePoint();
+      }
+    }
     try {
       unawaited(_ref.read(libraryControllerProvider.notifier).refresh());
     } on Object {
@@ -750,8 +805,9 @@ Future<LinkSaveResult> saveLinkToDovo(BuildContext context, WidgetRef ref, Media
 
 /// The Continue watching card's ⋯ entries for a link: "Save to Dovo", or "Saving… N %" with
 /// "Cancel saving"; none when the option is hidden.
+/// Links whose length was never known (possible live streams) are not offered.
 List<DovoMenuEntry> linkSaveMenuEntries(BuildContext context, WidgetRef ref, MediaRef media) {
-  final availability = ref.read(linkSaveControllerProvider.notifier).availability(media);
+  final availability = ref.read(linkSaveControllerProvider.notifier).cardAvailability(media);
   return switch (availability) {
     LinkSaveHidden() => const [],
     LinkSaveOffered() => [
@@ -772,16 +828,17 @@ List<DovoMenuEntry> linkSaveMenuEntries(BuildContext context, WidgetRef ref, Med
   };
 }
 
-/// What the player's ⋯ sheet offers for the playing link (watches the saves, so the sheet
-/// follows the progress). Live streams are links whose loaded duration is unknown.
+/// What the player's ⋯ sheet offers for the playing link (watches its save, so the sheet follows
+/// the progress). "Save to Dovo" shows only once the link plays or is paused with a known length:
+/// while it loads it may still turn out to be a live stream.
 LinkSaveAvailability playerLinkSaveAvailability(WidgetRef ref) {
-  ref.watch(linkSaveControllerProvider);
   final item = ref.watch(queueControllerProvider).currentItem;
   if (item == null || !item.isRemote) return const LinkSaveHidden();
+  ref.watch(linkSaveControllerProvider.select((saves) => saves[item.pathOrUri]));
   final player = ref.watch(playerControllerProvider);
   final loaded = player.currentMediaRef?.pathOrUri == item.pathOrUri &&
       (player.status == PlaybackStatus.playing || player.status == PlaybackStatus.paused);
-  final isLive = loaded && player.duration <= Duration.zero;
+  final isLive = !loaded || player.duration <= Duration.zero;
   return ref.read(linkSaveControllerProvider.notifier).availability(
         item,
         hasHeaders: player.currentSource?.httpHeaders?.isNotEmpty ?? false,

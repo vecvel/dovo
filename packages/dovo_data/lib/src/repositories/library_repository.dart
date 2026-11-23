@@ -342,26 +342,34 @@ class LibraryRepository {
   static const _kSavedMedia = 'dovo_saved_media';
   static const _savedMediaLimit = 500;
 
+  /// The decoded records, read once and replaced on every write (the menus ask on each build).
+  Map<String, String>? _savedMediaCache;
+
   /// The Dovo library entry id recorded for [pathOrUri] (a saved link, or a local file whose
   /// content the import found in the library), or null.
-  String? savedEntryIdFor(String pathOrUri) => _readSavedMedia()[pathOrUri];
+  String? savedEntryIdFor(String pathOrUri) => (_savedMediaCache ??= _decodeSavedMedia())[pathOrUri];
 
   /// Records that [pathOrUri] is in the Dovo library as entry [entryId] (newest kept first; at
   /// most 500 records).
   Future<void> rememberSavedEntry(String pathOrUri, String entryId) async {
     final records = _readSavedMedia()..remove(pathOrUri);
-    final next = <String, String>{pathOrUri: entryId, ...records};
-    await _prefs.setString(_kSavedMedia, jsonEncode(Map.fromEntries(next.entries.take(_savedMediaLimit))));
+    final next = Map<String, String>.fromEntries(<String, String>{pathOrUri: entryId, ...records}.entries.take(_savedMediaLimit));
+    _savedMediaCache = next;
+    await _prefs.setString(_kSavedMedia, jsonEncode(next));
   }
 
   /// Drops the record of [pathOrUri] (its entry was deleted).
   Future<void> forgetSavedEntry(String pathOrUri) async {
     final records = _readSavedMedia();
     if (records.remove(pathOrUri) == null) return;
+    _savedMediaCache = records;
     await _prefs.setString(_kSavedMedia, jsonEncode(records));
   }
 
-  Map<String, String> _readSavedMedia() {
+  /// A copy of the records (callers may change it).
+  Map<String, String> _readSavedMedia() => {...(_savedMediaCache ??= _decodeSavedMedia())};
+
+  Map<String, String> _decodeSavedMedia() {
     final raw = _prefs.getString(_kSavedMedia);
     if (raw == null) return <String, String>{};
     try {

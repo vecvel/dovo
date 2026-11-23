@@ -29,6 +29,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:dovo/wiring/link_save_wiring.dart';
 import '../../library_test_utils.dart';
+import 'resume_frames_support.dart' show FakeFrameEncoder, decodedState;
 
 /// A native port the test drives: [start] records the call; [finish], [fail] and [progress] send
 /// the events the plugin would.
@@ -37,6 +38,9 @@ final class _FakePort implements LinkDownloadPort {
 
   @override
   final String stagingDirectory;
+
+  @override
+  bool allowsInsecureLinks = true;
 
   LinkHeadInfo headInfo = const LinkHeadInfo(statusCode: 200, sizeBytes: 4000, mimeType: 'video/mp4');
   LinkNetworkInfo networkInfo = const LinkNetworkInfo();
@@ -186,6 +190,8 @@ void main() {
       }
       expect(isSaveableLink('https://example.com/a.mp4', hasHeaders: true), isFalse);
       expect(isSaveableLink('https://example.com/a.mp4', isLive: true), isFalse);
+      expect(isSaveableLink('http://example.com/a.mp4', allowInsecure: false), isFalse, reason: 'iOS blocks plain http');
+      expect(isSaveableLink('https://example.com/a.mp4', allowInsecure: false), isTrue);
     });
 
     test('the download id is stable per link', () {
@@ -425,6 +431,34 @@ void main() {
       expect(rig.env.library.savedEntryIdFor(media.pathOrUri), isNull, reason: 'the record is dropped');
     });
 
+    test('plain http links are hidden with the iOS port (App Transport Security blocks them)', () async {
+      final rig = await _Rig.open();
+      addTearDown(rig.close);
+      expect(NativeLinkDownloadPort(stagingDirectory: rig.staging.path).allowsInsecureLinks, isFalse);
+      rig.port.allowsInsecureLinks = false;
+      final http = _link('http://example.com/movie.mp4').copyWith(duration: const Duration(minutes: 3));
+      expect(rig.controller.availability(http), isA<LinkSaveHidden>());
+      expect(rig.controller.cardAvailability(http), isA<LinkSaveHidden>());
+      final r = await rig.controller.save(http, confirmMobileData: (_) async => true);
+      expect(r.failure, LinkSaveFailure.insecure);
+      expect(rig.port.started, isEmpty, reason: 'nothing is downloaded');
+      expect(rig.controller.availability(_link('https://example.com/movie.mp4')), isA<LinkSaveOffered>());
+    });
+
+    test('the card hides a link whose length was never known (a possible live stream)', () async {
+      final rig = await _Rig.open();
+      addTearDown(rig.close);
+      final c = rig.controller;
+      final live = _link('https://iptv.example.com/channel/7.ts');
+      expect(live.duration, Duration.zero);
+      expect(c.cardAvailability(live), isA<LinkSaveHidden>(), reason: 'no length: may be live');
+      expect(c.availability(live), isA<LinkSaveOffered>(), reason: 'the plain check knows nothing of liveness');
+      expect(c.cardAvailability(live.copyWith(duration: const Duration(minutes: 20))), isA<LinkSaveOffered>(),
+          reason: 'the history kept its duration');
+      await rig.env.session.saveResumePosition(live.id, const Duration(minutes: 2), const Duration(minutes: 20));
+      expect(c.cardAvailability(live), isA<LinkSaveOffered>(), reason: 'the resume point kept the length');
+    });
+
     test('a local file under the library root or already saved is not offered "Save to Dovo folder"', () async {
       final rig = await _Rig.open();
       addTearDown(rig.close);
@@ -467,6 +501,47 @@ void main() {
       expect(rig.env.session.getResumeInfo(path), const ResumeInfo(position: Duration(minutes: 12), duration: Duration(minutes: 40)));
       expect(rig.env.session.getSubtitleDelay(path), const Duration(milliseconds: 300));
       expect(rig.env.session.getResumeInfo(media.id), isNull);
+    });
+
+    test('a link still playing when its save finishes keeps its resume point and frame on the saved file', () async {
+      final rig = await _Rig.open();
+      addTearDown(rig.close);
+      final media = _link('https://example.com/show/Live.mp4');
+      final player = rig.container.read(playerControllerProvider.notifier);
+      await rig.container.read(queueControllerProvider.notifier).playFrom([media]);
+      await pumpEventQueue();
+      await player.pause();
+      await player.seek(const Duration(minutes: 3));
+      await pumpEventQueue();
+
+      final started = rig.port.nextStart;
+      final result = rig.controller.save(media, confirmMobileData: (_) async => true);
+      await started;
+      rig.port.finish(_bytes(1500, seed: 9));
+      final entry = (await result).entry!;
+      final path = rig.store.paths.entryFile(entry.id, entry.displayName);
+      expect(rig.env.session.getResumeInfo(path)!.position, const Duration(minutes: 3));
+      expect(player.storageRefFor(media).pathOrUri, path);
+
+      // Watching goes on with the link; then the player closes.
+      await player.seek(const Duration(minutes: 7));
+      await pumpEventQueue();
+      player.saveResumePoint();
+      await player.setSubtitleDelay(const Duration(milliseconds: 250));
+      await player.stopAndClear();
+      await pumpEventQueue();
+
+      expect(rig.env.session.getResumeInfo(path)!.position, const Duration(minutes: 7), reason: 'the final position');
+      expect(rig.env.session.getSubtitleDelay(path), const Duration(milliseconds: 250));
+      expect(rig.env.session.getResumeInfo(media.id), isNull, reason: 'no orphaned link values');
+      expect(rig.env.library.getRecentlyPlayed().map((m) => m.pathOrUri), [path]);
+
+      // The frame captured on leaving goes under the saved file (retainOnly keeps it).
+      final store = ResumeFrameStore(root: '${rig.staging.path}/frames', encoder: FakeFrameEncoder());
+      final capturer = ResumeFrameCapturer(engine: rig.env.engine, store: store, keyOf: (m) => player.storageRefFor(m).pathOrUri);
+      expect(await capturer.capture(decodedState(media, status: PlaybackStatus.paused, position: const Duration(minutes: 7))), isTrue);
+      expect(store.lookup(path), isNotNull);
+      expect(store.lookup(media.pathOrUri), isNull);
     });
 
     test('repointContinueWatchingItem moves the history entry, the resume values and the frame', () async {
@@ -528,7 +603,7 @@ void main() {
     testWidgets('the card menu offers Save to Dovo, then Saving… N % with Cancel saving; the toast follows', (tester) async {
       useSurface(tester, librarySurfaces[1]);
       final rig = (await tester.runAsync(_Rig.open))!;
-      final media = _link('https://example.com/menu.mp4');
+      final media = _link('https://example.com/menu.mp4').copyWith(duration: const Duration(minutes: 4));
       late WidgetRef ref;
       late BuildContext ctx;
       await tester.pumpWidget(UncontrolledProviderScope(
@@ -594,6 +669,24 @@ void main() {
       ));
       await pumpFrames(tester);
       expect(find.byKey(const ValueKey('player-sheet-save-link')), findsNothing, reason: 'nothing playing');
+
+      // A live .ts link: playing, but no length.
+      final live = _link('https://iptv.example.com/channel/7.ts');
+      await tester.runAsync(() async {
+        await ref.read(queueControllerProvider.notifier).playFrom([live]);
+        await pumpEventQueue();
+        rig.env.engine.emitMockSnapshot(const PlayerSnapshot(status: PlaybackStatus.playing, position: Duration(seconds: 30)));
+        await pumpEventQueue();
+      });
+      await pumpFrames(tester);
+      expect(find.text('Save to Dovo'), findsNothing, reason: 'a live stream is never offered');
+      // While a link still loads it is not offered either.
+      await tester.runAsync(() async {
+        rig.env.engine.emitMockSnapshot(const PlayerSnapshot(status: PlaybackStatus.loading));
+        await pumpEventQueue();
+      });
+      await pumpFrames(tester);
+      expect(find.text('Save to Dovo'), findsNothing, reason: 'still loading');
 
       await tester.runAsync(() => ref.read(queueControllerProvider.notifier).playFrom([media]));
       await pumpFrames(tester);

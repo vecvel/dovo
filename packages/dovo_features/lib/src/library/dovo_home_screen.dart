@@ -929,8 +929,6 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
     if (recent.isEmpty) return null;
     final visible = _showAllRecent ? recent : recent.take(_recentPreviewCount);
     final frames = ref.watch(resumeFrameStoreProvider);
-    // LNK-02: the cards' ⋯ menus follow the link saves (offered, running, done).
-    ref.watch(linkSaveControllerProvider);
     Widget cardsView() {
       final cards = [for (final item in visible) _recentCard(item, frames)];
       return _showAllRecent ? HomeMediaCardGrid(children: cards) : HomeMediaCardRow(children: cards);
@@ -1014,34 +1012,47 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
       progress: item.exists ? item.progress : null,
       dimmed: !item.exists,
       onTap: () => _playRecent(item),
-      trailing: DovoMenuIconTrigger(
-        icon: DovoIcons.more,
-        tooltip: 'More',
-        size: 32,
-        iconSize: 18,
-        entries: [
-          DovoMenuItem(
-            label: 'Play',
-            icon: DovoIcons.play,
-            enabled: item.exists,
-            onTap: () => _playRecent(item),
-          ),
-          DovoMenuItem(
-            label: 'Add to playlist…',
-            icon: DovoIcons.playlistAdd,
-            onTap: () => showDovoAddToPlaylistSheet(context, [media]),
-          ),
-          // LNK-02: a direct video link: "Save to Dovo", or "Saving… N %" and "Cancel saving".
-          ...linkSaveMenuEntries(context, ref, media),
-          const DovoMenuDivider(),
-          DovoMenuItem(
-            label: 'Remove from history',
-            icon: DovoIcons.removeCircle,
-            destructive: true,
-            onTap: () => _library.removeFromHistory(media),
-          ),
-        ],
-      ),
+      // LNK-02: only a link's own ⋯ button follows its save (offered, running, done); a progress
+      // event never rebuilds the Home.
+      trailing: media.isRemote
+          ? Consumer(builder: (context, ref, _) {
+              ref.watch(linkSaveControllerProvider.select((saves) => saves[media.pathOrUri]));
+              return _recentMenu(item, linkSaveMenuEntries(context, ref, media));
+            })
+          : _recentMenu(item, const []),
+    );
+  }
+
+  /// A Continue watching card's ⋯ button; [linkEntries] are the link-save rows (LNK-02).
+  Widget _recentMenu(LibraryRecentItem item, List<DovoMenuEntry> linkEntries) {
+    final media = item.media;
+    return DovoMenuIconTrigger(
+      icon: DovoIcons.more,
+      tooltip: 'More',
+      size: 32,
+      iconSize: 18,
+      entries: [
+        DovoMenuItem(
+          label: 'Play',
+          icon: DovoIcons.play,
+          enabled: item.exists,
+          onTap: () => _playRecent(item),
+        ),
+        DovoMenuItem(
+          label: 'Add to playlist…',
+          icon: DovoIcons.playlistAdd,
+          onTap: () => showDovoAddToPlaylistSheet(context, [media]),
+        ),
+        // LNK-02: a direct video link: "Save to Dovo", or "Saving… N %" and "Cancel saving".
+        ...linkEntries,
+        const DovoMenuDivider(),
+        DovoMenuItem(
+          label: 'Remove from history',
+          icon: DovoIcons.removeCircle,
+          destructive: true,
+          onTap: () => _library.removeFromHistory(media),
+        ),
+      ],
     );
   }
 

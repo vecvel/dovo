@@ -31,6 +31,11 @@ final class NativeLinkDownloadPort implements LinkDownloadPort {
   @override
   final String stagingDirectory;
 
+  /// App Transport Security blocks plain http (Info.plist has no exceptions), so only https
+  /// links are offered.
+  @override
+  bool get allowsInsecureLinks => false;
+
   Stream<LinkSaveEvent>? _events;
 
   @override
