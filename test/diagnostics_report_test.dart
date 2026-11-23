@@ -43,6 +43,26 @@ void main() {
       );
     });
 
+    test('a link Uri can\'t parse is still a link, and its query never reaches the label', () {
+      // A bad port and a broken IPv6 host: Uri.tryParse gives null for both.
+      for (final link in ['http://host:8o/v.mp4?token=SECRET', 'http://[::1/v.mp4?t=1#frag']) {
+        expect(Uri.tryParse(link), isNull);
+        final label = diagnosticsMediaLabel(MediaSource.network(link));
+        expect(label, '— (link)');
+        for (final secret in ['token', 'SECRET', 'v.mp4', 't=1', 'frag', '?', '#']) {
+          expect(label, isNot(contains(secret)), reason: '"$secret" is part of the link');
+        }
+      }
+      _expectNoLocation(diagnosticsReport(PlayerState(currentSource: MediaSource.network('http://host:8o/v.mp4?token=SECRET'))));
+    });
+
+    test('a file URI Uri can\'t parse loses its query and fragment; a plain path keeps # in its name', () {
+      const broken = 'file://[::1/Documents/clip.mp4?token=SECRET#t=3';
+      expect(Uri.tryParse(broken), isNull);
+      expect(diagnosticsMediaLabel(MediaSource.file(broken)), 'clip.mp4 (file)');
+      expect(diagnosticsMediaLabel(MediaSource.file('/Users/me/Movies/Episode #3.mkv')), 'Episode #3.mkv (file)');
+    });
+
     test('nothing playing, or nothing to name', () {
       expect(diagnosticsMediaLabel(null), '—');
       expect(diagnosticsMediaLabel(MediaSource.network('https:///nohost')), '— (link)');

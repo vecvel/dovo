@@ -521,7 +521,7 @@ class _Section extends StatelessWidget {
   Widget build(BuildContext context) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
-        children: [?header, ...children],
+        children: [if (header case final h?) h, ...children],
       );
 }
 

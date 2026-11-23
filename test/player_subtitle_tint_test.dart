@@ -153,6 +153,66 @@ void main() {
     expect(engine.engineDrawsSubtitlesCalls, [false, true]);
   });
 
+  group('two pictures mounted at once (a player pushed over another)', () {
+    const tinted = VideoAdjust(brightness: 30);
+
+    Widget pictures({required bool lower, required bool upper, Key upperKey = const ValueKey('upper')}) {
+      Widget one(Key key) => SizedBox(
+            width: 320,
+            height: 160,
+            child: PlayerMpvPicture(
+              key: key,
+              adjust: tinted,
+              drawsSubtitles: _drawsOver(tinted),
+              subtitleStyle: _style,
+              fit: BoxFit.contain,
+              subtitles: subtitles.stream,
+              initialSubtitles: const ['Hello there', ''],
+              videoRect: videoRect,
+              child: const _Picture(),
+            ),
+          );
+      return ProviderScope(
+        overrides: [playbackEngineProvider.overrideWithValue(engine)],
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: Column(
+            children: [
+              if (lower) one(const ValueKey('lower')),
+              if (upper) one(upperKey),
+            ],
+          ),
+        ),
+      );
+    }
+
+    testWidgets('the upper one leaving keeps libmpv off while the lower one still draws them', (tester) async {
+      await tester.pumpWidget(pictures(lower: true, upper: false));
+      expect(engine.engineDrawsSubtitlesCalls, [false]);
+      await tester.pumpWidget(pictures(lower: true, upper: true));
+      expect(engine.engineDrawsSubtitlesCalls, [false], reason: 'already off; nothing to tell libmpv');
+
+      // Popping the upper player disposes its picture: the lower one still draws them.
+      await tester.pumpWidget(pictures(lower: true, upper: false));
+      expect(engine.engineDrawsSubtitlesCalls.last, isFalse, reason: 'libmpv would draw every line twice');
+      expect(engine.engineDrawsSubtitlesCalls, [false]);
+      expect(fill('Hello there'), findsOneWidget);
+
+      // The last one leaving gives them back.
+      await tester.pumpWidget(const SizedBox());
+      expect(engine.engineDrawsSubtitlesCalls, [false, true]);
+    });
+
+    testWidgets('a remount while tinted (the new picture mounts before the old one is disposed) keeps libmpv off',
+        (tester) async {
+      await tester.pumpWidget(pictures(lower: false, upper: true, upperKey: const ValueKey('a')));
+      expect(engine.engineDrawsSubtitlesCalls, [false]);
+      await tester.pumpWidget(pictures(lower: false, upper: true, upperKey: const ValueKey('b')));
+      expect(engine.engineDrawsSubtitlesCalls.last, isFalse);
+      expect(engine.engineDrawsSubtitlesCalls, [false]);
+    });
+  });
+
   test('only tinted text subtitles over libmpv\'s software picture are drawn by the player', () {
     const tinted = VideoAdjust(contrast: 10);
     expect(_drawsOver(tinted), isTrue);

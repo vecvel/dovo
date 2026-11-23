@@ -83,14 +83,13 @@ String diagnosticsMediaLabel(MediaSource? source) {
   // Decided from the text, not the parse: a link Uri can't parse (a bad port, a broken IPv6 host)
   // is still a link and must never be named as a file. A one-letter scheme is a Windows drive
   // (C:\...), not a link.
-  final rawScheme = _linkScheme.firstMatch(raw)?.group(1)?.toLowerCase();
-  final isLink = rawScheme != null && rawScheme != 'file' && rawScheme != 'content';
   final uri = Uri.tryParse(raw);
+  final scheme = (_linkScheme.firstMatch(raw)?.group(1) ?? uri?.scheme ?? '').toLowerCase();
+  final isLink = scheme.length > 1 && scheme != 'file' && scheme != 'content';
   if (isLink) {
     final host = uri?.host.toLowerCase() ?? '';
     return host.isEmpty ? '$unknown (link)' : '$host (link)';
   }
-  final scheme = uri?.scheme.toLowerCase() ?? '';
   var path = uri != null && scheme.isNotEmpty ? uri.path : raw;
   if (uri != null && scheme.isNotEmpty) {
     try {
@@ -101,8 +100,11 @@ String diagnosticsMediaLabel(MediaSource? source) {
   }
   // Android's content URIs name the file after the last ':' of a document id.
   final parts = path.split(scheme == 'content' ? RegExp(r'[/\\:]') : RegExp(r'[/\\]'));
-  // A query or fragment left on the name (a path Uri couldn't parse) never reaches the report.
-  final name = parts.lastWhere((p) => p.trim().isNotEmpty, orElse: () => '').split(RegExp('[?#]')).first.trim();
+  var name = parts.lastWhere((p) => p.trim().isNotEmpty, orElse: () => '');
+  // A file or content URI Uri couldn't parse still carries its query and fragment: cut them off.
+  // A plain path keeps its name whole ('Episode #3.mkv').
+  if (uri == null && scheme.isNotEmpty) name = name.split(RegExp('[?#]')).first;
+  name = name.trim();
   return name.isEmpty ? '$unknown (file)' : '$name (file)';
 }
 

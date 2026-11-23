@@ -379,3 +379,25 @@ Viewport and stats lane (PKL-B, 2026-11-23):
   libmpv), `packages/dovo_engine/test/engine_draws_subtitles_test.dart` (hybrid forwarding) and
   `test/diagnostics_report_test.dart` (labels, and the clipboard after tapping Copy report holds
   no `http`, no folder of the file, no query).
+
+Review fixes (2026-11-23):
+
+- **One owner for libmpv's subtitle switch.** Each `PlayerMpvPicture` used to send
+  `setEngineDrawsSubtitles` from its own lifecycle, so with two pictures mounted (a player
+  pushed over another, e.g. editor › export › Play in Dovo, or a remount whose new picture
+  mounts before the old one is disposed) the leaving one turned libmpv's subtitles back on while
+  the other still drew them, and every line showed twice. The pictures now register with one
+  per-engine owner (`_EngineSubtitleOwners`): libmpv is told to stop at the first drawing picture
+  and to draw again only when the last one lets go.
+- **A link Uri can't parse is still a link in the report.** `diagnosticsMediaLabel` decides
+  link or file from the text (`scheme://`) before parsing, so a malformed link (a bad port, a
+  broken IPv6 host) gives `— (link)` instead of its last path part with the query. A file or
+  content URI that doesn't parse loses its `?`/`#` part; a plain path keeps a `#` in its name.
+- **Aspect ratio and zoom follow Save to Dovo.** `SessionRepository.migrateMediaIds` and
+  `moveMediaValues` share one `_perFilePrefixes` list, so the view transform now moves to the
+  saved copy with the resume point, delays and colours.
+- Tests: `test/player_subtitle_tint_test.dart` (two pictures: the upper one leaving keeps libmpv
+  off; a keyed remount keeps it off), `test/diagnostics_report_test.dart` (unparseable port and
+  IPv6 host with a query; broken file URI; `#` in a plain file name),
+  `test/playback_controllers_test.dart` (`moveMediaValues` moves all six per-file values,
+  transform included).

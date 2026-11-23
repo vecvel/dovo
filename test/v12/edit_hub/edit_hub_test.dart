@@ -592,13 +592,23 @@ void main() {
       for (final label in ['All', 'Video', 'Photo', 'Document']) {
         expect(find.descendant(of: strip, matching: find.text(label)), findsOneWidget, reason: label);
       }
+      // A section's title: only All labels its sections; a kind tab shows its own section untitled.
+      Finder title(String text) =>
+          find.byWidgetPredicate((w) => w is DovoSectionHeader && w.title == text);
       Future<void> pick(HomeTab tab) async {
         await tester.ensureVisible(find.byKey(homeTabKey(tab)));
         await tester.pump();
         await tester.tap(find.byKey(homeTabKey(tab)));
         await pumpFrames(tester, count: 4);
         expect(tester.takeException(), isNull);
+        if (tab != HomeTab.home) {
+          for (final kind in ['Video', 'Photo', 'Document']) {
+            expect(title(kind), findsNothing, reason: '$kind title on the ${tab.name} tab');
+          }
+        }
       }
+
+      expect(title('Video'), findsOneWidget, reason: 'All titles its sections');
 
       expect(find.byKey(EditHubKeys.video), findsOneWidget);
       await pick(HomeTab.videos);
@@ -614,6 +624,7 @@ void main() {
       expect(find.byKey(EditHubKeys.video), findsNothing);
       await pick(HomeTab.home);
       expect(find.byKey(EditHubKeys.video), findsOneWidget);
+      expect(title('Video'), findsOneWidget);
     });
 
     test('the Recent rows each tab shows', () {

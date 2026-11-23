@@ -44,7 +44,7 @@ void _expectSeparator(WidgetTester tester, Rect strip, String reason) {
   final box = find.ancestor(of: find.byKey(const ValueKey('home-files-top-bar')), matching: find.byType(DecoratedBox)).first;
   final side = ((tester.widget<DecoratedBox>(box).decoration as BoxDecoration).border! as Border).bottom;
   expect(side.color.a, 0, reason: '$reason: no line at rest');
-  expect(homeTabStripSeparatorColor, DovoColors.border, reason: 'a step above the bottom bar hairline');
+  expect(homeTabStripSeparatorColor, DovoColors.barSeparator, reason: 'the shared bar line');
   expect(side.width, homeTabStripSeparatorWidth, reason: reason);
   final rect = tester.getRect(box);
   final view = tester.view.physicalSize / tester.view.devicePixelRatio;
@@ -57,7 +57,7 @@ void _expectSeparator(WidgetTester tester, Rect strip, String reason) {
 void _expectSeparatorShown(WidgetTester tester, String reason) {
   final box = find.ancestor(of: find.byKey(const ValueKey('home-files-top-bar')), matching: find.byType(DecoratedBox)).first;
   final side = ((tester.widget<DecoratedBox>(box).decoration as BoxDecoration).border! as Border).bottom;
-  expect(side.color, DovoColors.border, reason: reason);
+  expect(side.color, DovoColors.barSeparator, reason: reason);
   expect(side.width, DovoBorders.width, reason: reason);
 }
 

@@ -53,10 +53,42 @@ bool playerDrawsSubtitlesOverColors({
 }) =>
     viewportDrawsColors && engineDrawsSubtitles && !isNeutralVideoAdjust(adjust) && playerSubtitlesAreText(tracks);
 
+/// The one owner of an engine's [PlaybackEngine.setEngineDrawsSubtitles] while pictures draw the
+/// subtitles: every mounted [PlayerMpvPicture] that draws them counts once. The engine is told to
+/// stop at the first and to draw them again only when the last one lets go, so a picture that
+/// leaves (a player popped off another one, a remount whose new picture mounts before the old one
+/// is disposed) never hands them back to libmpv while another picture still draws them.
+class _EngineSubtitleOwners {
+  _EngineSubtitleOwners(this._engine);
+
+  final PlaybackEngine _engine;
+  final Set<Object> _drawing = {};
+
+  static final Expando<_EngineSubtitleOwners> _byEngine = Expando('engine subtitle owners');
+
+  static _EngineSubtitleOwners of(PlaybackEngine engine) =>
+      _byEngine[engine] ??= _EngineSubtitleOwners(engine);
+
+  /// Records whether [owner] draws the subtitles; tells the engine only when that changes whether
+  /// any picture does.
+  void set(Object owner, {required bool draws}) {
+    final engineDrew = _drawing.isEmpty;
+    if (draws) {
+      _drawing.add(owner);
+    } else {
+      _drawing.remove(owner);
+    }
+    final engineDraws = _drawing.isEmpty;
+    if (engineDraws != engineDrew) unawaited(_engine.setEngineDrawsSubtitles(engineDraws));
+  }
+}
+
 /// libmpv's picture ([child]) drawn with [adjust]'s colors, and above it, outside the color
 /// filter, the subtitle layer. While [drawsSubtitles] the layer shows the subtitle text in
 /// [subtitleStyle] and the engine is told not to draw it (see
 /// [PlaybackEngine.setEngineDrawsSubtitles]); otherwise the layer is empty and libmpv draws them.
+/// Several pictures can be mounted at once (a player pushed over another): libmpv draws them
+/// again only once none of them does.
 /// The tree is the same either way, so a color change never remounts the video surface.
 class PlayerMpvPicture extends ConsumerStatefulWidget {
   const PlayerMpvPicture({
@@ -98,16 +130,16 @@ class PlayerMpvPicture extends ConsumerStatefulWidget {
 }
 
 class _PlayerMpvPictureState extends ConsumerState<PlayerMpvPicture> {
-  late final PlaybackEngine _engine;
+  late final _EngineSubtitleOwners _owners;
   StreamSubscription<List<String>>? _subscription;
   late List<String> _lines = widget.initialSubtitles;
 
   @override
   void initState() {
     super.initState();
-    _engine = ref.read(playbackEngineProvider);
+    _owners = _EngineSubtitleOwners.of(ref.read(playbackEngineProvider));
     _listen();
-    if (widget.drawsSubtitles) _engineDraws(false);
+    if (widget.drawsSubtitles) _owners.set(this, draws: true);
   }
 
   @override
@@ -118,14 +150,15 @@ class _PlayerMpvPictureState extends ConsumerState<PlayerMpvPicture> {
       _lines = widget.initialSubtitles;
       _listen();
     }
-    if (oldWidget.drawsSubtitles != widget.drawsSubtitles) _engineDraws(!widget.drawsSubtitles);
+    if (oldWidget.drawsSubtitles != widget.drawsSubtitles) _owners.set(this, draws: widget.drawsSubtitles);
   }
 
   @override
   void dispose() {
     _subscription?.cancel();
-    // Leaving the player while it draws them: libmpv takes them back.
-    if (widget.drawsSubtitles) _engineDraws(true);
+    // Leaving the player while it draws them: libmpv takes them back, unless another picture
+    // still draws them.
+    _owners.set(this, draws: false);
     super.dispose();
   }
 
@@ -136,8 +169,6 @@ class _PlayerMpvPictureState extends ConsumerState<PlayerMpvPicture> {
       if (mounted && widget.drawsSubtitles) setState(() {});
     });
   }
-
-  void _engineDraws(bool draws) => unawaited(_engine.setEngineDrawsSubtitles(draws));
 
   @override
   Widget build(BuildContext context) => Stack(
