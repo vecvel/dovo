@@ -208,6 +208,11 @@ class HomePhoneTabBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Toasts sit above the bar, never over it.
+    return DovoBottomChrome(child: _bar(context));
+  }
+
+  Widget _bar(BuildContext context) {
     return Semantics(
       container: true,
       explicitChildNodes: true,

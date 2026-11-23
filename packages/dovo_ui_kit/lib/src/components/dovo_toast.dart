@@ -1,9 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
 import '../foundation/dovo_internal.dart';
 import '../theme/dovo_theme.dart';
 import '../theme/dovo_tokens.dart';
+import 'dovo_bottom_chrome.dart';
 import 'dovo_button.dart';
 import 'dovo_surface.dart';
 import '../icons/dovo_icon.dart';
@@ -181,7 +184,11 @@ class _DovoToastViewState extends State<_DovoToastView> with SingleTickerProvide
     final keyboardUp = media.viewInsets.bottom > 0;
     final topOffset = widget.topOffset ?? (keyboardUp ? 16.0 : null);
     final top = topOffset == null ? null : media.padding.top + topOffset;
-    final bottom = media.padding.bottom + widget.bottomOffset;
+    // Never over a bottom bar on screen (the tab bar, the selection bar): above it by the gap.
+    final chrome = DovoBottomChrome.visibleHeight();
+    final bottom = chrome > 0
+        ? chrome + math.min(widget.bottomOffset, DovoSpacing.md)
+        : media.padding.bottom + widget.bottomOffset;
     final slide = top == null ? 16.0 : -16.0;
 
     return Positioned(

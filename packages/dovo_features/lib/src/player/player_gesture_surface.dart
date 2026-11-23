@@ -223,12 +223,14 @@ class PlayerBrightness extends StateNotifier<double?> {
     await _port.setBrightness(v);
   }
 
-  /// Puts the screen back to where it was before the player changed it.
+  /// Puts the screen back to where it was before the player changed it. The screen is asked at
+  /// once; the level is cleared only after an await, because the player restores while its tree
+  /// unmounts, when a provider must not change (on iOS the gesture surface has read the level).
   Future<void> restore() async {
     final original = _original;
     _original = null;
+    await (original == null ? Future<void>.value() : _port.setBrightness(original));
     if (mounted) state = null;
-    if (original != null) await _port.setBrightness(original);
   }
 }
 
