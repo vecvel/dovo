@@ -168,8 +168,10 @@ class HybridPlaybackEngine implements PlaybackEngine {
     await _send(engine, 'speed', _speed, () => engine.setSpeed(_speed));
     await _send(engine, 'transform', _transform, () => engine.setVideoTransform(_transform!));
     await _send(engine, 'subtitleStyle', _subtitleStyle, () => engine.setSubtitleStyle(_subtitleStyle!));
-    await _send(engine, 'autoPip', _autoPip, () => engine.setAutoPictureInPicture(_autoPip));
-    if (identical(engine, _av)) return; // The rest is libmpv's only.
+    if (identical(engine, _av)) {
+      await _send(engine, 'autoPip', _autoPip, () => engine.setAutoPictureInPicture(_autoPip));
+      return; // The rest is libmpv's only.
+    }
     await _send(engine, 'audioFilter', _audioFilter, () => engine.setAudioFilters(_audioFilter!));
     await _send(engine, 'deinterlace', _deinterlace, () => engine.setDeinterlace(_deinterlace!));
     await _send(engine, 'hwdec', _hwdec, () => engine.setHwdec(_hwdec!));
@@ -186,12 +188,12 @@ class HybridPlaybackEngine implements PlaybackEngine {
     await apply();
   }
 
-  /// Sends one setting to the active engine (remembered for [_sync]).
+  /// Sends one setting to the active engine unless it already has it (a handoff's [_sync] may
+  /// have sent it just now).
   Future<void> _setting(String key, Object value, Future<void> Function(PlaybackEngine e) apply) async {
     final engine = _active;
     if (engine == null) return;
-    _sent.putIfAbsent(engine, () => {})[key] = value;
-    await apply(engine);
+    await _send(engine, key, value, () => apply(engine));
   }
 
   // ---- Routing

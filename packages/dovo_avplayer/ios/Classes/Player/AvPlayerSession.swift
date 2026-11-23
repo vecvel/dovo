@@ -537,10 +537,11 @@ final class AvPlayerSession: NSObject {
       try? await Task.sleep(nanoseconds: 33_000_000)
     }
     guard let pixels = buffer else { return nil }
+    let frame = AvFrame(pixels: pixels)
     let orientation = Self.orientation(of: videoTransform)
     return await withCheckedContinuation { (continuation: CheckedContinuation<Data?, Never>) in
       DispatchQueue.global(qos: .userInitiated).async {
-        let image = CIImage(cvPixelBuffer: pixels).oriented(orientation)
+        let image = CIImage(cvPixelBuffer: frame.pixels).oriented(orientation)
         var png: Data?
         if let cg = Self.ciContext.createCGImage(image, from: image.extent) {
           png = UIImage(cgImage: cg).pngData()
@@ -710,7 +711,8 @@ final class AvPlayerSession: NSObject {
       let now = item.currentTime()
       for value in item.loadedTimeRanges {
         let range = value.timeRangeValue
-        if range.containsTime(now) || range.start > now {
+        // The range holding the playhead (its end included), else the next one ahead.
+        if range.end >= now {
           buffered = Self.ms(range.end)
           break
         }
@@ -819,6 +821,11 @@ extension AvPlayerSession: AVPictureInPictureControllerDelegate {
     // The player screen is Flutter's; there is nothing to restore natively.
     completionHandler(true)
   }
+}
+
+/// A decoded frame handed to the encoding queue once (nothing else touches it meanwhile).
+private struct AvFrame: @unchecked Sendable {
+  let pixels: CVPixelBuffer
 }
 
 /// The playback audio session (PiP and background playback need it).
