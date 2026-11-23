@@ -25,7 +25,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide RepeatMode;
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'tooltip_finder.dart';
 
 class _FakeSystemPort implements PlayerSystemPort {
   double brightnessValue = 0.4;
@@ -479,11 +478,8 @@ void main() {
     final h = await _pump(tester);
     await _open(tester, h);
     final container = _container(tester);
-    await _openSheet(tester);
-    await _tapInSheet(tester, find.text('Play in background'));
+    // On by default (owner 2026-11-23): leaving the app keeps the sound.
     expect(container.read(playerBackgroundAudioProvider), isTrue);
-    await tester.tap(find.tooltip('Close').last);
-    await _settle(tester);
     await container.read(playerControllerProvider.notifier).play();
     await _settle(tester);
 

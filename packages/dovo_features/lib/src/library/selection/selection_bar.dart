@@ -74,48 +74,52 @@ class HomeSelectionBar extends ConsumerWidget {
               container: true,
               explicitChildNodes: true,
               label: 'Selection',
-              child: DovoSurface(
+              // The bottom tab bar's look (owner 2026-11-23): `surface` at 92 %, square corners and
+              // the same 0.5 pt top hairline, full width.
+              child: DecoratedBox(
                 key: const ValueKey('home-selection-bar'),
-                color: DovoColors.surfaceElevated,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(DovoRadius.lg)),
-                shadow: DovoShadow.soft,
-                padding: const EdgeInsets.symmetric(vertical: DovoSpacing.xs),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.xs),
-                        child: Row(children: [
-                          DovoIconButton(
-                            key: const ValueKey('selection-clear'),
-                            icon: DovoIcons.close,
-                            semanticLabel: 'Clear selection',
-                            tooltip: 'Clear selection',
-                            onPressed: clear,
-                          ),
-                          const SizedBox(width: DovoSpacing.xs),
-                          Expanded(
-                            child: Semantics(
-                              liveRegion: true,
-                              child: Text(
-                                selectionCountLabel(selection.length),
-                                key: const ValueKey('selection-count'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: DovoTextStyles.label.copyWith(
-                                  color: DovoColors.foregroundOn(DovoColors.surfaceElevated),
+                decoration: BoxDecoration(
+                  color: DovoColors.surface.withValues(alpha: 0.92),
+                  border: const Border(top: BorderSide(color: DovoColors.hairline, width: DovoBorders.width)),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: DovoSpacing.xs),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.xs),
+                          child: Row(children: [
+                            DovoIconButton(
+                              key: const ValueKey('selection-clear'),
+                              icon: DovoIcons.close,
+                              semanticLabel: 'Clear selection',
+                              tooltip: 'Clear selection',
+                              onPressed: clear,
+                            ),
+                            const SizedBox(width: DovoSpacing.xs),
+                            Expanded(
+                              child: Semantics(
+                                liveRegion: true,
+                                child: Text(
+                                  selectionCountLabel(selection.length),
+                                  key: const ValueKey('selection-count'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: DovoTextStyles.label.copyWith(
+                                    color: DovoColors.foregroundOn(DovoColors.surface),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ])),
-                    if (groups.isNotEmpty)
-                      _EdgeFade(
-                        child: SingleChildScrollView(
+                          ])),
+                      if (groups.isNotEmpty)
+                        // Edge to edge, no fading at the sides (owner 2026-11-23).
+                        SingleChildScrollView(
                           key: const ValueKey('selection-actions'),
                           scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.symmetric(horizontal: _EdgeFade.width),
+                          padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.md),
                           child: Row(children: [
                             for (final (i, group) in groups.indexed) ...[
                               if (i > 0)
@@ -147,8 +151,8 @@ class HomeSelectionBar extends ConsumerWidget {
                             ],
                           ]),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -157,27 +161,4 @@ class HomeSelectionBar extends ConsumerWidget {
       ),
     );
   }
-}
-
-/// Fades a horizontal scroller out over [width] at both sides; its content is padded by the same
-/// width, so at rest nothing sits under the fade.
-class _EdgeFade extends StatelessWidget {
-  const _EdgeFade({required this.child});
-
-  static const double width = DovoSpacing.md;
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => ShaderMask(
-        blendMode: BlendMode.dstIn,
-        shaderCallback: (rect) {
-          final stop = rect.width <= 0 ? 0.0 : (width / rect.width).clamp(0.0, 0.5);
-          return LinearGradient(
-            colors: const [Color(0x00000000), Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
-            stops: [0, stop, 1 - stop, 1],
-          ).createShader(rect);
-        },
-        child: child,
-      );
 }

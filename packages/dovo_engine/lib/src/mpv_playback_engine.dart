@@ -576,6 +576,10 @@ class MpvPlaybackEngine implements PlaybackEngine {
     if (_player == null) return;
     if (id == null || id == 'auto') {
       await _player!.setVideoTrack(mk.VideoTrack.auto());
+      // Automatic selection skips a forced-only video track (MKV FlagForced), which left the
+      // picture blank when the player came back from the background; pick it as on load.
+      final dynamic native = _player?.platform;
+      if (native != null) await selectUnselectedTracks(native, audio: false);
     } else if (id == 'no') {
       await _player!.setVideoTrack(mk.VideoTrack.no());
     } else {
