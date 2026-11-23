@@ -24,6 +24,7 @@ import 'player_options.dart';
 import 'player_sheets.dart';
 import 'player_system_port.dart';
 import 'player_view_transform.dart';
+import 'resume_frames.dart';
 
 // Shortcut Intents
 class PlayPauseIntent extends Intent { const PlayPauseIntent(); }
@@ -152,6 +153,12 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
   NowPlayingInfo? _nowPlaying;
   final Stopwatch _nowPlayingAge = Stopwatch();
 
+  /// LNK-01: saves the frame on screen for Continue watching on pause, on leaving and on hide.
+  late final ResumeFrameCapturer _frames;
+
+  /// The latest player state, for the capture on leaving (no `ref` reads in [dispose]).
+  PlayerState? _latest;
+
   static bool get _isMobilePlatform =>
       !kIsWeb && (defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android);
 
@@ -167,6 +174,7 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
     _brightness = ref.read(playerBrightnessProvider.notifier);
     _view = ref.read(playerViewProvider.notifier);
     _sleep = ref.read(playerSleepTimerProvider.notifier);
+    _frames = ResumeFrameCapturer(engine: _engine, store: ref.read(resumeFrameStoreProvider));
     // HYB-03: follow the hybrid engine from the start (PiP and AirPlay state) and send it the saved
     // "Picture in Picture automatically" choice before the first file plays.
     ref.read(playerNativeStateProvider);
@@ -180,6 +188,9 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
 
   @override
   void dispose() {
+    // LNK-01: leaving the player keeps the frame on screen for Continue watching (asked before
+    // the pause below; a capture from Back is not repeated).
+    _captureFrame(_latest);
     _sheets.dispose();
     _lifecycle.dispose();
     _stopFullscreenSync();
@@ -204,8 +215,22 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
     super.dispose();
   }
 
+  /// LNK-01: saves the current frame for Continue watching unless there is nothing worth saving
+  /// (see [resumeFrameSkipReason]). The engine is asked synchronously, before any caller turns the
+  /// video track off.
+  void _captureFrame(PlayerState? state, {Duration? position}) {
+    if (state == null) return;
+    unawaited(_frames.capture(
+      state,
+      position: position ?? _playerCtrl.currentPosition,
+      videoHidden: _videoTrackBeforeHide != null,
+    ));
+  }
+
   void _onHide() {
     _playerCtrl.saveResumePoint();
+    // LNK-01: the frame on screen as the app leaves, before the picture may be dropped below.
+    _captureFrame(ref.read(playerControllerProvider));
     if (!_isMobilePlatform) return;
     unawaited(_brightness.restore());
     final state = ref.read(playerControllerProvider);
@@ -294,6 +319,7 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
   }
 
   void _handleBack() {
+    _captureFrame(ref.read(playerControllerProvider));
     // Back ends Picture in Picture too: playback pauses with the player screen (see dispose).
     unawaited(_engine.stopPictureInPicture());
     unawaited(_playerCtrl.pause());
@@ -408,7 +434,12 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen<PlayerState>(playerControllerProvider, (_, next) => _syncNowPlaying(next));
+    ref.listen<PlayerState>(playerControllerProvider, (previous, next) {
+      _latest = next;
+      _syncNowPlaying(next);
+      // LNK-01: playback paused: keep the frame on screen for Continue watching.
+      if (previous != null && previous.isPlaying && next.status == PlaybackStatus.paused) _captureFrame(next);
+    });
     ref.listen<MediaRef?>(playerControllerProvider.select((s) => s.currentMediaRef), (previous, next) {
       // Zoom and rotation are per video.
       if (previous != next) _view.reset();
