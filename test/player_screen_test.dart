@@ -221,7 +221,7 @@ Future<void> _runFullFlow(WidgetTester tester, _Surface surface, double textScal
   expect(find.text('No Media Loaded'), findsOneWidget);
   expect(find.text('Open file'), findsOneWidget);
   // The same icon as Home's Open file action; the open-folder glyph is kept for folders.
-  expect(find.widgetWithIcon(DovoButton, DovoIcons.video), findsOneWidget);
+  expect(find.widgetWithIcon(DovoButton, DovoIcons.file), findsOneWidget);
   expect(find.byType(DovoSeekBar), findsNothing);
 
   final container = _container(tester);

@@ -169,11 +169,11 @@ final playerSleepTimerProvider = StateNotifierProvider<PlayerSleepTimer, SleepTi
 
 const String playerBackgroundAudioKey = 'dovo.player.backgroundAudio';
 
-/// Keeps the sound playing when the app goes to the background (off: the player pauses).
+/// Keeps the sound playing when the app goes to the background, on by default (off: the player pauses).
 class PlayerBackgroundAudio extends StateNotifier<bool> {
   PlayerBackgroundAudio({Future<SharedPreferences> Function()? prefs})
       : _prefs = prefs ?? SharedPreferences.getInstance,
-        super(false) {
+        super(true) {
     unawaited(_load());
   }
 

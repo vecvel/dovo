@@ -972,11 +972,15 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
 
   Widget _recentCard(LibraryRecentItem item) {
     final media = item.media;
+    final thumbnail = _recentThumbnail(item);
     final resumeLength = item.resume?.duration ?? Duration.zero;
     final length = resumeLength > Duration.zero ? resumeLength : media.duration;
     return HomeMediaCard(
       icon: mediaIcon(media),
-      thumbnail: _recentThumbnail(item),
+      thumbnail: thumbnail,
+      // With a thumbnail, no play triangle on top, like the Videos tab (it would also sit on the
+      // placeholder icon until the frame is ready).
+      showPlay: thumbnail == null,
       title: media.title,
       badge: episodeLabel(media),
       subtitle: mediaSubtitle(media, item.resume, exists: item.exists, fallback: parentFolderName(media.pathOrUri)),
