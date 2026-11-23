@@ -77,6 +77,8 @@ final class MpvFrameGrabber {
     try {
       await player.open(mk.Media(path), play: false);
       final duration = await _firstDuration(player);
+      // Files whose only video track is marked forced get no video track by default.
+      await selectUnselectedTracks(native, audio: false);
       if (duration > Duration.zero) {
         final at = Duration(milliseconds: math.min(duration.inMilliseconds ~/ 10, 30000));
         await player.seek(at);
