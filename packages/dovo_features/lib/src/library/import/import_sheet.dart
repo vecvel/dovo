@@ -332,17 +332,16 @@ class _FolderChooser extends StatelessWidget {
         padding: EdgeInsetsDirectional.only(start: 12 + 16.0 * (depth > 4 ? 4 : depth), end: 12, top: 6, bottom: 6),
         leading: DovoIconTile(f == null ? DovoIcons.import : DovoIcons.folder),
         title: name,
-        selected: isSelected,
-        trailing: isSelected ? const DovoIcon(DovoIcons.check, size: 20) : null,
-        semanticLabel: 'Save to $name',
+        borderRadius: BorderRadius.zero,
+        trailing: isSelected ? const DovoIcon(DovoIcons.check, size: 20, color: DovoColors.primaryLight) : null,
+        semanticLabel: isSelected ? 'Save to $name, selected' : 'Save to $name',
         onTap: () => Navigator.of(context).pop(_FolderChoice(id)),
       );
     }
 
-    return Column(
+    // One grouped card with separators and a check on the chosen folder (owner 2026-11-23).
+    return DovoGroupedList(
       key: const ValueKey('import-folder-chooser'),
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         tile(null, 0),
         for (final (f, depth) in rows) tile(f, depth),

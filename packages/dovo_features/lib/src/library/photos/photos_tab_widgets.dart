@@ -297,15 +297,9 @@ class PhotoGridCell extends ConsumerWidget {
               child: DovoIcon(DovoIcons.favouriteFilled, size: 14, color: DovoColors.warning),
             ),
           MediaBadgeOverlay(badges: photo.badges, excludeSemantics: true),
-          // Selection (owner 2026-11-23): a dim and a red frame inside the cell once picked, and the
-          // pick mark at the top end while the Home is selecting.
-          if (picked)
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                color: Color(0x33000000),
-                border: Border.fromBorderSide(BorderSide(color: DovoColors.primary, width: 3)),
-              ),
-            ),
+          // Selection (owner 2026-11-23): a light dim once picked (no border) and the pick mark at
+          // the top end while the Home is selecting.
+          if (picked) const ColoredBox(color: Color(0x40000000)),
           if (selection.active)
             PositionedDirectional(top: 6, end: 6, child: SelectionCheckMark(order: selection.order, size: 22)),
         ]),

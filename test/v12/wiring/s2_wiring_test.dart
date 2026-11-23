@@ -44,6 +44,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:dovo_features/src/library/selection/device_actions.dart' show deviceSelectionGroup;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
@@ -196,7 +197,8 @@ void main() {
       expect(c.read(importStagingDirectoryProvider), endsWith('import_staging'));
       expect(c.read(importExtraCopiersProvider).single, isA<NativeImportCopier>());
       expect(c.read(sortPreferenceStoreProvider), isA<PrefsSortPreferenceStore>());
-      expect(c.read(selectionActionGroupsProvider), [mediaSelectionGroup, fileSelectionGroup]);
+      // The device group gives photos straight from the device's library Import and Share (owner 2026-11-23).
+      expect(c.read(selectionActionGroupsProvider), [mediaSelectionGroup, deviceSelectionGroup, fileSelectionGroup]);
       expect(c.read(photoViewerHooksProvider).share, isNotNull, reason: 'iOS has a share sheet');
       expect(c.read(fileOutPortProvider), isA<NativeFileOut>());
       expect(app.runtime.thumbnails, isNull, reason: 'a failed thumbnail cache leaves the Home usable');

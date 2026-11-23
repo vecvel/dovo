@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:media_kit/media_kit.dart' as mk;
+import 'package:flutter/widgets.dart';
 import 'package:media_kit_video/media_kit_video.dart' as mkv;
 
 import 'mpv_playback_engine.dart';
@@ -22,10 +23,16 @@ final class MpvFrameGrabber {
   /// The longest a request may take.
   final Duration timeout;
 
+  /// Prints each step (development only).
+  @visibleForTesting
+  static bool debugTrace = false;
+
   mk.Player? _player;
-  // Kept alive with the player: media_kit only gives frames to a player with a video output.
-  // ignore: unused_field
-  mkv.VideoController? _controller;
+
+  /// The grabber's video output. media_kit holds every call on a player with a video output until
+  /// that output's widget is on screen, so the app mounts [MpvFrameGrabberSurface] (offstage, 1×1)
+  /// at its root; until it is mounted, requests wait instead of hanging.
+  final ValueNotifier<mkv.VideoController?> controller = ValueNotifier(null);
   Future<void> _tail = Future<void>.value();
   bool _disposed = false;
 
@@ -43,7 +50,7 @@ final class MpvFrameGrabber {
       configuration: const mk.PlayerConfiguration(logLevel: mk.MPVLogLevel.error, bufferSize: 8 * 1024 * 1024),
     );
     _player = player;
-    _controller = mkv.VideoController(
+    controller.value = mkv.VideoController(
       player,
       configuration: const mkv.VideoControllerConfiguration(enableHardwareAcceleration: false, width: 64, height: 64),
     );
@@ -73,7 +80,6 @@ final class MpvFrameGrabber {
     await _ensurePlayer();
     final player = _player!;
     final dynamic native = player.platform;
-    final shot = '${Directory.systemTemp.path}/dv_frame_${identityHashCode(this)}_${outputPath.hashCode}.png';
     try {
       await player.open(mk.Media(path), play: false);
       final duration = await _firstDuration(player);
@@ -87,22 +93,21 @@ final class MpvFrameGrabber {
       for (var i = 0; i < 40; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 150));
         final w = int.tryParse('${await native.getProperty('video-params/w')}') ?? 0;
+        if (debugTrace) debugPrint('[grab] try $i w=$w vid=${await native.getProperty('vid')}');
         if (w <= 0) continue;
+        // The decoded frame itself (mpv's screenshot-raw), read off the UI isolate by media_kit.
+        Uint8List? png;
         try {
-          await native.command(['screenshot-to-file', shot, 'video']);
-        } on Object {
+          png = await player.screenshot(format: 'image/png');
+        } on Object catch (e) {
+          if (debugTrace) debugPrint('[grab] screenshot failed: $e');
           continue;
         }
-        final f = File(shot);
-        if (f.existsSync() && f.lengthSync() > 0) return await _writeScaled(await f.readAsBytes(), maxPixels, outputPath);
+        if (debugTrace) debugPrint('[grab] screenshot bytes=${png?.length}');
+        if (png != null && png.isNotEmpty) return await _writeScaled(png, maxPixels, outputPath);
       }
       return false;
     } finally {
-      try {
-        if (File(shot).existsSync()) File(shot).deleteSync();
-      } on Object {
-        // Temporary file.
-      }
       try {
         await player.stop();
       } on Object {
@@ -145,6 +150,29 @@ final class MpvFrameGrabber {
     await _tail;
     await _player?.dispose();
     _player = null;
-    _controller = null;
+    controller.value = null;
   }
 }
+
+/// Mounts [grabber]'s video output, 1×1, so its player can work (see [MpvFrameGrabber.controller]).
+/// The app puts it once at its root, under everything else, where the app's own surfaces cover it.
+class MpvFrameGrabberSurface extends StatelessWidget {
+  /// The surface of [grabber].
+  const MpvFrameGrabberSurface({super.key, required this.grabber});
+
+  /// The grabber.
+  final MpvFrameGrabber grabber;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<mkv.VideoController?>(
+        valueListenable: grabber.controller,
+        builder: (context, controller, _) => controller == null
+            ? const SizedBox.shrink()
+            : ExcludeSemantics(
+                child: IgnorePointer(
+                  child: SizedBox(width: 1, height: 1, child: mkv.Video(controller: controller, controls: null)),
+                ),
+              ),
+      );
+}
+

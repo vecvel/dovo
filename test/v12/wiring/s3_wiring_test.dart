@@ -419,7 +419,7 @@ void main() {
       if (staging.existsSync()) staging.deleteSync(recursive: true);
     });
 
-    testWidgets('Open with: a PDF is claimed for import-and-view, a video stays with the player', (tester) async {
+    testWidgets('Open with: a PDF is claimed for import-and-view, a link stays with the player', (tester) async {
       useSurface(tester, const TestSurface(Size(390, 844), 1.0));
       final app = await _pumpApp(tester);
       final opened = <FileEntry>[];
@@ -429,7 +429,6 @@ void main() {
       );
       final claim = IncomingMediaBridge.interceptor!;
       expect(await tester.runAsync(() => claim('https://example.invalid/movie.mp4')), isFalse);
-      expect(await tester.runAsync(() => claim('/somewhere/Clip.mov')), isFalse);
       final src = Directory.systemTemp.createTempSync('s3-open-with');
       addTearDown(() => src.deleteSync(recursive: true));
       final pdf = File('${src.path}/Lease.pdf')..writeAsBytesSync(List<int>.filled(64, 1));
@@ -444,6 +443,25 @@ void main() {
       expect(claimed, isTrue);
       expect(opened.single.displayName, 'Lease.pdf');
       expect(pdf.existsSync(), isTrue, reason: 'the source is only read (rule 27)');
+      await app.dispose();
+    });
+
+    testWidgets('Open with: a local video asks Play or Import; Play leaves it to the player', (tester) async {
+      useSurface(tester, const TestSurface(Size(390, 844), 1.0));
+      final app = await _pumpApp(tester);
+      expect(installIncomingDocumentOpen(appNavigatorKey, openEntry: (context, read, entry) async {}), isTrue);
+      final claim = IncomingMediaBridge.interceptor!;
+      final src = Directory.systemTemp.createTempSync('s3-open-with-video');
+      addTearDown(() => src.deleteSync(recursive: true));
+      final clip = File('${src.path}/Clip.mov')..writeAsBytesSync(List<int>.filled(64, 1));
+      final answer = claim(clip.path);
+      await pumpFrames(tester, count: 8);
+      expect(find.byKey(const ValueKey('incoming-video-play')), findsOneWidget);
+      expect(find.byKey(const ValueKey('incoming-video-import')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('incoming-video-play')));
+      await pumpFrames(tester, count: 8);
+      expect(await answer, isFalse, reason: 'Play: the player takes the file, nothing is imported');
+      expect(clip.existsSync(), isTrue);
       await app.dispose();
     });
   });

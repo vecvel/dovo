@@ -305,8 +305,8 @@ GoRouter createAppRouter() => GoRouter(
                       onBack: onBack,
                       onNavigate: (destination) => context.push(settingsLocation(destination)),
                       onOpenSettings: () => context.push(settingsFromMoreLocation()),
-                      // There is no help screen yet: About holds Support › Contact support.
-                      onOpenHelp: () => context.push(settingsLocation(SettingsDestination.about)),
+                      // No Help row (owner 2026-11-23): there is no help screen yet, and it only
+                      // duplicated About, which holds Support › Contact support.
                       onOpenLicences: () => context.push(licensesLocation),
                     ),
                   ),

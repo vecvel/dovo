@@ -853,7 +853,8 @@ class _PdfViewerState extends State<PdfViewer> {
   int _barSlots(BuildContext context, double width) {
     if (!width.isFinite) return 1 << 20;
     final insets = MediaQuery.paddingOf(context);
-    final hosts = DocumentHostActions.of(context).length;
+    // The file menu sits inside View options when the host offers it there (one "⋯").
+    final hosts = DocumentHostActions.fileActionsOf(context) != null ? 0 : DocumentHostActions.of(context).length;
     final fixed = insets.left +
         insets.right +
         DovoSpacing.xs * 2 + // the bar's padding
