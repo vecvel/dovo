@@ -64,6 +64,10 @@ abstract final class DovoColors {
   /// Selected tab-pill hairline: white at 12 %.
   static const Color borderBright = Color(0x1FFFFFFF);
 
+  /// The line under every sticky title bar and tab strip (owner 2026-11-23): white at 14 %, a
+  /// step above [border] so it reads clearly on black. Drawn edge to edge by `DovoBarEdge`.
+  static const Color barSeparator = Color(0x24FFFFFF);
+
   /// A section separator that must read clearly on black (the line under the Home tab strip):
   /// white at 20 %.
   static const Color separator = Color(0x33FFFFFF);

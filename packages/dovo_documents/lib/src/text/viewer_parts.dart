@@ -69,7 +69,7 @@ class TruncationNotice extends StatelessWidget {
     return DecoratedBox(
       decoration: const BoxDecoration(
         color: DovoColors.surface,
-        border: Border(bottom: DovoBorders.hairline),
+        border: Border(bottom: DovoBorders.bar),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.md, vertical: DovoSpacing.sm),

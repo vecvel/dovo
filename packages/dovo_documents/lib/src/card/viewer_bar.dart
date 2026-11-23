@@ -65,7 +65,7 @@ class DocumentTopBar extends StatelessWidget {
     return DecoratedBox(
       decoration: const BoxDecoration(
         color: DovoColors.surface,
-        border: Border(bottom: DovoBorders.hairline),
+        border: Border(bottom: DovoBorders.bar),
       ),
       child: SafeArea(
         bottom: false,

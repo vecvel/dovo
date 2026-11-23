@@ -544,8 +544,8 @@ void main() {
         expect(app.location, '/player');
         expect(find.byType(EditorScreen), findsNothing);
 
-        // The Playback sheet has no Edit row.
-        final more = find.tooltip('Playback');
+        // The Options sheet has no Edit row.
+        final more = find.tooltip('Options');
         if (more.evaluate().isNotEmpty) {
           await tester.tap(more.first);
           await pumpFrames(tester);

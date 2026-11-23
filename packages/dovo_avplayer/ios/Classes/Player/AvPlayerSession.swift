@@ -30,6 +30,15 @@ final class AvPlayerLayerView: UIView {
   // The layer class is fixed above, so the cast always succeeds.
   // swiftlint:disable:next force_cast
   var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+
+  /// Called when the view enters or leaves a window (Flutter adds a platform view to its window
+  /// only once a frame composites it, after the view was created).
+  var onWindowChange: (() -> Void)?
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    onWindowChange?()
+  }
 }
 
 /// Runs [body] on the main thread: now when already there, else on the next main-queue turn.
@@ -76,6 +85,8 @@ final class AvPlayerSession: NSObject {
   private var autoPip = true
   private var gravity: AVLayerVideoGravity = .resizeAspect
   private var layerDetachedForBackground = false
+  /// The item generation whose PiP controller was already rebuilt once for not becoming possible.
+  private var pipRebuiltFor = -1
 
   init(playerId: Int64, sink: AvStateSink?) {
     self.playerId = playerId
@@ -295,6 +306,7 @@ final class AvPlayerSession: NSObject {
       readyHandled = true
       desiredRate = clampRate(desiredRate, item: item)
       rebuildTracks()
+      ensurePipController()
       if let start = pendingSeekMs {
         pendingSeekMs = nil
         let gen = generation
@@ -323,6 +335,7 @@ final class AvPlayerSession: NSObject {
       startedOnce = true
       ended = false
       addTimeObserver()
+      recheckPipSoon()
     } else {
       removeTimeObserver()
     }
@@ -356,6 +369,11 @@ final class AvPlayerSession: NSObject {
   private func startPlayback() {
     guard let item else { return }
     AvAudioSessionGate.activate()
+    // In the background without Picture in Picture a layer would pause the player again: play the
+    // sound alone (e.g. play from the lock screen, or after automatic PiP did not start).
+    if !(pipActive || pipStarting), UIApplication.shared.applicationState == .background {
+      detachForBackground()
+    }
     if ended {
       ended = false
       item.seek(to: .zero, completionHandler: nil)
@@ -512,6 +530,9 @@ final class AvPlayerSession: NSObject {
   @MainActor
   func snapshot() async -> Data? {
     guard let item, isItemReady, !item.presentationSize.equalTo(.zero) else { return nil }
+    // Not while Picture in Picture is taking the picture over (the player screen asks for a frame
+    // as the app leaves): an output added to the item mid-transition is not worth the risk.
+    guard !pipStarting else { return nil }
     let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
       kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
     ])
@@ -536,7 +557,7 @@ final class AvPlayerSession: NSObject {
       if buffer != nil { break }
       try? await Task.sleep(nanoseconds: 33_000_000)
     }
-    guard let pixels = buffer else { return nil }
+    guard let pixels = buffer else { return await generatedFrame(of: item) }
     let frame = AvFrame(pixels: pixels)
     let orientation = Self.orientation(of: videoTransform)
     return await withCheckedContinuation { (continuation: CheckedContinuation<Data?, Never>) in
@@ -546,6 +567,23 @@ final class AvPlayerSession: NSObject {
         if let cg = Self.ciContext.createCGImage(image, from: image.extent) {
           png = UIImage(cgImage: cg).pngData()
         }
+        DispatchQueue.main.async { continuation.resume(returning: png) }
+      }
+    }
+  }
+
+  /// The frame at the playhead read from the asset itself, for when the live video output gives
+  /// none (a paused item that has not rendered into a new output yet): exact time, upright, PNG.
+  private func generatedFrame(of item: AVPlayerItem) async -> Data? {
+    let generator = AVAssetImageGenerator(asset: item.asset)
+    generator.appliesPreferredTrackTransform = true
+    generator.requestedTimeToleranceBefore = .zero
+    generator.requestedTimeToleranceAfter = .zero
+    let time = NSValue(time: item.currentTime())
+    return await withCheckedContinuation { (continuation: CheckedContinuation<Data?, Never>) in
+      // The callback form works from iOS 15 (the async `image(at:)` needs iOS 16).
+      generator.generateCGImagesAsynchronously(forTimes: [time]) { _, cg, _, _, _ in
+        let png = cg.flatMap { UIImage(cgImage: $0).pngData() }
         DispatchQueue.main.async { continuation.resume(returning: png) }
       }
     }
@@ -571,12 +609,27 @@ final class AvPlayerSession: NSObject {
     layerDetachedForBackground = false
     view.playerLayer.videoGravity = gravity
     view.playerLayer.player = player
+    view.onWindowChange = { [weak self, weak view] in
+      guard let self, let view else { return }
+      self.surfaceWindowChanged(view)
+    }
     if !(pipActive || pipStarting) { makePipController(for: view.playerLayer) }
+    scheduleState()
+  }
+
+  /// [view] entered or left a window. The controller made when Flutter created the view (before it
+  /// was in a window) is made again if it never became possible; PiP needs the layer on screen.
+  private func surfaceWindowChanged(_ view: AvPlayerLayerView) {
+    guard surface === view, !(pipActive || pipStarting) else { return }
+    if view.window != nil, pipController?.isPictureInPicturePossible != true {
+      makePipController(for: view.playerLayer, fresh: true)
+    }
     scheduleState()
   }
 
   /// [view] left the screen: the player lives on. Picture in Picture keeps its layer while active.
   func detach(_ view: AvPlayerLayerView) {
+    view.onWindowChange = nil
     if surface === view || surface == nil {
       surface = nil
       if !(pipActive || pipStarting) {
@@ -606,17 +659,42 @@ final class AvPlayerSession: NSObject {
     }
   }
 
-  private func makePipController(for layer: AVPlayerLayer) {
+  /// Makes [layer] Picture in Picture's source; [fresh] replaces a controller of the same layer.
+  private func makePipController(for layer: AVPlayerLayer, fresh: Bool = false) {
     guard AVPictureInPictureController.isPictureInPictureSupported() else { return }
-    if pipController?.playerLayer === layer { return }
+    if !fresh, pipController?.playerLayer === layer { return }
     dropPipController()
+    // PiP is possible only under the playback category; have it before the controller exists.
+    AvAudioSessionGate.configure()
     guard let controller = AVPictureInPictureController(playerLayer: layer) else { return }
     controller.delegate = self
     controller.canStartPictureInPictureAutomaticallyFromInline = autoPip
-    pipObservation = controller.observe(\.isPictureInPicturePossible, options: [.new]) { [weak self] _, _ in
+    pipObservation = controller.observe(\.isPictureInPicturePossible, options: [.initial, .new]) { [weak self] _, _ in
       avOnMain { self?.scheduleState() }
     }
     pipController = controller
+  }
+
+  /// A controller for the current surface if there is none (e.g. dropped with an earlier surface).
+  private func ensurePipController() {
+    guard let layer = surface?.playerLayer, !(pipActive || pipStarting) else { return }
+    if pipController == nil { makePipController(for: layer) }
+  }
+
+  /// Once per item, a moment after playback starts: a controller that still can't start PiP while
+  /// the layer plays on screen is made again (one made before the layer had a window can stay so).
+  private func recheckPipSoon() {
+    let gen = generation
+    guard pipRebuiltFor != gen else { return }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+      guard let self, !self.disposed, gen == self.generation, self.pipRebuiltFor != gen else { return }
+      guard self.player.timeControlStatus == .playing, !(self.pipActive || self.pipStarting) else { return }
+      guard let layer = self.surface?.playerLayer, self.surface?.window != nil, layer.player === self.player else { return }
+      guard self.pipController?.isPictureInPicturePossible != true else { return }
+      self.pipRebuiltFor = gen
+      self.makePipController(for: layer, fresh: true)
+      self.scheduleState()
+    }
   }
 
   private func dropPipController() {
@@ -627,10 +705,24 @@ final class AvPlayerSession: NSObject {
   }
 
   func startPip() {
-    guard let controller = pipController, !pipActive else { return }
+    guard !(pipActive || pipStarting), let layer = surface?.playerLayer else { return }
     AvAudioSessionGate.activate()
     if layerDetachedForBackground { enteringForeground() }
-    if controller.isPictureInPicturePossible { controller.startPictureInPicture() }
+    ensurePipController()
+    if let controller = pipController, controller.isPictureInPicturePossible {
+      controller.startPictureInPicture()
+      return
+    }
+    // Not possible yet (a controller that never became possible): make it again, then try once.
+    makePipController(for: layer, fresh: true)
+    let gen = generation
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+      guard let self, !self.disposed, gen == self.generation, !(self.pipActive || self.pipStarting) else { return }
+      if let controller = self.pipController, controller.isPictureInPicturePossible {
+        controller.startPictureInPicture()
+      }
+      self.scheduleState()
+    }
   }
 
   func stopPip() {
@@ -653,7 +745,41 @@ final class AvPlayerSession: NSObject {
   private func enteredBackground() {
     guard let layer = surface?.playerLayer, layer.player != nil else { return }
     guard player.rate != 0, !(pipActive || pipStarting) else { return }
-    if autoPip, pipController?.isPictureInPicturePossible == true { return }
+    if autoPip, pipController?.isPictureInPicturePossible == true {
+      awaitAutomaticPip()
+      return
+    }
+    detachForBackground()
+  }
+
+  /// iOS starts Picture in Picture by itself as the app leaves while playing, unless the system's
+  /// "Start PiP Automatically" is off. Its delegate calls come at once; if none has come a moment
+  /// later, iOS has paused the player for its layer: let the layer go and play the sound on (only
+  /// if Dart still wants playback; with background play off the player screen pauses first).
+  private func awaitAutomaticPip() {
+    let gen = generation
+    var task = UIBackgroundTaskIdentifier.invalid
+    let end = {
+      guard task != .invalid else { return }
+      UIApplication.shared.endBackgroundTask(task)
+      task = .invalid
+    }
+    task = UIApplication.shared.beginBackgroundTask(withName: "dovo.pip.fallback") { end() }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+      defer { end() }
+      guard let self, !self.disposed, gen == self.generation else { return }
+      guard !(self.pipActive || self.pipStarting),
+            UIApplication.shared.applicationState == .background,
+            self.surface?.playerLayer.player != nil else { return }
+      self.detachForBackground()
+      if self.wantsPlay { self.startPlayback() }
+      self.scheduleState()
+    }
+  }
+
+  /// Lets the surface's layer go so the player keeps playing in the background (sound only).
+  private func detachForBackground() {
+    guard let layer = surface?.playerLayer, layer.player != nil else { return }
     layer.player = nil
     layerDetachedForBackground = true
   }
@@ -737,7 +863,8 @@ final class AvPlayerSession: NSObject {
       height: Int64(size.height.rounded()),
       isLive: live,
       pipPossible: pipPossible,
-      pipActive: pipActive,
+      // Starting counts: the player screen must not treat the picture as gone while iOS takes it.
+      pipActive: pipActive || pipStarting,
       externalPlaybackActive: external,
       externalRouteName: routeName,
       tracks: tracks,
@@ -782,7 +909,7 @@ final class AvPlayerSession: NSObject {
 extension AvPlayerSession: AVPictureInPictureControllerDelegate {
   func pictureInPictureControllerWillStartPictureInPicture(_ controller: AVPictureInPictureController) {
     pipStarting = true
-    scheduleState()
+    pushNow()
   }
 
   func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) {
@@ -832,10 +959,15 @@ private struct AvFrame: @unchecked Sendable {
 enum AvAudioSessionGate {
   /// Category `.playback`, mode `.moviePlayback`, active. Never deactivated here on pause.
   static func activate() {
+    configure()
+    try? AVAudioSession.sharedInstance().setActive(true)
+  }
+
+  /// Category `.playback`, mode `.moviePlayback`, without activating (no other app is cut off).
+  static func configure() {
     let session = AVAudioSession.sharedInstance()
     if session.category != .playback || session.mode != .moviePlayback {
       try? session.setCategory(.playback, mode: .moviePlayback, options: [])
     }
-    try? session.setActive(true)
   }
 }

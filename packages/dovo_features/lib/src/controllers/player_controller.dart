@@ -49,7 +49,35 @@ class PlayerController extends StateNotifier<PlayerState> {
   /// Positions within this of 0 count as "at the start" for [_zeroExplained].
   static const Duration _nearStart = Duration(milliseconds: 50);
 
+  /// Settings saves waiting out [_settingsSaveDelay], by what they save (the last one wins). The
+  /// sliders that change them report every drag frame and have no change-end hook.
+  final Map<String, Future<void> Function()> _pendingSaves = {};
+  Timer? _settingsSaveTimer;
+  static const Duration _settingsSaveDelay = Duration(milliseconds: 400);
+
+  /// LNK-02: links saved into Dovo this run -> their library copy, by the link's `pathOrUri`.
+  /// A link that keeps playing after its save finished stores its resume point, per-file values,
+  /// history duration and resume frame under the copy (which Continue watching now lists).
+  final Map<String, MediaRef> _savedCopies = {};
+
   HwdecMode get hwdecMode => _hwdecMode;
+
+  /// LNK-02: from now on [link] stores its per-file values under [copy] (its Dovo library copy),
+  /// also while it is still playing.
+  void adoptSavedCopy(MediaRef link, MediaRef copy) {
+    if (link.pathOrUri == copy.pathOrUri) return;
+    _savedCopies[link.pathOrUri] = copy;
+  }
+
+  /// The media whose per-file values, history entry and resume frame stand for [media]: its saved
+  /// copy ([adoptSavedCopy]), else [media] itself.
+  MediaRef storageRefFor(MediaRef media) => _savedCopies[media.pathOrUri] ?? media;
+
+  /// [storageRefFor] of the open media, or null.
+  MediaRef? get _storedMedia {
+    final media = state.currentMediaRef;
+    return media == null ? null : storageRefFor(media);
+  }
 
   /// The player's real current position: [PlayerState.position], except across an unexplained
   /// reset to 0 while paused (FIX M-23), when it is the position before that reset. The editor
@@ -70,6 +98,12 @@ class PlayerController extends StateNotifier<PlayerState> {
     final speed = _sessionRepo.getGlobalSpeed();
     _engine.setVolume(vol);
     _engine.setSpeed(speed);
+    // Before any file opens, so its first frame has them. A style alone never moves a file off
+    // AVPlayer (only a subtitle the user turns on does); a lasting audio filter plays on libmpv.
+    final subtitleStyle = _sessionRepo.getSubtitleStyle();
+    if (!isDefaultSubtitleStyle(subtitleStyle)) _engine.setSubtitleStyle(subtitleStyle);
+    final audioFilter = _sessionRepo.getAudioFilter();
+    if (!isNeutralAudioFilter(audioFilter)) _engine.setAudioFilters(audioFilter);
 
     // Periodic resume save every 5s
     _resumeSaveTimer = Timer.periodic(const Duration(seconds: 5), (_) {
@@ -187,7 +221,7 @@ class PlayerController extends StateNotifier<PlayerState> {
   }
 
   void _syncHistoryDuration() {
-    final media = state.currentMediaRef;
+    final media = _storedMedia;
     final duration = state.duration;
     if (!_awaitingHistoryDuration || !_mediaLoaded || media == null || duration <= Duration.zero) return;
     _awaitingHistoryDuration = false;
@@ -195,7 +229,7 @@ class PlayerController extends StateNotifier<PlayerState> {
   }
 
   void _saveCurrentResume() {
-    final ref = state.currentMediaRef;
+    final ref = _storedMedia;
     if (ref != null && _mediaLoaded && state.duration > Duration.zero) {
       _sessionRepo.saveResumePosition(ref.id, currentPosition, state.duration);
     }
@@ -206,6 +240,7 @@ class PlayerController extends StateNotifier<PlayerState> {
 
   Future<void> openMedia(MediaRef media, {Duration? startAt}) async {
     final token = ++_openToken;
+    _flushSettingsSaves();
     _saveCurrentResume();
     _positionMayReset();
     _pauseRequested = false;
@@ -226,7 +261,8 @@ class PlayerController extends StateNotifier<PlayerState> {
     );
 
     // Check for saved resume position if startAt is null
-    final resumePos = startAt ?? _sessionRepo.getResumePosition(media.id, media.duration);
+    final stored = storageRefFor(media);
+    final resumePos = startAt ?? _sessionRepo.getResumePosition(stored.id, media.duration);
 
     await _engine.open(
       state.currentSource!,
@@ -235,14 +271,15 @@ class PlayerController extends StateNotifier<PlayerState> {
     if (token != _openToken) return;
 
     // Per-file preferences; defaults too, since mpv keeps the previous file's values.
-    await _engine.setSubtitleDelay(_sessionRepo.getSubtitleDelay(media.id));
-    await _engine.setAudioDelay(_sessionRepo.getAudioDelay(media.id));
-    await _engine.setVideoAdjust(_sessionRepo.getVideoAdjust(media.id));
+    await _engine.setSubtitleDelay(_sessionRepo.getSubtitleDelay(stored.id));
+    await _engine.setAudioDelay(_sessionRepo.getAudioDelay(stored.id));
+    await _engine.setVideoAdjust(_sessionRepo.getVideoAdjust(stored.id));
+    await _engine.setVideoTransform(_sessionRepo.getVideoTransform(stored.id));
     if (token != _openToken) return;
 
     // Sidecar subtitles (file.srt, Subs/file.en.srt) are loaded by mpv's sub-auto.
 
-    await _libraryRepo.recordPlayed(media);
+    await _libraryRepo.recordPlayed(stored);
     if (token != _openToken) return;
     _awaitingHistoryDuration = true;
     _syncHistoryDuration();
@@ -342,22 +379,22 @@ class PlayerController extends StateNotifier<PlayerState> {
 
   Future<void> setSubtitleDelay(Duration delay) async {
     await _engine.setSubtitleDelay(delay);
-    if (state.currentMediaRef != null) {
-      await _sessionRepo.saveSubtitleDelay(state.currentMediaRef!.id, delay);
+    if (_storedMedia case final media?) {
+      await _sessionRepo.saveSubtitleDelay(media.id, delay);
     }
   }
 
   Future<void> setAudioDelay(Duration delay) async {
     await _engine.setAudioDelay(delay);
-    if (state.currentMediaRef != null) {
-      await _sessionRepo.saveAudioDelay(state.currentMediaRef!.id, delay);
+    if (_storedMedia case final media?) {
+      await _sessionRepo.saveAudioDelay(media.id, delay);
     }
   }
 
   Future<void> setVideoAdjust(VideoAdjust adjust) async {
     await _engine.setVideoAdjust(adjust);
-    if (state.currentMediaRef != null) {
-      await _sessionRepo.saveVideoAdjust(state.currentMediaRef!.id, adjust);
+    if (_storedMedia case final media?) {
+      await _sessionRepo.saveVideoAdjust(media.id, adjust);
     }
   }
 
@@ -366,9 +403,46 @@ class PlayerController extends StateNotifier<PlayerState> {
     return _engine.setHwdec(mode);
   }
 
-  Future<void> setVideoTransform(VideoTransform t) => _engine.setVideoTransform(t);
-  Future<void> setAudioFilters(AudioFilter filter) => _engine.setAudioFilters(filter);
-  Future<void> setSubtitleStyle(SubtitleStyle style) => _engine.setSubtitleStyle(style);
+  /// Aspect ratio and zoom, kept per file like colours and delays.
+  Future<void> setVideoTransform(VideoTransform t) async {
+    final media = _storedMedia;
+    if (media != null) {
+      final id = media.id;
+      _scheduleSave('transform:$id', () => _sessionRepo.saveVideoTransform(id, t));
+    }
+    await _engine.setVideoTransform(t);
+  }
+
+  /// The equalizer (and so its preset), night mode and loudness, kept for every file.
+  Future<void> setAudioFilters(AudioFilter filter) async {
+    _scheduleSave('audioFilter', () => _sessionRepo.saveAudioFilter(filter));
+    await _engine.setAudioFilters(filter);
+  }
+
+  /// The subtitle style, kept for every file.
+  Future<void> setSubtitleStyle(SubtitleStyle style) async {
+    _scheduleSave('subtitleStyle', () => _sessionRepo.saveSubtitleStyle(style));
+    await _engine.setSubtitleStyle(style);
+  }
+
+  void _scheduleSave(String key, Future<void> Function() save) {
+    _pendingSaves[key] = save;
+    _settingsSaveTimer?.cancel();
+    _settingsSaveTimer = Timer(_settingsSaveDelay, _flushSettingsSaves);
+  }
+
+  /// Writes the settings saves still waiting (before another file opens, and on dispose).
+  void _flushSettingsSaves() {
+    _settingsSaveTimer?.cancel();
+    _settingsSaveTimer = null;
+    if (_pendingSaves.isEmpty) return;
+    final saves = _pendingSaves.values.toList();
+    _pendingSaves.clear();
+    for (final save in saves) {
+      unawaited(save());
+    }
+  }
+
   Future<void> setAbLoop(Duration? a, Duration? b) => _engine.setAbLoop(a, b);
 
   Future<void> toggleFullscreen() async {
@@ -444,6 +518,7 @@ class PlayerController extends StateNotifier<PlayerState> {
 
   @override
   void dispose() {
+    _flushSettingsSaves();
     _resumeSaveTimer?.cancel();
     _snapshotSub?.cancel();
     _errorSub?.cancel();

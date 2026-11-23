@@ -350,6 +350,28 @@ void main() {
     await h.engine.dispose();
   });
 
+  testWidgets('closing the player route puts the brightness back, with no provider change while it unmounts', (tester) async {
+    final h = await _pump(tester, home: false);
+    final container = ProviderScope.containerOf(tester.element(find.byType(SizedBox).first));
+    unawaited(tester.state<NavigatorState>(find.byType(Navigator)).push(PageRouteBuilder<void>(
+      pageBuilder: (context, animation, secondary) => DovoPlayerScreen(onBack: () {}),
+    )));
+    await _settle(tester);
+    // A brightness swipe (on iOS the gesture surface also reads the level on open).
+    await container.read(playerBrightnessProvider.notifier).set(0.9);
+    expect(container.read(playerBrightnessProvider), 0.9);
+    expect(h.port.brightnessValue, 0.9);
+
+    // Back: the route unmounts inside a frame, the app (and its providers) stays.
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await _settle(tester);
+    expect(find.byType(DovoPlayerScreen), findsNothing);
+    expect(h.port.brightnessValue, 0.4);
+    expect(container.read(playerBrightnessProvider), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await h.engine.dispose();
+  });
+
   testWidgets('swipes starting in the system edge strips are left alone', (tester) async {
     final h = await _pump(tester);
     await _open(tester, h);

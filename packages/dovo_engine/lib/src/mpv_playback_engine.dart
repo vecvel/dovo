@@ -697,6 +697,16 @@ class MpvPlaybackEngine implements PlaybackEngine {
     }
   }
 
+  /// Hides or shows libass's subtitles (primary and secondary). Hidden subtitles are still
+  /// decoded and timed, so `sub-text` keeps reporting the line the player then draws itself.
+  @override
+  Future<void> setEngineDrawsSubtitles(bool draws) async {
+    if (!drawsSubtitles) return; // media_kit already hides them where libass is off.
+    final value = draws ? 'yes' : 'no';
+    await setProperty('sub-visibility', value);
+    await setProperty('secondary-sub-visibility', value);
+  }
+
   // Picture in Picture is AVPlayer's (iOS hybrid player); libmpv has none.
   @override
   Future<void> startPictureInPicture() async {}
@@ -726,7 +736,18 @@ class MpvPlaybackEngine implements PlaybackEngine {
 
   @override
   Future<Uint8List?> screenshot({bool includeSubtitles = true}) async {
-    if (_player == null) return null;
+    final player = _player;
+    if (player == null) return null;
+    // media_kit grabs the raw frame and encodes it itself: libmpv's own screenshot-to-file needs
+    // an image encoder the iOS build does not ship, so it silently writes nothing there.
+    try {
+      final png = await player
+          .screenshot(format: 'image/png', includeLibassSubtitles: includeSubtitles)
+          .timeout(const Duration(seconds: 5));
+      if (png != null && png.isNotEmpty) return png;
+    } on Object {
+      // Fall back to libmpv's file screenshot below.
+    }
     final tempDir = Directory.systemTemp;
     final file = File('${tempDir.path}/dovo_snap_${DateTime.now().millisecondsSinceEpoch}.png');
     final flag = includeSubtitles ? 'subtitles' : 'video';

@@ -18,6 +18,7 @@ import '../controllers/providers.dart';
 import '../library/files/library_store_providers.dart';
 import '../library/import/import_providers.dart';
 import '../library/media_picker.dart';
+import 'link_save.dart' show mediaAlreadyInDovo;
 import 'screen_orientation_policy.dart';
 
 /// Height the bottom control bar occupies above the safe area, plus a small gap.
@@ -130,8 +131,18 @@ abstract final class PlayerOrientation {
 // Nothing here logs a name, a path or a link (ARCH v1.2 rule 30).
 // ---------------------------------------------------------------------------------------------
 
-/// The playing queue item when it is a local file that can be saved into a Dovo folder.
+/// The playing queue item when it is a local file that can be saved into a Dovo folder and is
+/// not in Dovo yet (LNK-02, owner 2026-11-23): a file under the library root, or one a save or the
+/// import's duplicate check already found in the library, is not offered.
 MediaRef? saveableCurrentMedia(WidgetRef ref) {
+  final item = _playingLocalMedia(ref);
+  if (item == null) return null;
+  if (mediaAlreadyInDovo(item, repo: ref.read(libraryRepositoryProvider), store: ref.read(libraryStoreProvider))) return null;
+  return item;
+}
+
+/// The playing queue item when it is a local file.
+MediaRef? _playingLocalMedia(WidgetRef ref) {
   final item = ref.read(queueControllerProvider).currentItem;
   if (item == null || item.isRemote || item.pathOrUri.isEmpty) return null;
   final path = incomingLocalPath(item.pathOrUri);
@@ -147,7 +158,7 @@ bool canSaveToDovoFolder(WidgetRef ref) => ref.read(importServiceProvider) != nu
 /// a toast with the outcome and returns the entry (new or existing), or null.
 Future<FileEntry?> saveToDovoFolder(BuildContext context, WidgetRef ref, {FolderId? target}) async {
   final imports = ref.read(importServiceProvider);
-  final media = saveableCurrentMedia(ref);
+  final media = _playingLocalMedia(ref);
   if (imports == null || media == null) return null;
   final path = incomingLocalPath(media.pathOrUri)!;
   final ImportItem item;
@@ -160,6 +171,14 @@ Future<FileEntry?> saveToDovoFolder(BuildContext context, WidgetRef ref, {Folder
   } on Object {
     if (context.mounted) showPlayerToast(context, "Couldn't save this video.", kind: DovoToastKind.error);
     return null;
+  }
+  // LNK-02: remember the entry, so the option hides for this file from now on.
+  if (item.entry ?? item.duplicateOf case final entry?) {
+    try {
+      await ref.read(libraryRepositoryProvider).rememberSavedEntry(media.pathOrUri, entry.id.value);
+    } on Object {
+      // Not remembered: the option shows again and the import says "Already in Dovo folders".
+    }
   }
   if (!context.mounted) return item.entry ?? item.duplicateOf;
   switch (item.state) {

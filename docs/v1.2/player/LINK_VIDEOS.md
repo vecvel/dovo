@@ -133,3 +133,78 @@ import it. Never log URLs (rule 30).
   - ⋯ → Save to Dovo → it downloads into Imported;
   - the card now plays the local file at the same position;
   - an MKV link shows its frame too.
+
+## Gate results
+
+Run 2026-11-23 on the Mac (Flutter 3.50, Xcode 27.2), branch `v1.2-wip`, iOS lane.
+
+### Analyze (`flutter analyze --fatal-infos`; `dart analyze --fatal-infos` for pure Dart packages)
+
+Clean: the app (`lib`, `test`, `integration_test`), `dovo_downloads`, `dovo_features`,
+`dovo_ui_kit`, `dovo_engine`, `dovo_avplayer`, `dovo_platform`, `dovo_data`, `dovo_library`,
+`dovo_domain`. Swift: `packages/dovo_downloads/ios/Tests/run_xctests.sh ios` type-checks every
+plugin source against Flutter.xcframework.
+
+### Fixes made in this gate
+
+- **Leaving the player on iOS changed a provider while the tree unmounted.** The gesture surface
+  reads the screen brightness when the player opens (iOS), and `DovoPlayerScreen.dispose` called
+  `PlayerBrightness.restore()`, which cleared that level synchronously. Riverpod refuses a change
+  during the unmount, so a debug build raised "Tried to modify a provider while the widget tree
+  was building" on every Back from the player. `restore()` now asks the screen at once and clears
+  the level after an await. Test: `test/player_gestures_test.dart` "closing the player route puts
+  the brightness back, with no provider change while it unmounts" (fails on the old code).
+- `test/home_screen_test.dart` (Home gate): the pinned-header test still looked for the old
+  hairline color. It now looks for the shared bar line (`DovoColors.barSeparator`) that
+  `DovoBarEdge` draws since the bar-line change.
+
+### Tests
+
+| Suite | Result |
+| --- | --- |
+| `scripts/ci/v12/home_preservation.sh` | 433 passed |
+| `test/v12/link_videos/`, `test/architecture/dependency_rules_test.dart`, `test/player_screen_test.dart`, `test/hybrid_player_ui_test.dart`, `test/player_gestures_test.dart`, `test/player_controls_live_test.dart`, `test/now_playing_artwork_test.dart`, `test/v12/wiring/` | all passed except one S5 wiring test (below) |
+| `packages/dovo_downloads` (Dart) | 5 passed |
+| `packages/dovo_downloads` XCTests on the iPhone 17 Pro simulator against `python3 -m http.server` on 127.0.0.1 (`run_xctests.sh sim`) | 8 passed |
+| `packages/dovo_engine` | 120 passed |
+| `packages/dovo_avplayer` | 10 passed |
+
+`test/v12/wiring/s5_wiring_test.dart` "Settings › Video editor › Fonts and Auto captions are
+reached from the app root" passed at the start of the gate. It failed after a concurrent UI-lane
+commit (scroll behavior, toasts, bottom chrome): the Fonts section's empty note
+(`fonts-settings-empty`) is no longer found. It has nothing to do with the link-video code; it
+belongs to that lane.
+
+### iOS build
+
+`flutter build ios --release --no-codesign --dart-define=DOVO_EDITOR=true
+--dart-define=DOVO_FILES_HOME=true --dart-define=DOVO_AUTO_CAPTIONS=true`: passed, `Runner.app`
+76.1 MB, with no `dovo_downloads` warnings. This build ran before the one-line Dart brightness fix
+above. The fix is included in the debug simulator build below.
+
+### Simulator smoke (iPhone 17 Pro, debug build with the same defines)
+
+The media was made with ffmpeg in a temp folder: a 30 s H.264 High + AAC MP4 (12.2 MB,
+faststart) and a 20 s H.264 + AAC MKV. `python3 -m http.server --bind 127.0.0.1` served them from
+a background process that was stopped afterwards. A temporary integration test, since deleted,
+started the app as `lib/main.dart` does: the hybrid engine, the Files Home wiring with the
+library, import and resume frames, and the real `NativeLinkDownloadPort`. There were two
+differences. The editor stayed unavailable. The port was wrapped so it offers plain http too: the
+real port offers https only (App Transport Security), and the loopback server is http. The
+download itself was the native background `URLSession` one, and iOS allowed http to 127.0.0.1. The
+installed app, its data and its App Group were copied aside before the run, then reinstalled and
+restored after it. The binary and the data matched the copies afterwards.
+
+| Check | Result |
+| --- | --- |
+| The MP4 opened as a link (Home + › Open link › Play) and played for 6 s, then paused | pass, paused at 6 066 ms; resume frame written on pause (28 KB JPEG) |
+| Back to Home: the link's Continue watching card shows the frame (`HomeResumeFrame`) instead of the globe | pass |
+| Card ⋯ › Save to Dovo: HEAD, the native download, then the import | pass: the "Saving… N %" toast showed, then "Saved to Dovo"; the entry is in Imported (`FolderSystemRole.imported`), source `player`, 12 222 447 bytes (the served size); the staged download was removed |
+| Continue watching repointed | pass: the link left the history, the saved file took its place, the resume point (6 066 ms) and the frame moved with it |
+| Tapping the card plays the local file at the same position | pass, local file, started at 6 066 ms |
+| An MKV link (20 s) played, paused at 4.1 s, and its card shows its frame | pass (23 KB JPEG) |
+| Errors | none after the fix above; the first run raised the provider error on Back. libmpv logs its known simulator "Could not open/initialize audio device". |
+
+Note: `python3 -m http.server` sends no byte ranges, so the hybrid engine played both links on
+libmpv (AVPlayer needs range requests for http). This doesn't affect any check here. AVPlayer
+playback of a link from a range-capable https server was not part of this smoke.

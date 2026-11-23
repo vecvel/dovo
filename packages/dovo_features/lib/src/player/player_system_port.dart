@@ -22,6 +22,7 @@ class NowPlayingInfo {
     required this.rate,
     this.hasNext = false,
     this.hasPrevious = false,
+    this.artworkPath,
   });
 
   final String title;
@@ -33,6 +34,10 @@ class NowPlayingInfo {
   final bool hasNext;
   final bool hasPrevious;
 
+  /// A local image for the card and the Dynamic Island (the video's frame), or null for the app
+  /// logo. Never logged (rule 30).
+  final String? artworkPath;
+
   Map<String, Object> toMap() => {
         'title': title,
         'durationMs': duration.inMilliseconds,
@@ -40,6 +45,7 @@ class NowPlayingInfo {
         'rate': rate,
         'hasNext': hasNext,
         'hasPrevious': hasPrevious,
+        if (artworkPath != null) 'artworkPath': artworkPath!,
       };
 
   @override
@@ -50,10 +56,21 @@ class NowPlayingInfo {
       other.position == position &&
       other.rate == rate &&
       other.hasNext == hasNext &&
-      other.hasPrevious == hasPrevious;
+      other.hasPrevious == hasPrevious &&
+      other.artworkPath == artworkPath;
 
   @override
-  int get hashCode => Object.hash(title, duration, position, rate, hasNext, hasPrevious);
+  int get hashCode => Object.hash(title, duration, position, rate, hasNext, hasPrevious, artworkPath);
+}
+
+/// The Now Playing artwork of a video: its resume [frame] (the picture saved for Continue
+/// watching) when there is one, else its [posterPath], else null (the native side shows the app
+/// logo). Only absolute local paths go over the channel.
+String? nowPlayingArtworkPath({String? frame, String? posterPath}) {
+  for (final path in [frame, posterPath]) {
+    if (path != null && path.startsWith('/')) return path;
+  }
+  return null;
 }
 
 /// A lock-screen or Control Center button.

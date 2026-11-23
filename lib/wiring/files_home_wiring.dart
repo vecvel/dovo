@@ -85,7 +85,7 @@ import 'package:dovo_features/src/library/thumbs/thumbnail_providers.dart';
 import 'package:dovo_features/src/library/thumbs/thumbnail_service.dart' show ThumbnailService, VideoFrameFallback;
 import 'package:dovo_features/src/more/settings_sections/library_storage_section.dart';
 import 'package:dovo_library/dovo_library.dart';
-import 'package:dovo_library_native/dovo_library_native.dart' show NativeBackupFlags;
+import 'package:dovo_library_native/dovo_library_native.dart' show NativeBackupFlags, NativeThumbnails;
 import 'package:dovo_pdf/dovo_pdf.dart' show PdfTool;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:file_selector/file_selector.dart' as file_selector;
@@ -114,6 +114,10 @@ typedef LibraryStoreOpener = Future<LibraryStore> Function(String root, BackupFl
 
 /// Opens the thumbnail cache under [cacheDir] (tests pass a fake).
 typedef ThumbnailServiceOpener = Future<ThumbnailService> Function(String cacheDir);
+
+/// Opens the resume-frame store under the support directory [supportDir] (LNK-01; tests pass a
+/// fake or null to leave it out).
+typedef ResumeFrameStoreOpener = Future<ResumeFrameStore?> Function(String supportDir);
 
 /// The directories the S2 wiring uses (the app's support and cache directories).
 @immutable
@@ -278,6 +282,7 @@ Future<FilesHomeRuntime> filesHomeOverrides({
   FilesHomeDirectories? directories,
   LibraryStoreOpener? openStore,
   ThumbnailServiceOpener? openThumbnails,
+  ResumeFrameStoreOpener? openResumeFrames,
   bool observeLifecycle = true,
 }) async {
   if (!filesHomeWired) return FilesHomeRuntime.off;
@@ -299,6 +304,15 @@ Future<FilesHomeRuntime> filesHomeOverrides({
     thumbnails = await (openThumbnails ?? (cache) => _openThumbnails(cache, native: native))(dirs.cache);
   } on Object catch (e) {
     debugPrint('[files-home] Thumbnails unavailable (${e.runtimeType})');
+  }
+
+  // LNK-01: the Continue watching resume frames (iOS only for now; test runs leave them out).
+  ResumeFrameStore? frames;
+  try {
+    final open = openResumeFrames ?? (observeLifecycle && target == TargetPlatform.iOS ? _openResumeFrames : null);
+    frames = await open?.call(dirs.support);
+  } on Object catch (e) {
+    debugPrint('[files-home] Resume frames unavailable (${e.runtimeType})');
   }
 
   final observers = <WidgetsBindingObserver>[
@@ -324,6 +338,7 @@ Future<FilesHomeRuntime> filesHomeOverrides({
   final overrides = <Override>[
     if (store != null) libraryStoreProvider.overrideWithValue(store),
     if (thumbnails != null) thumbnailServiceProvider.overrideWithValue(thumbnails),
+    if (frames != null) resumeFrameStoreProvider.overrideWithValue(frames),
     sortPreferenceStoreProvider.overrideWithValue(PrefsSortPreferenceStore(prefs)),
     importStagingDirectoryProvider.overrideWithValue(dirs.importStaging),
     importPickerProvider.overrideWithValue(native
@@ -389,6 +404,18 @@ Future<ThumbnailService> _openThumbnails(String cache, {required bool native}) {
       }
     },
   );
+}
+
+/// The resume-frame store under [support] (LNK-01): JPEGs made by the platform's ImageIO through
+/// the thumbnail plugin, the folder excluded from backups.
+Future<ResumeFrameStore> _openResumeFrames(String support) async {
+  final store = ResumeFrameStore(
+    root: ResumeFrameStore.rootIn(support),
+    encoder: NativeResumeFrameEncoder(NativeThumbnails()),
+  );
+  final flags = NativeBackupFlags();
+  await store.open(excludeFromBackup: (path) => flags.setExcludedFromBackup(path, excluded: true));
+  return store;
 }
 
 /// The photo viewer's Share (HOM-11): a temporary read-only copy through the share sheet.

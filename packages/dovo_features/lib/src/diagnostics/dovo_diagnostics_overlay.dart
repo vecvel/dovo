@@ -30,15 +30,7 @@ class DovoDiagnosticsOverlay extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     void copyReport() {
-      final state = ref.read(playerControllerProvider);
-      final report = StringBuffer('--- Dovo Diagnostics ---\n');
-      for (final (label, value) in _rows(state.stats)) {
-        report.writeln('$label: $value');
-      }
-      report
-        ..writeln('Media: ${state.currentSource?.uri ?? _unknown}')
-        ..write('--------------------------------');
-      Clipboard.setData(ClipboardData(text: report.toString()));
+      Clipboard.setData(ClipboardData(text: diagnosticsReport(ref.read(playerControllerProvider))));
       showPlayerToast(context, 'Diagnostics copied to clipboard', kind: DovoToastKind.success);
     }
 
@@ -68,6 +60,56 @@ class DovoDiagnosticsOverlay extends ConsumerWidget {
     );
   }
 }
+
+/// The text Stats › Copy report puts on the clipboard: the stats rows and what plays, named
+/// without its location — a link by its host only (no path, query, user info or port), a file by
+/// its name only (no folder).
+String diagnosticsReport(PlayerState state) {
+  final report = StringBuffer('--- Dovo Diagnostics ---\n');
+  for (final (label, value) in DovoDiagnosticsOverlay._rows(state.stats)) {
+    report.writeln('$label: $value');
+  }
+  report
+    ..writeln('Media: ${diagnosticsMediaLabel(state.currentSource)}')
+    ..write('--------------------------------');
+  return report.toString();
+}
+
+/// [source] for the copied report: `example.com (link)` for a link, `movie.mkv (file)` for a file.
+String diagnosticsMediaLabel(MediaSource? source) {
+  const unknown = DovoDiagnosticsOverlay._unknown;
+  if (source == null) return unknown;
+  final raw = source.uri.trim();
+  // Decided from the text, not the parse: a link Uri can't parse (a bad port, a broken IPv6 host)
+  // is still a link and must never be named as a file. A one-letter scheme is a Windows drive
+  // (C:\...), not a link.
+  final uri = Uri.tryParse(raw);
+  final scheme = (_linkScheme.firstMatch(raw)?.group(1) ?? uri?.scheme ?? '').toLowerCase();
+  final isLink = scheme.length > 1 && scheme != 'file' && scheme != 'content';
+  if (isLink) {
+    final host = uri?.host.toLowerCase() ?? '';
+    return host.isEmpty ? '$unknown (link)' : '$host (link)';
+  }
+  var path = uri != null && scheme.isNotEmpty ? uri.path : raw;
+  if (uri != null && scheme.isNotEmpty) {
+    try {
+      path = Uri.decodeComponent(path);
+    } on ArgumentError {
+      // Keep it encoded; only its last part is used.
+    }
+  }
+  // Android's content URIs name the file after the last ':' of a document id.
+  final parts = path.split(scheme == 'content' ? RegExp(r'[/\\:]') : RegExp(r'[/\\]'));
+  var name = parts.lastWhere((p) => p.trim().isNotEmpty, orElse: () => '');
+  // A file or content URI Uri couldn't parse still carries its query and fragment: cut them off.
+  // A plain path keeps its name whole ('Episode #3.mkv').
+  if (uri == null && scheme.isNotEmpty) name = name.split(RegExp('[?#]')).first;
+  name = name.trim();
+  return name.isEmpty ? '$unknown (file)' : '$name (file)';
+}
+
+/// A link's scheme at the start of the text: two or more scheme characters, then `://`.
+final RegExp _linkScheme = RegExp(r'^([a-zA-Z][a-zA-Z0-9+.-]+)://');
 
 class _StatRow extends StatelessWidget {
   const _StatRow({required this.label, required this.value});

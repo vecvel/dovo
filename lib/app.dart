@@ -128,6 +128,8 @@ class _DovoAppState extends ConsumerState<DovoApp> {
       title: 'Dovo',
       debugShowCheckedModeBanner: false,
       theme: DovoTheme.darkTheme,
+      // No rubber-band bounce anywhere: lists stop at their ends (owner 2026-11-23).
+      scrollBehavior: const DovoScrollBehavior(),
       routerConfig: _router,
       builder: (context, child) => MediaQuery.withClampedTextScaling(
         minScaleFactor: 0.85,

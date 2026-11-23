@@ -33,6 +33,8 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import '../controllers/providers.dart';
 import '../flags.dart';
 import '../player/dovo_player_actions.dart';
+import '../player/link_save.dart' show linkSaveControllerProvider, linkSaveMenuEntries;
+import '../player/resume_frames.dart';
 import '../shell/dovo_tab_shell.dart';
 import 'add_to_playlist_sheet.dart';
 import 'filters/sort_filter_sheet.dart';
@@ -42,6 +44,7 @@ import 'home/home_content.dart';
 import 'home/home_destination_screen.dart';
 import 'home/home_grid.dart';
 import 'home/home_media_card.dart';
+import 'home/home_resume_frame.dart';
 import 'thumbs/library_thumbnail.dart';
 import 'thumbs/thumb_key.dart' show ThumbSourceKind;
 import 'home/home_playlists.dart';
@@ -104,10 +107,10 @@ export 'home/home_tabs.dart'
         homeProjectsShown,
         visibleHomeTabs;
 
-/// The line under the Files Home's tab strip (owner 2026-11-23): the theme's `border` (white at
-/// 10 %, a step above the bottom bar's 7 % hairline so it reads clearly), shown once a page scrolls
-/// under the strip, as on iOS; nothing at rest.
-const Color homeTabStripSeparatorColor = DovoColors.border;
+/// The line under the Files Home's tab strip (owner 2026-11-23): the shared bar line
+/// ([DovoColors.barSeparator], white at 14 %, edge to edge), shown once a page scrolls under the
+/// strip, as on iOS; nothing at rest.
+const Color homeTabStripSeparatorColor = DovoColors.barSeparator;
 
 /// The width of [homeTabStripSeparatorColor]'s line: the theme's hairline width.
 const double homeTabStripSeparatorWidth = DovoBorders.width;
@@ -925,14 +928,23 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
   Widget? _recentSection(List<LibraryRecentItem> recent) {
     if (recent.isEmpty) return null;
     final visible = _showAllRecent ? recent : recent.take(_recentPreviewCount);
-    final cards = [for (final item in visible) _recentCard(item)];
+    final frames = ref.watch(resumeFrameStoreProvider);
+    Widget cardsView() {
+      final cards = [for (final item in visible) _recentCard(item, frames)];
+      return _showAllRecent ? HomeMediaCardGrid(children: cards) : HomeMediaCardRow(children: cards);
+    }
+
     return _section(key: const ValueKey('home-continue-watching'), [
       DovoLibrarySectionHeader(
         'Continue watching',
         prominent: true,
         action: DovoButton.text(label: 'Clear', size: DovoButtonSize.sm, onPressed: _clearHistory),
       ),
-      if (_showAllRecent) HomeMediaCardGrid(children: cards) else HomeMediaCardRow(children: cards),
+      // LNK-01: a new or removed resume frame redraws the cards.
+      if (frames == null)
+        cardsView()
+      else
+        ValueListenableBuilder<int>(valueListenable: frames.changes, builder: (context, revision, child) => cardsView()),
       if (recent.length > _recentPreviewCount)
         Padding(
           padding: const EdgeInsets.only(top: DovoSpacing.xs),
@@ -948,10 +960,21 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
     ]);
   }
 
+  /// A Continue watching card's picture (LNK-01): the resume frame saved when playback stopped,
+  /// links included; else the library thumbnail ([_libraryThumbnail], local files only); else null
+  /// (the placeholder with the type glyph).
+  Widget? _recentThumbnail(LibraryRecentItem item, ResumeFrameStore? frames) {
+    return homeRecentPicture(
+      frame: frames?.lookup(item.media.pathOrUri),
+      library: _libraryThumbnail(item),
+      icon: mediaIcon(item.media),
+    );
+  }
+
   /// The video's own frame for a Continue watching card (owner 2026-11-23), like the Videos tab: the
   /// thumbnail service reads local files (MKV included, through libmpv). Streams, missing files and
   /// the 1.1 Home keep the plain placeholder.
-  Widget? _recentThumbnail(LibraryRecentItem item) {
+  Widget? _libraryThumbnail(LibraryRecentItem item) {
     final media = item.media;
     if (!FeatureFlags.filesHomeEnabled || media.isRemote || !item.exists) return null;
     final path = incomingLocalPath(media.pathOrUri);
@@ -971,9 +994,9 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
     );
   }
 
-  Widget _recentCard(LibraryRecentItem item) {
+  Widget _recentCard(LibraryRecentItem item, ResumeFrameStore? frames) {
     final media = item.media;
-    final thumbnail = _recentThumbnail(item);
+    final thumbnail = _recentThumbnail(item, frames);
     final resumeLength = item.resume?.duration ?? Duration.zero;
     final length = resumeLength > Duration.zero ? resumeLength : media.duration;
     return HomeMediaCard(
@@ -989,32 +1012,47 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
       progress: item.exists ? item.progress : null,
       dimmed: !item.exists,
       onTap: () => _playRecent(item),
-      trailing: DovoMenuIconTrigger(
-        icon: DovoIcons.more,
-        tooltip: 'More',
-        size: 32,
-        iconSize: 18,
-        entries: [
-          DovoMenuItem(
-            label: 'Play',
-            icon: DovoIcons.play,
-            enabled: item.exists,
-            onTap: () => _playRecent(item),
-          ),
-          DovoMenuItem(
-            label: 'Add to playlist…',
-            icon: DovoIcons.playlistAdd,
-            onTap: () => showDovoAddToPlaylistSheet(context, [media]),
-          ),
-          const DovoMenuDivider(),
-          DovoMenuItem(
-            label: 'Remove from history',
-            icon: DovoIcons.removeCircle,
-            destructive: true,
-            onTap: () => _library.removeFromHistory(media),
-          ),
-        ],
-      ),
+      // LNK-02: only a link's own ⋯ button follows its save (offered, running, done); a progress
+      // event never rebuilds the Home.
+      trailing: media.isRemote
+          ? Consumer(builder: (context, ref, _) {
+              ref.watch(linkSaveControllerProvider.select((saves) => saves[media.pathOrUri]));
+              return _recentMenu(item, linkSaveMenuEntries(context, ref, media));
+            })
+          : _recentMenu(item, const []),
+    );
+  }
+
+  /// A Continue watching card's ⋯ button; [linkEntries] are the link-save rows (LNK-02).
+  Widget _recentMenu(LibraryRecentItem item, List<DovoMenuEntry> linkEntries) {
+    final media = item.media;
+    return DovoMenuIconTrigger(
+      icon: DovoIcons.more,
+      tooltip: 'More',
+      size: 32,
+      iconSize: 18,
+      entries: [
+        DovoMenuItem(
+          label: 'Play',
+          icon: DovoIcons.play,
+          enabled: item.exists,
+          onTap: () => _playRecent(item),
+        ),
+        DovoMenuItem(
+          label: 'Add to playlist…',
+          icon: DovoIcons.playlistAdd,
+          onTap: () => showDovoAddToPlaylistSheet(context, [media]),
+        ),
+        // LNK-02: a direct video link: "Save to Dovo", or "Saving… N %" and "Cancel saving".
+        ...linkEntries,
+        const DovoMenuDivider(),
+        DovoMenuItem(
+          label: 'Remove from history',
+          icon: DovoIcons.removeCircle,
+          destructive: true,
+          onTap: () => _library.removeFromHistory(media),
+        ),
+      ],
     );
   }
 
@@ -1189,16 +1227,8 @@ class _HomeHeaderDelegate extends SliverPersistentHeaderDelegate {
 
   @override
   Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: DovoColors.background,
-        border: Border(
-          bottom: BorderSide(
-            color: shrinkOffset > 0 || overlapsContent ? DovoColors.hairline : DovoColors.hairline.withValues(alpha: 0),
-            width: DovoBorders.width,
-          ),
-        ),
-      ),
+    return DovoBarEdge(
+      showLine: shrinkOffset > 0 || overlapsContent,
       child: Padding(
         padding: insets.copyWith(top: _top, bottom: 0),
         child: Align(alignment: Alignment.bottomCenter, child: bar),

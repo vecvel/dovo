@@ -56,6 +56,10 @@ dependencies:
   # (Picture in Picture, AirPlay); dovo_engine's HybridPlaybackEngine drives it, the app root builds it.
   dovo_avplayer:
     path: packages/dovo_avplayer
+  # Link videos (docs/v1.2/player/LINK_VIDEOS.md, LNK-02): background downloads of direct video
+  # links on iOS (URLSession background session, NWPathMonitor); only lib/wiring/ imports it (rule D).
+  dovo_downloads:
+    path: packages/dovo_downloads
   # SQLite for library.db (D-7, ARCH v1.2 V-S21): the pure-Dart dovo_library and dovo_search
   # use `sqlite3` 2.x, which loads a native libsqlite3 that Android apps can't take from the OS. The
   # app bundles it here (0.5.x is the line for sqlite3 2.x; 0.6 is end-of-life for sqlite3 3.x).

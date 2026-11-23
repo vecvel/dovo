@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_domain/dovo_domain.dart';
+
+import '../player/resume_frames.dart';
 
 /// A history entry with its saved resume point and whether its file is still reachable.
 @immutable
@@ -85,12 +89,17 @@ class LibraryState {
 ///
 /// Playlist mutations rethrow [PlaylistException]; its message is safe to show to the user.
 class LibraryController extends StateNotifier<LibraryState> {
-  LibraryController(this._repo, this._session) : super(const LibraryState(isLoading: true)) {
+  /// [frames] (LNK-01) are the resume frames of the Continue watching items: they go with their
+  /// item (remove, clear, and items that dropped out of the history at the next refresh).
+  LibraryController(this._repo, this._session, {ResumeFrameStore? frames})
+      : _frames = frames,
+        super(const LibraryState(isLoading: true)) {
     refresh();
   }
 
   final LibraryRepository _repo;
   final SessionRepository _session;
+  final ResumeFrameStore? _frames;
   int _refreshToken = 0;
 
   Future<void> refresh() async {
@@ -101,6 +110,8 @@ class LibraryController extends StateNotifier<LibraryState> {
       final playlists = _repo.getPlaylistSummaries();
       final roots = await _repo.getLibraryRoots();
       if (!mounted || token != _refreshToken) return;
+      // LNK-01: frames of items no longer in Continue watching (e.g. past the history limit).
+      unawaited(_frames?.retainOnly([for (final item in recent) item.media.pathOrUri]));
       state = state.copyWith(
         recent: recent,
         playlists: playlists,
@@ -133,6 +144,7 @@ class LibraryController extends StateNotifier<LibraryState> {
   Future<void> removeFromHistory(MediaRef media) async {
     await _repo.removeFromHistory(media.pathOrUri);
     await _session.clearResumePosition(media.id);
+    await _frames?.remove(media.pathOrUri);
     _reloadRecent();
   }
 
@@ -143,6 +155,7 @@ class LibraryController extends StateNotifier<LibraryState> {
     for (final media in cleared) {
       await _session.clearResumePosition(media.id);
     }
+    await _frames?.removeAll([for (final media in cleared) media.pathOrUri]);
     _reloadRecent();
   }
 

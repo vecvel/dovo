@@ -12,6 +12,27 @@ import 'library_test_utils.dart';
 /// Records the per-file calls the controller makes on top of the fake engine.
 class _RecordingEngine extends FakePlaybackEngine {
   final calls = <String>[];
+  final subtitleStyles = <SubtitleStyle>[];
+  final audioFilters = <AudioFilter>[];
+  final transforms = <VideoTransform>[];
+
+  @override
+  Future<void> setSubtitleStyle(SubtitleStyle style) {
+    subtitleStyles.add(style);
+    return super.setSubtitleStyle(style);
+  }
+
+  @override
+  Future<void> setAudioFilters(AudioFilter filter) {
+    audioFilters.add(filter);
+    return super.setAudioFilters(filter);
+  }
+
+  @override
+  Future<void> setVideoTransform(VideoTransform t) {
+    transforms.add(t);
+    return super.setVideoTransform(t);
+  }
 
   @override
   Future<void> open(MediaSource source, {Duration? startAt}) {
@@ -187,6 +208,91 @@ void main() {
       expect(engine.calls, ['open ${b.pathOrUri}', 'subDelay 0', 'audioDelay 0', 'adjust normal']);
     });
 
+    /// A new controller on the same saved settings, as after an app restart.
+    Future<(_RecordingEngine, ProviderContainer)> restart() async {
+      container.dispose(); // Writes the settings saves still waiting.
+      await engine.dispose();
+      final next = _RecordingEngine();
+      await next.initialize();
+      final restarted = ProviderContainer(overrides: [
+        ...env.overrides,
+        playbackEngineProvider.overrideWithValue(next),
+      ]);
+      container = restarted;
+      engine = next;
+      restarted.read(playerControllerProvider.notifier);
+      await _flush();
+      return (next, restarted);
+    }
+
+    test('the subtitle style survives a restart and reaches the engine before any file opens', () async {
+      const style = SubtitleStyle(fontSize: 72, fontColor: 0xFFFFFF00, backgroundColor: 0xA0000000, verticalPosition: 80);
+      await player().setSubtitleStyle(style);
+      final (next, _) = await restart();
+      expect(next.subtitleStyles, hasLength(1));
+      final restored = next.subtitleStyles.single;
+      expect(restored.fontSize, 72);
+      expect(restored.fontColor, 0xFFFFFF00);
+      expect(restored.backgroundColor, 0xA0000000);
+      expect(restored.verticalPosition, 80);
+      expect(env.session.getSubtitleStyle().fontSize, 72);
+    });
+
+    test('the equalizer, its preset and the dynamics survive a restart', () async {
+      final filter = const AudioFilter().applyPreset('Rock').copyWith(nightModeDrc: true);
+      await player().setAudioFilters(filter);
+      final (next, _) = await restart();
+      final restored = next.audioFilters.single;
+      expect(restored.equalizerBands.map((b) => b.gain), AudioFilter.presets['Rock']);
+      expect(restored.nightModeDrc, isTrue);
+      expect(restored.loudnessNormalization, isFalse);
+    });
+
+    test('default style and flat equalizer are not sent at start', () async {
+      await player().setSubtitleStyle(SubtitleStyle.normal);
+      await player().setAudioFilters(const AudioFilter());
+      final (next, _) = await restart();
+      expect(next.subtitleStyles, isEmpty);
+      expect(next.audioFilters, isEmpty);
+    });
+
+    test('aspect ratio and zoom are kept per file and never leak to another one', () async {
+      await player().openMedia(a);
+      await player().setVideoTransform(const VideoTransform(aspectOverride: '4:3', zoom: 1.5));
+      // Opening another file writes the pending save for the first one.
+      await player().openMedia(b);
+      expect(engine.transforms.last.aspectOverride, isNull);
+      expect(engine.transforms.last.zoom, 1.0);
+
+      final (next, restarted) = await restart();
+      await restarted.read(playerControllerProvider.notifier).openMedia(a);
+      expect(next.transforms.last.aspectOverride, '4:3');
+      expect(next.transforms.last.zoom, 1.5);
+      await restarted.read(playerControllerProvider.notifier).openMedia(b);
+      expect(next.transforms.last.aspectOverride, isNull);
+      expect(next.transforms.last.zoom, 1.0);
+    });
+
+    test('going back to Auto and 100 % forgets the file\'s transform', () async {
+      await player().openMedia(a);
+      await player().setVideoTransform(const VideoTransform(aspectOverride: '16:9'));
+      await player().setVideoTransform(VideoTransform.normal);
+      final (next, restarted) = await restart();
+      expect(env.prefs.getKeys().where((k) => k.startsWith('dovo_video_transform_')), isEmpty);
+      await restarted.read(playerControllerProvider.notifier).openMedia(a);
+      expect(next.transforms.last.isNormal, isTrue);
+    });
+
+    test('a slider drag writes once, after it settles', () async {
+      await player().openMedia(a);
+      for (final zoom in [1.1, 1.2, 1.3]) {
+        await player().setVideoTransform(VideoTransform(zoom: zoom));
+      }
+      expect(env.session.getVideoTransform(a.id).isNormal, isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect(env.session.getVideoTransform(a.id).zoom, 1.3);
+    });
+
     test('a superseded open does not apply its settings or record history', () async {
       await env.session.saveSubtitleDelay(a.id, const Duration(seconds: 2));
       final first = player().openMedia(a);
@@ -256,14 +362,38 @@ void main() {
     const newPath = '/var/mobile/Containers/Data/Application/AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE/Documents/a.mkv';
     await env.session.saveResumePosition(oldPath, const Duration(minutes: 3), const Duration(minutes: 40));
     await env.session.saveSubtitleDelay(oldPath, const Duration(seconds: 1));
+    await env.session.saveVideoTransform(oldPath, const VideoTransform(aspectOverride: '4:3'));
     await env.session.saveResumePosition('/Volumes/x.mkv', const Duration(minutes: 2), const Duration(minutes: 40));
 
     final moved = await env.session.migrateMediaIds((id) => id == oldPath ? newPath : id);
-    expect(moved, 3);
+    expect(moved, 4);
     expect(env.session.getResumePosition(newPath, Duration.zero), const Duration(minutes: 3));
     expect(env.session.getResumeInfo(newPath)?.duration, const Duration(minutes: 40));
     expect(env.session.getSubtitleDelay(newPath), const Duration(seconds: 1));
     expect(env.session.getResumePosition(oldPath, Duration.zero), isNull);
+    expect(env.session.getVideoTransform(newPath).aspectOverride, '4:3');
     expect(env.session.getResumePosition('/Volumes/x.mkv', Duration.zero), const Duration(minutes: 2));
+  });
+
+  test('SessionRepository moves every per-file value of a saved link to its copy, aspect and zoom included',
+      () async {
+    const link = 'https://example.com/v.mp4';
+    const copy = '/var/mobile/Documents/v.mp4';
+    await env.session.saveResumePosition(link, const Duration(minutes: 3), const Duration(minutes: 40));
+    await env.session.saveSubtitleDelay(link, const Duration(seconds: 1));
+    await env.session.saveAudioDelay(link, const Duration(milliseconds: -200));
+    await env.session.saveVideoAdjust(link, const VideoAdjust(brightness: 20));
+    await env.session.saveVideoTransform(link, const VideoTransform(aspectOverride: '4:3', zoom: 1.5));
+
+    final moved = await env.session.moveMediaValues(link, copy);
+    expect(moved, 6);
+    expect(env.session.getResumePosition(copy, Duration.zero), const Duration(minutes: 3));
+    expect(env.session.getSubtitleDelay(copy), const Duration(seconds: 1));
+    expect(env.session.getAudioDelay(copy), const Duration(milliseconds: -200));
+    expect(env.session.getVideoAdjust(copy).brightness, 20);
+    expect(env.session.getVideoTransform(copy).aspectOverride, '4:3');
+    expect(env.session.getVideoTransform(copy).zoom, 1.5);
+    expect(env.session.getVideoTransform(link).isNormal, isTrue, reason: 'nothing stays keyed to the link');
+    expect(env.session.getResumePosition(link, Duration.zero), isNull);
   });
 }

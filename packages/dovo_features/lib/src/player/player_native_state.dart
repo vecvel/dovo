@@ -94,6 +94,12 @@ final playerNativeStateProvider = StateNotifierProvider<PlayerNativeStateNotifie
   (ref) => PlayerNativeStateNotifier(ref.watch(playbackEngineProvider)),
 );
 
+/// How long the player screen waits, after the app went to the background while AVPlayer played
+/// with automatic Picture in Picture, before it pauses because PiP did not start and "Play in
+/// background" is off. Shorter than the native player's own wait (1 s) before it lets the layer
+/// go and plays the sound on, so a pause comes first.
+const Duration playerAutoPipGrace = Duration(milliseconds: 500);
+
 /// Whether the player shows the hybrid engine's native controls (Picture in Picture, the AVPlayer
 /// AirPlay button, the automatic PiP switch): iOS only. Tests override it.
 final playerNativeControlsProvider = Provider<bool>(

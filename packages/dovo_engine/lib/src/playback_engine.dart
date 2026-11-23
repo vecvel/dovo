@@ -106,6 +106,12 @@ abstract interface class PlaybackEngine {
   Future<void> setSubtitleStyle(SubtitleStyle style);
   Future<void> setSecondarySubtitleTrack(String? id);
 
+  /// Whether libmpv draws the subtitles into its picture (the default). The player turns it off
+  /// while it draws the subtitle text itself above the colors it tints the picture with, so the
+  /// subtitles keep their own colors. The tracks stay selected and timed (their text still
+  /// arrives). A no-op where libmpv doesn't draw them anyway (Android) and on AVPlayer.
+  Future<void> setEngineDrawsSubtitles(bool draws);
+
   // Picture in Picture (AVPlayer only; no-ops on libmpv)
   Future<void> startPictureInPicture();
   Future<void> stopPictureInPicture();

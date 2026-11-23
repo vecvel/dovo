@@ -6,6 +6,7 @@ import '../foundation/dovo_internal.dart';
 import '../theme/dovo_depth.dart';
 import '../theme/dovo_theme.dart';
 import '../theme/dovo_tokens.dart';
+import 'dovo_bar_edge.dart';
 import 'dovo_icon_button.dart';
 import 'dovo_toast.dart';
 import '../icons/dovo_icons.dart';
@@ -101,7 +102,10 @@ class DovoSheetHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
+    // The shared bar line under the header once the sheet's content scrolls under it (owner
+    // 2026-11-23), the same line as under every page's title bar.
+    final scrolled = _DovoSheetScrollScope.of(context);
+    final row = Padding(
       padding: EdgeInsets.fromLTRB(leading == null ? 16 : 8, 2, 8, 6),
       child: Row(
         children: [
@@ -139,8 +143,32 @@ class DovoSheetHeader extends StatelessWidget {
         ],
       ),
     );
+    if (scrolled == null) return row;
+    return ValueListenableBuilder<bool>(
+      valueListenable: scrolled,
+      builder: (context, shown, child) => DovoBarEdge(color: DovoColors.surface, showLine: shown, child: child!),
+      child: row,
+    );
   }
 }
+
+/// Whether the open sheet's content has scrolled from its top, for [DovoSheetHeader]'s line.
+class _DovoSheetScrollScope extends InheritedWidget {
+  const _DovoSheetScrollScope({required this.scrolled, required super.child});
+
+  final ValueNotifier<bool> scrolled;
+
+  static ValueNotifier<bool>? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_DovoSheetScrollScope>()?.scrolled;
+
+  @override
+  bool updateShouldNotify(_DovoSheetScrollScope oldWidget) => scrolled != oldWidget.scrolled;
+}
+
+/// The space a sheet's content keeps under its last row for the home indicator: inside the
+/// scrolling content, never as a fixed band under it (owner 2026-11-23). A sheet's own scroll view
+/// (`isScrollControlled: false`) adds this to its bottom padding.
+double dovoSheetBottomInset(BuildContext context) => MediaQuery.paddingOf(context).bottom;
 
 class _DovoSheetRoute<T> extends PopupRoute<T> {
   _DovoSheetRoute({
@@ -244,6 +272,17 @@ class _DovoSheetState extends State<_DovoSheet> with SingleTickerProviderStateMi
   /// How far the sheet is dragged down. A notifier, so a drag moves the sheet without building the
   /// content again (no rebuilds of live content while a finger is on the sheet).
   final ValueNotifier<double> _drag = ValueNotifier<double>(0);
+
+  /// Whether the content has scrolled from its top (the header's line).
+  final ValueNotifier<bool> _scrolled = ValueNotifier<bool>(false);
+
+  bool _onScroll(ScrollNotification notification) {
+    if (notification.metrics.axis == Axis.vertical) {
+      _scrolled.value = notification.metrics.pixels > notification.metrics.minScrollExtent + 0.5;
+    }
+    return false;
+  }
+
   double _settleFrom = 0;
   late final AnimationController _settle;
   late final Animation<Offset> _slide;
@@ -265,6 +304,7 @@ class _DovoSheetState extends State<_DovoSheet> with SingleTickerProviderStateMi
     _settle.dispose();
     _fade.dispose();
     _drag.dispose();
+    _scrolled.dispose();
     super.dispose();
   }
 
@@ -297,7 +337,9 @@ class _DovoSheetState extends State<_DovoSheet> with SingleTickerProviderStateMi
         media.size.height - keyboard - media.padding.top - 8,
       ),
     );
-    final content = widget.builder(context);
+    // The home indicator's space sits inside the content (it scrolls with it) instead of as a
+    // fixed band under it; none while the keyboard lifts the sheet.
+    final bottomInset = keyboard > 0 ? 0.0 : math.max(media.padding.bottom, media.viewPadding.bottom);
     // A portrait phone sheet spans the screen; from 600 px it spans the screen minus the page
     // gutters. A phone in landscape gets a centred sheet at most [landscapePhoneMaxWidth] wide, as on
     // iOS, so it never runs under the Dynamic Island or the notch even where a full-screen page (the
@@ -334,41 +376,59 @@ class _DovoSheetState extends State<_DovoSheet> with SingleTickerProviderStateMi
         decoration: ShapeDecoration(shape: DovoDepth.border(borderRadius: DovoRadius.sheetTop)),
         child: ClipRSuperellipse(
           borderRadius: DovoRadius.sheetTop,
-          child: MediaQuery.removePadding(
-            context: context,
-            removeLeft: true,
-            removeRight: true,
+          child: MediaQuery(
+            // The content reads the bottom inset (dovoSheetBottomInset) and puts it in its own
+            // scroll padding; the sides are the sheet's.
+            data: media.copyWith(
+              padding: media.padding.copyWith(left: 0, right: 0, bottom: bottomInset),
+              viewPadding: media.viewPadding.copyWith(left: 0, right: 0, bottom: bottomInset),
+            ),
             child: SafeArea(
               top: false,
+              bottom: false,
               minimum: sideInsets,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (widget.showDragHandle)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8, bottom: 4),
-                      child: Center(
-                        child: Container(
-                          width: 36,
-                          height: 5,
-                          // Grabber: 36 x 5, white 30 %.
-                          decoration: BoxDecoration(
-                            color: const Color(0x4DFFFFFF),
-                            borderRadius: BorderRadius.circular(2.5),
+              child: _DovoSheetScrollScope(
+                scrolled: _scrolled,
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: _onScroll,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (widget.showDragHandle)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8, bottom: 4),
+                          child: Center(
+                            child: Container(
+                              width: 36,
+                              height: 5,
+                              // Grabber: 36 x 5, white 30 %.
+                              decoration: BoxDecoration(
+                                color: const Color(0x4DFFFFFF),
+                                borderRadius: BorderRadius.circular(2.5),
+                              ),
+                            ),
                           ),
+                        )
+                      else
+                        const SizedBox(height: 8),
+                      if (widget.title case final title?) DovoSheetHeader(title: title),
+                      Flexible(
+                        child: Builder(
+                          builder: (context) {
+                            final content = widget.builder(context);
+                            return widget.isScrollControlled
+                                ? SingleChildScrollView(
+                                    padding: widget.padding.add(EdgeInsets.only(bottom: bottomInset)),
+                                    child: content,
+                                  )
+                                : Padding(padding: widget.padding, child: content);
+                          },
                         ),
                       ),
-                    )
-                  else
-                    const SizedBox(height: 8),
-                  if (widget.title case final title?) DovoSheetHeader(title: title),
-                  Flexible(
-                    child: widget.isScrollControlled
-                        ? SingleChildScrollView(padding: widget.padding, child: content)
-                        : Padding(padding: widget.padding, child: content),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),

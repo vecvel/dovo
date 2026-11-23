@@ -634,14 +634,68 @@ void main() {
       expect(snaps.last.subtitleStyle.fontColor, 0xFFFFFF00);
     });
 
-    test('styling subtitles that are showing moves the file at once; the default style stays', () async {
-      await openOnAv(positionMs: 3000, tracks: [avTrack('0', 'subtitle', selected: true)]);
+    test('styling a subtitle the user turned on moves the file at once; the default style stays', () async {
+      await openOnAv(positionMs: 3000, tracks: [avTrack('0', 'subtitle')]);
+      await engine.setSubtitleTrack('0');
+      await host.push(positionMs: 3000, tracks: [avTrack('0', 'subtitle', selected: true)]);
       await engine.setSubtitleStyle(SubtitleStyle.normal);
       expect(engine.activeKind, PlaybackEngineKind.avPlayer);
       await engine.setSubtitleStyle(const SubtitleStyle(verticalPosition: 80));
       await pumpEvents();
       expect(engine.activeKind, PlaybackEngineKind.mpv);
       expect(mpv.calls, contains('open:3000'));
+    });
+
+    test('a subtitle AVFoundation turned on by itself stays on AVPlayer under a style', () async {
+      // Forced-only subtitles, the system captions setting or the file's default.
+      await openOnAv(positionMs: 3000, tracks: [avTrack('0', 'subtitle', selected: true)]);
+      await engine.setSubtitleStyle(const SubtitleStyle(fontColor: 0xFFFFFF00));
+      await host.push(positionMs: 3500, tracks: [avTrack('0', 'subtitle', selected: true)]);
+      await pumpEvents();
+      expect(engine.activeKind, PlaybackEngineKind.avPlayer);
+      expect(mpvCreated, 0);
+    });
+
+    test('the user picking a subtitle under a style hands over at the same position', () async {
+      final off = [avTrack('0', 'subtitle'), avTrack('1', 'subtitle')];
+      await openOnAv(positionMs: 9000, tracks: off);
+      await engine.setSubtitleStyle(const SubtitleStyle(fontSize: 70));
+      await pumpEvents();
+      expect(engine.activeKind, PlaybackEngineKind.avPlayer);
+      await engine.setSubtitleTrack('0');
+      await host.push(positionMs: 9200, tracks: [avTrack('0', 'subtitle', selected: true), avTrack('1', 'subtitle')]);
+      await pumpEvents();
+      expect(engine.activeKind, PlaybackEngineKind.mpv);
+      expect(mpv.calls, contains('open:9200'));
+      // AVPlayer's option 0 is libmpv's track 1, which stays on, drawn in the chosen style.
+      expect(mpv.calls, isNot(contains('subtitle:no')));
+      expect(snaps.last.tracks.selectedSubtitleTrackId, '1');
+      expect(snaps.last.subtitleStyle.fontSize, 70);
+    });
+
+    test('turning subtitles off clears the pick; a new file starts without one', () async {
+      await openOnAv(positionMs: 2000, tracks: [avTrack('0', 'subtitle')]);
+      await engine.setSubtitleStyle(const SubtitleStyle(fontSize: 70));
+      await engine.setSubtitleTrack('0');
+      await engine.setSubtitleTrack('no');
+      await host.push(positionMs: 2500, tracks: [avTrack('0', 'subtitle', selected: true)]);
+      await pumpEvents();
+      expect(engine.activeKind, PlaybackEngineKind.avPlayer);
+
+      await engine.setSubtitleTrack('0');
+      await openOnAv(path: '/m/b.mp4', positionMs: 1000, tracks: [avTrack('0', 'subtitle', selected: true)]);
+      await pumpEvents();
+      expect(engine.activeKind, PlaybackEngineKind.avPlayer);
+      expect(mpvCreated, 0);
+    });
+
+    test('a style restored before the first file opens an MP4 on AVPlayer', () async {
+      await engine.setSubtitleStyle(const SubtitleStyle(fontColor: 0xFFFFFF00, fontSize: 70));
+      await openOnAv(positionMs: 1000, tracks: [avTrack('0', 'subtitle', selected: true)]);
+      await pumpEvents();
+      expect(engine.activeKind, PlaybackEngineKind.avPlayer);
+      expect(snaps.last.subtitleStyle.fontColor, 0xFFFFFF00);
+      expect(mpvCreated, 0);
     });
 
     test('a seek made while AVPlayer loads is where the handed-off file starts', () async {

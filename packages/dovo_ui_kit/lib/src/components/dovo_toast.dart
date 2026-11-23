@@ -1,8 +1,12 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
 import '../foundation/dovo_internal.dart';
 import '../theme/dovo_theme.dart';
 import '../theme/dovo_tokens.dart';
+import 'dovo_bottom_chrome.dart';
 import 'dovo_button.dart';
 import 'dovo_surface.dart';
 import '../icons/dovo_icon.dart';
@@ -17,6 +21,8 @@ abstract final class DovoToast {
   ///
   /// [bottomOffset] is the gap above the bottom safe area, e.g. to clear a control bar.
   /// When [topOffset] is set the toast sits that far below the top safe area instead.
+  /// With [messageListenable] the text follows its value while the toast shows (a progress
+  /// toast: "Saving… 42 %"); [message] is the text until then and for semantics.
   static void show(
     BuildContext context,
     String message, {
@@ -27,6 +33,7 @@ abstract final class DovoToast {
     double? topOffset,
     String? actionLabel,
     VoidCallback? onAction,
+    ValueListenable<String>? messageListenable,
   }) {
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     if (overlay == null) return;
@@ -42,6 +49,7 @@ abstract final class DovoToast {
         topOffset: topOffset,
         actionLabel: actionLabel,
         onAction: onAction,
+        messageListenable: messageListenable,
         onDone: () {
           if (_current == entry) dismiss();
         },
@@ -76,7 +84,11 @@ class _DovoToastView extends StatefulWidget {
     required this.onDisposed,
     this.actionLabel,
     this.onAction,
+    this.messageListenable,
   });
+
+  /// The live text, when it changes while the toast shows.
+  final ValueListenable<String>? messageListenable;
 
   /// Optional `primaryLight` text action ("Undo"); tapping it runs [onAction] and dismisses.
   final String? actionLabel;
@@ -139,6 +151,24 @@ class _DovoToastViewState extends State<_DovoToastView> with SingleTickerProvide
     if (_controller.value < fadeOutStart) _controller.value = fadeOutStart;
   }
 
+  Widget _text(String message) => Text(
+        message,
+        maxLines: 3,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w500,
+          height: 1.3,
+          color: DovoColors.textPrimary,
+        ),
+      );
+
+  Widget _message() {
+    final live = widget.messageListenable;
+    if (live == null) return _text(widget.message);
+    return ValueListenableBuilder<String>(valueListenable: live, builder: (context, value, _) => _text(value));
+  }
+
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
@@ -154,7 +184,11 @@ class _DovoToastViewState extends State<_DovoToastView> with SingleTickerProvide
     final keyboardUp = media.viewInsets.bottom > 0;
     final topOffset = widget.topOffset ?? (keyboardUp ? 16.0 : null);
     final top = topOffset == null ? null : media.padding.top + topOffset;
-    final bottom = media.padding.bottom + widget.bottomOffset;
+    // Never over a bottom bar on screen (the tab bar, the selection bar): above it by the gap.
+    final chrome = DovoBottomChrome.visibleHeight();
+    final bottom = chrome > 0
+        ? chrome + math.min(widget.bottomOffset, DovoSpacing.md)
+        : media.padding.bottom + widget.bottomOffset;
     final slide = top == null ? 16.0 : -16.0;
 
     return Positioned(
@@ -191,17 +225,7 @@ class _DovoToastViewState extends State<_DovoToastView> with SingleTickerProvide
                         Flexible(
                           child: Padding(
                             padding: const EdgeInsets.symmetric(vertical: 8),
-                            child: Text(
-                              widget.message,
-                              maxLines: 3,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w500,
-                                height: 1.3,
-                                color: DovoColors.textPrimary,
-                              ),
-                            ),
+                            child: _message(),
                           ),
                         ),
                         if (widget.actionLabel != null) ...[

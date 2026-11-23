@@ -66,94 +66,97 @@ class HomeSelectionBar extends ConsumerWidget {
           autofocus: true,
           // Full width (owner 2026-11-23): the card spans the screen with rounded top corners, and
           // the actions scroll from edge to edge, fading out at both sides.
-          child: SafeArea(
-            top: false,
-            left: false,
-            right: false,
-            child: Semantics(
-              container: true,
-              explicitChildNodes: true,
-              label: 'Selection',
-              // The bottom tab bar's look (owner 2026-11-23): `surface` at 92 %, square corners and
-              // the same 0.5 pt top hairline, full width.
-              child: DecoratedBox(
-                key: const ValueKey('home-selection-bar'),
-                decoration: BoxDecoration(
-                  color: DovoColors.surface.withValues(alpha: 0.92),
-                  border: const Border(top: BorderSide(color: DovoColors.hairline, width: DovoBorders.width)),
-                ),
-                child: Padding(
-                  // 12 pt under the action row so the buttons don't sit on the tab bar's line
-                  // (owner 2026-11-23); 4 pt on top, where the 44 pt clear button already breathes.
-                  padding: const EdgeInsets.only(top: DovoSpacing.xs, bottom: DovoSpacing.md),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.xs),
-                          child: Row(children: [
-                            DovoIconButton(
-                              key: const ValueKey('selection-clear'),
-                              icon: DovoIcons.close,
-                              semanticLabel: 'Clear selection',
-                              tooltip: 'Clear selection',
-                              onPressed: clear,
-                            ),
-                            const SizedBox(width: DovoSpacing.xs),
-                            Expanded(
-                              child: Semantics(
-                                liveRegion: true,
-                                child: Text(
-                                  selectionCountLabel(selection.length),
-                                  key: const ValueKey('selection-count'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: DovoTextStyles.label.copyWith(
-                                    color: DovoColors.foregroundOn(DovoColors.surface),
+          // Toasts ("Saving… 42 %", "Imported") sit above the bar, never over it.
+          child: DovoBottomChrome(
+            child: SafeArea(
+              top: false,
+              left: false,
+              right: false,
+              child: Semantics(
+                container: true,
+                explicitChildNodes: true,
+                label: 'Selection',
+                // The bottom tab bar's look (owner 2026-11-23): `surface` at 92 %, square corners and
+                // the same 0.5 pt top hairline, full width.
+                child: DecoratedBox(
+                  key: const ValueKey('home-selection-bar'),
+                  decoration: BoxDecoration(
+                    color: DovoColors.surface.withValues(alpha: 0.92),
+                    border: const Border(top: BorderSide(color: DovoColors.hairline, width: DovoBorders.width)),
+                  ),
+                  child: Padding(
+                    // 12 pt under the action row so the buttons don't sit on the tab bar's line
+                    // (owner 2026-11-23); 4 pt on top, where the 44 pt clear button already breathes.
+                    padding: const EdgeInsets.only(top: DovoSpacing.xs, bottom: DovoSpacing.md),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.xs),
+                            child: Row(children: [
+                              DovoIconButton(
+                                key: const ValueKey('selection-clear'),
+                                icon: DovoIcons.close,
+                                semanticLabel: 'Clear selection',
+                                tooltip: 'Clear selection',
+                                onPressed: clear,
+                              ),
+                              const SizedBox(width: DovoSpacing.xs),
+                              Expanded(
+                                child: Semantics(
+                                  liveRegion: true,
+                                  child: Text(
+                                    selectionCountLabel(selection.length),
+                                    key: const ValueKey('selection-count'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: DovoTextStyles.label.copyWith(
+                                      color: DovoColors.foregroundOn(DovoColors.surface),
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ])),
-                      if (groups.isNotEmpty)
-                        // Edge to edge, no fading at the sides (owner 2026-11-23).
-                        SingleChildScrollView(
-                          key: const ValueKey('selection-actions'),
-                          scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.md),
-                          child: Row(children: [
-                            for (final (i, group) in groups.indexed) ...[
-                              if (i > 0)
-                                Container(
-                                  width: 1,
-                                  height: 24,
-                                  margin: const EdgeInsets.symmetric(horizontal: DovoSpacing.xs),
-                                  color: DovoColors.border,
-                                ),
-                              Semantics(
-                                key: ValueKey('selection-group-${group.id}'),
-                                container: true,
-                                explicitChildNodes: true,
-                                label: group.title,
-                                child: Row(children: [
-                                  for (final action in group.actions)
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.xxs),
-                                      child: DovoButton.tonal(
-                                        key: ValueKey('selection-action-${action.id}'),
-                                        label: action.label,
-                                        icon: action.icon,
-                                        semanticLabel: action.semanticLabel,
-                                        onPressed: () => invoke(action),
+                            ])),
+                        if (groups.isNotEmpty)
+                          // Edge to edge, no fading at the sides (owner 2026-11-23).
+                          SingleChildScrollView(
+                            key: const ValueKey('selection-actions'),
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.md),
+                            child: Row(children: [
+                              for (final (i, group) in groups.indexed) ...[
+                                if (i > 0)
+                                  Container(
+                                    width: 1,
+                                    height: 24,
+                                    margin: const EdgeInsets.symmetric(horizontal: DovoSpacing.xs),
+                                    color: DovoColors.border,
+                                  ),
+                                Semantics(
+                                  key: ValueKey('selection-group-${group.id}'),
+                                  container: true,
+                                  explicitChildNodes: true,
+                                  label: group.title,
+                                  child: Row(children: [
+                                    for (final action in group.actions)
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.xxs),
+                                        child: DovoButton.tonal(
+                                          key: ValueKey('selection-action-${action.id}'),
+                                          label: action.label,
+                                          icon: action.icon,
+                                          semanticLabel: action.semanticLabel,
+                                          onPressed: () => invoke(action),
+                                        ),
                                       ),
-                                    ),
-                                ]),
-                              ),
-                            ],
-                          ]),
-                        ),
-                    ],
+                                  ]),
+                                ),
+                              ],
+                            ]),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),

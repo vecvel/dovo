@@ -222,14 +222,16 @@ void main() {
       await tester.runAsync(() => ref.read(queueControllerProvider.notifier).playFrom([LibraryRepository.mediaRefForFile(video)]));
       await pumpFrames(tester);
       expect(canSaveToDovoFolder(ref), isTrue);
+      expect(saveToDovoFolderMenuItem(ctx, ref)!.label, 'Save to Dovo folder');
 
       final first = (await tester.runAsync(() => saveToDovoFolder(ctx, ref)))!;
       await pumpFrames(tester);
       expect(first.sourceHint, SourceHint.player);
       expect(find.text('Saved to Dovo folders'), findsOneWidget);
 
-      final item = saveToDovoFolderMenuItem(ctx, ref)!;
-      expect(item.label, 'Save to Dovo folder');
+      // EXTENDED: LNK-02 (owner 2026-11-23): a file already in Dovo is not offered again.
+      expect(saveToDovoFolderMenuItem(ctx, ref), isNull);
+      expect(canSaveToDovoFolder(ref), isFalse);
 
       final again = (await tester.runAsync(() => saveToDovoFolder(ctx, ref)))!;
       await pumpFrames(tester);

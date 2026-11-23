@@ -1,0 +1,4 @@
+name: dovo_engine
+dependencies:
+  flutter:
+    sdk: flutter

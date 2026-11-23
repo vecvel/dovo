@@ -24,6 +24,7 @@ import 'player_options.dart';
 import 'player_sheets.dart';
 import 'player_system_port.dart';
 import 'player_view_transform.dart';
+import 'resume_frames.dart';
 
 // Shortcut Intents
 class PlayPauseIntent extends Intent { const PlayPauseIntent(); }
@@ -149,8 +150,20 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
 
   /// The video track to bring back when the app returns after playing on in the background.
   String? _videoTrackBeforeHide;
+
+  /// Whether the app is hidden (between [_onHide] and [_onShow]).
+  bool _hidden = false;
+
+  /// After hiding on AVPlayer with background play off: pauses unless Picture in Picture started.
+  Timer? _pipWatch;
   NowPlayingInfo? _nowPlaying;
   final Stopwatch _nowPlayingAge = Stopwatch();
+
+  /// LNK-01: saves the frame on screen for Continue watching on pause, on leaving and on hide.
+  late final ResumeFrameCapturer _frames;
+
+  /// The latest player state, for the capture on leaving (no `ref` reads in [dispose]).
+  PlayerState? _latest;
 
   static bool get _isMobilePlatform =>
       !kIsWeb && (defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android);
@@ -167,10 +180,19 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
     _brightness = ref.read(playerBrightnessProvider.notifier);
     _view = ref.read(playerViewProvider.notifier);
     _sleep = ref.read(playerSleepTimerProvider.notifier);
+    // LNK-02: a link saved into Dovo while it plays keeps its frame under the saved copy.
+    _frames = ResumeFrameCapturer(
+      engine: _engine,
+      store: ref.read(resumeFrameStoreProvider),
+      keyOf: (media) => _playerCtrl.storageRefFor(media).pathOrUri,
+    );
+    _latest = ref.read(playerControllerProvider);
     // HYB-03: follow the hybrid engine from the start (PiP and AirPlay state) and send it the saved
     // "Picture in Picture automatically" choice before the first file plays.
     ref.read(playerNativeStateProvider);
     ref.read(playerAutoPipProvider);
+    // The saved "Play in background" loads now, not on the first hide (it would read the default).
+    ref.read(playerBackgroundAudioProvider);
     unawaited(_system.activate());
     _remote = _system.commands.listen(_onRemoteCommand);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -180,7 +202,11 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
 
   @override
   void dispose() {
+    // LNK-01: leaving the player keeps the frame on screen for Continue watching (asked before
+    // the pause below; a capture from Back is not repeated).
+    _captureFrame(_latest);
     _sheets.dispose();
+    _pipWatch?.cancel();
     _lifecycle.dispose();
     _stopFullscreenSync();
     _remote?.cancel();
@@ -204,18 +230,35 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
     super.dispose();
   }
 
+  /// LNK-01: saves the current frame for Continue watching unless there is nothing worth saving
+  /// (see [resumeFrameSkipReason]). The engine is asked synchronously, before any caller turns the
+  /// video track off.
+  void _captureFrame(PlayerState? state, {Duration? position}) {
+    if (state == null) return;
+    Duration at;
+    try {
+      at = position ?? _playerCtrl.currentPosition;
+    } on Object {
+      // The controller is already gone (the whole scope tears down).
+      at = state.position;
+    }
+    unawaited(_frames.capture(state, position: at, videoHidden: _videoTrackBeforeHide != null));
+  }
+
   void _onHide() {
     _playerCtrl.saveResumePoint();
+    // LNK-01: the frame on screen as the app leaves, before the picture may be dropped below.
+    _captureFrame(ref.read(playerControllerProvider));
     if (!_isMobilePlatform) return;
     unawaited(_brightness.restore());
     final state = ref.read(playerControllerProvider);
-    // HYB-03: on AVPlayer, Picture in Picture takes the picture along (already on, or starting by
-    // itself as the app leaves while playing), so playback goes on untouched. The same holds while
-    // AVPlayer plays on an AirPlay device: external playback goes on with the phone in the background.
     final native = ref.read(playerNativeStateProvider);
-    final autoPip = native.pipPossible && state.isPlaying && ref.read(playerAutoPipProvider);
-    if (native.onAvPlayer && (native.pipActive || native.airPlayActive || autoPip)) return;
     final keepPlaying = state.isPlaying && _system.supportsBackgroundAudio && ref.read(playerBackgroundAudioProvider);
+    _hidden = true;
+    if (native.onAvPlayer) {
+      _hideOnAvPlayer(state, native, keepPlaying: keepPlaying);
+      return;
+    }
     if (!keepPlaying) {
       // "Play in background" off (it is on by default): pause while the app is away.
       unawaited(_playerCtrl.pause());
@@ -227,7 +270,33 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
     unawaited(_playerCtrl.setVideoTrack('no'));
   }
 
+  /// HYB-03: AVPlayer keeps its own picture as the app leaves, so the video track and the surface
+  /// are never touched here (turning the track off or remounting the surface would take the layer
+  /// away from Picture in Picture). Picture in Picture takes the picture along (on, or starting by
+  /// itself while playing), AirPlay plays on, and otherwise the native player lets its layer go and
+  /// plays the sound alone. Only "Play in background" off pauses.
+  void _hideOnAvPlayer(PlayerState state, PlayerNativeState native, {required bool keepPlaying}) {
+    if (native.pipActive || native.airPlayActive) return;
+    final autoPip = native.pipPossible && state.isPlaying && ref.read(playerAutoPipProvider);
+    if (autoPip) {
+      // iOS may still not start it (its own "Start PiP Automatically" switch is off): then, with
+      // background play off, pause before the native player would play the sound on.
+      if (!keepPlaying) {
+        _pipWatch?.cancel();
+        _pipWatch = Timer(playerAutoPipGrace, () {
+          if (!mounted || !_hidden || ref.read(playerNativeStateProvider).pipActive) return;
+          unawaited(_playerCtrl.pause());
+        });
+      }
+      return;
+    }
+    if (!keepPlaying) unawaited(_playerCtrl.pause());
+  }
+
   void _onShow() {
+    _hidden = false;
+    _pipWatch?.cancel();
+    _pipWatch = null;
     final track = _videoTrackBeforeHide;
     _videoTrackBeforeHide = null;
     if (track != null) {
@@ -268,7 +337,7 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
     final media = state.currentMediaRef;
     if (media == null || !playerHasMedia(state)) return;
     final queue = ref.read(queueControllerProvider);
-    final info = NowPlayingInfo(
+    var info = NowPlayingInfo(
       title: media.title,
       duration: state.duration,
       position: state.position,
@@ -286,6 +355,23 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
       final expected = last.position + _nowPlayingAge.elapsed * last.rate;
       if ((info.position - expected).abs() < const Duration(milliseconds: 1500)) return;
     }
+    // The card's and the Dynamic Island's picture, looked up only when the card is sent (the
+    // native side keeps the decoded image per file and shows the app logo without one).
+    final artwork = nowPlayingArtworkPath(
+      frame: ref.read(resumeFrameStoreProvider)?.lookup(media.pathOrUri)?.path,
+      posterPath: media.posterPath,
+    );
+    if (artwork != null) {
+      info = NowPlayingInfo(
+        title: info.title,
+        duration: info.duration,
+        position: info.position,
+        rate: info.rate,
+        hasNext: info.hasNext,
+        hasPrevious: info.hasPrevious,
+        artworkPath: artwork,
+      );
+    }
     _nowPlaying = info;
     _nowPlayingAge
       ..reset()
@@ -294,6 +380,7 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
   }
 
   void _handleBack() {
+    _captureFrame(ref.read(playerControllerProvider));
     // Back ends Picture in Picture too: playback pauses with the player screen (see dispose).
     unawaited(_engine.stopPictureInPicture());
     unawaited(_playerCtrl.pause());
@@ -408,7 +495,13 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen<PlayerState>(playerControllerProvider, (_, next) => _syncNowPlaying(next));
+    ref.listen<PlayerState>(playerControllerProvider, (previous, next) {
+      _latest = next;
+      _syncNowPlaying(next);
+      // LNK-01: playback paused: keep the frame on screen for Continue watching.
+      final wasRunning = previous != null && (previous.isPlaying || previous.isBuffering);
+      if (wasRunning && next.status == PlaybackStatus.paused) _captureFrame(next);
+    });
     ref.listen<MediaRef?>(playerControllerProvider.select((s) => s.currentMediaRef), (previous, next) {
       // Zoom and rotation are per video.
       if (previous != next) _view.reset();

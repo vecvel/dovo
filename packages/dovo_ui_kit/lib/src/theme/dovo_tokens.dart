@@ -134,6 +134,9 @@ abstract final class DovoBorders {
   /// List dividers: white at 6 %.
   static const BorderSide divider = BorderSide(color: DovoColors.divider, width: width);
 
+  /// The line under sticky title bars and tab strips: [DovoColors.barSeparator], 0.5 pt.
+  static const BorderSide bar = BorderSide(color: DovoColors.barSeparator, width: width);
+
   /// Keyboard-only focus ring: [DovoColors.focusRing], 2 pt.
   static const BorderSide focus = BorderSide(color: DovoColors.focusRing, width: focusWidth);
   static const Border all = Border.fromBorderSide(hairline);

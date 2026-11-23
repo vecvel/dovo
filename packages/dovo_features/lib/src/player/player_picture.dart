@@ -49,7 +49,9 @@ List<double> playerColorMatrix(VideoAdjust adjust) {
 /// The widget tree is the same either way, so the first slider tick or Reset never remounts the
 /// video surface under it.
 ///
-/// Known limit: subtitles drawn inside the engine's picture widget are tinted with it.
+/// Whatever is inside [child] is tinted with it, so subtitles must not be: on libmpv
+/// `PlayerMpvPicture` draws them above this filter while the colors are tinted (libass would burn
+/// them into the picture otherwise).
 class PlayerColorAdjust extends StatelessWidget {
   const PlayerColorAdjust({super.key, required this.adjust, required this.child});
 

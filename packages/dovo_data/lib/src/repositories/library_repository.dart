@@ -319,6 +319,111 @@ class LibraryRepository {
 
   Future<void> clearHistory() => _prefs.remove(_kHistory);
 
+  /// Points the history entry of [oldPathOrUri] at [replacement] in the same place (LNK-02: a
+  /// saved link now plays its Dovo copy). A zero duration keeps the known one; an entry already
+  /// listed for [replacement] is dropped so it appears once. Returns false when [oldPathOrUri]
+  /// is not in history.
+  Future<bool> replaceInHistory(String oldPathOrUri, MediaRef replacement) async {
+    final recents = getRecentlyPlayed();
+    final index = recents.indexWhere((r) => r.pathOrUri == oldPathOrUri);
+    if (index < 0) return false;
+    final previous = recents[index];
+    final next = replacement.duration == Duration.zero ? replacement.copyWith(duration: previous.duration) : replacement;
+    final updated = <MediaRef>[
+      for (var i = 0; i < recents.length; i++)
+        if (i == index) next else if (recents[i].pathOrUri != replacement.pathOrUri) recents[i],
+    ];
+    await _writeHistory(updated);
+    return true;
+  }
+
+  // Saved into Dovo (LNK-02): which links and local files already have a Dovo library entry.
+
+  static const _kSavedMedia = 'dovo_saved_media';
+  static const _savedMediaLimit = 500;
+
+  /// The decoded records, read once and replaced on every write (the menus ask on each build).
+  Map<String, String>? _savedMediaCache;
+
+  /// The Dovo library entry id recorded for [pathOrUri] (a saved link, or a local file whose
+  /// content the import found in the library), or null.
+  String? savedEntryIdFor(String pathOrUri) => (_savedMediaCache ??= _decodeSavedMedia())[pathOrUri];
+
+  /// Records that [pathOrUri] is in the Dovo library as entry [entryId] (newest kept first; at
+  /// most 500 records).
+  Future<void> rememberSavedEntry(String pathOrUri, String entryId) async {
+    final records = _readSavedMedia()..remove(pathOrUri);
+    final next = Map<String, String>.fromEntries(<String, String>{pathOrUri: entryId, ...records}.entries.take(_savedMediaLimit));
+    _savedMediaCache = next;
+    await _prefs.setString(_kSavedMedia, jsonEncode(next));
+  }
+
+  /// Drops the record of [pathOrUri] (its entry was deleted).
+  Future<void> forgetSavedEntry(String pathOrUri) async {
+    final records = _readSavedMedia();
+    if (records.remove(pathOrUri) == null) return;
+    _savedMediaCache = records;
+    await _prefs.setString(_kSavedMedia, jsonEncode(records));
+  }
+
+  /// A copy of the records (callers may change it).
+  Map<String, String> _readSavedMedia() => {...(_savedMediaCache ??= _decodeSavedMedia())};
+
+  Map<String, String> _decodeSavedMedia() {
+    final raw = _prefs.getString(_kSavedMedia);
+    if (raw == null) return <String, String>{};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return <String, String>{};
+      return {
+        for (final e in decoded.entries)
+          if (e.key is String && e.value is String) e.key as String: e.value as String,
+      };
+    } catch (_) {
+      return <String, String>{};
+    }
+  }
+
+  // Link saves in flight (LNK-02), so a relaunched app can import a download that finished while
+  // it was not running.
+
+  static const _kPendingLinkSaves = 'dovo_pending_link_saves';
+
+  /// Download id -> its record (`url`, `title`, `dest`) of every link save not finished yet.
+  Map<String, Map<String, String>> pendingLinkSaves() {
+    final raw = _prefs.getString(_kPendingLinkSaves);
+    if (raw == null) return {};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return {};
+      return {
+        for (final e in decoded.entries)
+          if (e.key is String && e.value is Map)
+            e.key as String: {
+              for (final f in (e.value as Map).entries)
+                if (f.key is String && f.value is String) f.key as String: f.value as String,
+            },
+      };
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// Records (or, with [record] null, drops) the pending link save [id].
+  Future<void> setPendingLinkSave(String id, Map<String, String>? record) async {
+    final all = pendingLinkSaves();
+    if (record == null) {
+      if (all.remove(id) == null) return;
+    } else {
+      all[id] = record;
+    }
+    if (all.isEmpty) {
+      await _prefs.remove(_kPendingLinkSaves);
+    } else {
+      await _prefs.setString(_kPendingLinkSaves, jsonEncode(all));
+    }
+  }
+
   // Sidecar subtitle discovery (Read-only §7.3)
   static Future<List<String>> discoverSidecarSubtitles(String mediaPath) async {
     final file = File(mediaPath);

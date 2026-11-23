@@ -627,6 +627,10 @@ class AvPlayerEngine implements PlaybackEngine {
   @override
   Future<void> setSecondarySubtitleTrack(String? id) async {}
 
+  /// iOS draws AVPlayer's captions; colors never apply here (they move the file to libmpv).
+  @override
+  Future<void> setEngineDrawsSubtitles(bool draws) async {}
+
   // ---- Picture in Picture
 
   @override

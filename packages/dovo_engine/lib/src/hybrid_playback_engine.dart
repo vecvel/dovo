@@ -21,7 +21,7 @@ import 'playback_engine.dart';
 /// - **Handoff:** when AVPlayer refuses a file while loading, or a libmpv-only feature is asked for
 ///   (video adjustments, deinterlacing, audio filters, audio or subtitle delay, an extra subtitle
 ///   file, a secondary subtitle, software decoding, a volume boost over 100 %, a speed AVPlayer
-///   can't play, a styled subtitle on screen, raw mpv), the file moves to libmpv at the same
+///   can't play, a styled subtitle the user turned on, raw mpv), the file moves to libmpv at the same
 ///   position, with its play state, speed, volume and the tracks whose ids map. It comes back to
 ///   AVPlayer only on the next [open].
 /// - **Live settings:** every snapshot carries the settings as asked for (speed, volume, colors,
@@ -80,7 +80,14 @@ class HybridPlaybackEngine implements PlaybackEngine {
   VideoAdjust? _adjust;
   Duration? _audioDelay;
   Duration? _subtitleDelay;
+  bool? _engineDrawsSubtitles;
   bool _autoPip = true;
+
+  /// Whether the user turned a subtitle on in Dovo for the open file ([setSubtitleTrack]). Only
+  /// such a subtitle moves a styled file to libmpv: one AVFoundation selects by itself (forced-only
+  /// subtitles, the system's captions or SDH setting, the file's default) stays on AVPlayer, which
+  /// keeps Picture in Picture and AirPlay.
+  bool _userSubtitle = false;
 
   /// Per engine, the setting values last sent to it (so [_sync] sends only what changed).
   final Map<PlaybackEngine, Map<String, Object?>> _sent = {};
@@ -190,6 +197,8 @@ class HybridPlaybackEngine implements PlaybackEngine {
     await _send(engine, 'adjust', _adjust, () => engine.setVideoAdjust(_adjust!));
     await _send(engine, 'audioDelay', _audioDelay, () => engine.setAudioDelay(_audioDelay!));
     await _send(engine, 'subtitleDelay', _subtitleDelay, () => engine.setSubtitleDelay(_subtitleDelay!));
+    await _send(engine, 'engineSubtitles', _engineDrawsSubtitles,
+        () => engine.setEngineDrawsSubtitles(_engineDrawsSubtitles!));
   }
 
   Future<void> _send(PlaybackEngine engine, String key, Object? value, Future<void> Function() apply) async {
@@ -222,8 +231,14 @@ class HybridPlaybackEngine implements PlaybackEngine {
       !avPlayerCanPlayRate(_speed);
 
   /// Whether the subtitle style differs from what AVPlayer draws (iOS draws its own captions):
-  /// a styled subtitle on screen moves the file to libmpv, which draws the style.
+  /// a styled subtitle the user turned on moves the file to libmpv, which draws the style. A style
+  /// alone (e.g. restored at launch) never routes a file to libmpv.
   bool get _styledSubtitles => _subtitleStyle != null && !isDefaultSubtitleStyle(_subtitleStyle!);
+
+  /// Whether a subtitle AVPlayer reports in [tracks] needs libmpv's styling: the user turned it
+  /// on in Dovo and the style isn't the default.
+  bool _needsStyledSubtitles(TrackSelection tracks) =>
+      _styledSubtitles && _userSubtitle && tracks.selectedSubtitleTrackId != null;
 
   Future<PlaybackEngineKind> _engineFor(MediaSource source) async {
     final route = routeFor(source);
@@ -258,6 +273,7 @@ class HybridPlaybackEngine implements PlaybackEngine {
   Future<void> open(MediaSource source, {Duration? startAt}) async {
     final gen = ++_openGen;
     _openStartAt = startAt ?? source.startAt;
+    _userSubtitle = false;
     _clearCarry();
     // Loading right away: routing may wait for AVFoundation.
     _emit(_current.copyWith(
@@ -369,11 +385,11 @@ class HybridPlaybackEngine implements PlaybackEngine {
   void _onSnapshot(PlaybackEngine from, PlayerSnapshot s) {
     _lastOf[from] = s;
     if (!identical(from, _active)) return;
-    // A subtitle AVPlayer shows (chosen, or on by default in the file) while a style is set: iOS
-    // would draw it in its own style, so libmpv takes the file and draws the chosen one.
+    // A subtitle the user turned on, showing on AVPlayer while a style is set: iOS would draw it
+    // in its own style, so libmpv takes the file and draws the chosen one. One AVFoundation turned
+    // on by itself stays on AVPlayer (see [_userSubtitle]).
     if (identical(from, _av) &&
-        _styledSubtitles &&
-        s.tracks.selectedSubtitleTrackId != null &&
+        _needsStyledSubtitles(s.tracks) &&
         s.status != PlaybackStatus.loading &&
         _activeGen == _openGen) {
       unawaited(_handOffToMpv());
@@ -552,7 +568,11 @@ class HybridPlaybackEngine implements PlaybackEngine {
   // ---- Subtitles
 
   @override
-  Future<void> setSubtitleTrack(String? id) async => (await _settled())?.setSubtitleTrack(id);
+  Future<void> setSubtitleTrack(String? id) async {
+    // 'auto' leaves the choice to the engine: not the user's pick.
+    if (id != 'auto') _userSubtitle = id != null && id != 'no';
+    await (await _settled())?.setSubtitleTrack(id);
+  }
 
   @override
   Future<void> addSubtitleFile(String path, {bool select = true}) async {
@@ -572,7 +592,7 @@ class HybridPlaybackEngine implements PlaybackEngine {
   Future<void> setSubtitleStyle(SubtitleStyle style) async {
     _subtitleStyle = style;
     _emit(_current);
-    if (_onAv && _styledSubtitles && _current.tracks.selectedSubtitleTrackId != null) await _handOffToMpv();
+    if (_onAv && _needsStyledSubtitles(_current.tracks)) await _handOffToMpv();
     await _setting('subtitleStyle', style, (e) => e.setSubtitleStyle(style));
   }
 
@@ -584,6 +604,15 @@ class HybridPlaybackEngine implements PlaybackEngine {
       return;
     }
     await (await _settled())?.setSecondarySubtitleTrack(id);
+  }
+
+  /// libmpv's only (AVPlayer's captions are iOS's). Sent to libmpv whether or not it plays now,
+  /// and again by [_sync] to a libmpv created later; it never moves the file.
+  @override
+  Future<void> setEngineDrawsSubtitles(bool draws) async {
+    _engineDrawsSubtitles = draws;
+    final mpv = _mpv;
+    if (mpv != null) await _send(mpv, 'engineSubtitles', draws, () => mpv.setEngineDrawsSubtitles(draws));
   }
 
   // ---- Picture in Picture (AVPlayer's; nothing on libmpv)

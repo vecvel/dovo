@@ -393,7 +393,7 @@ class _PhotoTopBar extends StatelessWidget {
     return DecoratedBox(
       decoration: const BoxDecoration(
         color: DovoColors.background,
-        border: Border(bottom: DovoBorders.subtle),
+        border: Border(bottom: DovoBorders.bar),
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: DovoSpacing.minTapTarget),

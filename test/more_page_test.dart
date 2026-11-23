@@ -94,8 +94,22 @@ void main() {
     // Library: the Home root, with the tab bar and no back button.
     _expectTabBar(tester, 'Library');
     expect(_back, findsNothing);
+    // Every bar line (under the tabs, the title bars) runs edge to edge in the real app.
+    void expectEdgeToEdge(String where) {
+      final view = tester.view.physicalSize / tester.view.devicePixelRatio;
+      for (final e in find.byType(DovoBarEdge).evaluate()) {
+        final rect = tester.getRect(find.byWidget(e.widget));
+        if (rect.width == 0) continue;
+        expect(rect.left, 0, reason: '$where: left edge');
+        expect(rect.right, view.width, reason: '$where: right edge');
+      }
+      expect(find.byType(DovoBarEdge), findsWidgets, reason: where);
+    }
+
+    expectEdgeToEdge('Library');
     await _openMore(tester);
     expect(find.byType(DovoMoreScreen), findsOneWidget);
+    expectEdgeToEdge('More');
     expect(find.byType(DovoSettingsScreen), findsNothing);
     expect(_router(tester).state.uri.toString(), moreLocation);
     // A tab root: the tab bar stays, More is selected, no back button; the logo and a large

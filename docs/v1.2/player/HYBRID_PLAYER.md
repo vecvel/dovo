@@ -261,7 +261,8 @@ every line in plain white 32 pt on a dark box, whatever the style was. Fixed:
   keeps the Flutter view as before.
 - Test: `test/player_controls_live_test.dart` checks the flag and the hidden view.
 - On iOS the viewport draws the color adjustments over libmpv's picture, so the subtitles are
-  tinted with the video while colors are adjusted. They are not tinted at neutral.
+  tinted with the video while colors are adjusted. They are not tinted at neutral. (Fixed
+  since, see "Known limits fixed" below.)
 
 ### Analyze (`flutter analyze --fatal-infos`)
 
@@ -321,3 +322,82 @@ Notes from the smoke (no change made):
   the Subtitles dropdown shows "Auto" rather than the track name while it plays.
 - libmpv logs its known "Could not open/initialize audio device" on the simulator (no libmpv
   audio device there, as in the Gate above).
+
+### Known limits fixed
+
+Engine and controller lane (PKL-A, 2026-11-23):
+
+- **Settings survive a restart.** `SessionRepository` now keeps the subtitle style and the audio
+  filter (10-band equalizer, so its preset, night mode, loudness) globally as JSON, and the view
+  transform (aspect ratio, zoom) per file like colours and delays; Auto at 100 % is not stored.
+  `PlayerController` sends a non-default style and a non-neutral filter to the engine in `_init`,
+  before any file opens, and the file's transform right after `open`, next to its colours. The
+  sliders have no change-end hook, so the three are written 400 ms after the last change (and
+  at once before another file opens and on dispose), never on every drag frame. Per-file
+  transforms move with `migrateMediaIds` like the other per-file values.
+- **Captions iOS turns on by itself stay on AVPlayer.** `HybridPlaybackEngine` hands a styled
+  file to libmpv only for a subtitle the user turned on in Dovo (`setSubtitleTrack` with a track
+  id; cleared by Off and by every `open`). A subtitle AVFoundation selects itself (forced-only
+  subtitles, the system's captions/SDH setting, the file's default) is drawn by iOS in its own
+  style, and the video keeps Picture in Picture and AirPlay. A restored style never routes a
+  file to libmpv at open. A saved non-flat equalizer still plays every file on libmpv, as it did
+  within a session before.
+- Tests: `test/playback_controllers_test.dart` (style, equalizer and per-file aspect/zoom round
+  trips through a new controller, no leak to another file, one write per drag, migration) and
+  `packages/dovo_engine/test/hybrid_playback_engine_test.dart` (auto-selected subtitle under a
+  style stays on AVPlayer, a user pick hands over at the same position, Off and a new file clear
+  the pick, a restored style opens an MP4 on AVPlayer).
+
+Viewport and stats lane (PKL-B, 2026-11-23):
+
+- **Subtitles keep their colors while the picture is tinted.** On iOS libmpv has no video
+  equalizer, so the viewport tints its picture with `PlayerColorAdjust` and libass used to burn
+  the subtitles into that picture. The viewport now wraps libmpv's picture in
+  `PlayerMpvPicture` (`player_subtitle_layer.dart`): the color filter, and beside it, outside the
+  filter, a subtitle layer that is always there. While the colors are not neutral (and the
+  subtitles are text), the player tells the engine `setEngineDrawsSubtitles(false)` (libmpv:
+  `sub-visibility` and `secondary-sub-visibility` off; the tracks stay selected and timed, so
+  `sub-text` keeps coming) and the layer draws the line in the user's style: size in scaled
+  pixels of a 720-high frame like `sub-font-size` (converted from libass's ascent+descent size to
+  Flutter's em), text color, outline, shadow, dark box, vertical position and libmpv's margins,
+  placed on the video frame as the fit puts it; the secondary subtitle at the top. Reset or
+  sliders back to 0 give the subtitles back to libmpv and empty the layer. The video surface is
+  never remounted. The hybrid engine passes the call to libmpv only (never to AVPlayer, never
+  moving the file) and again to a libmpv created later. Android and libmpv's GPU output (which
+  apply the colors themselves or never tint subtitles) are unchanged.
+  Limits that remain, only while the colors are tinted: an ASS file's own styling (fonts,
+  positions, karaoke, signs) shows as plain lines in the user's style; picture subtitles
+  (PGS, DVD, DVB) have no text, so libmpv keeps drawing them and they stay tinted.
+- **Stats › Copy report no longer copies the link.** The report names what plays by
+  `diagnosticsMediaLabel`: a link by its host only (`example.com (link)`, no path, query, user
+  info or port), a file by its name only (`clip.mkv (file)`, no folder). The other rows carry
+  no path or URL.
+- Tests: `test/player_subtitle_tint_test.dart` (tinted colors: the line is drawn outside the
+  `ColorFilterLayer` in the user's color and size and the engine is told not to draw; new lines
+  while drawing; Reset gives them back and empties the layer; the video `State` survives every
+  toggle; leaving the player gives them back; picture subtitles, GPU output and Android stay on
+  libmpv), `packages/dovo_engine/test/engine_draws_subtitles_test.dart` (hybrid forwarding) and
+  `test/diagnostics_report_test.dart` (labels, and the clipboard after tapping Copy report holds
+  no `http`, no folder of the file, no query).
+
+Review fixes (2026-11-23):
+
+- **One owner for libmpv's subtitle switch.** Each `PlayerMpvPicture` used to send
+  `setEngineDrawsSubtitles` from its own lifecycle, so with two pictures mounted (a player
+  pushed over another, e.g. editor › export › Play in Dovo, or a remount whose new picture
+  mounts before the old one is disposed) the leaving one turned libmpv's subtitles back on while
+  the other still drew them, and every line showed twice. The pictures now register with one
+  per-engine owner (`_EngineSubtitleOwners`): libmpv is told to stop at the first drawing picture
+  and to draw again only when the last one lets go.
+- **A link Uri can't parse is still a link in the report.** `diagnosticsMediaLabel` decides
+  link or file from the text (`scheme://`) before parsing, so a malformed link (a bad port, a
+  broken IPv6 host) gives `— (link)` instead of its last path part with the query. A file or
+  content URI that doesn't parse loses its `?`/`#` part; a plain path keeps a `#` in its name.
+- **Aspect ratio and zoom follow Save to Dovo.** `SessionRepository.migrateMediaIds` and
+  `moveMediaValues` share one `_perFilePrefixes` list, so the view transform now moves to the
+  saved copy with the resume point, delays and colours.
+- Tests: `test/player_subtitle_tint_test.dart` (two pictures: the upper one leaving keeps libmpv
+  off; a keyed remount keeps it off), `test/diagnostics_report_test.dart` (unparseable port and
+  IPv6 host with a query; broken file URI; `#` in a plain file name),
+  `test/playback_controllers_test.dart` (`moveMediaValues` moves all six per-file values,
+  transform included).

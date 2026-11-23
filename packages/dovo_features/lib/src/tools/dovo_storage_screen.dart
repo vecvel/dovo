@@ -12,6 +12,7 @@ import '../library/library_controller.dart';
 import '../library/library_format.dart';
 import '../library/library_providers.dart';
 import '../library/library_widgets.dart';
+import '../player/resume_frames.dart';
 import 'media_tool_format.dart';
 import 'media_tool_widgets.dart';
 import 'storage_inventory.dart';
@@ -318,6 +319,8 @@ class _DovoStorageScreenState extends ConsumerState<DovoStorageScreen> {
           final result = await ref.read(storageUsageServiceProvider).clearCache(
             keep: {if (current != null && !current.isRemote) current.pathOrUri},
           );
+          // LNK-01: the resume frames went with the cache; the Continue watching cards redraw.
+          ref.read(resumeFrameStoreProvider)?.notifyChanged();
           await _measure();
           final freed = result.files == 0 ? 'Temporary files cleared' : 'Freed ${formatDataSize(result.bytes)}';
           return result.kept == 0 ? freed : '$freed. Files in use were kept.';
