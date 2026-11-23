@@ -15,6 +15,7 @@ import 'player_airplay_button.dart';
 import 'player_gesture_surface.dart';
 import 'player_native_state.dart';
 import 'player_options.dart';
+import 'player_sheets.dart';
 import 'player_system_port.dart';
 import 'player_view_transform.dart';
 
@@ -47,6 +48,10 @@ class DovoControlsOverlay extends ConsumerStatefulWidget {
   /// sheet's "Edit video" row; the screen passes null for remote media and while locked.
   final VoidCallback? onEditVideo;
 
+  /// Opens the ⋯ Playback sheet, so the player shows one sheet at a time; without it the sheet is
+  /// pushed directly.
+  final PlayerSheetHost? sheets;
+
   const DovoControlsOverlay({
     super.key,
     required this.onOpenSettings,
@@ -57,6 +62,7 @@ class DovoControlsOverlay extends ConsumerStatefulWidget {
     this.onBack,
     this.topInset = 0,
     this.onEditVideo,
+    this.sheets,
   });
 
   @override
@@ -760,10 +766,7 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
   void _showMoreSheet(BuildContext context) {
     // The save outlives the sheet: its toast shows from the overlay's context.
     final overlayContext = this.context;
-    showDovoSheet<void>(
-      context,
-      title: 'Playback',
-      builder: (sheetContext) => Consumer(
+    Widget builder(BuildContext sheetContext) => Consumer(
         builder: (context, ref, _) {
           final state = ref.watch(playerControllerProvider);
           final queue = ref.watch(queueControllerProvider);
@@ -970,8 +973,13 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
             ],
           );
         },
-      ),
-    );
+      );
+    final sheets = widget.sheets;
+    if (sheets != null) {
+      sheets.show(context, PlayerSheet.more, title: 'Playback', builder: builder);
+    } else {
+      showDovoSheet<void>(context, title: 'Playback', builder: builder);
+    }
   }
 
   double _timeExtent(BuildContext context, Duration duration) {

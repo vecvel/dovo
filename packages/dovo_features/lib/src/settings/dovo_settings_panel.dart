@@ -18,21 +18,29 @@ enum SettingsCategory {
   shortcuts,
 }
 
-/// Settings panel; sizes to its content within the bounds its parent allows and scrolls beyond them.
+/// The player's Settings, the body of a bottom sheet opened with `isScrollControlled: false` and no
+/// padding (the player's `PlayerSheet.settings`): its own [DovoSheetHeader] (back control on a
+/// category, title, close) over one scroll view. The sheet gives the drag handle, surface and
+/// safe areas; there is no card, close button or scroll of the panel's own beyond these.
+///
+/// The values are live: the content watches the player while the sheet is open. Switching category
+/// starts the new one at the top, and the sheet's height follows the content smoothly.
 class DovoSettingsPanel extends ConsumerStatefulWidget {
-  final VoidCallback onClose;
-
   /// Lists "E – Edit video" in the Keyboard Shortcuts cheat sheet (the player has an Edit action).
   final bool showEditShortcut;
 
-  const DovoSettingsPanel({super.key, required this.onClose, this.showEditShortcut = false});
+  /// The category shown first.
+  final SettingsCategory initialCategory;
+
+  const DovoSettingsPanel({super.key, this.showEditShortcut = false, this.initialCategory = SettingsCategory.main});
 
   @override
   ConsumerState<DovoSettingsPanel> createState() => _DovoSettingsPanelState();
 }
 
 class _DovoSettingsPanelState extends ConsumerState<DovoSettingsPanel> {
-  SettingsCategory _category = SettingsCategory.main;
+  late SettingsCategory _category = widget.initialCategory;
+  final ScrollController _scroll = ScrollController();
 
   static const TextStyle _valueStyle = TextStyle(
     fontSize: 13,
@@ -41,43 +49,57 @@ class _DovoSettingsPanelState extends ConsumerState<DovoSettingsPanel> {
     fontFeatures: [FontFeature.tabularFigures()],
   );
 
-  void _open(SettingsCategory category) => setState(() => _category = category);
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _open(SettingsCategory category) {
+    if (category == _category) return;
+    // One scroll view for every category: back to the top before the new content lays out, so
+    // nothing jumps or flashes at the old offset.
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    setState(() => _category = category);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(playerControllerProvider);
-    final playerCtrl = ref.read(playerControllerProvider.notifier);
-
-    return DovoSurface(
-      shadow: DovoShadow.subtle,
-      child: AnimatedSize(
-        duration: DovoMotion.normal,
-        curve: DovoMotion.curve,
-        alignment: Alignment.bottomCenter,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _buildHeader(),
-            Container(height: DovoBorders.width, color: DovoColors.hairline),
-            Flexible(
-              child: SingleChildScrollView(
-                key: ValueKey(_category),
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
-                child: switch (_category) {
-                  SettingsCategory.main => _buildMainMenu(state, playerCtrl),
-                  SettingsCategory.video => _buildVideoMenu(state, playerCtrl),
-                  SettingsCategory.color => _buildColorMenu(state, playerCtrl),
-                  SettingsCategory.audio => _buildAudioMenu(state, playerCtrl),
-                  SettingsCategory.subtitles => _buildSubtitlesMenu(state, playerCtrl),
-                  SettingsCategory.playback => _buildPlaybackMenu(state, playerCtrl),
-                  SettingsCategory.shortcuts => _buildShortcutsMenu(),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildHeader(),
+        Flexible(
+          // Top-aligned: the header and the first rows stay put while the sheet grows or shrinks
+          // to the new category.
+          child: AnimatedSize(
+            duration: DovoMotion.normal,
+            curve: DovoMotion.curve,
+            alignment: Alignment.topCenter,
+            child: SingleChildScrollView(
+              key: const ValueKey('player-settings-scroll'),
+              controller: _scroll,
+              padding: const EdgeInsets.fromLTRB(DovoSpacing.page, 0, DovoSpacing.page, DovoSpacing.page),
+              child: Consumer(
+                builder: (context, ref, _) {
+                  final state = ref.watch(playerControllerProvider);
+                  final playerCtrl = ref.read(playerControllerProvider.notifier);
+                  return switch (_category) {
+                    SettingsCategory.main => _buildMainMenu(state, playerCtrl),
+                    SettingsCategory.video => _buildVideoMenu(state, playerCtrl),
+                    SettingsCategory.color => _buildColorMenu(state, playerCtrl),
+                    SettingsCategory.audio => _buildAudioMenu(state, playerCtrl),
+                    SettingsCategory.subtitles => _buildSubtitlesMenu(state, playerCtrl),
+                    SettingsCategory.playback => _buildPlaybackMenu(ref, state, playerCtrl),
+                    SettingsCategory.shortcuts => _buildShortcutsMenu(),
+                  };
                 },
               ),
             ),
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
 
@@ -91,47 +113,29 @@ class _DovoSettingsPanelState extends ConsumerState<DovoSettingsPanel> {
       SettingsCategory.playback => 'Playback & A-B Loop',
       SettingsCategory.shortcuts => 'Keyboard Shortcuts',
     };
-    final isMain = _category == SettingsCategory.main;
-
-    return Padding(
-      padding: EdgeInsets.fromLTRB(isMain ? 24 : 8, 6, 6, 6),
-      child: Row(
-        children: [
-          if (isMain)
-            const DovoIconTile(DovoIcons.settings, size: 28)
-          else
-            DovoIconButton(
+    return DovoSheetHeader(
+      title: title,
+      closeSemanticLabel: 'Close settings',
+      leading: _category == SettingsCategory.main
+          ? null
+          : DovoIconButton(
               icon: DovoIcons.back,
-              size: 36,
-              iconSize: 16,
+              size: 30,
+              iconSize: 17,
+              variant: DovoIconButtonVariant.toolbar,
               tooltip: 'Back',
               semanticLabel: 'Back to settings',
               onPressed: () => _open(SettingsCategory.main),
             ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Semantics(
-              header: true,
-              child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: DovoTextStyles.headline),
-            ),
-          ),
-          DovoIconButton(
-            icon: DovoIcons.close,
-            size: 36,
-            iconSize: 18,
-            tooltip: 'Close',
-            semanticLabel: 'Close settings',
-            onPressed: widget.onClose,
-          ),
-        ],
-      ),
     );
   }
 
-  Widget _section(String title, {String? value}) {
+  /// A section title: [DovoSpacing.section] above ([DovoSpacing.sm] for the [first] one, right
+  /// under the header) and [DovoSpacing.sm] to its content.
+  Widget _section(String title, {String? value, bool first = false}) {
     return DovoSectionHeader(
       title,
-      padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
+      padding: EdgeInsets.fromLTRB(4, first ? DovoSpacing.sm : DovoSpacing.section, 4, DovoSpacing.sm),
       action: value == null
           ? null
           : Text(value, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: _valueStyle),
@@ -157,7 +161,6 @@ class _DovoSettingsPanelState extends ConsumerState<DovoSettingsPanel> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 4),
         tile(DovoIcons.video, 'Video', 'Aspect $aspect · ${_hwdecLabel(playerCtrl.hwdecMode)} decoding',
             SettingsCategory.video),
         tile(DovoIcons.colour, 'Color', _isNeutral(state.adjust) ? 'Brightness, contrast, saturation' : 'Adjusted',
@@ -179,7 +182,7 @@ class _DovoSettingsPanelState extends ConsumerState<DovoSettingsPanel> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _section('Aspect ratio'),
+        _section('Aspect ratio', first: true),
         DovoSegmentedControl<String?>(
           value: transform.aspectOverride,
           options: const [
@@ -230,7 +233,7 @@ class _DovoSettingsPanelState extends ConsumerState<DovoSettingsPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final (label, value, update) in channels) ...[
-          _section(label, value: _signed(value.round())),
+          _section(label, value: _signed(value.round()), first: label == channels.first.$1),
           DovoSlider(
             value: value.clamp(-100.0, 100.0),
             min: -100,
@@ -242,7 +245,7 @@ class _DovoSettingsPanelState extends ConsumerState<DovoSettingsPanel> {
             onChanged: (v) => playerCtrl.setVideoAdjust(update(v)),
           ),
         ],
-        const SizedBox(height: 16),
+        const SizedBox(height: DovoSpacing.section),
         DovoButton.secondary(
           label: 'Reset colors',
           icon: DovoIcons.reset,
@@ -260,7 +263,7 @@ class _DovoSettingsPanelState extends ConsumerState<DovoSettingsPanel> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _section('Audio delay', value: _formatMs(state.audioDelay)),
+        _section('Audio delay', value: _formatMs(state.audioDelay), first: true),
         DovoSlider(
           value: state.audioDelay.inMilliseconds.toDouble().clamp(-2000.0, 2000.0),
           min: -2000,
@@ -326,7 +329,7 @@ class _DovoSettingsPanelState extends ConsumerState<DovoSettingsPanel> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _section('Track'),
+        _section('Track', first: true),
         DovoDropdown<String>(
           value: tracks.selectedSubtitleTrackId ?? 'no',
           expand: true,
@@ -373,7 +376,7 @@ class _DovoSettingsPanelState extends ConsumerState<DovoSettingsPanel> {
     );
   }
 
-  Widget _buildPlaybackMenu(PlayerState state, PlayerController playerCtrl) {
+  Widget _buildPlaybackMenu(WidgetRef ref, PlayerState state, PlayerController playerCtrl) {
     final loop = state.abLoop;
     final loopLabel = switch (loop) {
       null => 'Off',
@@ -384,7 +387,7 @@ class _DovoSettingsPanelState extends ConsumerState<DovoSettingsPanel> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _section('Speed', value: formatPlaybackSpeed(state.speed)),
+        _section('Speed', value: formatPlaybackSpeed(state.speed), first: true),
         DovoSlider(
           value: state.speed.clamp(0.25, 3.0),
           min: 0.25,
@@ -413,12 +416,12 @@ class _DovoSettingsPanelState extends ConsumerState<DovoSettingsPanel> {
             DovoButton.secondary(
               label: 'Set A',
               icon: DovoIcons.loopStart,
-              onPressed: () => playerCtrl.setAbLoop(state.position, null),
+              onPressed: () => playerCtrl.setAbLoop(playerCtrl.currentPosition, null),
             ),
             DovoButton.secondary(
               label: 'Set B',
               icon: DovoIcons.loopEnd,
-              onPressed: loop == null ? null : () => playerCtrl.setAbLoop(loop.a, state.position),
+              onPressed: loop == null ? null : () => playerCtrl.setAbLoop(loop.a, playerCtrl.currentPosition),
             ),
             DovoButton.ghost(
               label: 'Clear',

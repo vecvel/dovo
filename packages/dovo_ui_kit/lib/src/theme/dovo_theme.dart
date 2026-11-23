@@ -43,6 +43,9 @@ abstract final class DovoColors {
   /// Behind sheets and dialogs: black at 60 %.
   static const Color scrim = Color(0x99000000);
 
+  /// Behind a sheet that keeps what is under it readable (the player's live stats): black at 25 %.
+  static const Color scrimLight = Color(0x40000000);
+
   /// Neutral tile behind a loading thumbnail (§2.5), with a 20 pt type icon in [textSecondary].
   static const Color mediaPlaceholder = Color(0xFF1C1C1E);
 
