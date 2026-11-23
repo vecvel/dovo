@@ -11,7 +11,9 @@ import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_engine/dovo_engine.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/player/player_native_state.dart';
-import 'package:dovo_features/src/player/player_options.dart' show PlayerAutoPip, playerAutoPipKey, playerAutoPipProvider;
+import 'package:dovo_features/src/player/player_options.dart'
+    show PlayerAutoPip, playerAutoPipKey, playerAutoPipProvider, playerBackgroundAudioKey;
+import 'package:dovo_features/src/player/player_system_port.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:dovo/wiring/player_wiring.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,8 +27,44 @@ import 'tooltip_finder.dart';
 class _HybridFake extends FakePlaybackEngine {
   Object? handle;
 
+  /// Every video track the player asked for (libmpv drops its picture in the background).
+  final List<String?> videoTracks = [];
+
   @override
   dynamic get videoController => handle;
+
+  @override
+  Future<void> setVideoTrack(String? id) async {
+    videoTracks.add(id);
+    await super.setVideoTrack(id);
+  }
+}
+
+/// A phone with background playback (the iOS channel's answers), recording nothing else.
+class _BackgroundPort implements PlayerSystemPort {
+  @override
+  bool get supportsBrightness => false;
+
+  @override
+  bool get supportsBackgroundAudio => true;
+
+  @override
+  Future<double?> brightness() async => null;
+
+  @override
+  Future<void> setBrightness(double value) async {}
+
+  @override
+  Future<void> activate() async {}
+
+  @override
+  Future<void> deactivate() async {}
+
+  @override
+  Future<void> updateNowPlaying(NowPlayingInfo info) async {}
+
+  @override
+  Stream<RemoteCommand> get commands => const Stream.empty();
 }
 
 class _Harness {
@@ -42,6 +80,7 @@ Future<_Harness> _pump(
   Size size = const Size(402, 874),
   double textScale = 1.0,
   Map<String, Object> prefs = const {},
+  PlayerSystemPort? system,
 }) async {
   SharedPreferences.setMockInitialValues(prefs);
   final store = await SharedPreferences.getInstance();
@@ -57,6 +96,7 @@ Future<_Harness> _pump(
         sessionRepositoryProvider.overrideWithValue(SessionRepository(store)),
         libraryRepositoryProvider.overrideWithValue(LibraryRepository(store)),
         playerNativeControlsProvider.overrideWithValue(nativeControls),
+        if (system != null) playerSystemPortProvider.overrideWithValue(system),
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
@@ -362,6 +402,90 @@ void main() {
       await _play(tester, h.engine, kind: PlaybackEngineKind.mpv);
       await hideAndReturn(tester);
       expect(h.engine.currentSnapshot.status, PlaybackStatus.paused);
+    });
+
+    // The app as it is hidden: the lifecycle goes on, frames stop (only time passes).
+    void hide(WidgetTester tester) {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    }
+
+    Finder surface() => find.byType(AvPlayerSurface);
+
+    testWidgets('AVPlayer with automatic PiP leaves the video track and the surface alone', (tester) async {
+      final h = await _pump(tester, system: _BackgroundPort());
+      await _play(tester, h.engine, pipPossible: true);
+      final element = tester.element(surface());
+      await hideAndReturn(tester);
+      expect(h.engine.videoTracks, isEmpty);
+      expect(h.engine.currentSnapshot.status, PlaybackStatus.playing);
+      // The same native view: Picture in Picture keeps its layer.
+      expect(tester.element(surface()), same(element));
+    });
+
+    testWidgets('AVPlayer while PiP is on (or starting) leaves everything alone, background play off too',
+        (tester) async {
+      final h = await _pump(tester, system: _BackgroundPort(), prefs: {'flutter.$playerBackgroundAudioKey': false});
+      await _play(tester, h.engine, pipActive: true);
+      hide(tester);
+      await tester.pump(playerAutoPipGrace * 3);
+      expect(h.engine.videoTracks, isEmpty);
+      expect(h.engine.currentSnapshot.status, PlaybackStatus.playing);
+    });
+
+    testWidgets('AVPlayer without PiP plays the sound on natively: no video track change, no pause', (tester) async {
+      final h = await _pump(tester, system: _BackgroundPort());
+      await _play(tester, h.engine);
+      await hideAndReturn(tester);
+      // libmpv's "drop the picture" is not AVPlayer's way: the native player lets its layer go.
+      expect(h.engine.videoTracks, isEmpty);
+      expect(h.engine.currentSnapshot.status, PlaybackStatus.playing);
+      expect(surface(), findsOneWidget);
+    });
+
+    testWidgets('AVPlayer without PiP and background play off pauses', (tester) async {
+      final h = await _pump(tester, system: _BackgroundPort(), prefs: {'flutter.$playerBackgroundAudioKey': false});
+      await _play(tester, h.engine);
+      await hideAndReturn(tester);
+      expect(h.engine.currentSnapshot.status, PlaybackStatus.paused);
+      expect(h.engine.videoTracks, isEmpty);
+    });
+
+    testWidgets('automatic PiP that never starts, background play off: pauses after the grace', (tester) async {
+      final h = await _pump(tester, system: _BackgroundPort(), prefs: {'flutter.$playerBackgroundAudioKey': false});
+      await _play(tester, h.engine, pipPossible: true);
+      hide(tester);
+      await tester.pump(playerAutoPipGrace ~/ 2);
+      expect(h.engine.currentSnapshot.status, PlaybackStatus.playing);
+      await tester.pump(playerAutoPipGrace);
+      expect(h.engine.currentSnapshot.status, PlaybackStatus.paused);
+      expect(h.engine.videoTracks, isEmpty);
+    });
+
+    testWidgets('automatic PiP that starts, background play off: keeps playing', (tester) async {
+      final h = await _pump(tester, system: _BackgroundPort(), prefs: {'flutter.$playerBackgroundAudioKey': false});
+      await _play(tester, h.engine, pipPossible: true);
+      hide(tester);
+      // iOS takes the picture: the native state says PiP is starting / on.
+      h.engine.emitMockSnapshot(h.engine.currentSnapshot.copyWith(pipActive: true));
+      await tester.pump(playerAutoPipGrace * 3);
+      expect(h.engine.currentSnapshot.status, PlaybackStatus.playing);
+    });
+
+    testWidgets('coming back before the grace cancels the pause', (tester) async {
+      final h = await _pump(tester, system: _BackgroundPort(), prefs: {'flutter.$playerBackgroundAudioKey': false});
+      await _play(tester, h.engine, pipPossible: true);
+      await hideAndReturn(tester);
+      await tester.pump(playerAutoPipGrace * 3);
+      expect(h.engine.currentSnapshot.status, PlaybackStatus.playing);
+    });
+
+    testWidgets('libmpv with background play drops the picture and brings it back', (tester) async {
+      final h = await _pump(tester, system: _BackgroundPort());
+      await _play(tester, h.engine, kind: PlaybackEngineKind.mpv);
+      await hideAndReturn(tester);
+      expect(h.engine.videoTracks, ['no', 'auto']);
+      expect(h.engine.currentSnapshot.status, PlaybackStatus.playing);
     });
   });
 

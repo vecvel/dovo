@@ -557,7 +557,7 @@ final class AvPlayerSession: NSObject {
       if buffer != nil { break }
       try? await Task.sleep(nanoseconds: 33_000_000)
     }
-    guard let pixels = buffer else { return nil }
+    guard let pixels = buffer else { return await generatedFrame(of: item) }
     let frame = AvFrame(pixels: pixels)
     let orientation = Self.orientation(of: videoTransform)
     return await withCheckedContinuation { (continuation: CheckedContinuation<Data?, Never>) in
@@ -567,6 +567,23 @@ final class AvPlayerSession: NSObject {
         if let cg = Self.ciContext.createCGImage(image, from: image.extent) {
           png = UIImage(cgImage: cg).pngData()
         }
+        DispatchQueue.main.async { continuation.resume(returning: png) }
+      }
+    }
+  }
+
+  /// The frame at the playhead read from the asset itself, for when the live video output gives
+  /// none (a paused item that has not rendered into a new output yet): exact time, upright, PNG.
+  private func generatedFrame(of item: AVPlayerItem) async -> Data? {
+    let generator = AVAssetImageGenerator(asset: item.asset)
+    generator.appliesPreferredTrackTransform = true
+    generator.requestedTimeToleranceBefore = .zero
+    generator.requestedTimeToleranceAfter = .zero
+    let time = NSValue(time: item.currentTime())
+    return await withCheckedContinuation { (continuation: CheckedContinuation<Data?, Never>) in
+      // The callback form works from iOS 15 (the async `image(at:)` needs iOS 16).
+      generator.generateCGImagesAsynchronously(forTimes: [time]) { _, cg, _, _, _ in
+        let png = cg.flatMap { UIImage(cgImage: $0).pngData() }
         DispatchQueue.main.async { continuation.resume(returning: png) }
       }
     }

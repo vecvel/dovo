@@ -576,7 +576,8 @@ final class LinkSaveController extends StateNotifier<Map<String, LinkSaveProgres
     PlayerController? player;
     var playing = false;
     try {
-      final controller = player = _ref.read(playerControllerProvider.notifier);
+      final controller = _ref.read(playerControllerProvider.notifier);
+      player = controller;
       playing = _ref.read(playerControllerProvider).currentMediaRef?.pathOrUri == link.pathOrUri;
       // The latest position of a link still playing goes with it.
       if (playing) controller.saveResumePoint();

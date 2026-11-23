@@ -191,6 +191,8 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
     // "Picture in Picture automatically" choice before the first file plays.
     ref.read(playerNativeStateProvider);
     ref.read(playerAutoPipProvider);
+    // The saved "Play in background" loads now, not on the first hide (it would read the default).
+    ref.read(playerBackgroundAudioProvider);
     unawaited(_system.activate());
     _remote = _system.commands.listen(_onRemoteCommand);
     WidgetsBinding.instance.addPostFrameCallback((_) {

@@ -736,7 +736,18 @@ class MpvPlaybackEngine implements PlaybackEngine {
 
   @override
   Future<Uint8List?> screenshot({bool includeSubtitles = true}) async {
-    if (_player == null) return null;
+    final player = _player;
+    if (player == null) return null;
+    // media_kit grabs the raw frame and encodes it itself: libmpv's own screenshot-to-file needs
+    // an image encoder the iOS build does not ship, so it silently writes nothing there.
+    try {
+      final png = await player
+          .screenshot(format: 'image/png', includeLibassSubtitles: includeSubtitles)
+          .timeout(const Duration(seconds: 5));
+      if (png != null && png.isNotEmpty) return png;
+    } on Object {
+      // Fall back to libmpv's file screenshot below.
+    }
     final tempDir = Directory.systemTemp;
     final file = File('${tempDir.path}/dovo_snap_${DateTime.now().millisecondsSinceEpoch}.png');
     final flag = includeSubtitles ? 'subtitles' : 'video';
