@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:flutter/foundation.dart';
@@ -13,7 +14,8 @@ import 'playback_engine.dart';
 ///
 /// - **Routing** ([routeFor]): a file or http(s) URL with an AVPlayer extension goes to AVPlayer
 ///   when AVFoundation says it can play it; everything else goes to libmpv. Each engine is created
-///   the first time a file needs it.
+///   the first time a file needs it. A local file with a sidecar subtitle next to it (or in a
+///   `sub-file-paths` folder) goes to libmpv, which loads it by itself; AVPlayer loads none.
 /// - **Delegation:** every call goes to the active engine; [snapshots] and [errors] carry only the
 ///   active engine's, and [videoController] is its handle ([AvVideoHandle] or media_kit's).
 /// - **Handoff:** when AVPlayer refuses a file while loading, or a libmpv-only feature is asked for
@@ -26,13 +28,16 @@ class HybridPlaybackEngine implements PlaybackEngine {
   HybridPlaybackEngine({
     PlaybackEngine Function()? createMpv,
     AvPlayerHost? avHost,
+    SidecarSubtitleLookup? sidecarLookup,
     this.canPlayTimeout = const Duration(seconds: 6),
     this.handoffLoadTimeout = const Duration(seconds: 8),
   })  : _createMpv = createMpv ?? (() => MpvPlaybackEngine()),
-        _avHost = avHost ?? PigeonAvPlayerHost.instance;
+        _avHost = avHost ?? PigeonAvPlayerHost.instance,
+        _sidecarLookup = sidecarLookup ?? findSidecarSubtitles;
 
   final PlaybackEngine Function() _createMpv;
   final AvPlayerHost _avHost;
+  final SidecarSubtitleLookup _sidecarLookup;
 
   /// How long routing waits for AVFoundation's answer before choosing libmpv (the native probe
   /// gives up after 4 s itself).
@@ -77,9 +82,12 @@ class HybridPlaybackEngine implements PlaybackEngine {
   final Map<PlaybackEngine, Map<String, Object?>> _sent = {};
 
   // The open file.
-  MediaSource? _source;
   Duration? _openStartAt;
   int _openGen = 0;
+
+  /// The [_openGen] of the file the active engine has. While it differs from [_openGen], a new
+  /// [open] is still routing: no handoff then (that open picks the engine itself).
+  int _activeGen = 0;
 
   // A handoff to libmpv in progress, and what it carries until libmpv has loaded the file.
   Future<void>? _handoff;
@@ -210,6 +218,8 @@ class HybridPlaybackEngine implements PlaybackEngine {
     if (route == EngineRoute.mpv || _settingsNeedMpv) return PlaybackEngineKind.mpv;
     final url = avPlayerUrlFor(source);
     if (url == null) return PlaybackEngineKind.mpv;
+    final path = localPathOf(source);
+    if (path != null && await _hasSidecarSubtitles(path)) return PlaybackEngineKind.mpv;
     var playable = false;
     try {
       playable = (await _avHost.canPlay(url).timeout(canPlayTimeout)).playable;
@@ -219,10 +229,22 @@ class HybridPlaybackEngine implements PlaybackEngine {
     return resolveEngine(route, playable: playable);
   }
 
+  Future<bool> _hasSidecarSubtitles(String path) async {
+    try {
+      final found = await _sidecarLookup(path, _config).timeout(_sidecarTimeout);
+      if (found) _debug('sidecar subtitles: libmpv plays the file');
+      return found;
+    } catch (e) {
+      _debug('sidecar lookup failed: ${e.runtimeType}');
+      return false;
+    }
+  }
+
+  static const Duration _sidecarTimeout = Duration(seconds: 2);
+
   @override
   Future<void> open(MediaSource source, {Duration? startAt}) async {
     final gen = ++_openGen;
-    _source = source;
     _openStartAt = startAt ?? source.startAt;
     _clearCarry();
     // Loading right away: routing may wait for AVFoundation.
@@ -251,21 +273,24 @@ class HybridPlaybackEngine implements PlaybackEngine {
     _activate(engine);
     await _sync(engine);
     if (gen != _openGen || _disposed) return;
+    _activeGen = gen;
     await engine.open(source, startAt: startAt);
   }
 
   // ---- Handoff to libmpv
 
   /// Moves the open file from AVPlayer to libmpv (once; later callers share the same handoff).
+  /// Nothing while a new [open] is routing: AVPlayer still has the previous file then.
   Future<void> _handOffToMpv() {
-    if (!_onAv) return _handoff ?? Future<void>.value();
+    if (!_onAv || _activeGen != _openGen) return _handoff ?? Future<void>.value();
     return _handoff ??= _doHandOff().whenComplete(() => _handoff = null);
   }
 
   Future<void> _doHandOff() async {
     final av = _av!;
-    final source = _source;
-    if (source == null) return;
+    // The file AVPlayer has (a newer open may be routing another one).
+    final source = av.source;
+    if (source == null || _activeGen != _openGen) return;
     final gen = _openGen;
     final snap = av.currentSnapshot;
     final loaded = snap.duration > Duration.zero && snap.status != PlaybackStatus.loading;
@@ -574,6 +599,32 @@ class HybridPlaybackEngine implements PlaybackEngine {
   static void _debug(String message) {
     if (kDebugMode) debugPrint('[HybridPlaybackEngine] $message');
   }
+}
+
+/// Whether a local media file has a sidecar subtitle libmpv would load (see [findSidecarSubtitles]).
+typedef SidecarSubtitleLookup = Future<bool> Function(String mediaPath, EngineConfig config);
+
+/// Whether libmpv would load a sidecar subtitle for the local file [mediaPath] with [config]'s
+/// `sub-auto` and `sub-file-paths`: a subtitle file ([isSidecarSubtitle]) next to it or in one of
+/// those folders. Unreadable folders count as none.
+Future<bool> findSidecarSubtitles(String mediaPath, EngineConfig config) async {
+  if (config.subAuto == 'no') return false;
+  final name = mediaPath.split('/').last;
+  final seen = <String>{};
+  for (final dir in sidecarSubtitleDirs(mediaPath, config.subFilePaths)) {
+    if (!seen.add(dir.toLowerCase())) continue; // iOS file systems ignore case: subs == Subs.
+    try {
+      final folder = Directory(dir);
+      if (!await folder.exists()) continue;
+      await for (final entry in folder.list(followLinks: false)) {
+        if (entry is Directory) continue;
+        if (isSidecarSubtitle(name, entry.path.split('/').last, subAuto: config.subAuto)) return true;
+      }
+    } on FileSystemException {
+      continue;
+    }
+  }
+  return false;
 }
 
 /// Whether [adjust] leaves the picture as it is (AVPlayer can play it).

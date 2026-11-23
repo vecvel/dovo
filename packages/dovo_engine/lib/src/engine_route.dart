@@ -56,6 +56,59 @@ String? avPlayerUrlFor(MediaSource source) {
   return null;
 }
 
+/// Subtitle files libmpv loads next to a local file by itself (`sub-auto`). AVPlayer loads none,
+/// so a file that has one plays on libmpv.
+const Set<String> sidecarSubtitleExtensions = {'srt', 'ass', 'ssa', 'vtt', 'sub'};
+
+/// The local file path of [source] (a plain path or a `file:` URL), or null for anything else.
+String? localPathOf(MediaSource source) {
+  final scheme = _schemeOf(source.uri);
+  if (scheme == null) return source.uri.startsWith('/') ? source.uri : null;
+  if (scheme != 'file') return null;
+  final uri = Uri.tryParse(source.uri);
+  if (uri == null) return null;
+  try {
+    return uri.toFilePath();
+  } on UnsupportedError {
+    return null;
+  }
+}
+
+/// The folders libmpv searches for [mediaPath]'s sidecar subtitles: the file's own folder, then
+/// each of [subFilePaths] (`sub-file-paths`, relative to that folder unless absolute).
+List<String> sidecarSubtitleDirs(String mediaPath, List<String> subFilePaths) {
+  final slash = mediaPath.lastIndexOf('/');
+  final dir = slash <= 0 ? '/' : mediaPath.substring(0, slash);
+  final base = dir == '/' ? '' : dir;
+  return [
+    dir,
+    for (final p in subFilePaths)
+      if (p.isNotEmpty) p.startsWith('/') ? p : '$base/$p',
+  ];
+}
+
+/// Whether libmpv, with `sub-auto` set to [subAuto], loads the file named [candidate] as a sidecar
+/// subtitle of the media file named [mediaName] (case-insensitive, like libmpv):
+/// - `exact`: the same stem, optionally with a language suffix (`movie.srt`, `movie.en.srt`);
+/// - `fuzzy`: a name that contains the media file's stem;
+/// - `all`: any subtitle file;
+/// - `no` (or anything else): none.
+bool isSidecarSubtitle(String mediaName, String candidate, {String subAuto = 'fuzzy'}) {
+  final dot = candidate.lastIndexOf('.');
+  if (dot <= 0 || dot == candidate.length - 1) return false;
+  if (!sidecarSubtitleExtensions.contains(candidate.substring(dot + 1).toLowerCase())) return false;
+  final subStem = candidate.substring(0, dot).toLowerCase();
+  final mediaDot = mediaName.lastIndexOf('.');
+  final stem = (mediaDot > 0 ? mediaName.substring(0, mediaDot) : mediaName).toLowerCase();
+  if (stem.isEmpty) return false;
+  return switch (subAuto) {
+    'exact' => subStem == stem || subStem.startsWith('$stem.'),
+    'fuzzy' => subStem.contains(stem),
+    'all' => true,
+    _ => false,
+  };
+}
+
 /// The AVPlayer layer gravity for a view transform's aspect override: `fill` stretches, `cover`
 /// crops, everything else fits (`aspect`).
 String avGravityFor(VideoTransform transform) => switch (transform.aspectOverride) {

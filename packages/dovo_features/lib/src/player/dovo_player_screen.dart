@@ -194,10 +194,11 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
     unawaited(_brightness.restore());
     final state = ref.read(playerControllerProvider);
     // HYB-03: on AVPlayer, Picture in Picture takes the picture along (already on, or starting by
-    // itself as the app leaves while playing), so playback goes on untouched.
+    // itself as the app leaves while playing), so playback goes on untouched. The same holds while
+    // AVPlayer plays on an AirPlay device: external playback goes on with the phone in the background.
     final native = ref.read(playerNativeStateProvider);
     final autoPip = native.pipPossible && state.isPlaying && ref.read(playerAutoPipProvider);
-    if (native.onAvPlayer && (native.pipActive || autoPip)) return;
+    if (native.onAvPlayer && (native.pipActive || native.airPlayActive || autoPip)) return;
     final keepPlaying = state.isPlaying && _system.supportsBackgroundAudio && ref.read(playerBackgroundAudioProvider);
     if (!keepPlaying) {
       // Off by default: a backgrounded phone doesn't keep playing unseen.

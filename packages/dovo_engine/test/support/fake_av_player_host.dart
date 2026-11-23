@@ -13,6 +13,9 @@ final class FakeAvPlayerHost implements AvPlayerHost {
 
   final List<String> calls = [];
   final List<String> canPlayUrls = [];
+
+  /// When set, [canPlay] waits for it (an AVFoundation probe still running).
+  Completer<void>? canPlayGate;
   final List<AvOpenRequest> opened = [];
   final StreamController<AvStateMsg> _states = StreamController<AvStateMsg>.broadcast();
   int _nextId = 7;
@@ -65,6 +68,8 @@ final class FakeAvPlayerHost implements AvPlayerHost {
   @override
   Future<AvCanPlayResult> canPlay(String url) async {
     canPlayUrls.add(url);
+    final gate = canPlayGate;
+    if (gate != null) await gate.future;
     return AvCanPlayResult(playable: playable, hasVideo: true, hasAudio: true);
   }
 

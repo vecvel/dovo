@@ -287,6 +287,13 @@ void main() {
       expect(h.engine.currentSnapshot.status, PlaybackStatus.playing);
     });
 
+    testWidgets('AirPlay keeps playing', (tester) async {
+      final h = await _pump(tester);
+      await _play(tester, h.engine, airPlayActive: true);
+      await hideAndReturn(tester);
+      expect(h.engine.currentSnapshot.status, PlaybackStatus.playing);
+    });
+
     testWidgets('libmpv without background audio pauses as before', (tester) async {
       final h = await _pump(tester);
       await _play(tester, h.engine, kind: PlaybackEngineKind.mpv);

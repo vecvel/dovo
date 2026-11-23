@@ -79,4 +79,37 @@ void main() {
     expect(avGravityFor(const VideoTransform(aspectOverride: 'fill')), 'fill');
     expect(avGravityFor(const VideoTransform(aspectOverride: 'cover')), 'cover');
   });
+
+  group('sidecar subtitles', () {
+    test('localPathOf: plain paths and file:// URLs only', () {
+      expect(localPathOf(MediaSource.file('/m/a.mp4')), '/m/a.mp4');
+      expect(localPathOf(const MediaSource(uri: 'file:///m/a%20b.mp4')), '/m/a b.mp4');
+      expect(localPathOf(MediaSource.network('https://cdn.example/a.mp4')), isNull);
+      expect(localPathOf(const MediaSource(uri: 'relative/a.mp4')), isNull);
+    });
+
+    test('folders: the file's own, then sub-file-paths relative to it or absolute', () {
+      expect(sidecarSubtitleDirs('/m/movie.mp4', const ['Subs', '/abs/subs', '']), ['/m', '/m/Subs', '/abs/subs']);
+      expect(sidecarSubtitleDirs('/movie.mp4', const ['subs']), ['/', '/subs']);
+    });
+
+    test('fuzzy (the default) matches names containing the stem, any case', () {
+      expect(isSidecarSubtitle('Movie.mp4', 'movie.srt'), isTrue);
+      expect(isSidecarSubtitle('movie.mp4', 'movie.en.SRT'), isTrue);
+      expect(isSidecarSubtitle('movie.mp4', 'The movie (forced).ass'), isTrue);
+      for (final ext in ['ssa', 'vtt', 'sub']) {
+        expect(isSidecarSubtitle('movie.mp4', 'movie.$ext'), isTrue);
+      }
+      expect(isSidecarSubtitle('movie.mp4', 'other.srt'), isFalse);
+      expect(isSidecarSubtitle('movie.mp4', 'movie.txt'), isFalse);
+      expect(isSidecarSubtitle('movie.mp4', 'movie.mp4'), isFalse);
+    });
+
+    test('exact, all and no follow libmpv\'s sub-auto', () {
+      expect(isSidecarSubtitle('movie.mp4', 'movie.en.srt', subAuto: 'exact'), isTrue);
+      expect(isSidecarSubtitle('movie.mp4', 'my movie.srt', subAuto: 'exact'), isFalse);
+      expect(isSidecarSubtitle('movie.mp4', 'other.srt', subAuto: 'all'), isTrue);
+      expect(isSidecarSubtitle('movie.mp4', 'movie.srt', subAuto: 'no'), isFalse);
+    });
+  });
 }

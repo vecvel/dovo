@@ -1,5 +1,7 @@
 // HybridPlaybackEngine: routing, delegation, the handoff to libmpv (triggers and carry-over),
 // Picture in Picture and dispose, over a fake AVPlayer host and a recording libmpv stand-in.
+import 'dart:async';
+
 import 'package:dovo_avplayer/dovo_avplayer.dart' show AvTrackMsg;
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_engine/dovo_engine.dart';
@@ -135,9 +137,11 @@ void main() {
   late HybridPlaybackEngine engine;
   late List<PlayerSnapshot> snaps;
   late List<PlayerError> errors;
+  late Set<String> sidecars;
 
   setUp(() async {
     host = FakeAvPlayerHost();
+    sidecars = {};
     mpv = _RecordingMpv();
     mpvCreated = 0;
     engine = HybridPlaybackEngine(
@@ -146,6 +150,7 @@ void main() {
         return mpv;
       },
       avHost: host,
+      sidecarLookup: (path, _) async => sidecars.contains(path),
     );
     snaps = [];
     errors = [];
@@ -191,6 +196,19 @@ void main() {
       expect(host.opened, isEmpty);
     });
 
+    test('an MP4 with a sidecar subtitle plays on libmpv, which loads it', () async {
+      sidecars.add('/m/movie.mp4');
+      await engine.open(MediaSource.file('/m/movie.mp4'));
+      expect(host.canPlayUrls, isEmpty);
+      expect(engine.activeKind, PlaybackEngineKind.mpv);
+      expect(host.opened, isEmpty);
+      // A file:// URL is looked up by its path.
+      sidecars.add('/m/b c.mp4');
+      await engine.open(const MediaSource(uri: 'file:///m/b%20c.mp4'));
+      expect(engine.activeKind, PlaybackEngineKind.mpv);
+      expect(host.canPlayUrls, isEmpty);
+    });
+
     test('RTSP goes to libmpv, HLS to AVPlayer', () async {
       await engine.open(MediaSource.network('rtsp://cam.local/live'));
       expect(engine.activeKind, PlaybackEngineKind.mpv);
@@ -218,6 +236,27 @@ void main() {
   });
 
   group('handoff to libmpv', () {
+    test('a libmpv-only call while a new file routes moves nothing', () async {
+      await openOnAv(path: '/m/a.mp4', positionMs: 42000);
+      final gate = host.canPlayGate = Completer<void>();
+      final opening = engine.open(MediaSource.file('/m/b.mp4'));
+      await pumpEvents();
+      // Settings panel, or the previous file's per-file values, while AVFoundation answers.
+      await engine.setAudioDelay(const Duration(milliseconds: 200));
+      await engine.setVideoAdjust(const VideoAdjust(brightness: 10));
+      expect(mpvCreated, 0);
+      gate.complete();
+      await opening;
+      expect(engine.activeKind, PlaybackEngineKind.avPlayer);
+      expect(mpv.calls.where((c) => c.startsWith('open:')), isEmpty);
+      expect(host.opened.map((r) => r.url), ['file:///m/a.mp4', 'file:///m/b.mp4']);
+      // Once B is AVPlayer's, a libmpv-only call hands B over as usual.
+      await host.push(positionMs: 5000);
+      await engine.setAudioDelay(const Duration(milliseconds: 300));
+      expect(engine.activeKind, PlaybackEngineKind.mpv);
+      expect(mpv.calls, contains('open:5000'));
+    });
+
     test('a libmpv-only feature moves the file at the same position, playing, with speed and volume', () async {
       await engine.setVolume(150);
       await engine.setSpeed(1.25);
