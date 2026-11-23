@@ -1,0 +1,6 @@
+import 'package:flutter/foundation.dart';
+
+void start(String url) {
+  debugPrint('starting');
+  debugPrint('starting $url');
+}

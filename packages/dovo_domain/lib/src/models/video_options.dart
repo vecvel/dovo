@@ -103,6 +103,39 @@ class VideoTransform {
       flipVertical: flipVertical ?? this.flipVertical,
     );
   }
+
+  /// Whether this leaves the picture as the file has it (automatic aspect, no zoom, pan, rotation
+  /// or flip).
+  bool get isNormal =>
+      zoom == 1.0 &&
+      panX == 0.0 &&
+      panY == 0.0 &&
+      rotation == 0 &&
+      aspectOverride == null &&
+      !flipHorizontal &&
+      !flipVertical;
+
+  Map<String, dynamic> toJson() => {
+        'zoom': zoom,
+        'panX': panX,
+        'panY': panY,
+        'rotation': rotation,
+        'aspectOverride': aspectOverride,
+        'flipHorizontal': flipHorizontal,
+        'flipVertical': flipVertical,
+      };
+
+  factory VideoTransform.fromJson(Map<String, dynamic> json) {
+    return VideoTransform(
+      zoom: (json['zoom'] as num?)?.toDouble() ?? 1.0,
+      panX: (json['panX'] as num?)?.toDouble() ?? 0.0,
+      panY: (json['panY'] as num?)?.toDouble() ?? 0.0,
+      rotation: json['rotation'] as int? ?? 0,
+      aspectOverride: json['aspectOverride'] as String?,
+      flipHorizontal: json['flipHorizontal'] as bool? ?? false,
+      flipVertical: json['flipVertical'] as bool? ?? false,
+    );
+  }
 }
 
 @immutable

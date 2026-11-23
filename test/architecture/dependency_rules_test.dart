@@ -337,6 +337,10 @@ const fixtureExpectations = <String, Set<String>>{
   // EXTENDED: HYB-01 (the hybrid player's AVPlayer plugin, rule H).
   'rH_avplayer_depends_on_dovo': {'H'},
   'rH_features_imports_avplayer': {'H'},
+  // EXTENDED: LNK-02 (the link-download plugin, rule D).
+  'rD_downloads_depends_on_dovo': {'D'},
+  'rD_features_imports_downloads': {'D'},
+  'rD_downloads_logs_link': {'D'},
 };
 
 /// Exact violation counts for fixtures where the count itself proves something (every offending
@@ -359,6 +363,9 @@ const fixtureViolationCounts = <String, int>{
   'r15_logs_content': 4,
   'rH_avplayer_depends_on_dovo': 2,
   'rH_features_imports_avplayer': 2,
+  'rD_downloads_depends_on_dovo': 2,
+  'rD_features_imports_downloads': 3,
+  'rD_downloads_logs_link': 2,
 };
 
 /// One rule violation: which rule, where, and what.
@@ -639,6 +646,49 @@ final dependencyRules = <DependencyRule>[
         if (name == pkg.name || name == 'dovo_engine') continue;
         final other = repo.package(name)!;
         _forbidPackages(other, {pkg.name}, report, why: 'only dovo_engine and the app root import dovo_avplayer');
+      }
+    },
+  ),
+  // EXTENDED: LNK-02 (docs/v1.2/player/LINK_VIDEOS.md): the link-download plugin is the one place
+  // besides the AI transport and the speed test that opens connections (URLSession), so it stays
+  // standalone, only the app root's wiring imports it, and it logs only literals (rule 30's
+  // reach: never a link or a path).
+  DependencyRule(
+    'D',
+    'dovo_downloads',
+    'dovo_downloads depends on no dovo_* package, only the app root imports it, and it logs only literals',
+    (repo, pkg, report) {
+      _forbidPackages(pkg, null, report, allowDovo: const {}, why: 'the link-download plugin is standalone');
+      for (final name in repo.packageNames) {
+        if (name == pkg.name) continue;
+        final other = repo.package(name)!;
+        _forbidPackages(other, {pkg.name}, report, why: 'only the app root (lib/wiring/) imports dovo_downloads');
+      }
+      for (final file in pkg.dartFiles.where((f) => f.packagePath.startsWith('lib/'))) {
+        final code = blankNonCode(file.source, blankStrings: true);
+        final withStrings = blankNonCode(file.source, blankStrings: false);
+        for (final m in _logCall.allMatches(code)) {
+          final close = _closingParen(code, m.end - 1);
+          if (close < 0) continue;
+          final raw = withStrings.substring(m.end, close).trim();
+          final leftover = code.substring(m.end, close).replaceAll(RegExp(r'''\br(?=['"])|['"\s,]'''), '');
+          if (leftover.isNotEmpty || RegExp(r'\$[A-Za-z_{]').hasMatch(raw)) {
+            report('${file.repoPath}:${_lineAt(code, m.start)}', 'logs `${_short(raw)}`: dovo_downloads logs only string literals (rule D)');
+          }
+        }
+      }
+      for (final file in pkg.sourceFiles(nativeExtensions).where((f) => _shipped(f.packagePath))) {
+        final code = blankNonCode(file.source, blankStrings: true);
+        final withStrings = blankNonCode(file.source, blankStrings: false);
+        for (final m in _nativeLogCall.allMatches(code)) {
+          final close = _closingParen(code, m.end - 1);
+          if (close < 0) continue;
+          final raw = withStrings.substring(m.end, close).trim();
+          final leftover = code.substring(m.end, close).replaceAll(RegExp(r'''['"\s,]'''), '');
+          if (leftover.isNotEmpty || raw.contains(r'\(')) {
+            report('${file.repoPath}:${_lineAt(code, m.start)}', 'logs `${_short(raw)}`: dovo_downloads logs only string literals (rule D)');
+          }
+        }
       }
     },
   ),

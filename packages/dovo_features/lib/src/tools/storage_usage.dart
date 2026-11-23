@@ -6,6 +6,7 @@ import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../controllers/providers.dart';
+import '../player/resume_frames.dart';
 import 'storage_inventory.dart' show storageInventoryServiceProvider;
 
 /// How many files a folder holds and how much space they take.
@@ -323,12 +324,16 @@ class _CacheClearCounter {
 /// Finds the app's videos and cache; override with temporary folders or a fake in tests.
 final storageUsageServiceProvider = Provider<StorageUsageService>((ref) {
   final library = ref.watch(libraryRepositoryProvider);
+  final frames = ref.watch(resumeFrameStoreProvider);
   return StorageUsageService(
     deviceDirectory: () async {
       final folder = await library.getDeviceFolder();
       return folder == null ? null : Directory(folder.path);
     },
-    cacheDirectories: AppStorage.appCacheDirectories,
+    // LNK-01: the Continue watching resume frames count (and clear) as cache.
+    cacheDirectories: frames == null
+        ? AppStorage.appCacheDirectories
+        : () async => [...await AppStorage.appCacheDirectories(), Directory(frames.root)],
     excludedPaths: {
       for (final contributor in ref.watch(storageContributorsProvider)) ...contributor.ownedPaths,
       // The library thumbnails have their own row (and clear) on the Storage screen.

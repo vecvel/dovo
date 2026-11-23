@@ -85,6 +85,32 @@ class AudioFilter {
     );
   }
 
+  /// The bands' gains in [defaultBands] order (the preset follows from them), night mode,
+  /// loudness and channels.
+  Map<String, dynamic> toJson() => {
+        'gains': [for (final b in equalizerBands) b.gain],
+        'nightModeDrc': nightModeDrc,
+        'loudnessNormalization': loudnessNormalization,
+        'channelDownmix': channelDownmix,
+      };
+
+  /// The filter [toJson] wrote; anything missing or malformed is the default.
+  factory AudioFilter.fromJson(Map<String, dynamic> json) {
+    final gains = json['gains'];
+    final bands = gains is List && gains.length == defaultBands.length && gains.every((g) => g is num)
+        ? [
+            for (var i = 0; i < defaultBands.length; i++)
+              defaultBands[i].copyWith(gain: (gains[i] as num).toDouble().clamp(-12.0, 12.0)),
+          ]
+        : defaultBands;
+    return AudioFilter(
+      equalizerBands: bands,
+      nightModeDrc: json['nightModeDrc'] as bool? ?? false,
+      loudnessNormalization: json['loudnessNormalization'] as bool? ?? false,
+      channelDownmix: json['channelDownmix'] as String? ?? 'auto',
+    );
+  }
+
   AudioFilter applyPreset(String presetName) {
     final gains = presets[presetName];
     if (gains == null || gains.length != equalizerBands.length) return this;

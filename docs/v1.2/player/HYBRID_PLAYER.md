@@ -321,3 +321,28 @@ Notes from the smoke (no change made):
   the Subtitles dropdown shows "Auto" rather than the track name while it plays.
 - libmpv logs its known "Could not open/initialize audio device" on the simulator (no libmpv
   audio device there, as in the Gate above).
+
+### Known limits fixed
+
+Engine and controller lane (PKL-A, 2026-11-23):
+
+- **Settings survive a restart.** `SessionRepository` now keeps the subtitle style and the audio
+  filter (10-band equalizer, so its preset, night mode, loudness) globally as JSON, and the view
+  transform (aspect ratio, zoom) per file like colours and delays; Auto at 100 % is not stored.
+  `PlayerController` sends a non-default style and a non-neutral filter to the engine in `_init`,
+  before any file opens, and the file's transform right after `open`, next to its colours. The
+  sliders have no change-end hook, so the three are written 400 ms after the last change (and
+  at once before another file opens and on dispose), never on every drag frame. Per-file
+  transforms move with `migrateMediaIds` like the other per-file values.
+- **Captions iOS turns on by itself stay on AVPlayer.** `HybridPlaybackEngine` hands a styled
+  file to libmpv only for a subtitle the user turned on in Dovo (`setSubtitleTrack` with a track
+  id; cleared by Off and by every `open`). A subtitle AVFoundation selects itself (forced-only
+  subtitles, the system's captions/SDH setting, the file's default) is drawn by iOS in its own
+  style, and the video keeps Picture in Picture and AirPlay. A restored style never routes a
+  file to libmpv at open. A saved non-flat equalizer still plays every file on libmpv, as it did
+  within a session before.
+- Tests: `test/playback_controllers_test.dart` (style, equalizer and per-file aspect/zoom round
+  trips through a new controller, no leak to another file, one write per drag, migration) and
+  `packages/dovo_engine/test/hybrid_playback_engine_test.dart` (auto-selected subtitle under a
+  style stays on AVPlayer, a user pick hands over at the same position, Off and a new file clear
+  the pick, a restored style opens an MP4 on AVPlayer).

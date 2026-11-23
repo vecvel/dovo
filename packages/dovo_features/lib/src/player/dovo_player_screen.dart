@@ -175,6 +175,7 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
     _view = ref.read(playerViewProvider.notifier);
     _sleep = ref.read(playerSleepTimerProvider.notifier);
     _frames = ResumeFrameCapturer(engine: _engine, store: ref.read(resumeFrameStoreProvider));
+    _latest = ref.read(playerControllerProvider);
     // HYB-03: follow the hybrid engine from the start (PiP and AirPlay state) and send it the saved
     // "Picture in Picture automatically" choice before the first file plays.
     ref.read(playerNativeStateProvider);
@@ -220,11 +221,14 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
   /// video track off.
   void _captureFrame(PlayerState? state, {Duration? position}) {
     if (state == null) return;
-    unawaited(_frames.capture(
-      state,
-      position: position ?? _playerCtrl.currentPosition,
-      videoHidden: _videoTrackBeforeHide != null,
-    ));
+    Duration at;
+    try {
+      at = position ?? _playerCtrl.currentPosition;
+    } on Object {
+      // The controller is already gone (the whole scope tears down).
+      at = state.position;
+    }
+    unawaited(_frames.capture(state, position: at, videoHidden: _videoTrackBeforeHide != null));
   }
 
   void _onHide() {
@@ -438,7 +442,8 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
       _latest = next;
       _syncNowPlaying(next);
       // LNK-01: playback paused: keep the frame on screen for Continue watching.
-      if (previous != null && previous.isPlaying && next.status == PlaybackStatus.paused) _captureFrame(next);
+      final wasRunning = previous != null && (previous.isPlaying || previous.isBuffering);
+      if (wasRunning && next.status == PlaybackStatus.paused) _captureFrame(next);
     });
     ref.listen<MediaRef?>(playerControllerProvider.select((s) => s.currentMediaRef), (previous, next) {
       // Zoom and rotation are per video.

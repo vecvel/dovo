@@ -8,6 +8,7 @@ import '../controllers/providers.dart';
 import 'dovo_player_actions.dart';
 import 'player_native_state.dart';
 import 'player_picture.dart';
+import 'player_subtitle_layer.dart';
 import 'player_view_transform.dart';
 
 class DovoVideoViewport extends ConsumerWidget {
@@ -50,13 +51,27 @@ class DovoVideoViewport extends ConsumerWidget {
     final ratio = parseAspectRatio(transform.aspectOverride);
     final drawsColors = ref.watch(playerViewportDrawsColorsProvider);
     final engineDrawsSubtitles = ref.watch(playerEngineDrawsSubtitlesProvider);
+    final fit = ratio != null ? BoxFit.fill : _boxFit(transform.aspectOverride);
     Widget video = switch (videoCtrl) {
-      final mkv.VideoController controller => PlayerColorAdjust(
-          // libmpv's software output (iOS) has no color controls: the colors are drawn here.
+      final mkv.VideoController controller => PlayerMpvPicture(
+          key: const ValueKey('player-mpv-picture'),
+          // libmpv's software output (iOS) has no color controls: the colors are drawn here, and
+          // while they are tinted the subtitles are drawn above them (libass would tint them too).
           adjust: drawsColors ? state.adjust : VideoAdjust.normal,
+          drawsSubtitles: playerDrawsSubtitlesOverColors(
+            viewportDrawsColors: drawsColors,
+            engineDrawsSubtitles: engineDrawsSubtitles,
+            adjust: state.adjust,
+            tracks: state.tracks,
+          ),
+          subtitleStyle: state.subtitleStyle,
+          fit: fit,
+          subtitles: controller.player.stream.subtitle,
+          initialSubtitles: controller.player.state.subtitle,
+          videoRect: controller.rect,
           child: _mpvVideo(
             controller,
-            fit: ratio != null ? BoxFit.fill : _boxFit(transform.aspectOverride),
+            fit: fit,
             drawsColors: drawsColors,
             engineDrawsSubtitles: engineDrawsSubtitles,
           ),

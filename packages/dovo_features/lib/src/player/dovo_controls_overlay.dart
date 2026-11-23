@@ -11,6 +11,7 @@ import '../controllers/player_controller.dart';
 import '../controllers/providers.dart';
 import '../library/import/import_providers.dart' show importServiceProvider;
 import 'dovo_player_actions.dart';
+import 'link_save.dart' show LinkSaveHidden, playerLinkSaveAvailability, playerLinkSaveTiles;
 import 'player_airplay_button.dart';
 import 'player_gesture_surface.dart';
 import 'player_native_state.dart';
@@ -584,7 +585,9 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
     final everything = mandatory + fullTimeWidth + candidates.values.fold(0.0, (sum, w) => sum + w);
     // HOM-21: "Save to Dovo folder" lives in the More sheet, so the sheet is reachable at every
     // width while it is offered (DOVO_FILES_HOME, a local file playing; D-S3W-2).
-    final canSave = ref.watch(importServiceProvider) != null && saveableCurrentMedia(ref) != null;
+    // LNK-02: so is "Save to Dovo" for a direct video link (and its progress while it saves).
+    final canSave = (ref.watch(importServiceProvider) != null && saveableCurrentMedia(ref) != null) ||
+        playerLinkSaveAvailability(ref) is! LinkSaveHidden;
     // Touch layouts always offer the Playback sheet: rotate, loop, sleep timer and the frame tools
     // live only there.
     final showMore = touch || compact || everything > width || canSave;
@@ -956,6 +959,8 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
                   subtitle: 'Keep a copy in your Dovo folders',
                   onTap: () => closeThen(() => unawaited(saveToDovoFolder(overlayContext, this.ref))),
                 ),
+              // LNK-02: a direct video link: "Save to Dovo", or "Saving… N %" with Cancel.
+              ...playerLinkSaveTiles(ref, actionRef: this.ref, toastContext: overlayContext, closeThen: closeThen),
               DovoListTile(
                 leading: const DovoIconTile(DovoIcons.queue),
                 title: 'Queue',

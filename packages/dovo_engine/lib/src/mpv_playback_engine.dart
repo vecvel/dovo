@@ -697,6 +697,16 @@ class MpvPlaybackEngine implements PlaybackEngine {
     }
   }
 
+  /// Hides or shows libass's subtitles (primary and secondary). Hidden subtitles are still
+  /// decoded and timed, so `sub-text` keeps reporting the line the player then draws itself.
+  @override
+  Future<void> setEngineDrawsSubtitles(bool draws) async {
+    if (!drawsSubtitles) return; // media_kit already hides them where libass is off.
+    final value = draws ? 'yes' : 'no';
+    await setProperty('sub-visibility', value);
+    await setProperty('secondary-sub-visibility', value);
+  }
+
   // Picture in Picture is AVPlayer's (iOS hybrid player); libmpv has none.
   @override
   Future<void> startPictureInPicture() async {}

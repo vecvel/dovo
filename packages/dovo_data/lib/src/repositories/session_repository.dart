@@ -12,6 +12,9 @@ class SessionRepository {
   static const _kSubtitleDelayPrefix = 'dovo_sub_delay_';
   static const _kAudioDelayPrefix = 'dovo_audio_delay_';
   static const _kVideoAdjustPrefix = 'dovo_video_adjust_';
+  static const _kVideoTransformPrefix = 'dovo_video_transform_';
+  static const _kSubtitleStyle = 'dovo_subtitle_style';
+  static const _kAudioFilter = 'dovo_audio_filter';
   static const _kGlobalVolume = 'dovo_global_volume';
   static const _kGlobalSpeed = 'dovo_global_speed';
   static const _kDoubleTapSeek = 'dovo_double_tap_seek_seconds';
@@ -23,7 +26,14 @@ class SessionRepository {
   /// Re-keys per-file values whose media id (a local path) [resolve] maps elsewhere, e.g.
   /// after iOS moved the app container. Returns how many values moved.
   Future<int> migrateMediaIds(String Function(String id) resolve) async {
-    const prefixes = [_kResumePrefix, _kResumeDurationPrefix, _kSubtitleDelayPrefix, _kAudioDelayPrefix, _kVideoAdjustPrefix];
+    const prefixes = [
+      _kResumePrefix,
+      _kResumeDurationPrefix,
+      _kSubtitleDelayPrefix,
+      _kAudioDelayPrefix,
+      _kVideoAdjustPrefix,
+      _kVideoTransformPrefix,
+    ];
     var moved = 0;
     for (final key in _prefs.getKeys().toList()) {
       final prefix = prefixes.where(key.startsWith).firstOrNull;
@@ -38,6 +48,27 @@ class SessionRepository {
         if (value is double) await _prefs.setDouble('$prefix$target', value);
       }
       await _prefs.remove(key);
+      moved++;
+    }
+    return moved;
+  }
+
+  /// Moves every per-file value (resume point, its duration, delays, picture adjustments) of
+  /// [fromId] to [toId], replacing what [toId] had (LNK-02: a saved link's resume point follows it
+  /// to the Dovo copy). Returns how many values moved.
+  Future<int> moveMediaValues(String fromId, String toId) async {
+    if (fromId == toId) return 0;
+    const prefixes = [_kResumePrefix, _kResumeDurationPrefix, _kSubtitleDelayPrefix, _kAudioDelayPrefix, _kVideoAdjustPrefix];
+    var moved = 0;
+    for (final prefix in prefixes) {
+      final from = '$prefix$fromId';
+      final value = _prefs.get(from);
+      if (value == null) continue;
+      final to = '$prefix$toId';
+      if (value is int) await _prefs.setInt(to, value);
+      if (value is String) await _prefs.setString(to, value);
+      if (value is double) await _prefs.setDouble(to, value);
+      await _prefs.remove(from);
       moved++;
     }
     return moved;
@@ -115,6 +146,55 @@ class SessionRepository {
       return VideoAdjust.fromJson(jsonDecode(raw) as Map<String, dynamic>);
     } catch (_) {
       return VideoAdjust.normal;
+    }
+  }
+
+  /// Aspect ratio and zoom (the view transform) per media; the normal one is not stored.
+  Future<void> saveVideoTransform(String mediaId, VideoTransform transform) async {
+    if (transform.isNormal) {
+      await _prefs.remove('$_kVideoTransformPrefix$mediaId');
+      return;
+    }
+    await _prefs.setString('$_kVideoTransformPrefix$mediaId', jsonEncode(transform.toJson()));
+  }
+
+  VideoTransform getVideoTransform(String mediaId) {
+    final raw = _prefs.getString('$_kVideoTransformPrefix$mediaId');
+    if (raw == null) return VideoTransform.normal;
+    try {
+      return VideoTransform.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    } catch (_) {
+      return VideoTransform.normal;
+    }
+  }
+
+  /// Global subtitle style (font, size, colours, outline, box, position).
+  Future<void> saveSubtitleStyle(SubtitleStyle style) async {
+    await _prefs.setString(_kSubtitleStyle, jsonEncode(style.toJson()));
+  }
+
+  SubtitleStyle getSubtitleStyle() {
+    final raw = _prefs.getString(_kSubtitleStyle);
+    if (raw == null) return SubtitleStyle.normal;
+    try {
+      return SubtitleStyle.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    } catch (_) {
+      return SubtitleStyle.normal;
+    }
+  }
+
+  /// Global audio filter: the 10-band equalizer (and so its preset), night mode, loudness.
+  Future<void> saveAudioFilter(AudioFilter filter) async {
+    await _prefs.setString(_kAudioFilter, jsonEncode(filter.toJson()));
+  }
+
+  AudioFilter getAudioFilter() {
+    final raw = _prefs.getString(_kAudioFilter);
+    if (raw == null) return const AudioFilter();
+    try {
+      return AudioFilter.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    } catch (_) {
+      return const AudioFilter();
     }
   }
 

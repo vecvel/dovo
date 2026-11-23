@@ -33,6 +33,8 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import '../controllers/providers.dart';
 import '../flags.dart';
 import '../player/dovo_player_actions.dart';
+import '../player/link_save.dart' show linkSaveControllerProvider, linkSaveMenuEntries;
+import '../player/resume_frames.dart';
 import '../shell/dovo_tab_shell.dart';
 import 'add_to_playlist_sheet.dart';
 import 'filters/sort_filter_sheet.dart';
@@ -42,6 +44,7 @@ import 'home/home_content.dart';
 import 'home/home_destination_screen.dart';
 import 'home/home_grid.dart';
 import 'home/home_media_card.dart';
+import 'home/home_resume_frame.dart';
 import 'thumbs/library_thumbnail.dart';
 import 'thumbs/thumb_key.dart' show ThumbSourceKind;
 import 'home/home_playlists.dart';
@@ -925,14 +928,25 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
   Widget? _recentSection(List<LibraryRecentItem> recent) {
     if (recent.isEmpty) return null;
     final visible = _showAllRecent ? recent : recent.take(_recentPreviewCount);
-    final cards = [for (final item in visible) _recentCard(item)];
+    final frames = ref.watch(resumeFrameStoreProvider);
+    // LNK-02: the cards' ⋯ menus follow the link saves (offered, running, done).
+    ref.watch(linkSaveControllerProvider);
+    Widget cardsView() {
+      final cards = [for (final item in visible) _recentCard(item, frames)];
+      return _showAllRecent ? HomeMediaCardGrid(children: cards) : HomeMediaCardRow(children: cards);
+    }
+
     return _section(key: const ValueKey('home-continue-watching'), [
       DovoLibrarySectionHeader(
         'Continue watching',
         prominent: true,
         action: DovoButton.text(label: 'Clear', size: DovoButtonSize.sm, onPressed: _clearHistory),
       ),
-      if (_showAllRecent) HomeMediaCardGrid(children: cards) else HomeMediaCardRow(children: cards),
+      // LNK-01: a new or removed resume frame redraws the cards.
+      if (frames == null)
+        cardsView()
+      else
+        ValueListenableBuilder<int>(valueListenable: frames.changes, builder: (context, revision, child) => cardsView()),
       if (recent.length > _recentPreviewCount)
         Padding(
           padding: const EdgeInsets.only(top: DovoSpacing.xs),
@@ -948,10 +962,21 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
     ]);
   }
 
+  /// A Continue watching card's picture (LNK-01): the resume frame saved when playback stopped,
+  /// links included; else the library thumbnail ([_libraryThumbnail], local files only); else null
+  /// (the placeholder with the type glyph).
+  Widget? _recentThumbnail(LibraryRecentItem item, ResumeFrameStore? frames) {
+    return homeRecentPicture(
+      frame: frames?.lookup(item.media.pathOrUri),
+      library: _libraryThumbnail(item),
+      icon: mediaIcon(item.media),
+    );
+  }
+
   /// The video's own frame for a Continue watching card (owner 2026-11-23), like the Videos tab: the
   /// thumbnail service reads local files (MKV included, through libmpv). Streams, missing files and
   /// the 1.1 Home keep the plain placeholder.
-  Widget? _recentThumbnail(LibraryRecentItem item) {
+  Widget? _libraryThumbnail(LibraryRecentItem item) {
     final media = item.media;
     if (!FeatureFlags.filesHomeEnabled || media.isRemote || !item.exists) return null;
     final path = incomingLocalPath(media.pathOrUri);
@@ -971,9 +996,9 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
     );
   }
 
-  Widget _recentCard(LibraryRecentItem item) {
+  Widget _recentCard(LibraryRecentItem item, ResumeFrameStore? frames) {
     final media = item.media;
-    final thumbnail = _recentThumbnail(item);
+    final thumbnail = _recentThumbnail(item, frames);
     final resumeLength = item.resume?.duration ?? Duration.zero;
     final length = resumeLength > Duration.zero ? resumeLength : media.duration;
     return HomeMediaCard(
@@ -1006,6 +1031,8 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
             icon: DovoIcons.playlistAdd,
             onTap: () => showDovoAddToPlaylistSheet(context, [media]),
           ),
+          // LNK-02: a direct video link: "Save to Dovo", or "Saving… N %" and "Cancel saving".
+          ...linkSaveMenuEntries(context, ref, media),
           const DovoMenuDivider(),
           DovoMenuItem(
             label: 'Remove from history',

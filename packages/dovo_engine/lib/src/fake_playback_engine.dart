@@ -19,6 +19,9 @@ class FakePlaybackEngine implements PlaybackEngine {
   /// Picture in Picture requests in order: `start`, `stop`, `auto:true` / `auto:false`.
   final List<String> pictureInPictureCalls = [];
 
+  /// Every [setEngineDrawsSubtitles] value in order.
+  final List<bool> engineDrawsSubtitlesCalls = [];
+
   void emitMockSnapshot(PlayerSnapshot snapshot) {
     _currentSnapshot = snapshot;
     _snapshotController.add(snapshot);
@@ -259,6 +262,9 @@ class FakePlaybackEngine implements PlaybackEngine {
       tracks: _currentSnapshot.tracks.copyWith(selectedSecondarySubtitleTrackId: id),
     ));
   }
+
+  @override
+  Future<void> setEngineDrawsSubtitles(bool draws) async => engineDrawsSubtitlesCalls.add(draws);
 
   @override
   Future<void> startPictureInPicture() async => pictureInPictureCalls.add('start');
