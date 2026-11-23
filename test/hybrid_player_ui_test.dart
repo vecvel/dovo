@@ -350,6 +350,19 @@ void main() {
     });
   });
 
+  group('leaving the player (PLS-02)', () {
+    testWidgets('ends Picture in Picture and pauses, so no window plays on without its screen', (tester) async {
+      final h = await _pump(tester);
+      await _play(tester, h.engine, pipPossible: true, pipActive: true);
+      h.engine.pictureInPictureCalls.clear();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      expect(h.engine.pictureInPictureCalls, ['stop']);
+      expect(h.engine.currentSnapshot.status, isNot(PlaybackStatus.playing));
+      await h.engine.dispose();
+    });
+  });
+
   group('wiring', () {
     test('iOS builds the hybrid engine, everything else libmpv alone', () {
       final mpv = FakePlaybackEngine();

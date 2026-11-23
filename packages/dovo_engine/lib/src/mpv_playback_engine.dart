@@ -342,10 +342,6 @@ class MpvPlaybackEngine implements PlaybackEngine {
     _emitSnapshot(_currentSnapshot = _cloneWith(tracks: sel));
   }
 
-  /// Whether the diagnostics poll runs (only while a file is open).
-  @visibleForTesting
-  bool get isPollingStats => _statsTimer?.isActive ?? false;
-
   /// Polls the diagnostics while a file is open; [stop] and [dispose] end it, so a stopped libmpv
   /// (iOS keeps one around while AVPlayer plays) costs nothing.
   void _startStatsPolling() {

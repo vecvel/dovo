@@ -108,10 +108,27 @@ as a path dependency of dovo_engine.
   - **Handoff to libmpv at the current position** (and play state, speed, volume, tracks where
     the ids map), when:
     - AVPlayer reports `unsupported` or `decode` while loading;
+    - AVPlayer plays at a rate other than the one asked for (the item caps it: fallback `rate`),
+      or the speed is outside AVPlayer's 0.25x–4x;
     - or the user asks for a libmpv-only feature: `setVideoAdjust` other than neutral,
       `setDeinterlace(true)`, `setAudioFilters` other than none, a non-zero audio or subtitle
-      delay, `addSubtitleFile`, a secondary subtitle track, `setHwdec`, or `setProperty` /
-      `command` (raw mpv).
+      delay, `addSubtitleFile`, a secondary subtitle track, software decoding
+      (`setHwdec(HwdecMode.no)`; the automatic modes stay on AVPlayer, which decodes in hardware),
+      a volume over 100 %, a subtitle style other than the default while a subtitle shows, or
+      `setProperty` / `command` (raw mpv).
+    - A seek made while AVPlayer still loads is held and sent once the item is ready; a handoff
+      in between starts libmpv there.
+  - **Live settings (PLS-02):** every snapshot carries the settings as asked for (speed, volume,
+    mute, colors, audio filter, delays, view transform, subtitle style), so the Settings and ⋯
+    sheets show a change at once, on either engine and during a handoff.
+  - **Viewport (PLS-02):** Settings' aspect ratio and zoom are drawn by the viewport for both
+    engines (a ratio boxes the surface; AVPlayer's gravity is `fill` inside the box). libmpv's
+    software output on iOS has no video equalizer and the bundled libavfilter has no `eq`/`hue`,
+    so the viewport draws the color adjustments over libmpv's picture there (a color matrix;
+    gamma is a straight-line fit). The equalizer is a chain of libavfilter `equalizer` filters
+    (the only audio filter the iOS/macOS builds carry); night mode and loudness normalization need
+    `dynaudnorm`/`loudnorm`, which those builds lack, so Settings offers them only elsewhere.
+  - **Leaving the player** stops Picture in Picture and pauses.
   - **Back to AVPlayer:** only on the next `open`.
   - **Picture in Picture:** goes to AVPlayer, and is a no-op on libmpv.
 - **Tests:** the route table, the handoff triggers and the position carry-over, snapshot
