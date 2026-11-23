@@ -270,32 +270,28 @@ void main() {
   });
 
   group('going to the background', () {
-    Future<void> hide(WidgetTester tester) async {
+    /// The app goes to the background and comes back. Frames stop while hidden, so the test pumps
+    /// only once it is back; what the player did on hide has happened by then.
+    Future<void> hideAndReturn(WidgetTester tester) async {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-      await _settle(tester);
-    }
-
-    Future<void> show(WidgetTester tester) async {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-      await show(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await _settle(tester);
     }
 
     testWidgets('AVPlayer with automatic PiP keeps playing', (tester) async {
       final h = await _pump(tester);
       await _play(tester, h.engine, pipPossible: true);
-      await hide(tester);
+      await hideAndReturn(tester);
       expect(h.engine.currentSnapshot.status, PlaybackStatus.playing);
-      await show(tester);
     });
 
     testWidgets('libmpv without background audio pauses as before', (tester) async {
       final h = await _pump(tester);
       await _play(tester, h.engine, kind: PlaybackEngineKind.mpv);
-      await hide(tester);
+      await hideAndReturn(tester);
       expect(h.engine.currentSnapshot.status, PlaybackStatus.paused);
-      await show(tester);
     });
   });
 

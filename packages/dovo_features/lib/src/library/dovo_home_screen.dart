@@ -99,12 +99,12 @@ export 'home/home_tabs.dart'
         homeProjectsShown,
         visibleHomeTabs;
 
-/// The line under the Files Home's tab strip: 1 pt, white at 20 % ([DovoColors.separator]), so it
-/// reads clearly on black (owner 2026-11-22).
-const Color homeTabStripSeparatorColor = DovoColors.separator;
+/// The line under the Files Home's tab strip (owner 2026-11-23): the theme's list divider, shown
+/// only once a page scrolls under the strip, as on iOS; nothing at rest.
+const Color homeTabStripSeparatorColor = DovoColors.divider;
 
-/// The width of [homeTabStripSeparatorColor]'s line.
-const double homeTabStripSeparatorWidth = 1;
+/// The width of [homeTabStripSeparatorColor]'s line: the theme's hairline width.
+const double homeTabStripSeparatorWidth = DovoBorders.width;
 
 /// The content width from which the Home splits into two columns (iPad landscape, desktop).
 const double homeTwoColumnMinWidth = 1100;
@@ -537,8 +537,8 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
   /// Lays the sections out for [width]: one column on phones, the grouped lists 2-up on tablets
   /// in portrait, and two columns (media ≈ 60 %, lists ≈ 40 %) from [homeTwoColumnMinWidth].
   ///
-  /// With [slots] (the Files Home's `Home` tab) the sections are Continue watching, Recent photos,
-  /// Playlists, Recent projects, Documents and Folders (with "See all" opening the Folders and
+  /// With [slots] (the Files Home's `Home` tab) the sections are Continue watching, Recents,
+  /// Playlists, Recent photos, Favourites, Recent projects, Documents and Folders (with "See all" opening the Folders and
   /// Playlists screens). Without (flag off) they are the
   /// 1.1 sections: Continue watching, Playlists and Folders.
   ///
@@ -559,6 +559,9 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
     final media = <Widget>[
       if (empty) _HomeEmptyState(actions: _quickActions),
       if (_recentSection(state.recent) case final recent?) recent,
+      // Recents right under Continue watching (owner 2026-11-23).
+      if (slots?.recents case final recents?)
+        KeyedSubtree(key: const ValueKey('home-slot-recents'), child: Builder(builder: recents)),
       // The Files Home's Playlists row (owner 2026-11-22: the Videos tab shows just the videos,
       // so the playlists sit here, after Continue watching; See all opens the Playlists screen).
       if (slots != null && state.playlists.isNotEmpty)
@@ -581,9 +584,12 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
         if (_folderSection(state.roots, hideEmpty: true, seeAll: true) case final folders?) folders,
       ],
     ];
-    final layout = _overviewColumns(media, lists, width: width);
-    // Every Home section (and the empty state) opens with DovoSpacing.xl above its header.
-    return leading ? LeadingSpaceTrim.toFirstText(fallback: DovoSpacing.xl, child: layout) : layout;
+    Widget layout = _overviewColumns(media, lists, width: width);
+    // The Files Home's Home tab uses a tighter 20 pt between sections (owner 2026-11-23); the 1.1
+    // Home keeps DovoSpacing.xl above every header.
+    final gap = slots == null ? DovoSpacing.xl : DovoLibrarySectionHeader.filesHomeSectionSpacing;
+    if (slots != null) layout = DovoSectionRhythm(topSpacing: gap, child: layout);
+    return leading ? LeadingSpaceTrim.toFirstText(fallback: gap, child: layout) : layout;
   }
 
   /// [media] and [lists] in one column, the lists 2-up, or two columns (see [_overviewLayout]).
@@ -758,10 +764,12 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
               backgroundColor: DovoColors.background,
               bottomNavigationBar: _phoneTabBar(context, compact: compact),
               body: DovoLibraryFrame(
-                // A clearly visible full-width line right under the tab strip on every tab, at
-                // rest and on scroll (owner request 2026-11-22); the pages start 16 pt below it.
-                separatorColor: homeTabStripSeparatorColor,
+                // The theme's divider under the tab strip, only once a tab's page scrolls under it
+                // (owner 2026-11-23; the pages sit in a horizontal pager, so one level deeper).
+                separatorAtRest: false,
+                scrolledSeparatorColor: homeTabStripSeparatorColor,
                 separatorWidth: homeTabStripSeparatorWidth,
+                scrollDepth: 2,
                 topBar: LayoutBuilder(
                   builder: (context, constraints) {
                     final insets = dovoLibraryInsets(constraints.maxWidth);

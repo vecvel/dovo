@@ -19,7 +19,7 @@ import 'home_tabs.dart';
 /// page of the host: Home, Videos, Photos, Documents and "Show: All", and of the "See all"
 /// screens below their top bar. Pages put it in their own scroll padding (so content still scrolls
 /// up to the hairline), and their first section adds nothing on top ([LibraryLeadingSection]).
-const double homeTabTopInset = DovoSpacing.lg;
+const double homeTabTopInset = DovoSpacing.md; // 12 pt (owner 2026-11-23; was 16)
 
 /// The key of the page of [tab] in the host.
 ValueKey<String> homeTabPageKey(HomeTab tab) => ValueKey('home-tab-page-${tab.name}');
