@@ -32,7 +32,7 @@ class DovoVideoViewport extends ConsumerWidget {
             actions: [
               DovoButton.primary(
                 label: 'Open file',
-                icon: DovoIcons.video,
+                icon: DovoIcons.file,
                 onPressed: () => openVideoFiles(context, ref),
               ),
             ],

@@ -201,7 +201,7 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
     if (native.onAvPlayer && (native.pipActive || native.airPlayActive || autoPip)) return;
     final keepPlaying = state.isPlaying && _system.supportsBackgroundAudio && ref.read(playerBackgroundAudioProvider);
     if (!keepPlaying) {
-      // Off by default: a backgrounded phone doesn't keep playing unseen.
+      // "Play in background" off (it is on by default): pause while the app is away.
       unawaited(_playerCtrl.pause());
       return;
     }
@@ -214,7 +214,16 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
   void _onShow() {
     final track = _videoTrackBeforeHide;
     _videoTrackBeforeHide = null;
-    if (track != null) unawaited(_playerCtrl.setVideoTrack(track));
+    if (track != null) {
+      unawaited(_playerCtrl.setVideoTrack(track));
+      return;
+    }
+    // A paused libmpv picture isn't redrawn by itself after the app comes back, so the video area
+    // stayed blank (owner 2026-11-23): an exact seek to where it is draws the frame again.
+    final state = ref.read(playerControllerProvider);
+    if (_isMobilePlatform && !ref.read(playerNativeStateProvider).onAvPlayer && playerHasMedia(state) && !state.isPlaying) {
+      unawaited(_playerCtrl.seek(state.position, mode: SeekMode.exact));
+    }
   }
 
   void _onRemoteCommand(RemoteCommand command) {

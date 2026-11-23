@@ -19,6 +19,9 @@
 // come from [HomeTabSlots]. A section's "See all" pushes the Projects, Playlists or Folders screen
 // ([HomeDestination]); the filter's "Show: All" swaps the tab for the view of every file.
 
+import 'dart:io';
+
+import 'package:dovo_library/dovo_library.dart' show incomingLocalPath;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/rendering.dart';
@@ -39,6 +42,8 @@ import 'home/home_content.dart';
 import 'home/home_destination_screen.dart';
 import 'home/home_grid.dart';
 import 'home/home_media_card.dart';
+import 'thumbs/library_thumbnail.dart';
+import 'thumbs/thumb_key.dart' show ThumbSourceKind;
 import 'home/home_playlists.dart';
 import 'home/home_projects.dart';
 import 'home/home_tab_host.dart';
@@ -340,7 +345,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
 
   /// The quick actions: the empty state's buttons and the Import menu's first rows.
   List<_QuickAction> get _quickActions => [
-        _QuickAction('Open file', _openFile, icon: DovoIcons.video),
+        _QuickAction('Open file', _openFile, icon: DovoIcons.file),
         _QuickAction('Open folder', _openFolder, icon: DovoIcons.folderOpen),
         _QuickAction('Open link', _openLink, icon: DovoIcons.link),
       ];
@@ -942,12 +947,36 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
     ]);
   }
 
+  /// The video's own frame for a Continue watching card (owner 2026-11-23), like the Videos tab: the
+  /// thumbnail service reads local files (MKV included, through libmpv). Streams, missing files and
+  /// the 1.1 Home keep the plain placeholder.
+  Widget? _recentThumbnail(LibraryRecentItem item) {
+    final media = item.media;
+    if (!FeatureFlags.filesHomeEnabled || media.isRemote || !item.exists) return null;
+    final path = incomingLocalPath(media.pathOrUri);
+    if (path == null) return null;
+    DateTime modified;
+    try {
+      modified = File(path).lastModifiedSync();
+    } on Object {
+      return null;
+    }
+    return LibraryThumbnail(
+      itemId: 'recent:$path',
+      source: path,
+      modifiedAt: modified,
+      kind: ThumbSourceKind.media,
+      placeholder: HomeMediaPlaceholder(icon: mediaIcon(media)),
+    );
+  }
+
   Widget _recentCard(LibraryRecentItem item) {
     final media = item.media;
     final resumeLength = item.resume?.duration ?? Duration.zero;
     final length = resumeLength > Duration.zero ? resumeLength : media.duration;
     return HomeMediaCard(
       icon: mediaIcon(media),
+      thumbnail: _recentThumbnail(item),
       title: media.title,
       badge: episodeLabel(media),
       subtitle: mediaSubtitle(media, item.resume, exists: item.exists, fallback: parentFolderName(media.pathOrUri)),

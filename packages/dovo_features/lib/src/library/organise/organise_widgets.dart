@@ -13,6 +13,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../filters/entry_widgets.dart' show LibraryEntryLeading;
 import '../library_widgets.dart' show DovoLibrarySectionHeader;
 import 'organise_providers.dart';
 
@@ -236,7 +237,8 @@ class RecentFilesSection extends ConsumerWidget {
                 key: ValueKey('recent-${e.id.value}'),
                 title: e.displayName,
                 subtitle: organiseKindLabel(e.kind),
-                leading: DovoIconTile(organiseKindIcon(e.kind)),
+                // Its thumbnail for photos, videos and PDFs, like every other library row.
+                leading: LibraryEntryLeading(entry: e),
                 borderRadius: BorderRadius.zero,
                 semanticLabel: '${organiseKindLabel(e.kind)} ${e.displayName}, opened recently',
                 onTap: () => onOpen(e),

@@ -182,10 +182,11 @@ class PlayerBackgroundAudio extends StateNotifier<bool> {
 
   Future<void> _load() async {
     try {
-      final saved = (await _prefs()).getBool(playerBackgroundAudioKey) ?? false;
+      // On unless the user turned it off (owner 2026-11-23: leaving the app keeps the sound).
+      final saved = (await _prefs()).getBool(playerBackgroundAudioKey) ?? true;
       if (mounted && !_touched) state = saved;
     } on Object {
-      // No preferences (a test without mocks): stays off.
+      // No preferences (a test without mocks): stays on.
     }
   }
 
