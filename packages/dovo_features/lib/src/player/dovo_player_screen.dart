@@ -18,6 +18,7 @@ import 'dovo_controls_overlay.dart';
 import 'dovo_player_actions.dart';
 import 'dovo_video_viewport.dart';
 import 'player_gesture_surface.dart';
+import 'player_native_state.dart';
 import 'player_options.dart';
 import 'player_system_port.dart';
 import 'player_view_transform.dart';
@@ -153,6 +154,10 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
     _brightness = ref.read(playerBrightnessProvider.notifier);
     _view = ref.read(playerViewProvider.notifier);
     _sleep = ref.read(playerSleepTimerProvider.notifier);
+    // HYB-03: follow the hybrid engine from the start (PiP and AirPlay state) and send it the saved
+    // "Picture in Picture automatically" choice before the first file plays.
+    ref.read(playerNativeStateProvider);
+    ref.read(playerAutoPipProvider);
     unawaited(_system.activate());
     _remote = _system.commands.listen(_onRemoteCommand);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -188,6 +193,12 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
     if (!_isMobilePlatform) return;
     unawaited(_brightness.restore());
     final state = ref.read(playerControllerProvider);
+    // HYB-03: on AVPlayer, Picture in Picture takes the picture along (already on, or starting by
+    // itself as the app leaves while playing), so playback goes on untouched. The same holds while
+    // AVPlayer plays on an AirPlay device: external playback goes on with the phone in the background.
+    final native = ref.read(playerNativeStateProvider);
+    final autoPip = native.pipPossible && state.isPlaying && ref.read(playerAutoPipProvider);
+    if (native.onAvPlayer && (native.pipActive || native.airPlayActive || autoPip)) return;
     final keepPlaying = state.isPlaying && _system.supportsBackgroundAudio && ref.read(playerBackgroundAudioProvider);
     if (!keepPlaying) {
       // Off by default: a backgrounded phone doesn't keep playing unseen.

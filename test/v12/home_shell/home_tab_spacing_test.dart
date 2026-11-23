@@ -1,5 +1,5 @@
 // The four Home tabs start their first content the same distance below the tab strip (owner
-// request 2026-11-22): exactly homeTabTopInset (DovoSpacing.lg) below the strip's bottom edge
+// request 2026-11-22): exactly homeTabTopInset (DovoSpacing.page, 16 pt) below the strip's bottom edge
 // and hairline on Home (the Folders section), Videos (the first video card), Photos (the opt-in row or the first date header) and
 // Documents (the first rows); the Folders "See all" screen keeps the same distance below its top
 // bar.
@@ -37,12 +37,13 @@ double _headerContentTop(WidgetTester tester, String title) {
   return tester.getTopLeft(finder).dy + baseline - fontSize * 0.7;
 }
 
-/// The full-width 1 pt line right under the tab strip (owner request 2026-11-22).
+/// The full-width line right under the tab strip: the theme's 0.5 pt divider, invisible at rest
+/// and shown once a page scrolls under the strip (owner 2026-11-23).
 void _expectSeparator(WidgetTester tester, Rect strip, String reason) {
   final box = find.ancestor(of: find.byKey(const ValueKey('home-files-top-bar')), matching: find.byType(DecoratedBox)).first;
   final side = ((tester.widget<DecoratedBox>(box).decoration as BoxDecoration).border! as Border).bottom;
-  expect(side.color, homeTabStripSeparatorColor, reason: reason);
-  expect(side.color, DovoColors.separator, reason: reason);
+  expect(side.color.a, 0, reason: '$reason: no line at rest');
+  expect(homeTabStripSeparatorColor, DovoColors.divider, reason: reason);
   expect(side.width, homeTabStripSeparatorWidth, reason: reason);
   final rect = tester.getRect(box);
   final view = tester.view.physicalSize / tester.view.devicePixelRatio;
@@ -132,7 +133,7 @@ void main() {
       for (final MapEntry(key: tab, value: offset) in offsets.entries) {
         expect(offset, closeTo(homeTabTopInset, 0.01), reason: '$tab: $offsets');
       }
-      expect(homeTabTopInset, DovoSpacing.lg);
+      expect(homeTabTopInset, DovoSpacing.page, reason: "16 pt under the strip, the side margin (owner 2026-11-23)");
 
       // The Folders "See all" screen: the same distance below its top bar.
       await show(HomeTab.home);

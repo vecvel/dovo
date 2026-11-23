@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_engine/dovo_engine.dart' show AirPlayButton;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import '../controllers/player_controller.dart';
 import '../controllers/providers.dart';
@@ -12,6 +13,7 @@ import '../library/import/import_providers.dart' show importServiceProvider;
 import 'dovo_player_actions.dart';
 import 'player_airplay_button.dart';
 import 'player_gesture_surface.dart';
+import 'player_native_state.dart';
 import 'player_options.dart';
 import 'player_system_port.dart';
 import 'player_view_transform.dart';
@@ -413,59 +415,105 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
   Widget _buildTopBar(PlayerState state, EdgeInsets padding) {
     final title = widget.topInset == 0 ? state.currentMediaRef?.title : null;
     final hasMedia = playerHasMedia(state);
+    // HYB-03: Picture in Picture and AVPlayer's AirPlay (iOS hybrid player).
+    final nativeControls = ref.watch(playerNativeControlsProvider);
+    final native = ref.watch(playerNativeStateProvider);
+    final showPip = hasMedia && nativeControls && native.offersPip;
+    // On AVPlayer the video itself goes over AirPlay; on libmpv the route picker sends the sound.
+    final showAvAirPlay = hasMedia && nativeControls && native.onAvPlayer;
+    final showAudioAirPlay = hasMedia && !showAvAirPlay && ref.watch(playerAirPlayAvailableProvider);
     return Padding(
       padding: EdgeInsets.fromLTRB(8 + padding.left, padding.top + widget.topInset + 6, 8 + padding.right, 12),
-      child: Row(
-        children: [
-          if (widget.onBack != null)
-            DovoIconButton(
-              icon: DovoIcons.back,
-              iconSize: 18,
-              tooltip: 'Back',
-              semanticLabel: 'Back',
-              onPressed: widget.onBack,
-            ),
-          Expanded(
-            child: title == null
-                ? const SizedBox.shrink()
-                : Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: DovoTextStyles.headline,
-                    ),
-                  ),
-          ),
-          if (hasMedia) ...[
-            if (widget.onEditVideo != null)
+      child: LayoutBuilder(builder: (context, constraints) {
+        // Every top-bar button is one touch target wide. On the narrowest screens Edit (also in the
+        // Playback sheet) and then Stats give way before the row could overflow.
+        final slot = context.isTouchPlatform ? DovoSpacing.minTapTarget : 40.0;
+        final fixed = (widget.onBack != null ? 1 : 0) +
+            (hasMedia ? 1 : 0) + // Lock
+            (showPip ? 1 : 0) +
+            (showAvAirPlay || showAudioAirPlay ? 1 : 0);
+        var room = ((constraints.maxWidth / slot).floor() - fixed).clamp(0, 2);
+        final showEdit = hasMedia && widget.onEditVideo != null && room-- > 0;
+        final showStats = hasMedia && room > 0;
+        return Row(
+          children: [
+            if (widget.onBack != null)
               DovoIconButton(
-                key: const ValueKey('player-edit-video'),
-                icon: DovoIcons.editor,
-                iconSize: 20,
-                tooltip: 'Edit video (E)',
-                semanticLabel: 'Edit this video',
-                onPressed: widget.onEditVideo,
+                icon: DovoIcons.back,
+                iconSize: 18,
+                tooltip: 'Back',
+                semanticLabel: 'Back',
+                onPressed: widget.onBack,
               ),
-            if (ref.watch(playerAirPlayAvailableProvider)) const PlayerAirPlayButton(),
-            DovoIconButton(
-              icon: DovoIcons.unlock,
-              iconSize: 20,
-              tooltip: 'Lock controls',
-              onPressed: widget.onToggleLock,
+            Expanded(
+              child: title == null
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: DovoTextStyles.headline,
+                      ),
+                    ),
             ),
-            DovoIconButton(
-              icon: DovoIcons.info,
-              iconSize: 20,
-              tooltip: 'Stats for nerds (I)',
-              onPressed: widget.onToggleDiagnostics,
-            ),
+            if (hasMedia) ...[
+              if (showEdit)
+                DovoIconButton(
+                  key: const ValueKey('player-edit-video'),
+                  icon: DovoIcons.editor,
+                  iconSize: 20,
+                  tooltip: 'Edit video (E)',
+                  semanticLabel: 'Edit this video',
+                  onPressed: widget.onEditVideo,
+                ),
+              if (showPip)
+                DovoIconButton(
+                  key: const ValueKey('player-pip'),
+                  icon: DovoIcons.pip,
+                  iconSize: 20,
+                  tooltip: native.pipActive ? 'Exit Picture in Picture' : 'Picture in Picture',
+                  semanticLabel: native.pipActive ? 'Exit Picture in Picture' : 'Picture in Picture',
+                  onPressed: () => unawaited(_togglePictureInPicture(native)),
+                ),
+              if (showAvAirPlay)
+                const AirPlayButton(key: ValueKey('player-airplay-video'), tint: DovoColors.textPrimary)
+              else if (showAudioAirPlay)
+                const PlayerAirPlayButton(),
+              DovoIconButton(
+                icon: DovoIcons.unlock,
+                iconSize: 20,
+                tooltip: 'Lock controls',
+                onPressed: widget.onToggleLock,
+              ),
+              if (showStats)
+                DovoIconButton(
+                  icon: DovoIcons.info,
+                  iconSize: 20,
+                  tooltip: 'Stats for nerds (I)',
+                  onPressed: widget.onToggleDiagnostics,
+                ),
+            ],
           ],
-        ],
-      ),
+        );
+      }),
     );
+  }
+
+  Future<void> _togglePictureInPicture(PlayerNativeState native) async {
+    _scheduleHide();
+    final engine = ref.read(playbackEngineProvider);
+    try {
+      if (native.pipActive) {
+        await engine.stopPictureInPicture();
+      } else {
+        await engine.startPictureInPicture();
+      }
+    } on Object {
+      if (mounted) showPlayerToast(context, "Couldn't start Picture in Picture.", kind: DovoToastKind.error);
+    }
   }
 
   Widget _buildBottomBar(PlayerState state, QueueState queue, EdgeInsets padding) {
@@ -877,6 +925,16 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
                   subtitle: 'Keep the sound going outside Dovo',
                   value: ref.watch(playerBackgroundAudioProvider),
                   onChanged: (on) => unawaited(ref.read(playerBackgroundAudioProvider.notifier).set(on)),
+                ),
+              // HYB-03: Picture in Picture by itself when leaving the app while a video plays.
+              if (ref.watch(playerNativeControlsProvider))
+                DovoSwitchRow(
+                  key: const ValueKey('player-sheet-auto-pip'),
+                  leading: const DovoIconTile(DovoIcons.pip),
+                  title: 'Picture in Picture automatically',
+                  subtitle: 'Keep watching in a small window when you leave Dovo',
+                  value: ref.watch(playerAutoPipProvider),
+                  onChanged: (on) => unawaited(ref.read(playerAutoPipProvider.notifier).set(on)),
                 ),
               if (widget.onEditVideo case final onEdit?)
                 DovoListTile(

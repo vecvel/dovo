@@ -51,7 +51,7 @@ class DovoAboutScreen extends ConsumerWidget {
               ),
               children: [
                 const _Identity(),
-                const DovoLibrarySectionHeader('Legal', topSpacing: DovoSpacing.xl),
+                const DovoLibrarySectionHeader('Legal', topSpacing: DovoSpacing.section),
                 DovoLibraryGroup(
                   children: [
                     SettingsNavRow(

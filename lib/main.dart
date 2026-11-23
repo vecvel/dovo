@@ -13,7 +13,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor_engine/dovo_editor_engine.dart';
-import 'package:dovo_engine/dovo_engine.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart'
     show EditorEngine, EngineSignal, MemoryWarningSignal, ThermalSignal;
@@ -33,6 +32,7 @@ import 'app.dart';
 import 'router/app_router.dart' show appExportHost, appNavigatorKey, openPrivacyPolicy, openProjects;
 import 'wiring/documents_wiring.dart' show installIncomingDocumentOpen;
 import 'wiring/files_home_wiring.dart' show filesHomeOverrides, openLibraryEntryWith;
+import 'wiring/player_wiring.dart' show createPlaybackEngine;
 import 'wiring/projects_wiring.dart' show homeProjectsOverrides;
 
 Future<void> main([List<String> args = const []]) async {
@@ -56,7 +56,8 @@ Future<void> main([List<String> args = const []]) async {
   final libraryRepo = LibraryRepository(prefs);
   await sessionRepo.migrateMediaIds(libraryRepo.resolveStoredPath);
 
-  final engine = MpvPlaybackEngine(subtitleFontAssets: DovoFonts.files);
+  // HYB-03: AVPlayer + libmpv on iOS, libmpv elsewhere.
+  final engine = createPlaybackEngine();
   await engine.initialize();
 
   final editorOverrides = await _editorOverrides();

@@ -385,7 +385,7 @@ class _DovoLicensesScreenState extends State<DovoLicensesScreen> {
     final items = <Widget Function()>[
       // Its capitals, not its line box, sit dovoInnerTopInset under the bar.
       () => const LeadingSpaceTrim.toFirstText(child: _Intro()),
-      () => const DovoLibrarySectionHeader('Included in Dovo', topSpacing: DovoSpacing.xl),
+      () => const DovoLibrarySectionHeader('Included in Dovo', topSpacing: DovoSpacing.section),
       for (final item in _bundled) () => _row('bundled:${item.name}', item),
       () => const DovoLibrarySectionHeader('Fonts and Flutter packages'),
       if (_loading)

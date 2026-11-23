@@ -435,7 +435,7 @@ const double editHubContentGap = DovoSpacing.lg;
 /// the field, never flush against it.
 const double editHubSearchBottomPadding = DovoSpacing.sm;
 
-EdgeInsets _headerPadding(bool first) => EdgeInsets.fromLTRB(0, first ? 0 : DovoSpacing.xl, 0, DovoSpacing.sm);
+EdgeInsets _headerPadding(bool first) => EdgeInsets.fromLTRB(0, first ? 0 : DovoSpacing.section, 0, DovoSpacing.sm);
 
 class _Section extends StatelessWidget {
   const _Section({super.key, required this.header, required this.children});

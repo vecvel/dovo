@@ -13,6 +13,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../library_widgets.dart' show DovoLibrarySectionHeader;
 import 'organise_providers.dart';
 
 /// The icon of a file kind (folders draw the kit's folder glyph).
@@ -187,7 +188,7 @@ class _FavouriteTile extends StatelessWidget {
 /// when empty (or no store).
 class RecentFilesSection extends ConsumerWidget {
   /// A section showing at most [maxRows] rows; [onOpen] opens a file.
-  const RecentFilesSection({super.key, required this.onOpen, this.maxRows = recentsCap});
+  const RecentFilesSection({super.key, required this.onOpen, this.maxRows = recentsCap, this.exclude});
 
   /// The header.
   static const String title = 'Recents';
@@ -198,9 +199,14 @@ class RecentFilesSection extends ConsumerWidget {
   /// The most rows shown.
   final int maxRows;
 
+  /// Leaves files out (the Home drops videos already in Continue watching, owner 2026-11-23).
+  final bool Function(FileEntry entry)? exclude;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final recents = ref.watch(recentFilesProvider);
+    final exclude = this.exclude;
+    final all = ref.watch(recentFilesProvider);
+    final recents = exclude == null ? all : [for (final e in all) if (!exclude(e)) e];
     if (recents.isEmpty) return const SizedBox.shrink();
     final organiser = ref.watch(libraryOrganiserProvider);
     return Column(
@@ -208,8 +214,9 @@ class RecentFilesSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        DovoSectionHeader(
+        DovoLibrarySectionHeader(
           title,
+          prominent: true,
           action: DovoButton(
             key: const ValueKey('recents-clear'),
             label: 'Clear',

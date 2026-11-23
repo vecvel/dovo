@@ -1,0 +1,6 @@
+name: dovo_engine
+dependencies:
+  flutter:
+    sdk: flutter
+  dovo_avplayer:
+    path: ../dovo_avplayer

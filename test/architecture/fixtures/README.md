@@ -43,6 +43,8 @@ exactly the rule ids listed in `fixtureExpectations`.
 | `r14_http_client_outside_transport` | 14 (×3) | `HttpClient()`, `new HttpClient()` and `HttpClient.new` outside the transport |
 | `r15_key_in_url` | 15 (×2) | `?key=` in a provider URL and in a tool comment |
 | `r15_logs_content` | 15 (×4) | logging an interpolated body, a response, a caption and a prompt |
+| `rH_avplayer_depends_on_dovo` | H (×2) | HYB-01: the AVPlayer plugin depending on and importing a `dovo_*` package |
+| `rH_features_imports_avplayer` | H (×2) | HYB-01: `dovo_features` depending on and importing the AVPlayer plugin (`dovo_engine` doing the same passes) |
 
 Adding a fixture: create the directory, add it to `fixtureExpectations` (and to
 `fixtureViolationCounts` when the count matters), and add a row here.

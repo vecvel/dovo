@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+
 import 'package:dovo_platform/dovo_platform.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
@@ -12,7 +13,7 @@ EdgeInsets dovoLibraryInsets(double width) => DovoSpacing.pageInsets(width);
 /// The gap from a pushed screen's top bar (its separator line) to the visible top of its first
 /// content: a card's edge, or the capitals of a leading title or paragraph (trimmed with
 /// `LeadingSpaceTrim.toFirstText`). The same as the Home tabs' `homeTabTopInset`.
-const double dovoInnerTopInset = DovoSpacing.lg;
+const double dovoInnerTopInset = DovoSpacing.page;
 
 /// The narrowest card of a library grid (~280 pt; 264 so a 600 pt window gets two columns).
 const double dovoLibraryGridMinTileWidth = 264;
@@ -428,7 +429,16 @@ class DovoInlineEmpty extends StatelessWidget {
 /// Library page chrome: an opaque area behind the status bar (and the pinned [topBar]) that [body]
 /// scrolls under, so content never looks cut off at the clock; a hairline marks the edge once scrolled.
 class DovoLibraryFrame extends StatefulWidget {
-  const DovoLibraryFrame({super.key, this.topBar, required this.body, this.separatorColor, this.separatorWidth, this.separatorAtRest = true});
+  const DovoLibraryFrame({
+    super.key,
+    this.topBar,
+    required this.body,
+    this.separatorColor,
+    this.separatorWidth,
+    this.separatorAtRest = true,
+    this.scrolledSeparatorColor,
+    this.scrollDepth = 0,
+  });
 
   final Widget? topBar;
   final Widget body;
@@ -439,6 +449,13 @@ class DovoLibraryFrame extends StatefulWidget {
 
   /// The separator's width; [DovoBorders.width] when null.
   final double? separatorWidth;
+
+  /// The line's colour once the body scrolls (when [separatorColor] is null); the hairline when null.
+  final Color? scrolledSeparatorColor;
+
+  /// How deep the scroll view that moves the line sits in [body] (0: [body] itself; a pager of
+  /// scrolling tabs is 1).
+  final int scrollDepth;
 
   /// Whether the line under the top bar shows before the body scrolls (tab roots like More and
   /// Editor show it only once content scrolls under the bar, like Library's title).
@@ -452,7 +469,7 @@ class _DovoLibraryFrameState extends State<DovoLibraryFrame> {
   bool _scrolled = false;
 
   bool _onScroll(ScrollNotification notification) {
-    if (notification.depth == 0 && notification.metrics.axis == Axis.vertical) {
+    if (notification.depth <= widget.scrollDepth && notification.metrics.axis == Axis.vertical) {
       final scrolled = notification.metrics.pixels > notification.metrics.minScrollExtent;
       if (scrolled != _scrolled) setState(() => _scrolled = scrolled);
     }
@@ -463,7 +480,7 @@ class _DovoLibraryFrameState extends State<DovoLibraryFrame> {
   Widget build(BuildContext context) {
     final edge = widget.separatorColor ??
         (_scrolled
-            ? DovoColors.hairline
+            ? (widget.scrolledSeparatorColor ?? DovoColors.hairline)
         : widget.topBar != null && widget.separatorAtRest
             ? DovoColors.hairlineSubtle
             : DovoColors.hairline.withValues(alpha: 0));
@@ -578,17 +595,22 @@ class DovoLibrarySectionHeader extends StatelessWidget {
     this.title, {
     super.key,
     this.action,
-    this.topSpacing = DovoSpacing.xl,
+    double? topSpacing,
     this.prominent = false,
-  });
+  }) : _topSpacing = topSpacing;
 
   final String title;
   final Widget? action;
-  final double topSpacing;
+  final double? _topSpacing;
+
+  /// The caller's space above the title; null uses the app's section rhythm ([DovoSpacing.section]).
+  double? get topSpacing => _topSpacing;
   final bool prominent;
 
   @override
   Widget build(BuildContext context) {
+    // The caller's spacing, else the app's section rhythm (DovoSpacing.section, 20 pt).
+    final topSpacing = _topSpacing ?? DovoSpacing.section;
     if (!prominent) {
       return DovoSectionHeader(
         title,

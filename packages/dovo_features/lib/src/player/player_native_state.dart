@@ -1,0 +1,101 @@
+// OWNER: HYB-03
+//
+// What the player UI needs from the iOS hybrid engine beyond PlayerState: which engine plays the
+// file (AVPlayer or libmpv), whether Picture in Picture can start or is on, and whether the video
+// plays on an AirPlay device. The top bar's PiP and AirPlay buttons, the viewport's "Playing on …"
+// state and the background rules of the player screen read it.
+
+import 'dart:async';
+
+import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_engine/dovo_engine.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../controllers/providers.dart';
+
+/// The engine-side state of the player (iOS hybrid player): see the file comment.
+@immutable
+class PlayerNativeState {
+  const PlayerNativeState({
+    this.engineKind = PlaybackEngineKind.mpv,
+    this.pipPossible = false,
+    this.pipActive = false,
+    this.airPlayActive = false,
+    this.airPlayRouteName,
+  });
+
+  /// The parts of [snapshot] this state carries.
+  factory PlayerNativeState.of(PlayerSnapshot snapshot) => PlayerNativeState(
+        engineKind: snapshot.engineKind,
+        pipPossible: snapshot.pipPossible,
+        pipActive: snapshot.pipActive,
+        airPlayActive: snapshot.airPlayActive,
+        airPlayRouteName: snapshot.airPlayActive ? snapshot.airPlayRouteName : null,
+      );
+
+  final PlaybackEngineKind engineKind;
+  final bool pipPossible;
+  final bool pipActive;
+  final bool airPlayActive;
+  final String? airPlayRouteName;
+
+  bool get onAvPlayer => engineKind == PlaybackEngineKind.avPlayer;
+
+  /// Whether the top bar offers the Picture in Picture button (start, or stop while on).
+  bool get offersPip => onAvPlayer && (pipPossible || pipActive);
+
+  /// Whether the picture plays somewhere else (an AirPlay device or the PiP window), so the
+  /// viewport says where instead of showing an empty layer.
+  bool get playsElsewhere => onAvPlayer && (airPlayActive || pipActive);
+
+  @override
+  bool operator ==(Object other) =>
+      other is PlayerNativeState &&
+      other.engineKind == engineKind &&
+      other.pipPossible == pipPossible &&
+      other.pipActive == pipActive &&
+      other.airPlayActive == airPlayActive &&
+      other.airPlayRouteName == airPlayRouteName;
+
+  @override
+  int get hashCode => Object.hash(engineKind, pipPossible, pipActive, airPlayActive, airPlayRouteName);
+
+  // No route name here: rule 30 keeps device names out of logs.
+  @override
+  String toString() => 'PlayerNativeState(${engineKind.name}, pip: $pipPossible/$pipActive, airPlay: $airPlayActive)';
+}
+
+/// Follows the engine's snapshots and keeps only the [PlayerNativeState] part, so the widgets that
+/// read it rebuild only when it changes (not on every position tick).
+class PlayerNativeStateNotifier extends StateNotifier<PlayerNativeState> {
+  PlayerNativeStateNotifier(PlaybackEngine engine) : super(_initial(engine)) {
+    _sub = engine.snapshots.listen((snapshot) {
+      final next = PlayerNativeState.of(snapshot);
+      if (mounted && next != state) state = next;
+    });
+  }
+
+  StreamSubscription<PlayerSnapshot>? _sub;
+
+  // Before the first snapshot: the engine's video handle tells which engine has the file.
+  static PlayerNativeState _initial(PlaybackEngine engine) => engine.videoController is AvVideoHandle
+      ? const PlayerNativeState(engineKind: PlaybackEngineKind.avPlayer)
+      : const PlayerNativeState();
+
+  @override
+  void dispose() {
+    unawaited(_sub?.cancel());
+    super.dispose();
+  }
+}
+
+final playerNativeStateProvider = StateNotifierProvider<PlayerNativeStateNotifier, PlayerNativeState>(
+  (ref) => PlayerNativeStateNotifier(ref.watch(playbackEngineProvider)),
+);
+
+/// Whether the player shows the hybrid engine's native controls (Picture in Picture, the AVPlayer
+/// AirPlay button, the automatic PiP switch): iOS only. Tests override it.
+final playerNativeControlsProvider = Provider<bool>(
+  (ref) => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS,
+);

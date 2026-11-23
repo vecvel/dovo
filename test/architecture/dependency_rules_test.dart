@@ -334,6 +334,9 @@ const fixtureExpectations = <String, Set<String>>{
   'r14_http_client_outside_transport': {'14'},
   'r15_key_in_url': {'15'},
   'r15_logs_content': {'15'},
+  // EXTENDED: HYB-01 (the hybrid player's AVPlayer plugin, rule H).
+  'rH_avplayer_depends_on_dovo': {'H'},
+  'rH_features_imports_avplayer': {'H'},
 };
 
 /// Exact violation counts for fixtures where the count itself proves something (every offending
@@ -354,6 +357,8 @@ const fixtureViolationCounts = <String, int>{
   'r14_http_client_outside_transport': 3,
   'r15_key_in_url': 2,
   'r15_logs_content': 4,
+  'rH_avplayer_depends_on_dovo': 2,
+  'rH_features_imports_avplayer': 2,
 };
 
 /// One rule violation: which rule, where, and what.
@@ -620,6 +625,21 @@ final dependencyRules = <DependencyRule>[
         report,
         why: 'dovo_editor reaches native plugins only through ports adapted at the app root',
       );
+    },
+  ),
+  // EXTENDED: HYB-01 (docs/v1.2/player/HYBRID_PLAYER.md): the AVPlayer plugin is standalone like
+  // the key store; the hybrid engine in dovo_engine and the app root are its only importers.
+  DependencyRule(
+    'H',
+    'dovo_avplayer',
+    'dovo_avplayer depends on no dovo_* package and only dovo_engine and the app root import it',
+    (repo, pkg, report) {
+      _forbidPackages(pkg, null, report, allowDovo: const {}, why: 'the AVPlayer plugin is standalone');
+      for (final name in repo.packageNames) {
+        if (name == pkg.name || name == 'dovo_engine') continue;
+        final other = repo.package(name)!;
+        _forbidPackages(other, {pkg.name}, report, why: 'only dovo_engine and the app root import dovo_avplayer');
+      }
     },
   ),
 ];

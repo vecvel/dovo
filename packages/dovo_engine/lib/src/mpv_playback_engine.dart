@@ -45,6 +45,9 @@ class MpvPlaybackEngine implements PlaybackEngine {
   bool _buffering = false;
   bool _completed = false;
 
+  /// Between [open] and [stop]: only then do the diagnostics polls run.
+  bool _hasFile = false;
+
   @override
   ValueListenable<int?> get textureId => _textureIdNotifier;
 
@@ -316,7 +319,9 @@ class MpvPlaybackEngine implements PlaybackEngine {
   void _startStatsPolling() {
     _statsTimer?.cancel();
     _statsTimer = Timer.periodic(const Duration(milliseconds: 250), (_) async {
-      if (_player == null || _isDisposed) return;
+      // Nothing to read without a file; on iOS the hybrid player keeps a stopped libmpv around
+      // while AVPlayer plays, and these 16 property reads every 250 ms would cost battery.
+      if (_player == null || _isDisposed || !_hasFile) return;
       try {
         final fps = await getProperty<double>('estimated-vf-fps') ?? 0.0;
         final dropped = await getProperty<int>('frame-drop-count') ?? 0;
@@ -418,6 +423,7 @@ class MpvPlaybackEngine implements PlaybackEngine {
     if (_player == null) return;
     _completed = false;
     _tracksChecked = false;
+    _hasFile = true;
     final hadAbLoop = _currentSnapshot.abLoop != null;
     // Position and duration belong to the previous file until the new one reports its own.
     _emitSnapshot(_currentSnapshot = _cloneWith(
@@ -447,6 +453,7 @@ class MpvPlaybackEngine implements PlaybackEngine {
 
   @override
   Future<void> stop() async {
+    _hasFile = false;
     await _player?.stop();
     _emitSnapshot(_currentSnapshot = _cloneWith(status: PlaybackStatus.idle));
   }
@@ -661,6 +668,16 @@ class MpvPlaybackEngine implements PlaybackEngine {
       await setProperty('secondary-sid', id);
     }
   }
+
+  // Picture in Picture is AVPlayer's (iOS hybrid player); libmpv has none.
+  @override
+  Future<void> startPictureInPicture() async {}
+
+  @override
+  Future<void> stopPictureInPicture() async {}
+
+  @override
+  Future<void> setAutoPictureInPicture(bool enabled) async {}
 
   @override
   Future<void> setAbLoop(Duration? a, Duration? b) async {

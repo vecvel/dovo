@@ -117,6 +117,7 @@ class HomeTabSlots {
     this.folders,
     this.projects,
     this.recentPhotos,
+    this.recents,
     this.favourites,
     this.selectionBar,
     this.search,
@@ -149,6 +150,9 @@ class HomeTabSlots {
 
   /// The Recent photos tray of the Overview (HOM-09), below Continue watching.
   final HomeSlotBuilder? recentPhotos;
+
+  /// The Recents section of the Overview: right under Continue watching (owner 2026-11-23).
+  final HomeSlotBuilder? recents;
 
   /// The Favourites row of the Overview (HOM-19), below the Recent photos tray.
   final HomeSlotBuilder? favourites;

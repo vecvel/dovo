@@ -562,7 +562,7 @@ class HomeProjectsRow extends ConsumerWidget {
         DovoLibrarySectionHeader(
           'Projects',
           prominent: true,
-          topSpacing: topSpacing ?? DovoSpacing.xl,
+          topSpacing: topSpacing ?? DovoSpacing.section,
           action: DovoButton.text(
             key: const ValueKey('home-projects-row-see-all'),
             label: 'See all',

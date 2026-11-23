@@ -147,6 +147,13 @@ abstract final class DovoSpacing {
   static const double lg = 16;
   static const double xl = 24;
   static const double xxl = 32;
+
+  /// The app's page rhythm (owner 2026-11-23), the same on every screen: [page] under the top bar's
+  /// line and at the sides, [section] between sections, [sm] from a section title to its content.
+  static const double page = lg;
+
+  /// The gap between page sections (20 pt): clearly more than the 8–10 pt inside a section.
+  static const double section = 20;
   static const double minTapTarget = 44;
 
   /// Height of every control that sits in a row with an input: text and search fields, the

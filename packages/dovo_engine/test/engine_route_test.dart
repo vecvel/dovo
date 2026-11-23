@@ -1,0 +1,115 @@
+// The hybrid player's route table: what AVPlayer may try and what goes straight to libmpv.
+import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_engine/dovo_engine.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  group('routeFor', () {
+    const avFiles = ['mp4', 'MOV', 'm4v', 'm4a', 'mp3', 'aac', 'wav', 'caf'];
+    for (final ext in avFiles) {
+      test('local .$ext may play on AVPlayer', () {
+        expect(routeFor(MediaSource.file('/media/clip.$ext')), EngineRoute.avPlayerIfPlayable);
+      });
+    }
+
+    const mpvFiles = ['mkv', 'avi', 'webm', 'flv', 'wmv', 'ts', 'ogg', 'flac'];
+    for (final ext in mpvFiles) {
+      test('local .$ext goes to libmpv', () {
+        expect(routeFor(MediaSource.file('/media/clip.$ext')), EngineRoute.mpv);
+      });
+    }
+
+    test('a file without an extension goes to libmpv', () {
+      expect(routeFor(MediaSource.file('/media/clip')), EngineRoute.mpv);
+      expect(routeFor(MediaSource.file('/media/.mp4')), EngineRoute.mpv);
+    });
+
+    test('file:// URLs route by their path', () {
+      expect(routeFor(const MediaSource(uri: 'file:///media/a%20b.mp4')), EngineRoute.avPlayerIfPlayable);
+      expect(routeFor(const MediaSource(uri: 'file:///media/a.mkv')), EngineRoute.mpv);
+    });
+
+    test('http(s) streams route by URL path extension, ignoring query and fragment', () {
+      expect(routeFor(MediaSource.network('https://cdn.example/v/clip.MP4?token=1#t=3')), EngineRoute.avPlayerIfPlayable);
+      expect(routeFor(MediaSource.network('http://cdn.example/live/index.m3u8')), EngineRoute.avPlayerIfPlayable);
+      expect(routeFor(MediaSource.network('https://cdn.example/v/clip.mkv?x=.mp4')), EngineRoute.mpv);
+      expect(routeFor(MediaSource.network('https://www.example/watch?v=abc')), EngineRoute.mpv);
+    });
+
+    test('RTSP, RTMP and unknown schemes go to libmpv', () {
+      expect(routeFor(MediaSource.network('rtsp://cam.local/stream.mp4')), EngineRoute.mpv);
+      expect(routeFor(MediaSource.network('rtmp://live.example/app/key.mp4')), EngineRoute.mpv);
+      expect(routeFor(MediaSource.network('smb://nas/movies/a.mp4')), EngineRoute.mpv);
+      expect(routeFor(MediaSource.network('ytdl://abc')), EngineRoute.mpv);
+    });
+
+    test('streams with HTTP headers go to libmpv (AVPlayer gets none)', () {
+      expect(
+        routeFor(MediaSource.network('https://cdn.example/a.mp4', headers: const {'Authorization': 'x'})),
+        EngineRoute.mpv,
+      );
+    });
+
+    test('a relative path is not a file AVPlayer can open', () {
+      expect(routeFor(const MediaSource(uri: 'clip.mp4')), EngineRoute.mpv);
+    });
+  });
+
+  test('resolveEngine needs both the route and AVFoundation', () {
+    expect(resolveEngine(EngineRoute.avPlayerIfPlayable, playable: true), PlaybackEngineKind.avPlayer);
+    expect(resolveEngine(EngineRoute.avPlayerIfPlayable, playable: false), PlaybackEngineKind.mpv);
+    expect(resolveEngine(EngineRoute.mpv, playable: true), PlaybackEngineKind.mpv);
+  });
+
+  test('avPlayerUrlFor makes file:// URLs from paths and keeps URLs', () {
+    expect(avPlayerUrlFor(MediaSource.file('/a b/c.mp4')), 'file:///a%20b/c.mp4');
+    expect(avPlayerUrlFor(const MediaSource(uri: 'file:///a/c.mp4')), 'file:///a/c.mp4');
+    expect(avPlayerUrlFor(MediaSource.network('https://x.example/a.m3u8')), 'https://x.example/a.m3u8');
+    expect(avPlayerUrlFor(MediaSource.network('rtsp://x/a.mp4')), isNull);
+  });
+
+  test('mediaExtension is lower case and path-only', () {
+    expect(mediaExtension(MediaSource.file('/a/B.MOV')), 'mov');
+    expect(mediaExtension(MediaSource.network('https://x.example/a.b/c?d.mkv')), isNull);
+  });
+
+  test('avGravityFor follows the aspect override', () {
+    expect(avGravityFor(VideoTransform.normal), 'aspect');
+    expect(avGravityFor(const VideoTransform(aspectOverride: '16:9')), 'aspect');
+    expect(avGravityFor(const VideoTransform(aspectOverride: 'fill')), 'fill');
+    expect(avGravityFor(const VideoTransform(aspectOverride: 'cover')), 'cover');
+  });
+
+  group('sidecar subtitles', () {
+    test('localPathOf: plain paths and file:// URLs only', () {
+      expect(localPathOf(MediaSource.file('/m/a.mp4')), '/m/a.mp4');
+      expect(localPathOf(const MediaSource(uri: 'file:///m/a%20b.mp4')), '/m/a b.mp4');
+      expect(localPathOf(MediaSource.network('https://cdn.example/a.mp4')), isNull);
+      expect(localPathOf(const MediaSource(uri: 'relative/a.mp4')), isNull);
+    });
+
+    test("folders: the file's own, then sub-file-paths relative to it or absolute", () {
+      expect(sidecarSubtitleDirs('/m/movie.mp4', const ['Subs', '/abs/subs', '']), ['/m', '/m/Subs', '/abs/subs']);
+      expect(sidecarSubtitleDirs('/movie.mp4', const ['subs']), ['/', '/subs']);
+    });
+
+    test('fuzzy (the default) matches names containing the stem, any case', () {
+      expect(isSidecarSubtitle('Movie.mp4', 'movie.srt'), isTrue);
+      expect(isSidecarSubtitle('movie.mp4', 'movie.en.SRT'), isTrue);
+      expect(isSidecarSubtitle('movie.mp4', 'The movie (forced).ass'), isTrue);
+      for (final ext in ['ssa', 'vtt', 'sub']) {
+        expect(isSidecarSubtitle('movie.mp4', 'movie.$ext'), isTrue);
+      }
+      expect(isSidecarSubtitle('movie.mp4', 'other.srt'), isFalse);
+      expect(isSidecarSubtitle('movie.mp4', 'movie.txt'), isFalse);
+      expect(isSidecarSubtitle('movie.mp4', 'movie.mp4'), isFalse);
+    });
+
+    test('exact, all and no follow libmpv\'s sub-auto', () {
+      expect(isSidecarSubtitle('movie.mp4', 'movie.en.srt', subAuto: 'exact'), isTrue);
+      expect(isSidecarSubtitle('movie.mp4', 'my movie.srt', subAuto: 'exact'), isFalse);
+      expect(isSidecarSubtitle('movie.mp4', 'other.srt', subAuto: 'all'), isTrue);
+      expect(isSidecarSubtitle('movie.mp4', 'movie.srt', subAuto: 'no'), isFalse);
+    });
+  });
+}

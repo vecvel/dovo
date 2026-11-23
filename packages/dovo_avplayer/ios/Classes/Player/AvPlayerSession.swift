@@ -1,0 +1,841 @@
+// OWNER: HYB-01
+//
+// One native player (docs/v1.2/player/HYBRID_PLAYER.md, HYB-01): an AVPlayer, the item it plays,
+// the surface layer it draws into and the Picture in Picture controller of that layer. Everything
+// runs on the main thread: Pigeon calls arrive there, KVO and notification callbacks hop there, and
+// the async calls are @MainActor.
+//
+// The whole state goes to Dart as one AvStateMsg after every change (coalesced to one message per
+// main-queue turn) and every 250 ms while playing; the periodic observer exists only while
+// playing, so a paused or stopped player costs no wake-ups. Playback stays on AVFoundation's
+// hardware path: the surface is an AVPlayerLayer composed by iOS, and the snapshot video output is
+// attached only for the moment a snapshot is taken.
+//
+// Nothing is logged here, least of all a URL, a path, a title or a track name (rule 30).
+
+import AVFoundation
+import AVKit
+import CoreImage
+import UIKit
+
+/// Where a session's states go (the plugin forwards them to AvPlayerFlutterApi).
+protocol AvStateSink: AnyObject {
+  func send(_ state: AvStateMsg)
+}
+
+/// A view whose backing layer is an AVPlayerLayer (the surface platform view's view).
+final class AvPlayerLayerView: UIView {
+  override class var layerClass: AnyClass { AVPlayerLayer.self }
+
+  // The layer class is fixed above, so the cast always succeeds.
+  // swiftlint:disable:next force_cast
+  var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+}
+
+/// Runs [body] on the main thread: now when already there, else on the next main-queue turn.
+func avOnMain(_ body: @escaping () -> Void) {
+  if Thread.isMainThread { body() } else { DispatchQueue.main.async(execute: body) }
+}
+
+final class AvPlayerSession: NSObject {
+  let playerId: Int64
+  let player = AVPlayer()
+  private weak var sink: AvStateSink?
+
+  // The current item and what Dart asked of it.
+  private var item: AVPlayerItem?
+  private var isLocal = false
+  private var generation = 0
+  private var readyHandled = false
+  private var error: AvMappedError?
+  private var ended = false
+  private var startedOnce = false
+  private var wantsPlay = false
+  private var pendingSeekMs: Int64?
+  private var desiredRate: Float = 1
+  private var tracks: [AvTrackMsg] = []
+  private var audibleGroup: AVMediaSelectionGroup?
+  private var legibleGroup: AVMediaSelectionGroup?
+  private var videoTransform: CGAffineTransform = .identity
+
+  // Observation.
+  private var playerObservations: [NSKeyValueObservation] = []
+  private var itemObservations: [NSKeyValueObservation] = []
+  private var itemTokens: [NSObjectProtocol] = []
+  private var appTokens: [NSObjectProtocol] = []
+  private var timeObserver: Any?
+  private var pushScheduled = false
+  private var disposed = false
+
+  // Surface and Picture in Picture.
+  private weak var surface: AvPlayerLayerView?
+  private var pipController: AVPictureInPictureController?
+  private var pipObservation: NSKeyValueObservation?
+  private var pipActive = false
+  private var pipStarting = false
+  private var autoPip = true
+  private var gravity: AVLayerVideoGravity = .resizeAspect
+  private var layerDetachedForBackground = false
+
+  init(playerId: Int64, sink: AvStateSink?) {
+    self.playerId = playerId
+    self.sink = sink
+    super.init()
+    player.automaticallyWaitsToMinimizeStalling = true
+    player.preventsDisplaySleepDuringVideoPlayback = true
+    player.allowsExternalPlayback = true
+    player.usesExternalPlaybackWhileExternalScreenIsActive = true
+    player.actionAtItemEnd = .pause
+    observePlayer()
+    observeApp()
+  }
+
+  // MARK: - Opening
+
+  /// Opens [request]: loads the asset's keys, refuses what AVFoundation can't play (`unsupported`,
+  /// so the hybrid hands over to libmpv), then plays the item. Returns once the item is installed
+  /// or refused; errors arrive in the state, never as a thrown error.
+  @MainActor
+  func open(_ request: AvOpenRequest) async {
+    generation += 1
+    let gen = generation
+    resetItem()
+    wantsPlay = request.autoplay
+    pendingSeekMs = (request.startMs ?? 0) > 0 ? request.startMs : nil
+    player.volume = Float(min(max(request.volume, 0), 1))
+    player.isMuted = request.muted
+    desiredRate = clampRate(Float(request.rate), item: nil)
+    guard let url = AvCanPlayProbe.url(from: request.url) else {
+      fail(AvMappedError(code: .other, message: "invalid url"))
+      return
+    }
+    isLocal = request.isLocalFile || url.isFileURL
+    pendingOpen = true
+    pushNow() // loading
+
+    let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: false])
+    let keys = ["playable", "hasProtectedContent", "tracks", "duration",
+                "availableMediaCharacteristicsWithMediaSelectionOptions"]
+    await Self.load(asset, keys: keys)
+    guard gen == generation, !disposed else { return }
+    for key in keys {
+      var loadError: NSError?
+      if asset.statusOfValue(forKey: key, error: &loadError) != .loaded {
+        fail(loadError.map { AvErrorMapper.map($0, isLocal: isLocal) }
+          ?? AvMappedError(code: .other, message: "\(key) not loaded"))
+        return
+      }
+    }
+    if !asset.isPlayable { return fail(.unsupported("not playable")) }
+    if asset.hasProtectedContent { return fail(.unsupported("protected")) }
+    let hls = AvCanPlayProbe.isHls(url)
+    if asset.tracks.isEmpty && !hls { return fail(.unsupported("no tracks")) }
+
+    // A track AVFoundation lists but can't decode (DTS audio, an unsupported video profile) would
+    // play silent or black: libmpv plays it instead.
+    let video = asset.tracks(withMediaType: .video)
+    let audio = asset.tracks(withMediaType: .audio)
+    if !(video.isEmpty && audio.isEmpty) {
+      await Self.load(video + audio, keys: ["playable", "decodable", "preferredTransform"])
+      guard gen == generation, !disposed else { return }
+      if !video.isEmpty && !video.contains(where: { $0.isPlayable && $0.isDecodable }) {
+        return fail(.unsupported("video track not decodable"))
+      }
+      if !audio.isEmpty && !audio.contains(where: { $0.isPlayable && $0.isDecodable }) {
+        return fail(.unsupported("audio track not decodable"))
+      }
+      videoTransform = video.first?.preferredTransform ?? .identity
+    }
+
+    audibleGroup = asset.mediaSelectionGroup(forMediaCharacteristic: .audible)
+    legibleGroup = asset.mediaSelectionGroup(forMediaCharacteristic: .legible)
+    let item = AVPlayerItem(asset: asset)
+    // Good speech at other rates for less work than the spectral algorithm.
+    item.audioTimePitchAlgorithm = .timeDomain
+    self.item = item
+    pendingOpen = false
+    observeItem(item)
+    player.replaceCurrentItem(with: item)
+    pushNow()
+  }
+
+  /// Loads [keys] of every value in [loadables], resuming on the main thread.
+  @MainActor
+  private static func load(_ loadables: [AVAsynchronousKeyValueLoading], keys: [String]) async {
+    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+      let group = DispatchGroup()
+      for loadable in loadables {
+        group.enter()
+        loadable.loadValuesAsynchronously(forKeys: keys) { group.leave() }
+      }
+      group.notify(queue: .main) { continuation.resume() }
+    }
+  }
+
+  @MainActor
+  private static func load(_ asset: AVAsset, keys: [String]) async {
+    await load([asset], keys: keys)
+  }
+
+  /// Drops the current item and everything learned about it.
+  private func resetItem() {
+    for o in itemObservations { o.invalidate() }
+    itemObservations = []
+    for t in itemTokens { NotificationCenter.default.removeObserver(t) }
+    itemTokens = []
+    removeTimeObserver()
+    if item != nil { player.replaceCurrentItem(with: nil) }
+    item = nil
+    readyHandled = false
+    pendingOpen = false
+    error = nil
+    ended = false
+    startedOnce = false
+    pendingSeekMs = nil
+    tracks = []
+    audibleGroup = nil
+    legibleGroup = nil
+    videoTransform = .identity
+  }
+
+  /// Ends the current item with [mapped] (the hybrid hands `unsupported` and `decode` to libmpv).
+  private func fail(_ mapped: AvMappedError) {
+    error = mapped
+    pendingOpen = false
+    wantsPlay = false
+    player.pause()
+    pushNow()
+  }
+
+  // MARK: - Observation
+
+  private func observePlayer() {
+    playerObservations = [
+      player.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
+        avOnMain { self?.timeControlChanged() }
+      },
+      player.observe(\.rate, options: [.new]) { [weak self] _, _ in
+        avOnMain { self?.scheduleState() }
+      },
+      player.observe(\.isExternalPlaybackActive, options: [.new]) { [weak self] _, _ in
+        avOnMain { self?.scheduleState() }
+      },
+      player.observe(\.status, options: [.new]) { [weak self] player, _ in
+        avOnMain {
+          guard let self, player.status == .failed else { return }
+          self.fail(player.error.map { AvErrorMapper.map($0, isLocal: self.isLocal) }
+            ?? AvMappedError(code: .other, message: "player failed"))
+        }
+      },
+    ]
+  }
+
+  private func observeItem(_ item: AVPlayerItem) {
+    itemObservations = [
+      item.observe(\.status, options: [.initial, .new]) { [weak self, weak item] _, _ in
+        avOnMain {
+          guard let self, let item, item === self.item else { return }
+          self.itemStatusChanged(item)
+        }
+      },
+      item.observe(\.presentationSize, options: [.new]) { [weak self] _, _ in
+        avOnMain { self?.scheduleState() }
+      },
+      item.observe(\.loadedTimeRanges, options: [.new]) { [weak self] _, _ in
+        // While playing the 250 ms tick carries the buffer; paused, report it as it grows.
+        avOnMain {
+          guard let self, self.player.timeControlStatus != .playing else { return }
+          self.scheduleState()
+        }
+      },
+    ]
+    let center = NotificationCenter.default
+    itemTokens = [
+      center.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
+        guard let self else { return }
+        self.ended = true
+        self.wantsPlay = false
+        self.pushNow()
+      },
+      center.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main) { [weak self] note in
+        guard let self else { return }
+        let underlying = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
+        self.fail(underlying.map { AvErrorMapper.map($0, isLocal: self.isLocal) }
+          ?? AvMappedError(code: .other, message: "failed to play to end"))
+      },
+      center.addObserver(forName: .AVPlayerItemPlaybackStalled, object: item, queue: .main) { [weak self] _ in
+        self?.pushNow()
+      },
+      center.addObserver(forName: AVPlayerItem.mediaSelectionDidChangeNotification, object: item, queue: .main) { [weak self] _ in
+        self?.rebuildTracks()
+        self?.scheduleState()
+      },
+    ]
+  }
+
+  private func observeApp() {
+    let center = NotificationCenter.default
+    appTokens = [
+      center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+        self?.enteredBackground()
+      },
+      center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+        self?.enteringForeground()
+      },
+      center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
+        self?.scheduleState()
+      },
+    ]
+  }
+
+  private func itemStatusChanged(_ item: AVPlayerItem) {
+    switch item.status {
+    case .readyToPlay:
+      guard !readyHandled else { return scheduleState() }
+      readyHandled = true
+      desiredRate = clampRate(desiredRate, item: item)
+      rebuildTracks()
+      if let start = pendingSeekMs {
+        pendingSeekMs = nil
+        let gen = generation
+        player.seek(to: Self.time(start), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+          avOnMain {
+            guard let self, gen == self.generation else { return }
+            if self.wantsPlay { self.startPlayback() } else { self.pushNow() }
+          }
+        }
+        pushNow()
+      } else if wantsPlay {
+        startPlayback()
+      } else {
+        pushNow()
+      }
+    case .failed:
+      fail(item.error.map { AvErrorMapper.map($0, isLocal: isLocal) }
+        ?? AvMappedError(code: .other, message: "item failed"))
+    default:
+      scheduleState()
+    }
+  }
+
+  private func timeControlChanged() {
+    if player.timeControlStatus == .playing {
+      startedOnce = true
+      ended = false
+      addTimeObserver()
+    } else {
+      removeTimeObserver()
+    }
+    scheduleState()
+  }
+
+  private func addTimeObserver() {
+    guard timeObserver == nil else { return }
+    let interval = CMTime(value: 250, timescale: 1000)
+    timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] _ in
+      self?.pushNow()
+    }
+  }
+
+  private func removeTimeObserver() {
+    guard let observer = timeObserver else { return }
+    player.removeTimeObserver(observer)
+    timeObserver = nil
+  }
+
+  // MARK: - Transport
+
+  private var isItemReady: Bool { item?.status == .readyToPlay && readyHandled }
+
+  func play() {
+    wantsPlay = true
+    guard isItemReady, pendingSeekMs == nil else { return }
+    startPlayback()
+  }
+
+  private func startPlayback() {
+    guard let item else { return }
+    AvAudioSessionGate.activate()
+    if ended {
+      ended = false
+      item.seek(to: .zero, completionHandler: nil)
+    }
+    if #available(iOS 16.0, *) { player.defaultRate = desiredRate }
+    // A non-zero rate plays, waiting to minimise stalls (automaticallyWaitsToMinimizeStalling).
+    player.rate = desiredRate
+    scheduleState()
+  }
+
+  func pause() {
+    wantsPlay = false
+    player.pause()
+    scheduleState()
+  }
+
+  /// Seeks to [positionMs]; before the item is ready the seek waits for it.
+  @MainActor
+  func seek(positionMs: Int64, exact: Bool) async {
+    guard item != nil else { return }
+    let target = max(0, positionMs)
+    guard isItemReady else {
+      pendingSeekMs = target
+      return
+    }
+    ended = false
+    let tolerance: CMTime = exact ? .zero : .positiveInfinity
+    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+      player.seek(to: Self.time(target), toleranceBefore: tolerance, toleranceAfter: tolerance) { _ in
+        DispatchQueue.main.async { continuation.resume() }
+      }
+    }
+    if disposed { return }
+    pushNow()
+  }
+
+  func setRate(_ rate: Double) {
+    desiredRate = clampRate(Float(rate), item: item)
+    if player.timeControlStatus != .paused || player.rate != 0 {
+      if #available(iOS 16.0, *) { player.defaultRate = desiredRate }
+      player.rate = desiredRate
+    }
+    scheduleState()
+  }
+
+  /// [rate] within what AVPlayer and the item allow.
+  private func clampRate(_ rate: Float, item: AVPlayerItem?) -> Float {
+    var r = rate.isFinite && rate > 0 ? min(max(rate, 0.25), 4) : 1
+    if let item {
+      if r > 2, !item.canPlayFastForward { r = 2 }
+      if r < 1, !item.canPlaySlowForward { r = 1 }
+    }
+    return r
+  }
+
+  func setVolume(_ volume: Double) {
+    player.volume = Float(min(max(volume, 0), 1))
+    scheduleState()
+  }
+
+  func setMuted(_ muted: Bool) {
+    player.isMuted = muted
+    scheduleState()
+  }
+
+  func stop() {
+    generation += 1
+    wantsPlay = false
+    player.pause()
+    resetItem()
+    pushNow()
+  }
+
+  func stepFrames(_ count: Int64) {
+    guard let item, isItemReady, count != 0 else { return }
+    wantsPlay = false
+    player.pause()
+    if (count > 0 && item.canStepForward) || (count < 0 && item.canStepBackward) {
+      item.step(byCount: Int(max(min(count, 1000), -1000)))
+    }
+    // Stepping moves the time without a KVO change: report it once the frame is shown.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.pushNow() }
+  }
+
+  // MARK: - Tracks
+
+  /// The tracks from the asset's media-selection groups (audible, legible), each id the option's
+  /// index in its group; audio without a group lists the asset's audio tracks.
+  private func rebuildTracks() {
+    guard let item else {
+      tracks = []
+      return
+    }
+    let asset = item.asset
+    var out: [AvTrackMsg] = []
+    for (i, _) in asset.tracks(withMediaType: .video).enumerated() {
+      out.append(AvTrackMsg(id: "\(i)", kind: "video", selected: i == 0, title: nil, language: nil))
+    }
+    let selection = item.currentMediaSelection
+    if let group = audibleGroup {
+      let chosen = selection.selectedMediaOption(in: group)
+      for (i, option) in group.options.enumerated() {
+        out.append(Self.track(option, id: i, kind: "audio", selected: option == chosen))
+      }
+    } else {
+      for (i, _) in asset.tracks(withMediaType: .audio).enumerated() {
+        out.append(AvTrackMsg(id: "\(i)", kind: "audio", selected: i == 0, title: nil, language: nil))
+      }
+    }
+    if let group = legibleGroup {
+      let chosen = selection.selectedMediaOption(in: group)
+      for (i, option) in group.options.enumerated() {
+        out.append(Self.track(option, id: i, kind: "subtitle", selected: option == chosen))
+      }
+    }
+    tracks = out
+  }
+
+  private static func track(_ option: AVMediaSelectionOption, id: Int, kind: String, selected: Bool) -> AvTrackMsg {
+    let language = option.extendedLanguageTag ?? option.locale?.identifier
+    let title = option.displayName.isEmpty ? nil : option.displayName
+    return AvTrackMsg(id: "\(id)", kind: kind, selected: selected, title: title, language: language)
+  }
+
+  /// Selects track [trackId] of [kind] through its media-selection group; a null subtitle id
+  /// turns subtitles off (audio ignores null).
+  func selectTrack(kind: String, trackId: String?) {
+    guard let item else { return }
+    let group: AVMediaSelectionGroup?
+    switch kind {
+    case "audio": group = audibleGroup
+    case "subtitle": group = legibleGroup
+    default: return
+    }
+    guard let group else { return }
+    if let trackId {
+      guard let index = Int(trackId), group.options.indices.contains(index) else { return }
+      item.select(group.options[index], in: group)
+    } else if kind == "subtitle" {
+      if group.allowsEmptySelection { item.select(nil, in: group) }
+    } else {
+      return
+    }
+    rebuildTracks()
+    pushNow()
+  }
+
+  // MARK: - Snapshot
+
+  private static let ciContext = CIContext(options: [.cacheIntermediates: false])
+
+  /// The current frame as PNG (upright), or nil. The video output is attached only while this runs;
+  /// a paused player re-renders its frame with an exact seek to where it is.
+  @MainActor
+  func snapshot() async -> Data? {
+    guard let item, isItemReady, !item.presentationSize.equalTo(.zero) else { return nil }
+    let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
+      kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+    ])
+    item.add(output)
+    defer { item.remove(output) }
+    if player.timeControlStatus != .playing {
+      let now = item.currentTime()
+      await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+        item.seek(to: now, toleranceBefore: .zero, toleranceAfter: .zero) { _ in
+          DispatchQueue.main.async { continuation.resume() }
+        }
+      }
+    }
+    var buffer: CVPixelBuffer?
+    for _ in 0..<15 {
+      guard item === self.item else { return nil }
+      let playing = player.timeControlStatus == .playing
+      let time = playing ? output.itemTime(forHostTime: CACurrentMediaTime()) : item.currentTime()
+      if output.hasNewPixelBuffer(forItemTime: time) || !playing {
+        buffer = output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil)
+      }
+      if buffer != nil { break }
+      try? await Task.sleep(nanoseconds: 33_000_000)
+    }
+    guard let pixels = buffer else { return nil }
+    let frame = AvFrame(pixels: pixels)
+    let orientation = Self.orientation(of: videoTransform)
+    return await withCheckedContinuation { (continuation: CheckedContinuation<Data?, Never>) in
+      DispatchQueue.global(qos: .userInitiated).async {
+        let image = CIImage(cvPixelBuffer: frame.pixels).oriented(orientation)
+        var png: Data?
+        if let cg = Self.ciContext.createCGImage(image, from: image.extent) {
+          png = UIImage(cgImage: cg).pngData()
+        }
+        DispatchQueue.main.async { continuation.resume(returning: png) }
+      }
+    }
+  }
+
+  /// The image orientation that turns decoded frames upright for a track's preferred transform.
+  private static func orientation(of t: CGAffineTransform) -> CGImagePropertyOrientation {
+    switch (t.a, t.b, t.c, t.d) {
+    case (0, 1, -1, 0): return .right
+    case (0, -1, 1, 0): return .left
+    case (-1, 0, 0, -1): return .down
+    default: return .up
+    }
+  }
+
+  // MARK: - Surface and Picture in Picture
+
+  /// Shows the player in [view]'s layer with [gravityName] and makes it Picture in Picture's
+  /// source (the newest surface wins).
+  func attach(_ view: AvPlayerLayerView, gravityName: String) {
+    gravity = Self.gravity(gravityName)
+    surface = view
+    layerDetachedForBackground = false
+    view.playerLayer.videoGravity = gravity
+    view.playerLayer.player = player
+    if !(pipActive || pipStarting) { makePipController(for: view.playerLayer) }
+    scheduleState()
+  }
+
+  /// [view] left the screen: the player lives on. Picture in Picture keeps its layer while active.
+  func detach(_ view: AvPlayerLayerView) {
+    if surface === view || surface == nil {
+      surface = nil
+      if !(pipActive || pipStarting) {
+        dropPipController()
+        view.playerLayer.player = nil
+      }
+    } else if pipController?.playerLayer !== view.playerLayer {
+      view.playerLayer.player = nil
+    }
+    scheduleState()
+  }
+
+  func setGravity(_ name: String) {
+    gravity = Self.gravity(name)
+    guard let layer = surface?.playerLayer else { return }
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    layer.videoGravity = gravity
+    CATransaction.commit()
+  }
+
+  static func gravity(_ name: String) -> AVLayerVideoGravity {
+    switch name {
+    case "fill": return .resize
+    case "cover": return .resizeAspectFill
+    default: return .resizeAspect
+    }
+  }
+
+  private func makePipController(for layer: AVPlayerLayer) {
+    guard AVPictureInPictureController.isPictureInPictureSupported() else { return }
+    if pipController?.playerLayer === layer { return }
+    dropPipController()
+    guard let controller = AVPictureInPictureController(playerLayer: layer) else { return }
+    controller.delegate = self
+    controller.canStartPictureInPictureAutomaticallyFromInline = autoPip
+    pipObservation = controller.observe(\.isPictureInPicturePossible, options: [.new]) { [weak self] _, _ in
+      avOnMain { self?.scheduleState() }
+    }
+    pipController = controller
+  }
+
+  private func dropPipController() {
+    pipObservation?.invalidate()
+    pipObservation = nil
+    pipController?.delegate = nil
+    pipController = nil
+  }
+
+  func startPip() {
+    guard let controller = pipController, !pipActive else { return }
+    AvAudioSessionGate.activate()
+    if layerDetachedForBackground { enteringForeground() }
+    if controller.isPictureInPicturePossible { controller.startPictureInPicture() }
+  }
+
+  func stopPip() {
+    guard pipActive || pipStarting else { return }
+    pipController?.stopPictureInPicture()
+  }
+
+  func setAutoPip(_ enabled: Bool) {
+    autoPip = enabled
+    pipController?.canStartPictureInPictureAutomaticallyFromInline = enabled
+  }
+
+  func setAllowsExternalPlayback(_ allowed: Bool) {
+    player.allowsExternalPlayback = allowed
+    scheduleState()
+  }
+
+  /// In the background a video layer pauses its player; unless Picture in Picture takes over, the
+  /// layer lets go so the sound plays on (Apple QA1668). Dart pauses if background play is off.
+  private func enteredBackground() {
+    guard let layer = surface?.playerLayer, layer.player != nil else { return }
+    guard player.rate != 0, !(pipActive || pipStarting) else { return }
+    if autoPip, pipController?.isPictureInPicturePossible == true { return }
+    layer.player = nil
+    layerDetachedForBackground = true
+  }
+
+  private func enteringForeground() {
+    guard layerDetachedForBackground else { return }
+    layerDetachedForBackground = false
+    surface?.playerLayer.player = player
+  }
+
+  // MARK: - State
+
+  /// Queues one state push for this main-queue turn (many changes, one message).
+  private func scheduleState() {
+    guard !pushScheduled, !disposed else { return }
+    pushScheduled = true
+    DispatchQueue.main.async { [weak self] in
+      guard let self else { return }
+      self.pushScheduled = false
+      self.pushNow()
+    }
+  }
+
+  private func pushNow() {
+    guard !disposed else { return }
+    sink?.send(makeState())
+  }
+
+  private var statusName: String {
+    if error != nil { return "failed" }
+    guard let item else { return pendingOpen ? "loading" : "idle" }
+    if item.status != .readyToPlay || !readyHandled { return "loading" }
+    if ended { return "ended" }
+    switch player.timeControlStatus {
+    case .playing: return "playing"
+    case .waitingToPlayAtSpecifiedRate: return "buffering"
+    default: return startedOnce ? "paused" : "ready"
+    }
+  }
+
+  /// An open is loading its asset (no item yet).
+  private var pendingOpen = false
+
+  func makeState() -> AvStateMsg {
+    let item = self.item
+    let ready = item?.status == .readyToPlay
+    let position = item.map { Self.ms($0.currentTime()) } ?? 0
+    var duration: Int64 = 0
+    var live = false
+    if let item, ready {
+      if item.duration.isIndefinite { live = true } else { duration = Self.ms(item.duration) }
+    }
+    var buffered: Int64 = 0
+    if let item {
+      let now = item.currentTime()
+      for value in item.loadedTimeRanges {
+        let range = value.timeRangeValue
+        // The range holding the playhead (its end included), else the next one ahead.
+        if range.end >= now {
+          buffered = Self.ms(range.end)
+          break
+        }
+      }
+    }
+    let size = item?.presentationSize ?? .zero
+    let external = player.isExternalPlaybackActive
+    let routeName = external
+      ? AVAudioSession.sharedInstance().currentRoute.outputs.first { $0.portType == .airPlay }?.portName
+      : nil
+    let pipPossible = ready && surface != nil && (pipController?.isPictureInPicturePossible ?? false)
+    return AvStateMsg(
+      playerId: playerId,
+      status: statusName,
+      positionMs: position,
+      durationMs: duration,
+      bufferedMs: buffered,
+      rate: Double(desiredRate),
+      volume: Double(player.volume),
+      muted: player.isMuted,
+      width: Int64(size.width.rounded()),
+      height: Int64(size.height.rounded()),
+      isLive: live,
+      pipPossible: pipPossible,
+      pipActive: pipActive,
+      externalPlaybackActive: external,
+      externalRouteName: routeName,
+      tracks: tracks,
+      errorCode: error?.code.rawValue,
+      errorMessage: error?.message
+    )
+  }
+
+  static func ms(_ time: CMTime) -> Int64 {
+    guard time.isNumeric else { return 0 }
+    let seconds = time.seconds
+    guard seconds.isFinite, seconds > 0 else { return 0 }
+    return Int64((seconds * 1000).rounded())
+  }
+
+  static func time(_ ms: Int64) -> CMTime {
+    CMTime(value: ms, timescale: 1000)
+  }
+
+  // MARK: - Dispose
+
+  /// Stops everything and lets go of the player (no state after this).
+  func dispose() {
+    guard !disposed else { return }
+    wantsPlay = false
+    player.pause()
+    resetItem()
+    disposed = true
+    if pipActive || pipStarting { pipController?.stopPictureInPicture() }
+    dropPipController()
+    surface?.playerLayer.player = nil
+    surface = nil
+    for o in playerObservations { o.invalidate() }
+    playerObservations = []
+    for t in appTokens { NotificationCenter.default.removeObserver(t) }
+    appTokens = []
+  }
+}
+
+// MARK: - AVPictureInPictureControllerDelegate
+
+extension AvPlayerSession: AVPictureInPictureControllerDelegate {
+  func pictureInPictureControllerWillStartPictureInPicture(_ controller: AVPictureInPictureController) {
+    pipStarting = true
+    scheduleState()
+  }
+
+  func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) {
+    pipStarting = false
+    pipActive = true
+    pushNow()
+  }
+
+  func pictureInPictureController(_ controller: AVPictureInPictureController,
+                                  failedToStartPictureInPictureWithError error: Error) {
+    pipStarting = false
+    pipActive = false
+    pushNow()
+  }
+
+  func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
+    pipStarting = false
+    pipActive = false
+    // The surface that started PiP may have gone (or been replaced) meanwhile.
+    if let layer = surface?.playerLayer {
+      if controller.playerLayer !== layer {
+        controller.playerLayer.player = nil
+        makePipController(for: layer)
+      }
+    } else {
+      controller.playerLayer.player = nil
+      dropPipController()
+    }
+    pushNow()
+  }
+
+  func pictureInPictureController(
+    _ controller: AVPictureInPictureController,
+    restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void
+  ) {
+    // The player screen is Flutter's; there is nothing to restore natively.
+    completionHandler(true)
+  }
+}
+
+/// A decoded frame handed to the encoding queue once (nothing else touches it meanwhile).
+private struct AvFrame: @unchecked Sendable {
+  let pixels: CVPixelBuffer
+}
+
+/// The playback audio session (PiP and background playback need it).
+enum AvAudioSessionGate {
+  /// Category `.playback`, mode `.moviePlayback`, active. Never deactivated here on pause.
+  static func activate() {
+    let session = AVAudioSession.sharedInstance()
+    if session.category != .playback || session.mode != .moviePlayback {
+      try? session.setCategory(.playback, mode: .moviePlayback, options: [])
+    }
+    try? session.setActive(true)
+  }
+}

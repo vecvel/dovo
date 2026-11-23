@@ -85,8 +85,9 @@ class VideosTab extends ConsumerWidget {
                     key: ValueKey('videos-grid-${options.sort.name}'),
                     columns: columns,
                     width: gridWidth,
-                    // A 16:9 media card with the name and the size · date line; no menu.
-                    extent: (cell, context) => homeMediaCardExtent(cell, context, menu: false),
+                    // A 16:9 media card with the name, the size · date line and its menu (or the
+                    // pick mark while selecting, the same size; owner 2026-11-23).
+                    extent: (cell, context) => homeMediaCardExtent(cell, context),
                     itemCount: videos.length,
                     itemBuilder: (context, i) {
                       final entry = videos.at(i);
