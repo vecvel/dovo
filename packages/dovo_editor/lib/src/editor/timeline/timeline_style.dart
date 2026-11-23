@@ -81,12 +81,17 @@ final class TimelineStyle {
   /// Subtitle lanes: sage green.
   static const Color sage = Color(0xFF8DBB7A);
 
+  /// Marker slot 3: sky blue.
+  static const Color sky = Color(0xFF5AC8FA);
+
   /// The six marker colours (ux.md §8.5); index 0 is the default `warning`. `Marker.colorIndex`
   /// (core, `markerPaletteSize` = 6) indexes this list.
   static const List<Color> defaultMarkerPalette = [
     DovoColors.warning,
     DovoColors.error,
-    DovoColors.success,
+    // Sky blue where green was (owner 2026-11-23: success is the app's red now, which slot 5
+    // already has); the six stay distinct.
+    sky,
     teal,
     DovoColors.primaryLight,
     mauve,

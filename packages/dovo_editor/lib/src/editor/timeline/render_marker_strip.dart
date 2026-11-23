@@ -4,9 +4,9 @@
 // ruler.
 //
 // * One segment per range of the current preview plan (CORE-37 `coverage`): **rendered** is a solid
-//   green bar, **heavy and not rendered** an amber bar with diagonal hatching, **not needed** is
+//   red bar (the success colour), **heavy and not rendered** an amber bar with diagonal hatching, **not needed** is
 //   left empty. State is therefore told apart by fill pattern as well as colour. A range being
-//   rendered shows its progress as a solid green part over the hatching.
+//   rendered shows its progress as a solid red part over the hatching.
 // * Colours are computed against the strip background ([RenderMarkerColors.resolve]): each fill keeps
 //   at least 3:1 (WCAG non-text contrast) on the ruler background, lightened if a theme needs it.
 // * Every visible range is a semantics node labelled with its state and time span ("Needs
