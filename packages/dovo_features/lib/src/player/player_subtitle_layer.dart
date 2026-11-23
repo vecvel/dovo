@@ -113,7 +113,7 @@ class _PlayerMpvPictureState extends ConsumerState<PlayerMpvPicture> {
   @override
   void didUpdateWidget(PlayerMpvPicture oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.subtitles, widget.subtitles)) {
+    if (oldWidget.subtitles != widget.subtitles) {
       _subscription?.cancel();
       _lines = widget.initialSubtitles;
       _listen();
@@ -228,6 +228,7 @@ class PlayerSubtitleLayer extends StatelessWidget {
       Widget glyphs(Color color, {bool outline = false, bool paintOnly = true}) {
         final glyphs = Text(
           text,
+          key: paintOnly ? null : const ValueKey('player-subtitle-text'),
           textAlign: TextAlign.center,
           textScaler: TextScaler.noScaling,
           style: outline

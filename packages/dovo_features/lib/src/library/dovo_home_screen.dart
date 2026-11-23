@@ -107,10 +107,10 @@ export 'home/home_tabs.dart'
         homeProjectsShown,
         visibleHomeTabs;
 
-/// The line under the Files Home's tab strip (owner 2026-11-23): the theme's `border` (white at
-/// 10 %, a step above the bottom bar's 7 % hairline so it reads clearly), shown once a page scrolls
-/// under the strip, as on iOS; nothing at rest.
-const Color homeTabStripSeparatorColor = DovoColors.border;
+/// The line under the Files Home's tab strip (owner 2026-11-23): the shared bar line
+/// ([DovoColors.barSeparator], white at 14 %, edge to edge), shown once a page scrolls under the
+/// strip, as on iOS; nothing at rest.
+const Color homeTabStripSeparatorColor = DovoColors.barSeparator;
 
 /// The width of [homeTabStripSeparatorColor]'s line: the theme's hairline width.
 const double homeTabStripSeparatorWidth = DovoBorders.width;
@@ -1216,16 +1216,8 @@ class _HomeHeaderDelegate extends SliverPersistentHeaderDelegate {
 
   @override
   Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: DovoColors.background,
-        border: Border(
-          bottom: BorderSide(
-            color: shrinkOffset > 0 || overlapsContent ? DovoColors.hairline : DovoColors.hairline.withValues(alpha: 0),
-            width: DovoBorders.width,
-          ),
-        ),
-      ),
+    return DovoBarEdge(
+      showLine: shrinkOffset > 0 || overlapsContent,
       child: Padding(
         padding: insets.copyWith(top: _top, bottom: 0),
         child: Align(alignment: Alignment.bottomCenter, child: bar),

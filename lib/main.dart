@@ -32,6 +32,7 @@ import 'app.dart';
 import 'router/app_router.dart' show appExportHost, appNavigatorKey, openPrivacyPolicy, openProjects;
 import 'wiring/documents_wiring.dart' show installIncomingDocumentOpen;
 import 'wiring/files_home_wiring.dart' show filesHomeOverrides, openLibraryEntryWith;
+import 'wiring/link_save_wiring.dart' show linkSaveOverrides;
 import 'wiring/player_wiring.dart' show createPlaybackEngine;
 import 'wiring/projects_wiring.dart' show homeProjectsOverrides;
 
@@ -63,6 +64,8 @@ Future<void> main([List<String> args = const []]) async {
   final editorOverrides = await _editorOverrides();
   // Files & Media Home (S2): the library, thumbnails and import; nothing with the flag off.
   final filesHome = await filesHomeOverrides(prefs: prefs);
+  // Save to Dovo for direct link videos (LNK-02): the background download plugin on iOS.
+  final linkSave = await linkSaveOverrides();
   // Open with Dovo (S3): photos and documents are imported and shown in their viewer; videos,
   // streams and dovo:// links play as in 1.1. Nothing with the flag off.
   installIncomingDocumentOpen(
@@ -83,6 +86,7 @@ Future<void> main([List<String> args = const []]) async {
         libraryRepositoryProvider.overrideWithValue(libraryRepo),
         ...editorOverrides,
         ...filesHome.overrides,
+        ...linkSave,
       ],
       child: const DovoApp(),
     ),

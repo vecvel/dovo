@@ -182,7 +182,7 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
       body: DovoLibraryFrame(
         separatorAtRest: false,
         // The same line as Library's under its tabs, once the page scrolls under the bar.
-        scrolledSeparatorColor: DovoColors.border,
+        scrolledSeparatorColor: DovoColors.barSeparator,
         separatorWidth: DovoBorders.width,
         topBar: Column(
           mainAxisSize: MainAxisSize.min,
@@ -302,6 +302,9 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
   }) {
     final onOpenProject = widget.onOpenProject;
     bool shows(HomeTab kind) => tab == HomeTab.home || tab == kind;
+    // The kind tabs (Video, Photo, Document) already say what the page holds, so their own section
+    // shows no title; only All labels its sections, like Library's tabs (owner 2026-11-23).
+    final titled = tab == HomeTab.home;
     var first = true;
     bool takeFirst() {
       final f = first;
@@ -313,7 +316,7 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
       if (widget.showVideo && shows(HomeTab.videos))
         _Section(
           key: EditHubKeys.video,
-          header: DovoSectionHeader.large(
+          header: !titled ? _untitled(takeFirst()) : DovoSectionHeader.large(
             'Video',
             padding: _headerPadding(takeFirst()),
             action: widget.onSeeAllProjects == null
@@ -346,13 +349,13 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
       if (photoTools.isNotEmpty && shows(HomeTab.photos))
         _Section(
           key: EditHubKeys.photo,
-          header: DovoSectionHeader.large('Photo', padding: _headerPadding(takeFirst())),
+          header: titled ? DovoSectionHeader.large('Photo', padding: _headerPadding(takeFirst())) : _untitled(takeFirst()),
           children: [_toolGrid(context, photoTools: photoTools)],
         ),
       if (documentTools.isNotEmpty && shows(HomeTab.documents))
         _Section(
           key: EditHubKeys.document,
-          header: DovoSectionHeader.large('Document', padding: _headerPadding(takeFirst())),
+          header: titled ? DovoSectionHeader.large('Document', padding: _headerPadding(takeFirst())) : _untitled(takeFirst()),
           children: [_toolGrid(context, documentTools: documentTools)],
         ),
       if (recent.isNotEmpty)
@@ -502,19 +505,23 @@ List<EditHubRecent> editHubRecentFor(HomeTab tab, List<EditHubRecent> recent) =>
 /// the field, never flush against it.
 const double editHubSearchBottomPadding = DovoSpacing.sm;
 
+/// The space an untitled section keeps where its title would sit (none when it comes first).
+Widget? _untitled(bool first) => first ? null : const SizedBox(height: DovoSpacing.section);
+
 EdgeInsets _headerPadding(bool first) => EdgeInsets.fromLTRB(0, first ? 0 : DovoSpacing.section, 0, DovoSpacing.sm);
 
 class _Section extends StatelessWidget {
   const _Section({super.key, required this.header, required this.children});
 
-  final Widget header;
+  /// The section's title; null for a kind tab's own section.
+  final Widget? header;
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
-        children: [header, ...children],
+        children: [?header, ...children],
       );
 }
 

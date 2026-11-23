@@ -374,4 +374,26 @@ void main() {
     expect(env.session.getVideoTransform(newPath).aspectOverride, '4:3');
     expect(env.session.getResumePosition('/Volumes/x.mkv', Duration.zero), const Duration(minutes: 2));
   });
+
+  test('SessionRepository moves every per-file value of a saved link to its copy, aspect and zoom included',
+      () async {
+    const link = 'https://example.com/v.mp4';
+    const copy = '/var/mobile/Documents/v.mp4';
+    await env.session.saveResumePosition(link, const Duration(minutes: 3), const Duration(minutes: 40));
+    await env.session.saveSubtitleDelay(link, const Duration(seconds: 1));
+    await env.session.saveAudioDelay(link, const Duration(milliseconds: -200));
+    await env.session.saveVideoAdjust(link, const VideoAdjust(brightness: 20));
+    await env.session.saveVideoTransform(link, const VideoTransform(aspectOverride: '4:3', zoom: 1.5));
+
+    final moved = await env.session.moveMediaValues(link, copy);
+    expect(moved, 6);
+    expect(env.session.getResumePosition(copy, Duration.zero), const Duration(minutes: 3));
+    expect(env.session.getSubtitleDelay(copy), const Duration(seconds: 1));
+    expect(env.session.getAudioDelay(copy), const Duration(milliseconds: -200));
+    expect(env.session.getVideoAdjust(copy).brightness, 20);
+    expect(env.session.getVideoTransform(copy).aspectOverride, '4:3');
+    expect(env.session.getVideoTransform(copy).zoom, 1.5);
+    expect(env.session.getVideoTransform(link).isNormal, isTrue, reason: 'nothing stays keyed to the link');
+    expect(env.session.getResumePosition(link, Duration.zero), isNull);
+  });
 }

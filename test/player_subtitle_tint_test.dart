@@ -40,7 +40,8 @@ void main() {
 
   setUp(() {
     engine = FakePlaybackEngine();
-    subtitles = StreamController<List<String>>.broadcast();
+    // Synchronous, so a line added in a test reaches the layer before the next pump.
+    subtitles = StreamController<List<String>>.broadcast(sync: true);
     videoRect = ValueNotifier<Rect?>(const Rect.fromLTWH(0, 0, 1920, 960));
   });
 
@@ -74,7 +75,7 @@ void main() {
 
   /// The subtitle's text fill (the copy screen readers get; outline and shadow are paint only).
   Finder fill(String text) => find.byWidgetPredicate(
-        (w) => w is Text && w.data == text && w.style?.color != null,
+        (w) => w is Text && w.data == text && w.key == const ValueKey('player-subtitle-text'),
         description: 'the fill of "$text"',
       );
 
@@ -100,11 +101,11 @@ void main() {
       findsOneWidget,
     );
     final text = tester.widget<Text>(fill('Hello there'));
-    expect(text.style!.color, const Color(0xFFFFE14D));
+    expect(text.style!.color!.toARGB32(), 0xFFFFE14D);
     // 72 scaled pixels of a 720-high frame on a 360-high picture, in Flutter's em.
     expect(text.style!.fontSize, closeTo(72 * 0.5 * PlayerSubtitleLayer.emPerFontSize, 1e-9));
     final outline = tester.widgetList<Text>(find.text('Hello there')).where((t) => t.style?.foreground != null);
-    expect(outline.map((t) => t.style!.foreground!.color), contains(const Color(0xFF101010)));
+    expect(outline.map((t) => t.style!.foreground!.color.toARGB32()), contains(0xFF101010));
     // At the bottom of the frame, above libmpv's bottom margin.
     final bottom = tester.getBottomLeft(fill('Hello there')).dy;
     final frameBottom = tester.getBottomLeft(find.byType(PlayerMpvPicture)).dy;

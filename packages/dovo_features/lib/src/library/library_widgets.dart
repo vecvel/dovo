@@ -450,7 +450,7 @@ class DovoLibraryFrame extends StatefulWidget {
   /// The separator's width; [DovoBorders.width] when null.
   final double? separatorWidth;
 
-  /// The line's colour once the body scrolls (when [separatorColor] is null); the hairline when null.
+  /// The line's colour once the body scrolls (when [separatorColor] is null); [DovoColors.barSeparator] when null.
   final Color? scrolledSeparatorColor;
 
   /// How deep the scroll view that moves the line sits in [body] (0: [body] itself; a pager of
@@ -478,21 +478,17 @@ class _DovoLibraryFrameState extends State<DovoLibraryFrame> {
 
   @override
   Widget build(BuildContext context) {
-    final edge = widget.separatorColor ??
-        (_scrolled
-            ? (widget.scrolledSeparatorColor ?? DovoColors.hairline)
-        : widget.topBar != null && widget.separatorAtRest
-            ? DovoColors.hairlineSubtle
-            : DovoColors.hairline.withValues(alpha: 0));
+    // One line for every top bar (DovoBarEdge, white at 14 %): at rest under pushed screens' bars,
+    // only once scrolled under tab roots' bars.
+    final shown = _scrolled || (widget.topBar != null && widget.separatorAtRest);
+    final color = widget.separatorColor ?? (_scrolled ? widget.scrolledSeparatorColor : null) ?? DovoColors.barSeparator;
     return Column(
       children: [
         // The window has no native title bar on desktop; this one drags it and holds its buttons.
         if (PlatformBridge.isDesktop && !context.isTouchPlatform) const DovoTitleBar(),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: DovoColors.background,
-            border: Border(bottom: BorderSide(color: edge, width: widget.separatorWidth ?? DovoBorders.width)),
-          ),
+        DovoBarEdge(
+          showLine: widget.separatorColor != null || shown,
+          line: BorderSide(color: color, width: widget.separatorWidth ?? DovoBorders.width),
           child: SafeArea(bottom: false, child: widget.topBar ?? const SizedBox(width: double.infinity)),
         ),
         Expanded(

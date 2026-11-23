@@ -19,6 +19,17 @@ class SessionRepository {
   static const _kGlobalSpeed = 'dovo_global_speed';
   static const _kDoubleTapSeek = 'dovo_double_tap_seek_seconds';
 
+  /// Every per-file key prefix (keyed by media id). [migrateMediaIds] and [moveMediaValues] both
+  /// use this one list, so a new per-file value can't be left behind by either.
+  static const _perFilePrefixes = [
+    _kResumePrefix,
+    _kResumeDurationPrefix,
+    _kSubtitleDelayPrefix,
+    _kAudioDelayPrefix,
+    _kVideoAdjustPrefix,
+    _kVideoTransformPrefix,
+  ];
+
   /// Choices for how far a double tap on either side of the video seeks.
   static const List<int> doubleTapSeekOptions = [5, 10, 15, 30];
   static const int defaultDoubleTapSeekSeconds = 10;
@@ -26,17 +37,9 @@ class SessionRepository {
   /// Re-keys per-file values whose media id (a local path) [resolve] maps elsewhere, e.g.
   /// after iOS moved the app container. Returns how many values moved.
   Future<int> migrateMediaIds(String Function(String id) resolve) async {
-    const prefixes = [
-      _kResumePrefix,
-      _kResumeDurationPrefix,
-      _kSubtitleDelayPrefix,
-      _kAudioDelayPrefix,
-      _kVideoAdjustPrefix,
-      _kVideoTransformPrefix,
-    ];
     var moved = 0;
     for (final key in _prefs.getKeys().toList()) {
-      final prefix = prefixes.where(key.startsWith).firstOrNull;
+      final prefix = _perFilePrefixes.where(key.startsWith).firstOrNull;
       if (prefix == null) continue;
       final id = key.substring(prefix.length);
       final target = resolve(id);
@@ -53,14 +56,13 @@ class SessionRepository {
     return moved;
   }
 
-  /// Moves every per-file value (resume point, its duration, delays, picture adjustments) of
+  /// Moves every per-file value (resume point, its duration, delays, colours, aspect ratio and zoom) of
   /// [fromId] to [toId], replacing what [toId] had (LNK-02: a saved link's resume point follows it
   /// to the Dovo copy). Returns how many values moved.
   Future<int> moveMediaValues(String fromId, String toId) async {
     if (fromId == toId) return 0;
-    const prefixes = [_kResumePrefix, _kResumeDurationPrefix, _kSubtitleDelayPrefix, _kAudioDelayPrefix, _kVideoAdjustPrefix];
     var moved = 0;
-    for (final prefix in prefixes) {
+    for (final prefix in _perFilePrefixes) {
       final from = '$prefix$fromId';
       final value = _prefs.get(from);
       if (value == null) continue;

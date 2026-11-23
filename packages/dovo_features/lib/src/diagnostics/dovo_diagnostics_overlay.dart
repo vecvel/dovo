@@ -80,14 +80,17 @@ String diagnosticsMediaLabel(MediaSource? source) {
   const unknown = DovoDiagnosticsOverlay._unknown;
   if (source == null) return unknown;
   final raw = source.uri.trim();
+  // Decided from the text, not the parse: a link Uri can't parse (a bad port, a broken IPv6 host)
+  // is still a link and must never be named as a file. A one-letter scheme is a Windows drive
+  // (C:\...), not a link.
+  final rawScheme = _linkScheme.firstMatch(raw)?.group(1)?.toLowerCase();
+  final isLink = rawScheme != null && rawScheme != 'file' && rawScheme != 'content';
   final uri = Uri.tryParse(raw);
-  final scheme = uri?.scheme.toLowerCase() ?? '';
-  // A one-letter scheme is a Windows drive (C:\...), not a link.
-  final isLink = uri != null && scheme.length > 1 && scheme != 'file' && scheme != 'content';
   if (isLink) {
-    final host = uri.host.toLowerCase();
+    final host = uri?.host.toLowerCase() ?? '';
     return host.isEmpty ? '$unknown (link)' : '$host (link)';
   }
+  final scheme = uri?.scheme.toLowerCase() ?? '';
   var path = uri != null && scheme.isNotEmpty ? uri.path : raw;
   if (uri != null && scheme.isNotEmpty) {
     try {
@@ -98,9 +101,13 @@ String diagnosticsMediaLabel(MediaSource? source) {
   }
   // Android's content URIs name the file after the last ':' of a document id.
   final parts = path.split(scheme == 'content' ? RegExp(r'[/\\:]') : RegExp(r'[/\\]'));
-  final name = parts.lastWhere((p) => p.trim().isNotEmpty, orElse: () => '').trim();
+  // A query or fragment left on the name (a path Uri couldn't parse) never reaches the report.
+  final name = parts.lastWhere((p) => p.trim().isNotEmpty, orElse: () => '').split(RegExp('[?#]')).first.trim();
   return name.isEmpty ? '$unknown (file)' : '$name (file)';
 }
+
+/// A link's scheme at the start of the text: two or more scheme characters, then `://`.
+final RegExp _linkScheme = RegExp(r'^([a-zA-Z][a-zA-Z0-9+.-]+)://');
 
 class _StatRow extends StatelessWidget {
   const _StatRow({required this.label, required this.value});

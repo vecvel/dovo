@@ -98,7 +98,7 @@ class EditorTopBar extends StatelessWidget {
     return DecoratedBox(
       decoration: const BoxDecoration(
         color: DovoColors.background,
-        border: Border(bottom: DovoBorders.subtle),
+        border: Border(bottom: DovoBorders.bar),
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {

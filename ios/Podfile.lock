@@ -1,6 +1,8 @@
 PODS:
   - dovo_avplayer (1.2.0):
     - Flutter
+  - dovo_downloads (1.2.0):
+    - Flutter
   - dovo_editor_engine (1.1.0):
     - Flutter
   - dovo_library_native (1.2.0):
@@ -19,6 +21,7 @@ PODS:
 
 DEPENDENCIES:
   - dovo_avplayer (from `.symlinks/plugins/dovo_avplayer/ios`)
+  - dovo_downloads (from `.symlinks/plugins/dovo_downloads/ios`)
   - dovo_editor_engine (from `.symlinks/plugins/dovo_editor_engine/ios`)
   - dovo_library_native (from `.symlinks/plugins/dovo_library_native/darwin`)
   - dovo_pdf (from `.symlinks/plugins/dovo_pdf/darwin`)
@@ -30,6 +33,8 @@ DEPENDENCIES:
 EXTERNAL SOURCES:
   dovo_avplayer:
     :path: ".symlinks/plugins/dovo_avplayer/ios"
+  dovo_downloads:
+    :path: ".symlinks/plugins/dovo_downloads/ios"
   dovo_editor_engine:
     :path: ".symlinks/plugins/dovo_editor_engine/ios"
   dovo_library_native:
@@ -47,6 +52,7 @@ EXTERNAL SOURCES:
 
 SPEC CHECKSUMS:
   dovo_avplayer: 81d8e36574165c0951b30a6ddb91b97ba5892fd9
+  dovo_downloads: 56688800a19e21c28524a6b43c90321a6a9b4c68
   dovo_editor_engine: b0ec6bab86cf5ce6b795d0c3ff225c2cf1bed088
   dovo_library_native: a78d89a4fc733523040667eb3f42fe97e5af6bc4
   dovo_pdf: 812f5e9199914dccd4a08738bd91346204003937
