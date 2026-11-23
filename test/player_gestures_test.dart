@@ -543,6 +543,41 @@ void main() {
     await h.engine.dispose();
   });
 
+  testWidgets('the ⋯ sheet is one of the player sheets: the Settings shortcut from it swaps it, never stacks', (tester) async {
+    final h = await _pump(tester);
+    await _open(tester, h);
+    await _openSheet(tester);
+    expect(find.text('Volume'), findsOneWidget);
+    Future<void> settingsShortcut() async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.comma);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await _settle(tester);
+    }
+
+    await settingsShortcut();
+    expect(find.text('Volume'), findsNothing);
+    expect(find.byType(DovoSettingsPanel), findsOneWidget);
+    expect(find.byType(DovoSheetHeader), findsOneWidget);
+    await settingsShortcut();
+    expect(find.byType(DovoSheetHeader), findsNothing);
+    await h.engine.dispose();
+  });
+
+  testWidgets('the ⋯ sheet follows the player while open', (tester) async {
+    final h = await _pump(tester);
+    await _open(tester, h);
+    await _openSheet(tester);
+    final loop = find.byKey(const ValueKey('player-sheet-loop'));
+    await tester.ensureVisible(loop);
+    await _settle(tester, frames: 3);
+    expect(find.byKey(const ValueKey('player-sheet-ab-status')), findsNothing);
+    await _container(tester).read(playerControllerProvider.notifier).setAbLoop(const Duration(seconds: 5), null);
+    await _settle(tester, frames: 2);
+    expect(find.byKey(const ValueKey('player-sheet-ab-status')), findsOneWidget, reason: 'live, no reopen');
+    await h.engine.dispose();
+  });
+
   testWidgets('frame step keys step while paused', (tester) async {
     final h = await _pump(tester);
     await _open(tester, h);

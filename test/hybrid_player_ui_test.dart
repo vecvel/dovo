@@ -197,6 +197,36 @@ void main() {
     }
   });
 
+  group('sheets over the AVPlayer picture (PLS-01)', () {
+    testWidgets('Settings, Queue and Stats open as one sheet at a time and leave the surface in place', (tester) async {
+      final h = await _pump(tester);
+      await _play(tester, h.engine);
+      final surface = tester.element(find.byType(AvPlayerSurface));
+
+      await tester.tap(find.tooltip('More options').first);
+      await _settle(tester);
+      final settingsRow = find.text('Settings');
+      await tester.ensureVisible(settingsRow);
+      await _settle(tester, frames: 3);
+      await tester.tap(settingsRow);
+      await _settle(tester);
+      expect(find.byType(DovoSettingsPanel), findsOneWidget);
+      expect(find.byType(DovoSheetHeader), findsOneWidget, reason: 'the ⋯ sheet closed first');
+
+      await tester.tap(find.tooltip('Close'));
+      await _settle(tester);
+      await tester.tap(find.tooltip('Stats for nerds (I)'));
+      await _settle(tester);
+      expect(find.text('Stats for Nerds'), findsOneWidget);
+      expect(find.byType(DovoSheetHeader), findsOneWidget);
+      expect(tester.element(find.byType(AvPlayerSurface)), same(surface), reason: 'the picture is not rebuilt under a sheet');
+      await tester.tap(find.tooltip('Close'));
+      await _settle(tester);
+      expect(find.byType(DovoSheetHeader), findsNothing);
+      expect(tester.element(find.byType(AvPlayerSurface)), same(surface));
+    });
+  });
+
   group('playing elsewhere', () {
     testWidgets('"Playing on {route}" shows over the viewport while on AirPlay', (tester) async {
       final h = await _pump(tester);
