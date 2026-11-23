@@ -105,6 +105,9 @@ class _DovoSheetRoute<T> extends PopupRoute<T> {
   }
 }
 
+/// The widest a bottom sheet gets on a phone in landscape (centred, iOS-like).
+const double landscapePhoneMaxWidth = 560;
+
 class _DovoSheet extends StatefulWidget {
   const _DovoSheet({
     required this.animation,
@@ -186,13 +189,26 @@ class _DovoSheetState extends State<_DovoSheet> with SingleTickerProviderStateMi
       ),
     );
     final content = widget.builder(context);
-    // No width cap: a phone sheet spans the screen; from 600 px it spans the screen minus the
-    // page gutters. It only needs the part of a side inset (notch, rounded corners) it reaches.
+    // A portrait phone sheet spans the screen; from 600 px it spans the screen minus the page
+    // gutters. A phone in landscape gets a centred sheet at most [landscapePhoneMaxWidth] wide, as on
+    // iOS, so it never runs under the Dynamic Island or the notch even where a full-screen page (the
+    // player) has removed the safe-area padding (owner 2026-11-23). The content only takes the part
+    // of a side inset the sheet still reaches.
     final screenWidth = media.size.width;
-    final sideGap = screenWidth < 600 ? 0.0 : DovoSpacing.pageGutter(screenWidth);
+    final landscapePhone = media.size.shortestSide < 600 && media.size.width > media.size.height;
+    final insetLeft = math.max(media.padding.left, media.viewPadding.left);
+    final insetRight = math.max(media.padding.right, media.viewPadding.right);
+    final double sheetWidth;
+    if (landscapePhone) {
+      final clear = math.max(DovoSpacing.pageGutter(screenWidth), math.max(insetLeft, insetRight));
+      sheetWidth = math.max(0.0, math.min(landscapePhoneMaxWidth, screenWidth - 2 * clear));
+    } else {
+      sheetWidth = math.max(0.0, screenWidth - 2 * (screenWidth < 600 ? 0.0 : DovoSpacing.pageGutter(screenWidth)));
+    }
+    final sideGap = (screenWidth - sheetWidth) / 2;
     final sideInsets = EdgeInsets.only(
-      left: math.max(0.0, media.padding.left - sideGap),
-      right: math.max(0.0, media.padding.right - sideGap),
+      left: math.max(0.0, insetLeft - sideGap),
+      right: math.max(0.0, insetRight - sideGap),
     );
 
     final sheet = DecoratedBox(
@@ -285,7 +301,7 @@ class _DovoSheetState extends State<_DovoSheet> with SingleTickerProviderStateMi
         child: Padding(
           padding: EdgeInsets.only(bottom: keyboard),
           child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: math.max(0.0, screenWidth - 2 * sideGap), maxHeight: maxHeight),
+            constraints: BoxConstraints(maxWidth: sheetWidth, maxHeight: maxHeight),
             child: FadeTransition(
               opacity: _fade,
               child: SlideTransition(
