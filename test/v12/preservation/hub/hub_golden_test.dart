@@ -16,6 +16,11 @@
 // and then the whole file must pass without --update-goldens. Each test also compares the two
 // layouts directly (captured in the same test), so the equality holds even while goldens are
 // being refreshed.
+//
+// Exception (owner 2026-11-23): with Files Home the Continue watching cards take the Videos tab's
+// size and drop the play disc, so the Continue watching section ([_redesigned]) has its own flag-on
+// goldens in goldens/files_home/ and is not compared with flag off; Now Playing and the empty
+// state still are.
 
 import 'dart:io';
 import 'dart:typed_data';
@@ -41,6 +46,17 @@ Map<String, Finder> _sections({required bool expanded}) => expanded
         'continue_watching_rows': continueWatchingRows,
         'show_all': showAllButton,
       };
+
+/// Sections that look different with Files Home by design (owner 2026-11-23): the card rows, and
+/// the header and Show all / Show less above and below them, whose rectangles take in the edge of
+/// the cards' shadow, which moves with the cards' size.
+const _redesigned = {
+  'continue_watching_header',
+  'continue_watching_rows',
+  'continue_watching_expanded',
+  'show_all',
+  'show_less',
+};
 
 /// The raw pixels of [finder]'s own rectangle, cropped from the layer `captureImage` renders.
 Future<Uint8List> _pixels(WidgetTester tester, Finder finder) async {
@@ -99,6 +115,9 @@ Future<Map<String, Uint8List>> _capture(WidgetTester tester, Directory tree, dou
       expect(finder, findsOneWidget, reason: name);
       pixels[name] = await _pixels(tester, finder);
       if (!filesHome) await expectLater(finder, matchesGoldenFile('goldens/${name}_${width.toInt()}.png'));
+      if (filesHome && _redesigned.contains(name)) {
+        await expectLater(finder, matchesGoldenFile('goldens/files_home/${name}_${width.toInt()}.png'));
+      }
     }
   }
   expect(tester.takeException(), isNull);
@@ -127,11 +146,11 @@ void main() {
       await _capture(tester, tree, width, filesHome: false);
     });
 
-    testWidgets('flag on: the Home tab hub is pixel-equal to flag off at ${width.toInt()} px', (tester) async {
+    testWidgets('flag on: the Home tab hub is pixel-equal to flag off (cards: own goldens) at ${width.toInt()} px', (tester) async {
       final off = await _capture(tester, tree, width, filesHome: false);
       final on = await _capture(tester, tree, width, filesHome: true);
       expect(on.keys, off.keys);
-      for (final name in off.keys) {
+      for (final name in off.keys.where((n) => !_redesigned.contains(n))) {
         expect(on[name], off[name], reason: '$name differs between flag off and the Home tab');
       }
     });

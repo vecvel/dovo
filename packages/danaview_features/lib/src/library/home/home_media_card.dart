@@ -10,6 +10,9 @@ import 'dart:math' as math;
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../flags.dart';
+import 'home_grid.dart' show homeAdaptiveColumns, homeCardCellWidth;
+
 /// One media card.
 class HomeMediaCard extends StatelessWidget {
   /// A card for [title]; the fields mirror the 1.1 Continue watching row.
@@ -79,7 +82,12 @@ class HomeMediaCard extends StatelessWidget {
               opacity: dimmed ? 0.45 : 1,
               child: thumbnail ?? HomeMediaPlaceholder(icon: icon),
             ),
-            if (!dimmed && showPlay)
+            // Files Home (owner 2026-11-23): the play triangle only over a real frame, with no disc
+            // behind it; without a frame the placeholder's own video icon already says what it is,
+            // and a second triangle on top of it collided with its frame. Flag off keeps 1.1's disc.
+            if (!dimmed && showPlay && FeatureFlags.filesHomeEnabled && thumbnail != null)
+              const Center(child: DanaviewIcon(DanaviewIcons.play, size: 22, color: DanaviewColors.textPrimary))
+            else if (!dimmed && showPlay && !FeatureFlags.filesHomeEnabled)
               Center(
                 child: Container(
                   width: 30,
@@ -232,16 +240,25 @@ class _ThumbProgress extends StatelessWidget {
 /// The gap between media cards (§5 grid gap).
 const double homeMediaCardGap = 10;
 
-/// The width of a card in a horizontal row [width] wide: as many whole cards of at least 250 pt
-/// as fit, plus a peek of the next one, so the row reads as scrollable.
+/// The width of a card in a horizontal row [width] wide. With Files Home, the Videos tab's card:
+/// one cell of its grid at this width (2 / 4 / 6 columns). Flag off, 1.1's width.
 double homeMediaCardWidth(double width) {
-  if (!width.isFinite || width <= 0) return 240;
-  final whole = math.max(1, (width / 250).floor());
-  return (width - homeMediaCardGap * whole) / (whole + 0.4);
+  if (!FeatureFlags.filesHomeEnabled) {
+    // 1.1: as many whole cards of at least 250 pt as fit, plus a peek of the next one.
+    if (!width.isFinite || width <= 0) return 240;
+    final whole = math.max(1, (width / 250).floor());
+    return (width - homeMediaCardGap * whole) / (whole + 0.4);
+  }
+  if (!width.isFinite || width <= 0) return 180;
+  // The Videos tab's card size (owner 2026-11-23): the same columns as its grid at this width.
+  return homeCardCellWidth(width, homeAdaptiveColumns(width));
 }
 
-/// How many columns the expanded (Show all) grid uses in [width]: cards of at least 160 pt.
-int homeMediaGridColumns(double width) => math.max(1, ((width + homeMediaCardGap) / (160 + homeMediaCardGap)).floor());
+/// How many columns the expanded (Show all) grid uses in [width]: the Videos tab's with Files Home,
+/// otherwise cards of at least 160 pt (1.1).
+int homeMediaGridColumns(double width) => FeatureFlags.filesHomeEnabled
+    ? homeAdaptiveColumns(width)
+    : math.max(1, ((width + homeMediaCardGap) / (160 + homeMediaCardGap)).floor());
 
 /// Continue watching collapsed: one horizontal, scrollable row of equal-height cards. The row is
 /// clipped to its column at the sides (it never paints under a neighbouring column) but not above
