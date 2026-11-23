@@ -546,7 +546,11 @@ class DovoDropdown<T> extends StatelessWidget {
     this.maxWidth = 320,
     this.placeholder = '',
     this.tooltip,
+    this.chevronColor = DovoColors.textMuted,
   });
+
+  /// The open/close arrow's colour: muted on surfaces, white over video (the player's bars).
+  final Color chevronColor;
 
   final T value;
   final List<DovoOption<T>> options;
@@ -608,6 +612,7 @@ class DovoDropdown<T> extends StatelessWidget {
         field: field,
         expand: expand,
         isOpen: isOpen,
+        chevronColor: chevronColor,
         tooltip: tooltip,
         maxWidth: maxWidth,
         onTap: enabled ? open : null,
@@ -625,6 +630,7 @@ class _DovoDropdownTrigger extends StatelessWidget {
     required this.field,
     required this.expand,
     required this.isOpen,
+    required this.chevronColor,
     required this.tooltip,
     required this.maxWidth,
     required this.onTap,
@@ -637,6 +643,7 @@ class _DovoDropdownTrigger extends StatelessWidget {
   final bool field;
   final bool expand;
   final bool isOpen;
+  final Color chevronColor;
   final String? tooltip;
   final double maxWidth;
   final VoidCallback? onTap;
@@ -709,7 +716,7 @@ class _DovoDropdownTrigger extends StatelessWidget {
                 child: DovoIcon(
                   DovoIcons.chevronDown,
                   size: compact ? 18 : 20,
-                  color: DovoColors.textMuted,
+                  color: chevronColor,
                 ),
               ),
             ],

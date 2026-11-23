@@ -609,6 +609,11 @@ void main() {
       }
 
       expect(title('Video'), findsOneWidget, reason: 'All titles its sections');
+      // The bar line under the tabs runs from screen edge to screen edge (no side margin).
+      final edge = tester.getRect(find.byType(DovoBarEdge).first);
+      final view = tester.view.physicalSize / tester.view.devicePixelRatio;
+      expect(edge.left, 0);
+      expect(edge.width, view.width);
 
       expect(find.byKey(EditHubKeys.video), findsOneWidget);
       await pick(HomeTab.videos);

@@ -657,6 +657,8 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
               compact: true,
               label: 'Speed',
               tooltip: 'Playback speed ([ / ])',
+              // White over the video, like the bar's other controls.
+              chevronColor: DovoColors.textPrimary,
               menuWidth: 140,
               placeholder: speedLabel,
               options: [for (final s in _rowSpeeds) DovoOption(value: s, label: formatPlaybackSpeed(s))],
