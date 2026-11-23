@@ -114,6 +114,12 @@ abstract final class PlayerOrientation {
     return owner == null ? Future<void>.value() : ScreenOrientationPolicy.toggle(owner, current);
   }
 
+  /// Turns the player to the next side: portrait, landscape left, landscape right (owner 2026-11-23).
+  static Future<void> rotateNext(Orientation current) {
+    final owner = ScreenOrientationPolicy.topOwner;
+    return owner == null ? Future<void>.value() : ScreenOrientationPolicy.rotateNext(owner, current);
+  }
+
   /// Restoring the app default also rotates a phone back upright, however the player was held.
   /// Does nothing once [owner] has released.
   static Future<void> release(Object owner) => ScreenOrientationPolicy.release(owner);

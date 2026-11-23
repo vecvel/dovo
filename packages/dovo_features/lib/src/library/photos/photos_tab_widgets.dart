@@ -13,7 +13,11 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:dovo_library/dovo_library.dart' show MediaItem;
+
 import '../badges/media_badge_overlay.dart';
+import '../selection/selection_gestures.dart';
+import '../selection/selection_model.dart';
 import '../sources/system_photos_source.dart';
 import '../thumbs/library_thumbnail.dart';
 import '../thumbs/thumb_key.dart';
@@ -242,9 +246,9 @@ String photoCellLabel(PhotoGridItem photo) {
 }
 
 /// One photo of the grid: its thumbnail (HOM-04), centre-cropped to the cell.
-class PhotoGridCell extends StatelessWidget {
-  /// The cell of [photo], [cellWidth] wide.
-  const PhotoGridCell({super.key, required this.photo, required this.cellWidth, this.onTap, this.onLongPress});
+class PhotoGridCell extends ConsumerWidget {
+  /// The cell of [photo], [cellWidth] wide; [item] is the photo as a Home selection item.
+  const PhotoGridCell({super.key, required this.photo, required this.cellWidth, this.onTap, this.onLongPress, this.item});
 
   /// The photo.
   final PhotoGridItem photo;
@@ -258,14 +262,23 @@ class PhotoGridCell extends StatelessWidget {
   /// Long press (selection, HOM-12).
   final VoidCallback? onLongPress;
 
+  /// The photo as a Home selection item; null keeps the cell out of the selection marks.
+  final MediaItem? item;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
     final sizeClass = cellWidth * dpr <= ThumbSizeClass.s.pixels ? ThumbSizeClass.s : ThumbSizeClass.m;
+    final item = this.item;
+    final selection = item == null
+        ? (active: false, order: null)
+        : ref.watch(homeSelectionProvider.select((s) => (active: s.isActive, order: s.orderOf(item))));
+    final picked = selection.order != null;
+    final label = photoCellLabel(photo);
     return DovoPressable(
       onTap: onTap,
       onLongPress: onLongPress,
-      semanticLabel: photoCellLabel(photo),
+      semanticLabel: picked ? '$label, selected ${selection.order}' : label,
       // Square corners (DESIGN_SYSTEM §10.4): the grid is edge to edge with 2 pt gaps.
       borderRadius: BorderRadius.zero,
       child: ClipRect(
@@ -284,6 +297,17 @@ class PhotoGridCell extends StatelessWidget {
               child: DovoIcon(DovoIcons.favouriteFilled, size: 14, color: DovoColors.warning),
             ),
           MediaBadgeOverlay(badges: photo.badges, excludeSemantics: true),
+          // Selection (owner 2026-11-23): a dim and a red frame inside the cell once picked, and the
+          // pick mark at the top end while the Home is selecting.
+          if (picked)
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                color: Color(0x33000000),
+                border: Border.fromBorderSide(BorderSide(color: DovoColors.primary, width: 3)),
+              ),
+            ),
+          if (selection.active)
+            PositionedDirectional(top: 6, end: 6, child: SelectionCheckMark(order: selection.order, size: 22)),
         ]),
       ),
     );

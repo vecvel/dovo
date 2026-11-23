@@ -638,7 +638,7 @@ bool installIncomingDocumentOpen(GlobalKey<NavigatorState> navigator, {required 
   }
 
   _incomingOpen = open;
-  IncomingMediaBridge.interceptor = incomingDocumentInterceptor(
+  final viewing = incomingDocumentInterceptor(
     imports: () => container()?.read(importServiceProvider),
     openEntry: open,
     onFailed: () {
@@ -651,7 +651,83 @@ bool installIncomingDocumentOpen(GlobalKey<NavigatorState> navigator, {required 
       }
     },
   );
+  // A video handed to Dovo (Open with from Files, another app) asks first: play it now, or keep a
+  // copy in Dovo and play that (owner 2026-11-23). Photos and documents keep their import-and-view.
+  IncomingMediaBridge.interceptor = (media) async {
+    final imports = container()?.read(importServiceProvider);
+    if (imports != null && await _playOrImportIncomingVideo(navigator, media, imports, open)) return true;
+    return viewing(media);
+  };
   return true;
+}
+
+/// The extensions an incoming file is asked about as a video.
+const Set<String> _incomingVideoExtensions = {
+  'mp4', 'm4v', 'mov', 'mkv', 'webm', 'avi', 'ts', 'm2ts', 'mts', 'flv', 'wmv', '3gp', '3g2', 'mpg', 'mpeg', //
+  'ogv', 'vob', 'divx', 'asf', 'rm', 'rmvb',
+};
+
+/// Asks whether to play the incoming video [media] or import it first. True when it was imported
+/// and opened from the library; false lets the player take it (Play, a dismissed dialog, a link or
+/// anything but a local video file, or an import that failed).
+Future<bool> _playOrImportIncomingVideo(
+  GlobalKey<NavigatorState> navigator,
+  String media,
+  ImportService imports,
+  void Function(FileEntry entry) open,
+) async {
+  if (routeIncoming(media) != IncomingRoute.play) return false;
+  final path = incomingLocalPath(media);
+  if (path == null) return false;
+  final name = path.split(RegExp(r'[\\/]')).last;
+  final dot = name.lastIndexOf('.');
+  if (dot < 0 || !_incomingVideoExtensions.contains(name.substring(dot + 1).toLowerCase())) return false;
+  final c = _insideOverlayOf(navigator);
+  if (c == null || !c.mounted) return false;
+  final choice = await showDovoDialog<String>(
+    c,
+    builder: (context) => DovoDialog(
+      icon: DovoIcons.video,
+      title: 'Open video',
+      message: 'Play it now, or import a copy into Dovo to keep it in your library.',
+      actions: [
+        DovoButton.secondary(
+          key: const ValueKey('incoming-video-play'),
+          label: 'Play',
+          icon: DovoIcons.play,
+          onPressed: () => Navigator.of(context).pop('play'),
+        ),
+        DovoButton.primary(
+          key: const ValueKey('incoming-video-import'),
+          label: 'Import to Dovo',
+          icon: DovoIcons.import,
+          onPressed: () => Navigator.of(context).pop('import'),
+        ),
+      ],
+    ),
+  );
+  if (choice != 'import') return false;
+  try {
+    final item = await imports.result(imports.enqueue(
+      ImportSource.file(path, sourceHint: SourceHint.openWith, stagedCopy: isSystemOpenInCopy(path)),
+      duplicates: DuplicatePolicy.skip,
+    ));
+    final entry = item.entry ?? item.duplicateOf;
+    if (entry == null) return false;
+    final t = _insideOverlayOf(navigator);
+    if (t != null && t.mounted) {
+      DovoToast.show(
+        t,
+        item.state == ImportItemState.skipped ? 'Already in Dovo' : 'Imported into Dovo',
+        kind: DovoToastKind.success,
+        icon: DovoIcons.checkCircle,
+      );
+    }
+    open(entry);
+    return true;
+  } on Object {
+    return false;
+  }
 }
 
 /// A context inside the Overlay of [navigator] (one `Overlay.maybeOf` resolves), or null.

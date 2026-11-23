@@ -74,6 +74,7 @@ import 'package:dovo_features/src/library/desktop/desktop_sidebar.dart' show Des
 import 'package:dovo_features/src/library/photos/photos_tab_providers.dart' show readDovoPhotos;
 import 'package:dovo_features/src/library/search/library_search_field.dart';
 import 'package:dovo_features/src/library/sources/desktop_photos_source.dart' show desktopPlatformFor;
+import 'package:dovo_features/src/library/selection/device_actions.dart' show deviceSelectionGroup;
 import 'package:dovo_features/src/library/selection/selection_bar.dart';
 import 'package:dovo_features/src/library/tabs/all_tab.dart';
 import 'package:dovo_features/src/library/tabs/documents_tab.dart';
@@ -334,6 +335,8 @@ Future<FilesHomeRuntime> filesHomeOverrides({
     // (pdf_tools_wiring.dart: the platform reports merge).
     selectionActionGroupsProvider.overrideWith((ref) => [
           mediaSelectionGroup,
+          // Photos straight from the device's library: Import to Dovo and Share (owner 2026-11-23).
+          deviceSelectionGroup,
           if (ref.watch(mergeIntoPdfHandlerProvider) != null) fileSelectionGroupMerging else fileSelectionGroup,
         ]),
     photoViewerHooksProvider.overrideWith((ref) {
@@ -712,6 +715,7 @@ class FilesHomeState extends State<FilesHome> {
                   final media = photo.media ?? _dovoPhotoMedia(ref, photo);
                   if (media != null) ref.read(homeSelectionProvider.notifier).toggle(media);
                 },
+                mediaOf: (photo) => photo.media ?? _dovoPhotoMedia(ref, photo),
               ),
               )),
           // The search field sits in the top bar beside the filter button (DESIGN_SYSTEM §10.1);
@@ -739,7 +743,7 @@ class FilesHomeState extends State<FilesHome> {
           selectionBar: (context) => HomeSelectionBar(onOpenPlayer: widget.onOpenPlayer),
         ),
         all: _consumer((context, ref) => AllTab(onOpenEntry: (e) => _openEntry(context, ref, e), actions: _rowActions(context, ref))),
-        videos: _consumer((context, ref) => VideosTab(onOpenEntry: (e) => _openEntry(context, ref, e))),
+        videos: _consumer((context, ref) => VideosTab(onOpenEntry: (e) => _openEntry(context, ref, e), actions: _rowActions(context, ref))),
         folders: _consumer((context, ref) => FoldersTab(
               onOpenFolder: widget.onOpenFolder,
               onOpenEntry: (e) => _openEntry(context, ref, e),

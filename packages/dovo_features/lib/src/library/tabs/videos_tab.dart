@@ -25,10 +25,13 @@ import 'all_tab.dart' show LibraryFilterEmpty;
 /// The `Videos` tab.
 class VideosTab extends ConsumerWidget {
   /// The tab; [onOpenEntry] plays a Dovo video.
-  const VideosTab({super.key, this.onOpenEntry});
+  const VideosTab({super.key, this.onOpenEntry, this.actions});
 
   /// Plays a Dovo video.
   final LibraryEntryOpen? onOpenEntry;
+
+  /// The cards' menu (Delete, Move, More…) and the selection item; null for none.
+  final LibraryEntryActions? actions;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -39,7 +42,8 @@ class VideosTab extends ConsumerWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final insets = dovoLibraryInsets(constraints.maxWidth);
-        final padding = insets.copyWith(top: homeTabTopInset, bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl);
+        final padding =
+            insets.copyWith(top: homeTabTopInset, bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl);
         final side = padding.copyWith(top: 0, bottom: 0);
         final gridWidth = constraints.maxWidth - side.horizontal;
         final columns = homeAdaptiveColumns(gridWidth);
@@ -56,39 +60,47 @@ class VideosTab extends ConsumerWidget {
                   )
                 : const LibraryFilterEmpty(filter: LibraryFilter.videos),
         ];
-        return CustomScrollView(
-          key: const PageStorageKey('library-videos-tab'),
-          slivers: [
-            SliverPadding(
-              padding: padding.copyWith(bottom: 0),
-              sliver: SliverList.list(children: [
-                // The first section's title starts right at the page's top inset, as on every tab
-                // (its header row centres the title inside the action's taller tap target).
-                if (header.isNotEmpty) LeadingSpaceTrim.toFirstText(child: header.first),
-                ...header.skip(1),
-              ]),
-            ),
-            if (videos.length > 0)
+        // Hold a card to start selecting; drag on to pick a range (owner 2026-11-23).
+        return LibraryEntrySelectionRegion(
+          entries: videos,
+          mediaOf: actions?.mediaOf,
+          child: CustomScrollView(
+            key: const PageStorageKey('library-videos-tab'),
+            slivers: [
               SliverPadding(
-                // No header above the grid: its first row starts at the page's top inset, as on
-                // the Photos and Documents tabs.
-                padding: side,
-                sliver: homeSliverCardGrid(
-                  key: ValueKey('videos-grid-${options.sort.name}'),
-                  columns: columns,
-                  width: gridWidth,
-                  // A 16:9 media card with the name and the size · date line; no menu.
-                  extent: (cell, context) => homeMediaCardExtent(cell, context, menu: false),
-                  itemCount: videos.length,
-                  itemBuilder: (context, i) {
-                    final entry = videos.at(i);
-                    if (entry == null) return const SizedBox.shrink();
-                    return LibraryVideoTile(entry: entry, onOpen: onOpenEntry);
-                  },
-                ),
+                padding: padding.copyWith(bottom: 0),
+                sliver: SliverList.list(children: [
+                  // The first section's title starts right at the page's top inset, as on every tab
+                  // (its header row centres the title inside the action's taller tap target).
+                  if (header.isNotEmpty) LeadingSpaceTrim.toFirstText(child: header.first),
+                  ...header.skip(1),
+                ]),
               ),
-            SliverToBoxAdapter(child: SizedBox(height: padding.bottom)),
-          ],
+              if (videos.length > 0)
+                SliverPadding(
+                  // No header above the grid: its first row starts at the page's top inset, as on
+                  // the Photos and Documents tabs.
+                  padding: side,
+                  sliver: homeSliverCardGrid(
+                    key: ValueKey('videos-grid-${options.sort.name}'),
+                    columns: columns,
+                    width: gridWidth,
+                    // A 16:9 media card with the name and the size · date line; no menu.
+                    extent: (cell, context) => homeMediaCardExtent(cell, context, menu: false),
+                    itemCount: videos.length,
+                    itemBuilder: (context, i) {
+                      final entry = videos.at(i);
+                      if (entry == null) return const SizedBox.shrink();
+                      return libraryEntrySlot(
+                          i,
+                          LibraryVideoTile(
+                              entry: entry, onOpen: onOpenEntry, actions: actions ?? LibraryEntryActions.none));
+                    },
+                  ),
+                ),
+              SliverToBoxAdapter(child: SizedBox(height: padding.bottom)),
+            ],
+          ),
         );
       },
     );

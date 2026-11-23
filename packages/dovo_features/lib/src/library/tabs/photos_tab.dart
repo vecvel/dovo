@@ -47,13 +47,16 @@ typedef PhotosTabOpen = void Function(List<PhotoGridItem> photos, int index);
 /// The Photos tab.
 class PhotosTab extends ConsumerStatefulWidget {
   /// The tab; [onOpenPhoto] opens a photo, [onLongPressPhoto] starts a selection (HOM-12).
-  const PhotosTab({super.key, this.onOpenPhoto, this.onLongPressPhoto});
+  const PhotosTab({super.key, this.onOpenPhoto, this.onLongPressPhoto, this.mediaOf});
 
   /// Opens a photo in the viewer.
   final PhotosTabOpen? onOpenPhoto;
 
   /// Long press on a photo.
   final ValueChanged<PhotoGridItem>? onLongPressPhoto;
+
+  /// The photo as a Home selection item, so its cell shows when it is selected; null for none.
+  final MediaItem? Function(PhotoGridItem photo)? mediaOf;
 
   @override
   ConsumerState<PhotosTab> createState() => _PhotosTabState();
@@ -300,6 +303,7 @@ class _PhotosTabState extends ConsumerState<PhotosTab> {
                               cellWidth: metrics.cell,
                               onTap: open == null ? null : () => open(model.photos, p),
                               onLongPress: longPress == null ? null : () => longPress(photo),
+                              item: widget.mediaOf?.call(photo),
                             );
                           },
                           childCount: group.count,

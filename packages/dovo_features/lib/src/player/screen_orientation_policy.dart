@@ -134,10 +134,51 @@ abstract final class ScreenOrientationPolicy {
     if (index < 0) return Future<void>.value();
     final entry = _stack[index];
     entry.forced = (entry.forced ?? current) == Orientation.landscape ? Orientation.portrait : Orientation.landscape;
+    entry.pinned = null;
     if (index != _stack.length - 1 || !_supported || entry.mode == OrientationMode.appDefault) {
       return Future<void>.value();
     }
-    return _applyForced(entry.forced!);
+    return _applyForced(entry);
+  }
+
+  /// The player's rotate button (owner 2026-11-23): turns [owner] to the next side, portrait →
+  /// landscape left → landscape right → portrait, and holds it there until the phone is turned to
+  /// match. iPhones never show the interface upside down, so those are all the sides. Applied at
+  /// once when [owner] is the top; otherwise remembered for when it is again.
+  static Future<void> rotateNext(Object owner, Orientation current) {
+    final index = _stack.indexWhere((e) => identical(e.owner, owner));
+    if (index < 0) return Future<void>.value();
+    final entry = _stack[index];
+    final landscapeNow = _isLandscape(_held) ? _held : DeviceOrientation.landscapeLeft;
+    final from = entry.pinned ??
+        switch (entry.forced ?? current) {
+          Orientation.portrait => DeviceOrientation.portraitUp,
+          Orientation.landscape => landscapeNow,
+        };
+    final next = rotationOrder[(rotationOrder.indexOf(from) + 1) % rotationOrder.length];
+    entry
+      ..pinned = next
+      ..forced = _isLandscape(next) ? Orientation.landscape : Orientation.portrait;
+    if (index != _stack.length - 1 || !_supported || entry.mode == OrientationMode.appDefault) {
+      return Future<void>.value();
+    }
+    return _applyForced(entry);
+  }
+
+  /// The sides [rotateNext] steps through, in order.
+  static const List<DeviceOrientation> rotationOrder = [
+    DeviceOrientation.portraitUp,
+    DeviceOrientation.landscapeLeft,
+    DeviceOrientation.landscapeRight,
+  ];
+
+  /// The side the rotate button pinned for [owner], or null (tests).
+  @visibleForTesting
+  static DeviceOrientation? pinnedOf(Object owner) {
+    for (final e in _stack) {
+      if (identical(e.owner, owner)) return e.pinned;
+    }
+    return null;
   }
 
   /// Drops every owner and the device subscription without touching the platform. Tests only.
@@ -163,15 +204,17 @@ abstract final class ScreenOrientationPolicy {
     if (_followsDevice) {
       // Stays as it is until the stream reports the phone is held otherwise.
       _deviceSub ??= PlatformBridge.deviceOrientations.listen(_onDeviceOrientation, onError: (Object _) {});
-      if (forced != null) return _applyForced(forced);
+      if (forced != null) return _applyForced(entry);
       return _heldKnown ? SystemChrome.setPreferredOrientations([_held]) : Future<void>.value();
     }
     _stopFollowing();
-    if (forced != null) return _applyForced(forced);
+    if (forced != null) return _applyForced(entry);
     return SystemChrome.setPreferredOrientations(const []);
   }
 
-  static Future<void> _applyForced(Orientation forced) {
+  static Future<void> _applyForced(_OrientationEntry entry) {
+    if (entry.pinned case final pinned?) return SystemChrome.setPreferredOrientations([pinned]);
+    final forced = entry.forced!;
     if (forced == Orientation.portrait) {
       return SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
     }
@@ -191,9 +234,13 @@ abstract final class ScreenOrientationPolicy {
     _heldKnown = true;
     final forced = entry.forced;
     if (forced != null) {
-      // The rotate button's choice holds until the phone is turned to match it.
+      // The rotate button's choice holds until the phone is turned to match it (the exact side
+      // when [rotateNext] pinned one).
+      if (entry.pinned case final pinned? when held != pinned) return;
       if (_isLandscape(held) != (forced == Orientation.landscape)) return;
-      entry.forced = null;
+      entry
+        ..forced = null
+        ..pinned = null;
     }
     SystemChrome.setPreferredOrientations([held]);
   }
@@ -227,4 +274,7 @@ class _OrientationEntry {
 
   /// Orientation pinned by the rotate button; null while following the device.
   Orientation? forced;
+
+  /// The exact side [ScreenOrientationPolicy.rotateNext] pinned, or null.
+  DeviceOrientation? pinned;
 }

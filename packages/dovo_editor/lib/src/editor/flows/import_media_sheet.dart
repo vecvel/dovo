@@ -744,7 +744,7 @@ class _ImportMediaSheetState extends ConsumerState<ImportMediaSheet> {
     if (result.addedCount == 0) {
       return (DovoIcons.error, DovoColors.errorLight, ImportStrings.noneAdded, ImportStrings.noneAddedMessage);
     }
-    if (result.allAdded) return (DovoIcons.checkCircle, DovoColors.success, ImportStrings.allAdded(total), null);
+    if (result.allAdded) return (DovoIcons.checkCircle, DovoColors.primaryLight, ImportStrings.allAdded(total), null);
     return (
       DovoIcons.checkCircle,
       DovoColors.warning,
@@ -765,7 +765,7 @@ class _ImportMediaSheetState extends ConsumerState<ImportMediaSheet> {
 
   Color _colorOf(_ItemState item) => switch (item.phase) {
         ImportItemPhase.failed => DovoColors.errorLight,
-        ImportItemPhase.done => DovoColors.success,
+        ImportItemPhase.done => DovoColors.primaryLight,
         _ => DovoColors.textSecondary,
       };
 
@@ -777,7 +777,7 @@ class _ImportMediaSheetState extends ConsumerState<ImportMediaSheet> {
       };
 
   Widget? _trailingOf(_ItemState item) => switch (item.phase) {
-        ImportItemPhase.done => const DovoIcon(DovoIcons.checkCircle, size: 20, color: DovoColors.success),
+        ImportItemPhase.done => const DovoIcon(DovoIcons.checkCircle, size: 20, color: DovoColors.primaryLight),
         ImportItemPhase.failed => const DovoIcon(DovoIcons.error, size: 20, color: DovoColors.errorLight),
         ImportItemPhase.cancelled => const DovoIcon(DovoIcons.removeCircle, size: 20, color: DovoColors.textMuted),
         _ => null,
