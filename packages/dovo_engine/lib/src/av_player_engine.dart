@@ -1,0 +1,707 @@
+import 'dart:async';
+
+import 'package:dovo_avplayer/dovo_avplayer.dart';
+import 'package:dovo_domain/dovo_domain.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+import 'engine_route.dart';
+import 'playback_engine.dart';
+
+/// The native side of [AvPlayerEngine]: `AvPlayerHostApi` plus the `AvPlayerFlutterApi` state
+/// pushes. [PigeonAvPlayerHost] is the real one; tests use a fake.
+abstract interface class AvPlayerHost {
+  /// Every native player's state pushes ([AvStateMsg.playerId] tells them apart).
+  Stream<AvStateMsg> get states;
+
+  Future<AvCanPlayResult> canPlay(String url);
+  Future<int> create();
+  Future<void> open(int playerId, AvOpenRequest request);
+  Future<void> play(int playerId);
+  Future<void> pause(int playerId);
+  Future<void> seek(int playerId, int positionMs, bool exact);
+  Future<void> setRate(int playerId, double rate);
+  Future<void> setVolume(int playerId, double volume);
+  Future<void> setMuted(int playerId, bool muted);
+  Future<void> setGravity(int playerId, String gravity);
+  Future<void> selectTrack(int playerId, String kind, String? trackId);
+  Future<void> stepFrames(int playerId, int count);
+  Future<Uint8List?> snapshot(int playerId);
+  Future<bool> isPipSupported();
+  Future<void> startPip(int playerId);
+  Future<void> stopPip(int playerId);
+  Future<void> setAutoPip(int playerId, bool enabled);
+  Future<void> setAllowsExternalPlayback(int playerId, bool allowed);
+  Future<void> stop(int playerId);
+  Future<void> dispose(int playerId);
+}
+
+/// [AvPlayerHost] over the generated Pigeon API. One per app ([instance]): the state channel has a
+/// single handler, which fans out to every engine through [states].
+final class PigeonAvPlayerHost implements AvPlayerHost, AvPlayerFlutterApi {
+  PigeonAvPlayerHost({BinaryMessenger? binaryMessenger})
+      : _messenger = binaryMessenger,
+        _api = AvPlayerHostApi(binaryMessenger: binaryMessenger);
+
+  static final PigeonAvPlayerHost instance = PigeonAvPlayerHost();
+
+  final BinaryMessenger? _messenger;
+  final AvPlayerHostApi _api;
+  final StreamController<AvStateMsg> _states = StreamController<AvStateMsg>.broadcast();
+  bool _listening = false;
+
+  @override
+  Stream<AvStateMsg> get states {
+    if (!_listening) {
+      _listening = true;
+      AvPlayerFlutterApi.setUp(this, binaryMessenger: _messenger);
+    }
+    return _states.stream;
+  }
+
+  @override
+  void onState(AvStateMsg state) => _states.add(state);
+
+  @override
+  Future<AvCanPlayResult> canPlay(String url) => _api.canPlay(url);
+  @override
+  Future<int> create() => _api.create();
+  @override
+  Future<void> open(int playerId, AvOpenRequest request) => _api.open(playerId, request);
+  @override
+  Future<void> play(int playerId) => _api.play(playerId);
+  @override
+  Future<void> pause(int playerId) => _api.pause(playerId);
+  @override
+  Future<void> seek(int playerId, int positionMs, bool exact) => _api.seek(playerId, positionMs, exact);
+  @override
+  Future<void> setRate(int playerId, double rate) => _api.setRate(playerId, rate);
+  @override
+  Future<void> setVolume(int playerId, double volume) => _api.setVolume(playerId, volume);
+  @override
+  Future<void> setMuted(int playerId, bool muted) => _api.setMuted(playerId, muted);
+  @override
+  Future<void> setGravity(int playerId, String gravity) => _api.setGravity(playerId, gravity);
+  @override
+  Future<void> selectTrack(int playerId, String kind, String? trackId) => _api.selectTrack(playerId, kind, trackId);
+  @override
+  Future<void> stepFrames(int playerId, int count) => _api.stepFrames(playerId, count);
+  @override
+  Future<Uint8List?> snapshot(int playerId) => _api.snapshot(playerId);
+  @override
+  Future<bool> isPipSupported() => _api.isPipSupported();
+  @override
+  Future<void> startPip(int playerId) => _api.startPip(playerId);
+  @override
+  Future<void> stopPip(int playerId) => _api.stopPip(playerId);
+  @override
+  Future<void> setAutoPip(int playerId, bool enabled) => _api.setAutoPip(playerId, enabled);
+  @override
+  Future<void> setAllowsExternalPlayback(int playerId, bool allowed) => _api.setAllowsExternalPlayback(playerId, allowed);
+  @override
+  Future<void> stop(int playerId) => _api.stop(playerId);
+  @override
+  Future<void> dispose(int playerId) => _api.dispose(playerId);
+}
+
+/// AVPlayer could not play the file it was opening (`unsupported` or `decode` before it was
+/// ready). Under [AvPlayerEngine.handOffUnsupported] this goes to [AvPlayerEngine.fallbacks]
+/// instead of [PlaybackEngine.errors], and the hybrid hands the file to libmpv.
+@immutable
+final class AvFallback {
+  const AvFallback(this.code, {this.details});
+
+  /// `unsupported` or `decode`.
+  final String code;
+
+  /// Debug text (error domains and codes, never a URL).
+  final String? details;
+}
+
+/// [PlaybackEngine] over Apple's AVPlayer (iOS): hardware decoding, Picture in Picture, AirPlay.
+///
+/// Volume, speed, view transform, subtitle style and the A-B loop are kept here; the native player
+/// reports everything else in whole-state pushes. libmpv-only features (video adjustments, audio
+/// filters, delays, deinterlacing, extra subtitle files, raw mpv) are silent no-ops: the
+/// [HybridPlaybackEngine] hands the file to libmpv before they get here.
+class AvPlayerEngine implements PlaybackEngine {
+  AvPlayerEngine({required this.host, this.handOffUnsupported = false});
+
+  final AvPlayerHost host;
+
+  /// Report AVPlayer refusing a file while loading on [fallbacks] (the hybrid then switches to
+  /// libmpv) rather than as an error.
+  final bool handOffUnsupported;
+
+  static const Set<String> _fallbackCodes = {'unsupported', 'decode'};
+
+  final StreamController<PlayerSnapshot> _snapshotController = StreamController<PlayerSnapshot>.broadcast();
+  final StreamController<PlayerError> _errorController = StreamController<PlayerError>.broadcast();
+  final StreamController<AvFallback> _fallbackController = StreamController<AvFallback>.broadcast();
+  final ValueNotifier<int?> _textureId = ValueNotifier<int?>(null);
+
+  StreamSubscription<AvStateMsg>? _stateSub;
+  Future<int?>? _creating;
+  int? _playerId;
+  bool _disposed = false;
+
+  PlayerSnapshot _snapshot = const PlayerSnapshot(engineKind: PlaybackEngineKind.avPlayer);
+
+  // Kept in Dart: the native player knows only 0–1 volume, and its rate is 0 while paused.
+  double _volume = 100.0;
+  bool _muted = false;
+  double _speed = 1.0;
+  VideoTransform _transform = VideoTransform.normal;
+  SubtitleStyle _subtitleStyle = SubtitleStyle.normal;
+  bool _autoPip = true;
+
+  // Per file.
+  MediaSource? _source;
+  String _rawStatus = 'idle';
+  bool _playIntent = false;
+  bool _sawPlaying = false;
+  bool _loaded = false;
+  bool _fellBack = false;
+  String? _lastErrorKey;
+
+  // A-B loop (AVPlayer has none; see [_checkAbLoop]).
+  AbLoop? _abLoop;
+  bool _abJumping = false;
+  Timer? _abTimer;
+
+  /// The native player's id once created.
+  int? get playerId => _playerId;
+
+  /// The latest snapshot.
+  PlayerSnapshot get currentSnapshot => _snapshot;
+
+  /// Whether playback is wanted: set by play/open, cleared by pause or the end of the file.
+  bool get playIntent => _playIntent;
+
+  /// The source of the current file.
+  MediaSource? get source => _source;
+
+  /// Files AVPlayer refused while loading (only under [handOffUnsupported]).
+  Stream<AvFallback> get fallbacks => _fallbackController.stream;
+
+  /// Whether AVFoundation can play [url] (false on any channel failure).
+  Future<bool> canPlay(String url) async {
+    try {
+      return (await host.canPlay(url)).playable;
+    } catch (e) {
+      _debug('canPlay failed: ${e.runtimeType}');
+      return false;
+    }
+  }
+
+  @override
+  ValueListenable<int?> get textureId => _textureId;
+
+  @override
+  AvVideoHandle? get videoController => _playerId == null ? null : AvVideoHandle(_playerId!);
+
+  @override
+  Stream<PlayerSnapshot> get snapshots => _snapshotController.stream;
+
+  @override
+  Stream<PlayerError> get errors => _errorController.stream;
+
+  @override
+  Future<void> initialize({EngineConfig config = EngineConfig.defaultDesktop}) async {
+    await _ensurePlayer();
+    _emit(_snapshot);
+  }
+
+  Future<int?> _ensurePlayer() {
+    if (_playerId != null) return Future.value(_playerId);
+    return _creating ??= _create();
+  }
+
+  Future<int?> _create() async {
+    _stateSub ??= host.states.listen(_onState);
+    try {
+      final id = await host.create();
+      if (_disposed) {
+        await _call(() => host.dispose(id));
+        return null;
+      }
+      _playerId = id;
+      await _call(() => host.setAutoPip(id, _autoPip));
+      return id;
+    } catch (e) {
+      _debug('create failed: ${e.runtimeType}');
+      _creating = null;
+      return null;
+    }
+  }
+
+  @override
+  Future<void> open(MediaSource source, {Duration? startAt}) async {
+    final id = await _ensurePlayer();
+    _source = source;
+    _rawStatus = 'loading';
+    _playIntent = true;
+    _sawPlaying = false;
+    _loaded = false;
+    _fellBack = false;
+    _lastErrorKey = null;
+    _clearAbLoop();
+    _emit(_snapshot = _snapshot.copyWith(
+      status: PlaybackStatus.loading,
+      position: Duration.zero,
+      duration: Duration.zero,
+      cacheEnd: Duration.zero,
+      tracks: const TrackSelection.empty(),
+      abLoop: null,
+      error: null,
+      pipPossible: false,
+      stats: DiagnosticsStats.empty,
+    ));
+    if (id == null) {
+      _fail('other', 'no native player');
+      return;
+    }
+    final url = avPlayerUrlFor(source) ?? source.uri;
+    final start = startAt ?? source.startAt;
+    try {
+      await host.open(
+        id,
+        AvOpenRequest(
+          url: url,
+          isLocalFile: url.startsWith('file:'),
+          autoplay: true,
+          volume: _avVolume,
+          muted: _muted,
+          rate: _speed,
+          startMs: start == null || start <= Duration.zero ? null : start.inMilliseconds,
+          title: source.title,
+        ),
+      );
+    } on PlatformException catch (e) {
+      _fail(e.code, e.message);
+    } catch (e) {
+      _fail('other', '${e.runtimeType}');
+    }
+  }
+
+  /// A failure outside a state push (open threw, no player).
+  void _fail(String code, String? message) {
+    if (_disposed) return;
+    if (_handOff(code)) return;
+    _rawStatus = 'failed';
+    final error = mapAvError(code, message, source: _source);
+    _emit(_snapshot = _snapshot.copyWith(status: PlaybackStatus.error, error: error));
+    _addError(code, message, error);
+  }
+
+  /// Sends a pre-ready `unsupported` / `decode` to [fallbacks]; true when it did (or did before).
+  bool _handOff(String? code) {
+    if (!handOffUnsupported || _loaded || code == null || !_fallbackCodes.contains(code)) return false;
+    if (!_fellBack) {
+      _fellBack = true;
+      if (!_fallbackController.isClosed) _fallbackController.add(AvFallback(code));
+    }
+    return true;
+  }
+
+  void _onState(AvStateMsg m) {
+    if (_disposed || m.playerId != _playerId) return;
+    _rawStatus = m.status;
+    switch (m.status) {
+      case 'ready' || 'paused' || 'ended':
+        _loaded = true;
+      case 'playing':
+        _loaded = true;
+        _sawPlaying = true;
+        _playIntent = true;
+    }
+    if (m.status == 'ended' || (m.status == 'paused' && _sawPlaying)) _playIntent = false;
+    if ((m.status == 'failed' || m.errorCode != null) && _handOff(m.errorCode)) {
+      // The hybrid is moving the file to libmpv: keep showing it as loading.
+      _emit(_snapshot = _snapshot.copyWith(status: PlaybackStatus.loading, error: null));
+      return;
+    }
+    final error = m.errorCode == null ? null : mapAvError(m.errorCode!, m.errorMessage, source: _source);
+    _emit(_snapshot = _mapState(m, error));
+    if (error != null) _addError(m.errorCode!, m.errorMessage, error);
+    _checkAbLoop(Duration(milliseconds: m.positionMs), playing: m.status == 'playing');
+  }
+
+  PlayerSnapshot _mapState(AvStateMsg m, PlayerError? error) {
+    final hasPicture = m.width > 0 && m.height > 0;
+    return PlayerSnapshot(
+      status: mapAvStatus(m.status, playIntent: _playIntent),
+      position: Duration(milliseconds: m.positionMs),
+      duration: Duration(milliseconds: m.durationMs),
+      cacheEnd: Duration(milliseconds: m.bufferedMs),
+      speed: _speed,
+      volume: _volume,
+      muted: m.muted,
+      tracks: mapAvTracks(m.tracks, width: m.width, height: m.height),
+      chapters: const [],
+      adjust: VideoAdjust.normal,
+      transform: _transform,
+      subtitleStyle: _subtitleStyle,
+      audioFilter: _snapshot.audioFilter,
+      abLoop: _abLoop,
+      hwdecCurrent: hasPicture ? 'videotoolbox' : null,
+      stats: DiagnosticsStats(
+        resolution: hasPicture ? '${m.width}x${m.height}' : null,
+        hwdec: hasPicture ? 'videotoolbox' : null,
+        cacheDuration: m.bufferedMs > m.positionMs ? Duration(milliseconds: m.bufferedMs - m.positionMs) : Duration.zero,
+      ),
+      error: error,
+      engineKind: PlaybackEngineKind.avPlayer,
+      pipPossible: m.pipPossible,
+      pipActive: m.pipActive,
+      airPlayActive: m.externalPlaybackActive,
+      airPlayRouteName: m.externalPlaybackActive ? m.externalRouteName : null,
+    );
+  }
+
+  /// Each error once per file, not on every state push that still carries it.
+  void _addError(String code, String? message, PlayerError error) {
+    final key = '$code|$message';
+    if (key == _lastErrorKey || _errorController.isClosed) return;
+    _lastErrorKey = key;
+    _errorController.add(error);
+  }
+
+  // ---- A-B loop: back to A as soon as the position reaches B. A state arrives every 250 ms while
+  // playing, so a one-shot timer catches B between two of them.
+
+  void _checkAbLoop(Duration pos, {required bool playing}) {
+    _abTimer?.cancel();
+    _abTimer = null;
+    final loop = _abLoop;
+    final b = loop?.b;
+    if (loop == null || b == null || b <= loop.a) return;
+    if (_abJumping) {
+      if (pos >= b) return;
+      _abJumping = false;
+    }
+    if (pos >= b) {
+      _jumpToA();
+      return;
+    }
+    if (!playing) return;
+    final remaining = b - pos;
+    if (remaining > const Duration(milliseconds: 400)) return;
+    final wait = Duration(microseconds: (remaining.inMicroseconds / (_speed <= 0 ? 1.0 : _speed)).round());
+    _abTimer = Timer(wait, () {
+      _abTimer = null;
+      if (identical(_abLoop, loop) && !_abJumping) _jumpToA();
+    });
+  }
+
+  void _jumpToA() {
+    final loop = _abLoop;
+    if (loop == null) return;
+    _abJumping = true;
+    _abLoop = loop.copyWith(count: loop.count + 1);
+    _emit(_snapshot = _snapshot.copyWith(abLoop: _abLoop));
+    unawaited(seek(loop.a, mode: SeekMode.exact));
+  }
+
+  void _clearAbLoop() {
+    _abTimer?.cancel();
+    _abTimer = null;
+    _abLoop = null;
+    _abJumping = false;
+  }
+
+  @override
+  Future<void> setAbLoop(Duration? a, Duration? b) async {
+    _clearAbLoop();
+    if (a != null) _abLoop = AbLoop(a: a, b: b);
+    _emit(_snapshot = _snapshot.copyWith(abLoop: _abLoop));
+    // B is usually set at the playhead; start the loop now, like libmpv.
+    if (a != null && b != null && b > a && _snapshot.position >= b - const Duration(milliseconds: 250)) {
+      _jumpToA();
+    }
+  }
+
+  // ---- Transport
+
+  @override
+  Future<void> stop() async {
+    _playIntent = false;
+    _clearAbLoop();
+    _rawStatus = 'idle';
+    final id = _playerId;
+    if (id != null) await _call(() => host.stop(id));
+    _emit(_snapshot = _snapshot.copyWith(
+      status: PlaybackStatus.idle,
+      position: Duration.zero,
+      abLoop: null,
+      pipPossible: false,
+      pipActive: false,
+    ));
+  }
+
+  @override
+  Future<void> play() async {
+    final id = _playerId;
+    if (id == null) return;
+    _playIntent = true;
+    if (_rawStatus == 'ended') await _call(() => host.seek(id, 0, false));
+    await _call(() => host.play(id));
+    // Some AVPlayer setups start at the default rate; apply ours once playing.
+    if (_speed != 1.0) await _call(() => host.setRate(id, _speed));
+  }
+
+  @override
+  Future<void> pause() async {
+    _playIntent = false;
+    final id = _playerId;
+    if (id != null) await _call(() => host.pause(id));
+  }
+
+  @override
+  Future<void> playOrPause() => _playIntent ? pause() : play();
+
+  @override
+  Future<void> seek(Duration position, {SeekMode mode = SeekMode.keyframe}) async {
+    final id = _playerId;
+    if (id == null) return;
+    final ms = position < Duration.zero ? 0 : position.inMilliseconds;
+    await _call(() => host.seek(id, ms, mode == SeekMode.exact));
+  }
+
+  @override
+  Future<void> seekBy(Duration delta) async {
+    final target = _snapshot.position + delta;
+    await seek(target < Duration.zero ? Duration.zero : target);
+  }
+
+  @override
+  Future<void> frameStep(int direction) async {
+    final id = _playerId;
+    if (id == null || direction == 0) return;
+    // Stepping works while paused, as with libmpv's frame-step.
+    if (_playIntent) await pause();
+    await _call(() => host.stepFrames(id, direction));
+  }
+
+  // ---- Audio
+
+  double get _avVolume => (_volume / 100.0).clamp(0.0, 1.0);
+
+  @override
+  Future<void> setVolume(double percent) async {
+    _volume = percent.clamp(0.0, 300.0);
+    final id = _playerId;
+    if (id != null) await _call(() => host.setVolume(id, _avVolume));
+    _emit(_snapshot = _snapshot.copyWith(volume: _volume));
+  }
+
+  @override
+  Future<void> setMuted(bool muted) async {
+    _muted = muted;
+    final id = _playerId;
+    if (id != null) await _call(() => host.setMuted(id, muted));
+    _emit(_snapshot = _snapshot.copyWith(muted: muted));
+  }
+
+  @override
+  Future<void> setAudioTrack(String? id) async {
+    final pid = _playerId;
+    if (pid == null || id == null || id == 'auto' || id == 'no') return;
+    await _call(() => host.selectTrack(pid, 'audio', id));
+  }
+
+  @override
+  Future<void> setAudioDelay(Duration delay) async {}
+
+  @override
+  Future<void> setAudioFilters(AudioFilter filter) async {}
+
+  // ---- Video
+
+  @override
+  Future<void> setSpeed(double speed) async {
+    _speed = speed.clamp(0.0625, 16.0);
+    final id = _playerId;
+    // Setting an AVPlayer's rate starts it, so a paused player gets the rate on play.
+    if (id != null && _playIntent) await _call(() => host.setRate(id, _speed));
+    _emit(_snapshot = _snapshot.copyWith(speed: _speed));
+  }
+
+  @override
+  Future<void> setVideoTrack(String? id) async {}
+
+  @override
+  Future<void> setVideoAdjust(VideoAdjust adjust) async {}
+
+  /// Zoom, pan, rotation and flips are drawn by the viewport around the surface; only the aspect
+  /// override reaches the native layer, as its gravity.
+  @override
+  Future<void> setVideoTransform(VideoTransform t) async {
+    final gravityChanged = avGravityFor(t) != avGravityFor(_transform);
+    _transform = t;
+    final id = _playerId;
+    if (id != null && gravityChanged) await _call(() => host.setGravity(id, avGravityFor(t)));
+    _emit(_snapshot = _snapshot.copyWith(transform: t));
+  }
+
+  @override
+  Future<void> setDeinterlace(bool on) async {}
+
+  @override
+  Future<void> setHwdec(HwdecMode mode) async {}
+
+  // ---- Subtitles (AVPlayer's legible media-selection group, drawn by iOS)
+
+  @override
+  Future<void> setSubtitleTrack(String? id) async {
+    final pid = _playerId;
+    if (pid == null || id == 'auto') return;
+    await _call(() => host.selectTrack(pid, 'subtitle', id == 'no' ? null : id));
+  }
+
+  @override
+  Future<void> addSubtitleFile(String path, {bool select = true}) async {}
+
+  @override
+  Future<void> setSubtitleDelay(Duration delay) async {}
+
+  @override
+  Future<void> setSubtitleStyle(SubtitleStyle style) async {
+    _subtitleStyle = style;
+    _emit(_snapshot = _snapshot.copyWith(subtitleStyle: style));
+  }
+
+  @override
+  Future<void> setSecondarySubtitleTrack(String? id) async {}
+
+  // ---- Picture in Picture
+
+  @override
+  Future<void> startPictureInPicture() async {
+    final id = _playerId;
+    if (id != null) await _call(() => host.startPip(id));
+  }
+
+  @override
+  Future<void> stopPictureInPicture() async {
+    final id = _playerId;
+    if (id != null) await _call(() => host.stopPip(id));
+  }
+
+  @override
+  Future<void> setAutoPictureInPicture(bool enabled) async {
+    _autoPip = enabled;
+    final id = _playerId;
+    if (id != null) await _call(() => host.setAutoPip(id, enabled));
+  }
+
+  // ---- Misc
+
+  @override
+  Future<Uint8List?> screenshot({bool includeSubtitles = true}) async {
+    final id = _playerId;
+    if (id == null) return null;
+    try {
+      return await host.snapshot(id);
+    } catch (e) {
+      _debug('snapshot failed: ${e.runtimeType}');
+      return null;
+    }
+  }
+
+  @override
+  Future<T?> getProperty<T>(String name) async => null;
+
+  @override
+  Future<void> setProperty(String name, Object? value) async {}
+
+  @override
+  Future<void> command(List<String> args) async {}
+
+  @override
+  Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
+    _clearAbLoop();
+    await _stateSub?.cancel();
+    _stateSub = null;
+    final id = _playerId;
+    _playerId = null;
+    if (id != null) await _call(() => host.dispose(id));
+    await _snapshotController.close();
+    await _errorController.close();
+    await _fallbackController.close();
+    _textureId.dispose();
+  }
+
+  void _emit(PlayerSnapshot s) {
+    if (!_snapshotController.isClosed) _snapshotController.add(s);
+  }
+
+  /// Native calls never throw out of the engine (a missing plugin, a disposed player).
+  Future<void> _call(Future<void> Function() body) async {
+    try {
+      await body();
+    } catch (e) {
+      _debug('native call failed: ${e.runtimeType}');
+    }
+  }
+
+  // Rule 30: only error types here, never a URL, a path or a title.
+  static void _debug(String message) {
+    if (kDebugMode) debugPrint('[AvPlayerEngine] $message');
+  }
+}
+
+/// The player status for a native [status]. `ready` is AVPlayer's item loaded: buffering when
+/// playback is wanted (it is about to start), paused otherwise.
+PlaybackStatus mapAvStatus(String status, {required bool playIntent}) => switch (status) {
+      'idle' => PlaybackStatus.idle,
+      'loading' => PlaybackStatus.loading,
+      'ready' => playIntent ? PlaybackStatus.buffering : PlaybackStatus.paused,
+      'playing' => PlaybackStatus.playing,
+      'paused' => PlaybackStatus.paused,
+      'buffering' => PlaybackStatus.buffering,
+      'ended' => PlaybackStatus.ended,
+      'failed' => PlaybackStatus.error,
+      _ => PlaybackStatus.loading,
+    };
+
+/// A native error code as a [PlayerError]; [details] is debug text without URLs.
+PlayerError mapAvError(String code, String? details, {MediaSource? source}) => switch (code) {
+      'unsupported' => UnsupportedFormat('AVPlayer', details: details),
+      'decode' => UnsupportedFormat('codec', details: details),
+      'network' => NetworkUnreachable(source?.uri ?? '', details: details),
+      _ => GenericPlayerError('Playback failed', technicalDetails: details),
+    };
+
+/// The native tracks as a [TrackSelection]; the video track gets the presentation size.
+TrackSelection mapAvTracks(List<AvTrackMsg> tracks, {int width = 0, int height = 0}) {
+  MediaTrack toTrack(AvTrackMsg t, TrackType type) => MediaTrack(
+        id: t.id,
+        type: type,
+        title: t.title,
+        language: t.language,
+        width: type == TrackType.video && width > 0 ? width : null,
+        height: type == TrackType.video && height > 0 ? height : null,
+      );
+  List<MediaTrack> of(String kind, TrackType type) => [
+        for (final t in tracks)
+          if (t.kind == kind) toTrack(t, type),
+      ];
+  String? selected(String kind) {
+    for (final t in tracks) {
+      if (t.kind == kind && t.selected) return t.id;
+    }
+    return null;
+  }
+
+  return TrackSelection(
+    videoTracks: of('video', TrackType.video),
+    audioTracks: of('audio', TrackType.audio),
+    subtitleTracks: of('subtitle', TrackType.subtitle),
+    selectedVideoTrackId: selected('video'),
+    selectedAudioTrackId: selected('audio'),
+    selectedSubtitleTrackId: selected('subtitle'),
+  );
+}

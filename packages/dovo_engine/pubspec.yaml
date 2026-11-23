@@ -12,6 +12,9 @@ dependencies:
     sdk: flutter
   dovo_domain:
     path: ../dovo_domain
+  # The iOS AVPlayer engine of the hybrid player (HybridPlaybackEngine routes between it and libmpv).
+  dovo_avplayer:
+    path: ../dovo_avplayer
   media_kit: ^1.1.10
   media_kit_video: ^1.2.4
   path_provider: ^2.1.3

@@ -16,6 +16,9 @@ class FakePlaybackEngine implements PlaybackEngine {
 
   PlayerSnapshot get currentSnapshot => _currentSnapshot;
 
+  /// Picture in Picture requests in order: `start`, `stop`, `auto:true` / `auto:false`.
+  final List<String> pictureInPictureCalls = [];
+
   void emitMockSnapshot(PlayerSnapshot snapshot) {
     _currentSnapshot = snapshot;
     _snapshotController.add(snapshot);
@@ -130,6 +133,11 @@ class FakePlaybackEngine implements PlaybackEngine {
       subtitleDelay: subtitleDelay ?? _currentSnapshot.subtitleDelay,
       audioDelay: audioDelay ?? _currentSnapshot.audioDelay,
       abLoop: identical(abLoop, _keep) ? _currentSnapshot.abLoop : abLoop as AbLoop?,
+      engineKind: _currentSnapshot.engineKind,
+      pipPossible: _currentSnapshot.pipPossible,
+      pipActive: _currentSnapshot.pipActive,
+      airPlayActive: _currentSnapshot.airPlayActive,
+      airPlayRouteName: _currentSnapshot.airPlayRouteName,
     );
   }
 
@@ -251,6 +259,15 @@ class FakePlaybackEngine implements PlaybackEngine {
       tracks: _currentSnapshot.tracks.copyWith(selectedSecondarySubtitleTrackId: id),
     ));
   }
+
+  @override
+  Future<void> startPictureInPicture() async => pictureInPictureCalls.add('start');
+
+  @override
+  Future<void> stopPictureInPicture() async => pictureInPictureCalls.add('stop');
+
+  @override
+  Future<void> setAutoPictureInPicture(bool enabled) async => pictureInPictureCalls.add('auto:$enabled');
 
   @override
   Future<void> setAbLoop(Duration? a, Duration? b) async {

@@ -20,6 +20,13 @@ enum SeekMode {
   exact,
 }
 
+/// Which engine plays the current file. On iOS the hybrid player uses Apple's AVPlayer for what iOS
+/// plays itself and libmpv for the rest; every other platform is libmpv only.
+enum PlaybackEngineKind {
+  mpv,
+  avPlayer,
+}
+
 @immutable
 class Chapter {
   final int id;
@@ -163,6 +170,17 @@ class PlayerSnapshot {
   final DiagnosticsStats stats;
   final PlayerError? error;
 
+  /// The engine this snapshot comes from.
+  final PlaybackEngineKind engineKind;
+
+  /// Picture in Picture can start now (AVPlayer only: supported, a surface is attached, ready).
+  final bool pipPossible;
+  final bool pipActive;
+
+  /// Playing on an AirPlay device (AVPlayer only); [airPlayRouteName] is its name.
+  final bool airPlayActive;
+  final String? airPlayRouteName;
+
   const PlayerSnapshot({
     this.status = PlaybackStatus.idle,
     this.position = Duration.zero,
@@ -183,7 +201,68 @@ class PlayerSnapshot {
     this.hwdecCurrent,
     this.stats = DiagnosticsStats.empty,
     this.error,
+    this.engineKind = PlaybackEngineKind.mpv,
+    this.pipPossible = false,
+    this.pipActive = false,
+    this.airPlayActive = false,
+    this.airPlayRouteName,
   });
+
+  /// A copy with the given fields replaced; [abLoop], [hwdecCurrent], [error] and
+  /// [airPlayRouteName] can be cleared by passing null.
+  PlayerSnapshot copyWith({
+    PlaybackStatus? status,
+    Duration? position,
+    Duration? duration,
+    Duration? cacheEnd,
+    double? speed,
+    double? volume,
+    bool? muted,
+    TrackSelection? tracks,
+    List<Chapter>? chapters,
+    VideoAdjust? adjust,
+    VideoTransform? transform,
+    SubtitleStyle? subtitleStyle,
+    AudioFilter? audioFilter,
+    Duration? subtitleDelay,
+    Duration? audioDelay,
+    Object? abLoop = _sentinel,
+    Object? hwdecCurrent = _sentinel,
+    DiagnosticsStats? stats,
+    Object? error = _sentinel,
+    PlaybackEngineKind? engineKind,
+    bool? pipPossible,
+    bool? pipActive,
+    bool? airPlayActive,
+    Object? airPlayRouteName = _sentinel,
+  }) {
+    return PlayerSnapshot(
+      status: status ?? this.status,
+      position: position ?? this.position,
+      duration: duration ?? this.duration,
+      cacheEnd: cacheEnd ?? this.cacheEnd,
+      speed: speed ?? this.speed,
+      volume: volume ?? this.volume,
+      muted: muted ?? this.muted,
+      tracks: tracks ?? this.tracks,
+      chapters: chapters ?? this.chapters,
+      adjust: adjust ?? this.adjust,
+      transform: transform ?? this.transform,
+      subtitleStyle: subtitleStyle ?? this.subtitleStyle,
+      audioFilter: audioFilter ?? this.audioFilter,
+      subtitleDelay: subtitleDelay ?? this.subtitleDelay,
+      audioDelay: audioDelay ?? this.audioDelay,
+      abLoop: abLoop == _sentinel ? this.abLoop : abLoop as AbLoop?,
+      hwdecCurrent: hwdecCurrent == _sentinel ? this.hwdecCurrent : hwdecCurrent as String?,
+      stats: stats ?? this.stats,
+      error: error == _sentinel ? this.error : error as PlayerError?,
+      engineKind: engineKind ?? this.engineKind,
+      pipPossible: pipPossible ?? this.pipPossible,
+      pipActive: pipActive ?? this.pipActive,
+      airPlayActive: airPlayActive ?? this.airPlayActive,
+      airPlayRouteName: airPlayRouteName == _sentinel ? this.airPlayRouteName : airPlayRouteName as String?,
+    );
+  }
 }
 
 enum ViewMode {

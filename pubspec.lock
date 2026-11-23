@@ -112,6 +112,13 @@ packages:
       relative: true
     source: path
     version: "1.2.0"
+  dovo_avplayer:
+    dependency: "direct main"
+    description:
+      path: "packages/dovo_avplayer"
+      relative: true
+    source: path
+    version: "1.2.0"
   dovo_data:
     dependency: "direct main"
     description:

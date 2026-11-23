@@ -1,0 +1,31 @@
+# OWNER: HYB-01
+#
+# The CocoaPods spec of dovo_avplayer (docs/v1.2/player/HYBRID_PLAYER.md): Apple's AVPlayer behind
+# the hybrid player, with Picture in Picture and AirPlay, at the app's deployment target (iOS 15.0).
+# Classes/Glue/ holds the generated Pigeon Swift (AvPlayerApi.g.swift) and the plugin class,
+# Classes/Player/ the native players, Classes/Views/ the two platform views. System frameworks only.
+Pod::Spec.new do |s|
+  s.name             = 'dovo_avplayer'
+  s.version          = '1.2.0'
+  s.summary          = 'Dovo AVPlayer plugin (native iOS playback, Picture in Picture, AirPlay).'
+  s.description      = 'Dovo AVPlayer plugin: the native iOS playback engine of the hybrid player, with Picture in Picture and AirPlay.'
+  s.homepage         = 'https://vecvel.com'
+  s.license          = { :type => 'Proprietary', :text => 'Copyright Vecvel' }
+  s.author           = { 'Vecvel' => 'support@vecvel.com' }
+  s.source           = { :path => '.' }
+  s.source_files     = 'Classes/**/*.swift'
+  s.dependency 'Flutter'
+  s.platform         = :ios, '15.0'
+  s.swift_version    = '5.0'
+  s.frameworks       = 'AVFoundation', 'AVKit', 'MediaPlayer'
+  s.pod_target_xcconfig = {
+    'DEFINES_MODULE' => 'YES',
+    'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'i386',
+    # Any API newer than iOS 15.0 must sit behind @available / #available.
+    'OTHER_CFLAGS' => '$(inherited) -Werror=unguarded-availability-new',
+  }
+  # Privacy manifest (no tracking, no collected data, no required-reason API) in its own bundle.
+  s.resource_bundles = {
+    'dovo_avplayer_privacy' => ['Resources/PrivacyInfo.xcprivacy'],
+  }
+end

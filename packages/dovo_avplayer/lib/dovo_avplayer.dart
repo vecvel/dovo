@@ -1,0 +1,14 @@
+// OWNER: HYB-01
+//
+// dovo_avplayer: the native iOS playback engine of the hybrid player (docs/v1.2/player/
+// HYBRID_PLAYER.md). Only dovo_engine and the app root import this library.
+
+/// AVPlayer for what iOS plays itself, with Picture in Picture and AirPlay: the Pigeon API, the
+/// video surface and the AirPlay route button.
+library;
+
+export 'src/airplay_button.dart' show AirPlayButton;
+export 'src/av_player_surface.dart' show AvPlayerSurface;
+export 'src/pigeon/avplayer_api.g.dart'
+    show AvCanPlayResult, AvOpenRequest, AvPlayerFlutterApi, AvPlayerHostApi, AvStateMsg, AvTrackMsg;
+export 'src/view_types.dart' show airPlayButtonViewType, avPlayerSurfaceViewType, avPlayerGravities;

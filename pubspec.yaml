@@ -52,6 +52,10 @@ dependencies:
     path: packages/dovo_documents
   dovo_pdf:
     path: packages/dovo_pdf
+  # Hybrid player (docs/v1.2/player/HYBRID_PLAYER.md, HYB-01): the native iOS AVPlayer engine
+  # (Picture in Picture, AirPlay); dovo_engine's HybridPlaybackEngine drives it, the app root builds it.
+  dovo_avplayer:
+    path: packages/dovo_avplayer
   # SQLite for library.db (D-7, ARCH v1.2 V-S21): the pure-Dart dovo_library and dovo_search
   # use `sqlite3` 2.x, which loads a native libsqlite3 that Android apps can't take from the OS. The
   # app bundles it here (0.5.x is the line for sqlite3 2.x; 0.6 is end-of-life for sqlite3 3.x).
