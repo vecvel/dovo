@@ -395,8 +395,12 @@ void main() {
         final fonts = find.byKey(FontsSettingsSection.sectionKey);
         await tester.scrollUntilVisible(fonts, 300, scrollable: find.byType(Scrollable).last);
         expect(fonts, findsOneWidget);
+        // The note sits under the section's header; scroll on to it (lists stop flat at their ends,
+        // so the header showing does not mean the rows under it are built yet).
+        final empty = find.byKey(FontsSettingsSection.emptyKey);
+        await tester.scrollUntilVisible(empty, 120, scrollable: find.byType(Scrollable).last);
         expect(find.byKey(FontsSettingsSection.importKey), findsOneWidget, reason: 'the engine picker and the library are wired');
-        expect(find.byKey(FontsSettingsSection.emptyKey), findsOneWidget);
+        expect(empty, findsOneWidget);
         expect(tester.takeException(), isNull);
       } finally {
         await app.dispose();

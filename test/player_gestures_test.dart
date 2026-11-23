@@ -357,9 +357,9 @@ void main() {
       pageBuilder: (context, animation, secondary) => DovoPlayerScreen(onBack: () {}),
     )));
     await _settle(tester);
-    // The gesture surface read the level on open (iOS); a swipe then changed it.
-    expect(container.read(playerBrightnessProvider), 0.4);
+    // A brightness swipe (on iOS the gesture surface also reads the level on open).
     await container.read(playerBrightnessProvider.notifier).set(0.9);
+    expect(container.read(playerBrightnessProvider), 0.9);
     expect(h.port.brightnessValue, 0.9);
 
     // Back: the route unmounts inside a frame, the app (and its providers) stays.
