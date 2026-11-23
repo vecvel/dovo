@@ -330,8 +330,10 @@ class MpvPlaybackEngine implements PlaybackEngine {
         final aBitrate = await getProperty<double>('audio-bitrate') ?? 0.0;
         final avDesync = await getProperty<double>('avsync') ?? 0.0;
         final hwdecCur = await getProperty<String>('hwdec-current');
-        final vCodec = await getProperty<String>('video-codec');
-        final aCodec = await getProperty<String>('audio-codec');
+        // Short codec names ("hevc", "aac"): this libmpv build's video-codec / audio-codec carry a
+        // "((null))" description where the long name is missing.
+        final vCodec = codecLabel(await getProperty<String>('video-format'), await getProperty<String>('video-codec'));
+        final aCodec = codecLabel(await getProperty<String>('audio-codec-name'), await getProperty<String>('audio-codec'));
         final vWidth = await getProperty<int>('video-params/w');
         final vHeight = await getProperty<int>('video-params/h');
         final colormatrix = await getProperty<String>('video-params/colormatrix');
@@ -820,5 +822,16 @@ Future<void> selectUnselectedTracks(dynamic native, {bool audio = true}) async {
   if (audio && !audioSelected && firstAudio != null) {
     await native.setProperty('aid', firstAudio);
   }
+}
+
+/// The codec name for the stats: mpv's short name ([short], e.g. `hevc`), else its codec string
+/// ([long], e.g. `hevc (HEVC (High Efficiency Video Coding))`) without an empty `((null))` or
+/// `(null)` description. Null when neither says anything.
+String? codecLabel(String? short, String? long) {
+  bool empty(String? v) => v == null || v.trim().isEmpty || v.trim() == 'null';
+  if (!empty(short)) return short!.trim();
+  if (empty(long)) return null;
+  final cleaned = long!.replaceAll(RegExp(r'\s*\(+null\)+'), '').trim();
+  return cleaned.isEmpty ? null : cleaned;
 }
 
