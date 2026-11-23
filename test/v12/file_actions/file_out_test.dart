@@ -1,6 +1,6 @@
 // OWNER: HOM-22
 //
-// BUILD_PLAN HOM-22, getting files out in Dart: the danaview_library_native wrappers (Save out,
+// BUILD_PLAN HOM-22, getting files out in Dart: the dovo_library_native wrappers (Save out,
 // share, open in) over a mock binary messenger send every field and map results and errors (an
 // unregistered host API is notSupportedOnDevice, as on Windows and Linux); NativeFileOut maps them
 // to the library's FileOutPort; DesktopFileOut (Windows, Linux) saves create-new copies, never
@@ -10,14 +10,14 @@
 
 import 'dart:io';
 
-import 'package:danaview_features/src/library/file_actions/file_out_ports.dart';
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_library_native/danaview_library_native.dart';
-import 'package:danaview_library_native/src/pigeon/library_api.g.dart';
+import 'package:dovo_features/src/library/file_actions/file_out_ports.dart';
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library_native/dovo_library_native.dart';
+import 'package:dovo_library_native/src/pigeon/library_api.g.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const _pre = 'dev.flutter.pigeon.danaview_library_native';
+const _pre = 'dev.flutter.pigeon.dovo_library_native';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -55,7 +55,7 @@ void main() {
       final item = sent!.items.single;
       expect([item.path, item.displayName, item.mimeType, item.uti], [file.path, 'Report.pdf', 'application/pdf', 'com.adobe.pdf']);
       expect(sent!.destination, SaveOutDestinationMsg.downloads);
-      expect(sent!.subdirectory, 'Danaview', reason: 'Download/Danaview');
+      expect(sent!.subdirectory, 'Dovo', reason: 'Download/Dovo');
       expect([sent!.anchor!.x, sent!.anchor!.y, sent!.anchor!.width, sent!.anchor!.height], [1, 2, 3, 4]);
       expect(r.savedCount, 1);
       expect(r.failedCount, 1);
@@ -148,7 +148,7 @@ void main() {
 
     setUp(() {
       dir = Directory.systemTemp.createTempSync('hom22_desktop_');
-      library = File('${dir.path}/DanaviewLibrary/files/fe_1/Report.pdf')
+      library = File('${dir.path}/DovoLibrary/files/fe_1/Report.pdf')
         ..createSync(recursive: true)
         ..writeAsStringSync('library bytes');
       library.setLastModifiedSync(DateTime.utc(2020, 1, 2));
@@ -169,7 +169,7 @@ void main() {
             return true;
           },
           platform: FileOutPlatform.linux,
-          tempRoot: '${dir.path}/danaview-out',
+          tempRoot: '${dir.path}/dovo-out',
         );
 
     OutFile out() => OutFile(path: library.path, displayName: 'Report.pdf');
@@ -202,7 +202,7 @@ void main() {
       final p = port(opened: opened);
       expect(await p.openIn(out()), isTrue);
       expect(opened.single, isNot(library.path));
-      expect(opened.single, startsWith('${dir.path}/danaview-out/'));
+      expect(opened.single, startsWith('${dir.path}/dovo-out/'));
       expect(File(opened.single).readAsStringSync(), 'library bytes');
       expectLibraryUnchanged();
       p.sweep(age: Duration.zero);

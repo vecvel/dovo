@@ -1,17 +1,17 @@
 // OWNER: HOM-21
 //
 // IncomingMediaBridge.interceptor (BUILD_PLAN HOM-21, ARCH v1.2 §5.6, P-7): without an interceptor
-// the bridge is unchanged; with one, a value it claims (a photo or document opened with Danaview)
+// the bridge is unchanged; with one, a value it claims (a photo or document opened with Dovo)
 // never reaches the player stream or getInitialMedia, while videos and links still do; a throwing
 // interceptor passes the value on.
 
-import 'package:danaview_platform/danaview_platform.dart';
+import 'package:dovo_platform/dovo_platform.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const channel = MethodChannel('danaview/media_intent');
+  const channel = MethodChannel('dovo/media_intent');
   final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
   tearDown(() {
@@ -22,7 +22,7 @@ void main() {
 
   Future<void> nativeOpens(String media) async {
     final call = const StandardMethodCodec().encodeMethodCall(MethodCall('onOpenMedia', media));
-    await messenger.handlePlatformMessage('danaview/media_intent', call, (_) {});
+    await messenger.handlePlatformMessage('dovo/media_intent', call, (_) {});
     await Future<void>.delayed(Duration.zero);
     await Future<void>.delayed(Duration.zero);
   }
@@ -49,10 +49,10 @@ void main() {
     await nativeOpens('/x/Report.pdf');
     await nativeOpens('/x/Movie.mp4');
     IncomingMediaBridge.emitMockMedia('/x/Scan.pdf');
-    IncomingMediaBridge.emitMockMedia('danaview://open?url=https://e.com/v.m3u8');
+    IncomingMediaBridge.emitMockMedia('dovo://open?url=https://e.com/v.m3u8');
     await Future<void>.delayed(Duration.zero);
-    expect(events, ['/x/Movie.mp4', 'danaview://open?url=https://e.com/v.m3u8']);
-    expect(seen, ['/x/Report.pdf', '/x/Movie.mp4', '/x/Scan.pdf', 'danaview://open?url=https://e.com/v.m3u8']);
+    expect(events, ['/x/Movie.mp4', 'dovo://open?url=https://e.com/v.m3u8']);
+    expect(seen, ['/x/Report.pdf', '/x/Movie.mp4', '/x/Scan.pdf', 'dovo://open?url=https://e.com/v.m3u8']);
 
     IncomingMediaBridge.mockInitialMedia = '/x/Lease.pdf';
     expect(await IncomingMediaBridge.getInitialMedia(), isNull, reason: 'a cold-start document is claimed');

@@ -1,0 +1,8 @@
+name: dovo_editor_core
+dependencies:
+  flutter:
+    sdk: flutter
+  meta: ^1.11.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

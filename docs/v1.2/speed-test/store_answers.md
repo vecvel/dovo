@@ -11,7 +11,7 @@ working default.
 | Who | Cloudflare | Measurement Lab (M-Lab) |
 | Hosts | `speed.cloudflare.com` (ARCH §9.1 N-6) | `locate.measurementlab.net`, then the returned `*.measurement-lab.org` NDT7 server (N-7) |
 | When | The user taps Start | Only when the default provider fails (429, 403, unreachable, stalled) **and** the user has accepted the one-time open-network prompt (V2-402). Declining never contacts M-Lab |
-| What it sends | Test bytes only; the connection itself reveals the IP address | Test bytes and the client name/version (`danaview`, `1.2.0`) M-Lab asks for; the connection reveals the IP address |
+| What it sends | Test bytes only; the connection itself reveals the IP address | Test bytes and the client name/version (`dovo`, `1.2.0`) M-Lab asks for; the connection reveals the IP address |
 | What happens to it | Cloudflare sees the connection details under its own policies | **M-Lab publishes every test result publicly for research, including the IP address** |
 | User control | Not starting a test | The answer is remembered and changeable in Settings › Privacy ("Open network speed tests") |
 
@@ -20,7 +20,7 @@ provider. The in-app speed-test UI names no provider (D-ST5); the privacy policy
 
 ## 2. Privacy policy text (`legal_texts.dart`)
 
-Section **When Danaview uses the internet** (`privacyPolicyText`):
+Section **When Dovo uses the internet** (`privacyPolicyText`):
 
 - **Speed test** names Cloudflare as the default and `speed.cloudflare.com`, and says Cloudflare sees
   the connection details such as the IP address.
@@ -29,7 +29,7 @@ Section **When Danaview uses the internet** (`privacyPolicyText`):
   busy and only if the user agrees, says M-Lab publishes results including the IP address publicly,
   and points to Settings › Privacy.
 
-Also edited: **What Danaview doesn't do** (the "no sharing" bullet names the M-Lab exception) and
+Also edited: **What Dovo doesn't do** (the "no sharing" bullet names the M-Lab exception) and
 **Your choices** (Settings › Privacy). Checked by `test/v12/legal/speed_test_text_test.dart`; the hosts
 come from the provider code (`CloudflareSpeedProvider.defaultBase`, `MLabLocateClient.defaultEndpoint`,
 `MLabLocateClient.isMLabServerUrl`), so a host change fails the test. The hosted policy page
@@ -76,7 +76,7 @@ cover the M-Lab fallback; legal confirms.
 - Optional explanation field text (append to the 1.1 text):
 
 ```text
-The speed test measures your connection against Cloudflare's speed test servers. If they are busy, and only if you agree when asked, it runs on Measurement Lab (M-Lab), an open research network that publishes test results, including your IP address. You can change this in Settings › Privacy. Danaview sends no personal data to either service.
+The speed test measures your connection against Cloudflare's speed test servers. If they are busy, and only if you agree when asked, it runs on Measurement Lab (M-Lab), an open research network that publishes test results, including your IP address. You can change this in Settings › Privacy. Dovo sends no personal data to either service.
 ```
 
 ## 5. App Review note (iOS, optional line)

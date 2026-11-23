@@ -1,8 +1,8 @@
 PODS:
-  - danaview_library_native (1.2.0):
+  - dovo_library_native (1.2.0):
     - Flutter
     - FlutterMacOS
-  - danaview_pdf (1.2.0):
+  - dovo_pdf (1.2.0):
     - Flutter
     - FlutterMacOS
   - desktop_drop (0.0.1):
@@ -18,8 +18,8 @@ PODS:
     - FlutterMacOS
 
 DEPENDENCIES:
-  - danaview_library_native (from `Flutter/ephemeral/.symlinks/plugins/danaview_library_native/darwin`)
-  - danaview_pdf (from `Flutter/ephemeral/.symlinks/plugins/danaview_pdf/darwin`)
+  - dovo_library_native (from `Flutter/ephemeral/.symlinks/plugins/dovo_library_native/darwin`)
+  - dovo_pdf (from `Flutter/ephemeral/.symlinks/plugins/dovo_pdf/darwin`)
   - desktop_drop (from `Flutter/ephemeral/.symlinks/plugins/desktop_drop/macos`)
   - FlutterMacOS (from `Flutter/ephemeral`)
   - media_kit_libs_macos_video (from `Flutter/ephemeral/.symlinks/plugins/media_kit_libs_macos_video/macos`)
@@ -28,10 +28,10 @@ DEPENDENCIES:
   - window_manager (from `Flutter/ephemeral/.symlinks/plugins/window_manager/macos`)
 
 EXTERNAL SOURCES:
-  danaview_library_native:
-    :path: Flutter/ephemeral/.symlinks/plugins/danaview_library_native/darwin
-  danaview_pdf:
-    :path: Flutter/ephemeral/.symlinks/plugins/danaview_pdf/darwin
+  dovo_library_native:
+    :path: Flutter/ephemeral/.symlinks/plugins/dovo_library_native/darwin
+  dovo_pdf:
+    :path: Flutter/ephemeral/.symlinks/plugins/dovo_pdf/darwin
   desktop_drop:
     :path: Flutter/ephemeral/.symlinks/plugins/desktop_drop/macos
   FlutterMacOS:
@@ -46,8 +46,8 @@ EXTERNAL SOURCES:
     :path: Flutter/ephemeral/.symlinks/plugins/window_manager/macos
 
 SPEC CHECKSUMS:
-  danaview_library_native: ab47237f6d839cebb4b6b30ce240bfadb5e4bc7d
-  danaview_pdf: 40047daab463fbb7ccea13d5307afeeb26a29e7c
+  dovo_library_native: ab47237f6d839cebb4b6b30ce240bfadb5e4bc7d
+  dovo_pdf: 40047daab463fbb7ccea13d5307afeeb26a29e7c
   desktop_drop: e0b672a7d84c0a6cbc378595e82cdb15f2970a43
   FlutterMacOS: c232990155153907050900a2e175c7773903ba4e
   media_kit_libs_macos_video: 85a23e549b5f480e72cae3e5634b5514bc692f65

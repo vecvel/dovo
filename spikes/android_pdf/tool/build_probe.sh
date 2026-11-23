@@ -3,7 +3,7 @@
 # Output: spikes/android_pdf/build/probe.dex
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
-: "${ANDROID_HOME:?source ~/danaview_env.sh first}"
+: "${ANDROID_HOME:?source ~/dovo_env.sh first}"
 PLATFORM="${HOM27_PLATFORM:-android-37.0}"
 BT="${HOM27_BUILD_TOOLS:-36.0.0}"
 OUT="$HERE/build"

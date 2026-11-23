@@ -4,16 +4,16 @@
 // videos-only, mixed and document selections; montage, batch edit, play and add to playlist
 // receive the items in selection order; "Play all" skips photos with a notice (V2-V4); clear,
 // Escape and back leave selection mode; drag-select, tap-to-toggle and select all in a group; the
-// bar inside the Home shell (DANAVIEW_FILES_HOME on); and ARCH §1.4: no overflow at 280–1280 px ×
+// bar inside the Home shell (DOVO_FILES_HOME on); and ARCH §1.4: no overflow at 280–1280 px ×
 // text scale 0.85–1.35, targets ≥ 44 px, semantics labels, computed contrast.
 
 // ignore_for_file: depend_on_referenced_packages
 
-import 'package:danaview_domain/danaview_domain.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/library/selection/selection_bar.dart';
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/library/selection/selection_bar.dart';
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -73,7 +73,7 @@ Widget _harness(
       HomeCallbacksScope(
         callbacks: callbacks,
         child: Scaffold(
-          backgroundColor: DanaviewColors.background,
+          backgroundColor: DovoColors.background,
           body: Stack(children: [
             Positioned.fill(child: _FakeTab(opened: opened ?? [])),
             Positioned(
@@ -109,7 +109,7 @@ Future<void> _select(WidgetTester tester, List<MediaItem> items) async {
 }
 
 List<String> _visibleActions(WidgetTester tester) => [
-      for (final e in find.byWidgetPredicate((w) => w is DanaviewButton && w.key is ValueKey<String>).evaluate())
+      for (final e in find.byWidgetPredicate((w) => w is DovoButton && w.key is ValueKey<String>).evaluate())
         ((e.widget.key! as ValueKey<String>).value).replaceFirst('selection-action-', ''),
     ];
 
@@ -130,7 +130,7 @@ SelectionActionGroup _files(SelectionActionContext c) => SelectionActionGroup(
     );
 
 /// Contrast of [fg] on [bg] composited over [under].
-double _contrastOver(Color fg, Color bg, Color under) => DanaviewColors.contrastRatio(fg, Color.alphaBlend(bg, under));
+double _contrastOver(Color fg, Color bg, Color under) => DovoColors.contrastRatio(fg, Color.alphaBlend(bg, under));
 
 void main() {
   late LibraryTestEnv env;
@@ -138,7 +138,7 @@ void main() {
   setUp(() async => env = await LibraryTestEnv.create());
 
   Future<void> finish(WidgetTester tester) async {
-    DanaviewToast.dismiss();
+    DovoToast.dismiss();
     await tester.pumpWidget(const SizedBox());
     await env.dispose();
   }
@@ -347,13 +347,13 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('inside the Home shell: the slot draws the bar over every tab (DANAVIEW_FILES_HOME on)', (tester) async {
+  testWidgets('inside the Home shell: the slot draws the bar over every tab (DOVO_FILES_HOME on)', (tester) async {
     useFilesHome(true);
     useSurface(tester, librarySurfaces[2]);
     final montage = <List<String>>[];
     await tester.pumpWidget(libraryTestApp(
       env,
-      DanaviewHomeScreen(
+      DovoHomeScreen(
         onOpenPlayer: () {},
         onOpenFolder: (_) {},
         onOpenPlaylist: (_) {},
@@ -407,11 +407,11 @@ void main() {
   });
 
   test('computed contrast of the bar text and buttons is at least 4.5:1', () {
-    const bar = DanaviewColors.surfaceElevated;
-    expect(DanaviewColors.contrastRatio(DanaviewColors.foregroundOn(bar), bar), greaterThanOrEqualTo(4.5));
-    expect(_contrastOver(DanaviewColors.primaryLight, DanaviewColors.primaryTonal, bar), greaterThanOrEqualTo(4.5));
-    final onCheck = DanaviewColors.foregroundOn(DanaviewColors.primary);
-    expect(DanaviewColors.contrastRatio(onCheck, DanaviewColors.primary), greaterThanOrEqualTo(4.5));
+    const bar = DovoColors.surfaceElevated;
+    expect(DovoColors.contrastRatio(DovoColors.foregroundOn(bar), bar), greaterThanOrEqualTo(4.5));
+    expect(_contrastOver(DovoColors.primaryLight, DovoColors.primaryTonal, bar), greaterThanOrEqualTo(4.5));
+    final onCheck = DovoColors.foregroundOn(DovoColors.primary);
+    expect(DovoColors.contrastRatio(onCheck, DovoColors.primary), greaterThanOrEqualTo(4.5));
   });
 
   test('count labels', () {

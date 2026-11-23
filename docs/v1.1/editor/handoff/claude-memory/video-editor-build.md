@@ -1,6 +1,6 @@
 ---
 name: video-editor-build
-description: "State and rules of the in-progress Danaview video editor build (docs, owner decisions, workflow approach, pending permissions)"
+description: "State and rules of the in-progress Dovo video editor build (docs, owner decisions, workflow approach, pending permissions)"
 metadata:
   node_type: memory
   type: project
@@ -12,7 +12,7 @@ The owner (2026-10-07) asked for a full CapCut-class video editor shipped in ONE
 
 - Source of truth: `docs/v1.1/editor/ARCHITECTURE.md` (decisions D-1..D-45) and `docs/editor/BUILD_PLAN.md` (166 tickets, milestones M0–M6, §8 feature coverage).
 - Defaults applied 2026-10-08 because the owner skipped the sign-off questions (revisable; D-43): iOS target 15.0, Android editor API 29+/GLES3/2 GB, no auto captions on armeabi-v7a, Android editor data excluded from backup, no MKV/WebM remux on iOS, iOS 15/16 checked by compile-time guards only (no lab devices).
-- 2026-10-08: the owner approved downloading whisper.cpp v1.9.4 from github.com/ggml-org/whisper.cpp (AI-01, vendored into packages/danaview_whisper). Speech models are still downloaded at runtime only, with in-app user consent.
+- 2026-10-08: the owner approved downloading whisper.cpp v1.9.4 from github.com/ggml-org/whisper.cpp (AI-01, vendored into packages/dovo_whisper). Speech models are still downloaded at runtime only, with in-app user consent.
 - Build rounds run as workflows with dependency-ordered ticket groups, resume-aware prompts, Opus for native/complex and Sonnet for mechanical tickets, one review + fix per round. Session limits interrupt often.
 
 A `resumeFromRunId` resume only reuses results up to the first unfinished agent() call, so finished groups that come after it run again. To continue a round, use a copy of the script with a PRELOADED map of finished group results taken from the journal, as in `workflows/scripts/editor-build-m0-m1-continue.js` (run wf_f061831b-584, started 2026-10-10).
@@ -28,6 +28,6 @@ A `resumeFromRunId` resume only reuses results up to the first unfinished agent(
 **How to apply:** continue from the latest workflow journal; never redo finished work; report progress plainly (owner checks "how much done" often).
 
 2026-10-10, 20:30:
-- Branch `editor-wip` is pushed to github.com/vecvel/danaview. It holds a snapshot of the uncommitted work; `main` is unchanged.
+- Branch `editor-wip` is pushed to github.com/vecvel/dovo. It holds a snapshot of the uncommitted work; `main` is unchanged.
 - Both lanes now run as one: `workflows/scripts/editor-build-continue-2.js`, run wf_d3beb658-533. Its PRELOADED map is merged from the journals of wf_615dbb40-de2, wf_f061831b-584 and wf_566f2fcd-2f2.
 - 20:40: replaced by `workflows/scripts/editor-build-m1-m2.js` (run wf_09f7e5c6-463), covering ALL remaining M1 + M2 tickets. Its PRELOADED map is merged from journals of runs wf_615dbb40-de2, wf_f061831b-584, wf_566f2fcd-2f2 and wf_d3beb658-533. M3 is next.

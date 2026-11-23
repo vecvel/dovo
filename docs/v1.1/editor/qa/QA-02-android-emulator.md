@@ -11,8 +11,8 @@ steps for the owner (hardware keyboard, mouse, drag from Files and Photos).
 (route b), on Pixel_Tablet_API_35. 23 of 24 rows pass; one row fails in the app: M2 row 2, Esc does
 not close the clip context menu opened by a right-click (FIX-QA02-M2-2, Dart side, Mac).** Code:
 `editor-android` **1bb7a65e** (a docs-only merge of `origin/editor-wip` into 14be3422; no file
-outside `docs/` differs from the certified **0fa78966**), debug APK with `DANAVIEW_EDITOR=true
-DANAVIEW_AUTO_CAPTIONS=true`, on mains power, the tablet alone on `emulator-5558`. Every input was
+outside `docs/` differs from the certified **0fa78966**), debug APK with `DOVO_EDITOR=true
+DOVO_AUTO_CAPTIONS=true`, on mains power, the tablet alone on `emulator-5558`. Every input was
 a real system-level event (`InputManager.injectInputEvent` from a harness outside the app, see
 "Manual checklist" below); split screen was opened through the system UI. M1 13/13, M2 5/6, M3
 pass, M4 pass. QA-02 stays certified as below; the only open item is FIX-QA02-M2-2. Details, the
@@ -35,7 +35,7 @@ because the QA-05 Android half is still not green.** QA-02's own item for this r
 **s18 on Pixel_API_29_2GB (tier MINIMAL) passes on d2600495** (139 s, fresh install, audio, 0
 emulator restarts; "Re-run on d2600495 (D11)" below). On the QA-05 side, D11 is fixed: the
 selftest and the death chain (7/7) pass, and seeded run a passes with 0 failures. But seeded run b
-crashed the app with a native SIGSEGV in our audio decoder's callback thread (`danaview-pcm`) while
+crashed the app with a native SIGSEGV in our audio decoder's callback thread (`dovo-pcm`) while
 a reverse job closed its `PcmStream` (QA-05 **D12**, Android lane; `QA-05-soak.md` §A000). A fix
 agent (Android lane) is working on D12. Both seeded soaks then run again on the fix code. The
 lead's rule is not to certify QA-02 or the QA-05 Android half this round. Open: D12, its soak
@@ -155,31 +155,31 @@ Emulator realities are reported, not failed.
 
 ## How to run
 
-Use Git Bash. Start each window with `source ~/danaview_env.sh` and `cd` to the repo root.
+Use Git Bash. Start each window with `source ~/dovo_env.sh` and `cd` to the repo root.
 
 ```bash
 scripts/ci/editor/e2e_android.sh                          # Pixel_9_Pro_XL_API_35, every batch
 scripts/ci/editor/e2e_android.sh Pixel_API_34             # another AVD, booted when not running
 scripts/ci/editor/e2e_android.sh emulator-5554            # an already running emulator
-DANAVIEW_E2E_ONLY="s01 s07 x_android_export_background" scripts/ci/editor/e2e_android.sh
-DANAVIEW_E2E_DRY_RUN=1 scripts/ci/editor/e2e_android.sh   # print batches and commands only
+DOVO_E2E_ONLY="s01 s07 x_android_export_background" scripts/ci/editor/e2e_android.sh
+DOVO_E2E_DRY_RUN=1 scripts/ci/editor/e2e_android.sh   # print batches and commands only
 ```
 
 The certifying API 35 command:
 
 ```bash
-DANAVIEW_E2E_FRESH=1 DANAVIEW_E2E_AUDIO=1 DANAVIEW_E2E_MODELS=<models dir> scripts/ci/editor/e2e_android.sh
+DOVO_E2E_FRESH=1 DOVO_E2E_AUDIO=1 DOVO_E2E_MODELS=<models dir> scripts/ci/editor/e2e_android.sh
 ```
 
 Useful settings (the full list is in the script header):
 
 | Setting | Effect |
 |---|---|
-| `DANAVIEW_E2E_MODELS=<models dir>` | stages the speech models for s08; without it, s08 is PENDING |
-| `DANAVIEW_E2E_AUDIO=1` | boots with audio and turns the host mic on (`adb emu avd hostmicon`), for s13 |
-| `DANAVIEW_E2E_FRESH=1` | uninstalls the app first; also turns on `DANAVIEW_E2E_RESET` |
-| `DANAVIEW_E2E_RESET=1` | clears app data (`pm clear`) and restages before every batch except the first |
-| `DANAVIEW_E2E_BATCH_TIMEOUT` / `DANAVIEW_E2E_PHASE_TIMEOUT` | per batch (2400 s) / per flutter run (1200 s) |
+| `DOVO_E2E_MODELS=<models dir>` | stages the speech models for s08; without it, s08 is PENDING |
+| `DOVO_E2E_AUDIO=1` | boots with audio and turns the host mic on (`adb emu avd hostmicon`), for s13 |
+| `DOVO_E2E_FRESH=1` | uninstalls the app first; also turns on `DOVO_E2E_RESET` |
+| `DOVO_E2E_RESET=1` | clears app data (`pm clear`) and restages before every batch except the first |
+| `DOVO_E2E_BATCH_TIMEOUT` / `DOVO_E2E_PHASE_TIMEOUT` | per batch (2400 s) / per flutter run (1200 s) |
 
 The script boots the AVD headless, stages the fixtures (and the models), and runs each scenario
 file as its own batch, so one crash cannot sink the rest. The Android extra runs as four phase
@@ -205,8 +205,8 @@ The owner approved running a second emulator in parallel, under these rules:
   it. The second emulator builds only from a plain copy of the tracked files (a sibling folder, `dv2`), which
   is refreshed from the main checkout before each round. Its evidence is copied back to
   `build/e2e/android/` in the main checkout.
-- **Separate serials and locks.** `emulator-5554` (lock `build/danaview_locks/emulator`) and
-  `emulator-5556`, booted with `-port 5556` (lock `build/danaview_locks/emulator2`). Every `adb`
+- **Separate serials and locks.** `emulator-5554` (lock `build/dovo_locks/emulator`) and
+  `emulator-5556`, booted with `-port 5556` (lock `build/dovo_locks/emulator2`). Every `adb`
   command carries `-s <serial>`. `e2e_android.sh` never runs `adb kill-server` (since
   2026-10-21), so a restart of one emulator cannot cut off the other.
 - **Stray host loops (Windows).** `e2e_host.sh serve` loops can outlive their phase and then handle
@@ -228,7 +228,7 @@ antivirus exclusions for the repo, `~/.gradle`, the SDK and the JBR.
 ## Environment
 
 Collected 2026-10-16 with read-only commands on the Windows laptop (Git Bash after
-`source ~/danaview_env.sh`, plus PowerShell `Get-CimInstance`).
+`source ~/dovo_env.sh`, plus PowerShell `Get-CimInstance`).
 
 **Host**
 
@@ -241,7 +241,7 @@ Collected 2026-10-16 with read-only commands on the Windows laptop (Git Bash aft
 | GPU | Intel Arc Graphics (driver 32.0.101.8508) |
 | Hypervisor | WHPX 10.0.26300, "installed and usable" (`emulator -accel-check`) |
 | Antivirus | Seqrite Endpoint Security (active); Microsoft Defender passive |
-| Microphone | Built-in Microphone Array (Intel Smart Sound Technology for Digital Microphones). The AVDs have `hw.audioInput=yes`. `DANAVIEW_E2E_AUDIO=1` turns the host mic on for s13. |
+| Microphone | Built-in Microphone Array (Intel Smart Sound Technology for Digital Microphones). The AVDs have `hw.audioInput=yes`. `DOVO_E2E_AUDIO=1` turns the host mic on for s13. |
 
 **Toolchain**
 
@@ -264,11 +264,11 @@ downloads nothing. The SHA-256 values were checked on 2026-10-16, and both match
 | `ggml-tiny-q5_1.bin` | 32 152 673 | `818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7` |
 | `ggml-silero-v6.2.0.bin` | 885 098 | `2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987` |
 
-**Test media.** The ENG-05 fixtures from `packages/danaview_editor_engine/test_fixtures/media/`.
-`e2e_host.sh stage` pushes them to `Android/data/com.vecvel.danaview/files/e2e_fixtures/`.
+**Test media.** The ENG-05 fixtures from `packages/dovo_editor_engine/test_fixtures/media/`.
+`e2e_host.sh stage` pushes them to `Android/data/com.vecvel.dovo/files/e2e_fixtures/`.
 
 **Builds.** Debug builds, the build `flutter test` makes for integration tests. They use the
-editor dart-defines `DANAVIEW_EDITOR=true` and `DANAVIEW_AUTO_CAPTIONS=true`, plus the suite's
+editor dart-defines `DOVO_EDITOR=true` and `DOVO_AUTO_CAPTIONS=true`, plus the suite's
 test-only `DV_E2E_*` defines. BUILD_PLAN says the suite runs "with the release dart-defines". The
 editor defines are the release ones. The build mode is debug, because `flutter test` builds that
 way.
@@ -304,7 +304,7 @@ opens the shared folders itself).
 
 | Where | Code as run |
 |---|---|
-| API 35 phone, main checkout `C:/dev/danaview`, `emulator-5554`, 12:55–12:57 | 8725e25c, clean checkout |
+| API 35 phone, main checkout `C:/dev/dovo`, `emulator-5554`, 12:55–12:57 | 8725e25c, clean checkout |
 | API 29 2 GB and API 29, copy `C:/dev/dv2`, `emulator-5556`, 12:55–13:09 | 8725e25c. `dv2` was refreshed from the main checkout's tracked files (tar copy; `build/media_kit_libs_android_video` kept), and no stale files were found in `lib`, `integration_test`, `packages` or `scripts`. `C:/dev/dv2/CODE_VERSION.txt` and each device folder's `CODE_VERSION.txt` say 8725e25c. |
 
 **Previous round: G = 034a0d3** (`editor-android`, 2026-10-22). This is code F with `origin/editor-wip`
@@ -323,7 +323,7 @@ restart) and docs. No Android-lane code changed between E and F.
 
 | Where | Code as run |
 |---|---|
-| API 35 phone, main checkout `C:/dev/danaview`, `emulator-5554`, 2026-10-22 00:42–01:03 | d680bd3, clean checkout |
+| API 35 phone, main checkout `C:/dev/dovo`, `emulator-5554`, 2026-10-22 00:42–01:03 | d680bd3, clean checkout |
 | API 29 2 GB, API 29 and API 34, copy `C:/dev/dv2`, `emulator-5556`, 2026-10-22 00:45–01:39 | d680bd3. `dv2` was refreshed from the main checkout's tracked files at 00:40:52, and `cmp` found every tracked file byte-identical to d680bd3. Its only extra file is an untracked whisper.cpp `bindings/javascript/package.json`, which the build does not use. Each device folder has a `CODE_VERSION.txt`. |
 
 The laptop was on mains power for the whole round, and no emulator restarted.
@@ -336,7 +336,7 @@ contains every earlier Android-lane fix (M-11, M-12, M-16..M-20, and the capture
 
 | Where | Code as run |
 |---|---|
-| API 35 phone, main checkout `C:/dev/danaview`, `emulator-5554`, 18:31–22:15 | 88469c0, plus one uncommitted runner change: `e2e_android.sh` never restarts the adb server (later committed unchanged by the backup loop as 8e6a403). That change touches neither the app nor the tests. |
+| API 35 phone, main checkout `C:/dev/dovo`, `emulator-5554`, 18:31–22:15 | 88469c0, plus one uncommitted runner change: `e2e_android.sh` never restarts the adb server (later committed unchanged by the backup loop as 8e6a403). That change touches neither the app nor the tests. |
 | API 34, API 29, API 29 2 GB and API 28, copy `C:/dev/dv2`, `emulator-5556`, 18:52–22:33 | 88469c0 app and tests, plus the same runner-only change as the API 35 run (`e2e_android.sh` no longer runs `adb kill-server`; later committed as 8e6a403). `dv2` (a plain copy, not a git repository) was refreshed from the main checkout's tracked files at 18:29:42. |
 | Tablet, copy `C:/dev/dv2`, `emulator-5556`, 22:37–22:40 | 88469c0 app and tests. `dv2` matched HEAD 70a855a, which differs from 88469c0 only in this report and in the runner change above. |
 
@@ -366,8 +366,8 @@ chain and both seeded soaks, plus s18 once on the 2 GB AVD; if green, certify.
 | QA-05 selftest, death chain, seeded soaks a and b | Pixel_9_Pro_XL_API_35, `emulator-5554`, alone | **pass**: selftest 30 ok, death 7/7, soaks 0 failures each (334 and 262 ops), −3.0 % and +1.1 % memory, one pid each, no ANR/fatal/OOM (`QA-05-soak.md` §A0000) |
 | s18 | Pixel_API_29_2GB (MINIMAL), `emulator-5556`, alone | **pass** (208 s), 0 failed, 0 emulator restarts |
 
-The s18 command was `DANAVIEW_E2E_ONLY="s18" DANAVIEW_E2E_FRESH=1 DANAVIEW_E2E_AUDIO=1
-DANAVIEW_E2E_MODELS=C:/dev/models scripts/ci/editor/e2e_android.sh emulator-5556`, run from
+The s18 command was `DOVO_E2E_ONLY="s18" DOVO_E2E_FRESH=1 DOVO_E2E_AUDIO=1
+DOVO_E2E_MODELS=C:/dev/models scripts/ci/editor/e2e_android.sh emulator-5556`, run from
 `C:/dev/dv2` (`CODE_VERSION.txt`: 0fa78966; refreshed 19:06 from the main checkout's tracked files,
 `cmp` found `lib`, `integration_test`, `scripts` and the engine's Android sources byte-identical, no
 stale files). The AVD was booted by hand with `-port 5556 -feature GLESDynamicVersion
@@ -387,8 +387,8 @@ QA-02 paths, so no full re-run is needed: only s18 once on the 2 GB AVD as a smo
 |---|---|---|
 | s18 | Pixel_API_29_2GB (MINIMAL), `emulator-5558`, alone | **pass** (139 s), 0 failed, 0 emulator restarts |
 
-The command was `DANAVIEW_E2E_ONLY="s18" DANAVIEW_E2E_FRESH=1 DANAVIEW_E2E_AUDIO=1
-DANAVIEW_E2E_MODELS=C:/dev/models scripts/ci/editor/e2e_android.sh emulator-5558`, run from `C:/dev/dv2`
+The command was `DOVO_E2E_ONLY="s18" DOVO_E2E_FRESH=1 DOVO_E2E_AUDIO=1
+DOVO_E2E_MODELS=C:/dev/models scripts/ci/editor/e2e_android.sh emulator-5558`, run from `C:/dev/dv2`
 (`CODE_VERSION.txt`: d2600495, refreshed 15:12). The AVD was booted by hand with `-port 5558
 -feature GLESDynamicVersion -no-snapshot-save` and audio, 17:03–17:06 IST, on mains power. Zygote
 heap 512m (not the boot race). Capabilities line: `tier=MINIMAL api=29 ram=2089222144
@@ -405,7 +405,7 @@ failures), but a new native crash, D12, ended run b. So QA-02 is not certified t
 
 The Mac lead's rule (addde25, a5c4c4de; owner-approved): s01–s04 and s18 in one batch on
 Pixel_API_29_2GB, and s18 on API 29 and API 35, then the QA-05 Android half; certify if all green.
-Every run used `DANAVIEW_E2E_FRESH=1 DANAVIEW_E2E_AUDIO=1 DANAVIEW_E2E_MODELS=C:/dev/models` and
+Every run used `DOVO_E2E_FRESH=1 DOVO_E2E_AUDIO=1 DOVO_E2E_MODELS=C:/dev/models` and
 `scripts/ci/editor/e2e_android.sh <serial>`. Each emulator was booted by hand with its own `-port`
 (the API 29 AVDs with `-feature GLESDynamicVersion`) and its serial passed to the runner. Zygote
 heap after boot: 512m (2 GB AVD), 576m (API 29, equal to `ro.kernel.qemu.dalvik.vm.heapsize`) and
@@ -437,7 +437,7 @@ and `emulator-5554/` (`summary.txt`, `runner.log`, `logs/batch-s18.log`,
 The lead asked for these re-runs after the Mac fixes landed: s01–s04 and s18 in one batch on the
 2 GB AVD, plus s02 on API 29. Both ran on `emulator-5556` from `dv2`, booted with `-port 5556 -feature
 GLESDynamicVersion`, with audio on and
-`DANAVIEW_E2E_FRESH=1 DANAVIEW_E2E_AUDIO=1 DANAVIEW_E2E_MODELS=C:/dev/models`. No emulator restarted.
+`DOVO_E2E_FRESH=1 DOVO_E2E_AUDIO=1 DOVO_E2E_MODELS=C:/dev/models`. No emulator restarted.
 
 | Item | Device | Batch 1 | Alone (fresh install) | Batch 2 (same command) |
 |---|---|---|---|---|
@@ -464,7 +464,7 @@ Cause (proven 2026-10-22 on emulator-5556, files in `s18_close_stall/`): QA-00's
 (`integration_test/editor/support/e2e_app.dart`, around line 241) does `await tester.pump()` between
 pointer down and pointer up. On a device that pump waits for a real frame. A slow frame (a GC, a
 loaded 2 GB emulator) holds the pointer past the long-press timeout (500 ms). The Close editor
-button (`DanaviewIconButton`, which has a Tooltip) then gives the gesture to the Tooltip as a long
+button (`DovoIconButton`, which has a Tooltip) then gives the gesture to the Tooltip as a long
 press, and its `onPressed` never runs. Proof: with a forced 700 ms slow frame 50 ms into the second
 Close press, s18 fails with the current `tap` (`slowframe_unfixed_results.txt`, 11:38) and passes
 with the pump removed (`slowframe_fixed_results.txt`, 11:40); the patched file is
@@ -483,8 +483,8 @@ Evidence: `emulator-5556_Pixel_API_29_2GB/034a0d3/` (`batch_s01-s04_s18/`, `s18_
 ### Re-run of 2026-10-22 on code F (d680bd3), mains power
 
 The owner asked for these re-runs after FIX M-22 landed. Every device started from a fresh install
-with `DANAVIEW_E2E_FRESH=1 DANAVIEW_E2E_AUDIO=1 DANAVIEW_E2E_MODELS=C:/dev/models`. `emulator-5554`
-ran from the main checkout with `DANAVIEW_E2E_ONLY="s07 s18"`. `emulator-5556` ran from `dv2`, one
+with `DOVO_E2E_FRESH=1 DOVO_E2E_AUDIO=1 DOVO_E2E_MODELS=C:/dev/models`. `emulator-5554`
+ran from the main checkout with `DOVO_E2E_ONLY="s07 s18"`. `emulator-5556` ran from `dv2`, one
 AVD at a time, booted with `-port 5556` (and `-feature GLESDynamicVersion` on API 29). No emulator
 restarted, and the host stayed on mains power.
 
@@ -537,9 +537,9 @@ This is the clean pass of 2026-10-21. **Every result in this section ran on code
 evidence now lives under `_before_d680bd3/` (see "Evidence"). Every device
 started from a fresh install. Each run used the §4.3 command. `emulator-5554` ran from the main
 checkout, and `emulator-5556` ran from `dv2`. The gate AVDs and the tablet add their serial, and
-the tablet run adds `DANAVIEW_E2E_ONLY=s12`:
+the tablet run adds `DOVO_E2E_ONLY=s12`:
 
-`DANAVIEW_E2E_FRESH=1 DANAVIEW_E2E_AUDIO=1 DANAVIEW_E2E_MODELS=C:/dev/models scripts/ci/editor/e2e_android.sh [serial]`
+`DOVO_E2E_FRESH=1 DOVO_E2E_AUDIO=1 DOVO_E2E_MODELS=C:/dev/models scripts/ci/editor/e2e_android.sh [serial]`
 
 The two serials ran at the same time, from separate checkouts: `emulator-5554` ran from 18:31 to
 22:15, and `emulator-5556` ran one AVD at a time from 18:52 to 22:40. No emulator restarted in any
@@ -759,7 +759,7 @@ API 34 detached export, the tiers) are in "Re-run of 2026-10-22" and match the c
 
 | What | Value | Where |
 |---|---|---|
-| Encoders | every export: video `c2.android.avc.encoder` (`hardware=false`), audio `c2.android.aac.encoder` | `DanaviewEngine: export … done, encoder …` in `full/logs/batch-*.logcat.txt` |
+| Encoders | every export: video `c2.android.avc.encoder` (`hardware=false`), audio `c2.android.aac.encoder` | `DovoEngine: export … done, encoder …` in `full/logs/batch-*.logcat.txt` |
 | s07 exports | batch: the first export was 4,305,971 B and the second stalled at 93 % (host hibernated). Alone: 4,305,971 B and 4,259,887 B, 8.0 s each. HEVC/MOV are not offered (`hevcEncode false`) | `full/s07_batch_note.txt`, `solo/s07/logs/s07_export_verified_test.log` |
 | s07 burned captions | t1a 313 and t1b 293 changed samples (the bar is now > 180 at 720 px, M-2) | same |
 | s08 captions | 3 cues from whisper-tiny ("Welcome to the video editor test, \| the quick brown fox jumps over the …"); batch 449 s | `full/logs/s08_auto_captions_test.log` |
@@ -772,12 +772,12 @@ API 34 detached export, the tiers) are in "Re-run of 2026-10-22" and match the c
 | Extra exports (API 35) | 7,789,785 B, `detached=true` (fgs and swipe) | `full/logs/batch-x_android_export_background-{fgs,swipe}.logcat.txt` |
 | Extra exports (API 34) | 7,785,197 B, `detached=true`, `completed while detached; savedToGallery=true notified=true` (swipe in the batch, fgs alone) | `emulator-5556_Pixel_API_34/logs/` |
 | FGS on API 35 | `isForeground=true types=0x00002000` (mediaProcessing) | `DV_E2E_FGS` lines, `full/logs/batch-x_android_export_background-*.log` |
-| FGS on API 34 | `isForeground=true types=00000001` (dataSync), channel `danaview_editor_export`, category progress, 1 action | `emulator-5556_Pixel_API_34/runner_full_88469c0.log` |
+| FGS on API 34 | `isForeground=true types=00000001` (dataSync), channel `dovo_editor_export`, category progress, 1 action | `emulator-5556_Pixel_API_34/runner_full_88469c0.log` |
 | Batch times | API 35 in the "Results matrix"; emulator restarts 0 on every device | each `summary.txt` |
 
 `DV_E2E_*` values of this pass:
 
-- **Build defines:** `DANAVIEW_EDITOR=true`, `DANAVIEW_AUTO_CAPTIONS=true`, `DV_E2E_HOST=true`, and
+- **Build defines:** `DOVO_EDITOR=true`, `DOVO_AUTO_CAPTIONS=true`, `DV_E2E_HOST=true`, and
   `DV_E2E_PHASE=<phase>` (for the extra and s09).
 - **Runner:** `DV_E2E_PHASE_TIMEOUT=1200`.
 
@@ -950,7 +950,7 @@ exactly once:
   - the activity is paused or stopped (a LifecycleOwner activity reports its own state; any other
     activity is tracked by a process-wide `ActivityLifecycleCallbacks`);
   - one of our requests is already pending;
-  - the permission is permanently denied. A flag in AND-14's own prefs (`danaview_editor_permissions`)
+  - the permission is permanently denied. A flag in AND-14's own prefs (`dovo_editor_permissions`)
     is set when a denial turns `shouldShowRequestPermissionRationale` from true to false, and is
     cleared when the permission is granted or the rationale returns. A first dialog dismissed
     without an answer does not set it.
@@ -1089,8 +1089,8 @@ confirmed on 034a0d3; kept for the record; the M-9 symptom again, intermittent).
   - alone: "Handoff: creating a project, at 5333333 us", then "at 5333333 us -> frame 160
     (5333334 us)".
   So the Edit request itself carried position 0. The Android engine is not involved in that value.
-- **Likely cause (not proven):** `DanaviewPlayerScreen._editVideo`
-  (`packages/danaview_features/lib/src/player/danaview_player_screen.dart`, around line 211) builds
+- **Likely cause (not proven):** `DovoPlayerScreen._editVideo`
+  (`packages/dovo_features/lib/src/player/dovo_player_screen.dart`, around line 211) builds
   `PlayerEditRequest.position` from a snapshot of the player state, and that position can briefly
   read 0 between the seek landing and the Edit tap (for example a late player position event
   after pause or seek, or a state reset).
@@ -1157,11 +1157,11 @@ rows were driven with real input events, not widget-level taps.
 
 - **Code:** `editor-android` **1bb7a65e** = 14be3422 + a docs-only merge of `origin/editor-wip`
   (36fb0931); no file outside `docs/` differs from the certified **0fa78966**. Debug APK
-  (`flutter build apk --debug --dart-define=DANAVIEW_EDITOR=true
-  --dart-define=DANAVIEW_AUTO_CAPTIONS=true`, the setup step 6 defines), `adb install -r`.
+  (`flutter build apk --debug --dart-define=DOVO_EDITOR=true
+  --dart-define=DOVO_AUTO_CAPTIONS=true`, the setup step 6 defines), `adb install -r`.
 - **Device:** Pixel_Tablet_API_35 (Google APIs image, `hw.keyboard=yes`, 2560×1600, 320 dpi),
   `-port 5558 -gpu host -no-snapshot-load -no-snapshot-save -no-window -no-audio` (lock
-  `build/danaview_locks/emulator3`), landscape. The only other emulator was another agent's
+  `build/dovo_locks/emulator3`), landscape. The only other emulator was another agent's
   `emulator-5554`. Mains power. The tablet did not die at media_kit video start this time (one
   cold boot, no retry needed).
 - **Setup:** steps 1, 5, 6 and 7 as written (media pushed and indexed; project "Manual QA-02"
@@ -1180,7 +1180,7 @@ rows were driven with real input events, not widget-level taps.
   - touch: `SOURCE_TOUCHSCREEN` taps and long-press drags (hold 1.3 s, move 1.5 s, hover 2.5 s,
     lift) for the cross-app drags.
   Split screen was opened through the system UI (`KEYCODE_APP_SWITCH` → Overview → **Split** →
-  Danaview card), located with `uiautomator dump`. Screenshots: `adb exec-out screencap`.
+  Dovo card), located with `uiautomator dump`. Screenshots: `adb exec-out screencap`.
 - **Harness incident (not an app or emulator failure):** the first M2 run sent a second
   `ACTION_HOVER_ENTER` while already hovering; API 35's InputDispatcher aborted system_server
   ("Expected ACTION_HOVER_MOVE"), the system restarted and the app was killed
@@ -1205,7 +1205,7 @@ Shift+Delete), but Esc leaves it open: three injected Esc presses and one `adb s
 keyboard keyevent ESCAPE` changed nothing, while the same Esc closed the Format panel, the text
 editor and the Keyboard shortcuts sheet in M1. **Fixed (031d985); re-checked on the tablet
 2026-10-23 on 3ddfefed: pass** (see the re-check below). A mouse click outside closes it. Likely cause (not
-verified): `DanaviewMenuAnchor` requests focus for its scope in a post-frame callback, and the
+verified): `DovoMenuAnchor` requests focus for its scope in a post-frame callback, and the
 timeline's menu is opened from `TimelineView.showContextMenu` in another post-frame callback, so
 the menu scope may never get focus, or the editor-wide `escape` action (`worksInTextFields`)
 takes the key first. Evidence: `m2_mouse_context_menu.png` (the menu, and the screen after Esc
@@ -1232,7 +1232,7 @@ The Mac asked (948aee76) for a re-check of M2 row 2 and the tablet cold start af
 
 - **Code:** `editor-android` **3ddfefed** = ee52fcfb + merge of `origin/editor-wip` (948aee76,
   plus the v11-ui-polish merge 27eeff48/8dc7b13c that came with it). Debug APK with the same
-  defines (`DANAVIEW_EDITOR=true DANAVIEW_AUTO_CAPTIONS=true`), `adb install -r`.
+  defines (`DOVO_EDITOR=true DOVO_AUTO_CAPTIONS=true`), `adb install -r`.
 - **Device / harness:** as above: Pixel_Tablet_API_35, `-port 5558 -gpu host -no-snapshot-load
   -no-snapshot-save -no-window -no-audio`, lock `emulator3`, mains power, `spikes/qa02_manual`
   `Inject` (hardware KeyEvents, `SOURCE_MOUSE` events, touch taps). Project "Manual QA-02".
@@ -1240,7 +1240,7 @@ The Mac asked (948aee76) for a re-check of M2 row 2 and the tablet cold start af
 | # | Check | Result |
 |---|---|---|
 | 1 | M2 row 2: right-click a clip → menu; Esc → menu closes; second Esc → selection cleared | **pass**. Right-click (BUTTON_SECONDARY) on the last `still_4k.jpg` clip opened the clip menu at the pointer and selected the clip (Image panel, transform box) (`m2_mouse_context_menu_esc.png`). The first Esc closed only the menu: the clip stayed selected (`_esc_1.png`). The second Esc cleared the selection (Media panel back, no transform box) (`_esc_2.png`). The project stayed "Saved" (nothing edited) |
-| 2 | Cold start: kill the app, launch from the launcher; rotate | **pass**. `am force-stop`, Home, injected touch tap on the launcher's Danaview icon: Home fills the 2560×1600 landscape screen, no letterbox, no "Double-tap to move this app" hint (`tablet_cold_start.png`); `dumpsys activity`: `requestedOrientation=SCREEN_ORIENTATION_UNSPECIFIED`, `areBoundsLetterboxed=false`. Rotated to portrait (`user_rotation 1`, auto-rotate off): the display went to ROTATION_90 and Home followed full-screen 1600×2560 (`tablet_cold_start_rotated.png`); back to ROTATION_0, landscape again (`tablet_cold_start_back.png`). Projects and the editor also opened full-screen landscape. A second cold start (later) behaved the same. Auto-rotate was restored afterwards |
+| 2 | Cold start: kill the app, launch from the launcher; rotate | **pass**. `am force-stop`, Home, injected touch tap on the launcher's Dovo icon: Home fills the 2560×1600 landscape screen, no letterbox, no "Double-tap to move this app" hint (`tablet_cold_start.png`); `dumpsys activity`: `requestedOrientation=SCREEN_ORIENTATION_UNSPECIFIED`, `areBoundsLetterboxed=false`. Rotated to portrait (`user_rotation 1`, auto-rotate off): the display went to ROTATION_90 and Home followed full-screen 1600×2560 (`tablet_cold_start_rotated.png`); back to ROTATION_0, landscape again (`tablet_cold_start_back.png`). Projects and the editor also opened full-screen landscape. A second cold start (later) behaved the same. Auto-rotate was restored afterwards |
 | 3a | Hover a toolbar button ~1 s | **pass**. Mouse HOVER_MOVE onto Undo, still for 1.3 s: tooltip "Undo (Ctrl+Z)" under it (`m2_hover_tooltip_undo.png`) |
 | 3b | Hover a clip, split with S, move | **pass**. Pill "still_4k.jpg · 0:03" over the hovered clip (`m2_hover_pill_before_split.png`); S split it at the playhead (0:52:09) and the pill went away (`m2_hover_pill_after_split.png`); the next small mouse move showed a fresh pill "still_4k.jpg · 0:02" for the right half (`m2_hover_pill_after_move.png`). The split was undone with Ctrl+Z |
 
@@ -1249,7 +1249,7 @@ letterbox) and 2 (stale pill) are fixed too.**
 
 Harness note (not counted): in the first editor session after the cold start, injected keys
 (Ctrl+/, Esc, Space) did nothing until the editor got one touch tap; mouse clicks alone did not
-help, though `dumpsys input` showed the Danaview window focused and the keys in the dispatcher's
+help, though `dumpsys input` showed the Dovo window focused and the keys in the dispatcher's
 queue. That first try is why row 1 was taken twice (the first attempt's menu stayed open for the
 same reason, as Space and Ctrl+/ also did nothing then). It followed the launcher's "Slow-swipe up
 to show the Taskbar" tutorial bubble, dismissed by a tap. A second cold start did not reproduce it:
@@ -1266,7 +1266,7 @@ cold start, the QA-02 gate) and RE-CHECK B (the owner's UI polish, below).
 
 - **Code:** `editor-android` **e07e388c** = 6af2f66a + merge of `origin/editor-wip` at 63e95cfb
   (adds 1278d1f7 rail tooltips / full names / search width, c781a857 no hover or press effects,
-  eb15b238). Debug APK rebuilt on that code (`DANAVIEW_EDITOR=true DANAVIEW_AUTO_CAPTIONS=true`),
+  eb15b238). Debug APK rebuilt on that code (`DOVO_EDITOR=true DOVO_AUTO_CAPTIONS=true`),
   `adb install -r`.
 - **Device / harness:** Pixel_Tablet_API_35, `-port 5558 -gpu host -no-snapshot-load
   -no-snapshot-save -no-window -no-audio`, lock `emulator3`, mains power, 10 GB free RAM,
@@ -1297,7 +1297,7 @@ search field shows) and 5 unsaved sessions (an edit, then `am force-stop`).
 | B5 | "Transitions" in full; rail tile tooltip on hover | **pass**. The rail reads "Transitions" with no ellipsis (landscape rail and portrait grid) (`b5_rail_scrolled_landscape.png`); a mouse hover on the Filters tile showed the "Filters" tooltip after about 1 s, with no hover highlight on the tile (`b5_rail_tooltip_landscape.png`) |
 | B6 | Filters > Looks ring and strip | **pass**. The Teal & Orange ring is drawn outside the tile with smooth, uncut corners; the scrolled strip is clipped at the panel edges, never drawn over the rail or the video, landscape and portrait (`b6_looks_ring_*.png`, `b6_looks_strip_scrolled_*.png`) |
 | B7 | No hover or press effects | **pass**. Pixel diff of a ±70 px box around each control, idle vs mouse hover: Export, Gallery, the Video chip, the Text rail tile, Zoom in, Undo; idle vs a 2.5 s touch hold: Zoom in, the Video chip, the Audio rail tile. The only changed pixels were the tooltips; no fill, tint or scale change on any control (`b7_idle.png`, `b7_hover_*.png`, `b7_press_*.png`). Selected states (lit rail tool, "All" chip, segmented controls) still show; the HD button kept a keyboard-focus fill after the Esc presses, as decided (keyboard-only focus) |
-| B8 | Leftover coloured or opaque decorative borders | **pass with one finding**. Editor panels, Home, Settings and Settings > Video editor: neutral hairlines only (`b8_home_landscape.png`, `b8_settings_landscape.png`, `b8_settings_video_editor_landscape.png`; the focused text field and the marker colour sheet were also neutral on the pre-merge 3ddfefe build this morning). Finding: after any hardware key event a 2–3 px **green frame** (RGB 128,171,2) is drawn around the whole Danaview window, status bar included, and stays after touches; it is absent on the launcher and before the first key. FIX-QA02-POLISH-1 below (`b8_green_window_frame.png`) |
+| B8 | Leftover coloured or opaque decorative borders | **pass with one finding**. Editor panels, Home, Settings and Settings > Video editor: neutral hairlines only (`b8_home_landscape.png`, `b8_settings_landscape.png`, `b8_settings_video_editor_landscape.png`; the focused text field and the marker colour sheet were also neutral on the pre-merge 3ddfefe build this morning). Finding: after any hardware key event a 2–3 px **green frame** (RGB 128,171,2) is drawn around the whole Dovo window, status bar included, and stays after touches; it is absent on the launcher and before the first key. FIX-QA02-POLISH-1 below (`b8_green_window_frame.png`) |
 
 **Verdict B: pass (3–8), one finding filed (FIX-QA02-POLISH-1).**
 
@@ -1316,7 +1316,7 @@ Screenshots for both sections are in `build/e2e/android/manual/` (gitignored, lo
 Use **Git Bash**. Start each new window with:
 
 ```bash
-source ~/danaview_env.sh
+source ~/dovo_env.sh
 cd <repo root>
 mkdir -p build/e2e/android/manual
 ```
@@ -1351,10 +1351,10 @@ Screenshots go to `build/e2e/android/manual/` (`build/` is not committed). Name 
 5. **Test media:**
 
    ```bash
-   adb -s SERIAL push packages/danaview_editor_engine/test_fixtures/media/frame_counter_1080p30.mp4 /sdcard/Download/
-   adb -s SERIAL push packages/danaview_editor_engine/test_fixtures/media/tone_440hz.wav /sdcard/Download/
-   adb -s SERIAL push packages/danaview_editor_engine/test_fixtures/media/clap_flash_av.mp4 /sdcard/Movies/
-   adb -s SERIAL push packages/danaview_editor_engine/test_fixtures/media/still_4k.jpg /sdcard/Pictures/
+   adb -s SERIAL push packages/dovo_editor_engine/test_fixtures/media/frame_counter_1080p30.mp4 /sdcard/Download/
+   adb -s SERIAL push packages/dovo_editor_engine/test_fixtures/media/tone_440hz.wav /sdcard/Download/
+   adb -s SERIAL push packages/dovo_editor_engine/test_fixtures/media/clap_flash_av.mp4 /sdcard/Movies/
+   adb -s SERIAL push packages/dovo_editor_engine/test_fixtures/media/still_4k.jpg /sdcard/Pictures/
    adb -s SERIAL shell content call --method scan_volume --uri content://media --arg external_primary
    ```
 
@@ -1364,7 +1364,7 @@ Screenshots go to `build/e2e/android/manual/` (`build/` is not committed). Name 
 6. **Install and start the app with the editor on:**
 
    ```bash
-   flutter run -d SERIAL --dart-define=DANAVIEW_EDITOR=true --dart-define=DANAVIEW_AUTO_CAPTIONS=true
+   flutter run -d SERIAL --dart-define=DOVO_EDITOR=true --dart-define=DOVO_AUTO_CAPTIONS=true
    ```
 
    These are the editor defines the E2E host uses. The first build takes several minutes (one
@@ -1426,7 +1426,7 @@ reaches the app, record it as an emulator reality.
 
 **Side by side (Android 15 tablet split screen):** open **Files** > Downloads. Open **Overview**
 (the square button on the emulator's side toolbar, or swipe up from the bottom edge and hold). Click
-the **Files icon** at the top of its card > **Split screen**. Click the **Danaview** card on the
+the **Files icon** at the top of its card > **Split screen**. Click the **Dovo** card on the
 other side (the editor with the project open; if not, open it as in setup step 7). Drag the
 middle divider if the timeline is too narrow.
 
@@ -1441,7 +1441,7 @@ on an audio lane.
 |---|---|
 | `m3_files_split_screen.png`, `m3_files_dragging.png` (if you can), `m3_files_dropped.png`, `m3_files_audio_dropped.png` | **pass** (2026-10-22, see below) |
 
-M3 result (split screen Danaview | Files > Downloads via Overview > Split; touch long-press drags):
+M3 result (split screen Dovo | Files > Downloads via Overview > Split; touch long-press drags):
 
 - **Video, ripple on (project default):** dropped `frame_counter_1080p30.mp4` on the Main lane at
   0:20.0, 0.8 s after the end of the last Main clip (19:08). WindowManager: "dropping at
@@ -1460,14 +1460,14 @@ M3 result (split screen Danaview | Files > Downloads via Overview > Split; touch
 
 ### M4. Drag from Photos
 
-Same split screen with **Photos** (Overview > Photos icon > Split screen > Danaview). Long-press
+Same split screen with **Photos** (Overview > Photos icon > Split screen > Dovo). Long-press
 `clap_flash_av.mp4` (or `still_4k.jpg`) and drag it onto a lane.
 
 **Pass when** the same as M3, **and** the dropped copy exists under `work/drops/`. Check right after
 the drop; the app clears `work/` at its next launch:
 
 ```bash
-adb -s SERIAL shell run-as com.vecvel.danaview ls -R cache/danaview/editor/work/drops > build/e2e/android/manual/m4_drops_listing.txt
+adb -s SERIAL shell run-as com.vecvel.dovo ls -R cache/dovo/editor/work/drops > build/e2e/android/manual/m4_drops_listing.txt
 ```
 
 You should see a folder with a random id and the file inside it. (`run-as` works because
@@ -1477,7 +1477,7 @@ You should see a folder with a random id and the file inside it. (`run-as` works
 |---|---|
 | `m4_photos_split_screen.png`, `m4_photos_dropped.png`, `m4_drops_listing.txt` (paste the listing here) | **pass** (2026-10-22, see below) |
 
-M4 result (split screen Danaview | Google Photos, opened without an account, via Overview > Split;
+M4 result (split screen Dovo | Google Photos, opened without an account, via Overview > Split;
 ripple off from M3):
 
 - **`clap_flash_av.mp4`** (Movies) dropped on Main at 0:38.0: landed at **0:38** (length 37:00 →
@@ -1493,12 +1493,12 @@ ripple off from M3):
   A device-side `ls -lR` loop every ~30 ms during the still drop (`m4_drops_poll_full.txt`) caught
   the file in a new random-id folder from 22:20:56.59 to about 22:20:57.1, at the source's size
   (212124 bytes), then empty; the imported files are under
-  `files/danaview/editor/media/<2>/<sha1>/still_4k.jpg` and `.../clap_flash_av.mp4`. The snapshot
+  `files/dovo/editor/media/<2>/<sha1>/still_4k.jpg` and `.../clap_flash_av.mp4`. The snapshot
   (`m4_drops_listing.txt`; `run-as … ls -lR`):
 
   ```text
   == 22:20:56.590685900
-  cache/danaview/editor/work/drops:
+  cache/dovo/editor/work/drops:
   total 40
   drwx--S--- 2 u0_a219 u0_a219_cache 4096 2026-10-22 22:11 237ea6e1-63af-4a47-a21c-886f1e7d49f6
   drwx--S--- 2 u0_a219 u0_a219_cache 4096 2026-10-22 22:19 30623e4d-658a-4cce-af1d-2202808054c7
@@ -1506,20 +1506,20 @@ ripple off from M3):
   drwx--S--- 2 u0_a219 u0_a219_cache 4096 2026-10-22 22:20 4934d380-7c48-4d2a-89cf-7ac6b66a9045
   drwx--S--- 2 u0_a219 u0_a219_cache 4096 2026-10-22 22:10 8e8d17d7-af24-459a-9e3f-3901b2aa4f63
 
-  cache/danaview/editor/work/drops/237ea6e1-63af-4a47-a21c-886f1e7d49f6:
+  cache/dovo/editor/work/drops/237ea6e1-63af-4a47-a21c-886f1e7d49f6:
   total 0
 
-  cache/danaview/editor/work/drops/30623e4d-658a-4cce-af1d-2202808054c7:
+  cache/dovo/editor/work/drops/30623e4d-658a-4cce-af1d-2202808054c7:
   total 0
 
-  cache/danaview/editor/work/drops/40f0d01e-2563-438d-a39d-4b3b76c19086:
+  cache/dovo/editor/work/drops/40f0d01e-2563-438d-a39d-4b3b76c19086:
   total 0
 
-  cache/danaview/editor/work/drops/4934d380-7c48-4d2a-89cf-7ac6b66a9045:
+  cache/dovo/editor/work/drops/4934d380-7c48-4d2a-89cf-7ac6b66a9045:
   total 212
   -rw------- 1 u0_a219 u0_a219_cache 212124 2026-10-22 22:20 still_4k.jpg
 
-  cache/danaview/editor/work/drops/8e8d17d7-af24-459a-9e3f-3901b2aa4f63:
+  cache/dovo/editor/work/drops/8e8d17d7-af24-459a-9e3f-3901b2aa4f63:
   total 0
   ```
 
@@ -1653,7 +1653,7 @@ parts, and the owner's s13 emulator-limitation decision.
   below still stand, because D11 does not touch the QA-02 paths (Mac lead, 97ec109e).
 - **QA-05 Android half: not green** (`QA-05-soak.md` §A000). D11 is fixed: the selftest and the
   death chain (7/7) pass, and seeded run a passes (441 ops, 0 failures, +0.8 % memory). But seeded
-  run b crashed the app (D12: SIGSEGV on `danaview-pcm` while `PcmStream.close()` stops the codec
+  run b crashed the app (D12: SIGSEGV on `dovo-pcm` while `PcmStream.close()` stops the codec
   under the input callback).
 
 **Still open after d2600495 (this list replaces the 8725e25c list below):**

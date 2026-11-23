@@ -1,13 +1,13 @@
-# Danaview design system: UI and UX rules
+# Dovo design system: UI and UX rules
 
-Owner decision 2026-10-28: the indigo theme is retired. Danaview uses **Cinema B**: true black,
+Owner decision 2026-10-28: the indigo theme is retired. Dovo uses **Cinema B**: true black,
 deep red, hairline depth and iOS-standard rounding. The logo is the 6B page-fold mark recoloured
 as **R3** (black tile, white page, red fold).
 
 This file is the source of truth for every screen on every platform (iOS, iPadOS, Android,
 macOS, Windows, Linux). Code reads the values only through the kit tokens in
-`packages/danaview_ui_kit/lib/src/theme/` (`DanaviewColors`, `DanaviewRadius`, `DanaviewBorders`,
-`DanaviewShadows`, `DanaviewSpacing`, `DanaviewTextStyles`). No screen hard-codes a hex value,
+`packages/dovo_ui_kit/lib/src/theme/` (`DovoColors`, `DovoRadius`, `DovoBorders`,
+`DovoShadows`, `DovoSpacing`, `DovoTextStyles`). No screen hard-codes a hex value,
 radius or shadow.
 
 ---
@@ -94,7 +94,7 @@ type icon in `textSecondary`. There are no coloured or gradient placeholders.
 |---|---|
 | Hairline | 0.5 pt, white at **7 %** (`hairline`). Inner tiles on a card use 5 %. |
 | Top highlight | 1 px inner line along the top edge, white at **6 %** (cards), **12 %** (icon tiles), **18 %** (primary button) |
-| Card shadow | `0 1 2 #000 @60 %` + `0 8 20 #000 @35 %` (`DanaviewShadows.card`) |
+| Card shadow | `0 1 2 #000 @60 %` + `0 8 20 #000 @35 %` (`DovoShadows.card`) |
 | Raised button shadow | `0 2 8 #000 @50 %` (primary only) |
 | Dividers in lists | 0.5 pt, white at 6 %, inset to start after the icon tile |
 
@@ -136,9 +136,9 @@ inside it, rounded 9–10).
 
 ## 5. Spacing and sizing
 
-Existing `DanaviewSpacing` values stay: 2, 4, 8, 12, 16, 24, 32.
+Existing `DovoSpacing` values stay: 2, 4, 8, 12, 16, 24, 32.
 
-- **Page gutter:** 16 (phone), 24 (tablet), 32 (desktop), via `DanaviewSpacing.pageInsets`.
+- **Page gutter:** 16 (phone), 24 (tablet), 32 (desktop), via `DovoSpacing.pageInsets`.
 - **Section spacing:** 24 above a section header, 8 between the header and its content.
 - **Grid gaps:** 10 between cards, 3 between photos in a strip.
 - **Touch targets** are at least 44 × 44 pt. A visually smaller control (tab pill, 34 pt toolbar
@@ -157,7 +157,7 @@ scale up to 1.35 without clipping.
 
 | Style | Size / weight | Use |
 |---|---|---|
-| `largeTitle` | 30 / 700, tracking −0.5 | Screen title ("Danaview" on Home, "Settings") |
+| `largeTitle` | 30 / 700, tracking −0.5 | Screen title ("Dovo" on Home, "Settings") |
 | `title` | 22 / 700 | Sheet and dialog titles |
 | `sectionHeader` | 20 / 700 | Section headers on Home and tabs |
 | `headline` | 17 / 600 | Card titles, list row titles |
@@ -173,13 +173,13 @@ scale up to 1.35 without clipping.
 
 ## 7. Icons
 
-- Use **Danaview's own icons**, `DanaviewIcons.*` in the UI kit, drawn by `DanaviewIcon` (the
+- Use **Dovo's own icons**, `DovoIcons.*` in the UI kit, drawn by `DovoIcon` (the
   kit's buttons, tiles, menus and chips take them as `IconData`). They share the tab glyphs'
   language: a 24-unit grid, a 1.8-unit stroke with round caps and joins, and filled accents only
   where a family has them (the page's folded corner, play and pause, badges, dots). Each meaning
   has one icon, named for the meaning (`photos`, `sign`, `playbackSpeed`), so the same action
   looks the same everywhere; pick by meaning, never by looks. The path data in
-  `danaview_icons.dart` is the source; `bash scripts/icons/export_svgs.sh` writes the SVG copies to
+  `dovo_icons.dart` is the source; `bash scripts/icons/export_svgs.sh` writes the SVG copies to
   `assets/icons/svg/`. Material icons remain only in the editor and desktop chrome until they move
   over.
 - Sizes are 20 (toolbar, tab bar, list tile glyph 15–16), 24 (empty states inside a 48 tile)
@@ -231,8 +231,8 @@ The shape is unchanged (construction in `assets/branding/BRAND.md`). The colours
 | Product folds | Editor `#8B5CF6`, Camera `#06B6D4`, Photos `#F59E0B`, Docs `#10B981` |
 | Mono glyph | White page; the fold is cut out (no fill) |
 
-- **In the app:** in the top bar the 28–32 pt tile sits left of the "Danaview" large title,
-  with a gap of 8. `DanaviewLogoPainter` draws it.
+- **In the app:** in the top bar the 28–32 pt tile sits left of the "Dovo" large title,
+  with a gap of 8. `DovoLogoPainter` draws it.
 - **Lockups:** wordmark in Figtree 700, white on dark and `#0B0C10` on light. Spacing rules as in
   `BRAND.md`.
 - **Don'ts:** don't recolour the page, don't put the tile on red, don't add a play triangle,
@@ -248,8 +248,8 @@ The shape is unchanged (construction in `assets/branding/BRAND.md`). The colours
 
 | Platform | Layout |
 |---|---|
-| iPhone / Android phone | Logo tile + **Danaview** (large title, collapses to an inline title on scroll), then **Import (+)** on the right. |
-| iPad / tablet / desktop | Logo tile + **Danaview**, then the round buttons **Video editor**, **Import (+)** and **Settings** on the right. |
+| iPhone / Android phone | Logo tile + **Dovo** (large title, collapses to an inline title on scroll), then **Import (+)** on the right. |
+| iPad / tablet / desktop | Logo tile + **Dovo**, then the round buttons **Video editor**, **Import (+)** and **Settings** on the right. |
 
 Under the title come the **search field (full width) and the filter button** in one row of
 equal heights.
@@ -310,7 +310,7 @@ and desktops keep the editor and settings buttons in the top bar and have no tab
 
 ## 11. Motion
 
-- Use durations from `DanaviewMotion`: 150 (fast), 220 (normal), 250 (slow), with the kit curve.
+- Use durations from `DovoMotion`: 150 (fast), 220 (normal), 250 (slow), with the kit curve.
 - Allowed: tab-strip selection slide, sheet slide-up, toast fade/slide, the large title collapsing.
 - Not allowed: hover or press scaling, bounces, parallax, shimmer.
 - When Reduce Motion is on, motion becomes crossfades only.
@@ -345,7 +345,7 @@ and desktops keep the editor and settings buttons in the top bar and have no tab
 | `error #EF4444` | `#FF9F0A` (orange); `destructive` `#FF5A62` (was `#F2444D` in the first Cinema B cut; lifted for 4.5:1 on menus) |
 | `warning #F59E0B` | `#FFD60A` |
 | `success #10B981` | `#30D158` |
-| `DanaviewBorders.width 0.8`, hairline 8 % | 0.5, 7 %, plus the top highlight |
+| `DovoBorders.width 0.8`, hairline 8 % | 0.5, 7 %, plus the top highlight |
 | radii 6 / 8 / 10 / 14 / 16 / 20 | `xs` 6, `tile` 8, `thumb` 10, `control` 12, `media` 14, `card` 16, `toast` 20, `sheet` 24 |
 | `cyan`, `purple`, `boostBand` UI uses | Neutral or `primary`; product hues only on logo folds; the boost band keeps orange/red meaning on the volume slider |
 

@@ -19,7 +19,7 @@ platform :android do
   end
 
   # ARCH §23 item 4 / D-43(b): the whisper libraries are exactly arm64-v8a + x86_64, 16 KB aligned,
-  # export only dv_*, <= 3 MB each. danaview_whisper is linked into every Android build whatever the
+  # export only dv_*, <= 3 MB each. dovo_whisper is linked into every Android build whatever the
   # editor --dart-defines say (they only gate Dart code), so flags-off AABs are checked the same way.
   # Needs the Android NDK (llvm-readelf) and a JDK (jar); the script finds both itself.
   def check_native_libs!(aab)

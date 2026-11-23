@@ -7,29 +7,29 @@
 #   scripts/ci/editor/e2e_android.sh                         # Pixel_9_Pro_XL_API_35, every batch
 #   scripts/ci/editor/e2e_android.sh Pixel_API_34            # another AVD (booted when not running)
 #   scripts/ci/editor/e2e_android.sh emulator-5554           # an already running emulator/device
-#   DANAVIEW_E2E_ONLY="s01 s07 x_android_export_background" scripts/ci/editor/e2e_android.sh
-#   DANAVIEW_E2E_DRY_RUN=1 scripts/ci/editor/e2e_android.sh  # print the batches and commands only
-#   DV_E2E_EXTRA_DEFINES="DANAVIEW_FILES_HOME=true" scripts/ci/editor/e2e_android.sh \
+#   DOVO_E2E_ONLY="s01 s07 x_android_export_background" scripts/ci/editor/e2e_android.sh
+#   DOVO_E2E_DRY_RUN=1 scripts/ci/editor/e2e_android.sh  # print the batches and commands only
+#   DV_E2E_EXTRA_DEFINES="DOVO_FILES_HOME=true" scripts/ci/editor/e2e_android.sh \
 #     --target integration_test/v12/s2/s2_files_home_test.dart emulator-5554   # S2 with its media
 #
 # --target <t>  runs only <t>: a batch name (s07, x_android_export_background[:cancel], ...) or a
 #               test file path (e.g. integration_test/v12/...), which runs as one batch through
-#               `e2e_host.sh run <file>`. Without it every batch runs (DANAVIEW_E2E_ONLY/SKIP apply).
+#               `e2e_host.sh run <file>`. Without it every batch runs (DOVO_E2E_ONLY/SKIP apply).
 #
 # What it does:
 #   1. picks the device: a serial that adb lists, a running emulator of that AVD, or boots the AVD
 #      headless (-no-window -no-boot-anim -no-snapshot-save, plus -no-audio unless
-#      DANAVIEW_E2E_AUDIO=1; an API 29 AVD also gets -feature GLESDynamicVersion) and waits for
+#      DOVO_E2E_AUDIO=1; an API 29 AVD also gets -feature GLESDynamicVersion) and waits for
 #      sys.boot_completed;
 #   2. on API 30+ creates the app's shared folders (Android/data/<app>/files/e2e_*) and opens the
 #      shell-owned ones to the app (see prepare_shared), then integration_test/editor/tool/
-#      e2e_host.sh stage (fixtures), and stage-models when DANAVIEW_E2E_MODELS is set;
+#      e2e_host.sh stage (fixtures), and stage-models when DOVO_E2E_MODELS is set;
 #   3. runs the suite in batches, one flutter invocation sequence per batch, so one crash or hang
 #      cannot sink the rest: each scenario file is a batch (`e2e_host.sh run sNN`, which runs the
 #      phases of s09 in order), and the Android extra's phase pairs are separate batches
 #      (x_android_export_background:fgs = fgs + fgs-check, :cancel, :swipe = swipe + swipe-check,
 #      :death = death + death-check), served by `e2e_host.sh serve`. A failed batch does not stop
-#      the run. Each batch has a timeout (DANAVIEW_E2E_BATCH_TIMEOUT) after which its process tree is
+#      the run. Each batch has a timeout (DOVO_E2E_BATCH_TIMEOUT) after which its process tree is
 #      killed and the batch counts as TIMEOUT. Every adb call the script makes itself is bounded. An
 #      emulator that stops answering is booted again from its AVD (at most 3 times) and restaged
 #      before the next batch; the batch it died in is marked with * in the summary;
@@ -38,39 +38,39 @@
 #
 # Batches by device: API >= 29 runs s01..s18 and the x_android_export_background phase pairs;
 # API < 29 (below the editor gate) runs only x_android_api28. s08 needs the speech models
-# (DANAVIEW_E2E_MODELS); without them it is reported PENDING and does not fail the run.
+# (DOVO_E2E_MODELS); without them it is reported PENDING and does not fail the run.
 #
 # Evidence: build/e2e/android/<serial>/ (e2e_host.sh's logs/, screens/, files/), plus per batch
 # logs/batch-<batch>.log (the host driver's output) and logs/batch-<batch>.logcat.txt, and
 # summary.txt.
 #
 # Environment:
-#   DANAVIEW_E2E_ONLY="s01 s07 x_android_export_background"  only these batches (an extra's name
+#   DOVO_E2E_ONLY="s01 s07 x_android_export_background"  only these batches (an extra's name
 #                       selects all of its phase pairs; x_android_export_background:cancel one pair)
-#   DANAVIEW_E2E_SKIP="s08 s13"  leave these batches out (same names)
-#   DANAVIEW_E2E_DRY_RUN=1  print the device plan, batches and commands; no device, no build
-#   DANAVIEW_E2E_AUDIO=1    boot the emulator with audio and turn the host microphone on
+#   DOVO_E2E_SKIP="s08 s13"  leave these batches out (same names)
+#   DOVO_E2E_DRY_RUN=1  print the device plan, batches and commands; no device, no build
+#   DOVO_E2E_AUDIO=1    boot the emulator with audio and turn the host microphone on
 #                           (`adb emu avd hostmicon`), for s13's recording
-#   DANAVIEW_E2E_MODELS=<dir>  ggml-tiny-q5_1.bin + ggml-silero-v6.2.0.bin for s08 (staged with
-#                           `e2e_host.sh stage-models`; DANAVIEW_E2E_MODELS_DIR is an alias)
-#   DANAVIEW_E2E_BATCH_TIMEOUT=<s>  per batch (default 2400)
-#   DANAVIEW_E2E_PHASE_TIMEOUT=<s>  per flutter run (default 1200; e2e_host.sh's DV_E2E_PHASE_TIMEOUT)
-#   DANAVIEW_E2E_KEEP_APP=0  let `flutter test` uninstall the app after each run (default 1: the
+#   DOVO_E2E_MODELS=<dir>  ggml-tiny-q5_1.bin + ggml-silero-v6.2.0.bin for s08 (staged with
+#                           `e2e_host.sh stage-models`; DOVO_E2E_MODELS_DIR is an alias)
+#   DOVO_E2E_BATCH_TIMEOUT=<s>  per batch (default 2400)
+#   DOVO_E2E_PHASE_TIMEOUT=<s>  per flutter run (default 1200; e2e_host.sh's DV_E2E_PHASE_TIMEOUT)
+#   DOVO_E2E_KEEP_APP=0  let `flutter test` uninstall the app after each run (default 1: the
 #                           app stays installed so the staged fixtures under Android/data/<app>/files
 #                           and a phase's saved state survive into the next run)
-#   DANAVIEW_E2E_FRESH=1    uninstall the app before staging, so the run starts without the projects,
+#   DOVO_E2E_FRESH=1    uninstall the app before staging, so the run starts without the projects,
 #                           recovery records and media copies of earlier runs
-#   DANAVIEW_E2E_RESET=1    before every batch but the first, copy out e2e_out, clear the app's data
+#   DOVO_E2E_RESET=1    before every batch but the first, copy out e2e_out, clear the app's data
 #                           (`pm clear`: projects, recovery journal, settings, permissions, its
 #                           Android/data folder) and stage again, so no batch sees what an earlier
-#                           one left (default: on when DANAVIEW_E2E_FRESH=1; 0 turns it off). The
+#                           one left (default: on when DOVO_E2E_FRESH=1; 0 turns it off). The
 #                           phases inside one batch (s09, the extra's pairs) still share state.
-#   DANAVIEW_E2E_NOTIFICATIONS=0  do not pre-grant POST_NOTIFICATIONS (default: on API 33+ the
+#   DOVO_E2E_NOTIFICATIONS=0  do not pre-grant POST_NOTIFICATIONS (default: on API 33+ the
 #                           runner grants it as soon as the app is installed in each batch, because
 #                           the export's first-run notification prompt is a system dialog the suite
 #                           cannot answer: unanswered, the export waits in "Preparing..." forever)
-#   DANAVIEW_E2E_KEEP_EMULATOR=1  leave an emulator this script booted running at the end
-#   DANAVIEW_E2E_EMULATOR_ARGS  extra emulator arguments when booting
+#   DOVO_E2E_KEEP_EMULATOR=1  leave an emulator this script booted running at the end
+#   DOVO_E2E_EMULATOR_ARGS  extra emulator arguments when booting
 #   DV_E2E_EXTRA_DEFINES="KEY=VALUE ..."  extra dart defines (space-separated) for every flutter
 #                           test: passed to e2e_host.sh as -D KEY=VALUE and added to the
 #                           x_android_export_background phases (as e2e_ios.sh does)
@@ -95,14 +95,14 @@ case "${1:-}" in
   --target=*) RUN_TARGET="${1#--target=}"; shift ;;
 esac
 TARGET="${1:-Pixel_9_Pro_XL_API_35}"
-DRY_RUN="${DANAVIEW_E2E_DRY_RUN:-}"
-AUDIO="${DANAVIEW_E2E_AUDIO:-}"
-MODELS_DIR="${DANAVIEW_E2E_MODELS:-${DANAVIEW_E2E_MODELS_DIR:-}}"
-BATCH_TIMEOUT="${DANAVIEW_E2E_BATCH_TIMEOUT:-2400}"
-PHASE_TIMEOUT="${DANAVIEW_E2E_PHASE_TIMEOUT:-1200}"
-KEEP_APP="${DANAVIEW_E2E_KEEP_APP:-1}"
-RESET="${DANAVIEW_E2E_RESET:-${DANAVIEW_E2E_FRESH:-}}"
-NOTIFICATIONS="${DANAVIEW_E2E_NOTIFICATIONS:-1}"
+DRY_RUN="${DOVO_E2E_DRY_RUN:-}"
+AUDIO="${DOVO_E2E_AUDIO:-}"
+MODELS_DIR="${DOVO_E2E_MODELS:-${DOVO_E2E_MODELS_DIR:-}}"
+BATCH_TIMEOUT="${DOVO_E2E_BATCH_TIMEOUT:-2400}"
+PHASE_TIMEOUT="${DOVO_E2E_PHASE_TIMEOUT:-1200}"
+KEEP_APP="${DOVO_E2E_KEEP_APP:-1}"
+RESET="${DOVO_E2E_RESET:-${DOVO_E2E_FRESH:-}}"
+NOTIFICATIONS="${DOVO_E2E_NOTIFICATIONS:-1}"
 EXTRA_PAIRS="fgs cancel swipe death"
 
 GHA="${GITHUB_ACTIONS:-}"
@@ -127,14 +127,14 @@ fi
 
 # Extra dart defines (DV_E2E_EXTRA_DEFINES) and the S2 media (DV_S2_MEDIA_HOST). Both are empty
 # unless asked for, and the run is then exactly what it was without them.
-S2_MEDIA_DEVICE="/sdcard/Android/data/com.vecvel.danaview/files/s2_media"
+S2_MEDIA_DEVICE="/sdcard/Android/data/com.vecvel.dovo/files/s2_media"
 S2_MEDIA_HOST="${DV_S2_MEDIA_HOST:-}"
 case "$RUN_TARGET" in
   integration_test/v12/s2/*)
     if [ -z "$S2_MEDIA_HOST" ] && [ -d "$ROOT/build/e2e/s2_media" ]; then S2_MEDIA_HOST="$ROOT/build/e2e/s2_media"; fi ;;
 esac
 # EXTENDED: S3-Q (Android half): the S3 documents, staged like the S2 media.
-S3_DOCS_DEVICE="/sdcard/Android/data/com.vecvel.danaview/files/s3_docs"
+S3_DOCS_DEVICE="/sdcard/Android/data/com.vecvel.dovo/files/s3_docs"
 S3_DOCS_HOST="${DV_S3_DOCS_HOST:-}"
 case "$RUN_TARGET" in
   integration_test/v12/s3/*)
@@ -258,7 +258,7 @@ emulator_args() { # <avd>
   local a="-avd $1 -no-window -no-boot-anim -no-snapshot-save"
   [ "$AUDIO" = 1 ] || a="$a -no-audio"
   case "$(avd_target "$1")" in android-29) a="$a -feature GLESDynamicVersion" ;; esac
-  echo "$a ${DANAVIEW_E2E_EMULATOR_ARGS:-}"
+  echo "$a ${DOVO_E2E_EMULATOR_ARGS:-}"
 }
 
 wait_booted() {
@@ -361,7 +361,7 @@ setup_device() {
 # the app (2777). adb push writes files as 0666, which the app can read. API 29 (sdcardfs) derives
 # the owner from the path and needs none of this.
 prepare_shared() {
-  local base="/sdcard/Android/data/com.vecvel.danaview" d dirs
+  local base="/sdcard/Android/data/com.vecvel.dovo" d dirs
   [ "$API" -ge 30 ] || return 0
   dirs="$base $base/files $base/files/e2e_fixtures $base/files/e2e_models $base/files/e2e_handshake $base/files/e2e_out"
   [ -z "$S2_MEDIA_HOST" ] || dirs="$dirs $base/files/s2_media"
@@ -375,13 +375,13 @@ prepare_shared() {
   echo "shared dir: $("$ADB" -s "$SERIAL" shell ls -lan "$base/files" | tr -d '\r' | awk 'NR > 1 { printf "%s %s %s; ", $1, $3, $NF }')"
 }
 
-# Between batches (DANAVIEW_E2E_RESET=1): exported files are copied out first, then the app's data
+# Between batches (DOVO_E2E_RESET=1): exported files are copied out first, then the app's data
 # goes (pm clear also empties Android/data/<app>, and leftovers there are removed explicitly), and the
 # shared folders, fixtures and models are staged again.
 reset_app() {
-  local base="/sdcard/Android/data/com.vecvel.danaview/files"
+  local base="/sdcard/Android/data/com.vecvel.dovo/files"
   run_with_timeout 300 bash "$HOST" -p android -d "$SERIAL" collect >/dev/null 2>&1 || true
-  run_with_timeout 60 "$ADB" -s "$SERIAL" shell pm clear com.vecvel.danaview 2>&1 | tr -d '\r' || true
+  run_with_timeout 60 "$ADB" -s "$SERIAL" shell pm clear com.vecvel.dovo 2>&1 | tr -d '\r' || true
   run_with_timeout 60 "$ADB" -s "$SERIAL" shell "rm -rf $base/e2e_handshake $base/e2e_out" >/dev/null 2>&1 || true
   setup_device
 }
@@ -394,7 +394,7 @@ grant_notifications() {
   [ "$NOTIFICATIONS" = 1 ] && [ "$API" -ge 33 ] || return 0
   local _
   for _ in $(seq 1 900); do
-    if run_with_timeout 20 "$ADB" -s "$SERIAL" shell pm grant com.vecvel.danaview android.permission.POST_NOTIFICATIONS >/dev/null 2>&1; then
+    if run_with_timeout 20 "$ADB" -s "$SERIAL" shell pm grant com.vecvel.dovo android.permission.POST_NOTIFICATIONS >/dev/null 2>&1; then
       echo "[e2e_android] POST_NOTIFICATIONS granted (no system prompt during exports)"
       return 0
     fi
@@ -450,8 +450,8 @@ extra_phase() {
   kill_stray_serve
   host serve >> "$OUT/logs/host-serve.log" 2>&1 &
   spid=$!
-  (cd "$ROOT" && flutter test "$file" -d "$SERIAL" --dart-define=DANAVIEW_EDITOR=true \
-    --dart-define=DANAVIEW_AUTO_CAPTIONS=true --dart-define=DV_E2E_HOST=true \
+  (cd "$ROOT" && flutter test "$file" -d "$SERIAL" --dart-define=DOVO_EDITOR=true \
+    --dart-define=DOVO_AUTO_CAPTIONS=true --dart-define=DV_E2E_HOST=true \
     ${FLUTTER_DEFINES[@]+"${FLUTTER_DEFINES[@]}"} --dart-define=DV_E2E_PHASE="$phase") > "$logf" 2>&1 &
   fpid=$!
   start=$SECONDS
@@ -513,7 +513,7 @@ extra_phase() {
 
 # The export service's foreground state, from dumpsys (empty while it is not in the foreground).
 fgs_probe() {
-  "$ADB" -s "$SERIAL" shell dumpsys activity services com.vecvel.danaview 2>/dev/null | tr -d '\r' |
+  "$ADB" -s "$SERIAL" shell dumpsys activity services com.vecvel.dovo 2>/dev/null | tr -d '\r' |
     grep -E 'isForeground=true|foregroundServiceType=|ServiceRecord' | tr -s ' ' | tr '\n' ' ' |
     grep 'isForeground=true' || true
 }
@@ -536,7 +536,7 @@ print_cmd() { # <batch>: the dry-run view of run_batch
       case "${b#*:}" in fgs) ph="fgs fgs-check" ;; swipe) ph="swipe swipe-check" ;; death) ph="death death-check" ;; *) ph="${b#*:}" ;; esac
       for p in $ph; do
         echo "  + $SUITE/tool/e2e_host.sh -p android -d $SERIAL serve &"
-        echo "  + flutter test $SUITE/x_android_export_background_test.dart -d $SERIAL --dart-define=DANAVIEW_EDITOR=true --dart-define=DANAVIEW_AUTO_CAPTIONS=true --dart-define=DV_E2E_HOST=true${FLUTTER_DEFINES[*]+ ${FLUTTER_DEFINES[*]}} --dart-define=DV_E2E_PHASE=$p"
+        echo "  + flutter test $SUITE/x_android_export_background_test.dart -d $SERIAL --dart-define=DOVO_EDITOR=true --dart-define=DOVO_AUTO_CAPTIONS=true --dart-define=DV_E2E_HOST=true${FLUTTER_DEFINES[*]+ ${FLUTTER_DEFINES[*]}} --dart-define=DV_E2E_PHASE=$p"
       done ;;
     *) echo "  + DV_E2E_PHASE_TIMEOUT=$PHASE_TIMEOUT $SUITE/tool/e2e_host.sh -p android -d $SERIAL${HOST_DEFINES[*]+ ${HOST_DEFINES[*]}} run $b" ;;
   esac
@@ -551,8 +551,8 @@ if [ "$DRY_RUN" = 1 ]; then
     SERIAL="<serial of $TARGET>"
     echo "would boot (when not running): emulator $(emulator_args "$TARGET") -port <free port>" ;;
   esac
-  API="${DANAVIEW_E2E_DRY_RUN_API:-35}"
-  echo "dry run (DANAVIEW_E2E_DRY_RUN=1): no device, no build; assuming API $API"
+  API="${DOVO_E2E_DRY_RUN_API:-35}"
+  echo "dry run (DOVO_E2E_DRY_RUN=1): no device, no build; assuming API $API"
 else
   find_tools
   pick_device
@@ -563,9 +563,9 @@ else
 fi
 endgroup
 
-check_names DANAVIEW_E2E_ONLY "${DANAVIEW_E2E_ONLY:-}"
-check_names DANAVIEW_E2E_SKIP "${DANAVIEW_E2E_SKIP:-}"
-ONLY="${DANAVIEW_E2E_ONLY:-}"
+check_names DOVO_E2E_ONLY "${DOVO_E2E_ONLY:-}"
+check_names DOVO_E2E_SKIP "${DOVO_E2E_SKIP:-}"
+ONLY="${DOVO_E2E_ONLY:-}"
 if [ -n "$RUN_TARGET" ]; then
   if is_file_target "$RUN_TARGET"; then
     [ -f "$ROOT/$RUN_TARGET" ] || die "--target $RUN_TARGET: no such test file (relative to the repo root)"
@@ -579,11 +579,11 @@ if [ -n "$RUN_TARGET" ] && is_file_target "$RUN_TARGET"; then BATCHES+=("$RUN_TA
 for b in $(all_batches); do
   if [ -n "$RUN_TARGET" ] && is_file_target "$RUN_TARGET"; then break; fi
   if [ -n "$ONLY" ] && ! selected "$b" "$ONLY"; then continue; fi
-  if [ -n "${DANAVIEW_E2E_SKIP:-}" ] && selected "$b" "$DANAVIEW_E2E_SKIP"; then continue; fi
+  if [ -n "${DOVO_E2E_SKIP:-}" ] && selected "$b" "$DOVO_E2E_SKIP"; then continue; fi
   if [ "$b" = s08 ] && [ -z "$MODELS_DIR" ]; then PENDING+=("$b"); continue; fi
   BATCHES+=("$b")
 done
-# DANAVIEW_E2E_ONLY may name the below-gate extra on any device.
+# DOVO_E2E_ONLY may name the below-gate extra on any device.
 if [ -n "$ONLY" ] && selected x_android_api28 "$ONLY" && [ "${API:-35}" -ge 29 ]; then
   note "x_android_api28 only checks something below API 29; on API $API its test is skipped"
   BATCHES+=(x_android_api28)
@@ -593,17 +593,17 @@ fi
 OUT="$ROOT/build/e2e/android/$SERIAL"
 if [ "$DRY_RUN" = 1 ]; then
   group "batches (dry run)"
-  [ "${DANAVIEW_E2E_FRESH:-}" != 1 ] || echo "  + adb uninstall com.vecvel.danaview (DANAVIEW_E2E_FRESH=1)"
-  echo "  + (API >= 30) adb shell mkdir -p + chmod 2777 Android/data/com.vecvel.danaview/files/{,e2e_fixtures,e2e_models,e2e_handshake,e2e_out}"
+  [ "${DOVO_E2E_FRESH:-}" != 1 ] || echo "  + adb uninstall com.vecvel.dovo (DOVO_E2E_FRESH=1)"
+  echo "  + (API >= 30) adb shell mkdir -p + chmod 2777 Android/data/com.vecvel.dovo/files/{,e2e_fixtures,e2e_models,e2e_handshake,e2e_out}"
   echo "  + $SUITE/tool/e2e_host.sh -p android -d $SERIAL stage"
-  [ -z "$MODELS_DIR" ] || echo "  + $SUITE/tool/e2e_host.sh -p android -d $SERIAL stage-models <DANAVIEW_E2E_MODELS>"
+  [ -z "$MODELS_DIR" ] || echo "  + $SUITE/tool/e2e_host.sh -p android -d $SERIAL stage-models <DOVO_E2E_MODELS>"
   [ -z "$S2_MEDIA_HOST" ] || echo "  + adb push ${S2_MEDIA_HOST#"$ROOT"/}/. $S2_MEDIA_DEVICE/ (S2 media, passed as DV_S2_MEDIA)"
   [ "${#EXTRA_DEFINES[@]}" -eq 0 ] || echo "  (extra defines: ${EXTRA_DEFINES[*]})"
-  [ "$KEEP_APP" != 1 ] || echo "  (flutter test runs with --no-uninstall: DANAVIEW_E2E_KEEP_APP=1)"
-  [ "$NOTIFICATIONS" != 1 ] || echo "  (API 33+, during every batch: adb shell pm grant com.vecvel.danaview android.permission.POST_NOTIFICATIONS once installed)"
-  [ "$RESET" != 1 ] || echo "  (before every batch but the first: collect, adb shell pm clear com.vecvel.danaview, stage again: DANAVIEW_E2E_RESET=1)"
+  [ "$KEEP_APP" != 1 ] || echo "  (flutter test runs with --no-uninstall: DOVO_E2E_KEEP_APP=1)"
+  [ "$NOTIFICATIONS" != 1 ] || echo "  (API 33+, during every batch: adb shell pm grant com.vecvel.dovo android.permission.POST_NOTIFICATIONS once installed)"
+  [ "$RESET" != 1 ] || echo "  (before every batch but the first: collect, adb shell pm clear com.vecvel.dovo, stage again: DOVO_E2E_RESET=1)"
   for b in ${BATCHES[@]+"${BATCHES[@]}"}; do echo "batch $b (timeout ${BATCH_TIMEOUT}s)"; print_cmd "$b"; done
-  for b in ${PENDING[@]+"${PENDING[@]}"}; do echo "batch $b PENDING: speech models not staged (DANAVIEW_E2E_MODELS)"; done
+  for b in ${PENDING[@]+"${PENDING[@]}"}; do echo "batch $b PENDING: speech models not staged (DOVO_E2E_MODELS)"; done
   endgroup
   echo "e2e-android: dry run done"
   exit 0
@@ -617,21 +617,21 @@ if [ "$KEEP_APP" = 1 ]; then
   SHIM="$OUT/flutter_shim"
   mkdir -p "$SHIM"
   printf '%s\n' '#!/usr/bin/env bash' \
-    'if [ "${1:-}" = test ]; then shift; exec "$DANAVIEW_E2E_REAL_FLUTTER" test --no-uninstall "$@"; fi' \
-    'exec "$DANAVIEW_E2E_REAL_FLUTTER" "$@"' > "$SHIM/flutter"
+    'if [ "${1:-}" = test ]; then shift; exec "$DOVO_E2E_REAL_FLUTTER" test --no-uninstall "$@"; fi' \
+    'exec "$DOVO_E2E_REAL_FLUTTER" "$@"' > "$SHIM/flutter"
   chmod +x "$SHIM/flutter"
-  export DANAVIEW_E2E_REAL_FLUTTER="$REAL_FLUTTER"
+  export DOVO_E2E_REAL_FLUTTER="$REAL_FLUTTER"
   export PATH="$SHIM:$PATH"
 fi
 
 group "stage"
-if [ "${DANAVIEW_E2E_FRESH:-}" = 1 ]; then
+if [ "${DOVO_E2E_FRESH:-}" = 1 ]; then
   # Projects, recovery records and copies left by earlier (killed) runs change what Projects shows.
-  run_with_timeout 120 "$ADB" -s "$SERIAL" uninstall com.vecvel.danaview >/dev/null 2>&1 || true
+  run_with_timeout 120 "$ADB" -s "$SERIAL" uninstall com.vecvel.dovo >/dev/null 2>&1 || true
   # EXTENDED: S3-Q (Android half). Folders the shell created under Android/data/<app> (API 30+,
   # prepare_shared) survive the uninstall, and files the old install wrote there (e2e_handshake/seq,
   # 0660, the old app uid) are unreadable to the new one ("Permission denied" at the first request).
-  run_with_timeout 60 "$ADB" -s "$SERIAL" shell "rm -rf /sdcard/Android/data/com.vecvel.danaview/files/e2e_handshake /sdcard/Android/data/com.vecvel.danaview/files/e2e_out" >/dev/null 2>&1 || true
+  run_with_timeout 60 "$ADB" -s "$SERIAL" shell "rm -rf /sdcard/Android/data/com.vecvel.dovo/files/e2e_handshake /sdcard/Android/data/com.vecvel.dovo/files/e2e_out" >/dev/null 2>&1 || true
   echo "fresh start: app uninstalled (its data and Android/data folder are gone)"
 fi
 setup_device
@@ -689,7 +689,7 @@ for b in ${BATCHES[@]+"${BATCHES[@]}"}; do
   endgroup
 done
 for b in ${PENDING[@]+"${PENDING[@]}"}; do
-  SUMMARY+=("$(printf '%-36s %-8s %6s   %s' "$b" PENDING - "speech models not staged (DANAVIEW_E2E_MODELS)")")
+  SUMMARY+=("$(printf '%-36s %-8s %6s   %s' "$b" PENDING - "speech models not staged (DOVO_E2E_MODELS)")")
 done
 
 run_with_timeout 300 bash "$HOST" -p android -d "$SERIAL" collect >/dev/null 2>&1 || true
@@ -704,7 +704,7 @@ group "summary ($SERIAL, API $API)"
 echo "evidence: ${OUT#"$ROOT"/}/ (logs/, screens/, files/, summary.txt)"
 endgroup
 
-if [ -n "$BOOTED_BY_US" ] && [ "${DANAVIEW_E2E_KEEP_EMULATOR:-}" != 1 ]; then
+if [ -n "$BOOTED_BY_US" ] && [ "${DOVO_E2E_KEEP_EMULATOR:-}" != 1 ]; then
   run_with_timeout 30 "$ADB" -s "$SERIAL" emu kill >/dev/null 2>&1 || true
 fi
 

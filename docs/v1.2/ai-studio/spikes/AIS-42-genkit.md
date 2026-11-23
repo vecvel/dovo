@@ -4,7 +4,7 @@
 - **Date:** 2026-10-22 · **Machine:** Mac (Dart 3.12.2, Flutter 3.44.2, macOS arm64)
 - **Spike host:** `spikes/ais-42-genkit/`, a pure-Dart throwaway package. No product package depends on it, and it is not in any workspace. It stays only as reference evidence until the owner signs (BP §0.1 rule 8) and is deleted afterwards.
 - **Network:** every call went to the loopback fake (`127.0.0.1`, `FakeProviderServer`). No real keys were used and no paid calls were made.
-- **Outcome:** **NO-GO.** Genkit is not adopted. AIS-08 to AIS-10 build the custom `dart:io` adapters for all five providers, D-47 stands (no vendor SDKs), and `danaview_ai_genkit` is not created. The owner signs the outcome below, and AIS-01's ARCH record notes it.
+- **Outcome:** **NO-GO.** Genkit is not adopted. AIS-08 to AIS-10 build the custom `dart:io` adapters for all five providers, D-47 stands (no vendor SDKs), and `dovo_ai_genkit` is not created. The owner signs the outcome below, and AIS-01's ARCH record notes it.
 
 ## 1. Versions tested (V-S16)
 
@@ -27,7 +27,7 @@ The owner's V-S16 facts are confirmed: Apache-2.0, the four plugins exist, and s
   - the body's SHA-256 is in the `AiSendTicket`;
   - the number of attempts per hash is at most 3 (1 + D-48's 2 retries).
 
-  It then drops every SDK header except `content-type`, `accept` and `anthropic-version`/`-beta`, sets `User-Agent: Danaview/…` and the provider's key header itself, and optionally reroutes to the loopback fake (D-66 `DANAVIEW_AI_FAKE_HOST`).
+  It then drops every SDK header except `content-type`, `accept` and `anthropic-version`/`-beta`, sets `User-Agent: Dovo/…` and the provider's key header itself, and optionally reroutes to the loopback fake (D-66 `DOVO_AI_FAKE_HOST`).
 - **Keys never enter Genkit.** Plugins get a placeholder key (`dv-placeholder-not-a-key`) so that they never fall back to `OPENAI_API_KEY`, `XAI_API_KEY`, `GEMINI_API_KEY` or `GOOGLE_API_KEY`. The guard strips the placeholder and writes `ApiKey.reveal()` into the header at send time.
 - **`prepare` by capture.** D-48's `prepare` is pure and returns the body bytes before consent, but Genkit builds the bytes inside `generate`. The spike therefore runs `generate` once through a capturing guard, which records the bytes and throws `CaptureAbort` before connecting. `send` reruns the same `generate` through a sending guard that refuses any hash outside the ticket. This works only because Genkit's bodies are deterministic. They were, for every provider tested (two captures gave identical hashes; test `c1`).
 - **One Genkit instance per operation:** `Genkit(plugins: [...], isDevEnv: false, promptDir: null)`, shut down afterwards.
@@ -158,7 +158,7 @@ With `Logger.root.level = ALL` and a log spy, the SDKs do log (request lines, an
 4. **Transport control is partial even where C1 passes.** SDK-owned retries, string-folded errors, and a `prepare` that cannot be pure.
 
 **Consequences (no change to any other ticket's spec):**
-- AIS-08 to AIS-10 are built custom for all five providers, exactly as written. D-47 (pure `dart:io`, no vendor SDKs) and V2-203 stay final. V2-228 resolves to "not adopted". Rule 19 has no package to apply to, and `danaview_ai_genkit` is not created.
+- AIS-08 to AIS-10 are built custom for all five providers, exactly as written. D-47 (pure `dart:io`, no vendor SDKs) and V2-203 stay final. V2-228 resolves to "not adopted". Rule 19 has no package to apply to, and `dovo_ai_genkit` is not created.
 - Useful carry-overs for AIS-08:
   - The **guard pattern** used here maps directly onto `HttpTransport` and its acceptance tests: allow-list per provider, hash ticket, header whitelist with transport-set key header, attempt cap, recorded responses for typed failures.
   - The wire shapes in §3 C5 are a cross-check for AIS-09/AIS-10's hand-written golden fixtures. Gemini uses `responseJsonSchema`, Anthropic uses `output_config.format`, and OpenRouter takes OpenAI's body at `/api/v1`.

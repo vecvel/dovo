@@ -1,7 +1,7 @@
 // OWNER: S3-Q
 //
 // Slice S3 E2E (BUILD_PLAN v1.2 §1A, S3-Q; the S3 share of HOM-32 and of QA-101 scenario 1): with
-// DANAVIEW_FILES_HOME=true, on the real app router and the real S2 + S3 wiring
+// DOVO_FILES_HOME=true, on the real app router and the real S2 + S3 wiring
 // (`filesHomeOverrides` with `documentsOverrides`, and `installIncomingDocumentOpen` exactly as
 // lib/main.dart does) on the iOS Simulator:
 //
@@ -15,11 +15,11 @@
 //      real `canPreview` decides); with Quick Look failing the text and CSV fall back to the in-app
 //      viewers (rows shown); the zip gets the file card, whose Share and Open in another app hand
 //      the library file over; Recents record every open;
-//   5. Open with Danaview: a PDF that iOS copied into Documents/Inbox arrives on the app's
-//      `danaview/media_intent` channel as from the AppDelegate; it is imported into Imported
+//   5. Open with Dovo: a PDF that iOS copied into Documents/Inbox arrives on the app's
+//      `dovo/media_intent` channel as from the AppDelegate; it is imported into Imported
 //      (sourceHint openWith), opened in the PDF viewer and the system copy removed; the same file
 //      from outside the app opens the entry already there (no second copy, source unchanged);
-//   6. the Share Extension inbox: a batch laid out as ios/DanaviewShare/InboxWriter.swift writes it
+//   6. the Share Extension inbox: a batch laid out as ios/DovoShare/InboxWriter.swift writes it
 //      (a PDF and a JPEG, target folder picked in the extension) is placed in the real App Group
 //      container next to an incomplete batch; on the next foreground the importer moves the complete
 //      batch into the folder (sourceHint shareExtension), shows the toast, deletes the batch and
@@ -38,11 +38,11 @@
 // share sheet and "Open in", and the Quick Look port records `present` (its `canPreview` is the real
 // native probe). With `--dart-define=DV_S3_REAL_QL=true` the Word file is shown in the real
 // QLPreviewController, and the scenario waits up to 3 minutes for a person (or a simulator tool) to
-// tap Done. The real Share Extension UI and Files' "Open in Danaview" are the manual simulator checks
+// tap Done. The real Share Extension UI and Files' "Open in Dovo" are the manual simulator checks
 // of S3-QA.md.
 //
 // Run: integration_test/v12/s3/tool/make_s3_docs.sh
-//      DV_E2E_EXTRA_DEFINES="DANAVIEW_FILES_HOME=true DV_S3_DOCS=$PWD/build/e2e/s3_docs" \
+//      DV_E2E_EXTRA_DEFINES="DOVO_FILES_HOME=true DV_S3_DOCS=$PWD/build/e2e/s3_docs" \
 //        scripts/ci/editor/e2e_ios.sh --target integration_test/v12/s3/s3_documents_test.dart iphone
 
 // ignore_for_file: avoid_print, implementation_imports, depend_on_referenced_packages
@@ -50,25 +50,25 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:danaview/app.dart';
-import 'package:danaview/main.dart' show editorAppOverrides;
-import 'package:danaview/router/app_router.dart' show appNavigatorKey;
-import 'package:danaview/wiring/documents_wiring.dart';
-import 'package:danaview/wiring/files_home_wiring.dart';
-import 'package:danaview_data/danaview_data.dart';
-import 'package:danaview_documents/danaview_documents.dart';
-import 'package:danaview_editor/danaview_editor.dart';
-import 'package:danaview_editor_engine/danaview_editor_engine.dart';
-import 'package:danaview_engine/danaview_engine.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/flags.dart';
-import 'package:danaview_features/src/library/file_actions/file_actions.dart';
-import 'package:danaview_features/src/library/import/import_pickers.dart';
-import 'package:danaview_features/src/library/import/import_providers.dart';
-import 'package:danaview_features/src/player/danaview_player_actions.dart' show isSystemOpenInCopy;
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_platform/danaview_platform.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo/app.dart';
+import 'package:dovo/main.dart' show editorAppOverrides;
+import 'package:dovo/router/app_router.dart' show appNavigatorKey;
+import 'package:dovo/wiring/documents_wiring.dart';
+import 'package:dovo/wiring/files_home_wiring.dart';
+import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_documents/dovo_documents.dart';
+import 'package:dovo_editor/dovo_editor.dart';
+import 'package:dovo_editor_engine/dovo_editor_engine.dart';
+import 'package:dovo_engine/dovo_engine.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_features/src/library/file_actions/file_actions.dart';
+import 'package:dovo_features/src/library/import/import_pickers.dart';
+import 'package:dovo_features/src/library/import/import_providers.dart';
+import 'package:dovo_features/src/player/dovo_player_actions.dart' show isSystemOpenInCopy;
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_platform/dovo_platform.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -242,9 +242,9 @@ final class _World {
         fileOutPortProvider.overrideWithValue(out),
         documentViewerSetupProvider.overrideWithValue(documentViewerSetupFor(TargetPlatform.iOS, quickLook: quickLook)),
       ],
-      child: const DanaviewApp(),
+      child: const DovoApp(),
     ));
-    await E2eApp.pumpUntil(tester, () => find.byType(DanaviewHomeScreen).evaluate().isNotEmpty, what: 'Home');
+    await E2eApp.pumpUntil(tester, () => find.byType(DovoHomeScreen).evaluate().isNotEmpty, what: 'Home');
   }
 
   Future<void> close(WidgetTester tester) async {
@@ -257,13 +257,13 @@ final class _World {
 }
 
 Future<_World> _boot() async {
-  if (!FeatureFlags.filesHomeEnabled) throw StateError('Build with --dart-define=DANAVIEW_FILES_HOME=true');
+  if (!FeatureFlags.filesHomeEnabled) throw StateError('Build with --dart-define=DOVO_FILES_HOME=true');
   if (_docsDir.isEmpty) throw StateError('Pass --dart-define=DV_S3_DOCS=<dir> (integration_test/v12/s3/tool/make_s3_docs.sh)');
   IncomingMediaBridge.setLaunchArgs(const []);
   await PlatformBridge.initializeWindow();
   if (PlatformBridge.isMobile) await PlayerOrientation.applyAppDefault();
   final prefs = await SharedPreferences.getInstance();
-  final player = MpvPlaybackEngine(subtitleFontAssets: DanaviewFonts.files);
+  final player = MpvPlaybackEngine(subtitleFontAssets: DovoFonts.files);
   await player.initialize();
   var editor = EditorBootstrap.unavailable();
   if (EditorAvailability.platform is EditorSupported) {
@@ -394,7 +394,7 @@ Future<void> _openRow(WidgetTester tester, FileEntry entry, {bool all = false}) 
   await E2eApp.pumpUntil(tester, () => find.byType(DocumentViewer).evaluate().isNotEmpty, what: 'the viewer host');
 }
 
-/// The App Group container of `group.com.vecvel.danaview` on the simulator: a sibling of the app's
+/// The App Group container of `group.com.vecvel.dovo` on the simulator: a sibling of the app's
 /// data container (`…/data/Containers/{Data/Application,Shared/AppGroup}/<uuid>`), found by its
 /// container metadata. Null when there is none (no entitlement).
 Directory? _appGroupContainer(String support) {
@@ -406,12 +406,12 @@ Directory? _appGroupContainer(String support) {
   for (final d in groups.listSync().whereType<Directory>()) {
     final meta = File('${d.path}/.com.apple.mobile_container_manager.metadata.plist');
     if (!meta.existsSync()) continue;
-    if (latin1.decode(meta.readAsBytesSync(), allowInvalid: true).contains('group.com.vecvel.danaview')) return d;
+    if (latin1.decode(meta.readAsBytesSync(), allowInvalid: true).contains('group.com.vecvel.dovo')) return d;
   }
   return null;
 }
 
-/// Writes a batch as ios/DanaviewShare/InboxWriter.swift does: streamed copies under
+/// Writes a batch as ios/DovoShare/InboxWriter.swift does: streamed copies under
 /// `items/<n>/<name>`, `manifest.json` last (or not at all for an interrupted share).
 Directory _writeBatch(Directory group, String batchId, List<File> files, {String? targetFolderId, bool complete = true}) {
   final batch = Directory('${group.path}/Inbox/$batchId')..createSync(recursive: true);
@@ -430,7 +430,7 @@ Directory _writeBatch(Directory group, String batchId, List<File> files, {String
   }
   if (complete) {
     final manifest = jsonEncode({
-      'format': 'danaview.inbox',
+      'format': 'dovo.inbox',
       'schema': 1,
       'createdAt': DateTime.now().millisecondsSinceEpoch,
       'items': items,
@@ -465,7 +465,7 @@ void main() {
     for (final tab in HomeTab.values) {
       expect(find.byKey(homeTabKey(tab)), findsOneWidget, reason: '${tab.name} tab');
     }
-    expect(IncomingMediaBridge.interceptor, isNotNull, reason: 'Open with Danaview is installed');
+    expect(IncomingMediaBridge.interceptor, isNotNull, reason: 'Open with Dovo is installed');
     _report('tabs ok, Documents shown; Open with interceptor installed');
     await E2eApp.screenshot(tester, 's3-01-home');
 
@@ -481,7 +481,7 @@ void main() {
     for (final n in [_pdf, _txt, _csv, _docx, _zip]) {
       imported[n] = await _awaitImport(tester, store, n, before);
     }
-    final c = ProviderScope.containerOf(tester.element(find.byType(DanaviewApp)), listen: false);
+    final c = ProviderScope.containerOf(tester.element(find.byType(DovoApp)), listen: false);
     await E2eApp.pumpUntil(tester, () => c.read(importServiceProvider)!.items.every((i) => i.state.isFinal), what: 'imports to finish');
     await E2eApp.screenshot(tester, 's3-02-import-sheet');
     await _dismissSheet(tester);
@@ -532,7 +532,7 @@ void main() {
     ];
     _report('Documents file menu: $fileMenu');
     for (final id in ['file-share', 'file-save-out', 'file-info']) {
-      expect(fileMenu, contains(id), reason: 'FIX-S3Q-1: $id for a Danaview-folder document');
+      expect(fileMenu, contains(id), reason: 'FIX-S3Q-1: $id for a Dovo-folder document');
     }
     await E2eApp.screenshot(tester, 's3-04b-document-file-menu');
     await tester.ensureVisible(_key('file-info'));
@@ -649,7 +649,7 @@ void main() {
     expect(recents, containsAll([for (final n in [_pdf, _txt, _csv, _docx, _zip]) imported[n]!.id]), reason: 'Recents record every open');
     _report('Recents: ${recents.length} entries, every opened document recorded');
 
-    // ---- 5. Open with Danaview ----
+    // ---- 5. Open with Dovo ----
     // The app container's Documents folder (iOS puts an "Open in" copy into Documents/Inbox).
     // On the simulator the container itself sits under the Mac's ~/Library, so cut at the last
     // `/Library/` (the container's own), never the first.
@@ -662,7 +662,7 @@ void main() {
     originals[_openWith]!.copySync(inboxCopy.path);
     final beforeOpen = _entryIds(store);
     ServicesBinding.instance.channelBuffers.push(
-        'danaview/media_intent', const StandardMethodCodec().encodeMethodCall(MethodCall('onOpenMedia', inboxCopy.path)), (_) {});
+        'dovo/media_intent', const StandardMethodCodec().encodeMethodCall(MethodCall('onOpenMedia', inboxCopy.path)), (_) {});
     await E2eApp.pumpUntil(tester, () => _newEntryNamed(store, _openWith, beforeOpen) != null, what: 'the Open with import');
     final opened = _newEntryNamed(store, _openWith, beforeOpen)!;
     await E2eApp.pumpUntil(tester, () => find.byType(PdfViewer).evaluate().isNotEmpty, what: 'the PDF viewer after Open with');
@@ -688,7 +688,7 @@ void main() {
     await _viewerBack(tester);
     // The same file again, from outside the app: the entry already there opens; no copy is added.
     final countBefore = store.reader.allEntries(includeTrashed: true).length;
-    ServicesBinding.instance.channelBuffers.push('danaview/media_intent',
+    ServicesBinding.instance.channelBuffers.push('dovo/media_intent',
         const StandardMethodCodec().encodeMethodCall(MethodCall('onOpenMedia', Uri.file(originals[_openWith]!.path).toString())), (_) {});
     await E2eApp.pumpUntil(tester, () => find.byType(PdfViewer).evaluate().isNotEmpty, what: 'the viewer for the same file');
     expect(store.reader.allEntries(includeTrashed: true).length, countBefore, reason: 'the same content opens the existing entry');
@@ -700,7 +700,7 @@ void main() {
     final dirs = await FilesHomeDirectories.resolve();
     final group = _appGroupContainer(dirs.support);
     if (group == null) {
-      fail('no App Group container for group.com.vecvel.danaview next to the app container (entitlement missing?)');
+      fail('no App Group container for group.com.vecvel.dovo next to the app container (entitlement missing?)');
     }
     _report('App Group container found (Inbox ${Directory('${group.path}/Inbox').existsSync() ? 'present' : 'not created yet'})');
     await _openFolders(tester);

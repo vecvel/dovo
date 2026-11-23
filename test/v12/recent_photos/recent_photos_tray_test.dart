@@ -7,27 +7,27 @@
 // * many: at most `recentPhotosTrayLimit` tiles plus a "+N See all" tile, scrollable sideways;
 // * the system library joins only after the "Show my photo library" opt-in, never asks for access
 //   before it, and is loaded by the tray once opted in;
-// * DANAVIEW_FILES_HOME off: the tray is absent (standalone and inside the Home slot); on: it sits
+// * DOVO_FILES_HOME off: the tray is absent (standalone and inside the Home slot); on: it sits
 //   in the Overview below Continue watching;
 // * the matrix 280–1280 px × text scale 0.85–1.35: no overflow, targets ≥ 44 px, semantics
 //   labels, computed contrast ≥ 4.5:1 on the See all tile.
 
-// The root package reaches danaview_library(_native) through danaview_features.
+// The root package reaches dovo_library(_native) through dovo_features.
 // ignore_for_file: depend_on_referenced_packages
 
 import 'dart:async';
 
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/library/home/home_tab_host.dart';
-import 'package:danaview_features/src/library/home/recent_photos_tray.dart';
-import 'package:danaview_features/src/library/library_widgets.dart';
-import 'package:danaview_features/src/library/organise/organise_providers.dart';
-import 'package:danaview_features/src/library/photos/photo_grid_item.dart';
-import 'package:danaview_features/src/library/photos/photos_tab_providers.dart';
-import 'package:danaview_features/src/library/sources/desktop_photos_source.dart';
-import 'package:danaview_features/src/library/sources/system_photos_source.dart';
-import 'package:danaview_library_native/danaview_library_native.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/library/home/home_tab_host.dart';
+import 'package:dovo_features/src/library/home/recent_photos_tray.dart';
+import 'package:dovo_features/src/library/library_widgets.dart';
+import 'package:dovo_features/src/library/organise/organise_providers.dart';
+import 'package:dovo_features/src/library/photos/photo_grid_item.dart';
+import 'package:dovo_features/src/library/photos/photos_tab_providers.dart';
+import 'package:dovo_features/src/library/sources/desktop_photos_source.dart';
+import 'package:dovo_features/src/library/sources/system_photos_source.dart';
+import 'package:dovo_library_native/dovo_library_native.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -128,7 +128,7 @@ SystemPhotoAsset _asset(String id, DateTime created) => SystemPhotoAsset(
     );
 
 List<Override> _overrides({List<PhotoGridItem> photos = const [], SystemPhotoLibrary? system, SortPreferenceStore? prefs}) => [
-      danaviewPhotoItemsProvider.overrideWithValue(photos),
+      dovoPhotoItemsProvider.overrideWithValue(photos),
       systemPhotoLibraryProvider.overrideWithValue(system),
       systemPhotosControllerProvider.overrideWith(
         (ref) => SystemPhotosController(library: system, platform: system == null ? null : SystemPhotoPlatform.photoKit),
@@ -139,12 +139,12 @@ List<Override> _overrides({List<PhotoGridItem> photos = const [], SystemPhotoLib
 
 /// The tray on an Overview-like page: library insets, vertical scroll.
 Widget _page(Widget tray) => ColoredBox(
-      color: DanaviewColors.background,
+      color: DovoColors.background,
       child: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) => CustomScrollView(slivers: [
             SliverPadding(
-              padding: danaviewLibraryInsets(constraints.maxWidth),
+              padding: dovoLibraryInsets(constraints.maxWidth),
               sliver: SliverList.list(children: [tray, const SizedBox(height: 40, child: Text('BELOW'))]),
             ),
           ]),
@@ -272,8 +272,8 @@ void main() {
   testWidgets('the system library joins only after the opt-in (Q-N8); no access asked before', (tester) async {
     useFilesHome(true);
     final fake = _FakeLibrary([_asset('A', DateTime(2026, 10, 22, 19)), _asset('B', DateTime(2020, 1, 1))]);
-    final danaview = synthetic(2, from: DateTime(2026, 10, 22, 18));
-    var env = await _pump(tester, const RecentPhotosTray(), photos: danaview, system: fake);
+    final dovo = synthetic(2, from: DateTime(2026, 10, 22, 18));
+    var env = await _pump(tester, const RecentPhotosTray(), photos: dovo, system: fake);
     expect(_tiles(), findsNWidgets(2));
     expect(fake.requests, 0);
     expect(fake.fetches, 0);
@@ -284,7 +284,7 @@ void main() {
     // Opting in on the Photos tab granted the access (V2-103).
     fake.status = PhotoLibraryAuthorization.authorized;
     final opened = <List<PhotoGridItem>>[];
-    env = await _pump(tester, RecentPhotosTray(onOpenPhoto: (list, _) => opened.add(list)), photos: danaview, system: fake, prefs: prefs);
+    env = await _pump(tester, RecentPhotosTray(onOpenPhoto: (list, _) => opened.add(list)), photos: dovo, system: fake, prefs: prefs);
     await pumpFrames(tester, count: 3);
     expect(_tiles(), findsNWidgets(4));
     expect(fake.fetches, greaterThan(0));
@@ -293,7 +293,7 @@ void main() {
     await tester.tap(_tiles().first);
     await tester.pump();
     expect([for (final p in opened.single) p.origin],
-        [PhotoOrigin.system, PhotoOrigin.danaview, PhotoOrigin.danaview, PhotoOrigin.system]);
+        [PhotoOrigin.system, PhotoOrigin.dovo, PhotoOrigin.dovo, PhotoOrigin.system]);
     expect(find.bySemanticsLabel(RegExp(r'^Photo IMG_A\.HEIC, 22 October 2026$')), findsOneWidget);
     await finishHome(tester, env);
   });
@@ -328,8 +328,8 @@ void main() {
     )..status = PhotoLibraryAuthorization.authorized;
     final prefs = InMemorySortPreferenceStore();
     await prefs.write(photosShowSystemLibraryKey, 'true');
-    final danaview = synthetic(1, from: DateTime(2026, 10, 22, 18));
-    final env = await _pump(tester, const RecentPhotosTray(), photos: danaview, system: fake, prefs: prefs);
+    final dovo = synthetic(1, from: DateTime(2026, 10, 22, 18));
+    final env = await _pump(tester, const RecentPhotosTray(), photos: dovo, system: fake, prefs: prefs);
     await pumpFrames(tester, count: 3);
     expect(_tiles(), findsNWidgets(4));
 
@@ -374,7 +374,7 @@ void main() {
   });
 
   group('inside the Home', () {
-    Widget home() => DanaviewHomeScreen(
+    Widget home() => DovoHomeScreen(
           onOpenPlayer: () {},
           onOpenFolder: (_) {},
           onOpenPlaylist: (_) {},
@@ -426,7 +426,7 @@ void main() {
         await seedFixedLibrary(env);
         await tester.pumpWidget(libraryTestApp(
           env,
-          DanaviewHomeScreen(
+          DovoHomeScreen(
             onOpenPlayer: () {},
             onOpenFolder: (_) {},
             onOpenPlaylist: (_) {},
@@ -467,8 +467,8 @@ void main() {
   });
 
   test('the See all tile text has computed contrast >= 4.5:1', () {
-    const fill = DanaviewColors.surfaceElevated;
-    expect(DanaviewColors.contrastRatio(DanaviewColors.foregroundOn(fill), fill), greaterThanOrEqualTo(4.5));
+    const fill = DovoColors.surfaceElevated;
+    expect(DovoColors.contrastRatio(DovoColors.foregroundOn(fill), fill), greaterThanOrEqualTo(4.5));
   });
 
   group('matrix 280–1280 px × text scale 0.85–1.35', () {

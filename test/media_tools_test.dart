@@ -5,10 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:danaview_data/danaview_data.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_platform/danaview_platform.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_platform/dovo_platform.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import 'library_test_utils.dart';
 import 'tooltip_finder.dart';
@@ -58,7 +58,7 @@ Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
 Finder _storageAction(String id) => find.byKey(ValueKey('storage-row-$id-action'));
 
 Future<void> _finish(WidgetTester tester, LibraryTestEnv env) async {
-  DanaviewToast.dismiss();
+  DovoToast.dismiss();
   await tester.pumpWidget(const SizedBox());
   await env.dispose();
 }
@@ -332,7 +332,7 @@ void main() {
         final inspector = _FakeInspector((_) => pending.future);
         await tester.pumpWidget(libraryTestApp(
           env,
-          DanaviewMediaInfoScreen(onBack: () {}),
+          DovoMediaInfoScreen(onBack: () {}),
           textScale: surface.textScale,
           platform: _platformFor(surface),
           overrides: [
@@ -375,10 +375,10 @@ void main() {
       final videoPath = joinPath([media.path, 'Movie 1 - $longTitle.mp4']);
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewMediaInfoScreen(onBack: () {}),
+        DovoMediaInfoScreen(onBack: () {}),
         overrides: [mediaInspectorProvider.overrideWithValue(inspector)],
       ));
-      final container = ProviderScope.containerOf(tester.element(find.byType(DanaviewMediaInfoScreen)));
+      final container = ProviderScope.containerOf(tester.element(find.byType(DovoMediaInfoScreen)));
       await container.read(playerControllerProvider.notifier).openMedia(localRef(videoPath));
       await pumpFrames(tester);
       expect(find.text('Now in the player'), findsOneWidget);
@@ -421,7 +421,7 @@ void main() {
       final env = await LibraryTestEnv.create();
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewMediaInfoScreen(onBack: () {}),
+        DovoMediaInfoScreen(onBack: () {}),
         platform: TargetPlatform.macOS,
         overrides: [
           mediaInspectorProvider.overrideWithValue(_FakeInspector((_) async => _richInfo)),
@@ -456,7 +456,7 @@ void main() {
     Future<void> pumpWith(WidgetTester tester, LibraryTestEnv env, MediaInfoResult result, {TestSurface? surface}) async {
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewMediaInfoScreen(onBack: () {}),
+        DovoMediaInfoScreen(onBack: () {}),
         textScale: surface?.textScale ?? 1,
         platform: surface == null ? TargetPlatform.iOS : _platformFor(surface),
         overrides: [
@@ -619,7 +619,7 @@ void main() {
       final reads = <String>[];
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewMediaInfoScreen(onBack: () {}),
+        DovoMediaInfoScreen(onBack: () {}),
         overrides: [
           mediaInfoReaderProvider.overrideWithValue(_RecordingReader(reads, MediaInfoPhoto(_photoInfo))),
           mediaInfoPickerProvider.overrideWithValue(picker),
@@ -630,11 +630,11 @@ void main() {
       await pumpFrames(tester);
       expect(picker.picks, ['photos']);
       expect(reads, [_photoInfo.path]);
-      expect(find.text('From Danaview library'), findsNothing, reason: 'no library store in this app');
+      expect(find.text('From Dovo library'), findsNothing, reason: 'no library store in this app');
 
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewMediaInfoScreen(key: const ValueKey('desktop'), onBack: () {}),
+        DovoMediaInfoScreen(key: const ValueKey('desktop'), onBack: () {}),
         overrides: [
           mediaInfoReaderProvider.overrideWithValue(_RecordingReader(reads, MediaInfoPhoto(_photoInfo))),
           mediaInfoPickerProvider.overrideWithValue(_FakePicker(null, canPickPhotos: false)),
@@ -683,7 +683,7 @@ void main() {
       final reads = <String>[];
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewMediaInfoScreen(onBack: () {}, initialPath: _pdfInfo.path),
+        DovoMediaInfoScreen(onBack: () {}, initialPath: _pdfInfo.path),
         overrides: [
           mediaInfoReaderProvider.overrideWithValue(_RecordingReader(reads, MediaInfoDocument(_pdfInfo))),
           mediaInfoPickerProvider.overrideWithValue(_FakePicker(null)),
@@ -721,7 +721,7 @@ void main() {
         final env = await LibraryTestEnv.create();
         await tester.pumpWidget(libraryTestApp(
           env,
-          DanaviewDataUsageScreen(onBack: () {}),
+          DovoDataUsageScreen(onBack: () {}),
           textScale: surface.textScale,
           platform: _platformFor(surface),
         ));
@@ -763,7 +763,7 @@ void main() {
           await seedLibrary(env, existingDir: media.path);
           await tester.pumpWidget(libraryTestApp(
             env,
-            DanaviewStorageScreen(onBack: () {}),
+            DovoStorageScreen(onBack: () {}),
             textScale: surface.textScale,
             platform: _platformFor(surface),
             overrides: [storageUsageServiceProvider.overrideWithValue(_FakeStorage(usage))],
@@ -775,7 +775,7 @@ void main() {
             await _scrollTo(
               tester,
               find.textContaining(
-                _platformFor(surface) == TargetPlatform.iOS ? 'On My iPhone › Danaview' : 'never deletes videos',
+                _platformFor(surface) == TargetPlatform.iOS ? 'On My iPhone › Dovo' : 'never deletes videos',
               ),
             );
           } else {
@@ -796,7 +796,7 @@ void main() {
       final playlists = env.library.getSavedPlaylistNames();
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewStorageScreen(onBack: () {}),
+        DovoStorageScreen(onBack: () {}),
         overrides: [storageUsageServiceProvider.overrideWithValue(_FakeStorage(_mobileUsage))],
       ));
       await pumpFrames(tester);
@@ -830,7 +830,7 @@ void main() {
       final history = env.library.getRecentlyPlayed();
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewStorageScreen(onBack: () {}),
+        DovoStorageScreen(onBack: () {}),
         textScale: 1.35,
         overrides: [storageUsageServiceProvider.overrideWithValue(_FakeStorage(_desktopUsage))],
       ));
@@ -856,10 +856,10 @@ void main() {
       final storage = _FakeStorage(_mobileUsage);
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewStorageScreen(onBack: () {}),
+        DovoStorageScreen(onBack: () {}),
         overrides: [storageUsageServiceProvider.overrideWithValue(storage)],
       ));
-      final container = ProviderScope.containerOf(tester.element(find.byType(DanaviewStorageScreen)));
+      final container = ProviderScope.containerOf(tester.element(find.byType(DovoStorageScreen)));
       final playing = joinPath([media.path, 'Movie 2 - $longTitle.mp4']);
       await container.read(playerControllerProvider.notifier).openMedia(localRef(playing));
       await pumpFrames(tester);
@@ -895,7 +895,7 @@ void main() {
     late Directory cache;
 
     setUp(() {
-      root = Directory.systemTemp.createTempSync('danaview_storage_test_');
+      root = Directory.systemTemp.createTempSync('dovo_storage_test_');
       documents = Directory(joinPath([root.path, 'Documents']))..createSync();
       cache = Directory(joinPath([root.path, 'tmp']))..createSync();
     });
@@ -956,8 +956,8 @@ void main() {
       // iOS: Library/Caches from path_provider, and tmp, where the document picker puts its copies.
       final caches = Directory(joinPath([root.path, 'Library', 'Caches']))..createSync(recursive: true);
       write([caches.path, 'thumbs', 'a.jpg'], 100);
-      final picked = write([cache.path, 'com.example.danaview-Inbox', 'Holiday.mov'], 5000);
-      final inUse = write([cache.path, 'com.example.danaview-Inbox', 'Playing.mp4'], 70);
+      final picked = write([cache.path, 'com.example.dovo-Inbox', 'Holiday.mov'], 5000);
+      final inUse = write([cache.path, 'com.example.dovo-Inbox', 'Playing.mp4'], 70);
       final missing = Directory(joinPath([root.path, 'gone']));
       // Listed twice and through a nested folder: still counted once.
       final service = StorageUsageService(

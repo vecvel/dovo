@@ -89,7 +89,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path release-artifacts | Out-Null
 
           # 1. Create portable ZIP package
-          $zipName = "danaview-$ver-windows-x64-portable.zip"
+          $zipName = "dovo-$ver-windows-x64-portable.zip"
           Write-Host "Compressing portable release to $zipName..."
           Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "release-artifacts\$zipName" -Force
 
@@ -101,7 +101,7 @@ jobs:
           }
           if (Test-Path $isccPath) {
             Write-Host "Compiling installer exe with Inno Setup..."
-            & $isccPath /DAppVersion="$verName" /DOutputDir="$PWD\release-artifacts" windows\packaging\danaview.iss
+            & $isccPath /DAppVersion="$verName" /DOutputDir="$PWD\release-artifacts" windows\packaging\dovo.iss
           } else {
             Write-Warning "Inno Setup compiler not available; installer creation skipped."
           }
@@ -122,13 +122,13 @@ jobs:
           VERSION_NAME: ${{ steps.version.outputs.version_name }}
         run: |
           $content = @"
-          ## Danaview Windows Release ($($env:APP_VERSION))
+          ## Dovo Windows Release ($($env:APP_VERSION))
 
           Ultra-high performance HDR media player for Windows 10 and Windows 11 with hardware acceleration.
 
           ### 📦 Download Packages
-          * **Setup Installer (\`danaview-$($env:VERSION_NAME)-windows-x64-setup.exe\`)**: Recommended installer with Start Menu integration, desktop shortcut, and clean uninstaller.
-          * **Portable ZIP (\`danaview-$($env:APP_VERSION)-windows-x64-portable.zip\`)**: Standalone archive; extract and run \`danaview.exe\` without installation.
+          * **Setup Installer (\`dovo-$($env:VERSION_NAME)-windows-x64-setup.exe\`)**: Recommended installer with Start Menu integration, desktop shortcut, and clean uninstaller.
+          * **Portable ZIP (\`dovo-$($env:APP_VERSION)-windows-x64-portable.zip\`)**: Standalone archive; extract and run \`dovo.exe\` without installation.
 
           ### 🚀 Features & Capabilities
           * **Universal Playback**: Hardware-accelerated decoding for HEVC, AV1, VP9, H.264, MKV, MP4, HLS, DASH, and audio streams.
@@ -140,7 +140,7 @@ jobs:
           ### 🔒 Integrity & Verification
           Checksums are listed in \`checksums-sha256.txt\`. Verify your download in PowerShell via:
           \`\`\`powershell
-          Get-FileHash danaview-$($env:VERSION_NAME)-windows-x64-setup.exe -Algorithm SHA256
+          Get-FileHash dovo-$($env:VERSION_NAME)-windows-x64-setup.exe -Algorithm SHA256
           \`\`\`
           "@
           Set-Content -Path release-notes.md -Value $content
@@ -148,7 +148,7 @@ jobs:
       - name: Upload Artifacts to Actions Run
         uses: actions/upload-artifact@v7
         with:
-          name: danaview-windows-${{ steps.version.outputs.version }}
+          name: dovo-windows-${{ steps.version.outputs.version }}
           path: release-artifacts/*
 
       - name: Publish GitHub Release
@@ -156,7 +156,7 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.version.outputs.tag }}
-          name: "Danaview Windows ${{ steps.version.outputs.version }}"
+          name: "Dovo Windows ${{ steps.version.outputs.version }}"
           body_path: release-notes.md
           files: release-artifacts/*
           draft: ${{ github.event_name == 'workflow_dispatch' && inputs.draft || false }}

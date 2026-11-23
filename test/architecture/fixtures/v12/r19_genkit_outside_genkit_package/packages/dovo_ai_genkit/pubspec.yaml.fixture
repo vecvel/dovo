@@ -1,0 +1,5 @@
+name: dovo_ai_genkit
+dependencies:
+  genkit: ^0.5.0
+  dovo_ai_providers:
+    path: ../dovo_ai_providers

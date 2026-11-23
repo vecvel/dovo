@@ -9,15 +9,15 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:danaview_editor/src/app/editor_availability.dart';
-import 'package:danaview_editor/src/app/flags_v12.dart';
-import 'package:danaview_editor/src/editor/actions/editor_action_registry.dart';
-import 'package:danaview_editor/src/editor/contracts/contracts.dart';
-import 'package:danaview_editor/src/editor/toolbar/tool_sets.dart';
-import 'package:danaview_editor/src/editor/wiring/action_bindings.dart';
-import 'package:danaview_editor_core/model.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/flags.dart';
+import 'package:dovo_editor/src/app/editor_availability.dart';
+import 'package:dovo_editor/src/app/flags_v12.dart';
+import 'package:dovo_editor/src/editor/actions/editor_action_registry.dart';
+import 'package:dovo_editor/src/editor/contracts/contracts.dart';
+import 'package:dovo_editor/src/editor/toolbar/tool_sets.dart';
+import 'package:dovo_editor/src/editor/wiring/action_bindings.dart';
+import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/flags.dart';
 
 import '../../library_test_utils.dart';
 
@@ -91,7 +91,7 @@ void main() {
   });
 
   group('the 1.2.0 flags default to false (V2-04)', () {
-    test('danaview_features', () {
+    test('dovo_features', () {
       expect(FeatureFlags.filesHome, isFalse);
       expect(FeatureFlags.photoEditor, isFalse);
       expect(FeatureFlags.beauty, isFalse);
@@ -102,7 +102,7 @@ void main() {
       );
     });
 
-    test('danaview_editor', () {
+    test('dovo_editor', () {
       expect(EditorFlagsV12.photoEditor, isFalse);
       expect(EditorFlagsV12.beauty, isFalse);
       expect(EditorFlagsV12.filesHome, isFalse);
@@ -137,7 +137,7 @@ void main() {
         final env = await LibraryTestEnv.create();
         await tester.pumpWidget(libraryTestApp(
           env,
-          DanaviewHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+          DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
           textScale: surface.textScale,
         ));
         await pumpFrames(tester);

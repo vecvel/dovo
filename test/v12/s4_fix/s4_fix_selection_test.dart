@@ -2,26 +2,26 @@
 //
 // FIX-S4Q-2 (S4-Q's E2E finding): the rows of the Documents tab and the cards of the All tab take
 // part in the Home selection (HOM-12's SelectionDragRegion), as the app composes them
-// (DanaviewApp over `filesHomeOverrides` and an in-process HOM-17 library): a long press on a PDF
+// (DovoApp over `filesHomeOverrides` and an in-process HOM-17 library): a long press on a PDF
 // or another document starts selection mode on it, dragging without lifting extends the range, a
 // tap toggles while selecting (and opens nothing), a selected row says so; the selection runs
 // across the Documents tab and the All page (the search's "Show: All"), so "Merge into PDF" in the selection bar takes PDFs and photos in pick order,
 // and is not offered once a Word file is in the selection. Linked-folder rows stay out.
 
-// The root package reaches the library through danaview_features in its fixtures.
+// The root package reaches the library through dovo_features in its fixtures.
 // ignore_for_file: depend_on_referenced_packages, implementation_imports
 
 import 'dart:io';
 
-import 'package:danaview/app.dart';
-import 'package:danaview/wiring/files_home_wiring.dart';
-import 'package:danaview_documents/danaview_documents.dart' show DocumentViewer;
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/flags.dart';
-import 'package:danaview_features/src/library/file_actions/file_action_providers.dart' show mergeIntoPdfHandlerProvider;
-import 'package:danaview_features/src/library/search/home_search_state.dart' show homeSearchOpenProvider;
-import 'package:danaview_features/src/library/selection/selection_model.dart' show homeSelectionProvider;
-import 'package:danaview_library/danaview_library.dart';
+import 'package:dovo/app.dart';
+import 'package:dovo/wiring/files_home_wiring.dart';
+import 'package:dovo_documents/dovo_documents.dart' show DocumentViewer;
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_features/src/library/file_actions/file_action_providers.dart' show mergeIntoPdfHandlerProvider;
+import 'package:dovo_features/src/library/search/home_search_state.dart' show homeSearchOpenProvider;
+import 'package:dovo_features/src/library/selection/selection_model.dart' show homeSelectionProvider;
+import 'package:dovo_library/dovo_library.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:material_ui/material_ui.dart';
@@ -146,7 +146,7 @@ Future<_App> _pumpApp(WidgetTester tester) async {
     // The S4 merge handler (HOM-28) as a recorder: the bar offers Merge into PDF once it exists.
     mergeIntoPdfHandlerProvider.overrideWithValue((context, items) async => merged.add([for (final i in items) i.name])),
   ]);
-  await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const DanaviewApp()));
+  await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const DovoApp()));
   await pumpFrames(tester);
   return _App(tester, env, container, lib, entries, tmp, merged);
 }

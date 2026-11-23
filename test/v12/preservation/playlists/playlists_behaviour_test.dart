@@ -2,7 +2,7 @@
 //
 // BUILD_PLAN HOM-07 (FILES_MEDIA_HOME_PLAN P-4, P-6; ARCH v1.2 V2-32): the 1.1 Playlists section,
 // the playlist screen, the add-to-playlist sheet and the queue they feed behave exactly as in 1.1
-// with DANAVIEW_FILES_HOME off and, with it on, on the Playlists screen (the Videos tab's See all,
+// with DOVO_FILES_HOME off and, with it on, on the Playlists screen (the Videos tab's See all,
 // DESIGN_SYSTEM §10.4) and in the `Home` tab (Continue watching's add-to-playlist sheet). The
 // transcript test replays one script of playlist actions in every host with a Playlists section
 // and requires the same result (same callbacks, same queue, same library), and pins the 1.1
@@ -10,10 +10,10 @@
 
 import 'dart:io';
 
-import 'package:danaview_domain/danaview_domain.dart';
-import 'package:danaview_features/danaview_features.dart' show HomeMediaCard;
-import 'package:danaview_features/src/library/library_widgets.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_features/dovo_features.dart' show HomeMediaCard;
+import 'package:dovo_features/src/library/library_widgets.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart' hide RepeatMode;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -25,7 +25,7 @@ import '../../../tooltip_finder.dart';
 Future<void> _enterName(WidgetTester tester, String name, String confirm) async {
   await tester.enterText(find.byType(EditableText), name);
   await pumpFrames(tester);
-  await tester.tap(find.widgetWithText(DanaviewButton, confirm));
+  await tester.tap(find.widgetWithText(DovoButton, confirm));
   await pumpFrames(tester);
 }
 
@@ -77,7 +77,7 @@ Future<List<Object?>> _runScript(WidgetTester tester, Directory tree, PlaylistsH
   record('rename');
   await waitOutToasts(tester);
   await playlistMenuAction(tester, host, 'Empty', 'Delete');
-  await tester.tap(find.widgetWithText(DanaviewButton, 'Delete'));
+  await tester.tap(find.widgetWithText(DovoButton, 'Delete'));
   await pumpFrames(tester);
   record('delete');
 
@@ -171,7 +171,7 @@ void main() {
         expect(find.text('New playlist'), findsOneWidget);
         await tester.enterText(find.byType(EditableText), 'road trip');
         await pumpFrames(tester);
-        await tester.tap(find.widgetWithText(DanaviewButton, 'Create'));
+        await tester.tap(find.widgetWithText(DovoButton, 'Create'));
         await pumpFrames(tester);
         expect(find.text('That name is already used by another playlist.'), findsOneWidget);
         await _enterName(tester, 'Anime', 'Create');
@@ -226,11 +226,11 @@ void main() {
         final env = await pumpPlaylistsHome(tester, host: host, tree: tree);
         await playlistMenuAction(tester, host, 'Road Trip', 'Delete');
         expect(find.text('"Road Trip" will be deleted. The videos stay on disk.'), findsOneWidget);
-        await tester.tap(find.widgetWithText(DanaviewButton, 'Cancel'));
+        await tester.tap(find.widgetWithText(DovoButton, 'Cancel'));
         await pumpFrames(tester);
         expect(env.library.getSavedPlaylistNames(), contains('Road Trip'));
         await playlistMenuAction(tester, host, 'Road Trip', 'Delete');
-        await tester.tap(find.widgetWithText(DanaviewButton, 'Delete'));
+        await tester.tap(find.widgetWithText(DovoButton, 'Delete'));
         await pumpFrames(tester);
         expect(find.text('Deleted "Road Trip"'), findsOneWidget);
         expect(env.library.getSavedPlaylistNames(), isNot(contains('Road Trip')));
@@ -328,20 +328,20 @@ void main() {
   for (final on in [false, true]) {
     group('playlist screen, ${on ? 'flag on' : 'flag off'}', () {
       List<String> titles(WidgetTester tester) => [
-            for (final row in tester.widgetList<DanaviewLibraryRow>(find.byType(DanaviewLibraryRow))) row.title,
+            for (final row in tester.widgetList<DovoLibraryRow>(find.byType(DovoLibraryRow))) row.title,
           ];
 
       testWidgets('P-4: Play and Shuffle queue the playlist; Play from here starts at the row', (tester) async {
         final calls = PlaylistCalls();
         final env = await pumpPlaylistScreen(tester, filesHome: on, tree: tree, calls: calls);
         expect(find.text('Playlist · 4 videos'), findsOneWidget);
-        await tester.tap(find.widgetWithText(DanaviewButton, 'Play'));
+        await tester.tap(find.widgetWithText(DovoButton, 'Play'));
         await pumpFrames(tester);
         expect(calls.playerOpens, 1);
         expect(queueOf(tester).items, trip);
         expect(queueOf(tester).currentIndex, 0);
 
-        await tester.tap(find.widgetWithText(DanaviewButton, 'Shuffle'));
+        await tester.tap(find.widgetWithText(DovoButton, 'Shuffle'));
         await pumpFrames(tester);
         expect(calls.playerOpens, 2);
         expect(queueOf(tester).isShuffled, isTrue);
@@ -362,7 +362,7 @@ void main() {
       testWidgets('P-4: missing entries are skipped by Play and refused with a toast', (tester) async {
         final calls = PlaylistCalls();
         final env = await pumpPlaylistScreen(tester, filesHome: on, tree: tree, calls: calls, name: longPlaylistName);
-        await tester.tap(find.widgetWithText(DanaviewButton, 'Play'));
+        await tester.tap(find.widgetWithText(DovoButton, 'Play'));
         await pumpFrames(tester);
         expect(queueOf(tester).items, trip.take(3).toList());
         await tester.scrollUntilVisible(find.text('Missing Movie.mp4'), 200, scrollable: find.byType(Scrollable).first);
@@ -376,8 +376,8 @@ void main() {
       testWidgets('P-4: drag the handle to reorder; the order is stored', (tester) async {
         final env = await pumpPlaylistScreen(tester, filesHome: on, tree: tree);
         expect(titles(tester), [for (final m in trip) m.title]);
-        final handle = find.byIcon(DanaviewIcons.dragHandle).first;
-        final rowHeight = tester.getSize(find.byType(DanaviewLibraryRow).first).height;
+        final handle = find.byIcon(DovoIcons.dragHandle).first;
+        final rowHeight = tester.getSize(find.byType(DovoLibraryRow).first).height;
         final gesture = await tester.startGesture(tester.getCenter(handle));
         await tester.pump(const Duration(milliseconds: 50));
         for (var i = 0; i < 10; i++) {
@@ -416,7 +416,7 @@ void main() {
         await pumpFrames(tester);
         await tester.tap(find.text('Delete playlist'));
         await pumpFrames(tester);
-        await tester.tap(find.widgetWithText(DanaviewButton, 'Delete'));
+        await tester.tap(find.widgetWithText(DovoButton, 'Delete'));
         await pumpFrames(tester);
         expect(calls.backs, 1);
         expect(env.library.getSavedPlaylistNames(), isNot(contains('Coast')));
@@ -427,12 +427,12 @@ void main() {
       testWidgets('P-4: an empty playlist offers Add videos and Add link; a link is added', (tester) async {
         final env = await pumpPlaylistScreen(tester, filesHome: on, tree: tree, name: 'Empty');
         expect(find.text('This playlist is empty'), findsOneWidget);
-        expect(find.widgetWithText(DanaviewButton, 'Add videos'), findsOneWidget);
-        await tester.tap(find.widgetWithText(DanaviewButton, 'Add link'));
+        expect(find.widgetWithText(DovoButton, 'Add videos'), findsOneWidget);
+        await tester.tap(find.widgetWithText(DovoButton, 'Add link'));
         await pumpFrames(tester);
         const link = 'https://streaming.example.com/live/channel/master.m3u8';
         await tester.enterText(find.byType(EditableText), link);
-        await tester.tap(find.widgetWithText(DanaviewButton, 'Add'));
+        await tester.tap(find.widgetWithText(DovoButton, 'Add'));
         await pumpFrames(tester);
         expect(env.library.getPlaylist('Empty'), [MediaUrl.tryParse(link)!]);
         expect(find.text('Playlist · 1 video'), findsOneWidget);
@@ -497,7 +497,7 @@ void main() {
       testWidgets('P-6: queue reorder and Play next keep the current item; shuffle off restores', (tester) async {
         final env = await pumpPlaylistScreen(tester, filesHome: on, tree: tree);
         final queue = queueControllerOf(tester);
-        await tester.tap(find.widgetWithText(DanaviewButton, 'Play'));
+        await tester.tap(find.widgetWithText(DovoButton, 'Play'));
         await pumpFrames(tester);
         await queue.move(3, 0);
         expect(queueOf(tester).items, [trip[3], trip[0], trip[1], trip[2]]);

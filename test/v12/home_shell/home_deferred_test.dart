@@ -1,22 +1,22 @@
 // The deferred items of the Home redesign (DESIGN_SYSTEM §10):
-// * the large title (§10.1): the bar and the search row stay pinned and the "Danaview" title keeps
+// * the large title (§10.1): the bar and the search row stay pinned and the "Dovo" title keeps
 //   its size while the content scrolls (owner 2026-11-22: the header no longer shrinks, with or
-//   without Reduce Motion); one "Danaview" header for screen readers throughout;
+//   without Reduce Motion); one "Dovo" header for screen readers throughout;
 // * the Recent projects section (§10.3) and the Projects screen its See all opens (§10.4), editor
 //   only;
 // * the §10.4 grids' column counts at 320 / 820 / 1280 pt;
 // * the empty-state rule: every content type counts, so a library of photos alone isn't "empty".
 
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/library/home/recent_photos_tray.dart';
-import 'package:danaview_features/src/library/photos/photo_grid_item.dart';
-import 'package:danaview_features/src/library/photos/photo_masonry_layout.dart';
-import 'package:danaview_features/src/library/photos/photos_tab_providers.dart';
-import 'package:danaview_features/src/library/sources/desktop_photos_source.dart';
-import 'package:danaview_features/src/library/sources/system_photos_source.dart';
-import 'package:danaview_features/src/library/tabs/documents_tab.dart' show documentsTabColumns;
-import 'package:danaview_features/src/library/library_widgets.dart' show danaviewLibraryInsets;
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/library/home/recent_photos_tray.dart';
+import 'package:dovo_features/src/library/photos/photo_grid_item.dart';
+import 'package:dovo_features/src/library/photos/photo_masonry_layout.dart';
+import 'package:dovo_features/src/library/photos/photos_tab_providers.dart';
+import 'package:dovo_features/src/library/sources/desktop_photos_source.dart';
+import 'package:dovo_features/src/library/sources/system_photos_source.dart';
+import 'package:dovo_features/src/library/tabs/documents_tab.dart' show documentsTabColumns;
+import 'package:dovo_features/src/library/library_widgets.dart' show dovoLibraryInsets;
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,7 +34,7 @@ List<HomeProject> _projects(int count) => [
     ];
 
 List<Override> _photoOverrides(List<PhotoGridItem> photos) => [
-      danaviewPhotoItemsProvider.overrideWithValue(photos),
+      dovoPhotoItemsProvider.overrideWithValue(photos),
       systemPhotoLibraryProvider.overrideWithValue(null),
       systemPhotosControllerProvider.overrideWith((ref) => SystemPhotosController(library: null, platform: null)),
       desktopRootResolverProvider.overrideWithValue(null),
@@ -46,7 +46,7 @@ Widget _home({
   HomeTabSlots slots = HomeTabSlots.none,
   bool reduceMotion = false,
 }) {
-  final home = DanaviewHomeScreen(
+  final home = DovoHomeScreen(
     onOpenPlayer: () {},
     onOpenFolder: (_) {},
     onOpenPlaylist: (_) {},
@@ -88,9 +88,9 @@ Future<void> _jump(WidgetTester tester, Finder scrollable, double offset) async 
   await tester.pump();
 }
 
-/// The title is one "Danaview" header for screen readers.
+/// The title is one "Dovo" header for screen readers.
 void _expectTitleHeader(WidgetTester tester) =>
-    expect(tester.getSemantics(find.text('Danaview')), isSemantics(label: 'Danaview', isHeader: true));
+    expect(tester.getSemantics(find.text('Dovo')), isSemantics(label: 'Dovo', isHeader: true));
 
 Finder _pageScrollable(HomeTab tab) =>
     find.descendant(of: find.byKey(ValueKey('home-tab-page-${tab.name}')), matching: find.byType(Scrollable)).first;
@@ -115,9 +115,9 @@ void main() {
       final env = await _pump(tester, _home(), filesHome: false);
       final bar = tester.getRect(find.byKey(const ValueKey('home-top-bar')));
       final title = _title(tester);
-      expect(tester.widget<Text>(find.text('Danaview')).style, DanaviewTextStyles.largeTitle);
+      expect(tester.widget<Text>(find.text('Dovo')).style, DovoTextStyles.largeTitle);
       _expectTitleHeader(tester);
-      final labels = find.bySemanticsLabel('Danaview').evaluate().length;
+      final labels = find.bySemanticsLabel('Dovo').evaluate().length;
 
       // A small scroll and a long one: the bar neither shrinks nor moves, the title stays large.
       for (final offset in [8.0, 300.0]) {
@@ -127,7 +127,7 @@ void main() {
         expect(tester.getRect(find.byKey(const ValueKey('home-top-bar'))), bar, reason: 'pinned, same size at $offset');
       }
       _expectTitleHeader(tester);
-      expect(find.bySemanticsLabel('Danaview').evaluate(), hasLength(labels), reason: 'no second title node');
+      expect(find.bySemanticsLabel('Dovo').evaluate(), hasLength(labels), reason: 'no second title node');
       // The toolbar keeps working while content scrolls under the bar.
       expect(find.tooltip(HomeChromeLabels.import), findsOneWidget);
 
@@ -267,7 +267,7 @@ void main() {
       expect(find.descendant(of: page, matching: find.byKey(const ValueKey('home-projects-manage'))), findsOneWidget);
       expect(find.descendant(of: page, matching: find.text('Projects')), findsOneWidget, reason: 'the title only');
       expect(find.descendant(of: page, matching: find.byType(HomeProjectCard)), findsNWidgets(3));
-      expect(find.descendant(of: page, matching: find.byWidgetPredicate((w) => w is DanaviewButton && w.variant == DanaviewButtonVariant.primary)), findsOneWidget);
+      expect(find.descendant(of: page, matching: find.byWidgetPredicate((w) => w is DovoButton && w.variant == DovoButtonVariant.primary)), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('home-projects-new')));
       await pumpFrames(tester);
       expect(created, 1);
@@ -279,7 +279,7 @@ void main() {
   });
 
   group('§10.4 grid columns at 320 / 820 / 1280 pt', () {
-    double content(double window) => window - danaviewLibraryInsets(window).horizontal;
+    double content(double window) => window - dovoLibraryInsets(window).horizontal;
 
     test('All, Videos and Playlists: 2 / 4 / 6; Projects: 2 / 4 / 7', () {
       expect([for (final w in [320.0, 820.0, 1280.0]) homeAdaptiveColumns(content(w))], [2, 4, 6]);

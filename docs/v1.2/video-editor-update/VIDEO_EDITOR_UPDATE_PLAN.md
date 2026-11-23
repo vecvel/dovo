@@ -1,8 +1,8 @@
-# Danaview 1.2.0: Unified Photo & Video Editor (Still Photo Post-Processing, Multi-Track Video Timeline, 8-Category Beauty Suite & Tracking)
+# Dovo 1.2.0: Unified Photo & Video Editor (Still Photo Post-Processing, Multi-Track Video Timeline, 8-Category Beauty Suite & Tracking)
 
-> **Release:** Danaview 1.2.0 (app version `1.2.0+N`), moved from 1.3.0 by the owner on 2026-10-15. **Date:** 2026-10-12. **Status:** Proposal & Architectural Draft.
+> **Release:** Dovo 1.2.0 (app version `1.2.0+N`), moved from 1.3.0 by the owner on 2026-10-15. **Date:** 2026-10-12. **Status:** Proposal & Architectural Draft.
 > **Baseline:** `docs/v1.1/editor/ARCHITECTURE.md` (decisions D-01 to D-44), `docs/v1.2/ai-studio/AI_STUDIO_PLAN.md` (decisions D-45 to D-70), `docs/v1.2/files-media-home/FILES_MEDIA_HOME_PLAN.md` (decisions D-86 to D-98, same release). Later plans that build on this one: `docs/v1.3/editor-desktop/DESKTOP_EDITOR_PLAN.md` (D-71 to D-85) and `docs/v1.3/camera-photo-video/NATIVE_CAMERA_PLAN.md` (D-99 to D-115).
-> **Scope:** Upgrades the Danaview Editor into a single, unified visual post-processing engine. Rather than maintaining a separate photo app or disjoint editor binaries, our main editor dynamically serves both **Still Photo Editing** and **Multi-Track Video Timeline Editing** based on user intent and media type. Incorporates a 16-bit float still pipeline, pro tone controls, 8-channel HSL mixer, RGB curves, selective masking, perspective keystone, batch export, multi-track video timeline editing, and the complete 8-category Beauty, Face Reshaping, Virtual Makeup, Body Slimming, and AI Retouching Suite with temporal One-Euro landmark tracking for moving video.
+> **Scope:** Upgrades the Dovo Editor into a single, unified visual post-processing engine. Rather than maintaining a separate photo app or disjoint editor binaries, our main editor dynamically serves both **Still Photo Editing** and **Multi-Track Video Timeline Editing** based on user intent and media type. Incorporates a 16-bit float still pipeline, pro tone controls, 8-channel HSL mixer, RGB curves, selective masking, perspective keystone, batch export, multi-track video timeline editing, and the complete 8-category Beauty, Face Reshaping, Virtual Makeup, Body Slimming, and AI Retouching Suite with temporal One-Euro landmark tracking for moving video.
 > **Release placement (2026-10-15):** this plan now ships in 1.2.0, **before** the native camera and the desktop editor (both 1.3.0). Consequences, applied below: (1) this plan owns the face landmark tracker and the beauty shaders (VED-16, VED-20…VED-23 no longer depend on CAM-04…CAM-06); the 1.3.0 camera reuses them for real-time capture. (2) Platforms are iOS and Android only; the macOS, Windows and Linux columns of §7 arrive with the 1.3.0 desktop editor. (3) The 4K export check (VED-30) runs on the v1.1 mobile exporters (IOS-12, AND-11) instead of DSK-06. (4) AI Studio (same release) moves `.dnproj` to schema 2 (AIS-04); VED-15's schema 3 lands after it, or both bumps are merged into one release migration.
 > **Decisions:** Proposes decisions **D-116 to D-145**. Decisions marked **[OWNER]** require confirmation from the product owner.
 
@@ -14,7 +14,7 @@
 2. Decisions Log (D-116 to D-145)
 3. Unified Engine & Dual-Mode Pipeline Architecture
    - 3.1 Intent-Based Mode Routing (Still Photo Mode vs. Video Timeline Mode)
-   - 3.2 Non-Destructive Storage Model (`.dnphoto` & `.dnproj` Schemas)
+   - 3.2 Non-Destructive Storage Model (`.dvphoto` & `.dnproj` Schemas)
    - 3.3 GPU Shader Graph Lowering & Effect Order (D-08 & D-131)
    - 3.4 16-Bit Half-Float High-Resolution Render Pipeline
    - 3.5 Temporal Face Landmark Stabilization (One-Euro Filter)
@@ -49,26 +49,26 @@
 ## 1. Executive Summary & Intent-Based Architecture
 
 ### 1.1 Executive Summary
-In Danaview 1.1.0, the Danaview Editor established multi-track timeline editing, color grading, 3D LUTs (`.vlut`), typography, and on-device AI subtitles on iOS and Android; AI Studio and rich subtitles ship alongside this plan in 1.2.0. 
+In Dovo 1.1.0, the Dovo Editor established multi-track timeline editing, color grading, 3D LUTs (`.vlut`), typography, and on-device AI subtitles on iOS and Android; AI Studio and rich subtitles ship alongside this plan in 1.2.0. 
 
-Danaview 1.2.0 establishes complete visual media symmetry by expanding the main editor into a **Unified Photo & Video Editor**. Rather than forcing creators to juggle two separate applications or isolated codebases, our single editor intelligently adapts its workspace based on user intent:
+Dovo 1.2.0 establishes complete visual media symmetry by expanding the main editor into a **Unified Photo & Video Editor**. Rather than forcing creators to juggle two separate applications or isolated codebases, our single editor intelligently adapts its workspace based on user intent:
 1. **Still Photo Mode**: When a user selects a photo (or multiple photos) from the Home screen, camera roll, or file picker, the editor opens directly in an optimized still-image canvas featuring tiled GPU rendering, 16-bit half-float processing, pro exposure/light controls, 8-channel HSL color mixer, spline RGB curves, selective masking, perspective keystone correction, batch export, and full-resolution portrait beauty retouching.
 2. **Video Timeline Mode**: When a user selects a video clip, a project, or chooses to assemble a story, the editor presents the full multi-track timeline with frame-accurate trimming, transitions, audio mixing, and temporal One-Euro landmark tracking for moving video retouching.
 3. **Seamless Transition**: With a single tap ("Add to Timeline / Make Video"), any edited still photo can instantly become an animated clip on a video track, complete with Ken Burns pan-and-zoom motion presets.
 
-Both modes share 100% of the underlying GPU shader infrastructure (`danaview_editor_engine_api`), the `.vlut` 3D LUT evaluator, the `TextLayoutEngine`, and the **complete 8-category Beauty, Face Reshaping, Virtual Makeup, Body Slimming, and AI Retouching Suite**.
+Both modes share 100% of the underlying GPU shader infrastructure (`dovo_editor_engine_api`), the `.vlut` 3D LUT evaluator, the `TextLayoutEngine`, and the **complete 8-category Beauty, Face Reshaping, Virtual Makeup, Body Slimming, and AI Retouching Suite**.
 
 ### 1.2 Goals
 
 | # | Goal | Where Guaranteed |
 |---|---|---|
-| **G-U1** | **Single Unified Editor**: One cohesive editor codebase (`danaview_editor`) serving both photos and videos with zero duplicated shader math or UI styling. | D-117, D-130; VED-01 |
-| **G-U2** | **Strict Non-Destructive Invariance**: Original media files are never altered or overwritten. Edits exist as lightweight recipes (`.dnphoto` for stills, `.dnproj` for video timelines). | ARCH G2, D-116, D-136; VED-02 |
+| **G-U1** | **Single Unified Editor**: One cohesive editor codebase (`dovo_editor`) serving both photos and videos with zero duplicated shader math or UI styling. | D-117, D-130; VED-01 |
+| **G-U2** | **Strict Non-Destructive Invariance**: Original media files are never altered or overwritten. Edits exist as lightweight recipes (`.dvphoto` for stills, `.dnproj` for video timelines). | ARCH G2, D-116, D-136; VED-02 |
 | **G-U3** | **High-Bitness Color Accuracy**: 10-bit HDR and 16-bit half-float processing prevent color banding during extreme shadow recovery and tone curve manipulation. | D-118; VED-04 |
 | **G-U4** | **Temporal Consistency on Video**: Zero flickering or mesh jitter on moving video subjects via adaptive One-Euro landmark filtering. | D-132; VED-16 |
 | **G-U5** | **Multi-Subject Tracking**: Detect, isolate, and independently beautify up to 4 individual faces within the same video clip or still photo. | D-133; VED-18 |
 | **G-U6** | **Batch Productivity**: Copy adjustment recipes from one photo and paste across dozens of images with background batch export. | D-125; VED-12 |
-| **G-U7** | **Owner Standing UI Compliance**: Figtree typography, custom Danaview controls, computed contrast $\ge 4.5:1$, touch targets $\ge 44\text{ px}$. | ARCH §1.3, D-145; VED-30 |
+| **G-U7** | **Owner Standing UI Compliance**: Figtree typography, custom Dovo controls, computed contrast $\ge 4.5:1$, touch targets $\ge 44\text{ px}$. | ARCH §1.3, D-145; VED-30 |
 
 ---
 
@@ -76,8 +76,8 @@ Both modes share 100% of the underlying GPU shader infrastructure (`danaview_edi
 
 | ID | Decision (Summary) | Owner? |
 |---|---|---|
-| **D-116** | Non-destructive `.dnphoto` project format (single JSON recipe alongside thumbnail cache) for still photo edits. | – |
-| **D-117** | Engine reuse: Still Photo Mode executes `danaview_editor_core` visual layer shaders directly on still textures. | – |
+| **D-116** | Non-destructive `.dvphoto` project format (single JSON recipe alongside thumbnail cache) for still photo edits. | – |
+| **D-117** | Engine reuse: Still Photo Mode executes `dovo_editor_core` visual layer shaders directly on still textures. | – |
 | **D-118** | Color pipeline: Rec.709 / Display P3 color space with 16-bit float internal precision for still photo post-processing. | – |
 | **D-119** | Viewport rendering: preview operates on screen-resolution GPU mipmaps; export re-evaluates full sensor resolution. | – |
 | **D-120** | Pro Tone adjustments: Exposure, Contrast, Highlights, Shadows, Whites, Blacks, Clarity, Dehaze, Vignette, Grain. | – |
@@ -105,7 +105,7 @@ Both modes share 100% of the underlying GPU shader infrastructure (`danaview_edi
 | **D-142** | Real-time proxy playback: low-tier devices execute beauty shaders on half-resolution proxies during interactive playback. | – |
 | **D-143** | Offline & privacy guarantee: 100% on-device neural landmark models; zero external API or cloud calls. | AIS G-S1 |
 | **D-144** | Selective bypass toggle: per-category and master beauty bypass switches for instant A/B performance testing. | – |
-| **D-145** | Standing UI compliance: custom Danaview controls, Figtree typography, dark UI, computed contrast $\ge 4.5:1$. | ARCH §1.3 |
+| **D-145** | Standing UI compliance: custom Dovo controls, Figtree typography, dark UI, computed contrast $\ge 4.5:1$. | ARCH §1.3 |
 
 ---
 
@@ -113,12 +113,12 @@ Both modes share 100% of the underlying GPU shader infrastructure (`danaview_edi
 
 ```mermaid
 graph TD
-    UserEntry[User Enters Danaview Editor] --> ModeCheck{User Intent / Media Input}
+    UserEntry[User Enters Dovo Editor] --> ModeCheck{User Intent / Media Input}
     
     ModeCheck -->|Single Still Photo / Image Batch| PhotoMode[Still Photo Editing Mode]
     ModeCheck -->|Video Clip / Multi-Clip / Timeline Project| VideoMode[Video Timeline Editing Mode]
     
-    subgraph Shared Core Engine (danaview_editor_core & engine_api)
+    subgraph Shared Core Engine (dovo_editor_core & engine_api)
         Tone[Pro Tone & Exposure Shaders]
         Curves[Spline RGB Curves Evaluator]
         HSL[8-Channel HSL Color Mixer]
@@ -142,19 +142,19 @@ graph TD
 ```
 
 ### 3.1 Intent-Based Mode Routing
-When launching the Danaview Editor from the Home Screen, Native Camera, or OS file picker, the router evaluates the media selection:
+When launching the Dovo Editor from the Home Screen, Native Camera, or OS file picker, the router evaluates the media selection:
 - **Still Photo Intent**:
   - Direct tap on a photo in the gallery or camera thumbnail.
-  - Launches `DanaviewEditorScreen` in **Still Mode**: displays full-canvas image viewport, zoom/pan navigation, bottom photo tools tray (Crop, Tone, HSL, Curves, Beauty, Masks, Text), and top action bar with "Export Photo", "Save Preset", and **"Add to Timeline"**.
+  - Launches `DovoEditorScreen` in **Still Mode**: displays full-canvas image viewport, zoom/pan navigation, bottom photo tools tray (Crop, Tone, HSL, Curves, Beauty, Masks, Text), and top action bar with "Export Photo", "Save Preset", and **"Add to Timeline"**.
 - **Video Timeline Intent**:
   - Direct tap on a video clip, "New Video Project", or selecting multiple media items with "Make Video Montage".
-  - Launches `DanaviewEditorScreen` in **Timeline Mode**: displays playback preview canvas, multi-track timeline, playhead, clip inspector, transport controls, and export modal.
+  - Launches `DovoEditorScreen` in **Timeline Mode**: displays playback preview canvas, multi-track timeline, playhead, clip inspector, transport controls, and export modal.
 - **Dynamic Transition**:
   - A user editing a still photo can tap **"Add to Timeline"** at any moment. The photo, along with its full adjustment recipe and beauty spec, is wrapped into a 3-second animated still clip and dropped onto Track V1 of an active or new video project, with optional Ken Burns pan-and-zoom motion presets.
 
-### 3.2 Non-Destructive Storage Model (`.dnphoto` & `.dnproj`)
+### 3.2 Non-Destructive Storage Model (`.dvphoto` & `.dnproj`)
 
-#### Still Photo Recipe (`.dnphoto`)
+#### Still Photo Recipe (`.dvphoto`)
 Lightweight JSON file saved alongside the original image or in the internal project cache:
 ```json
 {
@@ -247,7 +247,7 @@ In `.dnproj` schema 3, video clips contain `BeautyEffectSpec` alongside color gr
 ```
 
 ### 3.3 GPU Shader Graph Lowering & Effect Order
-In Danaview's lowered RenderPlan architecture (D-01, D-08, D-131), the evaluation order for both still images and video frames is strictly deterministic:
+In Dovo's lowered RenderPlan architecture (D-01, D-08, D-131), the evaluation order for both still images and video frames is strictly deterministic:
 $$\text{Input Texture} \longrightarrow \text{Crop \& Keystone} \longrightarrow \text{Chroma Key} \longrightarrow \mathbf{Beauty\ \&\ Mesh\ Deformation} \longrightarrow \text{Tone \& Grade} \longrightarrow \text{HSL Mixer} \longrightarrow \text{3D LUT} \longrightarrow \text{Blur} \longrightarrow \text{Transform}$$
 
 By placing facial/body mesh deformation and skin smoothing before tonal grading and LUT evaluation, virtual makeup and skin smoothing integrate organically into the creative color grade without clipping or color shifts.
@@ -337,7 +337,7 @@ While still photos evaluate 468 3D landmarks on a static frame, moving video req
 
 ## 5. Comprehensive 8-Category Beauty & Retouching Suite (Shared Photo & Video)
 
-The unified editor embeds the complete 8-category beauty suite developed for Danaview. In Still Photo Mode, it evaluates on high-resolution still textures with sub-pixel deformation precision; in Video Timeline Mode, it evaluates at 60 fps on moving video frames with temporal landmark filtering:
+The unified editor embeds the complete 8-category beauty suite developed for Dovo. In Still Photo Mode, it evaluates on high-resolution still textures with sub-pixel deformation precision; in Video Timeline Mode, it evaluates at 60 fps on moving video frames with temporal landmark filtering:
 
 ### 5.1 Face Shape & Slimming
 - **Face Slimming / Narrow Face**: Symmetrical radial contraction narrowing full facial width while keeping ear and neck contours natural.
@@ -484,9 +484,9 @@ In both Still Photo Mode and Video Timeline Mode, activating **Compare Split** r
 
 | Ticket | Scope & Summary | Depends On |
 |---|---|---|
-| **VED-01** | Refactor `danaview_editor` router and entry point for intent-based routing (Still Photo vs. Video Timeline). | v1.1 Editor |
-| **VED-02** | Create non-destructive `.dnphoto` project domain model, JSON codec, and migration handler. | VED-01 |
-| **VED-03** | Adapt `danaview_editor_engine_api` GPU shader graph to execute visual layer shaders on still textures. | v1.1 Engine |
+| **VED-01** | Refactor `dovo_editor` router and entry point for intent-based routing (Still Photo vs. Video Timeline). | v1.1 Editor |
+| **VED-02** | Create non-destructive `.dvphoto` project domain model, JSON codec, and migration handler. | VED-01 |
+| **VED-03** | Adapt `dovo_editor_engine_api` GPU shader graph to execute visual layer shaders on still textures. | v1.1 Engine |
 | **VED-04** | Implement 16-bit half-float (`RGBA16F`) render pipeline with Display P3 color space support. | VED-03 |
 | **VED-05** | Build interactive still-photo viewport with 60 fps tiled pan and pinch-to-zoom scaling. | VED-03 |
 | **VED-06** | Implement Pro Tone adjustments (Exposure, Contrast, Highlights, Shadows, Whites, Blacks, Clarity, Dehaze). | VED-03 |
@@ -514,7 +514,7 @@ In both Still Photo Mode and Video Timeline Mode, activating **Compare Split** r
 | **VED-23** | Implement skin smoothing, blemish healing brush, and teeth whitening shaders. | VED-03, VED-16 |
 | **VED-24** | Build virtual makeup shader passes (foundation, lipstick, blush, contour, eyeliner). | VED-03 |
 | **VED-25** | Implement body reshaping, waist slimming, and leg length adjustment shaders. | VED-03 |
-| **VED-26** | Design and build "Beauty & Retouching" inspector panel in `danaview_editor` UI kit. | ARCH §1.3, VED-15 |
+| **VED-26** | Design and build "Beauty & Retouching" inspector panel in `dovo_editor` UI kit. | ARCH §1.3, VED-15 |
 | **VED-27** | Implement split-screen Before/After preview divider on photo canvas and video timeline. | VED-26 |
 | **VED-28** | Build beauty preset management and copy/paste attributes for timeline video clips. | VED-15 |
 

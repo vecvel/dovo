@@ -2,34 +2,34 @@
 //
 // S4 wiring of sign (BUILD_PLAN v1.2 §1A slice S4; lib/wiring/pdf_tools_wiring.dart and the
 // Settings › Privacy rows in lib/wiring/files_home_wiring.dart) over an in-process fixture library
-// and fake danaview_pdf engines:
+// and fake dovo_pdf engines:
 //
 // * flag off: no override and Settings unchanged;
 // * flag on: the saved signatures live app-private in `<app support>/signatures` (beside the
 //   library root, never in it) on iOS, macOS and Android, none on Windows and Linux or without the
 //   support folder; the file menu's "Sign…" handler and the viewer's "Sign" appear only where the
 //   platform reports the sign tool; Settings › Privacy lists the saved signatures there;
-// * a signed Danaview folder PDF is burned in by the engine and saved through the real library sink
+// * a signed Dovo folder PDF is burned in by the engine and saved through the real library sink
 //   as a NEW file "Report (signed).pdf" next to the original, whose bytes stay the same.
 
-// The root package reaches the library through danaview_features in its fixtures.
+// The root package reaches the library through dovo_features in its fixtures.
 // ignore_for_file: depend_on_referenced_packages, implementation_imports
 
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:danaview/wiring/documents_wiring.dart' show viewerFileOfEntry;
-import 'package:danaview/wiring/files_home_wiring.dart' show appSettingsSectionsFor;
-import 'package:danaview/wiring/pdf_tools_wiring.dart';
-import 'package:danaview_documents/danaview_documents.dart';
-import 'package:danaview_features/danaview_features.dart' show SettingsSections;
-import 'package:danaview_features/src/flags.dart';
-import 'package:danaview_features/src/library/file_actions/file_actions.dart' show SignPdfHandler, signPdfHandlerProvider;
-import 'package:danaview_features/src/library/import/import_providers.dart' show importStagingDirectoryProvider;
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_pdf/danaview_pdf.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo/wiring/documents_wiring.dart' show viewerFileOfEntry;
+import 'package:dovo/wiring/files_home_wiring.dart' show appSettingsSectionsFor;
+import 'package:dovo/wiring/pdf_tools_wiring.dart';
+import 'package:dovo_documents/dovo_documents.dart';
+import 'package:dovo_features/dovo_features.dart' show SettingsSections;
+import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_features/src/library/file_actions/file_actions.dart' show SignPdfHandler, signPdfHandlerProvider;
+import 'package:dovo_features/src/library/import/import_providers.dart' show importStagingDirectoryProvider;
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_pdf/dovo_pdf.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -124,7 +124,7 @@ final class _Engine implements PdfAnnotateEngine {
   }
 }
 
-/// One saved signature, in memory (the file store's IO is covered by danaview_documents' tests).
+/// One saved signature, in memory (the file store's IO is covered by dovo_documents' tests).
 final class _Store extends SignatureStore {
   final List<SavedSignature> items = [
     SavedSignature(id: 'sig-1-drawn', path: '/support/signatures/sig-1-drawn.png', kind: SignatureKind.drawn, createdAt: DateTime.utc(2026, 10, 30), width: 300, height: 100),
@@ -189,7 +189,7 @@ void main() {
         expect(store.directory.path, '${support.path}${Platform.pathSeparator}signatures');
         for (final style in LibraryRootStyle.values) {
           final root = libraryRootIn(support.path, style);
-          expect(store.directory.path.startsWith('$root${Platform.pathSeparator}'), isFalse, reason: 'never inside the Danaview folders');
+          expect(store.directory.path.startsWith('$root${Platform.pathSeparator}'), isFalse, reason: 'never inside the Dovo folders');
         }
       }
     }
@@ -197,7 +197,7 @@ void main() {
     addTearDown(without.dispose);
     expect(without.read(signatureStoreProvider), isNull, reason: 'no support folder, no store');
     expect(pdfSignatureFonts.map((f) => f.family), ['Caveat', 'Pacifico', 'Playfair Display'], reason: 'OFL fonts the app already bundles');
-    expect(pdfSignatureFonts.every((f) => f.package == 'danaview_editor_fonts'), isTrue);
+    expect(pdfSignatureFonts.every((f) => f.package == 'dovo_editor_fonts'), isTrue);
   });
 
   group('flag on', () {
@@ -281,7 +281,7 @@ void main() {
       }
     });
 
-    testWidgets('a signed Danaview folder PDF is saved as a new file next to the original', (tester) async {
+    testWidgets('a signed Dovo folder PDF is saved as a new file next to the original', (tester) async {
       await setUpLibrary(tester);
       final entry = files['Report.pdf']!;
       final path = lib.store.paths.entryFile(entry.id, entry.displayName);
@@ -295,7 +295,7 @@ void main() {
       expect(engine.mode?.input, PdfAnnotateInput.place);
       engine.events_.add(const PdfAnnotateTapEvent(4, 0, Offset(300, 200), null));
       await pumpFrames(tester);
-      expect(tester.widget<DanaviewButton>(find.byKey(const ValueKey('pdf-sign-save'))).onPressed, isNotNull);
+      expect(tester.widget<DovoButton>(find.byKey(const ValueKey('pdf-sign-save'))).onPressed, isNotNull);
       await tester.tap(find.byKey(const ValueKey('pdf-sign-save')));
       for (var i = 0; i < 20 && lib.store.reader.allEntries().every((e) => e.displayName != 'Report (signed).pdf'); i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));

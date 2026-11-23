@@ -3,14 +3,14 @@
 // Shared fixtures of the hub preservation tests (BUILD_PLAN HOM-06; FILES_MEDIA_HOME_PLAN P-1,
 // P-2, P-3, P-7): a library whose Continue watching rows exist on disk (so taps play, progress
 // bars and episode badges show) with fixed file names, a pump helper for the Home with
-// DANAVIEW_FILES_HOME off or on, the finders of the 1.1 hub sections in either layout, and a fake
+// DOVO_FILES_HOME off or on, the finders of the 1.1 hub sections in either layout, and a fake
 // of the file_selector channel for Open file / Open folder.
 
 import 'dart:io';
 
-import 'package:danaview_domain/danaview_domain.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -42,7 +42,7 @@ const List<String> hubProtocolLinks = [
 /// A temp media tree with eight episodes under `Season 1` (fixed names, so no temp path is ever
 /// drawn in the hub sections). Delete it with [Directory.deleteSync].
 Directory createHubTree() {
-  final root = Directory.systemTemp.createTempSync('danaview_hub_test_');
+  final root = Directory.systemTemp.createTempSync('dovo_hub_test_');
   final season = Directory(joinPath([root.path, 'Season 1']))..createSync();
   for (var i = 1; i <= 8; i++) {
     File(joinPath([season.path, 'Show.S01E0$i.$longTitle.mkv'])).writeAsStringSync('x');
@@ -79,7 +79,7 @@ class HubCalls {
   final List<String> folders = [];
   final List<String> playlists = [];
 
-  DanaviewHomeScreen home({HomeTabSlots tabSlots = HomeTabSlots.none}) => DanaviewHomeScreen(
+  DovoHomeScreen home({HomeTabSlots tabSlots = HomeTabSlots.none}) => DovoHomeScreen(
         onOpenPlayer: () => playerOpens++,
         onOpenFolder: folders.add,
         onOpenPlaylist: playlists.add,
@@ -89,7 +89,7 @@ class HubCalls {
       );
 }
 
-/// Installs the Home with DANAVIEW_FILES_HOME = [filesHome] over a seeded library.
+/// Installs the Home with DOVO_FILES_HOME = [filesHome] over a seeded library.
 Future<LibraryTestEnv> pumpHub(
   WidgetTester tester, {
   required bool filesHome,
@@ -110,7 +110,7 @@ Future<LibraryTestEnv> pumpHub(
 }
 
 ProviderContainer hubContainer(WidgetTester tester) =>
-    ProviderScope.containerOf(tester.element(find.byType(DanaviewHomeScreen)));
+    ProviderScope.containerOf(tester.element(find.byType(DovoHomeScreen)));
 
 /// The queue the player was handed last.
 List<MediaRef> hubQueue(WidgetTester tester) => hubContainer(tester).read(queueControllerProvider).items;
@@ -155,7 +155,7 @@ Future<void> tapQuickAction(WidgetTester tester, String label) async {
 
 /// P-2: the Continue watching header, cards (a row, or a grid once expanded) and Show all button.
 Finder get continueWatchingHeader =>
-    find.ancestor(of: find.text('Continue watching'), matching: _private('DanaviewLibrarySectionHeader'));
+    find.ancestor(of: find.text('Continue watching'), matching: _private('DovoLibrarySectionHeader'));
 
 Finder get continueWatchingRows => find
     .ancestor(
@@ -169,7 +169,7 @@ Finder get homeEmptyState => find.byKey(const ValueKey('home-empty-state'));
 
 /// The Show all N / Show less button.
 Finder get showAllButton => find
-    .ancestor(of: find.textContaining(RegExp(r'^Show (all \d+|less)$')), matching: find.byType(DanaviewButton))
+    .ancestor(of: find.textContaining(RegExp(r'^Show (all \d+|less)$')), matching: find.byType(DovoButton))
     .first;
 
 /// The `More` menu trigger of the Continue watching row [index].

@@ -1,7 +1,7 @@
 // OWNER: S3-Q (Android half)
 //
 // Slice S3 E2E, Android variant (BUILD_PLAN v1.2 §1A, S3-Q; the S3 share of HOM-32 and of QA-101
-// scenario 1), the counterpart of s3_documents_test.dart (iOS). With DANAVIEW_FILES_HOME=true, on
+// scenario 1), the counterpart of s3_documents_test.dart (iOS). With DOVO_FILES_HOME=true, on
 // the real app router and the real S2 + S3 wiring (`filesHomeOverrides` with `documentsOverrides`:
 // the PdfRenderer viewer of HOM-25 and the NativeIncoming port of HOM-21A; and
 // `installIncomingDocumentOpen` exactly as lib/main.dart does) on the Android Emulator:
@@ -15,11 +15,11 @@
 //   4. Android has no Quick Look (ARCH §3, Android column): the text file opens in the in-app text
 //      viewer, the CSV in the grid, the Word file and the zip on the file card (V2-121), whose Share
 //      and Open in another app hand the library file over; Recents record every open;
-//   5. Open with Danaview: a real ACTION_VIEW of a PDF (content:// URI) sent by the host with
+//   5. Open with Dovo: a real ACTION_VIEW of a PDF (content:// URI) sent by the host with
 //      `am start` to the flag-gated `.IncomingDocumentsAlias` (HOM-21A) is imported into Imported
 //      (sourceHint openWith) and opened in the PDF viewer; the same file again opens the entry
 //      already there (no second copy);
-//   6. Share to Danaview (no App Group inbox on Android: ACTION_SEND instead): a real ACTION_SEND
+//   6. Share to Dovo (no App Group inbox on Android: ACTION_SEND instead): a real ACTION_SEND
 //      of a PDF and one of a JPEG land in Imported (sourceHint shareExtension) with the "1 shared
 //      item saved" toast; an ACTION_SEND of plain text becomes a .txt entry named from the subject.
 //      `am` has no Uri-list extra, so ACTION_SEND_MULTIPLE is HOM-21A's instrumented
@@ -30,14 +30,14 @@
 //
 // The intents are real: the host driver (integration_test/editor/tool/e2e_host.sh, `sendIntent`)
 // runs `am start` as another app would; the content URIs are the app's own FileProvider
-// (`<cacheDir>/danaview-out/`), which the app reads without a grant, so no third-party sender is
+// (`<cacheDir>/dovo-out/`), which the app reads without a grant, so no third-party sender is
 // needed. The Files picker and the system share sheet are replaced at the app's own seams, as in the
 // iOS variant. The real DocumentsUI "Share" / "Open with" and the share chooser are S3-R's release
 // smoke.
 //
 // Run: integration_test/v12/s3/tool/make_s3_docs.sh
-//      DV_E2E_EXTRA_DEFINES="DANAVIEW_FILES_HOME=true" \
-//      DANAVIEW_E2E_FRESH=1 \
+//      DV_E2E_EXTRA_DEFINES="DOVO_FILES_HOME=true" \
+//      DOVO_E2E_FRESH=1 \
 //        scripts/ci/editor/e2e_android.sh --target integration_test/v12/s3/s3_documents_android_test.dart emulator-5554
 //      (the script pushes build/e2e/s3_docs to Android/data/<app>/files/s3_docs and passes DV_S3_DOCS)
 
@@ -45,25 +45,25 @@
 
 import 'dart:io';
 
-import 'package:danaview/app.dart';
-import 'package:danaview/main.dart' show editorAppOverrides;
-import 'package:danaview/router/app_router.dart' show appNavigatorKey;
-import 'package:danaview/wiring/documents_wiring.dart';
-import 'package:danaview/wiring/files_home_wiring.dart';
-import 'package:danaview_data/danaview_data.dart';
-import 'package:danaview_documents/danaview_documents.dart';
-import 'package:danaview_editor/danaview_editor.dart';
-import 'package:danaview_editor_engine/danaview_editor_engine.dart';
-import 'package:danaview_engine/danaview_engine.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/flags.dart';
-import 'package:danaview_features/src/library/file_actions/file_actions.dart';
-import 'package:danaview_features/src/library/import/import_pickers.dart';
-import 'package:danaview_features/src/library/import/import_providers.dart';
-import 'package:danaview_features/src/library/import/incoming_intents.dart' show incomingIntentImportProvider;
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_platform/danaview_platform.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo/app.dart';
+import 'package:dovo/main.dart' show editorAppOverrides;
+import 'package:dovo/router/app_router.dart' show appNavigatorKey;
+import 'package:dovo/wiring/documents_wiring.dart';
+import 'package:dovo/wiring/files_home_wiring.dart';
+import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_documents/dovo_documents.dart';
+import 'package:dovo_editor/dovo_editor.dart';
+import 'package:dovo_editor_engine/dovo_editor_engine.dart';
+import 'package:dovo_engine/dovo_engine.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_features/src/library/file_actions/file_actions.dart';
+import 'package:dovo_features/src/library/import/import_pickers.dart';
+import 'package:dovo_features/src/library/import/import_providers.dart';
+import 'package:dovo_features/src/library/import/incoming_intents.dart' show incomingIntentImportProvider;
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_platform/dovo_platform.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -85,8 +85,8 @@ const String _sharedPdf = 's3_shared.pdf';
 const String _sharedJpg = 's3_shared.jpg';
 const List<String> _originals = [_pdf, _txt, _csv, _docx, _zip, _openWith, _sharedPdf, _sharedJpg];
 
-/// The app's own FileProvider (danaview_library_native, HOM-22A): `<cacheDir>/danaview-out/`.
-const String _providerBase = 'content://com.vecvel.danaview.danaview.library.files/danaview_out';
+/// The app's own FileProvider (dovo_library_native, HOM-22A): `<cacheDir>/dovo-out/`.
+const String _providerBase = 'content://com.vecvel.dovo.dovo.library.files/dovo_out';
 const String _alias = '.IncomingDocumentsAlias';
 
 void _report(String line) => print('DV_E2E_REPORT s3a: $line');
@@ -200,9 +200,9 @@ final class _World {
         importStagingDirectoryProvider.overrideWithValue(dirs.importStaging),
         fileOutPortProvider.overrideWithValue(out),
       ],
-      child: const DanaviewApp(),
+      child: const DovoApp(),
     ));
-    await E2eApp.pumpUntil(tester, () => find.byType(DanaviewHomeScreen).evaluate().isNotEmpty, what: 'Home');
+    await E2eApp.pumpUntil(tester, () => find.byType(DovoHomeScreen).evaluate().isNotEmpty, what: 'Home');
   }
 
   Future<void> close(WidgetTester tester) async {
@@ -215,7 +215,7 @@ final class _World {
 }
 
 Future<_World> _boot() async {
-  if (!FeatureFlags.filesHomeEnabled) throw StateError('Build with --dart-define=DANAVIEW_FILES_HOME=true');
+  if (!FeatureFlags.filesHomeEnabled) throw StateError('Build with --dart-define=DOVO_FILES_HOME=true');
   if (_docsDir.isEmpty) throw StateError('Pass --dart-define=DV_S3_DOCS=<dir> (integration_test/v12/s3/tool/make_s3_docs.sh)');
   if (!Platform.isAndroid) throw StateError('The Android variant; iOS runs s3_documents_test.dart');
   if (!E2eHandshake.available) throw StateError('Run through e2e_android.sh / e2e_host.sh (the host sends the intents)');
@@ -223,7 +223,7 @@ Future<_World> _boot() async {
   await PlatformBridge.initializeWindow();
   if (PlatformBridge.isMobile) await PlayerOrientation.applyAppDefault();
   final prefs = await SharedPreferences.getInstance();
-  final player = MpvPlaybackEngine(subtitleFontAssets: DanaviewFonts.files);
+  final player = MpvPlaybackEngine(subtitleFontAssets: DovoFonts.files);
   await player.initialize();
   var editor = EditorBootstrap.unavailable();
   if (EditorAvailability.platform is EditorSupported) {
@@ -342,11 +342,11 @@ Future<void> _openRow(WidgetTester tester, FileEntry entry, {bool all = false}) 
   await E2eApp.pumpUntil(tester, () => find.byType(DocumentViewer).evaluate().isNotEmpty, what: 'the viewer host');
 }
 
-/// Copies [files] into a fresh `<cacheDir>/danaview-out/s3q-…/` batch and returns their content
+/// Copies [files] into a fresh `<cacheDir>/dovo-out/s3q-…/` batch and returns their content
 /// URIs on the app's FileProvider (what another app's share would carry).
 List<String> _provide(String cache, List<File> files) {
   final batch = 's3q-${DateTime.now().microsecondsSinceEpoch}';
-  final dir = Directory('$cache/danaview-out/$batch')..createSync(recursive: true);
+  final dir = Directory('$cache/dovo-out/$batch')..createSync(recursive: true);
   final uris = <String>[];
   for (final f in files) {
     final name = f.uri.pathSegments.last;
@@ -394,8 +394,8 @@ void main() {
     for (final tab in HomeTab.values) {
       expect(find.byKey(homeTabKey(tab)), findsOneWidget, reason: '${tab.name} tab');
     }
-    expect(IncomingMediaBridge.interceptor, isNotNull, reason: 'Open with Danaview is installed');
-    final c0 = ProviderScope.containerOf(tester.element(find.byType(DanaviewApp)), listen: false);
+    expect(IncomingMediaBridge.interceptor, isNotNull, reason: 'Open with Dovo is installed');
+    final c0 = ProviderScope.containerOf(tester.element(find.byType(DovoApp)), listen: false);
     expect(c0.read(incomingIntentImportProvider), isNotNull, reason: 'HOM-21A: the incoming-intent importer runs on Android');
     _report('tabs ok, Documents shown; Open with interceptor and incoming-intent importer installed');
     await E2eApp.screenshot(tester, 's3a-01-home');
@@ -412,7 +412,7 @@ void main() {
     for (final n in [_pdf, _txt, _csv, _docx, _zip]) {
       imported[n] = await _awaitImport(tester, store, n, before);
     }
-    final c = ProviderScope.containerOf(tester.element(find.byType(DanaviewApp)), listen: false);
+    final c = ProviderScope.containerOf(tester.element(find.byType(DovoApp)), listen: false);
     await E2eApp.pumpUntil(tester, () => c.read(importServiceProvider)!.items.every((i) => i.state.isFinal), what: 'imports to finish');
     await E2eApp.screenshot(tester, 's3a-02-import-sheet');
     await _dismissSheet(tester);
@@ -461,7 +461,7 @@ void main() {
     ];
     _report('Documents file menu: $fileMenu');
     for (final id in ['file-share', 'file-save-out', 'file-info']) {
-      expect(fileMenu, contains(id), reason: 'FIX-S3Q-1: $id for a Danaview-folder document');
+      expect(fileMenu, contains(id), reason: 'FIX-S3Q-1: $id for a Dovo-folder document');
     }
     await E2eApp.screenshot(tester, 's3a-04b-document-file-menu');
     await tester.ensureVisible(_key('file-info'));
@@ -564,14 +564,14 @@ void main() {
     expect(recents, containsAll([for (final n in [_pdf, _txt, _csv, _docx, _zip]) imported[n]!.id]), reason: 'Recents record every open');
     _report('Recents: ${recents.length} entries, every opened document recorded');
 
-    // ---- 5. Open with Danaview: a real ACTION_VIEW ----
+    // ---- 5. Open with Dovo: a real ACTION_VIEW ----
     final dirs = await FilesHomeDirectories.resolve();
     // VIEW dedupes by content (an entry already there opens), so a used install that kept an
     // earlier run's copy can't show the import: run on a fresh install.
     expect(
         store.reader.allEntries(includeTrashed: true).where((e) => _isNameOf(e.displayName, _openWith)),
         isEmpty,
-        reason: 'an earlier run left $_openWith in the library: run with DANAVIEW_E2E_FRESH=1');
+        reason: 'an earlier run left $_openWith in the library: run with DOVO_E2E_FRESH=1');
     final beforeOpen = _entryIds(store);
     final viewUri = _provide(dirs.cache, [originals[_openWith]!]);
     await _sendIntent(tester, 'VIEW', type: 'application/pdf', uris: viewUri);
@@ -596,7 +596,7 @@ void main() {
     _report('Open with the same file again: the existing entry opened, no second copy');
     await _viewerBack(tester);
 
-    // ---- 6. Share to Danaview: real ACTION_SEND of a PDF, a JPEG and plain text ----
+    // ---- 6. Share to Dovo: real ACTION_SEND of a PDF, a JPEG and plain text ----
     final beforeShare = _entryIds(store);
     await _sendIntent(tester, 'SEND', type: 'application/pdf', uris: _provide(dirs.cache, [originals[_sharedPdf]!]));
     await E2eApp.pumpUntil(tester, () => _newEntryNamed(store, _sharedPdf, beforeShare) != null, what: 'the PDF share import',

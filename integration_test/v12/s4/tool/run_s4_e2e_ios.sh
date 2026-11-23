@@ -3,7 +3,7 @@
 # EXTENDED: S4-Q2 (the restore check ignores iOS's launch snapshots)
 #
 # Runs the S4 E2E (integration_test/v12/s4/s4_pdf_tools_test.dart) on the owner's booted iPhone
-# simulator without losing the Danaview app or its data there (owner 2026-11-22: one simulator,
+# simulator without losing the Dovo app or its data there (owner 2026-11-22: one simulator,
 # the iPhone 17 Pro, which the owner reviews on).
 #
 # `flutter test` uninstalls the app when it ends (its sandbox with it), and the scenario works in
@@ -30,8 +30,8 @@ for a in "$@"; do
     *) UDID="$a" ;;
   esac
 done
-APP_ID="com.vecvel.danaview"
-GROUP_ID="group.com.vecvel.danaview"
+APP_ID="com.vecvel.dovo"
+GROUP_ID="group.com.vecvel.dovo"
 DOCS="$ROOT/build/e2e/s4_docs"
 OUT="$ROOT/build/e2e/s4_out/$UDID"
 BACKUP="$(mktemp -d "${TMPDIR:-/tmp}/s4_e2e_backup.XXXXXX")"
@@ -83,10 +83,10 @@ trap restore EXIT
 
 rm -rf "$OUT"
 mkdir -p "$OUT"
-DEFINES=(--dart-define=DANAVIEW_EDITOR=true --dart-define=DANAVIEW_AUTO_CAPTIONS=true
+DEFINES=(--dart-define=DOVO_EDITOR=true --dart-define=DOVO_AUTO_CAPTIONS=true
   --dart-define=DV_S4_DOCS="$DOCS" --dart-define=DV_S4_OUT="$OUT")
-[ "$FLAG" = true ] && DEFINES+=(--dart-define=DANAVIEW_FILES_HOME=true)
-say "flutter test (DANAVIEW_FILES_HOME=$FLAG) on $UDID; log $OUT.log"
+[ "$FLAG" = true ] && DEFINES+=(--dart-define=DOVO_FILES_HOME=true)
+say "flutter test (DOVO_FILES_HOME=$FLAG) on $UDID; log $OUT.log"
 set +e
 (cd "$ROOT" && flutter test integration_test/v12/s4/s4_pdf_tools_test.dart -d "$UDID" --no-uninstall \
   "${DEFINES[@]}") > "$OUT.log" 2>&1

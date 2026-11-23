@@ -6,10 +6,10 @@
 
 import 'dart:io';
 
-import 'package:danaview_features/src/library/desktop/desktop_drop_target.dart';
-import 'package:danaview_features/src/library/desktop/desktop_sidebar.dart';
-import 'package:danaview_features/src/library/sources/desktop_photos_source.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_features/src/library/desktop/desktop_drop_target.dart';
+import 'package:dovo_features/src/library/desktop/desktop_sidebar.dart';
+import 'package:dovo_features/src/library/sources/desktop_photos_source.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -165,7 +165,7 @@ void main() {
       expect(selected, state.roots.first.root.id);
       await tester.tap(find.byKey(const ValueKey('desktop-root-all')));
       expect(selected, isNull);
-      for (final tile in tester.widgetList(find.byType(DanaviewListTile))) {
+      for (final tile in tester.widgetList(find.byType(DovoListTile))) {
         expect(tester.getSize(find.byWidget(tile)).height, greaterThanOrEqualTo(44));
       }
       semantics.dispose();
@@ -228,10 +228,10 @@ DesktopPhotosState _state() {
 
 Widget _app(Widget child, {double textScale = 1.0}) => MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: DanaviewTheme.darkTheme.copyWith(platform: TargetPlatform.macOS),
+      theme: DovoTheme.darkTheme.copyWith(platform: TargetPlatform.macOS),
       builder: (context, c) => MediaQuery(
         data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
         child: c!,
       ),
-      home: ColoredBox(color: DanaviewColors.background, child: child),
+      home: ColoredBox(color: DovoColors.background, child: child),
     );

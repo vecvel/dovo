@@ -3,11 +3,11 @@
 // is opened from there)
 //
 // Slice S3 QA (BUILD_PLAN v1.2 §1A, S3-Q; the S3 share of QA-105 and QA-103): the overflow and
-// accessibility matrix of the S3 surfaces as the app composes them (DanaviewApp, the app router,
+// accessibility matrix of the S3 surfaces as the app composes them (DovoApp, the app router,
 // the S2 + S3 wiring over an in-process HOM-17 library, the iOS column of the viewer router), and
 // the network guard of the S3 flows.
 //
-// Surfaces: the Documents tab (all types, with Danaview and linked-folder rows and very long
+// Surfaces: the Documents tab (all types, with Dovo and linked-folder rows and very long
 // names), a sub-filter with one row and one with none (empty state), a document row's menu; the
 // viewer host with the PDF viewer (stand-in native view and document store, like HOM-24's tests),
 // its search, pages and contents panels and its options menu; the Quick Look screen while the
@@ -20,23 +20,23 @@
 //
 // Network guard: an HttpOverrides spy fails any HttpClient the S3 flows create (S3 adds no host).
 
-// The root package reaches the library through danaview_features in its fixtures.
+// The root package reaches the library through dovo_features in its fixtures.
 // ignore_for_file: depend_on_referenced_packages, implementation_imports
 
 import 'dart:async';
 import 'dart:io';
 
-import 'package:danaview/app.dart';
-import 'package:danaview/wiring/documents_wiring.dart';
-import 'package:danaview/wiring/files_home_wiring.dart';
-import 'package:danaview_documents/danaview_documents.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/flags.dart';
-import 'package:danaview_features/src/library/filters/filter_providers.dart' show linkedDocumentsProvider;
-import 'package:danaview_features/src/player/danaview_player_actions.dart' show inboxResultMessage;
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_pdf/danaview_pdf.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo/app.dart';
+import 'package:dovo/wiring/documents_wiring.dart';
+import 'package:dovo/wiring/files_home_wiring.dart';
+import 'package:dovo_documents/dovo_documents.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_features/src/library/filters/filter_providers.dart' show linkedDocumentsProvider;
+import 'package:dovo_features/src/player/dovo_player_actions.dart' show inboxResultMessage;
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_pdf/dovo_pdf.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -301,7 +301,7 @@ final class _App {
   }
 
   Future<void> dispose() async {
-    DanaviewToast.dismiss();
+    DovoToast.dismiss();
     await tester.pumpWidget(const SizedBox());
     await pumpFrames(tester, count: 6);
     container.dispose();
@@ -353,7 +353,7 @@ Future<_App> _pumpApp(WidgetTester tester, double textScale) async {
   ]);
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-  await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const DanaviewApp()));
+  await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const DovoApp()));
   await pumpFrames(tester);
   return _App(tester, env, container, lib, entries, linked, tmp);
 }
@@ -363,7 +363,7 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
   final tester = app.tester;
 
   await app.tab(HomeTab.documents);
-  await check('Documents tab (Danaview and linked rows)');
+  await check('Documents tab (Dovo and linked rows)');
   // The type filter is in the Home's Sort and filter sheet.
   await app.tapKey('home-filter');
   await app.tapKey('documents-sub-word');
@@ -435,15 +435,15 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
   await check('linked-folder PDF');
   await app.back();
 
-  final home = tester.element(find.byType(DanaviewHomeScreen));
-  DanaviewToast.show(home, inboxResultMessage(InboxRunResult(imported: [app.entries[_longPdf]!, app.entries[_longDocx]!], failed: 1))!);
+  final home = tester.element(find.byType(DovoHomeScreen));
+  DovoToast.show(home, inboxResultMessage(InboxRunResult(imported: [app.entries[_longPdf]!, app.entries[_longDocx]!], failed: 1))!);
   await pumpFrames(tester);
   await check('inbox toast');
-  DanaviewToast.dismiss();
-  DanaviewToast.show(home, "Couldn't open this file.", kind: DanaviewToastKind.error, icon: DanaviewIcons.error);
+  DovoToast.dismiss();
+  DovoToast.show(home, "Couldn't open this file.", kind: DovoToastKind.error, icon: DovoIcons.error);
   await pumpFrames(tester);
   await check('Open with failure toast');
-  DanaviewToast.dismiss();
+  DovoToast.dismiss();
   await pumpFrames(tester);
 }
 

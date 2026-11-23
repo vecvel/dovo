@@ -1,0 +1,105 @@
+{
+  "method": "POST",
+  "path": "/v1beta/models/gemini-2.5-flash:generateContent",
+  "headers": {
+    "content-type": "application/json",
+    "user-agent": "Dovo/1.0.0",
+    "x-goog-api-key": "<redacted>"
+  },
+  "body": {
+    "systemInstruction": {
+      "parts": [
+        {
+          "text": "Label the emotion of each caption from its text and its audio clip."
+        }
+      ]
+    },
+    "contents": [
+      {
+        "role": "user",
+        "parts": [
+          {
+            "text": "{\"items\":[{\"id\":\"c1\",\"text\":\"Meet me at the old lighthouse at midnight\"},{\"id\":\"c2\",\"text\":\"bring the lantern\"}]}"
+          },
+          {
+            "text": "Audio clip c1:"
+          },
+          {
+            "inline_data": {
+              "mime_type": "audio/wav",
+              "data": "UklGRjQAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YRAAAAAAALAEUPtgCaD2sARQ+wAA"
+            }
+          },
+          {
+            "text": "Audio clip c2:"
+          },
+          {
+            "inline_data": {
+              "mime_type": "audio/wav",
+              "data": "UklGRjQAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YRAAAAAAALAEUPtgCaD2sARQ+wAA"
+            }
+          }
+        ]
+      }
+    ],
+    "generationConfig": {
+      "temperature": 0.2,
+      "maxOutputTokens": 800,
+      "responseMimeType": "application/json",
+      "responseSchema": {
+        "type": "OBJECT",
+        "properties": {
+          "items": {
+            "type": "ARRAY",
+            "items": {
+              "type": "OBJECT",
+              "properties": {
+                "id": {
+                  "type": "STRING"
+                },
+                "label": {
+                  "type": "STRING",
+                  "format": "enum",
+                  "enum": [
+                    "neutral",
+                    "happy",
+                    "sad",
+                    "angry"
+                  ]
+                },
+                "confidence": {
+                  "type": "NUMBER",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "note": {
+                  "type": "STRING",
+                  "nullable": true,
+                  "description": "Optional reason, at most one sentence."
+                }
+              },
+              "propertyOrdering": [
+                "id",
+                "label",
+                "confidence",
+                "note"
+              ],
+              "required": [
+                "id",
+                "label",
+                "confidence"
+              ]
+            },
+            "minItems": 1
+          }
+        },
+        "propertyOrdering": [
+          "items"
+        ],
+        "required": [
+          "items"
+        ]
+      }
+    }
+  }
+}

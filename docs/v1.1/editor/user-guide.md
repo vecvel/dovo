@@ -1,6 +1,6 @@
-# Danaview video editor: user guide
+# Dovo video editor: user guide
 
-> **For:** Danaview 1.1.0 on iPhone, iPad and Android. **Owner:** INT-05 (BUILD_PLAN INT-05: "features and shortcuts").
+> **For:** Dovo 1.1.0 on iPhone, iPad and Android. **Owner:** INT-05 (BUILD_PLAN INT-05: "features and shortcuts").
 > **State:** draft prepared by INT-05-PREP on 2026-10-16 from ARCHITECTURE §17 and the app's own labels. Re-read it against the release build before publishing (a TestFlight or internal-track build with the editor turned on).
 > **Not in 1.1:** the editor on Mac, Windows and Linux (coming in 1.3), photo browsing on Home and photo editing (coming in 1.2).
 
@@ -11,15 +11,15 @@
 - **From Home:** tap the editor button, just left of the settings gear. It opens **Projects**.
 - **From the player:** while a video from your device is playing, tap **Edit video** in the top bar (or in the Playback "more" sheet, or press **E** on a keyboard). The editor opens on that video, at the frame you were watching. When you close the editor, the player comes back paused at the same spot. The button is hidden while the player controls are locked.
 - **Which devices:** iPhone and iPad on iOS 15 or later. Android 10 or later with at least 2 GB of memory. On older Android phones the editor button still shows and explains why the editor isn't available there; the player works as before.
-- **Files the editor can't open:** on iPhone and iPad, MKV, WebM and AVI files play in the player but can't be edited. Danaview tells you when you tap Edit.
+- **Files the editor can't open:** on iPhone and iPad, MKV, WebM and AVI files play in the player but can't be edited. Dovo tells you when you tap Edit.
 
 ## 2. Projects
 
 - **New project:** pick the videos, photos or music to start with.
 - **Rename, duplicate, delete:** from a project's menu. Deleting a project removes its own files (recordings, freeze frames, copies of picked media no other project uses). It never touches your original videos, photos or music.
 - **Saving:** projects save themselves as you work. The title button at the top shows the save status. **⌘S** / **Ctrl+S** saves right away.
-- **If the app closes unexpectedly:** the next time you open Projects, Danaview offers to restore the unsaved changes.
-- **Projects from a newer Danaview:** they open read-only, with a note, until you update.
+- **If the app closes unexpectedly:** the next time you open Projects, Dovo offers to restore the unsaved changes.
+- **Projects from a newer Dovo:** they open read-only, with a note, until you update.
 
 ## 3. The editor at a glance
 
@@ -59,7 +59,7 @@ On small screens the layout gives way gracefully: the timeline shrinks first, th
 
 - **Media** shows what's in the project. Add more from your photo library or Files, place it at the playhead, put it on top as an overlay, or replace a clip's media while keeping its edits.
 - **Drag and drop** from Files or Photos straight into the editor on iPad, and on Android tablets from other apps.
-- Picked items are copied into Danaview's own storage so the project keeps working. Files from your own folders stay where they are.
+- Picked items are copied into Dovo's own storage so the project keeps working. Files from your own folders stay where they are.
 - **Missing files:** if a file was moved or deleted, its clip shows as missing. **Relink** points it to the file's new place. **Relink several** finds the other missing files in the same folder at once.
 
 ## 6. Sound
@@ -85,11 +85,11 @@ On small screens the layout gives way gracefully: the timeline shrinks first, th
 
 **Auto captions** (iPhone, iPad, and Android phones with a 64-bit processor)
 1. Open **Captions › Auto captions**.
-2. Pick the **spoken language**, or **Detect automatically** (Danaview listens first and asks if it isn't sure).
+2. Pick the **spoken language**, or **Detect automatically** (Dovo listens first and asks if it isn't sure).
 3. Pick the **quality**: Fast, Balanced (the default) or Accurate (on devices with enough memory). Choose what to caption: the selected clips or the whole video. Music is left out unless you tick it.
 4. **Layout:** Standard (2 lines), Single line or Short phrases. **Advanced** has line length, reading speed and sound descriptions like [music].
-5. The first time, Danaview asks before it downloads the speech model (about 31 to 181 MB depending on quality) and shows exactly what it will download and from where. After that, captions are made on your device, even offline. Your video and audio are never uploaded.
-6. The captions land on a new caption track as one step, so a single undo removes them all. **Regenerate captions** redoes them with a different layout or quality; if you edited some, Danaview asks first.
+5. The first time, Dovo asks before it downloads the speech model (about 31 to 181 MB depending on quality) and shows exactly what it will download and from where. After that, captions are made on your device, even offline. Your video and audio are never uploaded.
+6. The captions land on a new caption track as one step, so a single undo removes them all. **Regenerate captions** redoes them with a different layout or quality; if you edited some, Dovo asks first.
 
 Long caption jobs keep going in the background on Android (with a notification). On iPhone and iPad they pause when you leave the app and carry on when you come back. Automatic captions can contain mistakes, so read them before you publish.
 
@@ -118,10 +118,10 @@ Long caption jobs keep going in the background on Android (with a notification).
 ## 12. Export
 
 1. Tap **Export**.
-2. Pick a **preset**: YouTube, YouTube 4K, Shorts, Reels, Instagram Feed, TikTok, or Custom for the project's own size. If the preset's shape differs from the project's, Danaview offers to change the project.
+2. Pick a **preset**: YouTube, YouTube 4K, Shorts, Reels, Instagram Feed, TikTok, or Custom for the project's own size. If the preset's shape differs from the project's, Dovo offers to change the project.
 3. **Custom settings** (tap Edit): format (MP4, or MOV on iPhone and iPad), codec, resolution, frame rate (Match project, 24, 25, 30, 48, 50 or 60), quality and bitrate. Only what your device can do is offered.
 4. **Captions:** choose which caption tracks to burn in, and whether to also save them as SRT or VTT files.
-5. **Save to:** Photos (iPhone, iPad) or Gallery (Android), **Files…**, or **Share…**. **Keep a copy in Danaview** also keeps one you can play from On This Device.
+5. **Save to:** Photos (iPhone, iPad) or Gallery (Android), **Files…**, or **Share…**. **Keep a copy in Dovo** also keeps one you can play from On This Device.
 6. **Export.** You can't edit while it runs; you can cancel.
 
 On Android the export keeps going if you leave the app, with a progress notification you can cancel from. On iPhone and iPad it pauses when you leave and picks up where it stopped when you come back. Exports are always new files; your originals are never changed.
@@ -166,4 +166,4 @@ In the player, **E** opens the current video in the editor.
 
 ## 15. Privacy
 
-Everything you edit stays on your device. Danaview has no account, no ads and no tracking. The only time the editor uses the internet is the optional Auto captions download, and only after you agree; the request contains only the file's name. The microphone is used only while you record a voiceover. When you add from your photo library, Danaview sees only what you pick, and saving to Photos or Gallery only adds your export. The full policy is in Settings › About › Privacy Policy.
+Everything you edit stays on your device. Dovo has no account, no ads and no tracking. The only time the editor uses the internet is the optional Auto captions download, and only after you agree; the request contains only the file's name. The microphone is used only while you record a voiceover. When you add from your photo library, Dovo sees only what you pick, and saving to Photos or Gallery only adds your export. The full policy is in Settings › About › Privacy Policy.

@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:danaview_features/chrome.dart' as chrome;
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_features/chrome.dart' as chrome;
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../library_test_utils.dart';
 import '../tooltip_finder.dart';
@@ -21,7 +21,7 @@ Future<LibraryTestEnv> _pumpHome(
   final env = await LibraryTestEnv.create();
   await tester.pumpWidget(libraryTestApp(
     env,
-    DanaviewHomeScreen(
+    DovoHomeScreen(
       onOpenPlayer: () {},
       onOpenFolder: (_) {},
       onOpenPlaylist: (_) {},
@@ -35,12 +35,12 @@ Future<LibraryTestEnv> _pumpHome(
 }
 
 Future<void> _finish(WidgetTester tester, LibraryTestEnv env) async {
-  DanaviewToast.dismiss();
+  DovoToast.dismiss();
   await tester.pumpWidget(const SizedBox());
   await env.dispose();
 }
 
-Finder get _title => find.text('Danaview');
+Finder get _title => find.text('Dovo');
 
 /// The slot the title text occupies in the header row.
 Size _titleSlot(WidgetTester tester) =>
@@ -50,10 +50,10 @@ Size _titleSlot(WidgetTester tester) =>
 Finder get _tabBar => find.byType(HomePhoneTabBar);
 
 void main() {
-  testWidgets('tablet header order is logo, title, edit, import, settings with DanaviewSpacing.sm between the buttons',
+  testWidgets('tablet header order is logo, title, edit, import, settings with DovoSpacing.sm between the buttons',
       (tester) async {
     final env = await _pumpHome(tester, size: const Size(820, 1180), onOpenEditor: () {}, onOpenSettings: () {});
-    final logo = tester.getRect(find.byType(DanaviewLogo));
+    final logo = tester.getRect(find.byType(DovoLogo));
     final title = tester.getRect(_title);
     final edit = tester.getRect(find.tooltip(_editorTooltip));
     final import = tester.getRect(find.tooltip(HomeChromeLabels.import));
@@ -64,16 +64,16 @@ void main() {
     expect(title.right, lessThanOrEqualTo(edit.left));
     expect(edit.right, lessThanOrEqualTo(import.left));
     expect(import.right, lessThanOrEqualTo(gear.left));
-    expect(import.left - edit.right, DanaviewSpacing.sm);
-    expect(gear.left - import.right, DanaviewSpacing.sm);
+    expect(import.left - edit.right, DovoSpacing.sm);
+    expect(gear.left - import.right, DovoSpacing.sm);
     // 34 pt toolbar circles inside 44 pt targets.
     expect(edit.size, const Size(44, 44));
     expect(gear.size, const Size(44, 44));
     expect(edit.center.dy, closeTo(gear.center.dy, 0.01));
 
-    final button = tester.widget<DanaviewIconButton>(find.widgetWithIcon(DanaviewIconButton, DanaviewIcons.editor));
-    expect(button.variant, DanaviewIconButtonVariant.toolbar);
-    expect(button.size, DanaviewIconButton.toolbarSize);
+    final button = tester.widget<DovoIconButton>(find.widgetWithIcon(DovoIconButton, DovoIcons.editor));
+    expect(button.variant, DovoIconButtonVariant.toolbar);
+    expect(button.size, DovoIconButton.toolbarSize);
     expect(button.tooltip, _editorTooltip);
     expect(button.semanticLabel, 'Open video editor');
     expect(find.bySemanticsLabel('Open video editor'), findsOneWidget);
@@ -101,10 +101,10 @@ void main() {
     expect(find.descendant(of: _tabBar, matching: find.text('Edit')), findsNothing);
     expect(find.bySemanticsLabel('Editor'), findsOneWidget);
     expect(find.bySemanticsLabel('Open video editor'), findsNothing);
-    final glyphs = tester.widgetList<DanaviewTabGlyph>(find.descendant(of: _tabBar, matching: find.byType(DanaviewTabGlyph)));
+    final glyphs = tester.widgetList<DovoTabGlyph>(find.descendant(of: _tabBar, matching: find.byType(DovoTabGlyph)));
     expect([for (final g in glyphs) (g.kind, g.color)], [
-      (DanaviewTabGlyphKind.library, DanaviewColors.primaryLight),
-      (DanaviewTabGlyphKind.edit, DanaviewColors.tabIdle),
+      (DovoTabGlyphKind.library, DovoColors.primaryLight),
+      (DovoTabGlyphKind.edit, DovoColors.tabIdle),
     ]);
     expect(tester.takeException(), isNull);
     await _finish(tester, env);
@@ -114,7 +114,7 @@ void main() {
     for (final size in const [Size(390, 844), Size(820, 1180)]) {
       final env = await _pumpHome(tester, size: size, onOpenSettings: () {});
       expect(find.tooltip(_editorTooltip), findsNothing, reason: '$size');
-      expect(find.byIcon(DanaviewIcons.editor), findsNothing, reason: '$size');
+      expect(find.byIcon(DovoIcons.editor), findsNothing, reason: '$size');
       expect(find.tooltip(_settingsTooltip), findsOneWidget, reason: '$size');
       await _finish(tester, env);
     }
@@ -204,15 +204,15 @@ void main() {
   });
 
   testWidgets('the features chrome entry point exports the shared library chrome', (tester) async {
-    // Compile-time proof that `package:danaview_features/chrome.dart` exposes what danaview_editor reuses.
-    expect(chrome.danaviewLibraryInsets(390), isA<EdgeInsets>());
+    // Compile-time proof that `package:dovo_features/chrome.dart` exposes what dovo_editor reuses.
+    expect(chrome.dovoLibraryInsets(390), isA<EdgeInsets>());
     final types = <Type>[
-      chrome.DanaviewLibraryFrame,
-      chrome.DanaviewLibraryTopBar,
-      chrome.DanaviewLibrarySectionHeader,
-      chrome.DanaviewLibraryGroup,
-      chrome.DanaviewInlineEmpty,
-      chrome.DanaviewRefreshOnReturn,
+      chrome.DovoLibraryFrame,
+      chrome.DovoLibraryTopBar,
+      chrome.DovoLibrarySectionHeader,
+      chrome.DovoLibraryGroup,
+      chrome.DovoInlineEmpty,
+      chrome.DovoRefreshOnReturn,
     ];
     expect(types.toSet(), hasLength(6));
   });

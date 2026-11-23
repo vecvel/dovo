@@ -1,5 +1,0 @@
-name: danaview_ai_genkit
-dependencies:
-  genkit: ^0.5.0
-  danaview_ai_providers:
-    path: ../danaview_ai_providers

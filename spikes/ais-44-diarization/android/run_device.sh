@@ -2,14 +2,14 @@
 # AIS-44 Android half: run diarize_probe on an emulator/device over adb.
 # Usage: android/run_device.sh <serial> <tag> [short|long|huge|all]
 # Pushes build/android/<abi>/ (probe + sherpa-onnx .so), the models from
-# $DANAVIEW_DIARIZATION_MODELS (default C:/dev/models/diarization) and the clips
+# $DOVO_DIARIZATION_MODELS (default C:/dev/models/diarization) and the clips
 # to /data/local/tmp/ais44, runs one process per configuration, pulls the JSON
 # to results/android/<tag>/ (git-ignored). Score with tool/score.py.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1  # Git Bash: keep /data/local/tmp paths as-is
 cd "$(dirname "$0")/.."
 S=$1; TAG=$2; WHAT=${3:-all}
-M=${DANAVIEW_DIARIZATION_MODELS:-C:/dev/models/diarization}
+M=${DOVO_DIARIZATION_MODELS:-C:/dev/models/diarization}
 A="adb -s $S"
 ABI=$($A shell getprop ro.product.cpu.abi | tr -d '\r')
 R=/data/local/tmp/ais44

@@ -5,7 +5,7 @@
 //
 // * the 1.1 Home tests (`test/home_screen_test.dart`, plus the app-level Home tests of
 //   `test/widget_test.dart`: Playlists, Folders, Open link, then Now Playing and Continue watching
-//   after playback) with DANAVIEW_FILES_HOME off. They pin the 1.1 widget tree (the first
+//   after playback) with DOVO_FILES_HOME off. They pin the 1.1 widget tree (the first
 //   Scrollable is the Home list, "Folders" occurs once, the status-bar backdrop offset), so they
 //   are by design flag-off only; with the flag on the same sections live in the `Home` tab and are
 //   pinned, behaviour and pixels, by HOM-06…HOM-08 below;
@@ -64,7 +64,7 @@ final List<({String name, String file, void Function() body})> _preservation = [
   (name: 'HOM-08 folders goldens', file: 'folders/folders_golden_test.dart', body: folders_golden.main),
 ];
 
-/// Runs every test registered by [body] with DANAVIEW_FILES_HOME = [on] unless a test sets it.
+/// Runs every test registered by [body] with DOVO_FILES_HOME = [on] unless a test sets it.
 void _withFlag(bool on, void Function() body) {
   setUp(() => useFilesHome(on));
   body();

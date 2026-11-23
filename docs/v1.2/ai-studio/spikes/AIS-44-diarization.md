@@ -38,7 +38,7 @@
 - `bin/embed.dart` and `tool/verify.py` test the embeddings on their own: one embedding per ground-truth segment (overlap-free part), then same/different cosine, EER and oracle-count clustering purity.
 - `bin/embed.dart --regions` and `tool/chunks.py` run an experiment that re-labels speakers from fixed 1.5 s chunk embeddings (§4.3).
 
-Models come from `$DANAVIEW_DIARIZATION_MODELS` (default `~/danaview-models/diarization`, checked against `SHA256SUMS` there) and are not copied into the repo. To reproduce: `dart pub get && dart compile exe bin/diarize.dart -o build/diarize && dart compile exe bin/embed.dart -o build/embed && python3 tool/make_clips.py && tool/run_grid.sh && tool/run_rtf.sh && python3 tool/summarize.py`. Set `SHERPA_LIB_DIR` to `…/pub-cache/hosted/pub.dev/sherpa_onnx_macos-1.13.8/macos` for the AOT exe.
+Models come from `$DOVO_DIARIZATION_MODELS` (default `~/dovo-models/diarization`, checked against `SHA256SUMS` there) and are not copied into the repo. To reproduce: `dart pub get && dart compile exe bin/diarize.dart -o build/diarize && dart compile exe bin/embed.dart -o build/embed && python3 tool/make_clips.py && tool/run_grid.sh && tool/run_rtf.sh && python3 tool/summarize.py`. Set `SHERPA_LIB_DIR` to `…/pub-cache/hosted/pub.dev/sherpa_onnx_macos-1.13.8/macos` for the AOT exe.
 
 ## 3. Models, sizes, licences (V-S17)
 
@@ -164,7 +164,7 @@ The owner has to choose one of these:
 | Option | iOS install growth | Effort and risk |
 |---|---|---|
 | **A. Size budget, stock package**: `sherpa_onnx` 1.13.8 as-is | +26.4 MB installed, ≈ +9.8 MB download | Lowest effort. Breaks the 2026-10-16 rule |
-| **B. Size budget, slim build**: sherpa-onnx built with diarization only, against an ONNX Runtime *minimal* build (ORT format, op set reduced to these two models), shipped as our own xcframework inside `danaview_diarization` | estimate **≈ 4–8 MB installed, ≈ 2–3 MB download [VERIFY: needs a source build]** | Medium effort: needs a CMake build of sherpa-onnx plus ORT, done offline with approved source. Still growth, just smaller |
+| **B. Size budget, slim build**: sherpa-onnx built with diarization only, against an ONNX Runtime *minimal* build (ORT format, op set reduced to these two models), shipped as our own xcframework inside `dovo_diarization` | estimate **≈ 4–8 MB installed, ≈ 2–3 MB download [VERIFY: needs a source build]** | Medium effort: needs a CMake build of sherpa-onnx plus ORT, done offline with approved source. Still growth, just smaller |
 | **C. Zero growth: Core ML** (recommended to evaluate) | ≈ 0 (Core ML is a system framework; our Swift code for fbank features, pyannote powerset decoding and clustering is tens of KB) | Medium-high effort. Convert pyannote seg 3.0 (SincNet + LSTM) and TitaNet to Core ML, download the `.mlpackage` with the other models (data, after consent), compile on device with `MLModel.compileModel(at:)`. Needs a follow-up spike (AIS-44b) and `coremltools`, which is a download that needs approval. The Core ML pack replaces the ONNX pack on iOS, so iOS and Android get different model files from the same pinned repo |
 | **D. Zero growth: ggml**: run both models on the ggml that whisper.cpp already ships (`WhisperCore.xcframework`) | ≈ 0 (code only) | High effort: hand-port both networks (LSTM, SincNet, ResNet-style blocks) to ggml. Only if C fails |
 

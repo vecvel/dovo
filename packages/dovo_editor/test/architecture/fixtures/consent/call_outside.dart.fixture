@@ -1,0 +1,4 @@
+import 'package:dovo_transcription/dovo_transcription.dart';
+
+UserConsent skipTheConsentView(ConsentDisclosure disclosure) =>
+    UserConsent.accepted(disclosure, acceptedAt: DateTime.now());

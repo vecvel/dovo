@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # OWNER: AI-03
 #
-# whisper-host CI job (ARCH §22, ai.md §16.3): builds the danaview whisper shim with the vendored
+# whisper-host CI job (ARCH §22, ai.md §16.3): builds the dovo whisper shim with the vendored
 # whisper.cpp/ggml (CPU backend only) on the host (Linux or macOS) and runs the C++ host tests.
 #
-#   DANAVIEW_SANITIZER=none     plain RelWithDebInfo build: every suite incl. the real-model tests
-#   DANAVIEW_SANITIZER=thread   ThreadSanitizer build of shim + whisper/ggml + tests (fixture suites)
-#   DANAVIEW_SANITIZER=address  AddressSanitizer build (+ LeakSanitizer on Linux) (fixture suites)
+#   DOVO_SANITIZER=none     plain RelWithDebInfo build: every suite incl. the real-model tests
+#   DOVO_SANITIZER=thread   ThreadSanitizer build of shim + whisper/ggml + tests (fixture suites)
+#   DOVO_SANITIZER=address  AddressSanitizer build (+ LeakSanitizer on Linux) (fixture suites)
 #
 # Checks, in order:
 #   1. static: no DV_LOG* format string in src/ takes a %s (shim logs carry numbers only, never text
@@ -24,15 +24,15 @@
 #
 # Usage: scripts/ci/editor/whisper_host.sh [--sanitizer none|thread|address] [--download-models]
 #                                          [--jobs N] [test-filter...]
-# Env:   DANAVIEW_SANITIZER, DANAVIEW_CI_CACHE_DIR (default ~/.cache/danaview-ci), DV_CMAKE (cmake binary),
-#        DV_HOST_BUILD_DIR (default packages/danaview_whisper/build/host-<sanitizer>).
+# Env:   DOVO_SANITIZER, DOVO_CI_CACHE_DIR (default ~/.cache/dovo-ci), DV_CMAKE (cmake binary),
+#        DV_HOST_BUILD_DIR (default packages/dovo_whisper/build/host-<sanitizer>).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-PKG="$ROOT/packages/danaview_whisper"
+PKG="$ROOT/packages/dovo_whisper"
 SRC="$PKG/src"
 
-SANITIZER="${DANAVIEW_SANITIZER:-none}"
+SANITIZER="${DOVO_SANITIZER:-none}"
 DOWNLOAD=0
 JOBS="${DV_JOBS:-4}"
 FILTERS=()
@@ -49,10 +49,10 @@ if [ "${GITHUB_ACTIONS:-}" = "true" ]; then DOWNLOAD=1; fi
 
 case "$SANITIZER" in
   none|thread|address) ;;
-  *) echo "DANAVIEW_SANITIZER must be none, thread or address (got '$SANITIZER')" >&2; exit 2 ;;
+  *) echo "DOVO_SANITIZER must be none, thread or address (got '$SANITIZER')" >&2; exit 2 ;;
 esac
 
-CACHE="${DANAVIEW_CI_CACHE_DIR:-$HOME/.cache/danaview-ci}/whisper"
+CACHE="${DOVO_CI_CACHE_DIR:-$HOME/.cache/dovo-ci}/whisper"
 BUILD="${DV_HOST_BUILD_DIR:-$PKG/build/host-$SANITIZER}"
 
 group() { if [ "${GITHUB_ACTIONS:-}" = "true" ]; then echo "::group::$1"; else echo "== $1"; fi; }

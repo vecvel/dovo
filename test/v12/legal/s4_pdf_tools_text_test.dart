@@ -2,22 +2,22 @@
 //
 // The S4 privacy, terms and licence text (BUILD_PLAN v1.2 §1A S4-W; HOM plan §8.5, ARCH v1.2 §5.2,
 // §9.1): the PDF tools run on the device and upload nothing, save new files (Replace only for a
-// Danaview folder file), signatures are pictures, not certificates; saved signatures stay on this
+// Dovo folder file), signatures are pictures, not certificates; saved signatures stay on this
 // device in app-private storage, out of backups and device transfer (the Android rules say so too),
 // deletable in Settings › Privacy. The blocks are in the documents exactly when the build has
-// DANAVIEW_FILES_HOME. Licences: PdfBox-Android (Apache-2.0) with its NOTICE, and the OFL fonts of
+// DOVO_FILES_HOME. Licences: PdfBox-Android (Apache-2.0) with its NOTICE, and the OFL fonts of
 // typed signatures are bundled fonts whose licences the licences screen registers. Run once plain
-// and once with `--dart-define=DANAVIEW_FILES_HOME=true`.
+// and once with `--dart-define=DOVO_FILES_HOME=true`.
 
 // ignore_for_file: implementation_imports, depend_on_referenced_packages
 
 import 'dart:io';
 
-import 'package:danaview/wiring/pdf_tools_wiring.dart' show pdfSignatureFonts;
-import 'package:danaview_editor_fonts/danaview_editor_fonts.dart' show contentFontFamilies, contentFontsPackage;
-import 'package:danaview_features/src/flags.dart';
-import 'package:danaview_features/src/more/danaview_licenses_screen.dart';
-import 'package:danaview_features/src/more/legal_texts.dart';
+import 'package:dovo/wiring/pdf_tools_wiring.dart' show pdfSignatureFonts;
+import 'package:dovo_editor_fonts/dovo_editor_fonts.dart' show contentFontFamilies, contentFontsPackage;
+import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_features/src/more/dovo_licenses_screen.dart';
+import 'package:dovo_features/src/more/legal_texts.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Iterable<LegalBullet> _bulletsOf(LegalDocumentText doc) sync* {
@@ -47,7 +47,7 @@ void main() {
     expect(stored, contains('Saved signatures'));
     expect(stored, contains('only on this device'));
     expect(stored, contains("app's private storage"));
-    expect(stored, contains('not in your Danaview folders'));
+    expect(stored, contains('not in your Dovo folders'));
     expect(stored, contains('not included in backups'));
     expect(stored, contains('moved to a new device'));
     expect(stored, contains('up to 10'));
@@ -92,7 +92,7 @@ void main() {
     if (FeatureFlags.filesHome) {
       String sectionOf(LegalBullet b) =>
           privacyPolicyText.sections.firstWhere((s) => s.blocks.any((x) => x.bullets?.contains(b) ?? false)).heading;
-      expect(sectionOf(pdfToolsStoredBullets.first), 'What Danaview stores on your device');
+      expect(sectionOf(pdfToolsStoredBullets.first), 'What Dovo stores on your device');
       expect(sectionOf(pdfToolsPermissionBullets.first), 'Files and permissions');
       expect(sectionOf(pdfToolsChoiceBullets.first), 'Your choices');
       // Right after the S3 documents section.
@@ -101,20 +101,20 @@ void main() {
   });
 
   test('Android keeps saved signatures (files/signatures) out of every backup and transfer', () {
-    expect(_excluded('danaview_backup_rules.xml', 'full-backup-content'), contains('signatures'));
-    expect(_excluded('danaview_data_extraction_rules.xml', 'cloud-backup'), contains('signatures'));
-    expect(_excluded('danaview_data_extraction_rules.xml', 'device-transfer'), contains('signatures'));
+    expect(_excluded('dovo_backup_rules.xml', 'full-backup-content'), contains('signatures'));
+    expect(_excluded('dovo_data_extraction_rules.xml', 'cloud-backup'), contains('signatures'));
+    expect(_excluded('dovo_data_extraction_rules.xml', 'device-transfer'), contains('signatures'));
   });
 
   test('licences: PdfBox-Android under Apache-2.0 with its NOTICE, Bouncy Castle, the signature fonts', () {
-    final pdfBox = danaviewBundledNotices.singleWhere((n) => n.name == 'PdfBox-Android');
+    final pdfBox = dovoBundledNotices.singleWhere((n) => n.name == 'PdfBox-Android');
     expect(pdfBox.licence, 'Apache-2.0');
     expect(pdfBox.usedFor, contains('PDF tools'));
     expect(pdfBox.text, contains('Licensed under the Apache License, Version 2.0'));
     expect(pdfBox.text, contains('NOTICE'));
     expect(pdfBox.text, contains('This product includes software developed at The Apache Software Foundation'));
     expect(pdfBox.text, contains('Adobe Glyph List'));
-    expect(danaviewBundledNotices.where((n) => n.name == 'Bouncy Castle'), hasLength(1));
+    expect(dovoBundledNotices.where((n) => n.name == 'Bouncy Castle'), hasLength(1));
 
     // Typed signatures use only bundled OFL content fonts; the licences screen registers the OFL
     // text of every bundled one (registerContentFontLicenses, "<family> (video editor content font)").
@@ -124,7 +124,7 @@ void main() {
       expect(bundled, contains(font.family), reason: '${font.family} is bundled, so its OFL text is listed');
     }
     for (final dir in ['caveat', 'pacifico', 'playfairdisplay']) {
-      expect(File('packages/danaview_editor_fonts/fonts/$dir/OFL.txt').existsSync(), isTrue, reason: dir);
+      expect(File('packages/dovo_editor_fonts/fonts/$dir/OFL.txt').existsSync(), isTrue, reason: dir);
     }
   });
 }

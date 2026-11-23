@@ -5,7 +5,7 @@
 # Output: build/size/<flavour>.csv (bundletool get-size total --dimensions=ABI) + native lib listing.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
-: "${ANDROID_HOME:?source ~/danaview_env.sh first}"
+: "${ANDROID_HOME:?source ~/dovo_env.sh first}"
 BT="${BUNDLETOOL:-/c/dev/models/tools/bundletool-all-1.18.3.jar}"
 KS="$(cygpath -m "$HOME")/.android/debug.keystore"
 OUT="$HERE/build/size"

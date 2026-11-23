@@ -9,7 +9,7 @@
 // or requested before "Download" (the only `UserConsent.accepted(` call site); the first request
 // afterwards targets huggingface.co.
 
-// The policy text model is not exported by danaview_features (UX-42's own test reads it the same way).
+// The policy text model is not exported by dovo_features (UX-42's own test reads it the same way).
 // ignore_for_file: implementation_imports
 
 import 'dart:io';
@@ -18,12 +18,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:danaview/main.dart';
-import 'package:danaview_editor/danaview_editor.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/more/legal_texts.dart';
-import 'package:danaview_transcription/danaview_transcription.dart';
-import 'package:danaview_whisper/danaview_whisper.dart';
+import 'package:dovo/main.dart';
+import 'package:dovo_editor/dovo_editor.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/more/legal_texts.dart';
+import 'package:dovo_transcription/dovo_transcription.dart';
+import 'package:dovo_whisper/dovo_whisper.dart';
 
 import 'editor_wiring_test.dart' as wiring;
 import 'library_test_utils.dart';
@@ -139,10 +139,10 @@ void main() {
       // Real time runs while the service does file I/O, so platform streams the player opens would
       // reach the (absent) plugins; answer the orientation stream here.
       tester.binding.defaultBinaryMessenger.setMockStreamHandler(
-        const EventChannel('danaview/device_orientation'),
+        const EventChannel('dovo/device_orientation'),
         MockStreamHandler.inline(onListen: (_, __) {}),
       );
-      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockStreamHandler(const EventChannel('danaview/device_orientation'), null));
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockStreamHandler(const EventChannel('dovo/device_orientation'), null));
       final spy = _NetworkSpy();
       final previous = HttpOverrides.current;
       HttpOverrides.global = spy;
@@ -160,7 +160,7 @@ void main() {
           leases: leases,
           openRuntime: () async => _SupportedRuntime(),
         ),
-        downloaderConfig: ModelDownloaderConfig(appVersion: danaviewAppVersion, retryBackoff: const [], delay: (_) async {}),
+        downloaderConfig: ModelDownloaderConfig(appVersion: dovoAppVersion, retryBackoff: const [], delay: (_) async {}),
       );
       wiring.WiredApp? app;
       try {

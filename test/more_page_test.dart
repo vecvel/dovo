@@ -7,14 +7,14 @@
 // tablets keep the top bar's gear opening the full Settings, whose sections read "Tools",
 // "Editor settings" and "Privacy settings". No overflow at 280 and 375 px with text scale 1.35.
 
-import 'package:danaview/app.dart';
-import 'package:danaview/router/app_router.dart';
-import 'package:danaview_data/danaview_data.dart' show ProfileRepository;
-import 'package:danaview_domain/danaview_domain.dart' show UserProfile;
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/licenses.dart' show DanaviewLicensesScreen;
-import 'package:danaview_features/src/flags.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo/app.dart';
+import 'package:dovo/router/app_router.dart';
+import 'package:dovo_data/dovo_data.dart' show ProfileRepository;
+import 'package:dovo_domain/dovo_domain.dart' show UserProfile;
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/licenses.dart' show DovoLicensesScreen;
+import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -43,13 +43,13 @@ Future<LibraryTestEnv> _pumpApp(
   useSurface(tester, TestSurface(size, 1.0, padding: const EdgeInsets.only(top: 47, bottom: 34)));
   final env = await LibraryTestEnv.create();
   await before?.call(env);
-  await tester.pumpWidget(ProviderScope(overrides: env.overrides, child: const DanaviewApp()));
+  await tester.pumpWidget(ProviderScope(overrides: env.overrides, child: const DovoApp()));
   await pumpFrames(tester);
   return env;
 }
 
 Future<void> _finish(WidgetTester tester, LibraryTestEnv env) async {
-  DanaviewToast.dismiss();
+  DovoToast.dismiss();
   await tester.pumpWidget(const SizedBox());
   await pumpFrames(tester, count: 4);
   await env.dispose();
@@ -75,7 +75,7 @@ void _expectTabBar(WidgetTester tester, String selected) {
 /// [screen] alone.
 Widget _moreApp(LibraryTestEnv env, {double textScale = 1.0}) => libraryTestApp(
       env,
-      DanaviewMoreScreen(
+      DovoMoreScreen(
         onNavigate: (_) {},
         onOpenSettings: () {},
         onOpenHelp: () {},
@@ -95,31 +95,31 @@ void main() {
     _expectTabBar(tester, 'Library');
     expect(_back, findsNothing);
     await _openMore(tester);
-    expect(find.byType(DanaviewMoreScreen), findsOneWidget);
-    expect(find.byType(DanaviewSettingsScreen), findsNothing);
+    expect(find.byType(DovoMoreScreen), findsOneWidget);
+    expect(find.byType(DovoSettingsScreen), findsNothing);
     expect(_router(tester).state.uri.toString(), moreLocation);
     // A tab root: the tab bar stays, More is selected, no back button; the logo and a large
-    // "Danaview" title like Library, with "More" as the header's spoken name.
+    // "Dovo" title like Library, with "More" as the header's spoken name.
     _expectTabBar(tester, 'More');
     expect(_back, findsNothing);
     final titleBar = find.byKey(const ValueKey('more-title-bar'));
     expect(find.descendant(of: titleBar, matching: find.byKey(const ValueKey('root-title-logo'))), findsOneWidget);
     expect(find.descendant(of: titleBar, matching: find.text('More')), findsNothing);
-    final title = find.descendant(of: titleBar, matching: find.text('Danaview'));
+    final title = find.descendant(of: titleBar, matching: find.text('Dovo'));
     expect(title, findsOneWidget);
-    expect(tester.widget<Text>(title).style, DanaviewTextStyles.largeTitle);
+    expect(tester.widget<Text>(title).style, DovoTextStyles.largeTitle);
     expect(tester.getSemantics(title), isSemantics(isHeader: true));
     expect(tester.getSemantics(title).label, startsWith('More'));
     for (final section in _sections) {
-      expect(find.widgetWithText(DanaviewSectionHeader, section), findsOneWidget, reason: section);
+      expect(find.widgetWithText(DovoSectionHeader, section), findsOneWidget, reason: section);
     }
     // Profile is the profile card (owner 2026-11-22); Tools, App and About are grouped lists.
     expect(find.byKey(MoreRowKeys.profile), findsOneWidget);
-    expect(find.byType(DanaviewGroupedList), findsNWidgets(3));
+    expect(find.byType(DovoGroupedList), findsNWidgets(3));
     // Rows in their groups and order; Profile is the first group.
     List<String> titles(String group) => [
-          for (final tile in tester.widgetList<DanaviewListTile>(
-            find.descendant(of: find.byKey(ValueKey('more-group-$group')), matching: find.byType(DanaviewListTile)),
+          for (final tile in tester.widgetList<DovoListTile>(
+            find.descendant(of: find.byKey(ValueKey('more-group-$group')), matching: find.byType(DovoListTile)),
           ))
             tile.title,
         ];
@@ -130,14 +130,14 @@ void main() {
     expect(find.descendant(of: _row(MoreRowKeys.profile), matching: find.text('Set up your profile')), findsOneWidget);
     expect(titles('tools'), ['Speed test', 'Stream check', 'Data usage', 'Media info', 'Storage']);
     expect(titles('app'), ['Settings']);
-    expect(titles('about'), ['Help and feedback', 'Licences', 'About Danaview']);
+    expect(titles('about'), ['Help and feedback', 'Licences', 'About Dovo']);
     // Privacy and Saved signatures moved to Settings.
     expect(find.text('Privacy'), findsNothing);
     expect(find.text('Saved signatures'), findsNothing);
-    expect(tester.widget<DanaviewListTile>(_row(MoreRowKeys.about)).value, danaviewAppVersion);
+    expect(tester.widget<DovoListTile>(_row(MoreRowKeys.about)).value, dovoAppVersion);
     // Chevrons on every row; neutral icon tiles on every row but Profile's avatar.
-    for (final tile in tester.widgetList<DanaviewListTile>(find.byType(DanaviewListTile))) {
-      expect(tile.leading, tile.key == MoreRowKeys.profile ? isNot(isA<DanaviewIconTile>()) : isA<DanaviewIconTile>(), reason: tile.title);
+    for (final tile in tester.widgetList<DovoListTile>(find.byType(DovoListTile))) {
+      expect(tile.leading, tile.key == MoreRowKeys.profile ? isNot(isA<DovoIconTile>()) : isA<DovoIconTile>(), reason: tile.title);
       expect(tile.showChevron, isTrue, reason: tile.title);
     }
     expect(tester.takeException(), isNull);
@@ -166,43 +166,43 @@ void main() {
   testWidgets('switching tabs keeps each tab and its scroll position', (tester) async {
     final env = await _pumpApp(tester, size: const Size(320, 480));
     await _openMore(tester);
-    final list = find.descendant(of: find.byType(DanaviewMoreScreen), matching: find.byType(Scrollable)).first;
+    final list = find.descendant(of: find.byType(DovoMoreScreen), matching: find.byType(Scrollable)).first;
     final more = tester.state<ScrollableState>(list);
     await tester.drag(list, const Offset(0, -120));
     await pumpFrames(tester);
     final offset = more.position.pixels;
     expect(offset, greaterThan(0));
-    final home = tester.state(find.byType(DanaviewHomeScreen, skipOffstage: false));
+    final home = tester.state(find.byType(DovoHomeScreen, skipOffstage: false));
 
     await tester.tap(_libraryTab);
     await pumpFrames(tester);
     expect(_router(tester).state.uri.toString(), '/');
     _expectTabBar(tester, 'Library');
     // The Home is the same page it was, not a new one.
-    expect(tester.state(find.byType(DanaviewHomeScreen, skipOffstage: false)), same(home));
+    expect(tester.state(find.byType(DovoHomeScreen, skipOffstage: false)), same(home));
 
     await _openMore(tester);
     expect(tester.state<ScrollableState>(list), same(more));
     expect(more.position.pixels, offset);
     // Tapping More again keeps the More root.
     await _openMore(tester);
-    expect(find.byType(DanaviewMoreScreen), findsOneWidget);
+    expect(find.byType(DovoMoreScreen), findsOneWidget);
     _expectTabBar(tester, 'More');
     expect(tester.takeException(), isNull);
     await _finish(tester, env);
   });
 
   final destinations = <(Key, String, Finder Function())>[
-    (MoreRowKeys.profile, '/settings/profile', () => find.byType(DanaviewProfileScreen)),
-    (MoreRowKeys.speedTest, '/settings/speed-test', () => find.byType(DanaviewSpeedTestScreen)),
-    (MoreRowKeys.mediaInfo, '/settings/media-info', () => find.byType(DanaviewMediaInfoScreen)),
-    (MoreRowKeys.streamCheck, '/settings/stream-check', () => find.byType(DanaviewStreamCheckScreen)),
-    (MoreRowKeys.dataUsage, '/settings/data-usage', () => find.byType(DanaviewDataUsageScreen)),
-    (MoreRowKeys.storage, '/settings/storage', () => find.byType(DanaviewStorageScreen)),
-    (MoreRowKeys.settings, '/settings?from=more', () => find.byType(DanaviewSettingsScreen)),
-    (MoreRowKeys.help, '/settings/about', () => find.byType(DanaviewAboutScreen)),
-    (MoreRowKeys.licences, '/settings/licenses', () => find.byType(DanaviewLicensesScreen)),
-    (MoreRowKeys.about, '/settings/about', () => find.byType(DanaviewAboutScreen)),
+    (MoreRowKeys.profile, '/settings/profile', () => find.byType(DovoProfileScreen)),
+    (MoreRowKeys.speedTest, '/settings/speed-test', () => find.byType(DovoSpeedTestScreen)),
+    (MoreRowKeys.mediaInfo, '/settings/media-info', () => find.byType(DovoMediaInfoScreen)),
+    (MoreRowKeys.streamCheck, '/settings/stream-check', () => find.byType(DovoStreamCheckScreen)),
+    (MoreRowKeys.dataUsage, '/settings/data-usage', () => find.byType(DovoDataUsageScreen)),
+    (MoreRowKeys.storage, '/settings/storage', () => find.byType(DovoStorageScreen)),
+    (MoreRowKeys.settings, '/settings?from=more', () => find.byType(DovoSettingsScreen)),
+    (MoreRowKeys.help, '/settings/about', () => find.byType(DovoAboutScreen)),
+    (MoreRowKeys.licences, '/settings/licenses', () => find.byType(DovoLicensesScreen)),
+    (MoreRowKeys.about, '/settings/about', () => find.byType(DovoAboutScreen)),
   ];
   for (final (key, location, screen) in destinations) {
     testWidgets('the More row $key opens $location with a back button that returns to More', (tester) async {
@@ -217,10 +217,10 @@ void main() {
       // Pushed above the tab shell: it covers the tab bar.
       expect(_tabBar.hitTestable(), findsNothing);
       if (key == MoreRowKeys.settings) {
-        final settings = tester.widget<DanaviewSettingsScreen>(find.byType(DanaviewSettingsScreen));
+        final settings = tester.widget<DovoSettingsScreen>(find.byType(DovoSettingsScreen));
         expect(settings.fromMorePage, isTrue);
         // Only settings: the More page's tools and about pages are left out.
-        for (final title in ['Speed test', 'Stream check', 'Data usage', 'Media info', 'Storage & history', 'About Danaview']) {
+        for (final title in ['Speed test', 'Stream check', 'Data usage', 'Media info', 'Storage & history', 'About Dovo']) {
           expect(find.text(title), findsNothing, reason: title);
         }
         expect(find.text('Tools'), findsNothing);
@@ -232,7 +232,7 @@ void main() {
       expect(back, findsOneWidget, reason: '$key');
       await tester.tap(back);
       await pumpFrames(tester, count: 8);
-      expect(find.byType(DanaviewMoreScreen), findsOneWidget, reason: '$key');
+      expect(find.byType(DovoMoreScreen), findsOneWidget, reason: '$key');
       expect(_router(tester).state.uri.toString(), moreLocation);
       _expectTabBar(tester, 'More');
       expect(tester.takeException(), isNull);
@@ -247,7 +247,7 @@ void main() {
     await tester.tap(find.tooltip('Settings'));
     await pumpFrames(tester, count: 8);
     expect(_router(tester).state.uri.toString(), '/settings');
-    final settings = tester.widget<DanaviewSettingsScreen>(find.byType(DanaviewSettingsScreen));
+    final settings = tester.widget<DovoSettingsScreen>(find.byType(DovoSettingsScreen));
     expect(settings.fromMorePage, isFalse);
     expect(find.text('Speed test'), findsOneWidget);
     // The section labels.
@@ -265,7 +265,7 @@ void main() {
     final env = await _pumpApp(tester, size: const Size(820, 1180));
     _router(tester).go(moreLocation);
     await pumpFrames(tester);
-    expect(find.byType(DanaviewMoreScreen), findsOneWidget);
+    expect(find.byType(DovoMoreScreen), findsOneWidget);
     expect(_tabBar, findsNothing);
     await tester.tap(_back);
     await pumpFrames(tester);
@@ -283,15 +283,15 @@ void main() {
         await tester.pumpWidget(_moreApp(env, textScale: 1.35));
         await pumpFrames(tester);
         expect(tester.takeException(), isNull);
-        for (final tile in find.byType(DanaviewListTile).evaluate()) {
+        for (final tile in find.byType(DovoListTile).evaluate()) {
           final rect = tester.getRect(find.byWidget(tile.widget));
           expect(rect.left, greaterThanOrEqualTo(0));
           expect(rect.right, lessThanOrEqualTo(width));
         }
         // Gutters on both sides (no max width).
         final group = tester.getRect(find.byKey(const ValueKey('more-group-tools')));
-        expect(group.left, DanaviewSpacing.pageGutter(width));
-        expect(width - group.right, DanaviewSpacing.pageGutter(width));
+        expect(group.left, DovoSpacing.pageGutter(width));
+        expect(width - group.right, DovoSpacing.pageGutter(width));
         await _finish(tester, env);
       });
     }

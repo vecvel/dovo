@@ -6,20 +6,20 @@
 // the desktop picker wraps file_selector paths, and a platform URI is imported end to end through
 // the plugin's streamed copy (resumable offset, progress, error mapping, grant release).
 //
-// The root package reaches danaview_library and danaview_library_native through danaview_features.
+// The root package reaches dovo_library and dovo_library_native through dovo_features.
 // ignore_for_file: depend_on_referenced_packages
 
 import 'dart:io';
 
-import 'package:danaview_features/src/library/import/import_pickers.dart';
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_library_native/danaview_library_native.dart';
-import 'package:danaview_library_native/src/pigeon/library_api.g.dart';
-import 'package:danaview_library_native/src/pigeon/library_channels.dart';
+import 'package:dovo_features/src/library/import/import_pickers.dart';
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library_native/dovo_library_native.dart';
+import 'package:dovo_library_native/src/pigeon/library_api.g.dart';
+import 'package:dovo_library_native/src/pigeon/library_channels.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const _prefix = 'dev.flutter.pigeon.danaview_library_native.PickerHostApi';
+const _prefix = 'dev.flutter.pigeon.dovo_library_native.PickerHostApi';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

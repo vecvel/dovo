@@ -2,10 +2,10 @@
 # OWNER: HOM-15
 # home-preservation CI job, the merge gate of ARCH v1.2 V2-32 (BUILD_PLAN v1.2 HOM-15). Runs the
 # player and library regression suite test/v12/preservation/suite_test.dart: the 1.1 Home, player,
-# queue, library and incoming-media tests plus HOM-06…HOM-08, with DANAVIEW_FILES_HOME off and on.
+# queue, library and incoming-media tests plus HOM-06…HOM-08, with DOVO_FILES_HOME off and on.
 # INT-101's `home-preservation` job calls it on every PR touching
-# packages/danaview_features/lib/src/library/**, packages/danaview_platform/** or
-# packages/danaview_library*/**.
+# packages/dovo_features/lib/src/library/**, packages/dovo_platform/** or
+# packages/dovo_library*/**.
 #
 # Usage:
 #   bash scripts/ci/v12/home_preservation.sh               run the suite (exit 0 = green)
@@ -42,18 +42,18 @@ if [ ! -f "$repo/$suite" ]; then
 fi
 
 if [ "$mode" = "run" ]; then
-  group "home preservation suite (DANAVIEW_FILES_HOME off and on)"
+  group "home preservation suite (DOVO_FILES_HOME off and on)"
   run_suite "$repo" "$@"
   endgroup
   exit 0
 fi
 
 # --self-check: plant a regression in a scratch copy and require the suite to fail on it.
-target="packages/danaview_features/lib/src/library/danaview_home_screen.dart"
+target="packages/dovo_features/lib/src/library/dovo_home_screen.dart"
 label="'Continue watching',"
 planted="'Continue Watching',"
 
-scratch="$(mktemp -d "${TMPDIR:-/tmp}/danaview_home_preservation.XXXXXX")"
+scratch="$(mktemp -d "${TMPDIR:-/tmp}/dovo_home_preservation.XXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
 
 group "self-check: copy the working tree"

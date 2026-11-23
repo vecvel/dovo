@@ -4,16 +4,16 @@
 // directory, a fake system photo library whose `assetDetail` answers with set EXIF, and grid items
 // for system and desktop photos.
 
-// The root package reaches danaview_library(_native) through danaview_features.
+// The root package reaches dovo_library(_native) through dovo_features.
 // ignore_for_file: depend_on_referenced_packages
 
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:danaview_features/src/library/photos/photo_grid_item.dart';
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_library_native/danaview_library_native.dart';
+import 'package:dovo_features/src/library/photos/photo_grid_item.dart';
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library_native/dovo_library_native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// An in-process store in a temp dir.
@@ -67,14 +67,14 @@ class ViewerLib {
   }
 }
 
-/// The Danaview photos of [store] as grid items, newest first.
-List<PhotoGridItem> danaviewItems(LibraryStore store) {
+/// The Dovo photos of [store] as grid items, newest first.
+List<PhotoGridItem> dovoItems(LibraryStore store) {
   final entries = store.reader.entriesPage(const EntryQuery(kinds: {FileKind.photo}, sort: EntrySortKey.modifiedAt), limit: 500);
   final out = [
     for (final e in entries)
       PhotoGridItem(
         id: e.id,
-        origin: PhotoOrigin.danaview,
+        origin: PhotoOrigin.dovo,
         name: e.displayName,
         date: store.reader.meta(e.id)?.takenAt ?? e.modifiedAt,
         modifiedAt: e.modifiedAt,

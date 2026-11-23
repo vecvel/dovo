@@ -1,13 +1,13 @@
 PODS:
-  - danaview_editor_engine (1.1.0):
+  - dovo_editor_engine (1.1.0):
     - Flutter
-  - danaview_library_native (1.2.0):
-    - Flutter
-    - FlutterMacOS
-  - danaview_pdf (1.2.0):
+  - dovo_library_native (1.2.0):
     - Flutter
     - FlutterMacOS
-  - danaview_whisper (1.1.0):
+  - dovo_pdf (1.2.0):
+    - Flutter
+    - FlutterMacOS
+  - dovo_whisper (1.1.0):
     - Flutter
   - Flutter (1.0.0)
   - media_kit_libs_ios_video (1.0.4):
@@ -16,23 +16,23 @@ PODS:
     - Flutter
 
 DEPENDENCIES:
-  - danaview_editor_engine (from `.symlinks/plugins/danaview_editor_engine/ios`)
-  - danaview_library_native (from `.symlinks/plugins/danaview_library_native/darwin`)
-  - danaview_pdf (from `.symlinks/plugins/danaview_pdf/darwin`)
-  - danaview_whisper (from `.symlinks/plugins/danaview_whisper/ios`)
+  - dovo_editor_engine (from `.symlinks/plugins/dovo_editor_engine/ios`)
+  - dovo_library_native (from `.symlinks/plugins/dovo_library_native/darwin`)
+  - dovo_pdf (from `.symlinks/plugins/dovo_pdf/darwin`)
+  - dovo_whisper (from `.symlinks/plugins/dovo_whisper/ios`)
   - Flutter (from `Flutter`)
   - media_kit_libs_ios_video (from `.symlinks/plugins/media_kit_libs_ios_video/ios`)
   - media_kit_video (from `.symlinks/plugins/media_kit_video/ios`)
 
 EXTERNAL SOURCES:
-  danaview_editor_engine:
-    :path: ".symlinks/plugins/danaview_editor_engine/ios"
-  danaview_library_native:
-    :path: ".symlinks/plugins/danaview_library_native/darwin"
-  danaview_pdf:
-    :path: ".symlinks/plugins/danaview_pdf/darwin"
-  danaview_whisper:
-    :path: ".symlinks/plugins/danaview_whisper/ios"
+  dovo_editor_engine:
+    :path: ".symlinks/plugins/dovo_editor_engine/ios"
+  dovo_library_native:
+    :path: ".symlinks/plugins/dovo_library_native/darwin"
+  dovo_pdf:
+    :path: ".symlinks/plugins/dovo_pdf/darwin"
+  dovo_whisper:
+    :path: ".symlinks/plugins/dovo_whisper/ios"
   Flutter:
     :path: Flutter
   media_kit_libs_ios_video:
@@ -41,10 +41,10 @@ EXTERNAL SOURCES:
     :path: ".symlinks/plugins/media_kit_video/ios"
 
 SPEC CHECKSUMS:
-  danaview_editor_engine: 1ad18f0cc056003d20e5a6f67ee29aa80009d5de
-  danaview_library_native: 2950459c89b3a4a6846a9bae0851c9f7be5d1e8b
-  danaview_pdf: 40047daab463fbb7ccea13d5307afeeb26a29e7c
-  danaview_whisper: bf70bbab49c665b622873ed0c1cd8f8c83fe8c1a
+  dovo_editor_engine: b0ec6bab86cf5ce6b795d0c3ff225c2cf1bed088
+  dovo_library_native: a78d89a4fc733523040667eb3f42fe97e5af6bc4
+  dovo_pdf: 812f5e9199914dccd4a08738bd91346204003937
+  dovo_whisper: e6ae9c3b06bcafd904d41a02faf8caafd9f68669
   Flutter: 71a624a5bc0c04062bf19101d501e466baf2fb47
   media_kit_libs_ios_video: 5a18affdb97d1f5d466dc79988b13eff6c5e2854
   media_kit_video: 1746e198cb697d1ffb734b1d05ec429d1fcd1474

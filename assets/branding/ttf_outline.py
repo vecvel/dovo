@@ -7,8 +7,8 @@ extension lookups) for the 'kern' feature. Turns text into one SVG path of absol
 already-scaled coordinates (y down), so the result needs no font at render time.
 
     from ttf_outline import Font
-    f = Font("packages/danaview_ui_kit/fonts/Figtree-Bold.ttf")
-    run = f.layout("Danaview", size=64, tracking=-0.01)   # tracking in em
+    f = Font("packages/dovo_ui_kit/fonts/Figtree-Bold.ttf")
+    run = f.layout("Dovo", size=64, tracking=-0.01)   # tracking in em
     d = run.path(x=0, baseline=64)                         # SVG path data
     run.ink                                               # (xMin, yMin, xMax, yMax) in px, y up
 
@@ -405,7 +405,7 @@ class Run:
 if __name__ == "__main__":
     import sys
     f = Font(sys.argv[1])
-    text = sys.argv[2] if len(sys.argv) > 2 else "Danaview"
+    text = sys.argv[2] if len(sys.argv) > 2 else "Dovo"
     r = f.layout(text, 100)
     print(f"upm {f.upm} cap {f.cap_height} x {f.x_height} glyphs {f.num_glyphs} kern pairs {len(f.kerning)}")
     print("advance", round(r.advance, 2), "ink", [round(v, 2) for v in r.ink])

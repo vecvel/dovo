@@ -8,12 +8,12 @@
 // across 280–1280 px × text scale 0.85–1.35.
 // ignore_for_file: depend_on_referenced_packages
 
-import 'package:danaview_features/src/library/thumbs/library_thumbnail.dart';
-import 'package:danaview_features/src/library/thumbs/thumb_key.dart';
-import 'package:danaview_features/src/library/thumbs/thumbnail_providers.dart';
-import 'package:danaview_features/src/library/thumbs/thumbnail_service.dart';
-import 'package:danaview_library_native/danaview_library_native.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_features/src/library/thumbs/library_thumbnail.dart';
+import 'package:dovo_features/src/library/thumbs/thumb_key.dart';
+import 'package:dovo_features/src/library/thumbs/thumbnail_providers.dart';
+import 'package:dovo_features/src/library/thumbs/thumbnail_service.dart';
+import 'package:dovo_library_native/dovo_library_native.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart' show MaterialApp;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -78,7 +78,7 @@ void main() {
     await tester.pumpWidget(_host(SizedBox(width: 100, height: 100, child: _cell(1, placeholder: const Text('PDF')))));
     expect(find.text('PDF'), findsOneWidget);
     final box = tester.widget<ColoredBox>(find.descendant(of: find.byType(LibraryThumbnail), matching: find.byType(ColoredBox)));
-    expect(box.color, DanaviewColors.surfaceElevated);
+    expect(box.color, DovoColors.surfaceElevated);
     expect(gen.started, isEmpty);
   });
 

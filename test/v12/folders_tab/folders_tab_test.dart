@@ -1,7 +1,7 @@
 // OWNER: HOM-18
 //
 // BUILD_PLAN HOM-18, Folders tab half (ARCH v1.2 V2-115, §5.4; HOM plan §5.2, §8.1, D-98b):
-// * Danaview folders: create, rename, move, nest and browse (breadcrumbs), file rename / move /
+// * Dovo folders: create, rename, move, nest and browse (breadcrumbs), file rename / move /
 //   delete; every operation goes through the HOM-17 store and shows in the next frame;
 // * Recently deleted: rows show the right days left with a fake clock; Restore; Empty now;
 // * Linked folders: the 1.1 rows unchanged (they open the 1.1 browser); linked-folder files offer
@@ -9,13 +9,13 @@
 // * without a store only the linked group shows;
 // * the matrix 280–1280 px × text scale 0.85–1.35 with no overflow, ≥ 44 px targets and labels.
 
-// The root package reaches danaview_library through danaview_features.
+// The root package reaches dovo_library through dovo_features.
 // ignore_for_file: depend_on_referenced_packages
 
-import 'package:danaview_features/src/library/folders/folder_actions.dart';
-import 'package:danaview_features/src/library/folders/folder_widgets.dart';
-import 'package:danaview_features/src/library/tabs/folders_tab.dart';
-import 'package:danaview_library/danaview_library.dart';
+import 'package:dovo_features/src/library/folders/folder_actions.dart';
+import 'package:dovo_features/src/library/folders/folder_widgets.dart';
+import 'package:dovo_features/src/library/tabs/folders_tab.dart';
+import 'package:dovo_library/dovo_library.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -23,7 +23,7 @@ import '../../library_test_utils.dart';
 import '../filters/filters_support.dart';
 import '../../tooltip_finder.dart';
 
-Finder _folderRow(FolderId id) => find.byKey(ValueKey('danaview-folder-${id.value}'));
+Finder _folderRow(FolderId id) => find.byKey(ValueKey('dovo-folder-${id.value}'));
 
 Future<void> _menu(WidgetTester tester, Finder row, String item) async {
   await tester.tap(find.descendant(of: row, matching: find.tooltip('More')));
@@ -58,7 +58,7 @@ void main() {
   testWidgets('create, rename and nest folders; breadcrumbs browse back', (tester) async {
     final (env, lib, _) = await _pump(tester);
     final reader = lib.store.reader;
-    expect(find.text('Danaview folders'), findsOneWidget);
+    expect(find.text('Dovo folders'), findsOneWidget);
     expect(find.text('Linked folders'), findsOneWidget);
     // `Imported` is a system folder: Open only.
     final imported = reader.systemFolder(FolderSystemRole.imported)!;
@@ -263,7 +263,7 @@ void main() {
     await lib.run(tester, (s) => s.write((w, now) => w.trashFolder(id, now: now)));
     await tester.pump();
     expect(find.byKey(const ValueKey('folder-breadcrumbs')), findsNothing);
-    expect(find.text('Danaview folders'), findsOneWidget);
+    expect(find.text('Dovo folders'), findsOneWidget);
     await _done(tester, env, lib);
   });
 
@@ -302,7 +302,7 @@ void main() {
     final env = await LibraryTestEnv.create();
     await tester.pumpWidget(filtersApp(env, FoldersTab(onOpenFolder: (_) {})));
     await pumpFrames(tester);
-    expect(find.text('Danaview folders'), findsNothing);
+    expect(find.text('Dovo folders'), findsNothing);
     expect(find.text('Linked folders'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await env.dispose();

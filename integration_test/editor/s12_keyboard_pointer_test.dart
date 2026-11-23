@@ -9,11 +9,11 @@
 
 // ignore_for_file: implementation_imports
 
-import 'package:danaview_editor/src/editor/contracts/action_ids.dart';
-import 'package:danaview_editor/src/editor/state/editor_state.dart' show SavePhase;
-import 'package:danaview_editor/src/editor/timeline/render_timeline_canvas.dart' show RenderTimelineCanvas;
-import 'package:danaview_editor/src/editor/timeline/timeline_hit.dart' show HitEmpty, HitGap;
-import 'package:danaview_editor_core/model.dart';
+import 'package:dovo_editor/src/editor/contracts/action_ids.dart';
+import 'package:dovo_editor/src/editor/state/editor_state.dart' show SavePhase;
+import 'package:dovo_editor/src/editor/timeline/render_timeline_canvas.dart' show RenderTimelineCanvas;
+import 'package:dovo_editor/src/editor/timeline/timeline_hit.dart' show HitEmpty, HitGap;
+import 'package:dovo_editor_core/model.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';

@@ -1,11 +1,11 @@
 // OWNER: HOM-05
 //
-// BUILD_PLAN HOM-05, ARCH v1.2 §1.5 / V2-32: with DANAVIEW_FILES_HOME off the Home renders the
+// BUILD_PLAN HOM-05, ARCH v1.2 §1.5 / V2-32: with DOVO_FILES_HOME off the Home renders the
 // flag-off tree (no tabs, the header scrolling with the sections). The goldens in goldens/ were
 // regenerated for the Cinema B Home (DESIGN_SYSTEM §10, owner-approved 2026-10-28); the tab shell
 // must leave them pixel-equal at four widths (phone, iPad portrait, desktop).
 
-import 'package:danaview_features/danaview_features.dart';
+import 'package:dovo_features/dovo_features.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -21,7 +21,7 @@ void main() {
       await seedFixedLibrary(env);
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewHomeScreen(
+        DovoHomeScreen(
           onOpenPlayer: () {},
           onOpenFolder: (_) {},
           onOpenPlaylist: (_) {},
@@ -31,7 +31,7 @@ void main() {
       ));
       await pumpFrames(tester);
       expect(tester.takeException(), isNull);
-      await expectLater(find.byType(DanaviewHomeScreen), matchesGoldenFile('goldens/flag_off_${width.toInt()}.png'));
+      await expectLater(find.byType(DovoHomeScreen), matchesGoldenFile('goldens/flag_off_${width.toInt()}.png'));
       await finishHome(tester, env);
     });
   }

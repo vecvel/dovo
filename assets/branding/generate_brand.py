@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Danaview brand + platform icon generator (final mark: 6B page-fold Dv).
+"""Dovo brand + platform icon generator (final mark: 6B page-fold Dv).
 
 Everything is hand-written geometry on a 1024 grid; no fonts or downloads.
 Run from anywhere:  python3 assets/branding/generate_brand.py [part ...]
 Parts: icons (masters, products, platform icons, preview sheet), wordmark, sheet
 (brand_sheet.png), store (Play feature graphic). No part means all of them.
 Needs /opt/homebrew/bin/rsvg-convert and magick. Text is outlined from the bundled
-Figtree TTFs (packages/danaview_ui_kit/fonts) by ttf_outline.py, so no SVG here
+Figtree TTFs (packages/dovo_ui_kit/fonts) by ttf_outline.py, so no SVG here
 depends on an installed font.
 
 Construction (1024 grid, glyph centred on 512,512):
@@ -46,7 +46,7 @@ PRODUCTS = [  # file, name, flap colour
 sys.path.insert(0, HERE)
 from ttf_outline import Font  # noqa: E402
 
-FONT_DIR = os.path.join(ROOT, "packages", "danaview_ui_kit", "fonts")
+FONT_DIR = os.path.join(ROOT, "packages", "dovo_ui_kit", "fonts")
 _WEIGHTS = {400: "Regular", 500: "Medium", 600: "SemiBold", 700: "Bold"}
 _FONTS = {}
 
@@ -182,7 +182,7 @@ def svg(body, w=1024, h=1024, extra=""):
     return f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}"{extra}>{body}</svg>\n'
 
 
-# Squircle used by the existing danaview_icon_rounded.svg (824 tile at 100).
+# Squircle used by the existing dovo_icon_rounded.svg (824 tile at 100).
 SQUIRCLE = ("M640.64 100 c99.185 0 148.778 0 186.662 19.303 a177.1 177.1 0 0 1 77.396 77.396 c19.303 37.884 19.303 87.476 19.303 186.662 "
             "L924 640.64 c0 99.185 0 148.778 -19.303 186.662 a177.1 177.1 0 0 1 -77.396 77.396 c-37.884 19.303 -87.476 19.303 -186.662 19.303 "
             "L383.36 924 c-99.185 0 -148.778 0 -186.662 -19.303 a177.1 177.1 0 0 1 -77.396 -77.396 c-19.303 -37.884 -19.303 -87.476 -19.303 -186.662 "
@@ -238,7 +238,7 @@ WM_TRACK = -0.01  # em
 def wordmark_run():
     bold = figtree(700)
     cap = (BB - T) / 1024 * WM_TILE
-    return bold.layout("Danaview", cap * bold.upm / bold.cap_height, WM_TRACK), cap
+    return bold.layout("Dovo", cap * bold.upm / bold.cap_height, WM_TRACK), cap
 
 
 def lockup(uid, layout, text_color):
@@ -303,21 +303,21 @@ def main(parts):
 
 def build_wordmarks(br):
     for layout in ("horizontal", "stacked"):
-        write(f"{br}/wordmark/danaview_lockup_{layout}.svg", lockup("w" + layout[0], layout, "#FFFFFF"))
-        write(f"{br}/wordmark/danaview_lockup_{layout}_light.svg", lockup("l" + layout[0], layout, LIGHT_TEXT))
+        write(f"{br}/wordmark/dovo_lockup_{layout}.svg", lockup("w" + layout[0], layout, "#FFFFFF"))
+        write(f"{br}/wordmark/dovo_lockup_{layout}_light.svg", lockup("l" + layout[0], layout, LIGHT_TEXT))
 
 def build_icons(tmp, br):
     # 1. masters (same filenames and roles as before)
-    icon = write(f"{br}/danaview_icon.svg", svg(icon_body("i")))
-    rounded = write(f"{br}/danaview_icon_rounded.svg", tile_svg("r", 100))
-    gly = write(f"{br}/danaview_glyph.svg", adaptive_glyph("g"))
-    bgp = write(f"{br}/danaview_background.svg", BACKGROUND)
-    write(f"{br}/danaview_glyph_mono.svg", mono_svg("m"))
-    render(icon, os.path.join(ROOT, br, "danaview_icon.png"), 1024, opaque=True)
-    render(rounded, os.path.join(ROOT, br, "danaview_icon_rounded.png"), 1024)
-    render(gly, os.path.join(ROOT, br, "danaview_glyph.png"), 1024)
-    render(bgp, os.path.join(ROOT, br, "danaview_background.png"), 1024, opaque=True)
-    render(rounded, os.path.join(ROOT, br, "linux", "danaview_256.png"), 256)
+    icon = write(f"{br}/dovo_icon.svg", svg(icon_body("i")))
+    rounded = write(f"{br}/dovo_icon_rounded.svg", tile_svg("r", 100))
+    gly = write(f"{br}/dovo_glyph.svg", adaptive_glyph("g"))
+    bgp = write(f"{br}/dovo_background.svg", BACKGROUND)
+    write(f"{br}/dovo_glyph_mono.svg", mono_svg("m"))
+    render(icon, os.path.join(ROOT, br, "dovo_icon.png"), 1024, opaque=True)
+    render(rounded, os.path.join(ROOT, br, "dovo_icon_rounded.png"), 1024)
+    render(gly, os.path.join(ROOT, br, "dovo_glyph.png"), 1024)
+    render(bgp, os.path.join(ROOT, br, "dovo_background.png"), 1024, opaque=True)
+    render(rounded, os.path.join(ROOT, br, "linux", "dovo_256.png"), 256)
     for key, name, col in PRODUCTS:
         write(f"{br}/products/{key}.svg", svg(icon_body("p" + key, flap=col)))
 
@@ -427,7 +427,7 @@ def build_brand_sheet(tmp):
     W, H = 2400, 3380
     P = [f'<rect width="{W}" height="{H}" fill="#000000"/>']
     tx = lambda x, y, s, t, c="#E6E7EE", w=400, a="start": P.append(text_path(t, x, y, s, c, w, a))
-    tx(120, 170, 76, "Danaview", "#FFFFFF", 700)
+    tx(120, 170, 76, "Dovo", "#FFFFFF", 700)
     tx(120, 236, 30, "Brand sheet · mark 6B page-fold Dv · colourway R3", "#9A9DB0")
     # master
     P.append(f'<g transform="translate(120 320) scale(0.5)"><clipPath id="mc"><rect width="1024" height="1024" rx="229"/></clipPath>'
@@ -461,7 +461,7 @@ def build_brand_sheet(tmp):
     tx(120, y, 34, "Minimum sizes", "#FFFFFF", 700)
     x = 120
     for px in (180, 60, 48, 29, 16):
-        o = os.path.join(tmp, f"bs_{px}.png"); render(os.path.join(ROOT, "assets/branding/danaview_icon.svg"), o, px)
+        o = os.path.join(tmp, f"bs_{px}.png"); render(os.path.join(ROOT, "assets/branding/dovo_icon.svg"), o, px)
         P.append(f'<clipPath id="sz{px}"><rect x="{x}" y="{y + 220 - px}" width="{px}" height="{px}" rx="{px * 0.2237}"/></clipPath>'
                  f'<image x="{x}" y="{y + 220 - px}" width="{px}" height="{px}" href="{data_uri(o)}" clip-path="url(#sz{px})"/>')
         tx(x, y + 260, 22, f"{px} px", "#7D8094")
@@ -509,7 +509,7 @@ def build_brand_sheet(tmp):
              "Gap from tile to the word's ink = t/3 (beside it, or below it when stacked)",
              "Clear space = t/4 on every edge, measured from the tile and the ink",
              "Outlined paths from the bundled Figtree Bold, kerning from its GPOS",
-             "Files: wordmark/danaview_lockup_{horizontal,stacked}[_light].svg"]
+             "Files: wordmark/dovo_lockup_{horizontal,stacked}[_light].svg"]
     for i, n in enumerate(notes):
         tx(1100, y2 + 50 + i * 44, 26 if i else 30, n, "#FFFFFF" if i == 0 else "#A9ACBF", 700 if i == 0 else 400)
     # don'ts
@@ -567,7 +567,7 @@ def feature_graphic_svg():
     P.append(f'<g transform="translate({f(ix)} {f(iy)}) scale({f(k)})"><g clip-path="url(#fgTile)">{icon_body("fg", edge_kind="rrect")}</g></g>')
     # left column
     P.append(text_path(FEATURE_COPY["eyebrow"], X, 132, 15, "#F2444D", 600, tracking=0.2))
-    run = figtree(700).layout("Danaview", 92, WM_TRACK)
+    run = figtree(700).layout("Dovo", 92, WM_TRACK)
     P.append(f'<path d="{run.path(X, 222, ink_left=True)}" fill="#FFFFFF"/>')
     l1, l2 = FEATURE_COPY["tagline"]
     P.append(text_path(l1, X, 274, 24, "#C3C6D6", 500))

@@ -6,19 +6,19 @@
 // unregistered host API is notSupportedOnDevice, e.g. Windows and Linux), arguments are checked
 // before the call, and toString never prints a name or URI (rule 30).
 //
-// The root package has no direct dependency on danaview_library_native (it arrives through
-// danaview_features), so this test imports it transitively.
+// The root package has no direct dependency on dovo_library_native (it arrives through
+// dovo_features), so this test imports it transitively.
 // ignore_for_file: depend_on_referenced_packages
 
 import 'dart:async';
 
-import 'package:danaview_library_native/danaview_library_native.dart';
-import 'package:danaview_library_native/src/pigeon/library_api.g.dart';
-import 'package:danaview_library_native/src/pigeon/library_channels.dart';
+import 'package:dovo_library_native/dovo_library_native.dart';
+import 'package:dovo_library_native/src/pigeon/library_api.g.dart';
+import 'package:dovo_library_native/src/pigeon/library_channels.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const _prefix = 'dev.flutter.pigeon.danaview_library_native.PickerHostApi';
+const _prefix = 'dev.flutter.pigeon.dovo_library_native.PickerHostApi';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

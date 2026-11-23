@@ -1,15 +1,15 @@
 // OWNER: S3-Q
 //
 // S3's light share of HOM-14 / HOM-32 (library scale): the Documents tab with 5,000 generated
-// Danaview-folder documents (PDF, Word, Excel, text, CSV in turn) builds only the rows in view,
+// Dovo-folder documents (PDF, Word, Excel, text, CSV in turn) builds only the rows in view,
 // jumps to the end and flings back without exceptions, and the PDF sub-filter narrows the list.
 // No simulator: a widget test on a real LibraryStore in a temp dir.
 
-import 'package:danaview_features/src/library/filters/entry_widgets.dart';
-import 'package:danaview_features/src/library/filters/home_tab_options.dart';
-import 'package:danaview_features/src/library/home/home_tabs.dart' show HomeTab;
-import 'package:danaview_features/src/library/tabs/documents_tab.dart';
-import 'package:danaview_library/danaview_library.dart';
+import 'package:dovo_features/src/library/filters/entry_widgets.dart';
+import 'package:dovo_features/src/library/filters/home_tab_options.dart';
+import 'package:dovo_features/src/library/home/home_tabs.dart' show HomeTab;
+import 'package:dovo_features/src/library/tabs/documents_tab.dart';
+import 'package:dovo_library/dovo_library.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

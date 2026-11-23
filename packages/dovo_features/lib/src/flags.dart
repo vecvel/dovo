@@ -1,0 +1,88 @@
+// OWNER: INT-101
+// EXTENDED: S5-W (the rich-subtitles flag as dovo_features sees it, for the S5 privacy and terms text)
+//
+// The 1.2.0 build flags of dovo_features (ARCH v1.2 V2-04, BUILD_PLAN §0.1 rule 5). This is the
+// only file of the package that reads them (architecture rule F in
+// test/architecture/dependency_rules_test.dart). Every flag is a compile-time `--dart-define`,
+// default false and never flipped in code; AIS-41 passes them in release builds, development runs
+// with all of them `=true`.
+//
+// * `DOVO_FILES_HOME`: every Pillar 1 surface (Home tabs, photo grid and viewer, documents,
+//   Dovo folders, import, file actions). Off = the 1.1 Home, byte for byte (ARCH v1.2 §1.5).
+// * `DOVO_PHOTO_EDITOR`: the Home entry points into Still Photo Mode (Edit photo, Batch edit).
+// * `DOVO_BEAUTY`: Home copy that names beauty tools (the beauty UI itself is the editor's).
+// * `DOVO_AI_STUDIO`: the "Search with AI" entry and any other AI entry point in the Home.
+// * `DOVO_AUTO_CAPTIONS` (v1.1's flag, extended by slice S5 to the rich subtitles, BUILD_PLAN
+//   v1.2 §1A): read here only so the privacy policy and terms describe imported fonts and caption
+//   presets in exactly the builds that have them ([FeatureFlags.richSubtitles]).
+//
+// Surfaces read the effective getters ([FeatureFlags.filesHomeEnabled], …) so widget tests can
+// override a flag without a rebuild; the overrides are test-only.
+
+import 'package:flutter/foundation.dart';
+
+/// The 1.2.0 compile-time flags as dovo_features sees them (ARCH v1.2 V2-04).
+///
+/// See ARCH v1.2 V2-04, §1.5.
+abstract final class FeatureFlags {
+  /// `DOVO_FILES_HOME`: Files & Media Home (Pillar 1). Default false.
+  static const bool filesHome = bool.fromEnvironment('DOVO_FILES_HOME');
+
+  /// `DOVO_PHOTO_EDITOR`: Still Photo Mode entry points. Default false.
+  static const bool photoEditor = bool.fromEnvironment('DOVO_PHOTO_EDITOR');
+
+  /// `DOVO_BEAUTY`: the Beauty & Retouching suite. Default false.
+  static const bool beauty = bool.fromEnvironment('DOVO_BEAUTY');
+
+  /// `DOVO_AI_STUDIO`: AI Studio and AI search entry points. Default false.
+  static const bool aiStudio = bool.fromEnvironment('DOVO_AI_STUDIO');
+
+  /// `DOVO_AUTO_CAPTIONS`: the editor's Auto captions and, from slice S5, its rich subtitles
+  /// (imported fonts, caption presets). Default false.
+  static const bool richSubtitles = bool.fromEnvironment('DOVO_AUTO_CAPTIONS');
+
+  /// Test-only override of [filesHome]; null uses the compile-time value.
+  @visibleForTesting
+  static bool? debugFilesHomeOverride;
+
+  /// Test-only override of [photoEditor]; null uses the compile-time value.
+  @visibleForTesting
+  static bool? debugPhotoEditorOverride;
+
+  /// Test-only override of [beauty]; null uses the compile-time value.
+  @visibleForTesting
+  static bool? debugBeautyOverride;
+
+  /// Test-only override of [aiStudio]; null uses the compile-time value.
+  @visibleForTesting
+  static bool? debugAiStudioOverride;
+
+  /// Test-only override of [richSubtitles]; null uses the compile-time value.
+  @visibleForTesting
+  static bool? debugRichSubtitlesOverride;
+
+  /// The effective `DOVO_FILES_HOME` value.
+  static bool get filesHomeEnabled => debugFilesHomeOverride ?? filesHome;
+
+  /// The effective `DOVO_PHOTO_EDITOR` value.
+  static bool get photoEditorEnabled => debugPhotoEditorOverride ?? photoEditor;
+
+  /// The effective `DOVO_BEAUTY` value.
+  static bool get beautyEnabled => debugBeautyOverride ?? beauty;
+
+  /// The effective `DOVO_AI_STUDIO` value.
+  static bool get aiStudioEnabled => debugAiStudioOverride ?? aiStudio;
+
+  /// The effective `DOVO_AUTO_CAPTIONS` value.
+  static bool get richSubtitlesEnabled => debugRichSubtitlesOverride ?? richSubtitles;
+
+  /// Clears every test override.
+  @visibleForTesting
+  static void debugReset() {
+    debugFilesHomeOverride = null;
+    debugPhotoEditorOverride = null;
+    debugBeautyOverride = null;
+    debugAiStudioOverride = null;
+    debugRichSubtitlesOverride = null;
+  }
+}

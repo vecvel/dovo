@@ -5,22 +5,22 @@
 // * typing filters projects by name, tools by label and keyword, recent edits by file name;
 // * a query that matches nothing shows "No matches"; clearing or Cancel brings the hub back.
 
-// The root package reaches the library through danaview_features in its fixtures.
+// The root package reaches the library through dovo_features in its fixtures.
 // ignore_for_file: depend_on_referenced_packages, implementation_imports
 
 import 'dart:io';
 
-import 'package:danaview/edit_hub/edit_hub_screen.dart';
-import 'package:danaview/wiring/edit_hub_wiring.dart';
-import 'package:danaview_features/danaview_features.dart' show HomeProject, homeProjectsProvider;
-import 'package:danaview_features/src/flags.dart';
-import 'package:danaview_features/src/library/files/library_store_providers.dart' show libraryStoreProvider;
-import 'package:danaview_features/src/library/home/home_chrome.dart' show homeSearchFieldHeight, homeTopBarRowHeight;
-import 'package:danaview_features/src/library/home/home_projects.dart' show homeProjectsClockProvider;
-import 'package:danaview_features/src/library/home/leading_space_trim.dart' show LeadingSpaceTrim;
-import 'package:danaview_features/src/library/import/import_providers.dart' show importStagingDirectoryProvider;
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo/edit_hub/edit_hub_screen.dart';
+import 'package:dovo/wiring/edit_hub_wiring.dart';
+import 'package:dovo_features/dovo_features.dart' show HomeProject, homeProjectsProvider;
+import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_features/src/library/files/library_store_providers.dart' show libraryStoreProvider;
+import 'package:dovo_features/src/library/home/home_chrome.dart' show homeSearchFieldHeight, homeTopBarRowHeight;
+import 'package:dovo_features/src/library/home/home_projects.dart' show homeProjectsClockProvider;
+import 'package:dovo_features/src/library/home/leading_space_trim.dart' show LeadingSpaceTrim;
+import 'package:dovo_features/src/library/import/import_providers.dart' show importStagingDirectoryProvider;
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -112,7 +112,7 @@ void main() {
         container: container,
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
-          theme: DanaviewTheme.darkTheme.copyWith(platform: TargetPlatform.iOS),
+          theme: DovoTheme.darkTheme.copyWith(platform: TargetPlatform.iOS),
           home: EditHubScreen(showVideo: true, showFiles: true, onNewProject: () {}, onOpenProject: (_) {}, onSeeAllProjects: () {}),
         ),
       ));
@@ -136,14 +136,14 @@ void main() {
       await pump(tester);
       final field = find.byKey(EditHubKeys.searchField);
       expect(field, findsOneWidget);
-      expect(tester.widget<DanaviewSearchField>(field).hint, 'Search projects and tools');
+      expect(tester.widget<DovoSearchField>(field).hint, 'Search projects and tools');
       expect(find.text('Search projects and tools'), findsOneWidget);
       expect(find.byTooltip('Sort and filter'), findsNothing, reason: 'no filter button');
 
       // Library: the title row 12 pt under the top, the search field 12 pt under the title row.
       final context = tester.element(field);
       final rect = tester.getRect(field);
-      expect(rect.top, DanaviewSpacing.md + homeTopBarRowHeight(context) + DanaviewSpacing.md);
+      expect(rect.top, DovoSpacing.md + homeTopBarRowHeight(context) + DovoSpacing.md);
       expect(rect.left, 16);
       expect(rect.right, 390 - 16);
       expect(rect.height, homeSearchFieldHeight(context));

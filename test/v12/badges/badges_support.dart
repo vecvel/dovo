@@ -3,9 +3,9 @@
 // Shared fixtures of the HOM-13 badge tests: a thumbnail-sized cell of a solid colour (the light
 // and dark frames) with the badge overlay on top, inside the kit's dark theme.
 
-import 'package:danaview_features/src/library/badges/media_badge_overlay.dart';
-import 'package:danaview_features/src/library/badges/media_badges.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_features/src/library/badges/media_badge_overlay.dart';
+import 'package:dovo_features/src/library/badges/media_badges.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The light frame (worst case for white text).
@@ -54,7 +54,7 @@ Widget badgeCell(MediaBadges badges, {required Color thumb, double width = 160, 
     width: width,
     height: height,
     child: ClipRRect(
-      borderRadius: DanaviewRadius.xsAll,
+      borderRadius: DovoRadius.xsAll,
       child: Stack(fit: StackFit.expand, children: [
         ColoredBox(color: thumb),
         MediaBadgeOverlay(badges: badges),
@@ -67,13 +67,13 @@ Widget badgeCell(MediaBadges badges, {required Color thumb, double width = 160, 
 Widget badgeApp(Widget child, {double textScale = 1.0}) {
   return MaterialApp(
     debugShowCheckedModeBanner: false,
-    theme: DanaviewTheme.darkTheme,
+    theme: DovoTheme.darkTheme,
     builder: (context, c) => MediaQuery(
       data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
       child: c!,
     ),
     home: ColoredBox(
-      color: DanaviewColors.background,
+      color: DovoColors.background,
       child: Center(child: RepaintBoundary(key: const ValueKey('badge-golden'), child: child)),
     ),
   );

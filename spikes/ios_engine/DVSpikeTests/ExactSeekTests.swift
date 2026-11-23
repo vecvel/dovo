@@ -6,7 +6,7 @@ import XCTest
 
 /// V-N10: deterministic exact-seek ack. 200 seeds-fixed random seeks over an 8 s 1080p30 H.264
 /// composition (GOP 1 s) with a 720p25 PiP; each must be acked by the output buffer whose
-/// `danaview.frame` == k within 500 ms, and that buffer must show the expected source frames.
+/// `dovo.frame` == k within 500 ms, and that buffer must show the expected source frames.
 final class ExactSeekTests: XCTestCase {
   func testExactSeekAck200of200() async throws {
     try await run(renderScale: 0.5, name: "V-N10.exactSeek.halfRes")
@@ -99,7 +99,7 @@ final class ExactSeekTests: XCTestCase {
     try await run(renderScale: 0.5, name: "V-N10.exactSeek.halfRes.directCVPixelBufferSources", assertContent: false)
   }
 
-  /// Without the `danaview.frame` stamp the ack cannot be made: documents that the attachment is what
+  /// Without the `dovo.frame` stamp the ack cannot be made: documents that the attachment is what
   /// the ack relies on (item time alone is ambiguous while the compositor is still rendering).
   func testStampPropagatesThroughVideoOutput() async throws {
     let built = try await SeekCase.build(renderScale: 0.25)

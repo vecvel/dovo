@@ -2,7 +2,7 @@
 
 Owner: QA-06 (ai.md §14, §16.5; ARCH §18.2, V-A4, V-A10). This document records the eval harness,
 the measured results, the device benchmarks and every tuning decision. The decided constants live
-in `packages/danaview_transcription/lib/src/catalog/tuning.dart` (`SpeechTuning`);
+in `packages/dovo_transcription/lib/src/catalog/tuning.dart` (`SpeechTuning`);
 `tool/eval/test/tuning_test.dart` pins each of them to the table in §6.7 and checks that the
 runtime, shim, normalizer, segmenter, governor and catalog agree with them.
 
@@ -42,12 +42,12 @@ scripts/ci/editor/nightly.d/ai_eval.sh --download-models              # fetch th
 scripts/ci/editor/nightly.d/ai_eval.sh --tiers balanced --write-doc   # rewrite §7 from this run
 scripts/ci/editor/nightly.d/ai_eval.sh --update-baseline              # accept this run as the new baseline (reviewed)
 DV_EVAL_VAD_THRESHOLD=0.4 scripts/ci/editor/nightly.d/ai_eval.sh      # tuning sweep (never gates a release)
-cd packages/danaview_transcription && flutter test tool/eval/test     # harness unit tests (+ smoke when the runner is built)
+cd packages/dovo_transcription && flutter test tool/eval/test     # harness unit tests (+ smoke when the runner is built)
 ```
 
-Models are cached in `~/.cache/danaview-ci/whisper` (shared with `whisper_host.sh`), remote clips in
-`~/.cache/danaview-ci/ai-eval-clips`; both are size- and sha256-checked. Reports land in
-`packages/danaview_transcription/build/ai_eval/{smoke,models}/report.{json,md}`.
+Models are cached in `~/.cache/dovo-ci/whisper` (shared with `whisper_host.sh`), remote clips in
+`~/.cache/dovo-ci/ai-eval-clips`; both are size- and sha256-checked. Reports land in
+`packages/dovo_transcription/build/ai_eval/{smoke,models}/report.{json,md}`.
 
 The job also runs whenever shim parameters, the normalizer, the segmenter or the catalog change
 (ai.md §16.5): those changes must attach the nightly report.
@@ -222,12 +222,12 @@ Status as of 2026-10-15 (FIX-DOCS), after FIX-AI-TUNING and INT-04 landed.
   `pipeline_job.dart` (AI-13; no longer `WhisperVadOptions` defaults), and
   `ResourceGovernor.memoryHeadroom` (= `preflightMemoryFactor`, AI-13). `orchestration_test.dart`
   asserts the decode and VAD values; the drift guard in
-  `packages/danaview_transcription/tool/eval/test/tuning_test.dart` stays.
+  `packages/dovo_transcription/tool/eval/test/tuning_test.dart` stays.
 - Done (FIX-AI-TUNING): `TranscriptionLanguage.qualityHint` changed from a stored field (false for
   every language) into a getter reading `SpeechTuning.qualityHintFor(whisperCode)` (§6.6);
   `languages_test.dart` checks that exactly the FLEURS top 30 carry no hint.
-- Done (INT-04): the root `pubspec.yaml` depends on `danaview_whisper` and
-  `danaview_transcription` (`lib/main.dart` wires the auto captions service), so the benchmark
+- Done (INT-04): the root `pubspec.yaml` depends on `dovo_whisper` and
+  `dovo_transcription` (`lib/main.dart` wires the auto captions service), so the benchmark
   test's imports no longer rely on transitive resolution.
 - Open: ARCH §18.2's captions row stays an estimate until §5 is measured on devices (ARCH is edited
   by its owners).

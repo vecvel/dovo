@@ -1,7 +1,7 @@
 // OWNER: HOM-08
 //
 // BUILD_PLAN HOM-08 acceptance ("goldens as HOM-06"): the 1.1 Folders section (P-5: header, the
-// device storage root and user-added folder rows) is pixel-equal between DANAVIEW_FILES_HOME off,
+// device storage root and user-added folder rows) is pixel-equal between DOVO_FILES_HOME off,
 // the `Home` tab with it on (rows only: its header has "See all", DESIGN_SYSTEM §10.3), the Folders
 // screen's 1.1 fallback, and HOM-18's real Folders body on that screen (rows only: it titles the
 // group "Linked folders", HOM plan §5.2), and the folder screen (breadcrumbs, Play all, Shuffle,
@@ -17,7 +17,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:danaview_features/danaview_features.dart';
+import 'package:dovo_features/dovo_features.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -153,7 +153,7 @@ Future<Uint8List> _captureFolder(WidgetTester tester, Directory tree, double wid
     surface: _surface(width),
     platform: width >= 1000 ? TargetPlatform.macOS : TargetPlatform.iOS,
   );
-  final screen = find.byType(DanaviewFolderScreen);
+  final screen = find.byType(DovoFolderScreen);
   final image = await _capture(tester, screen);
   final pixels = await _pixels(tester, image);
   await expectLater(image, matchesGoldenFile('goldens/folder_screen_${width.toInt()}.png'));

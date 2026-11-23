@@ -1,7 +1,7 @@
 import CoreMedia
 import Foundation
 
-/// ARCH §5 / D-35 frame grid, mirrored from `danaview_editor_core` (CORE-02) for the spike.
+/// ARCH §5 / D-35 frame grid, mirrored from `dovo_editor_core` (CORE-02) for the spike.
 ///
 /// Plan/model times use `timeOfFrame(k) = ceil(k·10⁶/fps)`; platform times (iOS `compositionTime`,
 /// item time, output PTS) are mapped back with `frameIndexNearest` and evaluated at

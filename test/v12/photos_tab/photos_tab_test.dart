@@ -2,7 +2,7 @@
 //
 // BUILD_PLAN HOM-10, widget half: the Photos tab over a real library store and a fake system
 // library — date-group headers and cells, tap opens the viewer callback at the right index, the
-// Sort and filter sheet's Favourites and albums (Danaview folders, system albums once shown), the
+// Sort and filter sheet's Favourites and albums (Dovo folders, system albums once shown), the
 // "Show my photo
 // library" opt-in (Q-N8: never asks for access until turned on; denied and limited states), a
 // 50,000-photo library that builds only the visible cells, the scroll position restored across a
@@ -10,28 +10,28 @@
 // view, and the layout matrix 280–1280 px × text scale 0.85–1.35 with ≥ 44 px targets and
 // semantics labels (ARCH §1.4).
 
-// The root package reaches danaview_library(_native) through danaview_features.
+// The root package reaches dovo_library(_native) through dovo_features.
 // ignore_for_file: depend_on_referenced_packages
 
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:danaview_features/src/library/badges/media_badge_overlay.dart';
-import 'package:danaview_features/src/library/files/library_store_providers.dart';
-import 'package:danaview_features/src/library/filters/sort_filter_sheet.dart';
-import 'package:danaview_features/src/library/home/home_tabs.dart' show HomeTab;
-import 'package:danaview_features/src/library/organise/organise_providers.dart';
-import 'package:danaview_features/src/library/photos/photo_grid_item.dart';
-import 'package:danaview_features/src/library/photos/photo_masonry_layout.dart';
-import 'package:danaview_features/src/library/photos/photos_tab_providers.dart';
-import 'package:danaview_features/src/library/photos/photos_tab_widgets.dart';
-import 'package:danaview_features/src/library/sources/desktop_photos_source.dart';
-import 'package:danaview_features/src/library/sources/system_photos_source.dart';
-import 'package:danaview_features/src/library/tabs/photos_tab.dart';
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_library_native/danaview_library_native.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_features/src/library/badges/media_badge_overlay.dart';
+import 'package:dovo_features/src/library/files/library_store_providers.dart';
+import 'package:dovo_features/src/library/filters/sort_filter_sheet.dart';
+import 'package:dovo_features/src/library/home/home_tabs.dart' show HomeTab;
+import 'package:dovo_features/src/library/organise/organise_providers.dart';
+import 'package:dovo_features/src/library/photos/photo_grid_item.dart';
+import 'package:dovo_features/src/library/photos/photo_masonry_layout.dart';
+import 'package:dovo_features/src/library/photos/photos_tab_providers.dart';
+import 'package:dovo_features/src/library/photos/photos_tab_widgets.dart';
+import 'package:dovo_features/src/library/sources/desktop_photos_source.dart';
+import 'package:dovo_features/src/library/sources/system_photos_source.dart';
+import 'package:dovo_features/src/library/tabs/photos_tab.dart';
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library_native/dovo_library_native.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -191,7 +191,7 @@ class _TabSwitcherState extends State<_TabSwitcher> {
   void toggle() => setState(() => showPhotos = !showPhotos);
 
   @override
-  Widget build(BuildContext context) => showPhotos ? widget.photos : const ColoredBox(key: ValueKey('other-tab'), color: DanaviewColors.background);
+  Widget build(BuildContext context) => showPhotos ? widget.photos : const ColoredBox(key: ValueKey('other-tab'), color: DovoColors.background);
 }
 
 Widget _app(
@@ -205,11 +205,11 @@ Widget _app(
 }) =>
     libraryTestApp(
       env,
-      ColoredBox(color: DanaviewColors.background, child: SafeArea(child: body)),
+      ColoredBox(color: DovoColors.background, child: SafeArea(child: body)),
       textScale: textScale,
       overrides: [
         if (store != null) libraryStoreProvider.overrideWithValue(store),
-        if (photos != null) danaviewPhotoItemsProvider.overrideWithValue(photos),
+        if (photos != null) dovoPhotoItemsProvider.overrideWithValue(photos),
         systemPhotoLibraryProvider.overrideWithValue(system),
         systemPhotosControllerProvider.overrideWith((ref) => SystemPhotosController(library: system, platform: system == null ? null : SystemPhotoPlatform.photoKit)),
         desktopRootResolverProvider.overrideWithValue(null),
@@ -264,7 +264,7 @@ Future<void> _tapInSheet(WidgetTester tester, Key key, {int frames = 2}) async {
 }
 
 void main() {
-  testWidgets('Danaview photos group by date; a tap opens the viewer at that photo', (tester) async {
+  testWidgets('Dovo photos group by date; a tap opens the viewer at that photo', (tester) async {
     useSurface(tester, librarySurfaces[4]);
     final env = await LibraryTestEnv.create();
     final lib = await _Lib.open(tester);
@@ -350,9 +350,9 @@ void main() {
     expect(atTop().map((h) => h.$1), ['September']);
     final box = tester.widget<DecoratedBox>(september);
     final decoration = box.decoration as BoxDecoration;
-    expect(decoration.color, DanaviewColors.background);
-    expect((decoration.border! as Border).bottom.color, DanaviewColors.borderBright);
-    expect((decoration.border! as Border).bottom.width, DanaviewBorders.width);
+    expect(decoration.color, DovoColors.background);
+    expect((decoration.border! as Border).bottom.color, DovoColors.borderBright);
+    expect((decoration.border! as Border).bottom.width, DovoBorders.width);
     // Square cells, 2 pt apart, edge to edge.
     final cells = [for (final e in find.byType(PhotoGridCell).evaluate()) tester.getRect(find.byWidget(e.widget))]
       ..sort((a, b) => a.top != b.top ? a.top.compareTo(b.top) : a.left.compareTo(b.left));
@@ -442,14 +442,14 @@ void main() {
           (wr.fs.openPart(job.id)..writeFromSync(const [1])).closeSync();
           return wr.commitImport(job.id, ImportedFileInfo(displayName: 'c.jpg', kind: FileKind.photo, modifiedAt: DateTime(2026, 10, 21, 20)), now: now);
         }));
-    final first = readDanaviewPhotos(lib.store);
+    final first = readDovoPhotos(lib.store);
     expect([for (final p in first) p.name], ['a.jpg', 'c.jpg', 'b.jpg']);
 
     await lib.run(tester, (s) => s.write((w, now) => w.createFolder('Docs', now: now)));
-    expect(identical(readDanaviewPhotos(lib.store, previous: first), first), isTrue);
+    expect(identical(readDovoPhotos(lib.store, previous: first), first), isTrue);
 
     await lib.run(tester, (s) => s.write((w, now) => w.setEntryFavourite(a.id, true)));
-    final second = readDanaviewPhotos(lib.store, previous: first);
+    final second = readDovoPhotos(lib.store, previous: first);
     expect(identical(second, first), isFalse);
     expect(second[0].isFavourite, isTrue);
     expect(identical(second[0], first[0]), isFalse);
@@ -469,7 +469,7 @@ void main() {
     await env.dispose();
   });
 
-  testWidgets('Sort and filter sheet: Favourites and each Danaview folder holding photos', (tester) async {
+  testWidgets('Sort and filter sheet: Favourites and each Dovo folder holding photos', (tester) async {
     useSurface(tester, librarySurfaces[2]);
     final env = await LibraryTestEnv.create();
     final lib = await _Lib.open(tester);
@@ -506,7 +506,7 @@ void main() {
   });
 
   group('Show my photo library (Q-N8)', () {
-    testWidgets('off by default: Danaview photos only and access is never asked', (tester) async {
+    testWidgets('off by default: Dovo photos only and access is never asked', (tester) async {
       useSurface(tester, librarySurfaces[2]);
       final env = await LibraryTestEnv.create();
       final fake = _FakeLibrary([_asset('S1', DateTime(2026, 10, 22, 12))]);
@@ -542,7 +542,7 @@ void main() {
       await pumpFrames(tester, count: 4);
       expect(fake.requests, 1);
       expect(prefs.read(photosShowSystemLibraryKey), 'true');
-      // 2 Danaview + 3 system photos (the video is not a photo).
+      // 2 Dovo + 3 system photos (the video is not a photo).
       expect(find.byType(PhotoGridCell), findsNWidgets(5));
       await _openSheet(tester);
       expect(find.byKey(const ValueKey('photos-album-system-FAV')), findsOneWidget);

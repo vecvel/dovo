@@ -5,10 +5,10 @@
 // and `integration_test/v12/home_stress/`; this file is S2-Q's interim evidence for the S2 tabs and
 // does not replace it.
 //
-// With DANAVIEW_FILES_HOME=true, on the real S2 wiring (`filesHomeOverrides`: HOM-17 store on its
+// With DOVO_FILES_HOME=true, on the real S2 wiring (`filesHomeOverrides`: HOM-17 store on its
 // isolate writer, HOM-04 thumbnails) on the iOS Simulator:
 //
-//   1. a Danaview-folder library of N mixed items (default 5,000: 60 % photos, 25 % videos, 15 %
+//   1. a Dovo-folder library of N mixed items (default 5,000: 60 % photos, 25 % videos, 15 %
 //      text) is generated in the app's own library through the import path (part file + commit,
 //      with photo/video facts), from local media (make_s2_media.sh `stress/`): most in one big
 //      folder, the rest spread over 20 folders;
@@ -25,7 +25,7 @@
 // check the 64 MB LRU cap.
 //
 // Run: integration_test/v12/s2/tool/make_s2_media.sh
-//      DV_E2E_EXTRA_DEFINES="DANAVIEW_FILES_HOME=true DV_S2_MEDIA=$PWD/build/e2e/s2_media [DV_S2_STRESS_N=5000]" \
+//      DV_E2E_EXTRA_DEFINES="DOVO_FILES_HOME=true DV_S2_MEDIA=$PWD/build/e2e/s2_media [DV_S2_STRESS_N=5000]" \
 //        scripts/ci/editor/e2e_ios.sh --target integration_test/v12/s2/s2_home_stress_test.dart iphone
 
 // ignore_for_file: avoid_print, implementation_imports, depend_on_referenced_packages
@@ -34,15 +34,15 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:danaview/app.dart';
-import 'package:danaview/wiring/files_home_wiring.dart';
-import 'package:danaview_data/danaview_data.dart';
-import 'package:danaview_engine/danaview_engine.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/flags.dart';
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_platform/danaview_platform.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo/app.dart';
+import 'package:dovo/wiring/files_home_wiring.dart';
+import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_engine/dovo_engine.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_platform/dovo_platform.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -96,7 +96,7 @@ int _seedChunk(LibraryWriter w, DateTime now, _Chunk c) {
         meta = EntryMeta(width: 480, height: 270, duration: Duration(seconds: v + 1), takenAt: when);
       default:
         name = 'note_${i.toString().padLeft(5, '0')}.txt';
-        bytes = 'Danaview S2 stress note $i\n'.codeUnits;
+        bytes = 'Dovo S2 stress note $i\n'.codeUnits;
         meta = const EntryMeta();
     }
     final job = w.beginImport(target: folder, bytesTotal: bytes.length, now: now);
@@ -163,7 +163,7 @@ void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('S2 stress: fling and drag every library tab over a generated library', (tester) async {
-    if (!FeatureFlags.filesHomeEnabled) throw StateError('Build with --dart-define=DANAVIEW_FILES_HOME=true');
+    if (!FeatureFlags.filesHomeEnabled) throw StateError('Build with --dart-define=DOVO_FILES_HOME=true');
     if (_mediaDir.isEmpty) throw StateError('Pass --dart-define=DV_S2_MEDIA=<dir> (make_s2_media.sh)');
     final stressDir = Directory('$_mediaDir/stress');
     final photos = [for (var i = 0; i < 24; i++) File('${stressDir.path}/p${i.toString().padLeft(2, '0')}.jpg').readAsBytesSync()];
@@ -172,7 +172,7 @@ void main() {
     IncomingMediaBridge.setLaunchArgs(const []);
     await PlatformBridge.initializeWindow();
     final prefs = await SharedPreferences.getInstance();
-    final player = MpvPlaybackEngine(subtitleFontAssets: DanaviewFonts.files);
+    final player = MpvPlaybackEngine(subtitleFontAssets: DovoFonts.files);
     await player.initialize();
     final runtime = await filesHomeOverrides(prefs: prefs);
     final store = runtime.store!;
@@ -212,7 +212,7 @@ void main() {
         libraryRepositoryProvider.overrideWithValue(LibraryRepository(prefs)),
         ...runtime.overrides,
       ],
-      child: const DanaviewApp(),
+      child: const DovoApp(),
     ));
     await E2eApp.pumpUntil(tester, () => find.byKey(homeTabKey(HomeTab.videos)).evaluate().isNotEmpty, what: 'Home tabs');
     openWatch.stop();
@@ -241,9 +241,9 @@ void main() {
       switchWatch.stop();
       await _run(tester, const Duration(milliseconds: 600));
       if (view == 'folders') {
-        await E2eApp.tap(tester, find.byKey(ValueKey<String>('danaview-folder-${root.value}')), what: 'S2 Stress folder');
+        await E2eApp.tap(tester, find.byKey(ValueKey<String>('dovo-folder-${root.value}')), what: 'S2 Stress folder');
         await _run(tester, const Duration(milliseconds: 500));
-        await E2eApp.tap(tester, find.byKey(ValueKey<String>('danaview-folder-${bulk.value}')), what: 'Bulk folder');
+        await E2eApp.tap(tester, find.byKey(ValueKey<String>('dovo-folder-${bulk.value}')), what: 'Bulk folder');
         await _run(tester, const Duration(milliseconds: 800));
       }
       final s0 = (thumbs.stats.generated, thumbs.stats.diskHits, thumbs.stats.memoryHits, thumbs.stats.coalesced, thumbs.stats.nativeCancels, thumbs.stats.failures);

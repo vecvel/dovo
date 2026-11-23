@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the QA-02 manual input injector (src/Inject.java) into a dex and pushes it.
 # Usage: spikes/qa02_manual/build.sh <serial>
-# Needs ANDROID_HOME and JAVA_HOME (source ~/danaview_env.sh). Output goes to a temp dir.
+# Needs ANDROID_HOME and JAVA_HOME (source ~/dovo_env.sh). Output goes to a temp dir.
 set -euo pipefail
 serial="$1"
 here="$(cd "$(dirname "$0")" && pwd)"

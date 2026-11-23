@@ -1,23 +1,23 @@
 // OWNER: HOM-11
 //
 // BUILD_PLAN HOM-11, data half: the info sheet's facts and formatting (EXIF date, camera, lens,
-// exposure, dimensions, size, format, source) for Danaview, system and desktop photos; the
+// exposure, dimensions, size, format, source) for Dovo, system and desktop photos; the
 // iCloud-only note; the viewer entry's flags, decodability and the PhotoMediaItem Edit receives;
 // the toolbar's action sets (Edit hidden with a null callback and on desktop, Share and system
-// Delete only with their hooks, Favourite only for Danaview photos).
+// Delete only with their hooks, Favourite only for Dovo photos).
 
-// The root package reaches danaview_library(_native) through danaview_features.
+// The root package reaches dovo_library(_native) through dovo_features.
 // ignore_for_file: depend_on_referenced_packages
 
 import 'dart:io';
 
-import 'package:danaview_features/src/library/photo_viewer/photo_exif_reader.dart';
-import 'package:danaview_features/src/library/photo_viewer/photo_info.dart';
-import 'package:danaview_features/src/library/photo_viewer/photo_viewer_actions.dart';
-import 'package:danaview_features/src/library/photo_viewer/photo_viewer_entry.dart';
-import 'package:danaview_features/src/library/photos/photo_grid_item.dart';
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_library_native/danaview_library_native.dart';
+import 'package:dovo_features/src/library/photo_viewer/photo_exif_reader.dart';
+import 'package:dovo_features/src/library/photo_viewer/photo_info.dart';
+import 'package:dovo_features/src/library/photo_viewer/photo_viewer_actions.dart';
+import 'package:dovo_features/src/library/photo_viewer/photo_viewer_entry.dart';
+import 'package:dovo_features/src/library/photos/photo_grid_item.dart';
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library_native/dovo_library_native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -84,9 +84,9 @@ void main() {
       expect(_value(rows, 'source'), 'Photo library');
       final bare = photoInfoRows(const PhotoInfo(name: 'x.jpg', source: PhotoInfoSource.picturesFolder));
       expect([for (final r in bare) r.id], ['name', 'source']);
-      final raw = photoInfoRows(const PhotoInfo(name: 'x.dng', source: PhotoInfoSource.danaviewFolder, formatLabel: 'RAW · DNG', isRaw: true, folderName: 'Trips'));
+      final raw = photoInfoRows(const PhotoInfo(name: 'x.dng', source: PhotoInfoSource.dovoFolder, formatLabel: 'RAW · DNG', isRaw: true, folderName: 'Trips'));
       expect(_value(raw, 'format'), 'DNG · RAW');
-      expect(_value(raw, 'source'), 'Danaview folder · Trips');
+      expect(_value(raw, 'source'), 'Dovo folder · Trips');
       final cloud = photoInfoRows(const PhotoInfo(name: 'x', source: PhotoInfoSource.photoLibrary, locallyAvailable: false));
       expect(_value(cloud, 'icloud'), contains('iCloud'));
     });
@@ -138,12 +138,12 @@ void main() {
       expect(fallback.width, 4032);
     });
 
-    testWidgets('a Danaview photo reads library.db: folder, size, import source, flags', (tester) async {
+    testWidgets('a Dovo photo reads library.db: folder, size, import source, flags', (tester) async {
       final lib = await ViewerLib.open(tester);
       await lib.addPhoto(tester, 'live.heic', DateTime(2026, 10, 1, 8), flags: EntryMeta.flagLive | EntryMeta.flagHdr, camera: 'iPhone 16');
-      final item = danaviewItems(lib.store).single;
+      final item = dovoItems(lib.store).single;
       final info = (await tester.runAsync(() => loadPhotoInfo(item, store: lib.store)))!;
-      expect(info.source, PhotoInfoSource.danaviewFolder);
+      expect(info.source, PhotoInfoSource.dovoFolder);
       expect(info.folderName, 'Imported');
       expect(info.sizeBytes, 2048);
       expect(info.importedFrom, SourceHint.photos);
@@ -166,7 +166,7 @@ void main() {
     });
   });
 
-  group('file EXIF (Danaview and desktop photos)', () {
+  group('file EXIF (Dovo and desktop photos)', () {
     void expectFixture(PhotoExif? exif) {
       expect(exif, isNotNull);
       expect(exif!.cameraMake, 'FUJIFILM');
@@ -215,12 +215,12 @@ void main() {
       expect(file.lastModifiedSync(), modified);
     });
 
-    testWidgets('a Danaview-folder JPEG shows Camera, Lens and Exposure rows from its EXIF', (tester) async {
+    testWidgets('a Dovo-folder JPEG shows Camera, Lens and Exposure rows from its EXIF', (tester) async {
       final lib = await ViewerLib.open(tester);
       await lib.addPhoto(tester, 'DSCF0001.JPG', DateTime(2026, 9, 14, 17, 42), bytes: buildExifJpeg(buildExifTiff()));
-      final item = danaviewItems(lib.store).single;
+      final item = dovoItems(lib.store).single;
       final info = (await tester.runAsync(() => loadPhotoInfo(item, store: lib.store)))!;
-      expect(info.source, PhotoInfoSource.danaviewFolder);
+      expect(info.source, PhotoInfoSource.dovoFolder);
       expect(info.lensModel, 'XF23mmF1.4 R LM WR');
       final rows = photoInfoRows(info);
       expect(_value(rows, 'camera'), 'FUJIFILM X-T5');
@@ -237,10 +237,10 @@ void main() {
       await lib.close(tester);
     });
 
-    testWidgets('a Danaview HEIC reads its Exif item; the stored camera wins over EXIF', (tester) async {
+    testWidgets('a Dovo HEIC reads its Exif item; the stored camera wins over EXIF', (tester) async {
       final lib = await ViewerLib.open(tester);
       await lib.addPhoto(tester, 'IMG_0001.HEIC', DateTime(2026, 9, 14, 17, 42), camera: 'Stored model', bytes: buildExifHeic(buildExifTiff()));
-      final item = danaviewItems(lib.store).single;
+      final item = dovoItems(lib.store).single;
       final info = (await tester.runAsync(() => loadPhotoInfo(item, store: lib.store)))!;
       expect(info.cameraModel, 'Stored model');
       expect(info.lensModel, 'XF23mmF1.4 R LM WR');
@@ -273,10 +273,10 @@ void main() {
   });
 
   group('viewer entry', () {
-    testWidgets('Danaview flags come from meta; Edit gets a PhotoMediaItem of the library file', (tester) async {
+    testWidgets('Dovo flags come from meta; Edit gets a PhotoMediaItem of the library file', (tester) async {
       final lib = await ViewerLib.open(tester);
       await lib.addPhoto(tester, 'shot.dng', DateTime(2026, 10, 2, 8), camera: 'Leica Q3');
-      final item = danaviewItems(lib.store).single;
+      final item = dovoItems(lib.store).single;
       final entry = resolvePhotoViewerEntry(item, store: lib.store);
       expect(entry.isRaw, isTrue);
       expect(entry.filePath, item.thumbSource);
@@ -308,10 +308,10 @@ void main() {
   });
 
   group('toolbar actions', () {
-    final danaview = PhotoViewerEntry(
+    final dovo = PhotoViewerEntry(
       item: PhotoGridItem(
         id: EntryId.parse('fe_${'a' * 22}'),
-        origin: PhotoOrigin.danaview,
+        origin: PhotoOrigin.dovo,
         name: 'a.jpg',
         date: DateTime(2026),
         modifiedAt: DateTime(2026),
@@ -329,22 +329,22 @@ void main() {
 
     test('Edit stays hidden until S8; then only with a callback and on an editor platform', () {
       for (final p in TargetPlatform.values) {
-        final withEdit = photoViewerActionsFor(entry: danaview, platform: p, hasEditCallback: true, libraryWritable: true);
+        final withEdit = photoViewerActionsFor(entry: dovo, platform: p, hasEditCallback: true, libraryWritable: true);
         final editor = photoViewerEditEnabled && (p == TargetPlatform.iOS || p == TargetPlatform.android);
         expect(withEdit.contains(PhotoViewerAction.edit), editor, reason: p.name);
-        final without = photoViewerActionsFor(entry: danaview, platform: p, hasEditCallback: false, libraryWritable: true);
+        final without = photoViewerActionsFor(entry: dovo, platform: p, hasEditCallback: false, libraryWritable: true);
         expect(without.contains(PhotoViewerAction.edit), isFalse, reason: p.name);
       }
     });
 
-    test('Danaview photos: Share, Favourite, File info, Rotate, Delete; Share with its hook; in order', () {
-      expect(photoViewerActionsFor(entry: danaview, platform: TargetPlatform.iOS, hasEditCallback: true, libraryWritable: true), [
+    test('Dovo photos: Share, Favourite, File info, Rotate, Delete; Share with its hook; in order', () {
+      expect(photoViewerActionsFor(entry: dovo, platform: TargetPlatform.iOS, hasEditCallback: true, libraryWritable: true), [
         PhotoViewerAction.favourite,
         PhotoViewerAction.info,
         PhotoViewerAction.rotate,
         PhotoViewerAction.delete,
       ]);
-      expect(photoViewerActionsFor(entry: danaview, platform: TargetPlatform.iOS, hasEditCallback: true, libraryWritable: true, hooks: shareHooks), [
+      expect(photoViewerActionsFor(entry: dovo, platform: TargetPlatform.iOS, hasEditCallback: true, libraryWritable: true, hooks: shareHooks), [
         PhotoViewerAction.share,
         PhotoViewerAction.favourite,
         PhotoViewerAction.info,
@@ -352,11 +352,11 @@ void main() {
         PhotoViewerAction.delete,
       ]);
       // A read-only (newer) library: no writes; Rotate is view-only, so it stays.
-      expect(photoViewerActionsFor(entry: danaview, platform: TargetPlatform.iOS, hasEditCallback: false, libraryWritable: false),
+      expect(photoViewerActionsFor(entry: dovo, platform: TargetPlatform.iOS, hasEditCallback: false, libraryWritable: false),
           [PhotoViewerAction.info, PhotoViewerAction.rotate]);
     });
 
-    test('system and desktop photos: no Danaview star; system Delete only through its hook', () {
+    test('system and desktop photos: no Dovo star; system Delete only through its hook', () {
       expect(photoViewerActionsFor(entry: system, platform: TargetPlatform.iOS, hasEditCallback: false, libraryWritable: true),
           [PhotoViewerAction.info, PhotoViewerAction.rotate]);
       expect(photoViewerActionsFor(entry: system, platform: TargetPlatform.iOS, hasEditCallback: true, libraryWritable: true, hooks: shareHooks),

@@ -1,10 +1,10 @@
 // The app's mapping of the editor's project store onto the Home's projects
 // (lib/wiring/projects_wiring.dart; DESIGN_SYSTEM §10.3 #3, §10.4).
 
-import 'package:danaview/wiring/projects_wiring.dart';
-import 'package:danaview_editor/danaview_editor.dart' show ProjectHealth, ProjectId, ProjectSummary;
-import 'package:danaview_editor_core/model.dart' as core show AspectRatio;
-import 'package:danaview_features/danaview_features.dart' show HomeProject;
+import 'package:dovo/wiring/projects_wiring.dart';
+import 'package:dovo_editor/dovo_editor.dart' show ProjectHealth, ProjectId, ProjectSummary;
+import 'package:dovo_editor_core/model.dart' as core show AspectRatio;
+import 'package:dovo_features/dovo_features.dart' show HomeProject;
 import 'package:flutter_test/flutter_test.dart';
 
 ProjectSummary _summary(

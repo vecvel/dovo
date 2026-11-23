@@ -1,6 +1,6 @@
-# Danaview 1.3.0: Desktop Photo & Video Editor (macOS, Windows, Linux)
+# Dovo 1.3.0: Desktop Photo & Video Editor (macOS, Windows, Linux)
 
-> **Release:** Danaview 1.3.0 (app version `1.3.0+N`), moved from 1.2.0 by the owner on 2026-10-15. **Date:** 2026-10-12, rewritten 2026-10-15 with the owner's decisions (§2). **Status:** plan, ready for the planning review that turns §9 into a BUILD_PLAN-style ticket file.
+> **Release:** Dovo 1.3.0 (app version `1.3.0+N`), moved from 1.2.0 by the owner on 2026-10-15. **Date:** 2026-10-12, rewritten 2026-10-15 with the owner's decisions (§2). **Status:** plan, ready for the planning review that turns §9 into a BUILD_PLAN-style ticket file.
 > **Baseline:** `docs/v1.1/editor/ARCHITECTURE.md` ("ARCH", decisions D-01 to D-45) and `docs/v1.1/editor/BUILD_PLAN.md` ("BP", 166 tickets), plus the 1.2.0 plans this release builds on: `docs/v1.2/ai-studio/AI_STUDIO_PLAN.md` ("AIS"), `docs/v1.2/video-editor-update/VIDEO_EDITOR_UPDATE_PLAN.md` ("VED") and `docs/v1.2/files-media-home/FILES_MEDIA_HOME_PLAN.md` ("HOM").
 > **Scope:** every editor feature the phones have in 1.1 and 1.2, on macOS, Windows and Linux, plus a small set of desktop-only features (§5). Work starts after 1.2.0 ships.
 > **Decisions:** D-71 to D-85 (this plan's range; the earlier draft's decisions are replaced). **[OWNER]** marks the few still open. **[VERIFY]** marks a claim a spike or ticket must prove; the closing ticket is named.
@@ -40,7 +40,7 @@ The Dart side does not change: the core, RenderPlan, commands, history, autosave
 | # | Goal | Where it is guaranteed |
 |---|---|---|
 | G-D1 | **Phone parity.** Every editor feature of 1.1 and 1.2 works on all three desktops, or the parity table (§4) says why it is not needed there | §4; DSK-39 parity checklist |
-| G-D2 | **No core or UI fork.** Desktop uses the same `danaview_editor_core`, RenderPlan schema, commands and UI, with desktop layouts added | ARCH §25; DSK-30…DSK-35 |
+| G-D2 | **No core or UI fork.** Desktop uses the same `dovo_editor_core`, RenderPlan schema, commands and UI, with desktop layouts added | ARCH §25; DSK-30…DSK-35 |
 | G-D3 | **Render parity.** A project exports the same on desktop as on iOS and Android within the v1 parity tolerance (SSIM ≥ 0.99 per frame, identical frame count and timestamps) | DSK-36 |
 | G-D4 | **No crashes from engine code or media files.** Safe Rust in the Windows/Linux engine, a crash fence on every Dart↔native call, FFmpeg only in a separate process, fuzzed parsers | D-73, D-76, D-80; DSK-37 |
 | G-D5 | **Fast.** Hardware decode and encode first, GPU composition, zero-copy hand-off to Flutter where the platform allows it, 4K preview without proxies on mid/high tiers | D-72, D-74, §7 |
@@ -68,9 +68,9 @@ The Dart side does not change: the core, RenderPlan, commands, history, autosave
 
 | ID | Decision | Status |
 |---|---|---|
-| **D-71** | **Two engines.** macOS = shared Darwin Swift engine; Windows + Linux = one Rust engine. Both implement `danaview_editor_engine_api` and pass the same contract kit and parity suite | owner 2026-10-15 |
-| **D-72** | **macOS reuses iOS** by moving `packages/danaview_editor_engine/ios/Classes` to `darwin/Classes` (`sharedDarwinSource: true`), with `#if os(iOS)` / `#if os(macOS)` only where UIKit, PhotoKit-only or background-task code differs | – |
-| **D-73** | **Rust for Windows/Linux** (`packages/danaview_editor_engine/rust/`, crate `dv_engine`), stable toolchain pinned in `rust-toolchain.toml`, built by cargokit through Flutter's normal build, Dart bindings by `flutter_rust_bridge` | owner 2026-10-15 |
+| **D-71** | **Two engines.** macOS = shared Darwin Swift engine; Windows + Linux = one Rust engine. Both implement `dovo_editor_engine_api` and pass the same contract kit and parity suite | owner 2026-10-15 |
+| **D-72** | **macOS reuses iOS** by moving `packages/dovo_editor_engine/ios/Classes` to `darwin/Classes` (`sharedDarwinSource: true`), with `#if os(iOS)` / `#if os(macOS)` only where UIKit, PhotoKit-only or background-task code differs | – |
+| **D-73** | **Rust for Windows/Linux** (`packages/dovo_editor_engine/rust/`, crate `dv_engine`), stable toolchain pinned in `rust-toolchain.toml`, built by cargokit through Flutter's normal build, Dart bindings by `flutter_rust_bridge` | owner 2026-10-15 |
 | **D-74** | **Rendering with `wgpu`**: one WGSL shader set implementing the D-08 effect order, the `.vlut` tiled LUT (D-07), `.vsprite` (D-06), masks and blending, plus VED's RGBA16F photo pipeline and beauty passes. Backends: Direct3D 12 on Windows, Vulkan on Linux, OpenGL ES as Linux fallback. Checked against API-03 vectors and the CPU reference renderer | – |
 | **D-75** | **Flutter hand-off.** Windows: GPU surface texture with a DXGI shared handle (zero-copy) when DSK-02 proves it, otherwise a pixel-buffer texture at preview size. Linux: pixel-buffer texture at preview size (one copy), `FlTextureGL` only if DSK-03 proves a safe path. macOS: the iOS `FlutterTexture` path. **[VERIFY: DSK-02, DSK-03]** | – |
 | **D-76** | **Crash fences.** Every Rust entry point runs inside `catch_unwind` and returns a typed `EngineError`; a panic becomes `EngineFailure.internal` in Dart and never aborts the app. The engine keeps no state that a failed call can corrupt (job and session objects are rebuilt from the plan). Swift entry points already follow the ENG-07 error mapper | owner 2026-10-15 |
@@ -91,7 +91,7 @@ The Dart side does not change: the core, RenderPlan, commands, history, autosave
 ### 3.1 Package layout
 
 ```
-packages/danaview_editor_engine/            (existing plugin; gains three platforms)
+packages/dovo_editor_engine/            (existing plugin; gains three platforms)
   lib/                                      Dart: MobileEditorEngine (iOS, Android, macOS)
     src/desktop/rust_editor_engine.dart     NEW: RustEditorEngine (Windows, Linux) over flutter_rust_bridge
   darwin/Classes/                           MOVED from ios/Classes (shared iOS + macOS Swift)
@@ -102,7 +102,7 @@ packages/danaview_editor_engine/            (existing plugin; gains three platfo
     dv_engine/                              the engine library (cdylib + staticlib)
     dv_media_helper/                        the FFmpeg helper binary (D-80)
     dv_shaders/                             WGSL sources + build-time validation (naga)
-packages/danaview_whisper/                  gains macos/, windows/, linux/ builds (DSK-23)
+packages/dovo_whisper/                  gains macos/, windows/, linux/ builds (DSK-23)
 ```
 
 The pubspec declares `macos: {pluginClass, sharedDarwinSource: true}`, `windows: {pluginClass}` and `linux: {pluginClass}`. The app's engine override (ARCH §25.4) picks `MobileEditorEngine` on iOS, Android and macOS and `RustEditorEngine` on Windows and Linux.
@@ -151,7 +151,7 @@ graph TD
 
 ### 3.5 Speech recognition on desktop
 
-`danaview_whisper` adds desktop builds behind the same Dart API: Metal on macOS; ggml's **Vulkan** backend on Windows and Linux (works on NVIDIA, AMD and Intel without shipping CUDA), with the AVX2 CPU path as fallback. Model store, consent and the transcription pipeline are unchanged.
+`dovo_whisper` adds desktop builds behind the same Dart API: Metal on macOS; ggml's **Vulkan** backend on Windows and Linux (works on NVIDIA, AMD and Intel without shipping CUDA), with the AVX2 CPU path as fallback. Model store, consent and the transcription pipeline are unchanged.
 
 ### 3.6 1.2.0 features on desktop
 
@@ -325,11 +325,11 @@ Lane split: MAC 8 tickets (DSK-01, 04–09, 40), WIN 16 (most of the Rust engine
 
 ### 9.3 Ticket specs
 
-Each spec lists **Owns**, **Spec** and **Acceptance**. Paths are relative to the repo root; `ENG` = `packages/danaview_editor_engine`.
+Each spec lists **Owns**, **Spec** and **Acceptance**. Paths are relative to the repo root; `ENG` = `packages/dovo_editor_engine`.
 
 #### DSK-01 · [INTEGRATION] Desktop foundations
 - **Owns:** `ENG/pubspec.yaml` (platform entries), `ENG/rust/` (workspace, `rust-toolchain.toml`, `deny.toml`, crate skeletons with placeholders), `ENG/windows/`, `ENG/linux/`, `ENG/lib/src/desktop/` (placeholders), `scripts/ci/editor/desktop_*.sh`, `.github/workflows/editor-desktop.yml`, `docs/v1.3/editor-desktop/PARITY.md`.
-- **Spec:** add macOS/Windows/Linux to the plugin; Rust workspace with `dv_engine`, `dv_media_helper`, `dv_shaders`; cargokit build integration; `flutter_rust_bridge` codegen pinned; compile-time flag `DANAVIEW_DESKTOP_EDITOR` (default false); dependency rules (no FFmpeg crate in `dv_engine`, checked by `cargo deny`); CI jobs (build, `cargo test`, clippy, deny, audit, headless wgpu on WARP/lavapipe); PARITY.md seeded from §4.
+- **Spec:** add macOS/Windows/Linux to the plugin; Rust workspace with `dv_engine`, `dv_media_helper`, `dv_shaders`; cargokit build integration; `flutter_rust_bridge` codegen pinned; compile-time flag `DOVO_DESKTOP_EDITOR` (default false); dependency rules (no FFmpeg crate in `dv_engine`, checked by `cargo deny`); CI jobs (build, `cargo test`, clippy, deny, audit, headless wgpu on WARP/lavapipe); PARITY.md seeded from §4.
 - **Acceptance:** all three desktops build the app with the flag off and on; player unchanged (player test suite green); CI green on all jobs; a test fails if `dv_engine` links any `ffmpeg`/`libav*` crate.
 
 #### DSK-02 · Windows spike
@@ -348,7 +348,7 @@ Each spec lists **Owns**, **Spec** and **Acceptance**. Paths are relative to the
 - **Acceptance:** the list of files needing `#if os` splits with sizes; export of the parity project matches iOS (SSIM ≥ 0.99).
 
 #### DSK-05 · [INTEGRATION] Spike outcomes and contract amendment
-- **Owns:** ARCH additions (new §26 "Desktop" recording D-71…D-85 and spike numbers), `danaview_editor_engine_api` additions (D-84), Pigeon additions and phone placeholders returning `notSupportedOnDevice`, FRB API definition file.
+- **Owns:** ARCH additions (new §26 "Desktop" recording D-71…D-85 and spike numbers), `dovo_editor_engine_api` additions (D-84), Pigeon additions and phone placeholders returning `notSupportedOnDevice`, FRB API definition file.
 - **Spec:** record the spikes; freeze texture paths, tier values and the Rust API; add `setRate`, `scopes`, `conform`, desktop capability fields; fake engine and contract kit updated.
 - **Acceptance:** phone builds and the full phone test suites green with the additions; contract kit has cases for the new calls (skipped when the capability is absent).
 
@@ -438,7 +438,7 @@ Each spec lists **Owns**, **Spec** and **Acceptance**. Paths are relative to the
 - **Acceptance:** tier tests with recorded machine profiles; Diagnostics lists missing GStreamer plugins on a minimal Linux image.
 
 #### DSK-23 · whisper on desktop
-- **Owns:** `packages/danaview_whisper/{macos,windows,linux}/`, build scripts.
+- **Owns:** `packages/dovo_whisper/{macos,windows,linux}/`, build scripts.
 - **Spec:** Metal on macOS; Vulkan + AVX2 CPU on Windows/Linux, runtime selection with fallback; the AI-03 host tests on all three; `WhisperSupport` reports desktop as supported.
 - **Acceptance:** AI-03 tests green; the QA-06 accuracy set matches the phone results within tolerance; Accurate tier offered only where the probe allows it.
 
@@ -463,7 +463,7 @@ Each spec lists **Owns**, **Spec** and **Acceptance**. Paths are relative to the
 - **Acceptance:** macOS-targeted route tests (replacing INT-02's "hidden on desktop" tests when the flag is on); player regression suite green.
 
 #### DSK-28…DSK-35 · Desktop UX
-- **DSK-28** workspace (owns `packages/danaview_editor/lib/src/editor/desktop/workspace/`), **DSK-29** timeline interactions, **DSK-30** cursor tools, **DSK-31** core `SlipItem` command (owns `packages/danaview_editor_core/lib/src/ops/commands/slip.dart` re-exported per BP §2) and shuttle/marks, **DSK-32** menus, **DSK-33** scopes engine (Rust `src/scopes/` and Metal `darwin/Classes/Scopes/`), **DSK-34** batch export queue (`flows/export/batch/`), **DSK-35** scopes panel.
+- **DSK-28** workspace (owns `packages/dovo_editor/lib/src/editor/desktop/workspace/`), **DSK-29** timeline interactions, **DSK-30** cursor tools, **DSK-31** core `SlipItem` command (owns `packages/dovo_editor_core/lib/src/ops/commands/slip.dart` re-exported per BP §2) and shuttle/marks, **DSK-32** menus, **DSK-33** scopes engine (Rust `src/scopes/` and Metal `darwin/Classes/Scopes/`), **DSK-34** batch export queue (`flows/export/batch/`), **DSK-35** scopes panel.
 - **Acceptance (all):** widget tests with mouse, wheel, hover and keyboard; shortcut table test against UX-15's registry; slip command property tests (history, ripple, links); scopes match CPU-computed reference histograms on fixtures; batch queue survives restart; overflow matrix (DSK-38).
 
 #### DSK-36…DSK-40 · QA and release

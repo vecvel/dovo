@@ -1,0 +1,12 @@
+name: dovo_library
+dependencies:
+  collection: ^1.18.0
+  crypto: ^3.0.3
+  meta: ^1.11.0
+  path: ^1.9.0
+  sqlite3: ^2.9.4
+  dovo_domain:
+    path: ../dovo_domain
+dev_dependencies:
+  lints: ^5.0.0
+  test: ^1.25.0

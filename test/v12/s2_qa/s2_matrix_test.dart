@@ -1,7 +1,7 @@
 // OWNER: S2-Q
 //
 // Slice S2 QA (BUILD_PLAN v1.2 §1A, S2-Q; the S2 share of QA-105 and QA-103): the overflow and
-// accessibility matrix of the S2 surfaces as the app composes them (DanaviewApp, the app router,
+// accessibility matrix of the S2 surfaces as the app composes them (DovoApp, the app router,
 // the S2 wiring over an in-process HOM-17 library), and the network guard of the S2 flows.
 //
 // Matrix (ARCH v1.2 §1.4): widths 280, 375, 768, 1280 px × text scale 0.85, 1.35 with no
@@ -14,17 +14,17 @@
 // Network guard: an HttpOverrides spy fails any HttpClient the S2 flows create (QA-103 scope: S2
 // adds no host).
 
-// The root package reaches the library through danaview_features in its fixtures.
+// The root package reaches the library through dovo_features in its fixtures.
 // ignore_for_file: depend_on_referenced_packages, implementation_imports
 
 import 'dart:io';
 
-import 'package:danaview/app.dart';
-import 'package:danaview/wiring/files_home_wiring.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/flags.dart';
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo/app.dart';
+import 'package:dovo/wiring/files_home_wiring.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart' show EventChannel;
@@ -103,7 +103,7 @@ final class _App {
   }
 
   Future<void> dispose() async {
-    DanaviewToast.dismiss();
+    DovoToast.dismiss();
     await tester.pumpWidget(const SizedBox());
     await pumpFrames(tester, count: 6);
     container.dispose();
@@ -139,7 +139,7 @@ Future<_App> _pumpApp(WidgetTester tester, double textScale) async {
   final container = ProviderContainer(overrides: [...env.overrides, ...runtime.overrides]);
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-  await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const DanaviewApp()));
+  await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const DovoApp()));
   await pumpFrames(tester);
   return _App(tester, env, container, runtime, lib, _Seeded(photo, video, doc, trips, nested));
 }
@@ -213,8 +213,8 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
   }
   expect(find.byKey(homeDestinationScreenKey(HomeDestination.folders)), findsOneWidget);
   await check('Folders root');
-  await app.tapKey('danaview-folder-${s.trips.value}');
-  await app.tapKey('danaview-folder-${s.nested.value}');
+  await app.tapKey('dovo-folder-${s.trips.value}');
+  await app.tapKey('dovo-folder-${s.nested.value}');
   await check('nested folder with breadcrumbs');
   await app.tapKey('folders-up');
   await app.tapKey('folders-up');
@@ -228,7 +228,7 @@ void main() {
   // MissingPluginException.
   setUp(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockStreamHandler(
-      const EventChannel('dev.flutter.pigeon.danaview_library_native.LibraryEventsApi.libraryEvents'),
+      const EventChannel('dev.flutter.pigeon.dovo_library_native.LibraryEventsApi.libraryEvents'),
       MockStreamHandler.inline(onListen: (arguments, events) {}),
     );
   });

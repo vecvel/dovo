@@ -43,10 +43,10 @@ import threading
 import time
 from pathlib import Path
 
-APP_ID = "com.vecvel.danaview"
+APP_ID = "com.vecvel.dovo"
 ROOT = Path(__file__).resolve().parents[3]
 TEST = "integration_test/editor_store/qa10_store_test.dart"
-FIXTURES = ROOT / "packages/danaview_editor_engine/test_fixtures/media"
+FIXTURES = ROOT / "packages/dovo_editor_engine/test_fixtures/media"
 BACKUP_XATTR = "com.apple.metadata:com_apple_backup_excludeItem"
 ANDROID_SHARED = f"/sdcard/Android/data/{APP_ID}/files"
 EXCLUDED_TOP = {"e2e_handshake", "e2e_out"}
@@ -344,7 +344,7 @@ class Host:
         self.log(f"host media staged in {self.host_dir}")
 
     def defines(self, phase: str) -> list:
-        d = ["DANAVIEW_EDITOR=true", "DV_E2E_HOST=true", f"DV_E2E_PHASE={phase}"]
+        d = ["DOVO_EDITOR=true", "DV_E2E_HOST=true", f"DV_E2E_PHASE={phase}"]
         if self.platform == "ios":
             d += [f"DV_E2E_FIXTURES={FIXTURES}", f"DV_QA10_HOST_DIR={self.host_dir}"]
         return [f"--dart-define={x}" for x in d]

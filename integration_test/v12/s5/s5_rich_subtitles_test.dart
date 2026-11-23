@@ -8,7 +8,7 @@
 // installed from a local file). Only the system pickers and the export handoff go through the
 // suite's seams (`E2ePicker`, `E2eHandoff`).
 //
-// With DANAVIEW_EDITOR=true and DANAVIEW_AUTO_CAPTIONS=true (DANAVIEW_AI_STUDIO off):
+// With DOVO_EDITOR=true and DOVO_AUTO_CAPTIONS=true (DOVO_AI_STUDIO off):
 //
 //   1. Settings › Video editor › Fonts › Import font… (a local OFL fixture through the Files picker
 //      seam, the rights reminder, the library);
@@ -43,26 +43,26 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:danaview/router/app_router.dart' show editorSettingsLocation;
-import 'package:danaview_editor/danaview_editor.dart' show ProjectsScreen;
-import 'package:danaview_editor/src/app/strings/captions_strings.dart';
-import 'package:danaview_editor/src/app/strings/karaoke_strings.dart';
-import 'package:danaview_editor/src/app/strings/presets_strings.dart';
-import 'package:danaview_editor/src/app/strings/subtitle_io_strings.dart';
-import 'package:danaview_editor/src/editor/contracts/action_binding.dart';
-import 'package:danaview_editor/src/editor/contracts/action_ids.dart';
-import 'package:danaview_editor/src/editor/contracts/inspector_routes.dart';
-import 'package:danaview_editor/src/editor/state/presets_controller.dart' show presetsControllerProvider;
-import 'package:danaview_editor/src/editor/text/font_library_controller.dart' show fontLibraryControllerProvider;
-import 'package:danaview_editor/src/settings/fonts_settings_section.dart' show FontsSettingsSection;
-import 'package:danaview_editor_core/formats.dart';
-import 'package:danaview_editor_core/model.dart';
-import 'package:danaview_editor_core/ops.dart';
-import 'package:danaview_editor_core/plan.dart' show ExportSettings;
-import 'package:danaview_editor_core/store.dart';
-import 'package:danaview_editor_engine_api/danaview_editor_engine_api.dart' show MediaPickKind;
-import 'package:danaview_features/danaview_features.dart' show DanaviewHomeScreen;
-import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewSwitchRow;
+import 'package:dovo/router/app_router.dart' show editorSettingsLocation;
+import 'package:dovo_editor/dovo_editor.dart' show ProjectsScreen;
+import 'package:dovo_editor/src/app/strings/captions_strings.dart';
+import 'package:dovo_editor/src/app/strings/karaoke_strings.dart';
+import 'package:dovo_editor/src/app/strings/presets_strings.dart';
+import 'package:dovo_editor/src/app/strings/subtitle_io_strings.dart';
+import 'package:dovo_editor/src/editor/contracts/action_binding.dart';
+import 'package:dovo_editor/src/editor/contracts/action_ids.dart';
+import 'package:dovo_editor/src/editor/contracts/inspector_routes.dart';
+import 'package:dovo_editor/src/editor/state/presets_controller.dart' show presetsControllerProvider;
+import 'package:dovo_editor/src/editor/text/font_library_controller.dart' show fontLibraryControllerProvider;
+import 'package:dovo_editor/src/settings/fonts_settings_section.dart' show FontsSettingsSection;
+import 'package:dovo_editor_core/formats.dart';
+import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_editor_core/ops.dart';
+import 'package:dovo_editor_core/plan.dart' show ExportSettings;
+import 'package:dovo_editor_core/store.dart';
+import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show MediaPickKind;
+import 'package:dovo_features/dovo_features.dart' show DovoHomeScreen;
+import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoSwitchRow;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -129,7 +129,7 @@ String _subtitleFixture(String name) {
   return target.path;
 }
 
-/// Brings up the Projects screen from wherever the app is. With DANAVIEW_FILES_HOME on the Home's
+/// Brings up the Projects screen from wherever the app is. With DOVO_FILES_HOME on the Home's
 /// Editor tab is the Edit hub (owner 2026-11-22), which the QA-00 driver's `openProjectsFromHome`
 /// does not know (FIX-S5Q-2): the hub's Video "See all" leads to Projects.
 Future<void> _toProjects(WidgetTester tester) async {
@@ -148,7 +148,7 @@ void main() {
 
   testWidgets('S5: rich subtitles on the device (fonts, captions, styles, timing, karaoke, presets, SRT/VTT, export)', (tester) async {
     expect(E2eConfig.editorFlag && E2eConfig.autoCaptionsFlag, isTrue,
-        reason: 'build with --dart-define=DANAVIEW_EDITOR=true --dart-define=DANAVIEW_AUTO_CAPTIONS=true');
+        reason: 'build with --dart-define=DOVO_EDITOR=true --dart-define=DOVO_AUTO_CAPTIONS=true');
     expect(_subsDir.isNotEmpty && _fontFile.isNotEmpty, isTrue, reason: 'pass DV_S5_SUBS and DV_S5_FONT (run_s5_e2e_ios.sh does)');
     final spy = _HttpSpy();
     HttpOverrides.global = spy;
@@ -192,7 +192,7 @@ void main() {
     expect(world.engine.picker.requests.last.kinds, contains(MediaPickKind.font));
     step('font imported through Settings (${font.id}; library $fontsBefore → ${container.read(fontLibraryControllerProvider).fonts.length})');
     _router(tester).go('/');
-    await E2eApp.pumpUntil(tester, () => find.byType(DanaviewHomeScreen).evaluate().isNotEmpty, what: 'Home');
+    await E2eApp.pumpUntil(tester, () => find.byType(DovoHomeScreen).evaluate().isNotEmpty, what: 'Home');
 
     // ---------------------------------------------------------------------------------------------
     // 2. Project A: Auto captions with word timings.
@@ -439,8 +439,8 @@ void main() {
       if (karaoke) {
         final row = find.byKey(const ValueKey('subtitleIo.opt.karaoke'), skipOffstage: false);
         await E2eApp.pumpUntil(tester, () => row.evaluate().isNotEmpty, what: 'the karaoke timings option');
-        if (!tester.widget<DanaviewSwitchRow>(row).value) await E2eApp.tap(tester, row, what: 'karaoke timings on');
-        await E2eApp.pumpUntil(tester, () => tester.widget<DanaviewSwitchRow>(row).value, what: 'karaoke timings on');
+        if (!tester.widget<DovoSwitchRow>(row).value) await E2eApp.tap(tester, row, what: 'karaoke timings on');
+        await E2eApp.pumpUntil(tester, () => tester.widget<DovoSwitchRow>(row).value, what: 'karaoke timings on');
       }
       await E2eApp.tapKey(tester, 'subtitleIo.saveToFiles');
       await E2eApp.pumpUntil(tester, () => world.engine.files.records.length > handoffs, what: 'the ${format.name} handoff');

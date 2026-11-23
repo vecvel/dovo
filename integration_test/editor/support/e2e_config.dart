@@ -4,9 +4,9 @@
 // run needs from the host comes in through `--dart-define`s, so the same files run on the iOS
 // Simulator (QA-01) and the Android Emulator (QA-02):
 //
-//   DANAVIEW_EDITOR=true            the editor itself (D-31; without it the suite fails at boot)
-//   DANAVIEW_AUTO_CAPTIONS=true     Auto captions (scenario 8)
-//   DV_E2E_FIXTURES=<dir>           ENG-05 media (packages/danaview_editor_engine/test_fixtures/media).
+//   DOVO_EDITOR=true            the editor itself (D-31; without it the suite fails at boot)
+//   DOVO_AUTO_CAPTIONS=true     Auto captions (scenario 8)
+//   DV_E2E_FIXTURES=<dir>           ENG-05 media (packages/dovo_editor_engine/test_fixtures/media).
 //                                   iOS Simulator: the host path itself (the simulator shares the
 //                                   Mac file system). Android: defaults to the app's external files
 //                                   folder, where `tool/e2e_host.sh stage` pushes them.
@@ -24,7 +24,7 @@ import 'dart:io';
 /// The suite's run configuration (see the file header).
 abstract final class E2eConfig {
   /// The app id on both platforms.
-  static const String appId = 'com.vecvel.danaview';
+  static const String appId = 'com.vecvel.dovo';
 
   static const String _fixtures = String.fromEnvironment('DV_E2E_FIXTURES');
   static const String _models = String.fromEnvironment('DV_E2E_MODELS');
@@ -36,14 +36,14 @@ abstract final class E2eConfig {
   static const bool hostDriver = bool.fromEnvironment('DV_E2E_HOST');
 
   /// Whether the build has the editor flag on.
-  static const bool editorFlag = bool.fromEnvironment('DANAVIEW_EDITOR');
+  static const bool editorFlag = bool.fromEnvironment('DOVO_EDITOR');
 
   /// Whether the build has Auto captions on.
-  static const bool autoCaptionsFlag = bool.fromEnvironment('DANAVIEW_AUTO_CAPTIONS');
+  static const bool autoCaptionsFlag = bool.fromEnvironment('DOVO_AUTO_CAPTIONS');
 
   /// A folder the app owns and the host can reach without root: the external files folder on
   /// Android (`adb push` / `adb pull`), the data container's `Documents` on iOS (`xcrun simctl
-  /// get_app_container <udid> com.vecvel.danaview data`).
+  /// get_app_container <udid> com.vecvel.dovo data`).
   static String get hostSharedDir {
     if (Platform.isAndroid) return '/storage/emulated/0/Android/data/$appId/files';
     // iOS: Directory.systemTemp is <container>/tmp.

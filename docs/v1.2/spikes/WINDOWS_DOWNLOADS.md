@@ -43,7 +43,7 @@ starts, and the hashes let it check that both machines have identical files.
 - **Everything else:** the Pexels License (https://www.pexels.com/license/). It allows commercial
   use and needs no credit. It does **not** allow:
   - showing a recognisable person in a bad light;
-  - implying the person endorses Danaview, so these files never go into store screenshots or
+  - implying the person endorses Dovo, so these files never go into store screenshots or
     marketing;
   - selling unaltered copies.
 

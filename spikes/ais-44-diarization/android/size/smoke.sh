@@ -6,7 +6,7 @@ set -euo pipefail
 export MSYS_NO_PATHCONV=1
 cd "$(dirname "$0")/../.."
 S=$1; A="adb -s $S"
-M=${DANAVIEW_DIARIZATION_MODELS:-C:/dev/models/diarization}
+M=${DOVO_DIARIZATION_MODELS:-C:/dev/models/diarization}
 ABI=$($A shell getprop ro.product.cpu.abi | tr -d '\r')
 PKG=com.vecvel.ais44size
 D=/sdcard/Android/data/$PKG/files

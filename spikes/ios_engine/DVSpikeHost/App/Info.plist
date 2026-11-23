@@ -24,7 +24,7 @@
 	<true/>
 	<key>UILaunchScreen</key>
 	<dict/>
-	<!-- Same background mode as the Danaview app (ios/Runner/Info.plist): audio only. -->
+	<!-- Same background mode as the Dovo app (ios/Runner/Info.plist): audio only. -->
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

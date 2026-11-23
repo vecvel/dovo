@@ -8,7 +8,7 @@ S4-W edits only §Wiring.
 
 Ticket **S4-W**, Mac lane, branch `s4-w` from `v1.2-wip` (every S4 Mac half: HOM-28, HOM-29,
 HOM-30, HOM-31; Android HOM-28A and HOM-31A merged), 2026-10-30. No feature work: the S4 tools
-were wired by their own tickets behind `DANAVIEW_FILES_HOME` (default false, never flipped in
+were wired by their own tickets behind `DOVO_FILES_HOME` (default false, never flipped in
 code); S4-W audits that wiring from the app root, fixes the one entry point that was not reached,
 adds the slice's privacy, terms and licence text, the store-answer deltas, and fixes the iOS
 output-ownership bug the Windows lane reported. Integration rights: the slice's share of INT-103
@@ -20,23 +20,23 @@ output-ownership bug the Windows lane reported. Integration rights: the slice's 
 |---|---|
 | `lib/wiring/files_home_wiring.dart` (`// EXTENDED: S4-W`) | **Fix:** the selection bar's file group was always `fileSelectionGroup` (no Merge into PDF), so the multi-select "Merge into PDF" that HOM-28 wired (`mergeIntoPdfHandlerProvider`) was never offered. `selectionActionGroupsProvider` now watches the handler and uses `fileSelectionGroupMerging` (`fileSelectionGroupWith(canMerge: true)`, one instance) once merge is wired; otherwise the S2 list exactly |
 | `lib/wiring/documents_wiring.dart` (`// EXTENDED: S4-W`) | `documentViewerSetupFor(…, pdfView:)`: the PDF viewer's native view as a test seam (no behaviour change) |
-| `packages/danaview_features/lib/src/more/legal_texts.dart` (`// EXTENDED: S4-W`) | S4 privacy and terms text, only in builds with the flag (below); the S3 terms sentence now reads "viewing never changes them" so it stays true next to Replace |
-| `packages/danaview_features/lib/src/more/danaview_licenses_screen.dart` (`// EXTENDED: S4-W`) | PdfBox-Android's entry names the PDF tools and carries Apache PDFBox's NOTICE; Bouncy Castle's use names protected tool results |
-| `android/app/src/main/res/xml/danaview_backup_rules.xml`, `danaview_data_extraction_rules.xml` (`EXTENDED: S4-W`) | `<exclude domain="file" path="signatures"/>` in Auto Backup (API ≤ 30), cloud backup and device transfer (API 31+): the saved signatures (`filesDir/signatures`) are never backed up, as the privacy text says (HOM-30A's contract item, done here so the text is true on every platform before Android signs) |
-| `packages/danaview_editor_core/test/store/gc/backup_rules_test.dart` (`EXTENDED: S4-W`) | CORE-28's full rule list gains the signatures rule (6 → 8 file rules in the API 31+ file) |
-| `packages/danaview_pdf/darwin/Resources/PrivacyInfo.xcprivacy` (new), `danaview_pdf.podspec`, `ios/Podfile.lock` | **Store fix:** the pod had no privacy manifest while the S4 tools call required-reason APIs (`attributesOfItem`: file timestamp C617.1; `volumeAvailableCapacity`: disk space E174.1). Bundled as `danaview_pdf_privacy`, as FIX-S2R-1 did for `danaview_library_native`; the iOS lock's checksum follows the podspec (`macos/Podfile.lock` was already stale for both pods and is left to the next macOS `pod install`) |
-| `packages/danaview_pdf/darwin/Classes/Tools/PdfNewFiles.swift` (new), `Tools/PdfPageToolsCore.swift`, `Annotate/PdfAnnotateCore.swift`, `Compress/PdfCompressCore.swift` (`EXTENDED: S4-W`) | **iOS fix** (Windows lane report): outputs are created exclusively and only the job's own files are deleted (below) |
-| `packages/danaview_pdf/darwin/Tests/Tools/Core/PdfOutputOwnershipTests.swift` (new), `Tests/Compress/PdfCompressCoreTests.swift`, `Tests/Viewer/run_xctests.sh`, `Tests/Compress/run_compress_xctests.sh` | XCTests of the fix; the runners compile the new helper |
+| `packages/dovo_features/lib/src/more/legal_texts.dart` (`// EXTENDED: S4-W`) | S4 privacy and terms text, only in builds with the flag (below); the S3 terms sentence now reads "viewing never changes them" so it stays true next to Replace |
+| `packages/dovo_features/lib/src/more/dovo_licenses_screen.dart` (`// EXTENDED: S4-W`) | PdfBox-Android's entry names the PDF tools and carries Apache PDFBox's NOTICE; Bouncy Castle's use names protected tool results |
+| `android/app/src/main/res/xml/dovo_backup_rules.xml`, `dovo_data_extraction_rules.xml` (`EXTENDED: S4-W`) | `<exclude domain="file" path="signatures"/>` in Auto Backup (API ≤ 30), cloud backup and device transfer (API 31+): the saved signatures (`filesDir/signatures`) are never backed up, as the privacy text says (HOM-30A's contract item, done here so the text is true on every platform before Android signs) |
+| `packages/dovo_editor_core/test/store/gc/backup_rules_test.dart` (`EXTENDED: S4-W`) | CORE-28's full rule list gains the signatures rule (6 → 8 file rules in the API 31+ file) |
+| `packages/dovo_pdf/darwin/Resources/PrivacyInfo.xcprivacy` (new), `dovo_pdf.podspec`, `ios/Podfile.lock` | **Store fix:** the pod had no privacy manifest while the S4 tools call required-reason APIs (`attributesOfItem`: file timestamp C617.1; `volumeAvailableCapacity`: disk space E174.1). Bundled as `dovo_pdf_privacy`, as FIX-S2R-1 did for `dovo_library_native`; the iOS lock's checksum follows the podspec (`macos/Podfile.lock` was already stale for both pods and is left to the next macOS `pod install`) |
+| `packages/dovo_pdf/darwin/Classes/Tools/PdfNewFiles.swift` (new), `Tools/PdfPageToolsCore.swift`, `Annotate/PdfAnnotateCore.swift`, `Compress/PdfCompressCore.swift` (`EXTENDED: S4-W`) | **iOS fix** (Windows lane report): outputs are created exclusively and only the job's own files are deleted (below) |
+| `packages/dovo_pdf/darwin/Tests/Tools/Core/PdfOutputOwnershipTests.swift` (new), `Tests/Compress/PdfCompressCoreTests.swift`, `Tests/Viewer/run_xctests.sh`, `Tests/Compress/run_compress_xctests.sh` | XCTests of the fix; the runners compile the new helper |
 | `test/v12/wiring/s4_wiring_test.dart`, `test/v12/legal/s4_pdf_tools_text_test.dart` (new) | Gate tests |
 
 ### What is wired (flag on)
 
-Every entry point appears only where the platform's `danaview_pdf` reports the tool
+Every entry point appears only where the platform's `dovo_pdf` reports the tool
 (`PdfDocuments.capabilities().tools` for the viewer and Compress, `PdfPageTools.supported()` for
 the handlers; the same native list). **Android today** reports merge, split, reorder, rotate,
 deletePages (HOM-28A) and compress (HOM-31A); `PdfAnnotator.supported` and `PdfSigner.supported`
 are still empty, so Annotate, Sign, "Sign…" and the Settings rows stay hidden there until HOM-29A /
-HOM-30A report them. Windows and Linux have no `danaview_pdf`: no tools, PDFs open on the file card.
+HOM-30A report them. Windows and Linux have no `dovo_pdf`: no tools, PDFs open on the file card.
 
 | S4 surface | Where it is reached | iOS / macOS | Android now | Android + 29A/30A | Windows / Linux | Status |
 |---|---|---|---|---|---|---|
@@ -55,25 +55,25 @@ HOM-30A report them. Windows and Linux have no `danaview_pdf`: no tools, PDFs op
 Providers checked: `pdfToolsEngineProvider`, `pdfToolsSupportedProvider`, `pdfToolsEnvironmentProvider`,
 `signatureStoreProvider`, `signaturePhotoPickerProvider` (`pdf_tools_wiring.dart`);
 `pdfCapabilitiesProvider`, `pdfCompressEngineProvider`, `documentViewerSetupProvider`
-(`documents_wiring.dart`); the four handler providers of `danaview_features`. All are composed by
+(`documents_wiring.dart`); the four handler providers of `dovo_features`. All are composed by
 `documentsOverrides` → `pdfToolsOverrides` inside `filesHomeOverrides`, so `lib/main.dart` needs
 nothing new.
 
 **Features barrel and `implementation_imports`:** as S2/S3 (D-6 below): the wiring files and the
 gate tests reach the S4 providers through their `lib/src/` entry files with
 `// ignore_for_file: implementation_imports`; the features barrel stays unchanged (INT-101).
-`danaview_pdf` stays out of `danaview_features` (rule 23; `test/architecture` green).
+`dovo_pdf` stays out of `dovo_features` (rule 23; `test/architecture` green).
 
 ### Flag set of the S4 build
 
-- S4-R passes `--dart-define=DANAVIEW_FILES_HOME=true` plus the v1.1 release defines
-  (`DANAVIEW_EDITOR`, `DANAVIEW_AUTO_CAPTIONS`); `DANAVIEW_PHOTO_EDITOR`, `DANAVIEW_BEAUTY`,
-  `DANAVIEW_AI_STUDIO` stay off. S4 adds no flag: the PDF tools ride on `DANAVIEW_FILES_HOME`
+- S4-R passes `--dart-define=DOVO_FILES_HOME=true` plus the v1.1 release defines
+  (`DOVO_EDITOR`, `DOVO_AUTO_CAPTIONS`); `DOVO_PHOTO_EDITOR`, `DOVO_BEAUTY`,
+  `DOVO_AI_STUDIO` stay off. S4 adds no flag: the PDF tools ride on `DOVO_FILES_HOME`
   and on each platform's reported tools. Version stays **`1.0.0+1`**; FIX-S1R-1 (no dart-defines
   in the fastlane lanes) still applies.
 - With the flag off the S4 Dart side is absent (`s4_wiring_test` "flag off": no override on any
   platform, every handler null, the selection bar has only the media group, no tools scope, no
-  Settings rows). The native tools are in every build (the `danaview_pdf` plugin since S3), but
+  Settings rows). The native tools are in every build (the `dovo_pdf` plugin since S3), but
   nothing calls them without the flag.
 
 ### Privacy policy, terms and licences
@@ -81,19 +81,19 @@ gate tests reach the S4 providers through their `lib/src/` entry files with
 `legal_texts.dart` gets four constant blocks that join the documents through
 `if (FeatureFlags.filesHome)`, right after the S3 blocks:
 
-- **What Danaview stores on your device** (`pdfToolsStoredBullets`): *Saved signatures* — a picture
-  only on this device, in the app's private storage, not in the Danaview folders, not shown in
+- **What Dovo stores on your device** (`pdfToolsStoredBullets`): *Saved signatures* — a picture
+  only on this device, in the app's private storage, not in the Dovo folders, not shown in
   other apps, not in backups and not moved to a new device; up to 10; delete one while signing or
   all in Settings › Privacy; a picked photo is only used to make the picture and then deleted.
 - **Files and permissions** (`pdfToolsPermissionBullets`): *PDF tools* — Organise pages, Merge,
   Annotate, Sign and Compress run entirely on the device and upload nothing; results are new files
   next to the original (Imported for files from elsewhere), the original never changed; only Replace
-  for a Danaview folder PDF overwrites it; a signature is a picture, not a certificate-based digital
+  for a Dovo folder PDF overwrites it; a signature is a picture, not a certificate-based digital
   signature; a signature photo comes through the system photo picker (the file picker on Mac).
 - **Your choices** (`pdfToolsChoiceBullets`): delete saved signatures while signing or all in
   Settings › Privacy.
 - **Terms of Use:** new section "PDF tools and signatures" after "Documents" (new files unless
-  Replace; a visual signature, Danaview doesn't verify who signed; sign only what you may sign).
+  Replace; a visual signature, Dovo doesn't verify who signed; sign only what you may sign).
   The S3 "Documents" sentence now says "viewing never changes them".
 - No host is named and none is added (ARCH v1.2 §9.1: the tools are offline). `legalEffectiveDate`
   stays with the owner at S4-R.
@@ -102,7 +102,7 @@ gate tests reach the S4 providers through their `lib/src/` entry files with
   tools and **Apache PDFBox's NOTICE** (Apache-2.0 §4 d; text from PdfBox-Android's `NOTICE.txt`,
   plus the AAR's Liberation Sans OFL font and Adobe resources, as `LICENSE-THIRD-PARTY.md` lists
   them). Bouncy Castle (MIT) stays. **Signature fonts:** Caveat, Pacifico and Playfair Display are
-  the bundled OFL content fonts of `danaview_editor_fonts`; `registerAppLicenses` already registers
+  the bundled OFL content fonts of `dovo_editor_fonts`; `registerAppLicenses` already registers
   their OFL text in every build ("<family> (video editor content font)"), so no new entry is
   needed. Nothing new is downloaded (typed signatures use bundled fonts only).
 
@@ -111,9 +111,9 @@ gate tests reach the S4 providers through their `lib/src/` entry files with
 | Store item | S4 delta |
 |---|---|
 | App Store App Privacy | Unchanged: "Data Not Collected". No new data type: PDFs are processed and saved on the device; saved signatures are images in app-private storage, never sent anywhere |
-| Privacy manifests | **New:** `danaview_pdf` bundles `PrivacyInfo.xcprivacy` (file timestamp C617.1, disk space E174.1; no tracking, no collected data). The app's `ios/Runner/PrivacyInfo.xcprivacy` already declares both categories. Check inside the S4-R `Runner.app` (`danaview_pdf_privacy.bundle`) |
+| Privacy manifests | **New:** `dovo_pdf` bundles `PrivacyInfo.xcprivacy` (file timestamp C617.1, disk space E174.1; no tracking, no collected data). The app's `ios/Runner/PrivacyInfo.xcprivacy` already declares both categories. Check inside the S4-R `Runner.app` (`dovo_pdf_privacy.bundle`) |
 | App Store review note | Add: "PDF tools (organise pages, merge, annotate, sign, compress) run on the device and save new files. Signatures are images placed on the page (not certificate-based digital signatures) and are stored only on the device, excluded from backups." |
-| Export compliance | Unchanged from S3 (owner to confirm at S4-R): an encrypted PDF's tool result is written encrypted with the user's own password through PDFKit / PdfBox-Android's standard PDF security; Danaview adds no cryptography of its own |
+| Export compliance | Unchanged from S3 (owner to confirm at S4-R): an encrypted PDF's tool result is written encrypted with the user's own password through PDFKit / PdfBox-Android's standard PDF security; Dovo adds no cryptography of its own |
 | Google Play Data safety | Unchanged: no data collected or shared |
 | Google Play permissions | None added by S4 (the signature photo comes through the photo picker) |
 | Android backup | `files/signatures` excluded from Auto Backup, cloud backup and device transfer |
@@ -142,7 +142,7 @@ early check) that deleted someone else's file. Now (as Android: `createNewFile()
 ### Tests (S4-W)
 
 `test/v12/wiring/s4_wiring_test.dart` (8 tests, green plain and with
-`--dart-define=DANAVIEW_FILES_HOME=true`): the app root's own composition (`filesHomeOverrides` for
+`--dart-define=DOVO_FILES_HOME=true`): the app root's own composition (`filesHomeOverrides` for
 the platform over an in-process HOM-17 fixture library), with only the platform leaves faked
 (engines, saved-signature store, the PDF view):
 
@@ -175,7 +175,7 @@ Also run green: `test/v12/wiring/` (S1 plain only, as before; S2, S3, S4 tickets
 the flag), `test/v12/legal/`, `test/editor_entry/legal_texts_test.dart`,
 `test/editor_entry/licenses_screen_test.dart`, `test/privacy_policy_host_test.dart`,
 `test/architecture/dependency_rules_test.dart`, `test/v12/file_actions`, `test/v12/selection`,
-`test/v12/library_storage`, `packages/danaview_editor_core/test/store/gc/backup_rules_test.dart`,
+`test/v12/library_storage`, `packages/dovo_editor_core/test/store/gc/backup_rules_test.dart`,
 `scripts/ci/v12/home_preservation.sh`; `flutter analyze` clean.
 
 ### Defects and open items
@@ -183,11 +183,11 @@ the flag), `test/v12/legal/`, `test/editor_entry/legal_texts_test.dart`,
 | # | Item | Owner | Status |
 |---|---|---|---|
 | D-S4W-1 | The multi-select bar never offered "Merge into PDF" (the app used `fileSelectionGroup`, HOM-28 wired only the handler) | S4-W | fixed in S4-W |
-| D-S4W-2 | `danaview_pdf` had no privacy manifest although the S4 tools use required-reason APIs (would block an App Store upload, as FIX-S2R-1 did) | S4-W | fixed in S4-W; verify the bundle in the S4-R `Runner.app` |
+| D-S4W-2 | `dovo_pdf` had no privacy manifest although the S4 tools use required-reason APIs (would block an App Store upload, as FIX-S2R-1 did) | S4-W | fixed in S4-W; verify the bundle in the S4-R `Runner.app` |
 | D-S4W-3 | The PDF tools on iOS / macOS could delete a file that appeared at an output path (Windows lane report) | S4-W | fixed in S4-W (XCTests) |
 | D-S4W-4 | Android annotate / sign: the viewer's Annotate and Sign, "Sign…" and the Settings rows appear on Android only once HOM-29A / HOM-30A report the tools; the wiring is ready and tested with that capability set | HOM-29A, HOM-30A (Windows) | open (by design) |
 | D-S4W-5 | HOM-30A's contract asked for the `signatures` backup exclusion; S4-W added it to both rule files, so HOM-30A must not add it again | HOM-30A | done here; note to Windows |
-| D-S4W-6 | `macos/Podfile.lock` checksums of `danaview_pdf` and `danaview_library_native` are stale (both predate their podspec changes); the next macOS `pod install` refreshes them | macOS build owner | open, low |
+| D-S4W-6 | `macos/Podfile.lock` checksums of `dovo_pdf` and `dovo_library_native` are stale (both predate their podspec changes); the next macOS `pod install` refreshes them | macOS build owner | open, low |
 | D-S4W-7 | The licences screen lists the signature fonts as "(video editor content font)"; they are now also used by Sign. Correct but could name both uses | UX-30 / INT-106 | open, low |
 | D-6 (S2) | The features barrel still exports none of the Files & Media Home surfaces; the wiring files use `implementation_imports` | INT-101 (barrel) | open, low |
 | — | `legalEffectiveDate`, the owner's review of the S4 wording, the App Store review note, regenerating the hosted privacy page from a build with the flag | S4-R with the owner | open |
@@ -218,9 +218,9 @@ be picked in the multi-select bar, so "Merge into PDF" from a selection only sta
 
 | Package / suite | Command | Analyze | Tests |
 |---|---|---|---|
-| `danaview_pdf` (Dart side of HOM-28…31: page tools, annotate, sign stamps, compress) | `flutter analyze --fatal-infos && flutter test -j 1` | clean | **40 pass** |
-| `danaview_documents` PDF tools (organiser, annotate, sign, compress, viewer) | `flutter analyze --fatal-infos`; `flutter test -j 1 test/pdf` | clean | **167 pass** |
-| Root S4 wiring and legal: `test/v12/wiring/s4_{wiring,pdf_tools_wiring,compress_wiring,annotate_wiring,sign_wiring}_test.dart`, `test/v12/legal/s4_pdf_tools_text_test.dart` | `flutter test -j 1`, plain and `--dart-define=DANAVIEW_FILES_HOME=true` | — | **33 pass; 33 pass** |
+| `dovo_pdf` (Dart side of HOM-28…31: page tools, annotate, sign stamps, compress) | `flutter analyze --fatal-infos && flutter test -j 1` | clean | **40 pass** |
+| `dovo_documents` PDF tools (organiser, annotate, sign, compress, viewer) | `flutter analyze --fatal-infos`; `flutter test -j 1 test/pdf` | clean | **167 pass** |
+| Root S4 wiring and legal: `test/v12/wiring/s4_{wiring,pdf_tools_wiring,compress_wiring,annotate_wiring,sign_wiring}_test.dart`, `test/v12/legal/s4_pdf_tools_text_test.dart` | `flutter test -j 1`, plain and `--dart-define=DOVO_FILES_HOME=true` | — | **33 pass; 33 pass** |
 | S4-Q matrix `test/v12/s4_qa/s4_matrix_test.dart` (§5) | same, plain and with the flag | clean | **11 pass; 11 pass** (FIX-S4Q-1 reported, not failed, as the file documents) |
 | HOM-15 preservation suite | `scripts/ci/v12/home_preservation.sh -j 1` (flag off and on inside) | — | **403 pass** |
 | Analyze of S4-Q's files | `flutter analyze --fatal-infos integration_test/v12/s4 test/v12/s4_qa` | clean | — |
@@ -242,8 +242,8 @@ header).
 **Running it on the owner's device without losing the app.** `flutter test` uninstalls the app when it
 ends, and the scenario works in the app's real storage (it empties the saved signatures). `e2e_ios.sh`
 / `e2e_host.sh` have no way to pass `--no-uninstall`, and the scenario needs no host driver, so it ran
-with `flutter test … -d 03808BF6… --no-uninstall` and the defines `DANAVIEW_FILES_HOME=true`,
-`DANAVIEW_EDITOR=true`, `DANAVIEW_AUTO_CAPTIONS=true`, `DV_S4_DOCS`, `DV_S4_OUT`. Before it, the
+with `flutter test … -d 03808BF6… --no-uninstall` and the defines `DOVO_FILES_HOME=true`,
+`DOVO_EDITOR=true`, `DOVO_AUTO_CAPTIONS=true`, `DV_S4_DOCS`, `DV_S4_OUT`. Before it, the
 installed `Runner.app`, the data container (522 MB, 62 files), the App Group container and the
 preferences were copied aside; after it, the app was terminated, the copied `Runner.app` reinstalled
 (executable SHA-1 equal to the copy), the data and App Group contents put back (`diff -r` identical)
@@ -261,7 +261,7 @@ lost its connection (accepted). The procedure is now `integration_test/v12/s4/to
 | Organise from the viewer: rotate 2, a long-press drag of page 4 to the front, delete 1, Save as new | pass: `s4_report (edited).pdf`, 5 pages, rotations [90, 90, 0, 0, 0], text and picture kept, 1 468 ms |
 | Extract pages 2–3; Split by ranges 1–2, 3–6; Split every 4 pages | pass: 2 pages 752 ms; 2 + 4 pages 684 ms; 4 + 2 pages |
 | 200-page organise (rotate all, delete 1) | pass: 199 pages, all 199 tokens extractable, 5 029 ms incl. the save choice. Cancel landed after the save finished (cancel shown by merge, below) |
-| Replace (Danaview folder file) / a file from outside the library | pass: same entry, name and folder, bytes rewritten, no new entry / no Replace offered, result in Imported, source untouched |
+| Replace (Dovo folder file) / a file from outside the library | pass: same entry, name and folder, bytes rewritten, no new entry / no Replace offered, result in Imported, source untouched |
 | Merge with… (viewer): report + partner + photo | pass: 10 pages, text kept, 1 006 ms |
 | Cancel during a 406-page merge | pass: no entry, tools' staging empty |
 | PDF file menu S4 entries | pass: Organise pages, Merge with…, Compress…, Sign…; Organise opens from it |
@@ -300,7 +300,7 @@ Office export and a phone scan).
 
 ### 3. v1.1 suite
 
-Not re-run (owner, lean QA 2026-11-22). S4 changes nothing outside `DANAVIEW_FILES_HOME` (S4-W's
+Not re-run (owner, lean QA 2026-11-22). S4 changes nothing outside `DOVO_FILES_HOME` (S4-W's
 flag-off tests, §1) and the HOM-15 preservation suite is green (§1).
 
 ### 4. Persistence (QA-106 scope for S4)
@@ -330,8 +330,8 @@ VoiceOver on the S4 screens: deferred: no device available.
 
 ### 6. Network guard (QA-103 scope for S4)
 
-- S4 adds **no host**. Static scan of `danaview_pdf/lib`, `danaview_pdf/darwin/Classes`,
-  `danaview_documents/lib/src/{pdf,signatures}`, `lib/wiring/{pdf_tools,documents}_wiring.dart` for
+- S4 adds **no host**. Static scan of `dovo_pdf/lib`, `dovo_pdf/darwin/Classes`,
+  `dovo_documents/lib/src/{pdf,signatures}`, `lib/wiring/{pdf_tools,documents}_wiring.dart` for
   `HttpClient`, `package:http`, sockets, `URLSession`, `NSURLConnection`, `Uri.http(s)` and URLs: only
   the pigeon "See also" comments.
 - Rule 30 scan of the same paths for `print`, `debugPrint`, `NSLog`, `os_log`, `Logger`: none.
@@ -381,7 +381,7 @@ menu, the bar keeps 1 action at 280 pt, 3 at 375 pt and 4 at 402 pt (iPhone 17 P
 Contents, Organise pages; Annotate and Sign in View options), 5 at 440 pt, all 6 from 476 pt.
 
 **FIX-S4Q-2: documents take part in the Home selection.** `LibraryEntryActions.mediaOf` (the app passes
-`mediaItemOfEntry`, `files_home_wiring.dart`) puts the Documents tab's Danaview rows and the All page's
+`mediaItemOfEntry`, `files_home_wiring.dart`) puts the Documents tab's Dovo rows and the All page's
 cards into HOM-12's selection: `LibraryEntrySelectionRegion` (in `entry_widgets.dart`) wraps the tab's
 scroll view in `SelectionDragRegion`; each row / card is tagged with its index (`MetaData`), so the
 region finds the row under the finger by a hit test (lists and the 2-up / adaptive grids alike); a long
@@ -400,14 +400,14 @@ still save.
 
 | File | Change |
 |---|---|
-| `packages/danaview_documents/lib/src/pdf/viewer/pdf_viewer.dart` (`EXTENDED: S4-FIX`) | FIX-S4Q-1 (above) |
-| `packages/danaview_documents/lib/src/pdf/compress/pdf_compress_controller.dart` (`EXTENDED: S4-FIX`) | FIX-S4Q-4 |
-| `packages/danaview_features/lib/src/library/filters/entry_widgets.dart` (`EXTENDED: S4-FIX`) | `mediaOf`, `LibraryEntrySelectionRegion`, `libraryEntrySlot`; rows and cards toggle, mark and announce the selection |
-| `packages/danaview_features/lib/src/library/tabs/{documents_tab,all_tab}.dart` (`EXTENDED: S4-FIX`) | the region around the scroll view, slots on the rows / cards, `mediaOf` passed on |
-| `packages/danaview_features/lib/src/library/selection/selection_gestures.dart` (`EXTENDED: S4-FIX`) | `excludeFromSemantics: true` on the region's detector (one line) |
+| `packages/dovo_documents/lib/src/pdf/viewer/pdf_viewer.dart` (`EXTENDED: S4-FIX`) | FIX-S4Q-1 (above) |
+| `packages/dovo_documents/lib/src/pdf/compress/pdf_compress_controller.dart` (`EXTENDED: S4-FIX`) | FIX-S4Q-4 |
+| `packages/dovo_features/lib/src/library/filters/entry_widgets.dart` (`EXTENDED: S4-FIX`) | `mediaOf`, `LibraryEntrySelectionRegion`, `libraryEntrySlot`; rows and cards toggle, mark and announce the selection |
+| `packages/dovo_features/lib/src/library/tabs/{documents_tab,all_tab}.dart` (`EXTENDED: S4-FIX`) | the region around the scroll view, slots on the rows / cards, `mediaOf` passed on |
+| `packages/dovo_features/lib/src/library/selection/selection_gestures.dart` (`EXTENDED: S4-FIX`) | `excludeFromSemantics: true` on the region's detector (one line) |
 | `lib/wiring/files_home_wiring.dart` (`EXTENDED: S4-FIX`) | `_rowActions` passes `mediaOf` (one line) |
-| `packages/danaview_documents/test/pdf/viewer/pdf_viewer_top_bar_test.dart`, `test/pdf/compress/pdf_compress_threshold_test.dart`, `test/v12/s4_fix/s4_fix_selection_test.dart` (new, `OWNER: S4-FIX`) | the fixes' tests (below) |
-| `packages/danaview_documents/test/pdf/{viewer/pdf_viewer_test,annotate/pdf_annotate_viewer_test,sign/pdf_sign_viewer_test}.dart`, `test/v12/s3_qa/s3_matrix_test.dart`, `test/v12/s4_qa/s4_matrix_test.dart`, `integration_test/v12/s4/s4_pdf_tools_test.dart` (`EXTENDED: S4-FIX`) | reach a moved action through View options; the S4 matrix checks the top bar strictly (`S4Q_STRICT_TOP_BAR` is gone) and scrolls a long menu to its item; the E2E as above |
+| `packages/dovo_documents/test/pdf/viewer/pdf_viewer_top_bar_test.dart`, `test/pdf/compress/pdf_compress_threshold_test.dart`, `test/v12/s4_fix/s4_fix_selection_test.dart` (new, `OWNER: S4-FIX`) | the fixes' tests (below) |
+| `packages/dovo_documents/test/pdf/{viewer/pdf_viewer_test,annotate/pdf_annotate_viewer_test,sign/pdf_sign_viewer_test}.dart`, `test/v12/s3_qa/s3_matrix_test.dart`, `test/v12/s4_qa/s4_matrix_test.dart`, `integration_test/v12/s4/s4_pdf_tools_test.dart` (`EXTENDED: S4-FIX`) | reach a moved action through View options; the S4 matrix checks the top bar strictly (`S4Q_STRICT_TOP_BAR` is gone) and scrolls a long menu to its item; the E2E as above |
 
 **Tests (S4-FIX)**
 
@@ -430,12 +430,12 @@ still save.
   nothing saved and no temporary file; 50 % saves "Notes (compressed).pdf".
 
 
-Also run green (plain, `-j 1`): `danaview_documents` `test/pdf` (**246**, incl. the viewer, annotate, sign,
+Also run green (plain, `-j 1`): `dovo_documents` `test/pdf` (**246**, incl. the viewer, annotate, sign,
 merge and compress tests), `test/v12/s4_qa/s4_matrix_test.dart` (**11**, strict top bar, no "known
 defect" line) and `test/v12/s3_qa/s3_matrix_test.dart` (**11**), `test/v12/filters` + `test/v12/selection`
 (**57**), `test/v12/wiring/{s3_wiring,s4_wiring,s4_pdf_tools_wiring,s4_compress_wiring,s4_annotate_wiring,s4_sign_wiring}_test.dart`
 (**51**), `test/architecture/dependency_rules_test.dart`, `scripts/ci/v12/home_preservation.sh -j 1`
-(**403**); `flutter analyze --fatal-infos` clean for `danaview_documents`, `danaview_features`,
+(**403**); `flutter analyze --fatal-infos` clean for `dovo_documents`, `dovo_features`,
 `lib/wiring`, the touched test directories and `integration_test/v12/s4`. Not run (lean QA; device only):
 the S4 E2E on the iPhone 17 Pro with the updated step 5 and tool access (`run_s4_e2e_ios.sh`), for S4-R's
 pass. Deferred: no device available.
@@ -478,7 +478,7 @@ does not block the iOS gate. Next: S4-R.
 | S4 E2E, flag on (`run_s4_e2e_ios.sh`) | iPhone 17 Pro | **1 test, pass** (4 min 6 s in all, Xcode build 23 s); restore: binary and data match the copies. A first run failed at step 6 only because the E2E's `viewerMenu` did not scroll the menu (S4-Q2-1); fixed in the test, re-run green |
 | Top bar, report with a table of contents, 402 pt (device) | iPhone 17 Pro | **pass**: bar Back, Search, Pages, Contents, Organise pages, View options, File actions; View options adds Annotate, Sign…; no overflow, all on screen |
 | Top bar, same, 375 pt (emulated on the device) | iPhone 17 Pro | **pass**: bar Back, Search, Pages, Contents, View options, File actions; View options adds Organise pages, Annotate, Sign…; no overflow |
-| Top bar 280–1280 pt × 0.85–1.35 (incl. 375, 390, 402) with a table of contents | `danaview_documents` `test/pdf/viewer/pdf_viewer_top_bar_test.dart` | **74 pass** |
+| Top bar 280–1280 pt × 0.85–1.35 (incl. 375, 390, 402) with a table of contents | `dovo_documents` `test/pdf/viewer/pdf_viewer_top_bar_test.dart` | **74 pass** |
 | Documents tab: long press on the form's row → selection; two photos added in Photos; Merge into PDF | iPhone 17 Pro (E2E step 5) | **pass**: the selection starts from the PDF row (no Add files fallback), 4 pages, text kept, 1 393 ms |
 | All page: long press on the report's card → selection (nothing opens); tap the form's card; Merge into PDF | iPhone 17 Pro (E2E step 5) | **pass**: 8 pages in pick order (report, then form), all tokens, 737 ms |
 | Selection in Documents / All, Merge into PDF (composition test) | `test/v12/s4_fix/s4_fix_selection_test.dart` | **7 pass** (plain and with the flag) |
@@ -517,7 +517,7 @@ the version files were not touched (`pubspec.yaml` `1.0.0+1`, `app_info.dart` `1
 downloaded. This report is the only file S4-R2 changed.
 
 **Tree.** The release archive was built on `abe9760c` plus the uncommitted S5 editor work of the
-builders working in the same checkout (18 files of `danaview_editor/lib`, `danaview_editor_fonts/FONTS.md`;
+builders working in the same checkout (18 files of `dovo_editor/lib`, `dovo_editor_fonts/FONTS.md`;
 the backup job committed them as `f8c5e4af` at 23:24, and `karaoke_section.dart` changed while the
 archive built). The smoke build is `f8c5e4af` (library code clean, only S5 tests uncommitted). See
 N-S4R-1: the S5 code is in the candidate by design.
@@ -526,13 +526,13 @@ N-S4R-1: the S5 code is in the candidate by design.
 
 ```text
 LANG=en_US.UTF-8 flutter build ipa --release --no-codesign --build-name=1.0.0 --build-number=1 \
-  --dart-define=DANAVIEW_EDITOR=true --dart-define=DANAVIEW_AUTO_CAPTIONS=true \
-  --dart-define=DANAVIEW_FILES_HOME=true --dart-define=DANAVIEW_PHOTO_EDITOR=false \
-  --dart-define=DANAVIEW_BEAUTY=false --dart-define=DANAVIEW_AI_STUDIO=false
+  --dart-define=DOVO_EDITOR=true --dart-define=DOVO_AUTO_CAPTIONS=true \
+  --dart-define=DOVO_FILES_HOME=true --dart-define=DOVO_PHOTO_EDITOR=false \
+  --dart-define=DOVO_BEAUTY=false --dart-define=DOVO_AI_STUDIO=false
 ```
 
-The S3-R flag set (S4 adds no flag). `DANAVIEW_AI_STUDIO=false` is the S5/S6 flag that must stay off;
-rich subtitles, fonts and presets ship unflagged under `DANAVIEW_EDITOR` (ARCH v1.2 V2-04, V2-221).
+The S3-R flag set (S4 adds no flag). `DOVO_AI_STUDIO=false` is the S5/S6 flag that must stay off;
+rich subtitles, fonts and presets ship unflagged under `DOVO_EDITOR` (ARCH v1.2 V2-04, V2-221).
 `WhisperCore.xcframework --status` reports **stale** only because its stamp records Xcode 26.6 and the
 machine now has Xcode 27.2 (with the stamp's Xcode the status is up-to-date: same whisper commit,
 vendored tree and script); used as is, nothing rebuilt or downloaded (N-S4R-2).
@@ -540,14 +540,14 @@ vendored tree and script); used as is, nothing rebuilt or downloaded (N-S4R-2).
 | Check | Result |
 |---|---|
 | Build | **pass**, Xcode archive 202.6 s (225 s in all): `build/ios/archive/Runner.xcarchive` (257.1 MB with dSYMs; S3 264.0 MB); `--no-codesign` skips the IPA export. Flutter's only warning: the default launch image (owner asset, as S1–S3) |
-| Info.plist (archived `Runner.app`) | `1.0.0` / `1`, `MinimumOSVersion 15.0`, `com.vecvel.danaview`; `NSPhotoLibraryUsageDescription`, `NSPhotoLibraryAddUsageDescription` the S2 texts; `LSSupportsOpeningDocumentsInPlace true`, `UIFileSharingEnabled true` |
+| Info.plist (archived `Runner.app`) | `1.0.0` / `1`, `MinimumOSVersion 15.0`, `com.vecvel.dovo`; `NSPhotoLibraryUsageDescription`, `NSPhotoLibraryAddUsageDescription` the S2 texts; `LSSupportsOpeningDocumentsInPlace true`, `UIFileSharingEnabled true` |
 | Document types (flag on) | all five as S3: Video Media **Owner**; Image, PDF Document, Office Document, Text Document **Alternate** |
-| Share Extension | `PlugIns/DanaviewShare.appex` (172 KB): `com.vecvel.danaview.share`, `1.0.0` / `1`, min 15.0, `com.apple.share-services` |
-| **`danaview_pdf_privacy` bundle (D-S4W-2)** | **present**: `Frameworks/danaview_pdf.framework/danaview_pdf_privacy.bundle/PrivacyInfo.xcprivacy` — FileTimestamp `C617.1`, DiskSpace `E174.1`, no tracking, no collected data. The binary's required-reason symbols (`volumeAvailableCapacity`, `NSURLVolumeAvailableCapacityKey`) are covered |
-| Privacy manifests | app and `DanaviewShare.appex` (FileTimestamp `C617.1`, DiskSpace `E174.1`), `danaview_pdf`, `danaview_library_native`, `danaview_editor_engine`, `danaview_whisper`, Flutter, file_selector, shared_preferences, wakelock_plus, package_info_plus. `objective_c.framework` ships none and imports no required-reason API (`nm -um`) |
+| Share Extension | `PlugIns/DovoShare.appex` (172 KB): `com.vecvel.dovo.share`, `1.0.0` / `1`, min 15.0, `com.apple.share-services` |
+| **`dovo_pdf_privacy` bundle (D-S4W-2)** | **present**: `Frameworks/dovo_pdf.framework/dovo_pdf_privacy.bundle/PrivacyInfo.xcprivacy` — FileTimestamp `C617.1`, DiskSpace `E174.1`, no tracking, no collected data. The binary's required-reason symbols (`volumeAvailableCapacity`, `NSURLVolumeAvailableCapacityKey`) are covered |
+| Privacy manifests | app and `DovoShare.appex` (FileTimestamp `C617.1`, DiskSpace `E174.1`), `dovo_pdf`, `dovo_library_native`, `dovo_editor_engine`, `dovo_whisper`, Flutter, file_selector, shared_preferences, wakelock_plus, package_info_plus. `objective_c.framework` ships none and imports no required-reason API (`nm -um`) |
 | `check_ios_min_os.sh --min 15.0` on the archived `Runner.app` | **OK**: 30 binaries (S3 30), 1608 strongly bound symbols probed (S3 1524), weak allowlist BackgroundTasks. New in the weak-linked list: `_Translation_SwiftUI`, from Flutter 3.50's `Flutter.framework` (weak, allowed) |
 | `nm -um` `NEWLAPACK` on `Runner`, `Frameworks/*` and the appex | none |
-| App Group entitlement | not in the unsigned bundle (`--no-codesign`); unchanged sources since S3 (`group.com.vecvel.danaview` in both targets). Confirm on the owner's signed archive (checklist item 6) |
+| App Group entitlement | not in the unsigned bundle (`--no-codesign`); unchanged sources since S3 (`group.com.vecvel.dovo` in both targets). Confirm on the owner's signed archive (checklist item 6) |
 
 **Size** (unsigned, archive's `Runner.app`, same method as S2/S3):
 
@@ -555,7 +555,7 @@ vendored tree and script); used as is, nothing rebuilt or downloaded (N-S4R-2).
 |---|---|---|---|
 | `Runner.app` on disk | 66.1 MB (67 736 KB) | **71.4 MB (73 156 KB)** | +5.3 MB (+8.0 %) |
 | `Payload/Runner.app` zipped (`zip -9`) | 26.1 MB (26 066 864 B) | **28.3 MB (28 323 978 B)** | +2.26 MB (+8.7 %) |
-| Parts | App 23.3 MB, `danaview_pdf` 732 KB, appex 172 KB | App 28.7 MB (Dart 16.8 MB, assets 11.8 MB), `danaview_pdf` 1 200 KB, appex 172 KB | App +5.4 MB, of which **2.7 MB are S5's bundled Noto script fonts** (AIS-22, `danaview_editor_fonts/noto`, 13 families) and the rest S4 + S5 Dart; `danaview_pdf` +468 KB (the S4 native tools); other frameworks slightly smaller (Flutter 3.50) |
+| Parts | App 23.3 MB, `dovo_pdf` 732 KB, appex 172 KB | App 28.7 MB (Dart 16.8 MB, assets 11.8 MB), `dovo_pdf` 1 200 KB, appex 172 KB | App +5.4 MB, of which **2.7 MB are S5's bundled Noto script fonts** (AIS-22, `dovo_editor_fonts/noto`, 13 families) and the rest S4 + S5 Dart; `dovo_pdf` +468 KB (the S4 native tools); other frameworks slightly smaller (Flutter 3.50) |
 
 Without the S5 fonts the S4 growth would be about +2.6 MB on disk; the S4 tools themselves cost about
 0.5 MB native plus their Dart.
@@ -563,7 +563,7 @@ Without the S5 fonts the S4 growth would be about +2.6 MB on disk; the S4 tools 
 ### Install and smoke on the iOS Simulator (iPhone 17 Pro, iOS 26.5)
 
 Debug simulator build of the same defines (`flutter build ios --simulator --debug`, 127 s; release
-can't run on a simulator), installed **over** the owner's Danaview on the owner's booted iPhone 17 Pro
+can't run on a simulator), installed **over** the owner's Dovo on the owner's booted iPhone 17 Pro
 (`03808BF6`) with the `run_s4_e2e_ios.sh` procedure by hand: the installed `Runner.app`, its data
 container (522 MB) and its App Group container copied aside first; afterwards the copy reinstalled and
 the data, App Group and preferences put back (`rsync --delete`, `defaults import`). **Restore check:
@@ -576,12 +576,12 @@ folder only (wiped by the restore). Driven by hand, every system sheet real:
 | Step | Result |
 |---|---|
 | Launch | pass: the owner's Home (Home, Videos, Photos, Documents tabs; Library, Editor, More bar); no prompt, no error |
-| Import › From Files (system picker, On My iPhone › Danaview, multi-select 2 PDFs) | pass: both "Imported" in the sheet's list |
+| Import › From Files (system picker, On My iPhone › Dovo, multi-select 2 PDFs) | pass: both "Imported" in the sheet's list |
 | Documents tab | pass: `s4_report.pdf 2.1 MB · 22 Nov 2026 · 6 pages`, `s4_scan.pdf … · 4 pages` with page thumbnails (the S3-R note N-S3R-1, no page count, is closed) |
 | Open the report | pass: PDFKit viewer "Page 1 of 6"; top bar at 402 pt **Back, name, Search, Pages, Contents, Organise pages, View options, File actions**, no overflow (FIX-S4Q-1 holds in the release defines); View options lists Annotate, Sign…, Merge with…, Copy selected text, Fit width, Layout, and after a scroll Compress…, Open in another app (S4-Q2-1, low) |
 | Compress… › Medium | pass: estimate "about 142 KB"; "Saved as "s4_report (compressed).pdf"", 2.23 MB → 155 KB, 93 % smaller (the E2E's 154 604 B); the new row appears first in Documents, 6 pages, original unchanged (see N-S4R-3 for the units) |
 | Organise pages (top bar) | pass: "s4_report.pdf · 6 pages", 2-up page grid, bottom bar Select all, Rotate, Delete, Extract, Split; Save disabled until a change; Back leaves without a file |
-| Editor tab | pass: the hub (Video: New project and the owner's project; Photo: Rotate photo, Photos to PDF; Document: Merge PDFs, Organise pages); no AI Studio entry seen (`DANAVIEW_AI_STUDIO=false`) |
+| Editor tab | pass: the hub (Video: New project and the owner's project; Photo: Rotate photo, Photos to PDF; Document: Merge PDFs, Organise pages); no AI Studio entry seen (`DOVO_AI_STUDIO=false`) |
 | Rule 30 | pass: of the session's 1 177 `Runner` log lines, the 6 naming a test file are iOS's own (DocumentManager, file coordination); none from Flutter or the app. The Flutter lines are only engine frame-time notices |
 
 Not repeated (lean QA; S4-Q2 ran them on this device two hours earlier): Annotate, Sign, Merge, password
@@ -601,15 +601,15 @@ Annotate and Sign wait for HOM-29A / HOM-30A (D-S4W-4).
 |---|---|---|---|
 | 1 | Gate: S4-Q Mac half green; Android half | S4-FIX / S4-Q2; Windows | **Mac green** (S4-Q2, §10); Android half pending Windows (§7), does not block iOS |
 | 2 | Version `1.0.0+1` (never bumped) | S4-R | **done** (in the tree) |
-| 3 | iOS release build with the S1–S4 flag set (AI Studio off), Info.plist, document types, appex, `danaview_pdf_privacy` inside `Runner.app`, min-OS, `NEWLAPACK`, privacy manifests, size | S4-R | **done** (above) |
+| 3 | iOS release build with the S1–S4 flag set (AI Studio off), Info.plist, document types, appex, `dovo_pdf_privacy` inside `Runner.app`, min-OS, `NEWLAPACK`, privacy manifests, size | S4-R | **done** (above) |
 | 4 | Simulator install and smoke, owner app data kept | S4-R | **done** (debug build, iPhone 17 Pro, restore verified) |
 | 5 | Which tree to sign: this candidate carries unfinished S5 editor work (N-S4R-1). Sign either the S5-gated tree once S5-Q is green, or rebuild this command on the commit the lead names as the S4 gate | **owner** / lead | open |
-| 6 | Signing: two App IDs with the App Group `group.com.vecvel.danaview` (`ios/fastlane/SHARE_EXTENSION.md`), S1 §Signing commands with `DANAVIEW_FILES_HOME=true`; check both signed entitlements; fastlane still blocked by FIX-S1R-1 (no dart-defines in the lanes) | **owner** | open |
+| 6 | Signing: two App IDs with the App Group `group.com.vecvel.dovo` (`ios/fastlane/SHARE_EXTENSION.md`), S1 §Signing commands with `DOVO_FILES_HOME=true`; check both signed entitlements; fastlane still blocked by FIX-S1R-1 (no dart-defines in the lanes) | **owner** | open |
 | 7 | Rebuild `WhisperCore.xcframework` under Xcode 27.2 before the signed build (`build_ios_xcframework.sh --if-missing`; N-S4R-2) | **owner** / ENG | open, low |
 | 8 | Device smoke incl. the PDF tools on iOS 15–17 and the Share Extension under its memory limit | owner / lab | deferred: no device available |
-| 9 | Upload (internal until the owner's go); privacy report from the signed archive (app, extension and the new `danaview_pdf` manifest: FileTimestamp, DiskSpace; no data collected) | **owner** | open |
+| 9 | Upload (internal until the owner's go); privacy report from the signed archive (app, extension and the new `dovo_pdf` manifest: FileTimestamp, DiskSpace; no data collected) | **owner** | open |
 | 10 | `legalEffectiveDate` (still `11 October 2026`); the owner's review of the S4 privacy and terms wording (§Wiring); the hosted privacy page regenerated from a flag-on build | **owner** | open |
-| 11 | Store answers: App Privacy unchanged ("Data Not Collected"); add the App Review note for the PDF tools (§Wiring "Store-answer deltas"); confirm export compliance (encrypted PDF results use PDFKit's standard PDF security with the user's own password, no cryptography of Danaview's own) | **owner** | open |
+| 11 | Store answers: App Privacy unchanged ("Data Not Collected"); add the App Review note for the PDF tools (§Wiring "Store-answer deltas"); confirm export compliance (encrypted PDF results use PDFKit's standard PDF security with the user's own password, no cryptography of Dovo's own) | **owner** | open |
 | 12 | Android release build and emulator smoke | Windows lane | pending |
 | 13 | `macos/Podfile.lock` checksums (D-S4W-6) at the next macOS `pod install` | macOS build owner | open, low |
 
@@ -618,8 +618,8 @@ Annotate and Sign wait for HOM-29A / HOM-30A (D-S4W-4).
 - **N-S4R-1** (owner decision, not a defect): by ARCH v1.2 V2-04 / V2-221 rich subtitles, fonts and
   presets are not flagged, so this candidate's editor contains the S5 work in progress (rich cue
   editing, karaoke, timing tools, emoji flows, the 13 bundled Noto families, 2.7 MB) even with every S5
-  flag off. Nothing of it was smoked here. The S4 PDF tools themselves are unaffected (`danaview_pdf`,
-  `danaview_documents`, the S4 wiring did not change since S4-Q2). Checklist item 5.
+  flag off. Nothing of it was smoked here. The S4 PDF tools themselves are unaffected (`dovo_pdf`,
+  `dovo_documents`, the S4 wiring did not change since S4-Q2). Checklist item 5.
 - **N-S4R-2** (low, ENG): `WhisperCore.stamp` records Xcode 26.6; the machine is on Xcode 27.2, so
   `--status` says stale although the sources and script are unchanged. The candidate links the 26.6
   build (min-OS check OK). Rebuild before signing so the stamp and the toolchain match.
@@ -631,7 +631,7 @@ Annotate and Sign wait for HOM-29A / HOM-30A (D-S4W-4).
 
 **S4-R2 Mac verdict: green as a build and packaging candidate.** The iOS candidate (`1.0.0+1`, S1–S4
 flags, AI Studio off) builds in release with all five document types, the embedded Share Extension and
-the new `danaview_pdf_privacy` bundle, passes the 15.0 min-OS and `NEWLAPACK` checks, grows 5.3 MB on
+the new `dovo_pdf_privacy` bundle, passes the 15.0 min-OS and `NEWLAPACK` checks, grows 5.3 MB on
 disk / 2.26 MB zipped over S3 (2.7 MB of it S5's Noto fonts), and smokes green on the owner's iPhone 17
 Pro simulator (import, Documents with page counts, viewer top bar, Compress, Organise pages, Editor hub,
 rule 30) with the owner's app and data restored exactly. Not signed or uploaded. Open for the owner:

@@ -7,9 +7,9 @@
 
 // ignore_for_file: depend_on_referenced_packages
 
-import 'package:danaview_features/src/library/home/home_callbacks.dart';
-import 'package:danaview_features/src/library/selection/selection_bar.dart';
-import 'package:danaview_library/danaview_library.dart';
+import 'package:dovo_features/src/library/home/home_callbacks.dart';
+import 'package:dovo_features/src/library/selection/selection_bar.dart';
+import 'package:dovo_library/dovo_library.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 

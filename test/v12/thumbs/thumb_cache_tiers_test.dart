@@ -9,11 +9,11 @@
 
 import 'dart:io';
 
-import 'package:danaview_features/src/library/thumbs/thumb_disk_cache.dart';
-import 'package:danaview_features/src/library/thumbs/thumb_key.dart';
-import 'package:danaview_features/src/library/thumbs/thumb_memory_cache.dart';
-import 'package:danaview_features/src/library/thumbs/thumbnail_service.dart';
-import 'package:danaview_library_native/danaview_library_native.dart';
+import 'package:dovo_features/src/library/thumbs/thumb_disk_cache.dart';
+import 'package:dovo_features/src/library/thumbs/thumb_key.dart';
+import 'package:dovo_features/src/library/thumbs/thumb_memory_cache.dart';
+import 'package:dovo_features/src/library/thumbs/thumbnail_service.dart';
+import 'package:dovo_library_native/dovo_library_native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -123,9 +123,9 @@ void main() {
     setUp(() => tmp = Directory.systemTemp.createTempSync('hom04_disk_'));
     tearDown(() => tmp.deleteSync(recursive: true));
 
-    test('root is <cache>/danaview/library/thumbs and the backup flag is applied to it', () async {
+    test('root is <cache>/dovo/library/thumbs and the backup flag is applied to it', () async {
       final root = thumbsRootIn(tmp.path);
-      expect(root, [tmp.path, 'danaview', 'library', 'thumbs'].join(Platform.pathSeparator));
+      expect(root, [tmp.path, 'dovo', 'library', 'thumbs'].join(Platform.pathSeparator));
       expect(thumbsRootIn('${tmp.path}${Platform.pathSeparator}'), root);
       final flagged = <String>[];
       await IoThumbDiskCache(root).open(excludeFromBackup: (p) async => flagged.add(p));

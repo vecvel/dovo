@@ -19,11 +19,11 @@
 
 set -euo pipefail
 
-APP_ID="com.vecvel.danaview"
+APP_ID="com.vecvel.dovo"
 ANDROID_ACTIVITY="$APP_ID/.MainActivity"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 SUITE="integration_test/editor"
-FIXTURES="$ROOT/packages/danaview_editor_engine/test_fixtures/media"
+FIXTURES="$ROOT/packages/dovo_editor_engine/test_fixtures/media"
 MODEL_FILES=("ggml-tiny-q5_1.bin" "ggml-silero-v6.2.0.bin")
 
 PLATFORM=""
@@ -164,8 +164,8 @@ android_export_job_ids() {
 # (emulator userdebug images) and run-as (as the app).
 # Returns 0 when at least one start was accepted.
 android_send_export_cancel() {
-  local svc="$APP_ID/com.vecvel.danaview.editor.engine.export.ExportService"
-  local act="com.vecvel.danaview.editor.engine.export.CANCEL" id out sent=1
+  local svc="$APP_ID/com.vecvel.dovo.editor.engine.export.ExportService"
+  local act="com.vecvel.dovo.editor.engine.export.CANCEL" id out sent=1
   for id in $(android_export_job_ids); do
     for prefix in "" "su 0" "run-as $APP_ID"; do
       out="$(adb -s "$DEVICE" shell "$prefix am startservice -n $svc -a $act --es jobId $id" 2>&1 | tr -d '\r')"
@@ -261,7 +261,7 @@ android_destroy_activity() { # <seq> <action>
 # EXTENDED: S3-Q (Android half). Sends a real ACTION_VIEW / ACTION_SEND to the app with `am start`,
 # as another app would (S3 E2E, integration_test/v12/s3; `am` has no Uri-list extra, so no
 # ACTION_SEND_MULTIPLE). Only the app's own
-# FileProvider URIs (<cacheDir>/danaview-out/, which the app can read without a grant) and a fixed
+# FileProvider URIs (<cacheDir>/dovo-out/, which the app can read without a grant) and a fixed
 # set of components are accepted, so a request file can't make the host start anything else.
 # Args: intent (VIEW|SEND), type, uris ("|"-separated; VIEW and SEND take one), subject, text, component.
 android_send_intent() { # <body>
@@ -274,7 +274,7 @@ android_send_intent() { # <body>
   [[ -z "$subject$text" || "$subject$text" =~ ^[A-Za-z0-9_.-]+$ ]] || { echo "bad text"; return 1; }
   IFS='|' read -r -a parts <<< "$uris"
   for u in ${parts[@]+"${parts[@]}"}; do
-    [[ "$u" =~ ^content://$APP_ID\.danaview\.library\.files/danaview_out/[A-Za-z0-9_./-]+$ && "$u" != *..* ]] || { echo "bad uri"; return 1; }
+    [[ "$u" =~ ^content://$APP_ID\.dovo\.library\.files/dovo_out/[A-Za-z0-9_./-]+$ && "$u" != *..* ]] || { echo "bad uri"; return 1; }
     list="${list:+$list,}$u"
   done
   args="am start -W -a android.intent.action.$intent -t '$type'"
@@ -433,7 +433,7 @@ collect() {
 # ---- running ------------------------------------------------------------------------------------
 
 defines() {
-  local d=(--dart-define=DANAVIEW_EDITOR=true --dart-define=DANAVIEW_AUTO_CAPTIONS=true --dart-define=DV_E2E_HOST=true)
+  local d=(--dart-define=DOVO_EDITOR=true --dart-define=DOVO_AUTO_CAPTIONS=true --dart-define=DV_E2E_HOST=true)
   if [[ "$PLATFORM" == ios ]]; then
     d+=(--dart-define=DV_E2E_FIXTURES="$FIXTURES")
     [[ -n "$MODELS_DIR" ]] && d+=(--dart-define=DV_E2E_MODELS="$MODELS_DIR")

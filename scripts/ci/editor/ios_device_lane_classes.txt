@@ -1,7 +1,7 @@
-# RunnerTests classes that run in the nightly device lane (.github/workflows/danaview-device.yml),
-# not in the required gate (.github/workflows/danaview-ci.yml). One xcodebuild test identifier per
+# RunnerTests classes that run in the nightly device lane (.github/workflows/dovo-device.yml),
+# not in the required gate (.github/workflows/dovo-ci.yml). One xcodebuild test identifier per
 # line (RunnerTests/<Class>); `#` starts a comment. scripts/ci/editor/ios.sh reads this file:
-# DANAVIEW_IOS_RUNNER_LANE=gate passes each line as -skip-testing, =device as -only-testing.
+# DOVO_IOS_RUNNER_LANE=gate passes each line as -skip-testing, =device as -only-testing.
 # Docs: docs/v1.2/CI_LANES.md. Move a class here only when it is a soak or perf-heavy class whose
 # result on a shared simulator depends on AVFoundation or the runner's load, not on the code.
 

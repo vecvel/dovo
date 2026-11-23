@@ -2,11 +2,11 @@
 
 # QA-07 · Auto captions on-device E2E and the AI device matrix
 
-This report covers BUILD_PLAN QA-07 (M6): the ai.md §16.4 scenarios run against the real app wiring, on the simulator here and on the device matrix later. The result decides whether `DANAVIEW_AUTO_CAPTIONS` can default to on in release builds (INT-05, D-31).
+This report covers BUILD_PLAN QA-07 (M6): the ai.md §16.4 scenarios run against the real app wiring, on the simulator here and on the device matrix later. The result decides whether `DOVO_AUTO_CAPTIONS` can default to on in release builds (INT-05, D-31).
 
 **Verdict (2026-10-16, re-run after FIX-QA07): iOS Simulator green; the flag is not yet cleared for release.** FIX-QA07 fixed D1 to D4. On the iOS Simulator, all 9 default-phase steps pass. job-kill → job-resume passes, and the resume starts from the checkpoint. QA-00 s08 passes.
 
-`DANAVIEW_AUTO_CAPTIONS` may default to on only after the rest of the §6 conditions are met:
+`DOVO_AUTO_CAPTIONS` may default to on only after the rest of the §6 conditions are met:
 
 - the Android Emulator run (Windows lane);
 - one iOS device row and one Android device row green, including Balanced within budget and one real download with resume.
@@ -17,7 +17,7 @@ Until then it stays off by default (D-31). Every device and Android item below i
 
 | Path | What it is |
 |---|---|
-| `integration_test/editor_ai/ai_captions_test.dart` | The QA-07 suite. It uses QA-00's harness (`integration_test/editor/support`): the real `MobileEditorEngine`, the real `TranscriptionServiceImpl` over danaview_whisper, and the real model store. Models are staged with `installFromFile`, so nothing is downloaded unless a download phase is asked for. |
+| `integration_test/editor_ai/ai_captions_test.dart` | The QA-07 suite. It uses QA-00's harness (`integration_test/editor/support`): the real `MobileEditorEngine`, the real `TranscriptionServiceImpl` over dovo_whisper, and the real model store. Models are staged with `installFromFile`, so nothing is downloaded unless a download phase is asked for. |
 | `integration_test/editor/tool/e2e_host.sh` (QA-00) | Host driver: staging, `--dart-define`s, the file handshake (background, kill, screenshots) and evidence. |
 | `integration_test/editor_ai/ai_benchmark_test.dart` (QA-06) | The device benchmark that fills ai-eval.md §5. It is run on the same devices as §5 below. |
 
@@ -53,7 +53,7 @@ The suite uses one project per process. The original reason was D3, and the layo
 The 60 s English clip, its reference text and the long clip (the same text six times, 362.6 s) are generated on the Mac. They are not committed, and the text is our own:
 
 ```sh
-mkdir -p ~/danaview-qa07 && cd ~/danaview-qa07
+mkdir -p ~/dovo-qa07 && cd ~/dovo-qa07
 cat > qa07-60s-en.txt <<'EOF'
 Good morning, and thank you for joining this short walk through our new video editor. Before we start, make sure the phone has enough free space and that the battery is charged. Today we will open a project, trim the first clip, and add a title at the start. Next we will place some music under the whole video and lower its volume so that the voice stays clear. After that we will create captions automatically. The app listens to the speech on the phone itself, so nothing leaves the device. When the captions are ready, you can read them on the timeline, fix a word by tapping it, or change the layout to one line at a time. If you change your mind, a single undo removes every caption that was added. Finally we will export the video at high quality, with the captions burned into the picture, and save a copy to the photo library. That is all for today. Thank you for watching, and see you next time.
 EOF
@@ -62,10 +62,10 @@ say -v Samantha -r 100 -o a.aiff -f qa07-60s-en.txt && afconvert -f m4af -d aac 
 say -v Samantha -r 100 -o b.aiff -f qa07-long-en.txt && afconvert -f m4af -d aac -c 1 b.aiff qa07-long-en.m4a && rm b.aiff   # 362.65 s
 ```
 
-The models are the approved, SHA-256-verified files in `/Users/besaoct/danaview-models` (tiny q5_1 + silero VAD). They are never downloaded again by this suite and never copied into the repo. For a Balanced run, add `ggml-base-q5_1.bin` to that folder.
+The models are the approved, SHA-256-verified files in `/Users/besaoct/dovo-models` (tiny q5_1 + silero VAD). They are never downloaded again by this suite and never copied into the repo. For a Balanced run, add `ggml-base-q5_1.bin` to that folder.
 
 ```sh
-D=<udid>; M=/Users/besaoct/danaview-models; C=~/danaview-qa07/qa07-60s-en.m4a; LC=~/danaview-qa07/qa07-long-en.m4a
+D=<udid>; M=/Users/besaoct/dovo-models; C=~/dovo-qa07/qa07-60s-en.m4a; LC=~/dovo-qa07/qa07-long-en.m4a
 H=integration_test/editor/tool/e2e_host.sh
 # iOS Simulator (this Mac): default phase (q01–q09)
 DV_E2E_PHASE_TIMEOUT=3600 $H -p ios -d $D -m $M -D DV_QA07_CLIP=$C -D DV_QA07_TIER=balanced run integration_test/editor_ai/ai_captions_test.dart
@@ -79,7 +79,7 @@ $H -p ios -d $D -D DV_QA07_NETWORK=true -D DV_QA07_PHASE=download        run int
 $H -p ios -d $D -D DV_QA07_NETWORK=true -D DV_QA07_PHASE=download-resume run integration_test/editor_ai/ai_captions_test.dart
 # Android (Windows lane): stage models and the clip, then the same commands with -p android -d emulator-5554
 $H -p android -d emulator-5554 stage && $H -p android -d emulator-5554 stage-models <models dir>
-adb shell mkdir -p /sdcard/Android/data/com.vecvel.danaview/files/e2e_qa07 && adb push qa07-60s-en.m4a qa07-60s-en.txt qa07-long-en.m4a /sdcard/Android/data/com.vecvel.danaview/files/e2e_qa07/
+adb shell mkdir -p /sdcard/Android/data/com.vecvel.dovo/files/e2e_qa07 && adb push qa07-60s-en.m4a qa07-60s-en.txt qa07-long-en.m4a /sdcard/Android/data/com.vecvel.dovo/files/e2e_qa07/
 $H -p android -d emulator-5554 run integration_test/editor_ai/ai_captions_test.dart
 ```
 
@@ -89,7 +89,7 @@ Evidence lands in `build/e2e/<platform>/<device>/`: `logs/ai_captions_test.log` 
 
 ## 3. Results: iOS Simulator, 2026-10-16 (QA-07-RERUN, after FIX-QA07)
 
-Setup: iPhone 16 simulator on iOS 26.5 (`6663101E-6BE7-47D4-B3B8-055700BF2E02`), Xcode 26.6, Flutter 3.44, debug build. Models were tiny q5_1 + silero v6.2.0, staged from `/Users/besaoct/danaview-models` with `e2e_host.sh stage-models`; nothing was downloaded. base q5_1 is not on this Mac, so q05–q07 ran with **Fast**, and the log says so.
+Setup: iPhone 16 simulator on iOS 26.5 (`6663101E-6BE7-47D4-B3B8-055700BF2E02`), Xcode 26.6, Flutter 3.44, debug build. Models were tiny q5_1 + silero v6.2.0, staged from `/Users/besaoct/dovo-models` with `e2e_host.sh stage-models`; nothing was downloaded. base q5_1 is not on this Mac, so q05–q07 ran with **Fast**, and the log says so.
 
 The default phase was run twice in this session, with all 9 steps passing in both runs (2 min 50 s after the build). The figures below come from the last run. The first attempt hung on a white screen before the first frame because `flutter test` never attached to the VM service. It was stopped and re-run, and this is a tooling flake, not a product defect.
 
@@ -122,9 +122,9 @@ All four were fixed by FIX-QA07 and re-verified on the iOS Simulator in QA-07-RE
 
 | # | Owner | Defect | Evidence |
 |---|---|---|---|
-| D1 | AI-13 (`TranscriptionServiceImpl` default `openRuntime`) / AI-07 (`WhisperRuntime.open`) / AI-06 (`WhisperDeviceChannel`) / INT-04 (`createAutoCaptions` wiring) | **The governor stops receiving device events once a job opens the whisper runtime.** `WhisperRuntime.open()` builds its own `WhisperDeviceChannel()` (runtime.dart:37), and `NativeWhisperRuntime` listens to its `events`. That calls `receiveBroadcastStream()` again on the same `EventChannel('danaview_whisper/device/events')`. The new listener replaces the Dart message handler of the governor's stream (main.dart's channel) and makes the plugin run `onCancel`/`onListen` again. From then on, lifecycle, thermal, low-power and memory events reach only the runtime. Consequences: the iOS background pause (ai.md §6.3) never happens, real thermal pauses never happen, and memory warnings never reach the service. **Fix:** share one channel, by passing `openRuntime: () => WhisperRuntime.open(channel: device)` in `createAutoCaptions`, and/or make `WhisperDeviceChannel.events` a process-wide broadcast. **Status: fixed (FIX-QA07, shared device events). q07 passes.** | q07 log: probe before any job "governor saw the background yes" (isolated run), versus "NO" after jobs (full run); job pauses `[]` while backgrounded. |
+| D1 | AI-13 (`TranscriptionServiceImpl` default `openRuntime`) / AI-07 (`WhisperRuntime.open`) / AI-06 (`WhisperDeviceChannel`) / INT-04 (`createAutoCaptions` wiring) | **The governor stops receiving device events once a job opens the whisper runtime.** `WhisperRuntime.open()` builds its own `WhisperDeviceChannel()` (runtime.dart:37), and `NativeWhisperRuntime` listens to its `events`. That calls `receiveBroadcastStream()` again on the same `EventChannel('dovo_whisper/device/events')`. The new listener replaces the Dart message handler of the governor's stream (main.dart's channel) and makes the plugin run `onCancel`/`onListen` again. From then on, lifecycle, thermal, low-power and memory events reach only the runtime. Consequences: the iOS background pause (ai.md §6.3) never happens, real thermal pauses never happen, and memory warnings never reach the service. **Fix:** share one channel, by passing `openRuntime: () => WhisperRuntime.open(channel: device)` in `createAutoCaptions`, and/or make `WhisperDeviceChannel.events` a process-wide broadcast. **Status: fixed (FIX-QA07, shared device events). q07 passes.** | q07 log: probe before any job "governor saw the background yes" (isolated run), versus "NO" after jobs (full run); job pauses `[]` while backgrounded. |
 | D2 | UX-38 (interrupted-job notice) / whoever owns the editor screen hosting it | **`InterruptedNotice` is never mounted.** It exists only in `interrupted_notice.dart` and its widget tests, so "Auto captions were interrupted. Resume?" (ai.md §8.6, §11.5) is never shown, although `resumableFor` returns the record after a kill. **Status: fixed (FIX-QA07, `InterruptedCaptionsBanner` in `editor_screen.dart`). job-resume passes.** | job-resume: `resumableFor` returns the record; `captions-interrupted` is not on screen within 30 s. |
-| D3 | QA-00 (E2E harness) / INT-02 (app router) | In one `flutter test` process, a project created through Projects › New project in a **second** `testWidgets` never opens. The sheet closes and no project appears. QA-07 works around it with one project per process, and QA-00's files each create in one test. Suspected cause: the second `DanaviewApp` reuses `appNavigatorKey` and the router state of the first. **Status: fixed in the harness (FIX-QA07, `E2eApp.launch` settles the previous wiring; `test/fix_qa07_second_project_test.dart`). QA-07 keeps one project per process, so this was not re-exercised here.** | Diagnostic screens before the restructure (logs of runs 3–4): sheet with picks → Projects "1 project", 120 s timeout. |
+| D3 | QA-00 (E2E harness) / INT-02 (app router) | In one `flutter test` process, a project created through Projects › New project in a **second** `testWidgets` never opens. The sheet closes and no project appears. QA-07 works around it with one project per process, and QA-00's files each create in one test. Suspected cause: the second `DovoApp` reuses `appNavigatorKey` and the router state of the first. **Status: fixed in the harness (FIX-QA07, `E2eApp.launch` settles the previous wiring; `test/fix_qa07_second_project_test.dart`). QA-07 keeps one project per process, so this was not re-exercised here.** | Diagnostic screens before the restructure (logs of runs 3–4): sheet with picks → Projects "1 project", 120 s timeout. |
 | D4 | QA-00 (`s08_auto_captions_test.dart`) | s08 waits for `subtitleIo.exportTrack.<id>`, but the subtitle export panel shows the track list only when the project has more than one subtitle track. s08 therefore times out on its SRT step. It also taps a language candidate without `captions-continue`. **Status: fixed (FIX-QA07). s08 passes.** | QA-07 q03 hit the same wait. |
 | D5 (minor) | AI-13 (`resumableFor` / `doneFraction`) and UX-38 (notice copy) | **The interrupted notice says "The work done so far is kept" with no percent, although 46 % of the clip was checkpointed.** `doneFraction` counts whole finished units only, so a single long unit with checkpointed chunks reads 0 %. Resume itself is correct (it continues at 167.2 s). Suggestion: include the checkpointed range of the unit in progress in `doneFraction`. | job-resume: "service record after the kill: 0% done" (killed at 221.6 s, checkpoint 0–167.2 s); screenshot `qa07_job_resume_notice`. |
 
@@ -162,7 +162,7 @@ For every device: `ai_captions_test.dart` default phase with `DV_QA07_TIER=balan
 
 ## 6. Release flag
 
-`DANAVIEW_AUTO_CAPTIONS` **must stay off by default** (D-31) until all of the following hold:
+`DOVO_AUTO_CAPTIONS` **must stay off by default** (D-31) until all of the following hold:
 
 1. D1 and D2 are fixed. **Done** (FIX-QA07, re-verified 2026-10-16).
 2. This suite's default phase is green on the iOS Simulator and the Android Emulator. **iOS Simulator done**; the Android Emulator is pending (Windows lane).

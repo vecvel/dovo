@@ -52,7 +52,7 @@ void main() {
       // The SDK placeholder and SDK tracing headers never leave the device.
       expect(jsonEncode(hit.headers), isNot(contains(kPlaceholderKey)));
       expect(hit.headers.keys, isNot(contains('x-request-id')));
-      expect(hit.headers['user-agent'], 'Danaview/1.2.0-spike');
+      expect(hit.headers['user-agent'], 'Dovo/1.2.0-spike');
     });
   }
 

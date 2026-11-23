@@ -1,6 +1,6 @@
 # VED-33A spike: R8 shrinks every runtime the way a release app build would. Only the entry point is kept;
 # the runtimes' own consumer rules (shipped in their AARs) keep what their JNI needs.
--keep class com.vecvel.danaview.spike.face.FaceBench { <init>(); *; }
+-keep class com.vecvel.dovo.spike.face.FaceBench { <init>(); *; }
 -dontwarn com.google.auto.value.**
 -dontwarn javax.annotation.**
 -dontwarn com.google.errorprone.annotations.**

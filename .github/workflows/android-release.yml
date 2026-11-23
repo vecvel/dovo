@@ -32,7 +32,7 @@ on:
         type: boolean
         default: false
       auto_captions:
-        description: 'Build with DANAVIEW_AUTO_CAPTIONS=true (only once its device check QA-07 has passed)'
+        description: 'Build with DOVO_AUTO_CAPTIONS=true (only once its device check QA-07 has passed)'
         required: false
         type: boolean
         default: false
@@ -44,14 +44,14 @@ env:
   FLUTTER_VERSION: '3.50.0'
   # Feature flags passed as --dart-define=<NAME>=<value> to every build below: only FINISHED
   # features are 'true'. Same list as android-internal.yml (keep the two in sync). Tag pushes build
-  # with DANAVIEW_AUTO_CAPTIONS=false; a manual run can turn it on with the auto_captions input.
-  DANAVIEW_EDITOR: 'true'
-  DANAVIEW_FILES_HOME: 'true'
-  DANAVIEW_AUTO_CAPTIONS: ${{ github.event_name == 'workflow_dispatch' && inputs.auto_captions && 'true' || 'false' }}
-  DANAVIEW_PHOTO_EDITOR: 'false'
-  DANAVIEW_BEAUTY: 'false'
-  DANAVIEW_AI_STUDIO: 'false'
-  DANAVIEW_FLAG_NAMES: 'DANAVIEW_EDITOR DANAVIEW_FILES_HOME DANAVIEW_AUTO_CAPTIONS DANAVIEW_PHOTO_EDITOR DANAVIEW_BEAUTY DANAVIEW_AI_STUDIO'
+  # with DOVO_AUTO_CAPTIONS=false; a manual run can turn it on with the auto_captions input.
+  DOVO_EDITOR: 'true'
+  DOVO_FILES_HOME: 'true'
+  DOVO_AUTO_CAPTIONS: ${{ github.event_name == 'workflow_dispatch' && inputs.auto_captions && 'true' || 'false' }}
+  DOVO_PHOTO_EDITOR: 'false'
+  DOVO_BEAUTY: 'false'
+  DOVO_AI_STUDIO: 'false'
+  DOVO_FLAG_NAMES: 'DOVO_EDITOR DOVO_FILES_HOME DOVO_AUTO_CAPTIONS DOVO_PHOTO_EDITOR DOVO_BEAUTY DOVO_AI_STUDIO'
 
 jobs:
   build:
@@ -126,7 +126,7 @@ jobs:
           echo "Target Tag: $TAG_NAME"
 
           DEFINES=""
-          for name in $DANAVIEW_FLAG_NAMES; do
+          for name in $DOVO_FLAG_NAMES; do
             DEFINES="$DEFINES --dart-define=$name=${!name}"
           done
           echo "defines=${DEFINES# }" >> "$GITHUB_OUTPUT"
@@ -157,7 +157,7 @@ jobs:
           flutter build apk --release --split-per-abi "${DART_DEFINES[@]}"
 
       # ARCH §23 item 4 / D-43(b): whisper libraries exactly arm64-v8a + x86_64, 16 KB LOAD alignment,
-      # only dv_* exported, <= 3 MB each. danaview_whisper is linked whatever the editor --dart-defines
+      # only dv_* exported, <= 3 MB each. dovo_whisper is linked whatever the editor --dart-defines
       # say, so this holds for flags-off builds too. llvm-readelf comes from the runner's Android NDK
       # (the script looks in ANDROID_NDK_HOME, then ANDROID_HOME/ndk). Archives the chosen build_type
       # didn't build are skipped.
@@ -180,23 +180,23 @@ jobs:
 
           # Copy and rename AAB if built
           if [ -f "build/app/outputs/bundle/release/app-release.aab" ]; then
-            cp "build/app/outputs/bundle/release/app-release.aab" "release-artifacts/danaview-${VER}-bundle.aab"
+            cp "build/app/outputs/bundle/release/app-release.aab" "release-artifacts/dovo-${VER}-bundle.aab"
           fi
 
           # Copy and rename Universal APK if built
           if [ -f "build/app/outputs/flutter-apk/app-release.apk" ]; then
-            cp "build/app/outputs/flutter-apk/app-release.apk" "release-artifacts/danaview-${VER}-universal.apk"
+            cp "build/app/outputs/flutter-apk/app-release.apk" "release-artifacts/dovo-${VER}-universal.apk"
           fi
 
           # Copy and rename Split-ABI APKs if built
           if [ -f "build/app/outputs/flutter-apk/app-arm64-v8a-release.apk" ]; then
-            cp "build/app/outputs/flutter-apk/app-arm64-v8a-release.apk" "release-artifacts/danaview-${VER}-arm64-v8a.apk"
+            cp "build/app/outputs/flutter-apk/app-arm64-v8a-release.apk" "release-artifacts/dovo-${VER}-arm64-v8a.apk"
           fi
           if [ -f "build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk" ]; then
-            cp "build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk" "release-artifacts/danaview-${VER}-armeabi-v7a.apk"
+            cp "build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk" "release-artifacts/dovo-${VER}-armeabi-v7a.apk"
           fi
           if [ -f "build/app/outputs/flutter-apk/app-x86_64-release.apk" ]; then
-            cp "build/app/outputs/flutter-apk/app-x86_64-release.apk" "release-artifacts/danaview-${VER}-x86_64.apk"
+            cp "build/app/outputs/flutter-apk/app-x86_64-release.apk" "release-artifacts/dovo-${VER}-x86_64.apk"
           fi
 
           # Compute SHA-256 Checksums
@@ -212,19 +212,19 @@ jobs:
           APP_VERSION: ${{ steps.version.outputs.version }}
         run: |
           {
-            echo "## Danaview Android Release (${APP_VERSION})"
+            echo "## Dovo Android Release (${APP_VERSION})"
             echo ""
             echo "Ultra-high performance HDR media player for Android with hardware-accelerated playback."
             echo ""
             echo "### 📦 Download Packages"
-            echo "* **Universal APK (\`danaview-${APP_VERSION}-universal.apk\`)**: Standalone installer compatible with all supported Android architectures."
-            echo "* **ARM64 APK (\`danaview-${APP_VERSION}-arm64-v8a.apk\`)**: Optimized for modern 64-bit ARM devices (most modern Android phones & tablets)."
-            echo "* **ARMv7 APK (\`danaview-${APP_VERSION}-armeabi-v7a.apk\`)**: Optimized for legacy 32-bit ARM devices."
-            echo "* **x86_64 APK (\`danaview-${APP_VERSION}-x86_64.apk\`)**: Optimized for Intel/AMD Chromebooks and Android emulators."
-            echo "* **App Bundle (\`danaview-${APP_VERSION}-bundle.aab\`)**: Official signed bundle for Google Play Store publishing."
+            echo "* **Universal APK (\`dovo-${APP_VERSION}-universal.apk\`)**: Standalone installer compatible with all supported Android architectures."
+            echo "* **ARM64 APK (\`dovo-${APP_VERSION}-arm64-v8a.apk\`)**: Optimized for modern 64-bit ARM devices (most modern Android phones & tablets)."
+            echo "* **ARMv7 APK (\`dovo-${APP_VERSION}-armeabi-v7a.apk\`)**: Optimized for legacy 32-bit ARM devices."
+            echo "* **x86_64 APK (\`dovo-${APP_VERSION}-x86_64.apk\`)**: Optimized for Intel/AMD Chromebooks and Android emulators."
+            echo "* **App Bundle (\`dovo-${APP_VERSION}-bundle.aab\`)**: Official signed bundle for Google Play Store publishing."
             echo ""
             echo "### 🔒 Integrity & Security"
-            echo "All binaries are signed with the official Danaview production release key. Checksums are listed in \`checksums-sha256.txt\`. Verify via:"
+            echo "All binaries are signed with the official Dovo production release key. Checksums are listed in \`checksums-sha256.txt\`. Verify via:"
             echo "\`\`\`bash"
             echo "sha256sum -c checksums-sha256.txt"
             echo "\`\`\`"
@@ -233,7 +233,7 @@ jobs:
       - name: Upload Artifacts to Actions Run
         uses: actions/upload-artifact@v7
         with:
-          name: danaview-android-${{ steps.version.outputs.version }}
+          name: dovo-android-${{ steps.version.outputs.version }}
           path: release-artifacts/*
 
       - name: Publish GitHub Release
@@ -241,7 +241,7 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.version.outputs.tag }}
-          name: "Danaview Android ${{ steps.version.outputs.version }}"
+          name: "Dovo Android ${{ steps.version.outputs.version }}"
           body_path: release-notes.md
           files: release-artifacts/*
           draft: ${{ github.event_name == 'workflow_dispatch' && inputs.draft || false }}

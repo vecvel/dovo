@@ -18,8 +18,8 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:danaview_editor_core/model.dart';
-import 'package:danaview_editor_engine_api/danaview_editor_engine_api.dart';
+import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
 
 import 'e2e_config.dart';
 

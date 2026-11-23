@@ -13,11 +13,11 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:danaview_editor/danaview_editor.dart' show contentFontFamilies, registerContentFontLicenses;
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/licenses.dart';
-import 'package:danaview_features/src/more/legal_texts.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_editor/dovo_editor.dart' show contentFontFamilies, registerContentFontLicenses;
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/licenses.dart';
+import 'package:dovo_features/src/more/legal_texts.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../full_width_test_utils.dart';
 import '../library_test_utils.dart';
@@ -52,7 +52,7 @@ Future<LibraryTestEnv> _pump(
   final env = await LibraryTestEnv.create();
   await tester.pumpWidget(libraryTestApp(
     env,
-    DanaviewLicensesScreen(onBack: onBack ?? () {}, licenseSource: source ?? _fakeSource),
+    DovoLicensesScreen(onBack: onBack ?? () {}, licenseSource: source ?? _fakeSource),
     textScale: s.textScale,
   ));
   await pumpFrames(tester);
@@ -98,7 +98,7 @@ void main() {
         'SQLite': 'Public domain', // D-7: bundled by sqlite3_flutter_libs
       };
       for (final MapEntry(key: name, value: licence) in required.entries) {
-        final notice = danaviewBundledNotices.singleWhere((n) => n.name == name);
+        final notice = dovoBundledNotices.singleWhere((n) => n.name == name);
         expect(notice.licence, licence, reason: name);
         await _show(tester, name);
         expect(find.text(name), findsOneWidget);
@@ -116,14 +116,14 @@ void main() {
         'Mbed TLS',
         'uchardet'
       ]) {
-        expect(danaviewBundledNotices.map((n) => n.name), contains(name));
+        expect(dovoBundledNotices.map((n) => n.name), contains(name));
       }
       expect(tester.takeException(), isNull);
       await _finish(tester, env);
     });
 
     test('the notices carry their copyright lines and terms', () {
-      String text(String name) => danaviewBundledNotices.singleWhere((n) => n.name == name).text;
+      String text(String name) => dovoBundledNotices.singleWhere((n) => n.name == name).text;
       expect(text('whisper.cpp and ggml'), contains('Copyright © 2023-2026 The ggml authors'));
       expect(text('OpenAI Whisper speech models'), contains('Copyright © 2022 OpenAI'));
       // V-A12: upstream snakers4/silero-vad LICENSE.
@@ -134,7 +134,7 @@ void main() {
       expect(text('FFmpeg'), contains('https://ffmpeg.org/download.html'));
       expect(text('mpv'), contains('GNU Lesser General Public License'));
       expect(text('AndroidX Media3'), contains('Apache License, Version 2.0'));
-      expect(danaviewBundledNotices.map((n) => n.name).toSet(), hasLength(danaviewBundledNotices.length));
+      expect(dovoBundledNotices.map((n) => n.name).toSet(), hasLength(dovoBundledNotices.length));
     });
 
     testWidgets('registry packages follow, sorted, with Figtree and the 10 content fonts', (tester) async {
@@ -179,8 +179,8 @@ void main() {
 
     testWidgets('the real registry carries the Figtree app font and every bundled content font (OFL-1.1)',
         (tester) async {
-      registerDanaviewLicenses();
-      registerDanaviewLicenses();
+      registerDovoLicenses();
+      registerDovoLicenses();
       registerContentFontLicenses();
       final entries = (await tester.runAsync(() => LicenseRegistry.licenses.toList()))!;
       final items = groupLicenseEntries(entries);
@@ -245,7 +245,7 @@ void main() {
       var opened = 0;
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewAboutScreen(onBack: () {}, onOpenPrivacy: () {}, onOpenTerms: () {}, onOpenLicenses: () => opened++),
+        DovoAboutScreen(onBack: () {}, onOpenPrivacy: () {}, onOpenTerms: () {}, onOpenLicenses: () => opened++),
       ));
       await pumpFrames(tester);
       await tester.scrollUntilVisible(find.text('Open-source licences'), 200);
@@ -254,7 +254,7 @@ void main() {
 
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewAboutScreen(onBack: () {}, onOpenPrivacy: () {}, onOpenTerms: () {}),
+        DovoAboutScreen(onBack: () {}, onOpenPrivacy: () {}, onOpenTerms: () {}),
       ));
       await pumpFrames(tester);
       expect(find.text('Open-source licences'), findsNothing);
@@ -300,7 +300,17 @@ void main() {
         final root = tester.binding.renderViews.first.owner!.semanticsOwner!.rootSemanticsNode!;
         void visit(SemanticsNode node) {
           final data = node.getSemanticsData();
-          if (data.hasAction(SemanticsAction.tap) && !node.isInvisible && !node.isMergedIntoParent) {
+          // An item cut off at the edge of a scrolling area reports only its visible part; it is
+          // checked when scrolled into view, not here.
+          final r = node.rect;
+          bool cutBy(Rect? clip) =>
+              clip != null &&
+              (r.top <= clip.top + 0.5 ||
+                  r.bottom >= clip.bottom - 0.5 ||
+                  r.left <= clip.left + 0.5 ||
+                  r.right >= clip.right - 0.5);
+          final clipped = cutBy(node.parentSemanticsClipRect) || cutBy(node.parentPaintClipRect);
+          if (data.hasAction(SemanticsAction.tap) && !node.isInvisible && !node.isMergedIntoParent && !clipped) {
             final size = node.rect.size;
             expect(size.width, greaterThanOrEqualTo(44), reason: data.label);
             expect(size.height, greaterThanOrEqualTo(44), reason: data.label);
@@ -318,13 +328,13 @@ void main() {
         expect(paragraphs, isNotEmpty);
         for (final p in paragraphs) {
           final style = p.text.style;
-          final color = style?.color ?? DanaviewColors.textPrimary;
+          final color = style?.color ?? DovoColors.textPrimary;
           if (p.text.toPlainText().trim().isEmpty) continue;
           // Icons are glyphs of the icon font; everything else is chrome text in Figtree.
           final family = style?.fontFamily ?? '';
           if (family == 'MaterialIcons') continue;
           expect(family, contains('Figtree'), reason: p.text.toPlainText());
-          expect(_contrast(color, DanaviewColors.background), greaterThanOrEqualTo(4.5), reason: p.text.toPlainText());
+          expect(_contrast(color, DovoColors.background), greaterThanOrEqualTo(4.5), reason: p.text.toPlainText());
         }
 
         // Rows announce their state.

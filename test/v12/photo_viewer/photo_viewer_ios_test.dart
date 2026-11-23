@@ -1,25 +1,25 @@
 // The iOS-style photo viewer additions: Rotate (view only, per photo) and "Save rotated copy" (a
 // new file, the EXIF orientation of a JPEG; the original untouched), swipe down to dismiss with
 // spring-back, the slideshow (3 s, crossfade, wraps, tap to stop), Space to zoom, and the ⋯ menu's
-// Copy to… / Save to Photos for Danaview photos.
+// Copy to… / Save to Photos for Dovo photos.
 
-// The root package reaches danaview_library(_native) through danaview_features.
+// The root package reaches dovo_library(_native) through dovo_features.
 // ignore_for_file: depend_on_referenced_packages
 
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:danaview_features/src/library/file_actions/file_action_providers.dart';
-import 'package:danaview_features/src/library/files/library_store_providers.dart';
-import 'package:danaview_features/src/library/photo_viewer/photo_rotation.dart';
-import 'package:danaview_features/src/library/photo_viewer/photo_viewer_actions.dart';
-import 'package:danaview_features/src/library/photo_viewer/photo_viewer_entry.dart';
-import 'package:danaview_features/src/library/photo_viewer/photo_viewer_screen.dart';
-import 'package:danaview_features/src/library/photo_viewer/photo_zoom_view.dart';
-import 'package:danaview_features/src/library/photos/photo_grid_item.dart';
-import 'package:danaview_features/src/library/sources/system_photos_source.dart';
-import 'package:danaview_library/danaview_library.dart';
+import 'package:dovo_features/src/library/file_actions/file_action_providers.dart';
+import 'package:dovo_features/src/library/files/library_store_providers.dart';
+import 'package:dovo_features/src/library/photo_viewer/photo_rotation.dart';
+import 'package:dovo_features/src/library/photo_viewer/photo_viewer_actions.dart';
+import 'package:dovo_features/src/library/photo_viewer/photo_viewer_entry.dart';
+import 'package:dovo_features/src/library/photo_viewer/photo_viewer_screen.dart';
+import 'package:dovo_features/src/library/photo_viewer/photo_zoom_view.dart';
+import 'package:dovo_features/src/library/photos/photo_grid_item.dart';
+import 'package:dovo_features/src/library/sources/system_photos_source.dart';
+import 'package:dovo_library/dovo_library.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -121,7 +121,7 @@ Future<List<PhotoGridItem>> _seed(WidgetTester tester, ViewerLib lib) async {
   await lib.addPhoto(tester, 'one.jpg', DateTime(2026, 10, 3, 9), bytes: _plainJpeg());
   await lib.addPhoto(tester, 'two.jpg', DateTime(2026, 10, 2, 9), bytes: buildExifJpeg(_orientationTiff(1, Endian.little)));
   await lib.addPhoto(tester, 'three.jpg', DateTime(2026, 10, 1, 9));
-  return danaviewItems(lib.store);
+  return dovoItems(lib.store);
 }
 
 void main() {
@@ -377,7 +377,7 @@ void main() {
     await env.dispose();
   });
 
-  testWidgets('the ⋯ menu offers Copy to… and Save to Photos for Danaview photos', (tester) async {
+  testWidgets('the ⋯ menu offers Copy to… and Save to Photos for Dovo photos', (tester) async {
     useSurface(tester, librarySurfaces[2]);
     final env = await LibraryTestEnv.create();
     final lib = await ViewerLib.open(tester);

@@ -7,20 +7,20 @@
 // argument checks run before the call, and toString never prints names (rule 30). NativeInboxPort
 // adapts it for the library's InboxImporter.
 //
-// The root package reaches danaview_library_native and danaview_library through danaview_features.
+// The root package reaches dovo_library_native and dovo_library through dovo_features.
 // ignore_for_file: depend_on_referenced_packages
 
 import 'dart:async';
 
-import 'package:danaview_features/src/player/danaview_player_actions.dart';
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_library_native/danaview_library_native.dart';
-import 'package:danaview_library_native/src/pigeon/library_api.g.dart';
-import 'package:danaview_library_native/src/pigeon/library_channels.dart';
+import 'package:dovo_features/src/player/dovo_player_actions.dart';
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library_native/dovo_library_native.dart';
+import 'package:dovo_library_native/src/pigeon/library_api.g.dart';
+import 'package:dovo_library_native/src/pigeon/library_channels.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const _prefix = 'dev.flutter.pigeon.danaview_library_native.InboxHostApi';
+const _prefix = 'dev.flutter.pigeon.dovo_library_native.InboxHostApi';
 const _methods = ['isAvailable', 'listBatches', 'takeFile', 'deleteBatch', 'deleteStaleBatches', 'writeFolderSnapshot'];
 
 void main() {

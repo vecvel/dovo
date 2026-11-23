@@ -1,7 +1,7 @@
 // OWNER: UX-04
 //
 // Settings › Storage contributors and the Settings "Video editor" row (ARCH §17.10, ux.md §4.8):
-// `danaview_features` renders storage owned by other packages through `StorageContributor` without
+// `dovo_features` renders storage owned by other packages through `StorageContributor` without
 // depending on them. Fake contributors stand in for the editor and speech ones.
 
 import 'dart:async';
@@ -10,8 +10,8 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../library_test_utils.dart';
 
@@ -42,7 +42,7 @@ class _FakeContributor extends StorageContributor {
     this.section = 'Video editor',
     this.group = StorageGroup.caches,
     this.subtitle = 'What it keeps.',
-    this.icon = DanaviewIcons.project,
+    this.icon = DovoIcons.project,
     this.withClear = false,
     this.withOpen = false,
     this.owned = const {},
@@ -114,10 +114,10 @@ _FakeContributor _cache({StorageContributorUsage usage = const StorageContributo
       id: 'editor.cache',
       title: 'Editor cache',
       subtitle: 'Thumbnails and waveforms, made again when needed.',
-      icon: DanaviewIcons.editor,
+      icon: DovoIcons.editor,
       usage: usage,
       withClear: true,
-      owned: {'/cache/danaview/editor'},
+      owned: {'/cache/dovo/editor'},
     );
 
 Future<(LibraryTestEnv, _FakeStorage)> _pumpStorage(
@@ -131,7 +131,7 @@ Future<(LibraryTestEnv, _FakeStorage)> _pumpStorage(
   final storage = _FakeStorage();
   await tester.pumpWidget(libraryTestApp(
     env,
-    DanaviewStorageScreen(onBack: () {}),
+    DovoStorageScreen(onBack: () {}),
     textScale: s.textScale,
     overrides: [
       storageUsageServiceProvider.overrideWithValue(storage),
@@ -150,7 +150,7 @@ Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
 }
 
 Future<void> _finish(WidgetTester tester, LibraryTestEnv env) async {
-  DanaviewToast.dismiss();
+  DovoToast.dismiss();
   await tester.pumpWidget(const SizedBox());
   await env.dispose();
 }
@@ -168,8 +168,8 @@ Finder _row(String id) => find.byKey(ValueKey('storage-row-$id'));
 /// The row's action button (Clear, Delete or Manage).
 Finder _action(String id) => find.byKey(ValueKey('storage-row-$id-action'));
 
-DanaviewButton _button(WidgetTester tester, String id) =>
-    tester.widget<DanaviewButton>(find.descendant(of: _action(id), matching: find.byType(DanaviewButton)));
+DovoButton _button(WidgetTester tester, String id) =>
+    tester.widget<DovoButton>(find.descendant(of: _action(id), matching: find.byType(DovoButton)));
 
 void main() {
   group('Storage screen contributors', () {
@@ -193,7 +193,7 @@ void main() {
       // 3 GB videos + 50 MB cache + 1.2 GB projects + 240 MB editor cache.
       tester.state<ScrollableState>(find.byType(Scrollable).first).position.jumpTo(0);
       await pumpFrames(tester);
-      expect(find.text('Danaview uses 4.49 GB on this device'), findsOneWidget);
+      expect(find.text('Dovo uses 4.49 GB on this device'), findsOneWidget);
       expect(find.text('Editor 1.2 GB'), findsOneWidget);
       expect(find.text('Caches 290 MB'), findsOneWidget);
       expect(projects.measured, 1);
@@ -322,7 +322,7 @@ void main() {
   group('StorageUsageService and contributor-owned folders', () {
     late Directory root;
 
-    setUp(() => root = Directory.systemTemp.createTempSync('danaview_storage_contributors_'));
+    setUp(() => root = Directory.systemTemp.createTempSync('dovo_storage_contributors_'));
     tearDown(() => root.deleteSync(recursive: true));
 
     File write(String rel, int bytes) {
@@ -335,14 +335,14 @@ void main() {
     test("owned folders are left out of the cache figure and survive the app's Clear cache", () async {
       final cache = Directory(joinPath([root.path, 'cache']))..createSync();
       final appTemp = write('cache/picked/movie.mp4', 1000);
-      final thumb = write('cache/danaview/editor/thumbs/a.jpg', 300);
-      final work = write('cache/danaview/editor/work/picks/x/clip.mov', 500);
-      final sibling = write('cache/danaview/other.bin', 70);
+      final thumb = write('cache/dovo/editor/thumbs/a.jpg', 300);
+      final work = write('cache/dovo/editor/work/picks/x/clip.mov', 500);
+      final sibling = write('cache/dovo/other.bin', 70);
       final service = StorageUsageService(
         deviceDirectory: () async => null,
         cacheDirectories: () async => [cache],
         excludedPaths: {
-          joinPath([cache.path, 'danaview', 'editor'])
+          joinPath([cache.path, 'dovo', 'editor'])
         },
       );
 
@@ -364,7 +364,7 @@ void main() {
         deviceDirectory: () async => null,
         cacheDirectories: () async => [cache],
         excludedPaths: {
-          joinPath([cache.path, 'danaview', 'editor'])
+          joinPath([cache.path, 'dovo', 'editor'])
         },
       );
       expect((await service.measure()).cache, const FolderUsage(files: 1, bytes: 10));
@@ -378,7 +378,7 @@ void main() {
       ]);
       addTearDown(container.dispose);
       addTearDown(env.dispose);
-      expect(container.read(storageUsageServiceProvider).excludedPaths, {'/cache/danaview/editor'});
+      expect(container.read(storageUsageServiceProvider).excludedPaths, {'/cache/dovo/editor'});
     });
   });
 
@@ -389,7 +389,7 @@ void main() {
       final env = await LibraryTestEnv.create();
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewSettingsScreen(onBack: () {}, onNavigate: (_) {}, onOpenEditorSettings: onOpenEditorSettings),
+        DovoSettingsScreen(onBack: () {}, onNavigate: (_) {}, onOpenEditorSettings: onOpenEditorSettings),
         textScale: s.textScale,
       ));
       await pumpFrames(tester);
@@ -400,7 +400,7 @@ void main() {
       final env = await pumpSettings(tester);
       expect(find.byKey(const ValueKey('settings-video-editor')), findsNothing);
       expect(find.text('Video editor'), findsNothing);
-      expect(find.byIcon(DanaviewIcons.editor), findsNothing);
+      expect(find.byIcon(DovoIcons.editor), findsNothing);
       await _finish(tester, env);
     });
 

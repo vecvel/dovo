@@ -1,8 +1,8 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/branding/wordmark/danaview_lockup_stacked.svg">
-  <img src="assets/branding/wordmark/danaview_lockup_stacked_light.svg" alt="Danaview" width="240">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/branding/wordmark/dovo_lockup_stacked.svg">
+  <img src="assets/branding/wordmark/dovo_lockup_stacked_light.svg" alt="Dovo" width="240">
 </picture>
 
 **Play anything. Edit photos and videos. Capture with your own camera. All on your device.**
@@ -18,7 +18,7 @@
 
 [Features](#-at-a-glance) · [Roadmap](#%EF%B8%8F-roadmap) · [Player](#-player-available-now) · [Editor](#%EF%B8%8F-video-editor-v11-in-development) · [Platforms](#-platforms) · [Privacy](#-privacy) · [Build](#-getting-started)
 
-<img src="assets/branding/store/feature_graphic.svg?v=2" alt="Danaview feature graphic: view and play, edit and create, private by default" width="100%">
+<img src="assets/branding/store/feature_graphic.svg?v=2" alt="Dovo feature graphic: view and play, edit and create, private by default" width="100%">
 
 </div>
 
@@ -30,11 +30,11 @@
 |---|---|---|
 | 🎥 **Player** | Plays almost any video file or network stream, with a 10-band equalizer, 300% volume boost, subtitles, playlists, a queue, diagnostics and built-in network and media tools | ✅ **Available** (v1.0) |
 | ✂️ **Video editor** | Multi-track timeline, transitions, keyframes, chroma key, text, LUTs, speed ramps, hardware export and **on-device AI subtitles** on iPhone, iPad and Android | 🚧 **In development** (v1.1) |
-| 🗂️ **Files & Media Home** | Your photos, videos and documents in one place, in your own Danaview folders. Open PDFs, Office files and text right in the app, merge, sign or shrink PDFs, and still edit or make a montage in one tap | 🗓️ Planned (v1.2) |
+| 🗂️ **Files & Media Home** | Your photos, videos and documents in one place, in your own Dovo folders. Open PDFs, Office files and text right in the app, merge, sign or shrink PDFs, and still edit or make a montage in one tap | 🗓️ Planned (v1.2) |
 | 🤖 **AI Studio & rich subtitles** | Styled and karaoke captions on device, each speaker on their own caption line even when people talk over each other, and search that finds what's inside your photos and files. Optional bring-your-own-key AI for clean-up, emotion, emojis, translation and smarter search | 🗓️ Planned (v1.2) |
 | 🎨 **Photo editing & beauty** | The same editor edits photos (16-bit pipeline, HSL, curves, masks, keystone, batch export) and brings an 8-category beauty suite to photos and moving video | 🗓️ Planned (v1.2) |
 | 🖥️ **Desktop editor** | The full photo and video editor on macOS, Windows and Linux, with pro desktop tools | 🗓️ Planned (v1.3) |
-| 📷 **Danaview Camera** | A native camera with every control under your thumb, live beauty, pro modes and dual front+back capture. It also scans documents into searchable PDFs and reads QR codes and barcodes, showing you what a code does before anything opens | 🗓️ Planned (v1.3) |
+| 📷 **Dovo Camera** | A native camera with every control under your thumb, live beauty, pro modes and dual front+back capture. It also scans documents into searchable PDFs and reads QR codes and barcodes, showing you what a code does before anything opens | 🗓️ Planned (v1.3) |
 
 **Legend:** ✅ available · 🚧 in development · 🗓️ planned
 
@@ -47,7 +47,7 @@
 | **1.0** ✅ | Player | Cross-platform player on libmpv, library, playlists, queue, tools | – |
 | **1.1** 🚧 | Video editor | Multi-track video editor with on-device AI subtitles on iOS, iPadOS and Android | [Architecture](docs/v1.1/editor/ARCHITECTURE.md) · [Build plan](docs/v1.1/editor/BUILD_PLAN.md) |
 | **1.2** 🗓️ | Photos and files join videos | Files & Media Home for photos, videos and documents with PDF tools; AI Studio, rich subtitles, speaker lanes and search; photo editing and the beauty suite (iOS, Android; the Home on desktop too) | [Roadmap](docs/v1.2/V1_2_ROADMAP.md) · [Files & Media Home](docs/v1.2/files-media-home/FILES_MEDIA_HOME_PLAN.md) · [AI Studio](docs/v1.2/ai-studio/AI_STUDIO_PLAN.md) · [Photo & video editor](docs/v1.2/video-editor-update/VIDEO_EDITOR_UPDATE_PLAN.md) |
-| **1.3** 🗓️ | Everywhere and at capture | The editor on macOS, Windows and Linux; Danaview Camera with document and QR scanning (mobile first, then desktop webcams) | [Roadmap](docs/v1.3/V1_3_ROADMAP.md) · [Desktop editor](docs/v1.3/editor-desktop/DESKTOP_EDITOR_PLAN.md) · [Camera](docs/v1.3/camera-photo-video/NATIVE_CAMERA_PLAN.md) |
+| **1.3** 🗓️ | Everywhere and at capture | The editor on macOS, Windows and Linux; Dovo Camera with document and QR scanning (mobile first, then desktop webcams) | [Roadmap](docs/v1.3/V1_3_ROADMAP.md) · [Desktop editor](docs/v1.3/editor-desktop/DESKTOP_EDITOR_PLAN.md) · [Camera](docs/v1.3/camera-photo-video/NATIVE_CAMERA_PLAN.md) |
 
 ---
 
@@ -103,11 +103,11 @@
 - **Playlists:** create, rename, delete, play, shuffle, add videos or links, drag to reorder, play from here.
 - **Queue:** jump to any item, remove, drag to reorder, shuffle (restores the original order when turned off), repeat Off / All / One, and auto-play of the next video.
 - **Open link:** plays http, https, rtsp, rtmp, srt, udp, rtp, mms and file URLs, with a paste button and address checking.
-- **Open with Danaview:**
+- **Open with Dovo:**
   - Android: open videos from other apps and links.
   - iOS: open from Files and from other apps.
   - macOS: open from Finder.
-  - All platforms: `danaview://` links.
+  - All platforms: `dovo://` links.
 - **Drag and drop** of files and folders onto the player (desktop).
 
 ### Diagnostics
@@ -267,15 +267,15 @@ Built natively for **iPhone, iPad and Android** (iOS 15+, Android 10+). The iOS 
 
 ### 🗂️ Files & Media Home (v1.2)
 - One home for **photos, videos and documents**: filter by All, Videos, Photos or Documents, and narrow documents down to PDF, Word, Excel, PowerPoint or text/CSV. The classic Home stays exactly as it is: Now Playing, Continue Watching, playlists, folders, queue and stream links all keep working.
-- **Your own Danaview folders:** make, rename, move and nest folders and mix any kind of file in them. They live inside Danaview and come along in your phone's backups. Favourites, recents, search and sorting by name, date, size or type.
-- **Bring files in, get them out:** import from Photos or your Gallery, from Files, or "Open with Danaview" from another app. Your originals are never touched. Send things out with Save to Files (iPhone), Save to Downloads (Android) or the share sheet.
+- **Your own Dovo folders:** make, rename, move and nest folders and mix any kind of file in them. They live inside Dovo and come along in your phone's backups. Favourites, recents, search and sorting by name, date, size or type.
+- **Bring files in, get them out:** import from Photos or your Gallery, from Files, or "Open with Dovo" from another app. Your originals are never touched. Send things out with Save to Files (iPhone), Save to Downloads (Android) or the share sheet.
 - **Open things right here:** photos and videos as before, PDFs in a proper PDF viewer, and Word, Excel, PowerPoint and text files in a quick preview on iPhone, iPad and Mac. On Android, text and CSV open in the app and Office files hand off to the app you already use. Viewing only, no Office editing.
 - **PDF tools:** merge, split, reorder, rotate and delete pages, highlight and add notes, sign, and shrink big PDFs.
 - Albums and device folders, a fast grid for libraries of 50,000+ items, a full-screen photo viewer, and **Make Video Montage** from any mix of photos and videos.
 
 ### 🤖 AI Studio & rich subtitles (v1.2)
 - **On device:** style any word of a caption, place lines anywhere, word-by-word karaoke from the AI subtitle timings, a transcript view, timing tools, font import (`.ttf`/`.otf`), style presets, and support for Indic, Arabic, Hebrew and Thai scripts.
-- **Who said what:** Danaview can work out who is speaking, right on your phone, and give each person their own caption line with their own look. When two people talk at once, both get their own captions at the right time instead of one jumbled line. Rename speakers to real names in a tap.
+- **Who said what:** Dovo can work out who is speaking, right on your phone, and give each person their own caption line with their own look. When two people talk at once, both get their own captions at the right time instead of one jumbled line. Rename speakers to real names in a tap.
 - **Search that looks inside:** find a photo by what's in it, a scan by the words on it, or a video by what was said. The search index stays on your device.
 - **AI Studio, off by default:** bring your own key for Google Gemini, OpenAI, Anthropic Claude, OpenRouter or xAI Grok to clean up transcripts, detect emotion and tone, add emojis, label speakers and translate subtitle tracks. It can also turn a plain question like "receipts from last March" into a search (only your question is sent), and, if you choose a folder, describe its photos and files so you can search them by meaning.
 - **Nothing is sent without your Send.** Every request shows exactly what goes where; every AI result is a suggestion you accept or reject, and accepting can be undone. Keys stay in the iOS Keychain or Android Keystore.
@@ -283,7 +283,7 @@ Built natively for **iPhone, iPad and Android** (iOS 15+, Android 10+). The iOS 
 ### 🎨 Photo editing & beauty suite (v1.2)
 - Open a photo and the editor switches to **photo mode**: 16-bit processing, exposure, contrast, highlights, shadows, whites, blacks, clarity, dehaze, an 8-channel HSL mixer, RGB curves, gradient and brush masks, crop and perspective keystone, text and stickers, copy/paste looks, batch export (JPEG, PNG, WebP, HEIC), and **Add to Video Project** with Ken Burns motion.
 - **8-category beauty suite** for photos and video clips: face shape, eyes and brows, nose and lips, skin, makeup, body, filters and presets, with face tracking that stays steady on moving video, up to 4 faces, and keyframes.
-- Originals are never changed: photo edits are saved as `.dnphoto` recipes, video as `.dnproj` projects.
+- Originals are never changed: photo edits are saved as `.dvphoto` recipes, video as `.dnproj` projects.
 
 ### 🖥️ Desktop editor (v1.3)
 - **Every phone editing feature** on macOS, Windows and Linux: video, photo mode, beauty, AI subtitles and AI Studio.
@@ -291,15 +291,15 @@ Built natively for **iPhone, iPad and Android** (iOS 15+, Android 10+). The iOS 
 - **Crash-safe by design:** memory-safe Rust, a crash fence on every native call, and unusual formats (MKV, WebM, AVI, ProRes) opened by an isolated helper process that converts them on import.
 - **Desktop extras:** 4K preview without proxies, GPU-accelerated AI subtitles, batch export queue, ProRes export (macOS), colour scopes, a 3-pane workspace, Select/Razor/Slip/Ripple tools, J-K-L shuttle and native menus.
 
-### 📷 Danaview Camera (v1.3)
+### 📷 Dovo Camera (v1.3)
 - **Every control under your thumb:** a haptic dial for zoom, exposure, ISO, shutter, focus, white balance and beauty strength; a quick bar you arrange yourself; saved **My Modes**; a left-handed layout.
 - **Fast to reach and to shoot:** volume buttons and the iPhone Camera Control as shutter, launch from the lock screen, Control Center or Android Quick Settings, viewfinder in about half a second, zero shutter lag where the phone supports it.
 - **Native pro features:** ProRAW, Apple Log and ProRes on supporting iPhones; RAW and 10-bit HLG on supporting Android phones; the phone's own Night, HDR and portrait modes where available; manual ISO, shutter, focus with peaking, zebra stripes and a histogram.
 - **Live beauty, filters, LUTs and overlays** with the same look as the editor; **dual front+back capture** with picture-in-picture shapes; audio routing (mic, device audio where the platform allows, or both on separate tracks).
 - **Keep editable:** save the clean original plus a recipe so the editor can change the beauty, filter or overlays later.
-- **Scan documents:** point at a page and it finds the edges, snaps it straight and cleans it up in colour, greyscale or black and white. Text is read on your phone, so the PDF is searchable and you can copy from it. Turn photos into a PDF too, then share it or save it to your Danaview folders, Files or Downloads.
+- **Scan documents:** point at a page and it finds the edges, snaps it straight and cleans it up in colour, greyscale or black and white. Text is read on your phone, so the PDF is searchable and you can copy from it. Turn photos into a PDF too, then share it or save it to your Dovo folders, Files or Downloads.
 - **QR codes and barcodes:** scan live, in a dedicated mode, or from a screenshot. You always see what a code will do before anything happens: the real web address with a warning if it looks fishy, Wi-Fi to join, a contact or event to add, a product number to look up.
-- **Pay with your own UPI app:** payment QR codes show who you're paying and how much, then open GPay, PhonePe, Paytm, BHIM or whichever app you use. Danaview never touches your money or your payment details.
+- **Pay with your own UPI app:** payment QR codes show who you're paying and how much, then open GPay, PhonePe, Paytm, BHIM or whichever app you use. Dovo never touches your money or your payment details.
 - **Save codes for later:** keep a bill's QR with a name, a note and a reminder ("pay the electricity bill"), show it full screen for someone else to scan, or tap Pay when it's due.
 - iPhone and Android first, then macOS (webcams and iPhone as a webcam), then Windows and Linux webcams.
 
@@ -370,30 +370,30 @@ Features a device can't support (for example dual cameras, depth, manual shutter
 
 ## 🏗️ Project structure
 
-Danaview is a Flutter and Dart monorepo with strict package boundaries.
+Dovo is a Flutter and Dart monorepo with strict package boundaries.
 
 ```
-danaview/
+dovo/
 ├── lib/                              App root, composition root, router
 ├── packages/
-│   ├── danaview_domain/              Pure Dart player and media models
-│   ├── danaview_engine/              libmpv / media_kit playback engine
-│   ├── danaview_data/                Storage, natural sort, sessions, tools
-│   ├── danaview_ui_kit/              Design system: Figtree, custom components
-│   ├── danaview_platform/            Window, orientation and wakelock bridges
-│   ├── danaview_features/            Player, library, queue and settings screens
-│   ├── danaview_editor/              Editor UI: projects, timeline, preview, panels, export
-│   ├── danaview_editor_core/         Pure Dart editing model, commands, history, RenderPlan, storage
-│   ├── danaview_editor_engine_api/   Engine contract, fake engine, reference renderer, render prep
-│   ├── danaview_editor_engine/       Native engines: Swift + Metal (iOS), Kotlin + Media3 (Android)
-│   ├── danaview_editor_fonts/        Bundled content fonts for text and subtitles
-│   ├── danaview_transcription/       AI subtitle pipeline, model store, captions
-│   └── danaview_whisper/             whisper.cpp (vendored) FFI plugin
+│   ├── dovo_domain/              Pure Dart player and media models
+│   ├── dovo_engine/              libmpv / media_kit playback engine
+│   ├── dovo_data/                Storage, natural sort, sessions, tools
+│   ├── dovo_ui_kit/              Design system: Figtree, custom components
+│   ├── dovo_platform/            Window, orientation and wakelock bridges
+│   ├── dovo_features/            Player, library, queue and settings screens
+│   ├── dovo_editor/              Editor UI: projects, timeline, preview, panels, export
+│   ├── dovo_editor_core/         Pure Dart editing model, commands, history, RenderPlan, storage
+│   ├── dovo_editor_engine_api/   Engine contract, fake engine, reference renderer, render prep
+│   ├── dovo_editor_engine/       Native engines: Swift + Metal (iOS), Kotlin + Media3 (Android)
+│   ├── dovo_editor_fonts/        Bundled content fonts for text and subtitles
+│   ├── dovo_transcription/       AI subtitle pipeline, model store, captions
+│   └── dovo_whisper/             whisper.cpp (vendored) FFI plugin
 ├── docs/
 │   ├── v1.1/editor/                  Video editor architecture, build plan, designs, spikes
 │   ├── v1.2/                         Files & Media Home, AI Studio, photo & video editor update
-│   └── v1.3/                         Desktop editor, Danaview Camera
-├── scripts/ci/editor/                Danaview CI scripts (core, Flutter packages, iOS, Android, whisper)
+│   └── v1.3/                         Desktop editor, Dovo Camera
+├── scripts/ci/editor/                Dovo CI scripts (core, Flutter packages, iOS, Android, whisper)
 └── test/                             App-level tests
 ```
 
@@ -409,8 +409,8 @@ danaview/
 
 ### Run
 ```bash
-git clone https://github.com/vecvel/danaview.git
-cd danaview
+git clone https://github.com/vecvel/dovo.git
+cd dovo
 flutter pub get
 ```
 
@@ -421,11 +421,11 @@ flutter run -d macos
 The editor is in development and switched off by default. To try it on a phone or simulator:
 
 ```bash
-flutter run -d ios --dart-define=DANAVIEW_EDITOR=true
+flutter run -d ios --dart-define=DOVO_EDITOR=true
 ```
 
 ```bash
-flutter run -d android --dart-define=DANAVIEW_EDITOR=true --dart-define=DANAVIEW_AUTO_CAPTIONS=true
+flutter run -d android --dart-define=DOVO_EDITOR=true --dart-define=DOVO_AUTO_CAPTIONS=true
 ```
 
 ### Test
@@ -441,7 +441,7 @@ flutter test
 
 ## 💖 Sponsor & support
 
-If Danaview is useful to you, sponsoring helps keep it moving:
+If Dovo is useful to you, sponsoring helps keep it moving:
 
 - 💖 **GitHub Sponsors:** [github.com/sponsors/vecvel](https://github.com/sponsors/vecvel)
 - ☕ **Buy Me a Coffee:** [buymeacoffee.com/vecvel](https://buymeacoffee.com/vecvel)

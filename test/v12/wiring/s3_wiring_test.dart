@@ -1,14 +1,14 @@
 // OWNER: S3-W
 //
 // BUILD_PLAN v1.2 §1A, S3 gate "Wiring and legal": the S3 features (Documents: view and share-in)
-// are reachable in the real app (DanaviewApp with the app router) behind DANAVIEW_FILES_HOME, and
+// are reachable in the real app (DovoApp with the app router) behind DOVO_FILES_HOME, and
 // nothing changes without it:
 //
 // * flag off: no S3 override, no interceptor on the incoming-media bridge;
 // * flag on, runtime: the viewers per platform (PDF on iOS, macOS and Android; Quick Look on iOS and
 //   macOS; built-in viewers only on Windows and Linux), the linked-document scan, and on iOS only
 //   the Share Extension inbox (App Group port, change events, staging under the support folder);
-// * flag on, app: the Documents tab lists Danaview and linked-folder documents; a PDF opens in the
+// * flag on, app: the Documents tab lists Dovo and linked-folder documents; a PDF opens in the
 //   registered PDF viewer through the router and lands in Recents; an unknown type gets the file
 //   card; audio plays in the player; a linked document opens read-only; the inbox host runs the
 //   importer when the Home mounts; Open with routes a PDF to the import-and-view path and leaves a
@@ -16,26 +16,26 @@
 // * the linked-document walk: documents only, hidden and "Open in" copies skipped, stable `lk:` ids;
 // * no overflow on the Documents tab and the file card at 280-1280 px and text scale 0.85-1.35.
 
-// The root package reaches the library through danaview_features in its fixtures.
+// The root package reaches the library through dovo_features in its fixtures.
 // ignore_for_file: depend_on_referenced_packages, implementation_imports
 
 import 'dart:async';
 import 'dart:io';
 
-import 'package:danaview/app.dart';
-import 'package:danaview/router/app_router.dart';
-import 'package:danaview/wiring/documents_wiring.dart';
-import 'package:danaview/wiring/files_home_wiring.dart';
-import 'package:danaview_documents/danaview_documents.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/flags.dart';
-import 'package:danaview_features/src/library/import/import_providers.dart' show importPageCounterProvider;
-import 'package:danaview_features/src/library/filters/filter_providers.dart' show linkedDocumentsProvider;
-import 'package:danaview_features/src/player/danaview_player_actions.dart';
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_pdf/danaview_pdf.dart' show PdfDocuments, PdfProbe;
-import 'package:danaview_platform/danaview_platform.dart' show IncomingMediaBridge;
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo/app.dart';
+import 'package:dovo/router/app_router.dart';
+import 'package:dovo/wiring/documents_wiring.dart';
+import 'package:dovo/wiring/files_home_wiring.dart';
+import 'package:dovo_documents/dovo_documents.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_features/src/library/import/import_providers.dart' show importPageCounterProvider;
+import 'package:dovo_features/src/library/filters/filter_providers.dart' show linkedDocumentsProvider;
+import 'package:dovo_features/src/player/dovo_player_actions.dart';
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_pdf/dovo_pdf.dart' show PdfDocuments, PdfProbe;
+import 'package:dovo_platform/dovo_platform.dart' show IncomingMediaBridge;
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -48,7 +48,7 @@ const ValueKey<String> _fakePdf = ValueKey('s3-fake-pdf-viewer');
 
 /// A PDF viewer stand-in registered like HOM-24's (the native view needs a device).
 final DocumentViewerSetup _fakeViewers = DocumentViewerSetup(
-  viewers: {ViewerKind.pdf: (context, viewer) => const ColoredBox(key: _fakePdf, color: DanaviewColors.background)},
+  viewers: {ViewerKind.pdf: (context, viewer) => const ColoredBox(key: _fakePdf, color: DovoColors.background)},
 );
 
 /// An inbox that records runs (no batches).
@@ -112,7 +112,7 @@ class _App {
   }
 
   Future<void> dispose() async {
-    DanaviewToast.dismiss();
+    DovoToast.dismiss();
     IncomingMediaBridge.interceptor = null;
     await tester.pumpWidget(const SizedBox());
     await pumpFrames(tester, count: 6);
@@ -161,7 +161,7 @@ Future<_App> _pumpApp(WidgetTester tester, {double textScale = 1.0, _Inbox? inbo
   ]);
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-  await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const DanaviewApp()));
+  await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const DovoApp()));
   await pumpFrames(tester);
   return _App(tester, env, container, lib, entries);
 }
@@ -204,7 +204,7 @@ void main() {
       }
     });
 
-    test('iOS and macOS: photos and documents opened with Danaview are claimed, not imported or played', () async {
+    test('iOS and macOS: photos and documents opened with Dovo are claimed, not imported or played', () async {
       FeatureFlags.debugFilesHomeOverride = false;
       for (final platform in [TargetPlatform.iOS, TargetPlatform.macOS]) {
         IncomingMediaBridge.interceptor = null;
@@ -214,7 +214,7 @@ void main() {
         for (final doc in ['/tmp/Guide.pdf', 'file:///tmp/Notes.docx', '/tmp/a.txt', '/tmp/IMG_1.jpg']) {
           expect(await claim(doc), isTrue, reason: '$doc on ${platform.name}');
         }
-        for (final media in ['/tmp/clip.mp4', 'https://example.com/live.m3u8', 'danaview://open?url=https://e.com/a.mp4']) {
+        for (final media in ['/tmp/clip.mp4', 'https://example.com/live.m3u8', 'dovo://open?url=https://e.com/a.mp4']) {
           expect(await claim(media), isFalse, reason: '$media keeps the 1.1 path on ${platform.name}');
         }
         expect(opened, 0);
@@ -261,7 +261,7 @@ void main() {
       }
     });
 
-    test('the import counts PDF pages where danaview_pdf runs (FIX-S3Q-4)', () async {
+    test('the import counts PDF pages where dovo_pdf runs (FIX-S3Q-4)', () async {
       FeatureFlags.debugFilesHomeOverride = true;
       ProviderContainer containerFor(TargetPlatform p, {PdfDocuments? pdf}) {
         final c = ProviderContainer(overrides: documentsOverrides(platform: p, support: '/support', pdf: pdf, excludeStagingFromBackup: false));
@@ -302,7 +302,7 @@ void main() {
       final file = viewerFileOfEntry(entry, '/lib/Report.pdf');
       expect(file.mime, 'application/pdf');
       expect(file.uti, 'com.adobe.pdf');
-      expect(file.entryId, entry.id, reason: 'Recents record Danaview folder entries');
+      expect(file.entryId, entry.id, reason: 'Recents record Dovo folder entries');
       final linked = viewerFileOfLinked(_linked);
       expect(linked.entryId, isNull, reason: 'linked documents are never recorded');
       expect(linked.uti, 'com.adobe.pdf');
@@ -353,7 +353,7 @@ void main() {
   });
 
   group('flag on: the app', () {
-    testWidgets('the Documents tab lists Danaview and linked documents; a PDF opens in the PDF viewer and lands in Recents',
+    testWidgets('the Documents tab lists Dovo and linked documents; a PDF opens in the PDF viewer and lands in Recents',
         (tester) async {
       useSurface(tester, const TestSurface(Size(390, 1400), 1.0));
       final app = await _pumpApp(tester);
@@ -389,7 +389,7 @@ void main() {
       await tester.tap(_row('Song.mp3'));
       await pumpFrames(tester, count: 10);
       expect(app.container.read(queueControllerProvider).currentItem, isNotNull);
-      expect(find.byType(DanaviewPlayerScreen), findsOneWidget);
+      expect(find.byType(DovoPlayerScreen), findsOneWidget);
       await app.dispose();
     });
 
@@ -466,7 +466,7 @@ void main() {
       expect(find.ancestor(of: find.byType(DocumentViewer), matching: find.byType(Material)), findsWidgets);
       final resolved = DefaultTextStyle.of(tester.element(find.byType(DocumentViewer))).style;
       expect(resolved.fontFamily, contains('Figtree'), reason: 'the kit text style');
-      expect(resolved.fontSize, DanaviewTextStyles.body.fontSize);
+      expect(resolved.fontSize, DovoTextStyles.body.fontSize);
       expect(resolved.decoration, TextDecoration.none);
       await app.dispose();
     });

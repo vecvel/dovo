@@ -1,19 +1,19 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
-/// Asserts that some leaf content ([Text], [DanaviewSurface] or [DanaviewButton]) inside the
-/// first scrollable spans the full page width minus [DanaviewSpacing.pageGutter] on each side:
+/// Asserts that some leaf content ([Text], [DovoSurface] or [DovoButton]) inside the
+/// first scrollable spans the full page width minus [DovoSpacing.pageGutter] on each side:
 /// no max-width cap narrows the page (owner decision, 2026-10-23).
 /// [leaves] replaces the default leaf finder (e.g. rows wrapped in [MergeSemantics]).
 void expectSpansPageWidth(WidgetTester tester, {Finder? within, Finder? leaves}) {
   final width = tester.view.physicalSize.width / tester.view.devicePixelRatio;
-  final gutter = DanaviewSpacing.pageGutter(width);
+  final gutter = DovoSpacing.pageGutter(width);
   final scope = within ?? find.byType(Scrollable).first;
   final candidates = leaves ??
       find.descendant(
         of: scope,
-        matching: find.byWidgetPredicate((w) => w is Text || w is RichText || w is DanaviewSurface || w is DanaviewButton),
+        matching: find.byWidgetPredicate((w) => w is Text || w is RichText || w is DovoSurface || w is DovoButton),
       );
   final rects = <Rect>[
     for (final e in candidates.evaluate())
@@ -32,10 +32,10 @@ void expectSpansPageWidth(WidgetTester tester, {Finder? within, Finder? leaves})
 /// laid out in columns, where no single leaf spans the whole width).
 void expectReachesPageGutters(WidgetTester tester) {
   final width = tester.view.physicalSize.width / tester.view.devicePixelRatio;
-  final gutter = DanaviewSpacing.pageGutter(width);
+  final gutter = DovoSpacing.pageGutter(width);
   final leaves = find.descendant(
     of: find.byType(Scrollable).first,
-    matching: find.byWidgetPredicate((w) => w is Text || w is RichText || w is DanaviewSurface || w is DanaviewButton),
+    matching: find.byWidgetPredicate((w) => w is Text || w is RichText || w is DovoSurface || w is DovoButton),
   );
   final rects = <Rect>[
     for (final e in leaves.evaluate())

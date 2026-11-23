@@ -1,0 +1,6 @@
+name: dovo_editor_engine_example
+dependencies:
+  dovo_editor:
+    path: ../../dovo_editor
+  dovo_features:
+    path: ../../dovo_features

@@ -1,0 +1,4 @@
+name: dovo_secure_keys
+dependencies:
+  flutter:
+    sdk: flutter

@@ -98,7 +98,7 @@ final class GridTimingTests: XCTestCase {
       ])
   }
 
-  /// Exact seek to every frame of the grid case: ack by `danaview.frame` and correct content.
+  /// Exact seek to every frame of the grid case: ack by `dovo.frame` and correct content.
   /// Run twice: asking the video output for the seek target `CMTime(k, 30)` (production rule,
   /// asserted 90/90) and, as a diagnostic, for `item.currentTime()` after the seek.
   func testGridCutsExactSeekEveryFrame() async throws {

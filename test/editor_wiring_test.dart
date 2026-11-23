@@ -19,27 +19,27 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:danaview/app.dart';
-import 'package:danaview/main.dart';
-import 'package:danaview/router/app_router.dart';
-import 'package:danaview_domain/danaview_domain.dart';
-import 'package:danaview_editor/danaview_editor.dart';
+import 'package:dovo/app.dart';
+import 'package:dovo/main.dart';
+import 'package:dovo/router/app_router.dart';
+import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_editor/dovo_editor.dart';
 // The launcher override below reuses the wired free-space check, which the barrel does not export.
 // ignore: implementation_imports
-import 'package:danaview_editor/src/editor/flows/import_media_sheet.dart' show importSpaceCheckProvider;
-import 'package:danaview_editor_core/model.dart' show FromPlayerOrigin, MediaKind, MediaProbe, TimeRange;
-import 'package:danaview_editor_core/model.dart' as core show ResolvedMedia;
-import 'package:danaview_editor_core/store.dart' show StoreRoots;
-import 'package:danaview_editor_core/testing.dart' show MemoryStoreFs;
-import 'package:danaview_editor_engine_api/danaview_editor_engine_api.dart' hide ThermalLevel;
-import 'package:danaview_editor_engine_api/danaview_editor_engine_api.dart' as api show ThermalLevel;
-import 'package:danaview_editor_engine_api/testing.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/licenses.dart' show DanaviewLicensesScreen;
-import 'package:danaview_transcription/danaview_transcription.dart';
-import 'package:danaview_transcription/testing.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
-import 'package:danaview_whisper/danaview_whisper.dart';
+import 'package:dovo_editor/src/editor/flows/import_media_sheet.dart' show importSpaceCheckProvider;
+import 'package:dovo_editor_core/model.dart' show FromPlayerOrigin, MediaKind, MediaProbe, TimeRange;
+import 'package:dovo_editor_core/model.dart' as core show ResolvedMedia;
+import 'package:dovo_editor_core/store.dart' show StoreRoots;
+import 'package:dovo_editor_core/testing.dart' show MemoryStoreFs;
+import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' hide ThermalLevel;
+import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' as api show ThermalLevel;
+import 'package:dovo_editor_engine_api/testing.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/licenses.dart' show DovoLicensesScreen;
+import 'package:dovo_transcription/dovo_transcription.dart';
+import 'package:dovo_transcription/testing.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:dovo_whisper/dovo_whisper.dart';
 
 import 'library_test_utils.dart';
 import 'tooltip_finder.dart';
@@ -57,7 +57,7 @@ final _probe = MediaProbe(kind: MediaKind.video, duration: 60 * _s, hasVideo: tr
 // The app, wired like main.dart
 // -------------------------------------------------------------------------------------------------
 
-/// The app on [platform] with DANAVIEW_EDITOR [flag] and DANAVIEW_AUTO_CAPTIONS [captions], wired
+/// The app on [platform] with DOVO_EDITOR [flag] and DOVO_AUTO_CAPTIONS [captions], wired
 /// like `main.dart`: `EditorBootstrap.createRuntime` + [editorAppOverrides] with [transcription].
 Future<WiredApp> pumpWiredApp(
   WidgetTester tester, {
@@ -108,7 +108,7 @@ Future<WiredApp> pumpWiredApp(
             playerOrigin: (path, name) async => FromPlayerOrigin(quickHash: 'q' * 40, sizeBytes: 1000, displayName: name),
           )),
   ]);
-  await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const DanaviewApp()));
+  await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const DovoApp()));
   await pumpFrames(tester);
   return WiredApp(tester, env, container, fake, fs, runtime);
 }
@@ -141,7 +141,7 @@ class WiredApp {
   }
 
   Future<void> dispose() async {
-    DanaviewToast.dismiss();
+    DovoToast.dismiss();
     await tester.pumpWidget(const SizedBox());
     await pumpFrames(tester, count: 40);
     await runtime?.dispose();
@@ -236,7 +236,7 @@ void main() {
       final extraction = EngineSpeechAudioExtractor(engine).extract(const SpeechAudioRequest(
         media: _media,
         range: TimeRange(2 * _s, 5 * _s),
-        outputPath: '/fake/support/danaview/speech/work/job/u0.wav',
+        outputPath: '/fake/support/dovo/speech/work/job/u0.wav',
         audioStream: 1,
       ));
       final job = engine.jobs.created.single;
@@ -247,7 +247,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(progress, [0.5]);
       job.complete(const ExtractedSpeechAudio(
-        path: '/fake/support/danaview/speech/work/job/u0.wav',
+        path: '/fake/support/dovo/speech/work/job/u0.wav',
         frames: 48000,
         duration: 3 * _s,
         sourceChannels: 2,
@@ -256,7 +256,7 @@ void main() {
       ));
       final r = await extraction.result;
       expect((r.path, r.frames, r.duration, r.sourceChannels, r.sourceSampleRate, r.codec),
-          ('/fake/support/danaview/speech/work/job/u0.wav', 48000, 3 * _s, 2, 48000, 'aac'));
+          ('/fake/support/dovo/speech/work/job/u0.wav', 48000, 3 * _s, 2, 48000, 'aac'));
       await sub.cancel();
     });
 
@@ -381,10 +381,10 @@ void main() {
       );
       expect(captions.service, isA<TranscriptionServiceImpl>());
       // The product joins with the host separator (package:path), so on Windows the folders read
-      // `/nonexistent/support\danaview\speech` (FIX-S1Q-A3).
+      // `/nonexistent/support\dovo\speech` (FIX-S1Q-A3).
       String under(List<String> parts) => ['/nonexistent/support', ...parts].join(Platform.pathSeparator);
-      expect(captions.service.paths.root, under(['danaview', 'speech']));
-      expect(captions.store.layout.dir, under(['danaview', 'speech', 'models']));
+      expect(captions.service.paths.root, under(['dovo', 'speech']));
+      expect(captions.store.layout.dir, under(['dovo', 'speech', 'models']));
       await captions.dispose();
       device.controller.close().ignore();
     });
@@ -405,7 +405,7 @@ void main() {
           expect(app.container.read(exportHostProvider).onFreeUpSpace, isNotNull);
 
           await app.go('/settings/storage');
-          expect(find.byType(DanaviewStorageScreen), findsOneWidget);
+          expect(find.byType(DovoStorageScreen), findsOneWidget);
           expect(find.text(SpeechStorageStrings.storageTitle, skipOffstage: false), findsOneWidget);
           expect(tester.takeException(), isNull);
         } finally {
@@ -430,7 +430,7 @@ void main() {
         app.container.read(autoCaptionsHostProvider).onOpenPrivacyPolicy!();
         await pumpFrames(tester, count: 10);
         expect(app.location, settingsLocation(SettingsDestination.privacy));
-        expect(find.byType(DanaviewLegalScreen), findsOneWidget);
+        expect(find.byType(DovoLegalScreen), findsOneWidget);
 
         await app.go('/');
         await app.container.read(exportHostProvider).onFreeUpSpace!();
@@ -452,7 +452,7 @@ void main() {
       final app = await pumpWiredApp(tester, platform: TargetPlatform.iOS, engine: wiredEngine());
       try {
         await app.playVideo();
-        expect(find.byType(DanaviewPlayerScreen), findsOneWidget);
+        expect(find.byType(DovoPlayerScreen), findsOneWidget);
         final edit = find.byKey(_editKey);
         expect(edit, findsOneWidget);
         await app.container.read(playerControllerProvider.notifier).seek(const Duration(seconds: 12));
@@ -502,18 +502,18 @@ void main() {
         await tester.tap(row);
         await pumpFrames(tester, count: 10);
         expect(app.location, licensesLocation);
-        expect(find.byType(DanaviewLicensesScreen), findsOneWidget);
+        expect(find.byType(DovoLicensesScreen), findsOneWidget);
         expect(find.text('FFmpeg'), findsOneWidget);
         expect(find.text('mpv'), findsOneWidget);
 
         // A deep link opens it too, and Back returns to Settings.
         await app.go(licensesLocation);
         expect(app.location, '/settings/licenses');
-        expect(find.byType(DanaviewLicensesScreen), findsOneWidget);
-        expect(find.byType(DanaviewHomeScreen), findsNothing);
+        expect(find.byType(DovoLicensesScreen), findsOneWidget);
+        expect(find.byType(DovoHomeScreen), findsNothing);
         await tester.tap(find.tooltip('Back'));
         await pumpFrames(tester, count: 10);
-        expect(find.byType(DanaviewLicensesScreen), findsNothing);
+        expect(find.byType(DovoLicensesScreen), findsNothing);
         expect(tester.takeException(), isNull);
       } finally {
         await app.dispose();
@@ -532,8 +532,8 @@ void main() {
         expect(() => app.container.read(transcriptionServiceProvider), throwsA(anything));
 
         await app.playVideo();
-        expect(find.byType(DanaviewPlayerScreen), findsOneWidget);
-        final screen = tester.widget<DanaviewPlayerScreen>(find.byType(DanaviewPlayerScreen));
+        expect(find.byType(DovoPlayerScreen), findsOneWidget);
+        final screen = tester.widget<DovoPlayerScreen>(find.byType(DovoPlayerScreen));
         expect(screen.onEditVideo, isNull);
         expect(find.byKey(_editKey), findsNothing);
         expect(find.tooltip('Edit video (E)'), findsNothing);
@@ -568,7 +568,7 @@ void main() {
       try {
         await app.go(licensesLocation);
         expect(app.location, licensesLocation);
-        expect(find.byType(DanaviewLicensesScreen), findsOneWidget);
+        expect(find.byType(DovoLicensesScreen), findsOneWidget);
         expect(find.text('FFmpeg'), findsOneWidget);
         expect(tester.takeException(), isNull);
       } finally {

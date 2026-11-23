@@ -16,12 +16,12 @@
 
 import 'dart:io';
 
-import 'package:danaview_editor/src/app/strings/captions_strings.dart';
-import 'package:danaview_editor/src/app/strings/subtitle_io_strings.dart';
-import 'package:danaview_editor/src/editor/contracts/action_binding.dart';
-import 'package:danaview_editor/src/editor/contracts/action_ids.dart';
-import 'package:danaview_editor_core/formats.dart';
-import 'package:danaview_editor_core/model.dart';
+import 'package:dovo_editor/src/app/strings/captions_strings.dart';
+import 'package:dovo_editor/src/app/strings/subtitle_io_strings.dart';
+import 'package:dovo_editor/src/editor/contracts/action_binding.dart';
+import 'package:dovo_editor/src/editor/contracts/action_ids.dart';
+import 'package:dovo_editor_core/formats.dart';
+import 'package:dovo_editor_core/model.dart';
 import 'package:flutter/widgets.dart' show ValueKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -32,7 +32,7 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('scenario 8: auto captions with the tiny model', (tester) async {
-    expect(E2eConfig.autoCaptionsFlag, isTrue, reason: 'build with --dart-define=DANAVIEW_AUTO_CAPTIONS=true');
+    expect(E2eConfig.autoCaptionsFlag, isTrue, reason: 'build with --dart-define=DOVO_AUTO_CAPTIONS=true');
     await E2eApp.launch(tester);
     final staged = await E2eApp.stageSpeechModel();
     expect(staged, isTrue,

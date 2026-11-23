@@ -1,0 +1,8 @@
+name: dovo_ai_providers
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.2.0
+  meta: ^1.11.0
+  dovo_editor_core:
+    path: ../dovo_editor_core

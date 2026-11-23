@@ -9,7 +9,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Danaview</string>
+	<string>Dovo</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -17,7 +17,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>danaview</string>
+	<string>dovo</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -34,14 +34,14 @@
 	</array>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
-		<string>com.vecvel.danaview.export.*</string>
+		<string>com.vecvel.dovo.export.*</string>
 	</array>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Danaview uses the microphone only while you record a voiceover in the video editor.</string>
+	<string>Dovo uses the microphone only while you record a voiceover in the video editor.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Danaview saves photos and videos you export or save to your photo library.</string>
+	<string>Dovo saves photos and videos you export or save to your photo library.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Danaview shows your photos and videos in its library and lets you edit them. They stay on your device.</string>
+	<string>Dovo shows your photos and videos in its library and lets you edit them. They stay on your device.</string>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
@@ -54,10 +54,10 @@
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>CFBundleURLName</key>
-			<string>com.vecvel.danaview</string>
+			<string>com.vecvel.dovo</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>danaview</string>
+				<string>dovo</string>
 			</array>
 		</dict>
 	</array>

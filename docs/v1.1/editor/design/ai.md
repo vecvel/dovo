@@ -1,4 +1,4 @@
-# Danaview Editor: On-Device AI Subtitles (whisper.cpp) Design
+# Dovo Editor: On-Device AI Subtitles (whisper.cpp) Design
 
 > **Area:** AI subtitles ("Auto captions" in the UI): model management, on-device speech-to-text, cue segmentation, timeline insertion, regenerate, and how they connect to SRT/VTT export and burn-in.
 > **Status:** Design draft for the Editor release. There is no production code in this document. Dart, C, Swift and Kotlin snippets are interface sketches.
@@ -12,9 +12,9 @@
 ## 0. Decisions at a glance
 
 1. **Two new packages.**
-   - `packages/danaview_whisper` is a Flutter FFI plugin for iOS and Android only. It has a small C ABI shim over whisper.cpp, a device-profile channel, and a Dart runtime that polls native jobs. It knows nothing about projects.
-   - `packages/danaview_transcription` is Dart-only logic. It holds the model catalog and store, the resumable downloader, the transcription pipeline, segmentation, timeline mapping and caches. It implements the `TranscriptionService` that `ux.md` §2.4 consumes.
-   - The UI lives in `danaview_editor` (`flows/captions/`, owned by the UX area). This doc specifies its behavior, states and copy.
+   - `packages/dovo_whisper` is a Flutter FFI plugin for iOS and Android only. It has a small C ABI shim over whisper.cpp, a device-profile channel, and a Dart runtime that polls native jobs. It knows nothing about projects.
+   - `packages/dovo_transcription` is Dart-only logic. It holds the model catalog and store, the resumable downloader, the transcription pipeline, segmentation, timeline mapping and caches. It implements the `TranscriptionService` that `ux.md` §2.4 consumes.
+   - The UI lives in `dovo_editor` (`flows/captions/`, owned by the UX area). This doc specifies its behavior, states and copy.
 2. **whisper.cpp is pinned to `v1.9.4`**: tag object `7d75b149…`, commit `927cfce34f31707e17f2bff35c349632fb9e2c3a`, released 2026-09-11, bundling ggml 0.23.0 [VERIFIED]. `v1.9.5` came out on 2026-10-06 and is too new to ship. We bump only after a soak and a re-run of the eval suite (§16). The source is **vendored and pruned** (about 7.8 MB, 192 files) instead of added as a submodule, so CI checkouts and offline builds stay simple.
 3. **Native execution model.** The shim owns a **native worker thread** for each job. Dart never blocks inside FFI. The UI isolate polls a mutex-protected status and segment buffer every 250 ms. Cancellation is an atomic flag that whisper's `abort_callback` and `encoder_begin_callback` read. No Dart callbacks cross threads.
 4. **Acceleration.**
@@ -40,7 +40,7 @@
 
    Presets are Standard (2 × 42), Single line, and Short phrases (social), with 9:16 projects defaulting narrower. Cue edges are quantized to the project frame grid.
 9. **One undo step.** Generated captions arrive as `SubtitleCueDraft`s. The editor controller applies them as a single `EditCommand`, either `AddGeneratedCaptionTrack` or `ReplaceGeneratedCaptions`. The track carries `CaptionProvenance` (model, language, settings, transcript keys), which makes Regenerate possible. Generated cues are ordinary subtitle cues: fully editable, exportable as SRT/VTT, and burnable.
-10. **Privacy.** Audio, video and text never leave the device. The only network traffic is the model download from `huggingface.co`, which redirects to Hugging Face's CDN on `*.hf.co`. The privacy policy gains one bullet in "When Danaview uses the internet", plus storage and choices bullets (§13). The app shows MIT notices for whisper.cpp, the OpenAI Whisper weights and Silero VAD.
+10. **Privacy.** Audio, video and text never leave the device. The only network traffic is the model download from `huggingface.co`, which redirects to Hugging Face's CDN on `*.hf.co`. The privacy policy gains one bullet in "When Dovo uses the internet", plus storage and choices bullets (§13). The app shows MIT notices for whisper.cpp, the OpenAI Whisper weights and Silero VAD.
 
 ---
 
@@ -62,14 +62,14 @@
 - No summarization, chapters, keyword extraction, auto-edit or silence removal.
 - No cloud fallback.
 - No custom-vocabulary prompt in the UI. The API supports `initialPrompt`, but it stays unused in v1.
-- No desktop. The editor is gated off there (`ux.md` §4.1), and `danaview_whisper` declares no desktop platforms.
+- No desktop. The editor is gated off there (`ux.md` §4.1), and `dovo_whisper` declares no desktop platforms.
 
 ### 1.1 Corrections to the brief, found while reading the repo [VERIFIED]
 
 | Brief said | Repo says | Impact |
 |---|---|---|
-| iOS bundle id `com.vecvel.danaviewplayer` | `com.vecvel.danaview` (`project.pbxproj`) | Plugin bundle IDs and log subsystems use `com.vecvel.danaview.whisper`. |
-| Android applicationId `com.vecvel.danaview`, minSdk 21 | `com.vecvel.danaview`; `minSdk = flutter.minSdkVersion` = **24** in Flutter 3.44.2 (`FlutterExtension.kt`); NDK `28.2.13676358` | NDK r28 links with 16 KB page alignment by default. minSdk ≥ 23 means native libs are not extracted by default, which rules out ggml's directory-scanning `GGML_BACKEND_DL`. |
+| iOS bundle id `com.vecvel.dovoplayer` | `com.vecvel.dovo` (`project.pbxproj`) | Plugin bundle IDs and log subsystems use `com.vecvel.dovo.whisper`. |
+| Android applicationId `com.vecvel.dovo`, minSdk 21 | `com.vecvel.dovo`; `minSdk = flutter.minSdkVersion` = **24** in Flutter 3.44.2 (`FlutterExtension.kt`); NDK `28.2.13676358` | NDK r28 links with 16 KB page alignment by default. minSdk ≥ 23 means native libs are not extracted by default, which rules out ggml's directory-scanning `GGML_BACKEND_DL`. |
 | (n/a) | AGP 9.0.1, Kotlin 2.3.20, `android.builtInKotlin=false`, `android.newDsl=false` | The plugin's Gradle file applies `kotlin-android` explicitly. |
 | (n/a) | Flutter 3.44 enables **Swift Package Manager by default**; the app runs **hybrid** (SPM plus CocoaPods for media_kit) | The `plugin_ffi` template is CocoaPods-only. v1 ships a podspec; `Package.swift` is a deferred ticket (AI-D2). |
 | (n/a) | No `cmake` on the dev Mac; the Android SDK has CMake 3.22.1 | The iOS xcframework build needs `brew install cmake` (≥ 3.28, matching upstream's check). Android uses the SDK's CMake. |
@@ -97,7 +97,7 @@
 | VAD repo | `huggingface.co/ggml-org/whisper-vad`, revision `9ffd54a1e1ee413ddf265af9913beaf518d1639b`, licence tag `mit` | HF API [VERIFIED] |
 | Download behaviour | `GET /resolve/<rev>/<file>` → `302` to `https://us.aws.cdn.hf.co/xet-bridge-us/…` (signed, expiring); headers `x-linked-size`, `x-linked-etag` (= SHA-256), `x-repo-commit`; `accept-ranges: bytes`; ranged GET → `206` | curl [VERIFIED] |
 | AndroidX Media3 | latest stable `1.11.1`; `androidx.media3.inspector.MediaExtractorCompat` (artifact `media3-inspector`); `androidx.media3.common.audio.{SonicAudioProcessor (setOutputSampleRateHz), ChannelMixingAudioProcessor, ChannelMixingMatrix(int,int,float[])}` | Google Maven + `javap` [VERIFIED] |
-| Dart packages | `ffigen 23.0.0` (Dart ≥ 3.10), `ffi 2.2.0`, `crypto ^3.0.3` (already in `danaview_data`), `hooks 2.2.0` / `native_toolchain_cmake 0.3.2` (considered, not used) | pub.dev API [VERIFIED] |
+| Dart packages | `ffigen 23.0.0` (Dart ≥ 3.10), `ffi 2.2.0`, `crypto ^3.0.3` (already in `dovo_data`), `hooks 2.2.0` / `native_toolchain_cmake 0.3.2` (considered, not used) | pub.dev API [VERIFIED] |
 | `background_downloader` | 9.6.x requires Flutter ≥ 3.47 (incompatible); 9.5.9 is compatible | pub.dev API [VERIFIED]. Not used (§5.5). |
 
 ---
@@ -108,28 +108,28 @@
 
 ```
 lib/ (app root: providers overrides, routes)
- └─ danaview_editor (UX area: screens, controllers, flows/captions/*)
-     ├─ danaview_transcription (THIS AREA, Dart)        implements TranscriptionService (ux.md §2.4)
-     │   ├─ danaview_whisper (THIS AREA, FFI plugin: iOS + Android)
+ └─ dovo_editor (UX area: screens, controllers, flows/captions/*)
+     ├─ dovo_transcription (THIS AREA, Dart)        implements TranscriptionService (ux.md §2.4)
+     │   ├─ dovo_whisper (THIS AREA, FFI plugin: iOS + Android)
      │   ├─ <editor domain pkg> (Domain area)         TimeUs, TimeRange, FrameRate, MediaClip, SubtitleCue, EditCommand
-     │   ├─ danaview_data                                NetworkCancelToken, AppStorage dirs
+     │   ├─ dovo_data                                NetworkCancelToken, AppStorage dirs
      │   └─ crypto, path, characters, meta, collection
      └─ <editor engine pkg> (iOS/Android engine areas)  implements SpeechAudioExtractor (§7) via EditorEngine.jobs
 ```
 
 Rules:
-- `danaview_transcription` never imports the engine package or Flutter widgets. It gets audio extraction through the `SpeechAudioExtractor` port, which `editor_providers.dart` binds.
-- `danaview_whisper` never imports any `danaview_*` package.
-- `danaview_features` never imports either package. The Storage screen is reached through `ux.md` §4.8 `StorageContributor`.
+- `dovo_transcription` never imports the engine package or Flutter widgets. It gets audio extraction through the `SpeechAudioExtractor` port, which `editor_providers.dart` binds.
+- `dovo_whisper` never imports any `dovo_*` package.
+- `dovo_features` never imports either package. The Storage screen is reached through `ux.md` §4.8 `StorageContributor`.
 - A pubspec-parsing test enforces these rules, as `ux.md` §3.3 does.
 
 ### 3.2 Runtime data flow
 
 ```
-AutoCaptionsSheet ──► AutoCaptionsController (danaview_editor, UI isolate, StateNotifier)
+AutoCaptionsSheet ──► AutoCaptionsController (dovo_editor, UI isolate, StateNotifier)
                              │ preflight / start / cancel / provideLanguage
                              ▼
-                 TranscriptionServiceImpl (danaview_transcription, UI isolate, async only)
+                 TranscriptionServiceImpl (dovo_transcription, UI isolate, async only)
    ┌──────────────┬───────────────┬──────────────────┬────────────────┬───────────────┬───────────────┐
    ▼              ▼               ▼                  ▼                ▼               ▼
 SpeechModelStore  TranscriptionPlanner  SpeechAudioExtractor  WhisperRuntime   TranscriptCache   CaptionSegmenter
@@ -160,19 +160,19 @@ SpeechModelStore  TranscriptionPlanner  SpeechAudioExtractor  WhisperRuntime   T
 
 ---
 
-## 4. Native integration: `packages/danaview_whisper`
+## 4. Native integration: `packages/dovo_whisper`
 
 ### 4.1 Layout
 
 ```
-packages/danaview_whisper/
+packages/dovo_whisper/
   pubspec.yaml               # flutter: plugin: platforms:
-                             #   android: {ffiPlugin: true, package: com.vecvel.danaview.whisper, pluginClass: DanaviewWhisperPlugin}
-                             #   ios:     {ffiPlugin: true, pluginClass: DanaviewWhisperPlugin}
+                             #   android: {ffiPlugin: true, package: com.vecvel.dovo.whisper, pluginClass: DovoWhisperPlugin}
+                             #   ios:     {ffiPlugin: true, pluginClass: DovoWhisperPlugin}
                              # deps: ffi ^2.2.0; dev: ffigen ^23.0.0, flutter_test
   ffigen.yaml                # entry-point src/dv_whisper.h only → lib/src/ffi/dv_whisper_bindings.g.dart (DynamicLibrary class bindings)
   lib/
-    danaview_whisper.dart                         # exports runtime/device/support APIs only
+    dovo_whisper.dart                         # exports runtime/device/support APIs only
     src/ffi/dv_whisper_bindings.g.dart         # generated, committed
     src/ffi/library_loader.dart                # variant choice, ABI check, unsupported fallbacks
     src/runtime/whisper_runtime.dart           # WhisperRuntime, WhisperModel
@@ -180,7 +180,7 @@ packages/danaview_whisper/
     src/runtime/whisper_types.dart             # requests, options, RawSegment/RawWord, updates, WhisperException
     src/runtime/segment_json.dart              # schema v1 decoder (tolerant)
     src/device/device_profile.dart             # WhisperDeviceProfile, ThermalLevel, CpuFeature, GpuTier
-    src/device/device_channel.dart             # MethodChannel 'danaview/whisper', EventChannel 'danaview/whisper/events'
+    src/device/device_channel.dart             # MethodChannel 'dovo/whisper', EventChannel 'dovo/whisper/events'
     src/support.dart                           # WhisperSupport evaluation (pure, testable)
   src/                                         # shared native code (C++17, C ABI)
     dv_whisper.h  dv_whisper.cpp               # ABI surface, try/catch wrappers
@@ -203,11 +203,11 @@ packages/danaview_whisper/
   android/
     build.gradle.kts                           # library; externalNativeBuild → ../src/CMakeLists.txt
     src/main/AndroidManifest.xml
-    src/main/kotlin/com/vecvel/danaview/whisper/{DanaviewWhisperPlugin.kt, DeviceProfiler.kt, ThermalMonitor.kt}
+    src/main/kotlin/com/vecvel/dovo/whisper/{DovoWhisperPlugin.kt, DeviceProfiler.kt, ThermalMonitor.kt}
     src/test/kotlin/...                        # cpuinfo/thermal mapping unit tests
   ios/
-    danaview_whisper.podspec
-    Classes/DanaviewWhisperPlugin.swift  Classes/DeviceProfiler.swift  Classes/dv_whisper_forwarder.cpp
+    dovo_whisper.podspec
+    Classes/DovoWhisperPlugin.swift  Classes/DeviceProfiler.swift  Classes/dv_whisper_forwarder.cpp
     Resources/PrivacyInfo.xcprivacy
     Frameworks/WhisperCore.xcframework         # BUILD OUTPUT, git-ignored, stamped
   test/                                        # Dart unit tests with FakeDvBindings + mocked channels
@@ -239,13 +239,13 @@ The pruned tree measured from the pinned commit is about **7.8 MB / 192 files** 
   + forwarded CMAKE_TOOLCHAIN_FILE, ANDROID_ABI, ANDROID_PLATFORM, ANDROID_STL=c++_static, CMAKE_BUILD_TYPE
   ```
 
-  We then build `add_library(danaview_whisper SHARED <shim sources>)`, linked against the v80 static set, and `add_library(danaview_whisper_v82 SHARED <shim sources>)`, linked against the v82 static set (arm64 only). Link options: `-Wl,--version-script=dv_exports.map -Wl,--gc-sections -Wl,-z,max-page-size=16384`.
+  We then build `add_library(dovo_whisper SHARED <shim sources>)`, linked against the v80 static set, and `add_library(dovo_whisper_v82 SHARED <shim sources>)`, linked against the v82 static set (arm64 only). Link options: `-Wl,--version-script=dv_exports.map -Wl,--gc-sections -Wl,-z,max-page-size=16384`.
   - The 16 KB flag is redundant on NDK r28 but explicit. KleidiAI is off because it fetches sources at build time.
 - **Why not upstream `GGML_CPU_ALL_VARIANTS`?** It requires `GGML_BACKEND_DL` and shared libraries, and loads variants by **scanning a directory**. With minSdk 24, AGP keeps `.so` files uncompressed inside the APK, so no such directory exists. Two self-contained shims avoid that and are what the upstream Android example does in spirit [VERIFIED: the example builds `whisper_v8fp16_va` and picks it via `/proc/cpuinfo`].
 - **Runtime choice (Dart `library_loader.dart`):**
-  1. Open `libdanaview_whisper.so` (baseline, always safe).
+  1. Open `libdovo_whisper.so` (baseline, always safe).
   2. Call `dv_cpu_features()`, which returns a bitmask from `getauxval(AT_HWCAP)`: `HWCAP_ASIMDDP`, `HWCAP_FPHP`, `HWCAP_ASIMDHP`.
-  3. If DOTPROD, FPHP and ASIMDHP are all present, open `libdanaview_whisper_v82.so` and bind all calls to it. The baseline library stays mapped (about 3 MB of virtual memory) and is unused.
+  3. If DOTPROD, FPHP and ASIMDHP are all present, open `libdovo_whisper_v82.so` and bind all calls to it. The baseline library stays mapped (about 3 MB of virtual memory) and is unused.
   4. If opening fails (an armeabi-v7a device, or a missing `.so`), report `WhisperSupport.unsupported(libraryMissing)`.
 - **Size budget:** ≤ 3 MB per variant `.so` after stripping, so the arm64 download grows by about 6 MB or less (AAB ABI split) [VERIFY in AI-04].
 - **CI:** `.github/workflows/android-release.yml` needs no checkout change, because the source is vendored. The NDK CMake 3.22.1 must satisfy ggml's `cmake_minimum_required(3.14…3.28)` [VERIFIED]. If any ggml feature needs newer CMake, AI-04 pins `version = "3.31.x"` [VERIFY].
@@ -268,15 +268,15 @@ The pruned tree measured from the pinned commit is about **7.8 MB / 192 files** 
 - **Why Accelerate and BLAS are off:** ggml defines `ACCELERATE_NEW_LAPACK`/`ILP64` [VERIFIED]. Apple's new BLAS/LAPACK interface is iOS 16.4+ [VERIFY]. With a 13.0 deployment target, strongly bound `$NEWLAPACK` symbols would stop the **whole app** from launching on iOS < 16.4, because our framework loads at launch. Metal does the heavy lifting on supported devices, and NEON covers the rest. Acceptance (AI-05):
   - `nm -um` on the built framework shows no `NEWLAPACK` symbols, and no symbol introduced after 13.0 is strongly bound,
   - the app launches on an iOS 15 simulator runtime.
-- **Podspec (`danaview_whisper.podspec`):**
+- **Podspec (`dovo_whisper.podspec`):**
   - `s.platform = :ios, '13.0'`
   - `s.source_files = 'Classes/**/*.{swift,cpp,h}'`. The forwarder `dv_whisper_forwarder.cpp` `#include`s `../../src/*.cpp`, as the Flutter FFI template does.
   - `s.vendored_frameworks = 'Frameworks/WhisperCore.xcframework'`
   - `s.frameworks = 'Metal', 'MetalKit', 'Foundation'`, `s.libraries = 'c++'`
-  - `s.resource_bundles = {'danaview_whisper_privacy' => ['Resources/PrivacyInfo.xcprivacy']}`
+  - `s.resource_bundles = {'dovo_whisper_privacy' => ['Resources/PrivacyInfo.xcprivacy']}`
   - `pod_target_xcconfig`: `CLANG_CXX_LANGUAGE_STANDARD=c++17`, `HEADER_SEARCH_PATHS` to the xcframework headers, `GCC_PREPROCESSOR_DEFINITIONS='DV_IOS=1'`
-  - A Ruby guard **raises a clear error when the xcframework is missing**: "Run packages/danaview_whisper/tool/build_ios_xcframework.sh".
-  - Under the existing `use_frameworks!`, the pod becomes a dynamic framework that exports `dv_*`. Dart opens `danaview_whisper.framework/danaview_whisper`, falling back to `DynamicLibrary.process()`.
+  - A Ruby guard **raises a clear error when the xcframework is missing**: "Run packages/dovo_whisper/tool/build_ios_xcframework.sh".
+  - Under the existing `use_frameworks!`, the pod becomes a dynamic framework that exports `dv_*`. Dart opens `dovo_whisper.framework/dovo_whisper`, falling back to `DynamicLibrary.process()`.
 - **Privacy manifest:** the plugin uses the disk-space API (`volumeAvailableCapacityForImportantUsageKey`). It declares `NSPrivacyAccessedAPICategoryDiskSpace` with reason `E174.1`. ggml uses `clock_gettime(CLOCK_MONOTONIC)` and `sysctlbyname("machdep.cpu.brand_string")` [VERIFIED]; neither is a required-reason API to my knowledge [VERIFY]. No tracking, no collected data.
 - **Build integration:**
   - `ios/fastlane/Fastfile` `flutter_ipa` runs the script before `flutter build ipa` (fast no-op when the stamp matches).
@@ -452,7 +452,7 @@ PLANNING ─► (VAD-free chunk plan from RMS) ─► for chunk k:
   - `t0`/`t1` are the min/max of member token `t0`/`t1` (centiseconds → ms), clamped to the segment and forced monotonic. `p` is the minimum member token probability.
 - **Hallucination guard in native:** whisper already skips segments when `no_speech_prob > no_speech_thold && avg_logprob < logprob_thold`, and falls back on temperature when entropy/logprob are bad. The shim adds nothing more. All text-level filtering is in Dart (§8.3), where it is unit-testable.
 - **Threads:** `dv_job_set_threads` takes effect at the next chunk. Dart computes threads from the device profile and thermal state (§6).
-- **Logging:** `whisper_log_set` forwards to `os_log(subsystem "com.vecvel.danaview.whisper")` or `__android_log_print("DanaviewWhisper")` at the configured level. **Transcript text, prompts and file paths are never logged**, by policy and by test (§16).
+- **Logging:** `whisper_log_set` forwards to `os_log(subsystem "com.vecvel.dovo.whisper")` or `__android_log_print("DovoWhisper")` at the configured level. **Transcript text, prompts and file paths are never logged**, by policy and by test (§16).
 - **Crash surface:** `GGML_ASSERT` aborts the process. We reduce exposure by:
   - loading only SHA-256-verified models,
   - checking the `ggml` magic and size before `whisper_init`,
@@ -460,7 +460,7 @@ PLANNING ─► (VAD-free chunk plan from RMS) ─► for chunk k:
   - rejecting chunks shorter than 1 s (they skip, and are not sent to whisper),
   - never calling into a context that is still loading.
 
-### 4.7 Dart runtime API (`danaview_whisper`)
+### 4.7 Dart runtime API (`dovo_whisper`)
 
 ```dart
 /// Opens the native library for this CPU and checks the ABI. Never throws; see [support].
@@ -533,7 +533,7 @@ final class WhisperException implements Exception { const WhisperException(this.
 - A `Finalizer` frees the job if Dart drops it.
 - A job that has not changed `compute_ms` while RUNNING for 120 s emits a `stalled` diagnostic. Nothing kills it automatically.
 
-### 4.8 Platform channel (`DanaviewWhisperPlugin`)
+### 4.8 Platform channel (`DovoWhisperPlugin`)
 
 | Method / event | Returns / payload | iOS API | Android API |
 |---|---|---|---|
@@ -551,8 +551,8 @@ final class WhisperException implements Exception { const WhisperException(this.
 Swift sketch:
 
 ```swift
-public final class DanaviewWhisperPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
-  public static func register(with registrar: FlutterPluginRegistrar)   // channel "danaview/whisper", events "danaview/whisper/events"
+public final class DovoWhisperPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
+  public static func register(with registrar: FlutterPluginRegistrar)   // channel "dovo/whisper", events "dovo/whisper/events"
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult)
   public func onListen(withArguments: Any?, eventSink: @escaping FlutterEventSink) -> FlutterError?
   public func onCancel(withArguments: Any?) -> FlutterError?
@@ -564,7 +564,7 @@ Registration needs no Runner change. `GeneratedPluginRegistrant.register(with: e
 Kotlin sketch:
 
 ```kotlin
-class DanaviewWhisperPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, EventChannel.StreamHandler, ComponentCallbacks2 {
+class DovoWhisperPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, EventChannel.StreamHandler, ComponentCallbacks2 {
   override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding)
   override fun onMethodCall(call: MethodCall, result: MethodChannel.Result)
   override fun onListen(arguments: Any?, events: EventChannel.EventSink)
@@ -577,7 +577,7 @@ class DanaviewWhisperPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Ev
 
 ## 5. Models: catalog, download, verification, storage, consent, deletion
 
-### 5.1 Catalog (`danaview_transcription/lib/src/catalog/speech_model_catalog.dart`)
+### 5.1 Catalog (`dovo_transcription/lib/src/catalog/speech_model_catalog.dart`)
 
 All files are multilingual (no `.en` variants, because the user picks the language). Base URL: `https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/`.
 
@@ -626,13 +626,13 @@ abstract final class SpeechModelCatalog {
 
 | Path (under `getApplicationSupportDirectory()`) | Content | Backup | Cleared by |
 |---|---|---|---|
-| `danaview/speech/models/<file>` | verified model files | **excluded** (iOS resource key; Android rules) | user delete only |
-| `danaview/speech/models/<file>.part` + `.part.json` | partial download + sidecar `{url, bytes, sha256, written, updatedAt, catalogRevision}` | excluded | completion, cancel-with-discard, 7-day stale sweep |
-| `danaview/speech/models/manifest.json` | `{schema:1, installed:[{id, file, sha256, bytes, installedAt, verifiedAt, lastUsedAt}]}` written atomically (temp + rename) | excluded | n/a |
-| `danaview/speech/transcripts/<key>.json` | transcript cache (§8.4), LRU budget 64 MiB | included (small, user-derived) [ASSUMPTION; Persistence may prefer excluded] | LRU eviction; never by "Clear cache" |
-| `danaview/speech/transcripts/<key>.partial.jsonl` | per-chunk checkpoints | included | on completion; 30-day sweep |
-| `danaview/speech/jobs/<jobId>.json` | resumable job record (§8.6) | excluded | on completion/discard |
-| `danaview/speech/work/<jobId>/<unit>.wav` | extracted 16 kHz WAV (about 1.92 MB/min) | excluded | right after that unit is transcribed; startup sweep of anything older than 24 h |
+| `dovo/speech/models/<file>` | verified model files | **excluded** (iOS resource key; Android rules) | user delete only |
+| `dovo/speech/models/<file>.part` + `.part.json` | partial download + sidecar `{url, bytes, sha256, written, updatedAt, catalogRevision}` | excluded | completion, cancel-with-discard, 7-day stale sweep |
+| `dovo/speech/models/manifest.json` | `{schema:1, installed:[{id, file, sha256, bytes, installedAt, verifiedAt, lastUsedAt}]}` written atomically (temp + rename) | excluded | n/a |
+| `dovo/speech/transcripts/<key>.json` | transcript cache (§8.4), LRU budget 64 MiB | included (small, user-derived) [ASSUMPTION; Persistence may prefer excluded] | LRU eviction; never by "Clear cache" |
+| `dovo/speech/transcripts/<key>.partial.jsonl` | per-chunk checkpoints | included | on completion; 30-day sweep |
+| `dovo/speech/jobs/<jobId>.json` | resumable job record (§8.6) | excluded | on completion/discard |
+| `dovo/speech/work/<jobId>/<unit>.wav` | extracted 16 kHz WAV (about 1.92 MB/min) | excluded | right after that unit is transcribed; startup sweep of anything older than 24 h |
 
 On iOS this is `Library/Application Support`; on Android it is `files/` [VERIFIED: `AppStorage` uses `getApplicationSupportDirectory`]. WAVs deliberately do **not** live in the cache folder, because Settings › Storage "Clear cache" (`ux.md` §4.8) could delete them in the middle of a job. **Original media is only ever read** by the engine extractor, never written.
 
@@ -663,7 +663,7 @@ enum ModelDownloadFailureKind { offline, timeout, server, secureConnection, inte
    - `consent.disclosure` must equal the spec (id, file, bytes, sha256, host); otherwise fail with `consentMismatch`.
    - `freeDiskBytes ≥ remaining + 64 MiB`, else `diskFull`.
    - Acquire the wakelock (`ux.md` §4.7) and, on iOS, a background task.
-2. **Resolve the redirect.** `GET <huggingface URL>` with `followRedirects = false` and `User-Agent: Danaview/<version>` (no identifiers).
+2. **Resolve the redirect.** `GET <huggingface URL>` with `followRedirects = false` and `User-Agent: Dovo/<version>` (no identifiers).
    - Expect `302`.
    - Check `x-linked-size == spec.bytes` and `x-linked-etag == spec.sha256`. A mismatch fails **before** any download, with `sizeMismatch`/`checksumMismatch`.
    - Read `Location`. It is a signed CDN URL with `Expires`, so it is never persisted and resumes always re-resolve.
@@ -683,7 +683,7 @@ enum ModelDownloadFailureKind { offline, timeout, server, secureConnection, inte
 6. **Finish.** Rename atomically to the final name, call `excludeFromBackup`, update `manifest.json`, emit `done`. The VAD file follows the same path and is skipped if already installed.
 7. **App lifecycle.** On iOS background, keep downloading until the background task expires, then `cancel(keepPartial: true)` and record `interrupted`. On `resumed` the controller offers "Resume download", which is automatic if the sheet is still open.
 
-We use the existing `NetworkCancelToken` (`danaview_data`) for cancellation. The fake-client pattern from `StreamProbe` (`clientFactory`) makes every branch unit-testable.
+We use the existing `NetworkCancelToken` (`dovo_data`) for cancellation. The fake-client pattern from `StreamProbe` (`clientFactory`) makes every branch unit-testable.
 
 **Why not a native background downloader?** The files are 31–181 MB and the download is user-initiated and watched in a sheet. Foreground plus `Range` resume covers it. `background_downloader` 9.6 needs Flutter 3.47 [VERIFIED]. An iOS background `URLSession` needs AppDelegate plumbing. Revisit only if field data shows abandoned downloads (deferred ticket AI-D4).
 
@@ -696,8 +696,8 @@ A full re-hash runs only if the size differs or the manifest is missing. A `DV_M
 
 ### 5.4 Backup exclusion
 
-- **iOS:** `isExcludedFromBackup` on `danaview/speech/models/` and on each file.
-- **Android:** the app manifest gains `android:fullBackupContent="@xml/danaview_backup_rules"` (API ≤ 30) and `android:dataExtractionRules="@xml/danaview_data_extraction_rules"` (API 31+), each with `<exclude domain="file" path="danaview/speech/models/"/>`, `.../jobs/` and `.../work/`.
+- **iOS:** `isExcludedFromBackup` on `dovo/speech/models/` and on each file.
+- **Android:** the app manifest gains `android:fullBackupContent="@xml/dovo_backup_rules"` (API ≤ 30) and `android:dataExtractionRules="@xml/dovo_data_extraction_rules"` (API 31+), each with `<exclude domain="file" path="dovo/speech/models/"/>`, `.../jobs/` and `.../work/`.
 
 These XML files are app-level, so they are **co-owned with Persistence**, which also decides project backup policy. AI contributes the exclusion lines (AI-09). Without them, Android Auto Backup's 25 MB quota would be exceeded [VERIFY quota], and backups could silently stop.
 
@@ -724,7 +724,7 @@ Consent is **per download**. Each download needs a fresh tap, and nothing is rem
 ### 5.6 Deletion
 
 From Settings › Video editor › Auto captions, or from Storage › "Speech model" (`ux.md` §4.8):
-- `showDanaviewConfirm(destructive: true, title: 'Delete speech model?', message: 'Auto captions won't work until you download it again (57 MB). Captions already in your projects stay.')`.
+- `showDovoConfirm(destructive: true, title: 'Delete speech model?', message: 'Auto captions won't work until you download it again (57 MB). Captions already in your projects stay.')`.
 - While a job is running, the action is disabled with "In use by auto captions".
 - Deleting the last tier also deletes the VAD file. Transcripts are kept (they are project-derived text) and age out by LRU.
 
@@ -736,7 +736,7 @@ From Settings › Video editor › Auto captions, or from Storage › "Speech mo
 
 | Check | Rule | Outcome |
 |---|---|---|
-| Platform / ABI / OS | `WhisperSupport` | `unsupported(reason)`: the sheet shows `DanaviewEmptyState` with an explanation |
+| Platform / ABI / OS | `WhisperSupport` | `unsupported(reason)`: the sheet shows `DovoEmptyState` with an explanation |
 | RAM tier | §5.1 | Tier disabled |
 | Available memory | iOS `os_proc_available_memory() ≥ 1.3 × peakBudget`; Android `availMem − threshold ≥ 1.3 × peakBudget` and not `lowMemory` | Otherwise the sheet suggests a smaller tier ("Close other apps or choose Fast") |
 | Disk | `freeDisk ≥ Σ unit WAV bytes (1.92 MB/min) + 64 MiB` | `diskFull` |
@@ -796,7 +796,7 @@ final class SpeechAudioRequest {
   final MediaRef media;          // resolved by Persistence: path, content:// URI, or security-scoped bookmark
   final TimeRange range;         // source time, µs
   final int? audioStream;        // null = default/first audio track
-  final String outputPath;       // under danaview/speech/work/
+  final String outputPath;       // under dovo/speech/work/
 }
 abstract interface class SpeechAudioExtraction {
   Stream<double> get progress;                 // 0..1, ≤ 10 Hz
@@ -848,7 +848,7 @@ Reversed clips are excluded (reversed speech is meaningless). Freeze frames have
 
 ---
 
-## 8. Transcription pipeline (`danaview_transcription`)
+## 8. Transcription pipeline (`dovo_transcription`)
 
 ### 8.1 Service (implements `ux.md` §2.4, extended)
 
@@ -912,7 +912,7 @@ final class TranscriptionResult { final List<SubtitleCueDraft> drafts; final Cap
 final class SubtitleCueDraft { final TimeRange range; final String text; }  // timeline time, frame-quantized, '\n' between lines
 ```
 
-The controller applies `result` through the domain command (§10). The service never mutates the project. This keeps `danaview_transcription` pure and lets the job finish even if the timeline changed meanwhile, because mapping uses `timeline()` at the end.
+The controller applies `result` through the domain command (§10). The service never mutates the project. This keeps `dovo_transcription` pure and lets the job finish even if the timeline changed meanwhile, because mapping uses `timeline()` at the end.
 
 ### 8.2 Steps
 
@@ -980,7 +980,7 @@ Times are absolute **source** µs. Unknown `schema` values are discarded and reg
 
 `jobs/<jobId>.json` holds `{project, request (serializable), units with state, detected language, startedAt}`. It is written at start and on each unit transition.
 
-When the editor opens a project with a pending record, the Captions tool shows a `DanaviewSurface` notice: "Auto captions were interrupted. Resume?" with the buttons Resume and Discard. Resume re-runs the request. Completed units are cache hits, and the unit in progress resumes at its last checkpointed chunk end (`range_start_ms`). Records older than 7 days are dropped silently.
+When the editor opens a project with a pending record, the Captions tool shows a `DovoSurface` notice: "Auto captions were interrupted. Resume?" with the buttons Resume and Discard. Resume re-runs the request. Completed units are cache hits, and the unit in progress resumes at its last checkpointed chunk end (`range_start_ms`). Records older than 7 days are dropped silently.
 
 ### 8.7 Failure taxonomy (Dart)
 
@@ -1062,7 +1062,7 @@ There are 99 entries, generated from whisper's `g_lang` (ids 0–98) [VERIFIED l
 - `rtl` covers ar, fa, ur, he, yi, ps, sd.
 - `qualityHint` marks languages where Fast and Balanced are weak, so the sheet recommends Accurate. We fill it from OpenAI's published per-language WER (Whisper paper, FLEURS table) during AI-19 [VERIFY numbers]. Until then, mark everything outside the top 30 by FLEURS WER.
 
-The picker (`ux.md` `language_picker.dart` with `DanaviewSearchField`) lists "Detect automatically" first, then the last 3 languages used, then all languages sorted by English name with the native name as a subtitle. Search matches the English name, the native name and the code.
+The picker (`ux.md` `language_picker.dart` with `DovoSearchField`) lists "Detect automatically" first, then the last 3 languages used, then all languages sorted by English name with the native name as a subtitle. Search matches the English name, the native name and the code.
 
 ---
 
@@ -1163,7 +1163,7 @@ Two requirements from this area:
 ## 11. UX (files owned by `ux.md`; behavior and copy specified here)
 
 ### 11.1 Entry points
-- **Captions tool** (`ux.md` §6.3 tool strip, "Captions"): the panel has an **Auto captions** tile (icon+text, rounded rectangle; `Icons.subtitles_rounded` [VERIFY exists]) that opens `AutoCaptionsSheet` (modal `showDanaviewSheet`, a flow per `ux.md` §0.2).
+- **Captions tool** (`ux.md` §6.3 tool strip, "Captions"): the panel has an **Auto captions** tile (icon+text, rounded rectangle; `Icons.subtitles_rounded` [VERIFY exists]) that opens `AutoCaptionsSheet` (modal `showDovoSheet`, a flow per `ux.md` §0.2).
 - **Clip context menu / long-press:** "Auto captions for this clip" opens the sheet with scope = clip.
 - **Subtitle track menu:** "Regenerate captions…" (§10.3).
 - **Interrupted job notice** (§8.6).
@@ -1199,17 +1199,17 @@ The controller keeps itself alive (`ref.keepAlive()`) while a job runs, so closi
 
 ### 11.3 Copy (centralized in `editor_strings.dart`)
 
-**Configure step** (`DanaviewStepIndicator` "Step 1 of 2"):
+**Configure step** (`DovoStepIndicator` "Step 1 of 2"):
 - Title: **Auto captions**
 - "Spoken language": dropdown → language picker. Default: last used, else "Detect automatically".
-- "Quality": `DanaviewSegmentedControl` (wraps to `DanaviewChipGroup` under 360 px):
+- "Quality": `DovoSegmentedControl` (wraps to `DovoChipGroup` under 360 px):
   - Fast · 31 MB
   - Balanced · 57 MB
   - Accurate · 181 MB
 
   Installed tiers show "Ready" instead of a size. Unavailable tiers are disabled with the reason as their semantics hint.
 - "Captions from": This clip | Whole video. The Advanced section lists audio tracks with switches; music tracks are off by default.
-- "Layout": Standard (2 lines) | Single line | Short phrases. Advanced shows max characters per line, reading speed, and "Include sound descriptions" (`DanaviewSwitchRow`).
+- "Layout": Standard (2 lines) | Single line | Short phrases. Advanced shows max characters per line, reading speed, and "Include sound descriptions" (`DovoSwitchRow`).
 - Footer note (caption style): "Captions are created on this device. Your video and audio are never uploaded."
 - Primary button: **Create captions**. Secondary button: Cancel.
 
@@ -1221,7 +1221,7 @@ The controller keeps itself alive (`ref.keepAlive()`) while a job runs, so closi
 - Buttons: **Not now** (secondary), **Download 57 MB** (primary).
 
 **Downloading:**
-- "Downloading speech model… 23 of 57 MB" with `DanaviewProgressBar` and a Cancel button.
+- "Downloading speech model… 23 of 57 MB" with `DovoProgressBar` and a Cancel button.
 - Errors reuse the downloader kinds:
   - offline: "You're offline. Connect to the internet to download the speech model."
   - checksumMismatch: "The download was damaged. Try again."
@@ -1238,26 +1238,26 @@ The controller keeps itself alive (`ref.keepAlive()`) while a job runs, so closi
   - "Finishing up"
 - Partial text preview: one line, ellipsized, live region off.
 - Paused lines:
-  - "Paused while Danaview is in the background"
+  - "Paused while Dovo is in the background"
   - "Paused while your device cools down"
   - "Waiting for the export to finish"
 - Buttons: **Cancel** (secondary), **Hide** (ghost; keeps running).
 
-**Needs language:** "Which language is spoken?" with the top 3 as `DanaviewChoiceChip`s ("Hindi 62%", …), "Other language…", and Continue.
+**Needs language:** "Which language is spoken?" with the top 3 as `DovoChoiceChip`s ("Hindi 62%", …), "Other language…", and Continue.
 
 **Done:** sheet closes. Toast: "Added 128 captions (English)". If clips were skipped, the toast becomes "Added 128 captions. 2 clips were skipped", and the detail is in the track's info.
 
-**No speech:** `DanaviewDialog` "No speech found", message "We couldn't hear anyone speaking in the selected clips."
+**No speech:** `DovoDialog` "No speech found", message "We couldn't hear anyone speaking in the selected clips."
 
 ### 11.4 Layout rules (standing UI rules)
 - Custom components only: no `AlertDialog`, `ListTile`, `Slider` or `LinearProgressIndicator`. Solid surfaces, soft shadows, hairline borders. Figtree.
-- Every row must fit at **280–1280 px widths at text scale 0.85–1.35**: `Wrap`/`Flexible`, one-line ellipsis for names, `DanaviewSegmentedControl` falling back to chips.
+- Every row must fit at **280–1280 px widths at text scale 0.85–1.35**: `Wrap`/`Flexible`, one-line ellipsis for names, `DovoSegmentedControl` falling back to chips.
 - The sheet is scrollable. Its max height is 0.85 of the screen and it is keyboard-aware.
 - Widget tests use the `ux.md` §21 surface matrix (AI-16).
 
 ### 11.5 Settings, storage, tasks
-- **Settings › Video editor › Auto captions** section (`editor_settings_screen.dart`, `ux.md` §4.8). One `DanaviewListTile` per tier: "Balanced · 57 MB · Ready", trailing "Delete"; or "Fast · 31 MB", trailing "Download", which goes through the consent view. Below that: "Default quality", "Default language", "Include sound descriptions", and the privacy paragraph with a Privacy Policy link.
-- **Storage contributor "Speech model"** (`ux.md` §4.8). `measure()` sums `danaview/speech/models` plus partials. The clear action is "Delete speech models" (§5.6).
+- **Settings › Video editor › Auto captions** section (`editor_settings_screen.dart`, `ux.md` §4.8). One `DovoListTile` per tier: "Balanced · 57 MB · Ready", trailing "Delete"; or "Fast · 31 MB", trailing "Download", which goes through the consent view. Below that: "Default quality", "Default language", "Include sound descriptions", and the privacy paragraph with a Privacy Policy link.
+- **Storage contributor "Speech model"** (`ux.md` §4.8). `measure()` sums `dovo/speech/models` plus partials. The clear action is "Delete speech models" (§5.6).
 - **Background tasks sheet:** the active `TranscriptionJob` appears with title "Auto captions", progress and Cancel.
 
 ---
@@ -1277,14 +1277,14 @@ All of these are compatible with the app's proprietary licence. Downloading mode
 
 ## 13. Privacy policy and store disclosures
 
-`ux.md` §20 merges these into `packages/danaview_features/lib/src/more/legal_texts.dart`. The exact AI blocks follow.
+`ux.md` §20 merges these into `packages/dovo_features/lib/src/more/legal_texts.dart`. The exact AI blocks follow.
 
-In **"When Danaview uses the internet"**, add after "Stream check":
+In **"When Dovo uses the internet"**, add after "Stream check":
 
 ```dart
 LegalBullet(
   lead: 'Speech model for auto captions',
-  'Only if you choose to create captions automatically, Danaview downloads a speech-recognition model '
+  'Only if you choose to create captions automatically, Dovo downloads a speech-recognition model '
   '(about 31 to 181 MB, depending on the quality you pick) from Hugging Face (huggingface.co), which '
   "delivers it through its download network on hf.co. The request contains only the model's file name. "
   'No video, audio, captions or personal data are sent. Hugging Face sees the usual details of the '
@@ -1293,7 +1293,7 @@ LegalBullet(
 ),
 ```
 
-In **"What Danaview stores on your device"**, add:
+In **"What Dovo stores on your device"**, add:
 
 ```dart
 LegalBullet(
@@ -1310,7 +1310,7 @@ LegalBullet('Delete downloaded speech models at any time in Settings › Video e
 
 Also:
 - Bump `legalEffectiveDate`.
-- Update the hosted policy at `https://vecvel.com/ios/danaview/privacy` (owner action).
+- Update the hosted policy at `https://vecvel.com/ios/dovo/privacy` (owner action).
 - **App Store privacy label / Play Data safety:** unchanged. No data is collected or shared, because downloading a public file is not collection.
 - **Store descriptions:** "All your data stays strictly on your device" (iOS) and "100% on-device" (Android) remain true. Release notes should say "Auto captions run on your device; a one-time model download is needed."
 
@@ -1358,7 +1358,7 @@ Sparse speech gets faster (VAD skips silence). Sustained runs over 5 minutes may
 
 | Failure | Detected at | User sees | Recovery |
 |---|---|---|---|
-| Unsupported device or OS, library missing (armeabi-v7a) | `support()` | `DanaviewEmptyState`: "Auto captions aren't available on this device." plus the reason ("Needs iOS 15 or later" / "Needs a 64-bit device") | None |
+| Unsupported device or OS, library missing (armeabi-v7a) | `support()` | `DovoEmptyState`: "Auto captions aren't available on this device." plus the reason ("Needs iOS 15 or later" / "Needs a 64-bit device") | None |
 | Tier needs more RAM | offers | Disabled segment with hint | Pick a lower tier |
 | Low available memory at start | preflight | "There isn't enough free memory right now. Close other apps or choose Fast." | Retry |
 | Download errors | downloader | §11.3 copy | Retry (resumes) |
@@ -1378,7 +1378,7 @@ All failures are typed. Raw `PlatformException`s and `WhisperException`s are map
 
 ## 16. Testing strategy
 
-### 16.1 Dart unit tests (`danaview_whisper/test`, `danaview_transcription/test`)
+### 16.1 Dart unit tests (`dovo_whisper/test`, `dovo_transcription/test`)
 
 - **Loader:** variant selection from HWCAP masks (fake bindings); ABI mismatch → `abiMismatch`; desktop → `unsupported(platform)`.
 - **WhisperJob polling with `FakeDvBindings`:**
@@ -1404,9 +1404,9 @@ All failures are typed. Raw `PlatformException`s and `WhisperException`s are map
   - frame quantization at 23.976, 25, 29.97 and 60 fps.
 - **Planner and mapping:** split clip → one unit; mute, solo and role filters; reversed and freeze excluded; speed 0.25×–4× and ramps (`timelineTimeOf` fake with a piecewise-linear map); partially visible words; overlap priority; cut points.
 - **Service orchestration** (fake runtime, extractor, store, cache, clock): phase order and weights; ETA; language auto (confident vs `needsLanguage`); cache hit, miss and superset reuse; checkpoint write and resume; cancel at each phase cleans up WAVs; export-active waiting and pausing; iOS lifecycle pause/resume; failure mapping for every kind in §15.
-- **Architecture tests:** the pubspec dependency rules (§3.1); `UserConsent.accepted(` call sites limited to `model_consent_view.dart`; no `print`/`debugPrint` of transcript text in `danaview_transcription` (a grep test for `partialText`/`text` passed into logging calls).
+- **Architecture tests:** the pubspec dependency rules (§3.1); `UserConsent.accepted(` call sites limited to `model_consent_view.dart`; no `print`/`debugPrint` of transcript text in `dovo_transcription` (a grep test for `partialText`/`text` passed into logging calls).
 
-### 16.2 Widget tests (`danaview_editor/test/flows/captions/`, UX-owned harness)
+### 16.2 Widget tests (`dovo_editor/test/flows/captions/`, UX-owned harness)
 
 - Every sheet state (configure, consent, downloading, error, running, paused, needsLanguage, done, unsupported) across the `ux.md` surface matrix: **280×500 @ 1.35 … 1280×800 @ 0.85**. Assert no `RenderFlex` overflow and every element inside the sheet bounds (`expectInside`).
 - No Material chrome: the tree contains no `AlertDialog`, `ListTile`, `Slider`, `LinearProgressIndicator` or `CircularProgressIndicator`.
@@ -1447,7 +1447,7 @@ All failures are typed. Raw `PlatformException`s and `WhisperException`s are map
   7. SRT export round-trip.
   8. Burn-in export of Arabic and Japanese captions: visual check plus golden frame compare between preview and export (shared with Subtitles/engines).
 
-### 16.5 Accuracy evaluation harness (`danaview_transcription/tool/eval/`)
+### 16.5 Accuracy evaluation harness (`dovo_transcription/tool/eval/`)
 
 - A host CLI runs the same shim (CPU) over an eval set of about 40 clips in 10 languages. Sources and licences:
   - Common Voice (CC0),
@@ -1465,12 +1465,12 @@ All failures are typed. Raw `PlatformException`s and `WhisperException`s are map
 |---|---|---|---|---|
 | `TranscriptionService`, `TranscriptionJob`, `SubtitleCueDraft`, `UserConsent` | UX (`ux.md` §2.4) | AI provides | §8.1 extends the minimum (`offers`, `preflight`, `resegment`, `activeJob`, `resumableFor`, `provideLanguage`). UX adopts the extensions or keeps them behind its controller. | §8.1 |
 | Auto captions sheet, consent view, language picker, settings section, storage contributor, tasks entry | UX | UX owns the files; AI specifies behaviour and copy | §11 | §11 |
-| `DanaviewProgressBar`, `DanaviewSearchField`, `DanaviewStepIndicator` | UX / UI kit (`ux.md` §3.2) | AI consumes | Must exist before AI-16 | n/a |
+| `DovoProgressBar`, `DovoSearchField`, `DovoStepIndicator` | UX / UI kit (`ux.md` §3.2) | AI consumes | Must exist before AI-16 | n/a |
 | `TimelineView` adapter over `EditProject`, `MediaClip`, `FrameRate`, `TimeRange`; `timelineTimeOf(source)` inverse speed map; track role | Domain | AI consumes | Exact inverse time map for constant speed and ramps; `AudioRole` or an equivalent music flag | §10.1 |
 | `AddGeneratedCaptionTrack`, `ReplaceGeneratedCaptions`, `CaptionProvenance`, `CueOrigin`, `editedAfterGeneration` | Domain | AI proposes, Domain owns | One history entry; rejections as data | §10.2 |
 | Project schema bump (additive fields) | Persistence | Persistence owns | Migration defaults | §10.2 |
 | `MediaRef` resolution (paths, `content://`, security-scoped bookmarks), availability, `mediaFingerprint` | Persistence / media pool | AI consumes | Stable fingerprint string per media | §8.2 |
-| Backup rules XML (Android), app-support dir policy | Persistence | Co-owned | Exclusion lines for `danaview/speech/{models,jobs,work}` | §5.4 |
+| Backup rules XML (Android), app-support dir policy | Persistence | Co-owned | Exclusion lines for `dovo/speech/{models,jobs,work}` | §5.4 |
 | `SpeechAudioExtractor` (`EditorEngine.jobs.extractSpeechAudio`) | iOS and Android engines | AI defines, engines implement | 16 kHz mono s16 WAV, sample-accurate range, progress, cancel, typed errors | §7 |
 | `BackgroundWorkGuard` (foreground service / iOS background task), `exportActive` signal | Engines / UX tasks | AI consumes | Lease API; export activity stream | §6.3 |
 | Subtitle rendering (explicit `\n`, font fallback, RTL) in preview and burn-in; SRT/VTT codec | Subtitles feature (Domain + engines + UX) | AI consumes | §10.4 requirements | §10.4 |
@@ -1480,20 +1480,20 @@ All failures are typed. Raw `PlatformException`s and `WhisperException`s are map
 
 ## 18. Implementation tickets (ordered)
 
-Size: S ≤ 2 days, M ≤ 1 week, L ≤ 2 weeks. All tickets land behind the compile-time flag `--dart-define=DANAVIEW_AUTO_CAPTIONS=true` until AI-20 passes. There is no remote config, for privacy.
+Size: S ≤ 2 days, M ≤ 1 week, L ≤ 2 weeks. All tickets land behind the compile-time flag `--dart-define=DOVO_AUTO_CAPTIONS=true` until AI-20 passes. There is no remote config, for privacy.
 
 ### Milestone M1: native foundation
 
 **AI-01 · Vendor whisper.cpp v1.9.4 (pruned)** · S
-- Files: `packages/danaview_whisper/third_party/whisper.cpp/**`, `third_party/VENDORED.md`, `tool/vendor_whisper.sh`, `LICENSE-THIRD-PARTY.md`.
+- Files: `packages/dovo_whisper/third_party/whisper.cpp/**`, `third_party/VENDORED.md`, `tool/vendor_whisper.sh`, `LICENSE-THIRD-PARTY.md`.
 - Depends on: n/a.
 - Acceptance:
   - The script reproduces the tree byte-for-byte from commit `927cfce3…`, after checking the tarball sha256.
   - A host CMake configure and build with the §4.3 option set and the §4.4 option set (macOS host, iOS SDK) succeeds with the pruned tree.
   - The licence file is present.
 
-**AI-02 · `danaview_whisper` plugin skeleton and C ABI** · M
-- Files: `packages/danaview_whisper/{pubspec.yaml, ffigen.yaml, lib/danaview_whisper.dart, lib/src/ffi/*, lib/src/support.dart}`, `src/dv_whisper.h`.
+**AI-02 · `dovo_whisper` plugin skeleton and C ABI** · M
+- Files: `packages/dovo_whisper/{pubspec.yaml, ffigen.yaml, lib/dovo_whisper.dart, lib/src/ffi/*, lib/src/support.dart}`, `src/dv_whisper.h`.
 - Depends on: AI-01.
 - Acceptance:
   - The header matches §4.5. ffigen output is committed and regenerates without a diff in CI.
@@ -1506,10 +1506,10 @@ Size: S ≤ 2 days, M ≤ 1 week, L ≤ 2 weeks. All tickets land behind the com
 - Acceptance: all §16.3 C++ host tests pass on macOS and Linux CI, including a TSan job. A grep check confirms logs never contain segment text or paths. `dv_job_free` never leaks (ASan job).
 
 **AI-04 · Android native build** · M
-- Files: `packages/danaview_whisper/android/**`, `src/CMakeLists.txt` (Android part), `src/dv_exports.map`, `.github/workflows/android-release.yml` (size check step).
+- Files: `packages/dovo_whisper/android/**`, `src/CMakeLists.txt` (Android part), `src/dv_exports.map`, `.github/workflows/android-release.yml` (size check step).
 - Depends on: AI-03.
 - Acceptance:
-  - The AAB contains `libdanaview_whisper.so` (arm64-v8a, x86_64) and `libdanaview_whisper_v82.so` (arm64-v8a), and no armeabi-v7a copies.
+  - The AAB contains `libdovo_whisper.so` (arm64-v8a, x86_64) and `libdovo_whisper_v82.so` (arm64-v8a), and no armeabi-v7a copies.
   - ELF `LOAD` alignment is 16 KB (checked with the Android `check_elf_alignment.sh` or `llvm-readelf`).
   - Only `dv_*` symbols are exported. Each `.so` is ≤ 3 MB.
   - Variant selection is logged correctly on an A55-class device and a dotprod device.
@@ -1517,7 +1517,7 @@ Size: S ≤ 2 days, M ≤ 1 week, L ≤ 2 weeks. All tickets land behind the com
   - There is no duplicate `libc++_shared.so` packaging conflict with media_kit.
 
 **AI-05 · iOS native build** · M
-- Files: `packages/danaview_whisper/ios/**`, `tool/build_ios_xcframework.sh`, `.gitignore`, `ios/fastlane/Fastfile` (pre-build step), `README.md` (setup).
+- Files: `packages/dovo_whisper/ios/**`, `tool/build_ios_xcframework.sh`, `.gitignore`, `ios/fastlane/Fastfile` (pre-build step), `README.md` (setup).
 - Depends on: AI-03.
 - Acceptance:
   - A clean checkout plus the script plus `flutter build ipa` succeeds.
@@ -1528,7 +1528,7 @@ Size: S ≤ 2 days, M ≤ 1 week, L ≤ 2 weeks. All tickets land behind the com
   - App Store Connect validation passes (no ITMS-90208). The privacy manifest is included. The IPA grows by ≤ 6 MB (thinned arm64).
 
 **AI-06 · Device profile and events channel** · M
-- Files: `lib/src/device/*`, `ios/Classes/{DanaviewWhisperPlugin.swift, DeviceProfiler.swift}`, `android/src/main/kotlin/com/vecvel/danaview/whisper/*`, `android/src/test/**`.
+- Files: `lib/src/device/*`, `ios/Classes/{DovoWhisperPlugin.swift, DeviceProfiler.swift}`, `android/src/main/kotlin/com/vecvel/dovo/whisper/*`, `android/src/test/**`.
 - Depends on: AI-02.
 - Acceptance:
   - Every §4.8 method and event works on one iOS and one Android device (manual checklist). Dart parsing is defensive (unit tests with malformed maps).
@@ -1547,13 +1547,13 @@ Size: S ≤ 2 days, M ≤ 1 week, L ≤ 2 weeks. All tickets land behind the com
 
 ### Milestone M2: transcription core
 
-**AI-08 · `danaview_transcription` package, catalog, languages, core types** · S
-- Files: `packages/danaview_transcription/{pubspec.yaml, lib/danaview_transcription.dart, lib/src/catalog/*, lib/src/models/*}`.
+**AI-08 · `dovo_transcription` package, catalog, languages, core types** · S
+- Files: `packages/dovo_transcription/{pubspec.yaml, lib/dovo_transcription.dart, lib/src/catalog/*, lib/src/models/*}`.
 - Depends on: AI-07 and the Domain types (`TimeUs`, `TimeRange`, `FrameRate`, ids).
 - Acceptance: catalog and language tests (§16.1) pass, and the dependency-rule test is added.
 
 **AI-09 · Model store and resumable downloader** · M
-- Files: `lib/src/models_store/*`, `android/app/src/main/res/xml/danaview_{backup_rules,data_extraction_rules}.xml` plus manifest attributes (co-owned with Persistence).
+- Files: `lib/src/models_store/*`, `android/app/src/main/res/xml/dovo_{backup_rules,data_extraction_rules}.xml` plus manifest attributes (co-owned with Persistence).
 - Depends on: AI-06, AI-08.
 - Acceptance:
   - All downloader unit tests pass.
@@ -1601,7 +1601,7 @@ Size: S ≤ 2 days, M ≤ 1 week, L ≤ 2 weeks. All tickets land behind the com
 ### Milestone M3: UX
 
 **AI-16 · Auto captions flow** (paired with UX) · L
-- Files: `packages/danaview_editor/lib/src/editor/flows/captions/*` (`auto_captions_sheet.dart`, `auto_captions_controller.dart`, `language_picker.dart`, `model_consent_view.dart`, `captions_progress_panel.dart`), `editor_strings.dart` additions.
+- Files: `packages/dovo_editor/lib/src/editor/flows/captions/*` (`auto_captions_sheet.dart`, `auto_captions_controller.dart`, `language_picker.dart`, `model_consent_view.dart`, `captions_progress_panel.dart`), `editor_strings.dart` additions.
 - Depends on: AI-14, AI-15, UI kit additions.
 - Acceptance: all §11 states implemented with the §11.3 copy; §16.2 widget tests pass across the full surface matrix; no Material chrome; semantics checked with TalkBack and VoiceOver on one device each.
 
@@ -1611,14 +1611,14 @@ Size: S ≤ 2 days, M ≤ 1 week, L ≤ 2 weeks. All tickets land behind the com
 - Acceptance: instant re-split ≤ 300 ms for 30 min of speech; the edited-cues confirm; replace-in-range for clip scope; the resume notice appears after a kill.
 
 **AI-18 · Settings, storage, privacy and licences** · M
-- Files: `packages/danaview_editor/lib/src/settings/editor_settings_screen.dart` (section), `editor_storage_contributor.dart` (speech model), `packages/danaview_features/lib/src/more/legal_texts.dart`, a new custom `danaview_licences_screen.dart` plus route (if UX doesn't already own one), and `lib/main.dart` (`LicenseRegistry.addLicense`).
+- Files: `packages/dovo_editor/lib/src/settings/editor_settings_screen.dart` (section), `editor_storage_contributor.dart` (speech model), `packages/dovo_features/lib/src/more/legal_texts.dart`, a new custom `dovo_licences_screen.dart` plus route (if UX doesn't already own one), and `lib/main.dart` (`LicenseRegistry.addLicense`).
 - Depends on: AI-09.
 - Acceptance: deleting a model from Settings and from Storage works and is blocked during a job; the privacy text matches §13 exactly; the effective date is bumped; the licences screen lists the whisper.cpp, OpenAI Whisper and Silero notices verbatim; widget overflow tests pass.
 
 ### Milestone M4: hardening
 
 **AI-19 · Benchmarks, accuracy eval, tuning** · L
-- Files: `packages/danaview_transcription/tool/eval/**`, `integration_test/ai_benchmark_test.dart`, `docs/v1.1/editor/ai-eval.md`, catalog constants.
+- Files: `packages/dovo_transcription/tool/eval/**`, `integration_test/ai_benchmark_test.dart`, `docs/v1.1/editor/ai-eval.md`, catalog constants.
 - Depends on: AI-14.
 - Acceptance:
   - The §14.1 table is replaced by measured values on the §16.4 matrix.
@@ -1637,7 +1637,7 @@ Size: S ≤ 2 days, M ≤ 1 week, L ≤ 2 weeks. All tickets land behind the com
 ### Deferred (designed for, not in v1 unless the owner pulls them in)
 
 - **AI-D1 · Core ML encoder (iOS):** `WHISPER_COREML=ON` with `ALLOW_FALLBACK`. Download `ggml-<tier>-encoder.mlmodelc.zip` (tiny 15.0 MB, base 37.9 MB, small 163.1 MB, sha256 in the HF tree [VERIFIED sizes]), then unzip with a pure-Dart `archive` in an isolate. First-run ANE compile latency must be shown in the UI.
-- **AI-D2 · SwiftPM `Package.swift`** for `danaview_whisper` (binaryTarget plus C target), once Flutter requires it.
+- **AI-D2 · SwiftPM `Package.swift`** for `dovo_whisper` (binaryTarget plus C target), once Flutter requires it.
 - **AI-D3 · Android GPU backends** (OpenCL Adreno / Vulkan), behind a device allow-list and benchmark gating.
 - **AI-D4 · Native background downloads** (iOS background `URLSession` / Android WorkManager) if field data shows abandoned downloads.
 - **AI-D5 · iOS 26 `BGContinuedProcessingTask`** for long jobs in the background [VERIFY API and GPU entitlement].

@@ -6,15 +6,15 @@
 // measured on rendered pixels); and the overlay never overflows in cells from 40 to 1280 px wide at
 // text scale 0.85–1.35, with a semantics label.
 
-// The root package reaches danaview_library through danaview_features.
+// The root package reaches dovo_library through dovo_features.
 // ignore_for_file: depend_on_referenced_packages
 
 import 'dart:ui' as ui;
 
-import 'package:danaview_features/src/library/badges/media_badge_overlay.dart';
-import 'package:danaview_features/src/library/badges/media_badges.dart';
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_features/src/library/badges/media_badge_overlay.dart';
+import 'package:dovo_features/src/library/badges/media_badges.dart';
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -102,7 +102,7 @@ void main() {
       expect(b.semanticsLabel, 'Live Photo, RAW, HDR');
     });
 
-    test('entry_meta rows of Danaview videos and photos', () {
+    test('entry_meta rows of Dovo videos and photos', () {
       const flags = EntryMeta.flagRaw | EntryMeta.flagHdr | EntryMeta.flagLive;
       final video = MediaBadges.ofMeta(
         FileKind.video,
@@ -160,7 +160,7 @@ void main() {
           image.dispose();
           return c;
         });
-        final measured = DanaviewColors.contrastRatio(mediaBadgeForeground, pixel!);
+        final measured = DovoColors.contrastRatio(mediaBadgeForeground, pixel!);
         expect(measured, greaterThanOrEqualTo(mediaBadgeMinContrast), reason: 'pill pixel $pixel');
         expect(measured, closeTo(mediaBadgeContrastOver(thumb), 0.25));
       });

@@ -1,0 +1,2 @@
+const bool aiStudioFlag = bool.fromEnvironment('DOVO_AI_STUDIO');
+const bool beauty = bool.fromEnvironment('DOVO_BEAUTY');

@@ -1,7 +1,7 @@
 // The Edit hub (lib/edit_hub/edit_hub_screen.dart, lib/wiring/edit_hub_wiring.dart) over an
-// in-process fixture library and fake danaview_pdf engines:
+// in-process fixture library and fake dovo_pdf engines:
 //
-// * the sections follow the flags (Video: the editor; Photo and Document: DANAVIEW_FILES_HOME) and
+// * the sections follow the flags (Video: the editor; Photo and Document: DOVO_FILES_HOME) and
 //   the tools the platform reports;
 // * every Document action opens the PDF picker, then its tool (Merge picks two or more);
 // * the Photo actions pick photos, then merge them into a PDF or save a rotated copy;
@@ -12,29 +12,29 @@
 // * Video holds the New project card, then the projects newest first (the Videos tab's former
 //   Projects row; the Videos tab shows just the videos since 2026-11-22), and See all.
 
-// The root package reaches the library through danaview_features in its fixtures.
+// The root package reaches the library through dovo_features in its fixtures.
 // ignore_for_file: depend_on_referenced_packages, implementation_imports
 
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:danaview/edit_hub/edit_hub_screen.dart';
-import 'package:danaview/wiring/device_pick_wiring.dart' show devicePickProblem;
-import 'package:danaview/wiring/documents_wiring.dart' show pdfCapabilitiesProvider;
-import 'package:danaview/wiring/edit_hub_wiring.dart';
-import 'package:danaview/wiring/pdf_tools_wiring.dart';
-import 'package:danaview_documents/danaview_documents.dart';
-import 'package:danaview_features/danaview_features.dart' show HomeProject, HomeProjectCard, homeProjectsProvider;
-import 'package:danaview_features/src/flags.dart';
-import 'package:danaview_features/src/library/file_actions/file_actions.dart' show compressPdfHandlerProvider;
-import 'package:danaview_features/src/library/files/library_store_providers.dart' show libraryStoreProvider;
-import 'package:danaview_features/src/library/home/home_projects.dart' show homeProjectsClockProvider;
-import 'package:danaview_features/src/library/import/device_import.dart' show DevicePickKind, DevicePickResult;
-import 'package:danaview_features/src/library/import/import_pickers.dart';
-import 'package:danaview_features/src/library/import/import_providers.dart' show importPickerProvider, importStagingDirectoryProvider;
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_pdf/danaview_pdf.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo/edit_hub/edit_hub_screen.dart';
+import 'package:dovo/wiring/device_pick_wiring.dart' show devicePickProblem;
+import 'package:dovo/wiring/documents_wiring.dart' show pdfCapabilitiesProvider;
+import 'package:dovo/wiring/edit_hub_wiring.dart';
+import 'package:dovo/wiring/pdf_tools_wiring.dart';
+import 'package:dovo_documents/dovo_documents.dart';
+import 'package:dovo_features/dovo_features.dart' show HomeProject, HomeProjectCard, homeProjectsProvider;
+import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_features/src/library/file_actions/file_actions.dart' show compressPdfHandlerProvider;
+import 'package:dovo_features/src/library/files/library_store_providers.dart' show libraryStoreProvider;
+import 'package:dovo_features/src/library/home/home_projects.dart' show homeProjectsClockProvider;
+import 'package:dovo_features/src/library/import/device_import.dart' show DevicePickKind, DevicePickResult;
+import 'package:dovo_features/src/library/import/import_pickers.dart';
+import 'package:dovo_features/src/library/import/import_providers.dart' show importPickerProvider, importStagingDirectoryProvider;
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_pdf/dovo_pdf.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -189,8 +189,8 @@ void main() {
       expect(devicePickProblem(const DevicePickResult(), DevicePickKind.photos), isNull);
       expect(devicePickProblem(const DevicePickResult(rejected: 1), DevicePickKind.photos), 'Only photos can be used here.');
       expect(devicePickProblem(const DevicePickResult(rejected: 2), DevicePickKind.pdfs), 'Only PDFs can be used here.');
-      expect(devicePickProblem(const DevicePickResult(failed: 1), DevicePickKind.photos), "Couldn't add it to Danaview.");
-      expect(devicePickProblem(const DevicePickResult(failed: 2), DevicePickKind.photosAndPdfs), "Couldn't add 2 to Danaview.");
+      expect(devicePickProblem(const DevicePickResult(failed: 1), DevicePickKind.photos), "Couldn't add it to Dovo.");
+      expect(devicePickProblem(const DevicePickResult(failed: 2), DevicePickKind.photosAndPdfs), "Couldn't add 2 to Dovo.");
       expect(DevicePickKind.pdfs.fromPhotos, isFalse);
       expect(DevicePickKind.photosAndPdfs.utis, ['com.adobe.pdf', 'public.image']);
     });
@@ -263,7 +263,7 @@ void main() {
         container: container,
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
-          theme: DanaviewTheme.darkTheme.copyWith(platform: TargetPlatform.iOS),
+          theme: DovoTheme.darkTheme.copyWith(platform: TargetPlatform.iOS),
           navigatorObservers: [routes],
           home: EditHubScreen(
             showVideo: showVideo,
@@ -295,7 +295,7 @@ void main() {
       await pumpFrames(tester, count: 4);
     }
 
-    testWidgets('sections follow the flags: Video only with DANAVIEW_FILES_HOME off', (tester) async {
+    testWidgets('sections follow the flags: Video only with DOVO_FILES_HOME off', (tester) async {
       await setUpLibrary(tester);
       FeatureFlags.debugFilesHomeOverride = false;
       await pump(tester, showFiles: false, overrides: pdfOverrides());
@@ -304,13 +304,13 @@ void main() {
       expect(find.byKey(EditHubKeys.seeAll), findsOneWidget);
       expect(find.byKey(EditHubKeys.photo), findsNothing);
       expect(find.byKey(EditHubKeys.document), findsNothing);
-      // A tab root without a back button: the logo and "Danaview", with "Editor" as the header's
+      // A tab root without a back button: the logo and "Dovo", with "Editor" as the header's
       // spoken name.
       final titleBar = find.byKey(EditHubKeys.titleBar);
       expect(find.descendant(of: titleBar, matching: find.byKey(const ValueKey('root-title-logo'))), findsOneWidget);
-      expect(find.descendant(of: titleBar, matching: find.text('Danaview')), findsOneWidget);
+      expect(find.descendant(of: titleBar, matching: find.text('Dovo')), findsOneWidget);
       expect(find.text(EditHubScreen.title), findsNothing);
-      expect(tester.getSemantics(find.descendant(of: titleBar, matching: find.text('Danaview'))).label,
+      expect(tester.getSemantics(find.descendant(of: titleBar, matching: find.text('Dovo'))).label,
           startsWith(EditHubScreen.title));
       expect(find.tooltip('Back'), findsNothing);
     });
@@ -427,7 +427,7 @@ void main() {
       expect(find.text('Beach.jpg'), findsNothing, reason: 'PDFs only');
       await pick(tester, 'Report.pdf');
       final add = find.byKey(const ValueKey('pdf-merge-picker-add'));
-      expect(tester.widget<DanaviewButton>(add).onPressed, isNull, reason: 'two at least');
+      expect(tester.widget<DovoButton>(add).onPressed, isNull, reason: 'two at least');
       await pick(tester, 'Contract.pdf');
       await tester.tap(add);
       await pumpFrames(tester, count: 6);
@@ -494,7 +494,7 @@ void main() {
       }
       // The fixture's bytes are no real photo: the save reports it, the library is unchanged.
       expect(find.text('The rotated copy couldn’t be made'), findsOneWidget);
-      DanaviewToast.dismiss();
+      DovoToast.dismiss();
       await pumpFrames(tester, count: 2);
     });
 
@@ -547,7 +547,7 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('pdf-merge-picker-from-files')));
         await until(tester, () => device.fileCalls.isNotEmpty && find.byKey(const ValueKey('pdf-merge-picker-importing')).evaluate().isEmpty);
         expect(device.fileCalls.single.$2, ['public.image']);
-        expect(lib.store.reader.allEntries().length, before, reason: 'already in Danaview: not copied again');
+        expect(lib.store.reader.allEntries().length, before, reason: 'already in Dovo: not copied again');
         expect(named('IMG_0002.jpg'), hasLength(1));
         expect(find.text('Merge 2'), findsOneWidget, reason: 'the same photo, listed once');
 

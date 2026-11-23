@@ -5,7 +5,7 @@
 //
 //   fgs / fgs-check       the export keeps running in the foreground service after the activity is
 //                         destroyed; relaunching shows the "finished" card and the video is in the
-//                         Gallery (Movies/Danaview);
+//                         Gallery (Movies/Dovo);
 //   cancel                Cancel in the export notification cancels the export;
 //   swipe / swipe-check   swiping the app from recents mid-export: the video still lands in the
 //                         Gallery and a "finished" card shows on relaunch;
@@ -19,9 +19,9 @@
 
 import 'dart:io';
 
-import 'package:danaview_editor/src/editor/flows/export/export_controller.dart';
-import 'package:danaview_editor_core/model.dart';
-import 'package:danaview_editor_engine_api/danaview_editor_engine_api.dart';
+import 'package:dovo_editor/src/editor/flows/export/export_controller.dart';
+import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 

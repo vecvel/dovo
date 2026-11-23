@@ -1,0 +1,23 @@
+// A Slider, a Card and an AlertDialog in a comment do not count.
+/* Nor in a block comment: TextField(), IconButton(). */
+import 'package:flutter/widgets.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+
+/// Uses kit wrappers only; `Chip` in dartdoc does not count either.
+class DovoHomeScreen extends StatelessWidget {
+  const DovoHomeScreen({super.key, this.mode = 0});
+
+  final int mode;
+
+  @override
+  Widget build(BuildContext context) {
+    const label = 'Card Slider Switch Chip';
+    final cardColor = DovoColors.surface;
+    switch (mode) {
+      case 0:
+        return DovoIconButton(icon: DovoIcons.edit, semanticLabel: '$label ${cardColor.toString()}');
+      default:
+        return DovoTextField(hint: "Search: TextField('x')", sliderTheme: DovoSliderThemeData());
+    }
+  }
+}

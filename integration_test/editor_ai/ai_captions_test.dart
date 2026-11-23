@@ -2,7 +2,7 @@
 //
 // Auto captions on-device E2E (BUILD_PLAN QA-07; ai.md §16.4; ARCH §16, §21.2). Runs against the real
 // app wiring of the shared E2E suite (integration_test/editor/support: real MobileEditorEngine,
-// real TranscriptionServiceImpl over danaview_whisper, real model store) on a simulator, emulator
+// real TranscriptionServiceImpl over dovo_whisper, real model store) on a simulator, emulator
 // or device. Results: docs/v1.1/editor/qa/QA-07-ai.md.
 //
 // Default phase (DV_QA07_PHASE unset) — one `flutter test` run, nothing downloaded:
@@ -27,7 +27,7 @@
 //                                 kills the app mid-download
 //   DV_QA07_PHASE=download-resume REAL NETWORK: the download resumes from the partial file and the job runs
 //
-// Defines (besides the E2E suite's DANAVIEW_EDITOR, DANAVIEW_AUTO_CAPTIONS, DV_E2E_FIXTURES, DV_E2E_MODELS,
+// Defines (besides the E2E suite's DOVO_EDITOR, DOVO_AUTO_CAPTIONS, DV_E2E_FIXTURES, DV_E2E_MODELS,
 // DV_E2E_HOST):
 //   DV_QA07_CLIP=<file>       the 60 s English clip (default <shared>/e2e_qa07/qa07-60s-en.m4a)
 //   DV_QA07_CLIP_TEXT=<file>  its reference transcript (default: the clip path with .txt)
@@ -46,21 +46,21 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:danaview_editor/danaview_editor.dart' show AutoCaptionsRuntime, EditorScreen;
-import 'package:danaview_editor/src/app/editor_providers.dart' show autoCaptionsControllerProvider;
-import 'package:danaview_editor/src/app/strings/captions_strings.dart';
-import 'package:danaview_editor/src/app/strings/subtitle_io_strings.dart';
-import 'package:danaview_editor/src/editor/contracts/action_binding.dart';
-import 'package:danaview_editor/src/editor/contracts/action_ids.dart';
-import 'package:danaview_editor/src/editor/flows/captions/auto_captions_controller.dart';
-import 'package:danaview_editor/src/editor/flows/captions/regenerate_sheet.dart' show RegenerateSheet;
-import 'package:danaview_editor/src/editor/flows/export/export_state.dart' show ExportUiNotice, ExportUiWarnings;
-import 'package:danaview_editor/src/editor/state/editor_state.dart' show SelectMode;
-import 'package:danaview_editor_core/formats.dart';
-import 'package:danaview_editor_core/model.dart';
-import 'package:danaview_editor_core/ops.dart';
-import 'package:danaview_transcription/danaview_transcription.dart';
-import 'package:danaview_whisper/danaview_whisper.dart' as whisper show ThermalChanged, ThermalLevel;
+import 'package:dovo_editor/dovo_editor.dart' show AutoCaptionsRuntime, EditorScreen;
+import 'package:dovo_editor/src/app/editor_providers.dart' show autoCaptionsControllerProvider;
+import 'package:dovo_editor/src/app/strings/captions_strings.dart';
+import 'package:dovo_editor/src/app/strings/subtitle_io_strings.dart';
+import 'package:dovo_editor/src/editor/contracts/action_binding.dart';
+import 'package:dovo_editor/src/editor/contracts/action_ids.dart';
+import 'package:dovo_editor/src/editor/flows/captions/auto_captions_controller.dart';
+import 'package:dovo_editor/src/editor/flows/captions/regenerate_sheet.dart' show RegenerateSheet;
+import 'package:dovo_editor/src/editor/flows/export/export_state.dart' show ExportUiNotice, ExportUiWarnings;
+import 'package:dovo_editor/src/editor/state/editor_state.dart' show SelectMode;
+import 'package:dovo_editor_core/formats.dart';
+import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_editor_core/ops.dart';
+import 'package:dovo_transcription/dovo_transcription.dart';
+import 'package:dovo_whisper/dovo_whisper.dart' as whisper show ThermalChanged, ThermalLevel;
 import 'package:flutter/widgets.dart' show Navigator, ValueKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -270,7 +270,7 @@ double wer(List<String> ref, List<String> hyp) {
 // -------------------------------------------------------------------------------------------------
 
 abstract final class Captions {
-  static AutoCaptionsRuntime get runtime => E2eApp.world.captions ?? (throw StateError('build with --dart-define=DANAVIEW_AUTO_CAPTIONS=true'));
+  static AutoCaptionsRuntime get runtime => E2eApp.world.captions ?? (throw StateError('build with --dart-define=DOVO_AUTO_CAPTIONS=true'));
 
   static TranscriptionServiceImpl get service => runtime.service;
 
@@ -278,8 +278,8 @@ abstract final class Captions {
 
   static AutoCaptionsController controller(E2eEditor ed) => ed.container.read(autoCaptionsControllerProvider(ed.id).notifier);
 
-  /// `<support>/danaview/speech`.
-  static String get speechDir => '${E2eApp.world.runtime.roots.support}/danaview/speech';
+  /// `<support>/dovo/speech`.
+  static String get speechDir => '${E2eApp.world.runtime.roots.support}/dovo/speech';
 
   /// Empties the transcript cache, so the next run transcribes again (as "Clear transcripts" would).
   static void clearTranscripts() {
@@ -958,7 +958,7 @@ void main() {
   const def = Qa07.phase == '';
 
   setUp(() {
-    expect(E2eConfig.autoCaptionsFlag, isTrue, reason: 'build with --dart-define=DANAVIEW_AUTO_CAPTIONS=true');
+    expect(E2eConfig.autoCaptionsFlag, isTrue, reason: 'build with --dart-define=DOVO_AUTO_CAPTIONS=true');
   });
 
   // The default phase runs as ONE test over ONE project: the E2E wiring is built once per process

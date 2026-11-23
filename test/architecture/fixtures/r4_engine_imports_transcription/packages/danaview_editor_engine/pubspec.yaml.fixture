@@ -1,6 +1,0 @@
-name: danaview_editor_engine
-dependencies:
-  flutter:
-    sdk: flutter
-  danaview_editor_engine_api:
-    path: ../danaview_editor_engine_api

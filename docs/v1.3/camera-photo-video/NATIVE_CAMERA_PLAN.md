@@ -1,8 +1,8 @@
-# Danaview 1.3.0: In-House Native Camera (Photo & Video Capture)
+# Dovo 1.3.0: In-House Native Camera (Photo & Video Capture)
 
-> **Release:** Danaview 1.3.0 (app version `1.3.0+N`). **Date:** 2026-10-12, rewritten 2026-10-15 with the owner's decisions (§2). **Status:** plan, ready for the planning review that turns §10 into a BUILD_PLAN-style ticket file.
+> **Release:** Dovo 1.3.0 (app version `1.3.0+N`). **Date:** 2026-10-12, rewritten 2026-10-15 with the owner's decisions (§2). **Status:** plan, ready for the planning review that turns §10 into a BUILD_PLAN-style ticket file.
 > **Baseline:** `docs/v1.1/editor/ARCHITECTURE.md` ("ARCH"), `docs/v1.1/editor/BUILD_PLAN.md` ("BP"), the 1.2.0 plans `docs/v1.2/video-editor-update/VIDEO_EDITOR_UPDATE_PLAN.md` ("VED": face tracker VED-16, beauty shaders VED-20…25), `docs/v1.2/files-media-home/FILES_MEDIA_HOME_PLAN.md` ("HOM"), `docs/v1.2/ai-studio/AI_STUDIO_PLAN.md` ("AIS"), and the 1.3.0 desktop plan `docs/v1.3/editor-desktop/DESKTOP_EDITOR_PLAN.md` ("DSK": shared Darwin engine, Rust engine for Windows/Linux).
-> **Scope:** a first-party camera on every platform Danaview runs on: full camera on iOS and Android, webcam and iPhone-as-webcam on macOS, webcam capture on Windows and Linux. Every control within one thumb's reach, fast to open and to shoot, built on each platform's native camera API.
+> **Scope:** a first-party camera on every platform Dovo runs on: full camera on iOS and Android, webcam and iPhone-as-webcam on macOS, webcam capture on Windows and Linux. Every control within one thumb's reach, fast to open and to shoot, built on each platform's native camera API.
 > **Decisions:** D-99 to D-115 (this plan's range; the earlier draft's decisions are replaced), plus D-115a to D-115n added on 2026-10-16. No decision is still marked **[OWNER]**; §11.3 keeps the remaining general questions. **Owner decisions 2026-10-16** ("go with the recommendation"): no "Load preview" for scanned links in 1.3.0 (D-115h); Create QR ships in 1.3.0, including a personal UPI receive QR (D-115m, CAM-59); scan history is on by default with a 30-day auto-delete (D-115l); a dismissed due-date reminder comes back once, the next day (D-115k). **[VERIFY]** marks a claim a spike or ticket must prove.
 > **Widened on 2026-10-16 (owner):** the camera also scans **documents** (edge detection, auto-capture, perspective correction, filters, on-device OCR, searchable PDFs, image to PDF) and **QR codes and barcodes** (smart result cards that preview before acting, payment hand-off to the user's own UPI or payment app, saved codes with reminders, scan history). Decisions **D-115a to D-115n** (lettered, because D-116 onwards belongs to the 1.2.0 editor plan) and tickets **CAM-46 to CAM-60**; details in §12 and §13. Saved codes extend the 1.2.0 Files & Media Home model (`docs/v1.2/files-media-home/FILES_MEDIA_HOME_PLAN.md` §8.1, HOM-16).
 > **Priorities set by the owner (2026-10-15):** most customisable camera, all controls in the hand, fast, native, cross-platform, production-ready.
@@ -32,7 +32,7 @@ Appendix A. Beauty catalogue (owner's list) with live tiers
 
 ### 1.1 Summary
 
-The camera is **not a separate engine**. It is a capture module inside each editor engine Danaview already has, so it reuses their GPU pipelines, the 1.2.0 face tracker and beauty shaders, LUTs, text sprites and hardware encoders:
+The camera is **not a separate engine**. It is a capture module inside each editor engine Dovo already has, so it reuses their GPU pipelines, the 1.2.0 face tracker and beauty shaders, LUTs, text sprites and hardware encoders:
 
 | Platform | Engine (from v1.1 / 1.2 / DSK) | Capture API |
 |---|---|---|
@@ -63,7 +63,7 @@ Live beauty in the camera, beauty in the editor and beauty in exports run the **
 
 - Recording other apps' sound on iOS (not available to camera apps, D-107), and iOS night mode (not available to third-party apps; Apple's quality prioritisation is used instead).
 - Live streaming, video calls, AR scene effects beyond face-anchored stickers. (QR and document scanning moved into scope on 2026-10-16, §12 and §13.)
-- Processing, storing or confirming payments; handling money, bank details or payment credentials (D-115j). Danaview only hands a payment code to the user's own payment app.
+- Processing, storing or confirming payments; handling money, bank details or payment credentials (D-115j). Dovo only hands a payment code to the user's own payment app.
 - Online link reputation checks (they would send every scanned URL to a third party); the URL checks of D-115h are local.
 - Apple Watch or Wear OS remotes (Bluetooth remotes that send volume-key events work, §4.4).
 - Spatial video, 360°, external-monitor clean output.
@@ -81,34 +81,34 @@ Live beauty in the camera, beauty in the editor and beauty in exports run the **
 
 | ID | Decision | Status |
 |---|---|---|
-| **D-99** | **Capture module inside each engine**, not a separate camera engine: `packages/danaview_editor_engine` gains `capture/` in the Darwin, Android and Rust engines, and a Dart `CaptureSession` API in `danaview_editor_engine_api`. A thin `danaview_camera` Flutter package holds the camera UI and controller | owner 2026-10-15 |
+| **D-99** | **Capture module inside each engine**, not a separate camera engine: `packages/dovo_editor_engine` gains `capture/` in the Darwin, Android and Rust engines, and a Dart `CaptureSession` API in `dovo_editor_engine_api`. A thin `dovo_camera` Flutter package holds the camera UI and controller | owner 2026-10-15 |
 | **D-100** | **Android: CameraX + Camera2Interop.** CameraX owns the session lifecycle, device quirks, concurrent cameras, OEM extensions, zero-shutter-lag capture and effects; Camera2Interop / `Camera2CameraControl` set manual sensor values (ISO, exposure time, focus distance, white balance gains). Raw Camera2 only where CameraX blocks a feature **[VERIFY: CAM-03]** | owner 2026-10-15 |
 | **D-101** | **Zero-copy frame path.** iOS/macOS: `CVPixelBuffer` → `CVMetalTextureCache` → Metal/Core Image → IOSurface-backed buffer to `FlutterTexture` and AVAssetWriter. Android: camera → `SurfaceTexture` (OES) → GLES effect chain → Flutter `SurfaceProducer` and MediaCodec input surface. Windows/Linux: as DSK D-75 | – |
 | **D-102** | **Two render resolutions.** Effects run at viewfinder size for preview; the recording path renders at the encode size; photos are processed at full sensor resolution after capture | – |
 | **D-103** | **Beauty live tiers** (Appendix A): the *core set* (face shape, eyes and brows, nose and lips, skin, teeth, basic makeup) runs live on every tier that supports beauty; the *heavy set* (body reshaping, hair colour, AR masks, neural blemish inpainting) runs live on the high tier only and is otherwise applied after capture, in the camera's review screen or in the editor | owner 2026-10-15 |
 | **D-104** | **Same shaders as the editor.** The camera calls VED's tracker and shaders; it never forks them | – |
-| **D-105** | **Capture output:** default **burn in** (what users share). Option **"Keep editable"**: also saves the clean original plus a recipe (`.dnphoto` for photos, a one-clip `.dnproj` for video) so the editor can change beauty, filter and overlays later | owner 2026-10-15 |
+| **D-105** | **Capture output:** default **burn in** (what users share). Option **"Keep editable"**: also saves the clean original plus a recipe (`.dvphoto` for photos, a one-clip `.dnproj` for video) so the editor can change beauty, filter and overlays later | owner 2026-10-15 |
 | **D-106** | **Dual capture:** `AVCaptureMultiCamSession` (iOS) and CameraX concurrent cameras (Android 11+, `FEATURE_CAMERA_CONCURRENT`); two USB webcams on desktop. Picture-in-picture shapes and split layouts as §5.6. Recording writes one composed video plus, with "Keep editable", both raw streams as a two-track `.dnproj` | – |
 | **D-107** | **Audio routing per platform.** Android 10+: internal audio through `AudioPlaybackCapture` (needs the user's screen-capture consent each session; only apps that allow capture are recorded). Windows: WASAPI loopback. macOS 13+: ScreenCaptureKit audio (needs Screen Recording permission). Linux: PipeWire monitor source. iOS: no internal audio; offers "Keep music playing while recording" (audio session mixes with others; the microphone hears the music). Modes: mic, internal, mixed, and two tracks (mic and internal as separate tracks) where internal audio exists | owner 2026-10-15 |
 | **D-108** | **Crash-safe recording:** fragmented MP4 / movie fragments every 2 s, so a crash, call or kill leaves a playable file that is finalised on next launch | – |
-| **D-109** | **Where captures go:** iOS Photos (add-only permission) into a "Danaview" album; Android `MediaStore` `DCIM/Danaview`; desktop `Pictures/Danaview` and `Videos/Danaview`. All appear in the Home library | – |
+| **D-109** | **Where captures go:** iOS Photos (add-only permission) into a "Dovo" album; Android `MediaStore` `DCIM/Dovo`; desktop `Pictures/Dovo` and `Videos/Dovo`. All appear in the Home library | – |
 | **D-110** | **Capability probe → hidden controls:** each control appears only when the probe proves it works on this device and lens | – |
 | **D-111** | **Hardware buttons and launch points:** volume buttons as shutter (iOS 17.2+ `AVCaptureEventInteraction`, Android key events, which also covers most Bluetooth remotes); iPhone Camera Control button (iOS 18 `AVCaptureControl`: slider and picker bound to the dial); iOS 18 Locked Camera Capture extension (launch from the lock screen, Control Center and Camera Control); Android Quick Settings tile, launcher shortcut, and registering as a camera app (`STILL_IMAGE_CAMERA`, `VIDEO_CAMERA`, `IMAGE_CAPTURE`, `VIDEO_CAPTURE` intents) | owner 2026-10-15 |
-| **D-112** | **Platform pro features first:** iOS ProRAW, ProRes and Apple Log on supporting iPhones, Apple's photo quality prioritisation (Deep Fusion, Smart HDR) and native Cinematic Video capture on iOS 26 where supported **[VERIFY: CAM-02]**; Android RAW (DNG), 10-bit HLG, CameraX extensions (Night, HDR, Bokeh, Face Retouch, Auto) where the phone has them. Danaview's own depth blur only where no native mode exists | owner 2026-10-15 |
+| **D-112** | **Platform pro features first:** iOS ProRAW, ProRes and Apple Log on supporting iPhones, Apple's photo quality prioritisation (Deep Fusion, Smart HDR) and native Cinematic Video capture on iOS 26 where supported **[VERIFY: CAM-02]**; Android RAW (DNG), 10-bit HLG, CameraX extensions (Night, HDR, Bokeh, Face Retouch, Auto) where the phone has them. Dovo's own depth blur only where no native mode exists | owner 2026-10-15 |
 | **D-113** | **Thermal manager:** steps down live heavy beauty, then live core beauty to preview-only, then frame rate, then resolution, before the OS throttles; restores after sustained recovery | – |
 | **D-114** | **Rollout order:** iOS and Android are the 1.3.0 camera. macOS follows in the same release. Windows/Linux webcam capture is the last milestone and may ship in a 1.3.x update without holding 1.3.0 | owner 2026-10-15 |
 | **D-115** | **Owner UI rules** on every camera surface (ARCH §1.3), dark viewfinder chrome, left-handed mirror layout | – |
-| **D-115a** | **Scan mode for documents:** VisionKit `VNDocumentCameraViewController` on iOS; Google ML Kit Document Scanner on Android, with a Danaview fallback (own capture, edge detection, manual corners) where Google Play services or the scanner module is missing. Edge detection, auto-capture, perspective correction, filters colour / greyscale / black-and-white (§12.1) | owner 2026-10-16; ML Kit availability and terms **[VERIFY: CAM-46]** |
-| **D-115b** | **On-device OCR** with Apple Vision and ML Kit text recognition through the 1.2.0 `danaview_media_analysis` plugin (AI Studio plan D-70d); scans become searchable, selectable PDFs (invisible text layer), and the text feeds the AI search index (§12.2) | owner 2026-10-16 |
+| **D-115a** | **Scan mode for documents:** VisionKit `VNDocumentCameraViewController` on iOS; Google ML Kit Document Scanner on Android, with a Dovo fallback (own capture, edge detection, manual corners) where Google Play services or the scanner module is missing. Edge detection, auto-capture, perspective correction, filters colour / greyscale / black-and-white (§12.1) | owner 2026-10-16; ML Kit availability and terms **[VERIFY: CAM-46]** |
+| **D-115b** | **On-device OCR** with Apple Vision and ML Kit text recognition through the 1.2.0 `dovo_media_analysis` plugin (AI Studio plan D-70d); scans become searchable, selectable PDFs (invisible text layer), and the text feeds the AI search index (§12.2) | owner 2026-10-16 |
 | **D-115c** | **Image to PDF:** one or many images; page size, margins, quality, order, compression (§12.3) | owner 2026-10-16 |
 | **D-115d** | **"Export as PDF" in the Files & Media Home:** select photos, then Export as PDF with the D-115c options (§12.3) | owner 2026-10-16 |
-| **D-115e** | **Reuse the 1.2.0 PDF tools:** merge, page tools and compression come from the `danaview_pdf` plugin (HOM D-98j, HOM-24, HOM-28, HOM-31); the camera adds only the image-to-page writer and the OCR text layer to that plugin (§12.4) | owner 2026-10-16 |
-| **D-115f** | **Export and save:** PDF, JPEG or PNG; share sheet; save to Danaview folders, Files (iOS) or Downloads (Android); merge scans or PDFs (§12.4) | owner 2026-10-16 |
+| **D-115e** | **Reuse the 1.2.0 PDF tools:** merge, page tools and compression come from the `dovo_pdf` plugin (HOM D-98j, HOM-24, HOM-28, HOM-31); the camera adds only the image-to-page writer and the OCR text layer to that plugin (§12.4) | owner 2026-10-16 |
+| **D-115f** | **Export and save:** PDF, JPEG or PNG; share sheet; save to Dovo folders, Files (iOS) or Downloads (Android); merge scans or PDFs (§12.4) | owner 2026-10-16 |
 | **D-115g** | **Code scanner:** live detection in the camera plus a dedicated Scan mode; AVFoundation metadata output and VisionKit `DataScannerViewController` (iOS 16+, metadata output below) on iOS; ML Kit Barcode Scanning (bundled, on device) on Android; scan from a photo or file in the library. Formats: QR, Data Matrix, Aztec, PDF417, EAN/UPC, Code 128 (§13.1) | owner 2026-10-16 |
 | **D-115h** | **Smart result card, preview before acting:** a scanned code never opens anything by itself. URLs show the full domain and local warnings (lookalike or IDN domains, shorteners, non-HTTPS, IP-address links); no automatic link preview and no "Load preview" button in 1.3.0 (§13.2) | owner 2026-10-16 |
 | **D-115i** | **Actions per payload type:** Wi-Fi join, contact, calendar event, email, SMS, phone, geo, plain text, app links, product barcodes (§13.3) | owner 2026-10-16; iOS Wi-Fi entitlement **[VERIFY: CAM-55]** |
-| **D-115j** | **Payments are a redirect only:** UPI and EMVCo / Bharat QR codes are parsed into a confirm card, then handed to the user's payment app (Android chooser; iOS detected UPI apps). Danaview never processes, stores or confirms payments and never handles money or credentials (§13.4) | owner 2026-10-16; iOS scheme list **[VERIFY: CAM-57]** |
-| **D-115k** | **Saved codes:** a new item type in the Files & Media Home, fileable in any Danaview folder, with raw payload, regenerated code image, decoded fields, title, note, tags, dates, optional reminder (a dismissed reminder comes back once, the next day) and optional location (§13.5) | owner 2026-10-16 |
+| **D-115j** | **Payments are a redirect only:** UPI and EMVCo / Bharat QR codes are parsed into a confirm card, then handed to the user's payment app (Android chooser; iOS detected UPI apps). Dovo never processes, stores or confirms payments and never handles money or credentials (§13.4) | owner 2026-10-16; iOS scheme list **[VERIFY: CAM-57]** |
+| **D-115k** | **Saved codes:** a new item type in the Files & Media Home, fileable in any Dovo folder, with raw payload, regenerated code image, decoded fields, title, note, tags, dates, optional reminder (a dismissed reminder comes back once, the next day) and optional location (§13.5) | owner 2026-10-16 |
 | **D-115l** | **Scan history:** local and private, **on by default** with a **30-day auto-delete**; can be turned off or cleared (§13.6) | owner 2026-10-16 |
 | **D-115m** | **Create QR ships in 1.3.0:** link, text, Wi-Fi, contact, and a personal UPI receive QR (§13.7) | owner 2026-10-16 |
 | **D-115n** | **Privacy and safety:** scanning and decoding fully on device; no network unless the user taps an action that needs it; "quishing" warnings; payment codes never auto-redirect (§13.8) | owner 2026-10-16 |
@@ -120,12 +120,12 @@ Live beauty in the camera, beauty in the editor and beauty in exports run the **
 ### 3.1 Layers
 
 ```
-danaview_camera (Flutter)            camera screen, controls, dial, layouts, My Modes, review screen
+dovo_camera (Flutter)            camera screen, controls, dial, layouts, My Modes, review screen
         │  CaptureController (state, intents, persistence)
         ▼
-danaview_editor_engine_api           CaptureSession, CaptureCapabilities, CaptureSettings, CaptureEvent (new, CAM-05)
+dovo_editor_engine_api           CaptureSession, CaptureCapabilities, CaptureSettings, CaptureEvent (new, CAM-05)
         ▼
-danaview_editor_engine               capture/ module per engine
+dovo_editor_engine               capture/ module per engine
   darwin/Classes/Capture/            AVFoundation session, photo/video outputs, controls, Metal effect chain
   android/.../capture/               CameraX use cases, Camera2Interop controls, GLES effect chain
   rust/dv_engine/src/capture/        MediaCapture (Windows) / PipeWire+V4L2 (Linux), wgpu effect chain
@@ -211,8 +211,8 @@ photo capture (full res, ZSL) ─────► same effect chain at full res (
 
 ### 4.5 Launch points
 
-- iOS: app icon, Locked Camera Capture extension (lock screen, Control Center, Camera Control press), Home Screen quick action, Siri/App Shortcuts intent "Open Danaview Camera in *My Mode*".
-- Android: app icon, launcher shortcuts per My Mode, Quick Settings tile, double-press power if the user picks Danaview as the default camera app (system setting), camera intents from other apps.
+- iOS: app icon, Locked Camera Capture extension (lock screen, Control Center, Camera Control press), Home Screen quick action, Siri/App Shortcuts intent "Open Dovo Camera in *My Mode*".
+- Android: app icon, launcher shortcuts per My Mode, Quick Settings tile, double-press power if the user picks Dovo as the default camera app (system setting), camera intents from other apps.
 - Desktop: Home screen "Camera" button and the menu bar item.
 
 ### 4.6 Gestures
@@ -233,7 +233,7 @@ Resolutions and rates from the probe (720p…4K, 24/25/30/48/50/60, 120/240 slow
 ISO, shutter (1/8000 s to the device maximum), manual focus with focus peaking, white balance (Kelvin + tint), EV, lens lock; zebra stripes (80–100%), live RGB/luma histogram; split focus/exposure points; all values shown and settable from the dial.
 
 ### 5.4 Cinematic
-24/25 fps with 180° shutter where manual exposure is allowed, aspect guides (2.39:1, 2:1, 4:3, 1:1), live LUTs; depth blur from the platform (iOS Cinematic Video, Android Bokeh extension) or Danaview's segmentation blur as fallback.
+24/25 fps with 180° shutter where manual exposure is allowed, aspect guides (2.39:1, 2:1, 4:3, 1:1), live LUTs; depth blur from the platform (iOS Cinematic Video, Android Bokeh extension) or Dovo's segmentation blur as fallback.
 
 ### 5.5 Filters, LUTs and overlays
 Live filters and LUTs from the editor's look library; dynamic text (time, date, location, speed/altitude, custom title, watermark) with content fonts; aesthetic masks (VHS date, film perforations, frames, crosshairs). All are sprites/kernels the editor already renders.
@@ -274,7 +274,7 @@ Thermal steps (D-113) are logged and shown as a small status chip, never as an e
 | Log / HLG | Apple Log (Pro) | HLG10 | – | – | Option hidden |
 | ProRes recording | Pro models | – | – | – | Option hidden |
 | Zero shutter lag | iOS 17+ | CameraX ZSL support | – | – | Normal capture |
-| Native night / bokeh / HDR | Quality prioritisation; Cinematic Video on iOS 26 **[VERIFY]** | CameraX extensions | – | – | Mode hidden or Danaview fallback |
+| Native night / bokeh / HDR | Quality prioritisation; Cinematic Video on iOS 26 **[VERIFY]** | CameraX extensions | – | – | Mode hidden or Dovo fallback |
 | Dual camera | MultiCam devices (XS/XR+) | Concurrent cameras (Android 11+) | Two webcams | Two webcams | Dual hidden |
 | Internal audio | Not available ("keep music playing" instead) | Android 10+, consent, apps that allow it | macOS 13+, Screen Recording permission | WASAPI loopback / PipeWire monitor | Option hidden |
 | Live core beauty | All supported tiers | GLES 3.x tiers | Yes | Yes (DSK GPU) | Beauty applied after capture |
@@ -286,7 +286,7 @@ Thermal steps (D-113) are logged and shown as a small status chip, never as an e
 
 ## 8. Privacy, permissions and security
 
-- Permissions asked at first use with Danaview's own explainer before the system prompt: camera, microphone, photo library add-only (iOS), location only when the location overlay or geotagging is turned on, screen-capture consent only for internal audio (Android, macOS).
+- Permissions asked at first use with Dovo's own explainer before the system prompt: camera, microphone, photo library add-only (iOS), location only when the location overlay or geotagging is turned on, screen-capture consent only for internal audio (Android, macOS).
 - No network. Face data never leaves the device and is not stored except inside a "Keep editable" recipe (landmark cache), deleted with the recipe.
 - Location metadata off by default; "Remove location on share" option.
 - Recording indicator rules respected (the OS indicators cannot be hidden and are never covered by our UI).
@@ -325,19 +325,19 @@ Same process as v1 (BP §0–§2): exclusive file ownership, tests shipped with 
 
 | # | Ticket | Lane | Title and key acceptance | Depends on |
 |---|---|---|---|---|
-| 1 | **CAM-01** | DART | [INTEGRATION] Foundations: `danaview_camera` package, `DANAVIEW_CAMERA` flag, placeholders for every file of this plan, dependency rules, CI jobs. *Player, editor and Home suites stay green with the flag on and off.* | 1.2.0 release, DSK-06 |
+| 1 | **CAM-01** | DART | [INTEGRATION] Foundations: `dovo_camera` package, `DOVO_CAMERA` flag, placeholders for every file of this plan, dependency rules, CI jobs. *Player, editor and Home suites stay green with the flag on and off.* | 1.2.0 release, DSK-06 |
 | 2 | **CAM-02** | IOS | iOS spike: zero-copy viewfinder with VED beauty at 60 fps, ZSL timings, MultiCam + beauty load, Apple Log/ProRes, Cinematic Video API on iOS 26, `AVCaptureControl`, Locked Camera Capture extension. *Report with numbers and go/no-go per feature.* | CAM-01 |
 | 3 | **CAM-03** | AND | Android spike: CameraX + Camera2Interop manual values on Pixel/Samsung/budget phone, `CameraEffect` GLES chain cost, ZSL, concurrent cameras, extensions vs our effects, RAW path, `AudioPlaybackCapture`. *Report with a device matrix.* | CAM-01 |
 | 4 | **CAM-04** | DART | [INTEGRATION] Spike outcomes: tier values, feature gates per device class, recorded in this plan and ARCH. | CAM-02, CAM-03 |
-| 5 | **CAM-05** | DART | [INTEGRATION] Capture API in `danaview_editor_engine_api` (`CaptureSession`, `CaptureCapabilities`, `CaptureSettings`, `CaptureEvent`, photo/video results), Pigeon additions, `FakeCaptureSession`, contract kit. *Phone builds green; contract kit runs against the fake.* | CAM-04 |
+| 5 | **CAM-05** | DART | [INTEGRATION] Capture API in `dovo_editor_engine_api` (`CaptureSession`, `CaptureCapabilities`, `CaptureSettings`, `CaptureEvent`, photo/video results), Pigeon additions, `FakeCaptureSession`, contract kit. *Phone builds green; contract kit runs against the fake.* | CAM-04 |
 | 6 | **CAM-06** | IOS | iOS session: device discovery, virtual/physical lenses, smooth zoom, focus/exposure points, AE/AF lock, capability probe. *Probe output matches recorded device profiles; lens switches without a black frame.* | CAM-05 |
 | 7 | **CAM-07** | IOS | iOS effect chain and viewfinder: `CVMetalTextureCache`, VED tracker + core beauty, grade/LUT/filters, overlays, IOSurface to `FlutterTexture`, preview/encode branches. *60 fps core beauty on iPhone 16, ≤ 2 frames added latency.* | CAM-06 |
 | 8 | **CAM-08** | DART | Capability model and hidden-control rules shared by all platforms. *Table tests: every control hidden when its capability is absent.* | CAM-05 |
-| 9 | **CAM-09** | IOS | iOS photo: responsive capture, ZSL, HEIF/JPEG/ProRAW, full-res effects after capture, Photos add-only save to "Danaview" album, burst, timer, interval. *Shutter-to-capture ≤ 50 ms with ZSL; files valid with EXIF.* | CAM-07 |
+| 9 | **CAM-09** | IOS | iOS photo: responsive capture, ZSL, HEIF/JPEG/ProRAW, full-res effects after capture, Photos add-only save to "Dovo" album, burst, timer, interval. *Shutter-to-capture ≤ 50 ms with ZSL; files valid with EXIF.* | CAM-07 |
 | 10 | **CAM-10** | IOS | iOS video: AVAssetWriter, movie fragments (D-108), H.264/HEVC/ProRes, Apple Log, stabilisation, pause/resume, photo while recording, slow motion. *Kill during recording → playable file finalised on relaunch.* | CAM-07 |
 | 11 | **CAM-11** | AND | Android session: CameraX lifecycle, Camera2Interop, physical lenses on logical cameras, zoom, focus/exposure, probe. *Probe matrix for the three lab phones.* | CAM-05 |
 | 12 | **CAM-12** | AND | Android effect chain and viewfinder: `CameraEffect` GLES chain with VED shaders, `SurfaceProducer`, encoder surface branch. *30 fps core beauty on the budget phone, 60 fps on Pixel.* | CAM-11 |
-| 13 | **CAM-13** | AND | Android photo: ZSL, HEIF/JPEG/DNG, extensions (Night, HDR, Bokeh, Face Retouch, Auto), MediaStore `DCIM/Danaview`, burst, timer, interval. *Extension modes appear only where available.* | CAM-12 |
+| 13 | **CAM-13** | AND | Android photo: ZSL, HEIF/JPEG/DNG, extensions (Night, HDR, Bokeh, Face Retouch, Auto), MediaStore `DCIM/Dovo`, burst, timer, interval. *Extension modes appear only where available.* | CAM-12 |
 | 14 | **CAM-14** | AND | Android video: `Recorder`, HLG10, fragmented MP4 (D-108), stabilisation, pause/resume, photo while recording, slow motion. *Kill during recording → playable file.* | CAM-12 |
 | 15 | **CAM-15** | DART | Crash-safe finalisation and recovery on launch (both platforms), pending-capture store. *Recovery tests with truncated fixtures; nothing lost.* | CAM-10, CAM-14 |
 | 16 | **CAM-16** | IOS+AND | Pro controls native: ISO, shutter, manual focus, WB Kelvin/tint, EV, lens lock; GPU focus peaking, zebra, histogram. *Values applied within one frame; peaking/zebra goldens.* | CAM-07, CAM-12 |
@@ -353,7 +353,7 @@ Same process as v1 (BP §0–§2): exclusive file ownership, tests shipped with 
 | 26 | **CAM-26** | IOS | Volume-button shutter (`AVCaptureEventInteraction`), Camera Control (`AVCaptureControl` slider/picker bound to the dial). *Device test on iPhone 16.* | CAM-21 |
 | 27 | **CAM-27** | IOS | Locked Camera Capture extension, Control Center control, Home Screen quick actions, App Shortcuts for My Modes. *Launch from the lock screen to viewfinder ≤ 1 s.* | CAM-26 |
 | 28 | **CAM-28** | AND | Volume/Bluetooth keys, Quick Settings tile, launcher shortcuts, camera intents (`STILL_IMAGE_CAMERA`, `VIDEO_CAMERA`, `IMAGE_CAPTURE`, `VIDEO_CAPTURE` with results). *Another app's IMAGE_CAPTURE gets a valid result.* | CAM-21 |
-| 29 | **CAM-29** | DART | Keep editable (D-105): clean original + `.dnphoto` / one-clip `.dnproj` recipe with beauty, filter, overlays (and landmark cache); Home library entries. *Editor reopens and changes the beauty.* | CAM-09, CAM-13 |
+| 29 | **CAM-29** | DART | Keep editable (D-105): clean original + `.dvphoto` / one-clip `.dnproj` recipe with beauty, filter, overlays (and landmark cache); Home library entries. *Editor reopens and changes the beauty.* | CAM-09, CAM-13 |
 | 30 | **CAM-30** | IOS+AND | Thermal and battery manager (D-113), status chip. *Injected thermal states step down in order and recover.* | CAM-07, CAM-12 |
 | 31 | **CAM-31** | DART | Permissions and explainers, location/geotag toggles, "remove location on share". *Denied permission states are explained, never dead ends.* | CAM-20 |
 | 32 | **CAM-32** | DESK | macOS capture on the shared Darwin code: webcams, Continuity Camera, Desk View, controls where present, beauty and overlays. *Contract kit on macOS; Continuity Camera test.* | CAM-07, DSK-06 |
@@ -374,14 +374,14 @@ Same process as v1 (BP §0–§2): exclusive file ownership, tests shipped with 
 | 47 | **CAM-47** | IOS | iOS Scan mode: `VNDocumentCameraViewController` from the mode carousel and from Home; results into the scan review screen. *Multi-page scan of 10 pages returns 10 corrected images.* | CAM-46 |
 | 48 | **CAM-48** | AND | Android Scan mode: ML Kit Document Scanner (`GmsDocumentScanning`, JPEG pages; its PDF output isn't used, so our own writer adds the OCR layer) and the fallback scanner on our CameraX session (quad detection on a downscaled frame, auto-capture when stable, manual corners, perspective warp in GLES). *Same 10-page test with and without Play services.* | CAM-46, CAM-12 |
 | 49 | **CAM-49** | DART | Scan review screen: reorder, rotate, re-crop corners, filters (colour, greyscale, black-and-white), retake, delete page, add page. *Edits are non-destructive until Save; golden tests per filter.* | CAM-47, CAM-48 |
-| 50 | **CAM-50** | IOS+AND | OCR and searchable PDFs: Vision / ML Kit text recognition through `danaview_media_analysis` (AIS-50), invisible text layer per page in `danaview_pdf` (extends HOM-24), text sent to the on-device search index. *Text in the PDF can be selected and searched in PDFKit and in another PDF app; Home search finds it.* | CAM-49, AIS-50, HOM-24 |
-| 51 | **CAM-51** | DART | Image to PDF (D-115c) in `danaview_pdf` (extends HOM-28's page writer) and Home "Export as PDF" for selected photos (D-115d). *Page size, margins, quality, order and compression options produce the expected PDFs (fixture tests).* | CAM-50, HOM-22, HOM-28 |
-| 52 | **CAM-52** | DART | Export and save (D-115f): PDF/JPEG/PNG, share, save to Danaview folders / Files / Downloads, merge scans or PDFs through HOM-28, compression through HOM-31. *Saved scans appear in the Home under Documents.* | CAM-51, HOM-31 |
+| 50 | **CAM-50** | IOS+AND | OCR and searchable PDFs: Vision / ML Kit text recognition through `dovo_media_analysis` (AIS-50), invisible text layer per page in `dovo_pdf` (extends HOM-24), text sent to the on-device search index. *Text in the PDF can be selected and searched in PDFKit and in another PDF app; Home search finds it.* | CAM-49, AIS-50, HOM-24 |
+| 51 | **CAM-51** | DART | Image to PDF (D-115c) in `dovo_pdf` (extends HOM-28's page writer) and Home "Export as PDF" for selected photos (D-115d). *Page size, margins, quality, order and compression options produce the expected PDFs (fixture tests).* | CAM-50, HOM-22, HOM-28 |
+| 52 | **CAM-52** | DART | Export and save (D-115f): PDF/JPEG/PNG, share, save to Dovo folders / Files / Downloads, merge scans or PDFs through HOM-28, compression through HOM-31. *Saved scans appear in the Home under Documents.* | CAM-51, HOM-31 |
 | 53 | **CAM-53** | IOS+AND | Code scanner core (D-115g): AVCaptureMetadataOutput on our session for live detection in every camera mode (opt-in chip), `DataScannerViewController` in Scan mode on iOS 16+ with the metadata-output fallback; ML Kit Barcode Scanning (bundled) on a CameraX `ImageAnalysis` stream; scanning from a photo or file (Vision `VNDetectBarcodesRequest`, ML Kit `InputImage`). *All listed formats decode from the fixture set on both platforms.* | CAM-07, CAM-12 |
 | 54 | **CAM-54** | DART | Payload parser (pure Dart): URL, Wi-Fi (`WIFI:`), vCard, MeCard, iCalendar `VEVENT`, `mailto:`/`MATMSG`, `SMSTO:`/`sms:`, `tel:`, `geo:`, app and deep links, EAN/UPC (check digit), UPI `upi://pay`, EMVCo merchant-presented QR (TLV, CRC-16 check). *Corpus and fuzz tests; malformed input never throws.* | CAM-01 |
 | 55 | **CAM-55** | DART | Result cards and actions (D-115h, D-115i): URL safety checks, Wi-Fi join (Android `WifiNetworkSuggestion` / Add-networks intent; iOS `NEHotspotConfiguration` if the entitlement holds, else copy password), contacts, calendar, compose, call, Maps, copy/share, app links with "Opens in <app>", product search on tap; no "Load preview" in 1.3.0 (owner decision 2026-10-16): the domain and the safety warnings are shown. *Nothing opens without a tap and the card makes no network request (test); quishing test set flags every lookalike.* | CAM-53, CAM-54 |
-| 56 | **CAM-56** | DART | Saved codes (D-115k): new item kind in the Files & Media Home (extends HOM-16, HOM-17, HOM-19), fields and editor, regenerated code image, full-screen show, share as image, Pay now, reminders (local notifications; a dismissed reminder comes back once, the next day, then not again), optional location, search, sort by due date, "Due soon" filter. *A saved code survives backup and restore with the Danaview folders; a dismissed reminder fires once more the next day and never a third time.* | CAM-54, CAM-55, HOM-16, HOM-17, HOM-19, HOM-22 |
-| 57 | **CAM-57** | IOS+AND | Payment hand-off (D-115j): confirm card, Android `upi://` chooser, iOS UPI app detection with `canOpenURL` and the declared schemes, "No payment app found" with Copy VPA, "Returned from payment app". *On the lab phones, GPay, PhonePe, Paytm and BHIM (where installed) open with the payee and amount filled in; Danaview stores nothing about the payment.* | CAM-55 |
+| 56 | **CAM-56** | DART | Saved codes (D-115k): new item kind in the Files & Media Home (extends HOM-16, HOM-17, HOM-19), fields and editor, regenerated code image, full-screen show, share as image, Pay now, reminders (local notifications; a dismissed reminder comes back once, the next day, then not again), optional location, search, sort by due date, "Due soon" filter. *A saved code survives backup and restore with the Dovo folders; a dismissed reminder fires once more the next day and never a third time.* | CAM-54, CAM-55, HOM-16, HOM-17, HOM-19, HOM-22 |
+| 57 | **CAM-57** | IOS+AND | Payment hand-off (D-115j): confirm card, Android `upi://` chooser, iOS UPI app detection with `canOpenURL` and the declared schemes, "No payment app found" with Copy VPA, "Returned from payment app". *On the lab phones, GPay, PhonePe, Paytm and BHIM (where installed) open with the payee and amount filled in; Dovo stores nothing about the payment.* | CAM-55 |
 | 58 | **CAM-58** | DART | Scan history (D-115l): local list, **on by default**, off switch, clear, auto-expiry (7 / **30, default** / 90 days or never), save to Saved codes from history. *A fresh install records history and deletes items after 30 days; turning history off deletes it and records nothing new.* | CAM-55 |
 | 59 | **CAM-59** | DART | Create QR (D-115m, ships in 1.3.0, owner decision 2026-10-16): link, text, Wi-Fi, contact, personal UPI receive QR; save as a saved code or share as image. *Generated codes scan back to the same payload.* | CAM-56 |
 | 60 | **CAM-60** | IOS+AND | Scan QA: device suite (lighting, angles, damaged and small codes, multi-page documents), parser and quishing corpora, payment hand-off checklist per UPI app, network spy (zero requests while scanning and decoding), a11y (VoiceOver/TalkBack read the card before any action). | CAM-52, CAM-56…CAM-59 |
@@ -420,8 +420,8 @@ Lane split: IOS 8, AND 7, IOS+AND 15, DART 25, DESK 5 (60 tickets).
 ### 11.3 Open questions for the owner
 
 1. Device lab: which phones can you provide (see §9)?
-2. Default save target on iOS: Photos "Danaview" album only, or also a copy inside Danaview's library?
-3. Should Danaview offer to become the default camera app on Android at first launch, or only from Settings?
+2. Default save target on iOS: Photos "Dovo" album only, or also a copy inside Dovo's library?
+3. Should Dovo offer to become the default camera app on Android at first launch, or only from Settings?
 4. ~~**D-115h:** "Load preview" button for scanned links~~ **Decided 2026-10-16:** no in 1.3.0; the domain and the safety warnings are shown.
 5. ~~**D-115m:** Create QR in 1.3.0~~ **Decided 2026-10-16:** yes, including a personal UPI receive QR.
 6. ~~**D-115l:** scan history default~~ **Decided 2026-10-16:** on by default with a 30-day auto-delete; can be turned off or cleared.
@@ -437,26 +437,26 @@ Lane split: IOS 8, AND 7, IOS+AND 15, DART 25, DESK 5 (60 tickets).
 
 ## 12. Document scan & PDF (added 2026-10-16; D-115a to D-115f)
 
-The scanner turns paper into clean, searchable PDFs on the device. It reuses two 1.2.0 pieces instead of building its own: the `danaview_pdf` plugin from the Files & Media Home plan (PDF tools, HOM-24…HOM-31) and the `danaview_media_analysis` plugin from the AI Studio plan (Vision / ML Kit, AIS-50).
+The scanner turns paper into clean, searchable PDFs on the device. It reuses two 1.2.0 pieces instead of building its own: the `dovo_pdf` plugin from the Files & Media Home plan (PDF tools, HOM-24…HOM-31) and the `dovo_media_analysis` plugin from the AI Studio plan (Vision / ML Kit, AIS-50).
 
 ### 12.1 Scan mode (D-115a)
 
 | Step | iOS / iPadOS | Android (Google Play services) | Android fallback (no Play services or scanner module) |
 |---|---|---|---|
-| Capture UI | VisionKit `VNDocumentCameraViewController` (system UI, iOS 13+) | ML Kit Document Scanner (`GmsDocumentScanning`; Google's scanner UI, delivered as a Play services module) **[VERIFY: CAM-46]** | Danaview's own Scan mode on the CameraX session (CAM-48) |
+| Capture UI | VisionKit `VNDocumentCameraViewController` (system UI, iOS 13+) | ML Kit Document Scanner (`GmsDocumentScanning`; Google's scanner UI, delivered as a Play services module) **[VERIFY: CAM-46]** | Dovo's own Scan mode on the CameraX session (CAM-48) |
 | Edge detection | built in | built in | quad detection on a downscaled frame (pure on-device code; no new library unless the spike shows it's needed) |
 | Auto-capture | built in | built in | when the detected edges hold still for about 0.6 s |
 | Perspective correction | built in | built in | GLES perspective warp at full resolution |
-| Filters | colour, greyscale, black-and-white in Danaview's review screen (CAM-49), applied to the corrected images | same | same |
+| Filters | colour, greyscale, black-and-white in Dovo's review screen (CAM-49), applied to the corrected images | same | same |
 
 - Entry points: SCAN in the camera's mode carousel (scanning documents and codes; a toggle picks Document or Code), and "Scan document" in the Files & Media Home's add menu.
 - **Review screen (CAM-49):** reorder, rotate, re-crop corners, filter per page or all pages, retake, add or delete pages. Nothing is written until Save.
-- **Google's terms:** ML Kit is free but closed-source and covered by Google's terms, not an open-source licence; the scanner module is downloaded by Google Play services, not by Danaview **[VERIFY: CAM-46]**. Where it's missing (for example phones without Google services) the fallback runs, so scanning always works.
+- **Google's terms:** ML Kit is free but closed-source and covered by Google's terms, not an open-source licence; the scanner module is downloaded by Google Play services, not by Dovo **[VERIFY: CAM-46]**. Where it's missing (for example phones without Google services) the fallback runs, so scanning always works.
 
 ### 12.2 OCR and searchable PDFs (D-115b)
 
 - **Engines:** Apple Vision `VNRecognizeTextRequest` (accurate mode, the user's languages) on iOS and macOS; ML Kit text recognition v2 with bundled models on Android (Latin by default; Devanagari, Chinese, Japanese and Korean models as bundled extras if the size budget allows **[VERIFY: CAM-46]**). Both run fully on device.
-- **Searchable, selectable PDF:** each page is the corrected image plus an invisible text layer placed over the recognised words, so the text can be selected, copied and searched in Danaview's PDF viewer and in any other PDF app. The text layer writer is added to `danaview_pdf` (CAM-50 extends HOM-24).
+- **Searchable, selectable PDF:** each page is the corrected image plus an invisible text layer placed over the recognised words, so the text can be selected, copied and searched in Dovo's PDF viewer and in any other PDF app. The text layer writer is added to `dovo_pdf` (CAM-50 extends HOM-24).
 - **AI search:** the recognised text goes into the on-device search index (AI Studio plan D-70d), so "find the electricity bill from March" can match the scan's text. It stays on the device; AI search's cloud levels follow that plan's rules.
 - OCR can be turned off per scan (faster, smaller file).
 
@@ -472,19 +472,19 @@ The scanner turns paper into clean, searchable PDFs on the device. It reuses two
 | Compression | the 1.2.0 compress presets (HOM-31) on the finished file |
 | OCR | on / off |
 
-- **From the Home:** select photos (and scans), then **Export as PDF** in the multi-select bar (HOM-22), with the options above. The originals are untouched; the PDF is a new file in the chosen Danaview folder.
+- **From the Home:** select photos (and scans), then **Export as PDF** in the multi-select bar (HOM-22), with the options above. The originals are untouched; the PDF is a new file in the chosen Dovo folder.
 
 ### 12.4 Merge, export and save (D-115e, D-115f)
 
 - **Merge** scans with each other or with existing PDFs through the 1.2.0 page tools (HOM-28); split, reorder, rotate, delete pages, annotate, sign and compress are the same tools (HOM-28…HOM-31). The camera adds no second PDF implementation.
 - **Export as** PDF (default), JPEG or PNG (one file per page, zipped only if the user asks).
-- **Save to** a Danaview folder (default `Scans`), Files (iOS, "Save to Files") or Downloads (Android, "Save to Downloads"), or share through the system share sheet (HOM §8.3).
+- **Save to** a Dovo folder (default `Scans`), Files (iOS, "Save to Files") or Downloads (Android, "Save to Downloads"), or share through the system share sheet (HOM §8.3).
 
 ### 12.5 Privacy
 
-- No network: capture, correction, filters, OCR and PDF writing are all on device. (Google Play services may update its own scanner module in the background; that is Google's system update, not a request from Danaview, and the privacy text says so.)
-- Scans are stored like any other Danaview file: app-private, included in app backups (HOM D-98b).
-- Camera permission only; no photo library permission is needed to save scans into Danaview folders.
+- No network: capture, correction, filters, OCR and PDF writing are all on device. (Google Play services may update its own scanner module in the background; that is Google's system update, not a request from Dovo, and the privacy text says so.)
+- Scans are stored like any other Dovo file: app-private, included in app backups (HOM D-98b).
+- Camera permission only; no photo library permission is needed to save scans into Dovo folders.
 
 ---
 
@@ -495,7 +495,7 @@ The scanner turns paper into clean, searchable PDFs on the device. It reuses two
 **Where it works:**
 - **Live in the camera:** an opt-in "Detect codes" chip in Photo and Video modes; a found code shows a small floating chip ("QR · link · example.com"); tapping it opens the result card. Capture is never interrupted.
 - **SCAN mode (Code):** a dedicated full-screen scanner with a target frame, torch, zoom, and multiple-code picking when several codes are visible.
-- **From the library:** "Scan code in image" on any photo, screenshot or PDF page in the Home, and from the share sheet ("Open with Danaview").
+- **From the library:** "Scan code in image" on any photo, screenshot or PDF page in the Home, and from the share sheet ("Open with Dovo").
 
 **Capabilities:**
 
@@ -562,17 +562,17 @@ Pay with UPI
 
 **Hand-off:**
 - **Android:** `Intent(ACTION_VIEW, upi://pay?…)` through the system chooser of installed UPI apps (`Intent.createChooser`), with a `<queries>` entry for the `upi` scheme for package visibility on Android 11+.
-- **iOS:** there's no generic chooser. Danaview declares `LSApplicationQueriesSchemes` for common UPI apps (for example GPay, PhonePe, Paytm, BHIM; exact schemes **[VERIFY: CAM-57]**), detects the installed ones with `canOpenURL`, lists them, and opens the chosen app with the same parameters. If none is installed: **"No payment app found"** plus Copy UPI ID.
+- **iOS:** there's no generic chooser. Dovo declares `LSApplicationQueriesSchemes` for common UPI apps (for example GPay, PhonePe, Paytm, BHIM; exact schemes **[VERIFY: CAM-57]**), detects the installed ones with `canOpenURL`, lists them, and opens the chosen app with the same parameters. If none is installed: **"No payment app found"** plus Copy UPI ID.
 - Some UPI apps limit payments started from another app (for example to personal payees or above an amount) **[VERIFY: CAM-57]**; when an app refuses, the card stays open with Copy UPI ID.
 
 **Rules:**
 - Payment codes **never auto-redirect**, even from history or a saved code: Pay always goes through the confirm card.
-- Danaview **never processes, stores or confirms payments**, and never handles money, bank details or payment credentials. It only hands off to the user's payment app.
-- Payment result callbacks, if a payment app sends one, are ignored except to show **"Returned from payment app"**. Danaview never says "Paid".
+- Dovo **never processes, stores or confirms payments**, and never handles money, bank details or payment credentials. It only hands off to the user's payment app.
+- Payment result callbacks, if a payment app sends one, are ignored except to show **"Returned from payment app"**. Dovo never says "Paid".
 
 ### 13.5 Saved codes (D-115k)
 
-A new **Saved code** item type in the Files & Media Home (HOM §8.1's open kind list; extended by CAM-56 on top of HOM-16, HOM-17 and HOM-19). Saved codes can be filed into any Danaview folder and appear under a `Saved codes` filter.
+A new **Saved code** item type in the Files & Media Home (HOM §8.1's open kind list; extended by CAM-56 on top of HOM-16, HOM-17 and HOM-19). Saved codes can be filed into any Dovo folder and appear under a `Saved codes` filter.
 
 | Field | Notes |
 |---|---|
@@ -587,7 +587,7 @@ A new **Saved code** item type in the Files & Media Home (HOM §8.1's open kind 
 
 What users can do: edit the info; **show full screen** (maximum brightness, so someone else can scan it); share as an image (the regenerated code plus its title); **Pay now** (the same confirm card and hand-off as §13.4); search saved codes by title, note, tags, payee or domain; sort by due date; a **"Due soon"** filter (due in the next 7 days or overdue).
 
-Storage follows the Danaview folders (app-private, in app backups, HOM D-98b). Reminders are rescheduled after a restore.
+Storage follows the Dovo folders (app-private, in app backups, HOM D-98b). Reminders are rescheduled after a restore.
 
 **Dismissed reminders (owner decision 2026-10-16):** a due-date reminder that the user dismisses without acting comes back **once, the next day** at the same time. After that second notification it does not repeat; the saved code stays in the "Due soon" filter until the date is changed or cleared.
 
@@ -607,7 +607,7 @@ Owner decision 2026-10-16: Create QR **ships in 1.3.0** (CAM-59). Create a QR fo
 - **No automatic actions:** nothing opens, joins, dials, adds or pays without a tap on the card; payment codes always show the confirm card first.
 - **Quishing warnings** on suspicious links (§13.2), and "check the payee name" on every payment card.
 - **Permissions:** camera; notifications only when the user sets the first reminder; location only when the user turns on scan location; no contacts or calendar permission for adding entries through the system sheets **[VERIFY: CAM-55]**.
-- **Privacy policy (CAM-45):** add plain bullets: codes are read on the device; scan history and saved codes stay on the device (in app backups with the Danaview folders); payment codes are handed to the payment app the user picks, and Danaview sees no payment details beyond what the code contains.
+- **Privacy policy (CAM-45):** add plain bullets: codes are read on the device; scan history and saved codes stay on the device (in app backups with the Dovo folders); payment codes are handed to the payment app the user picks, and Dovo sees no payment details beyond what the code contains.
 
 ---
 
@@ -694,7 +694,7 @@ The native camera beauty engine runs real-time on-device facial landmark trackin
 
 ```
 +---------------------------------------------------------------------------------------------------+
-|  DANAVIEW CAMERA BEAUTY SUITE                                                    [ Before / After ]|
+|  DOVO CAMERA BEAUTY SUITE                                                    [ Before / After ]|
 +---------------------------------------------------------------------------------------------------+
 |  [ Face Shape ]  [ Eyes/Brows ]  [ Nose/Lips ]  [ Skin ]  [ Makeup ]  [ Body ]  [ Filters ]  [ Presets ]
 +---------------------------------------------------------------------------------------------------+

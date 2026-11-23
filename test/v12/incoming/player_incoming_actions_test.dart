@@ -1,25 +1,25 @@
 // OWNER: HOM-21
 //
-// The app side of HOM-21 (ARCH v1.2 §5.6, P-7): a PDF or photo opened with Danaview is imported
+// The app side of HOM-21 (ARCH v1.2 §5.6, P-7): a PDF or photo opened with Dovo is imported
 // into Imported and handed to the viewer callback, a video opened from another app still goes to
-// the player at once, "Save to Danaview folder" copies the playing file once (sourceHint player),
+// the player at once, "Save to Dovo folder" copies the playing file once (sourceHint player),
 // and the inbox runs on start, on return to the foreground and on the extension's change event.
-// With no library (DANAVIEW_FILES_HOME off) nothing is claimed or offered.
+// With no library (DOVO_FILES_HOME off) nothing is claimed or offered.
 //
-// The root package reaches danaview_library through danaview_features.
+// The root package reaches dovo_library through dovo_features.
 // ignore_for_file: depend_on_referenced_packages
 
 import 'dart:async';
 import 'dart:io';
 
-import 'package:danaview_data/danaview_data.dart';
-import 'package:danaview_domain/danaview_domain.dart' show MediaUrl;
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/library/files/library_store_providers.dart';
-import 'package:danaview_features/src/library/import/import_providers.dart';
-import 'package:danaview_features/src/player/danaview_player_actions.dart';
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_domain/dovo_domain.dart' show MediaUrl;
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/library/files/library_store_providers.dart';
+import 'package:dovo_features/src/library/import/import_providers.dart';
+import 'package:dovo_features/src/player/dovo_player_actions.dart';
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -99,7 +99,7 @@ final class _Inbox implements InboxPort {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('Open with Danaview', () {
+  group('Open with Dovo', () {
     test('a PDF is imported into Imported and opened; a video goes to the player', () async {
       final lib = await _Lib.open();
       addTearDown(lib.close);
@@ -115,7 +115,7 @@ void main() {
 
       expect(await intercept(lib.file('Holiday.mov', 3000)), isFalse, reason: 'videos play at once (P-7)');
       expect(await intercept('https://example.com/live.m3u8'), isFalse);
-      expect(await intercept('danaview://open?url=https://example.com/a.mp4'), isFalse);
+      expect(await intercept('dovo://open?url=https://example.com/a.mp4'), isFalse);
       expect(lib.store.reader.allEntries(), hasLength(1));
 
       // The same PDF again opens the entry already there.
@@ -138,9 +138,9 @@ void main() {
     test('only copies under the app container on iOS are app-owned; never a user Inbox folder', () {
       addTearDown(SystemOpenInCopyRoots.reset);
       const app = '/var/mobile/Containers/Data/Application/X';
-      final ios = SystemOpenInCopyRoots.ios(documentsDirectory: '$app/Documents', temporaryDirectory: '$app/tmp', bundleId: 'com.vecvel.danaview');
+      final ios = SystemOpenInCopyRoots.ios(documentsDirectory: '$app/Documents', temporaryDirectory: '$app/tmp', bundleId: 'com.vecvel.dovo');
       expect(ios.contains('$app/Documents/Inbox/a.pdf'), isTrue);
-      expect(ios.contains('/private$app/tmp/com.vecvel.danaview-Inbox/a.pdf'), isTrue);
+      expect(ios.contains('/private$app/tmp/com.vecvel.dovo-Inbox/a.pdf'), isTrue);
       expect(ios.contains('$app/tmp/other-Inbox/a.pdf'), isFalse);
       expect(ios.contains('$app/Documents/Inbox/../Lease.pdf'), isFalse);
       expect(ios.contains('$app/Documents/a.pdf'), isFalse);
@@ -153,7 +153,7 @@ void main() {
       expect(isSystemOpenInCopy('/Users/me/Documents/Inbox/report.pdf'), isFalse);
       expect(isSystemOpenInCopy(r'C:\Users\x\Documents\Inbox\a.jpg'), isFalse);
       expect(isSystemOpenInCopy('C:/Users/x/Documents/Inbox/a.jpg'), isFalse);
-      expect(isSystemOpenInCopy('/tmp/com.vecvel.danaview-Inbox/a.pdf'), isFalse);
+      expect(isSystemOpenInCopy('/tmp/com.vecvel.dovo-Inbox/a.pdf'), isFalse);
       SystemOpenInCopyRoots.reset();
       if (!Platform.isIOS) expect(isSystemOpenInCopy('/Users/me/Documents/Inbox/report.pdf'), isFalse);
     });
@@ -185,7 +185,7 @@ void main() {
       final copyDir = Directory('${docs.path}/Inbox')..createSync(recursive: true);
       tmp.createSync();
       SystemOpenInCopyRoots.configure(
-        SystemOpenInCopyRoots.ios(documentsDirectory: docs.path, temporaryDirectory: tmp.path, bundleId: 'com.vecvel.danaview'),
+        SystemOpenInCopyRoots.ios(documentsDirectory: docs.path, temporaryDirectory: tmp.path, bundleId: 'com.vecvel.dovo'),
         onIos: true,
       );
       final copy = File('${copyDir.path}/Lease.pdf')..writeAsBytesSync(List<int>.generate(4000, (i) => (i * 7 + 3) % 251));
@@ -199,7 +199,7 @@ void main() {
     });
   });
 
-  group('Save to Danaview folder', () {
+  group('Save to Dovo folder', () {
     testWidgets('copies the playing local file once and tells the user', (tester) async {
       useSurface(tester, librarySurfaces[1]);
       final env = await LibraryTestEnv.create();
@@ -217,28 +217,28 @@ void main() {
         overrides: [libraryStoreProvider.overrideWithValue(lib.store), importServiceProvider.overrideWithValue(lib.service)],
       ));
       await pumpFrames(tester);
-      expect(canSaveToDanaviewFolder(ref), isFalse, reason: 'nothing playing');
+      expect(canSaveToDovoFolder(ref), isFalse, reason: 'nothing playing');
 
       await tester.runAsync(() => ref.read(queueControllerProvider.notifier).playFrom([LibraryRepository.mediaRefForFile(video)]));
       await pumpFrames(tester);
-      expect(canSaveToDanaviewFolder(ref), isTrue);
+      expect(canSaveToDovoFolder(ref), isTrue);
 
-      final first = (await tester.runAsync(() => saveToDanaviewFolder(ctx, ref)))!;
+      final first = (await tester.runAsync(() => saveToDovoFolder(ctx, ref)))!;
       await pumpFrames(tester);
       expect(first.sourceHint, SourceHint.player);
-      expect(find.text('Saved to Danaview folders'), findsOneWidget);
+      expect(find.text('Saved to Dovo folders'), findsOneWidget);
 
-      final item = saveToDanaviewFolderMenuItem(ctx, ref)!;
-      expect(item.label, 'Save to Danaview folder');
+      final item = saveToDovoFolderMenuItem(ctx, ref)!;
+      expect(item.label, 'Save to Dovo folder');
 
-      final again = (await tester.runAsync(() => saveToDanaviewFolder(ctx, ref)))!;
+      final again = (await tester.runAsync(() => saveToDovoFolder(ctx, ref)))!;
       await pumpFrames(tester);
       expect(again.id, first.id);
-      expect(find.text('Already in Danaview folders'), findsOneWidget);
+      expect(find.text('Already in Dovo folders'), findsOneWidget);
       expect(lib.store.reader.allEntries(), hasLength(1));
       expect(File(video).existsSync(), isTrue);
 
-      DanaviewToast.dismiss();
+      DovoToast.dismiss();
       await tester.pumpWidget(const SizedBox());
       await tester.runAsync(lib.close);
       await env.dispose();
@@ -260,7 +260,7 @@ void main() {
       await pumpFrames(tester);
       await tester.runAsync(() => ref.read(queueControllerProvider.notifier).playFrom([LibraryRepository.mediaRefForFile(video)]));
       await pumpFrames(tester);
-      expect(saveToDanaviewFolderMenuItem(ctx, ref), isNull, reason: 'flag off: no library');
+      expect(saveToDovoFolderMenuItem(ctx, ref), isNull, reason: 'flag off: no library');
       await tester.pumpWidget(const SizedBox());
 
       await tester.pumpWidget(libraryTestApp(
@@ -272,7 +272,7 @@ void main() {
       await tester.runAsync(() => ref.read(queueControllerProvider.notifier).playFrom([LibraryRepository.mediaRefForFile(video)]));
       await pumpFrames(tester);
       var closed = false;
-      final item = saveToDanaviewFolderMenuItem(ctx, ref, beforeSave: () => closed = true)!;
+      final item = saveToDovoFolderMenuItem(ctx, ref, beforeSave: () => closed = true)!;
       await tester.runAsync(() async {
         item.onTap!();
         for (var i = 0; i < 50 && lib.store.reader.allEntries().isEmpty; i++) {
@@ -284,7 +284,7 @@ void main() {
       expect(lib.store.reader.allEntries().single.sourceHint, SourceHint.player);
       expect(File(video).existsSync(), isTrue);
 
-      DanaviewToast.dismiss();
+      DovoToast.dismiss();
       await tester.pumpWidget(const SizedBox());
       await tester.runAsync(lib.close);
       await env.dispose();
@@ -301,8 +301,8 @@ void main() {
       await tester.runAsync(() => ref.read(queueControllerProvider.notifier).playFrom([MediaUrl.tryParse('https://example.com/a.mp4')!]));
       await pumpFrames(tester);
       expect(saveableCurrentMedia(ref), isNull);
-      expect(canSaveToDanaviewFolder(ref), isFalse);
-      expect(saveToDanaviewFolderMenuItem(tester.element(find.byType(Consumer).first), ref), isNull, reason: 'a stream');
+      expect(canSaveToDovoFolder(ref), isFalse);
+      expect(saveToDovoFolderMenuItem(tester.element(find.byType(Consumer).first), ref), isNull, reason: 'a stream');
       await tester.pumpWidget(const SizedBox());
       await env.dispose();
     });

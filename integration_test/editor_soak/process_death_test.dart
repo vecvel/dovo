@@ -32,16 +32,16 @@
 
 import 'dart:io';
 
-import 'package:danaview_editor/danaview_editor.dart' show EditorScreen;
-import 'package:danaview_editor/src/app/strings/captions_strings.dart';
-import 'package:danaview_editor/src/editor/contracts/action_binding.dart' show EditorActionSource;
-import 'package:danaview_editor/src/editor/contracts/action_ids.dart';
-import 'package:danaview_editor/src/editor/flows/export/export_controller.dart';
-import 'package:danaview_editor/src/editor/state/editor_state.dart' show EditorTaskKind, SavePhase, SelectMode;
-import 'package:danaview_editor_core/model.dart';
-import 'package:danaview_editor_core/ops.dart' show SetText;
-import 'package:danaview_editor_engine_api/danaview_editor_engine_api.dart';
-import 'package:danaview_transcription/danaview_transcription.dart' show TranscriptionPhase;
+import 'package:dovo_editor/dovo_editor.dart' show EditorScreen;
+import 'package:dovo_editor/src/app/strings/captions_strings.dart';
+import 'package:dovo_editor/src/editor/contracts/action_binding.dart' show EditorActionSource;
+import 'package:dovo_editor/src/editor/contracts/action_ids.dart';
+import 'package:dovo_editor/src/editor/flows/export/export_controller.dart';
+import 'package:dovo_editor/src/editor/state/editor_state.dart' show EditorTaskKind, SavePhase, SelectMode;
+import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_editor_core/ops.dart' show SetText;
+import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_transcription/dovo_transcription.dart' show TranscriptionPhase;
 import 'package:flutter/widgets.dart' show ValueKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -365,7 +365,7 @@ Future<String> _verify(WidgetTester tester, String job, ProjectId id, Map<String
       return '${record.runtimeType} once; $how; nothing on reopen';
     case 'captions':
       final service = world.captions?.service;
-      if (service == null) throw StateError('Auto captions are not wired (DANAVIEW_AUTO_CAPTIONS)');
+      if (service == null) throw StateError('Auto captions are not wired (DOVO_AUTO_CAPTIONS)');
       final record = await E2eApp.pumpWhile(tester, service.resumableFor(id), what: 'resumableFor');
       if (record == null) throw StateError('no resumable captions record after the kill');
       final (ed, _) = await soakOpenProject(tester, id);

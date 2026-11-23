@@ -89,132 +89,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.1.7"
-  danaview_ai_studio:
-    dependency: transitive
-    description:
-      path: "packages/danaview_ai_studio"
-      relative: true
-    source: path
-    version: "1.2.0"
-  danaview_data:
-    dependency: "direct main"
-    description:
-      path: "packages/danaview_data"
-      relative: true
-    source: path
-    version: "1.0.0"
-  danaview_documents:
-    dependency: "direct main"
-    description:
-      path: "packages/danaview_documents"
-      relative: true
-    source: path
-    version: "1.2.0"
-  danaview_domain:
-    dependency: "direct main"
-    description:
-      path: "packages/danaview_domain"
-      relative: true
-    source: path
-    version: "1.0.0"
-  danaview_editor:
-    dependency: "direct main"
-    description:
-      path: "packages/danaview_editor"
-      relative: true
-    source: path
-    version: "1.1.0"
-  danaview_editor_core:
-    dependency: "direct dev"
-    description:
-      path: "packages/danaview_editor_core"
-      relative: true
-    source: path
-    version: "1.1.0"
-  danaview_editor_engine:
-    dependency: "direct main"
-    description:
-      path: "packages/danaview_editor_engine"
-      relative: true
-    source: path
-    version: "1.1.0"
-  danaview_editor_engine_api:
-    dependency: "direct main"
-    description:
-      path: "packages/danaview_editor_engine_api"
-      relative: true
-    source: path
-    version: "1.1.0"
-  danaview_editor_fonts:
-    dependency: transitive
-    description:
-      path: "packages/danaview_editor_fonts"
-      relative: true
-    source: path
-    version: "1.1.0"
-  danaview_engine:
-    dependency: "direct main"
-    description:
-      path: "packages/danaview_engine"
-      relative: true
-    source: path
-    version: "1.0.0"
-  danaview_features:
-    dependency: "direct main"
-    description:
-      path: "packages/danaview_features"
-      relative: true
-    source: path
-    version: "1.0.0"
-  danaview_library:
-    dependency: "direct main"
-    description:
-      path: "packages/danaview_library"
-      relative: true
-    source: path
-    version: "1.2.0"
-  danaview_library_native:
-    dependency: "direct main"
-    description:
-      path: "packages/danaview_library_native"
-      relative: true
-    source: path
-    version: "1.2.0"
-  danaview_pdf:
-    dependency: "direct main"
-    description:
-      path: "packages/danaview_pdf"
-      relative: true
-    source: path
-    version: "1.2.0"
-  danaview_platform:
-    dependency: "direct main"
-    description:
-      path: "packages/danaview_platform"
-      relative: true
-    source: path
-    version: "1.0.0"
-  danaview_transcription:
-    dependency: "direct main"
-    description:
-      path: "packages/danaview_transcription"
-      relative: true
-    source: path
-    version: "1.1.0"
-  danaview_ui_kit:
-    dependency: "direct main"
-    description:
-      path: "packages/danaview_ui_kit"
-      relative: true
-    source: path
-    version: "1.0.0"
-  danaview_whisper:
-    dependency: "direct main"
-    description:
-      path: "packages/danaview_whisper"
-      relative: true
-    source: path
-    version: "1.1.0"
   dbus:
     dependency: transitive
     description:
@@ -231,6 +105,132 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.4.4"
+  dovo_ai_studio:
+    dependency: transitive
+    description:
+      path: "packages/dovo_ai_studio"
+      relative: true
+    source: path
+    version: "1.2.0"
+  dovo_data:
+    dependency: "direct main"
+    description:
+      path: "packages/dovo_data"
+      relative: true
+    source: path
+    version: "1.0.0"
+  dovo_documents:
+    dependency: "direct main"
+    description:
+      path: "packages/dovo_documents"
+      relative: true
+    source: path
+    version: "1.2.0"
+  dovo_domain:
+    dependency: "direct main"
+    description:
+      path: "packages/dovo_domain"
+      relative: true
+    source: path
+    version: "1.0.0"
+  dovo_editor:
+    dependency: "direct main"
+    description:
+      path: "packages/dovo_editor"
+      relative: true
+    source: path
+    version: "1.1.0"
+  dovo_editor_core:
+    dependency: "direct dev"
+    description:
+      path: "packages/dovo_editor_core"
+      relative: true
+    source: path
+    version: "1.1.0"
+  dovo_editor_engine:
+    dependency: "direct main"
+    description:
+      path: "packages/dovo_editor_engine"
+      relative: true
+    source: path
+    version: "1.1.0"
+  dovo_editor_engine_api:
+    dependency: "direct main"
+    description:
+      path: "packages/dovo_editor_engine_api"
+      relative: true
+    source: path
+    version: "1.1.0"
+  dovo_editor_fonts:
+    dependency: transitive
+    description:
+      path: "packages/dovo_editor_fonts"
+      relative: true
+    source: path
+    version: "1.1.0"
+  dovo_engine:
+    dependency: "direct main"
+    description:
+      path: "packages/dovo_engine"
+      relative: true
+    source: path
+    version: "1.0.0"
+  dovo_features:
+    dependency: "direct main"
+    description:
+      path: "packages/dovo_features"
+      relative: true
+    source: path
+    version: "1.0.0"
+  dovo_library:
+    dependency: "direct main"
+    description:
+      path: "packages/dovo_library"
+      relative: true
+    source: path
+    version: "1.2.0"
+  dovo_library_native:
+    dependency: "direct main"
+    description:
+      path: "packages/dovo_library_native"
+      relative: true
+    source: path
+    version: "1.2.0"
+  dovo_pdf:
+    dependency: "direct main"
+    description:
+      path: "packages/dovo_pdf"
+      relative: true
+    source: path
+    version: "1.2.0"
+  dovo_platform:
+    dependency: "direct main"
+    description:
+      path: "packages/dovo_platform"
+      relative: true
+    source: path
+    version: "1.0.0"
+  dovo_transcription:
+    dependency: "direct main"
+    description:
+      path: "packages/dovo_transcription"
+      relative: true
+    source: path
+    version: "1.1.0"
+  dovo_ui_kit:
+    dependency: "direct main"
+    description:
+      path: "packages/dovo_ui_kit"
+      relative: true
+    source: path
+    version: "1.0.0"
+  dovo_whisper:
+    dependency: "direct main"
+    description:
+      path: "packages/dovo_whisper"
+      relative: true
+    source: path
+    version: "1.1.0"
   fake_async:
     dependency: transitive
     description:

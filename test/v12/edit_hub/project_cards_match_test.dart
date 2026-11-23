@@ -2,16 +2,16 @@
 // the same card size (a Projects grid column, not a wide media card), the same 16:9 poster area,
 // and the name and "1:24 · 9:16 · Edited …" line in the same places and styles.
 
-// The Projects screen card lives under danaview_editor's lib/src/.
+// The Projects screen card lives under dovo_editor's lib/src/.
 // ignore_for_file: implementation_imports
 
-import 'package:danaview/edit_hub/edit_hub_screen.dart';
-import 'package:danaview_editor/src/projects/project_card.dart';
-import 'package:danaview_editor/danaview_editor.dart' show ProjectId, ProjectSummary, projectsInsets;
-import 'package:danaview_editor_core/model.dart' as core show AspectRatio;
-import 'package:danaview_features/danaview_features.dart'
+import 'package:dovo/edit_hub/edit_hub_screen.dart';
+import 'package:dovo_editor/src/projects/project_card.dart';
+import 'package:dovo_editor/dovo_editor.dart' show ProjectId, ProjectSummary, projectsInsets;
+import 'package:dovo_editor_core/model.dart' as core show AspectRatio;
+import 'package:dovo_features/dovo_features.dart'
     show HomeProject, HomeProjectCard, homeProjectCardWidth, homeProjectsClockProvider, homeProjectsProvider;
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -37,18 +37,18 @@ Widget _app(Widget home, {List<Override> overrides = const []}) => ProviderScope
       overrides: overrides,
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
-        theme: DanaviewTheme.darkTheme.copyWith(platform: TargetPlatform.iOS),
+        theme: DovoTheme.darkTheme.copyWith(platform: TargetPlatform.iOS),
         home: home,
       ),
     );
 
 /// The Projects screen card's menu (it adds the More button beside the name).
-final List<DanaviewMenuEntry> _menu = [DanaviewMenuItem(label: 'Open', onTap: () {})];
+final List<DovoMenuEntry> _menu = [DovoMenuItem(label: 'Open', onTap: () {})];
 
 /// Two Projects screen cards laid out as the screen lays them out on a phone: the page gutter,
 /// two columns, 12 pt between them.
 Widget _projectsGrid() => Scaffold(
-      backgroundColor: DanaviewColors.background,
+      backgroundColor: DovoColors.background,
       body: Padding(
         padding: projectsInsets(_phoneWidth).copyWith(top: 100),
         child: Row(

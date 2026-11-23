@@ -1,6 +1,6 @@
 // OWNER: ST-05
 //
-// V2-406 (ST plan D-ST6): the privacy policy names both speed-test providers in "When Danaview uses
+// V2-406 (ST plan D-ST6): the privacy policy names both speed-test providers in "When Dovo uses
 // the internet": Cloudflare (default; sees connection details such as the IP) and M-Lab (only if
 // you agree; results including the IP are published publicly). The hosts come from the provider
 // code, so a host change there fails here (ARCH §9.2 rule 4). The store notes for AIS-41 exist.
@@ -12,10 +12,10 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:danaview_data/danaview_data.dart';
-import 'package:danaview_data/src/network/speed/mlab_locate.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/more/legal_texts.dart';
+import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_data/src/network/speed/mlab_locate.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/more/legal_texts.dart';
 
 import '../../library_test_utils.dart';
 
@@ -33,7 +33,7 @@ Iterable<LegalBullet> _bullets(LegalSection section) =>
     section.blocks.expand((b) => b.bullets ?? const <LegalBullet>[]);
 
 void main() {
-  final internet = privacyPolicyText.sections.singleWhere((s) => s.heading == 'When Danaview uses the internet');
+  final internet = privacyPolicyText.sections.singleWhere((s) => s.heading == 'When Dovo uses the internet');
   final internetText = _texts(internet.blocks).join('\n');
   final policy = [
     privacyPolicyText.summary,
@@ -43,7 +43,7 @@ void main() {
   final cloudflareHost = CloudflareSpeedProvider.defaultBase.host;
   final locateHost = MLabLocateClient.defaultEndpoint.host;
 
-  group('speed-test providers in "When Danaview uses the internet" (V2-406)', () {
+  group('speed-test providers in "When Dovo uses the internet" (V2-406)', () {
     test('the hosts the providers use are the ones ARCH §9.1 lists', () {
       expect(cloudflareHost, 'speed.cloudflare.com');
       expect(locateHost, 'locate.measurementlab.net');
@@ -88,7 +88,7 @@ void main() {
     });
 
     test('"no sharing" names the M-Lab exception instead of contradicting it', () {
-      final doesnt = privacyPolicyText.sections.singleWhere((s) => s.heading == "What Danaview doesn't do");
+      final doesnt = privacyPolicyText.sections.singleWhere((s) => s.heading == "What Dovo doesn't do");
       final sharing = _bullets(doesnt).singleWhere((b) => b.text.contains('sharing of personal data'));
       expect(sharing.text, contains('open measurement network'));
     });
@@ -119,7 +119,7 @@ void main() {
         final env = await LibraryTestEnv.create();
         await tester.pumpWidget(libraryTestApp(
           env,
-          DanaviewLegalScreen(document: LegalDocument.privacy, onBack: () {}),
+          DovoLegalScreen(document: LegalDocument.privacy, onBack: () {}),
           textScale: surface.textScale,
           overrides: [supportEmailProvider.overrideWithValue(null)],
         ));

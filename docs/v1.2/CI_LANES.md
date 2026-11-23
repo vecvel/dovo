@@ -7,7 +7,7 @@ runs at night, reports failures and never blocks. The split moves tests between 
 not delete or skip any. Neither lane sets `DV_PERF_STRICT`, so timing limits run in their loose
 mode (BUILD_STATE.md, "DV_PERF_STRICT").
 
-## Gate: `.github/workflows/danaview-ci.yml`
+## Gate: `.github/workflows/dovo-ci.yml`
 
 Runs on pull requests and pushes to `main` (path-filtered), and on manual dispatch. Every job is
 deterministic on a shared hosted runner.
@@ -27,7 +27,7 @@ deterministic on a shared hosted runner.
 **Branch protection:** require the single check `gate`. Adding or renaming a gate job then only
 changes `gate`'s `needs:` list, not the protection rule.
 
-## Device lane: `.github/workflows/danaview-device.yml`
+## Device lane: `.github/workflows/dovo-device.yml`
 
 Runs only on manual dispatch (no scheduled runs; owner, 2026-11-10). These suites depend on the runner, not only on the code:
 the Android emulator's software GPU and encoder, AVFoundation on the iOS simulator, long soak runs.
@@ -43,30 +43,30 @@ the Android emulator's software GPU and encoder, AVFoundation on the iOS simulat
 ### Moving a RunnerTests class between lanes
 
 `scripts/ci/editor/ios_device_lane_classes.txt` is the only list. `ios.sh` reads it:
-`DANAVIEW_IOS_RUNNER_LANE=gate` skips those classes, and `=device` runs only those classes. Add a
+`DOVO_IOS_RUNNER_LANE=gate` skips those classes, and `=device` runs only those classes. Add a
 class only if it is a soak or perf-heavy class whose result on a shared simulator depends on
 AVFoundation or the runner's load. Right now the file lists `ExportD7Tests`, `ExportStallTests`
 and `KernelTimingTests`.
 
 ## Running the device lane by hand
 
-These dispatches run on the given branch. Once `danaview-device.yml` is on `main`:
+These dispatches run on the given branch. Once `dovo-device.yml` is on `main`:
 
 ```sh
-gh workflow run danaview-device.yml --ref <branch>
+gh workflow run dovo-device.yml --ref <branch>
 # a subset:
-gh workflow run danaview-device.yml --ref <branch> -f android_emulator=false -f nightly=false
+gh workflow run dovo-device.yml --ref <branch> -f android_emulator=false -f nightly=false
 ```
 
 Before then, or to run the lane together with the gate, use the gate's `device_lane` input. That
 input calls the device workflow from the branch:
 
 ```sh
-gh workflow run danaview-ci.yml --ref <branch> -f device_lane=true
+gh workflow run dovo-ci.yml --ref <branch> -f device_lane=true
 ```
 
 A dispatch does not touch the issue unless you pass `-f report_issue=true`, which works on
-`danaview-device.yml` only.
+`dovo-device.yml` only.
 
 ## The nightly issue
 
@@ -90,5 +90,5 @@ macOS and the Dart tests" items:
 
 - Android device: `DV_PERF_STRICT=1 ANDROID_SERIAL=<serial> bash scripts/ci/editor/android_emulator.sh`
 - iOS RunnerTests and suites, on a quiet Mac: `DV_PERF_STRICT=1 bash scripts/ci/editor/ios.sh`
-  (`DANAVIEW_IOS_SIMULATOR=<name or udid>` picks the simulator)
+  (`DOVO_IOS_SIMULATOR=<name or udid>` picks the simulator)
 - Host Dart tests: `DV_PERF_STRICT=1 flutter test …`

@@ -3,22 +3,22 @@
 // Playback sheet's loop, sleep timer, background audio and save-frame rows, and the Now Playing
 // card with its remote commands.
 
-// The root package reaches danaview_library through danaview_features.
+// The root package reaches dovo_library through dovo_features.
 // ignore_for_file: depend_on_referenced_packages
 
 import 'dart:async';
 
-import 'package:danaview_data/danaview_data.dart';
-import 'package:danaview_domain/danaview_domain.dart';
-import 'package:danaview_engine/danaview_engine.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/library/file_actions/file_action_providers.dart';
-import 'package:danaview_features/src/player/player_gesture_surface.dart';
-import 'package:danaview_features/src/player/player_options.dart';
-import 'package:danaview_features/src/player/player_system_port.dart';
-import 'package:danaview_features/src/player/player_view_transform.dart';
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_engine/dovo_engine.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/library/file_actions/file_action_providers.dart';
+import 'package:dovo_features/src/player/player_gesture_surface.dart';
+import 'package:dovo_features/src/player/player_options.dart';
+import 'package:dovo_features/src/player/player_system_port.dart';
+import 'package:dovo_features/src/player/player_view_transform.dart';
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -123,8 +123,8 @@ Future<_Harness> _pump(WidgetTester tester, {Size size = _landscape, bool home =
     ],
     child: MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: DanaviewTheme.darkTheme,
-      home: home ? DanaviewPlayerScreen(onBack: () {}) : const SizedBox(),
+      theme: DovoTheme.darkTheme,
+      home: home ? DovoPlayerScreen(onBack: () {}) : const SizedBox(),
     ),
   ));
   await _settle(tester);
@@ -139,7 +139,7 @@ Future<void> _settle(WidgetTester tester, {int frames = 6}) async {
 }
 
 ProviderContainer _container(WidgetTester tester) =>
-    ProviderScope.containerOf(tester.element(find.byType(DanaviewPlayerScreen)));
+    ProviderScope.containerOf(tester.element(find.byType(DovoPlayerScreen)));
 
 Future<void> _open(WidgetTester tester, _Harness h, {PlayerSnapshot snapshot = _video}) async {
   final container = _container(tester);
@@ -180,11 +180,11 @@ Future<void> _pinch(WidgetTester tester, {required double spreadTo, Duration ove
 }
 
 Future<void> _openSheet(WidgetTester tester) async {
-  if (find.byIcon(DanaviewIcons.more).hitTestable().evaluate().isEmpty) {
+  if (find.byIcon(DovoIcons.more).hitTestable().evaluate().isEmpty) {
     await tester.tapAt(const Offset(437, 110));
     await _settle(tester, frames: 3);
   }
-  await tester.tap(find.byIcon(DanaviewIcons.more));
+  await tester.tap(find.byIcon(DovoIcons.more));
   await _settle(tester);
 }
 
@@ -364,7 +364,7 @@ void main() {
   testWidgets('locked controls ignore pinch and swipes', (tester) async {
     final h = await _pump(tester);
     await _open(tester, h);
-    await tester.tap(find.byIcon(DanaviewIcons.unlock));
+    await tester.tap(find.byIcon(DovoIcons.unlock));
     await _settle(tester);
     expect(find.byKey(const ValueKey('player-gesture-surface')), findsNothing);
     await tester.dragFrom(const Offset(300, 200), const Offset(300, 0));

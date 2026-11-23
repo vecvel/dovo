@@ -4,8 +4,8 @@
 // INT-106): the rich subtitles (AIS-02…AIS-27, on-device only) reached through the app root's own
 // composition (`editorAppOverrides` of lib/main.dart → `EditorBootstrap.overridesFor` →
 // `EditorBootstrap.richSubtitleOverrides`), present with
-// `DANAVIEW_AUTO_CAPTIONS` on exactly where the editor exists (iOS, Android), absent with it off,
-// and never on desktop. `DANAVIEW_AI_STUDIO` stays off: no AI action appears with the S5 flag set.
+// `DOVO_AUTO_CAPTIONS` on exactly where the editor exists (iOS, Android), absent with it off,
+// and never on desktop. `DOVO_AI_STUDIO` stays off: no AI action appears with the S5 flag set.
 // Only the platform leaves are fakes (the editor engine, the speech service).
 //
 // Surfaces: the transcript view, rich text styles and cue placement, speakers, the timing tools,
@@ -16,7 +16,7 @@
 // licences of the bundled Noto script fonts (every build).
 //
 // Run plain (the flag is set per group through the editor's test override) and with
-// `--dart-define=DANAVIEW_EDITOR=true --dart-define=DANAVIEW_AUTO_CAPTIONS=true`.
+// `--dart-define=DOVO_EDITOR=true --dart-define=DOVO_AUTO_CAPTIONS=true`.
 
 // The S5 surfaces are reached through their own entry files under lib/src/ (the editor barrel is
 // UX-01's and stays unchanged).
@@ -24,29 +24,29 @@
 
 import 'dart:io';
 
-import 'package:danaview/app.dart';
-import 'package:danaview/main.dart' show editorAppOverrides;
-import 'package:danaview/router/app_router.dart' show editorSettingsLocation, registerAppLicenses;
-import 'package:danaview/wiring/rich_subtitles_wiring.dart';
-import 'package:danaview_editor/danaview_editor.dart';
-import 'package:danaview_editor/src/editor/actions/editor_action_registry.dart';
-import 'package:danaview_editor/src/editor/contracts/contracts.dart';
-import 'package:danaview_editor/src/editor/panels/font_picker.dart';
-import 'package:danaview_editor/src/editor/panels/subtitle_io.dart';
-import 'package:danaview_editor/src/editor/state/presets_controller.dart' show presetStoreOrNullProvider, presetsControllerProvider;
-import 'package:danaview_editor/src/editor/text/font_catalog.dart' show FontCatalog;
-import 'package:danaview_editor/src/editor/text/font_library_controller.dart'
+import 'package:dovo/app.dart';
+import 'package:dovo/main.dart' show editorAppOverrides;
+import 'package:dovo/router/app_router.dart' show editorSettingsLocation, registerAppLicenses;
+import 'package:dovo/wiring/rich_subtitles_wiring.dart';
+import 'package:dovo_editor/dovo_editor.dart';
+import 'package:dovo_editor/src/editor/actions/editor_action_registry.dart';
+import 'package:dovo_editor/src/editor/contracts/contracts.dart';
+import 'package:dovo_editor/src/editor/panels/font_picker.dart';
+import 'package:dovo_editor/src/editor/panels/subtitle_io.dart';
+import 'package:dovo_editor/src/editor/state/presets_controller.dart' show presetStoreOrNullProvider, presetsControllerProvider;
+import 'package:dovo_editor/src/editor/text/font_catalog.dart' show FontCatalog;
+import 'package:dovo_editor/src/editor/text/font_library_controller.dart'
     show fontLibraryControllerProvider, fontLibraryStoreOrNullProvider;
-import 'package:danaview_editor/src/settings/captions_settings_section.dart' show CaptionsSettingsSection;
-import 'package:danaview_editor/src/settings/fonts_settings_section.dart' show FontsSettingsSection;
-import 'package:danaview_editor_core/formats.dart';
-import 'package:danaview_editor_core/model.dart';
-import 'package:danaview_editor_core/store.dart';
-import 'package:danaview_editor_core/testing.dart' show MemoryStoreFs;
-import 'package:danaview_editor_engine_api/testing.dart' show FakeEditorEngine;
-import 'package:danaview_features/danaview_features.dart' show storageContributorsProvider;
-import 'package:danaview_transcription/testing.dart' show FakeTranscriptionService;
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_editor/src/settings/captions_settings_section.dart' show CaptionsSettingsSection;
+import 'package:dovo_editor/src/settings/fonts_settings_section.dart' show FontsSettingsSection;
+import 'package:dovo_editor_core/formats.dart';
+import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_editor_core/store.dart';
+import 'package:dovo_editor_core/testing.dart' show MemoryStoreFs;
+import 'package:dovo_editor_engine_api/testing.dart' show FakeEditorEngine;
+import 'package:dovo_features/dovo_features.dart' show storageContributorsProvider;
+import 'package:dovo_transcription/testing.dart' show FakeTranscriptionService;
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show MaterialApp;
@@ -99,7 +99,7 @@ final class _BareContext implements EditorActionContext {
   EditorActionSource get source => EditorActionSource.button;
 }
 
-Uint8List _fixture(String name) => File('packages/danaview_editor_core/test/fixtures/subtitles_v2/$name').readAsBytesSync();
+Uint8List _fixture(String name) => File('packages/dovo_editor_core/test/fixtures/subtitles_v2/$name').readAsBytesSync();
 
 const SpeakerId _anna = SpeakerId('sp_anna');
 
@@ -162,7 +162,7 @@ void _resetFlags() {
   EditorFlags.debugAiStudioOverride = null;
 }
 
-/// The booted app (DanaviewApp) with the root composition over an in-memory editor store; the S5
+/// The booted app (DovoApp) with the root composition over an in-memory editor store; the S5
 /// stores are composed again over the same memory file system (a later override wins), so the
 /// widget test needs no real I/O.
 final class _App {
@@ -197,7 +197,7 @@ final class _App {
       editor = EditorBootstrap.unavailable();
     }
     final container = ProviderContainer(overrides: [...env.overrides, ...editor]);
-    await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const DanaviewApp()));
+    await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const DovoApp()));
     await pumpFrames(tester);
     return _App(tester, env, container, runtime);
   }
@@ -210,7 +210,7 @@ final class _App {
   String get location => GoRouter.of(tester.element(find.byType(Navigator).first)).state.uri.toString();
 
   Future<void> dispose() async {
-    DanaviewToast.dismiss();
+    DovoToast.dismiss();
     await tester.pumpWidget(const SizedBox());
     await pumpFrames(tester, count: 20);
     await runtime?.dispose();
@@ -229,7 +229,7 @@ void main() {
     if (temp.existsSync()) temp.deleteSync(recursive: true);
   });
 
-  group('rich subtitles off (DANAVIEW_AUTO_CAPTIONS=false): the 1.1 editor', () {
+  group('rich subtitles off (DOVO_AUTO_CAPTIONS=false): the 1.1 editor', () {
     test('no S5 override; no font library, no presets; every S5 action hidden, unrunnable, without a shortcut', () async {
       _setFlags(platform: TargetPlatform.iOS, richSubtitles: false);
       final root = await _rootComposition(temp);
@@ -296,9 +296,9 @@ void main() {
       EditorFlags.debugAutoCaptionsOverride = false;
       useSurface(tester, const TestSurface(Size(390, 3200), 1.0));
       await tester.pumpWidget(MaterialApp(
-        theme: DanaviewTheme.darkTheme,
+        theme: DovoTheme.darkTheme,
         home: ColoredBox(
-          color: DanaviewColors.background,
+          color: DovoColors.background,
           child: SingleChildScrollView(child: FontPicker(catalog: FontCatalog.instance, selectedId: 'figtree', onSelected: (_) {})),
         ),
       ));
@@ -312,7 +312,7 @@ void main() {
     });
   });
 
-  group('rich subtitles on (DANAVIEW_AUTO_CAPTIONS=true, DANAVIEW_AI_STUDIO=false)', () {
+  group('rich subtitles on (DOVO_AUTO_CAPTIONS=true, DOVO_AI_STUDIO=false)', () {
     for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
       test('${platform.name}: the root composition wires the font library and the preset store over the runtime roots', () async {
         _setFlags(platform: platform, richSubtitles: true);
@@ -338,7 +338,7 @@ void main() {
 
         // A real round trip in the app's folders: a font imported into the library, a preset saved.
         final picked = '${temp.path}/BebasNeue-Regular.ttf';
-        File('packages/danaview_editor_core/test/fixtures/fonts/BebasNeue-Regular.ttf').copySync(picked);
+        File('packages/dovo_editor_core/test/fixtures/fonts/BebasNeue-Regular.ttf').copySync(picked);
         final outcome = await fonts.importFile(picked, fileName: 'BebasNeue-Regular.ttf');
         expect(outcome, isA<FontImported>());
         expect(await fonts.list(), hasLength(1));
@@ -367,7 +367,7 @@ void main() {
           expect(registry.spec(id).combos, isNotEmpty, reason: id.name);
         }
         for (final id in EditorActionId.aiStudioActions) {
-          expect(registry.spec(id).isVisible(ctx), isFalse, reason: '${id.name}: DANAVIEW_AI_STUDIO stays off in S5');
+          expect(registry.spec(id).isVisible(ctx), isFalse, reason: '${id.name}: DOVO_AI_STUDIO stays off in S5');
           expect(registry.invoke(id, ctx), EditorActionResult.hidden, reason: id.name);
         }
       });
@@ -435,7 +435,7 @@ void main() {
       expect(matching, hasLength(1), reason: name);
       final text = matching.single.paragraphs.map((p) => p.text).join('\n');
       expect(text, contains('SIL Open Font License'), reason: name);
-      expect(File('packages/danaview_editor_fonts/noto/${f.dir}/OFL.txt').existsSync(), isTrue, reason: f.dir);
+      expect(File('packages/dovo_editor_fonts/noto/${f.dir}/OFL.txt').existsSync(), isTrue, reason: f.dir);
     }
     // The curated content fonts stay listed as before.
     for (final f in contentFontFamilies.where((f) => f.isBundled)) {

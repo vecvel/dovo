@@ -1,0 +1,9 @@
+name: dovo_ai_studio
+dependencies:
+  flutter:
+    sdk: flutter
+  dovo_editor:
+    path: ../dovo_editor
+  dovo_secure_keys:
+    path: ../dovo_secure_keys
+  shared_preferences: ^2.2.3

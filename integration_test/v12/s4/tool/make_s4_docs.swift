@@ -91,7 +91,7 @@ func photo(width: Int, height: Int) -> CGImage {
 func textPDF(_ path: String, pages: Int, prefix: String, title: String, columns: Int, picture: Bool, toc: Bool = false,
              info extra: [CFString: Any] = [:]) {
   var box = a4
-  var info: [CFString: Any] = [kCGPDFContextTitle: title, kCGPDFContextCreator: "Danaview S4-Q fixtures"]
+  var info: [CFString: Any] = [kCGPDFContextTitle: title, kCGPDFContextCreator: "Dovo S4-Q fixtures"]
   for (k, v) in extra { info[k] = v }
   guard let ctx = CGContext(URL(fileURLWithPath: path) as CFURL, mediaBox: &box, info as CFDictionary) else { fatalError("cannot write \(path)") }
   var words = Words()

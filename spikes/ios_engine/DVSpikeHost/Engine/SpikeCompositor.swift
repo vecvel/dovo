@@ -6,10 +6,10 @@ import DVSpikeKernels
 /// ARCH §13.2 `DVCompositor`, reduced: BGRA IOSurface/Metal source buffers,
 /// `supportsHDRSourceFrames = false`, one Metal `CIContext` with colour management off, the
 /// precompiled `-fcikernel` kernels, `k = round(compositionTime × fps)` evaluated at
-/// `timeOfFrame(k)`, a `danaview.frame` stamp on every output buffer, and redraw-from-cache of the
+/// `timeOfFrame(k)`, a `dovo.frame` stamp on every output buffer, and redraw-from-cache of the
 /// last request's source buffers.
 final class SpikeCompositor: NSObject, AVVideoCompositing {
-  static let frameAttachmentKey = "danaview.frame" as CFString
+  static let frameAttachmentKey = "dovo.frame" as CFString
 
   static let bgraAttributes: [String: Any] = [
     kCVPixelBufferPixelFormatTypeKey as String: [kCVPixelFormatType_32BGRA],

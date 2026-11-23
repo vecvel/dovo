@@ -43,12 +43,12 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DanaviewDeviceOrientation") {
-      FlutterEventChannel(name: "danaview/device_orientation", binaryMessenger: registrar.messenger())
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DovoDeviceOrientation") {
+      FlutterEventChannel(name: "dovo/device_orientation", binaryMessenger: registrar.messenger())
         .setStreamHandler(deviceOrientationHandler)
     }
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DanaviewMediaIntent") {
-      let channel = FlutterMethodChannel(name: "danaview/media_intent", binaryMessenger: registrar.messenger())
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DovoMediaIntent") {
+      let channel = FlutterMethodChannel(name: "dovo/media_intent", binaryMessenger: registrar.messenger())
       AppDelegate.mediaChannel = channel
       channel.setMethodCallHandler { (call, result) in
         if call.method == "getInitialMedia" {
@@ -63,14 +63,14 @@ import UIKit
         channel.invokeMethod("onOpenMedia", arguments: pending)
       }
     }
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DanaviewPlayerSystem") {
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DovoPlayerSystem") {
       PlayerSystemBridge.shared.attach(messenger: registrar.messenger())
-      registrar.register(AirPlayRoutePickerFactory(), withId: "danaview/airplay_route_picker")
+      registrar.register(AirPlayRoutePickerFactory(), withId: "dovo/airplay_route_picker")
     }
   }
 }
 
-/// The player's link to the phone (`danaview/player_system`): the screen brightness for the
+/// The player's link to the phone (`dovo/player_system`): the screen brightness for the
 /// left-side swipe, the playback audio session (sound with the silent switch on and, when the user
 /// turns it on, in the background) and the lock-screen / Control Center Now Playing card, whose
 /// buttons come back to Dart as `remoteCommand` calls.
@@ -81,7 +81,7 @@ final class PlayerSystemBridge: NSObject {
   private var commandTargets: [(MPRemoteCommand, Any)] = []
 
   func attach(messenger: FlutterBinaryMessenger) {
-    let channel = FlutterMethodChannel(name: "danaview/player_system", binaryMessenger: messenger)
+    let channel = FlutterMethodChannel(name: "dovo/player_system", binaryMessenger: messenger)
     channel.setMethodCallHandler { [weak self] call, result in
       self?.handle(call, result: result)
     }

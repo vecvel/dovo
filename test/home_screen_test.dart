@@ -6,11 +6,11 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:danaview_data/danaview_data.dart';
-import 'package:danaview_domain/danaview_domain.dart';
-import 'package:danaview_engine/danaview_engine.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_engine/dovo_engine.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import 'library_test_utils.dart';
 import 'tooltip_finder.dart';
@@ -41,11 +41,11 @@ Future<void> _tapShowAll(WidgetTester tester) async {
   expect(find.text('Show less'), findsOneWidget);
 }
 
-/// The [DanaviewIcon] showing [icon] inside the nearest [within] around [text]: by default the
-/// [DanaviewPressable] of the library row showing it.
-Finder _iconIn(String text, IconData icon, {Type within = DanaviewPressable}) => find.descendant(
+/// The [DovoIcon] showing [icon] inside the nearest [within] around [text]: by default the
+/// [DovoPressable] of the library row showing it.
+Finder _iconIn(String text, IconData icon, {Type within = DovoPressable}) => find.descendant(
       of: find.ancestor(of: find.text(text), matching: find.byType(within)).first,
-      matching: find.byWidgetPredicate((w) => w is DanaviewIcon && w.icon == icon),
+      matching: find.byWidgetPredicate((w) => w is DovoIcon && w.icon == icon),
     );
 
 /// Taps the quick action [label]: the empty Home's button, else the row of the top bar's Import
@@ -63,7 +63,7 @@ Future<void> _tapQuickAction(WidgetTester tester, String label) async {
 }
 
 Future<void> _finish(WidgetTester tester, LibraryTestEnv env) async {
-  DanaviewToast.dismiss();
+  DovoToast.dismiss();
   await tester.pumpWidget(const SizedBox());
   await env.dispose();
 }
@@ -95,7 +95,7 @@ void main() {
         await seedLibrary(env, existingDir: tree.path);
         await tester.pumpWidget(libraryTestApp(
           env,
-          DanaviewHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+          DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
           textScale: surface.textScale,
         ));
         await pumpFrames(tester);
@@ -115,7 +115,7 @@ void main() {
         final env = await LibraryTestEnv.create();
         await tester.pumpWidget(libraryTestApp(
           env,
-          DanaviewHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+          DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
           textScale: surface.textScale,
           platform: TargetPlatform.macOS,
         ));
@@ -136,7 +136,7 @@ void main() {
         for (final path in [tree.path, seasonPath]) {
           await tester.pumpWidget(libraryTestApp(
             env,
-            DanaviewFolderScreen(
+            DovoFolderScreen(
               key: ValueKey(path),
               path: path,
               onBack: () {},
@@ -163,7 +163,7 @@ void main() {
         }
         await tester.pumpWidget(libraryTestApp(
           env,
-          DanaviewPlaylistScreen(name: _longPlaylist, onBack: () {}, onOpenPlayer: () {}, onRenamed: (_) {}),
+          DovoPlaylistScreen(name: _longPlaylist, onBack: () {}, onOpenPlayer: () {}, onRenamed: (_) {}),
           textScale: surface.textScale,
         ));
         await pumpFrames(tester);
@@ -173,7 +173,7 @@ void main() {
 
         await tester.pumpWidget(libraryTestApp(
           env,
-          DanaviewPlaylistScreen(name: 'Empty', onBack: () {}, onOpenPlayer: () {}, onRenamed: (_) {}),
+          DovoPlaylistScreen(name: 'Empty', onBack: () {}, onOpenPlayer: () {}, onRenamed: (_) {}),
           textScale: surface.textScale,
         ));
         await pumpFrames(tester);
@@ -194,7 +194,7 @@ void main() {
 
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
         textScale: 1.35,
       ));
       await pumpFrames(tester);
@@ -218,7 +218,7 @@ void main() {
       await seedLibrary(env, existingDir: tree.path);
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
       ));
       await pumpFrames(tester);
       await _tapShowAll(tester);
@@ -242,7 +242,7 @@ void main() {
       for (final text in [subtitle, title]) {
         expect(opacityOf(text), 1.0);
         final color = tester.widget<Text>(text).style!.color!;
-        expect(DanaviewColors.contrastRatio(color, DanaviewColors.surface), greaterThanOrEqualTo(4.5));
+        expect(DovoColors.contrastRatio(color, DovoColors.surface), greaterThanOrEqualTo(4.5));
       }
       await _finish(tester, env);
     });
@@ -255,7 +255,7 @@ void main() {
       await env.library.updateHistoryDuration(clip.pathOrUri, const Duration(seconds: 10));
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
       ));
       await pumpFrames(tester);
       expect(find.text('10s'), findsOneWidget);
@@ -270,7 +270,7 @@ void main() {
       await seedLibrary(env, existingDir: tree.path);
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
       ));
       await pumpFrames(tester);
       final statusBar = surface.padding.top;
@@ -278,21 +278,21 @@ void main() {
             if (w is! DecoratedBox || w.decoration is! BoxDecoration) return false;
             final decoration = w.decoration as BoxDecoration;
             final border = decoration.border;
-            return decoration.color == DanaviewColors.background &&
+            return decoration.color == DovoColors.background &&
                 border is Border &&
                 border.bottom.color == edge;
           });
 
       expect(tester.getRect(find.byType(Scrollable).first).top, moreOrLessEquals(statusBar));
-      expect(backdrop(DanaviewColors.hairline), findsNothing, reason: 'no hairline before anything scrolls');
+      expect(backdrop(DovoColors.hairline), findsNothing, reason: 'no hairline before anything scrolls');
       await tester.drag(find.byType(Scrollable).first, const Offset(0, -300));
       await pumpFrames(tester);
       // The status bar keeps its opaque backdrop; the pinned top bar (DESIGN_SYSTEM §10.1) is the
       // opaque surface content scrolls under, with the hairline at its bottom edge.
-      final strip = backdrop(DanaviewColors.hairline.withValues(alpha: 0));
+      final strip = backdrop(DovoColors.hairline.withValues(alpha: 0));
       expect(strip, findsOneWidget);
       expect(tester.getRect(strip), Rect.fromLTWH(0, 0, surface.size.width, statusBar));
-      final header = backdrop(DanaviewColors.hairline);
+      final header = backdrop(DovoColors.hairline);
       expect(header, findsOneWidget);
       final bar = tester.getRect(header);
       expect(bar.top, moreOrLessEquals(statusBar));
@@ -308,7 +308,7 @@ void main() {
       String? opened;
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (name) => opened = name),
+        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (name) => opened = name),
       ));
       await pumpFrames(tester);
       await tester.tap(find.text('New'));
@@ -336,7 +336,7 @@ void main() {
       await env.library.addToPlaylist('Movies', [localRef(joinPath([tree.path, 'Movie 1 - $longTitle.mp4']))]);
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
       ));
       await pumpFrames(tester);
       await tester.tap(find.tooltip('More'));
@@ -344,7 +344,7 @@ void main() {
       await tester.tap(find.text('Delete'));
       await pumpFrames(tester);
       expect(find.text('"Movies" will be deleted. The videos stay on disk.'), findsOneWidget);
-      await tester.tap(find.widgetWithText(DanaviewButton, 'Delete'));
+      await tester.tap(find.widgetWithText(DovoButton, 'Delete'));
       await pumpFrames(tester);
       expect(env.library.getSavedPlaylistNames(), isEmpty);
       // The Home hides the now-empty Playlists section (DESIGN_SYSTEM §10.3).
@@ -360,7 +360,7 @@ void main() {
       await seedLibrary(env, existingDir: tree.path);
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
       ));
       await pumpFrames(tester);
       final first = env.library.getRecentlyPlayed().first;
@@ -389,7 +389,7 @@ void main() {
 
     testWidgets('mobile shows the device folder first with a Files app hint', (tester) async {
       useSurface(tester, librarySurfaces[2]);
-      final documents = Directory.systemTemp.createTempSync('danaview_documents_');
+      final documents = Directory.systemTemp.createTempSync('dovo_documents_');
       addTearDown(() => documents.deleteSync(recursive: true));
       final env = await LibraryTestEnv.create(
         storage: LibraryStorage(isMobile: true, documentsDirectory: () async => documents),
@@ -399,7 +399,7 @@ void main() {
       await tester.runAsync(() async {
         await tester.pumpWidget(libraryTestApp(
           env,
-          DanaviewHomeScreen(onOpenPlayer: () {}, onOpenFolder: (path) => opened = path, onOpenPlaylist: (_) {}),
+          DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (path) => opened = path, onOpenPlaylist: (_) {}),
         ));
         await Future<void>.delayed(const Duration(milliseconds: 100));
       });
@@ -407,12 +407,12 @@ void main() {
       await _scrollThrough(tester);
 
       expect(find.text(LibraryRepository.deviceFolderLabel), findsOneWidget);
-      expect(find.text('Files app › On My iPhone › Danaview'), findsOneWidget);
+      expect(find.text('Files app › On My iPhone › Dovo'), findsOneWidget);
       final deviceTop = tester.getTopLeft(find.text(LibraryRepository.deviceFolderLabel)).dy;
       final userTop = tester.getTopLeft(find.text(tree.path)).dy;
       expect(deviceTop, lessThan(userTop));
-      expect(_iconIn(LibraryRepository.deviceFolderLabel, DanaviewIcons.device), findsOneWidget);
-      expect(_iconIn(tree.path, DanaviewIcons.folderVideo), findsOneWidget);
+      expect(_iconIn(LibraryRepository.deviceFolderLabel, DovoIcons.device), findsOneWidget);
+      expect(_iconIn(tree.path, DovoIcons.folderVideo), findsOneWidget);
 
       await tester.tap(find.text(LibraryRepository.deviceFolderLabel));
       await tester.pump();
@@ -427,14 +427,14 @@ void main() {
       final env = await LibraryTestEnv.create();
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
         platform: TargetPlatform.macOS,
       ));
       await pumpFrames(tester);
       expect(
         find.descendant(
-          of: find.ancestor(of: find.text('Open folder'), matching: find.byType(DanaviewPressable)).first,
-          matching: find.byWidgetPredicate((w) => w is DanaviewIcon && w.icon == DanaviewIcons.folderOpen),
+          of: find.ancestor(of: find.text('Open folder'), matching: find.byType(DovoPressable)).first,
+          matching: find.byWidgetPredicate((w) => w is DovoIcon && w.icon == DovoIcons.folderOpen),
         ),
         findsOneWidget,
       );
@@ -442,8 +442,8 @@ void main() {
       expect(find.text('No folders yet'), findsNothing);
       await tester.tap(find.tooltip(HomeChromeLabels.import));
       await pumpFrames(tester);
-      expect(_iconIn('Add folder', DanaviewIcons.folderAdd), findsOneWidget);
-      expect(_iconIn('Open folder', DanaviewIcons.folderOpen), findsWidgets);
+      expect(_iconIn('Add folder', DovoIcons.folderAdd), findsOneWidget);
+      expect(_iconIn('Open folder', DovoIcons.folderOpen), findsWidgets);
       expect(tester.takeException(), isNull);
       await _finish(tester, env);
     });
@@ -454,25 +454,25 @@ void main() {
       await env.library.addFolder(tree.path);
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
         platform: TargetPlatform.macOS,
       ));
       await pumpFrames(tester);
       final more = find.descendant(
-        of: find.ancestor(of: find.text(tree.path), matching: find.byType(DanaviewPressable)).first,
+        of: find.ancestor(of: find.text(tree.path), matching: find.byType(DovoPressable)).first,
         matching: find.tooltip('More'),
       );
       await tester.scrollUntilVisible(more, 300, scrollable: find.byType(Scrollable).first);
       await tester.tap(more);
       await pumpFrames(tester);
-      expect(find.byWidgetPredicate((w) => w is DanaviewIcon && w.icon == DanaviewIcons.folderOpen), findsWidgets);
+      expect(find.byWidgetPredicate((w) => w is DovoIcon && w.icon == DovoIcons.folderOpen), findsWidgets);
 
       await tester.tap(find.text('Remove from library'));
       await pumpFrames(tester);
       // The confirm keeps the menu entry's metaphor; the slashed folder means "can't open".
-      expect(find.descendant(of: find.byType(DanaviewDialog), matching: find.byIcon(DanaviewIcons.removeCircle)),
+      expect(find.descendant(of: find.byType(DovoDialog), matching: find.byIcon(DovoIcons.removeCircle)),
           findsOneWidget);
-      expect(find.byWidgetPredicate((w) => w is DanaviewIcon && w.icon == DanaviewIcons.folderOff), findsNothing);
+      expect(find.byWidgetPredicate((w) => w is DovoIcon && w.icon == DovoIcons.folderOff), findsNothing);
       await tester.tap(find.text('Cancel'));
       await pumpFrames(tester);
       expect(env.library.getFolders().map((f) => f.path), contains(tree.path));
@@ -490,7 +490,7 @@ void main() {
       String? openedFolder;
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewFolderScreen(
+        DovoFolderScreen(
           path: tree.path,
           onBack: () {},
           onOpenFolder: (path) => openedFolder = path,
@@ -504,7 +504,7 @@ void main() {
       final videoTop = tester.getTopLeft(find.text(rootListing.media.first.title)).dy;
       expect(folderTop, lessThan(videoTop));
       expect(find.text('9 videos'), findsOneWidget);
-      expect(_iconIn('Season 1', DanaviewIcons.folder), findsOneWidget);
+      expect(_iconIn('Season 1', DovoIcons.folder), findsOneWidget);
 
       await tester.tap(find.text('Season 1'));
       expect(openedFolder, seasonPath);
@@ -512,7 +512,7 @@ void main() {
       await tester.tap(find.text(rootListing.media[1].title));
       await pumpFrames(tester);
       expect(played, 1);
-      final container = ProviderScope.containerOf(tester.element(find.byType(DanaviewFolderScreen)));
+      final container = ProviderScope.containerOf(tester.element(find.byType(DovoFolderScreen)));
       final queue = container.read(queueControllerProvider);
       expect(queue.items.length, rootListing.media.length);
       expect(queue.currentIndex, 1);
@@ -526,7 +526,7 @@ void main() {
       String? jumped;
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewFolderScreen(
+        DovoFolderScreen(
           path: seasonPath,
           onBack: () {},
           onOpenFolder: (_) {},
@@ -538,8 +538,8 @@ void main() {
       ));
       await pumpFrames(tester);
       final rootLabel = env.library.getFolders().single.label;
-      expect(_iconIn(rootLabel, DanaviewIcons.folderVideo, within: DanaviewButton), findsOneWidget);
-      await tester.tap(find.widgetWithText(DanaviewButton, rootLabel));
+      expect(_iconIn(rootLabel, DovoIcons.folderVideo, within: DovoButton), findsOneWidget);
+      await tester.tap(find.widgetWithText(DovoButton, rootLabel));
       expect(jumped, tree.path);
       expect(find.text('S01E01'), findsOneWidget);
       await _finish(tester, env);
@@ -552,20 +552,20 @@ void main() {
       await tester.runAsync(() async {
         await tester.pumpWidget(libraryTestApp(
           env,
-          DanaviewFolderScreen(path: missing, onBack: () {}, onOpenFolder: (_) {}, onOpenPlayer: () {}),
+          DovoFolderScreen(path: missing, onBack: () {}, onOpenFolder: (_) {}, onOpenPlayer: () {}),
         ));
         await Future<void>.delayed(const Duration(milliseconds: 200));
       });
       await pumpFrames(tester);
       expect(find.text("Can't open this folder"), findsOneWidget);
       expect(find.text('Try again'), findsOneWidget);
-      expect(_iconIn("Can't open this folder", DanaviewIcons.folderOff, within: DanaviewEmptyState), findsOneWidget);
+      expect(_iconIn("Can't open this folder", DovoIcons.folderOff, within: DovoEmptyState), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       await tester.runAsync(() async {
         await tester.pumpWidget(libraryTestApp(
           env,
-          DanaviewFolderScreen(
+          DovoFolderScreen(
             key: const ValueKey('season'),
             path: seasonPath,
             onBack: () {},
@@ -583,7 +583,7 @@ void main() {
 
     testWidgets('on an iPad the device folder hints say On My iPad (QA-01 follow-up)', (tester) async {
       useSurface(tester, const TestSurface(Size(1024, 1366), 1.0, padding: EdgeInsets.only(top: 24)));
-      final documents = Directory.systemTemp.createTempSync('danaview_documents_');
+      final documents = Directory.systemTemp.createTempSync('dovo_documents_');
       addTearDown(() => documents.deleteSync(recursive: true));
       final env = await LibraryTestEnv.create(
         storage: LibraryStorage(isMobile: true, documentsDirectory: () async => documents),
@@ -591,13 +591,13 @@ void main() {
       await tester.runAsync(() async {
         await tester.pumpWidget(libraryTestApp(
           env,
-          DanaviewHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+          DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
         ));
         await Future<void>.delayed(const Duration(milliseconds: 100));
       });
       await pumpFrames(tester);
       await _scrollThrough(tester);
-      expect(find.text('Files app › On My iPad › Danaview'), findsOneWidget);
+      expect(find.text('Files app › On My iPad › Dovo'), findsOneWidget);
       expect(find.textContaining('On My iPhone'), findsNothing);
       await _finish(tester, env);
 
@@ -607,20 +607,20 @@ void main() {
       await tester.runAsync(() async {
         await tester.pumpWidget(libraryTestApp(
           folderEnv,
-          DanaviewFolderScreen(path: documents.path, onBack: () {}, onOpenFolder: (_) {}, onOpenPlayer: () {}),
+          DovoFolderScreen(path: documents.path, onBack: () {}, onOpenFolder: (_) {}, onOpenPlayer: () {}),
         ));
         await Future<void>.delayed(const Duration(milliseconds: 200));
       });
       await pumpFrames(tester);
       expect(find.text('No videos on this device yet'), findsOneWidget);
-      expect(find.textContaining('On My iPad › Danaview'), findsOneWidget);
+      expect(find.textContaining('On My iPad › Dovo'), findsOneWidget);
       expect(find.textContaining('On My iPhone'), findsNothing);
       await _finish(tester, folderEnv);
     });
 
     testWidgets('an empty device folder explains how to add videos', (tester) async {
       useSurface(tester, librarySurfaces[2]);
-      final documents = Directory.systemTemp.createTempSync('danaview_documents_');
+      final documents = Directory.systemTemp.createTempSync('dovo_documents_');
       addTearDown(() => documents.deleteSync(recursive: true));
       final env = await LibraryTestEnv.create(
         storage: LibraryStorage(isMobile: true, documentsDirectory: () async => documents),
@@ -628,15 +628,15 @@ void main() {
       await tester.runAsync(() async {
         await tester.pumpWidget(libraryTestApp(
           env,
-          DanaviewFolderScreen(path: documents.path, onBack: () {}, onOpenFolder: (_) {}, onOpenPlayer: () {}),
+          DovoFolderScreen(path: documents.path, onBack: () {}, onOpenFolder: (_) {}, onOpenPlayer: () {}),
         ));
         await Future<void>.delayed(const Duration(milliseconds: 200));
       });
       await pumpFrames(tester);
       expect(find.text(LibraryRepository.deviceFolderLabel), findsOneWidget);
       expect(find.text('No videos on this device yet'), findsOneWidget);
-      expect(_iconIn('No videos on this device yet', DanaviewIcons.device, within: DanaviewEmptyState), findsOneWidget);
-      expect(find.textContaining('On My iPhone › Danaview'), findsOneWidget);
+      expect(_iconIn('No videos on this device yet', DovoIcons.device, within: DovoEmptyState), findsOneWidget);
+      expect(find.textContaining('On My iPhone › Dovo'), findsOneWidget);
       await _finish(tester, env);
     });
   });
@@ -659,11 +659,11 @@ void main() {
       final before = titles(env);
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewPlaylistScreen(name: 'Mix', onBack: () {}, onOpenPlayer: () {}, onRenamed: (_) {}),
+        DovoPlaylistScreen(name: 'Mix', onBack: () {}, onOpenPlayer: () {}, onRenamed: (_) {}),
       ));
       await pumpFrames(tester);
 
-      final handles = find.byIcon(DanaviewIcons.dragHandle);
+      final handles = find.byIcon(DovoIcons.dragHandle);
       final rowHeight = tester.getCenter(handles.at(1)).dy - tester.getCenter(handles.at(0)).dy;
       final gesture = await tester.startGesture(tester.getCenter(handles.first));
       await tester.pump();
@@ -686,7 +686,7 @@ void main() {
       var backs = 0;
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewPlaylistScreen(
+        DovoPlaylistScreen(
           name: 'Mix',
           onBack: () => backs++,
           onOpenPlayer: () {},
@@ -706,7 +706,7 @@ void main() {
       await tester.tap(find.text('Rename'));
       await pumpFrames(tester);
       await tester.enterText(find.byType(EditableText), 'Late Night');
-      await tester.tap(find.widgetWithText(DanaviewButton, 'Rename'));
+      await tester.tap(find.widgetWithText(DovoButton, 'Rename'));
       await pumpFrames(tester);
       expect(renamedTo, 'Late Night');
       expect(env.library.getPlaylist('Late Night'), hasLength(3));
@@ -716,7 +716,7 @@ void main() {
       await pumpFrames(tester);
       await tester.tap(find.text('Delete playlist'));
       await pumpFrames(tester);
-      await tester.tap(find.widgetWithText(DanaviewButton, 'Delete'));
+      await tester.tap(find.widgetWithText(DovoButton, 'Delete'));
       await pumpFrames(tester);
       expect(backs, 1);
       expect(env.library.getSavedPlaylistNames(), isEmpty);
@@ -729,18 +729,18 @@ void main() {
       final env = await playlistEnv();
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewPlaylistScreen(name: 'Mix', onBack: () {}, onOpenPlayer: () {}, onRenamed: (_) {}),
+        DovoPlaylistScreen(name: 'Mix', onBack: () {}, onOpenPlayer: () {}, onRenamed: (_) {}),
       ));
       await pumpFrames(tester);
       await tester.tap(find.text('Add link'));
       await pumpFrames(tester);
       await tester.enterText(find.byType(EditableText), 'javascript:alert(1)');
-      await tester.tap(find.widgetWithText(DanaviewButton, 'Add'));
+      await tester.tap(find.widgetWithText(DovoButton, 'Add'));
       await pumpFrames(tester);
       expect(find.text(MediaUrl.validationError('javascript:alert(1)')!), findsOneWidget);
 
       await tester.enterText(find.byType(EditableText), 'https://cdn.example.com/live/master.m3u8');
-      await tester.tap(find.widgetWithText(DanaviewButton, 'Add'));
+      await tester.tap(find.widgetWithText(DovoButton, 'Add'));
       await pumpFrames(tester);
       final items = env.library.getPlaylist('Mix');
       expect(items, hasLength(5));
@@ -757,14 +757,14 @@ void main() {
 
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
         overrides: [
           playbackEngineProvider.overrideWithValue(engine),
         ],
       ));
       await pumpFrames(tester);
 
-      final container = ProviderScope.containerOf(tester.element(find.byType(DanaviewHomeScreen)));
+      final container = ProviderScope.containerOf(tester.element(find.byType(DovoHomeScreen)));
       await container.read(queueControllerProvider.notifier).playFrom([item]);
       await pumpFrames(tester);
 
@@ -777,7 +777,7 @@ void main() {
 
       expect(find.text("Couldn't play"), findsOneWidget);
       expect(find.tooltip('Retry'), findsOneWidget);
-      expect(find.byIcon(DanaviewIcons.error), findsWidgets);
+      expect(find.byIcon(DovoIcons.error), findsWidgets);
 
       // Tap Clear to dismiss
       await tester.tap(find.tooltip('Clear'));
@@ -798,11 +798,11 @@ void main() {
       var opened = 0;
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewHomeScreen(onOpenPlayer: () => opened++, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+        DovoHomeScreen(onOpenPlayer: () => opened++, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
       ));
       await pumpFrames(tester);
       final item = remoteRef('https://example.com/stream.m3u8');
-      final container = ProviderScope.containerOf(tester.element(find.byType(DanaviewHomeScreen)));
+      final container = ProviderScope.containerOf(tester.element(find.byType(DovoHomeScreen)));
       await container.read(queueControllerProvider.notifier).playFrom([item]);
       await pumpFrames(tester);
       await tester.tap(find.text('Now playing'));
@@ -818,7 +818,7 @@ void main() {
       await seedLibrary(env, existingDir: tree.path);
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
       ));
       await pumpFrames(tester);
       expect(find.textContaining('Missing Movie'), findsNothing);
@@ -841,10 +841,10 @@ void main() {
       var opened = 0;
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewHomeScreen(onOpenPlayer: () => opened++, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+        DovoHomeScreen(onOpenPlayer: () => opened++, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
       ));
       await pumpFrames(tester);
-      final container = ProviderScope.containerOf(tester.element(find.byType(DanaviewHomeScreen)));
+      final container = ProviderScope.containerOf(tester.element(find.byType(DovoHomeScreen)));
       const links = [
         'http://media.example.com/feature.mp4',
         'https://cdn.example.com/live/master.m3u8',
@@ -858,7 +858,7 @@ void main() {
       for (final link in links) {
         await _tapQuickAction(tester, 'Open link');
         await tester.enterText(find.byType(EditableText), link);
-        await tester.tap(find.widgetWithText(DanaviewButton, 'Play'));
+        await tester.tap(find.widgetWithText(DovoButton, 'Play'));
         await pumpFrames(tester);
         expect(container.read(queueControllerProvider).items, [MediaUrl.tryParse(link)!], reason: link);
       }

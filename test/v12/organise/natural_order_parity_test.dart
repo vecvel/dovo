@@ -1,13 +1,13 @@
 // OWNER: HOM-19
 //
-// BUILD_PLAN HOM-19: sort by name uses "the 1.1 natural_sort.dart". danaview_library can't import
-// danaview_data (ARCH rule 20), so it carries a port; this pins the port to the real 1.1
+// BUILD_PLAN HOM-19: sort by name uses "the 1.1 natural_sort.dart". dovo_library can't import
+// dovo_data (ARCH rule 20), so it carries a port; this pins the port to the real 1.1
 // comparator over random and hand-picked names.
 
 import 'dart:math';
 
-import 'package:danaview_data/danaview_data.dart';
-import 'package:danaview_features/src/library/organise/organise_providers.dart';
+import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_features/src/library/organise/organise_providers.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
