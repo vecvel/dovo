@@ -103,6 +103,13 @@ Rect _safeRect(_Surface surface) => Rect.fromLTRB(
       surface.size.height - surface.padding.bottom,
     );
 
+/// Where a bottom sheet may sit: inside the safe area at the top and sides, down to the screen's
+/// bottom edge, because the home indicator's space scrolls inside the sheet (owner 2026-11-23).
+Rect _sheetRect(_Surface surface) {
+  final safe = _safeRect(surface);
+  return Rect.fromLTRB(safe.left, safe.top, safe.right, surface.size.height);
+}
+
 void _expectWithin(WidgetTester tester, Finder finder, Rect bounds) {
   final rect = tester.getRect(finder);
   final inside = rect.left >= bounds.left - 0.5 &&
@@ -208,7 +215,7 @@ Future<void> _openSettingsCategories(WidgetTester tester, _Surface surface) asyn
     await _settle(tester, frames: 2);
     await tester.tap(tile);
     await _settle(tester, frames: 4);
-    _expectWithin(tester, find.byType(DovoSettingsPanel), _safeRect(surface));
+    _expectWithin(tester, find.byType(DovoSettingsPanel), _sheetRect(surface));
     await tester.tap(_inPanel(DovoSettingsPanel, find.byIcon(DovoIcons.back)));
     await _settle(tester, frames: 4);
   }
@@ -246,7 +253,7 @@ Future<void> _runFullFlow(WidgetTester tester, _Surface surface, double textScal
   if (more.evaluate().isNotEmpty) {
     await tester.tap(more);
     await _settle(tester);
-    expect(find.text('Playback'), findsOneWidget);
+    expect(find.text('Options'), findsOneWidget);
     expect(find.text('Volume'), findsOneWidget);
     expect(find.text('Next'), findsOneWidget);
     await tester.tap(find.tooltip('Close').last);
@@ -266,7 +273,7 @@ Future<void> _runFullFlow(WidgetTester tester, _Surface surface, double textScal
   }
   await _settle(tester);
   expect(find.byType(DovoSettingsPanel), findsOneWidget);
-  _expectWithin(tester, find.byType(DovoSettingsPanel), _safeRect(surface));
+  _expectWithin(tester, find.byType(DovoSettingsPanel), _sheetRect(surface));
   await _openSettingsCategories(tester, surface);
   await tester.tap(_inPanel(DovoSettingsPanel, find.tooltip('Close')));
   await _settle(tester);
@@ -282,7 +289,7 @@ Future<void> _runFullFlow(WidgetTester tester, _Surface surface, double textScal
   }
   await _settle(tester);
   expect(find.byType(DovoQueueSheet), findsOneWidget);
-  _expectWithin(tester, find.byType(DovoQueueSheet), _safeRect(surface));
+  _expectWithin(tester, find.byType(DovoQueueSheet), _sheetRect(surface));
   await tester.drag(_inPanel(DovoQueueSheet, find.byType(Scrollable)).first, const Offset(0, -400));
   await _settle(tester);
   await tester.tap(_inPanel(DovoQueueSheet, find.tooltip('Close')));
@@ -292,11 +299,12 @@ Future<void> _runFullFlow(WidgetTester tester, _Surface surface, double textScal
   await _settle(tester);
   expect(find.text('Stats for Nerds'), findsOneWidget);
   expect(find.byType(DovoSheetHeader), findsOneWidget, reason: 'one sheet at a time');
-  // The sheet's scroll view (the stats scroll inside it on short screens) stays in the safe area.
+  // The sheet's scroll view (the stats scroll inside it on short screens) stays in the safe area
+  // at the top and sides and runs to the bottom edge.
   _expectWithin(
     tester,
     find.ancestor(of: find.byType(DovoDiagnosticsOverlay), matching: find.byType(SingleChildScrollView)).first,
-    _safeRect(surface),
+    _sheetRect(surface),
   );
   await tester.tap(find.tooltip('Close'));
   await _settle(tester);
@@ -1005,7 +1013,7 @@ void main() {
       await _settle(tester);
       expect(panel, findsOneWidget);
       expect(sheets, findsOneWidget);
-      _expectWithin(tester, panel, _safeRect(_touchSurfaces[1]));
+      _expectWithin(tester, panel, _sheetRect(_touchSurfaces[1]));
       await harness.engine.dispose();
     });
 

@@ -45,11 +45,11 @@ class DovoControlsOverlay extends ConsumerStatefulWidget {
   /// Space taken at the top by the desktop title bar, which also shows the title.
   final double topInset;
 
-  /// Opens the video editor (ARCH §17.1). Null hides the top-bar Edit button and the Playback
+  /// Opens the video editor (ARCH §17.1). Null hides the top-bar Edit button and the Options
   /// sheet's "Edit video" row; the screen passes null for remote media and while locked.
   final VoidCallback? onEditVideo;
 
-  /// Opens the ⋯ Playback sheet, so the player shows one sheet at a time; without it the sheet is
+  /// Opens the ⋯ Options sheet, so the player shows one sheet at a time; without it the sheet is
   /// pushed directly.
   final PlayerSheetHost? sheets;
 
@@ -433,7 +433,7 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
       padding: EdgeInsets.fromLTRB(8 + padding.left, padding.top + widget.topInset + 6, 8 + padding.right, 12),
       child: LayoutBuilder(builder: (context, constraints) {
         // Every top-bar button is one touch target wide. On the narrowest screens Edit (also in the
-        // Playback sheet) and then Stats give way before the row could overflow.
+        // Options sheet) and then Stats give way before the row could overflow.
         final slot = context.isTouchPlatform ? DovoSpacing.minTapTarget : 40.0;
         final fixed = (widget.onBack != null ? 1 : 0) +
             (hasMedia ? 1 : 0) + // Lock
@@ -588,7 +588,7 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
     // LNK-02: so is "Save to Dovo" for a direct video link (and its progress while it saves).
     final canSave = (ref.watch(importServiceProvider) != null && saveableCurrentMedia(ref) != null) ||
         playerLinkSaveAvailability(ref) is! LinkSaveHidden;
-    // Touch layouts always offer the Playback sheet: rotate, loop, sleep timer and the frame tools
+    // Touch layouts always offer the Options sheet: rotate, loop, sleep timer and the frame tools
     // live only there.
     final showMore = touch || compact || everything > width || canSave;
 
@@ -981,9 +981,9 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
       );
     final sheets = widget.sheets;
     if (sheets != null) {
-      sheets.show(context, PlayerSheet.more, title: 'Playback', builder: builder);
+      sheets.show(context, PlayerSheet.more, title: 'Options', builder: builder);
     } else {
-      showDovoSheet<void>(context, title: 'Playback', builder: builder);
+      showDovoSheet<void>(context, title: 'Options', builder: builder);
     }
   }
 

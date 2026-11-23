@@ -82,7 +82,12 @@ class _DovoSettingsPanelState extends ConsumerState<DovoSettingsPanel> {
             child: SingleChildScrollView(
               key: const ValueKey('player-settings-scroll'),
               controller: _scroll,
-              padding: const EdgeInsets.fromLTRB(DovoSpacing.page, 0, DovoSpacing.page, DovoSpacing.page),
+              padding: EdgeInsets.fromLTRB(
+                DovoSpacing.page,
+                0,
+                DovoSpacing.page,
+                DovoSpacing.page + dovoSheetBottomInset(context),
+              ),
               child: Consumer(
                 builder: (context, ref, _) {
                   final state = ref.watch(playerControllerProvider);

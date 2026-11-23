@@ -54,6 +54,8 @@ class DovoQueueSheet extends ConsumerWidget {
         Flexible(
           child: queue.items.isEmpty
               ? SingleChildScrollView(
+                  // The home indicator's space scrolls with the content (no fixed band under it).
+                  padding: EdgeInsets.only(bottom: dovoSheetBottomInset(context)),
                   child: DovoEmptyState(
                     icon: DovoIcons.playlist,
                     title: 'Queue is empty',
@@ -71,7 +73,7 @@ class DovoQueueSheet extends ConsumerWidget {
                   key: const ValueKey('player-queue-list'),
                   // As tall as the rows, up to the sheet's limit; it scrolls beyond that.
                   shrinkWrap: true,
-                  padding: const EdgeInsets.fromLTRB(8, 0, 8, DovoSpacing.page),
+                  padding: EdgeInsets.fromLTRB(8, 0, 8, DovoSpacing.page + dovoSheetBottomInset(context)),
                   buildDefaultDragHandles: false,
                   itemCount: count,
                   proxyDecorator: (child, index, animation) => Material(
