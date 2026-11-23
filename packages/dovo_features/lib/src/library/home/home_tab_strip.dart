@@ -42,6 +42,7 @@ class HomeTabStrip extends StatefulWidget {
     required this.selected,
     required this.onSelected,
     this.padding = EdgeInsets.zero,
+    this.labelOf,
   });
 
   /// The visible tabs, in order.
@@ -55,6 +56,10 @@ class HomeTabStrip extends StatefulWidget {
 
   /// Space around the row inside the scroll view (the screen's gutters).
   final EdgeInsets padding;
+
+  /// The label of a tab; [HomeTab.label] when null (the Editor hub names them All, Video, Photo and
+  /// Document, owner 2026-11-23).
+  final String Function(HomeTab tab)? labelOf;
 
   /// The smallest hit height of a tab (an invisible minimum; the strip grows with the text).
   static const double minTargetHeight = DovoSpacing.minTapTarget;
@@ -161,6 +166,7 @@ class _HomeTabStripState extends State<HomeTabStrip> {
                 for (var i = 0; i < widget.tabs.length; i++) ...[
                   if (i > 0) const SizedBox(width: DovoSpacing.sm),
                   _HomeTabPill(
+                    label: widget.labelOf?.call(widget.tabs[i]) ?? widget.tabs[i].label,
                     key: _keyOf(widget.tabs[i]),
                     tab: widget.tabs[i],
                     index: i,
@@ -183,6 +189,7 @@ class _HomeTabPill extends StatelessWidget {
   const _HomeTabPill({
     super.key,
     required this.tab,
+    required this.label,
     required this.index,
     required this.count,
     required this.selected,
@@ -191,6 +198,7 @@ class _HomeTabPill extends StatelessWidget {
   });
 
   final HomeTab tab;
+  final String label;
   final int index;
   final int count;
   final bool selected;
@@ -207,7 +215,7 @@ class _HomeTabPill extends StatelessWidget {
         onTap: onTap,
         focusNode: focusNode,
         selected: selected,
-        semanticLabel: '${tab.label} tab, ${index + 1} of $count',
+        semanticLabel: '$label tab, ${index + 1} of $count',
         builder: (context, state) {
           // The §8 tab pill (DovoTabPill's look): a capsule sized to its label, padding
           // 13 x 6; selected is `primary` with a white 600 label, a 12 % hairline and an 18 % top
@@ -239,7 +247,7 @@ class _HomeTabPill extends StatelessWidget {
                 ),
                 child: ExcludeSemantics(
                   child: Text(
-                    tab.label,
+                    label,
                     maxLines: 1,
                     softWrap: false,
                     style: TextStyle(

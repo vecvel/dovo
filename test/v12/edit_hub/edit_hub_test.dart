@@ -24,7 +24,8 @@ import 'package:dovo/wiring/documents_wiring.dart' show pdfCapabilitiesProvider;
 import 'package:dovo/wiring/edit_hub_wiring.dart';
 import 'package:dovo/wiring/pdf_tools_wiring.dart';
 import 'package:dovo_documents/dovo_documents.dart';
-import 'package:dovo_features/dovo_features.dart' show HomeProject, HomeProjectCard, homeProjectsProvider;
+import 'package:dovo_features/dovo_features.dart' show HomeProject, HomeProjectCard, HomeTab, homeProjectsProvider;
+import 'package:dovo_features/src/library/home/home_tab_strip.dart' show homeTabKey;
 import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/library/file_actions/file_actions.dart' show compressPdfHandlerProvider;
 import 'package:dovo_features/src/library/files/library_store_providers.dart' show libraryStoreProvider;
@@ -578,6 +579,54 @@ void main() {
       });
     });
 
+    testWidgets('filter tabs like Library: All, Video, Photo, Document show their sections only', (tester) async {
+      await setUpLibrary(tester);
+      await lib.add(tester, 'Report (merged).pdf');
+      await pump(
+        tester,
+        overrides: pdfOverrides(),
+        projects: [HomeProject(id: 'trip', name: 'Trip', updatedAt: lib.now)],
+      );
+      final strip = find.byKey(EditHubKeys.tabs);
+      expect(strip, findsOneWidget);
+      for (final label in ['All', 'Video', 'Photo', 'Document']) {
+        expect(find.descendant(of: strip, matching: find.text(label)), findsOneWidget, reason: label);
+      }
+      Future<void> pick(HomeTab tab) async {
+        await tester.ensureVisible(find.byKey(homeTabKey(tab)));
+        await tester.pump();
+        await tester.tap(find.byKey(homeTabKey(tab)));
+        await pumpFrames(tester, count: 4);
+        expect(tester.takeException(), isNull);
+      }
+
+      expect(find.byKey(EditHubKeys.video), findsOneWidget);
+      await pick(HomeTab.videos);
+      expect(find.byKey(EditHubKeys.video), findsOneWidget);
+      expect(find.byKey(EditHubKeys.photo), findsNothing);
+      expect(find.byKey(EditHubKeys.document), findsNothing);
+      await pick(HomeTab.photos);
+      expect(find.byKey(EditHubKeys.photo), findsOneWidget);
+      expect(find.byKey(EditHubKeys.video), findsNothing);
+      expect(find.byKey(EditHubKeys.recent), findsNothing, reason: 'no recent photo edits');
+      await pick(HomeTab.documents);
+      expect(find.byKey(EditHubKeys.document), findsOneWidget);
+      expect(find.byKey(EditHubKeys.video), findsNothing);
+      await pick(HomeTab.home);
+      expect(find.byKey(EditHubKeys.video), findsOneWidget);
+    });
+
+    test('the Recent rows each tab shows', () {
+      final project = EditHubRecentProject(HomeProject(id: 'p', name: 'P', updatedAt: DateTime.utc(2026)));
+      final all = <EditHubRecent>[project];
+      expect(editHubRecentFor(HomeTab.home, all), all);
+      expect(editHubRecentFor(HomeTab.videos, all), all);
+      expect(editHubRecentFor(HomeTab.photos, all), isEmpty);
+      expect(editHubRecentFor(HomeTab.documents, all), isEmpty);
+      expect(editHubTabs(showVideo: false, photoTools: true, documentTools: true), [HomeTab.home, HomeTab.photos, HomeTab.documents]);
+      expect(editHubTabLabel(HomeTab.home), 'All');
+    });
+
     testWidgets('Recent mixes projects and PDF outputs, newest first; rows open their items', (tester) async {
       await setUpLibrary(tester);
       final merged = await lib.add(tester, 'Report (merged).pdf');
@@ -596,7 +645,7 @@ void main() {
         ],
       );
       final recent = find.byKey(EditHubKeys.recent);
-      final list = find.descendant(of: find.byKey(const PageStorageKey('edit-hub-list')), matching: find.byType(Scrollable)).first;
+      final list = find.descendant(of: find.byKey(const PageStorageKey('edit-hub-list-home')), matching: find.byType(Scrollable)).first;
       await tester.scrollUntilVisible(find.byKey(const ValueKey('edit-hub-recent-project-oldest')), 200, scrollable: list);
       await pumpFrames(tester, count: 2);
       final rows = [
