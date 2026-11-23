@@ -1,6 +1,6 @@
 // The Edit hub's data and actions (the phone's Edit tab root; lib/edit_hub/edit_hub_screen.dart
-// draws it). One place to start any edit: the video editor's projects (DANAVIEW_EDITOR), the photo
-// tools and the S4 PDF tools (DANAVIEW_FILES_HOME). Every quick action here runs a tool that
+// draws it). One place to start any edit: the video editor's projects (DOVO_EDITOR), the photo
+// tools and the S4 PDF tools (DOVO_FILES_HOME). Every quick action here runs a tool that
 // already exists elsewhere in the app:
 //
 // * Photo: "Rotate and save a copy" (the photo viewer's Save rotated copy, photo_rotation.dart) and
@@ -26,21 +26,21 @@
 
 import 'dart:async';
 
-import 'package:danaview_documents/danaview_documents.dart';
-import 'package:danaview_features/danaview_features.dart' show HomeProject;
-import 'package:danaview_features/src/flags.dart';
-import 'package:danaview_features/src/library/file_actions/file_actions.dart'
+import 'package:dovo_documents/dovo_documents.dart';
+import 'package:dovo_features/dovo_features.dart' show HomeProject;
+import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_features/src/library/file_actions/file_actions.dart'
     show compressPdfHandlerProvider, mergeIntoPdfHandlerProvider, pdfPageToolsHandlerProvider, signPdfHandlerProvider;
-import 'package:danaview_features/src/library/files/library_store_providers.dart' show libraryRevisionProvider, libraryStoreProvider;
-import 'package:danaview_features/src/library/import/device_import.dart' show DevicePickKind;
-import 'package:danaview_features/src/library/import/import_providers.dart' show importServiceProvider;
-import 'package:danaview_features/src/library/photo_viewer/photo_rotation.dart';
-import 'package:danaview_features/src/library/photo_viewer/photo_viewer_entry.dart' show resolvePhotoViewerEntry;
-import 'package:danaview_features/src/library/photos/photos_tab_providers.dart' show readDanaviewPhotos;
-import 'package:danaview_features/src/library/thumbs/library_thumbnail.dart' show LibraryThumbnail;
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_pdf/danaview_pdf.dart' show PdfTool, canOrganise;
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_features/src/library/files/library_store_providers.dart' show libraryRevisionProvider, libraryStoreProvider;
+import 'package:dovo_features/src/library/import/device_import.dart' show DevicePickKind;
+import 'package:dovo_features/src/library/import/import_providers.dart' show importServiceProvider;
+import 'package:dovo_features/src/library/photo_viewer/photo_rotation.dart';
+import 'package:dovo_features/src/library/photo_viewer/photo_viewer_entry.dart' show resolvePhotoViewerEntry;
+import 'package:dovo_features/src/library/photos/photos_tab_providers.dart' show readDovoPhotos;
+import 'package:dovo_features/src/library/thumbs/library_thumbnail.dart' show LibraryThumbnail;
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_pdf/dovo_pdf.dart' show PdfTool, canOrganise;
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -62,13 +62,13 @@ const int editHubPickerLimit = 2000;
 /// A photo tool of the hub.
 enum EditHubPhotoTool {
   /// The photo viewer's Save rotated copy.
-  rotateCopy('Rotate photo', DanaviewIcons.rotateRight),
+  rotateCopy('Rotate photo', DovoIcons.rotateRight),
 
   /// HOM-28's merge of photos as pages.
-  mergeIntoPdf('Photos to PDF', DanaviewIcons.pdf),
+  mergeIntoPdf('Photos to PDF', DovoIcons.pdf),
 
   /// The photo editor (S8; hidden until [editHubPhotoEditorEnabled]).
-  editPhoto('Edit photo', DanaviewIcons.editPhoto);
+  editPhoto('Edit photo', DovoIcons.editPhoto);
 
   const EditHubPhotoTool(this.label, this.icon);
 
@@ -85,19 +85,19 @@ enum EditHubPhotoTool {
 /// A PDF tool of the hub (S4).
 enum EditHubDocumentTool {
   /// Merge PDFs (HOM-28).
-  merge('Merge PDFs', DanaviewIcons.merge),
+  merge('Merge PDFs', DovoIcons.merge),
 
   /// Organise pages (HOM-28).
-  organise('Organise pages', DanaviewIcons.grid),
+  organise('Organise pages', DovoIcons.grid),
 
   /// Annotate (HOM-29).
-  annotate('Annotate', DanaviewIcons.annotate),
+  annotate('Annotate', DovoIcons.annotate),
 
   /// Sign (HOM-30).
-  sign('Sign', DanaviewIcons.sign),
+  sign('Sign', DovoIcons.sign),
 
   /// Compress (HOM-31).
-  compress('Compress', DanaviewIcons.compress);
+  compress('Compress', DovoIcons.compress);
 
   const EditHubDocumentTool(this.label, this.icon);
 
@@ -114,7 +114,7 @@ enum EditHubDocumentTool {
 /// Opens the photo editor on a picked photo (S8 overrides it); null hides "Edit photo".
 final editHubEditPhotoHandlerProvider = Provider<Future<void> Function(BuildContext context, FileEntry photo)?>((ref) => null);
 
-/// The photo tools this build offers, in tile order (empty with DANAVIEW_FILES_HOME off).
+/// The photo tools this build offers, in tile order (empty with DOVO_FILES_HOME off).
 final editHubPhotoToolsProvider = Provider<List<EditHubPhotoTool>>((ref) {
   if (!FeatureFlags.filesHomeEnabled || ref.watch(libraryStoreProvider) == null) return const [];
   return [
@@ -125,7 +125,7 @@ final editHubPhotoToolsProvider = Provider<List<EditHubPhotoTool>>((ref) {
 });
 
 /// The PDF tools this platform reports and this build wires, in tile order (empty with
-/// DANAVIEW_FILES_HOME off). Each needs the platform's capabilities ([pdfCapabilitiesProvider]) to
+/// DOVO_FILES_HOME off). Each needs the platform's capabilities ([pdfCapabilitiesProvider]) to
 /// list it and the same handler the file menu uses, so the hub never offers a tool that can't run.
 final editHubDocumentToolsProvider = Provider<List<EditHubDocumentTool>>((ref) {
   if (!FeatureFlags.filesHomeEnabled || ref.watch(libraryStoreProvider) == null) return const [];
@@ -181,7 +181,7 @@ List<FileEntry> editHubPdfOutputs(LibraryStore store, {int limit = editHubRecent
   return out;
 }
 
-/// The PDF tool outputs (live; empty with DANAVIEW_FILES_HOME off or without a library).
+/// The PDF tool outputs (live; empty with DOVO_FILES_HOME off or without a library).
 final editHubPdfOutputsProvider = Provider<List<FileEntry>>((ref) {
   final store = ref.watch(libraryStoreProvider);
   if (!FeatureFlags.filesHomeEnabled || store == null) return const [];
@@ -365,8 +365,8 @@ Future<List<PdfMergeItem>> _pickPdfs(BuildContext context, ProviderRead read, Li
     candidates: editHubPdfCandidates(store),
     title: title,
     searchHint: 'Search PDFs',
-    emptyTitle: 'No PDFs in Danaview yet',
-    emptyIcon: DanaviewIcons.pdf,
+    emptyTitle: 'No PDFs in Dovo yet',
+    emptyIcon: DovoIcons.pdf,
     confirmLabel: many ? 'Merge' : 'Choose',
     minPicks: many ? 2 : 1,
     single: !many,
@@ -381,8 +381,8 @@ Future<List<PdfMergeItem>> _pickPhotos(BuildContext context, ProviderRead read, 
     candidates: editHubPhotoCandidates(store),
     title: title,
     searchHint: 'Search photos',
-    emptyTitle: 'No photos in Danaview yet',
-    emptyIcon: DanaviewIcons.photos,
+    emptyTitle: 'No photos in Dovo yet',
+    emptyIcon: DovoIcons.photos,
     confirmLabel: many ? 'Merge' : 'Choose',
     minPicks: many ? 2 : 1,
     single: !many,
@@ -393,15 +393,15 @@ Future<List<PdfMergeItem>> _pickPhotos(BuildContext context, ProviderRead read, 
       final entry = item.entryId == null ? null : store.reader.entry(item.entryId!);
       return SizedBox.square(
         dimension: 40,
-        child: DanaviewDepth.clip(
-          borderRadius: DanaviewRadius.tileAll,
+        child: DovoDepth.clip(
+          borderRadius: DovoRadius.tileAll,
           child: entry == null || entry.kind != FileKind.photo
-              ? const DanaviewIconTile(DanaviewIcons.photo, size: 40)
+              ? const DovoIconTile(DovoIcons.photo, size: 40)
               : LibraryThumbnail(
                   itemId: entry.id.value,
                   source: item.path,
                   modifiedAt: entry.modifiedAt,
-                  placeholder: const DanaviewIcon(DanaviewIcons.photo, size: 20, color: DanaviewColors.textSecondary),
+                  placeholder: const DovoIcon(DovoIcons.photo, size: 20, color: DovoColors.textSecondary),
                 ),
         ),
       );
@@ -480,9 +480,9 @@ Future<void> runEditHubPhotoTool(BuildContext context, ProviderRead read, EditHu
 
 /// The turns "Rotate and save a copy" offers, in sheet order.
 const List<(int turns, String label, IconData icon)> editHubRotations = [
-  (1, 'Rotate right', DanaviewIcons.rotateRight),
-  (3, 'Rotate left', DanaviewIcons.rotateLeft),
-  (2, 'Upside down', DanaviewIcons.rotateUpsideDown),
+  (1, 'Rotate right', DovoIcons.rotateRight),
+  (3, 'Rotate left', DovoIcons.rotateLeft),
+  (2, 'Upside down', DovoIcons.rotateUpsideDown),
 ];
 
 /// Asks which way to turn the library photo [entry], then saves the rotated copy next to it (the
@@ -491,19 +491,19 @@ Future<void> rotateAndSaveCopy(BuildContext context, ProviderRead read, FileEntr
   final imports = read(importServiceProvider);
   final store = read(libraryStoreProvider);
   if (imports == null || store == null) return;
-  final turns = await showDanaviewSheet<int>(
+  final turns = await showDovoSheet<int>(
     context,
     title: 'Rotate and save a copy',
     builder: (sheetContext) => Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DanaviewGroupedList(
+        DovoGroupedList(
           children: [
             for (final (turns, label, icon) in editHubRotations)
-              DanaviewListTile(
+              DovoListTile(
                 key: ValueKey('edit-hub-rotate-$turns'),
-                leading: DanaviewIconTile(icon),
+                leading: DovoIconTile(icon),
                 title: label,
                 borderRadius: BorderRadius.zero,
                 semanticLabel: label,
@@ -511,29 +511,29 @@ Future<void> rotateAndSaveCopy(BuildContext context, ProviderRead read, FileEntr
               ),
           ],
         ),
-        const SizedBox(height: DanaviewSpacing.sm),
+        const SizedBox(height: DovoSpacing.sm),
         Text(
           'A new file is saved next to the photo; the original stays as it is.',
-          style: DanaviewTextStyles.caption.copyWith(color: DanaviewColors.textSecondary, height: 1.35),
+          style: DovoTextStyles.caption.copyWith(color: DovoColors.textSecondary, height: 1.35),
         ),
       ],
     ),
   );
   if (turns == null || !context.mounted) return;
-  final photo = readDanaviewPhotos(store).where((p) => p.id == entry.id).firstOrNull;
+  final photo = readDovoPhotos(store).where((p) => p.id == entry.id).firstOrNull;
   if (photo == null) return;
   final outcome = await saveRotatedCopyOf(imports, resolvePhotoViewerEntry(photo, store: store), turns);
   if (!context.mounted) return;
   final ok = outcome == RotatedCopyOutcome.saved;
-  DanaviewToast.show(
+  DovoToast.show(
     context,
     switch (outcome) {
       RotatedCopyOutcome.saved => 'Saved a rotated copy',
       RotatedCopyOutcome.notMade => 'The rotated copy couldn’t be made',
       RotatedCopyOutcome.notSaved => 'The rotated copy couldn’t be saved',
     },
-    kind: ok ? DanaviewToastKind.success : DanaviewToastKind.error,
-    icon: ok ? DanaviewIcons.rotateRight : null,
+    kind: ok ? DovoToastKind.success : DovoToastKind.error,
+    icon: ok ? DovoIcons.rotateRight : null,
   );
 }
 

@@ -1,0 +1,2 @@
+{"format":"dovo.photo","schema":1,"minReader":1,"app":"1.0.0+1","savedAt":"2026-11-23T09:00:00.000Z","bodyBytes":203,"bodySha256":"e30d1df1287f1a628ecd47d3b92f00adc46d7db2eeee83301ea73b4bebde5cef"}
+{"id":"ph_MediaRef0001","source":{"ref":{"kind":"media","id":"md_Q9w8E7r6T5y4"},"quickHash":"0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c","w":1920,"h":1080},"tone":{"exp":-0.5},"export":{"fmt":"png","q":1}}

@@ -8,9 +8,9 @@
 // Slice S4 E2E (BUILD_PLAN v1.2 §1A, S4-Q; the S4 share of HOM-32 and of QA-101 scenario 1) on the
 // iOS Simulator (iPhone and iPad), with the real app router and the real S2 + S3 + S4 wiring
 // (`filesHomeOverrides` → `documentsOverrides` → `pdfToolsOverrides`, real PDFKit through
-// danaview_pdf, the real library, import queue, saved-signature store and backup flag).
+// dovo_pdf, the real library, import queue, saved-signature store and backup flag).
 //
-// With DANAVIEW_FILES_HOME=true:
+// With DOVO_FILES_HOME=true:
 //
 //   1. real-world PDFs (make_s4_docs.sh: a two-column report with embedded fonts and a picture, a
 //      phone scan, a form with fields and annotations, a 200-page file, a password PDF, a
@@ -18,7 +18,7 @@
 //   2. Organise pages from the viewer: select, rotate, drag to reorder, delete, Save as a new file;
 //      Extract the selection; Split by ranges and every N pages; Undo all; the discard prompt;
 //      Cancel during a 200-page save leaves no file;
-//   3. Replace: only for a Danaview folder file (same entry, new bytes); a file from outside the
+//   3. Replace: only for a Dovo folder file (same entry, new bytes); a file from outside the
 //      library is never offered Replace and its result goes to Imported;
 //   4. Merge with… (viewer menu) a PDF, the partner and a photo; Cancel during a merge;
 //   5. the multi-select bar's Merge into PDF across tabs and types (a long press on the form's
@@ -40,7 +40,7 @@
 //      timestamps), every result keeps its text selectable (real text extraction), nothing is left
 //      in the tools' staging folder, and no HttpClient is created.
 //
-// With DANAVIEW_FILES_HOME off (the 1.1 build): the app boots to the 1.1 Home, the app root adds no
+// With DOVO_FILES_HOME off (the 1.1 build): the app boots to the 1.1 Home, the app root adds no
 // S4 override, no handler or tools scope exists, Settings has no saved-signature rows and no
 // signatures folder is created.
 //
@@ -69,29 +69,29 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:danaview/app.dart';
-import 'package:danaview/main.dart' show editorAppOverrides;
-import 'package:danaview/router/app_router.dart' show appNavigatorKey;
-import 'package:danaview/wiring/documents_wiring.dart';
-import 'package:danaview/wiring/files_home_wiring.dart';
-import 'package:danaview/wiring/pdf_tools_wiring.dart';
-import 'package:danaview_data/danaview_data.dart';
-import 'package:danaview_documents/danaview_documents.dart';
-import 'package:danaview_editor/danaview_editor.dart';
-import 'package:danaview_editor_engine/danaview_editor_engine.dart';
-import 'package:danaview_engine/danaview_engine.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/flags.dart';
-import 'package:danaview_features/src/library/file_actions/file_actions.dart';
-import 'package:danaview_features/src/library/import/import_pickers.dart';
-import 'package:danaview_features/src/library/import/import_providers.dart';
-import 'package:danaview_features/src/library/selection/selection_actions.dart' show selectionActionGroupsProvider;
-import 'package:danaview_features/src/library/selection/selection_bar.dart' show mediaSelectionGroup;
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_library_native/danaview_library_native.dart' show NativeBackupFlags;
-import 'package:danaview_pdf/danaview_pdf.dart';
-import 'package:danaview_platform/danaview_platform.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo/app.dart';
+import 'package:dovo/main.dart' show editorAppOverrides;
+import 'package:dovo/router/app_router.dart' show appNavigatorKey;
+import 'package:dovo/wiring/documents_wiring.dart';
+import 'package:dovo/wiring/files_home_wiring.dart';
+import 'package:dovo/wiring/pdf_tools_wiring.dart';
+import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_documents/dovo_documents.dart';
+import 'package:dovo_editor/dovo_editor.dart';
+import 'package:dovo_editor_engine/dovo_editor_engine.dart';
+import 'package:dovo_engine/dovo_engine.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_features/src/library/file_actions/file_actions.dart';
+import 'package:dovo_features/src/library/import/import_pickers.dart';
+import 'package:dovo_features/src/library/import/import_providers.dart';
+import 'package:dovo_features/src/library/selection/selection_actions.dart' show selectionActionGroupsProvider;
+import 'package:dovo_features/src/library/selection/selection_bar.dart' show mediaSelectionGroup;
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library_native/dovo_library_native.dart' show NativeBackupFlags;
+import 'package:dovo_pdf/dovo_pdf.dart';
+import 'package:dovo_platform/dovo_platform.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -341,9 +341,9 @@ final class _World {
           documentViewerSetupProvider.overrideWith((ref) => documentViewerSetupFor(TargetPlatform.iOS, compress: pdfCompressLauncher(ref.read), pdfView: _view)),
         ],
       ],
-      child: const DanaviewApp(),
+      child: const DovoApp(),
     ));
-    await E2eApp.pumpUntil(tester, () => find.byType(DanaviewHomeScreen).evaluate().isNotEmpty, what: 'Home');
+    await E2eApp.pumpUntil(tester, () => find.byType(DovoHomeScreen).evaluate().isNotEmpty, what: 'Home');
   }
 
   Future<void> close(WidgetTester tester) async {
@@ -360,7 +360,7 @@ Future<_World> _boot() async {
   await PlatformBridge.initializeWindow();
   if (PlatformBridge.isMobile) await PlayerOrientation.applyAppDefault();
   final prefs = await SharedPreferences.getInstance();
-  final player = MpvPlaybackEngine(subtitleFontAssets: DanaviewFonts.files);
+  final player = MpvPlaybackEngine(subtitleFontAssets: DovoFonts.files);
   await player.initialize();
   var editor = EditorBootstrap.unavailable();
   if (EditorAvailability.platform is EditorSupported) {
@@ -586,7 +586,7 @@ void main() {
       expect(pdfToolsOverrides(platform: TargetPlatform.iOS, support: '/x'), isEmpty);
       expect(documentsOverrides(platform: TargetPlatform.iOS, support: '/x', excludeStagingFromBackup: false), isEmpty);
       await world.launch(tester);
-      final c = ProviderScope.containerOf(tester.element(find.byType(DanaviewApp)), listen: false);
+      final c = ProviderScope.containerOf(tester.element(find.byType(DovoApp)), listen: false);
       expect(c.read(pdfToolsEngineProvider), isNull);
       expect(c.read(pdfToolsEnvironmentProvider), isNull);
       expect(c.read(signatureStoreProvider), isNull);
@@ -648,7 +648,7 @@ void main() {
 
     await world.launch(tester);
     var store = world.store;
-    var c = ProviderScope.containerOf(tester.element(find.byType(DanaviewApp)), listen: false);
+    var c = ProviderScope.containerOf(tester.element(find.byType(DovoApp)), listen: false);
     final sigStore = c.read(signatureStoreProvider)!;
     await sigStore.deleteAll(); // a used simulator may hold signatures of an earlier run
     await c.read(pdfToolsSupportedProvider.future);
@@ -773,8 +773,8 @@ void main() {
       final width = tester.view.physicalSize.width / tester.view.devicePixelRatio;
       final bar = find.byType(DocumentTopBar).first;
       final inBar = <String>[];
-      for (final e in find.descendant(of: bar, matching: find.byType(DanaviewIconButton)).evaluate()) {
-        final b = e.widget as DanaviewIconButton;
+      for (final e in find.descendant(of: bar, matching: find.byType(DovoIconButton)).evaluate()) {
+        final b = e.widget as DovoIconButton;
         final label = b.tooltip ?? b.semanticLabel ?? '(unlabelled)';
         final box = e.renderObject! as RenderBox;
         final r = box.localToGlobal(Offset.zero) & box.size;
@@ -856,7 +856,7 @@ void main() {
     await _tapTooltip(tester, 'View options');
     await _tapText(tester, 'Undo all changes');
     await _settle(tester);
-    expect(tester.widget<DanaviewButton>(_key('pdf-organiser-save')).onPressed, isNull, reason: 'Undo all: nothing to save');
+    expect(tester.widget<DovoButton>(_key('pdf-organiser-save')).onPressed, isNull, reason: 'Undo all: nothing to save');
     // The discard prompt: change, Back, Cancel keeps the organiser.
     await _tapKey(tester, 'pdf-organiser-page-0');
     await _tapKey(tester, 'pdf-organiser-rotate');
@@ -986,7 +986,7 @@ void main() {
     await _settle(tester, 800);
     await viewerBack();
 
-    // ---- 3. Replace: Danaview folder file only ----
+    // ---- 3. Replace: Dovo folder file only ----
     final partner = lib[_partner]!;
     final partnerPath = _pathOf(store, partner);
     final partnerBefore = File(partnerPath).readAsBytesSync();
@@ -1005,14 +1005,14 @@ void main() {
     expect(replaced.folderId, partner.folderId);
     expect(replaced.displayName, partner.displayName);
     final replacedBytes = File(_pathOf(store, replaced)).readAsBytesSync();
-    expect(replacedBytes, isNot(partnerBefore), reason: 'the Danaview folder file was rewritten');
+    expect(replacedBytes, isNot(partnerBefore), reason: 'the Dovo folder file was rewritten');
     final repOut = await _inspect(_pathOf(store, replaced));
     expect(repOut.pages, 3);
     final partnerRot = (await _inspect(hostFiles[_partner]!.path)).rotations.first;
     expect(repOut.rotations.first, (partnerRot + 90) % 360, reason: 'page 1 turned in the replaced file');
     expect(repOut.hasTokens(_tokens[_partner]!), isTrue);
     expect(hostFiles[_partner]!.readAsBytesSync(), hostBytes[_partner], reason: 'the host original is untouched');
-    _say('Replace (Danaview folder): same entry, name and folder; file rewritten (rotation ${repOut.rotations}); no new entry');
+    _say('Replace (Dovo folder): same entry, name and folder; file rewritten (rotation ${repOut.rotations}); no new entry');
     await E2eApp.screenshot(tester, 's4-08-replaced');
     await viewerBack();
     // A file from outside the library (as a linked-folder PDF): Replace is never offered.
@@ -1026,7 +1026,7 @@ void main() {
     before = _ids(store);
     await _tapKey(tester, 'pdf-organiser-save');
     final outsideResult = (await _awaitNew(tester, store, before, what: 'the outside result')).single;
-    expect(_key('pdf-save-replace'), findsNothing, reason: 'no Replace for a file outside the Danaview folders');
+    expect(_key('pdf-save-replace'), findsNothing, reason: 'no Replace for a file outside the Dovo folders');
     expect(outsideResult.folderId, store.reader.systemFolder(FolderSystemRole.imported)!.id, reason: 'results of outside files go to Imported');
     expect(hostFiles[_partner]!.readAsBytesSync(), hostBytes[_partner]);
     _say('outside file: no save choice (no Replace), result in Imported, source untouched');
@@ -1598,7 +1598,7 @@ void main() {
     expect(sigDir.existsSync(), isTrue);
     expect(sigDir.path.contains('/Library/Application Support/'), isTrue, reason: 'app-private (not Documents)');
     final libRoot = store.paths.root;
-    expect(sigDir.path.startsWith(libRoot), isFalse, reason: 'not in the Danaview folders');
+    expect(sigDir.path.startsWith(libRoot), isFalse, reason: 'not in the Dovo folders');
     final flags = NativeBackupFlags();
     final dirExcluded = await flags.isExcludedFromBackup(sigDir.path);
     final fileFlags = [for (final s in await sigStore.list()) await flags.isExcludedFromBackup(s.path)];
@@ -1608,13 +1608,13 @@ void main() {
     await world.close(tester);
     await world.launch(tester);
     store = world.store;
-    c = ProviderScope.containerOf(tester.element(find.byType(DanaviewApp)), listen: false);
+    c = ProviderScope.containerOf(tester.element(find.byType(DovoApp)), listen: false);
     final again = await c.read(signatureStoreProvider)!.list();
     expect(again.length, 3, reason: 'saved signatures survive a restart');
     expect(await flags.isExcludedFromBackup(sigDir.path), isTrue);
     _say('signatures persist across the app restart (3), still backup-excluded');
     unawaited(GoRouter.of(appNavigatorKey.currentContext!).push('/settings'));
-    await E2eApp.pumpUntil(tester, () => find.byType(DanaviewSettingsScreen).evaluate().isNotEmpty, what: 'Settings');
+    await E2eApp.pumpUntil(tester, () => find.byType(DovoSettingsScreen).evaluate().isNotEmpty, what: 'Settings');
     await _settle(tester, 800);
     await _reveal(tester, _key('privacy-saved-signatures'), what: 'the saved signatures row');
     await E2eApp.pumpUntil(tester, () => find.textContaining('3 saved on this device').evaluate().isNotEmpty, what: 'the count');

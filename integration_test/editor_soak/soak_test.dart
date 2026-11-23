@@ -27,7 +27,7 @@
 // Run through the host driver (it serves the handshake and samples the process from outside):
 //   python3 -I integration_test/editor_soak/tool/soak_host.py -p ios -d <udid> soak --minutes 60
 // The same file runs without a host (`flutter test integration_test/editor_soak/soak_test.dart
-// -d <device> --dart-define=DANAVIEW_EDITOR=true ...`); the host-only interruptions are then
+// -d <device> --dart-define=DOVO_EDITOR=true ...`); the host-only interruptions are then
 // reported as skipped.
 
 // ignore_for_file: implementation_imports, avoid_print
@@ -36,18 +36,18 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:danaview_editor/danaview_editor.dart';
-import 'package:danaview_editor/src/app/strings/captions_strings.dart';
-import 'package:danaview_editor/src/editor/actions/editor_action_registry.dart' show EditorActionResult;
-import 'package:danaview_editor/src/editor/contracts/action_binding.dart' show EditorActionSource;
-import 'package:danaview_editor/src/editor/contracts/action_ids.dart';
-import 'package:danaview_editor/src/editor/flows/export/export_controller.dart';
-import 'package:danaview_editor/src/editor/state/editor_state.dart' show EditorTaskKind, ExportFailed, ExportFailureKind, PreviewPhase;
-import 'package:danaview_editor/src/editor/state/tasks_controller.dart' show TasksController;
-import 'package:danaview_editor_core/codec.dart' show ProjectJsonCodec;
-import 'package:danaview_editor_core/model.dart';
-import 'package:danaview_editor_core/ops.dart';
-import 'package:danaview_editor_core/plan.dart' show ExportContainer, ExportPresetId, VideoCodec;
+import 'package:dovo_editor/dovo_editor.dart';
+import 'package:dovo_editor/src/app/strings/captions_strings.dart';
+import 'package:dovo_editor/src/editor/actions/editor_action_registry.dart' show EditorActionResult;
+import 'package:dovo_editor/src/editor/contracts/action_binding.dart' show EditorActionSource;
+import 'package:dovo_editor/src/editor/contracts/action_ids.dart';
+import 'package:dovo_editor/src/editor/flows/export/export_controller.dart';
+import 'package:dovo_editor/src/editor/state/editor_state.dart' show EditorTaskKind, ExportFailed, ExportFailureKind, PreviewPhase;
+import 'package:dovo_editor/src/editor/state/tasks_controller.dart' show TasksController;
+import 'package:dovo_editor_core/codec.dart' show ProjectJsonCodec;
+import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_editor_core/ops.dart';
+import 'package:dovo_editor_core/plan.dart' show ExportContainer, ExportPresetId, VideoCodec;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';

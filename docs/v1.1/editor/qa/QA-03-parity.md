@@ -4,7 +4,7 @@
 
 This report covers BUILD_PLAN QA-03 and the "Parity, accuracy, A/V sync" row of ARCH §21.1, with D-35 (platform-time rule), §11.5 (time semantics and the A/V-sync contract), §11.6 (render math and parity tolerance) and §12.7 (preview latency). Export conformance, presets and audio measurements are in QA-11.
 
-There are three integration tests in `packages/danaview_editor_engine/example/integration_test/`. Each one runs through the real plugin: `MobileEditorEngine` → Pigeon → the native preview, exporter and media jobs (iOS IOS-06/07/11/12/17/18, Android AND-06/07/10/11). The tests check the results from Dart, so the same rules hold on both platforms.
+There are three integration tests in `packages/dovo_editor_engine/example/integration_test/`. Each one runs through the real plugin: `MobileEditorEngine` → Pigeon → the native preview, exporter and media jobs (iOS IOS-06/07/11/12/17/18, Android AND-06/07/10/11). The tests check the results from Dart, so the same rules hold on both platforms.
 
 | File | What it checks |
 |---|---|
@@ -14,7 +14,7 @@ There are three integration tests in `packages/danaview_editor_engine/example/in
 
 ## How to run
 
-The ENG-05 media is not bundled in the example host (ENG-09 owns its pubspec), so the tests read it from a directory passed as `QA03_MEDIA`. An iOS simulator can read host paths directly. From `packages/danaview_editor_engine/example`:
+The ENG-05 media is not bundled in the example host (ENG-09 owns its pubspec), so the tests read it from a directory passed as `QA03_MEDIA`. An iOS simulator can read host paths directly. From `packages/dovo_editor_engine/example`:
 
 ```
 M=$PWD/../test_fixtures/media
@@ -237,12 +237,12 @@ The iOS simulator's log stream can drop `QA03|…` lines when a test prints many
 
 ## Deferred
 
-- **Android emulator (API 35): deferred, Windows lane** (branch `editor-android`). All three files run unchanged; only the media has to be on the device. Through CI: `DANAVIEW_EMULATOR_SUITES="accuracy av_sync parity" scripts/ci/editor/android_emulator.sh`. It runs the plugin's instrumented batches first, then pushes the media, goldens and iOS peer renders and runs the three files. By hand, from `packages/danaview_editor_engine/example`:
+- **Android emulator (API 35): deferred, Windows lane** (branch `editor-android`). All three files run unchanged; only the media has to be on the device. Through CI: `DOVO_EMULATOR_SUITES="accuracy av_sync parity" scripts/ci/editor/android_emulator.sh`. It runs the plugin's instrumented batches first, then pushes the media, goldens and iOS peer renders and runs the three files. By hand, from `packages/dovo_editor_engine/example`:
   ```
-  P=/sdcard/Android/data/com.vecvel.danaview.editor.engine.example/files
+  P=/sdcard/Android/data/com.vecvel.dovo.editor.engine.example/files
   flutter test integration_test/engine_smoke_test.dart -d emulator-5554     # installs the app and creates $P
   adb push ../test_fixtures/media $P/qa03_media
-  adb push ../../danaview_editor_engine_api/test_fixtures/images $P/qa03_goldens
+  adb push ../../dovo_editor_engine_api/test_fixtures/images $P/qa03_goldens
   adb push ../../../docs/v1.1/editor/qa/QA-03-parity/ios $P/qa03_peer_ios
   flutter test integration_test/accuracy_test.dart -d emulator-5554 --dart-define=QA03_MEDIA=$P/qa03_media
   flutter test integration_test/av_sync_test.dart  -d emulator-5554 --dart-define=QA03_MEDIA=$P/qa03_media
@@ -250,7 +250,7 @@ The iOS simulator's log stream can drop `QA03|…` lines when a test prints many
     --dart-define=QA03_GOLDENS=$P/qa03_goldens --dart-define=QA03_OUT=$P/qa03_android --dart-define=QA03_PEER=$P/qa03_peer_ios
   adb pull $P/qa03_android ../../../docs/v1.1/editor/qa/QA-03-parity/android
   ```
-  - If the app cannot read files that adb pushed into its external files directory, copy them into its internal files directory instead. Use `adb push … /data/local/tmp/…` then `adb shell run-as com.vecvel.danaview.editor.engine.example cp -r /data/local/tmp/qa03_media files/`, and pass `/data/data/com.vecvel.danaview.editor.engine.example/files/qa03_media`.
+  - If the app cannot read files that adb pushed into its external files directory, copy them into its internal files directory instead. Use `adb push … /data/local/tmp/…` then `adb shell run-as com.vecvel.dovo.editor.engine.example cp -r /data/local/tmp/qa03_media files/`, and pass `/data/data/com.vecvel.dovo.editor.engine.example/files/qa03_media`.
   - Paste the `QA03|…` lines into a "Results: Android emulator" section of this report.
   - The iOS vs Android parity verdict is the `QA03|peer|…` output of that run.
 - **Preview A/V offset after latency compensation (≤ 1 frame and ≤ 40 ms, §12.7, V-N23): deferred, no device available.**
@@ -259,7 +259,7 @@ The iOS simulator's log stream can drop `QA03|…` lines when a test prints many
   - The iOS simulator numbers are IOS-01 §2.8: compensated offset 10–14 ms.
   - The Android end-to-end number, including Flutter's raster delay, belongs to the Windows lane and the device lab.
 - **Device lab: deferred, no device available.** Run the same three commands with `-d <device>` (iOS: the simulator flags work unchanged after `QA03_MEDIA` points at an on-device copy) on: iPhone 7 (iOS 15.8), iPhone 8 (iOS 16.7), iPhone SE 2, iPhone 12, iPhone 15 Pro, a 2–3 GB Android Go device, a 4 GB Android device, Pixel 7a, Pixel 9 or Galaxy S24, and an API 29 device. The grid-cut case must be 100 % on every device.
-- **CI.** `scripts/ci/editor/ios.sh` (`DANAVIEW_IOS_SUITES="accuracy av_sync parity"`) and `android_emulator.sh` (`DANAVIEW_EMULATOR_SUITES="accuracy av_sync parity"`) run the three files with `QA03_MEDIA`, `QA03_GOLDENS`, `QA03_OUT` and `QA03_PEER`. On Android the script pushes the media first.
+- **CI.** `scripts/ci/editor/ios.sh` (`DOVO_IOS_SUITES="accuracy av_sync parity"`) and `android_emulator.sh` (`DOVO_EMULATOR_SUITES="accuracy av_sync parity"`) run the three files with `QA03_MEDIA`, `QA03_GOLDENS`, `QA03_OUT` and `QA03_PEER`. On Android the script pushes the media first.
 
 ## Findings and defects
 
@@ -293,4 +293,4 @@ The iOS simulator's log stream can drop `QA03|…` lines when a test prints many
    - The suite therefore excludes content edges for exported frames (see Method), in addition to layer edges.
    - Without that exclusion, `api03_place`, `api03_text_scale_8x` and `sprites_export_reveal` miss p99 in export, with mean 0.7–1.7. Preview passes without it.
    - The alternative is to compare exported frames against a 4:2:0-subsampled reference. That reduces but does not remove the gap (p99 13 in the worst region).
-7. **Fixed (FIX-CI-SUITES): `ios.sh` and `android_emulator.sh` now run the three files with the media, goldens and peer defines.** **CI does not run QA-03 yet. Owner: ENG-09.** `scripts/ci/editor/ios.sh` and `android_emulator.sh` need to run the three files with `--dart-define=QA03_MEDIA=<packages/danaview_editor_engine/test_fixtures/media>`; on Android, push the media first. Otherwise the suites are reported as skipped.
+7. **Fixed (FIX-CI-SUITES): `ios.sh` and `android_emulator.sh` now run the three files with the media, goldens and peer defines.** **CI does not run QA-03 yet. Owner: ENG-09.** `scripts/ci/editor/ios.sh` and `android_emulator.sh` need to run the three files with `--dart-define=QA03_MEDIA=<packages/dovo_editor_engine/test_fixtures/media>`; on Android, push the media first. Otherwise the suites are reported as skipped.

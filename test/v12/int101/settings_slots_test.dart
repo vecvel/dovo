@@ -7,7 +7,7 @@
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:danaview_features/danaview_features.dart';
+import 'package:dovo_features/dovo_features.dart';
 
 import '../../library_test_utils.dart';
 
@@ -34,7 +34,7 @@ void main() {
   testWidgets('no slots: the 1.1 Settings screen', (tester) async {
     useSurface(tester, librarySurfaces[2]);
     final env = await LibraryTestEnv.create();
-    await tester.pumpWidget(libraryTestApp(env, DanaviewSettingsScreen(onBack: () {}, onNavigate: (_) {})));
+    await tester.pumpWidget(libraryTestApp(env, DovoSettingsScreen(onBack: () {}, onNavigate: (_) {})));
     await pumpFrames(tester);
     for (final slot in SettingsSectionSlot.values) {
       expect(find.byKey(ValueKey('settings-section-${slot.name}')), findsNothing);
@@ -56,7 +56,7 @@ void main() {
         final env = await LibraryTestEnv.create();
         await tester.pumpWidget(libraryTestApp(
           env,
-          DanaviewSettingsScreen(
+          DovoSettingsScreen(
             onBack: () {},
             onNavigate: (_) {},
             sections: SettingsSections(

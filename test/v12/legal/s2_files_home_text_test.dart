@@ -1,15 +1,15 @@
 // OWNER: S2-W
 //
 // The S2 privacy and terms text (BUILD_PLAN v1.2 §1A S2-W; ARCH v1.2 §5.2–§5.4, §9.4, §9.5): the
-// Files & Media Home bullets name Danaview folders, the library database, Recently deleted, backups
+// Files & Media Home bullets name Dovo folders, the library database, Recently deleted, backups
 // (with the Android 25 MB limit), photo library access, getting files out and how to remove it
-// all, and they are in the documents exactly when the build has DANAVIEW_FILES_HOME. Run once
-// plain and once with `--dart-define=DANAVIEW_FILES_HOME=true`.
+// all, and they are in the documents exactly when the build has DOVO_FILES_HOME. Run once
+// plain and once with `--dart-define=DOVO_FILES_HOME=true`.
 
 // ignore_for_file: implementation_imports
 
-import 'package:danaview_features/src/flags.dart';
-import 'package:danaview_features/src/more/legal_texts.dart';
+import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_features/src/more/legal_texts.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Iterable<LegalBullet> _bulletsOf(LegalDocumentText doc) sync* {
@@ -36,8 +36,8 @@ void main() {
   final choices = _text(filesHomeChoiceBullets);
   final terms = filesHomeTermsSection.blocks.map((b) => b.text ?? '').join('\n');
 
-  test('what the Home stores: Danaview folders as copies, the database, Recently deleted, thumbnails', () {
-    expect(stored, contains('Danaview folders'));
+  test('what the Home stores: Dovo folders as copies, the database, Recently deleted, thumbnails', () {
+    expect(stored, contains('Dovo folders'));
     expect(stored, contains('copy'));
     expect(stored, contains('never changed, moved or deleted'));
     expect(stored, contains('Library database'));
@@ -70,7 +70,7 @@ void main() {
     expect(choices, contains('Settings › Library storage'));
     expect(choices, contains('Recents'));
     expect(choices, contains("device's settings"));
-    expect(choices, contains('uninstalling Danaview'));
+    expect(choices, contains('uninstalling Dovo'));
     expect(terms, contains('permanent'));
     expect(terms, contains('Keep your own backups'));
   });
@@ -94,7 +94,7 @@ void main() {
       // In the sections the reader looks for them.
       String sectionOf(LegalBullet b) =>
           privacyPolicyText.sections.firstWhere((s) => s.blocks.any((x) => x.bullets?.contains(b) ?? false)).heading;
-      expect(sectionOf(filesHomeStoredBullets.first), 'What Danaview stores on your device');
+      expect(sectionOf(filesHomeStoredBullets.first), 'What Dovo stores on your device');
       expect(sectionOf(filesHomePermissionBullets.first), 'Files and permissions');
       expect(sectionOf(filesHomeChoiceBullets.first), 'Your choices');
     }

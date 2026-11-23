@@ -6,7 +6,7 @@
   branch `origin/editor-android` (no local copy); bring it in with
   `git merge --no-ff origin/editor-android` and the message
   `Merge remote-tracking branch 'origin/editor-android' into editor-wip`.
-- Danaview 1.2.0 work lands on `v1.2-wip` (its Android lane: `origin/v1.2-android`,
+- Dovo 1.2.0 work lands on `v1.2-wip` (its Android lane: `origin/v1.2-android`,
   merged with `git merge --no-ff origin/v1.2-android`). `editor-wip` stays the v1.1 line;
   late v1.1 fixes land there and are merged forward into `v1.2-wip`.
 - `main` is kept up to date with everything (owner, 2026-10-23): after each merge into

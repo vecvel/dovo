@@ -5,20 +5,20 @@
 // Shared fixtures of the folder preservation tests (BUILD_PLAN HOM-08; FILES_MEDIA_HOME_PLAN
 // P-5, P-8): a media tree on disk whose names only sort right naturally (`Clip 2` before
 // `Clip 10`), a phone "device storage" folder, the places the 1.1 Folders section lives (the
-// Home with DANAVIEW_FILES_HOME off, the `Home` tab and the Folders screen with it on), pump
-// helpers for the Home, the folder screen and the whole app (for drag-and-drop and `danaview://`
+// Home with DOVO_FILES_HOME off, the `Home` tab and the Folders screen with it on), pump
+// helpers for the Home, the folder screen and the whole app (for drag-and-drop and `dovo://`
 // links), and a fake of the desktop_drop channel that delivers a drop the way the native side does.
 
 import 'dart:io';
 
-import 'package:danaview/app.dart';
-import 'package:danaview_data/danaview_data.dart';
-import 'package:danaview_domain/danaview_domain.dart';
-import 'package:danaview_engine/danaview_engine.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/library/library_widgets.dart' show DanaviewLibraryRow;
-import 'package:danaview_features/src/library/tabs/folders_tab.dart' show FoldersTab;
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo/app.dart';
+import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_engine/dovo_engine.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/library/library_widgets.dart' show DovoLibraryRow;
+import 'package:dovo_features/src/library/tabs/folders_tab.dart' show FoldersTab;
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -33,16 +33,16 @@ import '../../../tooltip_finder.dart';
 
 /// Where the 1.1 Folders section is shown.
 enum FoldersHost {
-  /// DANAVIEW_FILES_HOME off: the 1.1 Home list.
+  /// DOVO_FILES_HOME off: the 1.1 Home list.
   flagOff('flag off'),
 
-  /// DANAVIEW_FILES_HOME on: the `Home` tab (Overview).
+  /// DOVO_FILES_HOME on: the `Home` tab (Overview).
   homeTab('flag on (Home tab)'),
 
-  /// DANAVIEW_FILES_HOME on: the Folders screen with no body slot (the shell's 1.1 fallback).
+  /// DOVO_FILES_HOME on: the Folders screen with no body slot (the shell's 1.1 fallback).
   foldersScreen('flag on (Folders screen)'),
 
-  /// DANAVIEW_FILES_HOME on: the Folders screen with HOM-18's [FoldersTab] in its slot, as the
+  /// DOVO_FILES_HOME on: the Folders screen with HOM-18's [FoldersTab] in its slot, as the
   /// app wires it (`lib/wiring/files_home_wiring.dart`); the 1.1 rows sit under "Linked folders"
   /// (HOM plan §5.2).
   linkedFolders('flag on (Folders screen, Linked folders)');
@@ -97,7 +97,7 @@ const List<String> deviceVideos = ['Phone 2.mov', 'Phone 10.mp4'];
 /// Files are created in a scrambled order so a passing order proves the sort. Delete it with
 /// [Directory.deleteSync].
 Directory createFolderTree() {
-  final root = Directory.systemTemp.createTempSync('danaview_folders_test_');
+  final root = Directory.systemTemp.createTempSync('dovo_folders_test_');
   void file(List<String> parts) {
     final f = File(joinPath([root.path, ...parts]));
     f.parent.createSync(recursive: true);
@@ -119,7 +119,7 @@ Directory createFolderTree() {
 
 /// A temp "Documents" folder standing in for the phone's device storage, with [deviceVideos].
 Directory createDeviceFolder() {
-  final dir = Directory.systemTemp.createTempSync('danaview_device_test_');
+  final dir = Directory.systemTemp.createTempSync('dovo_device_test_');
   for (final name in deviceVideos.reversed) {
     File(joinPath([dir.path, name])).writeAsStringSync('x');
   }
@@ -154,7 +154,7 @@ class FolderCalls {
   int playerOpens = 0;
   final List<String> folders = [];
 
-  DanaviewHomeScreen home({HomeTabSlots tabSlots = HomeTabSlots.none}) => DanaviewHomeScreen(
+  DovoHomeScreen home({HomeTabSlots tabSlots = HomeTabSlots.none}) => DovoHomeScreen(
         onOpenPlayer: () => playerOpens++,
         onOpenFolder: folders.add,
         onOpenPlaylist: (_) {},
@@ -224,7 +224,7 @@ Future<void> openFoldersScreen(WidgetTester tester) async {
 
 /// The part of the tree that holds the host's Folders section.
 Finder foldersScope(FoldersHost host) => switch (host) {
-      FoldersHost.flagOff => find.byType(DanaviewHomeScreen),
+      FoldersHost.flagOff => find.byType(DovoHomeScreen),
       FoldersHost.homeTab => find.byKey(const ValueKey('home-tab-page-home')),
       FoldersHost.foldersScreen || FoldersHost.linkedFolders => foldersScreen,
     };
@@ -240,7 +240,7 @@ Finder foldersScrollable(FoldersHost host) =>
 Finder foldersHeader(FoldersHost host) => find
     .ancestor(
       of: find.descendant(of: foldersScope(host), matching: find.textContaining(RegExp(r'^(Linked folders|Folders)$'))),
-      matching: _private('DanaviewLibrarySectionHeader'),
+      matching: _private('DovoLibrarySectionHeader'),
     )
     .first;
 
@@ -248,7 +248,7 @@ Finder foldersHeader(FoldersHost host) => find
 Finder foldersGroup(FoldersHost host, String rowTitle) => find
     .ancestor(
       of: find.descendant(of: foldersScope(host), matching: find.text(rowTitle)),
-      matching: _private('DanaviewLibraryCardGrid'),
+      matching: _private('DovoLibraryCardGrid'),
     )
     .first;
 
@@ -256,7 +256,7 @@ Finder foldersGroup(FoldersHost host, String rowTitle) => find
 Finder folderRow(FoldersHost host, String title) => find
     .ancestor(
       of: find.descendant(of: foldersScope(host), matching: find.text(title)),
-      matching: find.byType(DanaviewLibraryRow),
+      matching: find.byType(DovoLibraryRow),
     )
     .first;
 
@@ -266,8 +266,8 @@ Finder folderRowMenu(FoldersHost host, String title) =>
 
 /// Row titles of the group holding [anyTitle], top to bottom.
 List<String> rowTitles(WidgetTester tester, Finder group) => [
-      for (final row in find.descendant(of: group, matching: find.byType(DanaviewLibraryRow)).evaluate())
-        (row.widget as DanaviewLibraryRow).title,
+      for (final row in find.descendant(of: group, matching: find.byType(DovoLibraryRow)).evaluate())
+        (row.widget as DovoLibraryRow).title,
     ];
 
 /// Scrolls the host's page until [finder] is visible.
@@ -281,7 +281,7 @@ QueueState queueOf(WidgetTester tester, Type under) =>
     ProviderScope.containerOf(tester.element(find.byType(under, skipOffstage: false).first))
         .read(queueControllerProvider);
 
-/// Installs [DanaviewFolderScreen] on [path] with DANAVIEW_FILES_HOME = [filesHome]; records
+/// Installs [DovoFolderScreen] on [path] with DOVO_FILES_HOME = [filesHome]; records
 /// opened and jumped-to folders and player opens in [log].
 Future<void> pumpFolderScreen(
   WidgetTester tester,
@@ -297,7 +297,7 @@ Future<void> pumpFolderScreen(
   await tester.runAsync(() async {
     await tester.pumpWidget(libraryTestApp(
       env,
-      DanaviewFolderScreen(
+      DovoFolderScreen(
         key: ValueKey(path),
         path: path,
         onBack: () => log.backs++,
@@ -323,7 +323,7 @@ class FolderScreenLog {
 
 // ---- The whole app (P-8) ----
 
-/// The app with a fake engine over a fresh library, DANAVIEW_FILES_HOME = [filesHome].
+/// The app with a fake engine over a fresh library, DOVO_FILES_HOME = [filesHome].
 Future<(FakePlaybackEngine, LibraryRepository)> pumpFoldersApp(WidgetTester tester, {required bool filesHome}) async {
   useFilesHome(filesHome);
   useSurface(tester, const TestSurface(Size(1280, 800), 1.0));
@@ -338,7 +338,7 @@ Future<(FakePlaybackEngine, LibraryRepository)> pumpFoldersApp(WidgetTester test
       sessionRepositoryProvider.overrideWithValue(SessionRepository(prefs)),
       libraryRepositoryProvider.overrideWithValue(library),
     ],
-    child: const DanaviewApp(),
+    child: const DovoApp(),
   ));
   await pumpFrames(tester, count: 10);
   return (engine, library);
@@ -346,14 +346,14 @@ Future<(FakePlaybackEngine, LibraryRepository)> pumpFoldersApp(WidgetTester test
 
 /// Unmounts the app and disposes [engine].
 Future<void> finishApp(WidgetTester tester, FakePlaybackEngine engine) async {
-  DanaviewToast.dismiss();
+  DovoToast.dismiss();
   await tester.pumpWidget(const SizedBox());
   await engine.dispose();
 }
 
 /// The media the player has loaded, or null when the player is not on screen.
 MediaRef? playerMedia(WidgetTester tester) {
-  final player = find.byType(DanaviewPlayerScreen);
+  final player = find.byType(DovoPlayerScreen);
   if (player.evaluate().isEmpty) return null;
   return ProviderScope.containerOf(tester.element(player)).read(playerControllerProvider).currentMediaRef;
 }

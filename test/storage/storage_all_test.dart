@@ -1,15 +1,15 @@
-// Storage & history covers everything Danaview keeps on the device: the library split by type,
+// Storage & history covers everything Dovo keeps on the device: the library split by type,
 // Recently deleted, caches, editor projects and privacy data, with a total and a split bar. Fake
 // services stand in for the disk; the real library measurement is checked against a real store.
 
 import 'dart:async';
 import 'dart:io';
 
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/flags.dart';
-import 'package:danaview_features/src/library/home/home_tab_strip.dart' show HomeTabStrip;
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_features/src/library/home/home_tab_strip.dart' show HomeTabStrip;
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -125,7 +125,7 @@ class _Contributor extends StorageContributor {
   @override
   String get subtitle => 'Kept by the editor.';
   @override
-  IconData get icon => DanaviewIcons.editor;
+  IconData get icon => DovoIcons.editor;
 
   @override
   Stream<StorageContributorUsage> watchUsage() async* {
@@ -160,8 +160,8 @@ Finder _group(StorageGroup group) => find.byKey(ValueKey('storage-group-${group.
 
 Finder _inRow(String id, String text) => find.descendant(of: _row(id), matching: find.text(text));
 
-DanaviewButton _button(WidgetTester tester, String id) =>
-    tester.widget<DanaviewButton>(find.descendant(of: _action(id), matching: find.byType(DanaviewButton)));
+DovoButton _button(WidgetTester tester, String id) =>
+    tester.widget<DovoButton>(find.descendant(of: _action(id), matching: find.byType(DovoButton)));
 
 Future<void> _scrollTo(WidgetTester tester, Finder finder) async {
   await tester.scrollUntilVisible(finder, 200, scrollable: find.byType(Scrollable).first);
@@ -186,7 +186,7 @@ Future<(LibraryTestEnv, _FakeInventory, List<HomeTab>)> _pump(
   final opened = <HomeTab>[];
   await tester.pumpWidget(libraryTestApp(
     env,
-    DanaviewStorageScreen(onBack: () {}, onOpenLibraryTab: manage ? opened.add : null),
+    DovoStorageScreen(onBack: () {}, onOpenLibraryTab: manage ? opened.add : null),
     overrides: [
       storageUsageServiceProvider.overrideWithValue(_FakeStorage()),
       storageInventoryServiceProvider.overrideWithValue(fake),
@@ -198,7 +198,7 @@ Future<(LibraryTestEnv, _FakeInventory, List<HomeTab>)> _pump(
 }
 
 Future<void> _finish(WidgetTester tester, LibraryTestEnv env) async {
-  DanaviewToast.dismiss();
+  DovoToast.dismiss();
   await tester.pumpWidget(const SizedBox());
   await env.dispose();
 }
@@ -206,7 +206,7 @@ Future<void> _finish(WidgetTester tester, LibraryTestEnv env) async {
 void main() {
   tearDown(FeatureFlags.debugReset);
 
-  group('with DANAVIEW_FILES_HOME', () {
+  group('with DOVO_FILES_HOME', () {
     setUp(() => FeatureFlags.debugFilesHomeOverride = true);
 
     testWidgets('every group shows its rows with their sizes', (tester) async {
@@ -245,19 +245,19 @@ void main() {
       final (env, _, _) = await _pump(tester, contributors: _editor());
 
       // Library 6.711 GB + Caches 300 MB + Editor 1.2 GB + Privacy 40 KB.
-      expect(find.text('Danaview uses 8.21${_nb}GB on this device'), findsOneWidget);
+      expect(find.text('Dovo uses 8.21${_nb}GB on this device'), findsOneWidget);
       expect(find.text('Library 6.71${_nb}GB'), findsOneWidget);
       expect(find.text('Caches 300${_nb}MB'), findsOneWidget);
       expect(find.text('Editor 1.2${_nb}GB'), findsOneWidget);
       expect(find.text('Privacy data 40${_nb}KB'), findsOneWidget);
       Color bar(StorageGroup group) => tester.widget<ColoredBox>(find.byKey(ValueKey('storage-bar-${group.name}'))).color;
-      expect(bar(StorageGroup.library), DanaviewColors.primary);
+      expect(bar(StorageGroup.library), DovoColors.primary);
       expect(tester.getSize(find.byKey(const ValueKey('storage-bar-library'))).height, 8);
       // The largest group takes most of the bar.
       expect(tester.getSize(find.byKey(const ValueKey('storage-bar-library'))).width,
           greaterThan(tester.getSize(find.byKey(const ValueKey('storage-bar-editor'))).width * 4));
       for (final group in [StorageGroup.caches, StorageGroup.editor, StorageGroup.privacy]) {
-        expect(bar(group), isNot(DanaviewColors.primary));
+        expect(bar(group), isNot(DovoColors.primary));
         expect(StorageSummaryCard.greys, contains(bar(group)));
       }
       await _finish(tester, env);
@@ -324,7 +324,7 @@ void main() {
         env,
         ValueListenableBuilder<bool>(
           valueListenable: shown,
-          builder: (context, show, _) => show ? DanaviewStorageScreen(onBack: () {}) : const SizedBox(),
+          builder: (context, show, _) => show ? DovoStorageScreen(onBack: () {}) : const SizedBox(),
         ),
         overrides: [
           storageUsageServiceProvider.overrideWithValue(_FakeStorage()),
@@ -353,12 +353,12 @@ void main() {
     final env = await LibraryTestEnv.create();
     await tester.pumpWidget(libraryTestApp(
       env,
-      DanaviewHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+      DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
     ));
     await pumpFrames(tester);
     HomeTab? selected() => tester.widget<HomeTabStrip>(find.byKey(const ValueKey('home-tab-strip'))).selected;
     expect(selected(), HomeTab.home);
-    final container = ProviderScope.containerOf(tester.element(find.byType(DanaviewHomeScreen)));
+    final container = ProviderScope.containerOf(tester.element(find.byType(DovoHomeScreen)));
     container.read(homeTabRequestProvider.notifier).state = HomeTab.photos;
     await pumpFrames(tester);
     expect(selected(), HomeTab.photos);
@@ -366,7 +366,7 @@ void main() {
     await _finish(tester, env);
   });
 
-  group('without DANAVIEW_FILES_HOME', () {
+  group('without DOVO_FILES_HOME', () {
     setUp(() => FeatureFlags.debugFilesHomeOverride = false);
 
     testWidgets('only videos, caches and history show; no photos, documents or editor rows', (tester) async {
@@ -378,7 +378,7 @@ void main() {
         expect(find.byKey(ValueKey('storage-row-$id'), skipOffstage: false), findsNothing, reason: id);
       }
       expect(find.byKey(const ValueKey('storage-group-editor'), skipOffstage: false), findsNothing);
-      expect(find.text('Danaview uses 2.05${_nb}GB on this device'), findsOneWidget);
+      expect(find.text('Dovo uses 2.05${_nb}GB on this device'), findsOneWidget);
       await _scrollTo(tester, _row('resume'));
       expect(_row('history'), findsOneWidget);
       await _finish(tester, env);
@@ -390,7 +390,7 @@ void main() {
     late LibraryStore store;
 
     setUp(() async {
-      root = Directory.systemTemp.createTempSync('danaview_storage_inventory_');
+      root = Directory.systemTemp.createTempSync('dovo_storage_inventory_');
       store = await LibraryStore.open(root: root.path, background: false);
     });
 
@@ -427,7 +427,7 @@ void main() {
         expect(library.of(StorageLibraryType.videos), const FolderUsage(files: 1, bytes: 100));
         expect(library.of(StorageLibraryType.photos), const FolderUsage(files: 2, bytes: 50));
         expect(library.of(StorageLibraryType.documents), const FolderUsage());
-        // Audio and a kind from a newer Danaview are Other.
+        // Audio and a kind from a newer Dovo are Other.
         expect(library.of(StorageLibraryType.other), const FolderUsage(files: 2, bytes: 10));
         expect(library.trash, const FolderUsage(files: 1, bytes: 50));
         expect(library.recentFiles, 1);

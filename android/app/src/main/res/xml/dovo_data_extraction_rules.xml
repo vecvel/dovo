@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  OWNER: CORE-28 (ARCH §8.1, D-20, D-43 f).
+  Auto Backup and device transfer rules for Android 12 (API 31) and later.
+
+  The whole video editor tree (files/dovo/editor: projects, voice recordings, managed copies,
+  derived renditions) and the speech tree (files/dovo/speech: models, transcripts, jobs) are
+  excluded. Android backup rules take no wildcards, so per-project recordings cannot be excluded
+  selectively, and going over the 25 MB Auto Backup quota would fail the WHOLE app backup
+  (player library and profile included). Persisted URI grants and managed copies do not survive a
+  restore anyway. Everything else (the player's data) stays included. Verified with the bmgr
+  procedure in packages/dovo_editor_core/test/store/gc/README.md (V-A7, QA-10).
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="dovo/editor" />
+        <exclude domain="file" path="dovo/speech" />
+        <!-- EXTENDED: D-3, Windows lane (ARCH V2-115, owner 2026-10-22). The Dovo library
+             (files/library) is not in Google's cloud backup: one app over the 25 MB quota loses its
+             whole cloud backup, player data included. -->
+        <exclude domain="file" path="library" />
+        <!-- EXTENDED: HOM-30A, Windows lane (BUILD_STATE S4 HOM-30A). Saved signatures
+             (files/signatures) stay on the device: not in Google's cloud backup. -->
+        <exclude domain="file" path="signatures" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="dovo/editor" />
+        <exclude domain="file" path="dovo/speech" />
+        <!-- EXTENDED: D-3, Windows lane (ARCH §5.2). The library moves with device-to-device
+             transfer; only its unfinished import part files (files/library/imports) stay behind. -->
+        <exclude domain="file" path="library/imports" />
+        <!-- EXTENDED: HOM-30A, Windows lane. Saved signatures are not carried to another device
+             either (Apple marks the folder excluded from every backup). -->
+        <exclude domain="file" path="signatures" />
+    </device-transfer>
+</data-extraction-rules>

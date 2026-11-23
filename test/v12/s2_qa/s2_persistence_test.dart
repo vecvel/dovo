@@ -4,23 +4,23 @@
 // restart when opened the way the app opens it (`filesHomeOverrides` → HOM-17 `LibraryStore.open`
 // with the writer on its own isolate, under `libraryRootIn(<support>)`):
 //
-// * nested Danaview folders, a folder's sort, imported files (bytes), favourites, Recents and
+// * nested Dovo folders, a folder's sort, imported files (bytes), favourites, Recents and
 //   Recently deleted (days left) across a close and reopen;
 // * Recently deleted expiry with a fake clock across restarts: 29 days later the item is still
 //   there, 31 days later the launch sweep purges it (row and files);
 // * a corrupt `library.db` is quarantined at the next start and the library is rebuilt from the
-//   files, so the Home keeps its Danaview files;
+//   files, so the Home keeps its Dovo files;
 // * backup classes: `library.db` and `files/` included, `imports/` excluded;
 // * originals are never changed by an import (bytes and timestamp).
 
-// The root package reaches the library through danaview_features.
+// The root package reaches the library through dovo_features.
 // ignore_for_file: depend_on_referenced_packages, implementation_imports
 
 import 'dart:io';
 
-import 'package:danaview/wiring/files_home_wiring.dart';
-import 'package:danaview_features/src/flags.dart';
-import 'package:danaview_library/danaview_library.dart';
+import 'package:dovo/wiring/files_home_wiring.dart';
+import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_library/dovo_library.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';

@@ -12,14 +12,14 @@
 
 import 'dart:io';
 
-import 'package:danaview_features/src/library/file_actions/file_action_providers.dart';
-import 'package:danaview_features/src/library/file_actions/file_action_runner.dart';
-import 'package:danaview_features/src/library/file_actions/file_action_sheets.dart';
-import 'package:danaview_features/src/library/files/library_store_providers.dart';
-import 'package:danaview_features/src/library/selection/file_actions.dart';
-import 'package:danaview_features/src/library/selection/selection_bar.dart';
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_features/src/library/file_actions/file_action_providers.dart';
+import 'package:dovo_features/src/library/file_actions/file_action_runner.dart';
+import 'package:dovo_features/src/library/file_actions/file_action_sheets.dart';
+import 'package:dovo_features/src/library/files/library_store_providers.dart';
+import 'package:dovo_features/src/library/selection/file_actions.dart';
+import 'package:dovo_features/src/library/selection/selection_bar.dart';
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -87,7 +87,7 @@ class _Lib {
   FileEntry entry(FileEntry e) => store.reader.entry(e.id)!;
 
   Future<void> close(WidgetTester tester) async {
-    DanaviewToast.dismiss();
+    DovoToast.dismiss();
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(() async {
       await store.close();
@@ -124,14 +124,14 @@ Widget _harness(
     libraryTestApp(
       env,
       Scaffold(
-        backgroundColor: DanaviewColors.background,
+        backgroundColor: DovoColors.background,
         body: Stack(children: [
           if (menuItem != null)
             Positioned(
               left: 16,
               top: 80,
               child: Consumer(
-                builder: (context, ref, _) => DanaviewButton(
+                builder: (context, ref, _) => DovoButton(
                   key: const ValueKey('open-menu'),
                   label: 'More',
                   onPressed: () => showFileActionsMenu(context, ref, menuItem),
@@ -171,7 +171,7 @@ Future<void> _settle(WidgetTester tester) async {
 
 /// Scrolls [key] into view (sheets scroll at large text) and taps it.
 Future<void> _tapKey(WidgetTester tester, String key) async {
-  DanaviewToast.dismiss();
+  DovoToast.dismiss();
   await tester.pump();
   final finder = find.byKey(ValueKey(key));
   await tester.ensureVisible(finder);
@@ -181,7 +181,7 @@ Future<void> _tapKey(WidgetTester tester, String key) async {
 }
 
 Future<void> _tapAction(WidgetTester tester, String id) async {
-  DanaviewToast.dismiss(); // a toast sits over the bar and takes the tap
+  DovoToast.dismiss(); // a toast sits over the bar and takes the tap
   await tester.pump();
   final finder = find.byKey(ValueKey('selection-action-$id'));
   await tester.ensureVisible(finder);
@@ -191,12 +191,12 @@ Future<void> _tapAction(WidgetTester tester, String id) async {
 }
 
 List<String> _actions(WidgetTester tester) => [
-      for (final e in find.byWidgetPredicate((w) => w is DanaviewButton && w.key is ValueKey<String>).evaluate())
+      for (final e in find.byWidgetPredicate((w) => w is DovoButton && w.key is ValueKey<String>).evaluate())
         if ((e.widget.key! as ValueKey<String>).value.startsWith('selection-action-'))
           (e.widget.key! as ValueKey<String>).value.replaceFirst('selection-action-', ''),
     ];
 
-Finder _inDialog(String text) => find.descendant(of: find.byType(DanaviewDialog), matching: find.text(text));
+Finder _inDialog(String text) => find.descendant(of: find.byType(DovoDialog), matching: find.text(text));
 
 void main() {
   late LibraryTestEnv env;
@@ -265,7 +265,7 @@ void main() {
     await _select(tester, [_itemOf(b)]);
     await _tapAction(tester, 'file-save-photos');
     expect(port.calls.last.$3, SaveOutTarget.photos);
-    expect(find.text('Danaview isn’t allowed to add to Photos'), findsOneWidget);
+    expect(find.text('Dovo isn’t allowed to add to Photos'), findsOneWidget);
     expect(_container(tester).read(homeSelectionProvider).length, 1, reason: 'a failure keeps the selection');
 
     // Any other error (a raw FileSystemException whose text holds a path and a file name, or the
@@ -283,7 +283,7 @@ void main() {
     await lib.close(tester);
   });
 
-  testWidgets('Move to… and Copy to… pick a Danaview folder and update the database in one frame', (tester) async {
+  testWidgets('Move to… and Copy to… pick a Dovo folder and update the database in one frame', (tester) async {
     useSurface(tester, librarySurfaces[2]);
     final lib = await _Lib.open(tester);
     final trips = await lib.folder(tester, 'Trips');
@@ -485,10 +485,10 @@ void main() {
   });
 
   test('computed contrast of the sheets, labels and messages', () {
-    const sheet = DanaviewColors.surfaceElevated;
-    expect(DanaviewColors.contrastRatio(DanaviewColors.textSecondary, sheet), greaterThanOrEqualTo(4.5));
-    expect(DanaviewColors.contrastRatio(DanaviewColors.textPrimary, sheet), greaterThanOrEqualTo(4.5));
-    expect(DanaviewColors.contrastRatio(DanaviewColors.foregroundOn(sheet), sheet), greaterThanOrEqualTo(4.5));
+    const sheet = DovoColors.surfaceElevated;
+    expect(DovoColors.contrastRatio(DovoColors.textSecondary, sheet), greaterThanOrEqualTo(4.5));
+    expect(DovoColors.contrastRatio(DovoColors.textPrimary, sheet), greaterThanOrEqualTo(4.5));
+    expect(DovoColors.contrastRatio(DovoColors.foregroundOn(sheet), sheet), greaterThanOrEqualTo(4.5));
     expect(deleteMessage(const RefUsage(projects: 2, photos: 0)), startsWith('Used in 2 projects.'));
     expect(saveOutMessage(SaveOutOutcome.userCancelled, photos: false), isNull);
     expect(saveOutMessage(const SaveOutOutcome(cancelled: false, saved: 1, failed: 1), photos: true), 'Saved a copy to Photos; 1 couldn’t be saved');

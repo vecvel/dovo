@@ -1,0 +1,25 @@
+# OWNER: AIS-43
+#
+# The shared AI layer (AI_STUDIO_PLAN §7.1 D-70a; ARCH v1.2 §4.1, §7.1, V2-20, V2-227): the one AI
+# Studio switch, the feature registry, AiClient (plan -> disclose -> send, embed, image parts), the
+# shared usage ledger and the AiKeyStore port. Every feature that sends anything (editor, search,
+# later camera and documents) goes through it. Pure Dart.
+#
+# Rule 16 (test/architecture/dependency_rules_test.dart): only dovo_ai_providers, meta,
+# collection and the SDK; no package:flutter. No other package builds a provider or a transport.
+name: dovo_ai
+description: Dovo AI layer - the AI Studio switch, the feature registry, the shared AI client, usage ledger and key store port. Pure Dart.
+version: 1.2.0
+publish_to: 'none'
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+
+dependencies:
+  dovo_ai_providers:
+    path: ../dovo_ai_providers
+  meta: ^1.11.0
+
+dev_dependencies:
+  lints: ^5.0.0
+  test: ^1.25.0

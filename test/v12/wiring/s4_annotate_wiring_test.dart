@@ -1,30 +1,30 @@
 // OWNER: HOM-29
 //
 // S4 wiring of annotate (BUILD_PLAN v1.2 §1A slice S4; lib/wiring/pdf_tools_wiring.dart) over an
-// in-process fixture library and fake danaview_pdf engines:
+// in-process fixture library and fake dovo_pdf engines:
 //
 // * flag off: no override, so no viewer tool scope and no "Annotate";
-// * flag on: the native engine carries danaview_pdf's annotate engine on iOS, macOS and Android, and
+// * flag on: the native engine carries dovo_pdf's annotate engine on iOS, macOS and Android, and
 //   the environment hands it to the viewer, which shows "Annotate" only where the platform reports
 //   the tool (not on Android before HOM-29A; Windows and Linux have no engine at all);
-// * an annotated Danaview folder PDF is saved through the real library sink as a NEW file
+// * an annotated Dovo folder PDF is saved through the real library sink as a NEW file
 //   "Report (annotated).pdf" next to the original, whose bytes stay the same.
 
-// The root package reaches the library through danaview_features in its fixtures.
+// The root package reaches the library through dovo_features in its fixtures.
 // ignore_for_file: depend_on_referenced_packages, implementation_imports
 
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:danaview/wiring/documents_wiring.dart' show viewerFileOfEntry;
-import 'package:danaview/wiring/pdf_tools_wiring.dart';
-import 'package:danaview_documents/danaview_documents.dart';
-import 'package:danaview_features/src/flags.dart';
-import 'package:danaview_features/src/library/import/import_providers.dart' show importStagingDirectoryProvider;
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_pdf/danaview_pdf.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo/wiring/documents_wiring.dart' show viewerFileOfEntry;
+import 'package:dovo/wiring/pdf_tools_wiring.dart';
+import 'package:dovo_documents/dovo_documents.dart';
+import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_features/src/library/import/import_providers.dart' show importStagingDirectoryProvider;
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_pdf/dovo_pdf.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -208,7 +208,7 @@ void main() {
       expect(find.byKey(const ValueKey('pdf-viewer-annotate')), findsNothing, reason: 'Android before HOM-29A reports no annotate');
     });
 
-    testWidgets('an annotated Danaview folder PDF is saved as a new file next to the original', (tester) async {
+    testWidgets('an annotated Dovo folder PDF is saved as a new file next to the original', (tester) async {
       await setUpLibrary(tester);
       final entry = files['Report.pdf']!;
       final path = lib.store.paths.entryFile(entry.id, entry.displayName);
@@ -222,7 +222,7 @@ void main() {
       await pumpFrames(tester);
       annotate.events_.add(const PdfInkStrokeEvent(4, 0, [Offset(10, 10), Offset(50, 80)]));
       await pumpFrames(tester);
-      expect(tester.widget<DanaviewButton>(find.byKey(const ValueKey('pdf-annotate-save'))).onPressed, isNotNull);
+      expect(tester.widget<DovoButton>(find.byKey(const ValueKey('pdf-annotate-save'))).onPressed, isNotNull);
       await tester.tap(find.byKey(const ValueKey('pdf-annotate-save')));
       // The save does real file IO (staging, import): let it run between frames.
       for (var i = 0; i < 20 && lib.store.reader.allEntries().every((e) => e.displayName != 'Report (annotated).pdf'); i++) {

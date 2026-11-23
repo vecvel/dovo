@@ -11,11 +11,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:danaview_data/danaview_data.dart';
-import 'package:danaview_domain/danaview_domain.dart';
-import 'package:danaview_engine/danaview_engine.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_engine/dovo_engine.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import '../tooltip_finder.dart';
 
 const _local = MediaRef(id: '/videos/holiday.mp4', title: 'Holiday at the lake', pathOrUri: '/videos/holiday.mp4');
@@ -65,7 +65,7 @@ Future<_Player> _pump(
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
-        theme: DanaviewTheme.darkTheme,
+        theme: DovoTheme.darkTheme,
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
             textScaler: TextScaler.linear(textScale),
@@ -74,11 +74,11 @@ Future<_Player> _pump(
           ),
           child: child!,
         ),
-        home: DanaviewPlayerScreen(onBack: () {}, onEditVideo: withEdit ? requests.add : null),
+        home: DovoPlayerScreen(onBack: () {}, onEditVideo: withEdit ? requests.add : null),
       ),
     ),
   );
-  final container = ProviderScope.containerOf(tester.element(find.byType(DanaviewPlayerScreen)));
+  final container = ProviderScope.containerOf(tester.element(find.byType(DovoPlayerScreen)));
   final player = _Player(engine, requests, container);
   // Phones have no desktop title bar; fullscreen hides it on the macOS test host as well.
   player.controller.toggleFullscreen().ignore();
@@ -98,7 +98,7 @@ Future<void> _settle(WidgetTester tester, {int frames = 6}) async {
 }
 
 Future<void> _finish(WidgetTester tester, _Player player) async {
-  DanaviewToast.dismiss();
+  DovoToast.dismiss();
   await tester.pumpWidget(const SizedBox());
   await player.engine.dispose();
 }
@@ -113,7 +113,7 @@ Future<void> _pausedAt(WidgetTester tester, _Player player, Duration position) a
 }
 
 Future<void> _openMoreSheet(WidgetTester tester) async {
-  await tester.tap(find.byIcon(DanaviewIcons.more));
+  await tester.tap(find.byIcon(DovoIcons.more));
   await _settle(tester);
 }
 
@@ -122,7 +122,7 @@ Future<void> _openShortcuts(WidgetTester tester) async {
   await tester.sendKeyEvent(LogicalKeyboardKey.comma);
   await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
   await _settle(tester);
-  final tile = find.descendant(of: find.byType(DanaviewSettingsPanel), matching: find.text('Keyboard Shortcuts'));
+  final tile = find.descendant(of: find.byType(DovoSettingsPanel), matching: find.text('Keyboard Shortcuts'));
   await tester.ensureVisible(tile);
   await _settle(tester, frames: 2);
   await tester.tap(tile);
@@ -134,8 +134,8 @@ void main() {
     testWidgets('local media with the callback: Edit is the first trailing top-bar button', (tester) async {
       final player = await _pump(tester);
       expect(find.byKey(_editKey), findsOneWidget);
-      final button = tester.widget<DanaviewIconButton>(find.byKey(_editKey));
-      expect(button.icon, DanaviewIcons.editor);
+      final button = tester.widget<DovoIconButton>(find.byKey(_editKey));
+      expect(button.icon, DovoIcons.editor);
       expect(button.iconSize, 20);
       expect(button.tooltip, 'Edit video (E)');
       expect(button.semanticLabel, 'Edit this video');
@@ -150,7 +150,7 @@ void main() {
 
     testWidgets('no callback (unsupported platform or flag off): no button, no sheet row, E does nothing', (tester) async {
       final player = await _pump(tester, withEdit: false);
-      expect(find.byIcon(DanaviewIcons.editor), findsNothing);
+      expect(find.byIcon(DovoIcons.editor), findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
       await _settle(tester, frames: 2);
       expect(player.requests, isEmpty);
@@ -195,7 +195,7 @@ void main() {
       await tester.tap(find.tooltip('Lock controls'));
       await _settle(tester);
       expect(find.byKey(_editKey), findsNothing);
-      expect(find.byIcon(DanaviewIcons.editor), findsNothing);
+      expect(find.byIcon(DovoIcons.editor), findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
       await _settle(tester, frames: 2);
       expect(player.requests, isEmpty);
@@ -328,16 +328,16 @@ void main() {
     testWidgets('lists "E – Edit video" with the callback', (tester) async {
       final player = await _pump(tester, size: const Size(1280, 800));
       await _openShortcuts(tester);
-      final panel = find.byType(DanaviewSettingsPanel);
+      final panel = find.byType(DovoSettingsPanel);
       expect(find.descendant(of: panel, matching: find.text('Edit video')), findsOneWidget);
-      expect(find.descendant(of: panel, matching: find.widgetWithText(DanaviewBadge, 'E')), findsOneWidget);
+      expect(find.descendant(of: panel, matching: find.widgetWithText(DovoBadge, 'E')), findsOneWidget);
       await _finish(tester, player);
     });
 
     testWidgets('has no Edit line without the callback', (tester) async {
       final player = await _pump(tester, size: const Size(1280, 800), withEdit: false);
       await _openShortcuts(tester);
-      final panel = find.byType(DanaviewSettingsPanel);
+      final panel = find.byType(DovoSettingsPanel);
       expect(find.descendant(of: panel, matching: find.text('Open files')), findsOneWidget);
       expect(find.descendant(of: panel, matching: find.text('Edit video')), findsNothing);
       await _finish(tester, player);

@@ -4,12 +4,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:danaview_data/danaview_data.dart';
-import 'package:danaview_domain/danaview_domain.dart';
-import 'package:danaview_engine/danaview_engine.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_platform/danaview_platform.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_engine/dovo_engine.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_platform/dovo_platform.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'tooltip_finder.dart';
 
 const String _longTitle =
@@ -68,7 +68,7 @@ Future<_Harness> _pumpPlayer(WidgetTester tester, _Surface surface, double textS
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
-        theme: DanaviewTheme.darkTheme,
+        theme: DovoTheme.darkTheme,
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
             textScaler: TextScaler.linear(textScale),
@@ -77,7 +77,7 @@ Future<_Harness> _pumpPlayer(WidgetTester tester, _Surface surface, double textS
           ),
           child: child!,
         ),
-        home: DanaviewPlayerScreen(onBack: () => backCalls.add(1)),
+        home: DovoPlayerScreen(onBack: () => backCalls.add(1)),
       ),
     ),
   );
@@ -94,7 +94,7 @@ Future<void> _settle(WidgetTester tester, {int frames = 6}) async {
 }
 
 ProviderContainer _container(WidgetTester tester) =>
-    ProviderScope.containerOf(tester.element(find.byType(DanaviewPlayerScreen)));
+    ProviderScope.containerOf(tester.element(find.byType(DovoPlayerScreen)));
 
 Rect _safeRect(_Surface surface) => Rect.fromLTRB(
       surface.padding.left,
@@ -137,7 +137,7 @@ double _effectiveOpacity(WidgetTester tester, Finder finder) {
 /// What the controls sit on at global [y] when the video frame behind them is pure white.
 Color _backdropOverWhite(WidgetTester tester, double y) {
   final scrim = find.descendant(
-    of: find.byType(DanaviewControlsOverlay),
+    of: find.byType(DovoControlsOverlay),
     matching: find.byWidgetPredicate(
       (w) => w is DecoratedBox && w.decoration is BoxDecoration && (w.decoration as BoxDecoration).gradient != null,
     ),
@@ -158,7 +158,7 @@ Color _backdropOverWhite(WidgetTester tester, double y) {
 }
 
 double _worstContrast(WidgetTester tester, Color foreground, Rect rect) => [rect.top, rect.center.dy, rect.bottom]
-    .map((y) => DanaviewColors.contrastRatio(foreground, _backdropOverWhite(tester, y)))
+    .map((y) => DovoColors.contrastRatio(foreground, _backdropOverWhite(tester, y)))
     .reduce((a, b) => a < b ? a : b);
 
 PlayerSnapshot _endedSnapshot(Duration position) => PlayerSnapshot(
@@ -203,13 +203,13 @@ PlayerSnapshot _stressSnapshot() => const PlayerSnapshot(
 Future<void> _openSettingsCategories(WidgetTester tester, _Surface surface) async {
   const categories = ['Video', 'Color', 'Audio & Equalizer', 'Subtitles', 'Playback', 'Keyboard Shortcuts'];
   for (final category in categories) {
-    final tile = _inPanel(DanaviewSettingsPanel, find.text(category));
+    final tile = _inPanel(DovoSettingsPanel, find.text(category));
     await tester.ensureVisible(tile);
     await _settle(tester, frames: 2);
     await tester.tap(tile);
     await _settle(tester, frames: 4);
-    _expectWithin(tester, find.byType(DanaviewSettingsPanel), _safeRect(surface));
-    await tester.tap(_inPanel(DanaviewSettingsPanel, find.byIcon(DanaviewIcons.back)));
+    _expectWithin(tester, find.byType(DovoSettingsPanel), _safeRect(surface));
+    await tester.tap(_inPanel(DovoSettingsPanel, find.byIcon(DovoIcons.back)));
     await _settle(tester, frames: 4);
   }
 }
@@ -221,8 +221,8 @@ Future<void> _runFullFlow(WidgetTester tester, _Surface surface, double textScal
   expect(find.text('No Media Loaded'), findsOneWidget);
   expect(find.text('Open file'), findsOneWidget);
   // The same icon as Home's Open file action; the open-folder glyph is kept for folders.
-  expect(find.widgetWithIcon(DanaviewButton, DanaviewIcons.video), findsOneWidget);
-  expect(find.byType(DanaviewSeekBar), findsNothing);
+  expect(find.widgetWithIcon(DovoButton, DovoIcons.video), findsOneWidget);
+  expect(find.byType(DovoSeekBar), findsNothing);
 
   final container = _container(tester);
   final playerCtrl = container.read(playerControllerProvider.notifier);
@@ -233,16 +233,16 @@ Future<void> _runFullFlow(WidgetTester tester, _Surface surface, double textScal
   container.read(queueControllerProvider.notifier).playFrom(_queueItems(30));
   await _settle(tester);
   expect(find.text('No Media Loaded'), findsNothing);
-  expect(find.byType(DanaviewSeekBar), findsOneWidget);
-  expect(find.byIcon(DanaviewIcons.pause), findsOneWidget);
+  expect(find.byType(DovoSeekBar), findsOneWidget);
+  expect(find.byIcon(DovoIcons.pause), findsOneWidget);
   if (touch) expect(find.text('1. $_longTitle'), findsOneWidget);
 
   engine.emitMockSnapshot(_stressSnapshot());
   await _settle(tester);
-  expect(find.byType(DanaviewControlsOverlay), findsOneWidget);
-  expect(find.byIcon(DanaviewIcons.play), findsWidgets);
+  expect(find.byType(DovoControlsOverlay), findsOneWidget);
+  expect(find.byIcon(DovoIcons.play), findsWidgets);
 
-  final more = find.byIcon(DanaviewIcons.more);
+  final more = find.byIcon(DovoIcons.more);
   if (more.evaluate().isNotEmpty) {
     await tester.tap(more);
     await _settle(tester);
@@ -253,10 +253,10 @@ Future<void> _runFullFlow(WidgetTester tester, _Surface surface, double textScal
     await _settle(tester);
     expect(find.text('Volume'), findsNothing);
   } else {
-    expect(find.byType(DanaviewVolumeSlider), findsOneWidget);
+    expect(find.byType(DovoVolumeSlider), findsOneWidget);
   }
 
-  final settingsButton = find.byIcon(DanaviewIcons.settings);
+  final settingsButton = find.byIcon(DovoIcons.settings);
   if (settingsButton.evaluate().isNotEmpty) {
     await tester.tap(settingsButton);
   } else {
@@ -265,14 +265,14 @@ Future<void> _runFullFlow(WidgetTester tester, _Surface surface, double textScal
     await _tapVisible(tester, find.text('Settings'));
   }
   await _settle(tester);
-  expect(find.byType(DanaviewSettingsPanel), findsOneWidget);
-  _expectWithin(tester, find.byType(DanaviewSettingsPanel), _safeRect(surface));
+  expect(find.byType(DovoSettingsPanel), findsOneWidget);
+  _expectWithin(tester, find.byType(DovoSettingsPanel), _safeRect(surface));
   await _openSettingsCategories(tester, surface);
-  await tester.tap(_inPanel(DanaviewSettingsPanel, find.tooltip('Close')));
+  await tester.tap(_inPanel(DovoSettingsPanel, find.tooltip('Close')));
   await _settle(tester);
-  expect(find.byType(DanaviewSettingsPanel), findsNothing);
+  expect(find.byType(DovoSettingsPanel), findsNothing);
 
-  final queueButton = find.byIcon(DanaviewIcons.queue);
+  final queueButton = find.byIcon(DovoIcons.queue);
   if (queueButton.evaluate().isNotEmpty) {
     await tester.tap(queueButton);
   } else {
@@ -281,36 +281,36 @@ Future<void> _runFullFlow(WidgetTester tester, _Surface surface, double textScal
     await _tapVisible(tester, find.text('Queue'));
   }
   await _settle(tester);
-  expect(find.byType(DanaviewQueueSheet), findsOneWidget);
-  _expectWithin(tester, find.byType(DanaviewQueueSheet), _safeRect(surface));
-  await tester.drag(_inPanel(DanaviewQueueSheet, find.byType(Scrollable)).first, const Offset(0, -400));
+  expect(find.byType(DovoQueueSheet), findsOneWidget);
+  _expectWithin(tester, find.byType(DovoQueueSheet), _safeRect(surface));
+  await tester.drag(_inPanel(DovoQueueSheet, find.byType(Scrollable)).first, const Offset(0, -400));
   await _settle(tester);
-  await tester.tap(_inPanel(DanaviewQueueSheet, find.tooltip('Close')));
+  await tester.tap(_inPanel(DovoQueueSheet, find.tooltip('Close')));
   await _settle(tester);
 
-  await tester.tap(find.byIcon(DanaviewIcons.info));
+  await tester.tap(find.byIcon(DovoIcons.info));
   await _settle(tester);
   expect(find.text('Stats for Nerds'), findsOneWidget);
-  _expectWithin(tester, find.byType(DanaviewSurface).last, _safeRect(surface));
-  await tester.tap(_inPanel(DanaviewDiagnosticsOverlay, find.byIcon(DanaviewIcons.close)));
+  _expectWithin(tester, find.byType(DovoSurface).last, _safeRect(surface));
+  await tester.tap(_inPanel(DovoDiagnosticsOverlay, find.byIcon(DovoIcons.close)));
   await _settle(tester);
   expect(find.text('Stats for Nerds'), findsNothing);
 
-  await tester.tap(find.byIcon(DanaviewIcons.unlock));
+  await tester.tap(find.byIcon(DovoIcons.unlock));
   await _settle(tester);
-  expect(find.byIcon(DanaviewIcons.lock), findsOneWidget);
-  expect(find.byType(DanaviewSeekBar), findsNothing);
-  expect(find.descendant(of: find.byType(DanaviewControlsOverlay), matching: find.byType(Text)), findsNothing);
+  expect(find.byIcon(DovoIcons.lock), findsOneWidget);
+  expect(find.byType(DovoSeekBar), findsNothing);
+  expect(find.descendant(of: find.byType(DovoControlsOverlay), matching: find.byType(Text)), findsNothing);
   expect(find.bySemanticsLabel('Unlock controls'), findsOneWidget);
-  _expectWithin(tester, find.byIcon(DanaviewIcons.lock), _safeRect(surface));
-  await tester.tap(find.byIcon(DanaviewIcons.lock));
+  _expectWithin(tester, find.byIcon(DovoIcons.lock), _safeRect(surface));
+  await tester.tap(find.byIcon(DovoIcons.lock));
   await _settle(tester);
-  expect(find.byType(DanaviewSeekBar), findsOneWidget);
+  expect(find.byType(DovoSeekBar), findsOneWidget);
 
   playerCtrl.play();
   await _settle(tester, frames: 2);
   expect(container.read(playerControllerProvider).isPlaying, isTrue);
-  await tester.tap(find.byIcon(DanaviewIcons.back));
+  await tester.tap(find.byIcon(DovoIcons.back));
   await _settle(tester, frames: 2);
   expect(harness.backCalls, hasLength(1));
   expect(container.read(playerControllerProvider).status, PlaybackStatus.paused);
@@ -343,11 +343,11 @@ void main() {
       final harness = await _pumpPlayer(tester, const _Surface('wide', Size(1280, 800)), 1.0);
       _container(tester).read(queueControllerProvider.notifier).playFrom(_queueItems(3));
       await _settle(tester);
-      expect(find.byType(DanaviewVolumeSlider), findsOneWidget);
-      expect(find.byIcon(DanaviewIcons.fullscreen), findsOneWidget);
-      expect(find.byIcon(DanaviewIcons.more), findsNothing);
-      expect(find.byIcon(DanaviewIcons.skipNext), findsOneWidget);
-      expect(find.byIcon(DanaviewIcons.orientation), findsNothing);
+      expect(find.byType(DovoVolumeSlider), findsOneWidget);
+      expect(find.byIcon(DovoIcons.fullscreen), findsOneWidget);
+      expect(find.byIcon(DovoIcons.more), findsNothing);
+      expect(find.byIcon(DovoIcons.skipNext), findsOneWidget);
+      expect(find.byIcon(DovoIcons.orientation), findsNothing);
       await harness.engine.dispose();
     } finally {
       debugDefaultTargetPlatformOverride = null;
@@ -359,7 +359,7 @@ void main() {
     final container = _container(tester);
     harness.engine.open(MediaSource.file('/videos/a.mkv', title: 'a.mkv'));
     await _settle(tester);
-    await tester.tap(find.byIcon(DanaviewIcons.more));
+    await tester.tap(find.byIcon(DovoIcons.more));
     await _settle(tester);
     await _tapVisible(tester, find.text('Queue'));
     await _settle(tester);
@@ -411,8 +411,8 @@ void main() {
     await _settle(tester);
     expect(find.text(notice), findsOneWidget);
     expect(find.text(failure), findsNothing);
-    final toast = find.ancestor(of: find.text(notice), matching: find.byType(DanaviewSurface)).first;
-    expect(find.descendant(of: toast, matching: find.byIcon(DanaviewIcons.info)), findsOneWidget);
+    final toast = find.ancestor(of: find.text(notice), matching: find.byType(DovoSurface)).first;
+    expect(find.descendant(of: toast, matching: find.byIcon(DovoIcons.info)), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
     await _settle(tester);
 
@@ -437,10 +437,10 @@ void main() {
         const message = "Couldn't find this video. It may have been moved or deleted.";
         harness.engine.emitMockError(const FileNotFound('/videos/missing.mkv'));
         await _settle(tester);
-        final toast = find.ancestor(of: find.text(message), matching: find.byType(DanaviewSurface)).first;
-        final controlsTop = tester.getRect(find.byType(DanaviewSeekBar)).top;
+        final toast = find.ancestor(of: find.text(message), matching: find.byType(DovoSurface)).first;
+        final controlsTop = tester.getRect(find.byType(DovoSeekBar)).top;
         expect(tester.getRect(toast).bottom, lessThanOrEqualTo(controlsTop));
-        DanaviewToast.dismiss();
+        DovoToast.dismiss();
         await harness.engine.dispose();
       });
     }
@@ -452,7 +452,7 @@ void main() {
     harness.engine.emitMockError(const GenericPlayerError('Failed to open the file'));
     await _settle(tester);
     expect(find.text(failure), findsOneWidget);
-    DanaviewToast.dismiss();
+    DovoToast.dismiss();
     await _settle(tester);
 
     harness.engine.open(MediaSource.file('/videos/a.mkv', title: 'a.mkv'));
@@ -473,10 +473,10 @@ void main() {
       const message = "Couldn't find this video. It may have been moved or deleted.";
       harness.engine.emitMockError(const FileNotFound('/videos/missing.mkv'));
       await _settle(tester);
-      final toast = tester.getRect(find.ancestor(of: find.text(message), matching: find.byType(DanaviewSurface)).first);
-      final centre = tester.getRect(find.byWidgetPredicate((w) => w is DanaviewIconButton && w.size == 64));
+      final toast = tester.getRect(find.ancestor(of: find.text(message), matching: find.byType(DovoSurface)).first);
+      final centre = tester.getRect(find.byWidgetPredicate((w) => w is DovoIconButton && w.size == 64));
       expect(toast.overlaps(centre), isFalse, reason: 'toast $toast vs centre button $centre');
-      DanaviewToast.dismiss();
+      DovoToast.dismiss();
       await harness.engine.dispose();
     });
   }
@@ -541,7 +541,7 @@ void main() {
     final harness = await _pumpPlayer(tester, _touchSurfaces[3], 1.0);
     harness.engine.open(MediaSource.file('/videos/a.mkv', title: 'a.mkv'));
     await _settle(tester);
-    final lockedIcon = find.byIcon(DanaviewIcons.lock);
+    final lockedIcon = find.byIcon(DovoIcons.lock);
 
     await tester.tap(find.tooltip('Lock controls'));
     await tester.pump();
@@ -572,9 +572,9 @@ void main() {
     // Let the auto-hide start, then lock while the controls are fading out.
     await tester.pump(const Duration(seconds: 3));
     await tester.pump(const Duration(milliseconds: 100));
-    final lockButton = find.widgetWithIcon(DanaviewIconButton, DanaviewIcons.unlock);
+    final lockButton = find.widgetWithIcon(DovoIconButton, DovoIcons.unlock);
     expect(_effectiveOpacity(tester, lockButton), inExclusiveRange(0.0, 1.0));
-    tester.widget<DanaviewIconButton>(lockButton).onPressed!();
+    tester.widget<DovoIconButton>(lockButton).onPressed!();
     await tester.pump();
     expect(_effectiveOpacity(tester, lockedIcon), 1.0);
     await tester.pump(const Duration(milliseconds: 100));
@@ -638,10 +638,10 @@ void main() {
     await _settle(tester);
     await tester.tap(find.tooltip('Settings'));
     await _settle(tester);
-    await tester.tap(_inPanel(DanaviewSettingsPanel, find.text('Playback')));
+    await tester.tap(_inPanel(DovoSettingsPanel, find.text('Playback')));
     await _settle(tester);
-    expect(_inPanel(DanaviewSettingsPanel, find.text('Double-tap to seek')), findsOneWidget);
-    await tester.tap(_inPanel(DanaviewSettingsPanel, find.text('15s')));
+    expect(_inPanel(DovoSettingsPanel, find.text('Double-tap to seek')), findsOneWidget);
+    await tester.tap(_inPanel(DovoSettingsPanel, find.text('15s')));
     await _settle(tester);
     final container = _container(tester);
     expect(container.read(doubleTapSeekProvider), 15);
@@ -662,7 +662,7 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
     MockStreamHandlerEventSink? device;
     var listening = false;
-    const channel = EventChannel('danaview/device_orientation');
+    const channel = EventChannel('dovo/device_orientation');
     messenger.setMockStreamHandler(
       channel,
       MockStreamHandler.inline(
@@ -778,24 +778,24 @@ void main() {
       await _settle(tester);
       await _container(tester).read(playerControllerProvider.notifier).pause();
       await _settle(tester);
-      final overlay = find.byType(DanaviewControlsOverlay);
+      final overlay = find.byType(DovoControlsOverlay);
       final height = surface.size.height;
       bool inBars(Rect r) => r.center.dy < height * 0.3 || r.center.dy > height * 0.7;
 
       final time = find.descendant(of: overlay, matching: find.textContaining(' / '));
-      expect(tester.widget<Text>(time).style!.color, DanaviewColors.textPrimary);
+      expect(tester.widget<Text>(time).style!.color, DovoColors.textPrimary);
       var checked = 0;
       for (final element in find.descendant(of: overlay, matching: find.byType(Text)).evaluate()) {
         final rect = tester.getRect(find.byWidget(element.widget));
         if (!inBars(rect)) continue;
-        final color = (element.widget as Text).style?.color ?? DanaviewColors.textPrimary;
+        final color = (element.widget as Text).style?.color ?? DovoColors.textPrimary;
         expect(_worstContrast(tester, color, rect), greaterThanOrEqualTo(4.5), reason: '${element.widget}');
         checked++;
       }
       for (final element in find.descendant(of: overlay, matching: find.byWidgetPredicate((w) => w is Icon)).evaluate()) {
         final rect = tester.getRect(find.byWidget(element.widget));
         if (!inBars(rect)) continue;
-        final color = (element.widget as Icon).color ?? DanaviewColors.textPrimary;
+        final color = (element.widget as Icon).color ?? DovoColors.textPrimary;
         expect(_worstContrast(tester, color, rect), greaterThanOrEqualTo(3), reason: '${element.widget}');
         checked++;
       }
@@ -811,7 +811,7 @@ void main() {
       final items = _queueItems(1);
       _container(tester).read(queueControllerProvider.notifier).playFrom(items);
       await _settle(tester);
-      final titleBar = find.byType(DanaviewTitleBar);
+      final titleBar = find.byType(DovoTitleBar);
       expect(find.descendant(of: titleBar, matching: find.text(items.single.title)), findsOneWidget);
       expect(find.descendant(of: titleBar, matching: find.tooltip('Pin window on top (T)')), findsOneWidget);
 
@@ -819,7 +819,7 @@ void main() {
       await _settle(tester);
       expect(find.descendant(of: titleBar, matching: find.byType(Text)), findsNothing);
       expect(find.descendant(of: titleBar, matching: find.byIcon(Icons.push_pin_outlined)), findsNothing);
-      expect(find.byIcon(DanaviewIcons.lock), findsOneWidget);
+      expect(find.byIcon(DovoIcons.lock), findsOneWidget);
       await harness.engine.dispose();
     } finally {
       debugDefaultTargetPlatformOverride = null;

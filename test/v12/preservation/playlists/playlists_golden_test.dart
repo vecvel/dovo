@@ -1,7 +1,7 @@
 // OWNER: HOM-07
 //
 // BUILD_PLAN HOM-07 acceptance ("goldens as HOM-06"): the add-to-playlist sheet and the playlist
-// screen are pixel-equal between DANAVIEW_FILES_HOME off and the flag on (the `Home` tab for the
+// screen are pixel-equal between DOVO_FILES_HOME off and the flag on (the `Home` tab for the
 // sheet), at three widths; the 1.1 Playlists section (header, rows) matches its goldens with the
 // flag off.
 //
@@ -22,7 +22,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:danaview_features/danaview_features.dart' show HomeMediaCard;
+import 'package:dovo_features/dovo_features.dart' show HomeMediaCard;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -53,7 +53,7 @@ Future<Uint8List> _check(WidgetTester tester, Finder finder, String golden) asyn
   return pixels;
 }
 
-Finder get _sheet => find.byWidgetPredicate((w) => w.runtimeType.toString() == '_DanaviewAddToPlaylistSheet');
+Finder get _sheet => find.byWidgetPredicate((w) => w.runtimeType.toString() == '_DovoAddToPlaylistSheet');
 
 /// The Playlists section in [host]: header and rows over the seeded library; then, over an empty
 /// one, the header and empty state on the Playlists tab (the Home hides the empty section).
@@ -99,7 +99,7 @@ Future<Uint8List> _captureSheet(WidgetTester tester, Directory tree, double widt
   return pixels;
 }
 
-/// The playlist screen of `Road Trip` with DANAVIEW_FILES_HOME = [filesHome].
+/// The playlist screen of `Road Trip` with DOVO_FILES_HOME = [filesHome].
 Future<Uint8List> _captureScreen(WidgetTester tester, Directory tree, double width, {required bool filesHome}) async {
   final env = await pumpPlaylistScreen(tester, filesHome: filesHome, tree: tree, surface: _surface(width));
   final pixels = await _check(tester, find.byType(Scaffold), 'playlist_screen_${width.toInt()}');

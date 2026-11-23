@@ -1,7 +1,7 @@
 // OWNER: QA-06
 //
 // Auto captions device benchmark (ai.md §14, §16.4 device matrix; BUILD_PLAN QA-06). For every tier
-// whose model is staged on the device it measures, through the real danaview_whisper runtime and
+// whose model is staged on the device it measures, through the real dovo_whisper runtime and
 // the SpeechTuning constants the app ships:
 //   * cold model load with the GPU requested (on a fresh install this includes the first Metal
 //     kernel-library compile, V-A4), then a warm reload, and a CPU-only load;
@@ -16,11 +16,11 @@
 //   <dir>/ggml-tiny-q5_1.bin, ggml-base-q5_1.bin, ggml-small-q5_1.bin, ggml-silero-v6.2.0.bin
 //   <dir>/bench-60s-en.wav (16 kHz mono s16; any licensed 60 s English talk clip)
 // where <dir> is --dart-define=DV_BENCH_DIR=..., or by default the app's speech model directory
-// (<Application Support>/danaview/speech/models on iOS, <files>/danaview/speech/models on Android).
+// (<Application Support>/dovo/speech/models on iOS, <files>/dovo/speech/models on Android).
 //   iOS:     xcrun devicectl device copy to --device <id> --domain-type appDataContainer
-//            --domain-identifier com.vecvel.danaview --source <file>
-//            --destination "Library/Application Support/danaview/speech/models/<file>"
-//   Android: adb push <file> /data/local/tmp/ && adb shell run-as com.vecvel.danaview cp ...
+//            --domain-identifier com.vecvel.dovo --source <file>
+//            --destination "Library/Application Support/dovo/speech/models/<file>"
+//   Android: adb push <file> /data/local/tmp/ && adb shell run-as com.vecvel.dovo cp ...
 // Run:  flutter test integration_test/editor_ai/ai_benchmark_test.dart -d <device> [--dart-define=DV_BENCH_TIERS=balanced]
 // On a simulator or emulator the test runs the CPU path (useful for plumbing only; not a device figure).
 
@@ -28,8 +28,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:danaview_transcription/danaview_transcription.dart';
-import 'package:danaview_whisper/danaview_whisper.dart';
+import 'package:dovo_transcription/dovo_transcription.dart';
+import 'package:dovo_whisper/dovo_whisper.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
@@ -41,7 +41,7 @@ String _benchDir() {
   if (_dirDefine.isNotEmpty) return _dirDefine;
   final container = Directory.systemTemp.parent.path;
   final support = Platform.isIOS ? '$container/Library/Application Support' : '$container/files';
-  return '$support/danaview/speech/models';
+  return '$support/dovo/speech/models';
 }
 
 Future<T> _timed<T>(Future<T> Function() f, void Function(int ms) record) async {

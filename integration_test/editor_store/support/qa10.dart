@@ -18,7 +18,7 @@
 //                                                          security-scoped bookmark (V-D3)
 //   <host>/scratch/clap_flash_av.mp4                       bookmark; deleted by the test so the
 //                                                          relink flow has a missing file
-//   <cache>/danaview/editor/work/picks/qa10-*/tone_1khz.wav  a Photos-style temporary copy: the
+//   <cache>/dovo/editor/work/picks/qa10-*/tone_1khz.wav  a Photos-style temporary copy: the
 //                                                          managed-copy route (media/ is created
 //                                                          and excluded from backup, V-D4)
 //
@@ -32,9 +32,9 @@ import 'dart:convert';
 import 'dart:ffi' as ffi;
 import 'dart:io';
 
-import 'package:danaview_editor_core/codec.dart' show ProjectHeader;
-import 'package:danaview_editor_core/model.dart';
-import 'package:danaview_editor_core/store.dart';
+import 'package:dovo_editor_core/codec.dart' show ProjectHeader;
+import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_editor_core/store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../editor/support/e2e.dart';

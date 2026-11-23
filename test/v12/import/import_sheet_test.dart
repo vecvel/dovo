@@ -1,24 +1,24 @@
 // OWNER: HOM-20
 //
 // BUILD_PLAN HOM-20 UI: the import sheet with its folder choice (default `Imported`) and progress
-// rows. Without a library store (DANAVIEW_FILES_HOME off) it offers nothing; From Files imports
-// copies and the rows end as Imported; "Already in Danaview: keep both or skip?" is answered on the
+// rows. Without a library store (DOVO_FILES_HOME off) it offers nothing; From Files imports
+// copies and the rows end as Imported; "Already in Dovo: keep both or skip?" is answered on the
 // row; a queued import is cancelled from its row; another folder is chosen in the folder sheet;
 // the layout matrix 280–1280 px × text scale 0.85–1.35 holds every row state with long names,
 // ≥ 44 px targets and semantics labels (ARCH §1.4).
 //
-// The root package reaches danaview_library through danaview_features.
+// The root package reaches dovo_library through dovo_features.
 // ignore_for_file: depend_on_referenced_packages
 
 import 'dart:async';
 import 'dart:io';
 
-import 'package:danaview_features/src/library/files/library_store_providers.dart';
-import 'package:danaview_features/src/library/import/import_pickers.dart';
-import 'package:danaview_features/src/library/import/import_providers.dart';
-import 'package:danaview_features/src/library/import/import_sheet.dart';
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_features/src/library/files/library_store_providers.dart';
+import 'package:dovo_features/src/library/import/import_pickers.dart';
+import 'package:dovo_features/src/library/import/import_providers.dart';
+import 'package:dovo_features/src/library/import/import_sheet.dart';
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -96,7 +96,7 @@ class _Lib {
 Widget _app(LibraryTestEnv env, Widget body, {_Lib? lib, ImportPicker? picker, double textScale = 1.0, List<Override> overrides = const []}) => libraryTestApp(
       env,
       Scaffold(
-        backgroundColor: DanaviewColors.background,
+        backgroundColor: DovoColors.background,
         body: SafeArea(child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: body)),
       ),
       textScale: textScale,
@@ -172,7 +172,7 @@ void main() {
     await lib.settle(tester);
     final item = lib.service.items.single;
     expect(item.state, ImportItemState.awaitingDuplicateDecision);
-    expect(find.text('Already in Danaview. Keep both or skip?'), findsOneWidget);
+    expect(find.text('Already in Dovo. Keep both or skip?'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp(r'^Keep both copies of IMG_0001 copy\.HEIC')), findsOneWidget);
     await tester.tap(find.byKey(ValueKey('import-keep-both-${item.id}')));
     await pumpFrames(tester, count: 2);
@@ -189,7 +189,7 @@ void main() {
     await pumpFrames(tester, count: 2);
     await lib.settle(tester);
     expect(lib.service.items.last.state, ImportItemState.skipped);
-    expect(find.text('Skipped: already in Danaview'), findsOneWidget);
+    expect(find.text('Skipped: already in Dovo'), findsOneWidget);
     expect(lib.store.reader.countEntries(const EntryQuery()), 2);
     await lib.close(tester);
     await env.dispose();
@@ -226,7 +226,7 @@ void main() {
     final picker = _FakePicker([lib.file('Offer.pdf', 500)]);
     await tester.pumpWidget(_app(
       env,
-      Builder(builder: (context) => DanaviewButton(key: const ValueKey('open'), label: 'Open', onPressed: () => showImportSheet(context))),
+      Builder(builder: (context) => DovoButton(key: const ValueKey('open'), label: 'Open', onPressed: () => showImportSheet(context))),
       lib: lib,
       picker: picker,
     ));

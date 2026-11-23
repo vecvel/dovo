@@ -38,7 +38,7 @@
 			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = E1040A1B2C3D4E5F60710041;
-			remoteInfo = DanaviewShare;
+			remoteInfo = DovoShare;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -87,9 +87,9 @@
 		E1040A1B2C3D4E5F60710002 /* FolderPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderPickerView.swift; sourceTree = "<group>"; };
 		E1040A1B2C3D4E5F60710003 /* InboxWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InboxWriter.swift; sourceTree = "<group>"; };
 		E1040A1B2C3D4E5F60710004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		E1040A1B2C3D4E5F60710005 /* DanaviewShare.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = DanaviewShare.entitlements; sourceTree = "<group>"; };
+		E1040A1B2C3D4E5F60710005 /* DovoShare.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = DovoShare.entitlements; sourceTree = "<group>"; };
 		E1040A1B2C3D4E5F60710006 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
-		E1040A1B2C3D4E5F60710007 /* DanaviewShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DanaviewShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		E1040A1B2C3D4E5F60710007 /* DovoShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DovoShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		E1040A1B2C3D4E5F60710008 /* RunnerBackgroundGpu.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = RunnerBackgroundGpu.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -168,7 +168,7 @@
 			children = (
 				9740EEB11CF90186004384FC /* Flutter */,
 				97C146F01CF9000F007C117D /* Runner */,
-				E1040A1B2C3D4E5F60710021 /* DanaviewShare */,
+				E1040A1B2C3D4E5F60710021 /* DovoShare */,
 				97C146EF1CF9000F007C117D /* Products */,
 				331C8082294A63A400263BE5 /* RunnerTests */,
 				6F0E167398C0A64F80E9F3AD /* Pods */,
@@ -181,7 +181,7 @@
 			children = (
 				97C146EE1CF9000F007C117D /* Runner.app */,
 				331C8081294A63A400263BE5 /* RunnerTests.xctest */,
-				E1040A1B2C3D4E5F60710007 /* DanaviewShare.appex */,
+				E1040A1B2C3D4E5F60710007 /* DovoShare.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -205,17 +205,17 @@
 			path = Runner;
 			sourceTree = "<group>";
 		};
-		E1040A1B2C3D4E5F60710021 /* DanaviewShare */ = {
+		E1040A1B2C3D4E5F60710021 /* DovoShare */ = {
 			isa = PBXGroup;
 			children = (
 				E1040A1B2C3D4E5F60710001 /* ShareViewController.swift */,
 				E1040A1B2C3D4E5F60710002 /* FolderPickerView.swift */,
 				E1040A1B2C3D4E5F60710003 /* InboxWriter.swift */,
 				E1040A1B2C3D4E5F60710004 /* Info.plist */,
-				E1040A1B2C3D4E5F60710005 /* DanaviewShare.entitlements */,
+				E1040A1B2C3D4E5F60710005 /* DovoShare.entitlements */,
 				E1040A1B2C3D4E5F60710006 /* PrivacyInfo.xcprivacy */,
 			);
-			path = DanaviewShare;
+			path = DovoShare;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -267,9 +267,9 @@
 			productReference = 97C146EE1CF9000F007C117D /* Runner.app */;
 			productType = "com.apple.product-type.application";
 		};
-		E1040A1B2C3D4E5F60710041 /* DanaviewShare */ = {
+		E1040A1B2C3D4E5F60710041 /* DovoShare */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = E1040A1B2C3D4E5F60710042 /* Build configuration list for PBXNativeTarget "DanaviewShare" */;
+			buildConfigurationList = E1040A1B2C3D4E5F60710042 /* Build configuration list for PBXNativeTarget "DovoShare" */;
 			buildPhases = (
 				E1040A1B2C3D4E5F60710031 /* Sources */,
 				E1040A1B2C3D4E5F60710033 /* Frameworks */,
@@ -279,9 +279,9 @@
 			);
 			dependencies = (
 			);
-			name = DanaviewShare;
-			productName = DanaviewShare;
-			productReference = E1040A1B2C3D4E5F60710007 /* DanaviewShare.appex */;
+			name = DovoShare;
+			productName = DovoShare;
+			productReference = E1040A1B2C3D4E5F60710007 /* DovoShare.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
@@ -325,7 +325,7 @@
 			targets = (
 				97C146ED1CF9000F007C117D /* Runner */,
 				331C8080294A63A400263BE5 /* RunnerTests */,
-				E1040A1B2C3D4E5F60710041 /* DanaviewShare */,
+				E1040A1B2C3D4E5F60710041 /* DovoShare */,
 			);
 		};
 /* End PBXProject section */
@@ -467,7 +467,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# INT-104: Files & Media Home declarations follow DANAVIEW_FILES_HOME (ARCH §8). Flag off: the built\n# app carries only the 1.1 declarations (no rank-Alternate document types, no Share Extension).\n# The DanaviewShare target always builds (target dependency), but only this phase embeds it, and only\n# with the flag on. An Embed App Extensions phase cannot be made conditional, and deleting the appex\n# after that phase copied it fails ValidateEmbeddedBinary, which Xcode runs after the app is signed.\n# This phase runs before Thin Binary and the app's CodeSign, so the signature seals PlugIns/ as left here.\nset -e\nfiles_home=0\nold_ifs=$IFS; IFS=','\nfor define in ${DART_DEFINES:-}; do\n  if [ \"$(printf '%s' \"$define\" | /usr/bin/base64 -D 2>/dev/null)\" = \"DANAVIEW_FILES_HOME=true\" ]; then files_home=1; fi\ndone\nIFS=$old_ifs\nbuilt_plist=\"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\nmkdir -p \"${TARGET_TEMP_DIR}\"\ntypes_xml=\"${TARGET_TEMP_DIR}/danaview-document-types.xml\"\n/usr/bin/plutil -extract CFBundleDocumentTypes xml1 -o \"$types_xml\" \"${SRCROOT}/${INFOPLIST_FILE}\"\n/usr/bin/plutil -replace CFBundleDocumentTypes -xml \"$(cat \"$types_xml\")\" \"$built_plist\"\nrm -f \"$types_xml\"\nplugins_dir=\"${TARGET_BUILD_DIR}/${PLUGINS_FOLDER_PATH}\"\nembedded=\"${plugins_dir}/DanaviewShare.appex\"\nrm -rf \"$embedded\"\nif [ \"$files_home\" = 1 ]; then\n  built_appex=\"${BUILT_PRODUCTS_DIR}/DanaviewShare.appex\"\n  if [ ! -d \"$built_appex\" ]; then\n    echo \"error: DanaviewShare.appex was not built; clean the build folder and build again.\" >&2\n    exit 1\n  fi\n  built_appex=$(cd -P \"$built_appex\" && pwd)\n  mkdir -p \"$plugins_dir\"\n  # ditto keeps the signature the DanaviewShare target applied, as the copy phase did.\n  /usr/bin/ditto \"$built_appex\" \"$embedded\"\n  # The checks ValidateEmbeddedBinary made for the copy phase.\n  app_id=$(/usr/libexec/PlistBuddy -c \"Print :CFBundleIdentifier\" \"$built_plist\")\n  ext_id=$(/usr/libexec/PlistBuddy -c \"Print :CFBundleIdentifier\" \"$embedded/Info.plist\")\n  case \"$ext_id\" in\n    \"$app_id\".*) ;;\n    *) echo \"error: DanaviewShare.appex bundle identifier $ext_id is not prefixed by $app_id.\" >&2; exit 1 ;;\n  esac\n  for key in CFBundleShortVersionString CFBundleVersion; do\n    app_value=$(/usr/libexec/PlistBuddy -c \"Print :$key\" \"$built_plist\")\n    ext_value=$(/usr/libexec/PlistBuddy -c \"Print :$key\" \"$embedded/Info.plist\")\n    if [ \"$app_value\" != \"$ext_value\" ]; then\n      echo \"warning: DanaviewShare.appex $key $ext_value does not match the app's $app_value.\" >&2\n    fi\n  done\n  exit 0\nfi\ncount=$(/usr/libexec/PlistBuddy -c \"Print :CFBundleDocumentTypes\" \"$built_plist\" | grep -c \"LSHandlerRank\" || true)\ni=$((count - 1))\nwhile [ \"$i\" -ge 0 ]; do\n  rank=$(/usr/libexec/PlistBuddy -c \"Print :CFBundleDocumentTypes:$i:LSHandlerRank\" \"$built_plist\" 2>/dev/null || true)\n  if [ \"$rank\" = \"Alternate\" ]; then /usr/libexec/PlistBuddy -c \"Delete :CFBundleDocumentTypes:$i\" \"$built_plist\"; fi\n  i=$((i - 1))\ndone\nrmdir \"$plugins_dir\" 2>/dev/null || true\n";
+			shellScript = "# INT-104: Files & Media Home declarations follow DOVO_FILES_HOME (ARCH §8). Flag off: the built\n# app carries only the 1.1 declarations (no rank-Alternate document types, no Share Extension).\n# The DovoShare target always builds (target dependency), but only this phase embeds it, and only\n# with the flag on. An Embed App Extensions phase cannot be made conditional, and deleting the appex\n# after that phase copied it fails ValidateEmbeddedBinary, which Xcode runs after the app is signed.\n# This phase runs before Thin Binary and the app's CodeSign, so the signature seals PlugIns/ as left here.\nset -e\nfiles_home=0\nold_ifs=$IFS; IFS=','\nfor define in ${DART_DEFINES:-}; do\n  if [ \"$(printf '%s' \"$define\" | /usr/bin/base64 -D 2>/dev/null)\" = \"DOVO_FILES_HOME=true\" ]; then files_home=1; fi\ndone\nIFS=$old_ifs\nbuilt_plist=\"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\nmkdir -p \"${TARGET_TEMP_DIR}\"\ntypes_xml=\"${TARGET_TEMP_DIR}/dovo-document-types.xml\"\n/usr/bin/plutil -extract CFBundleDocumentTypes xml1 -o \"$types_xml\" \"${SRCROOT}/${INFOPLIST_FILE}\"\n/usr/bin/plutil -replace CFBundleDocumentTypes -xml \"$(cat \"$types_xml\")\" \"$built_plist\"\nrm -f \"$types_xml\"\nplugins_dir=\"${TARGET_BUILD_DIR}/${PLUGINS_FOLDER_PATH}\"\nembedded=\"${plugins_dir}/DovoShare.appex\"\nrm -rf \"$embedded\"\nif [ \"$files_home\" = 1 ]; then\n  built_appex=\"${BUILT_PRODUCTS_DIR}/DovoShare.appex\"\n  if [ ! -d \"$built_appex\" ]; then\n    echo \"error: DovoShare.appex was not built; clean the build folder and build again.\" >&2\n    exit 1\n  fi\n  built_appex=$(cd -P \"$built_appex\" && pwd)\n  mkdir -p \"$plugins_dir\"\n  # ditto keeps the signature the DovoShare target applied, as the copy phase did.\n  /usr/bin/ditto \"$built_appex\" \"$embedded\"\n  # The checks ValidateEmbeddedBinary made for the copy phase.\n  app_id=$(/usr/libexec/PlistBuddy -c \"Print :CFBundleIdentifier\" \"$built_plist\")\n  ext_id=$(/usr/libexec/PlistBuddy -c \"Print :CFBundleIdentifier\" \"$embedded/Info.plist\")\n  case \"$ext_id\" in\n    \"$app_id\".*) ;;\n    *) echo \"error: DovoShare.appex bundle identifier $ext_id is not prefixed by $app_id.\" >&2; exit 1 ;;\n  esac\n  for key in CFBundleShortVersionString CFBundleVersion; do\n    app_value=$(/usr/libexec/PlistBuddy -c \"Print :$key\" \"$built_plist\")\n    ext_value=$(/usr/libexec/PlistBuddy -c \"Print :$key\" \"$embedded/Info.plist\")\n    if [ \"$app_value\" != \"$ext_value\" ]; then\n      echo \"warning: DovoShare.appex $key $ext_value does not match the app's $app_value.\" >&2\n    fi\n  done\n  exit 0\nfi\ncount=$(/usr/libexec/PlistBuddy -c \"Print :CFBundleDocumentTypes\" \"$built_plist\" | grep -c \"LSHandlerRank\" || true)\ni=$((count - 1))\nwhile [ \"$i\" -ge 0 ]; do\n  rank=$(/usr/libexec/PlistBuddy -c \"Print :CFBundleDocumentTypes:$i:LSHandlerRank\" \"$built_plist\" 2>/dev/null || true)\n  if [ \"$rank\" = \"Alternate\" ]; then /usr/libexec/PlistBuddy -c \"Delete :CFBundleDocumentTypes:$i\" \"$built_plist\"; fi\n  i=$((i - 1))\ndone\nrmdir \"$plugins_dir\" 2>/dev/null || true\n";
 			showEnvVarsInLog = 0;
 		};
 /* End PBXShellScriptBuildPhase section */
@@ -511,7 +511,7 @@
 		};
 		E1040A1B2C3D4E5F60710047 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = E1040A1B2C3D4E5F60710041 /* DanaviewShare */;
+			target = E1040A1B2C3D4E5F60710041 /* DovoShare */;
 			targetProxy = E1040A1B2C3D4E5F60710046 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
@@ -597,15 +597,15 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
 				CLANG_ENABLE_MODULES = YES;
-				CODE_SIGN_ENTITLEMENTS = "$(DANAVIEW_BG_GPU_ENTITLEMENTS_$(DANAVIEW_BG_GPU_ENTITLEMENT))";
+				CODE_SIGN_ENTITLEMENTS = "$(DOVO_BG_GPU_ENTITLEMENTS_$(DOVO_BG_GPU_ENTITLEMENT))";
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
-				DANAVIEW_BG_GPU_ENTITLEMENT = NO;
-				DANAVIEW_BG_GPU_ENTITLEMENTS_NO = Runner/Runner.entitlements;
-				DANAVIEW_BG_GPU_ENTITLEMENTS_YES = Runner/RunnerBackgroundGpu.entitlements;
+				DOVO_BG_GPU_ENTITLEMENT = NO;
+				DOVO_BG_GPU_ENTITLEMENTS_NO = Runner/Runner.entitlements;
+				DOVO_BG_GPU_ENTITLEMENTS_YES = Runner/RunnerBackgroundGpu.entitlements;
 				DEVELOPMENT_TEAM = 63LNPXAB49;
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Danaview;
+				INFOPLIST_KEY_CFBundleDisplayName = Dovo;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -613,7 +613,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.vecvel.danaview;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vecvel.dovo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
@@ -631,7 +631,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.vecvel.danaview.RunnerTests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vecvel.dovo.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -650,7 +650,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.vecvel.danaview.RunnerTests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vecvel.dovo.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Runner.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Runner";
@@ -667,7 +667,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.vecvel.danaview.RunnerTests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vecvel.dovo.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Runner.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Runner";
@@ -796,15 +796,15 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
 				CLANG_ENABLE_MODULES = YES;
-				CODE_SIGN_ENTITLEMENTS = "$(DANAVIEW_BG_GPU_ENTITLEMENTS_$(DANAVIEW_BG_GPU_ENTITLEMENT))";
+				CODE_SIGN_ENTITLEMENTS = "$(DOVO_BG_GPU_ENTITLEMENTS_$(DOVO_BG_GPU_ENTITLEMENT))";
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
-				DANAVIEW_BG_GPU_ENTITLEMENT = NO;
-				DANAVIEW_BG_GPU_ENTITLEMENTS_NO = Runner/Runner.entitlements;
-				DANAVIEW_BG_GPU_ENTITLEMENTS_YES = Runner/RunnerBackgroundGpu.entitlements;
+				DOVO_BG_GPU_ENTITLEMENT = NO;
+				DOVO_BG_GPU_ENTITLEMENTS_NO = Runner/Runner.entitlements;
+				DOVO_BG_GPU_ENTITLEMENTS_YES = Runner/RunnerBackgroundGpu.entitlements;
 				DEVELOPMENT_TEAM = 63LNPXAB49;
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Danaview;
+				INFOPLIST_KEY_CFBundleDisplayName = Dovo;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -812,7 +812,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.vecvel.danaview;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vecvel.dovo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -828,15 +828,15 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
 				CLANG_ENABLE_MODULES = YES;
-				CODE_SIGN_ENTITLEMENTS = "$(DANAVIEW_BG_GPU_ENTITLEMENTS_$(DANAVIEW_BG_GPU_ENTITLEMENT))";
+				CODE_SIGN_ENTITLEMENTS = "$(DOVO_BG_GPU_ENTITLEMENTS_$(DOVO_BG_GPU_ENTITLEMENT))";
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
-				DANAVIEW_BG_GPU_ENTITLEMENT = NO;
-				DANAVIEW_BG_GPU_ENTITLEMENTS_NO = Runner/Runner.entitlements;
-				DANAVIEW_BG_GPU_ENTITLEMENTS_YES = Runner/RunnerBackgroundGpu.entitlements;
+				DOVO_BG_GPU_ENTITLEMENT = NO;
+				DOVO_BG_GPU_ENTITLEMENTS_NO = Runner/Runner.entitlements;
+				DOVO_BG_GPU_ENTITLEMENTS_YES = Runner/RunnerBackgroundGpu.entitlements;
 				DEVELOPMENT_TEAM = 63LNPXAB49;
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Danaview;
+				INFOPLIST_KEY_CFBundleDisplayName = Dovo;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -844,7 +844,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.vecvel.danaview;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vecvel.dovo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
@@ -858,12 +858,12 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CLANG_ENABLE_MODULES = YES;
-				CODE_SIGN_ENTITLEMENTS = DanaviewShare/DanaviewShare.entitlements;
+				CODE_SIGN_ENTITLEMENTS = DovoShare/DovoShare.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = 63LNPXAB49;
 				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = DanaviewShare/Info.plist;
+				INFOPLIST_FILE = DovoShare/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -871,7 +871,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
-				PRODUCT_BUNDLE_IDENTIFIER = com.vecvel.danaview.share;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vecvel.dovo.share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
@@ -888,12 +888,12 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CLANG_ENABLE_MODULES = YES;
-				CODE_SIGN_ENTITLEMENTS = DanaviewShare/DanaviewShare.entitlements;
+				CODE_SIGN_ENTITLEMENTS = DovoShare/DovoShare.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = 63LNPXAB49;
 				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = DanaviewShare/Info.plist;
+				INFOPLIST_FILE = DovoShare/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -901,7 +901,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
-				PRODUCT_BUNDLE_IDENTIFIER = com.vecvel.danaview.share;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vecvel.dovo.share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
@@ -918,12 +918,12 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CLANG_ENABLE_MODULES = YES;
-				CODE_SIGN_ENTITLEMENTS = DanaviewShare/DanaviewShare.entitlements;
+				CODE_SIGN_ENTITLEMENTS = DovoShare/DovoShare.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = 63LNPXAB49;
 				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = DanaviewShare/Info.plist;
+				INFOPLIST_FILE = DovoShare/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -931,7 +931,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
-				PRODUCT_BUNDLE_IDENTIFIER = com.vecvel.danaview.share;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vecvel.dovo.share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
@@ -975,7 +975,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		E1040A1B2C3D4E5F60710042 /* Build configuration list for PBXNativeTarget "DanaviewShare" */ = {
+		E1040A1B2C3D4E5F60710042 /* Build configuration list for PBXNativeTarget "DovoShare" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				E1040A1B2C3D4E5F60710043 /* Debug */,

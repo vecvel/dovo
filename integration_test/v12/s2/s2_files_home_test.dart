@@ -1,12 +1,12 @@
 // OWNER: S2-Q
 //
 // Slice S2 E2E (BUILD_PLAN v1.2 §1A, S2-Q; the S2 share of the N1 exit criterion and of QA-101
-// scenario 1): with DANAVIEW_FILES_HOME=true, on the real app router and the real S2 wiring
+// scenario 1): with DOVO_FILES_HOME=true, on the real app router and the real S2 wiring
 // (`filesHomeOverrides`: HOM-17 library under Application Support, HOM-04 thumbnails, HOM-20 import
 // service, HOM-22 file actions) on the iOS Simulator:
 //
 //   1. the Home shows the S2 tabs (no Documents tab until S3);
-//   2. nested Danaview folders are created in the Folders tab (Trips › Japan);
+//   2. nested Dovo folders are created in the Folders tab (Trips › Japan);
 //   3. a photo (JPEG with EXIF) is imported "From Photos" into Japan and a video "From Files" into
 //      Imported, then moved to Trips with the All tab's Move to…; the originals are unchanged and
 //      the staged copies are gone;
@@ -21,8 +21,8 @@
 // Fresh or used install (S2 tail): the library of an earlier run may still hold Trips › Japan and
 // the same media. The test then works on what it creates itself (the new top-level folder, which
 // the writer names "Trips (2)", and the entries not there before), and answers the import's
-// "Already in Danaview. Keep both or skip?" with Keep both whenever it shows, so
-// DANAVIEW_E2E_FRESH=1 is optional.
+// "Already in Dovo. Keep both or skip?" with Keep both whenever it shows, so
+// DOVO_E2E_FRESH=1 is optional.
 //
 // Local test media only: integration_test/v12/s2/tool/make_s2_media.sh writes them on the host and
 // the simulator reads them in place (`--dart-define=DV_S2_MEDIA=<dir>`). System UI that a Flutter
@@ -32,28 +32,28 @@
 // Save to Files (and, with `DV_S2_REAL_PHOTOS=true` after `simctl privacy grant photos-add`, Save to
 // Photos goes through the real NativeFileOut). Taps are 0.1 s (E2eApp.tap); waits poll with deadlines.
 //
-// Run: DV_E2E_EXTRA_DEFINES="DANAVIEW_FILES_HOME=true DV_S2_MEDIA=$PWD/build/e2e/s2_media" \
+// Run: DV_E2E_EXTRA_DEFINES="DOVO_FILES_HOME=true DV_S2_MEDIA=$PWD/build/e2e/s2_media" \
 //        scripts/ci/editor/e2e_ios.sh --target integration_test/v12/s2/s2_files_home_test.dart iphone
 
 // ignore_for_file: avoid_print, implementation_imports, depend_on_referenced_packages
 
 import 'dart:io';
 
-import 'package:danaview/app.dart';
-import 'package:danaview/main.dart' show editorAppOverrides;
-import 'package:danaview/wiring/files_home_wiring.dart';
-import 'package:danaview_data/danaview_data.dart';
-import 'package:danaview_editor/danaview_editor.dart';
-import 'package:danaview_editor_engine/danaview_editor_engine.dart';
-import 'package:danaview_engine/danaview_engine.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/flags.dart';
-import 'package:danaview_features/src/library/file_actions/file_actions.dart';
-import 'package:danaview_features/src/library/import/import_pickers.dart';
-import 'package:danaview_features/src/library/import/import_providers.dart';
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_platform/danaview_platform.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo/app.dart';
+import 'package:dovo/main.dart' show editorAppOverrides;
+import 'package:dovo/wiring/files_home_wiring.dart';
+import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_editor/dovo_editor.dart';
+import 'package:dovo_editor_engine/dovo_editor_engine.dart';
+import 'package:dovo_engine/dovo_engine.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_features/src/library/file_actions/file_actions.dart';
+import 'package:dovo_features/src/library/import/import_pickers.dart';
+import 'package:dovo_features/src/library/import/import_providers.dart';
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_platform/dovo_platform.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -192,9 +192,9 @@ final class _World {
         importStagingDirectoryProvider.overrideWithValue(dirs.importStaging),
         fileOutPortProvider.overrideWithValue(out),
       ],
-      child: const DanaviewApp(),
+      child: const DovoApp(),
     ));
-    await E2eApp.pumpUntil(tester, () => find.byType(DanaviewHomeScreen).evaluate().isNotEmpty, what: 'Home');
+    await E2eApp.pumpUntil(tester, () => find.byType(DovoHomeScreen).evaluate().isNotEmpty, what: 'Home');
   }
 
   /// Closes the app and the library (the store's half of an app restart).
@@ -207,13 +207,13 @@ final class _World {
 }
 
 Future<_World> _boot() async {
-  if (!FeatureFlags.filesHomeEnabled) throw StateError('Build with --dart-define=DANAVIEW_FILES_HOME=true');
+  if (!FeatureFlags.filesHomeEnabled) throw StateError('Build with --dart-define=DOVO_FILES_HOME=true');
   if (_mediaDir.isEmpty) throw StateError('Pass --dart-define=DV_S2_MEDIA=<dir> (integration_test/v12/s2/tool/make_s2_media.sh)');
   IncomingMediaBridge.setLaunchArgs(const []);
   await PlatformBridge.initializeWindow();
   if (PlatformBridge.isMobile) await PlayerOrientation.applyAppDefault();
   final prefs = await SharedPreferences.getInstance();
-  final player = MpvPlaybackEngine(subtitleFontAssets: DanaviewFonts.files);
+  final player = MpvPlaybackEngine(subtitleFontAssets: DovoFonts.files);
   await player.initialize();
   var editor = EditorBootstrap.unavailable();
   if (EditorAvailability.platform is EditorSupported) {
@@ -229,7 +229,7 @@ Future<_World> _boot() async {
 
 Finder _key(String k) => find.byKey(ValueKey<String>(k));
 
-Finder _folderRow(FolderId id) => _key('danaview-folder-${id.value}');
+Finder _folderRow(FolderId id) => _key('dovo-folder-${id.value}');
 
 Finder _entryRow(EntryId id) => _key('library-entry-${id.value}');
 
@@ -337,7 +337,7 @@ final Finder _keepBoth = find.byWidgetPredicate(
     (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('import-keep-both-'));
 
 /// Waits for the import of [name] to land as a new entry; when the import asks "Already in
-/// Danaview. Keep both or skip?" (a used install), answers Keep both.
+/// Dovo. Keep both or skip?" (a used install), answers Keep both.
 Future<FileEntry> _awaitImport(WidgetTester tester, LibraryStore store, String name, Set<EntryId> before, {required String what}) async {
   for (var answered = 0;; answered++) {
     await E2eApp.pumpUntil(tester, () => _newEntryNamed(store, name, before) != null || _keepBoth.hitTestable().evaluate().isNotEmpty,
@@ -381,7 +381,7 @@ void main() {
     _report('library at ${store.paths.root.split('/').reversed.take(2).toList().reversed.join('/')}; tabs ok');
     await E2eApp.screenshot(tester, 's2-01-home');
 
-    // ---- 2. Nested Danaview folders ----
+    // ---- 2. Nested Dovo folders ----
     await _openFolders(tester);
     final tripsFolder = await _createFolder(tester, store, 'folders-new-root', 'Trips');
     final trips = tripsFolder.id;
@@ -408,7 +408,7 @@ void main() {
     world.picker.files.add(videoSrc.path);
     await E2eApp.tapKey(tester, 'import-from-files');
     var video = await _awaitImport(tester, store, _videoName, entriesBefore, what: 'the video import');
-    final c = ProviderScope.containerOf(tester.element(find.byType(DanaviewApp)), listen: false);
+    final c = ProviderScope.containerOf(tester.element(find.byType(DovoApp)), listen: false);
     await E2eApp.pumpUntil(tester, () => c.read(importServiceProvider)!.items.every((i) => i.state.isFinal), what: 'imports to finish');
     await E2eApp.screenshot(tester, 's2-03-import-sheet');
     await _dismissSheet(tester);
@@ -470,7 +470,7 @@ void main() {
 
     await _showAll(tester);
     await E2eApp.tap(tester, _entryRow(video.id), what: 'video row');
-    await E2eApp.pumpUntil(tester, () => find.byType(DanaviewPlayerScreen).evaluate().isNotEmpty, what: 'the player');
+    await E2eApp.pumpUntil(tester, () => find.byType(DovoPlayerScreen).evaluate().isNotEmpty, what: 'the player');
     await E2eApp.pumpUntil(tester, () => c.read(playerControllerProvider).duration > Duration.zero, what: 'the player to open the video');
     await E2eApp.pumpUntil(tester, () => c.read(playerControllerProvider).position > const Duration(milliseconds: 300),
         what: 'playback to advance', timeout: const Duration(seconds: 20));
@@ -479,7 +479,7 @@ void main() {
     await c.read(playerControllerProvider.notifier).pause();
     final router = tester.state<NavigatorState>(find.byType(Navigator).first);
     router.maybePop();
-    await E2eApp.pumpUntil(tester, () => find.byType(DanaviewPlayerScreen).evaluate().isEmpty, what: 'back to Home');
+    await E2eApp.pumpUntil(tester, () => find.byType(DovoPlayerScreen).evaluate().isEmpty, what: 'back to Home');
     expect(store.reader.recents().map((e) => e.id), containsAll([photo.id, video.id]), reason: 'Recents record both opens');
 
     // ---- 5. Save out and Save to Photos from the selection bar ----

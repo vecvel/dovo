@@ -5,7 +5,7 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && (pwd -W 2>/dev/null || pwd))"
 SERIAL="$1"; LABEL="$2"; APK="${3:-$HERE/build/probe_b/full-r8.apk}"
-PKG=dev.danaview.spike.hom27b
+PKG=dev.dovo.spike.hom27b
 ADB=(adb -s "$SERIAL")
 RES="$HERE/build/results"
 mkdir -p "$RES"

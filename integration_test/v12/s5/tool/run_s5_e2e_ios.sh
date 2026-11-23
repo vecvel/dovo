@@ -2,13 +2,13 @@
 # OWNER: S5-Q
 #
 # Runs the S5 E2E (integration_test/v12/s5/s5_rich_subtitles_test.dart) on the owner's booted iPhone
-# simulator without losing the Danaview app or its data there (owner 2026-11-22: one simulator,
+# simulator without losing the Dovo app or its data there (owner 2026-11-22: one simulator,
 # the iPhone 17 Pro, which the owner reviews on). Same procedure as S4-Q's run_s4_e2e_ios.sh:
 #   1. copies the installed Runner.app, its data container and its App Group container aside;
-#   2. runs `flutter test --no-uninstall` with the S5 build's defines (DANAVIEW_EDITOR,
-#      DANAVIEW_AUTO_CAPTIONS, DANAVIEW_FILES_HOME on; DANAVIEW_AI_STUDIO off) and the local inputs:
-#      the ENG-05 media, the Whisper tiny model + VAD from ~/danaview-models (no download), the
-#      SRT/VTT v2 fixtures and the OFL font fixture of danaview_editor_core;
+#   2. runs `flutter test --no-uninstall` with the S5 build's defines (DOVO_EDITOR,
+#      DOVO_AUTO_CAPTIONS, DOVO_FILES_HOME on; DOVO_AI_STUDIO off) and the local inputs:
+#      the ENG-05 media, the Whisper tiny model + VAD from ~/dovo-models (no download), the
+#      SRT/VTT v2 fixtures and the OFL font fixture of dovo_editor_core;
 #   3. terminates the app, reinstalls the copied Runner.app and puts the data and App Group
 #      contents back exactly (rsync --delete), the preferences through cfprefsd;
 #   4. checks that the binary and the data match the copies.
@@ -23,12 +23,12 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 UDID="03808BF6-4E05-4FAD-8A27-94DE9CBA99E2"
 for a in "$@"; do UDID="$a"; done
-APP_ID="com.vecvel.danaview"
-GROUP_ID="group.com.vecvel.danaview"
-MEDIA="$ROOT/packages/danaview_editor_engine/test_fixtures/media"
-MODELS="${DV_E2E_MODELS:-$HOME/danaview-models}"
-SUBS="$ROOT/packages/danaview_editor_core/test/fixtures/subtitles_v2"
-FONT="$ROOT/packages/danaview_editor_core/test/fixtures/fonts/BebasNeue-Regular.ttf"
+APP_ID="com.vecvel.dovo"
+GROUP_ID="group.com.vecvel.dovo"
+MEDIA="$ROOT/packages/dovo_editor_engine/test_fixtures/media"
+MODELS="${DV_E2E_MODELS:-$HOME/dovo-models}"
+SUBS="$ROOT/packages/dovo_editor_core/test/fixtures/subtitles_v2"
+FONT="$ROOT/packages/dovo_editor_core/test/fixtures/fonts/BebasNeue-Regular.ttf"
 OUT="$ROOT/build/e2e/s5_out/$UDID"
 BACKUP="$(mktemp -d "${TMPDIR:-/tmp}/s5_e2e_backup.XXXXXX")"
 
@@ -80,8 +80,8 @@ trap restore EXIT
 
 rm -rf "$OUT"
 mkdir -p "$OUT"
-DEFINES=(--dart-define=DANAVIEW_EDITOR=true --dart-define=DANAVIEW_AUTO_CAPTIONS=true
-  --dart-define=DANAVIEW_FILES_HOME=true --dart-define=DV_E2E_FIXTURES="$MEDIA" --dart-define=DV_E2E_MODELS="$MODELS"
+DEFINES=(--dart-define=DOVO_EDITOR=true --dart-define=DOVO_AUTO_CAPTIONS=true
+  --dart-define=DOVO_FILES_HOME=true --dart-define=DV_E2E_FIXTURES="$MEDIA" --dart-define=DV_E2E_MODELS="$MODELS"
   --dart-define=DV_S5_SUBS="$SUBS" --dart-define=DV_S5_FONT="$FONT" --dart-define=DV_S5_OUT="$OUT")
 say "flutter test (S5 build set) on $UDID; log $OUT.log"
 set +e

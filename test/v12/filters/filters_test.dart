@@ -13,21 +13,21 @@
 // * the matrix 280–1280 px × text scale 0.85–1.35 with no overflow, ≥ 44 px targets, semantics
 //   labels (ARCH §1.4).
 
-// The root package reaches danaview_library through danaview_features.
+// The root package reaches dovo_library through dovo_features.
 // ignore_for_file: depend_on_referenced_packages
 
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/library/badges/media_badges.dart';
-import 'package:danaview_features/src/library/filters/entry_widgets.dart';
-import 'package:danaview_features/src/library/filters/filter_providers.dart';
-import 'package:danaview_features/src/library/filters/home_tab_options.dart';
-import 'package:danaview_features/src/library/filters/library_filters.dart';
-import 'package:danaview_features/src/library/files/library_store_providers.dart';
-import 'package:danaview_features/src/library/home/home_tab_strip.dart' show HomeTabStrip;
-import 'package:danaview_features/src/library/tabs/all_tab.dart';
-import 'package:danaview_features/src/library/tabs/documents_tab.dart';
-import 'package:danaview_features/src/library/tabs/videos_tab.dart';
-import 'package:danaview_library/danaview_library.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/library/badges/media_badges.dart';
+import 'package:dovo_features/src/library/filters/entry_widgets.dart';
+import 'package:dovo_features/src/library/filters/filter_providers.dart';
+import 'package:dovo_features/src/library/filters/home_tab_options.dart';
+import 'package:dovo_features/src/library/filters/library_filters.dart';
+import 'package:dovo_features/src/library/files/library_store_providers.dart';
+import 'package:dovo_features/src/library/home/home_tab_strip.dart' show HomeTabStrip;
+import 'package:dovo_features/src/library/tabs/all_tab.dart';
+import 'package:dovo_features/src/library/tabs/documents_tab.dart';
+import 'package:dovo_features/src/library/tabs/videos_tab.dart';
+import 'package:dovo_library/dovo_library.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -97,7 +97,7 @@ void main() {
       Future<void> pumpHome(HomeTabSlots slots) async {
         await tester.pumpWidget(libraryTestApp(
           env,
-          DanaviewHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}, tabSlots: slots),
+          DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}, tabSlots: slots),
         ));
         await pumpFrames(tester);
       }
@@ -246,7 +246,7 @@ void main() {
   });
 
   group('linked-folder documents', () {
-    testWidgets('open only: no rename, move or delete; Danaview documents have them', (tester) async {
+    testWidgets('open only: no rename, move or delete; Dovo documents have them', (tester) async {
       useSurface(tester, const TestSurface(Size(1280, 1600), 1.0));
       final env = await LibraryTestEnv.create();
       final lib = await FixtureLibrary.open(tester);

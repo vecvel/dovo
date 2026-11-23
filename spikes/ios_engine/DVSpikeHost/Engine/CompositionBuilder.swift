@@ -48,7 +48,7 @@ final class CompositorState {
   private var _look = SpikeLook.identity
   private var _blurSigma: Float = 0
   private weak var _compositor: SpikeCompositor?
-  /// When true the compositor stamps `danaview.frame` (always on; switchable for the negative test).
+  /// When true the compositor stamps `dovo.frame` (always on; switchable for the negative test).
   var stampFrames = true
 
   init(plan: SpikePlan, trackIDBySeq: [Int: CMPersistentTrackID]) {

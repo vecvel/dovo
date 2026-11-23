@@ -5,7 +5,7 @@
 # Outputs in build/probe_b/: full-r8.apk (run + size), full-d8.apk (unshrunk size), empty-r8.apk (baseline).
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && (pwd -W 2>/dev/null || pwd))"
-: "${ANDROID_HOME:?source ~/danaview_env.sh first}"
+: "${ANDROID_HOME:?source ~/dovo_env.sh first}"
 BT="$(cygpath -m "$ANDROID_HOME")/build-tools/${HOM27_BUILD_TOOLS:-36.0.0}"
 AJ="$(cygpath -m "$ANDROID_HOME")/platforms/${HOM27_PLATFORM:-android-35}/android.jar"
 M2="$HERE/build/m2"

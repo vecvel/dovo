@@ -1,0 +1,5 @@
+abstract final class EditorFlagsV12 {
+  static const bool photoEditor = bool.fromEnvironment('DOVO_PHOTO_EDITOR');
+  static const bool beauty = bool.fromEnvironment('DOVO_BEAUTY');
+  static const bool filesHome = bool.fromEnvironment('DOVO_FILES_HOME');
+}

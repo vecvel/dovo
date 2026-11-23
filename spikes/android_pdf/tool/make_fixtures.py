@@ -29,11 +29,11 @@ import sys
 import zlib
 
 FIXED_DATE = "D:20261016000000Z"  # V2-123 owner decision date
-PRODUCER = "Danaview HOM-27 fixture generator 1"
+PRODUCER = "Dovo HOM-27 fixture generator 1"
 A4 = (595, 842)
 
 WORDS = (
-    "danaview library document page merge split rotate reorder delete "
+    "dovo library document page merge split rotate reorder delete "
     "annotate stamp compress android platform jetpack renderer selectable "
     "text fixture timing route report licence bundle archive folder share "
     "preview thumbnail search index quick brown fox jumps over lazy dog "
@@ -107,7 +107,7 @@ class PdfWriter:
 
 def add_info(w, title):
     return w.add(
-        "<< /Title %s /Author (Danaview) /Producer %s /Creator %s "
+        "<< /Title %s /Author (Dovo) /Producer %s /Creator %s "
         "/CreationDate (%s) /ModDate (%s) >>"
         % (pdf_str(title), pdf_str(PRODUCER), pdf_str(PRODUCER), FIXED_DATE, FIXED_DATE)
     )
@@ -215,7 +215,7 @@ def quad(x1, y1, x2, y2):
 
 def annotate_page(w, index, page, font):
     """Annotations on the two pages of annotated_2p.pdf, all with fixed /M dates."""
-    common = "/P %d 0 R /M (%s) /T (Danaview fixture) /F 4" % (page, FIXED_DATE)
+    common = "/P %d 0 R /M (%s) /T (Dovo fixture) /F 4" % (page, FIXED_DATE)
     top = A4[1]
     refs = []
     if index == 0:
@@ -274,25 +274,25 @@ def build_all():
             "text": bool(tokens), "page_tokens": tokens, "notes": notes,
         }
 
-    data, tokens = build_text_pdf("Danaview HOM-27 text fixture", "HOM27T",
+    data, tokens = build_text_pdf("Dovo HOM-27 text fixture", "HOM27T",
                                   [(A4[0], A4[1], 0)] * 200, seed=27)
     record("text_200p.pdf", data, 200, tokens,
            "200 A4 pages, Helvetica text in Flate streams; token per page for "
            "text-preservation checks; 200-page timings")
 
-    data, tokens = build_text_pdf("Danaview HOM-27 merge partner", "HOM27M",
+    data, tokens = build_text_pdf("Dovo HOM-27 merge partner", "HOM27M",
                                   [(A4[0], A4[1], 0), (A4[1], A4[0], 0), (A4[0], A4[1], 90)],
                                   seed=2701)
     record("merge_partner_3p.pdf", data, 3, tokens,
            "page 1 portrait, page 2 landscape MediaBox, page 3 /Rotate 90; merge, "
            "reorder and rotate input")
 
-    data = build_image_pdf("Danaview HOM-27 scanned fixture", 2, seed=2702)
+    data = build_image_pdf("Dovo HOM-27 scanned fixture", 2, seed=2702)
     record("image_only_2p.pdf", data, 2, [],
            "2 pages, each one 620x877 8-bit DeviceGray image (Flate), no text layer; "
            "compress input and image-only merge partner")
 
-    data, tokens = build_text_pdf("Danaview HOM-27 annotated fixture", "HOM27A",
+    data, tokens = build_text_pdf("Dovo HOM-27 annotated fixture", "HOM27A",
                                   [(A4[0], A4[1], 0)] * 2, seed=2703, annotate=annotate_page)
     record("annotated_2p.pdf", data, 2, tokens,
            "page 1: Highlight, Underline, StrikeOut, Text note; page 2: Ink, FreeText, "

@@ -3,11 +3,11 @@
 // Shared fixtures of the Home shell tests (BUILD_PLAN HOM-05): a deterministic library (fixed
 // paths, so goldens never see a temp directory), the 1.2.0 overflow matrix (280–1280 px × text
 // scale 0.85–1.35, ARCH v1.2 §1.4) and a pump helper that installs the Home with the
-// DANAVIEW_FILES_HOME test override.
+// DOVO_FILES_HOME test override.
 
-import 'package:danaview_domain/danaview_domain.dart';
-import 'package:danaview_features/src/flags.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -45,7 +45,7 @@ final List<TestSurface> homeShellSurfaces = [
   ],
 ];
 
-/// Sets the DANAVIEW_FILES_HOME override for this test and clears it afterwards.
+/// Sets the DOVO_FILES_HOME override for this test and clears it afterwards.
 void useFilesHome(bool on) {
   FeatureFlags.debugFilesHomeOverride = on;
   addTearDown(FeatureFlags.debugReset);
@@ -53,7 +53,7 @@ void useFilesHome(bool on) {
 
 /// Unmounts the tree and disposes [env].
 Future<void> finishHome(WidgetTester tester, LibraryTestEnv env) async {
-  DanaviewToast.dismiss();
+  DovoToast.dismiss();
   await tester.pumpWidget(const SizedBox());
   await env.dispose();
 }

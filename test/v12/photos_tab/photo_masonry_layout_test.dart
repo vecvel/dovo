@@ -7,18 +7,18 @@
 // one linear layout pass, which is recorded too). The time limits apply with DV_PERF_STRICT=1 (a quiet
 // dev Mac); a loaded CI runner gets 4× them.
 
-// The root package reaches danaview_library through danaview_features.
+// The root package reaches dovo_library through dovo_features.
 // ignore_for_file: depend_on_referenced_packages
 
 import 'dart:io' show Platform;
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:danaview_features/src/library/photos/photo_date_groups.dart';
-import 'package:danaview_features/src/library/photos/photo_grid_item.dart';
-import 'package:danaview_features/src/library/photos/photo_masonry_layout.dart';
-import 'package:danaview_features/src/library/photos/photos_tab_providers.dart';
-import 'package:danaview_library/danaview_library.dart';
+import 'package:dovo_features/src/library/photos/photo_date_groups.dart';
+import 'package:dovo_features/src/library/photos/photo_grid_item.dart';
+import 'package:dovo_features/src/library/photos/photo_masonry_layout.dart';
+import 'package:dovo_features/src/library/photos/photos_tab_providers.dart';
+import 'package:dovo_library/dovo_library.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// DV_PERF_STRICT=1 asserts the absolute limits; otherwise [_looseFactor] times them.
@@ -29,7 +29,7 @@ String get _perfMode => _perfStrict ? 'DV_PERF_STRICT=1' : 'loose ×$_looseFacto
 
 PhotoGridItem _photo(int i, DateTime date, {int w = 4032, int h = 3024}) => PhotoGridItem(
       id: EntryId.parse('fe_p$i'),
-      origin: PhotoOrigin.danaview,
+      origin: PhotoOrigin.dovo,
       name: 'IMG_$i.jpg',
       date: date,
       modifiedAt: date,

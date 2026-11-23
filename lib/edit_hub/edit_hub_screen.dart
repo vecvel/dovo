@@ -1,9 +1,9 @@
 // The Edit hub: the phone's Edit tab root (large title "Edit", no back button, the tab bar below),
 // one place to start any edit. iOS grouped sections, each under a large section header:
 //
-// * Video (DANAVIEW_EDITOR): the "New project" primary card, then the recent projects as the Home's
+// * Video (DOVO_EDITOR): the "New project" primary card, then the recent projects as the Home's
 //   project cards in one horizontal row; the header's "See all" opens the Projects screen.
-// * Photo and Document (DANAVIEW_FILES_HOME): wrapping grids of quick action tiles (a neutral icon
+// * Photo and Document (DOVO_FILES_HOME): wrapping grids of quick action tiles (a neutral icon
 //   tile and the label; two per row on phones, more on wider screens, never width-capped), only the
 //   tools this build and platform offer (lib/wiring/edit_hub_wiring.dart).
 // * Recent: the newest video projects and PDF tool outputs, mixed, as one grouped list.
@@ -16,18 +16,18 @@
 // gutters on phones, 44 pt targets, no hover or press effects and no accent outlines (only the
 // keyboard focus ring).
 
-// The Home's project cards live under danaview_features' lib/src/.
+// The Home's project cards live under dovo_features' lib/src/.
 // ignore_for_file: implementation_imports
 
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/library/home/home_chrome.dart' show HomeSearchRow;
-import 'package:danaview_features/src/library/library_widgets.dart' show DanaviewLibraryFrame;
-import 'package:danaview_library/danaview_library.dart' show FileEntry;
-import 'package:danaview_features/src/library/home/leading_space_trim.dart' show LeadingSpaceTrim;
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/library/home/home_chrome.dart' show HomeSearchRow;
+import 'package:dovo_features/src/library/library_widgets.dart' show DovoLibraryFrame;
+import 'package:dovo_library/dovo_library.dart' show FileEntry;
+import 'package:dovo_features/src/library/home/leading_space_trim.dart' show LeadingSpaceTrim;
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -92,7 +92,7 @@ class EditHubScreen extends ConsumerStatefulWidget {
   /// The Video section (the editor is reachable).
   final bool showVideo;
 
-  /// The Photo and Document sections and the Recent PDF outputs (DANAVIEW_FILES_HOME).
+  /// The Photo and Document sections and the Recent PDF outputs (DOVO_FILES_HOME).
   final bool showFiles;
 
   /// Back (wide windows only).
@@ -167,35 +167,35 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
     final searching = editHubQueryTerms(_query).isNotEmpty;
 
     return Scaffold(
-      backgroundColor: DanaviewColors.background,
-      body: DanaviewLibraryFrame(
+      backgroundColor: DovoColors.background,
+      body: DovoLibraryFrame(
         separatorAtRest: false,
         topBar: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DanaviewRootTitleBar(key: EditHubKeys.titleBar, title: EditHubScreen.title, onBack: widget.onBack),
+            DovoRootTitleBar(key: EditHubKeys.titleBar, title: EditHubScreen.title, onBack: widget.onBack),
             if (!empty) _searchRow(),
           ],
         ),
         body: empty
             ? const Center(
-                child: DanaviewEmptyState(
+                child: DovoEmptyState(
                   key: ValueKey('edit-hub-empty'),
-                  icon: DanaviewIcons.edit,
-                  iconColor: DanaviewColors.textSecondary,
+                  icon: DovoIcons.edit,
+                  iconColor: DovoColors.textSecondary,
                   title: 'Nothing to edit yet',
-                  message: 'Import photos or PDFs into Danaview to edit them here.',
+                  message: 'Import photos or PDFs into Dovo to edit them here.',
                 ),
               )
             : LayoutBuilder(
                 builder: (context, constraints) {
-                  final insets = DanaviewSpacing.pageInsets(constraints.maxWidth);
+                  final insets = DovoSpacing.pageInsets(constraints.maxWidth);
                   // The first section, or the results, starts 16 pt under the search field (the
                   // top bar's bottom padding plus this), as Library's pages start under its strip.
                   final padding = insets.copyWith(
                     top: editHubContentGap - editHubSearchBottomPadding,
-                    bottom: MediaQuery.paddingOf(context).bottom + DanaviewSpacing.xxl,
+                    bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
                   );
                   return ListView(
                     key: searching ? EditHubKeys.results : const PageStorageKey('edit-hub-list'),
@@ -220,8 +220,8 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
     final open = _searchFocus.hasFocus || _search.text.isNotEmpty;
     return LayoutBuilder(
       builder: (context, constraints) => Padding(
-        padding: DanaviewSpacing.pageInsets(constraints.maxWidth).copyWith(
-          top: DanaviewSpacing.md - DanaviewSpacing.xs,
+        padding: DovoSpacing.pageInsets(constraints.maxWidth).copyWith(
+          top: DovoSpacing.md - DovoSpacing.xs,
           bottom: editHubSearchBottomPadding,
         ),
         child: HomeSearchRow(
@@ -229,7 +229,7 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
           search: Row(
             children: [
               Expanded(
-                child: DanaviewSearchField(
+                child: DovoSearchField(
                   key: EditHubKeys.searchField,
                   controller: _search,
                   focusNode: _searchFocus,
@@ -241,8 +241,8 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
                 ),
               ),
               if (open) ...[
-                const SizedBox(width: DanaviewSpacing.xs),
-                DanaviewButton.text(key: EditHubKeys.searchCancel, label: 'Cancel', onPressed: _cancelSearch),
+                const SizedBox(width: DovoSpacing.xs),
+                DovoButton.text(key: EditHubKeys.searchCancel, label: 'Cancel', onPressed: _cancelSearch),
               ],
             ],
           ),
@@ -272,22 +272,22 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
       if (widget.showVideo)
         _Section(
           key: EditHubKeys.video,
-          header: DanaviewSectionHeader.large(
+          header: DovoSectionHeader.large(
             'Video',
             padding: _headerPadding(takeFirst()),
             action: widget.onSeeAllProjects == null
                 ? null
-                : DanaviewButton.text(
+                : DovoButton.text(
                     key: EditHubKeys.seeAll,
                     label: 'See all',
-                    size: DanaviewButtonSize.sm,
+                    size: DovoButtonSize.sm,
                     onPressed: widget.onSeeAllProjects,
                   ),
           ),
           children: [
             if (widget.onNewProject case final create?) _NewProjectCard(onTap: create),
             if (projects.isNotEmpty) ...[
-              const SizedBox(height: DanaviewSpacing.md),
+              const SizedBox(height: DovoSpacing.md),
               HomeProjectCardRow(
                 key: EditHubKeys.projectsRow,
                 children: [
@@ -305,21 +305,21 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
       if (photoTools.isNotEmpty)
         _Section(
           key: EditHubKeys.photo,
-          header: DanaviewSectionHeader.large('Photo', padding: _headerPadding(takeFirst())),
+          header: DovoSectionHeader.large('Photo', padding: _headerPadding(takeFirst())),
           children: [_toolGrid(context, photoTools: photoTools)],
         ),
       if (documentTools.isNotEmpty)
         _Section(
           key: EditHubKeys.document,
-          header: DanaviewSectionHeader.large('Document', padding: _headerPadding(takeFirst())),
+          header: DovoSectionHeader.large('Document', padding: _headerPadding(takeFirst())),
           children: [_toolGrid(context, documentTools: documentTools)],
         ),
       if (recent.isNotEmpty)
         _Section(
           key: EditHubKeys.recent,
-          header: DanaviewSectionHeader.large('Recent', padding: _headerPadding(takeFirst())),
+          header: DovoSectionHeader.large('Recent', padding: _headerPadding(takeFirst())),
           children: [
-            DanaviewGroupedList(children: [for (final item in recent) _recentRow(context, item, now)]),
+            DovoGroupedList(children: [for (final item in recent) _recentRow(context, item, now)]),
           ],
         ),
     ];
@@ -334,7 +334,7 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
           child: const Padding(
             key: EditHubKeys.noMatches,
             padding: EdgeInsets.symmetric(horizontal: 4),
-            child: Text(EditHubScreen.noMatches, style: DanaviewTextStyles.bodySecondary),
+            child: Text(EditHubScreen.noMatches, style: DovoTextStyles.bodySecondary),
           ),
         ),
       ];
@@ -350,9 +350,9 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
       if (results.projects.isNotEmpty)
         _Section(
           key: EditHubKeys.resultsProjects,
-          header: DanaviewSectionHeader.large('Projects', padding: _headerPadding(takeFirst())),
+          header: DovoSectionHeader.large('Projects', padding: _headerPadding(takeFirst())),
           children: [
-            DanaviewGroupedList(
+            DovoGroupedList(
               children: [
                 for (final p in results.projects)
                   _recentRow(context, EditHubRecentProject(p), now, key: ValueKey('edit-hub-search-project-${p.id}')),
@@ -363,15 +363,15 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
       if (results.photoTools.isNotEmpty || results.documentTools.isNotEmpty)
         _Section(
           key: EditHubKeys.resultsTools,
-          header: DanaviewSectionHeader.large('Tools', padding: _headerPadding(takeFirst())),
+          header: DovoSectionHeader.large('Tools', padding: _headerPadding(takeFirst())),
           children: [_toolGrid(context, photoTools: results.photoTools, documentTools: results.documentTools)],
         ),
       if (results.recentFiles.isNotEmpty)
         _Section(
           key: EditHubKeys.resultsRecent,
-          header: DanaviewSectionHeader.large('Recent edits', padding: _headerPadding(takeFirst())),
+          header: DovoSectionHeader.large('Recent edits', padding: _headerPadding(takeFirst())),
           children: [
-            DanaviewGroupedList(children: [for (final item in results.recentFiles) _recentRow(context, item, now)]),
+            DovoGroupedList(children: [for (final item in results.recentFiles) _recentRow(context, item, now)]),
           ],
         ),
     ];
@@ -404,9 +404,9 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
 
   /// One row of Recent (or of the search's Projects and Recent edits).
   Widget _recentRow(BuildContext context, EditHubRecent item, DateTime now, {Key? key}) => switch (item) {
-        EditHubRecentProject(:final project) => DanaviewListTile(
+        EditHubRecentProject(:final project) => DovoListTile(
             key: key ?? item.key,
-            leading: const DanaviewIconTile(DanaviewIcons.project),
+            leading: const DovoIconTile(DovoIcons.project),
             title: project.name,
             subtitle: 'Video project · ${homeProjectEditedLabel(project.updatedAt, now)}',
             showChevron: true,
@@ -414,9 +414,9 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
             semanticLabel: 'Video project ${project.name}',
             onTap: widget.onOpenProject == null ? null : () => _openProject(project.id),
           ),
-        EditHubRecentFile(:final entry, :final kind) => DanaviewListTile(
+        EditHubRecentFile(:final entry, :final kind) => DovoListTile(
             key: key ?? item.key,
-            leading: const DanaviewIconTile(DanaviewIcons.pdf),
+            leading: const DovoIconTile(DovoIcons.pdf),
             title: entry.displayName,
             subtitle: '$kind · ${homeProjectEditedLabel(entry.addedAt, now).replaceFirst('Edited', 'Saved')}',
             showChevron: true,
@@ -429,13 +429,13 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
 
 /// The gap from the search field's bottom to the first section or the results (Library's pages
 /// start 16 pt under its tab strip).
-const double editHubContentGap = DanaviewSpacing.lg;
+const double editHubContentGap = DovoSpacing.lg;
 
 /// The top bar's padding under the search field: content scrolls under the bar this far below
 /// the field, never flush against it.
-const double editHubSearchBottomPadding = DanaviewSpacing.sm;
+const double editHubSearchBottomPadding = DovoSpacing.sm;
 
-EdgeInsets _headerPadding(bool first) => EdgeInsets.fromLTRB(0, first ? 0 : DanaviewSpacing.xl, 0, DanaviewSpacing.sm);
+EdgeInsets _headerPadding(bool first) => EdgeInsets.fromLTRB(0, first ? 0 : DovoSpacing.xl, 0, DovoSpacing.sm);
 
 class _Section extends StatelessWidget {
   const _Section({super.key, required this.header, required this.children});
@@ -464,7 +464,7 @@ class _NewProjectCard extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => DanaviewPrimaryActionCard(
+  Widget build(BuildContext context) => DovoPrimaryActionCard(
         key: EditHubKeys.newProject,
         title: 'New project',
         subtitle: newProjectCardSubtitle,
@@ -476,14 +476,14 @@ class _NewProjectCard extends StatelessWidget {
 const String newProjectCardSubtitle = 'Start from videos, photos and music';
 
 /// The gap between quick action tiles, both ways.
-const double editHubTileGap = DanaviewSpacing.md;
+const double editHubTileGap = DovoSpacing.md;
 
 /// The narrowest quick action tile on wide screens.
 const double editHubTileMinWidth = 168;
 
 /// Columns of quick action tiles in a [width]-wide column: two on phones, more as it widens.
 int editHubActionColumns(double width) {
-  if (DanaviewBreakpoints.isCompactWidth(width)) return 2;
+  if (DovoBreakpoints.isCompactWidth(width)) return 2;
   return math.max(3, ((width + editHubTileGap) / (editHubTileMinWidth + editHubTileGap)).floor());
 }
 
@@ -544,27 +544,27 @@ class EditHubActionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DanaviewPressable.builder(
+    return DovoPressable.builder(
       semanticLabel: label,
       onTap: onTap,
       builder: (context, state) => Container(
-        padding: const EdgeInsets.all(DanaviewSpacing.md),
-        decoration: DanaviewDepth.card(shadows: const []),
-        foregroundDecoration: DanaviewDepth.focusRing(focused: state.focused, borderRadius: DanaviewRadius.cardAll),
+        padding: const EdgeInsets.all(DovoSpacing.md),
+        decoration: DovoDepth.card(shadows: const []),
+        foregroundDecoration: DovoDepth.focusRing(focused: state.focused, borderRadius: DovoRadius.cardAll),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            DanaviewIconTile(icon, size: 36),
-            const SizedBox(height: DanaviewSpacing.md),
+            DovoIconTile(icon, size: 36),
+            const SizedBox(height: DovoSpacing.md),
             // One line on every tile, so the cards keep one height (owner 2026-11-22).
             Text(
               label,
               maxLines: 1,
               softWrap: false,
               overflow: TextOverflow.ellipsis,
-              style: DanaviewTextStyles.body
-                  .copyWith(fontSize: 15, fontWeight: FontWeight.w600, height: 1.25, color: DanaviewColors.textPrimary),
+              style: DovoTextStyles.body
+                  .copyWith(fontSize: 15, fontWeight: FontWeight.w600, height: 1.25, color: DovoColors.textPrimary),
             ),
           ],
         ),

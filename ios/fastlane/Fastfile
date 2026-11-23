@@ -36,7 +36,7 @@ platform :ios do
     1
   end
 
-  # The danaview_whisper pod is linked into every iOS build, whatever the editor --dart-defines say
+  # The dovo_whisper pod is linked into every iOS build, whatever the editor --dart-defines say
   # (they only gate Dart code), so these checks apply to flags-off release builds as well.
   RELEASE_APP = File.join(ROOT, "build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app")
 
@@ -64,7 +64,7 @@ platform :ios do
     Dir.chdir(ROOT) do
       # WhisperCore.xcframework is git-ignored and the whisper podspec stops `pod install` without it.
       # --if-missing is a no-op when its stamp matches (AI-05); it needs CMake >= 3.28 (brew install cmake).
-      sh("packages/danaview_whisper/tool/build_ios_xcframework.sh", "--if-missing")
+      sh("packages/dovo_whisper/tool/build_ios_xcframework.sh", "--if-missing")
       sh("flutter", "build", "ipa", "--release",
          "--export-options-plist=ios/ExportOptions.plist",
          "--build-number=#{build_number}")
@@ -73,7 +73,7 @@ platform :ios do
       sh("bash", "scripts/ci/editor/check_ios_min_os.sh", "--min", "15.0", RELEASE_APP)
       check_no_newlapack!(RELEASE_APP)
     end
-    Dir[File.join(IPA_DIR, "*.ipa")].max_by { |f| File.mtime(f) } || File.join(IPA_DIR, "danaview.ipa")
+    Dir[File.join(IPA_DIR, "*.ipa")].max_by { |f| File.mtime(f) } || File.join(IPA_DIR, "dovo.ipa")
   end
 
   desc "Build a signed App Store IPA locally (build number from BUILD_NUMBER or 1)"
@@ -156,7 +156,7 @@ platform :ios do
   desc "Verify Mac metadata in App Store Connect"
   lane :verify_mac_metadata do
     Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.create(**api_key)
-    app = Spaceship::ConnectAPI::App.find("com.vecvel.danaview")
+    app = Spaceship::ConnectAPI::App.find("com.vecvel.dovo")
     mac_version = app.get_app_store_versions(filter: { platform: "MAC_OS" }).first
     loc = mac_version.get_app_store_version_localizations.first
     UI.header("App Store Connect macOS Metadata")
@@ -241,7 +241,7 @@ platform :ios do
         "-authenticationKeyIssuerID", ENV.fetch("ASC_ISSUER_ID")
       )
     end
-    File.join(ROOT, "build/macos/export/danaview.pkg")
+    File.join(ROOT, "build/macos/export/dovo.pkg")
   end
 
   desc "Build signed PKG and upload binary to App Store Connect for macOS"

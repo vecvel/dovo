@@ -11,16 +11,16 @@
 // * the tab strip has no fixed height: the pills fit their label, every tab keeps an invisible
 //   44 pt minimum target, and the strip grows with the text scale instead of clipping.
 
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/library/home/home_tab_strip.dart';
-import 'package:danaview_features/src/library/library_widgets.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/library/home/home_tab_strip.dart';
+import 'package:dovo_features/src/library/library_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../library_test_utils.dart';
 import 'home_shell_support.dart';
 
-Widget _home({HomeTabSlots slots = HomeTabSlots.none}) => DanaviewHomeScreen(
+Widget _home({HomeTabSlots slots = HomeTabSlots.none}) => DovoHomeScreen(
       onOpenPlayer: () {},
       onOpenFolder: (_) {},
       onOpenPlaylist: (_) {},
@@ -54,12 +54,12 @@ Rect _pill(WidgetTester tester, HomeTab tab) => tester.getRect(
 void main() {
   group('margins, no max width', () {
     test('16 pt below 600, 24 pt below 1024, 32 pt from 1024; never capped', () {
-      expect(danaviewLibraryInsets(375), const EdgeInsets.symmetric(horizontal: 16));
-      expect(danaviewLibraryInsets(599), const EdgeInsets.symmetric(horizontal: 16));
-      expect(danaviewLibraryInsets(600), const EdgeInsets.symmetric(horizontal: 24));
-      expect(danaviewLibraryInsets(1023), const EdgeInsets.symmetric(horizontal: 24));
-      expect(danaviewLibraryInsets(1024), const EdgeInsets.symmetric(horizontal: 32));
-      expect(danaviewLibraryInsets(2560), const EdgeInsets.symmetric(horizontal: 32));
+      expect(dovoLibraryInsets(375), const EdgeInsets.symmetric(horizontal: 16));
+      expect(dovoLibraryInsets(599), const EdgeInsets.symmetric(horizontal: 16));
+      expect(dovoLibraryInsets(600), const EdgeInsets.symmetric(horizontal: 24));
+      expect(dovoLibraryInsets(1023), const EdgeInsets.symmetric(horizontal: 24));
+      expect(dovoLibraryInsets(1024), const EdgeInsets.symmetric(horizontal: 32));
+      expect(dovoLibraryInsets(2560), const EdgeInsets.symmetric(horizontal: 32));
     });
 
     for (final filesHome in [false, true]) {
@@ -109,10 +109,10 @@ void main() {
 
   group('card grids', () {
     test('columns: list below 600 px, then as many ~280 pt columns as fit', () {
-      expect(danaviewLibraryGridColumns(375 - 32), 1);
-      expect(danaviewLibraryGridColumns(600 - 48), 2);
-      expect(danaviewLibraryGridColumns(1024 - 64), 3);
-      expect(danaviewLibraryGridColumns(1280 - 64), 4);
+      expect(dovoLibraryGridColumns(375 - 32), 1);
+      expect(dovoLibraryGridColumns(600 - 48), 2);
+      expect(dovoLibraryGridColumns(1024 - 64), 3);
+      expect(dovoLibraryGridColumns(1280 - 64), 4);
     });
 
     // The Playlists screen (DESIGN_SYSTEM §10.4), opened the way the Playlists row's See all does:
@@ -126,7 +126,7 @@ void main() {
             .dispatch(tester.element(find.byKey(const ValueKey('home-tab-strip'))));
         await pumpFrames(tester, count: 8);
         expect(find.byKey(homeDestinationScreenKey(HomeDestination.playlists)), findsOneWidget);
-        final gutter = danaviewLibraryInsets(width).left;
+        final gutter = dovoLibraryInsets(width).left;
         final grid = tester.getRect(find.byKey(const ValueKey('home-playlists-grid')));
         expect(grid.left, moreOrLessEquals(gutter));
         expect(grid.right, moreOrLessEquals(width - gutter));
@@ -169,7 +169,7 @@ void main() {
     testWidgets('375 px: list rows in one group, no grid', (tester) async {
       final env = await _pump(tester, const Size(375, 812));
       expect(_grids, findsNothing);
-      expect(find.byType(DanaviewLibraryGroup), findsWidgets);
+      expect(find.byType(DovoLibraryGroup), findsWidgets);
       await finishHome(tester, env);
     });
   });

@@ -1,0 +1,5 @@
+name: dovo_whisper
+dependencies:
+  ffi: ^2.1.3
+  dovo_data:
+    path: ../dovo_data

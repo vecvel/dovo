@@ -1,5 +1,5 @@
 # IOS-01 spike (V-N9): precompiled `-fcikernel` Metal Core Image kernels shipped from a
-# CocoaPods-style library target, the way the danaview_editor_engine plugin pod will ship them.
+# CocoaPods-style library target, the way the dovo_editor_engine plugin pod will ship them.
 #
 # The kernels are compiled AHEAD of the app build by tools/build_metallibs.sh
 # (`metal -c -fcikernel` + `metallib -cikernel`, one metallib per SDK: iphoneos and
@@ -12,7 +12,7 @@ Pod::Spec.new do |s|
   s.name             = 'DVSpikeKernels'
   s.version          = '0.0.1'
   s.summary          = 'IOS-01 spike: -fcikernel Metal CI kernels in a CocoaPods library target.'
-  s.description      = 'Throwaway spike pod (not shipped). Mirrors the planned danaview_editor_engine podspec settings.'
+  s.description      = 'Throwaway spike pod (not shipped). Mirrors the planned dovo_editor_engine podspec settings.'
   s.homepage         = 'https://vecvel.com'
   s.license          = { :type => 'Proprietary', :text => 'Copyright Vecvel' }
   s.author           = { 'Vecvel' => 'support@vecvel.com' }

@@ -16,7 +16,7 @@
 
          This Theme is only used starting with V2 of Flutter's Android embedding. -->
     <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
-        <item name="android:windowBackground">@color/danaview_background</item>
+        <item name="android:windowBackground">@color/dovo_background</item>
         <!-- API 26+: no system focus highlight around the FlutterView after a hardware key
              press. Flutter draws its own keyboard-only focus rings (FIX-QA02-POLISH-1). -->
         <item name="android:defaultFocusHighlightEnabled">false</item>

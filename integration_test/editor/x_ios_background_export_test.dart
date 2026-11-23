@@ -10,7 +10,7 @@
 
 import 'dart:io';
 
-import 'package:danaview_editor/src/editor/flows/export/export_state.dart';
+import 'package:dovo_editor/src/editor/flows/export/export_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 

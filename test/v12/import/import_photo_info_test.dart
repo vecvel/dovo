@@ -6,16 +6,16 @@
 // alone (the file's own EXIF read is stubbed out to prove it), and the Photos grid item carries the
 // pixel size and the date taken.
 //
-// The root package reaches danaview_library through danaview_features.
+// The root package reaches dovo_library through dovo_features.
 // ignore_for_file: depend_on_referenced_packages
 
 import 'dart:io';
 
-import 'package:danaview_features/src/library/photo_viewer/photo_info.dart';
-import 'package:danaview_library/danaview_library.dart';
+import 'package:dovo_features/src/library/photo_viewer/photo_info.dart';
+import 'package:dovo_library/dovo_library.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../../packages/danaview_library/test/import/photo_fixtures.dart';
+import '../../../packages/dovo_library/test/import/photo_fixtures.dart';
 import '../photo_viewer/photo_viewer_fixtures.dart';
 
 String? _value(List<PhotoInfoRow> rows, String id) => rows.where((r) => r.id == id).firstOrNull?.value;
@@ -39,7 +39,7 @@ void main() {
         ])))!;
     expect(items.map((i) => i.state), everyElement(ImportItemState.done));
 
-    final grid = danaviewItems(lib.store);
+    final grid = dovoItems(lib.store);
     final jpegItem = grid.firstWhere((i) => i.id == items[0].entry!.id);
     final pngItem = grid.firstWhere((i) => i.id == items[1].entry!.id);
     expect((jpegItem.width, jpegItem.height), (3024, 4032), reason: 'the grid knows the displayed size');

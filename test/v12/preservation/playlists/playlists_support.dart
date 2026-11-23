@@ -6,15 +6,15 @@
 // P-4, P-6): a media tree whose playlist entries exist on disk under fixed folder names (so no
 // temp path is ever drawn), a library seeded with playlists and a short history (for the
 // add-to-playlist sheet), and pump helpers for the places the 1.1 playlist actions live: the Home
-// with DANAVIEW_FILES_HOME off (the Playlists section), the `Home` tab with it on (Continue
+// with DOVO_FILES_HOME off (the Playlists section), the `Home` tab with it on (Continue
 // watching and its add-to-playlist sheet) and the Playlists screen with it on (DESIGN_SYSTEM
 // §10.4). The playlist screen itself is pumped by [pumpPlaylistScreen] under either flag value.
 
 import 'dart:io';
 
-import 'package:danaview_domain/danaview_domain.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/library/library_widgets.dart' show DanaviewLibraryRow;
+import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/library/library_widgets.dart' show DovoLibraryRow;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,14 +27,14 @@ import '../../../tooltip_finder.dart';
 
 /// Where the 1.1 playlist actions are shown.
 enum PlaylistsHost {
-  /// DANAVIEW_FILES_HOME off: the 1.1 Home list with its Playlists section.
+  /// DOVO_FILES_HOME off: the 1.1 Home list with its Playlists section.
   flagOff('flag off'),
 
-  /// DANAVIEW_FILES_HOME on: the `Home` tab (Overview): Continue watching and its add-to-playlist
+  /// DOVO_FILES_HOME on: the `Home` tab (Overview): Continue watching and its add-to-playlist
   /// sheet, and the Playlists row of cards (not the 1.1 section).
   homeTab('flag on (Home tab)'),
 
-  /// DANAVIEW_FILES_HOME on: the Playlists screen, opened by the Home Playlists row's See all.
+  /// DOVO_FILES_HOME on: the Playlists screen, opened by the Home Playlists row's See all.
   playlistsScreen('flag on (Playlists screen)');
 
   const PlaylistsHost(this.label);
@@ -64,7 +64,7 @@ const List<String> roadTripFiles = [
 /// A temp media tree with the `Road Trip` videos and a `Single` video, each in a folder with a
 /// fixed name. Delete it with [Directory.deleteSync].
 Directory createPlaylistTree() {
-  final root = Directory.systemTemp.createTempSync('danaview_playlists_test_');
+  final root = Directory.systemTemp.createTempSync('dovo_playlists_test_');
   final trip = Directory(joinPath([root.path, 'Trip Footage']))..createSync();
   for (final name in roadTripFiles) {
     File(joinPath([trip.path, name])).writeAsStringSync('x');
@@ -107,7 +107,7 @@ class PlaylistCalls {
   final List<String> opened = [];
   final List<String> renamed = [];
 
-  DanaviewHomeScreen home() => DanaviewHomeScreen(
+  DovoHomeScreen home() => DovoHomeScreen(
         onOpenPlayer: () => playerOpens++,
         onOpenFolder: (_) {},
         onOpenPlaylist: opened.add,
@@ -115,7 +115,7 @@ class PlaylistCalls {
         onOpenEditor: () {},
       );
 
-  DanaviewPlaylistScreen screen(String name) => DanaviewPlaylistScreen(
+  DovoPlaylistScreen screen(String name) => DovoPlaylistScreen(
         name: name,
         onBack: () => backs++,
         onOpenPlayer: () => playerOpens++,
@@ -168,7 +168,7 @@ Future<void> openPlaylistsScreen(WidgetTester tester) async {
   expect(playlistsScreen, findsOneWidget);
 }
 
-/// Installs the playlist screen of [name] with DANAVIEW_FILES_HOME = [filesHome].
+/// Installs the playlist screen of [name] with DOVO_FILES_HOME = [filesHome].
 Future<LibraryTestEnv> pumpPlaylistScreen(
   WidgetTester tester, {
   required bool filesHome,
@@ -198,7 +198,7 @@ Future<void> tapHomeTab(WidgetTester tester, HomeTab tab) async {
 ProviderContainer playlistsContainer(WidgetTester tester) => ProviderScope.containerOf(
       // The Home stays mounted (offstage) under the Playlists screen.
       tester.element(
-        find.byWidgetPredicate((w) => w is DanaviewHomeScreen || w is DanaviewPlaylistScreen, skipOffstage: false).first,
+        find.byWidgetPredicate((w) => w is DovoHomeScreen || w is DovoPlaylistScreen, skipOffstage: false).first,
       ),
     );
 
@@ -240,7 +240,7 @@ Finder playlistsHeader(PlaylistsHost host) => host == PlaylistsHost.playlistsScr
     ? find.byKey(const ValueKey('home-screen-top-bar-playlists'))
     : inHost(
         host,
-        find.ancestor(of: find.text('Playlists'), matching: _private('DanaviewLibrarySectionHeader')),
+        find.ancestor(of: find.text('Playlists'), matching: _private('DovoLibrarySectionHeader')),
       ).first;
 
 /// P-4: the group of playlist rows: the grouped list on the Home, the card grid on the Playlists
@@ -249,20 +249,20 @@ Finder playlistsGroup(PlaylistsHost host) => host == PlaylistsHost.playlistsScre
     ? inHost(host, find.byKey(const ValueKey('home-playlists-grid'))).first
     : inHost(
         host,
-        find.ancestor(of: find.text('Road Trip'), matching: _private('DanaviewLibraryCardGrid')),
+        find.ancestor(of: find.text('Road Trip'), matching: _private('DovoLibraryCardGrid')),
       ).first;
 
 /// The widget type of one playlist in [host]: a grouped-list row, or a card on the Playlists
 /// screen.
 Type playlistItemType(PlaylistsHost host) =>
-    host == PlaylistsHost.playlistsScreen ? HomePlaylistCard : DanaviewLibraryRow;
+    host == PlaylistsHost.playlistsScreen ? HomePlaylistCard : DovoLibraryRow;
 
 /// The playlists shown in [host], in order, as (title, subtitle).
 List<(String, String?)> playlistItems(WidgetTester tester, PlaylistsHost host) => [
       for (final w in tester.widgetList(find.descendant(of: playlistsGroup(host), matching: find.byType(playlistItemType(host)))))
         switch (w) {
           HomePlaylistCard(:final name, :final subtitle) => (name, subtitle),
-          DanaviewLibraryRow(:final title, :final subtitle) => (title, subtitle),
+          DovoLibraryRow(:final title, :final subtitle) => (title, subtitle),
           _ => throw StateError('unexpected $w'),
         },
     ];
@@ -270,7 +270,7 @@ List<(String, String?)> playlistItems(WidgetTester tester, PlaylistsHost host) =
 /// P-4: the empty state shown when there are no playlists.
 Finder playlistsEmpty(PlaylistsHost host) => inHost(
       host,
-      find.ancestor(of: find.text('No playlists yet'), matching: _private('DanaviewInlineEmpty')),
+      find.ancestor(of: find.text('No playlists yet'), matching: _private('DovoInlineEmpty')),
     ).first;
 
 /// The `More` menu of the playlist row titled [name].

@@ -4,14 +4,14 @@
 // HOM-17 library store in a temp dir with a settable fake clock, files added through the real
 // import commit path and classified by the real HOM-16 classifier, and the app harness.
 
-// The root package reaches danaview_library through danaview_features.
+// The root package reaches dovo_library through dovo_features.
 // ignore_for_file: depend_on_referenced_packages
 
 import 'dart:io';
 
-import 'package:danaview_features/src/library/files/library_store_providers.dart';
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_features/src/library/files/library_store_providers.dart';
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -95,7 +95,7 @@ class FixtureLibrary {
 
   /// Unmounts and deletes the library.
   Future<void> close(WidgetTester tester) async {
-    DanaviewToast.dismiss();
+    DovoToast.dismiss();
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(() async {
       await store.close();
@@ -113,7 +113,7 @@ class _Clock {
 Widget filtersApp(LibraryTestEnv env, Widget body, {FixtureLibrary? lib, double textScale = 1.0, List<Override> overrides = const []}) =>
     libraryTestApp(
       env,
-      ColoredBox(color: DanaviewColors.background, child: SafeArea(child: body)),
+      ColoredBox(color: DovoColors.background, child: SafeArea(child: body)),
       textScale: textScale,
       overrides: [
         if (lib != null) libraryStoreProvider.overrideWithValue(lib.store),

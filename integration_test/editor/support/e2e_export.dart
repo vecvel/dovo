@@ -2,7 +2,7 @@
 //
 // Export helpers of the E2E suite: run an export through the editor's export sheet (action
 // `export`, `ExportController` settings, the sheet's Start button), keep the delivered file and side
-// files, check conformance with danaview_data `MediaInspector` (container, `avc1`/`hvc1`, size,
+// files, check conformance with dovo_data `MediaInspector` (container, `avc1`/`hvc1`, size,
 // duration ± 1 frame, AAC), pull frames of the exported file with the engine's freeze job (PNG,
 // decoded to RGBA) and read its audio through the engine's speech-audio job (16-bit WAV) for
 // level checks.
@@ -14,13 +14,13 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:danaview_data/danaview_data.dart';
-import 'package:danaview_editor/danaview_editor.dart';
-import 'package:danaview_editor/src/editor/contracts/action_ids.dart';
-import 'package:danaview_editor/src/editor/flows/export/export_controller.dart';
-import 'package:danaview_editor_core/model.dart';
-import 'package:danaview_editor_core/plan.dart';
-import 'package:danaview_editor_engine_api/danaview_editor_engine_api.dart';
+import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_editor/dovo_editor.dart';
+import 'package:dovo_editor/src/editor/contracts/action_ids.dart';
+import 'package:dovo_editor/src/editor/flows/export/export_controller.dart';
+import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_editor_core/plan.dart';
+import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'e2e_app.dart';

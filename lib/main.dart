@@ -1,7 +1,7 @@
-// EXTENDED: S2-W (S2 wiring: the Files & Media Home overrides behind DANAVIEW_FILES_HOME, from
+// EXTENDED: S2-W (S2 wiring: the Files & Media Home overrides behind DOVO_FILES_HOME, from
 // lib/wiring/files_home_wiring.dart; none with the flag off.)
-// EXTENDED: S3-W (S3 wiring: Open with Danaview for photos and documents through HOM-21's
-// interceptor, behind DANAVIEW_FILES_HOME; with the flag off incoming media keep the 1.1 path.)
+// EXTENDED: S3-W (S3 wiring: Open with Dovo for photos and documents through HOM-21's
+// interceptor, behind DOVO_FILES_HOME; with the flag off incoming media keep the 1.1 path.)
 
 import 'dart:async';
 
@@ -10,15 +10,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:danaview_data/danaview_data.dart';
-import 'package:danaview_editor/danaview_editor.dart';
-import 'package:danaview_editor_engine/danaview_editor_engine.dart';
-import 'package:danaview_engine/danaview_engine.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_editor_engine_api/danaview_editor_engine_api.dart'
+import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_editor/dovo_editor.dart';
+import 'package:dovo_editor_engine/dovo_editor_engine.dart';
+import 'package:dovo_engine/dovo_engine.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart'
     show EditorEngine, EngineSignal, MemoryWarningSignal, ThermalSignal;
-import 'package:danaview_platform/danaview_platform.dart';
-import 'package:danaview_transcription/danaview_transcription.dart'
+import 'package:dovo_platform/dovo_platform.dart';
+import 'package:dovo_transcription/dovo_transcription.dart'
     show
         DeviceResources,
         ModelDownloaderConfig,
@@ -27,8 +27,8 @@ import 'package:danaview_transcription/danaview_transcription.dart'
         TranscriptionServiceImpl,
         WhisperDeviceModelStorePlatform,
         WhisperDeviceResources;
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
-import 'package:danaview_whisper/danaview_whisper.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:dovo_whisper/dovo_whisper.dart';
 import 'app.dart';
 import 'router/app_router.dart' show appExportHost, appNavigatorKey, openPrivacyPolicy, openProjects;
 import 'wiring/documents_wiring.dart' show installIncomingDocumentOpen;
@@ -47,7 +47,7 @@ Future<void> main([List<String> args = const []]) async {
     statusBarColor: Color(0x00000000),
     statusBarBrightness: Brightness.dark,
     statusBarIconBrightness: Brightness.light,
-    systemNavigationBarColor: DanaviewColors.background,
+    systemNavigationBarColor: DovoColors.background,
     systemNavigationBarIconBrightness: Brightness.light,
   ));
 
@@ -56,14 +56,14 @@ Future<void> main([List<String> args = const []]) async {
   final libraryRepo = LibraryRepository(prefs);
   await sessionRepo.migrateMediaIds(libraryRepo.resolveStoredPath);
 
-  final engine = MpvPlaybackEngine(subtitleFontAssets: DanaviewFonts.files);
+  final engine = MpvPlaybackEngine(subtitleFontAssets: DovoFonts.files);
   await engine.initialize();
 
   final editorOverrides = await _editorOverrides();
   // Files & Media Home (S2): the library, thumbnails and import; nothing with the flag off.
   final filesHome = await filesHomeOverrides(prefs: prefs);
-  // Open with Danaview (S3): photos and documents are imported and shown in their viewer; videos,
-  // streams and danaview:// links play as in 1.1. Nothing with the flag off.
+  // Open with Dovo (S3): photos and documents are imported and shown in their viewer; videos,
+  // streams and dovo:// links play as in 1.1. Nothing with the flag off.
   installIncomingDocumentOpen(
     appNavigatorKey,
     openEntry: (context, read, entry) => openLibraryEntryWith(
@@ -83,12 +83,12 @@ Future<void> main([List<String> args = const []]) async {
         ...editorOverrides,
         ...filesHome.overrides,
       ],
-      child: const DanaviewApp(),
+      child: const DovoApp(),
     ),
   );
 }
 
-/// The video editor's overrides (ARCH §4.1): on iOS/Android with `DANAVIEW_EDITOR` the app constructs
+/// The video editor's overrides (ARCH §4.1): on iOS/Android with `DOVO_EDITOR` the app constructs
 /// the platform engine, `EditorBootstrap` wires the store, pool, GC and plan compiler, and
 /// [editorAppOverrides] adds Auto captions, the flows' hosts and the storage rows (INT-04);
 /// everywhere else (desktop, flag off) the editor stays hidden (D-17, D-31).
@@ -124,8 +124,8 @@ List<Override> editorAppOverrides(EditorRuntime runtime, {TranscriptionService? 
     ];
 
 /// The Auto captions service of the app (ARCH §16): speech folders under
-/// `<supportDirectory>/danaview/speech`, the engine adapters (D-28), and a governor fed by the
-/// danaview_whisper device channel and the engine's memory and thermal signals. [channel],
+/// `<supportDirectory>/dovo/speech`, the engine adapters (D-28), and a governor fed by the
+/// dovo_whisper device channel and the engine's memory and thermal signals. [channel],
 /// [storePlatform], [createService] and [downloaderConfig] are test seams.
 AutoCaptionsRuntime createAutoCaptions({
   required EditorEngine engine,
@@ -141,7 +141,7 @@ AutoCaptionsRuntime createAutoCaptions({
     supportDirectory: supportDirectory,
     device: EngineSignalDeviceResources(WhisperDeviceResources(device), engine.signals),
     storePlatform: storePlatform ?? WhisperDeviceModelStorePlatform(device),
-    appVersion: danaviewAppVersion,
+    appVersion: dovoAppVersion,
     createService: createService ?? sharedDeviceServiceFactory(supportDirectory: supportDirectory, device: device),
     downloaderConfig: downloaderConfig,
   );
@@ -163,7 +163,7 @@ AutoCaptionsServiceFactory sharedDeviceServiceFactory({
       );
 }
 
-/// The governor's [DeviceResources]: [device] (the danaview_whisper channel) with the engine's
+/// The governor's [DeviceResources]: [device] (the dovo_whisper channel) with the engine's
 /// [signals] merged into its events, so a memory warning or thermal change the engine sees (for
 /// example during preview or export) also reaches Auto captions.
 final class EngineSignalDeviceResources implements DeviceResources {

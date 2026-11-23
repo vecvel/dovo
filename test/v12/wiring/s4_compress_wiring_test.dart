@@ -1,23 +1,23 @@
 // OWNER: HOM-31
 //
-// BUILD_PLAN HOM-31 wiring (S4, behind DANAVIEW_FILES_HOME): "Compress…" is offered in HOM-22's
+// BUILD_PLAN HOM-31 wiring (S4, behind DOVO_FILES_HOME): "Compress…" is offered in HOM-22's
 // file menu of a PDF once the platform's PDF plugin lists the compress tool (iOS and macOS now,
 // Android with HOM-31A), never for other files, never on Windows or Linux and never with the flag
 // off; the result is saved through the import path as a NEW library file "<name>
 // (compressed).pdf" next to the original (a clash gets " (2)"), the temporary file is gone and
 // the original is untouched (G-H6).
 
-// The root package reaches the library through danaview_features in its fixtures.
+// The root package reaches the library through dovo_features in its fixtures.
 // ignore_for_file: depend_on_referenced_packages, implementation_imports
 
 import 'dart:io';
 
-import 'package:danaview/wiring/documents_wiring.dart';
-import 'package:danaview_features/src/flags.dart';
-import 'package:danaview_features/src/library/file_actions/file_actions.dart';
-import 'package:danaview_features/src/library/files/library_store_providers.dart';
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_pdf/danaview_pdf.dart';
+import 'package:dovo/wiring/documents_wiring.dart';
+import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_features/src/library/file_actions/file_actions.dart';
+import 'package:dovo_features/src/library/files/library_store_providers.dart';
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_pdf/dovo_pdf.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

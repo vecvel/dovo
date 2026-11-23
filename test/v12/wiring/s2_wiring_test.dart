@@ -3,7 +3,7 @@
 // test/v12/wiring/s3_wiring_test.dart covers the S3 wiring itself.)
 //
 // BUILD_PLAN v1.2 §1A, S2 gate "Wiring and legal": the S2 features (Photos & Files Home) are
-// reachable in the real app (DanaviewApp with the app router) behind DANAVIEW_FILES_HOME, and the
+// reachable in the real app (DovoApp with the app router) behind DOVO_FILES_HOME, and the
 // app is the S1 app without it:
 //
 // * flag off: no override, no Files & Media Home, Settings shows only Settings › Privacy;
@@ -16,31 +16,31 @@
 // * the Home with the S2 slots and Settings with Library storage don't overflow at 280-1280 px and
 //   text scale 0.85-1.35.
 
-// The root package reaches the library through danaview_features in its fixtures.
+// The root package reaches the library through dovo_features in its fixtures.
 // ignore_for_file: depend_on_referenced_packages, implementation_imports
 
 import 'dart:io';
 
-import 'package:danaview/app.dart';
-import 'package:danaview/router/app_router.dart';
-import 'package:danaview/wiring/documents_wiring.dart' show s3DocumentsShown;
-import 'package:danaview/wiring/files_home_wiring.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/flags.dart';
-import 'package:danaview_features/src/library/desktop/desktop_drop_target.dart';
-import 'package:danaview_features/src/library/file_actions/file_actions.dart';
-import 'package:danaview_features/src/library/files/library_store_providers.dart';
-import 'package:danaview_features/src/library/home/home_tab_host.dart' show HomeTabHost;
-import 'package:danaview_features/src/library/import/import_pickers.dart';
-import 'package:danaview_features/src/library/import/import_providers.dart';
-import 'package:danaview_features/src/library/organise/organise_providers.dart';
-import 'package:danaview_features/src/library/photo_viewer/photo_viewer_actions.dart';
-import 'package:danaview_features/src/library/selection/selection_bar.dart';
-import 'package:danaview_features/src/library/sources/desktop_photos_source.dart';
-import 'package:danaview_features/src/more/settings_sections/library_storage_section.dart';
-import 'package:danaview_documents/danaview_documents.dart' show DocumentViewer;
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo/app.dart';
+import 'package:dovo/router/app_router.dart';
+import 'package:dovo/wiring/documents_wiring.dart' show s3DocumentsShown;
+import 'package:dovo/wiring/files_home_wiring.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_features/src/library/desktop/desktop_drop_target.dart';
+import 'package:dovo_features/src/library/file_actions/file_actions.dart';
+import 'package:dovo_features/src/library/files/library_store_providers.dart';
+import 'package:dovo_features/src/library/home/home_tab_host.dart' show HomeTabHost;
+import 'package:dovo_features/src/library/import/import_pickers.dart';
+import 'package:dovo_features/src/library/import/import_providers.dart';
+import 'package:dovo_features/src/library/organise/organise_providers.dart';
+import 'package:dovo_features/src/library/photo_viewer/photo_viewer_actions.dart';
+import 'package:dovo_features/src/library/selection/selection_bar.dart';
+import 'package:dovo_features/src/library/sources/desktop_photos_source.dart';
+import 'package:dovo_features/src/more/settings_sections/library_storage_section.dart';
+import 'package:dovo_documents/dovo_documents.dart' show DocumentViewer;
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -95,7 +95,7 @@ class _App {
   }
 
   Future<void> dispose() async {
-    DanaviewToast.dismiss();
+    DovoToast.dismiss();
     await tester.pumpWidget(const SizedBox());
     await pumpFrames(tester, count: 6);
     container.dispose();
@@ -137,7 +137,7 @@ Future<_App> _pumpApp(
   final container = ProviderContainer(overrides: [...env.overrides, ...runtime.overrides, ...overrides]);
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-  await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const DanaviewApp()));
+  await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const DovoApp()));
   await pumpFrames(tester);
   return _App(tester, env, container, runtime, lib);
 }
@@ -153,9 +153,9 @@ void main() {
   tearDown(FeatureFlags.debugReset);
 
   group('flag off: the S1 app', () {
-    test('DANAVIEW_FILES_HOME defaults to false', () {
+    test('DOVO_FILES_HOME defaults to false', () {
       expect(FeatureFlags.filesHome, isFalse);
-    }, skip: FeatureFlags.filesHome ? 'built with --dart-define=DANAVIEW_FILES_HOME=true' : null);
+    }, skip: FeatureFlags.filesHome ? 'built with --dart-define=DOVO_FILES_HOME=true' : null);
 
     test('with the flag off the wiring adds nothing', () async {
       FeatureFlags.debugFilesHomeOverride = false;
@@ -172,7 +172,7 @@ void main() {
     testWidgets('Home is the 1.1 Home and Settings has no Library storage', (tester) async {
       useSurface(tester, const TestSurface(Size(390, 844), 1.0));
       final app = await _pumpApp(tester);
-      expect(find.byType(DanaviewHomeScreen), findsOneWidget);
+      expect(find.byType(DovoHomeScreen), findsOneWidget);
       expect(find.byType(FilesHome), findsNothing);
       expect(_tabStrip, findsNothing);
       expect(find.text('Open file'), findsOneWidget);
@@ -237,8 +237,8 @@ void main() {
 
     test('desktop thumbnails and import staging live in the per-app cache, not the system temp folder', () async {
       final sep = Platform.pathSeparator;
-      final appCache = '${sep}home${sep}u$sep.cache${sep}app.danaview';
-      final support = '${sep}home${sep}u$sep.local${sep}share${sep}app.danaview';
+      final appCache = '${sep}home${sep}u$sep.cache${sep}app.dovo';
+      final support = '${sep}home${sep}u$sep.local${sep}share${sep}app.dovo';
       for (final platform in [TargetPlatform.linux, TargetPlatform.windows, TargetPlatform.macOS]) {
         final cache = await FilesHomeDirectories.cacheFor(
           platform: platform,
@@ -249,7 +249,7 @@ void main() {
         expect(cache, appCache, reason: '$platform');
         expect(cache, isNot(startsWith(Directory.systemTemp.path)), reason: '$platform');
         final dirs = FilesHomeDirectories(support: support, cache: cache);
-        expect(dirs.importStaging, '$appCache${sep}danaview${sep}import_staging');
+        expect(dirs.importStaging, '$appCache${sep}dovo${sep}import_staging');
 
         FeatureFlags.debugFilesHomeOverride = true;
         final thumbRoots = <String>[];
@@ -326,7 +326,7 @@ void main() {
       await app.tab(HomeTab.home);
       expect(s2DocumentsShown, isFalse, reason: "HOM-18's package default");
       expect(s3DocumentsShown, isTrue);
-      // The top bar holds Import (+) (Open file / folder / link and Import to Danaview…) and, under
+      // The top bar holds Import (+) (Open file / folder / link and Import to Dovo…) and, under
       // the title, the search field (DESIGN_SYSTEM §10.1); the Home tab has nothing to sort, so
       // its Sort and filter button is hidden.
       expect(find.byKey(const ValueKey('home-import')), findsOneWidget);
@@ -358,12 +358,12 @@ void main() {
       await app.dispose();
     });
 
-    testWidgets('the Folders screen shows the Danaview folders next to the linked ones', (tester) async {
+    testWidgets('the Folders screen shows the Dovo folders next to the linked ones', (tester) async {
       useSurface(tester, const TestSurface(Size(390, 1400), 1.0));
       final app = await _pumpApp(tester, filesHome: true, seed: (lib) => _seedMixed(lib, tester));
       await app.screen(HomeDestination.folders);
       expect(find.byKey(homeDestinationScreenKey(HomeDestination.folders)), findsOneWidget);
-      expect(find.text('Danaview folders'), findsWidgets);
+      expect(find.text('Dovo folders'), findsWidgets);
       expect(find.textContaining('Recently deleted'), findsWidgets);
       await app.dispose();
     });
@@ -372,7 +372,7 @@ void main() {
         'without re-mounting the Home', (tester) async {
       useSurface(tester, const TestSurface(Size(390, 844), 1.0));
       final app = await _pumpApp(tester, filesHome: true, seed: (lib) => _seedMixed(lib, tester));
-      final shell = tester.state(find.byType(DanaviewHomeScreen));
+      final shell = tester.state(find.byType(DovoHomeScreen));
       // A library of a photo, a video and a document is not empty: the Overview shows the Recent
       // photos tray and no empty state (every content type counts, DESIGN_SYSTEM §10.3).
       expect(find.byKey(const ValueKey('home-empty-state')), findsNothing);
@@ -381,18 +381,18 @@ void main() {
       FilesHomeState.showTab(tester.element(overview), HomeTab.photos);
       await pumpFrames(tester, count: 8);
       expect(overview.hitTestable(), findsNothing, reason: 'the Photos tab is showing');
-      expect(tester.state(find.byType(DanaviewHomeScreen)), same(shell), reason: 'the shell switched tabs itself');
+      expect(tester.state(find.byType(DovoHomeScreen)), same(shell), reason: 'the shell switched tabs itself');
       // A See all from the Overview (the tray's own notification) does the same.
       await app.tab(HomeTab.home);
-      expect(tester.state(find.byType(DanaviewHomeScreen)), same(shell));
+      expect(tester.state(find.byType(DovoHomeScreen)), same(shell));
       FilesHomeState.showScreen(tester.element(overview), HomeDestination.folders);
       await pumpFrames(tester, count: 8);
       expect(find.byKey(homeDestinationScreenKey(HomeDestination.folders)), findsOneWidget);
-      expect(find.text('Danaview folders'), findsWidgets);
+      expect(find.text('Dovo folders'), findsWidgets);
       await tester.tap(find.tooltip('Back').last);
       await pumpFrames(tester, count: 8);
       expect(find.byKey(homeDestinationScreenKey(HomeDestination.folders)), findsNothing);
-      expect(tester.state(find.byType(DanaviewHomeScreen)), same(shell), reason: 'no keyed re-mount');
+      expect(tester.state(find.byType(DovoHomeScreen)), same(shell), reason: 'no keyed re-mount');
       await app.dispose();
     });
 
@@ -495,7 +495,7 @@ void main() {
     final field = find.byKey(const ValueKey('library-search-field'));
     final filter = find.byKey(const ValueKey('home-filter'));
 
-    for (final (width, gutter) in [(1280.0, DanaviewSpacing.xxl), (375.0, DanaviewSpacing.lg)]) {
+    for (final (width, gutter) in [(1280.0, DovoSpacing.xxl), (375.0, DovoSpacing.lg)]) {
       testWidgets('${width.toInt()} px: the field takes the free width, the square filter button sits 8 pt to its right',
           (tester) async {
         useSurface(tester, TestSurface(Size(width, 812), 1.0, padding: const EdgeInsets.only(top: 47, bottom: 34)));
@@ -506,12 +506,12 @@ void main() {
         await app.tab(HomeTab.videos);
         final f = tester.getRect(field);
         final b = tester.getRect(filter);
-        expect(b.left - f.right, moreOrLessEquals(DanaviewSpacing.sm, epsilon: 0.5));
+        expect(b.left - f.right, moreOrLessEquals(DovoSpacing.sm, epsilon: 0.5));
         expect(b.right, moreOrLessEquals(width - gutter, epsilon: 0.5), reason: 'no max-width cap');
         expect(f.left, moreOrLessEquals(gutter, epsilon: 0.5));
         expect(b.width, moreOrLessEquals(b.height));
         expect(b.center.dy, moreOrLessEquals(f.center.dy, epsilon: 1));
-        expectEqualRowHeights(tester, [field, filter], height: DanaviewSpacing.controlHeight);
+        expectEqualRowHeights(tester, [field, filter], height: DovoSpacing.controlHeight);
         expect(find.tooltip(HomeChromeLabels.filter), findsOneWidget);
         // Import is the title row's 44 pt (+) target with a tooltip and an "Import" label.
         final import = find.byKey(const ValueKey('home-import'));

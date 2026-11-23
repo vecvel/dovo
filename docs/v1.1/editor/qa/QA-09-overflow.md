@@ -21,9 +21,9 @@ For every state of every surface:
 
 - **`takeException() == null`**: no overflow, layout or build error. The rig collects every framework error with its own message, so one run lists all of them instead of stopping at the first.
 - **`expectInside`**: the fixed chrome lies inside the screen. This covers the editor top bar, the inspector header and its dock or side pane, the Projects "New" button and the recovery dialog buttons.
-- **`fitsFully`**: no visible `DanaviewButton` label and no `DanaviewSectionHeader` is cut by its line limit.
+- **`fitsFully`**: no visible `DovoButton` label and no `DovoSectionHeader` is cut by its line limit.
 
-The suite **loads the real fonts**: Figtree from danaview_ui_kit, plus the 10 content fonts. Labels are measured with the glyphs users see. The test font draws every glyph as a 1 em square, which is about 1.8× wider than Figtree, so with it every narrow button would report a false truncation.
+The suite **loads the real fonts**: Figtree from dovo_ui_kit, plus the 10 content fonts. Labels are measured with the glyphs users see. The test font draws every glyph as a 1 em square, which is about 1.8× wider than Figtree, so with it every narrow button would report a false truncation.
 
 Every surface is rendered with **long-content fixtures** (`test/overflow/overflow_fixtures.dart`):
 
@@ -38,9 +38,9 @@ Every surface is rendered with **long-content fixtures** (`test/overflow/overflo
 
 ## Surfaces → tests
 
-All danaview_editor tests run on the PR subset in flutter-packages CI. The nightly script runs them on the full matrix.
+All dovo_editor tests run on the PR subset in flutter-packages CI. The nightly script runs them on the full matrix.
 
-| Surface (BUILD_PLAN QA-09) | QA-09 long-content suite (`packages/danaview_editor/test/overflow/`) | Per-ticket matrix tests (deeper states) |
+| Surface (BUILD_PLAN QA-09) | QA-09 long-content suite (`packages/dovo_editor/test/overflow/`) | Per-ticket matrix tests (deeper states) |
 |---|---|---|
 | Projects | `screens_overflow_test.dart`: long list with badges, recovery banner and footer, scrolled through; empty state | `test/projects/projects_screen_test.dart` |
 | New project | `screens_overflow_test.dart`: New project and Rename sheets | `test/flows/import/new_project_sheet_test.dart`, `import_media_sheet_test.dart` |
@@ -58,13 +58,13 @@ All danaview_editor tests run on the PR subset in flutter-packages CI. The night
 
 `coverage_manifest_test.dart` keeps this table honest. It fails if a mapped file disappears, if a mapped file stops using `testSurfaces`/`testOverflow`, or if the nightly script stops running the root entry tests.
 
-**Home header and player.** These surfaces are in danaview_features. ARCH §4.2 rule 7 lets danaview_editor import only `chrome`, `orientation` and `storage` from that package, and the architecture test also scans test files, so this suite cannot render them. Their overflow tests are owned by UX-03 and UX-41 at the repository root. They cover 280–1280 px at 1.35 (Home) and 280×560 / 560×280 at 1.35 (player), not the full 84-surface matrix. The nightly script runs them. Extending them to the full matrix is a follow-up for their owners.
+**Home header and player.** These surfaces are in dovo_features. ARCH §4.2 rule 7 lets dovo_editor import only `chrome`, `orientation` and `storage` from that package, and the architecture test also scans test files, so this suite cannot render them. Their overflow tests are owned by UX-03 and UX-41 at the repository root. They cover 280–1280 px at 1.35 (Home) and 280×560 / 560×280 at 1.35 (player), not the full 84-surface matrix. The nightly script runs them. Extending them to the full matrix is a follow-up for their owners.
 
 ## Running it
 
 ```sh
 # PR subset (what flutter-packages CI runs; the suite is untagged, so it is never excluded)
-cd packages/danaview_editor && flutter test test/overflow
+cd packages/dovo_editor && flutter test test/overflow
 
 # Full matrix, nightly: QA-09 suite + every per-ticket matrix test + the root entry tests
 scripts/ci/editor/nightly.sh overflow_full
@@ -79,9 +79,9 @@ scripts/ci/editor/nightly.d/overflow_full.sh --root     # only the Home/player t
 scripts/ci/editor/nightly.d/overflow_full.sh --name 'editor with every inspector panel [280x500 @1.35 android]' test/overflow/editor_inspector_overflow_test.dart
 ```
 
-`--name` passes `--plain-name` to `flutter test`. Each test name carries its surface, so the command runs exactly that test. `--surface '<name>'` (`--dart-define=DANAVIEW_OVERFLOW_SURFACE=…`) narrows every test/overflow test to one surface. The failure message lists every problem of the test with its state, for example `[volume] exception: …` or `[overlay add] DanaviewButton label "…" is truncated`.
+`--name` passes `--plain-name` to `flutter test`. Each test name carries its surface, so the command runs exactly that test. `--surface '<name>'` (`--dart-define=DOVO_OVERFLOW_SURFACE=…`) narrows every test/overflow test to one surface. The failure message lists every problem of the test with its state, for example `[volume] exception: …` or `[overlay add] DovoButton label "…" is truncated`.
 
-Logs go to `packages/danaview_editor/build/overflow_full/`. `OVERFLOW_JOBS` sets parallel test files (default 2, because the matrix is memory-heavy).
+Logs go to `packages/dovo_editor/build/overflow_full/`. `OVERFLOW_JOBS` sets parallel test files (default 2, because the matrix is memory-heavy).
 
 ## Known defects
 
@@ -105,7 +105,7 @@ These came from the first full-matrix run of the per-ticket matrix tests (`overf
 
 | Run | Command | Result |
 |---|---|---|
-| PR subset (6 surfaces) | `cd packages/danaview_editor && flutter test test/overflow` | 82 tests passed (2026-10-15) |
+| PR subset (6 surfaces) | `cd packages/dovo_editor && flutter test test/overflow` | 82 tests passed (2026-10-15) |
 | Full matrix, QA-09 suite (84 surfaces) | `scripts/ci/editor/nightly.d/overflow_full.sh --suite` | 1018 tests passed. 288 `KNOWN DEFECT FIX-UX-22-2` lines; this run fails with `--strict` until UX-22 is fixed (2026-10-15) |
 | Full matrix, per-ticket matrix tests | `scripts/ci/editor/nightly.d/overflow_full.sh` (part 2) | Fails: the UX-12, UX-14 and UX-18 findings above (2026-10-15) |
 | Home header and player (repo root) | `scripts/ci/editor/nightly.d/overflow_full.sh --root` | 32 tests passed (2026-10-15) |

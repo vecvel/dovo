@@ -1,0 +1,10 @@
+name: dovo_features
+dependencies:
+  flutter:
+    sdk: flutter
+dev_dependencies:
+  dovo_editor_engine_api:
+    path: ../dovo_editor_engine_api
+dependency_overrides:
+  dovo_whisper:
+    path: ../dovo_whisper

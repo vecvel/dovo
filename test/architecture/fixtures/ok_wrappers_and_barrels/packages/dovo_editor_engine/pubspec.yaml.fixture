@@ -1,0 +1,13 @@
+name: dovo_editor_engine
+dependencies:
+  flutter:
+    sdk: flutter
+  meta: ^1.11.0
+  dovo_editor_core:
+    path: ../dovo_editor_core
+  dovo_editor_engine_api:
+    path: ../dovo_editor_engine_api
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  pigeon: ^29.0.0

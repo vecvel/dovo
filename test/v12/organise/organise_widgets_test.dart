@@ -3,18 +3,18 @@
 // BUILD_PLAN HOM-19 UI: the favourite star on files and folders, the Favourites row of the
 // Overview and the Favourites filter toggle, Recents with its one Clear button (trashed files
 // never shown), the sort button remembering per folder and per list; without a store
-// (DANAVIEW_FILES_HOME off) the row and section render nothing; the layout matrix 280–1280 px ×
+// (DOVO_FILES_HOME off) the row and section render nothing; the layout matrix 280–1280 px ×
 // text scale 0.85–1.35 with ≥ 44 px targets and semantics labels (ARCH §1.4).
 
 import 'dart:io';
 
-import 'package:danaview_features/src/library/files/library_store_providers.dart';
-import 'package:danaview_features/src/library/organise/organise_providers.dart';
-import 'package:danaview_features/src/library/organise/organise_widgets.dart';
+import 'package:dovo_features/src/library/files/library_store_providers.dart';
+import 'package:dovo_features/src/library/organise/organise_providers.dart';
+import 'package:dovo_features/src/library/organise/organise_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../library_test_utils.dart';
 
@@ -51,7 +51,7 @@ class _Lib {
 Widget _app(LibraryTestEnv env, Widget body, {LibraryStore? store, double textScale = 1.0, List<Override> overrides = const []}) => libraryTestApp(
       env,
       ColoredBox(
-        color: DanaviewColors.background,
+        color: DovoColors.background,
         child: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [body])),
       ),
       textScale: textScale,
@@ -173,7 +173,7 @@ void main() {
     await env.dispose();
   });
 
-  testWidgets('the sort button remembers per Danaview folder and per named list', (tester) async {
+  testWidgets('the sort button remembers per Dovo folder and per named list', (tester) async {
     useSurface(tester, librarySurfaces[4]);
     final env = await LibraryTestEnv.create();
     final lib = await _Lib.open(tester);

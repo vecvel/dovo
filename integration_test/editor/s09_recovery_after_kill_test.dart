@@ -13,11 +13,11 @@
 
 // ignore_for_file: implementation_imports
 
-import 'package:danaview_editor/danaview_editor.dart';
-import 'package:danaview_editor/src/editor/contracts/action_ids.dart';
-import 'package:danaview_editor/src/editor/state/editor_state.dart' show SavePhase;
-import 'package:danaview_editor_core/model.dart';
-import 'package:danaview_editor_core/ops.dart' show SetText;
+import 'package:dovo_editor/dovo_editor.dart';
+import 'package:dovo_editor/src/editor/contracts/action_ids.dart';
+import 'package:dovo_editor/src/editor/state/editor_state.dart' show SavePhase;
+import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_editor_core/ops.dart' show SetText;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 

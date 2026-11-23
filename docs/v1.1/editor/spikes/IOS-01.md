@@ -18,7 +18,7 @@ needs a real iPhone is listed as *deferred* below with what to run.
 | Item | Question | Outcome (simulator) | Device |
 |---|---|---|---|
 | V-N9 | `-fcikernel` metallib from a CocoaPods static-library target, loaded with `CIKernel(functionName:fromMetalLibraryData:)` | **Yes.** Loads and matches the CPU reference within 1/255 on iOS 26.5 and 18.2 (static-library linkage); `[[stitchable]]` alternative also works. Metallibs are **prebuilt** (Xcode 26 ships no Metal compiler). | Device *build* OK (arm64 iphoneos, unsigned, all 3 linkages, `tools/verify_pod_linkage.sh`); device *load* deferred: no device available |
-| V-N10 | Exact-seek ack 200/200 with a `danaview.frame` attachment | **200/200 acked, 0 content errors** on iOS 26.5 (half-res and 1080p) and iOS 18.2 (with the Metal-texture source path, §2.4). Final runs p50 11.6–14.0 ms, p95 17.2–21.6 ms, all ≤ 70 ms (earlier loaded runs up to p95 89 ms). | iPhone 7 / iOS 15.8: deferred (no lab device) |
+| V-N10 | Exact-seek ack 200/200 with a `dovo.frame` attachment | **200/200 acked, 0 content errors** on iOS 26.5 (half-res and 1080p) and iOS 18.2 (with the Metal-texture source path, §2.4). Final runs p50 11.6–14.0 ms, p95 17.2–21.6 ms, all ≤ 70 ms (earlier loaded runs up to p95 89 ms). | iPhone 7 / iOS 15.8: deferred (no lab device) |
 | V-N11 | iOS background GPU failure mode | **Simulator does not reproduce it** (measured, `DVSpikeBackground` on iOS 26.5): GPU export keeps running in the background with `backgroundTimeRemaining` = `Double.greatestFiniteMagnitude`, no encoder or Metal error, writer `.completed` (§2.6). | Deferred: real iPhone on iOS 18 and 26 (no device available) |
 | V-N20 | Export backgrounded > 30 s: encoder error, writer status, segmented resume, `BGTaskScheduler.supportedResources.contains(.gpu)` | Segmented writer interrupt + resume + passthrough concat proven frame-exact (XCTest 90/90, SPS/PPS shared; UI test: interrupted on `didEnterBackground`, resumed on return, 1200/1200 frames). Simulator (iPhone 17 Pro, iOS 26.5): `supportedResources.contains(.gpu)` = **false**; plain and `beginBackgroundTask` exports complete in the background (writer status 2, no error) — not device behaviour. | Deferred: real iPhone on iOS 18 and 26 (no device available) |
 | V-N21 | `MTAudioProcessingTap` sees composition-time ranges after `scaleTimeRange`; gain 2.0 = +6.02 ± 0.1 dB in AVPlayer and AVAssetReaderAudioMixOutput | **Yes, with `.timeDomain`**: +6.0206 dB in all three segments (1×, 2×, 0.5×) in the reader and +6.02 dB in AVPlayer; range starts are composition time (error ≤ 0.04 ms). **`.spectral` and `.varispeed` are broken in the reader over scaled ranges** (silence after the first rate change, occasional hangs). | Deferred (level/timing are not device-specific, but confirm once) |
@@ -84,7 +84,7 @@ correct, cut frames 30, 31, 32, 60, 61, 62 seen. The same plan built with µs `C
 
 `seek(to: CMTime(k, 30), toleranceBefore/After: .zero)` with
 `seekingWaitsForVideoCompositionRendering = true`, then poll `AVPlayerItemVideoOutput` until the
-buffer's `danaview.frame` attachment == k. The attachment set with `.shouldPropagate` survives the
+buffer's `dovo.frame` attachment == k. The attachment set with `.shouldPropagate` survives the
 video output (same buffer). 200 seeded random seeks over an 8 s 1080p30 composition with a 720p25
 PiP over [2 s, 6 s):
 
@@ -244,7 +244,7 @@ multiplies by 2.0.
     ProMotion; the device number (60 Hz and 120 Hz, wired and Bluetooth audio routes;
     `AVAudioSession.outputLatency` was 0.1 ms on the simulator) is deferred (§5).
 
-## 3. Build settings ENG-06 must apply (danaview_editor_engine podspec)
+## 3. Build settings ENG-06 must apply (dovo_editor_engine podspec)
 
 ```ruby
 s.platform         = :ios, '15.0'
@@ -275,7 +275,7 @@ s.pod_target_xcconfig = {
   (dynamic), so the loader must use `Bundle(for: <class in the pod>)`, never `Bundle.main`. Both
   per-SDK metallibs ship in every build (8 KB each); acceptable, no per-SDK resource filtering needed.
 - Info.plist (app): `UIBackgroundModes` not needed for the iPhone `paused` kind; iPad `continued`
-  needs `BGTaskSchedulerPermittedIdentifiers` covering `com.vecvel.danaview.export.*` and Apple's GPU
+  needs `BGTaskSchedulerPermittedIdentifiers` covering `com.vecvel.dovo.export.*` and Apple's GPU
   continued-processing entitlement (exact key to be taken from the iOS 26 SDK when IOS-13 enables
   it) — enable only after the device run of V-N20; the spike did not exercise it.
 - No Pigeon change is required by this spike. Pass to IOS-03/08/09/10/12/18 (not ENG-06): retain

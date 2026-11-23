@@ -1,7 +1,7 @@
 // OWNER: HOM-28
 //
 // S4 wiring of the PDF page tools (BUILD_PLAN v1.2 §1A slice S4; lib/wiring/pdf_tools_wiring.dart)
-// over an in-process fixture library and a fake danaview_pdf engine:
+// over an in-process fixture library and a fake dovo_pdf engine:
 //
 // * flag off: no override on any platform (no menu entry, no handler, no tool button);
 // * flag on: the handlers exist only where the engine reports the tools (not on Windows and Linux,
@@ -11,20 +11,20 @@
 //   multi-select "Merge into PDF" opens the merge screen with the selection in order; the
 //   viewer scope wraps document viewers.
 
-// The root package reaches the library through danaview_features in its fixtures.
+// The root package reaches the library through dovo_features in its fixtures.
 // ignore_for_file: depend_on_referenced_packages, implementation_imports
 
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:danaview/wiring/files_home_wiring.dart' show mediaItemOfEntry;
-import 'package:danaview/wiring/pdf_tools_wiring.dart';
-import 'package:danaview_documents/danaview_documents.dart';
-import 'package:danaview_features/src/flags.dart';
-import 'package:danaview_features/src/library/file_actions/file_actions.dart';
-import 'package:danaview_features/src/library/import/import_providers.dart' show importStagingDirectoryProvider;
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_pdf/danaview_pdf.dart';
+import 'package:dovo/wiring/files_home_wiring.dart' show mediaItemOfEntry;
+import 'package:dovo/wiring/pdf_tools_wiring.dart';
+import 'package:dovo_documents/dovo_documents.dart';
+import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_features/src/library/file_actions/file_actions.dart';
+import 'package:dovo_features/src/library/import/import_providers.dart' show importStagingDirectoryProvider;
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_pdf/dovo_pdf.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

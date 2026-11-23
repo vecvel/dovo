@@ -1,0 +1,7 @@
+source: DovoKernels.metal
+source_sha256: e894d678ba8a52534ff7e6484b01f0559035f2726404460e9bfd03d2ea55188d
+compiler: Apple metal version 32023.922 (metalfe-32023.922.4)
+flags: metal -c -fcikernel -target air64-apple-ios15.0[-simulator] / metallib -cikernel
+min_ios: 15.0
+dv_kernels.iphoneos.metallib: 4fe079ba9e56dcc1dccf715631be9f591e1d032c9133174c520235de67b405e5
+dv_kernels.iphonesimulator.metallib: 035938b7e8804fff0499226ef120675bfea5773cf7e736e030e63d75b5ae5442

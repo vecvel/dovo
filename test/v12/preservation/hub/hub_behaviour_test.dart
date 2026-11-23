@@ -1,7 +1,7 @@
 // OWNER: HOM-06
 //
 // BUILD_PLAN HOM-06 (FILES_MEDIA_HOME_PLAN P-1, P-2, P-3, P-7; ARCH v1.2 V2-32): the Now Playing
-// card, Continue watching and the quick actions behave exactly as in 1.1 with DANAVIEW_FILES_HOME
+// card, Continue watching and the quick actions behave exactly as in 1.1 with DOVO_FILES_HOME
 // off and in the `Home` tab with it on. Since the Cinema B Home (DESIGN_SYSTEM §10) Continue
 // watching is a row of media cards and the quick actions are the Import (+) menu's first rows
 // (the buttons of the empty Home's one empty state). Each behaviour runs under both flag values; the callback
@@ -10,10 +10,10 @@
 
 import 'dart:io';
 
-import 'package:danaview_domain/danaview_domain.dart';
-import 'package:danaview_features/src/library/library_format.dart';
-import 'package:danaview_features/danaview_features.dart' show HomeMediaCard;
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_features/src/library/library_format.dart';
+import 'package:dovo_features/dovo_features.dart' show HomeMediaCard;
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -40,7 +40,7 @@ Future<void> _menu(WidgetTester tester, int row, String item) async {
 Future<void> _openLink(WidgetTester tester, String link) async {
   await tapQuickAction(tester, 'Open link');
   await tester.enterText(find.byType(EditableText), link);
-  await tester.tap(find.widgetWithText(DanaviewButton, 'Play'));
+  await tester.tap(find.widgetWithText(DovoButton, 'Play'));
   await pumpFrames(tester);
 }
 
@@ -91,9 +91,9 @@ Future<List<Object?>> _runScript(WidgetTester tester, Directory tree, {required 
 
   // P-2: Clear history.
   await _scrollTo(tester, find.text('Clear'), filesHome: filesHome);
-  await tester.tap(find.widgetWithText(DanaviewButton, 'Clear'));
+  await tester.tap(find.widgetWithText(DovoButton, 'Clear'));
   await pumpFrames(tester);
-  await tester.tap(find.widgetWithText(DanaviewButton, 'Clear').last);
+  await tester.tap(find.widgetWithText(DovoButton, 'Clear').last);
   await pumpFrames(tester);
   log.add(['cleared', env.library.getRecentlyPlayed(), find.text('Continue watching').evaluate().length]);
 
@@ -207,15 +207,15 @@ void main() {
 
       testWidgets('P-2: Clear asks first; Cancel keeps the history, Clear empties it', (tester) async {
         final env = await pumpHub(tester, filesHome: on, tree: tree);
-        await tester.tap(find.widgetWithText(DanaviewButton, 'Clear'));
+        await tester.tap(find.widgetWithText(DovoButton, 'Clear'));
         await pumpFrames(tester);
         expect(find.text('Clear Continue watching'), findsOneWidget);
-        await tester.tap(find.widgetWithText(DanaviewButton, 'Cancel'));
+        await tester.tap(find.widgetWithText(DovoButton, 'Cancel'));
         await pumpFrames(tester);
         expect(env.library.getRecentlyPlayed(), hasLength(10));
-        await tester.tap(find.widgetWithText(DanaviewButton, 'Clear'));
+        await tester.tap(find.widgetWithText(DovoButton, 'Clear'));
         await pumpFrames(tester);
-        await tester.tap(find.widgetWithText(DanaviewButton, 'Clear').last);
+        await tester.tap(find.widgetWithText(DovoButton, 'Clear').last);
         await pumpFrames(tester);
         expect(env.library.getRecentlyPlayed(), isEmpty);
         expect(env.session.getResumeInfo(history[0].id), isNull);
@@ -294,7 +294,7 @@ void main() {
 
         await tapQuickAction(tester, 'Open link');
         await tester.enterText(find.byType(EditableText), 'ftp://files.example.com/movie.mp4');
-        await tester.tap(find.widgetWithText(DanaviewButton, 'Play'));
+        await tester.tap(find.widgetWithText(DovoButton, 'Play'));
         await pumpFrames(tester);
         expect(find.text(MediaUrl.validationError('ftp://files.example.com/movie.mp4')!), findsOneWidget);
         expect(calls.playerOpens, hubProtocolLinks.length);

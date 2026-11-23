@@ -2,21 +2,21 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:danaview_data/danaview_data.dart';
-import 'package:danaview_domain/danaview_domain.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_platform/danaview_platform.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_platform/dovo_platform.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'router/app_router.dart';
 
-class DanaviewApp extends ConsumerStatefulWidget {
-  const DanaviewApp({super.key});
+class DovoApp extends ConsumerStatefulWidget {
+  const DovoApp({super.key});
 
   @override
-  ConsumerState<DanaviewApp> createState() => _DanaviewAppState();
+  ConsumerState<DovoApp> createState() => _DovoAppState();
 }
 
-class _DanaviewAppState extends ConsumerState<DanaviewApp> {
+class _DovoAppState extends ConsumerState<DovoApp> {
   late final GoRouter _router = createAppRouter();
   StreamSubscription<String>? _mediaSub;
   String? _lastOpenedMedia;
@@ -66,7 +66,7 @@ class _DanaviewAppState extends ConsumerState<DanaviewApp> {
         _router.push('/player');
       }
     } catch (e) {
-      debugPrint('[DanaviewApp] Failed to play incoming media: $e');
+      debugPrint('[DovoApp] Failed to play incoming media: $e');
     }
   }
 
@@ -74,15 +74,15 @@ class _DanaviewAppState extends ConsumerState<DanaviewApp> {
     var pathOrUrl = raw.trim();
     if (pathOrUrl.isEmpty) return null;
 
-    // Custom scheme: danaview://
-    if (pathOrUrl.startsWith('danaview://')) {
+    // Custom scheme: dovo://
+    if (pathOrUrl.startsWith('dovo://')) {
       final uri = Uri.tryParse(pathOrUrl);
       if (uri != null) {
         final queryUrl = uri.queryParameters['url'];
         if (queryUrl != null && queryUrl.isNotEmpty) {
           pathOrUrl = queryUrl;
         } else {
-          final stripped = pathOrUrl.substring('danaview://'.length);
+          final stripped = pathOrUrl.substring('dovo://'.length);
           if (stripped.startsWith('http://') ||
               stripped.startsWith('https://') ||
               stripped.startsWith('/')) {
@@ -115,7 +115,7 @@ class _DanaviewAppState extends ConsumerState<DanaviewApp> {
           localPath = imported.first;
         }
       } catch (e) {
-        debugPrint('[DanaviewApp] LibraryStorage import error: $e');
+        debugPrint('[DovoApp] LibraryStorage import error: $e');
       }
     }
 
@@ -125,9 +125,9 @@ class _DanaviewAppState extends ConsumerState<DanaviewApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp.router(
-      title: 'Danaview',
+      title: 'Dovo',
       debugShowCheckedModeBanner: false,
-      theme: DanaviewTheme.darkTheme,
+      theme: DovoTheme.darkTheme,
       routerConfig: _router,
       builder: (context, child) => MediaQuery.withClampedTextScaling(
         minScaleFactor: 0.85,

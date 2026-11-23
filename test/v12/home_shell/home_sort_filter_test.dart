@@ -3,17 +3,17 @@
 // filter is on, the tab shows one dismissible "Filtered: …" capsule, and the Documents tab has no
 // chip rows of its own (its type filter is in the sheet).
 
-// The root package reaches danaview_library through danaview_features.
+// The root package reaches dovo_library through dovo_features.
 // ignore_for_file: depend_on_referenced_packages
 
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/library/files/library_store_providers.dart';
-import 'package:danaview_features/src/library/filters/home_tab_options.dart' show LibraryAllSort;
-import 'package:danaview_features/src/library/filters/sort_filter_sheet.dart';
-import 'package:danaview_features/src/library/tabs/documents_tab.dart';
-import 'package:danaview_features/src/library/tabs/videos_tab.dart';
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/library/files/library_store_providers.dart';
+import 'package:dovo_features/src/library/filters/home_tab_options.dart' show LibraryAllSort;
+import 'package:dovo_features/src/library/filters/sort_filter_sheet.dart';
+import 'package:dovo_features/src/library/tabs/documents_tab.dart';
+import 'package:dovo_features/src/library/tabs/videos_tab.dart';
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -42,7 +42,7 @@ void main() {
     await lib.run(tester, (s) => s.write((w, _) => w.setEntryFavourite(videos['Alpha.mp4']!.id, true)));
     await tester.pumpWidget(libraryTestApp(
       env,
-      DanaviewHomeScreen(
+      DovoHomeScreen(
         onOpenPlayer: () {},
         onOpenFolder: (_) {},
         onOpenPlaylist: (_) {},
@@ -72,7 +72,7 @@ void main() {
     // Sort by name.
     await _tap(tester, HomeSortFilterLabels.button);
     await _tap(tester, HomeSortFilterLabels.sort(LibraryAllSort.name));
-    expect(tester.widget<DanaviewChoiceChip>(find.byKey(HomeSortFilterLabels.sort(LibraryAllSort.name))).selected, isTrue);
+    expect(tester.widget<DovoChoiceChip>(find.byKey(HomeSortFilterLabels.sort(LibraryAllSort.name))).selected, isTrue);
     await _tap(tester, HomeSortFilterLabels.done);
     expect(shown(), ['Alpha.mp4', 'Beta.mp4', 'Gamma.mp4']);
     // A sort is no filter: no dot, no capsule.
@@ -88,7 +88,7 @@ void main() {
     final dot = tester.widget<DecoratedBox>(
       find.descendant(of: find.byKey(HomeSortFilterLabels.dot), matching: find.byType(DecoratedBox)),
     );
-    expect((dot.decoration as BoxDecoration).color, DanaviewColors.textPrimary, reason: 'a neutral white dot');
+    expect((dot.decoration as BoxDecoration).color, DovoColors.textPrimary, reason: 'a neutral white dot');
     expect(find.text('Filtered: Favourites'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('Sort and filter: Videos, 1 filter on')), findsOneWidget);
 
@@ -126,7 +126,7 @@ void main() {
     final entries = await lib.seedFixture(tester);
     await tester.pumpWidget(libraryTestApp(
       env,
-      DanaviewHomeScreen(
+      DovoHomeScreen(
         onOpenPlayer: () {},
         onOpenFolder: (_) {},
         onOpenPlaylist: (_) {},
@@ -141,7 +141,7 @@ void main() {
     await _tap(tester, homeTabKey(HomeTab.documents));
     Finder row(String name) => find.byKey(ValueKey('library-entry-${entries[name]!.id.value}'));
     expect(find.byKey(const ValueKey('documents-sub-filters')), findsNothing);
-    expect(find.byType(DanaviewChoiceChip), findsNothing, reason: 'no chip rows on the tab');
+    expect(find.byType(DovoChoiceChip), findsNothing, reason: 'no chip rows on the tab');
     expect(row('Report.pdf'), findsOneWidget);
     expect(row('Letter.docx'), findsOneWidget);
 

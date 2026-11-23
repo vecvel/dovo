@@ -2,7 +2,7 @@
 // EXTENDED: S3-W (slice S3 "Documents: view and share-in": the Documents tab shown, documents and
 // other files opened through HOM-23's viewer router with the native viewers, audio in the player,
 // the S3 overrides of lib/wiring/documents_wiring.dart and the Share Extension inbox host. Still
-// nothing with DANAVIEW_FILES_HOME off.)
+// nothing with DOVO_FILES_HOME off.)
 // EXTENDED: HOM-30 (Settings › Privacy also lists the saved signatures of the PDF sign tool, with
 // "Delete all", where the platform reports the sign tool.)
 // EXTENDED: S4-W (the selection bar's file group offers "Merge into PDF" once the S4 merge handler
@@ -12,14 +12,14 @@
 // PDFs and other documents and "Merge into PDF" works across types, FIX-S4Q-2.)
 //
 // S2 wiring (BUILD_PLAN v1.2 §1A, slice S2 "Photos & Files Home"; the slice's share of INT-103):
-// the Files & Media Home behind DANAVIEW_FILES_HOME. With the flag off (the default, never flipped
+// the Files & Media Home behind DOVO_FILES_HOME. With the flag off (the default, never flipped
 // in code) nothing here runs: [filesHomeOverrides] returns no override, [appHomeScreen] builds the
-// 1.1 `DanaviewHomeScreen` exactly as before and [appSettingsSectionsFor] adds no section, so the
+// 1.1 `DovoHomeScreen` exactly as before and [appSettingsSectionsFor] adds no section, so the
 // app is the S1 app.
 //
 // With the flag on the app root:
 //
-// * opens the library (`library.db`, Danaview folders, Recently deleted; HOM-17) under the
+// * opens the library (`library.db`, Dovo folders, Recently deleted; HOM-17) under the
 //   application-support directory (ARCH v1.2 §5.2), with the native backup flag on `imports/`
 //   (HOM-02), and runs the Recently deleted sweep daily while the app is in the foreground;
 // * opens the thumbnail cache under the cache directory (HOM-04) and trims it on memory pressure;
@@ -51,42 +51,42 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:danaview_data/danaview_data.dart' show AppStorage, LibraryRepository;
-import 'package:danaview_documents/danaview_documents.dart' show SavedSignaturesSettingsSection;
-import 'package:danaview_domain/danaview_domain.dart' show MediaRef;
-import 'package:danaview_engine/danaview_engine.dart' show MpvFrameGrabber;
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/flags.dart';
-import 'package:danaview_features/src/library/file_actions/file_actions.dart';
-import 'package:danaview_features/src/library/files/library_store_providers.dart';
-import 'package:danaview_features/src/library/filters/entry_widgets.dart' show LibraryEntryActions;
-import 'package:danaview_features/src/library/filters/library_filters.dart';
-import 'package:danaview_features/src/library/home/home_documents_section.dart';
-import 'package:danaview_features/src/library/home/recent_photos_tray.dart';
-import 'package:danaview_features/src/library/import/import_pickers.dart';
-import 'package:danaview_features/src/library/import/import_providers.dart';
-import 'package:danaview_features/src/library/organise/organise_providers.dart';
-import 'package:danaview_features/src/library/organise/organise_widgets.dart';
-import 'package:danaview_features/src/library/photo_viewer/photo_viewer_actions.dart';
-import 'package:danaview_features/src/library/photo_viewer/photo_viewer_entry.dart' show PhotoViewerEntry, photoMimeTypeOf;
-import 'package:danaview_features/src/library/photo_viewer/photo_viewer_screen.dart';
-import 'package:danaview_features/src/library/desktop/desktop_sidebar.dart' show DesktopPhotoSidebarPane;
-import 'package:danaview_features/src/library/photos/photos_tab_providers.dart' show readDanaviewPhotos;
-import 'package:danaview_features/src/library/search/library_search_field.dart';
-import 'package:danaview_features/src/library/sources/desktop_photos_source.dart' show desktopPlatformFor;
-import 'package:danaview_features/src/library/selection/selection_bar.dart';
-import 'package:danaview_features/src/library/tabs/all_tab.dart';
-import 'package:danaview_features/src/library/tabs/documents_tab.dart';
-import 'package:danaview_features/src/library/tabs/folders_tab.dart';
-import 'package:danaview_features/src/library/tabs/photos_tab.dart';
-import 'package:danaview_features/src/library/tabs/videos_tab.dart';
-import 'package:danaview_features/src/library/thumbs/thumbnail_providers.dart';
-import 'package:danaview_features/src/library/thumbs/thumbnail_service.dart' show ThumbnailService, VideoFrameFallback;
-import 'package:danaview_features/src/more/settings_sections/library_storage_section.dart';
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_library_native/danaview_library_native.dart' show NativeBackupFlags;
-import 'package:danaview_pdf/danaview_pdf.dart' show PdfTool;
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_data/dovo_data.dart' show AppStorage, LibraryRepository;
+import 'package:dovo_documents/dovo_documents.dart' show SavedSignaturesSettingsSection;
+import 'package:dovo_domain/dovo_domain.dart' show MediaRef;
+import 'package:dovo_engine/dovo_engine.dart' show MpvFrameGrabber;
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_features/src/library/file_actions/file_actions.dart';
+import 'package:dovo_features/src/library/files/library_store_providers.dart';
+import 'package:dovo_features/src/library/filters/entry_widgets.dart' show LibraryEntryActions;
+import 'package:dovo_features/src/library/filters/library_filters.dart';
+import 'package:dovo_features/src/library/home/home_documents_section.dart';
+import 'package:dovo_features/src/library/home/recent_photos_tray.dart';
+import 'package:dovo_features/src/library/import/import_pickers.dart';
+import 'package:dovo_features/src/library/import/import_providers.dart';
+import 'package:dovo_features/src/library/organise/organise_providers.dart';
+import 'package:dovo_features/src/library/organise/organise_widgets.dart';
+import 'package:dovo_features/src/library/photo_viewer/photo_viewer_actions.dart';
+import 'package:dovo_features/src/library/photo_viewer/photo_viewer_entry.dart' show PhotoViewerEntry, photoMimeTypeOf;
+import 'package:dovo_features/src/library/photo_viewer/photo_viewer_screen.dart';
+import 'package:dovo_features/src/library/desktop/desktop_sidebar.dart' show DesktopPhotoSidebarPane;
+import 'package:dovo_features/src/library/photos/photos_tab_providers.dart' show readDovoPhotos;
+import 'package:dovo_features/src/library/search/library_search_field.dart';
+import 'package:dovo_features/src/library/sources/desktop_photos_source.dart' show desktopPlatformFor;
+import 'package:dovo_features/src/library/selection/selection_bar.dart';
+import 'package:dovo_features/src/library/tabs/all_tab.dart';
+import 'package:dovo_features/src/library/tabs/documents_tab.dart';
+import 'package:dovo_features/src/library/tabs/folders_tab.dart';
+import 'package:dovo_features/src/library/tabs/photos_tab.dart';
+import 'package:dovo_features/src/library/tabs/videos_tab.dart';
+import 'package:dovo_features/src/library/thumbs/thumbnail_providers.dart';
+import 'package:dovo_features/src/library/thumbs/thumbnail_service.dart' show ThumbnailService, VideoFrameFallback;
+import 'package:dovo_features/src/more/settings_sections/library_storage_section.dart';
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library_native/dovo_library_native.dart' show NativeBackupFlags;
+import 'package:dovo_pdf/dovo_pdf.dart' show PdfTool;
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:file_selector/file_selector.dart' as file_selector;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -97,7 +97,7 @@ import 'package:sqlite3_flutter_libs/sqlite3_flutter_libs.dart' show applyWorkar
 import 'documents_wiring.dart';
 import 'pdf_tools_wiring.dart' show pdfToolsSupportedProvider, signatureStoreProvider;
 
-/// Whether this build wires the Files & Media Home (`DANAVIEW_FILES_HOME`, default false).
+/// Whether this build wires the Files & Media Home (`DOVO_FILES_HOME`, default false).
 bool get filesHomeWired => FeatureFlags.filesHomeEnabled;
 
 /// The selection bar's file group with "Merge into PDF" (S4; one instance, so the provider's list
@@ -126,11 +126,11 @@ final class FilesHomeDirectories {
   /// The app's own cache directory: `Library/Caches` on iOS and Android `cacheDir` (what
   /// `getTemporaryDirectory` returns there); on macOS, Windows and Linux the per-app cache folder
   /// (`getApplicationCacheDirectory`), never the system temporary folder, which other users and
-  /// apps can share (ARCH v1.2 §5.2 `<cache>/danaview/library/thumbs/`).
+  /// apps can share (ARCH v1.2 §5.2 `<cache>/dovo/library/thumbs/`).
   final String cache;
 
   /// Where pickers stage photo and document picks before the import copies them.
-  String get importStaging => '$cache${Platform.pathSeparator}danaview${Platform.pathSeparator}import_staging';
+  String get importStaging => '$cache${Platform.pathSeparator}dovo${Platform.pathSeparator}import_staging';
 
   /// The app's directories ([AppStorage]) on [platform] (default [defaultTargetPlatform]).
   ///
@@ -265,7 +265,7 @@ final class LibrarySweepLifecycle with WidgetsBindingObserver {
   }
 }
 
-/// The Files & Media Home overrides of the app: nothing with DANAVIEW_FILES_HOME off.
+/// The Files & Media Home overrides of the app: nothing with DOVO_FILES_HOME off.
 ///
 /// With the flag on it opens the library and the thumbnail cache (failures leave each one out, so
 /// the Home still shows its 1.1 sections and empty library tabs) and installs the import, organise,
@@ -403,11 +403,11 @@ Future<void> sharePhoto(BuildContext context, FileOutPort port, PhotoViewerEntry
 
 void _toast(BuildContext context, String message, {bool error = false}) {
   if (!context.mounted) return;
-  DanaviewToast.show(
+  DovoToast.show(
     context,
     message,
-    kind: error ? DanaviewToastKind.error : DanaviewToastKind.info,
-    icon: error ? DanaviewIcons.error : null,
+    kind: error ? DovoToastKind.error : DovoToastKind.info,
+    icon: error ? DovoIcons.error : null,
   );
 }
 
@@ -416,7 +416,7 @@ void _toast(BuildContext context, String message, {bool error = false}) {
 // ---------------------------------------------------------------------------------------------
 
 /// The 1.2.0 Settings sections of this build: [base] (S1's Settings › Privacy) plus Settings ›
-/// Library storage (HOM-17) with DANAVIEW_FILES_HOME on; Settings › Privacy then also shows the
+/// Library storage (HOM-17) with DOVO_FILES_HOME on; Settings › Privacy then also shows the
 /// saved signatures (HOM-30) where signing is wired.
 SettingsSections appSettingsSectionsFor(SettingsSections base) {
   if (!filesHomeWired) return base;
@@ -471,7 +471,7 @@ MediaItem mediaItemOfEntry(FileEntry entry, String path) => switch (entry.kind) 
 
 MediaRef _fileRef(String path) => LibraryRepository.mediaRefForFile(path);
 
-/// Opens a Danaview library [entry]: a photo in the photo viewer among the library's photos, a
+/// Opens a Dovo library [entry]: a photo in the photo viewer among the library's photos, a
 /// video or audio file in the player, anything else through the viewer router (HOM-23, S3: PDF,
 /// Quick Look, text and CSV, or the file card). Records the open in Recents (HOM-19).
 Future<void> openLibraryEntry(BuildContext context, WidgetRef ref, FileEntry entry, {required VoidCallback onOpenPlayer}) =>
@@ -485,7 +485,7 @@ Future<void> openLibraryEntryWith(BuildContext context, ProviderRead read, FileE
   switch (entry.kind) {
     case FileKind.photo:
       // The viewer records the open itself.
-      final photos = readDanaviewPhotos(store);
+      final photos = readDovoPhotos(store);
       final index = photos.indexWhere((p) => p.id == entry.id);
       if (index < 0) return;
       await openPhotoViewer(context, photos, index);
@@ -500,7 +500,7 @@ Future<void> openLibraryEntryWith(BuildContext context, ProviderRead read, FileE
   }
 }
 
-/// Shows HOM-22's single-file menu for a Danaview library [entry] (Share, Open in another app,
+/// Shows HOM-22's single-file menu for a Dovo library [entry] (Share, Open in another app,
 /// Save out, Copy to, Move to, Rename, Favourite, File info, Delete, as its kind and the file-out
 /// port allow) and runs the chosen action. From S3 a document or other-file row tap opens the
 /// viewer, so this is how those rows reach the file actions S2 gave them (FIX-S3Q-1): the row
@@ -516,7 +516,7 @@ Future<void> showLibraryEntryFileMenu(BuildContext context, WidgetRef ref, FileE
 // The Home.
 // ---------------------------------------------------------------------------------------------
 
-/// The app's Home: the 1.1 [DanaviewHomeScreen] with DANAVIEW_FILES_HOME off (the same widget and
+/// The app's Home: the 1.1 [DovoHomeScreen] with DOVO_FILES_HOME off (the same widget and
 /// arguments as before S2), the Files & Media Home with it on.
 Widget appHomeScreen({
   required VoidCallback onOpenPlayer,
@@ -530,7 +530,7 @@ Widget appHomeScreen({
   VoidCallback? onNewProject,
 }) {
   if (!filesHomeWired) {
-    return DanaviewHomeScreen(
+    return DovoHomeScreen(
       onOpenPlayer: onOpenPlayer,
       onOpenFolder: onOpenFolder,
       onOpenPlaylist: onOpenPlaylist,
@@ -557,7 +557,7 @@ Widget appHomeScreen({
 /// The shell (HOM-05) keeps its selected tab to itself, so a request for another tab (the Recent
 /// photos tray's See all, a folder hit in search) re-opens the shell on that tab.
 class FilesHome extends StatefulWidget {
-  /// The Home; the callbacks are the router's, as for [DanaviewHomeScreen].
+  /// The Home; the callbacks are the router's, as for [DovoHomeScreen].
   const FilesHome({
     super.key,
     required this.onOpenPlayer,
@@ -634,7 +634,7 @@ class FilesHomeState extends State<FilesHome> {
   void _openHit(BuildContext context, WidgetRef ref, SearchHit hit) {
     final item = hit.item;
     switch (item.origin) {
-      case SearchOrigin.danaview:
+      case SearchOrigin.dovo:
         if (item.isFolder) return showScreen(context, HomeDestination.folders);
         final id = EntryId.tryParse(item.id.value);
         final entry = id == null ? null : ref.read(libraryStoreProvider)?.reader.entry(id);
@@ -675,7 +675,7 @@ class FilesHomeState extends State<FilesHome> {
     );
   }
 
-  MediaItem? _danaviewPhotoMedia(WidgetRef ref, PhotoGridItem photo) {
+  MediaItem? _dovoPhotoMedia(WidgetRef ref, PhotoGridItem photo) {
     final id = EntryId.tryParse(photo.id.value);
     final entry = id == null ? null : ref.read(libraryStoreProvider)?.reader.entry(id);
     return entry == null ? null : _itemOf(ref, entry);
@@ -701,7 +701,7 @@ class FilesHomeState extends State<FilesHome> {
                 photos: PhotosTab(
                 onOpenPhoto: (photos, index) {
                   final photo = photos[index];
-                  final media = photo.media ?? _danaviewPhotoMedia(ref, photo);
+                  final media = photo.media ?? _dovoPhotoMedia(ref, photo);
                   if (ref.read(homeSelectionProvider).isActive && media != null) {
                     ref.read(homeSelectionProvider.notifier).toggle(media);
                     return;
@@ -709,7 +709,7 @@ class FilesHomeState extends State<FilesHome> {
                   _openPhotos(context, photos, index);
                 },
                 onLongPressPhoto: (photo) {
-                  final media = photo.media ?? _danaviewPhotoMedia(ref, photo);
+                  final media = photo.media ?? _dovoPhotoMedia(ref, photo);
                   if (media != null) ref.read(homeSelectionProvider.notifier).toggle(media);
                 },
               ),
@@ -752,7 +752,7 @@ class FilesHomeState extends State<FilesHome> {
   Widget build(BuildContext context) {
     // The Share Extension inbox runs while the Home is mounted (it stays under every route).
     return InboxImportHost(
-      child: DanaviewHomeScreen(
+      child: DovoHomeScreen(
         onOpenPlayer: widget.onOpenPlayer,
         onOpenFolder: widget.onOpenFolder,
         onOpenPlaylist: widget.onOpenPlaylist,
@@ -788,7 +788,7 @@ class FilesHomePhotosPane extends StatelessWidget {
   final TargetPlatform? platform;
 
   /// The narrowest width with the sidebar beside the grid.
-  static const double twoPaneMinWidth = DanaviewBreakpoints.compact;
+  static const double twoPaneMinWidth = DovoBreakpoints.compact;
 
   /// The sidebar's width in two panes.
   static const double sidebarWidth = 260;
@@ -802,7 +802,7 @@ class FilesHomePhotosPane extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         const sidebar = DesktopPhotoSidebarPane(key: ValueKey('s2-desktop-sidebar'));
-        const divider = ColoredBox(color: DanaviewColors.hairline);
+        const divider = ColoredBox(color: DovoColors.hairline);
         if (constraints.maxWidth >= twoPaneMinWidth) {
           return Row(
             key: const ValueKey('s2-photos-two-pane'),

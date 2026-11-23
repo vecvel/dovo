@@ -12,13 +12,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
 
     <application
-        android:label="Danaview"
+        android:label="Dovo"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:hardwareAccelerated="true"
         android:requestLegacyExternalStorage="true"
-        android:dataExtractionRules="@xml/danaview_data_extraction_rules"
-        android:fullBackupContent="@xml/danaview_backup_rules">
+        android:dataExtractionRules="@xml/dovo_data_extraction_rules"
+        android:fullBackupContent="@xml/dovo_backup_rules">
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -62,28 +62,28 @@
                 <data android:scheme="https" />
                 <data android:mimeType="audio/*" />
             </intent-filter>
-            <!-- Custom URI Scheme: danaview:// -->
+            <!-- Custom URI Scheme: dovo:// -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="danaview" />
+                <data android:scheme="dovo" />
             </intent-filter>
         </activity>
-        <!-- EXTENDED: INT-104/HOM-21A, Windows lane. Open with / share to Danaview for
+        <!-- EXTENDED: INT-104/HOM-21A, Windows lane. Open with / share to Dovo for
              documents, text and images (VIEW), and for those plus video (SEND, SEND_MULTIPLE).
-             The danaview_library_native plugin claims these intents (HOM-21A: import and viewer
+             The dovo_library_native plugin claims these intents (HOM-21A: import and viewer
              through the incoming bridge); a single video or audio item still takes the 1.1
              player path on MainActivity (P-7), whose filters stay unchanged. These are 1.2
-             (DANAVIEW_FILES_HOME) filters, so they live on an alias of MainActivity that is off
-             unless the flag is on: the danaviewFilesHome placeholder comes from the dart-defines in
+             (DOVO_FILES_HOME) filters, so they live on an alias of MainActivity that is off
+             unless the flag is on: the dovoFilesHome placeholder comes from the dart-defines in
              app/build.gradle.kts (enabled right from install), and MainActivity re-applies
-             BuildConfig.DANAVIEW_FILES_HOME at startup with setComponentEnabledSetting, so a
+             BuildConfig.DOVO_FILES_HOME at startup with setComponentEnabledSetting, so a
              state left by an earlier build with the other flag value is corrected. -->
         <activity-alias
             android:name=".IncomingDocumentsAlias"
             android:targetActivity=".MainActivity"
-            android:enabled="${danaviewFilesHome}"
+            android:enabled="${dovoFilesHome}"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

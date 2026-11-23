@@ -31,17 +31,17 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:danaview_editor/danaview_editor.dart';
-import 'package:danaview_editor/src/editor/contracts/action_ids.dart';
-import 'package:danaview_editor/src/editor/flows/export/export_controller.dart';
-import 'package:danaview_editor/src/editor/flows/relink/relink_controller.dart';
-import 'package:danaview_editor/src/editor/state/editor_state.dart' show SavePhase;
-import 'package:danaview_editor/src/editor/state/media_health_controller.dart';
-import 'package:danaview_editor_core/codec.dart' show currentProjectMinReader, currentProjectSchema;
-import 'package:danaview_editor_core/model.dart';
-import 'package:danaview_editor_core/ops.dart' show AddMarker, EditSession, SetText;
-import 'package:danaview_editor_core/plan.dart';
-import 'package:danaview_editor_core/store.dart';
+import 'package:dovo_editor/dovo_editor.dart';
+import 'package:dovo_editor/src/editor/contracts/action_ids.dart';
+import 'package:dovo_editor/src/editor/flows/export/export_controller.dart';
+import 'package:dovo_editor/src/editor/flows/relink/relink_controller.dart';
+import 'package:dovo_editor/src/editor/state/editor_state.dart' show SavePhase;
+import 'package:dovo_editor/src/editor/state/media_health_controller.dart';
+import 'package:dovo_editor_core/codec.dart' show currentProjectMinReader, currentProjectSchema;
+import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_editor_core/ops.dart' show AddMarker, EditSession, SetText;
+import 'package:dovo_editor_core/plan.dart';
+import 'package:dovo_editor_core/store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
@@ -227,7 +227,7 @@ void main() {
       qa10Report('V-D3 bookmark across launches', 'not run', 'no host media in the edit phase');
     }
 
-    // Full session part 1: an export with "Keep a copy in Danaview" (D-44: Documents/Exports only).
+    // Full session part 1: an export with "Keep a copy in Dovo" (D-44: Documents/Exports only).
     final handoffs = world.engine.files.records.length;
     await E2eExport.open(ed);
     final c = E2eExport.controller(ed);
@@ -305,9 +305,9 @@ void main() {
       expect(attrs[name]!['excluded'], isTrue, reason: '$name/ is excluded from backup');
     }
     if (attrs['speech']!['exists'] == true) {
-      expect(attrs['speech']!['excluded'], isTrue, reason: 'danaview/speech is excluded from backup');
+      expect(attrs['speech']!['excluded'], isTrue, reason: 'dovo/speech is excluded from backup');
     } else {
-      qa10Report('V-D4 speech', 'not present', 'danaview/speech was not created in this run (no speech model)');
+      qa10Report('V-D4 speech', 'not present', 'dovo/speech was not created in this run (no speech model)');
     }
     for (final name in ['projects', 'editorSupport', 'documents']) {
       expect(attrs[name]!['excluded'], isFalse, reason: '$name stays in backups (projects and recordings are backed up)');

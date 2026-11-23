@@ -5,10 +5,10 @@
 #
 # Needs: python3 tool/make_clips.py, and build/diarize from
 #   dart compile exe bin/diarize.dart -o build/diarize
-# Models are read from $DANAVIEW_DIARIZATION_MODELS (default ~/danaview-models/diarization).
+# Models are read from $DOVO_DIARIZATION_MODELS (default ~/dovo-models/diarization).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-M=${DANAVIEW_DIARIZATION_MODELS:-$HOME/danaview-models/diarization}
+M=${DOVO_DIARIZATION_MODELS:-$HOME/dovo-models/diarization}
 export SHERPA_LIB_DIR=${SHERPA_LIB_DIR:-$HOME/.pub-cache/hosted/pub.dev/sherpa_onnx_macos-1.13.8/macos}
 SEGDIR=$M/segmentation/sherpa-onnx-pyannote-segmentation-3-0
 THREADS=${THREADS:-2}

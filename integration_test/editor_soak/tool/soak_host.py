@@ -32,8 +32,8 @@ Commands:
           by the host mid-job) and verify.
   all     death, then soak
 
-  python3 -I integration_test/editor_soak/tool/soak_host.py -p ios -d <udid> -m ~/danaview-models soak --minutes 60
-  python3 -I integration_test/editor_soak/tool/soak_host.py -p ios -d <udid> -m ~/danaview-models death
+  python3 -I integration_test/editor_soak/tool/soak_host.py -p ios -d <udid> -m ~/dovo-models soak --minutes 60
+  python3 -I integration_test/editor_soak/tool/soak_host.py -p ios -d <udid> -m ~/dovo-models death
   python3 -I integration_test/editor_soak/tool/soak_host.py -p android -d emulator-5554 all
 
 Android: stage the fixtures and models first (integration_test/editor/tool/e2e_host.sh -p android
@@ -72,18 +72,18 @@ import time
 import wave
 from pathlib import Path
 
-APP_ID = "com.vecvel.danaview"
+APP_ID = "com.vecvel.dovo"
 ANDROID_ACTIVITY = f"{APP_ID}/.MainActivity"
 ROOT = Path(__file__).resolve().parents[3]
 SOAK_TEST = "integration_test/editor_soak/soak_test.dart"
 DEATH_TEST = "integration_test/editor_soak/process_death_test.dart"
-FIXTURES = ROOT / "packages/danaview_editor_engine/test_fixtures/media"
+FIXTURES = ROOT / "packages/dovo_editor_engine/test_fixtures/media"
 ANDROID_APP_DATA = f"/sdcard/Android/data/{APP_ID}"
 ANDROID_SHARED = f"{ANDROID_APP_DATA}/files"
 # W4b: the folders scripts/ci/editor/e2e_android.sh prepare_shared() opens to the app, same order.
 ANDROID_SHARED_DIRS = [ANDROID_APP_DATA, ANDROID_SHARED, *(f"{ANDROID_SHARED}/{d}" for d in ("e2e_fixtures", "e2e_models", "e2e_handshake", "e2e_out"))]
 SHELL_UID = "2000"
-ANDROID_FILL = "/data/local/tmp/danaview_soak_fill"
+ANDROID_FILL = "/data/local/tmp/dovo_soak_fill"
 DEATH_JOBS = ["autosave", "proxy", "reverse", "freeze", "export", "captions"]
 GSM_NUMBER = "5551234"
 MODEL_FILES = ["ggml-tiny-q5_1.bin", "ggml-silero-v6.2.0.bin"]
@@ -446,7 +446,7 @@ class Host:
         return device_path
 
     def defines(self, phase: str, extra: list) -> list:
-        d = ["DANAVIEW_EDITOR=true", "DANAVIEW_AUTO_CAPTIONS=true", "DV_E2E_HOST=true", f"DV_E2E_PHASE={phase}", *extra]
+        d = ["DOVO_EDITOR=true", "DOVO_AUTO_CAPTIONS=true", "DV_E2E_HOST=true", f"DV_E2E_PHASE={phase}", *extra]
         if self.platform == "ios":
             d.append(f"DV_E2E_FIXTURES={FIXTURES}")
             if self.models:

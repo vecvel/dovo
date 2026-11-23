@@ -17,8 +17,8 @@ Simulator and host numbers are recorded here but never count as passes or misses
 
 | File | Measures | Engine |
 |---|---|---|
-| `packages/danaview_editor_engine/example/integration_test/perf_engine_test.dart` | the native half of the rows: export speed and working set; preview first frame (200 items), exact seek, scrub, param patch, transient, paused structural patch and memory; thumbnail miss; 2-layer playback (D-40); structural edit during playback at 2/4/6 sequences | real plugin (`MobileEditorEngine` → Pigeon → IOS-11/12/17 or AND-11/16) |
-| `packages/danaview_editor/integration_test/perf/editor_open_perf_test.dart` | Dart half of editor open → first frame (200 items); Dart heap with 1,000 items; autosave block; commit → patch (property, structural) | API-01 `FakeEditorEngine` (UI only) |
+| `packages/dovo_editor_engine/example/integration_test/perf_engine_test.dart` | the native half of the rows: export speed and working set; preview first frame (200 items), exact seek, scrub, param patch, transient, paused structural patch and memory; thumbnail miss; 2-layer playback (D-40); structural edit during playback at 2/4/6 sequences | real plugin (`MobileEditorEngine` → Pigeon → IOS-11/12/17 or AND-11/16) |
+| `packages/dovo_editor/integration_test/perf/editor_open_perf_test.dart` | Dart half of editor open → first frame (200 items); Dart heap with 1,000 items; autosave block; commit → patch (property, structural) | API-01 `FakeEditorEngine` (UI only) |
 | `…/perf/timeline_perf_test.dart` | timeline fling and pinch UI/raster per frame (1,000 items); playback with centre-follow: UI per frame and rebuild counts; centre-locked drag → scrub issued | fake engine |
 | `…/perf/projects_perf_test.dart` | Projects first paint, 40 projects | fake repository |
 | `…/perf/sprite_prepass_perf_test.dart` | V-D7: sprite pre-pass with 3,000 cues (cold and cached) | API-04 `SpritePrepass` + UX-30 fonts |
@@ -44,7 +44,7 @@ Rows that have both a native half and a UI half (editor open, commit → preview
 
 ## How to run
 
-**Host (flutter-tester).** These are functional checks; the numbers are not device numbers. Run from `packages/danaview_editor`:
+**Host (flutter-tester).** These are functional checks; the numbers are not device numbers. Run from `packages/dovo_editor`:
 
 ```
 for f in integration_test/perf/*_test.dart; do flutter test "$f" -d flutter-tester; done
@@ -52,7 +52,7 @@ for f in integration_test/perf/*_test.dart; do flutter test "$f" -d flutter-test
 
 Run the files one at a time. Several integration files in one `flutter test` call on flutter-tester fail to launch ("The log reader failed unexpectedly"); this is a tool limitation, not a test failure.
 
-**iOS simulator.** Run from `packages/danaview_editor_engine/example`:
+**iOS simulator.** Run from `packages/dovo_editor_engine/example`:
 
 ```
 flutter test integration_test/perf_engine_test.dart -d <udid>
@@ -62,8 +62,8 @@ The editor package has no runner of its own, so the app is the host. Run from th
 
 ```
 flutter drive -d <udid> \
-  --driver=packages/danaview_editor/integration_test/perf/perf_driver.dart \
-  --target=packages/danaview_editor/integration_test/perf/<name>_perf_test.dart
+  --driver=packages/dovo_editor/integration_test/perf/perf_driver.dart \
+  --target=packages/dovo_editor/integration_test/perf/<name>_perf_test.dart
 ```
 
 **Device lab (profile).** Engine suite:
@@ -83,14 +83,14 @@ Editor suite: add these flags to the `flutter drive` command above:
 **Android (Windows lane, branch `editor-android`).** The same files run unchanged:
 
 ```
-cd packages\danaview_editor_engine\example
+cd packages\dovo_editor_engine\example
 flutter test integration_test/perf_engine_test.dart -d emulator-5554
 ```
 
 From the repo root:
 
 ```
-flutter drive -d emulator-5554 --driver=packages/danaview_editor/integration_test/perf/perf_driver.dart --target=packages/danaview_editor/integration_test/perf/<name>_perf_test.dart
+flutter drive -d emulator-5554 --driver=packages/dovo_editor/integration_test/perf/perf_driver.dart --target=packages/dovo_editor/integration_test/perf/<name>_perf_test.dart
 ```
 
 Device-lab Android runs add `--profile --dart-define=QA04_ENFORCE=true`.
@@ -169,7 +169,7 @@ The flutter-tester host numbers are close to the simulator's. Examples: timeline
   - `preview.exactSeek` with +30 %.
 
   The emulator also records the 2,000-item core rows on x86_64. The Windows-lane watch items from AND-09, AND-16 and AND-18 are listed under Findings.
-- **Native compose times** (1080p frame with 2 video layers + LUT ≤ 14 / 8 ms; signposts and GL timer queries): **deferred, no device available**. They come from Instruments (iOS `DVCompositor` signposts) and Perfetto (Android `danaview-gl` timer queries) during the playback row.
+- **Native compose times** (1080p frame with 2 video layers + LUT ≤ 14 / 8 ms; signposts and GL timer queries): **deferred, no device available**. They come from Instruments (iOS `DVCompositor` signposts) and Perfetto (Android `dovo-gl` timer queries) during the playback row.
 - **Drop share during playback (≤ 2 % / 1 %) and the minimal ≥ 24 fps promise on devices: deferred, no device available.** The simulator's marker sampling ran at 41 Hz, which is below 2× the frame rate, so its drop share is an upper bound.
 - **D-40 "no crash / OOM" on the minimal tier: deferred, no device available.** The whole engine suite plus `timeline_perf_test.dart` on the iPhone 7 / iPhone 8 / Android Go is the check.
 

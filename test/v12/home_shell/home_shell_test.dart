@@ -15,13 +15,13 @@
 // * the matrix 280–1280 px × text scale 0.85–1.35 with no overflow on every tab, the "Show: All"
 //   view and every screen.
 
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/library/search/home_search_state.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/library/search/home_search_state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:danaview_features/src/library/home/home_tab_host.dart';
-import 'package:danaview_features/src/library/home/home_tab_strip.dart';
-import 'package:danaview_features/src/library/tabs/videos_tab.dart' show VideosTab;
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_features/src/library/home/home_tab_host.dart';
+import 'package:dovo_features/src/library/home/home_tab_strip.dart';
+import 'package:dovo_features/src/library/tabs/videos_tab.dart' show VideosTab;
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -39,7 +39,7 @@ Widget _home({
   HomeTab initialTab = HomeTab.home,
   VoidCallback? onOpenEditor,
 }) =>
-    DanaviewHomeScreen(
+    DovoHomeScreen(
       onOpenPlayer: () {},
       onOpenFolder: (_) {},
       onOpenPlaylist: (_) {},
@@ -107,7 +107,7 @@ Future<void> _back(WidgetTester tester) async {
 /// Opens the search (what focusing the search field does): every file shows while the query is
 /// empty.
 Future<void> _showAll(WidgetTester tester) async {
-  ProviderScope.containerOf(tester.element(find.byType(DanaviewHomeScreen))).read(homeSearchOpenProvider.notifier).state = true;
+  ProviderScope.containerOf(tester.element(find.byType(DovoHomeScreen))).read(homeSearchOpenProvider.notifier).state = true;
   await pumpFrames(tester, count: 6);
 }
 
@@ -176,7 +176,7 @@ void main() {
       expect(find.byKey(const ValueKey('home-playlists-see-all')), findsOneWidget);
       expect(find.byKey(const ValueKey('home-folders-see-all')), findsOneWidget);
       // The header stays in the top bar, with Open file / folder / link in its Import (+) menu.
-      expect(find.text('Danaview'), findsOneWidget);
+      expect(find.text('Dovo'), findsOneWidget);
       expect(find.descendant(of: find.byKey(const ValueKey('home-files-top-bar')), matching: find.tooltip('Import')),
           findsOneWidget);
       double y(String text) =>
@@ -306,15 +306,15 @@ void main() {
       final env = await _pump(tester, _home());
       for (final tab in _stripTabs(tester)) {
         final size = tester.getSize(find.byKey(homeTabKey(tab)));
-        expect(size.height, greaterThanOrEqualTo(DanaviewSpacing.minTapTarget), reason: '$tab');
-        expect(size.width, greaterThanOrEqualTo(DanaviewSpacing.minTapTarget), reason: '$tab');
+        expect(size.height, greaterThanOrEqualTo(DovoSpacing.minTapTarget), reason: '$tab');
+        expect(size.width, greaterThanOrEqualTo(DovoSpacing.minTapTarget), reason: '$tab');
       }
       expect(
-        DanaviewColors.contrastRatio(HomeTabStripColors.selectedForeground, HomeTabStripColors.selectedFill),
+        DovoColors.contrastRatio(HomeTabStripColors.selectedForeground, HomeTabStripColors.selectedFill),
         greaterThanOrEqualTo(4.5),
       );
       expect(
-        DanaviewColors.contrastRatio(HomeTabStripColors.idleForeground, HomeTabStripColors.idleFill),
+        DovoColors.contrastRatio(HomeTabStripColors.idleForeground, HomeTabStripColors.idleFill),
         greaterThanOrEqualTo(4.5),
       );
       await finishHome(tester, env);
@@ -414,7 +414,7 @@ void main() {
       var taps = 0;
       final env = await _pump(
         tester,
-        _home(slots: HomeTabSlots(photos: (_) => Center(child: DanaviewButton.primary(label: 'Photo action', onPressed: () => taps++)))),
+        _home(slots: HomeTabSlots(photos: (_) => Center(child: DovoButton.primary(label: 'Photo action', onPressed: () => taps++)))),
       );
       await _tapTab(tester, HomeTab.photos);
       expect(find.bySemanticsLabel('Photo action'), findsOneWidget);

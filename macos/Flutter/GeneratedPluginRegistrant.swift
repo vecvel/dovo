@@ -5,9 +5,9 @@
 import FlutterMacOS
 import Foundation
 
-import danaview_library_native
-import danaview_pdf
 import desktop_drop
+import dovo_library_native
+import dovo_pdf
 import file_selector_macos
 import media_kit_libs_macos_video
 import package_info_plus
@@ -20,9 +20,9 @@ import media_kit_video
 import window_manager
 
 func RegisterGeneratedPlugins(registry: FlutterPluginRegistry) {
-  DanaviewLibraryNativePlugin.register(with: registry.registrar(forPlugin: "DanaviewLibraryNativePlugin"))
-  DanaviewPdfPlugin.register(with: registry.registrar(forPlugin: "DanaviewPdfPlugin"))
   DesktopDropPlugin.register(with: registry.registrar(forPlugin: "DesktopDropPlugin"))
+  DovoLibraryNativePlugin.register(with: registry.registrar(forPlugin: "DovoLibraryNativePlugin"))
+  DovoPdfPlugin.register(with: registry.registrar(forPlugin: "DovoPdfPlugin"))
   FileSelectorPlugin.register(with: registry.registrar(forPlugin: "FileSelectorPlugin"))
   MediaKitLibsMacosVideoPlugin.register(with: registry.registrar(forPlugin: "MediaKitLibsMacosVideoPlugin"))
   FPPPackageInfoPlusPlugin.register(with: registry.registrar(forPlugin: "FPPPackageInfoPlusPlugin"))

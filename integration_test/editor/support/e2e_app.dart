@@ -2,11 +2,11 @@
 //
 // Boots the real app for the E2E suite: the same wiring as `lib/main.dart` (mpv player engine,
 // session and library repositories, `EditorBootstrap.createRuntime`, `editorAppOverrides` with Auto
-// captions, then S2-W's `filesHomeOverrides`, which is empty with DANAVIEW_FILES_HOME off and the
+// captions, then S2-W's `filesHomeOverrides`, which is empty with DOVO_FILES_HOME off and the
 // wired library, thumbnails and import with it on; FIX-S2Q-5, and S3-W's `installIncomingDocumentOpen`,
 // the Open with interceptor; FIX-S3Q-5), with the production `MobileEditorEngine` wrapped by `E2eEditorEngine` (picker and
 // handoff seams only). The wiring is built once per test process; every `testWidgets` pumps a new
-// `ProviderScope` + `DanaviewApp` over it.
+// `ProviderScope` + `DovoApp` over it.
 //
 // Waiting rules (QA-00 acceptance): every wait polls a condition (an engine ack, a state change, a
 // handshake file) with a deadline; no step relies on a fixed sleep. Taps go through [E2eApp.tap]:
@@ -18,20 +18,20 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:danaview/app.dart';
-import 'package:danaview/main.dart' show createAutoCaptions, editorAppOverrides;
-import 'package:danaview/router/app_router.dart' show appNavigatorKey;
-import 'package:danaview/wiring/documents_wiring.dart' show installIncomingDocumentOpen;
-import 'package:danaview/wiring/files_home_wiring.dart' show FilesHomeRuntime, filesHomeOverrides, openLibraryEntryWith;
-import 'package:danaview_data/danaview_data.dart';
-import 'package:danaview_editor/danaview_editor.dart';
-import 'package:danaview_editor_engine/danaview_editor_engine.dart';
-import 'package:danaview_editor_engine/src/mobile_media_access.dart' show MobileMediaAccess;
-import 'package:danaview_engine/danaview_engine.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_platform/danaview_platform.dart';
-import 'package:danaview_transcription/danaview_transcription.dart' show SpeechModelCatalog;
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo/app.dart';
+import 'package:dovo/main.dart' show createAutoCaptions, editorAppOverrides;
+import 'package:dovo/router/app_router.dart' show appNavigatorKey;
+import 'package:dovo/wiring/documents_wiring.dart' show installIncomingDocumentOpen;
+import 'package:dovo/wiring/files_home_wiring.dart' show FilesHomeRuntime, filesHomeOverrides, openLibraryEntryWith;
+import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_editor/dovo_editor.dart';
+import 'package:dovo_editor_engine/dovo_editor_engine.dart';
+import 'package:dovo_editor_engine/src/mobile_media_access.dart' show MobileMediaAccess;
+import 'package:dovo_engine/dovo_engine.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_platform/dovo_platform.dart';
+import 'package:dovo_transcription/dovo_transcription.dart' show SpeechModelCatalog;
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -63,7 +63,7 @@ final class E2eWorld {
   /// Auto captions, when the build has them.
   final AutoCaptionsRuntime? captions;
 
-  /// The Files & Media Home wiring (`FilesHomeRuntime.off` with DANAVIEW_FILES_HOME off). Kept
+  /// The Files & Media Home wiring (`FilesHomeRuntime.off` with DOVO_FILES_HOME off). Kept
   /// alive for the process, as the app keeps it.
   final FilesHomeRuntime filesHome;
 
@@ -84,7 +84,7 @@ abstract final class E2eApp {
 
   static Future<E2eWorld> _boot() async {
     if (!E2eConfig.editorFlag) {
-      throw StateError('Build with --dart-define=DANAVIEW_EDITOR=true (and DANAVIEW_AUTO_CAPTIONS=true for scenario 8)');
+      throw StateError('Build with --dart-define=DOVO_EDITOR=true (and DOVO_AUTO_CAPTIONS=true for scenario 8)');
     }
     if (EditorAvailability.platform is! EditorSupported) {
       throw StateError('The editor is not supported on this device: ${EditorAvailability.platform}');
@@ -97,7 +97,7 @@ abstract final class E2eApp {
     final sessionRepo = SessionRepository(prefs);
     final libraryRepo = LibraryRepository(prefs);
     await sessionRepo.migrateMediaIds(libraryRepo.resolveStoredPath);
-    final player = MpvPlaybackEngine(subtitleFontAssets: DanaviewFonts.files);
+    final player = MpvPlaybackEngine(subtitleFontAssets: DovoFonts.files);
     await player.initialize();
 
     final roots = await EditorBootstrap.defaultRoots();
@@ -117,7 +117,7 @@ abstract final class E2eApp {
     if (captions != null) await captions.service.initialize();
     // Files & Media Home (S2), as lib/main.dart: no override with the flag off (FIX-S2Q-5).
     final filesHome = await filesHomeOverrides(prefs: prefs);
-    // Open with Danaview (S3), as lib/main.dart: photos and documents are imported and shown in
+    // Open with Dovo (S3), as lib/main.dart: photos and documents are imported and shown in
     // their viewer, videos keep the 1.1 path; with the flag off, iOS and macOS get only the
     // "can't open this kind of file" guard for photos and documents (FIX-S3Q-5).
     installIncomingDocumentOpen(
@@ -149,8 +149,8 @@ abstract final class E2eApp {
     final reused = _world != null;
     final world = _world ??= await _boot();
     if (reused) await _settleWorld(world);
-    await tester.pumpWidget(ProviderScope(overrides: world.overrides, child: const DanaviewApp()));
-    await pumpUntil(tester, () => find.byType(DanaviewHomeScreen).evaluate().isNotEmpty, what: 'Home');
+    await tester.pumpWidget(ProviderScope(overrides: world.overrides, child: const DovoApp()));
+    await pumpUntil(tester, () => find.byType(DovoHomeScreen).evaluate().isNotEmpty, what: 'Home');
     return world;
   }
 
@@ -184,7 +184,7 @@ abstract final class E2eApp {
 
   /// The app's provider container.
   static ProviderContainer container(WidgetTester tester) =>
-      ProviderScope.containerOf(tester.element(find.byType(DanaviewApp)), listen: false);
+      ProviderScope.containerOf(tester.element(find.byType(DovoApp)), listen: false);
 
   /// Pumps frames until [ready] holds, or fails after [timeout] naming [what]. An exception from
   /// [ready] fails the wait at once, except a lookup that has nothing to find yet (see [E2eWait];

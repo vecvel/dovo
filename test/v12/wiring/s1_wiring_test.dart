@@ -1,7 +1,7 @@
 // OWNER: S1-W
 //
 // BUILD_PLAN v1.2 §1A, S1 gate "Wiring and legal": the S1 features are reachable in the real app
-// (DanaviewApp with the app router) and nothing else of 1.2.0 is:
+// (DovoApp with the app router) and nothing else of 1.2.0 is:
 //
 // * Settings shows Settings › Privacy (ST-04) in the privacy slot and no other 1.2.0 section;
 // * the speed test is the fallback service by default, asks once before the open network, and the
@@ -16,13 +16,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:danaview/app.dart';
-import 'package:danaview/router/app_router.dart';
-import 'package:danaview_features/danaview_features.dart';
+import 'package:dovo/app.dart';
+import 'package:dovo/router/app_router.dart';
+import 'package:dovo_features/dovo_features.dart';
 // The 1.2.0 flags are not exported by the features barrel (INT-101 file).
 // ignore: implementation_imports
-import 'package:danaview_features/src/flags.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../library_test_utils.dart';
 import '../speed_test/speed_test_fakes.dart';
@@ -46,7 +46,7 @@ class _App {
   }
 
   Future<void> dispose() async {
-    DanaviewToast.dismiss();
+    DovoToast.dismiss();
     await tester.pumpWidget(const SizedBox());
     await pumpFrames(tester, count: 10);
     container.dispose();
@@ -59,7 +59,7 @@ Future<_App> _pumpApp(WidgetTester tester, {List<Override> overrides = const [],
   final container = ProviderContainer(overrides: [...env.overrides, ...overrides]);
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-  await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const DanaviewApp()));
+  await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const DovoApp()));
   await pumpFrames(tester);
   return _App(tester, env, container);
 }
@@ -72,7 +72,7 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   expect(tester.takeException(), isNull);
 }
 
-bool _switchOn(WidgetTester tester) => tester.widget<DanaviewSwitchRow>(_toggle).value;
+bool _switchOn(WidgetTester tester) => tester.widget<DovoSwitchRow>(_toggle).value;
 
 void main() {
   group('S1 flag set: identical to 1.1 by default', () {
@@ -85,12 +85,14 @@ void main() {
 
     test('the app reads only the known compile-time flags, each defaulting to false', () {
       const known = {
-        'DANAVIEW_EDITOR',
-        'DANAVIEW_AUTO_CAPTIONS',
-        'DANAVIEW_FILES_HOME',
-        'DANAVIEW_PHOTO_EDITOR',
-        'DANAVIEW_BEAUTY',
-        'DANAVIEW_AI_STUDIO',
+        'DOVO_EDITOR',
+        'DOVO_AUTO_CAPTIONS',
+        'DOVO_FILES_HOME',
+        'DOVO_PHOTO_EDITOR',
+        'DOVO_BEAUTY',
+        'DOVO_AI_STUDIO',
+        // Development only: the player engine's on-device log (off in every build the app ships).
+        'DOVO_MPV_DIAG',
       };
       final define = RegExp(r"bool\.fromEnvironment\(\s*'([A-Za-z0-9_.]+)'\s*(,[^)]*)?\)");
       final roots = [Directory('lib'), ...Directory('packages').listSync().whereType<Directory>().map((d) => Directory('${d.path}/lib'))];
@@ -131,7 +133,7 @@ void main() {
       final app = await _pumpApp(tester, overrides: [speedTestServiceProvider.overrideWithValue(scenario.service())]);
 
       await app.go('/settings');
-      expect(find.byType(DanaviewSettingsScreen), findsOneWidget);
+      expect(find.byType(DovoSettingsScreen), findsOneWidget);
       expect(_privacySection, findsOneWidget);
       expect(find.byKey(const ValueKey('settings-section-libraryStorage')), findsNothing);
       expect(find.byKey(const ValueKey('settings-section-searchIndex')), findsNothing);
@@ -150,7 +152,7 @@ void main() {
       await tester.ensureVisible(find.text('Speed test'));
       await pumpFrames(tester);
       await _tap(tester, find.text('Speed test'));
-      expect(find.byType(DanaviewSpeedTestScreen), findsOneWidget);
+      expect(find.byType(DovoSpeedTestScreen), findsOneWidget);
       expect(app.router.state.uri.toString(), settingsLocation(SettingsDestination.speedTest));
       await _tap(tester, find.text('Start test'));
       expect(find.byType(SpeedConsentSheet), findsOneWidget);
@@ -163,7 +165,7 @@ void main() {
       // Back in Settings the toggle shows the answer; turning it off revokes it.
       app.router.pop();
       await pumpFrames(tester, count: 10);
-      expect(find.byType(DanaviewSettingsScreen), findsOneWidget);
+      expect(find.byType(DovoSettingsScreen), findsOneWidget);
       await tester.ensureVisible(_toggle);
       await pumpFrames(tester);
       expect(_switchOn(tester), isTrue);

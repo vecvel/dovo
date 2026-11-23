@@ -1,21 +1,21 @@
 // OWNER: HOM-08
 //
 // BUILD_PLAN HOM-08 (FILES_MEDIA_HOME_PLAN P-5, P-8; ARCH v1.2 V2-32, G-R2): linked folders behave
-// exactly as in 1.1 with DANAVIEW_FILES_HOME off, in the `Home` tab with it on, and on the Folders
+// exactly as in 1.1 with DOVO_FILES_HOME off, in the `Home` tab with it on, and on the Folders
 // screen with it on (the Home tab's Folders "See all"): the device storage root first, user-added
 // folders, their menu (Open, Play all, Remove from library), the folder screen (natural sort,
 // breadcrumbs, Play all, Shuffle, Add to queue, Play next), desktop drag-and-drop onto the player
-// and `danaview://` links. Each script runs under every host and must produce the same transcript,
+// and `dovo://` links. Each script runs under every host and must produce the same transcript,
 // and the 1.1 values themselves are pinned once.
 
 import 'dart:io';
 
-import 'package:danaview_data/danaview_data.dart';
-import 'package:danaview_domain/danaview_domain.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/library/library_widgets.dart' show DanaviewLibraryRow;
-import 'package:danaview_platform/danaview_platform.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/library/library_widgets.dart' show DovoLibraryRow;
+import 'package:dovo_platform/dovo_platform.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -43,7 +43,7 @@ Future<List<Object?>> _homeScript(WidgetTester tester, Directory tree, Directory
   final calls = FolderCalls();
   await pumpFoldersHome(tester, env, host: host, calls: calls);
   final log = <Object?>[];
-  QueueState queue() => queueOf(tester, DanaviewHomeScreen);
+  QueueState queue() => queueOf(tester, DovoHomeScreen);
   void record(String step) => log.add([step, calls.playerOpens, List.of(calls.folders), _queue(queue())]);
 
   await scrollToFolders(tester, host, foldersGroup(host, LibraryRepository.deviceFolderLabel));
@@ -51,7 +51,7 @@ Future<List<Object?>> _homeScript(WidgetTester tester, Directory tree, Directory
   log.add([
     'device hint',
     find
-        .descendant(of: foldersScope(host), matching: find.text('Files app › On My iPhone › Danaview'))
+        .descendant(of: foldersScope(host), matching: find.text('Files app › On My iPhone › Dovo'))
         .evaluate()
         .length,
   ]);
@@ -84,19 +84,19 @@ Future<List<Object?>> _homeScript(WidgetTester tester, Directory tree, Directory
   record('play all without direct videos');
   log.add(
       ['toast', find.text('No videos directly in "$_onlyFolders". Open it to browse its folders.').evaluate().length]);
-  DanaviewToast.dismiss();
+  DovoToast.dismiss();
   await pumpFrames(tester);
 
   await _menu(tester, host, _onlyFolders, 'Remove from library');
   log.add([
     'confirm',
-    find.text('"$_onlyFolders" will be removed from Danaview. Your files stay on disk.').evaluate().length
+    find.text('"$_onlyFolders" will be removed from Dovo. Your files stay on disk.').evaluate().length
   ]);
   await tester.tap(find.text('Cancel'));
   await pumpFrames(tester);
   log.add(['after cancel', env.library.getFolders().map((f) => f.label).toList()]);
   await _menu(tester, host, _onlyFolders, 'Remove from library');
-  await tester.tap(find.widgetWithText(DanaviewButton, 'Remove').last);
+  await tester.tap(find.widgetWithText(DovoButton, 'Remove').last);
   await settleDisk(tester);
   log.add(['after remove', env.library.getFolders().map((f) => f.label).toList()]);
   log.add([
@@ -117,21 +117,21 @@ Future<List<Object?>> _folderScript(WidgetTester tester, Directory tree, {requir
   final screenLog = FolderScreenLog();
   await pumpFolderScreen(tester, env, filesHome: filesHome, path: tree.path, log: screenLog);
   final log = <Object?>[];
-  QueueState queue() => queueOf(tester, DanaviewFolderScreen);
+  QueueState queue() => queueOf(tester, DovoFolderScreen);
   void record(String step) => log.add([step, screenLog.playerOpens, List.of(screenLog.opened), _queue(queue())]);
 
-  final titles = rowTitles(tester, find.byType(DanaviewFolderScreen));
+  final titles = rowTitles(tester, find.byType(DovoFolderScreen));
   log.add(['listing', titles]);
   log.add(['title', find.text(mediaRootLabel).evaluate().length]);
   log.add(['summary', find.text('3 folders · 3 videos').evaluate().length]);
   log.add(['counts', find.text('3 videos').evaluate().length, find.text('1 video').evaluate().length]);
   log.add([
     'compact crumbs',
-    find.byType(DanaviewButton).evaluate().map((e) => (e.widget as DanaviewButton).label).toList()
+    find.byType(DovoButton).evaluate().map((e) => (e.widget as DovoButton).label).toList()
   ]);
 
   Finder more(String title) => find.descendant(
-        of: find.ancestor(of: find.text(title), matching: find.byType(DanaviewLibraryRow)).first,
+        of: find.ancestor(of: find.text(title), matching: find.byType(DovoLibraryRow)).first,
         matching: find.tooltip('More'),
       );
   Future<void> menu(String title, String item) async {
@@ -147,18 +147,18 @@ Future<List<Object?>> _folderScript(WidgetTester tester, Directory tree, {requir
   await menu('Clip 10.mp4', 'Play next');
   record('play next');
   log.add(['toast next', find.text('Playing next').evaluate().length]);
-  DanaviewToast.dismiss();
+  DovoToast.dismiss();
   await pumpFrames(tester);
   await menu('Clip 1.mp4', 'Add to queue');
   record('add to queue');
   log.add(['toast queue', find.text('Added to queue').evaluate().length]);
-  DanaviewToast.dismiss();
+  DovoToast.dismiss();
   await pumpFrames(tester);
 
-  await tester.tap(find.widgetWithText(DanaviewButton, 'Play all'));
+  await tester.tap(find.widgetWithText(DovoButton, 'Play all'));
   await pumpFrames(tester);
   record('play all');
-  await tester.tap(find.widgetWithText(DanaviewButton, 'Shuffle'));
+  await tester.tap(find.widgetWithText(DovoButton, 'Shuffle'));
   await pumpFrames(tester);
   final shuffled = queue();
   log.add([
@@ -197,10 +197,10 @@ Future<List<Object?>> _crumbScript(WidgetTester tester, Directory tree, {require
     platform: TargetPlatform.macOS,
   );
   final log = <Object?>[];
-  log.add(['videos', rowTitles(tester, find.byType(DanaviewFolderScreen))]);
+  log.add(['videos', rowTitles(tester, find.byType(DovoFolderScreen))]);
   log.add(['current crumb', find.text('Bonus').evaluate().length]);
-  await tester.tap(find.widgetWithText(DanaviewButton, mediaRootLabel));
-  await tester.tap(find.widgetWithText(DanaviewButton, 'Disc 2'));
+  await tester.tap(find.widgetWithText(DovoButton, mediaRootLabel));
+  await tester.tap(find.widgetWithText(DovoButton, 'Disc 2'));
   await pumpFrames(tester);
   log.add(['jumped', List.of(screenLog.jumped), List.of(screenLog.opened)]);
   expect(tester.takeException(), isNull);
@@ -211,7 +211,7 @@ Future<List<Object?>> _crumbScript(WidgetTester tester, Directory tree, {require
 /// The device storage root's folder screen, empty and with videos.
 Future<List<Object?>> _deviceScript(WidgetTester tester, Directory device, {required bool filesHome}) async {
   final log = <Object?>[];
-  final empty = Directory.systemTemp.createTempSync('danaview_device_empty_');
+  final empty = Directory.systemTemp.createTempSync('dovo_device_empty_');
   addTearDown(() => empty.deleteSync(recursive: true));
   for (final dir in [empty, device]) {
     final env = await createFoldersEnv(device: dir);
@@ -221,13 +221,13 @@ Future<List<Object?>> _deviceScript(WidgetTester tester, Directory device, {requ
       'title',
       find.text(LibraryRepository.deviceFolderLabel).evaluate().length,
       find.text('No videos on this device yet').evaluate().length,
-      find.textContaining('On My iPhone › Danaview').evaluate().length,
+      find.textContaining('On My iPhone › Dovo').evaluate().length,
     ]);
     if (dir == device) {
-      log.add(['videos', rowTitles(tester, find.byType(DanaviewFolderScreen))]);
-      await tester.tap(find.widgetWithText(DanaviewButton, 'Play all'));
+      log.add(['videos', rowTitles(tester, find.byType(DovoFolderScreen))]);
+      await tester.tap(find.widgetWithText(DovoButton, 'Play all'));
       await pumpFrames(tester);
-      log.add(['play all', screenLog.playerOpens, queueOf(tester, DanaviewFolderScreen).items]);
+      log.add(['play all', screenLog.playerOpens, queueOf(tester, DovoFolderScreen).items]);
     }
     expect(tester.takeException(), isNull);
     await finishHome(tester, env);
@@ -235,24 +235,24 @@ Future<List<Object?>> _deviceScript(WidgetTester tester, Directory device, {requ
   return log;
 }
 
-/// P-8 through the whole app: `danaview://` links (cold and warm), then drops onto the player.
+/// P-8 through the whole app: `dovo://` links (cold and warm), then drops onto the player.
 Future<List<Object?>> _appScript(WidgetTester tester, Directory tree, {required bool filesHome}) async {
   const coldUrl = 'https://example.com/deep/cold.mp4';
-  IncomingMediaBridge.mockInitialMedia = 'danaview://open?url=$coldUrl';
+  IncomingMediaBridge.mockInitialMedia = 'dovo://open?url=$coldUrl';
   addTearDown(() => IncomingMediaBridge.mockInitialMedia = null);
   final (engine, library) = await pumpFoldersApp(tester, filesHome: filesHome);
   final log = <Object?>[];
   log.add(['cold', playerMedia(tester), engine.currentSnapshot.status]);
 
   for (final link in [
-    'danaview://open?url=https://example.com/live/master.m3u8',
-    'danaview://https://example.com/stripped.mp4',
-    'danaview:///Volumes/Media/Movies/Linked Clip.mp4',
+    'dovo://open?url=https://example.com/live/master.m3u8',
+    'dovo://https://example.com/stripped.mp4',
+    'dovo:///Volumes/Media/Movies/Linked Clip.mp4',
     'file:///Volumes/Media/Movies/File%20Url.mp4',
   ]) {
     IncomingMediaBridge.emitMockMedia(link);
     await pumpFrames(tester, count: 10);
-    log.add(['link $link', playerMedia(tester), find.byType(DanaviewPlayerScreen).evaluate().length]);
+    log.add(['link $link', playerMedia(tester), find.byType(DovoPlayerScreen).evaluate().length]);
   }
 
   // Desktop drop onto the player: a folder plays its direct videos naturally sorted; files play
@@ -260,12 +260,12 @@ Future<List<Object?>> _appScript(WidgetTester tester, Directory tree, {required 
   await dropPaths(tester, [
     joinPath([tree.path, 'Disc 2'])
   ]);
-  log.add(['drop folder', queueOf(tester, DanaviewPlayerScreen).items, playerMedia(tester)]);
+  log.add(['drop folder', queueOf(tester, DovoPlayerScreen).items, playerMedia(tester)]);
   await dropPaths(tester, [
     joinPath([tree.path, 'Clip 10.mp4']),
     joinPath([tree.path, 'Clip 1.mp4'])
   ]);
-  log.add(['drop files', queueOf(tester, DanaviewPlayerScreen).items, playerMedia(tester)]);
+  log.add(['drop files', queueOf(tester, DovoPlayerScreen).items, playerMedia(tester)]);
   log.add(['library folders', library.getFolders()]);
 
   expect(tester.takeException(), isNull);
@@ -282,9 +282,9 @@ Future<List<Object?>> _homeDropScript(WidgetTester tester, Directory tree, {requ
     joinPath([tree.path, 'Disc 2'])
   ]);
   final log = <Object?>[
-    find.byType(DanaviewHomeScreen).evaluate().length,
-    find.byType(DanaviewPlayerScreen).evaluate().length,
-    queueOf(tester, DanaviewHomeScreen).items,
+    find.byType(DovoHomeScreen).evaluate().length,
+    find.byType(DovoPlayerScreen).evaluate().length,
+    queueOf(tester, DovoHomeScreen).items,
     library.getFolders(),
   ];
   expect(tester.takeException(), isNull);
@@ -466,18 +466,18 @@ void main() {
     ]);
   });
 
-  testWidgets('danaview:// links and desktop drops onto the player match 1.1 (flag off vs on)', (tester) async {
+  testWidgets('dovo:// links and desktop drops onto the player match 1.1 (flag off vs on)', (tester) async {
     final off = await _appScript(tester, tree, filesHome: false);
     final on = await _appScript(tester, tree, filesHome: true);
     expect(on, off);
 
     List<Object?> step(String name) => off.cast<List<Object?>>().firstWhere((e) => e.first == name);
     expect(step('cold'), ['cold', remoteRef('https://example.com/deep/cold.mp4'), PlaybackStatus.playing]);
-    expect(step('link danaview://open?url=https://example.com/live/master.m3u8').sublist(1),
+    expect(step('link dovo://open?url=https://example.com/live/master.m3u8').sublist(1),
         [remoteRef('https://example.com/live/master.m3u8'), 1]);
-    expect(step('link danaview://https://example.com/stripped.mp4').sublist(1),
+    expect(step('link dovo://https://example.com/stripped.mp4').sublist(1),
         [remoteRef('https://example.com/stripped.mp4'), 1]);
-    expect(step('link danaview:///Volumes/Media/Movies/Linked Clip.mp4').sublist(1),
+    expect(step('link dovo:///Volumes/Media/Movies/Linked Clip.mp4').sublist(1),
         [localRef('/Volumes/Media/Movies/Linked Clip.mp4'), 1]);
     expect(step('link file:///Volumes/Media/Movies/File%20Url.mp4').sublist(1),
         [localRef('/Volumes/Media/Movies/File Url.mp4'), 1]);

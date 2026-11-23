@@ -3,11 +3,11 @@
 // EXTENDED: INT-101 (1.2.0 rules 20–31 of ARCH v1.2 §4.2 and the V2-04 flag rule F)
 //
 // Architecture rules for the editor packages (ARCH §4.2 rules 1–7) and the owner's "no Material
-// chrome" rule (ARCH §1.3) for the danaview_features files that editor tickets touch.
+// chrome" rule (ARCH §1.3) for the dovo_features files that editor tickets touch.
 //
 // 1.2.0 (AIS-01): the AI rules 9–12 (per package) and 14–15 (over every AI package) of
 // AI_STUDIO_PLAN §3.1, in their ARCH v1.2 §4.2 wording (which wins). Rule 13's consent call sites
-// are checked by packages/danaview_editor/test/architecture/ai_call_sites_test.dart (rule 17 paths,
+// are checked by packages/dovo_editor/test/architecture/ai_call_sites_test.dart (rule 17 paths,
 // V2-20). AIS-43 adds rule 17; INT-101 rules 16, 18–31.
 //
 // 1.2.0 (INT-101): rules 20, 22–24 and 29 per package (library purity, documents, features, search,
@@ -16,17 +16,17 @@
 // (read-only source opens, PDF tools write new files only), 28 (OpenNetworkConsent call site), 30
 // (no content in logs), 31 (Material ban on the 1.2.0 UI files) and F (V2-04: the 1.2.0 flags are
 // read only in each package's flags file). Their fixtures are under `fixtures/v12/`.
-// INT-101 also adds the AIS rules 16 (danaview_ai purity; skipped until the package exists), 18 (no
-// sockets in diarization, media analysis and search) and 19 (Genkit only in danaview_ai_genkit,
+// INT-101 also adds the AIS rules 16 (dovo_ai purity; skipped until the package exists), 18 (no
+// sockets in diarization, media analysis and search) and 19 (Genkit only in dovo_ai_genkit,
 // through the injected transport) ahead of AIS-43, for the S1 exit criterion (FIX-S1Q-2).
 //
 // * Every `packages/*/pubspec.yaml` is parsed (dependencies, dev_dependencies,
 //   dependency_overrides) and every Dart file of the package (excluding build output, hidden
 //   directories and nested packages such as `example/`) is scanned for `import`/`export` URIs.
-// * A rule whose package does not exist yet is skipped with a notice (danaview_editor arrives with
+// * A rule whose package does not exist yet is skipped with a notice (dovo_editor arrives with
 //   UX-01). Rule 8 (`UserConsent.accepted(`) belongs to UX-01's own architecture test.
 // * The Material scan matches the ARCH §1.3 names as whole identifiers in code only (comments and
-//   string literals are ignored), so `DanaviewTextField`, `DanaviewIconButton` and other kit wrappers
+//   string literals are ignored), so `DovoTextField`, `DovoIconButton` and other kit wrappers
 //   pass. The baseline is empty: these files have zero matches.
 // * Every rule is proven to fire by a negative fixture in `test/architecture/fixtures/`. Fixture
 //   trees mirror the repo layout with a `.fixture` suffix on every file, so neither the analyzer
@@ -68,7 +68,7 @@ void main() {
     }
   });
 
-  group('ARCH §1.3 forbidden Material names in editor-touched danaview_features files', () {
+  group('ARCH §1.3 forbidden Material names in editor-touched dovo_features files', () {
     test('every listed file that exists has zero matches (empty baseline)', () {
       final violations = materialRule.check(repo);
       expect(violations, isEmpty, reason: _describe(violations));
@@ -78,12 +78,12 @@ void main() {
       expect(editorTouchedFeatureFiles, hasLength(17));
       expect(editorTouchedFeatureFiles.toSet(), hasLength(17));
       for (final path in editorTouchedFeatureFiles) {
-        expect(path, startsWith('packages/danaview_features/lib/'));
+        expect(path, startsWith('packages/dovo_features/lib/'));
         expect(path, endsWith('.dart'));
       }
     });
 
-    test('the scanned list equals every danaview_features Dart file owned in BUILD_PLAN §6', () {
+    test('the scanned list equals every dovo_features Dart file owned in BUILD_PLAN §6', () {
       final plan = repo.readFile('docs/v1.1/editor/BUILD_PLAN.md');
       expect(plan, isNotNull, reason: 'docs/v1.1/editor/BUILD_PLAN.md is missing');
       final owned = featureFilesOwnedInPlan(plan!);
@@ -226,8 +226,8 @@ dependencies:
   meta: ^1.11.0
   # commented: ^1.0.0
   "quoted_pkg": any
-  danaview_editor_core:
-    path: ../danaview_editor_core
+  dovo_editor_core:
+    path: ../dovo_editor_core
 dev_dependencies:
   test: ^1.25.0
 dependency_overrides: {}
@@ -236,7 +236,7 @@ flutter:
 ''';
       final pubspec = Pubspec.parse(yaml);
       expect(pubspec.name, 'demo');
-      expect(pubspec.dependencies, <String>{'flutter', 'meta', 'quoted_pkg', 'danaview_editor_core'});
+      expect(pubspec.dependencies, <String>{'flutter', 'meta', 'quoted_pkg', 'dovo_editor_core'});
       expect(pubspec.devDependencies, <String>{'test'});
       expect(pubspec.overrides, isEmpty);
     });
@@ -247,42 +247,42 @@ flutter:
 // Rules
 // ---------------------------------------------------------------------------------------------
 
-/// Every package of the editor release (ARCH §4.1). danaview_features may depend on none of them.
+/// Every package of the editor release (ARCH §4.1). dovo_features may depend on none of them.
 const editorPackages = <String>{
-  'danaview_editor',
-  'danaview_editor_core',
-  'danaview_editor_engine_api',
-  'danaview_editor_engine',
-  'danaview_editor_fonts',
-  'danaview_transcription',
-  'danaview_whisper',
+  'dovo_editor',
+  'dovo_editor_core',
+  'dovo_editor_engine_api',
+  'dovo_editor_engine',
+  'dovo_editor_fonts',
+  'dovo_transcription',
+  'dovo_whisper',
 };
 
-/// The danaview_features files an editor ticket owns (BUILD_PLAN §6 owns lists of UX-02, UX-03,
+/// The dovo_features files an editor ticket owns (BUILD_PLAN §6 owns lists of UX-02, UX-03,
 /// UX-04, UX-41 and UX-42). Files that don't exist yet are skipped.
 const editorTouchedFeatureFiles = <String>[
   // UX-02
-  'packages/danaview_features/lib/src/player/danaview_player_actions.dart',
-  'packages/danaview_features/lib/src/player/screen_orientation_policy.dart',
-  'packages/danaview_features/lib/orientation.dart',
+  'packages/dovo_features/lib/src/player/dovo_player_actions.dart',
+  'packages/dovo_features/lib/src/player/screen_orientation_policy.dart',
+  'packages/dovo_features/lib/orientation.dart',
   // UX-03
-  'packages/danaview_features/lib/src/library/danaview_home_screen.dart',
-  'packages/danaview_features/lib/chrome.dart',
+  'packages/dovo_features/lib/src/library/dovo_home_screen.dart',
+  'packages/dovo_features/lib/chrome.dart',
   // UX-04
-  'packages/danaview_features/lib/src/tools/storage_usage.dart',
-  'packages/danaview_features/lib/src/tools/danaview_storage_screen.dart',
-  'packages/danaview_features/lib/src/more/danaview_settings_screen.dart',
-  'packages/danaview_features/lib/storage.dart',
+  'packages/dovo_features/lib/src/tools/storage_usage.dart',
+  'packages/dovo_features/lib/src/tools/dovo_storage_screen.dart',
+  'packages/dovo_features/lib/src/more/dovo_settings_screen.dart',
+  'packages/dovo_features/lib/storage.dart',
   // UX-41
-  'packages/danaview_features/lib/src/player/danaview_controls_overlay.dart',
-  'packages/danaview_features/lib/src/player/danaview_player_screen.dart',
-  'packages/danaview_features/lib/src/controllers/player_controller.dart',
-  'packages/danaview_features/lib/src/settings/danaview_settings_panel.dart',
+  'packages/dovo_features/lib/src/player/dovo_controls_overlay.dart',
+  'packages/dovo_features/lib/src/player/dovo_player_screen.dart',
+  'packages/dovo_features/lib/src/controllers/player_controller.dart',
+  'packages/dovo_features/lib/src/settings/dovo_settings_panel.dart',
   // UX-42
-  'packages/danaview_features/lib/src/more/legal_texts.dart',
-  'packages/danaview_features/lib/src/more/danaview_licenses_screen.dart',
-  'packages/danaview_features/lib/src/more/danaview_about_screen.dart',
-  'packages/danaview_features/lib/licenses.dart',
+  'packages/dovo_features/lib/src/more/legal_texts.dart',
+  'packages/dovo_features/lib/src/more/dovo_licenses_screen.dart',
+  'packages/dovo_features/lib/src/more/dovo_about_screen.dart',
+  'packages/dovo_features/lib/licenses.dart',
 ];
 
 /// ARCH §1.3 rule 1: Material chrome that editor surfaces must not use (whole identifiers).
@@ -305,15 +305,15 @@ const fixtureExpectations = <String, Set<String>>{
   'r1_features_dev_dependency_and_override': {'1'},
   'r1_features_imports_editor': {'1'},
   'r2_core_depends_on_flutter': {'2'},
-  'r2_core_imports_danaview_package': {'2'},
+  'r2_core_imports_dovo_package': {'2'},
   'r2_core_dart_io_outside_store': {'2'},
   'r2_core_imports_dart_ui_and_third_party': {'2'},
   'r3_engine_api_extra_dependency': {'3'},
   'r3_engine_api_imports_plugin': {'3'},
   'r4_engine_depends_on_editor': {'4'},
   'r4_engine_imports_transcription': {'4'},
-  'r5_whisper_depends_on_danaview': {'5'},
-  'r5_whisper_imports_danaview': {'5'},
+  'r5_whisper_depends_on_dovo': {'5'},
+  'r5_whisper_imports_dovo': {'5'},
   'r6_transcription_depends_on_engine_api': {'6'},
   'r6_transcription_widget_code': {'6'},
   'r6_transcription_widget_class_without_import': {'6'},
@@ -325,10 +325,10 @@ const fixtureExpectations = <String, Set<String>>{
   // 1.2.0 (AIS-01).
   'ok_ai_packages_clean': <String>{},
   'r9_providers_depends_on_flutter': {'9'},
-  'r9_providers_imports_flutter_and_danaview': {'9'},
+  'r9_providers_imports_flutter_and_dovo': {'9'},
   'r10_studio_depends_on_editor_and_keys': {'10'},
   'r10_studio_widget_code': {'10'},
-  'r11_secure_keys_depends_on_danaview': {'11'},
+  'r11_secure_keys_depends_on_dovo': {'11'},
   'r11_features_imports_secure_keys': {'11'},
   'r12_editor_imports_native_plugins': {'12'},
   'r14_http_client_outside_transport': {'14'},
@@ -345,10 +345,10 @@ const fixtureViolationCounts = <String, int>{
   'r2_core_imports_dart_ui_and_third_party': 2,
   'm_features_material_chrome': 5,
   'r9_providers_depends_on_flutter': 3,
-  'r9_providers_imports_flutter_and_danaview': 3,
+  'r9_providers_imports_flutter_and_dovo': 3,
   'r10_studio_depends_on_editor_and_keys': 3,
   'r10_studio_widget_code': 2,
-  'r11_secure_keys_depends_on_danaview': 2,
+  'r11_secure_keys_depends_on_dovo': 2,
   'r11_features_imports_secure_keys': 2,
   'r12_editor_imports_native_plugins': 3,
   'r14_http_client_outside_transport': 3,
@@ -402,7 +402,7 @@ class MaterialRule {
       final code = blankNonCode(source, blankStrings: true);
       for (final m in pattern.allMatches(code)) {
         final line = '\n'.allMatches(code.substring(0, m.start)).length + 1;
-        out.add(Violation(id, '$path:$line', 'Material chrome `${m[1]}` (ARCH §1.3); use the Danaview kit component'));
+        out.add(Violation(id, '$path:$line', 'Material chrome `${m[1]}` (ARCH §1.3); use the Dovo kit component'));
       }
     }
     return out;
@@ -413,13 +413,13 @@ const materialRule = MaterialRule();
 
 /// ARCH §4.2 rules 1–7.
 final dependencyRules = <DependencyRule>[
-  DependencyRule('1', 'danaview_features', 'danaview_features depends on no editor package', (repo, pkg, report) {
-    _forbidPackages(pkg, editorPackages, report, why: 'danaview_features must not depend on editor packages');
+  DependencyRule('1', 'dovo_features', 'dovo_features depends on no editor package', (repo, pkg, report) {
+    _forbidPackages(pkg, editorPackages, report, why: 'dovo_features must not depend on editor packages');
   }),
   DependencyRule(
     '2',
-    'danaview_editor_core',
-    'danaview_editor_core is pure Dart (meta, collection, crypto, path, characters; dart:io/isolate only in lib/src/store/)',
+    'dovo_editor_core',
+    'dovo_editor_core is pure Dart (meta, collection, crypto, path, characters; dart:io/isolate only in lib/src/store/)',
     (repo, pkg, report) {
       const allowed = {'meta', 'collection', 'crypto', 'path', 'characters'};
       for (final dep in pkg.pubspec.dependencies) {
@@ -428,7 +428,7 @@ final dependencyRules = <DependencyRule>[
         }
       }
       for (final dep in {...pkg.pubspec.devDependencies, ...pkg.pubspec.overrides}) {
-        if (dep == 'flutter' || dep == 'flutter_test' || (dep.startsWith('danaview_') && dep != pkg.name)) {
+        if (dep == 'flutter' || dep == 'flutter_test' || (dep.startsWith('dovo_') && dep != pkg.name)) {
           report(pkg.pubspecPath, 'dev dependency `$dep` is not allowed in the pure core package');
         }
       }
@@ -438,9 +438,9 @@ final dependencyRules = <DependencyRule>[
         for (final uri in file.uris) {
           final p = packageOf(uri);
           if (uri == 'dart:ui' || p == 'flutter' || p == 'flutter_test' || p == 'sky_engine') {
-            report(file.repoPath, 'imports `$uri`: no Flutter in danaview_editor_core');
-          } else if (p != null && p.startsWith('danaview_') && p != pkg.name) {
-            report(file.repoPath, 'imports `$uri`: no danaview_* package in danaview_editor_core');
+            report(file.repoPath, 'imports `$uri`: no Flutter in dovo_editor_core');
+          } else if (p != null && p.startsWith('dovo_') && p != pkg.name) {
+            report(file.repoPath, 'imports `$uri`: no dovo_* package in dovo_editor_core');
           } else if (inLib && p != null && p != pkg.name && !allowed.contains(p)) {
             report(file.repoPath, 'imports `$uri`: lib/ may import only ${allowed.join(', ')}');
           } else if (inLib && !inStore && (uri == 'dart:io' || uri == 'dart:isolate')) {
@@ -452,11 +452,11 @@ final dependencyRules = <DependencyRule>[
   ),
   DependencyRule(
     '3',
-    'danaview_editor_engine_api',
-    'danaview_editor_engine_api depends only on flutter, meta, collection, danaview_editor_core',
+    'dovo_editor_engine_api',
+    'dovo_editor_engine_api depends only on flutter, meta, collection, dovo_editor_core',
     (repo, pkg, report) {
-      const allowed = {'flutter', 'meta', 'collection', 'danaview_editor_core'};
-      const forbidden = {'danaview_editor_engine', 'danaview_editor', 'danaview_transcription', 'danaview_features'};
+      const allowed = {'flutter', 'meta', 'collection', 'dovo_editor_core'};
+      const forbidden = {'dovo_editor_engine', 'dovo_editor', 'dovo_transcription', 'dovo_features'};
       for (final dep in pkg.pubspec.dependencies) {
         if (!allowed.contains(dep)) report(pkg.pubspecPath, 'dependency `$dep` is not one of ${allowed.join(', ')}');
       }
@@ -473,46 +473,46 @@ final dependencyRules = <DependencyRule>[
   ),
   DependencyRule(
     '4',
-    'danaview_editor_engine',
-    'danaview_editor_engine depends on danaview_editor_engine_api and danaview_editor_core only (no danaview_editor, features, transcription)',
+    'dovo_editor_engine',
+    'dovo_editor_engine depends on dovo_editor_engine_api and dovo_editor_core only (no dovo_editor, features, transcription)',
     (repo, pkg, report) {
-      const allowedDanaview = {'danaview_editor_engine_api', 'danaview_editor_core'};
+      const allowedDovo = {'dovo_editor_engine_api', 'dovo_editor_core'};
       _forbidPackages(
         pkg,
         null,
         report,
-        allowDanaview: allowedDanaview,
-        why: 'the plugin depends only on the engine API and core among danaview packages',
+        allowDovo: allowedDovo,
+        why: 'the plugin depends only on the engine API and core among dovo packages',
       );
     },
   ),
-  DependencyRule('5', 'danaview_whisper', 'danaview_whisper depends on no danaview_* package', (repo, pkg, report) {
-    _forbidPackages(pkg, null, report, allowDanaview: const {}, why: 'danaview_whisper is standalone');
+  DependencyRule('5', 'dovo_whisper', 'dovo_whisper depends on no dovo_* package', (repo, pkg, report) {
+    _forbidPackages(pkg, null, report, allowDovo: const {}, why: 'dovo_whisper is standalone');
   }),
   DependencyRule(
     '6',
-    'danaview_transcription',
-    'danaview_transcription never depends on the engine packages, danaview_editor or danaview_features; no widget code',
+    'dovo_transcription',
+    'dovo_transcription never depends on the engine packages, dovo_editor or dovo_features; no widget code',
     (repo, pkg, report) {
-      const forbidden = {'danaview_editor_engine', 'danaview_editor_engine_api', 'danaview_editor', 'danaview_features'};
+      const forbidden = {'dovo_editor_engine', 'dovo_editor_engine_api', 'dovo_editor', 'dovo_features'};
       _forbidPackages(pkg, forbidden, report, why: 'transcription is independent of the engine and the UI');
       _forbidWidgetCode(pkg, report);
     },
   ),
   DependencyRule(
     '7',
-    'danaview_editor',
-    'danaview_editor never depends on the plugin; danaview_features only via chrome/orientation/storage.dart',
+    'dovo_editor',
+    'dovo_editor never depends on the plugin; dovo_features only via chrome/orientation/storage.dart',
     (repo, pkg, report) {
-      _forbidPackages(pkg, {'danaview_editor_engine'}, report, why: 'danaview_editor talks to the engine API only');
+      _forbidPackages(pkg, {'dovo_editor_engine'}, report, why: 'dovo_editor talks to the engine API only');
       const featureEntryPoints = {
-        'package:danaview_features/chrome.dart',
-        'package:danaview_features/orientation.dart',
-        'package:danaview_features/storage.dart',
+        'package:dovo_features/chrome.dart',
+        'package:dovo_features/orientation.dart',
+        'package:dovo_features/storage.dart',
       };
       for (final file in pkg.dartFiles) {
         for (final uri in file.uris) {
-          if (packageOf(uri) == 'danaview_features' && !featureEntryPoints.contains(uri)) {
+          if (packageOf(uri) == 'dovo_features' && !featureEntryPoints.contains(uri)) {
             report(file.repoPath, 'imports `$uri`: use ${featureEntryPoints.join(', ')}');
           }
         }
@@ -522,16 +522,16 @@ final dependencyRules = <DependencyRule>[
   // 1.2.0 (AIS-01; AI_STUDIO_PLAN §3.1, ARCH v1.2 §4.2).
   DependencyRule(
     '9',
-    'danaview_ai_providers',
-    'danaview_ai_providers depends only on meta, collection, crypto and the SDK (no Flutter, no danaview_*)',
+    'dovo_ai_providers',
+    'dovo_ai_providers depends only on meta, collection, crypto and the SDK (no Flutter, no dovo_*)',
     (repo, pkg, report) {
       const allowed = {'meta', 'collection', 'crypto'};
       for (final dep in pkg.pubspec.dependencies) {
         if (!allowed.contains(dep)) report(pkg.pubspecPath, 'dependency `$dep` is not one of ${allowed.join(', ')}');
       }
       for (final dep in {...pkg.pubspec.devDependencies, ...pkg.pubspec.overrides}) {
-        if (dep == 'flutter' || dep == 'flutter_test' || (dep.startsWith('danaview_') && dep != pkg.name)) {
-          report(pkg.pubspecPath, 'dev dependency `$dep` is not allowed in danaview_ai_providers');
+        if (dep == 'flutter' || dep == 'flutter_test' || (dep.startsWith('dovo_') && dep != pkg.name)) {
+          report(pkg.pubspecPath, 'dev dependency `$dep` is not allowed in dovo_ai_providers');
         }
       }
       for (final file in pkg.dartFiles) {
@@ -539,9 +539,9 @@ final dependencyRules = <DependencyRule>[
         for (final uri in file.uris) {
           final p = packageOf(uri);
           if (uri == 'dart:ui' || p == 'flutter' || p == 'flutter_test' || p == 'sky_engine') {
-            report(file.repoPath, 'imports `$uri`: no Flutter in danaview_ai_providers');
-          } else if (p != null && p.startsWith('danaview_') && p != pkg.name) {
-            report(file.repoPath, 'imports `$uri`: no danaview_* package in danaview_ai_providers');
+            report(file.repoPath, 'imports `$uri`: no Flutter in dovo_ai_providers');
+          } else if (p != null && p.startsWith('dovo_') && p != pkg.name) {
+            report(file.repoPath, 'imports `$uri`: no dovo_* package in dovo_ai_providers');
           } else if (shipped && p != null && p != pkg.name && !allowed.contains(p)) {
             report(file.repoPath, 'imports `$uri`: lib/ and tool/ may import only ${allowed.join(', ')} and the SDK');
           }
@@ -551,26 +551,26 @@ final dependencyRules = <DependencyRule>[
   ),
   DependencyRule(
     '10',
-    'danaview_ai_studio',
-    'danaview_ai_studio depends on the AI layer, core, transcription, characters, collection, meta, path only; no widgets',
+    'dovo_ai_studio',
+    'dovo_ai_studio depends on the AI layer, core, transcription, characters, collection, meta, path only; no widgets',
     (repo, pkg, report) {
       const allowed = {
-        'flutter', // only because danaview_transcription needs it; no widget code (below)
+        'flutter', // only because dovo_transcription needs it; no widget code (below)
         'characters',
         'collection',
         'meta',
         'path',
-        'danaview_ai',
-        'danaview_ai_providers',
-        'danaview_editor_core',
-        'danaview_transcription',
+        'dovo_ai',
+        'dovo_ai_providers',
+        'dovo_editor_core',
+        'dovo_transcription',
       };
       const forbidden = {
-        'danaview_editor_engine',
-        'danaview_editor_engine_api',
-        'danaview_editor',
-        'danaview_features',
-        'danaview_secure_keys',
+        'dovo_editor_engine',
+        'dovo_editor_engine_api',
+        'dovo_editor',
+        'dovo_features',
+        'dovo_secure_keys',
       };
       for (final dep in pkg.pubspec.dependencies) {
         if (!forbidden.contains(dep) && !allowed.contains(dep)) {
@@ -591,51 +591,51 @@ final dependencyRules = <DependencyRule>[
   ),
   DependencyRule(
     '11',
-    'danaview_secure_keys',
-    'danaview_secure_keys depends on no danaview_* package and only the app root imports it',
+    'dovo_secure_keys',
+    'dovo_secure_keys depends on no dovo_* package and only the app root imports it',
     (repo, pkg, report) {
-      _forbidPackages(pkg, null, report, allowDanaview: const {}, why: 'the key store plugin is standalone');
+      _forbidPackages(pkg, null, report, allowDovo: const {}, why: 'the key store plugin is standalone');
       for (final name in repo.packageNames) {
         if (name == pkg.name) continue;
         final other = repo.package(name)!;
-        _forbidPackages(other, {pkg.name}, report, why: 'only the app root imports danaview_secure_keys');
+        _forbidPackages(other, {pkg.name}, report, why: 'only the app root imports dovo_secure_keys');
       }
     },
   ),
   DependencyRule(
     '12',
-    'danaview_editor',
-    'danaview_editor never depends on the key store or the 1.2.0 native plugins (AI packages as types only)',
+    'dovo_editor',
+    'dovo_editor never depends on the key store or the 1.2.0 native plugins (AI packages as types only)',
     (repo, pkg, report) {
       _forbidPackages(
         pkg,
         const {
-          'danaview_secure_keys',
-          'danaview_face_tracking',
-          'danaview_diarization',
-          'danaview_media_analysis',
-          'danaview_pdf',
-          'danaview_library_native',
+          'dovo_secure_keys',
+          'dovo_face_tracking',
+          'dovo_diarization',
+          'dovo_media_analysis',
+          'dovo_pdf',
+          'dovo_library_native',
         },
         report,
-        why: 'danaview_editor reaches native plugins only through ports adapted at the app root',
+        why: 'dovo_editor reaches native plugins only through ports adapted at the app root',
       );
     },
   ),
 ];
 
 /// The 1.2.0 AI packages (AI_STUDIO_PLAN §3.1, ARCH v1.2 §4.1); rules 14 and 15 scan their lib/ and
-/// tool/ code. `danaview_ai`, `danaview_ai_ui` and `danaview_ai_genkit` arrive with AIS-43/AIS-42.
+/// tool/ code. `dovo_ai`, `dovo_ai_ui` and `dovo_ai_genkit` arrive with AIS-43/AIS-42.
 const aiPackages = <String>{
-  'danaview_ai_providers',
-  'danaview_ai_studio',
-  'danaview_ai',
-  'danaview_ai_ui',
-  'danaview_ai_genkit',
+  'dovo_ai_providers',
+  'dovo_ai_studio',
+  'dovo_ai',
+  'dovo_ai_ui',
+  'dovo_ai_genkit',
 };
 
 /// The only file of the AI packages that may construct an `HttpClient` (rule 14).
-const httpClientSite = 'packages/danaview_ai_providers/lib/src/transport/http_transport.dart';
+const httpClientSite = 'packages/dovo_ai_providers/lib/src/transport/http_transport.dart';
 
 /// Logging-call arguments (exact source text, trimmed) that rule 15 accepts although they are not
 /// plain string literals. Each entry must interpolate nothing but counts, ids, status codes or
@@ -694,7 +694,7 @@ final repoRules = <RepoRule>[
   RepoRule(
     '14',
     aiPackages,
-    'HttpClient( is constructed in the AI packages only in danaview_ai_providers/lib/src/transport/http_transport.dart',
+    'HttpClient( is constructed in the AI packages only in dovo_ai_providers/lib/src/transport/http_transport.dart',
     (repo, report) {
       final construct = RegExp(r'(?<![A-Za-z0-9_$])HttpClient\s*(?:\(|\.\s*new\b)');
       for (final file in _aiShippedFiles(repo)) {
@@ -739,34 +739,34 @@ final repoRules = <RepoRule>[
 // 1.2.0 (INT-101): ARCH v1.2 §4.2 rules 20–31 and the V2-04 flag rule F
 // ---------------------------------------------------------------------------------------------
 
-/// The plugins of rule 21 (no `danaview_*` dependency, no sockets). `danaview_secure_keys`'s
+/// The plugins of rule 21 (no `dovo_*` dependency, no sockets). `dovo_secure_keys`'s
 /// dependency check is rule 11's; rule 21 adds the socket ban for it.
 const v12PluginPackages = <String>{
-  'danaview_library_native',
-  'danaview_pdf',
-  'danaview_face_tracking',
-  'danaview_media_analysis',
-  'danaview_diarization',
-  'danaview_secure_keys',
+  'dovo_library_native',
+  'dovo_pdf',
+  'dovo_face_tracking',
+  'dovo_media_analysis',
+  'dovo_diarization',
+  'dovo_secure_keys',
 };
 
 /// The 1.2.0 non-AI packages INT-101 creates (ARCH v1.2 §4.3).
 const v12NewPackages = <String>{
-  'danaview_library',
-  'danaview_library_native',
-  'danaview_pdf',
-  'danaview_documents',
-  'danaview_face_tracking',
-  'danaview_search',
+  'dovo_library',
+  'dovo_library_native',
+  'dovo_pdf',
+  'dovo_documents',
+  'dovo_face_tracking',
+  'dovo_search',
 };
 
-/// The AI packages rule 23 keeps out of danaview_features (`danaview_secure_keys` is rule 11's).
+/// The AI packages rule 23 keeps out of dovo_features (`dovo_secure_keys` is rule 11's).
 const v12AiPackagesForFeatures = <String>{
-  'danaview_ai_providers',
-  'danaview_ai',
-  'danaview_ai_ui',
-  'danaview_ai_studio',
-  'danaview_ai_genkit',
+  'dovo_ai_providers',
+  'dovo_ai',
+  'dovo_ai_ui',
+  'dovo_ai_studio',
+  'dovo_ai_genkit',
 };
 
 /// Native source extensions scanned by the grep rules (21, 26, 27, 30).
@@ -782,66 +782,66 @@ bool _shipped(String packagePath) =>
     packagePath.startsWith('android/src/main/');
 
 /// Rule 30's and rule 31's 1.2.0 UI and content code outside the new packages: the new
-/// danaview_features library directories and settings sections, the speed-test files ST-04 touches,
+/// dovo_features library directories and settings sections, the speed-test files ST-04 touches,
 /// the core photo/colour/beauty code and the editor's photo and beauty code.
 const v12ScannedDirs = <String>[
-  'packages/danaview_features/lib/src/library/files/',
-  'packages/danaview_features/lib/src/library/sources/',
-  'packages/danaview_features/lib/src/library/desktop/',
-  'packages/danaview_features/lib/src/library/thumbs/',
-  'packages/danaview_features/lib/src/library/home/',
-  'packages/danaview_features/lib/src/library/tabs/',
-  'packages/danaview_features/lib/src/library/photos/',
-  'packages/danaview_features/lib/src/library/photo_viewer/',
-  'packages/danaview_features/lib/src/library/selection/',
-  'packages/danaview_features/lib/src/library/badges/',
-  'packages/danaview_features/lib/src/library/filters/',
-  'packages/danaview_features/lib/src/library/folders/',
-  'packages/danaview_features/lib/src/library/organise/',
-  'packages/danaview_features/lib/src/library/search/',
-  'packages/danaview_features/lib/src/library/import/',
-  'packages/danaview_features/lib/src/library/file_actions/',
-  'packages/danaview_features/lib/src/more/settings_sections/',
-  'packages/danaview_editor/lib/src/editor/photo/',
-  'packages/danaview_editor/lib/src/editor/panels/beauty/',
-  'packages/danaview_editor/lib/src/editor/panels/beauty_presets/',
-  'packages/danaview_editor/lib/src/editor/beauty/',
+  'packages/dovo_features/lib/src/library/files/',
+  'packages/dovo_features/lib/src/library/sources/',
+  'packages/dovo_features/lib/src/library/desktop/',
+  'packages/dovo_features/lib/src/library/thumbs/',
+  'packages/dovo_features/lib/src/library/home/',
+  'packages/dovo_features/lib/src/library/tabs/',
+  'packages/dovo_features/lib/src/library/photos/',
+  'packages/dovo_features/lib/src/library/photo_viewer/',
+  'packages/dovo_features/lib/src/library/selection/',
+  'packages/dovo_features/lib/src/library/badges/',
+  'packages/dovo_features/lib/src/library/filters/',
+  'packages/dovo_features/lib/src/library/folders/',
+  'packages/dovo_features/lib/src/library/organise/',
+  'packages/dovo_features/lib/src/library/search/',
+  'packages/dovo_features/lib/src/library/import/',
+  'packages/dovo_features/lib/src/library/file_actions/',
+  'packages/dovo_features/lib/src/more/settings_sections/',
+  'packages/dovo_editor/lib/src/editor/photo/',
+  'packages/dovo_editor/lib/src/editor/panels/beauty/',
+  'packages/dovo_editor/lib/src/editor/panels/beauty_presets/',
+  'packages/dovo_editor/lib/src/editor/beauty/',
 ];
 
 /// Rule 30's core directories (content: recipes, landmarks).
 const v12CoreDirs = <String>[
-  'packages/danaview_editor_core/lib/src/photo/',
-  'packages/danaview_editor_core/lib/src/color/',
-  'packages/danaview_editor_core/lib/src/beauty/',
+  'packages/dovo_editor_core/lib/src/photo/',
+  'packages/dovo_editor_core/lib/src/color/',
+  'packages/dovo_editor_core/lib/src/beauty/',
 ];
 
 /// The speed-test files of ST-04 (rule 31).
 const v12SpeedTestFiles = <String>[
-  'packages/danaview_features/lib/src/tools/speed_consent_sheet.dart',
-  'packages/danaview_features/lib/src/tools/danaview_speed_test_screen.dart',
-  'packages/danaview_features/lib/src/tools/network_tool_providers.dart',
-  'packages/danaview_features/lib/src/tools/network_format.dart',
+  'packages/dovo_features/lib/src/tools/speed_consent_sheet.dart',
+  'packages/dovo_features/lib/src/tools/dovo_speed_test_screen.dart',
+  'packages/dovo_features/lib/src/tools/network_tool_providers.dart',
+  'packages/dovo_features/lib/src/tools/network_format.dart',
 ];
 
 /// The only file that may call `OpenNetworkConsent.accepted(` (rule 28, V2-23).
-const openNetworkConsentSite = 'packages/danaview_features/lib/src/tools/speed_consent_sheet.dart';
+const openNetworkConsentSite = 'packages/dovo_features/lib/src/tools/speed_consent_sheet.dart';
 
 /// The 1.2.0 build flags (V2-04) and the one file per package that reads them (rule F).
-const v12Flags = <String>{'DANAVIEW_FILES_HOME', 'DANAVIEW_PHOTO_EDITOR', 'DANAVIEW_BEAUTY', 'DANAVIEW_AI_STUDIO'};
+const v12Flags = <String>{'DOVO_FILES_HOME', 'DOVO_PHOTO_EDITOR', 'DOVO_BEAUTY', 'DOVO_AI_STUDIO'};
 
 /// File -> the 1.2.0 flags it may read. `editor_availability.dart` keeps AIS-01's
-/// `DANAVIEW_AI_STUDIO` read; `flags_v12.dart` re-exposes it instead of reading it again.
+/// `DOVO_AI_STUDIO` read; `flags_v12.dart` re-exposes it instead of reading it again.
 const v12FlagFiles = <String, Set<String>>{
-  'packages/danaview_features/lib/src/flags.dart': v12Flags,
-  'packages/danaview_editor/lib/src/app/flags_v12.dart': {'DANAVIEW_FILES_HOME', 'DANAVIEW_PHOTO_EDITOR', 'DANAVIEW_BEAUTY'},
-  'packages/danaview_editor/lib/src/app/editor_availability.dart': {'DANAVIEW_AI_STUDIO'},
+  'packages/dovo_features/lib/src/flags.dart': v12Flags,
+  'packages/dovo_editor/lib/src/app/flags_v12.dart': {'DOVO_FILES_HOME', 'DOVO_PHOTO_EDITOR', 'DOVO_BEAUTY'},
+  'packages/dovo_editor/lib/src/app/editor_availability.dart': {'DOVO_AI_STUDIO'},
 };
 
 /// Native and Dart log-call arguments rule 30 accepts although they are not plain literals (exact
 /// source text, trimmed). Each entry must log nothing but counts, ids, status codes or durations;
 /// add one only with a comment naming the call site.
 const v12LogFormatAllowList = <String>{
-  // HOM-31: PdfCompressCoreTests.measured (packages/danaview_pdf/darwin/Tests/Compress/), the XCTest
+  // HOM-31: PdfCompressCoreTests.measured (packages/dovo_pdf/darwin/Tests/Compress/), the XCTest
   // measurement lines for BUILD_STATE: fixture kinds, preset names and byte counts only.
   'hom31MeasurementLine',
 };
@@ -880,10 +880,10 @@ void _onlyAllowed(PackageView pkg, Set<String> allowed, void Function(String, St
   }
 }
 
-/// Reports Flutter and `danaview_*` dev dependencies of a pure package.
-void _pureDevDependencies(PackageView pkg, Set<String> allowedDanaview, void Function(String, String) report, String rule) {
+/// Reports Flutter and `dovo_*` dev dependencies of a pure package.
+void _pureDevDependencies(PackageView pkg, Set<String> allowedDovo, void Function(String, String) report, String rule) {
   for (final dep in {...pkg.pubspec.devDependencies, ...pkg.pubspec.overrides}) {
-    if (dep == 'flutter' || dep == 'flutter_test' || (dep.startsWith('danaview_') && dep != pkg.name && !allowedDanaview.contains(dep))) {
+    if (dep == 'flutter' || dep == 'flutter_test' || (dep.startsWith('dovo_') && dep != pkg.name && !allowedDovo.contains(dep))) {
       report(pkg.pubspecPath, 'dev dependency `$dep` is not allowed in the pure package ${pkg.name} ($rule)');
     }
   }
@@ -893,22 +893,22 @@ void _pureDevDependencies(PackageView pkg, Set<String> allowedDanaview, void Fun
 final v12DependencyRules = <DependencyRule>[
   DependencyRule(
     '16',
-    'danaview_ai',
-    'danaview_ai is pure Dart (danaview_ai_providers, meta, collection and the SDK)',
+    'dovo_ai',
+    'dovo_ai is pure Dart (dovo_ai_providers, meta, collection and the SDK)',
     (repo, pkg, report) {
-      _onlyAllowed(pkg, const {'danaview_ai_providers', 'meta', 'collection'}, report, 'rule 16');
-      _pureDevDependencies(pkg, const {'danaview_ai_providers'}, report, 'rule 16');
+      _onlyAllowed(pkg, const {'dovo_ai_providers', 'meta', 'collection'}, report, 'rule 16');
+      _pureDevDependencies(pkg, const {'dovo_ai_providers'}, report, 'rule 16');
     },
   ),
   DependencyRule(
     '20',
-    'danaview_library',
-    'danaview_library is pure Dart (danaview_domain, sqlite3, meta, collection, crypto, path; dart:io only in lib/src/{store,import,inbox,actions,db,desktop}/)',
+    'dovo_library',
+    'dovo_library is pure Dart (dovo_domain, sqlite3, meta, collection, crypto, path; dart:io only in lib/src/{store,import,inbox,actions,db,desktop}/)',
     (repo, pkg, report) {
-      const allowed = {'danaview_domain', 'sqlite3', 'meta', 'collection', 'crypto', 'path'};
+      const allowed = {'dovo_domain', 'sqlite3', 'meta', 'collection', 'crypto', 'path'};
       const ioDirs = ['store', 'import', 'inbox', 'actions', 'db', 'desktop'];
       _onlyAllowed(pkg, allowed, report, 'rule 20');
-      _pureDevDependencies(pkg, const {'danaview_domain'}, report, 'rule 20');
+      _pureDevDependencies(pkg, const {'dovo_domain'}, report, 'rule 20');
       for (final file in pkg.dartFiles) {
         final inLib = file.packagePath.startsWith('lib/');
         final ioAllowed = ioDirs.any((d) => file.packagePath.startsWith('lib/src/$d/'));
@@ -916,7 +916,7 @@ final v12DependencyRules = <DependencyRule>[
           final p = packageOf(uri);
           if (!inLib && (p == 'flutter' || p == 'flutter_test' || p == 'sky_engine')) {
             // lib/ imports are checked against the allowed set above.
-            report(file.repoPath, 'imports `$uri`: no Flutter in danaview_library (rule 20)');
+            report(file.repoPath, 'imports `$uri`: no Flutter in dovo_library (rule 20)');
           } else if (inLib && !ioAllowed && (uri == 'dart:io' || uri == 'dart:isolate')) {
             report(file.repoPath, 'imports `$uri` outside lib/src/{${ioDirs.join(',')}}/ (rule 20)');
           }
@@ -926,21 +926,21 @@ final v12DependencyRules = <DependencyRule>[
   ),
   DependencyRule(
     '22',
-    'danaview_documents',
-    'danaview_documents depends on danaview_ui_kit, danaview_library, danaview_pdf, danaview_library_native, flutter_riverpod, characters only',
+    'dovo_documents',
+    'dovo_documents depends on dovo_ui_kit, dovo_library, dovo_pdf, dovo_library_native, flutter_riverpod, characters only',
     (repo, pkg, report) {
       const allowed = {
         'flutter',
         'material_ui', // Flutter 3.50's home of the Material widgets (was package:flutter/material.dart)
-        'danaview_ui_kit',
-        'danaview_library',
-        'danaview_pdf',
-        'danaview_library_native',
+        'dovo_ui_kit',
+        'dovo_library',
+        'dovo_pdf',
+        'dovo_library_native',
         'flutter_riverpod',
         'characters',
       };
       _onlyAllowed(pkg, allowed, report, 'rule 22');
-      final forbidden = {'danaview_features', 'danaview_search', ...editorPackages, ...aiPackages};
+      final forbidden = {'dovo_features', 'dovo_search', ...editorPackages, ...aiPackages};
       for (final dep in {...pkg.pubspec.devDependencies, ...pkg.pubspec.overrides}.where(forbidden.contains)) {
         report(pkg.pubspecPath, 'dev dependency `$dep`: documents never reach features, the editor, AI or search (rule 22)');
       }
@@ -948,30 +948,30 @@ final v12DependencyRules = <DependencyRule>[
   ),
   DependencyRule(
     '23',
-    'danaview_features',
-    'danaview_features never imports an AI package or danaview_pdf (editor packages: rule 1; the key store: rule 11)',
+    'dovo_features',
+    'dovo_features never imports an AI package or dovo_pdf (editor packages: rule 1; the key store: rule 11)',
     (repo, pkg, report) {
       _forbidPackages(
         pkg,
-        {...v12AiPackagesForFeatures, 'danaview_pdf'},
+        {...v12AiPackagesForFeatures, 'dovo_pdf'},
         report,
-        why: 'AI entry points are app-root callbacks and PDFs go through danaview_documents (rule 23)',
+        why: 'AI entry points are app-root callbacks and PDFs go through dovo_documents (rule 23)',
       );
     },
   ),
   DependencyRule(
     '24',
-    'danaview_search',
-    'danaview_search is pure Dart (danaview_library, danaview_ai, sqlite3, meta, collection, characters)',
+    'dovo_search',
+    'dovo_search is pure Dart (dovo_library, dovo_ai, sqlite3, meta, collection, characters)',
     (repo, pkg, report) {
-      const allowed = {'danaview_library', 'danaview_ai', 'sqlite3', 'meta', 'collection', 'characters'};
+      const allowed = {'dovo_library', 'dovo_ai', 'sqlite3', 'meta', 'collection', 'characters'};
       _onlyAllowed(pkg, allowed, report, 'rule 24');
-      _pureDevDependencies(pkg, const {'danaview_library', 'danaview_ai'}, report, 'rule 24');
+      _pureDevDependencies(pkg, const {'dovo_library', 'dovo_ai'}, report, 'rule 24');
       for (final file in pkg.dartFiles.where((f) => !f.packagePath.startsWith('lib/'))) {
         for (final uri in file.uris) {
           final p = packageOf(uri);
           if (p == 'flutter' || p == 'flutter_test' || p == 'sky_engine') {
-            report(file.repoPath, 'imports `$uri`: no Flutter in danaview_search (rule 24)');
+            report(file.repoPath, 'imports `$uri`: no Flutter in dovo_search (rule 24)');
           }
         }
       }
@@ -979,13 +979,13 @@ final v12DependencyRules = <DependencyRule>[
   ),
   DependencyRule(
     '29',
-    'danaview_editor',
-    'danaview_editor reaches library files only through MediaAccessPort (no danaview_library, danaview_documents, danaview_search)',
+    'dovo_editor',
+    'dovo_editor reaches library files only through MediaAccessPort (no dovo_library, dovo_documents, dovo_search)',
     (repo, pkg, report) {
-      // danaview_face_tracking, danaview_library_native and danaview_pdf are rule 12's.
+      // dovo_face_tracking, dovo_library_native and dovo_pdf are rule 12's.
       _forbidPackages(
         pkg,
-        const {'danaview_library', 'danaview_documents', 'danaview_search'},
+        const {'dovo_library', 'dovo_documents', 'dovo_search'},
         report,
         why: 'the editor uses FaceTrackingPort and MediaAccessPort, adapted at the app root (rule 29)',
       );
@@ -1004,10 +1004,10 @@ final _nativeLogCall = RegExp(
 );
 
 /// The offline packages of rule 18 (no sockets; models only through the consented downloader).
-const offlinePackages = <String>{'danaview_diarization', 'danaview_media_analysis', 'danaview_search'};
+const offlinePackages = <String>{'dovo_diarization', 'dovo_media_analysis', 'dovo_search'};
 
 /// The only package that may use Genkit (rule 19).
-const genkitPackage = 'danaview_ai_genkit';
+const genkitPackage = 'dovo_ai_genkit';
 
 /// Imports and dependencies that open a network path around the injected `HttpTransport` (rule 19).
 const _networkPackages = <String>{'http', 'dio', 'web_socket_channel', 'grpc'};
@@ -1017,7 +1017,7 @@ final v12RepoRules = <RepoRule>[
   RepoRule(
     '18',
     offlinePackages,
-    'danaview_diarization, danaview_media_analysis and danaview_search open no sockets (Dart, Swift, Kotlin)',
+    'dovo_diarization, dovo_media_analysis and dovo_search open no sockets (Dart, Swift, Kotlin)',
     (repo, report) {
       for (final name in offlinePackages) {
         final pkg = repo.package(name);
@@ -1033,8 +1033,8 @@ final v12RepoRules = <RepoRule>[
   ),
   RepoRule(
     '19',
-    {genkitPackage, 'danaview_features', 'danaview_editor', 'danaview_ai_providers', 'danaview_ai_studio'},
-    'only danaview_ai_genkit uses package:genkit*, and it reaches the network only through the injected HttpTransport',
+    {genkitPackage, 'dovo_features', 'dovo_editor', 'dovo_ai_providers', 'dovo_ai_studio'},
+    'only dovo_ai_genkit uses package:genkit*, and it reaches the network only through the injected HttpTransport',
     (repo, report) {
       bool isGenkit(String name) => name == 'genkit' || name.startsWith('genkit_');
       for (final name in repo.packageNames.where((n) => n != genkitPackage)) {
@@ -1062,20 +1062,20 @@ final v12RepoRules = <RepoRule>[
   RepoRule(
     '21',
     v12PluginPackages,
-    'the 1.2.0 plugins depend on no danaview_* package and open no sockets; face tracking loads models only from given paths',
+    'the 1.2.0 plugins depend on no dovo_* package and open no sockets; face tracking loads models only from given paths',
     (repo, report) {
       for (final name in v12PluginPackages) {
         final pkg = repo.package(name);
         if (pkg == null) continue;
-        if (name != 'danaview_secure_keys') {
-          _forbidPackages(pkg, null, report, allowDanaview: const {}, why: 'the 1.2.0 plugins are standalone (rule 21)');
+        if (name != 'dovo_secure_keys') {
+          _forbidPackages(pkg, null, report, allowDovo: const {}, why: 'the 1.2.0 plugins are standalone (rule 21)');
         }
         for (final file in _shippedSources(pkg, {'.dart', ...nativeExtensions})) {
           final code = blankNonCode(file.source, blankStrings: true);
           for (final m in _socketApi.allMatches(code)) {
             report('${file.repoPath}:${_lineAt(code, m.start)}', 'uses `${m[0]!.trim()}`: plugins open no sockets (rule 21)');
           }
-          if (name == 'danaview_face_tracking') {
+          if (name == 'dovo_face_tracking') {
             final withStrings = blankNonCode(file.source, blankStrings: false);
             for (final m in RegExp(r'https?://').allMatches(withStrings)) {
               report('${file.repoPath}:${_lineAt(withStrings, m.start)}',
@@ -1088,10 +1088,10 @@ final v12RepoRules = <RepoRule>[
   ),
   RepoRule(
     '25',
-    {'danaview_editor_core'},
-    'the core photo, colour and beauty code is pure (no Flutter, no danaview_*, no dart:io or dart:isolate)',
+    {'dovo_editor_core'},
+    'the core photo, colour and beauty code is pure (no Flutter, no dovo_*, no dart:io or dart:isolate)',
     (repo, report) {
-      final pkg = repo.package('danaview_editor_core')!;
+      final pkg = repo.package('dovo_editor_core')!;
       bool inScope(String p) =>
           p == 'lib/photo.dart' ||
           p == 'lib/beauty.dart' ||
@@ -1103,7 +1103,7 @@ final v12RepoRules = <RepoRule>[
       for (final file in pkg.dartFiles.where((f) => inScope(f.packagePath))) {
         for (final uri in file.uris) {
           final p = packageOf(uri);
-          if (uri == 'dart:io' || uri == 'dart:isolate' || uri == 'dart:ui' || p == 'flutter' || (p != null && p.startsWith('danaview_') && p != pkg.name)) {
+          if (uri == 'dart:io' || uri == 'dart:isolate' || uri == 'dart:ui' || p == 'flutter' || (p != null && p.startsWith('dovo_') && p != pkg.name)) {
             report(file.repoPath, 'imports `$uri`: photo and beauty code is pure Dart without dart:io (rule 25)');
           }
         }
@@ -1112,13 +1112,13 @@ final v12RepoRules = <RepoRule>[
   ),
   RepoRule(
     '26',
-    {'danaview_library', 'danaview_library_native'},
-    'only danaview_library lib/src/{store,import}/ write under the library root; only the Inbox touches the App Group; save-out is create-new only',
+    {'dovo_library', 'dovo_library_native'},
+    'only dovo_library lib/src/{store,import}/ write under the library root; only the Inbox touches the App Group; save-out is create-new only',
     (repo, report) {
       final writeApi = RegExp(
         r'\.\s*(?:writeAsBytes|writeAsBytesSync|writeAsString|writeAsStringSync|openWrite|rename|renameSync|delete|deleteSync|copy|copySync|createSync|setLastModified|setLastModifiedSync)\s*\(|\.\s*create\s*\(\s*recursive|FileMode\s*\.\s*(?:write|append|writeOnly|writeOnlyAppend)\b',
       );
-      final library = repo.package('danaview_library');
+      final library = repo.package('dovo_library');
       if (library != null) {
         for (final file in library.dartFiles.where((f) => f.packagePath.startsWith('lib/') && f.uris.contains('dart:io'))) {
           if (file.packagePath.startsWith('lib/src/store/') || file.packagePath.startsWith('lib/src/import/')) continue;
@@ -1129,9 +1129,9 @@ final v12RepoRules = <RepoRule>[
           }
         }
       }
-      // The App Group container: only danaview_library_native's Inbox (any package, shipped code).
-      final appGroup = RegExp(r'group\.com\.vecvel\.danaview|containerURL\s*\(\s*forSecurityApplicationGroupIdentifier');
-      const inboxDir = 'packages/danaview_library_native/darwin/Classes/Inbox/';
+      // The App Group container: only dovo_library_native's Inbox (any package, shipped code).
+      final appGroup = RegExp(r'group\.com\.vecvel\.dovo|containerURL\s*\(\s*forSecurityApplicationGroupIdentifier');
+      const inboxDir = 'packages/dovo_library_native/darwin/Classes/Inbox/';
       for (final name in repo.packageNames) {
         final pkg = repo.package(name)!;
         for (final file in _shippedSources(pkg, {'.dart', ...nativeExtensions})) {
@@ -1145,7 +1145,7 @@ final v12RepoRules = <RepoRule>[
         }
       }
       // Save-out is create-new only.
-      final native = repo.package('danaview_library_native');
+      final native = repo.package('dovo_library_native');
       if (native != null) {
         final overwrite = RegExp(
           r'replaceItemAt\s*\(|replaceItem\s*\(|openOutputStream\s*\([^)]*,\s*"|(?<![A-Za-z0-9_$])(?:overwrite|replace|replaceExisting)\s*:\s*true\b',
@@ -1153,7 +1153,7 @@ final v12RepoRules = <RepoRule>[
         // Android save-out (HOM-22A) writes with openOutputStream(uri, "w") only into a URI it has
         // just created itself (MediaStore insert with IS_PENDING, or the system's
         // ACTION_CREATE_DOCUMENT result), which is the create-new rule; other files stay checked.
-        const androidSaveOut = 'packages/danaview_library_native/android/src/main/kotlin/com/vecvel/danaview/library/exportout/AndroidFileOut.kt';
+        const androidSaveOut = 'packages/dovo_library_native/android/src/main/kotlin/com/vecvel/dovo/library/exportout/AndroidFileOut.kt';
         for (final file in _shippedSources(native, {'.dart', ...nativeExtensions})) {
           final code = blankNonCode(file.source, blankStrings: false);
           for (final m in overwrite.allMatches(code)) {
@@ -1167,7 +1167,7 @@ final v12RepoRules = <RepoRule>[
   ),
   RepoRule(
     '27',
-    {'danaview_library_native', 'danaview_pdf', 'danaview_face_tracking', 'danaview_media_analysis'},
+    {'dovo_library_native', 'dovo_pdf', 'dovo_face_tracking', 'dovo_media_analysis'},
     'plugins open external sources read-only; PDF tools write only new files (from their own directories)',
     (repo, report) {
       final descriptorMode = RegExp(r'openFileDescriptor\s*\([^,()]+,\s*"([^"]*)"');
@@ -1177,17 +1177,17 @@ final v12RepoRules = <RepoRule>[
       final randomAccessWrite = RegExp(r'RandomAccessFile\s*\([^)]*"rw');
       final pdfWrite = RegExp(r'\.\s*write\s*\(\s*(?:to|toFile)\s*:|\.\s*writeTo\s*\(|dataRepresentation\s*\(');
       const pdfToolDirs = [
-        'packages/danaview_pdf/darwin/Classes/Tools/',
-        'packages/danaview_pdf/darwin/Classes/Annotate/',
-        'packages/danaview_pdf/darwin/Classes/Sign/',
-        'packages/danaview_pdf/darwin/Classes/Compress/',
-        'packages/danaview_pdf/android/src/main/kotlin/com/vecvel/danaview/pdf/tools/',
-        'packages/danaview_pdf/android/src/main/kotlin/com/vecvel/danaview/pdf/annotate/',
-        'packages/danaview_pdf/android/src/main/kotlin/com/vecvel/danaview/pdf/sign/',
-        'packages/danaview_pdf/android/src/main/kotlin/com/vecvel/danaview/pdf/compress/',
+        'packages/dovo_pdf/darwin/Classes/Tools/',
+        'packages/dovo_pdf/darwin/Classes/Annotate/',
+        'packages/dovo_pdf/darwin/Classes/Sign/',
+        'packages/dovo_pdf/darwin/Classes/Compress/',
+        'packages/dovo_pdf/android/src/main/kotlin/com/vecvel/dovo/pdf/tools/',
+        'packages/dovo_pdf/android/src/main/kotlin/com/vecvel/dovo/pdf/annotate/',
+        'packages/dovo_pdf/android/src/main/kotlin/com/vecvel/dovo/pdf/sign/',
+        'packages/dovo_pdf/android/src/main/kotlin/com/vecvel/dovo/pdf/compress/',
       ];
-      const exportOutDir = 'packages/danaview_library_native/darwin/Classes/ExportOut/';
-      for (final name in const ['danaview_library_native', 'danaview_pdf', 'danaview_face_tracking', 'danaview_media_analysis']) {
+      const exportOutDir = 'packages/dovo_library_native/darwin/Classes/ExportOut/';
+      for (final name in const ['dovo_library_native', 'dovo_pdf', 'dovo_face_tracking', 'dovo_media_analysis']) {
         final pkg = repo.package(name);
         if (pkg == null) continue;
         for (final file in _shippedSources(pkg, nativeExtensions)) {
@@ -1200,7 +1200,7 @@ final v12RepoRules = <RepoRule>[
           for (final m in randomAccessWrite.allMatches(withStrings)) {
             // The Android picker copier (HOM-20A) opens its OWN staging copy "rw" to resume a copy;
             // the picked source itself is read through a "r" descriptor, which stays checked above.
-            if (file.repoPath == 'packages/danaview_library_native/android/src/main/kotlin/com/vecvel/danaview/library/pickers/PickerSupport.kt') continue;
+            if (file.repoPath == 'packages/dovo_library_native/android/src/main/kotlin/com/vecvel/dovo/library/pickers/PickerSupport.kt') continue;
             report('${file.repoPath}:${_lineAt(withStrings, m.start)}', 'opens a RandomAccessFile for writing: sources are read-only (rule 27)');
           }
           final code = blankNonCode(file.source, blankStrings: true);
@@ -1209,7 +1209,7 @@ final v12RepoRules = <RepoRule>[
               report('${file.repoPath}:${_lineAt(code, m.start)}', 'opens for writing (`${m[0]!.trim()}`): sources are read-only (rule 27)');
             }
           }
-          if (name == 'danaview_pdf' && !pdfToolDirs.any(file.repoPath.startsWith)) {
+          if (name == 'dovo_pdf' && !pdfToolDirs.any(file.repoPath.startsWith)) {
             for (final m in pdfWrite.allMatches(code)) {
               report('${file.repoPath}:${_lineAt(code, m.start)}',
                   'writes a PDF (`${m[0]!.trim()}`) outside the tool directories: viewers never write back (rule 27)');
@@ -1221,11 +1221,11 @@ final v12RepoRules = <RepoRule>[
   ),
   RepoRule(
     '28',
-    {'danaview_features', 'danaview_data'},
-    'OpenNetworkConsent.accepted( only in danaview_features/lib/src/tools/speed_consent_sheet.dart',
+    {'dovo_features', 'dovo_data'},
+    'OpenNetworkConsent.accepted( only in dovo_features/lib/src/tools/speed_consent_sheet.dart',
     (repo, report) {
       final call = RegExp(r'(?<![A-Za-z0-9_$])OpenNetworkConsent\s*\.\s*accepted\b');
-      // The declaration (`factory OpenNetworkConsent.accepted(…)` in danaview_data) creates nothing.
+      // The declaration (`factory OpenNetworkConsent.accepted(…)` in dovo_data) creates nothing.
       final declaration = RegExp(r'(?<![A-Za-z0-9_$])factory\s+OpenNetworkConsent\s*\.\s*accepted\s*\(');
       for (final file in [...repo.allPackageLibFiles, ...repo.appLibFiles]) {
         if (file.repoPath == openNetworkConsentSite) continue;
@@ -1239,7 +1239,7 @@ final v12RepoRules = <RepoRule>[
   ),
   RepoRule(
     '30',
-    {...v12NewPackages, 'danaview_features', 'danaview_editor', 'danaview_editor_core'},
+    {...v12NewPackages, 'dovo_features', 'dovo_editor', 'dovo_editor_core'},
     'no 1.2.0 package or surface logs names, paths, document or OCR text, labels, landmarks, captions or queries',
     (repo, report) {
       final dartFiles = <DartFileView>[
@@ -1288,29 +1288,29 @@ final v12RepoRules = <RepoRule>[
   ),
   RepoRule(
     '31',
-    {'danaview_documents', 'danaview_ai_ui', 'danaview_features', 'danaview_editor'},
+    {'dovo_documents', 'dovo_ai_ui', 'dovo_features', 'dovo_editor'},
     'no Material chrome in the 1.2.0 UI files (documents, AI UI, new Home and settings files, speed test, photo and beauty)',
     (repo, report) {
       final pattern = RegExp('(?<![A-Za-z0-9_\$])(${forbiddenMaterialNames.join('|')})(?![A-Za-z0-9_\$])');
       final files = <DartFileView>[
-        for (final name in const ['danaview_documents', 'danaview_ai_ui'])
+        for (final name in const ['dovo_documents', 'dovo_ai_ui'])
           if (repo.package(name) case final pkg?) ...pkg.dartFiles.where((f) => f.packagePath.startsWith('lib/')),
         ..._dartFilesUnder(repo, [...v12ScannedDirs, ...v12SpeedTestFiles]),
       ];
       for (final file in files) {
         final code = blankNonCode(file.source, blankStrings: true);
         for (final m in pattern.allMatches(code)) {
-          report('${file.repoPath}:${_lineAt(code, m.start)}', 'Material chrome `${m[1]}` (ARCH v1.2 §1.4, rule 31); use the Danaview kit component');
+          report('${file.repoPath}:${_lineAt(code, m.start)}', 'Material chrome `${m[1]}` (ARCH v1.2 §1.4, rule 31); use the Dovo kit component');
         }
       }
     },
   ),
   RepoRule(
     'F',
-    {'danaview_features', 'danaview_editor'},
+    {'dovo_features', 'dovo_editor'},
     'the 1.2.0 flags are read only in each package\'s flags file (V2-04)',
     (repo, report) {
-      final read = RegExp(r'''(?:bool|int|String)\s*\.\s*(?:fromEnvironment|hasEnvironment)\s*\(\s*['"](DANAVIEW_[A-Z_]+)['"]''');
+      final read = RegExp(r'''(?:bool|int|String)\s*\.\s*(?:fromEnvironment|hasEnvironment)\s*\(\s*['"](DOVO_[A-Z_]+)['"]''');
       for (final file in [...repo.allPackageLibFiles, ...repo.appLibFiles]) {
         final code = blankNonCode(file.source, blankStrings: false);
         final allowed = v12FlagFiles[file.repoPath] ?? const <String>{};
@@ -1335,7 +1335,7 @@ const v12FixtureExpectations = <String, Set<String>>{
   'r19_genkit_outside_genkit_package': {'19'},
   'r20_library_depends_on_flutter': {'20'},
   'r20_library_dart_io_outside_allowed': {'20'},
-  'r21_plugin_depends_on_danaview_and_sockets': {'21'},
+  'r21_plugin_depends_on_dovo_and_sockets': {'21'},
   'r21_face_tracking_downloads_model': {'21'},
   'r22_documents_depends_on_features_and_search': {'22'},
   'r23_features_imports_ai_and_pdf': {'23'},
@@ -1357,7 +1357,7 @@ const v12FixtureViolationCounts = <String, int>{
   'r19_genkit_outside_genkit_package': 3,
   'r20_library_depends_on_flutter': 3,
   'r20_library_dart_io_outside_allowed': 1,
-  'r21_plugin_depends_on_danaview_and_sockets': 4,
+  'r21_plugin_depends_on_dovo_and_sockets': 4,
   'r21_face_tracking_downloads_model': 1,
   'r22_documents_depends_on_features_and_search': 5,
   'r23_features_imports_ai_and_pdf': 2,
@@ -1403,13 +1403,13 @@ void _forbidWidgetCode(PackageView pkg, void Function(String location, String me
   }
 }
 
-/// Reports manifest entries and imports naming a package in [forbidden], or (when [allowDanaview] is
-/// given) any `danaview_*` package outside [allowDanaview] and the package itself.
+/// Reports manifest entries and imports naming a package in [forbidden], or (when [allowDovo] is
+/// given) any `dovo_*` package outside [allowDovo] and the package itself.
 void _forbidPackages(
   PackageView pkg,
   Set<String>? forbidden,
   void Function(String location, String message) report, {
-  Set<String>? allowDanaview,
+  Set<String>? allowDovo,
   bool Function(String name)? isForbidden,
   required String why,
 }) {
@@ -1417,7 +1417,7 @@ void _forbidPackages(
     if (name == pkg.name) return false;
     if (forbidden != null && forbidden.contains(name)) return true;
     if (isForbidden != null && isForbidden(name)) return true;
-    if (allowDanaview != null && name.startsWith('danaview_') && !allowDanaview.contains(name)) return true;
+    if (allowDovo != null && name.startsWith('dovo_') && !allowDovo.contains(name)) return true;
     return false;
   }
 
@@ -1439,12 +1439,12 @@ void _forbidPackages(
   }
 }
 
-/// Every `packages/danaview_features/lib/**.dart` path listed under a ticket's **Owns** in the build
-/// plan, mapped to the owning ticket id (so a new editor ticket that touches danaview_features shows
+/// Every `packages/dovo_features/lib/**.dart` path listed under a ticket's **Owns** in the build
+/// plan, mapped to the owning ticket id (so a new editor ticket that touches dovo_features shows
 /// up as a drift in the scanned list).
 Map<String, String> featureFilesOwnedInPlan(String plan) {
   final heading = RegExp(r'^#### ([A-Z]+-\d+) ');
-  final ownedPath = RegExp(r'^\s+- `(packages/danaview_features/lib/[^`]+\.dart)`');
+  final ownedPath = RegExp(r'^\s+- `(packages/dovo_features/lib/[^`]+\.dart)`');
   final out = <String, String>{};
   String? ticket;
   var inOwns = false;
@@ -1603,7 +1603,7 @@ class SourceFileView {
 class DartFileView {
   DartFileView(this.repoPath, this.packagePath, this.source) : uris = directiveUris(source);
 
-  /// Path relative to the repo root, e.g. `packages/danaview_editor_core/lib/model.dart`.
+  /// Path relative to the repo root, e.g. `packages/dovo_editor_core/lib/model.dart`.
   final String repoPath;
 
   /// Path relative to the package root, e.g. `lib/model.dart`.

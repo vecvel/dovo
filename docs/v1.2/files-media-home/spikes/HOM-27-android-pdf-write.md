@@ -189,7 +189,7 @@ platform reader, not the files. HOM-25 must guard that call.
 ## Reproduce
 
 ```sh
-source ~/danaview_env.sh
+source ~/dovo_env.sh
 bash spikes/android_pdf/tool/build_probe.sh                       # route (a): build/probe.dex
 bash spikes/android_pdf/tool/run_probe.sh emulator-5556 api37     # route (a) run
 bash spikes/android_pdf/tool/build_probe_b.sh                     # route (b): needs build/m2/ (see the table above)

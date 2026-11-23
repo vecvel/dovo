@@ -26,12 +26,12 @@ fun dartDefineFlag(key: String): Boolean {
     }
 }
 
-// DANAVIEW_FILES_HOME (Pillar 1). Off by default: the HOM-21A document/photo/text share filters
+// DOVO_FILES_HOME (Pillar 1). Off by default: the HOM-21A document/photo/text share filters
 // (the IncomingDocumentsAlias in AndroidManifest.xml) are then disabled, as in 1.1.
-val danaviewFilesHome = dartDefineFlag("DANAVIEW_FILES_HOME")
+val dovoFilesHome = dartDefineFlag("DOVO_FILES_HOME")
 
 android {
-    namespace = "com.vecvel.danaview"
+    namespace = "com.vecvel.dovo"
     compileSdk = 36
     ndkVersion = flutter.ndkVersion
 
@@ -41,14 +41,14 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.vecvel.danaview"
+        applicationId = "com.vecvel.dovo"
         minSdk = flutter.minSdkVersion
         targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        manifestPlaceholders["danaviewFilesHome"] = danaviewFilesHome.toString()
-        buildConfigField("boolean", "DANAVIEW_FILES_HOME", danaviewFilesHome.toString())
+        manifestPlaceholders["dovoFilesHome"] = dovoFilesHome.toString()
+        buildConfigField("boolean", "DOVO_FILES_HOME", dovoFilesHome.toString())
     }
 
     buildFeatures {

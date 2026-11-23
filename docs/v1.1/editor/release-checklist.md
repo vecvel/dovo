@@ -1,4 +1,4 @@
-# Danaview release checklist (editor milestone 1.1)
+# Dovo release checklist (editor milestone 1.1)
 
 > **INT-05 is closed in 1.1 (owner, 2026-10-22): moved into the single 1.0.0 release ticket at the end of 1.3**, the widened AIS-41 in `docs/v1.2/BUILD_PLAN.md` (branch `v1.2-wip`). Only the release-pipeline checks of §3.2 are applied now (`f8cd585`); the editor and Auto captions `--dart-define`s, the version, `app_info.dart`, `legal_texts.dart`, the store metadata and every upload wait for that ticket. This file stays its plan for the 1.1 part.
 > **Owner:** INT-05 (BUILD_PLAN INT-05; ARCH §23 is the source of every item), now carried by the 1.0.0 release ticket (widened AIS-41).
@@ -37,7 +37,7 @@ Status values: **open** (work or evidence still missing), **ready** (evidence ex
 | Check | Status | Evidence / next step |
 |---|---|---|
 | All tickets merged (BUILD_PLAN §5) | open | 2026-10-22: 163 of 166 done. Open: QA-01 (manual iPad steps), QA-02 (Windows re-runs), QA-05 (Android half). INT-05 closed in 1.1, moved to the 1.0.0 release ticket (widened AIS-41). [handoff/BUILD_STATE.md](handoff/BUILD_STATE.md) (Totals, M6). |
-| `danaview-ci.yml` green on `main` | open | Run on the release commit. Link the run here. |
+| `dovo-ci.yml` green on `main` | open | Run on the release commit. Link the run here. |
 | Existing player tests green (`flutter test` at the root) | open | Run on the release commit. Known: `settings_account_test` "app version matches pubspec.yaml" needs `app_info.dart` and `pubspec.yaml` to agree; both stay at 1.0.0 / 1 (§3.1). |
 | App builds for iOS, Android, macOS, Windows, Linux (desktop with the editor hidden) | open | Release workflows and lanes dry-run (§3.4). Desktop builds get **no** editor dart-defines. |
 
@@ -77,7 +77,7 @@ Status values: **open** (work or evidence still missing), **ready** (evidence ex
 
 | Check | Status | Evidence / next step |
 |---|---|---|
-| AAB holds `libdanaview_whisper*.so` for arm64-v8a and x86_64 only, 16 KB aligned, only `dv_*` exported, ≤ 3 MB each | open (pipeline applied) | **Applied `f8cd585`:** `check_native_libs.sh` runs in the Android lane on every AAB `flutter_aab` returns (built, `ENV["AAB"]` or an existing `build/` one) and in `android-release.yml` on the AAB and the universal and split APKs. The whisper libraries are linked whatever the flags say, so flags-off builds must pass too. Dry run 2026-10-22 on the Mac: the script runs (NDK 28.2 `llvm-readelf`); the only local AAB (4 Oct, before the whisper plugin) fails "missing whisper libraries", as it should. Paste the output of the release build here. |
+| AAB holds `libdovo_whisper*.so` for arm64-v8a and x86_64 only, 16 KB aligned, only `dv_*` exported, ≤ 3 MB each | open (pipeline applied) | **Applied `f8cd585`:** `check_native_libs.sh` runs in the Android lane on every AAB `flutter_aab` returns (built, `ENV["AAB"]` or an existing `build/` one) and in `android-release.yml` on the AAB and the universal and split APKs. The whisper libraries are linked whatever the flags say, so flags-off builds must pass too. Dry run 2026-10-22 on the Mac: the script runs (NDK 28.2 `llvm-readelf`); the only local AAB (4 Oct, before the whisper plugin) fails "missing whisper libraries", as it should. Paste the output of the release build here. |
 | FGS declaration submitted | owner | Text in §5.4. |
 | Play pre-launch report clean | owner | Internal testing track, then Play Console › Pre-launch report. |
 | `POST_NOTIFICATIONS` / `RECORD_AUDIO` flows verified | deferred | Emulator side done: AND-14's real notification dialog passes on API 35, and every QA-02 export asks for `grantNotifications` and starts; s13 records a voiceover (low level accepted as an emulator limitation, 2026-10-22) ([QA-02](qa/QA-02-android-emulator.md#and-14-the-notification-permission-request-always-returns)). One device check left. |
@@ -87,8 +87,8 @@ Status values: **open** (work or evidence still missing), **ready** (evidence ex
 
 | Check | Status | Evidence / next step |
 |---|---|---|
-| Privacy policy and terms updated in the app | ready | UX-42 (`packages/danaview_features/lib/src/more/legal_texts.dart`); `test/privacy_policy_host_test.dart` (INT-04). `legalEffectiveDate` still has to move to the release date (§3.1). Owner decision 2026-10-16 (§8, defect 1): the "Open-source licences" page returns under Settings › About and the "Auto captions" terms link to it. **FIX-LICENSES landed** (2026-10-16): the page, its `/settings/licenses` route and the terms paragraph are in the app; the hosted copy must carry the same paragraph (§5.1). |
-| Published at every store privacy URL with a diff or screenshot | owner | §5.1. iOS/macOS: `https://vecvel.com/ios/danaview/privacy`. Play: the listing's privacy URL in Play Console. |
+| Privacy policy and terms updated in the app | ready | UX-42 (`packages/dovo_features/lib/src/more/legal_texts.dart`); `test/privacy_policy_host_test.dart` (INT-04). `legalEffectiveDate` still has to move to the release date (§3.1). Owner decision 2026-10-16 (§8, defect 1): the "Open-source licences" page returns under Settings › About and the "Auto captions" terms link to it. **FIX-LICENSES landed** (2026-10-16): the page, its `/settings/licenses` route and the terms paragraph are in the app; the hosted copy must carry the same paragraph (§5.1). |
+| Published at every store privacy URL with a diff or screenshot | owner | §5.1. iOS/macOS: `https://vecvel.com/ios/dovo/privacy`. Play: the listing's privacy URL in Play Console. |
 | Owner sign-offs of D-43 recorded | ready | ARCH D-43: owner defaults 2026-10-08 for (a)–(d) and (f), owner decision 2026-10-11 for (e). The owner may still revise them before go-live. |
 | Store descriptions, release notes, screenshots | owner | Texts drafted in §4 (not yet in `ios/fastlane/metadata/` or `android/fastlane/metadata/`). Owner decision 2026-10-16: the current fastlane store descriptions (never released) are replaced with the new casual texts at launch time, not now (§8, defect 3). Screenshots are an owner step after v1.3 (§6). |
 | Privacy labels unchanged | ready | App Privacy: "Data Not Collected". Data safety: no data collected, no data shared. Reasons in §5.2 and §5.3. |
@@ -97,10 +97,10 @@ Status values: **open** (work or evidence still missing), **ready** (evidence ex
 
 | Check | Status | Evidence / next step |
 |---|---|---|
-| Release builds pass `--dart-define=DANAVIEW_EDITOR=true --dart-define=DANAVIEW_AUTO_CAPTIONS=true` on iOS and Android | open | Diff in §3.2. Not applied (it belongs to the 1.0.0 release ticket, widened AIS-41). `DANAVIEW_AUTO_CAPTIONS` waits for the QA-07 conditions still open on 2026-10-22: Android Emulator run and one iOS and one Android device row (§3.3). |
+| Release builds pass `--dart-define=DOVO_EDITOR=true --dart-define=DOVO_AUTO_CAPTIONS=true` on iOS and Android | open | Diff in §3.2. Not applied (it belongs to the 1.0.0 release ticket, widened AIS-41). `DOVO_AUTO_CAPTIONS` waits for the QA-07 conditions still open on 2026-10-22: Android Emulator run and one iOS and one Android device row (§3.3). |
 | Desktop builds keep the editor hidden | ready | Desktop builds get no defines, and `EditorAvailability.platform` hides the editor on macOS/Windows/Linux regardless of the flags (ARCH §3.3, D-17). Desktop absence tests: INT-02, INT-04. |
 | Version `1.0.0+1` | ready | Owner decision 2026-10-22: the first store release stays 1.0.0, build 1, so `pubspec.yaml` (`1.0.0+1`) and `app_info.dart` (`1.0.0` / `1`) need no change (§3.1). Nothing has been uploaded to either store, so build 1 is free (owner, 2026-10-22). |
-| Project schema 1, `minReader` 1, RenderPlan `v` 1, migration fixtures committed | ready | CORE-25 (schema and migration fixtures), CORE-29 (plan `v` 1). Re-check on the release commit: `cd packages/danaview_editor_core && dart test test/store test/plan`. |
+| Project schema 1, `minReader` 1, RenderPlan `v` 1, migration fixtures committed | ready | CORE-25 (schema and migration fixtures), CORE-29 (plan `v` 1). Re-check on the release commit: `cd packages/dovo_editor_core && dart test test/store test/plan`. |
 | Rollback plan | ready | §7. |
 
 ### 1.7 [VERIFY] closures owned by INT-05 (ARCH §24.2)
@@ -136,13 +136,13 @@ The app ships once, after the internal 1.3 dev milestone completes (owner, 2026-
 Owner decision 2026-10-22: nothing has been released to production yet, and 1.1, 1.2 and 1.3 are dev milestones. The first store release keeps **version 1.0.0, build 1**. So there is no version diff:
 
 - `pubspec.yaml` stays `version: 1.0.0+1`.
-- `packages/danaview_features/lib/src/more/app_info.dart` stays `danaviewAppVersion = '1.0.0'` and `danaviewBuildNumber = 1`. The About screen and the root test `settings_account_test` read it, and the two files agree today.
+- `packages/dovo_features/lib/src/more/app_info.dart` stays `dovoAppVersion = '1.0.0'` and `dovoBuildNumber = 1`. The About screen and the root test `settings_account_test` read it, and the two files agree today.
 
 The legal pages' effective date still becomes the release date (its comment already names INT-05):
 
 ```diff
---- a/packages/danaview_features/lib/src/more/legal_texts.dart
-+++ b/packages/danaview_features/lib/src/more/legal_texts.dart
+--- a/packages/dovo_features/lib/src/more/legal_texts.dart
++++ b/packages/dovo_features/lib/src/more/legal_texts.dart
 -const String legalEffectiveDate = '11 October 2026';
 +const String legalEffectiveDate = '<release day> <month> <year>';
 ```
@@ -155,7 +155,7 @@ Notes:
 
 Both editor flags are compile-time `--dart-define`s that default to false (ARCH D-31). The code never flips them. Only the iOS and Android release builds pass them.
 
-**Applied 2026-10-22 (`f8cd585`), pipeline part only:** the whisper xcframework build, `check_ios_min_os.sh` and an `nm -um` NEWLAPACK check in the iOS lane (`flutter_ipa`), and `check_native_libs.sh` in the Android lane (`flutter_aab`, also on pre-built AABs) and in `android-release.yml` (the step below). The `--dart-define` lines (`EDITOR_DEFINES`, the workflow `env:` block and the `$EDITOR_DEFINES` arguments) are **not** applied; they belong to the 1.0.0 release ticket (widened AIS-41). The checks don't depend on the flags: `danaview_whisper` is a plain dependency in `pubspec.yaml`, so its pod (iOS, which needs the xcframework) and its CMake libraries (Android, arm64-v8a and x86_64) are linked into every build, and the defines only gate Dart code. The applied iOS lane runs the min-OS check with `bash` and adds the NEWLAPACK scan, which the diff below doesn't show.
+**Applied 2026-10-22 (`f8cd585`), pipeline part only:** the whisper xcframework build, `check_ios_min_os.sh` and an `nm -um` NEWLAPACK check in the iOS lane (`flutter_ipa`), and `check_native_libs.sh` in the Android lane (`flutter_aab`, also on pre-built AABs) and in `android-release.yml` (the step below). The `--dart-define` lines (`EDITOR_DEFINES`, the workflow `env:` block and the `$EDITOR_DEFINES` arguments) are **not** applied; they belong to the 1.0.0 release ticket (widened AIS-41). The checks don't depend on the flags: `dovo_whisper` is a plain dependency in `pubspec.yaml`, so its pod (iOS, which needs the xcframework) and its CMake libraries (Android, arm64-v8a and x86_64) are linked into every build, and the defines only gate Dart code. The applied iOS lane runs the min-OS check with `bash` and adds the NEWLAPACK scan, which the diff below doesn't show.
 
 **iOS lane** (`ios/fastlane/Fastfile`): build the whisper xcframework first, pass both flags, and check the 15.0 floor on the built app. The macOS build (`macos_pkg`) gets nothing.
 
@@ -167,14 +167,14 @@ Both editor flags are compile-time `--dart-define`s that default to false (ARCH 
 +# Release builds turn the video editor and Auto captions on (ARCH D-31, §23 item 6).
 +# Desktop builds never pass these; the editor stays hidden there (D-17).
 +EDITOR_DEFINES = [
-+  "--dart-define=DANAVIEW_EDITOR=true",
-+  "--dart-define=DANAVIEW_AUTO_CAPTIONS=true",
++  "--dart-define=DOVO_EDITOR=true",
++  "--dart-define=DOVO_AUTO_CAPTIONS=true",
 +].freeze
 @@
    def flutter_ipa(build_number)
      Dir.chdir(ROOT) do
 +      # WhisperCore.xcframework is git-ignored; --if-missing is a no-op when its stamp matches (AI-05).
-+      sh("packages/danaview_whisper/tool/build_ios_xcframework.sh", "--if-missing")
++      sh("packages/dovo_whisper/tool/build_ios_xcframework.sh", "--if-missing")
        sh("flutter", "build", "ipa", "--release",
           "--export-options-plist=ios/ExportOptions.plist",
 -         "--build-number=#{build_number}")
@@ -196,7 +196,7 @@ Both editor flags are compile-time `--dart-define`s that default to false (ARCH 
      Dir.chdir(ROOT) do
 -      sh("flutter", "build", "appbundle", "--release", "--build-number=#{version_code}")
 +      sh("flutter", "build", "appbundle", "--release", "--build-number=#{version_code}",
-+         "--dart-define=DANAVIEW_EDITOR=true", "--dart-define=DANAVIEW_AUTO_CAPTIONS=true")
++         "--dart-define=DOVO_EDITOR=true", "--dart-define=DOVO_AUTO_CAPTIONS=true")
 +      sh("bash", "scripts/ci/editor/check_native_libs.sh", AAB)
      end
      AAB
@@ -211,7 +211,7 @@ A pre-built AAB passed through `ENV["AAB"]`, or one already in `build/`, skips t
 +++ b/.github/workflows/android-release.yml
 +    env:
 +      # Release builds turn the video editor and Auto captions on (ARCH D-31). Desktop workflows don't.
-+      EDITOR_DEFINES: --dart-define=DANAVIEW_EDITOR=true --dart-define=DANAVIEW_AUTO_CAPTIONS=true
++      EDITOR_DEFINES: --dart-define=DOVO_EDITOR=true --dart-define=DOVO_AUTO_CAPTIONS=true
 @@
        - name: Build Signed App Bundle (AAB)
          if: github.event_name == 'push' || inputs.build_type == 'both' || inputs.build_type == 'bundle'
@@ -246,13 +246,13 @@ The `env:` block goes on the build job (the job named "Build Signed Android Rele
 
 ### 3.3 The Auto captions flag waits for QA-07
 
-QA-07 is done as a ticket (BUILD_STATE), but its report still has conditions (2026-10-16, [qa/QA-07-ai.md §6](qa/QA-07-ai.md#6-release-flag)): D1 and D2 are fixed and the iOS Simulator is green, so `DANAVIEW_AUTO_CAPTIONS` may ship on only after:
+QA-07 is done as a ticket (BUILD_STATE), but its report still has conditions (2026-10-16, [qa/QA-07-ai.md §6](qa/QA-07-ai.md#6-release-flag)): D1 and D2 are fixed and the iOS Simulator is green, so `DOVO_AUTO_CAPTIONS` may ship on only after:
 
 1. the default phase is green on the Android Emulator (Windows lane);
 2. the job-kill/job-resume phases pass on the Android Emulator (the §16.4 #4 Android kill case);
 3. at least one iOS and one Android device row of the device matrix is green, including Balanced within budget and one real download with resume.
 
-PRODUCTION_READINESS §1 says the flag can ship; the QA-07 report does not say so yet, and the report decides. If the release has to go out before that, drop `--dart-define=DANAVIEW_AUTO_CAPTIONS=true` from the three places in §3.2 and use the "without Auto captions" store texts (§4.6). The editor flag doesn't depend on it.
+PRODUCTION_READINESS §1 says the flag can ship; the QA-07 report does not say so yet, and the report decides. If the release has to go out before that, drop `--dart-define=DOVO_AUTO_CAPTIONS=true` from the three places in §3.2 and use the "without Auto captions" store texts (§4.6). The editor flag doesn't depend on it.
 
 ### 3.4 Dry runs (BUILD_PLAN INT-05 acceptance)
 
@@ -296,7 +296,7 @@ video editor,video player,captions,subtitles,trim,cut,music,voiceover,mkv,mp4,of
 **Description** (`description.txt`)
 
 ```text
-Danaview plays your videos, and now it edits them too. Everything happens on your iPhone or iPad.
+Dovo plays your videos, and now it edits them too. Everything happens on your iPhone or iPad.
 
 WATCH
 • Play almost any video file, with subtitles and multiple audio tracks.
@@ -313,7 +313,7 @@ EDIT
 • Export in sizes made for YouTube, Instagram and TikTok, then save to Photos, save to Files, or share.
 
 CAPTIONS
-• Type captions yourself, or let Danaview write them from what's said in your video.
+• Type captions yourself, or let Dovo write them from what's said in your video.
 • Auto captions are made on your iPhone, even offline. The first time, they need a one-time download.
 • Bring in caption files you already have, or save yours to use elsewhere.
 
@@ -329,14 +329,14 @@ YOURS, AND PRIVATE
 New: a video editor, built right in.
 • Open it from the new button on Home, or tap Edit while you watch.
 • Trim and arrange clips, add music, voiceovers, text and transitions, then save or share.
-• Auto captions: Danaview listens to your video and writes the captions on your iPhone. The first time needs a one-time download. Nothing is uploaded.
+• Auto captions: Dovo listens to your video and writes the captions on your iPhone. The first time needs a one-time download. Nothing is uploaded.
 • Your originals are never changed.
-Danaview needs iOS 15 or later.
+Dovo needs iOS 15 or later.
 ```
 
 ### 4.2 Google Play
 
-**Title** (`title.txt`): unchanged, `Danaview`.
+**Title** (`title.txt`): unchanged, `Dovo`.
 
 **Short description** (`short_description.txt`)
 
@@ -347,7 +347,7 @@ Watch, edit and caption your videos. Private, on your phone.
 **Full description** (`full_description.txt`)
 
 ```text
-Danaview plays your videos, and now it edits them too. Everything happens on your phone or tablet.
+Dovo plays your videos, and now it edits them too. Everything happens on your phone or tablet.
 
 WATCH
 • Play almost any video file, with subtitles and multiple audio tracks.
@@ -365,7 +365,7 @@ EDIT
 • Exports keep going in the background, with a notification you can cancel from.
 
 CAPTIONS
-• Type captions yourself, or let Danaview write them from what's said in your video.
+• Type captions yourself, or let Dovo write them from what's said in your video.
 • Auto captions are made on your phone, even offline. The first time, they need a one-time download.
 • Bring in caption files you already have, or save yours to use elsewhere.
 
@@ -374,7 +374,7 @@ YOURS, AND PRIVATE
 • Your videos are never uploaded. The only download is the optional one for Auto captions, and only when you say yes.
 • Editing never changes your original videos, photos or music.
 
-The video editor needs Android 10 or later. On older phones, Danaview still plays everything as before.
+The video editor needs Android 10 or later. On older phones, Dovo still plays everything as before.
 ```
 
 **Release notes** (`changelogs/1.txt`, named after the version code, or the code actually used per §3.1; also replace `changelogs/default.txt`)
@@ -415,7 +415,7 @@ Upload with the existing lanes: `fastlane ios metadata` and `fastlane android me
 
 ### 4.6 If Auto captions stay off
 
-If the release ships without `DANAVIEW_AUTO_CAPTIONS` (§3.3):
+If the release ships without `DOVO_AUTO_CAPTIONS` (§3.3):
 - App Store and Play descriptions: drop the second bullet of CAPTIONS, and change the first to "Type captions yourself, or bring in caption files you already have." Delete the third bullet. In YOURS, AND PRIVATE, use "Your videos are never uploaded." alone.
 - Promotional text: "New: a video editor built right in. Trim, add music, text and captions, then share. Everything stays on your iPhone." still holds.
 - Release notes: drop the Auto captions bullet.
@@ -427,24 +427,24 @@ If the release ships without `DANAVIEW_AUTO_CAPTIONS` (§3.3):
 
 ### 5.1 Hosted privacy policy and terms
 
-The in-app texts are the source (`packages/danaview_features/lib/src/more/legal_texts.dart`, UX-42). The hosted pages must say the same, word for word, with the release date as the effective date. Compared to the pages hosted today, the changes are (ARCH §20.3):
+The in-app texts are the source (`packages/dovo_features/lib/src/more/legal_texts.dart`, UX-42). The hosted pages must say the same, word for word, with the release date as the effective date. Compared to the pages hosted today, the changes are (ARCH §20.3):
 
 | Section | Change |
 |---|---|
-| Summary | Replaced: "Danaview keeps everything on your device. There are no accounts, no analytics, no ads and no tracking, and nothing you watch, edit or type is sent to us. The only extra download is the optional speech model for Auto captions, and only after you agree." |
-| What Danaview stores on your device | Three new bullets: video editing projects; picked and dropped media copied into Danaview's storage; the Auto captions speech model and transcribed text. |
-| When Danaview uses the internet | New "Speech model for Auto captions" entry (Hugging Face, huggingface.co and hf.co, 31 to 181 MB, only the file name is sent). New closing paragraph about on-device processing. |
+| Summary | Replaced: "Dovo keeps everything on your device. There are no accounts, no analytics, no ads and no tracking, and nothing you watch, edit or type is sent to us. The only extra download is the optional speech model for Auto captions, and only after you agree." |
+| What Dovo stores on your device | Three new bullets: video editing projects; picked and dropped media copied into Dovo's storage; the Auto captions speech model and transcribed text. |
+| When Dovo uses the internet | New "Speech model for Auto captions" entry (Hugging Face, huggingface.co and hf.co, 31 to 181 MB, only the file name is sent). New closing paragraph about on-device processing. |
 | Files and permissions | Paragraph replaced. New bullets: Photo library, Microphone, Notifications (Android). |
 | Your choices | Two new bullets: deleting projects, deleting the speech model and clearing editor caches. |
 | Terms: Your content | Adds the rights to footage, music, images and fonts. |
 | Terms: new sections | "Editing and exports", "Auto captions". |
 | Terms: Trademarks, No warranty | YouTube, Instagram, TikTok added; export size estimates and captions are approximate. |
 
-| Terms: Auto captions, licences | New closing paragraph: Danaview uses open-source software and fonts and, on iPhone, iPad and Android, open-source speech recognition models for Auto captions, each under its own licence, which can be read in **Settings › About › Open-source licences** (FIX-LICENSES). |
+| Terms: Auto captions, licences | New closing paragraph: Dovo uses open-source software and fonts and, on iPhone, iPad and Android, open-source speech recognition models for Auto captions, each under its own licence, which can be read in **Settings › About › Open-source licences** (FIX-LICENSES). |
 
 Licences in the hosted terms: the hosted copy keeps that paragraph word for word and points to the same place, **Settings › About › Open-source licences** in the app (`openSourceLicencesLocation` in `legal_texts.dart`). The page itself is not hosted; it lists the notices bundled with the build (libmpv/FFmpeg, whisper.cpp/ggml, Figtree and the content fonts under OFL-1.1, AndroidX Media3 and the Flutter packages).
 
-Steps (owner, §6): build the HTML from `privacyPolicyText` and `termsOfUseText`, publish it at `https://vecvel.com/ios/danaview/privacy` (iOS and macOS, `privacy_url.txt`) and at the Play listing's privacy URL, then attach a diff of the old and new page, or before and after screenshots, here.
+Steps (owner, §6): build the HTML from `privacyPolicyText` and `termsOfUseText`, publish it at `https://vecvel.com/ios/dovo/privacy` (iOS and macOS, `privacy_url.txt`) and at the Play listing's privacy URL, then attach a diff of the old and new page, or before and after screenshots, here.
 
 ### 5.2 App Store App Privacy label
 
@@ -460,7 +460,7 @@ Tracking: **No.**
 Unchanged: **No data collected. No data shared.** Same reasons as §5.2. Keep the answers "Is all of the user data collected by your app encrypted in transit?" not applicable (nothing collected) and "Do you provide a way for users to request that their data is deleted?" not applicable. In the optional explanation field, if used:
 
 ```text
-Danaview doesn't collect or share user data. Videos, edits, recordings and captions stay on the device. The optional Auto captions download fetches a file from Hugging Face and sends only the file name.
+Dovo doesn't collect or share user data. Videos, edits, recordings and captions stay on the device. The optional Auto captions download fetches a file from Hugging Face and sends only the file name.
 ```
 
 ### 5.4 Play foreground service declaration
@@ -468,7 +468,7 @@ Danaview doesn't collect or share user data. Videos, edits, recordings and capti
 Play Console › App content › Foreground service permissions. Permissions: `FOREGROUND_SERVICE_DATA_SYNC` (Android 10–14) and `FOREGROUND_SERVICE_MEDIA_PROCESSING` (Android 15+). Attach a short screen recording: start an export, leave the app, show the notification with progress and Cancel, return to the finished video.
 
 ```text
-Danaview's video editor uses a foreground service to finish work the user started and is watching: exporting an edited video and creating captions from a video's audio. The service runs only while that job runs, shows a notification with progress and a Cancel button, and stops when the job ends. On Android 15 and later it uses the mediaProcessing type. On Android 10 to 14, where mediaProcessing doesn't exist, it uses dataSync, because the export writes the finished video into the user's gallery or chosen folder. Without the service, an export of several minutes would stop as soon as the user switches apps.
+Dovo's video editor uses a foreground service to finish work the user started and is watching: exporting an edited video and creating captions from a video's audio. The service runs only while that job runs, shows a notification with progress and a Cancel button, and stops when the job ends. On Android 15 and later it uses the mediaProcessing type. On Android 10 to 14, where mediaProcessing doesn't exist, it uses dataSync, because the export writes the finished video into the user's gallery or chosen folder. Without the service, an export of several minutes would stop as soon as the user switches apps.
 ```
 
 If Play rejects `dataSync` for 10–14, the fallback is already built: no background service on those versions (`backgroundKind = none`), and the export pauses when the user leaves (ARCH R10).
@@ -478,7 +478,7 @@ If Play rejects `dataSync` for 10–14, the fallback is already built: no backgr
 Replace `ios/fastlane/metadata/review_information/notes.txt` with:
 
 ```text
-Danaview is a local and network media player with a video editor. No account or login is needed.
+Dovo is a local and network media player with a video editor. No account or login is needed.
 
 Player: tap "Open link" on Home and enter a sample video stream, or pick any local video.
 
@@ -497,8 +497,8 @@ These need the owner's accounts, devices or decisions. Builders don't do them. T
 
 | # | Step | Notes |
 |---|---|---|
-| O1 | Store records for `com.vecvel.danaview` | App Store Connect app record (iOS and macOS) and Play Console app exist and match the bundle id / applicationId `com.vecvel.danaview`. Confirm the Play listing's privacy policy URL. |
-| O2 | Signing | iOS distribution certificate and App Store profile for `com.vecvel.danaview` (and the BGTask identifiers); `android/key.properties` and the upload keystore on the release machine and in the workflow secrets. `ios/fastlane/.env` and `android/fastlane/.env` filled (see the `.env.example` files). |
+| O1 | Store records for `com.vecvel.dovo` | App Store Connect app record (iOS and macOS) and Play Console app exist and match the bundle id / applicationId `com.vecvel.dovo`. Confirm the Play listing's privacy policy URL. |
+| O2 | Signing | iOS distribution certificate and App Store profile for `com.vecvel.dovo` (and the BGTask identifiers); `android/key.properties` and the upload keystore on the release machine and in the workflow secrets. `ios/fastlane/.env` and `android/fastlane/.env` filled (see the `.env.example` files). |
 | O3 | GPU background entitlement | Request `com.apple.developer.background-tasks.continued-processing.gpu` from Apple; record granted or not in §1.3. |
 | O4 | Device-lab checks | VoiceOver and TalkBack checklist (QA-08 §5); QA-07 device matrix; QA-10 physical iPhone and Android items; QA-11 device rows; performance (QA-04) on the lab phones; iPhone 7 / iPhone 8 smoke if such devices become available (otherwise the D-43 owner default stands). |
 | O5 | Publish the privacy policy and terms | §5.1, with diff or screenshots attached in §1.5. |
@@ -514,7 +514,7 @@ These need the owner's accounts, devices or decisions. Builders don't do them. T
 ## 7. Rollback
 
 - **Turn the editor off:** a hotfix build without the two `--dart-define`s (remove `EDITOR_DEFINES` from §3.2's three places) hides the Home button, the player's Edit and the editor routes. The player is unaffected. Projects stay on the device untouched and come back when the editor returns.
-- **Turn only Auto captions off:** drop `--dart-define=DANAVIEW_AUTO_CAPTIONS=true`. Captions made earlier stay in projects as normal caption tracks. The speech model stays until the user deletes it in Settings.
+- **Turn only Auto captions off:** drop `--dart-define=DOVO_AUTO_CAPTIONS=true`. Captions made earlier stay in projects as normal caption tracks. The speech model stays until the user deletes it in Settings.
 - **Projects are forward-compatible:** schema 1 with `minReader` 1. A later version that writes a newer schema raises `minReader` only when older apps can't read it; older apps then open such projects read-only (QA-10 "D-12 newer schema read-only").
 - **Store side:** App Store phased release can be paused; Play staged rollout can be halted. Don't remove 1.0.0 from the stores without a replacement build. This is the first store release (owner decision 2026-10-22), so there is no older store version to fall back to.
 
@@ -525,6 +525,6 @@ These need the owner's accounts, devices or decisions. Builders don't do them. T
 1. **Third-party licences in the "Auto captions" terms** (`legal_texts.dart`, UX-42). Owner decision 2026-10-16: the owner reverses the earlier removal of the licences route (option (b) of the earlier list). A simple, plain **"Open-source licences"** page returns under **Settings › About**, as ARCH §20.3 / §20.4 and UX-42 describe. It lists the notices for libmpv/FFmpeg (LGPL), whisper.cpp/ggml (MIT), the OFL fonts (Figtree and the content fonts, OFL-1.1), AndroidX Media3 (Apache-2.0) and the other bundled packages. The "Auto captions" terms link to it, in the app and in the hosted copy (§5.1).
 
    **Landed: ticket FIX-LICENSES** (2026-10-16; FIX-TESTS-R6 exported `registerContentFontLicenses` from the editor barrel). Scope: the licences page and its `/settings/licenses` route under Settings › About; the notice list above, plain text in the owner UI rules; the link from the "Auto captions" terms in `legal_texts.dart`; `test/editor_wiring_test.dart` changed so `/settings/licenses` opens the licences page instead of landing on Home; a test that every bundled package with a licence notice appears on the page. The in-app terms now point to the page; the hosted copy gets the same paragraph when it is published (§5.1).
-2. **Version sync**: `app_info.dart` (`danaview_features`) and `pubspec.yaml` must agree, or the root version test fails. With the owner decision of 2026-10-22 (first release 1.0.0 (1), §3.1) both already say 1.0.0 / 1, so nothing changes.
+2. **Version sync**: `app_info.dart` (`dovo_features`) and `pubspec.yaml` must agree, or the root version test fails. With the owner decision of 2026-10-22 (first release 1.0.0 (1), §3.1) both already say 1.0.0 / 1, so nothing changes.
 3. **Store copy**: the current (never released) texts in `ios/fastlane/metadata/` and `android/fastlane/metadata/` use the spec terms the owner doesn't want (§4.4). Owner decision 2026-10-16: they are replaced with the new casual texts (§4) at launch time, not now, so that nothing uploads early. Leave the fastlane metadata files unchanged until release step 3 (§2).
 4. **QA reports**: every report is now in `qa/` (QA-01 to QA-05, QA-07 to QA-11) plus `ai-eval.md` for QA-06; their state is in §1.2 (2026-10-22).

@@ -1,8 +1,8 @@
 // OWNER: S3-W
 // EXTENDED: HOM-28 (S4 PDF page tools: [documentsOverrides] adds lib/wiring/pdf_tools_wiring.dart's
 // overrides and [openDocumentViewer] puts the tools' scope around the viewers; still nothing with
-// DANAVIEW_FILES_HOME off.)
-// EXTENDED: HOM-21A (Android Open with / Share to Danaview: the NativeIncoming batches are
+// DOVO_FILES_HOME off.)
+// EXTENDED: HOM-21A (Android Open with / Share to Dovo: the NativeIncoming batches are
 // imported by IncomingIntentImporter and shown by the same opener and toasts as HOM-21's paths.)
 // EXTENDED: S4-W (S4 wiring audit: [documentViewerSetupFor] takes the PDF view as a test seam for
 // test/v12/wiring/s4_wiring_test.dart; no behaviour change.)
@@ -12,23 +12,23 @@
 //
 // S3 wiring (BUILD_PLAN v1.2 §1A, slice S3 "Documents: view and share-in"; the slice's share of
 // INT-103): the Documents tab, the viewers and Open with / the iOS Share Extension, composed at the
-// app root behind DANAVIEW_FILES_HOME (default false, never flipped in code). With the flag off
+// app root behind DOVO_FILES_HOME (default false, never flipped in code). With the flag off
 // nothing here runs: [documentsOverrides] returns no override and [installIncomingDocumentOpen]
 // only guards the 1.1 incoming-media path against the photos and documents the shipped native
 // document types can still send (a neutral toast; videos and links play as in 1.1).
 //
 // With the flag on:
 //
-// * the Home shows the Documents filter and tab (HOM-18) over the Danaview folder documents and
+// * the Home shows the Documents filter and tab (HOM-18) over the Dovo folder documents and
 //   the documents of the user's linked folders ([linkedDocumentsProvider], a bounded background
 //   walk of the 1.1 linked roots, read-only);
 // * opening a document or other file goes through HOM-23's viewer router ([DocumentViewer]) with
 //   the native viewers registered for this platform: PDFKit (iOS, macOS; HOM-24) or `PdfRenderer`
 //   (Android; HOM-25) behind their probes, and Quick Look with editing disabled (iOS, macOS;
 //   HOM-26). Text and CSV fall back to the in-app viewers, everything else to the file card;
-// * Open with Danaview (HOM-21): incoming photos and documents are imported into `Imported` and
-//   opened in their viewer; videos, streams and `danaview://` links keep the 1.1 play path (P-7);
-// * Android Open with / Share to Danaview (HOM-21A, INT-104): the plugin's incoming batches are
+// * Open with Dovo (HOM-21): incoming photos and documents are imported into `Imported` and
+//   opened in their viewer; videos, streams and `dovo://` links keep the 1.1 play path (P-7);
+// * Android Open with / Share to Dovo (HOM-21A, INT-104): the plugin's incoming batches are
 //   imported into `Imported`; a VIEW opens its entry, a share shows the Share Extension's toast;
 // * the iOS Share Extension inbox (HOM-21, INT-104): the App Group port, its change events and an
 //   app-owned staging folder; the importer runs on start, on every foreground and when the
@@ -44,11 +44,11 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 
-import 'package:danaview_documents/danaview_documents.dart';
-import 'package:danaview_domain/danaview_domain.dart' as domain show LibraryFolder;
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/flags.dart';
-import 'package:danaview_features/src/library/file_actions/file_actions.dart'
+import 'package:dovo_documents/dovo_documents.dart';
+import 'package:dovo_domain/dovo_domain.dart' as domain show LibraryFolder;
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_features/src/library/file_actions/file_actions.dart'
     show
         CompressPdfHandler,
         anchorOf,
@@ -60,24 +60,24 @@ import 'package:danaview_features/src/library/file_actions/file_actions.dart'
         fileOutPortProvider,
         libraryFileActionsProvider,
         runFileAction;
-import 'package:danaview_features/src/library/filters/filter_providers.dart' show linkedDocumentsProvider;
-import 'package:danaview_features/src/library/import/import_providers.dart';
-import 'package:danaview_features/src/library/import/incoming_intents.dart';
-import 'package:danaview_features/src/library/organise/organise_providers.dart' show recordLibraryOpenProvider;
-import 'package:danaview_features/src/player/danaview_player_actions.dart';
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_library_native/danaview_library_native.dart' show IncomingAction, NativeBackupFlags, NativeInbox;
-import 'package:danaview_pdf/danaview_pdf.dart'
+import 'package:dovo_features/src/library/filters/filter_providers.dart' show linkedDocumentsProvider;
+import 'package:dovo_features/src/library/import/import_providers.dart';
+import 'package:dovo_features/src/library/import/incoming_intents.dart';
+import 'package:dovo_features/src/library/organise/organise_providers.dart' show recordLibraryOpenProvider;
+import 'package:dovo_features/src/player/dovo_player_actions.dart';
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library_native/dovo_library_native.dart' show IncomingAction, NativeBackupFlags, NativeInbox;
+import 'package:dovo_pdf/dovo_pdf.dart'
     show PdfCapabilities, PdfCompressEngine, PdfDocuments, PdfTool, PlatformPdfCompressEngine, PlatformPdfDocuments;
-import 'package:danaview_platform/danaview_platform.dart' show IncomingMediaBridge;
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_platform/dovo_platform.dart' show IncomingMediaBridge;
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'pdf_tools_wiring.dart' show pdfToolsOverrides, withPdfTools;
 
-/// Whether this build wires the S3 documents features (`DANAVIEW_FILES_HOME`, default false).
+/// Whether this build wires the S3 documents features (`DOVO_FILES_HOME`, default false).
 bool get documentsWired => FeatureFlags.filesHomeEnabled;
 
 /// S3 shows the Documents filter and tab that S2 kept hidden (HOM-18's `documentsFilterShown`
@@ -158,7 +158,7 @@ const Map<String, ({String? mime, String? uti})> _officeTypes = {
   'rtf': (mime: 'application/rtf', uti: 'public.rtf'),
 };
 
-/// The viewer file of a Danaview folder [entry] whose file is at [path].
+/// The viewer file of a Dovo folder [entry] whose file is at [path].
 ViewerFile viewerFileOfEntry(FileEntry entry, String path) {
   final type = documentTypeOf(entry.displayName);
   return ViewerFile.fromEntry(entry, path, mime: type.mime, uti: type.uti);
@@ -188,8 +188,8 @@ ViewerFile viewerFileOfLinked(DocumentItem document) {
 typedef ProviderRead = T Function<T>(ProviderListenable<T> provider);
 
 /// Opens [file] full screen in the viewer the router picks (HOM-23), with this build's native
-/// viewers, the file-out port and Recents (Danaview folder entries only). With [fileMenuItem] (a
-/// Danaview folder entry) every viewer's top bar ends with a "File actions" button: HOM-22's
+/// viewers, the file-out port and Recents (Dovo folder entries only). With [fileMenuItem] (a
+/// Dovo folder entry) every viewer's top bar ends with a "File actions" button: HOM-22's
 /// Share, Open in another app, Save out, Copy to, Favourite and File info (FIX-S3Q-1); without one
 /// it ends with an Info button that opens Media info with the file.
 Future<void> openDocumentViewer(BuildContext context, ProviderRead read, ViewerFile file, {MediaItem? fileMenuItem, PdfViewerStartTool? startWith}) {
@@ -200,15 +200,15 @@ Future<void> openDocumentViewer(BuildContext context, ProviderRead read, ViewerF
   return Navigator.of(context, rootNavigator: true).push<void>(PageRouteBuilder<void>(
     opaque: true,
     settings: const RouteSettings(name: 'document-viewer'),
-    transitionDuration: disable ? Duration.zero : DanaviewMotion.normal,
-    reverseTransitionDuration: disable ? Duration.zero : DanaviewMotion.fast,
+    transitionDuration: disable ? Duration.zero : DovoMotion.normal,
+    reverseTransitionDuration: disable ? Duration.zero : DovoMotion.fast,
     // A bare route has no Material above it, so the viewers' texts would fall back to Flutter's
     // debug style (yellow double underline, FIX-S3Q-2): the kit background and text style here,
     // as the photo viewer screen has through its scaffold.
     pageBuilder: (context, _, __) => Material(
-      color: DanaviewColors.background,
+      color: DovoColors.background,
       child: DefaultTextStyle.merge(
-        style: DanaviewTextStyles.body.copyWith(decoration: TextDecoration.none),
+        style: DovoTextStyles.body.copyWith(decoration: TextDecoration.none),
         child: _withFileMenu(
           fileMenuItem,
           file,
@@ -248,8 +248,8 @@ Widget _withFileMenu(MediaItem? item, ViewerFile file, Widget viewer) {
       actions: [
         Builder(
           key: const ValueKey('viewer-media-info'),
-          builder: (context) => DanaviewIconButton(
-            icon: DanaviewIcons.info,
+          builder: (context) => DovoIconButton(
+            icon: DovoIcons.info,
             size: 44,
             onPressed: () => unawaited(openMediaInfo(context, file.path)),
             semanticLabel: 'Info',
@@ -263,9 +263,9 @@ Widget _withFileMenu(MediaItem? item, ViewerFile file, Widget viewer) {
   return DocumentHostActions(
     actions: [
       Consumer(
-        builder: (context, ref, _) => DanaviewIconButton(
+        builder: (context, ref, _) => DovoIconButton(
           key: const ValueKey('viewer-file-menu'),
-          icon: DanaviewIcons.more,
+          icon: DovoIcons.more,
           size: 44,
           onPressed: () => unawaited(showViewerFileMenu(context, ref, item)),
           semanticLabel: 'File actions',
@@ -280,7 +280,7 @@ Widget _withFileMenu(MediaItem? item, ViewerFile file, Widget viewer) {
 /// HOM-22's single-file menu for the file a viewer shows, limited to [viewerFileActions].
 Future<void> showViewerFileMenu(BuildContext context, WidgetRef ref, MediaItem item) async {
   final anchor = anchorOf(context);
-  final chosen = await showDanaviewSheet<FileAction>(
+  final chosen = await showDovoSheet<FileAction>(
     context,
     title: item.name,
     builder: (sheetContext) => Consumer(builder: (context, ref, _) {
@@ -292,9 +292,9 @@ Future<void> showViewerFileMenu(BuildContext context, WidgetRef ref, MediaItem i
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (final action in fileMenuActions(item, port).where(viewerFileActions.contains))
-              DanaviewListTile(
+              DovoListTile(
                 key: ValueKey(fileActionId(action)),
-                leading: DanaviewIconTile(fileActionIcon(action, favourite: favourite)),
+                leading: DovoIconTile(fileActionIcon(action, favourite: favourite)),
                 title: fileActionLabel(action, capabilities: port?.capabilities, favourite: favourite),
                 onTap: () => Navigator.of(sheetContext).pop(action),
               ),
@@ -352,7 +352,7 @@ PdfCompressLauncher pdfCompressLauncher(ProviderRead read) => (context, file, {p
       );
     };
 
-/// HOM-22's "Compress…" for a PDF in a list: a Danaview folder file or a readable linked one.
+/// HOM-22's "Compress…" for a PDF in a list: a Dovo folder file or a readable linked one.
 CompressPdfHandler compressPdfHandler(ProviderRead read) => (context, item) async {
       final engine = read(pdfCompressEngineProvider);
       if (engine == null) return;
@@ -361,7 +361,7 @@ CompressPdfHandler compressPdfHandler(ProviderRead read) => (context, item) asyn
       final files = actions != null ? actions.outFiles([target]) : const <OutFile>[];
       final path = files.isNotEmpty ? files.first.path : (target.isLibraryEntry ? null : target.localPath);
       if (path == null || !File(path).existsSync()) {
-        if (context.mounted) DanaviewToast.show(context, 'The file is no longer there', kind: DanaviewToastKind.error);
+        if (context.mounted) DovoToast.show(context, 'The file is no longer there', kind: DovoToastKind.error);
         return;
       }
       final folder = target.isLibraryEntry ? _folderOf(read, item.id) : null;
@@ -511,14 +511,14 @@ Future<List<DocumentItem>> walkLinkedDocuments(List<String> rootPaths) async {
 
 /// Where Share Extension files wait for their import: app-owned, under the support directory
 /// (not the cache, which the system may purge while a staged file waits), never backed up.
-String inboxStagingIn(String support) => '$support${Platform.pathSeparator}DanaviewInboxStaging';
+String inboxStagingIn(String support) => '$support${Platform.pathSeparator}DovoInboxStaging';
 
-/// The S3 overrides of the app root: nothing with DANAVIEW_FILES_HOME off.
+/// The S3 overrides of the app root: nothing with DOVO_FILES_HOME off.
 ///
 /// With the flag on: the viewers of [platform], the linked-document scan, PDF compress (HOM-31;
 /// [compressEngine] is a test seam), and on iOS the Share Extension inbox ([inbox] is a test seam)
 /// with its staging folder under [support]; on Android the incoming intents ([incoming] is a test
-/// seam). Where `danaview_pdf` runs (iOS, macOS, Android) the import records a PDF's page count
+/// seam). Where `dovo_pdf` runs (iOS, macOS, Android) the import records a PDF's page count
 /// ([pdf] is a test seam; FIX-S3Q-4).
 List<Override> documentsOverrides({
   required TargetPlatform platform,
@@ -576,27 +576,27 @@ Future<void> _prepareStaging(String staging) async {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Open with Danaview and the Share Extension inbox at run time.
+// Open with Dovo and the Share Extension inbox at run time.
 // ---------------------------------------------------------------------------------------------
 
-/// Opens a Danaview folder entry that arrived from another app (Open with, HOM-21): see
+/// Opens a Dovo folder entry that arrived from another app (Open with, HOM-21): see
 /// `openLibraryEntryWith` in files_home_wiring.dart. Set by [installIncomingDocumentOpen].
 typedef IncomingEntryOpener = Future<void> Function(BuildContext context, ProviderRead read, FileEntry entry);
 
 /// The toast of an Open with import that failed (HOM-21).
 const String incomingOpenFailedMessage = "Couldn't open this file.";
 
-/// The toast for a photo or document opened with Danaview while DANAVIEW_FILES_HOME is off.
-const String incomingNotSupportedMessage = "Danaview can't open this kind of file.";
+/// The toast for a photo or document opened with Dovo while DOVO_FILES_HOME is off.
+const String incomingNotSupportedMessage = "Dovo can't open this kind of file.";
 
 /// Installs HOM-21's interceptor on [IncomingMediaBridge] (flag on only): photos and documents
-/// another app opens with Danaview are imported into `Imported` and shown by [openEntry] on the
+/// another app opens with Dovo are imported into `Imported` and shown by [openEntry] on the
 /// root navigator of [navigator]; everything else plays as in 1.1. Returns whether it installed.
 ///
 /// With the flag off nothing of S3 runs, but on iOS and macOS the native document types S3 adds
 /// (Info.plist) ship in every build, so a photo or document can still arrive: there a guard claims
 /// those (nothing is imported or shown) and says so in a neutral toast instead of handing them to
-/// the 1.1 player. Videos, streams and danaview:// links, and every other platform, keep the 1.1
+/// the 1.1 player. Videos, streams and dovo:// links, and every other platform, keep the 1.1
 /// path unchanged.
 /// Tells HOM-21's cleanup where iOS puts its own "Open in" copies: the app container's
 /// `Documents/Inbox` and `tmp/<x>-Inbox` (FIX-S3Q-7). `$HOME` is empty inside an iOS app, so the
@@ -619,7 +619,7 @@ bool installIncomingDocumentOpen(GlobalKey<NavigatorState> navigator, {required 
     IncomingMediaBridge.interceptor = (media) async {
       if (routeIncoming(media) != IncomingRoute.importAndView) return false;
       final c = _insideOverlayOf(navigator);
-      if (c != null && c.mounted) DanaviewToast.show(c, incomingNotSupportedMessage, icon: DanaviewIcons.info);
+      if (c != null && c.mounted) DovoToast.show(c, incomingNotSupportedMessage, icon: DovoIcons.info);
       return true;
     };
     return false;
@@ -647,7 +647,7 @@ bool installIncomingDocumentOpen(GlobalKey<NavigatorState> navigator, {required 
       // context inside one of the overlay's entries.
       final c = _insideOverlayOf(navigator);
       if (c != null && c.mounted) {
-        DanaviewToast.show(c, incomingOpenFailedMessage, kind: DanaviewToastKind.error, icon: DanaviewIcons.error);
+        DovoToast.show(c, incomingOpenFailedMessage, kind: DovoToastKind.error, icon: DovoIcons.error);
       }
     },
   );
@@ -708,7 +708,7 @@ class _InboxImportHostState extends ConsumerState<InboxImportHost> {
         if (entry != null && open != null) {
           open(entry);
         } else if (mounted) {
-          DanaviewToast.show(context, "Couldn't open this file.", kind: DanaviewToastKind.error, icon: DanaviewIcons.error);
+          DovoToast.show(context, "Couldn't open this file.", kind: DovoToastKind.error, icon: DovoIcons.error);
         }
         return;
       }
@@ -719,10 +719,10 @@ class _InboxImportHostState extends ConsumerState<InboxImportHost> {
   void _toast(InboxRunResult result) {
     final message = inboxResultMessage(result);
     if (message == null || !mounted) return;
-    DanaviewToast.show(
+    DovoToast.show(
       context,
       message,
-      kind: result.failed > 0 ? DanaviewToastKind.error : DanaviewToastKind.success,
+      kind: result.failed > 0 ? DovoToastKind.error : DovoToastKind.success,
     );
   }
 

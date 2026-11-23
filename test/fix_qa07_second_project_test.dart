@@ -1,8 +1,8 @@
 // OWNER: FIX-QA07
 //
-// QA-07 D3: the E2E harness builds the app wiring once per process and pumps a new DanaviewApp in
+// QA-07 D3: the E2E harness builds the app wiring once per process and pumps a new DovoApp in
 // every testWidgets. A project created through Projects › New project in the second app must open
-// like the first one: the app router (a new GoRouter per DanaviewApp over the shared
+// like the first one: the app router (a new GoRouter per DovoApp over the shared
 // `appNavigatorKey`) and the shared editor runtime carry nothing over from the first app.
 //
 // The second app is pumped inside one testWidgets after unmounting the first tree (what the test
@@ -16,16 +16,16 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:danaview/app.dart';
-import 'package:danaview/edit_hub/edit_hub_screen.dart';
-import 'package:danaview/main.dart' show editorAppOverrides;
-import 'package:danaview_editor/danaview_editor.dart';
-import 'package:danaview_editor_core/store.dart' show StoreRoots;
-import 'package:danaview_editor_core/testing.dart' show MemoryStoreFs;
-import 'package:danaview_editor_engine_api/danaview_editor_engine_api.dart' show PickedMedia;
-import 'package:danaview_editor_core/model.dart' show MediaKind, MediaOrigin, MediaProbe;
-import 'package:danaview_editor_engine_api/testing.dart' show FakeEditorEngine;
-import 'package:danaview_transcription/testing.dart' show FakeTranscriptionService;
+import 'package:dovo/app.dart';
+import 'package:dovo/edit_hub/edit_hub_screen.dart';
+import 'package:dovo/main.dart' show editorAppOverrides;
+import 'package:dovo_editor/dovo_editor.dart';
+import 'package:dovo_editor_core/store.dart' show StoreRoots;
+import 'package:dovo_editor_core/testing.dart' show MemoryStoreFs;
+import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show PickedMedia;
+import 'package:dovo_editor_core/model.dart' show MediaKind, MediaOrigin, MediaProbe;
+import 'package:dovo_editor_engine_api/testing.dart' show FakeEditorEngine;
+import 'package:dovo_transcription/testing.dart' show FakeTranscriptionService;
 
 import 'library_test_utils.dart';
 import 'tooltip_finder.dart';
@@ -68,14 +68,14 @@ Future<void> _tapKey(WidgetTester tester, String key) async {
   await _frames(tester);
 }
 
-/// Pumps a new DanaviewApp over the shared wiring and creates [name] through the Editor tab's New
+/// Pumps a new DovoApp over the shared wiring and creates [name] through the Editor tab's New
 /// project (the Edit hub is the tab root on phones).
 Future<void> _createAndOpen(WidgetTester tester, String name, {bool withMedia = true}) async {
   debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
   EditorFlags.debugEditorOverride = true;
   useSurface(tester, const TestSurface(Size(390, 844), 1.0));
   final overrides = _world ??= await _boot();
-  await tester.pumpWidget(ProviderScope(overrides: overrides, child: const DanaviewApp()));
+  await tester.pumpWidget(ProviderScope(overrides: overrides, child: const DovoApp()));
   await _frames(tester);
   await tester.tap(find.tooltip('Video editor'));
   await _frames(tester);
@@ -116,10 +116,10 @@ Future<void> _closeEditor(WidgetTester tester) async {
 void main() {
   setUp(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockStreamHandler(const EventChannel('danaview/device_orientation'), MockStreamHandler.inline(onListen: (_, __) {}));
+        .setMockStreamHandler(const EventChannel('dovo/device_orientation'), MockStreamHandler.inline(onListen: (_, __) {}));
   });
 
-  testWidgets('a second DanaviewApp over the same wiring opens the project it creates', (tester) async {
+  testWidgets('a second DovoApp over the same wiring opens the project it creates', (tester) async {
     try {
       await _createAndOpen(tester, 'One');
       await _closeEditor(tester);
@@ -129,11 +129,11 @@ void main() {
       await _createAndOpen(tester, 'Two');
       expect(find.text('Two'), findsWidgets);
       await _closeEditor(tester);
-      // Back on the Editor tab root: the logo and "Danaview", "Editor" naming the header for screen
+      // Back on the Editor tab root: the logo and "Dovo", "Editor" naming the header for screen
       // readers, and both projects listed.
       final titleBar = find.byKey(EditHubKeys.titleBar);
       expect(find.descendant(of: titleBar, matching: find.byKey(const ValueKey('root-title-logo'))), findsOneWidget);
-      final title = find.descendant(of: titleBar, matching: find.text('Danaview'));
+      final title = find.descendant(of: titleBar, matching: find.text('Dovo'));
       expect(title, findsOneWidget);
       expect(tester.getSemantics(title).label, startsWith(EditHubScreen.title));
       final projects = find.byKey(EditHubKeys.projectsRow);

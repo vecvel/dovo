@@ -8,8 +8,8 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../library_test_utils.dart';
 import 'speed_test_fakes.dart';
@@ -38,7 +38,7 @@ void expectNoBrand(WidgetTester tester) {
 Widget _screenApp(LibraryTestEnv env, SpeedScenario scenario, {double textScale = 1.0, TargetPlatform? platform}) {
   return libraryTestApp(
     env,
-    DanaviewSpeedTestScreen(onBack: () {}),
+    DovoSpeedTestScreen(onBack: () {}),
     textScale: textScale,
     platform: platform ?? TargetPlatform.iOS,
     overrides: [speedTestServiceProvider.overrideWithValue(scenario.service())],
@@ -49,7 +49,7 @@ Widget _privacyApp(LibraryTestEnv env, {double textScale = 1.0}) {
   return libraryTestApp(
     env,
     Scaffold(
-      backgroundColor: DanaviewColors.background,
+      backgroundColor: DovoColors.background,
       body: ListView(padding: const EdgeInsets.all(16), children: const [PrivacySettingsSection()]),
     ),
     textScale: textScale,
@@ -97,7 +97,7 @@ Future<void> _scrollThrough(WidgetTester tester) async {
 }
 
 Future<void> _finish(WidgetTester tester, LibraryTestEnv env) async {
-  DanaviewToast.dismiss();
+  DovoToast.dismiss();
   await tester.pumpWidget(const SizedBox());
   await env.dispose();
 }
@@ -108,7 +108,7 @@ final Finder _openNote = find.byKey(const ValueKey('speed-note-openNetwork'));
 final Finder _twoServersNote = find.byKey(const ValueKey('speed-note-measuredOnTwoServers'));
 
 bool _switchOn(WidgetTester tester) => tester
-    .widget<DanaviewSwitchRow>(find.byKey(const ValueKey('privacy-open-network-speed-test')))
+    .widget<DovoSwitchRow>(find.byKey(const ValueKey('privacy-open-network-speed-test')))
     .value;
 
 void main() {
@@ -392,7 +392,7 @@ void main() {
       await pumpFrames(tester);
       await _tapStart(tester);
       for (final label in ['Run on open network', 'Not now']) {
-        final button = find.ancestor(of: find.text(label), matching: find.byType(DanaviewButton));
+        final button = find.ancestor(of: find.text(label), matching: find.byType(DovoButton));
         expect(tester.getSize(button).height, greaterThanOrEqualTo(44), reason: label);
         expect(find.bySemanticsLabel(label), findsOneWidget);
       }
@@ -402,13 +402,13 @@ void main() {
 
     test('the copy reads with enough contrast on the dark UI', () {
       for (final (fg, bg) in [
-        (DanaviewColors.textMuted, DanaviewColors.background),
-        (DanaviewColors.textMuted, DanaviewColors.surface),
-        (DanaviewColors.textMuted, DanaviewColors.surfaceElevated),
-        (DanaviewColors.textSecondary, DanaviewColors.surfaceElevated),
-        (DanaviewColors.textPrimary, DanaviewColors.surfaceElevated),
+        (DovoColors.textMuted, DovoColors.background),
+        (DovoColors.textMuted, DovoColors.surface),
+        (DovoColors.textMuted, DovoColors.surfaceElevated),
+        (DovoColors.textSecondary, DovoColors.surfaceElevated),
+        (DovoColors.textPrimary, DovoColors.surfaceElevated),
       ]) {
-        expect(DanaviewColors.contrastRatio(fg, bg), greaterThanOrEqualTo(4.5), reason: '$fg on $bg');
+        expect(DovoColors.contrastRatio(fg, bg), greaterThanOrEqualTo(4.5), reason: '$fg on $bg');
       }
     });
   });
@@ -418,12 +418,12 @@ void main() {
     String read(String path) => File('$root/$path').readAsStringSync();
 
     const speedTestUi = [
-      'packages/danaview_features/lib/src/tools/danaview_speed_test_screen.dart',
-      'packages/danaview_features/lib/src/tools/speed_consent_sheet.dart',
-      'packages/danaview_features/lib/src/tools/speed_gauge.dart',
-      'packages/danaview_features/lib/src/tools/network_format.dart',
-      'packages/danaview_features/lib/src/tools/network_tool_providers.dart',
-      'packages/danaview_features/lib/src/more/settings_sections/privacy_section.dart',
+      'packages/dovo_features/lib/src/tools/dovo_speed_test_screen.dart',
+      'packages/dovo_features/lib/src/tools/speed_consent_sheet.dart',
+      'packages/dovo_features/lib/src/tools/speed_gauge.dart',
+      'packages/dovo_features/lib/src/tools/network_format.dart',
+      'packages/dovo_features/lib/src/tools/network_tool_providers.dart',
+      'packages/dovo_features/lib/src/more/settings_sections/privacy_section.dart',
     ];
 
     test('no provider name in any speed-test widget string', () {
@@ -442,8 +442,8 @@ void main() {
     });
 
     test('OpenNetworkConsent.accepted( is called only in speed_consent_sheet.dart (V2-23, rule 28)', () {
-      const site = 'packages/danaview_features/lib/src/tools/speed_consent_sheet.dart';
-      const declaration = 'packages/danaview_data/lib/src/network/speed/mlab_ndt7_provider.dart';
+      const site = 'packages/dovo_features/lib/src/tools/speed_consent_sheet.dart';
+      const declaration = 'packages/dovo_data/lib/src/network/speed/mlab_ndt7_provider.dart';
       final call = RegExp(r'(?<![A-Za-z0-9_$])OpenNetworkConsent\s*\.\s*accepted\s*\(');
       final declares = RegExp(r'factory\s+OpenNetworkConsent\s*\.\s*accepted\s*\(');
       final dirs = [

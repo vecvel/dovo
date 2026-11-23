@@ -1,0 +1,552 @@
+# OWNER: INT-01
+# EXTENDED: AIS-01 (ai-dart job and the AI package paths)
+# EXTENDED: INT-101 (v12-dart, v12-flutter and home-preservation jobs with path filters;
+# scripts/ci/v12/README.md)
+#
+# Dovo CI: the REQUIRED GATE (CI round 6, docs/v1.2/CI_LANES.md). Fast, deterministic suites
+# only, on push to main, pull requests and manual dispatch; branch protection requires the `gate`
+# job. The emulator, the iOS device build and integration_test suites, the soak / perf-heavy
+# RunnerTests classes (scripts/ci/editor/ios_device_lane_classes.txt) and the nightly suites run in
+# the nightly device lane, dovo-device.yml, which reports in an issue and never blocks.
+#
+# (ARCH §22; named "Editor CI" in editor-ci.yml until 2026-10-23). Every job checks
+# out the repo, then runs its script under scripts/ci/editor/ when that script exists and prints a
+# skip notice otherwise (the owning ticket creates the script; owners are listed in
+# scripts/ci/editor/README.md). The release workflows (android-release.yml, android-internal.yml,
+# linux-release.yml, windows-release.yml) are independent of this file.
+name: Dovo CI
+
+on:
+  pull_request:
+    paths:
+      - 'packages/dovo_editor*/**'
+      - 'packages/dovo_transcription/**'
+      - 'packages/dovo_whisper/**'
+      - 'test/architecture/**'
+      - 'scripts/ci/editor/**'
+      - '.github/workflows/dovo-ci.yml'
+      - '.github/workflows/dovo-device.yml'
+      # The architecture test also guards dovo_features (ARCH §4.2 rule 1 and the ARCH §1.3
+      # Material scan) and reads the BUILD_PLAN owns lists, so changes there run it too.
+      - 'packages/dovo_features/**'
+      - 'docs/v1.1/editor/BUILD_PLAN.md'
+      # 1.2.0 AI packages (AIS-01): dovo_ai_providers, dovo_ai_studio, later dovo_ai,
+      # dovo_ai_ui, dovo_ai_genkit.
+      - 'packages/dovo_ai*/**'
+      # 1.2.0 (INT-101): the Files & Media Home packages, face tracking, search, the platform bridge
+      # (HOM-21), the 1.2.0 root tests and scripts. Each 1.2.0 job filters further (job `changes`).
+      - 'packages/dovo_library*/**'
+      - 'packages/dovo_pdf/**'
+      - 'packages/dovo_documents/**'
+      - 'packages/dovo_face_tracking/**'
+      - 'packages/dovo_search/**'
+      - 'packages/dovo_platform/**'
+      - 'test/v12/**'
+      - 'test/home_screen_test.dart'
+      - 'scripts/ci/v12/**'
+      - 'docs/v1.2/ARCHITECTURE.md'
+  push:
+    branches: [main]
+    # Same list as pull_request above.
+    paths:
+      - 'packages/dovo_editor*/**'
+      - 'packages/dovo_transcription/**'
+      - 'packages/dovo_whisper/**'
+      - 'test/architecture/**'
+      - 'scripts/ci/editor/**'
+      - '.github/workflows/dovo-ci.yml'
+      - '.github/workflows/dovo-device.yml'
+      - 'packages/dovo_features/**'
+      - 'docs/v1.1/editor/BUILD_PLAN.md'
+      - 'packages/dovo_ai*/**'
+      - 'packages/dovo_library*/**'
+      - 'packages/dovo_pdf/**'
+      - 'packages/dovo_documents/**'
+      - 'packages/dovo_face_tracking/**'
+      - 'packages/dovo_search/**'
+      - 'packages/dovo_platform/**'
+      - 'test/v12/**'
+      - 'test/home_screen_test.dart'
+      - 'scripts/ci/v12/**'
+      - 'docs/v1.2/ARCHITECTURE.md'
+  # The nightly schedule moved to dovo-device.yml (the device lane).
+  workflow_dispatch:
+    inputs:
+      device_lane:
+        description: 'Also run the device lane (dovo-device.yml; non-blocking, not part of `gate`)'
+        type: boolean
+        default: false
+      ios_only_testing:
+        description: 'ios job: xcodebuild -only-testing filter for RunnerTests (e.g. RunnerTests/ChannelRoundTripTests; comma-separated for several; the device-lane classes stay skipped)'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dovo-ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.50.0'
+  # GitHub-hosted Apple-silicon image for the ios job and the macOS leg of whisper-host (no
+  # self-hosted Mac is registered). macos-26 ships Xcode 26.6 (default) with the iOS 26.5 simulator.
+  XCODE_VERSION: '26.6'
+  JAVA_VERSION: '17'
+
+jobs:
+  workflow-lint:
+    name: actionlint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: actionlint (with shellcheck) on dovo-ci.yml, dovo-device.yml and android-internal.yml
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7 -color -config-file scripts/ci/editor/actionlint.yaml .github/workflows/dovo-ci.yml .github/workflows/dovo-device.yml .github/workflows/android-internal.yml
+
+  dart-core:
+    name: dart-core
+    # macOS: the compile-lowering JSON goldens are written on the Mac lane (arm64) and carry
+    # last-digit float results that differ on x86_64 Linux; CI computes them on the same image.
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Look for scripts/ci/editor/core.sh
+        id: script
+        run: |
+          if [ -f scripts/ci/editor/core.sh ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=dart-core skipped::scripts/ci/editor/core.sh does not exist yet (owner: CORE-01)"
+          fi
+      - name: Set up Flutter (Dart SDK)
+        if: steps.script.outputs.present == 'true'
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Run core.sh test
+        if: steps.script.outputs.present == 'true'
+        run: bash scripts/ci/editor/core.sh test
+
+  dart-core-benchmark:
+    name: dart-core-benchmark
+    # The core benchmark gate (CORE-35). benchmark/baseline.json is recorded on the dev Mac (Apple M2,
+    # 8 cores); no CI runner matches it, so run.dart scales the baseline by a per-row-kind host factor
+    # measured in the same run (benchmark/src/calibration.dart). The absolute ARCH §18.2 budgets are
+    # device budgets, gated only with DV_PERF_STRICT=1 (dev Mac); CI gates regressions. ubuntu-latest because
+    # its 4 vCPUs time steadily (p90/p50 1.03-1.25); the 3-vCPU macos-26 VM dart-core needs for its
+    # JSON goldens is noisier (p90/p50 up to 1.7).
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Look for scripts/ci/editor/core.sh
+        id: script
+        run: |
+          if [ -f scripts/ci/editor/core.sh ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=dart-core-benchmark skipped::scripts/ci/editor/core.sh does not exist yet (owner: CORE-01)"
+          fi
+      - name: Set up Flutter (Dart SDK)
+        if: steps.script.outputs.present == 'true'
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Run core.sh benchmark
+        if: steps.script.outputs.present == 'true'
+        run: bash scripts/ci/editor/core.sh benchmark
+
+  flutter-packages:
+    name: flutter-packages
+    # macOS: this job compares goldens, which the Mac lane renders on macOS; CI renders on the
+    # same hosted image so text and antialiasing match pixel for pixel (no tolerance, no Linux goldens).
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Look for scripts/ci/editor/flutter_packages.sh
+        id: script
+        run: |
+          if [ -f scripts/ci/editor/flutter_packages.sh ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=flutter-packages skipped::scripts/ci/editor/flutter_packages.sh does not exist yet (owner: INT-01)"
+          fi
+      - name: Set up Flutter
+        if: steps.script.outputs.present == 'true'
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Run flutter_packages.sh
+        if: steps.script.outputs.present == 'true'
+        run: bash scripts/ci/editor/flutter_packages.sh
+
+  ai-dart:
+    name: ai-dart
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Look for scripts/ci/editor/ai.sh
+        id: script
+        run: |
+          if [ -f scripts/ci/editor/ai.sh ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=ai-dart skipped::scripts/ci/editor/ai.sh does not exist yet (owner: AIS-01)"
+          fi
+      - name: Set up Flutter (Dart SDK)
+        if: steps.script.outputs.present == 'true'
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Run ai.sh (analyze and test the AI packages)
+        if: steps.script.outputs.present == 'true'
+        run: bash scripts/ci/editor/ai.sh
+
+  # 1.2.0 (INT-101): which 1.2.0 jobs a pull request needs (scripts/ci/v12/README.md). Pushes to
+  # main and manual dispatches run all of them.
+  changes:
+    name: changes (1.2.0 path filters)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      v12_dart: ${{ steps.filter.outputs.v12_dart }}
+      v12_flutter: ${{ steps.filter.outputs.v12_flutter }}
+      home_preservation: ${{ steps.filter.outputs.home_preservation }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          filters: |
+            v12_dart:
+              - 'packages/dovo_library/**'
+              - 'packages/dovo_search/**'
+              - 'packages/dovo_domain/**'
+              - 'packages/dovo_editor_core/lib/photo.dart'
+              - 'packages/dovo_editor_core/lib/beauty.dart'
+              - 'packages/dovo_editor_core/lib/src/photo/**'
+              - 'packages/dovo_editor_core/lib/src/color/**'
+              - 'packages/dovo_editor_core/lib/src/beauty/**'
+              - 'packages/dovo_editor_core/lib/src/plan/**'
+              - 'packages/dovo_editor_core/lib/src/ops/**'
+              - 'packages/dovo_editor_core/test/**'
+              - 'scripts/ci/v12/library.sh'
+              - '.github/workflows/dovo-ci.yml'
+            v12_flutter:
+              - 'packages/dovo_library*/**'
+              - 'packages/dovo_pdf/**'
+              - 'packages/dovo_documents/**'
+              - 'packages/dovo_face_tracking/**'
+              - 'packages/dovo_search/**'
+              - 'packages/dovo_features/**'
+              - 'packages/dovo_ui_kit/**'
+              - 'packages/dovo_editor/lib/src/app/flags_v12.dart'
+              - 'packages/dovo_editor/lib/src/editor/contracts/**'
+              - 'packages/dovo_editor/lib/src/editor/wiring/**'
+              - 'test/architecture/**'
+              - 'test/v12/**'
+              - 'docs/v1.2/ARCHITECTURE.md'
+              - 'scripts/ci/v12/documents.sh'
+              - 'scripts/ci/v12/face.sh'
+              - '.github/workflows/dovo-ci.yml'
+            home_preservation:
+              - 'packages/dovo_features/lib/src/library/**'
+              - 'packages/dovo_platform/**'
+              - 'packages/dovo_library*/**'
+              - 'test/v12/preservation/**'
+              - 'test/home_screen_test.dart'
+              - 'scripts/ci/v12/home_preservation.sh'
+              - '.github/workflows/dovo-ci.yml'
+
+  v12-dart:
+    name: v12-dart (library, search, core photo)
+    needs: changes
+    # `needs` with a skipped `changes` (push, dispatch) still runs thanks to always().
+    if: always() && (github.event_name != 'pull_request' || needs.changes.outputs.v12_dart == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Flutter (Dart SDK)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Run scripts/ci/v12/library.sh
+        run: bash scripts/ci/v12/library.sh
+
+  v12-flutter:
+    name: v12-flutter (documents, features, face tracking)
+    needs: changes
+    if: always() && (github.event_name != 'pull_request' || needs.changes.outputs.v12_flutter == 'true')
+    # macOS: this job compares goldens, which the Mac lane renders on macOS; CI renders on the
+    # same hosted image so text and antialiasing match pixel for pixel (no tolerance, no Linux goldens).
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Run scripts/ci/v12/documents.sh
+        run: bash scripts/ci/v12/documents.sh
+      - name: Run scripts/ci/v12/face.sh
+        run: bash scripts/ci/v12/face.sh
+
+  home-preservation:
+    name: home-preservation (HOM-15 merge gate)
+    needs: changes
+    if: always() && (github.event_name != 'pull_request' || needs.changes.outputs.home_preservation == 'true')
+    # macOS: this job compares goldens, which the Mac lane renders on macOS; CI renders on the
+    # same hosted image so text and antialiasing match pixel for pixel (no tolerance, no Linux goldens).
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Look for scripts/ci/v12/home_preservation.sh
+        id: script
+        run: |
+          if [ -f scripts/ci/v12/home_preservation.sh ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=home-preservation skipped::scripts/ci/v12/home_preservation.sh does not exist yet (owner: HOM-15)"
+          fi
+      - name: Set up Flutter
+        if: steps.script.outputs.present == 'true'
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Run home_preservation.sh
+        if: steps.script.outputs.present == 'true'
+        run: bash scripts/ci/v12/home_preservation.sh
+
+  whisper-host:
+    name: whisper-host (${{ matrix.name }})
+    # Linux legs on ubuntu-latest; the macOS leg on the GitHub-hosted macos-26 (Apple silicon). The
+    # real-model tests download the two pinned models (sha256-checked) once and reuse the cache.
+    runs-on: ${{ matrix.host == 'linux' && 'ubuntu-latest' || 'macos-26' }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux
+            host: linux
+            sanitizer: none
+          - name: linux-tsan
+            host: linux
+            sanitizer: thread
+          - name: linux-asan
+            host: linux
+            sanitizer: address
+          - name: macos
+            host: macos
+            sanitizer: none
+    env:
+      DOVO_SANITIZER: ${{ matrix.sanitizer }}
+      DOVO_CI_CACHE_DIR: ${{ github.workspace }}/.ci-cache
+    steps:
+      - uses: actions/checkout@v7
+      - name: Look for scripts/ci/editor/whisper_host.sh
+        id: script
+        run: |
+          if [ -f scripts/ci/editor/whisper_host.sh ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=whisper-host skipped::scripts/ci/editor/whisper_host.sh does not exist yet (owner: AI-03)"
+          fi
+      - name: Cache test models
+        if: steps.script.outputs.present == 'true'
+        uses: actions/cache@v6
+        with:
+          path: .ci-cache/whisper
+          key: whisper-host-${{ runner.os }}-${{ hashFiles('scripts/ci/editor/whisper_host.sh') }}
+      - name: Select Xcode ${{ env.XCODE_VERSION }} (macOS)
+        if: steps.script.outputs.present == 'true' && matrix.host == 'macos'
+        run: sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app" && xcodebuild -version
+      - name: Run whisper_host.sh (sanitizer ${{ matrix.sanitizer }})
+        if: steps.script.outputs.present == 'true'
+        run: bash scripts/ci/editor/whisper_host.sh
+
+  android-unit:
+    name: android-unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Look for scripts/ci/editor/android_unit.sh
+        id: script
+        run: |
+          if [ -f scripts/ci/editor/android_unit.sh ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=android-unit skipped::scripts/ci/editor/android_unit.sh does not exist yet (owner: ENG-09)"
+          fi
+      - name: Set up Java
+        if: steps.script.outputs.present == 'true'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: gradle
+      - name: Set up Flutter
+        if: steps.script.outputs.present == 'true'
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      # DV_PERF_STRICT is deliberately unset: absolute timing limits of the JVM unit tests apply
+      # only with DV_PERF_STRICT=1 (a quiet machine); see docs/v1.2/BUILD_STATE.md CI follow-ups.
+      - name: Run android_unit.sh
+        if: steps.script.outputs.present == 'true'
+        run: bash scripts/ci/editor/android_unit.sh
+
+  ios:
+    name: ios (Xcode 26.6, iOS 26 simulator)
+    # GitHub-hosted macos-26 (Apple silicon, Xcode 26.6, iOS 26.5 simulator). The gate runs the
+    # deterministic RunnerTests classes only: every class except those in
+    # scripts/ci/editor/ios_device_lane_classes.txt (DOVO_IOS_RUNNER_LANE=gate). The device build,
+    # the D-41 check of the built app, the lane's classes and every integration_test suite run in
+    # dovo-device.yml. ios.sh picks the first iPhone on the newest iOS runtime.
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Look for scripts/ci/editor/ios.sh
+        id: script
+        run: |
+          if [ -f scripts/ci/editor/ios.sh ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=ios skipped::scripts/ci/editor/ios.sh does not exist yet (owner: ENG-09)"
+          fi
+      - name: ios.sh must run check_ios_min_os.sh (D-41)
+        if: steps.script.outputs.present == 'true'
+        run: |
+          if ! grep -q 'check_ios_min_os.sh' scripts/ci/editor/ios.sh; then
+            echo "::error title=D-41::scripts/ci/editor/ios.sh must run scripts/ci/editor/check_ios_min_os.sh"
+            exit 1
+          fi
+      - name: Select Xcode ${{ env.XCODE_VERSION }}
+        if: steps.script.outputs.present == 'true'
+        run: |
+          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
+          xcodebuild -version
+          xcrun simctl list runtimes available | grep -i ios
+      - name: Cache CocoaPods
+        if: steps.script.outputs.present == 'true'
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            packages/dovo_editor_engine/example/ios/Pods
+          key: ios-pods-${{ runner.os }}-${{ hashFiles('packages/dovo_editor_engine/example/ios/Podfile.lock', 'packages/dovo_editor_engine/example/ios/Podfile', 'packages/*/ios/*.podspec') }}
+          restore-keys: ios-pods-${{ runner.os }}-
+      - name: Cache WhisperCore.xcframework
+        if: steps.script.outputs.present == 'true'
+        uses: actions/cache@v6
+        with:
+          path: packages/dovo_whisper/ios/Frameworks
+          key: whisper-xcframework-${{ runner.os }}-xcode${{ env.XCODE_VERSION }}-${{ hashFiles('packages/dovo_whisper/tool/build_ios_xcframework.sh', 'packages/dovo_whisper/src/**', 'packages/dovo_whisper/third_party/**/CMakeLists.txt') }}
+      - name: Set up Flutter
+        if: steps.script.outputs.present == 'true'
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Run ios.sh (RunnerTests, gate classes)
+        if: steps.script.outputs.present == 'true'
+        env:
+          LANG: en_US.UTF-8
+          DOVO_IOS_ONLY_TESTING: ${{ inputs.ios_only_testing }}
+          DOVO_IOS_RUNNER_LANE: gate
+        run: bash scripts/ci/editor/ios.sh --no-device-build --runner-tests-only
+      - name: Keep the RunnerTests result bundle and crash reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-runner-tests-results
+          if-no-files-found: ignore
+          path: |
+            packages/dovo_editor_engine/example/build/RunnerTests.xcresult
+            ~/Library/Logs/DiagnosticReports/
+
+  # Dispatch with device_lane=true: the nightly device lane on the dispatched ref, through
+  # workflow_call (so it also runs on a branch before dovo-device.yml reaches main). Not a need
+  # of `gate`. issues: write only because a called workflow may not ask for more than its caller
+  # grants (its `report` job); report_issue stays false here, so no issue is touched.
+  device-lane:
+    name: device lane
+    if: github.event_name == 'workflow_dispatch' && inputs.device_lane
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/dovo-device.yml
+    with:
+      report_issue: false
+
+  # The one required check (branch protection): fails when any gate job failed or was cancelled.
+  # Jobs a pull request's path filters skip count as passed.
+  gate:
+    name: gate
+    needs:
+      - workflow-lint
+      - dart-core
+      - dart-core-benchmark
+      - flutter-packages
+      - ai-dart
+      - changes
+      - v12-dart
+      - v12-flutter
+      - home-preservation
+      - whisper-host
+      - android-unit
+      - ios
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every gate job passed or was skipped
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          bad="$(echo "$RESULTS" | jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | .key')"
+          if [ -n "$bad" ]; then
+            echo "::error title=gate::not green: $(echo "$bad" | paste -sd, - | sed 's/,/, /g')"
+            exit 1
+          fi

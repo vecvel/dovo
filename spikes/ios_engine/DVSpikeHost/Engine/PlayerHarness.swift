@@ -136,7 +136,7 @@ final class PlayerHarness {
   }
 
   /// Exact seek (ARCH §13.2): seek(to: CMTime(k, fps), tolerance .zero), then wait for the output
-  /// buffer whose `danaview.frame` == k (timeout 500 ms) and ack.
+  /// buffer whose `dovo.frame` == k (timeout 500 ms) and ack.
   func exactSeek(k: Int64, fps: Int64, timeoutMs: Double = 500) async -> SeekAck {
     let started = CACurrentMediaTime()
     let target = Grid.cm(frame: k, fps: fps)

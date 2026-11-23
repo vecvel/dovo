@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "Danaview" "\0"
-            VALUE "FileDescription", "Danaview" "\0"
+            VALUE "CompanyName", "Dovo" "\0"
+            VALUE "FileDescription", "Dovo" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "danaview" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 Danaview. All rights reserved." "\0"
-            VALUE "OriginalFilename", "danaview.exe" "\0"
-            VALUE "ProductName", "Danaview" "\0"
+            VALUE "InternalName", "dovo" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Dovo. All rights reserved." "\0"
+            VALUE "OriginalFilename", "dovo.exe" "\0"
+            VALUE "ProductName", "Dovo" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

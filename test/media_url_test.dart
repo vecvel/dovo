@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:danaview_domain/danaview_domain.dart';
+import 'package:dovo_domain/dovo_domain.dart';
 
 void main() {
   group('MediaUrl.tryParse', () {
@@ -82,7 +82,7 @@ void main() {
         'data:text/html;base64,AAAA',
         'mailto:someone@example.com',
         'ftp://example.com/a.mp4',
-        'danaview://open',
+        'dovo://open',
       ]) {
         expect(MediaUrl.tryParse(input), isNull, reason: input);
         expect(MediaUrl.validationError(input), contains("can't be played"), reason: input);

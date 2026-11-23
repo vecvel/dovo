@@ -29,15 +29,15 @@ env:
   # Feature flags passed as --dart-define=<NAME>=<value> to every build below. Only FINISHED
   # features are 'true'; flip a flag here when its slice passes its gates (QA/device checks).
   # android-release.yml carries the same list (keep the two in sync).
-  #   DANAVIEW_AUTO_CAPTIONS stays false until its device check QA-07 passes.
-  DANAVIEW_EDITOR: 'true'
-  DANAVIEW_FILES_HOME: 'true'
-  DANAVIEW_AUTO_CAPTIONS: 'false'
-  DANAVIEW_PHOTO_EDITOR: 'false'
-  DANAVIEW_BEAUTY: 'false'
-  DANAVIEW_AI_STUDIO: 'false'
+  #   DOVO_AUTO_CAPTIONS stays false until its device check QA-07 passes.
+  DOVO_EDITOR: 'true'
+  DOVO_FILES_HOME: 'true'
+  DOVO_AUTO_CAPTIONS: 'false'
+  DOVO_PHOTO_EDITOR: 'false'
+  DOVO_BEAUTY: 'false'
+  DOVO_AI_STUDIO: 'false'
   # The flag names above, in the order the summary lists them.
-  DANAVIEW_FLAG_NAMES: 'DANAVIEW_EDITOR DANAVIEW_FILES_HOME DANAVIEW_AUTO_CAPTIONS DANAVIEW_PHOTO_EDITOR DANAVIEW_BEAUTY DANAVIEW_AI_STUDIO'
+  DOVO_FLAG_NAMES: 'DOVO_EDITOR DOVO_FILES_HOME DOVO_AUTO_CAPTIONS DOVO_PHOTO_EDITOR DOVO_BEAUTY DOVO_AI_STUDIO'
 
 jobs:
   build:
@@ -94,7 +94,7 @@ jobs:
         run: |
           PUBSPEC_VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | tr -d '\r')
           DEFINES=""
-          for name in $DANAVIEW_FLAG_NAMES; do
+          for name in $DOVO_FLAG_NAMES; do
             DEFINES="$DEFINES --dart-define=$name=${!name}"
           done
           {
@@ -137,9 +137,9 @@ jobs:
         run: |
           OUT=build/app/outputs/flutter-apk
           mkdir -p internal-apks
-          cp "$OUT/app-release.apk" "internal-apks/danaview-${VER}-internal-${SHA}-universal.apk"
+          cp "$OUT/app-release.apk" "internal-apks/dovo-${VER}-internal-${SHA}-universal.apk"
           for abi in arm64-v8a armeabi-v7a x86_64; do
-            cp "$OUT/app-${abi}-release.apk" "internal-apks/danaview-${VER}-internal-${SHA}-${abi}.apk"
+            cp "$OUT/app-${abi}-release.apk" "internal-apks/dovo-${VER}-internal-${SHA}-${abi}.apk"
           done
           (cd internal-apks && sha256sum ./*.apk > checksums-sha256.txt)
           ls -l internal-apks
@@ -147,7 +147,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
         with:
-          name: danaview-internal-${{ steps.meta.outputs.short_sha }}
+          name: dovo-internal-${{ steps.meta.outputs.short_sha }}
           path: internal-apks/*
           retention-days: 14
           if-no-files-found: error
@@ -161,17 +161,17 @@ jobs:
         run: |
           SUBJECT="${COMMIT_MSG%%$'\n'*}"
           {
-            echo "## Danaview internal Android build"
+            echo "## Dovo internal Android build"
             echo ""
             echo "- Commit: [\`$SHA\`]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA) on \`$GITHUB_REF_NAME\`${SUBJECT:+ - $SUBJECT}"
             echo "- Version: \`$VERSION\` (not bumped)"
             echo "- Signing: **$SIGNING** key"
-            echo "- Artifact: \`danaview-internal-$SHA\` (14 days, in this run's Artifacts section)"
+            echo "- Artifact: \`dovo-internal-$SHA\` (14 days, in this run's Artifacts section)"
             echo ""
             echo "### Flags"
             echo "| Flag | Value |"
             echo "| --- | --- |"
-            for name in $DANAVIEW_FLAG_NAMES; do echo "| \`$name\` | \`${!name}\` |"; done
+            for name in $DOVO_FLAG_NAMES; do echo "| \`$name\` | \`${!name}\` |"; done
             echo ""
             echo "### APKs"
             echo "| File | Size |"

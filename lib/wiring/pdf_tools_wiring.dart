@@ -1,20 +1,20 @@
 // OWNER: HOM-28
-// EXTENDED: HOM-29 (the engine carries danaview_pdf's annotate engine; the PDF viewer's "Annotate"
+// EXTENDED: HOM-29 (the engine carries dovo_pdf's annotate engine; the PDF viewer's "Annotate"
 // appears where the platform reports the annotate tool: PDFKit on iOS and macOS; Android once
 // HOM-29A lands; never on Windows and Linux. Annotations are saved as "<name> (annotated).pdf"
 // through the same result sink.)
 // EXTENDED: HOM-30 (sign: where the platform reports the sign tool, the PDF viewer's "Sign" and a
 // PDF's file menu "Sign…" ([signPdfHandlerProvider], which opens the viewer in sign mode) appear;
 // saved signatures live app-private in `<app support>/signatures` ([signatureStoreProvider],
-// excluded from backups, never in the Danaview folders); typed signatures use the OFL script fonts
+// excluded from backups, never in the Dovo folders); typed signatures use the OFL script fonts
 // the app already bundles ([pdfSignatureFonts]); a photo of a signature comes through the system
 // photo picker or Files ([signaturePhotoPicker], its staged copy deleted at once). Signed copies are saved
 // as "<name> (signed).pdf" through the same result sink.)
 //
 // S4 wiring of the PDF page tools (BUILD_PLAN v1.2 §1A slice S4; HOM plan §8.5), composed at the
-// app root behind DANAVIEW_FILES_HOME (S4 uses the same flag; default false, never flipped in
+// app root behind DOVO_FILES_HOME (S4 uses the same flag; default false, never flipped in
 // code). With the flag off [pdfToolsOverrides] returns nothing: no menu entry, no handler, no
-// tool button. With it on, on a platform whose danaview_pdf reports the tools (PDFKit on iOS and
+// tool button. With it on, on a platform whose dovo_pdf reports the tools (PDFKit on iOS and
 // macOS, HOM-28; PdfBox-Android once HOM-28A lands; nothing on Windows and Linux until 1.3.0):
 //
 // * the PDF viewer's top bar gets "Organise pages" and its menu "Merge with…" ([PdfToolsScope]
@@ -23,7 +23,7 @@
 // * the multi-select bar's "Merge into PDF" for PDFs and photos ([mergeIntoPdfHandlerProvider]).
 //
 // Results are imported as new files through the one import path (next to the original, or in
-// `Imported` for linked files); Replace only rewrites a Danaview folder file, through the
+// `Imported` for linked files); Replace only rewrites a Dovo folder file, through the
 // library's writer. Nothing here logs a name or a path (ARCH v1.2 rule 30).
 
 // The Files & Media Home surfaces are reached through their own entry files under lib/src/
@@ -34,31 +34,31 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:danaview_documents/danaview_documents.dart';
-import 'package:danaview_features/src/flags.dart';
-import 'package:danaview_features/src/library/file_actions/file_actions.dart'
+import 'package:dovo_documents/dovo_documents.dart';
+import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_features/src/library/file_actions/file_actions.dart'
     show libraryFileActionsProvider, mergeIntoPdfHandlerProvider, pdfPageToolsHandlerProvider, signPdfHandlerProvider;
-import 'package:danaview_features/src/library/files/library_store_providers.dart' show libraryStoreProvider;
-import 'package:danaview_features/src/library/import/device_import.dart' show DevicePickKind;
-import 'package:danaview_features/src/library/import/import_providers.dart' show importServiceProvider, importStagingDirectoryProvider;
-import 'package:danaview_features/src/tools/storage_inventory.dart' show storageSignatureStoreProvider;
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_library_native/danaview_library_native.dart'
+import 'package:dovo_features/src/library/files/library_store_providers.dart' show libraryStoreProvider;
+import 'package:dovo_features/src/library/import/device_import.dart' show DevicePickKind;
+import 'package:dovo_features/src/library/import/import_providers.dart' show importServiceProvider, importStagingDirectoryProvider;
+import 'package:dovo_features/src/tools/storage_inventory.dart' show storageSignatureStoreProvider;
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library_native/dovo_library_native.dart'
     show LibraryNativeErrorCode, LibraryNativeException, NativeBackupFlags, NativePickers, PhotoPickFilter, PickedItem;
-import 'package:danaview_pdf/danaview_pdf.dart';
+import 'package:dovo_pdf/dovo_pdf.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'device_pick_wiring.dart' show devicePickSources;
 import 'documents_wiring.dart' show ProviderRead, openDocumentViewer, viewerFileOfEntry, viewerFileOfLinked;
 
-/// Whether this build wires the S4 PDF tools (`DANAVIEW_FILES_HOME`, default false).
+/// Whether this build wires the S4 PDF tools (`DOVO_FILES_HOME`, default false).
 bool get pdfToolsWired => FeatureFlags.filesHomeEnabled;
 
 /// The library offers at most this many PDFs and photos in the merge picker (newest first).
 const int pdfMergeCandidateLimit = 2000;
 
-/// The danaview_pdf documents and page tools of this platform.
+/// The dovo_pdf documents and page tools of this platform.
 @immutable
 final class PdfToolsEngine {
   /// An engine of [documents], [tools] and [annotate].
@@ -99,11 +99,11 @@ final signaturePhotoPickerProvider = Provider<SignaturePhotoPicker?>((ref) => nu
 final signatureFilePickerProvider = Provider<SignaturePhotoPicker?>((ref) => null);
 
 /// Typed signatures: script fonts under the SIL Open Font Licence that the app already bundles
-/// (danaview_editor_fonts, `fonts/*/OFL.txt`); nothing is downloaded.
+/// (dovo_editor_fonts, `fonts/*/OFL.txt`); nothing is downloaded.
 const List<SignatureFont> pdfSignatureFonts = [
-  SignatureFont('Caveat', 'Caveat', package: 'danaview_editor_fonts', weight: FontWeight.w500),
-  SignatureFont('Pacifico', 'Pacifico', package: 'danaview_editor_fonts'),
-  SignatureFont('Playfair italic', 'Playfair Display', package: 'danaview_editor_fonts', italic: true),
+  SignatureFont('Caveat', 'Caveat', package: 'dovo_editor_fonts', weight: FontWeight.w500),
+  SignatureFont('Pacifico', 'Pacifico', package: 'dovo_editor_fonts'),
+  SignatureFont('Playfair italic', 'Playfair Display', package: 'dovo_editor_fonts', italic: true),
 ];
 
 /// The page tools' environment: needs the engine, the library and its import queue.
@@ -194,7 +194,7 @@ PdfMergeItem? pdfMergeItemOf(MediaItem item, LibraryStore? store) {
   return PdfMergeItem(path: path, displayName: entry?.displayName ?? item.name, isImage: item is PhotoMediaItem, entryId: entry?.id);
 }
 
-/// The viewer file of a PDF [item] from a file menu (a Danaview folder entry or a linked file).
+/// The viewer file of a PDF [item] from a file menu (a Dovo folder entry or a linked file).
 ViewerFile? pdfViewerFileOf(MediaItem item, LibraryStore? store) {
   final id = EntryId.tryParse(item.id.value);
   final entry = id == null || store == null ? null : store.reader.entry(id);
@@ -250,8 +250,8 @@ Widget withPdfTools(ProviderRead read, Widget viewer, {PdfViewerStartTool? start
   return PdfToolsScope(environment: environment, startWith: startWith, child: viewer);
 }
 
-/// The S4 overrides of the app root: nothing with DANAVIEW_FILES_HOME off. With it on, the engine
-/// of [platform] (iOS, macOS and Android have danaview_pdf; [engine] is a test seam) and the
+/// The S4 overrides of the app root: nothing with DOVO_FILES_HOME off. With it on, the engine
+/// of [platform] (iOS, macOS and Android have dovo_pdf; [engine] is a test seam) and the
 /// handlers, each present only once its tools are reported. With [support] (the app support
 /// folder) the saved signatures live in `<support>/signatures` ([signatures] is a test seam).
 List<Override> pdfToolsOverrides({required TargetPlatform platform, PdfToolsEngine? engine, String? support, SignatureStore? signatures}) {

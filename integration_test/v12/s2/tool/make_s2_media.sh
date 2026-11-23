@@ -9,7 +9,7 @@
 #   s2_clip.mp4    4 s 1280 x 720 H.264 + AAC (ffmpeg testsrc2 and a 440 Hz sine)
 #   stress/p00..p23.jpg  24 JPEG variants (1600 x 1200 and 1200 x 1600, gradients) and
 #   stress/v0..v3.mp4    4 short 480 x 270 H.264 clips: the sources the S2 Home stress probe
-#                  (s2_home_stress_test.dart) copies into a generated Danaview-folder library
+#                  (s2_home_stress_test.dart) copies into a generated Dovo-folder library
 #
 # Usage: integration_test/v12/s2/tool/make_s2_media.sh [out]
 # Needs python3 with Pillow and ffmpeg (both local tools). bash 3.2 compatible.
@@ -33,7 +33,7 @@ d.ellipse([w // 2 - 300, h // 2 - 300, w // 2 + 300, h // 2 + 300], fill=(240, 2
 d.rectangle([200, 1200, 2200, 1350], fill=(30, 30, 30))
 
 exif = Image.Exif()
-exif[0x010F] = "Danaview QA"          # Make
+exif[0x010F] = "Dovo QA"          # Make
 exif[0x0110] = "S2 Test Cam"          # Model
 exif[0x0132] = "2026:10:21 09:05:00"  # DateTime
 ifd = exif.get_ifd(0x8769)            # Exif IFD

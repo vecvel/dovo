@@ -2,9 +2,9 @@
 //
 // The S4 gate's root wiring test (BUILD_PLAN v1.2 §1A S4-W; the slice's share of INT-103): every
 // S4 entry point, reached through the app root's own composition (`filesHomeOverrides` →
-// `documentsOverrides` → `pdfToolsOverrides`), is present with DANAVIEW_FILES_HOME on exactly where
+// `documentsOverrides` → `pdfToolsOverrides`), is present with DOVO_FILES_HOME on exactly where
 // the platform reports its tool, and absent with the flag off. Only the platform leaves are fakes
-// (the danaview_pdf engines, the saved-signature store, the PDF view); the rest is the app's.
+// (the dovo_pdf engines, the saved-signature store, the PDF view); the rest is the app's.
 //
 // Surfaces: the PDF viewer's Organise pages, Annotate, Sign (top bar) and Merge with…, Compress…
 // (menu); a PDF's file menu Organise pages, Merge with…, Compress…, Sign…; the multi-select bar's
@@ -12,31 +12,31 @@
 //
 // Capability sets: iOS and macOS (PDFKit: every tool); Android as merged today (HOM-28A page tools
 // and HOM-31A compress; annotate and sign not yet reported); Android once HOM-29A / HOM-30A report
-// annotate and sign; Windows and Linux (no danaview_pdf: nothing, PDFs go to the file card).
+// annotate and sign; Windows and Linux (no dovo_pdf: nothing, PDFs go to the file card).
 //
 // Run plain (the flag-off group runs, the flag-on group overrides the flag) and with
-// `--dart-define=DANAVIEW_FILES_HOME=true`.
+// `--dart-define=DOVO_FILES_HOME=true`.
 
-// The root package reaches the library through danaview_features in its fixtures.
+// The root package reaches the library through dovo_features in its fixtures.
 // ignore_for_file: depend_on_referenced_packages, implementation_imports
 
 import 'dart:async';
 import 'dart:io';
 
-import 'package:danaview/wiring/documents_wiring.dart';
-import 'package:danaview/wiring/files_home_wiring.dart';
-import 'package:danaview/wiring/pdf_tools_wiring.dart';
-import 'package:danaview_documents/danaview_documents.dart';
-import 'package:danaview_features/danaview_features.dart' show SettingsSections;
-import 'package:danaview_features/src/flags.dart';
-import 'package:danaview_features/src/library/file_actions/file_actions.dart';
-import 'package:danaview_features/src/library/home/home_callbacks.dart' show HomeCallbacks;
-import 'package:danaview_features/src/library/selection/selection_actions.dart';
-import 'package:danaview_features/src/library/selection/selection_bar.dart' show mediaSelectionGroup;
-import 'package:danaview_features/src/library/selection/selection_model.dart' show HomeSelection;
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_pdf/danaview_pdf.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo/wiring/documents_wiring.dart';
+import 'package:dovo/wiring/files_home_wiring.dart';
+import 'package:dovo/wiring/pdf_tools_wiring.dart';
+import 'package:dovo_documents/dovo_documents.dart';
+import 'package:dovo_features/dovo_features.dart' show SettingsSections;
+import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_features/src/library/file_actions/file_actions.dart';
+import 'package:dovo_features/src/library/home/home_callbacks.dart' show HomeCallbacks;
+import 'package:dovo_features/src/library/selection/selection_actions.dart';
+import 'package:dovo_features/src/library/selection/selection_bar.dart' show mediaSelectionGroup;
+import 'package:dovo_features/src/library/selection/selection_model.dart' show HomeSelection;
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_pdf/dovo_pdf.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -68,7 +68,7 @@ final class _Case {
   final String name;
   final TargetPlatform platform;
 
-  /// The tools the platform reports; null: no danaview_pdf on this platform.
+  /// The tools the platform reports; null: no dovo_pdf on this platform.
   final Set<PdfTool>? tools;
 
   bool has(PdfTool t) => tools?.contains(t) ?? false;
@@ -196,7 +196,7 @@ List<Override> _fakeLeaves(_Case c, {required bool engine, required bool compres
 
 List<String> _menuLabels(WidgetTester tester) => [
       for (final e in tester.widget<ViewerOptionsButton>(find.byType(ViewerOptionsButton)).entries)
-        if (e is DanaviewMenuItem) e.label,
+        if (e is DovoMenuItem) e.label,
     ];
 
 void main() {
@@ -264,7 +264,7 @@ void main() {
         final hasCompress = real.read(pdfCompressEngineProvider) != null;
         final realStore = real.read(signatureStoreProvider);
         real.dispose();
-        expect(hasEngine, native, reason: 'danaview_pdf engine on iOS, macOS and Android only');
+        expect(hasEngine, native, reason: 'dovo_pdf engine on iOS, macOS and Android only');
         expect(hasCompress, native);
         expect(realStore != null, native, reason: 'saved signatures where signing can run');
         if (realStore is FileSignatureStore) {

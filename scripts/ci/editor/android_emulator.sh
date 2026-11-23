@@ -6,14 +6,14 @@
 # API 35 x86_64 through reactivecircus/android-emulator-runner):
 #
 #   1. the plugin's instrumented tests through the example's Gradle build, in batches: one
-#      ./gradlew :danaview_editor_engine:connectedDebugAndroidTest per test package (each direct
-#      subdirectory of android/src/androidTest/kotlin/com/vecvel/danaview/editor/engine/ that has
+#      ./gradlew :dovo_editor_engine:connectedDebugAndroidTest per test package (each direct
+#      subdirectory of android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/ that has
 #      an @Test), filtered with -Pandroid.testInstrumentationRunnerArguments.package=<package>.
 #      Each batch is its own instrumentation process, so a load-dependent failure or a native
 #      crash in one batch cannot abort the others. A failed batch does not stop the run; a
 #      per-batch summary (package, tests, failures, time) is printed at the end and the script
 #      exits non-zero if any batch failed. Each batch's JUnit XML and logs are copied to
-#      example/build/danaview_emulator_batches/<batch>/. The example's danaview_test_harness.gradle
+#      example/build/dovo_emulator_batches/<batch>/. The example's dovo_test_harness.gradle
 #      packs the shared fixtures into the test APK's assets (fixtures/engine, fixtures/core,
 #      fixtures/engine_api; see TestFixtures.kt);
 #   2. the example host's integration_test suites on the same device (they run even when a batch
@@ -23,11 +23,11 @@
 #      media, the API-03 golden corpus and the committed iOS parity renders are pushed to the
 #      app's external files dir (/sdcard/Android/data/<app>/files/qa03_*; the app is installed
 #      first when needed) and passed as QA03_MEDIA / QA03_GOLDENS / QA03_PEER; parity writes its
-#      renders to qa03_android there, pulled to example/build/danaview_emulator_suites/. A failed
+#      renders to qa03_android there, pulled to example/build/dovo_emulator_suites/. A failed
 #      file does not stop the others; a per-file summary is printed, each log is kept in
-#      example/build/danaview_emulator_suites/<suite>.log, and the script exits non-zero if any
+#      example/build/dovo_emulator_suites/<suite>.log, and the script exits non-zero if any
 #      failed;
-#   3. optional (DANAVIEW_E2E=1): QA-00's app-level E2E suite (integration_test/editor) through
+#   3. optional (DOVO_E2E=1): QA-00's app-level E2E suite (integration_test/editor) through
 #      integration_test/editor/tool/e2e_host.sh (stage, stage-models, run) on the same device.
 #      Off by default: QA-02 certifies it by hand (scripts/ci/editor/README.md).
 #
@@ -36,30 +36,30 @@
 #
 # Environment:
 #   ANDROID_SERIAL     the device to use (default: the only/first device `adb devices` lists)
-#   DANAVIEW_GRADLE_ARGS  extra Gradle arguments (CI adds --no-daemon)
+#   DOVO_GRADLE_ARGS  extra Gradle arguments (CI adds --no-daemon)
 #   DV_PERF_STRICT=1   absolute performance limits: the instrumented tests' timing, frame-count and
 #                      throughput limits (harness/PerfGate.kt) and, through --dart-define, the
 #                      integration_test suites' (conformance/preset_matrix ±25 % bitrate). For a real
 #                      device with a hardware encoder; CI's emulator runs without it
-#   DANAVIEW_EMULATOR_BATCHES  space-separated batches to run instead of every package, e.g.
+#   DOVO_EMULATOR_BATCHES  space-separated batches to run instead of every package, e.g.
 #                      "effects proxy"; join packages with a comma to run them as one batch
 #                      ("drop,harness")
-#   DANAVIEW_SKIP_SMOKE=1  skip step 2 (every integration_test suite, not only the smoke test)
-#   DANAVIEW_EMULATOR_SUITES  space-separated subset of step 2 (smoke android_preview accuracy
+#   DOVO_SKIP_SMOKE=1  skip step 2 (every integration_test suite, not only the smoke test)
+#   DOVO_EMULATOR_SUITES  space-separated subset of step 2 (smoke android_preview accuracy
 #                      av_sync parity conformance preset_matrix audio_mix)
-#   DANAVIEW_E2E=1     run step 3; DANAVIEW_E2E_MODELS_DIR (or DV_E2E_MODELS_DIR) names the folder
-#                      with the tiny speech models, DANAVIEW_E2E_TARGET the e2e_host.sh run target
+#   DOVO_E2E=1     run step 3; DOVO_E2E_MODELS_DIR (or DV_E2E_MODELS_DIR) names the folder
+#                      with the tiny speech models, DOVO_E2E_TARGET the e2e_host.sh run target
 #                      (default all)
-#   DANAVIEW_EMULATOR_DRY_RUN=1  print the batches and commands without a device or a build
+#   DOVO_EMULATOR_DRY_RUN=1  print the batches and commands without a device or a build
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-EXAMPLE="$ROOT/packages/danaview_editor_engine/example"
-TEST_PKG="com.vecvel.danaview.editor.engine"
-TEST_SRC="$ROOT/packages/danaview_editor_engine/android/src/androidTest/kotlin/com/vecvel/danaview/editor/engine"
-RESULTS_SRC="$EXAMPLE/build/danaview_editor_engine/outputs/androidTest-results/connected"
-RESULTS_DST="$EXAMPLE/build/danaview_emulator_batches"
-DRY_RUN="${DANAVIEW_EMULATOR_DRY_RUN:-}"
+EXAMPLE="$ROOT/packages/dovo_editor_engine/example"
+TEST_PKG="com.vecvel.dovo.editor.engine"
+TEST_SRC="$ROOT/packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine"
+RESULTS_SRC="$EXAMPLE/build/dovo_editor_engine/outputs/androidTest-results/connected"
+RESULTS_DST="$EXAMPLE/build/dovo_emulator_batches"
+DRY_RUN="${DOVO_EMULATOR_DRY_RUN:-}"
 
 GHA="${GITHUB_ACTIONS:-}"
 group() { if [ "$GHA" = true ]; then echo "::group::$1"; else echo "==> $1"; fi; }
@@ -75,13 +75,13 @@ case "${1:-}" in
 esac
 
 # Batches: every direct subdirectory of the androidTest tree that contains an @Test, or the
-# DANAVIEW_EMULATOR_BATCHES override (each entry one batch; commas join packages).
+# DOVO_EMULATOR_BATCHES override (each entry one batch; commas join packages).
 [ -d "$TEST_SRC" ] || die "instrumented test sources not found at ${TEST_SRC#"$ROOT"/}"
 declare -a BATCHES=()
-if [ -n "${DANAVIEW_EMULATOR_BATCHES:-}" ]; then
-  for b in $DANAVIEW_EMULATOR_BATCHES; do
+if [ -n "${DOVO_EMULATOR_BATCHES:-}" ]; then
+  for b in $DOVO_EMULATOR_BATCHES; do
     for p in $(echo "$b" | tr ',' ' '); do
-      [ -d "$TEST_SRC/$p" ] || die "DANAVIEW_EMULATOR_BATCHES: no test package $p under ${TEST_SRC#"$ROOT"/}"
+      [ -d "$TEST_SRC/$p" ] || die "DOVO_EMULATOR_BATCHES: no test package $p under ${TEST_SRC#"$ROOT"/}"
     done
     BATCHES+=("$b")
   done
@@ -94,20 +94,20 @@ fi
 [ "${#BATCHES[@]}" -gt 0 ] || die "no instrumented test packages found under ${TEST_SRC#"$ROOT"/}"
 
 # Step 2 suites: validated up front so a bad selection or missing media fails before the batches.
-APP_ID="com.vecvel.danaview.editor.engine.example"
+APP_ID="com.vecvel.dovo.editor.engine.example"
 DEVICE_FILES="/sdcard/Android/data/$APP_ID/files"
-MEDIA="$ROOT/packages/danaview_editor_engine/test_fixtures/media"
-GOLDENS="$ROOT/packages/danaview_editor_engine_api/test_fixtures/images"
+MEDIA="$ROOT/packages/dovo_editor_engine/test_fixtures/media"
+GOLDENS="$ROOT/packages/dovo_editor_engine_api/test_fixtures/images"
 PEER_IOS="$ROOT/docs/v1.1/editor/qa/QA-03-parity/ios"
-SUITE_OUT="$EXAMPLE/build/danaview_emulator_suites"
+SUITE_OUT="$EXAMPLE/build/dovo_emulator_suites"
 E2E_HOST="$ROOT/integration_test/editor/tool/e2e_host.sh"
 ALL_SUITES="smoke android_preview accuracy av_sync parity conformance preset_matrix audio_mix"
 suite_file() { if [ "$1" = smoke ]; then echo engine_smoke_test.dart; else echo "$1_test.dart"; fi; }
 needs_media() { case "$1" in accuracy | av_sync | parity) return 0 ;; *) return 1 ;; esac; }
 declare -a SUITES=()
-if [ "${DANAVIEW_SKIP_SMOKE:-}" != 1 ]; then
-  for s in ${DANAVIEW_EMULATOR_SUITES:-$ALL_SUITES}; do
-    case " $ALL_SUITES " in *" $s "*) ;; *) die "DANAVIEW_EMULATOR_SUITES: unknown suite $s (known: $ALL_SUITES)" ;; esac
+if [ "${DOVO_SKIP_SMOKE:-}" != 1 ]; then
+  for s in ${DOVO_EMULATOR_SUITES:-$ALL_SUITES}; do
+    case " $ALL_SUITES " in *" $s "*) ;; *) die "DOVO_EMULATOR_SUITES: unknown suite $s (known: $ALL_SUITES)" ;; esac
     [ -f "$EXAMPLE/integration_test/$(suite_file "$s")" ] || die "example/integration_test/$(suite_file "$s") is missing (suite $s)"
     if needs_media "$s"; then
       [ -f "$MEDIA/manifest.json" ] || die "ENG-05 media not found at ${MEDIA#"$ROOT"/} (QA-03 suites would only skip)"
@@ -118,8 +118,8 @@ if [ "${DANAVIEW_SKIP_SMOKE:-}" != 1 ]; then
     SUITES+=("$s")
   done
 fi
-if [ "${DANAVIEW_E2E:-}" = 1 ] && [ ! -f "$E2E_HOST" ]; then
-  die "DANAVIEW_E2E=1 but ${E2E_HOST#"$ROOT"/} is missing (QA-00)"
+if [ "${DOVO_E2E:-}" = 1 ] && [ ! -f "$E2E_HOST" ]; then
+  die "DOVO_E2E=1 but ${E2E_HOST#"$ROOT"/} is missing (QA-00)"
 fi
 
 if [ "$DRY_RUN" != 1 ]; then
@@ -145,21 +145,21 @@ if [ "$DRY_RUN" != 1 ]; then
   [ "$("$ADB" -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] || die "$SERIAL did not finish booting"
   echo "device $SERIAL, API $("$ADB" -s "$SERIAL" shell getprop ro.build.version.sdk | tr -d '\r'), $("$ADB" -s "$SERIAL" shell getprop ro.product.cpu.abi | tr -d '\r')"
   # Emulator readiness (emulator_ensure / emulator_booted / emulator_relaunch): an emulator that
-  # stops answering during a batch or suite is relaunched (CI sets DANAVIEW_EMULATOR_AVD) and that
+  # stops answering during a batch or suite is relaunched (CI sets DOVO_EMULATOR_AVD) and that
   # batch or suite runs once more; a device that is not an emulator is only waited for.
   # shellcheck source=emulator_ready.sh
   source "$ROOT/scripts/ci/editor/emulator_ready.sh"
   endgroup
 else
   SERIAL="${ANDROID_SERIAL:-<serial>}"
-  echo "dry run (DANAVIEW_EMULATOR_DRY_RUN=1): no device, no build"
+  echo "dry run (DOVO_EMULATOR_DRY_RUN=1): no device, no build"
 fi
 
 declare -a GRADLE_ARGS=()
 if [ "$GHA" = true ]; then GRADLE_ARGS+=(--no-daemon); fi
 # Absolute performance limits of the instrumented tests only with DV_PERF_STRICT=1 (PerfGate.kt).
 if [ "${DV_PERF_STRICT:-}" = 1 ]; then GRADLE_ARGS+=("-Pandroid.testInstrumentationRunnerArguments.DV_PERF_STRICT=1"); fi
-for a in ${DANAVIEW_GRADLE_ARGS:-}; do GRADLE_ARGS+=("$a"); done
+for a in ${DOVO_GRADLE_ARGS:-}; do GRADLE_ARGS+=("$a"); done
 
 group "flutter pub get + Gradle config (example)"
 run "$EXAMPLE" flutter pub get
@@ -216,11 +216,11 @@ for b in "${BATCHES[@]}"; do
   label="$(echo "$b" | tr ',' '+')"
   pkgs=""
   for p in $(echo "$b" | tr ',' ' '); do pkgs="${pkgs:+$pkgs,}$TEST_PKG.$p"; done
-  group "instrumented tests: $label (:danaview_editor_engine:connectedDebugAndroidTest)"
+  group "instrumented tests: $label (:dovo_editor_engine:connectedDebugAndroidTest)"
   started=$SECONDS
   status=PASS
   if [ "$DRY_RUN" = 1 ]; then
-    run "$EXAMPLE/android" ./gradlew "${GRADLE_ARGS[@]+"${GRADLE_ARGS[@]}"}" :danaview_editor_engine:connectedDebugAndroidTest \
+    run "$EXAMPLE/android" ./gradlew "${GRADLE_ARGS[@]+"${GRADLE_ARGS[@]}"}" :dovo_editor_engine:connectedDebugAndroidTest \
       "-Pandroid.testInstrumentationRunnerArguments.package=$pkgs"
     tests="-" failures="-" status=DRY
   else
@@ -228,7 +228,7 @@ for b in "${BATCHES[@]}"; do
       status=PASS
       emulator_ensure || true
       rm -rf "$RESULTS_SRC"
-      if ! run "$EXAMPLE/android" ./gradlew "${GRADLE_ARGS[@]+"${GRADLE_ARGS[@]}"}" :danaview_editor_engine:connectedDebugAndroidTest \
+      if ! run "$EXAMPLE/android" ./gradlew "${GRADLE_ARGS[@]+"${GRADLE_ARGS[@]}"}" :dovo_editor_engine:connectedDebugAndroidTest \
         "-Pandroid.testInstrumentationRunnerArguments.package=$pkgs"; then
         status=FAIL
       fi
@@ -325,7 +325,7 @@ suite_defines() {
 declare -a SUITE_SUMMARY=()
 SUITES_FAILED=0
 if [ "${#SUITES[@]}" -eq 0 ]; then
-  echo "integration_test suites skipped (DANAVIEW_SKIP_SMOKE=1)"
+  echo "integration_test suites skipped (DOVO_SKIP_SMOKE=1)"
 else
   if [ "$DRY_RUN" != 1 ]; then rm -rf "$SUITE_OUT"; mkdir -p "$SUITE_OUT"; fi
   for s in "${SUITES[@]}"; do
@@ -378,18 +378,18 @@ else
 fi
 
 # --- 3. QA-00 E2E suite (opt-in) ------------------------------------------------------------------
-if [ "${DANAVIEW_E2E:-}" = 1 ]; then
+if [ "${DOVO_E2E:-}" = 1 ]; then
   group "QA-00 E2E suite (integration_test/editor via e2e_host.sh)"
   started=$SECONDS
   status=PASS
-  models="${DANAVIEW_E2E_MODELS_DIR:-${DV_E2E_MODELS_DIR:-}}"
+  models="${DOVO_E2E_MODELS_DIR:-${DV_E2E_MODELS_DIR:-}}"
   e2e_ok=true
   run "$ROOT" bash "$E2E_HOST" -p android -d "$SERIAL" stage || e2e_ok=false
   if [ "$e2e_ok" = true ] && [ -n "$models" ]; then
     run "$ROOT" bash "$E2E_HOST" -p android -d "$SERIAL" stage-models "$models" || e2e_ok=false
   fi
   if [ "$e2e_ok" = true ]; then
-    run "$ROOT" bash "$E2E_HOST" -p android -d "$SERIAL" run "${DANAVIEW_E2E_TARGET:-all}" || e2e_ok=false
+    run "$ROOT" bash "$E2E_HOST" -p android -d "$SERIAL" run "${DOVO_E2E_TARGET:-all}" || e2e_ok=false
   fi
   if [ "$DRY_RUN" = 1 ]; then status=DRY
   elif [ "$e2e_ok" != true ]; then
@@ -400,7 +400,7 @@ if [ "${DANAVIEW_E2E:-}" = 1 ]; then
   SUITE_SUMMARY+=("$(printf '%-16s %-5s %6s %6s %7s %7ss' e2e "$status" - - - "$((SECONDS - started))")")
   endgroup
 else
-  echo "QA-00 E2E suite (integration_test/editor) not run: set DANAVIEW_E2E=1 (QA-02 certifies it by hand)"
+  echo "QA-00 E2E suite (integration_test/editor) not run: set DOVO_E2E=1 (QA-02 certifies it by hand)"
 fi
 
 if [ "${#SUITE_SUMMARY[@]}" -gt 0 ]; then

@@ -2,7 +2,7 @@
 //
 // BUILD_PLAN HOM-06 acceptance: the hub sections (P-1 Now Playing card, P-2 Continue watching
 // header, cards collapsed and expanded, Show all / Show less, and P-3 the quick actions of the
-// empty Home's empty state) are pixel-equal between DANAVIEW_FILES_HOME off and the `Home` tab
+// empty Home's empty state) are pixel-equal between DOVO_FILES_HOME off and the `Home` tab
 // with it on, at three widths.
 //
 // The flag-off run matches the golden file per section and width (each golden is the section's
@@ -26,7 +26,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:danaview_features/danaview_features.dart' show HomeTabSlots;
+import 'package:dovo_features/dovo_features.dart' show HomeTabSlots;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 

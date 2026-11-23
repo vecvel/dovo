@@ -1,7 +1,7 @@
-# Danaview 1.2.0: Speed test provider fallback
+# Dovo 1.2.0: Speed test provider fallback
 
-> **Release:** Danaview 1.2.0. **Date:** 2026-10-16. **Status:** plan (owner decision 2026-10-16).
-> **Today:** `packages/danaview_data/lib/src/network/speed_test.dart` measures latency, jitter, download and upload against Cloudflare's public speed-test endpoints (`https://speed.cloudflare.com/__down?bytes=N`, `/__up`) using only `dart:io`. `packages/danaview_features/lib/src/more/legal_texts.dart` discloses this.
+> **Release:** Dovo 1.2.0. **Date:** 2026-10-16. **Status:** plan (owner decision 2026-10-16).
+> **Today:** `packages/dovo_data/lib/src/network/speed_test.dart` measures latency, jitter, download and upload against Cloudflare's public speed-test endpoints (`https://speed.cloudflare.com/__down?bytes=N`, `/__up`) using only `dart:io`. `packages/dovo_features/lib/src/more/legal_texts.dart` discloses this.
 > **Decision:** no paid infrastructure. Keep Cloudflare's public endpoint as the default, add Measurement Lab (M-Lab, NDT7) as a fallback **only with the user's consent**, and show no provider names in the speed-test UI.
 
 ---

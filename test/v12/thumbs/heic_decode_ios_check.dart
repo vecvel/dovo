@@ -20,9 +20,9 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:danaview_features/src/library/thumbs/thumb_key.dart';
-import 'package:danaview_features/src/library/thumbs/thumbnail_service.dart';
-import 'package:danaview_library_native/danaview_library_native.dart';
+import 'package:dovo_features/src/library/thumbs/thumb_key.dart';
+import 'package:dovo_features/src/library/thumbs/thumbnail_service.dart';
+import 'package:dovo_library_native/dovo_library_native.dart';
 import 'package:flutter/widgets.dart';
 
 Future<String> _writeSource(Directory dir) async {

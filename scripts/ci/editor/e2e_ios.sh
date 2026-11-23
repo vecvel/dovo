@@ -7,13 +7,13 @@
 #
 #   1. checks the toolchain (Xcode, Flutter, xcrun simctl);
 #   2. builds WhisperCore.xcframework when missing or stale
-#      (packages/danaview_whisper/tool/build_ios_xcframework.sh --if-missing; scenario 8 needs it);
+#      (packages/dovo_whisper/tool/build_ios_xcframework.sh --if-missing; scenario 8 needs it);
 #   3. per lane: finds the simulator by name and runtime, boots it when it is shut down, and waits
 #      for the boot to finish;
 #   4. stages the fixtures and the speech models (integration_test/editor/tool/e2e_host.sh stage /
 #      stage-models; on the simulator both are read in place, never copied into the repo);
-#   5. runs the lane's files through e2e_host.sh, which passes --dart-define=DANAVIEW_EDITOR=true
-#      --dart-define=DANAVIEW_AUTO_CAPTIONS=true, serves the handshake and collects logs,
+#   5. runs the lane's files through e2e_host.sh, which passes --dart-define=DOVO_EDITOR=true
+#      --dart-define=DOVO_AUTO_CAPTIONS=true, serves the handshake and collects logs,
 #      screenshots and exported files into build/e2e/ios/<udid>/;
 #   6. writes a per-file summary (build/e2e/ios/<udid>/summary.txt) and shuts down every simulator
 #      it booted (8 GB machines: one simulator at a time).
@@ -42,7 +42,7 @@
 #   DV_E2E_LEGACY_RUNTIME    legacy runtime                     (default "iOS 18.2")
 #   DV_E2E_MODELS / DV_E2E_MODELS_DIR
 #                            folder with ggml-tiny-q5_1.bin and ggml-silero-v6.2.0.bin
-#                            (default ~/danaview-models). Missing: scenario 8 fails, nothing is
+#                            (default ~/dovo-models). Missing: scenario 8 fails, nothing is
 #                            downloaded.
 #   DV_E2E_LAB_UDIDS         space-separated UDIDs of connected iPhone 7 / iPhone 8 devices
 #   DV_E2E_KEEP_BOOTED=1     leave the simulators this script booted running
@@ -59,7 +59,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 HOST="$ROOT/integration_test/editor/tool/e2e_host.sh"
-WHISPER="$ROOT/packages/danaview_whisper/tool/build_ios_xcframework.sh"
+WHISPER="$ROOT/packages/dovo_whisper/tool/build_ios_xcframework.sh"
 export LANG="${LANG:-en_US.UTF-8}"
 export LC_ALL="${LC_ALL:-en_US.UTF-8}"
 
@@ -68,7 +68,7 @@ IPHONE_RUNTIME="${DV_E2E_IPHONE_RUNTIME:-}"
 IPAD="${DV_E2E_IPAD:-}"
 LEGACY="${DV_E2E_LEGACY:-}"
 LEGACY_RUNTIME="${DV_E2E_LEGACY_RUNTIME:-iOS 18.2}"
-MODELS="${DV_E2E_MODELS:-${DV_E2E_MODELS_DIR:-$HOME/danaview-models}}"
+MODELS="${DV_E2E_MODELS:-${DV_E2E_MODELS_DIR:-$HOME/dovo-models}}"
 TARGET=""
 DRY=0
 LANES=()
@@ -275,10 +275,10 @@ for lane in "${LANES[@]}"; do
         # Documents/e2e_fixtures (copy them with Xcode > Devices > the app's container first).
         for t in s01 s02 s03 s04; do
           f="$(ls "$ROOT/integration_test/editor/${t}"_*_test.dart)"
-          if [ "$DRY" = 1 ]; then echo "flutter test $f -d $u --dart-define=DANAVIEW_EDITOR=true --dart-define=DANAVIEW_AUTO_CAPTIONS=true"; continue; fi
+          if [ "$DRY" = 1 ]; then echo "flutter test $f -d $u --dart-define=DOVO_EDITOR=true --dart-define=DOVO_AUTO_CAPTIONS=true"; continue; fi
           mkdir -p "$ROOT/build/e2e/ios/$u/logs"
-          (cd "$ROOT" && flutter test "$f" -d "$u" --dart-define=DANAVIEW_EDITOR=true \
-              --dart-define=DANAVIEW_AUTO_CAPTIONS=true) > "$ROOT/build/e2e/ios/$u/logs/$t.log" 2>&1 \
+          (cd "$ROOT" && flutter test "$f" -d "$u" --dart-define=DOVO_EDITOR=true \
+              --dart-define=DOVO_AUTO_CAPTIONS=true) > "$ROOT/build/e2e/ios/$u/logs/$t.log" 2>&1 \
             && say "lab $u PASS $t" || { say "lab $u FAIL $t"; failed=1; }
         done
       done ;;

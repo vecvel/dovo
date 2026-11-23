@@ -1,0 +1,3 @@
+import 'package:dovo_transcription/dovo_transcription.dart';
+
+final make = UserConsent . accepted;

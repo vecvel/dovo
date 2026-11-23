@@ -11,7 +11,7 @@ SERIAL="$1"; LABEL="$2"; shift 2
 MODELS="${VED33A_MODELS:-/c/dev/models/face_runtime}/pack"
 FACES="${VED33A_FACES:-/c/dev/models/faces}"
 APK="$(cygpath -m "${VED33A_APK:-$HERE/app/build/outputs/apk/all/release/app-all-release.apk}")"
-PKG=com.vecvel.danaview.spike.face
+PKG=com.vecvel.dovo.spike.face
 EXT=/sdcard/Android/data/$PKG/files
 ADB=(adb -s "$SERIAL")
 RES="$HERE/build/results"

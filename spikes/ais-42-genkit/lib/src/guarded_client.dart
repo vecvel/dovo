@@ -64,7 +64,7 @@ final class GuardedClient extends http.BaseClient {
   final AiSendTicket? ticket;
 
   /// Debug/test only: reroute every allowed request to this loopback origin
-  /// (D-66 `DANAVIEW_AI_FAKE_HOST`). The URL the SDK built is still checked
+  /// (D-66 `DOVO_AI_FAKE_HOST`). The URL the SDK built is still checked
   /// against the real provider host first.
   final Uri? loopback;
   final int maxAttemptsPerHash;
@@ -136,7 +136,7 @@ final class GuardedClient extends http.BaseClient {
     request.headers.forEach((k, v) {
       if (kForwardedHeaders.contains(k.toLowerCase())) out.headers[k] = v;
     });
-    out.headers['user-agent'] = 'Danaview/1.2.0-spike';
+    out.headers['user-agent'] = 'Dovo/1.2.0-spike';
     out.headers.addAll(_keyHeader(provider, key!));
     sent.add(SeenRequest(out.method, target, Map.of(out.headers), bytes));
 

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:danaview_domain/danaview_domain.dart';
+import 'package:dovo_domain/dovo_domain.dart';
 
 void main() {
   group('op_domain Model Tests', () {

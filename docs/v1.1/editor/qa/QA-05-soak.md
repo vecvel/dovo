@@ -17,11 +17,11 @@ chain both pass on the FIX-IOS-D7 code (§2). D1–D7 are all fixed. **Android s
 with the 1 h runs and the device-only steps deferred, as on iOS** (§A0000). The selftest passes,
 the process-death chain passes 7/7, and both seeded runs (seed 5150, 15 min) pass with 0 failures,
 0 framework errors, every reopen valid, one app pid, no ANR, fatal signal or OOM, and memory −3.0 %
-(run a) and +1.1 % (run b). D11 and D12 are closed: D12 (the `danaview-pcm` SIGSEGV) is fixed in
+(run a) and +1.1 % (run b). D11 and D12 are closed: D12 (the `dovo-pcm` SIGSEGV) is fixed in
 0fa78966 and did not recur. **Previous Android status (D11 re-run, 2026-10-22, code d2600495):
 not certified** (§A000). D11 is fixed: the selftest passes, the death chain passes 7/7, and seeded
 run a passes with 0 failures (441 ops, +0.8 % memory, every offline and call op green, #26 and
-#271 included). But seeded run b crashed the app at 17:59:35 with a SIGSEGV on the `danaview-pcm`
+#271 included). But seeded run b crashed the app at 17:59:35 with a SIGSEGV on the `dovo-pcm`
 thread while the reverse job closed its `PcmStream` (**D12**, Android lane, native crash, §A000.4).
 D12 was then fixed in 0fa78966 (§A0000). A
 re-run of b was voided because the laptop left mains power and went into standby mid-run.
@@ -50,12 +50,12 @@ steps (§6).
 
 ```sh
 # iOS Simulator (this Mac). Fixtures and models are read in place.
-python3 -I integration_test/editor_soak/tool/soak_host.py -p ios -d <udid> -m ~/danaview-models death
-python3 -I integration_test/editor_soak/tool/soak_host.py -p ios -d <udid> -m ~/danaview-models soak --minutes 60 [--seed N]
+python3 -I integration_test/editor_soak/tool/soak_host.py -p ios -d <udid> -m ~/dovo-models death
+python3 -I integration_test/editor_soak/tool/soak_host.py -p ios -d <udid> -m ~/dovo-models soak --minutes 60 [--seed N]
 
 # Android emulator or device (Windows lane). Stage the fixtures and models first with QA-00's e2e_host.sh.
 integration_test/editor/tool/e2e_host.sh -p android -d emulator-5554 stage
-integration_test/editor/tool/e2e_host.sh -p android -d emulator-5554 stage-models ~/danaview-models
+integration_test/editor/tool/e2e_host.sh -p android -d emulator-5554 stage-models ~/dovo-models
 python3 -I integration_test/editor_soak/tool/soak_host.py -p android -d emulator-5554 all --minutes 60
 ```
 
@@ -164,7 +164,7 @@ Both runs from a fresh install on the same cold boot. Evidence: `soak_run_a/` an
 | Interrupted jobs recover or report once | **pass**: exports 3 completed (#49, #166, #259 after background), 5 cancelled (#22, #95, #153, #237, #331); low storage #29 and #306 cancelled, #75 completed after background, #274 a clean "storage failure after background (low storage)"; the save saved every time | **pass**: exports 3 completed (#49, #166, #259 after background), 4 cancelled (#22, #95, #153, #237); low storage #29 cancelled, #75 a clean storage failure after background; the save saved every time |
 | Project always reopens valid | **pass**: 14 of 14, 0 reopen problems | **pass**: 11 of 11, 0 reopen problems |
 
-**D12 is fixed.** No `danaview-pcm` crash anywhere in this round (death chain and both soaks), and
+**D12 is fixed.** No `dovo-pcm` crash anywhere in this round (death chain and both soaks), and
 `/data/tombstones` has no new tombstone after the D12 crash of 17:59 (`tombstone_08`;
 `tombstones_listing_after_soaks.txt`). Run b passed op #261, the reverse right after #260 where the
 app died on d2600495 (40.9 s, completed; run a 25.7 s), and every reverse and captions op
@@ -191,7 +191,7 @@ recur in this round.
 - **D11** (preview left at quarter quality while paused): closed. Fixed on both engines (iOS/Dart
   5ac2cf8, Android d2600495, session tests c5a458d7); green in d2600495 run a and in both seeded runs
   on 0fa78966.
-- **D12** (native SIGSEGV on `danaview-pcm`, `PcmStream.close()` stopping the codec under the input
+- **D12** (native SIGSEGV on `dovo-pcm`, `PcmStream.close()` stopping the codec under the input
   callback): closed. Fixed in 0fa78966 (the whole teardown runs on the callback thread; new
   `PcmTeardownStressTest` crashes the old code and passes on the new); no recurrence in the death
   chain or either seeded soak.
@@ -244,7 +244,7 @@ Evidence: `soak_run_a/`, `soak_run_b/` (`soak_runner.log`, `logs/soak_test-soak.
 
 | Criterion | Run a | Run b |
 |---|---|---|
-| No crash | **pass**. One app pid (3915) in 30 host samples (PSS 437–593 MB). No ANR, fatal signal or OOM. | **FAIL**: SIGSEGV on `danaview-pcm` at 17:59:35.718 (D12). |
+| No crash | **pass**. One app pid (3915) in 30 host samples (PSS 437–593 MB). No ANR, fatal signal or OOM. | **FAIL**: SIGSEGV on `dovo-pcm` at 17:59:35.718 (D12). |
 | No unhandled exception | **pass**: 0 framework errors | n/a (crash) |
 | Nothing hangs, every op works | **pass**: 0 failed ops | ops #1–#260 all passed |
 | Memory ≤ +10 % | **pass**: +0.8 % | n/a |
@@ -273,7 +273,7 @@ was still on battery at 18:33, so no further run was started. Evidence:
 ```
 17:59:35.717 CCodecBufferChannel: [c2.android.aac.decoder#791] MediaCodec discarded an unknown buffer   (x7)
 17:59:35.718 F libc: Fatal signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr 0x754a66581000
-             in tid 23747 (danaview-pcm), pid 2729 (vecvel.danaview)
+             in tid 23747 (dovo-pcm), pid 2729 (vecvel.dovo)
 backtrace:
   #00 libc.so (memcpy+827)
   #02 libart.so (art::JNI<true>::GetByteArrayRegion(...)+821)
@@ -281,13 +281,13 @@ backtrace:
 ```
 
 The faulting address is the destination of the copy (`rdi` = `rax` = fault address).
-`tombstone_08` shows the other side: thread `danaview-job-5` (the reverse job, the same tid that
+`tombstone_08` shows the other side: thread `dovo-job-5` (the reverse job, the same tid that
 logged "reverse intermediate"/"reverse: frames of a chunk were not decoded" from 17:59:22) is in
-`com.vecvel.danaview.editor.engine.media.PcmStream.close` → `Thread.join`, so `codec.stop()` and
+`com.vecvel.dovo.editor.engine.media.PcmStream.close` → `Thread.join`, so `codec.stop()` and
 `codec.release()` have already returned.
 
 **Cause (hypothesis, strongly supported).** `PcmDecoder` (AND-04) runs MediaCodec in async mode
-with its callbacks on the `danaview-pcm` HandlerThread. `onInputBufferAvailable` calls
+with its callbacks on the `dovo-pcm` HandlerThread. `onInputBufferAvailable` calls
 `extractor.readSampleData(buffer, 0)`, which copies a Java `byte[]` into the codec's direct input
 buffer (`GetByteArrayRegion` into native memory). The consumer thread's `PcmStream.close()` calls
 `codec.stop()` and `codec.release()` **first** and only then quits and joins the callback thread.
@@ -298,8 +298,8 @@ and the copy faults. Reverse, `SpeechAudioExtractor` (captions) and `WaveformSer
 `PcmDecoder`, so any of them can hit it.
 
 **It recurs.** The same emulator's `/data/tombstones` also has `tombstone_01` (2026-10-14 19:40)
-and `tombstone_03` (2026-10-15 15:16): the same `danaview-pcm` thread crashing in
-`com.vecvel.danaview.editor.engine.test` (the engine instrumentation tests). The a1 crash of the
+and `tombstone_03` (2026-10-15 15:16): the same `dovo-pcm` thread crashing in
+`com.vecvel.dovo.editor.engine.test` (the engine instrumentation tests). The a1 crash of the
 034a0d3 round (§A0.3, `tombstone_05`) has the same native signature (`memcpy` ←
 `GetByteArrayRegion` writing into a codec buffer) on an `ExoPlayer:Playback` thread during an export
 cancel, so it is probably the same class of race (a writer into a codec buffer after the codec is
@@ -343,7 +343,7 @@ python -I -B integration_test/editor_soak/tool/soak_host.py -p android -d emulat
 python -I -B integration_test/editor_soak/tool/soak_host.py -p android -d emulator-5554 -m C:/dev/models soak --minutes 15 --seed 5150
 ```
 
-Before each soak: `adb -s emulator-5554 uninstall com.vecvel.danaview`, then `e2e_host.sh -p android
+Before each soak: `adb -s emulator-5554 uninstall com.vecvel.dovo`, then `e2e_host.sh -p android
 -d emulator-5554 stage` and `stage-models C:/dev/models` (in Git Bash this needs
 `MSYS2_ARG_CONV_EXCL=/sdcard`). No `__pycache__` was written and git status stayed clean. The
 evidence of earlier rounds was moved to `build/soak/android/_before_8725e25c/emulator-5554/`.
@@ -491,7 +491,7 @@ W1–W7 work as intended:
 - No `__pycache__` was written, and git status stayed clean.
 
 **W4b (Mac FIX request): unmodified `death` fails on Android.** `death()` uninstalls the app, and
-then `adb` recreates the shared folders under `Android/data/com.vecvel.danaview/` as the shell user.
+then `adb` recreates the shared folders under `Android/data/com.vecvel.dovo/` as the shell user.
 On API 30 and later the app cannot read them. Both unmodified attempts failed `die-autosave`
 (`unmodified_death_attempt1/`, `unmodified_death_attempt2/`). The host recorded "the app was not
 killed", and the kept phase log is empty. The run agent saw "Fixture frame_counter_1080p30.mp4 is
@@ -575,7 +575,7 @@ did not recur: op #153 passed in runs a and b. Evidence: `soak_run_a1_crash/` (w
 
 | Defect | Status | Evidence |
 |---|---|---|
-| D8, low-storage cache purge breaks the export | **fixed** (the failure is now a clean storage failure) | `installd` still purges `cache/danaview/editor/` at 199 MB free: 41 purge lines in run a's logcat, 16 in run b's, including `export-jobs.json` and `engine/dv_opaque_*.png`. The export now ends `FAILED (diskFull)`, and the soak accepts it as "storage failure after background (low storage)". This happened for #75 in both runs and for #274 in run a. The save still saves. Whether the job records and work files should move out of `cache/` is still the lead's decision (D8 store roots, §A). |
+| D8, low-storage cache purge breaks the export | **fixed** (the failure is now a clean storage failure) | `installd` still purges `cache/dovo/editor/` at 199 MB free: 41 purge lines in run a's logcat, 16 in run b's, including `export-jobs.json` and `engine/dv_opaque_*.png`. The export now ends `FAILED (diskFull)`, and the soak accepts it as "storage failure after background (low storage)". This happened for #75 in both runs and for #274 in run a. The save still saves. Whether the job records and work files should move out of `cache/` is still the lead's decision (D8 store roots, §A). |
 | D9, export deadlock in the codec reclaim | **fixed on this evidence** | No stall in run a or run b. Op #166's export completed (96 s in run a, 120 s in run b). No "codec handover timed out" in either logcat. "Handler on a dead thread" warnings are scattered (96 in run a, 66 in run b), with no burst. |
 | D10, stale frame after a seek | **not fully fixed (residual)** | Run b had none. Run a had one: #262, right after #261 reverse completed (30.5 s): the soak reported "seek to 13066667: the engine showed frame 0, not 392". Hypothesis, not observed in the kept evidence: the preview reloaded with the reverse rendition, the exact seek timed out after 8 s with nothing displayed (-1), and the timeout ack turned that into frame 0 (`SeekController.kt:156`: a timeout with displayed == -1 should fail the ack or ack after the deferred render, not report frame 0). Intermittent: run b passed the same op. Android lane; being fixed on 2026-10-22 (seek during a session reload after a rendition becomes ready), with a regression test. |
 
@@ -641,7 +641,7 @@ Android. Each patch is a FIX request for the Mac (`soak_host.py` is Mac-owned):
 | W6 | the soak's own export op does not ask for the grant, so the first export on a fresh install waits behind the POST_NOTIFICATIONS system dialog | grants POST_NOTIFICATIONS from the host once the app is installed |
 | W7 | no 60 s speech source on Android: `speech_60s()` uses macOS `afconvert`, and `defines()` passes `DV_SOAK_SPEECH60` on iOS only | builds the 60 s WAV with ffmpeg, pushes it to `e2e_fixtures/` on the device and passes `DV_SOAK_SPEECH60` with the device path |
 
-Commands, from Git Bash after `source ~/danaview_env.sh` at the repo root:
+Commands, from Git Bash after `source ~/dovo_env.sh` at the repo root:
 
 ```sh
 integration_test/editor/tool/e2e_host.sh -p android -d emulator-5554 stage
@@ -717,7 +717,7 @@ Ops in run a (ran/skipped/failed):
 `unknown` (Mac FIX request; the soak's own check also has a gap).** Op #75 asks the host to fill the
 emulator to 199 MB free, then edits, saves and exports. At 02:15:10, `installd` was asked for
 1,048,576,000 bytes (the requester is not in the log) and purged app caches to make room. That
-included the whole of `/data/data/com.vecvel.danaview/cache/danaview/editor/`:
+included the whole of `/data/data/com.vecvel.dovo/cache/dovo/editor/`:
 `work/export-*.mp4` (the running export's output), `export-jobs.json`, `engine/dv_opaque_*.png` and
 `dv_transparent_*.png` (the generated images the composition references), `proxies/`, `renders/`,
 `sprites/` and `thumbs/`. Five seconds later the engine logged
@@ -765,7 +765,7 @@ not checked op by op. Taken together, this points to codecs left without
 a proper release when an engine job is cancelled, so a later encoder creation tries to reclaim a
 codec whose looper is gone. That is a hypothesis, not proven. In run a, the same op #166 export did
 complete, but took 191 s. The owner is the Android engine's export and job code
-(`packages/danaview_editor_engine/android/`). It was not fixed in this round: it is not a small,
+(`packages/dovo_editor_engine/android/`). It was not fixed in this round: it is not a small,
 safe change, and the 20-minute budget per root cause ran out. Next step for the Android lane:
 replay seed 5150 to op #166, check that every cancelled reverse, export and proxy job stops and
 releases its `Transformer` and codecs on the thread that owns them, and keep a thread dump at the
@@ -809,7 +809,7 @@ FIX-IOS-D7 is under test: every reader is created, read, cancelled and released 
 its own, its closures hold the reader, the output and the composition, the audio watchdog only signals
 instead of cancelling mid-call, and a hung read resumes on a fresh composition from the frame after the
 last delivered buffer. The same fix covers QA-01's FIX-IOS-12-1 (back-to-back exports share nothing).
-The unit-level evidence is `packages/danaview_editor_engine/example/ios/RunnerTests/Export/ExportD7Tests.swift`:
+The unit-level evidence is `packages/dovo_editor_engine/example/ios/RunnerTests/Export/ExportD7Tests.swift`:
 all 6 tests pass, and its probe still measures the AVFoundation hang (1 of 8 fresh reads of the soak
 composition stopped for good on this run, after 26 buffers at 4.12 s) while every export completes.
 
@@ -823,7 +823,7 @@ What stays deferred is unchanged (§6): the 1 h runs, the Android side and the d
 
 ### 2.1 Random soak, 15 min, seed 5150
 
-`python3 -I integration_test/editor_soak/tool/soak_host.py -p ios -d 6663101E-6BE7-47D4-B3B8-055700BF2E02 -m ~/danaview-models soak --minutes 15 --seed 5150`
+`python3 -I integration_test/editor_soak/tool/soak_host.py -p ios -d 6663101E-6BE7-47D4-B3B8-055700BF2E02 -m ~/dovo-models soak --minutes 15 --seed 5150`
 
 Evidence: `build/soak/ios/6663101E-…/logs/soak_test-soak.log`, `files/soak-summary-log.json`, the host's
 `memory-host.csv` and `summary.txt`.
@@ -852,11 +852,11 @@ Ops in run a (ran/skipped/failed):
 - reopen 39
 
 The suite was not changed for this re-run; the only code under test is FIX-IOS-D7 in
-`packages/danaview_editor_engine/ios/Classes/Export/ReaderWriterPipeline.swift`.
+`packages/dovo_editor_engine/ios/Classes/Export/ReaderWriterPipeline.swift`.
 
 ### 2.2 Process death per job type
 
-`python3 -I integration_test/editor_soak/tool/soak_host.py -p ios -d 6663101E-6BE7-47D4-B3B8-055700BF2E02 -m ~/danaview-models death`
+`python3 -I integration_test/editor_soak/tool/soak_host.py -p ios -d 6663101E-6BE7-47D4-B3B8-055700BF2E02 -m ~/dovo-models death`
 ran the full chain on the D7 code from 10:17 to 10:27. All 7 phases came back `ok`; evidence is in
 `build/soak/ios/6663101E-…/logs/process_death_test-*.log` and `summary.txt`.
 
@@ -884,7 +884,7 @@ The first attempt (22:09, on `6663101E-…`) is **void**. Another builder was ru
 
 The full chain was then re-run on the second iPhone 16 iOS 26.5 simulator (`7DF46AEE-94A0-4105-A226-AAAFB9663838`), which nobody else was using, from 22:27 to 22:37:
 
-`python3 -I integration_test/editor_soak/tool/soak_host.py -p ios -d 7DF46AEE-94A0-4105-A226-AAAFB9663838 -m ~/danaview-models death`
+`python3 -I integration_test/editor_soak/tool/soak_host.py -p ios -d 7DF46AEE-94A0-4105-A226-AAAFB9663838 -m ~/dovo-models death`
 
 All 7 phases came back `ok`. Evidence is in `build/soak/ios/7DF46AEE-…/rerun2-death/`.
 
@@ -901,7 +901,7 @@ Each job's project was then opened straight from the store and passed validation
 
 ### 3.2 Random soak, 15 min, seed 5150
 
-`python3 -I integration_test/editor_soak/tool/soak_host.py -p ios -d 7DF46AEE-94A0-4105-A226-AAAFB9663838 -m ~/danaview-models soak --minutes 15 --seed 5150` ran twice. Evidence is in `build/soak/ios/7DF46AEE-…/rerun2-soak-{a,b}/`: the log, `soak-summary-log.json` (run a), the failing project `soak-failed-800.json` (run a), the host's `memory-host.csv`, and the crash report (run b).
+`python3 -I integration_test/editor_soak/tool/soak_host.py -p ios -d 7DF46AEE-94A0-4105-A226-AAAFB9663838 -m ~/dovo-models soak --minutes 15 --seed 5150` ran twice. Evidence is in `build/soak/ios/7DF46AEE-…/rerun2-soak-{a,b}/`: the log, `soak-summary-log.json` (run a), the failing project `soak-failed-800.json` (run a), the host's `memory-host.csv`, and the crash report (run b).
 
 | Run | Ops | Projects | Reopens | Failures | Memory (baseline → end, peak) | Growth |
 |---|---|---|---|---|---|---|
@@ -937,8 +937,8 @@ Run b went through the same sequence, with ops shifted by one (`duplicate` at #8
 
 **D7 · iOS export: the audio mix read hangs, and the watchdog's cleanup can crash the app (new).** This reproduced at the same op in both seeded runs: the first "complete" export after about 800 ops, on project #4. That project's main lane has 11 clips, 5 of them reversed at 2×. It also has 4 texts and one audio-lane clip (the project is in `rerun2-soak-a/soak-failed-800.json`).
 
-- **Run a.** The simulator log shows three cycles about 30 s apart (22:57:56, 22:58:26, 22:58:57). Each cycle is an AVFoundation `remakerFamily_renderPipelineRanDry … track source id 4`, then a reader invalidate. Then the engine logs `export ex_1f05…: failed decodeFailed: audio read hung`. That is the watchdog in `MixAudioSource.nextAudio()` (`packages/danaview_editor_engine/ios/Classes/Export/ReaderWriterPipeline.swift`, about line 750) firing on each retry. The Dart side shows it as `exportFailed.unknown` ("The export didn't finish").
-- **Run b.** At the same point the app died: `EXC_BAD_ACCESS / SIGSEGV`, `KERN_INVALID_ADDRESS (possible pointer authentication failure)`, on queue `com.vecvel.danaview.editor.export.audioread`. The stack is `pthread_mutex_unlock` ← `FigSemaphoreWaitRelative` ← `assetReader_ExtractAndRetainNextSampleBuffer` ← `-[AVAssetReaderOutput copyNextSampleBuffer]` ← closure in `MixAudioSource.nextAudio()`. The report is in `rerun2-soak-b/Runner-2026-10-16-231837.ips`.
+- **Run a.** The simulator log shows three cycles about 30 s apart (22:57:56, 22:58:26, 22:58:57). Each cycle is an AVFoundation `remakerFamily_renderPipelineRanDry … track source id 4`, then a reader invalidate. Then the engine logs `export ex_1f05…: failed decodeFailed: audio read hung`. That is the watchdog in `MixAudioSource.nextAudio()` (`packages/dovo_editor_engine/ios/Classes/Export/ReaderWriterPipeline.swift`, about line 750) firing on each retry. The Dart side shows it as `exportFailed.unknown` ("The export didn't finish").
+- **Run b.** At the same point the app died: `EXC_BAD_ACCESS / SIGSEGV`, `KERN_INVALID_ADDRESS (possible pointer authentication failure)`, on queue `com.vecvel.dovo.editor.export.audioread`. The stack is `pthread_mutex_unlock` ← `FigSemaphoreWaitRelative` ← `assetReader_ExtractAndRetainNextSampleBuffer` ← `-[AVAssetReaderOutput copyNextSampleBuffer]` ← closure in `MixAudioSource.nextAudio()`. The report is in `rerun2-soak-b/Runner-2026-10-16-231837.ips`.
 
 Reading of the code: after the watchdog times out, `nextAudio()` calls `reader.cancelReading()`, waits at most 5 s for the blocked `copyNextSampleBuffer`, and throws (retryable). The closure on `readQueue` holds only the `output`. An `AVAssetReaderOutput` does not keep its reader alive, so when the retry replaces or releases the reader, the still-blocked copy can wake up inside a freed reader. That is a use-after-free, which matches run b's crash. The underlying stall is the D1 family: an audio mix pipeline that "runs dry" on one track of a reversed and speed-changed composition. FIX-IOS-EXPORT-STALL turned the endless hang into a bounded failure, but not into a success. The owner is IOS-12 (`ReaderWriterPipeline.swift`, which has the `// OWNER: IOS-12` header) and the FIX-IOS-EXPORT-STALL follow-up. Two things are needed:
 
@@ -960,7 +960,7 @@ All runs used the **iPhone 16 simulator on iOS 26.5** (`6663101E-6BE7-47D4-B3B8-
 
 ### 4.1 Random soak, 15 min, seed 5150
 
-`soak_host.py -p ios -d 6663101E-… -m ~/danaview-models soak --minutes 15 --seed 5150` ran three times. Evidence is in `build/soak/ios/<udid>/rerun-soak-{a,b,c}/` (the log, `soak-summary-log.json`, and the host's RSS samples in `memory-host.csv`). The CSV accumulates across runs, and each run has its own app pid.
+`soak_host.py -p ios -d 6663101E-… -m ~/dovo-models soak --minutes 15 --seed 5150` ran three times. Evidence is in `build/soak/ios/<udid>/rerun-soak-{a,b,c}/` (the log, `soak-summary-log.json`, and the host's RSS samples in `memory-host.csv`). The CSV accumulates across runs, and each run has its own app pid.
 
 | Run | Ops | Projects | Reopens | Failures | Memory (baseline → end, peak) | Growth |
 |---|---|---|---|---|---|---|
@@ -1041,7 +1041,7 @@ All runs below used the **iPhone 16 simulator on iOS 26.5** (`6663101E-6BE7-47D4
 
 ### 5.1 Random soak, 15 min, seed 5150
 
-`soak_host.py -p ios -d 6663101E-… -m ~/danaview-models soak --minutes 15 --seed 5150` was run three times while the diagnostics were being tightened. The last run gave:
+`soak_host.py -p ios -d 6663101E-… -m ~/dovo-models soak --minutes 15 --seed 5150` was run three times while the diagnostics were being tightened. The last run gave:
 
 - 937 ops in 903 s across 4 projects (three of them rotated out by the size limit)
 - 38 reopen checks
@@ -1109,7 +1109,7 @@ The fix belongs in the editor's open path. Either the editor screen or session (
 
 | Item | Status | How to run it |
 |---|---|---|
-| 1 h soak on a physical iPhone (plus calls, Siri, a wired or Bluetooth audio route change, and real low storage) | **deferred: no device available** | `flutter test integration_test/editor_soak/soak_test.dart -d <iphone> --dart-define=DANAVIEW_EDITOR=true --dart-define=DANAVIEW_AUTO_CAPTIONS=true --dart-define=DV_SOAK_MINUTES=60 --dart-define=DV_E2E_MODELS=<on-device dir>`. During the hour: place two calls to the phone, invoke Siri twice, plug and unplug headphones (or connect and disconnect a Bluetooth headset) during playback, and fill storage to less than 300 MB free with a large file. Then run the death phases with `soak_host.py` adapted to `xcrun devicectl` (kill: `devicectl device process terminate`). Record the summary JSON and Xcode's memory gauge. |
+| 1 h soak on a physical iPhone (plus calls, Siri, a wired or Bluetooth audio route change, and real low storage) | **deferred: no device available** | `flutter test integration_test/editor_soak/soak_test.dart -d <iphone> --dart-define=DOVO_EDITOR=true --dart-define=DOVO_AUTO_CAPTIONS=true --dart-define=DV_SOAK_MINUTES=60 --dart-define=DV_E2E_MODELS=<on-device dir>`. During the hour: place two calls to the phone, invoke Siri twice, plug and unplug headphones (or connect and disconnect a Bluetooth headset) during playback, and fill storage to less than 300 MB free with a large file. Then run the death phases with `soak_host.py` adapted to `xcrun devicectl` (kill: `devicectl device process terminate`). Record the summary JSON and Xcode's memory gauge. |
 | 1 h soak on the Android emulator (API 35) with GSM calls, low storage and process death | **deferred, as on iOS** (the 15 min seeded runs and the death chain are green on 0fa78966, §A0000) | `python -I -B integration_test/editor_soak/tool/soak_host.py -p android -d emulator-5554 all --minutes 60` from Git Bash (after the `e2e_host.sh stage` and `stage-models` steps above). W1–W7 (5912db4) and W4b (befb981) have landed, so no wrapper and no manual folder step are needed. |
 | Freeze resume after process death on Android | **not exercised** | In both Android chains the freeze finished before the kill (the allowed caveat), so the resume of a pending still was not seen on Android. A longer freeze source, or a kill timed on the task's start, would exercise it. |
 | 1 h soak on a physical Android device (audio route via headset, real calls, low storage) | **deferred: Windows lane / no device available** | `python3 -I integration_test/editor_soak/tool/soak_host.py -p android -d <serial> all --minutes 60`. `call` and `lowStorage` are emulator-only in the host, so on a device do them by hand during the hour, as for the iPhone. |

@@ -2,16 +2,16 @@
 //
 // The S3 privacy and terms text (BUILD_PLAN v1.2 §1A S3-W; ARCH v1.2 §3, §5.2, §5.6, §9.3):
 // documents stay on the device and open read-only (Quick Look editing off), files opened with or
-// shared to Danaview are copies into Danaview folders, the iOS Share Extension's App Group area is
+// shared to Dovo are copies into Dovo folders, the iOS Share Extension's App Group area is
 // app-only, emptied on import, cleared of interrupted shares after 24 hours, holds folder names
 // only and is outside backups; linked-folder documents are only read. The blocks are in the
-// documents exactly when the build has DANAVIEW_FILES_HOME. Run once plain and once with
-// `--dart-define=DANAVIEW_FILES_HOME=true`.
+// documents exactly when the build has DOVO_FILES_HOME. Run once plain and once with
+// `--dart-define=DOVO_FILES_HOME=true`.
 
 // ignore_for_file: implementation_imports
 
-import 'package:danaview_features/src/flags.dart';
-import 'package:danaview_features/src/more/legal_texts.dart';
+import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_features/src/more/legal_texts.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Iterable<LegalBullet> _bulletsOf(LegalDocumentText doc) sync* {
@@ -29,8 +29,8 @@ void main() {
   final permissions = _text(documentsPermissionBullets);
   final terms = documentsTermsSection.blocks.map((b) => b.text ?? '').join('\n');
 
-  test('shared and opened files are copies into Danaview folders; the original is never changed', () {
-    expect(stored, contains('Files shared with Danaview'));
+  test('shared and opened files are copies into Dovo folders; the original is never changed', () {
+    expect(stored, contains('Files shared with Dovo'));
     expect(stored, contains('copy'));
     expect(stored, contains('Imported'));
     expect(stored, contains('never changed'));
@@ -38,10 +38,10 @@ void main() {
 
   test('the Share Extension area: app-only, emptied on import, 24 hours, folder names only, no backup', () {
     expect(stored, contains('Share extension (iPhone and iPad)'));
-    expect(stored, contains('only Danaview and its extension'));
+    expect(stored, contains('only Dovo and its extension'));
     expect(stored, contains('removes it'));
     expect(stored, contains('24 hours'));
-    expect(stored, contains('names of your Danaview folders'));
+    expect(stored, contains('names of your Dovo folders'));
     expect(stored, contains('no file names'));
     expect(stored, contains('not included in backups'));
   });
@@ -74,7 +74,7 @@ void main() {
     if (FeatureFlags.filesHome) {
       String sectionOf(LegalBullet b) =>
           privacyPolicyText.sections.firstWhere((s) => s.blocks.any((x) => x.bullets?.contains(b) ?? false)).heading;
-      expect(sectionOf(documentsStoredBullets.first), 'What Danaview stores on your device');
+      expect(sectionOf(documentsStoredBullets.first), 'What Dovo stores on your device');
       expect(sectionOf(documentsPermissionBullets.first), 'Files and permissions');
       // Right after the Home's own blocks.
       expect(headings.indexOf(documentsTermsSection.heading), headings.indexOf(filesHomeTermsSection.heading) + 1);

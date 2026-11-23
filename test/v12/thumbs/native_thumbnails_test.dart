@@ -7,12 +7,12 @@
 // channel, and cancel / updateCaching are sent. toString never prints a path (rule 30).
 // ignore_for_file: depend_on_referenced_packages
 
-import 'package:danaview_library_native/danaview_library_native.dart';
-import 'package:danaview_library_native/src/pigeon/library_api.g.dart';
+import 'package:dovo_library_native/dovo_library_native.dart';
+import 'package:dovo_library_native/src/pigeon/library_api.g.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const _prefix = 'dev.flutter.pigeon.danaview_library_native.ThumbnailHostApi';
+const _prefix = 'dev.flutter.pigeon.dovo_library_native.ThumbnailHostApi';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -45,7 +45,7 @@ void main() {
       source: 'ph:ABC/L0/001',
       width: 384,
       height: 384,
-      outputPath: '/cache/danaview/library/thumbs/m/a3/x/1.part',
+      outputPath: '/cache/dovo/library/thumbs/m/a3/x/1.part',
       mode: NativeThumbnailMode.fit,
       format: NativeThumbnailFormat.heic,
       quality: 0.7,
@@ -56,7 +56,7 @@ void main() {
     expect(sent!.mode, ThumbnailModeMsg.fit);
     expect(sent!.format, ThumbnailFormatMsg.heic);
     expect(sent!.quality, 0.7);
-    expect(sent!.outputPath, '/cache/danaview/library/thumbs/m/a3/x/1.part');
+    expect(sent!.outputPath, '/cache/dovo/library/thumbs/m/a3/x/1.part');
     expect(r.path, sent!.outputPath);
     expect([r.width, r.height], [384, 288]);
     expect(r.format, NativeThumbnailFormat.jpeg, reason: 'the platform reports what it wrote (HEIC before iOS 17 is JPEG)');

@@ -14,11 +14,11 @@ val litertVersion = "2.3.0"
 val ortVersion = "1.31.0"
 
 android {
-    namespace = "com.vecvel.danaview.spike.face"
+    namespace = "com.vecvel.dovo.spike.face"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.vecvel.danaview.spike.face"
+        applicationId = "com.vecvel.dovo.spike.face"
         minSdk = 24 // the app's floor (flutter.minSdkVersion)
         targetSdk = 36
         versionCode = 1

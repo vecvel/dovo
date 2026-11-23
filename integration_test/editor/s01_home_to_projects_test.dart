@@ -2,7 +2,7 @@
 //
 // ARCH §21.2 scenario 1: the Home edit button sits left of the Settings gear and opens Projects.
 
-import 'package:danaview_editor/danaview_editor.dart';
+import 'package:dovo_editor/dovo_editor.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';

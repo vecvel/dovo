@@ -5,15 +5,15 @@
 // ph: / ms: ids, access is asked only when the tab's system view opens, limited and denied access,
 // paging with change tokens, and change events (insert, delete, in-place, non-incremental).
 //
-// The root package has no direct dependency on danaview_library or danaview_library_native (they
-// arrive through danaview_features), so this test imports them transitively.
+// The root package has no direct dependency on dovo_library or dovo_library_native (they
+// arrive through dovo_features), so this test imports them transitively.
 // ignore_for_file: depend_on_referenced_packages
 
 import 'dart:async';
 
-import 'package:danaview_features/src/library/sources/system_photos_source.dart';
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_library_native/danaview_library_native.dart';
+import 'package:dovo_features/src/library/sources/system_photos_source.dart';
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library_native/dovo_library_native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 

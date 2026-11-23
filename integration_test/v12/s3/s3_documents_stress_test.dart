@@ -6,11 +6,11 @@
 // evidence for the Documents tab, its sub-filters, the name search and the bounded linked-folder
 // walk, and does not replace them.
 //
-// With DANAVIEW_FILES_HOME=true, on the real S2 + S3 wiring (`filesHomeOverrides` with
+// With DOVO_FILES_HOME=true, on the real S2 + S3 wiring (`filesHomeOverrides` with
 // `documentsOverrides`: HOM-17 store on its isolate writer, HOM-04 thumbnails, PDFKit first-page
 // thumbnails) on the iOS Simulator:
 //
-//   1. a Danaview-folder library of N files (default 10,000: 70 % documents across every sub-filter
+//   1. a Dovo-folder library of N files (default 10,000: 70 % documents across every sub-filter
 //      kind, 30 % photos) is generated through the import path (part file + commit) from the local
 //      S3 documents (make_s3_docs.sh): most in one big folder, the rest over 20 folders;
 //   2. three linked roots are generated in the app's temporary directory and walked exactly as the
@@ -23,7 +23,7 @@
 //          1,200 documents in one folder (5,540 documents): the document budget (5,000 in all)
 //          ends the walk, so the three roots give exactly 5,000;
 //      the walked list is handed to the Documents tab (`linkedDocumentsProvider`), so the tab holds
-//      the generated Danaview documents and 5,000 linked rows;
+//      the generated Dovo documents and 5,000 linked rows;
 //   3. on the Documents tab with every sub-filter (All documents, PDF, Word, Excel, PowerPoint,
 //      Text/CSV, Other) a fling script (3 flings down, 2 up) runs with the binding fully live, plus
 //      the drag script (8 slow drags) on All documents; every FrameTiming is recorded, plus RSS
@@ -40,7 +40,7 @@
 // device lab). The walk and search timings and the memory numbers are less mode-dependent.
 //
 // Run: integration_test/v12/s3/tool/make_s3_docs.sh
-//      DV_E2E_EXTRA_DEFINES="DANAVIEW_FILES_HOME=true DV_S3_DOCS=$PWD/build/e2e/s3_docs [DV_S3_STRESS_N=10000]" \
+//      DV_E2E_EXTRA_DEFINES="DOVO_FILES_HOME=true DV_S3_DOCS=$PWD/build/e2e/s3_docs [DV_S3_STRESS_N=10000]" \
 //        scripts/ci/editor/e2e_ios.sh --target integration_test/v12/s3/s3_documents_stress_test.dart iphone
 //
 // Rule 30: nothing here prints a file name, a path or document text; the reports carry counts,
@@ -53,19 +53,19 @@ import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:danaview/app.dart';
-import 'package:danaview/wiring/documents_wiring.dart';
-import 'package:danaview/wiring/files_home_wiring.dart';
-import 'package:danaview_data/danaview_data.dart';
-import 'package:danaview_engine/danaview_engine.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/flags.dart';
-import 'package:danaview_features/src/library/filters/filter_providers.dart' show linkedDocumentsProvider;
-import 'package:danaview_features/src/library/filters/library_filters.dart' show documentSubFilters;
-import 'package:danaview_features/src/library/search/name_search_controller.dart';
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_platform/danaview_platform.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo/app.dart';
+import 'package:dovo/wiring/documents_wiring.dart';
+import 'package:dovo/wiring/files_home_wiring.dart';
+import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_engine/dovo_engine.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_features/src/library/filters/filter_providers.dart' show linkedDocumentsProvider;
+import 'package:dovo_features/src/library/filters/library_filters.dart' show documentSubFilters;
+import 'package:dovo_features/src/library/search/name_search_controller.dart';
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_platform/dovo_platform.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -125,7 +125,7 @@ final class _Chunk {
     case 6:
       return ('Slides $n.pptx', s.office, const EntryMeta());
     case 7:
-      return ('Notes $n.txt', 'Danaview S3 stress note $i\n'.codeUnits, const EntryMeta());
+      return ('Notes $n.txt', 'Dovo S3 stress note $i\n'.codeUnits, const EntryMeta());
     case 8:
       return ('Table $n.csv', 'id,value\n$i,${i * 3}\n'.codeUnits, const EntryMeta());
     default:
@@ -293,7 +293,7 @@ void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('S3 stress: Documents tab, sub-filters, search and the linked walk over a generated library', (tester) async {
-    if (!FeatureFlags.filesHomeEnabled) throw StateError('Build with --dart-define=DANAVIEW_FILES_HOME=true');
+    if (!FeatureFlags.filesHomeEnabled) throw StateError('Build with --dart-define=DOVO_FILES_HOME=true');
     if (_docsDir.isEmpty) throw StateError('Pass --dart-define=DV_S3_DOCS=<dir> (integration_test/v12/s3/tool/make_s3_docs.sh)');
     final samples = _Samples(
       pdf: File('$_docsDir/s3_shared.pdf').readAsBytesSync(),
@@ -305,7 +305,7 @@ void main() {
     IncomingMediaBridge.setLaunchArgs(const []);
     await PlatformBridge.initializeWindow();
     final prefs = await SharedPreferences.getInstance();
-    final player = MpvPlaybackEngine(subtitleFontAssets: DanaviewFonts.files);
+    final player = MpvPlaybackEngine(subtitleFontAssets: DovoFonts.files);
     await player.initialize();
     final runtime = await filesHomeOverrides(prefs: prefs);
     final store = runtime.store!;
@@ -377,7 +377,7 @@ void main() {
         // The walked roots stand in for linked folders (the walk itself is timed above).
         linkedDocumentsProvider.overrideWithValue(linked),
       ],
-      child: const DanaviewApp(),
+      child: const DovoApp(),
     ));
     await E2eApp.pumpUntil(tester, () => find.byKey(homeTabKey(HomeTab.documents)).evaluate().isNotEmpty, what: 'Home tabs');
     openWatch.stop();
@@ -448,13 +448,13 @@ void main() {
     // ---- 4. Name search over the generated library ----
     await E2eApp.tap(tester, find.byKey(homeTabKey(HomeTab.home)), what: 'Home tab');
     await _run(tester, const Duration(milliseconds: 600));
-    final container = ProviderScope.containerOf(tester.element(find.byType(DanaviewHomeScreen)), listen: false);
+    final container = ProviderScope.containerOf(tester.element(find.byType(DovoHomeScreen)), listen: false);
     final keep = container.listen(nameSearchControllerProvider, (_, __) {});
     final controller = container.read(nameSearchControllerProvider.notifier);
     final loadWatch = Stopwatch()..start();
-    await controller.danaviewSettled;
+    await controller.dovoSettled;
     loadWatch.stop();
-    _report('search: Danaview index settled ${loadWatch.elapsedMilliseconds} ms after the Home tab (load started at launch)');
+    _report('search: Dovo index settled ${loadWatch.elapsedMilliseconds} ms after the Home tab (load started at launch)');
     for (final kinds in [null, {FileKind.document}]) {
       await controller.setKinds(kinds);
       for (final q in ['report', 'budget 012', 'slides 0999', 'notes', 'zzqx']) {

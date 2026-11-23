@@ -6,7 +6,7 @@
 #
 #   s3_report.pdf      200 A4 pages, one token per page (HOM27T-P0001 …), a copy of the committed
 #                      spike fixture spikes/android_pdf/fixtures/text_200p.pdf
-#   s3_openwith.pdf    3 pages (copy of merge_partner_3p.pdf): opened with Danaview from "Files"
+#   s3_openwith.pdf    3 pages (copy of merge_partner_3p.pdf): opened with Dovo from "Files"
 #   s3_shared.pdf      2 pages with annotations (copy of annotated_2p.pdf): the Share Extension batch
 #   s3_shared.jpg      1200 x 800 JPEG drawn by Pillow: the Share Extension batch
 #   s3_notes.txt       UTF-8 text, 3000 lines with accents, CJK and emoji
@@ -41,7 +41,7 @@ d.ellipse([450, 250, 750, 550], fill=(250, 190, 70))
 img.save(f"{out}/s3_shared.jpg", "JPEG", quality=88)
 
 with open(f"{out}/s3_notes.txt", "w", encoding="utf-8", newline="\n") as f:
-    f.write("S3 QA notes - Danaview documents\n")
+    f.write("S3 QA notes - Dovo documents\n")
     for i in range(1, 3000):
         f.write(f"Line {i:04d}: café crème, naïve façade, 日本語のテキスト, emoji 📄 — token S3Q-T{i:04d}\n")
 
@@ -73,7 +73,7 @@ def docx(path, paragraphs):
         z.writestr("_rels/.rels", rels)
         z.writestr("word/document.xml", doc)
 
-docx(f"{out}/s3_brief.docx", ["S3 QA brief", "Danaview opens this Word file read-only in Quick Look."] +
+docx(f"{out}/s3_brief.docx", ["S3 QA brief", "Dovo opens this Word file read-only in Quick Look."] +
      [f"Paragraph {i}: token S3Q-D{i:03d}" for i in range(1, 40)])
 
 with zipfile.ZipFile(f"{out}/s3_bundle.zip", "w", zipfile.ZIP_DEFLATED) as z:

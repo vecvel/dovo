@@ -75,19 +75,19 @@ Prerequisites:
 
 ```sh
 # iOS Simulator (fixtures and models are read in place from the Mac's disk)
-integration_test/editor/tool/e2e_host.sh -p ios -d <udid> -m ~/danaview-models run all
+integration_test/editor/tool/e2e_host.sh -p ios -d <udid> -m ~/dovo-models run all
 integration_test/editor/tool/e2e_host.sh -p ios -d <udid> run s07          # one scenario
 
 # Android Emulator (fixtures and models are pushed to the app's external files folder)
 integration_test/editor/tool/e2e_host.sh -p android -d emulator-5554 stage
-integration_test/editor/tool/e2e_host.sh -p android -d emulator-5554 stage-models ~/danaview-models
+integration_test/editor/tool/e2e_host.sh -p android -d emulator-5554 stage-models ~/dovo-models
 integration_test/editor/tool/e2e_host.sh -p android -d emulator-5554 run all
 ```
 
 `run` passes these dart-defines:
 
-- `DANAVIEW_EDITOR=true`
-- `DANAVIEW_AUTO_CAPTIONS=true`
+- `DOVO_EDITOR=true`
+- `DOVO_AUTO_CAPTIONS=true`
 - `DV_E2E_HOST=true`
 - `DV_E2E_PHASE=<phase>`
 - On iOS, also `DV_E2E_FIXTURES` and `DV_E2E_MODELS`
@@ -105,7 +105,7 @@ Evidence lands in `build/e2e/<platform>/<device>/`:
 
 ### The handshake
 
-Both sides write files into `<app shared dir>/e2e_handshake/`. The shared dir is iOS `Documents` and Android `Android/data/com.vecvel.danaview/files`, which the host reaches without root. Every file is written as `.tmp`, then renamed.
+Both sides write files into `<app shared dir>/e2e_handshake/`. The shared dir is iOS `Documents` and Android `Android/data/com.vecvel.dovo/files`, which the host reaches without root. Every file is written as `.tmp`, then renamed.
 
 The app writes `req-<seq>-<action>.json`. The host carries the action out, writes `ack-<seq>-<action>.json`, and renames the request to `done-…`.
 
@@ -151,7 +151,7 @@ The app writes `req-<seq>-<action>.json`. The host carries the action out, write
 | s05 | pass | |
 | s06 | **fail** | FIX-INT-02-2. After the freeze-frame still is `Ready` and its PNG exists, the preview still shows the grey placeholder. The barcode is unreadable. |
 | s07 | pass | H.264/MP4 720p conforms. Burned and not-burned cues, typewriter, blend only inside the dissolve, and SRT/VTT round trip all pass. HEVC/MOV: `hevcEncode false` on the simulator, reported, not failed. |
-| s08 | **not run** | The tiny model and the VAD are not staged on this Mac (`~/.cache/danaview-ci/whisper` is empty). The suite downloads nothing. Stage them with `scripts/ci/editor/whisper_host.sh --download-models` and run `-m <dir> run s08`. |
+| s08 | **not run** | The tiny model and the VAD are not staged on this Mac (`~/.cache/dovo-ci/whisper` is empty). The suite downloads nothing. Stage them with `scripts/ci/editor/whisper_host.sh --download-models` and run `-m <dir> run s08`. |
 | s09 | pass | Both phases: `edit` ends with the host kill, and `recover` restores the edit. |
 | s10 | **fail** | FIX-UX-07-2. `EditorHealthHost` (the missing-media banner and the health subscription) is never mounted, so the banner never shows. |
 | s11 | pass | |

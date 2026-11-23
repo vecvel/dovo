@@ -3,7 +3,7 @@
 # per embedding model and thread count (int8 segmentation, threshold 0.5).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-M=${DANAVIEW_DIARIZATION_MODELS:-$HOME/danaview-models/diarization}
+M=${DOVO_DIARIZATION_MODELS:-$HOME/dovo-models/diarization}
 export SHERPA_LIB_DIR=${SHERPA_LIB_DIR:-$HOME/.pub-cache/hosted/pub.dev/sherpa_onnx_macos-1.13.8/macos}
 SEG=$M/segmentation/sherpa-onnx-pyannote-segmentation-3-0/model.int8.onnx
 mkdir -p results

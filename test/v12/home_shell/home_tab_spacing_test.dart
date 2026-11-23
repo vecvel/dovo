@@ -1,20 +1,20 @@
 // The four Home tabs start their first content the same distance below the tab strip (owner
-// request 2026-11-22): exactly homeTabTopInset (DanaviewSpacing.lg) below the strip's bottom edge
+// request 2026-11-22): exactly homeTabTopInset (DovoSpacing.lg) below the strip's bottom edge
 // and hairline on Home (the Folders section), Videos (the first video card), Photos (the opt-in row or the first date header) and
 // Documents (the first rows); the Folders "See all" screen keeps the same distance below its top
 // bar.
 
-// The root package reaches danaview_library through danaview_features.
+// The root package reaches dovo_library through dovo_features.
 // ignore_for_file: depend_on_referenced_packages
 
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/library/files/library_store_providers.dart';
-import 'package:danaview_features/src/library/filters/entry_widgets.dart' show LibraryEntryRow;
-import 'package:danaview_features/src/library/home/home_tab_host.dart' show homeTabTopInset;
-import 'package:danaview_features/src/library/photos/photos_tab_widgets.dart' show PhotoLibraryOptInRow;
-import 'package:danaview_features/src/library/tabs/documents_tab.dart';
-import 'package:danaview_features/src/library/tabs/photos_tab.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/library/files/library_store_providers.dart';
+import 'package:dovo_features/src/library/filters/entry_widgets.dart' show LibraryEntryRow;
+import 'package:dovo_features/src/library/home/home_tab_host.dart' show homeTabTopInset;
+import 'package:dovo_features/src/library/photos/photos_tab_widgets.dart' show PhotoLibraryOptInRow;
+import 'package:dovo_features/src/library/tabs/documents_tab.dart';
+import 'package:dovo_features/src/library/tabs/photos_tab.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -27,7 +27,7 @@ import 'home_shell_support.dart';
 /// lines up with the top edge of the other tabs' first card (owner 2026-11-22).
 double _headerContentTop(WidgetTester tester, String title) {
   final finder = find.descendant(
-    of: find.byWidgetPredicate((w) => w is DanaviewSectionHeader && w.title == title),
+    of: find.byWidgetPredicate((w) => w is DovoSectionHeader && w.title == title),
     matching: find.text(title),
   );
   expect(finder, findsOneWidget, reason: title);
@@ -42,7 +42,7 @@ void _expectSeparator(WidgetTester tester, Rect strip, String reason) {
   final box = find.ancestor(of: find.byKey(const ValueKey('home-files-top-bar')), matching: find.byType(DecoratedBox)).first;
   final side = ((tester.widget<DecoratedBox>(box).decoration as BoxDecoration).border! as Border).bottom;
   expect(side.color, homeTabStripSeparatorColor, reason: reason);
-  expect(side.color, DanaviewColors.separator, reason: reason);
+  expect(side.color, DovoColors.separator, reason: reason);
   expect(side.width, homeTabStripSeparatorWidth, reason: reason);
   final rect = tester.getRect(box);
   final view = tester.view.physicalSize / tester.view.devicePixelRatio;
@@ -65,7 +65,7 @@ void main() {
       await lib.seedFixture(tester);
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewHomeScreen(
+        DovoHomeScreen(
           onOpenPlayer: () {},
           onOpenFolder: (_) {},
           onOpenPlaylist: (_) {},
@@ -132,7 +132,7 @@ void main() {
       for (final MapEntry(key: tab, value: offset) in offsets.entries) {
         expect(offset, closeTo(homeTabTopInset, 0.01), reason: '$tab: $offsets');
       }
-      expect(homeTabTopInset, DanaviewSpacing.lg);
+      expect(homeTabTopInset, DovoSpacing.lg);
 
       // The Folders "See all" screen: the same distance below its top bar.
       await show(HomeTab.home);

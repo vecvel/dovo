@@ -9,24 +9,24 @@
 // px × text scale 0.85–1.35 with ≥ 44 px targets, semantics labels and computed bar contrast
 // (ARCH §1.4).
 
-// The root package reaches danaview_library(_native) through danaview_features.
+// The root package reaches dovo_library(_native) through dovo_features.
 // ignore_for_file: depend_on_referenced_packages
 
 import 'dart:io';
 
-import 'package:danaview_features/src/library/files/library_store_providers.dart';
-import 'package:danaview_features/src/tools/danaview_media_info_screen.dart' show DanaviewMediaInfoScreen;
-import 'package:danaview_features/src/library/home/home_callbacks.dart';
-import 'package:danaview_features/src/library/photo_viewer/photo_info.dart';
-import 'package:danaview_features/src/library/photo_viewer/photo_viewer_actions.dart';
-import 'package:danaview_features/src/library/photo_viewer/photo_viewer_entry.dart';
-import 'package:danaview_features/src/library/photo_viewer/photo_viewer_screen.dart';
-import 'package:danaview_features/src/library/photo_viewer/photo_zoom_view.dart';
-import 'package:danaview_features/src/library/photos/photo_grid_item.dart';
-import 'package:danaview_features/src/library/sources/system_photos_source.dart';
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_library_native/danaview_library_native.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_features/src/library/files/library_store_providers.dart';
+import 'package:dovo_features/src/tools/dovo_media_info_screen.dart' show DovoMediaInfoScreen;
+import 'package:dovo_features/src/library/home/home_callbacks.dart';
+import 'package:dovo_features/src/library/photo_viewer/photo_info.dart';
+import 'package:dovo_features/src/library/photo_viewer/photo_viewer_actions.dart';
+import 'package:dovo_features/src/library/photo_viewer/photo_viewer_entry.dart';
+import 'package:dovo_features/src/library/photo_viewer/photo_viewer_screen.dart';
+import 'package:dovo_features/src/library/photo_viewer/photo_zoom_view.dart';
+import 'package:dovo_features/src/library/photos/photo_grid_item.dart';
+import 'package:dovo_features/src/library/sources/system_photos_source.dart';
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library_native/dovo_library_native.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -40,7 +40,7 @@ import 'photo_viewer_fixtures.dart';
 Widget _launcher(List<PhotoGridItem> photos, {HomeCallbacks callbacks = HomeCallbacks.none}) => HomeCallbacksScope(
       callbacks: callbacks,
       child: ColoredBox(
-        color: DanaviewColors.background,
+        color: DovoColors.background,
         child: Builder(
           builder: (context) => Center(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -98,7 +98,7 @@ Future<List<PhotoGridItem>> _seed(WidgetTester tester, ViewerLib lib) async {
   await lib.addPhoto(tester, 'one.jpg', DateTime(2026, 10, 3, 9));
   await lib.addPhoto(tester, 'two.heic', DateTime(2026, 10, 2, 9), flags: EntryMeta.flagLive);
   await lib.addPhoto(tester, 'three.dng', DateTime(2026, 10, 1, 9));
-  return danaviewItems(lib.store);
+  return dovoItems(lib.store);
 }
 
 void main() {
@@ -351,7 +351,7 @@ void main() {
     final photos = [systemPhoto('A1', live: true), systemPhoto('B2', name: 'IMG_0002.JPG', mime: 'image/jpeg')];
     await tester.pumpWidget(_app(env, _launcher(photos), system: system, hooks: hooks));
     await _open(tester, 0);
-    // No Danaview star for system photos.
+    // No Dovo star for system photos.
     expect(find.byKey(const ValueKey('photo-viewer-favourite')), findsNothing);
     expect(find.byKey(const ValueKey('photo-viewer-live')), findsOneWidget);
 
@@ -384,7 +384,7 @@ void main() {
     await env.dispose();
   });
 
-  testWidgets('the Danaview info sheet shows the folder, import source and size', (tester) async {
+  testWidgets('the Dovo info sheet shows the folder, import source and size', (tester) async {
     useSurface(tester, librarySurfaces[0]);
     final env = await LibraryTestEnv.create();
     final lib = await ViewerLib.open(tester);
@@ -393,7 +393,7 @@ void main() {
     await _open(tester, 1);
     await tester.tap(find.byKey(const ValueKey('photo-viewer-info')));
     await tester.pumpAndSettle();
-    expect(find.text('Danaview folder · Imported'), findsOneWidget);
+    expect(find.text('Dovo folder · Imported'), findsOneWidget);
     expect(find.text('Photos'), findsOneWidget);
     expect(find.text('2.05 KB'), findsOneWidget);
     expect(find.text('HEIC · Live Photo'), findsOneWidget);
@@ -405,7 +405,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(more);
     await pumpFrames(tester, count: 6);
-    final screen = tester.widget<DanaviewMediaInfoScreen>(find.byType(DanaviewMediaInfoScreen));
+    final screen = tester.widget<DovoMediaInfoScreen>(find.byType(DovoMediaInfoScreen));
     expect(screen.initialPath, isNotNull);
     expect(File(screen.initialPath!).existsSync(), isTrue);
     await tester.pumpWidget(const SizedBox());
@@ -416,8 +416,8 @@ void main() {
   test('bar contrast is at least 4.5:1 over white and black photos', () {
     for (final photo in const [Color(0xFFFFFFFF), Color(0xFF000000), Color(0xFF808080)]) {
       final bar = Color.alphaBlend(photoViewerBarColor, photo);
-      for (final fg in const [DanaviewColors.textPrimary, DanaviewColors.textSecondary]) {
-        expect(DanaviewColors.contrastRatio(fg, bar), greaterThanOrEqualTo(4.5), reason: '$fg over $photo');
+      for (final fg in const [DovoColors.textPrimary, DovoColors.textSecondary]) {
+        expect(DovoColors.contrastRatio(fg, bar), greaterThanOrEqualTo(4.5), reason: '$fg over $photo');
       }
     }
   });
@@ -427,7 +427,7 @@ void main() {
     final lib = await ViewerLib.open(tester);
     await lib.addPhoto(tester, '${'A very long photo name that keeps going ' * 3}.heic', DateTime(2026, 10, 2, 9), flags: EntryMeta.flagLive);
     await lib.addPhoto(tester, 'b.jpg', DateTime(2026, 10, 1, 9));
-    final photos = danaviewItems(lib.store);
+    final photos = dovoItems(lib.store);
     final callbacks = HomeCallbacks(onEditPhoto: (_) {});
     final hooks = PhotoViewerHooks(share: (_, __) async {});
     final handle = tester.ensureSemantics();

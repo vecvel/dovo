@@ -4,5 +4,5 @@
     <application android:label="VED-33A face spike" android:hasCode="true" />
     <instrumentation
         android:name=".FaceBench"
-        android:targetPackage="com.vecvel.danaview.spike.face" />
+        android:targetPackage="com.vecvel.dovo.spike.face" />
 </manifest>

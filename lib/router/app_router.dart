@@ -2,7 +2,7 @@
 // in the privacy settings slot of INT-101; BUILD_PLAN v1.2 §1A. The speed test itself and its
 // one-time consent prompt are reached through the 1.0 `/settings/speed-test` route unchanged.)
 // EXTENDED: S2-W (S2 wiring: the Files & Media Home and Settings › Library storage behind
-// DANAVIEW_FILES_HOME, through lib/wiring/files_home_wiring.dart; with the flag off the Home and
+// DOVO_FILES_HOME, through lib/wiring/files_home_wiring.dart; with the flag off the Home and
 // Settings are built exactly as in S1.)
 // EXTENDED: S5-W (the OFL texts of the bundled Noto script fonts of the rich subtitles, AIS-22, on
 // the licences screen in every build, through lib/wiring/rich_subtitles_wiring.dart.)
@@ -12,11 +12,11 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:danaview_data/danaview_data.dart' show LibraryRepository;
-import 'package:danaview_editor/danaview_editor.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/licenses.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart' show DanaviewToast, DanaviewToastKind;
+import 'package:dovo_data/dovo_data.dart' show LibraryRepository;
+import 'package:dovo_editor/dovo_editor.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/licenses.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoToast, DovoToastKind;
 
 import '../edit_hub/edit_hub_screen.dart';
 import '../wiring/files_home_wiring.dart' show appHomeScreen, appSettingsSectionsFor, filesHomeWired;
@@ -52,7 +52,7 @@ String settingsFromMoreLocation({SettingsSectionSlot? section}) =>
 /// Registers the licence texts the page shows beyond Flutter's NOTICES: the Figtree app font, the
 /// editor's content fonts and the bundled Noto script fonts (OFL-1.1). Idempotent.
 void registerAppLicenses() {
-  registerDanaviewLicenses();
+  registerDovoLicenses();
   registerContentFontLicenses();
   registerSubtitleFontLicenses();
 }
@@ -85,7 +85,7 @@ void openPrivacyPolicy() {
   if (context != null) unawaited(context.push(settingsLocation(SettingsDestination.privacy)));
 }
 
-/// The export flow's navigation (ux.md §11): Play in Danaview plays the file in the player, Free up
+/// The export flow's navigation (ux.md §11): Play in Dovo plays the file in the player, Free up
 /// space opens Settings › Storage. There is no app-settings opener, so that button stays hidden.
 const ExportHost appExportHost = ExportHost(onPlay: _playExport, onFreeUpSpace: _openStorage);
 
@@ -121,7 +121,7 @@ Future<EditorLaunchOutcome> editFromPlayer(BuildContext context, PlayerEditReque
   );
 }
 
-/// [PlayerHandoff] over the app's [PlayerController] (`danaview_features` never imports the editor,
+/// [PlayerHandoff] over the app's [PlayerController] (`dovo_features` never imports the editor,
 /// so the app root adapts one to the other).
 final class PlayerControllerHandoff implements PlayerHandoff {
   /// Creates the handoff; [position] is the Edit request's snapshot.
@@ -155,11 +155,11 @@ final class PlayerControllerHandoff implements PlayerHandoff {
 
   @override
   void showToast(String message) {
-    if (context.mounted) DanaviewToast.show(context, message, kind: DanaviewToastKind.info);
+    if (context.mounted) DovoToast.show(context, message, kind: DovoToastKind.info);
   }
 }
 
-/// Whether the editor is reachable: iOS/Android with `DANAVIEW_EDITOR` (D-17, D-31) and wired by
+/// Whether the editor is reachable: iOS/Android with `DOVO_EDITOR` (D-17, D-31) and wired by
 /// `EditorBootstrap` (a failed wiring hides it like an unsupported platform).
 bool editorReachable(BuildContext context) {
   if (!EditorAvailability.showsEntryPoints) return false;
@@ -170,7 +170,7 @@ bool editorReachable(BuildContext context) {
 String? _editorGate(BuildContext context, GoRouterState state) => editorReachable(context) ? null : '/';
 
 /// Whether the Edit hub has a section: Video with the editor reachable, Photo and Document with
-/// DANAVIEW_FILES_HOME (the Edit tab shows then).
+/// DOVO_FILES_HOME (the Edit tab shows then).
 bool editHubReachable(BuildContext context) => editorReachable(context) || filesHomeWired;
 
 String? _editHubGate(BuildContext context, GoRouterState state) => editHubReachable(context) ? null : '/';
@@ -192,34 +192,34 @@ void _back(BuildContext context) => context.canPop() ? context.pop() : context.g
 Widget _settingsPage(BuildContext context, SettingsDestination destination) {
   void back() => _back(context);
   return switch (destination) {
-    SettingsDestination.profile => DanaviewProfileScreen(onBack: back),
-    SettingsDestination.speedTest => DanaviewSpeedTestScreen(onBack: back),
-    SettingsDestination.streamCheck => DanaviewStreamCheckScreen(onBack: back, onOpenPlayer: () => context.push('/player')),
-    SettingsDestination.mediaInfo => DanaviewMediaInfoScreen(onBack: back),
-    SettingsDestination.dataUsage => DanaviewDataUsageScreen(onBack: back),
-    SettingsDestination.storage => DanaviewStorageScreen(
+    SettingsDestination.profile => DovoProfileScreen(onBack: back),
+    SettingsDestination.speedTest => DovoSpeedTestScreen(onBack: back),
+    SettingsDestination.streamCheck => DovoStreamCheckScreen(onBack: back, onOpenPlayer: () => context.push('/player')),
+    SettingsDestination.mediaInfo => DovoMediaInfoScreen(onBack: back),
+    SettingsDestination.dataUsage => DovoDataUsageScreen(onBack: back),
+    SettingsDestination.storage => DovoStorageScreen(
         onBack: back,
-        // Manage opens the type's tab of the Files & Media Home (DANAVIEW_FILES_HOME only).
+        // Manage opens the type's tab of the Files & Media Home (DOVO_FILES_HOME only).
         onOpenLibraryTab: filesHomeWired ? (tab) => openHomeTab(context, tab) : null,
       ),
-    SettingsDestination.about => DanaviewAboutScreen(
+    SettingsDestination.about => DovoAboutScreen(
         onBack: back,
         onOpenPrivacy: () => context.push(settingsLocation(SettingsDestination.privacy)),
         onOpenTerms: () => context.push(settingsLocation(SettingsDestination.terms)),
         onOpenLicenses: () => context.push(licensesLocation),
       ),
-    SettingsDestination.privacy => DanaviewLegalScreen(document: LegalDocument.privacy, onBack: back),
-    SettingsDestination.terms => DanaviewLegalScreen(document: LegalDocument.terms, onBack: back),
+    SettingsDestination.privacy => DovoLegalScreen(document: LegalDocument.privacy, onBack: back),
+    SettingsDestination.terms => DovoLegalScreen(document: LegalDocument.terms, onBack: back),
   };
 }
 
 /// The 1.2.0 Settings sections the app shows (INT-101 slots). S1 adds Settings › Privacy (ST-04,
 /// no flag: the open-network speed test is consent-gated); S2 adds Library storage (HOM-17) with
-/// DANAVIEW_FILES_HOME on; the search index (INT-103, S7) joins with its slice.
+/// DOVO_FILES_HOME on; the search index (INT-103, S7) joins with its slice.
 SettingsSections get appSettingsSections => appSettingsSectionsFor(const SettingsSections(privacy: buildPrivacySettingsSection));
 
 /// The phone tab bar's tabs, one shell branch each, in branch order.
-const _branchTabs = [DanaviewRootTab.library, DanaviewRootTab.edit, DanaviewRootTab.more];
+const _branchTabs = [DovoRootTab.library, DovoRootTab.edit, DovoRootTab.more];
 
 /// The tab roots: Library (the Home), Edit and More are branches of one stateful shell, so each
 /// tab keeps its state and the phone tab bar stays visible (owner request 2026-11-22). Every other
@@ -232,10 +232,10 @@ GoRouter createAppRouter() => GoRouter(
       onException: (context, state, router) => router.go('/'),
       routes: [
         StatefulShellRoute.indexedStack(
-          builder: (context, state, shell) => DanaviewPhoneTabShell(
+          builder: (context, state, shell) => DovoPhoneTabShell(
             tabs: [
               for (final tab in _branchTabs)
-                if (tab != DanaviewRootTab.edit || editHubReachable(context)) tab,
+                if (tab != DovoRootTab.edit || editHubReachable(context)) tab,
             ],
             current: _branchTabs[shell.currentIndex],
             onSelect: (tab) {
@@ -250,7 +250,7 @@ GoRouter createAppRouter() => GoRouter(
                 GoRoute(
                   path: '/',
                   name: 'home',
-                  // DANAVIEW_FILES_HOME off: the 1.1 DanaviewHomeScreen with these same arguments
+                  // DOVO_FILES_HOME off: the 1.1 DovoHomeScreen with these same arguments
                   // (S2-W). On phones the shell draws the tab bar; the editor and settings
                   // callbacks serve the tablet and desktop top bar.
                   builder: (context, state) => appHomeScreen(
@@ -301,7 +301,7 @@ GoRouter createAppRouter() => GoRouter(
                   path: moreLocation,
                   name: 'more',
                   builder: (context, state) => _TabRoot(
-                    builder: (context, onBack) => DanaviewMoreScreen(
+                    builder: (context, onBack) => DovoMoreScreen(
                       onBack: onBack,
                       onNavigate: (destination) => context.push(settingsLocation(destination)),
                       onOpenSettings: () => context.push(settingsFromMoreLocation()),
@@ -318,7 +318,7 @@ GoRouter createAppRouter() => GoRouter(
         GoRoute(
           path: '/settings',
           name: 'settings',
-          builder: (context, state) => DanaviewSettingsScreen(
+          builder: (context, state) => DovoSettingsScreen(
             onBack: () => _back(context),
             onNavigate: (destination) => context.push(settingsLocation(destination)),
             onOpenEditorSettings: editorReachable(context) ? () => context.push(editorSettingsLocation) : null,
@@ -337,7 +337,7 @@ GoRouter createAppRouter() => GoRouter(
               name: 'licenses',
               builder: (context, state) {
                 registerAppLicenses();
-                return DanaviewLicensesScreen(onBack: () => _back(context));
+                return DovoLicensesScreen(onBack: () => _back(context));
               },
             ),
             GoRoute(
@@ -377,9 +377,9 @@ GoRouter createAppRouter() => GoRouter(
         GoRoute(
           path: '/player',
           name: 'player',
-          builder: (context, state) => DanaviewPlayerScreen(
+          builder: (context, state) => DovoPlayerScreen(
             onBack: () => _back(context),
-            // Hidden on desktop, with DANAVIEW_EDITOR off and when the editor failed to wire (D-17).
+            // Hidden on desktop, with DOVO_EDITOR off and when the editor failed to wire (D-17).
             onEditVideo: editorReachable(context) ? (request) => unawaited(editFromPlayer(context, request)) : null,
           ),
         ),
@@ -389,7 +389,7 @@ GoRouter createAppRouter() => GoRouter(
           redirect: (context, state) => (state.uri.queryParameters['path'] ?? '').isEmpty ? '/' : null,
           builder: (context, state) {
             final path = state.uri.queryParameters['path']!;
-            return DanaviewFolderScreen(
+            return DovoFolderScreen(
               key: ValueKey(path),
               path: path,
               onBack: () => _back(context),
@@ -404,7 +404,7 @@ GoRouter createAppRouter() => GoRouter(
           name: 'playlist',
           builder: (context, state) {
             final name = state.pathParameters['name']!;
-            return DanaviewPlaylistScreen(
+            return DovoPlaylistScreen(
               key: ValueKey(name),
               name: name,
               onBack: () => _back(context),

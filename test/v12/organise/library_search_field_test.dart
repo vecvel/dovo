@@ -1,6 +1,6 @@
 // OWNER: HOM-19
 //
-// BUILD_PLAN HOM-19 search UI: as-you-type name search across Danaview folders and linked folders
+// BUILD_PLAN HOM-19 search UI: as-you-type name search across Dovo folders and linked folders
 // from the Home search field; hits open; trashed items never appear and library writes show up in
 // the hits on screen; the SearchBackend hook (AIS-51 swaps the engine; a failing engine falls back
 // to the name search); the layout matrix 280–1280 px × text scale 0.85–1.35 with 44 px rows and
@@ -8,14 +8,14 @@
 
 import 'dart:io';
 
-import 'package:danaview_features/src/library/files/library_store_providers.dart';
-import 'package:danaview_features/src/library/organise/organise_providers.dart';
-import 'package:danaview_features/src/library/search/library_search_field.dart';
-import 'package:danaview_features/src/library/search/name_search_controller.dart';
+import 'package:dovo_features/src/library/files/library_store_providers.dart';
+import 'package:dovo_features/src/library/organise/organise_providers.dart';
+import 'package:dovo_features/src/library/search/library_search_field.dart';
+import 'package:dovo_features/src/library/search/name_search_controller.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../library_test_utils.dart';
 
@@ -64,7 +64,7 @@ class _IndexBackend implements SearchBackend {
     if (fail) throw StateError('index not built');
     return SearchResults(
       query: query,
-      hits: const [SearchHit(SearchItem(id: ItemId.opaque('/doc/text-hit'), name: 'Inside text.pdf', origin: SearchOrigin.danaview, kind: FileKind.document), SearchMatch.name)],
+      hits: const [SearchHit(SearchItem(id: ItemId.opaque('/doc/text-hit'), name: 'Inside text.pdf', origin: SearchOrigin.dovo, kind: FileKind.document), SearchMatch.name)],
       total: 1,
       backend: id,
     );
@@ -74,7 +74,7 @@ class _IndexBackend implements SearchBackend {
 Widget _app(LibraryTestEnv env, {LibraryStore? store, ValueChanged<SearchHit>? onOpen, double textScale = 1.0, List<Override> overrides = const []}) => libraryTestApp(
       env,
       ColoredBox(
-        color: DanaviewColors.background,
+        color: DovoColors.background,
         child: SafeArea(
           child: ListView(padding: const EdgeInsets.all(16), children: [LibrarySearchField(onOpen: onOpen ?? (_) {}, debounce: Duration.zero)]),
         ),
@@ -82,15 +82,15 @@ Widget _app(LibraryTestEnv env, {LibraryStore? store, ValueChanged<SearchHit>? o
       textScale: textScale,
       overrides: [
         if (store != null) libraryStoreProvider.overrideWithValue(store),
-        danaviewSearchLoaderProvider.overrideWithValue(_inlineLoader()),
+        dovoSearchLoaderProvider.overrideWithValue(_inlineLoader()),
         ...overrides,
       ],
     );
 
-/// The Danaview read inline (fake time can't wait on the background isolate); [calls] counts reads.
-DanaviewSearchLoader _inlineLoader([List<int?>? calls]) => (store, {unlessFingerprint}) async {
+/// The Dovo read inline (fake time can't wait on the background isolate); [calls] counts reads.
+DovoSearchLoader _inlineLoader([List<int?>? calls]) => (store, {unlessFingerprint}) async {
       calls?.add(unlessFingerprint);
-      return readDanaviewSearchSnapshot(store.reader.db, unlessFingerprint: unlessFingerprint);
+      return readDovoSearchSnapshot(store.reader.db, unlessFingerprint: unlessFingerprint);
     };
 
 Future<void> _type(WidgetTester tester, String text) async {
@@ -99,7 +99,7 @@ Future<void> _type(WidgetTester tester, String text) async {
 }
 
 void main() {
-  testWidgets('typing finds Danaview files by name, folder and type; hits open; trashed never appear', (tester) async {
+  testWidgets('typing finds Dovo files by name, folder and type; hits open; trashed never appear', (tester) async {
     useSurface(tester, librarySurfaces[2]);
     final env = await LibraryTestEnv.create();
     final lib = await _Lib.open(tester);
@@ -151,11 +151,11 @@ void main() {
     final lib = await _Lib.open(tester);
     final report = await lib.add(tester, 'Report.pdf');
     final calls = <int?>[];
-    await tester.pumpWidget(_app(env, store: lib.store, overrides: [danaviewSearchLoaderProvider.overrideWithValue(_inlineLoader(calls))]));
+    await tester.pumpWidget(_app(env, store: lib.store, overrides: [dovoSearchLoaderProvider.overrideWithValue(_inlineLoader(calls))]));
     await pumpFrames(tester);
     final container = ProviderScope.containerOf(tester.element(find.byType(LibrarySearchField)));
     final index = container.read(nameSearchIndexProvider);
-    expect(calls, isNotEmpty, reason: 'the controller reads the Danaview folders when it starts');
+    expect(calls, isNotEmpty, reason: 'the controller reads the Dovo folders when it starts');
     expect(calls.first, isNull);
     final started = calls.length;
 

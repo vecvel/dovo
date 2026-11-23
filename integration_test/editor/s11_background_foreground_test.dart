@@ -1,7 +1,7 @@
 // OWNER: QA-00
 //
 // ARCH §21.2 scenario 11: background and foreground during playback. The host driver sends the
-// app to the background for 3 s and brings it back (simctl launch of another app and of Danaview /
+// app to the background for 3 s and brings it back (simctl launch of another app and of Dovo /
 // adb input keyevent HOME and am start); one second after the return the preview must show a real
 // frame (a readable barcode, not black).
 

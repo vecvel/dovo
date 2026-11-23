@@ -7,12 +7,12 @@
 // The Files & Media Home surfaces are reached through their own entry files under lib/src/.
 // ignore_for_file: implementation_imports
 
-import 'package:danaview_documents/danaview_documents.dart' show PdfDevicePick, PdfMergeItem;
-import 'package:danaview_features/src/library/files/library_store_providers.dart' show libraryStoreProvider;
-import 'package:danaview_features/src/library/import/device_import.dart';
-import 'package:danaview_features/src/library/import/import_pickers.dart' show ImportPickException;
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_documents/dovo_documents.dart' show PdfDevicePick, PdfMergeItem;
+import 'package:dovo_features/src/library/files/library_store_providers.dart' show libraryStoreProvider;
+import 'package:dovo_features/src/library/import/device_import.dart';
+import 'package:dovo_features/src/library/import/import_pickers.dart' show ImportPickException;
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 
 import 'documents_wiring.dart' show ProviderRead;
@@ -44,19 +44,19 @@ Future<List<PdfMergeItem>> _run(BuildContext context, ProviderRead read, DeviceP
     result = await pick();
   } on ImportPickException catch (e) {
     if (context.mounted) {
-      DanaviewToast.show(
+      DovoToast.show(
         context,
         e.unsupported ? "This device can't pick files here." : "Couldn't open the picker. Please try again.",
-        kind: DanaviewToastKind.error,
+        kind: DovoToastKind.error,
       );
     }
     return const [];
   } on Object {
-    if (context.mounted) DanaviewToast.show(context, "Couldn't add to Danaview. Please try again.", kind: DanaviewToastKind.error);
+    if (context.mounted) DovoToast.show(context, "Couldn't add to Dovo. Please try again.", kind: DovoToastKind.error);
     return const [];
   }
   final problem = devicePickProblem(result, kind);
-  if (problem != null && context.mounted) DanaviewToast.show(context, problem, kind: DanaviewToastKind.error);
+  if (problem != null && context.mounted) DovoToast.show(context, problem, kind: DovoToastKind.error);
   return [for (final e in result.entries) pickerItemOfEntry(store, e)];
 }
 
@@ -70,7 +70,7 @@ String? devicePickProblem(DevicePickResult result, DevicePickKind kind) {
     };
   }
   if (result.failed > 0) {
-    return result.failed == 1 && result.entries.isEmpty ? "Couldn't add it to Danaview." : "Couldn't add ${result.failed} to Danaview.";
+    return result.failed == 1 && result.entries.isEmpty ? "Couldn't add it to Dovo." : "Couldn't add ${result.failed} to Dovo.";
   }
   return null;
 }

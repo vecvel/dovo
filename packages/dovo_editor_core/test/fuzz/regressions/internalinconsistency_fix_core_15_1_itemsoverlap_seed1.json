@@ -1,0 +1,15 @@
+{
+  "format": "dovo-core-fuzz-regression",
+  "version": 1,
+  "name": "internalinconsistency_fix_core_15_1_itemsoverlap_seed1",
+  "note": "Minimized by fuzz_main.dart from seed 1 (500 steps): minimized {steps 129, draws 1770 (sum 203015333), tracks 11, items 45, markers 2, assets 13} -> {steps 2, draws 66 (sum 4421732), tracks 1, items 0, markers 0, assets 0} in 617 replays.",
+  "defect": "FIX-CORE-15-1",
+  "seed": 1,
+  "failure": {"check":"internalInconsistency","step":1,"action":"apply ReplaceGeneratedCaptions(tr_Fz0001000000, range: TimeRange(0, 1), 5 cues)","codes":["itemsOverlap"],"defect":"FIX-CORE-15-1","signature":"internalInconsistency:FIX-CORE-15-1:itemsOverlap","message":"ReplaceGeneratedCaptions(tr_Fz0001000000, range: TimeRange(0, 1), 5 cues) -> InternalInconsistency(Violation(I2 itemsOverlap track tr_Fz0001000000 it_Fz0001000005)) [Violation(I2 itemsOverlap track tr_Fz0001000000 it_Fz0001000005)] "},
+  "config": {"history":{"maxEntries":200,"maxApproxBytes":50331648},"policy":{"overlap":"newLane","defaultImageUs":3000000,"defaultTextUs":3000000,"defaultCueUs":2000000,"maxConcurrentVideoLayers":4,"maxVisualSequences":6,"maxItems":5000}},
+  "project": {"id":"pr_lCrsoNVXi8cf","meta":{"name":"Random","created":"2026-10-09T12:00:00.000Z","updated":"2026-10-09T12:00:00.000Z"},"settings":{"canvas":{"short":720},"fps":25,"bg":{"blur":0.9199665121717772}},"tracks":[{"id":"tr_nGiUBcKAppoi","kind":"video","main":true}],"markers":[],"pool":{},"view":{}},
+  "steps": [
+    [0,0,0,87,0,0,0,2,0,0,0,0,1802521,0,0,0,215208,0,252284,0,0],
+    [0,0,0,87,0,0,0,0,0,0,1,1,0,5,0,0,0,0,0,0,0,0,0,0,2151536,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+  ]
+}

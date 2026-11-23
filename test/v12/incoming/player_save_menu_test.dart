@@ -1,31 +1,31 @@
 // OWNER: HOM-21
 //
-// D-S3W-2: the player offers HOM-21's "Save to Danaview folder" in its actions menu (the Playback
+// D-S3W-2: the player offers HOM-21's "Save to Dovo folder" in its actions menu (the Playback
 // sheet behind "More options") while a local file plays and the library is open
-// (DANAVIEW_FILES_HOME); the sheet is reachable at every width then. Tapping the row closes the
+// (DOVO_FILES_HOME); the sheet is reachable at every width then. Tapping the row closes the
 // sheet, imports the playing file once with sourceHint player and shows the toast; the row is at
 // least a 44 pt target. Without a library (flag off) there is no row and the wide control bar keeps
 // its 1.1 layout (no More button); a stream offers nothing.
 //
-// The root package reaches danaview_library through danaview_features.
+// The root package reaches dovo_library through dovo_features.
 // ignore_for_file: depend_on_referenced_packages
 
 import 'dart:io';
 
-import 'package:danaview_data/danaview_data.dart';
-import 'package:danaview_domain/danaview_domain.dart';
-import 'package:danaview_engine/danaview_engine.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/library/files/library_store_providers.dart';
-import 'package:danaview_features/src/library/import/import_providers.dart';
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_engine/dovo_engine.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/library/files/library_store_providers.dart';
+import 'package:dovo_features/src/library/import/import_providers.dart';
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const _saveRow = ValueKey('player-sheet-save-to-danaview');
+const _saveRow = ValueKey('player-sheet-save-to-dovo');
 const _phone = Size(402, 874);
 const _wide = Size(1280, 800);
 
@@ -74,15 +74,15 @@ Future<FakePlaybackEngine> _pump(WidgetTester tester, {required Size size, requi
     ],
     child: MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: DanaviewTheme.darkTheme,
+      theme: DovoTheme.darkTheme,
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(padding: padding, viewPadding: padding),
         child: child!,
       ),
-      home: DanaviewPlayerScreen(onBack: () {}),
+      home: DovoPlayerScreen(onBack: () {}),
     ),
   ));
-  final container = ProviderScope.containerOf(tester.element(find.byType(DanaviewPlayerScreen)));
+  final container = ProviderScope.containerOf(tester.element(find.byType(DovoPlayerScreen)));
   // No desktop title bar on the macOS test host.
   container.read(playerControllerProvider.notifier).toggleFullscreen().ignore();
   await tester.runAsync(() => container.read(queueControllerProvider.notifier).playFrom([media]));
@@ -98,32 +98,32 @@ Future<void> _settle(WidgetTester tester, {int frames = 6}) async {
 }
 
 Future<void> _openMore(WidgetTester tester) async {
-  await tester.tap(find.byIcon(DanaviewIcons.more));
+  await tester.tap(find.byIcon(DovoIcons.more));
   await _settle(tester);
 }
 
 Future<void> _finish(WidgetTester tester, FakePlaybackEngine engine, [_Lib? lib]) async {
-  DanaviewToast.dismiss();
+  DovoToast.dismiss();
   await tester.pumpWidget(const SizedBox());
   await engine.dispose();
   if (lib != null) await tester.runAsync(lib.close);
 }
 
 void main() {
-  group('flag on: Save to Danaview folder in the player menu', () {
+  group('flag on: Save to Dovo folder in the player menu', () {
     for (final (name, size) in [('phone', _phone), ('wide window', _wide)]) {
       testWidgets('$name: the Playback sheet offers it; a tap closes the sheet and saves the playing file once', (tester) async {
         final lib = (await tester.runAsync(_Lib.open))!;
         final video = File('${lib.src.path}/Holiday.mov')..writeAsBytesSync(List<int>.generate(6000, (i) => (i * 7 + 3) % 251));
         final engine = await _pump(tester, size: size, media: LibraryRepository.mediaRefForFile(video.path), lib: lib);
 
-        expect(find.byIcon(DanaviewIcons.more), findsOneWidget, reason: 'the menu is reachable at every width');
+        expect(find.byIcon(DovoIcons.more), findsOneWidget, reason: 'the menu is reachable at every width');
         await _openMore(tester);
         final row = find.byKey(_saveRow);
         await tester.ensureVisible(row);
         await _settle(tester, frames: 2);
-        expect(find.descendant(of: row, matching: find.text('Save to Danaview folder')), findsOneWidget);
-        expect(tester.getSize(row).height, greaterThanOrEqualTo(DanaviewSpacing.minTapTarget));
+        expect(find.descendant(of: row, matching: find.text('Save to Dovo folder')), findsOneWidget);
+        expect(tester.getSize(row).height, greaterThanOrEqualTo(DovoSpacing.minTapTarget));
 
         await tester.tap(row);
         // The copy runs on a worker isolate: let real time and frames pass in turn.
@@ -136,7 +136,7 @@ void main() {
         final entry = lib.store.reader.allEntries().single;
         expect(entry.sourceHint, SourceHint.player);
         expect(entry.displayName, 'Holiday.mov');
-        expect(find.text('Saved to Danaview folders'), findsOneWidget);
+        expect(find.text('Saved to Dovo folders'), findsOneWidget);
         expect(video.existsSync(), isTrue, reason: "the user's file is only read");
 
         await _finish(tester, engine, lib);

@@ -8,25 +8,25 @@
 // * the Videos tab shows just the videos grid (owner 2026-11-22), like Photos and Documents: no
 //   Continue watching, Projects, Playlists or "All videos" header, with the editor wired and not,
 //   on mobile and desktop; the grid follows the Sort and filter order and keeps its empty state;
-//   no tabs at all with DANAVIEW_FILES_HOME off. The Edit hub's tests cover the projects row
+//   no tabs at all with DOVO_FILES_HOME off. The Edit hub's tests cover the projects row
 //   (test/v12/edit_hub/edit_hub_test.dart);
 // * the search field reads "Search everything"; opening the search lists every file (an empty
 //   query), and Cancel or a tab closes it;
 // * the Sort and filter button is hidden on Home and opens the current tab's sheet elsewhere.
 
-// The root package reaches danaview_library through danaview_features.
+// The root package reaches dovo_library through dovo_features.
 // ignore_for_file: depend_on_referenced_packages
 
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/library/files/library_store_providers.dart';
-import 'package:danaview_features/src/library/filters/entry_widgets.dart' show LibraryVideoTile;
-import 'package:danaview_features/src/library/filters/home_tab_options.dart';
-import 'package:danaview_features/src/library/filters/sort_filter_sheet.dart';
-import 'package:danaview_features/src/library/home/home_tab_strip.dart' show HomeTabStrip;
-import 'package:danaview_features/src/library/search/library_search_field.dart';
-import 'package:danaview_features/src/library/tabs/all_tab.dart';
-import 'package:danaview_features/src/library/tabs/videos_tab.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/library/files/library_store_providers.dart';
+import 'package:dovo_features/src/library/filters/entry_widgets.dart' show LibraryVideoTile;
+import 'package:dovo_features/src/library/filters/home_tab_options.dart';
+import 'package:dovo_features/src/library/filters/sort_filter_sheet.dart';
+import 'package:dovo_features/src/library/home/home_tab_strip.dart' show HomeTabStrip;
+import 'package:dovo_features/src/library/search/library_search_field.dart';
+import 'package:dovo_features/src/library/tabs/all_tab.dart';
+import 'package:dovo_features/src/library/tabs/videos_tab.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -61,7 +61,7 @@ Widget _home(
   bool editor = true,
   HomeTabSlots slots = HomeTabSlots.none,
 }) =>
-    DanaviewHomeScreen(
+    DovoHomeScreen(
       onOpenPlayer: () => calls.player++,
       onOpenFolder: (_) {},
       onOpenPlaylist: calls.playlists.add,
@@ -207,7 +207,7 @@ void main() {
   group('See all opens a full screen', () {
     testWidgets('Home: Folders See all opens the Folders screen; Back returns to Home', (tester) async {
       final env = await _pump(tester, _home(_Calls()));
-      final shell = tester.state(find.byType(DanaviewHomeScreen));
+      final shell = tester.state(find.byType(DovoHomeScreen));
       expect(find.descendant(of: _page(HomeTab.home), matching: find.text('Folders')), findsOneWidget);
       await _tapKey(tester, 'home-folders-see-all');
       expect(_screen(HomeDestination.folders), findsOneWidget);
@@ -216,7 +216,7 @@ void main() {
       await _back(tester);
       expect(_screen(HomeDestination.folders), findsNothing);
       expect(_page(HomeTab.home).hitTestable(), findsOneWidget);
-      expect(tester.state(find.byType(DanaviewHomeScreen)), same(shell), reason: 'the Home is kept under the screen');
+      expect(tester.state(find.byType(DovoHomeScreen)), same(shell), reason: 'the Home is kept under the screen');
       await finishHome(tester, env);
     });
 
@@ -318,7 +318,7 @@ void main() {
       final section = find.descendant(of: _page(HomeTab.home), matching: find.byKey(const ValueKey('home-continue-watching')));
       expect(section, findsOneWidget);
       expect(find.descendant(of: section, matching: find.text('Continue watching')), findsOneWidget);
-      expect(find.descendant(of: section, matching: find.widgetWithText(DanaviewButton, 'Clear')), findsOneWidget);
+      expect(find.descendant(of: section, matching: find.widgetWithText(DovoButton, 'Clear')), findsOneWidget);
       expect(find.descendant(of: section, matching: find.byType(HomeMediaCard)), findsWidgets);
       await finishHome(tester, env);
     });
@@ -326,14 +326,14 @@ void main() {
     testWidgets('Clear asks first, then empties Continue watching', (tester) async {
       final env = await _pump(tester, _home(_Calls()));
       final section = find.descendant(of: _page(HomeTab.home), matching: find.byKey(const ValueKey('home-continue-watching')));
-      final clear = find.descendant(of: section, matching: find.widgetWithText(DanaviewButton, 'Clear'));
+      final clear = find.descendant(of: section, matching: find.widgetWithText(DovoButton, 'Clear'));
       await tester.ensureVisible(clear);
       await tester.pump();
       await tester.tap(clear);
       await pumpFrames(tester, count: 8);
       expect(tester.takeException(), isNull);
       expect(find.text('Clear Continue watching'), findsOneWidget);
-      await tester.tap(find.widgetWithText(DanaviewButton, 'Clear').last);
+      await tester.tap(find.widgetWithText(DovoButton, 'Clear').last);
       await pumpFrames(tester);
       expect(find.byKey(const ValueKey('home-continue-watching')), findsNothing);
       await finishHome(tester, env);
@@ -459,7 +459,7 @@ void main() {
         for (final sort in LibraryAllSort.values) {
           expect(find.byKey(HomeSortFilterLabels.sort(sort)), findsOneWidget, reason: '$tab $sort');
         }
-        expect(tester.widget<DanaviewChoiceChip>(find.byKey(HomeSortFilterLabels.sort(LibraryAllSort.newest))).selected, isTrue);
+        expect(tester.widget<DovoChoiceChip>(find.byKey(HomeSortFilterLabels.sort(LibraryAllSort.newest))).selected, isTrue);
         await tester.tap(find.byKey(HomeSortFilterLabels.done));
         await pumpFrames(tester);
         expect(sheet, findsNothing, reason: '$tab');
@@ -506,7 +506,7 @@ void main() {
       final entries = await lib.seedFixture(tester);
       await tester.pumpWidget(libraryTestApp(
         env,
-        DanaviewHomeScreen(
+        DovoHomeScreen(
           onOpenPlayer: () {},
           onOpenFolder: (_) {},
           onOpenPlaylist: (_) {},

@@ -2,25 +2,25 @@
 //
 // The editor's app routes and entry points (ARCH §17.1, D-17, D-31): `/projects`,
 // `/editor/:projectId?t=`, `/settings/editor`, the Home edit button, the Settings "Video editor" row
-// and the Settings › Storage contributors, gated by platform and the DANAVIEW_EDITOR flag.
+// and the Settings › Storage contributors, gated by platform and the DOVO_EDITOR flag.
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:danaview/app.dart';
-import 'package:danaview/edit_hub/edit_hub_screen.dart';
-import 'package:danaview/router/app_router.dart';
-import 'package:danaview/wiring/projects_wiring.dart' show homeProjectsOverrides;
-import 'package:danaview_editor/danaview_editor.dart';
-import 'package:danaview_editor_core/store.dart' show EmptyProjectSpec, StoreRoots;
-import 'package:danaview_editor_core/testing.dart' show MemoryStoreFs;
-import 'package:danaview_editor_engine_api/testing.dart' show FakeEditorEngine;
-import 'package:danaview_features/danaview_features.dart';
+import 'package:dovo/app.dart';
+import 'package:dovo/edit_hub/edit_hub_screen.dart';
+import 'package:dovo/router/app_router.dart';
+import 'package:dovo/wiring/projects_wiring.dart' show homeProjectsOverrides;
+import 'package:dovo_editor/dovo_editor.dart';
+import 'package:dovo_editor_core/store.dart' show EmptyProjectSpec, StoreRoots;
+import 'package:dovo_editor_core/testing.dart' show MemoryStoreFs;
+import 'package:dovo_editor_engine_api/testing.dart' show FakeEditorEngine;
+import 'package:dovo_features/dovo_features.dart';
 // ignore: implementation_imports
-import 'package:danaview_features/src/flags.dart' show FeatureFlags;
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_features/src/flags.dart' show FeatureFlags;
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import 'library_test_utils.dart';
 import 'tooltip_finder.dart';
@@ -46,7 +46,7 @@ Future<_App> _pumpApp(WidgetTester tester, {required TargetPlatform platform, re
   );
   // The Home's and the Edit hub's project cards read the editor's store, as main.dart wires them.
   final container = ProviderContainer(overrides: [...env.overrides, ...editor, if (flag) ...homeProjectsOverrides()]);
-  await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const DanaviewApp()));
+  await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const DovoApp()));
   await pumpFrames(tester);
   return _App(tester, env, container, engine);
 }
@@ -69,7 +69,7 @@ class _App {
   }
 
   Future<void> dispose() async {
-    DanaviewToast.dismiss();
+    DovoToast.dismiss();
     await tester.pumpWidget(const SizedBox());
     await pumpFrames(tester, count: 40);
     await container.read(editorRuntimeProvider)?.dispose();
@@ -82,7 +82,7 @@ class _App {
 
 void main() {
   group('platform gate', () {
-    test('supported only on iOS/Android with DANAVIEW_EDITOR; hidden on desktop and web', () {
+    test('supported only on iOS/Android with DOVO_EDITOR; hidden on desktop and web', () {
       for (final platform in TargetPlatform.values) {
         for (final flag in [true, false]) {
           final support = EditorAvailability.resolve(platform: platform, editorFlag: flag);
@@ -106,14 +106,14 @@ void main() {
     testWidgets('no edit button, no Video editor row, no storage contributor; editor routes redirect to /', (tester) async {
       final app = await _pumpApp(tester, platform: TargetPlatform.macOS, flag: true);
       try {
-        expect(find.byType(DanaviewHomeScreen), findsOneWidget);
+        expect(find.byType(DovoHomeScreen), findsOneWidget);
         expect(find.tooltip(_editorTooltip), findsNothing);
         expect(app.container.read(storageContributorsProvider), isEmpty);
         expect(app.container.read(editorRuntimeProvider), isNull);
         expect(app.engine.log.calls, isEmpty);
 
         await app.go('/settings');
-        expect(find.byType(DanaviewSettingsScreen), findsOneWidget);
+        expect(find.byType(DovoSettingsScreen), findsOneWidget);
         expect(find.byKey(const ValueKey('settings-video-editor')), findsNothing);
         expect(find.text('Video editor'), findsNothing);
 
@@ -131,7 +131,7 @@ void main() {
     });
   });
 
-  group('iOS/Android with DANAVIEW_EDITOR off', () {
+  group('iOS/Android with DOVO_EDITOR off', () {
     for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
       testWidgets('$platform: hidden entry points and redirects', (tester) async {
         final app = await _pumpApp(tester, platform: platform, flag: false);
@@ -149,7 +149,7 @@ void main() {
     }
   });
 
-  group('iOS/Android with DANAVIEW_EDITOR on', () {
+  group('iOS/Android with DOVO_EDITOR on', () {
     for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
       testWidgets('$platform: the tab bar Editor opens the Editor tab root; storage lists the editor contributors', (tester) async {
         final app = await _pumpApp(tester, platform: platform, flag: true);
@@ -163,7 +163,7 @@ void main() {
           expect(app.location, editLocation);
           final hub = tester.widget<EditHubScreen>(find.byType(EditHubScreen));
           expect(hub.showVideo, isTrue);
-          expect(hub.showFiles, isFalse, reason: 'DANAVIEW_FILES_HOME is off');
+          expect(hub.showFiles, isFalse, reason: 'DOVO_FILES_HOME is off');
           expect(tester.takeException(), isNull);
         } finally {
           await app.dispose();
@@ -246,7 +246,7 @@ void main() {
         await tester.tap(manage);
         await pumpFrames(tester, count: 10);
         expect(app.location, settingsLocation(SettingsDestination.storage));
-        expect(find.byType(DanaviewStorageScreen), findsOneWidget);
+        expect(find.byType(DovoStorageScreen), findsOneWidget);
       } finally {
         await app.dispose();
       }
@@ -259,7 +259,7 @@ void main() {
     List<String> selected(WidgetTester tester) =>
         [for (final item in tester.widget<HomePhoneTabBar>(tabBar).items) if (item.selected) item.label];
 
-    testWidgets('shows the Editor hub with the logo and a large "Danaview" title, New project, the tab bar and no back button',
+    testWidgets('shows the Editor hub with the logo and a large "Dovo" title, New project, the tab bar and no back button',
         (tester) async {
       final app = await _pumpApp(tester, platform: TargetPlatform.iOS, flag: true);
       try {
@@ -271,18 +271,18 @@ void main() {
         expect(selected(tester), ['Editor']);
         final hub = find.byType(EditHubScreen);
         expect(find.descendant(of: hub, matching: find.tooltip('Back')), findsNothing);
-        // A tab root reads "Danaview" next to the logo, like Library; "Editor" names the header for
+        // A tab root reads "Dovo" next to the logo, like Library; "Editor" names the header for
         // screen readers.
         final titleBar = find.byKey(EditHubKeys.titleBar);
         expect(find.descendant(of: titleBar, matching: find.byKey(const ValueKey('root-title-logo'))), findsOneWidget);
         expect(find.descendant(of: titleBar, matching: find.text(EditHubScreen.title)), findsNothing);
-        final title = find.descendant(of: titleBar, matching: find.text('Danaview'));
+        final title = find.descendant(of: titleBar, matching: find.text('Dovo'));
         expect(title, findsOneWidget);
-        expect(tester.widget<Text>(title).style, DanaviewTextStyles.largeTitle);
+        expect(tester.widget<Text>(title).style, DovoTextStyles.largeTitle);
         expect(tester.getSemantics(title), isSemantics(isHeader: true));
         expect(tester.getSemantics(title).label, startsWith(EditHubScreen.title));
         expect(find.byKey(EditHubKeys.video), findsOneWidget);
-        expect(find.byKey(EditHubKeys.photo), findsNothing, reason: 'DANAVIEW_FILES_HOME is off');
+        expect(find.byKey(EditHubKeys.photo), findsNothing, reason: 'DOVO_FILES_HOME is off');
         expect(find.byKey(EditHubKeys.document), findsNothing);
         expect(find.byKey(EditHubKeys.newProject), findsOneWidget);
         expect(find.descendant(of: find.byKey(EditHubKeys.projectsRow), matching: find.text('Trip')), findsOneWidget);
@@ -334,7 +334,7 @@ void main() {
       }
     });
 
-    testWidgets('DANAVIEW_FILES_HOME without the editor: the Editor tab shows the hub without Video', (tester) async {
+    testWidgets('DOVO_FILES_HOME without the editor: the Editor tab shows the hub without Video', (tester) async {
       FeatureFlags.debugFilesHomeOverride = true;
       addTearDown(FeatureFlags.debugReset);
       final app = await _pumpApp(tester, platform: TargetPlatform.iOS, flag: false);

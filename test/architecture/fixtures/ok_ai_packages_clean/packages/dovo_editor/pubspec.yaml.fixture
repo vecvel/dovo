@@ -1,0 +1,10 @@
+name: dovo_editor
+dependencies:
+  flutter:
+    sdk: flutter
+  dovo_ai_providers:
+    path: ../dovo_ai_providers
+  dovo_ai_studio:
+    path: ../dovo_ai_studio
+  dovo_editor_core:
+    path: ../dovo_editor_core

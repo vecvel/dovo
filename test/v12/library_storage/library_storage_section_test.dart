@@ -2,16 +2,16 @@
 //
 // Settings › Library storage (BUILD_PLAN HOM-17; ARCH v1.2 §5.2, V2-V1): library size and Recently
 // deleted size from the store, updated after every write; the Apple backup note and the plain
-// Android note (imported files are not in the cloud backup, owner 2026-10-22); no store (DANAVIEW_FILES_HOME off) shows zeros without errors; the
+// Android note (imported files are not in the cloud backup, owner 2026-10-22); no store (DOVO_FILES_HOME off) shows zeros without errors; the
 // layout matrix 280–1280 px × text scale 0.85–1.35 with 44 px rows and semantics labels.
 
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:danaview_features/src/library/files/library_store_providers.dart';
-import 'package:danaview_features/src/more/settings_sections/library_storage_section.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo_features/src/library/files/library_store_providers.dart';
+import 'package:dovo_features/src/more/settings_sections/library_storage_section.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../library_test_utils.dart';
 
@@ -21,7 +21,7 @@ Widget _app(LibraryTestEnv env, {double textScale = 1.0, TargetPlatform platform
     libraryTestApp(
       env,
       Scaffold(
-        backgroundColor: DanaviewColors.background,
+        backgroundColor: DovoColors.background,
         body: ListView(padding: const EdgeInsets.all(16), children: const [LibraryStorageSettingsSection()]),
       ),
       textScale: textScale,
@@ -73,7 +73,7 @@ void main() {
     await tester.pumpWidget(_app(env, store: store));
     await pumpFrames(tester);
     expect(find.text('2 files'), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('^Danaview folders, ')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Dovo folders, ')), findsOneWidget);
 
     await tester.runAsync(() => store.write((w, now) => w.trashEntries([w.reader.allEntries().firstWhere((e) => e.id.value == first).id], now: now)));
     await pumpFrames(tester);

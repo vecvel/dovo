@@ -3,7 +3,7 @@
 // View options is opened from there)
 //
 // Slice S4 QA (BUILD_PLAN v1.2 §1A, S4-Q; the S4 share of QA-105 and QA-103): the overflow and
-// accessibility matrix of every S4 surface as the app composes it (DanaviewApp, the app router,
+// accessibility matrix of every S4 surface as the app composes it (DovoApp, the app router,
 // the S2 + S3 + S4 wiring over an in-process HOM-17 library, the iOS column of the viewer router),
 // and the network guard of the S4 flows.
 //
@@ -26,24 +26,24 @@
 //
 // Network guard: an HttpOverrides spy fails any HttpClient the S4 flows create (S4 adds no host).
 
-// The root package reaches the library through danaview_features in its fixtures.
+// The root package reaches the library through dovo_features in its fixtures.
 // ignore_for_file: depend_on_referenced_packages, implementation_imports
 
 import 'dart:async';
 import 'dart:io';
 
-import 'package:danaview/app.dart';
-import 'package:danaview/router/app_router.dart' show appNavigatorKey;
-import 'package:danaview/wiring/documents_wiring.dart';
-import 'package:danaview/wiring/files_home_wiring.dart';
-import 'package:danaview/wiring/pdf_tools_wiring.dart';
-import 'package:danaview_documents/danaview_documents.dart';
-import 'package:danaview_features/danaview_features.dart';
-import 'package:danaview_features/src/flags.dart';
-import 'package:danaview_features/src/library/selection/selection_model.dart' show homeSelectionProvider;
-import 'package:danaview_library/danaview_library.dart';
-import 'package:danaview_pdf/danaview_pdf.dart';
-import 'package:danaview_ui_kit/danaview_ui_kit.dart';
+import 'package:dovo/app.dart';
+import 'package:dovo/router/app_router.dart' show appNavigatorKey;
+import 'package:dovo/wiring/documents_wiring.dart';
+import 'package:dovo/wiring/files_home_wiring.dart';
+import 'package:dovo/wiring/pdf_tools_wiring.dart';
+import 'package:dovo_documents/dovo_documents.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_features/src/library/selection/selection_model.dart' show homeSelectionProvider;
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_pdf/dovo_pdf.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -362,8 +362,8 @@ final class _App {
       await settle();
       return;
     }
-    final button = find.ancestor(of: f, matching: find.byType(DanaviewIconButton));
-    final b = tester.widget<DanaviewIconButton>(f.evaluate().isNotEmpty && f.evaluate().last.widget is DanaviewIconButton ? f.last : button.last);
+    final button = find.ancestor(of: f, matching: find.byType(DovoIconButton));
+    final b = tester.widget<DovoIconButton>(f.evaluate().isNotEmpty && f.evaluate().last.widget is DovoIconButton ? f.last : button.last);
     offScreen.add(key ?? tooltip!);
     b.onPressed!();
     await settle();
@@ -393,7 +393,7 @@ final class _App {
   }
 
   Future<void> dispose() async {
-    DanaviewToast.dismiss();
+    DovoToast.dismiss();
     for (final c in tools.open) {
       if (!c.isCompleted) c.completeError(const PdfException(PdfErrorCode.cancelled, 'end'));
     }
@@ -453,7 +453,7 @@ Future<_App> _pumpApp(WidgetTester tester, double textScale, {bool outline = tru
   ]);
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-  await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const DanaviewApp()));
+  await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const DovoApp()));
   await pumpFrames(tester);
   await tester.runAsync(() async {
     await container.read(pdfToolsSupportedProvider.future);
