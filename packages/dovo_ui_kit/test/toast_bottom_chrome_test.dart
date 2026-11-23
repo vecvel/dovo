@@ -23,7 +23,7 @@ void main() {
     final bar = tester.getRect(find.byKey(const ValueKey('bar')));
     expect(DovoBottomChrome.visibleHeight(), 84);
 
-    DovoToast.show(navigator.currentContext!, 'Saving… 42 %');
+    DovoToast.show(tester.element(find.byType(Scaffold).last), 'Saving… 42 %');
     await tester.pump(const Duration(milliseconds: 400));
     final toast = tester.getRect(find.text('Saving… 42 %'));
     expect(toast.bottom, lessThanOrEqualTo(bar.top), reason: 'above the bar, never over it');
@@ -33,7 +33,7 @@ void main() {
     navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: SizedBox.expand())));
     await tester.pumpAndSettle();
     expect(DovoBottomChrome.visibleHeight(), 0, reason: 'the page covers the bar');
-    DovoToast.show(navigator.currentContext!, 'Copied');
+    DovoToast.show(tester.element(find.byType(Scaffold).last), 'Copied');
     await tester.pump(const Duration(milliseconds: 400));
     expect(tester.getRect(find.text('Copied')).bottom, greaterThan(bar.top), reason: 'back at the bottom');
     DovoToast.dismiss();
