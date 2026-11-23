@@ -202,6 +202,62 @@ class PlayerBackgroundAudio extends StateNotifier<bool> {
 
 final playerBackgroundAudioProvider = StateNotifierProvider<PlayerBackgroundAudio, bool>((ref) => PlayerBackgroundAudio());
 
+// ---- Picture in Picture automatically (HYB-03)
+
+const String playerAutoPipKey = 'dovo.player.autoPip';
+
+/// Starts Picture in Picture by itself when the app goes to the background while a video plays on
+/// AVPlayer (iOS hybrid player). On by default; the choice goes to the engine at once and again
+/// once the saved one has loaded.
+class PlayerAutoPip extends StateNotifier<bool> {
+  PlayerAutoPip({required Future<void> Function(bool on) apply, Future<SharedPreferences> Function()? prefs})
+      : _apply = apply,
+        _prefs = prefs ?? SharedPreferences.getInstance,
+        super(true) {
+    unawaited(_load());
+  }
+
+  final Future<void> Function(bool on) _apply;
+  final Future<SharedPreferences> Function() _prefs;
+  bool _touched = false;
+
+  Future<void> _load() async {
+    var saved = true;
+    try {
+      saved = (await _prefs()).getBool(playerAutoPipKey) ?? true;
+    } on Object {
+      // No preferences (a test without mocks): stays on.
+    }
+    if (!mounted || _touched) return;
+    state = saved;
+    await _send(saved);
+  }
+
+  Future<void> set(bool on) async {
+    _touched = true;
+    state = on;
+    await _send(on);
+    try {
+      await (await _prefs()).setBool(playerAutoPipKey, on);
+    } on Object {
+      // Kept for this session.
+    }
+  }
+
+  Future<void> _send(bool on) async {
+    try {
+      await _apply(on);
+    } on Object {
+      // The engine may be shutting down; the next open uses the engine's own default.
+    }
+  }
+}
+
+final playerAutoPipProvider = StateNotifierProvider<PlayerAutoPip, bool>((ref) {
+  final engine = ref.watch(playbackEngineProvider);
+  return PlayerAutoPip(apply: engine.setAutoPictureInPicture);
+});
+
 // ---- Save frame
 
 /// Where "Save frame as photo" puts the picture: the Dovo library when it is open, else Photos.

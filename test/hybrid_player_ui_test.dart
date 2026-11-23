@@ -1,0 +1,327 @@
+// OWNER: HYB-03
+//
+// The player UI of the iOS hybrid engine (docs/v1.2/player/HYBRID_PLAYER.md): the viewport picks
+// the AVPlayer surface for an AVPlayer handle, the top bar offers Picture in Picture and AVPlayer's
+// AirPlay only when allowed, the viewport says where the picture plays while on AirPlay or in PiP,
+// the Playback sheet keeps "Picture in Picture automatically", and the app builds the hybrid engine
+// on iOS only.
+
+import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_engine/dovo_engine.dart';
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/player/player_native_state.dart';
+import 'package:dovo_features/src/player/player_options.dart' show PlayerAutoPip, playerAutoPipKey, playerAutoPipProvider;
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:dovo/wiring/player_wiring.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'tooltip_finder.dart';
+
+/// A fake engine whose video handle the test sets (an [AvVideoHandle] while "AVPlayer" plays).
+class _HybridFake extends FakePlaybackEngine {
+  Object? handle;
+
+  @override
+  dynamic get videoController => handle;
+}
+
+class _Harness {
+  _Harness(this.engine, this.prefs);
+
+  final _HybridFake engine;
+  final SharedPreferences prefs;
+}
+
+Future<_Harness> _pump(
+  WidgetTester tester, {
+  bool nativeControls = true,
+  Size size = const Size(402, 874),
+  double textScale = 1.0,
+  Map<String, Object> prefs = const {},
+}) async {
+  SharedPreferences.setMockInitialValues(prefs);
+  final store = await SharedPreferences.getInstance();
+  final engine = _HybridFake();
+  await engine.initialize();
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        playbackEngineProvider.overrideWithValue(engine),
+        sessionRepositoryProvider.overrideWithValue(SessionRepository(store)),
+        libraryRepositoryProvider.overrideWithValue(LibraryRepository(store)),
+        playerNativeControlsProvider.overrideWithValue(nativeControls),
+      ],
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: DovoTheme.darkTheme,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
+        home: const DovoPlayerScreen(),
+      ),
+    ),
+  );
+  await _settle(tester);
+  return _Harness(engine, store);
+}
+
+/// Small steps only: the player's spinners animate forever.
+Future<void> _settle(WidgetTester tester, {int frames = 5}) async {
+  for (var i = 0; i < frames; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  expect(tester.takeException(), isNull);
+}
+
+/// Something plays on [kind], with the given native state.
+Future<void> _play(
+  WidgetTester tester,
+  _HybridFake engine, {
+  PlaybackEngineKind kind = PlaybackEngineKind.avPlayer,
+  bool pipPossible = false,
+  bool pipActive = false,
+  bool airPlayActive = false,
+  String? route,
+  String? aspect,
+}) async {
+  engine.handle = kind == PlaybackEngineKind.avPlayer ? const AvVideoHandle(7) : null;
+  engine.emitMockSnapshot(PlayerSnapshot(
+    status: PlaybackStatus.playing,
+    duration: const Duration(minutes: 3),
+    transform: VideoTransform(aspectOverride: aspect),
+    engineKind: kind,
+    pipPossible: pipPossible,
+    pipActive: pipActive,
+    airPlayActive: airPlayActive,
+    airPlayRouteName: route,
+  ));
+  await _settle(tester);
+}
+
+ProviderContainer _container(WidgetTester tester) =>
+    ProviderScope.containerOf(tester.element(find.byType(DovoPlayerScreen)));
+
+void main() {
+  group('viewport', () {
+    testWidgets('an AVPlayer handle shows the AVPlayer surface inside the zoom and rotation wrappers', (tester) async {
+      final h = await _pump(tester);
+      await _play(tester, h.engine);
+      final surface = tester.widget<AvPlayerSurface>(find.byType(AvPlayerSurface));
+      expect(surface.playerId, 7);
+      expect(surface.gravity, 'aspect');
+      expect(find.ancestor(of: find.byType(AvPlayerSurface), matching: find.byKey(const ValueKey('player-view-rotation'))),
+          findsOneWidget);
+      expect(find.ancestor(of: find.byType(AvPlayerSurface), matching: find.byKey(const ValueKey('player-view-zoom'))),
+          findsOneWidget);
+    });
+
+    testWidgets('the aspect override becomes the surface gravity', (tester) async {
+      final h = await _pump(tester);
+      await _play(tester, h.engine, aspect: 'fill');
+      expect(tester.widget<AvPlayerSurface>(find.byType(AvPlayerSurface)).gravity, 'fill');
+      await _play(tester, h.engine, aspect: 'cover');
+      expect(tester.widget<AvPlayerSurface>(find.byType(AvPlayerSurface)).gravity, 'cover');
+      await _play(tester, h.engine, aspect: '16:9');
+      expect(tester.widget<AvPlayerSurface>(find.byType(AvPlayerSurface)).gravity, 'aspect');
+    });
+
+    testWidgets('libmpv (no AVPlayer handle) shows no AVPlayer surface', (tester) async {
+      final h = await _pump(tester);
+      await _play(tester, h.engine, kind: PlaybackEngineKind.mpv);
+      expect(find.byType(AvPlayerSurface), findsNothing);
+    });
+  });
+
+  group('top bar', () {
+    testWidgets('Picture in Picture shows only on AVPlayer while possible, and toggles start / stop', (tester) async {
+      final h = await _pump(tester);
+      final pip = find.byKey(const ValueKey('player-pip'));
+
+      await _play(tester, h.engine);
+      expect(pip, findsNothing, reason: 'not possible yet');
+
+      await _play(tester, h.engine, kind: PlaybackEngineKind.mpv, pipPossible: true);
+      expect(pip, findsNothing, reason: 'libmpv has no Picture in Picture');
+
+      await _play(tester, h.engine, pipPossible: true);
+      expect(pip, findsOneWidget);
+      expect(find.bySemanticsLabel('Picture in Picture'), findsWidgets);
+      await tester.tap(pip);
+      await _settle(tester);
+      expect(h.engine.pictureInPictureCalls.where((c) => !c.startsWith('auto')), ['start']);
+
+      await _play(tester, h.engine, pipActive: true);
+      expect(find.bySemanticsLabel('Exit Picture in Picture'), findsWidgets);
+      await tester.tap(pip);
+      await _settle(tester);
+      expect(h.engine.pictureInPictureCalls.where((c) => !c.startsWith('auto')), ['start', 'stop']);
+    });
+
+    testWidgets('off iOS (no native controls) neither PiP nor AVPlayer AirPlay shows', (tester) async {
+      final h = await _pump(tester, nativeControls: false);
+      await _play(tester, h.engine, pipPossible: true);
+      expect(find.byKey(const ValueKey('player-pip')), findsNothing);
+      expect(find.byType(AirPlayButton), findsNothing);
+    });
+
+    testWidgets("AVPlayer's AirPlay button shows whenever AVPlayer plays", (tester) async {
+      final h = await _pump(tester);
+      await _play(tester, h.engine);
+      expect(find.byType(AirPlayButton), findsOneWidget);
+      expect(tester.getSize(find.byType(AirPlayButton)), const Size(AirPlayButton.size, AirPlayButton.size));
+      await _play(tester, h.engine, kind: PlaybackEngineKind.mpv);
+      expect(find.byType(AirPlayButton), findsNothing);
+    });
+
+    for (final width in [280.0, 320.0, 1280.0]) {
+      for (final scale in [0.85, 1.35]) {
+        testWidgets('every top-bar button fits at $width pt, text scale $scale', (tester) async {
+          final h = await _pump(tester, size: Size(width, 700), textScale: scale);
+          await _play(tester, h.engine, pipPossible: true);
+          expect(find.byKey(const ValueKey('player-pip')), findsOneWidget);
+          expect(find.byType(AirPlayButton), findsOneWidget);
+          final pip = tester.getRect(find.byKey(const ValueKey('player-pip')));
+          expect(pip.width, greaterThanOrEqualTo(44));
+          expect(pip.right, lessThanOrEqualTo(width));
+          expect(tester.getRect(find.byType(AirPlayButton)).right, lessThanOrEqualTo(width));
+        });
+      }
+    }
+  });
+
+  group('playing elsewhere', () {
+    testWidgets('"Playing on {route}" shows over the viewport while on AirPlay', (tester) async {
+      final h = await _pump(tester);
+      await _play(tester, h.engine);
+      expect(find.byKey(const ValueKey('player-elsewhere')), findsNothing);
+
+      await _play(tester, h.engine, airPlayActive: true, route: 'Living Room TV');
+      expect(find.text('Playing on Living Room TV'), findsOneWidget);
+      expect(find.bySemanticsLabel('Playing on Living Room TV'), findsOneWidget);
+
+      await _play(tester, h.engine, airPlayActive: true);
+      expect(find.text('Playing on AirPlay'), findsOneWidget);
+
+      await _play(tester, h.engine);
+      expect(find.byKey(const ValueKey('player-elsewhere')), findsNothing);
+    });
+
+    testWidgets('Picture in Picture says where the picture went', (tester) async {
+      final h = await _pump(tester);
+      await _play(tester, h.engine, pipActive: true);
+      expect(find.text('Playing in Picture in Picture'), findsOneWidget);
+    });
+
+    testWidgets('the state fits at 280 pt with text scale 1.35', (tester) async {
+      final h = await _pump(tester, size: const Size(280, 560), textScale: 1.35);
+      await _play(tester, h.engine, airPlayActive: true, route: 'A very long living room television name, upstairs');
+      expect(find.byKey(const ValueKey('player-elsewhere-title')), findsOneWidget);
+    });
+  });
+
+  group('Picture in Picture automatically', () {
+    testWidgets('on by default, sent to the engine, and the switch turns it off and saves it', (tester) async {
+      final h = await _pump(tester);
+      expect(h.engine.pictureInPictureCalls, contains('auto:true'));
+      await _play(tester, h.engine);
+      final container = _container(tester);
+      expect(container.read(playerAutoPipProvider), isTrue);
+
+      await tester.tap(find.tooltip('More options').first);
+      await _settle(tester);
+      final row = find.byKey(const ValueKey('player-sheet-auto-pip'));
+      await tester.ensureVisible(row);
+      await _settle(tester, frames: 3);
+      expect(find.text('Picture in Picture automatically'), findsOneWidget);
+      await tester.tap(row);
+      await _settle(tester);
+
+      expect(container.read(playerAutoPipProvider), isFalse);
+      expect(h.engine.pictureInPictureCalls.last, 'auto:false');
+      expect(h.prefs.getBool(playerAutoPipKey), isFalse);
+    });
+
+    testWidgets('the switch is iOS only', (tester) async {
+      final h = await _pump(tester, nativeControls: false);
+      await _play(tester, h.engine);
+      await tester.tap(find.tooltip('More options').first);
+      await _settle(tester);
+      expect(find.byKey(const ValueKey('player-sheet-auto-pip')), findsNothing);
+    });
+
+    test('a saved "off" reaches the engine once loaded', () async {
+      SharedPreferences.setMockInitialValues({playerAutoPipKey: false});
+      final sent = <bool>[];
+      final autoPip = PlayerAutoPip(apply: (on) async => sent.add(on));
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(autoPip.state, isFalse);
+      expect(sent, [false]);
+      autoPip.dispose();
+    });
+  });
+
+  group('going to the background', () {
+    Future<void> hide(WidgetTester tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await _settle(tester);
+    }
+
+    Future<void> show(WidgetTester tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await show(tester);
+      await _settle(tester);
+    }
+
+    testWidgets('AVPlayer with automatic PiP keeps playing', (tester) async {
+      final h = await _pump(tester);
+      await _play(tester, h.engine, pipPossible: true);
+      await hide(tester);
+      expect(h.engine.currentSnapshot.status, PlaybackStatus.playing);
+      await show(tester);
+    });
+
+    testWidgets('libmpv without background audio pauses as before', (tester) async {
+      final h = await _pump(tester);
+      await _play(tester, h.engine, kind: PlaybackEngineKind.mpv);
+      await hide(tester);
+      expect(h.engine.currentSnapshot.status, PlaybackStatus.paused);
+      await show(tester);
+    });
+  });
+
+  group('wiring', () {
+    test('iOS builds the hybrid engine, everything else libmpv alone', () {
+      final mpv = FakePlaybackEngine();
+      expect(createPlaybackEngine(platform: TargetPlatform.iOS, createMpv: () => mpv), isA<HybridPlaybackEngine>());
+      for (final platform in [TargetPlatform.android, TargetPlatform.macOS, TargetPlatform.windows, TargetPlatform.linux]) {
+        expect(createPlaybackEngine(platform: platform, createMpv: () => mpv), same(mpv), reason: platform.name);
+      }
+      expect(createPlaybackEngine(platform: TargetPlatform.android), isA<MpvPlaybackEngine>());
+    });
+
+    test('the native state follows the snapshots and ignores position ticks', () async {
+      final engine = _HybridFake();
+      final notifier = PlayerNativeStateNotifier(engine);
+      final seen = <PlayerNativeState>[];
+      notifier.addListener(seen.add, fireImmediately: false);
+      engine.emitMockSnapshot(const PlayerSnapshot(engineKind: PlaybackEngineKind.avPlayer, pipPossible: true));
+      engine.emitMockSnapshot(const PlayerSnapshot(
+          engineKind: PlaybackEngineKind.avPlayer, pipPossible: true, position: Duration(seconds: 1)));
+      await Future<void>.delayed(Duration.zero);
+      expect(seen, [const PlayerNativeState(engineKind: PlaybackEngineKind.avPlayer, pipPossible: true)]);
+      expect(notifier.state.offersPip, isTrue);
+      notifier.dispose();
+      await engine.dispose();
+    });
+  });
+}
