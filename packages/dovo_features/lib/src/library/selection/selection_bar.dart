@@ -83,7 +83,9 @@ class HomeSelectionBar extends ConsumerWidget {
                   border: const Border(top: BorderSide(color: DovoColors.hairline, width: DovoBorders.width)),
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: DovoSpacing.xs),
+                  // 12 pt under the action row so the buttons don't sit on the tab bar's line
+                  // (owner 2026-11-23); 4 pt on top, where the 44 pt clear button already breathes.
+                  padding: const EdgeInsets.only(top: DovoSpacing.xs, bottom: DovoSpacing.md),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
