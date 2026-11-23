@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_engine/dovo_engine.dart';
 import 'package:dovo_platform/dovo_platform.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import '../controllers/player_controller.dart';
@@ -20,6 +21,7 @@ import 'dovo_video_viewport.dart';
 import 'player_gesture_surface.dart';
 import 'player_native_state.dart';
 import 'player_options.dart';
+import 'player_sheets.dart';
 import 'player_system_port.dart';
 import 'player_view_transform.dart';
 
@@ -121,10 +123,20 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
     SingleActivator(LogicalKeyboardKey.keyE): EditVideoIntent(),
   };
 
+  /// Inside a player sheet the player's own shortcuts are out of reach (the sheet has the focus);
+  /// these keep toggling the sheets from there.
+  static const Map<ShortcutActivator, Intent> _sheetShortcuts = <ShortcutActivator, Intent>{
+    SingleActivator(LogicalKeyboardKey.keyI): ToggleDiagnosticsIntent(),
+    SingleActivator(LogicalKeyboardKey.keyP): ToggleQueueSheetIntent(),
+    SingleActivator(LogicalKeyboardKey.comma, control: true): ToggleSettingsIntent(),
+    SingleActivator(LogicalKeyboardKey.comma, meta: true): ToggleSettingsIntent(),
+  };
+
   late final PlayerController _playerCtrl;
-  bool _showSettings = false;
-  bool _showQueue = false;
-  bool _showDiagnostics = false;
+  late final PlaybackEngine _engine;
+
+  /// Settings, Queue, Stats and the ⋯ sheet: one bottom sheet at a time.
+  late final PlayerSheetHost _sheets = PlayerSheetHost(wrapContent: _wrapSheet);
   bool _isDraggingFile = false;
   bool _isLocked = false;
   late final VoidCallback _stopFullscreenSync;
@@ -147,6 +159,7 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
   void initState() {
     super.initState();
     _playerCtrl = ref.read(playerControllerProvider.notifier);
+    _engine = ref.read(playbackEngineProvider);
     if (_isMobilePlatform) PlayerOrientation.enter(this);
     _stopFullscreenSync = PlatformBridge.listenFullscreen(_playerCtrl.syncFullscreen);
     _lifecycle = AppLifecycleListener(onInactive: _playerCtrl.saveResumePoint, onHide: _onHide, onShow: _onShow);
@@ -167,6 +180,7 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
 
   @override
   void dispose() {
+    _sheets.dispose();
     _lifecycle.dispose();
     _stopFullscreenSync();
     _remote?.cancel();
@@ -179,7 +193,9 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
       if (_sleep.mounted && _sleep.isOn) _sleep.choose(0);
       if (_view.mounted) _view.reset();
     });
-    // The engine may already be shut down when the whole app tears down.
+    // Leaving the player ends Picture in Picture and pauses (no window left playing a video whose
+    // screen is gone). The engine may already be shut down when the whole app tears down.
+    _engine.stopPictureInPicture().ignore();
     _playerCtrl.pause().ignore();
     // Library screens have no fullscreen control, so never leave the window stuck in it.
     // Deferred: listeners can't rebuild while the tree is being torn down.
@@ -278,6 +294,8 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
   }
 
   void _handleBack() {
+    // Back ends Picture in Picture too: playback pauses with the player screen (see dispose).
+    unawaited(_engine.stopPictureInPicture());
     unawaited(_playerCtrl.pause());
     unawaited(_playerCtrl.exitFullscreen());
     // Upright right away, not when the closing route is finally disposed.
@@ -286,40 +304,60 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
   }
 
   void _handleEscape() {
-    if (_showSettings || _showQueue || _showDiagnostics) {
-      setState(() {
-        _showSettings = false;
-        _showQueue = false;
-        _showDiagnostics = false;
-      });
-    } else {
-      unawaited(_playerCtrl.exitFullscreen());
-    }
+    if (!_sheets.close()) unawaited(_playerCtrl.exitFullscreen());
   }
 
   void _toggleLock() {
-    setState(() {
-      _isLocked = !_isLocked;
-      if (_isLocked) {
-        _showSettings = false;
-        _showQueue = false;
-        _showDiagnostics = false;
-      }
-    });
+    if (!_isLocked) _sheets.close();
+    setState(() => _isLocked = !_isLocked);
   }
 
   void _toggleSettings() {
-    setState(() {
-      _showSettings = !_showSettings;
-      _showQueue = false;
-    });
+    if (_isLocked || !mounted) return;
+    _sheets.toggle(
+      context,
+      PlayerSheet.settings,
+      isScrollControlled: false,
+      padding: EdgeInsets.zero,
+      builder: (_) => DovoSettingsPanel(showEditShortcut: widget.onEditVideo != null),
+    );
   }
 
   void _toggleQueue() {
-    setState(() {
-      _showQueue = !_showQueue;
-      _showSettings = false;
-    });
+    if (_isLocked || !mounted) return;
+    _sheets.toggle(
+      context,
+      PlayerSheet.queue,
+      isScrollControlled: false,
+      padding: EdgeInsets.zero,
+      builder: (_) => const DovoQueueSheet(),
+    );
+  }
+
+  void _toggleDiagnostics() {
+    if (_isLocked || !mounted) return;
+    _sheets.toggle(
+      context,
+      PlayerSheet.stats,
+      title: 'Stats for Nerds',
+      // A lighter shade: the stats are read against the playing video.
+      barrierColor: DovoColors.scrimLight,
+      builder: (_) => const DovoDiagnosticsOverlay(),
+    );
+  }
+
+  Widget _wrapSheet(BuildContext context, Widget child) {
+    return Shortcuts(
+      shortcuts: _sheetShortcuts,
+      child: Actions(
+        actions: <Type, Action<Intent>>{
+          ToggleDiagnosticsIntent: CallbackAction<ToggleDiagnosticsIntent>(onInvoke: (_) => _toggleDiagnostics()),
+          ToggleQueueSheetIntent: CallbackAction<ToggleQueueSheetIntent>(onInvoke: (_) => _toggleQueue()),
+          ToggleSettingsIntent: CallbackAction<ToggleSettingsIntent>(onInvoke: (_) => _toggleSettings()),
+        },
+        child: Focus(autofocus: true, child: child),
+      ),
+    );
   }
 
   /// Hands the current video to the editor; ignored while locked or when the action doesn't apply.
@@ -328,10 +366,7 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
     if (onEdit == null || _isLocked) return;
     final state = ref.read(playerControllerProvider);
     if (!playerCanEditVideo(state)) return;
-    setState(() {
-      _showSettings = false;
-      _showQueue = false;
-    });
+    _sheets.close();
     // FIX M-23 (QA-02): the controller's current position, not the raw snapshot, which can read 0
     // after a landed seek while paused (a late reset from the engine on a cold first launch).
     final position = _playerCtrl.currentPosition;
@@ -383,7 +418,6 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
       showPlayerToast(context, playerErrorMessage(error), kind: playerErrorToastKind(error));
     });
     final state = ref.watch(playerControllerProvider);
-    final insets = MediaQuery.paddingOf(context);
     final titleBarVisible = hasDesktopWindowChrome(context) && state.viewMode != ViewMode.fullscreen;
     final topInset = titleBarVisible ? DovoTitleBar.height : 0.0;
     final canEdit = widget.onEditVideo != null && playerCanEditVideo(state);
@@ -413,9 +447,7 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
             ToggleAlwaysOnTopIntent: CallbackAction<ToggleAlwaysOnTopIntent>(
               onInvoke: (_) => _playerCtrl.toggleAlwaysOnTop(),
             ),
-            ToggleDiagnosticsIntent: CallbackAction<ToggleDiagnosticsIntent>(
-              onInvoke: (_) => setState(() => _showDiagnostics = !_showDiagnostics),
-            ),
+            ToggleDiagnosticsIntent: CallbackAction<ToggleDiagnosticsIntent>(onInvoke: (_) => _toggleDiagnostics()),
             ToggleQueueSheetIntent: CallbackAction<ToggleQueueSheetIntent>(onInvoke: (_) => _toggleQueue()),
             ToggleSettingsIntent: CallbackAction<ToggleSettingsIntent>(onInvoke: (_) => _toggleSettings()),
             OpenFileIntent: CallbackAction<OpenFileIntent>(onInvoke: (_) => openVideoFiles(context, ref)),
@@ -438,7 +470,8 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
                     child: DovoControlsOverlay(
                       onOpenSettings: _toggleSettings,
                       onOpenQueue: _toggleQueue,
-                      onToggleDiagnostics: () => setState(() => _showDiagnostics = !_showDiagnostics),
+                      onToggleDiagnostics: _toggleDiagnostics,
+                      sheets: _sheets,
                       isLocked: _isLocked,
                       onToggleLock: _toggleLock,
                       onBack: widget.onBack == null ? null : _handleBack,
@@ -457,88 +490,12 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
                         onToggleAlwaysOnTop: _isLocked ? null : _playerCtrl.toggleAlwaysOnTop,
                       ),
                     ),
-                  if (_showSettings)
-                    _PanelSlot(
-                      topInset: topInset,
-                      maxWidth: 360,
-                      maxHeight: 640,
-                      child: DovoSettingsPanel(
-                        onClose: () => setState(() => _showSettings = false),
-                        showEditShortcut: widget.onEditVideo != null,
-                      ),
-                    ),
-                  if (_showQueue)
-                    _PanelSlot(
-                      topInset: topInset,
-                      maxWidth: 380,
-                      maxHeight: 560,
-                      child: DovoQueueSheet(onClose: () => setState(() => _showQueue = false)),
-                    ),
-                  if (_showDiagnostics)
-                    DovoDiagnosticsOverlay(
-                      onClose: () => setState(() => _showDiagnostics = false),
-                      padding: EdgeInsets.fromLTRB(
-                        insets.left,
-                        insets.top + topInset + 52,
-                        insets.right,
-                        insets.bottom + playerControlsReserve(context),
-                      ),
-                    ),
                   if (_isDraggingFile) const Positioned.fill(child: _DropHighlight()),
                 ],
               ),
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// Places a floating panel at the bottom end, between the top bar and the controls; on short
-/// screens it spans nearly the full height instead.
-class _PanelSlot extends StatelessWidget {
-  const _PanelSlot({
-    required this.topInset,
-    required this.maxWidth,
-    required this.maxHeight,
-    required this.child,
-  });
-
-  final double topInset;
-  final double maxWidth;
-  final double maxHeight;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final insets = MediaQuery.paddingOf(context);
-    final reserve = playerControlsReserve(context);
-    return Positioned.fill(
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final compact = constraints.maxWidth < DovoBreakpoints.compact;
-          final short = constraints.maxHeight < 520;
-          final side = compact ? 12.0 : 16.0;
-          return Padding(
-            padding: EdgeInsets.fromLTRB(
-              insets.left + side,
-              insets.top + topInset + (short ? 8 : 64),
-              insets.right + side,
-              insets.bottom + (short ? 8 : reserve),
-            ),
-            child: Align(
-              alignment: AlignmentDirectional.bottomEnd,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: compact ? double.infinity : maxWidth,
-                  maxHeight: maxHeight,
-                ),
-                child: child,
-              ),
-            ),
-          );
-        },
       ),
     );
   }

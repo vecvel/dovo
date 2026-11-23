@@ -11,6 +11,10 @@ import 'dovo_toast.dart';
 import '../icons/dovo_icons.dart';
 
 /// The sheet is its own route: read providers inside [builder] with Consumer/ref.watch so it stays live.
+///
+/// With [isScrollControlled] the sheet scrolls [builder]'s content itself; without it the content
+/// gets the bounded height left under the handle and brings its own single scroll view (a pinned
+/// [DovoSheetHeader] over a list, for example). [barrierColor] defaults to [DovoColors.scrim].
 Future<T?> showDovoSheet<T>(
   BuildContext context, {
   required WidgetBuilder builder,
@@ -21,22 +25,121 @@ Future<T?> showDovoSheet<T>(
   bool useRootNavigator = false,
   double maxHeightFactor = 0.85,
   EdgeInsetsGeometry padding = const EdgeInsets.fromLTRB(16, 4, 16, 16),
+  Color? barrierColor,
+}) {
+  final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
+  return navigator.push<T>(
+    createDovoSheetRoute<T>(
+      context,
+      builder: builder,
+      title: title,
+      isScrollControlled: isScrollControlled,
+      isDismissible: isDismissible,
+      showDragHandle: showDragHandle,
+      useRootNavigator: useRootNavigator,
+      maxHeightFactor: maxHeightFactor,
+      padding: padding,
+      barrierColor: barrierColor,
+    ),
+  );
+}
+
+/// The route [showDovoSheet] pushes, for callers that keep a handle on the open sheet (to close
+/// exactly that sheet later, or to know whether it is still up). Push it on the navigator of
+/// [context] (the root one with [useRootNavigator]).
+ModalRoute<T> createDovoSheetRoute<T>(
+  BuildContext context, {
+  required WidgetBuilder builder,
+  String? title,
+  bool isScrollControlled = true,
+  bool isDismissible = true,
+  bool showDragHandle = true,
+  bool useRootNavigator = false,
+  double maxHeightFactor = 0.85,
+  EdgeInsetsGeometry padding = const EdgeInsets.fromLTRB(16, 4, 16, 16),
+  Color? barrierColor,
 }) {
   final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
   // Toasts live in the root overlay and would otherwise float over the sheet's content.
   DovoToast.dismiss();
-  return navigator.push<T>(
-    _DovoSheetRoute<T>(
-      builder: builder,
-      title: title,
-      isScrollControlled: isScrollControlled,
-      dismissible: isDismissible,
-      showDragHandle: showDragHandle,
-      maxHeightFactor: maxHeightFactor,
-      padding: padding,
-      capturedThemes: InheritedTheme.capture(from: context, to: navigator.context),
-    ),
+  return _DovoSheetRoute<T>(
+    builder: builder,
+    title: title,
+    isScrollControlled: isScrollControlled,
+    dismissible: isDismissible,
+    showDragHandle: showDragHandle,
+    maxHeightFactor: maxHeightFactor,
+    padding: padding,
+    sheetBarrierColor: barrierColor ?? DovoColors.scrim,
+    capturedThemes: InheritedTheme.capture(from: context, to: navigator.context),
   );
+}
+
+/// The title row of a sheet: title (and an optional subtitle), an optional [leading] control
+/// (a back button), optional [actions] and the close button. [showDovoSheet] draws it for its
+/// `title`; content that needs a changing title or extra controls draws it itself at its top.
+/// [onClose] defaults to closing the sheet.
+class DovoSheetHeader extends StatelessWidget {
+  const DovoSheetHeader({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.leading,
+    this.actions = const <Widget>[],
+    this.onClose,
+    this.closeSemanticLabel,
+  });
+
+  final String title;
+  final String? subtitle;
+  final Widget? leading;
+  final List<Widget> actions;
+  final VoidCallback? onClose;
+
+  /// Read out for the close button instead of "Close".
+  final String? closeSemanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(leading == null ? 16 : 8, 2, 8, 6),
+      child: Row(
+        children: [
+          if (leading case final leading?) ...[leading, const SizedBox(width: 4)],
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: subtitle == null ? 2 : 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: DovoTextStyles.sheetTitle,
+                  ),
+                  if (subtitle case final subtitle?)
+                    Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: DovoTextStyles.caption),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          ...actions,
+          DovoIconButton(
+            icon: DovoIcons.close,
+            size: 30,
+            iconSize: 17,
+            variant: DovoIconButtonVariant.toolbar,
+            tooltip: 'Close',
+            semanticLabel: closeSemanticLabel,
+            onPressed: onClose ?? () => Navigator.of(context).maybePop(),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _DovoSheetRoute<T> extends PopupRoute<T> {
@@ -48,6 +151,7 @@ class _DovoSheetRoute<T> extends PopupRoute<T> {
     required this.showDragHandle,
     required this.maxHeightFactor,
     required this.padding,
+    required this.sheetBarrierColor,
     required this.capturedThemes,
   });
 
@@ -58,12 +162,13 @@ class _DovoSheetRoute<T> extends PopupRoute<T> {
   final bool showDragHandle;
   final double maxHeightFactor;
   final EdgeInsetsGeometry padding;
+  final Color sheetBarrierColor;
   final CapturedThemes capturedThemes;
 
   CurvedAnimation? _curved;
 
   @override
-  Color? get barrierColor => DovoColors.scrim;
+  Color? get barrierColor => sheetBarrierColor;
 
   @override
   bool get barrierDismissible => dismissible;
@@ -135,7 +240,10 @@ class _DovoSheet extends StatefulWidget {
 
 class _DovoSheetState extends State<_DovoSheet> with SingleTickerProviderStateMixin {
   final GlobalKey _sheetKey = GlobalKey();
-  double _drag = 0;
+
+  /// How far the sheet is dragged down. A notifier, so a drag moves the sheet without building the
+  /// content again (no rebuilds of live content while a finger is on the sheet).
+  final ValueNotifier<double> _drag = ValueNotifier<double>(0);
   double _settleFrom = 0;
   late final AnimationController _settle;
   late final Animation<Offset> _slide;
@@ -146,7 +254,7 @@ class _DovoSheetState extends State<_DovoSheet> with SingleTickerProviderStateMi
     super.initState();
     _settle = AnimationController(vsync: this, duration: DovoMotion.normal)
       ..addListener(() {
-        setState(() => _drag = _settleFrom * (1 - DovoMotion.curve.transform(_settle.value)));
+        _drag.value = _settleFrom * (1 - DovoMotion.curve.transform(_settle.value));
       });
     _slide = Tween<Offset>(begin: const Offset(0, 1), end: Offset.zero).animate(widget.animation);
     _fade = CurvedAnimation(parent: widget.animation, curve: const Interval(0, 0.5));
@@ -156,24 +264,25 @@ class _DovoSheetState extends State<_DovoSheet> with SingleTickerProviderStateMi
   void dispose() {
     _settle.dispose();
     _fade.dispose();
+    _drag.dispose();
     super.dispose();
   }
 
   void _onDragUpdate(DragUpdateDetails details) {
     if (!widget.dismissible) return;
     _settle.stop();
-    setState(() => _drag = math.max(0, _drag + (details.primaryDelta ?? 0)));
+    _drag.value = math.max(0, _drag.value + (details.primaryDelta ?? 0));
   }
 
   void _onDragEnd(DragEndDetails details) {
     if (!widget.dismissible) return;
     final height = _sheetKey.currentContext?.size?.height ?? 1;
     final velocity = details.primaryVelocity ?? 0;
-    if (velocity > 700 || _drag > height * 0.3) {
+    if (velocity > 700 || _drag.value > height * 0.3) {
       Navigator.of(context).maybePop();
       return;
     }
-    _settleFrom = _drag;
+    _settleFrom = _drag.value;
     _settle.forward(from: 0);
   }
 
@@ -253,34 +362,7 @@ class _DovoSheetState extends State<_DovoSheet> with SingleTickerProviderStateMi
                     )
                   else
                     const SizedBox(height: 8),
-                  if (widget.title != null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 2, 8, 6),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Semantics(
-                              header: true,
-                              child: Text(
-                                widget.title!,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: DovoTextStyles.sheetTitle,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          DovoIconButton(
-                            icon: DovoIcons.close,
-                            size: 30,
-                            iconSize: 17,
-                            variant: DovoIconButtonVariant.toolbar,
-                            tooltip: 'Close',
-                            onPressed: () => Navigator.of(context).maybePop(),
-                          ),
-                        ],
-                      ),
-                    ),
+                  if (widget.title case final title?) DovoSheetHeader(title: title),
                   Flexible(
                     child: widget.isScrollControlled
                         ? SingleChildScrollView(padding: widget.padding, child: content)
@@ -306,8 +388,9 @@ class _DovoSheetState extends State<_DovoSheet> with SingleTickerProviderStateMi
               opacity: _fade,
               child: SlideTransition(
                 position: _slide,
-                child: Transform.translate(
-                  offset: Offset(0, _drag),
+                child: ValueListenableBuilder<double>(
+                  valueListenable: _drag,
+                  builder: (context, drag, child) => Transform.translate(offset: Offset(0, drag), child: child),
                   child: GestureDetector(
                     onVerticalDragUpdate: _onDragUpdate,
                     onVerticalDragEnd: _onDragEnd,

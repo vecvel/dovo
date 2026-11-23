@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit_video/media_kit_video.dart' as mkv;
+import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_engine/dovo_engine.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import '../controllers/providers.dart';
 import 'dovo_player_actions.dart';
 import 'player_native_state.dart';
+import 'player_picture.dart';
 import 'player_view_transform.dart';
 
 class DovoVideoViewport extends ConsumerWidget {
@@ -42,28 +44,42 @@ class DovoVideoViewport extends ConsumerWidget {
     }
 
     final view = ref.watch(playerViewProvider);
+    final transform = state.transform;
+    // Settings > Video's aspect ratio and zoom are drawn here, the same for both engines: a ratio
+    // boxes the picture (stretched to fill the box), the zoom scales it with the pinch zoom.
+    final ratio = parseAspectRatio(transform.aspectOverride);
+    final drawsColors = ref.watch(playerViewportDrawsColorsProvider);
+    final engineDrawsSubtitles = ref.watch(playerEngineDrawsSubtitlesProvider);
     Widget video = switch (videoCtrl) {
-      final mkv.VideoController controller => mkv.Video(
-          controller: controller,
-          controls: mkv.NoVideoControls,
-          fit: _boxFit(state.transform.aspectOverride),
+      final mkv.VideoController controller => PlayerColorAdjust(
+          // libmpv's software output (iOS) has no color controls: the colors are drawn here.
+          adjust: drawsColors ? state.adjust : VideoAdjust.normal,
+          child: _mpvVideo(
+            controller,
+            fit: ratio != null ? BoxFit.fill : _boxFit(transform.aspectOverride),
+            drawsColors: drawsColors,
+            engineDrawsSubtitles: engineDrawsSubtitles,
+          ),
         ),
       // AVPlayer (iOS): iOS composes the player's own layer; the aspect override is its gravity.
+      // Color adjustments move the file to libmpv (the hybrid engine), so none apply here.
       final AvVideoHandle handle => AvPlayerSurface(
           key: const ValueKey('player-av-surface'),
           playerId: handle.playerId,
-          gravity: avGravityFor(state.transform),
+          gravity: avGravityFor(transform),
         ),
       _ => const SizedBox.shrink(),
     };
+    // The wrappers are always there so a ratio, turning or zooming never remounts the video surface.
+    video = PlayerRatioBox(key: const ValueKey('player-aspect-box'), ratio: ratio, child: video);
+    final scale = view.scale * transform.zoom.clamp(0.25, 8.0);
     // View-only: the frame is turned and zoomed on screen, the file and the engine stay as they are.
-    // The wrappers are always there so turning or zooming never remounts the video surface.
     video = Transform(
       key: const ValueKey('player-view-zoom'),
       alignment: Alignment.center,
       transform: Matrix4.identity()
         ..translateByDouble(view.offset.dx, view.offset.dy, 0, 1)
-        ..scaleByDouble(view.scale, view.scale, 1, 1),
+        ..scaleByDouble(scale, scale, 1, 1),
       child: RotatedBox(key: const ValueKey('player-view-rotation'), quarterTurns: view.quarterTurns, child: video),
     );
 
@@ -85,6 +101,35 @@ class DovoVideoViewport extends ConsumerWidget {
     return BoxFit.contain;
   }
 }
+
+/// What libmpv's picture paints around the frame. Where the viewport draws the colors the bars are
+/// left transparent (the viewport's black shows through), so the color filter tints only the
+/// picture: the filter's alpha row is the identity, so transparent stays transparent.
+@visibleForTesting
+Color playerMpvFill({required bool drawsColors}) => drawsColors ? const Color(0x00000000) : const Color(0xFF000000);
+
+/// media_kit's own Flutter subtitle view under libmpv's picture: shown only where libmpv doesn't
+/// draw the subtitles in the player's style itself ([engineDrawsSubtitles]); both would show every
+/// line twice, and the Flutter view ignores the style.
+@visibleForTesting
+mkv.SubtitleViewConfiguration playerSubtitleView({required bool engineDrawsSubtitles}) =>
+    engineDrawsSubtitles ? _noSubtitleView : const mkv.SubtitleViewConfiguration();
+
+mkv.Video _mpvVideo(
+  mkv.VideoController controller, {
+  required BoxFit fit,
+  required bool drawsColors,
+  required bool engineDrawsSubtitles,
+}) =>
+    mkv.Video(
+      controller: controller,
+      controls: mkv.NoVideoControls,
+      fit: fit,
+      fill: playerMpvFill(drawsColors: drawsColors),
+      subtitleViewConfiguration: playerSubtitleView(engineDrawsSubtitles: engineDrawsSubtitles),
+    );
+
+const mkv.SubtitleViewConfiguration _noSubtitleView = mkv.SubtitleViewConfiguration(visible: false);
 
 /// Over the viewport while the picture plays somewhere else: "Playing on {device}" with the
 /// AirPlay icon while on AirPlay, "Playing in Picture in Picture" while the PiP window shows it.

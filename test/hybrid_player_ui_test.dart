@@ -129,8 +129,41 @@ void main() {
       expect(tester.widget<AvPlayerSurface>(find.byType(AvPlayerSurface)).gravity, 'fill');
       await _play(tester, h.engine, aspect: 'cover');
       expect(tester.widget<AvPlayerSurface>(find.byType(AvPlayerSurface)).gravity, 'cover');
+      // A ratio boxes the surface to it, stretched to fill the box.
       await _play(tester, h.engine, aspect: '16:9');
+      expect(tester.widget<AvPlayerSurface>(find.byType(AvPlayerSurface)).gravity, 'fill');
+      final box = find.ancestor(of: find.byType(AvPlayerSurface), matching: find.byKey(const ValueKey('player-aspect-box')));
+      expect(tester.widget<PlayerRatioBox>(box).ratio, closeTo(16 / 9, 1e-9));
+      expect(tester.getSize(find.byType(AvPlayerSurface)).aspectRatio, closeTo(16 / 9, 0.01));
+      await _play(tester, h.engine, aspect: '4:3');
+      expect(tester.getSize(find.byType(AvPlayerSurface)).aspectRatio, closeTo(4 / 3, 0.01));
+      await _play(tester, h.engine);
+      expect(tester.widget<PlayerRatioBox>(find.byKey(const ValueKey('player-aspect-box'))).ratio, isNull);
       expect(tester.widget<AvPlayerSurface>(find.byType(AvPlayerSurface)).gravity, 'aspect');
+    });
+
+    testWidgets('switching the aspect between Auto and a ratio keeps the same AVPlayer surface', (tester) async {
+      final h = await _pump(tester);
+      await _play(tester, h.engine);
+      final element = tester.element(find.byType(AvPlayerSurface));
+      final state = tester.state(find.byType(AvPlayerSurface));
+      await _play(tester, h.engine, aspect: '16:9');
+      expect(tester.getSize(find.byType(AvPlayerSurface)).aspectRatio, closeTo(16 / 9, 0.01));
+      expect(tester.element(find.byType(AvPlayerSurface)), same(element));
+      await _play(tester, h.engine);
+      await _play(tester, h.engine, aspect: '4:3');
+      await _play(tester, h.engine, aspect: 'fill');
+      expect(tester.element(find.byType(AvPlayerSurface)), same(element));
+      expect(tester.state(find.byType(AvPlayerSurface)), same(state), reason: 'the native view is not recreated');
+    });
+
+    testWidgets('Settings zoom scales the picture on AVPlayer too', (tester) async {
+      final h = await _pump(tester);
+      await _play(tester, h.engine);
+      h.engine.emitMockSnapshot(h.engine.currentSnapshot.copyWith(transform: const VideoTransform(zoom: 2)));
+      await _settle(tester);
+      final zoom = tester.widget<Transform>(find.byKey(const ValueKey('player-view-zoom')));
+      expect(zoom.transform.getMaxScaleOnAxis(), closeTo(2, 1e-9));
     });
 
     testWidgets('libmpv (no AVPlayer handle) shows no AVPlayer surface', (tester) async {
@@ -195,6 +228,36 @@ void main() {
         });
       }
     }
+  });
+
+  group('sheets over the AVPlayer picture (PLS-01)', () {
+    testWidgets('Settings, Queue and Stats open as one sheet at a time and leave the surface in place', (tester) async {
+      final h = await _pump(tester);
+      await _play(tester, h.engine);
+      final surface = tester.element(find.byType(AvPlayerSurface));
+
+      await tester.tap(find.tooltip('More options').first);
+      await _settle(tester);
+      final settingsRow = find.text('Settings');
+      await tester.ensureVisible(settingsRow);
+      await _settle(tester, frames: 3);
+      await tester.tap(settingsRow);
+      await _settle(tester);
+      expect(find.byType(DovoSettingsPanel), findsOneWidget);
+      expect(find.byType(DovoSheetHeader), findsOneWidget, reason: 'the ⋯ sheet closed first');
+
+      await tester.tap(find.tooltip('Close'));
+      await _settle(tester);
+      await tester.tap(find.tooltip('Stats for nerds (I)'));
+      await _settle(tester);
+      expect(find.text('Stats for Nerds'), findsOneWidget);
+      expect(find.byType(DovoSheetHeader), findsOneWidget);
+      expect(tester.element(find.byType(AvPlayerSurface)), same(surface), reason: 'the picture is not rebuilt under a sheet');
+      await tester.tap(find.tooltip('Close'));
+      await _settle(tester);
+      expect(find.byType(DovoSheetHeader), findsNothing);
+      expect(tester.element(find.byType(AvPlayerSurface)), same(surface));
+    });
   });
 
   group('playing elsewhere', () {
@@ -299,6 +362,19 @@ void main() {
       await _play(tester, h.engine, kind: PlaybackEngineKind.mpv);
       await hideAndReturn(tester);
       expect(h.engine.currentSnapshot.status, PlaybackStatus.paused);
+    });
+  });
+
+  group('leaving the player (PLS-02)', () {
+    testWidgets('ends Picture in Picture and pauses, so no window plays on without its screen', (tester) async {
+      final h = await _pump(tester);
+      await _play(tester, h.engine, pipPossible: true, pipActive: true);
+      h.engine.pictureInPictureCalls.clear();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      expect(h.engine.pictureInPictureCalls, ['stop']);
+      expect(h.engine.currentSnapshot.status, isNot(PlaybackStatus.playing));
+      await h.engine.dispose();
     });
   });
 

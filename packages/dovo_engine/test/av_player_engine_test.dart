@@ -1,4 +1,6 @@
 // AvPlayerEngine over a fake native host: state mapping, volume scale, A-B loop, errors and dispose.
+import 'dart:async';
+
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_engine/dovo_engine.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -177,14 +179,75 @@ void main() {
     expect(engine.currentSnapshot.abLoop, isNull);
   });
 
-  test('speed reaches a paused player only on play (setting a rate would start it)', () async {
+  test('speed reaches a paused player at once (the native player keeps it for play)', () async {
     await setUpEngine();
     await engine.open(MediaSource.file('/m/a.mp4'));
     await engine.pause();
     await engine.setSpeed(2.0);
-    expect(host.calls.where((c) => c.startsWith('rate:')), isEmpty);
+    expect(host.calls.where((c) => c.startsWith('rate:')), ['rate:2.0']);
+    expect(engine.currentSnapshot.speed, 2.0);
+    // Back to 1x while paused reaches it too, so play doesn't resume at the old rate.
+    await engine.setSpeed(1.0);
+    expect(host.calls.last, 'rate:1.0');
     await engine.play();
-    expect(host.calls.sublist(host.calls.indexOf('play')), ['play', 'rate:2.0']);
+    expect(host.calls.last, 'play');
+  });
+
+  test('a seek while the file loads waits for it to be ready, then goes through', () async {
+    await setUpEngine();
+    await engine.open(MediaSource.file('/m/a.mp4'));
+    await host.push(status: 'loading', positionMs: 0, durationMs: 0);
+    await engine.seek(const Duration(seconds: 30), mode: SeekMode.exact);
+    expect(host.calls.where((c) => c.startsWith('seek:')), isEmpty);
+    expect(engine.pendingSeek, const Duration(seconds: 30));
+    expect(engine.currentSnapshot.position, const Duration(seconds: 30));
+    await host.push(status: 'ready', positionMs: 0);
+    expect(host.calls.where((c) => c.startsWith('seek:')), ['seek:30000:true']);
+    expect(engine.pendingSeek, isNull);
+    // Ready: seeks go straight through.
+    await engine.seek(const Duration(seconds: 5));
+    expect(host.calls.last, 'seek:5000:false');
+  });
+
+  test('a new file drops a pending seek', () async {
+    await setUpEngine();
+    await engine.open(MediaSource.file('/m/a.mp4'));
+    await engine.seek(const Duration(seconds: 30));
+    await engine.open(MediaSource.file('/m/b.mp4'));
+    await host.push(status: 'ready', positionMs: 0);
+    expect(host.calls.where((c) => c.startsWith('seek:')), isEmpty);
+  });
+
+  test('a rate the item caps is reported once as a rate fallback', () async {
+    await setUpEngine(handOff: true);
+    final fallbacks = <String>[];
+    engine.fallbacks.listen((f) => fallbacks.add(f.code));
+    await engine.open(MediaSource.file('/m/a.m4v'));
+    await host.push(status: 'playing');
+    await engine.setSpeed(3.0);
+    await host.push(status: 'playing');
+    expect(fallbacks, isEmpty);
+    // The native player clamped it to 2x.
+    await host.push(status: 'playing', rate: 2.0);
+    await host.push(status: 'playing', rate: 2.0);
+    expect(fallbacks, ['rate']);
+  });
+
+  test('no rate fallback while a setRate is still on its way', () async {
+    await setUpEngine(handOff: true);
+    final fallbacks = <String>[];
+    engine.fallbacks.listen((f) => fallbacks.add(f.code));
+    await engine.open(MediaSource.file('/m/a.mp4'));
+    await host.push(status: 'playing');
+    final gate = host.setRateGate = Completer<void>();
+    final setting = engine.setSpeed(1.5);
+    // A state from before the native player took the new rate.
+    await host.push(status: 'playing', rate: 1.0);
+    expect(fallbacks, isEmpty);
+    gate.complete();
+    await setting;
+    await host.push(status: 'playing');
+    expect(fallbacks, isEmpty);
   });
 
   test('libmpv-only features are silent no-ops; tracks, gravity and PiP reach the native side', () async {

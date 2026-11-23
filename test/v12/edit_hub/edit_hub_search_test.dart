@@ -148,10 +148,13 @@ void main() {
       expect(rect.right, 390 - 16);
       expect(rect.height, homeSearchFieldHeight(context));
 
-      // The first section's title starts 16 pt under the field.
+      // The filter tabs sit under the field like Library's, and the first section's title starts
+      // 16 pt under them (owner 2026-11-23).
+      final strip = tester.getRect(find.byKey(EditHubKeys.tabs));
+      expect(strip.top, rect.bottom + DovoSpacing.xs);
       final first = find.byType(LeadingSpaceTrim).first;
       expect(find.descendant(of: first, matching: find.byKey(EditHubKeys.video)), findsOneWidget);
-      expect(tester.getTopLeft(first).dy, rect.bottom + 16);
+      expect(tester.getTopLeft(first).dy, strip.bottom + 16);
       expect(tester.takeException(), isNull);
     });
 
@@ -166,9 +169,9 @@ void main() {
       expect(find.byKey(const ValueKey('edit-hub-search-project-party')), findsNothing);
       expect(find.byKey(EditHubKeys.resultsTools), findsNothing);
       expect(find.byKey(EditHubKeys.searchCancel), findsOneWidget);
-      // The results start 16 pt under the field, as the hub does.
-      final field = tester.getRect(find.byKey(EditHubKeys.searchField));
-      expect(tester.getTopLeft(find.byType(LeadingSpaceTrim).first).dy, field.bottom + 16);
+      // The results start 16 pt under the tabs, as the hub does.
+      final strip = tester.getRect(find.byKey(EditHubKeys.tabs));
+      expect(tester.getTopLeft(find.byType(LeadingSpaceTrim).first).dy, strip.bottom + 16);
       expect(tester.takeException(), isNull);
     });
 

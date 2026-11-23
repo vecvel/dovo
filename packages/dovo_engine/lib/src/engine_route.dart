@@ -110,12 +110,25 @@ bool isSidecarSubtitle(String mediaName, String candidate, {String subAuto = 'fu
 }
 
 /// The AVPlayer layer gravity for a view transform's aspect override: `fill` stretches, `cover`
-/// crops, everything else fits (`aspect`).
+/// crops, a ratio (`16:9`, `4:3`, `2.35:1`) stretches too (the player's viewport sizes the surface
+/// to that ratio), and no override fits (`aspect`).
 String avGravityFor(VideoTransform transform) => switch (transform.aspectOverride) {
       'fill' => 'fill',
       'cover' => 'cover',
+      final String ratio when parseAspectRatio(ratio) != null => 'fill',
       _ => 'aspect',
     };
+
+/// Width over height for an aspect override such as `16:9` or `2.35:1`, or null (no override,
+/// `fill`, `cover`, or anything unreadable).
+double? parseAspectRatio(String? value) {
+  if (value == null) return null;
+  final parts = value.split(':');
+  if (parts.length != 2) return null;
+  final w = double.tryParse(parts[0]), h = double.tryParse(parts[1]);
+  if (w == null || h == null || w <= 0 || h <= 0) return null;
+  return w / h;
+}
 
 /// The lower-case URL scheme of [uri], or null for a plain path.
 String? _schemeOf(String uri) {

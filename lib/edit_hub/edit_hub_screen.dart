@@ -24,6 +24,7 @@ import 'dart:math' as math;
 
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/library/home/home_chrome.dart' show HomeSearchRow;
+import 'package:dovo_features/src/library/home/home_tab_strip.dart' show HomeTabStrip;
 import 'package:dovo_features/src/library/library_widgets.dart' show DovoLibraryFrame;
 import 'package:dovo_library/dovo_library.dart' show FileEntry;
 import 'package:dovo_features/src/library/home/leading_space_trim.dart' show LeadingSpaceTrim;
@@ -52,6 +53,9 @@ abstract final class EditHubKeys {
 
   /// The recent projects row.
   static const projectsRow = ValueKey('edit-hub-projects-row');
+
+  /// The filter tabs under the search row (All, Video, Photo, Document).
+  static const tabs = ValueKey('edit-hub-tabs');
 
   /// The search row under the title, its field and its Cancel button.
   static const search = ValueKey('edit-hub-search');
@@ -116,6 +120,9 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
   final FocusNode _searchFocus = FocusNode(debugLabel: 'Editor hub search');
   String _query = '';
 
+  /// The selected filter tab (owner 2026-11-23): All ([HomeTab.home]), Video, Photo or Document.
+  HomeTab _tab = HomeTab.home;
+
   @override
   void initState() {
     super.initState();
@@ -165,17 +172,39 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
       files: outputs,
     );
     final searching = editHubQueryTerms(_query).isNotEmpty;
+    // The filter tabs, like Library's strip: All plus each kind the hub has.
+    final tabs = editHubTabs(showVideo: showVideo, photoTools: photoTools.isNotEmpty, documentTools: documentTools.isNotEmpty);
+    final tab = tabs.contains(_tab) ? _tab : HomeTab.home;
+    final showTabs = tabs.length > 2;
 
     return Scaffold(
       backgroundColor: DovoColors.background,
       body: DovoLibraryFrame(
         separatorAtRest: false,
+        // The same line as Library's under its tabs, once the page scrolls under the bar.
+        scrolledSeparatorColor: DovoColors.border,
+        separatorWidth: DovoBorders.width,
         topBar: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             DovoRootTitleBar(key: EditHubKeys.titleBar, title: EditHubScreen.title, onBack: widget.onBack),
-            if (!empty) _searchRow(),
+            if (!empty) _searchRow(tabsBelow: showTabs),
+            if (!empty && showTabs)
+              LayoutBuilder(
+                builder: (context, constraints) => HomeTabStrip(
+                  key: EditHubKeys.tabs,
+                  tabs: tabs,
+                  // No tab is selected while the search shows every match.
+                  selected: searching ? null : tab,
+                  labelOf: editHubTabLabel,
+                  onSelected: (t) {
+                    if (searching) _cancelSearch();
+                    setState(() => _tab = t);
+                  },
+                  padding: DovoSpacing.pageInsets(constraints.maxWidth),
+                ),
+              ),
           ],
         ),
         body: empty
@@ -194,17 +223,26 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
                   // The first section, or the results, starts 16 pt under the search field (the
                   // top bar's bottom padding plus this), as Library's pages start under its strip.
                   final padding = insets.copyWith(
-                    top: editHubContentGap - editHubSearchBottomPadding,
+                    // With the tabs, 16 pt under the strip like Library's pages.
+                    top: showTabs ? DovoSpacing.page : editHubContentGap - editHubSearchBottomPadding,
                     bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
                   );
                   return ListView(
-                    key: searching ? EditHubKeys.results : const PageStorageKey('edit-hub-list'),
+                    key: searching ? EditHubKeys.results : PageStorageKey('edit-hub-list-${tab.name}'),
                     keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                     padding: padding,
                     children: _leadingTrimmed(
                       searching
                           ? _resultSections(context, results, now)
-                          : _hubSections(context, projects: projects, photoTools: photoTools, documentTools: documentTools, recent: recent, now: now),
+                          : _hubSections(
+                              context,
+                              projects: projects,
+                              photoTools: photoTools,
+                              documentTools: documentTools,
+                              recent: editHubRecentFor(tab, recent),
+                              now: now,
+                              tab: tab,
+                            ),
                     ),
                   );
                 },
@@ -216,13 +254,14 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
   /// The search row under the title, placed and styled like Library's: the kit's search field at
   /// the page inset, its top where Library's sits (the title bar's bottom padding plus this one's
   /// top add up to Library's 12 pt), no filter button, and Cancel while searching.
-  Widget _searchRow() {
+  Widget _searchRow({bool tabsBelow = false}) {
     final open = _searchFocus.hasFocus || _search.text.isNotEmpty;
     return LayoutBuilder(
       builder: (context, constraints) => Padding(
         padding: DovoSpacing.pageInsets(constraints.maxWidth).copyWith(
           top: DovoSpacing.md - DovoSpacing.xs,
-          bottom: editHubSearchBottomPadding,
+          // Library's gap between its search row and its tabs.
+          bottom: tabsBelow ? DovoSpacing.xs : editHubSearchBottomPadding,
         ),
         child: HomeSearchRow(
           key: EditHubKeys.search,
@@ -259,8 +298,10 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
     required List<EditHubDocumentTool> documentTools,
     required List<EditHubRecent> recent,
     required DateTime now,
+    HomeTab tab = HomeTab.home,
   }) {
     final onOpenProject = widget.onOpenProject;
+    bool shows(HomeTab kind) => tab == HomeTab.home || tab == kind;
     var first = true;
     bool takeFirst() {
       final f = first;
@@ -269,7 +310,7 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
     }
 
     return [
-      if (widget.showVideo)
+      if (widget.showVideo && shows(HomeTab.videos))
         _Section(
           key: EditHubKeys.video,
           header: DovoSectionHeader.large(
@@ -302,13 +343,13 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
             ],
           ],
         ),
-      if (photoTools.isNotEmpty)
+      if (photoTools.isNotEmpty && shows(HomeTab.photos))
         _Section(
           key: EditHubKeys.photo,
           header: DovoSectionHeader.large('Photo', padding: _headerPadding(takeFirst())),
           children: [_toolGrid(context, photoTools: photoTools)],
         ),
-      if (documentTools.isNotEmpty)
+      if (documentTools.isNotEmpty && shows(HomeTab.documents))
         _Section(
           key: EditHubKeys.document,
           header: DovoSectionHeader.large('Document', padding: _headerPadding(takeFirst())),
@@ -430,6 +471,32 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
 /// The gap from the search field's bottom to the first section or the results (Library's pages
 /// start 16 pt under its tab strip).
 const double editHubContentGap = DovoSpacing.lg;
+
+/// The hub's filter tabs, Library's strip reused (owner 2026-11-23): All, then Video, Photo and
+/// Document for the kinds the hub has.
+List<HomeTab> editHubTabs({required bool showVideo, required bool photoTools, required bool documentTools}) => [
+      HomeTab.home,
+      if (showVideo) HomeTab.videos,
+      if (photoTools) HomeTab.photos,
+      if (documentTools) HomeTab.documents,
+    ];
+
+/// A filter tab's label in the hub.
+String editHubTabLabel(HomeTab tab) => switch (tab) {
+      HomeTab.home => 'All',
+      HomeTab.videos => 'Video',
+      HomeTab.photos => 'Photo',
+      HomeTab.documents => 'Document',
+    };
+
+/// The Recent rows a tab shows: projects under Video, files (PDFs made with the tools) under
+/// Document, none under Photo, everything under All.
+List<EditHubRecent> editHubRecentFor(HomeTab tab, List<EditHubRecent> recent) => switch (tab) {
+      HomeTab.home => recent,
+      HomeTab.videos => [for (final r in recent) if (r is EditHubRecentProject) r],
+      HomeTab.photos => const [],
+      HomeTab.documents => [for (final r in recent) if (r is EditHubRecentFile) r],
+    };
 
 /// The top bar's padding under the search field: content scrolls under the bar this far below
 /// the field, never flush against it.

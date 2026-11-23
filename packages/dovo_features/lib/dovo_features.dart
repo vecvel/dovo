@@ -20,6 +20,8 @@ export 'src/more/dovo_more_screen.dart';
 export 'src/more/dovo_profile_screen.dart';
 export 'src/more/dovo_settings_screen.dart';
 export 'src/player/dovo_controls_overlay.dart';
+export 'src/player/player_sheets.dart';
+export 'src/player/player_picture.dart';
 export 'src/player/dovo_player_actions.dart' show PlayerOrientation;
 export 'src/player/dovo_player_screen.dart';
 export 'src/player/dovo_video_viewport.dart';

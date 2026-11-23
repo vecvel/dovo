@@ -105,7 +105,7 @@ abstract final class MarkerStrings {
   static const String notEditable = 'This project can’t be edited right now.';
 
   /// Names of the six palette colours (`Marker.colorIndex`), in palette order.
-  static const List<String> colorNames = ['Amber', 'Red', 'Green', 'Cyan', 'Indigo', 'Purple'];
+  static const List<String> colorNames = ['Amber', 'Red', 'Blue', 'Cyan', 'Indigo', 'Purple'];
 
   /// The name of colour [index] (out-of-range indices use the default colour's name).
   static String colorName(int index) => index >= 0 && index < colorNames.length ? colorNames[index] : colorNames.first;

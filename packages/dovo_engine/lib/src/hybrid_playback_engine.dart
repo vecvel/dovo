@@ -20,9 +20,13 @@ import 'playback_engine.dart';
 ///   active engine's, and [videoController] is its handle ([AvVideoHandle] or media_kit's).
 /// - **Handoff:** when AVPlayer refuses a file while loading, or a libmpv-only feature is asked for
 ///   (video adjustments, deinterlacing, audio filters, audio or subtitle delay, an extra subtitle
-///   file, a secondary subtitle, a decoder mode, raw mpv), the file moves to libmpv at the same
+///   file, a secondary subtitle, software decoding, a volume boost over 100 %, a speed AVPlayer
+///   can't play, a styled subtitle on screen, raw mpv), the file moves to libmpv at the same
 ///   position, with its play state, speed, volume and the tracks whose ids map. It comes back to
 ///   AVPlayer only on the next [open].
+/// - **Live settings:** every snapshot carries the settings as asked for (speed, volume, colors,
+///   audio filter, delays, view transform, subtitle style), whichever engine plays and while a
+///   handoff is still under way, so the controls show a change the moment it is made.
 /// - Picture in Picture is AVPlayer's; on libmpv the calls do nothing.
 class HybridPlaybackEngine implements PlaybackEngine {
   HybridPlaybackEngine({
@@ -207,11 +211,19 @@ class HybridPlaybackEngine implements PlaybackEngine {
   // ---- Routing
 
   /// Whether the player's lasting settings need libmpv for every file (an audio filter,
-  /// deinterlacing or a decoder mode); per-file ones (delays, adjustments) are set after open.
+  /// deinterlacing, software decoding, a speed out of AVPlayer's range); per-file ones (delays,
+  /// adjustments) are set after open. A volume boost is per file too: it moves the file playing
+  /// when it is asked for, and a file that opens on AVPlayer plays at 100 % at most (see [open]),
+  /// so a saved boost never keeps every later file off AVPlayer (Picture in Picture, AirPlay).
   bool get _settingsNeedMpv =>
       (_audioFilter != null && !isNeutralAudioFilter(_audioFilter!)) ||
       _deinterlace == true ||
-      (_hwdec != null && _hwdec != HwdecMode.autoSafe);
+      (_hwdec != null && hwdecNeedsMpv(_hwdec!)) ||
+      !avPlayerCanPlayRate(_speed);
+
+  /// Whether the subtitle style differs from what AVPlayer draws (iOS draws its own captions):
+  /// a styled subtitle on screen moves the file to libmpv, which draws the style.
+  bool get _styledSubtitles => _subtitleStyle != null && !isDefaultSubtitleStyle(_subtitleStyle!);
 
   Future<PlaybackEngineKind> _engineFor(MediaSource source) async {
     final route = routeFor(source);
@@ -271,6 +283,12 @@ class HybridPlaybackEngine implements PlaybackEngine {
     if (previous != null && !identical(previous, engine)) await previous.stop();
     if (gen != _openGen || _disposed) return;
     _activate(engine);
+    // AVPlayer stops at 100 %: a boost from an earlier file (or restored at launch) ends here
+    // instead of moving this file to libmpv; the controls show the volume it plays at.
+    if (identical(engine, _av) && _volume > 100) {
+      _volume = 100;
+      _emit(_current);
+    }
     await _sync(engine);
     if (gen != _openGen || _disposed) return;
     _activeGen = gen;
@@ -290,11 +308,12 @@ class HybridPlaybackEngine implements PlaybackEngine {
     final av = _av!;
     // The file AVPlayer has (a newer open may be routing another one).
     final source = av.source;
-    if (source == null || _activeGen != _openGen) return;
+    if (source == null || _activeGen != _openGen || _disposed) return;
     final gen = _openGen;
     final snap = av.currentSnapshot;
     final loaded = snap.duration > Duration.zero && snap.status != PlaybackStatus.loading;
-    final position = loaded ? snap.position : (_openStartAt ?? Duration.zero);
+    // A seek asked for while AVPlayer was still loading is where the file goes on.
+    final position = av.pendingSeek ?? (loaded ? snap.position : (_openStartAt ?? Duration.zero));
     final play = av.playIntent;
     final abLoop = loaded ? snap.abLoop : null;
     _carry = _Carry(position, snap.duration);
@@ -306,11 +325,13 @@ class HybridPlaybackEngine implements PlaybackEngine {
     if (gen != _openGen || _disposed) return;
     _activate(mpv);
     await av.stop();
+    if (gen != _openGen || _disposed) return;
     await _sync(mpv);
     if (gen != _openGen || _disposed) return;
     await mpv.open(source, startAt: position > Duration.zero ? position : null);
     if (gen != _openGen || _disposed) return;
     if (!play) await mpv.pause();
+    if (gen != _openGen || _disposed) return;
     if (abLoop != null) await mpv.setAbLoop(abLoop.a, abLoop.b);
   }
 
@@ -324,6 +345,7 @@ class HybridPlaybackEngine implements PlaybackEngine {
     if (loaded != null) {
       await loaded.future.timeout(handoffLoadTimeout, onTimeout: () {});
     }
+    if (_disposed) return null;
     return identical(_active, _mpv) ? _mpv : null;
   }
 
@@ -347,6 +369,15 @@ class HybridPlaybackEngine implements PlaybackEngine {
   void _onSnapshot(PlaybackEngine from, PlayerSnapshot s) {
     _lastOf[from] = s;
     if (!identical(from, _active)) return;
+    // A subtitle AVPlayer shows (chosen, or on by default in the file) while a style is set: iOS
+    // would draw it in its own style, so libmpv takes the file and draws the chosen one.
+    if (identical(from, _av) &&
+        _styledSubtitles &&
+        s.tracks.selectedSubtitleTrackId != null &&
+        s.status != PlaybackStatus.loading &&
+        _activeGen == _openGen) {
+      unawaited(_handOffToMpv());
+    }
     var out = s;
     final carry = _carry;
     if (carry != null && identical(from, _mpv)) {
@@ -387,14 +418,24 @@ class HybridPlaybackEngine implements PlaybackEngine {
   }
 
   void _emit(PlayerSnapshot s) {
-    _current = s;
-    if (!_snapshotController.isClosed) _snapshotController.add(s);
+    _current = _present(s);
+    if (!_snapshotController.isClosed) _snapshotController.add(_current);
   }
 
-  /// Before any file, the settings still show in the snapshot.
-  void _emitIdle(PlayerSnapshot s) {
-    if (_active == null) _emit(s);
-  }
+  /// [s] with the settings as the player asked for them: AVPlayer reports neutral colors, filters
+  /// and delays (it has none), and a handoff takes a moment, but the controls follow the request
+  /// at once.
+  PlayerSnapshot _present(PlayerSnapshot s) => s.copyWith(
+        speed: _speed,
+        volume: _volume,
+        muted: _muted,
+        adjust: _adjust,
+        transform: _transform,
+        subtitleStyle: _subtitleStyle,
+        audioFilter: _audioFilter,
+        audioDelay: _audioDelay,
+        subtitleDelay: _subtitleDelay,
+      );
 
   // ---- Transport
 
@@ -431,20 +472,23 @@ class HybridPlaybackEngine implements PlaybackEngine {
   @override
   Future<void> setVolume(double percent) async {
     _volume = percent.clamp(0.0, 300.0);
-    _emitIdle(_current.copyWith(volume: _volume));
+    _emit(_current);
+    // AVPlayer stops at 100 %: a boost is libmpv's.
+    if (_volume > 100 && _onAv) await _handOffToMpv();
     await _setting('volume', _volume, (e) => e.setVolume(_volume));
   }
 
   @override
   Future<void> setMuted(bool muted) async {
     _muted = muted;
-    _emitIdle(_current.copyWith(muted: muted));
+    _emit(_current);
     await _setting('muted', muted, (e) => e.setMuted(muted));
   }
 
   @override
   Future<void> setAudioDelay(Duration delay) async {
     _audioDelay = delay;
+    _emit(_current);
     if (delay != Duration.zero && _onAv) await _handOffToMpv();
     await _setting('audioDelay', delay, (e) => e.setAudioDelay(delay));
   }
@@ -455,6 +499,7 @@ class HybridPlaybackEngine implements PlaybackEngine {
   @override
   Future<void> setAudioFilters(AudioFilter filter) async {
     _audioFilter = filter;
+    _emit(_current);
     if (!isNeutralAudioFilter(filter) && _onAv) await _handOffToMpv();
     await _setting('audioFilter', filter, (e) => e.setAudioFilters(filter));
   }
@@ -464,7 +509,9 @@ class HybridPlaybackEngine implements PlaybackEngine {
   @override
   Future<void> setSpeed(double speed) async {
     _speed = speed.clamp(0.0625, 16.0);
-    _emitIdle(_current.copyWith(speed: _speed));
+    _emit(_current);
+    // Out of AVPlayer's range: libmpv plays it (a rate the item caps comes back as a fallback).
+    if (!avPlayerCanPlayRate(_speed) && _onAv) await _handOffToMpv();
     await _setting('speed', _speed, (e) => e.setSpeed(_speed));
   }
 
@@ -474,6 +521,7 @@ class HybridPlaybackEngine implements PlaybackEngine {
   @override
   Future<void> setVideoAdjust(VideoAdjust adjust) async {
     _adjust = adjust;
+    _emit(_current);
     if (!isNeutralVideoAdjust(adjust) && _onAv) await _handOffToMpv();
     await _setting('adjust', adjust, (e) => e.setVideoAdjust(adjust));
   }
@@ -481,12 +529,14 @@ class HybridPlaybackEngine implements PlaybackEngine {
   @override
   Future<void> setVideoTransform(VideoTransform t) async {
     _transform = t;
+    _emit(_current);
     await _setting('transform', t, (e) => e.setVideoTransform(t));
   }
 
   @override
   Future<void> setDeinterlace(bool on) async {
     _deinterlace = on;
+    _emit(_current);
     if (on && _onAv) await _handOffToMpv();
     await _setting('deinterlace', on, (e) => e.setDeinterlace(on));
   }
@@ -494,7 +544,8 @@ class HybridPlaybackEngine implements PlaybackEngine {
   @override
   Future<void> setHwdec(HwdecMode mode) async {
     _hwdec = mode;
-    if (_onAv) await _handOffToMpv();
+    // AVPlayer always decodes in hardware: only software decoding needs libmpv.
+    if (hwdecNeedsMpv(mode) && _onAv) await _handOffToMpv();
     await _setting('hwdec', mode, (e) => e.setHwdec(mode));
   }
 
@@ -512,6 +563,7 @@ class HybridPlaybackEngine implements PlaybackEngine {
   @override
   Future<void> setSubtitleDelay(Duration delay) async {
     _subtitleDelay = delay;
+    _emit(_current);
     if (delay != Duration.zero && _onAv) await _handOffToMpv();
     await _setting('subtitleDelay', delay, (e) => e.setSubtitleDelay(delay));
   }
@@ -519,6 +571,8 @@ class HybridPlaybackEngine implements PlaybackEngine {
   @override
   Future<void> setSubtitleStyle(SubtitleStyle style) async {
     _subtitleStyle = style;
+    _emit(_current);
+    if (_onAv && _styledSubtitles && _current.tracks.selectedSubtitleTrackId != null) await _handOffToMpv();
     await _setting('subtitleStyle', style, (e) => e.setSubtitleStyle(style));
   }
 
@@ -588,8 +642,15 @@ class HybridPlaybackEngine implements PlaybackEngine {
     }
     _subscriptions.clear();
     _active = null;
-    await _mpv?.dispose();
-    await _av?.dispose();
+    // An engine still starting is disposed once it has started (not under its feet).
+    for (final ready in [_mpvReady, _avReady]) {
+      if (ready == null) continue;
+      try {
+        await (await ready).dispose();
+      } catch (e) {
+        _debug('engine dispose failed: ${e.runtimeType}');
+      }
+    }
     await _snapshotController.close();
     await _errorController.close();
     _textureId.dispose();
@@ -630,6 +691,29 @@ Future<bool> findSidecarSubtitles(String mediaPath, EngineConfig config) async {
 /// Whether [adjust] leaves the picture as it is (AVPlayer can play it).
 bool isNeutralVideoAdjust(VideoAdjust adjust) =>
     adjust.brightness == 0 && adjust.contrast == 0 && adjust.saturation == 0 && adjust.gamma == 0 && adjust.hue == 0;
+
+/// Whether AVPlayer can play at [speed]: its native player takes 0.25x–4x (an item may cap it
+/// lower; that comes back as an [AvFallback] `rate`).
+bool avPlayerCanPlayRate(double speed) => speed >= 0.25 - 1e-9 && speed <= 4.0 + 1e-9;
+
+/// Whether decoding [mode] needs libmpv: AVPlayer decodes in hardware, so only software decoding.
+bool hwdecNeedsMpv(HwdecMode mode) => mode == HwdecMode.no;
+
+/// Whether [style] is the default one (iOS draws AVPlayer's subtitles in its own style; any other
+/// style needs libmpv).
+bool isDefaultSubtitleStyle(SubtitleStyle style) {
+  const d = SubtitleStyle.normal;
+  return style.fontFamily == d.fontFamily &&
+      style.fontSize == d.fontSize &&
+      style.fontColor == d.fontColor &&
+      style.borderColor == d.borderColor &&
+      style.borderSize == d.borderSize &&
+      style.backgroundColor == d.backgroundColor &&
+      style.shadowOffset == d.shadowOffset &&
+      style.verticalPosition == d.verticalPosition &&
+      style.scale == d.scale &&
+      style.assOverrideMode == d.assOverrideMode;
+}
 
 /// Whether [filter] leaves the sound as it is: a flat equalizer, no night mode, no loudness
 /// normalization and automatic channels (AVPlayer can play it).

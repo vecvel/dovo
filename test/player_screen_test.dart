@@ -291,10 +291,17 @@ Future<void> _runFullFlow(WidgetTester tester, _Surface surface, double textScal
   await tester.tap(find.byIcon(DovoIcons.info));
   await _settle(tester);
   expect(find.text('Stats for Nerds'), findsOneWidget);
-  _expectWithin(tester, find.byType(DovoSurface).last, _safeRect(surface));
-  await tester.tap(_inPanel(DovoDiagnosticsOverlay, find.byIcon(DovoIcons.close)));
+  expect(find.byType(DovoSheetHeader), findsOneWidget, reason: 'one sheet at a time');
+  // The sheet's scroll view (the stats scroll inside it on short screens) stays in the safe area.
+  _expectWithin(
+    tester,
+    find.ancestor(of: find.byType(DovoDiagnosticsOverlay), matching: find.byType(SingleChildScrollView)).first,
+    _safeRect(surface),
+  );
+  await tester.tap(find.tooltip('Close'));
   await _settle(tester);
   expect(find.text('Stats for Nerds'), findsNothing);
+  expect(find.byType(DovoSheetHeader), findsNothing);
 
   await tester.tap(find.byIcon(DovoIcons.unlock));
   await _settle(tester);
@@ -826,6 +833,237 @@ void main() {
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
+  });
+
+  group('player sheets (PLS-01)', () {
+    Future<_Harness> pumpPlaying(WidgetTester tester, {_Surface? surface, double textScale = 1.0}) async {
+      final harness = await _pumpPlayer(tester, surface ?? _touchSurfaces[3], textScale);
+      final container = _container(tester);
+      container.read(playerControllerProvider.notifier).toggleFullscreen();
+      container.read(queueControllerProvider.notifier).playFrom(_queueItems(30));
+      await _settle(tester);
+      return harness;
+    }
+
+    Future<void> press(WidgetTester tester, LogicalKeyboardKey key, {bool control = false}) async {
+      if (control) await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(key);
+      if (control) await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await _settle(tester);
+    }
+
+    final sheets = find.byType(DovoSheetHeader);
+    final playerScreen = find.byType(DovoPlayerScreen);
+
+    double scrollPixels(WidgetTester tester, Finder scrollView) => tester
+        .state<ScrollableState>(find.descendant(of: scrollView, matching: find.byType(Scrollable)).first)
+        .position
+        .pixels;
+
+    testWidgets('Settings, Queue and Stats are bottom sheets over the player, never cards on it', (tester) async {
+      final harness = await pumpPlaying(tester);
+      for (final (key, control, panel) in const [
+        (LogicalKeyboardKey.comma, true, DovoSettingsPanel),
+        (LogicalKeyboardKey.keyP, false, DovoQueueSheet),
+        (LogicalKeyboardKey.keyI, false, DovoDiagnosticsOverlay),
+      ]) {
+        await press(tester, key, control: control);
+        expect(find.byType(panel), findsOneWidget, reason: '$panel opens');
+        expect(find.descendant(of: playerScreen, matching: find.byType(panel)), findsNothing,
+            reason: '$panel lives in a sheet route, not in the player Stack');
+        expect(find.descendant(of: find.byType(panel), matching: find.byType(DovoSurface)), findsNothing,
+            reason: 'no card inside the sheet');
+        expect(sheets, findsOneWidget);
+        expect(find.tooltip('Close'), findsOneWidget, reason: 'one close button: the sheet header');
+        await press(tester, key, control: control);
+        expect(find.byType(panel), findsNothing, reason: 'the same toggle closes it');
+        expect(sheets, findsNothing);
+      }
+      await harness.engine.dispose();
+    });
+
+    testWidgets('one sheet at a time: shortcuts inside a sheet swap it, repeated opens never stack', (tester) async {
+      final harness = await pumpPlaying(tester);
+      await press(tester, LogicalKeyboardKey.comma, control: true);
+      expect(find.byType(DovoSettingsPanel), findsOneWidget);
+      // The keys reach the player from inside the open sheet.
+      await press(tester, LogicalKeyboardKey.keyP);
+      expect(find.byType(DovoSettingsPanel), findsNothing);
+      expect(find.byType(DovoQueueSheet), findsOneWidget);
+      expect(sheets, findsOneWidget);
+      await press(tester, LogicalKeyboardKey.keyI);
+      expect(find.byType(DovoQueueSheet), findsNothing);
+      expect(find.byType(DovoDiagnosticsOverlay), findsOneWidget);
+      expect(sheets, findsOneWidget);
+      await press(tester, LogicalKeyboardKey.keyI);
+      expect(sheets, findsNothing);
+
+      // Opening from the controls several times in one frame leaves at most one sheet up.
+      final overlay = tester.widget<DovoControlsOverlay>(find.byType(DovoControlsOverlay));
+      overlay.onOpenQueue();
+      overlay.onOpenSettings();
+      overlay.onOpenSettings();
+      overlay.onOpenSettings();
+      await _settle(tester);
+      expect(find.byType(DovoQueueSheet), findsNothing);
+      expect(find.byType(DovoSettingsPanel), findsOneWidget);
+      expect(sheets, findsOneWidget);
+      await press(tester, LogicalKeyboardKey.escape);
+      expect(sheets, findsNothing, reason: 'Escape closes the sheet');
+      await harness.engine.dispose();
+    });
+
+    testWidgets('the ⋯ sheet closes before Settings or Queue opens from it', (tester) async {
+      final harness = await pumpPlaying(tester);
+      for (final (row, panel) in const [('Settings', DovoSettingsPanel), ('Queue', DovoQueueSheet)]) {
+        await tester.tap(find.byIcon(DovoIcons.more));
+        await _settle(tester);
+        expect(find.text('Volume'), findsOneWidget);
+        await _tapVisible(tester, find.text(row));
+        await _settle(tester);
+        expect(find.text('Volume'), findsNothing, reason: 'the ⋯ sheet is gone');
+        expect(find.byType(panel), findsOneWidget);
+        expect(sheets, findsOneWidget);
+        await tester.tap(find.tooltip('Close'));
+        await _settle(tester);
+        expect(sheets, findsNothing);
+      }
+      // Toggling Settings again after a close opens a fresh one (the closed route is forgotten).
+      await press(tester, LogicalKeyboardKey.comma, control: true);
+      expect(find.byType(DovoSettingsPanel), findsOneWidget);
+      await harness.engine.dispose();
+    });
+
+    testWidgets('dragging a sheet down closes it and the next toggle opens it again', (tester) async {
+      final harness = await pumpPlaying(tester);
+      await press(tester, LogicalKeyboardKey.keyI);
+      expect(find.byType(DovoDiagnosticsOverlay), findsOneWidget);
+      await tester.drag(find.text('Stats for Nerds'), const Offset(0, 500));
+      await _settle(tester);
+      expect(sheets, findsNothing);
+      await press(tester, LogicalKeyboardKey.keyI);
+      expect(find.byType(DovoDiagnosticsOverlay), findsOneWidget, reason: 'not mistaken for still open');
+      await harness.engine.dispose();
+    });
+
+    testWidgets('stats update live in the open sheet without moving its scroll', (tester) async {
+      final harness = await pumpPlaying(tester, surface: _touchSurfaces[4], textScale: 1.35);
+      await press(tester, LogicalKeyboardKey.keyI);
+      // Paused, so the fake engine's own playback ticks don't replace these stats.
+      PlayerSnapshot snapshot(String resolution, int dropped) => PlayerSnapshot(
+            status: PlaybackStatus.paused,
+            position: const Duration(minutes: 1),
+            duration: const Duration(minutes: 10),
+            stats: DiagnosticsStats(resolution: resolution, droppedFrames: dropped, videoCodec: 'h264'),
+          );
+      harness.engine.emitMockSnapshot(snapshot('1280x720', 1));
+      await _settle(tester, frames: 2);
+      expect(find.text('1280x720'), findsOneWidget);
+
+      final body = find.byType(DovoDiagnosticsOverlay);
+      final scrollView = find.ancestor(of: body, matching: find.byType(SingleChildScrollView)).first;
+      final position = tester.state<ScrollableState>(find.descendant(of: scrollView, matching: find.byType(Scrollable)).first).position;
+      expect(position.maxScrollExtent, greaterThan(0), reason: 'short landscape: the stats scroll');
+      await tester.drag(find.text('1280x720'), const Offset(0, -60));
+      await _settle(tester, frames: 2);
+      final scrolled = position.pixels;
+      expect(scrolled, greaterThan(0));
+
+      for (var i = 2; i < 6; i++) {
+        harness.engine.emitMockSnapshot(snapshot('3840x2160', i));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.text('$i / 0 delayed'), findsOneWidget);
+        expect(position.pixels, scrolled, reason: 'a tick never resets the scroll');
+      }
+      expect(find.text('3840x2160'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await harness.engine.dispose();
+    });
+
+    testWidgets('settings values update live and a new category starts at the top', (tester) async {
+      final harness = await pumpPlaying(tester, surface: _touchSurfaces[1], textScale: 1.35);
+      await press(tester, LogicalKeyboardKey.comma, control: true);
+      final panel = find.byType(DovoSettingsPanel);
+      await harness.engine.setSpeed(1.5);
+      await _settle(tester, frames: 2);
+      expect(_inPanel(DovoSettingsPanel, find.textContaining('1.5x')), findsWidgets);
+
+      final scroll = find.byKey(const ValueKey('player-settings-scroll'));
+      await tester.tap(_inPanel(DovoSettingsPanel, find.text('Color')));
+      await _settle(tester);
+      expect(_inPanel(DovoSettingsPanel, find.text('Color Adjustments')), findsOneWidget);
+      await tester.drag(_inPanel(DovoSettingsPanel, find.text('Contrast')), const Offset(0, -300));
+      await _settle(tester);
+      expect(scrollPixels(tester, scroll), greaterThan(0));
+      await tester.tap(find.bySemanticsLabel('Back to settings'));
+      await tester.pump();
+      expect(scrollPixels(tester, scroll), 0, reason: 'the main list starts at the top at once');
+      await _settle(tester);
+      await tester.tap(_inPanel(DovoSettingsPanel, find.text('Audio & Equalizer')));
+      await tester.pump();
+      expect(scrollPixels(tester, scroll), 0);
+      await _settle(tester);
+      expect(panel, findsOneWidget);
+      expect(sheets, findsOneWidget);
+      _expectWithin(tester, panel, _safeRect(_touchSurfaces[1]));
+      await harness.engine.dispose();
+    });
+
+    testWidgets('the queue sheet shows changes live and keeps remove and reorder working', (tester) async {
+      final harness = await pumpPlaying(tester);
+      final container = _container(tester);
+      final queueCtrl = container.read(queueControllerProvider.notifier);
+      await press(tester, LogicalKeyboardKey.keyP);
+      expect(_inPanel(DovoQueueSheet, find.text('30 videos')), findsOneWidget);
+      final sheetRect = tester.getRect(find.byType(DovoQueueSheet));
+      expect(sheetRect.height, lessThanOrEqualTo(874 * 0.85), reason: 'bounded by the sheet');
+
+      await queueCtrl.addToQueue(_queueItems(2));
+      await _settle(tester, frames: 2);
+      expect(_inPanel(DovoQueueSheet, find.text('32 videos')), findsOneWidget);
+
+      await tester.tap(find.bySemanticsLabel('Remove ${_queueItems(30)[1].title} from queue'));
+      await _settle(tester, frames: 2);
+      expect(_inPanel(DovoQueueSheet, find.text('31 videos')), findsOneWidget);
+      expect(container.read(queueControllerProvider).items[1].id, '/videos/2.mkv');
+
+      // Drag the third row's handle below the fourth.
+      final handles = _inPanel(DovoQueueSheet, find.byType(ReorderableDragStartListener));
+      final third = tester.getCenter(handles.at(2));
+      final rowHeight = tester.getCenter(handles.at(3)).dy - third.dy;
+      final gesture = await tester.startGesture(third);
+      await tester.pump(const Duration(milliseconds: 20));
+      for (var i = 0; i < 10; i++) {
+        await gesture.moveBy(Offset(0, rowHeight * 0.18));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await gesture.up();
+      await _settle(tester);
+      final ids = [for (final item in container.read(queueControllerProvider).items) item.id];
+      expect(ids.indexOf('/videos/3.mkv'), greaterThan(ids.indexOf('/videos/4.mkv')), reason: 'moved down');
+
+      // The list scrolls inside the sheet; the sheet stays.
+      final list = find.byKey(const ValueKey('player-queue-list'));
+      await tester.drag(list, const Offset(0, -600));
+      await _settle(tester);
+      expect(scrollPixels(tester, list), greaterThan(0));
+      expect(sheets, findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await harness.engine.dispose();
+    });
+
+    testWidgets('no sheet opens while the controls are locked', (tester) async {
+      final harness = await pumpPlaying(tester);
+      await press(tester, LogicalKeyboardKey.keyI);
+      expect(sheets, findsOneWidget);
+      await press(tester, LogicalKeyboardKey.escape);
+      await tester.tap(find.byIcon(DovoIcons.unlock));
+      await _settle(tester);
+      await press(tester, LogicalKeyboardKey.keyI);
+      await press(tester, LogicalKeyboardKey.comma, control: true);
+      expect(sheets, findsNothing);
+      await harness.engine.dispose();
+    });
   });
 
   group('PlayerController', () {

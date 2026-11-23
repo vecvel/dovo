@@ -21,6 +21,16 @@ final class FakeAvPlayerHost implements AvPlayerHost {
   int _nextId = 7;
   int? lastId;
 
+  /// The rate the native player reports (as AvPlayerSession does: the rate asked for, not 0 while
+  /// paused), from the open request or setRate unless a push names one.
+  double rate = 1.0;
+
+  /// When set, setRate waits for it (the call still on its way to the native player).
+  Completer<void>? setRateGate;
+
+  /// When set, seek waits for it.
+  Completer<void>? seekGate;
+
   @override
   Stream<AvStateMsg> get states => _states.stream;
 
@@ -41,6 +51,7 @@ final class FakeAvPlayerHost implements AvPlayerHost {
     String? errorCode,
     String? errorMessage,
     int? playerId,
+    double? rate,
   }) async {
     _states.add(AvStateMsg(
       playerId: playerId ?? lastId!,
@@ -48,7 +59,7 @@ final class FakeAvPlayerHost implements AvPlayerHost {
       positionMs: positionMs,
       durationMs: durationMs,
       bufferedMs: bufferedMs,
-      rate: status == 'playing' ? 1.0 : 0.0,
+      rate: rate ?? this.rate,
       volume: 1.0,
       muted: muted,
       width: width,
@@ -83,6 +94,7 @@ final class FakeAvPlayerHost implements AvPlayerHost {
   Future<void> open(int playerId, AvOpenRequest request) async {
     calls.add('open');
     opened.add(request);
+    rate = request.rate;
   }
 
   @override
@@ -90,9 +102,19 @@ final class FakeAvPlayerHost implements AvPlayerHost {
   @override
   Future<void> pause(int playerId) async => calls.add('pause');
   @override
-  Future<void> seek(int playerId, int positionMs, bool exact) async => calls.add('seek:$positionMs:$exact');
+  Future<void> seek(int playerId, int positionMs, bool exact) async {
+    calls.add('seek:$positionMs:$exact');
+    final gate = seekGate;
+    if (gate != null) await gate.future;
+  }
+
   @override
-  Future<void> setRate(int playerId, double rate) async => calls.add('rate:$rate');
+  Future<void> setRate(int playerId, double rate) async {
+    calls.add('rate:$rate');
+    final gate = setRateGate;
+    if (gate != null) await gate.future;
+    this.rate = rate;
+  }
   @override
   Future<void> setVolume(int playerId, double volume) async => calls.add('volume:$volume');
   @override

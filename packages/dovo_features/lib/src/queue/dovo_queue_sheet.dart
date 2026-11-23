@@ -5,11 +5,13 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import '../controllers/providers.dart';
 import '../player/dovo_player_actions.dart';
 
-/// Queue panel; fills the size its parent allows (the player positions and bounds it).
+/// The player's Queue, the body of a bottom sheet opened with `isScrollControlled: false` and no
+/// padding (the player's `PlayerSheet.queue`): its own [DovoSheetHeader] (count, shuffle, repeat,
+/// close) over the reorderable list, which is the sheet's only scroll view. The sheet sizes to the
+/// list up to its height limit; reordering and removing work while it is open, and changes to the
+/// queue show at once.
 class DovoQueueSheet extends ConsumerWidget {
-  final VoidCallback onClose;
-
-  const DovoQueueSheet({super.key, required this.onClose});
+  const DovoQueueSheet({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -17,65 +19,42 @@ class DovoQueueSheet extends ConsumerWidget {
     final queueCtrl = ref.read(queueControllerProvider.notifier);
     final count = queue.items.length;
 
-    return DovoSurface(
-      shadow: DovoShadow.subtle,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Queue', maxLines: 1, overflow: TextOverflow.ellipsis, style: DovoTextStyles.headline),
-                      Text(
-                        count == 1 ? '1 video' : '$count videos',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: DovoTextStyles.caption,
-                      ),
-                    ],
-                  ),
-                ),
-                DovoIconButton(
-                  icon: DovoIcons.shuffle,
-                  size: 36,
-                  iconSize: 18,
-                  selected: queue.isShuffled,
-                  tooltip: queue.isShuffled ? 'Shuffle on' : 'Shuffle off',
-                  onPressed: () => queueCtrl.setShuffle(!queue.isShuffled),
-                ),
-                DovoIconButton(
-                  icon: queue.repeatMode == RepeatMode.one ? DovoIcons.repeatOne : DovoIcons.repeat,
-                  size: 36,
-                  iconSize: 18,
-                  selected: queue.repeatMode != RepeatMode.off,
-                  tooltip: switch (queue.repeatMode) {
-                    RepeatMode.off => 'Repeat off',
-                    RepeatMode.all => 'Repeat all',
-                    RepeatMode.one => 'Repeat one',
-                  },
-                  onPressed: queueCtrl.cycleRepeatMode,
-                ),
-                DovoIconButton(
-                  icon: DovoIcons.close,
-                  size: 36,
-                  iconSize: 18,
-                  tooltip: 'Close',
-                  semanticLabel: 'Close queue',
-                  onPressed: onClose,
-                ),
-              ],
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DovoSheetHeader(
+          title: 'Queue',
+          subtitle: count == 1 ? '1 video' : '$count videos',
+          closeSemanticLabel: 'Close queue',
+          actions: [
+            DovoIconButton(
+              icon: DovoIcons.shuffle,
+              size: 36,
+              iconSize: 18,
+              selected: queue.isShuffled,
+              tooltip: queue.isShuffled ? 'Shuffle on' : 'Shuffle off',
+              onPressed: () => queueCtrl.setShuffle(!queue.isShuffled),
             ),
-          ),
-          Container(height: DovoBorders.width, color: DovoColors.hairline),
-          Expanded(
-            child: queue.items.isEmpty
-                ? DovoEmptyState(
+            DovoIconButton(
+              icon: queue.repeatMode == RepeatMode.one ? DovoIcons.repeatOne : DovoIcons.repeat,
+              size: 36,
+              iconSize: 18,
+              selected: queue.repeatMode != RepeatMode.off,
+              tooltip: switch (queue.repeatMode) {
+                RepeatMode.off => 'Repeat off',
+                RepeatMode.all => 'Repeat all',
+                RepeatMode.one => 'Repeat one',
+              },
+              onPressed: queueCtrl.cycleRepeatMode,
+            ),
+            const SizedBox(width: 4),
+          ],
+        ),
+        Flexible(
+          child: queue.items.isEmpty
+              ? SingleChildScrollView(
+                  child: DovoEmptyState(
                     icon: DovoIcons.playlist,
                     title: 'Queue is empty',
                     message: 'Add videos to watch them one after another.',
@@ -86,37 +65,40 @@ class DovoQueueSheet extends ConsumerWidget {
                         onPressed: () => openVideoFiles(context, ref, append: true),
                       ),
                     ],
-                  )
-                : ReorderableListView.builder(
-                    padding: const EdgeInsets.all(6),
-                    buildDefaultDragHandles: false,
-                    itemCount: count,
-                    proxyDecorator: (child, index, animation) => Material(
-                      type: MaterialType.transparency,
-                      child: DovoSurface(
-                        color: DovoColors.surfaceElevatedHigher,
-                        borderRadius: DovoRadius.controlAll,
-                        shadow: DovoShadow.soft,
-                        child: child,
-                      ),
-                    ),
-                    onReorderItem: queueCtrl.move,
-                    itemBuilder: (context, index) {
-                      final item = queue.items[index];
-                      final isCurrent = index == queue.currentIndex;
-                      return _QueueRow(
-                        key: ValueKey('${item.id}#$index'),
-                        index: index,
-                        item: item,
-                        isCurrent: isCurrent,
-                        onTap: () => queueCtrl.jumpTo(index),
-                        onRemove: () => queueCtrl.remove(index),
-                      );
-                    },
                   ),
-          ),
-        ],
-      ),
+                )
+              : ReorderableListView.builder(
+                  key: const ValueKey('player-queue-list'),
+                  // As tall as the rows, up to the sheet's limit; it scrolls beyond that.
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.fromLTRB(8, 0, 8, DovoSpacing.page),
+                  buildDefaultDragHandles: false,
+                  itemCount: count,
+                  proxyDecorator: (child, index, animation) => Material(
+                    type: MaterialType.transparency,
+                    child: DovoSurface(
+                      color: DovoColors.surfaceElevatedHigher,
+                      borderRadius: DovoRadius.controlAll,
+                      shadow: DovoShadow.soft,
+                      child: child,
+                    ),
+                  ),
+                  onReorderItem: queueCtrl.move,
+                  itemBuilder: (context, index) {
+                    final item = queue.items[index];
+                    final isCurrent = index == queue.currentIndex;
+                    return _QueueRow(
+                      key: ValueKey('${item.id}#$index'),
+                      index: index,
+                      item: item,
+                      isCurrent: isCurrent,
+                      onTap: () => queueCtrl.jumpTo(index),
+                      onRemove: () => queueCtrl.remove(index),
+                    );
+                  },
+                ),
+        ),
+      ],
     );
   }
 }
