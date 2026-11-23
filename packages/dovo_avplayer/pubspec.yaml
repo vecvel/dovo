@@ -1,0 +1,30 @@
+# The native iOS video engine of the hybrid player (owner 2026-11-23): Apple's AVPlayer for every
+# file and stream iOS plays itself (MP4, MOV, M4V, HLS, …), with Picture in Picture, AirPlay and
+# hardware decoding; dovo_engine's HybridPlaybackEngine routes everything else to libmpv. iOS only.
+# Only dovo_engine (and the app root) import this plugin.
+name: dovo_avplayer
+description: Dovo AVPlayer - the native iOS playback engine (AVPlayer, Picture in Picture, AirPlay) behind the hybrid player.
+version: 1.2.0
+publish_to: 'none'
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+  flutter: ">=3.22.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  # Generates lib/src/pigeon/avplayer_api.g.dart and ios/Classes/Glue/AvPlayerApi.g.swift from
+  # pigeons/avplayer_api.dart (Mac only). Pinned to the 29.x line like the other plugins.
+  pigeon: ^29.0.0
+
+flutter:
+  plugin:
+    platforms:
+      ios:
+        pluginClass: DovoAvPlayerPlugin
