@@ -81,7 +81,7 @@ class DovoSettingsScreen extends StatelessWidget {
                 // opens Settings).
                 if (!fromMorePage) ...[
                   ProfileCard(onTap: () => onNavigate(SettingsDestination.profile)),
-                  const DovoLibrarySectionHeader('Tools', topSpacing: DovoSpacing.xl),
+                  const DovoLibrarySectionHeader('Tools', topSpacing: DovoSpacing.section),
                   DovoLibraryGroup(
                     children: [
                       _row(

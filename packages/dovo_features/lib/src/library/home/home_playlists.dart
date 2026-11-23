@@ -146,7 +146,7 @@ class HomePlaylistsRow extends ConsumerWidget {
         DovoLibrarySectionHeader(
           'Playlists',
           prominent: true,
-          topSpacing: topSpacing ?? DovoSpacing.xl,
+          topSpacing: topSpacing ?? DovoSpacing.section,
           action: DovoButton.text(
             key: const ValueKey('home-playlists-see-all'),
             label: 'See all',

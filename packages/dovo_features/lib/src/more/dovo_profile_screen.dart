@@ -266,7 +266,7 @@ class _DovoProfileScreenState extends ConsumerState<DovoProfileScreen> {
             _Header(profile: draft),
             const SizedBox(height: DovoSpacing.xl),
             const _OnDeviceNote(),
-            const DovoLibrarySectionHeader('Details', topSpacing: DovoSpacing.xl),
+            const DovoLibrarySectionHeader('Details', topSpacing: DovoSpacing.section),
             DovoSurface(
               color: DovoColors.surface,
               padding: cardPadding,

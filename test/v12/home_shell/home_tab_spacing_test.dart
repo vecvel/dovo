@@ -1,5 +1,5 @@
 // The four Home tabs start their first content the same distance below the tab strip (owner
-// request 2026-11-22): exactly homeTabTopInset (DovoSpacing.md, 12 pt since 2026-11-23) below the strip's bottom edge
+// request 2026-11-22): exactly homeTabTopInset (DovoSpacing.page, 16 pt) below the strip's bottom edge
 // and hairline on Home (the Folders section), Videos (the first video card), Photos (the opt-in row or the first date header) and
 // Documents (the first rows); the Folders "See all" screen keeps the same distance below its top
 // bar.
@@ -133,7 +133,7 @@ void main() {
       for (final MapEntry(key: tab, value: offset) in offsets.entries) {
         expect(offset, closeTo(homeTabTopInset, 0.01), reason: '$tab: $offsets');
       }
-      expect(homeTabTopInset, DovoSpacing.md, reason: "12 pt under the strip (owner 2026-11-23)");
+      expect(homeTabTopInset, DovoSpacing.page, reason: "16 pt under the strip, the side margin (owner 2026-11-23)");
 
       // The Folders "See all" screen: the same distance below its top bar.
       await show(HomeTab.home);

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/dovo_theme.dart';
+import '../theme/dovo_tokens.dart';
 import 'dovo_button.dart';
 
 class DovoSectionHeader extends StatelessWidget {
@@ -15,9 +16,9 @@ class DovoSectionHeader extends StatelessWidget {
     this.large = false,
     this.actionLabel,
     this.onAction,
-  }) : padding = padding ?? (large ? const EdgeInsets.fromLTRB(0, 24, 0, 8) : const EdgeInsets.fromLTRB(4, 16, 4, 8));
+  }) : padding = padding ?? (large ? const EdgeInsets.fromLTRB(0, DovoSpacing.section, 0, 8) : const EdgeInsets.fromLTRB(4, 16, 4, 8));
 
-  /// A §8 Home/tab section header: 20/700 white title, 24 above and 8 below, with an optional
+  /// A §8 Home/tab section header: 20/700 white title, [DovoSpacing.section] (20) above and 8 below, with an optional
   /// `primaryLight` text action ("See all", "New", "Add").
   const DovoSectionHeader.large(
     this.title, {
@@ -26,7 +27,7 @@ class DovoSectionHeader extends StatelessWidget {
     this.action,
     this.actionLabel,
     this.onAction,
-    this.padding = const EdgeInsets.fromLTRB(0, 24, 0, 8),
+    this.padding = const EdgeInsets.fromLTRB(0, DovoSpacing.section, 0, 8),
   }) : large = true;
 
   final String title;

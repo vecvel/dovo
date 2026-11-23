@@ -45,7 +45,7 @@ void main() {
 
     test('streams with HTTP headers go to libmpv (AVPlayer gets none)', () {
       expect(
-        routeFor(MediaSource.network('https://cdn.example/a.mp4', headers: {'Authorization': 'x'})),
+        routeFor(MediaSource.network('https://cdn.example/a.mp4', headers: const {'Authorization': 'x'})),
         EngineRoute.mpv,
       );
     });
@@ -88,7 +88,7 @@ void main() {
       expect(localPathOf(const MediaSource(uri: 'relative/a.mp4')), isNull);
     });
 
-    test('folders: the file's own, then sub-file-paths relative to it or absolute', () {
+    test("folders: the file's own, then sub-file-paths relative to it or absolute", () {
       expect(sidecarSubtitleDirs('/m/movie.mp4', const ['Subs', '/abs/subs', '']), ['/m', '/m/Subs', '/abs/subs']);
       expect(sidecarSubtitleDirs('/movie.mp4', const ['subs']), ['/', '/subs']);
     });

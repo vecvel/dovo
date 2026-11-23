@@ -584,12 +584,9 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
         if (_folderSection(state.roots, hideEmpty: true, seeAll: true) case final folders?) folders,
       ],
     ];
-    Widget layout = _overviewColumns(media, lists, width: width);
-    // The Files Home's Home tab uses a tighter 20 pt between sections (owner 2026-11-23); the 1.1
-    // Home keeps DovoSpacing.xl above every header.
-    final gap = slots == null ? DovoSpacing.xl : DovoLibrarySectionHeader.filesHomeSectionSpacing;
-    if (slots != null) layout = DovoSectionRhythm(topSpacing: gap, child: layout);
-    return leading ? LeadingSpaceTrim.toFirstText(fallback: gap, child: layout) : layout;
+    final layout = _overviewColumns(media, lists, width: width);
+    // Every section opens with the app's section rhythm above its header (DovoSpacing.section).
+    return leading ? LeadingSpaceTrim.toFirstText(fallback: DovoSpacing.section, child: layout) : layout;
   }
 
   /// [media] and [lists] in one column, the lists 2-up, or two columns (see [_overviewLayout]).
@@ -724,7 +721,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
                 ? const <Widget>[]
                 : switch (destination) {
                     HomeDestination.playlists => [_playlistScreenSection(state.playlists)],
-                    _ => [LeadingSpaceTrim.toFirstText(fallback: DovoSpacing.xl, child: _folderSection(state.roots)!)],
+                    _ => [LeadingSpaceTrim.toFirstText(fallback: DovoSpacing.section, child: _folderSection(state.roots)!)],
                   };
             return CustomScrollView(
               key: PageStorageKey('home-screen-scroll-${destination.name}'),

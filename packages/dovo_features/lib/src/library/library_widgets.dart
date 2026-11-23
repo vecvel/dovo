@@ -13,7 +13,7 @@ EdgeInsets dovoLibraryInsets(double width) => DovoSpacing.pageInsets(width);
 /// The gap from a pushed screen's top bar (its separator line) to the visible top of its first
 /// content: a card's edge, or the capitals of a leading title or paragraph (trimmed with
 /// `LeadingSpaceTrim.toFirstText`). The same as the Home tabs' `homeTabTopInset`.
-const double dovoInnerTopInset = DovoSpacing.lg;
+const double dovoInnerTopInset = DovoSpacing.page;
 
 /// The narrowest card of a library grid (~280 pt; 264 so a 600 pt window gets two columns).
 const double dovoLibraryGridMinTileWidth = 264;
@@ -602,15 +602,15 @@ class DovoLibrarySectionHeader extends StatelessWidget {
   final String title;
   final Widget? action;
   final double? _topSpacing;
-  final bool prominent;
 
-  /// The gap between the Files Home's Home sections (owner 2026-11-23); see [DovoSectionRhythm].
-  static const double filesHomeSectionSpacing = 20;
+  /// The caller's space above the title; null uses the app's section rhythm ([DovoSpacing.section]).
+  double? get topSpacing => _topSpacing;
+  final bool prominent;
 
   @override
   Widget build(BuildContext context) {
-    // The caller's spacing, else the page's rhythm (the Home tab's 20 pt), else 24 pt.
-    final topSpacing = _topSpacing ?? DovoSectionRhythm.maybeOf(context) ?? DovoSpacing.xl;
+    // The caller's spacing, else the app's section rhythm (DovoSpacing.section, 20 pt).
+    final topSpacing = _topSpacing ?? DovoSpacing.section;
     if (!prominent) {
       return DovoSectionHeader(
         title,
@@ -624,22 +624,6 @@ class DovoLibrarySectionHeader extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(0, topSpacing, 0, DovoSpacing.sm),
     );
   }
-}
-
-/// The space above every [DovoLibrarySectionHeader] below it that sets none: the Files Home's Home
-/// tab uses 20 pt (owner 2026-11-23); everywhere else stays at 24 pt.
-class DovoSectionRhythm extends InheritedWidget {
-  /// Headers below [child] open with [topSpacing].
-  const DovoSectionRhythm({super.key, required this.topSpacing, required super.child});
-
-  /// The space above a header.
-  final double topSpacing;
-
-  /// The rhythm above [context], or null.
-  static double? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<DovoSectionRhythm>()?.topSpacing;
-
-  @override
-  bool updateShouldNotify(DovoSectionRhythm oldWidget) => oldWidget.topSpacing != topSpacing;
 }
 
 /// Calls [onReturn] when the route becomes visible again after a page on top of it was

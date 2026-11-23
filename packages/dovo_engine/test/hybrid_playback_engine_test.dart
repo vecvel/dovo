@@ -1,6 +1,7 @@
 // HybridPlaybackEngine: routing, delegation, the handoff to libmpv (triggers and carry-over),
 // Picture in Picture and dispose, over a fake AVPlayer host and a recording libmpv stand-in.
 import 'dart:async';
+import 'dart:io';
 
 import 'package:dovo_avplayer/dovo_avplayer.dart' show AvTrackMsg;
 import 'package:dovo_domain/dovo_domain.dart';
@@ -399,7 +400,7 @@ void main() {
     });
 
     test('a lasting audio filter keeps the next MP4 on libmpv', () async {
-      await engine.setAudioFilters(AudioFilter().applyPreset('Rock'));
+      await engine.setAudioFilters(const AudioFilter().applyPreset('Rock'));
       await engine.open(MediaSource.file('/m/a.mp4'));
       expect(engine.activeKind, PlaybackEngineKind.mpv);
       expect(host.canPlayUrls, isEmpty);
@@ -485,5 +486,18 @@ void main() {
     expect(isNeutralAudioFilter(const AudioFilter()), isTrue);
     expect(isNeutralAudioFilter(const AudioFilter().applyPreset('Flat')), isTrue);
     expect(isNeutralAudioFilter(const AudioFilter(channelDownmix: 'stereo')), isFalse);
+  });
+
+  test('findSidecarSubtitles looks next to the file and in sub-file-paths folders', () async {
+    final dir = await Directory.systemTemp.createTemp('dovo_sidecar_');
+    addTearDown(() => dir.delete(recursive: true));
+    final movie = File('${dir.path}/movie.mp4')..writeAsStringSync('');
+    File('${dir.path}/other.srt').writeAsStringSync('');
+    expect(await findSidecarSubtitles(movie.path, EngineConfig.defaultDesktop), isFalse);
+    Directory('${dir.path}/Subs').createSync();
+    File('${dir.path}/Subs/movie.en.srt').writeAsStringSync('');
+    expect(await findSidecarSubtitles(movie.path, EngineConfig.defaultDesktop), isTrue);
+    expect(await findSidecarSubtitles(movie.path, const EngineConfig(subAuto: 'no')), isFalse);
+    expect(await findSidecarSubtitles('${dir.path}/missing/a.mp4', EngineConfig.defaultDesktop), isFalse);
   });
 }
