@@ -104,9 +104,10 @@ export 'home/home_tabs.dart'
         homeProjectsShown,
         visibleHomeTabs;
 
-/// The line under the Files Home's tab strip (owner 2026-11-23): the same hairline as the bottom tab
-/// bar's top border, shown once a page scrolls under the strip, as on iOS; nothing at rest.
-const Color homeTabStripSeparatorColor = DovoColors.hairline;
+/// The line under the Files Home's tab strip (owner 2026-11-23): the theme's `border` (white at
+/// 10 %, a step above the bottom bar's 7 % hairline so it reads clearly), shown once a page scrolls
+/// under the strip, as on iOS; nothing at rest.
+const Color homeTabStripSeparatorColor = DovoColors.border;
 
 /// The width of [homeTabStripSeparatorColor]'s line: the theme's hairline width.
 const double homeTabStripSeparatorWidth = DovoBorders.width;

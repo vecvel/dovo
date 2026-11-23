@@ -44,7 +44,7 @@ void _expectSeparator(WidgetTester tester, Rect strip, String reason) {
   final box = find.ancestor(of: find.byKey(const ValueKey('home-files-top-bar')), matching: find.byType(DecoratedBox)).first;
   final side = ((tester.widget<DecoratedBox>(box).decoration as BoxDecoration).border! as Border).bottom;
   expect(side.color.a, 0, reason: '$reason: no line at rest');
-  expect(homeTabStripSeparatorColor, DovoColors.hairline, reason: 'the bottom bar\'s top border');
+  expect(homeTabStripSeparatorColor, DovoColors.border, reason: 'a step above the bottom bar hairline');
   expect(side.width, homeTabStripSeparatorWidth, reason: reason);
   final rect = tester.getRect(box);
   final view = tester.view.physicalSize / tester.view.devicePixelRatio;
@@ -53,11 +53,11 @@ void _expectSeparator(WidgetTester tester, Rect strip, String reason) {
   expect(rect.bottom, strip.bottom, reason: reason);
 }
 
-/// The line under the strip once a page has scrolled under it: the bottom bar's hairline.
+/// The line under the strip once a page has scrolled under it: the theme's `border` (10 %).
 void _expectSeparatorShown(WidgetTester tester, String reason) {
   final box = find.ancestor(of: find.byKey(const ValueKey('home-files-top-bar')), matching: find.byType(DecoratedBox)).first;
   final side = ((tester.widget<DecoratedBox>(box).decoration as BoxDecoration).border! as Border).bottom;
-  expect(side.color, DovoColors.hairline, reason: reason);
+  expect(side.color, DovoColors.border, reason: reason);
   expect(side.width, DovoBorders.width, reason: reason);
 }
 
@@ -153,7 +153,7 @@ void main() {
     });
   }
 
-  testWidgets('the line under the tabs shows once a page scrolls, like the bottom bar border', (tester) async {
+  testWidgets('the line under the tabs shows once a page scrolls', (tester) async {
     useSurface(tester, const TestSurface(Size(402, 874), 1.0));
     // The Home's nesting: the frame, then the tab host's IndexedStack, then a tab's scroll view.
     await tester.pumpWidget(Directionality(
