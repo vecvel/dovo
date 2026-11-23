@@ -15,6 +15,7 @@ import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_engine/dovo_engine.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -80,7 +81,29 @@ void main() {
       await pumpUntil(() => finder.evaluate().isNotEmpty, what: what);
       await tester.ensureVisible(finder.first);
       await idle(const Duration(milliseconds: 250));
-      await pumpUntil(() => finder.hitTestable().evaluate().isNotEmpty, what: 'hit-testable $what', timeout: const Duration(seconds: 5));
+      try {
+        // Scrolled into view again while waiting: a sheet whose content grows after the first
+        // scroll (tracks arriving) leaves the target below the fold.
+        final deadline = DateTime.now().add(const Duration(seconds: 5));
+        while (finder.hitTestable().evaluate().isEmpty) {
+          if (DateTime.now().isAfter(deadline)) throw TestFailure('timed out waiting for hit-testable $what');
+          await tester.ensureVisible(finder.first);
+          await idle(const Duration(milliseconds: 200));
+        }
+      } on TestFailure {
+        final scrollable = find.ancestor(of: finder.first, matching: find.byType(Scrollable));
+        if (scrollable.evaluate().isNotEmpty) {
+          final pos = tester.state<ScrollableState>(scrollable.first).position;
+          _log('scroll ${pos.pixels.round()} of ${pos.maxScrollExtent.round()}, viewport ${pos.viewportDimension.round()}');
+        }
+        final centre = tester.getCenter(finder.first);
+        final result = HitTestResult();
+        tester.binding.hitTestInView(result, centre, tester.view.viewId);
+        _log('not hit-testable: $what at ${centre.dx.round()},${centre.dy.round()} of ${tester.view.physicalSize / tester.view.devicePixelRatio}; '
+            'hits ${result.path.take(8).map((e) => e.target.runtimeType).join(' > ')}');
+        await shot('fail_${what.replaceAll(' ', '_')}');
+        rethrow;
+      }
       final g = await tester.startGesture(tester.getCenter(finder.hitTestable().first));
       await Future<void>.delayed(const Duration(milliseconds: 100));
       await g.up();
@@ -185,6 +208,43 @@ void main() {
       return v;
     }
 
+    /// The colors reach the picture: drawn by the viewport (a color filter layer with the state's
+    /// adjustments) where libmpv has no video equalizer, otherwise set on libmpv.
+    Future<void> expectColors(bool drawsColors) async {
+      final adjust = state().adjust;
+      if (drawsColors) {
+        final widget = tester.widget<PlayerColorAdjust>(find.byType(PlayerColorAdjust));
+        expect(widget.adjust, adjust, reason: 'viewport colors follow the state');
+        final layer = tester.renderObject(find.byKey(const ValueKey('player-color-adjust'))).debugLayer;
+        expect(layer, isA<ColorFilterLayer>(), reason: 'the picture is filtered');
+      } else {
+        expect(double.parse((await mpv('brightness'))!).round(), adjust.brightness.round());
+        expect(double.parse((await mpv('contrast'))!).round(), adjust.contrast.round());
+      }
+    }
+
+    /// Drags the Settings content up; true when it had something to scroll and moved.
+    Future<bool> scrollSettings(String where) async {
+      final view = find.byKey(const ValueKey('player-settings-scroll'));
+      final scroll = tester.state<ScrollableState>(find.descendant(of: view, matching: find.byType(Scrollable)).first);
+      final before = scroll.position.pixels;
+      final drag = await tester.startGesture(tester.getCenter(view));
+      for (var i = 0; i < 10; i++) {
+        await drag.moveBy(const Offset(0, -20));
+        await tester.pump();
+        await Future<void>.delayed(const Duration(milliseconds: 16));
+      }
+      await drag.up();
+      await idle(const Duration(milliseconds: 600));
+      final max = scroll.position.maxScrollExtent;
+      _log('$where Settings scroll ${before.round()} -> ${scroll.position.pixels.round()} of ${max.round()}');
+      noException('scroll $where');
+      expect(sheetRoutes().length, 1, reason: 'scrolling keeps the sheet open ($where)');
+      if (max <= 0) return false;
+      expect(scroll.position.pixels, greaterThan(before), reason: 'Settings scrolls ($where)');
+      return true;
+    }
+
     Future<void> openFile(String relative, String id) async {
       await container().read(queueControllerProvider.notifier).playFrom([
         MediaRef(id: 'pls-$id', title: 'Smoke $id', pathOrUri: '$_media/$relative'),
@@ -241,19 +301,18 @@ void main() {
     await pumpUntil(() => state().adjust.brightness > 0, what: 'brightness in state');
     await pumpUntil(() => engine().activeKind == PlaybackEngineKind.mpv, what: 'handoff to libmpv', timeout: const Duration(seconds: 15));
     await idle(const Duration(seconds: 1));
-    final brightness = await mpv('brightness');
     final afterHandoff = state().position;
-    _log('handoff: brightness state ${state().adjust.brightness.round()} mpv $brightness; '
+    final drawsColors = container().read(playerViewportDrawsColorsProvider);
+    _log('handoff: brightness state ${state().adjust.brightness.round()}, viewport draws colors $drawsColors; '
         'position ${beforeHandoff.inMilliseconds} -> ${afterHandoff.inMilliseconds} ms; playing ${state().isPlaying}');
-    expect(double.parse(brightness!).round(), state().adjust.brightness.round());
+    await expectColors(drawsColors);
     expect((afterHandoff - beforeHandoff).abs() < const Duration(milliseconds: 600), isTrue, reason: 'same position after handoff');
     expect(state().isPlaying, isFalse, reason: 'paused state carried');
     await tapAtFraction(slider('Contrast'), 0.3, what: 'Contrast');
     await pumpUntil(() => state().adjust.contrast < 0, what: 'contrast in state');
     await idle(const Duration(milliseconds: 500));
-    final contrast = await mpv('contrast');
-    _log('contrast state ${state().adjust.contrast.round()} mpv $contrast');
-    expect(double.parse(contrast!).round(), state().adjust.contrast.round());
+    _log('contrast state ${state().adjust.contrast.round()}');
+    await expectColors(drawsColors);
     final mpvSpeed = await mpv('speed');
     _log('speed carried to libmpv: $mpvSpeed');
     expect(double.parse(mpvSpeed!), closeTo(1.5, 0.01));
@@ -302,9 +361,9 @@ void main() {
     await tapFinder(find.descendant(of: find.byType(DovoSettingsPanel), matching: find.text('4:3')), what: 'aspect 4:3');
     await pumpUntil(() => state().transform.aspectOverride == '4:3', what: 'aspect in state');
     await idle(const Duration(milliseconds: 400));
-    final aspect = await mpv('video-aspect-override');
-    _log('aspect state ${state().transform.aspectOverride} mpv $aspect');
-    expect(double.parse(aspect!), closeTo(4 / 3, 0.01));
+    final box = tester.getSize(find.byKey(const ValueKey('player-aspect-box')));
+    _log('aspect state ${state().transform.aspectOverride}, picture box ${box.width.round()}x${box.height.round()}');
+    expect(box.width / box.height, closeTo(4 / 3, 0.01));
     await shot('settings_video_portrait');
     await closeSheet();
 
@@ -357,22 +416,15 @@ void main() {
     expect(subColor!.toUpperCase(), contains('FFE14D'));
     expect(double.parse(subSize!).round(), state().subtitleStyle.fontSize.round());
     await shot('settings_subtitles_portrait');
-    final scroll = tester.state<ScrollableState>(
-        find.descendant(of: find.byKey(const ValueKey('player-settings-scroll')), matching: find.byType(Scrollable)).first);
-    final before = scroll.position.pixels;
-    final scrollCentre = tester.getCenter(find.byKey(const ValueKey('player-settings-scroll')));
-    final drag = await tester.startGesture(scrollCentre + const Offset(0, 60));
-    for (var i = 0; i < 10; i++) {
-      await drag.moveBy(const Offset(0, -25));
-      await tester.pump();
-      await Future<void>.delayed(const Duration(milliseconds: 16));
+    _log('subtitle tracks ${[for (final t in state().tracks.subtitleTracks) t.id]}, selected ${state().tracks.selectedSubtitleTrackId}');
+    // Scroll inside the Settings sheet: Subtitles fits a tall phone, then the longest category.
+    if (!await scrollSettings('portrait Subtitles')) {
+      await settingsCategory('Audio & Equalizer');
+      if (await scrollSettings('portrait Audio & Equalizer')) await shot('settings_audio_scrolled_portrait');
+      await settingsCategory('Subtitles');
+    } else {
+      await shot('settings_subtitles_scrolled_portrait');
     }
-    await drag.up();
-    await idle(const Duration(milliseconds: 600));
-    _log('Settings scroll ${before.round()} -> ${scroll.position.pixels.round()} of ${scroll.position.maxScrollExtent.round()}');
-    expect(scroll.position.pixels, greaterThan(before));
-    expect(sheetRoutes().length, 1, reason: 'scrolling keeps the sheet open');
-    await shot('settings_subtitles_scrolled_portrait');
     await closeSheet();
     await openSettingsFromMore();
     await settingsCategory('Subtitles');
@@ -400,19 +452,7 @@ void main() {
     final cyan = await mpv('sub-color');
     expect(cyan!.toUpperCase(), contains('7FE6F2'));
     await shot('settings_subtitles_landscape');
-    final scrollL = tester.state<ScrollableState>(
-        find.descendant(of: find.byKey(const ValueKey('player-settings-scroll')), matching: find.byType(Scrollable)).first);
-    final beforeL = scrollL.position.pixels;
-    final dragL = await tester.startGesture(tester.getCenter(find.byKey(const ValueKey('player-settings-scroll'))));
-    for (var i = 0; i < 8; i++) {
-      await dragL.moveBy(const Offset(0, -20));
-      await tester.pump();
-      await Future<void>.delayed(const Duration(milliseconds: 16));
-    }
-    await dragL.up();
-    await idle(const Duration(milliseconds: 600));
-    _log('landscape Settings scroll ${beforeL.round()} -> ${scrollL.position.pixels.round()}');
-    expect(scrollL.position.pixels, greaterThan(beforeL));
+    expect(await scrollSettings('landscape Subtitles'), isTrue, reason: 'the Settings sheet scrolls in landscape');
     await closeSheet();
     await openMore();
     await tapFinder(tile('Queue'), what: 'Queue tile (landscape)');
