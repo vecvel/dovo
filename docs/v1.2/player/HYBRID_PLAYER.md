@@ -151,3 +151,76 @@ as a path dependency of dovo_engine.
   - a libmpv-only feature hands an MP4 over at the same position.
 - Record everything in this file under "Gate". Real-device checks (AirPlay, heat, battery) are
   the owner's, with the lead.
+
+## Gate
+
+Run 2026-11-23 on the Mac (Flutter 3.50.0, Xcode 27.2, iOS SDK 27.2), branch `v1.2-wip`.
+
+### Analyze (`flutter analyze --fatal-infos`; `dart analyze --fatal-infos` for pure Dart packages)
+
+- Every package analyzed from its own folder: clean, except `dovo_diarization` (the known
+  half-built AIS-45 error in `speaker_timeline.dart` plus one info; left alone).
+- Hybrid files (`dovo_avplayer`, `dovo_engine`, the player in `dovo_features`, `lib/wiring`,
+  the app tests): clean. Fixed in this gate: two `prefer_const_*` infos in
+  `packages/dovo_engine/test/engine_route_test.dart` and `hybrid_playback_engine_test.dart`
+  that only the app-root analysis (which applies the root lints to the packages) reports.
+- App-root analysis still reports pre-existing issues outside the hybrid: `spikes/**`
+  (ais-42-genkit, ais-44-diarization, ios_engine latency spike; about 450), `dovo_ui_kit`
+  (color picker, logo, text field consts; `svg_path.dart` constant names; a test's private
+  type), `dovo_features` library / tools consts and keys, `dovo_data` (two consts),
+  `dovo_diarization` (above).
+- Swift: the `dovo_avplayer` sources compile with no warnings in the release build (the podspec
+  keeps `-Werror=unguarded-availability-new`).
+
+### Tests
+
+| Suite | Result |
+| --- | --- |
+| `scripts/ci/v12/home_preservation.sh` | 403 passed |
+| `packages/dovo_engine` | 87 passed |
+| `packages/dovo_avplayer` (widgets, Pigeon regeneration) | 10 passed |
+| `test/player_screen_test.dart`, `test/hybrid_player_ui_test.dart`, `test/player_gestures_test.dart`, `test/v12/wiring/`, `test/architecture/dependency_rules_test.dart` | 293 passed |
+
+### iOS build
+
+`flutter build ios --release --no-codesign --dart-define=DOVO_EDITOR=true
+--dart-define=DOVO_FILES_HOME=true --dart-define=DOVO_AUTO_CAPTIONS=true`: passed,
+`Runner.app` 75.7 MB. (A first attempt failed on another lane's half-saved `dovo_ui_kit` edit,
+an import of `DovoSpacing`; it passed once that edit was complete.)
+
+### Simulator smoke (iPhone 17 Pro, iOS 26.5 runtime, debug build with the same defines)
+
+A temporary integration test (since deleted) drove the real `HybridPlaybackEngine` with the
+native `AvPlayerSurface` and media_kit's `Video` mounted, on an ffmpeg-made MP4 (H.264 High +
+AAC, 30 s) and MKV (H.264 + AAC, 20 s) in a temp folder:
+
+| Check | Result |
+| --- | --- |
+| MP4 routes to AVPlayer (`engineKind avPlayer`, `AvVideoHandle`), plays, video shows in the surface | pass |
+| Seek to 12 s (exact) | pass, 12 000 ms |
+| Picture in Picture | not runnable here: AVKit logs `isPictureInPictureSupported NO` on this simulator runtime. The plugin reports `pipPossible false`; start / stop are harmless no-ops and playback goes on. PiP itself is a device check (below). |
+| `setDeinterlace(true)` hands the MP4 to libmpv | pass: 18 000 ms before, 18 033 ms after, still playing |
+| MKV routes to libmpv and plays | pass |
+| The next MP4 `open` returns to AVPlayer | pass |
+| Errors | none, apart from libmpv's known simulator "Could not open/initialize audio device" (`AudioOutputUnavailable`, as in 1.1 and S2-QA) |
+
+Note from the smoke: libmpv's property calls wait for media_kit's texture, which exists only once
+the `Video` widget is mounted and a frame is drawn. In the app the viewport switches to libmpv as
+soon as the handoff makes it active, so this holds; a handoff started while no frames are drawn
+(app in the background) would wait until the app is back. Handoff triggers are UI actions, so
+this should not happen.
+
+### Owner's device checks still to do (iPhone, with the lead)
+
+- Picture in Picture on device: the PiP button starts and stops it; "Picture in Picture
+  automatically" starts it on going home while playing; restoring from PiP returns to the
+  player; PiP keeps playing after the player screen closes.
+- AirPlay to a TV: the route picker lists it, video (not just audio) moves to the TV, "Playing
+  on {route}" shows over the viewport, controls drive the TV, disconnecting returns to the phone.
+- Lock screen and background: Now Playing card from `AppDelegate`, background audio on
+  AVPlayer, interruption (call / Siri) and resume.
+- Heat and battery: a 30–60 min 1080p and 4K HEVC / H.264 MP4 session on AVPlayer against the
+  same file forced to libmpv (e.g. via deinterlace): battery drop, device temperature, no
+  thermal warnings.
+- HDR / Dolby Vision MP4 or MOV on AVPlayer shows in HDR.
+- libmpv sound on device after a handoff and for MKV (the simulator has no libmpv audio device).
