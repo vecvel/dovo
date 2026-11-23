@@ -154,6 +154,14 @@ final class ThumbnailStats {
   int jpegFallbacks = 0;
 }
 
+/// A second way to get a video frame when the platform thumbnailers can't read the file (MKV,
+/// WebM, AVI and other containers AVFoundation doesn't open): the app wires the player engine here.
+abstract interface class VideoFrameFallback {
+  /// Writes a frame of the video file at [path], at most [maxPixels] on its longest side, to
+  /// [outputPath] as an encoded image. False when no frame could be read.
+  Future<bool> grab({required String path, required int maxPixels, required String outputPath});
+}
+
 /// The thumbnail cache of the Home.
 final class ThumbnailService {
   /// A service over [disk] and [generator]. [format] defaults to the platform's (V2-28).
@@ -165,6 +173,7 @@ final class ThumbnailService {
     this.maxConcurrent = 4,
     NativeThumbnailFormat? format,
     this.quality = 0.8,
+    this.videoFallback,
   })  : _decoder = decoder,
         memory = memory ?? ThumbMemoryCache(),
         format = format ?? thumbnailFormatFor(defaultTargetPlatform),
@@ -191,6 +200,9 @@ final class ThumbnailService {
 
   /// Encoder quality.
   final double quality;
+
+  /// Reads a frame of a video file the platform thumbnailers could not open; null for none.
+  final VideoFrameFallback? videoFallback;
 
   final ThumbDecoder _decoder;
   final Map<ThumbKey, _ThumbJob> _jobs = {};
@@ -418,25 +430,62 @@ final class ThumbnailService {
         await disk.discard(part);
         return null;
       }
-      if (out == null) {
-        await disk.discard(part);
-        _fail(key);
-        return null;
-      }
+      if (out == null) return await _fallbackOrFail(job, part);
       final path = await disk.commit(key, part);
       stats.generated++;
       return (path: path, format: out.format);
     } on LibraryNativeException catch (e) {
-      await disk.discard(part);
-      if (e.code != LibraryNativeErrorCode.cancelled && e.code != LibraryNativeErrorCode.busy) _fail(key);
-      return null;
+      if (e.code == LibraryNativeErrorCode.cancelled || e.code == LibraryNativeErrorCode.busy) {
+        await disk.discard(part);
+        return null;
+      }
+      return _fallbackOrFail(job, part);
     } on Object {
-      await disk.discard(part);
       await disk.evict(key);
-      _fail(key);
-      return null;
+      return _fallbackOrFail(job, part);
     }
   }
+
+  /// Tries [videoFallback] for a video file the platform could not read; otherwise remembers the
+  /// failure. The fallback's image is committed like a platform thumbnail.
+  Future<({String path, NativeThumbnailFormat format})?> _fallbackOrFail(_ThumbJob job, String part) async {
+    final key = job.key;
+    final r = job.request;
+    final fallback = videoFallback;
+    if (fallback != null && !job.cancelled && r.kind == ThumbSourceKind.media && isFallbackVideo(r.source)) {
+      try {
+        final ok = await fallback.grab(path: r.source, maxPixels: r.sizeClass.pixels, outputPath: part);
+        if (job.cancelled) {
+          await disk.discard(part);
+          return null;
+        }
+        if (ok) {
+          final path = await disk.commit(key, part);
+          stats.generated++;
+          return (path: path, format: NativeThumbnailFormat.jpeg);
+        }
+      } on Object {
+        // Falls through to the remembered failure.
+      }
+    }
+    await disk.discard(part);
+    if (!job.cancelled) _fail(key);
+    return null;
+  }
+
+  /// True for a local video file the fallback can read (not a system asset or a photo).
+  @visibleForTesting
+  static bool isFallbackVideo(String source) {
+    if (source.startsWith('ph:') || source.contains('://')) return false;
+    final dot = source.lastIndexOf('.');
+    if (dot < 0) return false;
+    return _fallbackVideoExtensions.contains(source.substring(dot + 1).toLowerCase());
+  }
+
+  static const _fallbackVideoExtensions = {
+    'mkv', 'webm', 'avi', 'flv', 'wmv', 'ogv', 'ts', 'm2ts', 'mts', 'mpg', 'mpeg', 'vob', 'rmvb', 'rm', //
+    'mp4', 'm4v', 'mov', '3gp', '3g2', 'divx', 'asf',
+  };
 
   void _fail(ThumbKey key) {
     _failed.add(key);

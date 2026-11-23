@@ -30,11 +30,12 @@ Future<ThumbnailService> openThumbnailService({
   ThumbnailGenerator? generator,
   Future<void> Function(String path)? excludeFromBackup,
   int diskBudgetBytes = thumbnailDiskBudgetBytes,
+  VideoFrameFallback? videoFallback,
 }) async {
   final disk = IoThumbDiskCache(thumbsRootIn(cacheDir));
   await disk.open(excludeFromBackup: excludeFromBackup);
   unawaited(disk.trim(diskBudgetBytes).catchError((Object _) {}));
-  return ThumbnailService(disk: disk, generator: generator ?? NativeThumbnails());
+  return ThumbnailService(disk: disk, generator: generator ?? NativeThumbnails(), videoFallback: videoFallback);
 }
 
 /// Drops the memory tier when the system reports memory pressure. The app root adds it with

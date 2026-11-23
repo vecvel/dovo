@@ -170,6 +170,45 @@ void main() {
     (await svc.load(req(1)).result)!.dispose();
   });
 
+  group('video frame fallback (files the platform cannot read, e.g. MKV)', () {
+    late _FakeFrames frames;
+    setUp(() {
+      frames = _FakeFrames(disk);
+      svc = ThumbnailService(
+          disk: disk, generator: gen, decoder: decoder, format: NativeThumbnailFormat.jpeg, videoFallback: frames);
+    });
+
+    test('a video the platform fails on gets its frame from the fallback, not a failure', () async {
+      final r = req(1, source: '/lib/movie.mkv');
+      gen.failures[r.source] = LibraryNativeErrorCode.ioError;
+      final t = await svc.load(r).result;
+      expect(t, isNotNull);
+      t!.dispose();
+      expect(frames.asked, ['/lib/movie.mkv@${ThumbSizeClass.m.pixels}']);
+      expect(svc.hasFailed(r), isFalse);
+      expect(disk.parts, isEmpty);
+    });
+
+    test('photos, system assets and fallback misses stay failed; busy never reaches it', () async {
+      final photo = req(2, source: '/lib/a.jpg');
+      final asset = req(3, source: 'ph:ABC');
+      final miss = req(4, source: '/lib/broken.mkv');
+      final busy = req(5, source: '/lib/busy.mkv');
+      for (final r in [photo, asset, miss]) {
+        gen.failures[r.source] = LibraryNativeErrorCode.ioError;
+      }
+      gen.failures[busy.source] = LibraryNativeErrorCode.busy;
+      frames.fail.add('/lib/broken.mkv');
+      for (final r in [photo, asset, miss, busy]) {
+        expect(await svc.load(r).result, isNull);
+      }
+      expect(frames.asked, ['/lib/broken.mkv@${ThumbSizeClass.m.pixels}']);
+      expect([photo, asset, miss].every(svc.hasFailed), isTrue);
+      expect(svc.hasFailed(busy), isFalse);
+      expect(disk.parts, isEmpty);
+    });
+  });
+
   test('documents go to documentThumbnail; none means the type icon', () async {
     gen.noDocumentThumbnail.add('/lib/doc.docx');
     final none = await svc.load(req(9, kind: ThumbSourceKind.document, source: '/lib/doc.docx')).result;
@@ -408,5 +447,22 @@ final class _WritingGenerator extends FakeGenerator {
     started.add(source);
     File(outputPath).writeAsBytesSync([0xFF, 0xD8, 0xFF]);
     return NativeThumbnail(path: outputPath, width: width, height: height, format: format);
+  }
+}
+
+/// A [VideoFrameFallback] that "writes" a frame into the in-memory disk.
+final class _FakeFrames implements VideoFrameFallback {
+  _FakeFrames(this.disk);
+
+  final MemoryThumbDisk disk;
+  final List<String> asked = [];
+  final Set<String> fail = {};
+
+  @override
+  Future<bool> grab({required String path, required int maxPixels, required String outputPath}) async {
+    asked.add('$path@$maxPixels');
+    if (fail.contains(path)) return false;
+    disk.files[outputPath] = 'generated';
+    return true;
   }
 }
