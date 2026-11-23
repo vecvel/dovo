@@ -49,6 +49,7 @@ class DovoVideoViewport extends ConsumerWidget {
     // boxes the picture (stretched to fill the box), the zoom scales it with the pinch zoom.
     final ratio = parseAspectRatio(transform.aspectOverride);
     final drawsColors = ref.watch(playerViewportDrawsColorsProvider);
+    final engineDrawsSubtitles = ref.watch(playerEngineDrawsSubtitlesProvider);
     Widget video = switch (videoCtrl) {
       final mkv.VideoController controller => PlayerColorAdjust(
           // libmpv's software output (iOS) has no color controls: the colors are drawn here.
@@ -57,6 +58,7 @@ class DovoVideoViewport extends ConsumerWidget {
             controller,
             fit: ratio != null ? BoxFit.fill : _boxFit(transform.aspectOverride),
             drawsColors: drawsColors,
+            engineDrawsSubtitles: engineDrawsSubtitles,
           ),
         ),
       // AVPlayer (iOS): iOS composes the player's own layer; the aspect override is its gravity.
@@ -106,12 +108,28 @@ class DovoVideoViewport extends ConsumerWidget {
 @visibleForTesting
 Color playerMpvFill({required bool drawsColors}) => drawsColors ? const Color(0x00000000) : const Color(0xFF000000);
 
-mkv.Video _mpvVideo(mkv.VideoController controller, {required BoxFit fit, required bool drawsColors}) => mkv.Video(
+/// media_kit's own Flutter subtitle view under libmpv's picture: shown only where libmpv doesn't
+/// draw the subtitles in the player's style itself ([engineDrawsSubtitles]); both would show every
+/// line twice, and the Flutter view ignores the style.
+@visibleForTesting
+mkv.SubtitleViewConfiguration playerSubtitleView({required bool engineDrawsSubtitles}) =>
+    engineDrawsSubtitles ? _noSubtitleView : const mkv.SubtitleViewConfiguration();
+
+mkv.Video _mpvVideo(
+  mkv.VideoController controller, {
+  required BoxFit fit,
+  required bool drawsColors,
+  required bool engineDrawsSubtitles,
+}) =>
+    mkv.Video(
       controller: controller,
       controls: mkv.NoVideoControls,
       fit: fit,
       fill: playerMpvFill(drawsColors: drawsColors),
+      subtitleViewConfiguration: playerSubtitleView(engineDrawsSubtitles: engineDrawsSubtitles),
     );
+
+const mkv.SubtitleViewConfiguration _noSubtitleView = mkv.SubtitleViewConfiguration(visible: false);
 
 /// Over the viewport while the picture plays somewhere else: "Playing on {device}" with the
 /// AirPlay icon while on AirPlay, "Playing in Picture in Picture" while the PiP window shows it.

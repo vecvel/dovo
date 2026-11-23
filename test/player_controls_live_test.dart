@@ -383,6 +383,15 @@ void main() {
       final m = playerColorMatrix(const VideoAdjust(brightness: 50, contrast: -100, hue: 30, saturation: 40, gamma: 20));
       expect(m.sublist(15, 20), [0, 0, 0, 1, 0]);
     });
+
+    test('libmpv draws the subtitles in the chosen style; the Flutter subtitle view shows only without it', () {
+      // The engine renders with libass wherever it has fonts (not Android), so the subtitle color,
+      // size, outline, box and position reach the screen; media_kit's plain view would show each
+      // line a second time in white.
+      expect(MpvPlaybackEngine.drawsSubtitles, isTrue);
+      expect(playerSubtitleView(engineDrawsSubtitles: true).visible, isFalse);
+      expect(playerSubtitleView(engineDrawsSubtitles: false).visible, isTrue);
+    });
   });
 }
 

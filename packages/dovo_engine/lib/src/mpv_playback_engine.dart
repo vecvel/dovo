@@ -28,6 +28,12 @@ class MpvPlaybackEngine implements PlaybackEngine {
   /// draws them over the picture instead.
   static bool get appliesVideoAdjust => useHardwareVideoOutput;
 
+  /// Whether libmpv draws the subtitles itself (libass, with the bundled fonts), so the player's
+  /// subtitle style (font, size, color, outline, box, position) shows on screen. Without it
+  /// media_kit hides libmpv's subtitles and its Flutter subtitle view draws plain white text that
+  /// ignores the style. Android keeps that view: its libass finds no system font.
+  static bool get drawsSubtitles => !Platform.isAndroid;
+
   /// Whether the bundled libavfilter has the dynamics filters night mode (`dynaudnorm`) and loudness
   /// normalization (`loudnorm`) need. The iOS and macOS builds of media_kit's libmpv carry only
   /// `equalizer` among audio filters, so those two are unavailable there.
@@ -97,6 +103,7 @@ class MpvPlaybackEngine implements PlaybackEngine {
         debugPrint('[MpvPlaybackEngine] libmpv is ready');
       },
       bufferSize: config.demuxerMaxBytes,
+      libass: drawsSubtitles,
       logLevel: _diag ? mk.MPVLogLevel.v : mk.MPVLogLevel.warn,
     );
 

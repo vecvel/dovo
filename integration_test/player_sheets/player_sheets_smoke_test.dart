@@ -415,6 +415,9 @@ void main() {
     _log('subtitle style state size ${state().subtitleStyle.fontSize.round()} mpv color $subColor size $subSize');
     expect(subColor!.toUpperCase(), contains('FFE14D'));
     expect(double.parse(subSize!).round(), state().subtitleStyle.fontSize.round());
+    final subVisible = await mpv('sub-visibility');
+    _log('libmpv draws the subtitles: sub-visibility $subVisible');
+    expect(subVisible, anyOf('yes', 'true'), reason: 'libmpv renders the styled subtitles');
     await shot('settings_subtitles_portrait');
     _log('subtitle tracks ${[for (final t in state().tracks.subtitleTracks) t.id]}, selected ${state().tracks.selectedSubtitleTrackId}');
     // Scroll inside the Settings sheet: Subtitles fits a tall phone, then the longest category.
@@ -434,6 +437,12 @@ void main() {
         findsOneWidget);
     _log('reopened Subtitles: color and size persisted');
     await closeSheet();
+    // The styled subtitle on the picture (colors reset so the yellow reads as chosen).
+    await ctrl().setVideoAdjust(VideoAdjust.normal);
+    await ctrl().pause();
+    await ctrl().seek(const Duration(seconds: 5), mode: SeekMode.exact);
+    await idle(const Duration(seconds: 1));
+    await shot('subtitles_on_video_portrait');
 
     // ---- Landscape: every sheet again.
     await PlayerOrientation.rotateNext(Orientation.portrait);

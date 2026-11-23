@@ -14,6 +14,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// output has no video equalizer: its software output on iOS). Tests override it.
 final playerViewportDrawsColorsProvider = Provider<bool>((ref) => !MpvPlaybackEngine.appliesVideoAdjust);
 
+/// Whether the viewport hides media_kit's Flutter subtitle view because libmpv draws the
+/// subtitles itself in the player's style (see [MpvPlaybackEngine.drawsSubtitles]). Tests override it.
+final playerEngineDrawsSubtitlesProvider = Provider<bool>((ref) => MpvPlaybackEngine.drawsSubtitles);
+
 /// Whether the engine can do night mode and loudness normalization (the bundled libmpv lacks the
 /// dynamics filters on iOS and macOS); Settings offers them only then. Tests override it.
 final playerAudioDynamicsProvider = Provider<bool>((ref) => MpvPlaybackEngine.supportsAudioDynamics);
