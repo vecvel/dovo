@@ -67,10 +67,11 @@ class MpvPlaybackEngine implements PlaybackEngine {
         debugPrint('[MpvPlaybackEngine] libmpv is ready');
       },
       bufferSize: config.demuxerMaxBytes,
-      logLevel: mk.MPVLogLevel.warn,
+      logLevel: _diag ? mk.MPVLogLevel.v : mk.MPVLogLevel.warn,
     );
 
     _player = mk.Player(configuration: playerConfig);
+    if (_diag) unawaited(_startDiag());
     _videoController = mkv.VideoController(
       _player!,
       configuration: mkv.VideoControllerConfiguration(enableHardwareAcceleration: useHardwareVideoOutput),
@@ -129,6 +130,38 @@ class MpvPlaybackEngine implements PlaybackEngine {
     }
   }
 
+  // Development diagnostics (--dart-define=DANAVIEW_MPV_DIAG=true): mpv's log and the video state
+  // every 2 s go to <Application Support>/mpv_diag.log, to read off a device. Never in a release.
+  static const bool _diag = bool.fromEnvironment('DANAVIEW_MPV_DIAG');
+
+  // Whether [selectUnselectedTracks] ran for the open file (once, right after its tracks arrive).
+  bool _tracksChecked = false;
+
+  Future<void> _startDiag() async {
+    final f = File('${(await getApplicationSupportDirectory()).path}/mpv_diag.log');
+    final sink = f.openWrite(mode: FileMode.append);
+    sink.writeln('--- start ${DateTime.now().toIso8601String()} hwOutput=$useHardwareVideoOutput');
+    _subscriptions.add(_player!.stream.log.listen((l) => sink.writeln('[${l.level}] ${l.prefix}: ${l.text.trim()}')));
+    _subscriptions.add(_player!.stream.error.listen((e) => sink.writeln('[ERROR] $e')));
+    _videoController!.id.addListener(() => sink.writeln('[texture] id=${_videoController!.id.value}'));
+    Timer.periodic(const Duration(seconds: 2), (t) async {
+      if (_isDisposed) return t.cancel();
+      final props = <String>[];
+      for (final n in ['video-codec', 'hwdec-current', 'current-vo', 'vo-configured', 'video-params/pixelformat', 'video-params/w', 'video-out-params/w', 'vid', 'estimated-vf-fps', 'frame-drop-count', 'time-pos']) {
+        String v;
+        try {
+          final dynamic platform = _player?.platform;
+          v = '${await platform?.getProperty(n)}';
+        } catch (e) {
+          v = 'ERR';
+        }
+        props.add('$n=$v');
+      }
+      sink.writeln('[state] rect=${_videoController!.rect.value} ${props.join(' ')}');
+      await sink.flush();
+    });
+  }
+
   void _wireSubscriptions() {
     if (_player == null) return;
 
@@ -171,6 +204,11 @@ class MpvPlaybackEngine implements PlaybackEngine {
 
     _subscriptions.add(_player!.stream.tracks.listen((tracks) {
       _mapTracks(tracks);
+      final dynamic native = _player?.platform;
+      if (native != null && !_tracksChecked && tracks.video.length + tracks.audio.length > 4) {
+        _tracksChecked = true;
+        unawaited(selectUnselectedTracks(native));
+      }
     }));
 
     _subscriptions.add(_player!.stream.track.listen((track) {
@@ -379,6 +417,7 @@ class MpvPlaybackEngine implements PlaybackEngine {
   Future<void> open(MediaSource source, {Duration? startAt}) async {
     if (_player == null) return;
     _completed = false;
+    _tracksChecked = false;
     final hadAbLoop = _currentSnapshot.abLoop != null;
     // Position and duration belong to the previous file until the new one reports its own.
     _emitSnapshot(_currentSnapshot = _cloneWith(
@@ -722,3 +761,47 @@ class MpvPlaybackEngine implements PlaybackEngine {
     _textureIdNotifier.dispose();
   }
 }
+
+/// Selects the first real video track, and the first audio track, when mpv auto-selected none of
+/// that type although the file has one. Some files mark their only video or audio track "forced"
+/// (MKV FlagForced), and mpv's automatic selection skips forced audio and video tracks, so such a
+/// file played sound only, or nothing. Cover art (`albumart`) never counts as video. A track the
+/// user turns off later stays off: this only acts while nothing of that type is selected for the
+/// file: the engine calls it once per file, right after its tracks arrive.
+Future<void> selectUnselectedTracks(dynamic native, {bool audio = true}) async {
+  Future<String> prop(String name) async {
+    try {
+      return '${await native.getProperty(name)}';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  final count = int.tryParse(await prop('track-list/count')) ?? 0;
+  if (count == 0) return;
+  String? firstVideo;
+  String? firstAudio;
+  var videoSelected = false;
+  var audioSelected = false;
+  for (var i = 0; i < count; i++) {
+    final type = await prop('track-list/$i/type');
+    if (type != 'video' && type != 'audio') continue;
+    final selected = await prop('track-list/$i/selected') == 'yes';
+    final id = await prop('track-list/$i/id');
+    if (type == 'video') {
+      if (await prop('track-list/$i/albumart') == 'yes') continue;
+      videoSelected |= selected;
+      firstVideo ??= id;
+    } else {
+      audioSelected |= selected;
+      firstAudio ??= id;
+    }
+  }
+  if (!videoSelected && firstVideo != null) {
+    await native.setProperty('vid', firstVideo);
+  }
+  if (audio && !audioSelected && firstAudio != null) {
+    await native.setProperty('aid', firstAudio);
+  }
+}
+
