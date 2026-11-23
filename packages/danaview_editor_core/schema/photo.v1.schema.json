@@ -1,0 +1,247 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vecvel.com/schemas/danaview/photo.v1.schema.json",
+  "title": "Danaview photo recipe body, schema 1",
+  "description": "Normative body line of a .dnphoto document (ARCH v1.2 §5.7, V2-10; OWNER: VED-02). The header line ({\"format\":\"danaview.photo\",\"schema\":1,\"minReader\":1, optional app, savedAt, bodyBytes, bodySha256}) is described by PhotoHeader (lib/src/photo/codec/photo_header.dart). Conventions: doubles in shortest round-trip form with integral values written as integers; fields equal to their default are omitted, and so are empty groups; keys appear in the order listed here; enums are lower-camel strings; source.ref is a typed reference (library entry fe_… or media pool asset), never a path. Value ranges are listed for documentation and clamped by the decoder (it repairs, never refuses). This schema checks what this build writes; unknown keys are kept on round trip, so documents carrying keys from a newer writer need not validate. The same body without id, source and export is the ph field of an image clip in .dnproj schema 2 (VED-15).",
+  "type": "object",
+  "required": ["id", "source"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "pattern": "^ph_[0-9A-Za-z]{1,64}$" },
+    "source": { "$ref": "#/$defs/source" },
+    "tone": { "$ref": "#/$defs/tone" },
+    "color": { "$ref": "#/$defs/color" },
+    "hsl": { "$ref": "#/$defs/hsl" },
+    "curves": { "$ref": "#/$defs/curves" },
+    "geom": { "$ref": "#/$defs/geom" },
+    "masks": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/mask" } },
+    "lut": { "$ref": "#/$defs/lut" },
+    "fx": { "$ref": "#/$defs/fx" },
+    "overlays": {
+      "type": "array",
+      "description": "Text, sticker, date-stamp, border and frame specs (VED-11, the v1.1 text model), tagged by t.",
+      "items": { "type": "object", "required": ["t"], "properties": { "t": { "type": "string" } } }
+    },
+    "beauty": { "type": "object", "description": "BeautyEffectSpec, identical to the clip type (ARCH v1.2 §6.4); typed by VED-15." },
+    "export": { "$ref": "#/$defs/export" },
+    "presetRef": { "type": "string", "description": "Id of the preset last applied (VED-12); informational." }
+  },
+  "$defs": {
+    "nonEmpty": { "type": "object", "minProperties": 1 },
+    "unit": { "type": "number", "minimum": 0, "maximum": 1 },
+    "signed": { "type": "number", "minimum": -1, "maximum": 1 },
+    "point": { "type": "array", "prefixItems": [{ "$ref": "#/$defs/unit" }, { "$ref": "#/$defs/unit" }], "minItems": 2, "maxItems": 2, "items": false },
+    "source": {
+      "type": "object",
+      "required": ["ref"],
+      "additionalProperties": false,
+      "properties": {
+        "ref": {
+          "oneOf": [
+            {
+              "type": "object", "required": ["kind", "id"], "additionalProperties": false,
+              "properties": { "kind": { "const": "library" }, "id": { "type": "string", "pattern": "^fe_.+" } }
+            },
+            {
+              "type": "object", "required": ["kind", "id"], "additionalProperties": false,
+              "properties": { "kind": { "const": "media" }, "id": { "type": "string", "minLength": 1 } }
+            }
+          ]
+        },
+        "quickHash": { "type": "string", "minLength": 1 },
+        "w": { "type": "integer", "minimum": 1 },
+        "h": { "type": "integer", "minimum": 1 },
+        "orient": { "type": "integer", "minimum": 2, "maximum": 8, "description": "EXIF orientation; 1 is the default." },
+        "gamut": { "enum": ["p3", "rec2020"], "description": "srgb is the default." }
+      }
+    },
+    "tone": {
+      "allOf": [{ "$ref": "#/$defs/nonEmpty" }],
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "exp": { "type": "number", "minimum": -5, "maximum": 5 },
+        "con": { "type": "number", "minimum": 0.5, "maximum": 2, "description": "Default 1." },
+        "hi": { "$ref": "#/$defs/signed" },
+        "sh": { "$ref": "#/$defs/signed" },
+        "wh": { "$ref": "#/$defs/signed" },
+        "bl": { "$ref": "#/$defs/signed" },
+        "clar": { "$ref": "#/$defs/signed" },
+        "tex": { "$ref": "#/$defs/signed" },
+        "dehaze": { "$ref": "#/$defs/signed" }
+      }
+    },
+    "color": {
+      "allOf": [{ "$ref": "#/$defs/nonEmpty" }],
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "temp": { "type": "number", "minimum": 2000, "maximum": 12000, "description": "Kelvin; default 6500 (neutral)." },
+        "tint": { "type": "number", "minimum": -100, "maximum": 100 },
+        "vib": { "type": "number", "minimum": 0, "maximum": 2, "description": "Default 1." },
+        "sat": { "type": "number", "minimum": 0, "maximum": 2, "description": "Default 1." }
+      }
+    },
+    "hslShift": {
+      "allOf": [{ "$ref": "#/$defs/nonEmpty" }],
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "h": { "type": "number", "minimum": -100, "maximum": 100 },
+        "s": { "type": "number", "minimum": -100, "maximum": 100 },
+        "l": { "type": "number", "minimum": -100, "maximum": 100 }
+      }
+    },
+    "hsl": {
+      "allOf": [{ "$ref": "#/$defs/nonEmpty" }],
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "red": { "$ref": "#/$defs/hslShift" },
+        "orange": { "$ref": "#/$defs/hslShift" },
+        "yellow": { "$ref": "#/$defs/hslShift" },
+        "green": { "$ref": "#/$defs/hslShift" },
+        "aqua": { "$ref": "#/$defs/hslShift" },
+        "blue": { "$ref": "#/$defs/hslShift" },
+        "purple": { "$ref": "#/$defs/hslShift" },
+        "magenta": { "$ref": "#/$defs/hslShift" }
+      }
+    },
+    "curve": { "type": "array", "minItems": 2, "maxItems": 8, "items": { "$ref": "#/$defs/point" }, "description": "Strictly increasing x." },
+    "curves": {
+      "allOf": [{ "$ref": "#/$defs/nonEmpty" }],
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rgb": { "$ref": "#/$defs/curve" },
+        "r": { "$ref": "#/$defs/curve" },
+        "g": { "$ref": "#/$defs/curve" },
+        "b": { "$ref": "#/$defs/curve" }
+      }
+    },
+    "geom": {
+      "allOf": [{ "$ref": "#/$defs/nonEmpty" }],
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "crop": {
+          "type": "array", "minItems": 4, "maxItems": 4, "items": { "$ref": "#/$defs/unit" },
+          "description": "[x, y, width, height], normalized; default [0, 0, 1, 1]."
+        },
+        "aspect": { "enum": ["free", "1:1", "4:5", "9:16", "16:9", "3:2", "4:3", "2.39:1"], "description": "original is the default." },
+        "rot90": { "type": "integer", "minimum": 1, "maximum": 3, "description": "Clockwise quarter turns." },
+        "straighten": { "type": "number", "minimum": -45, "maximum": 45 },
+        "keyH": { "$ref": "#/$defs/signed" },
+        "keyV": { "$ref": "#/$defs/signed" },
+        "flipH": { "const": true },
+        "flipV": { "const": true }
+      }
+    },
+    "coord": { "type": "number", "minimum": -1, "maximum": 2 },
+    "mask": {
+      "type": "object",
+      "required": ["id", "t"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^mk_[0-9A-Za-z]{1,64}$" },
+        "t": { "enum": ["linear", "radial", "luminance", "brush"] },
+        "g": { "type": "object" },
+        "feather": { "$ref": "#/$defs/unit" },
+        "inv": { "const": true },
+        "op": { "const": "subtract" },
+        "adj": {
+          "allOf": [{ "$ref": "#/$defs/nonEmpty" }],
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "exp": { "type": "number", "minimum": -4, "maximum": 4 },
+            "con": { "$ref": "#/$defs/signed" },
+            "temp": { "type": "number", "minimum": -3000, "maximum": 3000 },
+            "sat": { "$ref": "#/$defs/signed" },
+            "sharp": { "$ref": "#/$defs/signed" }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "t": { "const": "linear" } } },
+          "then": { "properties": { "g": {
+            "required": ["x0", "y0", "x1", "y1"], "additionalProperties": false,
+            "properties": { "x0": { "$ref": "#/$defs/coord" }, "y0": { "$ref": "#/$defs/coord" }, "x1": { "$ref": "#/$defs/coord" }, "y1": { "$ref": "#/$defs/coord" } }
+          } } }
+        },
+        {
+          "if": { "properties": { "t": { "const": "radial" } } },
+          "then": { "properties": { "g": {
+            "required": ["cx", "cy", "rx", "ry"], "additionalProperties": false,
+            "properties": {
+              "cx": { "$ref": "#/$defs/coord" }, "cy": { "$ref": "#/$defs/coord" },
+              "rx": { "type": "number", "exclusiveMinimum": 0, "maximum": 2 }, "ry": { "type": "number", "exclusiveMinimum": 0, "maximum": 2 },
+              "a": { "type": "number", "minimum": -360, "maximum": 360 }
+            }
+          } } }
+        },
+        {
+          "if": { "properties": { "t": { "const": "luminance" } } },
+          "then": { "properties": { "g": {
+            "required": ["lo", "hi"], "additionalProperties": false,
+            "properties": { "lo": { "$ref": "#/$defs/unit" }, "hi": { "$ref": "#/$defs/unit" }, "soft": { "$ref": "#/$defs/unit" } }
+          } } }
+        },
+        {
+          "if": { "properties": { "t": { "const": "brush" } } },
+          "then": { "properties": { "g": {
+            "required": ["strokes"], "additionalProperties": false,
+            "properties": { "strokes": { "type": "array", "items": {
+              "type": "object", "required": ["points", "radius"], "additionalProperties": false,
+              "properties": {
+                "points": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/point" } },
+                "radius": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+                "hardness": { "$ref": "#/$defs/unit" },
+                "erase": { "const": true }
+              }
+            } } }
+          } } }
+        }
+      ]
+    },
+    "lut": {
+      "type": "object",
+      "required": ["id"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "description": "Look id, never a path." },
+        "amt": { "type": "number", "minimum": 0, "maximum": 1, "description": "Default 1." }
+      }
+    },
+    "fx": {
+      "allOf": [{ "$ref": "#/$defs/nonEmpty" }],
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "vig": { "$ref": "#/$defs/signed" },
+        "grain": {
+          "allOf": [{ "$ref": "#/$defs/nonEmpty" }],
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "amt": { "$ref": "#/$defs/unit" },
+            "size": { "type": "number", "minimum": 0, "maximum": 1, "description": "Default 0.5." },
+            "seed": { "type": "integer", "minimum": 1 }
+          }
+        }
+      }
+    },
+    "export": {
+      "allOf": [{ "$ref": "#/$defs/nonEmpty" }],
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fmt": { "enum": ["heic", "png", "webp"], "description": "jpeg is the default." },
+        "q": { "type": "number", "minimum": 0.1, "maximum": 1, "description": "Default 0.9." },
+        "maxLong": { "type": "integer", "minimum": 1 },
+        "meta": { "enum": ["strip", "noLocation"], "description": "keep is the default." }
+      }
+    }
+  }
+}

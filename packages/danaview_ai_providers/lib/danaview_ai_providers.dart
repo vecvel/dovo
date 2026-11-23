@@ -1,4 +1,5 @@
 // OWNER: AIS-01
+// EXTENDED: AIS-08 (exports contracts/api_key.dart and transport/transport_clock.dart)
 //
 // Public barrel of danaview_ai_providers (AI_STUDIO_PLAN §3.1, §3.5): provider contracts, consent
 // tickets, transport, JSON helpers, token estimates and the provider adapters. Fakes are in
@@ -10,6 +11,7 @@ export 'src/consent/ai_send_consent.dart';
 export 'src/consent/provider_probe_consent.dart';
 export 'src/consent/send_ticket.dart';
 export 'src/contracts/ai_failure.dart';
+export 'src/contracts/api_key.dart';
 export 'src/contracts/capabilities.dart';
 export 'src/contracts/llm_provider.dart';
 export 'src/contracts/llm_request.dart';
@@ -30,3 +32,4 @@ export 'src/transport/host_allow_list.dart';
 export 'src/transport/http_transport.dart';
 export 'src/transport/rate_limiter.dart';
 export 'src/transport/retry_policy.dart';
+export 'src/transport/transport_clock.dart';

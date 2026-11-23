@@ -1,9 +1,16 @@
 // OWNER: VED-02
 //
-// Placeholder (D-33) created by INT-101. VED-02 replaces this file:
-// the public entry of lib/src/photo/model/, the .dnphoto model (ARCH v1.2 §5.7). The barrel exports it; VED-02 re-exports
-// the public files of its directory from here (barrels never change after INT-101).
-// Until then it declares no public names.
+// The public entry of lib/src/photo/model/: the `.dnphoto` model (ARCH v1.2 §5.7, V2-10, V2-34).
+// `photo.dart` (INT-101) exports this file; the files of this directory are re-exported here.
 
-/// The public entry of lib/src/photo/model/: the .dnphoto model (ARCH v1.2 §5.7).
+/// The `.dnphoto` model: [PhotoRecipe], its source reference and adjustment groups, and the
+/// in-memory undo history.
 library;
+
+export 'photo_adjustments.dart';
+export 'photo_history.dart';
+export 'photo_ids.dart';
+export 'photo_json.dart';
+export 'photo_masks.dart';
+export 'photo_recipe.dart';
+export 'photo_source.dart';

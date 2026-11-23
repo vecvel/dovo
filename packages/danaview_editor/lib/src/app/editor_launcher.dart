@@ -1,4 +1,6 @@
 // OWNER: UX-41
+// EXTENDED: VED-01 (typed intents: openPhoto, openPhotoBatch, newMontage, openProject; Still Photo
+// Mode routing, ARCH v1.2 §6.1, D-130, V2-315)
 //
 // The player's Edit action (ARCH §17.1, ux.md §4.4, §4.6): `EditorLauncher.openFromPlayer`.
 //
@@ -38,6 +40,18 @@
 // chrome/orientation/storage (ARCH §4.2 rule 7), so the request and the player are ports here:
 // the app root adapts `PlayerEditRequest` and `PlayerController.suspendForEditor` /
 // `resumeAfterEditor` to [EditorLaunchRequest] and [PlayerHandoff].
+//
+// 1.2.0 intents (VED-01, ARCH v1.2 §6.1): `openPhoto(EditorMediaRef)` and `openPhotoBatch` open the
+// Still Photo Mode screen (`editor/photo/photo_editor_screen.dart`) while `DANAVIEW_PHOTO_EDITOR`
+// is on; with the flag off, or when an item is a video, they fall back to the v1.1 behaviour: "Add
+// to new project" (a project made from the items, opened in the timeline). `newMontage` (photos and
+// videos in chronological order) and `openProject` always open the v1.1 timeline; `openFromPlayer`
+// (the player's Edit, "editAtPosition") is unchanged. [EditorLauncher.launch] dispatches an
+// [EditorIntent]; [EditorLauncher.modeFor] says which screen an intent opens. Every intent passes
+// the same device gate first (stills render through the editor engine too). The app root (INT-105)
+// maps Home's photo and media items to [EditorMediaRef]; VED-02's persistent `PhotoSource` is made
+// from it once the photo store exists, VED-14's montage builder replaces the plain project create of
+// `newMontage`.
 
 import 'dart:async';
 import 'dart:io' show File;
@@ -54,9 +68,11 @@ import 'package:danaview_editor_engine_api/danaview_editor_engine_api.dart';
 import 'package:danaview_ui_kit/danaview_ui_kit.dart';
 
 import '../editor/flows/import_media_sheet.dart';
+import '../editor/photo/photo_editor_screen.dart' show PhotoEditorScreen;
 import '../editor/state/editor_state.dart' show EditorFailure, EditorFailures, ImportFailed;
 import 'editor_messages.dart';
 import 'editor_providers.dart';
+import 'flags_v12.dart';
 import 'strings/launcher_strings.dart';
 
 /// What the player hands to the editor (the app root maps `PlayerEditRequest` to this).
@@ -88,6 +104,211 @@ final class EditorLaunchRequest {
 
   @override
   String toString() => 'EditorLaunchRequest(${position.inMilliseconds} ms, wasPlaying: $wasPlaying)';
+}
+
+/// What an intent item is (VED-01).
+///
+/// See ARCH v1.2 §6.1.
+enum EditorMediaKind {
+  /// A still photo.
+  photo,
+
+  /// A video.
+  video,
+}
+
+/// One photo or video handed to the editor by an intent (Home, the photo viewer, a picker). The
+/// app root (INT-105) maps the library's items to this; the editor never sees `danaview_features`.
+///
+/// See ARCH v1.2 §6.1, D-130.
+@immutable
+final class EditorMediaRef {
+  /// Creates a reference.
+  const EditorMediaRef({
+    required this.pathOrUri,
+    required this.displayName,
+    this.kind = EditorMediaKind.photo,
+    this.origin = MediaOrigin.library,
+    this.libraryId,
+    this.width,
+    this.height,
+    this.sizeBytes,
+    this.takenAt,
+  });
+
+  /// Local path, `file://` or `content://` URI.
+  final String pathOrUri;
+
+  /// The name shown to the user (the file name).
+  final String displayName;
+
+  /// Photo or video.
+  final EditorMediaKind kind;
+
+  /// Where it comes from (drives the v1.1 import policy when it goes into a project).
+  final MediaOrigin origin;
+
+  /// The Danaview library entry id, when it is one (VED-02's `library` source ref).
+  final String? libraryId;
+
+  /// Pixel width when known (the top bar's size; decoded otherwise).
+  final int? width;
+
+  /// Pixel height when known.
+  final int? height;
+
+  /// Size in bytes when known.
+  final int? sizeBytes;
+
+  /// When it was taken or recorded (montage order).
+  final DateTime? takenAt;
+
+  /// Whether this is a still photo.
+  bool get isPhoto => kind == EditorMediaKind.photo;
+
+  /// This item as a v1.1 pick for a new project.
+  PickedMedia toPick() => PickedMedia(uri: pathOrUri, displayName: displayName, origin: origin, sizeBytes: sizeBytes);
+
+  @override
+  bool operator ==(Object other) =>
+      other is EditorMediaRef &&
+      other.pathOrUri == pathOrUri &&
+      other.displayName == displayName &&
+      other.kind == kind &&
+      other.origin == origin &&
+      other.libraryId == libraryId &&
+      other.width == width &&
+      other.height == height &&
+      other.sizeBytes == sizeBytes &&
+      other.takenAt == takenAt;
+
+  @override
+  int get hashCode => Object.hash(pathOrUri, displayName, kind, origin, libraryId, width, height, sizeBytes, takenAt);
+
+  /// Never includes the name or path (rule 30).
+  @override
+  String toString() => 'EditorMediaRef(${kind.name}${width == null || height == null ? '' : ', ${width}x$height'})';
+}
+
+/// The photo (or photos) open in Still Photo Mode: a batch is navigated one photo at a time.
+///
+/// See ARCH v1.2 §6.1.
+@immutable
+final class PhotoEditorSession {
+  /// Creates a session on [photos] (not empty) showing [index].
+  PhotoEditorSession({required List<EditorMediaRef> photos, this.index = 0})
+      : assert(photos.isNotEmpty, 'a photo session needs a photo'),
+        assert(index >= 0 && index < photos.length, 'index out of range'),
+        photos = List.unmodifiable(photos);
+
+  /// Every photo of the session, in the order given.
+  final List<EditorMediaRef> photos;
+
+  /// The photo shown.
+  final int index;
+
+  /// The photo shown.
+  EditorMediaRef get photo => photos[index];
+
+  /// Whether this is a batch (more than one photo).
+  bool get isBatch => photos.length > 1;
+
+  /// This session showing [index].
+  PhotoEditorSession at(int index) => PhotoEditorSession(photos: photos, index: index);
+
+  @override
+  bool operator ==(Object other) => other is PhotoEditorSession && other.index == index && listEquals(other.photos, photos);
+
+  @override
+  int get hashCode => Object.hash(index, Object.hashAll(photos));
+
+  @override
+  String toString() => 'PhotoEditorSession(${index + 1} of ${photos.length})';
+}
+
+/// A typed request to open the editor (ARCH v1.2 §6.1).
+///
+/// See ARCH v1.2 §6.1, D-130.
+sealed class EditorIntent {
+  const EditorIntent();
+}
+
+/// Edit one photo: Still Photo Mode.
+final class OpenPhotoIntent extends EditorIntent {
+  /// Creates the intent.
+  const OpenPhotoIntent(this.photo);
+
+  /// The photo.
+  final EditorMediaRef photo;
+}
+
+/// Edit several photos one after the other: Still Photo Mode with a batch.
+final class OpenPhotoBatchIntent extends EditorIntent {
+  /// Creates the intent.
+  const OpenPhotoBatchIntent(this.photos);
+
+  /// The photos, in the order given.
+  final List<EditorMediaRef> photos;
+}
+
+/// Make a video from photos and videos (chronological, the timeline).
+final class NewMontageIntent extends EditorIntent {
+  /// Creates the intent.
+  const NewMontageIntent(this.items);
+
+  /// The photos and videos.
+  final List<EditorMediaRef> items;
+}
+
+/// Open an existing project in the timeline.
+final class OpenProjectIntent extends EditorIntent {
+  /// Creates the intent.
+  const OpenProjectIntent(this.id, {this.at = 0});
+
+  /// The project.
+  final ProjectId id;
+
+  /// Playhead on open (µs).
+  final TimeUs at;
+}
+
+/// The player's Edit at its position (v1.1 `openFromPlayer`).
+final class EditAtPositionIntent extends EditorIntent {
+  /// Creates the intent.
+  const EditAtPositionIntent(this.request, {required this.player});
+
+  /// What the player hands over.
+  final EditorLaunchRequest request;
+
+  /// The player.
+  final PlayerHandoff player;
+}
+
+/// Which screen an intent opens (D-130).
+///
+/// See ARCH v1.2 §6.1.
+enum EditorMode {
+  /// Still Photo Mode.
+  still,
+
+  /// The v1.1 multi-track timeline.
+  timeline,
+}
+
+/// Opens the Still Photo Mode screen on [session] and completes when it closes.
+///
+/// See ARCH v1.2 §6.1.
+typedef PhotoEditorOpener = Future<void> Function(PhotoEditorSession session);
+
+/// Copy of the photo and montage intents (VED-01). Never includes names or paths.
+///
+/// See VED plan §6.1.
+abstract final class PhotoLaunchStrings {
+  /// Title of the device-gate explanation for photos.
+  static const String unsupportedDeviceTitle = "Photo editing isn't available on this device";
+
+  /// Name of a project made by "Make a video" from several items.
+  static const String montageName = 'Montage';
 }
 
 /// The player, as the launcher sees it (ux.md §4.6). The app root implements it with
@@ -154,10 +375,12 @@ class EditorLauncher {
     this.checkTimeout = const Duration(milliseconds: 300),
     this.preparingDelay = const Duration(milliseconds: 300),
     TargetPlatform? platform,
+    bool? photoEditor,
   })  : _fileExists = fileExists ?? _defaultExists,
         _fileSize = fileSize ?? _defaultSize,
         _playerOrigin = playerOrigin,
-        _platform = platform;
+        _platform = platform,
+        _photoEditor = photoEditor;
 
   /// The engine (compatibility pre-check).
   final EditorEngine engine;
@@ -184,6 +407,11 @@ class EditorLauncher {
   final Future<int?> Function(String path) _fileSize;
   final Future<ProjectOrigin> Function(String pathOrUri, String displayName)? _playerOrigin;
   final TargetPlatform? _platform;
+
+  /// `DANAVIEW_PHOTO_EDITOR` for this launcher (tests); null reads the effective flag per launch.
+  final bool? _photoEditor;
+
+  bool get _photoEditorOn => _photoEditor ?? EditorFlagsV12.photoEditorEnabled;
 
   bool _running = false;
 
@@ -219,6 +447,216 @@ class EditorLauncher {
     } finally {
       _running = false;
     }
+  }
+
+  // ---- 1.2.0 intents (VED-01, ARCH v1.2 §6.1) -------------------------------------------------
+
+  /// Which screen [intent] opens (D-130): Still Photo Mode for photo intents whose items are all
+  /// photos while `DANAVIEW_PHOTO_EDITOR` ([photoEditor], default: the effective flag) is on, the
+  /// v1.1 timeline for everything else.
+  static EditorMode modeFor(EditorIntent intent, {bool? photoEditor}) {
+    final on = photoEditor ?? EditorFlagsV12.photoEditorEnabled;
+    return switch (intent) {
+      OpenPhotoIntent(:final photo) when on && photo.isPhoto => EditorMode.still,
+      OpenPhotoBatchIntent(:final photos) when on && photos.isNotEmpty && photos.every((p) => p.isPhoto) => EditorMode.still,
+      _ => EditorMode.timeline,
+    };
+  }
+
+  /// Runs [intent]. [openEditor] opens the v1.1 timeline on a project; [openPhotoEditor] opens
+  /// Still Photo Mode (default [pushPhotoEditor] on [context]'s navigator). Never throws.
+  Future<EditorLaunchOutcome> launch(
+    EditorIntent intent,
+    BuildContext context, {
+    required EditorRouteOpener openEditor,
+    PhotoEditorOpener? openPhotoEditor,
+  }) =>
+      switch (intent) {
+        OpenPhotoIntent(:final photo) => openPhoto(photo, context, openEditor: openEditor, openPhotoEditor: openPhotoEditor),
+        OpenPhotoBatchIntent(:final photos) => openPhotoBatch(photos, context, openEditor: openEditor, openPhotoEditor: openPhotoEditor),
+        NewMontageIntent(:final items) => newMontage(items, context, openEditor: openEditor),
+        OpenProjectIntent(:final id, :final at) => openProject(id, openEditor: openEditor, at: at),
+        EditAtPositionIntent(:final request, :final player) => openFromPlayer(request, context, player: player, openEditor: openEditor),
+      };
+
+  /// Edits [photo] in Still Photo Mode (ARCH v1.2 §6.1); with `DANAVIEW_PHOTO_EDITOR` off, or for
+  /// a video, adds it to a new project and opens the timeline (v1.1). Never throws.
+  Future<EditorLaunchOutcome> openPhoto(
+    EditorMediaRef photo,
+    BuildContext context, {
+    required EditorRouteOpener openEditor,
+    PhotoEditorOpener? openPhotoEditor,
+  }) =>
+      openPhotoBatch([photo], context, openEditor: openEditor, openPhotoEditor: openPhotoEditor);
+
+  /// Edits [photos] one after the other in Still Photo Mode; with `DANAVIEW_PHOTO_EDITOR` off, or
+  /// when an item is a video, adds them all to one new project and opens the timeline (v1.1). An
+  /// empty list does nothing ([EditorLaunchOutcome.cancelled]). Never throws.
+  Future<EditorLaunchOutcome> openPhotoBatch(
+    List<EditorMediaRef> photos,
+    BuildContext context, {
+    required EditorRouteOpener openEditor,
+    PhotoEditorOpener? openPhotoEditor,
+  }) =>
+      _guarded(context, () async {
+        if (photos.isEmpty) return EditorLaunchOutcome.cancelled;
+        final still = modeFor(OpenPhotoBatchIntent(photos), photoEditor: _photoEditorOn) == EditorMode.still;
+        final caps = await _deviceGate(context, photos: still);
+        if (caps == null) return EditorLaunchOutcome.deviceUnsupported;
+        if (!context.mounted) return EditorLaunchOutcome.cancelled;
+        if (still) {
+          final session = PhotoEditorSession(photos: photos);
+          if (kDebugMode) debugPrint('[EditorLauncher] Still Photo Mode: ${photos.length} photo(s)');
+          final PhotoEditorOpener opener = openPhotoEditor ?? (s) => pushPhotoEditor(context, s);
+          await opener(session);
+          return EditorLaunchOutcome.opened;
+        }
+        return _createAndOpen(
+          context,
+          items: photos,
+          name: projectNameFor(photos.length == 1 ? baseNameOf(photos.first.displayName) : PhotoLaunchStrings.montageName),
+          openEditor: openEditor,
+        );
+      });
+
+  /// Makes a video from [items] (photos and videos, ARCH v1.2 §6.1): a new project with the items
+  /// in chronological order (items without a date keep their place after the dated ones), opened
+  /// in the v1.1 timeline. An empty list does nothing. Never throws.
+  Future<EditorLaunchOutcome> newMontage(List<EditorMediaRef> items, BuildContext context, {required EditorRouteOpener openEditor}) =>
+      _guarded(context, () async {
+        if (items.isEmpty) return EditorLaunchOutcome.cancelled;
+        final caps = await _deviceGate(context, photos: false);
+        if (caps == null) return EditorLaunchOutcome.deviceUnsupported;
+        if (!context.mounted) return EditorLaunchOutcome.cancelled;
+        return _createAndOpen(context, items: montageOrder(items), name: PhotoLaunchStrings.montageName, openEditor: openEditor);
+      });
+
+  /// Opens project [id] in the v1.1 timeline at [at] (µs) and completes when it closes.
+  Future<EditorLaunchOutcome> openProject(ProjectId id, {required EditorRouteOpener openEditor, TimeUs at = 0}) async {
+    if (_running) return EditorLaunchOutcome.busy;
+    _running = true;
+    try {
+      await openEditor(id, at < 0 ? 0 : at);
+      return EditorLaunchOutcome.opened;
+    } on Object catch (e) {
+      debugPrint('[EditorLauncher] Opening a project failed: ${e.runtimeType}');
+      return EditorLaunchOutcome.failed;
+    } finally {
+      _running = false;
+    }
+  }
+
+  /// Pushes Still Photo Mode on [session] over [context]'s navigator, with the providers of
+  /// [context]'s container, and completes when it pops.
+  static Future<void> pushPhotoEditor(BuildContext context, PhotoEditorSession session) => Navigator.of(context).push<void>(
+        PhotoEditorScreen.route(container: ProviderScope.containerOf(context, listen: false), session: session),
+      );
+
+  /// [items] in montage order: dated items by date (stable), then undated ones in their order.
+  static List<EditorMediaRef> montageOrder(List<EditorMediaRef> items) {
+    final dated = [
+      for (var i = 0; i < items.length; i++)
+        if (items[i].takenAt != null) (i, items[i]),
+    ]..sort((a, b) {
+        final c = a.$2.takenAt!.compareTo(b.$2.takenAt!);
+        return c != 0 ? c : a.$1.compareTo(b.$1);
+      });
+    return [for (final d in dated) d.$2, for (final item in items) if (item.takenAt == null) item];
+  }
+
+  /// [displayName] without its extension ("IMG_4210.HEIC" → "IMG_4210").
+  static String baseNameOf(String displayName) {
+    final name = displayName.trim();
+    final dot = name.lastIndexOf('.');
+    return dot > 0 ? name.substring(0, dot) : name;
+  }
+
+  Future<EditorLaunchOutcome> _guarded(BuildContext context, Future<EditorLaunchOutcome> Function() body) async {
+    if (_running) return EditorLaunchOutcome.busy;
+    _running = true;
+    try {
+      return await body();
+    } on Object catch (e) {
+      debugPrint('[EditorLauncher] Launch failed: ${e.runtimeType}');
+      if (context.mounted) await _explainFailure(context, EditorFailures.fromError(e));
+      return EditorLaunchOutcome.failed;
+    } finally {
+      _running = false;
+    }
+  }
+
+  /// The device gate of the 1.2.0 intents: the capabilities, or null after explaining why the
+  /// editor can't run here ([photos] picks the photo title).
+  Future<EditorCapabilities?> _deviceGate(BuildContext context, {required bool photos}) async {
+    EditorCapabilities? caps;
+    try {
+      caps = await capabilities();
+    } on Object catch (e) {
+      debugPrint('[EditorLauncher] Capabilities failed: ${e.runtimeType}');
+    }
+    if (caps != null && caps.supported) return caps;
+    final reason = caps?.unsupportedReason ?? UnsupportedReasons.engineNotAvailable;
+    if (context.mounted) {
+      await _explain(
+        context,
+        title: photos ? PhotoLaunchStrings.unsupportedDeviceTitle : LauncherStrings.unsupportedDeviceTitle,
+        message: LauncherStrings.unsupportedDeviceMessage(reason),
+      );
+    }
+    return null;
+  }
+
+  /// "Add to new project" (v1.1): a project made from [items], opened in the timeline. Items that
+  /// need a managed copy go through UX-06's import sheet (progress, free-space refusal, Cancel).
+  Future<EditorLaunchOutcome> _createAndOpen(
+    BuildContext context, {
+    required List<EditorMediaRef> items,
+    required String name,
+    required EditorRouteOpener openEditor,
+  }) async {
+    final picks = [for (final item in items) item.toPick()];
+    var copies = false;
+    try {
+      final check = spaceCheck();
+      for (final pick in picks) {
+        if (await check.needsCopy(pick)) {
+          copies = true;
+          break;
+        }
+      }
+    } on Object catch (e) {
+      debugPrint('[EditorLauncher] Copy decision failed: ${e.runtimeType}');
+    }
+    if (!context.mounted) return EditorLaunchOutcome.cancelled;
+    final spec = FromMediaProjectSpec(picks: picks, name: name);
+    final ProjectId id;
+    if (copies) {
+      final result = await showImportMediaSheet(
+        context,
+        picks: picks,
+        job: createProjectImportJob(repository: repository, spec: spec),
+        title: LauncherStrings.copyTitle,
+      );
+      final created = result?.projectId;
+      if (created == null) {
+        final cancelled = result == null || result.job == null || (result.job?.cancelled ?? false);
+        return cancelled ? EditorLaunchOutcome.cancelled : EditorLaunchOutcome.failed;
+      }
+      id = created;
+    } else {
+      final prepared = await _withPreparing(context, () async => (await repository.create(spec), 0));
+      switch (prepared) {
+        case _Prepared(:final value):
+          id = value.$1;
+        case _PrepareFailed(:final error):
+          if (context.mounted) await _explainFailure(context, _failureOf(error));
+          return EditorLaunchOutcome.failed;
+      }
+    }
+    if (kDebugMode) debugPrint('[EditorLauncher] New project from ${picks.length} item(s); opening the timeline');
+    if (!context.mounted) return EditorLaunchOutcome.cancelled;
+    await openEditor(id, 0);
+    return EditorLaunchOutcome.opened;
   }
 
   Future<EditorLaunchOutcome> _run(EditorLaunchRequest request, BuildContext context, PlayerHandoff player, EditorRouteOpener openEditor) async {

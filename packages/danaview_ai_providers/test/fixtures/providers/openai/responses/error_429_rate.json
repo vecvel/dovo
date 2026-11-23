@@ -1,0 +1,16 @@
+{
+  "status": 429,
+  "headers": {
+    "retry-after": "20",
+    "x-ratelimit-limit-requests": "500",
+    "x-ratelimit-remaining-requests": "0"
+  },
+  "body": {
+    "error": {
+      "message": "Rate limit reached for gpt-4.1-mini in organization org-fixture on requests per min (RPM): Limit 500, Used 500, Requested 1. Please try again in 120ms.",
+      "type": "requests",
+      "param": null,
+      "code": "rate_limit_exceeded"
+    }
+  }
+}

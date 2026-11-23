@@ -1,4 +1,5 @@
 // OWNER: AI-09
+// EXTENDED: AIS-45 (the header check follows SpeechModelSpec.format, so ONNX speaker models verify.)
 //
 // Resumable, verified model downloader (ARCH §16.3, ai.md §5.3). Plain dart:io HttpClient:
 //
@@ -581,7 +582,7 @@ final class ModelDownloadTask implements ModelDownload {
       throw const _Transient(ModelDownloadFailureKind.interrupted);
     }
     _throwIfStopped();
-    if (sum != spec.sha256.toLowerCase() || !await hasGgmlMagic(part)) {
+    if (sum != spec.sha256.toLowerCase() || !await hasModelMagic(part, spec.format)) {
       await _discardPartial(spec);
       host.reportCorrupt(spec.id);
       throw const ModelDownloadFailure(ModelDownloadFailureKind.checksumMismatch);

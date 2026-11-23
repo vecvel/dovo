@@ -1,0 +1,40 @@
+{
+  "status": 200,
+  "body": {
+    "candidates": [
+      {
+        "content": {
+          "parts": [
+            {
+              "text": "Considering the tone of each line.",
+              "thought": true
+            },
+            {
+              "text": "{\"items\":[{\"id\":\"c1\",\"label\":\"happy\",\"co"
+            },
+            {
+              "text": "nfidence\":0.81},{\"id\":\"c2\",\"label\":\"neutral\",\"confidence\":0.67}]}"
+            }
+          ],
+          "role": "model"
+        },
+        "finishReason": "STOP",
+        "index": 0
+      }
+    ],
+    "usageMetadata": {
+      "promptTokenCount": 198,
+      "candidatesTokenCount": 41,
+      "totalTokenCount": 296,
+      "promptTokensDetails": [
+        {
+          "modality": "TEXT",
+          "tokenCount": 198
+        }
+      ],
+      "thoughtsTokenCount": 57
+    },
+    "modelVersion": "gemini-2.5-flash",
+    "responseId": "fixture-response-0001"
+  }
+}

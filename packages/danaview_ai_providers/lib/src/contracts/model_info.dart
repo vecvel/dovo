@@ -1,8 +1,34 @@
 // OWNER: AIS-08
 //
-// Placeholder (D-33) created by AIS-01. AIS-08 replaces this file:
-// ModelInfo: model id, display name and capabilities from list-models (AI_STUDIO_PLAN D-48).
-// Until then it declares no public names.
+// AiModelInfo: model id, display name and capabilities, from the curated list or list-models
+// (AI_STUDIO_PLAN D-48).
 
-/// ModelInfo: model id, display name and capabilities from list-models (AI_STUDIO_PLAN D-48).
-library;
+import 'capabilities.dart';
+
+/// One model a provider offers (D-48).
+final class AiModelInfo {
+  /// Creates a model entry.
+  const AiModelInfo({required this.id, required this.displayName, required this.caps, this.curated = false});
+
+  /// The provider's model id, sent in requests.
+  final String id;
+
+  /// The name shown in the model picker.
+  final String displayName;
+
+  /// What the model can do.
+  final ProviderCapabilities caps;
+
+  /// Whether it comes from the shipped curated list rather than a live list (D-48).
+  final bool curated;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AiModelInfo && other.id == id && other.displayName == displayName && other.caps == caps && other.curated == curated;
+
+  @override
+  int get hashCode => Object.hash(id, displayName, caps, curated);
+
+  @override
+  String toString() => 'AiModelInfo($id, curated: $curated)';
+}

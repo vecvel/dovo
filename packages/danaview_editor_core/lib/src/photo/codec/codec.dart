@@ -1,9 +1,12 @@
 // OWNER: VED-02
 //
-// Placeholder (D-33) created by INT-101. VED-02 replaces this file:
-// the public entry of lib/src/photo/codec/, the .dnphoto codec and migrations (ARCH v1.2 §5.7). The barrel exports it; VED-02 re-exports
-// the public files of its directory from here (barrels never change after INT-101).
-// Until then it declares no public names.
+// The public entry of lib/src/photo/codec/: the `.dnphoto` codec and migrations (ARCH v1.2 §5.7).
+// `photo.dart` (INT-101) exports this file; the files of this directory are re-exported here.
 
-/// The public entry of lib/src/photo/codec/: the .dnphoto codec and migrations (ARCH v1.2 §5.7).
+/// The `.dnphoto` codec: header line, canonical body codec with repair on decode, whole documents
+/// with D-12 classification and the photo format's (empty) migration chain.
 library;
+
+export 'photo_document.dart';
+export 'photo_header.dart';
+export 'photo_json_codec.dart';

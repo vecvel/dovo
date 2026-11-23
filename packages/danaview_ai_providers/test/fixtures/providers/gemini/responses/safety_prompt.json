@@ -1,0 +1,19 @@
+{
+  "status": 200,
+  "body": {
+    "promptFeedback": {
+      "blockReason": "SAFETY",
+      "safetyRatings": [
+        {
+          "category": "HARM_CATEGORY_HARASSMENT",
+          "probability": "HIGH"
+        }
+      ]
+    },
+    "usageMetadata": {
+      "promptTokenCount": 198,
+      "totalTokenCount": 198
+    },
+    "modelVersion": "gemini-2.5-flash"
+  }
+}

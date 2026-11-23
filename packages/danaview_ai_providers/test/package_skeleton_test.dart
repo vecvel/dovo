@@ -1,4 +1,5 @@
 // OWNER: AIS-01
+// EXTENDED: AIS-08 (installs the no-network guard, AI_STUDIO_PLAN §5.1 rule 4)
 //
 // The package contract of danaview_ai_providers (AI_STUDIO_PLAN §3.1 rule 9, §5.1, AIS-01): runtime
 // dependencies within the planned set, strict analysis, both barrels load, every lib/ file carries a D-33 OWNER
@@ -11,13 +12,15 @@ library;
 
 import 'dart:io';
 
-// Compiling this test proves both barrels and every file they export resolve. The placeholders
-// declare no names yet, so the imports are otherwise unused until AIS-08 lands.
+// Compiling this test proves both barrels and every file they export resolve; no name from them is
+// used here.
 // ignore: unused_import
 import 'package:danaview_ai_providers/danaview_ai_providers.dart';
 // ignore: unused_import
 import 'package:danaview_ai_providers/testing.dart';
 import 'package:test/test.dart';
+
+import 'support/no_network.dart';
 
 List<String> _dartFiles(String dir) => Directory(dir)
     .listSync(recursive: true)
@@ -48,6 +51,8 @@ Set<String> _exports(String path) => {
     };
 
 void main() {
+  installNoNetwork();
+
   test('runtime dependencies are only meta, collection, crypto (rule 9)', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
     expect(_section(pubspec, 'dependencies'), everyElement(isIn({'meta', 'collection', 'crypto'})));

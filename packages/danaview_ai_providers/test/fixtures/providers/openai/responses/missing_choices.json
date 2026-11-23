@@ -1,0 +1,8 @@
+{
+  "status": 200,
+  "body": {
+    "id": "chatcmpl-fixture0002",
+    "object": "chat.completion",
+    "choices": []
+  }
+}
