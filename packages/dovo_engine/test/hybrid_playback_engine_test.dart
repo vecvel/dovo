@@ -568,6 +568,34 @@ void main() {
       expect(mpv.calls, containsAllInOrder(['volume:140.0', 'open:7000']));
     });
 
+    test('a volume boost is for the file playing: the next AV-playable file opens on AVPlayer at 100 %', () async {
+      await openOnAv(positionMs: 7000);
+      await engine.setVolume(140);
+      await pumpEvents();
+      expect(engine.activeKind, PlaybackEngineKind.mpv);
+
+      await engine.open(MediaSource.file('/m/b.mp4'));
+      expect(engine.activeKind, PlaybackEngineKind.avPlayer);
+      expect(host.opened.last.volume, 1.0);
+      expect(snaps.last.volume, 100);
+    });
+
+    test('a boost restored before the first file does not keep it off AVPlayer', () async {
+      await engine.setVolume(250);
+      await engine.open(MediaSource.file('/m/a.mp4'));
+      expect(engine.activeKind, PlaybackEngineKind.avPlayer);
+      expect(mpvCreated, 0);
+      expect(snaps.last.volume, 100);
+    });
+
+    test('a boost stays on a file libmpv plays anyway', () async {
+      await engine.setVolume(160);
+      await engine.open(MediaSource.file('/m/a.mkv'));
+      expect(engine.activeKind, PlaybackEngineKind.mpv);
+      expect(snaps.last.volume, 160);
+      expect(mpv.calls, contains('volume:160.0'));
+    });
+
     test('a speed out of AVPlayer\'s range moves the file to libmpv', () async {
       await openOnAv(positionMs: 7000);
       await engine.setSpeed(4.0);

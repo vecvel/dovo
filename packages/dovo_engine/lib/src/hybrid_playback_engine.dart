@@ -211,13 +211,14 @@ class HybridPlaybackEngine implements PlaybackEngine {
   // ---- Routing
 
   /// Whether the player's lasting settings need libmpv for every file (an audio filter,
-  /// deinterlacing, software decoding, a volume boost, a speed out of AVPlayer's range); per-file
-  /// ones (delays, adjustments) are set after open.
+  /// deinterlacing, software decoding, a speed out of AVPlayer's range); per-file ones (delays,
+  /// adjustments) are set after open. A volume boost is per file too: it moves the file playing
+  /// when it is asked for, and a file that opens on AVPlayer plays at 100 % at most (see [open]),
+  /// so a saved boost never keeps every later file off AVPlayer (Picture in Picture, AirPlay).
   bool get _settingsNeedMpv =>
       (_audioFilter != null && !isNeutralAudioFilter(_audioFilter!)) ||
       _deinterlace == true ||
       (_hwdec != null && hwdecNeedsMpv(_hwdec!)) ||
-      _volume > 100 ||
       !avPlayerCanPlayRate(_speed);
 
   /// Whether the subtitle style differs from what AVPlayer draws (iOS draws its own captions):
@@ -282,6 +283,12 @@ class HybridPlaybackEngine implements PlaybackEngine {
     if (previous != null && !identical(previous, engine)) await previous.stop();
     if (gen != _openGen || _disposed) return;
     _activate(engine);
+    // AVPlayer stops at 100 %: a boost from an earlier file (or restored at launch) ends here
+    // instead of moving this file to libmpv; the controls show the volume it plays at.
+    if (identical(engine, _av) && _volume > 100) {
+      _volume = 100;
+      _emit(_current);
+    }
     await _sync(engine);
     if (gen != _openGen || _disposed) return;
     _activeGen = gen;

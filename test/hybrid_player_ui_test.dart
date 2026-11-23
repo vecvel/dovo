@@ -133,13 +133,28 @@ void main() {
       await _play(tester, h.engine, aspect: '16:9');
       expect(tester.widget<AvPlayerSurface>(find.byType(AvPlayerSurface)).gravity, 'fill');
       final box = find.ancestor(of: find.byType(AvPlayerSurface), matching: find.byKey(const ValueKey('player-aspect-box')));
-      expect(tester.widget<AspectRatio>(box).aspectRatio, closeTo(16 / 9, 1e-9));
+      expect(tester.widget<PlayerRatioBox>(box).ratio, closeTo(16 / 9, 1e-9));
       expect(tester.getSize(find.byType(AvPlayerSurface)).aspectRatio, closeTo(16 / 9, 0.01));
       await _play(tester, h.engine, aspect: '4:3');
       expect(tester.getSize(find.byType(AvPlayerSurface)).aspectRatio, closeTo(4 / 3, 0.01));
       await _play(tester, h.engine);
-      expect(find.byKey(const ValueKey('player-aspect-box')), findsNothing);
+      expect(tester.widget<PlayerRatioBox>(find.byKey(const ValueKey('player-aspect-box'))).ratio, isNull);
       expect(tester.widget<AvPlayerSurface>(find.byType(AvPlayerSurface)).gravity, 'aspect');
+    });
+
+    testWidgets('switching the aspect between Auto and a ratio keeps the same AVPlayer surface', (tester) async {
+      final h = await _pump(tester);
+      await _play(tester, h.engine);
+      final element = tester.element(find.byType(AvPlayerSurface));
+      final state = tester.state(find.byType(AvPlayerSurface));
+      await _play(tester, h.engine, aspect: '16:9');
+      expect(tester.getSize(find.byType(AvPlayerSurface)).aspectRatio, closeTo(16 / 9, 0.01));
+      expect(tester.element(find.byType(AvPlayerSurface)), same(element));
+      await _play(tester, h.engine);
+      await _play(tester, h.engine, aspect: '4:3');
+      await _play(tester, h.engine, aspect: 'fill');
+      expect(tester.element(find.byType(AvPlayerSurface)), same(element));
+      expect(tester.state(find.byType(AvPlayerSurface)), same(state), reason: 'the native view is not recreated');
     });
 
     testWidgets('Settings zoom scales the picture on AVPlayer too', (tester) async {

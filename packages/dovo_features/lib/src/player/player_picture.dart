@@ -6,6 +6,7 @@ import 'dart:math' as math;
 
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_engine/dovo_engine.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -40,7 +41,11 @@ List<double> playerColorMatrix(VideoAdjust adjust) {
   ];
 }
 
-/// Draws [child] (the video) with [adjust]'s colors; just [child] while they are neutral.
+/// Draws [child] (the video) with [adjust]'s colors; while they are neutral nothing is filtered.
+/// The widget tree is the same either way, so the first slider tick or Reset never remounts the
+/// video surface under it.
+///
+/// Known limit: subtitles drawn inside the engine's picture widget are tinted with it.
 class PlayerColorAdjust extends StatelessWidget {
   const PlayerColorAdjust({super.key, required this.adjust, required this.child});
 
@@ -48,13 +53,127 @@ class PlayerColorAdjust extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    if (isNeutralVideoAdjust(adjust)) return child;
-    return ColorFiltered(
-      key: const ValueKey('player-color-adjust'),
-      colorFilter: ColorFilter.matrix(playerColorMatrix(adjust)),
-      child: child,
-    );
+  Widget build(BuildContext context) => _ColorFilterBox(
+        key: const ValueKey('player-color-adjust'),
+        filter: isNeutralVideoAdjust(adjust) ? null : ColorFilter.matrix(playerColorMatrix(adjust)),
+        child: child,
+      );
+}
+
+/// Paints its child through [filter], or plainly (no layer) while it is null.
+class _ColorFilterBox extends SingleChildRenderObjectWidget {
+  const _ColorFilterBox({super.key, required this.filter, super.child});
+
+  final ColorFilter? filter;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderColorFilterBox(filter);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderColorFilterBox renderObject) => renderObject.filter = filter;
+}
+
+class _RenderColorFilterBox extends RenderProxyBox {
+  _RenderColorFilterBox(this._filter);
+
+  ColorFilter? _filter;
+
+  set filter(ColorFilter? value) {
+    if (value == _filter) return;
+    final hadFilter = _filter != null;
+    _filter = value;
+    if (hadFilter != (value != null)) markNeedsCompositingBitsUpdate();
+    markNeedsPaint();
+  }
+
+  @override
+  bool get alwaysNeedsCompositing => _filter != null;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final filter = _filter;
+    if (filter == null || child == null) {
+      layer = null;
+      super.paint(context, offset);
+      return;
+    }
+    layer = context.pushColorFilter(offset, filter, super.paint, oldLayer: layer as ColorFilterLayer?);
+  }
+}
+
+/// Boxes [child] to [ratio] (width / height) inside the incoming constraints, like [AspectRatio];
+/// with no ratio it passes the constraints through. Always present above the video, so choosing
+/// a ratio or going back to Auto never remounts the video surface (on AVPlayer that would
+/// recreate the native view, flash black and reset Picture in Picture).
+class PlayerRatioBox extends SingleChildRenderObjectWidget {
+  const PlayerRatioBox({super.key, required this.ratio, super.child})
+      : assert(ratio == null || ratio > 0);
+
+  final double? ratio;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderRatioBox(ratio);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderRatioBox renderObject) => renderObject.ratio = ratio;
+}
+
+class _RenderRatioBox extends RenderProxyBox {
+  _RenderRatioBox(this._ratio);
+
+  double? _ratio;
+
+  set ratio(double? value) {
+    if (value == _ratio) return;
+    _ratio = value;
+    markNeedsLayout();
+  }
+
+  /// [RenderAspectRatio]'s sizing.
+  Size _boxed(BoxConstraints constraints, double ratio) {
+    if (constraints.isTight) return constraints.smallest;
+    var width = constraints.maxWidth;
+    double height;
+    if (width.isFinite) {
+      height = width / ratio;
+    } else {
+      height = constraints.maxHeight;
+      width = height * ratio;
+    }
+    if (width > constraints.maxWidth) {
+      width = constraints.maxWidth;
+      height = width / ratio;
+    }
+    if (height > constraints.maxHeight) {
+      height = constraints.maxHeight;
+      width = height * ratio;
+    }
+    if (width < constraints.minWidth) {
+      width = constraints.minWidth;
+      height = width / ratio;
+    }
+    if (height < constraints.minHeight) {
+      height = constraints.minHeight;
+      width = height * ratio;
+    }
+    return constraints.constrain(Size(width, height));
+  }
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final ratio = _ratio;
+    return ratio == null ? super.computeDryLayout(constraints) : _boxed(constraints, ratio);
+  }
+
+  @override
+  void performLayout() {
+    final ratio = _ratio;
+    if (ratio == null) {
+      super.performLayout();
+      return;
+    }
+    size = _boxed(constraints, ratio);
+    child?.layout(BoxConstraints.tight(size));
   }
 }
 

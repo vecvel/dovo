@@ -11,6 +11,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/rendering.dart' show ColorFilterLayer;
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -353,11 +354,46 @@ void main() {
       expect(red[0], lessThan(0.5));
     });
 
-    testWidgets('PlayerColorAdjust filters only while the colors are adjusted', (tester) async {
-      await tester.pumpWidget(const PlayerColorAdjust(adjust: VideoAdjust.normal, child: SizedBox(width: 10, height: 10)));
-      expect(find.byType(ColorFiltered), findsNothing);
-      await tester.pumpWidget(const PlayerColorAdjust(adjust: VideoAdjust(gamma: 10), child: SizedBox(width: 10, height: 10)));
-      expect(find.byType(ColorFiltered), findsOneWidget);
+    testWidgets('PlayerColorAdjust filters only while the colors are adjusted, without remounting the picture',
+        (tester) async {
+      Widget at(VideoAdjust adjust) => Directionality(
+            textDirection: TextDirection.ltr,
+            child: PlayerColorAdjust(adjust: adjust, child: const _Picture()),
+          );
+      await tester.pumpWidget(at(VideoAdjust.normal));
+      expect(tester.layers.whereType<ColorFilterLayer>(), isEmpty);
+      final picture = tester.state(find.byType(_Picture));
+
+      await tester.pumpWidget(at(const VideoAdjust(gamma: 10)));
+      expect(tester.layers.whereType<ColorFilterLayer>(), hasLength(1));
+      expect(tester.state(find.byType(_Picture)), same(picture));
+
+      await tester.pumpWidget(at(const VideoAdjust(brightness: 50)));
+      expect(tester.layers.whereType<ColorFilterLayer>(), hasLength(1));
+
+      await tester.pumpWidget(at(VideoAdjust.normal));
+      expect(tester.layers.whereType<ColorFilterLayer>(), isEmpty);
+      expect(tester.state(find.byType(_Picture)), same(picture), reason: 'Reset keeps the same video surface');
+    });
+
+    test('where the viewport draws the colors, libmpv leaves the bars transparent so they stay black', () {
+      expect(playerMpvFill(drawsColors: true), const Color(0x00000000));
+      expect(playerMpvFill(drawsColors: false), const Color(0xFF000000));
+      // The matrix's alpha row is the identity: transparent bars stay transparent whatever the colors.
+      final m = playerColorMatrix(const VideoAdjust(brightness: 50, contrast: -100, hue: 30, saturation: 40, gamma: 20));
+      expect(m.sublist(15, 20), [0, 0, 0, 1, 0]);
     });
   });
+}
+
+class _Picture extends StatefulWidget {
+  const _Picture();
+
+  @override
+  State<_Picture> createState() => _PictureState();
+}
+
+class _PictureState extends State<_Picture> {
+  @override
+  Widget build(BuildContext context) => const SizedBox(width: 10, height: 10);
 }

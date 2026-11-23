@@ -48,14 +48,15 @@ class DovoVideoViewport extends ConsumerWidget {
     // Settings > Video's aspect ratio and zoom are drawn here, the same for both engines: a ratio
     // boxes the picture (stretched to fill the box), the zoom scales it with the pinch zoom.
     final ratio = parseAspectRatio(transform.aspectOverride);
+    final drawsColors = ref.watch(playerViewportDrawsColorsProvider);
     Widget video = switch (videoCtrl) {
       final mkv.VideoController controller => PlayerColorAdjust(
           // libmpv's software output (iOS) has no color controls: the colors are drawn here.
-          adjust: ref.watch(playerViewportDrawsColorsProvider) ? state.adjust : VideoAdjust.normal,
-          child: mkv.Video(
-            controller: controller,
-            controls: mkv.NoVideoControls,
+          adjust: drawsColors ? state.adjust : VideoAdjust.normal,
+          child: _mpvVideo(
+            controller,
             fit: ratio != null ? BoxFit.fill : _boxFit(transform.aspectOverride),
+            drawsColors: drawsColors,
           ),
         ),
       // AVPlayer (iOS): iOS composes the player's own layer; the aspect override is its gravity.
@@ -67,10 +68,10 @@ class DovoVideoViewport extends ConsumerWidget {
         ),
       _ => const SizedBox.shrink(),
     };
-    if (ratio != null) video = AspectRatio(key: const ValueKey('player-aspect-box'), aspectRatio: ratio, child: video);
+    // The wrappers are always there so a ratio, turning or zooming never remounts the video surface.
+    video = PlayerRatioBox(key: const ValueKey('player-aspect-box'), ratio: ratio, child: video);
     final scale = view.scale * transform.zoom.clamp(0.25, 8.0);
     // View-only: the frame is turned and zoomed on screen, the file and the engine stay as they are.
-    // The wrappers are always there so turning or zooming never remounts the video surface.
     video = Transform(
       key: const ValueKey('player-view-zoom'),
       alignment: Alignment.center,
@@ -98,6 +99,19 @@ class DovoVideoViewport extends ConsumerWidget {
     return BoxFit.contain;
   }
 }
+
+/// What libmpv's picture paints around the frame. Where the viewport draws the colors the bars are
+/// left transparent (the viewport's black shows through), so the color filter tints only the
+/// picture: the filter's alpha row is the identity, so transparent stays transparent.
+@visibleForTesting
+Color playerMpvFill({required bool drawsColors}) => drawsColors ? const Color(0x00000000) : const Color(0xFF000000);
+
+mkv.Video _mpvVideo(mkv.VideoController controller, {required BoxFit fit, required bool drawsColors}) => mkv.Video(
+      controller: controller,
+      controls: mkv.NoVideoControls,
+      fit: fit,
+      fill: playerMpvFill(drawsColors: drawsColors),
+    );
 
 /// Over the viewport while the picture plays somewhere else: "Playing on {device}" with the
 /// AirPlay icon while on AirPlay, "Playing in Picture in Picture" while the PiP window shows it.
