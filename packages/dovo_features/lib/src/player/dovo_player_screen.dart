@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_engine/dovo_engine.dart';
 import 'package:dovo_platform/dovo_platform.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import '../controllers/player_controller.dart';
@@ -132,6 +133,7 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
   };
 
   late final PlayerController _playerCtrl;
+  late final PlaybackEngine _engine;
 
   /// Settings, Queue, Stats and the ⋯ sheet: one bottom sheet at a time.
   late final PlayerSheetHost _sheets = PlayerSheetHost(wrapContent: _wrapSheet);
@@ -157,6 +159,7 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
   void initState() {
     super.initState();
     _playerCtrl = ref.read(playerControllerProvider.notifier);
+    _engine = ref.read(playbackEngineProvider);
     if (_isMobilePlatform) PlayerOrientation.enter(this);
     _stopFullscreenSync = PlatformBridge.listenFullscreen(_playerCtrl.syncFullscreen);
     _lifecycle = AppLifecycleListener(onInactive: _playerCtrl.saveResumePoint, onHide: _onHide, onShow: _onShow);
@@ -190,7 +193,9 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
       if (_sleep.mounted && _sleep.isOn) _sleep.choose(0);
       if (_view.mounted) _view.reset();
     });
-    // The engine may already be shut down when the whole app tears down.
+    // Leaving the player ends Picture in Picture and pauses (no window left playing a video whose
+    // screen is gone). The engine may already be shut down when the whole app tears down.
+    _engine.stopPictureInPicture().ignore();
     _playerCtrl.pause().ignore();
     // Library screens have no fullscreen control, so never leave the window stuck in it.
     // Deferred: listeners can't rebuild while the tree is being torn down.
@@ -289,6 +294,8 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
   }
 
   void _handleBack() {
+    // Back ends Picture in Picture too: playback pauses with the player screen (see dispose).
+    unawaited(_engine.stopPictureInPicture());
     unawaited(_playerCtrl.pause());
     unawaited(_playerCtrl.exitFullscreen());
     // Upright right away, not when the closing route is finally disposed.

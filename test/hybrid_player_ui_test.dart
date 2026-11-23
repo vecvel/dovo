@@ -129,8 +129,26 @@ void main() {
       expect(tester.widget<AvPlayerSurface>(find.byType(AvPlayerSurface)).gravity, 'fill');
       await _play(tester, h.engine, aspect: 'cover');
       expect(tester.widget<AvPlayerSurface>(find.byType(AvPlayerSurface)).gravity, 'cover');
+      // A ratio boxes the surface to it, stretched to fill the box.
       await _play(tester, h.engine, aspect: '16:9');
+      expect(tester.widget<AvPlayerSurface>(find.byType(AvPlayerSurface)).gravity, 'fill');
+      final box = find.ancestor(of: find.byType(AvPlayerSurface), matching: find.byKey(const ValueKey('player-aspect-box')));
+      expect(tester.widget<AspectRatio>(box).aspectRatio, closeTo(16 / 9, 1e-9));
+      expect(tester.getSize(find.byType(AvPlayerSurface)).aspectRatio, closeTo(16 / 9, 0.01));
+      await _play(tester, h.engine, aspect: '4:3');
+      expect(tester.getSize(find.byType(AvPlayerSurface)).aspectRatio, closeTo(4 / 3, 0.01));
+      await _play(tester, h.engine);
+      expect(find.byKey(const ValueKey('player-aspect-box')), findsNothing);
       expect(tester.widget<AvPlayerSurface>(find.byType(AvPlayerSurface)).gravity, 'aspect');
+    });
+
+    testWidgets('Settings zoom scales the picture on AVPlayer too', (tester) async {
+      final h = await _pump(tester);
+      await _play(tester, h.engine);
+      h.engine.emitMockSnapshot(h.engine.currentSnapshot.copyWith(transform: const VideoTransform(zoom: 2)));
+      await _settle(tester);
+      final zoom = tester.widget<Transform>(find.byKey(const ValueKey('player-view-zoom')));
+      expect(zoom.transform.getMaxScaleOnAxis(), closeTo(2, 1e-9));
     });
 
     testWidgets('libmpv (no AVPlayer handle) shows no AVPlayer surface', (tester) async {

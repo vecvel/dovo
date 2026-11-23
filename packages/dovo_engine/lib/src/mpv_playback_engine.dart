@@ -22,6 +22,33 @@ class MpvPlaybackEngine implements PlaybackEngine {
   /// `videotoolbox-copy` on iOS; `no` stays software decoding.
   static String hwdecFor(String mode) => !useHardwareVideoOutput && mode.startsWith('auto') ? 'videotoolbox-copy' : mode;
 
+  /// Whether libmpv applies the color adjustments (brightness, contrast, saturation, gamma, hue)
+  /// itself. Its GPU output does; the software output (iOS, [useHardwareVideoOutput] false) has no
+  /// video equalizer, and this libmpv build has no `eq`/`hue` filters, so the player's viewport
+  /// draws them over the picture instead.
+  static bool get appliesVideoAdjust => useHardwareVideoOutput;
+
+  /// Whether the bundled libavfilter has the dynamics filters night mode (`dynaudnorm`) and loudness
+  /// normalization (`loudnorm`) need. The iOS and macOS builds of media_kit's libmpv carry only
+  /// `equalizer` among audio filters, so those two are unavailable there.
+  static bool get supportsAudioDynamics => !Platform.isIOS && !Platform.isMacOS;
+
+  /// The libmpv `af` chain for [filter]: one `equalizer` per band that is not flat (octave wide,
+  /// the filter every libmpv build carries), then the dynamics filters when [dynamics] is on.
+  /// Empty for a neutral filter.
+  static String audioFilterChain(AudioFilter filter, {bool dynamics = true}) {
+    final af = <String>[
+      for (final band in filter.equalizerBands)
+        if (band.gain.abs() >= 0.05) 'lavfi=[equalizer=f=${band.frequency}:t=o:w=1:g=${band.gain.toStringAsFixed(1)}]',
+      if (dynamics && filter.nightModeDrc) 'lavfi=[dynaudnorm]',
+      if (dynamics && filter.loudnessNormalization) 'lavfi=[loudnorm=I=-16]',
+    ];
+    return af.join(',');
+  }
+
+  /// libmpv's `#AARRGGBB` for an ARGB [color].
+  static String mpvColor(int color) => '#${(color & 0xFFFFFFFF).toRadixString(16).padLeft(8, '0').toUpperCase()}';
+
   /// Font files (asset keys) that subtitles and the OSD render with, so they use the app's own
   /// typeface rather than whatever the system has installed.
   final List<String> subtitleFontAssets;
@@ -86,7 +113,6 @@ class MpvPlaybackEngine implements PlaybackEngine {
     unawaited(_configureMpv(config));
 
     _wireSubscriptions();
-    _startStatsPolling();
   }
 
   /// Copies [subtitleFontAssets] to a real folder (libass can't read the asset bundle) and points
@@ -316,11 +342,15 @@ class MpvPlaybackEngine implements PlaybackEngine {
     _emitSnapshot(_currentSnapshot = _cloneWith(tracks: sel));
   }
 
+  /// Whether the diagnostics poll runs (only while a file is open).
+  @visibleForTesting
+  bool get isPollingStats => _statsTimer?.isActive ?? false;
+
+  /// Polls the diagnostics while a file is open; [stop] and [dispose] end it, so a stopped libmpv
+  /// (iOS keeps one around while AVPlayer plays) costs nothing.
   void _startStatsPolling() {
     _statsTimer?.cancel();
     _statsTimer = Timer.periodic(const Duration(milliseconds: 250), (_) async {
-      // Nothing to read without a file; on iOS the hybrid player keeps a stopped libmpv around
-      // while AVPlayer plays, and these 16 property reads every 250 ms would cost battery.
       if (_player == null || _isDisposed || !_hasFile) return;
       try {
         final fps = await getProperty<double>('estimated-vf-fps') ?? 0.0;
@@ -426,6 +456,7 @@ class MpvPlaybackEngine implements PlaybackEngine {
     _completed = false;
     _tracksChecked = false;
     _hasFile = true;
+    _startStatsPolling();
     final hadAbLoop = _currentSnapshot.abLoop != null;
     // Position and duration belong to the previous file until the new one reports its own.
     _emitSnapshot(_currentSnapshot = _cloneWith(
@@ -456,6 +487,8 @@ class MpvPlaybackEngine implements PlaybackEngine {
   @override
   Future<void> stop() async {
     _hasFile = false;
+    _statsTimer?.cancel();
+    _statsTimer = null;
     await _player?.stop();
     _emitSnapshot(_currentSnapshot = _cloneWith(status: PlaybackStatus.idle));
   }
@@ -498,21 +531,20 @@ class MpvPlaybackEngine implements PlaybackEngine {
   @override
   Future<void> setVolume(double percent) async {
     final clamped = percent.clamp(0.0, 300.0);
-    await _player?.setVolume(clamped);
     _emitSnapshot(_currentSnapshot = _cloneWith(volume: clamped));
+    await _player?.setVolume(clamped);
   }
 
   @override
   Future<void> setMuted(bool muted) async {
-    await setProperty('mute', muted ? 'yes' : 'no');
     _emitSnapshot(_currentSnapshot = _cloneWith(muted: muted));
+    await setProperty('mute', muted ? 'yes' : 'no');
   }
 
   @override
   Future<void> setAudioDelay(Duration delay) async {
-    final sec = delay.inMicroseconds / 1000000.0;
-    await setProperty('audio-delay', '$sec');
     _emitSnapshot(_currentSnapshot = _cloneWith(audioDelay: delay));
+    await setProperty('audio-delay', '${delay.inMicroseconds / 1000000.0}');
   }
 
   @override
@@ -533,42 +565,27 @@ class MpvPlaybackEngine implements PlaybackEngine {
 
   @override
   Future<void> setAudioFilters(AudioFilter filter) async {
-    final afList = <String>[];
-
-    // Equalizer: ffmpeg superequalizer
-    final gains = filter.equalizerBands.map((b) => b.gain.toStringAsFixed(1)).join(':');
-    afList.add('lavfi=[superequalizer=$gains]');
-
-    // DRC / Night mode
-    if (filter.nightModeDrc) {
-      afList.add('lavfi=[dynaudnorm]');
-    }
-
-    // Loudness Normalization
-    if (filter.loudnessNormalization) {
-      afList.add('lavfi=[loudnorm=I=-16]');
-    }
-
-    // Channel downmix
-    if (filter.channelDownmix == 'stereo') {
-      await setProperty('audio-channels', 'stereo');
-    } else if (filter.channelDownmix == 'mono') {
-      await setProperty('audio-channels', 'mono');
-    } else if (filter.channelDownmix == '5.1') {
-      await setProperty('audio-channels', '5.1');
-    } else {
-      await setProperty('audio-channels', 'auto');
-    }
-
-    await setProperty('af', afList.join(','));
     _emitSnapshot(_currentSnapshot = _cloneWith(audioFilter: filter));
+    await setProperty('audio-channels', switch (filter.channelDownmix) {
+      'stereo' || 'mono' || '5.1' => filter.channelDownmix,
+      _ => 'auto',
+    });
+    final dynamics = supportsAudioDynamics && (filter.nightModeDrc || filter.loudnessNormalization);
+    if (dynamics) {
+      await setProperty('af', audioFilterChain(filter));
+      // libmpv refuses a chain naming a filter its build lacks, and keeps the old one: then the
+      // equalizer goes on alone.
+      final applied = await getProperty<String>('af') ?? '';
+      if (applied.contains('dynaudnorm') || applied.contains('loudnorm')) return;
+    }
+    await setProperty('af', audioFilterChain(filter, dynamics: false));
   }
 
   @override
   Future<void> setSpeed(double speed) async {
     final clamped = speed.clamp(0.0625, 16.0);
-    await _player?.setRate(clamped);
     _emitSnapshot(_currentSnapshot = _cloneWith(speed: clamped));
+    await _player?.setRate(clamped);
   }
 
   @override
@@ -593,26 +610,24 @@ class MpvPlaybackEngine implements PlaybackEngine {
 
   @override
   Future<void> setVideoAdjust(VideoAdjust adjust) async {
+    _emitSnapshot(_currentSnapshot = _cloneWith(adjust: adjust));
+    // Without a GPU output these do nothing; the viewport draws the colors (see appliesVideoAdjust).
+    if (!appliesVideoAdjust) return;
     await setProperty('brightness', '${adjust.brightness.round()}');
     await setProperty('contrast', '${adjust.contrast.round()}');
     await setProperty('saturation', '${adjust.saturation.round()}');
     await setProperty('gamma', '${adjust.gamma.round()}');
     await setProperty('hue', '${adjust.hue.round()}');
-    _emitSnapshot(_currentSnapshot = _cloneWith(adjust: adjust));
   }
 
+  /// The zoom and the aspect override are drawn by the player's viewport around the video (the same
+  /// way for AVPlayer), so libmpv keeps its own at neutral; it turns and pans the frame.
   @override
   Future<void> setVideoTransform(VideoTransform t) async {
-    await setProperty('video-zoom', '${t.zoom - 1.0}');
+    _emitSnapshot(_currentSnapshot = _cloneWith(transform: t));
     await setProperty('video-pan-x', '${t.panX}');
     await setProperty('video-pan-y', '${t.panY}');
     await setProperty('video-rotate', '${t.rotation}');
-    if (t.aspectOverride != null) {
-      await setProperty('video-aspect-override', t.aspectOverride!);
-    } else {
-      await setProperty('video-aspect-override', '-1');
-    }
-    _emitSnapshot(_currentSnapshot = _cloneWith(transform: t));
   }
 
   @override
@@ -650,20 +665,24 @@ class MpvPlaybackEngine implements PlaybackEngine {
 
   @override
   Future<void> setSubtitleDelay(Duration delay) async {
-    final sec = delay.inMicroseconds / 1000000.0;
-    await setProperty('sub-delay', '$sec');
     _emitSnapshot(_currentSnapshot = _cloneWith(subtitleDelay: delay));
+    await setProperty('sub-delay', '${delay.inMicroseconds / 1000000.0}');
   }
 
   @override
   Future<void> setSubtitleStyle(SubtitleStyle style) async {
+    _emitSnapshot(_currentSnapshot = _cloneWith(subtitleStyle: style));
     await setProperty('sub-font', style.fontFamily);
     await setProperty('sub-font-size', '${style.fontSize.round()}');
+    await setProperty('sub-color', mpvColor(style.fontColor));
+    await setProperty('sub-border-color', mpvColor(style.borderColor));
     await setProperty('sub-border-size', '${style.borderSize}');
+    // An opaque back color draws a box behind the text (libass BorderStyle 4 in this libmpv).
+    await setProperty('sub-back-color', mpvColor(style.backgroundColor));
+    await setProperty('sub-shadow-offset', '${style.shadowOffset}');
     await setProperty('sub-pos', '${style.verticalPosition}');
     await setProperty('sub-scale', '${style.scale}');
     await setProperty('sub-ass-override', style.assOverrideMode);
-    _emitSnapshot(_currentSnapshot = _cloneWith(subtitleStyle: style));
   }
 
   @override
@@ -688,13 +707,13 @@ class MpvPlaybackEngine implements PlaybackEngine {
   @override
   Future<void> setAbLoop(Duration? a, Duration? b) async {
     if (a == null) {
+      _emitSnapshot(_currentSnapshot = _cloneWith(abLoop: null));
       await setProperty('ab-loop-a', 'no');
       await setProperty('ab-loop-b', 'no');
-      _emitSnapshot(_currentSnapshot = _cloneWith(abLoop: null));
     } else {
+      _emitSnapshot(_currentSnapshot = _cloneWith(abLoop: AbLoop(a: a, b: b)));
       await setProperty('ab-loop-a', '${a.inMilliseconds / 1000.0}');
       await setProperty('ab-loop-b', b == null ? 'no' : '${b.inMilliseconds / 1000.0}');
-      _emitSnapshot(_currentSnapshot = _cloneWith(abLoop: AbLoop(a: a, b: b)));
       // B is usually set at the playhead, which mpv treats as already past it; start the loop now.
       if (b != null && _currentSnapshot.position >= b - const Duration(milliseconds: 250)) {
         await seek(a, mode: SeekMode.exact);

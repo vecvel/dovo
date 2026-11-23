@@ -75,7 +75,12 @@ void main() {
 
   test('avGravityFor follows the aspect override', () {
     expect(avGravityFor(VideoTransform.normal), 'aspect');
-    expect(avGravityFor(const VideoTransform(aspectOverride: '16:9')), 'aspect');
+    expect(avGravityFor(const VideoTransform(aspectOverride: '16:9')), 'fill');
+    expect(avGravityFor(const VideoTransform(aspectOverride: '2.35:1')), 'fill');
+    expect(avGravityFor(const VideoTransform(aspectOverride: 'nonsense')), 'aspect');
+    expect(parseAspectRatio('4:3'), closeTo(4 / 3, 1e-9));
+    expect(parseAspectRatio('fill'), isNull);
+    expect(parseAspectRatio(null), isNull);
     expect(avGravityFor(const VideoTransform(aspectOverride: 'fill')), 'fill');
     expect(avGravityFor(const VideoTransform(aspectOverride: 'cover')), 'cover');
   });

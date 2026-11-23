@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit_video/media_kit_video.dart' as mkv;
+import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_engine/dovo_engine.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import '../controllers/providers.dart';
 import 'dovo_player_actions.dart';
 import 'player_native_state.dart';
+import 'player_picture.dart';
 import 'player_view_transform.dart';
 
 class DovoVideoViewport extends ConsumerWidget {
@@ -42,20 +44,31 @@ class DovoVideoViewport extends ConsumerWidget {
     }
 
     final view = ref.watch(playerViewProvider);
+    final transform = state.transform;
+    // Settings > Video's aspect ratio and zoom are drawn here, the same for both engines: a ratio
+    // boxes the picture (stretched to fill the box), the zoom scales it with the pinch zoom.
+    final ratio = parseAspectRatio(transform.aspectOverride);
     Widget video = switch (videoCtrl) {
-      final mkv.VideoController controller => mkv.Video(
-          controller: controller,
-          controls: mkv.NoVideoControls,
-          fit: _boxFit(state.transform.aspectOverride),
+      final mkv.VideoController controller => PlayerColorAdjust(
+          // libmpv's software output (iOS) has no color controls: the colors are drawn here.
+          adjust: ref.watch(playerViewportDrawsColorsProvider) ? state.adjust : VideoAdjust.normal,
+          child: mkv.Video(
+            controller: controller,
+            controls: mkv.NoVideoControls,
+            fit: ratio != null ? BoxFit.fill : _boxFit(transform.aspectOverride),
+          ),
         ),
       // AVPlayer (iOS): iOS composes the player's own layer; the aspect override is its gravity.
+      // Color adjustments move the file to libmpv (the hybrid engine), so none apply here.
       final AvVideoHandle handle => AvPlayerSurface(
           key: const ValueKey('player-av-surface'),
           playerId: handle.playerId,
-          gravity: avGravityFor(state.transform),
+          gravity: avGravityFor(transform),
         ),
       _ => const SizedBox.shrink(),
     };
+    if (ratio != null) video = AspectRatio(key: const ValueKey('player-aspect-box'), aspectRatio: ratio, child: video);
+    final scale = view.scale * transform.zoom.clamp(0.25, 8.0);
     // View-only: the frame is turned and zoomed on screen, the file and the engine stay as they are.
     // The wrappers are always there so turning or zooming never remounts the video surface.
     video = Transform(
@@ -63,7 +76,7 @@ class DovoVideoViewport extends ConsumerWidget {
       alignment: Alignment.center,
       transform: Matrix4.identity()
         ..translateByDouble(view.offset.dx, view.offset.dy, 0, 1)
-        ..scaleByDouble(view.scale, view.scale, 1, 1),
+        ..scaleByDouble(scale, scale, 1, 1),
       child: RotatedBox(key: const ValueKey('player-view-rotation'), quarterTurns: view.quarterTurns, child: video),
     );
 

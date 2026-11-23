@@ -116,8 +116,9 @@ abstract final class DovoColors {
   static const Color boostBand = Color(0xFFF59E0B);
   static const Color boostBandHigh = Color(0xFFEF4444);
 
-  /// Saved, done, connected.
-  static const Color success = Color(0xFF30D158);
+  /// Saved, done, connected: the app's red ([primaryLight]), not green (owner 2026-11-23: every
+  /// success state follows the primary colour). Failures stay orange ([error]).
+  static const Color success = primaryLight;
 
   /// Unsaved, attention, low storage.
   static const Color warning = Color(0xFFFFD60A);

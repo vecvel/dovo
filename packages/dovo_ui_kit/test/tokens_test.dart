@@ -29,7 +29,8 @@ void main() {
     expect(DovoColors.surfaceElevatedHigher, const Color(0xFF2A2A2C));
     expect(DovoColors.primary, const Color(0xFFB20710));
     expect(DovoColors.primaryLight, const Color(0xFFFF5A62));
-    expect(DovoColors.success, const Color(0xFF30D158));
+    // Success follows the app's red (owner 2026-11-23), never green.
+    expect(DovoColors.success, DovoColors.primaryLight);
     expect(DovoColors.warning, const Color(0xFFFFD60A));
     expect(DovoColors.error, const Color(0xFFFF9F0A), reason: 'errors are orange: red is the accent');
     expect(DovoColors.destructive, const Color(0xFFFF5A62));

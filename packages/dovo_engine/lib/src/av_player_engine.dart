@@ -105,13 +105,14 @@ final class PigeonAvPlayerHost implements AvPlayerHost, AvPlayerFlutterApi {
 }
 
 /// AVPlayer could not play the file it was opening (`unsupported` or `decode` before it was
-/// ready). Under [AvPlayerEngine.handOffUnsupported] this goes to [AvPlayerEngine.fallbacks]
-/// instead of [PlaybackEngine.errors], and the hybrid hands the file to libmpv.
+/// ready), or can't play it at the asked speed (`rate`: the item caps it). Under
+/// [AvPlayerEngine.handOffUnsupported] this goes to [AvPlayerEngine.fallbacks] instead of
+/// [PlaybackEngine.errors], and the hybrid hands the file to libmpv.
 @immutable
 final class AvFallback {
   const AvFallback(this.code, {this.details});
 
-  /// `unsupported` or `decode`.
+  /// `unsupported`, `decode` or `rate`.
   final String code;
 
   /// Debug text (error domains and codes, never a URL).
@@ -164,6 +165,17 @@ class AvPlayerEngine implements PlaybackEngine {
   bool _fellBack = false;
   String? _lastErrorKey;
 
+  /// A seek asked for before the item was ready, sent once it is (the native player drops a seek
+  /// while it is still loading the asset).
+  ({int ms, bool exact})? _pendingSeek;
+
+  /// setRate calls on their way to the native player: until they land, a state push may still
+  /// carry the previous rate.
+  int _ratesInFlight = 0;
+
+  /// The speed a `rate` fallback was last reported for (once per speed).
+  double? _rateFallbackFor;
+
   // A-B loop (AVPlayer has none; see [_checkAbLoop]).
   AbLoop? _abLoop;
   bool _abJumping = false;
@@ -181,8 +193,12 @@ class AvPlayerEngine implements PlaybackEngine {
   /// The source of the current file.
   MediaSource? get source => _source;
 
-  /// Files AVPlayer refused while loading (only under [handOffUnsupported]).
+  /// Files AVPlayer refused while loading, or speeds it can't play (only under
+  /// [handOffUnsupported]).
   Stream<AvFallback> get fallbacks => _fallbackController.stream;
+
+  /// Where a seek asked for while the file was still loading goes once it is ready, or null.
+  Duration? get pendingSeek => _pendingSeek == null ? null : Duration(milliseconds: _pendingSeek!.ms);
 
   /// Whether AVFoundation can play [url] (false on any channel failure).
   Future<bool> canPlay(String url) async {
@@ -245,6 +261,8 @@ class AvPlayerEngine implements PlaybackEngine {
     _loaded = false;
     _fellBack = false;
     _lastErrorKey = null;
+    _pendingSeek = null;
+    _rateFallbackFor = null;
     _clearAbLoop();
     _emit(_snapshot = _snapshot.copyWith(
       status: PlaybackStatus.loading,
@@ -306,6 +324,7 @@ class AvPlayerEngine implements PlaybackEngine {
 
   void _onState(AvStateMsg m) {
     if (_disposed || m.playerId != _playerId) return;
+    final wasLoaded = _loaded;
     _rawStatus = m.status;
     switch (m.status) {
       case 'ready' || 'paused' || 'ended':
@@ -322,9 +341,30 @@ class AvPlayerEngine implements PlaybackEngine {
       return;
     }
     final error = m.errorCode == null ? null : mapAvError(m.errorCode!, m.errorMessage, source: _source);
-    _emit(_snapshot = _mapState(m, error));
+    final pending = _loaded && !wasLoaded ? _pendingSeek : null;
+    _pendingSeek = _loaded ? null : _pendingSeek;
+    var snapshot = _mapState(m, error);
+    if (pending != null) snapshot = snapshot.copyWith(position: Duration(milliseconds: pending.ms));
+    _emit(_snapshot = snapshot);
     if (error != null) _addError(m.errorCode!, m.errorMessage, error);
+    if (pending != null) {
+      // The item is ready now: the seek asked for while it loaded goes through.
+      final id = _playerId;
+      if (id != null) unawaited(_call(() => host.seek(id, pending.ms, pending.exact)));
+      return;
+    }
+    _checkRate(m);
     _checkAbLoop(Duration(milliseconds: m.positionMs), playing: m.status == 'playing');
+  }
+
+  /// The native player reports the rate it really plays at (the item may cap it, e.g. 2x for a
+  /// stream without fast-forward support). When that is not the asked speed, AVPlayer can't do it:
+  /// the hybrid hands the file to libmpv, which can.
+  void _checkRate(AvStateMsg m) {
+    if (!handOffUnsupported || !_loaded || _ratesInFlight > 0 || m.rate <= 0) return;
+    if ((m.rate - _speed).abs() < 0.01 || _rateFallbackFor == _speed) return;
+    _rateFallbackFor = _speed;
+    if (!_fallbackController.isClosed) _fallbackController.add(const AvFallback('rate'));
   }
 
   PlayerSnapshot _mapState(AvStateMsg m, PlayerError? error) {
@@ -427,6 +467,7 @@ class AvPlayerEngine implements PlaybackEngine {
   Future<void> stop() async {
     _playIntent = false;
     _clearAbLoop();
+    _pendingSeek = null;
     _rawStatus = 'idle';
     final id = _playerId;
     if (id != null) await _call(() => host.stop(id));
@@ -465,6 +506,12 @@ class AvPlayerEngine implements PlaybackEngine {
     final id = _playerId;
     if (id == null) return;
     final ms = position < Duration.zero ? 0 : position.inMilliseconds;
+    if (_source != null && !_loaded && _rawStatus == 'loading') {
+      // The native player drops a seek while it is still loading the asset: hold it until ready.
+      _pendingSeek = (ms: ms, exact: mode == SeekMode.exact);
+      _emit(_snapshot = _snapshot.copyWith(position: Duration(milliseconds: ms)));
+      return;
+    }
     await _call(() => host.seek(id, ms, mode == SeekMode.exact));
   }
 
@@ -521,10 +568,16 @@ class AvPlayerEngine implements PlaybackEngine {
   @override
   Future<void> setSpeed(double speed) async {
     _speed = speed.clamp(0.0625, 16.0);
-    final id = _playerId;
-    // Setting an AVPlayer's rate starts it, so a paused player gets the rate on play.
-    if (id != null && _playIntent) await _call(() => host.setRate(id, _speed));
     _emit(_snapshot = _snapshot.copyWith(speed: _speed));
+    final id = _playerId;
+    if (id == null) return;
+    // Paused, the native player keeps the rate for the next play without starting.
+    _ratesInFlight++;
+    try {
+      await _call(() => host.setRate(id, _speed));
+    } finally {
+      _ratesInFlight--;
+    }
   }
 
   @override

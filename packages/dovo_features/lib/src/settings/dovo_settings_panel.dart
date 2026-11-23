@@ -3,10 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_engine/dovo_engine.dart' show isDefaultSubtitleStyle;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import '../controllers/player_controller.dart';
 import '../controllers/providers.dart';
 import '../player/dovo_player_actions.dart';
+import '../player/player_picture.dart';
 
 enum SettingsCategory {
   main,
@@ -89,7 +91,8 @@ class _DovoSettingsPanelState extends ConsumerState<DovoSettingsPanel> {
                     SettingsCategory.main => _buildMainMenu(state, playerCtrl),
                     SettingsCategory.video => _buildVideoMenu(state, playerCtrl),
                     SettingsCategory.color => _buildColorMenu(state, playerCtrl),
-                    SettingsCategory.audio => _buildAudioMenu(state, playerCtrl),
+                    SettingsCategory.audio =>
+                      _buildAudioMenu(state, playerCtrl, dynamics: ref.watch(playerAudioDynamicsProvider)),
                     SettingsCategory.subtitles => _buildSubtitlesMenu(state, playerCtrl),
                     SettingsCategory.playback => _buildPlaybackMenu(ref, state, playerCtrl),
                     SettingsCategory.shortcuts => _buildShortcutsMenu(),
@@ -167,10 +170,13 @@ class _DovoSettingsPanelState extends ConsumerState<DovoSettingsPanel> {
             SettingsCategory.color),
         tile(DovoIcons.equalizer, 'Audio & Equalizer',
             '${preset ?? 'Custom'} EQ · Delay ${_formatMs(state.audioDelay)}', SettingsCategory.audio),
-        tile(DovoIcons.subtitles, 'Subtitles',
+        tile(
+            DovoIcons.subtitles,
+            'Subtitles',
             '${state.subtitleStyle.fontSize.round()} pt · Delay ${_formatMs(state.subtitleDelay)}',
             SettingsCategory.subtitles),
-        tile(DovoIcons.playbackSpeed, 'Playback', '${formatPlaybackSpeed(state.speed)} · $loop', SettingsCategory.playback),
+        tile(DovoIcons.playbackSpeed, 'Playback', '${formatPlaybackSpeed(state.speed)} · $loop',
+            SettingsCategory.playback),
         tile(DovoIcons.keyboard, 'Keyboard Shortcuts', 'Hotkey cheat sheet', SettingsCategory.shortcuts),
       ],
     );
@@ -256,7 +262,7 @@ class _DovoSettingsPanelState extends ConsumerState<DovoSettingsPanel> {
     );
   }
 
-  Widget _buildAudioMenu(PlayerState state, PlayerController playerCtrl) {
+  Widget _buildAudioMenu(PlayerState state, PlayerController playerCtrl, {required bool dynamics}) {
     final filter = state.audioFilter;
     final activePreset = _activePreset(filter);
     return Column(
@@ -290,34 +296,38 @@ class _DovoSettingsPanelState extends ConsumerState<DovoSettingsPanel> {
           bands: filter.equalizerBands,
           onChanged: (bands) => playerCtrl.setAudioFilters(filter.copyWith(equalizerBands: bands)),
         ),
-        _section('Processing'),
-        DovoSurface(
-          color: DovoColors.surface,
-          borderRadius: DovoRadius.controlAll,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              DovoSwitchRow(
-                title: 'Night mode',
-                subtitle: 'Softens loud peaks and lifts quiet dialogue',
-                value: filter.nightModeDrc,
-                onChanged: (on) => playerCtrl.setAudioFilters(filter.copyWith(nightModeDrc: on)),
-              ),
-              Container(
-                height: DovoBorders.width,
-                margin: const EdgeInsets.only(left: 12),
-                color: DovoColors.hairline,
-              ),
-              DovoSwitchRow(
-                title: 'Loudness normalization',
-                subtitle: 'Evens out volume at -16 LUFS',
-                value: filter.loudnessNormalization,
-                onChanged: (on) => playerCtrl.setAudioFilters(filter.copyWith(loudnessNormalization: on)),
-              ),
-            ],
+        // Night mode and loudness need dynamics filters this engine's build may lack; offered only
+        // where they work.
+        if (dynamics) ...[
+          _section('Processing'),
+          DovoSurface(
+            color: DovoColors.surface,
+            borderRadius: DovoRadius.controlAll,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                DovoSwitchRow(
+                  title: 'Night mode',
+                  subtitle: 'Softens loud peaks and lifts quiet dialogue',
+                  value: filter.nightModeDrc,
+                  onChanged: (on) => playerCtrl.setAudioFilters(filter.copyWith(nightModeDrc: on)),
+                ),
+                Container(
+                  height: DovoBorders.width,
+                  margin: const EdgeInsets.only(left: 12),
+                  color: DovoColors.hairline,
+                ),
+                DovoSwitchRow(
+                  title: 'Loudness normalization',
+                  subtitle: 'Evens out volume at -16 LUFS',
+                  value: filter.loudnessNormalization,
+                  onChanged: (on) => playerCtrl.setAudioFilters(filter.copyWith(loudnessNormalization: on)),
+                ),
+              ],
+            ),
           ),
-        ),
+        ],
       ],
     );
   }
@@ -372,9 +382,63 @@ class _DovoSettingsPanelState extends ConsumerState<DovoSettingsPanel> {
           semanticFormatter: (v) => '${v.toStringAsFixed(1)} pixels',
           onChanged: (size) => playerCtrl.setSubtitleStyle(style.copyWith(borderSize: size)),
         ),
+        _section('Text color'),
+        DovoChipGroup(
+          children: [
+            for (final (label, color) in _subtitleColors)
+              DovoChoiceChip(
+                label: label,
+                selected: style.fontColor == color,
+                onTap: () => playerCtrl.setSubtitleStyle(style.copyWith(fontColor: color)),
+              ),
+          ],
+        ),
+        _section('Background'),
+        DovoSegmentedControl<bool>(
+          value: _hasBackground(style),
+          options: const [
+            DovoOption(value: false, label: 'None'),
+            DovoOption(value: true, label: 'Dark box'),
+          ],
+          onChanged: (box) => playerCtrl.setSubtitleStyle(
+            style.copyWith(backgroundColor: box ? _subtitleBox : SubtitleStyle.normal.backgroundColor),
+          ),
+        ),
+        _section('Position', value: _positionLabel(style.verticalPosition)),
+        DovoSlider(
+          value: style.verticalPosition.toDouble().clamp(50.0, 100.0),
+          min: 50,
+          max: 100,
+          divisions: 50,
+          semanticLabel: 'Subtitle position',
+          semanticFormatter: (v) => _positionLabel(v.round()),
+          onChanged: (v) => playerCtrl.setSubtitleStyle(style.copyWith(verticalPosition: v.round())),
+        ),
+        const SizedBox(height: DovoSpacing.section),
+        DovoButton.secondary(
+          label: 'Reset subtitle style',
+          icon: DovoIcons.reset,
+          expand: true,
+          onPressed: isDefaultSubtitleStyle(style) ? null : () => playerCtrl.setSubtitleStyle(SubtitleStyle.normal),
+        ),
       ],
     );
   }
+
+  /// Subtitle text colors: white (the default), yellow, cyan and light grey.
+  static const List<(String, int)> _subtitleColors = [
+    ('White', 0xFFFFFFFF),
+    ('Yellow', 0xFFFFE14D),
+    ('Cyan', 0xFF7FE6F2),
+    ('Grey', 0xFFC8C8C8),
+  ];
+
+  /// The dark box behind subtitle text (black at about 63 %).
+  static const int _subtitleBox = 0xA0000000;
+
+  static bool _hasBackground(SubtitleStyle style) => (style.backgroundColor >> 24) & 0xFF != 0;
+
+  static String _positionLabel(int position) => position >= 100 ? 'Bottom' : '${100 - position}% up';
 
   Widget _buildPlaybackMenu(WidgetRef ref, PlayerState state, PlayerController playerCtrl) {
     final loop = state.abLoop;

@@ -16,13 +16,48 @@ class _RecordingMpv extends FakePlaybackEngine {
   final Object controller = Object();
   bool disposed = false;
 
+  /// When set, initialize waits for it (libmpv still starting).
+  Completer<void>? initGate;
+
   @override
   dynamic get videoController => controller;
 
   @override
   Future<void> initialize({EngineConfig config = EngineConfig.defaultDesktop}) async {
     calls.add('initialize');
+    final gate = initGate;
+    if (gate != null) await gate.future;
     await super.initialize(config: config);
+  }
+
+  @override
+  Future<void> seek(Duration position, {SeekMode mode = SeekMode.keyframe}) async {
+    calls.add('seek:${position.inMilliseconds}');
+    await super.seek(position, mode: mode);
+  }
+
+  @override
+  Future<void> setMuted(bool muted) async {
+    calls.add('muted:$muted');
+    await super.setMuted(muted);
+  }
+
+  @override
+  Future<void> setVideoTransform(VideoTransform t) async {
+    calls.add('transform:${t.aspectOverride}:${t.zoom}');
+    await super.setVideoTransform(t);
+  }
+
+  @override
+  Future<void> setSubtitleStyle(SubtitleStyle style) async {
+    calls.add('style:${style.fontSize}');
+    await super.setSubtitleStyle(style);
+  }
+
+  @override
+  Future<void> setVideoTrack(String? id) async {
+    calls.add('video:$id');
+    await super.setVideoTrack(id);
   }
 
   @override
@@ -226,12 +261,12 @@ void main() {
     });
 
     test('settings asked for before the first file reach the engine that plays it', () async {
-      await engine.setVolume(150);
+      await engine.setVolume(80);
       await engine.setSpeed(1.5);
-      expect(snaps.last.volume, 150);
+      expect(snaps.last.volume, 80);
       expect(snaps.last.speed, 1.5);
       await engine.open(MediaSource.file('/m/a.mp4'));
-      expect(host.opened.single.volume, 1.0);
+      expect(host.opened.single.volume, 0.8);
       expect(host.opened.single.rate, 1.5);
     });
   });
@@ -259,7 +294,7 @@ void main() {
     });
 
     test('a libmpv-only feature moves the file at the same position, playing, with speed and volume', () async {
-      await engine.setVolume(150);
+      await engine.setVolume(90);
       await engine.setSpeed(1.25);
       await openOnAv(positionMs: 42000);
       await engine.setVideoAdjust(const VideoAdjust(brightness: 20));
@@ -268,7 +303,7 @@ void main() {
       expect(engine.activeKind, PlaybackEngineKind.mpv);
       expect(engine.videoController, same(mpv.controller));
       expect(host.calls, contains('stop'));
-      expect(mpv.calls, containsAllInOrder(['volume:150.0', 'speed:1.25', 'adjust:20.0', 'open:42000']));
+      expect(mpv.calls, containsAllInOrder(['volume:90.0', 'speed:1.25', 'adjust:20.0', 'open:42000']));
       expect(mpv.calls, isNot(contains('pause')));
       expect(mpv.calls.where((c) => c.startsWith('adjust:')), hasLength(1));
       expect(snaps.last.engineKind, PlaybackEngineKind.mpv);
@@ -368,7 +403,7 @@ void main() {
       await openOnAv(positionMs: 4000);
       await engine.setAbLoop(const Duration(seconds: 2), const Duration(seconds: 6));
       await host.push(positionMs: 4500);
-      await engine.setHwdec(HwdecMode.auto);
+      await engine.setHwdec(HwdecMode.no);
       await pumpEvents();
       expect(mpv.calls, contains('ab:2000-6000'));
     });
@@ -405,6 +440,224 @@ void main() {
       expect(engine.activeKind, PlaybackEngineKind.mpv);
       expect(host.canPlayUrls, isEmpty);
       expect(mpv.calls, contains('filters'));
+    });
+  });
+
+  group('every control, live', () {
+    test('AVPlayer: settings it plays itself go to the native player at once, nothing moves', () async {
+      await openOnAv(positionMs: 10000);
+      host.calls.clear();
+      await engine.setVolume(60);
+      await engine.setMuted(true);
+      await engine.setSpeed(1.5);
+      await engine.setAudioTrack('1');
+      await engine.setSubtitleTrack('0');
+      await engine.setSubtitleTrack('no');
+      await engine.setVideoTransform(const VideoTransform(aspectOverride: '4:3'));
+      await engine.setAbLoop(const Duration(seconds: 2), null);
+      await engine.seek(const Duration(seconds: 20), mode: SeekMode.exact);
+      await engine.setHwdec(HwdecMode.auto);
+      await engine.setHwdec(HwdecMode.autoSafe);
+      await engine.pause();
+      await engine.play();
+      expect(host.calls, [
+        'volume:0.6',
+        'muted:true',
+        'rate:1.5',
+        'track:audio:1',
+        'track:subtitle:0',
+        'track:subtitle:null',
+        'gravity:fill',
+        'seek:20000:true',
+        'pause',
+        'play',
+        'rate:1.5',
+      ]);
+      expect(engine.activeKind, PlaybackEngineKind.avPlayer);
+      expect(mpvCreated, 0);
+      expect(snaps.last.abLoop?.a, const Duration(seconds: 2));
+    });
+
+    test('libmpv: every setting reaches it at once', () async {
+      await engine.open(MediaSource.file('/m/a.mkv'));
+      mpv.calls.clear();
+      const adjust = VideoAdjust(brightness: 12, gamma: -5);
+      await engine.setVolume(180);
+      await engine.setMuted(true);
+      await engine.setSpeed(2.5);
+      await engine.setVideoAdjust(adjust);
+      await engine.setVideoAdjust(VideoAdjust.normal);
+      await engine.setAudioFilters(const AudioFilter().applyPreset('Rock'));
+      await engine.setAudioDelay(const Duration(milliseconds: 150));
+      await engine.setSubtitleDelay(const Duration(milliseconds: -250));
+      await engine.setSubtitleStyle(const SubtitleStyle(fontSize: 70));
+      await engine.setVideoTransform(const VideoTransform(zoom: 1.5));
+      await engine.setDeinterlace(true);
+      await engine.setHwdec(HwdecMode.no);
+      await engine.setAbLoop(const Duration(seconds: 1), const Duration(seconds: 3));
+      await engine.setAudioTrack('2');
+      await engine.setSubtitleTrack('1');
+      await engine.setSecondarySubtitleTrack('2');
+      expect(mpv.calls, [
+        'volume:180.0',
+        'muted:true',
+        'speed:2.5',
+        'adjust:12.0',
+        'adjust:0.0',
+        'filters',
+        'audioDelay:150',
+        'subDelay:-250',
+        'style:70.0',
+        'transform:null:1.5',
+        'deinterlace:true',
+        'hwdec:no',
+        'ab:1000-3000',
+        'audio:2',
+        'subtitle:1',
+        'secondary:2',
+      ]);
+    });
+
+    test('snapshots show a setting the moment it is asked for, even on AVPlayer', () async {
+      await openOnAv();
+      final gate = mpv.initGate = Completer<void>();
+      final adjusting = engine.setVideoAdjust(const VideoAdjust(brightness: 30));
+      await pumpEvents();
+      // libmpv is still starting; the controls already show the new value.
+      expect(snaps.last.adjust.brightness, 30);
+      await engine.setAudioDelay(Duration.zero);
+      expect(snaps.last.adjust.brightness, 30);
+      gate.complete();
+      await adjusting;
+      await pumpEvents();
+      expect(engine.activeKind, PlaybackEngineKind.mpv);
+      expect(snaps.last.adjust.brightness, 30);
+
+      // Reset colors: neutral at once.
+      await engine.setVideoAdjust(VideoAdjust.normal);
+      expect(snaps.last.adjust.brightness, 0);
+      expect(mpv.calls.last, 'adjust:0.0');
+    });
+
+    test('AVPlayer snapshots keep the asked-for filter, delays and style', () async {
+      await engine.setSubtitleStyle(const SubtitleStyle(fontSize: 64));
+      await openOnAv();
+      expect(snaps.last.subtitleStyle.fontSize, 64);
+      await engine.setSubtitleDelay(Duration.zero);
+      await host.push(positionMs: 43000);
+      expect(snaps.last.subtitleStyle.fontSize, 64);
+      expect(snaps.last.subtitleDelay, Duration.zero);
+    });
+
+    test('speed changes while paused stay paused and reach the engine', () async {
+      await openOnAv(status: 'paused');
+      await engine.pause();
+      await engine.setSpeed(0.5);
+      expect(host.calls.last, 'rate:0.5');
+      expect(host.calls, isNot(contains('play')));
+      expect(snaps.last.speed, 0.5);
+    });
+
+    test('a volume boost over 100 % moves the file to libmpv', () async {
+      await openOnAv(positionMs: 7000);
+      await engine.setVolume(100);
+      expect(engine.activeKind, PlaybackEngineKind.avPlayer);
+      await engine.setVolume(140);
+      await pumpEvents();
+      expect(engine.activeKind, PlaybackEngineKind.mpv);
+      expect(mpv.calls, containsAllInOrder(['volume:140.0', 'open:7000']));
+    });
+
+    test('a speed out of AVPlayer\'s range moves the file to libmpv', () async {
+      await openOnAv(positionMs: 7000);
+      await engine.setSpeed(4.0);
+      expect(engine.activeKind, PlaybackEngineKind.avPlayer);
+      await engine.setSpeed(0.1);
+      await pumpEvents();
+      expect(engine.activeKind, PlaybackEngineKind.mpv);
+      expect(mpv.calls, containsAllInOrder(['speed:0.1', 'open:7000']));
+    });
+
+    test('a speed the item caps moves the file to libmpv at the same position', () async {
+      await openOnAv(positionMs: 12000);
+      await engine.setSpeed(3.0);
+      await host.push(positionMs: 12500, rate: 2.0);
+      await pumpEvents();
+      expect(engine.activeKind, PlaybackEngineKind.mpv);
+      expect(mpv.calls, containsAllInOrder(['speed:3.0', 'open:12500']));
+    });
+
+    test('a styled subtitle on screen moves the file to libmpv; with subtitles off it stays', () async {
+      final tracks = [avTrack('0', 'audio', selected: true), avTrack('0', 'subtitle')];
+      await openOnAv(positionMs: 3000, tracks: tracks);
+      await engine.setSubtitleStyle(const SubtitleStyle(fontColor: 0xFFFFFF00));
+      await pumpEvents();
+      expect(engine.activeKind, PlaybackEngineKind.avPlayer);
+
+      // Subtitles on: iOS would draw them in its own style.
+      await engine.setSubtitleTrack('0');
+      await host.push(positionMs: 4000, tracks: [avTrack('0', 'audio', selected: true), avTrack('0', 'subtitle', selected: true)]);
+      await pumpEvents();
+      expect(engine.activeKind, PlaybackEngineKind.mpv);
+      expect(mpv.calls, contains('open:4000'));
+      // AVPlayer's subtitle option 0 is libmpv's track 1, which stays on.
+      expect(mpv.calls, isNot(contains('subtitle:no')));
+      expect(snaps.last.tracks.selectedSubtitleTrackId, '1');
+      expect(snaps.last.subtitleStyle.fontColor, 0xFFFFFF00);
+    });
+
+    test('styling subtitles that are showing moves the file at once; the default style stays', () async {
+      await openOnAv(positionMs: 3000, tracks: [avTrack('0', 'subtitle', selected: true)]);
+      await engine.setSubtitleStyle(SubtitleStyle.normal);
+      expect(engine.activeKind, PlaybackEngineKind.avPlayer);
+      await engine.setSubtitleStyle(const SubtitleStyle(verticalPosition: 80));
+      await pumpEvents();
+      expect(engine.activeKind, PlaybackEngineKind.mpv);
+      expect(mpv.calls, contains('open:3000'));
+    });
+
+    test('a seek made while AVPlayer loads is where the handed-off file starts', () async {
+      await engine.open(MediaSource.file('/m/a.mp4'), startAt: const Duration(seconds: 2));
+      await host.push(status: 'loading', positionMs: 0, durationMs: 0);
+      await engine.seek(const Duration(seconds: 25));
+      await engine.setAudioDelay(const Duration(milliseconds: 80));
+      await pumpEvents();
+      expect(mpv.calls, contains('open:25000'));
+    });
+
+    test('a handoff stops when the engine is disposed meanwhile, without throwing', () async {
+      await openOnAv();
+      final gate = mpv.initGate = Completer<void>();
+      final adjusting = engine.setVideoAdjust(const VideoAdjust(contrast: 10));
+      await pumpEvents();
+      final disposing = engine.dispose();
+      gate.complete();
+      await disposing;
+      await adjusting;
+      expect(mpv.disposed, isTrue);
+      await pumpEvents();
+      expect(mpv.calls.where((c) => c.startsWith('open:')), isEmpty);
+    });
+
+    test('only software decoding leaves AVPlayer', () async {
+      await openOnAv();
+      await engine.setHwdec(HwdecMode.autoSafe);
+      await engine.setHwdec(HwdecMode.auto);
+      expect(engine.activeKind, PlaybackEngineKind.avPlayer);
+      await engine.open(MediaSource.file('/m/b.mp4'));
+      expect(engine.activeKind, PlaybackEngineKind.avPlayer);
+      expect(mpvCreated, 0);
+    });
+
+    test('helpers', () {
+      expect(avPlayerCanPlayRate(0.25), isTrue);
+      expect(avPlayerCanPlayRate(4), isTrue);
+      expect(avPlayerCanPlayRate(0.2), isFalse);
+      expect(avPlayerCanPlayRate(5), isFalse);
+      expect(hwdecNeedsMpv(HwdecMode.no), isTrue);
+      expect(hwdecNeedsMpv(HwdecMode.auto), isFalse);
+      expect(isDefaultSubtitleStyle(SubtitleStyle.normal), isTrue);
+      expect(isDefaultSubtitleStyle(const SubtitleStyle(backgroundColor: 0xA0000000)), isFalse);
     });
   });
 
