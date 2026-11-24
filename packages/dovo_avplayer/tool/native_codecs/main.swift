@@ -111,6 +111,32 @@ case "thdpcm":
   }
   try! out.write(to: URL(fileURLWithPath: CommandLine.arguments[3]))
   print("thdpcm units=\(units) channels=\(decoder?.channels ?? 0) bytes=\(out.count)")
+case "dtspcm":
+  // Decodes a raw DTS stream (core frames back to back) to interleaved float32 little-endian PCM.
+  guard CommandLine.arguments.count >= 4 else { fail("usage: dtspcm in.dts out.f32") }
+  var offset = 0, frames = 0
+  var decoder: DtsCoreDecoder?
+  var out = Data()
+  let started = Date()
+  while offset + 16 <= data.count {
+    guard let header = DtsCoreHeader.parse(data.subdata(in: offset..<min(data.count, offset + 32))) else { break }
+    if decoder == nil { decoder = DtsCoreDecoder(sampleRate: Double(header.sampleRate), channels: 6) }
+    let end = min(data.count, offset + header.frameSize)
+    if let decoder, let sample = decoder.decode(data.subdata(in: offset..<end), ptsNs: 0),
+       let block = CMSampleBufferGetDataBuffer(sample) {
+      let length = CMBlockBufferGetDataLength(block)
+      var bytes = Data(count: length)
+      _ = bytes.withUnsafeMutableBytes { CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: length, destination: $0.baseAddress!) }
+      out.append(bytes)
+    } else {
+      print("frame \(frames) failed")
+      out.append(Data(count: header.samples * (decoder?.channels ?? 6) * 4))
+    }
+    frames += 1
+    offset = end
+  }
+  try! out.write(to: URL(fileURLWithPath: CommandLine.arguments[3]))
+  print("dtspcm frames=\(frames) channels=\(decoder?.channels ?? 0) bytes=\(out.count) in \(String(format: "%.3f", Date().timeIntervalSince(started)))s")
 case "rewrap":
   let started = Date()
   let rewrapper = NativeRewrapper(input: URL(fileURLWithPath: args[2]), output: URL(fileURLWithPath: CommandLine.arguments[3])) { p in

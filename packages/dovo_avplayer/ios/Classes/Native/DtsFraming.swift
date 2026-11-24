@@ -26,6 +26,19 @@ struct DtsCoreHeader {
   let extensionId: Int?
   /// PCMR: the source PCM resolution (16, 20 or 24 bits).
   let sourceBits: Int
+  /// LFF: 0 no LFE, 1 LFE decimated 128×, 2 decimated 64×.
+  let lfeFlag: Int
+  /// DYNF: each subframe carries a dynamic range coefficient.
+  let dynamicRange: Bool
+  /// ASPF: a DSYNC word ends every subsubframe, not only every subframe.
+  let syncEverySubsubframe: Bool
+  /// FILTS: the perfect-reconstruction QMF.
+  let perfectFilter: Bool
+  /// SUMF / SUMS: the front or surround pairs are sum/difference coded.
+  let frontSumDifference: Bool
+  let surroundSumDifference: Bool
+  /// Where the primary audio coding header starts, in bits.
+  let headerBits: Int
 
   var samples: Int { blocks * 32 }
 
@@ -65,24 +78,29 @@ struct DtsCoreHeader {
     let sfreq = Int(b.read(4))
     let rate = Int(b.read(5))
     b.skip(1) // fixed bit
-    b.skip(1) // DYNF
+    let dynf = b.bit()
     b.skip(1) // TIMEF
     b.skip(1) // AUXF
     b.skip(1) // HDCD
     let extId = Int(b.read(3))
     let ext = b.bit()
-    b.skip(1) // ASPF
+    let aspf = b.bit()
     let lff = Int(b.read(2))
     b.skip(1) // HFLAG
     if cpf { b.skip(16) } // HCRC
-    b.skip(1) // FILTS
+    let filts = b.bit()
     b.skip(4) // VERNUM
     b.skip(2) // CHIST
     let pcmr = Int(b.read(3))
+    let sumf = b.bit()
+    let sums = b.bit()
+    b.skip(4) // DIALNORM
     guard nblks >= 5, fsize >= 95, sfreq < rates.count, rates[sfreq] > 0, amode < amodeChannels.count else { return nil }
     return DtsCoreHeader(blocks: nblks + 1, frameSize: fsize + 1, amode: amode, sampleRate: rates[sfreq],
                          rateIndex: rate, lfe: lff == 1 || lff == 2, crcPresent: cpf,
-                         extensionId: ext ? extId : nil, sourceBits: resolutions[pcmr])
+                         extensionId: ext ? extId : nil, sourceBits: resolutions[pcmr], lfeFlag: lff == 3 ? 0 : lff,
+                         dynamicRange: dynf, syncEverySubsubframe: aspf, perfectFilter: filts,
+                         frontSumDifference: sumf, surroundSumDifference: sums, headerBits: b.position)
   }
 }
 

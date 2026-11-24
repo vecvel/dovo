@@ -154,6 +154,12 @@ perfect, nonperfect, lfe64, lfe128 = fir_tables()
 adpcm = c_array("ff_dca_adpcm_vb", 4096 * 4)
 hfvq = c_array("ff_dca_high_freq_vq)[1024][32]", 1024 * 32)
 
+# Print errors in V1.6.1, corrected from the same tables in ETSI TS 102 114 V1.2.1 (2002-12):
+# D65 lost its last four rows at a page break, and D129 prints level -37 as "37".
+if len(huff["D65"]) == 61:
+    huff["D65"] += [(31, 15, 28851), (-31, 15, 28850), (32, 15, 28849), (-32, 15, 28848)]
+huff["D129"] = [(-37, 11, 1581) if e == (37, 11, 1581) else e for e in huff["D129"]]
+
 # Sanity checks against values quoted in the text.
 assert scale6[0] == 1 and scale6[62] == 8317638 and adpcm[0] == 9928
 assert lossy[1] == 6710886 and lossless[1] == 4194304
@@ -162,6 +168,10 @@ for name, entries in huff.items():
     # Each codebook must be a complete prefix code (Kraft sum 1).
     kraft = sum(2.0 ** -ln for _, ln, _ in entries)
     assert abs(kraft - 1.0) < 1e-9, (name, kraft)
+    values = [v for v, _, _ in entries]
+    assert len(set(values)) == len(values), (name, "duplicate level")
+    codes = sorted(format(c, "0%db" % ln) for _, ln, c in entries)
+    assert all(not b.startswith(a) for a, b in zip(codes, codes[1:])), (name, "not prefix-free")
 
 
 def swift_ints(values, per_line=16):
