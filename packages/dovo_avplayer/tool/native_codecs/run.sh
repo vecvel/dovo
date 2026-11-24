@@ -1,0 +1,10 @@
+#!/bin/sh
+# Builds the native codec harness for macOS from the app's own Swift files and runs it.
+set -e
+here="$(cd "$(dirname "$0")" && pwd)"
+src="$here/../../ios/Classes/Native"
+out="${TMPDIR:-/tmp}/dovo_native_codecs"
+xcrun swiftc -O -o "$out" "$here/main.swift" "$src/NativePcm.swift" "$src/NativeSamples.swift" \
+  "$src/DtsFraming.swift" "$src/TrueHdFraming.swift" "$src/MkvDemuxer.swift" "$src/ByteSource.swift" \
+  "$src/NativeFormats.swift" "$src/NativeAudioDecoder.swift" 2>&1 | grep -v warning || true
+exec "$out" "$@"

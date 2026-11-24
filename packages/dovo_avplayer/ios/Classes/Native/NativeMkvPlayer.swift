@@ -129,7 +129,7 @@ final class NativeMkvPlayer: NSObject {
   private var qVideoFrameNs: Int64 = 41_708_333
   private var qAudioTrack: Int?
   private var qAudio: NativeFormats.Audio?
-  private var qDecoder: NativeAudioDecoder?
+  private var qDecoder: NativePcmDecoder?
   private var qVideoOff = false
   private var pendingVideo: [CMSampleBuffer] = []
   private var pendingAudio: [CMSampleBuffer] = []
@@ -229,7 +229,7 @@ final class NativeMkvPlayer: NSObject {
   private func setAudio(_ track: Int?, _ format: NativeFormats.Audio?) {
     qAudioTrack = track
     qAudio = format
-    qDecoder = format.flatMap { $0.passthrough == nil ? NativeAudioDecoder($0.input) : nil }
+    qDecoder = format.flatMap { $0.passthrough == nil ? $0.makeDecoder() : nil }
   }
 
   private func startPumping() {

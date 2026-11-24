@@ -146,6 +146,9 @@ enum NativeFormats {
     let delayNs: Int64
 
     var frameNs: Int64 { framesPerPacket > 0 ? Int64(Double(framesPerPacket) / sampleRate * 1_000_000_000) : 20_000_000 }
+
+    /// A fresh decoder to PCM (each player or writer owns its own: decoders keep state).
+    func makeDecoder() -> NativePcmDecoder? { NativeAudioDecoder(input) }
   }
 
   static func isAac(_ id: String) -> Bool { id == "A_AAC" || id.hasPrefix("A_AAC/") }
@@ -181,6 +184,7 @@ enum NativeFormats {
       channels = info.channels
       frames = info.blockSize
       asbd.mFormatID = kAudioFormatFLAC
+      asbd.mFormatFlags = info.depthFlag
       cookies = info.cookies
       passthrough = false
     case "A_OPUS":
@@ -300,11 +304,14 @@ enum NativeFormats {
     let sampleRate: Double
     let channels: Int
     let blockSize: Int
+    /// kAppleLosslessFormatFlag_16/20/24BitSourceData for the stream's bit depth.
+    let depthFlag: UInt32
     let cookies: [Data?]
   }
 
   /// STREAMINFO of a Matroska FLAC CodecPrivate ("fLaC" + metadata blocks), with the cookie
-  /// layouts AudioToolbox accepts (the `dfLa` box body, then the bare block).
+  /// layouts AudioToolbox may take (the `dfLa` box body, the bare block); its FLAC decoder on
+  /// current systems takes none (FLAC frames carry their own format), so no cookie comes last.
   private static func flacStreamInfo(_ data: Data?) -> FlacInfo? {
     guard let data else { return nil }
     var bytes = [UInt8](data)
@@ -314,10 +321,12 @@ enum NativeFormats {
     let maxBlock = Int(info[2]) << 8 | Int(info[3])
     let rate = Int(info[10]) << 12 | Int(info[11]) << 4 | Int(info[12]) >> 4
     let channels = Int((info[12] >> 1) & 0x07) + 1
+    let depth = Int((info[12] & 1) << 4 | info[13] >> 4) + 1
     guard rate > 0 else { return nil }
+    let flag: UInt32 = depth <= 16 ? 1 : (depth <= 20 ? 2 : 3)
     let block = Data([0x80, 0x00, 0x00, 0x22] + info)
-    return FlacInfo(sampleRate: Double(rate), channels: channels, blockSize: maxBlock,
-                    cookies: [Data([0, 0, 0, 0]) + block, block, Data(bytes)])
+    return FlacInfo(sampleRate: Double(rate), channels: channels, blockSize: maxBlock, depthFlag: flag,
+                    cookies: [Data([0, 0, 0, 0]) + block, block, Data(bytes), nil])
   }
 
   /// Frame length, channels and rate of an ALACSpecificConfig (bare or inside its atoms).

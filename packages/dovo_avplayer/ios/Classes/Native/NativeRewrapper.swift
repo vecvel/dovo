@@ -72,12 +72,12 @@ final class NativeRewrapper {
 
     let audioEntry = plan.audios.first { $0.track.isDefault } ?? plan.audios.first
     var audio: AVAssetWriterInput?
-    var decoder: NativeAudioDecoder?
+    var decoder: NativePcmDecoder?
     if let entry = audioEntry {
       let format = entry.format
       if format.isAac, let pass = format.passthrough {
         audio = AVAssetWriterInput(mediaType: .audio, outputSettings: nil, sourceFormatHint: pass)
-      } else if let made = NativeAudioDecoder(format.input) {
+      } else if let made = format.makeDecoder() {
         decoder = made
         audio = AVAssetWriterInput(mediaType: .audio, outputSettings: Self.aacSettings(made))
       }
@@ -181,7 +181,7 @@ final class NativeRewrapper {
   }
 
   /// AAC at the decoder's rate and channel layout (mono, stereo, 5.1 or 7.1).
-  private static func aacSettings(_ d: NativeAudioDecoder) -> [String: Any] {
+  private static func aacSettings(_ d: NativePcmDecoder) -> [String: Any] {
     var settings: [String: Any] = [
       AVFormatIDKey: kAudioFormatMPEG4AAC,
       AVSampleRateKey: min(d.sampleRate, 48000),

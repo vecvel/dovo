@@ -16,7 +16,7 @@ struct NativeAudioInput {
   var cookies: [Data?]
 }
 
-final class NativeAudioDecoder {
+final class NativeAudioDecoder: NativePcmDecoder {
   let sampleRate: Double
   let channels: Int
   /// Interleaved Float32 at [sampleRate] × [channels].
@@ -55,8 +55,22 @@ final class NativeAudioDecoder {
       break
     }
     guard let made else { return nil }
+    // Multichannel PCM carries the converter's channel layout, so iOS maps 5.1 / 7.1 right.
     var format: CMAudioFormatDescription?
-    guard CMAudioFormatDescriptionCreate(allocator: kCFAllocatorDefault, asbd: &pcm, layoutSize: 0, layout: nil,
+    var layoutSize: UInt32 = 0
+    var layout: UnsafeMutableRawPointer?
+    if channels > 2, AudioConverterGetPropertyInfo(made, kAudioConverterOutputChannelLayout, &layoutSize, nil) == noErr,
+       layoutSize > 0 {
+      let raw = UnsafeMutableRawPointer.allocate(byteCount: Int(layoutSize), alignment: 8)
+      if AudioConverterGetProperty(made, kAudioConverterOutputChannelLayout, &layoutSize, raw) == noErr {
+        layout = raw
+      } else {
+        raw.deallocate()
+      }
+    }
+    defer { layout?.deallocate() }
+    guard CMAudioFormatDescriptionCreate(allocator: kCFAllocatorDefault, asbd: &pcm, layoutSize: layout == nil ? 0 : Int(layoutSize),
+                                         layout: layout?.assumingMemoryBound(to: AudioChannelLayout.self),
                                          magicCookieSize: 0, magicCookie: nil, extensions: nil,
                                          formatDescriptionOut: &format) == noErr, let format else {
       AudioConverterDispose(made)
