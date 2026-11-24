@@ -1,8 +1,10 @@
 // OWNER: NAT-05
 //
 // Dovo's DTS decoder (docs/v1.2/player/NATIVE_ENGINE.md, step 3a): plays a Matroska `A_DTS` track,
-// DTS core or DTS-HD Master Audio. A packet whose extension substream carries XLL decodes losslessly
-// (the lossy core plus the XLL residual, or XLL alone); any other packet plays its core.
+// DTS core or DTS-HD Master Audio. A packet whose extension substream carries XLL decodes
+// losslessly, bit-exact: the integer core is reduced to each channel set's resolution and added to
+// the residual, the parts are assembled and embedded downmixes are undone. Any other packet plays
+// its core.
 
 import CoreMedia
 import Foundation
@@ -17,6 +19,8 @@ final class DtsDecoder: NativePcmDecoder {
   private let lossless = DtsLosslessDecoder()
   private var pcm: [Float] = []
   private var playedLossless = false
+  /// Whether the previous frame was decoded losslessly (the first one after a seek plays its core).
+  private var residualReady = false
 
   /// XLL channel positions (Table 6-22 bits) as output speakers, in output order.
   private static let positions: [(bit: Int, speaker: NativeSpeaker)] = [
@@ -43,24 +47,45 @@ final class DtsDecoder: NativePcmDecoder {
     outputFormat = core.outputFormat
   }
 
-  func reset() { core.reset() }
+  func reset() {
+    core.reset()
+    residualReady = false
+  }
 
   func decode(_ packet: Data, ptsNs: Int64) -> CMSampleBuffer? {
-    guard let (header, frames) = core.decodeCore(packet) else { return nil }
+    guard let header = DtsCoreHeader.parse(packet), header.frameSize <= packet.count else { return nil }
+    var sets: [DtsLosslessChannelSet]?
     if let ext = DtsExtensionSubstream.parse(packet, at: header.frameSize),
-       let asset = ext.assets.first(where: { $0.lossless != nil }), let xll = asset.lossless,
-       let decoded = lossless.decode(packet, at: xll.range.offset, limit: xll.range.size, oneToOne: asset.oneToOne),
-       let produced = combine(decoded.sets, coreFrames: frames) {
+       let asset = ext.assets.first(where: { $0.lossless != nil }), let xll = asset.lossless {
+      sets = lossless.decode(packet, at: xll.range.offset, limit: xll.range.size, oneToOne: asset.oneToOne)?.sets
+    }
+    // A 96 kHz lossless stream over a 48 kHz core needs the core synthesized at 96 kHz.
+    let wide = sets?.first?.sampleRate == 96000 && header.sampleRate == 48000
+    guard let (_, frames) = core.decodeCore(packet, wide: wide) else { return nil }
+    if let sets, let produced = combine(sets, coreFrames: frames) {
+      residualReady = true
       return pcm.withUnsafeBufferPointer { NativePcm.sample($0, frames: produced, format: outputFormat, ptsNs: ptsNs) }
     }
+    residualReady = false
+    core.sumDifference(header, frames: frames)
+    core.interleave(frames: frames)
     return corePcm(frames: frames, ptsNs: ptsNs)
+  }
+
+  private func configure(speakers wanted: [NativeSpeaker], rate: Double) {
+    guard wanted != speakers || rate != sampleRate,
+          let format = NativePcm.format(rate: rate, speakers: wanted) else { return }
+    speakers = wanted
+    channels = wanted.count
+    sampleRate = rate
+    outputFormat = format
   }
 
   /// The core frame alone. Once a stream has played losslessly its layout is kept (a damaged XLL
   /// frame plays its core in the same channels), so the output format does not flip mid-stream.
   private func corePcm(frames: Int, ptsNs: Int64) -> CMSampleBuffer? {
     let coreSpeakers = core.speakers
-    if !playedLossless || Double(core.sampleRate) != sampleRate {
+    if !playedLossless || core.sampleRate != sampleRate {
       configure(speakers: coreSpeakers, rate: core.sampleRate)
       return core.pcm.withUnsafeBufferPointer { NativePcm.sample($0, frames: frames, format: outputFormat, ptsNs: ptsNs) }
     }
@@ -75,69 +100,79 @@ final class DtsDecoder: NativePcmDecoder {
     return pcm.withUnsafeBufferPointer { NativePcm.sample($0, frames: frames, format: outputFormat, ptsNs: ptsNs) }
   }
 
-  private func configure(speakers wanted: [NativeSpeaker], rate: Double) {
-    guard wanted != speakers || rate != sampleRate,
-          let format = NativePcm.format(rate: rate, speakers: wanted) else { return }
-    speakers = wanted
-    channels = wanted.count
-    sampleRate = rate
-    outputFormat = format
+  /// The core channel a lossless position adds to: side surrounds take the core's surrounds.
+  private func coreChannel(_ position: Int) -> Int? {
+    let coreSpeakers = core.speakers
+    func find(_ bit: Int) -> Int? { coreSpeakers.firstIndex { Self.coreBits[$0] == bit } }
+    if let c = find(position) { return c }
+    if position == 0x200 { return find(0x8) }
+    if position == 0x400 { return find(0x10) }
+    return nil
   }
 
-  /// The lossless frame into [pcm]: residual channels get the core added, embedded downmixes are
-  /// undone, and every channel goes to its speaker; the frames produced.
-  private func combine(_ sets: [DtsLosslessChannelSet], coreFrames: Int) -> Int? {
-    guard let first = sets.first(where: \.primary), let frames = first.samples.first?.count, frames > 0 else { return nil }
-    var channels = sets.map(\.samples)
+  /// The lossless frame into [pcm]; the frames produced, or nil to play the core instead.
+  private func combine(_ decoded: [DtsLosslessChannelSet], coreFrames: Int) -> Int? {
+    var sets = decoded
+    guard let first = sets.first, let frames = first.msb.first?.count, frames > 0 else { return nil }
+    let hasResidual = sets.contains { $0.residual.contains(true) }
+    if hasResidual, frames != coreFrames || Double(first.sampleRate) != core.sampleRate { return nil }
 
-    // Residual channels: add the lossy core at the set's resolution.
-    let coreSpeakers = core.speakers, coreWidth = coreSpeakers.count
-    var coreIndex: [Int: Int] = [:]
-    if coreFrames == frames {
-      for (i, s) in coreSpeakers.enumerated() { if let bit = Self.coreBits[s] { coreIndex[bit] = i } }
-    }
-    for (k, set) in sets.enumerated() where set.primary {
-      let unit = Float(Int64(1) << (set.bitResolution - 1))
-      for (i, position) in set.speakers.enumerated() where set.residual[i] {
-        // A residual with no matching core frame (a 96 kHz XLL over a 48 kHz core needs the core
-        // interpolated) cannot be rebuilt: play the core instead.
-        guard let c = coreIndex[Self.corePosition(position, in: set)] else { return nil }
-        core.pcm.withUnsafeBufferPointer { lossy in
-          for n in 0..<frames { channels[k][i][n] &+= Int32((lossy[n * coreWidth + c] * unit).rounded()) }
+    // The first frame after a seek of a multi-set stream plays lossy, as the reference decoder does:
+    // every channel the core carries is the core alone, and no downmix is undone.
+    let recovery = hasResidual && sets.count > 1 && !residualReady
+    if recovery {
+      for k in sets.indices {
+        for c in sets[k].msb.indices {
+          for n in 0..<frames { sets[k].msb[c][n] = 0 }
+          if coreChannel(sets[k].speakers[c]) != nil { sets[k].residual[c] = true }
         }
       }
     }
 
-    // Undo embedded downmixes, from the highest set down (§8.6.2, C.9).
-    for k in stride(from: sets.count - 1, through: 1, by: -1) where sets[k].downmixEmbedded && !sets[k].primary {
-      let upper = sets[k]
-      // The sets it was folded into: the hierarchy below it, down to the primary set.
-      var targets: [(set: Int, channel: Int)] = []
-      var below: [Int] = []
-      for t in stride(from: k - 1, through: 0, by: -1) {
-        below.insert(t, at: 0)
-        if !upper.hierarchical || sets[t].primary { break }
-      }
-      for t in below { for c in 0..<sets[t].samples.count { targets.append((t, c)) } }
-      let row = upper.samples.count + 1
-      guard upper.downmixCodes.count == targets.count * row else { continue }
-      for (r, target) in targets.enumerated() {
-        let codes = upper.downmixCodes[(r * row)..<(r * row + row)]
-        guard let inverse = Self.inverseScale(codes.first!) else { continue }
-        var lower = channels[target.set][target.channel]
-        for n in 0..<frames { lower[n] = Int32(truncatingIfNeeded: (Int64(lower[n]) * inverse + 32768) >> 16) }
-        for (u, code) in codes.dropFirst().enumerated() {
-          let coefficient = Self.coefficient(code)
-          guard coefficient != 0 else { continue }
-          let undo = (inverse * coefficient + 32768) >> 16
-          let source = channels[k][u]
-          for n in 0..<frames { lower[n] &-= Int32(truncatingIfNeeded: (Int64(source[n]) * undo + 16384) >> 15) }
+    // Add the core to residual channels, at each set's resolution (undoing a downmix pre-scale).
+    for k in sets.indices {
+      let set = sets[k]
+      let downmix = set.hierarchical ? sets.indices.first { $0 > k && DtsLosslessDecoder.isHierarchicalDownmix(sets[$0]) } : nil
+      for ch in set.msb.indices where set.residual[ch] {
+        guard let c = coreChannel(set.speakers[ch]) else { return nil }
+        let shift = 24 - set.pcmBits + (recovery ? 0 : set.lsbWidth[ch])
+        guard shift >= 0, shift <= 24 else { return nil }
+        let round: Int64 = shift > 0 ? 1 << (shift - 1) : 0
+        let source = core.output[c]
+        if let o = downmix, !recovery {
+          let inverse = sets[o].downmixInverse[set.hierarchyOffset + ch]
+          for n in 0..<frames {
+            let scaled = Int64(DtsFixed.mul(source[n], inverse, 16))
+            sets[k].msb[ch][n] &+= DtsFixed.clip23((scaled + round) >> shift)
+          }
+        } else {
+          for n in 0..<frames { sets[k].msb[ch][n] &+= Int32(truncatingIfNeeded: (Int64(source[n]) + round) >> shift) }
         }
-        channels[target.set][target.channel] = lower
+      }
+      if !recovery { sets[k].assemble() }
+    }
+
+    // Undo embedded hierarchical downmixes (each downmixed set subtracts its contribution from the
+    // sets below it).
+    if !recovery {
+      for i in 1..<max(1, sets.count) where DtsLosslessDecoder.isHierarchicalDownmix(sets[i]) {
+        let o = sets[i]
+        var row = 0
+        for c in sets.indices where sets[c].hierarchical && row < o.hierarchyOffset {
+          for j in sets[c].msb.indices {
+            for k in o.msb.indices {
+              let coefficient = o.downmixCoefficients[row * o.msb.count + k]
+              guard coefficient != 0 else { continue }
+              let source = o.msb[k]
+              for n in 0..<frames { sets[c].msb[j][n] &-= DtsFixed.mul(source[n], coefficient, 15) }
+            }
+            row += 1
+          }
+        }
       }
     }
 
-    // Speakers in output order.
+    // Speakers in output order, at the primary set's storage resolution.
     var byPosition: [Int: (set: Int, channel: Int)] = [:]
     for (k, set) in sets.enumerated() {
       for (i, bit) in set.speakers.enumerated() where bit != 0 && byPosition[bit] == nil { byPosition[bit] = (k, i) }
@@ -145,40 +180,20 @@ final class DtsDecoder: NativePcmDecoder {
     let wanted = Array(Self.positions.filter { byPosition[$0.bit] != nil }.prefix(8))
     configure(speakers: wanted.map(\.speaker), rate: Double(first.sampleRate))
     playedLossless = true
+    let storage = first.storageBits == 16 ? 16 : 24
+    let shift = Int32(storage - first.pcmBits)
+    let limit = Int32(1) << (storage - 1)
+    let scale = 1 / Float(limit)
     let width = wanted.count
     pcm = [Float](repeating: 0, count: frames * width)
     for (o, position) in wanted.enumerated() {
       let (k, i) = byPosition[position.bit]!
-      let scale = 1 / Float(Int64(1) << (sets[k].bitResolution - 1))
-      let samples = channels[k][i]
-      for n in 0..<min(frames, samples.count) { pcm[n * width + o] = Float(samples[n]) * scale }
+      let samples = sets[k].msb[i]
+      for n in 0..<min(frames, samples.count) {
+        let v = max(-limit, min(limit - 1, samples[n] &<< shift))
+        pcm[n * width + o] = Float(v) * scale
+      }
     }
     return frames
-  }
-
-  /// The core channel a residual position adds to: side surrounds take the core's surrounds when
-  /// their set has no surrounds of its own.
-  private static func corePosition(_ position: Int, in set: DtsLosslessChannelSet) -> Int {
-    switch position {
-    case 0x200 where !set.speakers.contains(0x8): return 0x8
-    case 0x400 where !set.speakers.contains(0x10): return 0x10
-    default: return position
-    }
-  }
-
-  /// A downmix coefficient (Q15) from its 9-bit code (C.9).
-  private static func coefficient(_ code: Int) -> Int64 {
-    let index = code & 0xFF
-    guard index > 0, index - 1 < DtsTables.downmix.count else { return 0 }
-    let magnitude = Int64(DtsTables.downmix[index - 1])
-    return code & 0x100 != 0 ? magnitude : -magnitude
-  }
-
-  /// The inverse of a downmix scale (Q16) from its 9-bit code (C.9).
-  private static func inverseScale(_ code: Int) -> Int64? {
-    let index = (code & 0xFF) - 1
-    guard index >= 40, index - 40 < DtsTables.inverseDownmix.count else { return nil }
-    let magnitude = Int64(DtsTables.inverseDownmix[index - 40])
-    return code & 0x100 != 0 ? magnitude : -magnitude
   }
 }

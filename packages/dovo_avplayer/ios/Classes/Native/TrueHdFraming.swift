@@ -14,6 +14,8 @@ struct TrueHdMajorSync {
   static let sync: UInt32 = 0xF872_6FBA
 
   let sampleRate: Int
+  /// The 4-bit rate code (0–2: 48 kHz × 2^n, 8–10: 44.1 kHz × 2^n).
+  var rateCode = 0
   /// Channels of the 6-channel presentation (5.1 or fewer) and its speakers.
   let speakers6: [NativeSpeaker]
   /// Channels of the 8-channel presentation (7.1 bed), when the stream has one.
@@ -53,7 +55,8 @@ struct TrueHdMajorSync {
     guard offset + 28 <= data.count else { return nil }
     var b = NativeBits(data, offset: offset)
     guard b.read(32) == sync else { return nil }
-    let rate = rate(Int(b.read(4)))
+    let rateCode = Int(b.read(4))
+    let rate = rate(rateCode)
     b.skip(4)  // reserved
     b.skip(2)  // 2-ch presentation modifier
     b.skip(2)  // 6-ch modifier
@@ -66,9 +69,11 @@ struct TrueHdMajorSync {
     b.skip(1)  // variable rate
     b.skip(15) // peak data rate
     let substreams = Int(b.read(4))
-    return TrueHdMajorSync(sampleRate: rate, speakers6: speakers(arrangement: arrangement6, bits: 5),
-                           speakers8: speakers(arrangement: arrangement8, bits: 13), substreams: max(substreams, 1),
-                           length: 28)
+    var major = TrueHdMajorSync(sampleRate: rate, speakers6: speakers(arrangement: arrangement6, bits: 5),
+                                speakers8: speakers(arrangement: arrangement8, bits: 13), substreams: max(substreams, 1),
+                                length: 28)
+    major.rateCode = rateCode
+    return major
   }
 }
 

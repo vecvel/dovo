@@ -12,24 +12,44 @@
 
 import Foundation
 
-/// One channel set of a decoded XLL frame.
+/// One channel set of a decoded XLL frame, before the core is added: the most significant parts of
+/// its samples (after prediction and decorrelation) and the least significant parts beside them.
 struct DtsLosslessChannelSet {
   /// Channel positions (Table 6-22 bits), one per channel, in channel order.
   var speakers: [Int]
-  /// Samples per channel at [bitResolution] bits.
-  var samples: [[Int32]]
+  var msb: [[Int32]]
+  var lsb: [[Int32]]
   /// Per channel: whether it is a residual over the lossy core (else the audio itself).
   var residual: [Bool]
+  /// Per channel: the width of the least significant part, and its authoring adjustment.
+  let lsbWidth: [Int]
+  let lsbBits: [Int]
+  let widthAdjust: [Int]
   let sampleRate: Int
-  let bitResolution: Int
-  let bitWidth: Int
+  let pcmBits: Int
+  let storageBits: Int
   let primary: Bool
   let hierarchical: Bool
-  /// The encoder folded this set into the sets before it (to be undone after decoding).
   let downmixEmbedded: Bool
-  /// Downmix coefficients (Q15 codes, C.9), rows = this set's channels + 1, as transmitted.
-  let downmixCodes: [Int]
-  let downmixType: Int?
+  /// Channels of the hierarchical sets before this one (the rows of its downmix matrix).
+  let hierarchyOffset: Int
+  /// Per row: the downmix scale and its inverse (Q15, Q16).
+  var downmixScale: [Int32]
+  var downmixInverse: [Int32]
+  /// Row-major [row][channel]: for a non-primary set, coefficient × inverse scale (Q15).
+  var downmixCoefficients: [Int32]
+
+  /// The least significant parts joined to the most significant ones (§8.6.1), in place of [msb].
+  mutating func assemble() {
+    for c in 0..<msb.count where lsbWidth[c] > 0 {
+      let shift = Int32(lsbWidth[c]), adjust = Int32(widthAdjust[c])
+      if lsbBits[c] > 0 {
+        for n in 0..<msb[c].count { msb[c][n] = (msb[c][n] &<< shift) &+ (lsb[c][n] &<< adjust) }
+      } else {
+        for n in 0..<msb[c].count { msb[c][n] = msb[c][n] &<< shift }
+      }
+    }
+  }
 }
 
 final class DtsLosslessDecoder {
@@ -52,7 +72,7 @@ final class DtsLosslessDecoder {
   ]
 
   /// One frequency band's coding parameters of a channel set (band 0 here).
-  private struct Band {
+  struct Band {
     var decorrelation = false
     var order: [Int] = []           // original channel order
     var pairCoefficients: [Int] = []
@@ -65,7 +85,7 @@ final class DtsLosslessDecoder {
     var widthAdjust: [Int] = []
   }
 
-  private struct ChannelSet {
+  struct ChannelSet {
     var channels = 0
     var residualMask = 0
     var bitResolution = 24
@@ -76,7 +96,10 @@ final class DtsLosslessDecoder {
     var hierarchical = true
     var downmixEmbedded = false
     var downmixType: Int?
-    var downmixCodes: [Int] = []
+    var hierarchyOffset = 0
+    var downmixScale: [Int32] = []
+    var downmixInverse: [Int32] = []
+    var downmixCoefficients: [Int32] = []
     var mask = 0
     var bands = 1
     var abitBits = 5
@@ -115,12 +138,20 @@ final class DtsLosslessDecoder {
 
     // Channel set sub-headers.
     var sets: [ChannelSet] = []
+    var hierarchyChannels = 0
     for _ in 0..<setCount {
       let start = b.position
       guard let set = parseChannelSet(&b, setCount: setCount, maskBits: maskBits, sizeBits: sizeBits,
-                                      scalableLsbs: scalableLsbs, previous: sets, oneToOne: oneToOne) else { return nil }
+                                      scalableLsbs: scalableLsbs, hierarchyOffset: hierarchyChannels,
+                                      oneToOne: oneToOne) else { return nil }
       sets.append(set.set)
+      if set.set.hierarchical { hierarchyChannels += set.set.channels }
       b.seek(toBit: start + set.size * 8)
+    }
+    // A downmixed set below another downmixed set: fold the upper set's scaling into its matrix.
+    for k in stride(from: setCount - 1, to: 0, by: -1) where Self.isHierarchicalDownmix(sets[k]) {
+      guard let o = (k + 1..<setCount).first(where: { sets[k].hierarchical && Self.isHierarchicalDownmix(sets[$0]) }) else { continue }
+      Self.prescale(&sets[k], by: sets[o])
     }
 
     // Navigation index: band → segment → channel set sizes.
@@ -167,19 +198,39 @@ final class DtsLosslessDecoder {
       let set = sets[k]
       var channels = msb[k]
       reconstruct(&channels, set: set)
-      assemble(&channels, lsb: lsb[k], set: set, fixedLsbWidth: fixedLsbWidth)
       var speakers: [Int] = []
       for bit in 0..<maskBits where set.mask >> bit & 1 == 1 { speakers.append(1 << bit) }
       while speakers.count < set.channels { speakers.append(0) }
-      let bandsDecoded = set.bands > 1 ? set.bands : 1
+      let widths = (0..<set.channels).map { ch -> Int in
+        let adjust = set.band.widthAdjust[ch], lsbs = set.band.scalableLsbs[ch]
+        if fixedLsbWidth > 0 { return fixedLsbWidth }
+        return lsbs > 0 && adjust > 0 ? lsbs + adjust - 1 : lsbs + adjust
+      }
       out.append(DtsLosslessChannelSet(
-        speakers: Array(speakers.prefix(set.channels)), samples: channels,
+        speakers: Array(speakers.prefix(set.channels)), msb: channels, lsb: lsb[k],
         residual: (0..<set.channels).map { set.residualMask >> $0 & 1 == 0 },
-        sampleRate: set.sampleRate / bandsDecoded, bitResolution: set.bitResolution, bitWidth: set.bitWidth,
+        lsbWidth: widths, lsbBits: set.band.scalableLsbs, widthAdjust: set.band.widthAdjust,
+        sampleRate: set.sampleRate / max(1, set.bands), pcmBits: set.bitResolution, storageBits: set.bitWidth,
         primary: set.primary, hierarchical: set.hierarchical, downmixEmbedded: set.downmixEmbedded,
-        downmixCodes: set.downmixCodes, downmixType: set.downmixType))
+        hierarchyOffset: set.hierarchyOffset, downmixScale: set.downmixScale, downmixInverse: set.downmixInverse,
+        downmixCoefficients: set.downmixCoefficients))
     }
     return (out, frameSize)
+  }
+
+  static func isHierarchicalDownmix(_ c: ChannelSet) -> Bool { !c.primary && c.downmixEmbedded && c.hierarchical }
+  static func isHierarchicalDownmix(_ c: DtsLosslessChannelSet) -> Bool { !c.primary && c.downmixEmbedded && c.hierarchical }
+
+  private static func prescale(_ c: inout ChannelSet, by o: ChannelSet) {
+    for i in 0..<c.hierarchyOffset where i < o.downmixScale.count {
+      c.downmixScale[i] = DtsFixed.mul(c.downmixScale[i], o.downmixScale[i], 15)
+      c.downmixInverse[i] = DtsFixed.mul(c.downmixInverse[i], o.downmixInverse[i], 16)
+      for j in 0..<c.channels {
+        let k = i * c.channels + j
+        let coefficient = DtsFixed.mul(c.downmixCoefficients[k], o.downmixInverse[i], 16)
+        c.downmixCoefficients[k] = DtsFixed.mul(coefficient, o.downmixScale[c.hierarchyOffset + j], 15)
+      }
+    }
   }
 
   // MARK: Channel set sub-header (table 8-4)
@@ -187,8 +238,9 @@ final class DtsLosslessDecoder {
   private static func signed(_ v: UInt32) -> Int { v & 1 == 1 ? -Int(v >> 1) - 1 : Int(v >> 1) }
 
   private func parseChannelSet(_ b: inout NativeBits, setCount: Int, maskBits: Int, sizeBits: Int, scalableLsbs: Bool,
-                               previous: [ChannelSet], oneToOne: Bool) -> (set: ChannelSet, size: Int)? {
+                               hierarchyOffset: Int, oneToOne: Bool) -> (set: ChannelSet, size: Int)? {
     var c = ChannelSet()
+    c.hierarchyOffset = hierarchyOffset
     let size = Int(b.read(10)) + 1
     c.channels = Int(b.read(4)) + 1
     c.residualMask = Int(b.read(c.channels))
@@ -204,12 +256,7 @@ final class DtsLosslessDecoder {
       if coefficientsEmbedded { c.downmixEmbedded = b.bit() }
       if coefficientsEmbedded && c.primary { c.downmixType = Int(b.read(3)) }
       c.hierarchical = b.bit()
-      if coefficientsEmbedded {
-        // The primary group folds into nLLDownmixType's channels; other sets carry an extra row of
-        // scale factors (table 8-4, DownmixCoeffs).
-        let count = (c.primary ? c.channels : c.channels + 1) * downmixColumns(c, previous: previous)
-        for _ in 0..<count { c.downmixCodes.append(Int(b.read(9))) }
-      }
+      if coefficientsEmbedded { guard parseDownmix(&b, &c) else { return nil } }
       if b.bit() {
         c.mask = Int(b.read(maskBits))
       } else {
@@ -264,19 +311,32 @@ final class DtsLosslessDecoder {
     return (c, size)
   }
 
-  /// The downmix matrix width for [set]: the primary group's fold-down channels, or every channel of
-  /// the sets below in the hierarchy (§8.3.2, DownmixCoeffs).
-  private func downmixColumns(_ set: ChannelSet, previous: [ChannelSet]) -> Int {
-    if set.primary {
-      // nLLDownmixType → channels after the fold-down (table 8-8).
-      return [1, 2, 2, 3, 3, 4, 4, 0][set.downmixType ?? 7]
+  /// The downmix matrix (C.9): for the primary set, nLLDownmixType's fold-down rows of plain
+  /// coefficients; for any other set, one row per channel of the hierarchy below it, each a scale
+  /// code followed by a coefficient per channel of this set (stored as coefficient × inverse scale).
+  private func parseDownmix(_ b: inout NativeBits, _ c: inout ChannelSet) -> Bool {
+    let rows = c.primary ? [1, 2, 2, 3, 3, 4, 4, 0][c.downmixType ?? 7] : c.hierarchyOffset
+    for _ in 0..<rows {
+      var inverse: Int32 = 0
+      if !c.primary {
+        let code = Int(b.read(9))
+        let index = (code & 0xFF) - 41
+        guard index >= 0, index < DtsTables.inverseDownmix.count else { return false }
+        let sign: Int32 = code & 0x100 != 0 ? 1 : -1
+        inverse = DtsTables.inverseDownmix[index]
+        c.downmixScale.append(sign * DtsTables.downmix[index + 40])
+        c.downmixInverse.append(sign * inverse)
+      }
+      for _ in 0..<c.channels {
+        let code = Int(b.read(9))
+        let index = code & 0xFF
+        guard index <= DtsTables.downmix.count else { return false }
+        var coefficient: Int32 = index == 0 ? 0 : DtsTables.downmix[index - 1]
+        if !c.primary { coefficient = DtsFixed.mul(inverse, coefficient, 16) }
+        c.downmixCoefficients.append(code & 0x100 != 0 ? coefficient : -coefficient)
+      }
     }
-    var columns = 0
-    for p in previous.reversed() {
-      columns += p.channels
-      if !p.hierarchical || p.primary { break }
-    }
-    return columns
+    return true
   }
 
   // MARK: Band data (§8.5.2)
@@ -419,21 +479,5 @@ final class DtsLosslessDecoder {
       c[ord - 1] = rc
     }
     return c.reversed().map { Int32(truncatingIfNeeded: $0) }
-  }
-
-  /// MSB/LSB assembly (§8.6.1).
-  private func assemble(_ ch: inout [[Int32]], lsb: [[Int32]], set: ChannelSet, fixedLsbWidth: Int) {
-    for c in 0..<set.channels {
-      let adjust = set.band.widthAdjust[c], lsbs = set.band.scalableLsbs[c]
-      var shift: Int
-      if fixedLsbWidth == 0 {
-        shift = adjust > 0 && lsbs > 0 ? lsbs - 1 : lsbs
-        shift += adjust
-      } else {
-        shift = fixedLsbWidth
-      }
-      guard shift > 0 else { continue }
-      for n in 0..<ch[c].count { ch[c][n] = ch[c][n] << Int32(shift) &+ lsb[c][n] << Int32(adjust) }
-    }
   }
 }

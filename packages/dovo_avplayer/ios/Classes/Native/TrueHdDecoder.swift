@@ -72,6 +72,9 @@ final class TrueHdDecoder: NativePcmDecoder {
   private var samples = [[Int32]](repeating: [Int32](repeating: 0, count: 18), count: 160 * 16)
   private var bypassed = [[UInt8]](repeating: [UInt8](repeating: 0, count: 16), count: 160 * 16)
   private var blockPos = 0
+  /// Type-1 matrix noise of the current access unit, and its length (64 × 2^(rate code & 7)).
+  private var noise = [Int8](repeating: 0, count: 64 << 7)
+  private var noiseLength = 64
   private var pcm: [Float] = []
 
   /// A decoder for a stream whose first major sync is [major].
@@ -105,6 +108,7 @@ final class TrueHdDecoder: NativePcmDecoder {
   /// Takes the layout, rate and presentation from a major sync (once, or when they change).
   private func configure(_ major: TrueHdMajorSync) {
     substreamCount = major.substreams
+    noiseLength = 64 << (major.rateCode & 7)
     outputSubstream = Self.substream(for: major)
     let wanted = Array(major.bestSpeakers.prefix(8))
     guard !wanted.isEmpty, wanted != speakers || Double(major.sampleRate) != sampleRate,
@@ -368,20 +372,41 @@ final class TrueHdDecoder: NativePcmDecoder {
 
   /// Applies the output substream's primitive matrices to the decoded channels.
   private func rematrix(_ index: Int) {
-    if !substreams[index].noiseType { generateNoise(index) }
+    if substreams[index].noiseType { fillNoise(index) } else { generateNoise(index) }
     let s = substreams[index]
-    // With noise type 0 the matrices also read the two noise channels after the last matrix channel.
+    // With noise type 0 the matrices also read the two noise channels after the last matrix channel;
+    // with type 1 each matrix adds noise from the unit's buffer at its own stride.
     let maxChan = s.maxMatrixChannel + (s.noiseType ? 0 : 2)
     for m in 0..<s.matrices {
       let dest = s.matrixOut[m]
       let mask: Int32 = ~((1 << s.quantStep[dest]) - 1)
       let coeffs = s.matrixCoeff[m]
+      let noiseShift = s.matrixNoiseShift[m]
+      var position = s.matrices - m
+      let stride = 2 * position + 1
       for i in 0..<blockPos {
         var accum: Int64 = 0
         for src in 0...maxChan { accum += Int64(samples[i][src]) * Int64(coeffs[src]) }
+        if noiseShift > 0 {
+          position &= noiseLength - 1
+          accum += Int64(noise[position]) << Int64(noiseShift + 7)
+          position += stride
+        }
         samples[i][dest] = (Int32(truncatingIfNeeded: accum >> 14) & mask) + Int32(bypassed[i][m])
       }
     }
+  }
+
+  /// The type-1 noise of this unit: table values picked by the seed register's top byte, the
+  /// register advancing eight bits per value and carrying on into the next unit.
+  private func fillNoise(_ index: Int) {
+    var seed = substreams[index].noiseSeed
+    for i in 0..<noiseLength {
+      let top = (seed >> 15) & 0xFF
+      noise[i] = TrueHdTables.noise[Int(top)]
+      seed = (seed << 8 ^ top ^ top << 5) & 0x7F_FFFF
+    }
+    substreams[index].noiseSeed = seed
   }
 
   /// Fills the two noise channels that follow the matrix channels for this unit's samples: signed
