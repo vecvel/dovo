@@ -78,11 +78,40 @@ lost. Links stay with libmpv in this phase.
   - HEVC with two AC3 tracks, switching audio tracks and reaching the end;
   - the probe refusing an Opus file.
 
-## Later phases
+## Direction: all our own code (owner, 2026-11-24)
 
-| Phase | What | Estimate |
+The whole engine becomes our own native code: readers, decoders, the subtitle renderer and the
+AirPlay and remux pipeline. That includes rare codecs, so nothing is blocked from playing.
+
+- **Allowed:** Apple's frameworks (VideoToolbox, AudioToolbox, AVFoundation, CoreText, Metal).
+- **Removed step by step:** third-party licences (libmpv, FFmpeg, libass, dav1d…).
+- **Until then:** libmpv stays as the fallback until our own decoder for a format lands, so every
+  file keeps playing at every step.
+- **Performance target:**
+  - Hardware wherever the chip has it.
+  - Elsewhere, software decoders written for Apple silicon, using NEON SIMD and Metal compute for
+    the heavy stages (transforms, motion compensation, filters).
+  - Heat control from the thermal state and Low Power Mode.
+
+## Roadmap
+
+Foundation pieces come first because every later step reuses them.
+
+| Step | What | Estimate |
 |---|---|---|
-| 2 | Every audio codec (FLAC, Opus, Vorbis, DTS, TrueHD decoded to PCM), ASS styling, PGS picture subtitles, HDR and Dolby Vision, links (range reads), sidecar subtitles | ~1.5 weeks |
-| 3 | Optimised software decoding for what the chip lacks (dav1d AV1, VP9, old formats), heat control from the thermal state and Low Power Mode | ~1 week |
-| 4 | AirPlay to a TV for every file: on-the-fly remux to HLS on the local network, and audio or video transcoding where the TV needs it. Needs the Local Network permission. | ~2 weeks |
-| 5 | Our own TS and AVI readers, a slim FFmpeg for the long tail, removing libmpv | ~2 weeks |
+| F | **Foundation:** our own MP4 / fragmented-MP4 writer (rewrap without re-encoding), a byte-source layer (files, plus http range reads for links), and decoded-frame and decoded-audio paths into the same renderers. **First users:** MKV import into the editor, Save as MP4 and Save to Photos. | ~1 week |
+| 2 | Links; FLAC, Opus and ALAC through AudioToolbox; sidecar subtitles; HDR10, HLG and Dolby Vision; **our own PGS** picture subtitles | ~1 week |
+| 2b | **Our own ASS/SSA renderer** on CoreText: styles, positioning, outlines, shadows, basic animation and karaoke. It replaces libass. | ~2–3 weeks |
+| 3a | **Our own DTS decoder:** core, then the DTS-HD MA lossless extension | ~3–5 weeks |
+| 3b | **Our own TrueHD (MLP) decoder:** up to 7.1; Atmos plays as its 7.1 bed | ~2–3 weeks |
+| 4 | AirPlay to a TV for every file: our own HLS segmenter on the local network, with Apple hardware encoders where the TV needs another codec. Needs the Local Network permission. | ~1–1.5 weeks |
+| 5a | **Our own readers:** MPEG-TS/M2TS, AVI, FLV, OGG, ASF/WMV | ~2–3 weeks |
+| 5b | **Our own MPEG-2 video decoder** (VideoToolbox where available) and Vorbis audio decoder | ~3–4 weeks |
+| 5c | **Our own VP8 and VP9 decoders** (Apple's VP9 decoder where the system offers it) | ~6–8 weeks |
+| 5d | **Our own VC-1/WMV, WMA and Theora decoders** | ~5–7 weeks |
+| 6 | libmpv removed: every format runs on our engine, and the app gets smaller | ~1 week |
+| 7 | **Our own AV1 decoder** (Metal-assisted). dav1d bridges AV1 on iPhones without AV1 hardware until then. | ~3–6 months |
+
+**Total without AV1:** about 30–40 weeks. Each step is a milestone checked on the owner's iPhone,
+behind a flag until finished. The order follows what users meet most (subtitles and movie audio
+first, old formats later).
