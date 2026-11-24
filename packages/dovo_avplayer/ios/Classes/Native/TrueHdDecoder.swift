@@ -48,6 +48,9 @@ final class TrueHdDecoder: NativePcmDecoder {
     var maxChannel = 0
     var maxMatrixChannel = 0
     var noiseType = false
+    /// The matrix noise generator: its shift and running 23-bit seed (from the restart header).
+    var noiseShift = 0
+    var noiseSeed: UInt32 = 0
     var chAssign = [Int](repeating: 0, count: 16)
     var paramPresence: UInt32 = 0xFF
     var blockSize = 8
@@ -210,8 +213,8 @@ final class TrueHdDecoder: NativePcmDecoder {
     s.maxChannel = Int(b.read(4))
     s.maxMatrixChannel = Int(b.read(4))
     guard s.minChannel <= s.maxChannel, s.maxChannel < Self.maxChannels, s.maxMatrixChannel < Self.maxChannels else { return false }
-    b.skip(4)  // noise shift
-    b.skip(23) // noise seed
+    s.noiseShift = Int(b.read(4))
+    s.noiseSeed = b.read(23)
     b.skip(19)
     b.skip(1)  // data check present
     b.skip(8)  // lossless check
@@ -365,8 +368,10 @@ final class TrueHdDecoder: NativePcmDecoder {
 
   /// Applies the output substream's primitive matrices to the decoded channels.
   private func rematrix(_ index: Int) {
+    if !substreams[index].noiseType { generateNoise(index) }
     let s = substreams[index]
-    let maxChan = s.maxMatrixChannel
+    // With noise type 0 the matrices also read the two noise channels after the last matrix channel.
+    let maxChan = s.maxMatrixChannel + (s.noiseType ? 0 : 2)
     for m in 0..<s.matrices {
       let dest = s.matrixOut[m]
       let mask: Int32 = ~((1 << s.quantStep[dest]) - 1)
@@ -377,6 +382,22 @@ final class TrueHdDecoder: NativePcmDecoder {
         samples[i][dest] = (Int32(truncatingIfNeeded: accum >> 14) & mask) + Int32(bypassed[i][m])
       }
     }
+  }
+
+  /// Fills the two noise channels that follow the matrix channels for this unit's samples: signed
+  /// bytes of the seed register, scaled by the noise shift; the register advances once per sample
+  /// and carries on into the next unit.
+  private func generateNoise(_ index: Int) {
+    var seed = substreams[index].noiseSeed
+    let shift = substreams[index].noiseShift
+    let first = substreams[index].maxMatrixChannel + 1
+    for i in 0..<blockPos {
+      let high = seed >> 7
+      samples[i][first] = Int32(Int8(truncatingIfNeeded: seed >> 15)) << Int32(shift)
+      samples[i][first + 1] = Int32(Int8(truncatingIfNeeded: high)) << Int32(shift)
+      seed = (seed << 16 ^ (high & 0xFFFF) ^ (high & 0xFFFF) << 5) & 0x7F_FFFF
+    }
+    substreams[index].noiseSeed = seed
   }
 
   /// The presentation's channels, in [speakers] order, as Float32.

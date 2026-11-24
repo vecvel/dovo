@@ -31,6 +31,8 @@ struct DtsExtensionSubstream {
     /// A core frame carried in the extension substream itself (no backward-compatible core).
     let core: Range?
     let lossless: Lossless?
+    /// Each channel feeds one speaker (false for sound-field representations).
+    let oneToOne: Bool
   }
 
   let offset: Int
@@ -88,7 +90,7 @@ struct DtsExtensionSubstream {
       let descriptorSize = descriptor.descriptorSize
       b.seek(toBit: start + descriptorSize * 8)
       assets.append(Asset(range: Range(offset: assetOffset, size: assetSizes[k]), core: descriptor.core,
-                          lossless: descriptor.lossless))
+                          lossless: descriptor.lossless, oneToOne: descriptor.oneToOne))
       assetOffset += assetSizes[k]
     }
     return DtsExtensionSubstream(offset: offset, size: size, assets: assets)
@@ -98,6 +100,7 @@ struct DtsExtensionSubstream {
     let descriptorSize: Int
     let core: Range?
     let lossless: Lossless?
+    let oneToOne: Bool
   }
 
   /// One audio asset descriptor (table 7-5) for the asset whose data starts at [dataOffset].
@@ -201,6 +204,6 @@ struct DtsExtensionSubstream {
     default:
       break // LBR-only and auxiliary assets carry nothing this decoder plays
     }
-    return Descriptor(descriptorSize: descriptorSize, core: core, lossless: lossless)
+    return Descriptor(descriptorSize: descriptorSize, core: core, lossless: lossless, oneToOne: oneToOne)
   }
 }

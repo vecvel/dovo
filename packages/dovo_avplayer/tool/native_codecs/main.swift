@@ -132,7 +132,9 @@ case "dtspcm":
         : DtsCoreDecoder(sampleRate: Double(header.sampleRate), channels: 6)
     }
     var end = min(data.count, offset + header.frameSize)
-    let ext = DtsExtensionSubstream.parse(data, at: end)
+    // Parse the substream from a bounded slice (a whole-file copy per frame would dominate the timing).
+    let window = data.subdata(in: end..<min(data.count, end + 65536))
+    let ext = DtsExtensionSubstream.parse(window, at: 0)
     if lossless, let ext { end += ext.size }
     if let decoder, let sample = decoder.decode(data.subdata(in: offset..<end), ptsNs: 0),
        let block = CMSampleBufferGetDataBuffer(sample) {

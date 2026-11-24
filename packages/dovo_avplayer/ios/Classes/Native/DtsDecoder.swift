@@ -48,8 +48,8 @@ final class DtsDecoder: NativePcmDecoder {
   func decode(_ packet: Data, ptsNs: Int64) -> CMSampleBuffer? {
     guard let (header, frames) = core.decodeCore(packet) else { return nil }
     if let ext = DtsExtensionSubstream.parse(packet, at: header.frameSize),
-       let xll = ext.assets.lazy.compactMap(\.lossless).first,
-       let decoded = lossless.decode(packet, at: xll.range.offset, limit: xll.range.size),
+       let asset = ext.assets.first(where: { $0.lossless != nil }), let xll = asset.lossless,
+       let decoded = lossless.decode(packet, at: xll.range.offset, limit: xll.range.size, oneToOne: asset.oneToOne),
        let produced = combine(decoded.sets, coreFrames: frames) {
       return pcm.withUnsafeBufferPointer { NativePcm.sample($0, frames: produced, format: outputFormat, ptsNs: ptsNs) }
     }
