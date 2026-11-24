@@ -251,7 +251,9 @@ class HybridPlaybackEngine implements PlaybackEngine {
     final url = avPlayerUrlFor(source);
     if (url == null) return PlaybackEngineKind.mpv;
     final path = localPathOf(source);
-    if (path != null && await _hasSidecarSubtitles(path)) return PlaybackEngineKind.mpv;
+    // The native engine loads subtitle files next to the video itself; AVPlayer can't.
+    final native = nativeEngine && nativeEngineExtensions.contains(mediaExtension(source));
+    if (!native && path != null && await _hasSidecarSubtitles(path)) return PlaybackEngineKind.mpv;
     var playable = false;
     try {
       playable = (await _avHost.canPlay(url).timeout(canPlayTimeout)).playable;

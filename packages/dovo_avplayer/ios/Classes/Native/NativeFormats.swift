@@ -1,14 +1,15 @@
 // OWNER: NAT-01
 //
-// What the native engine plays (docs/v1.2/player/NATIVE_ENGINE.md, phase 1) and the Core Media
-// format descriptions it hands Apple's renderers:
+// What the native engine plays (docs/v1.2/player/NATIVE_ENGINE.md) and the Core Media formats it
+// hands Apple's renderers:
 //
-// - Video: H.264 (`V_MPEG4/ISO/AVC`, avcC) and HEVC (`V_MPEGH/ISO/HEVC`, hvcC), only where the
-//   device decodes them in hardware. AVSampleBufferDisplayLayer decodes the compressed frames on
-//   the media engine, so no frame is copied or converted on the CPU.
-// - Audio: AAC (with an esds cookie built from the AudioSpecificConfig), AC3, E-AC3 and MP3,
-//   decoded by AudioToolbox inside AVSampleBufferAudioRenderer.
-// - Subtitles: SRT (`S_TEXT/UTF8`) and the text of SSA/ASS lines, drawn as plain text.
+// - Video: H.264 (avcC) and HEVC (hvcC), only where the device decodes them in hardware, with the
+//   track's colour (HDR10, HLG, mastering display and content light levels) and Dolby Vision
+//   (`dvh1` with its dvcC/dvvC record where the device decodes it, else the HEVC base layer).
+// - Audio: AAC, AC3, E-AC3 and MP3 go to the audio renderer compressed; FLAC, Opus and ALAC are
+//   decoded to PCM first (NativeAudioDecoder). Every codec also has a decoder input, so the MP4
+//   writer can re-encode any of them to AAC.
+// - Subtitles: SRT, SSA/ASS (rendered by NativeAssRenderer) and PGS pictures (NativePgsDecoder).
 //
 // A file plays natively only if its video and every audio track are listed here; anything else
 // stays with libmpv, so no track is ever lost.
@@ -24,12 +25,17 @@ enum NativeFormats {
     "V_MPEGH/ISO/HEVC": (kCMVideoCodecType_HEVC, "hvcC"),
   ]
 
-  static func isSubtitle(_ t: MkvTrack) -> Bool {
-    t.kind == .subtitle && ["S_TEXT/UTF8", "S_TEXT/ASS", "S_TEXT/SSA", "S_ASS", "S_SSA"].contains(t.codecId)
-      && !t.unsupportedEncoding
-  }
+  enum SubtitleKind { case srt, ass, pgs }
 
-  static func isAss(_ t: MkvTrack) -> Bool { t.codecId != "S_TEXT/UTF8" }
+  static func subtitleKind(_ t: MkvTrack) -> SubtitleKind? {
+    guard t.kind == .subtitle, !t.unsupportedEncoding else { return nil }
+    switch t.codecId {
+    case "S_TEXT/UTF8": return .srt
+    case "S_TEXT/ASS", "S_TEXT/SSA", "S_ASS", "S_SSA": return .ass
+    case "S_HDMV/PGS": return .pgs
+    default: return nil
+    }
+  }
 
   /// Whether the device decodes [codec] in hardware (the simulator decodes in software, which is
   /// fine for testing there).
@@ -47,37 +53,77 @@ enum NativeFormats {
     guard t.kind == .video, !t.unsupportedEncoding, let (codec, atom) = videoCodecs[t.codecId],
           let config = t.codecPrivate, config.count > 6, t.width > 0, t.height > 0,
           hardwareDecodes(codec) else { return nil }
-    var extensions: [CFString: Any] = [
-      kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms: [atom: config],
-    ]
+    var extensions = colourExtensions(t)
     if let dw = t.displayWidth, let dh = t.displayHeight, dw > 0, dh > 0, dw * t.height != dh * t.width {
       // Anamorphic: the pixel aspect ratio that stretches the coded size to the display size.
-      let h = dw * t.height
-      let v = dh * t.width
-      let g = gcd(h, v)
+      let h = dw * t.height, v = dh * t.width, g = gcd(h, v)
       extensions[kCMFormatDescriptionExtension_PixelAspectRatio] = [
         kCMFormatDescriptionKey_PixelAspectRatioHorizontalSpacing: h / g,
         kCMFormatDescriptionKey_PixelAspectRatioVerticalSpacing: v / g,
       ]
     }
+    // Dolby Vision on HEVC: the full picture where the device decodes it, else the base layer.
+    if codec == kCMVideoCodecType_HEVC, let dv = t.dolbyVision, hardwareDecodes(kCMVideoCodecType_DolbyVisionHEVC) {
+      var dvExtensions = extensions
+      dvExtensions[kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms] = [atom: config, dv.type: dv.record]
+      if let description = make(kCMVideoCodecType_DolbyVisionHEVC, t, dvExtensions) { return description }
+    }
+    extensions[kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms] = [atom: config]
+    return make(codec, t, extensions)
+  }
+
+  private static func make(_ codec: CMVideoCodecType, _ t: MkvTrack, _ extensions: [CFString: Any]) -> CMVideoFormatDescription? {
     var description: CMVideoFormatDescription?
     let status = CMVideoFormatDescriptionCreate(
-      allocator: kCFAllocatorDefault,
-      codecType: codec,
-      width: Int32(t.width),
-      height: Int32(t.height),
-      extensions: extensions as CFDictionary,
-      formatDescriptionOut: &description
-    )
+      allocator: kCFAllocatorDefault, codecType: codec, width: Int32(t.width), height: Int32(t.height),
+      extensions: extensions as CFDictionary, formatDescriptionOut: &description)
     return status == noErr ? description : nil
+  }
+
+  /// The colour extensions of the track's Colour element (ISO/IEC 23091-2 code points).
+  private static func colourExtensions(_ t: MkvTrack) -> [CFString: Any] {
+    let c = t.colour
+    var out: [CFString: Any] = [:]
+    switch c.primaries {
+    case 1: out[kCMFormatDescriptionExtension_ColorPrimaries] = kCMFormatDescriptionColorPrimaries_ITU_R_709_2
+    case 9: out[kCMFormatDescriptionExtension_ColorPrimaries] = kCMFormatDescriptionColorPrimaries_ITU_R_2020
+    case 12: out[kCMFormatDescriptionExtension_ColorPrimaries] = kCMFormatDescriptionColorPrimaries_P3_D65
+    default: break
+    }
+    switch c.transfer {
+    case 1, 6, 14, 15: out[kCMFormatDescriptionExtension_TransferFunction] = kCMFormatDescriptionTransferFunction_ITU_R_709_2
+    case 16: out[kCMFormatDescriptionExtension_TransferFunction] = kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ
+    case 18: out[kCMFormatDescriptionExtension_TransferFunction] = kCMFormatDescriptionTransferFunction_ITU_R_2100_HLG
+    default: break
+    }
+    switch c.matrix {
+    case 1: out[kCMFormatDescriptionExtension_YCbCrMatrix] = kCMFormatDescriptionYCbCrMatrix_ITU_R_709_2
+    case 9, 10: out[kCMFormatDescriptionExtension_YCbCrMatrix] = kCMFormatDescriptionYCbCrMatrix_ITU_R_2020
+    case 5, 6: out[kCMFormatDescriptionExtension_YCbCrMatrix] = kCMFormatDescriptionYCbCrMatrix_ITU_R_601_4
+    default: break
+    }
+    if c.fullRange { out[kCMFormatDescriptionExtension_FullRangeVideo] = true }
+    if let m = c.mastering, m.count == 10 {
+      // SMPTE ST 2086 as carried by HEVC SEI: G, B, R primaries and the white point in 0.00002
+      // units, then max and min luminance in 0.0001 cd/m², all big-endian.
+      var data = Data()
+      func u16(_ v: Double) { let x = UInt16(clamping: Int((v / 0.00002).rounded())); data.append(contentsOf: [UInt8(x >> 8), UInt8(x & 0xFF)]) }
+      func u32(_ v: Double) { let x = UInt32(clamping: Int((v / 0.0001).rounded())); data.append(contentsOf: (0..<4).map { UInt8(truncatingIfNeeded: x >> (24 - 8 * $0)) }) }
+      u16(m[2]); u16(m[3]); u16(m[4]); u16(m[5]); u16(m[0]); u16(m[1]); u16(m[6]); u16(m[7])
+      u32(m[8]); u32(m[9])
+      out[kCMFormatDescriptionExtension_MasteringDisplayColorVolume] = data
+    }
+    if let cll = c.maxCll, let fall = c.maxFall {
+      let a = UInt16(clamping: cll), b = UInt16(clamping: fall)
+      out[kCMFormatDescriptionExtension_ContentLightLevelInfo] = Data([UInt8(a >> 8), UInt8(a & 0xFF), UInt8(b >> 8), UInt8(b & 0xFF)])
+    }
+    return out
   }
 
   /// The picture size the viewer sees (display size for anamorphic files).
   static func displaySize(_ t: MkvTrack) -> CGSize {
     if let dw = t.displayWidth, let dh = t.displayHeight, dw > 0, dh > 0 {
-      // DisplayWidth/Height give the aspect; keep the coded height.
-      let ratio = Double(dw) / Double(dh)
-      return CGSize(width: (Double(t.height) * ratio).rounded(), height: Double(t.height))
+      return CGSize(width: (Double(t.height) * Double(dw) / Double(dh)).rounded(), height: Double(t.height))
     }
     return CGSize(width: t.width, height: t.height)
   }
@@ -86,10 +132,20 @@ enum NativeFormats {
 
   // MARK: - Audio
 
+  /// How a track's audio reaches the renderer.
   struct Audio {
-    let description: CMAudioFormatDescription
+    /// The decoder input (every supported codec has one: the MP4 writer re-encodes from it).
+    let input: NativeAudioInput
+    /// The compressed format for the renderer, or nil when the audio goes through a decoder.
+    let passthrough: CMAudioFormatDescription?
     let sampleRate: Double
+    /// Frames per compressed packet (0: varies; the decoded length counts then).
     let framesPerPacket: Int
+    let isAac: Bool
+    /// Leading samples to drop (Opus / AAC priming).
+    let delayNs: Int64
+
+    var frameNs: Int64 { framesPerPacket > 0 ? Int64(Double(framesPerPacket) / sampleRate * 1_000_000_000) : 20_000_000 }
   }
 
   static func isAac(_ id: String) -> Bool { id == "A_AAC" || id.hasPrefix("A_AAC/") }
@@ -97,10 +153,11 @@ enum NativeFormats {
   static func audio(_ t: MkvTrack) -> Audio? {
     guard t.kind == .audio, !t.unsupportedEncoding else { return nil }
     var asbd = AudioStreamBasicDescription()
-    var cookie: Data?
+    var cookies: [Data?] = [nil]
     var frames = 0
     var rate = t.sampleRate
     var channels = t.channels
+    var passthrough = true
     switch t.codecId {
     case let id where isAac(id):
       guard let asc = t.codecPrivate ?? synthesizedAsc(t), let info = parseAsc(asc) else { return nil }
@@ -108,7 +165,7 @@ enum NativeFormats {
       if info.channels > 0 { channels = info.channels }
       frames = 1024
       asbd.mFormatID = kAudioFormatMPEG4AAC
-      cookie = esds(asc)
+      cookies = [esds(asc)]
     case "A_AC3":
       frames = 1536
       asbd.mFormatID = kAudioFormatAC3
@@ -118,6 +175,29 @@ enum NativeFormats {
     case "A_MPEG/L3":
       frames = rate < 32000 ? 576 : 1152
       asbd.mFormatID = kAudioFormatMPEGLayer3
+    case "A_FLAC":
+      guard let info = flacStreamInfo(t.codecPrivate) else { return nil }
+      rate = info.sampleRate
+      channels = info.channels
+      frames = info.blockSize
+      asbd.mFormatID = kAudioFormatFLAC
+      cookies = info.cookies
+      passthrough = false
+    case "A_OPUS":
+      // Mapping family 0 (mono / stereo); multichannel Opus stays with libmpv for now.
+      guard channels >= 1, channels <= 2 else { return nil }
+      rate = 48000
+      frames = 960
+      asbd.mFormatID = kAudioFormatOpus
+      passthrough = false
+    case "A_ALAC":
+      guard let config = t.codecPrivate, let info = alacConfig(config) else { return nil }
+      rate = info.sampleRate
+      channels = info.channels
+      frames = info.frames
+      asbd.mFormatID = kAudioFormatAppleLossless
+      cookies = [config]
+      passthrough = false
     default:
       return nil
     }
@@ -125,22 +205,29 @@ enum NativeFormats {
     asbd.mSampleRate = rate
     asbd.mChannelsPerFrame = UInt32(channels)
     asbd.mFramesPerPacket = UInt32(frames)
+    let input = NativeAudioInput(asbd: asbd, cookies: cookies)
     var description: CMAudioFormatDescription?
-    let status: OSStatus
-    if let cookie {
-      status = cookie.withUnsafeBytes { raw in
-        CMAudioFormatDescriptionCreate(
-          allocator: kCFAllocatorDefault, asbd: &asbd, layoutSize: 0, layout: nil,
-          magicCookieSize: cookie.count, magicCookie: raw.baseAddress, extensions: nil,
-          formatDescriptionOut: &description)
+    if passthrough {
+      let cookie = cookies.first ?? nil
+      let status: OSStatus = withUnsafePointer(to: asbd) { pointer in
+        if let cookie {
+          return cookie.withUnsafeBytes {
+            CMAudioFormatDescriptionCreate(allocator: kCFAllocatorDefault, asbd: pointer, layoutSize: 0, layout: nil,
+                                           magicCookieSize: cookie.count, magicCookie: $0.baseAddress, extensions: nil,
+                                           formatDescriptionOut: &description)
+          }
+        }
+        return CMAudioFormatDescriptionCreate(allocator: kCFAllocatorDefault, asbd: pointer, layoutSize: 0, layout: nil,
+                                              magicCookieSize: 0, magicCookie: nil, extensions: nil,
+                                              formatDescriptionOut: &description)
       }
-    } else {
-      status = CMAudioFormatDescriptionCreate(
-        allocator: kCFAllocatorDefault, asbd: &asbd, layoutSize: 0, layout: nil,
-        magicCookieSize: 0, magicCookie: nil, extensions: nil, formatDescriptionOut: &description)
+      guard status == noErr, description != nil else { return nil }
+    } else if NativeAudioDecoder(input) == nil {
+      // AudioToolbox can't decode it on this system: libmpv plays the file.
+      return nil
     }
-    guard status == noErr, let description else { return nil }
-    return Audio(description: description, sampleRate: rate, framesPerPacket: frames)
+    return Audio(input: input, passthrough: description, sampleRate: rate, framesPerPacket: frames,
+                 isAac: isAac(t.codecId), delayNs: t.codecDelayNs)
   }
 
   /// A frame's length when the track gives none (laced audio, packets without a duration).
@@ -151,6 +238,7 @@ enum NativeFormats {
     case let id where isAac(id): frames = 1024
     case "A_AC3", "A_EAC3": frames = 1536
     case "A_MPEG/L3": frames = t.sampleRate < 32000 ? 576 : 1152
+    case "A_OPUS": return 20_000_000
     default: return nil
     }
     return Int64(frames / t.sampleRate * 1_000_000_000)
@@ -166,31 +254,19 @@ enum NativeFormats {
 
   /// The core sample rate and channel count of an AudioSpecificConfig.
   private static func parseAsc(_ asc: Data) -> AscInfo? {
-    let bytes = [UInt8](asc)
-    guard bytes.count >= 2 else { return nil }
-    var bit = 0
-    func read(_ n: Int) -> Int? {
-      var value = 0
-      for _ in 0..<n {
-        let byte = bit / 8
-        guard byte < bytes.count else { return nil }
-        value = value << 1 | Int((bytes[byte] >> (7 - UInt8(bit % 8))) & 1)
-        bit += 1
-      }
-      return value
-    }
-    guard var objectType = read(5) else { return nil }
-    if objectType == 31 { objectType = 32 + (read(6) ?? 0) }
-    guard let index = read(4) else { return nil }
+    var bits = BitReader([UInt8](asc))
+    guard var objectType = bits.read(5) else { return nil }
+    if objectType == 31 { objectType = 32 + (bits.read(6) ?? 0) }
+    guard let index = bits.read(4) else { return nil }
     let rate: Double
     if index == 15 {
-      guard let explicit = read(24) else { return nil }
+      guard let explicit = bits.read(24) else { return nil }
       rate = Double(explicit)
     } else {
       guard index < aacRates.count else { return nil }
       rate = aacRates[index]
     }
-    let channels = read(4) ?? 0
+    let channels = bits.read(4) ?? 0
     return AscInfo(sampleRate: rate, channels: channels == 7 ? 8 : channels)
   }
 
@@ -203,7 +279,7 @@ enum NativeFormats {
   }
 
   /// The MPEG-4 elementary stream descriptor AudioToolbox takes as an AAC magic cookie.
-  private static func esds(_ asc: Data) -> Data {
+  static func esds(_ asc: Data) -> Data {
     var out = Data()
     func descriptor(_ tag: UInt8, _ size: Int) {
       out.append(tag)
@@ -213,40 +289,67 @@ enum NativeFormats {
     descriptor(0x03, 3 + 5 + 13 + 5 + asc.count)
     out.append(contentsOf: [0, 0, 0]) // ES_ID, flags
     descriptor(0x04, 13 + 5 + asc.count)
-    out.append(0x40) // MPEG-4 audio
-    out.append(0x15) // audio stream
-    out.append(contentsOf: [0, 0, 0]) // buffer size
-    out.append(contentsOf: [0, 0, 0, 0]) // max bitrate
-    out.append(contentsOf: [0, 0, 0, 0]) // average bitrate
+    out.append(contentsOf: [0x40, 0x15]) // MPEG-4 audio, audio stream
+    out.append(contentsOf: [UInt8](repeating: 0, count: 11)) // buffer size, max and average bitrate
     descriptor(0x05, asc.count)
     out.append(asc)
     return out
   }
 
-  // MARK: - Subtitles
+  private struct FlacInfo {
+    let sampleRate: Double
+    let channels: Int
+    let blockSize: Int
+    let cookies: [Data?]
+  }
 
-  /// The text of one subtitle frame: SRT as is, SSA/ASS without its fields and override tags.
-  static func subtitleText(_ data: Data, ass: Bool) -> String {
-    var text = String(decoding: data, as: UTF8.self)
-    if ass {
-      // ReadOrder, Layer, Style, Name, MarginL, MarginR, MarginV, Effect, Text.
-      var commas = 0
-      var start = text.startIndex
-      for i in text.indices where text[i] == "," {
-        commas += 1
-        if commas == 8 {
-          start = text.index(after: i)
-          break
-        }
-      }
-      text = commas >= 8 ? String(text[start...]) : text
-      text = text.replacingOccurrences(of: "\\{[^}]*\\}", with: "", options: .regularExpression)
-      text = text.replacingOccurrences(of: "\\N", with: "\n")
-        .replacingOccurrences(of: "\\n", with: "\n")
-        .replacingOccurrences(of: "\\h", with: " ")
-    } else {
-      text = text.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+  /// STREAMINFO of a Matroska FLAC CodecPrivate ("fLaC" + metadata blocks), with the cookie
+  /// layouts AudioToolbox accepts (the `dfLa` box body, then the bare block).
+  private static func flacStreamInfo(_ data: Data?) -> FlacInfo? {
+    guard let data else { return nil }
+    var bytes = [UInt8](data)
+    if bytes.starts(with: Array("fLaC".utf8)) { bytes.removeFirst(4) }
+    guard bytes.count >= 38, bytes[0] & 0x7F == 0 else { return nil }
+    let info = Array(bytes[4..<38])
+    let maxBlock = Int(info[2]) << 8 | Int(info[3])
+    let rate = Int(info[10]) << 12 | Int(info[11]) << 4 | Int(info[12]) >> 4
+    let channels = Int((info[12] >> 1) & 0x07) + 1
+    guard rate > 0 else { return nil }
+    let block = Data([0x80, 0x00, 0x00, 0x22] + info)
+    return FlacInfo(sampleRate: Double(rate), channels: channels, blockSize: maxBlock,
+                    cookies: [Data([0, 0, 0, 0]) + block, block, Data(bytes)])
+  }
+
+  /// Frame length, channels and rate of an ALACSpecificConfig (bare or inside its atoms).
+  private static func alacConfig(_ data: Data) -> (frames: Int, channels: Int, sampleRate: Double)? {
+    var bytes = [UInt8](data)
+    if let range = bytes.indices.first(where: { $0 + 4 <= bytes.count && Array(bytes[$0..<($0 + 4)]) == Array("alac".utf8) }) {
+      // Inside an 'alac' atom: size, type, version/flags, then the config.
+      bytes = Array(bytes[(range + 8)...])
     }
-    return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard bytes.count >= 24 else { return nil }
+    func u32(_ i: Int) -> Int { Int(bytes[i]) << 24 | Int(bytes[i + 1]) << 16 | Int(bytes[i + 2]) << 8 | Int(bytes[i + 3]) }
+    let rate = u32(20)
+    guard rate > 0 else { return nil }
+    return (u32(0), Int(bytes[9]), Double(rate))
+  }
+}
+
+/// Reads big-endian bit fields.
+struct BitReader {
+  private let bytes: [UInt8]
+  private(set) var position = 0
+
+  init(_ bytes: [UInt8]) { self.bytes = bytes }
+
+  mutating func read(_ n: Int) -> Int? {
+    var value = 0
+    for _ in 0..<n {
+      let byte = position / 8
+      guard byte < bytes.count else { return nil }
+      value = value << 1 | Int((bytes[byte] >> (7 - UInt8(position % 8))) & 1)
+      position += 1
+    }
+    return value
   }
 }

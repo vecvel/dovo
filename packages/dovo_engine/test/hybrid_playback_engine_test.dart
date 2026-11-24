@@ -257,12 +257,19 @@ void main() {
         expect(host.opened, isEmpty);
       });
 
-      test('an MKV link and an AVI still go straight to libmpv', () async {
+      test('an MKV link asks the native side; an AVI still goes straight to libmpv', () async {
         await native.open(MediaSource.network('https://cdn.example/a.mkv'));
-        expect(native.activeKind, PlaybackEngineKind.mpv);
+        expect(native.activeKind, PlaybackEngineKind.avPlayer);
+        expect(host.canPlayUrls, ['https://cdn.example/a.mkv']);
         await native.open(MediaSource.file('/m/a.avi'));
         expect(native.activeKind, PlaybackEngineKind.mpv);
-        expect(host.canPlayUrls, isEmpty);
+        expect(host.canPlayUrls, hasLength(1));
+      });
+
+      test('an MKV with a subtitle file next to it stays native (the native engine loads it)', () async {
+        sidecars.add('/m/movie.mkv');
+        await native.open(MediaSource.file('/m/movie.mkv'));
+        expect(native.activeKind, PlaybackEngineKind.avPlayer);
       });
     });
 

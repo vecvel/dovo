@@ -62,6 +62,27 @@ final class PigeonAvPlayerHost implements AvPlayerHost, AvPlayerFlutterApi {
   @override
   void onState(AvStateMsg state) => _states.add(state);
 
+  final Map<String, void Function(double fraction)> _rewrapProgress = {};
+
+  @override
+  void onRewrapProgress(String jobId, double fraction) => _rewrapProgress[jobId]?.call(fraction);
+
+  /// Whether the native engine can rewrap [path] (a local MKV / WebM) to MP4.
+  Future<bool> canRewrap(String path) => _api.canRewrap(path);
+
+  /// Rewraps [request] natively, reporting progress to [onProgress].
+  Future<RewrapResult> rewrap(RewrapRequest request, {void Function(double fraction)? onProgress}) async {
+    states; // makes sure the flutter API (progress) is listening
+    if (onProgress != null) _rewrapProgress[request.jobId] = onProgress;
+    try {
+      return await _api.rewrap(request);
+    } finally {
+      _rewrapProgress.remove(request.jobId);
+    }
+  }
+
+  Future<void> cancelRewrap(String jobId) => _api.cancelRewrap(jobId);
+
   @override
   Future<AvCanPlayResult> canPlay(String url) => _api.canPlay(url);
   @override

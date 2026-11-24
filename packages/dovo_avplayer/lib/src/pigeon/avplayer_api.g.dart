@@ -462,6 +462,130 @@ class AvStateMsg {
   }
 }
 
+/// MKV / WebM → MP4 without re-encoding the picture (the native engine's rewrap writer:
+/// editor import, Save as MP4, Save to Photos).
+class RewrapRequest {
+  RewrapRequest({
+    required this.jobId,
+    required this.inputPath,
+    required this.outputPath,
+  });
+
+  /// Chosen by Dart; progress arrives with it ([AvPlayerFlutterApi.onRewrapProgress]).
+  String jobId;
+
+  String inputPath;
+
+  String outputPath;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      jobId,
+      inputPath,
+      outputPath,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static RewrapRequest decode(Object result) {
+    result as List<Object?>;
+    return RewrapRequest(
+      jobId: result[0]! as String,
+      inputPath: result[1]! as String,
+      outputPath: result[2]! as String,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! RewrapRequest || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(jobId, other.jobId) && _deepEquals(inputPath, other.inputPath) && _deepEquals(outputPath, other.outputPath);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'RewrapRequest(jobId: $jobId, inputPath: $inputPath, outputPath: $outputPath)';
+  }
+}
+
+class RewrapResult {
+  RewrapResult({
+    required this.ok,
+    this.errorCode,
+    required this.durationMs,
+    required this.width,
+    required this.height,
+  });
+
+  bool ok;
+
+  /// `unsupported`, `read`, `write` or `cancelled` when not [ok].
+  String? errorCode;
+
+  int durationMs;
+
+  int width;
+
+  int height;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      ok,
+      errorCode,
+      durationMs,
+      width,
+      height,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static RewrapResult decode(Object result) {
+    result as List<Object?>;
+    return RewrapResult(
+      ok: result[0]! as bool,
+      errorCode: result[1] as String?,
+      durationMs: result[2]! as int,
+      width: result[3]! as int,
+      height: result[4]! as int,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! RewrapResult || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(ok, other.ok) && _deepEquals(errorCode, other.errorCode) && _deepEquals(durationMs, other.durationMs) && _deepEquals(width, other.width) && _deepEquals(height, other.height);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'RewrapResult(ok: $ok, errorCode: $errorCode, durationMs: $durationMs, width: $width, height: $height)';
+  }
+}
+
 
 class _PigeonCodec extends StandardMessageCodec {
   const _PigeonCodec();
@@ -482,6 +606,12 @@ class _PigeonCodec extends StandardMessageCodec {
     }    else if (value is AvStateMsg) {
       buffer.putUint8(132);
       writeValue(buffer, value.encode());
+    }    else if (value is RewrapRequest) {
+      buffer.putUint8(133);
+      writeValue(buffer, value.encode());
+    }    else if (value is RewrapResult) {
+      buffer.putUint8(134);
+      writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
     }
@@ -498,6 +628,10 @@ class _PigeonCodec extends StandardMessageCodec {
         return AvTrackMsg.decode(readValue(buffer)!);
       case 132:
         return AvStateMsg.decode(readValue(buffer)!);
+      case 133:
+        return RewrapRequest.decode(readValue(buffer)!);
+      case 134:
+        return RewrapResult.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
     }
@@ -871,12 +1005,70 @@ class AvPlayerHostApi {
     )
     ;
   }
+
+  /// Whether the native engine reads [path] and can rewrap it to MP4.
+  Future<bool> canRewrap(String path) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.dovo_avplayer.AvPlayerHostApi.canRewrap$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[path]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as bool;
+  }
+
+  /// Rewraps [request.inputPath] to [request.outputPath] (a `.part` file renamed when complete).
+  Future<RewrapResult> rewrap(RewrapRequest request) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.dovo_avplayer.AvPlayerHostApi.rewrap$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[request]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as RewrapResult;
+  }
+
+  Future<void> cancelRewrap(String jobId) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.dovo_avplayer.AvPlayerHostApi.cancelRewrap$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[jobId]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
 }
 
 abstract class AvPlayerFlutterApi {
   static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
 
   void onState(AvStateMsg state);
+
+  /// A rewrap job's progress, 0–1.
+  void onRewrapProgress(String jobId, double fraction);
 
   static void setUp(AvPlayerFlutterApi? api, {
     BinaryMessenger? binaryMessenger, 
@@ -896,6 +1088,28 @@ abstract class AvPlayerFlutterApi {
           final AvStateMsg arg_state = args[0]! as AvStateMsg;
           try {
             api.onState(arg_state);
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          }          catch (e) {
+            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          }
+        });
+      }
+    }
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+          'dev.flutter.pigeon.dovo_avplayer.AvPlayerFlutterApi.onRewrapProgress$messageChannelSuffix', pigeonChannelCodec,
+          binaryMessenger: binaryMessenger);
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          final List<Object?> args = message! as List<Object?>;
+          final String arg_jobId = args[0]! as String;
+          final double arg_fraction = args[1]! as double;
+          try {
+            api.onRewrapProgress(arg_jobId, arg_fraction);
             return wrapResponse(empty: true);
           } on PlatformException catch (e) {
             return wrapResponse(error: e);

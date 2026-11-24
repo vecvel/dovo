@@ -134,6 +134,29 @@ class AvStateMsg {
   String? errorMessage;
 }
 
+/// MKV / WebM → MP4 without re-encoding the picture (the native engine's rewrap writer:
+/// editor import, Save as MP4, Save to Photos).
+class RewrapRequest {
+  RewrapRequest({required this.jobId, required this.inputPath, required this.outputPath});
+
+  /// Chosen by Dart; progress arrives with it ([AvPlayerFlutterApi.onRewrapProgress]).
+  String jobId;
+  String inputPath;
+  String outputPath;
+}
+
+class RewrapResult {
+  RewrapResult({required this.ok, this.errorCode, required this.durationMs, required this.width, required this.height});
+
+  bool ok;
+
+  /// `unsupported`, `read`, `write` or `cancelled` when not [ok].
+  String? errorCode;
+  int durationMs;
+  int width;
+  int height;
+}
+
 @HostApi()
 abstract class AvPlayerHostApi {
   @async
@@ -180,9 +203,22 @@ abstract class AvPlayerHostApi {
 
   void stop(int playerId);
   void dispose(int playerId);
+
+  /// Whether the native engine reads [path] and can rewrap it to MP4.
+  @async
+  bool canRewrap(String path);
+
+  /// Rewraps [request.inputPath] to [request.outputPath] (a `.part` file renamed when complete).
+  @async
+  RewrapResult rewrap(RewrapRequest request);
+
+  void cancelRewrap(String jobId);
 }
 
 @FlutterApi()
 abstract class AvPlayerFlutterApi {
   void onState(AvStateMsg state);
+
+  /// A rewrap job's progress, 0–1.
+  void onRewrapProgress(String jobId, double fraction);
 }

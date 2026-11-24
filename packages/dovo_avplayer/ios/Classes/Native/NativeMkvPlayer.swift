@@ -1,21 +1,25 @@
 // OWNER: NAT-01
 //
-// The native engine's player (docs/v1.2/player/NATIVE_ENGINE.md, phase 1): Dovo's Matroska reader
-// feeds compressed frames to Apple's renderers, so playback costs what AVPlayer costs.
+// The native engine's player (docs/v1.2/player/NATIVE_ENGINE.md): Dovo's Matroska reader feeds
+// Apple's renderers, so playback costs what AVPlayer costs.
 //
-// - Video: AVSampleBufferDisplayLayer decodes H.264 / HEVC on the media engine and composes the
-//   picture with no CPU copy. It is also Picture in Picture's source (iOS 15 content source).
-// - Audio: AVSampleBufferAudioRenderer decodes AAC / AC3 / E-AC3 / MP3 with AudioToolbox.
+// - Bytes: a local file or an http(s) link (range requests read ahead; playback waits while the
+//   link catches up, reported as buffering).
+// - Video: AVSampleBufferDisplayLayer decodes H.264 / HEVC / Dolby Vision on the media engine and
+//   composes the picture (HDR included) with no CPU copy. It is also Picture in Picture's source.
+// - Audio: AVSampleBufferAudioRenderer takes AAC / AC3 / E-AC3 / MP3 compressed; FLAC, Opus and
+//   ALAC are decoded to PCM first (NativeAudioDecoder).
 // - Clock: one AVSampleBufferRenderSynchronizer drives both (play, pause, rate, seek).
-// - Reading: a serial demux queue reads ahead about a second of frames on a 25 ms pump (slower
-//   while paused); a seek flushes both renderers, jumps to the cue before the target and decodes
-//   from that keyframe with the frames before the target marked "do not display".
-// - Subtitles: SRT and the text of SSA/ASS lines, drawn by the surface above the picture.
+// - Reading: a serial demux queue reads about a second ahead on a 25 ms pump (slower while paused);
+//   a seek flushes both renderers, jumps to the cue before the target and decodes from that keyframe
+//   with the frames before the target marked "do not display".
+// - Subtitles: SRT, SSA/ASS (Dovo's CoreText renderer, attached fonts) and PGS pictures, plus
+//   subtitle files next to a local file, drawn above the picture by the surface.
 // - Background: with Picture in Picture the picture keeps going; without it the video is dropped
 //   and only the sound plays, then the picture comes back with an exact seek on return.
 //
 // Control calls arrive on the main thread; everything the demux queue owns is touched only there.
-// Nothing is logged, least of all a path, a title or a track name (rule 30).
+// Nothing is logged, least of all a path, a URL, a title or a track name (rule 30).
 
 import AVFoundation
 import AVKit
@@ -23,19 +27,22 @@ import CoreImage
 import UIKit
 import VideoToolbox
 
-/// Whether the native engine plays a local file, and what it would play.
+/// Whether the native engine plays a file or link, and what it would play.
 enum NativeMkvProbe {
   static let extensions: Set<String> = ["mkv", "webm"]
 
+  /// A local file or an http(s) link whose path ends in a Matroska extension.
   static func isCandidate(_ url: URL) -> Bool {
-    url.isFileURL && extensions.contains(url.pathExtension.lowercased())
+    guard extensions.contains(url.pathExtension.lowercased()) else { return false }
+    if url.isFileURL { return true }
+    let scheme = url.scheme?.lowercased()
+    return scheme == "http" || scheme == "https"
   }
 
   struct Plan {
     let video: MkvTrack
     let videoFormat: CMVideoFormatDescription
     let audios: [(track: MkvTrack, format: NativeFormats.Audio)]
-    let subtitles: [MkvTrack]
   }
 
   /// What [demuxer] plays natively: a hardware-decodable video and only playable audio tracks
@@ -49,11 +56,10 @@ enum NativeMkvProbe {
       guard let format = NativeFormats.audio(track) else { return nil }
       audios.append((track, format))
     }
-    let subtitles = demuxer.tracks.filter { NativeFormats.isSubtitle($0) && $0.isEnabled }
-    return Plan(video: video, videoFormat: videoFormat, audios: audios, subtitles: subtitles)
+    return Plan(video: video, videoFormat: videoFormat, audios: audios)
   }
 
-  /// `canPlay` for a candidate file, read on a background queue.
+  /// `canPlay` for a candidate, read on a background queue.
   static func probe(_ url: URL) async -> AvCanPlayResult {
     await withCheckedContinuation { (continuation: CheckedContinuation<AvCanPlayResult, Never>) in
       DispatchQueue.global(qos: .userInitiated).async {
@@ -74,22 +80,17 @@ enum NativeMkvProbe {
   }
 }
 
-/// One subtitle line with its time.
-private struct NativeCue {
-  let startNs: Int64
-  let endNs: Int64
-  let text: String
-}
-
 final class NativeMkvPlayer: NSObject {
   private let onChange: () -> Void
 
   // Main-thread state.
   private var plan: NativeMkvProbe.Plan?
+  private var subtitles: NativeSubtitles?
   private var url: URL?
   private var loading = false
   private var opened = false
   private var ended = false
+  private var stalled = false
   private var startedOnce = false
   private var wantsPlay = false
   private var errorCode: String?
@@ -98,16 +99,15 @@ final class NativeMkvPlayer: NSObject {
   private var durationNs: Int64 = 0
   private var pictureSize: CGSize = .zero
   private var selectedAudio: Int?
-  private var selectedSubtitle: Int?
-  private var gravity: AVLayerVideoGravity = .resizeAspect
   private weak var surface: AvPlayerLayerView?
   private var pip: AVPictureInPictureController?
   private var pipObservation: NSKeyValueObservation?
   private var pipActive = false
   private var pipStarting = false
-  private(set) var autoPip = true
+  private var autoPip = true
   private var videoSuspended = false
   private var tick: Timer?
+  private var frameLink: CADisplayLink?
   private var tickCount = 0
   private var appTokens: [NSObjectProtocol] = []
   private var disposed = false
@@ -129,8 +129,7 @@ final class NativeMkvPlayer: NSObject {
   private var qVideoFrameNs: Int64 = 41_708_333
   private var qAudioTrack: Int?
   private var qAudio: NativeFormats.Audio?
-  private var qSubtitleTrack: Int?
-  private var qSubtitleAss = false
+  private var qDecoder: NativeAudioDecoder?
   private var qVideoOff = false
   private var pendingVideo: [CMSampleBuffer] = []
   private var pendingAudio: [CMSampleBuffer] = []
@@ -142,10 +141,13 @@ final class NativeMkvPlayer: NSObject {
   // Shared between the queue and the main thread.
   private let lock = NSLock()
   private var sharedEndNs: Int64?
-  private var cues: [NativeCue] = []
+  private var sharedBufferedNs: Int64 = 0
 
   private static let maxPendingVideo = 48
   private static let maxPendingAudio = 160
+  /// Playback waits when less than this is read ahead (links), and resumes with [resumeAheadNs].
+  private static let stallAheadNs: Int64 = 250_000_000
+  private static let resumeAheadNs: Int64 = 2_000_000_000
 
   init(onChange: @escaping () -> Void) {
     self.onChange = onChange
@@ -165,47 +167,45 @@ final class NativeMkvPlayer: NSObject {
     self.url = url
     loading = true
     onChange()
-    let opened: (MkvDemuxer, NativeMkvProbe.Plan)? = await withCheckedContinuation { continuation in
+    let made: (MkvDemuxer, NativeMkvProbe.Plan, NativeSubtitles)? = await withCheckedContinuation { continuation in
       queue.async {
         guard let demuxer = MkvDemuxer(url: url), let plan = NativeMkvProbe.plan(demuxer) else {
           continuation.resume(returning: nil)
           return
         }
-        continuation.resume(returning: (demuxer, plan))
+        let subtitles = NativeSubtitles(embedded: demuxer.tracks, attachments: demuxer.attachments, mediaURL: url)
+        continuation.resume(returning: (demuxer, plan, subtitles))
       }
     }
     guard !disposed else { return false }
     loading = false
-    guard let (demuxer, plan) = opened else { return false }
+    guard let (demuxer, plan, subtitles) = made else { return false }
     self.plan = plan
+    self.subtitles = subtitles
+    subtitles.select(subtitles.defaultTrackId)
     durationNs = demuxer.durationNs
     pictureSize = NativeFormats.displaySize(plan.video)
-    selectedAudio = (plan.audios.first { $0.track.isDefault } ?? plan.audios.first)?.track.number
-    // Like libmpv: a forced subtitle shows, else one flagged default; none otherwise.
-    selectedSubtitle = (plan.subtitles.first { $0.isForced } ?? plan.subtitles.first { $0.isDefault })?.number
+    surface?.nativePictureSize = pictureSize
+    let audio = plan.audios.first { $0.track.isDefault } ?? plan.audios.first
+    selectedAudio = audio?.track.number
     desiredRate = Self.clampRate(Float(request.rate))
     audioRenderer.volume = Float(min(max(request.volume, 0), 1))
     audioRenderer.isMuted = request.muted
     synchronizer.addRenderer(displayLayer)
-    if selectedAudio != nil { synchronizer.addRenderer(audioRenderer) }
+    if audio != nil { synchronizer.addRenderer(audioRenderer) }
     let startNs = max(0, request.startMs ?? 0) * 1_000_000
-    let audioFormat = plan.audios.first { $0.track.number == selectedAudio }?.format
-    let subtitle = plan.subtitles.first { $0.number == selectedSubtitle }
     await onQueue {
       self.demuxer = demuxer
       self.qVideoTrack = plan.video.number
       self.qVideoFormat = plan.videoFormat
       self.qVideoFrameNs = plan.video.defaultDurationNs ?? 41_708_333
-      self.qAudioTrack = self.selectedAudio
-      self.qAudio = audioFormat
-      self.qSubtitleTrack = subtitle?.number
-      self.qSubtitleAss = subtitle.map(NativeFormats.isAss) ?? false
+      self.setAudio(audio?.track.number, audio?.format)
       self.qRunning = true
       self.restart(atNs: startNs)
       self.startPumping()
     }
-    synchronizer.setRate(0, time: Self.time(ns: startNs))
-    self.opened = true
+    synchronizer.setRate(0, time: NativeSamples.time(ns: startNs))
+    opened = true
     startTick()
     if request.autoplay { play() }
     onChange()
@@ -224,6 +224,13 @@ final class NativeMkvPlayer: NSObject {
   }
 
   // MARK: - Demux queue
+
+  /// The audio the queue feeds (queue only).
+  private func setAudio(_ track: Int?, _ format: NativeFormats.Audio?) {
+    qAudioTrack = track
+    qAudio = format
+    qDecoder = format.flatMap { $0.passthrough == nil ? NativeAudioDecoder($0.input) : nil }
+  }
 
   private func startPumping() {
     let timer = DispatchSource.makeTimerSource(queue: queue)
@@ -244,14 +251,16 @@ final class NativeMkvPlayer: NSObject {
   private func restart(atNs ns: Int64) {
     displayLayer.flush()
     audioRenderer.flush()
+    qDecoder?.reset()
     pendingVideo.removeAll()
     pendingAudio.removeAll()
     eof = false
     lastEndNs = ns
     lock.lock()
     sharedEndNs = nil
-    cues.removeAll()
+    sharedBufferedNs = ns
     lock.unlock()
+    subtitles?.clearEmbedded()
     dropBeforeNs = ns
     needKeyframe = true
     demuxer?.seek(toNs: ns, videoTrack: qVideoTrack)
@@ -268,15 +277,16 @@ final class NativeMkvPlayer: NSObject {
       if !videoWants && !audioWants { break }
       guard let packet = demuxer.nextPacket() else {
         eof = true
-        lock.lock()
-        sharedEndNs = lastEndNs
-        lock.unlock()
         break
       }
       reads += 1
       route(packet)
       drain()
     }
+    lock.lock()
+    sharedBufferedNs = lastEndNs
+    if eof { sharedEndNs = lastEndNs }
+    lock.unlock()
   }
 
   private func drain() {
@@ -298,84 +308,21 @@ final class NativeMkvPlayer: NSObject {
         guard p.keyframe else { return }
         needKeyframe = false
       }
-      if let sample = Self.videoSample(p, format: format, hidden: p.ptsNs < dropBeforeNs) {
+      if let sample = NativeSamples.video(p.data, format: format, ptsNs: p.ptsNs, durationNs: p.durationNs,
+                                          keyframe: p.keyframe, hidden: p.ptsNs < dropBeforeNs) {
         pendingVideo.append(sample)
       }
     } else if p.track == qAudioTrack, let audio = qAudio {
-      let frameNs = Int64(Double(audio.framesPerPacket) / audio.sampleRate * 1_000_000_000)
-      let end = p.ptsNs + frameNs
+      let pts = p.ptsNs - audio.delayNs
+      let end = pts + audio.frameNs
       lastEndNs = max(lastEndNs, end)
       guard end > dropBeforeNs else { return }
-      if let sample = Self.audioSample(p, format: audio.description) { pendingAudio.append(sample) }
-    } else if p.track == qSubtitleTrack {
-      let text = NativeFormats.subtitleText(p.data, ass: qSubtitleAss)
-      guard !text.isEmpty else { return }
-      let end = p.ptsNs + (p.durationNs ?? 4_000_000_000)
-      lock.lock()
-      if !cues.contains(where: { $0.startNs == p.ptsNs && $0.text == text }) {
-        cues.append(NativeCue(startNs: p.ptsNs, endNs: end, text: text))
-        if cues.count > 400 { cues.removeFirst(cues.count - 400) }
-      }
-      lock.unlock()
+      let sample = qDecoder.map { $0.decode(p.data, ptsNs: pts) }
+        ?? audio.passthrough.flatMap { NativeSamples.audio(p.data, format: $0, ptsNs: pts) }
+      if let sample { pendingAudio.append(sample) }
+    } else if p.track == subtitles?.selectedEmbeddedTrack {
+      subtitles?.ingest(p)
     }
-  }
-
-  // MARK: - Sample buffers
-
-  static func time(ns: Int64) -> CMTime { CMTime(value: ns, timescale: 1_000_000_000) }
-
-  private static func blockBuffer(_ data: Data) -> CMBlockBuffer? {
-    var block: CMBlockBuffer?
-    guard CMBlockBufferCreateWithMemoryBlock(
-      allocator: kCFAllocatorDefault, memoryBlock: nil, blockLength: data.count,
-      blockAllocator: kCFAllocatorDefault, customBlockSource: nil, offsetToData: 0,
-      dataLength: data.count, flags: 0, blockBufferOut: &block) == noErr, let block else { return nil }
-    let ok = data.withUnsafeBytes { raw -> Bool in
-      guard let base = raw.baseAddress else { return false }
-      return CMBlockBufferReplaceDataBytes(with: base, blockBuffer: block, offsetIntoDestination: 0,
-                                           dataLength: data.count) == noErr
-    }
-    return ok ? block : nil
-  }
-
-  static func videoSample(_ p: MkvPacket, format: CMVideoFormatDescription, hidden: Bool) -> CMSampleBuffer? {
-    guard !p.data.isEmpty, let block = blockBuffer(p.data) else { return nil }
-    var timing = CMSampleTimingInfo(
-      duration: p.durationNs.map { time(ns: $0) } ?? .invalid,
-      presentationTimeStamp: time(ns: p.ptsNs),
-      decodeTimeStamp: .invalid)
-    var size = p.data.count
-    var sample: CMSampleBuffer?
-    guard CMSampleBufferCreateReady(
-      allocator: kCFAllocatorDefault, dataBuffer: block, formatDescription: format, sampleCount: 1,
-      sampleTimingEntryCount: 1, sampleTimingArray: &timing, sampleSizeEntryCount: 1,
-      sampleSizeArray: &size, sampleBufferOut: &sample) == noErr, let sample else { return nil }
-    if !p.keyframe || hidden,
-       let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: true),
-       CFArrayGetCount(attachments) > 0 {
-      let dict = unsafeBitCast(CFArrayGetValueAtIndex(attachments, 0), to: CFMutableDictionary.self)
-      if !p.keyframe {
-        CFDictionarySetValue(dict, Unmanaged.passUnretained(kCMSampleAttachmentKey_NotSync).toOpaque(),
-                             Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
-      }
-      if hidden {
-        CFDictionarySetValue(dict, Unmanaged.passUnretained(kCMSampleAttachmentKey_DoNotDisplay).toOpaque(),
-                             Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
-      }
-    }
-    return sample
-  }
-
-  private static func audioSample(_ p: MkvPacket, format: CMAudioFormatDescription) -> CMSampleBuffer? {
-    guard !p.data.isEmpty, let block = blockBuffer(p.data) else { return nil }
-    var packet = AudioStreamPacketDescription(mStartOffset: 0, mVariableFramesInPacket: 0,
-                                              mDataByteSize: UInt32(p.data.count))
-    var sample: CMSampleBuffer?
-    guard CMAudioSampleBufferCreateReadyWithPacketDescriptions(
-      allocator: kCFAllocatorDefault, dataBuffer: block, formatDescription: format, sampleCount: 1,
-      presentationTimeStamp: time(ns: p.ptsNs), packetDescriptions: &packet,
-      sampleBufferOut: &sample) == noErr else { return nil }
-    return sample
   }
 
   // MARK: - Playback
@@ -385,13 +332,23 @@ final class NativeMkvPlayer: NSObject {
   }
 
   private var currentNs: Int64 {
-    let t = synchronizer.currentTime()
-    guard t.isNumeric else { return 0 }
-    let ns = Int64(t.seconds * 1_000_000_000)
+    let ns = NativeSamples.ns(synchronizer.currentTime())
     return max(0, durationNs > 0 ? min(ns, durationNs) : ns)
   }
 
   private var isPlaying: Bool { synchronizer.rate > 0 }
+
+  private var bufferedNs: Int64 {
+    lock.lock()
+    defer { lock.unlock() }
+    return sharedBufferedNs
+  }
+
+  private var endNs: Int64? {
+    lock.lock()
+    defer { lock.unlock() }
+    return sharedEndNs
+  }
 
   func play() {
     wantsPlay = true
@@ -410,16 +367,19 @@ final class NativeMkvPlayer: NSObject {
   }
 
   private func startRate() {
-    synchronizer.rate = desiredRate
+    if !stalled { synchronizer.rate = desiredRate }
     setPumpInterval(playing: true)
+    updateFrameLink()
     pip?.invalidatePlaybackState()
     onChange()
   }
 
   func pause() {
     wantsPlay = false
+    stalled = false
     synchronizer.rate = 0
     setPumpInterval(playing: false)
+    updateFrameLink()
     pip?.invalidatePlaybackState()
     onChange()
   }
@@ -431,14 +391,14 @@ final class NativeMkvPlayer: NSObject {
     let gen = seekGeneration
     var target = max(0, positionMs) * 1_000_000
     if durationNs > 0 { target = min(target, max(0, durationNs - 1_000_000)) }
-    let resume = isPlaying
+    let resume = wantsPlay
     ended = false
-    synchronizer.setRate(0, time: Self.time(ns: target))
+    synchronizer.setRate(0, time: NativeSamples.time(ns: target))
     let ns = target
     await onQueue { self.restart(atNs: ns) }
     guard gen == seekGeneration, !disposed else { return }
-    synchronizer.setRate(resume ? desiredRate : 0, time: Self.time(ns: target))
-    updateSubtitle()
+    synchronizer.setRate(resume && !stalled ? desiredRate : 0, time: NativeSamples.time(ns: target))
+    updateSubtitle(force: true)
     pip?.invalidatePlaybackState()
     onChange()
   }
@@ -460,11 +420,12 @@ final class NativeMkvPlayer: NSObject {
   }
 
   func setGravity(_ value: AVLayerVideoGravity) {
-    gravity = value
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     displayLayer.videoGravity = value
     CATransaction.commit()
+    surface?.nativeGravity = value
+    updateSubtitle(force: true)
   }
 
   func stepFrames(_ count: Int64) {
@@ -485,29 +446,20 @@ final class NativeMkvPlayer: NSObject {
             number != selectedAudio, let entry = plan.audios.first(where: { $0.track.number == number }) else { return }
       selectedAudio = number
       let format = entry.format
-      queue.async {
-        self.qAudioTrack = number
-        self.qAudio = format
-      }
+      queue.async { self.setAudio(number, format) }
     case "subtitle":
-      if let trackId {
-        guard trackId.hasPrefix("s"), let number = Int(trackId.dropFirst()),
-              let track = plan.subtitles.first(where: { $0.number == number }) else { return }
-        selectedSubtitle = number
-        let ass = NativeFormats.isAss(track)
-        queue.async {
-          self.qSubtitleTrack = number
-          self.qSubtitleAss = ass
-        }
-      } else {
-        selectedSubtitle = nil
-        queue.async { self.qSubtitleTrack = nil }
-        surface?.nativeSubtitle = nil
+      if let trackId, subtitles?.tracks.contains(where: { $0.id == trackId }) != true { return }
+      subtitles?.select(trackId)
+      surface?.setNativeSubtitle(nil)
+      // A sidecar file is all in memory; an embedded track reads its lines around now again.
+      if trackId == nil || trackId?.hasPrefix("x") == true {
+        updateSubtitle(force: true)
+        onChange()
+        return
       }
     default:
       return
     }
-    // Read again from here so the new track's frames (or lines) around now arrive.
     let now = currentNs / 1_000_000
     Task { @MainActor in await self.seek(positionMs: now, exact: true) }
     onChange()
@@ -521,14 +473,15 @@ final class NativeMkvPlayer: NSObject {
       out.append(AvTrackMsg(id: "a\(track.number)", kind: "audio", selected: track.number == selectedAudio,
                             title: track.name, language: track.language))
     }
-    for track in plan.subtitles {
-      out.append(AvTrackMsg(id: "s\(track.number)", kind: "subtitle", selected: track.number == selectedSubtitle,
-                            title: track.name, language: track.language))
+    let selected = subtitles?.selectedId
+    for track in subtitles?.tracks ?? [] {
+      out.append(AvTrackMsg(id: track.id, kind: "subtitle", selected: track.id == selected, title: track.title,
+                            language: track.language))
     }
     return out
   }
 
-  // MARK: - Tick (subtitles, the end, renderer errors, state pushes)
+  // MARK: - Tick (subtitles, buffering, the end, renderer errors, state pushes)
 
   private func startTick() {
     tick?.invalidate()
@@ -540,29 +493,40 @@ final class NativeMkvPlayer: NSObject {
   private func onTick() {
     guard opened, !disposed else { return }
     tickCount += 1
-    updateSubtitle()
+    if frameLink == nil { updateSubtitle(force: false) }
     if displayLayer.status == .failed || audioRenderer.status == .failed { recover() }
-    if !ended, let end = endNs, currentNs >= end - 40_000_000 {
+    let now = currentNs
+    if !ended, let end = endNs, now >= end - 40_000_000 {
       ended = true
       wantsPlay = false
+      stalled = false
       synchronizer.rate = 0
       setPumpInterval(playing: false)
+      updateFrameLink()
       pip?.invalidatePlaybackState()
       onChange()
       return
     }
+    // Links: wait while too little is read ahead, go on once enough is.
+    if wantsPlay, !ended {
+      let ahead = bufferedNs - now
+      let complete = endNs != nil
+      if !stalled, isPlaying, !complete, ahead < Self.stallAheadNs {
+        stalled = true
+        synchronizer.rate = 0
+        onChange()
+      } else if stalled, complete || ahead > Self.resumeAheadNs {
+        stalled = false
+        synchronizer.rate = desiredRate
+        onChange()
+      }
+    }
     // A state every 250 ms while playing (Dart's clock).
-    if isPlaying, tickCount % 3 == 0 { onChange() }
-  }
-
-  private var endNs: Int64? {
-    lock.lock()
-    defer { lock.unlock() }
-    return sharedEndNs
+    if isPlaying || stalled, tickCount % 3 == 0 { onChange() }
   }
 
   /// A renderer that failed (the media engine was taken, e.g. in the background) reads again from
-  /// where playback is; after three failures in a row the file goes to libmpv.
+  /// where playback is; after three failures in a row the player reports `decode`.
   private func recover() {
     recoveries += 1
     if recoveries > 3 {
@@ -584,29 +548,46 @@ final class NativeMkvPlayer: NSObject {
     onChange()
   }
 
-  private func updateSubtitle() {
-    guard let surface else { return }
-    guard selectedSubtitle != nil else {
-      if surface.nativeSubtitle != nil { surface.nativeSubtitle = nil }
-      return
+  /// Draws the subtitle picture for now on the surface ([force]: even when unchanged).
+  private func updateSubtitle(force: Bool) {
+    guard let surface, let subtitles else { return }
+    let image = subtitles.image(atNs: currentNs, size: surface.nativeSubtitlePixelSize)
+    surface.setNativeSubtitle(image?.image, force: force)
+    let animated = image?.animated ?? false
+    if animated != (frameLink != nil) { updateFrameLink(animated: animated) }
+  }
+
+  /// A per-frame refresh while animated subtitles play (moves, fades, karaoke).
+  private func updateFrameLink(animated: Bool? = nil) {
+    let wanted = (animated ?? (frameLink != nil)) && isPlaying
+    if wanted, frameLink == nil {
+      let link = CADisplayLink(target: FrameTarget(self), selector: #selector(FrameTarget.step))
+      link.preferredFramesPerSecond = 30
+      link.add(to: .main, forMode: .common)
+      frameLink = link
+    } else if !wanted, let link = frameLink {
+      link.invalidate()
+      frameLink = nil
     }
-    let now = currentNs
-    lock.lock()
-    let lines = cues.filter { $0.startNs <= now && now < $0.endNs }.sorted { $0.startNs < $1.startNs }
-    lock.unlock()
-    let text = lines.isEmpty ? nil : lines.map(\.text).joined(separator: "\n")
-    if surface.nativeSubtitle != text { surface.nativeSubtitle = text }
+  }
+
+  /// Breaks the display link's retain of the player.
+  private final class FrameTarget {
+    weak var player: NativeMkvPlayer?
+    init(_ player: NativeMkvPlayer) { self.player = player }
+    @objc func step() { player?.updateSubtitle(force: false) }
   }
 
   // MARK: - Surface and Picture in Picture
 
   func attach(_ view: AvPlayerLayerView, gravity value: AVLayerVideoGravity) {
-    gravity = value
     displayLayer.videoGravity = value
     surface = view
+    view.nativeGravity = value
+    view.nativePictureSize = pictureSize
     view.showNative(displayLayer)
     if !(pipActive || pipStarting) { makePip() }
-    updateSubtitle()
+    updateSubtitle(force: true)
     onChange()
   }
 
@@ -617,7 +598,6 @@ final class NativeMkvPlayer: NSObject {
       view.hideNative(displayLayer)
       dropPip()
     }
-    view.nativeSubtitle = nil
     surface = nil
     onChange()
   }
@@ -691,9 +671,7 @@ final class NativeMkvPlayer: NSObject {
         task = .invalid
       }
       DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-        defer {
-          if task != .invalid { UIApplication.shared.endBackgroundTask(task) }
-        }
+        defer { if task != .invalid { UIApplication.shared.endBackgroundTask(task) } }
         guard let self, !self.disposed, !(self.pipActive || self.pipStarting),
               UIApplication.shared.applicationState == .background else { return }
         self.suspendVideo()
@@ -767,11 +745,12 @@ final class NativeMkvPlayer: NSObject {
       }
       count += 1
       if p.ptsNs > target + 2_000_000_000 { break }
-      guard let sample = videoSample(p, format: format, hidden: false) else { continue }
+      guard let sample = NativeSamples.video(p.data, format: format, ptsNs: p.ptsNs, durationNs: p.durationNs,
+                                             keyframe: p.keyframe) else { continue }
       VTDecompressionSessionDecodeFrame(session, sampleBuffer: sample, flags: [], infoFlagsOut: nil) {
         status, _, image, pts, _ in
         guard status == noErr, let image else { return }
-        let ns = Int64(pts.seconds * 1_000_000_000)
+        let ns = NativeSamples.ns(pts)
         if first == nil { first = image }
         if ns <= target, ns >= bestPts {
           best = image
@@ -797,19 +776,19 @@ final class NativeMkvPlayer: NSObject {
       status = loading ? "loading" : "idle"
     } else if ended {
       status = "ended"
+    } else if stalled {
+      status = "buffering"
     } else if isPlaying {
       status = "playing"
     } else {
       status = startedOnce ? "paused" : "ready"
     }
-    let positionMs = currentNs / 1_000_000
     return AvStateMsg(
       playerId: playerId,
       status: status,
-      positionMs: positionMs,
+      positionMs: currentNs / 1_000_000,
       durationMs: durationNs / 1_000_000,
-      // A local file: all of it is at hand.
-      bufferedMs: durationNs / 1_000_000,
+      bufferedMs: min(bufferedNs, durationNs) / 1_000_000,
       rate: Double(desiredRate),
       volume: Double(audioRenderer.volume),
       muted: audioRenderer.isMuted,
@@ -835,15 +814,14 @@ final class NativeMkvPlayer: NSObject {
     wantsPlay = false
     tick?.invalidate()
     tick = nil
+    frameLink?.invalidate()
+    frameLink = nil
     synchronizer.rate = 0
     if pipActive || pipStarting { pip?.stopPictureInPicture() }
     dropPip()
     for token in appTokens { NotificationCenter.default.removeObserver(token) }
     appTokens = []
-    if let surface {
-      surface.hideNative(displayLayer)
-      surface.nativeSubtitle = nil
-    }
+    surface?.hideNative(displayLayer)
     surface = nil
     let layer = displayLayer
     let renderer = audioRenderer
@@ -853,6 +831,7 @@ final class NativeMkvPlayer: NSObject {
       self.pumpTimer?.cancel()
       self.pumpTimer = nil
       self.demuxer = nil
+      self.qDecoder = nil
       self.pendingVideo.removeAll()
       self.pendingAudio.removeAll()
       layer.flushAndRemoveImage()
@@ -906,7 +885,7 @@ extension NativeMkvPlayer: AVPictureInPictureSampleBufferPlaybackDelegate {
   }
 
   func pictureInPictureControllerTimeRangeForPlayback(_ controller: AVPictureInPictureController) -> CMTimeRange {
-    CMTimeRange(start: .zero, duration: Self.time(ns: max(durationNs, 1)))
+    CMTimeRange(start: .zero, duration: NativeSamples.time(ns: max(durationNs, 1)))
   }
 
   func pictureInPictureControllerIsPlaybackPaused(_ controller: AVPictureInPictureController) -> Bool {

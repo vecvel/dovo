@@ -14,7 +14,7 @@ enum EngineRoute {
 const Set<String> avPlayerExtensions = {'mp4', 'mov', 'm4v', 'm4a', 'mp3', 'aac', 'wav', 'caf', 'm3u8'};
 
 /// Containers the native engine (dovo_avplayer's own Matroska reader, Apple's hardware decoders)
-/// may play when it is on (docs/v1.2/player/NATIVE_ENGINE.md, phase 1): local files only. The
+/// may play when it is on (docs/v1.2/player/NATIVE_ENGINE.md): local files and http(s) links. The
 /// native probe decides per file; whatever it can't play goes to libmpv as before.
 const Set<String> nativeEngineExtensions = {'mkv', 'webm'};
 
@@ -38,7 +38,7 @@ String? mediaExtension(MediaSource source) {
 /// Where [source] goes first: [EngineRoute.avPlayerIfPlayable] for a local file or an http(s) URL
 /// whose path ends in an extension of [avPlayerExtensions] (HLS `.m3u8` included), else
 /// [EngineRoute.mpv]. Sources with HTTP headers go to libmpv too: AVPlayer's open request carries
-/// none. With [nativeEngine], a local file of [nativeEngineExtensions] asks the native side first
+/// none. With [nativeEngine], a file or link of [nativeEngineExtensions] asks the native side first
 /// too (its probe answers for the native engine).
 EngineRoute routeFor(MediaSource source, {bool nativeEngine = false}) {
   if (source.httpHeaders?.isNotEmpty ?? false) return EngineRoute.mpv;
@@ -48,8 +48,7 @@ EngineRoute routeFor(MediaSource source, {bool nativeEngine = false}) {
   final ext = mediaExtension(source);
   if (ext == null) return EngineRoute.mpv;
   if (avPlayerExtensions.contains(ext)) return EngineRoute.avPlayerIfPlayable;
-  final local = scheme == null || scheme == 'file';
-  return nativeEngine && local && nativeEngineExtensions.contains(ext) ? EngineRoute.avPlayerIfPlayable : EngineRoute.mpv;
+  return nativeEngine && nativeEngineExtensions.contains(ext) ? EngineRoute.avPlayerIfPlayable : EngineRoute.mpv;
 }
 
 /// The engine for [route] once AVFoundation has answered whether the source is [playable].

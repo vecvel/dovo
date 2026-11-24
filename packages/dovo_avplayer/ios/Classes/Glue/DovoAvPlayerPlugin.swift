@@ -135,4 +135,38 @@ final class AvPlayerHostApiImpl: NSObject, AvPlayerHostApi, AvStateSink {
   func stop(playerId: Int64) throws { sessions[playerId]?.stop() }
 
   func dispose(playerId: Int64) throws { sessions.removeValue(forKey: playerId)?.dispose() }
+
+  // MARK: Rewrap (MKV / WebM → MP4, the native engine's writer)
+
+  private var rewraps: [String: NativeRewrapper] = [:]
+
+  @MainActor
+  func canRewrap(path: String) async throws -> Bool {
+    guard let url = AvCanPlayProbe.url(from: path), url.isFileURL else { return false }
+    return await withCheckedContinuation { continuation in
+      DispatchQueue.global(qos: .userInitiated).async { continuation.resume(returning: NativeRewrapper.canRewrap(url)) }
+    }
+  }
+
+  @MainActor
+  func rewrap(request: RewrapRequest) async throws -> RewrapResult {
+    guard let input = AvCanPlayProbe.url(from: request.inputPath), input.isFileURL,
+          let output = AvCanPlayProbe.url(from: request.outputPath), output.isFileURL else {
+      return RewrapResult(ok: false, errorCode: "unsupported", durationMs: 0, width: 0, height: 0)
+    }
+    let api = flutterApi
+    let job = request.jobId
+    let rewrapper = NativeRewrapper(input: input, output: output) { fraction in
+      Task { @MainActor in try? await api.onRewrapProgress(jobId: job, fraction: fraction) }
+    }
+    rewraps[job] = rewrapper
+    let outcome = await withCheckedContinuation { continuation in
+      DispatchQueue.global(qos: .userInitiated).async { continuation.resume(returning: rewrapper.run()) }
+    }
+    rewraps.removeValue(forKey: job)
+    return RewrapResult(ok: outcome.ok, errorCode: outcome.error, durationMs: outcome.durationMs,
+                        width: Int64(outcome.width), height: Int64(outcome.height))
+  }
+
+  func cancelRewrap(jobId: String) throws { rewraps[jobId]?.cancel() }
 }
