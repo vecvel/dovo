@@ -200,6 +200,12 @@ enum NativeFormats {
       let rate = t.sampleRate, count = t.channels
       return Audio(decoderFactory: { TrueHdDecoder(sampleRate: rate, channels: count) }, passthrough: nil,
                    sampleRate: rate, framesPerPacket: 0, isAac: false, delayNs: 0)
+    case "A_DTS":
+      // Dovo's own DTS core decoder; a DTS-HD stream plays its core (up to 5.1) for now.
+      guard t.sampleRate > 0, t.channels > 0 else { return nil }
+      let rate = t.sampleRate, count = t.channels
+      return Audio(decoderFactory: { DtsCoreDecoder(sampleRate: rate, channels: count) }, passthrough: nil,
+                   sampleRate: rate, framesPerPacket: 0, isAac: false, delayNs: 0)
     case "A_ALAC":
       guard let config = t.codecPrivate, let info = alacConfig(config) else { return nil }
       rate = info.sampleRate

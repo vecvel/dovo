@@ -742,26 +742,13 @@ class _ImportMediaSheetState extends ConsumerState<ImportMediaSheet> {
     return Semantics(
       liveRegion: true,
       container: true,
-      child: Row(
+      child: DovoIconHeading(
         key: const ValueKey('import-header'),
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          DovoIconTile(icon, color: color, size: 40),
-          const SizedBox(width: DovoSpacing.md),
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: DovoTextStyles.headline.copyWith(fontWeight: FontWeight.w600)),
-                if (message != null) ...[
-                  const SizedBox(height: 2),
-                  Text(message, style: DovoTextStyles.caption.copyWith(color: DovoColors.textSecondary, height: 1.35)),
-                ],
-              ],
-            ),
-          ),
-        ],
+        leading: DovoIconTile(icon, color: color, size: 40),
+        title: Text(title, style: DovoTextStyles.headline.copyWith(fontWeight: FontWeight.w600)),
+        message: message == null
+            ? null
+            : Text(message, style: DovoTextStyles.caption.copyWith(color: DovoColors.textSecondary, height: 1.35)),
       ),
     );
   }
