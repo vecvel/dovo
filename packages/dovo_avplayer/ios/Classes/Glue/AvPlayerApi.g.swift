@@ -507,6 +507,111 @@ struct AvStateMsg: Hashable, CustomStringConvertible {
   }
 }
 
+/// MKV / WebM → MP4 without re-encoding the picture (the native engine's rewrap writer:
+/// editor import, Save as MP4, Save to Photos).
+///
+/// Generated class from Pigeon that represents data sent in messages.
+struct RewrapRequest: Hashable, CustomStringConvertible {
+  /// Chosen by Dart; progress arrives with it ([AvPlayerFlutterApi.onRewrapProgress]).
+  var jobId: String
+  var inputPath: String
+  var outputPath: String
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> RewrapRequest? {
+    let jobId = pigeonVar_list[0] as! String
+    let inputPath = pigeonVar_list[1] as! String
+    let outputPath = pigeonVar_list[2] as! String
+
+    return RewrapRequest(
+      jobId: jobId,
+      inputPath: inputPath,
+      outputPath: outputPath
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      jobId,
+      inputPath,
+      outputPath,
+    ]
+  }
+  static func == (lhs: RewrapRequest, rhs: RewrapRequest) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return AvPlayerApiPigeonInternal.deepEquals(lhs.jobId, rhs.jobId) && AvPlayerApiPigeonInternal.deepEquals(lhs.inputPath, rhs.inputPath) && AvPlayerApiPigeonInternal.deepEquals(lhs.outputPath, rhs.outputPath)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("RewrapRequest")
+    AvPlayerApiPigeonInternal.deepHash(value: jobId, hasher: &hasher)
+    AvPlayerApiPigeonInternal.deepHash(value: inputPath, hasher: &hasher)
+    AvPlayerApiPigeonInternal.deepHash(value: outputPath, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "RewrapRequest(jobId: \(String(describing: jobId)), inputPath: \(String(describing: inputPath)), outputPath: \(String(describing: outputPath)))"
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct RewrapResult: Hashable, CustomStringConvertible {
+  var ok: Bool
+  /// `unsupported`, `read`, `write` or `cancelled` when not [ok].
+  var errorCode: String? = nil
+  var durationMs: Int64
+  var width: Int64
+  var height: Int64
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> RewrapResult? {
+    let ok = pigeonVar_list[0] as! Bool
+    let errorCode: String? = nilOrValue(pigeonVar_list[1])
+    let durationMs = pigeonVar_list[2] as! Int64
+    let width = pigeonVar_list[3] as! Int64
+    let height = pigeonVar_list[4] as! Int64
+
+    return RewrapResult(
+      ok: ok,
+      errorCode: errorCode,
+      durationMs: durationMs,
+      width: width,
+      height: height
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      ok,
+      errorCode,
+      durationMs,
+      width,
+      height,
+    ]
+  }
+  static func == (lhs: RewrapResult, rhs: RewrapResult) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return AvPlayerApiPigeonInternal.deepEquals(lhs.ok, rhs.ok) && AvPlayerApiPigeonInternal.deepEquals(lhs.errorCode, rhs.errorCode) && AvPlayerApiPigeonInternal.deepEquals(lhs.durationMs, rhs.durationMs) && AvPlayerApiPigeonInternal.deepEquals(lhs.width, rhs.width) && AvPlayerApiPigeonInternal.deepEquals(lhs.height, rhs.height)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("RewrapResult")
+    AvPlayerApiPigeonInternal.deepHash(value: ok, hasher: &hasher)
+    AvPlayerApiPigeonInternal.deepHash(value: errorCode, hasher: &hasher)
+    AvPlayerApiPigeonInternal.deepHash(value: durationMs, hasher: &hasher)
+    AvPlayerApiPigeonInternal.deepHash(value: width, hasher: &hasher)
+    AvPlayerApiPigeonInternal.deepHash(value: height, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "RewrapResult(ok: \(String(describing: ok)), errorCode: \(String(describing: errorCode)), durationMs: \(String(describing: durationMs)), width: \(String(describing: width)), height: \(String(describing: height)))"
+  }
+}
+
 private class AvPlayerApiPigeonCodecReader: FlutterStandardReader {
   override func readValue(ofType type: UInt8) -> Any? {
     switch type {
@@ -518,6 +623,10 @@ private class AvPlayerApiPigeonCodecReader: FlutterStandardReader {
       return AvTrackMsg.fromList(self.readValue() as! [Any?])
     case 132:
       return AvStateMsg.fromList(self.readValue() as! [Any?])
+    case 133:
+      return RewrapRequest.fromList(self.readValue() as! [Any?])
+    case 134:
+      return RewrapResult.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
     }
@@ -537,6 +646,12 @@ private class AvPlayerApiPigeonCodecWriter: FlutterStandardWriter {
       super.writeValue(value.toList())
     } else if let value = value as? AvStateMsg {
       super.writeByte(132)
+      super.writeValue(value.toList())
+    } else if let value = value as? RewrapRequest {
+      super.writeByte(133)
+      super.writeValue(value.toList())
+    } else if let value = value as? RewrapResult {
+      super.writeByte(134)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)
@@ -588,6 +703,11 @@ protocol AvPlayerHostApi {
   func setAllowsExternalPlayback(playerId: Int64, allowed: Bool) throws
   func stop(playerId: Int64) throws
   func dispose(playerId: Int64) throws
+  /// Whether the native engine reads [path] and can rewrap it to MP4.
+  func canRewrap(path: String) async throws -> Bool
+  /// Rewraps [request.inputPath] to [request.outputPath] (a `.part` file renamed when complete).
+  func rewrap(request: RewrapRequest) async throws -> RewrapResult
+  func cancelRewrap(jobId: String) throws
 }
 
 /// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
@@ -919,12 +1039,65 @@ class AvPlayerHostApiSetup {
     } else {
       disposeChannel.setMessageHandler(nil)
     }
+    /// Whether the native engine reads [path] and can rewrap it to MP4.
+    let canRewrapChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.dovo_avplayer.AvPlayerHostApi.canRewrap\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      canRewrapChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let pathArg = args[0] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.canRewrap(path: pathArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      canRewrapChannel.setMessageHandler(nil)
+    }
+    /// Rewraps [request.inputPath] to [request.outputPath] (a `.part` file renamed when complete).
+    let rewrapChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.dovo_avplayer.AvPlayerHostApi.rewrap\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      rewrapChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let requestArg = args[0] as! RewrapRequest
+        Task { @MainActor in
+          do {
+            let result = try await api.rewrap(request: requestArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      rewrapChannel.setMessageHandler(nil)
+    }
+    let cancelRewrapChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.dovo_avplayer.AvPlayerHostApi.cancelRewrap\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      cancelRewrapChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let jobIdArg = args[0] as! String
+        do {
+          try api.cancelRewrap(jobId: jobIdArg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      cancelRewrapChannel.setMessageHandler(nil)
+    }
   }
 }
 
 /// Generated protocol from Pigeon that represents Flutter messages that can be called from Swift.
 protocol AvPlayerFlutterApiProtocol {
   @MainActor func onState(state stateArg: AvStateMsg) async throws
+  /// A rewrap job's progress, 0–1.
+  @MainActor func onRewrapProgress(jobId jobIdArg: String, fraction fractionArg: Double) async throws
 }
 class AvPlayerFlutterApi: AvPlayerFlutterApiProtocol {
   private let binaryMessenger: FlutterBinaryMessenger
@@ -941,6 +1114,27 @@ class AvPlayerFlutterApi: AvPlayerFlutterApiProtocol {
       let channelName: String = "dev.flutter.pigeon.dovo_avplayer.AvPlayerFlutterApi.onState\(messageChannelSuffix)"
       let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
       channel.sendMessage([stateArg] as [Any?]) { response in
+        guard let listResponse = response as? [Any?] else {
+          continuation.resume(throwing: createConnectionError(withChannelName: channelName))
+          return
+        }
+        if listResponse.count > 1 {
+          let code: String = listResponse[0] as! String
+          let message: String? = nilOrValue(listResponse[1])
+          let details: String? = nilOrValue(listResponse[2])
+          continuation.resume(throwing: PigeonError(code: code, message: message, details: details))
+        } else {
+          continuation.resume()
+        }
+      }
+    }
+  }
+  /// A rewrap job's progress, 0–1.
+  @MainActor func onRewrapProgress(jobId jobIdArg: String, fraction fractionArg: Double) async throws {
+    return try await withCheckedThrowingContinuation { continuation in
+      let channelName: String = "dev.flutter.pigeon.dovo_avplayer.AvPlayerFlutterApi.onRewrapProgress\(messageChannelSuffix)"
+      let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+      channel.sendMessage([jobIdArg, fractionArg] as [Any?]) { response in
         guard let listResponse = response as? [Any?] else {
           continuation.resume(throwing: createConnectionError(withChannelName: channelName))
           return

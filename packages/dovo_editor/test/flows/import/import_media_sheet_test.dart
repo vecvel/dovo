@@ -5,6 +5,8 @@
 // free-space refusal (nothing copied) and retry, unsupported files with platform copy, the
 // iOS-only Photos hint, back while importing cancels, a failing job, and the surface matrix.
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart' show Scaffold;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +14,7 @@ import 'package:dovo_editor/src/editor/flows/import_media_sheet.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show EditSession;
 import 'package:dovo_editor_core/testing.dart';
+import 'package:dovo_features/media_rewrap.dart';
 import 'package:dovo_features/storage.dart' show formatDataSize;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
@@ -96,6 +99,41 @@ void main() {
       expect(opened.value!.job!.allAdded, isTrue);
       expect(find.byKey(const ValueKey('import-media-sheet')), findsNothing);
       expectNoOverflow(tester);
+    });
+
+    testWidgets('an MKV is converted to an MP4 first (with progress), then imported as a temporary copy', (tester) async {
+      final port = _FakeRewrap();
+      final h = EditorTestHarness(overrides: [mediaRewrapPortProvider.overrideWithValue(port)]);
+      List<PickedMedia>? seen;
+      Future<ImportJobResult> job(ImportRun run) async {
+        seen = run.picks;
+        for (final (i, _) in run.picks.indexed) {
+          run.reportResult(i, const ImportItemResult.failed('io'));
+        }
+        return ImportJobResult([for (final _ in run.picks) const ImportItemResult.failed('io')]);
+      }
+      port.gate = Completer<void>();
+      await _open(tester, h, [pickOf('a.mp4'), pickOf('Film.mkv')], job, closeWhenAllAdded: false);
+      expect(_statusOf(tester, 1), 'Converting to MP4… 40%');
+      port.gate!.complete();
+      await _settle(tester);
+      expect(port.converted, ['/picked/Film.mkv']);
+      expect(seen!.first.uri, pickOf('a.mp4').uri, reason: 'an MP4 is left alone');
+      expect(seen![1].uri, endsWith('/Film.mp4'));
+      expect(seen![1].displayName, 'Film.mp4');
+      expect(seen![1].isTemporaryCopy, isTrue, reason: 'the import moves it into the project');
+    });
+
+    testWidgets('a rewrap that fails leaves the MKV as it was (the job explains it)', (tester) async {
+      final port = _FakeRewrap()..fail = true;
+      final h = EditorTestHarness(overrides: [mediaRewrapPortProvider.overrideWithValue(port)]);
+      List<PickedMedia>? seen;
+      Future<ImportJobResult> job(ImportRun run) async {
+        seen = run.picks;
+        return ImportJobResult([for (final _ in run.picks) const ImportItemResult.failed('containerUnsupportedIos')]);
+      }
+      await _open(tester, h, [pickOf('Film.mkv')], job, closeWhenAllAdded: false);
+      expect(seen!.single.uri, pickOf('Film.mkv').uri);
     });
 
     testWidgets('a successful import can show its summary', (tester) async {
@@ -330,4 +368,25 @@ void main() {
       await _expectReachable(tester, find.byKey(const ValueKey('import-retry')));
     });
   });
+}
+
+
+/// A rewrap port that "converts" by naming an MP4 next to nothing: progress 40 %, then [gate].
+class _FakeRewrap implements MediaRewrapPort {
+  final converted = <String>[];
+  Completer<void>? gate;
+  bool fail = false;
+
+  @override
+  bool handles(String path) => path.toLowerCase().endsWith('.mkv');
+
+  @override
+  Future<RewrapToMp4> toMp4(String path, {String? outputDir, void Function(double fraction)? onProgress,
+      RewrapCancellation? cancellation}) async {
+    onProgress?.call(0.4);
+    await gate?.future;
+    if (fail) return const RewrapToMp4.failed();
+    converted.add(path);
+    return RewrapToMp4.done('${outputDir ?? '/tmp/rewrap'}/${mp4NameFor(path.split('/').last)}');
+  }
 }

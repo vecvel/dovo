@@ -10,5 +10,5 @@ library;
 export 'src/airplay_button.dart' show AirPlayButton;
 export 'src/av_player_surface.dart' show AvPlayerSurface;
 export 'src/pigeon/avplayer_api.g.dart'
-    show AvCanPlayResult, AvOpenRequest, AvPlayerFlutterApi, AvPlayerHostApi, AvStateMsg, AvTrackMsg;
+    show AvCanPlayResult, AvOpenRequest, AvPlayerFlutterApi, AvPlayerHostApi, AvStateMsg, AvTrackMsg, RewrapRequest, RewrapResult;
 export 'src/view_types.dart' show airPlayButtonViewType, avPlayerSurfaceViewType, avPlayerGravities;

@@ -53,6 +53,10 @@ enum FileAction {
   /// Save to the system photo library (add-only).
   saveToPhotos,
 
+  /// Save an MKV / WebM library video as an MP4 next to it, the picture copied as is
+  /// (docs/v1.2/player/NATIVE_ENGINE.md, foundation).
+  saveAsMp4,
+
   /// Merge the selected PDFs and photos into a new PDF (HOM-28).
   mergeIntoPdf,
 
@@ -102,6 +106,13 @@ final class FileActionTarget {
   /// Photo or video.
   bool get isMedia => item is PhotoMediaItem || item is VideoMediaItem;
 
+  /// A Matroska video (`.mkv` / `.webm`): the ones "Save as MP4" rewraps.
+  bool get isMatroskaVideo {
+    if (item is! VideoMediaItem) return false;
+    final name = (localPath ?? item.name).toLowerCase();
+    return name.endsWith('.mkv') || name.endsWith('.webm');
+  }
+
   /// A PDF document (the page tools' input, HOM-28; Compress, HOM-31).
   bool get isPdf => switch (item) {
         DocumentItem(docKind: DocumentKind.pdf) => true,
@@ -136,7 +147,8 @@ String? localPathOf(String uri, {bool? windows}) {
 /// The single-file menu of [target], in menu order, for a platform offering [canShare],
 /// [canOpenIn], [canSaveOut] and [canSaveToPhotos]; [canPdfTools] (the page tools are wired, HOM-28)
 /// adds "Organise pages" and "Merge with…" for a readable PDF; [canCompress] (a compress handler
-/// exists, HOM-31) adds "Compress…"; [canSign] (a sign handler exists, HOM-30) adds "Sign…".
+/// exists, HOM-31) adds "Compress…"; [canSign] (a sign handler exists, HOM-30) adds "Sign…";
+/// [canRewrap] (the native rewrap writer exists) adds "Save as MP4" for a Matroska library video.
 List<FileAction> fileActionsFor(
   FileActionTarget target, {
   required bool canShare,
@@ -146,6 +158,7 @@ List<FileAction> fileActionsFor(
   bool canPdfTools = false,
   bool canCompress = false,
   bool canSign = false,
+  bool canRewrap = false,
 }) {
   final out = target.canLeave;
   final lib = target.isLibraryEntry;
@@ -162,6 +175,7 @@ List<FileAction> fileActionsFor(
     if (lib) FileAction.favourite,
     if (out && canSaveOut) FileAction.saveOut,
     if (out && canSaveToPhotos && target.isMedia) FileAction.saveToPhotos,
+    if (canRewrap && lib && target.isMatroskaVideo) FileAction.saveAsMp4,
     if (canCompress && out && target.isPdf) FileAction.compressPdf,
     if (lib) FileAction.delete,
   ];

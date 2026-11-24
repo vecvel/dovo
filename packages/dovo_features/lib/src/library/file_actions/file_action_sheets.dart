@@ -18,11 +18,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../tools/dovo_media_info_screen.dart' show openMediaInfo;
 import 'file_action_providers.dart';
 import 'file_action_runner.dart';
+import 'media_rewrap_port.dart';
 
 /// The single-file actions [item] gets with [port] (null: nothing can leave the app);
 /// [pdfTools] adds "Organise pages" and "Merge with…" for a PDF (HOM-28), [canCompress]
 /// "Compress…" (HOM-31), [canSign] "Sign…" (HOM-30).
-List<FileAction> fileMenuActions(MediaItem item, FileOutPort? port, {bool pdfTools = false, bool canCompress = false, bool canSign = false}) {
+List<FileAction> fileMenuActions(MediaItem item, FileOutPort? port,
+    {bool pdfTools = false, bool canCompress = false, bool canSign = false, bool canRewrap = false}) {
   final caps = port?.capabilities ?? FileOutCapabilities.none;
   return fileActionsFor(
     FileActionTarget.of(item),
@@ -33,6 +35,7 @@ List<FileAction> fileMenuActions(MediaItem item, FileOutPort? port, {bool pdfToo
     canPdfTools: pdfTools,
     canCompress: canCompress,
     canSign: canSign,
+    canRewrap: canRewrap,
   );
 }
 
@@ -51,6 +54,7 @@ Future<void> showFileActionsMenu(BuildContext context, WidgetRef ref, MediaItem 
         pdfTools: ref.watch(pdfPageToolsHandlerProvider) != null,
         canCompress: ref.watch(compressPdfHandlerProvider) != null,
         canSign: ref.watch(signPdfHandlerProvider) != null,
+        canRewrap: ref.watch(mediaRewrapPortProvider) != null,
       );
       final favourite = ref.watch(libraryFileActionsProvider)?.liveEntry(item.id)?.isFavourite ?? false;
       return SingleChildScrollView(

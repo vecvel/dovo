@@ -33,6 +33,7 @@ import 'router/app_router.dart' show appExportHost, appNavigatorKey, openPrivacy
 import 'wiring/documents_wiring.dart' show installIncomingDocumentOpen;
 import 'wiring/files_home_wiring.dart' show filesHomeOverrides, openLibraryEntryWith;
 import 'wiring/link_save_wiring.dart' show linkSaveOverrides;
+import 'wiring/media_rewrap_wiring.dart';
 import 'wiring/player_wiring.dart' show createPlaybackEngine;
 import 'wiring/projects_wiring.dart' show homeProjectsOverrides;
 
@@ -87,6 +88,8 @@ Future<void> main([List<String> args = const []]) async {
         ...editorOverrides,
         ...filesHome.overrides,
         ...linkSave,
+        // MKV / WebM → MP4 for the editor, Save as MP4 and Save to Photos (native engine).
+        ...mediaRewrapOverrides(),
       ],
       child: const DovoApp(),
     ),

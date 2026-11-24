@@ -28,6 +28,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_editor_core/model.dart' show MediaAsset, MediaKind, MediaOrigin, PickedMedia, ProjectId;
 import 'package:dovo_editor_core/ops.dart' show EditSession;
 import 'package:dovo_editor_core/store.dart';
+import 'package:dovo_features/media_rewrap.dart';
 import 'package:dovo_features/storage.dart' show formatDataSize;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
@@ -45,6 +46,9 @@ enum ImportItemPhase {
 
   /// Being probed (and fingerprinted) without a copy.
   checking,
+
+  /// An MKV / WebM being rewrapped into an MP4 first (the editor takes MP4 and MOV).
+  converting,
 
   /// Being copied into the editor's storage.
   copying,
@@ -557,8 +561,10 @@ class _ImportMediaSheetState extends ConsumerState<ImportMediaSheet> {
     }
     final cancellation = _cancellation = ImportCancellation();
     setState(() => _stage = _Stage.running);
+    final picks = await _rewrapMatroska(widget.picks, cancellation);
+    if (!mounted) return;
     final run = ImportRun(
-      picks: widget.picks,
+      picks: picks,
       copies: verdict.copies,
       cancellation: cancellation,
       onReport: _onReport,
@@ -587,6 +593,36 @@ class _ImportMediaSheetState extends ConsumerState<ImportMediaSheet> {
       if (!mounted) return;
       setState(() => _stage = _Stage.failed);
     }
+  }
+
+  /// [picks] with every MKV / WebM rewrapped into an MP4 first (the picture copied as is), where
+  /// the app provides a rewrap port. A pick that can't be rewrapped stays as it is, so the job
+  /// explains why it can't be added. The MP4s are temporary copies the import moves into the
+  /// project.
+  Future<List<PickedMedia>> _rewrapMatroska(List<PickedMedia> picks, ImportCancellation cancellation) async {
+    final port = ref.read(mediaRewrapPortProvider);
+    if (port == null) return picks;
+    final out = [...picks];
+    for (final (i, pick) in picks.indexed) {
+      final path = ImportPolicy.pathOf(pick.uri);
+      if (cancellation.isCancelled || path == null || !port.handles(path)) continue;
+      _onReport(i, ImportItemPhase.converting, 0);
+      final stop = RewrapCancellation();
+      void onCancel() => stop.cancel();
+      cancellation.addListener(onCancel);
+      try {
+        final r = await port.toMp4(path, cancellation: stop,
+            onProgress: (f) => _onReport(i, ImportItemPhase.converting, f));
+        if (r.path case final mp4?) {
+          // The size is read by the import itself.
+          out[i] = pick.copyWith(uri: mp4, displayName: mp4NameFor(pick.displayName), isTemporaryCopy: true,
+              bookmark: null, sizeBytes: null);
+        }
+      } finally {
+        cancellation.removeListener(onCancel);
+      }
+    }
+    return out;
   }
 
   void _onReport(int index, ImportItemPhase phase, double? fraction) {
@@ -756,6 +792,8 @@ class _ImportMediaSheetState extends ConsumerState<ImportMediaSheet> {
   String _statusOf(_ItemState item) => switch (item.phase) {
         ImportItemPhase.waiting => ImportStrings.waiting,
         ImportItemPhase.checking => ImportStrings.checking,
+        ImportItemPhase.converting =>
+          item.fraction == null ? ImportStrings.converting : ImportStrings.convertingPercent((item.fraction!.clamp(0.0, 1.0) * 100).round()),
         ImportItemPhase.copying =>
           item.fraction == null ? ImportStrings.copying : ImportStrings.copyingPercent((item.fraction!.clamp(0.0, 1.0) * 100).round()),
         ImportItemPhase.done => ImportStrings.added,
@@ -772,7 +810,7 @@ class _ImportMediaSheetState extends ConsumerState<ImportMediaSheet> {
   /// Progress bar value: null hides it; NaN means indeterminate.
   double? _progressOf(_ItemState item) => switch (item.phase) {
         ImportItemPhase.checking => double.nan,
-        ImportItemPhase.copying => item.fraction ?? double.nan,
+        ImportItemPhase.converting || ImportItemPhase.copying => item.fraction ?? double.nan,
         _ => null,
       };
 

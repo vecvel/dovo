@@ -514,13 +514,15 @@ final dependencyRules = <DependencyRule>[
   DependencyRule(
     '7',
     'dovo_editor',
-    'dovo_editor never depends on the plugin; dovo_features only via chrome/orientation/storage.dart',
+    'dovo_editor never depends on the plugin; dovo_features only via chrome/orientation/storage/media_rewrap.dart',
     (repo, pkg, report) {
       _forbidPackages(pkg, {'dovo_editor_engine'}, report, why: 'dovo_editor talks to the engine API only');
       const featureEntryPoints = {
         'package:dovo_features/chrome.dart',
         'package:dovo_features/orientation.dart',
         'package:dovo_features/storage.dart',
+        // NAT-02: the MKV → MP4 rewrap port for the import sheet (docs/v1.2/player/NATIVE_ENGINE.md).
+        'package:dovo_features/media_rewrap.dart',
       };
       for (final file in pkg.dartFiles) {
         for (final uri in file.uris) {

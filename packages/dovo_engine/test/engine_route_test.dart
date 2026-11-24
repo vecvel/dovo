@@ -25,8 +25,10 @@ void main() {
             reason: ext);
       }
       expect(routeFor(const MediaSource(uri: 'file:///media/a.mkv'), nativeEngine: true), EngineRoute.avPlayerIfPlayable);
-      expect(routeFor(MediaSource.network('https://cdn.example/v/clip.mkv'), nativeEngine: true), EngineRoute.mpv,
-          reason: 'links stay on libmpv in phase 1');
+      expect(routeFor(MediaSource.network('https://cdn.example/v/clip.mkv?t=1'), nativeEngine: true),
+          EngineRoute.avPlayerIfPlayable, reason: 'links read through range requests');
+      expect(routeFor(const MediaSource(uri: 'https://cdn.example/v/clip.mkv', httpHeaders: {'Cookie': 'a'}), nativeEngine: true),
+          EngineRoute.mpv, reason: 'links with headers stay on libmpv');
       for (final ext in ['avi', 'flv', 'ts', 'wmv']) {
         expect(routeFor(MediaSource.file('/media/clip.$ext'), nativeEngine: true), EngineRoute.mpv, reason: ext);
       }

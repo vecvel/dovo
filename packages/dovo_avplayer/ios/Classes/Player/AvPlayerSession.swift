@@ -42,37 +42,69 @@ final class AvPlayerLayerView: UIView {
 
   // MARK: Native engine (docs/v1.2/player/NATIVE_ENGINE.md)
 
-  /// The native engine's display layer, above the (then idle) AVPlayerLayer.
+  /// The native engine's display layer, above the (then idle) AVPlayerLayer, and its subtitles.
   private var nativeLayer: CALayer?
-  private let subtitleLabel: UILabel = {
-    let label = UILabel()
-    label.numberOfLines = 0
-    label.textAlignment = .center
-    label.isHidden = true
-    label.isUserInteractionEnabled = false
-    return label
+  private let subtitleLayer: CALayer = {
+    let layer = CALayer()
+    layer.contentsGravity = .resize
+    layer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
+    return layer
   }()
 
-  /// The subtitle line the native engine shows now (nil: none).
-  var nativeSubtitle: String? {
-    didSet {
-      guard nativeSubtitle != oldValue else { return }
-      styleSubtitle()
-      setNeedsLayout()
+  /// The video picture's size (for where the picture, and so the subtitles, sit).
+  var nativePictureSize: CGSize = .zero {
+    didSet { if nativePictureSize != oldValue { setNeedsLayout() } }
+  }
+
+  var nativeGravity: AVLayerVideoGravity = .resizeAspect {
+    didSet { if nativeGravity != oldValue { setNeedsLayout() } }
+  }
+
+  /// Where the picture is drawn in the view (the subtitles' canvas).
+  var nativeVideoRect: CGRect {
+    guard nativePictureSize.width > 0, nativePictureSize.height > 0 else { return bounds }
+    switch nativeGravity {
+    case .resize: return bounds
+    case .resizeAspectFill:
+      let scale = max(bounds.width / nativePictureSize.width, bounds.height / nativePictureSize.height)
+      let size = CGSize(width: nativePictureSize.width * scale, height: nativePictureSize.height * scale)
+      return CGRect(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2, width: size.width, height: size.height)
+    default: return AVMakeRect(aspectRatio: nativePictureSize, insideRect: bounds)
     }
   }
 
+  /// The subtitle canvas in pixels.
+  var nativeSubtitlePixelSize: CGSize {
+    let rect = nativeVideoRect
+    let scale = window?.screen.scale ?? UIScreen.main.scale
+    return CGSize(width: (rect.width * scale).rounded(), height: (rect.height * scale).rounded())
+  }
+
+  private var shownSubtitle: CGImage?
+
+  /// Shows [image] over the picture ([force]: set it even when it is the same image).
+  func setNativeSubtitle(_ image: CGImage?, force: Bool = false) {
+    guard force || image !== shownSubtitle else { return }
+    shownSubtitle = image
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    subtitleLayer.contents = image
+    subtitleLayer.frame = nativeVideoRect
+    CATransaction.commit()
+  }
+
   func showNative(_ layer: CALayer) {
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
     if nativeLayer !== layer {
       nativeLayer?.removeFromSuperlayer()
       nativeLayer = layer
-      CATransaction.begin()
-      CATransaction.setDisableActions(true)
       layer.frame = bounds
       self.layer.addSublayer(layer)
-      CATransaction.commit()
     }
-    if subtitleLabel.superview == nil { addSubview(subtitleLabel) }
+    subtitleLayer.removeFromSuperlayer()
+    self.layer.addSublayer(subtitleLayer)
+    CATransaction.commit()
     setNeedsLayout()
   }
 
@@ -80,8 +112,8 @@ final class AvPlayerLayerView: UIView {
     guard nativeLayer === layer else { return }
     layer.removeFromSuperlayer()
     nativeLayer = nil
-    nativeSubtitle = nil
-    subtitleLabel.removeFromSuperview()
+    subtitleLayer.contents = nil
+    subtitleLayer.removeFromSuperlayer()
   }
 
   override func layoutSubviews() {
@@ -89,40 +121,8 @@ final class AvPlayerLayerView: UIView {
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     nativeLayer?.frame = bounds
+    subtitleLayer.frame = nativeVideoRect
     CATransaction.commit()
-    if !subtitleLabel.isHidden {
-      styleSubtitle()
-      let width = bounds.width * 0.9
-      let size = subtitleLabel.sizeThatFits(CGSize(width: width, height: bounds.height))
-      let bottom = max(12, bounds.height * 0.06)
-      subtitleLabel.frame = CGRect(x: (bounds.width - size.width) / 2, y: bounds.height - bottom - size.height,
-                                   width: size.width, height: size.height)
-    }
-  }
-
-  /// White text with a dark outline and shadow, sized to the picture's height.
-  private func styleSubtitle() {
-    guard let text = nativeSubtitle, !text.isEmpty else {
-      subtitleLabel.isHidden = true
-      subtitleLabel.attributedText = nil
-      return
-    }
-    let fontSize = min(max(bounds.height * 0.052, 14), 44)
-    let shadow = NSShadow()
-    shadow.shadowColor = UIColor.black.withAlphaComponent(0.9)
-    shadow.shadowBlurRadius = 3
-    shadow.shadowOffset = CGSize(width: 0, height: 1)
-    let paragraph = NSMutableParagraphStyle()
-    paragraph.alignment = .center
-    subtitleLabel.attributedText = NSAttributedString(string: text, attributes: [
-      .font: UIFont.systemFont(ofSize: fontSize, weight: .semibold),
-      .foregroundColor: UIColor.white,
-      .strokeColor: UIColor.black,
-      .strokeWidth: -2.5,
-      .shadow: shadow,
-      .paragraphStyle: paragraph,
-    ])
-    subtitleLabel.isHidden = false
   }
 }
 
