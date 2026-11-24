@@ -164,7 +164,7 @@ case "xll":
       if let r = DtsLosslessDecoder().decode(data, at: x, limit: l.range.size) {
         print("frameSize \(r.size)")
         for s in r.sets {
-          print("set ch=\(s.samples.count) spk=\(s.speakers.map { String($0, radix: 16) }) res=\(s.residual) bits=\(s.bitResolution)/\(s.bitWidth) fs=\(s.sampleRate) primary=\(s.primary) hier=\(s.hierarchical) dmx=\(s.downmixEmbedded) type=\(s.downmixType.map(String.init) ?? "-") codes=\(s.downmixCodes.count)")
+          print("set ch=\(s.samples.count) spk=\(s.speakers.map { String($0, radix: 16) }) res=\(s.residual) bits=\(s.bitResolution)/\(s.bitWidth) fs=\(s.sampleRate) primary=\(s.primary) hier=\(s.hierarchical) dmx=\(s.downmixEmbedded) type=\(s.downmixType.map(String.init) ?? "-") codes=\(s.downmixCodes.map { ($0 & 0x100 != 0 ? "+" : "-") + String($0 & 0xFF) })")
           for (i, c) in s.samples.enumerated() { print("  ch\(i) first: \(c.prefix(6)) max \(c.map { abs(Int($0)) }.max() ?? 0)") }
         }
       } else { print("decode failed") }
