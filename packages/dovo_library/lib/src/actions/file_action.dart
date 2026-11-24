@@ -106,12 +106,15 @@ final class FileActionTarget {
   /// Photo or video.
   bool get isMedia => item is PhotoMediaItem || item is VideoMediaItem;
 
-  /// A Matroska video (`.mkv` / `.webm`): the ones "Save as MP4" rewraps.
-  bool get isMatroskaVideo {
+  /// A video in a container "Save as MP4" rewraps: Matroska / WebM, MPEG-TS / M2TS, AVI and FLV
+  /// (the native writer decides per file whether its codecs fit MP4).
+  bool get isRewrappableVideo {
     if (item is! VideoMediaItem) return false;
     final name = (localPath ?? item.name).toLowerCase();
-    return name.endsWith('.mkv') || name.endsWith('.webm');
+    final dot = name.lastIndexOf('.');
+    return dot > 0 && rewrappableVideoExtensions.contains(name.substring(dot + 1));
   }
+
 
   /// A PDF document (the page tools' input, HOM-28; Compress, HOM-31).
   bool get isPdf => switch (item) {
@@ -126,6 +129,9 @@ final class FileActionTarget {
         _ => item.mimeType == 'application/pdf',
       };
 }
+
+/// Video containers "Save as MP4" applies to (dovo_engine's `rewrappableExtensions`).
+const Set<String> rewrappableVideoExtensions = {'mkv', 'webm', 'ts', 'm2ts', 'mts', 'm2t', 'avi', 'flv'};
 
 /// The local path of [uri] (an absolute path, a Windows drive path or a `file://` URI), or null.
 /// A `file://` URI becomes a path of the host's style (backslashes on Windows); [windows] picks the
@@ -148,7 +154,8 @@ String? localPathOf(String uri, {bool? windows}) {
 /// [canOpenIn], [canSaveOut] and [canSaveToPhotos]; [canPdfTools] (the page tools are wired, HOM-28)
 /// adds "Organise pages" and "Merge with…" for a readable PDF; [canCompress] (a compress handler
 /// exists, HOM-31) adds "Compress…"; [canSign] (a sign handler exists, HOM-30) adds "Sign…";
-/// [canRewrap] (the native rewrap writer exists) adds "Save as MP4" for a Matroska library video.
+/// [canRewrap] (the native rewrap writer exists) adds "Save as MP4" for a library video in a
+/// container it rewraps ([FileActionTarget.isRewrappableVideo]).
 List<FileAction> fileActionsFor(
   FileActionTarget target, {
   required bool canShare,
@@ -175,7 +182,7 @@ List<FileAction> fileActionsFor(
     if (lib) FileAction.favourite,
     if (out && canSaveOut) FileAction.saveOut,
     if (out && canSaveToPhotos && target.isMedia) FileAction.saveToPhotos,
-    if (canRewrap && lib && target.isMatroskaVideo) FileAction.saveAsMp4,
+    if (canRewrap && lib && target.isRewrappableVideo) FileAction.saveAsMp4,
     if (canCompress && out && target.isPdf) FileAction.compressPdf,
     if (lib) FileAction.delete,
   ];

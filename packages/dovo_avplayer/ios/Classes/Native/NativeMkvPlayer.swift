@@ -1,7 +1,8 @@
 // OWNER: NAT-01
 //
-// The native engine's player (docs/v1.2/player/NATIVE_ENGINE.md): Dovo's Matroska reader feeds
-// Apple's renderers, so playback costs what AVPlayer costs.
+// The native engine's player (docs/v1.2/player/NATIVE_ENGINE.md): Dovo's own container readers
+// (Matroska, MPEG-TS, AVI, FLV, Ogg, ASF) feed Apple's renderers, so playback costs what AVPlayer
+// costs.
 //
 // - Bytes: a local file or an http(s) link (range requests read ahead; playback waits while the
 //   link catches up, reported as buffering).
@@ -32,9 +33,9 @@ extension NativeMkvProbe {
   static func probe(_ url: URL) async -> AvCanPlayResult {
     await withCheckedContinuation { (continuation: CheckedContinuation<AvCanPlayResult, Never>) in
       DispatchQueue.global(qos: .userInitiated).async {
-        guard let demuxer = MkvDemuxer(url: url) else {
+        guard let demuxer = MediaReaders.open(url) else {
           continuation.resume(returning: AvCanPlayResult(playable: false, hasVideo: false, hasAudio: false,
-                                                         reason: "native: not matroska"))
+                                                         reason: "native: container not readable"))
           return
         }
         guard let plan = plan(demuxer) else {
@@ -91,7 +92,7 @@ final class NativeMkvPlayer: NSObject {
   // Demux queue state.
   private let queue = DispatchQueue(label: "dovo.native.demux", qos: .userInitiated)
   private var pumpTimer: DispatchSourceTimer?
-  private var demuxer: MkvDemuxer?
+  private var demuxer: MediaReader?
   private var qRunning = false
   private var qVideoTrack = 0
   private var qVideoFormat: CMVideoFormatDescription?
@@ -138,9 +139,9 @@ final class NativeMkvPlayer: NSObject {
     self.url = url
     loading = true
     onChange()
-    let made: (MkvDemuxer, NativeMkvProbe.Plan, NativeSubtitles)? = await withCheckedContinuation { continuation in
+    let made: (MediaReader, NativeMkvProbe.Plan, NativeSubtitles)? = await withCheckedContinuation { continuation in
       queue.async {
-        guard let demuxer = MkvDemuxer(url: url), let plan = NativeMkvProbe.plan(demuxer) else {
+        guard let demuxer = MediaReaders.open(url), let plan = NativeMkvProbe.plan(demuxer) else {
           continuation.resume(returning: nil)
           return
         }
@@ -279,7 +280,7 @@ final class NativeMkvPlayer: NSObject {
     }
   }
 
-  private func route(_ p: MkvPacket) {
+  private func route(_ p: MediaPacket) {
     if p.track == qVideoTrack {
       lastEndNs = max(lastEndNs, p.ptsNs + (p.durationNs ?? qVideoFrameNs))
       guard !qVideoOff, let format = qVideoFormat else { return }
@@ -702,7 +703,7 @@ final class NativeMkvPlayer: NSObject {
   }
 
   private static func decodeFrame(url: URL, track: Int, format: CMVideoFormatDescription, atNs target: Int64) -> Data? {
-    guard let reader = MkvDemuxer(url: url) else { return nil }
+    guard let reader = MediaReaders.open(url) else { return nil }
     reader.seek(toNs: target, videoTrack: track)
     var session: VTDecompressionSession?
     let attributes = [kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA] as CFDictionary

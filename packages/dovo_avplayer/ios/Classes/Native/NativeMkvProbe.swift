@@ -1,41 +1,40 @@
 // OWNER: NAT-01
 //
-// What the native engine plays (docs/v1.2/player/NATIVE_ENGINE.md): a Matroska file or link whose
-// video the device decodes in hardware and whose every audio track the engine decodes. Shared by
-// the player, the MP4 rewrap writer and the Mac codec harness.
+// What the native engine plays (docs/v1.2/player/NATIVE_ENGINE.md): a file or link in a container
+// one of its readers knows (Matroska / WebM, MPEG-TS / M2TS, AVI, FLV, Ogg, ASF) whose video the
+// device decodes in hardware and whose every audio track the engine decodes. Shared by the player,
+// the MP4 rewrap writer and the Mac codec harness.
 
 import CoreMedia
 import Foundation
 
 /// Whether the native engine plays a file or link, and what it would play.
-enum NativeMkvProbe {
-  static let extensions: Set<String> = ["mkv", "webm"]
+enum NativeProbe {
+  static var extensions: Set<String> { MediaReaders.extensions }
 
-  /// A local file or an http(s) link whose path ends in a Matroska extension.
-  static func isCandidate(_ url: URL) -> Bool {
-    guard extensions.contains(url.pathExtension.lowercased()) else { return false }
-    if url.isFileURL { return true }
-    let scheme = url.scheme?.lowercased()
-    return scheme == "http" || scheme == "https"
-  }
+  /// A local file or an http(s) link whose path ends in an extension a reader handles.
+  static func isCandidate(_ url: URL) -> Bool { MediaReaders.isCandidate(url) }
 
   struct Plan {
-    let video: MkvTrack
+    let video: MediaTrack
     let videoFormat: CMVideoFormatDescription
-    let audios: [(track: MkvTrack, format: NativeFormats.Audio)]
+    let audios: [(track: MediaTrack, format: NativeFormats.Audio)]
   }
 
-  /// What [demuxer] plays natively: a hardware-decodable video and only playable audio tracks
+  /// What [reader] plays natively: a hardware-decodable video and only playable audio tracks
   /// (a file with one audio track the engine can't play stays with libmpv, so none is lost).
-  static func plan(_ demuxer: MkvDemuxer) -> Plan? {
-    let videos = demuxer.tracks.filter { $0.kind == .video && $0.isEnabled }
+  static func plan(_ reader: MediaReader) -> Plan? {
+    let videos = reader.tracks.filter { $0.kind == .video && $0.isEnabled }
     guard let video = videos.first(where: { $0.isDefault }) ?? videos.first,
           let videoFormat = NativeFormats.video(video) else { return nil }
-    var audios: [(track: MkvTrack, format: NativeFormats.Audio)] = []
-    for track in demuxer.tracks where track.kind == .audio && track.isEnabled {
+    var audios: [(track: MediaTrack, format: NativeFormats.Audio)] = []
+    for track in reader.tracks where track.kind == .audio && track.isEnabled {
       guard let format = NativeFormats.audio(track) else { return nil }
       audios.append((track, format))
     }
     return Plan(video: video, videoFormat: videoFormat, audios: audios)
   }
 }
+
+/// The probe's name from the Matroska-only engine, kept while code written against it moves over.
+typealias NativeMkvProbe = NativeProbe

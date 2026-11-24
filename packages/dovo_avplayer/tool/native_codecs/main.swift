@@ -7,6 +7,8 @@
 //
 // AirPlay's HLS packager (step 4): `hls file.mkv outdir` writes every playlist and segment of a
 // file to a folder; `hlsserve file.mkv` serves it on this Mac's network address until stopped.
+// The container readers (step 5a): `demux file [seconds]` lists the tracks and per-track packet
+// counts, keyframes and first / last times (after a seek when given); `rewrap in out.mp4` writes MP4.
 
 import CoreMedia
 import Foundation
@@ -183,6 +185,31 @@ case "xll":
     }
     offset = next + ext.size
     frame += 1
+  }
+case "demux":
+  // Any container through its reader: tracks, then per track the packet count, keyframes, first
+  // and last time; with a third argument (seconds), a seek there first.
+  guard let reader = MediaReaders.open(URL(fileURLWithPath: args[2])) else { fail("no reader") }
+  print("container=\(reader.container.rawValue) duration=\(reader.durationNs / 1_000_000)ms native=\(NativeProbe.plan(reader) != nil)")
+  for t in reader.tracks {
+    print("track \(t.number) \(t.kind) \(t.codecId) \(t.width)x\(t.height) rate=\(t.sampleRate) ch=\(t.channels) "
+      + "config=\(t.codecPrivate?.count ?? 0) frame=\(t.defaultDurationNs ?? 0) lang=\(t.language ?? "-")")
+  }
+  if args.count >= 4, let seconds = Double(args[3]) {
+    reader.seek(toNs: Int64(seconds * 1_000_000_000), videoTrack: nil)
+  }
+  var stats: [Int: (count: Int, keys: Int, first: Int64, last: Int64, bytes: Int)] = [:]
+  while let p = reader.nextPacket() {
+    var s = stats[p.track] ?? (0, 0, p.ptsNs, p.ptsNs, 0)
+    s.count += 1
+    s.keys += p.keyframe ? 1 : 0
+    s.first = min(s.first, p.ptsNs)
+    s.last = max(s.last, p.ptsNs)
+    s.bytes += p.data.count
+    stats[p.track] = s
+  }
+  for (track, s) in stats.sorted(by: { $0.key < $1.key }) {
+    print("packets \(track): count=\(s.count) keys=\(s.keys) first=\(s.first / 1_000_000)ms last=\(s.last / 1_000_000)ms bytes=\(s.bytes)")
   }
 case "rewrap":
   let started = Date()

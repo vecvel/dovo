@@ -173,7 +173,8 @@ final class AvPlayerSession: NSObject {
   /// The item generation whose PiP controller was already rebuilt once for not becoming possible.
   private var pipRebuiltFor = -1
 
-  /// The native engine playing the current file (an MKV / WebM it decodes in hardware), if any;
+  /// The native engine playing the current file (a container it reads, with video it decodes in
+  /// hardware), if any;
   /// every call goes to it while it is set (docs/v1.2/player/NATIVE_ENGINE.md).
   private var native: NativeMkvPlayer?
 
@@ -214,7 +215,7 @@ final class AvPlayerSession: NSObject {
       return
     }
     isLocal = request.isLocalFile || url.isFileURL
-    if NativeMkvProbe.isCandidate(url) {
+    if NativeProbe.isCandidate(url) {
       await openNative(request, url: url, generation: gen)
       return
     }

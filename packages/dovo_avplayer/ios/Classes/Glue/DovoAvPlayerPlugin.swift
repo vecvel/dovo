@@ -136,7 +136,7 @@ final class AvPlayerHostApiImpl: NSObject, AvPlayerHostApi, AvStateSink {
 
   func dispose(playerId: Int64) throws { sessions.removeValue(forKey: playerId)?.dispose() }
 
-  // MARK: Rewrap (MKV / WebM → MP4, the native engine's writer)
+  // MARK: Rewrap (MKV, WebM, TS, AVI, FLV, ASF → MP4, the native engine's writer)
 
   private var rewraps: [String: NativeRewrapper] = [:]
 

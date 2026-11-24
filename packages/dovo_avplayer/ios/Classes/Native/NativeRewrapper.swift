@@ -1,11 +1,13 @@
 // OWNER: NAT-02
 //
-// MKV / WebM → MP4 without re-encoding the picture (docs/v1.2/player/NATIVE_ENGINE.md, foundation):
-// the editor's import of MKV files, Save as MP4 and Save to Photos. Dovo's Matroska reader hands
-// the compressed frames to an AVAssetWriter in pass-through:
+// MKV / WebM / TS / M2TS / AVI / FLV / ASF → MP4 without re-encoding the picture
+// (docs/v1.2/player/NATIVE_ENGINE.md, foundation and step 5a): the editor's import of such files,
+// Save as MP4 and Save to Photos. Dovo's own container readers hand the compressed frames to an
+// AVAssetWriter in pass-through:
 //
-// - Video is copied as it is (H.264, HEVC, Dolby Vision HEVC). Matroska stores no decode times, so
-//   they are rebuilt from the presentation times of a small reorder window (B-frames need them).
+// - Video is copied as it is (H.264, HEVC, Dolby Vision HEVC). Containers with decode times
+//   (MPEG-TS, FLV) give them; for the others (Matroska, AVI) they are rebuilt from the presentation
+//   times of a small reorder window (B-frames need them).
 // - Audio: AAC is copied; any other codec the engine plays is decoded (NativeAudioDecoder) and
 //   encoded to AAC by the writer, so Photos and the editor take every file.
 // - Subtitles and attachments are left out.
@@ -54,13 +56,13 @@ final class NativeRewrapper {
 
   /// Whether [url] can be rewrapped (the native engine reads it).
   static func canRewrap(_ url: URL) -> Bool {
-    guard let demuxer = MkvDemuxer(url: url) else { return false }
-    return NativeMkvProbe.plan(demuxer) != nil
+    guard let demuxer = MediaReaders.open(url) else { return false }
+    return NativeProbe.plan(demuxer) != nil
   }
 
   /// Rewraps the file (blocking: call on a background queue).
   func run() -> Outcome {
-    guard let demuxer = MkvDemuxer(url: input), let plan = NativeMkvProbe.plan(demuxer) else { return fail("unsupported") }
+    guard let demuxer = MediaReaders.open(input), let plan = NativeProbe.plan(demuxer) else { return fail("unsupported") }
     let size = NativeFormats.displaySize(plan.video)
     let part = output.appendingPathExtension("part")
     try? FileManager.default.removeItem(at: part)
@@ -95,7 +97,7 @@ final class NativeRewrapper {
     guard writer.startWriting() else { return fail("write") }
     writer.startSession(atSourceTime: NativeSamples.time(ns: shift))
 
-    var window: [MkvPacket] = []
+    var window: [MediaPacket] = []
     var lastDts = Int64.min
     var videoQueue: [CMSampleBuffer] = []
     var audioQueue: [CMSampleBuffer] = []
@@ -108,9 +110,17 @@ final class NativeRewrapper {
     var audioSamples = 0
     let delay = audioEntry?.format.delayNs ?? 0
 
-    func emitVideo(_ p: MkvPacket) {
-      let minPts = window.map(\.ptsNs).min().map { min($0, p.ptsNs) } ?? p.ptsNs
-      let dts = max(lastDts == .min ? minPts - shift : lastDts + 1, minPts - shift / 3)
+    func emitVideo(_ p: MediaPacket) {
+      let dts: Int64
+      if let stored = p.dtsNs {
+        // The container's decode time, kept increasing, never after the frame's presentation and
+        // never before the session's start.
+        let bounded = max(min(stored, p.ptsNs), -shift)
+        dts = lastDts == .min ? bounded : max(bounded, lastDts + 1)
+      } else {
+        let minPts = window.map(\.ptsNs).min().map { min($0, p.ptsNs) } ?? p.ptsNs
+        dts = max(lastDts == .min ? minPts - shift : lastDts + 1, minPts - shift / 3)
+      }
       lastDts = dts
       if let sample = NativeSamples.video(p.data, format: plan.videoFormat, ptsNs: p.ptsNs + shift, dtsNs: dts + shift,
                                           durationNs: p.durationNs ?? frameNs, keyframe: p.keyframe) {

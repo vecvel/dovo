@@ -1,6 +1,7 @@
-// MKV / WebM → MP4 without re-encoding the picture (docs/v1.2/player/NATIVE_ENGINE.md, foundation):
-// dovo_avplayer's native rewrap writer behind a small Dart interface, used by the editor's import of
-// MKV files and the library's Save as MP4 / Save to Photos. Nothing is logged (rule 30).
+// MKV / WebM / TS / M2TS / AVI / FLV → MP4 without re-encoding the picture
+// (docs/v1.2/player/NATIVE_ENGINE.md, foundation and step 5a): dovo_avplayer's native rewrap writer
+// behind a small Dart interface, used by the editor's import of such files and the library's Save
+// as MP4 / Save to Photos. Nothing is logged (rule 30).
 
 import 'package:dovo_avplayer/dovo_avplayer.dart';
 
@@ -23,7 +24,8 @@ final class RewrapOutcome {
 
 /// Rewraps a video into an MP4.
 abstract interface class MediaRewrapper {
-  /// Whether [path] can be rewrapped (a local MKV / WebM the native engine reads).
+  /// Whether [path] can be rewrapped (a local file of [rewrappableExtensions] the native engine
+  /// reads, with H.264 or HEVC video).
   Future<bool> canRewrap(String path);
 
   /// Writes [inputPath] as an MP4 at [outputPath]; [onProgress] gets 0–1. Cancel with [cancel]
@@ -36,8 +38,9 @@ abstract interface class MediaRewrapper {
   });
 }
 
-/// The extensions a rewrap applies to.
-const Set<String> rewrappableExtensions = {'mkv', 'webm'};
+/// The extensions a rewrap applies to: containers whose video is usually H.264 or HEVC, which MP4
+/// takes as it is (WMV / ASF, mostly VC-1, and Theora OGV are left out).
+const Set<String> rewrappableExtensions = {'mkv', 'webm', 'ts', 'm2ts', 'mts', 'm2t', 'avi', 'flv'};
 
 /// Whether [path] has a rewrappable extension (the native check decides for sure).
 bool isRewrappablePath(String path) {
