@@ -1,0 +1,396 @@
+// OWNER: NAT-06
+//
+// Dovo's own Dolby TrueHD (MLP) decoder (docs/v1.2/player/NATIVE_ENGINE.md, step 3b). TrueHD is
+// lossless: each substream codes some channels as Huffman + LSB residuals, predicted by FIR/IIR
+// filters, and a chain of primitive matrices turns the coded channels into a presentation (2.0,
+// 5.1 or the 7.1 bed of an Atmos stream). This decoder decodes the substreams up to the fullest
+// presentation it outputs (7.1 at most; Atmos object data in a later substream is skipped, so an
+// Atmos stream plays as its 7.1 bed) and hands out Float32 PCM.
+//
+// Checked bit for bit against reference decodes with tool/native_codecs (lossless means exact).
+
+import CoreMedia
+import Foundation
+
+final class TrueHdDecoder: NativePcmDecoder {
+  private(set) var sampleRate: Double = 48000
+  private(set) var channels: Int
+  private(set) var outputFormat: CMAudioFormatDescription
+  private var speakers: [NativeSpeaker]
+
+  // Limits of the format.
+  private static let maxChannels = 16
+  private static let maxBlockSize = 160 * 16
+  private static let maxMatrices = 16
+  private static let maxFir = 8
+  private static let maxIir = 4
+
+  private struct Filter {
+    var order = 0
+    var shift = 0
+    var coeff = [Int32](repeating: 0, count: 8)
+    var state = [Int32](repeating: 0, count: 8)
+  }
+
+  private struct Channel {
+    var fir = Filter()
+    var iir = Filter()
+    var huffOffset: Int32 = 0
+    var signHuffOffset: Int32 = 0
+    var codebook = 0
+    var huffLsbs = 24
+  }
+
+  /// One substream's decoding state.
+  private struct Substream {
+    var restartSeen = false
+    var minChannel = 0
+    var maxChannel = 0
+    var maxMatrixChannel = 0
+    var noiseType = false
+    var chAssign = [Int](repeating: 0, count: 16)
+    var paramPresence: UInt32 = 0xFF
+    var blockSize = 8
+    var matrices = 0
+    var matrixOut = [Int](repeating: 0, count: 16)
+    var lsbBypass = [Bool](repeating: false, count: 16)
+    var matrixCoeff = [[Int32]](repeating: [Int32](repeating: 0, count: 18), count: 16)
+    var matrixNoiseShift = [Int](repeating: 0, count: 16)
+    var quantStep = [Int](repeating: 0, count: 16)
+    var outputShift = [Int](repeating: 0, count: 16)
+    var channels = [Channel](repeating: Channel(), count: 16)
+  }
+
+  private var substreams = [Substream](repeating: Substream(), count: 4)
+  private var substreamCount = 0
+  /// The substream whose presentation is output.
+  private var outputSubstream = 0
+  /// Decoded samples of the current access unit, [sample][channel].
+  private var samples = [[Int32]](repeating: [Int32](repeating: 0, count: 18), count: 160 * 16)
+  private var bypassed = [[UInt8]](repeating: [UInt8](repeating: 0, count: 16), count: 160 * 16)
+  private var blockPos = 0
+  private var pcm: [Float] = []
+
+  /// A decoder for a stream whose first major sync is [major].
+  convenience init?(major: TrueHdMajorSync) {
+    self.init(sampleRate: Double(major.sampleRate), channels: min(major.bestSpeakers.count, 8))
+    configure(major)
+  }
+
+  /// A decoder for a stream of [channels] at [sampleRate] (a container's values); the first major
+  /// sync confirms the layout.
+  init?(sampleRate: Double, channels: Int) {
+    let speakers = Self.defaultSpeakers(channels)
+    guard !speakers.isEmpty, let format = NativePcm.format(rate: sampleRate, speakers: speakers) else { return nil }
+    self.speakers = speakers
+    self.sampleRate = sampleRate
+    self.channels = speakers.count
+    outputFormat = format
+    outputSubstream = channels > 6 ? 2 : (channels > 2 ? 1 : 0)
+  }
+
+  /// The usual TrueHD order for [count] channels.
+  private static func defaultSpeakers(_ count: Int) -> [NativeSpeaker] {
+    let all: [NativeSpeaker] = [.left, .right, .center, .lfe, .leftSurround, .rightSurround, .rearSurroundLeft, .rearSurroundRight]
+    switch count {
+    case 1: return [.center]
+    case 2...8: return Array(all.prefix(count))
+    default: return []
+    }
+  }
+
+  /// Takes the layout, rate and presentation from a major sync (once, or when they change).
+  private func configure(_ major: TrueHdMajorSync) {
+    substreamCount = major.substreams
+    outputSubstream = Self.substream(for: major)
+    let wanted = Array(major.bestSpeakers.prefix(8))
+    guard !wanted.isEmpty, wanted != speakers || Double(major.sampleRate) != sampleRate,
+          let format = NativePcm.format(rate: Double(major.sampleRate), speakers: wanted) else { return }
+    speakers = wanted
+    channels = wanted.count
+    sampleRate = Double(major.sampleRate)
+    outputFormat = format
+  }
+
+  /// Which substream carries the presentation output: the 8-channel one (substream 2) when the
+  /// stream has it, else the 6-channel one (substream 1), else the 2-channel one.
+  private static func substream(for major: TrueHdMajorSync) -> Int {
+    if !major.speakers8.isEmpty, major.speakers8.count > major.speakers6.count, major.substreams >= 3 { return 2 }
+    return min(1, major.substreams - 1)
+  }
+
+  func reset() {
+    for i in substreams.indices { substreams[i].restartSeen = false }
+  }
+
+  // MARK: Huffman
+
+  /// The three residual codebooks: symbol i stands for i − 7, codes from the format's tables.
+  private static let codebooks: [[(code: UInt32, length: Int)]] = [
+    [(0x01, 9), (0x01, 8), (0x01, 7), (0x01, 6), (0x01, 5), (0x01, 4), (0x01, 3),
+     (0x04, 3), (0x05, 3), (0x06, 3), (0x07, 3),
+     (0x03, 3), (0x05, 4), (0x09, 5), (0x11, 6), (0x21, 7), (0x41, 8), (0x81, 9)],
+    [(0x01, 9), (0x01, 8), (0x01, 7), (0x01, 6), (0x01, 5), (0x01, 4), (0x01, 3),
+     (0x02, 2), (0x03, 2),
+     (0x03, 3), (0x05, 4), (0x09, 5), (0x11, 6), (0x21, 7), (0x41, 8), (0x81, 9)],
+    [(0x01, 9), (0x01, 8), (0x01, 7), (0x01, 6), (0x01, 5), (0x01, 4), (0x01, 3),
+     (0x01, 1),
+     (0x03, 3), (0x05, 4), (0x09, 5), (0x11, 6), (0x21, 7), (0x41, 8), (0x81, 9)],
+  ]
+
+  /// 9-bit lookup tables: (symbol, length) for every 9-bit prefix.
+  private static let lookups: [[(symbol: Int16, length: Int8)]] = codebooks.map { book in
+    var table = [(symbol: Int16, length: Int8)](repeating: (-1, 0), count: 512)
+    for (symbol, entry) in book.enumerated() {
+      let shift = 9 - entry.length
+      let base = Int(entry.code) << shift
+      for k in 0..<(1 << shift) { table[base + k] = (Int16(symbol), Int8(entry.length)) }
+    }
+    return table
+  }
+
+  // MARK: Decoding
+
+  func decode(_ packet: Data, ptsNs: Int64) -> CMSampleBuffer? {
+    var produced = 0
+    var offset = 0
+    pcm.removeAll(keepingCapacity: true)
+    while offset + 4 <= packet.count {
+      guard let unit = TrueHdAccessUnit.parse(packet, at: offset, substreams: substreamCount) else { break }
+      if let major = unit.major { configure(major) }
+      if let frames = decodeUnit(packet, unit: unit, at: offset) { produced += frames }
+      offset += unit.length
+    }
+    guard produced > 0 else { return nil }
+    return pcm.withUnsafeBufferPointer { NativePcm.sample($0, frames: produced, format: outputFormat, ptsNs: ptsNs) }
+  }
+
+  /// Decodes one access unit into [pcm]; the number of frames, or nil.
+  private func decodeUnit(_ data: Data, unit: TrueHdAccessUnit, at offset: Int) -> Int? {
+    let unitBytes = [UInt8](data[(offset + unit.dataOffset)..<(offset + unit.length)])
+    var start = 0
+    blockPos = 0
+    let last = min(outputSubstream, unit.substreamEnds.count - 1)
+    for s in 0...last {
+      let end = unit.substreamEnds[s]
+      guard end > start, end <= unitBytes.count else { return nil }
+      var bits = NativeBits(Array(unitBytes[start..<end]))
+      guard decodeSubstream(s, &bits, endBits: (end - start) * 8) else { return nil }
+      start = end
+    }
+    guard substreams[last].restartSeen, blockPos > 0 else { return nil }
+    rematrix(last)
+    output(last)
+    return blockPos
+  }
+
+  private func decodeSubstream(_ index: Int, _ b: inout NativeBits, endBits: Int) -> Bool {
+    var s = substreams[index]
+    defer { substreams[index] = s }
+    blockPos = 0
+    repeat {
+      if b.bit() {
+        if b.bit() {
+          guard readRestart(&s, &b) else { return false }
+        }
+        guard s.restartSeen else { return true }
+        guard readParams(&s, &b) else { return false }
+      }
+      guard s.restartSeen else { return true }
+      guard readBlock(&s, &b), b.position <= endBits else { return false }
+    } while !b.bit()
+    return true
+  }
+
+  private func readRestart(_ s: inout Substream, _ b: inout NativeBits) -> Bool {
+    guard b.read(13) == 0x31EA >> 1 else { return false }
+    s.noiseType = b.bit()
+    b.skip(16) // output timestamp
+    s.minChannel = Int(b.read(4))
+    s.maxChannel = Int(b.read(4))
+    s.maxMatrixChannel = Int(b.read(4))
+    guard s.minChannel <= s.maxChannel, s.maxChannel < Self.maxChannels, s.maxMatrixChannel < Self.maxChannels else { return false }
+    b.skip(4)  // noise shift
+    b.skip(23) // noise seed
+    b.skip(19)
+    b.skip(1)  // data check present
+    b.skip(8)  // lossless check
+    b.skip(16)
+    for ch in 0...s.maxMatrixChannel {
+      let assign = Int(b.read(6))
+      guard assign <= s.maxMatrixChannel else { return false }
+      s.chAssign[assign] = ch
+    }
+    b.skip(8) // checksum
+    // Defaults after a restart.
+    s.paramPresence = 0xFF
+    s.blockSize = 8
+    s.matrices = 0
+    for i in 0..<16 {
+      s.quantStep[i] = 0
+      s.outputShift[i] = 0
+      s.lsbBypass[i] = false
+      s.matrixNoiseShift[i] = 0
+    }
+    for ch in s.minChannel...s.maxChannel {
+      s.channels[ch] = Channel()
+      s.channels[ch].signHuffOffset = -(1 << 23)
+    }
+    s.restartSeen = true
+    return true
+  }
+
+  private func readParams(_ s: inout Substream, _ b: inout NativeBits) -> Bool {
+    if s.paramPresence & 1 != 0, b.bit() { s.paramPresence = b.read(8) }
+    if s.paramPresence & 0x80 != 0, b.bit() {
+      s.blockSize = Int(b.read(9))
+      guard s.blockSize > 0, s.blockSize <= 160 else { return false }
+    }
+    if s.paramPresence & 0x40 != 0, b.bit() {
+      s.matrices = Int(b.read(4))
+      let maxChan = s.maxMatrixChannel + (s.noiseType ? 0 : 2)
+      for m in 0..<s.matrices {
+        s.matrixOut[m] = Int(b.read(4))
+        let frac = Int(b.read(4))
+        s.lsbBypass[m] = b.bit()
+        guard s.matrixOut[m] <= s.maxMatrixChannel, frac <= 14 else { return false }
+        for ch in 0...maxChan {
+          var coeff: Int32 = 0
+          if b.bit() { coeff = b.readSigned(frac + 2) }
+          s.matrixCoeff[m][ch] = coeff * (1 << (14 - frac))
+        }
+        s.matrixNoiseShift[m] = s.noiseType ? Int(b.read(4)) : 0
+      }
+    }
+    if s.paramPresence & 0x20 != 0, b.bit() {
+      for ch in 0...s.maxMatrixChannel { s.outputShift[ch] = Int(b.readSigned(4)) }
+    }
+    if s.paramPresence & 0x10 != 0, b.bit() {
+      for ch in 0...s.maxChannel { s.quantStep[ch] = Int(b.read(4)) }
+    }
+    for ch in s.minChannel...s.maxChannel where b.bit() {
+      var c = s.channels[ch]
+      if s.paramPresence & 0x08 != 0, b.bit() { guard readFilter(&c.fir, &b, max: Self.maxFir, iir: false) else { return false } }
+      if s.paramPresence & 0x04 != 0, b.bit() { guard readFilter(&c.iir, &b, max: Self.maxIir, iir: true) else { return false } }
+      guard c.fir.order + c.iir.order <= 8 else { return false }
+      if c.fir.order > 0, c.iir.order > 0, c.fir.shift != c.iir.shift { return false }
+      if s.paramPresence & 0x02 != 0, b.bit() { c.huffOffset = b.readSigned(15) }
+      c.codebook = Int(b.read(2))
+      c.huffLsbs = Int(b.read(5))
+      guard c.huffLsbs <= 24 else { return false }
+      s.channels[ch] = c
+    }
+    // The offset that also undoes the codebooks' −7 symbol bias.
+    for ch in s.minChannel...s.maxChannel {
+      let c = s.channels[ch]
+      let lsbBits = c.huffLsbs - s.quantStep[ch]
+      let signShift = lsbBits + (c.codebook > 0 ? 2 - c.codebook : -1)
+      var offset = c.huffOffset
+      if c.codebook > 0 { offset -= 7 << lsbBits }
+      if signShift >= 0 { offset -= 1 << signShift }
+      s.channels[ch].signHuffOffset = offset
+    }
+    return true
+  }
+
+  private func readFilter(_ f: inout Filter, _ b: inout NativeBits, max: Int, iir: Bool) -> Bool {
+    let order = Int(b.read(4))
+    guard order <= max else { return false }
+    f.order = order
+    guard order > 0 else { return true }
+    f.shift = Int(b.read(4))
+    let coeffBits = Int(b.read(5))
+    let coeffShift = Int(b.read(3))
+    guard coeffBits >= 1, coeffBits <= 16, coeffBits + coeffShift <= 16 else { return false }
+    for i in 0..<order { f.coeff[i] = b.readSigned(coeffBits) * (1 << coeffShift) }
+    if b.bit() {
+      guard iir else { return false }
+      let stateBits = Int(b.read(4))
+      let stateShift = Int(b.read(4))
+      for i in 0..<order { f.state[i] = stateBits > 0 ? b.readSigned(stateBits) * (1 << stateShift) : 0 }
+    }
+    return true
+  }
+
+  /// One block: bypassed matrix LSBs, then each channel's residual, then the prediction filters.
+  private func readBlock(_ s: inout Substream, _ b: inout NativeBits) -> Bool {
+    guard blockPos + s.blockSize <= samples.count else { return false }
+    for i in 0..<s.blockSize {
+      let pos = blockPos + i
+      for m in 0..<s.matrices { bypassed[pos][m] = s.lsbBypass[m] ? (b.bit() ? 1 : 0) : 0 }
+      for ch in s.minChannel...s.maxChannel {
+        let c = s.channels[ch]
+        let quant = s.quantStep[ch]
+        let lsbBits = c.huffLsbs - quant
+        var value: Int32 = 0
+        if c.codebook > 0 {
+          let entry = Self.lookups[c.codebook - 1][Int(b.peek(9))]
+          guard entry.symbol >= 0 else { return false }
+          b.skip(Int(entry.length))
+          value = Int32(entry.symbol)
+        }
+        if lsbBits > 0 { value = (value << lsbBits) + Int32(bitPattern: b.read(lsbBits)) }
+        value = (value + c.signHuffOffset) << quant
+        samples[pos][ch] = value
+      }
+    }
+    for ch in s.minChannel...s.maxChannel { filter(&s, ch, from: blockPos, count: s.blockSize) }
+    blockPos += s.blockSize
+    return true
+  }
+
+  /// The FIR + IIR prediction of channel [ch] over [count] samples from [from].
+  private func filter(_ s: inout Substream, _ ch: Int, from: Int, count: Int) {
+    var c = s.channels[ch]
+    let firOrder = c.fir.order, iirOrder = c.iir.order
+    let shift = firOrder > 0 ? c.fir.shift : c.iir.shift
+    let mask: Int32 = ~((1 << s.quantStep[ch]) - 1)
+    for i in 0..<count {
+      var accum: Int64 = 0
+      for k in 0..<firOrder { accum += Int64(c.fir.state[k]) * Int64(c.fir.coeff[k]) }
+      for k in 0..<iirOrder { accum += Int64(c.iir.state[k]) * Int64(c.iir.coeff[k]) }
+      let predicted = Int32(truncatingIfNeeded: accum >> Int64(shift))
+      let result = (predicted &+ samples[from + i][ch]) & mask
+      // Newest first; the whole history moves, whatever the order (a later block may use more).
+      for k in stride(from: 7, to: 0, by: -1) {
+        c.fir.state[k] = c.fir.state[k - 1]
+        c.iir.state[k] = c.iir.state[k - 1]
+      }
+      c.fir.state[0] = result
+      c.iir.state[0] = result &- predicted
+      samples[from + i][ch] = result
+    }
+    s.channels[ch] = c
+  }
+
+  /// Applies the output substream's primitive matrices to the decoded channels.
+  private func rematrix(_ index: Int) {
+    let s = substreams[index]
+    let maxChan = s.maxMatrixChannel
+    for m in 0..<s.matrices {
+      let dest = s.matrixOut[m]
+      let mask: Int32 = ~((1 << s.quantStep[dest]) - 1)
+      let coeffs = s.matrixCoeff[m]
+      for i in 0..<blockPos {
+        var accum: Int64 = 0
+        for src in 0...maxChan { accum += Int64(samples[i][src]) * Int64(coeffs[src]) }
+        samples[i][dest] = (Int32(truncatingIfNeeded: accum >> 14) & mask) + Int32(bypassed[i][m])
+      }
+    }
+  }
+
+  /// The presentation's channels, in [speakers] order, as Float32.
+  private func output(_ index: Int) {
+    let s = substreams[index]
+    let n = channels
+    let scale = 1 / Float(1 << 23)
+    pcm.reserveCapacity(pcm.count + blockPos * n)
+    for i in 0..<blockPos {
+      for out in 0..<n {
+        let ch = out <= s.maxMatrixChannel ? s.chAssign[out] : out
+        let value = samples[i][ch] << s.outputShift[ch]
+        pcm.append(Float(value) * scale)
+      }
+    }
+  }
+}

@@ -134,8 +134,8 @@ enum NativeFormats {
 
   /// How a track's audio reaches the renderer.
   struct Audio {
-    /// The decoder input (every supported codec has one: the MP4 writer re-encodes from it).
-    let input: NativeAudioInput
+    /// Makes a decoder to PCM (every supported codec has one: the MP4 writer re-encodes from it).
+    let decoderFactory: () -> NativePcmDecoder?
     /// The compressed format for the renderer, or nil when the audio goes through a decoder.
     let passthrough: CMAudioFormatDescription?
     let sampleRate: Double
@@ -148,7 +148,7 @@ enum NativeFormats {
     var frameNs: Int64 { framesPerPacket > 0 ? Int64(Double(framesPerPacket) / sampleRate * 1_000_000_000) : 20_000_000 }
 
     /// A fresh decoder to PCM (each player or writer owns its own: decoders keep state).
-    func makeDecoder() -> NativePcmDecoder? { NativeAudioDecoder(input) }
+    func makeDecoder() -> NativePcmDecoder? { decoderFactory() }
   }
 
   static func isAac(_ id: String) -> Bool { id == "A_AAC" || id.hasPrefix("A_AAC/") }
@@ -194,6 +194,12 @@ enum NativeFormats {
       frames = 960
       asbd.mFormatID = kAudioFormatOpus
       passthrough = false
+    case "A_TRUEHD", "A_MLP":
+      // Dovo's own decoder (the speaker layout comes from the stream's first major sync).
+      guard t.codecId == "A_TRUEHD", t.sampleRate > 0, t.channels > 0 else { return nil }
+      let rate = t.sampleRate, count = t.channels
+      return Audio(decoderFactory: { TrueHdDecoder(sampleRate: rate, channels: count) }, passthrough: nil,
+                   sampleRate: rate, framesPerPacket: 0, isAac: false, delayNs: 0)
     case "A_ALAC":
       guard let config = t.codecPrivate, let info = alacConfig(config) else { return nil }
       rate = info.sampleRate
@@ -230,8 +236,8 @@ enum NativeFormats {
       // AudioToolbox can't decode it on this system: libmpv plays the file.
       return nil
     }
-    return Audio(input: input, passthrough: description, sampleRate: rate, framesPerPacket: frames,
-                 isAac: isAac(t.codecId), delayNs: t.codecDelayNs)
+    return Audio(decoderFactory: { NativeAudioDecoder(input) }, passthrough: description, sampleRate: rate,
+                 framesPerPacket: frames, isAac: isAac(t.codecId), delayNs: t.codecDelayNs)
   }
 
   /// A frame's length when the track gives none (laced audio, packets without a duration).

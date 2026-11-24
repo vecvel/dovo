@@ -31,6 +31,8 @@ final class NativeRewrapper {
   private let progress: (Double) -> Void
   private let lock = NSLock()
   private var cancelled = false
+  /// Why the last run failed, as an error domain and code (never a path), for diagnostics.
+  private(set) var diagnostic: String?
 
   init(input: URL, output: URL, progress: @escaping (Double) -> Void) {
     self.input = input
@@ -202,6 +204,7 @@ final class NativeRewrapper {
   }
 
   private func abort(_ writer: AVAssetWriter, _ part: URL, _ error: String) -> Outcome {
+    if let e = writer.error as NSError? { diagnostic = "\(e.domain) \(e.code)" }
     writer.cancelWriting()
     try? FileManager.default.removeItem(at: part)
     return fail(error)

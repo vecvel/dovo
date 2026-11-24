@@ -14,7 +14,7 @@ func fail(_ message: String) -> Never {
 }
 
 let args = CommandLine.arguments
-guard args.count == 3, let data = FileManager.default.contents(atPath: args[2]) else { fail("usage: native_codecs dts|thd <file>") }
+guard args.count >= 3, let data = FileManager.default.contents(atPath: args[2]) else { fail("usage: native_codecs dts|thd <file>") }
 
 switch args[1] {
 case "dts":
@@ -82,6 +82,42 @@ case "mkvaudio":
     let tag = layout.map { String(format: "%08x/%d", $0.pointee.mChannelLayoutTag, $0.pointee.mNumberChannelDescriptions) } ?? "none"
     print("track \(track.number) \(track.codecId): decoded rate=\(decoder.sampleRate) ch=\(decoder.channels) layout=\(tag) packets=\(packets) frames=\(frames) empty=\(empty)")
   }
+case "thdpcm":
+  // Decodes a raw TrueHD stream to signed 32-bit little-endian PCM (24 bits << 8, like the
+  // reference decoders write it) for a byte-for-byte comparison.
+  guard args.count == 4 || true, CommandLine.arguments.count >= 4 else { fail("usage: thdpcm in.thd out.s32") }
+  var offset = 0, substreams = 0
+  var decoder: TrueHdDecoder?
+  var out = Data()
+  var units = 0
+  while offset < data.count {
+    guard let unit = TrueHdAccessUnit.parse(data, at: offset, substreams: substreams) else { break }
+    if let m = unit.major {
+      substreams = m.substreams
+      if decoder == nil { decoder = TrueHdDecoder(major: m) }
+    }
+    if let decoder, let sample = decoder.decode(data.subdata(in: offset..<(offset + unit.length)), ptsNs: 0),
+       let block = CMSampleBufferGetDataBuffer(sample) {
+      let length = CMBlockBufferGetDataLength(block)
+      var floats = [Float](repeating: 0, count: length / 4)
+      _ = floats.withUnsafeMutableBytes { CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: length, destination: $0.baseAddress!) }
+      for f in floats {
+        var v = Int32((f * 8_388_608).rounded()) << 8
+        withUnsafeBytes(of: &v) { out.append(contentsOf: $0) }
+      }
+    }
+    units += 1
+    offset += unit.length
+  }
+  try! out.write(to: URL(fileURLWithPath: CommandLine.arguments[3]))
+  print("thdpcm units=\(units) channels=\(decoder?.channels ?? 0) bytes=\(out.count)")
+case "rewrap":
+  let started = Date()
+  let rewrapper = NativeRewrapper(input: URL(fileURLWithPath: args[2]), output: URL(fileURLWithPath: CommandLine.arguments[3])) { p in
+    FileHandle.standardError.write("\r\(Int(p * 100))%".data(using: .utf8)!)
+  }
+  let outcome = rewrapper.run()
+  print("\nrewrap ok=\(outcome.ok) error=\(outcome.error ?? "-") diag=\(rewrapper.diagnostic ?? "-") \(outcome.width)x\(outcome.height) dur=\(outcome.durationMs) in \(String(format: "%.2f", Date().timeIntervalSince(started)))s")
 default:
   fail("unknown mode")
 }

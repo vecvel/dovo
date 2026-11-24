@@ -27,38 +27,7 @@ import CoreImage
 import UIKit
 import VideoToolbox
 
-/// Whether the native engine plays a file or link, and what it would play.
-enum NativeMkvProbe {
-  static let extensions: Set<String> = ["mkv", "webm"]
-
-  /// A local file or an http(s) link whose path ends in a Matroska extension.
-  static func isCandidate(_ url: URL) -> Bool {
-    guard extensions.contains(url.pathExtension.lowercased()) else { return false }
-    if url.isFileURL { return true }
-    let scheme = url.scheme?.lowercased()
-    return scheme == "http" || scheme == "https"
-  }
-
-  struct Plan {
-    let video: MkvTrack
-    let videoFormat: CMVideoFormatDescription
-    let audios: [(track: MkvTrack, format: NativeFormats.Audio)]
-  }
-
-  /// What [demuxer] plays natively: a hardware-decodable video and only playable audio tracks
-  /// (a file with one audio track the engine can't play stays with libmpv, so none is lost).
-  static func plan(_ demuxer: MkvDemuxer) -> Plan? {
-    let videos = demuxer.tracks.filter { $0.kind == .video && $0.isEnabled }
-    guard let video = videos.first(where: { $0.isDefault }) ?? videos.first,
-          let videoFormat = NativeFormats.video(video) else { return nil }
-    var audios: [(track: MkvTrack, format: NativeFormats.Audio)] = []
-    for track in demuxer.tracks where track.kind == .audio && track.isEnabled {
-      guard let format = NativeFormats.audio(track) else { return nil }
-      audios.append((track, format))
-    }
-    return Plan(video: video, videoFormat: videoFormat, audios: audios)
-  }
-
+extension NativeMkvProbe {
   /// `canPlay` for a candidate, read on a background queue.
   static func probe(_ url: URL) async -> AvCanPlayResult {
     await withCheckedContinuation { (continuation: CheckedContinuation<AvCanPlayResult, Never>) in
