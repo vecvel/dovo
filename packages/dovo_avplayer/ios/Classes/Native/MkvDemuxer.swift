@@ -1,8 +1,8 @@
 // OWNER: NAT-01
 //
-// Dovo's own Matroska / WebM reader (docs/v1.2/player/NATIVE_ENGINE.md, phase 1): EBML parsing of
-// the header, Info, Tracks, Cues and Clusters of a local file, read with pread through a small
-// read-ahead window (no memory mapping, so files of any size work). It hands out compressed frames
+// Dovo's own Matroska / WebM reader (docs/v1.2/player/NATIVE_ENGINE.md): EBML parsing of the
+// header, Info, Tracks (colour, Dolby Vision mappings), Attachments (fonts), Cues and Clusters,
+// read from any MediaByteSource (a local file or an http(s) link). It hands out compressed frames
 // with their presentation time; Apple's decoders do the rest. Lacing (Xiph, EBML, fixed) and
 // header-stripping compression are handled; any other content encoding marks the track unusable.
 //
@@ -10,61 +10,6 @@
 // Nothing is logged, least of all a path or a title (rule 30).
 
 import Foundation
-
-/// A local file read by offset, with a read-ahead window for the many small EBML reads.
-final class MkvFile {
-  let size: Int64
-  private let fd: Int32
-  private var window = Data()
-  private var windowStart: Int64 = 0
-  private static let windowSize = 512 * 1024
-
-  init?(url: URL) {
-    let fd = Darwin.open(url.path, O_RDONLY)
-    guard fd >= 0 else { return nil }
-    var info = stat()
-    guard fstat(fd, &info) == 0 else {
-      Darwin.close(fd)
-      return nil
-    }
-    self.fd = fd
-    size = Int64(info.st_size)
-  }
-
-  deinit { Darwin.close(fd) }
-
-  /// [count] bytes at [offset], or nil past the end or on a read error.
-  func read(_ offset: Int64, _ count: Int) -> Data? {
-    guard count >= 0, offset >= 0, offset + Int64(count) <= size else { return nil }
-    if count == 0 { return Data() }
-    let end = offset + Int64(count)
-    if offset >= windowStart, end <= windowStart + Int64(window.count) {
-      let start = Int(offset - windowStart)
-      return window.subdata(in: start..<(start + count))
-    }
-    if count > Self.windowSize / 2 { return readDirect(offset, count) }
-    let length = Int(min(Int64(Self.windowSize), size - offset))
-    guard let fresh = readDirect(offset, length) else { return nil }
-    window = fresh
-    windowStart = offset
-    return window.subdata(in: 0..<count)
-  }
-
-  private func readDirect(_ offset: Int64, _ count: Int) -> Data? {
-    var data = Data(count: count)
-    var done = 0
-    let ok = data.withUnsafeMutableBytes { (buffer: UnsafeMutableRawBufferPointer) -> Bool in
-      guard let base = buffer.baseAddress else { return false }
-      while done < count {
-        let n = pread(fd, base + done, count - done, off_t(offset + Int64(done)))
-        if n <= 0 { return false }
-        done += n
-      }
-      return true
-    }
-    return ok ? data : nil
-  }
-}
 
 /// One element: its id, where its data starts and its size (nil: unknown size).
 struct MkvElement {
@@ -107,6 +52,30 @@ struct MkvTrack {
   var strippedHeader: Data?
   /// A content encoding this reader can't undo (zlib, encryption): the track can't be used.
   var unsupportedEncoding = false
+  /// Opus/AAC priming to drop at the start (CodecDelay).
+  var codecDelayNs: Int64 = 0
+  var colour = MkvColour()
+  /// A Dolby Vision configuration record (`dvcC` / `dvvC` block addition mapping) and its type.
+  var dolbyVision: (type: String, record: Data)?
+}
+
+/// The Colour element of a video track (ISO/IEC 23091-2 code points, SMPTE ST 2086 / CTA-861.3).
+struct MkvColour {
+  var matrix: Int?
+  var transfer: Int?
+  var primaries: Int?
+  var fullRange = false
+  var maxCll: Int?
+  var maxFall: Int?
+  /// Primaries R, G, B and the white point as CIE xy, then max and min luminance (cd/m²).
+  var mastering: [Double]?
+}
+
+/// One attached file (fonts for SSA/ASS subtitles).
+struct MkvAttachment {
+  let name: String
+  let mime: String
+  let data: Data
 }
 
 /// One compressed frame.
@@ -168,6 +137,23 @@ final class MkvDemuxer {
     static let block: UInt32 = 0xA1
     static let blockDuration: UInt32 = 0x9B
     static let referenceBlock: UInt32 = 0xFB
+    static let codecDelay: UInt32 = 0x56AA
+    static let colour: UInt32 = 0x55B0
+    static let matrixCoefficients: UInt32 = 0x55B1
+    static let range: UInt32 = 0x55B9
+    static let transferCharacteristics: UInt32 = 0x55BA
+    static let primaries: UInt32 = 0x55BB
+    static let maxCll: UInt32 = 0x55BC
+    static let maxFall: UInt32 = 0x55BD
+    static let masteringMetadata: UInt32 = 0x55D0
+    static let blockAdditionMapping: UInt32 = 0x41E4
+    static let blockAddIdType: UInt32 = 0x41E7
+    static let blockAddIdExtraData: UInt32 = 0x41ED
+    static let attachments: UInt32 = 0x1941_A469
+    static let attachedFile: UInt32 = 0x61A7
+    static let fileName: UInt32 = 0x466E
+    static let fileMimeType: UInt32 = 0x4660
+    static let fileData: UInt32 = 0x465C
     static let cues: UInt32 = 0x1C53_BB6B
     static let cuePoint: UInt32 = 0xBB
     static let cueTime: UInt32 = 0xB3
@@ -182,7 +168,7 @@ final class MkvDemuxer {
     let clusterOffset: Int64
   }
 
-  let file: MkvFile
+  let source: MediaByteSource
   private(set) var docType = ""
   private(set) var tracks: [MkvTrack] = []
   private(set) var durationNs: Int64 = 0
@@ -193,6 +179,9 @@ final class MkvDemuxer {
   private var cuesOffset: Int64?
   private var cues: [CuePoint] = []
   private var cuesLoaded = false
+  private var attachmentsOffset: Int64?
+  private var attachmentsLoaded = false
+  private var attachmentList: [MkvAttachment] = []
 
   // The reading position and the cluster being read.
   private var position: Int64 = 0
@@ -200,10 +189,15 @@ final class MkvDemuxer {
   private var pending: [MkvPacket] = []
   private var trackIndex: [Int: Int] = [:]
 
-  /// Opens [url] and reads everything before the first cluster; nil when it isn't Matroska.
-  init?(url: URL) {
-    guard let file = MkvFile(url: url) else { return nil }
-    self.file = file
+  /// Opens [url] (a file or an http(s) link) and reads everything before the first cluster; nil
+  /// when it isn't Matroska.
+  convenience init?(url: URL) {
+    guard let source = ByteSources.open(url) else { return nil }
+    self.init(source: source)
+  }
+
+  init?(source: MediaByteSource) {
+    self.source = source
     guard parseHeader() else { return nil }
   }
 
@@ -213,14 +207,14 @@ final class MkvDemuxer {
 
   /// An element id (marker bits kept) at [offset] and its byte length.
   private func readId(_ offset: Int64) -> (UInt32, Int)? {
-    guard let first = file.read(offset, 1)?.first, first != 0 else { return nil }
+    guard let first = source.read(offset, 1)?.first, first != 0 else { return nil }
     var length = 1
     var mask: UInt8 = 0x80
     while first & mask == 0 && length < 4 {
       mask >>= 1
       length += 1
     }
-    guard first & mask != 0, let bytes = file.read(offset, length) else { return nil }
+    guard first & mask != 0, let bytes = source.read(offset, length) else { return nil }
     var value: UInt32 = 0
     for b in bytes { value = value << 8 | UInt32(b) }
     return (value, length)
@@ -228,14 +222,14 @@ final class MkvDemuxer {
 
   /// A size (marker removed) at [offset] and its byte length; nil value: unknown size.
   private func readSize(_ offset: Int64) -> (Int64?, Int)? {
-    guard let first = file.read(offset, 1)?.first, first != 0 else { return nil }
+    guard let first = source.read(offset, 1)?.first, first != 0 else { return nil }
     var length = 1
     var mask: UInt8 = 0x80
     while first & mask == 0 {
       mask >>= 1
       length += 1
     }
-    guard let bytes = file.read(offset, length) else { return nil }
+    guard let bytes = source.read(offset, length) else { return nil }
     var value = UInt64(first & (mask &- 1))
     var allOnes = value == UInt64(mask &- 1)
     for b in bytes.dropFirst() {
@@ -261,12 +255,12 @@ final class MkvDemuxer {
   }
 
   private func uint(_ e: MkvElement) -> UInt64 {
-    guard let size = e.size, size > 0, size <= 8, let bytes = file.read(e.dataStart, Int(size)) else { return 0 }
+    guard let size = e.size, size > 0, size <= 8, let bytes = source.read(e.dataStart, Int(size)) else { return 0 }
     return bytes.reduce(0) { $0 << 8 | UInt64($1) }
   }
 
   private func float(_ e: MkvElement) -> Double {
-    guard let size = e.size, let bytes = file.read(e.dataStart, Int(size)) else { return 0 }
+    guard let size = e.size, let bytes = source.read(e.dataStart, Int(size)) else { return 0 }
     let bits = bytes.reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
     switch size {
     case 4: return Double(Float(bitPattern: UInt32(truncatingIfNeeded: bits)))
@@ -276,14 +270,14 @@ final class MkvDemuxer {
   }
 
   private func string(_ e: MkvElement) -> String {
-    guard let size = e.size, size < 4096, let bytes = file.read(e.dataStart, Int(size)) else { return "" }
+    guard let size = e.size, size < 4096, let bytes = source.read(e.dataStart, Int(size)) else { return "" }
     let trimmed = bytes.prefix { $0 != 0 }
     return String(decoding: trimmed, as: UTF8.self)
   }
 
   private func binary(_ e: MkvElement) -> Data? {
     guard let size = e.size, size < 16 * 1024 * 1024 else { return nil }
-    return file.read(e.dataStart, Int(size))
+    return source.read(e.dataStart, Int(size))
   }
 
   // MARK: - Header
@@ -295,7 +289,7 @@ final class MkvDemuxer {
     // The first segment (files with several segments play the first).
     var offset = ebmlEnd
     var segment: MkvElement?
-    while offset < file.size, let e = element(at: offset) {
+    while offset < source.size, let e = element(at: offset) {
       if e.id == Id.segment {
         segment = e
         break
@@ -305,7 +299,7 @@ final class MkvDemuxer {
     }
     guard let segment else { return false }
     segmentStart = segment.dataStart
-    segmentEnd = min(segment.end ?? file.size, file.size)
+    segmentEnd = min(segment.end ?? source.size, source.size)
     offset = segment.dataStart
     while offset < segmentEnd, let e = element(at: offset) {
       if e.id == Id.cluster {
@@ -318,6 +312,7 @@ final class MkvDemuxer {
       case Id.tracks: parseTracks(e)
       case Id.seekHead: parseSeekHead(e)
       case Id.cues: parseCues(e)
+      case Id.attachments: parseAttachments(e)
       default: break
       }
       offset = end
@@ -354,6 +349,7 @@ final class MkvDemuxer {
         }
       }
       if id == Id.cues, let where_ { cuesOffset = segmentStart + where_ }
+      if id == Id.attachments, let where_ { attachmentsOffset = segmentStart + where_ }
     }
   }
 
@@ -379,6 +375,8 @@ final class MkvDemuxer {
         case Id.video: parseVideo(c, into: &t)
         case Id.audio: parseAudio(c, into: &t)
         case Id.contentEncodings: parseEncodings(c, into: &t)
+        case Id.codecDelay: t.codecDelayNs = Int64(uint(c))
+        case Id.blockAdditionMapping: parseBlockAddition(c, into: &t)
         default: break
         }
       }
@@ -399,9 +397,81 @@ final class MkvDemuxer {
       case Id.pixelHeight: t.height = Int(uint(c))
       case Id.displayWidth: t.displayWidth = Int(uint(c))
       case Id.displayHeight: t.displayHeight = Int(uint(c))
+      case Id.colour: parseColour(c, into: &t.colour)
       default: break
       }
     }
+  }
+
+  private func parseColour(_ e: MkvElement, into colour: inout MkvColour) {
+    guard let end = e.end else { return }
+    children(e.dataStart, end) { c in
+      switch c.id {
+      case Id.matrixCoefficients: colour.matrix = Int(uint(c))
+      case Id.transferCharacteristics: colour.transfer = Int(uint(c))
+      case Id.primaries: colour.primaries = Int(uint(c))
+      case Id.range: colour.fullRange = uint(c) == 2
+      case Id.maxCll: colour.maxCll = Int(uint(c))
+      case Id.maxFall: colour.maxFall = Int(uint(c))
+      case Id.masteringMetadata:
+        // PrimaryR x/y, G x/y, B x/y, WhitePoint x/y, LuminanceMax, LuminanceMin.
+        guard let mEnd = c.end else { return }
+        var values = [Double](repeating: 0, count: 10)
+        children(c.dataStart, mEnd) { m in
+          let index = Int(m.id) - 0x55D1
+          if (0..<10).contains(index) { values[index] = float(m) }
+        }
+        if values[0] > 0 { colour.mastering = values }
+      default: break
+      }
+    }
+  }
+
+  private func parseBlockAddition(_ e: MkvElement, into t: inout MkvTrack) {
+    guard let end = e.end else { return }
+    var type: UInt64 = 0
+    var extra: Data?
+    children(e.dataStart, end) { c in
+      if c.id == Id.blockAddIdType { type = uint(c) }
+      if c.id == Id.blockAddIdExtraData { extra = binary(c) }
+    }
+    let fourCC = String(bytes: (0..<4).map { UInt8(truncatingIfNeeded: type >> (24 - 8 * $0)) }, encoding: .ascii) ?? ""
+    if (fourCC == "dvcC" || fourCC == "dvvC"), let extra, extra.count >= 4 { t.dolbyVision = (fourCC, extra) }
+  }
+
+  /// The font files attached to the file (read once; a few MB at most).
+  var attachments: [MkvAttachment] {
+    if !attachmentsLoaded {
+      attachmentsLoaded = true
+      if let attachmentsOffset, let e = element(at: attachmentsOffset), e.id == Id.attachments { parseAttachments(e) }
+    }
+    return attachmentList
+  }
+
+  private func parseAttachments(_ e: MkvElement) {
+    guard let end = e.end else { return }
+    attachmentsLoaded = true
+    children(e.dataStart, end) { file in
+      guard file.id == Id.attachedFile, let fileEnd = file.end else { return }
+      var name = ""
+      var mime = ""
+      var data: Data?
+      children(file.dataStart, fileEnd) { c in
+        switch c.id {
+        case Id.fileName: name = string(c)
+        case Id.fileMimeType: mime = string(c)
+        case Id.fileData:
+          if let size = c.size, size < 32 * 1024 * 1024 { data = source.read(c.dataStart, Int(size)) }
+        default: break
+        }
+      }
+      if let data, Self.isFont(name: name, mime: mime) { attachmentList.append(MkvAttachment(name: name, mime: mime, data: data)) }
+    }
+  }
+
+  private static func isFont(name: String, mime: String) -> Bool {
+    let ext = (name as NSString).pathExtension.lowercased()
+    return mime.contains("font") || mime.contains("opentype") || mime.contains("truetype") || ["ttf", "otf", "ttc"].contains(ext)
   }
 
   private func parseAudio(_ e: MkvElement, into t: inout MkvTrack) {
@@ -549,7 +619,7 @@ final class MkvDemuxer {
   }
 
   private func readBlock(at start: Int64, size: Int64, simple: Bool, keyframeHint: Bool?, durationTicks: Int64?) {
-    guard size > 4, size < 64 * 1024 * 1024, let raw = file.read(start, Int(size)) else { return }
+    guard size > 4, size < 64 * 1024 * 1024, let raw = source.read(start, Int(size)) else { return }
     let bytes = [UInt8](raw)
     // Track number (an EBML size), relative timestamp (signed 16-bit), flags.
     let first = bytes[0]
