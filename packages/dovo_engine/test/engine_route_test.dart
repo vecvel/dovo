@@ -19,6 +19,20 @@ void main() {
       });
     }
 
+    test('native engine on: local MKV and WebM ask the native side first; links and other files do not', () {
+      for (final ext in ['mkv', 'MKV', 'webm']) {
+        expect(routeFor(MediaSource.file('/media/clip.$ext'), nativeEngine: true), EngineRoute.avPlayerIfPlayable,
+            reason: ext);
+      }
+      expect(routeFor(const MediaSource(uri: 'file:///media/a.mkv'), nativeEngine: true), EngineRoute.avPlayerIfPlayable);
+      expect(routeFor(MediaSource.network('https://cdn.example/v/clip.mkv'), nativeEngine: true), EngineRoute.mpv,
+          reason: 'links stay on libmpv in phase 1');
+      for (final ext in ['avi', 'flv', 'ts', 'wmv']) {
+        expect(routeFor(MediaSource.file('/media/clip.$ext'), nativeEngine: true), EngineRoute.mpv, reason: ext);
+      }
+      expect(routeFor(MediaSource.file('/media/clip.mkv')), EngineRoute.mpv, reason: 'off by default');
+    });
+
     test('a file without an extension goes to libmpv', () {
       expect(routeFor(MediaSource.file('/media/clip')), EngineRoute.mpv);
       expect(routeFor(MediaSource.file('/media/.mp4')), EngineRoute.mpv);

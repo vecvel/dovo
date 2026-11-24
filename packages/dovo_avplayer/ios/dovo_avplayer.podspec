@@ -3,7 +3,7 @@
 # The CocoaPods spec of dovo_avplayer (docs/v1.2/player/HYBRID_PLAYER.md): Apple's AVPlayer behind
 # the hybrid player, with Picture in Picture and AirPlay, at the app's deployment target (iOS 15.0).
 # Classes/Glue/ holds the generated Pigeon Swift (AvPlayerApi.g.swift) and the plugin class,
-# Classes/Player/ the native players, Classes/Views/ the two platform views. System frameworks only.
+# Classes/Player/ the native players, Classes/Native/ the native engine (own Matroska reader), Classes/Views/ the two platform views. System frameworks only.
 Pod::Spec.new do |s|
   s.name             = 'dovo_avplayer'
   s.version          = '1.2.0'
@@ -17,7 +17,7 @@ Pod::Spec.new do |s|
   s.dependency 'Flutter'
   s.platform         = :ios, '15.0'
   s.swift_version    = '5.0'
-  s.frameworks       = 'AVFoundation', 'AVKit', 'MediaPlayer'
+  s.frameworks       = 'AVFoundation', 'AVKit', 'MediaPlayer', 'CoreMedia', 'VideoToolbox', 'AudioToolbox'
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',
     'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'i386',
