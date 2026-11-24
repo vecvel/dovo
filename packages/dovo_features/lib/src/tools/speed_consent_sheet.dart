@@ -43,20 +43,12 @@ class SpeedConsentSheet extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: DovoSpacing.sm),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const ExcludeSemantics(
-              child: DovoIconTile(DovoIcons.web, size: 44),
-            ),
-            const SizedBox(width: DovoSpacing.md),
-            Expanded(
-              child: Semantics(
-                header: true,
-                child: const Text(SpeedConsentCopy.title, style: DovoTextStyles.headline),
-              ),
-            ),
-          ],
+        DovoIconHeading(
+          leading: const ExcludeSemantics(child: DovoIconTile(DovoIcons.web, size: 44)),
+          title: Semantics(
+            header: true,
+            child: const Text(SpeedConsentCopy.title, style: DovoTextStyles.headline),
+          ),
         ),
         const SizedBox(height: DovoSpacing.md),
         const Text(SpeedConsentCopy.body, style: DovoTextStyles.bodySecondary),

@@ -397,30 +397,15 @@ class DovoInlineEmpty extends StatelessWidget {
       color: DovoColors.surface,
       borderRadius: DovoRadius.controlAll,
       padding: const EdgeInsets.all(DovoSpacing.lg),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          DovoIconTile(icon, color: iconColor, size: 40),
-          const SizedBox(width: DovoSpacing.md),
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SizedBox(height: 2),
-                Text(title, style: DovoTextStyles.rowTitle),
-                if (message != null) ...[
-                  const SizedBox(height: 4),
-                  Text(message!, style: DovoTextStyles.subhead),
-                ],
-                if (action != null) ...[
-                  const SizedBox(height: DovoSpacing.md),
-                  action!,
-                ],
-              ],
-            ),
-          ),
-        ],
+      child: DovoIconHeading(
+        leading: DovoIconTile(icon, color: iconColor, size: 40),
+        title: Padding(
+          padding: EdgeInsets.only(top: message == null && action == null ? 0 : 2),
+          child: Text(title, style: DovoTextStyles.rowTitle),
+        ),
+        message: message == null ? null : Text(message!, style: DovoTextStyles.subhead),
+        messageGap: 4,
+        footer: action,
       ),
     );
   }

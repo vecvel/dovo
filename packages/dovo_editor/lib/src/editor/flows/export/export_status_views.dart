@@ -40,28 +40,12 @@ class ExportStatusHeader extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
         liveRegion: true,
         container: true,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (spinner)
-              const SizedBox(width: 40, height: 40, child: Center(child: DovoSpinner(size: 24, semanticLabel: 'Working')))
-            else
-              ExcludeSemantics(child: DovoIconTile(icon ?? DovoIcons.share, color: color, size: 40)),
-            const SizedBox(width: DovoSpacing.md),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: ExportText.headline),
-                  if (detail != null) ...[
-                    const SizedBox(height: 2),
-                    Text(detail!, style: ExportText.caption.copyWith(color: DovoColors.textSecondary)),
-                  ],
-                ],
-              ),
-            ),
-          ],
+        child: DovoIconHeading(
+          leading: spinner
+              ? const SizedBox(width: 40, height: 40, child: Center(child: DovoSpinner(size: 24, semanticLabel: 'Working')))
+              : ExcludeSemantics(child: DovoIconTile(icon ?? DovoIcons.share, color: color, size: 40)),
+          title: Text(title, style: ExportText.headline),
+          message: detail == null ? null : Text(detail!, style: ExportText.caption.copyWith(color: DovoColors.textSecondary)),
         ),
       );
 }
