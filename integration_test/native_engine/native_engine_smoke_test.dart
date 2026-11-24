@@ -133,10 +133,13 @@ void main() {
     await waitFor((s) => s.status == PlaybackStatus.ended, 'ended', seconds: 8);
     print('NATIVE_SMOKE hevc ended at ${last!.position}');
 
-    // 3. Opus audio: the native engine refuses it, libmpv plays it.
-    await engine.open(MediaSource.file('$_dir/native_h264_opus.mkv'));
-    print('NATIVE_SMOKE opus engine=${engine.activeKind}');
-    expect(engine.activeKind, PlaybackEngineKind.mpv);
+    // 3. Opus audio: the native probe refuses it, so the hybrid gives the file to libmpv (libmpv
+    // itself needs its video view on screen, which this bare page doesn't show).
+    final opus = await PigeonAvPlayerHost.instance.canPlay(Uri.file('$_dir/native_h264_opus.mkv').toString());
+    print('NATIVE_SMOKE opus playable=${opus.playable} reason=${opus.reason}');
+    expect(opus.playable, isFalse);
+    final h264 = await PigeonAvPlayerHost.instance.canPlay(Uri.file('$_dir/native_h264_aac.mkv').toString());
+    expect(h264.playable, isTrue);
 
     await sub.cancel();
     await engine.dispose();
