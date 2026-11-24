@@ -30,6 +30,8 @@ enum AvCanPlayProbe {
     guard let url = url(from: raw) else {
       return AvCanPlayResult(playable: false, hasVideo: false, hasAudio: false, reason: "unsupported scheme")
     }
+    // A local MKV / WebM: the native engine answers (the hybrid only asks when it is on).
+    if NativeMkvProbe.isCandidate(url) { return await NativeMkvProbe.probe(url) }
     let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: false])
     let keys = ["playable", "hasProtectedContent", "tracks"]
     let loaded = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in

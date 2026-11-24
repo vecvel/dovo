@@ -41,6 +41,11 @@ abstract final class FeatureFlags {
   /// (imported fonts, caption presets). Default false.
   static const bool richSubtitles = bool.fromEnvironment('DOVO_AUTO_CAPTIONS');
 
+  /// `DOVO_NATIVE_ENGINE`: on iOS, local MKV and WebM files the native engine can play (Apple's
+  /// hardware decoding, Picture in Picture) skip libmpv (docs/v1.2/player/NATIVE_ENGINE.md, phase
+  /// 1). Default false.
+  static const bool nativeEngine = bool.fromEnvironment('DOVO_NATIVE_ENGINE');
+
   /// Test-only override of [filesHome]; null uses the compile-time value.
   @visibleForTesting
   static bool? debugFilesHomeOverride;
@@ -61,6 +66,10 @@ abstract final class FeatureFlags {
   @visibleForTesting
   static bool? debugRichSubtitlesOverride;
 
+  /// Test-only override of [nativeEngine]; null uses the compile-time value.
+  @visibleForTesting
+  static bool? debugNativeEngineOverride;
+
   /// The effective `DOVO_FILES_HOME` value.
   static bool get filesHomeEnabled => debugFilesHomeOverride ?? filesHome;
 
@@ -76,6 +85,9 @@ abstract final class FeatureFlags {
   /// The effective `DOVO_AUTO_CAPTIONS` value.
   static bool get richSubtitlesEnabled => debugRichSubtitlesOverride ?? richSubtitles;
 
+  /// The effective `DOVO_NATIVE_ENGINE` value.
+  static bool get nativeEngineEnabled => debugNativeEngineOverride ?? nativeEngine;
+
   /// Clears every test override.
   @visibleForTesting
   static void debugReset() {
@@ -84,5 +96,6 @@ abstract final class FeatureFlags {
     debugBeautyOverride = null;
     debugAiStudioOverride = null;
     debugRichSubtitlesOverride = null;
+    debugNativeEngineOverride = null;
   }
 }

@@ -224,6 +224,48 @@ void main() {
       expect(host.calls, isNot(contains('create')));
     });
 
+    group('native engine on (phase 1)', () {
+      late HybridPlaybackEngine native;
+      setUp(() async {
+        native = HybridPlaybackEngine(
+          createMpv: () {
+            mpvCreated++;
+            return mpv;
+          },
+          avHost: host,
+          sidecarLookup: (path, _) async => sidecars.contains(path),
+          nativeEngine: true,
+        );
+        await native.initialize();
+      });
+      tearDown(() => native.dispose());
+
+      test('a local MKV the native side plays goes to the native player; libmpv is never created', () async {
+        await native.open(MediaSource.file('/m/a.mkv'), startAt: const Duration(seconds: 3));
+        expect(host.canPlayUrls, ['file:///m/a.mkv']);
+        expect(native.activeKind, PlaybackEngineKind.avPlayer);
+        expect(host.opened.single.url, 'file:///m/a.mkv');
+        expect(host.opened.single.startMs, 3000);
+        expect(mpvCreated, 0);
+      });
+
+      test('an MKV the native side refuses (a codec it does not decode) plays on libmpv', () async {
+        host.playable = false;
+        await native.open(MediaSource.file('/m/a.mkv'));
+        expect(host.canPlayUrls, hasLength(1));
+        expect(native.activeKind, PlaybackEngineKind.mpv);
+        expect(host.opened, isEmpty);
+      });
+
+      test('an MKV link and an AVI still go straight to libmpv', () async {
+        await native.open(MediaSource.network('https://cdn.example/a.mkv'));
+        expect(native.activeKind, PlaybackEngineKind.mpv);
+        await native.open(MediaSource.file('/m/a.avi'));
+        expect(native.activeKind, PlaybackEngineKind.mpv);
+        expect(host.canPlayUrls, isEmpty);
+      });
+    });
+
     test('an MP4 AVFoundation refuses plays on libmpv', () async {
       host.playable = false;
       await engine.open(MediaSource.file('/m/a.mp4'));

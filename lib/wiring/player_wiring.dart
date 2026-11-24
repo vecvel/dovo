@@ -7,6 +7,9 @@
 // Nothing here logs (ARCH v1.2 rule 30).
 
 import 'package:dovo_engine/dovo_engine.dart';
+// The app root reads the package's flags file directly, like the other wiring files.
+// ignore: implementation_imports
+import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoFonts;
 import 'package:flutter/foundation.dart';
 
@@ -16,6 +19,8 @@ import 'package:flutter/foundation.dart';
 PlaybackEngine createPlaybackEngine({TargetPlatform? platform, PlaybackEngine Function()? createMpv}) {
   final mpv = createMpv ?? () => MpvPlaybackEngine(subtitleFontAssets: DovoFonts.files);
   final target = platform ?? defaultTargetPlatform;
-  if (!kIsWeb && target == TargetPlatform.iOS) return HybridPlaybackEngine(createMpv: mpv);
+  if (!kIsWeb && target == TargetPlatform.iOS) {
+    return HybridPlaybackEngine(createMpv: mpv, nativeEngine: FeatureFlags.nativeEngineEnabled);
+  }
   return mpv();
 }

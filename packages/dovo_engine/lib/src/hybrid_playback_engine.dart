@@ -35,6 +35,7 @@ class HybridPlaybackEngine implements PlaybackEngine {
     SidecarSubtitleLookup? sidecarLookup,
     this.canPlayTimeout = const Duration(seconds: 6),
     this.handoffLoadTimeout = const Duration(seconds: 8),
+    this.nativeEngine = false,
   })  : _createMpv = createMpv ?? (() => MpvPlaybackEngine()),
         _avHost = avHost ?? PigeonAvPlayerHost.instance,
         _sidecarLookup = sidecarLookup ?? findSidecarSubtitles;
@@ -49,6 +50,10 @@ class HybridPlaybackEngine implements PlaybackEngine {
 
   /// How long a libmpv-only command waits for a handed-off file to load in libmpv.
   final Duration handoffLoadTimeout;
+
+  /// Local MKV and WebM files ask the native side first: its own engine plays what Apple's
+  /// hardware decodes (phase 1 of docs/v1.2/player/NATIVE_ENGINE.md), libmpv the rest.
+  final bool nativeEngine;
 
   EngineConfig _config = EngineConfig.defaultDesktop;
   bool _disposed = false;
@@ -241,7 +246,7 @@ class HybridPlaybackEngine implements PlaybackEngine {
       _styledSubtitles && _userSubtitle && tracks.selectedSubtitleTrackId != null;
 
   Future<PlaybackEngineKind> _engineFor(MediaSource source) async {
-    final route = routeFor(source);
+    final route = routeFor(source, nativeEngine: nativeEngine);
     if (route == EngineRoute.mpv || _settingsNeedMpv) return PlaybackEngineKind.mpv;
     final url = avPlayerUrlFor(source);
     if (url == null) return PlaybackEngineKind.mpv;

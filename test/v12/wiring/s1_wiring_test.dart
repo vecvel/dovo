@@ -91,6 +91,8 @@ void main() {
         'DOVO_PHOTO_EDITOR',
         'DOVO_BEAUTY',
         'DOVO_AI_STUDIO',
+        // The iOS native engine for local MKV / WebM (docs/v1.2/player/NATIVE_ENGINE.md, phase 1).
+        'DOVO_NATIVE_ENGINE',
         // Development only: the player engine's on-device log (off in every build the app ships).
         'DOVO_MPV_DIAG',
       };
