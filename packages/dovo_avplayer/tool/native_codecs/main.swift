@@ -134,6 +134,8 @@ case "dtspcm":
     }
     frames += 1
     offset = end
+    // A DTS-HD stream follows each core frame with its extension substream.
+    if let ext = DtsHdSubstream.find(in: data, at: offset) { offset += ext.size }
   }
   try! out.write(to: URL(fileURLWithPath: CommandLine.arguments[3]))
   print("dtspcm frames=\(frames) channels=\(decoder?.channels ?? 0) bytes=\(out.count) in \(String(format: "%.3f", Date().timeIntervalSince(started)))s")
