@@ -306,6 +306,12 @@ enum DtsTables {
     2097471, 6291137,
   ]
 
+  /// XLL frequency band assembly lattice: four Q22 steps, then eight pairs of Q23 steps.
+  static let xllBandAssembly: [Int32] = [
+    868669, -5931642, -1228483, 4194304, -20577, 122631, -393647, 904476, -1696305, 2825313, -4430736, 6791313, 41153, -245210, 785564, -1788164,
+    3259333, -5074941, 6928550, -8204883,
+  ]
+
   /// D.8: LFE 128× interpolation filter (LFF = 1 streams).
   static let lfe128: [Float] = [
     0.00053168571, 0.00016358691, 0.00018878609, 0.00021643363, 0.00024667382, 0.0002794966,

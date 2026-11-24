@@ -113,8 +113,8 @@ const List<BundledLicenseNotice> dovoBundledNotices = [
     usedFor: 'Dovo\'s own DTS and Dolby TrueHD decoders: reference number tables and the bit-exact integer '
         'reconstruction',
     text: 'Dovo\'s DTS decoder uses number tables from FFmpeg\'s libavcodec (the ADPCM and high-frequency vector '
-        'codebooks, the integer synthesis windows, modulation constants and LFE filters, and the joint scale '
-        'factors), and its integer reconstruction and TrueHD matrix noise were written with reference to '
+        'codebooks, the integer synthesis windows, modulation constants and LFE filters, the joint scale '
+        'factors and the lossless frequency band assembly coefficients), and its integer reconstruction and TrueHD matrix noise were written with reference to '
         'FFmpeg\'s DTS and MLP decoders and use its TrueHD noise table. FFmpeg (https://ffmpeg.org) is licensed '
         'under the LGPLv2.1; its source can be downloaded at https://ffmpeg.org/download.html. The source of '
         'Dovo\'s files derived from it is available on request.\n\n'
