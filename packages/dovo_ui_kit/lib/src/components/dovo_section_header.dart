@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/dovo_theme.dart';
@@ -96,7 +97,7 @@ class DovoSectionHeader extends StatelessWidget {
       ],
     );
 
-    return Padding(
+    final header = Padding(
       padding: padding,
       child: action == null
           ? Align(alignment: AlignmentDirectional.centerStart, child: text)
@@ -110,14 +111,105 @@ class DovoSectionHeader extends StatelessWidget {
                   children: [
                     Expanded(child: text),
                     const SizedBox(width: 12),
-                    ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: maxAction),
-                      child: action,
+                    // Centred on the title without making the row taller (owner 2026-11-24): the
+                    // title keeps its 8 pt to the content, the action its full touch area.
+                    _ActionSlot(
+                      child: ConstrainedBox(constraints: BoxConstraints(maxWidth: maxAction), child: action),
                     ),
                   ],
                 );
               },
             ),
     );
+    if (action == null) return header;
+    final insets = padding.resolve(Directionality.of(context));
+    return _HeaderHitSlop(top: insets.top, bottom: insets.bottom, child: header);
+  }
+}
+
+/// Lays [child] out at its own height but takes no height in the row: it is centred on the row
+/// and may reach above and below it, where it still paints and takes taps.
+class _ActionSlot extends SingleChildRenderObjectWidget {
+  const _ActionSlot({required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderActionSlot();
+}
+
+class _RenderActionSlot extends RenderProxyBox {
+  Offset get _childOffset => Offset(0, -child!.size.height / 2);
+
+  @override
+  double computeMinIntrinsicHeight(double width) => 0;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => 0;
+
+  @override
+  void performLayout() {
+    final child = this.child;
+    if (child == null) {
+      size = constraints.smallest;
+      return;
+    }
+    child.layout(BoxConstraints(maxWidth: constraints.maxWidth), parentUsesSize: true);
+    size = constraints.constrain(Size(child.size.width, 0));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (child != null) context.paintChild(child!, offset + _childOffset);
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) =>
+      transform.translateByDouble(_childOffset.dx, _childOffset.dy, 0, 1);
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    final child = this.child;
+    if (child == null || position.dx < 0 || position.dx > size.width) return false;
+    final hit = result.addWithPaintOffset(
+      offset: _childOffset,
+      position: position,
+      hitTest: (result, transformed) => child.hitTest(result, position: transformed),
+    );
+    if (hit) result.add(BoxHitTestEntry(this, position));
+    return hit;
+  }
+}
+
+/// Sends a tap in the header's top or bottom padding to the row at the same x, so the action keeps
+/// its full touch area although the row is only as tall as the title.
+class _HeaderHitSlop extends SingleChildRenderObjectWidget {
+  const _HeaderHitSlop({required this.top, required this.bottom, required super.child});
+
+  final double top;
+  final double bottom;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderHeaderHitSlop(top, bottom);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderHeaderHitSlop renderObject) => renderObject
+    ..top = top
+    ..bottom = bottom;
+}
+
+class _RenderHeaderHitSlop extends RenderProxyBox {
+  _RenderHeaderHitSlop(this.top, this.bottom);
+
+  double top;
+  double bottom;
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    if (super.hitTestChildren(result, position: position)) return true;
+    final rowTop = top;
+    final rowBottom = size.height - bottom;
+    if (rowBottom - rowTop < 1) return false;
+    final y = position.dy.clamp(rowTop + 0.5, rowBottom - 0.5);
+    if (y == position.dy) return false;
+    return super.hitTestChildren(result, position: Offset(position.dx, y));
   }
 }
