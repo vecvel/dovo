@@ -220,6 +220,13 @@ enum NativeFormats {
       guard let config = t.codecPrivate, let probe = VorbisDecoder(codecPrivate: config) else { return nil }
       return Audio(decoderFactory: { VorbisDecoder(codecPrivate: config) }, passthrough: nil,
                    sampleRate: probe.sampleRate, framesPerPacket: 0, isAac: false, delayNs: 0)
+    case "A_MS/ACM":
+      // A WAVEFORMATEX in CodecPrivate: WMA 7/8, Pro and Lossless by format tag go to Dovo's own
+      // decoders; any other ACM format stays with libmpv.
+      guard let config = t.codecPrivate, let format = WmaFormat(waveFormat: config),
+            let probe = format.makeDecoder() else { return nil }
+      return Audio(decoderFactory: { format.makeDecoder() }, passthrough: nil, sampleRate: probe.sampleRate,
+                   framesPerPacket: 0, isAac: false, delayNs: 0)
     case "A_ALAC":
       guard let config = t.codecPrivate, let info = alacConfig(config) else { return nil }
       rate = info.sampleRate
