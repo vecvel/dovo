@@ -1,10 +1,11 @@
 // OWNER: NAT-05
 //
-// Dovo's own DTS core decoder (docs/v1.2/player/NATIVE_ENGINE.md, step 3a), written from ETSI TS
-// 102 114 V1.6.1: the primary audio coding header (§5.4.3), side information (§5.5), audio data
-// (§5.6) and the Annex C algorithms (block code, inverse ADPCM, joint subbands, sum/difference,
-// the 32-band QMF and LFE interpolation). Up to 5.1 channels at the core's rate; a DTS-HD stream
-// plays as its core. Tables come from DtsTables.swift.
+// Dovo's own DTS core decoder (docs/v1.2/player/NATIVE_ENGINE.md, step 3a): the bitstream of ETSI
+// TS 102 114 V1.6.1 (§5.4.3 coding header, §5.5 side information, §5.6 audio data) and the
+// integer reconstruction of the reference decoder, so the output is bit-exact: dequantization,
+// inverse ADPCM, joint subbands and the synthesis filter bank in 24-bit fixed point, the 64-band
+// bank for 96 kHz lossless streams, and the LFE interpolator. Up to 5.1 channels. Tables come from
+// DtsTables.swift.
 
 import CoreMedia
 import Foundation
@@ -71,7 +72,180 @@ private enum DtsCodebooks {
   /// Block code levels and code sizes by ABITS 1–7 (D.6).
   static let blockLevels = [0, 3, 5, 7, 9, 13, 17, 25]
   static let blockBits = [0, 7, 10, 12, 13, 15, 17, 19]
-  static let adjustment: [Float] = [1, 1.125, 1.25, 1.4375]
+  /// Scale factor adjustments (Q22): 1, 1.125, 1.25, 1.4375.
+  static let adjustment: [Int64] = [4_194_304, 4_718_592, 5_242_880, 6_029_312]
+}
+
+/// 24-bit fixed-point helpers of the integer reconstruction.
+enum DtsFixed {
+  @inline(__always) static func clip23(_ v: Int64) -> Int32 { Int32(max(-8_388_608, min(8_388_607, v))) }
+  @inline(__always) static func clip23(_ v: Int32) -> Int32 { max(-8_388_608, min(8_388_607, v)) }
+  /// [v] / 2^bits, rounded half up.
+  @inline(__always) static func norm(_ v: Int64, _ bits: Int) -> Int64 { bits > 0 ? (v + (1 << (bits - 1))) >> bits : v }
+  @inline(__always) static func mul(_ a: Int32, _ b: Int32, _ bits: Int) -> Int32 {
+    Int32(truncatingIfNeeded: norm(Int64(a) * Int64(b), bits))
+  }
+}
+
+/// The integer synthesis filter bank of one channel: a half-length inverse DCT feeding a windowed
+/// overlap-add (32 bands, or 64 for 96 kHz output).
+struct DtsSynthesis {
+  let bands: Int
+  private var history: [Int32]
+  private var overlap: [Int32]
+  private var offset = 0
+
+  init(bands: Int) {
+    self.bands = bands
+    history = [Int32](repeating: 0, count: bands * 32)
+    overlap = [Int32](repeating: 0, count: bands)
+  }
+
+  mutating func reset() {
+    for i in history.indices { history[i] = 0 }
+    for i in overlap.indices { overlap[i] = 0 }
+    offset = 0
+  }
+
+  /// One sample of each band in [input] → [bands] PCM samples in [out].
+  mutating func run(_ input: UnsafeMutablePointer<Int32>, window: UnsafePointer<Int32>, out: UnsafeMutablePointer<Int32>) {
+    let n = bands, ring = n * 16, half = n / 2
+    let shift = n == 32 ? 21 : 20
+    history.withUnsafeMutableBufferPointer { h in
+      let buffer = h.baseAddress! + offset
+      if n == 32 { DtsDct.half32(input, buffer) } else { DtsDct.half64(input, buffer) }
+      overlap.withUnsafeMutableBufferPointer { o in
+        for i in 0..<half {
+          var a = Int64(o[i]) << shift, b = Int64(o[i + half]) << shift
+          var c: Int64 = 0, d: Int64 = 0
+          var j = 0
+          while j < ring {
+            let base = j < ring - offset ? 0 : -ring
+            a += Int64(window[i + j]) * Int64(buffer[i + j + base])
+            b += Int64(window[i + j + half]) * Int64(buffer[half - 1 - i + j + base])
+            c += Int64(window[i + j + n]) * Int64(buffer[half + i + j + base])
+            d += Int64(window[i + j + n + half]) * Int64(buffer[n - 1 - i + j + base])
+            j += 2 * n
+          }
+          out[i] = DtsFixed.clip23(DtsFixed.norm(a, shift))
+          out[i + half] = DtsFixed.clip23(DtsFixed.norm(b, shift))
+          o[i] = Int32(truncatingIfNeeded: DtsFixed.norm(c, shift))
+          o[i + half] = Int32(truncatingIfNeeded: DtsFixed.norm(d, shift))
+        }
+      }
+    }
+    offset = (offset - n) & (ring - 1)
+  }
+}
+
+/// The half-length inverse DCTs of the integer synthesis (32 and 64 points).
+enum DtsDct {
+  private static func sumA(_ x: UnsafePointer<Int32>, _ y: UnsafeMutablePointer<Int32>, _ n: Int) {
+    for i in 0..<n { y[i] = x[2 * i] &+ x[2 * i + 1] }
+  }
+  private static func sumB(_ x: UnsafePointer<Int32>, _ y: UnsafeMutablePointer<Int32>, _ n: Int) {
+    y[0] = x[0]
+    for i in 1..<n { y[i] = x[2 * i] &+ x[2 * i - 1] }
+  }
+  private static func sumC(_ x: UnsafePointer<Int32>, _ y: UnsafeMutablePointer<Int32>, _ n: Int) {
+    for i in 0..<n { y[i] = x[2 * i] }
+  }
+  private static func sumD(_ x: UnsafePointer<Int32>, _ y: UnsafeMutablePointer<Int32>, _ n: Int) {
+    y[0] = x[1]
+    for i in 1..<n { y[i] = x[2 * i - 1] &+ x[2 * i + 1] }
+  }
+  private static func clip(_ x: UnsafeMutablePointer<Int32>, _ n: Int) {
+    for i in 0..<n { x[i] = DtsFixed.clip23(x[i]) }
+  }
+  private static func dctA(_ x: UnsafePointer<Int32>, _ y: UnsafeMutablePointer<Int32>) {
+    let m = DtsTables.dctA
+    for i in 0..<8 {
+      var r: Int64 = 0
+      for j in 0..<8 { r += Int64(m[i * 8 + j]) * Int64(x[j]) }
+      y[i] = Int32(truncatingIfNeeded: DtsFixed.norm(r, 23))
+    }
+  }
+  private static func dctB(_ x: UnsafePointer<Int32>, _ y: UnsafeMutablePointer<Int32>) {
+    let m = DtsTables.dctB
+    for i in 0..<8 {
+      var r = Int64(x[0]) << 23
+      for j in 0..<7 { r += Int64(m[i * 7 + j]) * Int64(x[1 + j]) }
+      y[i] = Int32(truncatingIfNeeded: DtsFixed.norm(r, 23))
+    }
+  }
+  /// Sum/difference butterfly with a modulation constant per output ([table] of 2n entries).
+  private static func modulate(_ x: UnsafePointer<Int32>, _ y: UnsafeMutablePointer<Int32>, _ table: [Int32]) {
+    let n = table.count / 2
+    for i in 0..<n { y[i] = DtsFixed.mul(table[i], x[i] &+ x[n + i], 23) }
+    var k = n - 1
+    for i in n..<(2 * n) {
+      y[i] = DtsFixed.mul(table[i], x[k] &- x[n + k], 23)
+      k -= 1
+    }
+  }
+  /// The second-half scaling butterfly ([table] of n entries over 2n values; [x] is scaled in place).
+  private static func scaleAndFold(_ x: UnsafeMutablePointer<Int32>, _ y: UnsafeMutablePointer<Int32>, _ table: [Int32]) {
+    let n = table.count
+    for i in 0..<n { x[n + i] = DtsFixed.mul(table[i], x[n + i], 23) }
+    for i in 0..<n { y[i] = x[i] &+ x[n + i] }
+    var k = n - 1
+    for i in n..<(2 * n) {
+      y[i] = x[k] &- x[n + k]
+      k -= 1
+    }
+  }
+
+  private static func prepare(_ input: UnsafePointer<Int32>, _ a: UnsafeMutablePointer<Int32>, _ n: Int) -> Int {
+    var magnitude = 0
+    for i in 0..<n { magnitude += abs(Int(input[i])) }
+    let shift = magnitude > 0x40_0000 ? 2 : 0
+    let round: Int32 = shift > 0 ? 1 << (shift - 1) : 0
+    for i in 0..<n { a[i] = (input[i] &+ round) >> Int32(shift) }
+    return shift
+  }
+
+  private static func finish(_ b: UnsafeMutablePointer<Int32>, _ out: UnsafeMutablePointer<Int32>, _ n: Int, _ shift: Int) {
+    for i in 0..<n { b[i] = DtsFixed.clip23(Int64(b[i]) << shift) }
+    var k = n - 1
+    for i in 0..<(n / 2) {
+      out[i] = DtsFixed.clip23(b[i] &- b[k])
+      out[n / 2 + i] = DtsFixed.clip23(b[i] &+ b[k])
+      k -= 1
+    }
+  }
+
+  static func half32(_ input: UnsafePointer<Int32>, _ out: UnsafeMutablePointer<Int32>) {
+    withUnsafeTemporaryAllocation(of: Int32.self, capacity: 64) { t in
+      let a = t.baseAddress!, b = a + 32
+      let shift = prepare(input, a, 32)
+      sumA(a, b, 16); sumB(a, b + 16, 16); clip(b, 32)
+      sumA(b, a, 8); sumB(b, a + 8, 8); sumC(b + 16, a + 16, 8); sumD(b + 16, a + 24, 8); clip(a, 32)
+      dctA(a, b); dctB(a + 8, b + 8); dctB(a + 16, b + 16); dctB(a + 24, b + 24); clip(b, 32)
+      modulate(b, a, DtsTables.modulation32a); scaleAndFold(b + 16, a + 16, DtsTables.modulation32b); clip(a, 32)
+      modulate(a, b, DtsTables.modulation32c)
+      finish(b, out, 32, shift)
+    }
+  }
+
+  static func half64(_ input: UnsafePointer<Int32>, _ out: UnsafeMutablePointer<Int32>) {
+    withUnsafeTemporaryAllocation(of: Int32.self, capacity: 128) { t in
+      let a = t.baseAddress!, b = a + 64
+      let shift = prepare(input, a, 64)
+      sumA(a, b, 32); sumB(a, b + 32, 32); clip(b, 64)
+      sumA(b, a, 16); sumB(b, a + 16, 16); sumC(b + 32, a + 32, 16); sumD(b + 32, a + 48, 16); clip(a, 64)
+      sumA(a, b, 8); sumB(a, b + 8, 8); sumC(a + 16, b + 16, 8); sumD(a + 16, b + 24, 8)
+      sumC(a + 32, b + 32, 8); sumD(a + 32, b + 40, 8); sumC(a + 48, b + 48, 8); sumD(a + 48, b + 56, 8); clip(b, 64)
+      dctA(b, a)
+      for k in 1..<8 { dctB(b + 8 * k, a + 8 * k) }
+      clip(a, 64)
+      modulate(a, b, DtsTables.modulation32a)
+      for k in 1..<4 { scaleAndFold(a + 16 * k, b + 16 * k, DtsTables.modulation32b) }
+      clip(b, 64)
+      modulate(b, a, DtsTables.modulation64a); scaleAndFold(b + 32, a + 32, DtsTables.modulation64b); clip(a, 64)
+      modulate(a, b, DtsTables.modulation64c)
+      finish(b, out, 64, shift)
+    }
+  }
 }
 
 final class DtsCoreDecoder: NativePcmDecoder {
@@ -85,28 +259,18 @@ final class DtsCoreDecoder: NativePcmDecoder {
   /// Subband samples per band: the ADPCM history, then one subframe (at most 4 × 8).
   private static let bandStride = history + 32
   private static let maxChannels = 5
-  /// Output level: the core works in 24-bit sample units.
-  private static let outputScale: Float = 1.0 / 8_388_608
-  /// The QMF of C.3.6 as printed leaves its output 1 / (128 √2) low.
-  private static let qmfScale: Float = outputScale * 128 * Float(2).squareRoot()
+  private static let lfeHistory = 8
 
   // State carried from frame to frame.
-  private var subband: [Float]
-  private var qmfX: [[Float]]
-  private var qmfZ: [[Float]]
-  private var lfeHistory = [Float](repeating: 0, count: 7)
-  /// The last decoded frame, interleaved in the core's speaker order, at full scale ±1.
+  private var subband: [Int32]
+  private var synthesis: [DtsSynthesis]
+  private var lfeSamples = [Int32](repeating: 0, count: DtsCoreDecoder.lfeHistory)
+  private var lfeUpsampleLast: Int32 = 0
+  private var wide = false
+  /// The last decoded frame: one array per channel in [speakers] order, 24-bit samples.
+  private(set) var output: [[Int32]] = []
+  /// The last frame interleaved at full scale ±1 (core playback).
   private(set) var pcm: [Float] = []
-
-  private static let cosMod: [Float] = {
-    var c: [Float] = []
-    c.reserveCapacity(544)
-    for k in 0..<16 { for i in 0..<16 { c.append(Float(cos(Double((2 * i + 1) * (2 * k + 1)) * .pi / 64))) } }
-    for k in 0..<16 { for i in 0..<16 { c.append(Float(cos(Double(i * (2 * k + 1)) * .pi / 32))) } }
-    for k in 0..<16 { c.append(Float(0.25 / (2 * cos(Double(2 * k + 1) * .pi / 128)))) }
-    for k in 0..<16 { c.append(Float(-0.25 / (2 * sin(Double(2 * k + 1) * .pi / 128)))) }
-    return c
-  }()
 
   /// A decoder for a stream of [channels] at [sampleRate] (a container's values); the first frame
   /// confirms the layout.
@@ -118,43 +282,60 @@ final class DtsCoreDecoder: NativePcmDecoder {
     self.channels = speakers.count
     outputFormat = format
     layout = (guess.0, guess.1)
-    subband = [Float](repeating: 0, count: Self.maxChannels * Self.bands * Self.bandStride)
-    qmfX = [[Float]](repeating: [Float](repeating: 0, count: 512), count: Self.maxChannels)
-    qmfZ = [[Float]](repeating: [Float](repeating: 0, count: 64), count: Self.maxChannels)
+    subband = [Int32](repeating: 0, count: Self.maxChannels * Self.bands * Self.bandStride)
+    synthesis = [DtsSynthesis](repeating: DtsSynthesis(bands: 32), count: Self.maxChannels)
   }
 
   func reset() {
     for i in subband.indices { subband[i] = 0 }
-    for c in 0..<Self.maxChannels {
-      for i in 0..<512 { qmfX[c][i] = 0 }
-      for i in 0..<64 { qmfZ[c][i] = 0 }
-    }
-    for i in lfeHistory.indices { lfeHistory[i] = 0 }
+    for c in synthesis.indices { synthesis[c].reset() }
+    for i in lfeSamples.indices { lfeSamples[i] = 0 }
+    lfeUpsampleLast = 0
   }
 
   func decode(_ packet: Data, ptsNs: Int64) -> CMSampleBuffer? {
-    guard let (_, frames) = decodeCore(packet) else { return nil }
+    guard let (header, frames) = decodeCore(packet) else { return nil }
+    sumDifference(header, frames: frames)
+    interleave(frames: frames)
     return pcm.withUnsafeBufferPointer { NativePcm.sample($0, frames: frames, format: outputFormat, ptsNs: ptsNs) }
   }
 
-  /// Decodes the core frame at the start of [packet] into [pcm]; its header and frame count.
-  func decodeCore(_ packet: Data) -> (header: DtsCoreHeader, frames: Int)? {
+  /// Decodes the core frame at the start of [packet] into [output]; its header and frame count.
+  /// [wide] synthesizes at twice the rate with the 64-band bank (a 96 kHz lossless stream over a
+  /// 48 kHz core).
+  func decodeCore(_ packet: Data, wide: Bool = false) -> (header: DtsCoreHeader, frames: Int)? {
     guard let header = DtsCoreHeader.parse(packet), header.frameSize <= packet.count else { return nil }
-    configure(header)
+    configure(header, wide: wide)
     var b = NativeBits([UInt8](packet.prefix(header.frameSize)), bitOffset: header.headerBits)
     guard let frames = decodeFrame(header, &b), frames > 0 else { return nil }
     return (header, frames)
   }
 
-  /// The core's speakers in [pcm] order.
+  /// The core's speakers in [output] order.
   var speakers: [NativeSpeaker] { DtsCoreHeader.speakers(amode: layout.amode, lfe: layout.lfe) ?? [] }
 
-  private func configure(_ h: DtsCoreHeader) {
-    guard h.amode != layout.amode || h.lfe != layout.lfe || Double(h.sampleRate) != sampleRate,
+  /// [output] interleaved into [pcm] at full scale ±1.
+  func interleave(frames: Int) {
+    let width = output.count
+    pcm = [Float](repeating: 0, count: frames * width)
+    let scale = 1 / Float(8_388_608)
+    for (c, samples) in output.enumerated() {
+      for n in 0..<min(frames, samples.count) { pcm[n * width + c] = Float(samples[n]) * scale }
+    }
+  }
+
+  private func configure(_ h: DtsCoreHeader, wide: Bool) {
+    let rate = Double(h.sampleRate << (wide ? 1 : 0))
+    if wide != self.wide {
+      self.wide = wide
+      synthesis = [DtsSynthesis](repeating: DtsSynthesis(bands: wide ? 64 : 32), count: Self.maxChannels)
+      lfeUpsampleLast = 0
+    }
+    guard h.amode != layout.amode || h.lfe != layout.lfe || rate != sampleRate,
           let speakers = DtsCoreHeader.speakers(amode: h.amode, lfe: h.lfe),
-          let format = NativePcm.format(rate: Double(h.sampleRate), speakers: speakers) else { return }
+          let format = NativePcm.format(rate: rate, speakers: speakers) else { return }
     layout = (h.amode, h.lfe)
-    sampleRate = Double(h.sampleRate)
+    sampleRate = rate
     channels = speakers.count
     outputFormat = format
     reset()
@@ -174,10 +355,10 @@ final class DtsCoreDecoder: NativePcmDecoder {
     var bitAllocationBook = [Int](repeating: 0, count: 5)
     /// SEL by channel and ABITS − 1 (10 each).
     var select = [Int](repeating: 0, count: 50)
-    var adjust = [Float](repeating: 1, count: 50)
+    var adjust = [Int64](repeating: 4_194_304, count: 50)
   }
 
-  /// Decodes the frame into [pcm]; the number of frames, or nil on a damaged frame.
+  /// Decodes the frame into [output]; the number of frames, or nil on a damaged frame.
   private func decodeFrame(_ h: DtsCoreHeader, _ b: inout NativeBits) -> Int? {
     var c = Coding()
     c.subframes = Int(b.read(4)) + 1
@@ -203,13 +384,14 @@ final class DtsCoreDecoder: NativePcmDecoder {
     if h.crcPresent { b.skip(16) }
     for ch in 0..<n where c.joint[ch] > ch || c.scaleBook[ch] == 7 || c.bitAllocationBook[ch] == 7 { return nil }
 
-    let speakers = layout.lfe ? channels - 1 : channels
-    pcm = [Float](repeating: 0, count: h.samples * channels)
+    let mains = min(n, layout.lfe ? channels - 1 : channels)
+    let factor = wide ? 2 : 1
+    output = [[Int32]](repeating: [Int32](repeating: 0, count: h.samples * factor), count: channels)
     var written = 0
     for _ in 0..<c.subframes {
-      guard let frames = decodeSubframe(h, c, &b, offset: written, mainChannels: min(n, speakers)) else { return nil }
+      guard let frames = decodeSubframe(h, c, &b, offset: written, mainChannels: mains) else { return nil }
       written += frames
-      if written >= h.samples { break }
+      if written >= h.samples * factor { break }
     }
     return written
   }
@@ -219,7 +401,7 @@ final class DtsCoreDecoder: NativePcmDecoder {
   @inline(__always)
   private func index(_ ch: Int, _ band: Int) -> Int { (ch * Self.bands + band) * Self.bandStride + Self.history }
 
-  /// One subframe (side information, VQ and LFE data, subsubframes) into [pcm] at [offset]
+  /// One subframe (side information, VQ and LFE data, subsubframes) into [output] at [offset]
   /// frames; the frames it produced.
   private func decodeSubframe(_ h: DtsCoreHeader, _ c: Coding, _ b: inout NativeBits, offset: Int,
                               mainChannels: Int) -> Int? {
@@ -255,59 +437,70 @@ final class DtsCoreDecoder: NativePcmDecoder {
       }
     }
 
-    var scales = [Float](repeating: 0, count: n * 64) // two per band
+    var scales = [Int32](repeating: 0, count: n * 64) // two per band
     for ch in 0..<n {
       let book = c.scaleBook[ch]
       let table = book == 6 ? DtsTables.scale7 : DtsTables.scale6
       var sum = 0
-      func next() -> Float {
+      func next() -> Int32? {
         if book < 5 { sum += Int(DtsCodebooks.scale[book].decode(&b)) } else { sum = Int(b.read(book + 1)) }
-        return sum >= 0 && sum < table.count ? Float(table[sum]) : 0
+        return sum >= 0 && sum < table.count ? table[sum] : nil
       }
       let vq = min(c.vqStart[ch], c.subbands[ch])
       for band in 0..<vq where abits[ch * 32 + band] > 0 {
-        scales[ch * 64 + band * 2] = next()
-        if transient[ch * 32 + band] > 0 { scales[ch * 64 + band * 2 + 1] = next() }
+        guard let s0 = next() else { return nil }
+        scales[ch * 64 + band * 2] = s0
+        if transient[ch * 32 + band] > 0 {
+          guard let s1 = next() else { return nil }
+          scales[ch * 64 + band * 2 + 1] = s1
+        }
       }
-      for band in vq..<c.subbands[ch] { scales[ch * 64 + band * 2] = next() }
+      for band in vq..<c.subbands[ch] {
+        guard let s0 = next() else { return nil }
+        scales[ch * 64 + band * 2] = s0
+      }
     }
 
     var jointBook = [Int](repeating: 0, count: n)
     for ch in 0..<n where c.joint[ch] > 0 { jointBook[ch] = Int(b.read(3)) }
-    var jointScales = [Float](repeating: 0, count: n * 32)
+    var jointScales = [Int32](repeating: 0, count: n * 32)
     for ch in 0..<n where c.joint[ch] > 0 {
       let source = c.joint[ch] - 1, book = jointBook[ch]
       guard book != 7 else { return nil }
       for band in c.subbands[ch]..<max(c.subbands[ch], c.subbands[source]) {
-        let raw = book < 5 ? Int(DtsCodebooks.scale[book].decode(&b)) : Int(b.read(book + 1))
-        jointScales[ch * 32 + band] = DtsTables.jointScale[max(0, min(128, raw + 64))]
+        let index = (book < 5 ? Int(DtsCodebooks.scale[book].decode(&b)) : Int(b.read(book + 1))) + 64
+        guard index >= 0, index < DtsTables.jointScale.count else { return nil }
+        jointScales[ch * 32 + band] = DtsTables.jointScale[index]
       }
     }
     if h.dynamicRange { b.skip(8) } // RANGE: dynamic range compression stays off
     if h.crcPresent { b.skip(16) }
 
-    // High-frequency VQ subbands: 32 samples per vector address, scaled.
+    // High-frequency VQ subbands: 32 samples per vector address, scaled (scale / 16).
     for ch in 0..<n {
       for band in min(c.vqStart[ch], c.subbands[ch])..<c.subbands[ch] {
         let vector = Int(b.read(10)) * 32
-        let scale = scales[ch * 64 + band * 2] / 16
+        let scale = Int64(scales[ch * 64 + band * 2])
         let base = index(ch, band)
-        for m in 0..<samples { subband[base + m] = Float(DtsTables.highFreqVQ[vector + m]) * scale }
+        for m in 0..<samples {
+          subband[base + m] = DtsFixed.clip23((Int64(DtsTables.highFreqVQ[vector + m]) * scale + 8) >> 4)
+        }
       }
     }
 
-    // LFE: decimated 8-bit samples and their scale.
-    var lfe: [Float] = []
+    // LFE: decimated 8-bit samples and their scale (step 0.035 in Q27).
+    var lfe: [Int32] = []
     if h.lfeFlag > 0 {
       let count = 2 * h.lfeFlag * subsubframes
       var raw = [Int32](repeating: 0, count: count)
       for i in 0..<count { raw[i] = b.readSigned(8) }
-      let scaleIndex = min(Int(b.read(8)), DtsTables.scale7.count - 1)
-      let step = Float(DtsTables.scale7[scaleIndex]) * 0.035
-      lfe = raw.map { Float($0) * step }
+      let scaleIndex = Int(b.read(8))
+      guard scaleIndex < DtsTables.scale7.count else { return nil }
+      let step = Int64(DtsFixed.mul(4_697_620, DtsTables.scale7[scaleIndex], 23))
+      lfe = raw.map { DtsFixed.clip23((Int64($0) * step) >> 4) }
     }
 
-    // Subsubframes.
+    // Subsubframes: dequantized samples (22-bit step × scale, rounded).
     let steps = h.rateIndex == 31 ? DtsTables.stepLossless : DtsTables.stepLossy
     var audio = [Int32](repeating: 0, count: 8)
     for ssf in 0..<subsubframes {
@@ -321,10 +514,15 @@ final class DtsCoreDecoder: NativePcmDecoder {
           }
           let huffman = extract(a, select: a <= 10 ? c.select[ch * 10 + a - 1] : 0, into: &audio, &b)
           let t = transient[ch * 32 + band]
-          var scale = scales[ch * 64 + band * 2 + (t > 0 && ssf >= t ? 1 : 0)]
-          if huffman { scale *= c.adjust[ch * 10 + a - 1] }
-          let step = Float(steps[a]) / 4_194_304 * scale
-          for m in 0..<8 { subband[base + m] = Float(audio[m]) * step }
+          var scale = Int64(scales[ch * 64 + band * 2 + (t > 0 && ssf >= t ? 1 : 0)])
+          if huffman { scale = Int64(DtsFixed.clip23((c.adjust[ch * 10 + a - 1] * scale) >> 22)) }
+          var stepScale = Int64(steps[a]) * scale
+          var shift = 0
+          if stepScale > 1 << 23 {
+            shift = 64 - (stepScale >> 23).leadingZeroBitCount
+            stepScale >>= shift
+          }
+          for m in 0..<8 { subband[base + m] = DtsFixed.clip23(DtsFixed.norm(Int64(audio[m]) * stepScale, 22 - shift)) }
         }
       }
       if ssf == subsubframes - 1 || h.syncEverySubsubframe {
@@ -332,27 +530,29 @@ final class DtsCoreDecoder: NativePcmDecoder {
       }
     }
 
-    // Inverse ADPCM (C.3.3): each sample adds the prediction from the four before it.
+    // Inverse ADPCM: each sample adds the Q13 prediction from the four before it.
     for ch in 0..<n {
       for band in 0..<c.subbands[ch] where prediction[ch * 32 + band] >= 0 {
         let v = prediction[ch * 32 + band] * 4
-        let k0 = Float(DtsTables.adpcmVQ[v]) / 8192, k1 = Float(DtsTables.adpcmVQ[v + 1]) / 8192
-        let k2 = Float(DtsTables.adpcmVQ[v + 2]) / 8192, k3 = Float(DtsTables.adpcmVQ[v + 3]) / 8192
+        let k0 = Int64(DtsTables.adpcmVQ[v]), k1 = Int64(DtsTables.adpcmVQ[v + 1])
+        let k2 = Int64(DtsTables.adpcmVQ[v + 2]), k3 = Int64(DtsTables.adpcmVQ[v + 3])
         let base = index(ch, band)
         for m in 0..<samples {
-          subband[base + m] += k0 * subband[base + m - 1] + k1 * subband[base + m - 2]
-            + k2 * subband[base + m - 3] + k3 * subband[base + m - 4]
+          let p = k0 * Int64(subband[base + m - 1]) + k1 * Int64(subband[base + m - 2])
+            + k2 * Int64(subband[base + m - 3]) + k3 * Int64(subband[base + m - 4])
+          let predicted = DtsFixed.clip23(DtsFixed.norm(p, 13))
+          subband[base + m] = DtsFixed.clip23(subband[base + m] &+ predicted)
         }
       }
     }
 
-    // Joint subband coding (C.3.4): copy scaled bands from the source channel.
+    // Joint subband coding: copy bands from the source channel, scaled (Q17).
     var active = Array(c.subbands.prefix(n))
     for ch in 0..<n where c.joint[ch] > 0 {
       let source = c.joint[ch] - 1
       for band in c.subbands[ch]..<max(c.subbands[ch], c.subbands[source]) {
         let s = jointScales[ch * 32 + band], to = index(ch, band), from = index(source, band)
-        for m in 0..<samples { subband[to + m] = s * subband[from + m] }
+        for m in 0..<samples { subband[to + m] = DtsFixed.clip23(DtsFixed.mul(subband[from + m], s, 17)) }
       }
       active[ch] = max(active[ch], c.subbands[source])
     }
@@ -364,29 +564,12 @@ final class DtsCoreDecoder: NativePcmDecoder {
       }
     }
 
-    // Sum/difference (C.3.5).
-    if let speakers = DtsCoreHeader.speakers(amode: layout.amode, lfe: false) {
-      func sumDifference(_ x: NativeSpeaker, _ y: NativeSpeaker) {
-        guard let i = speakers.firstIndex(of: x), let j = speakers.firstIndex(of: y), i < n, j < n else { return }
-        for band in 0..<Self.bands {
-          let p = index(i, band), q = index(j, band)
-          for m in 0..<samples {
-            let l = subband[p + m], r = subband[q + m]
-            subband[p + m] = l + r
-            subband[q + m] = l - r
-          }
-        }
-      }
-      if (h.frontSumDifference && layout.amode > 0) || layout.amode == 3 { sumDifference(.left, .right) }
-      if h.surroundSumDifference && layout.amode >= 8 { sumDifference(.leftSurround, .rightSurround) }
-    }
-
-    // Synthesis: 32 PCM samples per subband sample, interleaved into [pcm].
-    let frames = min(samples * 32, pcm.count / channels - offset)
+    // Synthesis.
+    let factor = wide ? 2 : 1
+    let frames = min(samples * 32 * factor, (output.first?.count ?? 0) - offset * 1)
     guard frames > 0 else { return 0 }
-    let filter = h.perfectFilter ? DtsTables.qmfPerfect : DtsTables.qmfNonPerfect
-    for ch in 0..<mainChannels { synthesize(ch, samples: samples, filter: filter, offset: offset, frames: frames) }
-    if !lfe.isEmpty, layout.lfe { interpolateLfe(lfe, factor: h.lfeFlag == 1 ? 128 : 64, offset: offset, frames: frames) }
+    for ch in 0..<mainChannels { synthesize(ch, samples: samples, perfect: h.perfectFilter, offset: offset) }
+    if !lfe.isEmpty, layout.lfe { interpolateLfe(lfe, flag: h.lfeFlag, offset: offset) }
 
     // Keep the last four samples of every band as the next subframe's ADPCM history.
     for ch in 0..<n {
@@ -426,73 +609,92 @@ final class DtsCoreDecoder: NativePcmDecoder {
     return false
   }
 
-  /// The 32-band QMF of C.3.6 for channel [ch], writing [frames] samples at [offset].
-  private func synthesize(_ ch: Int, samples: Int, filter: [Float], offset: Int, frames: Int) {
-    let cos = Self.cosMod
-    var input = [Float](repeating: 0, count: 32)
-    var a = [Float](repeating: 0, count: 16), sum = a, diff = a
-    let width = channels
-    qmfX[ch].withUnsafeMutableBufferPointer { x in
-      qmfZ[ch].withUnsafeMutableBufferPointer { z in
-        for s in 0..<samples {
-          for i in 0..<32 { input[i] = subband[index(ch, i) + s] }
-          var j = 0
-          for k in 0..<16 {
-            var acc: Float = 0
-            for i in 0..<16 { acc += (input[2 * i] + input[2 * i + 1]) * cos[j]; j += 1 }
-            a[k] = acc
-          }
-          for k in 0..<16 {
-            var acc = input[0] * cos[j]
-            j += 1
-            for i in 1..<16 { acc += (input[2 * i] + input[2 * i - 1]) * cos[j]; j += 1 }
-            sum[k] = a[k] + acc
-            diff[k] = a[k] - acc
-          }
-          for k in 0..<16 { x[k] = cos[j] * sum[k]; j += 1 }
-          for k in 0..<16 { x[31 - k] = cos[j] * diff[k]; j += 1 }
-          var k = 31
-          for i in 0..<32 {
-            var lo: Float = 0, hi: Float = 0
-            var t = 0
-            while t < 512 {
-              lo += filter[i + t] * (x[i + t] - x[t + k])
-              hi += filter[32 + i + t] * (-x[i + t] - x[t + k])
-              t += 64
-            }
-            z[i] += lo
-            z[32 + i] += hi
-            k -= 1
-          }
-          let first = s * 32
-          if first < frames {
-            for i in 0..<min(32, frames - first) { pcm[(offset + first + i) * width + ch] = z[i] * Self.qmfScale }
-          }
-          for i in stride(from: 511, through: 32, by: -1) { x[i] = x[i - 32] }
-          for i in 0..<32 {
-            z[i] = z[i + 32]
-            z[i + 32] = 0
+  /// The integer synthesis of channel [ch] into [output] at [offset].
+  private func synthesize(_ ch: Int, samples: Int, perfect: Bool, offset: Int) {
+    let bands = synthesis[ch].bands
+    let window = bands == 64 ? DtsTables.qmf64 : perfect ? DtsTables.qmfPerfect : DtsTables.qmfNonPerfect
+    withUnsafeTemporaryAllocation(of: Int32.self, capacity: 128) { t in
+      let input = t.baseAddress!, out = input + 64
+      for i in 32..<64 { input[i] = 0 }
+      window.withUnsafeBufferPointer { w in
+        output[ch].withUnsafeMutableBufferPointer { o in
+          for s in 0..<samples {
+            for i in 0..<32 { input[i] = subband[index(ch, i) + s] }
+            synthesis[ch].run(input, window: w.baseAddress!, out: out)
+            let first = offset + s * bands
+            for i in 0..<min(bands, o.count - first) { o[first + i] = out[i] }
           }
         }
       }
     }
   }
 
-  /// The LFE interpolation of C.3.7 into the last channel.
-  private func interpolateLfe(_ samples: [Float], factor: Int, offset: Int, frames: Int) {
-    let filter = factor == 128 ? DtsTables.lfe128 : DtsTables.lfe64
-    let taps = 512 / factor
-    let all = lfeHistory + samples // 7 samples of history first
+  /// LFE interpolation into the last channel: 64× (LFF 2) with the integer filter, 128× (LFF 1)
+  /// with the D.8 filter; at 96 kHz the 48 kHz result is upsampled 2×.
+  private func interpolateLfe(_ samples: [Int32], flag: Int, offset: Int) {
     let ch = channels - 1
-    var out = 0
-    for d in 0..<samples.count {
-      for k in 0..<factor {
-        var acc: Float = 0
-        for j in 0..<taps { acc += all[7 + d - j] * filter[k + j * factor] }
-        if out < frames { pcm[(offset + out) * channels + ch] = acc * Self.outputScale }
-        out += 1
+    let all = lfeSamples + samples
+    var produced: [Int32] = []
+    produced.reserveCapacity(samples.count * 128)
+    if flag == 2 {
+      let f = DtsTables.lfe
+      for d in 0..<samples.count {
+        let cur = Self.lfeHistory + d
+        var low = [Int32](repeating: 0, count: 64)
+        for j in 0..<32 {
+          var a: Int64 = 0, bb: Int64 = 0
+          for k in 0..<8 {
+            a += Int64(f[j * 8 + k]) * Int64(all[cur - k])
+            bb += Int64(f[255 - j * 8 - k]) * Int64(all[cur - k])
+          }
+          low[j] = DtsFixed.clip23(DtsFixed.norm(a, 23))
+          low[32 + j] = DtsFixed.clip23(DtsFixed.norm(bb, 23))
+        }
+        produced += low
+      }
+    } else {
+      let f = DtsTables.lfe128
+      for d in 0..<samples.count {
+        let cur = Self.lfeHistory + d
+        for k in 0..<128 {
+          var acc: Float = 0
+          for j in 0..<4 { acc += Float(all[cur - j]) * f[k + j * 128] }
+          produced.append(DtsFixed.clip23(Int64(acc.rounded())))
+        }
       }
     }
-    lfeHistory = Array(all.suffix(7))
+    lfeSamples = Array(all.suffix(Self.lfeHistory))
+    if wide {
+      // 2× upsampling of the 48 kHz LFE (two taps, Q23).
+      let t0 = Int64(DtsTables.lfeUpsample[0]), t1 = Int64(DtsTables.lfeUpsample[1])
+      var up: [Int32] = []
+      up.reserveCapacity(produced.count * 2)
+      var previous = lfeUpsampleLast
+      for s in produced {
+        up.append(DtsFixed.clip23(DtsFixed.norm(t0 * Int64(s) + t1 * Int64(previous), 23)))
+        up.append(DtsFixed.clip23(DtsFixed.norm(t1 * Int64(s) + t0 * Int64(previous), 23)))
+        previous = s
+      }
+      lfeUpsampleLast = previous
+      produced = up
+    }
+    output[ch].withUnsafeMutableBufferPointer { o in
+      for (i, v) in produced.enumerated() where offset + i < o.count { o[offset + i] = v }
+    }
+  }
+
+  /// Sum/difference decoding of the front or surround pair on the output (core playback).
+  func sumDifference(_ h: DtsCoreHeader, frames: Int) {
+    let speakers = self.speakers
+    func butterfly(_ x: NativeSpeaker, _ y: NativeSpeaker) {
+      guard let i = speakers.firstIndex(of: x), let j = speakers.firstIndex(of: y) else { return }
+      for n in 0..<frames {
+        let a = output[i][n], b = output[j][n]
+        output[i][n] = a &+ b
+        output[j][n] = a &- b
+      }
+    }
+    if (h.frontSumDifference && layout.amode > 0) || layout.amode == 3 { butterfly(.left, .right) }
+    if h.surroundSumDifference && layout.amode >= 8 { butterfly(.leftSurround, .rightSurround) }
   }
 }

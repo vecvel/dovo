@@ -108,12 +108,16 @@ const List<BundledLicenseNotice> dovoBundledNotices = [
         'Copyright © the FFmpeg developers.\n\n$_lgplTerms\n\n$_playerSource',
   ),
   BundledLicenseNotice(
-    name: 'FFmpeg DTS tables',
+    name: 'FFmpeg (DTS and TrueHD references)',
     licence: 'LGPL-2.1-or-later',
-    usedFor: 'Dovo\'s own DTS decoder: the ADPCM and high-frequency vector codebooks (numbers only)',
-    text: 'Two number tables (ff_dca_adpcm_vb and ff_dca_high_freq_vq) from libavcodec/dcadata.c of FFmpeg '
-        '(https://ffmpeg.org), licensed under the LGPLv2.1; the source can be downloaded at '
-        'https://ffmpeg.org/download.html\n\n'
+    usedFor: 'Dovo\'s own DTS and Dolby TrueHD decoders: reference number tables and the bit-exact integer '
+        'reconstruction',
+    text: 'Dovo\'s DTS decoder uses number tables from FFmpeg\'s libavcodec (the ADPCM and high-frequency vector '
+        'codebooks, the integer synthesis windows, modulation constants and LFE filters, and the joint scale '
+        'factors), and its integer reconstruction and TrueHD matrix noise were written with reference to '
+        'FFmpeg\'s DTS and MLP decoders and use its TrueHD noise table. FFmpeg (https://ffmpeg.org) is licensed '
+        'under the LGPLv2.1; its source can be downloaded at https://ffmpeg.org/download.html. The source of '
+        'Dovo\'s files derived from it is available on request.\n\n'
         'Copyright © the FFmpeg developers.\n\n$_lgplTerms',
   ),
   BundledLicenseNotice(
