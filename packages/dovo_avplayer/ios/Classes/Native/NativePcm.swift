@@ -29,6 +29,7 @@ enum NativeSpeaker: UInt32 {
   case left = 1, right, center, lfe, leftSurround, rightSurround, leftCenter, rightCenter, centerSurround
   case leftSurroundDirect = 10, rightSurroundDirect
   case topCenterSurround = 12, verticalHeightLeft, verticalHeightCenter, verticalHeightRight
+  case topBackLeft = 16, topBackCenter, topBackRight
   case rearSurroundLeft = 33, rearSurroundRight
   case leftWide = 35, rightWide
   case lfe2 = 37

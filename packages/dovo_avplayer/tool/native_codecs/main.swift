@@ -164,9 +164,10 @@ case "xll":
       let x = l.range.offset
       print("xll at \(x) size \(l.range.size) head \(data[x..<x+24].map { String(format: "%02x", $0) }.joined())")
       if let r = DtsLosslessDecoder().decode(data, at: x, limit: l.range.size) {
-        print("frameSize \(r.size)")
+        print("frameSize \(r.size) heights=\(r.heightsPresent)/\(r.heights != nil)")
         for s in r.sets {
-          print("set ch=\(s.msb.count) spk=\(s.speakers.map { String($0, radix: 16) }) res=\(s.residual) bits=\(s.pcmBits)/\(s.storageBits) fs=\(s.sampleRate) primary=\(s.primary) hier=\(s.hierarchical) dmx=\(s.downmixEmbedded) hierOfs=\(s.hierarchyOffset) lsb=\(s.lsbWidth) coeffs=\(s.downmixCoefficients)")
+          let widths = (0..<s.channelCount).map { s.lsbWidth(band: 0, channel: $0) }
+          print("set ch=\(s.channelCount) pos=\(s.positions) res=\(s.residual) bits=\(s.pcmBits)/\(s.storageBits) fs=\(s.sampleRate) bands=\(s.bands.count) primary=\(s.primary) hier=\(s.hierarchical) dmx=\(s.downmixEmbedded) hierOfs=\(s.hierarchyOffset) lsb=\(widths) coeffs=\(s.downmixCoefficients)")
         }
       } else { print("decode failed") }
       break
