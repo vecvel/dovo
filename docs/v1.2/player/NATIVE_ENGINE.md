@@ -115,3 +115,33 @@ Foundation pieces come first because every later step reuses them.
 **Total without AV1:** about 30–40 weeks. Each step is a milestone checked on the owner's iPhone,
 behind a flag until finished. The order follows what users meet most (subtitles and movie audio
 first, old formats later).
+
+## Open limits (to solve later)
+
+Everything we found while building steps 3–5 that is not solved yet, why, and how it could be.
+Status as of 2026-11-24. Code from the parallel phase 5 builds (readers, AirPlay, DTS extensions,
+video/audio decoders) is compile-checked only until the full test pass.
+
+### Cannot be built from a public spec today
+
+| Limit | Why | What plays instead | Route to solve |
+|---|---|---|---|
+| **DTS:X objects and IMAX Enhanced** (Blu-ray, objects inside DTS-HD MA) | The object metadata and the renderer are unpublished DTS (Xperi) trade secrets; no standard describes them and no public decoder renders them, so there is nothing to write from or check against. | The full channel-based presentation: the 7.1 bed plus the four DTS:X height channels (7.1.4), bit-exact where checkable. | A published spec or a licence. DTS:X Profile 2 (DTS-UHD) **is** public (ETSI TS 103 491) and is being built, which covers DTS:X in streaming/MP4 files, objects included. |
+| **Dolby Atmos objects in TrueHD** (the extra substream with object audio and its metadata) | Same: Dolby's object metadata and renderer are not published. | The bit-exact 7.1 bed (substreams 0–2). | A Dolby spec or licence. Note: Atmos in E-AC-3 (streaming) is decoded and spatialized by iOS itself through AudioToolbox, so those files already play with Atmos when passed through. |
+
+### Built on an assumption, not verifiable yet
+
+| Limit | Detail | Route to solve |
+|---|---|---|
+| **DTS-HD MA at 384 kHz** | The standard prints only the 2-band assembly filter; four bands are assembled as a two-level tree of that filter. No reference decoder handles 384 kHz and no content is known. | Check against a real 384 kHz stream if one appears. |
+| **DTS:X height channels, DTS-HD MA 176.4/192 kHz, TrueHD Atmos bed** | Written to match the reference decoder, but the installed reference build does not decode DTS:X heights and no 192 kHz / Atmos samples were tested. | Build a current reference decoder from its official source for the test pass, and find real samples. |
+| **Bit-exactness of everything added in phase 5** | DTS extensions (XCH, XXCH, X96, XBR), the readers, AirPlay and the new decoders are compile-only. | The full test pass: re-run the DTS/TrueHD bit-exact regressions first, then readers vs `ffprobe`, then playback on the simulator and the phone. |
+
+### Known gaps in what we built
+
+- **DTS:** XLL peak-bit-rate buffering (frames split across substreams) is not implemented; a core carried only inside the extension substream (no backward-compatible core) is not decoded; LFF = 1 (128× LFE) uses the floating-point D.8 filter because the reference has no integer version.
+- **TrueHD:** Atmos major-sync extension blocks were fixed without a sample to confirm.
+- **Readers (5a):** untested on real files. Riskiest: TS seeking on Blu-ray rips, the TrueHD/AC-3 split in M2TS, Blu-ray LPCM channel order, HEVC parameter parsing for HDR, AVI with B-frames. Approximations: HEVC in AVI uses decode order as display order; H.264/HEVC in ASF takes stored times as presentation times; AVI seeks to non-refresh keyframes may shift video by a frame or two. Not handled: HDR mastering/light-level data from inside the stream, mid-stream layout changes, chained Ogg, DVB and teletext subtitles. Opening a TS link can read up to 24 MB to find its formats.
+- **Audio-only files** (FLAC, Opus, Ogg, WMA, MKA…) never play on the native engine yet: the probe needs a video track. Step 6.
+- **AirPlay (4):** picture subtitles (PGS) and sidecar subtitle files do not reach the TV; inside split long GOPs, seeking can show artifacts until the next keyframe; E-AC-3 7.1 channel signalling and the WebVTT time mapping for fMP4 are unverified; whether iOS has AC-3/E-AC-3 encoders shows only on a device (else AAC 5.1/7.1); H.264 10-bit can likely not be decoded on iPhone, so those casts hand back to the phone; snapshot, frame stepping and PiP are off while casting; the phone keeps the last frame under the AirPlay placeholder. Needs a real Apple TV test (hand-over, permission prompt, HomePod fallback, seeking, track switching, HDR10/HLG/Dolby Vision 5 and 8.1).
+- **Still on libmpv until step 6:** everything above that falls back, plus any format no reader or decoder covers yet.
