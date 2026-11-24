@@ -6,6 +6,7 @@
 //
 // - Video is copied as it is (H.264, HEVC, Dolby Vision HEVC). Matroska stores no decode times, so
 //   they are rebuilt from the presentation times of a small reorder window (B-frames need them).
+//   Files whose video needs another codec (MPEG-2, Theora, the software decoders) are refused.
 // - Audio: AAC is copied; any other codec the engine plays is decoded (NativeAudioDecoder) and
 //   encoded to AAC by the writer, so Photos and the editor take every file.
 // - Subtitles and attachments are left out.
@@ -55,19 +56,20 @@ final class NativeRewrapper {
   /// Whether [url] can be rewrapped (the native engine reads it).
   static func canRewrap(_ url: URL) -> Bool {
     guard let demuxer = MkvDemuxer(url: url) else { return false }
-    return NativeMkvProbe.plan(demuxer) != nil
+    return NativeMkvProbe.plan(demuxer)?.passthroughVideoFormat != nil
   }
 
   /// Rewraps the file (blocking: call on a background queue).
   func run() -> Outcome {
-    guard let demuxer = MkvDemuxer(url: input), let plan = NativeMkvProbe.plan(demuxer) else { return fail("unsupported") }
+    guard let demuxer = MkvDemuxer(url: input), let plan = NativeMkvProbe.plan(demuxer),
+          let videoFormat = plan.passthroughVideoFormat else { return fail("unsupported") }
     let size = NativeFormats.displaySize(plan.video)
     let part = output.appendingPathExtension("part")
     try? FileManager.default.removeItem(at: part)
     guard let writer = try? AVAssetWriter(outputURL: part, fileType: .mp4) else { return fail("write") }
     writer.shouldOptimizeForNetworkUse = true
 
-    let video = AVAssetWriterInput(mediaType: .video, outputSettings: nil, sourceFormatHint: plan.videoFormat)
+    let video = AVAssetWriterInput(mediaType: .video, outputSettings: nil, sourceFormatHint: videoFormat)
     video.expectsMediaDataInRealTime = false
     guard writer.canAdd(video) else { return fail("unsupported") }
     writer.add(video)
@@ -112,7 +114,7 @@ final class NativeRewrapper {
       let minPts = window.map(\.ptsNs).min().map { min($0, p.ptsNs) } ?? p.ptsNs
       let dts = max(lastDts == .min ? minPts - shift : lastDts + 1, minPts - shift / 3)
       lastDts = dts
-      if let sample = NativeSamples.video(p.data, format: plan.videoFormat, ptsNs: p.ptsNs + shift, dtsNs: dts + shift,
+      if let sample = NativeSamples.video(p.data, format: videoFormat, ptsNs: p.ptsNs + shift, dtsNs: dts + shift,
                                           durationNs: p.durationNs ?? frameNs, keyframe: p.keyframe) {
         videoQueue.append(sample)
       }

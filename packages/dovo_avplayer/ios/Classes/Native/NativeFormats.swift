@@ -6,6 +6,9 @@
 // - Video: H.264 (avcC) and HEVC (hvcC), only where the device decodes them in hardware, with the
 //   track's colour (HDR10, HLG, mastering display and content light levels) and Dolby Vision
 //   (`dvh1` with its dvcC/dvvC record where the device decodes it, else the HEVC base layer).
+//   MPEG-1 / MPEG-2 go to VideoToolbox where the device decodes them in hardware. Every other
+//   video codec with a software decoder (NativeVideoDecoders) has no format here: the player
+//   decodes it itself.
 // - Audio: AAC, AC3, E-AC3 and MP3 go to the audio renderer compressed; FLAC, Opus and ALAC are
 //   decoded to PCM first (NativeAudioDecoder). Every codec also has a decoder input, so the MP4
 //   writer can re-encode any of them to AAC.
@@ -23,6 +26,13 @@ enum NativeFormats {
   static let videoCodecs: [String: (CMVideoCodecType, String)] = [
     "V_MPEG4/ISO/AVC": (kCMVideoCodecType_H264, "avcC"),
     "V_MPEGH/ISO/HEVC": (kCMVideoCodecType_HEVC, "hvcC"),
+  ]
+
+  /// MPEG-1 / MPEG-2 video: the hardware path where VideoToolbox decodes it in hardware (the
+  /// sequence header travels in-band, see `mpegSequenceHeader`), else Dovo's own decoder.
+  static let mpegVideoCodecs: [String: CMVideoCodecType] = [
+    "V_MPEG2": kCMVideoCodecType_MPEG2Video,
+    "V_MPEG1": kCMVideoCodecType_MPEG1Video,
   ]
 
   enum SubtitleKind { case srt, ass, pgs }
@@ -50,18 +60,12 @@ enum NativeFormats {
   // MARK: - Video
 
   static func video(_ t: MkvTrack) -> CMVideoFormatDescription? {
+    if let codec = mpegVideoCodecs[t.codecId] { return mpegVideo(t, codec) }
     guard t.kind == .video, !t.unsupportedEncoding, let (codec, atom) = videoCodecs[t.codecId],
           let config = t.codecPrivate, config.count > 6, t.width > 0, t.height > 0,
           hardwareDecodes(codec) else { return nil }
     var extensions = colourExtensions(t)
-    if let dw = t.displayWidth, let dh = t.displayHeight, dw > 0, dh > 0, dw * t.height != dh * t.width {
-      // Anamorphic: the pixel aspect ratio that stretches the coded size to the display size.
-      let h = dw * t.height, v = dh * t.width, g = gcd(h, v)
-      extensions[kCMFormatDescriptionExtension_PixelAspectRatio] = [
-        kCMFormatDescriptionKey_PixelAspectRatioHorizontalSpacing: h / g,
-        kCMFormatDescriptionKey_PixelAspectRatioVerticalSpacing: v / g,
-      ]
-    }
+    addPixelAspect(t, to: &extensions)
     // Dolby Vision on HEVC: the full picture where the device decodes it, else the base layer.
     if codec == kCMVideoCodecType_HEVC, let dv = t.dolbyVision, hardwareDecodes(kCMVideoCodecType_DolbyVisionHEVC) {
       var dvExtensions = extensions
@@ -70,6 +74,63 @@ enum NativeFormats {
     }
     extensions[kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms] = [atom: config]
     return make(codec, t, extensions)
+  }
+
+  /// MPEG-1 / MPEG-2 for VideoToolbox, only where the device decodes it in hardware (never the
+  /// simulator shortcut: there Dovo's own decoder plays it).
+  private static func mpegVideo(_ t: MkvTrack, _ codec: CMVideoCodecType) -> CMVideoFormatDescription? {
+    guard t.kind == .video, !t.unsupportedEncoding, t.width > 0, t.height > 0,
+          VTIsHardwareDecodeSupported(codec) else { return nil }
+    var extensions = colourExtensions(t)
+    addPixelAspect(t, to: &extensions)
+    return make(codec, t, extensions)
+  }
+
+  /// Anamorphic tracks: the pixel aspect ratio that stretches the coded size to the display size.
+  private static func addPixelAspect(_ t: MkvTrack, to extensions: inout [CFString: Any]) {
+    guard let dw = t.displayWidth, let dh = t.displayHeight, dw > 0, dh > 0, dw * t.height != dh * t.width else { return }
+    let h = dw * t.height, v = dh * t.width, g = gcd(h, v)
+    extensions[kCMFormatDescriptionExtension_PixelAspectRatio] = [
+      kCMFormatDescriptionKey_PixelAspectRatioHorizontalSpacing: h / g,
+      kCMFormatDescriptionKey_PixelAspectRatioVerticalSpacing: v / g,
+    ]
+  }
+
+  /// The sequence header (with its extensions) of an MPEG-1 / MPEG-2 track's CodecPrivate, for
+  /// keyframes that carry none: a hardware decoder can then start at any keyframe after a seek.
+  static func mpegSequenceHeader(_ t: MkvTrack) -> Data? {
+    guard mpegVideoCodecs[t.codecId] != nil, let config = t.codecPrivate else { return nil }
+    let bytes = [UInt8](config)
+    var start: Int?
+    var i = 0
+    while i + 3 < bytes.count {
+      if bytes[i] == 0, bytes[i + 1] == 0, bytes[i + 2] == 1 {
+        let code = bytes[i + 3]
+        if start == nil, code == 0xB3 {
+          start = i
+        } else if let start, code == 0x00 || code == 0xB8 {
+          return Data(bytes[start..<i])
+        }
+        i += 3
+      } else {
+        i += 1
+      }
+    }
+    return start.map { Data(bytes[$0...]) }
+  }
+
+  /// [data] with [header] in front unless its first start code already is a sequence header.
+  static func withMpegSequenceHeader(_ data: Data, header: Data) -> Data {
+    let carries: Bool = data.withUnsafeBytes { raw in
+      let b = raw.bindMemory(to: UInt8.self)
+      var i = 0
+      while i + 3 < min(b.count, 64) {
+        if b[i] == 0, b[i + 1] == 0, b[i + 2] == 1 { return b[i + 3] == 0xB3 }
+        i += 1
+      }
+      return false
+    }
+    return carries ? data : header + data
   }
 
   private static func make(_ codec: CMVideoCodecType, _ t: MkvTrack, _ extensions: [CFString: Any]) -> CMVideoFormatDescription? {
