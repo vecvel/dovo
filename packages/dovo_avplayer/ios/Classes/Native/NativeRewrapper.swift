@@ -103,6 +103,9 @@ final class NativeRewrapper {
     var lastReport = -1
     var eof = false
     let audioTrack = audioEntry?.track.number
+    var videoDone = false
+    var audioDone = audio == nil
+    var audioSamples = 0
     let delay = audioEntry?.format.delayNs ?? 0
 
     func emitVideo(_ p: MkvPacket) {
@@ -142,7 +145,10 @@ final class NativeRewrapper {
           guard pts >= 0 else { continue }
           let sample = decoder.map { $0.decode(p.data, ptsNs: pts + shift) }
             ?? entry.format.passthrough.flatMap { NativeSamples.audio(p.data, format: $0, ptsNs: pts + shift) }
-          if let sample { audioQueue.append(sample) }
+          if let sample {
+            audioQueue.append(sample)
+            audioSamples += 1
+          }
         }
       }
       var moved = false
@@ -160,12 +166,20 @@ final class NativeRewrapper {
       } else {
         audioQueue.removeAll()
       }
-      if eof && videoQueue.isEmpty && audioQueue.isEmpty { break }
+      // At the end, an input with nothing left is finished at once, so the writer stops waiting
+      // for it to interleave with the other one.
+      if eof && videoQueue.isEmpty && !videoDone {
+        video.markAsFinished()
+        videoDone = true
+      }
+      if eof && audioQueue.isEmpty && !audioDone {
+        audio?.markAsFinished()
+        audioDone = true
+      }
+      if videoDone && audioDone { break }
       if !moved { usleep(2000) }
     }
-
-    video.markAsFinished()
-    audio?.markAsFinished()
+    diagnostic = audio == nil ? nil : "audio samples \(audioSamples)"
     let done = DispatchSemaphore(value: 0)
     writer.finishWriting { done.signal() }
     done.wait()

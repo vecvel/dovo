@@ -91,8 +91,8 @@ void main() {
     expect(sidecar, hasLength(1));
     expect(side.tracks.selectedSubtitleTrackId, sidecar.single.id);
 
-    // 4. FLAC, Opus and ALAC through the decoded-audio path.
-    for (final file in ['native_flac.mkv', 'native_opus.mkv', 'native_alac.mkv']) {
+    // 4. FLAC, Opus and ALAC through AudioToolbox, TrueHD through Dovo's own decoder.
+    for (final file in ['native_flac.mkv', 'native_opus.mkv', 'native_alac.mkv', 'native_truehd.mkv']) {
       await open(file);
       await engine.play();
       await waitFor((s) => s.status == PlaybackStatus.playing && s.position > const Duration(milliseconds: 1500), '$file playing');

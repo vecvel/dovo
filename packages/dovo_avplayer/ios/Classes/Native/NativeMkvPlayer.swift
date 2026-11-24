@@ -112,8 +112,10 @@ final class NativeMkvPlayer: NSObject {
   private var sharedEndNs: Int64?
   private var sharedBufferedNs: Int64 = 0
 
-  private static let maxPendingVideo = 48
-  private static let maxPendingAudio = 160
+  /// How far ahead the queue reads (by time, so tiny packets like TrueHD's 1/1200 s ones and big
+  /// ones alike), and a count cap that keeps memory bounded.
+  private static let maxPendingNs: Int64 = 3_000_000_000
+  private static let maxPendingCount = 6000
   /// Playback waits when less than this is read ahead (links), and resumes with [resumeAheadNs].
   private static let stallAheadNs: Int64 = 250_000_000
   private static let resumeAheadNs: Int64 = 2_000_000_000
@@ -240,7 +242,7 @@ final class NativeMkvPlayer: NSObject {
     guard qRunning, let demuxer else { return }
     drain()
     var reads = 0
-    while !eof, reads < 600, pendingVideo.count < Self.maxPendingVideo, pendingAudio.count < Self.maxPendingAudio {
+    while !eof, reads < 2000, Self.room(pendingVideo), Self.room(pendingAudio) {
       let videoWants = !qVideoOff && displayLayer.isReadyForMoreMediaData
       let audioWants = qAudio != nil && audioRenderer.isReadyForMoreMediaData
       if !videoWants && !audioWants { break }
@@ -256,6 +258,14 @@ final class NativeMkvPlayer: NSObject {
     sharedBufferedNs = lastEndNs
     if eof { sharedEndNs = lastEndNs }
     lock.unlock()
+  }
+
+  /// Whether [queue] may take more: under [maxPendingNs] of media and [maxPendingCount] buffers.
+  private static func room(_ queue: [CMSampleBuffer]) -> Bool {
+    guard let first = queue.first, let last = queue.last else { return true }
+    guard queue.count < maxPendingCount else { return false }
+    let span = NativeSamples.ns(CMSampleBufferGetPresentationTimeStamp(last)) - NativeSamples.ns(CMSampleBufferGetPresentationTimeStamp(first))
+    return span < maxPendingNs
   }
 
   private func drain() {
