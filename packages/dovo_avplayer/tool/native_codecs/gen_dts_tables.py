@@ -135,6 +135,19 @@ def fir_tables():
     return [[col[i] for i in range(512)] for col in cols]
 
 
+def downmix_tables():
+    """D.11: DmixTable (241 entries, Q15) and InvDmixTbl (201 entries, Q16) by index."""
+    body = section("D.11", "Annex E") if any(l.startswith("Annex E") for l in lines) else section("D.11", "History")
+    dmix, inv = {}, {}
+    for row in body:
+        tokens = row.split()
+        if len(tokens) >= 4 and re.match(r"^\d+$", tokens[0]) and re.match(r"^\d+$", tokens[3]):
+            dmix[int(tokens[0])] = int(tokens[3])
+            if len(tokens) >= 6 and re.match(r"^\d+$", tokens[4]):
+                inv[int(tokens[4])] = int("".join(tokens[5:]))
+    return [dmix[i] for i in range(241)], [inv[i] for i in range(201)]
+
+
 def c_array(name, rows_expected):
     text = open(dca_path, encoding="utf-8").read()
     start = text.index(name)
@@ -151,6 +164,7 @@ lossless = step_table("D.2.2", "D.3")
 joint = joint_scales()
 huff = huffman_tables()
 perfect, nonperfect, lfe64, lfe128 = fir_tables()
+dmix, invdmix = downmix_tables()
 adpcm = c_array("ff_dca_adpcm_vb", 4096 * 4)
 hfvq = c_array("ff_dca_high_freq_vq)[1024][32]", 1024 * 32)
 
@@ -162,6 +176,7 @@ huff["D129"] = [(-37, 11, 1581) if e == (37, 11, 1581) else e for e in huff["D12
 
 # Sanity checks against values quoted in the text.
 assert scale6[0] == 1 and scale6[62] == 8317638 and adpcm[0] == 9928
+assert dmix[0] == 33 and dmix[240] == 32768 and len(invdmix) == 201
 assert lossy[1] == 6710886 and lossless[1] == 4194304
 assert len(huff["A12"]) == 12 and len(huff["SA129"]) == 129 and len(huff["G129"]) == 129, {k: len(v) for k, v in huff.items()}
 for name, entries in huff.items():
@@ -208,6 +223,8 @@ out.append("  /// D.8: 32-band interpolation FIR, perfect reconstruction.\n  sta
 out.append("  /// D.8: 32-band interpolation FIR, non-perfect reconstruction.\n  static let qmfNonPerfect: [Float] = [\n" + swift_floats(nonperfect) + ",\n  ]\n")
 out.append("  /// D.8: LFE interpolation FIR, 64×.\n  static let lfe64: [Float] = [\n" + swift_floats(lfe64) + ",\n  ]\n")
 out.append("  /// D.8: LFE interpolation FIR, 128×.\n  static let lfe128: [Float] = [\n" + swift_floats(lfe128) + ",\n  ]\n")
+out.append("  /// D.11: downmix coefficient magnitudes (Q15), by DmixTblIndex.\n  static let downmix: [Int32] = [\n" + swift_ints(dmix) + ",\n  ]\n")
+out.append("  /// D.11: inverse downmix scales (Q16), by DmixTblIndex − 40.\n  static let inverseDownmix: [Int32] = [\n" + swift_ints(invdmix) + ",\n  ]\n")
 out.append("  /// D.5: Huffman codebooks by name, each entry (value, length, code).")
 out.append("  static let huffman: [String: [(value: Int32, length: Int, code: UInt32)]] = [")
 for name in sorted(huff):

@@ -95,7 +95,8 @@ final class DtsCoreDecoder: NativePcmDecoder {
   private var qmfX: [[Float]]
   private var qmfZ: [[Float]]
   private var lfeHistory = [Float](repeating: 0, count: 7)
-  private var pcm: [Float] = []
+  /// The last decoded frame, interleaved in the core's speaker order, at full scale ±1.
+  private(set) var pcm: [Float] = []
 
   private static let cosMod: [Float] = {
     var c: [Float] = []
@@ -132,13 +133,21 @@ final class DtsCoreDecoder: NativePcmDecoder {
   }
 
   func decode(_ packet: Data, ptsNs: Int64) -> CMSampleBuffer? {
-    guard let header = DtsCoreHeader.parse(packet), header.frameSize <= packet.count else { return nil }
-    configure(header)
-    pcm.removeAll(keepingCapacity: true)
-    var b = NativeBits([UInt8](packet.prefix(header.frameSize)), bitOffset: header.headerBits)
-    guard let frames = decodeFrame(header, &b), frames > 0 else { return nil }
+    guard let (_, frames) = decodeCore(packet) else { return nil }
     return pcm.withUnsafeBufferPointer { NativePcm.sample($0, frames: frames, format: outputFormat, ptsNs: ptsNs) }
   }
+
+  /// Decodes the core frame at the start of [packet] into [pcm]; its header and frame count.
+  func decodeCore(_ packet: Data) -> (header: DtsCoreHeader, frames: Int)? {
+    guard let header = DtsCoreHeader.parse(packet), header.frameSize <= packet.count else { return nil }
+    configure(header)
+    var b = NativeBits([UInt8](packet.prefix(header.frameSize)), bitOffset: header.headerBits)
+    guard let frames = decodeFrame(header, &b), frames > 0 else { return nil }
+    return (header, frames)
+  }
+
+  /// The core's speakers in [pcm] order.
+  var speakers: [NativeSpeaker] { DtsCoreHeader.speakers(amode: layout.amode, lfe: layout.lfe) ?? [] }
 
   private func configure(_ h: DtsCoreHeader) {
     guard h.amode != layout.amode || h.lfe != layout.lfe || Double(h.sampleRate) != sampleRate,

@@ -1,9 +1,8 @@
 // OWNER: NAT-05
 //
 // DTS framing for Dovo's own DTS decoder (docs/v1.2/player/NATIVE_ENGINE.md, step 3a; ETSI TS
-// 102 114): the core frame header (sync 0x7FFE8001) and the DTS-HD extension substream that may
-// follow it (sync 0x64582025), with the lossless XLL asset (sync 0x41A29547) that DTS-HD Master
-// Audio carries. A Matroska `A_DTS` block holds one core frame and, for DTS-HD, its substream.
+// 102 114): the core frame header (sync 0x7FFE8001). The DTS-HD extension substream that may follow
+// it is in DtsSubstream.swift.
 
 import Foundation
 
@@ -101,42 +100,5 @@ struct DtsCoreHeader {
                          extensionId: ext ? extId : nil, sourceBits: resolutions[pcmr], lfeFlag: lff == 3 ? 0 : lff,
                          dynamicRange: dynf, syncEverySubsubframe: aspf, perfectFilter: filts,
                          frontSumDifference: sumf, surroundSumDifference: sums, headerBits: b.position)
-  }
-}
-
-/// A DTS-HD extension substream header (ETSI TS 102 114 §7.4) and the assets it lists.
-struct DtsHdSubstream {
-  static let sync: UInt32 = 0x6458_2025
-  static let xllSync: UInt32 = 0x41A2_9547
-
-  /// Where the substream starts in the block, and its size in bytes.
-  let offset: Int
-  let size: Int
-  /// Whether one of its assets is a lossless XLL stream (DTS-HD Master Audio), and where.
-  let xllOffset: Int?
-
-  /// The substream after the core frame in [data] (at [offset]), or nil.
-  static func find(in data: Data, at offset: Int) -> DtsHdSubstream? {
-    guard offset + 16 <= data.count else { return nil }
-    var b = NativeBits(data, offset: offset)
-    guard b.read(32) == sync else { return nil }
-    b.skip(8) // UserDefinedBits
-    b.skip(2) // nExtSSIndex
-    let wide = b.bit()
-    let headerSize = Int(b.read(wide ? 12 : 8)) + 1
-    let size = Int(b.read(wide ? 20 : 16)) + 1
-    guard offset + size <= data.count, headerSize <= size else { return nil }
-    // The assets follow the header; XLL announces itself with its own sync word.
-    var xll: Int?
-    var i = offset + headerSize
-    let bytes = [UInt8](data)
-    while i + 4 <= offset + size {
-      if UInt32(bytes[i]) << 24 | UInt32(bytes[i + 1]) << 16 | UInt32(bytes[i + 2]) << 8 | UInt32(bytes[i + 3]) == xllSync {
-        xll = i
-        break
-      }
-      i += 1
-    }
-    return DtsHdSubstream(offset: offset, size: size, xllOffset: xll)
   }
 }

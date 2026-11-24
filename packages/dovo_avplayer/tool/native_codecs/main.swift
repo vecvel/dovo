@@ -18,7 +18,7 @@ guard args.count >= 3, let data = FileManager.default.contents(atPath: args[2]) 
 
 switch args[1] {
 case "dts":
-  var offset = 0, frames = 0, hd = 0, xll = 0
+  var offset = 0, frames = 0, hd = 0, xll = 0, xllSynced = 0
   var first: DtsCoreHeader?
   while offset < data.count {
     guard let h = DtsCoreHeader.parse(data.subdata(in: offset..<min(offset + 64, data.count))) else {
@@ -27,9 +27,15 @@ case "dts":
     first = first ?? h
     frames += 1
     var next = offset + h.frameSize
-    if let ss = DtsHdSubstream.find(in: data, at: next) {
+    if let ss = DtsExtensionSubstream.parse(data, at: next) {
       hd += 1
-      if ss.xllOffset != nil { xll += 1 }
+      for asset in ss.assets {
+        guard let l = asset.lossless else { continue }
+        xll += 1
+        let o = l.range.offset + (l.buffering?.syncOffset ?? 0)
+        if o + 4 <= data.count, data[o] == 0x41, data[o + 1] == 0xA2, data[o + 2] == 0x95, data[o + 3] == 0x47 { xllSynced += 1 }
+        if frames == 1 { print("asset core=\(asset.core.map { "\($0.size)" } ?? "-") xll=\(l.range.size) buffering=\(l.buffering.map { "\($0)" } ?? "-")") }
+      }
       next += ss.size
     }
     offset = next
@@ -37,7 +43,7 @@ case "dts":
   guard let h = first else { fail("empty") }
   print("dts frames=\(frames) rate=\(h.sampleRate) samples=\(h.samples) amode=\(h.amode) lfe=\(h.lfe) "
     + "channels=\(DtsCoreHeader.amodeChannels[h.amode] + (h.lfe ? 1 : 0)) bits=\(h.sourceBits) ext=\(h.extensionId.map(String.init) ?? "-") "
-    + "hd=\(hd) xll=\(xll) end=\(offset == data.count)")
+    + "hd=\(hd) xll=\(xll) synced=\(xllSynced) end=\(offset == data.count)")
 case "thd":
   var offset = 0, units = 0, majors = 0, substreams = 0
   var major: TrueHdMajorSync?
@@ -115,13 +121,21 @@ case "dtspcm":
   // Decodes a raw DTS stream (core frames back to back) to interleaved float32 little-endian PCM.
   guard CommandLine.arguments.count >= 4 else { fail("usage: dtspcm in.dts out.f32") }
   var offset = 0, frames = 0
-  var decoder: DtsCoreDecoder?
+  var decoder: NativePcmDecoder?
   var out = Data()
   let started = Date()
+  let lossless = CommandLine.arguments.count > 4 && CommandLine.arguments[4] == "hd"
   while offset + 16 <= data.count {
     guard let header = DtsCoreHeader.parse(data.subdata(in: offset..<min(data.count, offset + 32))) else { break }
-    if decoder == nil { decoder = DtsCoreDecoder(sampleRate: Double(header.sampleRate), channels: 6) }
-    let end = min(data.count, offset + header.frameSize)
+    if decoder == nil {
+      decoder = lossless ? DtsDecoder(sampleRate: Double(header.sampleRate), channels: 8)
+        : DtsCoreDecoder(sampleRate: Double(header.sampleRate), channels: 6)
+    }
+    var end = min(data.count, offset + header.frameSize)
+    // Parse the substream from a bounded slice (a whole-file copy per frame would dominate the timing).
+    let window = data.subdata(in: end..<min(data.count, end + 65536))
+    let ext = DtsExtensionSubstream.parse(window, at: 0)
+    if lossless, let ext { end += ext.size }
     if let decoder, let sample = decoder.decode(data.subdata(in: offset..<end), ptsNs: 0),
        let block = CMSampleBufferGetDataBuffer(sample) {
       let length = CMBlockBufferGetDataLength(block)
@@ -134,9 +148,33 @@ case "dtspcm":
     }
     frames += 1
     offset = end
+    // A DTS-HD stream follows each core frame with its extension substream.
+    if !lossless, let ext { offset += ext.size }
   }
   try! out.write(to: URL(fileURLWithPath: CommandLine.arguments[3]))
-  print("dtspcm frames=\(frames) channels=\(decoder?.channels ?? 0) bytes=\(out.count) in \(String(format: "%.3f", Date().timeIntervalSince(started)))s")
+  print("dtspcm frames=\(frames) channels=\(decoder?.channels ?? 0) rate=\(decoder?.sampleRate ?? 0) bytes=\(out.count) in \(String(format: "%.3f", Date().timeIntervalSince(started)))s")
+case "xll":
+  // Prints the XLL structure of frame N (default 100) of a raw DTS-HD stream.
+  let wanted = CommandLine.arguments.count > 3 ? Int(CommandLine.arguments[3]) ?? 100 : 100
+  var offset = 0, frame = 0
+  while offset + 16 <= data.count, let h = DtsCoreHeader.parse(data.subdata(in: offset..<min(data.count, offset + 32))) {
+    let next = offset + h.frameSize
+    guard let ext = DtsExtensionSubstream.parse(data, at: next) else { fail("no substream") }
+    if frame == wanted, let l = ext.assets.first?.lossless {
+      let x = l.range.offset
+      print("xll at \(x) size \(l.range.size) head \(data[x..<x+24].map { String(format: "%02x", $0) }.joined())")
+      if let r = DtsLosslessDecoder().decode(data, at: x, limit: l.range.size) {
+        print("frameSize \(r.size)")
+        for s in r.sets {
+          print("set ch=\(s.samples.count) spk=\(s.speakers.map { String($0, radix: 16) }) res=\(s.residual) bits=\(s.bitResolution)/\(s.bitWidth) fs=\(s.sampleRate) primary=\(s.primary) hier=\(s.hierarchical) dmx=\(s.downmixEmbedded) type=\(s.downmixType.map(String.init) ?? "-") codes=\(s.downmixCodes.map { ($0 & 0x100 != 0 ? "+" : "-") + String($0 & 0xFF) })")
+          for (i, c) in s.samples.enumerated() { print("  ch\(i) first: \(c.prefix(6)) max \(c.map { abs(Int($0)) }.max() ?? 0)") }
+        }
+      } else { print("decode failed") }
+      break
+    }
+    offset = next + ext.size
+    frame += 1
+  }
 case "rewrap":
   let started = Date()
   let rewrapper = NativeRewrapper(input: URL(fileURLWithPath: args[2]), output: URL(fileURLWithPath: CommandLine.arguments[3])) { p in
