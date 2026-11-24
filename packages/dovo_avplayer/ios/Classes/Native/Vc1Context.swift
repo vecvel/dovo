@@ -1,0 +1,368 @@
+// OWNER: NAT-06
+//
+// The state of one VC-1 picture decode: picture header fields, per-block and per-macroblock side
+// information (motion vectors, intra flags, DC/AC predictors, coded patterns for the loop filter),
+// the bitplanes, and views of the picture being written and the pictures it references. The
+// decoding stages live in extensions (Vc1PictureHeader, Vc1Blocks, Vc1Prediction,
+// Vc1MotionCompensation, Vc1Macroblocks, Vc1Interlaced, Vc1PostFilter).
+
+import Foundation
+
+enum Vc1PictureType { case i, p, b, bi }
+
+/// FCM: progressive, interlaced frame, interlaced field.
+enum Vc1FrameCoding: Int { case progressive = 0, frame = 1, field = 2 }
+
+enum Vc1MvMode { case halfPelBilinear, oneMv, halfPel, mixed, intensity }
+
+/// Transform types in TTMB symbol order.
+enum Vc1Tt {
+  static let t8x8 = 0, t8x4Bottom = 1, t8x4Top = 2, t8x4 = 3, t4x8Right = 4, t4x8Left = 5, t4x8 = 6, t4x4 = 7
+  static let fromTtblk: [[Int]] = [
+    [t8x4, t4x8, t8x8, t4x4, t8x4Top, t8x4Bottom, t4x8Right, t4x8Left],
+    [t8x8, t4x8Right, t4x8Left, t4x4, t8x4, t4x8, t8x4Bottom, t8x4Top],
+    [t8x8, t4x8, t4x4, t8x4Bottom, t4x8Right, t4x8Left, t8x4, t8x4Top],
+  ]
+  static let fromTtfrm = [t8x8, t8x4, t4x8, t4x4]
+}
+
+/// B macroblock prediction types.
+enum Vc1BType { case backward, forward, interpolated, direct }
+
+/// A zero-initialised array owned by the context.
+final class Vc1Array<T> {
+  let pointer: UnsafeMutablePointer<T>
+  let count: Int
+  private let zero: T
+
+  init(_ count: Int, zero: T) {
+    self.count = max(count, 1)
+    self.zero = zero
+    pointer = .allocate(capacity: self.count)
+    pointer.initialize(repeating: zero, count: self.count)
+  }
+
+  deinit { pointer.deallocate() }
+
+  func clear() { pointer.update(repeating: zero, count: count) }
+
+  @inline(__always) subscript(i: Int) -> T {
+    get { pointer[i] }
+    set { pointer[i] = newValue }
+  }
+}
+
+/// Sample remap tables for intensity compensation: per field parity, luma and chroma.
+struct Vc1IntensityLuts {
+  var luma: [[UInt8]] = [Array(0...255), Array(0...255)]
+  var chroma: [[UInt8]] = [Array(0...255), Array(0...255)]
+  var inUse = false
+
+  static let identity = Vc1IntensityLuts()
+
+  /// Applies LUMSCALE/LUMSHIFT to field [parity] (chained onto the existing map when [chain]).
+  mutating func apply(scale lumscale: Int, shift lumshift: Int, parity: Int, chain: Bool) {
+    var scale: Int, shift: Int
+    if lumscale == 0 {
+      scale = -64
+      shift = (255 - lumshift * 2) * 64
+      if lumshift > 31 { shift += 128 << 6 }
+    } else {
+      scale = lumscale + 32
+      shift = lumshift > 31 ? (lumshift - 64) * 64 : lumshift << 6
+    }
+    for i in 0..<256 {
+      let iy = chain ? Int(luma[parity][i]) : i
+      let iu = chain ? Int(chroma[parity][i]) : i
+      luma[parity][i] = UInt8(clamping: (scale * iy + shift + 32) >> 6)
+      chroma[parity][i] = UInt8(clamping: (scale * (iu - 128) + 128 * 64 + 32) >> 6)
+    }
+  }
+}
+
+/// A destination plane view: the current frame, or one field of it.
+struct Vc1PlaneView {
+  let base: UnsafeMutablePointer<UInt8>
+  let stride: Int
+  let width: Int
+  let height: Int
+}
+
+/// The same for the 16-bit intra reconstruction.
+struct Vc1IntraView {
+  let base: UnsafeMutablePointer<Int16>
+  let stride: Int
+}
+
+final class Vc1Context {
+  let codes = Vc1Codes.shared
+  var seq = Vc1Sequence()
+
+  // MARK: Geometry
+
+  /// The coded picture size.
+  private(set) var width = 0
+  private(set) var height = 0
+  private(set) var mbWidth = 0
+  /// Macroblock rows of the frame (even when the stream is interlaced, so fields split evenly).
+  private(set) var mbHeightFrame = 0
+  /// Macroblock rows of the picture being decoded (a field has half).
+  var mbHeight = 0
+  /// Block grid: one border column left, one spare right, one border row on top.
+  private(set) var b8Stride = 0
+  /// Macroblock grid: one border column left, one spare right, one border row on top.
+  private(set) var mbStride = 0
+
+  // MARK: Picture header
+
+  var pictType: Vc1PictureType = .i
+  var isBI = false
+  var fcm: Vc1FrameCoding = .progressive
+  var fieldMode: Bool { fcm == .field }
+  var skippedPicture = false
+  var fptype = 0
+  var secondField = false
+  /// 0 top, 1 bottom.
+  var curFieldType = 0
+  var tff = true
+  var rnd: Int32 = 0
+  var bfraction = 128
+  var refdist = 0
+  var frfd = 0
+  var brfd = 0
+  var pqindex = 1
+  var pq = 1
+  var halfpq = 0
+  /// 1 uniform, 0 non-uniform.
+  var pquantizer = 1
+  var dquantfrm = false
+  var dqprofile = 0
+  var dqsbedge = 0
+  var dqbilevel = false
+  var altpq = 1
+  var rangeredfrm = false
+  var mvrange = 0
+  var dmvrange = 0
+  var kx = 9
+  var ky = 8
+  var rangeX = 256
+  var rangeY = 128
+  var mvMode: Vc1MvMode = .oneMv
+  var mvMode2: Vc1MvMode = .oneMv
+  var quarterSample = true
+  var mspel = true
+  var numref = 0
+  var reffield = 0
+  var refFieldType = [0, 0]
+  var fourMvSwitch = false
+  var intcomp = false
+  var mbModeVlc: VideoVlc?
+  var mvVlc: VideoVlc?
+  var cbpVlc: VideoVlc?
+  var twoMvVlc: VideoVlc?
+  var fourMvVlc: VideoVlc?
+  var mvTableIndex = 0
+  var ttmbf = true
+  var ttfrm = 0
+  var ttIndex = 0
+  var cAcTable = 0
+  var yAcTable = 0
+  var dcTable = 0
+  /// CONDOVER: 0 none, 1 all, 2 per macroblock.
+  var condover = 0
+  var codingSet = 0
+  var codingSet2 = 0
+  /// Escape mode 3 lengths, fixed by the first escape of a picture.
+  var esc3LevelLength = 0
+  var esc3RunLength = 0
+
+  // MARK: Bitplanes (stride mbWidth)
+
+  var planeMvType: Vc1Array<UInt8>!
+  var planeSkip: Vc1Array<UInt8>!
+  var planeDirect: Vc1Array<UInt8>!
+  var planeAcPred: Vc1Array<UInt8>!
+  var planeOverflags: Vc1Array<UInt8>!
+  var planeFieldTx: Vc1Array<UInt8>!
+  var planeForward: Vc1Array<UInt8>!
+  var rawMvType = false, rawSkip = false, rawDirect = false, rawAcPred = false
+  var rawOverflags = false, rawFieldTx = false, rawForward = false
+
+  // MARK: Block grid
+
+  var mv: [Vc1Array<SIMD2<Int16>>] = []
+  var mvField: [Vc1Array<UInt8>] = []
+  var blkIntra: Vc1Array<UInt8>!
+  var blkFieldMv: Vc1Array<UInt8>!
+  var dcLuma: Vc1Array<Int16>!
+  var acLuma: Vc1Array<Int16>!
+  var codedBlock: Vc1Array<UInt8>!
+
+  // MARK: Macroblock grid
+
+  var dcCb: Vc1Array<Int16>!
+  var dcCr: Vc1Array<Int16>!
+  var acCb: Vc1Array<Int16>!
+  var acCr: Vc1Array<Int16>!
+  var qscale: Vc1Array<UInt8>!
+  var mbIntraBits: Vc1Array<UInt8>!
+  var cbpBits: Vc1Array<UInt32>!
+  var ttBits: Vc1Array<UInt32>!
+  var chromaMv: Vc1Array<SIMD2<Int16>>!
+  var chromaMvField: Vc1Array<UInt8>!
+  var fieldTx: Vc1Array<UInt8>!
+  var overlapMb: Vc1Array<UInt8>!
+
+  // MARK: Pictures
+
+  var cur: Vc1Picture!
+  /// The previous anchor (forward reference).
+  var fwd: Vc1Picture?
+  /// The next anchor (backward reference of B pictures).
+  var bwd: Vc1Picture?
+  /// The 16-bit intra reconstruction of the current frame (one array per plane).
+  var intraPlanes: [Vc1Array<Int16>] = []
+  var intraStrides = [0, 0, 0]
+
+  // Intensity compensation (see `beginPictureLuts`).
+  var icLast = Vc1IntensityLuts.identity
+  var icNext = Vc1IntensityLuts.identity
+  var icAux = Vc1IntensityLuts.identity
+  var currIsNext = true
+  /// Reference sample maps for the current picture: [source][parity] for luma and chroma, where
+  /// source 0 is the forward reference, 1 the backward, 2 the current frame's first field.
+  var refMapLuma = [[[UInt8]?]](repeating: [nil, nil], count: 3)
+  var refMapChroma = [[[UInt8]?]](repeating: [nil, nil], count: 3)
+
+  let scratch = Vc1McScratch()
+  /// Coefficient blocks of one macroblock (6 × 64), reused.
+  let blocks = UnsafeMutablePointer<Int16>.allocate(capacity: 6 * 64)
+
+  var bits: VideoBitReader
+
+  // MARK: Per-macroblock decode state
+
+  var mbX = 0
+  var mbY = 0
+  var firstSliceLine = true
+  var mbIntra = false
+  var acPred = false
+  /// The MVs being built for the current macroblock: [dir][block].
+  var curMv = [[SIMD2<Int32>]](repeating: [SIMD2<Int32>](repeating: .zero, count: 4), count: 2)
+  var bmvType: Vc1BType = .backward
+
+  init() {
+    bits = VideoBitReader(UnsafePointer(blocks.withMemoryRebound(to: UInt8.self, capacity: 1) { $0 }), count: 0)
+    blocks.initialize(repeating: 0, count: 6 * 64)
+  }
+
+  deinit { blocks.deallocate() }
+
+  /// Sizes everything for a [w]x[h] coded picture.
+  func configure(width w: Int, height h: Int) {
+    guard w != width || h != height else { return }
+    width = w
+    height = h
+    mbWidth = (w + 15) >> 4
+    // Interlaced streams need an even number of rows so the two fields split evenly.
+    mbHeightFrame = (((h + 15) >> 4) + 1) & ~1
+    mbHeight = mbHeightFrame
+    b8Stride = 2 * mbWidth + 2
+    mbStride = mbWidth + 2
+    let blocksCount = b8Stride * (2 * mbHeightFrame + 2)
+    let mbCount = mbStride * (mbHeightFrame + 2)
+    let planeCount = mbWidth * mbHeightFrame
+    planeMvType = Vc1Array(planeCount, zero: 0)
+    planeSkip = Vc1Array(planeCount, zero: 0)
+    planeDirect = Vc1Array(planeCount, zero: 0)
+    planeAcPred = Vc1Array(planeCount, zero: 0)
+    planeOverflags = Vc1Array(planeCount, zero: 0)
+    planeFieldTx = Vc1Array(planeCount, zero: 0)
+    planeForward = Vc1Array(planeCount, zero: 0)
+    mv = [Vc1Array(blocksCount, zero: .zero), Vc1Array(blocksCount, zero: .zero)]
+    mvField = [Vc1Array(blocksCount, zero: 0), Vc1Array(blocksCount, zero: 0)]
+    blkIntra = Vc1Array(blocksCount, zero: 0)
+    blkFieldMv = Vc1Array(blocksCount, zero: 0)
+    dcLuma = Vc1Array(blocksCount, zero: 0)
+    acLuma = Vc1Array(blocksCount * 16, zero: 0)
+    codedBlock = Vc1Array(blocksCount, zero: 0)
+    dcCb = Vc1Array(mbCount, zero: 0)
+    dcCr = Vc1Array(mbCount, zero: 0)
+    acCb = Vc1Array(mbCount * 16, zero: 0)
+    acCr = Vc1Array(mbCount * 16, zero: 0)
+    qscale = Vc1Array(mbCount, zero: 0)
+    mbIntraBits = Vc1Array(mbCount, zero: 0)
+    cbpBits = Vc1Array(mbCount, zero: 0)
+    ttBits = Vc1Array(mbCount, zero: 0)
+    chromaMv = Vc1Array(mbCount, zero: .zero)
+    chromaMvField = Vc1Array(mbCount, zero: 0)
+    fieldTx = Vc1Array(mbCount, zero: 0)
+    overlapMb = Vc1Array(mbCount, zero: 0)
+    let lw = mbWidth * 16, lh = mbHeightFrame * 16
+    intraStrides = [lw, lw >> 1, lw >> 1]
+    intraPlanes = [Vc1Array(lw * lh, zero: 0), Vc1Array((lw >> 1) * (lh >> 1), zero: 0),
+                   Vc1Array((lw >> 1) * (lh >> 1), zero: 0)]
+  }
+
+  // MARK: Indexing
+
+  /// The block-grid index of luma block [n] (0–3) of macroblock ([x], [y]) of the current picture.
+  @inline(__always)
+  func blockIndex(_ x: Int, _ y: Int, _ n: Int) -> Int {
+    (2 * y + (n >> 1) + 1) * b8Stride + 2 * x + (n & 1) + 1
+  }
+
+  @inline(__always)
+  func mbIndex(_ x: Int, _ y: Int) -> Int { (y + 1) * mbStride + x + 1 }
+
+  /// The bitplane index of macroblock ([x], [y]).
+  @inline(__always)
+  func planeIndex(_ x: Int, _ y: Int) -> Int { y * mbWidth + x }
+
+  /// Clears the side information before a picture (or field).
+  func resetPictureState() {
+    for d in 0..<2 { mv[d].clear(); mvField[d].clear() }
+    blkIntra.clear()
+    blkFieldMv.clear()
+    dcLuma.clear()
+    acLuma.clear()
+    codedBlock.clear()
+    dcCb.clear(); dcCr.clear(); acCb.clear(); acCr.clear()
+    qscale.clear()
+    mbIntraBits.clear()
+    cbpBits.clear()
+    ttBits.clear()
+    chromaMv.clear()
+    chromaMvField.clear()
+    fieldTx.clear()
+    overlapMb.clear()
+    esc3LevelLength = 0
+    esc3RunLength = 0
+  }
+
+  // MARK: Views
+
+  /// Plane [p] of the picture being decoded (the current field in field mode).
+  func destination(_ p: Int) -> Vc1PlaneView {
+    let plane = cur.frame.plane(p)
+    let field = fieldMode ? 1 : 0
+    let base = plane.data + (fieldMode && curFieldType == 1 ? plane.stride : 0)
+    let lines = (p == 0 ? mbHeight * 16 : mbHeight * 8)
+    return Vc1PlaneView(base: base, stride: plane.stride << field, width: plane.width, height: lines)
+  }
+
+  /// The 16-bit intra plane [p], laid out like `destination(p)`.
+  func intraDestination(_ p: Int) -> Vc1IntraView {
+    let s = intraStrides[p]
+    let base = intraPlanes[p].pointer + (fieldMode && curFieldType == 1 ? s : 0)
+    return Vc1IntraView(base: base, stride: s << (fieldMode ? 1 : 0))
+  }
+
+  /// The visible picture size in samples of plane [p] for the current picture (edge positions).
+  func edgeSize(_ p: Int) -> (Int, Int) {
+    let w = p == 0 ? width : (width + 1) >> 1
+    var h = p == 0 ? height : (height + 1) >> 1
+    if fieldMode { h = (h + 1) >> 1 }
+    return (w, h)
+  }
+}
