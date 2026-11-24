@@ -36,6 +36,13 @@
 	<array>
 		<string>com.vecvel.dovo.export.*</string>
 	</array>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Dovo uses your local network to play videos on your Apple TV or other AirPlay device.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Dovo uses the microphone only while you record a voiceover in the video editor.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

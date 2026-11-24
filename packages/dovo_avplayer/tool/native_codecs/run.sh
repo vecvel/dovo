@@ -1,10 +1,12 @@
 #!/bin/sh
-# Builds the native codec harness for macOS from the app's own Swift files and runs it.
+# Builds the native codec harness for macOS from the app's own Swift files and runs it: main.swift
+# plus every engine source in ios/Classes/Native except the ones that need UIKit/AVKit (the player
+# and the subtitle renderer with what draws through it).
 set -e
 here="$(cd "$(dirname "$0")" && pwd)"
 src="$here/../../ios/Classes/Native"
 out="${TMPDIR:-/tmp}/dovo_native_codecs"
-xcrun swiftc -O -o "$out" "$here/main.swift" "$src/NativePcm.swift" "$src/NativeSamples.swift" \
-  "$src/DtsFraming.swift" "$src/TrueHdFraming.swift" "$src/MkvDemuxer.swift" "$src/ByteSource.swift" \
-  "$src/NativeFormats.swift" "$src/NativeAudioDecoder.swift" "$src/TrueHdDecoder.swift" "$src/DtsTables.swift" "$src/TrueHdTables.swift" "$src/DtsCoreDecoder.swift" "$src/DtsCoreExtensions.swift" "$src/DtsSubstream.swift" "$src/DtsLosslessDecoder.swift" "$src/DtsDecoder.swift" "$src/NativeRewrapper.swift" "$src/NativeMkvProbe.swift" 2> "$out.log" || { grep -v warning "$out.log"; exit 1; }
+sources=$(grep -L "^import UIKit\|^import AVKit\|^import Flutter" "$src"/*.swift | grep -v "/NativeSubtitles.swift$")
+# shellcheck disable=SC2086
+xcrun swiftc -O -o "$out" "$here/main.swift" $sources 2> "$out.log" || { grep -v warning "$out.log"; exit 1; }
 exec "$out" "$@"

@@ -745,6 +745,19 @@ final class NativeMkvPlayer: NSObject {
     return UIImage(cgImage: cg).pngData()
   }
 
+  // MARK: - AirPlay hand-off (NativeAirPlayCast)
+
+  /// The open file and what plays of it (nil before it opened or after an error).
+  var castSource: (url: URL, plan: NativeMkvProbe.Plan)? {
+    guard opened, errorCode == nil, let url, let plan else { return nil }
+    return (url, plan)
+  }
+
+  var wantsPlayback: Bool { wantsPlay }
+  var positionMs: Int64 { currentNs / 1_000_000 }
+  var selectedAudioTrack: Int? { selectedAudio }
+  var selectedSubtitleId: String? { subtitles?.selectedId }
+
   // MARK: - State
 
   func makeState(playerId: Int64) -> AvStateMsg {

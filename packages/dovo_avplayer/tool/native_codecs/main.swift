@@ -4,6 +4,9 @@
 // tools on this Mac. Build and run:
 //
 //   tool/native_codecs/run.sh dts file.dts     tool/native_codecs/run.sh thd file.thd
+//
+// AirPlay's HLS packager (step 4): `hls file.mkv outdir` writes every playlist and segment of a
+// file to a folder; `hlsserve file.mkv` serves it on this Mac's network address until stopped.
 
 import CoreMedia
 import Foundation
@@ -14,7 +17,13 @@ func fail(_ message: String) -> Never {
 }
 
 let args = CommandLine.arguments
-guard args.count >= 3, let data = FileManager.default.contents(atPath: args[2]) else { fail("usage: native_codecs dts|thd <file>") }
+guard args.count >= 3 else { fail("usage: native_codecs dts|thd|mkvaudio|rewrap|hls|hlsserve <file> [out]") }
+// Modes that read the file through a reader don't load it whole.
+let data: Data = {
+  if ["mkvaudio", "rewrap", "hls", "hlsserve"].contains(args[1]) { return Data() }
+  guard let bytes = FileManager.default.contents(atPath: args[2]) else { fail("can't read the file") }
+  return bytes
+}()
 
 switch args[1] {
 case "dts":
@@ -182,6 +191,55 @@ case "rewrap":
   }
   let outcome = rewrapper.run()
   print("\nrewrap ok=\(outcome.ok) error=\(outcome.error ?? "-") diag=\(rewrapper.diagnostic ?? "-") \(outcome.width)x\(outcome.height) dur=\(outcome.durationMs) in \(String(format: "%.2f", Date().timeIntervalSince(started)))s")
+case "hls":
+  // Packages the whole file into a folder, exactly as the server would serve it.
+  guard args.count >= 4, let source = NativeHlsSource.matroska(URL(fileURLWithPath: args[2])) else {
+    fail("usage: hls <file.mkv> <outdir> (a file the native engine plays)")
+  }
+  let started = Date()
+  let packager = NativeHlsPackager(source: source, preferredAudio: nil, preferredSubtitle: nil)
+  guard packager.prepare() else { fail("can't stream this file") }
+  let out = URL(fileURLWithPath: args[3], isDirectory: true)
+  func save(_ path: String) -> Data? {
+    guard let response = packager.respond(path) else { return nil }
+    let file = out.appendingPathComponent(path)
+    try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try? response.body.write(to: file)
+    return response.body
+  }
+  guard let master = save("master.m3u8").flatMap({ String(data: $0, encoding: .utf8) }) else { fail("no master playlist") }
+  var bytes = 0, files = 0
+  for line in master.split(separator: "\n") {
+    // Every media playlist the master names, then every file each one names.
+    var playlist: String?
+    if line.hasSuffix(".m3u8") && !line.hasPrefix("#") { playlist = String(line) }
+    if line.hasPrefix("#EXT-X-MEDIA"), let range = line.range(of: "URI=\"") {
+      playlist = String(line[range.upperBound...].prefix { $0 != "\"" })
+    }
+    guard let name = playlist, !FileManager.default.fileExists(atPath: out.appendingPathComponent(name).path),
+          let text = save(name).flatMap({ String(data: $0, encoding: .utf8) }) else { continue }
+    for entry in text.split(separator: "\n") {
+      var file: String?
+      if !entry.hasPrefix("#") { file = String(entry) }
+      if entry.hasPrefix("#EXT-X-MAP:URI=\"") { file = String(entry.dropFirst(16).prefix { $0 != "\"" }) }
+      guard let file, let body = save(file) else { continue }
+      bytes += body.count
+      files += 1
+    }
+  }
+  let t = packager.transcodes
+  print("hls files=\(files) bytes=\(bytes) videoTranscode=\(t.video) audioTranscode=\(t.audio) in \(String(format: "%.2f", Date().timeIntervalSince(started)))s")
+  packager.stop()
+case "hlsserve":
+  guard let source = NativeHlsSource.matroska(URL(fileURLWithPath: args[2])) else { fail("not a file the native engine plays") }
+  let packager = NativeHlsPackager(source: source, preferredAudio: nil, preferredSubtitle: nil)
+  guard packager.prepare() else { fail("can't stream this file") }
+  let server = NativeHlsServer { packager.respond($0) }
+  server.start { url in
+    guard let url else { fail("no local network address") }
+    print(url.appendingPathComponent("master.m3u8").absoluteString)
+  }
+  dispatchMain()
 default:
   fail("unknown mode")
 }
