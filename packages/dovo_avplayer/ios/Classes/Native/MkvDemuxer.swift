@@ -557,6 +557,14 @@ final class MkvDemuxer {
     }
   }
 
+  /// The indexed keyframe times of [track] in ns, ascending (empty when the file has no Cues for it).
+  func cueTimesNs(track: Int) -> [Int64] {
+    loadCuesIfNeeded()
+    var out: [Int64] = []
+    for cue in cues where cue.track == track && out.last != cue.timeNs { out.append(cue.timeNs) }
+    return out
+  }
+
   // MARK: - Reading
 
   /// Moves to the cluster holding the last cue at or before [ns] (for [videoTrack] when it has

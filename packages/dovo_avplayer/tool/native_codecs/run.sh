@@ -6,5 +6,7 @@ src="$here/../../ios/Classes/Native"
 out="${TMPDIR:-/tmp}/dovo_native_codecs"
 xcrun swiftc -O -o "$out" "$here/main.swift" "$src/NativePcm.swift" "$src/NativeSamples.swift" \
   "$src/DtsFraming.swift" "$src/TrueHdFraming.swift" "$src/MkvDemuxer.swift" "$src/ByteSource.swift" \
-  "$src/NativeFormats.swift" "$src/NativeAudioDecoder.swift" "$src/TrueHdDecoder.swift" "$src/DtsTables.swift" "$src/TrueHdTables.swift" "$src/DtsCoreDecoder.swift" "$src/DtsSubstream.swift" "$src/DtsLosslessDecoder.swift" "$src/DtsDecoder.swift" "$src/NativeRewrapper.swift" "$src/NativeMkvProbe.swift" 2> "$out.log" || { grep -v warning "$out.log"; exit 1; }
+  "$src/NativeFormats.swift" "$src/NativeAudioDecoder.swift" "$src/TrueHdDecoder.swift" "$src/DtsTables.swift" "$src/TrueHdTables.swift" "$src/DtsCoreDecoder.swift" "$src/DtsSubstream.swift" "$src/DtsLosslessDecoder.swift" "$src/DtsDecoder.swift" "$src/NativeRewrapper.swift" "$src/NativeMkvProbe.swift" \
+  "$src/NativeHlsReader.swift" "$src/NativeFmp4.swift" "$src/NativeHlsVideo.swift" "$src/NativeHlsAudio.swift" \
+  "$src/NativeHlsPackager.swift" "$src/NativeHlsServer.swift" 2> "$out.log" || { grep -v warning "$out.log"; exit 1; }
 exec "$out" "$@"
