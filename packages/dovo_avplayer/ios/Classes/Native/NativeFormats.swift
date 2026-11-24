@@ -1,4 +1,5 @@
 // OWNER: NAT-01
+// EXTENDED: NAT-09
 //
 // What the native engine plays (docs/v1.2/player/NATIVE_ENGINE.md) and the Core Media formats it
 // hands Apple's renderers:
@@ -7,8 +8,9 @@
 //   track's colour (HDR10, HLG, mastering display and content light levels) and Dolby Vision
 //   (`dvh1` with its dvcC/dvvC record where the device decodes it, else the HEVC base layer).
 // - Audio: AAC, AC3, E-AC3 and MP3 go to the audio renderer compressed; FLAC, Opus and ALAC are
-//   decoded to PCM first (NativeAudioDecoder). Every codec also has a decoder input, so the MP4
-//   writer can re-encode any of them to AAC.
+//   decoded to PCM first (NativeAudioDecoder); DTS, TrueHD, Vorbis, WMA and multichannel Opus
+//   by Dovo's own decoders. Every codec also has a decoder input, so the MP4 writer can re-encode
+//   any of them to AAC.
 // - Subtitles: SRT, SSA/ASS (rendered by NativeAssRenderer) and PGS pictures (NativePgsDecoder).
 //
 // A file plays natively only if its video and every audio track are listed here; anything else
@@ -206,6 +208,11 @@ enum NativeFormats {
       let rate = t.sampleRate, count = t.channels
       return Audio(decoderFactory: { DtsDecoder(sampleRate: rate, channels: count) }, passthrough: nil,
                    sampleRate: rate, framesPerPacket: 0, isAac: false, delayNs: 0)
+    case "A_VORBIS":
+      // Dovo's own Vorbis decoder (the three header packets are Xiph-laced in CodecPrivate).
+      guard let config = t.codecPrivate, let probe = VorbisDecoder(codecPrivate: config) else { return nil }
+      return Audio(decoderFactory: { VorbisDecoder(codecPrivate: config) }, passthrough: nil,
+                   sampleRate: probe.sampleRate, framesPerPacket: 0, isAac: false, delayNs: 0)
     case "A_ALAC":
       guard let config = t.codecPrivate, let info = alacConfig(config) else { return nil }
       rate = info.sampleRate
