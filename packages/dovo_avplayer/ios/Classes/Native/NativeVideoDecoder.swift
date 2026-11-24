@@ -1,0 +1,51 @@
+// OWNER: NAT-06
+//
+// The software video path of the native engine (docs/v1.2/player/NATIVE_ENGINE.md, step 5): Dovo's
+// own decoders for codecs the hardware does not take (MPEG-2 where VideoToolbox lacks it, VP8, VP9
+// where the system has no decoder, VC-1/WMV, Theora). A decoder turns compressed packets into
+// pictures; the player wraps each picture with `NativeSamples.picture` and enqueues it on the same
+// display layer the hardware path uses, so PiP, snapshots and subtitles work unchanged.
+
+import CoreVideo
+import Foundation
+
+/// One decoded picture, ready to show at [ptsNs].
+struct NativePicture {
+  let pixels: CVPixelBuffer
+  let ptsNs: Int64
+  let durationNs: Int64?
+}
+
+/// A software video decoder. Packets arrive in decode order; pictures leave in presentation order
+/// (a decoder with B-frames holds pictures back until they can be shown).
+protocol NativeVideoDecoder: AnyObject {
+  /// The coded picture size (it may change at a sequence header; pictures carry their own size).
+  var width: Int { get }
+  var height: Int { get }
+
+  /// Decodes one packet; the pictures it makes ready, in presentation order (often zero or one).
+  func decode(_ packet: Data, ptsNs: Int64, dtsNs: Int64?, keyframe: Bool) -> [NativePicture]
+
+  /// The pictures still held back (at the end of the stream).
+  func flush() -> [NativePicture]
+
+  /// Forgets all state (after a seek); the next packet should be a keyframe.
+  func reset()
+}
+
+/// The software decoders by codec id (Matroska ids: "V_MPEG2", "V_VP8", "V_VP9", "V_MS/VFW/FOURCC"
+/// with the FourCC in the private data, "V_THEORA" …). Readers of other containers map their codec
+/// tags to these ids. Each decoder registers one entry here.
+enum NativeVideoDecoders {
+  typealias Factory = (MkvTrack) -> NativeVideoDecoder?
+
+  static let factories: [String: Factory] = [:]
+
+  /// A software decoder for [track], or nil when there is none (the hardware path or libmpv plays it).
+  static func make(for track: MkvTrack) -> NativeVideoDecoder? {
+    factories[track.codecId]?(track)
+  }
+
+  /// Whether [track] has a software decoder.
+  static func handles(_ track: MkvTrack) -> Bool { factories[track.codecId] != nil }
+}
