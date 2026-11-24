@@ -108,6 +108,15 @@ const List<BundledLicenseNotice> dovoBundledNotices = [
         'Copyright © the FFmpeg developers.\n\n$_lgplTerms\n\n$_playerSource',
   ),
   BundledLicenseNotice(
+    name: 'FFmpeg DTS tables',
+    licence: 'LGPL-2.1-or-later',
+    usedFor: 'Dovo\'s own DTS decoder: the ADPCM and high-frequency vector codebooks (numbers only)',
+    text: 'Two number tables (ff_dca_adpcm_vb and ff_dca_high_freq_vq) from libavcodec/dcadata.c of FFmpeg '
+        '(https://ffmpeg.org), licensed under the LGPLv2.1; the source can be downloaded at '
+        'https://ffmpeg.org/download.html\n\n'
+        'Copyright © the FFmpeg developers.\n\n$_lgplTerms',
+  ),
+  BundledLicenseNotice(
     name: 'FriBidi',
     licence: 'LGPL-2.1-or-later',
     usedFor: '$_playerLibraries: right-to-left subtitles',

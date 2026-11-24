@@ -87,6 +87,8 @@ final class DtsCoreDecoder: NativePcmDecoder {
   private static let maxChannels = 5
   /// Output level: the core works in 24-bit sample units.
   private static let outputScale: Float = 1.0 / 8_388_608
+  /// The QMF of C.3.6 as printed leaves its output 1 / (128 √2) low.
+  private static let qmfScale: Float = outputScale * 128 * Float(2).squareRoot()
 
   // State carried from frame to frame.
   private var subband: [Float]
@@ -455,7 +457,7 @@ final class DtsCoreDecoder: NativePcmDecoder {
           }
           let first = s * 32
           if first < frames {
-            for i in 0..<min(32, frames - first) { pcm[(offset + first + i) * width + ch] = z[i] * Self.outputScale }
+            for i in 0..<min(32, frames - first) { pcm[(offset + first + i) * width + ch] = z[i] * Self.qmfScale }
           }
           for i in stride(from: 511, through: 32, by: -1) { x[i] = x[i - 32] }
           for i in 0..<32 {
