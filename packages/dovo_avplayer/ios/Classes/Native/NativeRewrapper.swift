@@ -121,8 +121,9 @@ final class NativeRewrapper {
         try? FileManager.default.removeItem(at: part)
         return fail("cancelled")
       }
-      // Read until a queue has something to give (bounded so a stalled input doesn't grow forever).
-      while !eof && videoQueue.count < 32 && audioQueue.count < 96 {
+      // Read while either queue is empty: the writer interleaves, so an input may wait for the
+      // other one's samples. A cap keeps memory bounded if one input stalls for good.
+      while !eof && (videoQueue.isEmpty || (audio != nil && audioQueue.isEmpty)) && videoQueue.count + audioQueue.count < 4000 {
         guard let p = demuxer.nextPacket() else {
           eof = true
           while !window.isEmpty { emitVideo(window.removeFirst()) }
@@ -136,14 +137,12 @@ final class NativeRewrapper {
             lastReport = percent
             progress(Double(percent) / 100)
           }
-          if !videoQueue.isEmpty { break }
         } else if p.track == audioTrack, let entry = audioEntry {
           let pts = p.ptsNs - delay
           guard pts >= 0 else { continue }
           let sample = decoder.map { $0.decode(p.data, ptsNs: pts + shift) }
             ?? entry.format.passthrough.flatMap { NativeSamples.audio(p.data, format: $0, ptsNs: pts + shift) }
           if let sample { audioQueue.append(sample) }
-          if audioQueue.count > 8 { break }
         }
       }
       var moved = false

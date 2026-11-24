@@ -102,8 +102,8 @@ Foundation pieces come first because every later step reuses them.
 | F | **Foundation:** our own MP4 / fragmented-MP4 writer (rewrap without re-encoding), a byte-source layer (files, plus http range reads for links), and decoded-frame and decoded-audio paths into the same renderers. **First users:** MKV import into the editor, Save as MP4 and Save to Photos. | ~1 week |
 | 2 | Links; FLAC, Opus and ALAC through AudioToolbox; sidecar subtitles; HDR10, HLG and Dolby Vision; **our own PGS** picture subtitles | ~1 week |
 | 2b | **Our own ASS/SSA renderer** on CoreText: styles, positioning, outlines, shadows, basic animation and karaoke. It replaces libass. | ~2–3 weeks |
-| 3a | **Our own DTS decoder:** core, then the DTS-HD MA lossless extension | ~3–5 weeks |
-| 3b | **Our own TrueHD (MLP) decoder:** up to 7.1; Atmos plays as its 7.1 bed | ~2–3 weeks |
+| 3a | **Our own DTS decoder:** core, then the DTS-HD MA lossless extension. **Waits for licensing (owner, 2026-11-24, option A):** ETSI TS 102 114 has every core table except the ADPCM VQ (4 096 × 4) and high-frequency VQ (1 024 × 32) codebooks; they come with a DTS (Xperi) licence, along with the official test vectors. Until then, DTS plays on libmpv. Framing (core header, DTS-HD substream, XLL sync) is done and checked. | ~3–5 weeks after the tables |
+| 3b | **Our own TrueHD (MLP) decoder:** up to 7.1; Atmos plays as its 7.1 bed. **Done 2026-11-24:** bit-exact against reference decodes (44.1–192 kHz, 2.0 / 5.0 / 5.1, tones and noise), with `tool/native_codecs`. Real Dolby 7.1 and Atmos samples are still to check. **Not for a release before Dolby licensing is settled.** | done |
 | 4 | AirPlay to a TV for every file: our own HLS segmenter on the local network, with Apple hardware encoders where the TV needs another codec. Needs the Local Network permission. | ~1–1.5 weeks |
 | 5a | **Our own readers:** MPEG-TS/M2TS, AVI, FLV, OGG, ASF/WMV | ~2–3 weeks |
 | 5b | **Our own MPEG-2 video decoder** (VideoToolbox where available) and Vorbis audio decoder | ~3–4 weeks |
