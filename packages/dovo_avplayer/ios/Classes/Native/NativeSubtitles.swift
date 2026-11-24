@@ -30,7 +30,7 @@ final class NativeSubtitles {
 
   private(set) var tracks: [Track] = []
   private let lock = NSLock()
-  private let attachments: [MkvAttachment]
+  private let attachments: [MediaAttachment]
   private var scripts: [String: AssScript] = [:]
   private var sidecarEvents: [String: [AssEvent]] = [:]
 
@@ -46,7 +46,7 @@ final class NativeSubtitles {
   private var cacheKey = ""
   private var cached: NativeSubtitleImage?
 
-  init(embedded: [MkvTrack], attachments: [MkvAttachment], mediaURL: URL) {
+  init(embedded: [MediaTrack], attachments: [MediaAttachment], mediaURL: URL) {
     self.attachments = attachments
     for t in embedded {
       guard let kind = NativeFormats.subtitleKind(t) else { continue }
@@ -120,7 +120,7 @@ final class NativeSubtitles {
   }
 
   /// One frame of the selected embedded track (demux queue).
-  func ingest(_ p: MkvPacket) {
+  func ingest(_ p: MediaPacket) {
     lock.lock()
     defer { lock.unlock() }
     guard let track = selected, track.embedded == p.track else { return }

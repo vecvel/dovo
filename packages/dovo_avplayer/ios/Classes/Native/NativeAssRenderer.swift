@@ -278,7 +278,7 @@ final class NativeAssRenderer {
   private var fonts: [String: CTFontDescriptor] = [:]
   private var fontCache: [String: CTFont] = [:]
 
-  init(script: AssScript, attachments: [MkvAttachment] = []) {
+  init(script: AssScript, attachments: [MediaAttachment] = []) {
     self.script = script
     for attachment in attachments {
       guard let descriptors = CTFontManagerCreateFontDescriptorsFromData(attachment.data as CFData) as? [CTFontDescriptor] else { continue }

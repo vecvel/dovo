@@ -3,7 +3,7 @@
 // Dovo's own Matroska / WebM reader (docs/v1.2/player/NATIVE_ENGINE.md): EBML parsing of the
 // header, Info, Tracks (colour, Dolby Vision mappings), Attachments (fonts), Cues and Clusters,
 // read from any MediaByteSource (a local file or an http(s) link). It hands out compressed frames
-// with their presentation time; Apple's decoders do the rest. Lacing (Xiph, EBML, fixed) and
+// with their presentation time through the MediaReader interface; Apple's decoders do the rest. Lacing (Xiph, EBML, fixed) and
 // header-stripping compression are handled; any other content encoding marks the track unusable.
 //
 // One reader belongs to one queue at a time (the native player's demux queue, or the snapshot's).
@@ -21,74 +21,8 @@ struct MkvElement {
   var end: Int64? { size.map { dataStart + $0 } }
 }
 
-/// One track of the file.
-struct MkvTrack {
-  enum Kind: Int {
-    case video = 1
-    case audio = 2
-    case subtitle = 17
-    case other = 0
-  }
-
-  var number = 0
-  var kind: Kind = .other
-  var codecId = ""
-  var codecPrivate: Data?
-  var language: String?
-  var name: String?
-  var isDefault = true
-  var isForced = false
-  var isEnabled = true
-  var defaultDurationNs: Int64?
-  var width = 0
-  var height = 0
-  var displayWidth: Int?
-  var displayHeight: Int?
-  var sampleRate: Double = 0
-  var outputSampleRate: Double?
-  var channels = 0
-  var bitDepth: Int?
-  /// Bytes the muxer stripped from the start of every frame (header-stripping compression).
-  var strippedHeader: Data?
-  /// A content encoding this reader can't undo (zlib, encryption): the track can't be used.
-  var unsupportedEncoding = false
-  /// Opus/AAC priming to drop at the start (CodecDelay).
-  var codecDelayNs: Int64 = 0
-  var colour = MkvColour()
-  /// A Dolby Vision configuration record (`dvcC` / `dvvC` block addition mapping) and its type.
-  var dolbyVision: (type: String, record: Data)?
-}
-
-/// The Colour element of a video track (ISO/IEC 23091-2 code points, SMPTE ST 2086 / CTA-861.3).
-struct MkvColour {
-  var matrix: Int?
-  var transfer: Int?
-  var primaries: Int?
-  var fullRange = false
-  var maxCll: Int?
-  var maxFall: Int?
-  /// Primaries R, G, B and the white point as CIE xy, then max and min luminance (cd/m²).
-  var mastering: [Double]?
-}
-
-/// One attached file (fonts for SSA/ASS subtitles).
-struct MkvAttachment {
-  let name: String
-  let mime: String
-  let data: Data
-}
-
-/// One compressed frame.
-struct MkvPacket {
-  let track: Int
-  let ptsNs: Int64
-  let durationNs: Int64?
-  let keyframe: Bool
-  let data: Data
-}
-
 /// A Matroska / WebM file: its tracks, length and frames in storage order.
-final class MkvDemuxer {
+final class MkvDemuxer: MediaReader {
   // Element ids.
   private enum Id {
     static let ebml: UInt32 = 0x1A45_DFA3
@@ -168,9 +102,10 @@ final class MkvDemuxer {
     let clusterOffset: Int64
   }
 
+  let container = MediaContainer.matroska
   let source: MediaByteSource
   private(set) var docType = ""
-  private(set) var tracks: [MkvTrack] = []
+  private(set) var tracks: [MediaTrack] = []
   private(set) var durationNs: Int64 = 0
   private var timestampScale: Int64 = 1_000_000
   private var segmentStart: Int64 = 0
@@ -181,12 +116,12 @@ final class MkvDemuxer {
   private var cuesLoaded = false
   private var attachmentsOffset: Int64?
   private var attachmentsLoaded = false
-  private var attachmentList: [MkvAttachment] = []
+  private var attachmentList: [MediaAttachment] = []
 
   // The reading position and the cluster being read.
   private var position: Int64 = 0
   private var clusterTimestamp: Int64 = 0
-  private var pending: [MkvPacket] = []
+  private var pending: [MediaPacket] = []
   private var trackIndex: [Int: Int] = [:]
 
   /// Opens [url] (a file or an http(s) link) and reads everything before the first cluster; nil
@@ -201,7 +136,7 @@ final class MkvDemuxer {
     guard parseHeader() else { return nil }
   }
 
-  func track(_ number: Int) -> MkvTrack? { trackIndex[number].map { tracks[$0] } }
+  func track(_ number: Int) -> MediaTrack? { trackIndex[number].map { tracks[$0] } }
 
   // MARK: - EBML primitives
 
@@ -357,12 +292,12 @@ final class MkvDemuxer {
     guard let end = e.end else { return }
     children(e.dataStart, end) { entry in
       guard entry.id == Id.trackEntry, let entryEnd = entry.end else { return }
-      var t = MkvTrack()
+      var t = MediaTrack()
       var bcp47: String?
       children(entry.dataStart, entryEnd) { c in
         switch c.id {
         case Id.trackNumber: t.number = Int(uint(c))
-        case Id.trackType: t.kind = MkvTrack.Kind(rawValue: Int(uint(c))) ?? .other
+        case Id.trackType: t.kind = MediaTrack.Kind(rawValue: Int(uint(c))) ?? .other
         case Id.flagEnabled: t.isEnabled = uint(c) != 0
         case Id.flagDefault: t.isDefault = uint(c) != 0
         case Id.flagForced: t.isForced = uint(c) != 0
@@ -389,7 +324,7 @@ final class MkvDemuxer {
     }
   }
 
-  private func parseVideo(_ e: MkvElement, into t: inout MkvTrack) {
+  private func parseVideo(_ e: MkvElement, into t: inout MediaTrack) {
     guard let end = e.end else { return }
     children(e.dataStart, end) { c in
       switch c.id {
@@ -403,7 +338,7 @@ final class MkvDemuxer {
     }
   }
 
-  private func parseColour(_ e: MkvElement, into colour: inout MkvColour) {
+  private func parseColour(_ e: MkvElement, into colour: inout MediaColour) {
     guard let end = e.end else { return }
     children(e.dataStart, end) { c in
       switch c.id {
@@ -427,7 +362,7 @@ final class MkvDemuxer {
     }
   }
 
-  private func parseBlockAddition(_ e: MkvElement, into t: inout MkvTrack) {
+  private func parseBlockAddition(_ e: MkvElement, into t: inout MediaTrack) {
     guard let end = e.end else { return }
     var type: UInt64 = 0
     var extra: Data?
@@ -440,7 +375,7 @@ final class MkvDemuxer {
   }
 
   /// The font files attached to the file (read once; a few MB at most).
-  var attachments: [MkvAttachment] {
+  var attachments: [MediaAttachment] {
     if !attachmentsLoaded {
       attachmentsLoaded = true
       if let attachmentsOffset, let e = element(at: attachmentsOffset), e.id == Id.attachments { parseAttachments(e) }
@@ -465,7 +400,7 @@ final class MkvDemuxer {
         default: break
         }
       }
-      if let data, Self.isFont(name: name, mime: mime) { attachmentList.append(MkvAttachment(name: name, mime: mime, data: data)) }
+      if let data, Self.isFont(name: name, mime: mime) { attachmentList.append(MediaAttachment(name: name, mime: mime, data: data)) }
     }
   }
 
@@ -474,7 +409,7 @@ final class MkvDemuxer {
     return mime.contains("font") || mime.contains("opentype") || mime.contains("truetype") || ["ttf", "otf", "ttc"].contains(ext)
   }
 
-  private func parseAudio(_ e: MkvElement, into t: inout MkvTrack) {
+  private func parseAudio(_ e: MkvElement, into t: inout MediaTrack) {
     guard let end = e.end else { return }
     t.sampleRate = 8000
     t.channels = 1
@@ -489,7 +424,7 @@ final class MkvDemuxer {
     }
   }
 
-  private func parseEncodings(_ e: MkvElement, into t: inout MkvTrack) {
+  private func parseEncodings(_ e: MkvElement, into t: inout MediaTrack) {
     guard let end = e.end else { return }
     children(e.dataStart, end) { enc in
       guard enc.id == Id.contentEncoding, let encEnd = enc.end else { return }
@@ -575,7 +510,7 @@ final class MkvDemuxer {
   }
 
   /// The next frame in storage order, or nil at the end of the file.
-  func nextPacket() -> MkvPacket? {
+  func nextPacket() -> MediaPacket? {
     if !pending.isEmpty { return pending.removeFirst() }
     while position < segmentEnd {
       guard let e = element(at: position) else { return nil }
@@ -686,7 +621,7 @@ final class MkvDemuxer {
       if let stripped = track.strippedHeader { data = stripped + data }
       let pts = basePts + Int64(i) * (frameNs ?? 0)
       let duration = sizes.count == 1 ? (blockDurationNs ?? frameNs) : frameNs
-      pending.append(MkvPacket(track: number, ptsNs: pts, durationNs: duration, keyframe: keyframe, data: data))
+      pending.append(MediaPacket(track: number, ptsNs: pts, durationNs: duration, keyframe: keyframe, data: data))
     }
   }
 
