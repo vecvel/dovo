@@ -897,7 +897,7 @@ const v12SpeedTestFiles = <String>[
 const openNetworkConsentSite = 'packages/dovo_features/lib/src/tools/speed_consent_sheet.dart';
 
 /// The 1.2.0 build flags (V2-04) and the one file per package that reads them (rule F).
-const v12Flags = <String>{'DOVO_FILES_HOME', 'DOVO_PHOTO_EDITOR', 'DOVO_BEAUTY', 'DOVO_AI_STUDIO'};
+const v12Flags = <String>{'DOVO_FILES_HOME', 'DOVO_PHOTO_EDITOR', 'DOVO_BEAUTY', 'DOVO_AI_STUDIO', 'DOVO_NATIVE_ENGINE'};
 
 /// File -> the 1.2.0 flags it may read. `editor_availability.dart` keeps AIS-01's
 /// `DOVO_AI_STUDIO` read; `flags_v12.dart` re-exposes it instead of reading it again.
