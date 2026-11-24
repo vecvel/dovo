@@ -190,7 +190,14 @@ enum NativeFormats {
       cookies = info.cookies
       passthrough = false
     case "A_OPUS":
-      // Mapping family 0 (mono / stereo); multichannel Opus stays with libmpv for now.
+      if let head = t.codecPrivate.flatMap(OpusHead.init), head.family != 0 {
+        // Multichannel (RFC 7845 families 1 and 255): Dovo's multistream layer over
+        // AudioToolbox's mono / stereo Opus decoder.
+        guard OpusMultistreamDecoder(head: head) != nil else { return nil }
+        return Audio(decoderFactory: { OpusMultistreamDecoder(head: head) }, passthrough: nil, sampleRate: 48000,
+                     framesPerPacket: 960, isAac: false, delayNs: t.codecDelayNs)
+      }
+      // Mapping family 0: mono / stereo straight through AudioToolbox.
       guard channels >= 1, channels <= 2 else { return nil }
       rate = 48000
       frames = 960
