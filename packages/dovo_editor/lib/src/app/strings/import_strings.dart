@@ -78,6 +78,12 @@ abstract final class ImportStrings {
   /// Item: copying.
   static const String copying = 'Copying into Dovo…';
 
+  /// An MKV / WebM being rewrapped into an MP4 the editor takes (the picture is copied as is).
+  static const String converting = 'Converting to MP4…';
+
+  /// [converting] with its percentage.
+  static String convertingPercent(int percent) => 'Converting to MP4… $percent%';
+
   /// Item: copying with a known fraction.
   static String copyingPercent(int percent) => 'Copying into Dovo… $percent%';
 

@@ -56,6 +56,7 @@
 import 'dart:async';
 import 'dart:io' show File;
 
+import 'package:dovo_features/media_rewrap.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart' show Theme;
 import 'package:flutter/widgets.dart';
@@ -691,7 +692,14 @@ class EditorLauncher {
       }
     }
     final compat = await _bounded<EditCompatibility>(engine.compatibility(request.pathOrUri), fallback: const Editable());
-    if (compat case NotEditable(:final code)) {
+    // An MKV / WebM the app can rewrap into an MP4 goes through the import sheet, which converts it.
+    if (!context.mounted) return EditorLaunchOutcome.cancelled;
+    final rewrap = ProviderScope.containerOf(context, listen: false).read(mediaRewrapPortProvider);
+    final converts = compat is NotEditable &&
+        compat.code == EditCompatibilityCodes.containerUnsupportedIos &&
+        path != null &&
+        (rewrap?.handles(path) ?? false);
+    if (compat case NotEditable(:final code) when !converts) {
       if (code == EditCompatibilityCodes.notFound) {
         if (context.mounted) player.showToast(LauncherStrings.missing);
         return EditorLaunchOutcome.fileMissing;
@@ -715,11 +723,13 @@ class EditorLauncher {
       origin: MediaOrigin.player,
       sizeBytes: path == null ? null : await _fileSize(path),
     );
-    var copies = false;
-    try {
-      copies = await spaceCheck().needsCopy(pick);
-    } on Object catch (e) {
-      debugPrint('[EditorLauncher] Copy decision failed: ${e.runtimeType}');
+    var copies = converts;
+    if (!copies) {
+      try {
+        copies = await spaceCheck().needsCopy(pick);
+      } on Object catch (e) {
+        debugPrint('[EditorLauncher] Copy decision failed: ${e.runtimeType}');
+      }
     }
     if (!context.mounted) return EditorLaunchOutcome.cancelled;
 

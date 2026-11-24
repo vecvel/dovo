@@ -59,6 +59,20 @@ void main() {
     expect(_menu(_doc('fe_d', DocumentKind.pdf)), isNot(contains(FileAction.saveToPhotos)), reason: 'documents are not media');
   });
 
+  test('Save as MP4: Matroska library videos only, and only when the rewrap writer is wired', () {
+    VideoMediaItem video(String id, String name) =>
+        VideoMediaItem(id: ItemId.opaque(id), uri: '/lib/$name', name: name, modifiedAt: _t, mimeType: 'video/x-matroska', duration: Duration.zero);
+    List<FileAction> menu(MediaItem item, {required bool rewrap}) => fileActionsFor(FileActionTarget.of(item),
+        canShare: true, canOpenIn: true, canSaveOut: true, canSaveToPhotos: true, canRewrap: rewrap);
+    expect(menu(video('fe_m', 'film.mkv'), rewrap: true), contains(FileAction.saveAsMp4));
+    expect(menu(video('fe_w', 'clip.WEBM'), rewrap: true), contains(FileAction.saveAsMp4));
+    expect(menu(video('fe_m', 'film.mkv'), rewrap: false), isNot(contains(FileAction.saveAsMp4)));
+    expect(menu(video('fe_v', 'v.mp4'), rewrap: true), isNot(contains(FileAction.saveAsMp4)), reason: 'already MP4');
+    expect(menu(video('ext', 'film.mkv'), rewrap: true), isNot(contains(FileAction.saveAsMp4)), reason: 'library videos only');
+    final order = menu(video('fe_m', 'film.mkv'), rewrap: true);
+    expect(order.indexOf(FileAction.saveAsMp4), order.indexOf(FileAction.saveToPhotos) + 1);
+  });
+
   test('a linked-folder file is read-only: no copy, move, rename, favourite or delete', () {
     final linked = _doc('lk:root/a.txt', DocumentKind.text, uri: 'file:///Users/me/Docs/a.txt');
     expect(_menu(linked), [FileAction.share, FileAction.info, FileAction.openIn, FileAction.saveOut]);

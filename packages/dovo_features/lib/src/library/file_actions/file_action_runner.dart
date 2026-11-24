@@ -10,14 +10,19 @@
 // first and says "Used in N projects" when an editor project or photo edit holds a file. Nothing
 // here logs (rule 30), and no error escapes: unexpected ones end in the generic toast.
 
+import 'dart:io';
+
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../files/library_store_providers.dart';
+import '../import/import_providers.dart';
 import '../selection/selection_model.dart';
 import 'file_action_providers.dart';
 import 'file_action_sheets.dart';
+import 'media_rewrap_port.dart';
 
 /// The popover anchor of the widget at [context], in global logical pixels (null before layout).
 OutAnchor? anchorOf(BuildContext context) {
@@ -86,12 +91,40 @@ Future<bool> runFileAction(BuildContext context, WidgetRef ref, FileAction actio
           _toast(context, fileOutErrorMessage(FileOutError.unsupported, action));
           return false;
         }
-        final files = _outFiles(actions, items);
+        var files = _outFiles(actions, items);
         if (files.isEmpty) {
           _toast(context, fileOutErrorMessage(FileOutError.missing, action), kind: DovoToastKind.error);
           return false;
         }
-        return await _out(context, port, action, files, anchor);
+        // Photos takes no MKV / WebM: those go as MP4s rewrapped for the occasion.
+        final rewrap = ref.read(mediaRewrapPortProvider);
+        Directory? temp;
+        if (action == FileAction.saveToPhotos && rewrap != null && files.any((f) => rewrap.handles(f.path))) {
+          temp = await rewrapTempDir();
+          if (!context.mounted) return false;
+          final ready = await _rewrapAll(context, rewrap, files, temp.path, verb: 'Preparing for Photos');
+          if (ready == null) {
+            await _deleteQuietly(temp);
+            return false;
+          }
+          files = ready;
+        }
+        try {
+          return await _out(context, port, action, files, anchor);
+        } finally {
+          if (temp != null) await _deleteQuietly(temp);
+        }
+      case FileAction.saveAsMp4:
+        final rewrap = ref.read(mediaRewrapPortProvider);
+        final imports = ref.read(importServiceProvider);
+        final ids = _entryIds(items);
+        final files = _outFiles(actions, items);
+        if (rewrap == null || imports == null || ids.isEmpty || files.isEmpty) {
+          _toast(context, fileOutErrorMessage(FileOutError.unsupported, action));
+          return false;
+        }
+        final folder = ref.read(libraryStoreProvider)?.reader.entry(ids.first)?.folderId;
+        return await _saveAsMp4(context, rewrap, imports, files.first, folder);
       case FileAction.info:
         await showFileInfoSheet(context, ref, items.first);
         return true;
@@ -141,6 +174,76 @@ Future<bool> runFileAction(BuildContext context, WidgetRef ref, FileAction actio
     // nor rethrown (rule 30); the user gets the generic toast.
     if (context.mounted) _toast(context, fileOutErrorMessage(FileOutError.failed, action), kind: DovoToastKind.error);
     return false;
+  }
+}
+
+/// [files] with every MKV / WebM rewrapped into [dir] as an MP4 (the rest as they are), with a
+/// progress toast that can cancel; null when cancelled or a rewrap failed.
+Future<List<OutFile>?> _rewrapAll(BuildContext context, MediaRewrapPort rewrap, List<OutFile> files, String dir,
+    {required String verb}) async {
+  final progress = ValueNotifier('$verb…');
+  final cancellation = RewrapCancellation();
+  DovoToast.show(context, progress.value, messageListenable: progress, duration: const Duration(hours: 1),
+      actionLabel: 'Cancel', onAction: cancellation.cancel);
+  final out = <OutFile>[];
+  try {
+    final count = files.where((f) => rewrap.handles(f.path)).length;
+    var done = 0;
+    for (final f in files) {
+      if (!rewrap.handles(f.path)) {
+        out.add(f);
+        continue;
+      }
+      final r = await rewrap.toMp4(f.path, outputDir: dir, cancellation: cancellation, onProgress: (fraction) {
+        final overall = (done + fraction) / count;
+        progress.value = '$verb… ${(overall * 100).round()} %';
+      });
+      done++;
+      if (!r.ok) {
+        DovoToast.dismiss();
+        if (context.mounted) {
+          _toast(context, r.cancelled ? 'Cancelled' : 'This video couldn’t be converted to MP4', kind: r.cancelled ? DovoToastKind.info : DovoToastKind.error);
+        }
+        return null;
+      }
+      out.add(OutFile(path: r.path!, displayName: mp4NameFor(f.displayName), mime: 'video/mp4'));
+    }
+    DovoToast.dismiss();
+    return out;
+  } finally {
+    progress.dispose();
+  }
+}
+
+/// "Save as MP4": the video rewrapped and added to the library next to the original.
+Future<bool> _saveAsMp4(BuildContext context, MediaRewrapPort rewrap, ImportService imports, OutFile file, FolderId? folder) async {
+  final temp = await rewrapTempDir();
+  try {
+    if (!context.mounted) return false;
+    final ready = await _rewrapAll(context, rewrap, [file], temp.path, verb: 'Saving as MP4');
+    if (ready == null) return false;
+    final mp4 = ready.first;
+    final item = await imports.result(imports.enqueue(
+      ImportSource.file(mp4.path, displayName: mp4.displayName, sourceHint: SourceHint.unknown, stagedCopy: true),
+      target: folder,
+      duplicates: DuplicatePolicy.skip,
+    ));
+    final saved = item.state == ImportItemState.done || item.state == ImportItemState.skipped;
+    if (context.mounted) {
+      _toast(context, saved ? 'Saved as MP4' : 'That didn’t work. Try again',
+          kind: saved ? DovoToastKind.success : DovoToastKind.error);
+    }
+    return saved;
+  } finally {
+    await _deleteQuietly(temp);
+  }
+}
+
+Future<void> _deleteQuietly(Directory dir) async {
+  try {
+    await dir.delete(recursive: true);
+  } on Object {
+    // Temporary files: the system clears them eventually.
   }
 }
 
