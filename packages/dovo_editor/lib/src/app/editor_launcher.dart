@@ -692,7 +692,8 @@ class EditorLauncher {
       }
     }
     final compat = await _bounded<EditCompatibility>(engine.compatibility(request.pathOrUri), fallback: const Editable());
-    // An MKV / WebM the app can rewrap into an MP4 goes through the import sheet, which converts it.
+    // An MKV, WebM, TS, AVI or FLV the app can rewrap into an MP4 goes through the import sheet,
+    // which converts it.
     if (!context.mounted) return EditorLaunchOutcome.cancelled;
     final rewrap = ProviderScope.containerOf(context, listen: false).read(mediaRewrapPortProvider);
     final converts = compat is NotEditable &&

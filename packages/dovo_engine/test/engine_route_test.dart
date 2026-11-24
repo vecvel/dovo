@@ -19,8 +19,8 @@ void main() {
       });
     }
 
-    test('native engine on: local MKV and WebM ask the native side first; links and other files do not', () {
-      for (final ext in ['mkv', 'MKV', 'webm']) {
+    test('native engine on: files its readers know ask the native side first; links and other files do not', () {
+      for (final ext in ['mkv', 'MKV', 'webm', 'ts', 'm2ts', 'MTS', 'avi', 'flv', 'ogv', 'wmv']) {
         expect(routeFor(MediaSource.file('/media/clip.$ext'), nativeEngine: true), EngineRoute.avPlayerIfPlayable,
             reason: ext);
       }
@@ -29,7 +29,7 @@ void main() {
           EngineRoute.avPlayerIfPlayable, reason: 'links read through range requests');
       expect(routeFor(const MediaSource(uri: 'https://cdn.example/v/clip.mkv', httpHeaders: {'Cookie': 'a'}), nativeEngine: true),
           EngineRoute.mpv, reason: 'links with headers stay on libmpv');
-      for (final ext in ['avi', 'flv', 'ts', 'wmv']) {
+      for (final ext in ['rmvb', 'vob', 'flac', 'opus']) {
         expect(routeFor(MediaSource.file('/media/clip.$ext'), nativeEngine: true), EngineRoute.mpv, reason: ext);
       }
       expect(routeFor(MediaSource.file('/media/clip.mkv')), EngineRoute.mpv, reason: 'off by default');
