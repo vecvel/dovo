@@ -46,6 +46,10 @@ final class VorbisDecoder: NativePcmDecoder {
   private var classificationStride: Int
   /// The previous block's size, or 0 when there is none (start, after a reset).
   private var previousSize = 0
+  /// Laced packets of one Matroska block share its timestamp: those after the first continue
+  /// from where the previous output ended.
+  private var lastInputPtsNs = Int64.min
+  private var nextOutputPtsNs: Int64 = 0
 
   /// A decoder for a Matroska track's CodecPrivate (the three Xiph-laced header packets).
   convenience init?(codecPrivate: Data) {
@@ -114,7 +118,10 @@ final class VorbisDecoder: NativePcmDecoder {
     pcm.deallocate()
   }
 
-  func reset() { previousSize = 0 }
+  func reset() {
+    previousSize = 0
+    lastInputPtsNs = .min
+  }
 
   /// The rising half of the Vorbis power-complementary window over [n] samples.
   private static func slope(_ n: Int) -> [Float] {
@@ -129,9 +136,12 @@ final class VorbisDecoder: NativePcmDecoder {
       guard let base = raw.bindMemory(to: UInt8.self).baseAddress, !raw.isEmpty else { return 0 }
       return decodePacket(NativeLsbBits(base, count: raw.count))
     }
+    let pts = ptsNs == lastInputPtsNs ? nextOutputPtsNs : ptsNs
+    lastInputPtsNs = ptsNs
+    nextOutputPtsNs = pts + Int64(Double(frames) / sampleRate * 1_000_000_000)
     guard frames > 0 else { return nil }
     return NativePcm.sample(UnsafeBufferPointer(start: pcm, count: frames * channels), frames: frames,
-                            format: outputFormat, ptsNs: ptsNs)
+                            format: outputFormat, ptsNs: pts)
   }
 
   // MARK: - Packet
