@@ -603,8 +603,9 @@ final class NativeHlsIndex {
       cur += NativeHlsPackager.targetNs
       starts.append(Boundary(ns: cur, keyframe: false))
     }
-    // A last sliver under a second joins the segment before it.
-    if starts.count > 1, final - cur < 1_000_000_000 {
+    // A last sliver under a second joins the segment before it (VOD only: an EVENT playlist
+    // has already listed that segment).
+    if isVod, starts.count > 1, final - cur < 1_000_000_000 {
       starts.removeLast()
       final = max(final, cur)
     }
