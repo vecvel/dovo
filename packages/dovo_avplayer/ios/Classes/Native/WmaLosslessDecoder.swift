@@ -243,7 +243,10 @@ final class WmaLosslessDecoder: NativePcmDecoder {
       if gb.bit() { gb.skip(bits) }
       if gb.bit() {
         frameLength -= gb.int(bits)
-        guard frameLength > 0 else { return false }
+        guard frameLength > 0 else {
+          packetLoss = true
+          return false
+        }
       }
     }
     parsedAllSubframes = false
@@ -309,10 +312,11 @@ final class WmaLosslessDecoder: NativePcmDecoder {
         }
       }
       guard inUse else { return false }
+      // The subframe length as a multiple of the shortest (implied for the last possible one).
       var len = minSamplesPerSubframe
       if minChannelLen != samplesPerFrame - minSamplesPerSubframe {
         let bits = Int.bitWidth - 1 - max(maxNumSubframes - 1, 1).leadingZeroBitCount + 1
-        len = minSamplesPerSubframe * (gb.int(maxNumSubframes - 1 > 0 ? bits : 1) + 1)
+        len = minSamplesPerSubframe * (gb.int(bits) + 1)
         guard len <= samplesPerFrame else { return false }
       }
       minChannelLen += len
