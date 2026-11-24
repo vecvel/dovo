@@ -5,32 +5,47 @@
 // navigation table, Rice / hybrid Rice / linear residual codes, inverse fixed and adaptive
 // prediction, pairwise channel decorrelation and the MSB/LSB assembly. It turns one XLL frame into
 // integer channels at the source resolution; DtsDecoder adds the lossy core where a channel is
-// coded as a residual and undoes embedded downmixes.
+// coded as a residual, undoes embedded downmixes and assembles the frequency bands.
 //
-// Frequency band 0 is decoded (up to 96 kHz). Streams above 96 kHz carry their upper half in
-// further bands; the standard lets a decoder play band 0 alone, at half the rate.
+// Streams above 96 kHz carry their upper half in frequency band 1, decimated: band 1 and the
+// decimator history are decoded here and DtsLosslessChannelSet.assembleFrequencyBands() joins the
+// two bands into the full rate (176.4 / 192 kHz). 384 kHz streams code four bands; bands 2 and 3
+// are skipped, as the standard allows, and bands 0 and 1 play at half that rate.
+//
+// A DTS:X frame may end with a further channel set of four height channels (front and rear height
+// pairs, each also folded into the 7.1 bed speaker below it); it is decoded into [heights].
 
 import Foundation
 
-/// One channel set of a decoded XLL frame, before the core is added: the most significant parts of
-/// its samples (after prediction and decorrelation) and the least significant parts beside them.
-struct DtsLosslessChannelSet {
-  /// Channel positions (Table 6-22 bits), one per channel, in channel order.
-  var speakers: [Int]
+/// One frequency band of a decoded channel set: the most significant parts of its samples (after
+/// prediction and decorrelation) and the least significant parts beside them.
+struct DtsLosslessBand {
   var msb: [[Int32]]
   var lsb: [[Int32]]
+  /// Per channel: bits of the least significant part, and its authoring adjustment.
+  var lsbBits: [Int]
+  var widthAdjust: [Int]
+  /// The encoder performed the set's embedded downmix in this band.
+  var downmixEmbedded: Bool
+}
+
+/// One channel set of a decoded XLL frame, before the core is added.
+struct DtsLosslessChannelSet {
+  /// Speaker positions (DtsSpeakerMask bits), one per channel, in channel order.
+  var positions: [Int]
   /// Per channel: whether it is a residual over the lossy core (else the audio itself).
   var residual: [Bool]
-  /// Per channel: the width of the least significant part, and its authoring adjustment.
-  let lsbWidth: [Int]
-  let lsbBits: [Int]
-  let widthAdjust: [Int]
+  /// The decoded frequency bands (one, or two above 96 kHz).
+  var bands: [DtsLosslessBand]
+  /// Per channel: the decimator history of the band assembly filter (band 1 streams).
+  var history: [[Int32]]
+  /// The sample rate of band 0.
   let sampleRate: Int
   let pcmBits: Int
   let storageBits: Int
   let primary: Bool
   let hierarchical: Bool
-  let downmixEmbedded: Bool
+  var downmixEmbedded: Bool
   /// Channels of the hierarchical sets before this one (the rows of its downmix matrix).
   let hierarchyOffset: Int
   /// Per row: the downmix scale and its inverse (Q15, Q16).
@@ -38,22 +53,104 @@ struct DtsLosslessChannelSet {
   var downmixInverse: [Int32]
   /// Row-major [row][channel]: for a non-primary set, coefficient × inverse scale (Q15).
   var downmixCoefficients: [Int32]
+  /// The frame's fixed LSB width (0 when each channel has its own).
+  var fixedLsbWidth: Int
 
-  /// The least significant parts joined to the most significant ones (§8.6.1), in place of [msb].
-  mutating func assemble() {
-    for c in 0..<msb.count where lsbWidth[c] > 0 {
-      let shift = Int32(lsbWidth[c]), adjust = Int32(widthAdjust[c])
-      if lsbBits[c] > 0 {
-        for n in 0..<msb[c].count { msb[c][n] = (msb[c][n] &<< shift) &+ (lsb[c][n] &<< adjust) }
-      } else {
-        for n in 0..<msb[c].count { msb[c][n] = msb[c][n] &<< shift }
+  static let historyLength = 8
+
+  var channelCount: Int { positions.count }
+  var isHierarchicalDownmix: Bool { !primary && downmixEmbedded && hierarchical }
+
+  /// The width of channel [ch]'s least significant part in [band].
+  func lsbWidth(band: Int, channel ch: Int) -> Int {
+    if fixedLsbWidth > 0 { return fixedLsbWidth }
+    let bits = bands[band].lsbBits[ch], adjust = bands[band].widthAdjust[ch]
+    return bits > 0 && adjust > 0 ? bits + adjust - 1 : bits + adjust
+  }
+
+  /// The least significant parts of [band] joined to the most significant ones (§8.6.1).
+  mutating func assemble(band: Int) {
+    for ch in 0..<channelCount {
+      let shift = Int32(lsbWidth(band: band, channel: ch))
+      guard shift > 0 else { continue }
+      let adjust = Int32(bands[band].widthAdjust[ch])
+      let withLsb = bands[band].lsbBits[ch] > 0
+      let lsb = bands[band].lsb[ch]
+      bands[band].msb[ch].withUnsafeMutableBufferPointer { m in
+        for n in 0..<m.count { m[n] = withLsb ? (m[n] &<< shift) &+ (lsb[n] &<< adjust) : m[n] &<< shift }
       }
     }
   }
+
+  /// Clears every band (the first frame after a seek plays the core alone).
+  mutating func clear() {
+    for b in bands.indices {
+      for ch in 0..<channelCount {
+        for n in bands[b].msb[ch].indices { bands[b].msb[ch][n] = 0 }
+        for n in bands[b].lsb[ch].indices { bands[b].lsb[ch][n] = 0 }
+        bands[b].lsbBits[ch] = 0
+        bands[b].widthAdjust[ch] = 0
+      }
+    }
+    for ch in history.indices { for k in history[ch].indices { history[ch][k] = 0 } }
+  }
+
+  /// Joins bands 0 and 1 into band 0 at twice its rate: a two-band lattice synthesis over band 0
+  /// preceded by the decimator history (band 0 comes out seven samples late, the history filling
+  /// the gap).
+  mutating func assembleFrequencyBands() {
+    guard bands.count > 1 else { return }
+    let c = DtsTables.xllBandAssembly
+    let lead = Self.historyLength
+    for ch in 0..<channelCount {
+      var low = history[ch] + bands[0].msb[ch]
+      var high = bands[1].msb[ch]
+      let n = high.count
+      var out = [Int32](repeating: 0, count: 2 * n)
+      low.withUnsafeMutableBufferPointer { l in
+        high.withUnsafeMutableBufferPointer { h in
+          let band0 = l.baseAddress! + lead, band1 = h.baseAddress!
+          func lift(_ dst: UnsafeMutablePointer<Int32>, _ src: UnsafeMutablePointer<Int32>, _ k: Int32, _ bits: Int) {
+            for i in 0..<n { dst[i] &-= DtsFixed.mul(src[i], k, bits) }
+          }
+          lift(band0, band1, c[0], 22)
+          lift(band1, band0, c[1], 22)
+          lift(band0, band1, c[2], 22)
+          lift(band1, band0, c[3], 22)
+          for i in 0..<8 {
+            lift(band0 - i, band1, c[i + 4], 23)
+            lift(band1, band0 - i, c[i + 12], 23)
+            lift(band0 - i, band1, c[i + 4], 23)
+          }
+          for i in 0..<n {
+            out[2 * i] = band1[i]
+            out[2 * i + 1] = band0[i - 7]
+          }
+        }
+      }
+      bands[0].msb[ch] = out
+    }
+    bands.removeLast(bands.count - 1)
+  }
+}
+
+/// A decoded XLL frame.
+struct DtsLosslessFrame {
+  var sets: [DtsLosslessChannelSet]
+  /// The DTS:X height channel set (Lh, Rh, Lhr, Rhr), when the frame carries one that decoded.
+  var heights: DtsLosslessChannelSet?
+  /// The frame carries the DTS:X extension (decoded or not).
+  var heightsPresent: Bool
+  /// The MSB/LSB split is in use (band 0's parts are joined).
+  var scalableLsbs: Bool
+  let size: Int
 }
 
 final class DtsLosslessDecoder {
   static let sync: UInt32 = 0x41A2_9547
+  /// The DTS:X extension after the last band data, and the header before its height channel set.
+  private static let heightsSync: UInt32 = 0x0200_0850
+  private static let heightsHeaderBytes = 22
 
   private static let rates = [8000, 16000, 32000, 64000, 128000, 22050, 44100, 88200, 176400, 352800,
                               12000, 24000, 48000, 96000, 192000, 384000]
@@ -71,7 +168,7 @@ final class DtsLosslessDecoder {
     65470, 65474, 65478, 65481, 65485, 65488, 65491,
   ]
 
-  /// One frequency band's coding parameters of a channel set (band 0 here).
+  /// One frequency band's coding parameters of a channel set.
   struct Band {
     var decorrelation = false
     var order: [Int] = []           // original channel order
@@ -80,6 +177,8 @@ final class DtsLosslessDecoder {
     var highestOrder = 0
     var fixedOrder: [Int] = []
     var reflectionIndexes: [[Int]] = []
+    var downmixEmbedded = false
+    /// Bytes of the LSB section at the end of each segment (with its checksum).
     var lsbSize = 0
     var scalableLsbs: [Int] = []
     var widthAdjust: [Int] = []
@@ -100,10 +199,10 @@ final class DtsLosslessDecoder {
     var downmixScale: [Int32] = []
     var downmixInverse: [Int32] = []
     var downmixCoefficients: [Int32] = []
-    var mask = 0
-    var bands = 1
+    var positions: [Int] = []
+    var bandCount = 1
     var abitBits = 5
-    var band = Band()
+    var bands: [Band] = []
   }
 
   /// Segment coding state carried to the next segment (`bUseSegStateCodeParm`).
@@ -115,9 +214,24 @@ final class DtsLosslessDecoder {
     var abit: [Int] = []
   }
 
+  /// The frame layout shared by its channel sets.
+  private struct Layout {
+    var segments = 1
+    var segmentSamples = 1
+    var segmentBits = 0
+    var sizeBits = 1
+    var bandCrc = 0
+    var scalableLsbs = false
+    var maskBits = 1
+    var fixedLsbWidth = 0
+    var setCount = 1
+    var frameEnd = 0
+    var frameSamples: Int { segments * segmentSamples }
+  }
+
   /// The frame at [offset] in [data] (its size bounded by [limit]), or nil when it is damaged.
   /// [oneToOne] is the asset's channel-to-speaker flag (true for every disc stream).
-  func decode(_ data: Data, at offset: Int, limit: Int, oneToOne: Bool = true) -> (sets: [DtsLosslessChannelSet], size: Int)? {
+  func decode(_ data: Data, at offset: Int, limit: Int, oneToOne: Bool = true) -> DtsLosslessFrame? {
     var b = NativeBits(data, offset: offset)
     guard b.read(32) == Self.sync else { return nil }
     let version = Int(b.read(4)) + 1
@@ -126,100 +240,156 @@ final class DtsLosslessDecoder {
     let frameSizeBits = Int(b.read(5)) + 1
     let frameSize = Int(b.read(frameSizeBits)) + 1
     guard frameSize <= limit else { return nil }
-    let setCount = Int(b.read(4)) + 1
-    let segments = 1 << Int(b.read(4))
-    let segmentSamples = 1 << Int(b.read(4))
-    let sizeBits = Int(b.read(5)) + 1
-    let bandCrc = Int(b.read(2))
-    let scalableLsbs = b.bit()
-    let maskBits = Int(b.read(5)) + 1
-    let fixedLsbWidth = scalableLsbs ? Int(b.read(4)) : 0
+    var layout = Layout()
+    layout.setCount = Int(b.read(4)) + 1
+    layout.segments = 1 << Int(b.read(4))
+    layout.segmentBits = Int(b.read(4))
+    layout.segmentSamples = 1 << layout.segmentBits
+    layout.sizeBits = Int(b.read(5)) + 1
+    layout.bandCrc = Int(b.read(2))
+    layout.scalableLsbs = b.bit()
+    layout.maskBits = Int(b.read(5)) + 1
+    layout.fixedLsbWidth = layout.scalableLsbs ? Int(b.read(4)) : 0
+    layout.frameEnd = (offset + frameSize) * 8
+    guard layout.segmentBits > 0, layout.segmentSamples <= 512, layout.frameSamples <= 65536 else { return nil }
     b.seek(toBit: (offset + headerSize) * 8)
 
     // Channel set sub-headers.
     var sets: [ChannelSet] = []
     var hierarchyChannels = 0
-    for _ in 0..<setCount {
+    for _ in 0..<layout.setCount {
       let start = b.position
-      guard let set = parseChannelSet(&b, setCount: setCount, maskBits: maskBits, sizeBits: sizeBits,
-                                      scalableLsbs: scalableLsbs, hierarchyOffset: hierarchyChannels,
-                                      oneToOne: oneToOne) else { return nil }
+      guard let set = parseChannelSet(&b, layout: layout, hierarchyOffset: hierarchyChannels, oneToOne: oneToOne)
+      else { return nil }
       sets.append(set.set)
       if set.set.hierarchical { hierarchyChannels += set.set.channels }
       b.seek(toBit: start + set.size * 8)
     }
     // A downmixed set below another downmixed set: fold the upper set's scaling into its matrix.
-    for k in stride(from: setCount - 1, to: 0, by: -1) where Self.isHierarchicalDownmix(sets[k]) {
-      guard let o = (k + 1..<setCount).first(where: { sets[k].hierarchical && Self.isHierarchicalDownmix(sets[$0]) }) else { continue }
+    for k in stride(from: layout.setCount - 1, to: 0, by: -1) where Self.isHierarchicalDownmix(sets[k]) {
+      guard sets[k].hierarchical,
+            let o = (k + 1..<layout.setCount).first(where: { Self.isHierarchicalDownmix(sets[$0]) }) else { continue }
       Self.prescale(&sets[k], by: sets[o])
     }
 
     // Navigation index: band → segment → channel set sizes.
-    let bandCount = sets.map(\.bands).max() ?? 1
-    var sizes = [[[Int]]](repeating: [[Int]](repeating: [Int](repeating: 0, count: setCount), count: segments),
-                          count: bandCount)
+    let bandCount = sets.map(\.bandCount).max() ?? 1
+    var sizes = [Int](repeating: 0, count: bandCount * layout.segments * layout.setCount)
     for band in 0..<bandCount {
-      for seg in 0..<segments {
-        for k in 0..<setCount where sets[k].bands > band { sizes[band][seg][k] = Int(b.read(sizeBits)) + 1 }
+      for seg in 0..<layout.segments {
+        for k in 0..<layout.setCount where sets[k].bandCount > band {
+          sizes[(band * layout.segments + seg) * layout.setCount + k] = Int(b.read(layout.sizeBits)) + 1
+        }
       }
     }
     b.align()
     b.skip(16) // NAVI CRC
-    var cursor = b.position / 8
 
-    // Band 0: decode each segment of each channel set into frame-long buffers.
-    let frameSamples = segments * segmentSamples
-    var msb = sets.map { [[Int32]](repeating: [Int32](repeating: 0, count: frameSamples), count: $0.channels) }
-    var lsb = sets.map { [[Int32]](repeating: [Int32](repeating: 0, count: frameSamples), count: $0.channels) }
-    var coding = [Coding](repeating: Coding(), count: setCount)
-    for seg in 0..<segments {
-      for k in 0..<setCount {
-        let size = sizes[0][seg][k]
-        defer { cursor += size }
-        guard !sets[k].skip, cursor + size <= offset + frameSize else { continue }
-        var s = NativeBits(data, offset: cursor)
-        guard decodeSegment(&s, set: sets[k], segment: seg, segmentSamples: segmentSamples, coding: &coding[k],
-                            into: &msb[k]) else { return nil }
-        let set = sets[k]
-        if scalableLsbs, set.band.lsbSize > 0 {
-          let crc = bandCrc >= 2 ? 2 : 0
-          var l = NativeBits(data, offset: cursor + size - crc - set.band.lsbSize)
-          for ch in 0..<set.channels where set.band.scalableLsbs[ch] > 0 {
-            let bits = set.band.scalableLsbs[ch]
-            for n in 0..<segmentSamples { lsb[k][ch][seg * segmentSamples + n] = Int32(bitPattern: l.read(bits)) }
+    // Band data: bands 0 and 1 of each segment of each channel set into frame-long buffers.
+    let decodedBands = min(bandCount, 2)
+    var out = sets.map { set in
+      DtsLosslessChannelSet(
+        positions: set.positions, residual: (0..<set.channels).map { set.residualMask >> $0 & 1 == 0 },
+        bands: (0..<min(set.bandCount, 2)).map { band in Self.emptyBand(set, band: band, samples: layout.frameSamples) },
+        history: [[Int32]](repeating: [Int32](repeating: 0, count: DtsLosslessChannelSet.historyLength),
+                           count: set.bandCount > 1 ? set.channels : 0),
+        sampleRate: set.sampleRate / set.bandCount, pcmBits: set.bitResolution,
+        storageBits: set.bitWidth, primary: set.primary, hierarchical: set.hierarchical,
+        downmixEmbedded: set.downmixEmbedded, hierarchyOffset: set.hierarchyOffset, downmixScale: set.downmixScale,
+        downmixInverse: set.downmixInverse, downmixCoefficients: set.downmixCoefficients,
+        fixedLsbWidth: layout.fixedLsbWidth)
+    }
+    var coding = [Coding](repeating: Coding(), count: layout.setCount)
+    var cursor = b.position
+    for band in 0..<bandCount {
+      for seg in 0..<layout.segments {
+        for k in 0..<layout.setCount where sets[k].bandCount > band {
+          let start = cursor
+          cursor += sizes[(band * layout.segments + seg) * layout.setCount + k] * 8
+          guard cursor <= layout.frameEnd else { return nil }
+          guard band < decodedBands, !sets[k].skip else { continue }
+          b.seek(toBit: start)
+          if !decodeSegment(&b, set: sets[k], band: band, segment: seg, end: cursor, layout: layout,
+                            coding: &coding[k], into: &out[k]) {
+            Self.clearSegment(&out[k], band: band, segment: seg, samples: layout.segmentSamples)
           }
         }
       }
     }
-    // Further bands are skipped (band 0 alone plays at half the rate).
 
-    var out: [DtsLosslessChannelSet] = []
-    for k in 0..<setCount where !sets[k].skip {
-      let set = sets[k]
-      var channels = msb[k]
-      reconstruct(&channels, set: set)
-      var speakers: [Int] = []
-      for bit in 0..<maskBits where set.mask >> bit & 1 == 1 { speakers.append(1 << bit) }
-      while speakers.count < set.channels { speakers.append(0) }
-      let widths = (0..<set.channels).map { ch -> Int in
-        let adjust = set.band.widthAdjust[ch], lsbs = set.band.scalableLsbs[ch]
-        if fixedLsbWidth > 0 { return fixedLsbWidth }
-        return lsbs > 0 && adjust > 0 ? lsbs + adjust - 1 : lsbs + adjust
-      }
-      out.append(DtsLosslessChannelSet(
-        speakers: Array(speakers.prefix(set.channels)), msb: channels, lsb: lsb[k],
-        residual: (0..<set.channels).map { set.residualMask >> $0 & 1 == 0 },
-        lsbWidth: widths, lsbBits: set.band.scalableLsbs, widthAdjust: set.band.widthAdjust,
-        sampleRate: set.sampleRate / max(1, set.bands), pcmBits: set.bitResolution, storageBits: set.bitWidth,
-        primary: set.primary, hierarchical: set.hierarchical, downmixEmbedded: set.downmixEmbedded,
-        hierarchyOffset: set.hierarchyOffset, downmixScale: set.downmixScale, downmixInverse: set.downmixInverse,
-        downmixCoefficients: set.downmixCoefficients))
+    for k in 0..<layout.setCount {
+      for band in out[k].bands.indices { reconstruct(&out[k].bands[band].msb, band: sets[k].bands[band]) }
     }
-    return (out, frameSize)
+
+    // The DTS:X height channel set, after the band data on a 4-byte boundary.
+    var heights: DtsLosslessChannelSet?
+    var heightsPresent = false
+    let aligned = (cursor - offset * 8 + 31) & ~31
+    if layout.frameEnd > offset * 8 + aligned {
+      b.seek(toBit: offset * 8 + aligned)
+      if b.peek(32) == Self.heightsSync {
+        heightsPresent = true
+        if bandCount == 1 { heights = decodeHeights(&b, layout: layout, oneToOne: oneToOne) }
+      }
+    }
+
+    return DtsLosslessFrame(sets: zip(sets, out).filter { !$0.0.skip }.map(\.1), heights: heights,
+                            heightsPresent: heightsPresent, scalableLsbs: layout.scalableLsbs, size: frameSize)
+  }
+
+  private static func emptyBand(_ set: ChannelSet, band: Int, samples: Int) -> DtsLosslessBand {
+    let p = set.bands[band]
+    let zeros = [[Int32]](repeating: [Int32](repeating: 0, count: samples), count: set.channels)
+    return DtsLosslessBand(msb: zeros, lsb: p.lsbSize > 0 ? zeros : [[Int32]](repeating: [], count: set.channels),
+                           lsbBits: p.scalableLsbs, widthAdjust: p.widthAdjust, downmixEmbedded: p.downmixEmbedded)
+  }
+
+  private static func clearSegment(_ set: inout DtsLosslessChannelSet, band: Int, segment: Int, samples: Int) {
+    let range = (segment * samples)..<((segment + 1) * samples)
+    for ch in 0..<set.channelCount {
+      for n in range { set.bands[band].msb[ch][n] = 0 }
+      if !set.bands[band].lsb[ch].isEmpty { for n in range { set.bands[band].lsb[ch][n] = 0 } }
+    }
+    if segment == 0, band > 0 { for ch in set.history.indices { for k in set.history[ch].indices { set.history[ch][k] = 0 } } }
+  }
+
+  /// The height channel set of a DTS:X frame: a 22-byte header, a channel set sub-header, its own
+  /// navigation table (one size per segment) and band 0 data. Nil when it cannot be decoded.
+  private func decodeHeights(_ b: inout NativeBits, layout: Layout, oneToOne: Bool) -> DtsLosslessChannelSet? {
+    b.skip(Self.heightsHeaderBytes * 8)
+    let start = b.position
+    guard start < layout.frameEnd,
+          let parsed = parseChannelSet(&b, layout: layout, hierarchyOffset: 0, oneToOne: oneToOne, heights: true),
+          parsed.set.residualMask == (1 << parsed.set.channels) - 1 else { return nil }
+    let set = parsed.set
+    b.seek(toBit: start + parsed.size * 8)
+    var sizes: [Int] = []
+    for _ in 0..<layout.segments { sizes.append(Int(b.read(layout.sizeBits)) + 1) }
+    b.align()
+    b.skip(16) // NAVI CRC
+    var out = DtsLosslessChannelSet(
+      positions: set.positions, residual: [Bool](repeating: false, count: set.channels),
+      bands: [Self.emptyBand(set, band: 0, samples: layout.frameSamples)], history: [],
+      sampleRate: set.sampleRate, pcmBits: set.bitResolution, storageBits: set.bitWidth, primary: true,
+      hierarchical: false, downmixEmbedded: false, hierarchyOffset: 0, downmixScale: [], downmixInverse: [],
+      downmixCoefficients: [], fixedLsbWidth: layout.fixedLsbWidth)
+    var coding = Coding()
+    var cursor = b.position
+    for seg in 0..<layout.segments {
+      let segmentStart = cursor
+      cursor += sizes[seg] * 8
+      guard cursor <= layout.frameEnd else { return nil }
+      b.seek(toBit: segmentStart)
+      guard decodeSegment(&b, set: set, band: 0, segment: seg, end: cursor, layout: layout, coding: &coding,
+                          into: &out) else { return nil }
+    }
+    // A two-byte trailer and up to three bytes of padding end the frame.
+    guard layout.frameEnd - cursor <= 5 * 8 else { return nil }
+    reconstruct(&out.bands[0].msb, band: set.bands[0])
+    return out
   }
 
   static func isHierarchicalDownmix(_ c: ChannelSet) -> Bool { !c.primary && c.downmixEmbedded && c.hierarchical }
-  static func isHierarchicalDownmix(_ c: DtsLosslessChannelSet) -> Bool { !c.primary && c.downmixEmbedded && c.hierarchical }
 
   private static func prescale(_ c: inout ChannelSet, by o: ChannelSet) {
     for i in 0..<c.hierarchyOffset where i < o.downmixScale.count {
@@ -237,20 +407,29 @@ final class DtsLosslessDecoder {
 
   private static func signed(_ v: UInt32) -> Int { v & 1 == 1 ? -Int(v >> 1) - 1 : Int(v >> 1) }
 
-  private func parseChannelSet(_ b: inout NativeBits, setCount: Int, maskBits: Int, sizeBits: Int, scalableLsbs: Bool,
-                               hierarchyOffset: Int, oneToOne: Bool) -> (set: ChannelSet, size: Int)? {
+  /// A channel set sub-header and its size in bytes; [heights] parses the DTS:X height set, whose
+  /// four channels are the front and rear height pairs.
+  private func parseChannelSet(_ b: inout NativeBits, layout: Layout, hierarchyOffset: Int, oneToOne: Bool,
+                               heights: Bool = false) -> (set: ChannelSet, size: Int)? {
     var c = ChannelSet()
     c.hierarchyOffset = hierarchyOffset
     let size = Int(b.read(10)) + 1
     c.channels = Int(b.read(4)) + 1
+    guard !heights || c.channels == 4 else { return nil }
     c.residualMask = Int(b.read(c.channels))
     c.bitResolution = Int(b.read(5)) + 1
     c.bitWidth = Int(b.read(5)) + 1
     c.sampleRate = Self.rates[Int(b.read(4))]
-    b.skip(2) // nFsInterpolate
+    let interpolation = Int(b.read(2))
     let replacement = Int(b.read(2))
-    if replacement > 0, !b.bit() { c.skip = true }
-    if oneToOne {
+    if heights {
+      guard interpolation == 0, replacement == 0, !b.bit() else { return nil } // no mapping coefficients
+      c.primary = true
+      c.hierarchical = false
+      c.positions = [DtsSpeakerMask.leftHeight, DtsSpeakerMask.rightHeight, DtsSpeakerMask.leftRearHeight,
+                     DtsSpeakerMask.rightRearHeight]
+    } else if oneToOne {
+      if replacement > 0, !b.bit() { c.skip = true }
       c.primary = b.bit()
       let coefficientsEmbedded = b.bit()
       if coefficientsEmbedded { c.downmixEmbedded = b.bit() }
@@ -258,11 +437,13 @@ final class DtsLosslessDecoder {
       c.hierarchical = b.bit()
       if coefficientsEmbedded { guard parseDownmix(&b, &c) else { return nil } }
       if b.bit() {
-        c.mask = Int(b.read(maskBits))
+        let mask = Int(b.read(layout.maskBits))
+        c.positions = (0..<layout.maskBits).filter { mask >> $0 & 1 == 1 }
       } else {
         b.skip(25 * c.channels) // polar positions
       }
     } else {
+      if replacement > 0, !b.bit() { c.skip = true }
       c.primary = true
       c.hierarchical = true
       if b.bit() { // mapping coefficients
@@ -271,43 +452,64 @@ final class DtsLosslessDecoder {
           let active = Int(b.read(c.channels))
           let speakers = Int(b.read(6)) + 1
           let maskEnabled = b.bit()
-          if maskEnabled { b.skip(maskBits) }
+          if maskEnabled { b.skip(layout.maskBits) }
           for _ in 0..<speakers {
             if !maskEnabled { b.skip(25) }
             b.skip(active.nonzeroBitCount * bits)
           }
         }
       }
+      if c.channels == 2 { c.positions = [DtsSpeakerMask.left, DtsSpeakerMask.right] }
     }
-    c.bands = 1
-    if c.sampleRate > 96000 { c.bands = b.bit() ? 4 : 2 }
+    // Positions without a mask (polar or mapped) carry no speaker.
+    c.positions = Array(c.positions.prefix(c.channels))
+    while c.positions.count < c.channels { c.positions.append(-1) }
 
-    // Band 0 parameters.
-    var band = Band()
+    c.bandCount = 1
+    if c.sampleRate > 96000 { c.bandCount = b.bit() ? 4 : 2 }
+    c.abitBits = c.bitWidth > 16 ? 5 : c.bitWidth > 8 ? 4 : 3
+    if (layout.setCount > 1 || c.bandCount > 1) && c.abitBits < 5 { c.abitBits += 1 }
+
     var orderBits = 0
     while (1 << orderBits) < c.channels { orderBits += 1 }
-    band.decorrelation = b.bit()
-    band.order = Array(0..<c.channels)
-    if band.decorrelation {
-      for ch in 0..<c.channels { band.order[ch] = Int(b.read(orderBits)) }
-      for _ in 0..<(c.channels / 2) { band.pairCoefficients.append(b.bit() ? Self.signed(b.read(7)) : 0) }
+    for bandIndex in 0..<c.bandCount {
+      var band = Band()
+      band.decorrelation = b.bit()
+      band.order = Array(0..<c.channels)
+      band.pairCoefficients = [Int](repeating: 0, count: c.channels / 2)
+      if band.decorrelation && c.channels > 1 {
+        for ch in 0..<c.channels {
+          band.order[ch] = Int(b.read(orderBits))
+          guard band.order[ch] < c.channels else { return nil }
+        }
+        for pair in 0..<(c.channels / 2) { band.pairCoefficients[pair] = b.bit() ? Self.signed(b.read(7)) : 0 }
+      }
+      for _ in 0..<c.channels {
+        let order = Int(b.read(4))
+        band.adaptiveOrder.append(order)
+        band.highestOrder = max(band.highestOrder, order)
+      }
+      guard band.highestOrder <= layout.segmentSamples else { return nil }
+      for ch in 0..<c.channels { band.fixedOrder.append(band.adaptiveOrder[ch] == 0 ? Int(b.read(2)) : 0) }
+      for ch in 0..<c.channels {
+        band.reflectionIndexes.append((0..<band.adaptiveOrder[ch]).map { _ in Self.signed(b.read(8)) })
+      }
+      band.downmixEmbedded = c.downmixEmbedded && (bandIndex == 0 || b.bit())
+      if (bandIndex == 0 && layout.scalableLsbs) || (bandIndex > 0 && b.bit()) {
+        band.lsbSize = Int(b.read(layout.sizeBits))
+        if band.lsbSize > 0, layout.bandCrc > 2 || (bandIndex == 0 && layout.bandCrc > 1) { band.lsbSize += 2 }
+        band.scalableLsbs = (0..<c.channels).map { _ in Int(b.read(4)) }
+        guard band.lsbSize > 0 || !band.scalableLsbs.contains(where: { $0 > 0 }) else { return nil }
+      } else {
+        band.scalableLsbs = [Int](repeating: 0, count: c.channels)
+      }
+      if (bandIndex == 0 && layout.scalableLsbs) || (bandIndex > 0 && b.bit()) {
+        band.widthAdjust = (0..<c.channels).map { _ in Int(b.read(4)) }
+      } else {
+        band.widthAdjust = [Int](repeating: 0, count: c.channels)
+      }
+      c.bands.append(band)
     }
-    for _ in 0..<c.channels {
-      let order = Int(b.read(4))
-      band.adaptiveOrder.append(order)
-      band.highestOrder = max(band.highestOrder, order)
-    }
-    for ch in 0..<c.channels { band.fixedOrder.append(band.adaptiveOrder[ch] == 0 ? Int(b.read(2)) : 0) }
-    for ch in 0..<c.channels {
-      band.reflectionIndexes.append((0..<band.adaptiveOrder[ch]).map { _ in Self.signed(b.read(8)) })
-    }
-    if scalableLsbs { band.lsbSize = Int(b.read(sizeBits)) }
-    c.abitBits = c.bitWidth > 16 ? 5 : c.bitWidth > 8 ? 4 : 3
-    if setCount > 1 && c.abitBits < 5 { c.abitBits += 1 }
-    band.scalableLsbs = (0..<c.channels).map { _ in scalableLsbs ? Int(b.read(4)) : 0 }
-    band.widthAdjust = (0..<c.channels).map { _ in scalableLsbs ? Int(b.read(4)) : 0 }
-    c.band = band
-    // Extension band parameters follow; band 0 alone is decoded, and the sub-header size skips them.
     return (c, size)
   }
 
@@ -341,8 +543,11 @@ final class DtsLosslessDecoder {
 
   // MARK: Band data (§8.5.2)
 
-  private func decodeSegment(_ b: inout NativeBits, set: ChannelSet, segment: Int, segmentSamples: Int,
-                             coding c: inout Coding, into out: inout [[Int32]]) -> Bool {
+  /// One segment of [band] of a channel set (its data ending at bit [end]) into [out]; false when
+  /// it is damaged.
+  private func decodeSegment(_ b: inout NativeBits, set: ChannelSet, band bandIndex: Int, segment: Int, end: Int,
+                             layout: Layout, coding c: inout Coding, into out: inout DtsLosslessChannelSet) -> Bool {
+    let band = set.bands[bandIndex]
     let keep = segment != 0 && b.bit()
     if !keep {
       c.segmentType = Int(b.read(1))
@@ -368,40 +573,69 @@ final class DtsLosslessDecoder {
         c.abit.append(a)
       }
     }
-    var lociBits = 0
-    while (1 << lociBits) < segmentSamples { lociBits += 1 }
-    let base = segment * segmentSamples
+    guard !c.rice.isEmpty else { return false }
+    let samples = layout.segmentSamples
+    let base = segment * samples
+    var isolated = [Bool](repeating: false, count: samples)
     for ch in 0..<set.channels {
       let p = c.segmentType == 0 ? ch : 0
-      let part0 = segment == 0 ? (c.segmentType == 0 ? set.band.adaptiveOrder[ch] : set.band.highestOrder) : 0
+      let part0 = segment == 0 ? (c.segmentType == 0 ? band.adaptiveOrder[ch] : band.highestOrder) : 0
       let a0 = c.abit0[p], a = c.abit[p]
-      var n = 0
-      // Part 1 (segment 0 only): the samples before adaptive prediction starts.
-      while n < part0 {
-        out[ch][base + n] = c.rice[p] ? rice(&b, a0) : linear(&b, a0)
-        n += 1
-      }
-      if !c.rice[p] {
-        while n < segmentSamples {
-          out[ch][base + n] = linear(&b, a)
+      guard b.position <= end else { return false }
+      let ok = out.bands[bandIndex].msb[ch].withUnsafeMutableBufferPointer { o -> Bool in
+        var n = 0
+        // Part 1 (segment 0 only): the samples before adaptive prediction starts.
+        while n < part0 {
+          o[base + n] = c.rice[p] ? rice(&b, a0) : linear(&b, a0)
           n += 1
         }
-        continue
+        if !c.rice[p] {
+          while n < samples {
+            o[base + n] = linear(&b, a)
+            n += 1
+          }
+          return true
+        }
+        // Hybrid Rice: isolated large samples are linear codes of auxBits at listed positions.
+        let aux = c.auxBits[p]
+        if aux > 0 {
+          for k in 0..<samples { isolated[k] = false }
+          for _ in 0..<Int(b.read(layout.segmentBits)) {
+            let k = Int(b.read(layout.segmentBits))
+            guard k < samples - part0 else { return false }
+            isolated[k] = true
+          }
+        }
+        var k = 0
+        while n < samples {
+          o[base + n] = aux > 0 && isolated[k] ? Int32(Self.signed(b.read(aux))) : rice(&b, a)
+          n += 1
+          k += 1
+        }
+        return true
       }
-      // Hybrid Rice: isolated large samples are linear codes of auxBits at listed positions.
-      var isolated = Set<Int>()
-      if c.auxBits[p] > 0 {
-        for _ in 0..<Int(b.read(lociBits)) { isolated.insert(Int(b.read(lociBits))) }
-      }
-      var k = 0
-      while n < segmentSamples {
-        out[ch][base + n] = isolated.contains(k) ? Int32(Self.signed(b.read(c.auxBits[p]))) : rice(&b, a)
-        n += 1
-        k += 1
-      }
-      guard b.bitsLeft >= 0 else { return false }
+      guard ok, b.position <= end else { return false }
     }
-    return true
+
+    // Decimator history of the band assembly filter (band 1, segment 0).
+    if segment == 0, bandIndex == 1 {
+      let bits = Int(b.read(5)) + 1
+      for ch in 0..<set.channels {
+        for j in 1..<DtsLosslessChannelSet.historyLength { out.history[ch][j] = b.readSigned(bits) }
+      }
+    }
+
+    // The LSB section at the end of the segment.
+    if band.lsbSize > 0 {
+      let lsbStart = end - band.lsbSize * 8
+      guard lsbStart >= b.position else { return false }
+      b.seek(toBit: lsbStart)
+      for ch in 0..<set.channels where band.scalableLsbs[ch] > 0 {
+        let bits = band.scalableLsbs[ch]
+        for n in 0..<samples { out.bands[bandIndex].lsb[ch][base + n] = Int32(bitPattern: b.read(bits)) }
+      }
+    }
+    return b.position <= end
   }
 
   @inline(__always)
@@ -423,10 +657,9 @@ final class DtsLosslessDecoder {
 
   // MARK: Reconstruction (§8.5.3–8.5.5)
 
-  private func reconstruct(_ ch: inout [[Int32]], set: ChannelSet) {
-    let band = set.band
+  private func reconstruct(_ ch: inout [[Int32]], band: Band) {
     let count = ch.first?.count ?? 0
-    for c in 0..<set.channels {
+    for c in 0..<ch.count {
       // Inverse fixed prediction: each order integrates the one above it.
       for _ in 0..<band.fixedOrder[c] {
         var sum: Int32 = 0
@@ -450,13 +683,13 @@ final class DtsLosslessDecoder {
     }
     // Inverse pairwise decorrelation (coefficients in Q3), then the original channel order.
     if band.decorrelation {
-      for pair in 0..<(set.channels / 2) where band.pairCoefficients[pair] != 0 {
+      for pair in 0..<(ch.count / 2) where band.pairCoefficients[pair] != 0 {
         let coefficient = Int64(band.pairCoefficients[pair])
         let basis = ch[pair * 2]
         for n in 0..<count { ch[pair * 2 + 1][n] &+= Int32(truncatingIfNeeded: (coefficient * Int64(basis[n]) + 4) >> 3) }
       }
       var ordered = ch
-      for c in 0..<set.channels where band.order[c] < set.channels { ordered[band.order[c]] = ch[c] }
+      for c in 0..<ch.count where band.order[c] < ch.count { ordered[band.order[c]] = ch[c] }
       ch = ordered
     }
   }
