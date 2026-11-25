@@ -95,9 +95,13 @@ final class ShareViewController: UIViewController, UIGestureRecognizerDelegate {
 
   // MARK: Layout
 
-  /// Phones get a card at the bottom of a clear sheet, as tall as its content; a regular-width form
-  /// sheet (iPad) is the card itself, sized through preferredContentSize.
+  /// iOS hosts every share extension in its own sheet (white in light mode), which can't be made
+  /// clear: the whole sheet is Dovo's black, content from the top with the app's 16 pt gutters.
+  /// A regular-width form sheet (iPad) is sized to the content through preferredContentSize.
   private var isFormSheet: Bool { traitCollection.horizontalSizeClass == .regular }
+
+  /// The app's page gutter.
+  private static let gutter: CGFloat = 16
 
   private func buildLayout() {
     titleLabel.text = "Dovo"
@@ -165,22 +169,26 @@ final class ShareViewController: UIViewController, UIGestureRecognizerDelegate {
     card.addSubview(content)
     view.addSubview(card)
 
-    // Taps on the clear area above the card cancel, as a tap outside a sheet does.
-    let outside = UITapGestureRecognizer(target: self, action: #selector(cancelTapped))
-    outside.delegate = self
-    view.addGestureRecognizer(outside)
-
     let readable = card.readableContentGuide
     listHeight = listScroll.heightAnchor.constraint(equalToConstant: 0)
     NSLayoutConstraint.activate([
       card.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       card.trailingAnchor.constraint(equalTo: view.trailingAnchor),
       card.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-      card.topAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
-      content.topAnchor.constraint(equalTo: card.topAnchor, constant: 20),
-      content.leadingAnchor.constraint(equalTo: readable.leadingAnchor),
-      content.trailingAnchor.constraint(equalTo: readable.trailingAnchor),
-      content.bottomAnchor.constraint(equalTo: card.safeAreaLayoutGuide.bottomAnchor, constant: -12),
+      card.topAnchor.constraint(equalTo: view.topAnchor),
+      content.topAnchor.constraint(equalTo: card.safeAreaLayoutGuide.topAnchor, constant: 20),
+      // The gutter on phones; the readable width on wide sheets.
+      content.leadingAnchor.constraint(greaterThanOrEqualTo: card.leadingAnchor, constant: Self.gutter),
+      content.trailingAnchor.constraint(lessThanOrEqualTo: card.trailingAnchor, constant: -Self.gutter),
+      content.leadingAnchor.constraint(greaterThanOrEqualTo: readable.leadingAnchor),
+      content.trailingAnchor.constraint(lessThanOrEqualTo: readable.trailingAnchor),
+      content.centerXAnchor.constraint(equalTo: card.centerXAnchor),
+      {
+        let fill = content.widthAnchor.constraint(equalTo: card.widthAnchor)
+        fill.priority = .defaultHigh
+        return fill
+      }(),
+      content.bottomAnchor.constraint(lessThanOrEqualTo: card.safeAreaLayoutGuide.bottomAnchor, constant: -12),
       list.topAnchor.constraint(equalTo: listScroll.contentLayoutGuide.topAnchor),
       list.bottomAnchor.constraint(equalTo: listScroll.contentLayoutGuide.bottomAnchor),
       list.leadingAnchor.constraint(equalTo: listScroll.contentLayoutGuide.leadingAnchor),
@@ -202,8 +210,8 @@ final class ShareViewController: UIViewController, UIGestureRecognizerDelegate {
   }
 
   private func applySizeClass() {
-    view.backgroundColor = isFormSheet ? ShareStyle.background : .clear
-    card.layer.cornerRadius = isFormSheet ? 0 : ShareStyle.sheetRadius
+    view.backgroundColor = ShareStyle.background
+    card.layer.cornerRadius = 0
   }
 
   override func viewDidLayoutSubviews() {
