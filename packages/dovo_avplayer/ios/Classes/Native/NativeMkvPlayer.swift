@@ -308,8 +308,25 @@ final class NativeMkvPlayer: NSObject {
     }
   }
 
+  /// A mid-stream configuration change of the video track (a new sequence header or PMT): the
+  /// hardware path takes the new format from this packet on, and the picture size follows.
+  private func reconfigureVideo(_ track: MediaTrack) {
+    guard videoPipeline == nil, let format = NativeFormats.video(track) else { return }
+    qVideoFormat = format
+    qVideoKeyframePrefix = NativeFormats.mpegSequenceHeader(track)
+    if let frame = track.defaultDurationNs { qVideoFrameNs = frame }
+    let size = NativeFormats.displaySize(track)
+    DispatchQueue.main.async { [weak self] in
+      guard let self, !self.disposed, size != self.pictureSize else { return }
+      self.pictureSize = size
+      self.surface?.nativePictureSize = size
+      self.onChange()
+    }
+  }
+
   private func route(_ p: MediaPacket) {
     if p.track == qVideoTrack {
+      if let track = p.format { reconfigureVideo(track) }
       lastEndNs = max(lastEndNs, p.ptsNs + (p.durationNs ?? qVideoFrameNs))
       guard !qVideoOff else { return }
       if needKeyframe {
@@ -327,7 +344,13 @@ final class NativeMkvPlayer: NSObject {
                                           keyframe: p.keyframe, hidden: p.ptsNs < dropBeforeNs) {
         pendingVideo.append(sample)
       }
-    } else if p.track == qAudioTrack, let audio = qAudio {
+    } else if p.track == qAudioTrack, var audio = qAudio {
+      // A new audio configuration mid-stream (another programme, the next Ogg link): a new decoder
+      // or compressed format from this packet on.
+      if let track = p.format, let format = NativeFormats.audio(track) {
+        setAudio(p.track, format)
+        audio = format
+      }
       let pts = p.ptsNs - audio.delayNs
       let end = pts + audio.frameNs
       lastEndNs = max(lastEndNs, end)

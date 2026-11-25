@@ -87,6 +87,10 @@ struct MediaPacket {
   /// The decode time, for containers that store one (MPEG-TS, FLV); nil: the MP4 writer rebuilds it
   /// from the presentation times.
   var dtsNs: Int64? = nil
+  /// The track's configuration from this packet on, when it changed mid-stream (a new PMT or
+  /// sequence header, a new AAC config, the next link of a chained Ogg file): the player builds a new
+  /// format description or decoder from it. Same track number, same kind.
+  var format: MediaTrack? = nil
 }
 
 /// The containers the engine reads.

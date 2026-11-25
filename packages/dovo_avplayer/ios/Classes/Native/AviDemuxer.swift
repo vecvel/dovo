@@ -7,15 +7,19 @@
 //   `strf` (BITMAPINFOHEADER or WAVEFORMATEX(TENSIBLE) with codec extra data), `strn` and the
 //   OpenDML super index `indx`.
 // - Data: `movi` chunks (`##dc`, `##db`, `##wb`), `rec ` lists, and further `RIFF AVIX` segments.
-// - Times: video frames count on by scale / rate. H.264 is stored in decode order, so its
-//   presentation times come back from the picture order counts (H264PresentationOrder). Audio
+// - Times: video frames count on by scale / rate. H.264 and HEVC are stored in decode order, so
+//   their presentation times come back from the picture order counts in the slice headers
+//   (PictureOrderCounter, PresentationReorder; a sequence's leading pictures wait for its first
+//   trailing picture). HDR SEI messages and Dolby Vision RPUs in the first frames fill the track's
+//   colour (VideoStreamSignals). Audio
 //   counts chunks (variable bitrate) or bytes over the sample size (constant bitrate); MP3, AC-3 and
 //   DTS chunks need not hold whole frames, so they go through the frame splitter.
 // - Video: Annex B H.264 / HEVC becomes length-prefixed with an avcC / hvcC built from the stream's
 //   parameter sets; `avc1` with an avcC in its extra data passes through.
 // - Seeking: the OpenDML standard indexes, else `idx1`, else one walk over the chunk headers, all
 //   loaded on the first seek; each stream's chunk count and byte count at the keyframe give its
-//   clock back.
+//   clock back. H.264 / HEVC order counts are rebuilt from the last IDR before the keyframe (slice
+//   headers only), so a non-IDR keyframe gets the times continuous play gives it.
 //
 // Nothing is logged (rule 30).
 
@@ -36,7 +40,11 @@ final class AviDemuxer: MediaReader {
     var sampleSize: Int64 = 0
     var length: Int64 = 0
     var video: RiffVideo?
-    var order: H264PresentationOrder?
+    var counter: PictureOrderCounter?
+    var reorder: PresentationReorder?
+    /// Frames waiting for their display index, in decode order.
+    var held: [(data: Data, keyframe: Bool)] = []
+    var signals: VideoStreamSignals?
     var splitter: AudioFrameSplitter?
     var superIndex: [Int64] = []
     // The clock: chunks and bytes read so far.
@@ -53,7 +61,9 @@ final class AviDemuxer: MediaReader {
     }
 
     func reset() {
-      order?.reset()
+      counter?.forget()
+      reorder?.reset()
+      held.removeAll(keepingCapacity: true)
       splitter?.reset()
     }
   }
@@ -173,18 +183,26 @@ final class AviDemuxer: MediaReader {
     if s.track.kind == .audio, streams.contains(where: { $0.track.kind == .audio && $0 !== s }) { s.track.isDefault = false }
   }
 
-  /// Annex B video without parameter sets in its header: the first frames carry them.
+  /// Annex B video without parameter sets in its header: the first frames carry them. The first
+  /// keyframe's SEI messages and Dolby Vision units are read too.
   private func findParameterSets() {
+    for s in streams where s.video?.framing.codec != nil { s.signals = VideoStreamSignals() }
     func waiting(_ s: Stream) -> Bool {
       guard case .annexB? = s.video?.framing else { return false }
       return !(s.video?.params?.isComplete ?? true)
     }
+    func scanning(_ s: Stream) -> Bool { s.signals.map { !$0.sawKeyframe } ?? false }
     var chunks = 0
     cursor.seek(moviStart + 4)
-    while streams.contains(where: waiting), chunks < 400, let chunk = nextChunk() {
+    while streams.contains(where: { waiting($0) || scanning($0) }), chunks < 400, let chunk = nextChunk() {
       chunks += 1
-      guard let s = chunk.stream, waiting(s), let data = cursor.source.read(chunk.dataOffset, chunk.size) else { continue }
-      data.withUnsafeBytes { _ = s.video?.params?.collect($0, AnnexB.units($0)) }
+      guard let s = chunk.stream, let framing = s.video?.framing, waiting(s) || scanning(s),
+            let data = cursor.source.read(chunk.dataOffset, chunk.size) else { continue }
+      data.withUnsafeBytes { bytes in
+        guard let (codec, units) = framing.units(bytes) else { return }
+        if waiting(s) { _ = s.video?.params?.collect(bytes, units) }
+        s.signals?.scan(bytes, units, codec: codec, keyframe: VideoFrames.isKeyframe(bytes, units, codec: codec))
+      }
     }
     for s in streams {
       guard var video = s.video else { continue }
@@ -192,9 +210,14 @@ final class AviDemuxer: MediaReader {
       video.track.number = s.index
       video.track.isDefault = s.track.isDefault
       video.track.name = s.track.name
+      s.signals?.apply(to: &video.track)
+      s.signals = nil
       s.video = video
       s.track = video.track
-      if video.framing.codec == .h264, let info = video.sequenceInfo { s.order = H264PresentationOrder(info: info) }
+      if let codec = video.framing.codec {
+        s.counter = PictureOrderCounter(codec: codec, record: video.track.codecPrivate)
+        s.reorder = PresentationReorder(codec: codec)
+      }
     }
   }
 
@@ -243,7 +266,10 @@ final class AviDemuxer: MediaReader {
       guard let chunk = nextChunk() else {
         guard !flushed else { return nil }
         flushed = true
-        for s in streams { drain(s, final: true) }
+        for s in streams {
+          drain(s, final: true)
+          if let indexes = s.reorder?.flush() { release(s, indexes) }
+        }
         if pending.isEmpty { return nil }
         break
       }
@@ -267,15 +293,25 @@ final class AviDemuxer: MediaReader {
     guard let framing = s.video?.framing else { return }
     let (out, keyframe) = framing.frame(data, opaqueKeyframe: indexKeyframe(s, decodeIndex) ?? (decodeIndex == 0))
     guard !out.isEmpty else { return }
-    var display = decodeIndex
-    if s.order != nil {
-      // The order counts come from the rewritten (length-prefixed) frame.
-      display = out.withUnsafeBytes { bytes in
-        s.order?.displayIndex(bytes, AnnexB.lengthPrefixedUnits(bytes, lengthSize: framing.lengthSize), decodeIndex: decodeIndex)
-      } ?? decodeIndex
+    guard s.reorder != nil else {
+      pending.append(MediaPacket(track: s.index, ptsNs: s.ns(units: decodeIndex) - s.ns(units: 0),
+                                 durationNs: s.track.defaultDurationNs, keyframe: keyframe, data: out))
+      return
     }
-    pending.append(MediaPacket(track: s.index, ptsNs: s.ns(units: display) - s.ns(units: 0),
-                               durationNs: s.track.defaultDurationNs, keyframe: keyframe, data: out))
+    // The order counts come from the rewritten (length-prefixed) frame.
+    let picture = out.withUnsafeBytes { s.counter?.picture($0, AnnexB.lengthPrefixedUnits($0, lengthSize: framing.lengthSize)) }
+    s.held.append((out, keyframe))
+    if let indexes = s.reorder?.push(picture, decodeIndex: decodeIndex) { release(s, indexes) }
+  }
+
+  /// Hands out the oldest held frames of [s] at [indexes].
+  private func release(_ s: Stream, _ indexes: [Int64]) {
+    guard !indexes.isEmpty else { return }
+    for (frame, display) in zip(s.held, indexes) {
+      pending.append(MediaPacket(track: s.index, ptsNs: s.ns(units: display) - s.ns(units: 0),
+                                 durationNs: s.track.defaultDurationNs, keyframe: frame.keyframe, data: frame.data))
+    }
+    s.held.removeFirst(min(indexes.count, s.held.count))
   }
 
   private func indexKeyframe(_ s: Stream, _ chunk: Int64) -> Bool? {
@@ -326,6 +362,7 @@ final class AviDemuxer: MediaReader {
       bytes += Int64(anchor.sizes[k] & 0x7FFF_FFFF)
     }
     let offset = anchor.offsets[chosen]
+    if anchor.reorder != nil { primeOrder(anchor, upTo: chosen) }
     // Every stream's clock at that offset.
     for s in streams {
       if s === anchor {
@@ -338,6 +375,52 @@ final class AviDemuxer: MediaReader {
       s.bytes = s.sizes.prefix(count).reduce(Int64(0)) { $0 + Int64($1 & 0x7FFF_FFFF) }
     }
     cursor.seek(offset)
+  }
+
+  /// Rebuilds [s]'s order counts as continuous play has them at frame [target]: from the last IDR
+  /// (or the first frame) before it, the slice headers of the frames in between are fed through.
+  private func primeOrder(_ s: Stream, upTo target: Int) {
+    guard let framing = s.video?.framing, let codec = framing.codec else { return }
+    var start: Int?
+    for k in stride(from: target, through: max(0, target - 3000), by: -1) where s.sizes[k] & 0x8000_0000 == 0 {
+      if k == 0 || isRestart(s, k, framing: framing, codec: codec) {
+        start = k
+        break
+      }
+    }
+    guard let start, start < target else { return }
+    for k in start..<target {
+      let size = Int(s.sizes[k] & 0x7FFF_FFFF)
+      guard size > 0 else { continue }
+      var picture: PictureOrderCounter.Picture?
+      for limit in [4096, 1 << 20] {
+        guard let head = cursor.source.read(s.offsets[k] + 8, min(size, limit)) else { break }
+        picture = head.withUnsafeBytes { bytes in framing.units(bytes).flatMap { s.counter?.picture(bytes, $0.1) } }
+        if picture != nil || size <= limit { break }
+      }
+      s.reorder?.prime(picture, decodeIndex: Int64(k))
+    }
+  }
+
+  /// Whether frame [k] of [s] restarts the order counts (H.264 IDR; HEVC IDR or BLA).
+  private func isRestart(_ s: Stream, _ k: Int, framing: NalFraming, codec: NalCodec) -> Bool {
+    let size = Int(s.sizes[k] & 0x7FFF_FFFF)
+    guard size > 0, let head = cursor.source.read(s.offsets[k] + 8, min(size, 4096)) else { return false }
+    return head.withUnsafeBytes { bytes in
+      guard let (_, units) = framing.units(bytes) else { return false }
+      for u in units {
+        let type = codec.type(bytes[u.lowerBound])
+        switch codec {
+        case .h264:
+          if type == 5 { return true }
+          if type == 1 { return false }
+        case .hevc:
+          if (16...20).contains(type) { return true }
+          if type < 32 { return false }
+        }
+      }
+      return false
+    }
   }
 
   private func restart() {
