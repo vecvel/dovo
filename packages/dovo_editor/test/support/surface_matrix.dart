@@ -38,6 +38,10 @@ class EditorSurface {
   /// Whether the platform is touch-first.
   bool get touch => platform == TargetPlatform.iOS || platform == TargetPlatform.android || platform == TargetPlatform.fuchsia;
 
+  /// Whether this is a phone: touch-first with less than a tablet's shortest side
+  /// ([DovoBreakpoints.isTabletSize]), the surfaces that show no keyboard-shortcut UI.
+  bool get phone => touch && !DovoBreakpoints.isTabletSize(size);
+
   /// Keyboard inset in logical pixels.
   double get keyboardInset => (size.height * keyboardFraction).roundToDouble();
 

@@ -63,9 +63,9 @@ final class NativeRewrapper {
 
   /// Rewraps the file (blocking: call on a background queue).
   func run() -> Outcome {
-    guard let demuxer = MediaReaders.open(input), let plan = NativeProbe.plan(demuxer),
+    guard let demuxer = MediaReaders.open(input), let plan = NativeProbe.plan(demuxer), plan.video != nil,
           let videoFormat = plan.passthroughVideoFormat else { return fail("unsupported") }
-    let size = NativeFormats.displaySize(plan.video)
+    let size = NativeFormats.displaySize(plan.videoTrack)
     let part = output.appendingPathExtension("part")
     try? FileManager.default.removeItem(at: part)
     guard let writer = try? AVAssetWriter(outputURL: part, fileType: .mp4) else { return fail("write") }
@@ -94,7 +94,7 @@ final class NativeRewrapper {
 
     // Decode times are rebuilt from a reorder window; everything moves later by [shift] so the
     // first decode time is not negative, and the session starts at [shift].
-    let frameNs = plan.video.defaultDurationNs ?? 41_708_333
+    let frameNs = plan.videoTrack.defaultDurationNs ?? 41_708_333
     let shift = frameNs * 3
     guard writer.startWriting() else { return fail("write") }
     writer.startSession(atSourceTime: NativeSamples.time(ns: shift))
@@ -144,7 +144,7 @@ final class NativeRewrapper {
           while !window.isEmpty { emitVideo(window.removeFirst()) }
           break
         }
-        if p.track == plan.video.number {
+        if p.track == plan.videoTrack.number {
           window.append(p)
           if window.count > 8 { emitVideo(window.removeFirst()) }
           let percent = Int(Double(p.ptsNs) / Double(duration) * 100)

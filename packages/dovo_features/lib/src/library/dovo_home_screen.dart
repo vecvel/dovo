@@ -736,7 +736,11 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
                   };
             return CustomScrollView(
               key: PageStorageKey('home-screen-scroll-${destination.name}'),
-              slivers: [SliverPadding(padding: padding, sliver: SliverList.list(children: sections))],
+              slivers: [
+                // The frame's header overlays the page's top.
+                const DovoFrameTopInsetSliver(),
+                SliverPadding(padding: padding, sliver: SliverList.list(children: sections)),
+              ],
             );
           },
         );
@@ -778,6 +782,8 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
                 scrolledSeparatorColor: homeTabStripSeparatorColor,
                 separatorWidth: homeTabStripSeparatorWidth,
                 scrollDepth: 2,
+                // Each tab page (and the search's every-file view) keeps its own scroll position.
+                contentKey: (selected, showAll),
                 topBar: LayoutBuilder(
                   builder: (context, constraints) {
                     final insets = dovoLibraryInsets(constraints.maxWidth);
@@ -796,8 +802,11 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
                             child: HomeSearchRow(
                               search: KeyedSubtree(key: const ValueKey('home-slot-search'), child: Builder(builder: search)),
                               // Sort and filter for the current tab; the Home tab has nothing to
-                              // sort, and the search's every-file view has its own chips.
-                              filter: sortable ? HomeSortFilterButton(key: ValueKey('home-filter-${selected.name}'), tab: selected) : null,
+                              // sort. An open search shows its own Close and Sort and filter in
+                              // the field's row (LibrarySearchField), so its hits span the row.
+                              actions: [
+                                if (sortable) HomeSortFilterButton(key: ValueKey('home-filter-${selected.name}'), tab: selected),
+                              ],
                             ),
                           ),
                         const SizedBox(height: DovoSpacing.xs),
@@ -808,17 +817,14 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
                           onSelected: _selectTab,
                           padding: insets,
                         ),
+                        // The one "Filtered: …" capsule of the current tab, part of the header
+                        // so the pages scroll under it like under the strip.
+                        _FilterCapsuleSlot(tab: sortable ? selected : null),
                       ],
                     );
                   },
                 ),
-                body: Column(
-                  children: [
-                    // The one "Filtered: …" capsule of the current tab (always in the tree, so
-                    // the tab pages below keep their state when it appears).
-                    _FilterCapsuleSlot(tab: sortable ? selected : null),
-                    Expanded(
-                      child: Stack(
+                body: Stack(
                   children: [
                     Positioned.fill(
                       child: Builder(
@@ -853,9 +859,6 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
                           child: KeyedSubtree(key: const ValueKey('home-slot-selection-bar'), child: Builder(builder: selectionBar)),
                         ),
                       ),
-                  ],
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -908,7 +911,11 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
             );
             return CustomScrollView(
               key: PageStorageKey('home-tab-scroll-${tab.name}'),
-              slivers: [SliverPadding(padding: padding, sliver: SliverList.list(children: sections))],
+              slivers: [
+                // The frame's header overlays the page's top.
+                const DovoFrameTopInsetSliver(),
+                SliverPadding(padding: padding, sliver: SliverList.list(children: sections)),
+              ],
             );
           },
         );

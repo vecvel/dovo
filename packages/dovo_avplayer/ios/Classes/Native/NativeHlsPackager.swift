@@ -55,6 +55,32 @@ final class NativeHlsPackager {
   /// Segment length aimed at, and the most a segment between two keyframes may span before it is
   /// cut at an earlier keyframe.
   static let targetNs: Int64 = 6_000_000_000
+
+  /// The widest nominal grid: past it seeking on the TV gets too coarse; such rare streams keep
+  /// segments that can start mid-GOP.
+  static let maxGridNs: Int64 = 30_000_000_000
+
+  /// The nominal grid step for a passed-through stream whose keyframes aren't known: 6 s, or the
+  /// longest keyframe gap of its first 30 s plus a quarter, up to [maxGridNs]. Reads with its own
+  /// reader (a link's head is already in the shared link source, so nothing is fetched twice).
+  static func nominalGridNs(url: URL, videoTrack: Int) -> Int64 {
+    guard let reader = MediaReaders.open(url) else { return targetNs }
+    (reader as? MediaTrackFiltering)?.trackFilter = [videoTrack]
+    var keys: [Int64] = []
+    var count = 0
+    var lastNs: Int64 = 0
+    while let p = reader.nextPacket(), count < 20_000 {
+      count += 1
+      guard p.track == videoTrack else { continue }
+      lastNs = max(lastNs, p.ptsNs)
+      if p.keyframe { keys.append(p.ptsNs) }
+      if p.ptsNs > maxGridNs { break }
+    }
+    keys.sort()
+    // One keyframe in the whole sample: the GOP is at least the sample.
+    let gap = keys.count >= 2 ? zip(keys.dropFirst(), keys).map { $0 - $1 }.max() ?? 0 : max(lastNs, targetNs)
+    return min(maxGridNs, max(targetNs, gap + gap / 4))
+  }
   static let maxNs: Int64 = 10_000_000_000
   /// The longest GOP a pass-through video keeps whole (VOD; longer ones re-encode): a minute, and
   /// no more than [passThroughSegmentBytes] at the file's average bit rate, as a pass holds a whole
@@ -156,7 +182,7 @@ final class NativeHlsPackager {
   func prepare() -> Bool {
     guard let reader = source.open() else { return false }
     let plan = source.plan
-    let videoTrack = plan.video.number
+    let videoTrack = plan.videoTrack.number
     durationNs = reader.durationNs
     mayChange = Self.mayChangeFormat(reader.container)
 
@@ -180,7 +206,7 @@ final class NativeHlsPackager {
         // Unknown length: EVENT playlists that grow with the scan (even over a link).
         growing = true
       } else if local, !exact || Self.mayChangeFormat(reader.container) {
-        let scan = NativeHlsScan.start(url: source.url, video: plan.video, audios: plan.audios.map(\.track))
+        let scan = NativeHlsScan.start(url: source.url, video: plan.videoTrack, audios: plan.audios.map(\.track))
         self.scan = scan
         if !exact, let done = scan.wait(timeout: Self.prescanBudget), !done.keyframesNs.isEmpty {
           keys = done.keyframesNs
@@ -193,7 +219,7 @@ final class NativeHlsPackager {
     keyframesNs = keys
 
     // The periods: the file's first configuration, then each change.
-    var periods = [Period(startNs: 0, video: plan.video,
+    var periods = [Period(startNs: 0, video: plan.videoTrack,
                           audio: Dictionary(uniqueKeysWithValues: plan.audios.map { ($0.track.number, $0.track) }))]
     for s in starts.sorted(by: { $0.ns < $1.ns }) where s.ns > (periods.last?.startNs ?? 0) {
       let before = periods[periods.count - 1]
@@ -237,10 +263,14 @@ final class NativeHlsPackager {
       index = NativeHlsIndex(keyframes: keys, endNs: durationNs, splitAfterNs: splits ? Self.maxNs : gopLimit,
                              splitsIndependent: splits, periodStarts: periodStarts)
     } else if !growing {
-      index = NativeHlsIndex(nominalEndNs: durationNs, periodStarts: periodStarts, splitsIndependent: splits)
+      // Pass-through segments must start on keyframes: the grid is as wide as the stream's GOP
+      // needs (sampled from its first half minute), so no window lacks one.
+      let grid = splits ? Self.targetNs : Self.nominalGridNs(url: source.url, videoTrack: videoTrack)
+      index = NativeHlsIndex(nominalEndNs: durationNs, periodStarts: periodStarts, splitsIndependent: splits,
+                             gridNs: grid)
     } else {
       index = NativeHlsIndex(splitAfterNs: splits ? Self.maxNs : Self.eventSegmentNs, splitsIndependent: splits)
-      let scan = NativeHlsScan.start(url: source.url, video: plan.video, audios: []) { ns in index.add(keyframe: ns) }
+      let scan = NativeHlsScan.start(url: source.url, video: plan.videoTrack, audios: []) { ns in index.add(keyframe: ns) }
       scan.whenDone { result in index.finish(endNs: result?.endNs ?? 0) }
       self.scan = scan
     }
@@ -482,7 +512,7 @@ final class NativeHlsPackager {
       variantLock.unlock()
       return nil
     }
-    let burner = NativeHlsBurner(track: track, canvas: canvas, video: plan.video)
+    let burner = NativeHlsBurner(track: track, canvas: canvas, video: plan.videoTrack)
     let variant = (videos: made, burner: burner, inits: made.map { $0.initSegment() })
     variantLock.lock()
     defer { variantLock.unlock() }
@@ -843,7 +873,7 @@ final class NativeHlsPackager {
   /// own time when it holds none (work queue).
   private func resolve(_ n: Int, reader: MediaReader) {
     guard let index, index.isNominal else { return }
-    let videoTrack = source.plan.video.number
+    let videoTrack = source.plan.videoTrack.number
     for j in [n, n + 1] where !index.isResolved(j) {
       guard let span = index.nominalSpan(j) else { continue }
       if let known = scan?.firstKeyframe(in: span.startNs, span.endNs) {
@@ -870,7 +900,7 @@ final class NativeHlsPackager {
   private func produce(_ n: Int, _ prefixes: Set<String>, reader: MediaReader) -> (made: [String: Data], discovered: NativeHlsScanResult?) {
     guard let index, let range = index.range(n) else { return ([:], nil) }
     let plan = source.plan
-    let videoTrack = plan.video.number
+    let videoTrack = plan.videoTrack.number
     let period = min(range.period, periods.count - 1)
     let config = periods[period]
     let videoWork = prefixes.filter(isVideo).compactMap { p in
@@ -1090,22 +1120,23 @@ final class NativeHlsIndex {
     close(endNs)
   }
 
-  /// A VOD index on the nominal 6 s grid up to [nominalEndNs], with a keyframe boundary at every
+  /// A VOD index on a nominal grid ([gridNs], 6 s by default) up to [nominalEndNs], with a keyframe boundary at every
   /// period start. Re-encoded video splits at the grid times as they are; passed-through video
   /// places each boundary on a keyframe once `resolve` knows it.
-  init(nominalEndNs end: Int64, periodStarts: [Int64], splitsIndependent: Bool) {
+  init(nominalEndNs end: Int64, periodStarts: [Int64], splitsIndependent: Bool,
+       gridNs: Int64 = NativeHlsPackager.targetNs) {
     isVod = true
     isNominal = true
     self.periodStarts = periodStarts.sorted()
     splitAfterNs = NativeHlsPackager.maxNs
     self.splitsIndependent = splitsIndependent
     var points: [Boundary] = []
-    var t = NativeHlsPackager.targetNs
+    var t = gridNs
     while t < end - 1_000_000_000 {
       if !periodStarts.contains(where: { abs($0 - t) < 1_000_000_000 }) {
         points.append(Boundary(ns: t, keyframe: false, nominalNs: t, resolved: splitsIndependent))
       }
-      t += NativeHlsPackager.targetNs
+      t += gridNs
     }
     for p in periodStarts where p > 0 && p < end { points.append(Boundary(ns: p, keyframe: true, nominalNs: p, resolved: true)) }
     starts += points.sorted { $0.nominalNs < $1.nominalNs }

@@ -29,7 +29,12 @@ import UIKit
     return super.application(app, open: url, options: options)
   }
 
+  private static var lastIncoming: (url: URL, at: Date)?
+
   static func handleIncomingUrl(_ url: URL) {
+    // The scene and the app delegate can both report the same open; Dart sees it once.
+    if let last = lastIncoming, last.url == url, Date().timeIntervalSince(last.at) < 2 { return }
+    lastIncoming = (url, Date())
     let mediaString: String
     if url.isFileURL {
       _ = url.startAccessingSecurityScopedResource()

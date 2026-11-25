@@ -46,6 +46,7 @@ final class InboxRunResult {
     this.skipped = 0,
     this.failed = 0,
     this.staleDeleted = 0,
+    this.entriesByBatch = const {},
   });
 
   /// No inbox on this platform (nothing ran).
@@ -68,6 +69,25 @@ final class InboxRunResult {
 
   /// Incomplete batches deleted for being older than [inboxStaleAge].
   final int staleDeleted;
+
+  /// The library entries of each handled batch, by batch id, in share order: the imported entry,
+  /// or the one with the same content already in the library. "Open in Dovo" opens the first entry
+  /// of the batch the Share Extension named.
+  final Map<String, List<FileEntry>> entriesByBatch;
+
+  /// This run followed by [later] (one result for a run that went round again).
+  InboxRunResult followedBy(InboxRunResult later) {
+    if (!later.available) return this;
+    if (!available) return later;
+    return InboxRunResult(
+      batches: batches + later.batches,
+      imported: [...imported, ...later.imported],
+      skipped: skipped + later.skipped,
+      failed: failed + later.failed,
+      staleDeleted: staleDeleted + later.staleDeleted,
+      entriesByBatch: {...entriesByBatch, ...later.entriesByBatch},
+    );
+  }
 
   @override
   String toString() => 'InboxRunResult(batches: $batches, imported: ${imported.length}, skipped: $skipped, failed: $failed, stale: $staleDeleted)';
@@ -121,10 +141,12 @@ final class InboxImporter {
 
   Future<InboxRunResult> _runLoop() async {
     try {
-      InboxRunResult result;
+      // Every round's batches are reported: a caller that joined the run waits for one it named.
+      InboxRunResult? result;
       do {
         _again = false;
-        result = await _runOnce();
+        final round = await _runOnce();
+        result = result == null ? round : result.followedBy(round);
       } while (_again);
       return result;
     } finally {
@@ -174,11 +196,13 @@ final class InboxImporter {
     final complete = [for (final b in batches) if (b.complete) b]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
 
     final imported = <FileEntry>[];
+    final entriesByBatch = <String, List<FileEntry>>{};
     var skipped = 0, failed = 0, handled = 0;
     for (final batch in complete) {
       final outcome = await _importBatch(batch);
       if (outcome == null) continue;
       imported.addAll(outcome.imported);
+      if (outcome.entries.isNotEmpty) entriesByBatch[batch.batchId] = outcome.entries;
       skipped += outcome.skipped;
       failed += outcome.failed;
       try {
@@ -194,7 +218,14 @@ final class InboxImporter {
     } on Object {
       // Swept on the next run.
     }
-    return InboxRunResult(batches: handled, imported: imported, skipped: skipped, failed: failed, staleDeleted: stale);
+    return InboxRunResult(
+      batches: handled,
+      imported: imported,
+      skipped: skipped,
+      failed: failed,
+      staleDeleted: stale,
+      entriesByBatch: entriesByBatch,
+    );
   }
 
   /// Imports [batch]; null when a disposed import service stopped it (the batch stays).
@@ -238,6 +269,7 @@ final class InboxImporter {
     }
 
     final imported = <FileEntry>[];
+    final entries = <FileEntry>[];
     var skipped = 0;
     for (final id in ids) {
       final ImportItem item;
@@ -250,13 +282,15 @@ final class InboxImporter {
       switch (item.state) {
         case ImportItemState.done:
           imported.add(item.entry!);
+          entries.add(item.entry!);
         case ImportItemState.skipped:
           skipped++;
+          if (item.duplicateOf case final existing?) entries.add(existing);
         case _:
           failed++;
       }
     }
-    return _BatchOutcome(imported, skipped, failed);
+    return _BatchOutcome(imported, entries, skipped, failed);
   }
 
   Set<String> _pendingLocations() => {
@@ -267,9 +301,10 @@ final class InboxImporter {
 }
 
 final class _BatchOutcome {
-  _BatchOutcome(this.imported, this.skipped, this.failed);
+  _BatchOutcome(this.imported, this.entries, this.skipped, this.failed);
 
   final List<FileEntry> imported;
+  final List<FileEntry> entries;
   final int skipped;
   final int failed;
 }

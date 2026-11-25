@@ -131,7 +131,7 @@ class HomeEmptyTabPane extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
+    return DovoFrameScrollView(
       padding: padding,
       children: [
         DovoInlineEmpty(
@@ -168,7 +168,7 @@ class HomeProjectsPane extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
+    return DovoFrameScrollView(
       padding: padding,
       children: [
         DovoInlineEmpty(

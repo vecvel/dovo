@@ -2,7 +2,9 @@
 //
 // The player's engine (docs/v1.2/player/HYBRID_PLAYER.md): on iOS the hybrid engine, which plays
 // what iOS plays itself on AVPlayer (Picture in Picture, AirPlay of the video, hardware decoding)
-// and everything else on libmpv; on every other platform libmpv alone, as before.
+// and everything else, plus every setting AVPlayer can't apply, on Dovo's own native engine
+// (docs/v1.2/player/NATIVE_ENGINE.md; libmpv is not in the iOS app). On every other platform
+// libmpv alone, as before.
 //
 // Nothing here logs (ARCH v1.2 rule 30).
 
@@ -14,13 +16,21 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoFonts;
 import 'package:flutter/foundation.dart';
 
 /// The engine the app plays with on [platform] (default: this device). [createMpv] builds the
-/// libmpv engine (default: with the app's subtitle fonts); the hybrid engine creates it the first
-/// time a file needs it.
-PlaybackEngine createPlaybackEngine({TargetPlatform? platform, PlaybackEngine Function()? createMpv}) {
-  final mpv = createMpv ?? () => MpvPlaybackEngine(subtitleFontAssets: DovoFonts.files);
+/// libmpv engine for the other platforms (default: with the app's subtitle fonts); [createNative]
+/// builds iOS's fallback engine (default: the native engine, forced). The hybrid engine creates its
+/// fallback the first time a file needs it.
+PlaybackEngine createPlaybackEngine({
+  TargetPlatform? platform,
+  PlaybackEngine Function()? createMpv,
+  PlaybackEngine Function()? createNative,
+}) {
   final target = platform ?? defaultTargetPlatform;
   if (!kIsWeb && target == TargetPlatform.iOS) {
-    return HybridPlaybackEngine(createMpv: mpv, nativeEngine: FeatureFlags.nativeEngineEnabled);
+    // libmpv is not in the iOS app: the native engine is the fallback whatever the flag says; the
+    // flag still decides whether MKV and the other native containers skip AVPlayer's probe.
+    final native = createNative ??
+        () => AvPlayerEngine(host: PigeonAvPlayerHost.instance, nativeEngine: true, forceNative: true);
+    return HybridPlaybackEngine(createMpv: native, nativeEngine: FeatureFlags.nativeEngineEnabled);
   }
-  return mpv();
+  return (createMpv ?? () => MpvPlaybackEngine(subtitleFontAssets: DovoFonts.files))();
 }

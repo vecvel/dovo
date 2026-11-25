@@ -19,6 +19,7 @@ import 'package:dovo_features/src/library/home/home_chrome.dart' show homeSearch
 import 'package:dovo_features/src/library/home/home_projects.dart' show homeProjectsClockProvider;
 import 'package:dovo_features/src/library/home/leading_space_trim.dart' show LeadingSpaceTrim;
 import 'package:dovo_features/src/library/import/import_providers.dart' show importStagingDirectoryProvider;
+import 'package:dovo_features/src/library/library_widgets.dart' show DovoFrameScrollView;
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -27,6 +28,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../library_test_utils.dart';
 import '../filters/filters_support.dart';
+import '../../tooltip_finder.dart';
 
 void main() {
   tearDown(FeatureFlags.debugReset);
@@ -39,11 +41,12 @@ void main() {
     ];
     String photo(EditHubSearchResults r) => [for (final t in r.photoTools) t.name].join(',');
     String doc(EditHubSearchResults r) => [for (final t in r.documentTools) t.name].join(',');
-    EditHubSearchResults search(String q) => searchEditHub(
+    EditHubSearchResults search(String q, {bool signatures = false}) => searchEditHub(
           q,
           projects: projects,
           photoTools: EditHubPhotoTool.values,
           documentTools: EditHubDocumentTool.values,
+          signatures: signatures,
         );
 
     test('a blank query finds nothing', () {
@@ -64,10 +67,22 @@ void main() {
       expect(doc(search('pdf')), 'merge,organise,annotate,sign,compress');
       expect(photo(search('rotate')), 'rotateCopy');
       expect(doc(search('rotate')), 'organise');
-      expect(doc(search('signature')), 'sign,signatures');
+      expect(doc(search('signature')), 'sign');
       expect(doc(search('shrink')), 'compress');
       expect(doc(search('Compress')), 'compress');
       expect(search('zzz').isEmpty, isTrue);
+    });
+
+    test('saved signatures are their own match, never a tool, and only where shown', () {
+      for (final q in ['signature', 'Saved signatures', 'saved', 'autograph']) {
+        final r = search(q, signatures: true);
+        expect(r.savedSignatures, isTrue, reason: q);
+        expect(r.documentTools, isNot(contains(predicate<EditHubDocumentTool>((t) => t.label == 'Saved signatures'))));
+        expect(r.isEmpty, isFalse, reason: q);
+      }
+      expect(search('signature').savedSignatures, isFalse, reason: 'not offered');
+      expect(search('merge', signatures: true).savedSignatures, isFalse);
+      expect(search('', signatures: true).isEmpty, isTrue);
     });
   });
 
@@ -138,7 +153,7 @@ void main() {
       expect(field, findsOneWidget);
       expect(tester.widget<DovoSearchField>(field).hint, 'Search projects and tools');
       expect(find.text('Search projects and tools'), findsOneWidget);
-      expect(find.byTooltip('Sort and filter'), findsNothing, reason: 'no filter button');
+      expect(find.tooltip('Sort and filter'), findsNothing, reason: 'no filter button');
 
       // Library: the title row 12 pt under the top, the search field 12 pt under the title row.
       final context = tester.element(field);
@@ -168,7 +183,7 @@ void main() {
       expect(find.byKey(const ValueKey('edit-hub-search-project-trip')), findsOneWidget);
       expect(find.byKey(const ValueKey('edit-hub-search-project-party')), findsNothing);
       expect(find.byKey(EditHubKeys.resultsTools), findsNothing);
-      expect(find.byKey(EditHubKeys.searchCancel), findsOneWidget);
+      expect(find.byKey(EditHubKeys.searchClose), findsOneWidget);
       // The results start 16 pt under the tabs, as the hub does.
       final strip = tester.getRect(find.byKey(EditHubKeys.tabs));
       expect(tester.getTopLeft(find.byType(LeadingSpaceTrim).first).dy, strip.bottom + 16);
@@ -211,11 +226,11 @@ void main() {
       expect(find.byKey(EditHubKeys.resultsTools), findsNothing);
     });
 
-    testWidgets('no results shows No matches; clear and Cancel restore the hub', (tester) async {
+    testWidgets('no results shows No matches; clear and Close restore the hub', (tester) async {
       await setUpLibrary(tester);
       await pump(tester);
       expectHub();
-      expect(find.byKey(EditHubKeys.searchCancel), findsNothing);
+      expect(find.byKey(EditHubKeys.searchClose), findsNothing);
 
       await type(tester, 'qqqq');
       expect(find.byKey(EditHubKeys.noMatches), findsOneWidget);
@@ -229,10 +244,20 @@ void main() {
 
       await type(tester, 'trip');
       expect(find.byKey(EditHubKeys.resultsProjects), findsOneWidget);
-      await tester.tap(find.byKey(EditHubKeys.searchCancel));
+      // Close is a square icon button after the field, as tall as the field, named for touch and
+      // screen readers; no Cancel text and no Sort and filter (nothing here to sort).
+      final close = find.byKey(EditHubKeys.searchClose);
+      final field = tester.getRect(find.byKey(EditHubKeys.searchField));
+      expect(tester.getRect(close).left, greaterThan(field.right));
+      expect(tester.getSize(close).height, moreOrLessEquals(field.height, epsilon: 0.5));
+      expect(find.descendant(of: find.byKey(EditHubKeys.search), matching: find.text('Cancel')), findsNothing);
+      expect(find.bySemanticsLabel('Close search'), findsOneWidget);
+      expect(find.tooltip('Close search'), findsOneWidget);
+      expect(find.tooltip('Sort and filter'), findsNothing);
+      await tester.tap(close);
       await pumpFrames(tester, count: 2);
       expectHub();
-      expect(find.byKey(EditHubKeys.searchCancel), findsNothing);
+      expect(find.byKey(EditHubKeys.searchClose), findsNothing);
       expect(find.text('trip'), findsNothing);
       expect(tester.takeException(), isNull);
     });
@@ -243,7 +268,7 @@ void main() {
       await type(tester, 'pdf');
       final editable = find.descendant(of: find.byKey(EditHubKeys.searchField), matching: find.byType(EditableText));
       expect(tester.widget<EditableText>(editable).focusNode.hasFocus, isTrue);
-      final list = tester.widget<ListView>(find.byKey(EditHubKeys.results));
+      final list = tester.widget<DovoFrameScrollView>(find.byKey(EditHubKeys.results));
       expect(list.keyboardDismissBehavior, ScrollViewKeyboardDismissBehavior.onDrag);
       await tester.drag(find.byKey(EditHubKeys.results), const Offset(0, -200));
       await pumpFrames(tester, count: 2);

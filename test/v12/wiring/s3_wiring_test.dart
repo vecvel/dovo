@@ -12,7 +12,7 @@
 //   registered PDF viewer through the router and lands in Recents; an unknown type gets the file
 //   card; audio plays in the player; a linked document opens read-only; the inbox host runs the
 //   importer when the Home mounts; Open with routes a PDF to the import-and-view path and leaves a
-//   video to the player;
+//   video to the player; the Share Extension's "Open in Dovo" link opens its imported batch;
 // * the linked-document walk: documents only, hidden and "Open in" copies skipped, stable `lk:` ids;
 // * no overflow on the Documents tab and the file card at 280-1280 px and text scale 0.85-1.35.
 
@@ -26,6 +26,7 @@ import 'package:dovo/app.dart';
 import 'package:dovo/router/app_router.dart';
 import 'package:dovo/wiring/documents_wiring.dart';
 import 'package:dovo/wiring/files_home_wiring.dart';
+import 'package:dovo/wiring/shared_open_wiring.dart';
 import 'package:dovo_documents/dovo_documents.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/flags.dart';
@@ -51,10 +52,24 @@ final DocumentViewerSetup _fakeViewers = DocumentViewerSetup(
   viewers: {ViewerKind.pdf: (context, viewer) => const ColoredBox(key: _fakePdf, color: DovoColors.background)},
 );
 
-/// An inbox that records runs (no batches).
+/// An inbox that records runs; [share] adds a complete batch whose files are copied from disk.
 final class _Inbox implements InboxPort {
   int runs = 0;
   int snapshots = 0;
+  final List<InboxBatch> _batches = [];
+  final Map<String, String> _sources = {};
+
+  /// A complete batch [batchId] of [files] (name → source path), as the extension writes it.
+  void share(String batchId, Map<String, String> files) {
+    var n = 0;
+    final entries = <InboxFile>[];
+    for (final MapEntry(key: name, value: source) in files.entries) {
+      final relative = 'items/${n++}/$name';
+      _sources['$batchId/$relative'] = source;
+      entries.add(InboxFile(relativePath: relative, displayName: name, sizeBytes: File(source).lengthSync()));
+    }
+    _batches.add(InboxBatch(batchId: batchId, createdAt: DateTime.utc(2026, 11, 25), complete: true, files: entries));
+  }
 
   @override
   Future<bool> isAvailable() async {
@@ -63,13 +78,18 @@ final class _Inbox implements InboxPort {
   }
 
   @override
-  Future<List<InboxBatch>> listBatches() async => const [];
+  Future<List<InboxBatch>> listBatches() async => List.of(_batches);
 
   @override
-  Future<void> takeFile(String batchId, String relativePath, String destinationPath) async {}
+  Future<void> takeFile(String batchId, String relativePath, String destinationPath) async {
+    final source = _sources.remove('$batchId/$relativePath');
+    if (source == null) throw const FileSystemException('gone');
+    await File(destinationPath).parent.create(recursive: true);
+    await File(source).copy(destinationPath);
+  }
 
   @override
-  Future<void> deleteBatch(String batchId) async {}
+  Future<void> deleteBatch(String batchId) async => _batches.removeWhere((b) => b.batchId == batchId);
 
   @override
   Future<int> deleteStaleBatches(Duration age) async => 0;
@@ -417,6 +437,40 @@ void main() {
       await app.dispose();
       final staging = Directory('${Directory.systemTemp.path}/s3-inbox-staging-test');
       if (staging.existsSync()) staging.deleteSync(recursive: true);
+    });
+
+    testWidgets('Open in Dovo: the shared batch is kept in the library and its first item opens', (tester) async {
+      useSurface(tester, const TestSurface(Size(390, 844), 1.0));
+      final inbox = _Inbox();
+      final app = await _pumpApp(tester, inbox: inbox);
+      addTearDown(sharedOpenRequests.reset);
+      final staging = Directory('${Directory.systemTemp.path}/s3-inbox-staging-test');
+      addTearDown(() {
+        if (staging.existsSync()) staging.deleteSync(recursive: true);
+      });
+      final opened = <FileEntry>[];
+      expect(installIncomingDocumentOpen(appNavigatorKey, openEntry: (context, read, entry) async => opened.add(entry)), isTrue);
+      final src = Directory.systemTemp.createTempSync('s3-open-shared');
+      addTearDown(() => src.deleteSync(recursive: true));
+      final first = File('${src.path}/Shared.pdf')..writeAsBytesSync(List<int>.filled(96, 3));
+      final second = File('${src.path}/Second.pdf')..writeAsBytesSync(List<int>.filled(96, 4));
+      // The extension finished the batch, then opened the app with its link.
+      inbox.share('1700000000000-open', {'Shared.pdf': first.path, 'Second.pdf': second.path});
+      final claim = IncomingMediaBridge.interceptor!;
+      final claimed = await tester.runAsync(() async {
+        final r = await claim('dovo://open-shared?batch=1700000000000-open');
+        for (var i = 0; i < 100 && opened.isEmpty; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        return r;
+      });
+      await pumpFrames(tester);
+      expect(claimed, isTrue, reason: 'the link never reaches the player');
+      expect(opened.map((e) => e.displayName), ['Shared.pdf'], reason: 'the first item opens, once');
+      final names = app.lib.store.reader.allEntries().map((e) => e.displayName);
+      expect(names, containsAll(['Shared.pdf', 'Second.pdf']), reason: 'kept in the library as Save does');
+      expect(find.textContaining('shared item'), findsNothing, reason: 'the opened item is the feedback, no saved toast');
+      await app.dispose();
     });
 
     testWidgets('Open with: a PDF is claimed for import-and-view, a link stays with the player', (tester) async {
