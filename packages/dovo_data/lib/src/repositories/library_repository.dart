@@ -44,7 +44,7 @@ class LibraryRepository {
 
   static const Set<String> videoExtensions = {
     '.mkv', '.mp4', '.m4v', '.mov', '.avi', '.webm', '.ts', '.m2ts', '.mts',
-    '.flv', '.wmv', '.ogv', '.3gp', '.mpg', '.mpeg',
+    '.flv', '.wmv', '.ogv', '.3gp', '.mpg', '.mpeg', '.iso',
   };
 
   static const _systemEntryNames = {
@@ -64,6 +64,35 @@ class LibraryRepository {
       seasonNumber: episode.season,
       episodeNumber: episode.episode,
     );
+  }
+
+  /// The file a disc copied into [folder] opens through, or null when [folder] holds no disc: the
+  /// Blu-ray `BDMV/index.bdmv` or the DVD `VIDEO_TS/VIDEO_TS.IFO` of a disc root, or the
+  /// `index.bdmv` / `VIDEO_TS.IFO` of a `BDMV` / `VIDEO_TS` folder itself. Names are matched in
+  /// upper and lower case, as copies keep either.
+  static String? discEntryPath(String folder) {
+    String? existing(List<String> parts) {
+      for (final spelled in [parts, [for (final s in parts) s.toLowerCase()]]) {
+        final path = p.joinAll([folder, ...spelled]);
+        if (File(path).existsSync()) return path;
+      }
+      return null;
+    }
+
+    final name = p.basename(folder).toUpperCase();
+    if (name == 'BDMV') return existing(['index.bdmv']);
+    if (name == 'VIDEO_TS') return existing(['VIDEO_TS.IFO']);
+    return existing(['BDMV', 'index.bdmv']) ?? existing(['VIDEO_TS', 'VIDEO_TS.IFO']);
+  }
+
+  /// A [MediaRef] for the disc in [folder] (see [discEntryPath]), titled with the folder's name
+  /// (the disc root's when [folder] is its BDMV / VIDEO_TS folder); null when there is none.
+  static MediaRef? mediaRefForDisc(String folder) {
+    final entry = discEntryPath(folder);
+    if (entry == null) return null;
+    final name = p.basename(folder);
+    final title = const {'BDMV', 'VIDEO_TS'}.contains(name.toUpperCase()) ? p.basename(p.dirname(folder)) : name;
+    return MediaRef(id: entry, title: title, pathOrUri: entry);
   }
 
   /// False only for local media whose file no longer exists; remote media is always true.
@@ -137,11 +166,18 @@ class LibraryRepository {
 
       final folderPaths = <String>[];
       final files = <String>[];
+      final discs = <MediaRef>[];
       await for (final entity in dir.list(followLinks: true)) {
         final entryName = p.basename(entity.path);
         if (_isHiddenOrSystem(entryName)) continue;
         if (entity is Directory) {
-          folderPaths.add(entity.path);
+          // A disc copied into a folder plays as one video rather than opening as a folder.
+          final disc = mediaRefForDisc(entity.path);
+          if (disc != null) {
+            discs.add(disc);
+          } else {
+            folderPaths.add(entity.path);
+          }
         } else if (entity is File && isVideoPath(entity.path)) {
           files.add(entity.path);
         }
@@ -161,7 +197,10 @@ class LibraryRepository {
         path: path,
         name: name,
         folders: folders,
-        media: files.map(mediaRefForFile).toList(),
+        media: [
+          ...discs..sort((a, b) => NaturalSortComparator.compare(a.title, b.title)),
+          ...files.map(mediaRefForFile),
+        ],
       );
     } on FileSystemException catch (e) {
       final code = e.osError?.errorCode;
@@ -563,7 +602,8 @@ class LibraryRepository {
     try {
       var count = 0;
       await for (final entity in Directory(path).list(followLinks: true)) {
-        if (entity is File && !_isHiddenOrSystem(p.basename(entity.path)) && isVideoPath(entity.path)) count++;
+        if (_isHiddenOrSystem(p.basename(entity.path))) continue;
+        if ((entity is File && isVideoPath(entity.path)) || (entity is Directory && discEntryPath(entity.path) != null)) count++;
       }
       return count;
     } catch (_) {

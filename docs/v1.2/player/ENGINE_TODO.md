@@ -26,6 +26,22 @@ NATIVE_ENGINE.md. Everything is compile- and harness-checked only until the test
 | `formats-video` | Paused, not compiled | Cinepak, MS Video-1/RLE, Apple classics written; DV, Indeo, SVQ1/3, DNxHD, FFV1, HuffYUV, Ut Video, Bink, Smacker to do |
 | `formats-containers` | Paused, not compiled | Sidecar subtitles, WebVTT/TTML/tx3g, file types written; MXF, WTV/DVR-MS, raw streams, 3GP checks to do |
 
+### Blu-ray and DVD discs (branch `bluray`, 2026-11-26, not merged)
+
+Unencrypted `.iso` images (UDF 2.50/2.60 with metadata partitions, UDF 1.02), BDMV folders, disc
+roots, `index.bdmv`, DVD `VIDEO_TS`: main-title choice (duplicates, obfuscation), one seamless
+reader over the playlist's clips with EP-map seeking, chapters to the Dart player, STN languages,
+encrypted-disc refusal; harness `bdinfo` / `bdmake` and disc self-checks. Details in
+NATIVE_ENGINE.md, "Blu-ray and DVD discs".
+
+- [ ] Read a real Blu-ray backup and a real DVD image (folder and `.iso`) on the phone: title
+      choice, continuity at clip joins, seeking, chapters, languages, the encrypted-disc message.
+- [ ] "Other titles" in the player (the list is `BluRayDisc.titles`; `BluRayPlaylistReader(disc:playlist:)` opens one).
+- [ ] Other angles (listed, not playable yet).
+- [ ] TextST subtitles and sub-path streams (secondary audio, PiP, out-of-mux subtitles).
+- [ ] DVD: chapters from the PGC programs, title choice from the title table, multi-angle cells.
+- [ ] iOS folder picker (security-scoped bookmark) for disc folders outside the app's own folder.
+
 ### On v1.2-wip, still to do or verify
 
 - [ ] Owner's device check: MKV audio, MOV after MKV, MKV links, picture adjustments on an MP4,

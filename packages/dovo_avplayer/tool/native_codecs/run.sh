@@ -1,10 +1,10 @@
 #!/bin/sh
-# Builds the native codec harness for macOS from the app's own Swift files and runs it: main.swift
-# plus every engine source in ios/Classes/Native except the ones that need UIKit/AVKit (the player
-# and the subtitle renderer with what draws through it), the SIMD kernels in ios/Classes/Native/Simd
-# (C, compiled with clang and seen by Swift through dovo_simd.h, as the pod's umbrella header does
-# in the app) and the kernel checks in tool/native_codecs/simd. DOVO_HARNESS_OUT overrides where
-# the binary goes.
+# Builds the native codec harness for macOS from the app's own Swift files and runs it: the
+# harness files (main.swift, the disc fixtures and checks) plus every engine source in
+# ios/Classes/Native except the ones that need UIKit/AVKit (the player and the subtitle renderer
+# with what draws through it), the SIMD kernels in ios/Classes/Native/Simd (C, compiled with clang
+# and seen by Swift through dovo_simd.h, as the pod's umbrella header does in the app) and the
+# kernel checks in tool/native_codecs/simd. DOVO_HARNESS_OUT overrides where the binary goes.
 #
 #   tool/native_codecs/run.sh simd [name]     kernel equality checks and speed-ups (all, or matching)
 set -e
@@ -20,6 +20,6 @@ done
 sources=$(grep -L "^import UIKit\|^import AVKit\|^import Flutter" "$src"/*.swift | grep -v "/NativeSubtitles.swift$")
 # shellcheck disable=SC2086
 xcrun swiftc -O -enforce-exclusivity=unchecked -import-objc-header "$src/Simd/dovo_simd.h" -o "$out" \
-  "$here/main.swift" "$here"/simd/*.swift $sources $(ls "$objs"/*.o 2>/dev/null) 2> "$out.log" \
+  "$here"/*.swift "$here"/simd/*.swift $sources $(ls "$objs"/*.o 2>/dev/null) 2> "$out.log" \
   || { grep -v warning "$out.log"; exit 1; }
 exec "$out" "$@"

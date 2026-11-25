@@ -52,6 +52,7 @@ final class FakeAvPlayerHost implements AvPlayerHost {
     String? errorMessage,
     int? playerId,
     double? rate,
+    List<AvChapterMsg>? chapters,
   }) async {
     _states.add(AvStateMsg(
       playerId: playerId ?? lastId!,
@@ -72,6 +73,7 @@ final class FakeAvPlayerHost implements AvPlayerHost {
       tracks: tracks,
       errorCode: errorCode,
       errorMessage: errorMessage,
+      chapters: chapters,
     ));
     await pumpEvents();
   }
