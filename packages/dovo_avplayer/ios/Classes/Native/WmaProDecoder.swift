@@ -8,6 +8,18 @@
 // the previous ones), and coefficients as Huffman vectors of 4/2/1 values then run-level pairs.
 // The inverse MDCT (the folded half, vDSP) and sine windows overlap neighbouring subframes.
 //
+// The first frame after the start or a seek only primes the overlap (at the start it is the
+// encoder's delay); after a seek its time and that of a frame lost to the bit reservoir move the
+// output's timestamp, and the decoder asks for a packet and two frames of pre-roll so the audio at
+// the target comes out whole. Groups of 3 to 8 coupled channels without a coded matrix use the
+// default decorrelation: the orthonormal DCT-II in steps of 1/256 (the tables for 3–6 are exactly
+// that; 7 and 8 are computed the same way).
+//
+// Dynamic range control is available and off by default: a frame-wise compressor (a soft knee
+// above -24 dBFS at 3:1, make-up gain, a peak ceiling) with gains ramped across each frame. The
+// per-frame DRC byte and the post-processing transform some streams carry have no public
+// definition; they are read past, and the audio is decoded as the reference decoders do it.
+//
 // Output is interleaved Float32 in WAVE channel-mask order, labelled with its speakers.
 
 import Accelerate
@@ -99,6 +111,16 @@ final class WmaProDecoder: NativePcmDecoder {
   private var parsedAllSubframes = false
   private var trimStart = 0
   private var trimEnd = 0
+  /// Frames the current packet decoded or lost before its first output frame (a seek's priming
+  /// frame, a frame begun before the packet): each moves the output's timestamp one frame later.
+  private var framesBeforeOutput = 0
+  /// The length of one packet's audio, for the pre-roll.
+  private let packetNs: Int64
+
+  // Dynamic range control.
+  private let dynamicRangeControl: Bool
+  /// The gain the previous frame ended on.
+  private var drcGain: Float = 1
 
   // Subframe state.
   private var subframeLen = 0
@@ -115,7 +137,7 @@ final class WmaProDecoder: NativePcmDecoder {
   /// The values of one coefficient vector.
   private var vals = [Int](repeating: 0, count: 4)
 
-  init?(format f: WmaFormat) {
+  init?(format f: WmaFormat, dynamicRangeControl: Bool = false) {
     guard f.codec == .pro, f.extra.count >= 18, let flags = f.extra16(14), let mask = f.extra32(2),
           let bits = f.extra16(0), bits >= 1, bits <= 32 else { return nil }
     let count = mask != 0 ? mask.nonzeroBitCount : f.channels
@@ -127,6 +149,8 @@ final class WmaProDecoder: NativePcmDecoder {
     outputFormat = outFormat
     blockAlign = f.blockAlign
     bitsPerSample = bits
+    self.dynamicRangeControl = dynamicRangeControl
+    packetNs = f.bitRate > 0 ? Int64(Double(f.blockAlign * 8) / Double(f.bitRate) * 1_000_000_000) : 0
     log2FrameSize = Int.bitWidth - 1 - f.blockAlign.leadingZeroBitCount + 4
     guard log2FrameSize <= 25 else { return nil }
     lenPrefix = flags & 0x40 != 0
@@ -229,14 +253,19 @@ final class WmaProDecoder: NativePcmDecoder {
     for c in 0..<channels { vDSP_vclr(out[c], 1, vDSP_Length(samplesPerFrame)) }
     packetLoss = true
     skipFrame = true
+    drcGain = 1
     reservoir.reset()
     gb = reservoir.reader(from: 0)
   }
+
+  /// A packet (it may finish a frame begun before it), the priming frame and one more.
+  var preRollNs: Int64 { packetNs + Int64(Double(3 * samplesPerFrame) / sampleRate * 1_000_000_000) }
 
   // MARK: - Packets
 
   func decode(_ packet: Data, ptsNs: Int64) -> CMSampleBuffer? {
     pcmFrames = 0
+    framesBeforeOutput = 0
     packet.withUnsafeBytes { raw in
       guard let base = raw.bindMemory(to: UInt8.self).baseAddress else { return }
       var offset = 0
@@ -246,9 +275,11 @@ final class WmaProDecoder: NativePcmDecoder {
       }
     }
     guard pcmFrames > 0 else { return nil }
+    // At the very start the skipped frame is the encoder's delay, not time on the timeline.
+    let shift = ptsNs > 0 ? Int64(Double(framesBeforeOutput * samplesPerFrame) / sampleRate * 1_000_000_000) : 0
     return pcm.withUnsafeBufferPointer {
       NativePcm.sample(UnsafeBufferPointer(start: $0.baseAddress, count: pcmFrames * channels), frames: pcmFrames,
-                       format: outputFormat, ptsNs: ptsNs)
+                       format: outputFormat, ptsNs: ptsNs + shift)
     }
   }
 
@@ -283,9 +314,13 @@ final class WmaProDecoder: NativePcmDecoder {
         prevBits = remaining
         done = true
       }
-      // Finish the frame begun in the previous packet.
+      // Finish the frame begun in the previous packet (lost after a seek or an error).
       saveBits(&pgb, prevBits, append: true)
-      if !packetLoss { _ = decodeFrame() }
+      if !packetLoss {
+        _ = decodeFrame()
+      } else if pcmFrames == 0 {
+        framesBeforeOutput += 1
+      }
     }
     if packetLoss {
       reservoir.reset()
@@ -328,7 +363,8 @@ final class WmaProDecoder: NativePcmDecoder {
       packetLoss = true
       return false
     }
-    // Post-processing transform (not applied) and dynamic range control (not applied).
+    // The post-processing transform (a channels × channels matrix of 4-bit values) and the DRC
+    // byte: no public definition, read past (see the file comment).
     if channels > 1, gb.bit(), gb.bit() { gb.skip(4 * channels * channels) }
     if dynamicRangeCompression { gb.skip(8) }
     if gb.bit() {
@@ -379,6 +415,7 @@ final class WmaProDecoder: NativePcmDecoder {
     }
     if skipFrame {
       skipFrame = false
+      if pcmFrames == 0 { framesBeforeOutput += 1 }
       return
     }
     let first = min(trimStart, samplesPerFrame)
@@ -386,13 +423,54 @@ final class WmaProDecoder: NativePcmDecoder {
     guard count > 0 else { return }
     let needed = (pcmFrames + count) * channels
     if pcm.count < needed { pcm += [Float](repeating: 0, count: needed - pcm.count) }
+    let target = dynamicRangeControl ? compressorGain(first: first, count: count) : 1
     pcm.withUnsafeMutableBufferPointer { dst in
+      let base = dst.baseAddress! + pcmFrames * channels
       var zero: Float = 0
       for c in 0..<channels {
-        vDSP_vsadd(out[c] + first, 1, &zero, dst.baseAddress! + pcmFrames * channels + c, channels, vDSP_Length(count))
+        vDSP_vsadd(out[c] + first, 1, &zero, base + c, channels, vDSP_Length(count))
+      }
+      if dynamicRangeControl, target != 1 || drcGain != 1 {
+        // Ramp from the previous frame's gain to this one's across the frame.
+        var step = (target - drcGain) / Float(count)
+        for c in 0..<channels {
+          var g = drcGain
+          vDSP_vrampmul(base + c, channels, &g, &step, base + c, channels, vDSP_Length(count))
+        }
+        drcGain = target
       }
     }
     pcmFrames += count
+  }
+
+  /// The compressor's gain for the frame in [out] (from [first], [count] samples): the loudest
+  /// channel's RMS level through a soft-knee 3:1 curve above -24 dBFS with +6 dB make-up, held
+  /// under a -1 dBFS peak ceiling, rising slowly and falling quickly between frames.
+  private func compressorGain(first: Int, count: Int) -> Float {
+    var rms: Float = 0, peak: Float = 0
+    for c in 0..<channels {
+      var r: Float = 0, p: Float = 0
+      vDSP_rmsqv(out[c] + first, 1, &r, vDSP_Length(count))
+      vDSP_maxmgv(out[c] + first, 1, &p, vDSP_Length(count))
+      rms = max(rms, r)
+      peak = max(peak, p)
+    }
+    guard rms > 1e-6 else { return drcGain }
+    let level = 20 * log10(rms)
+    let threshold: Float = -24, ratio: Float = 3, knee: Float = 6, makeup: Float = 6
+    var reduction: Float = 0
+    let over = level - threshold
+    if over >= knee / 2 {
+      reduction = over * (1 - 1 / ratio)
+    } else if over > -knee / 2 {
+      let x = over + knee / 2
+      reduction = (1 - 1 / ratio) * x * x / (2 * knee)
+    }
+    var gain = pow(10, (makeup - reduction) / 20)
+    let ceiling: Float = 0.891 // -1 dBFS
+    if peak * gain > ceiling { gain = ceiling / peak }
+    // Attack within a frame, release over about ten.
+    return gain < drcGain ? gain : drcGain + (gain - drcGain) * 0.1
   }
 
   /// How the frame is split into subframes per channel.
@@ -650,6 +728,8 @@ final class WmaProDecoder: NativePcmDecoder {
           } else if n <= 6 {
             let start = WmaProTables.decorrelationStart[n]
             for i in 0..<(n * n) { g.matrix[i] = WmaProTables.decorrelation[start + i] }
+          } else {
+            for i in 0..<(n * n) { g.matrix[i] = Self.defaultDecorrelation[n][i] }
           }
         }
       }
@@ -665,6 +745,17 @@ final class WmaProDecoder: NativePcmDecoder {
       numGroups += 1
     }
     return true
+  }
+
+  /// The default decorrelation of 7 and 8 coupled channels: the orthonormal DCT-II (channel r,
+  /// basis k at r · n + k), rounded to 1/256 as the coded tables for 3–6 channels are.
+  private static let defaultDecorrelation: [[Float]] = (0...8).map { n in
+    guard n >= 7 else { return [] }
+    return (0..<(n * n)).map { i in
+      let r = Double(i / n), k = Double(i % n)
+      let scale = (k == 0 ? 1 : 2) / Double(n)
+      return Float((scale.squareRoot() * cos(.pi * (r + 0.5) * k / Double(n)) * 256).rounded() / 256)
+    }
   }
 
   /// A decorrelation matrix built from coded rotation angles.
