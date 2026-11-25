@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:material_ui/material_ui.dart';
 
 import 'package:dovo_platform/dovo_platform.dart';
@@ -450,31 +451,69 @@ class DovoLibraryFrame extends StatefulWidget {
   State<DovoLibraryFrame> createState() => _DovoLibraryFrameState();
 }
 
-class _DovoLibraryFrameState extends State<DovoLibraryFrame> {
-  bool _scrolled = false;
+class _DovoLibraryFrameState extends State<DovoLibraryFrame> with SingleTickerProviderStateMixin {
+  /// 1 while the top bar shows, 0 once it has slid away; animated, so the body never jumps.
+  late final AnimationController _bar = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+    value: 1,
+  );
 
+  @override
+  void dispose() {
+    _bar.dispose();
+    super.dispose();
+  }
+
+  // Streaming-app chrome (owner 2026-11-25): the title bar fades up and away while the body scrolls
+  // down, and comes back as soon as it scrolls up or reaches the top.
   bool _onScroll(ScrollNotification notification) {
-    if (notification.depth <= widget.scrollDepth && notification.metrics.axis == Axis.vertical) {
-      final scrolled = notification.metrics.pixels > notification.metrics.minScrollExtent;
-      if (scrolled != _scrolled) setState(() => _scrolled = scrolled);
+    if (widget.topBar == null ||
+        notification.depth > widget.scrollDepth ||
+        notification.metrics.axis != Axis.vertical) {
+      return false;
+    }
+    final metrics = notification.metrics;
+    if (metrics.pixels <= metrics.minScrollExtent + 1) {
+      _show(true);
+    } else if (notification is ScrollUpdateNotification && notification.dragDetails != null) {
+      final delta = notification.scrollDelta ?? 0;
+      if (delta > 2 && metrics.pixels > 48) _show(false);
+      if (delta < -2) _show(true);
+    } else if (notification is UserScrollNotification) {
+      if (notification.direction == ScrollDirection.reverse && metrics.pixels > 48) _show(false);
+      if (notification.direction == ScrollDirection.forward) _show(true);
     }
     return false;
   }
 
+  void _show(bool shown) {
+    final target = shown ? 1.0 : 0.0;
+    if (_bar.value == target || (_bar.isAnimating && _bar.velocity.sign == (shown ? 1 : -1))) return;
+    _bar.animateTo(target, curve: Curves.easeOutCubic);
+  }
+
   @override
   Widget build(BuildContext context) {
-    // One line for every top bar (DovoBarEdge, white at 14 %): at rest under pushed screens' bars,
-    // only once scrolled under tab roots' bars.
-    final shown = _scrolled || (widget.topBar != null && widget.separatorAtRest);
-    final color = widget.separatorColor ?? (_scrolled ? widget.scrolledSeparatorColor : null) ?? DovoColors.barSeparator;
+    final topBar = widget.topBar;
     return Column(
       children: [
         // The window has no native title bar on desktop; this one drags it and holds its buttons.
         if (PlatformBridge.isDesktop && !context.isTouchPlatform) const DovoTitleBar(),
+        // Screen title bars carry no separator line (owner 2026-11-25); the opaque strip behind the
+        // status bar stays put while the bar itself folds away.
         DovoBarEdge(
-          showLine: widget.separatorColor != null || shown,
-          line: BorderSide(color: color, width: widget.separatorWidth ?? DovoBorders.width),
-          child: SafeArea(bottom: false, child: widget.topBar ?? const SizedBox(width: double.infinity)),
+          showLine: false,
+          child: SafeArea(
+            bottom: false,
+            child: topBar == null
+                ? const SizedBox(width: double.infinity)
+                : SizeTransition(
+                    sizeFactor: _bar,
+                    alignment: Alignment.bottomCenter,
+                    child: FadeTransition(opacity: _bar, child: topBar),
+                  ),
+          ),
         ),
         Expanded(
           child: MediaQuery.removePadding(

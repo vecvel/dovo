@@ -73,8 +73,9 @@ class HomeMediaCard extends StatelessWidget {
     final showProgress = (progress ?? 0) > 0;
     final frame = AspectRatio(
       aspectRatio: 16 / 9,
-      child: DovoDepth.clip(
-        borderRadius: DovoRadius.thumbAll,
+      // Flush with the card's top edges and unrounded (owner 2026-11-25): the card's own corners
+      // clip it.
+      child: ClipRect(
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -111,7 +112,7 @@ class HomeMediaCard extends StatelessWidget {
       ),
     );
     final text = Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(4, 6, 0, 2),
+      padding: const EdgeInsetsDirectional.fromSTEB(9, 6, 5, 7),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -154,7 +155,8 @@ class HomeMediaCard extends StatelessWidget {
       semanticLabel: semanticLabel,
       isButton: onTap != null,
       builder: (context, state) => Container(
-        padding: const EdgeInsets.all(5),
+        padding: const EdgeInsets.all(DovoBorders.width),
+        clipBehavior: Clip.antiAlias,
         decoration: DovoDepth.card(borderRadius: DovoRadius.mediaAll),
         // Keyboard focus only; drawn on the card's own edge so a row never clips it.
         foregroundDecoration: DovoDepth.focusRing(focused: state.focused, borderRadius: DovoRadius.mediaAll),
@@ -189,11 +191,11 @@ class HomeMediaPlaceholder extends StatelessWidget {
 /// this height, so the cards of a row are always equal.
 double homeMediaCardExtent(double width, BuildContext context, {bool menu = true}) {
   final scaler = MediaQuery.textScalerOf(context);
-  const inset = 2 * (5 + DovoBorders.width);
+  const inset = 2 * DovoBorders.width;
   final thumb = math.max(0.0, width - inset) * 9 / 16;
   final text = scaler.scale(20) + 2 + scaler.scale(16);
   final button = menu ? (context.isTouchPlatform ? DovoSpacing.minTapTarget : 40.0) : 0.0;
-  return (inset + thumb + 6 + math.max(text, button) + 2 + 1).ceilToDouble();
+  return (inset + thumb + 6 + math.max(text, button) + 7 + 1).ceilToDouble();
 }
 
 /// A duration or episode label on a thumbnail: black 55 %, radius 5.

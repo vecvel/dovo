@@ -461,7 +461,7 @@ SettingsSections appSettingsSectionsFor(SettingsSections base) {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (privacy != null) privacy(context),
-        const SavedSignaturesPrivacyRows(),
+        // Saved signatures moved to Edit › Document (owner 2026-11-25).
       ],
     ),
     libraryStorage: base.libraryStorage ?? buildLibraryStorageSettingsSection,

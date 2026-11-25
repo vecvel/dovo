@@ -316,7 +316,22 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
       if (widget.showVideo && shows(HomeTab.videos))
         _Section(
           key: EditHubKeys.video,
-          header: !titled ? _untitled(takeFirst()) : DovoSectionHeader.large(
+          // The Video tab has no title of its own, but still offers the way into Projects
+          // (owner 2026-11-25).
+          header: !titled
+              ? (widget.onSeeAllProjects == null
+                  ? _untitled(takeFirst())
+                  : DovoSectionHeader(
+                      'Projects',
+                      padding: _headerPadding(takeFirst()),
+                      action: DovoButton.text(
+                        key: EditHubKeys.seeAll,
+                        label: 'See all',
+                        size: DovoButtonSize.sm,
+                        onPressed: widget.onSeeAllProjects,
+                      ),
+                    ))
+              : DovoSectionHeader.large(
             'Video',
             padding: _headerPadding(takeFirst()),
             action: widget.onSeeAllProjects == null
