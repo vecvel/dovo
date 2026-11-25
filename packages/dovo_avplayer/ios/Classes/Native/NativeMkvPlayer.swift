@@ -184,7 +184,10 @@ final class NativeMkvPlayer: NSObject {
         // Interlaced H.264 / MPEG-2 decode in hardware into the picture path, which deinterlaces.
         var decoder: NativeVideoDecoder?
         if let video = plan.video, let format = plan.videoFormat {
+          // The single video path: hardware pictures go through the picture pipeline too (Dolby
+          // Vision excepted, see forPipeline); the compressed-to-layer path remains the fallback.
           decoder = NativeHardwareVideoDecoder.forInterlaced(video, format: format)
+            ?? NativeHardwareVideoDecoder.forPipeline(video, format: format)
         } else if let video = plan.video {
           decoder = NativeVideoDecoders.make(for: video)
           if decoder == nil {
