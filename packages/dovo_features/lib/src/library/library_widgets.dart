@@ -950,9 +950,10 @@ class _DovoLibraryFrameState extends State<DovoLibraryFrame> with SingleTickerPr
   }
 }
 
-/// The fade under the status bar of a [DovoLibraryFrame] (owner 2026-11-25): the background at
-/// [maxOpacity] over the top half of the status bar, easing out to nothing [extension] below it
-/// along an ease-in-out curve sampled at [steps] stops, so it has no visible band and no hard end.
+/// The fade under the status bar of a [DovoLibraryFrame] (owner 2026-11-25/26): the content
+/// dissolves toward the top of the screen. The background is at [maxOpacity] at the very top and
+/// thins out along a quadratic tail over [lengthFactor] status-bar heights, sampled at [steps] stops,
+/// so there is no flat band, no slope change and no visible end line.
 /// [opacity] (0 to 1) scales it as content scrolls under it; it repaints without rebuilding.
 class DovoStatusBarFade extends StatelessWidget {
   /// The fade over a status bar [statusBar] tall, at [opacity].
@@ -964,20 +965,18 @@ class DovoStatusBarFade extends StatelessWidget {
   /// How much of the fade shows, 0 to 1.
   final ValueListenable<double> opacity;
 
-  /// How far the fade reaches below the status bar: the gap between the top of a pinned header
-  /// row (a Photos month, [DovoSpacing.md] of padding around its line) and its capsule
-  /// ([DovoSpacing.xs] of padding), so the tail softens the content's edge but never dims a capsule
-  /// pinned there.
-  static const double extension = DovoSpacing.md - DovoSpacing.xs;
+  /// The fade's length in status-bar heights: long enough that its tail is too gentle to read as
+  /// an edge.
+  static const double lengthFactor = 2.2;
 
   /// The background's opacity at the top: as dense as the bars' material.
   static const double maxOpacity = 0.92;
 
-  /// The ease's samples (enough that no step between two stops shows).
-  static const int steps = 8;
+  /// The curve's samples (enough that no step between two stops shows).
+  static const int steps = 16;
 
-  /// The fade's height under [statusBar].
-  static double heightFor(double statusBar) => statusBar + extension;
+  /// The fade's height for a [statusBar] that tall.
+  static double heightFor(double statusBar) => statusBar * lengthFactor;
 
   /// The fade's opacity: how much of its height the page has scrolled under it, pixel for pixel.
   /// That is the header's content once the header has slid up by [hidden], or the body's content
@@ -995,16 +994,16 @@ class DovoStatusBarFade extends StatelessWidget {
     return clampDouble(math.max(hidden, body) / height, 0, 1);
   }
 
-  /// The gradient's stops and colours: flat over the top half of the status bar, then eased out.
+  /// The gradient's stops and colours: densest at the top, a quadratic tail to nothing (its slope
+  /// also reaches zero at the end, which is what keeps the end from showing as a line).
   static (List<double>, List<Color>) gradient(double statusBar) {
-    final height = heightFor(statusBar);
-    final start = height <= 0 ? 0.0 : statusBar / 2 / height;
-    final stops = <double>[0];
-    final colors = <Color>[DovoColors.background.withValues(alpha: maxOpacity)];
+    final stops = <double>[];
+    final colors = <Color>[];
     for (var i = 0; i <= steps; i++) {
       final t = i / steps;
-      stops.add(start + (1 - start) * t);
-      colors.add(DovoColors.background.withValues(alpha: maxOpacity * (1 - Curves.easeInOut.transform(t))));
+      final remaining = 1 - t;
+      stops.add(t);
+      colors.add(DovoColors.background.withValues(alpha: maxOpacity * remaining * remaining));
     }
     return (stops, colors);
   }
