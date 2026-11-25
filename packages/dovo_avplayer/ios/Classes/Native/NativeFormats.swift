@@ -323,7 +323,8 @@ enum NativeFormats {
       return Audio(decoderFactory: { TrueHdDecoder(sampleRate: rate, channels: count) }, passthrough: nil,
                    sampleRate: rate, framesPerPacket: 0, isAac: false, delayNs: 0)
     case "A_DTS":
-      // Dovo's own DTS decoder: the core, and DTS-HD Master Audio through its XLL extension.
+      // Dovo's own DTS decoder: the core, DTS-HD Master Audio through its XLL extension, and
+      // DTS-UHD (DTS:X Profile 2/3), recognized by its sync word.
       guard t.sampleRate > 0, t.channels > 0 else { return nil }
       let rate = t.sampleRate, count = t.channels
       return Audio(decoderFactory: { DtsDecoder(sampleRate: rate, channels: count) }, passthrough: nil,

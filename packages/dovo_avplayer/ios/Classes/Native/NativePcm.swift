@@ -2,8 +2,9 @@
 //
 // PCM out of Dovo's own decoders (docs/v1.2/player/NATIVE_ENGINE.md, steps 3a/3b): every audio
 // decoder (AudioToolbox's or ours: DTS, TrueHD) hands the player and the MP4 writer interleaved
-// Float32 sample buffers with the stream's channel layout, so iOS downmixes 5.1 / 7.1 to whatever
-// plays it (speaker, AirPods with spatial audio, AirPlay). Also the fast bit reader the decoders
+// Float32 sample buffers with the stream's channel layout (5.1, 7.1, 7.1.4 …), labelled the way
+// iOS's spatial renderer expects, so iOS downmixes or spatializes it for whatever plays it
+// (speaker, AirPods and HomePod with spatial audio, AirPlay). Also the fast bit reader the decoders
 // share.
 
 import AudioToolbox
@@ -24,7 +25,7 @@ protocol NativePcmDecoder: AnyObject {
   func reset()
 }
 
-/// Speaker positions in the order a decoder writes its channels.
+/// Speaker positions in the order a decoder writes its channels (CoreAudio channel labels).
 enum NativeSpeaker: UInt32 {
   case left = 1, right, center, lfe, leftSurround, rightSurround, leftCenter, rightCenter, centerSurround
   case leftSurroundDirect = 10, rightSurroundDirect
@@ -33,12 +34,20 @@ enum NativeSpeaker: UInt32 {
   case rearSurroundLeft = 33, rearSurroundRight
   case leftWide = 35, rightWide
   case lfe2 = 37
+  /// Top middle (side height) and top rear: the labels of the Atmos layouts (5.1.2 / 7.1.4 …).
+  case leftTopMiddle = 49, rightTopMiddle = 51
+  case leftTopRear = 52, centerTopRear, rightTopRear
 
   var label: AudioChannelLabel { rawValue }
 }
 
 enum NativePcm {
   /// The interleaved Float32 format of [speakers] at [rate] (a channel layout from 3 channels up).
+  ///
+  /// The layout is spatial-ready: labels are the ones iOS's spatial renderer (AirPods, HomePod,
+  /// Atmos-capable outputs) places on its speaker map. A 7.1 layout's side pair is Ls / Rs, top rear
+  /// heights are Ltr / Rtr, and a layout that is a standard one in standard order (5.1, 7.1, 5.1.2,
+  /// 5.1.4, 7.1.2, 7.1.4, 9.1.6) is tagged as such; any other carries one description per channel.
   static func format(rate: Double, speakers: [NativeSpeaker]) -> CMAudioFormatDescription? {
     let n = speakers.count
     guard n > 0, rate > 0 else { return nil }
@@ -54,6 +63,16 @@ enum NativePcm {
                                      formatDescriptionOut: &description)
       return description
     }
+    let labels = spatialLabels(speakers)
+    if let tag = standardTags.first(where: { $0.labels == labels })?.tag {
+      var layout = AudioChannelLayout()
+      layout.mChannelLayoutTag = tag
+      CMAudioFormatDescriptionCreate(allocator: kCFAllocatorDefault, asbd: &asbd,
+                                     layoutSize: MemoryLayout<AudioChannelLayout>.size, layout: &layout,
+                                     magicCookieSize: 0, magicCookie: nil, extensions: nil,
+                                     formatDescriptionOut: &description)
+      return description
+    }
     // An AudioChannelLayout with one description per channel.
     let size = MemoryLayout<AudioChannelLayout>.size + (n - 1) * MemoryLayout<AudioChannelDescription>.size
     let raw = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: MemoryLayout<AudioChannelLayout>.alignment)
@@ -64,8 +83,8 @@ enum NativePcm {
     layout.pointee.mNumberChannelDescriptions = UInt32(n)
     withUnsafeMutablePointer(to: &layout.pointee.mChannelDescriptions) { first in
       let descriptions = UnsafeMutableRawPointer(first).assumingMemoryBound(to: AudioChannelDescription.self)
-      for (i, speaker) in speakers.enumerated() {
-        descriptions[i] = AudioChannelDescription(mChannelLabel: speaker.label, mChannelFlags: [], mCoordinates: (0, 0, 0))
+      for (i, label) in labels.enumerated() {
+        descriptions[i] = AudioChannelDescription(mChannelLabel: label, mChannelFlags: [], mCoordinates: (0, 0, 0))
       }
     }
     CMAudioFormatDescriptionCreate(allocator: kCFAllocatorDefault, asbd: &asbd, layoutSize: size, layout: layout,
@@ -73,6 +92,63 @@ enum NativePcm {
                                    formatDescriptionOut: &description)
     return description
   }
+
+  /// The CoreAudio labels of [speakers] as the spatial renderer expects them: a side surround pair
+  /// without a Ls / Rs pair beside it is the layout's Ls / Rs (CoreAudio's 7.1 is L R C LFE Ls Rs
+  /// Rls Rrs, Ls / Rs at the sides), and top back speakers are the Atmos top rear pair.
+  static func spatialLabels(_ speakers: [NativeSpeaker]) -> [AudioChannelLabel] {
+    let sideIsSurround = speakers.contains(.leftSurroundDirect) && !speakers.contains(.leftSurround)
+      && speakers.contains(.rightSurroundDirect) && !speakers.contains(.rightSurround)
+    return speakers.map { speaker in
+      switch speaker {
+      case .leftSurroundDirect where sideIsSurround: return NativeSpeaker.leftSurround.label
+      case .rightSurroundDirect where sideIsSurround: return NativeSpeaker.rightSurround.label
+      case .topBackLeft: return NativeSpeaker.leftTopRear.label
+      case .topBackCenter: return NativeSpeaker.centerTopRear.label
+      case .topBackRight: return NativeSpeaker.rightTopRear.label
+      default: return speaker.label
+      }
+    }
+  }
+
+  /// [speakers] in CoreAudio's standard order (L R C LFE, surrounds, then heights front to back),
+  /// so a decoder that is free to order its channels can hit a standard layout tag.
+  static func standardOrder(_ speakers: [NativeSpeaker]) -> [NativeSpeaker] {
+    speakers.sorted { (rank[$0] ?? 99, $0.rawValue) < (rank[$1] ?? 99, $1.rawValue) }
+  }
+
+  private static let rank: [NativeSpeaker: Int] = [
+    .left: 0, .right: 1, .center: 2, .lfe: 3, .leftSurround: 4, .rightSurround: 5, .rearSurroundLeft: 6,
+    .rearSurroundRight: 7, .leftWide: 8, .rightWide: 9, .leftSurroundDirect: 10, .rightSurroundDirect: 11,
+    .leftCenter: 12, .rightCenter: 13, .centerSurround: 14, .verticalHeightLeft: 15, .verticalHeightRight: 16,
+    .verticalHeightCenter: 17, .leftTopMiddle: 18, .rightTopMiddle: 19, .topCenterSurround: 20,
+    .leftTopRear: 21, .rightTopRear: 22, .topBackLeft: 21, .topBackRight: 22, .centerTopRear: 23,
+    .topBackCenter: 23, .lfe2: 24,
+  ]
+
+  private static func labels(_ speakers: [NativeSpeaker]) -> [AudioChannelLabel] { speakers.map(\.label) }
+
+  /// The standard layouts a decoder's channels are tagged with when they match label for label.
+  private static let standardTags: [(tag: AudioChannelLayoutTag, labels: [AudioChannelLabel])] = [
+    (kAudioChannelLayoutTag_MPEG_5_1_A, labels([.left, .right, .center, .lfe, .leftSurround, .rightSurround])),
+    (kAudioChannelLayoutTag_MPEG_7_1_C, labels([.left, .right, .center, .lfe, .leftSurround, .rightSurround,
+                                                .rearSurroundLeft, .rearSurroundRight])),
+    (kAudioChannelLayoutTag_Atmos_5_1_2, labels([.left, .right, .center, .lfe, .leftSurround, .rightSurround,
+                                                 .leftTopMiddle, .rightTopMiddle])),
+    (kAudioChannelLayoutTag_Atmos_5_1_4, labels([.left, .right, .center, .lfe, .leftSurround, .rightSurround,
+                                                 .verticalHeightLeft, .verticalHeightRight, .leftTopRear,
+                                                 .rightTopRear])),
+    (kAudioChannelLayoutTag_Atmos_7_1_2, labels([.left, .right, .center, .lfe, .leftSurround, .rightSurround,
+                                                 .rearSurroundLeft, .rearSurroundRight, .leftTopMiddle,
+                                                 .rightTopMiddle])),
+    (kAudioChannelLayoutTag_Atmos_7_1_4, labels([.left, .right, .center, .lfe, .leftSurround, .rightSurround,
+                                                 .rearSurroundLeft, .rearSurroundRight, .verticalHeightLeft,
+                                                 .verticalHeightRight, .leftTopRear, .rightTopRear])),
+    (kAudioChannelLayoutTag_Atmos_9_1_6, labels([.left, .right, .center, .lfe, .leftSurround, .rightSurround,
+                                                 .rearSurroundLeft, .rearSurroundRight, .leftWide, .rightWide,
+                                                 .verticalHeightLeft, .verticalHeightRight, .leftTopMiddle,
+                                                 .rightTopMiddle, .leftTopRear, .rightTopRear])),
+  ]
 
   /// [frames] × channels interleaved floats as a sample buffer of [format].
   static func sample(_ samples: UnsafeBufferPointer<Float>, frames: Int, format: CMAudioFormatDescription,

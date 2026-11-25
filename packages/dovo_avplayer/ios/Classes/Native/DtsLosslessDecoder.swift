@@ -7,10 +7,10 @@
 // integer channels at the source resolution; DtsDecoder adds the lossy core where a channel is
 // coded as a residual, undoes embedded downmixes and assembles the frequency bands.
 //
-// Streams above 96 kHz carry their upper half in frequency band 1, decimated: band 1 and the
-// decimator history are decoded here and DtsLosslessChannelSet.assembleFrequencyBands() joins the
-// two bands into the full rate (176.4 / 192 kHz). 384 kHz streams code four bands; bands 2 and 3
-// are skipped, as the standard allows, and bands 0 and 1 play at half that rate.
+// Streams above 96 kHz carry their upper frequencies in further bands, decimated: 176.4 / 192 kHz
+// streams code two bands, 352.8 / 384 kHz streams four. Every band and the decimator histories of
+// bands 1 and 3 (§8.5.2.4) are decoded here; DtsLosslessChannelSet.assembleFrequencyBands() joins
+// them into the full rate.
 //
 // A DTS:X frame may end with a further channel set of four height channels (front and rear height
 // pairs, each also folded into the 7.1 bed speaker below it); it is decoded into [heights].
@@ -35,10 +35,11 @@ struct DtsLosslessChannelSet {
   var positions: [Int]
   /// Per channel: whether it is a residual over the lossy core (else the audio itself).
   var residual: [Bool]
-  /// The decoded frequency bands (one, or two above 96 kHz).
+  /// The decoded frequency bands (one; two above 96 kHz; four above 192 kHz).
   var bands: [DtsLosslessBand]
-  /// Per channel: the decimator history of the band assembly filter (band 1 streams).
-  var history: [[Int32]]
+  /// Per band pair, per channel: the decimator history of the band assembly filter, sent with the
+  /// pair's upper band (pair 0 with band 1, pair 1 with band 3).
+  var history: [[[Int32]]]
   /// The sample rate of band 0.
   let sampleRate: Int
   let pcmBits: Int
@@ -92,45 +93,71 @@ struct DtsLosslessChannelSet {
         bands[b].widthAdjust[ch] = 0
       }
     }
-    for ch in history.indices { for k in history[ch].indices { history[ch][k] = 0 } }
+    for pair in history.indices {
+      for ch in history[pair].indices { for k in history[pair][ch].indices { history[pair][ch][k] = 0 } }
+    }
   }
 
-  /// Joins bands 0 and 1 into band 0 at twice its rate: a two-band lattice synthesis over band 0
-  /// preceded by the decimator history (band 0 comes out seven samples late, the history filling
-  /// the gap).
-  mutating func assembleFrequencyBands() {
+  /// Joins the frequency bands into band 0 at the full rate. Two bands go through the 2-band
+  /// assembly lattice once. Four bands go through it as a two-level tree: (0, 1) → the low half and
+  /// (2, 3) → the high half, each over its transmitted decimator history, then (low, high) → the full
+  /// rate. ETSI TS 102 114 prints only the 2-band filter; the tree is its natural extension (each
+  /// split of the encoder's decimator is undone by the same lattice). The top level has no
+  /// transmitted history: [carry] holds, per channel, the last low-half samples of the previous
+  /// frame (zeros after a seek) and is updated here.
+  mutating func assembleFrequencyBands(carry: inout [[Int32]]) {
     guard bands.count > 1 else { return }
-    let c = DtsTables.xllBandAssembly
-    let lead = Self.historyLength
+    let four = bands.count >= 4
+    if four && carry.count != channelCount {
+      carry = [[Int32]](repeating: [Int32](repeating: 0, count: Self.historyLength), count: channelCount)
+    }
     for ch in 0..<channelCount {
-      var low = history[ch] + bands[0].msb[ch]
-      var high = bands[1].msb[ch]
-      let n = high.count
-      var out = [Int32](repeating: 0, count: 2 * n)
-      low.withUnsafeMutableBufferPointer { l in
-        high.withUnsafeMutableBufferPointer { h in
-          let band0 = l.baseAddress! + lead, band1 = h.baseAddress!
-          func lift(_ dst: UnsafeMutablePointer<Int32>, _ src: UnsafeMutablePointer<Int32>, _ k: Int32, _ bits: Int) {
-            for i in 0..<n { dst[i] &-= DtsFixed.mul(src[i], k, bits) }
-          }
-          lift(band0, band1, c[0], 22)
-          lift(band1, band0, c[1], 22)
-          lift(band0, band1, c[2], 22)
-          lift(band1, band0, c[3], 22)
-          for i in 0..<8 {
-            lift(band0 - i, band1, c[i + 4], 23)
-            lift(band1, band0 - i, c[i + 12], 23)
-            lift(band0 - i, band1, c[i + 4], 23)
-          }
+      let low = Self.lattice(history: history[0][ch], band0: bands[0].msb[ch], band1: bands[1].msb[ch])
+      if four, history.count > 1 {
+        let high = Self.lattice(history: history[1][ch], band0: bands[2].msb[ch], band1: bands[3].msb[ch])
+        bands[0].msb[ch] = Self.lattice(history: carry[ch], band0: low, band1: high)
+        carry[ch] = Array(low.suffix(Self.historyLength))
+      } else {
+        bands[0].msb[ch] = low
+      }
+    }
+    bands.removeLast(bands.count - 1)
+  }
+
+  /// The 2-band assembly lattice: [band0] (preceded by its decimator [history]) and [band1] joined
+  /// into one signal at twice their rate (band 0 comes out seven samples late, the history filling
+  /// the gap).
+  static func lattice(history: [Int32], band0 lowBand: [Int32], band1 highBand: [Int32]) -> [Int32] {
+    let c = DtsTables.xllBandAssembly
+    let lead = historyLength
+    var low = history + lowBand
+    var high = highBand
+    let n = min(high.count, lowBand.count)
+    var out = [Int32](repeating: 0, count: 2 * n)
+    low.withUnsafeMutableBufferPointer { l in
+      high.withUnsafeMutableBufferPointer { h in
+        let band0 = l.baseAddress! + lead, band1 = h.baseAddress!
+        func lift(_ dst: UnsafeMutablePointer<Int32>, _ src: UnsafeMutablePointer<Int32>, _ k: Int32, _ bits: Int) {
+          for i in 0..<n { dst[i] &-= DtsFixed.mul(src[i], k, bits) }
+        }
+        lift(band0, band1, c[0], 22)
+        lift(band1, band0, c[1], 22)
+        lift(band0, band1, c[2], 22)
+        lift(band1, band0, c[3], 22)
+        for i in 0..<8 {
+          lift(band0 - i, band1, c[i + 4], 23)
+          lift(band1, band0 - i, c[i + 12], 23)
+          lift(band0 - i, band1, c[i + 4], 23)
+        }
+        out.withUnsafeMutableBufferPointer { o in
           for i in 0..<n {
-            out[2 * i] = band1[i]
-            out[2 * i + 1] = band0[i - 7]
+            o[2 * i] = band1[i]
+            o[2 * i + 1] = band0[i - 7]
           }
         }
       }
-      bands[0].msb[ch] = out
     }
-    bands.removeLast(bands.count - 1)
+    return out
   }
 }
 
@@ -154,6 +181,9 @@ final class DtsLosslessDecoder {
 
   private static let rates = [8000, 16000, 32000, 64000, 128000, 22050, 44100, 88200, 176400, 352800,
                               12000, 24000, 48000, 96000, 192000, 384000]
+
+  /// LAR index → reflection coefficient (Q16), §8.5.4 (shared with the DTS-UHD LFE predictor).
+  static var reflectionTable: [Int32] { reflection }
 
   /// LAR index → reflection coefficient (Q16), §8.5.4.
   private static let reflection: [Int32] = [
@@ -285,14 +315,13 @@ final class DtsLosslessDecoder {
     b.align()
     b.skip(16) // NAVI CRC
 
-    // Band data: bands 0 and 1 of each segment of each channel set into frame-long buffers.
-    let decodedBands = min(bandCount, 2)
+    // Band data: every band of each segment of each channel set into frame-long buffers.
     var out = sets.map { set in
       DtsLosslessChannelSet(
         positions: set.positions, residual: (0..<set.channels).map { set.residualMask >> $0 & 1 == 0 },
-        bands: (0..<min(set.bandCount, 2)).map { band in Self.emptyBand(set, band: band, samples: layout.frameSamples) },
-        history: [[Int32]](repeating: [Int32](repeating: 0, count: DtsLosslessChannelSet.historyLength),
-                           count: set.bandCount > 1 ? set.channels : 0),
+        bands: (0..<set.bandCount).map { band in Self.emptyBand(set, band: band, samples: layout.frameSamples) },
+        history: [[[Int32]]](repeating: [[Int32]](repeating: [Int32](repeating: 0, count: DtsLosslessChannelSet.historyLength),
+                                                  count: set.channels), count: set.bandCount / 2),
         sampleRate: set.sampleRate / set.bandCount, pcmBits: set.bitResolution,
         storageBits: set.bitWidth, primary: set.primary, hierarchical: set.hierarchical,
         downmixEmbedded: set.downmixEmbedded, hierarchyOffset: set.hierarchyOffset, downmixScale: set.downmixScale,
@@ -307,7 +336,7 @@ final class DtsLosslessDecoder {
           let start = cursor
           cursor += sizes[(band * layout.segments + seg) * layout.setCount + k] * 8
           guard cursor <= layout.frameEnd else { return nil }
-          guard band < decodedBands, !sets[k].skip else { continue }
+          guard !sets[k].skip else { continue }
           b.seek(toBit: start)
           if !decodeSegment(&b, set: sets[k], band: band, segment: seg, end: cursor, layout: layout,
                             coding: &coding[k], into: &out[k]) {
@@ -350,7 +379,9 @@ final class DtsLosslessDecoder {
       for n in range { set.bands[band].msb[ch][n] = 0 }
       if !set.bands[band].lsb[ch].isEmpty { for n in range { set.bands[band].lsb[ch][n] = 0 } }
     }
-    if segment == 0, band > 0 { for ch in set.history.indices { for k in set.history[ch].indices { set.history[ch][k] = 0 } } }
+    if segment == 0, band & 1 == 1, band / 2 < set.history.count {
+      for ch in set.history[band / 2].indices { for k in set.history[band / 2][ch].indices { set.history[band / 2][ch][k] = 0 } }
+    }
   }
 
   /// The height channel set of a DTS:X frame: a 22-byte header, a channel set sub-header, its own
@@ -617,11 +648,12 @@ final class DtsLosslessDecoder {
       guard ok, b.position <= end else { return false }
     }
 
-    // Decimator history of the band assembly filter (band 1, segment 0).
-    if segment == 0, bandIndex == 1 {
+    // Decimator history of the band assembly filter (segment 0 of bands 1 and 3, §8.5.2.4).
+    if segment == 0, bandIndex & 1 == 1, bandIndex / 2 < out.history.count {
+      let pair = bandIndex / 2
       let bits = Int(b.read(5)) + 1
       for ch in 0..<set.channels {
-        for j in 1..<DtsLosslessChannelSet.historyLength { out.history[ch][j] = b.readSigned(bits) }
+        for j in 1..<DtsLosslessChannelSet.historyLength { out.history[pair][ch][j] = b.readSigned(bits) }
       }
     }
 

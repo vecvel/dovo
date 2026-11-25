@@ -133,6 +133,10 @@ final class NativeMkvPlayer: NSObject {
     displayLayer.videoGravity = .resizeAspect
     displayLayer.backgroundColor = UIColor.black.cgColor
     audioRenderer.audioTimePitchAlgorithm = .timeDomain
+    // Spatial audio (AirPods, HomePod): the renderer may spatialize any layout our decoders tag
+    // (5.1 … 7.1.4), and the session tells iOS the app plays multichannel content.
+    audioRenderer.allowedAudioSpatializationFormats = .monoStereoAndMultichannel
+    try? AVAudioSession.sharedInstance().setSupportsMultichannelContent(true)
     observeApp()
   }
 

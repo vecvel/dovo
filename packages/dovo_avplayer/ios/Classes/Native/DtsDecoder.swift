@@ -4,9 +4,12 @@
 // DTS core, DTS-ES (XCH / XXCH), DTS 96/24 (X96), DTS-HD High Resolution Audio (core extensions in
 // the extension substream, XBR) and DTS-HD Master Audio. A packet whose extension substream carries
 // XLL decodes losslessly, bit-exact: the integer core is reduced to each channel set's resolution
-// and added to the residual, embedded downmixes are undone and, above 96 kHz, the two frequency
-// bands are assembled. A DTS:X frame's height channels are decoded over its 7.1 bed. Any other
-// packet plays its core with the extensions it carries.
+// and added to the residual, embedded downmixes are undone and, above 96 kHz, the frequency bands
+// are assembled (two up to 192 kHz, four up to 384 kHz). A DTS:X frame's height channels are
+// decoded over its 7.1 bed. Any other packet plays its core with the extensions it carries.
+//
+// A DTS-UHD (DTS:X Profile 2/3) stream also comes as `A_DTS`: its frames start with a DTS-UHD sync
+// word and go to DtsUhdDecoder, whose format this decoder then reports.
 
 import CoreMedia
 import Foundation
@@ -27,6 +30,12 @@ final class DtsDecoder: NativePcmDecoder {
   private var residualReady = false
   /// The stream carries DTS:X height channels.
   private var heightsSeen = false
+  /// Per channel set: the top-level band assembly history of four-band (384 kHz) streams.
+  private var bandCarry: [[[Int32]]] = []
+  /// The DTS-UHD decoder, once the stream shows a DTS-UHD sync word.
+  private var uhd: DtsUhdDecoder?
+  private let containerRate: Double
+  private let containerChannels: Int
 
   /// The DTS:X heights (Lh, Rh, Lhr, Rhr) and the 7.1 bed speakers each is folded into (−3 dB).
   private static let heightPositions = [DtsSpeakerMask.leftHeight, DtsSpeakerMask.rightHeight,
@@ -43,6 +52,8 @@ final class DtsDecoder: NativePcmDecoder {
   init?(sampleRate: Double, channels: Int) {
     guard let core = DtsCoreDecoder(sampleRate: sampleRate, channels: min(channels, 6)) else { return nil }
     self.core = core
+    containerRate = sampleRate
+    containerChannels = channels
     self.sampleRate = core.sampleRate
     self.channels = core.channels
     positions = DtsSpeakerMask.positions(core.mask)
@@ -52,9 +63,20 @@ final class DtsDecoder: NativePcmDecoder {
   func reset() {
     core.reset()
     residualReady = false
+    bandCarry = []
+    uhd?.reset()
   }
 
   func decode(_ packet: Data, ptsNs: Int64) -> CMSampleBuffer? {
+    if uhd != nil || DtsUhdDecoder.isUhd(packet) {
+      if uhd == nil { uhd = DtsUhdDecoder(sampleRate: containerRate, channels: containerChannels) }
+      guard let uhd else { return nil }
+      let out = uhd.decode(packet, ptsNs: ptsNs)
+      sampleRate = uhd.sampleRate
+      channels = uhd.channels
+      outputFormat = uhd.outputFormat
+      return out
+    }
     guard let header = DtsCoreHeader.parse(packet), header.frameSize <= packet.count else { return nil }
     // The extension substream follows the core frame on a 4-byte boundary.
     let aligned = (header.frameSize + 3) & ~3
@@ -147,7 +169,7 @@ final class DtsDecoder: NativePcmDecoder {
     for k in sets.indices {
       if sets[k].residual.contains(true) { guard addCore(&sets, k) else { return nil } }
       if scalableLsbs { sets[k].assemble(band: 0) }
-      if sets[k].bands.count > 1 { sets[k].assemble(band: 1) }
+      for band in sets[k].bands.indices.dropFirst() { sets[k].assemble(band: band) }
     }
 
     // Undo embedded hierarchical downmixes (each downmixed set subtracts its contribution from the
@@ -156,9 +178,12 @@ final class DtsDecoder: NativePcmDecoder {
       for band in sets[i].bands.indices where sets[i].bands[band].downmixEmbedded { undoDownmix(&sets, i, band: band) }
     }
 
-    // Above 96 kHz: the two frequency bands joined into the full rate.
+    // Above 96 kHz: the frequency bands joined into the full rate.
     let bandCount = sets.map(\.bands.count).max() ?? 1
-    if bandCount > 1 { for k in sets.indices { sets[k].assembleFrequencyBands() } }
+    if bandCount > 1 {
+      if bandCarry.count != sets.count { bandCarry = [[[Int32]]](repeating: [], count: sets.count) }
+      for k in sets.indices { sets[k].assembleFrequencyBands(carry: &bandCarry[k]) }
+    }
 
     // Output channels by position (the first set carrying a position wins).
     var byPosition: [Int: [Int32]] = [:]
@@ -189,7 +214,7 @@ final class DtsDecoder: NativePcmDecoder {
     }
 
     let wanted = DtsSpeakerMask.positions(mask)
-    configure(positions: wanted, rate: Double(first.sampleRate << (bandCount > 1 ? 1 : 0)))
+    configure(positions: wanted, rate: Double(first.sampleRate * bandCount))
     playedLossless = true
     let storage = first.storageBits == 16 ? 16 : 24
     let shift = Int32(storage - first.pcmBits)
@@ -255,7 +280,7 @@ final class DtsDecoder: NativePcmDecoder {
   }
 
   /// Removes downmixed set [o]'s contribution in [band] from the hierarchical sets below it (and
-  /// from their decimator history above band 0).
+  /// from their decimator history in bands 1 and 3).
   private func undoDownmix(_ sets: inout [DtsLosslessChannelSet], _ o: Int, band: Int) {
     let down = sets[o]
     var row = 0
@@ -269,9 +294,10 @@ final class DtsDecoder: NativePcmDecoder {
           sets[c].bands[band].msb[j].withUnsafeMutableBufferPointer { m in
             for n in 0..<m.count { m[n] &-= DtsFixed.mul(source[n], coefficient, 15) }
           }
-          if band > 0 {
+          if band & 1 == 1, band / 2 < sets[c].history.count, band / 2 < down.history.count {
+            let pair = band / 2
             for n in 0..<DtsLosslessChannelSet.historyLength {
-              sets[c].history[j][n] &-= DtsFixed.mul(down.history[k][n], coefficient, 15)
+              sets[c].history[pair][j][n] &-= DtsFixed.mul(down.history[pair][k][n], coefficient, 15)
             }
           }
         }
