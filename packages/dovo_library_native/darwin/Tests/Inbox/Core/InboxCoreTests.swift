@@ -164,6 +164,25 @@ final class InboxCoreTests: XCTestCase {
     XCTAssertEqual(InboxStore.snapshotName, FolderSnapshot.fileName)
   }
 
+  func testOpenSharedLinkNamesTheBatch() {
+    let url = DovoAppGroup.openSharedURL(batchId: "1700000000000-0a1b")
+    XCTAssertEqual(url?.absoluteString, "dovo://open-shared?batch=1700000000000-0a1b")
+  }
+
+  func testAFolderChosenAfterTheCopiesLandsInTheManifest() throws {
+    let source = root.appendingPathComponent("clip.mov")
+    try Data(repeating: 7, count: 4096).write(to: source)
+    let writer = InboxWriter(groupRoot: root, targetFolderId: nil, batchId: "later")
+    try writer.begin()
+    try writer.addFile(at: source, name: "clip.mov", uti: "com.apple.quicktime-movie")
+    writer.targetFolderId = "fd_work"
+    try writer.finish()
+    let manifest = try JSONSerialization.jsonObject(with: Data(contentsOf: writer.batchURL.appendingPathComponent(InboxWriter.manifestName))) as? [String: Any]
+    let items = manifest?["items"] as? [[String: Any]]
+    XCTAssertEqual(items?.first?["targetFolderId"] as? String, "fd_work")
+    XCTAssertEqual(items?.first?["size"] as? Int, 4096)
+  }
+
   func testFolderSnapshotWriteAndParse() throws {
     let store = InboxStore(groupRoot: root)
     let json = #"{"format":"dovo.folderSnapshot","schema":1,"writtenAt":1,"folders":[{"id":"fd_imp","name":"Imported","parentId":null,"depth":0,"imported":true},{"id":"fd_w","name":"Work","parentId":null,"depth":0,"imported":false},{"id":"fd_t","name":"Taxes","parentId":"fd_w","depth":1,"imported":false},{"id":"bad","name":"x"}]}"#
@@ -172,6 +191,7 @@ final class InboxCoreTests: XCTestCase {
     XCTAssertEqual(folders.map(\.name), ["Imported", "Work", "Taxes"])
     XCTAssertEqual(folders.map(\.depth), [0, 0, 1])
     XCTAssertEqual(FolderSnapshot.defaultIndex(folders), 0)
+    XCTAssertEqual(folders.indices.map { FolderSnapshot.parentName(of: $0, in: folders) }, [nil, nil, "Work"])
     XCTAssertEqual(try store.snapshotURL.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
 
     XCTAssertEqual(FolderSnapshot.load(groupRoot: nil), FolderSnapshot.importedOnly)

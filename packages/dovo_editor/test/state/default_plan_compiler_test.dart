@@ -3,6 +3,7 @@
 // DefaultPlanCompiler (ARCH §11.7, §9.3, §9.5, §10.2): the asset resolver over the session pool,
 // availability, proxies and looks, and the compile/transient/resolve/trim port.
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -107,6 +108,33 @@ void main() {
     );
     return port.forSession(EditSession(project), fakeDefaultCapabilities) as DefaultSessionPlanCompiler;
   }
+
+  test('a compile with everything already resolved never waits on the event loop', () async {
+    // A picked look must leave for the engine in the same turn, not behind the frame that rebuilds
+    // the editor for the commit.
+    existing.add('/fake/cache/dovo/editor/looks/warm.vlut');
+    final project = _project([_asset('md_a', MediaKind.video)], [_clip('it_a', 'md_a', look: const BuiltinLook('warm'))]);
+    final c = compilerFor(project);
+    await c.compile(project);
+    var eventLoopRan = false;
+    Timer.run(() => eventLoopRan = true);
+    final plan = await c.compile(project);
+    expect(eventLoopRan, isFalse);
+    expect(plan.assets.keys, contains('lk_warm'));
+  });
+
+  test('the default probes answer from the file system without yielding', () async {
+    final dir = Directory.systemTemp.createTempSync('dovo_vlut_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final path = '${dir.path}/look.vlut';
+    File(path).writeAsBytesSync(_vlut(5));
+    expect(readVlutTableSizeSync(path), 5);
+    expect(readVlutTableSizeSync('${dir.path}/missing.vlut'), isNull);
+    var eventLoopRan = false;
+    Timer.run(() => eventLoopRan = true);
+    expect(await readVlutTableSize(path), 5);
+    expect(eventLoopRan, isFalse);
+  });
 
   test('compiles with every pool asset resolved through the media access', () async {
     final project = _project([_asset('md_a', MediaKind.video)], [_clip('it_a', 'md_a')]);

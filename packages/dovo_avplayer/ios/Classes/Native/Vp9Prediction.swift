@@ -154,7 +154,7 @@ extension Vp9Reconstructor {
     }
     if isCompound {
       for i in 0..<h {
-        VpxSimd.average(predTemp + i * 64, predTemp + 4096 + i * 64, pl.pointer(x, y + i), count: w)
+        Vp9InterFilter.average(predTemp + i * 64, predTemp + 4096 + i * 64, pl.pointer(x, y + i), count: w)
       }
     }
   }
@@ -338,6 +338,19 @@ enum Vp9IntraPredictor {
 }
 
 enum Vp9InterFilter {
+  /// The compound average of two predictions (8.5.2.5): Round2(a + b, 1).
+  @inline(__always)
+  static func average<P: VpxSample>(_ a: UnsafeMutablePointer<P>, _ b: UnsafeMutablePointer<P>,
+                                    _ dst: UnsafeMutablePointer<P>, count: Int) {
+    if NativeSimd.enabled && P.self == UInt8.self {
+      dovo_vp9_avg_u8(a.samples(UInt8.self), b.samples(UInt8.self), dst.samples(UInt8.self), Int32(count))
+    } else if NativeSimd.enabled && P.self == UInt16.self {
+      dovo_vp9_avg_u16(a.samples(UInt16.self), b.samples(UInt16.self), dst.samples(UInt16.self), Int32(count))
+    } else {
+      VpxSimd.average(a, b, dst, count: count)
+    }
+  }
+
   /// Block inter prediction (8.5.2.4) for an unscaled reference: one filter phase per direction.
   static func unscaled<P: VpxSample>(ref: VpxPlane<P>, lastX: Int, lastY: Int, startX: Int, startY: Int, w: Int, h: Int,
                                      taps: UnsafePointer<Int16>, dst: UnsafeMutablePointer<P>, dstStride: Int,
@@ -400,6 +413,16 @@ enum Vp9InterFilter {
       }
       s -= firstX
       let out = temp + r * 64
+      if NativeSimd.enabled && P.self == UInt8.self && maxValue == 255 {
+        dovo_vp9_scaled_row_u8(UnsafePointer(s).samples(UInt8.self), Int32(startX), Int32(stepX), Int32(w),
+                               subpelFilterTable + kind * 128, out.samples(UInt8.self))
+        continue
+      }
+      if NativeSimd.enabled && P.self == UInt16.self {
+        dovo_vp9_scaled_row_u16(UnsafePointer(s).samples(UInt16.self), Int32(startX), Int32(stepX), Int32(w),
+                                subpelFilterTable + kind * 128, out.samples(UInt16.self), maxValue)
+        continue
+      }
       for c in 0..<w {
         let p = startX + stepX * c
         let v = (VpxSimd.load8(s + (p >> 4) - 3) &* kernels[p & 15]).wrappedSum()
@@ -416,9 +439,18 @@ enum Vp9InterFilter {
   /// Eight-tap filter of a w x h block: output (r, c) is Clip1(Round2(sum over t of
   /// k[t] * src[r * srcStride + c + t * tap], 7)), `tap` being 1 (horizontal) or a row stride
   /// (vertical); `src` points at the first tap of output (0, 0).
-  private static func filter<P: VpxSample>(_ src: UnsafePointer<P>, _ tap: Int, _ srcStride: Int,
+  static func filter<P: VpxSample>(_ src: UnsafePointer<P>, _ tap: Int, _ srcStride: Int,
                                            _ dst: UnsafeMutablePointer<P>, _ dstStride: Int, _ w: Int, _ h: Int,
                                            _ k: UnsafePointer<Int16>, _ maxValue: Int32) {
+    if NativeSimd.enabled && P.self == UInt8.self && maxValue == 255 {
+      dovo_vp9_mc8_u8(src.samples(UInt8.self), tap, srcStride, dst.samples(UInt8.self), dstStride, Int32(w), Int32(h), k)
+      return
+    }
+    if NativeSimd.enabled && P.self == UInt16.self {
+      dovo_vp9_mc8_u16(src.samples(UInt16.self), tap, srcStride, dst.samples(UInt16.self), dstStride, Int32(w),
+                       Int32(h), k, maxValue)
+      return
+    }
     let k0 = Int32(k[0]), k1 = Int32(k[1]), k2 = Int32(k[2]), k3 = Int32(k[3])
     let k4 = Int32(k[4]), k5 = Int32(k[5]), k6 = Int32(k[6]), k7 = Int32(k[7])
     let hi8 = SIMD8<Int32>(repeating: maxValue), hi4 = SIMD4<Int32>(repeating: maxValue)

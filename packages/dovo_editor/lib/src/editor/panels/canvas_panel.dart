@@ -33,6 +33,7 @@ import '../../app/strings/project_strings.dart';
 import '../contracts/inspector_routes.dart';
 import '../editor_scope.dart';
 import '../inspector/inspector_rows.dart';
+import '../inspector/inspector_scroll_end.dart';
 import '../state/editor_controller.dart';
 import '../state/editor_state.dart';
 import 'transform_panel.dart' show PanelNotice;
@@ -341,6 +342,7 @@ class _CanvasPanelState extends ConsumerState<CanvasPanel> {
             ),
           ),
         ),
+        const InspectorScrollEnd(),
       ],
     );
   }

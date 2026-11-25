@@ -116,6 +116,11 @@ final class AssScript {
 
   init() {}
 
+  /// Changes every style (the user's subtitle style over a script).
+  func restyle(_ change: (inout AssStyle) -> Void) {
+    for name in styles.keys { change(&styles[name]!) }
+  }
+
   /// Parses an SSA/ASS header (Matroska CodecPrivate or the start of an .ass file).
   init(header: String) {
     var section = ""

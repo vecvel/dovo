@@ -298,7 +298,7 @@ void main() {
     await env.dispose();
   });
 
-  testWidgets('one date header is pinned at a time, opaque with a hairline, and the next one pushes it away', (tester) async {
+  testWidgets('one date header is pinned at a time, as a floating capsule, and the next one pushes it away', (tester) async {
     useSurface(tester, librarySurfaces[2]);
     final env = await LibraryTestEnv.create();
     await tester.pumpWidget(_app(env, const PhotosTab(), photos: synthetic(600)));
@@ -344,15 +344,17 @@ void main() {
     final pushed = tester.getRect(find.byKey(const ValueKey('photos-header-This month')));
     expect(pushed.top, moreOrLessEquals(grid.top - extent / 2, epsilon: 0.5));
     expect(tester.getRect(september).top, moreOrLessEquals(pushed.bottom, epsilon: 0.5));
-    // Scrolled past: September alone is pinned, opaque black with the hairline under it.
+    // Scrolled past: September alone is pinned, as a floating capsule as wide as its label (no
+    // full-width strip over the grid); a header in its place in the grid is plain text.
     position.jumpTo(position.pixels + extent);
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(atTop().map((h) => h.$1), ['September']);
-    final box = tester.widget<DecoratedBox>(september);
-    final decoration = box.decoration as BoxDecoration;
-    expect(decoration.color, DovoColors.background);
-    expect((decoration.border! as Border).bottom.color, DovoColors.borderBright);
-    expect((decoration.border! as Border).bottom.width, DovoBorders.width);
+    final pinnedHeader = tester.widget<PhotoDateHeader>(find.descendant(of: september, matching: find.byType(PhotoDateHeader)));
+    expect(pinnedHeader.floating, isTrue);
+    final capsule = tester.getRect(find.descendant(of: september, matching: find.byType(AnimatedContainer)));
+    expect(capsule.width, lessThan(grid.width / 2), reason: 'as wide as the label, not the page');
+    expect(find.descendant(of: september, matching: find.byType(BackdropFilter)), findsOneWidget);
     // Square cells, 2 pt apart, edge to edge.
     final cells = [for (final e in find.byType(PhotoGridCell).evaluate()) tester.getRect(find.byWidget(e.widget))]
       ..sort((a, b) => a.top != b.top ? a.top.compareTo(b.top) : a.left.compareTo(b.left));
@@ -364,6 +366,39 @@ void main() {
     expect(tester.takeException(), isNull);
     await env.dispose();
   });
+
+  for (final width in [320.0, 402.0, 820.0]) {
+    testWidgets('at ${width.toInt()} px the month capsule sits on the page gutter, its label still when it floats',
+        (tester) async {
+      useSurface(tester, TestSurface(Size(width, 874), 1.0, padding: const EdgeInsets.only(top: 20)));
+      final env = await LibraryTestEnv.create();
+      await tester.pumpWidget(_app(env, const PhotosTab(), photos: synthetic(600)));
+      await pumpFrames(tester, count: 2);
+      final gutter = DovoSpacing.pageGutter(tester.getSize(find.byKey(const ValueKey('photos-grid'))).width);
+      final today = find.byKey(const ValueKey('photos-header-Today'));
+      Rect capsule() => tester.getRect(find.descendant(of: today, matching: find.byType(AnimatedContainer)));
+      Rect label() => tester.getRect(find.descendant(of: today, matching: find.text('Today')));
+      bool floating() => tester.widget<PhotoDateHeader>(find.descendant(of: today, matching: find.byType(PhotoDateHeader))).floating;
+
+      // In its place in the grid.
+      expect(floating(), isFalse);
+      expect(capsule().left, moreOrLessEquals(gutter, epsilon: 0.01), reason: 'the capsule starts at the gutter');
+      final restingLabel = label().left;
+      expect(restingLabel, moreOrLessEquals(gutter + DovoSpacing.md, epsilon: 0.01));
+
+      // Pinned over the photos: the same capsule edge, the label at the same x.
+      final grid = tester.getRect(find.byKey(const ValueKey('photos-grid')));
+      final position = _gridPosition(tester);
+      position.jumpTo(position.pixels + tester.getRect(today).top - grid.top + DovoSpacing.sm);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(floating(), isTrue);
+      expect(capsule().left, moreOrLessEquals(gutter, epsilon: 0.01), reason: 'never at the screen edge');
+      expect(label().left, moreOrLessEquals(restingLabel, epsilon: 0.01));
+      expect(tester.takeException(), isNull);
+      await env.dispose();
+    });
+  }
 
   testWidgets('the zoom pill floats at the bottom right over the grid and the last row clears it', (tester) async {
     useSurface(tester, librarySurfaces[2]);

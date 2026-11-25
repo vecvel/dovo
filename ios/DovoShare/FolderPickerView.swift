@@ -1,13 +1,14 @@
 // OWNER: HOM-21 (the file was a placeholder of INT-104, which created the DovoShare target)
 //
-// The extension's folder picker (default "Imported"), reading the folder-list snapshot the app
-// writes into the App Group (`folder-snapshot.json`, dovo_library's folder_snapshot.dart),
-// never library.db (ARCH v1.2 §5.6). Without a readable snapshot (the app never ran with the Files
-// & Media Home) it offers "Imported" only, which the app resolves to its Imported folder.
+// The extension's folder choice (default "Imported", the app's folder for shared and opened
+// files), reading the folder-list snapshot the app writes into the App Group
+// (`folder-snapshot.json`, dovo_library's folder_snapshot.dart), never library.db (ARCH v1.2
+// §5.6). Without a readable snapshot (the app never ran with the Files & Media Home) it offers
+// "Imported" only, which the app resolves to its Imported folder.
 //
-// The snapshot model and the style tokens are Foundation-only, so the plugin's XCTests parse
-// snapshots on macOS; the list view is UIKit (dark, Figtree when the app's font can be loaded,
-// hairline separators, no hover or press effects, rows of at least 52 pt, VoiceOver labels).
+// The snapshot model is Foundation-only, so the plugin's XCTests parse snapshots on macOS. The
+// UIKit part is the share sheet's style (Cinema B: black, the app's red, its radii, the system
+// font) and the folder row: one compact row whose menu lists the folders.
 
 import Foundation
 
@@ -54,85 +55,118 @@ enum FolderSnapshot {
   static func defaultIndex(_ folders: [SnapshotFolder]) -> Int {
     folders.firstIndex(where: { $0.isImported }) ?? 0
   }
+
+  /// The name of the folder holding `folders[index]` (the nearest shallower folder before it in the
+  /// snapshot's depth-first order), or nil for a top-level folder.
+  static func parentName(of index: Int, in folders: [SnapshotFolder]) -> String? {
+    guard folders.indices.contains(index), folders[index].depth > 0 else { return nil }
+    let depth = folders[index].depth
+    return folders[..<index].last(where: { $0.depth < depth })?.name
+  }
 }
 
 #if canImport(UIKit)
-import CoreText
 import UIKit
 
-/// Colours and fonts of dovo_ui_kit (DovoColors), for the extension's UIKit views.
+/// The share sheet's colours, radii and fonts: dovo_ui_kit's Cinema B tokens (DovoColors,
+/// DovoRadius) with the system font, for the extension's UIKit views.
 enum ShareStyle {
-  static let background = UIColor(red: 0x07 / 255, green: 0x08 / 255, blue: 0x0C / 255, alpha: 1)
-  static let surface = UIColor(red: 0x0F / 255, green: 0x11 / 255, blue: 0x18 / 255, alpha: 1)
-  static let hairline = UIColor(white: 1, alpha: 0x14 / 255)
-  static let selected = UIColor(red: 0x63 / 255, green: 0x66 / 255, blue: 0xF1 / 255, alpha: 0x1F / 255)
-  static let primary = UIColor(red: 0x5E / 255, green: 0x60 / 255, blue: 0xEE / 255, alpha: 1)
+  /// DovoColors.background.
+  static let background = UIColor.black
+  /// DovoColors.surface: grouped rows.
+  static let surface = UIColor(white: 0x14 / 255, alpha: 1)
+  /// DovoColors.surfaceElevated: the secondary button, thumbnail wells.
+  static let surfaceElevated = UIColor(white: 0x22 / 255, alpha: 1)
+  /// DovoColors.divider: hairlines between rows.
+  static let divider = UIColor(white: 1, alpha: 0x0F / 255)
+  /// DovoColors.primary.
+  static let primary = UIColor(red: 0xB2 / 255, green: 0x07 / 255, blue: 0x10 / 255, alpha: 1)
   static let textPrimary = UIColor.white
-  static let textSecondary = UIColor(red: 0xA0 / 255, green: 0xA6 / 255, blue: 0xBC / 255, alpha: 1)
-  static let error = UIColor(red: 0xF8 / 255, green: 0x71 / 255, blue: 0x71 / 255, alpha: 1)
+  /// DovoColors.textSecondary.
+  static let textSecondary = UIColor(white: 0x9A / 255, alpha: 1)
+  /// DovoColors.chevron.
+  static let chevron = UIColor(white: 0x5A / 255, alpha: 1)
+  /// DovoColors.errorLight: error text on black.
+  static let error = UIColor(red: 0xFF / 255, green: 0xB3 / 255, blue: 0x40 / 255, alpha: 1)
 
-  private static var registered = false
+  /// DovoRadius.sheet: the sheet's top corners.
+  static let sheetRadius: CGFloat = 24
+  /// DovoRadius.control: buttons and grouped rows.
+  static let controlRadius: CGFloat = 12
+  /// DovoRadius.thumb: thumbnails inside a card.
+  static let thumbRadius: CGFloat = 10
 
-  /// Registers the app's Figtree faces (flutter_assets of the containing app, read-only) once.
-  static func registerFonts() {
-    guard !registered else { return }
-    registered = true
-    let app = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
-    let fonts = app.appendingPathComponent("Frameworks/App.framework/flutter_assets/packages/dovo_ui_kit/fonts")
-    for face in ["Regular", "Medium", "SemiBold"] {
-      let url = fonts.appendingPathComponent("Figtree-\(face).ttf") as CFURL
-      CTFontManagerRegisterFontsForURL(url, .process, nil)
-    }
-  }
-
-  /// Figtree at [size] and [weight] (system font when the app's font is unavailable), scaled with
-  /// Dynamic Type.
-  static func font(_ size: CGFloat, _ weight: UIFont.Weight, style: UIFont.TextStyle = .body) -> UIFont {
-    registerFonts()
-    let name: String
-    switch weight {
-    case .semibold, .bold: name = "Figtree-SemiBold"
-    case .medium: name = "Figtree-Medium"
-    default: name = "Figtree-Regular"
-    }
-    let base = UIFont(name: name, size: size) ?? UIFont.systemFont(ofSize: size, weight: weight)
-    return UIFontMetrics(forTextStyle: style).scaledFont(for: base, maximumPointSize: size * 1.35)
+  /// The system font of [style] at [weight], scaled with Dynamic Type up to the app's cap (1.35×).
+  static func font(_ style: UIFont.TextStyle, _ weight: UIFont.Weight = .regular) -> UIFont {
+    let size = UIFont.preferredFont(forTextStyle: style, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)).pointSize
+    return UIFontMetrics(forTextStyle: style).scaledFont(for: .systemFont(ofSize: size, weight: weight), maximumPointSize: size * 1.35)
   }
 }
 
-/// The folder list; [onSelect] reports the chosen row.
-final class FolderPickerView: UIView, UITableViewDataSource, UITableViewDelegate {
-  private let table = UITableView(frame: .zero, style: .plain)
+/// The compact folder choice: "Folder" and the chosen folder's name; tapping it opens a menu of the
+/// folders (a subfolder names its parent). [onSelect] reports a new choice.
+final class FolderPickerView: UIView {
   private(set) var folders: [SnapshotFolder]
   private(set) var selectedIndex: Int
   var onSelect: ((SnapshotFolder) -> Void)?
+
+  private let button = UIButton(type: .custom)
+  private let caption = UILabel()
+  private let value = UILabel()
+  private let chevron = UIImageView(image: UIImage(systemName: "chevron.up.chevron.down"))
+  private var enabled = true
 
   init(folders: [SnapshotFolder]) {
     self.folders = folders
     self.selectedIndex = FolderSnapshot.defaultIndex(folders)
     super.init(frame: .zero)
     backgroundColor = ShareStyle.surface
-    layer.cornerRadius = 12
-    layer.borderWidth = 1
-    layer.borderColor = ShareStyle.hairline.cgColor
-    clipsToBounds = true
-    table.backgroundColor = .clear
-    table.separatorColor = ShareStyle.hairline
-    table.separatorInset = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
-    table.rowHeight = UITableView.automaticDimension
-    table.estimatedRowHeight = 52
-    table.dataSource = self
-    table.delegate = self
-    table.register(FolderRowCell.self, forCellReuseIdentifier: FolderRowCell.reuse)
-    table.translatesAutoresizingMaskIntoConstraints = false
-    table.accessibilityLabel = "Dovo folders"
-    addSubview(table)
+    layer.cornerRadius = ShareStyle.controlRadius
+    layer.cornerCurve = .continuous
+
+    caption.text = "Folder"
+    caption.font = ShareStyle.font(.subheadline)
+    caption.textColor = ShareStyle.textPrimary
+    caption.adjustsFontForContentSizeCategory = true
+    caption.setContentHuggingPriority(.required, for: .horizontal)
+    caption.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+    value.font = ShareStyle.font(.subheadline)
+    value.textColor = ShareStyle.textSecondary
+    value.adjustsFontForContentSizeCategory = true
+    value.textAlignment = .right
+    value.lineBreakMode = .byTruncatingMiddle
+
+    chevron.tintColor = ShareStyle.chevron
+    chevron.contentMode = .scaleAspectFit
+    chevron.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .footnote, scale: .small)
+    chevron.setContentHuggingPriority(.required, for: .horizontal)
+
+    let row = UIStackView(arrangedSubviews: [caption, value, chevron])
+    row.axis = .horizontal
+    row.alignment = .center
+    row.spacing = 8
+    row.isUserInteractionEnabled = false
+    row.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(row)
+
+    // The whole row is the menu's button, without a press fill (owner rule).
+    button.showsMenuAsPrimaryAction = true
+    button.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(button)
+
     NSLayoutConstraint.activate([
-      table.topAnchor.constraint(equalTo: topAnchor),
-      table.bottomAnchor.constraint(equalTo: bottomAnchor),
-      table.leadingAnchor.constraint(equalTo: leadingAnchor),
-      table.trailingAnchor.constraint(equalTo: trailingAnchor),
+      row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
+      row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
+      row.topAnchor.constraint(equalTo: topAnchor, constant: 12),
+      row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12),
+      heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
+      button.leadingAnchor.constraint(equalTo: leadingAnchor),
+      button.trailingAnchor.constraint(equalTo: trailingAnchor),
+      button.topAnchor.constraint(equalTo: topAnchor),
+      button.bottomAnchor.constraint(equalTo: bottomAnchor),
     ])
+    refresh()
   }
 
   @available(*, unavailable)
@@ -143,81 +177,37 @@ final class FolderPickerView: UIView, UITableViewDataSource, UITableViewDelegate
 
   /// Enables or disables choosing (while saving).
   func setEnabled(_ enabled: Bool) {
-    table.isUserInteractionEnabled = enabled
-    table.alpha = enabled ? 1 : 0.6
+    self.enabled = enabled
+    refresh()
   }
 
-  func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { folders.count }
-
-  func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-    let cell = tableView.dequeueReusableCell(withIdentifier: FolderRowCell.reuse, for: indexPath) as! FolderRowCell
-    cell.configure(folders[indexPath.row], selected: indexPath.row == selectedIndex)
-    return cell
+  private func refresh() {
+    let choosable = folders.count > 1
+    value.text = selectedFolder.name
+    chevron.isHidden = !choosable
+    alpha = enabled ? 1 : 0.45
+    button.isEnabled = enabled && choosable
+    button.accessibilityLabel = "Folder"
+    button.accessibilityValue = selectedFolder.name
+    button.accessibilityHint = choosable ? "Chooses the Dovo folder the items go in" : nil
+    button.menu = choosable ? UIMenu(title: "Save in", children: folders.indices.map(action)) : nil
   }
 
-  func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-    let previous = selectedIndex
-    selectedIndex = indexPath.row
-    tableView.reloadRows(at: Array(Set([IndexPath(row: previous, section: 0), indexPath])), with: .none)
-    onSelect?(folders[indexPath.row])
-  }
-}
-
-/// One folder row: indented by depth, folder glyph, name, a check on the chosen row.
-final class FolderRowCell: UITableViewCell {
-  static let reuse = "FolderRowCell"
-  private let icon = UIImageView()
-  private let title = UILabel()
-  private let check = UIImageView(image: UIImage(systemName: "checkmark"))
-  private var indent: NSLayoutConstraint!
-
-  override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
-    super.init(style: style, reuseIdentifier: reuseIdentifier)
-    selectionStyle = .none // no press effect
-    backgroundColor = .clear
-    icon.tintColor = ShareStyle.textSecondary
-    icon.contentMode = .scaleAspectFit
-    title.font = ShareStyle.font(16, .regular)
-    title.adjustsFontForContentSizeCategory = true
-    title.textColor = ShareStyle.textPrimary
-    title.numberOfLines = 2
-    title.lineBreakMode = .byTruncatingMiddle
-    check.tintColor = ShareStyle.primary
-    check.contentMode = .scaleAspectFit
-    for v in [icon, title, check] as [UIView] {
-      v.translatesAutoresizingMaskIntoConstraints = false
-      contentView.addSubview(v)
-    }
-    indent = icon.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16)
-    NSLayoutConstraint.activate([
-      contentView.heightAnchor.constraint(greaterThanOrEqualToConstant: 52),
-      indent,
-      icon.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
-      icon.widthAnchor.constraint(equalToConstant: 22),
-      icon.heightAnchor.constraint(equalToConstant: 22),
-      title.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 12),
-      title.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 12),
-      title.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -12),
-      check.leadingAnchor.constraint(greaterThanOrEqualTo: title.trailingAnchor, constant: 8),
-      check.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),
-      check.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
-      check.widthAnchor.constraint(equalToConstant: 20),
-      check.heightAnchor.constraint(equalToConstant: 20),
-    ])
+  private func action(_ index: Int) -> UIAction {
+    let folder = folders[index]
+    return UIAction(
+      title: folder.name,
+      subtitle: FolderSnapshot.parentName(of: index, in: folders).map { "In \($0)" },
+      image: UIImage(systemName: folder.isImported ? "tray.and.arrow.down" : "folder"),
+      state: index == selectedIndex ? .on : .off
+    ) { [weak self] _ in self?.select(index) }
   }
 
-  @available(*, unavailable)
-  required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
-
-  func configure(_ folder: SnapshotFolder, selected: Bool) {
-    indent.constant = 16 + CGFloat(min(folder.depth, 6)) * 18
-    icon.image = UIImage(systemName: folder.isImported ? "tray.and.arrow.down" : "folder")
-    title.text = folder.name
-    check.isHidden = !selected
-    contentView.backgroundColor = selected ? ShareStyle.selected : .clear
-    accessibilityLabel = folder.depth > 0 ? "\(folder.name), subfolder" : folder.name
-    accessibilityTraits = selected ? [.button, .selected] : [.button]
-    isAccessibilityElement = true
+  private func select(_ index: Int) {
+    guard folders.indices.contains(index), index != selectedIndex else { return }
+    selectedIndex = index
+    refresh()
+    onSelect?(selectedFolder)
   }
 }
 #endif

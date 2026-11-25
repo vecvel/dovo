@@ -13,10 +13,19 @@ Pod::Spec.new do |s|
   s.license          = { :type => 'Proprietary', :text => 'Copyright Vecvel' }
   s.author           = { 'Vecvel' => 'support@vecvel.com' }
   s.source           = { :path => '.' }
-  s.source_files     = 'Classes/**/*.swift'
+  # Classes/Native/Simd/ holds the decoders' SIMD kernels (C with NEON intrinsics); their headers
+  # reach the Swift sources through the pod's umbrella header.
+  s.source_files     = 'Classes/**/*.{swift,h,c}'
+  s.public_header_files = 'Classes/Native/Simd/*.h'
+  # Generated step lists the kernels #include.
+  s.preserve_paths   = 'Classes/Native/Simd/*.inc'
   s.dependency 'Flutter'
   s.platform         = :ios, '15.0'
   s.swift_version    = '5.0'
+  # AV1 in software for devices without hardware AV1: built by tool/build_dav1d_xcframework.sh
+  # (git-ignored). Without it the app still builds; AV1 then plays only where the hardware decodes.
+  dav1d = 'Frameworks/Dav1d.xcframework'
+  s.vendored_frameworks = dav1d if File.exist?(File.join(__dir__, dav1d))
   s.frameworks       = 'AVFoundation', 'AVKit', 'MediaPlayer', 'CoreMedia', 'VideoToolbox', 'AudioToolbox', 'Network'
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',

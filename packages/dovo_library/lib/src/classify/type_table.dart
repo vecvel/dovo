@@ -100,12 +100,14 @@ const List<TypeRow> typeTable = [
       'org.matroska.mkv',
       'org.webmproject.webm',
       'com.microsoft.windows-media-wmv',
+      // Disc images: the player opens Blu-ray and DVD images (unencrypted) as videos.
+      'public.iso-image',
     },
-    mimes: {'application/x-matroska', 'application/vnd.rn-realmedia'},
+    mimes: {'application/x-matroska', 'application/vnd.rn-realmedia', 'application/x-iso9660-image'},
     mimePrefixes: {'video/'},
     extensions: {
       'mp4', 'm4v', 'mov', 'mkv', 'webm', 'avi', 'ts', 'm2ts', 'mts', 'flv', 'wmv', 'ogv', '3gp', '3g2', 'mpg', //
-      'mpeg', 'rm', 'rmvb',
+      'mpeg', 'rm', 'rmvb', 'iso',
     },
   ),
   TypeRow(

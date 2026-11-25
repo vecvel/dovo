@@ -52,6 +52,7 @@ final class FakeAvPlayerHost implements AvPlayerHost {
     String? errorMessage,
     int? playerId,
     double? rate,
+    List<AvChapterMsg>? chapters,
   }) async {
     _states.add(AvStateMsg(
       playerId: playerId ?? lastId!,
@@ -72,6 +73,7 @@ final class FakeAvPlayerHost implements AvPlayerHost {
       tracks: tracks,
       errorCode: errorCode,
       errorMessage: errorMessage,
+      chapters: chapters,
     ));
     await pumpEvents();
   }
@@ -141,6 +143,34 @@ final class FakeAvPlayerHost implements AvPlayerHost {
   Future<void> stop(int playerId) async => calls.add('stop');
   @override
   Future<void> dispose(int playerId) async => calls.add('dispose:$playerId');
+
+  @override
+  Future<void> setAudioDelay(int playerId, int delayMs) async => calls.add('audioDelay:$playerId:$delayMs');
+
+  @override
+  Future<void> setSubtitleDelay(int playerId, int delayMs) async => calls.add('subtitleDelay:$playerId:$delayMs');
+
+  @override
+  Future<void> setAudioFilter(int playerId, AvAudioFilterMsg filter) async => calls.add('audioFilter:$playerId');
+
+  @override
+  Future<void> setVideoAdjust(int playerId, AvVideoAdjustMsg adjust) async => calls.add('videoAdjust:$playerId');
+
+  @override
+  Future<void> setDeinterlace(int playerId, bool on) async => calls.add('deinterlace:$playerId:$on');
+
+  @override
+  Future<void> setSecondarySubtitle(int playerId, String? trackId) async =>
+      calls.add('secondarySubtitle:$playerId:$trackId');
+
+  @override
+  Future<void> setSubtitleStyle(int playerId, AvSubtitleStyleMsg style) async => calls.add('subtitleStyle:$playerId');
+
+  @override
+  Future<bool> addSubtitleFile(int playerId, String path) async {
+    calls.add('addSubtitleFile:$playerId');
+    return true;
+  }
 }
 
 /// Lets queued microtasks and zero-delay timers run.

@@ -113,6 +113,25 @@ struct MediaPacket {
   var format: MediaTrack? = nil
 }
 
+/// One chapter on the reader's timeline.
+struct MediaChapter: Equatable {
+  let startNs: Int64
+  let title: String?
+}
+
+/// A reader that knows the file's chapters (a Blu-ray playlist's marks).
+protocol MediaChapterProviding: AnyObject {
+  var chapters: [MediaChapter] { get }
+}
+
+/// A reader that plays a disc (a Blu-ray playlist, a DVD title set) rather than one file.
+protocol MediaDiscInfo: AnyObject {
+  /// "Blu-ray" or "DVD".
+  var discName: String { get }
+  /// The bytes the disc's streams take (for the statistics' average bit rate).
+  var discBytes: Int64 { get }
+}
+
 /// The containers the engine reads.
 enum MediaContainer: String {
   case matroska, mpegTs, mpegPs, avi, flv, ogg, asf, mp4
@@ -158,9 +177,10 @@ enum MediaReaders {
   /// MP4 / QuickTime: AVPlayer's own, so the engine reads them only when AVPlayer refuses one.
   static let fallbackExtensions: Set<String> = ["mp4", "m4v", "mov"]
 
-  /// A local file or an http(s) link with one of [extensions].
+  /// A local file or an http(s) link with one of [extensions], or a disc: an `.iso` image, a
+  /// Blu-ray `index.bdmv`, or a local folder (a disc root, its BDMV or VIDEO_TS folder).
   static func isCandidate(_ url: URL) -> Bool {
-    extensions.contains(url.pathExtension.lowercased()) && isReadable(url)
+    (extensions.contains(url.pathExtension.lowercased()) && isReadable(url)) || DiscLocation.isCandidate(url)
   }
 
   /// A local file or an http(s) link with one of [fallbackExtensions].
@@ -175,7 +195,21 @@ enum MediaReaders {
   }
 
   /// The reader for [url], or nil when no reader knows the file.
-  static func open(_ url: URL) -> MediaReader? {
+  static func open(_ url: URL) -> MediaReader? { try? openChecked(url) }
+
+  /// The reader for [url]; nil when no reader knows it, a DiscError when it is a disc that can't
+  /// play (encrypted, no title).
+  static func openChecked(_ url: URL) throws -> MediaReader? {
+    if DiscLocation.isCandidate(url) {
+      guard let disc = DiscLocation.find(url) else {
+        // An `.iso` without a disc on it, or a folder that holds none.
+        return nil
+      }
+      switch disc.kind {
+      case .bluRay: return try BluRayPlaylistReader(disc: BluRayDisc.open(disc))
+      case .dvd: return try DvdDiscReader.open(disc)
+      }
+    }
     guard let source = ByteSources.open(url) else { return nil }
     let reader = open(source, extension: url.pathExtension.lowercased())
     if let ps = reader as? MpegPsDemuxer, let palette = MpegPsDemuxer.discPalette(forVob: url) { ps.useDiscPalette(palette) }

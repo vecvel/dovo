@@ -192,16 +192,26 @@ enum Half {
     }
 }
 
-/// Loads `.vlut` files into [LutTexture]s, cached by path with a small LRU (thread-safe).
+/// Loads `.vlut` files into [LutTexture]s, cached by path with an LRU bounded by count and bytes
+/// (thread-safe).
+///
+/// The Filters panel renders a still of every bundled look (12) plus the imported LUTs through the
+/// session's store, and picking one then draws with that same LUT: the store keeps them all
+/// (a bundled 33-LUT is ≈ 0.3 MB), so a pick never decodes its `.vlut` again. 65-LUTs
+/// (≈ 2.4 MB each) are held back by [byteLimit].
 final class LutStore {
     private let lock = NSLock()
     private var cache: [String: LutTexture] = [:]
     private var order: [String] = []
-    /// Most textures kept (a 65-LUT is ≈ 2.4 MB as RGBAh).
+    private var bytes = 0
+    /// Most textures kept.
     let capacity: Int
+    /// Most texture bytes kept (the newest texture always stays).
+    let byteLimit: Int
 
-    init(capacity: Int = 8) {
+    init(capacity: Int = 20, byteLimit: Int = 24 << 20) {
         self.capacity = max(1, capacity)
+        self.byteLimit = max(0, byteLimit)
     }
 
     /// The texture of the `.vlut` at [url] (`file://` URL), loaded on first use.
@@ -218,10 +228,11 @@ final class LutStore {
         let texture = try LutTexture.make(n: table.n, halfs: table.halfs)
         lock.lock()
         defer { lock.unlock() }
-        cache[key] = texture
+        if let old = cache.updateValue(texture, forKey: key) { bytes -= old.byteCount }
+        bytes += texture.byteCount
         touch(key)
-        while order.count > capacity {
-            cache.removeValue(forKey: order.removeFirst())
+        while order.count > capacity || (bytes > byteLimit && order.count > 1) {
+            evictOldest()
         }
         return texture
     }
@@ -245,8 +256,12 @@ final class LutStore {
         defer { lock.unlock() }
         let keep = Int((Double(capacity) * fraction).rounded(.down))
         while order.count > keep {
-            cache.removeValue(forKey: order.removeFirst())
+            evictOldest()
         }
+    }
+
+    private func evictOldest() {
+        if let gone = cache.removeValue(forKey: order.removeFirst()) { bytes -= gone.byteCount }
     }
 
     private func touch(_ key: String) {
