@@ -74,6 +74,10 @@ enum NativeMediaNames {
     case .ogg: return "Ogg"
     case .asf: return "ASF / WMV"
     case .mp4: return "MP4 / QuickTime"
+    case .mxf: return "MXF"
+    case .wtv: return "Windows Recorded TV"
+    case .elementary: return "Raw stream"
+    case .audioFile: return "Audio file"
     }
   }
 

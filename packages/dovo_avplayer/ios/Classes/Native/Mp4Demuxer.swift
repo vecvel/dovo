@@ -607,6 +607,7 @@ final class Mp4Demuxer: MediaReader {
         m.codecId = "V_MPEG2"
       case "mp1v": m.codecId = "V_MPEG1"
       case "apch", "apcn", "apcs", "apco", "ap4h", "ap4x": m.codecId = "V_PRORES"
+      case "s263", "h263", "H263": m.codecId = "V_H263" // 3GPP H.263 (d263 holds only the profile / level)
       default: m.codecId = "V_QUICKTIME/" + type
       }
     }
@@ -760,6 +761,17 @@ final class Mp4Demuxer: MediaReader {
       }
       let float = type.hasPrefix("fl")
       m.codecId = float ? (little ? "A_PCM/FLOAT/IEEE" : "A_PCM/FLOAT/IEEE/BE") : (little ? "A_PCM/INT/LIT" : "A_PCM/INT/BIG")
+    case "samr", "sawb":
+      // 3GPP AMR (damr: vendor, mode set, frames per sample); each sample holds storage-format
+      // frames, a TOC byte each.
+      m.codecId = type == "samr" ? "A_AMR/NB" : "A_AMR/WB"
+      m.sampleRate = type == "samr" ? 8000 : 16000
+      m.channels = 1
+    case "sevc", "sqcp", "ssmv", "secb":
+      // 3GPP2 speech: EVRC, QCELP 13k, SMV, EVRC-B.
+      m.codecId = ["sevc": "A_EVRC", "sqcp": "A_QCELP", "ssmv": "A_SMV", "secb": "A_EVRC/B"][type] ?? "A_QUICKTIME/" + type
+      m.sampleRate = 8000
+      m.channels = 1
     default:
       m.codecId = "A_QUICKTIME/" + type
     }

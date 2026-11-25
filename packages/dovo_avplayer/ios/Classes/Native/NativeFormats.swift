@@ -349,10 +349,10 @@ enum NativeFormats {
       let rate = t.sampleRate, count = t.channels
       return Audio(decoderFactory: { DtsDecoder(sampleRate: rate, channels: count) }, passthrough: nil,
                    sampleRate: rate, framesPerPacket: 0, isAac: false, delayNs: 0)
-    case "A_PCM/INT/LIT", "A_PCM/INT/BIG", "A_PCM/FLOAT/IEEE":
-      // Linear PCM (AVI, ASF, Blu-ray LPCM): converted to Float32 by Dovo's own decoder.
+    case "A_PCM/INT/LIT", "A_PCM/INT/BIG", "A_PCM/FLOAT/IEEE", "A_PCM/FLOAT/IEEE/BE":
+      // Linear PCM (AVI, ASF, Blu-ray LPCM, WAV / AIFF / CAF): converted to Float32 by Dovo's own decoder.
       let rate = t.sampleRate, count = t.channels, bits = t.bitDepth ?? 16
-      let big = t.codecId == "A_PCM/INT/BIG", float = t.codecId == "A_PCM/FLOAT/IEEE"
+      let big = t.codecId.hasSuffix("/BIG") || t.codecId.hasSuffix("/BE"), float = t.codecId.hasPrefix("A_PCM/FLOAT")
       let make = { LinearPcmDecoder(sampleRate: rate, channels: count, bits: bits, bigEndian: big, isFloat: float) }
       guard make() != nil else { return nil }
       return Audio(decoderFactory: make, passthrough: nil, sampleRate: rate, framesPerPacket: 0, isAac: false, delayNs: 0)
