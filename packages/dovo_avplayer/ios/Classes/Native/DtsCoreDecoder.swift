@@ -111,8 +111,23 @@ struct DtsSynthesis {
     offset = 0
   }
 
-  /// One sample of each band in [input] → [bands] PCM samples in [out].
+  /// One sample of each band in [input] → [bands] PCM samples in [out]: the SIMD kernel
+  /// (Simd/dovo_simd_audio_dts.c), or the Swift reference below.
   mutating func run(_ input: UnsafeMutablePointer<Int32>, window: UnsafePointer<Int32>, out: UnsafeMutablePointer<Int32>) {
+    guard NativeSimd.enabled else { return runReference(input, window: window, out: out) }
+    let n = bands, ring = n * 16, start = offset
+    history.withUnsafeMutableBufferPointer { h in
+      overlap.withUnsafeMutableBufferPointer { o in
+        dovo_dts_synthesis(Int32(n), input, h.baseAddress!, Int32(start), o.baseAddress!, window, out,
+                           DtsDct.kernelTables)
+      }
+    }
+    offset = (offset - n) & (ring - 1)
+  }
+
+  /// The Swift reference of `run`.
+  mutating func runReference(_ input: UnsafeMutablePointer<Int32>, window: UnsafePointer<Int32>,
+                             out: UnsafeMutablePointer<Int32>) {
     let n = bands, ring = n * 16, half = n / 2
     let shift = n == 32 ? 21 : 20
     history.withUnsafeMutableBufferPointer { h in
@@ -144,6 +159,17 @@ struct DtsSynthesis {
 
 /// The half-length inverse DCTs of the integer synthesis (32 and 64 points).
 enum DtsDct {
+  /// The tables as the SIMD kernels read them (copies that are never freed).
+  static let kernelTables: UnsafePointer<DovoDtsTables> = {
+    let t = UnsafeMutablePointer<DovoDtsTables>.allocate(capacity: 1)
+    t.initialize(to: DovoDtsTables(
+      dctA: DtsTables.dctA.permanentCopy(), dctB: DtsTables.dctB.permanentCopy(),
+      mod32a: DtsTables.modulation32a.permanentCopy(), mod32b: DtsTables.modulation32b.permanentCopy(),
+      mod32c: DtsTables.modulation32c.permanentCopy(), mod64a: DtsTables.modulation64a.permanentCopy(),
+      mod64b: DtsTables.modulation64b.permanentCopy(), mod64c: DtsTables.modulation64c.permanentCopy()))
+    return UnsafePointer(t)
+  }()
+
   private static func sumA(_ x: UnsafePointer<Int32>, _ y: UnsafeMutablePointer<Int32>, _ n: Int) {
     for i in 0..<n { y[i] = x[2 * i] &+ x[2 * i + 1] }
   }
