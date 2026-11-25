@@ -574,6 +574,7 @@ Map<EditorActionId, EditorActionBinding> _builtInBindings() {
     EditorActionId.showShortcuts: EditorActionBinding(
       id: EditorActionId.showShortcuts,
       handler: (ctx) => ShortcutsSheet.show(ctx.context, projectId: ctx.projectId),
+      isVisible: (ctx) => ShortcutsSheet.shownIn(ctx.context),
     ),
   };
 }
@@ -655,10 +656,11 @@ class EditorActionRegistry {
   /// combo.
   EditorKeyCombo? comboOf(ShortcutActivator activator) => _comboOf[activator];
 
-  /// "Split (S)"-style tooltip text: [label] and the primary shortcut of [id], if any.
-  String tooltip(EditorActionId id, [String? label]) {
+  /// "Split (S)"-style tooltip text: [label] and the primary shortcut of [id], if any. Without
+  /// [showKeys] (phones, [ShortcutsSheet.shownIn]) it is the label alone.
+  String tooltip(EditorActionId id, [String? label, bool showKeys = true]) {
     final s = spec(id);
-    final shortcut = s.primaryShortcut;
+    final shortcut = showKeys ? s.primaryShortcut : null;
     final text = label ?? s.label;
     return shortcut == null ? text : '$text ($shortcut)';
   }
@@ -702,20 +704,23 @@ class EditorActionRegistry {
   static EditorActionContext _asSemantics(EditorActionContext ctx) => ctx is WidgetActionContext ? ctx.withSource(EditorActionSource.semantics) : ctx;
 
   /// Menu entries for [ids] (a context menu or a "more" menu): enabled state, icon, the shortcut as
-  /// the trailing text, and [onRun] after the action ran. Hidden actions are left out.
+  /// the trailing text, and [onRun] after the action ran. Hidden actions are left out. The shortcut
+  /// shows where [showKeys] says so, by default where [ShortcutsSheet.shownIn] the menu's context.
   List<DovoMenuEntry> menuEntries(
     EditorActionContext ctx,
     Iterable<EditorActionId> ids, {
     bool Function(EditorActionId id)? selected,
     bool Function(EditorActionId id)? destructive,
     VoidCallback? onRun,
+    bool? showKeys,
   }) {
+    final keys = showKeys ?? ShortcutsSheet.shownIn(ctx.context);
     final out = <DovoMenuEntry>[];
     for (final id in ids) {
       final s = spec(id);
       if (!s.isVisible(ctx)) continue;
       final enabled = s.isEnabled(ctx);
-      final shortcut = s.primaryShortcut;
+      final shortcut = keys ? s.primaryShortcut : null;
       out.add(DovoMenuItem(
         label: s.label,
         icon: s.icon,

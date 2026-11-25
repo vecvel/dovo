@@ -2,11 +2,13 @@
 //
 // The shortcuts sheet (ux.md §15.2): generated from the registry, so it lists exactly the actions
 // that have a shortcut on the platform, grouped, with ⌘ or Ctrl glyphs; disabled actions stay
-// listed and explain why; it fits every surface and follows the owner UI rules.
+// listed and explain why; it fits every surface and follows the owner UI rules. Its entry points
+// (the `showShortcuts` action) and key labels show on desktops and tablets, never on phones.
 
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderListenable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/editor/actions/editor_action_registry.dart';
 import 'package:dovo_editor/src/editor/actions/shortcuts_sheet.dart';
@@ -49,6 +51,23 @@ class Material2 extends StatelessWidget {
 }
 
 Iterable<ShortcutRow> rows(WidgetTester tester) => tester.widgetList<ShortcutRow>(find.byType(ShortcutRow));
+
+/// An action context over a real widget context (no providers).
+final class _WidgetCtx implements EditorActionContext {
+  _WidgetCtx(this.context);
+
+  @override
+  final BuildContext context;
+
+  @override
+  ProjectId get projectId => _id;
+
+  @override
+  EditorActionSource get source => EditorActionSource.keyboard;
+
+  @override
+  T read<T>(ProviderListenable<T> provider) => throw UnimplementedError();
+}
 
 void main() {
   final log = ActionLog();
@@ -182,6 +201,44 @@ void main() {
           final right = box.localToGlobal(Offset(box.size.width, 0)).dx;
           expect(right, lessThanOrEqualTo(width + 0.5));
         }
+      });
+    }
+  });
+
+  group('shown by form factor and platform', () {
+    // (surface, shown): phones of either platform and orientation hide it; tablets (iPad is iOS too)
+    // and desktops at any window size show it.
+    const cases = <(EditorSurface, bool)>[
+      (EditorSurface(Size(390, 844), platform: TargetPlatform.iOS), false),
+      (EditorSurface(Size(844, 390), platform: TargetPlatform.iOS), false),
+      (EditorSurface(Size(360, 740)), false),
+      (EditorSurface(Size(820, 1180), platform: TargetPlatform.iOS), true),
+      (EditorSurface(Size(1376, 1032), platform: TargetPlatform.iOS), true),
+      (EditorSurface(Size(800, 1280)), true),
+      (EditorSurface(Size(1280, 800), platform: TargetPlatform.macOS), true),
+      (EditorSurface(Size(400, 500), platform: TargetPlatform.macOS), true),
+      (EditorSurface(Size(390, 844), platform: TargetPlatform.windows), true),
+      (EditorSurface(Size(390, 844), platform: TargetPlatform.linux), true),
+    ];
+    for (final (surface, shown) in cases) {
+      testWidgets('${surface.name}: ${shown ? 'shown' : 'hidden'}', (tester) async {
+        late BuildContext context;
+        await EditorTestHarness().pumpApp(
+          tester,
+          Builder(builder: (c) {
+            context = c;
+            return const SizedBox.shrink();
+          }),
+          surface: surface,
+        );
+        expect(ShortcutsSheet.shownIn(context), shown);
+        final registry = EditorActionRegistry(bindings: const {}, apple: EditorActionRegistry.isApplePlatform(surface.platform));
+        final ctx = _WidgetCtx(context);
+        expect(registry.spec(EditorActionId.showShortcuts).isVisible(ctx), shown, reason: 'the action behind every entry point');
+        expect(registry.invoke(EditorActionId.showShortcuts, ctx), shown ? EditorActionResult.ran : EditorActionResult.hidden);
+        await tester.pumpAndSettle();
+        expect(find.byType(ShortcutsSheet), shown ? findsOneWidget : findsNothing);
+        expect(registry.spec(EditorActionId.split).shortcuts, isNotEmpty, reason: 'the shortcuts stay registered');
       });
     }
   });
