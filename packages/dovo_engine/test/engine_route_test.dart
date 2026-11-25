@@ -20,7 +20,8 @@ void main() {
     }
 
     test('native engine on: files its readers know ask the native side first; links and other files do not', () {
-      for (final ext in ['mkv', 'MKV', 'webm', 'ts', 'm2ts', 'MTS', 'avi', 'flv', 'ogv', 'wmv', 'mpg', 'mpeg', 'VOB']) {
+      const nativeFiles = ['mkv', 'MKV', 'webm', 'ts', 'm2ts', 'MTS', 'avi', 'flv', 'ogv', 'wmv', 'mpg', 'mpeg', 'VOB'];
+      for (final ext in [...nativeFiles, 'rm', 'RMVB', 'ra']) {
         expect(routeFor(MediaSource.file('/media/clip.$ext'), nativeEngine: true), EngineRoute.avPlayerIfPlayable,
             reason: ext);
       }
@@ -40,7 +41,7 @@ void main() {
         expect(routeFor(MediaSource.file('/media/clip.$ext'), nativeEngine: true), EngineRoute.avPlayerIfPlayable,
             reason: ext);
       }
-      for (final ext in ['srt', 'mid', 'txt']) {
+      for (final ext in ['srt', 'mid', 'txt', 'ram']) {
         expect(routeFor(MediaSource.file('/media/clip.$ext'), nativeEngine: true), EngineRoute.mpv, reason: ext);
       }
       expect(routeFor(MediaSource.file('/media/clip.mkv')), EngineRoute.mpv, reason: 'off by default');

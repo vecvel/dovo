@@ -22,9 +22,14 @@
 // image of it). `selfcheck` also runs the disc checks: title choice, multi-clip continuity, seek
 // accuracy, chapters, encrypted-disc refusal, UDF images with a metadata partition, DVD title sets.
 // Subtitle files: `subs file [encoding]` prints the format, encoding and cues SubtitleFiles reads.
+//
+// Decoder checks against a reference decode: `audiopcm file out.f32 [track]` writes a file's audio
+// as interleaved float32, `videoyuv file out.yuv [max]` its pictures as I420 (times in out.yuv.txt),
+// `packets file out.txt` every packet as text.
 
 import AVFoundation
 import CoreMedia
+import CoreVideo
 import Foundation
 import ImageIO
 
@@ -41,7 +46,8 @@ if args.count >= 2 && args[1] == "simd" {
 guard args.count >= 3 else { fail("usage: native_codecs dts|thd|mkvaudio|rewrap|hls|hlsserve|demux|bdinfo|bdmake|selfcheck|simd <file> [out]") }
 // Modes that read the file through a reader don't load it whole.
 let data: Data = {
-  if ["mkvaudio", "rewrap", "hls", "hlsserve", "selfcheck", "demux", "bdinfo", "bdmake"].contains(args[1]) { return Data() }
+  if ["mkvaudio", "rewrap", "hls", "hlsserve", "selfcheck", "demux", "bdinfo", "bdmake", "audiopcm", "videoyuv",
+      "packets"].contains(args[1]) { return Data() }
   guard let bytes = FileManager.default.contents(atPath: args[2]) else { fail("can't read the file") }
   return bytes
 }()
@@ -322,6 +328,90 @@ case "hlsserve":
     print(url.appendingPathComponent("master.m3u8").absoluteString)
   }
   dispatchMain()
+case "audiopcm":
+  // A file's first audio track (or track N) through its reader and decoder, written as
+  // interleaved float32 little-endian PCM, for comparison with a reference decode.
+  guard args.count >= 4, let reader = MediaReaders.open(URL(fileURLWithPath: args[2])) else { fail("usage: audiopcm <file> <out.f32> [track]") }
+  let wanted = args.count > 4 ? Int(args[4]) : nil
+  guard let track = reader.tracks.first(where: { $0.kind == .audio && (wanted == nil || $0.number == wanted) }) else { fail("no audio track") }
+  guard let format = NativeFormats.audio(track), let decoder = format.makeDecoder() else { fail("\(track.codecId): no decoder") }
+  var out = Data(), packets = 0, frames = 0, empty = 0
+  let started = Date()
+  while let p = reader.nextPacket() {
+    guard p.track == track.number else { continue }
+    packets += 1
+    guard let sample = decoder.decode(p.data, ptsNs: p.ptsNs), let block = CMSampleBufferGetDataBuffer(sample) else {
+      empty += 1
+      continue
+    }
+    frames += CMSampleBufferGetNumSamples(sample)
+    let length = CMBlockBufferGetDataLength(block)
+    var bytes = Data(count: length)
+    _ = bytes.withUnsafeMutableBytes { CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: length, destination: $0.baseAddress!) }
+    out.append(bytes)
+  }
+  try! out.write(to: URL(fileURLWithPath: args[3]))
+  print("audiopcm \(track.codecId) rate=\(decoder.sampleRate) ch=\(decoder.channels) packets=\(packets) frames=\(frames) empty=\(empty) in \(String(format: "%.3f", Date().timeIntervalSince(started)))s")
+case "videoyuv":
+  // A file's first video track through its reader and software decoder, written as raw I420
+  // pictures in presentation order, with one line per picture (time and size) in <out>.txt.
+  guard args.count >= 4, let reader = MediaReaders.open(URL(fileURLWithPath: args[2])) else { fail("usage: videoyuv <file> <out.yuv> [max]") }
+  let limit = args.count > 4 ? Int(args[4]) ?? Int.max : Int.max
+  guard let track = reader.tracks.first(where: { $0.kind == .video }) else { fail("no video track") }
+  guard let decoder = NativeVideoDecoders.make(for: track) else { fail("\(track.codecId): no decoder") }
+  FileManager.default.createFile(atPath: args[3], contents: nil)
+  let handle = FileHandle(forWritingAtPath: args[3])!
+  var times = "", pictures = 0, packets = 0
+  func write(_ list: [NativePicture]) {
+    for picture in list where pictures < limit {
+      let buffer = picture.pixels
+      CVPixelBufferLockBaseAddress(buffer, .readOnly)
+      let w = CVPixelBufferGetWidth(buffer), h = CVPixelBufferGetHeight(buffer)
+      var y = Data(capacity: w * h), u = Data(capacity: w * h / 4), v = Data(capacity: w * h / 4)
+      let luma = CVPixelBufferGetBaseAddressOfPlane(buffer, 0)!.assumingMemoryBound(to: UInt8.self)
+      let lumaStride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
+      for row in 0..<h { y.append(luma + row * lumaStride, count: w) }
+      let chroma = CVPixelBufferGetBaseAddressOfPlane(buffer, 1)!.assumingMemoryBound(to: UInt8.self)
+      let chromaStride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 1)
+      for row in 0..<((h + 1) / 2) {
+        for col in 0..<((w + 1) / 2) {
+          u.append(chroma[row * chromaStride + 2 * col])
+          v.append(chroma[row * chromaStride + 2 * col + 1])
+        }
+      }
+      CVPixelBufferUnlockBaseAddress(buffer, .readOnly)
+      handle.write(y + u + v)
+      times += "\(picture.ptsNs / 1_000_000) \(w)x\(h)\n"
+      pictures += 1
+    }
+  }
+  let started = Date()
+  while let p = reader.nextPacket() {
+    guard p.track == track.number else { continue }
+    packets += 1
+    write(decoder.decode(p.data, ptsNs: p.ptsNs, dtsNs: p.dtsNs, keyframe: p.keyframe))
+    if pictures >= limit { break }
+  }
+  write(decoder.flush())
+  try! times.write(toFile: args[3] + ".txt", atomically: true, encoding: .utf8)
+  print("videoyuv \(track.codecId) \(decoder.width)x\(decoder.height) packets=\(packets) pictures=\(pictures) in \(String(format: "%.3f", Date().timeIntervalSince(started)))s")
+case "packets":
+  // Every packet of a file through its reader, as plain text for decoder work: per track
+  // "T number kind codecId rate channels width height privateHex", then per packet
+  // "P track ptsMs key hexData".
+  guard args.count >= 4, let reader = MediaReaders.open(URL(fileURLWithPath: args[2])) else { fail("usage: packets <file> <out.txt>") }
+  var text = ""
+  for t in reader.tracks {
+    let hex = (t.codecPrivate ?? Data()).map { String(format: "%02x", $0) }.joined()
+    text += "T \(t.number) \(t.kind.rawValue) \(t.codecId) \(Int(t.sampleRate)) \(t.channels) \(t.width) \(t.height) \(hex.isEmpty ? "-" : hex)\n"
+  }
+  var count = 0
+  while let p = reader.nextPacket() {
+    text += "P \(p.track) \(p.ptsNs / 1_000_000) \(p.keyframe ? 1 : 0) \(p.data.map { String(format: "%02x", $0) }.joined())\n"
+    count += 1
+  }
+  try! text.write(toFile: args[3], atomically: true, encoding: .utf8)
+  print("packets \(count)")
 case "bdinfo":
   DiscChecks.info(args[2])
 case "bdmake":
@@ -360,6 +450,7 @@ enum SelfCheck {
     programmeChange()
     largeTsScan()
     failures += DiscChecks.run()
+    failures += RealMediaChecks.run()
     print(failures == 0 ? "selfcheck passed" : "selfcheck: \(failures) failed")
     return failures == 0
   }

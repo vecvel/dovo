@@ -7,6 +7,7 @@ Picture for every format.
 |---|---|
 | MP4, MOV and M4V in formats iOS plays itself | AVPlayer, as before. Keeps AirPlay video to the TV. |
 | MKV and WebM with H.264 or HEVC video, and AAC, AC3, E-AC3 or MP3 audio | **Native engine**: our own Matroska reader, Apple's hardware decoder, PiP |
+| RealMedia (`.rm`, `.rmvb`, `.ra`): RealVideo 1.0–4.0; Cook, ATRAC3, RealAudio 14.4 / 28.8, Sipro, AAC, AC-3 | **Native engine**: our own RealMedia reader and decoders (see *RealMedia* below) |
 | Everything else | libmpv, as before, until later phases cover it |
 
 The native engine is behind `DOVO_NATIVE_ENGINE`, which is off by default. The owner's builds pass
@@ -443,3 +444,74 @@ an http(s) link read by range), a disc root folder, its `BDMV` or `VIDEO_TS` fol
   their interleaved blocks as stored; incrementally written UDF (VAT) isn't read; on iOS a disc
   folder can be opened from the app's own folder (Files sharing) but there is no folder picker
   yet, so a `BDMV` folder elsewhere needs a picker that keeps a security-scoped folder bookmark.
+
+## RealMedia (2026-11-26, branch `formats-real`)
+
+RealMedia files play in the native engine with our own reader and decoders; nothing comes from a
+library. The formats have no public specification: the decoders were written from a study of the
+reference implementations and checked against a reference decode, and the number tables they need
+come through the generated-table pipeline (`gen_real_video12_tables.py`, `gen_real_video34_tables.py`,
+`gen_cook_tables.py`, `gen_atrac3_tables.py`, `gen_real_speech_tables.py`; credited on the
+Licences screen). Harness- and oracle-checked on the FATE samples; not yet tried on the phone.
+
+| Format | Code | Status |
+|---|---|---|
+| RealMedia container (`.rm`, `.rmvb`), stand-alone RealAudio (`.ra` v3/v4/v5) | `RealMediaDemuxer`, `RealMediaHeaders` | Packets identical to the reference demuxer on every sample |
+| RealVideo 3.0 / 4.0 (RV30, RV40) | `RealVideo34Decoder`, `…Dsp`, `…Codes`, `…Tables` | **Bit-exact**: every picture identical (RV30 352×240 and 160×120, RV40 576×320 with B-frames), presentation times identical |
+| RealVideo 1.0 / 2.0 (RV10, RV20) | `RealVideo12Decoder` on the H.263 decoder's bit reader, tables, transform and motion compensation | 54–77 dB PSNR per picture (the 8×8 IDCT is not specified exactly); every picture, in order |
+| Cook (RealAudio G2/8): mono, stereo, joint stereo, multichannel | `CookDecoder` | 47.7–97 dB PSNR (noise filling is random by design) |
+| ATRAC3 in RealMedia (joint stereo included) | `Atrac3Decoder` | 122–160 dB PSNR against the current reference |
+| RealAudio 1.0 (14.4) | `RealAudio144Decoder` | **Bit-exact** |
+| RealAudio 2.0 (28.8) | `RealAudio288Decoder` | 112–118 dB PSNR |
+| Sipro 5.0 / 6.5 / 8.5 / 16 kbit/s | `SiproDecoder`, `RealSpeechFilters` | 132–148 dB PSNR |
+| AAC (`raac`/`racp`), AC-3 (`dnet`) in RealMedia | the existing decoders | routed as `A_AAC` / `A_AC3` |
+
+- **Reader** (`RealMediaDemuxer.swift`): the file header, PROP (length, index and data offsets),
+  CONT (title, author, copyright, comment), MDPR per stream with multi-rate MLTI groups (each
+  encoding a track, the first one default) and the logical-fileinfo properties, DATA chunks
+  (several in a row), version 0 and 1 packet headers, and a search for the next good header after
+  damage. Video frames are gathered from whole-frame, multi-frame and sliced packets into the slice
+  table layout Matroska also uses for RealVideo. Audio interleaving is undone a block at a time
+  (28.8's `Int4`, the generic `genr` of Cook and ATRAC3, Sipro's `sipr` with its nibble swap);
+  `vbrs`/`vbrf` AAC packets are split at their length tables; byte-swapped AC-3 is put right.
+  Every audio packet leaves as one codec frame, timed from its block. Seeking uses the INDX
+  chunk's keyframes, or one walk over the packet headers. Track ids follow Matroska (`V_REAL/RV40`,
+  `A_REAL/COOK`, …), so RealVideo in Matroska takes the same decoders.
+- **RealAudio in Matroska:** Matroska stores RealAudio as interleave rows (one row per block) with
+  the RealAudio header as CodecPrivate. The Matroska reader undoes the interleaving with the same
+  shared `RealAudioDeinterleaver` (`RealAudioInterleave.swift`) the RealMedia reader uses: the
+  codec picks the interleaver (Cook and ATRAC3 `genr`, Sipro `sipr`, 28.8 `Int4`), the header gives
+  the geometry (rows, row size, frame and sub-packet sizes). A track whose header is missing or
+  doesn't hold together is marked unusable (held back, never played as noise). `selfcheck` writes
+  the RealMedia samples' raw rows into synthetic Matroska files (Cook stereo and mono, Sipro 8.5
+  and 16k, 28.8) and checks that they decode to exactly the same samples as the RealMedia files,
+  and that a RealAudio track without its header is held back.
+- **RealVideo 3.0 / 4.0:** slice headers with picture size changes (RV30's size list, RV40's
+  coded sizes), intra 4×4 (nine modes from neighbour context codes) and 16×16 with a separate DC
+  block, P 16×16 / 16×8 / 8×16 / 8×8 and 16×16 with separate DC, skip runs, B forward / backward /
+  bidirectional / direct with distance-scaled vectors, third-sample (RV30) and quarter-sample (RV40)
+  luma filters, eighth-sample chroma, RV40's distance-weighted blending, the 4×4 integer transform,
+  both deblocking filters row by row, and presentation order with B-picture times from the picture
+  clock. 576×320 RV40 decodes at about 220 pictures a second on one Mac core.
+- **RealVideo 1.0 / 2.0:** both picture headers (RV10's DC differences and slice positions; RV20's
+  clock, size list and slice addresses), H.263 macroblocks with RV20's advanced intra coding
+  (DC/AC prediction, its own coefficient code), modified quantisation with the chroma quantiser,
+  the in-loop deblocking filter and B pictures (direct, forward, backward, bidirectional).
+- **Cook:** scrambled groups, gain profiles, envelopes, the bit allocation and vector codes,
+  joint stereo coupling and multichannel groups by channel mask; the first two frames prime the
+  overlap.
+- **ATRAC3:** gain control, tonal components, 32-subband spectra with constant- or variable-length
+  codes, four inverse MDCT bands with QMF synthesis, joint stereo matrixing and weighting.
+- **Speech:** 14.4 is integer and bit-exact; 28.8's backward-adaptive synthesis and gain predictors
+  (hybrid windows, Levinson-Durbin); Sipro's four modes with their postfilters.
+- **Also fixed on the way:** the shared H.263 / MPEG-4 motion vector code had wrong codes for
+  differences 17–32 (it broke RV10/RV20 and any H.263 or MPEG-4 Part 2 stream with large vectors).
+- **Harness:** `audiopcm`, `videoyuv` and `packets` modes (see `main.swift`); every decoder was also
+  fed truncated and byte-flipped packets (eight to ten seeds per sample) without a crash or hang.
+- **Limits:** RealAudio Lossless (`LSD:`, `A_REAL/RALF`) has no decoder, so those files stay
+  refused; RV10's overlapped motion compensation variant (sub-version micro 2) is not done; RealVideo
+  6 (`.rmhd`) is not part of RealMedia's classic formats and is not handled; a damaged final
+  interleave block is dropped rather than zero-filled.
+- **Routing:** `.rm`, `.rmvb` and `.ra` go to the native engine (`nativeEngineExtensions`; `.ra` is
+  the one audio-only extension there, since nothing else plays it on iOS, and the library files it
+  as audio). `.ram` is a RealMedia playlist of links, not audio, and stays out.

@@ -139,6 +139,7 @@ enum MediaContainer: String {
   case mxf, wtv
   /// A raw elementary stream, and a plain audio file (WAV / AIFF / CAF…) (ElementaryStreams).
   case elementary, audioFile
+  case realMedia
 }
 
 /// A container reader: tracks, length and compressed packets in storage order.
@@ -177,6 +178,7 @@ enum MediaReaders {
     // MXF, Windows recordings, raw video streams and the audio formats AVPlayer doesn't play.
     "mxf", "wtv", "dvr-ms", "h264", "264", "avc", "h265", "hevc", "265", "vvc", "266", "ivf", "obu", "y4m", "m2v", "mpv",
     "dts", "dtshd", "mlp", "thd", "w64", "rf64", "bw64",
+    "rm", "rmvb", "ra",
   ]
 
   /// MP4 / QuickTime and the audio files AVPlayer plays itself (it keeps them: AirPlay, Now
@@ -243,6 +245,7 @@ enum MediaReaders {
     case .mxf: return MxfDemuxer(source: source)
     case .wtv: return WtvDemuxer(source: source)
     case .elementary, .audioFile: return ElementaryStreams.open(source, extension: ext, reopen: reopen)
+    case .realMedia: return RealMediaDemuxer(source: source)
     case nil:
       // A transport stream that starts mid-packet resyncs inside the reader.
       if ["ts", "m2ts", "mts", "m2t", "tsv"].contains(ext) { return MpegTsDemuxer(source: source) }
@@ -272,6 +275,7 @@ enum MediaReaders {
     if at(0, Array("FORM".utf8)), at(8, Array("AIFF".utf8)) || at(8, Array("AIFC".utf8)) { return .audioFile }
     if at(0, Array("caff".utf8)) || at(0, Array("riff".utf8)) { return .audioFile }
     if ["fLaC", "DKIF", "YUV4MPEG2 "].contains(where: { at(0, Array($0.utf8)) }) { return .elementary }
+    if at(0, Array(".RMF".utf8)) || at(0, Array(".RMP".utf8)) || at(0, [0x2E, 0x72, 0x61, 0xFD]) { return .realMedia }
     // ISO base media / QuickTime: a known box type in the first box header.
     if head.count >= 8, ["ftyp", "moov", "mdat", "free", "wide", "skip", "pnot", "styp", "sidx"].contains(where: { at(4, Array($0.utf8)) }) {
       return .mp4

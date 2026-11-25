@@ -28,6 +28,10 @@ enum NativeMediaNames {
     "A_MPEG/L2": "MPEG Layer II", "A_MPEG/L3": "MP3", "A_SPEEX": "Speex", "A_G711": "G.711",
     "A_PCM/INT/LIT": "PCM", "A_PCM/INT/BIG": "PCM", "A_PCM/FLOAT/IEEE": "PCM (float)",
     "A_PCM/FLOAT/IEEE/BE": "PCM (float)", "A_MS/ACM": "Windows Media Audio",
+    "V_REAL/RV10": "RealVideo 1.0", "V_REAL/RV20": "RealVideo 2.0", "V_REAL/RV30": "RealVideo 3.0",
+    "V_REAL/RV40": "RealVideo 4.0", "A_REAL/COOK": "RealAudio Cook", "A_REAL/ATRC": "ATRAC3",
+    "A_REAL/14_4": "RealAudio 14.4", "A_REAL/28_8": "RealAudio 28.8", "A_REAL/SIPR": "RealAudio Sipro",
+    "A_REAL/RALF": "RealAudio Lossless",
   ]
   private static let codecPrefixes: [(String, String)] = [("A_AAC/", "AAC"), ("V_QUICKTIME/", "QuickTime video"),
                                                           ("A_QUICKTIME/", "QuickTime audio"), ("A_FLV/", "FLV audio")]
@@ -78,6 +82,7 @@ enum NativeMediaNames {
     case .wtv: return "Windows Recorded TV"
     case .elementary: return "Raw stream"
     case .audioFile: return "Audio file"
+    case .realMedia: return "RealMedia"
     }
   }
 
