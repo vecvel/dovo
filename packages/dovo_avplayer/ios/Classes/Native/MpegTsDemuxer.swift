@@ -196,6 +196,8 @@ final class MpegTsDemuxer: MediaReader {
   private static let probeStart: Int64 = 4 * 1024 * 1024
   private static let probeWindow: Int64 = 1024 * 1024
   private static let teletextShownNs: Int64 = 12_000_000_000
+  /// The codec id of a private data stream whose frames are still to tell what it is.
+  private static let privateCodec = "A_PRIVATE"
 
   /// The packet size and the offset of the first whole packet in [head], or nil when [head] isn't
   /// a transport stream.
@@ -537,7 +539,10 @@ final class MpegTsDemuxer: MediaReader {
         default: continue
         }
       }
-      return nil
+      // Private data without a descriptor saying what it is: audio frames are looked for (the
+      // first PES decides between AC-3 and DTS); a stream that shows neither never becomes a track,
+      // and it doesn't keep the probe reading.
+      return (.framed(.ac3), .audio, Self.privateCodec)
     default:
       return nil
     }
@@ -629,7 +634,7 @@ final class MpegTsDemuxer: MediaReader {
     case .video:
       return s.track.codecPrivate == nil || (s.track.defaultDurationNs == nil && s.probeTimes.count < 12)
         || (s.signals?.sawKeyframe == false && s.probeTimes.count < 12)
-    case .framed, .latm, .trueHd, .blurayPcm: return !s.seen
+    case .framed, .latm, .trueHd, .blurayPcm: return !s.seen && s.declaredCodec != privateCodec
     default: return false
     }
   }
@@ -638,7 +643,11 @@ final class MpegTsDemuxer: MediaReader {
   /// [probeWindow] reads further in for streams still silent. The earliest first time sets the base.
   private func probe() {
     for s in streams.values { if case .video = s.payload { s.signals = VideoStreamSignals() } }
-    scan(until: firstPacket + Self.probeStart)
+    // From the start of the file, not from the programme table: a recording cut in the middle of
+    // a broadcast can carry its first PAT/PMT long after the first packets of its streams.
+    position = firstPacket
+    chunk = Data()
+    scan(until: firstPacket + Self.probeStart, includingPrivate: true)
     var offset = firstPacket + 2 * Self.probeStart
     while streams.values.contains(where: Self.isOpen), offset < source.size {
       for s in streams.values { s.reset() }
@@ -687,8 +696,11 @@ final class MpegTsDemuxer: MediaReader {
   }
 
   /// Steps through packets up to [limit] while a stream is open.
-  private func scan(until limit: Int64) {
-    while position < min(limit, source.size), streams.values.contains(where: Self.isOpen) {
+  private func scan(until limit: Int64, includingPrivate: Bool = false) {
+    func open(_ s: Stream) -> Bool {
+      Self.isOpen(s) || (includingPrivate && !s.seen && s.declaredCodec == Self.privateCodec)
+    }
+    while position < min(limit, source.size), streams.values.contains(where: open) {
       guard step() else { break }
       pending.removeAll(keepingCapacity: true)
       pendingHead = 0
@@ -883,6 +895,10 @@ final class MpegTsDemuxer: MediaReader {
           if kind == .mpeg, case .frame = AudioFrameParser.header(.ac3, payload, 0) {
             s.payload = .framed(.ac3)
             s.splitter = AudioFrameSplitter(kind: .ac3)
+            pidPayloads[s.pid] = s.payload
+          } else if kind == .ac3, case .frame = AudioFrameParser.header(.dts, payload, 0) {
+            s.payload = .framed(.dts)
+            s.splitter = AudioFrameSplitter(kind: .dts)
             pidPayloads[s.pid] = s.payload
           } else if kind == .adts, payload[0] == 0x56, payload[1] & 0xE0 == 0xE0 {
             s.payload = .latm

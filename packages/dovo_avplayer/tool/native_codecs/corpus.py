@@ -59,7 +59,7 @@ def run(cmd, timeout, **kw):
 
 def oracle_probe(path):
     r = run(["ffprobe", "-v", "error", "-count_packets", "-show_entries",
-             "format=format_name,duration:stream=index,codec_type,codec_name,width,height,sample_rate,channels,"
+             "format=format_name,duration:stream=index,id,codec_type,codec_name,width,height,sample_rate,channels,"
              "nb_read_packets,disposition", "-of", "json", path], 60)
     if r is None or r.returncode != 0:
         return None
@@ -320,6 +320,11 @@ def check_file(args, path):
                 (problems if len(ours) < len(theirs) and any(s.get("codec_name") in CLAIMED_CODECS for s in theirs) else notes).append(
                     f"{kind} tracks {len(ours)} vs {len(theirs)}")
                 continue
+            # Transport streams: our track numbers are the PIDs, the reference lists the PMT's
+            # order; pair them by PID when every one is there.
+            ids = [int(str(x.get("id", "")), 16) if str(x.get("id", "")).startswith("0x") else None for x in theirs]
+            if all(i in ours for i in ids) and len(set(ids)) == len(ids):
+                ours = ids
             for index, (number, ref) in enumerate(zip(ours, theirs)):
                 t = info["tracks"][number]
                 name = ref.get("codec_name", "?")
@@ -341,7 +346,9 @@ def check_file(args, path):
                 ref_packets = int(ref.get("nb_read_packets", 0) or 0)
                 if packets != ref_packets:
                     text = f"{label} packets {packets} vs {ref_packets}"
-                    (problems if abs(packets - ref_packets) > max(2, ref_packets // 50) else notes).append(text)
+                    # PCM is read in runs of frames (one table entry per run): the samples count.
+                    grouped = name.startswith("pcm_")
+                    (problems if abs(packets - ref_packets) > max(2, ref_packets // 50) and not grouped else notes).append(text)
                 if kind == "video" and number in info["video"]:
                     v = info["video"][number]
                     frames = int(v["frames"])

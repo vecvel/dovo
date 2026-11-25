@@ -309,6 +309,8 @@ func robustProbe(_ options: RobustOptions) {
     var samples = 0, failed = 0, packets = 0
     var hash = RobustHash()
     var file: FileHandle?
+    /// The codec delay the player takes off every time (Opus pre-skip, AAC priming).
+    var delayNs: Int64 = 0
     init(_ d: NativePcmDecoder, own: Bool) { decoder = d; self.own = own }
   }
   var videos: [Int: VideoState] = [:]
@@ -336,6 +338,7 @@ func robustProbe(_ options: RobustOptions) {
     case .audio:
       if let made = RobustDecoders.audio(t) {
         let state = AudioState(made.decoder, own: made.own)
+        state.delayNs = NativeFormats.audio(t)?.delayNs ?? 0
         state.file = dumpFile("a\(t.number).f32")
         audios[t.number] = state
         how = made.own ? "own" : "system"
@@ -390,7 +393,10 @@ func robustProbe(_ options: RobustOptions) {
       take(pictures, v)
     } else if let a = audios[p.track] {
       a.packets += 1
-      if let sample = a.decoder.decode(p.data, ptsNs: p.ptsNs) {
+      // As the player does: the codec delay comes off the time, and what lies before the start
+      // and the container's end padding is cut.
+      if let decoded = a.decoder.decode(p.data, ptsNs: p.ptsNs - a.delayNs) {
+        guard let sample = p.trimmedAudio(decoded, fromNs: 0) else { continue }
         let floats = RobustDecoders.pcm(sample)
         a.samples += floats.count / max(1, a.decoder.channels)
         floats.withUnsafeBytes { a.hash.add($0) }

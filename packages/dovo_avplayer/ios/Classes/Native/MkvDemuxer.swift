@@ -661,7 +661,7 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
       case Id.cluster:
         // Into the cluster: its children follow (an unknown-size cluster ends at the next one).
         clusterTimestamp = 0
-        clusterEnd = e.end
+        clusterEnd = e.end.map { min($0, source.size) }
         position = e.dataStart
         continue
       case Id.clusterTimestamp:
@@ -685,7 +685,8 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
   /// elements a segment's body is made of, or a small unknown one. A cluster may start anywhere
   /// (the one before may have been cut short).
   private func isPlausible(_ e: MkvElement) -> Bool {
-    if e.id == Id.cluster { return e.end.map { $0 <= source.size } ?? true }
+    // A cluster running past the end of the file is a cut file: read what it holds.
+    if e.id == Id.cluster { return true }
     guard let end = e.end, end <= source.size else { return false }
     if let clusterEnd { return end <= clusterEnd }
     return Self.streamIds.contains(e.id) || (e.size ?? 0) <= 64 * 1024

@@ -585,7 +585,8 @@ final class WmaProDecoder: NativePcmDecoder {
     }
 
     if transmit {
-      var quantStep = 90 * bitsPerSample >> 4
+      // Parenthesised: in Swift a shift binds tighter than a product.
+      var quantStep = (90 * bitsPerSample) >> 4
       transmitNumVecCoeffs = gb.bit()
       if transmitNumVecCoeffs {
         let bits = Self.log2((len + 3) / 4) + 1
@@ -633,7 +634,8 @@ final class WmaProDecoder: NativePcmDecoder {
     if transmit {
       let mdct = mdcts[Self.log2(len) - Self.blockMinBits]
       inverseChannelTransform()
-      let scale = 2 / Float(len) / Float(Double(1 << (bitsPerSample - 1)))
+      // Negative: the transform's sign convention is the Vorbis one, WMA's output is its negative.
+      let scale = -2 / Float(len) / Float(Double(1 << (bitsPerSample - 1)))
       let bands = sfbOffsets[tableIdx]
       for c in channelIndexes {
         let ch = chans[c]
