@@ -12,6 +12,13 @@
 // - Seeking: `reset` stops the decode queue and forgets the decoder's state before the layer is
 //   flushed; the player then reads from the keyframe before the target. Pictures that end before
 //   the target are decoded but not shown, and disposable ones (B-pictures) are not even decoded.
+//   This pre-roll runs with the clock stopped: the player waits (`waitForPreroll`) until the first
+//   picture at the target is on the layer before it starts the clock, so a long way from the
+//   keyframe never makes the first shown pictures late.
+// - Interlaced pictures (the decoder names their field order) are deinterlaced on the GPU
+//   (NativeDeinterlacer) one frame behind the decoder, which gives the temporal filter its next
+//   frame; field rate by default, so 50i / 60i video moves at 50 / 60 pictures a second.
+//   Progressive pictures pass through untouched.
 // - Late frames: a picture whose time has passed is not shown; while late, disposable pictures are
 //   skipped; when far behind, the inbox jumps to its next keyframe.
 // - Snapshot: the pictures handed to the layer are kept until a later one is on screen, so the
@@ -52,7 +59,7 @@ final class NativeVideoPipeline {
 
   /// Pictures are decoded this far ahead of the clock, and at most [maxReady] wait for the layer.
   private static let aheadNs: Int64 = 500_000_000
-  private static let maxReady = 6
+  private static let maxReady = 8
   /// The inbox holds at most this much (by time and count), like the hardware path's queue.
   private static let maxInboxNs: Int64 = 3_000_000_000
   private static let maxInboxCount = 1500
@@ -66,11 +73,14 @@ final class NativeVideoPipeline {
   private var generation = 0
   private var scheduled = false
   private var shown: [(ptsNs: Int64, pixels: CVPixelBuffer)] = []
+  private var prerolled = false
+  private var prerollWaiters: [() -> Void] = []
 
   // Decode queue only.
   private var ready: [NativePicture] = []
   private var lastQueuedNs = Int64.min
   private var showFromNs: Int64 = 0
+  private let interlace = InterlaceStage()
 
   init(decoder: NativeVideoDecoder, layer: AVSampleBufferDisplayLayer, frameNs: Int64, clock: @escaping Clock) {
     self.decoder = decoder
@@ -133,12 +143,70 @@ final class NativeVideoPipeline {
     inboxHead = 0
     shown.removeAll()
     readyIsEmptyHint = true
+    prerolled = false
+    let waiters = prerollWaiters
+    prerollWaiters.removeAll()
     lock.unlock()
+    // A wait for the old position ends (its seek is superseded).
+    for waiter in waiters { waiter() }
     decodeQueue.sync {
       decoder.reset()
+      interlace.reset()
       ready.removeAll()
       lastQueuedNs = .min
       showFromNs = ns
+    }
+  }
+
+  /// How interlaced pictures are shown (field rate unless set).
+  func setDeinterlace(_ mode: NativeDeinterlaceMode) {
+    decodeQueue.async { [self] in interlace.mode = mode }
+  }
+
+  // MARK: - Pre-roll (any thread)
+
+  /// Returns once the first picture at the position of the last `reset` is on the layer (or the
+  /// stream ended, or a later reset superseded it), or after [timeout] seconds at the most.
+  func waitForPreroll(timeout: TimeInterval) async {
+    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+      let once = Once()
+      let resume: @Sendable () -> Void = { once.run { continuation.resume() } }
+      lock.lock()
+      if prerolled {
+        lock.unlock()
+        resume()
+        return
+      }
+      prerollWaiters.append(resume)
+      lock.unlock()
+      DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + timeout, execute: resume)
+    }
+  }
+
+  private func markPrerolled(_ gen: Int) {
+    lock.lock()
+    guard gen == generation, !prerolled else {
+      lock.unlock()
+      return
+    }
+    prerolled = true
+    let waiters = prerollWaiters
+    prerollWaiters.removeAll()
+    lock.unlock()
+    for waiter in waiters { waiter() }
+  }
+
+  /// Runs a body once, whichever caller comes first.
+  private final class Once: @unchecked Sendable {
+    private let lock = NSLock()
+    private var done = false
+
+    func run(_ body: () -> Void) {
+      lock.lock()
+      let first = !done
+      done = true
+      lock.unlock()
+      if first { body() }
     }
   }
 
@@ -164,10 +232,12 @@ final class NativeVideoPipeline {
       let (now, running) = clock()
       if ready.count >= Self.maxReady || (lastQueuedNs != .min && lastQueuedNs - now > Self.aheadNs) { break }
       guard let item = next(gen, now: now, running: running) else { break }
-      let pictures: [NativePicture]
+      var pictures: [NativePicture]
+      var ended = false
       switch item {
       case .end:
         pictures = decoder.flush()
+        ended = true
       case .packet(let p):
         let hidden = p.ptsNs + frameNs <= showFromNs
         let late = running && now - p.ptsNs > frameNs
@@ -178,9 +248,12 @@ final class NativeVideoPipeline {
           pictures = decoder.decode(p.data, ptsNs: p.ptsNs, dtsNs: p.dtsNs, keyframe: p.keyframe)
         }
       }
+      pictures = pictures.flatMap { interlace.push($0, frameNs: frameNs, showFromNs: showFromNs) }
+      if ended { pictures += interlace.drain(frameNs: frameNs, showFromNs: showFromNs) }
       for picture in pictures where picture.ptsNs + (picture.durationNs ?? frameNs) > showFromNs {
         ready.append(picture)
       }
+      if ended, ready.isEmpty { markPrerolled(gen) }
     }
     lock.lock()
     readyIsEmptyHint = ready.isEmpty
@@ -196,6 +269,7 @@ final class NativeVideoPipeline {
        let key = inbox[(inboxHead + 1)...].firstIndex(where: { if case .packet(let q) = $0 { return q.keyframe && q.ptsNs > now } else { return false } }) {
       inboxHead = key
       decoder.reset()
+      interlace.reset()
       ready.removeAll()
     }
     let item = inbox[inboxHead]
@@ -232,6 +306,7 @@ final class NativeVideoPipeline {
       layer.enqueue(sample)
       remember(picture, now: now)
       lock.unlock()
+      markPrerolled(gen)
       lastQueuedNs = max(lastQueuedNs, picture.ptsNs)
       index += 1
     }
@@ -252,5 +327,77 @@ final class NativeVideoPipeline {
     lock.lock()
     defer { lock.unlock() }
     return gen == generation
+  }
+}
+
+/// Deinterlacing between the decoder and the layer (decode queue only): each interlaced picture is
+/// held until the next one arrives, then rendered with its neighbours as temporal references.
+private final class InterlaceStage {
+  var mode = NativeDeinterlaceMode.fieldRate
+  private var deinterlacer: NativeDeinterlacer?
+  private var unavailable = false
+  private var previous: CVPixelBuffer?
+  private var held: NativePicture?
+
+  /// The pictures [picture] lets out, in presentation order.
+  func push(_ picture: NativePicture, frameNs: Int64, showFromNs: Int64) -> [NativePicture] {
+    var out: [NativePicture] = []
+    if let current = held {
+      held = nil
+      out += render(current, next: picture.pixels, frameNs: frameNs, showFromNs: showFromNs)
+    }
+    if picture.fieldOrder.isInterlaced, mode != .off, prepared(picture.pixels) {
+      held = picture
+    } else {
+      out.append(picture)
+      previous = picture.pixels
+    }
+    return out
+  }
+
+  /// The held picture at the end of the stream.
+  func drain(frameNs: Int64, showFromNs: Int64) -> [NativePicture] {
+    guard let current = held else { return [] }
+    held = nil
+    return render(current, next: nil, frameNs: frameNs, showFromNs: showFromNs)
+  }
+
+  func reset() {
+    held = nil
+    previous = nil
+    deinterlacer?.flush()
+  }
+
+  /// Whether [pixels] can be deinterlaced (the GPU engine is made on the first interlaced picture).
+  private func prepared(_ pixels: CVPixelBuffer) -> Bool {
+    guard NativeDeinterlacer.handles(CVPixelBufferGetPixelFormatType(pixels)) else { return false }
+    if deinterlacer == nil, !unavailable {
+      deinterlacer = NativeDeinterlacer()
+      unavailable = deinterlacer == nil
+    }
+    return deinterlacer != nil
+  }
+
+  private func render(_ current: NativePicture, next: CVPixelBuffer?, frameNs: Int64, showFromNs: Int64) -> [NativePicture] {
+    defer { previous = current.pixels }
+    let duration = current.durationNs ?? frameNs
+    // Hidden pictures (before a seek target) only serve as the next one's reference.
+    guard current.ptsNs + duration > showFromNs, let deinterlacer else { return [] }
+    let first = current.fieldOrder == .topFirst ? 0 : 1
+    var fields = [NativeDeinterlacer.Field(parity: first, later: false)]
+    if mode == .fieldRate {
+      fields.append(NativeDeinterlacer.Field(parity: 1 - first, later: true))
+      if current.repeatFirstField { fields.append(NativeDeinterlacer.Field(parity: first, later: true)) }
+    }
+    guard let outputs = deinterlacer.render(previous: previous, current: current.pixels, next: next, fields: fields) else {
+      return [current]
+    }
+    let count = Int64(outputs.count)
+    let step = duration / count
+    return outputs.enumerated().map { index, pixels in
+      let i = Int64(index)
+      let length = i == count - 1 ? duration - step * i : step
+      return NativePicture(pixels: pixels, ptsNs: current.ptsNs + step * i, durationNs: length)
+    }
   }
 }

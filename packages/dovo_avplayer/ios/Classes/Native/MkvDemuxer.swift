@@ -53,6 +53,8 @@ final class MkvDemuxer: MediaReader {
     static let pixelHeight: UInt32 = 0xBA
     static let displayWidth: UInt32 = 0x54B0
     static let displayHeight: UInt32 = 0x54BA
+    static let flagInterlaced: UInt32 = 0x9A
+    static let fieldOrder: UInt32 = 0x9D
     static let audio: UInt32 = 0xE1
     static let samplingFrequency: UInt32 = 0xB5
     static let outputSamplingFrequency: UInt32 = 0x78B5
@@ -332,6 +334,8 @@ final class MkvDemuxer: MediaReader {
       case Id.pixelHeight: t.height = Int(uint(c))
       case Id.displayWidth: t.displayWidth = Int(uint(c))
       case Id.displayHeight: t.displayHeight = Int(uint(c))
+      case Id.flagInterlaced: t.interlaced = Int(uint(c))
+      case Id.fieldOrder: t.fieldOrder = Int(uint(c))
       case Id.colour: parseColour(c, into: &t.colour)
       default: break
       }

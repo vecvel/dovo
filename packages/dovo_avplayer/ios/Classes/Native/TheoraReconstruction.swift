@@ -10,7 +10,7 @@
 import CoreVideo
 import Foundation
 
-extension TheoraDecoder {
+extension TheoraFrameDecoder {
   func reconstruct() {
     undoDcPrediction()
     let current = (0..<3).first { (i: Int) -> Bool in i != previous && i != golden } ?? 0
@@ -307,7 +307,8 @@ extension TheoraDecoder {
 
   // MARK: - Output
 
-  /// The picture region of [frame] as a pooled bi-planar 4:2:0 buffer (flipped to top-down).
+  /// The picture region of [frame] as a pooled bi-planar buffer at the stream's chroma resolution
+  /// (flipped to top-down).
   func output(_ frame: TheoraFrame) -> CVPixelBuffer? {
     let sx = info.chromaShiftX, sy = info.chromaShiftY
     let top = info.pictureY + info.pictureHeight - 1, left = info.pictureX

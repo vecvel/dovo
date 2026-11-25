@@ -43,6 +43,10 @@ struct MediaTrack {
   var height = 0
   var displayWidth: Int?
   var displayHeight: Int?
+  /// FlagInterlaced (0 undetermined, 1 interlaced, 2 progressive) and FieldOrder (0 progressive,
+  /// 1 top first, 2 undetermined, 6 bottom first, 9 / 14 bottom / top first swapped in storage).
+  var interlaced = 0
+  var fieldOrder = 2
   var sampleRate: Double = 0
   var outputSampleRate: Double?
   var channels = 0

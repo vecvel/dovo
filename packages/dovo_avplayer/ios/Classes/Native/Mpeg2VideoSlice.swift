@@ -11,7 +11,7 @@ import Foundation
 /// What every slice of a picture shares (read-only while the slices decode).
 struct Mpeg2PictureParams {
   var mpeg2 = true
-  /// 1 I, 2 P, 3 B.
+  /// 1 I, 2 P, 3 B, 4 D (MPEG-1 DC-only pictures).
   var codingType = 1
   /// 1 top field, 2 bottom field, 3 frame.
   var structure = 3
@@ -33,6 +33,8 @@ struct Mpeg2PictureParams {
   /// Macroblock rows of this picture (half the frame's for a field picture).
   var mbRows = 0
   var verticalExtension = false
+  /// The base partition of a data-partitioned stream: slices carry a priority_breakpoint.
+  var dataPartitioning = false
   var intraQ: UnsafePointer<UInt8>
   var nonIntraQ: UnsafePointer<UInt8>
   var chromaIntraQ: UnsafePointer<UInt8>
@@ -71,6 +73,8 @@ final class Mpeg2SliceWorker {
   /// Rows with coefficients and whether only the DC one is set (filled by [decodeBlock]).
   private var rowMask = 0
   private var dcOnly = true
+  /// The coefficients (DC included) a block holds in this partition (data partitioning).
+  private var coefficientLimit = Int.max
 
   init() {
     block.initialize(repeating: 0, count: 64)
@@ -97,6 +101,14 @@ final class Mpeg2SliceWorker {
     var bits = Mpeg2Bits(data, limit: limit, byteOffset: start + 4)
     var row = code - 1
     if p.verticalExtension { row += bits.read(3) << 7 }
+    coefficientLimit = .max
+    if p.dataPartitioning {
+      // priority_breakpoint (7.10, Table 7-30): 64 + n keeps the first n + 1 coefficients of each
+      // block here; lower values leave the macroblocks themselves to the other partition.
+      let breakpoint = bits.read(7)
+      guard breakpoint >= 64 else { return }
+      coefficientLimit = breakpoint - 63
+    }
     quantiserScale = scale(bits.read(5), p)
     // intra_slice_flag, intra_slice and reserved bits (MPEG-2), then extra_information_slice.
     if p.mpeg2, bits.peek(1) == 1 { bits.skip(9) }
@@ -161,6 +173,20 @@ final class Mpeg2SliceWorker {
 
   private func decodeMacroblock(_ address: Int, _ bits: inout Mpeg2Bits, _ p: Mpeg2PictureParams) -> Bool {
     let mbx = address % p.mbWidth, mby = address / p.mbWidth
+    if p.codingType == 4 {
+      // D pictures (ISO/IEC 11172-2 2.4.3.6): macroblock_type '1', the DC coefficient of each
+      // block, then end_of_macroblock '1'.
+      guard bits.read(1) == 1 else { return false }
+      for b in 0..<6 {
+        guard decodeBlock(b, intra: true, &bits, p) else {
+          Mpeg2Idct.clear(block)
+          return false
+        }
+        let (dst, stride) = destination(b, mbx, mby, false, p)
+        Mpeg2Idct.apply(block, rows: rowMask, dcOnly: dcOnly, scratch: scratch, dst: dst, stride: stride, add: false)
+      }
+      return bits.read(1) == 1 && !bits.overrun
+    }
     let table = p.codingType == 1 ? T.typeI : (p.codingType == 2 ? T.typeP : T.typeB)
     let flags = table.read(&bits)
     guard flags != Mpeg2Vlc.invalid else { return false }
@@ -413,6 +439,11 @@ final class Mpeg2SliceWorker {
       dcPredictor[cc] = predictor
       let dc = min(max(predictor << (3 - p.intraDcPrecision), -2048), 2047)
       block[0] = Int16(dc)
+      if p.codingType == 4 {
+        rowMask = 1
+        dcOnly = true
+        return true
+      }
       parity = dc
       rows = 1
       i = 0
@@ -424,7 +455,12 @@ final class Mpeg2SliceWorker {
       first = true
       table = T.coefficientsZero
     }
-    while true {
+    // Coefficients read so far; in a partition, the rest of the block (with its end_of_block)
+    // lives in the partition this decoder doesn't have.
+    var taken = intra ? 1 : 0
+    let limit = coefficientLimit
+    while taken < limit {
+      taken += 1
       var run: Int, level: Int
       if first, bits.peek(1) == 1 {
         // The first coefficient of a non-intra block: "1s" is run 0, level ±1.
