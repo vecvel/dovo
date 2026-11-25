@@ -116,6 +116,7 @@ struct MediaPacket {
 /// The containers the engine reads.
 enum MediaContainer: String {
   case matroska, mpegTs, mpegPs, avi, flv, ogg, asf, mp4
+  case realMedia
 }
 
 /// A container reader: tracks, length and compressed packets in storage order.
@@ -151,6 +152,7 @@ enum MediaReaders {
   static let extensions: Set<String> = [
     "mkv", "webm", "ts", "m2ts", "mts", "m2t", "tsv", "avi", "flv", "ogg", "ogv", "oga", "opus", "asf", "wmv", "wma",
     "mpg", "mpeg", "vob", "m2p",
+    "rm", "rmvb", "ra",
   ]
 
   /// MP4 / QuickTime: AVPlayer's own, so the engine reads them only when AVPlayer refuses one.
@@ -193,6 +195,7 @@ enum MediaReaders {
     case .ogg: return OggDemuxer(source: source)
     case .asf: return AsfDemuxer(source: source)
     case .mp4: return Mp4Demuxer(source: source)
+    case .realMedia: return RealMediaDemuxer(source: source)
     case nil:
       // A transport stream that starts mid-packet resyncs inside the reader.
       if ["ts", "m2ts", "mts", "m2t", "tsv"].contains(ext) { return MpegTsDemuxer(source: source) }
@@ -212,6 +215,7 @@ enum MediaReaders {
     if at(0, Array("OggS".utf8)) { return .ogg }
     if at(0, AsfDemuxer.headerGuid) { return .asf }
     if at(0, [0x00, 0x00, 0x01, 0xBA]) { return .mpegPs }
+    if at(0, Array(".RMF".utf8)) || at(0, Array(".RMP".utf8)) || at(0, [0x2E, 0x72, 0x61, 0xFD]) { return .realMedia }
     // ISO base media / QuickTime: a known box type in the first box header.
     if head.count >= 8, ["ftyp", "moov", "mdat", "free", "wide", "skip", "pnot", "styp", "sidx"].contains(where: { at(4, Array($0.utf8)) }) {
       return .mp4
