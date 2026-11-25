@@ -1,0 +1,521 @@
+// OWNER: NAT-06
+//
+// Dovo's own Theora video decoder (docs/v1.2/player/NATIVE_ENGINE.md, step 5d), following the
+// Theora I specification (the VP3 family) bit for bit: frame header, coded block flags (long- and
+// short-run bit strings), macroblock modes, motion vectors, block quantizer indices and the DCT
+// tokens are read here; DC prediction, dequantization, the integer IDCT, motion compensation, the
+// loop filter and the output picture are in TheoraReconstruction.swift.
+//
+// Matroska ("V_THEORA") stores the three header packets Xiph-laced in CodecPrivate; the Ogg reader
+// hands them over already split. Every packet is one frame with no reordering, so a picture leaves
+// with each packet; a zero-length packet repeats the previous frame. After a reset, inter frames
+// are skipped until an intra frame arrives.
+
+import CoreVideo
+import Foundation
+
+final class TheoraDecoder: NativeVideoDecoder {
+  let info: TheoraInfo
+  let setup: TheoraSetup
+  let layout: TheoraLayout
+  let pool: NativePicturePool
+
+  var width: Int { info.pictureWidth }
+  var height: Int { info.pictureHeight }
+
+  // Reference frames: three stores; [previous] and [golden] index into them (the same after an
+  // intra frame).
+  let frames: [TheoraFrame]
+  var previous: Int?
+  var golden: Int?
+  private var lastPicture: CVPixelBuffer?
+
+  // Per-frame state, allocated once per stream.
+  let huffman: TheoraArray<UInt32>
+  let dequant: TheoraArray<UInt16>
+  let coded: TheoraArray<UInt8>
+  let codedList: TheoraArray<Int32>
+  var codedCount = 0
+  let modes: TheoraArray<UInt8>
+  let mvX: TheoraArray<Int8>
+  let mvY: TheoraArray<Int8>
+  let qii: TheoraArray<UInt8>
+  let coefficients: TheoraArray<Int16>
+  /// How many coefficients (in zig-zag order) each block's tokens covered.
+  let coefficientCount: TheoraArray<UInt8>
+  /// The zig-zag order and the loop filter's response for the frame's limit (indexed by R + 128).
+  let zigzag: TheoraArray<UInt8>
+  let filterResponse = TheoraArray<Int16>(257, 0)
+  private let tokenIndex: TheoraArray<UInt8>
+  private let active: TheoraArray<Int32>
+  private let runBits: TheoraArray<UInt8>
+  private let superblockFlags: TheoraArray<UInt8>
+  var qis = [0, 0, 0]
+  var qiCount = 1
+  var intraFrame = true
+
+  convenience init?(track: MkvTrack) {
+    guard track.codecId == "V_THEORA", let config = track.codecPrivate,
+          let headers = TheoraHeaders.splitXiphLaced(config) else { return nil }
+    self.init(headers: headers, track: track)
+  }
+
+  init?(headers: [Data], track: MkvTrack) {
+    guard let (info, setup) = TheoraHeaders.parse(headers) else { return nil }
+    self.info = info
+    self.setup = setup
+    let layout = TheoraLayout(info)
+    self.layout = layout
+    pool = NativePicturePool(track: track, siting: .center)
+    switch info.colorSpace {
+    case 1: pool.setStreamColour(NativePicturePool.Colour(primaries: 6, transfer: nil, matrix: 6))
+    case 2: pool.setStreamColour(NativePicturePool.Colour(primaries: 5, transfer: nil, matrix: 5))
+    default: break
+    }
+    if info.aspectNumerator > 0, info.aspectDenominator > 0 {
+      pool.setStreamAspect(h: info.aspectNumerator, v: info.aspectDenominator)
+    }
+    frames = (0..<3).map { _ in TheoraFrame(layout.planes) }
+    zigzag = TheoraArray(64, 0)
+    for (i, ci) in TheoraTables.zigzag.enumerated() { zigzag.pointer[i] = UInt8(ci) }
+    huffman = TheoraArray(setup.huffman.count, 0)
+    for (i, e) in setup.huffman.enumerated() { huffman.pointer[i] = e }
+    dequant = TheoraArray(setup.dequant.count, 0)
+    for (i, e) in setup.dequant.enumerated() { dequant.pointer[i] = e }
+    let blocks = layout.blockCount
+    coded = TheoraArray(blocks, 0)
+    codedList = TheoraArray(blocks, 0)
+    modes = TheoraArray(layout.macroblockCount, 0)
+    mvX = TheoraArray(blocks, 0)
+    mvY = TheoraArray(blocks, 0)
+    qii = TheoraArray(blocks, 0)
+    coefficients = TheoraArray(blocks * 64, 0)
+    coefficientCount = TheoraArray(blocks, 0)
+    tokenIndex = TheoraArray(blocks, 0)
+    active = TheoraArray(blocks, 0)
+    runBits = TheoraArray(max(blocks, layout.superblockCount), 0)
+    superblockFlags = TheoraArray(layout.superblockCount, 0)
+  }
+
+  func decode(_ packet: Data, ptsNs: Int64, dtsNs: Int64?, keyframe: Bool) -> [NativePicture] {
+    guard !packet.isEmpty else {
+      // A dropped frame: the previous picture again.
+      guard let lastPicture else { return [] }
+      return [NativePicture(pixels: lastPicture, ptsNs: ptsNs, durationNs: nil)]
+    }
+    let ok = packet.withUnsafeBytes { raw -> Bool in
+      guard let base = raw.bindMemory(to: UInt8.self).baseAddress else { return false }
+      var r = TheoraBitReader(base, count: raw.count)
+      return decodeFrame(&r)
+    }
+    guard ok, let previous, let picture = output(frames[previous]) else { return [] }
+    lastPicture = picture
+    return [NativePicture(pixels: picture, ptsNs: ptsNs, durationNs: nil)]
+  }
+
+  func flush() -> [NativePicture] { [] }
+
+  func reset() {
+    previous = nil
+    golden = nil
+    lastPicture = nil
+  }
+
+  // MARK: - Frame
+
+  private func decodeFrame(_ r: inout TheoraBitReader) -> Bool {
+    guard r.read(1) == 0 else { return false } // a header packet
+    intraFrame = r.read(1) == 0
+    qis[0] = r.read(6)
+    qiCount = 1
+    if r.read(1) == 1 {
+      qis[1] = r.read(6)
+      qiCount = 2
+      if r.read(1) == 1 {
+        qis[2] = r.read(6)
+        qiCount = 3
+      }
+    }
+    if intraFrame {
+      _ = r.read(3)
+    } else if previous == nil || golden == nil {
+      return false
+    }
+    let blocks = layout.blockCount
+    if intraFrame {
+      coded.pointer.update(repeating: 1, count: blocks)
+      codedList.pointer.update(from: layout.codedOrder.pointer, count: blocks)
+      codedCount = blocks
+      modes.pointer.update(repeating: UInt8(TheoraTables.intra), count: layout.macroblockCount)
+    } else {
+      guard readCodedBlocks(&r) else { return false }
+      readModes(&r)
+      readMotionVectors(&r)
+    }
+    guard readBlockQi(&r), readTokens(&r) else { return false }
+    reconstruct()
+    return true
+  }
+
+  // MARK: - Run-length bit strings
+
+  /// A long-run bit string of [count] bits into [out].
+  private func readLongRun(_ r: inout TheoraBitReader, _ out: UnsafeMutablePointer<UInt8>, _ count: Int) -> Bool {
+    guard count > 0 else { return true }
+    var bit = UInt8(r.read(1))
+    var length = 0
+    while true {
+      var ones = 0
+      while ones < 6, r.read(1) == 1 { ones += 1 }
+      let run: Int
+      switch ones {
+      case 0: run = 1
+      case 1: run = 2 + r.read(1)
+      case 2: run = 4 + r.read(1)
+      case 3: run = 6 + r.read(2)
+      case 4: run = 10 + r.read(3)
+      case 5: run = 18 + r.read(4)
+      default: run = 34 + r.read(12)
+      }
+      guard length + run <= count else { return false }
+      (out + length).update(repeating: bit, count: run)
+      length += run
+      if length == count { return true }
+      bit = run == 4129 ? UInt8(r.read(1)) : bit ^ 1
+    }
+  }
+
+  /// A short-run bit string of [count] bits into [out].
+  private func readShortRun(_ r: inout TheoraBitReader, _ out: UnsafeMutablePointer<UInt8>, _ count: Int) -> Bool {
+    guard count > 0 else { return true }
+    var bit = UInt8(r.read(1))
+    var length = 0
+    while true {
+      var ones = 0
+      while ones < 5, r.read(1) == 1 { ones += 1 }
+      let run: Int
+      switch ones {
+      case 0: run = 1 + r.read(1)
+      case 1: run = 3 + r.read(1)
+      case 2: run = 5 + r.read(1)
+      case 3: run = 7 + r.read(2)
+      case 4: run = 11 + r.read(2)
+      default: run = 15 + r.read(4)
+      }
+      guard length + run <= count else { return false }
+      (out + length).update(repeating: bit, count: run)
+      length += run
+      if length == count { return true }
+      bit ^= 1
+    }
+  }
+
+  // MARK: - Coded blocks, modes, motion vectors, quantizer indices
+
+  private func readCodedBlocks(_ r: inout TheoraBitReader) -> Bool {
+    let sbs = layout.superblockCount
+    let partial = superblockFlags.pointer
+    let bits = runBits.pointer
+    guard readLongRun(&r, partial, sbs) else { return false }
+    // Fully coded flags for the superblocks that are not partially coded (2 = full, 0 = none).
+    var others = 0
+    for i in 0..<sbs where partial[i] == 0 { others += 1 }
+    guard readLongRun(&r, bits, others) else { return false }
+    var k = 0
+    for i in 0..<sbs where partial[i] == 0 {
+      partial[i] = bits[k] == 1 ? 2 : 0
+      k += 1
+    }
+    // Block flags inside the partially coded superblocks.
+    let starts = layout.superblockStart.pointer
+    var inPartial = 0
+    for i in 0..<sbs where partial[i] == 1 { inPartial += Int(starts[i + 1] - starts[i]) }
+    guard readShortRun(&r, bits, inPartial) else { return false }
+    let order = layout.codedOrder.pointer
+    let flags = coded.pointer, list = codedList.pointer
+    var n = 0
+    k = 0
+    for i in 0..<sbs {
+      let state = partial[i]
+      for j in Int(starts[i])..<Int(starts[i + 1]) {
+        let b = Int(order[j])
+        let isCoded: UInt8
+        switch state {
+        case 1: isCoded = bits[k]; k += 1
+        case 2: isCoded = 1
+        default: isCoded = 0
+        }
+        flags[b] = isCoded
+        if isCoded == 1 {
+          list[n] = Int32(b)
+          n += 1
+        }
+      }
+    }
+    codedCount = n
+    return true
+  }
+
+  private func readModes(_ r: inout TheoraBitReader) {
+    let scheme = r.read(3)
+    var alphabet = [Int](repeating: 0, count: 8)
+    if scheme == 0 {
+      for mode in 0..<8 { alphabet[r.read(3)] = mode }
+    } else {
+      alphabet = TheoraTables.modeAlphabets[scheme - 1]
+    }
+    let luma = layout.macroblockLuma.pointer, flags = coded.pointer, out = modes.pointer
+    for mbi in 0..<layout.macroblockCount {
+      let l = luma + mbi * 4
+      guard flags[Int(l[0])] | flags[Int(l[1])] | flags[Int(l[2])] | flags[Int(l[3])] != 0 else {
+        out[mbi] = UInt8(TheoraTables.interNoMv)
+        continue
+      }
+      var rank: Int
+      if scheme == 7 {
+        rank = r.read(3)
+      } else {
+        rank = 0
+        while rank < 7, r.read(1) == 1 { rank += 1 }
+      }
+      out[mbi] = UInt8(alphabet[rank])
+    }
+  }
+
+  @inline(__always)
+  private func readComponent(_ r: inout TheoraBitReader, fixed: Bool) -> Int {
+    if fixed {
+      let magnitude = r.read(5)
+      return r.read(1) == 1 ? -magnitude : magnitude
+    }
+    let entry = TheoraTables.motionCode[r.peek(8)]
+    r.skip(Int(entry >> 8))
+    return Int(entry & 0xFF) - 32
+  }
+
+  private func readMotionVectors(_ r: inout TheoraBitReader) {
+    let fixed = r.read(1) == 1
+    var last1 = (0, 0), last2 = (0, 0)
+    let luma = layout.macroblockLuma.pointer, chroma = layout.macroblockChroma.pointer
+    let per = layout.chromaPerMacroblock
+    let flags = coded.pointer, xs = mvX.pointer, ys = mvY.pointer
+    let sx = info.chromaShiftX, sy = info.chromaShiftY
+    for mbi in 0..<layout.macroblockCount {
+      let mode = Int(modes.pointer[mbi])
+      let l = luma + mbi * 4
+      let c = chroma + mbi * 2 * per
+      if mode == TheoraTables.interMvFour {
+        var bx = SIMD4<Int>(), by = SIMD4<Int>()
+        var lastCoded = -1
+        for i in 0..<4 where flags[Int(l[i])] == 1 {
+          bx[i] = readComponent(&r, fixed: fixed)
+          by[i] = readComponent(&r, fixed: fixed)
+          lastCoded = i
+        }
+        if lastCoded >= 0 {
+          last2 = last1
+          last1 = (bx[lastCoded], by[lastCoded])
+        }
+        for i in 0..<4 {
+          xs[Int(l[i])] = Int8(bx[i])
+          ys[Int(l[i])] = Int8(by[i])
+        }
+        // Chroma vectors from the luma ones (rounded away from zero).
+        for i in 0..<per {
+          let cx: Int, cy: Int
+          switch (sx, sy) {
+          case (1, 1):
+            cx = Self.roundedShift(bx[0] + bx[1] + bx[2] + bx[3], 2)
+            cy = Self.roundedShift(by[0] + by[1] + by[2] + by[3], 2)
+          case (1, 0):
+            let a = i * 2
+            cx = Self.roundedShift(bx[a] + bx[a + 1], 1)
+            cy = Self.roundedShift(by[a] + by[a + 1], 1)
+          default:
+            cx = bx[i]
+            cy = by[i]
+          }
+          for plane in 0..<2 {
+            let b = Int(c[plane * per + i])
+            xs[b] = Int8(cx)
+            ys[b] = Int8(cy)
+          }
+        }
+        continue
+      }
+      var v = (0, 0)
+      switch mode {
+      case TheoraTables.interMv:
+        v = (readComponent(&r, fixed: fixed), readComponent(&r, fixed: fixed))
+        last2 = last1
+        last1 = v
+      case TheoraTables.interMvLast:
+        v = last1
+      case TheoraTables.interMvLast2:
+        v = last2
+        last2 = last1
+        last1 = v
+      case TheoraTables.goldenMv:
+        v = (readComponent(&r, fixed: fixed), readComponent(&r, fixed: fixed))
+      default:
+        break
+      }
+      let vx = Int8(v.0), vy = Int8(v.1)
+      for i in 0..<4 {
+        xs[Int(l[i])] = vx
+        ys[Int(l[i])] = vy
+      }
+      for i in 0..<(2 * per) {
+        xs[Int(c[i])] = vx
+        ys[Int(c[i])] = vy
+      }
+    }
+  }
+
+  @inline(__always)
+  private static func roundedShift(_ v: Int, _ shift: Int) -> Int {
+    (v + (v < 0 ? -1 : 0) + (1 << (shift - 1))) >> shift
+  }
+
+  private func readBlockQi(_ r: inout TheoraBitReader) -> Bool {
+    let list = codedList.pointer, q = qii.pointer, bits = runBits.pointer
+    for i in 0..<codedCount { q[Int(list[i])] = 0 }
+    guard qiCount > 1 else { return true }
+    for level in 0..<(qiCount - 1) {
+      var count = 0
+      for i in 0..<codedCount where Int(q[Int(list[i])]) == level { count += 1 }
+      guard readLongRun(&r, bits, count) else { return false }
+      var k = 0
+      for i in 0..<codedCount {
+        let b = Int(list[i])
+        guard Int(q[b]) == level else { continue }
+        q[b] += bits[k]
+        k += 1
+      }
+    }
+    return true
+  }
+
+  // MARK: - DCT tokens
+
+  @inline(__always)
+  private func token(_ r: inout TheoraBitReader, _ table: Int) -> Int {
+    let entries = huffman.pointer
+    var offset = setup.huffmanRoot[table], bits = setup.huffmanRootBits[table]
+    while true {
+      let e = entries[offset + r.peek(bits)]
+      if e & 0x8000_0000 == 0 {
+        r.skip(Int((e >> 8) & 0xFF))
+        return Int(e & 0xFF)
+      }
+      r.skip(bits)
+      offset = Int((e & 0x7FFF_FFFF) >> 4)
+      bits = Int(e & 0xF)
+    }
+  }
+
+  /// The value categories of tokens 17…22: smallest magnitude and extra magnitude bits.
+  private static let categoryBase: ContiguousArray<Int> = [7, 9, 13, 21, 37, 69]
+  private static let categoryBits: ContiguousArray<Int> = [1, 2, 3, 4, 5, 9]
+
+  private func readTokens(_ r: inout TheoraBitReader) -> Bool {
+    let list = codedList.pointer, act = active.pointer, tis = tokenIndex.pointer, ncoeffs = coefficientCount.pointer
+    let coeffs = coefficients.pointer
+    let lumaBlocks = layout.planes[1].firstBlock
+    var activeCount = codedCount
+    for i in 0..<codedCount {
+      let b = Int(list[i])
+      act[i] = list[i]
+      tis[b] = 0
+      ncoeffs[b] = 0
+      (coeffs + b * 64).update(repeating: 0, count: 64)
+    }
+    var eobs = 0
+    var lumaTable = 0, chromaTable = 0
+    for ti in 0..<64 {
+      if ti <= 1 {
+        lumaTable = r.read(4)
+        chromaTable = r.read(4)
+      }
+      guard activeCount > 0 else { continue }
+      let group = ti == 0 ? 0 : ti <= 5 ? 1 : ti <= 14 ? 2 : ti <= 27 ? 3 : 4
+      let lumaHti = lumaTable + 16 * group, chromaHti = chromaTable + 16 * group
+      var kept = 0
+      for i in 0..<activeCount {
+        let b32 = act[i]
+        let b = Int(b32)
+        if Int(tis[b]) != ti {
+          act[kept] = b32
+          kept += 1
+          continue
+        }
+        ncoeffs[b] = UInt8(ti)
+        if eobs > 0 {
+          eobs -= 1
+          tis[b] = 64
+          continue
+        }
+        let block = coeffs + b * 64
+        var next = ti
+        let tok = token(&r, b < lumaBlocks ? lumaHti : chromaHti)
+        switch tok {
+        case 0, 1, 2: eobs = tok + 1
+        case 3: eobs = r.read(2) + 4
+        case 4: eobs = r.read(3) + 8
+        case 5: eobs = r.read(4) + 16
+        case 6:
+          eobs = r.read(12)
+          if eobs == 0 { eobs = Int.max }
+        case 7: next = ti + r.read(3) + 1
+        case 8: next = ti + r.read(6) + 1
+        case 9...12:
+          let magnitude = Int16((tok - 7) >> 1)
+          block[ti] = (tok - 9) & 1 == 1 ? -magnitude : magnitude
+          next = ti + 1
+        case 13...16:
+          let magnitude = tok - 10
+          block[ti] = Int16(r.read(1) == 1 ? -magnitude : magnitude)
+          next = ti + 1
+        case 17...22:
+          let sign = r.read(1)
+          let category = tok - 17
+          let magnitude = Self.categoryBase[category] + r.read(Self.categoryBits[category])
+          block[ti] = Int16(sign == 1 ? -magnitude : magnitude)
+          next = ti + 1
+        default:
+          // Zero runs followed by a value; the sign comes first (token 31: sign, magnitude, run).
+          let sign = r.read(1)
+          var run: Int, magnitude = 1
+          switch tok {
+          case 23...27: run = tok - 22
+          case 28: run = r.read(2) + 6
+          case 29: run = r.read(3) + 10
+          case 30: run = 1; magnitude = r.read(1) + 2
+          default: magnitude = r.read(1) + 2; run = r.read(1) + 2
+          }
+          let at = ti + run
+          if at < 64 { block[at] = Int16(sign == 1 ? -magnitude : magnitude) }
+          next = at + 1
+        }
+        if tok <= 6 {
+          // An end-of-block run starts with this block.
+          eobs -= 1
+          tis[b] = 64
+          continue
+        }
+        if next >= 64 {
+          tis[b] = 64
+          ncoeffs[b] = 64
+          continue
+        }
+        tis[b] = UInt8(next)
+        ncoeffs[b] = UInt8(next)
+        act[kept] = b32
+        kept += 1
+      }
+      activeCount = kept
+    }
+    // Blocks never ended by a token keep the coefficients they have.
+    return true
+  }
+}

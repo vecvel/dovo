@@ -66,7 +66,8 @@ final class NativeHlsVideo {
       entry = SampleEntry(fourcc: fourcc, configAtom: atom, config: config, dolbyVision: dv)
     } else {
       let tenBit = (t.bitDepth ?? 8) > 8 || NativeHlsVideoPolicy.isHighBitDepth(codecId: t.codecId, config: config)
-      guard let made = NativeVideoTranscoder(source: plan.videoFormat, width: t.width, height: t.height,
+      guard let source = plan.videoFormat,
+            let made = NativeVideoTranscoder(source: source, width: t.width, height: t.height,
                                              target: tenBit ? .hevc : .h264, tenBit: tenBit, frameNs: frameNs),
             let format = made.outputFormat,
             let atoms = CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms) as? [String: Any]
