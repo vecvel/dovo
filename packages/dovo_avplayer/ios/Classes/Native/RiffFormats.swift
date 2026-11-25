@@ -173,10 +173,11 @@ enum RiffFormats {
       t.codecId = "A_AAC"
       if !extra.isEmpty { t.codecPrivate = extra }
     case 0x674F, 0x6750, 0x6751, 0x676F, 0x6770, 0x6771: t.codecId = "A_VORBIS"
-    case 0x000A, 0x0160, 0x0161, 0x0162, 0x0163:
-      // WMA: Matroska's convention, the whole WAVEFORMATEX in CodecPrivate (WmaFormat reads it).
+    case 0x0160, 0x0161, 0x0162, 0x0163, 0x000A:
+      // WMA 7/8, Pro, Lossless and Voice: the whole WAVEFORMATEX, as Matroska's A_MS/ACM keeps it,
+      // for Dovo's own decoders.
       t.codecId = "A_MS/ACM"
-      t.codecPrivate = d
+      t.codecPrivate = Data(d)
     default: t.codecId = String(format: "A_MS/ACM/%04X", tag)
     }
     return (t, framing)

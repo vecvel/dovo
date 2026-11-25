@@ -300,7 +300,8 @@ final class NativeMkvPlayer: NSObject {
     subtitles?.clearEmbedded()
     dropBeforeNs = ns
     needKeyframe = true
-    demuxer?.seek(toNs: ns, videoTrack: qVideoTrack)
+    // Far enough back for the audio decoder's pre-roll (frames before [ns] stay hidden).
+    demuxer?.seek(toNs: ns > 0 ? max(0, ns - (qDecoder?.preRollNs ?? 0)) : 0, videoTrack: qVideoTrack)
     pump()
   }
 
@@ -371,10 +372,17 @@ final class NativeMkvPlayer: NSObject {
       let pts = p.ptsNs - audio.delayNs
       let end = pts + audio.frameNs
       lastEndNs = max(lastEndNs, end)
-      guard end > dropBeforeNs else { return }
-      let sample = qDecoder.map { $0.decode(p.data, ptsNs: pts) }
-        ?? audio.passthrough.flatMap { NativeSamples.audio(p.data, format: $0, ptsNs: pts) }
-      if let sample { pendingAudio.append(sample) }
+      if let decoder = qDecoder {
+        // Decoded audio: the pre-roll before a seek target primes the decoder, and what comes out
+        // before the target (or before the start: priming) and the container's end padding is cut.
+        guard end > dropBeforeNs - decoder.preRollNs, let decoded = decoder.decode(p.data, ptsNs: pts),
+              let sample = p.trimmedAudio(decoded, fromNs: max(dropBeforeNs, 0)) else { return }
+        pendingAudio.append(sample)
+      } else {
+        guard end > dropBeforeNs, let format = audio.passthrough,
+              let sample = NativeSamples.audio(p.data, format: format, ptsNs: pts) else { return }
+        pendingAudio.append(sample)
+      }
     } else if p.track == subtitles?.selectedEmbeddedTrack {
       subtitles?.ingest(p)
     }

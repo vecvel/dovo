@@ -7,6 +7,12 @@
 // run-level coded coefficients, and noise substitution for high bands, optionally as mid/side.
 // The inverse MDCT runs on vDSP, with sine windows of the overlapping block sizes.
 //
+// A frame's output needs the block before it, so the first frame decoded is never output: at the
+// start of a stream it is the encoder's delay (one frame of fade-in), after a seek it primes the
+// overlap; there its time, and that of a frame begun before the packet, move the output's
+// timestamp, and the decoder asks for a packet and two frames of pre-roll so the audio at the
+// target comes out whole.
+//
 // Output is interleaved Float32, mono or stereo.
 
 import Accelerate
@@ -93,6 +99,12 @@ final class WmaDecoder: NativePcmDecoder {
   /// Interleaved PCM of the packet being decoded.
   private var pcm: [Float] = []
   private var pcmFrames = 0
+  /// Frames to decode without output (the first after the start or a seek).
+  private var primingFrames = 1
+  /// Frames the current packet decoded or lost before its first output frame.
+  private var framesBeforeOutput = 0
+  /// The length of one packet's audio, for the pre-roll.
+  private let packetNs: Int64
 
   init?(format f: WmaFormat) {
     guard f.codec == .v1 || f.codec == .v2, f.sampleRate <= 50000, f.channels <= 2, f.bitRate > 0, f.blockAlign > 0,
@@ -103,6 +115,7 @@ final class WmaDecoder: NativePcmDecoder {
     channels = f.channels
     outputFormat = outFormat
     blockAlign = f.blockAlign
+    packetNs = Int64(Double(f.blockAlign * 8) / Double(f.bitRate) * 1_000_000_000)
 
     let flags2 = (version == 1 ? f.extra16(2) : f.extra16(4)) ?? 0
     useExpVlc = flags2 & 1 != 0
@@ -306,13 +319,18 @@ final class WmaDecoder: NativePcmDecoder {
     lastBitOffset = 0
     resetBlockLengths = true
     exponentsInitialized = [false, false]
+    primingFrames = 1
     for c in 0..<channels { vDSP_vclr(frameOut[c], 1, vDSP_Length(Self.blockMax * 2)) }
   }
+
+  /// A packet (it may finish a frame begun before it), the priming frame and one more.
+  var preRollNs: Int64 { packetNs + Int64(Double(3 * frameLen) / sampleRate * 1_000_000_000) }
 
   // MARK: - Packets
 
   func decode(_ packet: Data, ptsNs: Int64) -> CMSampleBuffer? {
     pcmFrames = 0
+    framesBeforeOutput = 0
     packet.withUnsafeBytes { raw in
       guard let base = raw.bindMemory(to: UInt8.self).baseAddress else { return }
       var offset = 0
@@ -326,9 +344,11 @@ final class WmaDecoder: NativePcmDecoder {
       }
     }
     guard pcmFrames > 0 else { return nil }
+    // At the very start the skipped frame is the encoder's delay, not time on the timeline.
+    let shift = ptsNs > 0 ? Int64(Double(framesBeforeOutput * frameLen) / sampleRate * 1_000_000_000) : 0
     return pcm.withUnsafeBufferPointer {
       NativePcm.sample(UnsafeBufferPointer(start: $0.baseAddress, count: pcmFrames * channels), frames: pcmFrames,
-                       format: outputFormat, ptsNs: ptsNs)
+                       format: outputFormat, ptsNs: ptsNs + shift)
     }
   }
 
@@ -348,6 +368,8 @@ final class WmaDecoder: NativePcmDecoder {
       }
       let bitOffset = gb.int(byteOffsetBits + 3)
       guard bitOffset <= gb.bitsLeft else { return false }
+      // The end of a frame whose start was never seen (after a seek or an error) is lost.
+      if lastSuperframeLen <= 0, bitOffset > 0, pcmFrames == 0 { framesBeforeOutput += 1 }
       if lastSuperframeLen > 0 {
         // The frame begun in the previous packet: its tail is the first bitOffset bits here.
         guard lastSuperframeLen + (bitOffset + 7) >> 3 <= Self.maxSuperframe else { return false }
@@ -396,18 +418,26 @@ final class WmaDecoder: NativePcmDecoder {
       guard let last = decodeBlock(&gb), !gb.exhausted else { return false }
       if last { break }
     }
-    let needed = (pcmFrames + frameLen) * channels
-    if pcm.count < needed { pcm += [Float](repeating: 0, count: needed - pcm.count) }
+    let emit = primingFrames == 0
+    if emit {
+      let needed = (pcmFrames + frameLen) * channels
+      if pcm.count < needed { pcm += [Float](repeating: 0, count: needed - pcm.count) }
+    } else {
+      primingFrames -= 1
+      if pcmFrames == 0 { framesBeforeOutput += 1 }
+    }
     pcm.withUnsafeMutableBufferPointer { out in
       for c in 0..<channels {
-        var zero: Float = 0
-        vDSP_vsadd(frameOut[c], 1, &zero, out.baseAddress! + pcmFrames * channels + c, channels, vDSP_Length(frameLen))
+        if emit {
+          var zero: Float = 0
+          vDSP_vsadd(frameOut[c], 1, &zero, out.baseAddress! + pcmFrames * channels + c, channels, vDSP_Length(frameLen))
+        }
         // The second half becomes the start of the next frame.
         memmove(frameOut[c], frameOut[c] + frameLen, frameLen * MemoryLayout<Float>.size)
         vDSP_vclr(frameOut[c] + frameLen, 1, vDSP_Length(frameLen))
       }
     }
-    pcmFrames += frameLen
+    if emit { pcmFrames += frameLen }
     return true
   }
 

@@ -7,6 +7,12 @@
 // multichannel LMS, inter-channel decorrelation and a fixed adaptive filter turn back into the
 // exact samples. All of it is integer arithmetic with the format's wrap-around semantics.
 //
+// Real-time-mode streams (the V3 RTM flag) may add a fixed linear predictor per subframe (order up
+// to 32, coefficients with their own integer and fraction bits). It is undone per channel after
+// the LMS cascade, before the multichannel stages, with its history kept across subframes and
+// cleared at seekable tiles. Tiles flagged as arithmetic coded are dropped (the decoder waits for
+// the next seekable tile): no encoder writes them; the flag is reserved in every known stream.
+//
 // Output is interleaved Float32 in WAVE channel-mask order.
 
 import CoreMedia
@@ -77,6 +83,14 @@ final class WmaLosslessDecoder: NativePcmDecoder {
   private var mclmsRecent = 0
   private var movaveScaling = 0
   private var quantStepsize = 1
+  // The real-time mode's linear predictor: order, fraction bits, per channel its coefficients and
+  // its last [order] outputs (newest first).
+  private static let maxLpcOrder = 32
+  private var doLpc = false
+  private var lpcOrder = 0
+  private var lpcScaling = 0
+  private var lpcCoefs: [[Int32]]
+  private var lpcHistory: [[Int32]]
 
   // Packet and frame state.
   private let reservoir: NativeBitReservoir
@@ -125,6 +139,8 @@ final class WmaLosslessDecoder: NativePcmDecoder {
     transientPos = [Int](repeating: 0, count: count)
     aveSum = [UInt32](repeating: 0, count: count)
     acPrev = [[Int32]](repeating: [Int32](repeating: 0, count: 16), count: count)
+    lpcCoefs = [[Int32]](repeating: [Int32](repeating: 0, count: Self.maxLpcOrder), count: count)
+    lpcHistory = [[Int32]](repeating: [Int32](repeating: 0, count: Self.maxLpcOrder), count: count)
     mclmsCoeffs = [Int32](repeating: 0, count: 8 * 8 * 32)
     mclmsCoeffsCur = [Int32](repeating: 0, count: 64)
     mclmsPrev = [Int32](repeating: 0, count: 8 * 2 * 32)
@@ -363,7 +379,7 @@ final class WmaLosslessDecoder: NativePcmDecoder {
     seekableTile = gb.bit()
     if seekableTile {
       clearBuffers()
-      guard !gb.bit() else { return false } // arithmetic coding: never used by encoders
+      guard !gb.bit() else { return false } // arithmetic coding: written by no encoder (file comment)
       doAcFilter = gb.bit()
       doInterChDecorr = gb.bit()
       doMclms = gb.bit()
@@ -379,9 +395,10 @@ final class WmaLosslessDecoder: NativePcmDecoder {
     guard rawPcm || lms[0][0].order > 0 else { return false } // waiting for a seekable tile
 
     for c in 0..<channels { isChannelCoded[c] = true }
+    doLpc = false
     if !rawPcm {
       for c in 0..<channels { isChannelCoded[c] = gb.bit() }
-      if v3Rtm, gb.bit() { skipLpc() }
+      if v3Rtm, gb.bit() { decodeLpc() }
     }
     guard gb.bitsLeft >= 1 else { return false }
     let padding = gb.bit() ? gb.int(5) : 0
@@ -399,6 +416,7 @@ final class WmaLosslessDecoder: NativePcmDecoder {
           guard decodeResidues(c, count: len) else { return false }
           if seekableTile { useHighUpdateSpeed(c) } else { useNormalUpdateSpeed(c) }
           revertCdlms(c, count: len)
+          if doLpc { revertLpc(c, count: len) }
         } else {
           for j in 0..<len { residues[c][j] = 0 }
         }
@@ -455,7 +473,12 @@ final class WmaLosslessDecoder: NativePcmDecoder {
         }
       }
       aveSum[c] = 0
+      for i in 0..<Self.maxLpcOrder {
+        lpcCoefs[c][i] = 0
+        lpcHistory[c][i] = 0
+      }
     }
+    doLpc = false
     for i in mclmsCoeffs.indices { mclmsCoeffs[i] = 0 }
     for i in mclmsCoeffsCur.indices { mclmsCoeffsCur[i] = 0 }
     for i in mclmsPrev.indices {
@@ -531,12 +554,41 @@ final class WmaLosslessDecoder: NativePcmDecoder {
     return true
   }
 
-  /// LPC (V3 RTM streams): read and ignored, as no known encoder output depends on it.
-  private func skipLpc() {
-    let order = gb.int(5) + 1
-    let scaling = gb.int(4)
-    let intBits = gb.int(3) + 1
-    gb.skip(channels * order * (scaling + intBits))
+  /// The real-time mode's linear predictor: order, fraction bits, integer bits, then each
+  /// channel's coefficients as signed values of fraction + integer bits.
+  private func decodeLpc() {
+    lpcOrder = gb.int(5) + 1
+    lpcScaling = gb.int(4)
+    let bits = lpcScaling + gb.int(3) + 1
+    for c in 0..<channels {
+      for i in 0..<lpcOrder { lpcCoefs[c][i] = Int32(truncatingIfNeeded: gb.readSigned(bits)) }
+    }
+    doLpc = true
+  }
+
+  /// Undoes the linear predictor on channel [c]: each sample is its residual plus the rounded
+  /// prediction from the previous [lpcOrder] samples.
+  private func revertLpc(_ c: Int, count: Int) {
+    let order = lpcOrder, shift = Int64(lpcScaling)
+    let round: Int64 = shift > 0 ? 1 << (shift - 1) : 0
+    lpcCoefs[c].withUnsafeBufferPointer { coefs in
+      lpcHistory[c].withUnsafeMutableBufferPointer { history in
+        residues[c].withUnsafeMutableBufferPointer { r in
+          for i in 0..<count {
+            var p: Int64 = 0
+            for k in 0..<order { p += Int64(coefs[k]) * Int64(history[k]) }
+            let sample = r[i] &+ Int32(truncatingIfNeeded: (p + round) >> shift)
+            r[i] = sample
+            var k = order - 1
+            while k > 0 {
+              history[k] = history[k - 1]
+              k -= 1
+            }
+            history[0] = sample
+          }
+        }
+      }
+    }
   }
 
   // MARK: - Residuals

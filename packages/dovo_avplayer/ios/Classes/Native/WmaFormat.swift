@@ -99,13 +99,14 @@ struct WmaFormat {
     return bits
   }
 
-  /// Dovo's decoder for this stream (WMA Voice has none yet).
-  func makeDecoder() -> NativePcmDecoder? {
+  /// Dovo's decoder for this stream; [dynamicRangeControl] compresses WMA Pro's dynamic range
+  /// (off unless asked for).
+  func makeDecoder(dynamicRangeControl: Bool = false) -> NativePcmDecoder? {
     switch codec {
     case .v1, .v2: return WmaDecoder(format: self)
-    case .pro: return WmaProDecoder(format: self)
+    case .pro: return WmaProDecoder(format: self, dynamicRangeControl: dynamicRangeControl)
     case .lossless: return WmaLosslessDecoder(format: self)
-    case .voice: return nil
+    case .voice: return WmaVoiceDecoder(format: self)
     }
   }
 

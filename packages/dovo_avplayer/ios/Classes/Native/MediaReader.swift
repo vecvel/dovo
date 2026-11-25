@@ -14,6 +14,7 @@
 //
 // One reader belongs to one queue at a time. Nothing is logged (rule 30).
 
+import CoreMedia
 import Foundation
 
 /// One track of a file.
@@ -91,6 +92,20 @@ struct MediaPacket {
   /// The decode time, for containers that store one (MPEG-TS, FLV); nil: the MP4 writer rebuilds it
   /// from the presentation times.
   var dtsNs: Int64? = nil
+  /// Encoder padding at the end of the decoded audio, to cut (Matroska DiscardPadding, the end
+  /// granule of the last Ogg page).
+  var discardPaddingNs: Int64 = 0
+  /// The audio's exact length when the container states one for this very packet (a Matroska
+  /// BlockDuration on an unlaced block) and how precise the statement is (two container ticks:
+  /// rounded timestamps): decoded audio longer than that by more than the precision is padding.
+  var statedDuration: (ns: Int64, precisionNs: Int64)? = nil
+
+  /// [sample], this packet's decoded audio, without what lies before [fromNs] (a seek target, the
+  /// start of the timeline) and without the padding the container marks at its end; nil when
+  /// nothing is left.
+  func trimmedAudio(_ sample: CMSampleBuffer, fromNs: Int64) -> CMSampleBuffer? {
+    NativePcm.trim(sample, fromNs: fromNs, endPaddingNs: max(0, discardPaddingNs), stated: statedDuration)
+  }
 }
 
 /// The containers the engine reads.

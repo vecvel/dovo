@@ -14,8 +14,9 @@
 // - Seeking: the Simple Index object when the file has one, else a bisection on the packets' send
 //   times and a short forward scan for the last keyframe at or before the target.
 //
-// WMV / VC-1 and WMA are parsed but not decoded yet, so the probe leaves those files to libmpv;
-// H.264 in ASF plays. Nothing is logged (rule 30).
+// WMA (7/8, Pro, Lossless, Voice) goes to Dovo's own decoders as an A_MS/ACM track; WMV / VC-1 is
+// parsed but not decoded yet, so the probe leaves those files to libmpv; H.264 in ASF plays.
+// Nothing is logged (rule 30).
 
 import Foundation
 
