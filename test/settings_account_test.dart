@@ -345,6 +345,9 @@ void main() {
       final env = await LibraryTestEnv.create();
       await tester.pumpWidget(libraryTestApp(env, DovoSettingsScreen(onBack: () {}, onNavigate: (_) {})));
       await pumpFrames(tester);
+      // Settings › Media › Video holds the playback settings (owner 2026-11-25).
+      await _tapVisible(tester, find.byKey(const ValueKey('settings-media-video')));
+      await pumpFrames(tester, count: 12);
       final control = find.byType(DovoSegmentedControl<int>);
       expect(tester.widget<DovoSegmentedControl<int>>(control).value, SessionRepository.defaultDoubleTapSeekSeconds);
       expect(find.textContaining('by 10 seconds'), findsOneWidget);

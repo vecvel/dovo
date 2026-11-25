@@ -468,9 +468,7 @@ class _DovoLibraryFrameState extends State<DovoLibraryFrame> with SingleTickerPr
   // Streaming-app chrome (owner 2026-11-25): the title bar fades up and away while the body scrolls
   // down, and comes back as soon as it scrolls up or reaches the top.
   bool _onScroll(ScrollNotification notification) {
-    if (widget.topBar == null ||
-        notification.depth > widget.scrollDepth ||
-        notification.metrics.axis != Axis.vertical) {
+    if (notification.depth > widget.scrollDepth || notification.metrics.axis != Axis.vertical) {
       return false;
     }
     final metrics = notification.metrics;
@@ -496,36 +494,68 @@ class _DovoLibraryFrameState extends State<DovoLibraryFrame> with SingleTickerPr
   @override
   Widget build(BuildContext context) {
     final topBar = widget.topBar;
-    return Column(
+    final statusBar = MediaQuery.paddingOf(context).top;
+    final desktopTitleBar = PlatformBridge.isDesktop && !context.isTouchPlatform;
+    // Full-screen chrome (owner 2026-11-25): the status-bar strip and the title bar fold away
+    // together as the body scrolls down, so content runs up to the top edge under the clock; a soft
+    // fade from the background keeps the status bar legible over it. Scrolling up brings both back.
+    final header = DovoBarEdge(
+      // Screen title bars carry no separator line (owner 2026-11-25); the edge keeps its space.
+      showLine: false,
+      child: Padding(
+        padding: EdgeInsets.only(top: statusBar),
+        child: topBar == null
+            ? const SizedBox(width: double.infinity)
+            : MediaQuery.removePadding(context: context, removeTop: true, child: topBar),
+      ),
+    );
+    return Stack(
       children: [
-        // The window has no native title bar on desktop; this one drags it and holds its buttons.
-        if (PlatformBridge.isDesktop && !context.isTouchPlatform) const DovoTitleBar(),
-        // Screen title bars carry no separator line (owner 2026-11-25); the opaque strip behind the
-        // status bar stays put while the bar itself folds away.
-        DovoBarEdge(
-          showLine: false,
-          child: SafeArea(
-            bottom: false,
-            child: topBar == null
-                ? const SizedBox(width: double.infinity)
-                : SizeTransition(
-                    sizeFactor: _bar,
-                    alignment: Alignment.bottomCenter,
-                    child: FadeTransition(opacity: _bar, child: topBar),
-                  ),
-          ),
+        Column(
+          children: [
+            // The window has no native title bar on desktop; this one drags it and holds its buttons.
+            if (desktopTitleBar) const DovoTitleBar(),
+            SizeTransition(
+              sizeFactor: _bar,
+              alignment: Alignment.bottomCenter,
+              child: FadeTransition(opacity: _bar, child: header),
+            ),
+            Expanded(
+              child: MediaQuery.removePadding(
+                context: context,
+                removeTop: true,
+                child: SafeArea(
+                  top: false,
+                  bottom: false,
+                  child: NotificationListener<ScrollNotification>(onNotification: _onScroll, child: widget.body),
+                ),
+              ),
+            ),
+          ],
         ),
-        Expanded(
-          child: MediaQuery.removePadding(
-            context: context,
-            removeTop: true,
-            child: SafeArea(
-              top: false,
-              bottom: false,
-              child: NotificationListener<ScrollNotification>(onNotification: _onScroll, child: widget.body),
+        if (!desktopTitleBar && statusBar > 0)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: statusBar + 20,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      DovoColors.background.withValues(alpha: 0.92),
+                      DovoColors.background.withValues(alpha: 0.6),
+                      DovoColors.background.withValues(alpha: 0),
+                    ],
+                    stops: const [0, 0.55, 1],
+                  ),
+                ),
+              ),
             ),
           ),
-        ),
       ],
     );
   }

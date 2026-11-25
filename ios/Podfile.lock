@@ -51,7 +51,7 @@ EXTERNAL SOURCES:
     :path: ".symlinks/plugins/media_kit_video/ios"
 
 SPEC CHECKSUMS:
-  dovo_avplayer: 3241f4037c8e9341d9accccf421acc5b34263c0c
+  dovo_avplayer: 2cd21698057e74b4e4cda1749208e5f1c2413774
   dovo_downloads: 56688800a19e21c28524a6b43c90321a6a9b4c68
   dovo_editor_engine: b0ec6bab86cf5ce6b795d0c3ff225c2cf1bed088
   dovo_library_native: a78d89a4fc733523040667eb3f42fe97e5af6bc4

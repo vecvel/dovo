@@ -276,8 +276,8 @@ void main() {
         ));
         await pumpFrames(tester, count: 8);
         expect(handler != null, shown, reason: 'the file menu’s Sign… with $tools');
-        expect(find.byKey(const ValueKey('settings-saved-signatures')), shown ? findsOneWidget : findsNothing, reason: '$tools');
-        if (shown) expect(find.text('1 saved on this device'), findsOneWidget);
+        // Saved signatures moved to Edit › Document (owner 2026-11-25): never in Settings › Privacy.
+        expect(find.byKey(const ValueKey('settings-saved-signatures')), findsNothing, reason: '$tools');
       }
     });
 

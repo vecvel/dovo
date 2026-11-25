@@ -235,22 +235,10 @@ void main() {
       expect(find.descendant(of: section, matching: find.byType(HomeProjectCard)), findsNWidgets(2));
       expect(find.descendant(of: section, matching: find.text('Project 0')), findsOneWidget);
       expect(find.descendant(of: section, matching: find.text('Project 2')), findsNothing);
+      // One Projects screen (owner 2026-11-25): See all opens the editor's own list directly.
       await _tapKey(tester, 'home-projects-see-all');
-      final screen = _screen(HomeDestination.projects);
-      expect(screen, findsOneWidget);
-      expect(find.descendant(of: screen, matching: find.byType(HomeProjectCard)), findsNWidgets(5));
-      // Manage in the top bar opens the editor's own list; New project is the screen's primary.
-      await tester.tap(find.descendant(of: screen, matching: find.byKey(const ValueKey('home-projects-manage'))));
-      await tester.pump();
       expect(calls.manage, 1);
-      await tester.tap(find.descendant(of: screen, matching: find.byKey(const ValueKey('home-projects-new'))));
-      await tester.pump();
-      expect(calls.created, 1);
-      await tester.tap(find.descendant(of: screen, matching: find.byKey(const ValueKey('home-project-p4'))));
-      await tester.pump();
-      expect(calls.opened, ['p4']);
-      await _back(tester);
-      expect(screen, findsNothing);
+      expect(_screen(HomeDestination.projects), findsNothing);
       await finishHome(tester, env);
     });
 

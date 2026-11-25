@@ -158,11 +158,16 @@ void main() {
       final bar = tester.getRect(find.byKey(const ValueKey('home-top-bar')));
       final search = tester.getRect(find.byKey(const ValueKey('home-slot-search')));
       final title = _title(tester);
+      // Scrolling down folds the bar (and the search row with it) away; scrolling up brings both back
+      // (owner 2026-11-25).
       await tester.drag(_pageScrollable(HomeTab.home), const Offset(0, -300));
-      await pumpFrames(tester);
+      await pumpFrames(tester, count: 20);
+      expect(find.byKey(const ValueKey('home-top-bar')).hitTestable(), findsNothing, reason: 'folded away');
+      await tester.drag(_pageScrollable(HomeTab.home), const Offset(0, 120));
+      await pumpFrames(tester, count: 20);
+      expect(tester.getRect(find.byKey(const ValueKey('home-top-bar'))), bar, reason: 'back on scroll up');
+      expect(tester.getRect(find.byKey(const ValueKey('home-slot-search'))), search);
       expect(_title(tester), title);
-      expect(tester.getRect(find.byKey(const ValueKey('home-top-bar'))), bar, reason: 'no shrinking header');
-      expect(tester.getRect(find.byKey(const ValueKey('home-slot-search'))), search, reason: 'pinned under the bar');
 
       // Switching tabs leaves the bar as it is: every tab shows the large title.
       await _openTab(tester, HomeTab.videos);
@@ -195,8 +200,9 @@ void main() {
   group('Recent projects and the Projects screen (§10.3, §10.4)', () {
     final opened = <String>[];
     var created = 0;
+    var projectsOpened = 0;
     HomeCallbacks callbacks({bool open = true}) => HomeCallbacks(
-          onOpenProjects: () {},
+          onOpenProjects: () => projectsOpened++,
           onOpenProject: open ? opened.add : null,
           onNewProject: () => created++,
         );
@@ -259,21 +265,11 @@ void main() {
     testWidgets('See all opens the Projects screen: every project, New project as the one primary button',
         (tester) async {
       final env = await _pump(tester, _home(callbacks: callbacks(), slots: slots), filesHome: true, size: const Size(402, 2400), overrides: projects(3));
+      // One Projects screen (owner 2026-11-25): See all opens the editor's own list, not a second page.
       await tester.tap(find.byKey(const ValueKey('home-projects-see-all')));
       await pumpFrames(tester, count: 8);
-      final page = find.byKey(homeDestinationScreenKey(HomeDestination.projects));
-      expect(page, findsOneWidget);
-      // Manage (the editor's own list) sits in the screen's top bar, not in a second header.
-      expect(find.descendant(of: page, matching: find.byKey(const ValueKey('home-projects-manage'))), findsOneWidget);
-      expect(find.descendant(of: page, matching: find.text('Projects')), findsOneWidget, reason: 'the title only');
-      expect(find.descendant(of: page, matching: find.byType(HomeProjectCard)), findsNWidgets(3));
-      expect(find.descendant(of: page, matching: find.byWidgetPredicate((w) => w is DovoButton && w.variant == DovoButtonVariant.primary)), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('home-projects-new')));
-      await pumpFrames(tester);
-      expect(created, 1);
-      await tester.tap(find.descendant(of: page, matching: find.byKey(const ValueKey('home-project-p2'))));
-      await pumpFrames(tester);
-      expect(opened, ['p2']);
+      expect(projectsOpened, 1);
+      expect(find.byKey(homeDestinationScreenKey(HomeDestination.projects)), findsNothing);
       await finishHome(tester, env);
     });
   });

@@ -375,7 +375,8 @@ void main() {
       for (final tool in EditHubPhotoTool.values) {
         expect(find.byKey(tool.key), tool == EditHubPhotoTool.editPhoto ? findsNothing : findsOneWidget, reason: tool.name);
       }
-      for (final tool in EditHubDocumentTool.values) {
+      // Saved signatures needs the signature store, which these overrides don't wire.
+      for (final tool in EditHubDocumentTool.values.where((t) => t != EditHubDocumentTool.signatures)) {
         expect(find.byKey(tool.key), findsOneWidget, reason: tool.name);
       }
       // Two tiles per row on a phone, the same size.
@@ -462,6 +463,8 @@ void main() {
           case EditHubDocumentTool.organise || EditHubDocumentTool.merge:
             expect(routes.pushed, contains(check));
             expect(find.text('Report.pdf · 3 pages'), findsOneWidget);
+          case EditHubDocumentTool.signatures:
+            fail('Saved signatures opens its page without picking a PDF');
         }
       });
     }

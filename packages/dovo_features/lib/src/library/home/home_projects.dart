@@ -207,7 +207,7 @@ class _ProjectCardShell extends StatelessWidget {
   }
 }
 
-/// A poster letterboxed to the project's aspect inside the 16:9 area, or the placeholder tile
+/// A poster covering the 16:9 area (cropped), or the placeholder tile
 /// (the Projects screen's `ProjectPoster`).
 class _ProjectPoster extends StatelessWidget {
   const _ProjectPoster({required this.path, required this.aspectRatio, this.icon = DovoIcons.project});
@@ -220,11 +220,10 @@ class _ProjectPoster extends StatelessWidget {
   Widget build(BuildContext context) {
     final poster = path;
     final placeholder = _PosterPlaceholder(icon: icon);
+    // The poster covers the whole 16:9 area, cropped like any thumbnail (owner 2026-11-25).
     return ColoredBox(
       color: DovoColors.surfaceElevatedHigher,
-      child: Center(
-        child: AspectRatio(
-          aspectRatio: aspectRatio.clamp(0.25, 4.0),
+      child: SizedBox.expand(
           child: poster == null
               ? placeholder
               : LayoutBuilder(
@@ -241,7 +240,6 @@ class _ProjectPoster extends StatelessWidget {
                     );
                   },
                 ),
-        ),
       ),
     );
   }

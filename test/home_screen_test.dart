@@ -287,17 +287,12 @@ void main() {
       expect(backdrop(DovoColors.barSeparator), findsNothing, reason: 'no bar line before anything scrolls');
       await tester.drag(find.byType(Scrollable).first, const Offset(0, -300));
       await pumpFrames(tester);
-      // The status bar keeps its opaque backdrop; the pinned top bar (DESIGN_SYSTEM §10.1) is the
-      // opaque surface content scrolls under, with the shared bar line at its bottom edge.
+      // The status bar keeps its opaque backdrop and the pinned top bar stays; neither draws a line
+      // (owner 2026-11-25).
       final strip = backdrop(DovoColors.barSeparator.withValues(alpha: 0));
-      expect(strip, findsOneWidget);
-      expect(tester.getRect(strip), Rect.fromLTWH(0, 0, surface.size.width, statusBar));
-      final header = backdrop(DovoColors.barSeparator);
-      expect(header, findsOneWidget);
-      final bar = tester.getRect(header);
-      expect(bar.top, moreOrLessEquals(statusBar));
-      expect(bar.width, surface.size.width);
-      expect(bar.bottom, moreOrLessEquals(tester.getRect(find.byKey(const ValueKey('home-top-bar'))).bottom));
+      expect(strip, findsWidgets);
+      expect(backdrop(DovoColors.barSeparator), findsNothing);
+      expect(tester.getRect(find.byKey(const ValueKey('home-top-bar'))).top, greaterThanOrEqualTo(statusBar), reason: 'pinned');
       await _finish(tester, env);
     });
 

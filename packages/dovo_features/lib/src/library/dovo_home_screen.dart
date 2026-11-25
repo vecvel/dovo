@@ -472,9 +472,8 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
                 onNotification: (_) => true,
                 child: CustomScrollView(
                   slivers: [
-                    // Floats away on scroll down and back on scroll up (owner 2026-11-25).
                     SliverPersistentHeader(
-                      floating: true,
+                      pinned: true,
                       delegate: _HomeHeaderDelegate(
                         insets: insets,
                         rowHeight: homeTopBarRowHeight(context),

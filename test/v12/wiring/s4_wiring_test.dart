@@ -294,8 +294,8 @@ void main() {
         });
         await pumpFrames(tester, count: 4);
 
-        // Settings › Privacy: saved signatures.
-        expect(find.byKey(const ValueKey('settings-saved-signatures')), c.sign ? findsOneWidget : findsNothing, reason: 'Settings rows');
+        // Saved signatures live in Edit › Document now (owner 2026-11-25), not Settings › Privacy.
+        expect(find.byKey(const ValueKey('settings-saved-signatures')), findsNothing, reason: 'Settings rows');
 
         // Handlers behind the file menu and the selection bar.
         expect(container.read(pdfPageToolsHandlerProvider) != null, c.organise && c.merge, reason: 'Organise pages / Merge with…');

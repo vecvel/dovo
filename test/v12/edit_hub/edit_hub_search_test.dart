@@ -64,7 +64,7 @@ void main() {
       expect(doc(search('pdf')), 'merge,organise,annotate,sign,compress');
       expect(photo(search('rotate')), 'rotateCopy');
       expect(doc(search('rotate')), 'organise');
-      expect(doc(search('signature')), 'sign');
+      expect(doc(search('signature')), 'sign,signatures');
       expect(doc(search('shrink')), 'compress');
       expect(doc(search('Compress')), 'compress');
       expect(search('zzz').isEmpty, isTrue);
