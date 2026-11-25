@@ -66,6 +66,16 @@ enum SubtitleFiles {
     guard data.count < 64 * 1024 * 1024, let (raw, _) = SubtitleTextEncoding.decode(data, forced: encoding) else { return [] }
     let text = raw.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
     guard let format = detect(text, extension: ext.lowercased()) else { return [] }
+    // Cues in time order (files written out of order still show right; the stable sort keeps the
+    // file's order for equal starts, which ASS layering relies on).
+    return documents(text, format: format, fps: fps).map { d in
+      var d = d
+      d.cues = d.cues.enumerated().sorted { ($0.element.startNs, $0.offset) < ($1.element.startNs, $1.offset) }.map { $0.element }
+      return d
+    }
+  }
+
+  private static func documents(_ text: String, format: SubtitleDocument.Format, fps: Double?) -> [SubtitleDocument] {
     switch format {
     case .srt: return [SubtitleDocument(format: .srt, header: nil, cues: srt(text))]
     case .webvtt: return [webvtt(text)]
