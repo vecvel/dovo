@@ -74,6 +74,9 @@ final class MkvDemuxer: MediaReader {
     static let blockDuration: UInt32 = 0x9B
     static let referenceBlock: UInt32 = 0xFB
     static let discardPadding: UInt32 = 0x75A2
+    static let blockAdditions: UInt32 = 0x75A1
+    static let blockMore: UInt32 = 0xA6
+    static let blockAdditional: UInt32 = 0xA5
     static let codecDelay: UInt32 = 0x56AA
     static let colour: UInt32 = 0x55B0
     static let matrixCoefficients: UInt32 = 0x55B1
@@ -562,22 +565,30 @@ final class MkvDemuxer: MediaReader {
     var durationTicks: Int64?
     var discardPaddingNs: Int64 = 0
     var referenced = false
+    var additional: Data?
     children(group.dataStart, end) { c in
       switch c.id {
       case Id.block: block = c
       case Id.blockDuration: durationTicks = Int64(uint(c))
       case Id.discardPadding: discardPaddingNs = int(c)
       case Id.referenceBlock: referenced = true
+      case Id.blockAdditions:
+        // WebVTT cue settings ride in a BlockAdditional.
+        guard let end = c.end else { break }
+        children(c.dataStart, end) { more in
+          guard more.id == Id.blockMore, let moreEnd = more.end else { return }
+          children(more.dataStart, moreEnd) { if $0.id == Id.blockAdditional { additional = binary($0) } }
+        }
       default: break
       }
     }
     guard let block, let size = block.size else { return }
     readBlock(at: block.dataStart, size: size, simple: false, keyframeHint: !referenced, durationTicks: durationTicks,
-              discardPaddingNs: discardPaddingNs)
+              discardPaddingNs: discardPaddingNs, additional: additional)
   }
 
   private func readBlock(at start: Int64, size: Int64, simple: Bool, keyframeHint: Bool?, durationTicks: Int64?,
-                         discardPaddingNs: Int64 = 0) {
+                         discardPaddingNs: Int64 = 0, additional: Data? = nil) {
     guard size > 4, size < 64 * 1024 * 1024, let raw = source.read(start, Int(size)) else { return }
     let bytes = [UInt8](raw)
     // Track number (an EBML size), relative timestamp (signed 16-bit), flags.
@@ -643,6 +654,9 @@ final class MkvDemuxer: MediaReader {
       var data = Data(bytes[offset..<(offset + frameSize)])
       offset += frameSize
       if let stripped = track.strippedHeader { data = stripped + data }
+      if track.codecId == "S_TEXT/WEBVTT" || track.codecId.hasPrefix("D_WEBVTT/") {
+        data = SubtitleFiles.matroskaWebVtt(data, additional: additional)
+      }
       let pts = basePts + Int64(i) * (frameNs ?? 0)
       let duration = sizes.count == 1 ? (blockDurationNs ?? frameNs) : frameNs
       var packet = MediaPacket(track: number, ptsNs: pts, durationNs: duration, keyframe: keyframe, data: data)

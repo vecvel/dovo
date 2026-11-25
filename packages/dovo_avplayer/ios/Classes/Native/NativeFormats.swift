@@ -45,7 +45,8 @@ enum NativeFormats {
   static func subtitleKind(_ t: MediaTrack) -> SubtitleKind? {
     guard t.kind == .subtitle, !t.unsupportedEncoding else { return nil }
     switch t.codecId {
-    case "S_TEXT/UTF8": return .srt
+    // WebVTT cues arrive as SRT-style text with ASS tags for their settings (MkvDemuxer, Mp4Demuxer).
+    case "S_TEXT/UTF8", "S_TEXT/WEBVTT", "D_WEBVTT/SUBTITLES", "D_WEBVTT/CAPTIONS": return .srt
     case "S_TEXT/ASS", "S_TEXT/SSA", "S_ASS", "S_SSA": return .ass
     case "S_HDMV/PGS": return .pgs
     case "S_VOBSUB": return .vobsub

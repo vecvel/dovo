@@ -9,6 +9,7 @@
 // file to a folder; `hlsserve file.mkv` serves it on this Mac's network address until stopped.
 // The container readers (step 5a): `demux file [seconds]` lists the tracks and per-track packet
 // counts, keyframes and first / last times (after a seek when given); `rewrap in out.mp4` writes MP4.
+// Subtitle files: `subs file [encoding]` prints the format, encoding and cues SubtitleFiles reads.
 
 import CoreMedia
 import Foundation
@@ -210,6 +211,36 @@ case "demux":
   }
   for (track, s) in stats.sorted(by: { $0.key < $1.key }) {
     print("packets \(track): count=\(s.count) keys=\(s.keys) first=\(s.first / 1_000_000)ms last=\(s.last / 1_000_000)ms bytes=\(s.bytes)")
+  }
+case "subs":
+  // A subtitle file through SubtitleFiles: format, encoding, cue count, first and last times; with a
+  // third argument, the character set to force (an IANA name such as windows-1251 or shift_jis).
+  // A VobSub .idx lists its tracks and how many subpictures its .sub yields.
+  let url = URL(fileURLWithPath: args[2])
+  if url.pathExtension.lowercased() == "idx" {
+    guard let index = VobSubIndex(idx: String(decoding: data, as: UTF8.self)) else { fail("no vobsub index") }
+    let sub = (try? Data(contentsOf: url.deletingPathExtension().appendingPathExtension("sub"), options: .alwaysMapped)) ?? Data()
+    for t in index.tracks {
+      let units = t.entries.compactMap { VobSubIndex.unit(sub, at: $0.position, index: t.index) }
+      print("vobsub track \(t.index) lang=\(t.language ?? "-") entries=\(t.entries.count) units=\(units.count) "
+        + "first=\(t.entries.first.map { $0.ns / 1_000_000 } ?? 0)ms last=\(t.entries.last.map { $0.ns / 1_000_000 } ?? 0)ms")
+    }
+    break
+  }
+  var forced: String.Encoding?
+  if args.count > 3 {
+    let cf = CFStringConvertIANACharSetNameToEncoding(args[3] as CFString)
+    guard cf != kCFStringEncodingInvalidId else { fail("unknown encoding \(args[3])") }
+    forced = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(cf))
+  }
+  let detected = SubtitleTextEncoding.decode(data, forced: forced)?.encoding
+  let documents = SubtitleFiles.parse(data, extension: url.pathExtension, encoding: forced)
+  if documents.isEmpty { fail("no subtitles") }
+  for d in documents {
+    print("subs format=\(d.format.rawValue) encoding=\(detected.map { String(describing: $0) } ?? "-") cues=\(d.cues.count) "
+      + "first=\(d.cues.first.map { $0.startNs / 1_000_000 } ?? 0)ms last=\(d.cues.last.map { $0.startNs / 1_000_000 } ?? 0)ms "
+      + "lang=\(d.language ?? "-") styled=\(d.header != nil)")
+    for c in d.cues.prefix(3) { print("  \(c.startNs / 1_000_000)-\(c.endNs / 1_000_000) \(c.text)") }
   }
 case "rewrap":
   let started = Date()

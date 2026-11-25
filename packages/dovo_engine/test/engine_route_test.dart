@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('routeFor', () {
-    const avFiles = ['mp4', 'MOV', 'm4v', 'm4a', 'mp3', 'aac', 'wav', 'caf'];
+    const avFiles = ['mp4', 'MOV', 'm4v', '3gp', '3G2', 'm4a', 'mp3', 'aac', 'wav', 'caf'];
     for (final ext in avFiles) {
       test('local .$ext may play on AVPlayer', () {
         expect(routeFor(MediaSource.file('/media/clip.$ext')), EngineRoute.avPlayerIfPlayable);
@@ -29,10 +29,29 @@ void main() {
           EngineRoute.avPlayerIfPlayable, reason: 'links read through range requests');
       expect(routeFor(const MediaSource(uri: 'https://cdn.example/v/clip.mkv', httpHeaders: {'Cookie': 'a'}), nativeEngine: true),
           EngineRoute.mpv, reason: 'links with headers stay on libmpv');
-      for (final ext in ['rmvb', 'flac', 'opus']) {
+      // New readers: MXF, WTV / DVR-MS, raw elementary streams, audio files; the native probe
+      // refuses what it can't play yet and libmpv takes it.
+      for (final ext in [
+        'mxf', 'MXF', 'wtv', 'dvr-ms', 'h264', '264', 'avc', 'hevc', 'h265', '265', 'vvc', '266', 'ivf', 'obu', //
+        'y4m', 'm2v', 'mpv', 'rm', 'rmvb', 'dv', 'bik', 'bk2', 'smk', 'ac3', 'eac3', 'ec3', 'dts', 'mlp', 'thd', //
+        'flac', 'aiff', 'aif', 'aifc', 'w64', 'rf64', 'ogg', 'oga', 'opus', 'ra', 'amr', 'awb', 'ape', 'wv', 'tta', //
+        'mpc', 'dsf', 'dff',
+      ]) {
+        expect(routeFor(MediaSource.file('/media/clip.$ext'), nativeEngine: true), EngineRoute.avPlayerIfPlayable,
+            reason: ext);
+      }
+      for (final ext in ['srt', 'mid', 'txt']) {
         expect(routeFor(MediaSource.file('/media/clip.$ext'), nativeEngine: true), EngineRoute.mpv, reason: ext);
       }
       expect(routeFor(MediaSource.file('/media/clip.mkv')), EngineRoute.mpv, reason: 'off by default');
+    });
+
+    test('MP4, MOV, M4V and 3GP / 3G2 may fall back from AVPlayer to the native engine when it is on', () {
+      for (final ext in ['mp4', 'm4v', 'MOV', '3gp', '3g2']) {
+        expect(nativeFallbackFor(MediaSource.file('/media/clip.$ext'), nativeEngine: true), isTrue, reason: ext);
+        expect(nativeFallbackFor(MediaSource.file('/media/clip.$ext'), nativeEngine: false), isFalse, reason: ext);
+      }
+      expect(nativeFallbackFor(MediaSource.file('/media/clip.mkv'), nativeEngine: true), isFalse);
     });
 
     test('a file without an extension goes to libmpv', () {

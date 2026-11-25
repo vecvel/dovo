@@ -45,6 +45,8 @@ class LibraryRepository {
   static const Set<String> videoExtensions = {
     '.mkv', '.mp4', '.m4v', '.mov', '.avi', '.webm', '.ts', '.m2ts', '.mts',
     '.flv', '.wmv', '.ogv', '.3gp', '.mpg', '.mpeg',
+    '.3g2', '.m2t', '.vob', '.asf', '.mxf', '.wtv', '.dvr-ms', '.dv', '.rm', '.rmvb', '.bik', '.bk2', '.smk',
+    '.h264', '.264', '.avc', '.h265', '.hevc', '.265', '.vvc', '.266', '.ivf', '.obu', '.y4m', '.m2v', '.mpv',
   };
 
   static const _systemEntryNames = {

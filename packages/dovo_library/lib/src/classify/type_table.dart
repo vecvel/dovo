@@ -100,12 +100,25 @@ const List<TypeRow> typeTable = [
       'org.matroska.mkv',
       'org.webmproject.webm',
       'com.microsoft.windows-media-wmv',
+      'com.microsoft.advanced-systems-format',
+      'public.dv-movie',
+      'org.smpte.mxf',
+      'com.vecvel.dovo.wtv',
+      'com.vecvel.dovo.dvr-ms',
+      'com.vecvel.dovo.elementary-video',
+      'com.vecvel.dovo.bink-video',
+      'com.vecvel.dovo.smacker-video',
+      'com.real.realmedia',
     },
-    mimes: {'application/x-matroska', 'application/vnd.rn-realmedia'},
+    mimes: {
+      'application/x-matroska', 'application/vnd.rn-realmedia', 'application/vnd.rn-realmedia-vbr', 'application/mxf',
+    },
     mimePrefixes: {'video/'},
     extensions: {
       'mp4', 'm4v', 'mov', 'mkv', 'webm', 'avi', 'ts', 'm2ts', 'mts', 'flv', 'wmv', 'ogv', '3gp', '3g2', 'mpg', //
-      'mpeg', 'rm', 'rmvb',
+      'mpeg', 'rm', 'rmvb', 'm2t', 'vob', 'asf', 'mxf', 'wtv', 'dvr-ms', 'dv', 'bik', 'bk2', 'smk', //
+      // Raw elementary video streams.
+      'h264', '264', 'avc', 'h265', 'hevc', '265', 'vvc', '266', 'ivf', 'obu', 'y4m', 'm2v', 'mpv',
     },
   ),
   TypeRow(
@@ -154,10 +167,21 @@ const List<TypeRow> typeTable = [
       'org.xiph.flac',
       'org.xiph.ogg-audio',
       'com.microsoft.windows-media-wma',
+      'public.aac-audio',
+      'public.ac3-audio',
+      'public.enhanced-ac3-audio',
+      'com.apple.coreaudio-format',
+      'org.3gpp.adaptive-multi-rate-audio',
+      'com.real.realaudio',
+      'com.vecvel.dovo.raw-audio',
+      'com.vecvel.dovo.lossless-audio',
     },
     mimes: {'application/ogg'},
     mimePrefixes: {'audio/'},
-    extensions: {'mp3', 'm4a', 'aac', 'wav', 'aif', 'aiff', 'flac', 'ogg', 'oga', 'opus', 'wma'},
+    extensions: {
+      'mp3', 'm4a', 'aac', 'wav', 'aif', 'aiff', 'flac', 'ogg', 'oga', 'opus', 'wma', 'aifc', 'caf', 'w64', 'rf64', //
+      'ac3', 'eac3', 'ec3', 'dts', 'mlp', 'thd', 'ra', 'amr', 'awb', 'ape', 'wv', 'tta', 'mpc', 'dsf', 'dff',
+    },
   ),
   TypeRow(
     id: 'pdf',
