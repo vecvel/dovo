@@ -179,6 +179,8 @@ final class AvPlayerSession: NSObject {
   /// hardware), if any;
   /// every call goes to it while it is set (docs/v1.2/player/NATIVE_ENGINE.md).
   private var native: NativeMkvPlayer?
+  /// The native engine's user settings, kept across files (each file gets a new NativeMkvPlayer).
+  private let nativeSettings = NativePlayerSettings()
 
   /// That file on an AirPlay TV through Dovo's own HLS stream (NativeAirPlayCast); every call goes
   /// to it while it is set.
@@ -292,7 +294,7 @@ final class AvPlayerSession: NSObject {
   private func openNative(_ request: AvOpenRequest, url: URL, generation gen: Int) async {
     // The AVPlayerLayer stays idle under the native layer; only the native PiP source counts.
     dropPipController()
-    let player = NativeMkvPlayer { [weak self] in self?.scheduleState() }
+    let player = NativeMkvPlayer(settings: nativeSettings) { [weak self] in self?.scheduleState() }
     player.setAutoPip(autoPip)
     native = player
     if let surface { player.attach(surface, gravity: gravity) }
@@ -610,21 +612,37 @@ final class AvPlayerSession: NSObject {
   // MARK: - Native engine only (the hybrid reopens an AVPlayer file there first)
 
   func setAudioDelay(ms: Int64) {
+    nativeSettings.audioDelayMs = ms
     guard let native else { return }
     Task { @MainActor in await native.setAudioDelay(ms: ms) }
   }
 
   @MainActor
-  func setSubtitleDelay(ms: Int64) { native?.setSubtitleDelay(ms: ms) }
+  func setSubtitleDelay(ms: Int64) {
+    nativeSettings.subtitleDelayMs = ms
+    native?.setSubtitleDelay(ms: ms)
+  }
 
-  func setAudioFilter(_ filter: AvAudioFilterMsg) { native?.setAudioFilter(filter) }
+  func setAudioFilter(_ filter: AvAudioFilterMsg) {
+    nativeSettings.audioFilter = filter
+    native?.setAudioFilter(filter)
+  }
 
-  func setVideoAdjust(_ adjust: AvVideoAdjustMsg) { native?.setVideoAdjust(adjust) }
+  func setVideoAdjust(_ adjust: AvVideoAdjustMsg) {
+    nativeSettings.videoAdjust = adjust
+    native?.setVideoAdjust(adjust)
+  }
 
-  func setDeinterlace(_ on: Bool) { native?.setDeinterlace(on) }
+  func setDeinterlace(_ on: Bool) {
+    nativeSettings.forceDeinterlace = on
+    native?.setDeinterlace(on)
+  }
 
   @MainActor
-  func setSubtitleStyle(_ style: AvSubtitleStyleMsg) { native?.setSubtitleStyle(style) }
+  func setSubtitleStyle(_ style: AvSubtitleStyleMsg) {
+    nativeSettings.subtitleStyle = style
+    native?.setSubtitleStyle(style)
+  }
 
   @MainActor
   func addSubtitleFile(_ path: String) -> Bool {
@@ -634,6 +652,7 @@ final class AvPlayerSession: NSObject {
 
   func setVolume(_ volume: Double) {
     if let cast { return cast.setVolume(volume) }
+    nativeSettings.volume = min(max(volume, 0), 3)
     if let native { return native.setVolume(volume) }
     player.volume = Float(min(max(volume, 0), 1))
     scheduleState()
