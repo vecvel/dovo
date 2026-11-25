@@ -19,6 +19,8 @@ struct PgsPicture {
 struct PgsDisplaySet {
   let canvas: CGSize
   let pictures: [PgsPicture]
+  /// How long it may stay at most (DVB page time-out); nil: until the next set.
+  var timeoutNs: Int64? = nil
 }
 
 final class NativePgsDecoder {

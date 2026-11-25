@@ -37,7 +37,9 @@ enum NativeFormats {
     "V_MPEG1": kCMVideoCodecType_MPEG1Video,
   ]
 
-  enum SubtitleKind { case srt, ass, pgs }
+  /// Teletext is text the TS reader decoded (each packet shows until the next); DVB subtitles are
+  /// pictures like PGS (NativeDvbSubtitleDecoder).
+  enum SubtitleKind { case srt, ass, pgs, dvb, teletext }
 
   static func subtitleKind(_ t: MediaTrack) -> SubtitleKind? {
     guard t.kind == .subtitle, !t.unsupportedEncoding else { return nil }
@@ -45,6 +47,8 @@ enum NativeFormats {
     case "S_TEXT/UTF8": return .srt
     case "S_TEXT/ASS", "S_TEXT/SSA", "S_ASS", "S_SSA": return .ass
     case "S_HDMV/PGS": return .pgs
+    case "S_DVBSUB": return .dvb
+    case TeletextSubtitleDecoder.codecId: return .teletext
     default: return nil
     }
   }
