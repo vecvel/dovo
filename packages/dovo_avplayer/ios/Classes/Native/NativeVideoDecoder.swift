@@ -37,7 +37,7 @@ protocol NativeVideoDecoder: AnyObject {
 /// with the FourCC in the private data, "V_THEORA" …). Readers of other containers map their codec
 /// tags to these ids. Each decoder registers one entry here.
 enum NativeVideoDecoders {
-  typealias Factory = (MkvTrack) -> NativeVideoDecoder?
+  typealias Factory = (MediaTrack) -> NativeVideoDecoder?
 
   static let factories: [String: Factory] = [
     "V_MPEG2": { Mpeg2VideoDecoder(track: $0) },
@@ -45,13 +45,18 @@ enum NativeVideoDecoders {
     "V_THEORA": { TheoraDecoder(track: $0) },
     "V_VP8": { Vp8Decoder(track: $0) },
     "V_VP9": { Vp9Decoder(track: $0) },
+    VfwBitmapHeader.codecId: VfwVideoDecoders.make,
   ]
 
   /// A software decoder for [track], or nil when there is none (the hardware path or libmpv plays it).
-  static func make(for track: MkvTrack) -> NativeVideoDecoder? {
+  static func make(for track: MediaTrack) -> NativeVideoDecoder? {
     factories[track.codecId]?(track)
   }
 
   /// Whether [track] has a software decoder.
-  static func handles(_ track: MkvTrack) -> Bool { factories[track.codecId] != nil }
+  static func handles(_ track: MediaTrack) -> Bool {
+    guard factories[track.codecId] != nil else { return false }
+    // VFW tracks carry many FourCCs; only those with a decoder count.
+    return track.codecId != VfwBitmapHeader.codecId || VfwVideoDecoders.handles(track)
+  }
 }

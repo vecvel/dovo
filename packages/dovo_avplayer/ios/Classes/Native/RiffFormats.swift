@@ -95,13 +95,18 @@ enum RiffFormats {
     switch fourCC.uppercased() {
     case "H264", "AVC1", "V264": codec = .h264
     case "HEVC", "HEV1", "HVC1", "H265": codec = .hevc
+    case "WMV3", "WVC1", "WMVA":
+      // VC-1: Matroska's VFW convention, the whole BITMAPINFOHEADER in CodecPrivate, so the same
+      // software decoder (VfwVideoDecoders) takes it from any container.
+      codec = nil
+      t.codecId = VfwBitmapHeader.codecId
+      t.codecPrivate = d
     default:
       codec = nil
       t.codecId = switch fourCC.uppercased() {
       case "FMP4", "MP4V", "M4S2", "MP4S": "V_MPEG4/ISO/ASP"
       case "MPG2", "MPEG", "MPG1": "V_MPEG2"
       case "MJPG": "V_MJPEG"
-      case "WMV3", "WVC1", "WMVA": "V_VC1"
       case "WMV1", "WMV2": "V_WMV"
       case "VP80": "V_VP8"
       case "VP90": "V_VP9"
