@@ -1,7 +1,7 @@
 // OWNER: NAT-07
 //
 // The native engine's container readers behind one interface (docs/v1.2/player/NATIVE_ENGINE.md,
-// step 5a). Every reader (Matroska / WebM, MPEG-TS / M2TS, AVI, FLV, Ogg, ASF) turns its file into
+// step 5a). Every reader (Matroska / WebM, MPEG-TS / M2TS, MPEG-PS / VOB, AVI, FLV, Ogg, ASF) turns its file into
 // the same tracks and compressed packets, so the player, the probe, the snapshot and the MP4 rewrap
 // writer never look at the container.
 //
@@ -91,7 +91,7 @@ struct MediaPacket {
 
 /// The containers the engine reads.
 enum MediaContainer: String {
-  case matroska, mpegTs, avi, flv, ogg, asf
+  case matroska, mpegTs, mpegPs, avi, flv, ogg, asf
 }
 
 /// A container reader: tracks, length and compressed packets in storage order.
@@ -126,6 +126,7 @@ enum MediaReaders {
   /// Extensions the engine tries; the first bytes decide the reader (a mislabelled file still opens).
   static let extensions: Set<String> = [
     "mkv", "webm", "ts", "m2ts", "mts", "m2t", "tsv", "avi", "flv", "ogg", "ogv", "oga", "opus", "asf", "wmv", "wma",
+    "mpg", "mpeg", "vob", "m2p",
   ]
 
   /// A local file or an http(s) link with one of [extensions].
@@ -149,13 +150,16 @@ enum MediaReaders {
     switch sniff([UInt8](head)) {
     case .matroska: return MkvDemuxer(source: source)
     case .mpegTs: return MpegTsDemuxer(source: source)
+    case .mpegPs: return MpegPsDemuxer(source: source)
     case .avi: return AviDemuxer(source: source)
     case .flv: return FlvDemuxer(source: source)
     case .ogg: return OggDemuxer(source: source)
     case .asf: return AsfDemuxer(source: source)
     case nil:
       // A transport stream that starts mid-packet resyncs inside the reader.
-      return ["ts", "m2ts", "mts", "m2t", "tsv"].contains(ext) ? MpegTsDemuxer(source: source) : nil
+      if ["ts", "m2ts", "mts", "m2t", "tsv"].contains(ext) { return MpegTsDemuxer(source: source) }
+      // A program stream whose first pack isn't at offset 0 (the reader finds it).
+      return ["mpg", "mpeg", "vob", "m2p"].contains(ext) ? MpegPsDemuxer(source: source) : nil
     }
   }
 
@@ -169,6 +173,7 @@ enum MediaReaders {
     if at(0, Array("FLV".utf8)), head.count > 3, head[3] == 1 { return .flv }
     if at(0, Array("OggS".utf8)) { return .ogg }
     if at(0, AsfDemuxer.headerGuid) { return .asf }
+    if at(0, [0x00, 0x00, 0x01, 0xBA]) { return .mpegPs }
     if MpegTsDemuxer.packetLayout(head) != nil { return .mpegTs }
     return nil
   }
