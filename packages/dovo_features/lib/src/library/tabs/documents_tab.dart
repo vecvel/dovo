@@ -83,6 +83,8 @@ class _DocumentsTabState extends ConsumerState<DocumentsTab> {
           child: CustomScrollView(
             key: const PageStorageKey('library-documents-tab'),
             slivers: [
+            // The frame's header overlays the page's top.
+              const DovoFrameTopInsetSliver(),
               if (entries.isEmpty && linked.isEmpty)
                 SliverPadding(
                   padding: padding.copyWith(bottom: 0),

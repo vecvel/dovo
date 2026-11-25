@@ -119,7 +119,7 @@ void main() {
 
   group('undo, redo and history', () {
     testWidgets('disabled without history; enabled ones call the shell; tooltips carry label and shortcut', (tester) async {
-      final (_, shell) = await _pump(tester);
+      final (_, shell) = await _pump(tester, surface: const EditorSurface(Size(1024, 768)));
       await tester.tap(find.bySemanticsLabel(RegExp('^Undo')));
       await tester.tap(find.bySemanticsLabel(RegExp('^Redo')));
       await tester.pump();
@@ -138,10 +138,21 @@ void main() {
       await _pump(
         tester,
         status: _ready.copyWith(canUndo: true, canRedo: true, undoLabel: 'Trim', redoLabel: 'Trim'),
-        surface: const EditorSurface(Size(390, 844), platform: TargetPlatform.iOS),
+        surface: const EditorSurface(Size(820, 1180), platform: TargetPlatform.iOS),
       );
       expect(find.bySemanticsLabel('Undo Trim (⌘Z)'), findsOneWidget);
       expect(find.bySemanticsLabel('Redo Trim (⇧⌘Z)'), findsOneWidget);
+    });
+
+    testWidgets('phones name no shortcut: the tooltip is the label alone', (tester) async {
+      await _pump(
+        tester,
+        status: _ready.copyWith(canUndo: true, canRedo: true, undoLabel: 'Trim', redoLabel: 'Trim'),
+        surface: const EditorSurface(Size(390, 844), platform: TargetPlatform.iOS),
+      );
+      expect(find.bySemanticsLabel('Undo Trim'), findsOneWidget);
+      expect(find.bySemanticsLabel('Redo Trim'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('⌘')), findsNothing);
     });
 
     testWidgets('long-press on undo opens the history binding', (tester) async {

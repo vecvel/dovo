@@ -2,72 +2,16 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CADisableMinimumFrameDurationOnPhone</key>
-	<true/>
-	<key>ITSAppUsesNonExemptEncryption</key>
-	<false/>
-	<key>CFBundleDevelopmentRegion</key>
-	<string>$(DEVELOPMENT_LANGUAGE)</string>
-	<key>CFBundleDisplayName</key>
-	<string>Dovo</string>
-	<key>CFBundleExecutable</key>
-	<string>$(EXECUTABLE_NAME)</string>
-	<key>CFBundleIdentifier</key>
-	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
-	<key>CFBundleInfoDictionaryVersion</key>
-	<string>6.0</string>
-	<key>CFBundleName</key>
-	<string>dovo</string>
-	<key>CFBundlePackageType</key>
-	<string>APPL</string>
-	<key>CFBundleShortVersionString</key>
-	<string>$(FLUTTER_BUILD_NAME)</string>
-	<key>CFBundleSignature</key>
-	<string>????</string>
-	<key>CFBundleVersion</key>
-	<string>$(FLUTTER_BUILD_NUMBER)</string>
-	<key>LSRequiresIPhoneOS</key>
-	<true/>
-	<key>UIBackgroundModes</key>
-	<array>
-		<string>audio</string>
-	</array>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>com.vecvel.dovo.export.*</string>
 	</array>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
-	</dict>
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>Dovo uses your local network to play videos on your Apple TV or other AirPlay device.</string>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>Dovo uses the microphone only while you record a voiceover in the video editor.</string>
-	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Dovo saves photos and videos you export or save to your photo library.</string>
-	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Dovo shows your photos and videos in its library and lets you edit them. They stay on your device.</string>
-	<key>UIFileSharingEnabled</key>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
-	<key>LSSupportsOpeningDocumentsInPlace</key>
-	<true/>
-	<key>FlutterDeepLinkingEnabled</key>
-	<false/>
-	<key>CFBundleURLTypes</key>
-	<array>
-		<dict>
-			<key>CFBundleTypeRole</key>
-			<string>Viewer</string>
-			<key>CFBundleURLName</key>
-			<string>com.vecvel.dovo</string>
-			<key>CFBundleURLSchemes</key>
-			<array>
-				<string>dovo</string>
-			</array>
-		</dict>
-	</array>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>Dovo</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -76,7 +20,7 @@
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>LSHandlerRank</key>
-			<string>Owner</string>
+			<string>Default</string>
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>public.movie</string>
@@ -102,34 +46,6 @@
 				<string>com.vecvel.dovo.bink-video</string>
 				<string>com.vecvel.dovo.smacker-video</string>
 				<string>com.real.realmedia</string>
-			</array>
-		</dict>
-		<dict>
-			<key>CFBundleTypeName</key>
-			<string>Audio</string>
-			<key>CFBundleTypeRole</key>
-			<string>Viewer</string>
-			<key>LSHandlerRank</key>
-			<string>Alternate</string>
-			<key>LSItemContentTypes</key>
-			<array>
-				<string>public.audio</string>
-				<string>public.mp3</string>
-				<string>public.mpeg-4-audio</string>
-				<string>public.aac-audio</string>
-				<string>public.aiff-audio</string>
-				<string>public.aifc-audio</string>
-				<string>com.apple.coreaudio-format</string>
-				<string>com.microsoft.waveform-audio</string>
-				<string>public.ac3-audio</string>
-				<string>public.enhanced-ac3-audio</string>
-				<string>org.xiph.flac</string>
-				<string>org.xiph.ogg-audio</string>
-				<string>com.microsoft.windows-media-wma</string>
-				<string>org.3gpp.adaptive-multi-rate-audio</string>
-				<string>com.real.realaudio</string>
-				<string>com.vecvel.dovo.raw-audio</string>
-				<string>com.vecvel.dovo.lossless-audio</string>
 			</array>
 		</dict>
 		<dict>
@@ -200,19 +116,143 @@
 				<string>public.log</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Audio</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.audio</string>
+				<string>public.mp3</string>
+				<string>public.mpeg-4-audio</string>
+				<string>public.aac-audio</string>
+				<string>public.aiff-audio</string>
+				<string>public.aifc-audio</string>
+				<string>com.apple.coreaudio-format</string>
+				<string>com.microsoft.waveform-audio</string>
+				<string>public.ac3-audio</string>
+				<string>public.enhanced-ac3-audio</string>
+				<string>org.xiph.flac</string>
+				<string>org.xiph.ogg-audio</string>
+				<string>com.microsoft.windows-media-wma</string>
+				<string>org.3gpp.adaptive-multi-rate-audio</string>
+				<string>com.real.realaudio</string>
+				<string>com.vecvel.dovo.raw-audio</string>
+				<string>com.vecvel.dovo.lossless-audio</string>
+			</array>
+		</dict>
+	</array>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>dovo</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(FLUTTER_BUILD_NAME)</string>
+	<key>CFBundleSignature</key>
+	<string>????</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>com.vecvel.dovo</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>dovo</string>
+			</array>
+		</dict>
+	</array>
+	<key>CFBundleVersion</key>
+	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>FlutterDeepLinkingEnabled</key>
+	<false/>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Dovo uses your local network to play videos on your Apple TV or other AirPlay device.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Dovo uses the microphone only while you record a voiceover in the video editor.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Dovo saves photos and videos you export or save to your photo library.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Dovo shows your photos and videos in its library and lets you edit them. They stay on your device.</string>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneClassName</key>
+					<string>UIWindowScene</string>
+					<key>UISceneConfigurationName</key>
+					<string>flutter</string>
+					<key>UISceneDelegateClassName</key>
+					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+					<key>UISceneStoryboardFile</key>
+					<string>Main</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
+	<key>UIApplicationSupportsIndirectInputEvents</key>
+	<true/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>UILaunchStoryboardName</key>
+	<string>LaunchScreen</string>
+	<key>UIMainStoryboardFile</key>
+	<string>Main</string>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>UTImportedTypeDeclarations</key>
 	<array>
 		<dict>
-			<key>UTTypeIdentifier</key>
-			<string>org.matroska.mkv</string>
-			<key>UTTypeDescription</key>
-			<string>Matroska Video</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.movie</string>
 				<string>public.audiovisual-content</string>
 			</array>
+			<key>UTTypeDescription</key>
+			<string>Matroska Video</string>
+			<key>UTTypeIdentifier</key>
+			<string>org.matroska.mkv</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>
@@ -226,15 +266,15 @@
 			</dict>
 		</dict>
 		<dict>
-			<key>UTTypeIdentifier</key>
-			<string>org.webmproject.webm</string>
-			<key>UTTypeDescription</key>
-			<string>WebM Video</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.movie</string>
 				<string>public.audiovisual-content</string>
 			</array>
+			<key>UTTypeDescription</key>
+			<string>WebM Video</string>
+			<key>UTTypeIdentifier</key>
+			<string>org.webmproject.webm</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>
@@ -248,15 +288,106 @@
 			</dict>
 		</dict>
 		<dict>
-			<key>UTTypeIdentifier</key>
-			<string>org.smpte.mxf</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.plain-text</string>
+			</array>
 			<key>UTTypeDescription</key>
-			<string>MXF Video</string>
+			<string>Markdown Document</string>
+			<key>UTTypeIdentifier</key>
+			<string>net.daringfireball.markdown</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>md</string>
+					<string>markdown</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>text/markdown</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+				<string>public.content</string>
+				<string>public.composite-content</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>OpenDocument Text</string>
+			<key>UTTypeIdentifier</key>
+			<string>org.oasis-open.opendocument.text</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>odt</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/vnd.oasis.opendocument.text</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+				<string>public.content</string>
+				<string>public.composite-content</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>OpenDocument Spreadsheet</string>
+			<key>UTTypeIdentifier</key>
+			<string>org.oasis-open.opendocument.spreadsheet</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>ods</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/vnd.oasis.opendocument.spreadsheet</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+				<string>public.content</string>
+				<string>public.composite-content</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>OpenDocument Presentation</string>
+			<key>UTTypeIdentifier</key>
+			<string>org.oasis-open.opendocument.presentation</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>odp</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/vnd.oasis.opendocument.presentation</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.movie</string>
 				<string>public.audiovisual-content</string>
 			</array>
+			<key>UTTypeDescription</key>
+			<string>MXF Video</string>
+			<key>UTTypeIdentifier</key>
+			<string>org.smpte.mxf</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>
@@ -270,15 +401,15 @@
 			</dict>
 		</dict>
 		<dict>
-			<key>UTTypeIdentifier</key>
-			<string>com.vecvel.dovo.wtv</string>
-			<key>UTTypeDescription</key>
-			<string>Windows Recorded TV</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.movie</string>
 				<string>public.audiovisual-content</string>
 			</array>
+			<key>UTTypeDescription</key>
+			<string>Windows Recorded TV</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.vecvel.dovo.wtv</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>
@@ -292,15 +423,15 @@
 			</dict>
 		</dict>
 		<dict>
-			<key>UTTypeIdentifier</key>
-			<string>com.vecvel.dovo.dvr-ms</string>
-			<key>UTTypeDescription</key>
-			<string>Microsoft Recorded TV</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.movie</string>
 				<string>public.audiovisual-content</string>
 			</array>
+			<key>UTTypeDescription</key>
+			<string>Microsoft Recorded TV</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.vecvel.dovo.dvr-ms</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>
@@ -314,15 +445,15 @@
 			</dict>
 		</dict>
 		<dict>
-			<key>UTTypeIdentifier</key>
-			<string>com.vecvel.dovo.elementary-video</string>
-			<key>UTTypeDescription</key>
-			<string>Video Stream</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.movie</string>
 				<string>public.audiovisual-content</string>
 			</array>
+			<key>UTTypeDescription</key>
+			<string>Video Stream</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.vecvel.dovo.elementary-video</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>
@@ -350,15 +481,15 @@
 			</dict>
 		</dict>
 		<dict>
-			<key>UTTypeIdentifier</key>
-			<string>com.vecvel.dovo.bink-video</string>
-			<key>UTTypeDescription</key>
-			<string>Bink Video</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.movie</string>
 				<string>public.audiovisual-content</string>
 			</array>
+			<key>UTTypeDescription</key>
+			<string>Bink Video</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.vecvel.dovo.bink-video</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>
@@ -369,15 +500,15 @@
 			</dict>
 		</dict>
 		<dict>
-			<key>UTTypeIdentifier</key>
-			<string>com.vecvel.dovo.smacker-video</string>
-			<key>UTTypeDescription</key>
-			<string>Smacker Video</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.movie</string>
 				<string>public.audiovisual-content</string>
 			</array>
+			<key>UTTypeDescription</key>
+			<string>Smacker Video</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.vecvel.dovo.smacker-video</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>
@@ -387,15 +518,15 @@
 			</dict>
 		</dict>
 		<dict>
-			<key>UTTypeIdentifier</key>
-			<string>com.real.realmedia</string>
-			<key>UTTypeDescription</key>
-			<string>RealMedia</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.movie</string>
 				<string>public.audiovisual-content</string>
 			</array>
+			<key>UTTypeDescription</key>
+			<string>RealMedia</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.real.realmedia</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>
@@ -411,15 +542,15 @@
 			</dict>
 		</dict>
 		<dict>
-			<key>UTTypeIdentifier</key>
-			<string>com.real.realaudio</string>
-			<key>UTTypeDescription</key>
-			<string>RealAudio</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.audio</string>
 				<string>public.audiovisual-content</string>
 			</array>
+			<key>UTTypeDescription</key>
+			<string>RealAudio</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.real.realaudio</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>
@@ -433,15 +564,15 @@
 			</dict>
 		</dict>
 		<dict>
-			<key>UTTypeIdentifier</key>
-			<string>org.xiph.ogg-audio</string>
-			<key>UTTypeDescription</key>
-			<string>Ogg Audio</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.audio</string>
 				<string>public.audiovisual-content</string>
 			</array>
+			<key>UTTypeDescription</key>
+			<string>Ogg Audio</string>
+			<key>UTTypeIdentifier</key>
+			<string>org.xiph.ogg-audio</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>
@@ -458,15 +589,15 @@
 			</dict>
 		</dict>
 		<dict>
-			<key>UTTypeIdentifier</key>
-			<string>com.vecvel.dovo.raw-audio</string>
-			<key>UTTypeDescription</key>
-			<string>Audio Stream</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.audio</string>
 				<string>public.audiovisual-content</string>
 			</array>
+			<key>UTTypeDescription</key>
+			<string>Audio Stream</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.vecvel.dovo.raw-audio</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>
@@ -486,15 +617,15 @@
 			</dict>
 		</dict>
 		<dict>
-			<key>UTTypeIdentifier</key>
-			<string>com.vecvel.dovo.lossless-audio</string>
-			<key>UTTypeDescription</key>
-			<string>Lossless Audio</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.audio</string>
 				<string>public.audiovisual-content</string>
 			</array>
+			<key>UTTypeDescription</key>
+			<string>Lossless Audio</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.vecvel.dovo.lossless-audio</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>
@@ -517,137 +648,6 @@
 				</array>
 			</dict>
 		</dict>
-		<dict>
-			<key>UTTypeIdentifier</key>
-			<string>net.daringfireball.markdown</string>
-			<key>UTTypeDescription</key>
-			<string>Markdown Document</string>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.plain-text</string>
-			</array>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>md</string>
-					<string>markdown</string>
-				</array>
-				<key>public.mime-type</key>
-				<array>
-					<string>text/markdown</string>
-				</array>
-			</dict>
-		</dict>
-		<dict>
-			<key>UTTypeIdentifier</key>
-			<string>org.oasis-open.opendocument.text</string>
-			<key>UTTypeDescription</key>
-			<string>OpenDocument Text</string>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.data</string>
-				<string>public.content</string>
-				<string>public.composite-content</string>
-			</array>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>odt</string>
-				</array>
-				<key>public.mime-type</key>
-				<array>
-					<string>application/vnd.oasis.opendocument.text</string>
-				</array>
-			</dict>
-		</dict>
-		<dict>
-			<key>UTTypeIdentifier</key>
-			<string>org.oasis-open.opendocument.spreadsheet</string>
-			<key>UTTypeDescription</key>
-			<string>OpenDocument Spreadsheet</string>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.data</string>
-				<string>public.content</string>
-				<string>public.composite-content</string>
-			</array>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>ods</string>
-				</array>
-				<key>public.mime-type</key>
-				<array>
-					<string>application/vnd.oasis.opendocument.spreadsheet</string>
-				</array>
-			</dict>
-		</dict>
-		<dict>
-			<key>UTTypeIdentifier</key>
-			<string>org.oasis-open.opendocument.presentation</string>
-			<key>UTTypeDescription</key>
-			<string>OpenDocument Presentation</string>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.data</string>
-				<string>public.content</string>
-				<string>public.composite-content</string>
-			</array>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>odp</string>
-				</array>
-				<key>public.mime-type</key>
-				<array>
-					<string>application/vnd.oasis.opendocument.presentation</string>
-				</array>
-			</dict>
-		</dict>
-	</array>
-	<key>UIApplicationSceneManifest</key>
-	<dict>
-		<key>UIApplicationSupportsMultipleScenes</key>
-		<false/>
-		<key>UISceneConfigurations</key>
-		<dict>
-			<key>UIWindowSceneSessionRoleApplication</key>
-			<array>
-				<dict>
-					<key>UISceneClassName</key>
-					<string>UIWindowScene</string>
-					<key>UISceneConfigurationName</key>
-					<string>flutter</string>
-					<key>UISceneDelegateClassName</key>
-					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
-					<key>UISceneStoryboardFile</key>
-					<string>Main</string>
-				</dict>
-			</array>
-		</dict>
-	</dict>
-	<key>UIApplicationSupportsIndirectInputEvents</key>
-	<true/>
-	<key>UILaunchStoryboardName</key>
-	<string>LaunchScreen</string>
-	<key>UIMainStoryboardFile</key>
-	<string>Main</string>
-	<key>UISupportedInterfaceOrientations</key>
-	<array>
-		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
-	</array>
-	<key>UISupportedInterfaceOrientations~ipad</key>
-	<array>
-		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationPortraitUpsideDown</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 </dict>
 </plist>

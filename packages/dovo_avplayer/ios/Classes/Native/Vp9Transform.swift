@@ -17,13 +17,29 @@ enum Vp9InverseTransform {
                                 lossless: Bool, bitDepth: Int, dst: UnsafeMutablePointer<P>, stride: Int,
                                 temp: UnsafeMutableRawPointer) {
     let maxValue = (1 << bitDepth) - 1
+    let simd = NativeSimd.enabled
     if lossless {
-      walsh(coefT, dst, stride, maxValue)
+      if simd && P.self == UInt8.self {
+        dovo_vp9_iwht_add_u8(coefT, dst.samples(UInt8.self), stride)
+      } else if simd && P.self == UInt16.self {
+        dovo_vp9_iwht_add_u16(coefT, dst.samples(UInt16.self), stride, Int32(maxValue))
+      } else {
+        walsh(coefT, dst, stride, maxValue)
+      }
       return
     }
     let log2 = txSize + 2
     if eob == 1 && txType == Vp9.dctDct {
       dcOnly(Int(coefT[0]), log2: log2, dst, stride, maxValue)
+      return
+    }
+    if simd && bitDepth == 8 && P.self == UInt8.self {
+      dovo_vp9_itx_add_u8(coefT, Int32(txSize), Int32(txType), Int32(maxRow), dst.samples(UInt8.self), stride)
+      return
+    }
+    if simd && bitDepth > 8 && P.self == UInt16.self {
+      dovo_vp9_itx_add_u16(coefT, Int32(txSize), Int32(txType), Int32(maxRow), dst.samples(UInt16.self), stride,
+                           Int32(maxValue))
       return
     }
     if bitDepth == 8 {
@@ -145,6 +161,14 @@ enum Vp9InverseTransform {
     let shift = min(6, log2 + 2)
     let value = Int32(truncatingIfNeeded: (b + (1 << (shift - 1))) >> shift)
     let n = 1 << log2
+    if NativeSimd.enabled && P.self == UInt8.self && maxValue == 255 {
+      dovo_vp9_add_dc_u8(dst.samples(UInt8.self), stride, Int32(n), value)
+      return
+    }
+    if NativeSimd.enabled && P.self == UInt16.self {
+      dovo_vp9_add_dc_u16(dst.samples(UInt16.self), stride, Int32(n), value, Int32(maxValue))
+      return
+    }
     for i in 0..<n {
       VpxSimd.addClamped(dst + i * stride, count: n, value: value, maxValue: Int32(maxValue))
     }

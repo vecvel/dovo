@@ -39,11 +39,15 @@ abstract final class EditorShellStrings {
   /// Redo without a label.
   static const String redo = 'Redo';
 
-  /// Undo tooltip with the history label and the shortcut ("Undo Split clip (⌘Z)").
-  static String undoTooltip(String? label, {required bool apple}) => '${_join(undo, label)} (${apple ? '⌘Z' : 'Ctrl+Z'})';
+  /// Undo tooltip with the history label and the shortcut ("Undo Split clip (⌘Z)"); without
+  /// [showKeys] (phones) the label alone.
+  static String undoTooltip(String? label, {required bool apple, bool showKeys = true}) =>
+      showKeys ? '${_join(undo, label)} (${apple ? '⌘Z' : 'Ctrl+Z'})' : _join(undo, label);
 
-  /// Redo tooltip with the history label and the shortcut ("Redo Split clip (⇧⌘Z)").
-  static String redoTooltip(String? label, {required bool apple}) => '${_join(redo, label)} (${apple ? '⇧⌘Z' : 'Ctrl+Y'})';
+  /// Redo tooltip with the history label and the shortcut ("Redo Split clip (⇧⌘Z)"); without
+  /// [showKeys] (phones) the label alone.
+  static String redoTooltip(String? label, {required bool apple, bool showKeys = true}) =>
+      showKeys ? '${_join(redo, label)} (${apple ? '⇧⌘Z' : 'Ctrl+Y'})' : _join(redo, label);
 
   /// Semantics label of the splitter.
   static const String splitter = 'Preview size';

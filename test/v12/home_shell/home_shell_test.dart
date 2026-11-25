@@ -621,9 +621,11 @@ void main() {
           final scrollables = find.descendant(of: page, matching: find.byType(Scrollable));
           if (scrollables.evaluate().isNotEmpty) {
             await tester.drag(scrollables.first, const Offset(0, -2000));
+            // Past the end bounce, which never moves the header.
             await pumpFrames(tester, count: 3);
-            // Scrolling down folds the bar and its tab strip away; a short scroll up brings them back
-            // (owner 2026-11-25), as a person would before picking another tab.
+            await tester.pump(const Duration(seconds: 2));
+            // Scrolling down slides the bar and its tab strip away; a short scroll up brings them
+            // back (owner 2026-11-25), as a person would before picking another tab.
             await tester.drag(scrollables.first, const Offset(0, 60));
             await pumpFrames(tester, count: 20);
           }

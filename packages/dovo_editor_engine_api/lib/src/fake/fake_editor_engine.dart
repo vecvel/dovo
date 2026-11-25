@@ -507,7 +507,7 @@ final class FakePreviewSession implements PreviewSession {
 /// whether the change was structural (ARCH §11.2 patch classification). API-02/CORE-32 provide
 /// the production `applyPatch`; this copy keeps the fake self-contained.
 (RenderPlan, bool) applyFakePatch(RenderPlan plan, RenderPlanPatch patch) {
-  var structural = patch.canvas != null || patch.durUs != null || patch.assetUpserts.isNotEmpty || patch.assetRemovals.isNotEmpty;
+  var structural = patch.canvas != null || patch.durUs != null || assetPatchIsStructural(plan, patch);
   final layers = {for (final l in plan.layers) l.id: l};
   for (final id in patch.layers.remove) {
     structural |= layers.remove(id) != null;

@@ -50,4 +50,18 @@ post_install do |installer|
       end
     end
   end
+
+  # Static libraries vendored as xcframeworks (WhisperCore, dav1d) are linked into their plugin's
+  # dynamic framework. CocoaPods also adds them to the app's own link line, where a clean parallel
+  # build can link the app before the pod has copied the library into place ("Library
+  # 'WhisperCore' not found"). The app never calls them directly, so its link line drops them.
+  installer.aggregate_targets.each do |aggregate|
+    aggregate.xcconfigs.each do |name, xcconfig|
+      libraries = xcconfig.other_linker_flags[:libraries]
+      next if libraries.nil?
+      before = libraries.size
+      %w[WhisperCore dav1d].each { |lib| libraries.delete(lib) }
+      xcconfig.save_as(aggregate.xcconfig_path(name)) if libraries.size != before
+    end
+  end
 end

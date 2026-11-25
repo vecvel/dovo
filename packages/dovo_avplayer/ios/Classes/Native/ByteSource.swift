@@ -22,7 +22,7 @@ enum ByteSources {
   static func open(_ url: URL) -> MediaByteSource? {
     if url.isFileURL { return FileByteSource(url: url) }
     guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return nil }
-    return HttpByteSource(url: url)
+    return HttpSourceCache.source(for: url)
   }
 }
 
@@ -78,155 +78,32 @@ final class FileByteSource: MediaByteSource {
   }
 }
 
-/// An http(s) link read with range requests in 1 MB chunks: a small LRU cache, and the next chunks
-/// fetched ahead in the background, so playback reads from memory while the network keeps ahead.
-final class HttpByteSource: MediaByteSource {
-  private(set) var size: Int64 = 0
-  private let url: URL
-  private let session: URLSession
-  private let lock = NSLock()
-  private var chunks: [Int64: Data] = [:]
-  private var order: [Int64] = []
-  private var inFlight: [Int64: [DispatchSemaphore]] = [:]
-  private var closed = false
-  private static let chunkSize: Int64 = 1 << 20
-  private static let maxChunks = 32
-  private static let readAhead: Int64 = 3
-  private static let timeout: TimeInterval = 20
 
-  init?(url: URL) {
-    self.url = url
-    let config = URLSessionConfiguration.ephemeral
-    config.timeoutIntervalForRequest = Self.timeout
-    config.requestCachePolicy = .reloadIgnoringLocalCacheData
-    config.httpMaximumConnectionsPerHost = 3
-    session = URLSession(configuration: config)
-    // The first chunk tells the total length (Content-Range); a server without ranges can't be read.
-    guard let first = fetch(0), size > 0 else {
-      session.invalidateAndCancel()
-      return nil
-    }
-    store(0, first)
-  }
+/// The link sources opened in the last minute, shared: the "can it play" check and the player
+/// (and a thumbnail or the AirPlay cast) read the same link through one source, so its head, tail
+/// and read-ahead are fetched once and playback starts from what the check already downloaded.
+enum HttpSourceCache {
+  private static let lock = NSLock()
+  private static var recent: [(url: URL, source: HttpByteSource, at: Date)] = []
+  private static let keep: TimeInterval = 60
+  private static let maxSources = 3
 
-  deinit { close() }
-
-  func close() {
+  static func source(for url: URL) -> MediaByteSource? {
     lock.lock()
-    closed = true
-    lock.unlock()
-    session.invalidateAndCancel()
-  }
-
-  func read(_ offset: Int64, _ count: Int) -> Data? {
-    guard count >= 0, offset >= 0, offset + Int64(count) <= size else { return nil }
-    var out = Data(capacity: count)
-    var at = offset
-    let end = offset + Int64(count)
-    while at < end {
-      let index = at / Self.chunkSize
-      guard let chunk = chunk(index) else { return nil }
-      let start = Int(at - index * Self.chunkSize)
-      let take = min(chunk.count - start, Int(end - at))
-      guard take > 0 else { return nil }
-      out.append(chunk.subdata(in: start..<(start + take)))
-      at += Int64(take)
+    let now = Date()
+    recent.removeAll { now.timeIntervalSince($0.at) > keep }
+    if let hit = recent.firstIndex(where: { $0.url == url }) {
+      recent[hit].at = now
+      let source = recent[hit].source
+      lock.unlock()
+      return source
     }
-    prefetch(after: (end - 1) / Self.chunkSize)
-    return out
-  }
-
-  private func chunk(_ index: Int64) -> Data? {
+    lock.unlock()
+    guard let made = HttpByteSource(url: url) else { return nil }
     lock.lock()
-    if let data = chunks[index] {
-      touch(index)
-      lock.unlock()
-      return data
-    }
-    if closed {
-      lock.unlock()
-      return nil
-    }
-    if inFlight[index] != nil {
-      // Another reader (the prefetch) is already fetching it: wait for that one.
-      let wait = DispatchSemaphore(value: 0)
-      inFlight[index]?.append(wait)
-      lock.unlock()
-      _ = wait.wait(timeout: .now() + Self.timeout)
-      lock.lock()
-      let data = chunks[index]
-      lock.unlock()
-      return data
-    }
-    inFlight[index] = []
+    recent.append((url, made, now))
+    if recent.count > maxSources { recent.removeFirst(recent.count - maxSources) }
     lock.unlock()
-    let data = fetch(index * Self.chunkSize)
-    finish(index, data)
-    return data
-  }
-
-  private func prefetch(after index: Int64) {
-    let last = (size - 1) / Self.chunkSize
-    for next in stride(from: index + 1, through: min(index + Self.readAhead, last), by: 1) {
-      lock.lock()
-      let needed = chunks[next] == nil && inFlight[next] == nil && !closed
-      if needed { inFlight[next] = [] }
-      lock.unlock()
-      guard needed else { continue }
-      DispatchQueue.global(qos: .utility).async { [weak self] in
-        guard let self else { return }
-        self.finish(next, self.fetch(next * Self.chunkSize))
-      }
-    }
-  }
-
-  private func finish(_ index: Int64, _ data: Data?) {
-    lock.lock()
-    if let data { insert(index, data) }
-    let waiters = inFlight.removeValue(forKey: index) ?? []
-    lock.unlock()
-    for w in waiters { w.signal() }
-  }
-
-  private func store(_ index: Int64, _ data: Data) {
-    lock.lock()
-    insert(index, data)
-    lock.unlock()
-  }
-
-  /// Lock held.
-  private func insert(_ index: Int64, _ data: Data) {
-    chunks[index] = data
-    touch(index)
-    while order.count > Self.maxChunks, let oldest = order.first {
-      order.removeFirst()
-      chunks.removeValue(forKey: oldest)
-    }
-  }
-
-  /// Lock held.
-  private func touch(_ index: Int64) {
-    order.removeAll { $0 == index }
-    order.append(index)
-  }
-
-  /// One chunk from [offset]; learns the total size from the first answer.
-  private func fetch(_ offset: Int64) -> Data? {
-    var request = URLRequest(url: url)
-    let last = size > 0 ? min(offset + Self.chunkSize, size) - 1 : offset + Self.chunkSize - 1
-    request.setValue("bytes=\(offset)-\(last)", forHTTPHeaderField: "Range")
-    let done = DispatchSemaphore(value: 0)
-    var result: Data?
-    session.dataTask(with: request) { [weak self] data, response, _ in
-      defer { done.signal() }
-      guard let self, let http = response as? HTTPURLResponse, http.statusCode == 206, let data else { return }
-      if self.size == 0, let range = http.value(forHTTPHeaderField: "Content-Range"),
-         let total = range.split(separator: "/").last.flatMap({ Int64($0) }) {
-        self.size = total
-      }
-      result = data
-    }.resume()
-    _ = done.wait(timeout: .now() + Self.timeout + 1)
-    return result
+    return made
   }
 }

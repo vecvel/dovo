@@ -23,6 +23,16 @@ enum Mpeg2Idct {
   @inline(__always)
   static func apply(_ block: UnsafeMutablePointer<Int16>, rows: Int, dcOnly: Bool, scratch: UnsafeMutablePointer<Int32>,
                     dst: UnsafeMutablePointer<UInt8>, stride: Int, add: Bool) {
+    if NativeSimd.enabled {
+      dovo_mpeg2_idct(block, Int32(rows), dcOnly ? 1 : 0, dst, stride, add ? 1 : 0)
+    } else {
+      applyReference(block, rows: rows, dcOnly: dcOnly, scratch: scratch, dst: dst, stride: stride, add: add)
+    }
+  }
+
+  static func applyReference(_ block: UnsafeMutablePointer<Int16>, rows: Int, dcOnly: Bool,
+                             scratch: UnsafeMutablePointer<Int32>, dst: UnsafeMutablePointer<UInt8>, stride: Int,
+                             add: Bool) {
     if dcOnly {
       let value = (Int32(block[0]) + 4) >> 3
       block[0] = 0

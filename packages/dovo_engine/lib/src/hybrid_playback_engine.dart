@@ -10,7 +10,10 @@ import 'mpv_playback_engine.dart';
 import 'playback_engine.dart';
 
 /// The iOS player: Apple's AVPlayer for what iOS plays itself (hardware decoding, Picture in
-/// Picture, AirPlay, least battery and heat) and libmpv for everything else.
+/// Picture, AirPlay, least battery and heat) and a fallback engine for everything else. The
+/// fallback is whatever [createMpv] builds: on iOS Dovo's own native engine
+/// ([AvPlayerEngine.forceNative], libmpv is not in the iOS app), elsewhere libmpv. "libmpv" below
+/// means that fallback engine.
 ///
 /// - **Routing** ([routeFor]): a file or http(s) URL with an AVPlayer extension goes to AVPlayer
 ///   when AVFoundation says it can play it; everything else goes to libmpv. Each engine is created
@@ -130,7 +133,10 @@ class HybridPlaybackEngine implements PlaybackEngine {
 
   bool get _onAv => _active != null && identical(_active, _av);
 
-  PlaybackEngineKind _kindOf(PlaybackEngine e) => identical(e, _av) ? PlaybackEngineKind.avPlayer : PlaybackEngineKind.mpv;
+  /// The fallback engine is libmpv, or (iOS without libmpv) a native-engine [AvPlayerEngine], whose
+  /// picture is the same native surface as AVPlayer's.
+  PlaybackEngineKind _kindOf(PlaybackEngine e) =>
+      identical(e, _av) || e is AvPlayerEngine ? PlaybackEngineKind.avPlayer : PlaybackEngineKind.mpv;
 
   @override
   Future<void> initialize({EngineConfig config = EngineConfig.defaultDesktop}) async {

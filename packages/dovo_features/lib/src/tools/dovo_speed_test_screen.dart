@@ -57,6 +57,9 @@ class _DovoSpeedTestScreenState extends ConsumerState<DovoSpeedTestScreen> {
   static const _dialMinSize = 180.0;
   static const _twoColumnWidth = 640.0;
 
+  /// The height the phase steps, Start and the server line take under the dial.
+  static const _belowDialHeight = 170.0;
+
   _TestStatus _status = _TestStatus.idle;
   SpeedTestUpdate? _update;
   String? _error;
@@ -126,10 +129,12 @@ class _DovoSpeedTestScreenState extends ConsumerState<DovoSpeedTestScreen> {
             final insets = DovoSpacing.pageInsets(constraints.maxWidth);
             final contentWidth = constraints.maxWidth - insets.horizontal;
             // Small enough that Start stays on screen in a short landscape window.
-            final dialSize = math.min(_dialMaxSize, math.max(_dialMinSize, constraints.maxHeight - 170));
+            // The body runs up under the frame's header: only the height below it counts.
+            final visibleHeight = constraints.maxHeight - MediaQuery.paddingOf(context).top;
+            final dialSize = math.min(_dialMaxSize, math.max(_dialMinSize, visibleHeight - _belowDialHeight));
             final dial = _dialColumn(dialSize);
             final details = _detailsColumn();
-            return SingleChildScrollView(
+            return DovoFrameScrollView.single(
               padding: insets.copyWith(
                 top: dovoInnerTopInset,
                 bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,

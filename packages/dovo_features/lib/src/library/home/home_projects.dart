@@ -18,6 +18,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../library_widgets.dart';
 import 'home_callbacks.dart';
+import 'home_media_card.dart' show HomeMediaCard;
 import 'home_tab_host.dart' show homeTabTopInset;
 import 'home_tabs.dart';
 
@@ -129,12 +130,16 @@ class HomeProjectCard extends StatelessWidget {
     final meta = details == null || details.isEmpty ? edited : '$details · $edited';
     return KeyedSubtree(
       key: ValueKey('home-project-${project.id}'),
-      child: _ProjectCardShell(
+      // The video card's own layout (owner 2026-11-26): the poster flush to the edges, then the
+      // name and meta centred under it, so project and video cards read as one family.
+      child: HomeMediaCard(
         title: project.name,
-        meta: meta,
+        subtitle: meta,
+        icon: DovoIcons.project,
+        showPlay: false,
         semanticLabel: 'Project ${project.name}, $meta',
         onTap: onOpen,
-        poster: _ProjectPoster(path: project.thumbnailPath, aspectRatio: project.aspectRatio ?? 16 / 9),
+        thumbnail: _ProjectPoster(path: project.thumbnailPath, aspectRatio: project.aspectRatio ?? 16 / 9),
       ),
     );
   }
@@ -449,6 +454,8 @@ class HomeProjectsTab extends ConsumerWidget {
         return CustomScrollView(
           key: const PageStorageKey('home-projects-tab'),
           slivers: [
+            // The frame's header overlays the page's top.
+            const DovoFrameTopInsetSliver(),
             if (showHeader)
               SliverPadding(
                 padding: padding.copyWith(bottom: 0),

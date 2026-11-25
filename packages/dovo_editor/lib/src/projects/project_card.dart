@@ -185,40 +185,41 @@ class _GridBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AspectRatio(
-            aspectRatio: 16 / 9,
-            child: ExcludeSemantics(child: ProjectPoster(path: summary.thumbnailPath, aspect: summary.aspect))),
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-              DovoSpacing.md, DovoSpacing.sm, more == null ? DovoSpacing.md : DovoSpacing.xxs, DovoSpacing.md),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(child: ExcludeSemantics(child: _Name(summary.name, maxLines: 1))),
-                  if (more != null) more!,
-                ],
-              ),
-              ExcludeSemantics(
-                child: Padding(
-                  padding: EdgeInsets.only(right: more == null ? 0 : DovoSpacing.sm),
-                  child: _Meta(meta, maxLines: 1),
+    return DovoCardBody(
+      picture: AspectRatio(
+          aspectRatio: 16 / 9,
+          child: ExcludeSemantics(child: ProjectPoster(path: summary.thumbnailPath, aspect: summary.aspect))),
+      // The video card's layout (owner 2026-11-26): the name and meta as one block centred beside
+      // the More button, even padding above and below, centred in whatever height the grid gives.
+      details: Padding(
+        padding: EdgeInsets.fromLTRB(
+            DovoSpacing.md, DovoSpacing.sm, more == null ? DovoSpacing.md : DovoSpacing.xxs, DovoSpacing.sm),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: ExcludeSemantics(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [_Name(summary.name, maxLines: 1), _Meta(meta, maxLines: 1)],
+                    ),
+                  ),
                 ),
-              ),
-              if (badges.isNotEmpty || reserveBadgeLine) ...[
-                const SizedBox(height: DovoSpacing.sm),
-                ExcludeSemantics(child: _BadgeLine(badges)),
+                if (more != null) more!,
               ],
+            ),
+            if (badges.isNotEmpty || reserveBadgeLine) ...[
+              const SizedBox(height: DovoSpacing.sm),
+              ExcludeSemantics(child: _BadgeLine(badges)),
             ],
-          ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }

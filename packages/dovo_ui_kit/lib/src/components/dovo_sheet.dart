@@ -165,9 +165,10 @@ class _DovoSheetScrollScope extends InheritedWidget {
   bool updateShouldNotify(_DovoSheetScrollScope oldWidget) => scrolled != oldWidget.scrolled;
 }
 
-/// The space a sheet's content keeps under its last row for the home indicator: inside the
-/// scrolling content, never as a fixed band under it (owner 2026-11-23). A sheet's own scroll view
-/// (`isScrollControlled: false`) adds this to its bottom padding.
+/// The space a sheet's content keeps under its last row: inside the scrolling content, never as a
+/// fixed band under it (owner 2026-11-23). It is the larger of the home indicator's space and the
+/// sheet's bottom `padding`, never both, so the last row clears the indicator exactly once. A
+/// sheet's own scroll view (`isScrollControlled: false`) uses it as its bottom padding.
 double dovoSheetBottomInset(BuildContext context) => MediaQuery.paddingOf(context).bottom;
 
 class _DovoSheetRoute<T> extends PopupRoute<T> {
@@ -416,13 +417,26 @@ class _DovoSheetState extends State<_DovoSheet> with SingleTickerProviderStateMi
                       Flexible(
                         child: Builder(
                           builder: (context) {
-                            final content = widget.builder(context);
-                            return widget.isScrollControlled
-                                ? SingleChildScrollView(
-                                    padding: widget.padding.add(EdgeInsets.only(bottom: bottomInset)),
-                                    child: content,
-                                  )
-                                : Padding(padding: widget.padding, child: content);
+                            // The gap under the last row: the padding's bottom or the home
+                            // indicator's space, whichever is larger (not their sum).
+                            final padding = widget.padding.resolve(Directionality.of(context));
+                            final bottom = math.max(padding.bottom, bottomInset);
+                            if (widget.isScrollControlled) {
+                              return SingleChildScrollView(
+                                padding: padding.copyWith(bottom: bottom),
+                                child: widget.builder(context),
+                              );
+                            }
+                            // The content scrolls itself and keeps `bottom` in its own scroll
+                            // padding (dovoSheetBottomInset), so nothing is fixed under it.
+                            final inner = MediaQuery.of(context);
+                            return Padding(
+                              padding: padding.copyWith(bottom: 0),
+                              child: MediaQuery(
+                                data: inner.copyWith(padding: inner.padding.copyWith(bottom: bottom)),
+                                child: Builder(builder: widget.builder),
+                              ),
+                            );
                           },
                         ),
                       ),

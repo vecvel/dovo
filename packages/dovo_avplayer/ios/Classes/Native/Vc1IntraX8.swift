@@ -552,7 +552,12 @@ enum Vc1IntraX8Transform {
   private static let w5: Int32 = 1609, w6: Int32 = 1108, w7: Int32 = 565
 
   /// Inverse transforms [block] (natural order) and adds it to [dst].
+  @inline(__always)
   static func add(_ block: UnsafeMutablePointer<Int16>, to dst: UnsafeMutablePointer<UInt8>, stride: Int) {
+    if NativeSimd.enabled { dovo_x8_idct_add(block, dst, stride) } else { addReference(block, to: dst, stride: stride) }
+  }
+
+  static func addReference(_ block: UnsafeMutablePointer<Int16>, to dst: UnsafeMutablePointer<UInt8>, stride: Int) {
     for r in 0..<8 {
       let b = block + r * 8
       let s0 = Int32(b[0]), s1 = Int32(b[1]), s2 = Int32(b[2]), s3 = Int32(b[3])
