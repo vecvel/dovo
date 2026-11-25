@@ -152,9 +152,15 @@ final class NativeRewrapper {
           }
         } else if p.track == audioTrack, let entry = audioEntry {
           let pts = p.ptsNs - delay
-          guard pts >= 0 else { continue }
-          let sample = decoder.map { $0.decode(p.data, ptsNs: pts + shift) }
-            ?? entry.format.passthrough.flatMap { NativeSamples.audio(p.data, format: $0, ptsNs: pts + shift) }
+          let sample: CMSampleBuffer?
+          if let decoder {
+            // Decoded audio loses its priming (before the start) and the container's end padding.
+            guard pts + entry.format.frameNs > 0 else { continue }
+            sample = decoder.decode(p.data, ptsNs: pts + shift).flatMap { p.trimmedAudio($0, fromNs: shift) }
+          } else {
+            guard pts >= 0 else { continue }
+            sample = entry.format.passthrough.flatMap { NativeSamples.audio(p.data, format: $0, ptsNs: pts + shift) }
+          }
           if let sample {
             audioQueue.append(sample)
             audioSamples += 1

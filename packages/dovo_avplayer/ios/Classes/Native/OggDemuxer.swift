@@ -9,7 +9,9 @@
 //   ("\x7FFLAC" → STREAMINFO), Vorbis and Theora (their three headers, kept in Xiph lacing as
 //   Matroska stores them). Header packets are not handed out as media.
 // - Times: a page's granule position is the end of its last packet; packets before it count back
-//   by their own length (the Opus TOC, the FLAC frame header, the Theora frame rate).
+//   by their own length (the Opus TOC, the FLAC frame header, the Vorbis block sizes of the
+//   packet's mode and the previous one's, the Theora frame rate). On the last page the granule
+//   ends the stream: what the final packets decode past it is marked as padding to cut.
 // - Seeking: a bisection on page granules, with Opus pre-roll and the Theora keyframe the granule
 //   names; the length comes from the last page's granule.
 //
@@ -37,6 +39,12 @@ final class OggDemuxer: MediaReader {
     var keyframeShift = 0
     var frameNs: Int64 = 0
     var lastGranule: Int64 = -1
+    /// Vorbis: the two block sizes, whether each mode uses the long one, the bits of a mode number,
+    /// and the previous packet's block size (0: none yet, after the start or a seek).
+    var vorbisBlocks = (short: 0, long: 0)
+    var vorbisModeLong: [Bool] = []
+    var vorbisModeBits = 0
+    var previousBlock = 0
 
     init(serial: UInt32) { self.serial = serial }
 
@@ -59,8 +67,31 @@ final class OggDemuxer: MediaReader {
       case .opus: return OggDemuxer.opusSamples(p)
       case .flac: return OggDemuxer.flacBlockSize(p)
       case .theora: return first & 0x80 == 0 ? 1 : nil
+      case .vorbis: return vorbisLength(p)
       default: return nil
       }
+    }
+
+    /// The samples a Vorbis audio packet completes (section 4.3.8): from the previous block's
+    /// centre to this one's, nothing for the first packet. Call once per packet, in order.
+    private func vorbisLength(_ p: Data) -> Int64? {
+      guard !vorbisModeLong.isEmpty, let first = p.first, first & 1 == 0 else { return nil }
+      var mode = Int(first >> 1)
+      if vorbisModeBits > 7, p.count > 1 { mode |= Int(p[p.startIndex + 1]) << 7 }
+      mode &= (1 << vorbisModeBits) - 1
+      guard mode < vorbisModeLong.count else { return nil }
+      let block = vorbisModeLong[mode] ? vorbisBlocks.long : vorbisBlocks.short
+      defer { previousBlock = block }
+      return previousBlock == 0 ? 0 : Int64(previousBlock / 4 + block / 4)
+    }
+
+    /// Reads the block sizes and modes out of the identification and setup headers.
+    func readVorbisModes() {
+      guard headers.count == 3, let id = VorbisIdentification([UInt8](headers[0])),
+            let setup = try? VorbisSetup([UInt8](headers[2]), identification: id), !setup.modes.isEmpty else { return }
+      vorbisBlocks = (id.blocksize0, id.blocksize1)
+      vorbisModeLong = setup.modes.map(\.long)
+      vorbisModeBits = VorbisCodebook.ilog(setup.modes.count - 1)
     }
   }
 
@@ -179,6 +210,7 @@ final class OggDemuxer: MediaReader {
     }
     for s in streams.values where s.codec == .vorbis || s.codec == .theora {
       s.track.codecPrivate = Self.xiphLaced(s.headers)
+      if s.codec == .vorbis { s.readVorbisModes() }
     }
   }
 
@@ -309,6 +341,7 @@ final class OggDemuxer: MediaReader {
       s.partial = Data()
       s.resync = false
       s.lastGranule = -1
+      s.previousBlock = 0
     }
     searchPage = false
   }
@@ -345,14 +378,31 @@ final class OggDemuxer: MediaReader {
     guard !media.isEmpty else { return }
     let lengths = media.map { s.length($0) }
     var times = [Int64?](repeating: nil, count: media.count)
-    if page.granule >= 0, lengths.allSatisfy({ $0 != nil }) {
+    var padding = [Int64](repeating: 0, count: media.count)
+    let known = lengths.allSatisfy { $0 != nil }
+    if page.granule >= 0, known, page.flags & 4 != 0, s.codec != .theora, s.lastGranule >= 0 {
+      // The last page: its granule ends the stream, so what the packets decode past it is encoder
+      // padding (Vorbis I section A.2, RFC 7845 section 4.4). Times count forward from the previous
+      // page, the padding comes off the last packets.
+      var start = s.lastGranule
+      for i in media.indices {
+        times[i] = s.ns(granule: start)
+        start += lengths[i] ?? 0
+      }
+      var excess = start - page.granule
+      for i in stride(from: media.count - 1, through: 0, by: -1) where excess > 0 {
+        let cut = min(excess, lengths[i] ?? 0)
+        padding[i] = cut
+        excess -= cut
+      }
+    } else if page.granule >= 0, known {
       var end = page.granule
       for i in stride(from: media.count - 1, through: 0, by: -1) {
         end -= lengths[i] ?? 0
         times[i] = s.codec == .theora ? (s.ns(granule: page.granule) - Int64(media.count - 1 - i) * s.frameNs) : s.ns(granule: end)
       }
     } else if page.granule >= 0, s.lastGranule >= 0 {
-      // Lengths unknown (Vorbis): spread the page's span evenly.
+      // Lengths unknown: spread the page's span evenly.
       let start = s.ns(granule: s.lastGranule), stop = s.ns(granule: page.granule)
       for i in media.indices { times[i] = start + (stop - start) * Int64(i) / Int64(media.count) }
     }
@@ -361,7 +411,9 @@ final class OggDemuxer: MediaReader {
       guard let pts = times[i] else { continue }
       let duration = lengths[i].map { s.codec == .theora ? s.frameNs : Int64(Double($0) / s.rate * 1_000_000_000) }
       let keyframe = s.codec == .theora ? (p.first ?? 0) & 0x40 == 0 : true
-      pending.append(MediaPacket(track: Int(s.serial), ptsNs: max(0, pts), durationNs: duration, keyframe: keyframe, data: p))
+      var packet = MediaPacket(track: Int(s.serial), ptsNs: max(0, pts), durationNs: duration, keyframe: keyframe, data: p)
+      if padding[i] > 0 { packet.discardPaddingNs = Int64(Double(padding[i]) / s.rate * 1_000_000_000) }
+      pending.append(packet)
     }
   }
 

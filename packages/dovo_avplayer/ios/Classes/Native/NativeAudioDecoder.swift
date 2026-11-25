@@ -25,6 +25,7 @@ final class NativeAudioDecoder: NativePcmDecoder {
   private let output: UnsafeMutableRawPointer
   private let outputCapacity: Int
   private let feed = Feed()
+  private let formatID: AudioFormatID
 
   /// The largest packet any supported codec decodes to (FLAC allows 65535 frames).
   private static let maxFrames = 65536
@@ -77,6 +78,7 @@ final class NativeAudioDecoder: NativePcmDecoder {
       return nil
     }
     converter = made
+    formatID = input.asbd.mFormatID
     sampleRate = source.mSampleRate
     self.channels = channels
     outputFormat = format
@@ -92,6 +94,9 @@ final class NativeAudioDecoder: NativePcmDecoder {
 
   /// Forgets the decoder's state (after a seek).
   func reset() { AudioConverterReset(converter) }
+
+  /// Opus needs 80 ms of pre-roll before a seek target (RFC 7845 section 4.6).
+  var preRollNs: Int64 { formatID == kAudioFormatOpus ? 80_000_000 : 0 }
 
   /// The PCM of one packet at [ptsNs], or nil when it decodes to nothing (priming, a bad packet).
   func decode(_ packet: Data, ptsNs: Int64) -> CMSampleBuffer? {

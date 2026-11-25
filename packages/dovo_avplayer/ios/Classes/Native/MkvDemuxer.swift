@@ -71,6 +71,7 @@ final class MkvDemuxer: MediaReader {
     static let block: UInt32 = 0xA1
     static let blockDuration: UInt32 = 0x9B
     static let referenceBlock: UInt32 = 0xFB
+    static let discardPadding: UInt32 = 0x75A2
     static let codecDelay: UInt32 = 0x56AA
     static let colour: UInt32 = 0x55B0
     static let matrixCoefficients: UInt32 = 0x55B1
@@ -192,6 +193,13 @@ final class MkvDemuxer: MediaReader {
   private func uint(_ e: MkvElement) -> UInt64 {
     guard let size = e.size, size > 0, size <= 8, let bytes = source.read(e.dataStart, Int(size)) else { return 0 }
     return bytes.reduce(0) { $0 << 8 | UInt64($1) }
+  }
+
+  private func int(_ e: MkvElement) -> Int64 {
+    guard let size = e.size, size > 0, size <= 8 else { return 0 }
+    let raw = uint(e)
+    let shift = UInt64(64 - 8 * size)
+    return Int64(bitPattern: raw << shift) >> Int64(shift)
   }
 
   private func float(_ e: MkvElement) -> Double {
@@ -548,20 +556,24 @@ final class MkvDemuxer: MediaReader {
     guard let end = group.end else { return }
     var block: MkvElement?
     var durationTicks: Int64?
+    var discardPaddingNs: Int64 = 0
     var referenced = false
     children(group.dataStart, end) { c in
       switch c.id {
       case Id.block: block = c
       case Id.blockDuration: durationTicks = Int64(uint(c))
+      case Id.discardPadding: discardPaddingNs = int(c)
       case Id.referenceBlock: referenced = true
       default: break
       }
     }
     guard let block, let size = block.size else { return }
-    readBlock(at: block.dataStart, size: size, simple: false, keyframeHint: !referenced, durationTicks: durationTicks)
+    readBlock(at: block.dataStart, size: size, simple: false, keyframeHint: !referenced, durationTicks: durationTicks,
+              discardPaddingNs: discardPaddingNs)
   }
 
-  private func readBlock(at start: Int64, size: Int64, simple: Bool, keyframeHint: Bool?, durationTicks: Int64?) {
+  private func readBlock(at start: Int64, size: Int64, simple: Bool, keyframeHint: Bool?, durationTicks: Int64?,
+                         discardPaddingNs: Int64 = 0) {
     guard size > 4, size < 64 * 1024 * 1024, let raw = source.read(start, Int(size)) else { return }
     let bytes = [UInt8](raw)
     // Track number (an EBML size), relative timestamp (signed 16-bit), flags.
@@ -629,7 +641,15 @@ final class MkvDemuxer: MediaReader {
       if let stripped = track.strippedHeader { data = stripped + data }
       let pts = basePts + Int64(i) * (frameNs ?? 0)
       let duration = sizes.count == 1 ? (blockDurationNs ?? frameNs) : frameNs
-      pending.append(MediaPacket(track: number, ptsNs: pts, durationNs: duration, keyframe: keyframe, data: data))
+      var packet = MediaPacket(track: number, ptsNs: pts, durationNs: duration, keyframe: keyframe, data: data)
+      if track.kind == .audio, i == sizes.count - 1 {
+        // The end of the stream: the padding the encoder added (DiscardPadding, negative values
+        // trim the start and are not written by muxers), and the stated length of an unlaced block
+        // (it only cuts audio that is clearly longer: the padded last block).
+        if discardPaddingNs > 0 { packet.discardPaddingNs = discardPaddingNs }
+        if sizes.count == 1, let stated = blockDurationNs { packet.statedDuration = (stated, 2 * timestampScale) }
+      }
+      pending.append(packet)
     }
   }
 

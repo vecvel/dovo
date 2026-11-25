@@ -22,6 +22,14 @@ protocol NativePcmDecoder: AnyObject {
 
   /// Forgets the decoder's state (after a seek).
   func reset()
+
+  /// How much earlier than a seek target decoding has to start for the audio at the target to come
+  /// out whole (overlapping transforms, pitch and filter history, Opus's 80 ms convergence).
+  var preRollNs: Int64 { get }
+}
+
+extension NativePcmDecoder {
+  var preRollNs: Int64 { 0 }
 }
 
 /// Speaker positions in the order a decoder writes its channels.
@@ -33,6 +41,7 @@ enum NativeSpeaker: UInt32 {
   case rearSurroundLeft = 33, rearSurroundRight
   case leftWide = 35, rightWide
   case lfe2 = 37
+  case leftTopRear = 52, rightTopRear = 54
 
   var label: AudioChannelLabel { rawValue }
 }
@@ -72,6 +81,37 @@ enum NativePcm {
                                    magicCookieSize: 0, magicCookie: nil, extensions: nil,
                                    formatDescriptionOut: &description)
     return description
+  }
+
+  /// [sample] (decoded PCM) without its audio before [fromNs] and without [endPaddingNs] at its end,
+  /// cut to [stated] length when the container states the packet's length (and the decoded audio
+  /// is longer by more than the statement's precision); [sample] itself when nothing is cut, nil
+  /// when nothing is left.
+  static func trim(_ sample: CMSampleBuffer, fromNs: Int64, endPaddingNs: Int64 = 0,
+                   stated: (ns: Int64, precisionNs: Int64)? = nil) -> CMSampleBuffer? {
+    let frames = CMSampleBufferGetNumSamples(sample)
+    guard frames > 0, let format = CMSampleBufferGetFormatDescription(sample),
+          let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(format)?.pointee,
+          asbd.mSampleRate > 0, asbd.mFramesPerPacket == 1 else { return sample }
+    let rate = asbd.mSampleRate
+    let ptsNs = NativeSamples.ns(CMSampleBufferGetPresentationTimeStamp(sample))
+    var first = 0
+    if fromNs > ptsNs { first = Int((Double(fromNs - ptsNs) * rate / 1e9).rounded()) }
+    var last = frames
+    if endPaddingNs > 0 { last -= Int((Double(endPaddingNs) * rate / 1e9).rounded()) }
+    if let stated {
+      let decodedNs = Int64(Double(frames) / rate * 1e9)
+      if decodedNs - stated.ns > stated.precisionNs { last = min(last, Int((Double(stated.ns) * rate / 1e9).rounded())) }
+    }
+    first = max(0, first)
+    last = min(frames, last)
+    if first == 0 && last == frames { return sample }
+    guard last > first else { return nil }
+    var out: CMSampleBuffer?
+    guard CMSampleBufferCopySampleBufferForRange(allocator: kCFAllocatorDefault, sampleBuffer: sample,
+                                                 sampleRange: CFRange(location: first, length: last - first),
+                                                 sampleBufferOut: &out) == noErr else { return sample }
+    return out
   }
 
   /// [frames] × channels interleaved floats as a sample buffer of [format].
