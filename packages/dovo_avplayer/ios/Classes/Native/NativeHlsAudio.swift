@@ -7,8 +7,13 @@
 //   the configuration boxes read from the stream itself).
 // - Everything else (TrueHD, DTS and DTS-HD MA, FLAC, Opus, ALAC, MP3…) is decoded by the engine's
 //   own decoders and encoded with AudioToolbox to what AirPlay receivers take. Which encoders exist
-//   is asked at run time: multichannel goes to E-AC3, then AC3, then AAC (7.1 where the encoder
-//   takes eight channels, else 5.1); mono and stereo go to AAC.
+//   is asked at run time (kAudioFormatProperty_Encoders; iOS ships AC-3 / E-AC-3 encoders on some
+//   devices and versions only): multichannel goes to E-AC3, then AC3, then multichannel AAC;
+//   mono and stereo go to AAC. Multichannel AAC is 7.1 when the encoder signals the rear pair
+//   unambiguously in its AudioSpecificConfig (channelConfiguration 12, or a program config element
+//   with front, side and back pairs), since configuration 7 means a front-wide layout
+//   (C Lc Rc L R Ls Rs LFE) that receivers would play rear sound from the front; otherwise it is
+//   5.1 (configuration 6, C L R Ls Rs LFE) with the back pair folded into the surrounds.
 //
 // Every packet sits on a fixed grid (packet i starts at sample i × frames-per-packet), so segments
 // made on their own and in any order join without gaps. An encoded segment starts its encoder a
@@ -333,8 +338,19 @@ struct Eac3Info {
 
   private struct Substream {
     var fscod = 0, bsid = 16, bsmod = 0, acmod = 0, lfe = 0
-    var dependents = 0
+    /// The substream ids of its dependent substreams.
+    var dependents = Set<Int>()
     var chanLoc = 0
+  }
+
+  /// `chan_loc` of `dec3` (ETSI TS 102 366 Table F.6.1: bit 0, the most significant of its nine,
+  /// Lc/Rc, then Lrs/Rrs, Cs, Ts, Lsd/Rsd, Lw/Rw, Lvh/Rvh, Cvh, LFE2) from a dependent substream's
+  /// `chanmap` (Table E.1.4: bit 0, the most significant of sixteen, L, then C, R, Ls, Rs, Lc/Rc,
+  /// Lrs/Rrs, Cs, Ts, Lsd/Rsd, Lw/Rw, Lvh/Rvh, Cvh, Lts/Rts, LFE2, LFE). chanmap bits 5…12 are
+  /// chan_loc bits 0…7 and chanmap bit 14 is chan_loc bit 8; the front, surround and LFE channels
+  /// (bits 0…4, 15) and the top surround pair (bit 13) have no chan_loc bit.
+  static func chanLoc(fromChanmap chanmap: Int) -> Int {
+    (chanmap >> 2) & 0x1FE | (chanmap >> 1) & 1
   }
 
   init?(_ data: Data) {
@@ -365,12 +381,13 @@ struct Eac3Info {
         if bits.read(1) == 1 { _ = bits.read(8) }
       }
       if strmtyp == 1 {
-        // A dependent substream adds channels to the independent one before it.
+        // A dependent substream adds channels to the independent one before it (a packet of several
+        // frames repeats it: counted once by its id).
         guard !subs.isEmpty else { return nil }
         if bits.read(1) == 1, let chanmap = bits.read(16) {
-          subs[subs.count - 1].chanLoc |= (chanmap >> 2) & 0x1FF
+          subs[subs.count - 1].chanLoc |= Self.chanLoc(fromChanmap: chanmap)
         }
-        subs[subs.count - 1].dependents += 1
+        subs[subs.count - 1].dependents.insert(substreamId)
       } else {
         if substreamId == 0 {
           rate = sampleRate
@@ -407,8 +424,8 @@ struct Eac3Info {
     put(subs.count - 1, 3)
     for s in subs {
       put(s.fscod, 2); put(s.bsid, 5); put(0, 1); put(0, 1); put(s.bsmod, 3); put(s.acmod, 3); put(s.lfe, 1)
-      put(0, 3); put(s.dependents, 4)
-      if s.dependents > 0 { put(s.chanLoc, 9) } else { put(0, 1) }
+      put(0, 3); put(s.dependents.count, 4)
+      if !s.dependents.isEmpty { put(s.chanLoc, 9) } else { put(0, 1) }
     }
     if n > 0 { put(0, 8 - n) }
     dec3 = [UInt8](out.data)
@@ -457,6 +474,7 @@ final class NativeHlsAudioEncoder {
     let surround71A: [P] = [.left, .right, .center, .lfe, .sideLeft, .sideRight, .backLeft, .backRight]
     let surround51A: [P] = [.left, .right, .center, .lfe, .sideLeft, .sideRight]
     let aac51: [P] = [.center, .left, .right, .sideLeft, .sideRight, .lfe]
+    // AAC_7_1_B: C L R Ls Rs Rls Rrs LFE (AAC_7_1 is the front-wide layout of configuration 7).
     let aac71: [P] = [.center, .left, .right, .sideLeft, .sideRight, .backLeft, .backRight, .lfe]
     var candidates: [Config] = []
     let dolbyRate = [32000, 44100, 48000].contains(rate)
@@ -475,10 +493,13 @@ final class NativeHlsAudioEncoder {
       }
       if sourceChannels >= 7 {
         candidates.append(Config(formatId: kAudioFormatMPEG4AAC, fourcc: "mp4a", channels: 8, layout: aac71,
-                                 layoutTag: kAudioChannelLayoutTag_AAC_7_1, bitRate: 512_000))
+                                 layoutTag: kAudioChannelLayoutTag_AAC_7_1_B, bitRate: 512_000))
       }
       candidates.append(Config(formatId: kAudioFormatMPEG4AAC, fourcc: "mp4a", channels: 6, layout: aac51,
                                layoutTag: kAudioChannelLayoutTag_MPEG_5_1_D, bitRate: 384_000))
+      // Last resort: a stereo downmix, so the track still plays.
+      candidates.append(Config(formatId: kAudioFormatMPEG4AAC, fourcc: "mp4a", channels: 2, layout: [.left, .right],
+                               layoutTag: kAudioChannelLayoutTag_Stereo, bitRate: 256_000))
     } else if sourceChannels == 2 {
       candidates.append(Config(formatId: kAudioFormatMPEG4AAC, fourcc: "mp4a", channels: 2, layout: [.left, .right],
                                layoutTag: kAudioChannelLayoutTag_Stereo, bitRate: 256_000))
@@ -549,7 +570,8 @@ final class NativeHlsAudioEncoder {
     // The configuration box comes from the encoder itself: its cookie (AAC) or its first frame.
     switch config.formatId {
     case kAudioFormatMPEG4AAC:
-      var asc = Data([0x12, 0x10])
+      // Without a cookie: AAC LC at this rate with the standard configuration of this width.
+      var asc = Self.plainAsc(rate: rate, channels: n)
       var cookieSize: UInt32 = 0
       if AudioConverterGetPropertyInfo(made, kAudioConverterCompressionMagicCookie, &cookieSize, nil) == noErr, cookieSize > 0 {
         var cookie = [UInt8](repeating: 0, count: Int(cookieSize))
@@ -557,6 +579,11 @@ final class NativeHlsAudioEncoder {
            let found = Self.decoderSpecificInfo(cookie) {
           asc = found
         }
+      }
+      // The layout the receiver will read must be the one fed in.
+      guard Self.signalsLayout(asc, channels: n) else {
+        AudioConverterDispose(made)
+        return nil
       }
       let info = NativeHlsAudio.ascInfo(asc)
       codecs = "mp4a.40.\(info?.objectType ?? 2)"
@@ -585,6 +612,62 @@ final class NativeHlsAudioEncoder {
   }
 
   deinit { AudioConverterDispose(converter) }
+
+  /// Whether AudioSpecificConfig [asc] declares the layout this encoder is fed for [channels]
+  /// channels (ISO/IEC 14496-3 §1.6.3.4 channel configurations, §4.4.1.1 program config element):
+  /// mono 1, stereo 2, 5.1 as configuration 6, 7.1 with a rear pair as configuration 12, or a
+  /// program config element of three front channels (one single, one pair), one (5.1) or two (7.1)
+  /// surround pairs (side or back) and one LFE.
+  static func signalsLayout(_ asc: Data, channels: Int) -> Bool {
+    var bits = BitReader([UInt8](asc))
+    guard var objectType = bits.read(5) else { return false }
+    if objectType == 31 { objectType = 32 + (bits.read(6) ?? 0) }
+    guard let rateIndex = bits.read(4) else { return false }
+    if rateIndex == 15 { _ = bits.read(24) }
+    guard let configuration = bits.read(4) else { return false }
+    switch channels {
+    case 1: return configuration == 1
+    case 2: return configuration == 2
+    case 6, 8:
+      if configuration == (channels == 6 ? 6 : 12) { return true }
+      guard configuration == 0, [1, 2, 4].contains(objectType) else { return false }
+      // GASpecificConfig: frameLengthFlag, dependsOnCoreCoder (+ coreCoderDelay), extensionFlag,
+      // then the program config element.
+      _ = bits.read(1)
+      if bits.read(1) == 1 { _ = bits.read(14) }
+      _ = bits.read(1)
+      _ = bits.read(4 + 2 + 4) // element instance tag, object type, sampling frequency index
+      guard let front = bits.read(4), let side = bits.read(4), let back = bits.read(4), let lfe = bits.read(2),
+            bits.read(3) != nil, bits.read(4) != nil else { return false } // then assoc data, coupling counts
+      if bits.read(1) == 1 { _ = bits.read(4) } // mono mixdown
+      if bits.read(1) == 1 { _ = bits.read(4) } // stereo mixdown
+      if bits.read(1) == 1 { _ = bits.read(3) } // matrix mixdown
+      func elements(_ count: Int) -> [Bool]? {
+        var out: [Bool] = []
+        for _ in 0..<count {
+          guard let isPair = bits.read(1), bits.read(4) != nil else { return nil }
+          out.append(isPair == 1)
+        }
+        return out
+      }
+      guard let fronts = elements(front), let sides = elements(side), let backs = elements(back) else { return false }
+      let frontChannels = fronts.reduce(0) { $0 + ($1 ? 2 : 1) }
+      let surroundPairs = (sides + backs).filter { $0 }.count
+      let surroundSingles = (sides + backs).filter { !$0 }.count
+      return frontChannels == 3 && fronts.count == 2 && surroundPairs == (channels - 4) / 2 && surroundSingles == 0 && lfe == 1
+    default:
+      return false
+    }
+  }
+
+  /// A two-byte AudioSpecificConfig: AAC LC, [rate]'s index, channel configuration 1, 2 or 6
+  /// (none for other widths, which the layout check then refuses).
+  private static func plainAsc(rate: Int, channels: Int) -> Data {
+    let index = NativeHlsAudio.aacRates.firstIndex(of: rate) ?? 3
+    let configuration = [1: 1, 2: 2, 6: 6][channels] ?? 0
+    let v = 2 << 11 | index << 7 | configuration << 3
+    return Data([UInt8(v >> 8), UInt8(v & 0xFF)])
+  }
 
   /// The AudioSpecificConfig inside an `esds`-style cookie (descriptor tag 5).
   private static func decoderSpecificInfo(_ cookie: [UInt8]) -> Data? {

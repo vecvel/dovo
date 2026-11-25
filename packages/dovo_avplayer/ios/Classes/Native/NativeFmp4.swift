@@ -62,6 +62,12 @@ struct Fmp4Sample {
   /// Presentation minus decode time.
   let compositionOffset: Int
   let keyframe: Bool
+  /// `is_leading` (ISO/IEC 14496-12 §8.8.3.1): 1 for a picture shown before the sync sample it
+  /// follows that can't be decoded from it (an open GOP), 0 when unknown.
+  var leading = 0
+
+  /// The sample's flags in a `trun`.
+  var flags: Int { (keyframe ? NativeFmp4.syncFlags : NativeFmp4.nonSyncFlags) | leading << 26 }
 }
 
 enum NativeFmp4 {
@@ -163,7 +169,7 @@ enum NativeFmp4 {
     guard let first = samples.first else { return Data() }
     let hasOffsets = samples.contains { $0.compositionOffset != 0 }
     let signed = samples.contains { $0.compositionOffset < 0 }
-    let hasFlags = samples.contains { !$0.keyframe }
+    let hasFlags = samples.contains { !$0.keyframe || $0.leading != 0 }
     var flags = 0x1 | 0x100 | 0x200 // data offset, duration, size
     if hasFlags { flags |= 0x400 }
     if hasOffsets { flags |= 0x800 }
@@ -186,7 +192,7 @@ enum NativeFmp4 {
           for s in samples {
             b.u32(s.duration)
             b.u32(s.data.count)
-            if hasFlags { b.u32(s.keyframe ? syncFlags : nonSyncFlags) }
+            if hasFlags { b.u32(s.flags) }
             if hasOffsets { b.u32(s.compositionOffset) }
           }
         }

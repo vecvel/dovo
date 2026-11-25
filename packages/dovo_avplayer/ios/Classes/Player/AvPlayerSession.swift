@@ -628,7 +628,7 @@ final class AvPlayerSession: NSObject {
   }
 
   func stepFrames(_ count: Int64) {
-    if cast?.switched == true { return } // the TV plays on
+    if let cast, cast.switched { return cast.stepFrames(count) } // exact seeks on the TV
     if let native { return native.stepFrames(count) }
     guard let item, isItemReady, count != 0 else { return }
     wantsPlay = false
@@ -713,7 +713,7 @@ final class AvPlayerSession: NSObject {
   /// a paused player re-renders its frame with an exact seek to where it is.
   @MainActor
   func snapshot() async -> Data? {
-    if cast?.switched == true { return nil } // the picture is on the TV
+    if let cast, cast.switched { return await cast.snapshot() } // the TV's frame, from the file
     if let native { return await native.snapshot() }
     guard let item, isItemReady, !item.presentationSize.equalTo(.zero) else { return nil }
     // Not while Picture in Picture is taking the picture over (the player screen asks for a frame
@@ -900,7 +900,7 @@ final class AvPlayerSession: NSObject {
   }
 
   func startPip() {
-    if cast?.switched == true { return }
+    // While cast, the held native layer shows the "Playing on" card and its PiP drives the TV.
     if let native { return native.startPip() }
     guard !(pipActive || pipStarting), let layer = surface?.playerLayer else { return }
     AvAudioSessionGate.activate()

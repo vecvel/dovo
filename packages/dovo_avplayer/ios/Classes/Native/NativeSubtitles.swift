@@ -198,7 +198,7 @@ final class NativeSubtitles {
       }
       let key = "p\(set.startNs)|\(sizeKey)"
       if key == cacheKey { return cached }
-      return remember(key, NativeSubtitleImage(image: Self.compose(set.set, size: size), animated: false))
+      return remember(key, NativeSubtitleImage(image: set.set.render(size: size), animated: false))
     }
     guard !active.isEmpty, let renderer else { return remember("", nil) }
     let animated = NativeAssRenderer.animated(active)
@@ -214,20 +214,17 @@ final class NativeSubtitles {
     return image
   }
 
-  /// A PGS display set scaled from its canvas onto [size].
-  private static func compose(_ set: PgsDisplaySet, size: CGSize) -> CGImage? {
-    guard let ctx = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8,
-                              bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-    let sx = size.width / set.canvas.width, sy = size.height / set.canvas.height
-    ctx.interpolationQuality = .high
-    for p in set.pictures {
-      // CGContext is bottom-up; PGS is top-down.
-      let r = CGRect(x: p.frame.minX * sx, y: size.height - p.frame.maxY * sy, width: p.frame.width * sx,
-                     height: p.frame.height * sy)
-      ctx.draw(p.image, in: r)
+  // MARK: - AirPlay
+
+  /// The sidecar files as WebVTT-ready cues for an AirPlay cast (the packager reads embedded
+  /// tracks from the file itself). Read-only after init, so no lock.
+  var castSidecars: [NativeHlsTextTrack] {
+    tracks.compactMap { t in
+      guard t.embedded == nil, let events = sidecarEvents[t.id] else { return nil }
+      let cues = events.sorted { $0.startNs < $1.startNs }.map { NativeHlsCue(startNs: $0.startNs, endNs: $0.endNs, text: $0.text) }
+      return NativeHlsTextTrack(id: t.id, title: t.title, language: t.language, isForced: false, embedded: nil,
+                                ass: true, cues: cues)
     }
-    return ctx.makeImage()
   }
 
   // MARK: - Sidecar files

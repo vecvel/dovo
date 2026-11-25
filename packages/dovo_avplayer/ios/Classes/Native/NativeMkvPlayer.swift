@@ -23,6 +23,10 @@
 //   subtitle files next to a local file, drawn above the picture by the surface.
 // - Background: with Picture in Picture the picture keeps going; without it the video is dropped
 //   and only the sound plays, then the picture comes back with an exact seek on return.
+// - AirPlay (NativeAirPlayCast): while the TV plays, the player holds: it reads nothing, its clock
+//   follows the TV's, and its layer shows a "Playing on <TV>" card instead of the last frame, so
+//   Picture in Picture keeps working (as a remote for the TV) and snapshots come from the TV's
+//   position with a second reader.
 //
 // Control calls arrive on the main thread; everything the demux queue owns is touched only there.
 // Nothing is logged, least of all a path, a URL, a title or a track name (rule 30).
@@ -93,6 +97,9 @@ final class NativeMkvPlayer: NSObject {
   private var prerollToken = 0
   private var seekGeneration = 0
   private var recoveries = 0
+  /// Held for an AirPlay cast, and the cast that Picture in Picture's controls then drive.
+  private var castHeld = false
+  private weak var castRemote: NativeCastRemote?
 
   // Renderers (safe to use from the demux queue).
   private let displayLayer = AVSampleBufferDisplayLayer()
@@ -113,6 +120,7 @@ final class NativeMkvPlayer: NSObject {
   private var qAudio: NativeFormats.Audio?
   private var qDecoder: NativePcmDecoder?
   private var qVideoOff = false
+  private var qHeld = false
   private var pendingVideo: [CMSampleBuffer] = []
   private var pendingAudio: [CMSampleBuffer] = []
   private var eof = false
@@ -307,7 +315,7 @@ final class NativeMkvPlayer: NSObject {
   }
 
   private func pump() {
-    guard qRunning, let demuxer else { return }
+    guard qRunning, !qHeld, let demuxer else { return }
     drain()
     var reads = 0
     let software = videoPipeline
@@ -587,7 +595,7 @@ final class NativeMkvPlayer: NSObject {
   }
 
   private func onTick() {
-    guard opened, !disposed else { return }
+    guard opened, !disposed, !castHeld else { return }
     tickCount += 1
     if frameLink == nil { updateSubtitle(force: false) }
     if displayLayer.status == .failed || audioRenderer.status == .failed { recover() }
@@ -647,6 +655,10 @@ final class NativeMkvPlayer: NSObject {
   /// Draws the subtitle picture for now on the surface ([force]: even when unchanged).
   private func updateSubtitle(force: Bool) {
     guard let surface, let subtitles else { return }
+    if castHeld {
+      surface.setNativeSubtitle(nil, force: force)
+      return
+    }
     let image = subtitles.image(atNs: currentNs, size: surface.nativeSubtitlePixelSize)
     surface.setNativeSubtitle(image?.image, force: force)
     let animated = image?.animated ?? false
@@ -783,7 +795,7 @@ final class NativeMkvPlayer: NSObject {
   /// Without Picture in Picture the picture can't be drawn in the background: drop the video and
   /// let the sound play on. When iOS may still start PiP by itself, wait a moment for it.
   private func enteredBackground() {
-    guard opened, !(pipActive || pipStarting) else { return }
+    guard opened, !castHeld, !(pipActive || pipStarting) else { return }
     if isPlaying, autoPip, pip?.isPictureInPicturePossible == true {
       var task = UIBackgroundTaskIdentifier.invalid
       task = UIApplication.shared.beginBackgroundTask(withName: "dovo.native.pip") {
@@ -828,13 +840,13 @@ final class NativeMkvPlayer: NSObject {
 
   private static let ciContext = CIContext(options: [.cacheIntermediates: false])
 
-  /// The frame at the playhead as PNG: decoded with VideoToolbox (or the software decoder) from the
-  /// keyframe before it with a second reader, so playback is never disturbed. The software path
-  /// saves the picture it already shows when it has one.
+  /// The frame at [atNs] (the playhead when nil) as PNG: decoded with VideoToolbox (or the
+  /// software decoder) from the keyframe before it with a second reader, so playback (here or on a
+  /// TV) is never disturbed. The software path saves the picture it already shows when it has one.
   @MainActor
-  func snapshot() async -> Data? {
+  func snapshot(atNs: Int64? = nil) async -> Data? {
     guard opened, let url, let plan else { return nil }
-    let target = currentNs
+    let target = atNs ?? currentNs
     let shown = videoPipeline?.picture(atNs: target)
     return await withCheckedContinuation { (continuation: CheckedContinuation<Data?, Never>) in
       DispatchQueue.global(qos: .userInitiated).async {
@@ -949,6 +961,132 @@ final class NativeMkvPlayer: NSObject {
   var positionMs: Int64 { currentNs / 1_000_000 }
   var selectedAudioTrack: Int? { selectedAudio }
   var selectedSubtitleId: String? { subtitles?.selectedId }
+  var frameDurationNs: Int64 { plan?.video.defaultDurationNs ?? 41_708_333 }
+  /// Subtitle files next to the video, for the TV.
+  var castSidecars: [NativeHlsTextTrack] { subtitles?.castSidecars ?? [] }
+
+  /// Whether subtitle [id] is a picture subtitle (burnt in on the TV).
+  func isPictureSubtitle(_ id: String?) -> Bool {
+    guard let id else { return false }
+    return subtitles?.tracks.first { $0.id == id }?.kind == .pgs
+  }
+
+  /// The TV took over (the player is paused): read nothing, show the card for [routeName] on the
+  /// layer (and so in Picture in Picture), and let [remote] answer Picture in Picture's controls.
+  func holdForCast(_ remote: NativeCastRemote, routeName: String?) {
+    guard opened, !castHeld else { return }
+    castHeld = true
+    castRemote = remote
+    wantsPlay = false
+    stalled = false
+    synchronizer.rate = 0
+    setPumpInterval(playing: false)
+    updateFrameLink(animated: false)
+    surface?.setNativeSubtitle(nil, force: true)
+    let card = Self.castCard(routeName: routeName, aspect: pictureSize)
+    let layer = displayLayer, renderer = audioRenderer
+    queue.async {
+      self.qHeld = true
+      self.pendingVideo.removeAll()
+      self.pendingAudio.removeAll()
+      layer.flush()
+      renderer.flush()
+      if let card { layer.enqueue(card) }
+    }
+    pip?.invalidatePlaybackState()
+    onChange()
+  }
+
+  /// Keeps the clock on the TV's position and rate while held (Picture in Picture's progress,
+  /// snapshots); small drift is left alone so the clock runs smoothly.
+  func followCast(positionNs: Int64, rate: Float) {
+    guard castHeld else { return }
+    let drift = abs(NativeSamples.ns(synchronizer.currentTime()) - positionNs)
+    guard drift > 300_000_000 || synchronizer.rate != rate else { return }
+    synchronizer.setRate(rate, time: NativeSamples.time(ns: positionNs))
+    pip?.invalidatePlaybackState()
+  }
+
+  /// The cast is over: reading may go on (the cast then seeks to where the TV was, which replaces
+  /// the card with the picture).
+  func releaseFromCast() {
+    guard castHeld else { return }
+    castHeld = false
+    castRemote = nil
+    synchronizer.rate = 0
+    queue.async { self.qHeld = false }
+    pip?.invalidatePlaybackState()
+  }
+
+  /// The "Playing on <TV>" card: an AirPlay screen glyph and the TV's name on black, in the video's
+  /// shape, shown at once whatever the clock says.
+  private static func castCard(routeName: String?, aspect: CGSize) -> CMSampleBuffer? {
+    let width = 1280
+    var height = 720
+    if aspect.width > 0, aspect.height > 0 {
+      height = min(max(Int((CGFloat(width) * aspect.height / aspect.width).rounded()) & ~1, 480), 1280)
+    }
+    let attributes: [CFString: Any] = [
+      kCVPixelBufferIOSurfacePropertiesKey: [:] as [CFString: Any],
+      kCVPixelBufferCGBitmapContextCompatibilityKey: true,
+    ]
+    var made: CVPixelBuffer?
+    guard CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA,
+                              attributes as CFDictionary, &made) == kCVReturnSuccess, let pixels = made else { return nil }
+    CVPixelBufferLockBaseAddress(pixels, [])
+    guard let ctx = CGContext(data: CVPixelBufferGetBaseAddress(pixels), width: width, height: height, bitsPerComponent: 8,
+                              bytesPerRow: CVPixelBufferGetBytesPerRow(pixels), space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                              bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+    else {
+      CVPixelBufferUnlockBaseAddress(pixels, [])
+      return nil
+    }
+    let w = CGFloat(width), h = CGFloat(height)
+    ctx.setFillColor(UIColor.black.cgColor)
+    ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+    // UIKit drawing: top-left origin.
+    ctx.translateBy(x: 0, y: h)
+    ctx.scaleBy(x: 1, y: -1)
+    UIGraphicsPushContext(ctx)
+    let unit = min(w, h) / 720
+    let grey = UIColor(white: 0.62, alpha: 1)
+    // The AirPlay glyph: a screen with a triangle rising into the gap in its lower edge.
+    let screen = CGRect(x: w / 2 - 110 * unit, y: h * 0.40 - 120 * unit, width: 220 * unit, height: 140 * unit)
+    let outline = UIBezierPath(roundedRect: screen, cornerRadius: 14 * unit)
+    outline.lineWidth = 10 * unit
+    grey.setStroke()
+    outline.stroke()
+    UIColor.black.setFill()
+    UIBezierPath(rect: CGRect(x: w / 2 - 64 * unit, y: screen.maxY - 12 * unit, width: 128 * unit, height: 24 * unit)).fill()
+    let triangle = UIBezierPath()
+    triangle.move(to: CGPoint(x: w / 2, y: screen.maxY - 30 * unit))
+    triangle.addLine(to: CGPoint(x: w / 2 + 52 * unit, y: screen.maxY + 46 * unit))
+    triangle.addLine(to: CGPoint(x: w / 2 - 52 * unit, y: screen.maxY + 46 * unit))
+    triangle.close()
+    grey.setFill()
+    triangle.fill()
+    let name = routeName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let title = name.isEmpty ? "Playing on AirPlay" : "Playing on \(name)"
+    let style = NSMutableParagraphStyle()
+    style.alignment = .center
+    style.lineBreakMode = .byTruncatingTail
+    let text = NSAttributedString(string: title, attributes: [
+      .font: UIFont.systemFont(ofSize: 46 * unit, weight: .semibold),
+      .foregroundColor: UIColor.white,
+      .paragraphStyle: style,
+    ])
+    text.draw(with: CGRect(x: 48 * unit, y: screen.maxY + 90 * unit, width: w - 96 * unit, height: 64 * unit),
+              options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
+    UIGraphicsPopContext()
+    CVPixelBufferUnlockBaseAddress(pixels, [])
+    guard let sample = NativeSamples.picture(pixels, ptsNs: 0, durationNs: nil) else { return nil }
+    if let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: true), CFArrayGetCount(attachments) > 0 {
+      let dict = unsafeBitCast(CFArrayGetValueAtIndex(attachments, 0), to: CFMutableDictionary.self)
+      CFDictionarySetValue(dict, Unmanaged.passUnretained(kCMSampleAttachmentKey_DisplayImmediately).toOpaque(),
+                           Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
+    }
+    return sample
+  }
 
   // MARK: - State
 
@@ -1074,6 +1212,7 @@ extension NativeMkvPlayer: AVPictureInPictureControllerDelegate {
 
 extension NativeMkvPlayer: AVPictureInPictureSampleBufferPlaybackDelegate {
   func pictureInPictureController(_ controller: AVPictureInPictureController, setPlaying playing: Bool) {
+    if let remote = castRemote { return playing ? remote.play() : remote.pause() }
     if playing { play() } else { pause() }
   }
 
@@ -1082,7 +1221,8 @@ extension NativeMkvPlayer: AVPictureInPictureSampleBufferPlaybackDelegate {
   }
 
   func pictureInPictureControllerIsPlaybackPaused(_ controller: AVPictureInPictureController) -> Bool {
-    !isPlaying
+    if let remote = castRemote { return !remote.isPlayingOnTV }
+    return !isPlaying
   }
 
   func pictureInPictureController(_ controller: AVPictureInPictureController,
@@ -1090,10 +1230,19 @@ extension NativeMkvPlayer: AVPictureInPictureSampleBufferPlaybackDelegate {
 
   func pictureInPictureController(_ controller: AVPictureInPictureController, skipByInterval skipInterval: CMTime,
                                   completion completionHandler: @escaping () -> Void) {
+    if let remote = castRemote { return remote.skip(byMs: Int64(skipInterval.seconds * 1000), completion: completionHandler) }
     let target = currentNs / 1_000_000 + Int64(skipInterval.seconds * 1000)
     Task { @MainActor in
       await self.seek(positionMs: max(0, target), exact: false)
       completionHandler()
     }
   }
+}
+
+/// What Picture in Picture's controls drive while an AirPlay cast holds the player.
+protocol NativeCastRemote: AnyObject {
+  var isPlayingOnTV: Bool { get }
+  func play()
+  func pause()
+  func skip(byMs ms: Int64, completion: @escaping () -> Void)
 }
