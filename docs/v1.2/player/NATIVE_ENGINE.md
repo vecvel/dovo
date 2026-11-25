@@ -397,7 +397,7 @@ Licences screen). Harness- and oracle-checked on the FATE samples; not yet tried
   `vbrs`/`vbrf` AAC packets are split at their length tables; byte-swapped AC-3 is put right.
   Every audio packet leaves as one codec frame, timed from its block. Seeking uses the INDX
   chunk's keyframes, or one walk over the packet headers. Track ids follow Matroska (`V_REAL/RV40`,
-  `A_REAL/COOK`, …), so a RealMedia stream in Matroska takes the same decoders.
+  `A_REAL/COOK`, …), so RealVideo in Matroska takes the same decoders.
 - **RealVideo 3.0 / 4.0:** slice headers with picture size changes (RV30's size list, RV40's
   coded sizes), intra 4×4 (nine modes from neighbour context codes) and 16×16 with a separate DC
   block, P 16×16 / 16×8 / 8×16 / 8×8 and 16×16 with separate DC, skip runs, B forward / backward /
@@ -424,4 +424,6 @@ Licences screen). Harness- and oracle-checked on the FATE samples; not yet tried
   refused; RV10's overlapped motion compensation variant (sub-version micro 2) is not done; RealVideo
   6 (`.rmhd`) is not part of RealMedia's classic formats and is not handled; `.ra` (audio only) is
   not routed to the native engine by the Dart side yet (audio-only extensions stay out of
-  `nativeEngineExtensions`); a damaged final interleave block is dropped rather than zero-filled.
+  `nativeEngineExtensions`); a damaged final interleave block is dropped rather than zero-filled;
+  RealAudio inside Matroska would need the Matroska reader to undo the interleaving first (it
+  doesn't yet), so such tracks should not be routed to these decoders until it does.
