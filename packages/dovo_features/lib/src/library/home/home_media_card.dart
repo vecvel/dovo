@@ -154,17 +154,23 @@ class HomeMediaCard extends StatelessWidget {
       onTap: onTap,
       semanticLabel: semanticLabel,
       isButton: onTap != null,
-      builder: (context, state) => Container(
-        // The thumbnail runs to the card's outer edge over its hairline (owner 2026-11-25): the line
-        // only frames the text below it.
-        clipBehavior: Clip.antiAlias,
-        decoration: DovoDepth.card(borderRadius: DovoRadius.mediaAll),
+      // The thumbnail runs to the card's outer edge on every side (owner 2026-11-25): the card's
+      // hairline is painted behind the content without insetting it, so it only shows around the
+      // text below the thumbnail.
+      builder: (context, state) => DecoratedBox(
         // Keyboard focus only; drawn on the card's own edge so a row never clips it.
-        foregroundDecoration: DovoDepth.focusRing(focused: state.focused, borderRadius: DovoRadius.mediaAll),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [frame, text],
+        position: DecorationPosition.foreground,
+        decoration: DovoDepth.focusRing(focused: state.focused, borderRadius: DovoRadius.mediaAll),
+        child: DecoratedBox(
+          decoration: DovoDepth.card(borderRadius: DovoRadius.mediaAll),
+          child: ClipPath(
+            clipper: ShapeBorderClipper(shape: DovoDepth.shape(DovoRadius.mediaAll)),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [frame, text],
+            ),
+          ),
         ),
       ),
     );
@@ -192,7 +198,7 @@ class HomeMediaPlaceholder extends StatelessWidget {
 /// this height, so the cards of a row are always equal.
 double homeMediaCardExtent(double width, BuildContext context, {bool menu = true}) {
   final scaler = MediaQuery.textScalerOf(context);
-  const inset = DovoBorders.width;
+  const inset = 0.0;
   final thumb = width * 9 / 16;
   final text = scaler.scale(20) + 2 + scaler.scale(16);
   final button = menu ? (context.isTouchPlatform ? DovoSpacing.minTapTarget : 40.0) : 0.0;
