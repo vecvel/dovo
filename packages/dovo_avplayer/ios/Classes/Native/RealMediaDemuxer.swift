@@ -56,15 +56,13 @@ final class RealMediaDemuxer: MediaReader {
     var pictureNumber = -1
     var frameTimeMs: Int64 = 0
     var frameKey = false
-    /// Audio: the interleave block being gathered and its next row.
-    var block: [UInt8] = []
-    var row = 0
-    var blockTimeMs: Int64 = 0
+    /// Audio: the interleave block being gathered (RealAudioDeinterleaver).
+    var interleave: RealAudioDeinterleaver?
 
     init(track: MediaTrack, audio: RealAudioHeader?) {
       self.track = track
       self.audio = audio
-      if let a = audio, a.isBlockInterleaved { block = [UInt8](repeating: 0, count: a.frameSize * a.subPacketHeight) }
+      interleave = audio.flatMap(RealAudioDeinterleaver.init(header:))
     }
 
     func reset() {
@@ -72,7 +70,7 @@ final class RealMediaDemuxer: MediaReader {
       slices = []
       frameSize = 0
       pictureNumber = -1
-      row = 0
+      interleave?.reset()
     }
   }
 
@@ -502,14 +500,13 @@ final class RealMediaDemuxer: MediaReader {
 
   private func audio(_ d: Data, timeMs: Int64, keyframe: Bool, _ s: Stream, _ a: RealAudioHeader) {
     if a.isBlockInterleaved {
-      if keyframe { s.row = 0 }
-      if s.row == 0 { s.blockTimeMs = timeMs }
-      deinterleaveRow([UInt8](d), s, a)
-      s.row += 1
-      guard s.row >= a.subPacketHeight else { return }
-      s.row = 0
-      if a.interleaver == "sipr" { Self.unswapSipro(&s.block, rows: a.subPacketHeight, rowBytes: a.frameSize) }
-      emitFrames(Data(s.block), timeMs: s.blockTimeMs, s, a)
+      guard var interleave = s.interleave else { return }
+      let frames = interleave.add([UInt8](d), timeNs: timeMs * 1_000_000, startsBlock: keyframe)
+      s.interleave = interleave
+      for f in frames {
+        pending.append(MediaPacket(track: s.track.number, ptsNs: f.timeNs, durationNs: a.frameDurationNs > 0 ? a.frameDurationNs : nil,
+                                   keyframe: true, data: f.data))
+      }
       return
     }
     if a.isLengthPrefixed {
@@ -544,54 +541,6 @@ final class RealMediaDemuxer: MediaReader {
     emitFrames(d, timeMs: timeMs, s, a)
   }
 
-  /// Puts one received row of an interleave block where it belongs.
-  private func deinterleaveRow(_ row: [UInt8], _ s: Stream, _ a: RealAudioHeader) {
-    let y = s.row, h = a.subPacketHeight, w = a.frameSize
-    func put(_ from: Int, _ to: Int, _ n: Int) {
-      guard to >= 0, to + n <= s.block.count else { return }
-      for k in 0..<n { s.block[to + k] = from + k < row.count ? row[from + k] : 0 }
-    }
-    switch a.interleaver {
-    case "Int4":
-      // Coded frames go down the columns: row y fills slot y of each two-row column.
-      let size = a.codedFrameSize
-      for x in 0..<(h / 2) { put(x * size, x * 2 * w + y * size, size) }
-    case "genr":
-      // Sub-packet x of row y lands at column x, even rows first.
-      let size = a.subPacketSize
-      for x in 0..<(w / size) { put(x * size, size * (h * x + ((h + 1) / 2) * (y & 1) + (y >> 1)), size) }
-    default:
-      put(0, y * w, w)
-    }
-  }
-
-  /// Sipro's 38 nibble-block exchanges, applied to a whole gathered block.
-  private static let siproSwaps: [(UInt8, UInt8)] = [
-    (0, 63), (1, 22), (2, 44), (3, 90), (5, 81), (7, 31), (8, 86), (9, 58), (10, 36), (12, 68), (13, 39),
-    (14, 73), (15, 53), (16, 69), (17, 57), (19, 88), (20, 34), (21, 71), (24, 46), (25, 94), (26, 54),
-    (28, 75), (29, 50), (32, 70), (33, 92), (35, 74), (38, 85), (40, 56), (42, 87), (43, 65), (45, 59),
-    (48, 79), (49, 93), (51, 89), (55, 95), (61, 76), (67, 83), (77, 80),
-  ]
-
-  /// The block is 96 runs of nibbles; the listed run pairs trade places.
-  static func unswapSipro(_ b: inout [UInt8], rows: Int, rowBytes: Int) {
-    let run = rows * rowBytes * 2 / 96
-    guard run > 0, run * 96 <= b.count * 2 else { return }
-    func nibble(_ n: Int) -> UInt8 { (b[n >> 1] >> UInt8(4 * (n & 1))) & 0xF }
-    func set(_ n: Int, _ v: UInt8) {
-      let shift = UInt8(4 * (n & 1))
-      b[n >> 1] = (b[n >> 1] & ~(0xF << shift)) | (v << shift)
-    }
-    for (p, q) in siproSwaps {
-      let a = Int(p) * run, c = Int(q) * run
-      for k in 0..<run {
-        let x = nibble(a + k), y = nibble(c + k)
-        set(a + k, y)
-        set(c + k, x)
-      }
-    }
-  }
-
   /// Splits [d] into the codec's frames, each timed from the first.
   private func emitFrames(_ d: Data, timeMs: Int64, _ s: Stream, _ a: RealAudioHeader) {
     let size = a.codecFrameSize, frameNs = a.frameDurationNs
@@ -622,8 +571,8 @@ final class RealMediaDemuxer: MediaReader {
       // Rows are numbered from the start of the audio; a block's time follows from its index.
       let block = rowIndex / max(1, a.subPacketHeight)
       let framesPerBlock = a.codecFrameSize > 0 ? a.frameSize * a.subPacketHeight / a.codecFrameSize : 0
-      s.row = rowIndex % max(1, a.subPacketHeight)
-      audio(row, timeMs: Int64(block * framesPerBlock) * a.frameDurationNs / 1_000_000, keyframe: s.row == 0, s, a)
+      let first = rowIndex % max(1, a.subPacketHeight) == 0
+      audio(row, timeMs: Int64(block * framesPerBlock) * a.frameDurationNs / 1_000_000, keyframe: first, s, a)
       return true
     }
     let size = max(1, a.codecFrameSize)

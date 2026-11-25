@@ -5,6 +5,9 @@
 // read from any MediaByteSource (a local file or an http(s) link). It hands out compressed frames
 // with their presentation time through the MediaReader interface; Apple's decoders do the rest. Lacing (Xiph, EBML, fixed) and
 // header-stripping compression are handled; any other content encoding marks the track unusable.
+// RealAudio tracks (Cook, ATRAC3, Sipro, 28.8) store interleave rows as blocks: they leave as
+// whole codec frames through RealAudioDeinterleaver, or are marked unusable when their geometry
+// is unknown.
 //
 // One reader belongs to one queue at a time (the native player's demux queue, or the snapshot's).
 // Nothing is logged, least of all a path or a title (rule 30).
@@ -126,6 +129,8 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
   private var clusterTimestamp: Int64 = 0
   private var pending: [MediaPacket] = []
   private var trackIndex: [Int: Int] = [:]
+  /// RealAudio tracks whose blocks are interleave rows (RealAudioInterleave), by track number.
+  private var realAudio: [Int: RealAudioDeinterleaver] = [:]
   /// Only these tracks' blocks are read whole (MediaTrackFiltering); the others are skipped after
   /// their track number.
   var trackFilter: Set<Int>?
@@ -330,6 +335,15 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
       }
       if let bcp47, !bcp47.isEmpty { t.language = bcp47 }
       if t.language == "und" { t.language = nil }
+      if t.kind == .audio, ["A_REAL/COOK", "A_REAL/ATRC", "A_REAL/SIPR", "A_REAL/28_8"].contains(t.codecId) {
+        // Interleaved RealAudio: held back unless its geometry is known and sound.
+        if let header = RealAudioHeader.matroska(codecId: t.codecId, codecPrivate: t.codecPrivate),
+           let interleave = RealAudioDeinterleaver(header: header) {
+          realAudio[t.number] = interleave
+        } else {
+          t.unsupportedEncoding = true
+        }
+      }
       if t.number > 0, t.kind != .other {
         trackIndex[t.number] = tracks.count
         tracks.append(t)
@@ -536,8 +550,8 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
   /// reading position is left as it was.
   func packets(inClusterAt offset: Int64) -> [MediaPacket] {
     guard let cluster = element(at: offset), cluster.id == Id.cluster else { return [] }
-    let saved = (position, clusterTimestamp, pending)
-    defer { (position, clusterTimestamp, pending) = saved }
+    let saved = (position, clusterTimestamp, pending, realAudio)
+    defer { (position, clusterTimestamp, pending, realAudio) = saved }
     pending.removeAll()
     clusterTimestamp = 0
     let end = cluster.end ?? segmentEnd
@@ -567,6 +581,7 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
   /// cues), or the start when there are none.
   func seek(toNs ns: Int64, videoTrack: Int?) {
     pending.removeAll()
+    for number in realAudio.keys { realAudio[number]?.reset() }
     clusterTimestamp = 0
     loadCuesIfNeeded()
     let forVideo = videoTrack.map { v in cues.filter { $0.track == v } } ?? []
@@ -706,6 +721,16 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
       offset += frameSize
       if let stripped = track.strippedHeader { data = stripped + data }
       let pts = basePts + Int64(i) * (frameNs ?? 0)
+      if var interleave = realAudio[number] {
+        // One interleave row: the block's frames leave once its last row is in.
+        for f in interleave.add([UInt8](data), timeNs: pts) {
+          let ns = interleave.header.frameDurationNs
+          pending.append(MediaPacket(track: number, ptsNs: f.timeNs, durationNs: ns > 0 ? ns : nil, keyframe: true,
+                                     data: f.data))
+        }
+        realAudio[number] = interleave
+        continue
+      }
       let duration = sizes.count == 1 ? (blockDurationNs ?? frameNs) : frameNs
       var packet = MediaPacket(track: number, ptsNs: pts, durationNs: duration, keyframe: keyframe, data: data)
       if track.kind == .audio, i == sizes.count - 1 {

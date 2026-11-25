@@ -398,6 +398,15 @@ Licences screen). Harness- and oracle-checked on the FATE samples; not yet tried
   Every audio packet leaves as one codec frame, timed from its block. Seeking uses the INDX
   chunk's keyframes, or one walk over the packet headers. Track ids follow Matroska (`V_REAL/RV40`,
   `A_REAL/COOK`, …), so RealVideo in Matroska takes the same decoders.
+- **RealAudio in Matroska:** Matroska stores RealAudio as interleave rows (one row per block) with
+  the RealAudio header as CodecPrivate. The Matroska reader undoes the interleaving with the same
+  shared `RealAudioDeinterleaver` (`RealAudioInterleave.swift`) the RealMedia reader uses: the
+  codec picks the interleaver (Cook and ATRAC3 `genr`, Sipro `sipr`, 28.8 `Int4`), the header gives
+  the geometry (rows, row size, frame and sub-packet sizes). A track whose header is missing or
+  doesn't hold together is marked unusable (held back, never played as noise). `selfcheck` writes
+  the RealMedia samples' raw rows into synthetic Matroska files (Cook stereo and mono, Sipro 8.5
+  and 16k, 28.8) and checks that they decode to exactly the same samples as the RealMedia files,
+  and that a RealAudio track without its header is held back.
 - **RealVideo 3.0 / 4.0:** slice headers with picture size changes (RV30's size list, RV40's
   coded sizes), intra 4×4 (nine modes from neighbour context codes) and 16×16 with a separate DC
   block, P 16×16 / 16×8 / 8×16 / 8×8 and 16×16 with separate DC, skip runs, B forward / backward /
@@ -422,8 +431,8 @@ Licences screen). Harness- and oracle-checked on the FATE samples; not yet tried
   fed truncated and byte-flipped packets (eight to ten seeds per sample) without a crash or hang.
 - **Limits:** RealAudio Lossless (`LSD:`, `A_REAL/RALF`) has no decoder, so those files stay
   refused; RV10's overlapped motion compensation variant (sub-version micro 2) is not done; RealVideo
-  6 (`.rmhd`) is not part of RealMedia's classic formats and is not handled; `.ra` (audio only) is
-  not routed to the native engine by the Dart side yet (audio-only extensions stay out of
-  `nativeEngineExtensions`); a damaged final interleave block is dropped rather than zero-filled;
-  RealAudio inside Matroska would need the Matroska reader to undo the interleaving first (it
-  doesn't yet), so such tracks should not be routed to these decoders until it does.
+  6 (`.rmhd`) is not part of RealMedia's classic formats and is not handled; a damaged final
+  interleave block is dropped rather than zero-filled.
+- **Routing:** `.rm`, `.rmvb` and `.ra` go to the native engine (`nativeEngineExtensions`; `.ra` is
+  the one audio-only extension there, since nothing else plays it on iOS, and the library files it
+  as audio). `.ram` is a RealMedia playlist of links, not audio, and stays out.
