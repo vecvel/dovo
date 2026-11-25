@@ -1,11 +1,11 @@
 // OWNER: NAT-06
 //
 // Output pictures of the software video decoders (docs/v1.2/player/NATIVE_ENGINE.md, step 5):
-// IOSurface-backed bi-planar 4:2:0 pixel buffers (8-bit video range, or the 10-bit variant) from a
-// CVPixelBufferPool, carrying the colour, pixel aspect and chroma siting the display layer needs.
-// Decoders reconstruct into their own planar frame stores (their references) and copy each shown
-// picture out with `write`, which also converts 4:2:2 / 4:4:4 sources to 4:2:0 and can flip
-// bottom-up pictures (negative strides).
+// IOSurface-backed bi-planar pixel buffers (video range, 8-bit or 10-bit, 4:2:0, 4:2:2 or 4:4:4 as
+// the stream codes it) from a CVPixelBufferPool, carrying the colour, pixel aspect and chroma siting
+// the display layer needs. Decoders reconstruct into their own planar frame stores (their
+// references) and copy each shown picture out with `write`, which keeps the source's chroma
+// resolution and can flip bottom-up pictures (negative strides).
 
 import CoreVideo
 import Foundation
@@ -40,7 +40,7 @@ final class NativePicturePool {
   private var pool: CVPixelBufferPool?
   private var poolWidth = 0
   private var poolHeight = 0
-  private var poolTenBit = false
+  private var poolFormat: OSType = 0
   private let trackColour: Colour
   private let trackAspect: (h: Int, v: Int)?
   private var streamColour = Colour()
@@ -81,13 +81,27 @@ final class NativePicturePool {
     dirty = true
   }
 
-  /// A buffer of [width] × [height] (even sizes are rounded up), or nil when out of memory.
-  func make(width: Int, height: Int, tenBit: Bool = false) -> CVPixelBuffer? {
-    if dirty || pool == nil || width != poolWidth || height != poolHeight || tenBit != poolTenBit {
-      pool = makePool(width: width, height: height, tenBit: tenBit)
+  /// The bi-planar video-range format that holds chroma subsampled by [shiftX] / [shiftY] as it
+  /// is (4:4:0 has none and is stored as 4:4:4).
+  static func format(chromaShiftX shiftX: Int, chromaShiftY shiftY: Int, tenBit: Bool) -> OSType {
+    switch (shiftX, shiftY, tenBit) {
+    case (1, 1, false): kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+    case (1, 1, true): kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
+    case (1, _, false): kCVPixelFormatType_422YpCbCr8BiPlanarVideoRange
+    case (1, _, true): kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange
+    case (_, _, false): kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange
+    case (_, _, true): kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange
+    }
+  }
+
+  /// A buffer of [width] × [height] in [format] (sizes round up to whole chroma samples), or nil
+  /// when out of memory.
+  func make(width: Int, height: Int, format: OSType = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange) -> CVPixelBuffer? {
+    if dirty || pool == nil || width != poolWidth || height != poolHeight || format != poolFormat {
+      pool = makePool(width: width, height: height, format: format)
       poolWidth = width
       poolHeight = height
-      poolTenBit = tenBit
+      poolFormat = format
       dirty = false
     }
     guard let pool else { return nil }
@@ -96,80 +110,60 @@ final class NativePicturePool {
     return buffer
   }
 
-  /// A buffer holding [picture]'s top-left [width] × [height] samples (8-bit sources).
+  /// A buffer holding [picture]'s top-left [width] × [height] samples (8-bit sources) at the
+  /// picture's own chroma resolution (4:2:0, 4:2:2 or 4:4:4).
   func write(_ picture: NativePlanarPicture<UInt8>, width: Int, height: Int) -> CVPixelBuffer? {
-    guard width > 0, height > 0, let buffer = make(width: width, height: height) else { return nil }
+    let sx = picture.chromaShiftX == 0 ? 0 : 1, sy = sx == 1 && picture.chromaShiftY != 0 ? 1 : 0
+    let format = Self.format(chromaShiftX: sx, chromaShiftY: sy, tenBit: false)
+    guard width > 0, height > 0, let buffer = make(width: width, height: height, format: format) else { return nil }
     CVPixelBufferLockBaseAddress(buffer, [])
     defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
     guard let yBase = CVPixelBufferGetBaseAddressOfPlane(buffer, 0),
           let cBase = CVPixelBufferGetBaseAddressOfPlane(buffer, 1) else { return nil }
     let yStride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
-    let cStride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 1)
+    let cStride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 1) >> 1
     let yOut = yBase.assumingMemoryBound(to: UInt8.self)
     for row in 0..<height {
       (yOut + row * yStride).update(from: picture.y.base + row * picture.y.stride, count: width)
     }
-    let cw = (width + 1) >> 1, ch = (height + 1) >> 1
+    let cw = (width + sx) >> sx, ch = (height + sy) >> sy
     let cOut = cBase.assumingMemoryBound(to: UInt16.self)
-    let cbs = picture.cb.stride, crs = picture.cr.stride
-    switch (picture.chromaShiftX, picture.chromaShiftY) {
-    case (1, 1):
-      for row in 0..<ch {
-        Self.interleave(picture.cb.base + row * cbs, picture.cr.base + row * crs,
-                        cOut + row * (cStride >> 1), cw)
-      }
-    case (1, 0):
-      // 4:2:2: average vertical pairs.
-      let last = height - 1
-      for row in 0..<ch {
-        let r0 = row * 2, r1 = min(r0 + 1, last)
-        Self.interleaveAveraged(picture.cb.base + r0 * cbs, picture.cb.base + r1 * cbs,
-                                picture.cr.base + r0 * crs, picture.cr.base + r1 * crs,
-                                cOut + row * (cStride >> 1), cw, horizontal: false)
-      }
-    default:
-      // 4:4:4: average 2 × 2 blocks.
-      let last = height - 1
-      for row in 0..<ch {
-        let r0 = row * 2, r1 = min(r0 + 1, last)
-        Self.interleaveAveraged(picture.cb.base + r0 * cbs, picture.cb.base + r1 * cbs,
-                                picture.cr.base + r0 * crs, picture.cr.base + r1 * crs,
-                                cOut + row * (cStride >> 1), cw, horizontal: true, width: width)
-      }
+    // 4:4:0 sources (vertical subsampling only) repeat each chroma row.
+    let rowShift = picture.chromaShiftY - sy
+    for row in 0..<ch {
+      let source = row >> rowShift
+      Self.interleave(picture.cb.base + source * picture.cb.stride, picture.cr.base + source * picture.cr.stride,
+                      cOut + row * cStride, cw)
     }
     return buffer
   }
 
-  /// A 10-bit buffer holding [picture]'s samples (16-bit containers with values 0…1023).
+  /// A 10-bit buffer holding [picture]'s samples (16-bit containers with values 0…1023) at the
+  /// picture's own chroma resolution.
   func write(_ picture: NativePlanarPicture<UInt16>, width: Int, height: Int) -> CVPixelBuffer? {
-    guard width > 0, height > 0, let buffer = make(width: width, height: height, tenBit: true) else { return nil }
+    let sx = picture.chromaShiftX == 0 ? 0 : 1, sy = sx == 1 && picture.chromaShiftY != 0 ? 1 : 0
+    let format = Self.format(chromaShiftX: sx, chromaShiftY: sy, tenBit: true)
+    guard width > 0, height > 0, let buffer = make(width: width, height: height, format: format) else { return nil }
     CVPixelBufferLockBaseAddress(buffer, [])
     defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
     guard let yBase = CVPixelBufferGetBaseAddressOfPlane(buffer, 0),
           let cBase = CVPixelBufferGetBaseAddressOfPlane(buffer, 1) else { return nil }
     let yStride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0) >> 1
-    let cStride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 1) >> 1
+    let cStride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 1) >> 2
     let yOut = yBase.assumingMemoryBound(to: UInt16.self)
     for row in 0..<height {
       let src = picture.y.base + row * picture.y.stride, dst = yOut + row * yStride
       for x in 0..<width { dst[x] = src[x] &<< 6 }
     }
-    let cw = (width + 1) >> 1, ch = (height + 1) >> 1
-    let cOut = cBase.assumingMemoryBound(to: UInt16.self)
-    let sx = picture.chromaShiftX, sy = picture.chromaShiftY
-    let last = (height - 1) >> sy
+    let cw = (width + sx) >> sx, ch = (height + sy) >> sy
+    let cOut = cBase.assumingMemoryBound(to: UInt32.self)
+    let rowShift = picture.chromaShiftY - sy
     for row in 0..<ch {
-      let r0 = sy == 1 ? row : min(row * 2, last), r1 = sy == 1 ? row : min(row * 2 + 1, last)
-      let cb0 = picture.cb.base + r0 * picture.cb.stride, cb1 = picture.cb.base + r1 * picture.cb.stride
-      let cr0 = picture.cr.base + r0 * picture.cr.stride, cr1 = picture.cr.base + r1 * picture.cr.stride
+      let source = row >> rowShift
+      let cb = picture.cb.base + source * picture.cb.stride, cr = picture.cr.base + source * picture.cr.stride
       let dst = cOut + row * cStride
-      for x in 0..<cw {
-        let a = sx == 1 ? x : min(2 * x, width - 1), b = sx == 1 ? x : min(2 * x + 1, width - 1)
-        let cb = (Int(cb0[a]) + Int(cb0[b]) + Int(cb1[a]) + Int(cb1[b]) + 2) >> 2
-        let cr = (Int(cr0[a]) + Int(cr0[b]) + Int(cr1[a]) + Int(cr1[b]) + 2) >> 2
-        dst[2 * x] = UInt16(cb) &<< 6
-        dst[2 * x + 1] = UInt16(cr) &<< 6
-      }
+      // Little-endian: Cb in the low half, both in the top 10 bits of their 16.
+      for x in 0..<cw { dst[x] = UInt32(cb[x] &<< 6) | UInt32(cr[x] &<< 6) &<< 16 }
     }
     return buffer
   }
@@ -191,32 +185,15 @@ final class NativePicturePool {
     for x in 0..<count { out[x] = UInt16(cb[x]) | UInt16(cr[x]) &<< 8 }
   }
 
-  private static func interleaveAveraged(_ cb0: UnsafePointer<UInt8>, _ cb1: UnsafePointer<UInt8>,
-                                         _ cr0: UnsafePointer<UInt8>, _ cr1: UnsafePointer<UInt8>,
-                                         _ out: UnsafeMutablePointer<UInt16>, _ count: Int,
-                                         horizontal: Bool, width: Int = 0) {
-    if !horizontal {
-      for x in 0..<count {
-        let cb = (UInt16(cb0[x]) + UInt16(cb1[x]) + 1) >> 1
-        let cr = (UInt16(cr0[x]) + UInt16(cr1[x]) + 1) >> 1
-        out[x] = cb | cr &<< 8
-      }
-      return
-    }
-    for x in 0..<count {
-      let a = 2 * x, b = min(a + 1, width - 1)
-      let cb = (UInt16(cb0[a]) + UInt16(cb0[b]) + UInt16(cb1[a]) + UInt16(cb1[b]) + 2) >> 2
-      let cr = (UInt16(cr0[a]) + UInt16(cr0[b]) + UInt16(cr1[a]) + UInt16(cr1[b]) + 2) >> 2
-      out[x] = cb | cr &<< 8
-    }
-  }
-
-  private func makePool(width: Int, height: Int, tenBit: Bool) -> CVPixelBufferPool? {
-    let format = tenBit ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+  private func makePool(width: Int, height: Int, format: OSType) -> CVPixelBufferPool? {
+    let subsampledX = format != kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange
+      && format != kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange
+    let subsampledY = format == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+      || format == kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
     let attributes: [CFString: Any] = [
       kCVPixelBufferPixelFormatTypeKey: format,
-      kCVPixelBufferWidthKey: (width + 1) & ~1,
-      kCVPixelBufferHeightKey: (height + 1) & ~1,
+      kCVPixelBufferWidthKey: subsampledX ? (width + 1) & ~1 : width,
+      kCVPixelBufferHeightKey: subsampledY ? (height + 1) & ~1 : height,
       kCVPixelBufferIOSurfacePropertiesKey: [:] as [CFString: Any],
       kCVPixelBufferMetalCompatibilityKey: true,
       kCVBufferPropagatedAttachmentsKey: attachments(height: height),
