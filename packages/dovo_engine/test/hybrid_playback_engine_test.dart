@@ -270,7 +270,7 @@ void main() {
         await native.open(MediaSource.file('/m/a.mxf'));
         expect(native.activeKind, PlaybackEngineKind.avPlayer);
         host.playable = false;
-        for (final name in ['b.h264', 'c.ac3', 'd.flac', 'e.wtv']) {
+        for (final name in ['b.h264', 'c.dts', 'd.thd', 'e.wtv']) {
           await native.open(MediaSource.file('/m/$name'));
           expect(native.activeKind, PlaybackEngineKind.mpv, reason: name);
         }

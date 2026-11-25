@@ -5,14 +5,14 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('routeFor', () {
-    const avFiles = ['mp4', 'MOV', 'm4v', '3gp', '3G2', 'm4a', 'mp3', 'aac', 'wav', 'caf'];
+    const avFiles = ['mp4', 'MOV', 'm4v', '3gp', '3G2', 'm4a', 'mp3', 'aac', 'wav', 'caf', 'ac3', 'flac', 'aiff'];
     for (final ext in avFiles) {
       test('local .$ext may play on AVPlayer', () {
         expect(routeFor(MediaSource.file('/media/clip.$ext')), EngineRoute.avPlayerIfPlayable);
       });
     }
 
-    const mpvFiles = ['mkv', 'avi', 'webm', 'flv', 'wmv', 'ts', 'ogg', 'flac'];
+    const mpvFiles = ['mkv', 'avi', 'webm', 'flv', 'wmv', 'ts', 'ogg', 'dts'];
     for (final ext in mpvFiles) {
       test('local .$ext goes to libmpv', () {
         expect(routeFor(MediaSource.file('/media/clip.$ext')), EngineRoute.mpv);
@@ -33,8 +33,8 @@ void main() {
       // refuses what it can't play yet and libmpv takes it.
       for (final ext in [
         'mxf', 'MXF', 'wtv', 'dvr-ms', 'h264', '264', 'avc', 'hevc', 'h265', '265', 'vvc', '266', 'ivf', 'obu', //
-        'y4m', 'm2v', 'mpv', 'rm', 'rmvb', 'dv', 'bik', 'bk2', 'smk', 'ac3', 'eac3', 'ec3', 'dts', 'mlp', 'thd', //
-        'flac', 'aiff', 'aif', 'aifc', 'w64', 'rf64', 'ogg', 'oga', 'opus', 'ra', 'amr', 'awb', 'ape', 'wv', 'tta', //
+        'y4m', 'm2v', 'mpv', 'rm', 'rmvb', 'dv', 'bik', 'bk2', 'smk', 'dts', 'mlp', 'thd', //
+        'w64', 'rf64', 'ogg', 'oga', 'opus', 'ra', 'amr', 'awb', 'ape', 'wv', 'tta', //
         'mpc', 'dsf', 'dff',
       ]) {
         expect(routeFor(MediaSource.file('/media/clip.$ext'), nativeEngine: true), EngineRoute.avPlayerIfPlayable,
@@ -46,8 +46,8 @@ void main() {
       expect(routeFor(MediaSource.file('/media/clip.mkv')), EngineRoute.mpv, reason: 'off by default');
     });
 
-    test('MP4, MOV, M4V and 3GP / 3G2 may fall back from AVPlayer to the native engine when it is on', () {
-      for (final ext in ['mp4', 'm4v', 'MOV', '3gp', '3g2']) {
+    test('MP4, MOV, M4V, 3GP / 3G2 and the audio files iOS plays may fall back from AVPlayer to the native engine', () {
+      for (final ext in ['mp4', 'm4v', 'MOV', '3gp', '3g2', 'mp3', 'aac', 'ac3', 'eac3', 'wav', 'aiff', 'caf', 'flac']) {
         expect(nativeFallbackFor(MediaSource.file('/media/clip.$ext'), nativeEngine: true), isTrue, reason: ext);
         expect(nativeFallbackFor(MediaSource.file('/media/clip.$ext'), nativeEngine: false), isFalse, reason: ext);
       }
