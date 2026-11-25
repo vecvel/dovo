@@ -107,6 +107,10 @@ enum NativeVideoRoute {
   static func choose(_ track: MediaTrack) -> NativeVideoRoute? {
     if let format = NativeFormats.video(track) {
       if let interlaced = NativeHardwareVideoDecoder.forInterlaced(track, format: format) { return .pipeline(interlaced) }
+      // The single video path: hardware pictures go through the picture pipeline too, so picture
+      // adjustments and forced deinterlacing apply to every file (Dolby Vision excepted, see
+      // forPipeline); the compressed-to-layer path remains the fallback.
+      if let hardware = NativeHardwareVideoDecoder.forPipeline(track, format: format) { return .pipeline(hardware) }
       return .layer(format)
     }
     return NativeVideoDecoders.make(for: track).map { .pipeline($0) }
