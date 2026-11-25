@@ -179,6 +179,8 @@ final class AvPlayerSession: NSObject {
   /// hardware), if any;
   /// every call goes to it while it is set (docs/v1.2/player/NATIVE_ENGINE.md).
   private var native: NativeMkvPlayer?
+  /// The AVPlayer file's statistics (set once its tracks load).
+  private var avMediaInfo: AvMediaInfoMsg?
   /// The native engine's user settings, kept across files (each file gets a new NativeMkvPlayer).
   private let nativeSettings = NativePlayerSettings()
 
@@ -267,6 +269,7 @@ final class AvPlayerSession: NSObject {
       videoTransform = video.first?.preferredTransform ?? .identity
     }
 
+    avMediaInfo = Self.mediaInfo(asset: asset, url: url, video: video.first, audio: audio.first)
     audibleGroup = asset.mediaSelectionGroup(forMediaCharacteristic: .audible)
     legibleGroup = asset.mediaSelectionGroup(forMediaCharacteristic: .legible)
     let item = AVPlayerItem(asset: asset)
@@ -371,6 +374,7 @@ final class AvPlayerSession: NSObject {
     audibleGroup = nil
     legibleGroup = nil
     videoTransform = .identity
+    avMediaInfo = nil
   }
 
   /// Ends the current item with [mapped] (the hybrid hands `unsupported` and `decode` to libmpv).
@@ -1156,7 +1160,52 @@ final class AvPlayerSession: NSObject {
       externalRouteName: routeName,
       tracks: tracks,
       errorCode: error?.code.rawValue,
-      errorMessage: error?.message
+      errorMessage: error?.message,
+      info: currentAvMediaInfo
+    )
+  }
+
+  /// The statistics of the AVPlayer file, with what the access log knows about playback.
+  private var currentAvMediaInfo: AvMediaInfoMsg? {
+    guard var info = avMediaInfo else { return nil }
+    if let event = item?.accessLog()?.events.last {
+      info.droppedFrames = Int64(max(event.numberOfDroppedVideoFrames, 0))
+      if event.indicatedBitrate > 0, info.videoBitrateKbps == 0 { info.videoBitrateKbps = (event.indicatedBitrate / 1000).rounded() }
+    }
+    return info
+  }
+
+  /// The asset's formats as plain names (track format descriptions, frame rate, data rates).
+  private static func mediaInfo(asset: AVURLAsset, url: URL, video: AVAssetTrack?, audio: AVAssetTrack?) -> AvMediaInfoMsg {
+    let videoFormat = (video?.formatDescriptions.first).map { $0 as! CMFormatDescription }
+    let audioFormat = (audio?.formatDescriptions.first).map { $0 as! CMAudioFormatDescription }
+    func ext(_ key: CFString) -> String? {
+      videoFormat.flatMap { CMFormatDescriptionGetExtension($0, extensionKey: key) as? String }
+    }
+    let asbd = audioFormat.flatMap { CMAudioFormatDescriptionGetStreamBasicDescription($0)?.pointee }
+    let depth = videoFormat.flatMap {
+      CMFormatDescriptionGetExtension($0, extensionKey: kCMFormatDescriptionExtension_BitsPerComponent) as? Int
+    }
+    let transfer = NativeMediaNames.transfer(cv: ext(kCMFormatDescriptionExtension_TransferFunction))
+    let hdr = transfer == "PQ (HDR10)" || transfer == "HLG"
+    let fileType = url.pathExtension.lowercased()
+    let container = AvCanPlayProbe.isHls(url) ? "HLS"
+      : (["mov", "qt"].contains(fileType) ? "QuickTime" : fileType.isEmpty ? nil : fileType.uppercased())
+    return AvMediaInfoMsg(
+      container: container,
+      videoCodec: videoFormat.map { NativeMediaNames.codec(fourCC: CMFormatDescriptionGetMediaSubType($0)) },
+      audioCodec: audioFormat.map { NativeMediaNames.codec(fourCC: CMFormatDescriptionGetMediaSubType($0)) },
+      audioChannels: asbd.flatMap { NativeMediaNames.channels(Int($0.mChannelsPerFrame)) },
+      audioSampleRate: asbd.flatMap { $0.mSampleRate > 0 ? Int64($0.mSampleRate) : nil },
+      colorSpace: NativeMediaNames.matrix(cv: ext(kCMFormatDescriptionExtension_YCbCrMatrix)),
+      primaries: NativeMediaNames.primaries(cv: ext(kCMFormatDescriptionExtension_ColorPrimaries)),
+      transfer: transfer ?? (videoFormat == nil ? nil : "SDR"),
+      bitDepth: videoFormat == nil ? nil : depth.map { "\($0)-bit" } ?? (hdr ? "10-bit" : "8-bit"),
+      decoder: videoFormat == nil ? nil : "Hardware (AVPlayer)",
+      fps: Double(video?.nominalFrameRate ?? 0),
+      videoBitrateKbps: Double(video?.estimatedDataRate ?? 0) / 1000,
+      audioBitrateKbps: Double(audio?.estimatedDataRate ?? 0) / 1000,
+      droppedFrames: 0
     )
   }
 

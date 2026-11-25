@@ -597,6 +597,7 @@ class AvStateMsg {
     required this.tracks,
     this.errorCode,
     this.errorMessage,
+    this.info,
   });
 
   int playerId;
@@ -640,6 +641,9 @@ class AvStateMsg {
 
   String? errorMessage;
 
+  /// What the open file is and how it plays (the player's statistics); null before it loads.
+  AvMediaInfoMsg? info;
+
   List<Object?> _toList() {
     return <Object?>[
       playerId,
@@ -660,6 +664,7 @@ class AvStateMsg {
       tracks,
       errorCode,
       errorMessage,
+      info,
     ];
   }
 
@@ -687,6 +692,7 @@ class AvStateMsg {
       tracks: (result[15]! as List<Object?>).cast<AvTrackMsg>(),
       errorCode: result[16] as String?,
       errorMessage: result[17] as String?,
+      info: result[18] as AvMediaInfoMsg?,
     );
   }
 
@@ -699,7 +705,7 @@ class AvStateMsg {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(playerId, other.playerId) && _deepEquals(status, other.status) && _deepEquals(positionMs, other.positionMs) && _deepEquals(durationMs, other.durationMs) && _deepEquals(bufferedMs, other.bufferedMs) && _deepEquals(rate, other.rate) && _deepEquals(volume, other.volume) && _deepEquals(muted, other.muted) && _deepEquals(width, other.width) && _deepEquals(height, other.height) && _deepEquals(isLive, other.isLive) && _deepEquals(pipPossible, other.pipPossible) && _deepEquals(pipActive, other.pipActive) && _deepEquals(externalPlaybackActive, other.externalPlaybackActive) && _deepEquals(externalRouteName, other.externalRouteName) && _deepEquals(tracks, other.tracks) && _deepEquals(errorCode, other.errorCode) && _deepEquals(errorMessage, other.errorMessage);
+    return _deepEquals(playerId, other.playerId) && _deepEquals(status, other.status) && _deepEquals(positionMs, other.positionMs) && _deepEquals(durationMs, other.durationMs) && _deepEquals(bufferedMs, other.bufferedMs) && _deepEquals(rate, other.rate) && _deepEquals(volume, other.volume) && _deepEquals(muted, other.muted) && _deepEquals(width, other.width) && _deepEquals(height, other.height) && _deepEquals(isLive, other.isLive) && _deepEquals(pipPossible, other.pipPossible) && _deepEquals(pipActive, other.pipActive) && _deepEquals(externalPlaybackActive, other.externalPlaybackActive) && _deepEquals(externalRouteName, other.externalRouteName) && _deepEquals(tracks, other.tracks) && _deepEquals(errorCode, other.errorCode) && _deepEquals(errorMessage, other.errorMessage) && _deepEquals(info, other.info);
   }
 
   @override
@@ -708,7 +714,119 @@ class AvStateMsg {
 
   @override
   String toString() {
-    return 'AvStateMsg(playerId: $playerId, status: $status, positionMs: $positionMs, durationMs: $durationMs, bufferedMs: $bufferedMs, rate: $rate, volume: $volume, muted: $muted, width: $width, height: $height, isLive: $isLive, pipPossible: $pipPossible, pipActive: $pipActive, externalPlaybackActive: $externalPlaybackActive, externalRouteName: $externalRouteName, tracks: $tracks, errorCode: $errorCode, errorMessage: $errorMessage)';
+    return 'AvStateMsg(playerId: $playerId, status: $status, positionMs: $positionMs, durationMs: $durationMs, bufferedMs: $bufferedMs, rate: $rate, volume: $volume, muted: $muted, width: $width, height: $height, isLive: $isLive, pipPossible: $pipPossible, pipActive: $pipActive, externalPlaybackActive: $externalPlaybackActive, externalRouteName: $externalRouteName, tracks: $tracks, errorCode: $errorCode, errorMessage: $errorMessage, info: $info)';
+  }
+}
+
+/// The open file's formats and how they are decoded, for the statistics view. Names are plain
+/// ("HEVC Main 10", "E-AC-3", "5.1", "BT.2020", "PQ (HDR10)"); null when unknown.
+class AvMediaInfoMsg {
+  AvMediaInfoMsg({
+    this.container,
+    this.videoCodec,
+    this.audioCodec,
+    this.audioChannels,
+    this.audioSampleRate,
+    this.colorSpace,
+    this.primaries,
+    this.transfer,
+    this.bitDepth,
+    this.decoder,
+    required this.fps,
+    required this.videoBitrateKbps,
+    required this.audioBitrateKbps,
+    required this.droppedFrames,
+  });
+
+  String? container;
+
+  String? videoCodec;
+
+  String? audioCodec;
+
+  String? audioChannels;
+
+  int? audioSampleRate;
+
+  String? colorSpace;
+
+  String? primaries;
+
+  String? transfer;
+
+  String? bitDepth;
+
+  String? decoder;
+
+  double fps;
+
+  double videoBitrateKbps;
+
+  double audioBitrateKbps;
+
+  int droppedFrames;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      container,
+      videoCodec,
+      audioCodec,
+      audioChannels,
+      audioSampleRate,
+      colorSpace,
+      primaries,
+      transfer,
+      bitDepth,
+      decoder,
+      fps,
+      videoBitrateKbps,
+      audioBitrateKbps,
+      droppedFrames,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static AvMediaInfoMsg decode(Object result) {
+    result as List<Object?>;
+    return AvMediaInfoMsg(
+      container: result[0] as String?,
+      videoCodec: result[1] as String?,
+      audioCodec: result[2] as String?,
+      audioChannels: result[3] as String?,
+      audioSampleRate: result[4] as int?,
+      colorSpace: result[5] as String?,
+      primaries: result[6] as String?,
+      transfer: result[7] as String?,
+      bitDepth: result[8] as String?,
+      decoder: result[9] as String?,
+      fps: result[10]! as double,
+      videoBitrateKbps: result[11]! as double,
+      audioBitrateKbps: result[12]! as double,
+      droppedFrames: result[13]! as int,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! AvMediaInfoMsg || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(container, other.container) && _deepEquals(videoCodec, other.videoCodec) && _deepEquals(audioCodec, other.audioCodec) && _deepEquals(audioChannels, other.audioChannels) && _deepEquals(audioSampleRate, other.audioSampleRate) && _deepEquals(colorSpace, other.colorSpace) && _deepEquals(primaries, other.primaries) && _deepEquals(transfer, other.transfer) && _deepEquals(bitDepth, other.bitDepth) && _deepEquals(decoder, other.decoder) && _deepEquals(fps, other.fps) && _deepEquals(videoBitrateKbps, other.videoBitrateKbps) && _deepEquals(audioBitrateKbps, other.audioBitrateKbps) && _deepEquals(droppedFrames, other.droppedFrames);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'AvMediaInfoMsg(container: $container, videoCodec: $videoCodec, audioCodec: $audioCodec, audioChannels: $audioChannels, audioSampleRate: $audioSampleRate, colorSpace: $colorSpace, primaries: $primaries, transfer: $transfer, bitDepth: $bitDepth, decoder: $decoder, fps: $fps, videoBitrateKbps: $videoBitrateKbps, audioBitrateKbps: $audioBitrateKbps, droppedFrames: $droppedFrames)';
   }
 }
 
@@ -865,11 +983,14 @@ class _PigeonCodec extends StandardMessageCodec {
     }    else if (value is AvStateMsg) {
       buffer.putUint8(135);
       writeValue(buffer, value.encode());
-    }    else if (value is RewrapRequest) {
+    }    else if (value is AvMediaInfoMsg) {
       buffer.putUint8(136);
       writeValue(buffer, value.encode());
-    }    else if (value is RewrapResult) {
+    }    else if (value is RewrapRequest) {
       buffer.putUint8(137);
+      writeValue(buffer, value.encode());
+    }    else if (value is RewrapResult) {
+      buffer.putUint8(138);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -894,8 +1015,10 @@ class _PigeonCodec extends StandardMessageCodec {
       case 135:
         return AvStateMsg.decode(readValue(buffer)!);
       case 136:
-        return RewrapRequest.decode(readValue(buffer)!);
+        return AvMediaInfoMsg.decode(readValue(buffer)!);
       case 137:
+        return RewrapRequest.decode(readValue(buffer)!);
+      case 138:
         return RewrapResult.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);

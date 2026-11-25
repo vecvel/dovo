@@ -66,6 +66,8 @@ final class NativeMkvPlayer: NSObject {
 
   // Main-thread state.
   private var plan: NativeMkvProbe.Plan?
+  /// What the open file is and how it plays, for the statistics view (set once it opens).
+  private var mediaInfo: AvMediaInfoMsg?
   private var subtitles: NativeSubtitles?
   /// The user's audio, picture and subtitle settings (NativeMkvPlayerSettings.swift).
   let settings: NativePlayerSettings
@@ -256,6 +258,8 @@ final class NativeMkvPlayer: NSObject {
       self.startPumping()
     }
     synchronizer.setRate(0, time: NativeSamples.time(ns: startNs))
+    let bytes = Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+    mediaInfo = Self.mediaInfo(reader: demuxer, plan: plan, route: route, bytes: bytes)
     opened = true
     startTick()
     let token = beginPreroll()
@@ -1328,7 +1332,53 @@ final class NativeMkvPlayer: NSObject {
       externalRouteName: nil,
       tracks: tracks,
       errorCode: errorCode,
-      errorMessage: errorMessage
+      errorMessage: errorMessage,
+      info: currentMediaInfo
+    )
+  }
+
+  /// The statistics with the selected audio track's own format.
+  private var currentMediaInfo: AvMediaInfoMsg? {
+    guard var info = mediaInfo, let plan else { return mediaInfo }
+    if let selected = selectedAudio, let audio = plan.audios.first(where: { $0.track.number == selected })?.track {
+      info.audioCodec = NativeMediaNames.codec(id: audio.codecId)
+      info.audioChannels = NativeMediaNames.channels(audio.channels)
+      info.audioSampleRate = audio.sampleRate > 0 ? Int64(audio.sampleRate) : nil
+    }
+    return info
+  }
+
+  /// The file's formats as plain names, and how the engine decodes its video.
+  private static func mediaInfo(reader: MediaReader, plan: NativeMkvProbe.Plan, route: NativeVideoRoute?,
+                                bytes: Int64) -> AvMediaInfoMsg {
+    let video = plan.video
+    let audio = (plan.audios.first { $0.track.isDefault } ?? plan.audios.first)?.track
+    let decoder: String?
+    switch route {
+    case .layer?: decoder = "Hardware (VideoToolbox)"
+    case .pipeline(let d)?: decoder = d is NativeHardwareVideoDecoder ? "Hardware (VideoToolbox) + GPU" : "Software (Dovo)"
+    case nil: decoder = nil
+    }
+    let hdr = [16, 18].contains(video?.colour.transfer ?? 0)
+    let seconds = Double(reader.durationNs) / 1e9
+    let totalKbps = seconds > 0 && bytes > 0 ? Double(bytes) * 8 / seconds / 1000 : 0
+    let fps = video?.defaultDurationNs.map { $0 > 0 ? 1e9 / Double($0) : 0 } ?? 0
+    return AvMediaInfoMsg(
+      container: NativeMediaNames.container(reader.container),
+      videoCodec: video.map { NativeMediaNames.codec(id: $0.codecId) },
+      audioCodec: audio.map { NativeMediaNames.codec(id: $0.codecId) },
+      audioChannels: audio.flatMap { NativeMediaNames.channels($0.channels) },
+      audioSampleRate: audio.flatMap { $0.sampleRate > 0 ? Int64($0.sampleRate) : nil },
+      colorSpace: NativeMediaNames.matrix(video?.colour.matrix),
+      primaries: NativeMediaNames.primaries(video?.colour.primaries),
+      transfer: NativeMediaNames.transfer(video?.colour.transfer) ?? (video == nil ? nil : "SDR"),
+      bitDepth: video.flatMap { v in v.bitDepth.map { "\($0)-bit" } ?? (hdr ? "10-bit" : "8-bit") },
+      decoder: decoder,
+      fps: (fps * 1000).rounded() / 1000,
+      // The file's average over its length (the container has no per-stream rates).
+      videoBitrateKbps: video == nil ? 0 : totalKbps.rounded(),
+      audioBitrateKbps: 0,
+      droppedFrames: 0
     )
   }
 
