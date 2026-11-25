@@ -449,6 +449,8 @@ class HomeProjectsTab extends ConsumerWidget {
         return CustomScrollView(
           key: const PageStorageKey('home-projects-tab'),
           slivers: [
+            // The frame's header overlays the page's top.
+            const DovoFrameTopInsetSliver(),
             if (showHeader)
               SliverPadding(
                 padding: padding.copyWith(bottom: 0),

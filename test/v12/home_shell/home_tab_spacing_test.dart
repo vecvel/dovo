@@ -93,8 +93,11 @@ void main() {
       expect(tester.takeException(), isNull);
 
       final strip = tester.getRect(find.byKey(const ValueKey('home-tab-strip')));
-      // The strip is the top bar's last row: the page starts at its bottom edge (the hairline).
-      expect(tester.getTopLeft(find.byKey(homeTabPageKey(HomeTab.home))).dy, strip.bottom);
+      // The strip is the top bar's last row. The header overlays the pages, which run up to the
+      // screen's top with the header's height (down to the strip's bottom edge) as their inset.
+      final homePage = find.byKey(homeTabPageKey(HomeTab.home));
+      expect(tester.getTopLeft(homePage).dy, 0);
+      expect(MediaQuery.paddingOf(tester.element(homePage)).top, strip.bottom);
 
       final offsets = <HomeTab, double>{};
       Future<void> show(HomeTab tab) async {

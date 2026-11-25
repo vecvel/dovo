@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
-import 'package:flutter/rendering.dart' show ScrollDirection;
+import 'package:flutter/foundation.dart' show ValueListenable, clampDouble;
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:dovo_platform/dovo_platform.dart';
@@ -412,8 +414,211 @@ class DovoInlineEmpty extends StatelessWidget {
   }
 }
 
-/// Library page chrome: an opaque area behind the status bar (and the pinned [topBar]) that [body]
-/// scrolls under, so content never looks cut off at the clock; a hairline marks the edge once scrolled.
+/// What a [DovoLibraryFrame] tells its body about the header that overlays it.
+class DovoLibraryFrameScope extends InheritedWidget {
+  const DovoLibraryFrameScope._({required this.topInset, required this.pinnedTop, required super.child});
+
+  /// Content placed below other content rather than under the frame's header: no inset, nothing
+  /// pinned (pair it with `MediaQuery.removePadding(removeTop: true)`).
+  const DovoLibraryFrameScope.none({super.key, required super.child})
+      : topInset = 0,
+        pinnedTop = const AlwaysStoppedAnimation<double>(0);
+
+  /// The body's constant top content inset: the header's measured height, status bar included
+  /// (0 under a frame whose header doesn't overlay its body). Also the body's
+  /// `MediaQuery.paddingOf(context).top`.
+  final double topInset;
+
+  /// Where content pinned to the top of the body's scroll view sits right now: just under the
+  /// visible part of the header, and never above the status bar. It follows the header frame by
+  /// frame while it slides.
+  final ValueListenable<double> pinnedTop;
+
+  /// The nearest frame's scope, if any.
+  static DovoLibraryFrameScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<DovoLibraryFrameScope>();
+
+  @override
+  bool updateShouldNotify(DovoLibraryFrameScope oldWidget) =>
+      oldWidget.topInset != topInset || oldWidget.pinnedTop != pinnedTop;
+}
+
+/// The first sliver of a [DovoLibraryFrame] body's [CustomScrollView]: the frame's top inset plus
+/// [extra], scrolling away like padding. It keeps [DovoLibraryFrameScope.pinnedTop] of the top
+/// covered, so pinned headers after it (the Photos tab's month) stay under the frame's header
+/// while it shows and under the status bar once it slides away.
+class DovoFrameTopInsetSliver extends StatelessWidget {
+  /// The inset plus [extra] (the page's own gap above its first content).
+  const DovoFrameTopInsetSliver({super.key, this.extra = 0});
+
+  /// Space under the frame's inset, scrolling with it.
+  final double extra;
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = DovoLibraryFrameScope.maybeOf(context);
+    return _PinnedInsetSliver(
+      extent: (scope?.topInset ?? MediaQuery.paddingOf(context).top) + extra,
+      pinned: scope?.pinnedTop ?? const AlwaysStoppedAnimation<double>(0),
+    );
+  }
+}
+
+/// The scroll view of a [DovoLibraryFrame] body: [children] (or [itemCount] rows from
+/// [itemBuilder]) under the frame's top inset, [padding] around them. It starts with a
+/// [DovoFrameTopInsetSliver], so whatever scrolls into view (a focused field, `ensureVisible`)
+/// stops under the header rather than behind it.
+class DovoFrameScrollView extends StatelessWidget {
+  /// A scroll view of [children].
+  const DovoFrameScrollView({
+    super.key,
+    this.padding = EdgeInsets.zero,
+    this.controller,
+    this.keyboardDismissBehavior = ScrollViewKeyboardDismissBehavior.manual,
+    this.physics,
+    required List<Widget> this.children,
+  })  : itemCount = null,
+        itemBuilder = null,
+        child = null;
+
+  /// A scroll view of one [child], laid out whole like a [SingleChildScrollView]'s.
+  const DovoFrameScrollView.single({
+    super.key,
+    this.padding = EdgeInsets.zero,
+    this.controller,
+    this.keyboardDismissBehavior = ScrollViewKeyboardDismissBehavior.manual,
+    this.physics,
+    required Widget this.child,
+  })  : itemCount = null,
+        itemBuilder = null,
+        children = null;
+
+  /// A lazy scroll view of [itemCount] rows.
+  const DovoFrameScrollView.builder({
+    super.key,
+    this.padding = EdgeInsets.zero,
+    this.controller,
+    this.keyboardDismissBehavior = ScrollViewKeyboardDismissBehavior.manual,
+    this.physics,
+    required int this.itemCount,
+    required IndexedWidgetBuilder this.itemBuilder,
+  })  : children = null,
+        child = null;
+
+  /// Space around the content; its top is the gap under the frame's inset.
+  final EdgeInsets padding;
+  final ScrollController? controller;
+  final ScrollViewKeyboardDismissBehavior keyboardDismissBehavior;
+  final ScrollPhysics? physics;
+  final List<Widget>? children;
+  final int? itemCount;
+  final IndexedWidgetBuilder? itemBuilder;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    final children = this.children;
+    final child = this.child;
+    return CustomScrollView(
+      controller: controller,
+      physics: physics,
+      keyboardDismissBehavior: keyboardDismissBehavior,
+      slivers: [
+        DovoFrameTopInsetSliver(extra: padding.top),
+        SliverPadding(
+          padding: padding.copyWith(top: 0),
+          sliver: child != null
+              ? SliverToBoxAdapter(child: child)
+              : children != null
+                  ? SliverList.list(children: children)
+                  : SliverList.builder(itemCount: itemCount!, itemBuilder: itemBuilder!),
+        ),
+      ],
+    );
+  }
+}
+
+class _PinnedInsetSliver extends LeafRenderObjectWidget {
+  const _PinnedInsetSliver({required this.extent, required this.pinned});
+
+  final double extent;
+  final ValueListenable<double> pinned;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderPinnedInsetSliver(extent: extent, pinned: pinned);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderPinnedInsetSliver renderObject) {
+    renderObject
+      ..extent = extent
+      ..pinned = pinned;
+  }
+}
+
+/// Lays out [extent] of scrollable space and paints nothing, but keeps reporting [pinned] of
+/// paint extent once scrolled, which later slivers see as `overlap`: pinned headers sit below it.
+class _RenderPinnedInsetSliver extends RenderSliver {
+  _RenderPinnedInsetSliver({required double extent, required ValueListenable<double> pinned})
+      : _extent = extent,
+        _pinned = pinned;
+
+  double get extent => _extent;
+  double _extent;
+  set extent(double value) {
+    if (value == _extent) return;
+    _extent = value;
+    markNeedsLayout();
+  }
+
+  ValueListenable<double> get pinned => _pinned;
+  ValueListenable<double> _pinned;
+  set pinned(ValueListenable<double> value) {
+    if (identical(value, _pinned)) return;
+    if (attached) _pinned.removeListener(markNeedsLayout);
+    _pinned = value;
+    if (attached) _pinned.addListener(markNeedsLayout);
+    markNeedsLayout();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _pinned.addListener(markNeedsLayout);
+  }
+
+  @override
+  void detach() {
+    _pinned.removeListener(markNeedsLayout);
+    super.detach();
+  }
+
+  @override
+  void performLayout() {
+    final c = constraints;
+    final pin = math.max(0.0, _pinned.value);
+    final layoutExtent = clampDouble(_extent - c.scrollOffset, 0, c.remainingPaintExtent);
+    final paintExtent = math.min(math.max(layoutExtent, pin), c.remainingPaintExtent);
+    geometry = SliverGeometry(
+      scrollExtent: _extent,
+      paintExtent: paintExtent,
+      layoutExtent: layoutExtent,
+      maxPaintExtent: math.max(_extent, pin),
+      maxScrollObstructionExtent: pin,
+      cacheExtent: calculateCacheOffset(c, from: 0, to: _extent),
+    );
+  }
+}
+
+/// Library page chrome: the header (the status-bar strip and [topBar]) overlays [body], which
+/// runs up to the top edge under it with a constant top inset (the header's measured height, given
+/// to the body as `MediaQuery.paddingOf(context).top` and [DovoLibraryFrameScope]), so the scroll
+/// view's layout never changes while it scrolls.
+///
+/// The header follows the scroll 1:1 (owner 2026-11-25, iOS style): it slides up with the content
+/// once the body has scrolled past the header's own height, comes back as the body scrolls down,
+/// and settles fully shown or hidden when the drag or fling ends. It stays put while the body is
+/// within a header's height of its top, on a page too short to scroll it away, and through
+/// overscroll. A soft fade from the background keeps the status bar legible over content.
 class DovoLibraryFrame extends StatefulWidget {
   const DovoLibraryFrame({
     super.key,
@@ -424,8 +629,11 @@ class DovoLibraryFrame extends StatefulWidget {
     this.separatorAtRest = true,
     this.scrolledSeparatorColor,
     this.scrollDepth = 0,
+    this.contentKey,
   });
 
+  /// The bar under the status bar; without one the frame is just the status-bar strip, laid out
+  /// above [body] and never hidden.
   final Widget? topBar;
   final Widget body;
 
@@ -439,66 +647,168 @@ class DovoLibraryFrame extends StatefulWidget {
   /// The line's colour once the body scrolls (when [separatorColor] is null); [DovoColors.barSeparator] when null.
   final Color? scrolledSeparatorColor;
 
-  /// How deep the scroll view that moves the line sits in [body] (0: [body] itself; a pager of
-  /// scrolling tabs is 1).
+  /// How deep the scroll view that moves the header sits in [body] (0: [body] itself); deeper
+  /// scroll views (a carousel, a nested list) never move it.
   final int scrollDepth;
 
   /// Whether the line under the top bar shows before the body scrolls (tab roots like More and
   /// Editor show it only once content scrolls under the bar, like Library's title).
   final bool separatorAtRest;
 
+  /// What [body] shows (a tab, a search). When it changes the header comes back at once: the new
+  /// content has its own scroll position, often at its top, where the header always shows.
+  final Object? contentKey;
+
   @override
   State<DovoLibraryFrame> createState() => _DovoLibraryFrameState();
 }
 
+enum _FrameSlot { body, header, statusFade }
+
 class _DovoLibraryFrameState extends State<DovoLibraryFrame> with SingleTickerProviderStateMixin {
-  /// 1 while the top bar shows, 0 once it has slid away; animated, so the body never jumps.
-  late final AnimationController _bar = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 220),
-    value: 1,
-  );
+  /// How far the header has slid up, as a fraction of its height (0 shown, 1 hidden).
+  late final AnimationController _hidden = AnimationController(vsync: this, duration: DovoMotion.normal);
+
+  /// The header's measured height, status bar included; null until it is first laid out.
+  double? _extent;
+
+  /// The status bar's height (the safe-area top).
+  double _safeTop = 0;
+
+  /// [DovoLibraryFrameScope.pinnedTop].
+  final ValueNotifier<double> _pinnedTop = ValueNotifier<double>(0);
+
+  /// Whether the body scrolls because the user moves it (a drag and its fling, a wheel or a
+  /// trackpad). Only that slides the header away; a jump in code (a list reset, an anchor kept)
+  /// can only bring it back.
+  bool _userScrolling = false;
+
+  /// The direction of the body's last movement (negative: toward its top).
+  double _lastMove = 0;
+
+  bool get _overlays => widget.topBar != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _hidden.addListener(_updatePinnedTop);
+  }
+
+  @override
+  void didUpdateWidget(DovoLibraryFrame oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.contentKey != oldWidget.contentKey) _hidden.value = 0;
+    if (!_overlays) _hidden.value = 0;
+  }
 
   @override
   void dispose() {
-    _bar.dispose();
+    _hidden.dispose();
+    _pinnedTop.dispose();
     super.dispose();
   }
 
-  // Streaming-app chrome (owner 2026-11-25): the title bar fades up and away while the body scrolls
-  // down, and comes back as soon as it scrolls up or reaches the top.
+  void _updatePinnedTop() {
+    final extent = _extent ?? 0;
+    _pinnedTop.value = _overlays ? math.max(_safeTop, extent * (1 - _hidden.value)) : 0;
+  }
+
+  /// Called from layout with the header's height; a new height becomes the body's inset on the
+  /// next frame (the layout keeps the body clear of the header until then).
+  void _onHeaderExtent(double extent) {
+    if (extent == _extent) return;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || extent == _extent) return;
+      setState(() => _extent = extent);
+      _updatePinnedTop();
+    });
+  }
+
+  /// How far the header may be hidden for [metrics]: nothing within a header's height of the top
+  /// or on a page whose scroll range can't take it away twice over, then 1:1 with the offset
+  /// past that, up to its full height. Overscroll counts as the nearest edge.
+  double _hideLimit(ScrollMetrics metrics, double extent) {
+    final range = metrics.maxScrollExtent - metrics.minScrollExtent;
+    if (range < 2 * extent) return 0;
+    final pixels = clampDouble(metrics.pixels, metrics.minScrollExtent, metrics.maxScrollExtent);
+    return clampDouble(pixels - metrics.minScrollExtent - extent, 0, extent);
+  }
+
+  bool _tracks(ViewportNotificationMixin notification, ScrollMetrics metrics) =>
+      _overlays && notification.depth <= widget.scrollDepth && metrics.axis == Axis.vertical;
+
   bool _onScroll(ScrollNotification notification) {
-    if (notification.depth > widget.scrollDepth || notification.metrics.axis != Axis.vertical) {
-      return false;
-    }
     final metrics = notification.metrics;
-    if (metrics.pixels <= metrics.minScrollExtent + 1) {
-      _show(true);
-    } else if (notification is ScrollUpdateNotification && notification.dragDetails != null) {
-      final delta = notification.scrollDelta ?? 0;
-      if (delta > 2 && metrics.pixels > 48) _show(false);
-      if (delta < -2) _show(true);
-    } else if (notification is UserScrollNotification) {
-      if (notification.direction == ScrollDirection.reverse && metrics.pixels > 48) _show(false);
-      if (notification.direction == ScrollDirection.forward) _show(true);
+    final extent = _extent;
+    if (!_tracks(notification, metrics) || extent == null || extent <= 0) return false;
+    final limit = _hideLimit(metrics, extent);
+    final hidden = _hidden.value * extent;
+    switch (notification) {
+      case UserScrollNotification(:final direction):
+        _userScrolling = direction != ScrollDirection.idle;
+      case ScrollUpdateNotification(:final scrollDelta):
+        // The content's own movement, bounce excluded: both ends clamped to the scroll range.
+        final now = clampDouble(metrics.pixels, metrics.minScrollExtent, metrics.maxScrollExtent);
+        final before =
+            clampDouble(metrics.pixels - (scrollDelta ?? 0), metrics.minScrollExtent, metrics.maxScrollExtent);
+        final moved = _userScrolling || notification.dragDetails != null ? now - before : math.min(0.0, now - before);
+        if (moved != 0) _lastMove = moved;
+        _setHidden(clampDouble(hidden + moved, 0, limit) / extent);
+      case ScrollEndNotification():
+        // A scroll that stopped with the header part way settles it the way the content last
+        // moved: shown after moving toward the top, hidden after moving on (where the page has
+        // scrolled far enough to hide it whole).
+        if (hidden > 0 && hidden < extent) {
+          _animateHidden(_lastMove > 0 && limit >= extent ? 1 : 0);
+        } else if (hidden > limit) {
+          _animateHidden(0);
+        }
+      default:
+        break;
     }
     return false;
   }
 
-  void _show(bool shown) {
-    final target = shown ? 1.0 : 0.0;
-    if (_bar.value == target || (_bar.isAnimating && _bar.velocity.sign == (shown ? 1 : -1))) return;
-    _bar.animateTo(target, curve: Curves.easeOutCubic);
+  /// The content or the viewport changed size: a page that got too short, or an offset now
+  /// within the header's height of the top, brings the header back.
+  bool _onMetrics(ScrollMetricsNotification notification) {
+    final metrics = notification.metrics;
+    final extent = _extent;
+    if (!_tracks(notification, metrics) || extent == null || extent <= 0) return false;
+    final limit = _hideLimit(metrics, extent);
+    if (_hidden.value * extent > limit && !_hidden.isAnimating) _animateHidden(0);
+    return false;
+  }
+
+  void _setHidden(double fraction) {
+    if (fraction == _hidden.value && !_hidden.isAnimating) return;
+    // A jump made while the frame builds or lays out (a list reset to its top) applies after it.
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _hidden.value = fraction;
+      });
+      return;
+    }
+    _hidden.value = fraction;
+  }
+
+  void _animateHidden(double fraction) {
+    if (fraction == _hidden.value) return;
+    _hidden.animateTo(fraction, curve: DovoMotion.curve);
   }
 
   @override
   Widget build(BuildContext context) {
     final topBar = widget.topBar;
-    final statusBar = MediaQuery.paddingOf(context).top;
+    final media = MediaQuery.of(context);
+    final statusBar = media.padding.top;
+    if (statusBar != _safeTop) {
+      _safeTop = statusBar;
+      _updatePinnedTop();
+    }
     final desktopTitleBar = PlatformBridge.isDesktop && !context.isTouchPlatform;
-    // Full-screen chrome (owner 2026-11-25): the status-bar strip and the title bar fold away
-    // together as the body scrolls down, so content runs up to the top edge under the clock; a soft
-    // fade from the background keeps the status bar legible over it. Scrolling up brings both back.
+    final overlays = _overlays;
+    final inset = overlays ? _extent ?? 0 : 0.0;
     final header = DovoBarEdge(
       // Screen title bars carry no separator line (owner 2026-11-25); the edge keeps its space.
       showLine: false,
@@ -509,48 +819,59 @@ class _DovoLibraryFrameState extends State<DovoLibraryFrame> with SingleTickerPr
             : MediaQuery.removePadding(context: context, removeTop: true, child: topBar),
       ),
     );
-    return Stack(
+    final body = MediaQuery(
+      data: media.copyWith(
+        padding: media.padding.copyWith(top: inset),
+        viewPadding: media.viewPadding.copyWith(top: inset),
+      ),
+      child: SafeArea(
+        top: false,
+        bottom: false,
+        child: DovoLibraryFrameScope._(
+          topInset: inset,
+          pinnedTop: _pinnedTop,
+          child: NotificationListener<ScrollMetricsNotification>(
+            onNotification: _onMetrics,
+            child: NotificationListener<ScrollNotification>(onNotification: _onScroll, child: widget.body),
+          ),
+        ),
+      ),
+    );
+    final frame = CustomMultiChildLayout(
+      delegate: _FrameLayout(inset: inset, overlays: overlays, onHeaderExtent: _onHeaderExtent),
       children: [
-        Column(
-          children: [
-            // The window has no native title bar on desktop; this one drags it and holds its buttons.
-            if (desktopTitleBar) const DovoTitleBar(),
-            SizeTransition(
-              sizeFactor: _bar,
-              alignment: Alignment.bottomCenter,
-              child: FadeTransition(opacity: _bar, child: header),
+        LayoutId(id: _FrameSlot.body, child: body),
+        LayoutId(
+          id: _FrameSlot.header,
+          child: AnimatedBuilder(
+            animation: _hidden,
+            builder: (context, child) => Transform.translate(
+              offset: Offset(0, -_hidden.value * (_extent ?? 0)),
+              child: child,
             ),
-            Expanded(
-              child: MediaQuery.removePadding(
-                context: context,
-                removeTop: true,
-                child: SafeArea(
-                  top: false,
-                  bottom: false,
-                  child: NotificationListener<ScrollNotification>(onNotification: _onScroll, child: widget.body),
-                ),
-              ),
-            ),
-          ],
+            child: RepaintBoundary(child: header),
+          ),
         ),
         if (!desktopTitleBar && statusBar > 0)
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: statusBar + 20,
+          LayoutId(
+            id: _FrameSlot.statusFade,
+            // Only over the status bar itself, so nothing pinned under it (the Photos tab's month)
+            // is ever dimmed.
             child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      DovoColors.background.withValues(alpha: 0.92),
-                      DovoColors.background.withValues(alpha: 0.6),
-                      DovoColors.background.withValues(alpha: 0),
-                    ],
-                    stops: const [0, 0.55, 1],
+              child: SizedBox(
+                height: statusBar,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        DovoColors.background.withValues(alpha: 0.92),
+                        DovoColors.background.withValues(alpha: 0.75),
+                        DovoColors.background.withValues(alpha: 0),
+                      ],
+                      stops: const [0, 0.7, 1],
+                    ),
                   ),
                 ),
               ),
@@ -558,7 +879,41 @@ class _DovoLibraryFrameState extends State<DovoLibraryFrame> with SingleTickerPr
           ),
       ],
     );
+    if (!desktopTitleBar) return frame;
+    // The window has no native title bar on desktop; this one drags it and holds its buttons.
+    return Column(children: [const DovoTitleBar(), Expanded(child: frame)]);
   }
+}
+
+/// Lays the header out first, at the top, and the body under it: full height under an overlaying
+/// header whose height is already the body's inset, else starting where the header ends (always
+/// for a frame without a top bar; for one frame when an overlaying header is new or changed size).
+class _FrameLayout extends MultiChildLayoutDelegate {
+  _FrameLayout({required this.inset, required this.overlays, required this.onHeaderExtent});
+
+  final double inset;
+  final bool overlays;
+  final ValueChanged<double> onHeaderExtent;
+
+  @override
+  void performLayout(Size size) {
+    final header = layoutChild(
+      _FrameSlot.header,
+      BoxConstraints(minWidth: size.width, maxWidth: size.width, maxHeight: size.height),
+    );
+    positionChild(_FrameSlot.header, Offset.zero);
+    onHeaderExtent(header.height);
+    final top = overlays ? math.max(0.0, header.height - inset) : header.height;
+    layoutChild(_FrameSlot.body, BoxConstraints.tight(Size(size.width, math.max(0.0, size.height - top))));
+    positionChild(_FrameSlot.body, Offset(0, top));
+    if (hasChild(_FrameSlot.statusFade)) {
+      layoutChild(_FrameSlot.statusFade, BoxConstraints(minWidth: size.width, maxWidth: size.width));
+      positionChild(_FrameSlot.statusFade, Offset.zero);
+    }
+  }
+
+  @override
+  bool shouldRelayout(_FrameLayout oldDelegate) => oldDelegate.inset != inset || oldDelegate.overlays != overlays;
 }
 
 /// The top bar of every pushed (inner) screen: Back, the title and a one-line subtitle saying what

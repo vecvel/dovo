@@ -67,6 +67,8 @@ class VideosTab extends ConsumerWidget {
           child: CustomScrollView(
             key: const PageStorageKey('library-videos-tab'),
             slivers: [
+            // The frame's header overlays the page's top.
+              const DovoFrameTopInsetSliver(),
               SliverPadding(
                 padding: padding.copyWith(bottom: 0),
                 sliver: SliverList.list(children: [

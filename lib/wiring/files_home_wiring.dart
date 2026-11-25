@@ -65,6 +65,7 @@ import 'package:dovo_features/src/library/home/home_documents_section.dart';
 import 'package:dovo_features/src/library/home/recent_photos_tray.dart';
 import 'package:dovo_features/src/library/import/import_pickers.dart';
 import 'package:dovo_features/src/library/import/import_providers.dart';
+import 'package:dovo_features/src/library/library_widgets.dart' show DovoLibraryFrameScope;
 import 'package:dovo_features/src/library/organise/organise_providers.dart';
 import 'package:dovo_features/src/library/organise/organise_widgets.dart';
 import 'package:dovo_features/src/library/photo_viewer/photo_viewer_actions.dart';
@@ -873,7 +874,11 @@ class FilesHomePhotosPane extends StatelessWidget {
             key: const ValueKey('s2-photos-two-pane'),
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(width: sidebarWidth, child: sidebar),
+              // The grid scrolls under the frame's header; the sidebar starts below it.
+              SizedBox(
+                width: sidebarWidth,
+                child: Padding(padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top), child: sidebar),
+              ),
               const SizedBox(width: 1, child: divider),
               Expanded(child: photos),
             ],
@@ -884,9 +889,23 @@ class FilesHomePhotosPane extends StatelessWidget {
           key: const ValueKey('s2-photos-stacked'),
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(height: height, child: sidebar),
+            // The band starts below the frame's header; the grid under it is not at the top, so it
+            // takes no inset and doesn't slide the header away.
+            Padding(
+              padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
+              child: SizedBox(height: height, child: sidebar),
+            ),
             const SizedBox(height: 1, child: divider),
-            Expanded(child: photos),
+            Expanded(
+              child: NotificationListener<ScrollNotification>(
+                onNotification: (_) => true,
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeTop: true,
+                  child: DovoLibraryFrameScope.none(child: photos),
+                ),
+              ),
+            ),
           ],
         );
       },

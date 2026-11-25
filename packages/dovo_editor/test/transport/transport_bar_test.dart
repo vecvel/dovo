@@ -71,12 +71,19 @@ void main() {
       expect(icon(DovoIcons.play), findsOneWidget);
     });
 
-    testWidgets('the readout follows the playhead and the tooltip carries the shortcut', (tester) async {
-      final rig = await TransportRig.pump(tester, bar, surface: wide);
+    testWidgets('the readout follows the playhead and the tooltip carries the shortcut (tablet)', (tester) async {
+      final rig = await TransportRig.pump(tester, bar, surface: const EditorSurface(Size(900, 700)));
       await rig.real(() => rig.transport.seekTo(rig.preview.config.fps * 0 + 2 * s + 15 * 33333));
       expect(timecodeText(tester), startsWith('00:02:'));
       final play = tester.widget<DovoIconButton>(button(DovoIcons.play));
       expect(play.tooltip, 'Play (Space)');
+      expect(play.semanticLabel, 'Play');
+    });
+
+    testWidgets('a phone (here in landscape) names no shortcut in the tooltip', (tester) async {
+      await TransportRig.pump(tester, bar, surface: wide);
+      final play = tester.widget<DovoIconButton>(button(DovoIcons.play));
+      expect(play.tooltip, 'Play');
       expect(play.semanticLabel, 'Play');
     });
 

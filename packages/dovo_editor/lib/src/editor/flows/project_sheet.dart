@@ -5,8 +5,8 @@
 // * Header: the project name and its save status (Saved · Saving… · Edited · Couldn't save ·
 //   Read-only), the same states as the title subtitle.
 // * Rows: Rename, Format (current aspect · fps · resolution), Save now (`⌘S`/`Ctrl+S` shown where a
-//   keyboard is likely: pointer platforms and tablets), Media in project, Keyboard shortcuts,
-//   Background tasks, Edit history.
+//   keyboard is likely: desktops and tablets, `ShortcutsSheet.shownIn`), Media in project, Keyboard
+//   shortcuts (not on phones: the action is hidden there), Background tasks, Edit history.
 // * Every row except Rename is an editor action run through the registry after the sheet closes
 //   (`format`, `save`, `media`, `showShortcuts`, `tasks`, `history`), so the sheet, the keyboard and
 //   the tool tiles behave the same; a row whose action is disabled or unbound is disabled and says
@@ -29,6 +29,7 @@ import '../../app/editor_providers.dart';
 import '../../app/strings/project_strings.dart';
 import '../../app/strings/projects_strings.dart' show ProjectsStrings;
 import '../actions/editor_action_registry.dart';
+import '../actions/shortcuts_sheet.dart';
 import '../contracts/contracts.dart';
 import '../state/editor_state.dart';
 
@@ -170,7 +171,7 @@ class ProjectSheet extends ConsumerWidget {
     final project = state.project;
     final ready = state.isReady && project != null;
     final status = state.isReady ? projectSaveStatusText(state.save) : ProjectStrings.statusOpening;
-    final showKeys = !context.isTouchPlatform || MediaQuery.sizeOf(context).shortestSide >= 600;
+    final showKeys = ShortcutsSheet.shownIn(context);
 
     String? subtitleOf(ProjectSheetChoice c) => switch (c) {
           ProjectSheetChoice.format when project != null => ProjectStrings.formatSummary(

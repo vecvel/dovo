@@ -209,6 +209,8 @@ class _AllTabState extends ConsumerState<AllTab> {
           child: CustomScrollView(
             key: const PageStorageKey('library-all-tab'),
             slivers: [
+            // The frame's header overlays the page's top.
+              const DovoFrameTopInsetSliver(),
               SliverPadding(
                 padding: padding.copyWith(bottom: DovoSpacing.md),
                 sliver: SliverToBoxAdapter(child: chips),

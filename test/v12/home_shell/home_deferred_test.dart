@@ -158,11 +158,11 @@ void main() {
       final bar = tester.getRect(find.byKey(const ValueKey('home-top-bar')));
       final search = tester.getRect(find.byKey(const ValueKey('home-slot-search')));
       final title = _title(tester);
-      // Scrolling down folds the bar (and the search row with it) away; scrolling up brings both back
-      // (owner 2026-11-25).
-      await tester.drag(_pageScrollable(HomeTab.home), const Offset(0, -300));
+      // The fixture's Home page scrolls less than twice the header's height: too short for the
+      // header to slide away (owner 2026-11-25; the slide itself: library_frame_scroll_test.dart).
+      await tester.drag(_pageScrollable(HomeTab.home), const Offset(0, -600));
       await pumpFrames(tester, count: 20);
-      expect(find.byKey(const ValueKey('home-top-bar')).hitTestable(), findsNothing, reason: 'folded away');
+      expect(tester.getRect(find.byKey(const ValueKey('home-top-bar'))), bar, reason: 'a short page keeps its header');
       await tester.drag(_pageScrollable(HomeTab.home), const Offset(0, 120));
       await pumpFrames(tester, count: 20);
       expect(tester.getRect(find.byKey(const ValueKey('home-top-bar'))), bar, reason: 'back on scroll up');

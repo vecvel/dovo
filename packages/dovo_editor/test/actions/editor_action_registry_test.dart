@@ -217,6 +217,12 @@ void main() {
       expect(r.tooltip(EditorActionId.addText), 'Add text');
       expect(registry(apple: true).tooltip(EditorActionId.redo), 'Redo (⇧⌘Z)');
     });
+
+    test('tooltip text leaves the shortcut out where keys are not shown (phones)', () {
+      final r = registry();
+      expect(r.tooltip(EditorActionId.undo, null, false), 'Undo');
+      expect(r.tooltip(EditorActionId.playPause, 'Pause', false), 'Pause');
+    });
   });
 
   group('bindings and predicates', () {
@@ -336,7 +342,7 @@ void main() {
         },
       );
       var ran = 0;
-      final entries = r.menuEntries(_Ctx(), const [EditorActionId.split, EditorActionId.delete, EditorActionId.copy], onRun: () => ran++);
+      final entries = r.menuEntries(_Ctx(), const [EditorActionId.split, EditorActionId.delete, EditorActionId.copy], onRun: () => ran++, showKeys: true);
       expect(entries.map((e) => (e as DovoMenuItem).label), ['Split', 'Delete'], reason: 'the hidden copy is left out');
       final split = entries[0] as DovoMenuItem;
       final delete = entries[1] as DovoMenuItem;
@@ -347,6 +353,12 @@ void main() {
       split.onTap!();
       expect(log.ran, [EditorActionId.split]);
       expect(ran, 1);
+    });
+
+    test('menuEntries leave the shortcut out where keys are not shown (phones)', () {
+      final r = registry(bindings: recordingBindings(log));
+      final entries = r.menuEntries(_Ctx(), const [EditorActionId.split], showKeys: false);
+      expect((entries.single as DovoMenuItem).trailing, isNull);
     });
 
     test('semanticsActions lists the enabled actions and runs them with the semantics source', () {
