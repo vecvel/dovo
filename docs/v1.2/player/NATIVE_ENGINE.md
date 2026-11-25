@@ -145,3 +145,19 @@ video/audio decoders) is compile-checked only until the full test pass.
 - **Audio-only files** (FLAC, Opus, Ogg, WMA, MKA…) never play on the native engine yet: the probe needs a video track. Step 6.
 - **AirPlay (4):** picture subtitles (PGS) and sidecar subtitle files do not reach the TV; inside split long GOPs, seeking can show artifacts until the next keyframe; E-AC-3 7.1 channel signalling and the WebVTT time mapping for fMP4 are unverified; whether iOS has AC-3/E-AC-3 encoders shows only on a device (else AAC 5.1/7.1); H.264 10-bit can likely not be decoded on iPhone, so those casts hand back to the phone; snapshot, frame stepping and PiP are off while casting; the phone keeps the last frame under the AirPlay placeholder. Needs a real Apple TV test (hand-over, permission prompt, HomePod fallback, seeking, track switching, HDR10/HLG/Dolby Vision 5 and 8.1).
 - **Still on libmpv until step 6:** everything above that falls back, plus any format no reader or decoder covers yet.
+
+### Gap-closing round (2026-11-25): closed in code, waiting to merge and test
+
+Each branch below is pushed and compile-checked only; the limits above stay listed until the
+branch is merged and the single test pass confirms it.
+
+| Branch | Closes | Still open after it |
+|---|---|---|
+| `gap-pictures` | Own Metal deinterlacer (field rate, all chroma layouts, hardware interlaced H.264/MPEG-2 too); true 4:2:2/4:4:4 output; MPEG-2 pulldown timing, scalable streams, MPEG-1 D-pictures; Theora header changes mid-stream; seek pre-roll | Data-partitioned slices whose breakpoint holds no coefficients |
+| `gap-vpx` | Vectorised VP8/VP9 paths, row-pipelined decode on every core (single-tile VP9 included), native 8-bit VP9, 4:2:2/4:4:4/12-bit/sRGB output, no exclusivity checks in release | 12-bit full range loses 2 bits; display-layer acceptance of 16-bit formats needs a device check |
+| `gap-vc1` | Interlaced frame deblocking, overlap and clamping; intensity compensation per reference; X8 intra; sprites (WMVP/WVP2); legacy transform; multires; pan-scan parsing; correct timestamps | Multires upscale filter is our choice (unspecified); pan-scan not applied on screen; sprite effects not drawn |
+| `gap-dts` | XLL peak-bit-rate buffering; core carried only in the extension substream; integer 128× LFE; DTS-UHD lossless chunks, chunk 0x02, smoothing buffer, loudness/DRC (off by default), TS 103 584 rendering, presentation selection, MP4 `udts` config | DTS-UHD `compute_unmasked_levels` and `num_steps_band` are undefined in every published part; the XLL chunk layout inside DTS-UHD is assumed |
+| `gap-airplay` | PGS burn-in and sidecar subtitles on the TV; keyframe-aligned segments (re-encode for very long GOPs); E-AC-3 dec3 channel fix; 10-bit/4:2:2 via software decode; PiP, snapshot and frame step while casting; "Playing on TV" card | No software H.264 High 10 decoder; Dolby Vision profile 5 PGS not offered; casting still Matroska-only |
+| `worktree-agent-ae8b7f82329845e6c` | MPEG-4 Part 2/Xvid, H.263/Sorenson, MJPEG, MP1/MP2 audio, LATM AAC, VOB/MPG reader with cell clock stitching and IFO palettes, VobSub, WMV1/WMV2/MP43, codec sniffing in AVI/ASF | MPEG-4 RVLC and 2–3 point GMC need sources; WMV2 transform/deblock written from memory of the reference |
+| `gap-readers` | (running) own MP4/MOV reader, HEVC/ASF reorder, HDR SEI, chained Ogg, DVB/teletext subtitles, lighter TS link probe | — |
+| `gap-audio` | (running) WMA Voice, WMA Pro DRC, WMA Lossless prediction, delay trims, Vorbis > 8 channels, Opus ambisonics | — |
