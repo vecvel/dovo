@@ -87,7 +87,7 @@ extension Vc1Context {
       guard decodeIntraBlock(block, n: n, coded: coded != 0, quant: quant,
                              codingSet: n < 4 ? codingSet : codingSet2,
                              aAvail: avail.a, cAvail: avail.c, simpleIntra: simpleIntra) else { return false }
-      Vc1Transform.inverse8x8(block)
+      inverseIntra(block)
       if n < 4 { blkIntra[blockIndex(mbX, mbY, n)] = 1 }
       if toPlane { storeIntra(block, n: n, fieldTx: fieldTx) } else { putIntraDirect(block, n: n, fieldTx: fieldTx) }
     }
@@ -297,7 +297,7 @@ extension Vc1Context {
               guard decodeIntraBlock(block, n: n, coded: isCoded[n], quant: quant,
                                      codingSet: n < 4 ? codingSet : codingSet2,
                                      aAvail: avail.a, cAvail: avail.c, simpleIntra: false) else { return false }
-              Vc1Transform.inverse8x8(block)
+              inverseIntra(block)
               storeIntra(block, n: n)
               blockCbp |= 0xF << (4 * n)
             } else if isCoded[n] {
