@@ -67,7 +67,7 @@ void main() {
     expect(tester.getTopLeft(find.text('row 0')).dy, _extent, reason: 'the first row starts under the header');
   });
 
-  testWidgets('the header follows the drag 1:1 past its own height, and the layout never changes', (tester) async {
+  testWidgets('the header leaves with the content from the first pixel, 1:1, and the layout never changes', (tester) async {
     tester.view
       ..physicalSize = _screen
       ..devicePixelRatio = 1;
@@ -80,7 +80,7 @@ void main() {
       await gesture.moveBy(const Offset(0, -10));
       await tester.pump();
       final pixels = _pixels(tester);
-      expect(_hidden(tester), closeTo((pixels - _extent).clamp(0.0, _extent), 0.001), reason: 'at $pixels');
+      expect(_hidden(tester), closeTo(pixels.clamp(0.0, _extent), 0.001), reason: 'at $pixels');
       expect(tester.getRect(find.byKey(_list)), viewport, reason: 'the scroll view keeps its layout');
     }
     // Back up a little: the header comes back by the same amount, still no layout change.
@@ -126,7 +126,7 @@ void main() {
     expect(_hidden(tester), 0, reason: 'moving back: shown');
   });
 
-  testWidgets('near the top, on a short page, through overscroll and for jumps in code it stays', (tester) async {
+  testWidgets('near the top it moves with the content; on a short page, through overscroll and for jumps in code it stays', (tester) async {
     tester.view
       ..physicalSize = _screen
       ..devicePixelRatio = 1;
@@ -136,9 +136,14 @@ void main() {
     await tester.pumpWidget(_app(body: _rows(80, controller: controller)));
     await tester.pump();
 
-    // Within the header's height of the top.
+    // Within the header's height of the top it stays attached to the content: hidden exactly as
+    // far as the content scrolled, with no settle animation.
     await tester.drag(find.byKey(_list), const Offset(0, -(_extent - 10)));
     await _settle(tester);
+    expect(_hidden(tester), closeTo(_pixels(tester), 0.001));
+    controller.jumpTo(0);
+    await tester.pump();
+    await tester.pump();
     expect(_hidden(tester), 0);
 
     // Pulled past the top: the bounce never moves it.
@@ -219,9 +224,11 @@ void main() {
       final headerBottom = tester.getBottomLeft(find.byKey(_bar)).dy;
       final pin = tester.getTopLeft(find.byKey(_pin)).dy;
       expect(pin, greaterThanOrEqualTo(_statusBar), reason: 'never under the status bar');
-      if (_pixels(tester) > 16) {
-        expect(pin, closeTo(headerBottom < _statusBar ? _statusBar : headerBottom, 0.001), reason: 'pinned');
-      }
+      // Never under the header or the status bar; once it reaches them it stays against them.
+      final floor = headerBottom < _statusBar ? _statusBar : headerBottom;
+      expect(pin, greaterThanOrEqualTo(floor - 0.001), reason: 'below the header');
+      final natural = _extent + 16 - _pixels(tester);
+      expect(pin, closeTo(natural > floor ? natural : floor, 0.001), reason: 'pinned once it reaches it');
     }
     await gesture.up();
     await _settle(tester);

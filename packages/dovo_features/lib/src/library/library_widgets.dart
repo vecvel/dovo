@@ -724,14 +724,15 @@ class _DovoLibraryFrameState extends State<DovoLibraryFrame> with SingleTickerPr
     });
   }
 
-  /// How far the header may be hidden for [metrics]: nothing within a header's height of the top
-  /// or on a page whose scroll range can't take it away twice over, then 1:1 with the offset
-  /// past that, up to its full height. Overscroll counts as the nearest edge.
+  /// How far the header may be hidden for [metrics]: as far as the content has scrolled, up to the
+  /// header's height, so from the first pixel the header leaves with the content and never uncovers
+  /// the content's top inset. A short page (it can't scroll the header away twice over: Home with
+  /// little in it, Speed test) keeps it. Overscroll counts as the nearest edge.
   double _hideLimit(ScrollMetrics metrics, double extent) {
     final range = metrics.maxScrollExtent - metrics.minScrollExtent;
     if (range < 2 * extent) return 0;
     final pixels = clampDouble(metrics.pixels, metrics.minScrollExtent, metrics.maxScrollExtent);
-    return clampDouble(pixels - metrics.minScrollExtent - extent, 0, extent);
+    return clampDouble(pixels - metrics.minScrollExtent, 0, extent);
   }
 
   bool _tracks(ViewportNotificationMixin notification, ScrollMetrics metrics) =>
@@ -755,13 +756,13 @@ class _DovoLibraryFrameState extends State<DovoLibraryFrame> with SingleTickerPr
         if (moved != 0) _lastMove = moved;
         _setHidden(clampDouble(hidden + moved, 0, limit) / extent);
       case ScrollEndNotification():
-        // A scroll that stopped with the header part way settles it the way the content last
-        // moved: shown after moving toward the top, hidden after moving on (where the page has
-        // scrolled far enough to hide it whole).
-        if (hidden > 0 && hidden < extent) {
-          _animateHidden(_lastMove > 0 && limit >= extent ? 1 : 0);
-        } else if (hidden > limit) {
-          _animateHidden(0);
+        // Near the top the header is attached to the content (hidden as far as it scrolled) and
+        // stays exactly there. Further down, a scroll that stopped with it part way settles it in
+        // the direction the content last moved, so it never springs against the finger.
+        if (hidden > limit) {
+          _animateHidden(limit / extent);
+        } else if (limit >= extent && hidden > 0 && hidden < extent) {
+          _animateHidden(_lastMove > 0 ? 1 : 0);
         }
       default:
         break;
@@ -776,7 +777,7 @@ class _DovoLibraryFrameState extends State<DovoLibraryFrame> with SingleTickerPr
     final extent = _extent;
     if (!_tracks(notification, metrics) || extent == null || extent <= 0) return false;
     final limit = _hideLimit(metrics, extent);
-    if (_hidden.value * extent > limit && !_hidden.isAnimating) _animateHidden(0);
+    if (_hidden.value * extent > limit && !_hidden.isAnimating) _animateHidden(limit / extent);
     return false;
   }
 
@@ -794,7 +795,10 @@ class _DovoLibraryFrameState extends State<DovoLibraryFrame> with SingleTickerPr
 
   void _animateHidden(double fraction) {
     if (fraction == _hidden.value) return;
-    _hidden.animateTo(fraction, curve: DovoMotion.curve);
+    // A short settle proportional to the distance left, eased out without overshoot.
+    final distance = (fraction - _hidden.value).abs();
+    _hidden.animateTo(fraction,
+        duration: Duration(milliseconds: (80 + 140 * distance).round()), curve: Curves.easeOutCubic);
   }
 
   @override
