@@ -246,26 +246,28 @@ void main() {
     expect(tester.getTopLeft(find.byKey(_pin)).dy, _statusBar, reason: 'header away: under the status bar');
   });
 
-  test('the status-bar fade is eased: flat, then falling smoothly to nothing a measured step below the bar', () {
+  test('the status-bar fade is long and soft: densest at the top, a tail that ends without an edge', () {
     final (stops, colors) = DovoStatusBarFade.gradient(_statusBar);
     final height = DovoStatusBarFade.heightFor(_statusBar);
-    expect(height, _statusBar + DovoSpacing.md - DovoSpacing.xs);
+    expect(height, closeTo(_statusBar * DovoStatusBarFade.lengthFactor, 1e-9));
+    expect(height, greaterThan(_statusBar * 2), reason: 'long enough that its end is too gentle to see');
     expect(stops.length, colors.length);
-    expect(stops.length, greaterThanOrEqualTo(8), reason: 'several stops, not a two-stop fade');
+    expect(stops.length, greaterThanOrEqualTo(12), reason: 'many stops, not a two-stop fade');
     expect(stops.first, 0);
     expect(stops.last, 1);
     expect(colors.first.a, closeTo(DovoStatusBarFade.maxOpacity, 1e-6));
     expect(colors.last.a, 0, reason: 'no hard end');
     for (var i = 1; i < stops.length; i++) {
       expect(stops[i], greaterThan(stops[i - 1]));
-      expect(colors[i].a, lessThanOrEqualTo(colors[i - 1].a + 1e-9));
+      expect(colors[i].a, lessThan(colors[i - 1].a), reason: 'no flat band anywhere');
       expect(colors[i].r, DovoColors.background.r);
     }
-    // Eased at both ends: the first and the last step change less than the middle one.
-    final drops = [for (var i = 2; i < colors.length; i++) colors[i - 1].a - colors[i].a];
-    final middle = drops[drops.length ~/ 2];
-    expect(drops.first, lessThan(middle));
-    expect(drops.last, lessThan(middle));
+    // The drop per step shrinks toward the end, so the last step is the gentlest (no end line).
+    final drops = [for (var i = 1; i < colors.length; i++) colors[i - 1].a - colors[i].a];
+    for (var i = 1; i < drops.length; i++) {
+      expect(drops[i], lessThan(drops[i - 1] + 1e-9));
+    }
+    expect(drops.last, lessThan(drops.first / 8));
   });
 
   test('the fade follows the content: none at the top, full once content fills it, linear between', () {
@@ -292,7 +294,7 @@ void main() {
     await tester.pump();
     final fade = find.byType(DovoStatusBarFade);
     expect(fade, findsOneWidget);
-    expect(tester.getRect(fade), const Rect.fromLTWH(0, 0, 402, _statusBar + DovoSpacing.md - DovoSpacing.xs));
+    expect(tester.getRect(fade), Rect.fromLTWH(0, 0, 402, DovoStatusBarFade.heightFor(_statusBar)));
     // Painted over the header: its title passes under the status bar as it slides away.
     final order = [
       for (final e in find.byWidgetPredicate((w) => w is DovoStatusBarFade || w.key == _bar).evaluate()) e.widget,
