@@ -135,12 +135,12 @@ struct RealAudioHeader {
     }
   }
 
-  /// Cook states samples per frame over the first channel group: the whole stream for versions 1
-  /// and 2 (mono, stereo, joint stereo); for multichannel (version 3) one channel or a coupled pair,
+  /// Cook states samples per frame over the first channel group: the whole stream for the version 1
+  /// (mono, stereo, joint stereo); for multichannel (version word 0x02000000) one channel or a pair,
   /// which the group's channel mask (the word after the first 16 bytes) tells.
   private static func cookSamples(total: Int, config: Data, channels: Int) -> Int {
     let version = RealMediaText.be(config, 0, 4) >> 24
-    guard version == 3 else { return total / channels }
+    guard version == 2 else { return total / channels }
     guard config.count >= 20 else { return total }
     return RealMediaText.be(config, 16, 4).nonzeroBitCount > 1 ? total / 2 : total
   }
