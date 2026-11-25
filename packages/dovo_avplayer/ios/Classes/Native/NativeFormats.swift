@@ -27,7 +27,7 @@ enum NativeFormats {
     "V_MPEGH/ISO/HEVC": (kCMVideoCodecType_HEVC, "hvcC"),
   ]
 
-  enum SubtitleKind { case srt, ass, pgs }
+  enum SubtitleKind { case srt, ass, pgs, vobsub }
 
   static func subtitleKind(_ t: MediaTrack) -> SubtitleKind? {
     guard t.kind == .subtitle, !t.unsupportedEncoding else { return nil }
@@ -35,6 +35,7 @@ enum NativeFormats {
     case "S_TEXT/UTF8": return .srt
     case "S_TEXT/ASS", "S_TEXT/SSA", "S_ASS", "S_SSA": return .ass
     case "S_HDMV/PGS": return .pgs
+    case "S_VOBSUB": return .vobsub
     default: return nil
     }
   }
