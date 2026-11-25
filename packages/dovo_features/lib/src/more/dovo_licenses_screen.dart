@@ -121,6 +121,18 @@ const List<BundledLicenseNotice> dovoBundledNotices = [
         'Copyright © the FFmpeg developers.\n\n$_lgplTerms',
   ),
   BundledLicenseNotice(
+    name: 'FFmpeg (Windows Media Video 7/8 references)',
+    licence: 'LGPL-2.1-or-later',
+    usedFor: 'Dovo\'s own Windows Media Video 7 and 8 (and MPEG-4 v3) decoder: code tables and reference behaviour',
+    text: 'Dovo\'s Windows Media Video 7/8 decoder uses code tables from FFmpeg\'s libavcodec (macroblock pattern, '
+        'coefficient, DC and motion vector tables, the adaptive block transform scans and the J-frame tables), and '
+        'its decoding, including the J-frame spatial prediction, was written with reference to FFmpeg\'s decoders '
+        'for these formats. FFmpeg (https://ffmpeg.org) is licensed under the LGPLv2.1; its source can be '
+        'downloaded at https://ffmpeg.org/download.html. The source of Dovo\'s files derived from it is available '
+        'on request.\n\n'
+        'Copyright © the FFmpeg developers.\n\n$_lgplTerms',
+  ),
+  BundledLicenseNotice(
     name: 'FriBidi',
     licence: 'LGPL-2.1-or-later',
     usedFor: '$_playerLibraries: right-to-left subtitles',

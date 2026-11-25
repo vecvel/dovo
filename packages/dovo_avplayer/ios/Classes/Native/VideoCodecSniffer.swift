@@ -11,8 +11,9 @@
 // - MPEG-1/2 video: a sequence header (00 00 01 B3) and pictures without any VOP start code;
 // - H.264: an Annex B sequence parameter set NAL unit; HEVC: an Annex B video parameter set.
 //
-// Also the decoder registry entries for Matroska's Video for Windows tracks ("V_MS/VFW/FOURCC",
-// whose private data is a BITMAPINFOHEADER).
+// Also the decoder choice for Video for Windows tracks ("V_MS/VFW/FOURCC", whose private data is a
+// BITMAPINFOHEADER): Windows Media Video 7/8 and MPEG-4 v3 by their FourCC, else the header's extra
+// data or tag picks Dovo's MPEG-4 Part 2, H.263 or Motion JPEG decoder.
 
 import Foundation
 
@@ -70,6 +71,7 @@ extension RiffVideo {
   /// or MPEG-4 Part 2 without its configuration.
   var needsSniff: Bool {
     guard case .opaque = framing, !sniffed else { return false }
+    if track.codecId == VfwFamilyDecoders.codecId { return false }
     return track.codecId.hasPrefix("V_MS/VFW/") || (track.codecId == "V_MPEG4/ISO/ASP" && track.codecPrivate == nil)
   }
 
@@ -116,10 +118,12 @@ extension RiffVideo {
   }
 }
 
-/// Matroska "V_MS/VFW/FOURCC" tracks: the BITMAPINFOHEADER's tag, else the header's extra data,
-/// decides between Dovo's MPEG-4 Part 2, H.263 and Motion JPEG decoders.
-enum VfwVideoDecoders {
+/// "V_MS/VFW/FOURCC" tracks (Matroska, and the AVI / ASF tracks the readers give that form).
+enum VfwFamilyDecoders {
+  static let codecId = "V_MS/VFW/FOURCC"
+
   static func make(_ track: MediaTrack) -> NativeVideoDecoder? {
+    if let wmv = WmvDecoder.make(track: track) { return wmv }
     guard let header = track.codecPrivate, var video = RiffFormats.video(header) else { return nil }
     if video.needsSniff, header.count > 40 {
       video = video.redetected(from: header.subdata(in: (header.startIndex + 40)..<header.endIndex))

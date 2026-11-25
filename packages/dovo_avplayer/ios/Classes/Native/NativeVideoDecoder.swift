@@ -46,7 +46,7 @@ enum NativeVideoDecoders {
     "V_H263": { Mpeg4VideoDecoder(syntax: .h263, config: nil, defaultDurationNs: $0.defaultDurationNs) },
     "V_FLV1": { Mpeg4VideoDecoder(syntax: .flash, config: nil, defaultDurationNs: $0.defaultDurationNs) },
     "V_MJPEG": { MotionJpegDecoder(track: $0) },
-    "V_MS/VFW/FOURCC": VfwVideoDecoders.make,
+    "V_MS/VFW/FOURCC": VfwFamilyDecoders.make,
   ]
 
   /// A software decoder for [track], or nil when there is none (the hardware path or libmpv plays it).

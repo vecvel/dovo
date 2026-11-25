@@ -104,13 +104,19 @@ enum RiffFormats {
       case "MPG2", "MPEG", "MPG1": "V_MPEG2"
       case "MJPG": "V_MJPEG"
       case "WMV3", "WVC1", "WMVA": "V_VC1"
-      case "WMV1", "WMV2": "V_WMV"
       case "VP80": "V_VP8"
       case "VP90": "V_VP9"
       default: "V_MS/VFW/" + fourCC
       }
     }
-    guard let codec else { return RiffVideo(track: t, framing: .opaque, params: nil) }
+    guard let codec else {
+      // Codecs whose decoder reads the whole header (Windows Media Video 7 / 8, MPEG-4 v3).
+      if ["WMV1", "WMV2", "MP43"].contains(fourCC.uppercased()) {
+        t.codecId = VfwFamilyDecoders.codecId
+        t.codecPrivate = d
+      }
+      return RiffVideo(track: t, framing: .opaque, params: nil)
+    }
     t.codecId = codec.codecId
     if extra.first == 1, extra.count > 6 {
       // An avcC / hvcC record: the frames are length-prefixed.
