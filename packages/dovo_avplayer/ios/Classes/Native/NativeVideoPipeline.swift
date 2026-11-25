@@ -167,7 +167,7 @@ final class NativeVideoPipeline {
   }
 
   /// The user's picture adjustments, applied to every picture from here on.
-  func setAdjust(_ adjust: AvVideoAdjustMsg?) {
+  func setAdjust(_ adjust: NativeVideoAdjust?) {
     decodeQueue.async { [self] in adjuster.set(adjust) }
   }
 
@@ -428,17 +428,17 @@ final class NativePictureAdjuster {
   private let context = CIContext(options: [.cacheIntermediates: false])
   private var pool: CVPixelBufferPool?
   private var poolKey = ""
-  private(set) var adjust: AvVideoAdjustMsg?
+  private(set) var adjust: NativeVideoAdjust?
 
-  init(_ adjust: AvVideoAdjustMsg?) { set(adjust) }
+  init(_ adjust: NativeVideoAdjust?) { set(adjust) }
 
   /// Whether any control is away from neutral.
-  static func isNeutral(_ a: AvVideoAdjustMsg?) -> Bool {
+  static func isNeutral(_ a: NativeVideoAdjust?) -> Bool {
     guard let a else { return true }
     return [a.brightness, a.contrast, a.saturation, a.gamma, a.hue].allSatisfy { abs($0) < 0.5 }
   }
 
-  func set(_ adjust: AvVideoAdjustMsg?) { self.adjust = Self.isNeutral(adjust) ? nil : adjust }
+  func set(_ adjust: NativeVideoAdjust?) { self.adjust = Self.isNeutral(adjust) ? nil : adjust }
 
   /// [pixels] adjusted, or as they are when neutral or the render fails.
   func apply(_ pixels: CVPixelBuffer) -> CVPixelBuffer {

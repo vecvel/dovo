@@ -349,7 +349,10 @@ final class AvPlayerSession: NSObject {
     if let native {
       native.dispose()
       self.native = nil
-      if let layer = surface?.playerLayer, !(pipActive || pipStarting) { makePipController(for: layer) }
+      // The surface was attached while the native engine had it (its AVPlayerLayer never got the
+      // player): give it back to AVPlayer now, or the next AVPlayer file plays sound over a blank
+      // layer until the screen is opened again.
+      if let view = surface { relinkAvPlayer(view) }
     }
     for o in itemObservations { o.invalidate() }
     itemObservations = []
@@ -623,12 +626,17 @@ final class AvPlayerSession: NSObject {
     native?.setSubtitleDelay(ms: ms)
   }
 
-  func setAudioFilter(_ filter: AvAudioFilterMsg) {
+  func setAudioFilter(_ msg: AvAudioFilterMsg) {
+    let filter = NativeAudioFilter(bandFrequencies: msg.bandFrequencies.map { Int($0) }, bandGainsDb: msg.bandGainsDb,
+                                   nightMode: msg.nightMode, loudnessNormalization: msg.loudnessNormalization,
+                                   downmix: msg.downmix)
     nativeSettings.audioFilter = filter
     native?.setAudioFilter(filter)
   }
 
-  func setVideoAdjust(_ adjust: AvVideoAdjustMsg) {
+  func setVideoAdjust(_ msg: AvVideoAdjustMsg) {
+    let adjust = NativeVideoAdjust(brightness: msg.brightness, contrast: msg.contrast, saturation: msg.saturation,
+                                   gamma: msg.gamma, hue: msg.hue)
     nativeSettings.videoAdjust = adjust
     native?.setVideoAdjust(adjust)
   }
@@ -639,7 +647,12 @@ final class AvPlayerSession: NSObject {
   }
 
   @MainActor
-  func setSubtitleStyle(_ style: AvSubtitleStyleMsg) {
+  func setSubtitleStyle(_ msg: AvSubtitleStyleMsg) {
+    let style = NativeSubtitleStyle(fontFamily: msg.fontFamily, fontSize: msg.fontSize, fontColor: msg.fontColor,
+                                    borderColor: msg.borderColor, borderSize: msg.borderSize,
+                                    backgroundColor: msg.backgroundColor, shadowOffset: msg.shadowOffset,
+                                    verticalPosition: msg.verticalPosition, scale: msg.scale,
+                                    overrideAss: msg.overrideAss)
     nativeSettings.subtitleStyle = style
     native?.setSubtitleStyle(style)
   }
@@ -854,6 +867,18 @@ final class AvPlayerSession: NSObject {
     }
     if !(pipActive || pipStarting) { makePipController(for: view.playerLayer) }
     scheduleState()
+  }
+
+  /// Connects AVPlayer to [view]'s layer (after a native-engine file let the surface go), with the
+  /// window handler and the Picture in Picture controller a plain attach sets up.
+  private func relinkAvPlayer(_ view: AvPlayerLayerView) {
+    view.playerLayer.videoGravity = gravity
+    if !layerDetachedForBackground { view.playerLayer.player = player }
+    view.onWindowChange = { [weak self, weak view] in
+      guard let self, let view else { return }
+      self.surfaceWindowChanged(view)
+    }
+    if !(pipActive || pipStarting) { makePipController(for: view.playerLayer) }
   }
 
   /// [view] entered or left a window. The controller made when Flutter created the view (before it

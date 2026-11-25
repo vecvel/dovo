@@ -30,9 +30,9 @@ final class NativeAudioProcessor {
 
     init() {}
 
-    init(_ filter: AvAudioFilterMsg?, volume: Double) {
+    init(_ filter: NativeAudioFilter?, volume: Double) {
       if let filter {
-        bandFrequencies = filter.bandFrequencies.map { Int($0) }
+        bandFrequencies = filter.bandFrequencies
         bandGainsDb = filter.bandGainsDb
         nightMode = filter.nightMode
         loudness = filter.loudnessNormalization

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable, clampDouble;
+import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
@@ -686,6 +687,13 @@ class _DovoLibraryFrameState extends State<DovoLibraryFrame> with SingleTickerPr
   /// The direction of the body's last movement (negative: toward its top).
   double _lastMove = 0;
 
+  /// How far the content has moved toward the top since it last moved on (the quick return).
+  double _towardTop = 0;
+
+  /// A deliberate move toward the top this long brings the whole header back at once (the finger's
+  /// slop, so a wobble while reading doesn't).
+  static const double _quickReturnDistance = kTouchSlop;
+
   bool get _overlays => widget.topBar != null;
 
   @override
@@ -726,11 +734,12 @@ class _DovoLibraryFrameState extends State<DovoLibraryFrame> with SingleTickerPr
 
   /// How far the header may be hidden for [metrics]: as far as the content has scrolled, up to the
   /// header's height, so from the first pixel the header leaves with the content and never uncovers
-  /// the content's top inset. A short page (it can't scroll the header away twice over: Home with
-  /// little in it, Speed test) keeps it. Overscroll counts as the nearest edge.
+  /// the content's top inset. Every page that scrolls behaves the same, short ones included (the
+  /// header overlays the content, so hiding it never changes the scroll range). Overscroll counts
+  /// as the nearest edge.
   double _hideLimit(ScrollMetrics metrics, double extent) {
     final range = metrics.maxScrollExtent - metrics.minScrollExtent;
-    if (range < 2 * extent) return 0;
+    if (range <= 0) return 0;
     final pixels = clampDouble(metrics.pixels, metrics.minScrollExtent, metrics.maxScrollExtent);
     return clampDouble(pixels - metrics.minScrollExtent, 0, extent);
   }
@@ -754,12 +763,33 @@ class _DovoLibraryFrameState extends State<DovoLibraryFrame> with SingleTickerPr
             clampDouble(metrics.pixels - (scrollDelta ?? 0), metrics.minScrollExtent, metrics.maxScrollExtent);
         final moved = _userScrolling || notification.dragDetails != null ? now - before : math.min(0.0, now - before);
         if (moved != 0) _lastMove = moved;
-        _setHidden(clampDouble(hidden + moved, 0, limit) / extent);
+        if (moved > 0) {
+          // Moving on: the header leaves 1:1 with the content (a quick return still running stops
+          // where it is and follows the finger from there).
+          _towardTop = 0;
+          if (_hidden.isAnimating) _hidden.stop();
+          _setHidden(clampDouble(_hidden.value * extent + moved, 0, limit) / extent);
+        } else if (moved < 0) {
+          _towardTop -= moved;
+          if (!(_userScrolling || notification.dragDetails != null)) {
+            // A jump in code (back to the top, a tab reset): it follows at once, no animation.
+            if (_hidden.isAnimating) _hidden.stop();
+            _setHidden(clampDouble(hidden + moved, 0, limit) / extent);
+          } else if (_towardTop >= _quickReturnDistance && _hidden.value > 0 && !_returning) {
+            // The finger moves toward the top: the content scrolls back at its own pace while the
+            // header comes back whole, at once (quick return, as video apps do), once deliberate.
+            _quickReturn();
+          }
+        }
+        // Never hidden further than the content has scrolled (it would uncover the top inset).
+        if (_hidden.value * extent > limit + 0.5 && !_returning) _setHidden(limit / extent);
       case ScrollEndNotification():
         // Near the top the header is attached to the content (hidden as far as it scrolled) and
         // stays exactly there. Further down, a scroll that stopped with it part way settles it in
         // the direction the content last moved, so it never springs against the finger.
-        if (hidden > limit) {
+        if (_returning) {
+          // A quick return finishes on its own.
+        } else if (hidden > limit) {
           _animateHidden(limit / extent);
         } else if (limit >= extent && hidden > 0 && hidden < extent) {
           _animateHidden(_lastMove > 0 ? 1 : 0);
@@ -791,6 +821,16 @@ class _DovoLibraryFrameState extends State<DovoLibraryFrame> with SingleTickerPr
       return;
     }
     _hidden.value = fraction;
+  }
+
+  /// Whether the running animation is a quick return to fully shown.
+  bool _returning = false;
+
+  void _quickReturn() {
+    _returning = true;
+    _hidden
+        .animateTo(0, duration: const Duration(milliseconds: 220), curve: Curves.easeOutCubic)
+        .whenCompleteOrCancel(() => _returning = false);
   }
 
   void _animateHidden(double fraction) {
