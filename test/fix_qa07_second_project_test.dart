@@ -136,7 +136,7 @@ void main() {
       final title = find.descendant(of: titleBar, matching: find.text('Dovo'));
       expect(title, findsOneWidget);
       expect(tester.getSemantics(title).label, startsWith(EditHubScreen.title));
-      final projects = find.byKey(EditHubKeys.projectsRow);
+      final projects = find.byKey(EditHubKeys.recent);
       expect(find.descendant(of: projects, matching: find.text('One')), findsWidgets);
       expect(find.descendant(of: projects, matching: find.text('Two')), findsWidgets);
       await tester.pumpWidget(Container(key: UniqueKey()));

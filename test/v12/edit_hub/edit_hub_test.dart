@@ -302,7 +302,7 @@ void main() {
       await pump(tester, showFiles: false, overrides: pdfOverrides());
       expect(find.byKey(EditHubKeys.video), findsOneWidget);
       expect(find.byKey(EditHubKeys.newProject), findsOneWidget);
-      expect(find.byKey(EditHubKeys.seeAll), findsOneWidget);
+      expect(find.byKey(EditHubKeys.seeAll), findsNothing, reason: 'no projects, so Recent has no See all');
       expect(find.byKey(EditHubKeys.photo), findsNothing);
       expect(find.byKey(EditHubKeys.document), findsNothing);
       // A tab root without a back button: the logo and "Dovo", with "Editor" as the header's
@@ -316,7 +316,7 @@ void main() {
       expect(find.tooltip('Back'), findsNothing);
     });
 
-    testWidgets('Video: the New project card, then the projects newest first; New, a card and See all act',
+    testWidgets('Video: the New project card, then Recent lists the projects newest first; New, a row and See all act',
         (tester) async {
       await setUpLibrary(tester);
       final opened = <String>[];
@@ -334,23 +334,25 @@ void main() {
         ],
       );
       final video = find.byKey(EditHubKeys.video);
+      final recent = find.byKey(EditHubKeys.recent);
       final newCard = find.descendant(of: video, matching: find.byKey(EditHubKeys.newProject));
-      final row = find.descendant(of: video, matching: find.byKey(EditHubKeys.projectsRow));
       expect(newCard, findsOneWidget);
-      expect(row, findsOneWidget);
-      expect(tester.getTopLeft(newCard).dy, lessThan(tester.getTopLeft(row).dy), reason: 'New project comes first');
-      final cards = tester.widgetList<HomeProjectCard>(find.descendant(of: row, matching: find.byType(HomeProjectCard)));
-      expect([for (final c in cards) c.project.id], ['p0', 'p1', 'p2']);
+      expect(find.byType(HomeProjectCard), findsNothing, reason: 'no horizontal card row any more');
+      final rows = [for (var i = 0; i < 3; i++) find.descendant(of: recent, matching: find.byKey(ValueKey('edit-hub-recent-project-p$i')))];
+      for (final r in rows) {
+        expect(r, findsOneWidget);
+      }
+      expect(tester.getTopLeft(rows[0]).dy, lessThan(tester.getTopLeft(rows[1]).dy));
       await tester.tap(newCard);
       await tester.pump();
       expect(created, 1);
-      final p1 = find.descendant(of: row, matching: find.byKey(const ValueKey('home-project-p1')));
-      await tester.ensureVisible(p1);
+      await tester.ensureVisible(rows[1]);
       await pumpFrames(tester);
-      await tester.tap(p1);
-      await tester.pump();
+      await tester.tap(rows[1]);
+      await pumpFrames(tester);
       expect(opened, ['p1']);
-      final seeAllButton = find.descendant(of: video, matching: find.byKey(EditHubKeys.seeAll));
+      final seeAllButton = find.descendant(of: recent, matching: find.byKey(EditHubKeys.seeAll));
+      expect(find.descendant(of: video, matching: find.byKey(EditHubKeys.seeAll)), findsNothing);
       await tester.ensureVisible(seeAllButton);
       await pumpFrames(tester);
       await tester.tap(seeAllButton);
@@ -362,7 +364,6 @@ void main() {
       await setUpLibrary(tester);
       await pump(tester, overrides: pdfOverrides());
       expect(find.descendant(of: find.byKey(EditHubKeys.video), matching: find.byKey(EditHubKeys.newProject)), findsOneWidget);
-      expect(find.byKey(EditHubKeys.projectsRow), findsNothing);
       expect(find.byType(HomeProjectCard), findsNothing);
     });
 
