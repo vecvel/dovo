@@ -10,25 +10,114 @@
 // hands them over already split. Every packet is one frame with no reordering, so a picture leaves
 // with each packet; a zero-length packet repeats the previous frame. After a reset, inter frames
 // are skipped until an intra frame arrives.
+//
+// New header packets in the stream (a chained stream, or an encoder that changed its frame size or
+// setup mid-stream) start a new frame decoder for them once all three have arrived; pictures then
+// leave at the new size (the picture pool follows), with the new colour and pixel aspect. Headers
+// that repeat the current ones change nothing.
 
 import CoreVideo
 import Foundation
 
 final class TheoraDecoder: NativeVideoDecoder {
+  private let pool: NativePicturePool
+  private var stream: TheoraFrameDecoder
+  /// The header packets [stream] was made from, and new ones being collected.
+  private var headers: [Data]
+  private var pendingHeaders: [Data] = []
+  private var lastPicture: CVPixelBuffer?
+
+  var width: Int { stream.info.pictureWidth }
+  var height: Int { stream.info.pictureHeight }
+
+  convenience init?(track: MkvTrack) {
+    guard track.codecId == "V_THEORA", let config = track.codecPrivate,
+          let headers = TheoraHeaders.splitXiphLaced(config) else { return nil }
+    self.init(headers: headers, track: track)
+  }
+
+  init?(headers: [Data], track: MkvTrack) {
+    pool = NativePicturePool(track: track, siting: .center)
+    guard let stream = Self.makeStream(headers, pool: pool) else { return nil }
+    self.stream = stream
+    self.headers = headers
+  }
+
+  func decode(_ packet: Data, ptsNs: Int64, dtsNs: Int64?, keyframe: Bool) -> [NativePicture] {
+    guard let first = packet.first else {
+      // A dropped frame: the previous picture again.
+      guard let lastPicture else { return [] }
+      return [NativePicture(pixels: lastPicture, ptsNs: ptsNs, durationNs: nil)]
+    }
+    if first & 0x80 != 0 {
+      takeHeader(packet)
+      return []
+    }
+    guard let picture = stream.decode(packet) else { return [] }
+    lastPicture = picture
+    return [NativePicture(pixels: picture, ptsNs: ptsNs, durationNs: nil)]
+  }
+
+  func flush() -> [NativePicture] { [] }
+
+  func reset() {
+    stream.reset()
+    pendingHeaders.removeAll()
+    lastPicture = nil
+  }
+
+  /// Collects a header packet; the setup header completes a set, which replaces the stream's
+  /// decoder when it differs from the current headers (its references go: the next frame is intra).
+  private func takeHeader(_ packet: Data) {
+    switch packet.first {
+    case 0x80:
+      pendingHeaders = [packet]
+    case 0x81, 0x82:
+      guard !pendingHeaders.isEmpty else { return }
+      pendingHeaders.append(packet)
+    default:
+      return
+    }
+    guard packet.first == 0x82 else { return }
+    let set = pendingHeaders
+    pendingHeaders.removeAll()
+    guard Self.identity(set) != Self.identity(headers), let next = Self.makeStream(set, pool: pool) else { return }
+    stream = next
+    headers = set
+    lastPicture = nil
+  }
+
+  /// The identification and setup headers (the comment header changes nothing decoded).
+  private static func identity(_ set: [Data]) -> [Data] {
+    set.filter { $0.first != 0x81 }
+  }
+
+  /// A frame decoder for [headers], with the pool set to its colour and pixel aspect.
+  private static func makeStream(_ headers: [Data], pool: NativePicturePool) -> TheoraFrameDecoder? {
+    guard let (info, setup) = TheoraHeaders.parse(headers) else { return nil }
+    switch info.colorSpace {
+    case 1: pool.setStreamColour(NativePicturePool.Colour(primaries: 6, transfer: nil, matrix: 6))
+    case 2: pool.setStreamColour(NativePicturePool.Colour(primaries: 5, transfer: nil, matrix: 5))
+    default: pool.setStreamColour(NativePicturePool.Colour())
+    }
+    pool.setStreamAspect(h: info.aspectNumerator, v: info.aspectDenominator)
+    return TheoraFrameDecoder(info: info, setup: setup, pool: pool)
+  }
+}
+
+/// The frame decoder of one set of headers: its geometry, tables, reference frames and per-frame
+/// state, allocated once.
+final class TheoraFrameDecoder {
   let info: TheoraInfo
   let setup: TheoraSetup
   let layout: TheoraLayout
   let pool: NativePicturePool
-
-  var width: Int { info.pictureWidth }
-  var height: Int { info.pictureHeight }
 
   // Reference frames: three stores; [previous] and [golden] index into them (the same after an
   // intra frame).
   let frames: [TheoraFrame]
   var previous: Int?
   var golden: Int?
-  private var lastPicture: CVPixelBuffer?
 
   // Per-frame state, allocated once per stream.
   let huffman: TheoraArray<UInt32>
@@ -54,27 +143,12 @@ final class TheoraDecoder: NativeVideoDecoder {
   var qiCount = 1
   var intraFrame = true
 
-  convenience init?(track: MkvTrack) {
-    guard track.codecId == "V_THEORA", let config = track.codecPrivate,
-          let headers = TheoraHeaders.splitXiphLaced(config) else { return nil }
-    self.init(headers: headers, track: track)
-  }
-
-  init?(headers: [Data], track: MkvTrack) {
-    guard let (info, setup) = TheoraHeaders.parse(headers) else { return nil }
+  init(info: TheoraInfo, setup: TheoraSetup, pool: NativePicturePool) {
     self.info = info
     self.setup = setup
     let layout = TheoraLayout(info)
     self.layout = layout
-    pool = NativePicturePool(track: track, siting: .center)
-    switch info.colorSpace {
-    case 1: pool.setStreamColour(NativePicturePool.Colour(primaries: 6, transfer: nil, matrix: 6))
-    case 2: pool.setStreamColour(NativePicturePool.Colour(primaries: 5, transfer: nil, matrix: 5))
-    default: break
-    }
-    if info.aspectNumerator > 0, info.aspectDenominator > 0 {
-      pool.setStreamAspect(h: info.aspectNumerator, v: info.aspectDenominator)
-    }
+    self.pool = pool
     frames = (0..<3).map { _ in TheoraFrame(layout.planes) }
     zigzag = TheoraArray(64, 0)
     for (i, ci) in TheoraTables.zigzag.enumerated() { zigzag.pointer[i] = UInt8(ci) }
@@ -97,29 +171,22 @@ final class TheoraDecoder: NativeVideoDecoder {
     superblockFlags = TheoraArray(layout.superblockCount, 0)
   }
 
-  func decode(_ packet: Data, ptsNs: Int64, dtsNs: Int64?, keyframe: Bool) -> [NativePicture] {
-    guard !packet.isEmpty else {
-      // A dropped frame: the previous picture again.
-      guard let lastPicture else { return [] }
-      return [NativePicture(pixels: lastPicture, ptsNs: ptsNs, durationNs: nil)]
-    }
+  /// Decodes one frame packet; the picture to show, or nil when the frame can't be decoded.
+  func decode(_ packet: Data) -> CVPixelBuffer? {
     let ok = packet.withUnsafeBytes { raw -> Bool in
       guard let base = raw.bindMemory(to: UInt8.self).baseAddress else { return false }
       var r = TheoraBitReader(base, count: raw.count)
       return decodeFrame(&r)
     }
-    guard ok, let previous, let picture = output(frames[previous]) else { return [] }
-    lastPicture = picture
-    return [NativePicture(pixels: picture, ptsNs: ptsNs, durationNs: nil)]
+    guard ok, let previous else { return nil }
+    return output(frames[previous])
   }
-
-  func flush() -> [NativePicture] { [] }
 
   func reset() {
     previous = nil
     golden = nil
-    lastPicture = nil
   }
+
 
   // MARK: - Frame
 
