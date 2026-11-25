@@ -65,6 +65,26 @@ Rules for every conflict:
       decoders get the same treatment as the old ones.
 - [ ] Push `v1.2-wip`. Merge into `main` only after the test pass (section 3).
 
+### Paused format branches (2026-11-25)
+
+Paused to free the Mac. Each is pushed as a work-in-progress commit and has **not been compiled
+yet**. Resume each one by building the harness first, then continuing the list below.
+
+- [ ] `formats-audio`: the standalone audio reader (tags, cover art, seeking), TTA, and DSD
+      (DSF/DFF with DST and our own DSD-to-PCM filter) are written. AMR, APE, WavPack,
+      Musepack, AC-4 and MPEG-H are stubs. Next steps are in
+      `docs/v1.2/player/formats-audio-STATUS.md` on that branch.
+- [ ] `formats-real`: the RealMedia reader and headers are written, plus the RealVideo 1/2 tables
+      and table generators. The decoders (RV10–RV40, Cook, ATRAC3, Sipro, RealAudio 14.4/28.8)
+      are stubs.
+- [ ] `formats-video`: Cinepak, MS Video-1/RLE, the Apple classic codecs (RLE, SMC, RPZA) and a
+      shared decoded-frame output are written. DV, Indeo 3/4/5, SVQ1/3, DNxHD/HR, FFV1,
+      HuffYUV, Ut Video, Bink and Smacker are not started.
+- [ ] `formats-containers`: sidecar subtitles (SRT, VTT, ASS, MicroDVD, SubViewer, SAMI, TTML,
+      LRC, SBV, MPL2, TMPlayer), WebVTT/TTML/tx3g in MP4 and MKV, the file types in Info.plist,
+      and the Dart routing and library classification are written. MXF, WTV/DVR-MS, the raw
+      elementary-stream readers and 3GP checks are not started.
+
 ## 3. Test pass (one pass, after the merge)
 
 - [ ] DTS core, DTS-HD MA and TrueHD bit-exact regressions.
