@@ -161,3 +161,71 @@ branch is merged and the single test pass confirms it.
 | `worktree-agent-ae8b7f82329845e6c` | MPEG-4 Part 2/Xvid, H.263/Sorenson, MJPEG, MP1/MP2 audio, LATM AAC, VOB/MPG reader with cell clock stitching and IFO palettes, VobSub, WMV1/WMV2/MP43, codec sniffing in AVI/ASF | MPEG-4 RVLC and 2–3 point GMC need sources; WMV2 transform/deblock written from memory of the reference |
 | `gap-readers` | (running) own MP4/MOV reader, HEVC/ASF reorder, HDR SEI, chained Ogg, DVB/teletext subtitles, lighter TS link probe | — |
 | `gap-audio` | (running) WMA Voice, WMA Pro DRC, WMA Lossless prediction, delay trims, Vorbis > 8 channels, Opus ambisonics | — |
+
+## Robustness (branch `robustness`, in progress, paused 2026-11-25)
+
+Goal: the readers and decoders never crash, hang or use unbounded memory on broken, truncated or
+hostile files, and recover wherever a reference decoder does.
+
+**Tools** (`packages/dovo_avplayer/tool/native_codecs/`; test media stays outside the repo in
+`~/Desktop/vecvel/dovo-test-media/`):
+
+- `robust.swift`: harness modes `probe`, `fuzz`, `mutate`, `replay`. Each runs in a child process
+  with a time and a memory limit (exit 98 / 97), so a trap, a hang or runaway memory is recorded.
+- `corpus.py`: every corpus file through `probe`, compared with the reference tools (container,
+  tracks, packet counts, decoded frame and sample counts, PSNR / SNR of the output). Writes
+  `report.tsv`, `report.json` and `summary.txt`.
+- `fuzz.py`: mutations of small seed files (byte and bit flips, truncation, corrupted length
+  fields, duplicated / removed / overwritten chunks), per reader and per decoder (packet bundles).
+  Failing inputs are saved under the test-media folder and replay with `replay`.
+- `make_seeds.sh`: writes the 46 seed files.
+- `run.sh` takes `DOVO_HARNESS_OUT`, `DOVO_HARNESS_FLAGS` (`-g`, `-sanitize=address`) and
+  `DOVO_HARNESS_BUILD_ONLY`.
+
+**Corpus.** 851 files from 38 directories of the public sample suite (about 550 MB).
+
+| Run | ok | mismatch | unsupported | crash | hang | memory | skipped (not ours) |
+|---|---|---|---|---|---|---|---|
+| Before (v1.2-wip at 207610ed) | 458 | 62 | 23 | 2 | 0 | 1 | 305 |
+| After | not run yet | | | | | | |
+
+**Fixed so far (compiles unverified: the last build was stopped at the pause).**
+
+- Overflow traps on file fields in the ASF, Matroska, Ogg, FLV, AVI, TS, PS and MP4 readers
+  (64-bit sizes and counts, times computed in floating point, timestamp products): capped reads
+  and saturating helpers in `Bytes` (`i64le`, `ns`, `int`, `mul`, `add`).
+- The two corpus crashes (WMA Lossless files: ASF frame time overflow) and the memory case (MP4
+  with hours of PCM: one table entry per frame; now runs of up to 1024 frames, which also fixes
+  QuickTime's "sample size 1" PCM being read four times too short).
+- Allocation caps on MP4 sample tables and the ASF index; overflow-safe bounds in the byte sources.
+- Matroska: resync to the next cluster after a damaged element (`nextCluster`), EBML lacing size
+  checks, zlib-compressed tracks (Compression framework).
+
+**Fuzzing so far.** Only short triage runs on the baseline (a few thousand mutations, readers
+only): crashes in `AsfDemuxer` (header objects, on nearly every mutation), `OggDemuxer` (granule
+times, seek), `MkvDemuxer` (Info duration, element walk), `FlvDemuxer` (metadata numbers),
+`Mp4Demuxer.init` and `TrueHdDecoder.decode`. The fixes above cover the located ones; the full
+budget (several thousand per reader and decoder) has not been run.
+
+**Next steps.**
+
+1. Build (`run.sh` with `DOVO_HARNESS_BUILD_ONLY=1`; do not edit sources while it builds), then
+   the gates: DTS / TrueHD bit-exact checks, the iOS typecheck, no third-party names.
+2. `fuzz.py --mode reader`, then `--mode decoder`, one job at a time; fix by location; repeat until
+   a full budget finds nothing. Then one pass with an address-sanitizer build for the decoders
+   that use raw pointers.
+3. Re-run `corpus.py` for the "after" row.
+4. Files the reference plays and we don't, still open: `mkv/zero_length_block.mks` and
+   `mpeg2/matrixbench_mpeg2.lq1.mpg` (MPEG-1 system stream) and `dts/dts.ts` (audio-only TS) get no
+   reader; `ogg/videotest.ogv` (VP8 in Ogg); TS files with missing audio tracks (`loewe.ts`,
+   `pmtchange.ts`, `dvbsubtest_filter.ts`); `mpeg2/dvd_*.vob` (no video track); `mpeg4/demo.m4v`
+   (0 of 42 frames); `truehd/ticket-1726-monocut.thd` and `opus/tron.6ch.tinypkts.mka` (no sound);
+   Ogg Vorbis files that stop early (`vorbis/beta4-test_small.ogg`, `chained-meta.ogg`); WMV3 in
+   Matroska (`vc1/SMM*.rcv`); `flv/multitrack.flv`; MOV edit lists (packet counts differ).
+5. Decoder output that differs from the reference in the baseline, to investigate (some may be
+   the comparison's channel or delay matching): DTS through Matroska (SNR about 12 dB), VC-1
+   (20 to 43 dB), MPEG-2 field pictures, WMA Pro, MS-MPEG-4 v3, VP9 4:4:0 and 12-bit, MJPEG fields.
+6. Concealment: a damaged VP8 / VP9 frame is dropped today (VP9 then waits for a keyframe);
+   MPEG-2 and MPEG-4 slices are not concealed. Planned: motion-compensated concealment from the
+   previous picture for damaged slices, and continuing after a damaged frame without waiting
+   for a keyframe.
