@@ -304,9 +304,12 @@ final class AvPlayerSession: NSObject {
     let ok = await player.open(request, url: url)
     guard gen == generation, !disposed, native === player else { return }
     if !ok {
+      let failure = player.openFailure
       player.dispose()
       native = nil
       if let layer = surface?.playerLayer { makePipController(for: layer) }
+      if failure == .encrypted { return fail(AvMappedError(code: .encrypted, message: DiscError.encrypted.message)) }
+      if let failure { return fail(AvMappedError(code: .other, message: failure.message)) }
       fail(.unsupported("native: not playable"))
       return
     }

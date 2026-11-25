@@ -11,6 +11,8 @@ enum AvErrorCode: String {
   case unsupported
   case network
   case decode
+  /// A disc whose streams are still encrypted (AACS, BD+, CSS): never played, never handed over.
+  case encrypted
   case other
 }
 

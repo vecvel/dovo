@@ -44,7 +44,15 @@ extension NativeMkvProbe {
   static func probe(_ url: URL) async -> AvCanPlayResult {
     await withCheckedContinuation { (continuation: CheckedContinuation<AvCanPlayResult, Never>) in
       DispatchQueue.global(qos: .userInitiated).async {
-        guard let demuxer = MediaReaders.open(url) else {
+        let opened: MediaReader?
+        do {
+          opened = try MediaReaders.openChecked(url)
+        } catch {
+          let reason = (error as? DiscError)?.message ?? "not readable"
+          continuation.resume(returning: AvCanPlayResult(playable: false, hasVideo: true, hasAudio: true, reason: "native: \(reason)"))
+          return
+        }
+        guard let demuxer = opened else {
           continuation.resume(returning: AvCanPlayResult(playable: false, hasVideo: false, hasAudio: false,
                                                          reason: "native: container not readable"))
           return
@@ -68,6 +76,10 @@ final class NativeMkvPlayer: NSObject {
   private var plan: NativeMkvProbe.Plan?
   /// What the open file is and how it plays, for the statistics view (set once it opens).
   private var mediaInfo: AvMediaInfoMsg?
+  /// The file's chapters (a Blu-ray playlist's marks), for the state.
+  private var chapterMsgs: [AvChapterMsg] = []
+  /// Why a disc didn't open (main thread; set before `open` returns false).
+  private(set) var openFailure: DiscError?
   private var subtitles: NativeSubtitles?
   /// The user's audio, picture and subtitle settings (NativeMkvPlayerSettings.swift).
   let settings: NativePlayerSettings
@@ -189,12 +201,21 @@ final class NativeMkvPlayer: NSObject {
     self.url = url
     loading = true
     onChange()
+    let failure = DiscFailureBox()
     let made: (MediaReader, NativeMkvProbe.Plan, NativeSubtitles, NativeVideoRoute?)? = await withCheckedContinuation { continuation in
       queue.async {
         // The hardware path on the layer; else a software decoder, or the fallback player when
         // nothing takes the stream. Interlaced H.264 / MPEG-2 decode in hardware into the picture path, which
         // deinterlaces.
-        guard let demuxer = MediaReaders.open(url), let plan = NativeMkvProbe.plan(demuxer) else {
+        let opened: MediaReader?
+        do {
+          opened = try MediaReaders.openChecked(url)
+        } catch {
+          // A disc that can't play (encrypted, no title): say why rather than "not playable".
+          failure.value = error as? DiscError
+          opened = nil
+        }
+        guard let demuxer = opened, let plan = NativeMkvProbe.plan(demuxer) else {
           continuation.resume(returning: nil)
           return
         }
@@ -209,6 +230,7 @@ final class NativeMkvPlayer: NSObject {
       }
     }
     guard !disposed else { return false }
+    openFailure = failure.value
     loading = false
     guard let (demuxer, plan, subtitles, route) = made else { return false }
     let frameNs = plan.video?.defaultDurationNs ?? 41_708_333
@@ -259,7 +281,12 @@ final class NativeMkvPlayer: NSObject {
     }
     synchronizer.setRate(0, time: NativeSamples.time(ns: startNs))
     let bytes = Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
-    mediaInfo = Self.mediaInfo(reader: demuxer, plan: plan, route: route, bytes: bytes)
+    mediaInfo = Self.mediaInfo(reader: demuxer, plan: plan, route: route,
+                               bytes: (demuxer as? MediaDiscInfo)?.discBytes ?? bytes)
+    if let disc = demuxer as? MediaDiscInfo { mediaInfo?.container = disc.discName }
+    chapterMsgs = ((demuxer as? MediaChapterProviding)?.chapters ?? []).map {
+      AvChapterMsg(startMs: $0.startNs / 1_000_000, title: $0.title)
+    }
     opened = true
     startTick()
     let token = beginPreroll()
@@ -1333,7 +1360,8 @@ final class NativeMkvPlayer: NSObject {
       tracks: tracks,
       errorCode: errorCode,
       errorMessage: errorMessage,
-      info: currentMediaInfo
+      info: currentMediaInfo,
+      chapters: chapterMsgs.isEmpty ? nil : chapterMsgs
     )
   }
 
@@ -1500,4 +1528,10 @@ protocol NativeCastRemote: AnyObject {
   func play()
   func pause()
   func skip(byMs ms: Int64, completion: @escaping () -> Void)
+}
+
+/// Why a disc didn't open, handed from the demux queue to the main thread through the open's
+/// continuation (written before it resumes, read after).
+private final class DiscFailureBox {
+  var value: DiscError?
 }

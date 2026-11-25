@@ -15,6 +15,12 @@
 // keyframe indexes and scans against the test media, the nominal grid, and a programme change in
 // a transport stream through the scan and the packager's discontinuities. With DOVO_SCAN_GB=<n>
 // it also times the transport stream pre-scan on an n GB file at a broadcast bit rate.
+//
+// Discs (DiscChecks.swift): `demux` also takes a disc (an `.iso`, a BDMV or VIDEO_TS folder, a disc
+// root, `index.bdmv`) and reads its main title; `bdinfo <disc>` lists the titles, the main one,
+// its chapters and streams; `bdmake <dir> [iso]` writes the synthetic test Blu-ray (and a UDF 2.50
+// image of it). `selfcheck` also runs the disc checks: title choice, multi-clip continuity, seek
+// accuracy, chapters, encrypted-disc refusal, UDF images with a metadata partition, DVD title sets.
 
 import AVFoundation
 import CoreMedia
@@ -27,10 +33,10 @@ func fail(_ message: String) -> Never {
 }
 
 let args = CommandLine.arguments
-guard args.count >= 3 else { fail("usage: native_codecs dts|thd|mkvaudio|rewrap|hls|hlsserve|selfcheck <file> [out]") }
+guard args.count >= 3 else { fail("usage: native_codecs dts|thd|mkvaudio|rewrap|hls|hlsserve|demux|bdinfo|bdmake|selfcheck <file> [out]") }
 // Modes that read the file through a reader don't load it whole.
 let data: Data = {
-  if ["mkvaudio", "rewrap", "hls", "hlsserve", "selfcheck", "demux"].contains(args[1]) { return Data() }
+  if ["mkvaudio", "rewrap", "hls", "hlsserve", "selfcheck", "demux", "bdinfo", "bdmake"].contains(args[1]) { return Data() }
   guard let bytes = FileManager.default.contents(atPath: args[2]) else { fail("can't read the file") }
   return bytes
 }()
@@ -281,6 +287,10 @@ case "hlsserve":
     print(url.appendingPathComponent("master.m3u8").absoluteString)
   }
   dispatchMain()
+case "bdinfo":
+  DiscChecks.info(args[2])
+case "bdmake":
+  DiscChecks.make(args[2], image: args.count >= 4 && args[3] == "iso")
 case "selfcheck":
   exit(SelfCheck.run() ? 0 : 1)
 default:
@@ -314,6 +324,7 @@ enum SelfCheck {
     nominalGrid()
     programmeChange()
     largeTsScan()
+    failures += DiscChecks.run()
     print(failures == 0 ? "selfcheck passed" : "selfcheck: \(failures) failed")
     return failures == 0
   }

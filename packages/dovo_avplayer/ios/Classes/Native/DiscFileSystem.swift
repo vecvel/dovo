@@ -200,8 +200,8 @@ struct DiscLocation {
   /// The disc's own place, for caching what was read from it.
   let key: String
 
-  /// The extensions that open as a disc: an image, or a Blu-ray `index.bdmv`.
-  static let extensions: Set<String> = ["iso", "bdmv"]
+  /// The extensions that open as a disc: an image, a Blu-ray `index.bdmv`, a DVD `VIDEO_TS.IFO`.
+  static let extensions: Set<String> = ["iso", "bdmv", "ifo"]
 
   /// Whether [url] may be a disc, without reading it (an image or `index.bdmv` by extension, or a
   /// local folder).
@@ -217,8 +217,8 @@ struct DiscLocation {
     return (scheme == "http" || scheme == "https") && url.pathExtension.lowercased() == "iso"
   }
 
-  /// The disc at [url]: an image (`.iso`), a disc root folder, its BDMV or VIDEO_TS folder, or a
-  /// Blu-ray `index.bdmv`; nil when [url] is none of these.
+  /// The disc at [url]: an image (`.iso`), a disc root folder, its BDMV or VIDEO_TS folder, a
+  /// Blu-ray `index.bdmv` or a DVD `VIDEO_TS.IFO`; nil when [url] is none of these.
   static func find(_ url: URL) -> DiscLocation? {
     let ext = url.pathExtension.lowercased()
     if ext == "iso" {
@@ -231,6 +231,12 @@ struct DiscLocation {
       let root = url.deletingLastPathComponent().deletingLastPathComponent()
       let files = FolderDiscFileSystem(root: root)
       return files.exists("BDMV/index.bdmv") ? DiscLocation(kind: .bluRay, files: files, key: root.path) : nil
+    }
+    if ext == "ifo" {
+      // VIDEO_TS/VIDEO_TS.IFO: the disc root is the VIDEO_TS folder's parent.
+      guard url.lastPathComponent.uppercased() == "VIDEO_TS.IFO" else { return nil }
+      let root = url.deletingLastPathComponent().deletingLastPathComponent()
+      return locate(FolderDiscFileSystem(root: root), key: root.path)
     }
     var directory: ObjCBool = false
     guard FileManager.default.fileExists(atPath: url.path, isDirectory: &directory), directory.boolValue else { return nil }

@@ -81,6 +81,8 @@ String formatPlaybackSpeed(double speed) {
 String playerErrorMessage(PlayerError error) {
   return switch (error) {
     FileNotFound() => "Couldn't find this video. It may have been moved or deleted.",
+    UnsupportedFormat(format: 'encrypted disc') =>
+      "This disc is encrypted. Dovo plays only unencrypted disc copies.",
     UnsupportedFormat() => "This video's format isn't supported.",
     DecoderInitFailed() => 'Hardware decoding failed, so Dovo switched to software decoding.',
     NetworkUnreachable() => "Can't reach this stream. Check your connection and try again.",
