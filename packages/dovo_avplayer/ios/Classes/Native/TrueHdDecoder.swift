@@ -367,28 +367,51 @@ final class TrueHdDecoder: NativePcmDecoder {
     return true
   }
 
-  /// The FIR + IIR prediction of channel [ch] over [count] samples from [from].
+  /// The FIR + IIR prediction of channel [ch] over [count] samples from [from]: the channel's
+  /// samples go through the SIMD kernel (Simd/dovo_simd_audio_truehd.c) or the Swift reference.
   private func filter(_ s: inout Substream, _ ch: Int, from: Int, count: Int) {
     var c = s.channels[ch]
     let firOrder = c.fir.order, iirOrder = c.iir.order
     let shift = firOrder > 0 ? c.fir.shift : c.iir.shift
     let mask: Int32 = ~((1 << s.quantStep[ch]) - 1)
+    let firCoeff = c.fir.coeff, iirCoeff = c.iir.coeff
+    var firState = c.fir.state, iirState = c.iir.state
+    withUnsafeTemporaryAllocation(of: Int32.self, capacity: count) { buffer in
+      let x = buffer.baseAddress!
+      for i in 0..<count { x[i] = samples[from + i][ch] }
+      if NativeSimd.enabled {
+        dovo_truehd_filter(x, Int32(count), &firState, firCoeff, Int32(firOrder), &iirState, iirCoeff,
+                           Int32(iirOrder), Int32(shift), mask)
+      } else {
+        Self.predictReference(x, count: count, firState: &firState, firCoeff: firCoeff, firOrder: firOrder,
+                              iirState: &iirState, iirCoeff: iirCoeff, iirOrder: iirOrder, shift: shift, mask: mask)
+      }
+      for i in 0..<count { samples[from + i][ch] = x[i] }
+    }
+    c.fir.state = firState
+    c.iir.state = iirState
+    s.channels[ch] = c
+  }
+
+  /// The Swift reference of the prediction filter, in place over [count] contiguous samples.
+  static func predictReference(_ x: UnsafeMutablePointer<Int32>, count: Int, firState: inout [Int32], firCoeff: [Int32],
+                               firOrder: Int, iirState: inout [Int32], iirCoeff: [Int32], iirOrder: Int, shift: Int,
+                               mask: Int32) {
     for i in 0..<count {
       var accum: Int64 = 0
-      for k in 0..<firOrder { accum += Int64(c.fir.state[k]) * Int64(c.fir.coeff[k]) }
-      for k in 0..<iirOrder { accum += Int64(c.iir.state[k]) * Int64(c.iir.coeff[k]) }
+      for k in 0..<firOrder { accum += Int64(firState[k]) * Int64(firCoeff[k]) }
+      for k in 0..<iirOrder { accum += Int64(iirState[k]) * Int64(iirCoeff[k]) }
       let predicted = Int32(truncatingIfNeeded: accum >> Int64(shift))
-      let result = (predicted &+ samples[from + i][ch]) & mask
+      let result = (predicted &+ x[i]) & mask
       // Newest first; the whole history moves, whatever the order (a later block may use more).
       for k in stride(from: 7, to: 0, by: -1) {
-        c.fir.state[k] = c.fir.state[k - 1]
-        c.iir.state[k] = c.iir.state[k - 1]
+        firState[k] = firState[k - 1]
+        iirState[k] = iirState[k - 1]
       }
-      c.fir.state[0] = result
-      c.iir.state[0] = result &- predicted
-      samples[from + i][ch] = result
+      firState[0] = result
+      iirState[0] = result &- predicted
+      x[i] = result
     }
-    s.channels[ch] = c
   }
 
   /// Applies the output substream's primitive matrices to the decoded channels.
