@@ -8,8 +8,8 @@
 // start, an empty set at its stop), so the subtitle surface draws both the same way.
 //
 // The 16-colour palette comes from the track's `.idx`-style private data ("palette:" and "size:"
-// lines, as Matroska stores it); a DVD program stream doesn't carry it (it lives in the disc's IFO
-// files), so those tracks fall back to a fixed light-text-dark-outline palette.
+// lines, as Matroska stores it); for a DVD VOB the program stream reader adds it from the title
+// set's IFO file. Without one, a fixed light-text-dark-outline palette stands in.
 
 import CoreGraphics
 import Foundation

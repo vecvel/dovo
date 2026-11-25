@@ -140,7 +140,9 @@ enum MediaReaders {
   /// The reader for [url], or nil when no reader knows the file.
   static func open(_ url: URL) -> MediaReader? {
     guard let source = ByteSources.open(url) else { return nil }
-    return open(source, extension: url.pathExtension.lowercased())
+    let reader = open(source, extension: url.pathExtension.lowercased())
+    if let ps = reader as? MpegPsDemuxer, let palette = MpegPsDemuxer.discPalette(forVob: url) { ps.useDiscPalette(palette) }
+    return reader
   }
 
   /// The reader for [source]: by its first bytes, with [ext] breaking ties (MPEG-TS has no magic

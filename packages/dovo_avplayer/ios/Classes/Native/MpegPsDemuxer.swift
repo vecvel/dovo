@@ -20,7 +20,9 @@
 // - Seeking: a bisection on the video stream's times, then a forward scan for the last pack that
 //   starts a keyframe at or before the target. Duration: the last time near the end minus the first.
 //
-// Discontinuous times (VOB files of several cells or angles) are not stitched together.
+// - Clock jumps (VOB files of several cells) are stitched while reading in order.
+// - DVD subpicture colours: the disc's palette from the title set's IFO file next to a VOB.
+//
 // Nothing is logged (rule 30).
 
 import Foundation
@@ -152,8 +154,11 @@ final class MpegPsDemuxer: MediaReader {
         guard let h = cursor.peek(14).map({ [UInt8]($0) }) else { return nil }
         if h[4] & 0xC0 == 0x40 {
           cursor.skip(14 + Int64(h[13] & 7))
+          lastPackClock = Int64(h[4] & 0x38) << 27 | Int64(h[4] & 0x03) << 28 | Int64(h[5]) << 20
+            | Int64(h[6] & 0xF8) << 12 | Int64(h[6] & 0x03) << 13 | Int64(h[7]) << 5 | Int64(h[8] >> 3)
         } else if h[4] & 0xF0 == 0x20 {
           cursor.skip(12)
+          lastPackClock = Self.timestamp(h, 4)
         } else {
           cursor.skip(4)
           continue
@@ -254,7 +259,23 @@ final class MpegPsDemuxer: MediaReader {
     return d >= (1 << 32) ? d - (1 << 33) : d
   }
 
-  private func ns(_ raw: Int64) -> Int64 { Self.signedDelta(raw, base) * 100_000 / 9 }
+  private func ns(_ raw: Int64) -> Int64 { Self.signedDelta(raw + clockOffset, base) * 100_000 / 9 }
+
+  // Discontinuities: DVD files made of several cells restart or jump their clocks; while reading
+  // in order, a jump in the pack clock shifts every later time so playback stays continuous.
+  private var lastPackClock: Int64 = 0
+  private var previousPackClock: Int64?
+  private var clockOffset: Int64 = 0
+
+  private func followPackClock() {
+    defer { previousPackClock = lastPackClock }
+    guard let previous = previousPackClock else { return }
+    let step = Self.signedDelta(lastPackClock, previous)
+    // Packs are milliseconds apart: a step back, or one of more than two seconds, is a new clock.
+    if step < -9000 || step > 180_000 {
+      clockOffset += previous + 3600 - lastPackClock
+    }
+  }
 
   /// The stream key of a PES (private stream 1 sub-streams are separate streams) and where its
   /// elementary data starts after any sub-stream header.
@@ -387,6 +408,7 @@ final class MpegPsDemuxer: MediaReader {
   /// Reads one unit into its stream; false at the end.
   private func step() -> Bool {
     guard let unit = nextUnit() else { return false }
+    if case .pack = unit, !probing { followPackClock() }
     guard case .pes(let id, let bytes) = unit, let header = Self.pesHeader(bytes), header.start < bytes.count else {
       return true
     }
@@ -649,10 +671,49 @@ final class MpegPsDemuxer: MediaReader {
     drainAudio(s, final: true)
   }
 
+  // MARK: - DVD palette
+
+  /// Gives the subpicture tracks the disc's 16-colour palette (RGB) as `.idx`-style private data.
+  func useDiscPalette(_ rgb: [UInt32]) {
+    guard rgb.count == 16 else { return }
+    let line = "palette: " + rgb.map { String(format: "%06x", $0 & 0xFFFFFF) }.joined(separator: ", ") + "\n"
+    for i in tracks.indices where tracks[i].codecId == "S_VOBSUB" {
+      let size = tracks[i].codecPrivate.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+      tracks[i].codecPrivate = Data((size + line).utf8)
+    }
+  }
+
+  /// The palette of the title set a VOB belongs to (`VTS_nn_k.VOB` → `VTS_nn_0.IFO`): the first
+  /// programme chain's colour lookup table, converted from Y Cr Cb to RGB.
+  static func discPalette(forVob url: URL) -> [UInt32]? {
+    guard url.isFileURL else { return nil }
+    let name = url.deletingPathExtension().lastPathComponent
+    guard let underscore = name.lastIndex(of: "_") else { return nil }
+    let stem = String(name[..<underscore]) + "_0"
+    let folder = url.deletingLastPathComponent()
+    let candidates = ["IFO", "ifo", "BUP", "bup"].map { folder.appendingPathComponent(stem).appendingPathExtension($0) }
+    guard let ifo = candidates.lazy.compactMap({ try? Data(contentsOf: $0, options: .mappedIfSafe) }).first,
+          ifo.count > 0x100, ifo.prefix(12) == Data("DVDVIDEO-VTS".utf8) else { return nil }
+    let b = [UInt8](ifo)
+    func u32(_ i: Int) -> Int { i + 4 <= b.count ? Bytes.u32be(b, i) : -1 }
+    let table = u32(0xCC) * 2048
+    guard table > 0, table + 16 <= b.count else { return nil }
+    let chain = table + u32(table + 12)
+    let colours = chain + 0xA4
+    guard chain > table, colours + 64 <= b.count else { return nil }
+    return (0..<16).map { i in
+      let y = Double(b[colours + i * 4 + 1]), cr = Double(b[colours + i * 4 + 2]) - 128, cb = Double(b[colours + i * 4 + 3]) - 128
+      func c(_ v: Double) -> UInt32 { UInt32(max(0, min(255, v.rounded()))) }
+      return c(y + 1.402 * cr) << 16 | c(y - 0.344 * cb - 0.714 * cr) << 8 | c(y + 1.772 * cb)
+    }
+  }
+
   // MARK: - Seeking
 
   private func rewind(to offset: Int64) {
     cursor.seek(offset)
+    previousPackClock = nil
+    clockOffset = 0
     pending.removeAll(keepingCapacity: true)
     pendingHead = 0
     flushed = false
@@ -660,6 +721,8 @@ final class MpegPsDemuxer: MediaReader {
   }
 
   func seek(toNs target: Int64, videoTrack: Int?) {
+    clockOffset = 0
+    previousPackClock = nil
     let key = videoTrack ?? tracks.first { $0.kind == .video }?.number ?? tracks.first?.number
     guard target > 0, durationNs > 0, let key else { return rewind(to: start) }
     let span = cursor.size - start
