@@ -244,6 +244,7 @@ final class AsfDemuxer: MediaReader {
   /// H.264 without parameter sets in its header: the first objects carry them.
   private func findParameterSets() {
     func waiting(_ s: Stream) -> Bool {
+      if s.video?.needsSniff == true { return true }
       guard case .annexB? = s.video?.framing else { return false }
       return !(s.video?.params?.isComplete ?? true)
     }
@@ -412,6 +413,8 @@ final class AsfDemuxer: MediaReader {
   /// One whole media object.
   private func deliver(_ s: Stream, _ data: UnsafeRawBufferPointer, timeMs: Int64, key: Bool) {
     if collectParameters {
+      // A tag the reader doesn't know: the first frame tells the codec.
+      if s.video?.needsSniff == true, !data.isEmpty { s.video = s.video?.redetected(from: Data(data)) }
       if case .annexB = s.video?.framing { s.video?.params?.collect(data, AnnexB.units(data)) }
       return
     }

@@ -63,6 +63,8 @@ struct RiffVideo {
   let framing: NalFraming
   /// Annex B streams: the parameter sets gathered so far (the header's extra data, then frames).
   var params: VideoParameterSets?
+  /// The codec has been read from the first frame (VideoCodecSniffer).
+  var sniffed = false
 
   /// Fills the track's configuration from the parameter sets once they are complete.
   mutating func finish() {
