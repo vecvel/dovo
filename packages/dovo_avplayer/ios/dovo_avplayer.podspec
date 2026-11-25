@@ -23,6 +23,11 @@ Pod::Spec.new do |s|
     'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'i386',
     # Any API newer than iOS 15.0 must sit behind @available / #available.
     'OTHER_CFLAGS' => '$(inherited) -Werror=unguarded-availability-new',
+    # The software video decoders' hot loops read and write class state from threads whose work
+    # never overlaps by construction; optimized builds skip the runtime exclusivity checks
+    # (debug builds keep them).
+    'OTHER_SWIFT_FLAGS[config=Release]' => '$(inherited) -enforce-exclusivity=unchecked',
+    'OTHER_SWIFT_FLAGS[config=Profile]' => '$(inherited) -enforce-exclusivity=unchecked',
   }
   # Privacy manifest (no tracking, no collected data, no required-reason API) in its own bundle.
   s.resource_bundles = {
