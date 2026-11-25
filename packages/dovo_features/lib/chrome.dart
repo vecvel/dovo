@@ -8,6 +8,7 @@ library dovo_features_chrome;
 export 'src/library/library_widgets.dart'
     show
         DovoInlineEmpty,
+        DovoFrameScrollView,
         DovoFrameTopInsetSliver,
         DovoLibraryFrame,
         DovoLibraryFrameScope,

@@ -464,6 +464,80 @@ class DovoFrameTopInsetSliver extends StatelessWidget {
   }
 }
 
+/// The scroll view of a [DovoLibraryFrame] body: [children] (or [itemCount] rows from
+/// [itemBuilder]) under the frame's top inset, [padding] around them. It starts with a
+/// [DovoFrameTopInsetSliver], so whatever scrolls into view (a focused field, `ensureVisible`)
+/// stops under the header rather than behind it.
+class DovoFrameScrollView extends StatelessWidget {
+  /// A scroll view of [children].
+  const DovoFrameScrollView({
+    super.key,
+    this.padding = EdgeInsets.zero,
+    this.controller,
+    this.keyboardDismissBehavior = ScrollViewKeyboardDismissBehavior.manual,
+    this.physics,
+    required List<Widget> this.children,
+  })  : itemCount = null,
+        itemBuilder = null,
+        child = null;
+
+  /// A scroll view of one [child], laid out whole like a [SingleChildScrollView]'s.
+  const DovoFrameScrollView.single({
+    super.key,
+    this.padding = EdgeInsets.zero,
+    this.controller,
+    this.keyboardDismissBehavior = ScrollViewKeyboardDismissBehavior.manual,
+    this.physics,
+    required Widget this.child,
+  })  : itemCount = null,
+        itemBuilder = null,
+        children = null;
+
+  /// A lazy scroll view of [itemCount] rows.
+  const DovoFrameScrollView.builder({
+    super.key,
+    this.padding = EdgeInsets.zero,
+    this.controller,
+    this.keyboardDismissBehavior = ScrollViewKeyboardDismissBehavior.manual,
+    this.physics,
+    required int this.itemCount,
+    required IndexedWidgetBuilder this.itemBuilder,
+  })  : children = null,
+        child = null;
+
+  /// Space around the content; its top is the gap under the frame's inset.
+  final EdgeInsets padding;
+  final ScrollController? controller;
+  final ScrollViewKeyboardDismissBehavior keyboardDismissBehavior;
+  final ScrollPhysics? physics;
+  final List<Widget>? children;
+  final int? itemCount;
+  final IndexedWidgetBuilder? itemBuilder;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    final children = this.children;
+    final child = this.child;
+    return CustomScrollView(
+      controller: controller,
+      physics: physics,
+      keyboardDismissBehavior: keyboardDismissBehavior,
+      slivers: [
+        DovoFrameTopInsetSliver(extra: padding.top),
+        SliverPadding(
+          padding: padding.copyWith(top: 0),
+          sliver: child != null
+              ? SliverToBoxAdapter(child: child)
+              : children != null
+                  ? SliverList.list(children: children)
+                  : SliverList.builder(itemCount: itemCount!, itemBuilder: itemBuilder!),
+        ),
+      ],
+    );
+  }
+}
+
 class _PinnedInsetSliver extends LeafRenderObjectWidget {
   const _PinnedInsetSliver({required this.extent, required this.pinned});
 
@@ -687,7 +761,7 @@ class _DovoLibraryFrameState extends State<DovoLibraryFrame> with SingleTickerPr
         if (hidden > 0 && hidden < extent) {
           _animateHidden(_lastMove > 0 && limit >= extent ? 1 : 0);
         } else if (hidden > limit) {
-          _animateHidden(limit / extent);
+          _animateHidden(0);
         }
       default:
         break;
@@ -702,7 +776,7 @@ class _DovoLibraryFrameState extends State<DovoLibraryFrame> with SingleTickerPr
     final extent = _extent;
     if (!_tracks(notification, metrics) || extent == null || extent <= 0) return false;
     final limit = _hideLimit(metrics, extent);
-    if (_hidden.value * extent > limit && !_hidden.isAnimating) _animateHidden(limit / extent);
+    if (_hidden.value * extent > limit && !_hidden.isAnimating) _animateHidden(0);
     return false;
   }
 

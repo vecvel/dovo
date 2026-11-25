@@ -223,9 +223,9 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
       ),
       data: (_) => state.count == 0 && state.recoverable.isEmpty
           ? LayoutBuilder(
-              builder: (context, constraints) => ListView(
+              builder: (context, constraints) => DovoFrameScrollView(
                 padding: projectsInsets(constraints.maxWidth).copyWith(
-                  top: MediaQuery.paddingOf(context).top + dovoInnerTopInset,
+                  top: dovoInnerTopInset,
                 ),
                 children: [
                   if (_newCard case final card?) card,

@@ -27,7 +27,7 @@
 import 'dart:async';
 
 import 'package:dovo_documents/dovo_documents.dart';
-import 'package:dovo_features/chrome.dart' show DovoLibraryFrame, DovoLibraryTopBar;
+import 'package:dovo_features/chrome.dart' show DovoFrameScrollView, DovoLibraryFrame, DovoLibraryTopBar;
 import 'package:dovo_features/dovo_features.dart' show HomeProject;
 import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/library/file_actions/file_actions.dart'
@@ -589,10 +589,10 @@ class _SavedSignaturesPage extends StatelessWidget {
           onBack: () => Navigator.of(context).maybePop(),
         ),
         body: Builder(
-          builder: (context) => ListView(
+          builder: (context) => DovoFrameScrollView(
             padding: EdgeInsets.fromLTRB(
               DovoSpacing.lg,
-              MediaQuery.paddingOf(context).top + DovoSpacing.md,
+              DovoSpacing.md,
               DovoSpacing.lg,
               MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
             ),

@@ -25,7 +25,7 @@ import 'dart:math' as math;
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/library/home/home_chrome.dart' show HomeSearchRow;
 import 'package:dovo_features/src/library/home/home_tab_strip.dart' show HomeTabStrip;
-import 'package:dovo_features/src/library/library_widgets.dart' show DovoLibraryFrame;
+import 'package:dovo_features/src/library/library_widgets.dart' show DovoFrameScrollView, DovoLibraryFrame;
 import 'package:dovo_documents/dovo_documents.dart' show SignatureStore;
 import 'package:dovo_library/dovo_library.dart' show FileEntry;
 import 'package:dovo_features/src/library/home/leading_space_trim.dart' show LeadingSpaceTrim;
@@ -239,11 +239,10 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
                   // top bar's bottom padding plus this), as Library's pages start under its strip.
                   final padding = insets.copyWith(
                     // With the tabs, 16 pt under the strip like Library's pages.
-                    top: MediaQuery.paddingOf(context).top +
-                        (showTabs ? DovoSpacing.page : editHubContentGap - editHubSearchBottomPadding),
+                    top: showTabs ? DovoSpacing.page : editHubContentGap - editHubSearchBottomPadding,
                     bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
                   );
-                  return ListView(
+                  return DovoFrameScrollView(
                     key: searching ? EditHubKeys.results : PageStorageKey('edit-hub-list-${tab.name}'),
                     keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                     padding: padding,

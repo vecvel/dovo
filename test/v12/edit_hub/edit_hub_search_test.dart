@@ -19,6 +19,7 @@ import 'package:dovo_features/src/library/home/home_chrome.dart' show homeSearch
 import 'package:dovo_features/src/library/home/home_projects.dart' show homeProjectsClockProvider;
 import 'package:dovo_features/src/library/home/leading_space_trim.dart' show LeadingSpaceTrim;
 import 'package:dovo_features/src/library/import/import_providers.dart' show importStagingDirectoryProvider;
+import 'package:dovo_features/src/library/library_widgets.dart' show DovoFrameScrollView;
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -256,7 +257,7 @@ void main() {
       await type(tester, 'pdf');
       final editable = find.descendant(of: find.byKey(EditHubKeys.searchField), matching: find.byType(EditableText));
       expect(tester.widget<EditableText>(editable).focusNode.hasFocus, isTrue);
-      final list = tester.widget<ListView>(find.byKey(EditHubKeys.results));
+      final list = tester.widget<DovoFrameScrollView>(find.byKey(EditHubKeys.results));
       expect(list.keyboardDismissBehavior, ScrollViewKeyboardDismissBehavior.onDrag);
       await tester.drag(find.byKey(EditHubKeys.results), const Offset(0, -200));
       await pumpFrames(tester, count: 2);

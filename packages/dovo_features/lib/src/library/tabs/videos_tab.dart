@@ -43,7 +43,7 @@ class VideosTab extends ConsumerWidget {
       builder: (context, constraints) {
         final insets = dovoLibraryInsets(constraints.maxWidth);
         final padding =
-            insets.copyWith(top: MediaQuery.paddingOf(context).top + homeTabTopInset, bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl);
+            insets.copyWith(top: homeTabTopInset, bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl);
         final side = padding.copyWith(top: 0, bottom: 0);
         final gridWidth = constraints.maxWidth - side.horizontal;
         final columns = homeAdaptiveColumns(gridWidth);
@@ -67,6 +67,8 @@ class VideosTab extends ConsumerWidget {
           child: CustomScrollView(
             key: const PageStorageKey('library-videos-tab'),
             slivers: [
+            // The frame's header overlays the page's top.
+              const DovoFrameTopInsetSliver(),
               SliverPadding(
                 padding: padding.copyWith(bottom: 0),
                 sliver: SliverList.list(children: [

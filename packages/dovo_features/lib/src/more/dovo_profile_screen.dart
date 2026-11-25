@@ -261,9 +261,9 @@ class _DovoProfileScreenState extends ConsumerState<DovoProfileScreen> {
         final insets = DovoSpacing.pageInsets(constraints.maxWidth);
         // The narrowest phones give the fields the card's padding back.
         final cardPadding = EdgeInsets.all(constraints.maxWidth < 360 ? DovoSpacing.md : DovoSpacing.lg);
-        return ListView(
+        return DovoFrameScrollView(
           padding: insets.copyWith(
-            top: MediaQuery.paddingOf(context).top + dovoInnerTopInset,
+            top: dovoInnerTopInset,
             bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
           ),
           children: [

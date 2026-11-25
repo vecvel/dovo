@@ -149,8 +149,10 @@ class _DovoFolderScreenState extends ConsumerState<DovoFolderScreen> {
             DovoBreakpoints.isCompactWidth(constraints.maxWidth) ? const <_Crumb>[] : _crumbs(widget.path, root);
         return CustomScrollView(
           slivers: [
+            // The frame's header overlays the list's top.
+            const DovoFrameTopInsetSliver(),
             SliverPadding(
-              padding: insets.copyWith(top: MediaQuery.paddingOf(context).top + dovoInnerTopInset),
+              padding: insets.copyWith(top: dovoInnerTopInset),
               sliver: SliverToBoxAdapter(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

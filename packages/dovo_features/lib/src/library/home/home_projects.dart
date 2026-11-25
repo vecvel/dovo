@@ -444,11 +444,13 @@ class HomeProjectsTab extends ConsumerWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final insets = dovoLibraryInsets(constraints.maxWidth);
-        final padding = insets.copyWith(top: MediaQuery.paddingOf(context).top + homeTabTopInset, bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl);
+        final padding = insets.copyWith(top: homeTabTopInset, bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl);
         final columns = homeProjectColumns(constraints.maxWidth - padding.horizontal);
         return CustomScrollView(
           key: const PageStorageKey('home-projects-tab'),
           slivers: [
+            // The frame's header overlays the page's top.
+            const DovoFrameTopInsetSliver(),
             if (showHeader)
               SliverPadding(
                 padding: padding.copyWith(bottom: 0),

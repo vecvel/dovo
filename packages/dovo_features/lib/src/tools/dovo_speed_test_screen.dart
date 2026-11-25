@@ -134,9 +134,9 @@ class _DovoSpeedTestScreenState extends ConsumerState<DovoSpeedTestScreen> {
             final dialSize = math.min(_dialMaxSize, math.max(_dialMinSize, visibleHeight - _belowDialHeight));
             final dial = _dialColumn(dialSize);
             final details = _detailsColumn();
-            return SingleChildScrollView(
+            return DovoFrameScrollView.single(
               padding: insets.copyWith(
-                top: MediaQuery.paddingOf(context).top + dovoInnerTopInset,
+                top: dovoInnerTopInset,
                 bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
               ),
               child: contentWidth >= _twoColumnWidth

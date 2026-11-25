@@ -709,7 +709,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
           builder: (context, constraints) => HomeProjectsPane(
             onOpenProjects: widget.callbacks.onOpenProjects!,
             padding: dovoLibraryInsets(constraints.maxWidth).copyWith(
-              top: MediaQuery.paddingOf(context).top + homeTabTopInset,
+              top: homeTabTopInset,
               bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
             ),
           ),
@@ -721,7 +721,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
       builder: (context, constraints) {
         final insets = dovoLibraryInsets(constraints.maxWidth);
         final padding = insets.copyWith(
-          top: MediaQuery.paddingOf(context).top + homeTabTopInset,
+          top: homeTabTopInset,
           bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
         );
         // The screen reads the latest library state itself (it lives on its own route).
@@ -736,7 +736,11 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
                   };
             return CustomScrollView(
               key: PageStorageKey('home-screen-scroll-${destination.name}'),
-              slivers: [SliverPadding(padding: padding, sliver: SliverList.list(children: sections))],
+              slivers: [
+                // The frame's header overlays the page's top.
+                const DovoFrameTopInsetSliver(),
+                SliverPadding(padding: padding, sliver: SliverList.list(children: sections)),
+              ],
             );
           },
         );
@@ -869,7 +873,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
       builder: (context, constraints) => HomeEmptyTabPane(
         tab: null,
         padding: dovoLibraryInsets(constraints.maxWidth).copyWith(
-          top: MediaQuery.paddingOf(context).top + homeTabTopInset,
+          top: homeTabTopInset,
           bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
         ),
       ),
@@ -886,7 +890,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
       builder: (context, constraints) {
         final insets = dovoLibraryInsets(constraints.maxWidth);
         final padding = insets.copyWith(
-          top: MediaQuery.paddingOf(context).top + homeTabTopInset,
+          top: homeTabTopInset,
           bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
         );
         if (tab != HomeTab.home) return HomeEmptyTabPane(tab: tab, padding: padding);
@@ -904,7 +908,11 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
             );
             return CustomScrollView(
               key: PageStorageKey('home-tab-scroll-${tab.name}'),
-              slivers: [SliverPadding(padding: padding, sliver: SliverList.list(children: sections))],
+              slivers: [
+                // The frame's header overlays the page's top.
+                const DovoFrameTopInsetSliver(),
+                SliverPadding(padding: padding, sliver: SliverList.list(children: sections)),
+              ],
             );
           },
         );
