@@ -79,6 +79,7 @@ final class NativeHlsPackager {
   private let variantLock = NSLock()
   private var burnVideos: [String: (video: NativeHlsVideo, burner: NativeHlsBurner, initSegment: Data)] = [:]
   private var burnFailed: Set<String> = []
+  private var burnVerdicts: [String: Bool] = [:]
   private var decodePath: NativeVideoTranscoder.Decode??
 
   // Production (guarded by [lock]).
@@ -234,6 +235,35 @@ final class NativeHlsPackager {
 
   /// Whether subtitle [id] is also a WebVTT rendition the TV shows itself.
   func isTextRendition(_ id: String) -> Bool { isText(id) }
+
+  /// Whether subtitle [id] has to be burnt into the picture (blocking: an embedded SSA/ASS track
+  /// waits for the subtitle index, call off the main thread). Pictures always; SRT and teletext
+  /// never (the TV draws them, the video passes through untouched); SSA/ASS when its styles or
+  /// any event use more than WebVTT carries (NativeAssClassifier), decided once per track.
+  func needsBurnIn(_ id: String) -> Bool {
+    guard let track = burns.first(where: { $0.id == id }) else { return true }
+    switch track.kind {
+    case .pgs, .vobsub, .dvb: return true
+    case .srt, .teletext: return !isText(id)
+    case .ass:
+      guard isText(id) else { return true }
+      if let known = track.sidecarNeedsBurn { return known }
+      variantLock.lock()
+      let decided = burnVerdicts[id]
+      variantLock.unlock()
+      if let decided { return decided }
+      // Until the index is complete the events aren't all known: burn in to be safe.
+      var verdict = true
+      if let number = track.embedded, let index = source.subtitleIndex, index.wait(timeout: 20),
+         let packets = index.packets(track: number) {
+        verdict = NativeAssClassifier.needsBurnIn(header: source.assHeaders[number] ?? "", blocks: packets.map(\.data))
+      }
+      variantLock.lock()
+      burnVerdicts[id] = verdict
+      variantLock.unlock()
+      return verdict
+    }
+  }
 
   private func burnVariant(_ id: String) -> (video: NativeHlsVideo, burner: NativeHlsBurner, initSegment: Data)? {
     guard let track = burns.first(where: { $0.id == id }) else { return nil }
@@ -640,7 +670,10 @@ final class NativeHlsPackager {
     }
     for track in textWork {
       guard let number = track.embedded else { continue }
-      out["\(track.id)/\(n)"] = Data(NativeHlsWebVtt.segment(textPackets[number] ?? [], ass: track.ass, untilNext: track.untilNext,
+      // An indexed track has every event shown in the segment, however early it started.
+      let packets = source.subtitleIndex?.packets(track: number, overlapping: range.startNs, range.endNs,
+                                                  defaultNs: 2_000_000_000) ?? textPackets[number] ?? []
+      out["\(track.id)/\(n)"] = Data(NativeHlsWebVtt.segment(packets, ass: track.ass, untilNext: track.untilNext,
                                                              startNs: range.startNs, endNs: range.endNs).utf8)
     }
     return out
@@ -980,7 +1013,10 @@ enum NativeHlsWebVtt {
 
   /// SRT keeps its italic, bold and underline tags; everything else is escaped.
   private static func srtText(_ text: String) -> String {
-    var s = escape(text.replacingOccurrences(of: "\r\n", with: "\n"))
+    // SSA-style override blocks some SRT files carry ({\an8}) are dropped.
+    let plain = text.replacingOccurrences(of: "\r\n", with: "\n")
+      .replacingOccurrences(of: "\\{\\\\[^}]*\\}", with: "", options: .regularExpression)
+    var s = escape(plain)
     for tag in ["i", "b", "u"] {
       s = s.replacingOccurrences(of: "&lt;\(tag)&gt;", with: "<\(tag)>", options: .caseInsensitive)
       s = s.replacingOccurrences(of: "&lt;/\(tag)&gt;", with: "</\(tag)>", options: .caseInsensitive)

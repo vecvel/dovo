@@ -131,6 +131,8 @@ final class Mp4Demuxer: MediaReader {
   private let source: MediaByteSource
   private var all: [Track] = []
   private var reading: [Track] = []
+  /// Only these tracks are read (MediaTrackFiltering).
+  var trackFilter: Set<Int>?
   private var isQuickTime = false
   private var pending: [MediaPacket] = []
   private var pendingHead = 0
@@ -872,7 +874,7 @@ final class Mp4Demuxer: MediaReader {
       pendingHead = 0
       var best: Track?
       var bestOffset = Int64.max
-      for t in reading where t.next < t.count && t.offsets[t.next] < bestOffset {
+      for t in reading where t.next < t.count && t.offsets[t.next] < bestOffset && trackFilter?.contains(t.id) != false {
         best = t
         bestOffset = t.offsets[t.next]
       }
@@ -1221,6 +1223,9 @@ final class Mp4Demuxer: MediaReader {
     for t in reading { t.clearSamples() }
   }
 }
+
+/// A subtitle index pass reads only the tracks it wants (the others' samples are never read).
+extension Mp4Demuxer: MediaTrackFiltering {}
 
 /// The sync samples of a plain (unfragmented) file's sample table, for the AirPlay packager's VOD
 /// playlists; a fragmented file's fragments are only known once read (the packager scans it).

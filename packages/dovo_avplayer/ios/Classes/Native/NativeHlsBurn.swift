@@ -35,6 +35,9 @@ struct NativeHlsBurnTrack {
   let kind: NativeFormats.SubtitleKind
   let title: String?
   let language: String?
+  /// A sidecar SSA/ASS file's verdict (NativeAssClassifier), decided when the player read it; nil
+  /// for embedded tracks (decided from the subtitle index) and other kinds.
+  var sidecarNeedsBurn: Bool? = nil
 }
 
 /// Draws one subtitle track for burn passes. One pass at a time: reset, the pass's packets, then

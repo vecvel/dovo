@@ -101,17 +101,21 @@ final class NativeAirPlayCast: NSObject {
     let url = sourceURL
     let sidecars = native.castSidecars
     let burnTracks = native.castBurnTracks
+    let subtitleIndex = native.castSubtitleIndex
     selectedAudio = native.selectedAudioTrack
     selectedSubtitle = native.selectedSubtitleId
     let audio = selectedAudio, subtitle = selectedSubtitle
     DispatchQueue.global(qos: .userInitiated).async { [weak self] in
       let source = NativeHlsSource.open(url, sidecars: sidecars, sidecarBurns: burnTracks,
-                                        canvases: NativeSubtitles.castCanvases(mediaURL: url))
+                                        canvases: NativeSubtitles.castCanvases(mediaURL: url, index: subtitleIndex),
+                                        subtitleIndex: subtitleIndex)
       let packager = source.map { NativeHlsPackager(source: $0, preferredAudio: audio, preferredSubtitle: subtitle) }
       let ready = packager?.prepare() ?? false
-      // The subtitle selected now plays burnt in from the start, if it can be (else a text one is
-      // the TV's own rendition, on by default in the master playlist).
-      let burn = ready ? subtitle.flatMap { packager?.canBurn($0) == true ? $0 : nil } : nil
+      // The subtitle selected now plays burnt in from the start when it needs to be and can be;
+      // otherwise a text one is the TV's own rendition, on by default in the master playlist.
+      let burn = ready ? subtitle.flatMap { id in
+        packager?.needsBurnIn(id) == true && packager?.canBurn(id) == true ? id : nil
+      } : nil
       DispatchQueue.main.async {
         guard let self, !self.finished, let packager, ready else {
           packager?.stop()
@@ -493,9 +497,11 @@ final class NativeAirPlayCast: NSObject {
     onChange()
   }
 
-  /// Swaps to the stream with subtitle [id] burnt in (its variant is made off the main thread
-  /// first). One that can't be made plays as the TV's own WebVTT rendition when it is text, else
-  /// leaves the subtitle as it was.
+  /// Shows subtitle [id] on the TV. A text subtitle the TV can draw itself (SRT, teletext, plain
+  /// SSA/ASS) is selected as its WebVTT rendition: the video goes on untouched, no stream swap. A
+  /// picture subtitle, or SSA/ASS that needs its styling, swaps to the stream with it burnt in
+  /// (the variant is made off the main thread first); one that can't be made falls back to the
+  /// rendition when it is text, else leaves the subtitle as it was.
   private func burn(_ id: String) {
     guard id != burning, let packager else {
       selectedSubtitle = id
@@ -505,7 +511,8 @@ final class NativeAirPlayCast: NSObject {
     selectedSubtitle = id
     onChange()
     DispatchQueue.global(qos: .userInitiated).async { [weak self, weak packager] in
-      let ok = packager?.canBurn(id) ?? false
+      let needs = packager?.needsBurnIn(id) ?? true
+      let ok = needs && packager?.canBurn(id) == true
       let text = packager?.isTextRendition(id) ?? false
       DispatchQueue.main.async {
         guard let self, !self.finished, self.selectedSubtitle == id else { return }

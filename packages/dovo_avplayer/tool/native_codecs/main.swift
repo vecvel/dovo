@@ -299,6 +299,7 @@ enum SelfCheck {
   static func run() -> Bool {
     formatSwitches()
     burnIn()
+    textSubtitles()
     print(failures == 0 ? "selfcheck passed" : "selfcheck: \(failures) failed")
     return failures == 0
   }
@@ -385,47 +386,105 @@ enum SelfCheck {
     let a = Recorder(firstDecoder), b = Recorder(secondDecoder)
     // The clock runs far ahead, so every picture is decoded and then dropped as late: the check
     // doesn't depend on a display taking pictures.
-    let pipeline = NativeVideoPipeline(decoder: a, layer: AVSampleBufferDisplayLayer(), frameNs: frameNs) { (100_000_000_000, true) }
+    let paths = NativeVideoPaths(sink: Sink(), decoder: a, frameNs: frameNs) { (100_000_000_000, true) }
+    let pipeline = paths.pipeline
     let smallFrame = jpeg(64, 48), largeFrame = jpeg(128, 96)
     for i in 0..<10 { pipeline.submit(smallFrame, ptsNs: Int64(i) * frameNs, keyframe: true) }
-    pipeline.switchDecoder(b, frameNs: frameNs)
+    paths.switchTo(b, frameNs: frameNs)
     for i in 10..<20 { pipeline.submit(largeFrame, ptsNs: Int64(i) * frameNs, keyframe: true) }
     pipeline.service()
     _ = wait { b.packets == 10 }
     check(a.packets == 10 && b.packets == 10, "each decoder gets exactly its configuration's packets")
     check(a.flushes == 1, "the old decoder hands over what it holds back at the switch")
     check(pipeline.decoderSwitches == 1, "the decoder is replaced once, at the format change")
+    check(paths.epoch == 0, "a decoder change on the software path keeps its output epoch")
     check(!a.sizes.isEmpty && a.sizes.allSatisfy { $0.width == 64 && $0.height == 48 && $0.ptsNs < 10 * frameNs },
           "pictures before the change keep the old size")
     check(!b.sizes.isEmpty && b.sizes.allSatisfy { $0.width == 128 && $0.height == 96 && $0.ptsNs >= 10 * frameNs },
           "pictures from the change on have the new size (the picture pool follows)")
     let times = (a.sizes + b.sizes).map(\.ptsNs)
     check(times == (0..<20).map { Int64($0) * frameNs }, "the presentation timeline runs on without a gap")
-    check(pipeline.isActive && !pipeline.isIdle, "the software path is active")
+    check(pipeline.isActive && paths.software, "the software path is active")
 
     // To the layer's hardware path and back.
-    pipeline.switchDecoder(nil, frameNs: frameNs)
-    check(!pipeline.isActive, "a hardware configuration takes the stream off the software path")
-    check(wait { pipeline.isIdle }, "the pipeline goes idle once its last picture is out (the layer may go on)")
-    check(b.flushes == 1, "the software decoder hands over its last pictures before the hand-off")
+    paths.switchTo(nil, frameNs: frameNs)
+    check(!pipeline.isActive && !paths.software && paths.epoch == 1, "a hardware configuration opens a layer epoch")
+    check(wait { b.flushes == 1 }, "the software decoder hands over its last pictures before the hand-off")
     check(pipeline.picture(atNs: 0) == nil, "no stale software picture is offered for snapshots on the layer's path")
     let c = Recorder(NativeVideoRoute.choose(large)!.decoder!)
-    pipeline.switchDecoder(c, frameNs: frameNs)
-    check(pipeline.isActive && !pipeline.isIdle, "a configuration only software decodes brings the software path back")
+    paths.switchTo(c, frameNs: frameNs)
+    check(pipeline.isActive && paths.epoch == 2, "a configuration only software decodes brings the software path back")
     pipeline.submit(largeFrame, ptsNs: 30 * frameNs, keyframe: true)
     pipeline.service()
     check(wait { c.packets == 1 }, "the new decoder decodes after the switch back")
 
     // A seek keeps the configuration the reader reported last.
     let d = Recorder(NativeVideoRoute.choose(small)!.decoder!)
-    pipeline.switchDecoder(d, frameNs: frameNs)
-    pipeline.reset(showFromNs: 0)
+    paths.switchTo(d, frameNs: frameNs)
+    paths.reset(showFromNs: 0)
     pipeline.submit(smallFrame, ptsNs: 0, keyframe: true)
     pipeline.service()
     check(wait { d.packets == 1 } && d.resets >= 1, "a seek adopts the last decoder switched to")
-    pipeline.switchDecoder(nil, frameNs: frameNs)
-    pipeline.reset(showFromNs: 0)
-    check(pipeline.isIdle && !pipeline.isActive, "a seek into a hardware configuration leaves the pipeline idle")
+    paths.switchTo(nil, frameNs: frameNs)
+    paths.reset(showFromNs: 0)
+    check(!pipeline.isActive && !paths.software, "a seek into a hardware configuration stays on the layer's path")
+
+    outputOrder(frameNs: frameNs, small: small, smallFrame: smallFrame)
+  }
+
+  /// A sink that takes everything and records what it got: (time, decoded picture or not).
+  final class Sink: NativeVideoSink {
+    private let lock = NSLock()
+    private var got: [(ptsNs: Int64, decoded: Bool)] = []
+    var isReadyForMoreMediaData: Bool { true }
+    var received: [(ptsNs: Int64, decoded: Bool)] {
+      lock.lock()
+      defer { lock.unlock() }
+      return got
+    }
+
+    func enqueue(_ sampleBuffer: CMSampleBuffer) {
+      lock.lock()
+      got.append((NativeSamples.ns(CMSampleBufferGetPresentationTimeStamp(sampleBuffer)), CMSampleBufferGetImageBuffer(sampleBuffer) != nil))
+      lock.unlock()
+    }
+  }
+
+  /// Four path switches (layer, software, layer, software) handed in within half a second, before
+  /// any frame went out: every frame must reach the layer in time order, each stretch whole.
+  private static func outputOrder(frameNs: Int64, small: MediaTrack, smallFrame: Data) {
+    var format: CMVideoFormatDescription?
+    CMVideoFormatDescriptionCreate(allocator: kCFAllocatorDefault, codecType: kCMVideoCodecType_H264, width: 64, height: 48,
+                                   extensions: nil, formatDescriptionOut: &format)
+    guard let format else { return check(false, "a compressed test format") }
+    func compressed(_ i: Int) -> CMSampleBuffer {
+      NativeSamples.video(Data([0, 0, 0, 1, 0x65]), format: format, ptsNs: Int64(i) * frameNs, durationNs: frameNs, keyframe: true)!
+    }
+    let sink = Sink()
+    // A paused clock far ahead: nothing counts as late (so nothing is dropped) or too far ahead.
+    let paths = NativeVideoPaths(sink: sink, decoder: nil, frameNs: frameNs) { (100_000_000_000, false) }
+    let started = Date()
+    for i in 0..<10 { paths.appendLayer(compressed(i)) }
+    paths.switchTo(NativeVideoRoute.choose(small)!.decoder, frameNs: frameNs)
+    for i in 10..<20 { paths.pipeline.submit(smallFrame, ptsNs: Int64(i) * frameNs, keyframe: true) }
+    paths.switchTo(nil, frameNs: frameNs)
+    for i in 20..<30 { paths.appendLayer(compressed(i)) }
+    paths.switchTo(NativeVideoRoute.choose(small)!.decoder, frameNs: frameNs)
+    for i in 30..<40 { paths.pipeline.submit(smallFrame, ptsNs: Int64(i) * frameNs, keyframe: true) }
+    paths.pipeline.endOfStream()
+    let handedIn = Date().timeIntervalSince(started)
+    check(handedIn < 0.5 && paths.epoch == 3, "four path switches handed in within half a second")
+    let all = wait(10) {
+      paths.feed.drain()
+      paths.pipeline.service()
+      return sink.received.count == 40
+    }
+    let got = sink.received
+    check(all, "every frame of every stretch reaches the layer (\(got.count) of 40)")
+    check(got.map(\.ptsNs) == (0..<40).map { Int64($0) * frameNs }, "frames reach the layer strictly in time order")
+    let kinds = got.map(\.decoded)
+    let expected = (0..<40).map { ($0 / 10) % 2 == 1 }
+    check(kinds == expected, "each switch waited for the one before: layer, software, layer, software stretches whole")
   }
 
   // MARK: - AirPlay burn-in (NativeHlsBurner, NativePictureSubtitleTrack, WebVTT)
@@ -487,5 +546,154 @@ enum SelfCheck {
                  MediaPacket(track: 9, ptsNs: 3 * s, durationNs: 12 * s, keyframe: true, data: Data("Page two".utf8))]
     let vtt = NativeHlsWebVtt.segment(pages, ass: false, untilNext: true, startNs: 0, endNs: 6 * s)
     check(vtt.contains("00:00:01.000 --> 00:00:03.000\nPage one"), "a teletext page ends where the next one starts")
+  }
+
+  // MARK: - Text subtitles: event index and WebVTT-or-burn verdicts (NativeSubtitleIndex)
+
+  /// Minimal EBML writing for synthetic Matroska files.
+  enum Ebml {
+    static func id(_ v: UInt32) -> [UInt8] {
+      let n = v > 0xFF_FFFF ? 4 : v > 0xFFFF ? 3 : v > 0xFF ? 2 : 1
+      return (0..<n).reversed().map { UInt8(truncatingIfNeeded: v >> (8 * $0)) }
+    }
+
+    static func element(_ v: UInt32, _ body: [UInt8]) -> [UInt8] {
+      let n = UInt64(body.count)
+      return id(v) + [0x01] + (0..<7).reversed().map { UInt8(truncatingIfNeeded: n >> (8 * $0)) } + body
+    }
+
+    static func uint(_ v: UInt32, _ value: UInt64) -> [UInt8] {
+      var bytes = (0..<8).reversed().map { UInt8(truncatingIfNeeded: value >> (8 * $0)) }
+      while bytes.count > 1, bytes[0] == 0 { bytes.removeFirst() }
+      return element(v, bytes)
+    }
+
+    static func string(_ v: UInt32, _ s: String) -> [UInt8] { element(v, Array(s.utf8)) }
+
+    static func float(_ v: UInt32, _ value: Double) -> [UInt8] {
+      element(v, (0..<8).reversed().map { UInt8(truncatingIfNeeded: value.bitPattern >> (8 * $0)) })
+    }
+  }
+
+  static let assHeader = """
+  [Script Info]
+  ScriptType: v4.00+
+  PlayResX: 1280
+  PlayResY: 720
+
+  [V4+ Styles]
+  Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+  Style: Default,Arial,48,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,2,1,2,20,20,30,1
+  Style: Sign,Arial,40,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,2,1,8,20,20,30,1
+
+  [Events]
+  Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+  """
+
+  /// A two-minute Matroska file: one MJPEG keyframe a second (track 1) and the SSA/ASS [events]
+  /// (start s, length s, block text) on track 2, with Cues for both tracks.
+  private static func writeMatroska(_ events: [(start: Int, length: Int, text: String)], to url: URL) {
+    let frame = [UInt8](jpeg(64, 48))
+    let info = Ebml.element(0x1549_A966, Ebml.uint(0x2AD7B1, 1_000_000) + Ebml.float(0x4489, 120_000))
+    let video = Ebml.element(0xAE, Ebml.uint(0xD7, 1) + Ebml.uint(0x83, 1) + Ebml.string(0x86, "V_MJPEG")
+      + Ebml.uint(0x23E383, 1_000_000_000) + Ebml.element(0xE0, Ebml.uint(0xB0, 64) + Ebml.uint(0xBA, 48)))
+    let text = Ebml.element(0xAE, Ebml.uint(0xD7, 2) + Ebml.uint(0x83, 0x11) + Ebml.string(0x86, "S_TEXT/ASS")
+      + Ebml.element(0x63A2, Array(assHeader.utf8)))
+    var body = info + Ebml.element(0x1654_AE6B, video + text)
+    var cues: [UInt8] = []
+    for second in 0..<120 {
+      let offset = UInt64(body.count)
+      var cluster = Ebml.uint(0xE7, UInt64(second * 1000)) + Ebml.element(0xA3, [0x81, 0, 0, 0x80] + frame)
+      var points = Ebml.element(0xB7, Ebml.uint(0xF7, 1) + Ebml.uint(0xF1, offset))
+      for (i, e) in events.enumerated() where e.start == second {
+        let block = Ebml.element(0xA1, [0x82, 0, 0, 0] + Array("\(i),0,\(e.text)".utf8))
+        cluster += Ebml.element(0xA0, block + Ebml.uint(0x9B, UInt64(e.length * 1000)))
+        points += Ebml.element(0xB7, Ebml.uint(0xF7, 2) + Ebml.uint(0xF1, offset))
+      }
+      body += Ebml.element(0x1F43_B675, cluster)
+      cues += Ebml.element(0xBB, Ebml.uint(0xB3, UInt64(second * 1000)) + points)
+    }
+    body += Ebml.element(0x1C53_BB6B, cues)
+    let header = Ebml.element(0x1A45_DFA3, Ebml.string(0x4282, "matroska"))
+    try? Data(header + Ebml.element(0x1853_8067, body)).write(to: url)
+  }
+
+  private static func textSubtitles() {
+    let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("dovo-selfcheck-\(getpid())")
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let s: Int64 = 1_000_000_000
+    // A plain file: a 90 s event that starts at 1 s, then a short one.
+    let plain = dir.appendingPathComponent("plain.mkv")
+    writeMatroska([(1, 90, "Default,,0,0,0,,{\\i1}Long{\\i0} line"), (50, 2, "Default,,0,0,0,,{\\c&H00FF00&}Short")], to: plain)
+    // A styled one: the same plus a placed sign.
+    let styled = dir.appendingPathComponent("styled.mkv")
+    writeMatroska([(1, 90, "Default,,0,0,0,,Long line"), (70, 3, "Default,,0,0,0,,{\\pos(10,10)}Placed")], to: styled)
+
+    guard let reader = MediaReaders.open(plain) as? MkvDemuxer else { return check(false, "the synthetic Matroska file opens") }
+    guard let index = NativeSubtitleIndex.start(url: plain, tracks: reader.tracks) else {
+      return check(false, "an SSA/ASS track gets an event index")
+    }
+    check(index.wait(timeout: 10), "the event index of a local file completes")
+    check(index.packets(track: 2)?.count == 2, "the index holds every event of the track")
+    let active = index.packets(track: 2, overlapping: 60 * s, 66 * s, defaultNs: 2 * s) ?? []
+    check(active.count == 1 && active.first?.ptsNs == 1 * s,
+          "an event that started 59 s before a segment (or a seek target) is found in it")
+    let late = index.packets(track: 2, overlapping: 95 * s, 101 * s, defaultNs: 2 * s) ?? []
+    check(late.isEmpty, "an event is not shown after its end")
+
+    // The cue path a link takes: only the clusters the Cues name, only the subtitle blocks.
+    let clusters = reader.cueClusterOffsets(track: 2)
+    reader.trackFilter = [2]
+    let viaCues = clusters.flatMap { reader.packets(inClusterAt: $0) }
+    check(clusters.count == 2 && viaCues.count == 2 && viaCues.allSatisfy { $0.track == 2 },
+          "a link reads just the clusters the Cues name for the subtitles, skipping video blocks")
+    reader.seek(toNs: 0, videoTrack: nil)
+    var filtered = 0, other = 0
+    while let p = reader.nextPacket() { if p.track == 2 { filtered += 1 } else { other += 1 } }
+    check(filtered == 2 && other == 0, "a filtered pass never reads another track's blocks")
+
+    // WebVTT or burn-in, decided once per track from its styles and events.
+    let header = assHeader
+    func block(_ text: String) -> Data { Data("0,0,\(text)".utf8) }
+    check(!NativeAssClassifier.needsBurnIn(header: header, blocks: [block("Default,,0,0,0,,{\\i1}Hi{\\i0} {\\b1}there{\\c&HFF&}"),
+                                                                     block("Default,,0,0,0,,{a comment} plain")]),
+          "bold, italic, colour and comments go as WebVTT text")
+    check(NativeAssClassifier.needsBurnIn(header: header, blocks: [block("Default,,0,0,0,,{\\pos(100,200)}Sign")]), "a position burns in")
+    check(NativeAssClassifier.needsBurnIn(header: header, blocks: [block("Default,,0,0,0,,{\\k20}Ka{\\k30}ra")]), "karaoke burns in")
+    check(NativeAssClassifier.needsBurnIn(header: header, blocks: [block("Default,,0,0,0,,{\\t(0,500,\\frz30)}Turn")]),
+          "a transform burns in")
+    check(NativeAssClassifier.needsBurnIn(header: header, blocks: [block("Default,,0,0,0,,{\\p1}m 0 0 l 10 10{\\p0}")]),
+          "a vector drawing burns in")
+    check(NativeAssClassifier.needsBurnIn(header: header, blocks: [block("Sign,,0,0,0,,Top text")]),
+          "a style placed off the bottom row burns in")
+    check(NativeAssClassifier.needsBurnIn(header: header, blocks: [block("Default,,0,0,0,Banner;10,Scrolling")]),
+          "an effect burns in")
+    if let file = try? String(contentsOfFile: NSHomeDirectory() + "/Desktop/vecvel/dovo-test-media/containers/subs/movie.ass",
+                              encoding: .utf8) {
+      check(NativeAssClassifier.needsBurnIn(file: file), "a sidecar file with per-event margins burns in")
+      check(!NativeAssClassifier.needsBurnIn(file: file.replacingOccurrences(of: ",10,10,50,", with: ",0,0,0,")),
+            "the same file without them goes as WebVTT text")
+    }
+
+    // The cast's decision per track: plain SSA/ASS is a rendition (no re-encode), styled burns in.
+    for (url, styledFile) in [(plain, false), (styled, true)] {
+      guard let source = NativeHlsSource.open(url) else {
+        check(false, "the synthetic file is a cast source")
+        continue
+      }
+      let packager = NativeHlsPackager(source: source, preferredAudio: nil, preferredSubtitle: nil)
+      guard packager.prepare() else {
+        check(false, "the synthetic file can be packaged")
+        continue
+      }
+      check(packager.isTextRendition("s2"), "an SSA/ASS track is offered as a WebVTT rendition")
+      check(packager.needsBurnIn("s2") == styledFile,
+            styledFile ? "SSA/ASS with a placed sign burns in" : "plain SSA/ASS is drawn by the TV, the video passes through")
+      if !styledFile, let vtt = packager.respond("s2/10.vtt").flatMap({ String(data: $0.body, encoding: .utf8) }) {
+        check(vtt.contains("<i>Long</i> line"), "a WebVTT segment far into a long event still carries it")
+      }
+      packager.stop()
+    }
   }
 }

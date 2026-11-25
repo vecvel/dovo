@@ -59,18 +59,24 @@ struct NativeHlsSource {
   let open: () -> MediaReader?
   /// The canvas a burn track is drawn on (nil: that track can't burn in).
   let canvas: (NativeHlsBurnTrack) -> NativeHlsSubtitleCanvas?
+  /// Every event of the embedded SRT and SSA/ASS tracks (NativeSubtitleIndex), when it can be built.
+  let subtitleIndex: NativeSubtitleIndex?
+  /// The SSA/ASS script header of each embedded ASS track, by track number.
+  let assHeaders: [Int: String]
 
   /// A file or link the native engine plays, in any container it reads, with [sidecars] (subtitle
   /// files next to it, as the player found them, as WebVTT cues and as burn tracks) and [canvases]
   /// (the phone's subtitle renderer; without it only picture subtitles burn in). Nil when the
   /// engine doesn't play it.
   static func open(_ url: URL, sidecars: [NativeHlsTextTrack] = [], sidecarBurns: [NativeHlsBurnTrack] = [],
-                   canvases: NativeHlsCanvasMaker? = nil) -> NativeHlsSource? {
+                   canvases: NativeHlsCanvasMaker? = nil, subtitleIndex: NativeSubtitleIndex? = nil) -> NativeHlsSource? {
     guard let reader = MediaReaders.open(url), let plan = NativeMkvProbe.plan(reader) else { return nil }
     var texts: [NativeHlsTextTrack] = []
     var burns: [NativeHlsBurnTrack] = []
+    var assHeaders: [Int: String] = [:]
     for t in reader.tracks {
       guard let kind = NativeFormats.subtitleKind(t) else { continue }
+      if kind == .ass { assHeaders[t.number] = t.codecPrivate.map { String(decoding: $0, as: UTF8.self) } ?? "" }
       switch kind {
       case .srt, .ass, .teletext:
         texts.append(NativeHlsTextTrack(id: "s\(t.number)", title: t.name, language: t.language, isForced: t.isForced,
@@ -88,8 +94,10 @@ struct NativeHlsSource {
     }
     let tracks = reader.tracks, attachments = reader.attachments
     let maker = canvases ?? NativePictureSubtitleCanvas.maker
+    // The player's index when it has one; else one of our own (the Mac harness).
+    let index = subtitleIndex ?? NativeSubtitleIndex.start(url: url, tracks: tracks)
     return NativeHlsSource(plan: plan, texts: texts + sidecars.filter { $0.embedded == nil }, burns: burns,
                            byteCount: size, open: { MediaReaders.open(url) },
-                           canvas: { maker($0, tracks, attachments) })
+                           canvas: { maker($0, tracks, attachments) }, subtitleIndex: index, assHeaders: assHeaders)
   }
 }

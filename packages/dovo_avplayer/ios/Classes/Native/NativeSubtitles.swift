@@ -33,6 +33,13 @@ final class NativeSubtitles {
   private let attachments: [MediaAttachment]
   private var scripts: [String: AssScript] = [:]
   private var sidecarEvents: [String: [AssEvent]] = [:]
+  /// Whether each sidecar SSA/ASS file needs burn-in on a TV (NativeAssClassifier), by track id.
+  private var sidecarNeedsBurn: [String: Bool] = [:]
+  /// Every event of the embedded text tracks, once read (NativeSubtitleIndex; under the lock).
+  private var index: NativeSubtitleIndex?
+  /// The selected track's events came whole from the index: a seek keeps them, and frames read
+  /// during playback add nothing.
+  private var selectedIndexed = false
 
   // The selected track (guarded by the lock: the demux queue reads it).
   private var selected: Track?
@@ -72,6 +79,7 @@ final class NativeSubtitles {
         let (script, events) = AssEvents.fromFile(text)
         scripts[id] = script
         sidecarEvents[id] = events
+        sidecarNeedsBurn[id] = NativeAssClassifier.needsBurnIn(file: text)
       }
       tracks.append(Track(id: id, title: Self.sidecarTitle(url, media: mediaURL), language: nil, isDefault: false,
                           isForced: false, kind: ext == "srt" ? .srt : .ass, embedded: nil))
@@ -102,21 +110,61 @@ final class NativeSubtitles {
     lock.lock()
     selected = track
     events = track.flatMap { sidecarEvents[$0.id] } ?? []
+    selectedIndexed = false
     picture = track.flatMap { t in pictureConfigs[t.id].flatMap { NativePictureSubtitleTrack(kind: t.kind, codecPrivate: $0) } }
     self.renderer = renderer
+    loadIndexedEvents()
     lock.unlock()
     cacheKey = ""
     cached = nil
   }
 
-  /// Forgets the embedded track's frames read so far (a seek reads them again).
+  /// Forgets the embedded track's frames read so far (a seek reads them again); events that came
+  /// from the index stay, as they cover the whole file.
   func clearEmbedded() {
     lock.lock()
     if selected?.embedded != nil {
-      events.removeAll()
+      if !selectedIndexed { events.removeAll() }
       picture?.reset()
     }
     lock.unlock()
+  }
+
+  /// Uses [index] for the embedded text tracks: once it is complete, the selected track (and any
+  /// selected later) shows every event active at a moment, however long ago it started.
+  func adopt(_ index: NativeSubtitleIndex) {
+    lock.lock()
+    self.index = index
+    lock.unlock()
+    index.whenSettled { [weak self] in
+      guard let self else { return }
+      self.lock.lock()
+      self.loadIndexedEvents()
+      self.lock.unlock()
+    }
+  }
+
+  /// Replaces the selected embedded text track's events with all of its indexed ones (lock held).
+  private func loadIndexedEvents() {
+    guard !selectedIndexed, let track = selected, let number = track.embedded, track.kind == .ass || track.kind == .srt,
+          let all = index?.packets(track: number) else { return }
+    var made: [AssEvent] = []
+    made.reserveCapacity(all.count)
+    var seen = Set<String>()
+    for p in all {
+      guard let event = event(p, kind: track.kind), seen.insert("\(event.startNs)|\(event.text)").inserted else { continue }
+      made.append(event)
+    }
+    events = made
+    selectedIndexed = true
+  }
+
+  /// An SRT or SSA/ASS frame as an event (lock held).
+  private func event(_ p: MediaPacket, kind: NativeFormats.SubtitleKind) -> AssEvent? {
+    let end = p.ptsNs + (p.durationNs ?? 4_000_000_000)
+    if kind == .ass { return AssEvents.fromBlock(p.data, startNs: p.ptsNs, endNs: end) }
+    order += 1
+    return AssEvents.fromSrt(String(decoding: p.data, as: UTF8.self), startNs: p.ptsNs, endNs: end, order: order)
   }
 
   /// One frame of the selected embedded track (demux queue).
@@ -128,15 +176,10 @@ final class NativeSubtitles {
     case .pgs, .vobsub, .dvb:
       picture?.ingest(p)
     case .ass, .srt:
-      let end = p.ptsNs + (p.durationNs ?? 4_000_000_000)
-      let event: AssEvent?
-      if track.kind == .ass {
-        event = AssEvents.fromBlock(p.data, startNs: p.ptsNs, endNs: end)
-      } else {
-        order += 1
-        event = AssEvents.fromSrt(String(decoding: p.data, as: UTF8.self), startNs: p.ptsNs, endNs: end, order: order)
-      }
-      guard let event, !events.contains(where: { $0.startNs == event.startNs && $0.text == event.text }) else { return }
+      // The index already holds every event of the track.
+      guard !selectedIndexed else { return }
+      guard let event = event(p, kind: track.kind),
+            !events.contains(where: { $0.startNs == event.startNs && $0.text == event.text }) else { return }
       events.append(event)
       if events.count > 3000 { events.removeFirst(events.count - 3000) }
     case .teletext:
@@ -203,15 +246,19 @@ final class NativeSubtitles {
   /// What an AirPlay cast can burn in: every track this player shows (the packager reads embedded
   /// tracks from the file; sidecar files are held here). Read-only after init, so no lock.
   var castBurnTracks: [NativeHlsBurnTrack] {
-    tracks.map { NativeHlsBurnTrack(id: $0.id, embedded: $0.embedded, kind: $0.kind, title: $0.title, language: $0.language) }
+    tracks.map {
+      NativeHlsBurnTrack(id: $0.id, embedded: $0.embedded, kind: $0.kind, title: $0.title, language: $0.language,
+                         sidecarNeedsBurn: sidecarNeedsBurn[$0.id])
+    }
   }
 
   /// Makes the canvases an AirPlay burn-in draws with: each one its own NativeSubtitles over the
   /// same file, so the TV's subtitle comes from the very decoders and renderer the phone uses.
-  static func castCanvases(mediaURL: URL) -> NativeHlsCanvasMaker {
+  static func castCanvases(mediaURL: URL, index: NativeSubtitleIndex?) -> NativeHlsCanvasMaker {
     { track, embedded, attachments in
-      NativeSubtitleCanvas(subtitles: NativeSubtitles(embedded: embedded, attachments: attachments, mediaURL: mediaURL),
-                           id: track.id)
+      let subtitles = NativeSubtitles(embedded: embedded, attachments: attachments, mediaURL: mediaURL)
+      if let index { subtitles.adopt(index) }
+      return NativeSubtitleCanvas(subtitles: subtitles, id: track.id)
     }
   }
 
