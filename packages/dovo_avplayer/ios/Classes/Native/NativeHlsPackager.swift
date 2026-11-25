@@ -7,16 +7,32 @@
 //   has a segment start between keyframes (its pictures there would need the GOP before): a GOP
 //   longer than 6 s makes a longer segment, with its exact length in the playlist. A file whose
 //   longest GOP is over a minute (less at high bit rates, see passThroughSegmentBytes) re-encodes
-//   instead, as one huge segment would take too much memory and seeking; re-encoded video starts every segment on an IDR picture, so its long GOPs are
-//   split at 6 s steps (never over 10 s). With a keyframe index (Cues) the playlists are VOD from
-//   the start, so the TV can scrub the whole file; without one a background scan builds the index
-//   and the playlists are EVENT until it is done (with a 30 s target duration, as a GOP's length
-//   is not known before its end; only a pass-through GOP over 30 s is then split).
+//   instead, as one huge segment would take too much memory and seeking; re-encoded video starts
+//   every segment on an IDR picture, so its long GOPs are split at 6 s steps (never over 10 s).
+// - Where the keyframes come from: the reader's own index when it has one (Matroska Cues, the MP4
+//   sample table, the AVI `idx1` / OpenDML index, the ASF Simple Index, FLV's keyframe metadata),
+//   else a scan of the file (NativeHlsScan; MPEG-TS has a fast pass that reads only headers). A
+//   local file's scan gets a few seconds before the playlists go out; if it isn't done by then (a
+//   very large file, or a link, which is never read whole), the playlists are VOD at once on a
+//   nominal 6 s grid, so the TV can seek anywhere straight away: each grid segment starts at the
+//   first keyframe inside its 6 s (found from the scan when it got there, else by reading that
+//   stretch), or, when there is none, carries on the GOP before. Every segment holds its pictures
+//   at their own times, so a seek never lands at a wrong position, at most up to a keyframe later.
+//   Only a file of unknown length gets EVENT playlists that grow with the scan.
+// - Configuration changes mid-stream (a new programme or sequence header, another MP4 sample
+//   description, a chained Ogg link): each configuration is a period with its own video and audio
+//   init segments, starting at a keyframe that is always a segment boundary; the media playlists
+//   put EXT-X-DISCONTINUITY and the next EXT-X-MAP there, in every rendition at the same segment.
+//   Each period passes through or re-encodes on its own; burn-in variants re-encode each period
+//   with an encoder of its own. A change the playlists don't know yet (the scan finds it later, or
+//   a link meets it while playing) isn't sent wrong: the segments after it wait, and `onRefine`
+//   asks the cast to swap to a packager made with the full picture.
 // - Renditions: one video playlist, one audio playlist per audio track (EXT-X-MEDIA, grouped by
-//   codec, so the TV switches tracks itself) and one WebVTT playlist per text subtitle, embedded
-//   or a subtitle file next to the video. A picture subtitle (PGS) can't be a rendition: each has a
-//   second master playlist whose video has it burnt in (`master-p<track>.m3u8`, made on first use,
-//   see NativeHlsBurner); the cast switches to it while that subtitle is selected.
+//   codec, so the TV switches tracks itself) and one WebVTT playlist per text subtitle (SRT,
+//   SSA/ASS, teletext), embedded or a subtitle file next to the video. Every subtitle, pictures
+//   and text alike, also has a second master playlist whose video has it burnt in
+//   (`master-p<id>.m3u8`, made on first use, see NativeHlsBurner); the cast plays that one only
+//   for subtitles the TV can't draw itself (needsBurnIn).
 // - Making a segment: one pass reads the file from the keyframe before it and builds that segment
 //   for every rendition the TV is using, so a video and an audio request share the read. Passes run
 //   one at a time on a serial queue; the next two segments are made ahead. Seeking is the TV asking
@@ -39,6 +55,32 @@ final class NativeHlsPackager {
   /// Segment length aimed at, and the most a segment between two keyframes may span before it is
   /// cut at an earlier keyframe.
   static let targetNs: Int64 = 6_000_000_000
+
+  /// The widest nominal grid: past it seeking on the TV gets too coarse; such rare streams keep
+  /// segments that can start mid-GOP.
+  static let maxGridNs: Int64 = 30_000_000_000
+
+  /// The nominal grid step for a passed-through stream whose keyframes aren't known: 6 s, or the
+  /// longest keyframe gap of its first 30 s plus a quarter, up to [maxGridNs]. Reads with its own
+  /// reader (a link's head is already in the shared link source, so nothing is fetched twice).
+  static func nominalGridNs(url: URL, videoTrack: Int) -> Int64 {
+    guard let reader = MediaReaders.open(url) else { return targetNs }
+    (reader as? MediaTrackFiltering)?.trackFilter = [videoTrack]
+    var keys: [Int64] = []
+    var count = 0
+    var lastNs: Int64 = 0
+    while let p = reader.nextPacket(), count < 20_000 {
+      count += 1
+      guard p.track == videoTrack else { continue }
+      lastNs = max(lastNs, p.ptsNs)
+      if p.keyframe { keys.append(p.ptsNs) }
+      if p.ptsNs > maxGridNs { break }
+    }
+    keys.sort()
+    // One keyframe in the whole sample: the GOP is at least the sample.
+    let gap = keys.count >= 2 ? zip(keys.dropFirst(), keys).map { $0 - $1 }.max() ?? 0 : max(lastNs, targetNs)
+    return min(maxGridNs, max(targetNs, gap + gap / 4))
+  }
   static let maxNs: Int64 = 10_000_000_000
   /// The longest GOP a pass-through video keeps whole (VOD; longer ones re-encode): a minute, and
   /// no more than [passThroughSegmentBytes] at the file's average bit rate, as a pass holds a whole
@@ -49,35 +91,61 @@ final class NativeHlsPackager {
   static let eventSegmentNs: Int64 = 30_000_000_000
   /// Bytes of made segments kept.
   static let cacheBudget = 128 * 1024 * 1024
+  /// How long a local file's scan may take before the playlists go out on the nominal grid.
+  static let prescanBudget: TimeInterval = 6
+
+  /// One configuration of the file: from [startNs] (a keyframe) to the next period.
+  private struct Period {
+    let startNs: Int64
+    let video: MediaTrack
+    var audio: [Int: MediaTrack]
+    var firstKeyframe: MediaPacket?
+    var probes: [Int: [MediaPacket]] = [:]
+  }
 
   private let source: NativeHlsSource
   private let preferredAudio: Int?
   private let preferredSubtitle: String?
+  /// What an earlier scan or packager found (a refined packager starts from it).
+  private let known: NativeHlsScanResult?
+  /// Called (on any thread, at most once) when the file turns out to change configuration where
+  /// these playlists don't say so; the cast then swaps to a packager made from the result.
+  var onRefine: ((NativeHlsScanResult) -> Void)?
 
   // Set up by prepare() (then read-only).
-  private var video: NativeHlsVideo?
+  private var periods: [Period] = []
+  /// The main video rendition and its init segment, per period.
+  private var videos: [NativeHlsVideo] = []
+  private var videoInits: [Data] = []
+  /// The audio renditions (the first period's, which name the playlists) and, per period, the
+  /// rendition of each track and its init segment.
   private var audios: [NativeHlsAudio] = []
+  private var periodAudios: [[Int: NativeHlsAudio]] = []
+  private var audioInits: [[Int: Data]] = []
   private var texts: [NativeHlsTextTrack] = []
-  private var pictures: [NativeHlsPictureTrack] = []
-  private var videoInit = Data()
-  private var audioInits: [Int: Data] = [:]
+  private var burns: [NativeHlsBurnTrack] = []
   private var index: NativeHlsIndex?
   private var durationNs: Int64 = 0
-  /// The first keyframe of the video (a decoder probe for re-encoded variants).
-  private var firstKeyframe: MkvPacket?
-  /// Whether the video's keyframes may be followed by leading pictures that reference the GOP
+  private var keyframesNs: [Int64] = []
+  /// Per period: whether keyframes may be followed by leading pictures that reference the GOP
   /// before (open GOPs): a re-encode then decodes that GOP too, so they come out whole.
-  private var openGops = false
+  private var openGops: [Bool] = []
+  /// The scan still running (or done), when the reader had no index or may change unseen.
+  private var scan: NativeHlsScan?
+  /// Whether the container can change configuration mid-stream (segments past a running scan then
+  /// wait for it).
+  private var mayChange = false
   /// The playlist NAME of each audio track and subtitle (unique within its kind; subtitles by
-  /// their native id, picture subtitles included).
+  /// their native id, burn-only picture subtitles included).
   private(set) var audioNames: [Int: String] = [:]
   private(set) var subtitleNames: [String: String] = [:]
 
   // Burn-in variants, made on first use (guarded by [variantLock]).
   private let variantLock = NSLock()
-  private var burnVideos: [Int: (video: NativeHlsVideo, burner: NativeHlsBurner, initSegment: Data)] = [:]
-  private var burnFailed: Set<Int> = []
-  private var decodePath: NativeVideoTranscoder.Decode??
+  private var burnVideos: [String: (videos: [NativeHlsVideo], burner: NativeHlsBurner, inits: [Data])] = [:]
+  private var burnFailed: Set<String> = []
+  private var burnVerdicts: [String: Bool] = [:]
+  private var decodePaths: [Int: NativeVideoTranscoder.Decode?] = [:]
 
   // Production (guarded by [lock]).
   private let lock = NSCondition()
@@ -85,6 +153,9 @@ final class NativeHlsPackager {
   private var cacheBytes = 0
   private var producing: [Int: Set<String>] = [:]
   private var failed: Set<String> = []
+  /// Segments that wait for a refined packager (a configuration change they can't show).
+  private var deferred: Set<String> = []
+  private var refineSent = false
   private var awaited: [String: Int] = [:]
   private var lastRequest: [String: Date] = [:]
   private var playhead = 0
@@ -92,13 +163,18 @@ final class NativeHlsPackager {
 
   // Work queue state.
   private let work = DispatchQueue(label: "dovo.hls.produce", qos: .userInitiated)
-  private let scanQueue = DispatchQueue(label: "dovo.hls.scan", qos: .utility)
-  private var reader: NativeHlsReader?
+  private var reader: MediaReader?
 
-  init(source: NativeHlsSource, preferredAudio: Int?, preferredSubtitle: String?) {
+  init(source: NativeHlsSource, preferredAudio: Int?, preferredSubtitle: String?, known: NativeHlsScanResult? = nil) {
     self.source = source
     self.preferredAudio = preferredAudio
     self.preferredSubtitle = preferredSubtitle
+    self.known = known
+  }
+
+  /// Containers whose readers may hand out a new configuration mid-stream.
+  private static func mayChangeFormat(_ container: MediaContainer) -> Bool {
+    [.mpegTs, .mpegPs, .ogg, .asf, .flv].contains(container)
   }
 
   /// Reads the index and stream headers and sets up the encoders (blocking: call off the main
@@ -107,68 +183,174 @@ final class NativeHlsPackager {
     guard let reader = source.open() else { return false }
     let plan = source.plan
     let videoTrack = plan.videoTrack.number
+    durationNs = reader.durationNs
+    mayChange = Self.mayChangeFormat(reader.container)
 
-    // The first packets of each audio track (stream headers and the decoded format) and the
-    // first video keyframe.
-    var probes: [Int: [MkvPacket]] = [:]
-    var key: MkvPacket?
-    let wanted = Set(plan.audios.map(\.track.number))
-    reader.seek(toNs: 0, videoTrack: videoTrack)
-    var reads = 0
-    while reads < 6000, let p = reader.nextPacket() {
-      reads += 1
-      if p.track == videoTrack, p.keyframe, key == nil { key = p }
-      if wanted.contains(p.track), probes[p.track, default: []].count < 48 { probes[p.track, default: []].append(p) }
-      if key != nil && wanted.allSatisfy({ probes[$0]?.count ?? 0 >= 48 }) { break }
+    // Keyframes and configuration periods: known already, from the reader's own index, or from a
+    // scan (given a few seconds on a local file).
+    var keys: [Int64] = []
+    var starts: [NativeHlsPeriodStart] = []
+    var exact = false
+    var growing = false
+    if let known {
+      keys = known.keyframesNs
+      starts = known.periods
+      durationNs = max(durationNs, known.endNs)
+      exact = !keys.isEmpty && durationNs > 0
+    } else {
+      keys = (reader as? MediaKeyframeIndex)?.keyframeTimesNs(track: videoTrack) ?? []
+      starts = (reader as? MediaFormatChangeIndex)?.formatChanges(videoTrack: videoTrack, audioTracks: plan.audios.map(\.track.number)) ?? []
+      exact = !keys.isEmpty && durationNs > 0
+      let local = source.url.isFileURL
+      if !exact && durationNs <= 0 {
+        // Unknown length: EVENT playlists that grow with the scan (even over a link).
+        growing = true
+      } else if local, !exact || Self.mayChangeFormat(reader.container) {
+        let scan = NativeHlsScan.start(url: source.url, video: plan.videoTrack, audios: plan.audios.map(\.track))
+        self.scan = scan
+        if !exact, let done = scan.wait(timeout: Self.prescanBudget), !done.keyframesNs.isEmpty {
+          keys = done.keyframesNs
+          starts = done.periods
+          durationNs = max(durationNs, done.endNs)
+          exact = true
+        }
+      }
     }
-    firstKeyframe = key
-    openGops = key.map { NativeHlsVideo.opensGop(plan.videoTrack, keyframe: $0.data) } ?? false
+    keyframesNs = keys
 
-    // Pass-through unless the TV can't decode the video or a GOP is too long to keep whole.
-    let keys = reader.keyframeTimesNs(track: videoTrack)
-    let isVod = !keys.isEmpty && reader.durationNs > 0
+    // The periods: the file's first configuration, then each change.
+    var periods = [Period(startNs: 0, video: plan.videoTrack,
+                          audio: Dictionary(uniqueKeysWithValues: plan.audios.map { ($0.track.number, $0.track) }))]
+    for s in starts.sorted(by: { $0.ns < $1.ns }) where s.ns > (periods.last?.startNs ?? 0) {
+      let before = periods[periods.count - 1]
+      periods.append(Period(startNs: s.ns, video: s.video ?? before.video, audio: before.audio.merging(s.audio) { $1 }))
+    }
+    for i in periods.indices { probe(&periods[i], first: i == 0, reader: reader, videoTrack: videoTrack) }
+    self.periods = periods
+    openGops = periods.map { p in p.firstKeyframe.map { NativeHlsVideo.opensGop(p.video, keyframe: $0.data) } ?? false }
+
+    // Pass-through unless the TV can't decode a period's video or a GOP is too long to keep whole.
     var gopLimit = Self.passThroughGopNs
-    if let bytes = source.byteCount, bytes > 0, reader.durationNs > 0 {
-      let bytesPerSecond = Double(bytes) / (Double(reader.durationNs) / 1e9)
+    if let bytes = source.byteCount, bytes > 0, durationNs > 0 {
+      let bytesPerSecond = Double(bytes) / (Double(durationNs) / 1e9)
       gopLimit = min(gopLimit, max(Self.maxNs, Int64(Double(Self.passThroughSegmentBytes) / bytesPerSecond * 1e9)))
     } else {
       gopLimit = Self.eventSegmentNs // a link: its size (and so its bit rate) is unknown
     }
-    let longGops = isVod && Self.longestGapNs(keys, endNs: reader.durationNs) > gopLimit
-    let transcode = longGops || !NativeHlsVideo.passesThrough(plan)
-    guard let video = NativeHlsVideo(plan: plan, transcode: transcode, decode: transcode ? decoder() : nil) else { return false }
-    let splits = video.transcoder != nil
+    let longGops = exact && Self.longestGapNs(keys, endNs: durationNs) > gopLimit
+    var videos: [NativeHlsVideo] = []
+    for (i, p) in periods.enumerated() {
+      let transcode = longGops || !NativeHlsVideo.passesThrough(p.video)
+      // A stream whose size is only in its pictures (MPEG-1/2 in a transport stream) is measured
+      // on its first keyframe, so the encoder can start.
+      // (The period keeps the configuration as the reader reports it, to tell real changes apart.)
+      var track = p.video
+      if transcode, track.width <= 0 || track.height <= 0, let key = p.firstKeyframe,
+         let size = Self.pictureSize(track, keyframe: key) {
+        (track.width, track.height) = size
+      }
+      guard let video = NativeHlsVideo(track: track, transcode: transcode, decode: transcode ? decoder(i) : nil) else {
+        return false
+      }
+      videos.append(video)
+    }
+    let splits = videos.allSatisfy { $0.transcoder != nil }
 
-    // The keyframe index: VOD from Cues, else an EVENT playlist while a scan builds it.
+    // The segment index.
+    let periodStarts = periods.dropFirst().map(\.startNs)
     let index: NativeHlsIndex
-    if isVod {
-      index = NativeHlsIndex(keyframes: keys, endNs: reader.durationNs, splitAfterNs: splits ? Self.maxNs : gopLimit,
-                             splitsIndependent: splits)
+    if exact {
+      index = NativeHlsIndex(keyframes: keys, endNs: durationNs, splitAfterNs: splits ? Self.maxNs : gopLimit,
+                             splitsIndependent: splits, periodStarts: periodStarts)
+    } else if !growing {
+      // Pass-through segments must start on keyframes: the grid is as wide as the stream's GOP
+      // needs (sampled from its first half minute), so no window lacks one.
+      let grid = splits ? Self.targetNs : Self.nominalGridNs(url: source.url, videoTrack: videoTrack)
+      index = NativeHlsIndex(nominalEndNs: durationNs, periodStarts: periodStarts, splitsIndependent: splits,
+                             gridNs: grid)
     } else {
       index = NativeHlsIndex(splitAfterNs: splits ? Self.maxNs : Self.eventSegmentNs, splitsIndependent: splits)
-      startScan(index, videoTrack: videoTrack)
+      let scan = NativeHlsScan.start(url: source.url, video: plan.videoTrack, audios: []) { ns in index.add(keyframe: ns) }
+      scan.whenDone { result in index.finish(endNs: result?.endNs ?? 0) }
+      self.scan = scan
     }
 
-    var audios: [NativeHlsAudio] = []
-    for (track, format) in plan.audios {
-      if let audio = NativeHlsAudio(track: track, format: format, probe: probes[track.number] ?? []) { audios.append(audio) }
+    // Audio: each period's rendition of each track (the same one while its configuration holds).
+    var periodAudios: [[Int: NativeHlsAudio]] = []
+    for (i, p) in periods.enumerated() {
+      var map: [Int: NativeHlsAudio] = [:]
+      for (track, _) in plan.audios {
+        let number = track.number
+        guard let config = p.audio[number] else { continue }
+        if i > 0, let before = periodAudios[i - 1][number], NativeHlsScan.sameAudio(before.track, config) {
+          map[number] = before
+          continue
+        }
+        guard let format = NativeFormats.audio(config),
+              let audio = NativeHlsAudio(track: config, format: format, probe: p.probes[number] ?? []) else { continue }
+        map[number] = audio
+      }
+      periodAudios.append(map)
     }
 
-    self.video = video
-    self.audios = audios
+    self.videos = videos
+    self.periodAudios = periodAudios
+    audios = plan.audios.compactMap { periodAudios.first?[$0.track.number] }
     texts = source.texts
-    pictures = NativeHlsVideo.canBurn(plan) ? source.pictures : []
+    burns = NativeHlsVideo.canBurn(plan) ? source.burns : []
     self.index = index
-    durationNs = reader.durationNs
-    videoInit = video.initSegment()
-    for audio in audios { audioInits[audio.track.number] = audio.initSegment() }
+    videoInits = videos.map { $0.initSegment() }
+    audioInits = periodAudios.map { $0.mapValues { $0.initSegment() } }
     let audioEntries: [NameEntry] = audios.map { NameEntry(key: "\($0.track.number)", title: $0.track.name, language: $0.track.language) }
     audioNames = Self.names(audioEntries, fallback: "Audio").reduce(into: [Int: String]()) { $0[Int($1.key) ?? 0] = $1.value }
+    let textIds = Set(texts.map(\.id))
     let subtitleEntries: [NameEntry] = texts.map { NameEntry(key: $0.id, title: $0.title, language: $0.language) }
-      + pictures.map { NameEntry(key: $0.id, title: $0.title, language: $0.language) }
+      + burns.filter { !textIds.contains($0.id) }.map { NameEntry(key: $0.id, title: $0.title, language: $0.language) }
     subtitleNames = Self.names(subtitleEntries, fallback: "Subtitles")
     work.sync { self.reader = reader }
+
+    // A scan still running: its keyframes place the nominal grid's segments; a change it finds
+    // that these playlists don't know asks for a refined packager.
+    if let scan, !growing {
+      let knownStarts = Set(periodStarts)
+      scan.whenDone { [weak self] result in
+        guard let self else { return }
+        if let result, result.periods.contains(where: { !knownStarts.contains($0.ns) }) {
+          self.refine(with: result)
+        } else {
+          self.releaseDeferred()
+        }
+      }
+    }
     return true
+  }
+
+  /// The picture size [keyframe] of [track] decodes to (software decoder, else VideoToolbox).
+  private static func pictureSize(_ track: MediaTrack, keyframe: MediaPacket) -> (Int, Int)? {
+    var decoder: NativeVideoDecoder? = NativeVideoDecoders.make(for: track)
+    if decoder == nil, let format = NativeFormats.video(track) {
+      decoder = NativeSnapshotVtDecoder(format: format, keyframePrefix: NativeFormats.mpegSequenceHeader(track))
+    }
+    guard let decoder else { return nil }
+    let pictures = decoder.decode(keyframe.data, ptsNs: keyframe.ptsNs, dtsNs: nil, keyframe: true) + decoder.flush()
+    guard let first = pictures.first else { return nil }
+    let w = CVPixelBufferGetWidth(first.pixels), h = CVPixelBufferGetHeight(first.pixels)
+    return w > 0 && h > 0 ? (w, h) : nil
+  }
+
+  /// The first keyframe and audio packets of [period] (stream headers, decoded formats).
+  private func probe(_ period: inout Period, first: Bool, reader: MediaReader, videoTrack: Int) {
+    let wanted = Set(period.audio.keys)
+    reader.seek(toNs: period.startNs, videoTrack: videoTrack)
+    var reads = 0
+    let from = first ? Int64.min : period.startNs - 1_000_000
+    while reads < 6000, let p = reader.nextPacket() {
+      reads += 1
+      guard p.ptsNs >= from else { continue }
+      if p.track == videoTrack, p.keyframe, period.firstKeyframe == nil { period.firstKeyframe = p }
+      if wanted.contains(p.track), period.probes[p.track, default: []].count < 48 { period.probes[p.track, default: []].append(p) }
+      if period.firstKeyframe != nil && wanted.allSatisfy({ period.probes[$0]?.count ?? 0 >= 48 }) { break }
+    }
   }
 
   /// Stops all work and lets go of the cache (blocked requests return nil).
@@ -180,12 +362,18 @@ final class NativeHlsPackager {
     lock.broadcast()
     lock.unlock()
     index?.cancel()
+    scan?.cancel()
     work.async { self.reader = nil }
   }
 
   /// Whether the receiver is likely to need a re-encode pass (for diagnostics).
   var transcodes: (video: Bool, audio: [Int]) {
-    (video?.transcoder != nil, audios.filter(\.isTranscoded).map(\.track.number))
+    (videos.contains { $0.transcoder != nil }, audios.filter(\.isTranscoded).map(\.track.number))
+  }
+
+  /// What this packager knows of the file (for a refined one, and the harness).
+  var knowledge: (keyframes: Int, periods: [Int64], nominal: Bool, scanning: Bool) {
+    (keyframesNs.count, periods.dropFirst().map(\.startNs), index?.isNominal ?? false, scan.map { !$0.isDone } ?? false)
   }
 
   /// The longest stretch between two keyframes (or the last one and the end).
@@ -199,75 +387,154 @@ final class NativeHlsPackager {
     return longest
   }
 
-  /// Where re-encoded pictures come from on this device: VideoToolbox when it decodes the first
-  /// keyframe, else the engine's software decoder for the codec, else nowhere (asked once).
-  private func decoder() -> NativeVideoTranscoder.Decode? {
+  /// Where re-encoded pictures of period [i] come from on this device: VideoToolbox when it decodes
+  /// the period's first keyframe, else the engine's software decoder for the codec, else nowhere
+  /// (asked once per period).
+  private func decoder(_ i: Int) -> NativeVideoTranscoder.Decode? {
     variantLock.lock()
     defer { variantLock.unlock() }
-    if let known = decodePath { return known }
-    let plan = source.plan
+    if let known = decodePaths[i] { return known }
+    let track = periods[i].video
+    let format = NativeFormats.video(track)
     var path: NativeVideoTranscoder.Decode?
-    if let key = firstKeyframe {
-      if let format = plan.videoFormat,
-         NativeVideoTranscoder.hardwareDecodes(format, keyframe: key.data, ptsNs: key.ptsNs) {
+    if let key = periods[i].firstKeyframe {
+      if let format, NativeVideoTranscoder.hardwareDecodes(format, keyframe: key.data, ptsNs: key.ptsNs) {
         path = .hardware(format)
-      } else if NativeVideoDecoders.handles(plan.videoTrack) {
-        let track = plan.videoTrack
+      } else if NativeVideoDecoders.handles(track) {
         path = .software { NativeVideoDecoders.make(for: track) }
       }
-    } else if let format = plan.videoFormat {
+    } else if let format {
       // No keyframe to try (a damaged start): VideoToolbox, and a failed segment ends the cast.
       path = .hardware(format)
     }
-    decodePath = .some(path)
+    decodePaths[i] = .some(path)
     return path
+  }
+
+  // MARK: - Refinement
+
+  /// Asks the cast (once) for a packager made from [result], and keeps the segments it would show
+  /// wrong waiting until then.
+  private func refine(with result: NativeHlsScanResult) {
+    lock.lock()
+    let first = !refineSent
+    refineSent = true
+    lock.unlock()
+    if first { onRefine?(result) }
+  }
+
+  /// The scan found nothing new: segments held back for it are made after all.
+  private func releaseDeferred() {
+    lock.lock()
+    deferred.removeAll()
+    lock.broadcast()
+    lock.unlock()
+  }
+
+  /// Whether segment range [range] may show a configuration these playlists don't know (waits for
+  /// a running scan to get past it first).
+  private func unknownChange(in range: NativeHlsIndex.Range) -> Bool {
+    guard let scan, mayChange, !(index?.isGrowing ?? false) else { return false }
+    let knownStarts = Set(periods.dropFirst().map(\.startNs))
+    if !scan.isDone { scan.wait(past: range.endNs, timeout: 30) }
+    if let done = scan.completed {
+      return done.periods.contains { !knownStarts.contains($0.ns) && $0.ns < range.endNs }
+    }
+    return scan.changes(upTo: range.endNs).contains { !knownStarts.contains($0) }
   }
 
   // MARK: - Burn-in variants
 
-  /// Whether picture subtitle [id] ("s<track>") can be burnt in (its variant is made now if needed:
-  /// blocking, call off the main thread).
-  func canBurn(_ id: String) -> Bool {
-    guard id.hasPrefix("s"), let number = Int(id.dropFirst()) else { return false }
-    return burnVariant(number) != nil
+  /// Whether subtitle [id] ("s<track>" embedded, "x<index>" a file) can be burnt in (its variant
+  /// is made now if needed: blocking, call off the main thread).
+  func canBurn(_ id: String) -> Bool { burnVariant(id) != nil }
+
+  /// Whether subtitle [id] is also a WebVTT rendition the TV shows itself.
+  func isTextRendition(_ id: String) -> Bool { isText(id) }
+
+  /// Whether subtitle [id] has to be burnt into the picture (blocking: an embedded SSA/ASS track
+  /// waits for the subtitle index, call off the main thread). Pictures always; SRT and teletext
+  /// never (the TV draws them, the video passes through untouched); SSA/ASS when its styles or
+  /// any event use more than WebVTT carries (NativeAssClassifier), decided once per track.
+  func needsBurnIn(_ id: String) -> Bool {
+    guard let track = burns.first(where: { $0.id == id }) else { return true }
+    switch track.kind {
+    case .pgs, .vobsub, .dvb: return true
+    case .srt, .teletext: return !isText(id)
+    case .ass:
+      guard isText(id) else { return true }
+      if let known = track.sidecarNeedsBurn { return known }
+      variantLock.lock()
+      let decided = burnVerdicts[id]
+      variantLock.unlock()
+      if let decided { return decided }
+      // Until the index is complete the events aren't all known: burn in to be safe.
+      var verdict = true
+      if let number = track.embedded, let index = source.subtitleIndex, index.wait(timeout: 20),
+         let packets = index.packets(track: number) {
+        verdict = NativeAssClassifier.needsBurnIn(header: source.assHeaders[number] ?? "", blocks: packets.map(\.data))
+      }
+      variantLock.lock()
+      burnVerdicts[id] = verdict
+      variantLock.unlock()
+      return verdict
+    }
   }
 
-  private func burnVariant(_ number: Int) -> (video: NativeHlsVideo, burner: NativeHlsBurner, initSegment: Data)? {
-    guard pictures.contains(where: { $0.number == number }) else { return nil }
+  private func burnVariant(_ id: String) -> (videos: [NativeHlsVideo], burner: NativeHlsBurner, inits: [Data])? {
+    guard let track = burns.first(where: { $0.id == id }) else { return nil }
     variantLock.lock()
-    if let made = burnVideos[number] {
+    if let made = burnVideos[id] {
       variantLock.unlock()
       return made
     }
-    let refused = burnFailed.contains(number)
+    let refused = burnFailed.contains(id)
     variantLock.unlock()
     guard !refused else { return nil }
     let plan = source.plan
-    // The same encoder settings as a re-encoded main video; made outside the lock (a probe decode
-    // and an encoder start), then kept by whoever comes first.
-    guard let decode = decoder(), let video = NativeHlsVideo(plan: plan, transcode: true, decode: decode) else {
+    // The same encoder settings as a re-encoded main video, one encoder per period; made outside
+    // the lock (probe decodes, encoder starts, the subtitle's renderer), then kept by whoever
+    // comes first.
+    var made: [NativeHlsVideo] = []
+    var ok = source.canvas(track) != nil
+    if ok {
+      for i in periods.indices {
+        guard let decode = decoder(i), let video = NativeHlsVideo(track: periods[i].video, transcode: true, decode: decode) else {
+          ok = false
+          break
+        }
+        made.append(video)
+      }
+    }
+    guard ok, let canvas = source.canvas(track) else {
       variantLock.lock()
-      burnFailed.insert(number)
+      burnFailed.insert(id)
       variantLock.unlock()
       return nil
     }
-    let burner = NativeHlsBurner(track: number, width: plan.videoTrack.width, height: plan.videoTrack.height,
-                                 transfer: plan.videoTrack.colour.transfer)
-    let made = (video: video, burner: burner, initSegment: video.initSegment())
+    let burner = NativeHlsBurner(track: track, canvas: canvas, video: plan.videoTrack)
+    let variant = (videos: made, burner: burner, inits: made.map { $0.initSegment() })
     variantLock.lock()
     defer { variantLock.unlock() }
-    if let existing = burnVideos[number] { return existing }
-    burnVideos[number] = made
-    return made
+    if let existing = burnVideos[id] { return existing }
+    burnVideos[id] = variant
+    return variant
   }
 
   private func isVideo(_ prefix: String) -> Bool { prefix == "v" || prefix.hasPrefix("p") }
 
-  /// The video of rendition [prefix] ("v", or "p<track>" with that picture subtitle burnt in).
-  private func videoVariant(_ prefix: String) -> (video: NativeHlsVideo, burner: NativeHlsBurner?)? {
-    if prefix == "v" { return video.map { ($0, nil) } }
-    guard prefix.hasPrefix("p"), let number = Int(prefix.dropFirst()), let made = burnVariant(number) else { return nil }
-    return (made.video, made.burner)
+  /// The video of rendition [prefix] ("v", or "p<subtitle id>" with that subtitle burnt in) in
+  /// [period].
+  private func videoVariant(_ prefix: String, period: Int) -> (video: NativeHlsVideo, burner: NativeHlsBurner?)? {
+    if prefix == "v" { return period < videos.count ? (videos[period], nil) : nil }
+    guard prefix.hasPrefix("p"), let made = burnVariant(String(prefix.dropFirst())), period < made.videos.count else { return nil }
+    return (made.videos[period], made.burner)
+  }
+
+  /// Every period's video of rendition [prefix] (for the master playlist).
+  private func videoVariants(_ prefix: String) -> [NativeHlsVideo] {
+    if prefix == "v" { return videos }
+    return burnVariant(String(prefix.dropFirst()))?.videos ?? []
   }
 
   // MARK: - Requests
@@ -290,12 +557,19 @@ final class NativeHlsPackager {
     }
     guard parts.count == 2, isRendition(parts[0]) else { return nil }
     let prefix = parts[0], file = parts[1]
-    if file == "init.mp4" {
-      if prefix == "v" { return Response(body: videoInit, mime: "video/mp4") }
-      if prefix.hasPrefix("p"), let number = Int(prefix.dropFirst()), let made = burnVariant(number) {
-        return Response(body: made.initSegment, mime: "video/mp4")
+    if file.hasPrefix("init"), file.hasSuffix(".mp4") {
+      // "init.mp4" is the first period's, "init-<k>.mp4" period k's.
+      let middle = file.dropFirst(4).dropLast(4)
+      let parsed: Int? = middle.isEmpty ? 0 : (middle.hasPrefix("-") ? Int(middle.dropFirst()) : nil)
+      guard let period = parsed, period >= 0 else { return nil }
+      if prefix == "v" {
+        return period < videoInits.count ? Response(body: videoInits[period], mime: "video/mp4") : nil
       }
-      guard prefix.hasPrefix("a"), let number = Int(prefix.dropFirst()), let data = audioInits[number] else { return nil }
+      if prefix.hasPrefix("p"), let made = burnVariant(String(prefix.dropFirst())) {
+        return period < made.inits.count ? Response(body: made.inits[period], mime: "video/mp4") : nil
+      }
+      guard prefix.hasPrefix("a"), let number = Int(prefix.dropFirst()), period < audioInits.count,
+            let data = audioInits[period][number] else { return nil }
       return Response(body: data, mime: "audio/mp4")
     }
     let text = isText(prefix)
@@ -318,25 +592,34 @@ final class NativeHlsPackager {
 
   private func isRendition(_ prefix: String) -> Bool {
     if prefix == "v" || isText(prefix) { return true }
-    guard let number = Int(prefix.dropFirst()) else { return false }
-    if prefix.hasPrefix("a") { return audios.contains { $0.track.number == number } }
-    if prefix.hasPrefix("p") { return burnVariant(number) != nil }
-    return false
+    if prefix.hasPrefix("p") { return burnVariant(String(prefix.dropFirst())) != nil }
+    guard prefix.hasPrefix("a"), let number = Int(prefix.dropFirst()) else { return false }
+    return audios.contains { $0.track.number == number }
   }
 
   // MARK: - Playlists
 
   /// A master playlist whose variant plays video rendition [videoPrefix].
   private func masterPlaylist(videoPrefix: String) -> String {
-    guard let video = videoVariant(videoPrefix)?.video else { return "#EXTM3U\n" }
+    let variants = videoVariants(videoPrefix)
+    guard let video = variants.first else { return "#EXTM3U\n" }
     var lines = ["#EXTM3U", "#EXT-X-VERSION:7"]
     // Every segment starts decodable for good only when the index is complete or splits re-encode.
     if let index, index.snapshot().independent, index.isVod || index.splitsIndependent {
       lines.append("#EXT-X-INDEPENDENT-SEGMENTS")
     }
-    // Audio renditions, one group per codec (a variant's CODECS names every codec it may play).
+    // Audio renditions, one group per codec (a variant's CODECS names every codec it may play,
+    // later periods' too).
     var groups: [String: [NativeHlsAudio]] = [:]
     for audio in audios { groups[audio.codecs, default: []].append(audio) }
+    var laterAudioCodecs: [String: Set<String>] = [:]
+    for (codec, members) in groups {
+      for audio in members {
+        for period in periodAudios.dropFirst() {
+          if let other = period[audio.track.number], other.codecs != codec { laterAudioCodecs[codec, default: []].insert(other.codecs) }
+        }
+      }
+    }
     let defaultAudio = audios.first { $0.track.number == preferredAudio }?.track.number ?? audios.first?.track.number
     let groupNames = groups.keys.sorted()
     for codec in groupNames {
@@ -351,7 +634,7 @@ final class NativeHlsPackager {
         lines.append("#EXT-X-MEDIA:" + attributes.joined(separator: ","))
       }
     }
-    // Text subtitles (none is on by default under a burnt-in picture subtitle).
+    // Text subtitles (none is on by default under a burnt-in subtitle).
     let burning = videoPrefix != "v"
     for track in texts {
       var attributes = ["TYPE=SUBTITLES", "GROUP-ID=\"subs\"", "NAME=\"\(subtitleNames[track.id] ?? "Subtitles")\""]
@@ -362,7 +645,10 @@ final class NativeHlsPackager {
       attributes.append("URI=\"\(track.id).m3u8\"")
       lines.append("#EXT-X-MEDIA:" + attributes.joined(separator: ","))
     }
-    let size = video.displaySize
+    var videoCodecs: [String] = []
+    for v in variants where !videoCodecs.contains(v.codecs) { videoCodecs.append(v.codecs) }
+    let width = variants.map { Int($0.displaySize.width) }.max() ?? Int(video.displaySize.width)
+    let height = variants.map { Int($0.displaySize.height) }.max() ?? Int(video.displaySize.height)
     let durationS = max(1, Double(index?.endNsValue ?? durationNs) / 1e9)
     var average = source.byteCount.map { Int(Double($0) * 8 / durationS) } ?? 20_000_000
     if video.transcoder != nil { average = max(average / 2, 4_000_000) }
@@ -372,9 +658,10 @@ final class NativeHlsPackager {
     }
     for codec in ordered.isEmpty ? [""] : ordered {
       var attributes = ["BANDWIDTH=\(average * 2)", "AVERAGE-BANDWIDTH=\(average)"]
-      attributes.append("CODECS=\"\(codec.isEmpty ? video.codecs : video.codecs + "," + codec)\"")
+      let audioCodecs = codec.isEmpty ? [] : [codec] + (laterAudioCodecs[codec].map { $0.sorted() } ?? [])
+      attributes.append("CODECS=\"\((videoCodecs + audioCodecs).joined(separator: ","))\"")
       if let supplemental = video.supplementalCodecs { attributes.append("SUPPLEMENTAL-CODECS=\"\(supplemental)\"") }
-      attributes.append("RESOLUTION=\(Int(size.width))x\(Int(size.height))")
+      attributes.append("RESOLUTION=\(width)x\(height)")
       attributes.append(String(format: "FRAME-RATE=%.3f", video.frameRate))
       attributes.append("VIDEO-RANGE=\(video.videoRange)")
       if !codec.isEmpty { attributes.append("AUDIO=\"a-\(Self.token(codec))\"") }
@@ -401,6 +688,12 @@ final class NativeHlsPackager {
     let ext = isText(prefix) ? "vtt" : "m4s"
     if ext == "m4s" { lines.append("#EXT-X-MAP:URI=\"\(prefix)/init.mp4\"") }
     for (n, seconds) in durations.enumerated() {
+      // A new configuration: the same discontinuity in every rendition, and its own init segment.
+      let period = n < snapshot.periods.count ? snapshot.periods[n] : 0
+      if n > 0, n < snapshot.periods.count, period != snapshot.periods[n - 1] {
+        lines.append("#EXT-X-DISCONTINUITY")
+        if ext == "m4s" { lines.append("#EXT-X-MAP:URI=\"\(prefix)/init\(period == 0 ? "" : "-\(period)").mp4\"") }
+      }
       lines.append(String(format: "#EXTINF:%.5f,", seconds))
       lines.append("\(prefix)/\(n).\(ext)")
     }
@@ -466,7 +759,8 @@ final class NativeHlsPackager {
         return hit.data
       }
       if failed.contains(key) { return nil }
-      if producing[n]?.contains(prefix) != true { enqueue(n, demanded: prefix) }
+      // Held back for a refined packager: wait (the cast swaps to it, or the scan clears it).
+      if !deferred.contains(key), producing[n]?.contains(prefix) != true { enqueue(n, demanded: prefix) }
       if !lock.wait(until: deadline) { return nil }
     }
     return nil
@@ -495,7 +789,9 @@ final class NativeHlsPackager {
 
   /// Queues a pass for segment [n] (lock held).
   private func enqueue(_ n: Int, demanded: String?) {
-    let wanted = activePrefixes(including: demanded).filter { cache["\($0)/\(n)"] == nil && producing[n]?.contains($0) != true }
+    let wanted = activePrefixes(including: demanded).filter {
+      cache["\($0)/\(n)"] == nil && producing[n]?.contains($0) != true && !deferred.contains("\($0)/\(n)")
+    }
     guard !wanted.isEmpty else { return }
     for p in wanted { failed.remove("\(p)/\(n)") }
     producing[n, default: []].formUnion(wanted)
@@ -518,14 +814,30 @@ final class NativeHlsPackager {
     let skip = stopped || stale
     lock.unlock()
     var made: [String: Data] = [:]
-    if !skip, let reader { made = produce(n, prefixes, reader: reader) }
+    var hold = false
+    if !skip, let reader, let index, let range = index.range(n) {
+      if unknownChange(in: range) {
+        // A configuration these playlists don't know: wait for the refined packager.
+        hold = true
+      } else {
+        resolve(n, reader: reader)
+        let result = produce(n, prefixes, reader: reader)
+        made = result.made
+        if let discovered = result.discovered {
+          hold = true
+          refine(with: discovered)
+        }
+      }
+    }
     lock.lock()
     producing[n]?.subtract(prefixes)
     if producing[n]?.isEmpty == true { producing[n] = nil }
     if !skip {
       for p in prefixes {
         let key = "\(p)/\(n)"
-        if let data = made[key] {
+        if hold {
+          deferred.insert(key)
+        } else if let data = made[key] {
           if cache[key] == nil {
             cache[key] = (data, n)
             cacheBytes += data.count
@@ -554,29 +866,67 @@ final class NativeHlsPackager {
     segment < playhead ? (playhead - segment) * 2 : segment - playhead
   }
 
+  // MARK: - Nominal grid
+
+  /// Places segment [n]'s start and the next one's on the nominal grid: the first keyframe inside
+  /// each 6 s step (from the scan when it got there, else by reading that stretch), or the step's
+  /// own time when it holds none (work queue).
+  private func resolve(_ n: Int, reader: MediaReader) {
+    guard let index, index.isNominal else { return }
+    let videoTrack = source.plan.videoTrack.number
+    for j in [n, n + 1] where !index.isResolved(j) {
+      guard let span = index.nominalSpan(j) else { continue }
+      if let known = scan?.firstKeyframe(in: span.startNs, span.endNs) {
+        index.resolve(j, keyframeNs: known)
+        continue
+      }
+      reader.seek(toNs: span.startNs, videoTrack: videoTrack)
+      var found: Int64?
+      var reads = 0
+      // Every frame decoded before a keyframe shows before it: once a frame at or past the step's
+      // end is read, no keyframe inside the step can follow.
+      while reads < 200_000, let p = reader.nextPacket() {
+        reads += 1
+        guard p.track == videoTrack else { continue }
+        if p.keyframe, p.ptsNs >= span.startNs, p.ptsNs < span.endNs, found.map({ p.ptsNs < $0 }) ?? true { found = p.ptsNs }
+        if p.ptsNs >= span.endNs { break }
+      }
+      index.resolve(j, keyframeNs: found)
+    }
+  }
+
   // MARK: - One pass
 
-  private func produce(_ n: Int, _ prefixes: Set<String>, reader: NativeHlsReader) -> [String: Data] {
-    guard let index, let range = index.range(n) else { return [:] }
+  private func produce(_ n: Int, _ prefixes: Set<String>, reader: MediaReader) -> (made: [String: Data], discovered: NativeHlsScanResult?) {
+    guard let index, let range = index.range(n) else { return ([:], nil) }
     let plan = source.plan
     let videoTrack = plan.videoTrack.number
-    let videoWork = prefixes.filter(isVideo).compactMap { p in videoVariant(p).map { (prefix: p, video: $0.video, burner: $0.burner) } }
+    let period = min(range.period, periods.count - 1)
+    let config = periods[period]
+    let videoWork = prefixes.filter(isVideo).compactMap { p in
+      videoVariant(p, period: period).map { (prefix: p, video: $0.video, burner: $0.burner) }
+    }
     let wantsVideo = !videoWork.isEmpty
     let decodesLead = videoWork.contains { $0.video.transcoder != nil }
     let audioWork = audios.filter { prefixes.contains("a\($0.track.number)") }
     let textWork = texts.filter { $0.embedded != nil && prefixes.contains($0.id) }
-    let burnNumbers = Set(videoWork.compactMap { $0.burner?.track })
+    let burnNumbers = Set(videoWork.compactMap { $0.burner?.track.embedded })
     let windows = Dictionary(uniqueKeysWithValues: audioWork.map {
-      ($0.track.number, $0.readWindow(startNs: range.startNs, endNs: range.endNs))
+      ($0.track.number, (periodAudios[period][$0.track.number] ?? $0).readWindow(startNs: range.startNs, endNs: range.endNs))
     })
     // Start at the keyframe that opens this segment's GOP (a re-encode of an open-GOP stream: the
-    // one before, whose pictures its leading ones reference), early enough for every audio window
-    // and for the subtitles shown at its start.
+    // one before, whose pictures its leading ones reference, when it is of the same period), early
+    // enough for every audio window and for the subtitles shown at its start.
     var keyStart = (index: range.keyStartIndex, ns: range.keyStartNs)
-    if decodesLead, openGops, let earlier = index.keyframeBoundary(before: range.keyStartIndex) { keyStart = earlier }
-    var from = keyStart.ns
+    if decodesLead, openGops[period], let earlier = index.keyframeBoundary(before: range.keyStartIndex),
+       index.period(ofBoundary: earlier.index) == period {
+      keyStart = earlier
+    }
+    var from = range.nominal ? range.videoStartNs : keyStart.ns
     for (_, w) in windows { from = min(from, w.from) }
-    if !textWork.isEmpty { from = min(from, range.startNs - 2_000_000_000) }
+    if !textWork.isEmpty {
+      from = min(from, range.startNs - (textWork.contains(where: \.untilNext) ? NativeHlsBurner.leadNs : 2_000_000_000))
+    }
     if !burnNumbers.isEmpty { from = min(from, range.startNs - NativeHlsBurner.leadNs) }
     reader.seek(toNs: max(0, from - 100_000_000), videoTrack: videoTrack)
 
@@ -587,12 +937,22 @@ final class NativeHlsPackager {
     var burnPackets: [Int: [MkvPacket]] = [:]
     var audioDone = Set<Int>()
     let textNumbers = Set(textWork.compactMap(\.embedded))
+    let untilNextNumbers = Set(textWork.filter(\.untilNext).compactMap(\.embedded))
     let waitsForSubtitles = !textNumbers.isEmpty || !burnNumbers.isEmpty
+    // Configurations the reader announces during the pass: audio of another configuration than
+    // this period's is left out; video of one inside the segment is a change nobody knew of.
+    var announcedAudio: [Int: MediaTrack] = [:]
+    var discovered: NativeHlsPeriodStart?
     var reads = 0
     while let p = reader.nextPacket() {
       reads += 1
       if p.track == videoTrack {
-        switch walker.place(p) {
+        let place = walker.place(p)
+        if let format = p.format, place == .inside, p.ptsNs >= range.startNs, discovered == nil,
+           !NativeHlsScan.sameStream(format, config.video) {
+          discovered = NativeHlsPeriodStart(ns: p.ptsNs, video: format, audio: announcedAudio)
+        }
+        switch place {
         case .before: break
         case .inside:
           frames.append(NativeHlsVideoFrame(data: p.data, ptsNs: p.ptsNs, keyframe: p.keyframe, encode: true))
@@ -604,10 +964,19 @@ final class NativeHlsPackager {
         case .after: break
         }
       } else if let w = windows[p.track] {
-        if p.ptsNs > w.to { audioDone.insert(p.track) } else if p.ptsNs >= w.from { audioPackets[p.track, default: []].append(p) }
+        if let format = p.format { announcedAudio[p.track] = format }
+        let other = announcedAudio[p.track].map { a in config.audio[p.track].map { !NativeHlsScan.sameAudio($0, a) } ?? true } ?? false
+        if p.ptsNs > w.to {
+          audioDone.insert(p.track)
+        } else if p.ptsNs >= w.from, !other {
+          audioPackets[p.track, default: []].append(p)
+        }
       } else if textNumbers.contains(p.track) {
+        // Teletext keeps every page from the lead on (the next page ends the one before).
         let end = p.ptsNs + (p.durationNs ?? 2_000_000_000)
-        if p.ptsNs < range.endNs && end > range.startNs { textPackets[p.track, default: []].append(p) }
+        if p.ptsNs < range.endNs && (end > range.startNs || untilNextNumbers.contains(p.track)) {
+          textPackets[p.track, default: []].append(p)
+        }
       } else if burnNumbers.contains(p.track) {
         if p.ptsNs < range.endNs && p.ptsNs >= range.startNs - NativeHlsBurner.leadNs { burnPackets[p.track, default: []].append(p) }
       }
@@ -616,24 +985,37 @@ final class NativeHlsPackager {
       // A packet far past the segment ends the pass whatever is missing (a damaged index).
       if p.ptsNs > range.endNs + 5_000_000_000 || reads > 400_000 { break }
     }
+    if let discovered {
+      // What is known, plus the change just met: the cast swaps to a packager made from it.
+      var result = scan?.completed ?? NativeHlsScanResult(keyframesNs: keyframesNs, periods: [], endNs: durationNs)
+      result.periods = periods.dropFirst().map { NativeHlsPeriodStart(ns: $0.startNs, video: $0.video, audio: $0.audio) }
+      result.periods.append(discovered)
+      result.periods.sort { $0.ns < $1.ns }
+      return ([:], result)
+    }
 
     var out: [String: Data] = [:]
     for job in videoWork {
-      let overlay = job.burner.flatMap { $0.overlay(burnPackets[$0.track] ?? []) }
+      let overlay = job.burner.map { $0.overlay($0.track.embedded.flatMap { burnPackets[$0] } ?? []) }
       if let data = videoSegment(n, frames: frames, range: range, video: job.video, overlay: overlay) {
         out["\(job.prefix)/\(n)"] = data
       }
     }
     for audio in audioWork {
-      let samples = audio.samples(audioPackets[audio.track.number] ?? [], startNs: range.startNs, endNs: range.endNs)
+      let rendition = periodAudios[period][audio.track.number]
+      let samples = rendition?.samples(audioPackets[audio.track.number] ?? [], startNs: range.startNs, endNs: range.endNs) ?? []
       // Silence (no packets in this span) is an empty segment the TV skips over.
       out["a\(audio.track.number)/\(n)"] = samples.isEmpty ? Data() : NativeFmp4.mediaSegment(sequence: n + 1, samples: samples)
     }
     for track in textWork {
       guard let number = track.embedded else { continue }
-      out["\(track.id)/\(n)"] = Data(NativeHlsWebVtt.segment(textPackets[number] ?? [], ass: track.ass).utf8)
+      // An indexed track has every event shown in the segment, however early it started.
+      let packets = source.subtitleIndex?.packets(track: number, overlapping: range.startNs, range.endNs,
+                                                  defaultNs: 2_000_000_000) ?? textPackets[number] ?? []
+      out["\(track.id)/\(n)"] = Data(NativeHlsWebVtt.segment(packets, ass: track.ass, untilNext: track.untilNext,
+                                                             startNs: range.startNs, endNs: range.endNs).utf8)
     }
-    return out
+    return (out, nil)
   }
 
   /// Video timing: decode times spread evenly over the segment's span (exact at both ends, so
@@ -653,8 +1035,10 @@ final class NativeHlsPackager {
     guard !coded.isEmpty else { return nil }
     let reorderNs = video.frameNs * 4
     func ticks(_ ns: Int64) -> Int64 { (ns + NativeHlsTimeline.offsetNs) * 9 / 100_000 }
-    let first = ticks(range.startNs - reorderNs)
-    let span = ticks(range.endNs) - ticks(range.startNs)
+    // Decode times span where this segment's video starts and where the next one's does (on the
+    // nominal grid those are keyframes, not the 6 s steps).
+    let first = ticks(range.videoStartNs - reorderNs)
+    let span = max(1, ticks(range.videoEndNs) - ticks(range.videoStartNs))
     let count = Int64(coded.count)
     var samples: [Fmp4Sample] = []
     samples.reserveCapacity(coded.count)
@@ -667,47 +1051,38 @@ final class NativeHlsPackager {
     }
     return NativeFmp4.mediaSegment(sequence: n + 1, samples: samples)
   }
-
-  // MARK: - Index scan
-
-  /// Builds the index of a file without Cues by reading its keyframes (EVENT playlists meanwhile).
-  private func startScan(_ index: NativeHlsIndex, videoTrack: Int) {
-    let open = source.open
-    scanQueue.async {
-      guard let reader = open() else {
-        index.finish(endNs: 0)
-        return
-      }
-      reader.seek(toNs: 0, videoTrack: videoTrack)
-      var last: Int64 = 0
-      var count = 0
-      while let p = reader.nextPacket() {
-        count += 1
-        last = max(last, p.ptsNs + (p.durationNs ?? 0))
-        if p.track == videoTrack && p.keyframe { index.add(keyframe: p.ptsNs) }
-        if count % 512 == 0 && index.isCancelled { return }
-      }
-      index.finish(endNs: max(last, reader.durationNs))
-    }
-  }
 }
 
 // MARK: - Index
 
 /// Segment boundaries: each segment starts at a keyframe, or (inside a GOP longer than
-/// [splitAfterNs]) at a split.
+/// [splitAfterNs]) at a split. On the nominal grid the boundaries sit every 6 s and each is placed
+/// on the first keyframe in its step once known (`resolve`); the playlist keeps the grid times.
+/// Configuration changes (`periodStarts`) are always keyframe boundaries.
 final class NativeHlsIndex {
   struct Boundary {
-    let ns: Int64
-    let keyframe: Bool
+    /// Where the segment's video starts (a keyframe, or a split).
+    var ns: Int64
+    var keyframe: Bool
+    /// The playlist's time for the boundary (the grid time on the nominal grid, else [ns]).
+    var nominalNs: Int64
+    var resolved: Bool
   }
 
   struct Range {
+    /// The segment's span on the playlist (and for its audio and subtitles).
     let startNs: Int64
     let endNs: Int64
+    /// Where its video starts and the next segment's does.
+    let videoStartNs: Int64
+    let videoEndNs: Int64
     /// The boundary whose keyframe opens this segment's GOP, and its time.
     let keyStartIndex: Int
     let keyStartNs: Int64
+    /// The configuration period it belongs to.
+    let period: Int
+    /// Whether it is on the nominal grid.
+    let nominal: Bool
   }
 
   struct Snapshot {
@@ -715,31 +1090,64 @@ final class NativeHlsIndex {
     let complete: Bool
     let isVod: Bool
     let independent: Bool
+    /// The period of each segment.
+    let periods: [Int]
   }
 
   private let lock = NSLock()
-  private var starts: [Boundary] = [Boundary(ns: 0, keyframe: true)]
+  private var starts: [Boundary] = [Boundary(ns: 0, keyframe: true, nominalNs: 0, resolved: true)]
   private var pending: Int64?
   private var endNs: Int64?
   private var cancelled = false
+  private let periodStarts: [Int64]
   let isVod: Bool
+  let isNominal: Bool
+  var isGrowing: Bool { !isVod }
   /// The longest stretch without a boundary: a GOP longer than this is split.
   let splitAfterNs: Int64
   /// Whether a split segment still starts decodable (re-encoded video starts each on an IDR).
   let splitsIndependent: Bool
 
-  /// A complete index from a keyframe list.
-  init(keyframes: [Int64], endNs: Int64, splitAfterNs: Int64, splitsIndependent: Bool) {
+  /// A complete index from a keyframe list, with a boundary at every period start.
+  init(keyframes: [Int64], endNs: Int64, splitAfterNs: Int64, splitsIndependent: Bool, periodStarts: [Int64] = []) {
     isVod = true
+    isNominal = false
+    self.periodStarts = periodStarts.sorted()
     self.splitAfterNs = max(splitAfterNs, NativeHlsPackager.maxNs)
     self.splitsIndependent = splitsIndependent
-    for k in keyframes { consider(k) }
+    let forced = Set(periodStarts)
+    for k in Set(keyframes + periodStarts).sorted() { consider(k, forced: forced.contains(k)) }
     close(endNs)
+  }
+
+  /// A VOD index on a nominal grid ([gridNs], 6 s by default) up to [nominalEndNs], with a keyframe boundary at every
+  /// period start. Re-encoded video splits at the grid times as they are; passed-through video
+  /// places each boundary on a keyframe once `resolve` knows it.
+  init(nominalEndNs end: Int64, periodStarts: [Int64], splitsIndependent: Bool,
+       gridNs: Int64 = NativeHlsPackager.targetNs) {
+    isVod = true
+    isNominal = true
+    self.periodStarts = periodStarts.sorted()
+    splitAfterNs = NativeHlsPackager.maxNs
+    self.splitsIndependent = splitsIndependent
+    var points: [Boundary] = []
+    var t = gridNs
+    while t < end - 1_000_000_000 {
+      if !periodStarts.contains(where: { abs($0 - t) < 1_000_000_000 }) {
+        points.append(Boundary(ns: t, keyframe: false, nominalNs: t, resolved: splitsIndependent))
+      }
+      t += gridNs
+    }
+    for p in periodStarts where p > 0 && p < end { points.append(Boundary(ns: p, keyframe: true, nominalNs: p, resolved: true)) }
+    starts += points.sorted { $0.nominalNs < $1.nominalNs }
+    endNs = max(end, (starts.last?.nominalNs ?? 0) + 1_000_000)
   }
 
   /// An index that grows as keyframes are found.
   init(splitAfterNs: Int64, splitsIndependent: Bool) {
     isVod = false
+    isNominal = false
+    periodStarts = []
     self.splitAfterNs = max(splitAfterNs, NativeHlsPackager.maxNs)
     self.splitsIndependent = splitsIndependent
   }
@@ -765,7 +1173,7 @@ final class NativeHlsIndex {
 
   func add(keyframe ns: Int64) {
     lock.lock()
-    consider(ns)
+    consider(ns, forced: false)
     lock.unlock()
   }
 
@@ -776,21 +1184,21 @@ final class NativeHlsIndex {
   }
 
   // Lock held (or during init).
-  private func consider(_ k: Int64) {
+  private func consider(_ k: Int64, forced: Bool) {
     guard let current = starts.last?.ns, k > current else { return }
     var cur = current
     // Over 10 s since the last boundary: cut at the keyframe before this one if there is one.
     if k - cur > NativeHlsPackager.maxNs, let p = pending, p > cur {
-      starts.append(Boundary(ns: p, keyframe: true))
+      starts.append(Boundary(ns: p, keyframe: true, nominalNs: p, resolved: true))
       cur = p
       pending = nil
     }
     while k - cur > splitAfterNs {
       cur += NativeHlsPackager.targetNs
-      starts.append(Boundary(ns: cur, keyframe: false))
+      starts.append(Boundary(ns: cur, keyframe: false, nominalNs: cur, resolved: true))
     }
-    if k - cur >= NativeHlsPackager.targetNs {
-      starts.append(Boundary(ns: k, keyframe: true))
+    if forced || k - cur >= NativeHlsPackager.targetNs {
+      starts.append(Boundary(ns: k, keyframe: true, nominalNs: k, resolved: true))
       pending = nil
     } else {
       pending = k
@@ -802,31 +1210,47 @@ final class NativeHlsIndex {
     var cur = starts.last?.ns ?? 0
     var final = max(end, cur + 1_000_000)
     if final - cur > NativeHlsPackager.maxNs, let p = pending, p > cur {
-      starts.append(Boundary(ns: p, keyframe: true))
+      starts.append(Boundary(ns: p, keyframe: true, nominalNs: p, resolved: true))
       cur = p
     }
     while final - cur > splitAfterNs {
       cur += NativeHlsPackager.targetNs
-      starts.append(Boundary(ns: cur, keyframe: false))
+      starts.append(Boundary(ns: cur, keyframe: false, nominalNs: cur, resolved: true))
     }
     // A last sliver under a second joins the segment before it (VOD only: an EVENT playlist
-    // has already listed that segment).
-    if isVod, starts.count > 1, final - cur < 1_000_000_000 {
+    // has already listed that segment), unless it starts a period.
+    if isVod, starts.count > 1, final - cur < 1_000_000_000, !periodStarts.contains(cur) {
       starts.removeLast()
       final = max(final, cur)
     }
     endNs = final
   }
 
+  /// The period of boundary [i] (lock held or not needed: period starts never change).
+  private func periodOf(_ ns: Int64) -> Int {
+    var count = 0
+    for p in periodStarts where p <= ns + 1_000_000 { count += 1 }
+    return count
+  }
+
+  func period(ofBoundary i: Int) -> Int {
+    lock.lock()
+    defer { lock.unlock() }
+    guard i >= 0, i < starts.count else { return 0 }
+    return periodOf(starts[i].nominalNs)
+  }
+
   /// The segments listed so far (all of them once complete).
   func snapshot() -> Snapshot {
     lock.lock()
     defer { lock.unlock() }
-    var bounds = starts.map(\.ns)
+    var bounds = starts.map(\.nominalNs)
     if let endNs { bounds.append(endNs) }
     let durations = zip(bounds.dropFirst(), bounds).map { $0 - $1 }
-    return Snapshot(durationsNs: durations, complete: endNs != nil, isVod: isVod,
-                    independent: splitsIndependent || starts.allSatisfy(\.keyframe))
+    // On the nominal grid with video passed through, a segment may start inside a GOP.
+    let independent = splitsIndependent || (!isNominal && starts.allSatisfy(\.keyframe))
+    return Snapshot(durationsNs: durations, complete: endNs != nil, isVod: isVod, independent: independent,
+                    periods: starts.prefix(durations.count).map { periodOf($0.nominalNs) })
   }
 
   func range(_ n: Int) -> Range? {
@@ -834,10 +1258,20 @@ final class NativeHlsIndex {
     defer { lock.unlock() }
     guard n >= 0, n < starts.count else { return nil }
     let end: Int64
-    if n + 1 < starts.count { end = starts[n + 1].ns } else if let endNs { end = endNs } else { return nil }
+    let videoEnd: Int64
+    if n + 1 < starts.count {
+      end = starts[n + 1].nominalNs
+      videoEnd = starts[n + 1].ns
+    } else if let endNs {
+      end = endNs
+      videoEnd = endNs
+    } else {
+      return nil
+    }
     var key = n
     while key > 0 && !starts[key].keyframe { key -= 1 }
-    return Range(startNs: starts[n].ns, endNs: end, keyStartIndex: key, keyStartNs: starts[key].ns)
+    return Range(startNs: starts[n].nominalNs, endNs: end, videoStartNs: starts[n].ns, videoEndNs: videoEnd,
+                 keyStartIndex: key, keyStartNs: starts[key].ns, period: periodOf(starts[n].nominalNs), nominal: isNominal)
   }
 
   /// The last keyframe boundary before boundary [i], and its time.
@@ -855,25 +1289,62 @@ final class NativeHlsIndex {
     defer { lock.unlock() }
     return starts
   }
+
+  // MARK: Nominal grid
+
+  func isResolved(_ i: Int) -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return i < 0 || i >= starts.count || starts[i].resolved
+  }
+
+  /// The grid step of boundary [i]: from its time to the next boundary's.
+  func nominalSpan(_ i: Int) -> (startNs: Int64, endNs: Int64)? {
+    lock.lock()
+    defer { lock.unlock() }
+    guard i >= 0, i < starts.count else { return nil }
+    let end = i + 1 < starts.count ? starts[i + 1].nominalNs : (endNs ?? starts[i].nominalNs + NativeHlsPackager.targetNs)
+    return (starts[i].nominalNs, end)
+  }
+
+  /// Places boundary [i] on [keyframeNs] (nil: the step holds no keyframe, a split at its time).
+  func resolve(_ i: Int, keyframeNs: Int64?) {
+    lock.lock()
+    defer { lock.unlock() }
+    guard i > 0, i < starts.count, !starts[i].resolved else { return }
+    if let keyframeNs {
+      starts[i].ns = keyframeNs
+      starts[i].keyframe = true
+    }
+    starts[i].resolved = true
+  }
 }
 
 /// Assigns video frames, in storage order from a GOP's keyframe, to segments: a keyframe at a
 /// boundary opens its segment; inside a split GOP the first frame at or past a split opens the next.
 /// Every pass walks the same way, so neighbouring segments share no frame and miss none.
+///
+/// On the nominal grid the pass may start at any keyframe before the segment: the first keyframe
+/// read belongs to the boundary whose time it has reached. And should a reader not flag a keyframe
+/// its index lists (the two disagree), a frame half a second past the boundary still opens the
+/// segment, so no segment ever swallows the next.
 struct NativeHlsVideoWalker {
   enum Place { case before, lead, inside, after }
 
   private let starts: [NativeHlsIndex.Boundary]
   private let target: Int
   private let keyStart: Int
+  private let nominal: Bool
   private var current: Int?
   private var lastPts: Int64 = .min
   private static let tolerance: Int64 = 1_000_000
+  private static let missedKeyframeNs: Int64 = 500_000_000
 
   init(index: NativeHlsIndex, target: Int, keyStart: Int) {
     starts = index.boundaries()
     self.target = target
     self.keyStart = keyStart
+    nominal = index.isNominal
   }
 
   var isDone: Bool { (current ?? -1) > target }
@@ -883,15 +1354,27 @@ struct NativeHlsVideoWalker {
   mutating func place(_ p: MkvPacket) -> Place {
     lastPts = max(lastPts, p.ptsNs)
     guard var cur = current else {
+      guard p.keyframe else { return .before }
+      if nominal {
+        // The boundary whose time this keyframe has reached (up to the one after the target).
+        var j = 0
+        while j + 1 < min(starts.count, target + 2) && p.ptsNs >= starts[j + 1].ns - Self.tolerance { j += 1 }
+        current = j
+        return advance(p)
+      }
       // The pass starts at the keyframe opening the GOP (the file's first keyframe for segment 0).
-      guard p.keyframe, keyStart == 0 || p.ptsNs >= starts[keyStart].ns - Self.tolerance else { return .before }
+      guard keyStart == 0 || p.ptsNs >= starts[keyStart].ns - Self.tolerance else { return .before }
       current = keyStart
       return advance(p)
     }
     if p.keyframe {
       while cur + 1 < starts.count && p.ptsNs >= starts[cur + 1].ns - Self.tolerance { cur += 1 }
     } else {
-      while cur + 1 < starts.count && !starts[cur + 1].keyframe && p.ptsNs >= starts[cur + 1].ns { cur += 1 }
+      while cur + 1 < starts.count,
+            !starts[cur + 1].keyframe && p.ptsNs >= starts[cur + 1].ns
+              || starts[cur + 1].keyframe && p.ptsNs >= starts[cur + 1].ns + Self.missedKeyframeNs {
+        cur += 1
+      }
     }
     current = cur
     return cur < target ? .lead : (cur == target ? .inside : .after)
@@ -925,12 +1408,20 @@ enum NativeHlsWebVtt {
     "WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:\(NativeHlsTimeline.offsetNs * 9 / 100_000),LOCAL:00:00:00.000\n\n"
   }
 
-  /// A segment from an embedded track's packets.
-  static func segment(_ packets: [MkvPacket], ass: Bool) -> String {
+  /// A segment from an embedded track's packets. [untilNext] (teletext): each cue also ends where
+  /// the next packet starts, and only cues overlapping [startNs, endNs) are kept.
+  static func segment(_ packets: [MkvPacket], ass: Bool, untilNext: Bool = false, startNs: Int64 = .min,
+                      endNs: Int64 = .max) -> String {
     var cues: [(start: Int64, end: Int64, text: String)] = []
-    for p in packets {
+    let ordered = untilNext ? packets.sorted { $0.ptsNs < $1.ptsNs } : packets
+    for (i, p) in ordered.enumerated() {
       guard let raw = String(data: p.data, encoding: .utf8) else { continue }
-      cues.append((p.ptsNs, p.ptsNs + (p.durationNs ?? 2_000_000_000), ass ? assText(eventText(raw)) : srtText(raw)))
+      var end = p.ptsNs + (p.durationNs ?? 2_000_000_000)
+      if untilNext {
+        if i + 1 < ordered.count { end = min(end, ordered[i + 1].ptsNs) }
+        guard end > startNs, p.ptsNs < endNs else { continue }
+      }
+      cues.append((p.ptsNs, end, ass ? assText(eventText(raw)) : srtText(raw)))
     }
     return body(cues)
   }
@@ -962,7 +1453,10 @@ enum NativeHlsWebVtt {
 
   /// SRT keeps its italic, bold and underline tags; everything else is escaped.
   private static func srtText(_ text: String) -> String {
-    var s = escape(text.replacingOccurrences(of: "\r\n", with: "\n"))
+    // SSA-style override blocks some SRT files carry ({\an8}) are dropped.
+    let plain = text.replacingOccurrences(of: "\r\n", with: "\n")
+      .replacingOccurrences(of: "\\{\\\\[^}]*\\}", with: "", options: .regularExpression)
+    var s = escape(plain)
     for tag in ["i", "b", "u"] {
       s = s.replacingOccurrences(of: "&lt;\(tag)&gt;", with: "<\(tag)>", options: .caseInsensitive)
       s = s.replacingOccurrences(of: "&lt;/\(tag)&gt;", with: "</\(tag)>", options: .caseInsensitive)
