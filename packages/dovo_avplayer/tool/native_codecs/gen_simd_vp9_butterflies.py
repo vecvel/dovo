@@ -54,7 +54,7 @@ for raw in source.splitlines():
         continue
     m = let_re.match(line)
     if m:
-        expr = m.group(2).replace("&+", "+").replace("&-", "-").replace("&*", "*").replace("&>>", ">>")
+        expr = m.group(2).replace("&+", "+").replace("&-", "-").replace("&*", "*").replace("&>>", ">>").replace("V.zero", "DOVO_V(0)")
         out.append("  const V %s = %s;" % (m.group(1), expr))
         continue
     m = store_re.match(line)

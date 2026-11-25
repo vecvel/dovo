@@ -8,3 +8,16 @@ enum NativeSimd {
   /// Kernels on (the default) or the Swift reference paths. Set before decoding starts.
   nonisolated(unsafe) static var enabled = true
 }
+
+extension UnsafeMutablePointer {
+  /// The same address as samples of another width (a kernel's view of a generic sample buffer).
+  @inline(__always) func samples<T>(_: T.Type) -> UnsafeMutablePointer<T> {
+    UnsafeMutableRawPointer(self).assumingMemoryBound(to: T.self)
+  }
+}
+
+extension UnsafePointer {
+  @inline(__always) func samples<T>(_: T.Type) -> UnsafePointer<T> {
+    UnsafeRawPointer(self).assumingMemoryBound(to: T.self)
+  }
+}
