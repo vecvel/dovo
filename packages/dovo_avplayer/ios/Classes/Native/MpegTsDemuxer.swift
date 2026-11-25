@@ -7,8 +7,8 @@
 //
 // - Programme: the PAT names the first programme's PMT; the PMT lists the elementary streams, typed
 //   by stream_type and their descriptors (registration, AC-3 / E-AC-3 / DTS / AAC, language, Dolby
-//   Vision, DVB subtitling, teletext). Both tables are watched while reading: a new PMT version
-//   (a broadcast's next programme) keeps the streams it still lists, and a stream on a new PID takes
+//   Vision, DVB subtitling, teletext). Both tables are watched while reading: a new PMT version or
+//   stream list (a broadcast's next programme, joined recordings) keeps the streams it still lists, and a stream on a new PID takes
 //   over the track of a vanished one of the same kind; its configuration goes out as a new format
 //   with its first packet. Every PMT version is kept with where it started, so a seek reads the
 //   programme that was on air there.
@@ -156,10 +156,10 @@ final class MpegTsDemuxer: MediaReader {
 
   // Programme tables.
   private var pmtPid = -1
-  private var pmtVersion = -1
+  private var pmtIdentity = -1
   private var sections: [Int: [UInt8]] = [:]
   /// Every PMT version seen, with the offset where it took over (the first at the file start).
-  private var programs: [(offset: Int64, version: Int, entries: [Entry])] = []
+  private var programs: [(offset: Int64, identity: Int, entries: [Entry])] = []
   /// The PIDs that ever carried each track number, and what each PID carried (seeking).
   private var trackPids: [Int: Set<Int>] = [:]
   private var pidPayloads: [Int: Payload] = [:]
@@ -324,9 +324,9 @@ final class MpegTsDemuxer: MediaReader {
           if let pid = Self.parsePat(table) { pmtPid = pid }
           return false
         }
-        guard let (version, entries) = pmtEntries(table), !entries.isEmpty else { return false }
-        pmtVersion = version
-        programs = [(firstPacket, version, entries)]
+        guard let (identity, entries) = pmtEntries(table), !entries.isEmpty else { return false }
+        pmtIdentity = identity
+        programs = [(firstPacket, identity, entries)]
         for e in entries { streams[e.pid] = Stream(e) }
         noteTracks()
         return true
@@ -349,7 +349,7 @@ final class MpegTsDemuxer: MediaReader {
     return nil
   }
 
-  /// The PMT's version and its streams (numbered by PID, as at open).
+  /// The PMT's identity (its version and stream list) and its streams (numbered by PID, as at open).
   private func pmtEntries(_ s: [UInt8]) -> (Int, [Entry])? {
     guard s.count >= 16, s[0] == 0x02 else { return nil }
     let version = Int(s[5] >> 1) & 0x1F
@@ -411,7 +411,14 @@ final class MpegTsDemuxer: MediaReader {
       }
       entries.append(Entry(pid: pid, payload: payload, track: t, extraTracks: extra))
     }
-    return (version, entries)
+    // The version and the streams: joined recordings repeat version numbers with other streams.
+    var identity = Hasher()
+    identity.combine(version)
+    for e in entries {
+      identity.combine(e.pid)
+      identity.combine(e.track.codecId)
+    }
+    return (identity.finalize(), entries)
   }
 
   private static func descriptorTags(_ d: [UInt8]) -> [(tag: UInt8, body: ArraySlice<UInt8>)] {
@@ -530,14 +537,14 @@ final class MpegTsDemuxer: MediaReader {
     if pid == 0 {
       if let pmt = Self.parsePat(table), pmt != pmtPid {
         pmtPid = pmt
-        pmtVersion = -1
+        pmtIdentity = -1
       }
       return
     }
-    guard !probing, let (version, entries) = pmtEntries(table), version != pmtVersion, !entries.isEmpty else { return }
-    pmtVersion = version
+    guard !probing, let (identity, entries) = pmtEntries(table), identity != pmtIdentity, !entries.isEmpty else { return }
+    pmtIdentity = identity
     let at = position - Int64(packetSize)
-    if let last = programs.last, at > last.offset { programs.append((at, version, entries)) }
+    if let last = programs.last, at > last.offset { programs.append((at, identity, entries)) }
     switchProgram(to: entries)
   }
 
@@ -567,6 +574,21 @@ final class MpegTsDemuxer: MediaReader {
     }
     streams = next
     noteTracks()
+  }
+
+  /// Notes which tracks the new PIDs of a later PMT will carry (as switchProgram will map them).
+  private func noteLaterProgramme(_ entries: [Entry]) {
+    var freed: [MediaTrack.Kind: [Int]] = [:]
+    let listed = Set(entries.map(\.pid))
+    for s in streams.values.sorted(by: { $0.pid < $1.pid }) where !listed.contains(s.pid) {
+      freed[s.track.kind, default: []].append(s.track.number)
+    }
+    for e in entries where streams[e.pid] == nil {
+      guard let number = freed[e.track.kind]?.first else { continue }
+      freed[e.track.kind]?.removeFirst()
+      trackPids[number, default: []].insert(e.pid)
+      pidPayloads[e.pid] = e.payload
+    }
   }
 
   /// When [s] took over a track from another stream: a format once its own configuration differs.
@@ -659,21 +681,36 @@ final class MpegTsDemuxer: MediaReader {
 
   /// The duration from the last times near the end of the file: the last 512 KB first, 4 MB when
   /// those hold no time.
+  /// A programme the end of the file has on other PIDs (joined recordings, a channel's later
+  /// show) is noted too, so the duration and seeking follow its streams before reading reaches it.
   private func readDuration() {
-    let pids = trackPids.values.reduce(into: Set<Int>()) { $0.formUnion($1) }
     var last: Int64?
     for window: Int64 in [512 * 1024, 4 * 1024 * 1024] {
       position = aligned(source.size - window)
       chunk = Data()
-      while let time = withNextPacket({ p -> Int64? in
+      sections.removeAll()
+      var tailPmt = pmtPid
+      var times: [Int: Int64] = [:]
+      while let _ = withNextPacket({ p in
         let h = Self.header(p)
-        guard h.start, pids.contains(h.pid), !h.payload.isEmpty else { return nil }
-        return Self.pesTimes(UnsafeRawBufferPointer(rebasing: p[h.payload]))?.pts
-      }) {
-        if let time { last = max(last ?? .min, ns(time)) }
-      }
+        guard !h.payload.isEmpty else { return }
+        if h.pid == 0 || h.pid == tailPmt {
+          guard let table = section(h, p) else { return }
+          if h.pid == 0 {
+            tailPmt = Self.parsePat(table) ?? tailPmt
+          } else if let (identity, entries) = pmtEntries(table), identity != pmtIdentity {
+            noteLaterProgramme(entries)
+          }
+          return
+        }
+        guard h.start, let pts = Self.pesTimes(UnsafeRawBufferPointer(rebasing: p[h.payload]))?.pts else { return }
+        times[h.pid] = max(times[h.pid] ?? .min, ns(pts))
+      }) {}
+      let pids = trackPids.values.reduce(into: Set<Int>()) { $0.formUnion($1) }
+      last = times.filter { pids.contains($0.key) }.values.max()
       if last != nil || window >= source.size { break }
     }
+    sections.removeAll()
     guard let last, last > 0 else { return }
     let frame = tracks.first { $0.kind == .video }?.defaultDurationNs ?? 0
     durationNs = last + frame
@@ -987,13 +1024,41 @@ final class MpegTsDemuxer: MediaReader {
     pending.removeAll(keepingCapacity: true)
     pendingHead = 0
     flushed = false
-    // The programme on air at [offset].
-    if let program = programs.last(where: { $0.offset <= offset }) ?? programs.first, program.version != pmtVersion {
-      pmtVersion = program.version
+    // The programme on air at [offset]: one seen there before, else the next PMT after it (a
+    // programme reading hasn't reached yet), so the keyframe there isn't dropped as unknown.
+    sections.removeAll()
+    var program = programs.last(where: { $0.offset <= offset }) ?? programs.first
+    if offset > (programs.last?.offset ?? 0), let ahead = programmeAhead(of: offset) { program = (offset, ahead.0, ahead.1) }
+    if let program, program.identity != pmtIdentity {
+      pmtIdentity = program.identity
       switchProgram(to: program.entries)
     }
+    position = offset
+    chunk = Data()
     sections.removeAll()
     for s in streams.values { s.reset() }
+  }
+
+  /// The first PMT within 512 KB after [offset].
+  private func programmeAhead(of offset: Int64) -> (Int, [Entry])? {
+    guard !probing else { return nil }
+    position = offset
+    chunk = Data()
+    let limit = offset + 512 * 1024
+    var pmt = pmtPid
+    while position < limit {
+      guard let found = withNextPacket({ p -> (Int, [Entry])? in
+        let h = Self.header(p)
+        guard h.pid == 0 || h.pid == pmt, !h.payload.isEmpty, let table = section(h, p) else { return nil }
+        if h.pid == 0 {
+          pmt = Self.parsePat(table) ?? pmt
+          return nil
+        }
+        return pmtEntries(table)
+      }) else { return nil }
+      if let found, !found.1.isEmpty { return found }
+    }
+    return nil
   }
 
   private func aligned(_ offset: Int64) -> Int64 {

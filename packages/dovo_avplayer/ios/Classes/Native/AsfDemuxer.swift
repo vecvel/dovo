@@ -566,7 +566,8 @@ final class AsfDemuxer: MediaReader {
     guard ns > 0, packetCount > 0 else { return }
     let video = streams[videoTrack ?? -1] ?? streams.values.first { $0.track.kind == .video }
     if let index = simpleIndex, video != nil {
-      let entry = min(Int(ns / index.intervalNs), index.packets.count - 1)
+      // Index times are object times, which run the preroll ahead of presentation.
+      let entry = min(Int((ns + prerollMs * 1_000_000) / index.intervalNs), index.packets.count - 1)
       nextPacketIndex = min(Int64(index.packets[entry]), packetCount - 1)
       return
     }
