@@ -38,9 +38,11 @@ final class Vc1Picture {
   var repeatFrames = 0
   var repeatField = false
   var panScan: [Vc1PanScanWindow] = []
-  /// The coded size when it is below the display size (multiresolution coding).
+  /// The coded size, and for Simple/Main multiresolution coding the RESPIC scale it was coded
+  /// at (bit 0 half width, bit 1 half height; 0 full size).
   var codedWidth = 0
   var codedHeight = 0
+  var multires = 0
 
   init(frame: VideoFrame, mbWidth: Int, mbHeight: Int) {
     self.frame = frame
@@ -109,6 +111,7 @@ final class Vc1Picture {
     rangeMapUV = anchor.rangeMapUV
     codedWidth = anchor.codedWidth
     codedHeight = anchor.codedHeight
+    multires = anchor.multires
     panScan = anchor.panScan
     repeatFrames = 0
     repeatField = false

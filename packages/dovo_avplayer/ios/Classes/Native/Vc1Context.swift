@@ -157,6 +157,17 @@ final class Vc1Context {
   /// Escape mode 3 lengths, fixed by the first escape of a picture.
   var esc3LevelLength = 0
   var esc3RunLength = 0
+  /// Display repetition (PULLDOWN): RPTFRM extra frames, or RFF one extra field.
+  var rptfrm = 0
+  var rff = false
+  /// The pan-scan windows in force (8.9).
+  var panScan: [Vc1PanScanWindow] = []
+  /// The picture is X8 intra coded (Simple/Main I and BI pictures with RES_X8).
+  var x8Picture = false
+  /// RESPIC of the current picture and of the I picture that set the coded size (bit 0
+  /// horizontal half, bit 1 vertical half).
+  var respic = 0
+  var multiresScale = 0
 
   // MARK: Bitplanes (stride mbWidth)
 

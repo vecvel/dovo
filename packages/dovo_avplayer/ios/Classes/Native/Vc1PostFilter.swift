@@ -11,6 +11,8 @@ import Foundation
 extension Vc1Context {
   /// Runs the post-macroblock stages for the picture (or field) just decoded.
   func finishPicture() {
+    // X8 pictures are reconstructed and deblocked block by block as they decode.
+    guard !x8Picture else { return }
     let intraPicture = pictType == .i || isBI
     if pictType != .b || isBI {
       if seq.overlap { overlapPass() }

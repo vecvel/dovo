@@ -250,10 +250,18 @@ extension Vc1Context {
     guard readQuantizer() else { return false }
     if seq.extendedMv { mvrange = bits.unary(stop: 0, limit: 3) } else { mvrange = 0 }
     setMvRange()
-    if seq.multires && pictType != .b { bits.skip(2) } // RESPIC
-    if seq.resX8 && pictType == .i {
-      guard !bits.flag() else { return false } // X8 intra coding is not supported
+    if seq.multires && pictType != .b && !isBI {
+      // RESPIC (7.1.1.10): I pictures set the coded size, P pictures repeat it.
+      respic = bits.read(2)
+      if pictType == .i {
+        let size = multiresSize(respic)
+        configure(width: size.width, height: size.height)
+        mbHeight = (height + 15) >> 4
+        multiresScale = respic
+      }
     }
+    // X8 intra coding of I and BI pictures (sequence flag RES_X8).
+    x8Picture = seq.resX8 && pictType == .i ? bits.flag() : false
     switch pictType {
     case .p:
       setTtIndex()
@@ -290,12 +298,23 @@ extension Vc1Context {
     default:
       break
     }
-    cAcTable = bits.decode012()
-    if pictType == .i { yAcTable = bits.decode012() }
-    dcTable = bits.bit()
+    if !x8Picture {
+      cAcTable = bits.decode012()
+      if pictType == .i { yAcTable = bits.decode012() }
+      dcTable = bits.bit()
+    }
     if isBI { pictType = .b }
     selectCodingSets()
     return true
+  }
+
+  /// The coded size of a Simple/Main multiresolution picture with RESPIC [respic] (Figure 33):
+  /// each halved dimension rounded up to whole macroblocks.
+  func multiresSize(_ respic: Int) -> (width: Int, height: Int) {
+    var x = 16 * ((seq.codedWidth + 15) / 16), y = 16 * ((seq.codedHeight + 15) / 16)
+    if respic & 1 != 0 { x = (x / 2 + 15) & ~15 }
+    if respic & 2 != 0 { y = (y / 2 + 15) & ~15 }
+    return (x, y)
   }
 
   // MARK: Advanced
@@ -308,10 +327,42 @@ extension Vc1Context {
     if second {
       guard fcm == .field else { return false }
       secondField = true
-      if fptype & 4 != 0 { pictType = .b; isBI = fptype & 1 != 0 } else { pictType = fptype & 1 != 0 ? .p : .i; isBI = false }
+      setSecondFieldType()
       return parseCommon()
     }
     secondField = false
+    guard parseFrameLayer() else { return false }
+    if skippedPicture { return true }
+    return parseCommon()
+  }
+
+  /// A picture header repeated in a slice header (PIC_HEADER_FLAG, 7.1.2): the frame header and,
+  /// in a field picture, the header of the field the slice belongs to. It describes the picture
+  /// already being decoded, so it changes nothing that was set up for it (intensity
+  /// compensation, reference fields of the other field).
+  func parseRepeatedHeader() -> Bool {
+    let field = secondField, coding = fcm
+    numref = 0
+    guard parseFrameLayer(), !skippedPicture, fcm == coding else { return false }
+    secondField = field
+    if field { setSecondFieldType() }
+    let ok = parseCommon()
+    pendingIntensity.removeAll()
+    return ok
+  }
+
+  private func setSecondFieldType() {
+    if fptype & 4 != 0 {
+      pictType = .b
+      isBI = fptype & 1 != 0
+    } else {
+      pictType = fptype & 1 != 0 ? .p : .i
+      isBI = false
+    }
+  }
+
+  /// The frame-level part of an Advanced header: FCM through BFRACTION.
+  private func parseFrameLayer() -> Bool {
     isBI = false
     if seq.interlace {
       fcm = Vc1FrameCoding(rawValue: bits.decode012()) ?? .progressive
@@ -333,20 +384,29 @@ extension Vc1Context {
     }
     if seq.tfcntrFlag { bits.skip(8) }
     tff = true
-    var rff = 0, rptfrm = 0
+    rff = false
+    rptfrm = 0
     if seq.broadcast {
       if !seq.interlace || seq.psf {
         rptfrm = bits.read(2)
       } else {
         tff = bits.flag()
-        rff = bits.bit()
+        rff = bits.flag()
       }
     }
     if seq.panScanFlag, bits.flag() {
-      // Pan-scan windows (offsets and size, 64 bits each) only matter for display cropping.
-      let windows: Int
-      if seq.interlace && !seq.psf { windows = seq.broadcast ? 2 + rff : 2 } else { windows = seq.broadcast ? rptfrm + 1 : 1 }
-      bits.skip(windows * 64)
+      // PS_PRESENT: one window per displayed field or frame (8.9.1); without it the most recent
+      // windows stay in force (8.9.3).
+      let count: Int
+      if seq.interlace && !seq.psf {
+        count = seq.broadcast ? 2 + (rff ? 1 : 0) : 2
+      } else {
+        count = seq.broadcast ? 1 + rptfrm : 1
+      }
+      panScan = (0..<count).map { _ in
+        Vc1PanScanWindow(horizontalOffset: bits.read(18), verticalOffset: bits.read(18),
+                         width: bits.read(14), height: bits.read(14))
+      }
     }
     if skippedPicture { return true }
     rnd = Int32(bits.bit())
@@ -371,7 +431,7 @@ extension Vc1Context {
         if bfraction == 0 { isBI = true }
       }
     }
-    return parseCommon()
+    return true
   }
 
   /// The part of the header every field (or frame) carries, from PQINDEX on.

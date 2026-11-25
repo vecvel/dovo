@@ -100,12 +100,25 @@ struct Vc1Sequence {
     s.maxBFrames = bits.read(3)
     s.quantizerMode = bits.read(2)
     s.finterpFlag = bits.flag()
-    s.resRtmFlag = s.resSprite ? true : bits.flag()
+    var codedWidth = width, codedHeight = height
+    if s.resSprite {
+      // Windows Media Image: the sprite size, frame rate, X8 flag, a DC table switch this decoder
+      // doesn't take, and the slice code.
+      codedWidth = bits.read(11)
+      codedHeight = bits.read(11)
+      bits.skip(5)
+      s.resX8 = bits.flag()
+      guard !bits.flag(), codedWidth > 0, codedHeight > 0 else { return nil }
+      bits.skip(3)
+      s.resRtmFlag = false
+    } else {
+      s.resRtmFlag = bits.flag()
+    }
     if s.profile == .simple { s.loopFilter = false }
-    s.codedWidth = width
-    s.codedHeight = height
-    s.maxCodedWidth = width
-    s.maxCodedHeight = height
+    s.codedWidth = codedWidth
+    s.codedHeight = codedHeight
+    s.maxCodedWidth = codedWidth
+    s.maxCodedHeight = codedHeight
     return s
   }
 
