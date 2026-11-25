@@ -11,6 +11,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../home/home_chrome.dart' show HomeSearchRowButton;
 import '../home/home_tabs.dart';
 import '../photos/photos_tab_providers.dart';
 import '../photos/photos_tab_widgets.dart' show selectPhotoAlbum;
@@ -93,8 +94,8 @@ Future<void> showHomeSortFilterSheet(BuildContext context, HomeTab tab) => showD
       builder: (context) => HomeSortFilterSheet(tab: tab),
     );
 
-/// The square Sort and filter button (§8: radius 12, a `tune` glyph, raised like a field) of the
-/// current [tab], with a neutral white dot while one of its filters is on.
+/// The square Sort and filter button of the search row ([HomeSearchRowButton]) for the current
+/// [tab], with its neutral dot while one of its filters is on.
 class HomeSortFilterButton extends ConsumerWidget {
   const HomeSortFilterButton({super.key, required this.tab});
 
@@ -104,39 +105,16 @@ class HomeSortFilterButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final filters = homeTabFilterLabels(ref, tab).length;
-    return DovoPressable.builder(
+    return HomeSearchRowButton(
       key: HomeSortFilterLabels.button,
-      onTap: () => showHomeSortFilterSheet(context, tab),
+      icon: DovoIcons.filter,
       tooltip: HomeSortFilterLabels.title,
       semanticLabel: filters == 0
           ? '${HomeSortFilterLabels.title}: ${tab.label}'
           : '${HomeSortFilterLabels.title}: ${tab.label}, ${filters == 1 ? '1 filter' : '$filters filters'} on',
-      builder: (context, state) => AnimatedContainer(
-        duration: DovoMotion.fast,
-        curve: DovoMotion.curve,
-        alignment: Alignment.center,
-        decoration: DovoDepth.raised(),
-        foregroundDecoration: DovoDepth.focusRing(focused: state.focused),
-        child: Stack(
-          clipBehavior: Clip.none,
-          alignment: Alignment.center,
-          children: [
-            const DovoIcon(DovoIcons.filter, size: 20, color: DovoColors.textPrimary),
-            if (filters > 0)
-              const PositionedDirectional(
-                top: -3,
-                end: -4,
-                child: SizedBox.square(
-                  key: HomeSortFilterLabels.dot,
-                  dimension: 7,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(color: DovoColors.textPrimary, shape: BoxShape.circle),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
+      dot: filters > 0,
+      dotKey: HomeSortFilterLabels.dot,
+      onPressed: () => showHomeSortFilterSheet(context, tab),
     );
   }
 }

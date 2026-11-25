@@ -2,13 +2,16 @@
 // keeps one layout and a constant top inset; it follows the scroll 1:1 once the body has scrolled
 // past the header's height, settles shown or hidden when the scroll ends, and stays put near the
 // top, on short pages, through overscroll and for jumps made in code. Pinned slivers (the Photos
-// tab's month) sit under the header and never above the status bar.
+// tab's month) sit under the header and never above the status bar. The status-bar fade is eased
+// with no hard end, its opacity following how far the page has scrolled under it.
 
 // The root package reaches dovo_features' frame through its src.
 // ignore_for_file: implementation_imports
 
 import 'package:dovo_features/src/library/library_widgets.dart'
-    show DovoFrameTopInsetSliver, DovoLibraryFrame, DovoLibraryFrameScope;
+    show DovoFrameTopInsetSliver, DovoLibraryFrame, DovoLibraryFrameScope, DovoStatusBarFade;
+import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoColors, DovoSpacing;
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -241,5 +244,87 @@ void main() {
     await _settle(tester);
     expect(_hidden(tester), _extent);
     expect(tester.getTopLeft(find.byKey(_pin)).dy, _statusBar, reason: 'header away: under the status bar');
+  });
+
+  test('the status-bar fade is eased: flat, then falling smoothly to nothing a measured step below the bar', () {
+    final (stops, colors) = DovoStatusBarFade.gradient(_statusBar);
+    final height = DovoStatusBarFade.heightFor(_statusBar);
+    expect(height, _statusBar + DovoSpacing.md - DovoSpacing.xs);
+    expect(stops.length, colors.length);
+    expect(stops.length, greaterThanOrEqualTo(8), reason: 'several stops, not a two-stop fade');
+    expect(stops.first, 0);
+    expect(stops.last, 1);
+    expect(colors.first.a, closeTo(DovoStatusBarFade.maxOpacity, 1e-6));
+    expect(colors.last.a, 0, reason: 'no hard end');
+    for (var i = 1; i < stops.length; i++) {
+      expect(stops[i], greaterThan(stops[i - 1]));
+      expect(colors[i].a, lessThanOrEqualTo(colors[i - 1].a + 1e-9));
+      expect(colors[i].r, DovoColors.background.r);
+    }
+    // Eased at both ends: the first and the last step change less than the middle one.
+    final drops = [for (var i = 2; i < colors.length; i++) colors[i - 1].a - colors[i].a];
+    final middle = drops[drops.length ~/ 2];
+    expect(drops.first, lessThan(middle));
+    expect(drops.last, lessThan(middle));
+  });
+
+  test('the fade follows the content: none at the top, full once content fills it, linear between', () {
+    double at(double scrolled, {double hidden = 0}) =>
+        DovoStatusBarFade.opacityFor(scrolled: scrolled, hidden: hidden, contentTop: _extent, statusBar: _statusBar);
+    final height = DovoStatusBarFade.heightFor(_statusBar);
+    expect(at(0), 0);
+    // The header's own content, sliding under the bar with the scroll.
+    expect(at(height / 4, hidden: height / 4), closeTo(0.25, 1e-9));
+    expect(at(height, hidden: height), 1);
+    // The body's content under a header that came back (quick return).
+    expect(at(_extent - height), 0, reason: 'the content top just reaches the fade');
+    expect(at(_extent - height / 2), closeTo(0.5, 1e-9));
+    expect(at(_extent), 1);
+    expect(at(_extent * 10), 1);
+  });
+
+  testWidgets('the fade tracks the scroll smoothly and stays full through a quick return', (tester) async {
+    tester.view
+      ..physicalSize = _screen
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_app(body: _rows(80)));
+    await tester.pump();
+    final fade = find.byType(DovoStatusBarFade);
+    expect(fade, findsOneWidget);
+    expect(tester.getRect(fade), const Rect.fromLTWH(0, 0, 402, _statusBar + DovoSpacing.md - DovoSpacing.xs));
+    // Painted over the header: its title passes under the status bar as it slides away.
+    final order = [
+      for (final e in find.byWidgetPredicate((w) => w is DovoStatusBarFade || w.key == _bar).evaluate()) e.widget,
+    ];
+    expect(order.last, isA<DovoStatusBarFade>());
+    ValueListenable<double> opacity() => tester.widget<DovoStatusBarFade>(fade).opacity;
+    expect(opacity().value, 0, reason: 'at the very top');
+
+    final gesture = await tester.startGesture(tester.getCenter(find.byKey(_list)));
+    var last = 0.0;
+    for (var i = 0; i < 30; i++) {
+      await gesture.moveBy(const Offset(0, -6));
+      await tester.pump();
+      final expected = DovoStatusBarFade.opacityFor(
+          scrolled: _pixels(tester), hidden: _hidden(tester), contentTop: _extent, statusBar: _statusBar);
+      expect(opacity().value, closeTo(expected, 1e-9));
+      expect(opacity().value, greaterThanOrEqualTo(last), reason: 'it grows with the scroll, never switched');
+      last = opacity().value;
+    }
+    expect(last, 1);
+    // A quick return brings the header back under it; the content still fills it, so it stays full
+    // on every frame of the return.
+    await gesture.moveBy(const Offset(0, 30));
+    await tester.pump();
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(opacity().value, 1, reason: 'frame $i of the return');
+    }
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(_hidden(tester), 0);
+    expect(opacity().value, 1);
+    await gesture.up();
+    await _settle(tester);
   });
 }

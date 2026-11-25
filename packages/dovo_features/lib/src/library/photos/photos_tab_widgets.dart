@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_library/dovo_library.dart' show MediaItem;
 
 import '../badges/media_badge_overlay.dart';
+import '../library_widgets.dart' show dovoLibraryInsets;
 import '../selection/selection_gestures.dart';
 import '../selection/selection_model.dart';
 import '../sources/system_photos_source.dart';
@@ -216,19 +217,23 @@ class PhotoDateHeader extends StatelessWidget {
       header: true,
       label: '${group.label}, $count',
       excludeSemantics: true,
-      child: Padding(
-        // The capsule's own inset stays inside the page gutter, so the label never moves sideways.
-        padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.md - _capsulePadX),
-        child: Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: _Capsule(
-            floating: floating,
-            child: Text(
-              group.label,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: DovoTextStyles.headline.copyWith(height: 1.2),
+      // The capsule's edge sits on the page gutter, like every other element of the page, and
+      // keeps its inset around the label in both states, so the label never moves sideways when
+      // the header starts or stops floating.
+      child: LayoutBuilder(
+        builder: (context, constraints) => Padding(
+          padding: dovoLibraryInsets(constraints.maxWidth),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: _Capsule(
+              floating: floating,
+              child: Text(
+                group.label,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: DovoTextStyles.headline.copyWith(height: 1.2),
+              ),
             ),
           ),
         ),
@@ -238,7 +243,7 @@ class PhotoDateHeader extends StatelessWidget {
 }
 
 /// The capsule's horizontal inset around the label.
-const double _capsulePadX = 12;
+const double _capsulePadX = DovoSpacing.md;
 
 /// The label's capsule: invisible in the grid, a blurred dark stadium while floating.
 class _Capsule extends StatelessWidget {
@@ -251,7 +256,7 @@ class _Capsule extends StatelessWidget {
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return ClipRRect(
-      borderRadius: BorderRadius.circular(999),
+      borderRadius: DovoRadius.capsuleAll,
       child: BackdropFilter(
         enabled: floating,
         filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),

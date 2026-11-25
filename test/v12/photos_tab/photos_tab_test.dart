@@ -367,6 +367,39 @@ void main() {
     await env.dispose();
   });
 
+  for (final width in [320.0, 402.0, 820.0]) {
+    testWidgets('at ${width.toInt()} px the month capsule sits on the page gutter, its label still when it floats',
+        (tester) async {
+      useSurface(tester, TestSurface(Size(width, 874), 1.0, padding: const EdgeInsets.only(top: 20)));
+      final env = await LibraryTestEnv.create();
+      await tester.pumpWidget(_app(env, const PhotosTab(), photos: synthetic(600)));
+      await pumpFrames(tester, count: 2);
+      final gutter = DovoSpacing.pageGutter(tester.getSize(find.byKey(const ValueKey('photos-grid'))).width);
+      final today = find.byKey(const ValueKey('photos-header-Today'));
+      Rect capsule() => tester.getRect(find.descendant(of: today, matching: find.byType(AnimatedContainer)));
+      Rect label() => tester.getRect(find.descendant(of: today, matching: find.text('Today')));
+      bool floating() => tester.widget<PhotoDateHeader>(find.descendant(of: today, matching: find.byType(PhotoDateHeader))).floating;
+
+      // In its place in the grid.
+      expect(floating(), isFalse);
+      expect(capsule().left, moreOrLessEquals(gutter, epsilon: 0.01), reason: 'the capsule starts at the gutter');
+      final restingLabel = label().left;
+      expect(restingLabel, moreOrLessEquals(gutter + DovoSpacing.md, epsilon: 0.01));
+
+      // Pinned over the photos: the same capsule edge, the label at the same x.
+      final grid = tester.getRect(find.byKey(const ValueKey('photos-grid')));
+      final position = _gridPosition(tester);
+      position.jumpTo(position.pixels + tester.getRect(today).top - grid.top + DovoSpacing.sm);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(floating(), isTrue);
+      expect(capsule().left, moreOrLessEquals(gutter, epsilon: 0.01), reason: 'never at the screen edge');
+      expect(label().left, moreOrLessEquals(restingLabel, epsilon: 0.01));
+      expect(tester.takeException(), isNull);
+      await env.dispose();
+    });
+  }
+
   testWidgets('the zoom pill floats at the bottom right over the grid and the last row clears it', (tester) async {
     useSurface(tester, librarySurfaces[2]);
     final env = await LibraryTestEnv.create();
