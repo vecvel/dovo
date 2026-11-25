@@ -7,8 +7,17 @@
 // - Packets: one Matroska block holds a picture, possibly with sequence / GOP headers before it,
 //   or both field pictures of a frame; start codes split it. CodecPrivate carries the sequence
 //   header (and its extensions).
-// - Pictures: I, P and B; frame or field pictures (two fields make one frame, woven, with the
-//   field order marked on the output buffer); slices decode in parallel (Mpeg2VideoSlice).
+// - Pictures: I, P and B (and MPEG-1 D pictures); frame or field pictures (two fields make one
+//   frame, woven, with the field order handed to the pipeline, which deinterlaces); slices decode
+//   in parallel (Mpeg2VideoSlice). 4:2:2 and 4:4:4 streams leave at their own chroma resolution.
+// - Timing: a frame lasts two fields, three with repeat_first_field (3:2 pulldown), or two or
+//   three frame periods in a progressive sequence (6.3.10); frames that share a packet follow one
+//   another by those durations. The frame rate includes frame_rate_extension_n / _d.
+// - Scalability: the base layer of a scalable stream decodes as it is; a stream that carries a
+//   sequence_scalable_extension in another mode than data partitioning is an enhancement layer
+//   that needs a lower layer this decoder never sees, so its pictures are skipped (every
+//   extension is parsed or skipped by its start code). The base partition of a data-partitioned
+//   stream decodes up to each slice's priority_breakpoint.
 // - Order: B frames leave at once; I and P frames wait for the next I or P (low-delay streams
 //   leave at once). Each frame carries the timestamp of the packet its first field came in.
 // - After a seek, P and B pictures whose references are missing are skipped rather than shown
@@ -31,6 +40,11 @@ final class Mpeg2VideoDecoder: NativeVideoDecoderSkipping {
   private var lowDelay = false
   private var aspectCode = 0
   private var frameRateCode = 0
+  private var frameRateExtension = (n: 0, d: 0)
+  /// sequence_scalable_extension: the base partition of data partitioning (decodable), or an
+  /// enhancement layer (undecodable alone).
+  private var dataPartitioning = false
+  private var enhancementLayer = false
   private var displayWidth = 0
   private var displayHeight = 0
   private var closedGop = false
@@ -51,6 +65,7 @@ final class Mpeg2VideoDecoder: NativeVideoDecoderSkipping {
   private var intraVlc = false
   private var alternateScan = false
   private var progressiveFrame = true
+  private var repeatFirstField = false
   private var slices: [Int] = []
 
   // Frames.
@@ -129,16 +144,12 @@ final class Mpeg2VideoDecoder: NativeVideoDecoderSkipping {
     load(packet)
     findStartCodes()
     var out: [NativePicture] = []
-    var framesStarted = 0
+    var nextPtsNs = ptsNs
     var collecting = false
-    let period = frameRateCode < Mpeg2Tables.framePeriodNs.count ? Mpeg2Tables.framePeriodNs[frameRateCode] : 0
     func finish() {
       guard collecting else { return }
       collecting = false
-      if !headersOnly {
-        finishPicture(ptsNs: ptsNs + Int64(framesStarted) * period, skipDisposable: skipDisposable,
-                      framesStarted: &framesStarted, &out)
-      }
+      if !headersOnly { finishPicture(nextPtsNs: &nextPtsNs, skipDisposable: skipDisposable, &out) }
     }
     for entry in startCodes {
       let start = entry >> 8, code = entry & 0xFF
@@ -224,6 +235,9 @@ final class Mpeg2VideoDecoder: NativeVideoDecoderSkipping {
     progressiveSequence = true
     chromaFormat = 1
     lowDelay = false
+    frameRateExtension = (0, 0)
+    dataPartitioning = false
+    enhancementLayer = false
     displayWidth = 0
     displayHeight = 0
     context = .sequence
@@ -253,6 +267,7 @@ final class Mpeg2VideoDecoder: NativeVideoDecoderSkipping {
       let hExt = bits.read(2), vExt = bits.read(2)
       bits.skip(12 + 1 + 8)
       lowDelay = bits.flag()
+      frameRateExtension = (bits.read(2), bits.read(5))
       horizontalSize = horizontalSize & 0xFFF | hExt << 12
       verticalSize = verticalSize & 0xFFF | vExt << 12
       mpeg2 = true
@@ -265,6 +280,11 @@ final class Mpeg2VideoDecoder: NativeVideoDecoderSkipping {
       displayWidth = bits.read(14)
       bits.skip(1)
       displayHeight = bits.read(14)
+    case (5, .sequence):
+      // sequence_scalable_extension: scalable_mode and layer_id (the rest describes the layering).
+      let mode = bits.read(2), layer = bits.read(4)
+      dataPartitioning = mode == 0 && layer == 0
+      enhancementLayer = !dataPartitioning
     case (3, _):
       if bits.flag() {
         readMatrix(&bits, into: matrices)
@@ -287,14 +307,16 @@ final class Mpeg2VideoDecoder: NativeVideoDecoderSkipping {
       qScaleType = bits.flag()
       intraVlc = bits.flag()
       alternateScan = bits.flag()
-      bits.skip(2) // repeat_first_field, chroma_420_type
+      repeatFirstField = bits.flag()
+      bits.skip(1) // chroma_420_type
       progressiveFrame = bits.flag()
     default:
       break
     }
   }
 
-  /// The picture header; false for pictures this decoder does not take (MPEG-1 D pictures).
+  /// The picture header; false for pictures this decoder does not take (corrupt headers, D
+  /// pictures outside MPEG-1).
   private func parsePictureHeader(_ offset: Int) -> Bool {
     var bits = Mpeg2Bits(buffer, limit: length, byteOffset: offset)
     bits.skip(10)
@@ -322,15 +344,16 @@ final class Mpeg2VideoDecoder: NativeVideoDecoderSkipping {
     intraVlc = false
     alternateScan = false
     progressiveFrame = true
+    repeatFirstField = false
     context = .picture
-    return (1...3).contains(codingType) && !bits.overrun
+    return ((1...3).contains(codingType) || (codingType == 4 && !mpeg2)) && !bits.overrun
   }
 
   // MARK: - Pictures
 
-  private func finishPicture(ptsNs: Int64, skipDisposable: Bool, framesStarted: inout Int, _ out: inout [NativePicture]) {
+  private func finishPicture(nextPtsNs: inout Int64, skipDisposable: Bool, _ out: inout [NativePicture]) {
     guard horizontalSize > 0, verticalSize > 0, horizontalSize <= Self.maxSize, verticalSize <= Self.maxSize,
-          !slices.isEmpty else { return }
+          !slices.isEmpty, !enhancementLayer else { return }
     let mbWidth = (horizontalSize + 15) / 16
     let frameRows = !mpeg2 || progressiveSequence ? (verticalSize + 15) / 16 : 2 * ((verticalSize + 31) / 32)
     ensureFrames(width: mbWidth * 16, height: frameRows * 16)
@@ -364,20 +387,24 @@ final class Mpeg2VideoDecoder: NativeVideoDecoderSkipping {
       let missing: Bool = switch codingType {
       case 2: newer == nil
       case 3: skipDisposable || newer == nil || (older == nil && !closedGop)
+      case 4: skipDisposable
       default: false
       }
       if missing {
         if isField { skippedFirstField = structure }
         return
       }
-      if codingType != 3, let previous = newer, !previous.shown { emit(previous, &out) }
+      if codingType == 1 || codingType == 2, let previous = newer, !previous.shown { emit(previous, &out) }
       guard let free = frames.first(where: { $0 !== older && $0 !== newer }) else { return }
       frame = free
-      frame.ptsNs = ptsNs
+      frame.ptsNs = nextPtsNs
+      frame.durationNs = frameDurationNs(field: isField)
+      nextPtsNs += frame.durationNs
       frame.shown = false
       frame.progressive = !mpeg2 || progressiveFrame
       frame.topFirst = isField ? structure == 1 : topFieldFirst
-      framesStarted += 1
+      // Field pictures never repeat a field; a progressive frame's repeat is in its duration.
+      frame.repeatFirstField = !isField && !frame.progressive && repeatFirstField
       second = false
     }
 
@@ -402,6 +429,7 @@ final class Mpeg2VideoDecoder: NativeVideoDecoderSkipping {
     p.mbWidth = mbWidth
     p.mbRows = isField ? frameRows / 2 : frameRows
     p.verticalExtension = verticalSize > 2800
+    p.dataPartitioning = dataPartitioning
     switch codingType {
     case 2:
       p.forward = newer ?? frame
@@ -421,7 +449,8 @@ final class Mpeg2VideoDecoder: NativeVideoDecoderSkipping {
   }
 
   private func complete(_ frame: Mpeg2Frame, codingType type: Int, _ out: inout [NativePicture]) {
-    if type == 3 {
+    // B and D pictures are never references.
+    if type == 3 || type == 4 {
       emit(frame, &out)
       return
     }
@@ -442,8 +471,26 @@ final class Mpeg2VideoDecoder: NativeVideoDecoderSkipping {
       chromaShiftX: shiftX, chromaShiftY: shiftY)
     let w = min(horizontalSize, frame.width), h = min(verticalSize, frame.height)
     guard let pixels = pool.write(picture, width: w, height: h) else { return }
-    if !frame.progressive { NativePicturePool.markInterlaced(pixels, topFirst: frame.topFirst) }
-    out.append(NativePicture(pixels: pixels, ptsNs: frame.ptsNs, durationNs: nil))
+    var shown = NativePicture(pixels: pixels, ptsNs: frame.ptsNs, durationNs: frame.durationNs > 0 ? frame.durationNs : nil)
+    if !frame.progressive {
+      NativePicturePool.markInterlaced(pixels, topFirst: frame.topFirst)
+      shown.fieldOrder = frame.topFirst ? .topFirst : .bottomFirst
+      shown.repeatFirstField = frame.repeatFirstField
+    }
+    out.append(shown)
+  }
+
+  /// How long the frame starting now is shown (6.3.10): two fields, three with
+  /// repeat_first_field; in a progressive sequence one frame period, two with repeat_first_field,
+  /// three with top_field_first as well. 0 when the frame rate is unknown.
+  private func frameDurationNs(field: Bool) -> Int64 {
+    guard frameRateCode > 0, frameRateCode < Mpeg2Tables.framePeriodNs.count else { return 0 }
+    var period = Mpeg2Tables.framePeriodNs[frameRateCode]
+    if mpeg2, frameRateExtension != (0, 0) {
+      period = period * Int64(frameRateExtension.d + 1) / Int64(frameRateExtension.n + 1)
+    }
+    guard mpeg2, !field, repeatFirstField else { return period }
+    return progressiveSequence ? period * (topFieldFirst ? 3 : 2) : period * 3 / 2
   }
 
   /// Three frame stores for the current size and chroma format (references are dropped on a change).

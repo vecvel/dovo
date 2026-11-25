@@ -20,10 +20,14 @@ final class Mpeg2Frame {
   let cr: UnsafeMutablePointer<UInt8>
 
   var ptsNs: Int64 = 0
+  /// How long the frame is shown (0: the stream's frame period).
+  var durationNs: Int64 = 0
   /// Whether the frame was already handed out.
   var shown = true
   var progressive = true
   var topFirst = true
+  /// repeat_first_field of an interlaced frame (it lasts three fields).
+  var repeatFirstField = false
 
   init(width: Int, height: Int, chroma: Int) {
     self.width = width
