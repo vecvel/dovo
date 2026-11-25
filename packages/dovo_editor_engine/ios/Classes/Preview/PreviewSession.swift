@@ -16,9 +16,9 @@
 //   RedrawCache (IOS-10); structural patches build a new item, `replaceCurrentItem`, exact-seek to
 //   the current frame and restore the play state, keeping the old frame on screen until the first
 //   new one. A param patch that arrives while a rebuild is in flight is applied when it lands.
-// - Transients are merged into the snapshot as they arrive and redrawn at most once per output
-//   frame while paused (a newer one supersedes a queued redraw); playback picks them up on the
-//   next composed frame.
+// - Transients are merged into the snapshot as they arrive and redrawn at most once per
+//   screen refresh while paused (a newer one supersedes a queued redraw); playback picks them up
+//   on the next composed frame.
 // End of the timeline (FIX-IOS-END-HOLD): the composition's last edge composes the frame at
 //   durUs (k = frameCount, black); the display link only shows frames ≤ frameCount − 1, and playback
 //   that reaches the end stops on the last frame with a settle seek, so it holds the last frame.
@@ -718,8 +718,12 @@ final class PreviewSession {
 
     // MARK: Redraw (paused)
 
-    /// Re-composes the cached frame with the current snapshot and mode, at most once per output
-    /// frame; requests made meanwhile coalesce into one more redraw.
+    /// The shortest gap between two transient redraws: one refresh of a 120 Hz display (the pace
+    /// pointer moves arrive at; a 60 Hz screen simply shows every other one).
+    static let transientRedrawInterval: TimeInterval = 1.0 / 120
+
+    /// Re-composes the cached frame with the current snapshot and mode, transient-only ones at most
+    /// once per screen refresh; requests made meanwhile coalesce into one more redraw.
     private func scheduleRedraw(_ completion: ((Result<Double, Error>) -> Void)?) {
         if suspended {
             // Nothing is composed during an export; the resume rebuild shows the latest state.
@@ -731,10 +735,11 @@ final class PreviewSession {
             redrawDirty = true
             return
         }
-        // Transient-only redraws run at most once per output frame; an acked edit (param patch,
-        // editing mode) redraws as soon as the previous redraw is done.
-        let interval = 1.0 / Double(max(1, config.fps))
-        let wait = lastRedrawStart + interval - deps.now()
+        // Transient-only redraws run at most once per screen refresh (a slider drag updates the
+        // preview every display frame, not at the plan's 24–30 fps); an acked edit (param patch,
+        // editing mode) redraws as soon as the previous redraw is done. Requests that arrive while a
+        // redraw runs coalesce into one more.
+        let wait = lastRedrawStart + PreviewSession.transientRedrawInterval - deps.now()
         if wait > 0.0005, redrawWaiters.isEmpty {
             redrawInFlight = true
             queue.asyncAfter(deadline: .now() + wait) { [weak self] in
