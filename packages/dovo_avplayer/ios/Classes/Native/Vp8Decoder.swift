@@ -236,7 +236,8 @@ final class Vp8Decoder: NativeVideoDecoder {
       guard count >= 10, data[3] == 0x9D, data[4] == 0x01, data[5] == 0x2A else { throw Vp8Error.corrupt }
       let w = (Int(data[6]) | Int(data[7]) << 8) & 0x3FFF
       let h = (Int(data[8]) | Int(data[9]) << 8) & 0x3FFF
-      guard w > 0, h > 0 else { throw Vp8Error.corrupt }
+      // Beyond 8K a picture is damage here: decoding one would take seconds and gigabytes.
+      guard w > 0, h > 0, w <= 8192, h <= 8192 else { throw Vp8Error.corrupt }
       offset = 10
       if w != width || h != height || mbInfo == nil {
         width = w

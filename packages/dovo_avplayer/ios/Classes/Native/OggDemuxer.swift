@@ -30,7 +30,12 @@ final class OggDemuxer: MediaReader {
   private(set) var tracks: [MediaTrack] = []
   private(set) var durationNs: Int64 = 0
 
-  private enum Codec { case opus, flac, vorbis, theora, other }
+  private enum Codec {
+    case opus, flac, vorbis, theora, vp8, other
+
+    /// Video: one picture per packet, timed in frames.
+    var isVideo: Bool { self == .theora || self == .vp8 }
+  }
 
   private final class Stream {
     let serial: UInt32
@@ -67,6 +72,9 @@ final class OggDemuxer: MediaReader {
       case .theora:
         let frame = (g >> Int64(keyframeShift)) + (g & ((1 << Int64(keyframeShift)) - 1))
         return Bytes.mul(frame, frameNs)
+      case .vp8:
+        // The VP8 mapping keeps the frame number in the granule's top 32 bits.
+        return Bytes.mul(g >> 32, frameNs)
       default:
         // Opus pre-skip stays in: the player drops it as the track's codec delay, as for Matroska.
         return rate > 0 ? Bytes.ns(Double(g) / rate * 1_000_000_000) : 0
@@ -80,6 +88,7 @@ final class OggDemuxer: MediaReader {
       case .opus: return OggDemuxer.opusSamples(p)
       case .flac: return OggDemuxer.flacBlockSize(p)
       case .theora: return first & 0x80 == 0 ? 1 : nil
+      case .vp8: return 1
       case .vorbis: return vorbisLength(p)
       default: return nil
       }
@@ -318,6 +327,19 @@ final class OggDemuxer: MediaReader {
         t.defaultDurationNs = s.frameNs
       }
       s.keyframeShift = Int((b[40] & 3) << 3 | b[41] >> 5)
+    } else if b.count >= 26, b[0] == 0x4F, starts("VP80", at: 1), b[5] == 1 {
+      // VP8 in Ogg: a stream header (size, aspect, frame rate); a comment header may follow.
+      s.codec = .vp8
+      s.headersLeft = 1
+      t.kind = .video
+      t.codecId = "V_VP8"
+      t.width = Int(Bytes.u16be(b, 8))
+      t.height = Int(Bytes.u16be(b, 10))
+      let num = Bytes.u32be(b, 18), den = Bytes.u32be(b, 22)
+      if num > 0, den > 0 {
+        s.frameNs = Bytes.ns(Double(den) / Double(num) * 1_000_000_000)
+        t.defaultDurationNs = s.frameNs
+      }
     } else {
       s.codec = .other
       s.headersLeft = 0
@@ -437,6 +459,7 @@ final class OggDemuxer: MediaReader {
       switch s.codec {
       case .vorbis: return first & 1 == 0
       case .theora: return first & 0x80 == 0
+      case .vp8: return !(first == 0x4F && p.starts(with: Array("OVP80".utf8)))
       case .opus: return !p.starts(with: Array("Opus".utf8))
       case .flac: return first == 0xFF
       case .other: return false
@@ -447,7 +470,7 @@ final class OggDemuxer: MediaReader {
     var times = [Int64?](repeating: nil, count: media.count)
     var padding = [Int64](repeating: 0, count: media.count)
     let known = lengths.allSatisfy { $0 != nil }
-    if page.granule >= 0, known, page.flags & 4 != 0, s.codec != .theora {
+    if page.granule >= 0, known, page.flags & 4 != 0, !s.codec.isVideo {
       // The last page: its granule ends the stream, so what the packets decode past it is encoder
       // padding (Vorbis I section A.2, RFC 7845 section 4.4). Times count forward from the previous
       // page (from the start when the stream is this one page), the padding comes off the last
@@ -467,9 +490,9 @@ final class OggDemuxer: MediaReader {
       var end = page.granule
       for i in stride(from: media.count - 1, through: 0, by: -1) {
         end -= lengths[i] ?? 0
-        times[i] = s.codec == .theora ? Bytes.add(s.ns(granule: page.granule), -Bytes.mul(Int64(media.count - 1 - i), s.frameNs)) : s.ns(granule: end)
+        times[i] = s.codec.isVideo ? Bytes.add(s.ns(granule: page.granule), -Bytes.mul(Int64(media.count - 1 - i), s.frameNs)) : s.ns(granule: end)
       }
-    } else if page.granule < 0, known, s.lastGranule >= 0, s.codec != .theora {
+    } else if page.granule < 0, known, s.lastGranule >= 0, !s.codec.isVideo {
       // Packets end on a page without a granule (early Vorbis encoders wrote -1 there): they are
       // timed forward from where the last packet ended.
       var start = s.lastGranule
@@ -487,8 +510,13 @@ final class OggDemuxer: MediaReader {
     if page.granule >= 0 { s.lastGranule = page.granule }
     for (i, p) in media.enumerated() {
       guard let pts = times[i] else { continue }
-      let duration = lengths[i].map { s.codec == .theora ? s.frameNs : Bytes.ns(Double($0) / s.rate * 1_000_000_000) }
-      let keyframe = s.codec == .theora ? (p.first ?? 0) & 0x40 == 0 : true
+      let duration = lengths[i].map { s.codec.isVideo ? s.frameNs : Bytes.ns(Double($0) / s.rate * 1_000_000_000) }
+      let keyframe: Bool
+      switch s.codec {
+      case .theora: keyframe = (p.first ?? 0) & 0x40 == 0
+      case .vp8: keyframe = (p.first ?? 1) & 1 == 0
+      default: keyframe = true
+      }
       let at = Bytes.add(linkOffsetNs, max(0, pts))
       lastEndNs = max(lastEndNs, Bytes.add(at, duration ?? 0))
       var packet = MediaPacket(track: s.track.number, ptsNs: at, durationNs: duration, keyframe: keyframe, data: p,

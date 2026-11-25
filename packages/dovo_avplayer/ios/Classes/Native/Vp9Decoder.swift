@@ -321,7 +321,8 @@ final class Vp9Decoder: NativeVideoDecoder {
         f.interpFilter = r.flag() ? Vp9.switchable : Vp9.literalToType[r.f(2)]
       }
     }
-    guard width > 0, height > 0, width <= 16384, height <= 16384 else { throw Vp9Error.corrupt }
+    // Beyond 8K a picture is damage here: decoding one would take seconds and gigabytes.
+    guard width > 0, height > 0, width <= 8192, height <= 8192 else { throw Vp9Error.corrupt }
     computeImageSize(width: width, height: height, h)
 
     if !h.errorResilient {

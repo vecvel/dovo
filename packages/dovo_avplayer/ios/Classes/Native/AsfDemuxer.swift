@@ -54,6 +54,11 @@ final class AsfDemuxer: MediaReader {
   private static let simpleIndexGuid = guid("33000890-E5B1-11CF-89F4-00A0C90349CB")
   private static let audioMediaGuid = guid("F8699E40-5B4D-11CF-A8FD-00805F5C442B")
   private static let videoMediaGuid = guid("BC19EFC0-5B4D-11CF-A8FD-00805F5C442B")
+  /// Content encryption (Windows Media DRM, version 1 and the extended one): payloads are
+  /// encrypted, so decoding them gives noise.
+  private static let encryptionGuids = [guid("2211B3FB-BD23-11D2-B4B7-00A0C955FC6E"),
+                                        guid("298AE614-2622-4C17-B935-DAE07EE9289C")]
+  private var encrypted = false
 
   private final class Stream {
     let number: Int
@@ -130,6 +135,7 @@ final class AsfDemuxer: MediaReader {
     readTopLevel(from: headerEnd)
     guard packetSize > 0, dataStart > 0 else { return nil }
     for s in streams.values {
+      if encrypted { s.track.unsupportedEncoding = true }
       if let index = languageIndexes[s.number], index < languages.count, !languages[index].isEmpty {
         s.track.language = languages[index]
       }
@@ -180,6 +186,8 @@ final class AsfDemuxer: MediaReader {
         readExtendedStream(body, objectStart: at)
       case Self.languageListGuid:
         readLanguages(body)
+      case _ where Self.encryptionGuids.contains(id):
+        encrypted = true
       default:
         break
       }

@@ -4,7 +4,7 @@
 // header, Info, Tracks (colour, Dolby Vision mappings), Attachments (fonts), Cues and Clusters,
 // read from any MediaByteSource (a local file or an http(s) link). It hands out compressed frames
 // with their presentation time through the MediaReader interface; Apple's decoders do the rest. Lacing (Xiph, EBML, fixed) and
-// header-stripping and zlib compression are handled; any other content encoding marks the track
+// header-stripping, zlib and LZO compression are handled; any other content encoding marks the track
 // unusable. A damaged stretch is skipped to the next cluster (see `nextCluster`).
 //
 // One reader belongs to one queue at a time (the native player's demux queue, or the snapshot's).
@@ -117,6 +117,8 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
   private var segmentEnd: Int64 = 0
   private var firstCluster: Int64?
   private var cuesOffset: Int64?
+  /// Where the SeekHead says the Tracks element is (it may come after the first cluster).
+  private var tracksOffset: Int64?
   private var cues: [CuePoint] = []
   private var cuesLoaded = false
   private var attachmentsOffset: Int64?
@@ -132,6 +134,8 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
   private var trackIndex: [Int: Int] = [:]
   /// Tracks whose frames are zlib-compressed (ContentCompAlgo 0), by number.
   private var deflated: Set<Int> = []
+  /// Tracks whose frames are LZO1X-compressed (ContentCompAlgo 2), by number.
+  private var lzoCompressed: Set<Int> = []
   /// Only these tracks' blocks are read whole (MediaTrackFiltering); the others are skipped after
   /// their track number.
   var trackFilter: Set<Int>?
@@ -278,6 +282,11 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
       }
       offset = end
     }
+    if tracks.isEmpty, firstCluster != nil, let at = tracksOffset ?? findTracks(after: firstCluster!),
+       let e = element(at: at), e.id == Id.tracks {
+      // Tracks after the first cluster (allowed when a SeekHead points at them).
+      parseTracks(e)
+    }
     guard firstCluster != nil, !tracks.isEmpty else { return false }
     position = firstCluster ?? segmentStart
     return true
@@ -310,6 +319,7 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
         }
       }
       if id == Id.cues, let where_ { cuesOffset = Bytes.add(segmentStart, where_) }
+      if id == Id.tracks, let where_ { tracksOffset = Bytes.add(segmentStart, where_) }
       if id == Id.attachments, let where_ { attachmentsOffset = Bytes.add(segmentStart, where_) }
     }
   }
@@ -345,9 +355,12 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
       if t.language == "und" { t.language = nil }
       if let scope = pendingDeflateScope {
         pendingDeflateScope = nil
-        if scope & 1 != 0 { deflated.insert(t.number) }
+        if scope & 1 != 0 {
+          if pendingLzo { lzoCompressed.insert(t.number) } else { deflated.insert(t.number) }
+        }
         if scope & 2 != 0, let config = t.codecPrivate {
-          if let plain = Self.inflate(config) { t.codecPrivate = plain } else { t.unsupportedEncoding = true }
+          let plain = pendingLzo ? NativeLzo.decompress(config) : Self.inflate(config)
+          if let plain { t.codecPrivate = plain } else { t.unsupportedEncoding = true }
         }
       }
       if t.number > 0, t.kind != .other {
@@ -479,8 +492,9 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
           }
           if algo == 3 {
             t.strippedHeader = settings
-          } else if algo == 0 {
+          } else if algo == 0 || algo == 2 {
             pendingDeflateScope = scope
+            pendingLzo = algo == 2
           } else {
             t.unsupportedEncoding = true
           }
@@ -489,8 +503,10 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
     }
   }
 
-  /// The scope (1: frames, 2: codec private) of the zlib encoding of the track being parsed.
+  /// The scope (1: frames, 2: codec private) of the zlib or LZO encoding of the track being parsed.
   private var pendingDeflateScope: UInt64?
+  /// Whether that encoding is LZO rather than zlib.
+  private var pendingLzo = false
 
   /// [data] (a zlib stream) inflated, or nil when it isn't one or grows past [limit].
   private static func inflate(_ data: Data, limit: Int = 32 << 20) -> Data? {
@@ -700,6 +716,20 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
     Id.attachments, 0xA7, 0xAB, 0xEC, 0xBF, 0xAF, 0x5854, 0x1254_C367, 0x1043_A770,
   ]
 
+  /// A Tracks element within the 4 MB after [offset] (a file without a SeekHead that writes its
+  /// tracks after a cluster).
+  private func findTracks(after offset: Int64) -> Int64? {
+    let count = Int(min(Int64(4 << 20), source.size - offset))
+    guard count >= 4, let chunk = source.read(offset, count) else { return nil }
+    let found: Int? = chunk.withUnsafeBytes { raw in
+      for i in 0...(raw.count - 4) where raw[i] == 0x16 && raw[i + 1] == 0x54 && raw[i + 2] == 0xAE && raw[i + 3] == 0x6B {
+        return i
+      }
+      return nil
+    }
+    return found.map { offset + Int64($0) }
+  }
+
   /// Where the next cluster starts after [offset]: its id followed by a size that can be one, or
   /// nil when none is found (the scan gives up after 64 MB, a file's worth of damage).
   private func nextCluster(after offset: Int64) -> Int64? {
@@ -833,6 +863,9 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
       if deflated.contains(number) {
         // A frame that doesn't inflate is damage: the next one may be whole.
         guard let plain = Self.inflate(data) else { continue }
+        data = plain
+      } else if lzoCompressed.contains(number) {
+        guard let plain = NativeLzo.decompress(data) else { continue }
         data = plain
       }
       if let stripped = track.strippedHeader { data = stripped + data }

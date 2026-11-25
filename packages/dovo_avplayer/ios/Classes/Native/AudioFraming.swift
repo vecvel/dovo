@@ -356,3 +356,57 @@ final class LinearPcmDecoder: NativePcmDecoder {
     }
   }
 }
+
+/// G.711 A-law and µ-law (QuickTime `alaw` / `ulaw`, WAVE tags 6 and 7): one byte per sample,
+/// expanded through a 256-entry table built from the companding curves of ITU-T G.711.
+final class G711Decoder: NativePcmDecoder {
+  let sampleRate: Double
+  let channels: Int
+  let outputFormat: CMAudioFormatDescription
+  private let table: [Float]
+  private var pcm: [Float] = []
+
+  init?(sampleRate: Double, channels: Int, aLaw: Bool) {
+    guard sampleRate > 0, channels > 0, channels <= 8,
+          let format = NativePcm.format(rate: sampleRate, speakers: LinearPcmDecoder.speakers(channels)) else { return nil }
+    self.sampleRate = sampleRate
+    self.channels = channels
+    outputFormat = format
+    table = (0..<256).map { Float(aLaw ? Self.aLaw(UInt8($0)) : Self.muLaw(UInt8($0))) / 32768 }
+  }
+
+  /// An A-law code word (even bits inverted on the line), as a 16-bit sample.
+  private static func aLaw(_ code: UInt8) -> Int {
+    let b = Int(code ^ 0x55)
+    let segment = (b >> 4) & 7, step = b & 0x0F
+    let magnitude = segment == 0 ? (step << 4) + 8 : ((step << 4) + 0x108) << (segment - 1)
+    return b & 0x80 != 0 ? magnitude : -magnitude
+  }
+
+  /// A µ-law code word (stored inverted), as a 16-bit sample.
+  private static func muLaw(_ code: UInt8) -> Int {
+    let b = Int(~code)
+    let segment = (b >> 4) & 7, step = b & 0x0F
+    let magnitude = (((step << 3) + 0x84) << segment) - 0x84
+    return b & 0x80 != 0 ? -magnitude : magnitude
+  }
+
+  func reset() {}
+
+  func decode(_ packet: Data, ptsNs: Int64) -> CMSampleBuffer? {
+    let frames = packet.count / channels
+    guard frames > 0 else { return nil }
+    let count = frames * channels
+    if pcm.count < count { pcm = [Float](repeating: 0, count: count) }
+    packet.withUnsafeBytes { (src: UnsafeRawBufferPointer) in
+      table.withUnsafeBufferPointer { t in
+        pcm.withUnsafeMutableBufferPointer { dst in
+          for i in 0..<count { dst[i] = t[Int(src[i])] }
+        }
+      }
+    }
+    return pcm.withUnsafeBufferPointer {
+      NativePcm.sample(UnsafeBufferPointer(rebasing: $0[0..<count]), frames: frames, format: outputFormat, ptsNs: ptsNs)
+    }
+  }
+}

@@ -84,8 +84,12 @@ enum VfwVideoDecoders {
     "MP43": { WmvDecoder.make(track: $1) },
   ]
 
+  /// The largest picture side a VFW header may give (a damaged one asks for gigabytes).
+  static let maxSide = 16384
+
   static func make(for track: MediaTrack) -> NativeVideoDecoder? {
-    guard let header = VfwBitmapHeader.of(track) else { return nil }
+    guard let header = VfwBitmapHeader.of(track), abs(header.width) <= maxSide, abs(header.height) <= maxSide,
+          abs(track.width) <= maxSide, abs(track.height) <= maxSide else { return nil }
     if let factory = factories[header.fourCC] { return factory(header, track) }
     return VfwFamilyDecoders.make(track)
   }

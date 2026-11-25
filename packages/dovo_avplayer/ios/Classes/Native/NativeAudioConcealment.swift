@@ -132,6 +132,8 @@ final class NativeAudioConcealer: NativePcmDecoder {
     // The gap in frames: a fade-out tail (the last good frames mirrored at the junction, so the
     // level carries on from where it stopped), then zeros.
     let gapFrames = Int((Double(gapNs) / 1_000_000_000 * layout.rate).rounded())
+    // A rate or a gap no real stream has (damaged headers): no fill.
+    guard layout.rate <= 768_000, (gapFrames + frames) * ch <= 1 << 22 else { return nil }
     var filled = [Float](repeating: 0, count: (gapFrames + frames) * ch)
     let have = lastFrames.count / ch
     let tail = min(fade, gapFrames, have)

@@ -359,6 +359,11 @@ enum NativeFormats {
       let make = { LinearPcmDecoder(sampleRate: rate, channels: count, bits: bits, bigEndian: big, isFloat: float) }
       guard make() != nil else { return nil }
       return Audio(decoderFactory: make, passthrough: nil, sampleRate: rate, framesPerPacket: 0, isAac: false, delayNs: 0)
+    case "A_PCM/ALAW", "A_PCM/MULAW":
+      let rate = t.sampleRate, count = t.channels, aLaw = t.codecId == "A_PCM/ALAW"
+      let make = { G711Decoder(sampleRate: rate, channels: count, aLaw: aLaw) }
+      guard make() != nil else { return nil }
+      return Audio(decoderFactory: make, passthrough: nil, sampleRate: rate, framesPerPacket: 0, isAac: false, delayNs: 0)
     case "A_VORBIS":
       // Dovo's own Vorbis decoder (the three header packets are Xiph-laced in CodecPrivate).
       guard let config = t.codecPrivate, let probe = VorbisDecoder(codecPrivate: config) else { return nil }

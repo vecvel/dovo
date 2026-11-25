@@ -819,6 +819,10 @@ final class Mp4Demuxer: MediaReader {
       }
       let float = type.hasPrefix("fl")
       m.codecId = float ? (little ? "A_PCM/FLOAT/IEEE" : "A_PCM/FLOAT/IEEE/BE") : (little ? "A_PCM/INT/LIT" : "A_PCM/INT/BIG")
+    case "alaw", "ulaw":
+      t.pcm = true
+      m.bitDepth = 8
+      m.codecId = type == "alaw" ? "A_PCM/ALAW" : "A_PCM/MULAW"
     default:
       m.codecId = "A_QUICKTIME/" + type
     }

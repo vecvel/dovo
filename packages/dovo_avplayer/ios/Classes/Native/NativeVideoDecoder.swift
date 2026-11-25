@@ -88,7 +88,8 @@ enum NativeVideoDecoders {
     #if canImport(Dav1d)
     if track.codecId == "V_AV1" { return !track.unsupportedEncoding }
     #endif
-    guard factories[track.codecId] != nil else { return false }
+    // Encrypted or otherwise unreadable frames decode to noise.
+    guard !track.unsupportedEncoding, factories[track.codecId] != nil else { return false }
     // VFW tracks carry many FourCCs; only those with a decoder count.
     return track.codecId != VfwBitmapHeader.codecId || VfwVideoDecoders.handles(track)
   }
