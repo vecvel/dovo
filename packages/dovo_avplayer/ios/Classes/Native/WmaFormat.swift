@@ -99,13 +99,13 @@ struct WmaFormat {
     return bits
   }
 
-  /// Dovo's decoder for this stream (WMA Voice has none yet).
+  /// Dovo's decoder for this stream.
   func makeDecoder() -> NativePcmDecoder? {
     switch codec {
     case .v1, .v2: return WmaDecoder(format: self)
     case .pro: return WmaProDecoder(format: self)
     case .lossless: return WmaLosslessDecoder(format: self)
-    case .voice: return nil
+    case .voice: return WmaVoiceDecoder(format: self)
     }
   }
 
