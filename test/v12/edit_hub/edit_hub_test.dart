@@ -376,10 +376,12 @@ void main() {
       for (final tool in EditHubPhotoTool.values) {
         expect(find.byKey(tool.key), tool == EditHubPhotoTool.editPhoto ? findsNothing : findsOneWidget, reason: tool.name);
       }
-      // Saved signatures needs the signature store, which these overrides don't wire.
-      for (final tool in EditHubDocumentTool.values.where((t) => t != EditHubDocumentTool.signatures)) {
+      for (final tool in EditHubDocumentTool.values) {
         expect(find.byKey(tool.key), findsOneWidget, reason: tool.name);
       }
+      // Saved signatures are stored data, not a tool: no tile, and not on All.
+      expect(find.text('Saved signatures'), findsNothing);
+      expect(find.byKey(EditHubKeys.signatures), findsNothing);
       // Two tiles per row on a phone, the same size.
       final merge = tester.getRect(find.byKey(EditHubDocumentTool.merge.key));
       final organise = tester.getRect(find.byKey(EditHubDocumentTool.organise.key));
@@ -464,8 +466,6 @@ void main() {
           case EditHubDocumentTool.organise || EditHubDocumentTool.merge:
             expect(routes.pushed, contains(check));
             expect(find.text('Report.pdf · 3 pages'), findsOneWidget);
-          case EditHubDocumentTool.signatures:
-            fail('Saved signatures opens its page without picking a PDF');
         }
       });
     }
@@ -634,6 +634,39 @@ void main() {
       await pick(HomeTab.home);
       expect(find.byKey(EditHubKeys.video), findsOneWidget);
       expect(title('Video'), findsOneWidget);
+    });
+
+    testWidgets('the Document tab lists Saved signatures under its tools, with the count', (tester) async {
+      await setUpLibrary(tester);
+      await pump(tester, showVideo: false, overrides: pdfOverrides());
+      expect(find.byKey(EditHubKeys.signatures), findsNothing, reason: 'not on All');
+      await tester.tap(find.byKey(homeTabKey(HomeTab.documents)));
+      await pumpFrames(tester, count: 4);
+      final section = find.byKey(EditHubKeys.signatures);
+      expect(section, findsOneWidget);
+      expect(find.descendant(of: section, matching: find.text('Signatures')), findsOneWidget);
+      final row = find.byKey(EditHubKeys.savedSignatures);
+      expect(find.descendant(of: row, matching: find.text('Saved signatures')), findsOneWidget);
+      expect(tester.widget<DovoListTile>(find.descendant(of: row, matching: find.byType(DovoListTile))).value, '0');
+      // Under the tools, never among them.
+      expect(tester.getRect(section).top, greaterThanOrEqualTo(tester.getRect(find.byKey(EditHubKeys.document)).bottom));
+      expect(find.descendant(of: find.byType(EditHubActionGrid), matching: find.text('Saved signatures')), findsNothing);
+
+      await tester.ensureVisible(row);
+      await tester.tap(row);
+      await pumpFrames(tester, count: 6);
+      expect(find.text('Used by Sign in any PDF'), findsOneWidget, reason: 'the Saved signatures page');
+    });
+
+    testWidgets('a search finds Saved signatures as a row, not among the Tools', (tester) async {
+      await setUpLibrary(tester);
+      await pump(tester, showVideo: false, overrides: pdfOverrides());
+      await tester.enterText(find.byKey(EditHubKeys.searchField), 'signature');
+      await pumpFrames(tester, count: 3);
+      expect(find.byKey(EditHubKeys.resultsSignatures), findsOneWidget);
+      expect(find.descendant(of: find.byKey(EditHubKeys.resultsTools), matching: find.text('Saved signatures')), findsNothing);
+      expect(find.descendant(of: find.byKey(EditHubKeys.resultsTools), matching: find.byKey(EditHubDocumentTool.sign.key)),
+          findsOneWidget);
     });
 
     test('the Recent rows each tab shows', () {

@@ -39,11 +39,12 @@ void main() {
     ];
     String photo(EditHubSearchResults r) => [for (final t in r.photoTools) t.name].join(',');
     String doc(EditHubSearchResults r) => [for (final t in r.documentTools) t.name].join(',');
-    EditHubSearchResults search(String q) => searchEditHub(
+    EditHubSearchResults search(String q, {bool signatures = false}) => searchEditHub(
           q,
           projects: projects,
           photoTools: EditHubPhotoTool.values,
           documentTools: EditHubDocumentTool.values,
+          signatures: signatures,
         );
 
     test('a blank query finds nothing', () {
@@ -64,10 +65,22 @@ void main() {
       expect(doc(search('pdf')), 'merge,organise,annotate,sign,compress');
       expect(photo(search('rotate')), 'rotateCopy');
       expect(doc(search('rotate')), 'organise');
-      expect(doc(search('signature')), 'sign,signatures');
+      expect(doc(search('signature')), 'sign');
       expect(doc(search('shrink')), 'compress');
       expect(doc(search('Compress')), 'compress');
       expect(search('zzz').isEmpty, isTrue);
+    });
+
+    test('saved signatures are their own match, never a tool, and only where shown', () {
+      for (final q in ['signature', 'Saved signatures', 'saved', 'autograph']) {
+        final r = search(q, signatures: true);
+        expect(r.savedSignatures, isTrue, reason: q);
+        expect(r.documentTools, isNot(contains(predicate<EditHubDocumentTool>((t) => t.label == 'Saved signatures'))));
+        expect(r.isEmpty, isFalse, reason: q);
+      }
+      expect(search('signature').savedSignatures, isFalse, reason: 'not offered');
+      expect(search('merge', signatures: true).savedSignatures, isFalse);
+      expect(search('', signatures: true).isEmpty, isTrue);
     });
   });
 
