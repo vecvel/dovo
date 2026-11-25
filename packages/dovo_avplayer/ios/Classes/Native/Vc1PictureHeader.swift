@@ -212,16 +212,11 @@ extension Vc1Context {
     }
   }
 
-  /// Intensity compensation LUT bookkeeping at the start of a picture: anchors move the maps of
-  /// the next anchor to the last one; B pictures get fresh maps for their own first field.
-  func beginPictureLuts() {
-    if pictType == .b || isBI {
-      icAux = .identity
-      currIsNext = false
-    } else {
-      icLast = icNext
-      icNext = .identity
-      currIsNext = true
+  /// Records LUMSCALE/LUMSHIFT for both fields of the forward reference (progressive and
+  /// interlaced frame P pictures).
+  private func compensateForward(scale: Int, shift: Int) {
+    for parity in 0..<2 {
+      pendingIntensity.append(Vc1IntensityOp(target: .forward, parity: parity, scale: scale, shift: shift))
     }
   }
 
@@ -249,7 +244,7 @@ extension Vc1Context {
       if bfraction == 0 { pictType = .i; isBI = true }
     }
     if pictType == .i { bits.skip(7) } // BF (buffer fullness)
-    beginPictureLuts()
+    pendingIntensity.removeAll()
     if pictType == .i { rnd = 1 }
     if pictType == .p { rnd ^= 1 }
     guard readQuantizer() else { return false }
@@ -267,9 +262,7 @@ extension Vc1Context {
       if mvMode == .intensity {
         mvMode2 = Self.pmode2[lowquant][bits.unary(stop: 1, limit: 3)]
         let scale = bits.read(6), shift = bits.read(6)
-        icLast.apply(scale: scale, shift: shift, parity: 0, chain: true)
-        icLast.apply(scale: scale, shift: shift, parity: 1, chain: true)
-        icLast.inUse = true
+        compensateForward(scale: scale, shift: shift)
       }
       setMotionPrecision(mvMode == .intensity ? mvMode2 : mvMode)
       if mvMode == .mixed || (mvMode == .intensity && mvMode2 == .mixed) {
@@ -378,12 +371,12 @@ extension Vc1Context {
         if bfraction == 0 { isBI = true }
       }
     }
-    beginPictureLuts()
     return parseCommon()
   }
 
   /// The part of the header every field (or frame) carries, from PQINDEX on.
   private func parseCommon() -> Bool {
+    pendingIntensity.removeAll()
     // The first field is the top one when TFF is set.
     curFieldType = fieldMode && tff == secondField ? 1 : 0
     guard readQuantizer() else { return false }
@@ -413,9 +406,7 @@ extension Vc1Context {
           intcomp = bits.flag()
           if intcomp {
             let scale = bits.read(6), shift = bits.read(6)
-            icLast.apply(scale: scale, shift: shift, parity: 0, chain: true)
-            icLast.apply(scale: scale, shift: shift, parity: 1, chain: true)
-            icLast.inUse = true
+            compensateForward(scale: scale, shift: shift)
           }
           rawSkip = decodeBitplane(planeSkip)
           let modeTable = bits.read(2)
@@ -435,25 +426,23 @@ extension Vc1Context {
         mvMode = Self.pmode[lowquant][bits.unary(stop: 1, limit: 4)]
         if mvMode == .intensity {
           mvMode2 = Self.pmode2[lowquant][bits.unary(stop: 1, limit: 3)]
+          // INTCOMPFIELD: bit 0 the top reference field (LUMSCALE1/LUMSHIFT1), bit 1 the bottom one
+          // (the second pair when both are compensated, else the first).
           let fields = fieldMode ? bits.decode210() ^ 3 : 3
           var s1 = 32, h1 = 0, s2 = 32, h2 = 0
           if fields & 1 != 0 { s1 = bits.read(6); h1 = bits.read(6) }
           if fields & 2 != 0 && fieldMode { s2 = bits.read(6); h2 = bits.read(6) }
           else if !fieldMode { s2 = s1; h2 = h1 }
-          if fieldMode && secondField {
-            // The opposite-parity reference is this frame's first field.
-            if curFieldType == 1 {
-              applyCurrent(scale: s1, shift: h1, parity: 0)
-              icLast.apply(scale: s2, shift: h2, parity: 1, chain: true)
-            } else {
-              applyCurrent(scale: s2, shift: h2, parity: 1)
-              icLast.apply(scale: s1, shift: h1, parity: 0, chain: true)
-            }
+          if !fieldMode {
+            compensateForward(scale: s1, shift: h1)
           } else {
-            icLast.apply(scale: s1, shift: h1, parity: 0, chain: true)
-            icLast.apply(scale: s2, shift: h2, parity: 1, chain: true)
+            for parity in 0..<2 where fields & (1 << parity) != 0 {
+              // In a second field the opposite-parity reference is this frame's first field.
+              let target: Vc1IntensityOp.Target = secondField && parity != curFieldType ? .currentFrame : .forward
+              pendingIntensity.append(Vc1IntensityOp(target: target, parity: parity,
+                                                     scale: parity == 0 ? s1 : s2, shift: parity == 0 ? h1 : h2))
+            }
           }
-          icLast.inUse = true
         }
         setMotionPrecision(mvMode == .intensity ? mvMode2 : mvMode)
       }
@@ -536,16 +525,5 @@ extension Vc1Context {
     if isBI { pictType = .b }
     selectCodingSets()
     return true
-  }
-
-  /// Applies intensity compensation to the map for this frame's own first field.
-  private func applyCurrent(scale: Int, shift: Int, parity: Int) {
-    if currIsNext {
-      icNext.apply(scale: scale, shift: shift, parity: parity, chain: false)
-      icNext.inUse = true
-    } else {
-      icAux.apply(scale: scale, shift: shift, parity: parity, chain: false)
-      icAux.inUse = true
-    }
   }
 }

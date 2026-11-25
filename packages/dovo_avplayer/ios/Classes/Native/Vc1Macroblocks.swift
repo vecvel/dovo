@@ -110,6 +110,7 @@ extension Vc1Context {
 
   /// Decodes macroblock rows [rowStart]..<[rowEnd] of the current picture (a slice).
   func decodeRows(_ rowStart: Int, _ rowEnd: Int) -> Bool {
+    if rowStart < mbHeight { sliceTop[rowStart] = 1 }
     if rowStart > 0 {
       // Coded-block prediction does not cross slices.
       let r = (2 * rowStart) * b8Stride

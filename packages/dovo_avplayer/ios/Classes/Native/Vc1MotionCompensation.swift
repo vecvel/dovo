@@ -9,13 +9,23 @@ import Foundation
 extension Vc1Context {
   // MARK: Reference sample maps
 
-  /// Combines intensity compensation and Simple/Main range conversion into per-source maps.
+  /// Applies the intensity compensation the header just parsed signalled to the pictures it
+  /// names: the forward reference, or (from a second field) this frame's first field.
+  func applyPendingIntensity() {
+    for op in pendingIntensity {
+      let target = op.target == .forward ? fwd : cur
+      target?.applyIntensity(scale: op.scale, shift: op.shift, parity: op.parity)
+    }
+    pendingIntensity.removeAll()
+  }
+
+  /// Combines each reference's intensity compensation and Simple/Main range conversion into
+  /// per-source maps.
   func prepareReferenceMaps() {
     let down: [UInt8] = (0..<256).map { UInt8(clamping: (($0 - 128) >> 1) + 128) }
     let up: [UInt8] = (0..<256).map { UInt8(clamping: (($0 - 128) << 1) + 128) }
     for source in 0..<3 {
       let picture: Vc1Picture? = source == 0 ? fwd : (source == 1 ? bwd : cur)
-      let luts: Vc1IntensityLuts = source == 0 ? icLast : (source == 1 ? icNext : (currIsNext ? icNext : icAux))
       var range: [UInt8]?
       if !seq.isAdvanced, let picture, source != 2 {
         if rangeredfrm && !picture.rangeReduced { range = down }
@@ -24,9 +34,9 @@ extension Vc1Context {
       for parity in 0..<2 {
         for plane in 0..<2 {
           let slot = (source * 2 + parity) * 2 + plane
-          let ic = plane == 0 ? luts.luma[parity] : luts.chroma[parity]
           let table = refMaps + slot * 256
-          if luts.inUse {
+          if let ic = picture?.intensityMap(parity: parity, plane: plane) {
+            // Range conversion first, then the remap (8.3.4.11, 8.3.8).
             for i in 0..<256 { table[i] = ic[Int(range?[i] ?? UInt8(i))] }
             refMapInUse[slot] = true
           } else if let range {
@@ -52,11 +62,20 @@ extension Vc1Context {
     let slot = (source * 2 + parity) * 2 + (p == 0 ? 0 : 1)
     let map: UnsafePointer<UInt8>? = refMapInUse[slot] ? UnsafePointer(refMaps + slot * 256) : nil
     if fieldMode || frameField {
-      return Vc1RefView(base: UnsafePointer(plane.data + parity * plane.stride), stride: plane.stride * 2,
-                        width: w, height: (h + 1 - parity) >> 1, interlaced: false, map: map)
+      var view = Vc1RefView(base: UnsafePointer(plane.data + parity * plane.stride), stride: plane.stride * 2,
+                            width: w, height: (h + 1 - parity) >> 1, interlaced: false, map: map)
+      if !picture.interlaced {
+        // A field of a progressive reference replicates its edges the progressive way (10.3.8).
+        view.progressiveFieldParity = parity
+        view.frameHeight = h
+      }
+      return view
     }
-    return Vc1RefView(base: UnsafePointer(plane.data), stride: plane.stride, width: w, height: h,
-                      interlaced: picture.interlaced, map: map)
+    var view = Vc1RefView(base: UnsafePointer(plane.data), stride: plane.stride, width: w, height: h,
+                          interlaced: picture.interlaced, map: map)
+    let oddSlot = slot + 2
+    view.mapOdd = refMapInUse[oddSlot] ? UnsafePointer(refMaps + oddSlot * 256) : nil
+    return view
   }
 
   // MARK: Block predictors
@@ -156,10 +175,18 @@ extension Vc1Context {
   /// Luma block [n] with its own vector (4MV; field vectors in interlaced frames).
   func mcFourMvLuma(n: Int, dir: Int, avg: Bool = false) {
     let fieldMv = fcm == .frame && blkFieldMv[blockIndex(mbX, mbY, n)] != 0
-    let mx = Int(curMv[dir][n].x)
+    var mx = Int(curMv[dir][n].x)
     var my = Int(curMv[dir][n].y)
     let parity = fieldMode ? refFieldType[dir] : 0
     if fieldMode && curFieldType != parity { my += 4 * curFieldType - 2 }
+    if fcm == .frame {
+      // Interlaced frame luma pull-back: the block may reach at most one block past the
+      // picture (in field lines vertically); the fractional phase is kept.
+      let qx = mbX * 16 + (mx >> 2), qy = mbY * 8 + (my >> 3)
+      let fieldHeight = height >> 1
+      if qx < -17 { mx -= 4 * (qx + 17) } else if qx > width { mx -= 4 * (qx - width) }
+      if qy < -18 { my -= 8 * (qy + 18) } else if qy > fieldHeight + 1 { my -= 8 * (qy - fieldHeight - 1) }
+    }
     let d = destination(0)
     var sx = mbX * 16 + (n & 1) * 8 + (mx >> 2)
     var sy = fieldMv ? mbY * 16 + (n > 1 ? 1 : 0) + (my >> 2) : mbY * 16 + (n & 2) * 4 + (my >> 2)

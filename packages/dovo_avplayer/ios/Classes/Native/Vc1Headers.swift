@@ -16,6 +16,15 @@ enum Vc1StartCode: UInt8 {
   case sliceUser = 0x1B, fieldUser = 0x1C, frameUser = 0x1D, entryPointUser = 0x1E, sequenceUser = 0x1F
 }
 
+/// One pan-scan window (8.9.2): offsets in 1/16 luma samples, size in luma samples, at frame
+/// resolution.
+struct Vc1PanScanWindow: Equatable {
+  var horizontalOffset: Int
+  var verticalOffset: Int
+  var width: Int
+  var height: Int
+}
+
 /// Everything the sequence and entry-point headers set.
 struct Vc1Sequence {
   var profile: Vc1Profile = .main

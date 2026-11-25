@@ -95,8 +95,7 @@ final class Vc1Decoder: NativeVideoDecoder {
     ctx.fwd = nil
     ctx.bwd = nil
     ctx.cur = nil
-    ctx.icLast = .identity
-    ctx.icNext = .identity
+    ctx.pendingIntensity.removeAll()
     timestamps.removeAll()
     needKeyframe = true
   }
@@ -251,7 +250,9 @@ final class Vc1Decoder: NativeVideoDecoder {
   private func newPicture() -> Vc1Picture {
     let w = ctx.mbWidth, h = ctx.mbHeightFrame
     if let i = sparePictures.firstIndex(where: { $0.mbWidth == w && $0.mbHeight == h }) {
-      return sparePictures.remove(at: i)
+      let picture = sparePictures.remove(at: i)
+      picture.resetIntensity()
+      return picture
     }
     return Vc1Picture(frame: framePool.frame(width: w * 16, height: h * 16), mbWidth: w, mbHeight: h)
   }
@@ -265,6 +266,7 @@ final class Vc1Decoder: NativeVideoDecoder {
   /// Per-field setup after a header has been parsed.
   private func startField() {
     ctx.resetPictureState()
+    ctx.applyPendingIntensity()
     ctx.prepareReferenceMaps()
   }
 
@@ -314,13 +316,7 @@ final class Vc1Decoder: NativeVideoDecoder {
   /// A skipped picture: the last anchor shown again (as a new anchor for what follows).
   private func repeatAnchor(_ anchor: Vc1Picture, into out: inout [NativePicture]) {
     let picture = newPicture()
-    picture.frame.copy(from: anchor.frame)
-    picture.type = .p
-    picture.fcm = anchor.fcm
-    picture.rangeReduced = anchor.rangeReduced
-    picture.rangeMapY = anchor.rangeMapY
-    picture.rangeMapUV = anchor.rangeMapUV
-    picture.clearDirect()
+    picture.copyAsSkipped(of: anchor)
     if let held = heldAnchor { emit(held, into: &out) }
     let dropped = prevAnchor
     prevAnchor = lastAnchor
