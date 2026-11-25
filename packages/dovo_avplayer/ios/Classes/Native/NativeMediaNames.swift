@@ -28,6 +28,10 @@ enum NativeMediaNames {
     "A_MPEG/L2": "MPEG Layer II", "A_MPEG/L3": "MP3", "A_SPEEX": "Speex", "A_G711": "G.711",
     "A_PCM/INT/LIT": "PCM", "A_PCM/INT/BIG": "PCM", "A_PCM/FLOAT/IEEE": "PCM (float)",
     "A_PCM/FLOAT/IEEE/BE": "PCM (float)", "A_MS/ACM": "Windows Media Audio",
+    "A_AMR/NB": "AMR-NB", "A_AMR/WB": "AMR-WB", "A_APE": "Monkey's Audio", "A_WAVPACK4": "WavPack", "A_TTA1": "TTA",
+    "A_MPC/SV7": "Musepack SV7", "A_MPC/SV8": "Musepack SV8", "A_DSD/LSBF": "DSD", "A_DSD/MSBF": "DSD",
+    "A_DSD/MSBF/INTERLEAVED": "DSD", "A_DST": "DSD (DST)", "A_AC4": "AC-4", "A_MPEGH/MHA1": "MPEG-H 3D Audio",
+    "A_MPEGH/MHM1": "MPEG-H 3D Audio",
   ]
   private static let codecPrefixes: [(String, String)] = [("A_AAC/", "AAC"), ("V_QUICKTIME/", "QuickTime video"),
                                                           ("A_QUICKTIME/", "QuickTime audio"), ("A_FLV/", "FLV audio")]
@@ -74,6 +78,7 @@ enum NativeMediaNames {
     case .ogg: return "Ogg"
     case .asf: return "ASF / WMV"
     case .mp4: return "MP4 / QuickTime"
+    case .rawAudio: return "Audio file"
     }
   }
 

@@ -34,7 +34,7 @@ if args.count >= 2 && args[1] == "simd" {
 guard args.count >= 3 else { fail("usage: native_codecs dts|thd|mkvaudio|rewrap|hls|hlsserve|selfcheck|simd <file> [out]") }
 // Modes that read the file through a reader don't load it whole.
 let data: Data = {
-  if ["mkvaudio", "rewrap", "hls", "hlsserve", "selfcheck", "rawpcm", "demux"].contains(args[1]) { return Data() }
+  if ["mkvaudio", "rewrap", "hls", "hlsserve", "selfcheck", "rawpcm", "dsdraw", "demux"].contains(args[1]) { return Data() }
   guard let bytes = FileManager.default.contents(atPath: args[2]) else { fail("can't read the file") }
   return bytes
 }()
@@ -239,6 +239,40 @@ case "rawpcm":
   print("rawpcm codec=\(track.codecId) rate=\(decoder.sampleRate) ch=\(decoder.channels) "
     + "kind=\(integer.map { $0.isFloat ? "float" : "s\($0.bitsPerSample)" } ?? "f32") packets=\(packets) failed=\(failed) "
     + "duration=\(reader.durationNs / 1_000_000)ms bytes=\(out.count) in \(String(format: "%.3f", Date().timeIntervalSince(started)))s")
+case "dsdraw":
+  // A DSD file's bits (DST frames decoded) rewritten as an uncompressed DSF, most significant bit
+  // first, so the oracle can decode both and the DST layer is checked as lossless.
+  guard args.count >= 4, let reader = MediaReaders.open(URL(fileURLWithPath: args[2])),
+        let track = reader.tracks.first, let format = NativeFormats.audio(track),
+        let decoder = format.makeDecoder() as? DsdDecoder else { fail("usage: dsdraw in.dff|in.dsf out.dsf") }
+  let n = decoder.channels, block = 4096
+  var planes = [[UInt8]](repeating: [], count: n)
+  var frames = 0, failed = 0
+  while let p = reader.nextPacket() {
+    guard let bytes = decoder.dsdBytes(p.data) else { failed += 1; continue }
+    for c in 0..<n { planes[c] += bytes.planes[c] }
+    frames += 1
+  }
+  let perChannel = planes[0].count
+  let blocks = (perChannel + block - 1) / block
+  var body = Data()
+  for b in 0..<blocks {
+    for c in 0..<n {
+      let start = b * block
+      var chunk = Array(planes[c][start..<min(perChannel, start + block)])
+      chunk += [UInt8](repeating: 0x69, count: block - chunk.count)
+      body.append(contentsOf: chunk)
+    }
+  }
+  var out = Data()
+  func le(_ v: Int, _ count: Int) { for k in 0..<count { out.append(UInt8(truncatingIfNeeded: v >> (8 * k))) } }
+  out.append(contentsOf: Array("DSD ".utf8)); le(28, 8); le(28 + 52 + 12 + body.count, 8); le(0, 8)
+  out.append(contentsOf: Array("fmt ".utf8)); le(52, 8); le(1, 4); le(0, 4); le(n == 2 ? 2 : (n == 6 ? 7 : n == 5 ? 6 : 1), 4)
+  le(n, 4); le(Int(decoder.dsdRate), 4); le(8, 4); le(perChannel * 8, 8); le(block, 4); le(0, 4)
+  out.append(contentsOf: Array("data".utf8)); le(12 + body.count, 8)
+  out.append(body)
+  try! out.write(to: URL(fileURLWithPath: args[3]))
+  print("dsdraw frames=\(frames) failed=\(failed) channels=\(n) bytesPerChannel=\(perChannel)")
 case "demux":
   // Any container through its reader: tracks, then per track the packet count, keyframes, first
   // and last time; with a third argument (seconds), a seek there first.

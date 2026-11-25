@@ -56,10 +56,10 @@ final class DsfFileDemuxer: RawAudioDemuxer {
     let s = input.source
     guard let h = s.read(input.start, 92).map({ [UInt8]($0) }), Self.matches(h),
           Array(h[28..<32]) == Array("fmt ".utf8), Bytes.u32le(h, 40) == 1 else { return nil }
-    let channelType = Bytes.u32le(h, 52), channels = Bytes.u32le(h, 56), rate = Bytes.u32le(h, 60)
-    let bitsPerSample = Bytes.u32le(h, 64)
-    let samples = Int64(Bytes.u32le(h, 68)) | Int64(Bytes.u32le(h, 72)) << 32
-    let blockSize = Bytes.u32le(h, 76)
+    let channelType = Bytes.u32le(h, 48), channels = Bytes.u32le(h, 52), rate = Bytes.u32le(h, 56)
+    let bitsPerSample = Bytes.u32le(h, 60)
+    let samples = Int64(Bytes.u32le(h, 64)) | Int64(Bytes.u32le(h, 68)) << 32
+    let blockSize = Bytes.u32le(h, 72)
     let fmtSize = Bytes.u32le(h, 32)
     let dataAt = input.start + 28 + Int64(fmtSize)
     guard channels > 0, channels <= 8, rate >= 2_822_400, rate % 44100 == 0 || rate % 48000 == 0,
@@ -209,7 +209,7 @@ final class DffFileDemuxer: RawAudioDemuxer {
     isDst = body.dst
     dstFrames = frames
     dstIndex = index
-    position = body.start + (body.dst ? 24 : 0) // past FRTE
+    position = body.start
     var t = MediaTrack()
     t.number = 1
     t.kind = .audio
@@ -259,7 +259,7 @@ final class DffFileDemuxer: RawAudioDemuxer {
       // No index: land proportionally and find the next frame chunk.
       let span = Double(bodyEnd - bodyStart)
       var at = bodyStart + Int64(span * Double(target) / Double(max(1, dstFrames)))
-      at = max(bodyStart + 24, at & ~1)
+      at = max(bodyStart, at & ~1)
       position = resync(from: at) ?? bodyEnd
       frame = Int(Double(position - bodyStart) / max(1, span) * Double(dstFrames))
     } else {
