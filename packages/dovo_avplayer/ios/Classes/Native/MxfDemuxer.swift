@@ -497,7 +497,7 @@ final class MxfDemuxer: MediaReader {
                                   flags: array[e + 2], streamOffset: offset))
       }
     }
-    // Avid writes one entry more than edit units (the container's size).
+    // Some writers add one entry past the last edit unit (the container's size).
     if let d = segments.first.flatMap({ Self.u64($0.set.items[0x3F0D]) }), d > 0, entries.count == Int(d) + 1 { entries.removeLast() }
     guard !entries.isEmpty else { return }
     // Presentation index of each stored edit unit: entry x shows the frame stored at x + offset.

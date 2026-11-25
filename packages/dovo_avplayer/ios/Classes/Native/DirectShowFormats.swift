@@ -1,7 +1,7 @@
 // OWNER: NAT-07
 //
 // DirectShow media types (AM_MEDIA_TYPE: major type, subtype, format type and format block) as the
-// engine's tracks (docs/v1.2/player/NATIVE_ENGINE.md, containers). Windows Media Center recordings
+// engine's tracks (docs/v1.2/player/NATIVE_ENGINE.md, containers). Windows TV recordings
 // describe their streams with them: WTV in its stream descriptor chunks (WtvDemuxer), DVR-MS in
 // ASF stream properties of the binary media type (AsfDemuxer). Format blocks: WAVEFORMATEX (and
 // MPEG1WAVEFORMATEX), VIDEOINFOHEADER / VIDEOINFOHEADER2 and MPEG2VIDEOINFO (its sequence header
@@ -103,7 +103,7 @@ enum DirectShowFormats {
         if perFrame > 10_000, perFrame < 10_000_000 { video.track.defaultDurationNs = perFrame * 100 }
       }
       if video.track.codecId == "V_MPEG2" {
-        // Windows Media Center writes an MPEG-1 style sequence header here that means nothing:
+        // Recorders write an MPEG-1 style sequence header here that means nothing:
         // the stream's own one comes with the first frame.
         if let sequence, sequence.count > 12, StartCodeVideo.mpegSequence([UInt8](sequence))?.mpeg2 == true {
           video.track.codecPrivate = sequence

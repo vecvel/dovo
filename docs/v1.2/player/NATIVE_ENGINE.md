@@ -209,6 +209,85 @@ Merged into `v1.2-wip`; compile- and harness-checked, on the owner's phone for t
 | `gap-readers` | (running) own MP4/MOV reader, HEVC/ASF reorder, HDR SEI, chained Ogg, DVB/teletext subtitles, lighter TS link probe | — |
 | `gap-audio` | (running) WMA Voice, WMA Pro DRC, WMA Lossless prediction, delay trims, Vorbis > 8 channels, Opus ambisonics | — |
 
+## Containers, raw streams and subtitle files (branch `formats-containers`, 2026-11-26)
+
+Our own readers for the rest of the containers people meet, behind the same `MediaReader`
+interface, plus every common subtitle file. Harness-checked against a reference prober (track detection,
+packet counts, times) and against truncated, corrupted and garbage input; not yet on a device.
+
+**Readers** (`MediaContainer` gains `mxf`, `wtv`, `elementary`, `audioFile`):
+
+- **MXF** (`MxfDemuxer.swift`): OP1a and OP-Atom; header partition after a run-in, partitions from
+  the Random Index Pack or the footer chain, header metadata completed from later partitions,
+  writer junk between KLVs skipped. File-package tracks with their (sub-)descriptors; codecs from
+  the coding labels. Frame- and clip-wrapped essence (clip-wrapped cut into edit units by the
+  index or the sound's block size); several pictures in one element split per picture; D-10
+  AES3 sound unpacked to PCM. Times from the edit rate, long-GOP order from the index's temporal
+  offsets (or the GOP and temporal reference). Seeking: index table (key frame offsets, stream to
+  file offsets through the partitions), else a background KLV pass.
+- **WTV** (`WtvDemuxer.swift`, `DirectShowFormats.swift`): the file system (4 KB / 256 KB sector
+  tables, one or two levels), the timeline's descriptor, timestamp, language and data chunks,
+  times from the first timestamp; seeking through `table.0.entries.time` and the timeline event
+  table, else a bisection. **DVR-MS** goes through `AsfDemuxer` (binary-media streams carry a
+  DirectShow media type).
+- **Raw streams** (`ElementaryStreams.swift`, `ElementaryVideo.swift`, `ElementaryAudio.swift`):
+  Annex B H.264 / HEVC (avcC / hvcC built, presentation order from the picture order counts),
+  VVC, MPEG-1/2 (GOP + temporal reference) and MPEG-4 Part 2 (VOL time base and VOP times), IVF
+  (VP8 / VP9 / AV1), AV1 OBU streams (av1C from the sequence header), YUV4MPEG; ADTS AAC, AC-3 /
+  E-AC-3, DTS (+ DTS-HD substream), MLP / TrueHD, MPEG audio with Xing / Info / VBRI tables of
+  contents and the encoder tag's delay and padding, FLAC (metadata as the configuration, seektable).
+  Frame rate from the stream (VUI, sequence header, VOL, timing info, IVF / Y4M header), else 25
+  fps (29.97 for 480 lines); `ElementaryStreams.frameRateOverride` is the hook for a user choice.
+  Seeking: a background pass over the frames records seek points while the file plays; a seek
+  waits up to 4 s for the pass to reach the target. Files up to 24 MB are indexed at open (exact
+  length). Constant-frame audio (CBR MP3, AC-3, DTS) and PCM seek by arithmetic.
+- **Audio files** (`PcmFiles.swift`): WAV, RF64 / BW64 (ds64, files past 4 GB), Wave64, AIFF /
+  AIFF-C, CAF (desc, kuki, pakt with priming and remainder); MP3 / AC-3 / DTS / ADTS in WAV are
+  walked as raw streams.
+- **3GP / 3G2** through `Mp4Demuxer`: `samr` / `sawb` → `A_AMR/NB` / `A_AMR/WB`, `sevc` / `sqcp` /
+  `ssmv` / `secb` → `A_EVRC` / `A_QCELP` / `A_SMV` / `A_EVRC/B`, `s263` → `V_H263`; timed text
+  as for MP4.
+
+**Codec ids handed out before their decoders exist** (`CodecPlaceholders.swift`; the probe leaves
+such a track out until a decoder registers the id): `A_AMR/NB`, `A_AMR/WB` (the `formats-audio`
+branch's decoders), `A_EVRC`, `A_EVRC/B`, `A_QCELP`, `A_SMV`, `V_JPEG2000`, `V_QUICKTIME/AVdn`
+(VC-3 / DNxHD from MXF, the id MOV's `AVdn` gets), `V_DV`, `V_VC1` (MXF), `V_UNCOMPRESSED`,
+`V_UNCOMPRESSED/Y4M`, `V_VVC`, `A_MLP`, `A_MS/ACM/0006` (A-law), `A_PCM/INT/S8` (AIFF 8-bit).
+`A_PCM/FLOAT/IEEE/BE` now decodes (AIFF-C / CAF big-endian float).
+
+**Routing:** `MediaReaders.extensions` adds mxf, wtv, dvr-ms, the raw video extensions, dts,
+dtshd, mlp, thd, w64, rf64, bw64; `fallbackExtensions` (AVPlayer first, the engine when it
+refuses) adds 3gp / 3g2 and the audio files iOS plays (mp3, aac, ac3, eac3, wav, aiff, caf, flac).
+The Dart lists (`engine_route.dart`, library type table, MIME maps, pickers, thumbnails, stream
+probe, documents wiring) and `ios/Runner/Info.plist` (document types and imported UTIs) match.
+
+**Subtitles** (`SubtitleFiles.swift`, `SubtitleText.swift`, `SubtitleTtml.swift`,
+`SubtitleMp4Text.swift`): SRT, WebVTT (settings, voices, classes, STYLE, X-TIMESTAMP-MAP),
+SSA/ASS, MicroDVD / SubViewer 1 / SubViewer 2 (by content), SAMI (one track per language class),
+TTML / IMSC / DFXP (times, styling, regions), LRC, SBV, MPL2, TMPlayer and VobSub `.idx` / `.sub`.
+Encoding: BOMs, BOM-less UTF-16, UTF-8, then a scored guess over Windows-1250…1256, GBK, Big5,
+Shift-JIS and EUC-KR; `NativeSubtitles.reloadSidecar(_:encoding:)` is the manual override.
+Sidecars: same base name, language / forced / SDH suffixes, `Subs/` and `Subtitles/` folders.
+In containers: Matroska `S_TEXT/WEBVTT`, MP4 `wvtt`, `tx3g` styling and `stpp` (shared TTML).
+
+**Oracle results (2026-11-26)**, the reference prober vs our reader, per track:
+
+| Samples | Result |
+|---|---|
+| MXF: DV + PCM, XDCAM proxy MPEG-4 + A-law, ProRes HDR10, D-10 IMX, J2K DCI, DNxHD OP-Atom (clip-wrapped), XDCAM HD long GOP + 8 × PCM, OP-Atom PCM | Same tracks (data tracks left out), same packet counts, keyframes, bytes and first / last times; clip-wrapped OP-Atom PCM is one packet where the reference cuts three |
+| WTV recording (MPEG-2, 2 × MP2, DVB subtitles) | Same tracks, packet counts, keyframes and times; video and audio bytes match, DVB subtitle bytes differ (the reference reassembles segments) |
+| Raw: H.264 (B-frames, VUI 29.97), HEVC, MPEG-1, MPEG-2, MPEG-4, VP8 / VP9 / AV1 IVF, AV1 OBU, Y4M, ADTS, AC-3, E-AC-3 5.1, DTS, CBR / VBR MP3, FLAC, MLP, TrueHD | Same counts, keyframes and times; bytes differ only where we rewrite (ADTS headers dropped, Annex B to length prefixes) |
+| WAV, RF64, W64, AIFF, CAF | Same bytes and times; PCM goes out in 4096-frame packets (the reference uses 2048 for AIFF / CAF) |
+| 3GP H.263 + AMR-NB, 3G2 MPEG-4 + AMR-NB | Same counts, keyframes and relative times |
+| Subtitles: the public capability testers (SubRip, MicroDVD, SubViewer 1/2, SAMI, WebVTT ×6, MPL2, VPlayer, LRC, SSA/ASS) and our own samples per format and encoding | Same cue counts and times; differences are the reference counting clearing cues (SAMI, LRC) or refusing input we read (TTML sidecars, a WebVTT map in a cue block) |
+
+Seeking (to 1.5 s) and truncated / corrupted / garbage copies of every sample: no crash, no hang.
+
+**Not done / limits:** no DVR-MS sample was available, so that path is compile-checked only; MXF
+AVC-Intra without in-band parameter sets, encrypted MXF and MXF timed text are not read; WTV
+teletext and captions are listed but not decoded; VVC timestamps are decode order (no reordering);
+raw MPEG-2 ignores pulldown flags; the user frame-rate override has no setting in the UI yet.
+
 ## SIMD kernels (branch `neon-kernels`)
 
 Our own NEON kernels for the software decoders' hot loops, written from the codec specifications

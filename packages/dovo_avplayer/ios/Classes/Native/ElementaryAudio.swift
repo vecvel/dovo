@@ -8,7 +8,7 @@
 //   each other, so a stray sync word doesn't fool the probe. ADTS headers are dropped and the
 //   AudioSpecificConfig built from the first; E-AC-3 dependent frames join their independent one.
 // - MP3: ID3v2 tags skipped, ID3v1 / APEv2 at the end left out; a Xing / Info or VBRI frame gives
-//   the frame count (the length) and its table of contents seeks; the LAME tag's encoder delay and
+//   the frame count (the length) and its table of contents seeks; the encoder tag's delay and
 //   padding become the track's priming and the last packet's padding. A constant bit rate file
 //   without one seeks by arithmetic.
 // - MLP and TrueHD: access units by their length field; seeking lands on a major sync.
@@ -285,7 +285,7 @@ enum HeaderAudioStream {
   }
 }
 
-/// MP3 packets, with the LAME padding cut from the last one.
+/// MP3 packets, with the encoder's padding cut from the last one.
 final class PaddedAudioPacketizer: ElementaryPacketizer {
   private let paddingSamples: Int
   private let totalSamples: Int64?
@@ -313,7 +313,7 @@ final class PaddedAudioPacketizer: ElementaryPacketizer {
 struct Mp3InfoFrame {
   var frames: Int64?
   var toc: [UInt8]?
-  /// LAME encoder delay and padding, in samples.
+  /// The encoder tag's delay and padding, in samples.
   var delay: Int?
   var padding: Int?
 
@@ -337,8 +337,9 @@ struct Mp3InfoFrame {
         at += 100
       }
       if flags & 8 != 0 { at += 4 }
-      // The LAME extension: version string, then the delay and padding 21 bytes in.
-      if at + 24 <= b.count, ["LAME", "Lavf", "Lavc", "GOGO"].contains(String(bytes: b[at..<(at + 4)], encoding: .ascii) ?? "") {
+      // The encoder extension: a 9-byte version string (letters first), then the delay and
+      // padding 21 bytes in.
+      if at + 24 <= b.count, b[at..<(at + 4)].allSatisfy({ (0x41...0x5A).contains($0) || (0x61...0x7A).contains($0) }) {
         let d = at + 21
         info.delay = Int(b[d]) << 4 | Int(b[d + 1]) >> 4
         info.padding = Int(b[d + 1] & 0x0F) << 8 | Int(b[d + 2])

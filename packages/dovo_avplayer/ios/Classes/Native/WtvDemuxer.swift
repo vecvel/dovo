@@ -106,6 +106,7 @@ final class WtvDemuxer: MediaReader {
     var splitter: AudioFrameSplitter?
     var awaitKeyframe = false
     var sentFormat = false
+    var lastPtsNs: Int64?
 
     init(track: MediaTrack) { self.track = track }
   }
@@ -114,9 +115,9 @@ final class WtvDemuxer: MediaReader {
   private let cursor: SourceCursor
   private var streams: [Int: Stream] = [:]
   private var epoch: Int64?
-  /// The last timestamp (100 ns, from the epoch) and the streams that have used it.
-  private var stamp: Int64?
-  private var stampUsed = Set<Int>()
+  /// Each stream's pending timestamp (100 ns, from the epoch; nil: the recorder had none), used
+  /// by its next data chunk.
+  private var stamps: [Int: Int64?] = [:]
   private var pending: [MediaPacket] = []
   private var pendingHead = 0
   /// Reading starts at the timeline's beginning: the timestamps before the first data matter.
@@ -304,15 +305,13 @@ final class WtvDemuxer: MediaReader {
       cursor.seek(c.next)
       if c.guid == Self.timestampChunk, let t = timeline.read(c.payload + 8, 8) {
         let v = Int64(bitPattern: Bytes.u64le(t, 0))
-        if v != -1 {
-          if epoch == nil { epoch = v }
-          stamp = v &- (epoch ?? v)
-          stampUsed.removeAll()
-        }
+        if v != -1, epoch == nil { epoch = v }
+        // A timestamp belongs to the stream it names; -1 says the next chunk has none.
+        stamps[c.stream] = .some(v == -1 ? nil : v &- (epoch ?? v))
       } else if c.guid == Self.dataChunk, let s = streams[c.stream], c.length > 32,
                 let data = timeline.read(c.payload, c.length - 32) {
-        let pts = stamp.flatMap { stampUsed.contains(c.stream) ? nil : $0 &* 100 }
-        stampUsed.insert(c.stream)
+        let pts = stamps[c.stream].flatMap { $0 }.map { $0 &* 100 }
+        stamps[c.stream] = nil
         deliver(s, data, ptsNs: pts)
       }
     }
@@ -339,8 +338,10 @@ final class WtvDemuxer: MediaReader {
     } else if let splitter = s.splitter {
       splitter.push(data, ptsNs: ptsNs)
       drain(s, splitter, final: false)
-    } else if let ptsNs {
-      pending.append(MediaPacket(track: s.track.number, ptsNs: ptsNs, durationNs: nil, keyframe: true, data: data))
+    } else if let time = ptsNs ?? s.lastPtsNs {
+      // Subtitle chunks without a time of their own continue the one before.
+      s.lastPtsNs = time
+      pending.append(MediaPacket(track: s.track.number, ptsNs: time, durationNs: nil, keyframe: true, data: data))
     }
   }
 
@@ -396,12 +397,12 @@ final class WtvDemuxer: MediaReader {
     pending.removeAll(keepingCapacity: true)
     pendingHead = 0
     flushed = false
-    stamp = nil
-    stampUsed.removeAll()
+    stamps.removeAll()
     for s in streams.values {
       s.video?.reset()
       s.splitter?.reset()
       s.awaitKeyframe = s.track.kind == .video
+      s.lastPtsNs = nil
     }
     guard ns > 0 else {
       cursor.seek(dataStart)
