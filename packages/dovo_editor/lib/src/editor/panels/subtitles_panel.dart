@@ -74,6 +74,7 @@ import '../actions/editor_action_registry.dart';
 import '../contracts/contracts.dart';
 import '../editor_scope.dart';
 import '../inspector/inspector_rows.dart';
+import '../inspector/inspector_scroll_end.dart';
 import '../state/editor_controller.dart';
 import '../state/editor_state.dart' show EditorSelection;
 import '../text/font_catalog.dart';
@@ -646,6 +647,7 @@ class _SubtitlesPanelState extends ConsumerState<SubtitlesPanel> {
                   : _PositionSection(track: track, ready: ready),
             ),
           ),
+        const InspectorScrollEnd(),
       ],
     );
   }
@@ -937,6 +939,7 @@ class _StartState extends StatelessWidget {
             ),
           ),
         ),
+        const InspectorScrollEnd(),
       ],
     );
   }

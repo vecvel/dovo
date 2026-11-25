@@ -13,6 +13,11 @@
     },
     "durUs": 4000000,
     "assets": {
+      "lk_warm": {
+        "kind": "lut",
+        "uri": "file:///cache/dovo/editor/looks/warm.vlut",
+        "n": 33
+      },
       "md_music000001": {
         "kind": "audio",
         "uri": "file:///media/md_music000001.m4a",
@@ -135,7 +140,13 @@
         "base": [
           1440,
           1080
-        ]
+        ],
+        "fx": {
+          "lut": {
+            "asset": "lk_warm",
+            "i": 1
+          }
+        }
       }
     ],
     "audio": [
@@ -462,6 +473,12 @@
                 1440,
                 1080
               ],
+              "fx": {
+                "lut": {
+                  "asset": "lk_warm",
+                  "i": 1
+                }
+              },
               "cmasks": [
                 {
                   "cx": 960,
@@ -613,6 +630,152 @@
       "structural": false
     },
     {
+      "name": "param_lut_added",
+      "patch": {
+        "v": 1,
+        "from": 7,
+        "to": 8,
+        "assets": {
+          "upsert": {
+            "lk_cool": {
+              "kind": "lut",
+              "uri": "file:///cache/dovo/editor/looks/cool.vlut",
+              "n": 33
+            }
+          }
+        },
+        "layers": {
+          "upsert": [
+            {
+              "id": "it_left0000001#v",
+              "z": 10,
+              "seq": 0,
+              "t": [
+                0,
+                2000000
+              ],
+              "kind": "media",
+              "asset": "md_videoA00001",
+              "map": [
+                [
+                  0,
+                  2000000,
+                  1000000,
+                  3000000
+                ]
+              ],
+              "base": [
+                1920,
+                1080
+              ],
+              "fx": {
+                "lut": {
+                  "asset": "lk_cool",
+                  "i": 1
+                }
+              }
+            }
+          ]
+        }
+      },
+      "structural": false
+    },
+    {
+      "name": "param_lut_removed",
+      "patch": {
+        "v": 1,
+        "from": 7,
+        "to": 8,
+        "assets": {
+          "remove": [
+            "lk_warm"
+          ]
+        },
+        "layers": {
+          "upsert": [
+            {
+              "id": "it_photo000001#v",
+              "z": 10010,
+              "t": [
+                0,
+                1000000
+              ],
+              "kind": "image",
+              "asset": "md_photo000001",
+              "base": [
+                1440,
+                1080
+              ]
+            }
+          ]
+        }
+      },
+      "structural": false
+    },
+    {
+      "name": "param_lut_swapped",
+      "patch": {
+        "v": 1,
+        "from": 7,
+        "to": 8,
+        "assets": {
+          "upsert": {
+            "lk_cool": {
+              "kind": "lut",
+              "uri": "file:///cache/dovo/editor/looks/cool.vlut",
+              "n": 33
+            }
+          },
+          "remove": [
+            "lk_warm"
+          ]
+        },
+        "layers": {
+          "upsert": [
+            {
+              "id": "it_photo000001#v",
+              "z": 10010,
+              "t": [
+                0,
+                1000000
+              ],
+              "kind": "image",
+              "asset": "md_photo000001",
+              "base": [
+                1440,
+                1080
+              ],
+              "fx": {
+                "lut": {
+                  "asset": "lk_cool",
+                  "i": 0.8
+                }
+              }
+            }
+          ]
+        }
+      },
+      "structural": false
+    },
+    {
+      "name": "param_lut_entry_changed",
+      "patch": {
+        "v": 1,
+        "from": 7,
+        "to": 8,
+        "assets": {
+          "upsert": {
+            "lk_warm": {
+              "kind": "lut",
+              "uri": "file:///cache/dovo/editor/looks/warm.vlut",
+              "n": 17
+            }
+          }
+        }
+      },
+      "structural": false
+    },
+    {
       "name": "structural_layer_added",
       "patch": {
         "v": 1,
@@ -674,7 +837,13 @@
               "base": [
                 1440,
                 1080
-              ]
+              ],
+              "fx": {
+                "lut": {
+                  "asset": "lk_warm",
+                  "i": 1
+                }
+              }
             }
           ]
         }
@@ -701,7 +870,13 @@
               "base": [
                 1440,
                 1080
-              ]
+              ],
+              "fx": {
+                "lut": {
+                  "asset": "lk_warm",
+                  "i": 1
+                }
+              }
             }
           ]
         }
@@ -728,7 +903,13 @@
               "base": [
                 1440,
                 1080
-              ]
+              ],
+              "fx": {
+                "lut": {
+                  "asset": "lk_warm",
+                  "i": 1
+                }
+              }
             }
           ]
         }
@@ -755,7 +936,13 @@
               "base": [
                 1440,
                 1080
-              ]
+              ],
+              "fx": {
+                "lut": {
+                  "asset": "lk_warm",
+                  "i": 1
+                }
+              }
             }
           ]
         }
@@ -1155,6 +1342,28 @@
       "structural": true
     },
     {
+      "name": "structural_lut_with_media_asset",
+      "patch": {
+        "v": 1,
+        "from": 7,
+        "to": 8,
+        "assets": {
+          "upsert": {
+            "lk_cool": {
+              "kind": "lut",
+              "uri": "file:///cache/dovo/editor/looks/cool.vlut",
+              "n": 33
+            },
+            "md_extra000001": {
+              "kind": "image",
+              "uri": "file:///media/md_extra000001.jpg"
+            }
+          }
+        }
+      },
+      "structural": true
+    },
+    {
       "name": "structural_asset_entry_changed",
       "patch": {
         "v": 1,
@@ -1219,7 +1428,13 @@
               "base": [
                 1440,
                 1080
-              ]
+              ],
+              "fx": {
+                "lut": {
+                  "asset": "lk_warm",
+                  "i": 1
+                }
+              }
             }
           ]
         }

@@ -42,6 +42,7 @@ import '../contracts/content_text.dart';
 import '../contracts/inspector_routes.dart';
 import '../editor_scope.dart';
 import '../inspector/inspector_rows.dart';
+import '../inspector/inspector_scroll_end.dart';
 import '../layout/editor_layout_scope.dart';
 import '../state/editor_controller.dart';
 import '../state/transport_controller.dart';
@@ -387,6 +388,7 @@ class _TextPanelState extends ConsumerState<TextPanel> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
           ),
         ),
+        const InspectorScrollEnd(),
       ],
     );
   }

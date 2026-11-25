@@ -31,6 +31,7 @@ import '../actions/bindings/overlay_bindings.dart';
 import '../contracts/inspector_routes.dart';
 import '../editor_scope.dart';
 import '../flows/import_media_sheet.dart';
+import '../inspector/inspector_scroll_end.dart';
 import '../state/edit_transaction.dart' show EditApplied;
 import '../timeline/timeline_semantics.dart' show EditorAnnouncer, editorAnnounce;
 import 'transform_panel.dart' show PanelNotice;
@@ -172,6 +173,7 @@ class _OverlayPanelState extends ConsumerState<OverlayPanel> {
           padding: const EdgeInsets.fromLTRB(DovoSpacing.lg, DovoSpacing.sm, DovoSpacing.lg, DovoSpacing.lg),
           sliver: SliverToBoxAdapter(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children)),
         ),
+        const InspectorScrollEnd(),
       ],
     );
   }
