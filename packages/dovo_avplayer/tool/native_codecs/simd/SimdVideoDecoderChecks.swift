@@ -9,31 +9,42 @@ import Foundation
 private let videoMediaRoot = ("~/Desktop/vecvel/dovo-test-media" as NSString).expandingTildeInPath
 
 private let videoStreams = [
-  "fate-suite/vp9-test-vectors/vp90-2-00-quantizer-00.webm",
-  "fate-suite/vp9-test-vectors/vp90-2-00-quantizer-32.webm",
-  "fate-suite/vp9-test-vectors/vp90-2-01-sharpness-5.webm",
-  "fate-suite/vp9-test-vectors/vp90-2-02-size-66x66.webm",
-  "fate-suite/vp9-test-vectors/vp90-2-06-bilinear.webm",
-  "fate-suite/vp9-test-vectors/vp90-2-09-lf_deltas.webm",
-  "fate-suite/vp9-test-vectors/vp90-2-tiling-pedestrian.webm",
-  "fate-suite/vp9-test-vectors/vp91-2-04-yuv444.webm",
-  "fate-suite/vp9-test-vectors/vp92-2-20-10bit-yuv420.webm",
-  "fate-suite/vp9-test-vectors/vp93-2-20-12bit-yuv422.webm",
-  "seeds/vp9_opus.webm",
-  "seeds/wmv3.mkv",
-  "seeds/vc1_advanced.mkv",
-  "seeds/vc1_interlaced.mkv",
-  "seeds/wmv1_wmav1.asf",
-  "seeds/wmv2_wmav2.wmv",
-  "seeds/wmv2_x8.wmv",
-  "fate-suite/wmv8/wmv8_x8intra.wmv",
-  "seeds/mp43_wmav2.avi",
-  "seeds/mpeg4_mp3.avi",
-  "seeds/h263_aac.3gp",
-  "seeds/flv1_mp3.flv",
-  "seeds/mpeg2_mp2.ts",
-  "seeds/mpeg1_mp2.mpg",
+  "vp90-2-00-quantizer-00.webm",
+  "vp90-2-00-quantizer-32.webm",
+  "vp90-2-01-sharpness-5.webm",
+  "vp90-2-02-size-66x66.webm",
+  "vp90-2-06-bilinear.webm",
+  "vp90-2-09-lf_deltas.webm",
+  "vp90-2-tiling-pedestrian.webm",
+  "vp91-2-04-yuv444.webm",
+  "vp92-2-20-10bit-yuv420.webm",
+  "vp93-2-20-12bit-yuv422.webm",
+  "vp9_opus.webm",
+  "wmv3.mkv",
+  "vc1_advanced.mkv",
+  "vc1_interlaced.mkv",
+  "wmv1_wmav1.asf",
+  "wmv2_wmav2.wmv",
+  "wmv2_x8.wmv",
+  "wmv8_x8intra.wmv",
+  "mp43_wmav2.avi",
+  "mpeg4_mp3.avi",
+  "h263_aac.3gp",
+  "flv1_mp3.flv",
+  "mpeg2_mp2.ts",
+  "mpeg1_mp2.mpg",
 ]
+
+/// The test stream named `name` anywhere under the media folder.
+private func mediaFile(named name: String) -> String? {
+  guard let walker = FileManager.default.enumerator(atPath: videoMediaRoot) else { return nil }
+  while let relative = walker.nextObject() as? String {
+    if (relative as NSString).lastPathComponent == name {
+      return (videoMediaRoot as NSString).appendingPathComponent(relative)
+    }
+  }
+  return nil
+}
 
 /// FNV-1a over the visible bytes of every plane.
 private func pictureHash(_ buffer: CVPixelBuffer) -> UInt64 {
@@ -85,9 +96,8 @@ private func decodeVideo(_ path: String, kernels: Bool) -> (hashes: [UInt64], ms
 
 func simdVideoDecoderChecks() -> [SimdCheck] {
   videoStreams.map { stream in
-    SimdCheck(name: "video.\((stream as NSString).lastPathComponent)") {
-      let path = (videoMediaRoot as NSString).appendingPathComponent(stream)
-      guard FileManager.default.fileExists(atPath: path) else {
+    SimdCheck(name: "video.\(stream)") {
+      guard let path = mediaFile(named: stream) else {
         print("  \(stream): not on this Mac, skipped")
         return true
       }
