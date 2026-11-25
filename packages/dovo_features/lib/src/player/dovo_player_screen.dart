@@ -392,13 +392,19 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
 
   Future<void> _handleBack() async {
     if (_leaving) return;
-    _leaving = true;
+    // Every control hides at once (owner 2026-11-25): the pause below must not flash the centre
+    // Play / frame-step cluster while the player fades out.
+    setState(() => _leaving = true);
     // Continue watching shows the new frame the moment Home appears (owner 2026-11-25): the
     // capture finishes and decodes before the player leaves, bounded so Back never feels slow.
     await _captureAndPrecache(ref.read(playerControllerProvider)).timeout(
       const Duration(milliseconds: 700),
       onTimeout: () {},
     );
+    if (!mounted) return;
+    // Continue watching is refreshed while Home is still covered, so its card already shows the
+    // new frame when Home appears (bounded so Back never waits long).
+    await _libraryRefresh().timeout(const Duration(milliseconds: 400), onTimeout: () {}).catchError((Object _) {});
     if (!mounted) return;
     // Back ends Picture in Picture too: playback pauses with the player screen (see dispose).
     unawaited(_engine.stopPictureInPicture());
@@ -596,7 +602,9 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
                 children: [
                   const Positioned.fill(child: DovoVideoViewport()),
                   Positioned.fill(
-                    child: DovoControlsOverlay(
+                    child: _leaving
+                        ? const SizedBox.shrink()
+                        : DovoControlsOverlay(
                       onOpenSettings: _toggleSettings,
                       onOpenQueue: _toggleQueue,
                       onToggleDiagnostics: _toggleDiagnostics,
