@@ -304,7 +304,7 @@ func robustProbe(_ options: RobustOptions) {
     init(_ d: NativeVideoDecoder) { decoder = d }
   }
   final class AudioState {
-    let decoder: NativePcmDecoder
+    var decoder: NativePcmDecoder
     let own: Bool
     var samples = 0, failed = 0, packets = 0
     var hash = RobustHash()
@@ -393,6 +393,12 @@ func robustProbe(_ options: RobustOptions) {
       take(pictures, v)
     } else if let a = audios[p.track] {
       a.packets += 1
+      // A new configuration mid-stream (the next link of a chained Ogg file, another programme):
+      // a new decoder, as the player makes one.
+      if let format = p.format, let made = RobustDecoders.audio(format) {
+        a.decoder = made.decoder
+        a.delayNs = NativeFormats.audio(format)?.delayNs ?? 0
+      }
       // As the player does: the codec delay comes off the time, and what lies before the start
       // and the container's end padding is cut.
       if let decoded = a.decoder.decode(p.data, ptsNs: p.ptsNs - a.delayNs) {

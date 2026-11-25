@@ -559,7 +559,8 @@ final class WmvDecoder: NativeVideoDecoder {
         return true
       }
     }
-    guard coefficients(&r, blk, start: 0, table: table, intra: false, scan: codes.scan[0]) else { return false }
+    let interScan = version == .mpeg4v3 ? M4vTables.zigzag : codes.scan[0]
+    guard coefficients(&r, blk, start: 0, table: table, intra: false, scan: interScan) else { return false }
     inverse(blk, add: dst, stride, intra: false)
     return true
   }
@@ -698,7 +699,14 @@ final class WmvDecoder: NativeVideoDecoder {
     pred[own] = Int32(level * scale)
     // AC.
     if coded {
-      let scan = acPred ? (fromTop ? codes.scan[2] : codes.scan[3]) : codes.scan[1]
+      // MS-MPEG-4 v3 keeps the MPEG-4 scans (zigzag, and the alternate horizontal / vertical
+      // ones after top / left prediction); WMV 7 and 8 have their own.
+      let scan: [UInt8]
+      if version == .mpeg4v3 {
+        scan = acPred ? (fromTop ? M4vTables.alternateHorizontal : M4vTables.alternateVertical) : M4vTables.zigzag
+      } else {
+        scan = acPred ? (fromTop ? codes.scan[2] : codes.scan[3]) : codes.scan[1]
+      }
       let table = chroma ? 3 + rlChromaIndex : rlIndex
       guard coefficients(&r, blk, start: 1, table: table, intra: true, scan: scan) else { return false }
     }
