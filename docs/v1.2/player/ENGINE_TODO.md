@@ -6,6 +6,36 @@ it is done *and* verified (tested, not just compiled). Details of what each part
 
 Started 2026-11-25.
 
+## Status, 2026-11-25 evening
+
+What is on `v1.2-wip` (and on the owner's phone): the eight gap merges, step 6 (no libmpv on iOS,
+native settings, dav1d, link streaming), UI rounds 4–5, and playback-fixes (continuous audio
+timeline, AVPlayer relink after an MKV, plain-HTTP links, quick-return header). Everything below
+is still open.
+
+### Branches not merged yet
+
+| Branch | State | Open |
+|---|---|---|
+| `gap-fixes-2` | Done, harness self-checks pass | Device and Apple TV test; ASS colours lost when sent as WebVTT; audio of an unexpected configuration left out until the refined stream |
+| `reader-fixes` | MPEG-PS video fix done (matches ffprobe) | TS times past 13.25 h; MKV links without subtitle Cues; segments mid-GOP when keyframes are over 6 s apart |
+| `step6` | Single video pipeline committed (f7809287), typecheck only | Device test (playback, PiP, HDR, battery); Dolby Vision verification; secondary subtitles; stats overlay; automated simulator tests |
+| `neon-kernels` | Paused | Clean speed run and iOS typecheck; VP9 10-bit transforms; WMV 8x4/4x8, mspel MC and loop filter; MPEG-4 quarter-pel and bilinear MC; MPEG-2 MC; X8 deblock; DTS LFE; TrueHD multichannel kernel measurement; frame, tile and row threading |
+| `robustness` | Paused mid-concealment; fixes not compiled | Gates; corpus after-numbers; fuzz finds in TrueHD decode, MP4 init, Ogg seek/next packet, MKV element walk; real fuzz budgets and ASan; concealment (VP8/VP9, MPEG-2 slices, audio fades); oracle mismatches (DTS in MKV, VC-1, MPEG-2 fields, WMA Pro, MS-MPEG-4 v3, VP9 4:4:0/12-bit, MJPEG fields) |
+| `formats-audio` | Paused, not compiled | TTA and DSD written; AMR, APE, WavPack, Musepack, AC-4, MPEG-H to do |
+| `formats-real` | Paused, not compiled | Reader written; RealVideo 1–4, Cook, ATRAC3, Sipro, RealAudio decoders to do |
+| `formats-video` | Paused, not compiled | Cinepak, MS Video-1/RLE, Apple classics written; DV, Indeo, SVQ1/3, DNxHD, FFV1, HuffYUV, Ut Video, Bink, Smacker to do |
+| `formats-containers` | Paused, not compiled | Sidecar subtitles, WebVTT/TTML/tx3g, file types written; MXF, WTV/DVR-MS, raw streams, 3GP checks to do |
+
+### On v1.2-wip, still to verify or finish
+
+- [ ] Owner's device check of today's fixes: MKV audio, MOV after MKV, MKV links.
+- [ ] Picture adjustments and forced deinterlacing reach H.264/HEVC files only once the single
+      pipeline (`step6`) is merged.
+- [ ] Secondary subtitles and raw mpv properties have no native equivalent yet on iOS.
+- [ ] Every new decoder and reader is compile-checked or harness-checked only; nothing replaces the
+      test pass below.
+
 ## 1. AC-4 and MPEG-H 3D Audio: close every gap
 
 Both standards are very large. The `formats-audio` branch builds what the published specs define
