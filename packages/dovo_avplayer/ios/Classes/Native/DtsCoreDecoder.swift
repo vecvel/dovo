@@ -423,18 +423,23 @@ final class DtsCoreDecoder: NativePcmDecoder {
 
   // MARK: Parsing
 
-  /// Parses the core frame at the start of [packet] and, unless [coreOnly], the extensions it
-  /// carries: XCH, XXCH or X96 in the core substream, and XXCH, XBR and X96 of [asset] in the
-  /// extension substream that follows it. X96 is left out when [lossless] (an XLL frame replaces
-  /// it). Nil when the core frame is damaged; a damaged extension is left out.
+  /// Parses the core frame [offset] bytes into [packet] (0 for a backward-compatible core; a core
+  /// carried inside the extension substream starts at its asset's core range) and, unless
+  /// [coreOnly], the extensions it carries: XCH, XXCH or X96 in the core substream, and XXCH, XBR
+  /// and X96 of [asset] (ranges in [packet]) in the extension substream. X96 is left out when
+  /// [lossless] (an XLL frame replaces it). Nil when the core frame is damaged; a damaged
+  /// extension is left out.
   @discardableResult
-  func parse(_ packet: Data, asset: DtsExtensionSubstream.Asset? = nil, coreOnly: Bool = false,
-             lossless: Bool = false) -> DtsCoreHeader? {
+  func parse(_ packet: Data, at offset: Int = 0, asset packetAsset: DtsExtensionSubstream.Asset? = nil,
+             coreOnly: Bool = false, lossless: Bool = false) -> DtsCoreHeader? {
     header = nil
     extensions = []
-    guard let h = DtsCoreHeader.parse(packet), h.frameSize <= packet.count, h.blocks <= Self.maxBlocks,
+    guard offset >= 0, offset < packet.count else { return nil }
+    let frame = offset == 0 ? packet : packet.subdata(in: (packet.startIndex + offset)..<packet.endIndex)
+    let asset = offset == 0 ? packetAsset : packetAsset?.shifted(by: -offset)
+    guard let h = DtsCoreHeader.parse(frame), h.frameSize <= frame.count, h.blocks <= Self.maxBlocks,
           h.amode < DtsSpeakerMask.core.count else { return nil }
-    let bytes = [UInt8](packet)
+    let bytes = [UInt8](frame)
     var b = NativeBits(bytes, bitOffset: h.headerBits)
     if !h.predictorHistory { eraseAdpcmHistory() }
     guard parseFrameData(h, .core, base: 0, &b) else { return nil }

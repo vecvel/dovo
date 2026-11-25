@@ -262,7 +262,11 @@ final class DtsLosslessDecoder {
   /// The frame at [offset] in [data] (its size bounded by [limit]), or nil when it is damaged.
   /// [oneToOne] is the asset's channel-to-speaker flag (true for every disc stream).
   func decode(_ data: Data, at offset: Int, limit: Int, oneToOne: Bool = true) -> DtsLosslessFrame? {
-    var b = NativeBits(data, offset: offset)
+    decode([UInt8](data), at: offset, limit: limit, oneToOne: oneToOne)
+  }
+
+  func decode(_ bytes: [UInt8], at offset: Int, limit: Int, oneToOne: Bool = true) -> DtsLosslessFrame? {
+    var b = NativeBits(bytes, bitOffset: offset * 8)
     guard b.read(32) == Self.sync else { return nil }
     let version = Int(b.read(4)) + 1
     guard version <= 1 else { return nil }
@@ -744,5 +748,88 @@ final class DtsLosslessDecoder {
       c[ord - 1] = rc
     }
     return c.reversed().map { Int32(truncatingIfNeeded: $0) }
+  }
+}
+
+/// The peak bit rate smoothing buffer of an XLL asset (ETSI TS 102 114 §7.5.3,
+/// nuPeakBRCntrlBuffSzkB / nuInitLLDecDlyFrames / nuExSSXLLSyncOffset). An encoder that smooths
+/// the peak bit rate splits XLL frames over several extension substreams: a frame starts where
+/// the previous one ended, so whatever a substream holds past the end of the frame it completes
+/// is the start of the next one. The decoder joins the components here and decodes each frame
+/// once it is whole. After (re)synchronization the first frame starts nuExSSXLLSyncOffset bytes
+/// into the component and waits nuInitLLDecDlyFrames substreams before it decodes; meanwhile the
+/// stream plays its lossy core (or, without one, is muted).
+struct DtsLosslessSmoothing {
+  /// The largest buffer the standard allows (240 kB in steps of 16 kB).
+  static let capacity = 240 * 1024
+
+  private var buffer: [UInt8] = []
+  private var delay = 0
+
+  var isEmpty: Bool { buffer.isEmpty }
+
+  mutating func reset() {
+    buffer.removeAll(keepingCapacity: true)
+    delay = 0
+  }
+
+  /// The XLL frame this substream completes: the component [lossless] of [packet] joined to what
+  /// is buffered; nil while the frame is incomplete, delayed or damaged (the core plays instead).
+  mutating func frame(_ packet: [UInt8], _ lossless: DtsExtensionSubstream.Lossless, oneToOne: Bool,
+                      decoder: DtsLosslessDecoder) -> DtsLosslessFrame? {
+    let range = lossless.range
+    guard range.offset >= 0, range.size > 0, range.offset + range.size <= packet.count else {
+      reset()
+      return nil
+    }
+    if !buffer.isEmpty {
+      guard buffer.count + range.size <= Self.capacity else {
+        reset()
+        return nil
+      }
+      buffer.append(contentsOf: packet[range.offset..<(range.offset + range.size)])
+      if delay > 0 {
+        delay -= 1
+        if delay > 0 { return nil }
+      }
+      guard let frame = decoder.decode(buffer, at: 0, limit: buffer.count, oneToOne: oneToOne),
+            frame.size <= buffer.count else {
+        reset()
+        return nil
+      }
+      buffer.removeFirst(frame.size)
+      // The smoothing period ends once the buffer holds no further frame.
+      if !Self.startsWithSync(buffer, at: 0) { reset() }
+      return frame
+    }
+
+    // Not buffering: the component starts with a frame or, joining a smoothing period part way,
+    // with the tail of one; the next frame then starts at the sync offset.
+    var start = range.offset, size = range.size
+    if !Self.startsWithSync(packet, at: start) {
+      guard let buffering = lossless.buffering, buffering.syncOffset < size else { return nil }
+      start += buffering.syncOffset
+      size -= buffering.syncOffset
+      guard Self.startsWithSync(packet, at: start) else { return nil }
+      if buffering.initialDelay > 0 {
+        guard size <= Self.capacity else { return nil }
+        buffer.append(contentsOf: packet[start..<(start + size)])
+        delay = buffering.initialDelay
+        return nil
+      }
+    }
+    guard let frame = decoder.decode(packet, at: start, limit: size, oneToOne: oneToOne), frame.size <= size
+    else { return nil }
+    // A frame shorter than its component starts a smoothing period: the rest is the start of the
+    // next frame (padding after the last frame is not).
+    if frame.size < size, Self.startsWithSync(packet, at: start + frame.size) { buffer.append(contentsOf: packet[(start + frame.size)..<(start + size)]) }
+    return frame
+  }
+
+  private static func startsWithSync(_ bytes: [UInt8], at offset: Int) -> Bool {
+    guard offset >= 0, offset + 4 <= bytes.count else { return false }
+    let word = UInt32(bytes[offset]) << 24 | UInt32(bytes[offset + 1]) << 16 | UInt32(bytes[offset + 2]) << 8
+      | UInt32(bytes[offset + 3])
+    return word == DtsLosslessDecoder.sync
   }
 }
