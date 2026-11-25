@@ -6,35 +6,35 @@ it is done *and* verified (tested, not just compiled). Details of what each part
 
 Started 2026-11-25.
 
-## Status, 2026-11-25 evening
+## Status, 2026-11-25 (late)
 
-What is on `v1.2-wip` (and on the owner's phone): the eight gap merges, step 6 (no libmpv on iOS,
-native settings, dav1d, link streaming), UI rounds 4–5, and playback-fixes (continuous audio
-timeline, AVPlayer relink after an MKV, plain-HTTP links, quick-return header). Everything below
-is still open.
+On `v1.2-wip` and on the owner's phone: the eight gap merges; step 6 (no libmpv on iOS, native
+settings, single video pipeline, dav1d, link streaming); `gap-fixes-2` and `reader-fixes`
+(AirPlay text subtitles as WebVTT, cast format changes, subtitle index and link look-back,
+seekable cast playlists, MPEG-PS video, TS past 13 h, GOP-sized grid); playback fixes (continuous
+audio timeline, AVPlayer relink, plain-HTTP links); UI rounds 4–6. Details per item are in
+NATIVE_ENGINE.md. Everything is compile- and harness-checked only until the test pass.
 
 ### Branches not merged yet
 
 | Branch | State | Open |
 |---|---|---|
-| `gap-fixes-2` | Done, harness self-checks pass | Device and Apple TV test; ASS colours lost when sent as WebVTT; audio of an unexpected configuration left out until the refined stream |
-| `reader-fixes` | MPEG-PS video fix done (matches ffprobe) | TS times past 13.25 h; MKV links without subtitle Cues; segments mid-GOP when keyframes are over 6 s apart |
-| `step6` | Single video pipeline committed (f7809287), typecheck only | Device test (playback, PiP, HDR, battery); Dolby Vision verification; secondary subtitles; stats overlay; automated simulator tests |
 | `neon-kernels` | Paused | Clean speed run and iOS typecheck; VP9 10-bit transforms; WMV 8x4/4x8, mspel MC and loop filter; MPEG-4 quarter-pel and bilinear MC; MPEG-2 MC; X8 deblock; DTS LFE; TrueHD multichannel kernel measurement; frame, tile and row threading |
-| `robustness` | Paused mid-concealment; fixes not compiled | Gates; corpus after-numbers; fuzz finds in TrueHD decode, MP4 init, Ogg seek/next packet, MKV element walk; real fuzz budgets and ASan; concealment (VP8/VP9, MPEG-2 slices, audio fades); oracle mismatches (DTS in MKV, VC-1, MPEG-2 fields, WMA Pro, MS-MPEG-4 v3, VP9 4:4:0/12-bit, MJPEG fields) |
+| `robustness` | Paused mid-concealment; fixes not compiled | Gates; corpus after-numbers; fuzz finds in TrueHD decode, MP4 init, Ogg seek/next packet, MKV element walk; real fuzz budgets and ASan; concealment; oracle mismatches (DTS in MKV, VC-1, MPEG-2 fields, WMA Pro, MS-MPEG-4 v3, VP9 4:4:0/12-bit, MJPEG fields); one frame short at the end of `dovi-p7.ts` |
 | `formats-audio` | Paused, not compiled | TTA and DSD written; AMR, APE, WavPack, Musepack, AC-4, MPEG-H to do |
 | `formats-real` | Paused, not compiled | Reader written; RealVideo 1–4, Cook, ATRAC3, Sipro, RealAudio decoders to do |
 | `formats-video` | Paused, not compiled | Cinepak, MS Video-1/RLE, Apple classics written; DV, Indeo, SVQ1/3, DNxHD, FFV1, HuffYUV, Ut Video, Bink, Smacker to do |
 | `formats-containers` | Paused, not compiled | Sidecar subtitles, WebVTT/TTML/tx3g, file types written; MXF, WTV/DVR-MS, raw streams, 3GP checks to do |
 
-### On v1.2-wip, still to verify or finish
+### On v1.2-wip, still to do or verify
 
-- [ ] Owner's device check of today's fixes: MKV audio, MOV after MKV, MKV links.
-- [ ] Picture adjustments and forced deinterlacing reach H.264/HEVC files only once the single
-      pipeline (`step6`) is merged.
-- [ ] Secondary subtitles and raw mpv properties have no native equivalent yet on iOS.
-- [ ] Every new decoder and reader is compile-checked or harness-checked only; nothing replaces the
-      test pass below.
+- [ ] Owner's device check: MKV audio, MOV after MKV, MKV links, picture adjustments on an MP4,
+      the Photos month capsule, Licences.
+- [ ] Secondary subtitles; stats overlay replacing raw mpv properties on iOS.
+- [ ] Dolby Vision on the single pipeline (verify on the phone first).
+- [ ] Automated simulator tests; battery and frame-timing traces of the single pipeline.
+- [ ] Apple TV test of every AirPlay change.
+- [ ] WebVTT renditions keep SSA/ASS colours (WebVTT CSS classes).
 
 ## 1. AC-4 and MPEG-H 3D Audio: close every gap
 
@@ -148,13 +148,12 @@ yet**. Resume each one by building the harness first, then continuing the list b
       sized from consumption (about 45 s, up to 96 MB), up to 4 parallel range requests nearest
       first, adaptive chunk size, seek-aware cancelling, retries, shared keep-alive session,
       progressive download for servers without ranges.
-- [ ] Picture adjustments on the hardware-decoded path (H.264/HEVC sent compressed to the display
-      layer): needs a decode-to-pictures path for those codecs; today they apply to pictures the
-      engine decodes itself (software codecs, interlaced video).
-- [ ] Forced deinterlacing on the hardware-decoded progressive path: same dependency.
+- [x] Picture adjustments on the hardware-decoded path: the single video pipeline (merged)
+      sends hardware formats through VideoToolbox into the picture pipeline (Dolby Vision excepted).
+- [x] Forced deinterlacing on the hardware-decoded path: same pipeline.
 - [ ] Secondary subtitles and raw mpv properties have no native equivalent (they did nothing
       useful on iOS before either); decide whether the UI hides them on iOS.
-- [ ] Measure the app size before and after on the phone build.
+- [x] App size: 85.6 MB before, about 64 MB after (release build).
 - [ ] Device test: every container, links with headers, audio-only files, each setting, AV1 on an
       older iPhone (dav1d) and on the 17 (hardware).
 
