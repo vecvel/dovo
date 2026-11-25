@@ -459,8 +459,20 @@ class AvPlayerEngine implements PlaybackEngine {
       abLoop: _abLoop,
       hwdecCurrent: hasPicture ? 'videotoolbox' : null,
       stats: DiagnosticsStats(
+        container: m.info?.container,
+        videoCodec: m.info?.videoCodec,
+        audioCodec: m.info?.audioCodec,
         resolution: hasPicture ? '${m.width}x${m.height}' : null,
-        hwdec: hasPicture ? 'videotoolbox' : null,
+        colorSpace: m.info?.colorSpace,
+        primaries: [m.info?.primaries, m.info?.transfer].nonNulls.join(' · ').ifEmptyNull,
+        bitDepth: m.info?.bitDepth,
+        hwdec: m.info?.decoder ?? (hasPicture ? 'videotoolbox' : null),
+        fps: m.info?.fps ?? 0,
+        droppedFrames: m.info?.droppedFrames ?? 0,
+        videoBitrate: m.info?.videoBitrateKbps ?? 0,
+        audioBitrate: m.info?.audioBitrateKbps ?? 0,
+        audioChannels: m.info?.audioChannels,
+        audioSampleRate: m.info?.audioSampleRate,
         cacheDuration: m.bufferedMs > m.positionMs ? Duration(milliseconds: m.bufferedMs - m.positionMs) : Duration.zero,
       ),
       error: error,
@@ -884,4 +896,9 @@ TrackSelection mapAvTracks(List<AvTrackMsg> tracks, {int width = 0, int height =
     selectedAudioTrackId: selected('audio'),
     selectedSubtitleTrackId: selected('subtitle'),
   );
+}
+
+extension on String {
+  /// Null for an empty string (a joined list with nothing in it).
+  String? get ifEmptyNull => isEmpty ? null : this;
 }

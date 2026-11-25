@@ -184,6 +184,7 @@ class AvStateMsg {
     this.externalRouteName,
     this.errorCode,
     this.errorMessage,
+    this.info,
   });
 
   int playerId;
@@ -214,6 +215,44 @@ class AvStateMsg {
   /// `unsupported` (hand over to libmpv), `network`, `decode` or `other`, with debug text.
   String? errorCode;
   String? errorMessage;
+
+  /// What the open file is and how it plays (the player's statistics); null before it loads.
+  AvMediaInfoMsg? info;
+}
+
+/// The open file's formats and how they are decoded, for the statistics view. Names are plain
+/// ("HEVC Main 10", "E-AC-3", "5.1", "BT.2020", "PQ (HDR10)"); null when unknown.
+class AvMediaInfoMsg {
+  AvMediaInfoMsg({
+    this.container,
+    this.videoCodec,
+    this.audioCodec,
+    this.audioChannels,
+    this.audioSampleRate,
+    this.colorSpace,
+    this.primaries,
+    this.transfer,
+    this.bitDepth,
+    this.decoder,
+    required this.fps,
+    required this.videoBitrateKbps,
+    required this.audioBitrateKbps,
+    required this.droppedFrames,
+  });
+  String? container;
+  String? videoCodec;
+  String? audioCodec;
+  String? audioChannels;
+  int? audioSampleRate;
+  String? colorSpace;
+  String? primaries;
+  String? transfer;
+  String? bitDepth;
+  String? decoder;
+  double fps;
+  double videoBitrateKbps;
+  double audioBitrateKbps;
+  int droppedFrames;
 }
 
 /// MKV / WebM → MP4 without re-encoding the picture (the native engine's rewrap writer:
