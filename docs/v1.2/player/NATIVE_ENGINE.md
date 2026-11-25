@@ -163,7 +163,7 @@ branch is merged and the single test pass confirms it.
 | `gap-readers` | (running) own MP4/MOV reader, HEVC/ASF reorder, HDR SEI, chained Ogg, DVB/teletext subtitles, lighter TS link probe | — |
 | `gap-audio` | (running) WMA Voice, WMA Pro DRC, WMA Lossless prediction, delay trims, Vorbis > 8 channels, Opus ambisonics | — |
 
-## SIMD kernels (branch `neon-kernels`, in progress)
+## SIMD kernels (branch `neon-kernels`)
 
 Our own NEON kernels for the software decoders' hot loops, written from the codec specifications
 and ARM's documentation. They live in `ios/Classes/Native/Simd/` as C with NEON intrinsics, with a
@@ -171,32 +171,51 @@ plain C path for x86_64, and the podspec compiles them. Swift reaches them throu
 umbrella header, or through `-import-objc-header Simd/dovo_simd.h` in the harness. The decoders
 call a kernel while `NativeSimd.enabled` is set. The Swift code they replace stays as the
 reference, and `tool/native_codecs/run.sh simd [name]` checks every kernel against it on random
-and edge input, which must match exactly, then prints the speed-up.
+and edge input, which must match exactly, then prints the speed-up. Run of 2026-11-25 on an M2:
+39 checks pass, 0 fail.
 
-| Kernel | Status | Speed-up (M2, harness) |
-|---|---|---|
-| VP9 inverse DCT/ADST 4–32, 8-bit (+ DC-only, lossless iWHT 8/10/12-bit) | checks written; one test-input bug fixed (rows past maxRow must be zero), re-run pending | pending |
-| VP9 loop filter 4/8/16-wide, H and V, 8- and 10/12-bit | equality checks pass | x10–37 (reference unspecialised in that run; re-measure) |
-| VP9 8-tap MC (H, V, 2D), scaled MC, compound average, 8- and 10/12-bit | 8-bit checks pass; high bit depth pending | pending (the first run timed an unspecialised Swift reference) |
-| VC-1 inverse 8x8/8x4/4x8/4x4, WMV 7/8 IDCT, X8 intra IDCT, MPEG-4 and MPEG-2 IDCT, overlap smoothing, bicubic/half-pel/chroma MC, MPEG-4 half-pel MC | 35/35 checks pass (`neon-vc1`); add-constant rewrite not re-checked | x1.05–x21.6 (noisy, Mac loaded) |
-| DTS 32/64-band half DCT and QMF synthesis | checks pass (`neon-audio`) | see `run.sh simd dts` |
-| TrueHD FIR+IIR prediction, one channel | checks pass (`neon-audio`) | x1.14 (serial recursion) |
-| TrueHD, channels side by side (up to 4 interleaved) | code and check written, not run yet | pending |
+| Kernel | Speed-up over the Swift reference |
+|---|---|
+| VP9 inverse DCT/ADST, 8-bit: 4x4 / 8x8 / 16x16 / 32x32 | 26–31 ns / 65–76 ns / 232–252 ns / 1.0 µs per block (see note) |
+| VP9 lossless iWHT 4x4 (8/10/12-bit) | x18 |
+| VP9 DC-only add 16x16 (8/10/12-bit) | 25 ns per block (see note) |
+| VP9 loop filter, 8-bit, 4-wide and 16-wide, vertical / horizontal edges | x11.6–14.1 / x22–38 |
+| VP9 loop filter, 10/12-bit | x12.8–16.8 / x24–38 |
+| VP9 8-tap MC 2D (8x8, 64x64), scaled MC, compound average, 8/10/12-bit | 61–68 ns per 8x8, 2.2–2.6 µs per 64x64 (see note) |
+| VC-1 inverse transforms 8x8 / 8x4 / 4x8 / 4x4 | x2.58 / x2.44 / x3.06 / x2.49 |
+| VC-1 residual add and add-constant | x1.18–4.88 |
+| VC-1 legacy (RES_FASTTX = 0) 8x8 transform / add | x1.60 / x3.07 |
+| WMV 7/8 IDCT 8x8 | x2.78 |
+| X8 intra IDCT and add | x8.41 |
+| MPEG-4 Part 2 IDCT | x9.35 |
+| MPEG-2 IDCT | x1.67 |
+| VC-1 overlap smoothing, vertical / horizontal edge | x1.06 / x1.79 |
+| VC-1 bicubic / half-pel / chroma MC | x1.69 / x2.96 / x2.73 |
+| MPEG-4 half-pel MC | x2.95 |
+| DTS half DCT 32 / 64 | x2.28 / x2.22 |
+| DTS synthesis (DCT + QMF) 32 / 64 bands | x4.85 / x4.60 |
+| TrueHD FIR+IIR, channels side by side (6 channels x 160 samples) | x2.60 (one channel at a time: x0.97) |
 
-WMA's MDCT already runs on Accelerate's vDSP DCT-IV (float), so it gets no kernel of its own.
+Note on VP9: the Swift reference transforms and MC filters are generic over sample type and lane
+type and ran 12 µs (4x4 transform) to 1.6 ms (64x64 MC) per call, which suggests they are not
+specialised. The ratios came out at x200–1500, so the table gives the kernels' absolute times
+instead. Profile the decoder on a device before quoting a speed-up.
+
+Whole-decoder checks (same run): DTS-ES, DTS-HD MA 7.1 and TrueHD/Atmos test streams decode to
+identical PCM with and without the kernels. DTS-ES went from 50.5 to 12.8 ms and DTS-HD MA 7.1
+from 233.5 to 189.8 ms. Several `.dtshd` samples decode to 0 bytes in this harness mode on both
+paths, so they don't exercise the kernels.
+
+Kept off: the VC-1 in-loop deblock kernel (x0.37; the Swift exits early on most lines) and the
+VC-1 put kernel. Both pass their checks. WMA's MDCT already runs on Accelerate's vDSP DCT-IV
+(float), so it gets no kernel of its own.
 
 **Next steps:**
-1. Rebuild the harness once (`run.sh simd`), fix any mismatch, and record the measured speed-ups
-   in the table above.
-2. Run the iOS typecheck with `-import-objc-header ios/Classes/Native/Simd/dovo_simd.h` against
-   `Flutter.xcframework/ios-arm64`, then build once with `flutter build ios` to confirm the
-   umbrella header carries the kernels.
-3. Remaining kernels: VP9 10-bit inverse transforms (64-bit lanes), 16-bit-lane transforms for
+1. Profile VP9 on the iPhone 17 Pro with `NativeSimd.enabled` on and off.
+2. Remaining kernels: VP9 10-bit inverse transforms (64-bit lanes), 16-bit-lane transforms for
    8-bit content, WMV 8x4/4x8, WMV mspel MC and loop filter, MPEG-4 quarter-pel/bilinear MC,
-   MPEG-2 MC, X8 deblock, VC-1 in-loop deblock (the current kernel is slower than Swift's early
-   exit and stays off), DTS LFE interpolation.
-4. Frame threading (VP9, VC-1, MPEG-2/4), VP9 tile threading and row/slice threading. These were
-   asked for later and are not started. They need the `NativeVideoPipeline` changes on
-   `gap-fixes-2` to land first.
-5. Run the DTS/TrueHD PCM regressions (`dtspcm`, `thdpcm`) when test streams are available.
-   None were present on this Mac.
+   MPEG-2 MC, X8 deblock, DTS LFE interpolation.
+3. Threading. VP9 already runs tile columns in parallel with a superblock-row pipeline on every
+   core, and MPEG-2 decodes slices in parallel. VC-1 and MPEG-4 Part 2 are single-threaded apart
+   from the VC-1 post filter. Next for them: split parsing from reconstruction by macroblock row
+   (VC-1 slices where present), then frame threading with reference-row progress waits.
