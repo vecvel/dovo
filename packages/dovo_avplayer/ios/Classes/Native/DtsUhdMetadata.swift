@@ -6,8 +6,10 @@
 // chunk navigation, peak bit rate smoothing) and the 0x01 metadata chunk — presentation scaling,
 // static loudness and DRC metadata distributed over frames, object groups and objects (channel
 // mask, 3D, ambisonic and audio track representations) with interactivity limits, renderer
-// configuration, multiple updates per frame (gain, 3D sources) and rendering exception matrices.
-// The decoder plays the default presentation, as the standard's default API does.
+// configuration (spread, distance, snapping), multiple updates per frame (gain, 3D sources),
+// ambisonic adaptor matrices and rendering exception matrices. Which presentations are extracted
+// follows the presentation selection API (5.3): the default presentation, another selectable one,
+// or a list of object IDs.
 //
 // Every frame's metadata only updates what changed: the state here persists between sync frames.
 
@@ -57,13 +59,14 @@ struct DtsUhdParameter {
 enum DtsUhdMask {
   static let lfe1: UInt32 = 0x8, lfe2: UInt32 = 0x1000
 
-  /// Speakers per mask bit and their nominal (azimuth, elevation), left first for pairs
-  /// (azimuth positive to the left).
-  static let geometry: [[(az: Float, el: Float)]] = [
-    [(0, 0)], [(30, 0), (-30, 0)], [(110, 0), (-110, 0)], [(0, -15)], [(180, 0)], [(45, 45), (-45, 45)],
-    [(150, 0), (-150, 0)], [(0, 45)], [(0, 90)], [(15, 0), (-15, 0)], [(60, 0), (-60, 0)], [(90, 0), (-90, 0)],
-    [(0, -15)], [(90, 45), (-90, 45)], [(180, 45)], [(135, 45), (-135, 45)], [(0, -30)], [(45, -30), (-45, -30)],
-    [(45, 60), (-45, 60)], [(135, 60), (-135, 60)],
+  /// Speakers per mask bit at their nominal positions (Table 7-28), left first for pairs, in the
+  /// renderer's coordinates (ETSI TS 103 584: azimuth negative to the left).
+  static let geometry: [[DtsUhdDirection]] = nominal.map { $0.map { DtsUhdDirection(azimuth: $0.0, elevation: $0.1) } }
+  private static let nominal: [[(Float, Float)]] = [
+    [(0, 0)], [(-30, 0), (30, 0)], [(-110, 0), (110, 0)], [(0, -15)], [(180, 0)], [(-45, 45), (45, 45)],
+    [(-150, 0), (150, 0)], [(0, 45)], [(0, 90)], [(-15, 0), (15, 0)], [(-60, 0), (60, 0)], [(-90, 0), (90, 0)],
+    [(0, -15)], [(-90, 45), (90, 45)], [(180, 45)], [(-135, 45), (135, 45)], [(0, -30)], [(-45, -30), (45, -30)],
+    [(-45, 60), (45, 60)], [(-135, 60), (135, 60)],
   ]
 
   static func isLfe(_ bit: Int) -> Bool { bit == 3 || bit == 12 }
@@ -86,11 +89,30 @@ enum DtsUhdMask {
 
 // MARK: - Frame table of contents (6.4)
 
+/// Which audio presentation plays (5.3): the default one (5.3.3), the n-th selectable one (5.3.4)
+/// or the objects of a list of object IDs wherever they are (5.3.5). Sampled at sync frames.
+enum DtsUhdPresentationSelection: Equatable {
+  case defaultPresentation
+  /// The n-th selectable presentation (0 is the default).
+  case selectable(Int)
+  case objects([Int])
+}
+
 struct DtsUhdAudioChunk {
   let index: Int
   let id: Int
+  /// Byte offset in the frame's audio payload (see DtsUhdFrame.audioPayload).
   let offset: Int
   let size: Int
+}
+
+/// The peak bit rate smoothing parameters of a frame (6.4.15).
+struct DtsUhdSmoothingParams {
+  /// Bytes of smoothed audio chunk payload this frame carries.
+  let payload: Int
+  /// The first XLL frame header's sync word is in this frame's payload: its offset (bytes from the
+  /// first audio chunk) and the frames to buffer before decoding starts.
+  let firstSync: (offset: Int, delay: Int)?
 }
 
 struct DtsUhdFrame {
@@ -99,16 +121,25 @@ struct DtsUhdFrame {
   let ftocBytes: Int
   let metadataChunks: [(offset: Int, size: Int, crc: Bool)]
   let audioChunks: [DtsUhdAudioChunk]
+  /// Where the audio chunks start in the frame (just after the last metadata chunk) and their
+  /// total size. With peak bit rate smoothing the chunks are taken from the smoothing buffer
+  /// instead and the frame carries [smoothing].payload bytes at the next 4-byte boundary.
+  let audioPayloadOffset: Int
+  let audioPayloadSize: Int
   let clockRate: Int
   let sampleRate: Int
   /// Frame duration in clock periods.
   let duration: Int
+  let presentationCount: Int
+  /// The presentations whose metadata is extracted (the selected one and its dependencies; every
+  /// presentation for an object list).
   let presentationMask: Int
   let explicitListPresent: Int
   let explicitLists: [Int]
   let selectable: [Bool]
+  let selection: DtsUhdPresentationSelection
   let interactivityLimits: Bool
-  let smoothing: Bool
+  let smoothing: DtsUhdSmoothingParams?
 }
 
 /// The FTOC parser, with the stream-level state non-sync frames inherit.
@@ -116,7 +147,11 @@ final class DtsUhdToc {
   static let syncWord: UInt32 = 0x4041_1BF2
   static let nonSyncWord: UInt32 = 0x71C4_42E8
 
+  /// The presentation selection requested by the player; taken over at the next sync frame.
+  var requestedSelection = DtsUhdPresentationSelection.defaultPresentation
+
   private var synced = false
+  private var selection = DtsUhdPresentationSelection.defaultPresentation
   private var fullChannelMix = false
   private var clockRate = 48000
   private var sampleRate = 48000
@@ -128,14 +163,17 @@ final class DtsUhdToc {
   private var explicitLists: [Int] = [0]
   private var presentationMask = 1
   private var explicitListPresent = 0
-  private var smoothing = false
-  /// Registered audio chunks: index → (id, present).
+  private var smoothingEnabled = false
+  /// Registered audio chunks (6.4.14.8): index, id (256 = not yet known), size, present.
   private var chunks: [(index: Int, id: Int, size: Int, present: Bool)] = []
 
   func reset() {
     synced = false
     chunks = []
   }
+
+  /// The number of audio presentations and which of them can be selected (after a sync frame).
+  var presentationInfo: (count: Int, selectable: [Bool]) { (presentations, selectable) }
 
   func parse(_ bytes: [UInt8]) -> DtsUhdFrame? {
     guard bytes.count >= 8 else { return nil }
@@ -173,30 +211,49 @@ final class DtsUhdToc {
         interactivityLimits = false
       }
       presentations = fullChannelMix ? 1 : b.varLen([0, 2, 4, 5]) + 1
+      selection = requestedSelection
       synced = true
     }
     readPresentations(&b, sync: sync)
-    guard let navigation = readNavigation(&b, sync: sync, ftocBytes: ftocBytes, total: bytes.count) else { return nil }
-    if sync { smoothing = b.bit() }
-    if smoothing {
+    guard let navigation = readNavigation(&b, sync: sync, ftocBytes: ftocBytes) else { return nil }
+    if sync { smoothingEnabled = b.bit() }
+    var smoothing: DtsUhdSmoothingParams?
+    if smoothingEnabled {
       let bits = 9 + 3 * b.uint(2)
-      b.skip(bits)
-      if b.bit() { b.skip(2 + 8 + bits - 2) }
+      let payload = b.uint(bits) + 1
+      var firstSync: (Int, Int)?
+      if b.bit() {
+        b.skip(2) // smoothing buffer size: 64 to 256 kB (128 kB for DTS-UHD streams)
+        let delay = b.uint(8)
+        firstSync = (b.uint(bits - 2) * 4, delay)
+      }
+      smoothing = DtsUhdSmoothingParams(payload: payload, firstSync: firstSync)
     }
+    let audioSize = navigation.audio.reduce(0) { $0 + $1.size }
+    if smoothing == nil { guard navigation.audioOffset + audioSize <= bytes.count else { return nil } }
     return DtsUhdFrame(sync: sync, fullChannelMix: fullChannelMix, ftocBytes: ftocBytes,
-                       metadataChunks: navigation.metadata, audioChunks: navigation.audio, clockRate: clockRate,
-                       sampleRate: sampleRate, duration: duration, presentationMask: presentationMask,
-                       explicitListPresent: explicitListPresent, explicitLists: explicitLists, selectable: selectable,
+                       metadataChunks: navigation.metadata, audioChunks: navigation.audio,
+                       audioPayloadOffset: navigation.audioOffset, audioPayloadSize: audioSize, clockRate: clockRate,
+                       sampleRate: sampleRate, duration: duration, presentationCount: presentations,
+                       presentationMask: presentationMask, explicitListPresent: explicitListPresent,
+                       explicitLists: explicitLists, selectable: selectable, selection: selection,
                        interactivityLimits: interactivityLimits, smoothing: smoothing)
   }
 
-  /// ExtractAudPresParams for the default (first selectable) presentation.
+  /// ResolveAudPresParams / ExtractAudPresParams (6.4.7 to 6.4.12) for the selection.
   private func readPresentations(_ b: inout NativeBits, sync: Bool) {
     if sync {
       selectable = [Bool](repeating: false, count: presentations)
       explicitLists = [Int](repeating: 0, count: presentations)
       listPresentByPresentation = [Int](repeating: 0, count: presentations)
       presentationMask = 0
+      explicitListPresent = 0
+    }
+    var desired = 0, all = false
+    switch selection {
+    case .defaultPresentation: desired = 0
+    case .selectable(let n): desired = max(n, 0)
+    case .objects: all = true
     }
     var counter = 0
     for p in 0..<presentations {
@@ -209,7 +266,7 @@ final class DtsUhdToc {
         for u in 0..<p where dependencies >> u & 1 == 1 { flags |= (b.bit() ? 1 : 0) << u }
         listPresentByPresentation[p] = flags
       }
-      let save = counter == 0
+      let save = counter == desired
       for u in 0..<p {
         var value = 0, update = true
         if listPresentByPresentation[p] >> u & 1 == 1 {
@@ -218,17 +275,33 @@ final class DtsUhdToc {
         }
         if save && update { explicitLists[u] = value }
       }
-      if sync && save {
+      if sync && (save || all) {
         presentationMask = dependencies | 1 << p
         explicitListPresent = listPresentByPresentation[p]
       }
       counter += 1
     }
-    if sync && presentations == 1 && !selectable[0] { presentationMask = 1 }
+    if sync {
+      if all {
+        // An object list considers every presentation and ignores the stream's explicit lists.
+        presentationMask = (1 << presentations) - 1
+        explicitListPresent = 0
+        for p in explicitLists.indices { explicitLists[p] = 0 }
+      } else if presentationMask == 0 {
+        // A selection beyond the selectable presentations plays the default one; a single
+        // non-selectable presentation plays as presentation 0.
+        if presentations == 1 && !selectable[0] {
+          presentationMask = 1
+        } else if desired > 0 {
+          selection = .defaultPresentation
+          presentationMask = 1
+        }
+      }
+    }
   }
 
-  private func readNavigation(_ b: inout NativeBits, sync: Bool, ftocBytes: Int, total: Int)
-    -> (metadata: [(offset: Int, size: Int, crc: Bool)], audio: [DtsUhdAudioChunk])? {
+  private func readNavigation(_ b: inout NativeBits, sync: Bool, ftocBytes: Int)
+    -> (metadata: [(offset: Int, size: Int, crc: Bool)], audio: [DtsUhdAudioChunk], audioOffset: Int)? {
     let mdCount = fullChannelMix ? (sync ? 1 : 0) : b.varLen([2, 4, 6, 8])
     var md: [(Int, Int, Bool)] = []
     var offset = ftocBytes
@@ -238,9 +311,11 @@ final class DtsUhdToc {
       md.append((offset, size, crc))
       offset += size
     }
+    let audioOffset = offset
     let audioCount = fullChannelMix ? 1 : b.varLen([2, 4, 6, 8])
     if sync { chunks = [] } else { for i in chunks.indices { chunks[i].present = false } }
     var audio: [DtsUhdAudioChunk] = []
+    var cursor = 0
     for _ in 0..<audioCount {
       let index = fullChannelMix ? 0 : b.varLen([2, 4, 6, 8])
       var slot = chunks.firstIndex { $0.index == index }
@@ -252,15 +327,62 @@ final class DtsUhdToc {
       chunks[s].present = true
       let idsPresent = sync ? true : (fullChannelMix ? false : b.bit())
       if idsPresent { chunks[s].id = b.varLen([2, 4, 6, 8]) }
-      let id = chunks[s].id
+      let id = chunks[s].id // 256: a chunk whose ID was never sent (its payload is skipped)
       let size = id == 0 ? 0 : b.varLen([9, 11, 13, 16])
       chunks[s].size = size
-      audio.append(DtsUhdAudioChunk(index: index, id: id, offset: offset, size: size))
-      offset += size
+      audio.append(DtsUhdAudioChunk(index: index, id: id, offset: cursor, size: size))
+      cursor += size
     }
     for i in chunks.indices where !chunks[i].present { chunks[i].size = 0 }
-    guard offset <= total else { return nil }
-    return (md, audio)
+    return (md, audio, audioOffset)
+  }
+}
+
+/// The audio chunk payload of DTS-UHD frames with peak bit rate smoothing (6.4.15, 6.4.16): each
+/// frame carries its smoothed share of the payload (at the first 4-byte boundary after the last
+/// metadata chunk), scheduled ahead of its decoding time. The decoder appends it to the buffer
+/// and takes each frame's audio chunks (the sizes its navigation lists) from the front. After
+/// (re)synchronization the payload is used from the first XLL frame header sync word on, and
+/// decoding waits the signalled number of frames (outputs muted meanwhile).
+struct DtsUhdSmoothingBuffer {
+  /// The largest smoothing buffer the stream can signal (256 kB).
+  static let capacity = 256 * 1024
+
+  private var buffer: [UInt8] = []
+  private var delay = 0
+  private var synced = false
+
+  mutating func reset() {
+    buffer.removeAll(keepingCapacity: true)
+    delay = 0
+    synced = false
+  }
+
+  /// This frame's audio chunk payload, or nil while buffering (or after an error).
+  mutating func payload(_ bytes: [UInt8], frame: DtsUhdFrame, params: DtsUhdSmoothingParams) -> [UInt8]? {
+    let start = (frame.audioPayloadOffset + 3) & ~3
+    let end = min(start + params.payload, bytes.count)
+    guard start <= end else { reset(); return nil }
+    if !synced {
+      guard let first = params.firstSync, start + first.offset <= end else { return nil }
+      buffer.removeAll(keepingCapacity: true)
+      buffer.append(contentsOf: bytes[(start + first.offset)..<end])
+      delay = first.delay
+      synced = true
+      if delay > 0 { return nil }
+    } else {
+      guard buffer.count + (end - start) <= Self.capacity else { reset(); return nil }
+      buffer.append(contentsOf: bytes[start..<end])
+      if delay > 0 {
+        delay -= 1
+        if delay > 0 { return nil }
+      }
+    }
+    let need = frame.audioPayloadSize
+    guard need <= buffer.count else { reset(); return nil }
+    let out = Array(buffer[0..<need])
+    buffer.removeFirst(need)
+    return out
   }
 }
 
@@ -276,13 +398,18 @@ struct DtsUhdSource {
   var azimuth: Float = 0
   var elevation: Float = 0
   var radius: Float = 1
+  /// The far end of a radial spread (equal to [radius] when the source has none).
+  var auxRadius: Float = 1
+  /// Spread angles in degrees (7.8.11.28.6 / 7.8.11.28.7): azimuth and elevation extents, or (with
+  /// the object's divergence / aperture flag) a horizontal arc and a spherical cap aperture.
   var spread: Float = 0
+  var spreadTwo: Float = 0
   var radiusCode = DtsUhdParameter(predefined: true)
   var azimuthCode = DtsUhdParameter(predefined: false)
   var elevationCode = DtsUhdParameter(predefined: true)
   var auxCode = DtsUhdParameter(predefined: true)
-  var spreadOne = DtsUhdParameter(predefined: true)
-  var spreadTwo = DtsUhdParameter(predefined: true)
+  var spreadOneCode = DtsUhdParameter(predefined: true)
+  var spreadTwoCode = DtsUhdParameter(predefined: true)
 }
 
 /// A rendering exception matrix (7.8.11.29): a mix of the object's full-band waveforms into the
@@ -315,17 +442,22 @@ final class DtsUhdObject {
   var enhancedRenderer = false
   var snapCap: Float = 0
   var excludedSpeakers: UInt32 = 0
+  /// bUseDivergApperObjSpread: the spread parameters are an arc and an aperture.
+  var divergenceSpread = false
+  /// The renderer's gain smoothing factor (7.8.11.23; the EMASmoother of ETSI TS 103 584).
+  var lambda: Float = 0
   var exceptionPresent = false
   var ambisonicOrder = 0
-  /// Ambisonic waveforms' ACN (−1 when not mapped to a plain ACN).
-  var ambisonicChannels: [Int] = []
+  /// The adaptor matrix (7.8.11.18) from the transmitted waveforms to AmbiX (ACN, SN3D) signals:
+  /// row-major [ACN][waveform], (order + 1)² rows.
+  var ambisonicAdaptor: [Float] = []
   var points: [DtsUhdObjectPoint] = []
   // Coding state.
   private var gainCode = DtsUhdParameter(predefined: true)
   private var gain: Float = 1
   private var sources: [DtsUhdSource] = []
   private var exception = DtsUhdRenderException()
-  private var lambda = DtsUhdParameter(predefined: true)
+  private var lambdaCode = DtsUhdParameter(predefined: true)
   // Group definition (ids 224 to 255).
   var groupReferences: [Int] = []
   var groupMask = 0
@@ -384,8 +516,9 @@ final class DtsUhdObject {
         enhancedRenderer = b.bit()
         snapCap = 0
         excludedSpeakers = 0
+        divergenceSpread = false
         if enhancedRenderer {
-          b.skip(1)
+          divergenceSpread = b.bit()
           if b.bit() { snapCap = Float(min(12 * b.uint(5), 360)) }
           excludedSpeakers = UInt32(truncatingIfNeeded: b.varLen([0, 12, 16, 20], add: false))
           b.skip(1)
@@ -399,51 +532,80 @@ final class DtsUhdObject {
       exception = DtsUhdRenderException()
     }
     extractUpdates(&b, start: start, duration: duration, outputMask: outputMask)
-    if is3D || exceptionPresent { _ = lambda.update(&b, first: start, bits: 5) }
+    if is3D || exceptionPresent {
+      if let code = lambdaCode.update(&b, first: start, bits: 5) {
+        lambda = DtsUhdTables.expWindowLambda[code]
+      } else if start {
+        lambda = 0
+      }
+    }
     if id < 256, b.bit() { b.skip(b.varLen([7, 9, 11, 13]) + 1) }
   }
 
-  /// 7.8.11.18: the representation's ACN per waveform (adaptor matrices reduced to their
-  /// one-to-one entries; a transmitted matrix keeps each column's strongest ACN).
+  /// ExtractAmbisonicsMD (7.8.11.18): the adaptor matrix from the transmitted waveforms to AmbiX.
+  /// The pseudo-code has slips its semantics (7.8.11.19.1) settle: indicator 2 copies the B-format
+  /// matrix (not the horizontal one), mH0V has order (W − 1) / 2, and the mixed-order harmonic
+  /// loops run over orders 0…m and degrees −l…l inclusive.
   private func extractAmbisonics(_ b: inout NativeBits) {
     let indicator = b.uint(3)
     let w = waveforms
+    var acns: [Int] = []
     switch indicator {
-    case 0:
-      ambisonicChannels = Array(0..<w)
-    case 1:
-      ambisonicChannels = [0, 3, 1] // W, X, Y
-    case 2:
-      ambisonicChannels = [0, 3, 1, 2] // W, X, Y, Z
-    case 3:
-      let order = b.uint(2) + 1
-      let rows = (order + 1) * (order + 1)
-      ambisonicChannels = []
-      for _ in 0..<w {
-        let mask = b.uint(rows)
-        var best = -1, bestValue: Int32 = 0
-        for row in 0..<rows where mask >> row & 1 == 1 {
-          b.skip(1)
-          let v = DtsUhdTables.scaleFactors[b.uint(6)]
-          if v > bestValue { bestValue = v; best = row }
-        }
-        ambisonicChannels.append(best)
+    case 1, 2:
+      // B format: W (sent at −3 dB, so × √2), X, Y and, for indicator 2, Z; AmbiX order W Y Z X.
+      ambisonicOrder = 1
+      ambisonicAdaptor = [Float](repeating: 0, count: 4 * w)
+      for (wave, acn) in (indicator == 1 ? [0, 3, 1] : [0, 3, 1, 2]).enumerated() where wave < w {
+        ambisonicAdaptor[acn * w + wave] = acn == 0 ? Float(2).squareRoot() : 1
       }
+      return
+    case 3:
+      ambisonicOrder = b.uint(2) + 1
+      let rows = (ambisonicOrder + 1) * (ambisonicOrder + 1)
+      ambisonicAdaptor = [Float](repeating: 0, count: rows * w)
+      for column in 0..<w {
+        let mask = b.uint(rows)
+        for row in 0..<rows where mask >> row & 1 == 1 {
+          let sign: Float = b.bit() ? -1 : 1
+          // Q0.15 entries sent halved: × 2 into Q1.15.
+          ambisonicAdaptor[row * w + column] = sign * 2 * Float(DtsUhdTables.scaleFactors[b.uint(6)]) / 32768
+        }
+      }
+      return
     case 4:
-      // mH0V: W, then the l = ±m harmonics of each horizontal order.
-      var list = [0]
-      var l = 1
-      while list.count < w { list.append(l * l); list.append(l * l + 2 * l); l += 1 }
-      ambisonicChannels = Array(list.prefix(w))
+      // mH0V: W and the ±l harmonics of each horizontal order (2m + 1 signals).
+      let m = max((w - 1) / 2, 0)
+      ambisonicOrder = m
+      acns = [0]
+      if m >= 1 { for l in 1...m { acns += [l * l, l * l + 2 * l] } }
     case 5:
-      var list = [0, 2]
-      var l = 1
-      while list.count < w { list.append(l * l); list.append(l * l + 2 * l); l += 1 }
-      ambisonicChannels = Array(list.prefix(w)).sorted()
+      // mH1P: full first order and the ±l harmonics above it (2m + 2 signals).
+      let m = max((w - 2) / 2, 1)
+      ambisonicOrder = m
+      acns = [0, 1, 2, 3]
+      if m >= 2 { for l in 2...m { acns += [l * l, l * l + 2 * l] } }
+    case 6:
+      // mHnV: m and n from the table of supported signal counts; order l keeps every degree up to
+      // order n and the n + 1 outermost degrees on each side above it.
+      let table: [(count: Int, m: Int, n: Int)] = [(8, 2, 1), (12, 3, 1), (15, 3, 2), (16, 4, 1), (20, 5, 1),
+                                                    (21, 4, 2), (24, 4, 3), (27, 5, 2), (32, 5, 3)]
+      if let entry = table.first(where: { $0.count == w }) {
+        ambisonicOrder = entry.m
+        for l in 0...entry.m {
+          for k in -l...l where l <= entry.n || k <= -l + entry.n || k >= l - entry.n { acns.append(l * l + l + k) }
+        }
+      }
     default:
-      ambisonicChannels = Array(0..<w)
+      break
     }
-    ambisonicOrder = 1
+    if acns.isEmpty {
+      // Indicator 0 (plain AmbiX) and anything unrecognized: the signals in ACN order.
+      ambisonicOrder = max(Int(Float(w).squareRoot().rounded(.up)) - 1, 0)
+      acns = Array(0..<w)
+    }
+    let rows = (ambisonicOrder + 1) * (ambisonicOrder + 1)
+    ambisonicAdaptor = [Float](repeating: 0, count: rows * w)
+    for (wave, acn) in acns.enumerated() where wave < w && acn < rows { ambisonicAdaptor[acn * w + wave] = 1 }
   }
 
   /// ExtractInvQuantMultiUpdtObjMD (7.8.11.21): every 512 clock periods, maybe an update.
@@ -499,11 +661,19 @@ final class DtsUhdObject {
         src.elevation = Float(min(-180 + 3 * code, 180)) / 2
       } else if first { src.elevation = 0 }
       if enhancedRenderer {
-        _ = src.auxCode.update(&b, first: first, bits: 6)
-        if let code = src.spreadOne.update(&b, first: first, bits: 6) {
+        if let code = src.auxCode.update(&b, first: first, bits: 6) {
+          src.auxRadius = code <= 32 ? Float(code) / 32 : 1 + pow(Float(code - 32) / 8, 2)
+        } else if !src.auxCode.present {
+          src.auxRadius = src.radius
+        }
+        if let code = src.spreadOneCode.update(&b, first: first, bits: 6) {
           src.spread = Float(code < 7 ? code * 3 : (code - 3) * 6)
         } else if first { src.spread = 0 }
-        _ = src.spreadTwo.update(&b, first: first, bits: 6)
+        if let code = src.spreadTwoCode.update(&b, first: first, bits: 6) {
+          src.spreadTwo = Float(code < 7 ? code * 3 : (code - 3) * 6)
+        } else if first { src.spreadTwo = 0 }
+      } else {
+        src.auxRadius = src.radius
       }
       src.active = true
       sources[i] = src
@@ -578,30 +748,50 @@ final class DtsUhdPresentationMetadata {
     extractObjects(&b, frame: frame, ids: ids, outputMask: outputMask)
   }
 
-  /// ExtractMultiFrameDistribStaticMD: packets of loudness and DRC metadata. A full channel mix
-  /// carries them inline (parsed to stay in step); otherwise each frame carries one packet.
+  /// ExtractMultiFrameDistribStaticMD (7.6, 7.7): loudness and DRC metadata. A full channel mix
+  /// carries it inline in the sync frame; otherwise it is split into equal packets, one per frame,
+  /// assembled here and unpacked once complete (the first long-term loudness set as soon as the
+  /// first packet arrives) — again only when it changed or was never unpacked.
   private func extractStatic(_ b: inout NativeBits, sync: Bool, full: Bool) {
     if sync {
       staticAcquired = 0
       staticPackets = full ? 1 : b.varLen([0, 6, 9, 12]) + 1
-      if !full { staticPacketBytes = b.varLen([5, 7, 9, 11]) + 3 }
-      if staticPackets > 1 { b.skip(1) }
+      if !full {
+        staticPacketBytes = b.varLen([5, 7, 9, 11]) + 3
+        staticBuffer = [UInt8](repeating: 0, count: staticPackets * staticPacketBytes)
+      }
+      staticUpdated = staticPackets > 1 ? b.bit() : true
     }
     guard staticAcquired < staticPackets else { return }
     if full {
-      // Nominal loudness description, one long-term loudness set, then three DRC profiles.
-      b.skip(6 + 2)
-      for _ in 0..<3 {
-        if b.bit(), b.uint(4) == 15 { b.skip(15) }
-        if b.bit() { b.skip(36) }
-      }
-    } else {
-      b.skip(staticPacketBytes * 8)
+      staticAcquired += 1
+      if let parsed = DtsUhdStaticMetadata.parse(&b, full: true, firstSetOnly: false) { staticMetadata = parsed }
+      return
     }
+    let base = staticAcquired * staticPacketBytes
+    for i in 0..<staticPacketBytes { staticBuffer[base + i] = UInt8(b.uint(8)) }
     staticAcquired += 1
+    guard staticUpdated || staticMetadata == nil || staticMetadata?.complete == false else { return }
+    if staticAcquired == staticPackets || staticAcquired == 1 {
+      var r = NativeBits(staticBuffer)
+      let firstOnly = staticAcquired < staticPackets
+      if let parsed = DtsUhdStaticMetadata.parse(&r, full: false, firstSetOnly: firstOnly) {
+        if firstOnly, var known = staticMetadata, known.complete {
+          // Keep the DRC profiles until the whole block arrives; take the new overall loudness now.
+          known.loudness = parsed.loudness + known.loudness.dropFirst()
+          staticMetadata = known
+        } else {
+          staticMetadata = parsed
+        }
+      }
+    }
   }
 
   private var staticPacketBytes = 0
+  private var staticBuffer: [UInt8] = []
+  private var staticUpdated = true
+  /// The unpacked static loudness and DRC metadata (nil until the first packet arrived).
+  private(set) var staticMetadata: DtsUhdStaticMetadata?
 
   private func extractObjects(_ b: inout NativeBits, frame: DtsUhdFrame, ids: [Int], outputMask: UInt32) {
     var present = Set<Int>()
@@ -656,21 +846,30 @@ final class DtsUhdPresentationMetadata {
   }
 }
 
-/// The metadata of every frame: the active presentations' 0x01 chunks (6.2 UnpackMDFrame).
+/// The metadata of every frame: the active presentations' 0x01 chunks (6.2 UnpackMDFrame), kept by
+/// audio presentation index.
 final class DtsUhdMetadata {
-  private(set) var presentations: [DtsUhdPresentationMetadata] = []
+  private var byIndex: [Int: DtsUhdPresentationMetadata] = [:]
 
-  func reset() { presentations = [] }
+  /// The extracted presentations, lowest index first.
+  var presentations: [DtsUhdPresentationMetadata] { byIndex.keys.sorted().compactMap { byIndex[$0] } }
+
+  func reset() { byIndex = [:] }
 
   func unpack(_ bytes: [UInt8], frame: DtsUhdFrame, outputMask: UInt32) {
-    if frame.sync { presentations = [] }
-    var active = 0
+    if frame.sync { byIndex = [:] }
     var b = NativeBits(bytes)
+    // An object list (5.3.5): each requested object plays from the first presentation carrying it.
+    // The standard resets the matches only at sync frames, which would leave the non-sync frames
+    // of non-static objects without metadata; the matches are made afresh in every frame.
+    var wanted: [Int]?
+    if case .objects(let list) = frame.selection { wanted = list }
+    var matched = Set<Int>()
     for chunk in frame.metadataChunks {
       guard chunk.size > 0, chunk.offset + chunk.size <= bytes.count else { continue }
       if chunk.crc, !DtsCrc.valid(bytes, from: chunk.offset, to: chunk.offset + chunk.size) { continue }
       b.seek(toBit: chunk.offset * 8)
-      guard b.uint(8) == 0x01 else { continue }
+      guard b.uint(8) == 0x01 else { continue } // 0x02 to 0x04 are post-processing exports
       let presentation = b.varLen([0, 2, 4, 4])
       guard frame.presentationMask >> presentation & 1 == 1 else { continue }
       var ids: [Int] = [256]
@@ -678,13 +877,22 @@ final class DtsUhdMetadata {
         let count = b.varLen([3, 4, 6, 8]) + 1
         ids = (0..<count).map { _ in b.uint(b.bit() ? 8 : 4) }
       }
-      if presentations.count <= active { presentations.append(DtsUhdPresentationMetadata()) }
-      let md = presentations[active]
-      md.extract(&b, frame: frame, presentation: presentation, ids: ids, outputMask: outputMask)
-      if frame.explicitListPresent >> presentation & 1 == 1, presentation < frame.explicitLists.count {
-        md.applyExplicitList(frame.explicitLists[presentation], ids: ids)
+      var explicitList: Int?
+      if let wanted {
+        var mask = 0
+        for (n, id) in ids.enumerated() where wanted.contains(id) && !matched.contains(id) {
+          matched.insert(id)
+          mask |= 1 << n
+        }
+        guard mask != 0 else { continue } // no requested object here: the chunk is skipped
+        explicitList = mask
+      } else if frame.explicitListPresent >> presentation & 1 == 1, presentation < frame.explicitLists.count {
+        explicitList = frame.explicitLists[presentation]
       }
-      active += 1
+      let md = byIndex[presentation] ?? DtsUhdPresentationMetadata()
+      byIndex[presentation] = md
+      md.extract(&b, frame: frame, presentation: presentation, ids: ids, outputMask: outputMask)
+      if let explicitList { md.applyExplicitList(explicitList, ids: ids) }
     }
   }
 
@@ -694,5 +902,12 @@ final class DtsUhdMetadata {
     let index = fullBand <= 2 ? 0 : fullBand <= 5 ? 1 : fullBand <= 7 ? 2 : 3
     for p in presentations.reversed() { if let s = p.scales { return s[index] } }
     return 1
+  }
+
+  /// The static loudness and DRC metadata of the selected presentation (the highest index that
+  /// carries it).
+  var staticMetadata: DtsUhdStaticMetadata? {
+    for p in presentations.reversed() { if let s = p.staticMetadata { return s } }
+    return nil
   }
 }

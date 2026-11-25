@@ -236,7 +236,7 @@ final class DtsLosslessDecoder {
   }
 
   /// Segment coding state carried to the next segment (`bUseSegStateCodeParm`).
-  private struct Coding {
+  fileprivate struct Coding {
     var segmentType = 0
     var rice: [Bool] = []
     var auxBits: [Int] = []
@@ -245,7 +245,7 @@ final class DtsLosslessDecoder {
   }
 
   /// The frame layout shared by its channel sets.
-  private struct Layout {
+  fileprivate struct Layout {
     var segments = 1
     var segmentSamples = 1
     var segmentBits = 0
@@ -370,7 +370,7 @@ final class DtsLosslessDecoder {
                             heightsPresent: heightsPresent, scalableLsbs: layout.scalableLsbs, size: frameSize)
   }
 
-  private static func emptyBand(_ set: ChannelSet, band: Int, samples: Int) -> DtsLosslessBand {
+  fileprivate static func emptyBand(_ set: ChannelSet, band: Int, samples: Int) -> DtsLosslessBand {
     let p = set.bands[band]
     let zeros = [[Int32]](repeating: [Int32](repeating: 0, count: samples), count: set.channels)
     return DtsLosslessBand(msb: zeros, lsb: p.lsbSize > 0 ? zeros : [[Int32]](repeating: [], count: set.channels),
@@ -444,7 +444,7 @@ final class DtsLosslessDecoder {
 
   /// A channel set sub-header and its size in bytes; [heights] parses the DTS:X height set, whose
   /// four channels are the front and rear height pairs.
-  private func parseChannelSet(_ b: inout NativeBits, layout: Layout, hierarchyOffset: Int, oneToOne: Bool,
+  fileprivate func parseChannelSet(_ b: inout NativeBits, layout: Layout, hierarchyOffset: Int, oneToOne: Bool,
                                heights: Bool = false) -> (set: ChannelSet, size: Int)? {
     var c = ChannelSet()
     c.hierarchyOffset = hierarchyOffset
@@ -580,7 +580,7 @@ final class DtsLosslessDecoder {
 
   /// One segment of [band] of a channel set (its data ending at bit [end]) into [out]; false when
   /// it is damaged.
-  private func decodeSegment(_ b: inout NativeBits, set: ChannelSet, band bandIndex: Int, segment: Int, end: Int,
+  fileprivate func decodeSegment(_ b: inout NativeBits, set: ChannelSet, band bandIndex: Int, segment: Int, end: Int,
                              layout: Layout, coding c: inout Coding, into out: inout DtsLosslessChannelSet) -> Bool {
     let band = set.bands[bandIndex]
     let keep = segment != 0 && b.bit()
@@ -693,7 +693,7 @@ final class DtsLosslessDecoder {
 
   // MARK: Reconstruction (§8.5.3–8.5.5)
 
-  private func reconstruct(_ ch: inout [[Int32]], band: Band) {
+  fileprivate func reconstruct(_ ch: inout [[Int32]], band: Band) {
     let count = ch.first?.count ?? 0
     for c in 0..<ch.count {
       // Inverse fixed prediction: each order integrates the one above it.
@@ -831,5 +831,128 @@ struct DtsLosslessSmoothing {
     let word = UInt32(bytes[offset]) << 24 | UInt32(bytes[offset + 1]) << 16 | UInt32(bytes[offset + 2]) << 8
       | UInt32(bytes[offset + 3])
     return word == DtsLosslessDecoder.sync
+  }
+}
+
+// MARK: - DTS-UHD XLL audio chunks
+
+/// The XLL frame header of a DTS-UHD stream (audio chunk 0x40): the common header shared by the
+/// channel sets that the 0x41 / 0x42 chunks carry.
+struct DtsUhdXllHeader {
+  fileprivate let layout: DtsLosslessDecoder.Layout
+  /// Samples per frame.
+  var frameSamples: Int { layout.frameSamples }
+}
+
+extension DtsLosslessDecoder {
+  /// The XLL common header (ETSI TS 102 114 §8.3) of a 0x40 chunk, with or without its sync word.
+  static func uhdHeader(_ bytes: [UInt8]) -> DtsUhdXllHeader? {
+    guard bytes.count >= 6 else { return nil }
+    var b = NativeBits(bytes)
+    if b.peek(32) == sync { b.skip(32) }
+    guard Int(b.read(4)) + 1 <= 1 else { return nil } // version
+    b.skip(8) // header size
+    let frameSizeBits = Int(b.read(5)) + 1
+    b.skip(frameSizeBits)
+    var layout = Layout()
+    layout.setCount = Int(b.read(4)) + 1
+    layout.segments = 1 << Int(b.read(4))
+    layout.segmentBits = Int(b.read(4))
+    layout.segmentSamples = 1 << layout.segmentBits
+    layout.sizeBits = Int(b.read(5)) + 1
+    layout.bandCrc = Int(b.read(2))
+    layout.scalableLsbs = b.bit()
+    layout.maskBits = Int(b.read(5)) + 1
+    layout.fixedLsbWidth = layout.scalableLsbs ? Int(b.read(4)) : 0
+    guard b.bitsLeft >= 0, layout.segmentBits > 0, layout.segmentSamples <= 512, layout.frameSamples <= 65536
+    else { return nil }
+    return DtsUhdXllHeader(layout: layout)
+  }
+
+  /// The channel sets of an XLL audio chunk: one (0x41) or two (0x42), each a channel set
+  /// sub-header followed by its band data for every segment and band, and the chunk ending with
+  /// the navigation table (segment sizes, byte aligned, then a 16-bit CRC as in an XLL frame).
+  /// ETSI TS 103 491 describes these chunks (Table 4-2) without printing their syntax; the layout
+  /// here is that description over the TS 102 114 structures, the navigation table listing the
+  /// first set's sizes (band by band, segment by segment) before the second's. Each set comes out
+  /// with its bands joined and its LSBs assembled, as integers at the set's resolution; [carry]
+  /// holds the top-level band assembly history of four-band sets between frames.
+  func decodeUhdChunk(_ bytes: [UInt8], header: DtsUhdXllHeader, sets count: Int, oneToOne: Bool,
+                      carry: inout [[[Int32]]]) -> [DtsLosslessChannelSet]? {
+    var layout = header.layout
+    let total = bytes.count * 8
+    layout.frameEnd = total
+    var b = NativeBits(bytes)
+    func subHeader(at bit: Int) -> (set: ChannelSet, data: Int)? {
+      guard bit < total else { return nil }
+      b.seek(toBit: bit)
+      guard let parsed = parseChannelSet(&b, layout: layout, hierarchyOffset: 0, oneToOne: oneToOne) else { return nil }
+      return (parsed.set, bit + parsed.size * 8)
+    }
+    func navigationBytes(_ entries: Int) -> Int { (entries * layout.sizeBits + 7) / 8 + 2 }
+    func sizes(_ entries: Int, from: Int) -> [Int]? {
+      guard from >= 0, from + entries * layout.sizeBits <= total else { return nil }
+      b.seek(toBit: from)
+      return (0..<entries).map { _ in Int(b.read(layout.sizeBits)) + 1 }
+    }
+    guard let first = subHeader(at: 0) else { return nil }
+    let firstEntries = first.set.bandCount * layout.segments
+    var parsed: [(set: ChannelSet, data: Int, sizes: [Int])] = []
+    if count == 1 {
+      let navigation = total - navigationBytes(firstEntries) * 8
+      guard let s = sizes(firstEntries, from: navigation), first.data + s.reduce(0, +) * 8 <= navigation else { return nil }
+      parsed = [(first.set, first.data, s)]
+    } else {
+      // The second set's band count decides the table's size: the one that parses consistently.
+      for bands in [1, 2, 4] {
+        let entries = firstEntries + bands * layout.segments
+        let navigation = total - navigationBytes(entries) * 8
+        guard let all = sizes(entries, from: navigation) else { continue }
+        let s1 = Array(all.prefix(firstEntries)), s2 = Array(all.dropFirst(firstEntries))
+        let next = first.data + s1.reduce(0, +) * 8
+        guard let second = subHeader(at: next), second.set.bandCount == bands,
+              second.data + s2.reduce(0, +) * 8 <= navigation else { continue }
+        parsed = [(first.set, first.data, s1), (second.set, second.data, s2)]
+        break
+      }
+      guard parsed.count == 2 else { return nil }
+    }
+
+    var out: [DtsLosslessChannelSet] = []
+    if carry.count != parsed.count { carry = [[[Int32]]](repeating: [], count: parsed.count) }
+    for (k, p) in parsed.enumerated() {
+      let set = p.set
+      var decoded = DtsLosslessChannelSet(
+        positions: set.positions, residual: [Bool](repeating: false, count: set.channels),
+        bands: (0..<set.bandCount).map { Self.emptyBand(set, band: $0, samples: layout.frameSamples) },
+        history: [[[Int32]]](repeating: [[Int32]](repeating: [Int32](repeating: 0, count: DtsLosslessChannelSet.historyLength),
+                                                  count: set.channels), count: set.bandCount / 2),
+        sampleRate: set.sampleRate / set.bandCount, pcmBits: set.bitResolution, storageBits: set.bitWidth,
+        primary: true, hierarchical: false, downmixEmbedded: false, hierarchyOffset: 0, downmixScale: [],
+        downmixInverse: [], downmixCoefficients: [], fixedLsbWidth: layout.fixedLsbWidth)
+      var coding = Coding()
+      var cursor = p.data
+      for band in 0..<set.bandCount {
+        for segment in 0..<layout.segments {
+          let start = cursor
+          cursor += p.sizes[band * layout.segments + segment] * 8
+          b.seek(toBit: start)
+          if !decodeSegment(&b, set: set, band: band, segment: segment, end: cursor, layout: layout,
+                            coding: &coding, into: &decoded) {
+            for ch in 0..<set.channels {
+              let range = (segment * layout.segmentSamples)..<((segment + 1) * layout.segmentSamples)
+              for n in range { decoded.bands[band].msb[ch][n] = 0 }
+              if !decoded.bands[band].lsb[ch].isEmpty { for n in range { decoded.bands[band].lsb[ch][n] = 0 } }
+            }
+          }
+        }
+      }
+      for band in decoded.bands.indices { reconstruct(&decoded.bands[band].msb, band: set.bands[band]) }
+      if layout.scalableLsbs { decoded.assemble(band: 0) }
+      for band in decoded.bands.indices.dropFirst() { decoded.assemble(band: band) }
+      decoded.assembleFrequencyBands(carry: &carry[k])
+      out.append(decoded)
+    }
+    return out
   }
 }
