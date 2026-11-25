@@ -13,7 +13,12 @@ Pod::Spec.new do |s|
   s.license          = { :type => 'Proprietary', :text => 'Copyright Vecvel' }
   s.author           = { 'Vecvel' => 'support@vecvel.com' }
   s.source           = { :path => '.' }
-  s.source_files     = 'Classes/**/*.swift'
+  # Classes/Native/Simd/ holds the decoders' SIMD kernels (C with NEON intrinsics); their headers
+  # reach the Swift sources through the pod's umbrella header.
+  s.source_files     = 'Classes/**/*.{swift,h,c}'
+  s.public_header_files = 'Classes/Native/Simd/*.h'
+  # Generated step lists the kernels #include.
+  s.preserve_paths   = 'Classes/Native/Simd/*.inc'
   s.dependency 'Flutter'
   s.platform         = :ios, '15.0'
   s.swift_version    = '5.0'

@@ -78,7 +78,12 @@ enum Vc1Transform {
   // MARK: Full transforms, results back into the block (residual, stride 8)
 
   /// Inverse 8x8 in place.
+  @inline(__always)
   static func inverse8x8(_ block: UnsafeMutablePointer<Int16>) {
+    if NativeSimd.enabled { dovo_vc1_itx8x8(block) } else { inverse8x8Reference(block) }
+  }
+
+  static func inverse8x8Reference(_ block: UnsafeMutablePointer<Int16>) {
     var tmp = (Row8.zero, Row8.zero, Row8.zero, Row8.zero, Row8.zero, Row8.zero, Row8.zero, Row8.zero)
     withUnsafeMutableBytes(of: &tmp) { raw in
       let t = raw.baseAddress!.assumingMemoryBound(to: Int32.self)
@@ -90,7 +95,12 @@ enum Vc1Transform {
   }
 
   /// Inverse 8x4 (8 wide, 4 tall) in place at [block] (stride 8).
+  @inline(__always)
   static func inverse8x4(_ block: UnsafeMutablePointer<Int16>) {
+    if NativeSimd.enabled { dovo_vc1_itx8x4(block) } else { inverse8x4Reference(block) }
+  }
+
+  static func inverse8x4Reference(_ block: UnsafeMutablePointer<Int16>) {
     var tmp = (Row8.zero, Row8.zero, Row8.zero, Row8.zero)
     withUnsafeMutableBytes(of: &tmp) { raw in
       let t = raw.baseAddress!.assumingMemoryBound(to: Int32.self)
@@ -101,7 +111,12 @@ enum Vc1Transform {
   }
 
   /// Inverse 4x8 (4 wide, 8 tall) in place at [block] (stride 8).
+  @inline(__always)
   static func inverse4x8(_ block: UnsafeMutablePointer<Int16>) {
+    if NativeSimd.enabled { dovo_vc1_itx4x8(block) } else { inverse4x8Reference(block) }
+  }
+
+  static func inverse4x8Reference(_ block: UnsafeMutablePointer<Int16>) {
     var tmp = (Row4.zero, Row4.zero, Row4.zero, Row4.zero, Row4.zero, Row4.zero, Row4.zero, Row4.zero)
     withUnsafeMutableBytes(of: &tmp) { raw in
       let t = raw.baseAddress!.assumingMemoryBound(to: Int32.self)
@@ -113,7 +128,12 @@ enum Vc1Transform {
   }
 
   /// Inverse 4x4 in place at [block] (stride 8).
+  @inline(__always)
   static func inverse4x4(_ block: UnsafeMutablePointer<Int16>) {
+    if NativeSimd.enabled { dovo_vc1_itx4x4(block) } else { inverse4x4Reference(block) }
+  }
+
+  static func inverse4x4Reference(_ block: UnsafeMutablePointer<Int16>) {
     var tmp = (Row4.zero, Row4.zero, Row4.zero, Row4.zero)
     withUnsafeMutableBytes(of: &tmp) { raw in
       let t = raw.baseAddress!.assumingMemoryBound(to: Int32.self)
@@ -145,6 +165,12 @@ enum Vc1Transform {
   /// Adds the [w]x[h] residual at [block] (stride 8) to [dst], clamping to 0…255.
   @inline(__always)
   static func add(_ block: UnsafePointer<Int16>, to dst: UnsafeMutablePointer<UInt8>, stride: Int, w: Int, h: Int) {
+    if NativeSimd.enabled { dovo_vc1_add_residual(block, dst, stride, Int32(w), Int32(h)) } else {
+      addReference(block, to: dst, stride: stride, w: w, h: h)
+    }
+  }
+
+  static func addReference(_ block: UnsafePointer<Int16>, to dst: UnsafeMutablePointer<UInt8>, stride: Int, w: Int, h: Int) {
     if w == 8 {
       for y in 0..<h {
         let r = SIMD8<Int32>(truncatingIfNeeded: UnsafeRawPointer(block + y * 8).loadUnaligned(as: SIMD8<Int16>.self))
@@ -167,6 +193,12 @@ enum Vc1Transform {
   /// Adds the constant [value] to a [w]x[h] area of [dst], clamping.
   @inline(__always)
   static func addConstant(_ value: Int32, to dst: UnsafeMutablePointer<UInt8>, stride: Int, w: Int, h: Int) {
+    if NativeSimd.enabled { dovo_vc1_add_constant(value, dst, stride, Int32(w), Int32(h)) } else {
+      addConstantReference(value, to: dst, stride: stride, w: w, h: h)
+    }
+  }
+
+  static func addConstantReference(_ value: Int32, to dst: UnsafeMutablePointer<UInt8>, stride: Int, w: Int, h: Int) {
     let add = SIMD8<Int32>(repeating: value)
     for y in 0..<h {
       let d = dst + y * stride
@@ -184,6 +216,12 @@ enum Vc1Transform {
   @inline(__always)
   static func put(_ block: UnsafePointer<Int16>, blockStride: Int, to dst: UnsafeMutablePointer<UInt8>,
                   stride: Int, bias: Int32) {
+    // The NEON form (dovo_vc1_put, checked equal) is no faster than this vector code.
+    putReference(block, blockStride: blockStride, to: dst, stride: stride, bias: bias)
+  }
+
+  static func putReference(_ block: UnsafePointer<Int16>, blockStride: Int, to dst: UnsafeMutablePointer<UInt8>,
+                           stride: Int, bias: Int32) {
     let b = SIMD8<Int32>(repeating: bias)
     for y in 0..<8 {
       let r = SIMD8<Int32>(truncatingIfNeeded: UnsafeRawPointer(block + y * blockStride).loadUnaligned(as: SIMD8<Int16>.self))
@@ -277,6 +315,10 @@ enum Vc1LegacyTransform {
 
   /// Inverse 8x8 in place (intra blocks; the result is the signed reconstruction).
   static func inverse8x8(_ block: UnsafeMutablePointer<Int16>) {
+    if NativeSimd.enabled { dovo_vc1_legacy_itx8x8(block) } else { inverse8x8Reference(block) }
+  }
+
+  static func inverse8x8Reference(_ block: UnsafeMutablePointer<Int16>) {
     for r in 0..<8 { row8(block + r * 8) }
     for c in 0..<8 {
       let v = column8(block + c)
@@ -287,6 +329,13 @@ enum Vc1LegacyTransform {
   /// Adds the inverse of the [w]x[h] block at [block] (stride 8) to [dst].
   static func add(_ block: UnsafeMutablePointer<Int16>, to dst: UnsafeMutablePointer<UInt8>, stride: Int,
                   w: Int, h: Int) {
+    if NativeSimd.enabled && w == 8 && h == 8 { dovo_vc1_legacy_add8x8(block, dst, stride) } else {
+      addReference(block, to: dst, stride: stride, w: w, h: h)
+    }
+  }
+
+  static func addReference(_ block: UnsafeMutablePointer<Int16>, to dst: UnsafeMutablePointer<UInt8>, stride: Int,
+                           w: Int, h: Int) {
     switch (w, h) {
     case (8, 8):
       for r in 0..<8 { row8(block + r * 8) }
