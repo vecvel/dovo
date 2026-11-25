@@ -271,7 +271,12 @@ VC-1 put kernel. Both pass their checks. WMA's MDCT already runs on Accelerate's
 1. Profile VP9 on the iPhone 17 Pro with `NativeSimd.enabled` on and off.
 2. Remaining kernels: 16-bit-lane transforms for 8-bit VP9 content, WMV 8x4/4x8, WMV mspel MC
    and loop filter, MPEG-4 quarter-pel/bilinear MC, X8 deblock, DTS LFE interpolation.
-3. Threading. VP9 already runs tile columns in parallel with a superblock-row pipeline on every
-   core, and MPEG-2 decodes slices in parallel. VC-1 and MPEG-4 Part 2 are single-threaded apart
-   from the VC-1 post filter. Next for them: split parsing from reconstruction by macroblock row
-   (VC-1 slices where present), then frame threading with reference-row progress waits.
+3. Threading (assessed 2026-11-26, not started). VP9 already runs tile columns in parallel with a
+   superblock-row pipeline on every core (`VpxParallel`), and MPEG-2 decodes slices in parallel.
+   VC-1/WMV and MPEG-4 Part 2 decode macroblocks on one thread. Only the VC-1 post filter runs in
+   parallel. The test media on this Mac hold no HD stream of these codecs, so a threading change
+   could not be measured or checked on realistic input. Plan: frame threading inside the decoder
+   (picture N's reconstruction on a worker while N + 1 parses, with row-progress waits before
+   motion compensation reads a reference row). `NativeVideoDecoder` already lets a decoder hold
+   pictures back and hand them over at `flush`, so the pipeline needs no change. After that,
+   parallel VC-1 slices (one context per slice) and parallel MPEG-4 video packets.
