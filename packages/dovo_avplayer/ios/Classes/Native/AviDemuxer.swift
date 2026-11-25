@@ -511,3 +511,18 @@ final class AviDemuxer: MediaReader {
     cursor.seek(saved)
   }
 }
+
+/// The keyframes of the `idx1` / OpenDML index, for the AirPlay packager's VOD playlists. Only for
+/// video whose chunks come in presentation order: with B-frames packed in decode order the index
+/// times aren't the pictures' times, and the packager scans instead.
+extension AviDemuxer: MediaKeyframeIndex {
+  func keyframeTimesNs(track: Int) -> [Int64] {
+    if !indexLoaded { loadIndex() }
+    guard let s = streams.first(where: { $0.index == track && $0.isVideo }), s.reorder == nil, !s.sizes.isEmpty else { return [] }
+    var out: [Int64] = []
+    for k in 0..<s.sizes.count where s.sizes[k] & 0x8000_0000 == 0 {
+      out.append(s.ns(units: Int64(k)) - s.ns(units: 0))
+    }
+    return out
+  }
+}

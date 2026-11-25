@@ -24,7 +24,7 @@ struct MkvElement {
 }
 
 /// A Matroska / WebM file: its tracks, length and frames in storage order.
-final class MkvDemuxer: MediaReader {
+final class MkvDemuxer: MediaReader, MediaTrackFiltering {
   // Element ids.
   private enum Id {
     static let ebml: UInt32 = 0x1A45_DFA3
@@ -130,6 +130,9 @@ final class MkvDemuxer: MediaReader {
   private var trackIndex: [Int: Int] = [:]
   /// Tracks whose frames are zlib-compressed (ContentCompAlgo 0), by number.
   private var deflated: Set<Int> = []
+  /// Only these tracks' blocks are read whole (MediaTrackFiltering); the others are skipped after
+  /// their track number.
+  var trackFilter: Set<Int>?
 
   /// Opens [url] (a file or an http(s) link) and reads everything before the first cluster; nil
   /// when it isn't Matroska.
@@ -573,6 +576,42 @@ final class MkvDemuxer: MediaReader {
     return out
   }
 
+  /// The clusters the Cues name for [track], in file order (empty without Cues for it).
+  func cueClusterOffsets(track: Int) -> [Int64] {
+    loadCuesIfNeeded()
+    var seen = Set<Int64>()
+    return cues.filter { $0.track == track }.map(\.clusterOffset).filter { seen.insert($0).inserted }.sorted()
+  }
+
+  /// The frames of the cluster at [offset] (only the filtered tracks' when a filter is set). The
+  /// reading position is left as it was.
+  func packets(inClusterAt offset: Int64) -> [MediaPacket] {
+    guard let cluster = element(at: offset), cluster.id == Id.cluster else { return [] }
+    let saved = (position, clusterTimestamp, pending)
+    defer { (position, clusterTimestamp, pending) = saved }
+    pending.removeAll()
+    clusterTimestamp = 0
+    let end = cluster.end ?? segmentEnd
+    var at = cluster.dataStart
+    var out: [MediaPacket] = []
+    while at < end, let e = element(at: at) {
+      // An unknown-size cluster ends where the next one starts.
+      if e.id == Id.cluster || e.id == Id.cues { break }
+      switch e.id {
+      case Id.clusterTimestamp: clusterTimestamp = Int64(uint(e))
+      case Id.simpleBlock:
+        if let size = e.size { readBlock(at: e.dataStart, size: size, simple: true, keyframeHint: nil, durationTicks: nil) }
+      case Id.blockGroup: readBlockGroup(e)
+      default: break
+      }
+      out += pending
+      pending.removeAll()
+      guard let next = e.end else { break }
+      at = next
+    }
+    return out
+  }
+
   // MARK: - Reading
 
   /// Moves to the cluster holding the last cue at or before [ns] (for [videoTrack] when it has
@@ -682,6 +721,19 @@ final class MkvDemuxer: MediaReader {
 
   private func readBlock(at start: Int64, size: Int64, simple: Bool, keyframeHint: Bool?, durationTicks: Int64?,
                          discardPaddingNs: Int64 = 0) {
+    if let filter = trackFilter, let head = source.read(start, Int(min(size, 8))), let first = head.first {
+      // The track number alone decides whether the block is read.
+      var length = 1
+      var mask: UInt8 = 0x80
+      while first & mask == 0 && length < 8 {
+        mask >>= 1
+        length += 1
+      }
+      guard head.count >= length else { return }
+      var number = Int(first & (mask &- 1))
+      for i in 1..<length { number = number << 8 | Int(head[head.startIndex + i]) }
+      guard filter.contains(number) else { return }
+    }
     guard size > 4, size < 64 * 1024 * 1024, let raw = source.read(start, Int(size)) else { return }
     let bytes = [UInt8](raw)
     // Track number (an EBML size), relative timestamp (signed 16-bit), flags.

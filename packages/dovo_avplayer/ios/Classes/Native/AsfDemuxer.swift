@@ -665,3 +665,27 @@ final class AsfDemuxer: MediaReader {
     }
   }
 }
+
+/// The keyframes behind the Simple Index, for the AirPlay packager's VOD playlists: each entry
+/// names the data packet holding the keyframe at or before its time step; that packet gives the
+/// keyframe's own time. Streams whose object times are decode times (reordered H.264 / HEVC) are
+/// scanned by the packager instead, as are files without the index.
+extension AsfDemuxer: MediaKeyframeIndex {
+  func keyframeTimesNs(track: Int) -> [Int64] {
+    guard let index = simpleIndex, let s = streams[track], s.reorder == nil, s.track.kind == .video else { return [] }
+    var out: [Int64] = []
+    var last: UInt32?
+    for packet in index.packets where packet != last {
+      last = packet
+      guard Int64(packet) < packetCount,
+            let raw = cursor.source.read(dataStart + Int64(packet) * Int64(packetSize), packetSize) else { continue }
+      raw.withUnsafeBytes { b in
+        Self.keyframeStarts(b, packetSize: packetSize, stream: track) { timeMs in
+          let t = (timeMs - prerollMs) * 1_000_000
+          if t >= 0, t > (out.last ?? .min) { out.append(t) }
+        }
+      }
+    }
+    return out
+  }
+}

@@ -521,3 +521,32 @@ struct Amf0Reader {
     }
   }
 }
+
+/// The keyframes of the onMetaData index (or of one walk over the tag headers), for the AirPlay
+/// packager's VOD playlists. Each keyframe's time is read from its own tag: the decode time plus
+/// the composition offset of AVC / HEVC, as the reader gives the frame.
+extension FlvDemuxer: MediaKeyframeIndex {
+  func keyframeTimesNs(track: Int) -> [Int64] {
+    guard track == Self.videoTrack else { return [] }
+    if !keyframesScanned { scanKeyframes() }
+    let saved = cursor.position
+    defer { cursor.seek(saved) }
+    var out: [Int64] = []
+    for k in keyframes {
+      cursor.seek(k.offset)
+      guard let tag = readTag(), tag.type == 9, let head = cursor.read(min(tag.size, 5)), let first = head.first else { continue }
+      // The metadata index may list tags that aren't keyframes (or aren't video at all).
+      guard first >> 4 == 1 else { continue }
+      var cts: Int64 = 0
+      let codec = first & 0x0F
+      if codec == 7 || codec == 12 {
+        // Only coded pictures (AVC packet type 1), not sequence headers or the end of sequence.
+        guard head.count >= 5, head[head.startIndex + 1] == 1 else { continue }
+        cts = Self.signed24(head, 2)
+      }
+      let t = tag.timeMs * 1_000_000 + cts * 1_000_000
+      if t > (out.last ?? .min) { out.append(t) }
+    }
+    return out
+  }
+}
