@@ -14,6 +14,10 @@
 /// Row groups past maxRow are zero. 32-bit wrapping arithmetic, as the 8-bit reference.
 void dovo_vp9_itx_add_u8(const int32_t *coefT, int txSize, int txType, int maxRow, uint8_t *dst, ptrdiff_t stride);
 
+/// The same for 10/12-bit samples, on 64-bit lanes as the high-depth reference.
+void dovo_vp9_itx_add_u16(const int32_t *coefT, int txSize, int txType, int maxRow, uint16_t *dst, ptrdiff_t stride,
+                          int maxValue);
+
 /// The lossless inverse Walsh-Hadamard transform of a 4x4 block (8.7.1.10) added to dst.
 void dovo_vp9_iwht_add_u8(const int32_t *coefT, uint8_t *dst, ptrdiff_t stride);
 void dovo_vp9_iwht_add_u16(const int32_t *coefT, uint16_t *dst, ptrdiff_t stride, int maxValue);

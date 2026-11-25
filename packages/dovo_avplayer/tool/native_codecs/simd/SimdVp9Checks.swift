@@ -81,26 +81,49 @@ private func itxCheck() -> Bool {
       return false
     }
   }
-  // 10/12-bit: the lossless and DC kernels (the full transforms keep the 64-bit Swift lanes).
+  // 10/12-bit: the full transforms (64-bit lanes), lossless and DC.
   let c = SampleBox<UInt16>(width: 32, height: 32, margin: 0), d = SampleBox<UInt16>(width: 32, height: 32, margin: 0)
-  for iteration in 0..<20_000 {
+  for iteration in 0..<40_000 {
     let bitDepth = iteration & 1 == 0 ? 10 : 12
-    let txSize = rng.int(0, 3), n = 4 << txSize
-    let lossless = rng.bool()
-    for i in 0..<(n * n) { coef[i] = lossless ? Int32(rng.edgy(-(1 << 20), 1 << 20)) : 0 }
-    if !lossless { coef[0] = Int32(truncatingIfNeeded: rng.edgy(-(1 << 30), 1 << 30)) }
+    let txSize = (iteration >> 1) % 4, n = 4 << txSize
+    let txType = rng.int(0, 3), maxRow = rng.int(0, n - 1)
+    let lossless = txSize == 0 && rng.int(0, 5) == 0
+    let eob = rng.int(0, 4) == 0 ? 1 : 2
+    let range = [64, 1 << 12, 1 << 19, Int(Int32.max)][rng.int(0, 3)]
+    let density = rng.int(1, 8)
+    for i in 0..<(n * n) {
+      let row = i % n
+      coef[i] = (lossless || row <= maxRow) && rng.int(0, density) == 0 ? Int32(truncatingIfNeeded: rng.edgy(-range, range)) : 0
+    }
+    if eob == 1 { for i in 1..<(n * n) { coef[i] = 0 } }
     randomFill(c, &rng, maxValue: (1 << bitDepth) - 1)
     d.copy(from: c)
     both({
-      Vp9InverseTransform.add(coef, txSize: lossless ? 0 : txSize, txType: 0, eob: 1, maxRow: 0, lossless: lossless,
+      Vp9InverseTransform.add(coef, txSize: txSize, txType: txType, eob: eob, maxRow: maxRow, lossless: lossless,
                               bitDepth: bitDepth, dst: c.origin, stride: c.stride, temp: temp)
     }, {
-      Vp9InverseTransform.add(coef, txSize: lossless ? 0 : txSize, txType: 0, eob: 1, maxRow: 0, lossless: lossless,
+      Vp9InverseTransform.add(coef, txSize: txSize, txType: txType, eob: eob, maxRow: maxRow, lossless: lossless,
                               bitDepth: bitDepth, dst: d.origin, stride: d.stride, temp: temp)
     })
-    if !SimdHarness.same("vp9 itx high", c.storage, d.storage, c.count, "bd \(bitDepth) lossless \(lossless)") {
+    if !SimdHarness.same("vp9 itx high", c.storage, d.storage, c.count,
+                         "bd \(bitDepth) tx \(n) type \(txType) maxRow \(maxRow) eob \(eob) lossless \(lossless)") {
       return false
     }
+  }
+  for txSize in [1, 3] {
+    let n = 4 << txSize
+    for i in 0..<(n * n) { coef[i] = Int32(rng.int(-1200, 1200)) }
+    SimdHarness.bench("vp9 itx \(n)x\(n) dct 10-bit", iterations: 5_000,
+                      reference: {
+                        NativeSimd.enabled = false
+                        Vp9InverseTransform.add(coef, txSize: txSize, txType: 0, eob: 2, maxRow: n - 1, lossless: false,
+                                                bitDepth: 10, dst: c.origin, stride: c.stride, temp: temp)
+                      },
+                      kernel: {
+                        NativeSimd.enabled = true
+                        Vp9InverseTransform.add(coef, txSize: txSize, txType: 0, eob: 2, maxRow: n - 1, lossless: false,
+                                                bitDepth: 10, dst: c.origin, stride: c.stride, temp: temp)
+                      })
   }
   // Speed: dense 8x8 and 32x32 blocks, realistic levels.
   for txSize in 0..<4 {

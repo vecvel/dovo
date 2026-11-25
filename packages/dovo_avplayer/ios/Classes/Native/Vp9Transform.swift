@@ -37,6 +37,11 @@ enum Vp9InverseTransform {
       dovo_vp9_itx_add_u8(coefT, Int32(txSize), Int32(txType), Int32(maxRow), dst.samples(UInt8.self), stride)
       return
     }
+    if simd && bitDepth > 8 && P.self == UInt16.self {
+      dovo_vp9_itx_add_u16(coefT, Int32(txSize), Int32(txType), Int32(maxRow), dst.samples(UInt16.self), stride,
+                           Int32(maxValue))
+      return
+    }
     if bitDepth == 8 {
       if log2 == 2 {
         run(SIMD4<Int32>.self, coefT, log2: log2, txType: txType, maxRow: maxRow, dst, stride, maxValue, temp)
