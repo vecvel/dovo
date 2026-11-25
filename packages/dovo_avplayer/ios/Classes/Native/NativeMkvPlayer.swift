@@ -65,6 +65,8 @@ final class NativeMkvPlayer: NSObject {
   // Main-thread state.
   private var plan: NativeMkvProbe.Plan?
   private var subtitles: NativeSubtitles?
+  /// The user's audio, picture and subtitle settings (NativeMkvPlayerSettings.swift).
+  let settings = NativePlayerSettings()
   private var url: URL?
   private var loading = false
   private var opened = false
@@ -118,6 +120,8 @@ final class NativeMkvPlayer: NSObject {
   private var qVideoFrameNs: Int64 = 41_708_333
   private var qAudioTrack: Int?
   private var qAudio: NativeFormats.Audio?
+  /// Audio played this much later than the picture (negative: earlier); the user's audio delay.
+  private var qAudioOffsetNs: Int64 = 0
   private var qDecoder: NativePcmDecoder?
   private var qVideoOff = false
   private var qHeld = false
@@ -401,7 +405,7 @@ final class NativeMkvPlayer: NSObject {
         setAudio(p.track, format)
         audio = format
       }
-      let pts = p.ptsNs - audio.delayNs
+      let pts = p.ptsNs - audio.delayNs + qAudioOffsetNs
       let end = pts + audio.frameNs
       lastEndNs = max(lastEndNs, end)
       if let decoder = qDecoder {
@@ -511,6 +515,36 @@ final class NativeMkvPlayer: NSObject {
     desiredRate = Self.clampRate(Float(rate))
     if isPlaying { synchronizer.rate = desiredRate }
     onChange()
+  }
+
+  /// Subtitles shown this much later than their timestamps (negative: earlier).
+  private(set) var subtitleDelayNs: Int64 = 0
+
+  /// The user's subtitle delay; takes effect on the next frame.
+  @MainActor
+  func setSubtitleDelay(ms: Int64) {
+    subtitleDelayNs = ms * 1_000_000
+    updateSubtitle(force: true)
+  }
+
+  /// The user's audio delay: audio queued from here on is shifted, and what is already queued is
+  /// read again from the playhead (an exact seek) so the change is heard at once.
+  @MainActor
+  func setAudioDelay(ms: Int64) async {
+    guard opened else { return }
+    let ns = ms * 1_000_000
+    await onQueue { self.qAudioOffsetNs = ns }
+    await seek(positionMs: currentNs / 1_000_000, exact: true)
+  }
+
+  /// Loads a subtitle file and shows it; false when it can't be read.
+  @MainActor
+  func addSubtitleFile(_ url: URL) -> Bool {
+    guard opened, let subtitles, let id = subtitles.addFile(url) else { return false }
+    subtitles.select(id)
+    updateSubtitle(force: true)
+    onChange()
+    return true
   }
 
   func setVolume(_ volume: Double) {
@@ -659,7 +693,7 @@ final class NativeMkvPlayer: NSObject {
       surface.setNativeSubtitle(nil, force: force)
       return
     }
-    let image = subtitles.image(atNs: currentNs, size: surface.nativeSubtitlePixelSize)
+    let image = subtitles.image(atNs: currentNs - subtitleDelayNs, size: surface.nativeSubtitlePixelSize)
     surface.setNativeSubtitle(image?.image, force: force)
     let animated = image?.animated ?? false
     if animated != (frameLink != nil) { updateFrameLink(animated: animated) }
@@ -861,6 +895,32 @@ final class NativeMkvPlayer: NSObject {
         }
         continuation.resume(returning: png)
       }
+    }
+  }
+
+  /// A thumbnail of the video at [url] (any container the readers know): the frame about a tenth
+  /// of the way in (at most 30 s), scaled so its longer side is at most [maxPixels], as PNG. Runs on
+  /// the calling thread; nil when no frame could be decoded.
+  static func thumbnail(url: URL, maxPixels: Int) -> Data? {
+    guard let reader = MediaReaders.open(url), let plan = NativeProbe.plan(reader) else { return nil }
+    let duration = max(reader.durationNs, 0)
+    let target = min(duration / 10, 30_000_000_000)
+    let png: Data?
+    if let format = plan.videoFormat {
+      png = decodeFrame(url: url, track: plan.video.number, format: format,
+                        keyframePrefix: NativeFormats.mpegSequenceHeader(plan.video), atNs: target)
+    } else {
+      png = decodeSoftwareFrame(url: url, track: plan.video, atNs: target)
+    }
+    guard let png, maxPixels > 0, let image = UIImage(data: png) else { return png }
+    let longest = max(image.size.width, image.size.height)
+    guard longest > CGFloat(maxPixels) else { return png }
+    let scale = CGFloat(maxPixels) / longest
+    let size = CGSize(width: (image.size.width * scale).rounded(), height: (image.size.height * scale).rounded())
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    return UIGraphicsImageRenderer(size: size, format: format).pngData { _ in
+      image.draw(in: CGRect(origin: .zero, size: size))
     }
   }
 

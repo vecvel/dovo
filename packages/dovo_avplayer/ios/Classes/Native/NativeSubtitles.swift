@@ -83,6 +83,30 @@ final class NativeSubtitles {
     }
   }
 
+  /// Loads a subtitle file the user picked (SRT, or ASS / SSA / VTT through the ASS reader) as a new
+  /// track; its id, or nil when it can't be read.
+  func addFile(_ url: URL) -> String? {
+    guard let text = Self.text(url) else { return nil }
+    lock.lock()
+    defer { lock.unlock() }
+    let id = "f\(tracks.count)"
+    let ext = url.pathExtension.lowercased()
+    if ext == "srt" {
+      let events = Self.srtEvents(text)
+      guard !events.isEmpty else { return nil }
+      scripts[id] = AssScript.srt()
+      sidecarEvents[id] = events
+    } else {
+      let (script, events) = AssEvents.fromFile(text)
+      guard !events.isEmpty else { return nil }
+      scripts[id] = script
+      sidecarEvents[id] = events
+    }
+    tracks.append(Track(id: id, title: url.deletingPathExtension().lastPathComponent, language: nil, isDefault: false,
+                        isForced: false, kind: ext == "srt" ? .srt : .ass, embedded: nil))
+    return id
+  }
+
   /// libmpv's default choice: a sidecar file first, then a forced track, then one flagged default.
   var defaultTrackId: String? {
     (tracks.first { $0.embedded == nil } ?? tracks.first { $0.isForced } ?? tracks.first { $0.isDefault })?.id

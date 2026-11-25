@@ -169,4 +169,43 @@ final class AvPlayerHostApiImpl: NSObject, AvPlayerHostApi, AvStateSink {
   }
 
   func cancelRewrap(jobId: String) throws { rewraps[jobId]?.cancel() }
+
+  // MARK: Thumbnails (any container the native readers know)
+
+  @MainActor
+  func grabFrame(path: String, maxPixels: Int64, outputPath: String) async throws -> Bool {
+    guard let input = AvCanPlayProbe.url(from: path), input.isFileURL,
+          let output = AvCanPlayProbe.url(from: outputPath), output.isFileURL else { return false }
+    return await withCheckedContinuation { continuation in
+      DispatchQueue.global(qos: .utility).async {
+        guard let png = NativeMkvPlayer.thumbnail(url: input, maxPixels: Int(maxPixels)) else {
+          return continuation.resume(returning: false)
+        }
+        continuation.resume(returning: (try? png.write(to: output, options: .atomic)) != nil)
+      }
+    }
+  }
+
+  // MARK: Native engine settings
+
+  func setAudioDelay(playerId: Int64, delayMs: Int64) throws { sessions[playerId]?.setAudioDelay(ms: delayMs) }
+
+  func setSubtitleDelay(playerId: Int64, delayMs: Int64) throws {
+    MainActor.assumeIsolated { sessions[playerId]?.setSubtitleDelay(ms: delayMs) }
+  }
+
+  func setAudioFilter(playerId: Int64, filter: AvAudioFilterMsg) throws { sessions[playerId]?.setAudioFilter(filter) }
+
+  func setVideoAdjust(playerId: Int64, adjust: AvVideoAdjustMsg) throws { sessions[playerId]?.setVideoAdjust(adjust) }
+
+  func setDeinterlace(playerId: Int64, on: Bool) throws { sessions[playerId]?.setDeinterlace(on) }
+
+  func setSubtitleStyle(playerId: Int64, style: AvSubtitleStyleMsg) throws {
+    MainActor.assumeIsolated { sessions[playerId]?.setSubtitleStyle(style) }
+  }
+
+  @MainActor
+  func addSubtitleFile(playerId: Int64, path: String) async throws -> Bool {
+    sessions[playerId]?.addSubtitleFile(path) ?? false
+  }
 }

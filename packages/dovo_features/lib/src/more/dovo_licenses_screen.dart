@@ -357,9 +357,22 @@ class DovoLicensesScreen extends StatefulWidget {
   State<DovoLicensesScreen> createState() => _DovoLicensesScreenState();
 }
 
+/// The notices of libmpv and the libraries built into it: none of them is in the iOS app, which
+/// plays with Dovo's own native engine.
+const Set<String> libmpvBundleNotices = {
+  'mpv', 'FFmpeg', 'FriBidi', 'libass', 'dav1d', 'FreeType', 'HarfBuzz', 'libpng', 'libxml2', 'Mbed TLS', //
+  'uchardet',
+};
+
+/// The notices that apply to the app on [platform] (iOS leaves out [libmpvBundleNotices]).
+List<BundledLicenseNotice> bundledNoticesFor(TargetPlatform platform) => [
+      for (final n in dovoBundledNotices)
+        if (platform != TargetPlatform.iOS || !libmpvBundleNotices.contains(n.name)) n,
+    ];
+
 class _DovoLicensesScreenState extends State<DovoLicensesScreen> {
   static final List<LicenseListItem> _bundled = [
-    for (final n in dovoBundledNotices)
+    for (final n in bundledNoticesFor(defaultTargetPlatform))
       LicenseListItem(name: n.name, subtitle: '${n.licence} · ${n.usedFor}', text: n.text),
   ];
 

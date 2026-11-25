@@ -217,7 +217,9 @@ final class AvPlayerSession: NSObject {
       return
     }
     isLocal = request.isLocalFile || url.isFileURL
-    if NativeProbe.isCandidate(url) {
+    HttpLinkHeaders.register(request.headers, for: url)
+    // Without libmpv every file AVPlayer can't play comes here forced; the readers sniff the bytes.
+    if request.forceNative == true || NativeProbe.isCandidate(url) {
       await openNative(request, url: url, generation: gen)
       return
     }
@@ -603,6 +605,31 @@ final class AvPlayerSession: NSObject {
       if r < 1, !item.canPlaySlowForward { r = 1 }
     }
     return r
+  }
+
+  // MARK: - Native engine only (the hybrid reopens an AVPlayer file there first)
+
+  func setAudioDelay(ms: Int64) {
+    guard let native else { return }
+    Task { @MainActor in await native.setAudioDelay(ms: ms) }
+  }
+
+  @MainActor
+  func setSubtitleDelay(ms: Int64) { native?.setSubtitleDelay(ms: ms) }
+
+  func setAudioFilter(_ filter: AvAudioFilterMsg) { native?.setAudioFilter(filter) }
+
+  func setVideoAdjust(_ adjust: AvVideoAdjustMsg) { native?.setVideoAdjust(adjust) }
+
+  func setDeinterlace(_ on: Bool) { native?.setDeinterlace(on) }
+
+  @MainActor
+  func setSubtitleStyle(_ style: AvSubtitleStyleMsg) { native?.setSubtitleStyle(style) }
+
+  @MainActor
+  func addSubtitleFile(_ path: String) -> Bool {
+    guard let native, let url = AvCanPlayProbe.url(from: path), url.isFileURL else { return false }
+    return native.addSubtitleFile(url)
   }
 
   func setVolume(_ volume: Double) {
