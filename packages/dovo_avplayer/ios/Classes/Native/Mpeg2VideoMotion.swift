@@ -80,7 +80,7 @@ enum Mpeg2Motion {
   }
 
   /// One block of one plane.
-  private static func block(_ src: UnsafeMutablePointer<UInt8>, _ stride: Int, _ width: Int, _ height: Int,
+  static func block(_ src: UnsafeMutablePointer<UInt8>, _ stride: Int, _ width: Int, _ height: Int,
                             _ x: Int, _ y: Int, _ mvx: Int, _ mvy: Int, _ dst: UnsafeMutablePointer<UInt8>,
                             _ dstStride: Int, _ w: Int, _ h: Int, _ average: Bool) {
     guard w > 0, h > 0 else { return }
@@ -88,6 +88,11 @@ enum Mpeg2Motion {
     let hx = mvx & 1, hy = mvy & 1
     guard ix >= 0, iy >= 0, ix + w + hx <= width, iy + h + hy <= height else {
       clampedBlock(src, stride, width, height, ix, iy, hx, hy, dst, dstStride, w, h, average)
+      return
+    }
+    if NativeSimd.enabled {
+      dovo_mpeg2_mc_u8(src + iy * stride + ix, stride, dst, dstStride, Int32(w), Int32(h), Int32(hx), Int32(hy),
+                       average ? 1 : 0)
       return
     }
     var s = UnsafePointer(src + iy * stride + ix)

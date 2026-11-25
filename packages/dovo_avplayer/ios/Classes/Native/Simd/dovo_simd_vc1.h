@@ -65,4 +65,9 @@ void dovo_vc1_chroma(uint8_t *dst, ptrdiff_t dstStride, const uint8_t *src, ptrd
 void dovo_m4v_halfpel(const uint8_t *src, ptrdiff_t srcStride, uint8_t *dst, ptrdiff_t dstStride, int w, int h, int dx,
                       int dy, int rounding, int average);
 
+/// MPEG-1/2 half-sample prediction of a w x h block at src (inside the reference): hx, hy select
+/// the half-sample average; with average set the result is averaged into dst.
+void dovo_mpeg2_mc_u8(const uint8_t *src, ptrdiff_t stride, uint8_t *dst, ptrdiff_t dstStride, int w, int h, int hx,
+                      int hy, int average);
+
 #endif

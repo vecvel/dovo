@@ -218,11 +218,13 @@ umbrella header, or through `-import-objc-header Simd/dovo_simd.h` in the harnes
 call a kernel while `NativeSimd.enabled` is set. The Swift code they replace stays as the
 reference, and `tool/native_codecs/run.sh simd [name]` checks every kernel against it on random
 and edge input, which must match exactly, then prints the speed-up. Run of 2026-11-25 on an M2:
-39 checks pass, 0 fail.
+39 checks pass, 0 fail. Run of 2026-11-26 after the merge of `v1.2-wip` (step 6): 64 checks pass,
+0 fail (kernel checks plus the whole-decoder audio and video checks below).
 
 | Kernel | Speed-up over the Swift reference |
 |---|---|
 | VP9 inverse DCT/ADST, 8-bit: 4x4 / 8x8 / 16x16 / 32x32 | 26–31 ns / 65–76 ns / 232–252 ns / 1.0 µs per block (see note) |
+| VP9 inverse DCT/ADST, 10/12-bit (64-bit lanes): 8x8 / 32x32 | 137 ns / 2.6 µs per block (see note) |
 | VP9 lossless iWHT 4x4 (8/10/12-bit) | x18 |
 | VP9 DC-only add 16x16 (8/10/12-bit) | 25 ns per block (see note) |
 | VP9 loop filter, 8-bit, 4-wide and 16-wide, vertical / horizontal edges | x11.6–14.1 / x22–38 |
@@ -235,6 +237,7 @@ and edge input, which must match exactly, then prints the speed-up. Run of 2026-
 | X8 intra IDCT and add | x8.41 |
 | MPEG-4 Part 2 IDCT | x9.35 |
 | MPEG-2 IDCT | x1.67 |
+| MPEG-1/2 half-sample MC 16x16: copy / horizontal / both, put and average | x5.69 / x2.31 / x1.64, x2.54 / x1.56 / x1.66 |
 | VC-1 overlap smoothing, vertical / horizontal edge | x1.06 / x1.79 |
 | VC-1 bicubic / half-pel / chroma MC | x1.69 / x2.96 / x2.73 |
 | MPEG-4 half-pel MC | x2.95 |
@@ -250,8 +253,8 @@ instead. Profile the decoder on a device before quoting a speed-up.
 Whole-decoder video checks (`run.sh simd video`): every stream below decodes to identical
 pictures with and without the kernels (hash of every plane). Decode time of the first 400
 packets, reference -> kernels: VP9 8-bit x3.8–26.7 (lf_deltas 1538 -> 75 ms, tiling-pedestrian
-1275 -> 65 ms, yuv444 884 -> 47 ms), VP9 10-bit 4:2:0 x2.55, 12-bit 4:2:2 x2.37 (their inverse
-transforms are still Swift), VC-1 advanced x1.39, VC-1 interlaced x1.14, WMV1 x1.45, WMV2 x1.12,
+1275 -> 65 ms, yuv444 884 -> 47 ms), VP9 10-bit 4:2:0 x8.1, 12-bit 4:2:2 x8.9 (with the 64-bit-lane
+transform kernel; x2.4–2.6 before it), VC-1 advanced x1.39, VC-1 interlaced x1.14, WMV1 x1.45, WMV2 x1.12,
 WMV2 X8 x1.19, WMV8 X8 intra x1.17, MS-MPEG4 v3 x1.74, MPEG-4 ASP x1.21, FLV1 x1.37, MPEG-2 x1.16.
 The VP9 figures confirm the note above: the generic Swift paths are slow in the decoder too.
 
@@ -266,9 +269,8 @@ VC-1 put kernel. Both pass their checks. WMA's MDCT already runs on Accelerate's
 
 **Next steps:**
 1. Profile VP9 on the iPhone 17 Pro with `NativeSimd.enabled` on and off.
-2. Remaining kernels: VP9 10-bit inverse transforms (64-bit lanes), 16-bit-lane transforms for
-   8-bit content, WMV 8x4/4x8, WMV mspel MC and loop filter, MPEG-4 quarter-pel/bilinear MC,
-   MPEG-2 MC, X8 deblock, DTS LFE interpolation.
+2. Remaining kernels: 16-bit-lane transforms for 8-bit VP9 content, WMV 8x4/4x8, WMV mspel MC
+   and loop filter, MPEG-4 quarter-pel/bilinear MC, X8 deblock, DTS LFE interpolation.
 3. Threading. VP9 already runs tile columns in parallel with a superblock-row pipeline on every
    core, and MPEG-2 decodes slices in parallel. VC-1 and MPEG-4 Part 2 are single-threaded apart
    from the VC-1 post filter. Next for them: split parsing from reconstruction by macroblock row
