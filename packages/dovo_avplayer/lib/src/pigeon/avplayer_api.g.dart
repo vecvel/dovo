@@ -182,6 +182,7 @@ class AvOpenRequest {
     this.startMs,
     this.title,
     this.artist,
+    this.nativeFallback,
   });
 
   /// A `file://` URL or an http(s) URL (HLS included).
@@ -204,6 +205,10 @@ class AvOpenRequest {
 
   String? artist;
 
+  /// An MP4 / MOV that AVPlayer refuses opens in the native engine instead of failing as
+  /// unsupported (the native engine is on).
+  bool? nativeFallback;
+
   List<Object?> _toList() {
     return <Object?>[
       url,
@@ -215,6 +220,7 @@ class AvOpenRequest {
       startMs,
       title,
       artist,
+      nativeFallback,
     ];
   }
 
@@ -233,6 +239,7 @@ class AvOpenRequest {
       startMs: result[6] as int?,
       title: result[7] as String?,
       artist: result[8] as String?,
+      nativeFallback: result[9] as bool?,
     );
   }
 
@@ -245,7 +252,7 @@ class AvOpenRequest {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(url, other.url) && _deepEquals(isLocalFile, other.isLocalFile) && _deepEquals(autoplay, other.autoplay) && _deepEquals(volume, other.volume) && _deepEquals(muted, other.muted) && _deepEquals(rate, other.rate) && _deepEquals(startMs, other.startMs) && _deepEquals(title, other.title) && _deepEquals(artist, other.artist);
+    return _deepEquals(url, other.url) && _deepEquals(isLocalFile, other.isLocalFile) && _deepEquals(autoplay, other.autoplay) && _deepEquals(volume, other.volume) && _deepEquals(muted, other.muted) && _deepEquals(rate, other.rate) && _deepEquals(startMs, other.startMs) && _deepEquals(title, other.title) && _deepEquals(artist, other.artist) && _deepEquals(nativeFallback, other.nativeFallback);
   }
 
   @override
@@ -254,7 +261,7 @@ class AvOpenRequest {
 
   @override
   String toString() {
-    return 'AvOpenRequest(url: $url, isLocalFile: $isLocalFile, autoplay: $autoplay, volume: $volume, muted: $muted, rate: $rate, startMs: $startMs, title: $title, artist: $artist)';
+    return 'AvOpenRequest(url: $url, isLocalFile: $isLocalFile, autoplay: $autoplay, volume: $volume, muted: $muted, rate: $rate, startMs: $startMs, title: $title, artist: $artist, nativeFallback: $nativeFallback)';
   }
 }
 
@@ -655,14 +662,16 @@ class AvPlayerHostApi {
   final String pigeonVar_messageChannelSuffix;
 
 
-  Future<AvCanPlayResult> canPlay(String url) async {
+  /// With [nativeFallback], an MP4 / MOV that AVFoundation refuses is asked of the native engine
+  /// (its own MP4 reader) before the answer is no.
+  Future<AvCanPlayResult> canPlay(String url, bool nativeFallback) async {
     final pigeonVar_channelName = 'dev.flutter.pigeon.dovo_avplayer.AvPlayerHostApi.canPlay$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[url]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[url, nativeFallback]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
         pigeonVar_replyList,

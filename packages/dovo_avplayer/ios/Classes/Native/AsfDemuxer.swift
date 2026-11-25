@@ -10,7 +10,12 @@
 // - Data object: fixed-size packets with their error correction data and payload parsing
 //   information; single and multiple payloads, compressed payloads (several small objects in one),
 //   and media objects split over payloads, put back together per stream.
-// - Times: each media object's presentation time in milliseconds, less the preroll.
+// - Times: each media object's presentation time in milliseconds, less the preroll. H.264 / HEVC
+//   whose object times turn out to be decode times (they rise while the picture order counts fall)
+//   get presentation times from the order counts (PresentationReorder): a frame shows at the time
+//   of the frame decoded at its display index.
+// - Video: HDR SEI messages and Dolby Vision RPUs of the first frames fill the track's colour; a
+//   new sequence parameter set mid-stream (another resolution) brings a new format with its packet.
 // - Seeking: the Simple Index object when the file has one, else a bisection on the packets' send
 //   times and a short forward scan for the last keyframe at or before the target.
 //
@@ -62,6 +67,20 @@ final class AsfDemuxer: MediaReader {
     var objectTimeMs: Int64 = 0
     var objectKey = false
     var collecting = false
+    // H.264 / HEVC whose object times are decode times: presentation order from the order counts.
+    var counter: PictureOrderCounter?
+    var reorder: PresentationReorder?
+    var held: [(data: Data, keyframe: Bool, format: MediaTrack?)] = []
+    /// Object times (ns) by decode index, the last [timeSlots] of them.
+    var times = [Int64](repeating: 0, count: Stream.timeSlots)
+    var decoded: Int64 = 0
+    var awaitKeyframe = false
+    /// A configuration change waiting for the next packet.
+    var format: MediaTrack?
+    // The open-time probe of the first objects.
+    var probe: (counter: PictureOrderCounter, pocs: [Int], timesMs: [Int64], signals: VideoStreamSignals)?
+
+    static let timeSlots = 128
 
     init(number: Int) { self.number = number }
 
@@ -69,6 +88,21 @@ final class AsfDemuxer: MediaReader {
       object.removeAll(keepingCapacity: true)
       collecting = false
       splitter?.reset()
+      counter?.forget()
+      reorder?.reset()
+      held.removeAll(keepingCapacity: true)
+      decoded = 0
+      awaitKeyframe = reorder != nil
+    }
+
+    /// The presentation time of display index [d]: the time of the frame decoded at that index, or
+    /// counted on from the last one for frames shown later than the last decoded.
+    func time(display d: Int64) -> Int64 {
+      let last = decoded - 1
+      if d <= last, last - d < Int64(Stream.timeSlots), d >= 0 { return times[Int(d % Int64(Stream.timeSlots))] }
+      let frame = track.defaultDurationNs ?? 41_708_333
+      let lastTime = last >= 0 ? times[Int(last % Int64(Stream.timeSlots))] : 0
+      return lastTime + (d - last) * frame
     }
   }
 
@@ -242,24 +276,50 @@ final class AsfDemuxer: MediaReader {
     }
   }
 
-  /// H.264 without parameter sets in its header: the first objects carry them.
+  /// The first objects of each H.264 / HEVC stream: parameter sets the header lacks, HDR SEI
+  /// messages and Dolby Vision units, and whether the object times are decode times (they rise
+  /// while the order counts fall: B-frames), which turns on reordering by order count.
   private func findParameterSets() {
+    let probed = streams.values.filter { $0.video?.framing.codec != nil }
+    guard !probed.isEmpty || streams.values.contains(where: { $0.video?.needsSniff == true }) else { return }
+    for s in probed {
+      guard let codec = s.video?.framing.codec else { continue }
+      s.probe = (PictureOrderCounter(codec: codec, record: s.track.codecPrivate), [], [], VideoStreamSignals())
+    }
     func waiting(_ s: Stream) -> Bool {
       if s.video?.needsSniff == true { return true }
       guard case .annexB? = s.video?.framing else { return false }
       return !(s.video?.params?.isComplete ?? true)
     }
-    guard streams.values.contains(where: waiting) else { return }
+    func probing(_ s: Stream) -> Bool { s.probe.map { $0.pocs.count < 48 || !$0.signals.sawKeyframe } ?? false }
     collectParameters = true
     restart()
     var reads = 0
-    while streams.values.contains(where: waiting), reads < 2000, readPacket() { reads += 1 }
+    while streams.values.contains(where: { waiting($0) || probing($0) }), reads < 2000, readPacket() { reads += 1 }
     collectParameters = false
     for s in streams.values {
       guard var video = s.video else { continue }
       video.finish()
       video.track.language = s.track.language
       video.track.unsupportedEncoding = s.track.unsupportedEncoding
+      if let probe = s.probe, let codec = video.framing.codec {
+        probe.signals.apply(to: &video.track)
+        let sorted = probe.timesMs.sorted()
+        if video.track.defaultDurationNs == nil,
+           let step = zip(sorted.dropFirst(), sorted).map({ $0 - $1 }).filter({ $0 > 0 }).min() {
+          video.track.defaultDurationNs = step * 1_000_000
+        }
+        // An order count below the one before (not at a restart, marked Int.min) while the times
+        // keep rising: the times are decode times.
+        let pocs = probe.pocs
+        let falls = zip(pocs.dropFirst(), pocs).contains { $0 != Int.min && $1 != Int.min && $0 < $1 }
+        let rising = zip(probe.timesMs.dropFirst(), probe.timesMs).allSatisfy { $0 >= $1 }
+        if falls, rising {
+          s.counter = PictureOrderCounter(codec: codec, record: video.track.codecPrivate)
+          s.reorder = PresentationReorder(codec: codec)
+        }
+      }
+      s.probe = nil
       s.video = video
       s.track = video.track
     }
@@ -414,23 +474,69 @@ final class AsfDemuxer: MediaReader {
   /// One whole media object.
   private func deliver(_ s: Stream, _ data: UnsafeRawBufferPointer, timeMs: Int64, key: Bool) {
     if collectParameters {
-      // A tag the reader doesn't know: the first frame tells the codec.
-      if s.video?.needsSniff == true, !data.isEmpty { s.video = s.video?.redetected(from: Data(data)) }
-      if case .annexB = s.video?.framing { s.video?.params?.collect(data, AnnexB.units(data)) }
+      // A tag the reader doesn't know: the first frame tells the codec (an H.264 / HEVC one is then
+      // probed like the others).
+      if s.video?.needsSniff == true, !data.isEmpty {
+        s.video = s.video?.redetected(from: Data(data))
+        if s.probe == nil, let codec = s.video?.framing.codec {
+          s.probe = (PictureOrderCounter(codec: codec, record: s.video?.track.codecPrivate), [], [], VideoStreamSignals())
+        }
+      }
+      guard let framing = s.video?.framing, let (codec, units) = framing.units(data) else { return }
+      if case .annexB = framing { s.video?.params?.collect(data, units) }
+      if s.probe != nil, s.probe!.pocs.count < 48 || !s.probe!.signals.sawKeyframe {
+        let picture = s.probe!.counter.picture(data, units)
+        s.probe!.pocs.append(picture.map { $0.restarts ? Int.min : $0.poc } ?? Int.min)
+        s.probe!.timesMs.append(timeMs)
+        s.probe!.signals.scan(data, units, codec: codec, keyframe: VideoFrames.isKeyframe(data, units, codec: codec))
+      }
       return
     }
     let ptsNs = (timeMs - prerollMs) * 1_000_000
     if let video = s.video {
       let (out, keyframe) = video.framing.frame(Data(data), opaqueKeyframe: key)
       guard !out.isEmpty else { return }
-      pending.append(MediaPacket(track: s.number, ptsNs: ptsNs, durationNs: s.track.defaultDurationNs,
-                                 keyframe: keyframe, data: out))
+      if s.awaitKeyframe {
+        guard keyframe else { return }
+        s.awaitKeyframe = false
+      }
+      // A new sequence parameter set mid-stream (another resolution): a new format from here.
+      if keyframe, case .annexB(let codec) = video.framing,
+         let change = out.withUnsafeBytes({ VideoParameterSets.change($0, AnnexB.lengthPrefixedUnits($0, lengthSize: 4), codec: codec,
+                                                                    current: s.track.codecPrivate) }) {
+        s.track = s.track.reconfigured(record: change.record, info: change.info)
+        s.video?.track = s.track
+        s.format = s.track
+      }
+      let format = s.format
+      s.format = nil
+      guard s.reorder != nil else {
+        pending.append(MediaPacket(track: s.number, ptsNs: ptsNs, durationNs: s.track.defaultDurationNs,
+                                   keyframe: keyframe, data: out, format: format))
+        return
+      }
+      let picture = out.withUnsafeBytes { s.counter?.picture($0, AnnexB.lengthPrefixedUnits($0, lengthSize: video.framing.lengthSize)) }
+      let index = s.decoded
+      s.times[Int(index % Int64(Stream.timeSlots))] = ptsNs
+      s.decoded += 1
+      s.held.append((out, keyframe, format))
+      if let indexes = s.reorder?.push(picture, decodeIndex: index) { release(s, indexes) }
     } else if let splitter = s.splitter {
       splitter.push(data, ptsNs: ptsNs)
       drain(s, final: false)
     } else {
       pending.append(MediaPacket(track: s.number, ptsNs: ptsNs, durationNs: nil, keyframe: true, data: Data(data)))
     }
+  }
+
+  /// Hands out the oldest held frames of [s] at display [indexes].
+  private func release(_ s: Stream, _ indexes: [Int64]) {
+    guard !indexes.isEmpty else { return }
+    for (frame, display) in zip(s.held, indexes) {
+      pending.append(MediaPacket(track: s.number, ptsNs: s.time(display: display), durationNs: s.track.defaultDurationNs,
+                                 keyframe: frame.keyframe, data: frame.data, format: frame.format))
+    }
+    s.held.removeFirst(min(indexes.count, s.held.count))
   }
 
   private func drain(_ s: Stream, final: Bool) {
@@ -451,7 +557,10 @@ final class AsfDemuxer: MediaReader {
       if !readPacket() {
         guard !flushed else { return nil }
         flushed = true
-        for s in streams.values { drain(s, final: true) }
+        for s in streams.values {
+          drain(s, final: true)
+          if let indexes = s.reorder?.flush() { release(s, indexes) }
+        }
         if pending.isEmpty { return nil }
       }
     }
@@ -467,7 +576,8 @@ final class AsfDemuxer: MediaReader {
     guard ns > 0, packetCount > 0 else { return }
     let video = streams[videoTrack ?? -1] ?? streams.values.first { $0.track.kind == .video }
     if let index = simpleIndex, video != nil {
-      let entry = min(Int(ns / index.intervalNs), index.packets.count - 1)
+      // Index times are object times, which run the preroll ahead of presentation.
+      let entry = min(Int((ns + prerollMs * 1_000_000) / index.intervalNs), index.packets.count - 1)
       nextPacketIndex = min(Int64(index.packets[entry]), packetCount - 1)
       return
     }

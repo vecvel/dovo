@@ -77,7 +77,7 @@ final class FakeAvPlayerHost implements AvPlayerHost {
   }
 
   @override
-  Future<AvCanPlayResult> canPlay(String url) async {
+  Future<AvCanPlayResult> canPlay(String url, {bool nativeFallback = false}) async {
     canPlayUrls.add(url);
     final gate = canPlayGate;
     if (gate != null) await gate.future;

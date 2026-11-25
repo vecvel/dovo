@@ -23,6 +23,20 @@ const Set<String> nativeEngineExtensions = {
   'mkv', 'webm', 'ts', 'm2ts', 'mts', 'm2t', 'avi', 'flv', 'ogv', 'asf', 'wmv', 'mpg', 'mpeg', 'vob', //
 };
 
+/// MP4 / QuickTime files AVPlayer plays itself; with the native engine on, one AVPlayer refuses
+/// (DTS, TrueHD, FLAC, Opus or PCM sound, MPEG-2 or VP9 video, …) goes to the native engine's own
+/// MP4 reader before libmpv. They still route to AVPlayer first ([routeFor]); [nativeFallbackFor]
+/// tells the native side it may take them over.
+const Set<String> nativeFallbackExtensions = {'mp4', 'm4v', 'mov'};
+
+/// Whether [source] may fall back from AVPlayer to the native engine (an MP4 / MOV file or link
+/// while [nativeEngine] is on): `canPlay` then answers for the native engine when AVFoundation says
+/// no, and `open` plays it natively instead of failing as unsupported.
+bool nativeFallbackFor(MediaSource source, {required bool nativeEngine}) =>
+    nativeEngine &&
+    (source.httpHeaders?.isEmpty ?? true) &&
+    nativeFallbackExtensions.contains(mediaExtension(source));
+
 /// URL schemes AVPlayer opens. RTSP, RTMP and every other scheme are libmpv's.
 const Set<String> _avPlayerNetworkSchemes = {'http', 'https'};
 

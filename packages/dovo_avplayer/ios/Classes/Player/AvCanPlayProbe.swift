@@ -3,8 +3,9 @@
 // `canPlay`: whether AVFoundation plays a URL, asked before the hybrid engine routes to AVPlayer.
 // An AVURLAsset loads `playable`, `hasProtectedContent` and `tracks`; the URL is playable only if
 // playable, not protected and with at least one track (HLS playlists list no asset tracks, so they
-// need none). Loading that takes longer than 4 s counts as not playable. The reason never carries
-// the URL.
+// need none). Loading that takes longer than 4 s counts as not playable. With the native engine on,
+// an MP4 / MOV AVFoundation refuses gets the native engine's answer (its own MP4 reader). The reason
+// never carries the URL.
 
 import AVFoundation
 import Foundation
@@ -25,14 +26,23 @@ enum AvCanPlayProbe {
     return ["file", "http", "https"].contains(scheme) ? url : nil
   }
 
-  /// The probe result for [raw] (main thread in, main thread out).
-  static func probe(_ raw: String) async -> AvCanPlayResult {
+  /// The probe result for [raw] (main thread in, main thread out). With [nativeFallback], an MP4 /
+  /// MOV that AVFoundation refuses (not a timeout, not protected) is asked of the native engine.
+  static func probe(_ raw: String, nativeFallback: Bool = false) async -> AvCanPlayResult {
     guard let url = url(from: raw) else {
       return AvCanPlayResult(playable: false, hasVideo: false, hasAudio: false, reason: "unsupported scheme")
     }
     // A container the native engine reads (MKV, WebM, TS, M2TS, AVI, FLV, Ogg, ASF): the native
     // engine answers (the hybrid only asks when it is on).
     if NativeProbe.isCandidate(url) { return await NativeProbe.probe(url) }
+    let answer = await avFoundation(url)
+    guard !answer.playable, nativeFallback, NativeProbe.isFallbackCandidate(url),
+          answer.reason != "timeout", answer.reason != "protected" else { return answer }
+    let native = await NativeProbe.probe(url)
+    return native.playable ? native : answer
+  }
+
+  private static func avFoundation(_ url: URL) async -> AvCanPlayResult {
     let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: false])
     let keys = ["playable", "hasProtectedContent", "tracks"]
     let loaded = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in

@@ -6,17 +6,31 @@
 // bytes work too).
 //
 // - Programme: the PAT names the first programme's PMT; the PMT lists the elementary streams, typed
-//   by stream_type and their descriptors (registration, AC-3 / E-AC-3 / DTS / AAC, language).
+//   by stream_type and their descriptors (registration, AC-3 / E-AC-3 / DTS / AAC, language, Dolby
+//   Vision, DVB subtitling, teletext). Both tables are watched while reading: a new PMT version or
+//   stream list (a broadcast's next programme, joined recordings) keeps the streams it still lists, and a stream on a new PID takes
+//   over the track of a vanished one of the same kind; its configuration goes out as a new format
+//   with its first packet. Every PMT version is kept with where it started, so a seek reads the
+//   programme that was on air there.
 // - PES: payloads are reassembled per PID, with PTS / DTS (33-bit, 90 kHz) made relative to the
 //   file's first time; a wrap past 2^33 is undone against that base.
 // - Video: H.264 and HEVC access units are rewritten from Annex B to 4-byte length-prefixed NAL
 //   units, and the avcC / hvcC record is built from the first parameter sets, so VideoToolbox and
-//   the MP4 writer take them as they take Matroska's.
+//   the MP4 writer take them as they take Matroska's. A keyframe whose SPS is new (another
+//   resolution) brings a new format. HDR SEI messages and Dolby Vision RPUs of the first frames
+//   fill the track's colour (VideoStreamSignals).
 // - Audio: ADTS AAC, AC-3, E-AC-3 (Blu-ray: AC-3 core plus E-AC-3 extension), MPEG audio and DTS /
-//   DTS-HD are split into frames (AudioFraming); TrueHD packets lose the AC-3 frames Blu-ray
-//   interleaves with them; Blu-ray LPCM is unpacked to little-endian PCM; LATM / LOAS AAC becomes raw
-//   AAC with its AudioSpecificConfig (LatmFraming).
-// - Subtitles: PGS segments are gathered into display sets, one packet each, as Matroska stores them.
+//   DTS-HD are split into frames (AudioFraming); a lasting change of rate, channels or AAC config
+//   brings a new format. TrueHD packets lose the AC-3 frames Blu-ray interleaves with them; Blu-ray
+//   LPCM is unpacked to little-endian PCM; LATM / LOAS AAC becomes raw AAC with its
+//   AudioSpecificConfig (LatmFraming).
+// - Subtitles: PGS segments are gathered into display sets, one packet each, as Matroska stores
+//   them; DVB subtitle PES packets (ETSI EN 300 743) pass whole to NativeDvbSubtitleDecoder;
+//   teletext subtitle pages (ETSI EN 300 472 / ETS 300 706) are decoded here into UTF-8 text, one
+//   track per page the teletext descriptor lists, each packet showing until the next.
+// - Probe: PAT and PMT, then the start of the file until every audio and video stream has shown
+//   its format (4 MB at most); a stream still silent is looked for with 1 MB ranged reads further
+//   in, so a link costs a few small requests rather than one long one.
 // - Seeking: a first guess from the average bitrate, a bisection on the video PID's times, then a
 //   short forward scan for the last keyframe at or before the target.
 // - Duration: the last time near the end of the file minus the first.
@@ -45,7 +59,18 @@ final class MpegTsDemuxer: MediaReader {
     case trueHd
     case blurayPcm
     case pgs
+    case dvbSubtitle
+    case teletext([TeletextSubtitleDecoder.PageAddress])
     case raw
+  }
+
+  /// One elementary stream as a PMT lists it.
+  private struct Entry {
+    let pid: Int
+    let payload: Payload
+    var track: MediaTrack
+    /// Teletext: the tracks of the pages after the first.
+    var extraTracks: [MediaTrack] = []
   }
 
   /// One elementary stream's reassembly state.
@@ -53,6 +78,9 @@ final class MpegTsDemuxer: MediaReader {
     let pid: Int
     let payload: Payload
     var track: MediaTrack
+    var extraTracks: [MediaTrack]
+    /// The codec id the PMT gave (the track's may be refined by the first frame).
+    let declaredCodec: String
     /// The PES being gathered (header included) and what its header said.
     var pes: [UInt8] = []
     var synced = false
@@ -66,23 +94,38 @@ final class MpegTsDemuxer: MediaReader {
     var auPts: Int64?
     var auDts: Int64?
     var params: VideoParameterSets?
+    var signals: VideoStreamSignals?
     var lastVideoNs: Int64?
     var splitter: AudioFrameSplitter?
     var latm: LatmFramer?
     // PGS: the display set being gathered.
     var pgsSet: [UInt8] = []
     var pgsPts: Int64?
+    var teletext: TeletextSubtitleDecoder?
     /// Raw 90 kHz times of the first PES packets (probe).
     var seen = false
     var probeTimes: [Int64] = []
+    /// What the player had for this track before this stream took it over (a new PMT): a format
+    /// goes out once this stream's own configuration is known and differs.
+    var previous: MediaTrack?
+    /// A new configuration for the next packet.
+    var format: MediaTrack?
+    /// Consecutive audio frames whose header differs from the track's.
+    var changedFrames = 0
 
-    init(pid: Int, payload: Payload, track: MediaTrack) {
-      self.pid = pid
-      self.payload = payload
-      self.track = track
-      if case .framed(let kind) = payload { splitter = AudioFrameSplitter(kind: kind) }
-      if case .video(let codec) = payload { params = VideoParameterSets(codec: codec) }
-      if case .latm = payload { latm = LatmFramer() }
+    init(_ entry: Entry) {
+      pid = entry.pid
+      payload = entry.payload
+      track = entry.track
+      extraTracks = entry.extraTracks
+      declaredCodec = entry.track.codecId
+      switch entry.payload {
+      case .framed(let kind): splitter = AudioFrameSplitter(kind: kind)
+      case .video(let codec): params = VideoParameterSets(codec: codec)
+      case .latm: latm = LatmFramer()
+      case .teletext(let pages): teletext = TeletextSubtitleDecoder(pages: pages)
+      default: break
+      }
     }
 
     func reset() {
@@ -97,13 +140,34 @@ final class MpegTsDemuxer: MediaReader {
       latm?.reset()
       pgsSet.removeAll(keepingCapacity: true)
       pgsPts = nil
+      teletext?.reset()
+      changedFrames = 0
     }
+
+    /// The pending format, handed out once.
+    func takeFormat() -> MediaTrack? {
+      defer { format = nil }
+      return format
+    }
+
+    /// The track number of teletext page [index].
+    func pageTrack(_ index: Int) -> Int { index == 0 ? track.number : extraTracks[index - 1].number }
   }
 
   private var streams: [Int: Stream] = [:]
   /// The first PTS, 90 kHz: every time is relative to it.
   private var base: Int64 = 0
   private var probing = true
+
+  // Programme tables.
+  private var pmtPid = -1
+  private var pmtIdentity = -1
+  private var sections: [Int: [UInt8]] = [:]
+  /// Every PMT version seen, with the offset where it took over (the first at the file start).
+  private var programs: [(offset: Int64, identity: Int, entries: [Entry])] = []
+  /// The PIDs that ever carried each track number, and what each PID carried (seeking).
+  private var trackPids: [Int: Set<Int>] = [:]
+  private var pidPayloads: [Int: Payload] = [:]
 
   // Reading.
   private var position: Int64
@@ -115,6 +179,9 @@ final class MpegTsDemuxer: MediaReader {
 
   private static let chunkPackets = 512
   private static let ptsMask: Int64 = (1 << 33) - 1
+  private static let probeStart: Int64 = 4 * 1024 * 1024
+  private static let probeWindow: Int64 = 1024 * 1024
+  private static let teletextShownNs: Int64 = 12_000_000_000
 
   /// The packet size and the offset of the first whole packet in [head], or nil when [head] isn't
   /// a transport stream.
@@ -141,6 +208,15 @@ final class MpegTsDemuxer: MediaReader {
     probe()
     guard !tracks.isEmpty else { return nil }
     probing = false
+    // The probe filled the first programme's tracks: later restores of it start from them.
+    if !programs.isEmpty {
+      programs[0].entries = programs[0].entries.map { e in
+        guard let s = streams[e.pid] else { return e }
+        var copy = e
+        copy.track = s.track
+        return copy
+      }
+    }
     readDuration()
     rewind(to: firstPacket)
   }
@@ -215,40 +291,50 @@ final class MpegTsDemuxer: MediaReader {
 
   // MARK: - Programme
 
+  /// The PSI section that ends in this packet of [h]'s PID, when one does.
+  private func section(_ h: Header, _ p: UnsafeRawBufferPointer) -> [UInt8]? {
+    var bytes = UnsafeRawBufferPointer(rebasing: p[h.payload])
+    if h.start {
+      let pointer = Int(bytes[0])
+      guard pointer + 1 < bytes.count else {
+        sections[h.pid] = nil
+        return nil
+      }
+      bytes = UnsafeRawBufferPointer(rebasing: bytes[(1 + pointer)...])
+      sections[h.pid] = [UInt8](bytes)
+    } else if sections[h.pid] != nil {
+      sections[h.pid]?.append(contentsOf: bytes)
+    } else {
+      return nil
+    }
+    guard let s = sections[h.pid], s.count >= 3 else { return nil }
+    let length = 3 + (Int(s[1] & 0x0F) << 8 | Int(s[2]))
+    guard s.count >= length else {
+      if s.count > 4096 { sections[h.pid] = nil }
+      return nil
+    }
+    sections[h.pid] = nil
+    return Array(s[0..<length])
+  }
+
   /// Reads the PAT and the first programme's PMT from the start of the file.
   private func readProgram() -> Bool {
-    var pmtPid: Int?
-    var section: [UInt8] = []
-    var sectionPid = -1
     var packets = 0
     while packets < 50_000 {
       packets += 1
       let done: Bool? = withNextPacket { p in
         let h = Self.header(p)
-        let wanted = pmtPid ?? 0
-        guard h.pid == wanted, !h.payload.isEmpty else { return false }
-        var bytes = UnsafeRawBufferPointer(rebasing: p[h.payload])
-        if h.start {
-          let pointer = Int(bytes[0])
-          guard pointer + 1 < bytes.count else { return false }
-          bytes = UnsafeRawBufferPointer(rebasing: bytes[(1 + pointer)...])
-          section = [UInt8](bytes)
-          sectionPid = h.pid
-        } else if sectionPid == h.pid, !section.isEmpty {
-          section.append(contentsOf: bytes)
-        } else {
+        guard h.pid == 0 || h.pid == pmtPid, !h.payload.isEmpty, let table = section(h, p) else { return false }
+        if h.pid == 0 {
+          if let pid = Self.parsePat(table) { pmtPid = pid }
           return false
         }
-        guard section.count >= 3 else { return false }
-        let length = 3 + (Int(section[1] & 0x0F) << 8 | Int(section[2]))
-        guard section.count >= length else { return false }
-        let table = Array(section[0..<length])
-        section.removeAll()
-        if wanted == 0 {
-          pmtPid = Self.parsePat(table)
-          return false
-        }
-        return parsePmt(table)
+        guard let (identity, entries) = pmtEntries(table), !entries.isEmpty else { return false }
+        pmtIdentity = identity
+        programs = [(firstPacket, identity, entries)]
+        for e in entries { streams[e.pid] = Stream(e) }
+        noteTracks()
+        return true
       }
       guard let done else { return false }
       if done { return true }
@@ -268,8 +354,10 @@ final class MpegTsDemuxer: MediaReader {
     return nil
   }
 
-  private func parsePmt(_ s: [UInt8]) -> Bool {
-    guard s.count >= 16, s[0] == 0x02 else { return false }
+  /// The PMT's identity (its version and stream list) and its streams (numbered by PID, as at open).
+  private func pmtEntries(_ s: [UInt8]) -> (Int, [Entry])? {
+    guard s.count >= 16, s[0] == 0x02 else { return nil }
+    let version = Int(s[5] >> 1) & 0x1F
     let programInfo = Int(s[10] & 0x0F) << 8 | Int(s[11])
     var hdmv = packetSize == 192
     var i = 12
@@ -280,6 +368,7 @@ final class MpegTsDemuxer: MediaReader {
       i += 2 + len
     }
     i = 12 + programInfo
+    var entries: [Entry] = []
     var audioCount = 0
     while i + 5 <= s.count - 4 {
       let type = Int(s[i])
@@ -287,21 +376,54 @@ final class MpegTsDemuxer: MediaReader {
       let infoLength = Int(s[i + 3] & 0x0F) << 8 | Int(s[i + 4])
       let descriptors = Array(s[(i + 5)..<min(i + 5 + infoLength, s.count - 4)])
       i += 5 + infoLength
-      guard streams[pid] == nil, let (payload, kind, codecId) = Self.classify(type, descriptors, hdmv: hdmv) else { continue }
+      guard !entries.contains(where: { $0.pid == pid }),
+            let (payload, kind, codecId) = Self.classify(type, descriptors, hdmv: hdmv) else { continue }
       var t = MediaTrack()
       t.number = pid
       t.kind = kind
       t.codecId = codecId
       t.language = Self.language(descriptors)
+      var extra: [MediaTrack] = []
       if kind == .audio {
         t.isDefault = audioCount == 0
         audioCount += 1
-      } else if kind == .subtitle {
-        t.isDefault = false
       }
-      streams[pid] = Stream(pid: pid, payload: payload, track: t)
+      switch payload {
+      case .video(.hevc):
+        t.dolbyVision = Self.dolbyVision(descriptors, track: t)
+      case .dvbSubtitle:
+        // The first language's composition and ancillary pages, as Matroska's S_DVBSUB keeps them.
+        if let body = Self.descriptorTags(descriptors).first(where: { $0.tag == 0x59 })?.body, body.count >= 8 {
+          let b = Array(body)
+          t.language = Self.languageCode(b[0..<3]) ?? t.language
+          t.codecPrivate = Data([b[4], b[5], b[6], b[7], b[3]])
+        }
+        t.isDefault = false
+      case .teletext(let pages):
+        guard !pages.isEmpty else { continue }
+        t.isDefault = false
+        t.language = pages[0].language ?? t.language
+        t.name = pages[0].hearingImpaired ? "SDH" : nil
+        for (k, page) in pages.enumerated().dropFirst() {
+          var extraTrack = t
+          extraTrack.number = pid | k << 13
+          extraTrack.language = page.language
+          extraTrack.name = page.hearingImpaired ? "SDH" : nil
+          extra.append(extraTrack)
+        }
+      default:
+        if kind == .subtitle { t.isDefault = false }
+      }
+      entries.append(Entry(pid: pid, payload: payload, track: t, extraTracks: extra))
     }
-    return !streams.isEmpty
+    // The version and the streams: joined recordings repeat version numbers with other streams.
+    var identity = Hasher()
+    identity.combine(version)
+    for e in entries {
+      identity.combine(e.pid)
+      identity.combine(e.track.codecId)
+    }
+    return (identity.finalize(), entries)
   }
 
   private static func descriptorTags(_ d: [UInt8]) -> [(tag: UInt8, body: ArraySlice<UInt8>)] {
@@ -316,11 +438,48 @@ final class MpegTsDemuxer: MediaReader {
     return out
   }
 
-  private static func language(_ d: [UInt8]) -> String? {
-    guard let body = descriptorTags(d).first(where: { $0.tag == 0x0A })?.body, body.count >= 3,
-          let code = String(bytes: body.prefix(3), encoding: .ascii), code != "und",
+  private static func languageCode(_ bytes: ArraySlice<UInt8>) -> String? {
+    guard bytes.count >= 3, let code = String(bytes: bytes.prefix(3), encoding: .ascii), code != "und",
           code.allSatisfy({ $0.isLetter }) else { return nil }
     return code.lowercased()
+  }
+
+  private static func language(_ d: [UInt8]) -> String? {
+    descriptorTags(d).first(where: { $0.tag == 0x0A }).flatMap { languageCode($0.body) }
+  }
+
+  /// The Dolby Vision video stream descriptor (tag 0xB0) as a configuration record, for a stream
+  /// whose base layer is in this PID and that has no enhancement layer (profile 7 plays its base).
+  private static func dolbyVision(_ d: [UInt8], track: MediaTrack) -> (type: String, record: Data)? {
+    guard let body = descriptorTags(d).first(where: { $0.tag == 0xB0 })?.body, body.count >= 4 else { return nil }
+    let b = Array(body)
+    let bits = Int(b[2]) << 8 | Int(b[3])
+    let profile = bits >> 9, level = (bits >> 3) & 0x3F
+    let rpu = bits & 4 != 0, el = bits & 2 != 0, bl = bits & 1 != 0
+    guard rpu, bl, !el else { return nil }
+    let compatibility = b.count >= 5 ? Int(b[4] >> 4) : 0
+    return (profile > 7 ? "dvvC" : "dvcC",
+            DolbyVisionRecords.record(profile: profile, level: level, compatibility: compatibility))
+  }
+
+  /// Teletext subtitle pages of a teletext descriptor (tag 0x56, or 0x46 for VBI teletext).
+  private static func teletextPages(_ d: [UInt8]) -> [TeletextSubtitleDecoder.PageAddress] {
+    var pages: [TeletextSubtitleDecoder.PageAddress] = []
+    for (tag, body) in descriptorTags(d) where tag == 0x56 || tag == 0x46 {
+      let b = Array(body)
+      var i = 0
+      while i + 5 <= b.count {
+        let type = Int(b[i + 3] >> 3)
+        let magazine = Int(b[i + 3] & 7)
+        if type == 2 || type == 5 {
+          pages.append(TeletextSubtitleDecoder.PageAddress(magazine: magazine == 0 ? 8 : magazine, page: Int(b[i + 4]),
+                                                          language: languageCode(b[i..<(i + 3)]),
+                                                          hearingImpaired: type == 5))
+        }
+        i += 5
+      }
+    }
+    return pages
   }
 
   /// What a stream_type (and its descriptors) carries.
@@ -350,7 +509,8 @@ final class MpegTsDemuxer: MediaReader {
         case 0x7A: return (.framed(.ac3), .audio, "A_EAC3")
         case 0x7B: return (.framed(.dts), .audio, "A_DTS")
         case 0x7C: return (.framed(.adts), .audio, "A_AAC")
-        case 0x59: return (.raw, .subtitle, "S_DVBSUB")
+        case 0x59: return (.dvbSubtitle, .subtitle, "S_DVBSUB")
+        case 0x56, 0x46: return (.teletext(teletextPages(d)), .subtitle, TeletextSubtitleDecoder.codecId)
         case 0x05:
           switch String(bytes: body.prefix(4), encoding: .ascii) ?? "" {
           case "AC-3": return (.framed(.ac3), .audio, "A_AC3")
@@ -369,24 +529,109 @@ final class MpegTsDemuxer: MediaReader {
     }
   }
 
+  /// Records which PIDs carry which track numbers (seeking follows a track across PMT versions).
+  private func noteTracks() {
+    for s in streams.values {
+      trackPids[s.track.number, default: []].insert(s.pid)
+      pidPayloads[s.pid] = s.payload
+    }
+  }
+
+  /// A PAT or PMT section met while reading.
+  private func programTable(_ table: [UInt8], pid: Int) {
+    if pid == 0 {
+      if let pmt = Self.parsePat(table), pmt != pmtPid {
+        pmtPid = pmt
+        pmtIdentity = -1
+      }
+      return
+    }
+    guard !probing, let (identity, entries) = pmtEntries(table), identity != pmtIdentity, !entries.isEmpty else { return }
+    pmtIdentity = identity
+    let at = position - Int64(packetSize)
+    if let last = programs.last, at > last.offset { programs.append((at, identity, entries)) }
+    switchProgram(to: entries)
+  }
+
+  /// Takes the streams of [entries] in place of the current ones: a stream on the same PID with the
+  /// same codec goes on as it is; one on a new PID takes over the track of a vanished stream of the
+  /// same kind (in PID order), so the player keeps its track numbers.
+  private func switchProgram(to entries: [Entry]) {
+    var next: [Int: Stream] = [:]
+    for e in entries {
+      if let s = streams[e.pid], s.declaredCodec == e.track.codecId { next[e.pid] = s }
+    }
+    var freed: [MediaTrack.Kind: [MediaTrack]] = [:]
+    for s in streams.values.sorted(by: { $0.pid < $1.pid }) where next[s.pid] == nil {
+      freed[s.track.kind, default: []].append(s.track)
+    }
+    for var e in entries where next[e.pid] == nil {
+      let previous = freed[e.track.kind]?.isEmpty == false ? freed[e.track.kind]?.removeFirst() : nil
+      if let previous {
+        e.track.number = previous.number
+        e.track.isDefault = previous.isDefault
+      }
+      let s = Stream(e)
+      s.previous = previous
+      // A restored programme's video already knows its configuration.
+      if case .video = s.payload, s.track.codecPrivate != nil { announce(s) }
+      next[e.pid] = s
+    }
+    streams = next
+    noteTracks()
+  }
+
+  /// Notes which tracks the new PIDs of a later PMT will carry (as switchProgram will map them).
+  private func noteLaterProgramme(_ entries: [Entry]) {
+    var freed: [MediaTrack.Kind: [Int]] = [:]
+    let listed = Set(entries.map(\.pid))
+    for s in streams.values.sorted(by: { $0.pid < $1.pid }) where !listed.contains(s.pid) {
+      freed[s.track.kind, default: []].append(s.track.number)
+    }
+    for e in entries where streams[e.pid] == nil {
+      guard let number = freed[e.track.kind]?.first else { continue }
+      freed[e.track.kind]?.removeFirst()
+      trackPids[number, default: []].insert(e.pid)
+      pidPayloads[e.pid] = e.payload
+    }
+  }
+
+  /// When [s] took over a track from another stream: a format once its own configuration differs.
+  private func announce(_ s: Stream) {
+    guard let previous = s.previous else { return }
+    s.previous = nil
+    let t = s.track
+    if previous.codecId != t.codecId || previous.codecPrivate != t.codecPrivate || previous.sampleRate != t.sampleRate
+      || previous.channels != t.channels || previous.width != t.width || previous.height != t.height {
+      s.format = t
+    }
+  }
+
   // MARK: - Probe and duration
 
-  /// Reads from the start until every stream has told its format (or 24 MB): parameter sets, the
-  /// first audio frame, and the first times, which set the base.
+  /// Whether [s] still has to show its format (parameter sets, the first frame, the frame length).
+  private static func isOpen(_ s: Stream) -> Bool {
+    switch s.payload {
+    case .video:
+      return s.track.codecPrivate == nil || (s.track.defaultDurationNs == nil && s.probeTimes.count < 12)
+        || (s.signals?.sawKeyframe == false && s.probeTimes.count < 12)
+    case .framed, .latm, .trueHd, .blurayPcm: return !s.seen
+    default: return false
+    }
+  }
+
+  /// Reads until every stream has told its format: the first [probeStart] bytes in order, then
+  /// [probeWindow] reads further in for streams still silent. The earliest first time sets the base.
   private func probe() {
-    let limit = firstPacket + 24 * 1024 * 1024
-    while position < min(limit, source.size) {
-      let open = streams.values.contains { s in
-        switch s.payload {
-        case .video: return s.track.codecPrivate == nil || s.probeTimes.count < 24
-        case .framed, .latm, .trueHd, .blurayPcm: return !s.seen
-        default: return false
-        }
-      }
-      guard open else { break }
-      guard step() else { break }
-      pending.removeAll(keepingCapacity: true)
-      pendingHead = 0
+    for s in streams.values { if case .video = s.payload { s.signals = VideoStreamSignals() } }
+    scan(until: firstPacket + Self.probeStart)
+    var offset = firstPacket + 2 * Self.probeStart
+    while streams.values.contains(where: Self.isOpen), offset < source.size {
+      for s in streams.values { s.reset() }
+      position = aligned(offset)
+      chunk = Data()
+      scan(until: position + Self.probeWindow)
+      offset *= 2
     }
     // The base: the earliest first time among the streams (wrap-aware, against the first one).
     let firsts = streams.values.compactMap { $0.probeTimes.first }
@@ -404,6 +649,8 @@ final class MpegTsDemuxer: MediaReader {
           let steps = zip(sorted.dropFirst(), sorted).map { $0 - $1 }.filter { $0 > 0 }
           if let step = steps.min() { t.defaultDurationNs = step * 100_000 / 9 }
         }
+        s.signals?.apply(to: &t)
+        s.signals = nil
       case .framed, .latm, .trueHd, .blurayPcm:
         guard s.seen else { continue } // declared but silent: leave it out
       default:
@@ -411,11 +658,21 @@ final class MpegTsDemuxer: MediaReader {
       }
       s.track = t
       list.append(t)
+      list.append(contentsOf: s.extraTracks)
     }
     tracks = list.sorted { $0.kind.sortOrder < $1.kind.sortOrder || ($0.kind == $1.kind && $0.number < $1.number) }
     if !tracks.contains(where: { $0.kind == .audio && $0.isDefault }),
        let first = tracks.firstIndex(where: { $0.kind == .audio }) {
       tracks[first].isDefault = true
+    }
+  }
+
+  /// Steps through packets up to [limit] while a stream is open.
+  private func scan(until limit: Int64) {
+    while position < min(limit, source.size), streams.values.contains(where: Self.isOpen) {
+      guard step() else { break }
+      pending.removeAll(keepingCapacity: true)
+      pendingHead = 0
     }
   }
 
@@ -427,22 +684,38 @@ final class MpegTsDemuxer: MediaReader {
 
   private func ns(_ raw: Int64) -> Int64 { Self.signedDelta(raw, base) * 100_000 / 9 }
 
-  /// The duration from the last times near the end of the file.
+  /// The duration from the last times near the end of the file: the last 512 KB first, 4 MB when
+  /// those hold no time.
+  /// A programme the end of the file has on other PIDs (joined recordings, a channel's later
+  /// show) is noted too, so the duration and seeking follow its streams before reading reaches it.
   private func readDuration() {
-    let window: Int64 = 4 * 1024 * 1024
-    let pids = Set(tracks.map(\.number))
-    var start = max(firstPacket, source.size - window)
-    start = firstPacket + (start - firstPacket) / Int64(packetSize) * Int64(packetSize)
-    position = start
-    chunk = Data()
     var last: Int64?
-    while let time = withNextPacket({ p -> Int64? in
-      let h = Self.header(p)
-      guard h.start, pids.contains(h.pid), !h.payload.isEmpty else { return nil }
-      return Self.pesTimes(UnsafeRawBufferPointer(rebasing: p[h.payload]))?.pts
-    }) {
-      if let time { last = max(last ?? .min, ns(time)) }
+    for window: Int64 in [512 * 1024, 4 * 1024 * 1024] {
+      position = aligned(source.size - window)
+      chunk = Data()
+      sections.removeAll()
+      var tailPmt = pmtPid
+      var times: [Int: Int64] = [:]
+      while let _ = withNextPacket({ p in
+        let h = Self.header(p)
+        guard !h.payload.isEmpty else { return }
+        if h.pid == 0 || h.pid == tailPmt {
+          guard let table = section(h, p) else { return }
+          if h.pid == 0 {
+            tailPmt = Self.parsePat(table) ?? tailPmt
+          } else if let (identity, entries) = pmtEntries(table), identity != pmtIdentity {
+            noteLaterProgramme(entries)
+          }
+          return
+        }
+        guard h.start, let pts = Self.pesTimes(UnsafeRawBufferPointer(rebasing: p[h.payload]))?.pts else { return }
+        times[h.pid] = max(times[h.pid] ?? .min, ns(pts))
+      }) {}
+      let pids = trackPids.values.reduce(into: Set<Int>()) { $0.formUnion($1) }
+      last = times.filter { pids.contains($0.key) }.values.max()
+      if last != nil || window >= source.size { break }
     }
+    sections.removeAll()
     guard let last, last > 0 else { return }
     let frame = tracks.first { $0.kind == .video }?.defaultDurationNs ?? 0
     durationNs = last + frame
@@ -470,7 +743,12 @@ final class MpegTsDemuxer: MediaReader {
   private func step() -> Bool {
     let read: Void? = withNextPacket { p in
       let h = Self.header(p)
-      guard let s = streams[h.pid], !h.payload.isEmpty else { return }
+      guard !h.payload.isEmpty else { return }
+      if h.pid == 0 || h.pid == pmtPid {
+        if let table = section(h, p) { programTable(table, pid: h.pid) }
+        return
+      }
+      guard let s = streams[h.pid] else { return }
       if h.start {
         if s.synced { finishPes(s) }
         s.synced = true
@@ -562,11 +840,20 @@ final class MpegTsDemuxer: MediaReader {
         emitBlurayPcm(s, payload)
       case .pgs:
         gatherPgs(s, payload)
+      case .dvbSubtitle:
+        guard let pts = s.pts, !probing else { return }
+        emit(MediaPacket(track: s.track.number, ptsNs: ns(pts), durationNs: nil, keyframe: true, data: Data(payload)))
+      case .teletext:
+        guard let pts = s.pts, !probing, let decoder = s.teletext else { return }
+        for page in decoder.decode(payload, ptsNs: ns(pts)) {
+          emit(MediaPacket(track: s.pageTrack(page.index), ptsNs: page.ptsNs, durationNs: Self.teletextShownNs,
+                           keyframe: true, data: Data(page.text.utf8)))
+        }
       case .otherVideo, .raw:
         guard let pts = s.pts else { return }
         s.seen = true
-        emit(MediaPacket(track: s.pid, ptsNs: ns(pts), durationNs: nil, keyframe: Self.hasSequenceHeader(payload),
-                         data: Data(payload), dtsNs: s.dts.map(ns)))
+        emit(MediaPacket(track: s.track.number, ptsNs: ns(pts), durationNs: nil, keyframe: Self.hasSequenceHeader(payload),
+                         data: Data(payload), dtsNs: s.dts.map(ns), format: probing ? nil : s.takeFormat()))
       }
     }
   }
@@ -588,17 +875,26 @@ final class MpegTsDemuxer: MediaReader {
     let packet: MediaPacket? = s.au.withUnsafeBytes { bytes in
       let units = AnnexB.units(bytes)
       guard !units.isEmpty else { return nil }
-      if probing, s.track.codecPrivate == nil, s.params?.collect(bytes, units) == true,
-         let record = s.params?.record() {
-        s.track.codecPrivate = record
-        s.params?.info?.apply(to: &s.track)
+      let keyframe = VideoFrames.isKeyframe(bytes, units, codec: codec)
+      if s.track.codecPrivate == nil {
+        // The first parameter sets (at open, or of a stream a new PMT brought).
+        if s.params?.collect(bytes, units) == true, let record = s.params?.record() {
+          s.track.codecPrivate = record
+          s.params?.info?.apply(to: &s.track)
+          if !probing { announce(s) }
+        }
+      } else if !probing, keyframe,
+                let change = VideoParameterSets.change(bytes, units, codec: codec, current: s.track.codecPrivate) {
+        s.track = s.track.reconfigured(record: change.record, info: change.info)
+        s.format = s.track
       }
-      guard !probing else { return nil }
+      if probing, s.signals?.sawKeyframe == false { s.signals?.scan(bytes, units, codec: codec, keyframe: keyframe) }
+      guard !probing, s.track.codecPrivate != nil else { return nil }
       let pts = s.auPts.map(ns) ?? (s.lastVideoNs.map { $0 + frameNs } ?? 0)
       s.lastVideoNs = pts
-      return MediaPacket(track: s.pid, ptsNs: pts, durationNs: s.track.defaultDurationNs,
-                         keyframe: VideoFrames.isKeyframe(bytes, units, codec: codec),
-                         data: AnnexB.lengthPrefixed(bytes, units, codec: codec), dtsNs: s.auDts.map(ns) ?? pts)
+      return MediaPacket(track: s.track.number, ptsNs: pts, durationNs: s.track.defaultDurationNs, keyframe: keyframe,
+                         data: AnnexB.lengthPrefixed(bytes, units, codec: codec), dtsNs: s.auDts.map(ns) ?? pts,
+                         format: s.takeFormat())
     }
     if let packet { emit(packet) }
   }
@@ -606,17 +902,26 @@ final class MpegTsDemuxer: MediaReader {
   private func drainAudio(_ s: Stream, final: Bool) {
     guard let splitter = s.splitter else { return }
     while let frame = splitter.next(final: final) {
+      let h = frame.header
       if !s.seen {
         s.seen = true
-        let h = frame.header
-        // Blu-ray E-AC-3 starts with its AC-3 core frame: the stream type keeps it E-AC-3.
-        if s.track.codecId != "A_EAC3" { s.track.codecId = h.codecId }
-        s.track.sampleRate = h.sampleRate
-        s.track.channels = h.channels
-        s.track.codecPrivate = h.config
+        takeAudioHeader(s, h)
+        if !probing { announce(s) }
+      } else if !probing {
+        // A lasting change (two frames running) of the format: another programme's audio.
+        let t = s.track
+        let changed = h.sampleRate != t.sampleRate || h.channels != t.channels
+          || (t.codecId != "A_EAC3" && h.codecId != t.codecId) || (h.config != nil && h.config != t.codecPrivate)
+        s.changedFrames = changed ? s.changedFrames + 1 : 0
+        if s.changedFrames >= 2 {
+          s.changedFrames = 0
+          takeAudioHeader(s, h)
+          s.format = s.track
+        }
       }
       guard let pts = frame.ptsNs else { continue }
-      emit(MediaPacket(track: s.pid, ptsNs: pts, durationNs: frame.header.durationNs, keyframe: true, data: frame.data))
+      emit(MediaPacket(track: s.track.number, ptsNs: pts, durationNs: h.durationNs, keyframe: true, data: frame.data,
+                       format: probing ? nil : s.takeFormat()))
     }
   }
 
@@ -628,10 +933,20 @@ final class MpegTsDemuxer: MediaReader {
         s.track.sampleRate = frame.sampleRate
         s.track.channels = frame.channels
         s.track.codecPrivate = frame.config
+        if !probing { announce(s) }
       }
       guard let pts = frame.ptsNs else { continue }
-      emit(MediaPacket(track: s.pid, ptsNs: pts, durationNs: frame.durationNs, keyframe: true, data: frame.data))
+      emit(MediaPacket(track: s.track.number, ptsNs: pts, durationNs: frame.durationNs, keyframe: true, data: frame.data,
+                       format: probing ? nil : s.takeFormat()))
     }
+  }
+
+  private func takeAudioHeader(_ s: Stream, _ h: AudioFrameHeader) {
+    // Blu-ray E-AC-3 starts with its AC-3 core frame: the stream type keeps it E-AC-3.
+    if s.track.codecId != "A_EAC3" { s.track.codecId = h.codecId }
+    s.track.sampleRate = h.sampleRate
+    s.track.channels = h.channels
+    s.track.codecPrivate = h.config
   }
 
   /// A TrueHD PES: the AC-3 frames Blu-ray interleaves for older players are dropped.
@@ -645,9 +960,11 @@ final class MpegTsDemuxer: MediaReader {
       s.seen = true
       s.track.sampleRate = Double(major.sampleRate)
       s.track.channels = min(major.bestSpeakers.count, 8)
+      if !probing { announce(s) }
     }
     guard let pts = s.pts else { return }
-    emit(MediaPacket(track: s.pid, ptsNs: ns(pts), durationNs: nil, keyframe: true, data: Data(rest)))
+    emit(MediaPacket(track: s.track.number, ptsNs: ns(pts), durationNs: nil, keyframe: true, data: Data(rest),
+                     format: probing ? nil : s.takeFormat()))
   }
 
   /// A Blu-ray LPCM PES: its 4-byte header, then big-endian samples with odd channel counts padded
@@ -668,6 +985,7 @@ final class MpegTsDemuxer: MediaReader {
       s.track.sampleRate = rate
       s.track.channels = channels
       s.track.bitDepth = bytes * 8
+      if !probing { announce(s) }
     }
     let frames = (payload.count - 4) / (coded * bytes)
     guard frames > 0, let pts = s.pts else { return }
@@ -684,7 +1002,8 @@ final class MpegTsDemuxer: MediaReader {
       }
     }
     let duration = Int64(Double(frames) / rate * 1_000_000_000)
-    emit(MediaPacket(track: s.pid, ptsNs: ns(pts), durationNs: duration, keyframe: true, data: out))
+    emit(MediaPacket(track: s.track.number, ptsNs: ns(pts), durationNs: duration, keyframe: true, data: out,
+                     format: probing ? nil : s.takeFormat()))
   }
 
   /// PGS segments: a presentation composition starts a display set, END closes it.
@@ -700,7 +1019,7 @@ final class MpegTsDemuxer: MediaReader {
       }
       if s.pgsPts != nil { s.pgsSet.append(contentsOf: UnsafeRawBufferPointer(rebasing: payload[i..<end])) }
       if type == 0x80, let pts = s.pgsPts {
-        emit(MediaPacket(track: s.pid, ptsNs: ns(pts), durationNs: nil, keyframe: true, data: Data(s.pgsSet)))
+        emit(MediaPacket(track: s.track.number, ptsNs: ns(pts), durationNs: nil, keyframe: true, data: Data(s.pgsSet)))
         s.pgsSet.removeAll(keepingCapacity: true)
         s.pgsPts = nil
       }
@@ -729,7 +1048,41 @@ final class MpegTsDemuxer: MediaReader {
     pending.removeAll(keepingCapacity: true)
     pendingHead = 0
     flushed = false
+    // The programme on air at [offset]: one seen there before, else the next PMT after it (a
+    // programme reading hasn't reached yet), so the keyframe there isn't dropped as unknown.
+    sections.removeAll()
+    var program = programs.last(where: { $0.offset <= offset }) ?? programs.first
+    if offset > (programs.last?.offset ?? 0), let ahead = programmeAhead(of: offset) { program = (offset, ahead.0, ahead.1) }
+    if let program, program.identity != pmtIdentity {
+      pmtIdentity = program.identity
+      switchProgram(to: program.entries)
+    }
+    position = offset
+    chunk = Data()
+    sections.removeAll()
     for s in streams.values { s.reset() }
+  }
+
+  /// The first PMT within 512 KB after [offset].
+  private func programmeAhead(of offset: Int64) -> (Int, [Entry])? {
+    guard !probing else { return nil }
+    position = offset
+    chunk = Data()
+    let limit = offset + 512 * 1024
+    var pmt = pmtPid
+    while position < limit {
+      guard let found = withNextPacket({ p -> (Int, [Entry])? in
+        let h = Self.header(p)
+        guard h.pid == 0 || h.pid == pmt, !h.payload.isEmpty, let table = section(h, p) else { return nil }
+        if h.pid == 0 {
+          pmt = Self.parsePat(table) ?? pmt
+          return nil
+        }
+        return pmtEntries(table)
+      }) else { return nil }
+      if let found, !found.1.isEmpty { return found }
+    }
+    return nil
   }
 
   private func aligned(_ offset: Int64) -> Int64 {
@@ -739,8 +1092,9 @@ final class MpegTsDemuxer: MediaReader {
 
   func seek(toNs ns: Int64, videoTrack: Int?) {
     let video = videoTrack ?? tracks.first { $0.kind == .video }?.number
-    let pid = video ?? tracks.first?.number ?? -1
-    guard ns > 0, durationNs > 0, pid >= 0 else {
+    let number = video ?? tracks.first?.number ?? -1
+    let pids = trackPids[number] ?? [number]
+    guard ns > 0, durationNs > 0, number >= 0 else {
       rewind(to: firstPacket)
       return
     }
@@ -748,14 +1102,14 @@ final class MpegTsDemuxer: MediaReader {
     let span = source.size - firstPacket
     var lo = firstPacket, hi = source.size
     let guess = aligned(firstPacket + Int64(Double(span) * Double(ns) / Double(durationNs)))
-    if let t = firstTime(after: guess, pid: pid) {
+    if let t = firstTime(after: guess, pids: pids) {
       if t.ns <= ns { lo = guess } else { hi = guess }
     }
     var steps = 0
     while hi - lo > Int64(packetSize) * 512, steps < 40 {
       steps += 1
       let mid = aligned(lo + (hi - lo) / 2)
-      guard let t = firstTime(after: mid, pid: pid), t.offset < hi else {
+      guard let t = firstTime(after: mid, pids: pids), t.offset < hi else {
         hi = mid
         continue
       }
@@ -771,7 +1125,7 @@ final class MpegTsDemuxer: MediaReader {
     var back = Int64(max(bytesPerSecond * 3, 1_048_576))
     for _ in 0..<5 {
       let from = aligned(lo - back)
-      if let key = lastKeyframe(from: from, upTo: ns, pid: pid) {
+      if let key = lastKeyframe(from: from, upTo: ns, pids: pids) {
         rewind(to: key)
         return
       }
@@ -781,8 +1135,8 @@ final class MpegTsDemuxer: MediaReader {
     rewind(to: aligned(lo))
   }
 
-  /// The first PES start with a time on [pid] at or after [offset] (within 2 MB).
-  private func firstTime(after offset: Int64, pid: Int) -> (ns: Int64, offset: Int64)? {
+  /// The first PES start with a time on one of [pids] at or after [offset] (within 2 MB).
+  private func firstTime(after offset: Int64, pids: Set<Int>) -> (ns: Int64, offset: Int64)? {
     position = aligned(offset)
     chunk = Data()
     let limit = position + 2 * 1024 * 1024
@@ -790,7 +1144,7 @@ final class MpegTsDemuxer: MediaReader {
       let at = position
       guard let found = withNextPacket({ p -> Int64? in
         let h = Self.header(p)
-        guard h.pid == pid, h.start, !h.payload.isEmpty else { return nil }
+        guard pids.contains(h.pid), h.start, !h.payload.isEmpty else { return nil }
         return Self.pesTimes(UnsafeRawBufferPointer(rebasing: p[h.payload]))?.pts
       }) else { return nil }
       if let found { return (ns(found), at) }
@@ -798,14 +1152,16 @@ final class MpegTsDemuxer: MediaReader {
     return nil
   }
 
-  /// The offset of the last keyframe access unit of [pid] whose time is at or before [target],
+  /// The offset of the last keyframe access unit on [pids] whose time is at or before [target],
   /// scanning from [from] until times pass the target.
-  private func lastKeyframe(from: Int64, upTo target: Int64, pid: Int) -> Int64? {
-    guard let s = streams[pid], case .video(let codec) = s.payload else { return nil }
+  private func lastKeyframe(from: Int64, upTo target: Int64, pids: Set<Int>) -> Int64? {
+    var codecs: [Int: NalCodec] = [:]
+    for pid in pids { if case .video(let codec)? = pidPayloads[pid] { codecs[pid] = codec } }
+    guard !codecs.isEmpty else { return nil }
     position = from
     chunk = Data()
     var best: Int64?
-    var candidate: (offset: Int64, ns: Int64)?
+    var candidate: (offset: Int64, ns: Int64, codec: NalCodec)?
     var prefix: [UInt8] = []
     var decided = true
     let limit = from + 256 * 1024 * 1024
@@ -816,7 +1172,7 @@ final class MpegTsDemuxer: MediaReader {
       guard start < prefix.count else { return }
       let key = prefix.withUnsafeBytes { all -> Bool in
         let body = UnsafeRawBufferPointer(rebasing: all[start...])
-        return VideoFrames.isKeyframe(body, AnnexB.units(body), codec: codec)
+        return VideoFrames.isKeyframe(body, AnnexB.units(body), codec: c.codec)
       }
       if key, c.ns <= target { best = c.offset }
     }
@@ -825,7 +1181,7 @@ final class MpegTsDemuxer: MediaReader {
       var passed = false
       let more: Void? = withNextPacket { p in
         let h = Self.header(p)
-        guard h.pid == pid, !h.payload.isEmpty else { return }
+        guard let codec = codecs[h.pid], !h.payload.isEmpty else { return }
         let payload = UnsafeRawBufferPointer(rebasing: p[h.payload])
         if h.start, let times = Self.pesTimes(payload) {
           decide()
@@ -834,7 +1190,7 @@ final class MpegTsDemuxer: MediaReader {
             passed = true
             return
           }
-          candidate = (at, t)
+          candidate = (at, t, codec)
           prefix.removeAll(keepingCapacity: true)
           decided = false
         }

@@ -221,6 +221,8 @@ final class AvPlayerSession: NSObject {
       await openNative(request, url: url, generation: gen)
       return
     }
+    // An MP4 / MOV that AVPlayer refuses opens in the native engine (when the hybrid has it on).
+    let fallback = request.nativeFallback == true && NativeProbe.isFallbackCandidate(url)
     pendingOpen = true
     pushNow() // loading
 
@@ -232,28 +234,31 @@ final class AvPlayerSession: NSObject {
     for key in keys {
       var loadError: NSError?
       if asset.statusOfValue(forKey: key, error: &loadError) != .loaded {
+        // A local file AVFoundation can't load is a format it doesn't know; a link's failure may be
+        // the network, which the native engine wouldn't get past either.
+        if fallback, url.isFileURL { return await refuse("\(key) not loaded", fallback: true, request, url, gen) }
         fail(loadError.map { AvErrorMapper.map($0, isLocal: isLocal) }
           ?? AvMappedError(code: .other, message: "\(key) not loaded"))
         return
       }
     }
-    if !asset.isPlayable { return fail(.unsupported("not playable")) }
+    if !asset.isPlayable { return await refuse("not playable", fallback: fallback, request, url, gen) }
     if asset.hasProtectedContent { return fail(.unsupported("protected")) }
     let hls = AvCanPlayProbe.isHls(url)
-    if asset.tracks.isEmpty && !hls { return fail(.unsupported("no tracks")) }
+    if asset.tracks.isEmpty && !hls { return await refuse("no tracks", fallback: fallback, request, url, gen) }
 
     // A track AVFoundation lists but can't decode (DTS audio, an unsupported video profile) would
-    // play silent or black: libmpv plays it instead.
+    // play silent or black: the native engine (MP4 / MOV) or libmpv plays it instead.
     let video = asset.tracks(withMediaType: .video)
     let audio = asset.tracks(withMediaType: .audio)
     if !(video.isEmpty && audio.isEmpty) {
       await Self.load(video + audio, keys: ["playable", "decodable", "preferredTransform"])
       guard gen == generation, !disposed else { return }
       if !video.isEmpty && !video.contains(where: { $0.isPlayable && $0.isDecodable }) {
-        return fail(.unsupported("video track not decodable"))
+        return await refuse("video track not decodable", fallback: fallback, request, url, gen)
       }
       if !audio.isEmpty && !audio.contains(where: { $0.isPlayable && $0.isDecodable }) {
-        return fail(.unsupported("audio track not decodable"))
+        return await refuse("audio track not decodable", fallback: fallback, request, url, gen)
       }
       videoTransform = video.first?.preferredTransform ?? .identity
     }
@@ -268,6 +273,15 @@ final class AvPlayerSession: NSObject {
     observeItem(item)
     player.replaceCurrentItem(with: item)
     pushNow()
+  }
+
+  /// What AVPlayer refused: the native engine with [fallback] (its own reader; `unsupported` when it
+  /// can't play it either, so the hybrid hands over to libmpv), else `unsupported` at once.
+  @MainActor
+  private func refuse(_ reason: String, fallback: Bool, _ request: AvOpenRequest, _ url: URL, _ gen: Int) async {
+    guard fallback else { return fail(.unsupported(reason)) }
+    pendingOpen = false
+    await openNative(request, url: url, generation: gen)
   }
 
   /// Plays [url] with the native engine; a file it can't play fails `unsupported`, so the hybrid

@@ -4,8 +4,9 @@
 // step 5a): Annex B start-code streams (MPEG-TS, AVI, ASF) become the length-prefixed frames Apple's
 // decoders take, and the avcC / hvcC configuration records are built from the stream's parameter
 // sets (ISO/IEC 14496-15). The sequence parameter sets give the picture size, sample aspect, frame
-// rate and colour (ITU-T H.264 §7.3.2.1 and Annex E; ITU-T H.265 §7.3.2.2 and Annex E); H.264
-// slice headers give the picture order count AVI needs to rebuild presentation times.
+// rate and colour (ITU-T H.264 §7.3.2.1 and Annex E; ITU-T H.265 §7.3.2.2 and Annex E). Picture
+// order counts live in VideoPresentationOrder.swift, in-stream HDR signalling in
+// VideoStreamSignals.swift.
 
 import Foundation
 
@@ -139,6 +140,8 @@ enum AnnexB {
 
 /// What a sequence parameter set says about the picture.
 struct VideoSequenceInfo {
+  /// seq_parameter_set_id.
+  var id = 0
   var width = 0
   var height = 0
   var sarWidth = 1
@@ -196,7 +199,8 @@ struct VideoSequenceInfo {
     guard let profile = b.read(8) else { return nil }
     s.profile = profile
     b.skip(16) // constraint flags, level
-    guard b.ue() != nil else { return nil }
+    guard let id = b.ue() else { return nil }
+    s.id = id
     if [100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135].contains(profile) {
       guard let chroma = b.ue() else { return nil }
       s.chromaFormat = chroma
@@ -302,7 +306,8 @@ struct VideoSequenceInfo {
       if profilePresent[i] { b.skip(88) }
       if levelPresent[i] { b.skip(8) }
     }
-    guard b.ue() != nil, let chroma = b.ue() else { return nil }
+    guard let id = b.ue(), let chroma = b.ue() else { return nil }
+    s.id = id
     s.chromaFormat = chroma
     if chroma == 3 { s.separateColourPlane = b.flag() }
     guard let w = b.ue(), let h = b.ue() else { return nil }
@@ -423,6 +428,23 @@ struct VideoParameterSets {
     return codec == .h264 ? VideoSequenceInfo.h264(first) : VideoSequenceInfo.hevc(first)
   }
 
+  /// A new configuration when the access unit made of [units] carries a sequence parameter set
+  /// that [current] (the track's avcC / hvcC) doesn't hold, with its own complete parameter sets:
+  /// the record and what its SPS says (a mid-stream resolution or format change). Repeated sets
+  /// cost one comparison.
+  static func change(_ bytes: UnsafeRawBufferPointer, _ units: [Range<Int>], codec: NalCodec,
+                     current: Data?) -> (record: Data, info: VideoSequenceInfo)? {
+    let spsType = codec == .h264 ? 7 : 33
+    guard let sps = units.first(where: { codec.type(bytes[$0.lowerBound]) == spsType }) else { return nil }
+    let known = current.map { ConfigRecords.parameterSets($0, codec: codec) } ?? []
+    let nal = [UInt8](bytes[sps])
+    guard !known.contains(nal) else { return nil }
+    var fresh = VideoParameterSets(codec: codec)
+    fresh.collect(bytes, units)
+    guard let record = fresh.record(), let info = fresh.info else { return nil }
+    return (record, info)
+  }
+
   /// The avcC or hvcC record for the collected sets.
   func record() -> Data? {
     guard isComplete, let info else { return nil }
@@ -490,63 +512,14 @@ enum VideoFrames {
   }
 }
 
-/// Rebuilds H.264 presentation order from picture order counts (ITU-T H.264 §8.2.1) for containers
-/// that store frames in decode order with decode-order times (AVI, raw streams): each frame's
-/// display index is its IDR's decode index plus its order count step.
-struct H264PresentationOrder {
-  private var info: VideoSequenceInfo
-  private var prevMsb = 0
-  private var prevLsb = 0
-  private var anchorIndex: Int64 = 0
-  private var anchorPoc = 0
-  private var anchored = false
-
-  init(info: VideoSequenceInfo) { self.info = info }
-
-  /// Forgets the order (after a seek); the next frame anchors it.
-  mutating func reset() { anchored = false }
-
-  /// The display index of the frame at [decodeIndex], or [decodeIndex] when the stream has no
-  /// reordering (order count type 2) or the slice can't be read.
-  mutating func displayIndex(_ bytes: UnsafeRawBufferPointer, _ units: [Range<Int>], decodeIndex: Int64) -> Int64 {
-    guard info.pocType == 0 else { return decodeIndex }
-    for u in units {
-      let header = bytes[u.lowerBound]
-      let type = Int(header & 0x1F)
-      guard type == 1 || type == 5 else { continue }
-      var b = BitReader(AnnexB.rbsp(bytes[(u.lowerBound + 1)..<min(u.upperBound, u.lowerBound + 32)]))
-      guard b.ue() != nil, b.ue() != nil, b.ue() != nil else { return decodeIndex }
-      if info.separateColourPlane { b.skip(2) }
-      b.skip(info.log2MaxFrameNum)
-      if !info.frameMbsOnly, b.flag() { b.skip(1) }
-      if type == 5 { _ = b.ue() }
-      guard let lsb = b.read(info.log2MaxPocLsb) else { return decodeIndex }
-      let maxLsb = 1 << info.log2MaxPocLsb
-      var msb: Int
-      if type == 5 {
-        prevMsb = 0
-        prevLsb = 0
-        msb = 0
-      } else if lsb < prevLsb && prevLsb - lsb >= maxLsb / 2 {
-        msb = prevMsb + maxLsb
-      } else if lsb > prevLsb && lsb - prevLsb > maxLsb / 2 {
-        msb = prevMsb - maxLsb
-      } else {
-        msb = prevMsb
-      }
-      let poc = msb + lsb
-      if header & 0x60 != 0 {
-        prevMsb = msb
-        prevLsb = lsb
-      }
-      if type == 5 || !anchored {
-        anchored = true
-        anchorIndex = decodeIndex
-        anchorPoc = poc
-      }
-      // Frame pictures step the order count by 2.
-      return anchorIndex + Int64((poc - anchorPoc) / 2)
-    }
-    return decodeIndex
+extension MediaTrack {
+  /// This video track with a new avcC / hvcC configuration and the picture its SPS describes.
+  func reconfigured(record: Data, info: VideoSequenceInfo) -> MediaTrack {
+    var t = self
+    t.codecPrivate = record
+    t.displayWidth = nil
+    t.displayHeight = nil
+    info.apply(to: &t)
+    return t
   }
 }

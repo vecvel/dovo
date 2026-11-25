@@ -1,7 +1,7 @@
 // OWNER: NAT-03
 //
 // The native engine's subtitles (docs/v1.2/player/NATIVE_ENGINE.md, steps 2 and 2b): the file's
-// SRT, SSA/ASS, PGS and DVD (VobSub) tracks plus subtitle files next to a local file (`.srt`, `.ass`, `.ssa` whose
+// SRT, SSA/ASS, PGS, DVD (VobSub), DVB (pictures) and teletext (text) tracks plus subtitle files next to a local file (`.srt`, `.ass`, `.ssa` whose
 // name contains the video's, like libmpv's `sub-auto=fuzzy`). Frames of the selected embedded track
 // arrive from the demux queue; sidecar files are read whole when the file opens. The main thread
 // asks for the picture at a time and a size; it is drawn once and reused until the lines change.
@@ -41,6 +41,9 @@ final class NativeSubtitles {
   private var pgsDecoder = NativePgsDecoder()
   private var vobsubConfigs: [String: Data] = [:]
   private var vobsubDecoder: NativeVobSubDecoder?
+  private var dvbDecoder = NativeDvbSubtitleDecoder()
+  /// DVB tracks' page ids (Matroska S_DVBSUB private data), by track id.
+  private var dvbPages: [String: Data] = [:]
   private var renderer: NativeAssRenderer?
   private var order = 0
 
@@ -57,7 +60,8 @@ final class NativeSubtitles {
                           kind: kind, embedded: t.number))
       switch kind {
       case .ass: scripts[id] = AssScript(header: t.codecPrivate.map { String(decoding: $0, as: UTF8.self) } ?? "")
-      case .srt: scripts[id] = AssScript.srt()
+      case .srt, .teletext: scripts[id] = AssScript.srt()
+      case .dvb: dvbPages[id] = t.codecPrivate
       case .pgs: break
       case .vobsub: vobsubConfigs[id] = t.codecPrivate ?? Data()
       }
@@ -104,12 +108,18 @@ final class NativeSubtitles {
     selected = track
     events = track.flatMap { sidecarEvents[$0.id] } ?? []
     pgs = []
-    pgsDecoder = NativePgsDecoder()
-    vobsubDecoder = track.flatMap { t in vobsubConfigs[t.id].map { NativeVobSubDecoder(config: $0) } }
+    resetDecoders()
     self.renderer = renderer
     lock.unlock()
     cacheKey = ""
     cached = nil
+  }
+
+  /// Fresh picture decoders for the selected track (lock held).
+  private func resetDecoders() {
+    pgsDecoder = NativePgsDecoder()
+    dvbDecoder = NativeDvbSubtitleDecoder(codecPrivate: selected.flatMap { dvbPages[$0.id] })
+    vobsubDecoder = selected.flatMap { t in vobsubConfigs[t.id].map { NativeVobSubDecoder(config: $0) } }
   }
 
   /// Forgets the embedded track's frames read so far (a seek reads them again).
@@ -118,7 +128,7 @@ final class NativeSubtitles {
     if selected?.embedded != nil {
       events.removeAll()
       pgs.removeAll()
-      pgsDecoder = NativePgsDecoder()
+      resetDecoders()
     }
     lock.unlock()
   }
@@ -129,8 +139,8 @@ final class NativeSubtitles {
     defer { lock.unlock() }
     guard let track = selected, track.embedded == p.track else { return }
     switch track.kind {
-    case .pgs:
-      guard let set = pgsDecoder.decode(p.data) else { return }
+    case .pgs, .dvb:
+      guard let set = track.kind == .pgs ? pgsDecoder.decode(p.data) : dvbDecoder.decode(p.data) else { return }
       pgs.removeAll { $0.startNs == p.ptsNs }
       pgs.append((p.ptsNs, set))
       pgs.sort { $0.startNs < $1.startNs }
@@ -155,6 +165,17 @@ final class NativeSubtitles {
       guard let event, !events.contains(where: { $0.startNs == event.startNs && $0.text == event.text }) else { return }
       events.append(event)
       if events.count > 3000 { events.removeFirst(events.count - 3000) }
+    case .teletext:
+      // A page shows until the next one of its track (an empty page clears the screen).
+      for (i, e) in events.enumerated() where e.startNs < p.ptsNs && e.endNs > p.ptsNs {
+        events[i] = AssEvent(startNs: e.startNs, endNs: p.ptsNs, layer: e.layer, order: e.order, style: e.style,
+                             marginL: e.marginL, marginR: e.marginR, marginV: e.marginV, text: e.text)
+      }
+      let text = String(decoding: p.data, as: UTF8.self)
+      guard !text.isEmpty, !events.contains(where: { $0.startNs == p.ptsNs }) else { return }
+      order += 1
+      events.append(AssEvents.fromSrt(text, startNs: p.ptsNs, endNs: p.ptsNs + (p.durationNs ?? 12_000_000_000), order: order))
+      if events.count > 3000 { events.removeFirst(events.count - 3000) }
     }
   }
 
@@ -169,9 +190,12 @@ final class NativeSubtitles {
     lock.unlock()
     guard let track else { return nil }
     let sizeKey = "\(Int(size.width))x\(Int(size.height))"
-    if track.kind == .pgs || track.kind == .vobsub {
-      // A display set shows until the next one (an empty one clears the screen); 10 s at most.
-      guard let set, ns - set.startNs < 10_000_000_000, !set.set.pictures.isEmpty else { return remember("", nil) }
+    if track.kind == .pgs || track.kind == .vobsub || track.kind == .dvb {
+      // A display set shows until the next one (an empty one clears the screen); 10 s at most, or
+      // the DVB page time-out.
+      guard let set, ns - set.startNs < (set.set.timeoutNs ?? 10_000_000_000), !set.set.pictures.isEmpty else {
+        return remember("", nil)
+      }
       let key = "p\(set.startNs)|\(sizeKey)"
       if key == cacheKey { return cached }
       return remember(key, NativeSubtitleImage(image: Self.compose(set.set, size: size), animated: false))

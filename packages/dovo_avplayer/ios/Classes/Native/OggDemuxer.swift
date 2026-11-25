@@ -14,6 +14,12 @@
 //   ends the stream: what the final packets decode past it is marked as padding to cut.
 // - Seeking: a bisection on page granules, with Opus pre-roll and the Theora keyframe the granule
 //   names; the length comes from the last page's granule.
+// - Chains (RFC 3533 §4: logical bitstream groups one after another, as internet radio dumps and
+//   joined files have them): local files up to 1 GB and links up to 64 MB are walked page by page for
+//   each link's start, end and length, so the duration covers them all and a seek lands in the
+//   right one. A link's streams take over the first link's track numbers by kind and run on from
+//   where the link before ended; a stream configured differently (another rate, channel count,
+//   codec) brings a new format with its first packet. Larger files find their links while reading.
 //
 // Nothing is logged (rule 30).
 
@@ -45,8 +51,15 @@ final class OggDemuxer: MediaReader {
     var vorbisModeLong: [Bool] = []
     var vorbisModeBits = 0
     var previousBlock = 0
+    /// A new configuration (the next link's) for the first packet.
+    var format: MediaTrack?
 
     init(serial: UInt32) { self.serial = serial }
+
+    func takeFormat() -> MediaTrack? {
+      defer { format = nil }
+      return format
+    }
 
     /// The time at granule [g] (for Theora, the time of the frame it names).
     func ns(granule g: Int64) -> Int64 {
@@ -105,13 +118,42 @@ final class OggDemuxer: MediaReader {
     var end: Int64 { offset + 27 + Int64(lacing.count) + Int64(bodySize) }
   }
 
+  /// One logical bitstream group of a chained file: where it starts and ends, and its place on the
+  /// timeline.
+  private struct Link {
+    let start: Int64
+    let end: Int64
+    let startNs: Int64
+    let durationNs: Int64
+  }
+
   private let cursor: SourceCursor
+  /// The current link's streams.
   private var streams: [UInt32: Stream] = [:]
+  /// Where the current link's media starts (after its headers).
   private var mediaStart: Int64 = 0
   private var pending: [MediaPacket] = []
   private var pendingHead = 0
   /// After a seek the next page is found by its capture pattern.
   private var searchPage = false
+
+  // Chaining.
+  /// The links of a chained file (empty for a single link, or when the file is a long link whose
+  /// pages aren't walked; later links are then found while reading).
+  private var links: [Link] = []
+  private var currentLink = 0
+  /// The current link's start on the timeline, added to every time.
+  private var linkOffsetNs: Int64 = 0
+  /// Where the current link ends (the file's end when unknown).
+  private var linkEnd: Int64 = 0
+  /// The end of the last packet handed out (a link found while reading starts there).
+  private var lastEndNs: Int64 = 0
+  /// Track numbers by kind, in the first link's order: later links' streams take them over.
+  private var kindNumbers: [MediaTrack.Kind: [Int]] = [:]
+  /// The configuration the player has for each track number.
+  private var activeTracks: [Int: MediaTrack] = [:]
+  /// Links are walked page by page at open for local files up to 1 GB and links up to 64 MB.
+  private static let walkLimit: (file: Int64, link: Int64) = (1 << 30, 64 << 20)
 
   init?(source: MediaByteSource) {
     cursor = SourceCursor(source)
@@ -119,7 +161,19 @@ final class OggDemuxer: MediaReader {
     readHeaders()
     tracks = streams.values.filter { $0.codec != .other }.sorted { $0.serial < $1.serial }.map(\.track)
     guard !tracks.isEmpty else { return nil }
-    readDuration()
+    for t in tracks {
+      kindNumbers[t.kind, default: []].append(t.number)
+      activeTracks[t.number] = t
+    }
+    linkEnd = cursor.size
+    if isChained(), cursor.size <= (source is FileByteSource ? Self.walkLimit.file : Self.walkLimit.link) { walkLinks() }
+    if links.count > 1, let last = links.last {
+      durationNs = last.startNs + last.durationNs
+      linkEnd = links[0].end
+    } else {
+      links = []
+      readDuration()
+    }
     seekToStart()
   }
 
@@ -334,7 +388,13 @@ final class OggDemuxer: MediaReader {
   // MARK: - Reading
 
   private func seekToStart() {
+    if currentLink != 0 { enterLink(at: 0) }
+    resetReading()
     cursor.seek(mediaStart)
+  }
+
+  /// Forgets partial packets and pending output (before reading from a new place).
+  private func resetReading() {
     pending.removeAll(keepingCapacity: true)
     pendingHead = 0
     for s in streams.values {
@@ -344,6 +404,7 @@ final class OggDemuxer: MediaReader {
       s.previousBlock = 0
     }
     searchPage = false
+    lastEndNs = linkOffsetNs
   }
 
   func nextPacket() -> MediaPacket? {
@@ -352,6 +413,12 @@ final class OggDemuxer: MediaReader {
       pendingHead = 0
       guard let page = searchPage ? findPage(limit: cursor.size) : readPage() else { return nil }
       searchPage = false
+      if page.flags & 2 != 0, streams[page.serial] == nil {
+        // The next link of a chain: its own streams, headers and timeline from here.
+        enterLink(at: page.offset)
+        cursor.seek(mediaStart)
+        continue
+      }
       guard let s = streams[page.serial], s.codec != .other else {
         cursor.skip(Int64(page.bodySize))
         continue
@@ -411,10 +478,111 @@ final class OggDemuxer: MediaReader {
       guard let pts = times[i] else { continue }
       let duration = lengths[i].map { s.codec == .theora ? s.frameNs : Int64(Double($0) / s.rate * 1_000_000_000) }
       let keyframe = s.codec == .theora ? (p.first ?? 0) & 0x40 == 0 : true
-      var packet = MediaPacket(track: Int(s.serial), ptsNs: max(0, pts), durationNs: duration, keyframe: keyframe, data: p)
+      let at = linkOffsetNs + max(0, pts)
+      lastEndNs = max(lastEndNs, at + (duration ?? 0))
+      var packet = MediaPacket(track: s.track.number, ptsNs: at, durationNs: duration, keyframe: keyframe, data: p,
+                               format: s.takeFormat())
       if padding[i] > 0 { packet.discardPaddingNs = Int64(Double(padding[i]) / s.rate * 1_000_000_000) }
       pending.append(packet)
     }
+  }
+
+  // MARK: - Chains
+
+  /// Whether the file's last page belongs to a stream the first link doesn't have.
+  private func isChained() -> Bool {
+    cursor.seek(max(0, cursor.size - 65536))
+    var last: UInt32?
+    while let page = findPage(limit: cursor.size) {
+      last = page.serial
+      cursor.skip(Int64(page.bodySize))
+    }
+    return last.map { streams[$0] == nil } ?? false
+  }
+
+  /// Walks every page header once: a group of BOS pages after other pages starts a link; each
+  /// link's length is its main stream's last granule (Opus without its pre-skip).
+  private func walkLinks() {
+    var list: [Link] = []
+    var start: Int64 = 0
+    var identified: [UInt32: Stream] = [:]
+    var last: [UInt32: Int64] = [:]
+    var previousBos = false
+    func close(at end: Int64) {
+      let main = identified.values.filter { $0.codec != .other }
+        .min { ($0.track.kind == .video ? 0 : 1, $0.serial) < ($1.track.kind == .video ? 0 : 1, $1.serial) }
+      var length: Int64 = 0
+      if let main, let g = last[main.serial] {
+        length = max(0, main.ns(granule: g) - (main.codec == .opus ? main.track.codecDelayNs : 0))
+      }
+      let startNs = list.last.map { $0.startNs + $0.durationNs } ?? 0
+      list.append(Link(start: start, end: end, startNs: startNs, durationNs: length))
+    }
+    cursor.seek(0)
+    while list.count < 4096 {
+      guard let page = readPage() ?? findPage(limit: cursor.size) else { break }
+      let bos = page.flags & 2 != 0
+      if bos, !previousBos, page.offset > start {
+        close(at: page.offset)
+        start = page.offset
+        identified.removeAll()
+        last.removeAll()
+      }
+      if bos, let body = cursor.read(page.bodySize) {
+        let s = Stream(serial: page.serial)
+        identify(s, body)
+        identified[page.serial] = s
+      } else {
+        cursor.skip(Int64(page.bodySize))
+      }
+      if page.granule >= 0 { last[page.serial] = page.granule }
+      previousBos = bos
+    }
+    close(at: cursor.size)
+    links = list
+  }
+
+  /// Makes the link whose first page is at [offset] the current one: its streams and headers, its
+  /// place on the timeline, and the first link's track numbers for its streams (a stream whose
+  /// configuration differs from what the player has brings a new format with its first packet).
+  private func enterLink(at offset: Int64) {
+    if let index = links.firstIndex(where: { $0.start == offset }) {
+      currentLink = index
+      linkOffsetNs = links[index].startNs
+      linkEnd = links[index].end
+    } else if offset == 0 {
+      currentLink = 0
+      linkOffsetNs = 0
+      linkEnd = cursor.size
+    } else {
+      // Found while reading a file whose links weren't walked: it starts where the last one ended.
+      currentLink = -1
+      linkOffsetNs = lastEndNs
+      linkEnd = cursor.size
+    }
+    streams.removeAll()
+    cursor.seek(offset)
+    readHeaders()
+    var free = kindNumbers
+    for s in streams.values.sorted(by: { $0.serial < $1.serial }) where s.codec != .other {
+      guard let number = free[s.track.kind]?.first else {
+        s.codec = .other // a kind the first link didn't have: no track for it
+        continue
+      }
+      free[s.track.kind]?.removeFirst()
+      let wasDefault = activeTracks[number]?.isDefault ?? s.track.isDefault
+      s.track.number = number
+      s.track.isDefault = wasDefault
+      if let active = activeTracks[number], Self.differs(active, s.track) {
+        s.format = s.track
+        activeTracks[number] = s.track
+      }
+    }
+  }
+
+  private static func differs(_ a: MediaTrack, _ b: MediaTrack) -> Bool {
+    a.codecId != b.codecId || a.codecPrivate != b.codecPrivate || a.sampleRate != b.sampleRate
+      || a.channels != b.channels || a.width != b.width || a.height != b.height
   }
 
   // MARK: - Seeking and length
@@ -428,7 +596,10 @@ final class OggDemuxer: MediaReader {
     guard let main = mainStream else { return }
     let size = cursor.size
     var from = max(mediaStart, size - 65536)
-    while from >= mediaStart {
+    // A chained file whose links weren't walked: its last link's pages hold other serials, so the
+    // walk back stops after 16 MB rather than reading the whole file.
+    let floor = max(mediaStart, size - 16 * 1024 * 1024)
+    while from >= floor {
       cursor.seek(from)
       var last: Int64?
       while let page = findPage(limit: size) {
@@ -439,15 +610,15 @@ final class OggDemuxer: MediaReader {
         durationNs = max(0, main.ns(granule: last))
         return
       }
-      if from == mediaStart { return }
-      from = max(mediaStart, from - 1_048_576)
+      if from == floor { return }
+      from = max(floor, from - 1_048_576)
     }
   }
 
   /// The first granule of [s] on a page starting at or after [offset], and that page's offset.
   private func granule(after offset: Int64, _ s: Stream) -> (granule: Int64, offset: Int64)? {
     cursor.seek(offset)
-    let limit = offset + 4 * 1024 * 1024
+    let limit = min(offset + 4 * 1024 * 1024, linkEnd)
     while let page = findPage(limit: limit) {
       cursor.skip(Int64(page.bodySize))
       if page.serial == s.serial, page.granule >= 0 { return (page.granule, page.offset) }
@@ -457,7 +628,7 @@ final class OggDemuxer: MediaReader {
 
   /// The offset of the last page of [s] that ends before [target] ns.
   private func bisect(_ target: Int64, _ s: Stream) -> Int64 {
-    var lo = mediaStart, hi = cursor.size
+    var lo = mediaStart, hi = linkEnd
     var best = mediaStart
     var steps = 0
     while hi - lo > 8192, steps < 48 {
@@ -478,11 +649,19 @@ final class OggDemuxer: MediaReader {
   }
 
   func seek(toNs ns: Int64, videoTrack: Int?) {
+    // A chained file: the link the target falls in, then a bisection inside it.
+    if !links.isEmpty, ns > 0 {
+      let index = links.lastIndex { $0.startNs <= ns } ?? 0
+      if index != currentLink { enterLink(at: links[index].start) }
+    } else if currentLink != 0 {
+      // Links found while reading: only the first one's place is known.
+      enterLink(at: 0)
+    }
     guard ns > 0, let main = mainStream else {
       seekToStart()
       return
     }
-    var target = ns
+    var target = ns - linkOffsetNs
     if main.codec == .opus { target -= 80_000_000 } // decoder pre-roll
     var offset = bisect(target, main)
     if main.codec == .theora, main.keyframeShift > 0, let found = granule(after: offset, main) {
@@ -490,7 +669,7 @@ final class OggDemuxer: MediaReader {
       let keyframe = found.granule >> Int64(main.keyframeShift)
       offset = bisect(keyframe * main.frameNs, main)
     }
-    seekToStart()
+    resetReading()
     cursor.seek(offset)
     searchPage = true
     for s in streams.values { s.resync = true }
