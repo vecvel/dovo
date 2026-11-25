@@ -802,8 +802,11 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
                             child: HomeSearchRow(
                               search: KeyedSubtree(key: const ValueKey('home-slot-search'), child: Builder(builder: search)),
                               // Sort and filter for the current tab; the Home tab has nothing to
-                              // sort, and the search's every-file view has its own chips.
-                              filter: sortable ? HomeSortFilterButton(key: ValueKey('home-filter-${selected.name}'), tab: selected) : null,
+                              // sort. An open search shows its own Close and Sort and filter in
+                              // the field's row (LibrarySearchField), so its hits span the row.
+                              actions: [
+                                if (sortable) HomeSortFilterButton(key: ValueKey('home-filter-${selected.name}'), tab: selected),
+                              ],
                             ),
                           ),
                         const SizedBox(height: DovoSpacing.xs),

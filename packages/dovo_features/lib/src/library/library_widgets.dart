@@ -619,7 +619,9 @@ class _RenderPinnedInsetSliver extends RenderSliver {
 /// once the body has scrolled past the header's own height, comes back as the body scrolls down,
 /// and settles fully shown or hidden when the drag or fling ends. It stays put while the body is
 /// within a header's height of its top, on a page too short to scroll it away, and through
-/// overscroll. A soft fade from the background keeps the status bar legible over content.
+/// overscroll. A fade from the background ([DovoStatusBarFade]) keeps the status bar legible over
+/// whatever has scrolled under it: none at the top, full once content fills it, in proportion
+/// between.
 class DovoLibraryFrame extends StatefulWidget {
   const DovoLibraryFrame({
     super.key,
@@ -679,6 +681,13 @@ class _DovoLibraryFrameState extends State<DovoLibraryFrame> with SingleTickerPr
   /// [DovoLibraryFrameScope.pinnedTop].
   final ValueNotifier<double> _pinnedTop = ValueNotifier<double>(0);
 
+  /// How much of the status-bar fade shows (0 to 1): how far the page (the sliding header, then the
+  /// body) has scrolled under it ([DovoStatusBarFade.opacityFor]).
+  final ValueNotifier<double> _fadeOpacity = ValueNotifier<double>(0);
+
+  /// How far the tracked scroll view has scrolled from its top (overscroll counts as the edge).
+  double _scrolled = 0;
+
   /// Whether the body scrolls because the user moves it (a drag and its fling, a wheel or a
   /// trackpad). Only that slides the header away; a jump in code (a list reset, an anchor kept)
   /// can only bring it back.
@@ -699,7 +708,9 @@ class _DovoLibraryFrameState extends State<DovoLibraryFrame> with SingleTickerPr
   @override
   void initState() {
     super.initState();
-    _hidden.addListener(_updatePinnedTop);
+    _hidden
+      ..addListener(_updatePinnedTop)
+      ..addListener(_updateFade);
   }
 
   @override
@@ -713,6 +724,7 @@ class _DovoLibraryFrameState extends State<DovoLibraryFrame> with SingleTickerPr
   void dispose() {
     _hidden.dispose();
     _pinnedTop.dispose();
+    _fadeOpacity.dispose();
     super.dispose();
   }
 
@@ -751,6 +763,7 @@ class _DovoLibraryFrameState extends State<DovoLibraryFrame> with SingleTickerPr
     final metrics = notification.metrics;
     final extent = _extent;
     if (!_tracks(notification, metrics) || extent == null || extent <= 0) return false;
+    _onScrolled(metrics);
     final limit = _hideLimit(metrics, extent);
     final hidden = _hidden.value * extent;
     switch (notification) {
@@ -806,9 +819,30 @@ class _DovoLibraryFrameState extends State<DovoLibraryFrame> with SingleTickerPr
     final metrics = notification.metrics;
     final extent = _extent;
     if (!_tracks(notification, metrics) || extent == null || extent <= 0) return false;
+    _onScrolled(metrics);
     final limit = _hideLimit(metrics, extent);
     if (_hidden.value * extent > limit && !_hidden.isAnimating) _animateHidden(limit / extent);
     return false;
+  }
+
+  void _onScrolled(ScrollMetrics metrics) {
+    _scrolled = clampDouble(metrics.pixels, metrics.minScrollExtent, metrics.maxScrollExtent) - metrics.minScrollExtent;
+    _updateFade();
+  }
+
+  /// The fade follows whatever has moved under the status bar: the header's own content as it
+  /// slides away, then the body's. Both move continuously (the header's quick return animates), so
+  /// the fade never switches; once the body's content fills it, it stays full while a returning
+  /// header slides in under it.
+  void _updateFade() {
+    final extent = _extent;
+    if (extent == null || !_overlays) return;
+    _fadeOpacity.value = DovoStatusBarFade.opacityFor(
+      scrolled: _scrolled,
+      hidden: _hidden.value * extent,
+      contentTop: extent,
+      statusBar: _safeTop,
+    );
   }
 
   void _setHidden(double fraction) {
@@ -849,6 +883,7 @@ class _DovoLibraryFrameState extends State<DovoLibraryFrame> with SingleTickerPr
     if (statusBar != _safeTop) {
       _safeTop = statusBar;
       _updatePinnedTop();
+      _updateFade();
     }
     final desktopTitleBar = PlatformBridge.isDesktop && !context.isTouchPlatform;
     final overlays = _overlays;
@@ -896,28 +931,14 @@ class _DovoLibraryFrameState extends State<DovoLibraryFrame> with SingleTickerPr
             child: RepaintBoundary(child: header),
           ),
         ),
-        if (!desktopTitleBar && statusBar > 0)
+        // Over the header too: its title passes under the status bar as it slides away. At rest
+        // nothing has scrolled and the fade is off, so the bar is never dimmed.
+        if (overlays && !desktopTitleBar && statusBar > 0)
           LayoutId(
             id: _FrameSlot.statusFade,
-            // Only over the status bar itself, so nothing pinned under it (the Photos tab's month)
-            // is ever dimmed.
             child: IgnorePointer(
-              child: SizedBox(
-                height: statusBar,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        DovoColors.background.withValues(alpha: 0.92),
-                        DovoColors.background.withValues(alpha: 0.75),
-                        DovoColors.background.withValues(alpha: 0),
-                      ],
-                      stops: const [0, 0.7, 1],
-                    ),
-                  ),
-                ),
+              child: RepaintBoundary(
+                child: DovoStatusBarFade(statusBar: statusBar, opacity: _fadeOpacity),
               ),
             ),
           ),
@@ -927,6 +948,101 @@ class _DovoLibraryFrameState extends State<DovoLibraryFrame> with SingleTickerPr
     // The window has no native title bar on desktop; this one drags it and holds its buttons.
     return Column(children: [const DovoTitleBar(), Expanded(child: frame)]);
   }
+}
+
+/// The fade under the status bar of a [DovoLibraryFrame] (owner 2026-11-25): the background at
+/// [maxOpacity] over the top half of the status bar, easing out to nothing [extension] below it
+/// along an ease-in-out curve sampled at [steps] stops, so it has no visible band and no hard end.
+/// [opacity] (0 to 1) scales it as content scrolls under it; it repaints without rebuilding.
+class DovoStatusBarFade extends StatelessWidget {
+  /// The fade over a status bar [statusBar] tall, at [opacity].
+  const DovoStatusBarFade({super.key, required this.statusBar, required this.opacity});
+
+  /// The status bar's height (the safe-area top).
+  final double statusBar;
+
+  /// How much of the fade shows, 0 to 1.
+  final ValueListenable<double> opacity;
+
+  /// How far the fade reaches below the status bar: the gap between the top of a pinned header
+  /// row (a Photos month, [DovoSpacing.md] of padding around its line) and its capsule
+  /// ([DovoSpacing.xs] of padding), so the tail softens the content's edge but never dims a capsule
+  /// pinned there.
+  static const double extension = DovoSpacing.md - DovoSpacing.xs;
+
+  /// The background's opacity at the top: as dense as the bars' material.
+  static const double maxOpacity = 0.92;
+
+  /// The ease's samples (enough that no step between two stops shows).
+  static const int steps = 8;
+
+  /// The fade's height under [statusBar].
+  static double heightFor(double statusBar) => statusBar + extension;
+
+  /// The fade's opacity: how much of its height the page has scrolled under it, pixel for pixel.
+  /// That is the header's content once the header has slid up by [hidden], or the body's content
+  /// once its top, starting at [contentTop] (the header's height), has [scrolled] into it, whichever
+  /// is further. None at the very top, full once content fills it, linear in between.
+  static double opacityFor({
+    required double scrolled,
+    required double hidden,
+    required double contentTop,
+    required double statusBar,
+  }) {
+    final height = heightFor(statusBar);
+    if (height <= 0) return 0;
+    final body = scrolled - (contentTop - height);
+    return clampDouble(math.max(hidden, body) / height, 0, 1);
+  }
+
+  /// The gradient's stops and colours: flat over the top half of the status bar, then eased out.
+  static (List<double>, List<Color>) gradient(double statusBar) {
+    final height = heightFor(statusBar);
+    final start = height <= 0 ? 0.0 : statusBar / 2 / height;
+    final stops = <double>[0];
+    final colors = <Color>[DovoColors.background.withValues(alpha: maxOpacity)];
+    for (var i = 0; i <= steps; i++) {
+      final t = i / steps;
+      stops.add(start + (1 - start) * t);
+      colors.add(DovoColors.background.withValues(alpha: maxOpacity * (1 - Curves.easeInOut.transform(t))));
+    }
+    return (stops, colors);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: heightFor(statusBar),
+      width: double.infinity,
+      child: CustomPaint(painter: _StatusBarFadePainter(statusBar: statusBar, opacity: opacity)),
+    );
+  }
+}
+
+class _StatusBarFadePainter extends CustomPainter {
+  _StatusBarFadePainter({required this.statusBar, required this.opacity}) : super(repaint: opacity);
+
+  final double statusBar;
+  final ValueListenable<double> opacity;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final amount = opacity.value;
+    if (amount <= 0 || size.isEmpty) return;
+    final (stops, colors) = DovoStatusBarFade.gradient(statusBar);
+    final rect = Offset.zero & size;
+    final shader = LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      stops: stops,
+      colors: [for (final c in colors) c.withValues(alpha: c.a * amount)],
+    ).createShader(rect);
+    canvas.drawRect(rect, Paint()..shader = shader);
+  }
+
+  @override
+  bool shouldRepaint(_StatusBarFadePainter oldDelegate) =>
+      oldDelegate.statusBar != statusBar || oldDelegate.opacity != opacity;
 }
 
 /// Lays the header out first, at the top, and the body under it: full height under an overlaying

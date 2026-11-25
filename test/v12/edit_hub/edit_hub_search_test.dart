@@ -28,6 +28,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../library_test_utils.dart';
 import '../filters/filters_support.dart';
+import '../../tooltip_finder.dart';
 
 void main() {
   tearDown(FeatureFlags.debugReset);
@@ -152,7 +153,7 @@ void main() {
       expect(field, findsOneWidget);
       expect(tester.widget<DovoSearchField>(field).hint, 'Search projects and tools');
       expect(find.text('Search projects and tools'), findsOneWidget);
-      expect(find.byTooltip('Sort and filter'), findsNothing, reason: 'no filter button');
+      expect(find.tooltip('Sort and filter'), findsNothing, reason: 'no filter button');
 
       // Library: the title row 12 pt under the top, the search field 12 pt under the title row.
       final context = tester.element(field);
@@ -182,7 +183,7 @@ void main() {
       expect(find.byKey(const ValueKey('edit-hub-search-project-trip')), findsOneWidget);
       expect(find.byKey(const ValueKey('edit-hub-search-project-party')), findsNothing);
       expect(find.byKey(EditHubKeys.resultsTools), findsNothing);
-      expect(find.byKey(EditHubKeys.searchCancel), findsOneWidget);
+      expect(find.byKey(EditHubKeys.searchClose), findsOneWidget);
       // The results start 16 pt under the tabs, as the hub does.
       final strip = tester.getRect(find.byKey(EditHubKeys.tabs));
       expect(tester.getTopLeft(find.byType(LeadingSpaceTrim).first).dy, strip.bottom + 16);
@@ -225,11 +226,11 @@ void main() {
       expect(find.byKey(EditHubKeys.resultsTools), findsNothing);
     });
 
-    testWidgets('no results shows No matches; clear and Cancel restore the hub', (tester) async {
+    testWidgets('no results shows No matches; clear and Close restore the hub', (tester) async {
       await setUpLibrary(tester);
       await pump(tester);
       expectHub();
-      expect(find.byKey(EditHubKeys.searchCancel), findsNothing);
+      expect(find.byKey(EditHubKeys.searchClose), findsNothing);
 
       await type(tester, 'qqqq');
       expect(find.byKey(EditHubKeys.noMatches), findsOneWidget);
@@ -243,10 +244,20 @@ void main() {
 
       await type(tester, 'trip');
       expect(find.byKey(EditHubKeys.resultsProjects), findsOneWidget);
-      await tester.tap(find.byKey(EditHubKeys.searchCancel));
+      // Close is a square icon button after the field, as tall as the field, named for touch and
+      // screen readers; no Cancel text and no Sort and filter (nothing here to sort).
+      final close = find.byKey(EditHubKeys.searchClose);
+      final field = tester.getRect(find.byKey(EditHubKeys.searchField));
+      expect(tester.getRect(close).left, greaterThan(field.right));
+      expect(tester.getSize(close).height, moreOrLessEquals(field.height, epsilon: 0.5));
+      expect(find.descendant(of: find.byKey(EditHubKeys.search), matching: find.text('Cancel')), findsNothing);
+      expect(find.bySemanticsLabel('Close search'), findsOneWidget);
+      expect(find.tooltip('Close search'), findsOneWidget);
+      expect(find.tooltip('Sort and filter'), findsNothing);
+      await tester.tap(close);
       await pumpFrames(tester, count: 2);
       expectHub();
-      expect(find.byKey(EditHubKeys.searchCancel), findsNothing);
+      expect(find.byKey(EditHubKeys.searchClose), findsNothing);
       expect(find.text('trip'), findsNothing);
       expect(tester.takeException(), isNull);
     });

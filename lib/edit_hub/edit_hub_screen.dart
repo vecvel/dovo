@@ -8,9 +8,11 @@
 // * Recent: the newest video projects and PDF tool outputs, mixed, as one grouped list; its
 //   "See all" opens the Projects screen.
 //
-// Under the title sits Library's search field ("Search projects and tools", no filter button):
-// typing swaps the sections for the matches (Projects, Tools, Recent edits) or "No matches";
-// clearing or Cancel brings the sections back.
+// Under the title sits Library's search field ("Search projects and tools"): typing swaps the
+// sections for the matches (Projects, Tools, Recent edits) or "No matches"; clearing or the Close
+// button after the field brings the sections back. The row has no Sort and filter button: the
+// matches are a short list of projects, tools and recent edits grouped by kind, with no common
+// date, name or size order to sort by, and the kind tabs under the row already filter it.
 //
 // Sections whose flag is off, or that would be empty, are left out. Kit components only, 16 pt
 // gutters on phones, 44 pt targets, no hover or press effects and no accent outlines (only the
@@ -23,7 +25,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_features/src/library/home/home_chrome.dart' show HomeSearchRow;
+import 'package:dovo_features/src/library/home/home_chrome.dart' show HomeSearchCloseButton, HomeSearchRow;
 import 'package:dovo_features/src/library/home/home_tab_strip.dart' show HomeTabStrip;
 import 'package:dovo_features/src/library/library_widgets.dart' show DovoFrameScrollView, DovoLibraryFrame;
 import 'package:dovo_documents/dovo_documents.dart' show SignatureStore;
@@ -59,10 +61,10 @@ abstract final class EditHubKeys {
   /// The filter tabs under the search row (All, Video, Photo, Document).
   static const tabs = ValueKey('edit-hub-tabs');
 
-  /// The search row under the title, its field and its Cancel button.
+  /// The search row under the title, its field and its Close button.
   static const search = ValueKey('edit-hub-search');
   static const searchField = ValueKey('edit-hub-search-field');
-  static const searchCancel = ValueKey('edit-hub-search-cancel');
+  static const searchClose = ValueKey('edit-hub-search-close');
 
   /// The search's results list, its sections and its "No matches" line.
   static const results = PageStorageKey('edit-hub-results');
@@ -140,15 +142,15 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
     super.dispose();
   }
 
-  // Cancel shows while the field has focus or a query.
+  // Close shows while the field has focus or a query.
   void _onSearchFocus() => setState(() {});
 
   void _onQuery(String text) {
     if (text != _query) setState(() => _query = text);
   }
 
-  /// Cancel: clears the query, drops the keyboard and brings the hub back.
-  void _cancelSearch() {
+  /// Close: clears the query, drops the keyboard and brings the hub back.
+  void _closeSearch() {
     _search.clear();
     _searchFocus.unfocus();
     setState(() => _query = '');
@@ -210,7 +212,7 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
                   selected: searching ? null : tab,
                   labelOf: editHubTabLabel,
                   onSelected: (t) {
-                    if (searching) _cancelSearch();
+                    if (searching) _closeSearch();
                     setState(() => _tab = t);
                   },
                   padding: DovoSpacing.pageInsets(constraints.maxWidth),
@@ -269,7 +271,8 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
 
   /// The search row under the title, placed and styled like Library's: the kit's search field at
   /// the page inset, its top where Library's sits (the title bar's bottom padding plus this one's
-  /// top add up to Library's 12 pt), no filter button, and Cancel while searching.
+  /// top add up to Library's 12 pt), and Close after the field while searching (no Sort and
+  /// filter: see the file comment).
   Widget _searchRow({bool tabsBelow = false}) {
     final open = _searchFocus.hasFocus || _search.text.isNotEmpty;
     return LayoutBuilder(
@@ -281,26 +284,19 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
         ),
         child: HomeSearchRow(
           key: EditHubKeys.search,
-          search: Row(
-            children: [
-              Expanded(
-                child: DovoSearchField(
-                  key: EditHubKeys.searchField,
-                  controller: _search,
-                  focusNode: _searchFocus,
-                  hint: EditHubScreen.searchHint,
-                  debounce: Duration.zero,
-                  semanticLabel: 'Search projects, tools and recent edits',
-                  onChanged: _onQuery,
-                  onSubmitted: _onQuery,
-                ),
-              ),
-              if (open) ...[
-                const SizedBox(width: DovoSpacing.xs),
-                DovoButton.text(key: EditHubKeys.searchCancel, label: 'Cancel', onPressed: _cancelSearch),
-              ],
-            ],
+          search: DovoSearchField(
+            key: EditHubKeys.searchField,
+            controller: _search,
+            focusNode: _searchFocus,
+            hint: EditHubScreen.searchHint,
+            debounce: Duration.zero,
+            semanticLabel: 'Search projects, tools and recent edits',
+            onChanged: _onQuery,
+            onSubmitted: _onQuery,
           ),
+          actions: [
+            if (open) HomeSearchCloseButton(key: EditHubKeys.searchClose, onPressed: _closeSearch),
+          ],
         ),
       ),
     );
