@@ -39,7 +39,15 @@ protocol NativeVideoDecoder: AnyObject {
 enum NativeVideoDecoders {
   typealias Factory = (MkvTrack) -> NativeVideoDecoder?
 
-  static let factories: [String: Factory] = [:]
+  static let factories: [String: Factory] = [
+    "V_MPEG4/ISO/ASP": { Mpeg4VisualDecoder(track: $0) },
+    "V_MPEG4/ISO/SP": { Mpeg4VisualDecoder(track: $0) },
+    "V_MPEG4/ISO/AP": { Mpeg4VisualDecoder(track: $0) },
+    "V_H263": { Mpeg4VideoDecoder(syntax: .h263, config: nil, defaultDurationNs: $0.defaultDurationNs) },
+    "V_FLV1": { Mpeg4VideoDecoder(syntax: .flash, config: nil, defaultDurationNs: $0.defaultDurationNs) },
+    "V_MJPEG": { MotionJpegDecoder(track: $0) },
+    "V_MS/VFW/FOURCC": VfwVideoDecoders.make,
+  ]
 
   /// A software decoder for [track], or nil when there is none (the hardware path or libmpv plays it).
   static func make(for track: MkvTrack) -> NativeVideoDecoder? {
