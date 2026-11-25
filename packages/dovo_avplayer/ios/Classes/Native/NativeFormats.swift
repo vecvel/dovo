@@ -70,6 +70,7 @@ enum NativeFormats {
   static func video(_ t: MediaTrack) -> CMVideoFormatDescription? {
     if let codec = mpegVideoCodecs[t.codecId] { return mpegVideo(t, codec) }
     if t.codecId == "V_VP9" { return vp9(t) }
+    if t.codecId == "V_AV1" { return av1(t) }
     guard t.kind == .video, !t.unsupportedEncoding, let (codec, atom) = videoCodecs[t.codecId],
           let config = t.codecPrivate, config.count > 6, t.width > 0, t.height > 0,
           hardwareDecodes(codec) else { return nil }
@@ -82,6 +83,19 @@ enum NativeFormats {
       if let description = make(kCMVideoCodecType_DolbyVisionHEVC, t, dvExtensions) { return description }
     }
     extensions[kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms] = [atom: config]
+    return make(codec, t, extensions)
+  }
+
+  /// AV1 for VideoToolbox, only where the device decodes it in hardware (A17 Pro, M3 and later;
+  /// never the simulator shortcut): elsewhere the dav1d decoder plays it. The track's av1C record
+  /// (4 bytes plus optional config OBUs) is the sample description's extension atom.
+  private static func av1(_ t: MediaTrack) -> CMVideoFormatDescription? {
+    let codec: CMVideoCodecType = 0x6176_3031 // 'av01'
+    guard t.kind == .video, !t.unsupportedEncoding, t.width > 0, t.height > 0, let config = t.codecPrivate,
+          config.count >= 4, VTIsHardwareDecodeSupported(codec) else { return nil }
+    var extensions = colourExtensions(t)
+    addPixelAspect(t, to: &extensions)
+    extensions[kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms] = ["av1C": config]
     return make(codec, t, extensions)
   }
 

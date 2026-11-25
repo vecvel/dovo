@@ -31,6 +31,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../filters/home_tab_options.dart';
 import '../home/home_tab_host.dart' show homeTabTopInset;
 import '../home/home_tabs.dart';
+import '../library_widgets.dart' show DovoFrameTopInsetSliver, DovoLibraryFrameScope;
 import '../photos/photo_date_groups.dart' show PhotoDateGroup;
 import '../photos/photo_grid_item.dart';
 import '../photos/photo_masonry_layout.dart';
@@ -151,7 +152,7 @@ class _PhotosTabState extends ConsumerState<PhotosTab> {
       final start = _gridStart();
       if (!mounted || metrics == null || start == null || !_scroll.hasClients || anchor >= metrics.photoCount) return;
       // The photo's row right under the pinned header of its group.
-      final target = start + metrics.photoTop(anchor) - metrics.headerExtent;
+      final target = start + metrics.photoTop(anchor) - metrics.headerExtent - _pinnedTop;
       _scroll.jumpTo(target.clamp(0.0, _scroll.position.maxScrollExtent));
     });
   }
@@ -167,8 +168,13 @@ class _PhotosTabState extends ConsumerState<PhotosTab> {
     final metrics = _metrics;
     final start = _gridStart();
     if (metrics == null || start == null || metrics.photoCount == 0 || !_scroll.hasClients) return null;
-    return metrics.photoAt(math.max(0.0, _scroll.offset - start) + metrics.headerExtent);
+    return metrics.photoAt(math.max(0.0, _scroll.offset + _pinnedTop - start) + metrics.headerExtent);
   }
+
+  /// How much of the grid's top the frame's header (or the status bar) covers right now: the
+  /// pinned month headers sit under it.
+  double get _pinnedTop => _frame?.pinnedTop.value ?? 0;
+  DovoLibraryFrameScope? _frame;
 
   // Pinch from raw pointers, so the scroll view keeps every one-finger drag.
   double _span() {
@@ -234,6 +240,7 @@ class _PhotosTabState extends ConsumerState<PhotosTab> {
     ref.listen(effectivePhotoAlbumProvider, toTop);
     ref.listen(homeTabOptionsProvider(HomeTab.photos), toTop);
     final header = PhotoDateHeader.extentFor(MediaQuery.textScalerOf(context));
+    _frame = DovoLibraryFrameScope.maybeOf(context);
     final open = widget.onOpenPhoto;
     final longPress = widget.onLongPressPhoto;
     // The tab bar (or the selection bar) and the safe area below the tab.
@@ -258,8 +265,9 @@ class _PhotosTabState extends ConsumerState<PhotosTab> {
           key: const ValueKey('photos-grid'),
           controller: _scroll,
           slivers: [
-            // The first content sits homeTabTopInset below the tab strip, like every tab's.
-            const SliverToBoxAdapter(child: SizedBox(height: homeTabTopInset)),
+            // The first content sits homeTabTopInset below the tab strip, like every tab's; the
+            // month headers pin under the frame's header and never above the status bar.
+            const DovoFrameTopInsetSliver(extra: homeTabTopInset),
             if (libraryAvailable) SliverToBoxAdapter(child: PhotoLibraryOptInRow(onChanged: _setOptIn)),
             if (model.isEmpty)
               SliverToBoxAdapter(

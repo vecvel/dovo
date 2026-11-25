@@ -17,6 +17,10 @@ Pod::Spec.new do |s|
   s.dependency 'Flutter'
   s.platform         = :ios, '15.0'
   s.swift_version    = '5.0'
+  # AV1 in software for devices without hardware AV1: built by tool/build_dav1d_xcframework.sh
+  # (git-ignored). Without it the app still builds; AV1 then plays only where the hardware decodes.
+  dav1d = 'Frameworks/Dav1d.xcframework'
+  s.vendored_frameworks = dav1d if File.exist?(File.join(__dir__, dav1d))
   s.frameworks       = 'AVFoundation', 'AVKit', 'MediaPlayer', 'CoreMedia', 'VideoToolbox', 'AudioToolbox', 'Network'
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',

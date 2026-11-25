@@ -449,6 +449,9 @@ final class MpegPsDemuxer: MediaReader {
     guard case .video(let codec) = s.kind else { return }
     let bytes = au.bytes
     if s.track.codecId.isEmpty || s.track.width == 0 { describe(s, codec, bytes) }
+    // A video stream counts as found once its picture size is known (the track list keeps only
+    // streams that were seen; without this every program stream lost its video).
+    if s.track.width > 0 { s.seen = true }
     guard !probing, s.track.width > 0 else { return }
     let frame = s.track.defaultDurationNs ?? 40_000_000
     var keyframe = false

@@ -1,6 +1,7 @@
 library dovo_ui_kit;
 
 export 'src/components/dovo_badge.dart';
+export 'src/components/dovo_card_body.dart';
 export 'src/components/dovo_bar_edge.dart';
 export 'src/components/dovo_icon_heading.dart';
 export 'src/components/dovo_bottom_chrome.dart';

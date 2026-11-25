@@ -6,8 +6,10 @@
 // for Flutter apps (Flutter registers no `UIKeyCommand`s), so this sheet fills that gap. An action
 // that can't run now stays listed, dimmed, with the reason under its label.
 //
-// Opened by the `showShortcuts` action (⌘/ or ?), the Project sheet's "Keyboard shortcuts" row
-// and the more-menu of the transport bar: `ShortcutsSheet.show(context)`.
+// Opened by the `showShortcuts` action (⌘/ or ?) and the Project sheet's "Keyboard shortcuts" row:
+// `ShortcutsSheet.show(context)`. Phones list no shortcuts anywhere ([ShortcutsSheet.shownIn]): the
+// action is hidden there and key labels stay off menus, tooltips and tiles; the shortcuts themselves
+// stay registered, so a hardware keyboard still works.
 
 import 'package:material_ui/material_ui.dart' show Theme;
 import 'package:flutter/widgets.dart';
@@ -30,6 +32,11 @@ class ShortcutsSheet extends ConsumerWidget {
 
   /// Below this width a row puts the shortcuts under the label.
   static const double stackBelow = 340;
+
+  /// Whether keyboard-shortcut UI (this sheet, its entry points and key labels) shows in [context]:
+  /// on desktops and tablets, where a hardware keyboard is likely, never on phones. Decided by form
+  /// factor and platform together ([DovoContextX.isPhoneFormFactor]), since an iPad is iOS too.
+  static bool shownIn(BuildContext context) => !context.isPhoneFormFactor;
 
   /// Shows the sheet above the editor of [context].
   static Future<void> show(BuildContext context, {ProjectId? projectId}) {

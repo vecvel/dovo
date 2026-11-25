@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart' show Theme;
 import 'package:flutter/widgets.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
+import '../actions/shortcuts_sheet.dart';
 import '../editor_lifecycle.dart';
 import 'editor_layout.dart';
 import 'editor_shell_strings.dart';
@@ -94,6 +95,7 @@ class EditorTopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final platform = Theme.of(context).platform;
     final apple = platform == TargetPlatform.iOS || platform == TargetPlatform.macOS;
+    final showKeys = ShortcutsSheet.shownIn(context);
     final compact = kind == EditorLayoutKind.compactPortrait || kind == EditorLayoutKind.compactLandscape;
     return DecoratedBox(
       decoration: const BoxDecoration(
@@ -117,14 +119,14 @@ class EditorTopBar extends StatelessWidget {
                 DovoIconButton(
                   icon: DovoIcons.undo,
                   iconSize: 20,
-                  tooltip: EditorShellStrings.undoTooltip(status.undoLabel, apple: apple),
+                  tooltip: EditorShellStrings.undoTooltip(status.undoLabel, apple: apple, showKeys: showKeys),
                   onPressed: status.canUndo && !closing ? onUndo : null,
                   onLongPress: closing || !(status.canUndo || status.canRedo) ? null : onHistory,
                 ),
                 DovoIconButton(
                   icon: DovoIcons.redo,
                   iconSize: 20,
-                  tooltip: EditorShellStrings.redoTooltip(status.redoLabel, apple: apple),
+                  tooltip: EditorShellStrings.redoTooltip(status.redoLabel, apple: apple, showKeys: showKeys),
                   onPressed: status.canRedo && !closing ? onRedo : null,
                 ),
                 const SizedBox(width: DovoSpacing.xs),

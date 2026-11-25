@@ -150,7 +150,7 @@ class _DovoStreamCheckScreenState extends ConsumerState<DovoStreamCheckScreen> {
         body: LayoutBuilder(
           builder: (context, constraints) {
             final insets = DovoSpacing.pageInsets(constraints.maxWidth);
-            return SingleChildScrollView(
+            return DovoFrameScrollView.single(
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: insets.copyWith(
                 top: dovoInnerTopInset,

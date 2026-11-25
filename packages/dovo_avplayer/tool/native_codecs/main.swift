@@ -198,7 +198,10 @@ case "xll":
 case "demux":
   // Any container through its reader: tracks, then per track the packet count, keyframes, first
   // and last time; with a third argument (seconds), a seek there first.
-  guard let reader = MediaReaders.open(URL(fileURLWithPath: args[2])) else { fail("no reader") }
+  let target = args[2].hasPrefix("http") ? URL(string: args[2])! : URL(fileURLWithPath: args[2])
+  let opened = Date()
+  guard let reader = MediaReaders.open(target) else { fail("no reader") }
+  print("opened in \(Int(Date().timeIntervalSince(opened) * 1000)) ms")
   print("container=\(reader.container.rawValue) duration=\(reader.durationNs / 1_000_000)ms native=\(NativeProbe.plan(reader) != nil)")
   for t in reader.tracks {
     print("track \(t.number) \(t.kind) \(t.codecId) \(t.width)x\(t.height) rate=\(t.sampleRate) ch=\(t.channels) "
@@ -942,13 +945,13 @@ enum SelfCheck {
           let reader = MediaReaders.open(url), let plan = NativeProbe.plan(reader) else {
       return check(false, "a synthetic programme change opens")
     }
-    let scan = NativeHlsScan.start(url: url, video: plan.video, audios: plan.audios.map(\.track))
+    let scan = NativeHlsScan.start(url: url, video: plan.videoTrack, audios: plan.audios.map(\.track))
     guard let result = scan.wait(timeout: 30) else { return check(false, "the scan of the programme change completes") }
     let change = result.periods.first
     print("      programme change: \(result.periods.map { "\($0.ns / 1_000_000)ms \($0.video?.codecId ?? "-") \($0.audio.mapValues(\.codecId))" })")
     check(result.periods.count == 1 && change?.video?.codecId == "V_MPEG2" && change?.audio[257]?.codecId == "A_MPEG/L2",
           "the scan finds the programme change and its new video and audio configuration")
-    let flagged = readerKeyframes(url, video: plan.video.number)
+    let flagged = readerKeyframes(url, video: plan.videoTrack.number)
     check(change.map { c in flagged.contains(c.ns) } ?? false, "the change starts at a keyframe")
 
     guard let source = NativeHlsSource.open(url) else { return check(false, "the programme change is a cast source") }

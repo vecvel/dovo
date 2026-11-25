@@ -183,6 +183,8 @@ class AvOpenRequest {
     this.title,
     this.artist,
     this.nativeFallback,
+    this.forceNative,
+    this.headers,
   });
 
   /// A `file://` URL or an http(s) URL (HLS included).
@@ -209,6 +211,15 @@ class AvOpenRequest {
   /// unsupported (the native engine is on).
   bool? nativeFallback;
 
+  /// Plays in the native engine whatever the extension (the iOS player without libmpv: every file
+  /// AVPlayer can't play, and every setting AVPlayer can't apply, goes here). The native readers
+  /// detect the container from the bytes.
+  bool? forceNative;
+
+  /// HTTP request headers for a link (cookies, referer, user agent, authorization); the native
+  /// engine sends them with every range request.
+  Map<String, String>? headers;
+
   List<Object?> _toList() {
     return <Object?>[
       url,
@@ -221,6 +232,8 @@ class AvOpenRequest {
       title,
       artist,
       nativeFallback,
+      forceNative,
+      headers,
     ];
   }
 
@@ -240,6 +253,8 @@ class AvOpenRequest {
       title: result[7] as String?,
       artist: result[8] as String?,
       nativeFallback: result[9] as bool?,
+      forceNative: result[10] as bool?,
+      headers: (result[11] as Map<Object?, Object?>?)?.cast<String, String>(),
     );
   }
 
@@ -252,7 +267,7 @@ class AvOpenRequest {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(url, other.url) && _deepEquals(isLocalFile, other.isLocalFile) && _deepEquals(autoplay, other.autoplay) && _deepEquals(volume, other.volume) && _deepEquals(muted, other.muted) && _deepEquals(rate, other.rate) && _deepEquals(startMs, other.startMs) && _deepEquals(title, other.title) && _deepEquals(artist, other.artist) && _deepEquals(nativeFallback, other.nativeFallback);
+    return _deepEquals(url, other.url) && _deepEquals(isLocalFile, other.isLocalFile) && _deepEquals(autoplay, other.autoplay) && _deepEquals(volume, other.volume) && _deepEquals(muted, other.muted) && _deepEquals(rate, other.rate) && _deepEquals(startMs, other.startMs) && _deepEquals(title, other.title) && _deepEquals(artist, other.artist) && _deepEquals(nativeFallback, other.nativeFallback) && _deepEquals(forceNative, other.forceNative) && _deepEquals(headers, other.headers);
   }
 
   @override
@@ -261,7 +276,235 @@ class AvOpenRequest {
 
   @override
   String toString() {
-    return 'AvOpenRequest(url: $url, isLocalFile: $isLocalFile, autoplay: $autoplay, volume: $volume, muted: $muted, rate: $rate, startMs: $startMs, title: $title, artist: $artist, nativeFallback: $nativeFallback)';
+    return 'AvOpenRequest(url: $url, isLocalFile: $isLocalFile, autoplay: $autoplay, volume: $volume, muted: $muted, rate: $rate, startMs: $startMs, title: $title, artist: $artist, nativeFallback: $nativeFallback, forceNative: $forceNative, headers: $headers)';
+  }
+}
+
+/// The audio processing the native engine applies after decoding (the libmpv audio filters'
+/// replacement): a 10-band equalizer, dynamic range compression and loudness normalization, and the
+/// output downmix.
+class AvAudioFilterMsg {
+  AvAudioFilterMsg({
+    required this.bandFrequencies,
+    required this.bandGainsDb,
+    required this.nightMode,
+    required this.loudnessNormalization,
+    required this.downmix,
+  });
+
+  List<int> bandFrequencies;
+
+  List<double> bandGainsDb;
+
+  bool nightMode;
+
+  bool loudnessNormalization;
+
+  /// `auto`, `stereo`, `mono` or `5.1`.
+  String downmix;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      bandFrequencies,
+      bandGainsDb,
+      nightMode,
+      loudnessNormalization,
+      downmix,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static AvAudioFilterMsg decode(Object result) {
+    result as List<Object?>;
+    return AvAudioFilterMsg(
+      bandFrequencies: (result[0]! as List<Object?>).cast<int>(),
+      bandGainsDb: (result[1]! as List<Object?>).cast<double>(),
+      nightMode: result[2]! as bool,
+      loudnessNormalization: result[3]! as bool,
+      downmix: result[4]! as String,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! AvAudioFilterMsg || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(bandFrequencies, other.bandFrequencies) && _deepEquals(bandGainsDb, other.bandGainsDb) && _deepEquals(nightMode, other.nightMode) && _deepEquals(loudnessNormalization, other.loudnessNormalization) && _deepEquals(downmix, other.downmix);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'AvAudioFilterMsg(bandFrequencies: $bandFrequencies, bandGainsDb: $bandGainsDb, nightMode: $nightMode, loudnessNormalization: $loudnessNormalization, downmix: $downmix)';
+  }
+}
+
+/// Picture adjustments, each -100…100 with 0 neutral.
+class AvVideoAdjustMsg {
+  AvVideoAdjustMsg({
+    required this.brightness,
+    required this.contrast,
+    required this.saturation,
+    required this.gamma,
+    required this.hue,
+  });
+
+  double brightness;
+
+  double contrast;
+
+  double saturation;
+
+  double gamma;
+
+  double hue;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      brightness,
+      contrast,
+      saturation,
+      gamma,
+      hue,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static AvVideoAdjustMsg decode(Object result) {
+    result as List<Object?>;
+    return AvVideoAdjustMsg(
+      brightness: result[0]! as double,
+      contrast: result[1]! as double,
+      saturation: result[2]! as double,
+      gamma: result[3]! as double,
+      hue: result[4]! as double,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! AvVideoAdjustMsg || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(brightness, other.brightness) && _deepEquals(contrast, other.contrast) && _deepEquals(saturation, other.saturation) && _deepEquals(gamma, other.gamma) && _deepEquals(hue, other.hue);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'AvVideoAdjustMsg(brightness: $brightness, contrast: $contrast, saturation: $saturation, gamma: $gamma, hue: $hue)';
+  }
+}
+
+/// How the native engine draws text subtitles (colors are ARGB).
+class AvSubtitleStyleMsg {
+  AvSubtitleStyleMsg({
+    required this.fontFamily,
+    required this.fontSize,
+    required this.fontColor,
+    required this.borderColor,
+    required this.borderSize,
+    required this.backgroundColor,
+    required this.shadowOffset,
+    required this.verticalPosition,
+    required this.scale,
+    required this.overrideAss,
+  });
+
+  String fontFamily;
+
+  double fontSize;
+
+  int fontColor;
+
+  int borderColor;
+
+  double borderSize;
+
+  int backgroundColor;
+
+  double shadowOffset;
+
+  /// 0–100, 100 = bottom.
+  int verticalPosition;
+
+  double scale;
+
+  /// Whether the style replaces an ASS subtitle's own styling too.
+  bool overrideAss;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      fontFamily,
+      fontSize,
+      fontColor,
+      borderColor,
+      borderSize,
+      backgroundColor,
+      shadowOffset,
+      verticalPosition,
+      scale,
+      overrideAss,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static AvSubtitleStyleMsg decode(Object result) {
+    result as List<Object?>;
+    return AvSubtitleStyleMsg(
+      fontFamily: result[0]! as String,
+      fontSize: result[1]! as double,
+      fontColor: result[2]! as int,
+      borderColor: result[3]! as int,
+      borderSize: result[4]! as double,
+      backgroundColor: result[5]! as int,
+      shadowOffset: result[6]! as double,
+      verticalPosition: result[7]! as int,
+      scale: result[8]! as double,
+      overrideAss: result[9]! as bool,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! AvSubtitleStyleMsg || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(fontFamily, other.fontFamily) && _deepEquals(fontSize, other.fontSize) && _deepEquals(fontColor, other.fontColor) && _deepEquals(borderColor, other.borderColor) && _deepEquals(borderSize, other.borderSize) && _deepEquals(backgroundColor, other.backgroundColor) && _deepEquals(shadowOffset, other.shadowOffset) && _deepEquals(verticalPosition, other.verticalPosition) && _deepEquals(scale, other.scale) && _deepEquals(overrideAss, other.overrideAss);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'AvSubtitleStyleMsg(fontFamily: $fontFamily, fontSize: $fontSize, fontColor: $fontColor, borderColor: $borderColor, borderSize: $borderSize, backgroundColor: $backgroundColor, shadowOffset: $shadowOffset, verticalPosition: $verticalPosition, scale: $scale, overrideAss: $overrideAss)';
   }
 }
 
@@ -354,6 +597,7 @@ class AvStateMsg {
     required this.tracks,
     this.errorCode,
     this.errorMessage,
+    this.info,
   });
 
   int playerId;
@@ -397,6 +641,9 @@ class AvStateMsg {
 
   String? errorMessage;
 
+  /// What the open file is and how it plays (the player's statistics); null before it loads.
+  AvMediaInfoMsg? info;
+
   List<Object?> _toList() {
     return <Object?>[
       playerId,
@@ -417,6 +664,7 @@ class AvStateMsg {
       tracks,
       errorCode,
       errorMessage,
+      info,
     ];
   }
 
@@ -444,6 +692,7 @@ class AvStateMsg {
       tracks: (result[15]! as List<Object?>).cast<AvTrackMsg>(),
       errorCode: result[16] as String?,
       errorMessage: result[17] as String?,
+      info: result[18] as AvMediaInfoMsg?,
     );
   }
 
@@ -456,7 +705,7 @@ class AvStateMsg {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(playerId, other.playerId) && _deepEquals(status, other.status) && _deepEquals(positionMs, other.positionMs) && _deepEquals(durationMs, other.durationMs) && _deepEquals(bufferedMs, other.bufferedMs) && _deepEquals(rate, other.rate) && _deepEquals(volume, other.volume) && _deepEquals(muted, other.muted) && _deepEquals(width, other.width) && _deepEquals(height, other.height) && _deepEquals(isLive, other.isLive) && _deepEquals(pipPossible, other.pipPossible) && _deepEquals(pipActive, other.pipActive) && _deepEquals(externalPlaybackActive, other.externalPlaybackActive) && _deepEquals(externalRouteName, other.externalRouteName) && _deepEquals(tracks, other.tracks) && _deepEquals(errorCode, other.errorCode) && _deepEquals(errorMessage, other.errorMessage);
+    return _deepEquals(playerId, other.playerId) && _deepEquals(status, other.status) && _deepEquals(positionMs, other.positionMs) && _deepEquals(durationMs, other.durationMs) && _deepEquals(bufferedMs, other.bufferedMs) && _deepEquals(rate, other.rate) && _deepEquals(volume, other.volume) && _deepEquals(muted, other.muted) && _deepEquals(width, other.width) && _deepEquals(height, other.height) && _deepEquals(isLive, other.isLive) && _deepEquals(pipPossible, other.pipPossible) && _deepEquals(pipActive, other.pipActive) && _deepEquals(externalPlaybackActive, other.externalPlaybackActive) && _deepEquals(externalRouteName, other.externalRouteName) && _deepEquals(tracks, other.tracks) && _deepEquals(errorCode, other.errorCode) && _deepEquals(errorMessage, other.errorMessage) && _deepEquals(info, other.info);
   }
 
   @override
@@ -465,7 +714,119 @@ class AvStateMsg {
 
   @override
   String toString() {
-    return 'AvStateMsg(playerId: $playerId, status: $status, positionMs: $positionMs, durationMs: $durationMs, bufferedMs: $bufferedMs, rate: $rate, volume: $volume, muted: $muted, width: $width, height: $height, isLive: $isLive, pipPossible: $pipPossible, pipActive: $pipActive, externalPlaybackActive: $externalPlaybackActive, externalRouteName: $externalRouteName, tracks: $tracks, errorCode: $errorCode, errorMessage: $errorMessage)';
+    return 'AvStateMsg(playerId: $playerId, status: $status, positionMs: $positionMs, durationMs: $durationMs, bufferedMs: $bufferedMs, rate: $rate, volume: $volume, muted: $muted, width: $width, height: $height, isLive: $isLive, pipPossible: $pipPossible, pipActive: $pipActive, externalPlaybackActive: $externalPlaybackActive, externalRouteName: $externalRouteName, tracks: $tracks, errorCode: $errorCode, errorMessage: $errorMessage, info: $info)';
+  }
+}
+
+/// The open file's formats and how they are decoded, for the statistics view. Names are plain
+/// ("HEVC Main 10", "E-AC-3", "5.1", "BT.2020", "PQ (HDR10)"); null when unknown.
+class AvMediaInfoMsg {
+  AvMediaInfoMsg({
+    this.container,
+    this.videoCodec,
+    this.audioCodec,
+    this.audioChannels,
+    this.audioSampleRate,
+    this.colorSpace,
+    this.primaries,
+    this.transfer,
+    this.bitDepth,
+    this.decoder,
+    required this.fps,
+    required this.videoBitrateKbps,
+    required this.audioBitrateKbps,
+    required this.droppedFrames,
+  });
+
+  String? container;
+
+  String? videoCodec;
+
+  String? audioCodec;
+
+  String? audioChannels;
+
+  int? audioSampleRate;
+
+  String? colorSpace;
+
+  String? primaries;
+
+  String? transfer;
+
+  String? bitDepth;
+
+  String? decoder;
+
+  double fps;
+
+  double videoBitrateKbps;
+
+  double audioBitrateKbps;
+
+  int droppedFrames;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      container,
+      videoCodec,
+      audioCodec,
+      audioChannels,
+      audioSampleRate,
+      colorSpace,
+      primaries,
+      transfer,
+      bitDepth,
+      decoder,
+      fps,
+      videoBitrateKbps,
+      audioBitrateKbps,
+      droppedFrames,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static AvMediaInfoMsg decode(Object result) {
+    result as List<Object?>;
+    return AvMediaInfoMsg(
+      container: result[0] as String?,
+      videoCodec: result[1] as String?,
+      audioCodec: result[2] as String?,
+      audioChannels: result[3] as String?,
+      audioSampleRate: result[4] as int?,
+      colorSpace: result[5] as String?,
+      primaries: result[6] as String?,
+      transfer: result[7] as String?,
+      bitDepth: result[8] as String?,
+      decoder: result[9] as String?,
+      fps: result[10]! as double,
+      videoBitrateKbps: result[11]! as double,
+      audioBitrateKbps: result[12]! as double,
+      droppedFrames: result[13]! as int,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! AvMediaInfoMsg || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(container, other.container) && _deepEquals(videoCodec, other.videoCodec) && _deepEquals(audioCodec, other.audioCodec) && _deepEquals(audioChannels, other.audioChannels) && _deepEquals(audioSampleRate, other.audioSampleRate) && _deepEquals(colorSpace, other.colorSpace) && _deepEquals(primaries, other.primaries) && _deepEquals(transfer, other.transfer) && _deepEquals(bitDepth, other.bitDepth) && _deepEquals(decoder, other.decoder) && _deepEquals(fps, other.fps) && _deepEquals(videoBitrateKbps, other.videoBitrateKbps) && _deepEquals(audioBitrateKbps, other.audioBitrateKbps) && _deepEquals(droppedFrames, other.droppedFrames);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'AvMediaInfoMsg(container: $container, videoCodec: $videoCodec, audioCodec: $audioCodec, audioChannels: $audioChannels, audioSampleRate: $audioSampleRate, colorSpace: $colorSpace, primaries: $primaries, transfer: $transfer, bitDepth: $bitDepth, decoder: $decoder, fps: $fps, videoBitrateKbps: $videoBitrateKbps, audioBitrateKbps: $audioBitrateKbps, droppedFrames: $droppedFrames)';
   }
 }
 
@@ -607,17 +968,29 @@ class _PigeonCodec extends StandardMessageCodec {
     }    else if (value is AvOpenRequest) {
       buffer.putUint8(130);
       writeValue(buffer, value.encode());
-    }    else if (value is AvTrackMsg) {
+    }    else if (value is AvAudioFilterMsg) {
       buffer.putUint8(131);
       writeValue(buffer, value.encode());
-    }    else if (value is AvStateMsg) {
+    }    else if (value is AvVideoAdjustMsg) {
       buffer.putUint8(132);
       writeValue(buffer, value.encode());
-    }    else if (value is RewrapRequest) {
+    }    else if (value is AvSubtitleStyleMsg) {
       buffer.putUint8(133);
       writeValue(buffer, value.encode());
-    }    else if (value is RewrapResult) {
+    }    else if (value is AvTrackMsg) {
       buffer.putUint8(134);
+      writeValue(buffer, value.encode());
+    }    else if (value is AvStateMsg) {
+      buffer.putUint8(135);
+      writeValue(buffer, value.encode());
+    }    else if (value is AvMediaInfoMsg) {
+      buffer.putUint8(136);
+      writeValue(buffer, value.encode());
+    }    else if (value is RewrapRequest) {
+      buffer.putUint8(137);
+      writeValue(buffer, value.encode());
+    }    else if (value is RewrapResult) {
+      buffer.putUint8(138);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -632,12 +1005,20 @@ class _PigeonCodec extends StandardMessageCodec {
       case 130:
         return AvOpenRequest.decode(readValue(buffer)!);
       case 131:
-        return AvTrackMsg.decode(readValue(buffer)!);
+        return AvAudioFilterMsg.decode(readValue(buffer)!);
       case 132:
-        return AvStateMsg.decode(readValue(buffer)!);
+        return AvVideoAdjustMsg.decode(readValue(buffer)!);
       case 133:
-        return RewrapRequest.decode(readValue(buffer)!);
+        return AvSubtitleStyleMsg.decode(readValue(buffer)!);
       case 134:
+        return AvTrackMsg.decode(readValue(buffer)!);
+      case 135:
+        return AvStateMsg.decode(readValue(buffer)!);
+      case 136:
+        return AvMediaInfoMsg.decode(readValue(buffer)!);
+      case 137:
+        return RewrapRequest.decode(readValue(buffer)!);
+      case 138:
         return RewrapResult.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
@@ -1068,6 +1449,155 @@ class AvPlayerHostApi {
         isNullValid: true,
     )
     ;
+  }
+
+  /// Writes a frame of the video at [path] (about a tenth of the way in, at most 30 s), scaled so its
+  /// longer side is at most [maxPixels], as PNG to [outputPath]; false when none could be read. Any
+  /// container the native readers know, for thumbnails AVFoundation can't make.
+  Future<bool> grabFrame(String path, int maxPixels, String outputPath) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.dovo_avplayer.AvPlayerHostApi.grabFrame$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[path, maxPixels, outputPath]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as bool;
+  }
+
+  /// Native engine only (AVPlayer files are reopened there first): audio played [delayMs] later
+  /// (negative: earlier) than the picture.
+  Future<void> setAudioDelay(int playerId, int delayMs) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.dovo_avplayer.AvPlayerHostApi.setAudioDelay$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[playerId, delayMs]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  /// Native engine only: subtitles shown [delayMs] later (negative: earlier).
+  Future<void> setSubtitleDelay(int playerId, int delayMs) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.dovo_avplayer.AvPlayerHostApi.setSubtitleDelay$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[playerId, delayMs]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  /// Native engine only: the audio processing chain.
+  Future<void> setAudioFilter(int playerId, AvAudioFilterMsg filter) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.dovo_avplayer.AvPlayerHostApi.setAudioFilter$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[playerId, filter]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  /// Native engine only: picture adjustments.
+  Future<void> setVideoAdjust(int playerId, AvVideoAdjustMsg adjust) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.dovo_avplayer.AvPlayerHostApi.setVideoAdjust$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[playerId, adjust]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  /// Native engine only: deinterlacing forced on (otherwise automatic from the stream's flags).
+  Future<void> setDeinterlace(int playerId, bool on) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.dovo_avplayer.AvPlayerHostApi.setDeinterlace$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[playerId, on]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  /// Native engine only: the text-subtitle style.
+  Future<void> setSubtitleStyle(int playerId, AvSubtitleStyleMsg style) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.dovo_avplayer.AvPlayerHostApi.setSubtitleStyle$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[playerId, style]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  /// Native engine only: loads a subtitle file and selects it; false when it can't be read.
+  Future<bool> addSubtitleFile(int playerId, String path) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.dovo_avplayer.AvPlayerHostApi.addSubtitleFile$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[playerId, path]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as bool;
   }
 }
 

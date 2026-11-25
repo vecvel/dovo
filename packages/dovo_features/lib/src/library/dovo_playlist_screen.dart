@@ -170,7 +170,10 @@ class _DovoPlaylistScreenState extends ConsumerState<DovoPlaylistScreen> {
                 ),
             ],
           ),
-          body: _body(context, items),
+          body: items == null || items.isEmpty
+              // States that don't scroll sit below the frame's header (the body runs up under it).
+              ? SafeArea(bottom: false, child: _body(context, items))
+              : _body(context, items),
         ),
       ),
     );
@@ -202,8 +205,10 @@ class _DovoPlaylistScreenState extends ConsumerState<DovoPlaylistScreen> {
         final insets = dovoLibraryInsets(constraints.maxWidth);
         return ReorderableListView.builder(
           buildDefaultDragHandles: false,
-          padding:
-              insets.copyWith(top: dovoInnerTopInset, bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl),
+          padding: insets.copyWith(
+            top: MediaQuery.paddingOf(context).top + dovoInnerTopInset,
+            bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
+          ),
           header: _PlaylistHeader(
             count: items.length,
             onPlay: () => _playAll(items),

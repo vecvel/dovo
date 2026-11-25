@@ -39,6 +39,7 @@
 // - The pipeline exists for the whole session; with no decoder it waits.
 
 import AVFoundation
+import CoreImage
 import CoreVideo
 import Foundation
 
@@ -199,6 +200,8 @@ final class NativeVideoPaths {
 }
 
 final class NativeVideoPipeline {
+  /// Picture adjustments (decode queue).
+  private let adjuster = NativePictureAdjuster(nil)
   /// The playback clock and whether it runs.
   typealias Clock = () -> (ns: Int64, running: Bool)
 
@@ -385,6 +388,17 @@ final class NativeVideoPipeline {
   /// How interlaced pictures are shown (field rate unless set).
   func setDeinterlace(_ mode: NativeDeinterlaceMode) {
     decodeQueue.async { [self] in interlace.mode = mode }
+  }
+
+  /// The user's picture adjustments, applied to every picture from here on.
+  func setAdjust(_ adjust: NativeVideoAdjust?) {
+    decodeQueue.async { [self] in adjuster.set(adjust) }
+  }
+
+  /// Deinterlaces progressive-flagged pictures too (as top field first): for interlaced video a
+  /// muxer or encoder mislabelled, which the user turns on by hand.
+  func setForceDeinterlace(_ on: Bool) {
+    decodeQueue.async { [self] in interlace.forceAll = on }
   }
 
   // MARK: - Pre-roll (any thread)
@@ -574,7 +588,8 @@ final class NativeVideoPipeline {
         continue
       }
       guard sink.isReadyForMoreMediaData else { break }
-      guard let sample = NativeSamples.picture(picture.pixels, ptsNs: picture.ptsNs, durationNs: duration) else {
+      let pixels = adjuster.apply(picture.pixels)
+      guard let sample = NativeSamples.picture(pixels, ptsNs: picture.ptsNs, durationNs: duration) else {
         order.done(pictureEpoch)
         index += 1
         continue
@@ -616,6 +631,8 @@ final class NativeVideoPipeline {
 /// held until the next one arrives, then rendered with its neighbours as temporal references.
 private final class InterlaceStage {
   var mode = NativeDeinterlaceMode.fieldRate
+  /// Treat progressive-flagged pictures as interlaced (top field first).
+  var forceAll = false
   private var deinterlacer: NativeDeinterlacer?
   private var unavailable = false
   private var previous: CVPixelBuffer?
@@ -628,7 +645,9 @@ private final class InterlaceStage {
       held = nil
       out += render(current, next: picture.pixels, frameNs: frameNs, showFromNs: showFromNs)
     }
-    if picture.fieldOrder.isInterlaced, mode != .off, prepared(picture.pixels) {
+    if picture.fieldOrder.isInterlaced || forceAll, mode != .off, prepared(picture.pixels) {
+      var picture = picture
+      if !picture.fieldOrder.isInterlaced { picture.fieldOrder = .topFirst }
       held = picture
     } else {
       out.append(picture)
@@ -681,5 +700,68 @@ private final class InterlaceStage {
       let length = i == count - 1 ? duration - step * i : step
       return NativePicture(pixels: pixels, ptsNs: current.ptsNs + step * i, durationNs: length)
     }
+  }
+}
+
+/// The user's picture adjustments (brightness, contrast, saturation, gamma, hue; each -100…100)
+/// applied to decoded pictures on the GPU before they reach the layer, matching the player's
+/// colour controls on the other platforms. Pictures keep their format and size (a pool per format).
+final class NativePictureAdjuster {
+  private let context = CIContext(options: [.cacheIntermediates: false])
+  private var pool: CVPixelBufferPool?
+  private var poolKey = ""
+  private(set) var adjust: NativeVideoAdjust?
+
+  init(_ adjust: NativeVideoAdjust?) { set(adjust) }
+
+  /// Whether any control is away from neutral.
+  static func isNeutral(_ a: NativeVideoAdjust?) -> Bool {
+    guard let a else { return true }
+    return [a.brightness, a.contrast, a.saturation, a.gamma, a.hue].allSatisfy { abs($0) < 0.5 }
+  }
+
+  func set(_ adjust: NativeVideoAdjust?) { self.adjust = Self.isNeutral(adjust) ? nil : adjust }
+
+  /// [pixels] adjusted, or as they are when neutral or the render fails.
+  func apply(_ pixels: CVPixelBuffer) -> CVPixelBuffer {
+    guard let a = adjust else { return pixels }
+    var image = CIImage(cvPixelBuffer: pixels)
+    if a.hue != 0 {
+      image = image.applyingFilter("CIHueAdjust", parameters: [kCIInputAngleKey: a.hue / 100 * Double.pi])
+    }
+    if a.brightness != 0 || a.contrast != 0 || a.saturation != 0 {
+      image = image.applyingFilter("CIColorControls", parameters: [
+        kCIInputBrightnessKey: a.brightness / 100 * 0.5,
+        kCIInputContrastKey: (a.contrast + 100) / 100,
+        kCIInputSaturationKey: (a.saturation + 100) / 100,
+      ])
+    }
+    if a.gamma != 0 {
+      image = image.applyingFilter("CIGammaAdjust", parameters: ["inputPower": pow(2, -a.gamma / 100)])
+    }
+    guard let out = makeBuffer(like: pixels) else { return pixels }
+    context.render(image, to: out)
+    CVBufferPropagateAttachments(pixels, out)
+    return out
+  }
+
+  private func makeBuffer(like pixels: CVPixelBuffer) -> CVPixelBuffer? {
+    let width = CVPixelBufferGetWidth(pixels), height = CVPixelBufferGetHeight(pixels)
+    let format = CVPixelBufferGetPixelFormatType(pixels)
+    let key = "\(width)x\(height)x\(format)"
+    if key != poolKey {
+      let attributes: [CFString: Any] = [
+        kCVPixelBufferPixelFormatTypeKey: format, kCVPixelBufferWidthKey: width, kCVPixelBufferHeightKey: height,
+        kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary,
+      ]
+      var made: CVPixelBufferPool?
+      CVPixelBufferPoolCreate(nil, nil, attributes as CFDictionary, &made)
+      pool = made
+      poolKey = key
+    }
+    guard let pool else { return nil }
+    var out: CVPixelBuffer?
+    CVPixelBufferPoolCreatePixelBuffer(nil, pool, &out)
+    return out
   }
 }
