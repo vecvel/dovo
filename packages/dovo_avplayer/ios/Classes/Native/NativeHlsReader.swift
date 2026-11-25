@@ -48,6 +48,8 @@ struct NativeHlsTextTrack {
 /// Everything the packager needs to stream one file: what plays, and how to open more readers
 /// (each production pass and the index scan own one).
 struct NativeHlsSource {
+  /// The file or link.
+  let url: URL
   let plan: NativeMkvProbe.Plan
   /// Text subtitles the receiver can show itself (embedded SRT, SSA/ASS and teletext, then
   /// sidecar files).
@@ -96,7 +98,7 @@ struct NativeHlsSource {
     let maker = canvases ?? NativePictureSubtitleCanvas.maker
     // The player's index when it has one; else one of our own (the Mac harness).
     let index = subtitleIndex ?? NativeSubtitleIndex.start(url: url, tracks: tracks)
-    return NativeHlsSource(plan: plan, texts: texts + sidecars.filter { $0.embedded == nil }, burns: burns,
+    return NativeHlsSource(url: url, plan: plan, texts: texts + sidecars.filter { $0.embedded == nil }, burns: burns,
                            byteCount: size, open: { MediaReaders.open(url) },
                            canvas: { maker($0, tracks, attachments) }, subtitleIndex: index, assHeaders: assHeaders)
   }

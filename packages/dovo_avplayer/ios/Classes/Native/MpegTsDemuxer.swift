@@ -852,6 +852,9 @@ final class MpegTsDemuxer: MediaReader {
       case .otherVideo, .raw:
         guard let pts = s.pts else { return }
         s.seen = true
+        // A stream that took over a track (a new programme): its configuration goes out with its
+        // first packet, as for NAL video and audio.
+        if !probing { announce(s) }
         emit(MediaPacket(track: s.track.number, ptsNs: ns(pts), durationNs: nil, keyframe: Self.hasSequenceHeader(payload),
                          data: Data(payload), dtsNs: s.dts.map(ns), format: probing ? nil : s.takeFormat()))
       }
@@ -1216,7 +1219,17 @@ final class MpegTsDemuxer: MediaReader {
 /// (another programme) or a keyframe whose parameter sets differ from the last ones marks a
 /// possible configuration change at that keyframe; the caller asks a fresh reader what it is.
 extension MpegTsDemuxer: MediaKeyframeScanning {
-  func scanKeyframes(videoTrack: Int, progress: (Int64) -> Bool) -> (keys: [Int64], changes: [Int64], endNs: Int64)? {
+  func scanKeyframes(videoTrack: Int, progress: (Int64, Bool) -> Bool) -> (keys: [Int64], changes: [Int64], endNs: Int64)? {
+    // A stream that flags some keyframes but not others is caught by the sampled checks: the pass
+    // then runs again looking into every access unit.
+    guard let fast = keyframePass(videoTrack: videoTrack, useFlags: true, progress: progress) else { return nil }
+    if !fast.flagsLie { return (fast.keys, fast.changes, fast.endNs) }
+    guard let full = keyframePass(videoTrack: videoTrack, useFlags: false, progress: progress) else { return nil }
+    return (full.keys, full.changes, full.endNs)
+  }
+
+  private func keyframePass(videoTrack: Int, useFlags: Bool,
+                            progress: (Int64, Bool) -> Bool) -> (keys: [Int64], changes: [Int64], endNs: Int64, flagsLie: Bool)? {
     // The video PID and codec on air (the first programme's to start with).
     var videoPid = -1
     var codec: NalCodec?
@@ -1242,6 +1255,9 @@ extension MpegTsDemuxer: MediaKeyframeScanning {
     var flaggedKeys = 0
     var unflaggedKeys = 0
     var stop = false
+    // Unflagged units skipped while the flags are trusted; every eighth is looked into anyway.
+    var skipped = 0
+    var flagsLie = false
 
     /// Decides [unit] once its first bytes show its kind (or when it ends, [final]).
     func decide(final: Bool) {
@@ -1288,14 +1304,21 @@ extension MpegTsDemuxer: MediaKeyframeScanning {
       guard decided else { return }
       unit = nil
       guard key else { return }
+      if !u.rai, useFlags, flaggedKeys >= 3, unflaggedKeys == 0 {
+        // A keyframe the flags didn't announce: the skipped units may have held more.
+        flagsLie = true
+        stop = true
+        return
+      }
       if u.rai { flaggedKeys += 1 } else { unflaggedKeys += 1 }
       if u.ns > (keys.last ?? .min) {
         keys.append(u.ns)
         if let last = lastParams, !params.isEmpty, params != last { pendingChange = true }
-        if pendingChange, keys.count > 1 { changes.append(u.ns) }
+        let change = pendingChange && keys.count > 1
+        if change { changes.append(u.ns) }
         pendingChange = false
         if !params.isEmpty { lastParams = params }
-        if !progress(u.ns) { stop = true }
+        if !progress(u.ns, change) { stop = true }
       }
     }
 
@@ -1330,8 +1353,13 @@ extension MpegTsDemuxer: MediaKeyframeScanning {
                 let t = ns(times.pts)
                 endNs = max(endNs, t)
                 // A stream that flags its keyframes: an unflagged unit isn't one.
-                let trusted = flaggedKeys >= 3 && unflaggedKeys == 0
-                if !trusted || rai {
+                let trusted = useFlags && flaggedKeys >= 3 && unflaggedKeys == 0
+                var look = !trusted || rai
+                if !look {
+                  skipped += 1
+                  look = skipped % 8 == 0
+                }
+                if look {
                   let headerLength = 9 + Int(payload[8])
                   unit = (t, headerLength < payload.count ? Array(payload[headerLength...]) : [], rai)
                   decide(final: false)
@@ -1364,12 +1392,13 @@ extension MpegTsDemuxer: MediaKeyframeScanning {
       if consumed <= 0 { break }
       offset += Int64(consumed)
     }
-    decide(final: true)
+    if !stop { decide(final: true) }
     sections.removeAll()
     rewind(to: firstPacket)
+    if flagsLie { return ([], [], 0, true) }
     guard !stop else { return nil }
     let frame = tracks.first { $0.number == videoTrack }?.defaultDurationNs ?? 40_000_000
-    return (keys, changes, max(durationNs, endNs + frame))
+    return (keys, changes, max(durationNs, endNs + frame), false)
   }
 }
 

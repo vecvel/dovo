@@ -1224,6 +1224,45 @@ final class Mp4Demuxer: MediaReader {
   }
 }
 
+/// Where a plain file's sample descriptions change (a new video or audio configuration from that
+/// sample on), as configuration periods starting at video sync samples, for the AirPlay packager.
+extension Mp4Demuxer: MediaFormatChangeIndex {
+  func formatChanges(videoTrack: Int, audioTracks: [Int]) -> [NativeHlsPeriodStart] {
+    guard !fragmented, let v = all.first(where: { $0.id == videoTrack }), v.count > 0 else { return [] }
+    /// The first sync sample of the video at or after [ns], as a time.
+    func keyframe(atOrAfter ns: Int64) -> Int64? {
+      var best: Int64?
+      for i in 0..<v.count where v.isSync(i) {
+        let t = v.ptsNs(i)
+        if t >= ns, best.map({ t < $0 }) ?? true { best = t }
+      }
+      return best
+    }
+    var starts: [Int64: NativeHlsPeriodStart] = [:]
+    func changes(_ t: Track, _ body: (Int64, MediaTrack) -> Void) {
+      guard !t.descIndex.isEmpty else { return }
+      var last = Int(t.descIndex[0])
+      for i in 1..<min(t.descIndex.count, t.count) {
+        let d = Int(t.descIndex[i])
+        if d != last, d < t.descriptions.count { body(t.ptsNs(i), t.descriptions[d]) }
+        last = d
+      }
+    }
+    changes(v) { ns, track in
+      guard let at = keyframe(atOrAfter: ns) else { return }
+      starts[at, default: NativeHlsPeriodStart(ns: at, video: nil, audio: [:])].video = track
+    }
+    for number in audioTracks {
+      guard let a = all.first(where: { $0.id == number }) else { continue }
+      changes(a) { ns, track in
+        guard let at = keyframe(atOrAfter: ns) else { return }
+        starts[at, default: NativeHlsPeriodStart(ns: at, video: nil, audio: [:])].audio[number] = track
+      }
+    }
+    return starts.values.filter { $0.ns > 0 }.sorted { $0.ns < $1.ns }
+  }
+}
+
 /// A subtitle index pass reads only the tracks it wants (the others' samples are never read).
 extension Mp4Demuxer: MediaTrackFiltering {}
 
