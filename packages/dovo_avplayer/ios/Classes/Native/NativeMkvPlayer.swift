@@ -3,7 +3,8 @@
 // The native engine's player (docs/v1.2/player/NATIVE_ENGINE.md): Dovo's own container readers
 // (Matroska, MPEG-TS, AVI, FLV, Ogg, ASF, and MP4 / MOV that AVPlayer refuses) feed Apple's
 // renderers, so playback costs what AVPlayer costs. A packet carrying a new track configuration
-// (a new programme or sequence header, the next Ogg link) swaps the video format or audio decoder.
+// (a new programme or sequence header, the next Ogg link) swaps the audio decoder, and the video
+// format, software decoder or decode path (hardware on the layer, or the picture pipeline).
 //
 // - Bytes: a local file or an http(s) link (range requests read ahead; playback waits while the
 //   link catches up, reported as buffering).
@@ -19,8 +20,9 @@
 // - Reading: a serial demux queue reads about a second ahead on a 25 ms pump (slower while paused);
 //   a seek flushes both renderers, jumps to the cue before the target and decodes from that keyframe
 //   with the frames before the target marked "do not display".
-// - Subtitles: SRT, SSA/ASS (Dovo's CoreText renderer, attached fonts) and PGS pictures, plus
-//   subtitle files next to a local file, drawn above the picture by the surface.
+// - Subtitles: SRT, SSA/ASS (Dovo's CoreText renderer, attached fonts), teletext, and PGS, VobSub
+//   and DVB pictures, plus subtitle files next to a local file, drawn above the picture by the
+//   surface.
 // - Background: with Picture in Picture the picture keeps going; without it the video is dropped
 //   and only the sound plays, then the picture comes back with an exact seek on return.
 // - AirPlay (NativeAirPlayCast): while the TV plays, the player holds: it reads nothing, its clock
@@ -90,7 +92,9 @@ final class NativeMkvPlayer: NSObject {
   private var tickCount = 0
   private var appTokens: [NSObjectProtocol] = []
   private var disposed = false
-  /// The software video path (set once in `open`, before the demux queue uses it; thread-safe).
+  /// The picture path for decoders (set once in `open`, before the demux queue uses it;
+  /// thread-safe). It exists for the whole session and is active while the current video
+  /// configuration has a decoder (`isActive`); otherwise the layer decodes and it idles.
   private var videoPipeline: NativeVideoPipeline?
   /// While the software path decodes from the keyframe to a new position, the clock waits.
   private var prerolling = false
@@ -116,6 +120,15 @@ final class NativeMkvPlayer: NSObject {
   /// MPEG-1 / MPEG-2 on the hardware path: the sequence header put in front of keyframes.
   private var qVideoKeyframePrefix: Data?
   private var qVideoFrameNs: Int64 = 41_708_333
+  /// The video configuration being decoded (the track, or the last mid-stream format) and whether
+  /// a decoder in the pipeline decodes it (else the layer, with [qVideoFormat]; neither: no
+  /// picture until a configuration something decodes).
+  private var qVideoConfig = MediaTrack()
+  private var qVideoSoftware = false
+  /// The pipeline's pictures wait until the layer has taken the compressed frames before them:
+  /// the first [qLayerAhead] frames of [pendingVideo].
+  private var qSoftwareHeld = false
+  private var qLayerAhead = 0
   private var qAudioTrack: Int?
   private var qAudio: NativeFormats.Audio?
   private var qDecoder: NativePcmDecoder?
@@ -163,37 +176,28 @@ final class NativeMkvPlayer: NSObject {
     self.url = url
     loading = true
     onChange()
-    let made: (MediaReader, NativeMkvProbe.Plan, NativeSubtitles, NativeVideoDecoder?)? = await withCheckedContinuation { continuation in
+    let made: (MediaReader, NativeMkvProbe.Plan, NativeSubtitles, NativeVideoRoute)? = await withCheckedContinuation { continuation in
       queue.async {
-        guard let demuxer = MediaReaders.open(url), let plan = NativeMkvProbe.plan(demuxer) else {
+        // The hardware path on the layer; else a software decoder, or the fallback player when
+        // nothing takes the stream. Interlaced H.264 / MPEG-2 decode in hardware into the picture path, which
+        // deinterlaces.
+        guard let demuxer = MediaReaders.open(url), let plan = NativeMkvProbe.plan(demuxer),
+              let route = NativeVideoRoute.choose(plan.video) else {
           continuation.resume(returning: nil)
           return
         }
-        // No hardware format: a software decoder, or libmpv when it can't take the stream.
-        // Interlaced H.264 / MPEG-2 decode in hardware into the picture path, which deinterlaces.
-        var decoder: NativeVideoDecoder?
-        if let format = plan.videoFormat {
-          decoder = NativeHardwareVideoDecoder.forInterlaced(plan.video, format: format)
-        } else {
-          decoder = NativeVideoDecoders.make(for: plan.video)
-          if decoder == nil {
-            continuation.resume(returning: nil)
-            return
-          }
-        }
         let subtitles = NativeSubtitles(embedded: demuxer.tracks, attachments: demuxer.attachments, mediaURL: url)
-        continuation.resume(returning: (demuxer, plan, subtitles, decoder))
+        continuation.resume(returning: (demuxer, plan, subtitles, route))
       }
     }
     guard !disposed else { return false }
     loading = false
-    guard let (demuxer, plan, subtitles, decoder) = made else { return false }
+    guard let (demuxer, plan, subtitles, route) = made else { return false }
     let frameNs = plan.video.defaultDurationNs ?? 41_708_333
-    if let decoder {
-      let sync = synchronizer
-      videoPipeline = NativeVideoPipeline(decoder: decoder, layer: displayLayer, frameNs: frameNs) {
-        (NativeSamples.ns(sync.currentTime()), sync.rate > 0)
-      }
+    // The picture path exists from the start, so a mid-stream format change can move to it.
+    let sync = synchronizer
+    videoPipeline = NativeVideoPipeline(decoder: route.decoder, layer: displayLayer, frameNs: frameNs) {
+      (NativeSamples.ns(sync.currentTime()), sync.rate > 0)
     }
     self.plan = plan
     self.subtitles = subtitles
@@ -212,9 +216,11 @@ final class NativeMkvPlayer: NSObject {
     await onQueue {
       self.demuxer = demuxer
       self.qVideoTrack = plan.video.number
-      self.qVideoFormat = plan.videoFormat
-      self.qVideoKeyframePrefix = plan.videoFormat == nil ? nil : NativeFormats.mpegSequenceHeader(plan.video)
+      self.qVideoFormat = route.format
+      self.qVideoKeyframePrefix = route.format == nil ? nil : NativeFormats.mpegSequenceHeader(plan.video)
       self.qVideoFrameNs = frameNs
+      self.qVideoConfig = plan.video
+      self.qVideoSoftware = route.decoder != nil
       self.setAudio(audio?.track.number, audio?.format)
       self.qRunning = true
       self.restart(atNs: startNs)
@@ -237,7 +243,7 @@ final class NativeMkvPlayer: NSObject {
   @MainActor
   private func beginPreroll() -> Int {
     prerollToken += 1
-    prerolling = videoPipeline != nil
+    prerolling = videoPipeline?.isActive == true
     return prerollToken
   }
 
@@ -300,6 +306,8 @@ final class NativeMkvPlayer: NSObject {
     qDecoder?.reset()
     pendingVideo.removeAll()
     pendingAudio.removeAll()
+    qLayerAhead = 0
+    qSoftwareHeld = false
     eof = false
     lastEndNs = ns
     lock.lock()
@@ -320,7 +328,7 @@ final class NativeMkvPlayer: NSObject {
     var reads = 0
     let software = videoPipeline
     while !eof, reads < 2000, Self.room(pendingVideo), Self.room(pendingAudio), software?.hasRoom != false {
-      let videoWants = !qVideoOff && (software != nil || displayLayer.isReadyForMoreMediaData)
+      let videoWants = !qVideoOff && (qVideoSoftware || displayLayer.isReadyForMoreMediaData)
       let audioWants = qAudio != nil && audioRenderer.isReadyForMoreMediaData
       if !videoWants && !audioWants { break }
       guard let packet = demuxer.nextPacket() else {
@@ -348,9 +356,22 @@ final class NativeMkvPlayer: NSObject {
   }
 
   private func drain() {
+    // Compressed frames from before a switch to the picture path go first; those after a switch
+    // back wait until the pipeline has handed the layer its last picture.
+    var pipelineDone: Bool?
     while let frame = pendingVideo.first, displayLayer.isReadyForMoreMediaData {
+      if qLayerAhead > 0 {
+        qLayerAhead -= 1
+      } else {
+        if pipelineDone == nil { pipelineDone = videoPipeline?.isIdle != false }
+        guard pipelineDone == true else { break }
+      }
       displayLayer.enqueue(frame)
       pendingVideo.removeFirst()
+    }
+    if qSoftwareHeld, qLayerAhead == 0 {
+      qSoftwareHeld = false
+      videoPipeline?.holdOutput(false)
     }
     while let frame = pendingAudio.first, audioRenderer.isReadyForMoreMediaData {
       audioRenderer.enqueue(frame)
@@ -358,13 +379,36 @@ final class NativeMkvPlayer: NSObject {
     }
   }
 
-  /// A mid-stream configuration change of the video track (a new sequence header or PMT): the
-  /// hardware path takes the new format from this packet on, and the picture size follows.
+  /// A mid-stream configuration change of the video track (a new PMT or sequence header, another
+  /// MP4 sample description, the next Ogg link), from this packet on. The path is chosen again as
+  /// at open: a new format on the layer's hardware path, a new decoder in the picture pipeline
+  /// (the old one first hands over what it holds back), or a move between the two in either
+  /// direction with the frames kept in order. The clock never stops, so sound and the timeline go
+  /// on unchanged; the picture size follows. A configuration nothing decodes shows no new picture
+  /// (the sound plays on) until one that something decodes.
   private func reconfigureVideo(_ track: MediaTrack) {
-    guard videoPipeline == nil, let format = NativeFormats.video(track) else { return }
-    qVideoFormat = format
-    qVideoKeyframePrefix = NativeFormats.mpegSequenceHeader(track)
     if let frame = track.defaultDurationNs { qVideoFrameNs = frame }
+    guard !NativeVideoRoute.sameConfiguration(track, qVideoConfig) else { return }
+    qVideoConfig = track
+    let route = NativeVideoRoute.choose(track)
+    let wasSoftware = qVideoSoftware
+    qVideoFormat = route?.format
+    qVideoKeyframePrefix = route?.format == nil ? nil : NativeFormats.mpegSequenceHeader(track)
+    if let decoder = route?.decoder {
+      if !wasSoftware, !pendingVideo.isEmpty {
+        // From the layer: its waiting frames are shown before the first decoded picture.
+        qLayerAhead = pendingVideo.count
+        qSoftwareHeld = true
+        videoPipeline?.holdOutput(true)
+      }
+      videoPipeline?.switchDecoder(decoder, frameNs: qVideoFrameNs)
+      qVideoSoftware = true
+    } else {
+      if wasSoftware { videoPipeline?.switchDecoder(nil, frameNs: qVideoFrameNs) }
+      qVideoSoftware = false
+    }
+    // The new configuration decodes from its first keyframe.
+    needKeyframe = true
     let size = NativeFormats.displaySize(track)
     DispatchQueue.main.async { [weak self] in
       guard let self, !self.disposed, size != self.pictureSize else { return }
@@ -383,7 +427,7 @@ final class NativeMkvPlayer: NSObject {
         guard p.keyframe else { return }
         needKeyframe = false
       }
-      if let software = videoPipeline {
+      if qVideoSoftware, let software = videoPipeline {
         software.submit(p.data, ptsNs: p.ptsNs, dtsNs: p.dtsNs, keyframe: p.keyframe)
         return
       }
@@ -493,8 +537,12 @@ final class NativeMkvPlayer: NSObject {
     let ns = target
     await onQueue { self.restart(atNs: ns) }
     guard gen == seekGeneration, !disposed else { return }
-    if videoPipeline != nil {
-      // The software path starts the clock once the picture at the target is on the layer.
+    // The target may lie in another video configuration than where playback was: the path after
+    // the restart decides (its first packets have been read by now).
+    if prerolling || videoPipeline?.isActive == true {
+      // The software path starts the clock once the picture at the target is on the layer (a
+      // pre-roll begun on it ends at once if the target turned out to be on the layer's path).
+      prerolling = true
       updateSubtitle(force: true)
       onChange()
       await endPreroll(token, atNs: target)
@@ -819,6 +867,8 @@ final class NativeMkvPlayer: NSObject {
     queue.async {
       self.qVideoOff = true
       self.pendingVideo.removeAll()
+      self.qLayerAhead = 0
+      self.qSoftwareHeld = false
       self.videoPipeline?.reset(showFromNs: .max)
     }
   }
@@ -853,50 +903,66 @@ final class NativeMkvPlayer: NSObject {
         let png: Data?
         if let shown {
           png = Self.png(shown)
-        } else if let format = plan.videoFormat {
-          png = Self.decodeFrame(url: url, track: plan.video.number, format: format,
-                                 keyframePrefix: NativeFormats.mpegSequenceHeader(plan.video), atNs: target)
         } else {
-          png = Self.decodeSoftwareFrame(url: url, track: plan.video, atNs: target)
+          png = Self.decodeFrame(url: url, track: plan.video, atNs: target)
         }
         continuation.resume(returning: png)
       }
     }
   }
 
-  /// The software decoder's picture at [target], from the keyframe before it.
-  private static func decodeSoftwareFrame(url: URL, track: MediaTrack, atNs target: Int64) -> Data? {
-    guard let reader = MediaReaders.open(url), let decoder = NativeVideoDecoders.make(for: track) else { return nil }
+  /// The picture at [target], from the keyframe before it, decoded with a second reader the way
+  /// playback decodes it: VideoToolbox for a hardware format, else the software decoder. A format
+  /// change on the way (the target lies in another configuration than the track's) switches the
+  /// decoder there, as playback does.
+  private static func decodeFrame(url: URL, track: MediaTrack, atNs target: Int64) -> Data? {
+    guard let reader = MediaReaders.open(url) else { return nil }
     reader.seek(toNs: target, videoTrack: track.number)
+    var config = track
+    var decoder = snapshotDecoder(track)
     var best: CVPixelBuffer?
+    var bestPts = Int64.min
     var first: CVPixelBuffer?
-    /// Takes [pictures]; true once a picture after the target shows the best one is final.
-    func take(_ pictures: [NativePicture]) -> Bool {
+    func take(_ pictures: [NativePicture]) {
       for picture in pictures {
         if first == nil { first = picture.pixels }
-        if picture.ptsNs <= target {
+        if picture.ptsNs <= target, picture.ptsNs >= bestPts {
           best = picture.pixels
-        } else if best != nil {
-          return true
+          bestPts = picture.ptsNs
         }
       }
-      return false
     }
     var started = false
     var count = 0
-    var done = false
-    while !done, count < 900, let p = reader.nextPacket() {
+    while count < 900, let p = reader.nextPacket() {
       guard p.track == track.number else { continue }
+      if let next = p.format, !NativeVideoRoute.sameConfiguration(next, config) {
+        if let decoder { take(decoder.flush()) }
+        config = next
+        decoder = snapshotDecoder(next)
+        started = false
+      }
       if !started {
         guard p.keyframe else { continue }
         started = true
       }
       count += 1
       if p.ptsNs > target + 2_000_000_000 { break }
-      done = take(decoder.decode(p.data, ptsNs: p.ptsNs, dtsNs: p.dtsNs, keyframe: p.keyframe))
+      guard let decoder else { continue }
+      take(decoder.decode(p.data, ptsNs: p.ptsNs, dtsNs: p.dtsNs, keyframe: p.keyframe))
+      // Pictures held back come out with the flush below.
+      if p.ptsNs >= target, best != nil { break }
     }
-    if !done { _ = take(decoder.flush()) }
+    if let decoder { take(decoder.flush()) }
     return (best ?? first).flatMap(png)
+  }
+
+  /// A snapshot's decoder for configuration [t] (nil: nothing decodes it).
+  private static func snapshotDecoder(_ t: MediaTrack) -> NativeVideoDecoder? {
+    if let format = NativeFormats.video(t) {
+      return NativeSnapshotVtDecoder(format: format, keyframePrefix: NativeFormats.mpegSequenceHeader(t))
+    }
+    return NativeVideoDecoders.make(for: t)
   }
 
   private static func png(_ pixels: CVPixelBuffer) -> Data? {
@@ -905,49 +971,6 @@ final class NativeMkvPlayer: NSObject {
     return UIImage(cgImage: cg).pngData()
   }
 
-  private static func decodeFrame(url: URL, track: Int, format: CMVideoFormatDescription, keyframePrefix: Data?,
-                                  atNs target: Int64) -> Data? {
-    guard let reader = MediaReaders.open(url) else { return nil }
-    reader.seek(toNs: target, videoTrack: track)
-    var session: VTDecompressionSession?
-    let attributes = [kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA] as CFDictionary
-    guard VTDecompressionSessionCreate(allocator: kCFAllocatorDefault, formatDescription: format,
-                                       decoderSpecification: nil, imageBufferAttributes: attributes,
-                                       outputCallback: nil, decompressionSessionOut: &session) == noErr,
-          let session else { return nil }
-    defer { VTDecompressionSessionInvalidate(session) }
-    var best: CVPixelBuffer?
-    var bestPts = Int64.min
-    var first: CVPixelBuffer?
-    var started = false
-    var count = 0
-    while count < 900, let p = reader.nextPacket() {
-      guard p.track == track else { continue }
-      if !started {
-        guard p.keyframe else { continue }
-        started = true
-      }
-      count += 1
-      if p.ptsNs > target + 2_000_000_000 { break }
-      var data = p.data
-      if p.keyframe, let header = keyframePrefix { data = NativeFormats.withMpegSequenceHeader(data, header: header) }
-      guard let sample = NativeSamples.video(data, format: format, ptsNs: p.ptsNs, durationNs: p.durationNs,
-                                             keyframe: p.keyframe) else { continue }
-      VTDecompressionSessionDecodeFrame(session, sampleBuffer: sample, flags: [], infoFlagsOut: nil) {
-        status, _, image, pts, _ in
-        guard status == noErr, let image else { return }
-        let ns = NativeSamples.ns(pts)
-        if first == nil { first = image }
-        if ns <= target, ns >= bestPts {
-          best = image
-          bestPts = ns
-        }
-      }
-      if p.ptsNs >= target, best != nil { break }
-    }
-    VTDecompressionSessionWaitForAsynchronousFrames(session)
-    return (best ?? first).flatMap(png)
-  }
 
   // MARK: - AirPlay hand-off (NativeAirPlayCast)
 
@@ -965,11 +988,8 @@ final class NativeMkvPlayer: NSObject {
   /// Subtitle files next to the video, for the TV.
   var castSidecars: [NativeHlsTextTrack] { subtitles?.castSidecars ?? [] }
 
-  /// Whether subtitle [id] is a picture subtitle (burnt in on the TV).
-  func isPictureSubtitle(_ id: String?) -> Bool {
-    guard let id else { return false }
-    return subtitles?.tracks.first { $0.id == id }?.kind == .pgs
-  }
+  /// Every subtitle this player shows, as tracks the TV can have burnt in.
+  var castBurnTracks: [NativeHlsBurnTrack] { subtitles?.castBurnTracks ?? [] }
 
   /// The TV took over (the player is paused): read nothing, show the card for [routeName] on the
   /// layer (and so in Picture in Picture), and let [remote] answer Picture in Picture's controls.

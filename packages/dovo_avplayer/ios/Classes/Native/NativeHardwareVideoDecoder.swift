@@ -261,6 +261,65 @@ final class NativeHardwareVideoDecoder: NativeVideoDecoderSkipping {
   }
 }
 
+/// VideoToolbox pictures of any hardware format for a snapshot (BGRA, in whatever order they come:
+/// the caller picks by time). MPEG-1 / MPEG-2 keyframes get the sequence header put in front.
+final class NativeSnapshotVtDecoder: NativeVideoDecoder {
+  let width: Int
+  let height: Int
+  private let format: CMVideoFormatDescription
+  private let keyframePrefix: Data?
+  private let session: VTDecompressionSession
+  private let lock = NSLock()
+  private var out: [NativePicture] = []
+
+  init?(format: CMVideoFormatDescription, keyframePrefix: Data?) {
+    let dims = CMVideoFormatDescriptionGetDimensions(format)
+    width = Int(dims.width)
+    height = Int(dims.height)
+    self.format = format
+    self.keyframePrefix = keyframePrefix
+    var made: VTDecompressionSession?
+    let attributes = [kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA] as CFDictionary
+    guard VTDecompressionSessionCreate(allocator: kCFAllocatorDefault, formatDescription: format,
+                                       decoderSpecification: nil, imageBufferAttributes: attributes,
+                                       outputCallback: nil, decompressionSessionOut: &made) == noErr,
+          let made else { return nil }
+    session = made
+  }
+
+  deinit { VTDecompressionSessionInvalidate(session) }
+
+  func decode(_ packet: Data, ptsNs: Int64, dtsNs: Int64?, keyframe: Bool) -> [NativePicture] {
+    var data = packet
+    if keyframe, let header = keyframePrefix { data = NativeFormats.withMpegSequenceHeader(data, header: header) }
+    guard let sample = NativeSamples.video(data, format: format, ptsNs: ptsNs, durationNs: nil, keyframe: keyframe) else {
+      return []
+    }
+    VTDecompressionSessionDecodeFrame(session, sampleBuffer: sample, flags: [], infoFlagsOut: nil) { [weak self] status, _, image, pts, _ in
+      guard status == noErr, let image, let self else { return }
+      self.lock.lock()
+      self.out.append(NativePicture(pixels: image, ptsNs: NativeSamples.ns(pts), durationNs: nil))
+      self.lock.unlock()
+    }
+    return take()
+  }
+
+  func flush() -> [NativePicture] {
+    VTDecompressionSessionWaitForAsynchronousFrames(session)
+    return take()
+  }
+
+  func reset() {}
+
+  private func take() -> [NativePicture] {
+    lock.lock()
+    defer { lock.unlock() }
+    let pictures = out
+    out.removeAll()
+    return pictures
+  }
+}
+
 /// What the player needs from an H.264 sequence parameter set (ISO/IEC 14496-10 7.3.2.1.1, E.1.1).
 struct H264Sps {
   /// NAL unit length field size of the avcC.

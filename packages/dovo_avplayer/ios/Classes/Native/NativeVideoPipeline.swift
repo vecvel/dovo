@@ -23,6 +23,16 @@
 //   skipped; when far behind, the inbox jumps to its next keyframe.
 // - Snapshot: the pictures handed to the layer are kept until a later one is on screen, so the
 //   frame at the playhead can be saved without decoding again.
+// - Format changes mid-stream: `switchDecoder` puts a switch into the inbox at the packet where the
+//   new configuration starts. When the decode queue reaches it, the old decoder hands over the
+//   pictures it holds back (and the deinterlacer its last one), so the timeline stays continuous,
+//   then the new decoder (with its own picture pool at the new size) takes the packets after it.
+//   A switch to no decoder hands the stream back to the layer's hardware path: once every picture
+//   before it is on the layer the pipeline is idle (`isIdle`), and only then does the player let
+//   the layer's compressed frames through. The other way round the player holds the pipeline's
+//   output (`holdOutput`) until the layer has taken its last compressed frame. A seek adopts the
+//   last decoder switched to, as the reader's configuration is the last one it reported.
+// - The pipeline exists for the whole session; with no decoder it waits, idle.
 
 import AVFoundation
 import CoreVideo
@@ -49,11 +59,12 @@ final class NativeVideoPipeline {
   private enum Item {
     case packet(Packet)
     case end
+    /// A new configuration from the next packet on: its decoder (nil: the layer decodes it) and
+    /// frame period.
+    case switchTo(NativeVideoDecoder?, frameNs: Int64)
   }
 
-  private let decoder: NativeVideoDecoder
   private let layer: AVSampleBufferDisplayLayer
-  private let frameNs: Int64
   private let clock: Clock
   private let decodeQueue = DispatchQueue(label: "dovo.native.videodecode", qos: .userInitiated)
 
@@ -75,21 +86,88 @@ final class NativeVideoPipeline {
   private var shown: [(ptsNs: Int64, pixels: CVPixelBuffer)] = []
   private var prerolled = false
   private var prerollWaiters: [() -> Void] = []
+  /// The decoder of the last switch handed in (what a seek starts with) and its frame period.
+  private var submittedDecoder: NativeVideoDecoder?
+  private var submittedFrameNs: Int64
+  /// No decoder and every picture handed to the layer (the layer's own path may go on).
+  private var idle: Bool
+  /// The layer still has compressed frames to take before this pipeline's pictures.
+  private var outputHeld = false
+  /// Decoders switched to so far (diagnostics and the harness self-check).
+  private var switchCount = 0
 
   // Decode queue only.
+  private var decoder: NativeVideoDecoder?
+  private var frameNs: Int64
   private var ready: [NativePicture] = []
   private var lastQueuedNs = Int64.min
   private var showFromNs: Int64 = 0
   private let interlace = InterlaceStage()
 
-  init(decoder: NativeVideoDecoder, layer: AVSampleBufferDisplayLayer, frameNs: Int64, clock: @escaping Clock) {
+  /// A pipeline starting with [decoder] (nil: idle until a switch brings one).
+  init(decoder: NativeVideoDecoder?, layer: AVSampleBufferDisplayLayer, frameNs: Int64, clock: @escaping Clock) {
     self.decoder = decoder
     self.layer = layer
     self.frameNs = max(frameNs, 1_000_000)
     self.clock = clock
+    submittedDecoder = decoder
+    submittedFrameNs = self.frameNs
+    idle = decoder == nil
+    prerolled = decoder == nil
+  }
+
+  // MARK: - Path (any thread)
+
+  /// Whether packets go to a decoder here (after the last switch handed in), not to the layer.
+  var isActive: Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return submittedDecoder != nil
+  }
+
+  /// Whether the pipeline has nothing left for the layer: no decoder, and every picture from
+  /// before the last switch to the layer's path already on it.
+  var isIdle: Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return idle
+  }
+
+  /// How many decoder switches the decode queue has carried out.
+  var decoderSwitches: Int {
+    lock.lock()
+    defer { lock.unlock() }
+    return switchCount
   }
 
   // MARK: - Demux queue
+
+  /// From the next packet on, [decoder] decodes (nil: the layer's hardware path does), with
+  /// pictures of [frameNs] by default. The current decoder first hands over what it holds back.
+  func switchDecoder(_ decoder: NativeVideoDecoder?, frameNs: Int64) {
+    lock.lock()
+    let wasIdle = idle
+    submittedDecoder = decoder
+    submittedFrameNs = max(frameNs, 1_000_000)
+    if decoder != nil {
+      idle = false
+      // Coming from the layer's path: a pre-roll wait (a seek into this configuration) waits for
+      // this decoder's first picture.
+      if wasIdle { prerolled = false }
+    }
+    inbox.append(.switchTo(decoder, frameNs: submittedFrameNs))
+    lock.unlock()
+    service()
+  }
+
+  /// While [held], decoded pictures wait instead of going to the layer (it still has compressed
+  /// frames of the configuration before to show).
+  func holdOutput(_ held: Bool) {
+    lock.lock()
+    outputHeld = held
+    lock.unlock()
+    if !held { service() }
+  }
 
   /// Whether the inbox takes more packets.
   var hasRoom: Bool {
@@ -136,6 +214,8 @@ final class NativeVideoPipeline {
 
   /// Forgets everything queued and the decoder's state; pictures that end before [showFromNs] are
   /// not shown. Call before flushing the layer: no picture of the old position reaches it after.
+  /// Decoding goes on with the decoder of the last switch handed in (switches still queued are
+  /// dropped with the packets).
   func reset(showFromNs ns: Int64) {
     lock.lock()
     generation += 1
@@ -143,14 +223,21 @@ final class NativeVideoPipeline {
     inboxHead = 0
     shown.removeAll()
     readyIsEmptyHint = true
-    prerolled = false
+    outputHeld = false
+    let next = submittedDecoder
+    let nextFrameNs = submittedFrameNs
+    idle = next == nil
+    // On the layer's path there is nothing to pre-roll here.
+    prerolled = next == nil
     let waiters = prerollWaiters
     prerollWaiters.removeAll()
     lock.unlock()
     // A wait for the old position ends (its seek is superseded).
     for waiter in waiters { waiter() }
     decodeQueue.sync {
-      decoder.reset()
+      decoder = next
+      frameNs = nextFrameNs
+      decoder?.reset()
       interlace.reset()
       ready.removeAll()
       lastQueuedNs = .min
@@ -217,6 +304,8 @@ final class NativeVideoPipeline {
   func picture(atNs ns: Int64) -> CVPixelBuffer? {
     lock.lock()
     defer { lock.unlock() }
+    // On the layer's path the pictures kept here are from an earlier configuration.
+    guard submittedDecoder != nil else { return nil }
     return shown.last(where: { $0.ptsNs <= ns })?.pixels ?? shown.first?.pixels
   }
 
@@ -232,45 +321,87 @@ final class NativeVideoPipeline {
       let (now, running) = clock()
       if ready.count >= Self.maxReady || (lastQueuedNs != .min && lastQueuedNs - now > Self.aheadNs) { break }
       guard let item = next(gen, now: now, running: running) else { break }
-      var pictures: [NativePicture]
-      var ended = false
       switch item {
       case .end:
-        pictures = decoder.flush()
-        ended = true
+        keep(drainDecoder())
+        if ready.isEmpty { markPrerolled(gen) }
       case .packet(let p):
+        guard let decoder else { continue }
         let hidden = p.ptsNs + frameNs <= showFromNs
         let late = running && now - p.ptsNs > frameNs
+        let pictures: [NativePicture]
         if let skipping = decoder as? NativeVideoDecoderSkipping {
           pictures = skipping.decode(p.data, ptsNs: p.ptsNs, dtsNs: p.dtsNs, keyframe: p.keyframe,
                                      skipDisposable: hidden || late)
         } else {
           pictures = decoder.decode(p.data, ptsNs: p.ptsNs, dtsNs: p.dtsNs, keyframe: p.keyframe)
         }
+        keep(pictures.flatMap { interlace.push($0, frameNs: frameNs, showFromNs: showFromNs) })
+      case .switchTo(let nextDecoder, let nextFrameNs):
+        // The configuration before ends whole (each picture keeps its own length), then the new
+        // decoder starts from a clean deinterlacer.
+        keep(drainDecoder())
+        interlace.reset()
+        decoder = nextDecoder
+        frameNs = nextFrameNs
+        lock.lock()
+        switchCount += 1
+        lock.unlock()
+        // Back to the layer: nothing of this configuration is pre-rolled here.
+        if nextDecoder == nil, ready.isEmpty { markPrerolled(gen) }
       }
-      pictures = pictures.flatMap { interlace.push($0, frameNs: frameNs, showFromNs: showFromNs) }
-      if ended { pictures += interlace.drain(frameNs: frameNs, showFromNs: showFromNs) }
-      for picture in pictures where picture.ptsNs + (picture.durationNs ?? frameNs) > showFromNs {
-        ready.append(picture)
-      }
-      if ended, ready.isEmpty { markPrerolled(gen) }
     }
     lock.lock()
     readyIsEmptyHint = ready.isEmpty
+    if decoder == nil, submittedDecoder == nil, ready.isEmpty, inboxHead >= inbox.count, gen == generation { idle = true }
     lock.unlock()
   }
 
-  /// The next item, jumping to the inbox's next keyframe when playback is far behind.
+  /// What the current decoder and the deinterlacer still hold, each picture with its length set
+  /// (the frame period may change next).
+  private func drainDecoder() -> [NativePicture] {
+    let held = (decoder?.flush() ?? []).flatMap { interlace.push($0, frameNs: frameNs, showFromNs: showFromNs) }
+      + interlace.drain(frameNs: frameNs, showFromNs: showFromNs)
+    return held.map { p in
+      guard p.durationNs == nil else { return p }
+      var out = NativePicture(pixels: p.pixels, ptsNs: p.ptsNs, durationNs: frameNs)
+      out.fieldOrder = p.fieldOrder
+      out.repeatFirstField = p.repeatFirstField
+      return out
+    }
+  }
+
+  /// Queues [pictures] for the layer, except those that end before the position shown from.
+  private func keep(_ pictures: [NativePicture]) {
+    for picture in pictures where picture.ptsNs + (picture.durationNs ?? frameNs) > showFromNs {
+      ready.append(picture)
+    }
+  }
+
+  /// The next item, jumping to the inbox's next keyframe when playback is far behind (never past a
+  /// decoder switch, which must happen where it is).
   private func next(_ gen: Int, now: Int64, running: Bool) -> Item? {
     lock.lock()
     defer { lock.unlock() }
     guard gen == generation, inboxHead < inbox.count else { return nil }
-    if running, case .packet(let p) = inbox[inboxHead], now - p.ptsNs > Self.catchUpNs,
-       let key = inbox[(inboxHead + 1)...].firstIndex(where: { if case .packet(let q) = $0 { return q.keyframe && q.ptsNs > now } else { return false } }) {
-      inboxHead = key
-      decoder.reset()
-      interlace.reset()
-      ready.removeAll()
+    if running, decoder != nil, case .packet(let p) = inbox[inboxHead], now - p.ptsNs > Self.catchUpNs {
+      var key: Int?
+      for i in (inboxHead + 1)..<inbox.count {
+        if case .packet(let q) = inbox[i] {
+          if q.keyframe && q.ptsNs > now {
+            key = i
+            break
+          }
+        } else {
+          break
+        }
+      }
+      if let key {
+        inboxHead = key
+        decoder?.reset()
+        interlace.reset()
+        ready.removeAll()
+      }
     }
     let item = inbox[inboxHead]
     inboxHead += 1
@@ -284,6 +415,11 @@ final class NativeVideoPipeline {
   /// Hands waiting pictures to the layer (late ones are dropped); false when the position changed.
   private func enqueueReady(_ gen: Int) -> Bool {
     guard !ready.isEmpty else { return isCurrent(gen) }
+    lock.lock()
+    let held = outputHeld
+    lock.unlock()
+    // The layer first shows the compressed frames of the configuration before.
+    if held { return isCurrent(gen) }
     let (now, running) = clock()
     var index = 0
     while index < ready.count {
