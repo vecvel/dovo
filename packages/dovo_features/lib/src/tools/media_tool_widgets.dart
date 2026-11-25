@@ -31,7 +31,7 @@ class MediaToolPage extends StatelessWidget {
         body: LayoutBuilder(
           builder: (context, constraints) {
             final insets = DovoSpacing.pageInsets(constraints.maxWidth);
-            return ListView(
+            return DovoFrameScrollView(
               padding: insets.copyWith(
                 top: dovoInnerTopInset,
                 bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,

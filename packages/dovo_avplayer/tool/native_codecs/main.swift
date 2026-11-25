@@ -5,13 +5,21 @@
 //
 //   tool/native_codecs/run.sh dts file.dts     tool/native_codecs/run.sh thd file.thd
 //
-// AirPlay's HLS packager (step 4): `hls file.mkv outdir` writes every playlist and segment of a
-// file to a folder; `hlsserve file.mkv` serves it on this Mac's network address until stopped.
-// The container readers (step 5a): `demux file [seconds]` lists the tracks and per-track packet
-// counts, keyframes and first / last times (after a seek when given); `rewrap in out.mp4` writes MP4.
+// AirPlay's HLS packager (step 4): `hls file outdir` writes every playlist and segment of a file
+// (any container the engine reads) to a folder; `hlsserve file` serves it on this Mac's network
+// address until stopped. The container readers (step 5a): `demux file [seconds]` lists the tracks
+// and per-track packet counts, keyframes and first / last times (after a seek when given);
+// `rewrap in out.mp4` writes MP4; `demux` also prints every format a reader announces.
+// `selfcheck -` runs synthetic checks (no file needed): the picture pipeline's format switches and
+// path-switch order, AirPlay burn-in timing, the text subtitle index and WebVTT-or-burn verdicts,
+// keyframe indexes and scans against the test media, the nominal grid, and a programme change in
+// a transport stream through the scan and the packager's discontinuities. With DOVO_SCAN_GB=<n>
+// it also times the transport stream pre-scan on an n GB file at a broadcast bit rate.
 
+import AVFoundation
 import CoreMedia
 import Foundation
+import ImageIO
 
 func fail(_ message: String) -> Never {
   FileHandle.standardError.write((message + "\n").data(using: .utf8)!)
@@ -19,10 +27,14 @@ func fail(_ message: String) -> Never {
 }
 
 let args = CommandLine.arguments
-guard args.count >= 3 else { fail("usage: native_codecs dts|thd|mkvaudio|rewrap|hls|hlsserve <file> [out]") }
+// The SIMD kernel checks (tool/native_codecs/simd): `simd [name]`, no file.
+if args.count >= 2 && args[1] == "simd" {
+  exit(SimdHarness.runAll(filter: args.count >= 3 ? args[2] : nil) ? 0 : 1)
+}
+guard args.count >= 3 else { fail("usage: native_codecs dts|thd|mkvaudio|rewrap|hls|hlsserve|selfcheck|simd <file> [out]") }
 // Modes that read the file through a reader don't load it whole.
 let data: Data = {
-  if ["mkvaudio", "rewrap", "hls", "hlsserve", "rawpcm", "demux"].contains(args[1]) { return Data() }
+  if ["mkvaudio", "rewrap", "hls", "hlsserve", "selfcheck", "rawpcm", "demux"].contains(args[1]) { return Data() }
   guard let bytes = FileManager.default.contents(atPath: args[2]) else { fail("can't read the file") }
   return bytes
 }()
@@ -230,7 +242,10 @@ case "rawpcm":
 case "demux":
   // Any container through its reader: tracks, then per track the packet count, keyframes, first
   // and last time; with a third argument (seconds), a seek there first.
-  guard let reader = MediaReaders.open(URL(fileURLWithPath: args[2])) else { fail("no reader") }
+  let target = args[2].hasPrefix("http") ? URL(string: args[2])! : URL(fileURLWithPath: args[2])
+  let opened = Date()
+  guard let reader = MediaReaders.open(target) else { fail("no reader") }
+  print("opened in \(Int(Date().timeIntervalSince(opened) * 1000)) ms")
   print("container=\(reader.container.rawValue) duration=\(reader.durationNs / 1_000_000)ms native=\(NativeProbe.plan(reader) != nil)")
   for t in reader.tracks {
     print("track \(t.number) \(t.kind) \(t.codecId) \(t.width)x\(t.height) rate=\(t.sampleRate) ch=\(t.channels) "
@@ -248,6 +263,9 @@ case "demux":
     s.last = max(s.last, p.ptsNs)
     s.bytes += p.data.count
     stats[p.track] = s
+    if let f = p.format {
+      print("format \(p.track) at \(p.ptsNs / 1_000_000)ms key=\(p.keyframe): \(f.codecId) \(f.width)x\(f.height) rate=\(f.sampleRate) ch=\(f.channels)")
+    }
   }
   for (track, s) in stats.sorted(by: { $0.key < $1.key }) {
     print("packets \(track): count=\(s.count) keys=\(s.keys) first=\(s.first / 1_000_000)ms last=\(s.last / 1_000_000)ms bytes=\(s.bytes)")
@@ -261,8 +279,8 @@ case "rewrap":
   print("\nrewrap ok=\(outcome.ok) error=\(outcome.error ?? "-") diag=\(rewrapper.diagnostic ?? "-") \(outcome.width)x\(outcome.height) dur=\(outcome.durationMs) in \(String(format: "%.2f", Date().timeIntervalSince(started)))s")
 case "hls":
   // Packages the whole file into a folder, exactly as the server would serve it.
-  guard args.count >= 4, let source = NativeHlsSource.matroska(URL(fileURLWithPath: args[2])) else {
-    fail("usage: hls <file.mkv> <outdir> (a file the native engine plays)")
+  guard args.count >= 4, let source = NativeHlsSource.open(URL(fileURLWithPath: args[2])) else {
+    fail("usage: hls <file> <outdir> (a file the native engine plays)")
   }
   let started = Date()
   let packager = NativeHlsPackager(source: source, preferredAudio: nil, preferredSubtitle: nil)
@@ -299,7 +317,7 @@ case "hls":
   print("hls files=\(files) bytes=\(bytes) videoTranscode=\(t.video) audioTranscode=\(t.audio) in \(String(format: "%.2f", Date().timeIntervalSince(started)))s")
   packager.stop()
 case "hlsserve":
-  guard let source = NativeHlsSource.matroska(URL(fileURLWithPath: args[2])) else { fail("not a file the native engine plays") }
+  guard let source = NativeHlsSource.open(URL(fileURLWithPath: args[2])) else { fail("not a file the native engine plays") }
   let packager = NativeHlsPackager(source: source, preferredAudio: nil, preferredSubtitle: nil)
   guard packager.prepare() else { fail("can't stream this file") }
   let server = NativeHlsServer { packager.respond($0) }
@@ -308,6 +326,683 @@ case "hlsserve":
     print(url.appendingPathComponent("master.m3u8").absoluteString)
   }
   dispatchMain()
+case "selfcheck":
+  exit(SelfCheck.run() ? 0 : 1)
 default:
   fail("unknown mode")
+}
+
+/// Synthetic checks that need no media file.
+enum SelfCheck {
+  private static var failures = 0
+
+  private static func check(_ ok: Bool, _ what: String) {
+    print((ok ? "ok    " : "FAIL  ") + what)
+    if !ok { failures += 1 }
+  }
+
+  /// Polls [condition] for up to [seconds].
+  private static func wait(_ seconds: Double = 5, _ condition: () -> Bool) -> Bool {
+    let deadline = Date().addingTimeInterval(seconds)
+    while Date() < deadline {
+      if condition() { return true }
+      Thread.sleep(forTimeInterval: 0.01)
+    }
+    return condition()
+  }
+
+  static func run() -> Bool {
+    formatSwitches()
+    burnIn()
+    textSubtitles()
+    indexesAndScans()
+    nominalGrid()
+    programmeChange()
+    largeTsScan()
+    print(failures == 0 ? "selfcheck passed" : "selfcheck: \(failures) failed")
+    return failures == 0
+  }
+
+  // MARK: - Mid-stream format switches (NativeVideoPipeline, NativeVideoRoute)
+
+  /// A decoder that records what it was given and what it made.
+  final class Recorder: NativeVideoDecoder {
+    private let inner: NativeVideoDecoder
+    private let lock = NSLock()
+    private var counts = (packets: 0, flushes: 0, resets: 0)
+    private var made: [(ptsNs: Int64, width: Int, height: Int)] = []
+
+    init(_ inner: NativeVideoDecoder) { self.inner = inner }
+
+    var width: Int { inner.width }
+    var height: Int { inner.height }
+    var packets: Int { locked { counts.packets } }
+    var flushes: Int { locked { counts.flushes } }
+    var resets: Int { locked { counts.resets } }
+    var sizes: [(ptsNs: Int64, width: Int, height: Int)] { locked { made } }
+
+    private func locked<T>(_ body: () -> T) -> T {
+      lock.lock()
+      defer { lock.unlock() }
+      return body()
+    }
+
+    private func record(_ pictures: [NativePicture]) -> [NativePicture] {
+      locked {
+        for p in pictures {
+          made.append((p.ptsNs, CVPixelBufferGetWidth(p.pixels), CVPixelBufferGetHeight(p.pixels)))
+        }
+      }
+      return pictures
+    }
+
+    func decode(_ packet: Data, ptsNs: Int64, dtsNs: Int64?, keyframe: Bool) -> [NativePicture] {
+      locked { counts.packets += 1 }
+      return record(inner.decode(packet, ptsNs: ptsNs, dtsNs: dtsNs, keyframe: keyframe))
+    }
+
+    func flush() -> [NativePicture] {
+      locked { counts.flushes += 1 }
+      return record(inner.flush())
+    }
+
+    func reset() {
+      locked { counts.resets += 1 }
+      inner.reset()
+    }
+  }
+
+  /// A grey baseline JPEG of [width] × [height].
+  private static func jpeg(_ width: Int, _ height: Int) -> Data {
+    let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+    ctx.setFillColor(CGColor(red: 0.5, green: 0.4, blue: 0.3, alpha: 1))
+    ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    let out = NSMutableData()
+    let destination = CGImageDestinationCreateWithData(out, "public.jpeg" as CFString, 1, nil)!
+    CGImageDestinationAddImage(destination, ctx.makeImage()!, nil)
+    CGImageDestinationFinalize(destination)
+    return out as Data
+  }
+
+  private static func formatSwitches() {
+    let frameNs: Int64 = 40_000_000
+    var small = MediaTrack()
+    small.number = 1
+    small.kind = .video
+    small.codecId = "V_MJPEG"
+    small.width = 64
+    small.height = 48
+    small.defaultDurationNs = frameNs
+    var large = small
+    large.width = 128
+    large.height = 96
+    check(NativeVideoRoute.sameConfiguration(small, small), "a repeated format is no change")
+    check(!NativeVideoRoute.sameConfiguration(small, large), "a new resolution is a new configuration")
+    guard let firstDecoder = NativeVideoRoute.choose(small)?.decoder, let secondDecoder = NativeVideoRoute.choose(large)?.decoder else {
+      return check(false, "Motion JPEG routes to a software decoder")
+    }
+    let a = Recorder(firstDecoder), b = Recorder(secondDecoder)
+    // The clock runs far ahead, so every picture is decoded and then dropped as late: the check
+    // doesn't depend on a display taking pictures.
+    let paths = NativeVideoPaths(sink: Sink(), decoder: a, frameNs: frameNs) { (100_000_000_000, true) }
+    let pipeline = paths.pipeline
+    let smallFrame = jpeg(64, 48), largeFrame = jpeg(128, 96)
+    for i in 0..<10 { pipeline.submit(smallFrame, ptsNs: Int64(i) * frameNs, keyframe: true) }
+    paths.switchTo(b, frameNs: frameNs)
+    for i in 10..<20 { pipeline.submit(largeFrame, ptsNs: Int64(i) * frameNs, keyframe: true) }
+    pipeline.service()
+    _ = wait { b.packets == 10 }
+    check(a.packets == 10 && b.packets == 10, "each decoder gets exactly its configuration's packets")
+    check(a.flushes == 1, "the old decoder hands over what it holds back at the switch")
+    check(pipeline.decoderSwitches == 1, "the decoder is replaced once, at the format change")
+    check(paths.epoch == 0, "a decoder change on the software path keeps its output epoch")
+    check(!a.sizes.isEmpty && a.sizes.allSatisfy { $0.width == 64 && $0.height == 48 && $0.ptsNs < 10 * frameNs },
+          "pictures before the change keep the old size")
+    check(!b.sizes.isEmpty && b.sizes.allSatisfy { $0.width == 128 && $0.height == 96 && $0.ptsNs >= 10 * frameNs },
+          "pictures from the change on have the new size (the picture pool follows)")
+    let times = (a.sizes + b.sizes).map(\.ptsNs)
+    check(times == (0..<20).map { Int64($0) * frameNs }, "the presentation timeline runs on without a gap")
+    check(pipeline.isActive && paths.software, "the software path is active")
+
+    // To the layer's hardware path and back.
+    paths.switchTo(nil, frameNs: frameNs)
+    check(!pipeline.isActive && !paths.software && paths.epoch == 1, "a hardware configuration opens a layer epoch")
+    check(wait { b.flushes == 1 }, "the software decoder hands over its last pictures before the hand-off")
+    check(pipeline.picture(atNs: 0) == nil, "no stale software picture is offered for snapshots on the layer's path")
+    let c = Recorder(NativeVideoRoute.choose(large)!.decoder!)
+    paths.switchTo(c, frameNs: frameNs)
+    check(pipeline.isActive && paths.epoch == 2, "a configuration only software decodes brings the software path back")
+    pipeline.submit(largeFrame, ptsNs: 30 * frameNs, keyframe: true)
+    pipeline.service()
+    check(wait { c.packets == 1 }, "the new decoder decodes after the switch back")
+
+    // A seek keeps the configuration the reader reported last.
+    let d = Recorder(NativeVideoRoute.choose(small)!.decoder!)
+    paths.switchTo(d, frameNs: frameNs)
+    paths.reset(showFromNs: 0)
+    pipeline.submit(smallFrame, ptsNs: 0, keyframe: true)
+    pipeline.service()
+    check(wait { d.packets == 1 } && d.resets >= 1, "a seek adopts the last decoder switched to")
+    paths.switchTo(nil, frameNs: frameNs)
+    paths.reset(showFromNs: 0)
+    check(!pipeline.isActive && !paths.software, "a seek into a hardware configuration stays on the layer's path")
+
+    outputOrder(frameNs: frameNs, small: small, smallFrame: smallFrame)
+  }
+
+  /// A sink that takes everything and records what it got: (time, decoded picture or not).
+  final class Sink: NativeVideoSink {
+    private let lock = NSLock()
+    private var got: [(ptsNs: Int64, decoded: Bool)] = []
+    var isReadyForMoreMediaData: Bool { true }
+    var received: [(ptsNs: Int64, decoded: Bool)] {
+      lock.lock()
+      defer { lock.unlock() }
+      return got
+    }
+
+    func enqueue(_ sampleBuffer: CMSampleBuffer) {
+      lock.lock()
+      got.append((NativeSamples.ns(CMSampleBufferGetPresentationTimeStamp(sampleBuffer)), CMSampleBufferGetImageBuffer(sampleBuffer) != nil))
+      lock.unlock()
+    }
+  }
+
+  /// Four path switches (layer, software, layer, software) handed in within half a second, before
+  /// any frame went out: every frame must reach the layer in time order, each stretch whole.
+  private static func outputOrder(frameNs: Int64, small: MediaTrack, smallFrame: Data) {
+    var format: CMVideoFormatDescription?
+    CMVideoFormatDescriptionCreate(allocator: kCFAllocatorDefault, codecType: kCMVideoCodecType_H264, width: 64, height: 48,
+                                   extensions: nil, formatDescriptionOut: &format)
+    guard let format else { return check(false, "a compressed test format") }
+    func compressed(_ i: Int) -> CMSampleBuffer {
+      NativeSamples.video(Data([0, 0, 0, 1, 0x65]), format: format, ptsNs: Int64(i) * frameNs, durationNs: frameNs, keyframe: true)!
+    }
+    let sink = Sink()
+    // A paused clock far ahead: nothing counts as late (so nothing is dropped) or too far ahead.
+    let paths = NativeVideoPaths(sink: sink, decoder: nil, frameNs: frameNs) { (100_000_000_000, false) }
+    let started = Date()
+    for i in 0..<10 { paths.appendLayer(compressed(i)) }
+    paths.switchTo(NativeVideoRoute.choose(small)!.decoder, frameNs: frameNs)
+    for i in 10..<20 { paths.pipeline.submit(smallFrame, ptsNs: Int64(i) * frameNs, keyframe: true) }
+    paths.switchTo(nil, frameNs: frameNs)
+    for i in 20..<30 { paths.appendLayer(compressed(i)) }
+    paths.switchTo(NativeVideoRoute.choose(small)!.decoder, frameNs: frameNs)
+    for i in 30..<40 { paths.pipeline.submit(smallFrame, ptsNs: Int64(i) * frameNs, keyframe: true) }
+    paths.pipeline.endOfStream()
+    let handedIn = Date().timeIntervalSince(started)
+    check(handedIn < 0.5 && paths.epoch == 3, "four path switches handed in within half a second")
+    let all = wait(10) {
+      paths.feed.drain()
+      paths.pipeline.service()
+      return sink.received.count == 40
+    }
+    let got = sink.received
+    check(all, "every frame of every stretch reaches the layer (\(got.count) of 40)")
+    check(got.map(\.ptsNs) == (0..<40).map { Int64($0) * frameNs }, "frames reach the layer strictly in time order")
+    let kinds = got.map(\.decoded)
+    let expected = (0..<40).map { ($0 / 10) % 2 == 1 }
+    check(kinds == expected, "each switch waited for the one before: layer, software, layer, software stretches whole")
+  }
+
+  // MARK: - AirPlay burn-in (NativeHlsBurner, NativePictureSubtitleTrack, WebVTT)
+
+  /// One PGS segment.
+  private static func segment(_ type: UInt8, _ payload: [UInt8]) -> [UInt8] {
+    [type, UInt8(payload.count >> 8), UInt8(payload.count & 0xFF)] + payload
+  }
+
+  /// A PGS display set on a 1920 × 1080 canvas showing a 4 × 2 white object, or clearing the screen.
+  private static func pgs(show: Bool) -> Data {
+    var pcs: [UInt8] = [0x07, 0x80, 0x04, 0x38, 0x10, 0x00, 0x00, show ? 0x80 : 0x00, 0x00, 0x00, show ? 1 : 0]
+    if show { pcs += [0x00, 0x00, 0x00, 0x00, 0x00, 0x64, 0x03, 0x84] }
+    var out = segment(0x16, pcs)
+    if show {
+      out += segment(0x14, [0x00, 0x00, 0x01, 235, 128, 128, 255])
+      let rle: [UInt8] = [1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 0, 0]
+      let length = rle.count + 4
+      out += segment(0x15, [0x00, 0x00, 0x00, 0xC0, UInt8(length >> 16), UInt8(length >> 8 & 0xFF), UInt8(length & 0xFF),
+                            0x00, 0x04, 0x00, 0x02] + rle)
+    }
+    out += segment(0x80, [])
+    return Data(out)
+  }
+
+  private static func burnIn() {
+    var video = MediaTrack()
+    video.number = 1
+    video.kind = .video
+    video.width = 1440
+    video.height = 1080
+    video.displayWidth = 1920
+    video.displayHeight = 1080
+    var subtitle = MediaTrack()
+    subtitle.number = 3
+    subtitle.kind = .subtitle
+    subtitle.codecId = "S_HDMV/PGS"
+    let track = NativeHlsBurnTrack(id: "s3", embedded: 3, kind: .pgs, title: nil, language: nil)
+    guard let canvas = NativePictureSubtitleCanvas.maker(track, [video, subtitle], []) else {
+      return check(false, "a PGS track gets a burn canvas")
+    }
+    let burner = NativeHlsBurner(track: track, canvas: canvas, video: video)
+    let s: Int64 = 1_000_000_000
+    func packet(_ ns: Int64, _ show: Bool) -> MediaPacket {
+      MediaPacket(track: 3, ptsNs: ns, durationNs: nil, keyframe: true, data: pgs(show: show))
+    }
+    let overlay = burner.overlay([packet(1 * s, true), packet(4 * s, false), packet(6 * s, true)])
+    check(overlay(s / 2) == nil, "nothing is burnt in before the first display set")
+    let shown = overlay(2 * s)
+    check(shown?.extent.size == CGSize(width: 1440, height: 1080),
+          "a display set is drawn at the display size and scaled onto the coded picture")
+    check(overlay(5 * s) == nil, "an empty display set clears the picture, as on the phone")
+    check(overlay(15 * s) != nil && overlay(16 * s + s / 2) == nil, "a display set shows for 10 s at most, as on the phone")
+    // A second pass starts clean.
+    let next = burner.overlay([])
+    check(next(2 * s) == nil, "each pass reads its own packets")
+
+    let pages = [MediaPacket(track: 9, ptsNs: 1 * s, durationNs: 12 * s, keyframe: true, data: Data("Page one".utf8)),
+                 MediaPacket(track: 9, ptsNs: 3 * s, durationNs: 12 * s, keyframe: true, data: Data("Page two".utf8))]
+    let vtt = NativeHlsWebVtt.segment(pages, ass: false, untilNext: true, startNs: 0, endNs: 6 * s)
+    check(vtt.contains("00:00:01.000 --> 00:00:03.000\nPage one"), "a teletext page ends where the next one starts")
+  }
+
+  // MARK: - Text subtitles: event index and WebVTT-or-burn verdicts (NativeSubtitleIndex)
+
+  /// Minimal EBML writing for synthetic Matroska files.
+  enum Ebml {
+    static func id(_ v: UInt32) -> [UInt8] {
+      let n = v > 0xFF_FFFF ? 4 : v > 0xFFFF ? 3 : v > 0xFF ? 2 : 1
+      return (0..<n).reversed().map { UInt8(truncatingIfNeeded: v >> (8 * $0)) }
+    }
+
+    static func element(_ v: UInt32, _ body: [UInt8]) -> [UInt8] {
+      let n = UInt64(body.count)
+      return id(v) + [0x01] + (0..<7).reversed().map { UInt8(truncatingIfNeeded: n >> (8 * $0)) } + body
+    }
+
+    static func uint(_ v: UInt32, _ value: UInt64) -> [UInt8] {
+      var bytes = (0..<8).reversed().map { UInt8(truncatingIfNeeded: value >> (8 * $0)) }
+      while bytes.count > 1, bytes[0] == 0 { bytes.removeFirst() }
+      return element(v, bytes)
+    }
+
+    static func string(_ v: UInt32, _ s: String) -> [UInt8] { element(v, Array(s.utf8)) }
+
+    static func float(_ v: UInt32, _ value: Double) -> [UInt8] {
+      element(v, (0..<8).reversed().map { UInt8(truncatingIfNeeded: value.bitPattern >> (8 * $0)) })
+    }
+  }
+
+  static let assHeader = """
+  [Script Info]
+  ScriptType: v4.00+
+  PlayResX: 1280
+  PlayResY: 720
+
+  [V4+ Styles]
+  Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+  Style: Default,Arial,48,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,2,1,2,20,20,30,1
+  Style: Sign,Arial,40,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,2,1,8,20,20,30,1
+
+  [Events]
+  Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+  """
+
+  /// A two-minute Matroska file: one MJPEG keyframe a second (track 1) and the SSA/ASS [events]
+  /// (start s, length s, block text) on track 2, with Cues for both tracks.
+  private static func writeMatroska(_ events: [(start: Int, length: Int, text: String)], to url: URL) {
+    let frame = [UInt8](jpeg(64, 48))
+    let info = Ebml.element(0x1549_A966, Ebml.uint(0x2AD7B1, 1_000_000) + Ebml.float(0x4489, 120_000))
+    let video = Ebml.element(0xAE, Ebml.uint(0xD7, 1) + Ebml.uint(0x83, 1) + Ebml.string(0x86, "V_MJPEG")
+      + Ebml.uint(0x23E383, 1_000_000_000) + Ebml.element(0xE0, Ebml.uint(0xB0, 64) + Ebml.uint(0xBA, 48)))
+    let text = Ebml.element(0xAE, Ebml.uint(0xD7, 2) + Ebml.uint(0x83, 0x11) + Ebml.string(0x86, "S_TEXT/ASS")
+      + Ebml.element(0x63A2, Array(assHeader.utf8)))
+    var body = info + Ebml.element(0x1654_AE6B, video + text)
+    var cues: [UInt8] = []
+    for second in 0..<120 {
+      let offset = UInt64(body.count)
+      var cluster = Ebml.uint(0xE7, UInt64(second * 1000)) + Ebml.element(0xA3, [0x81, 0, 0, 0x80] + frame)
+      var points = Ebml.element(0xB7, Ebml.uint(0xF7, 1) + Ebml.uint(0xF1, offset))
+      for (i, e) in events.enumerated() where e.start == second {
+        let block = Ebml.element(0xA1, [0x82, 0, 0, 0] + Array("\(i),0,\(e.text)".utf8))
+        cluster += Ebml.element(0xA0, block + Ebml.uint(0x9B, UInt64(e.length * 1000)))
+        points += Ebml.element(0xB7, Ebml.uint(0xF7, 2) + Ebml.uint(0xF1, offset))
+      }
+      body += Ebml.element(0x1F43_B675, cluster)
+      cues += Ebml.element(0xBB, Ebml.uint(0xB3, UInt64(second * 1000)) + points)
+    }
+    body += Ebml.element(0x1C53_BB6B, cues)
+    let header = Ebml.element(0x1A45_DFA3, Ebml.string(0x4282, "matroska"))
+    try? Data(header + Ebml.element(0x1853_8067, body)).write(to: url)
+  }
+
+  private static func textSubtitles() {
+    let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("dovo-selfcheck-\(getpid())")
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let s: Int64 = 1_000_000_000
+    // A plain file: a 90 s event that starts at 1 s, then a short one.
+    let plain = dir.appendingPathComponent("plain.mkv")
+    writeMatroska([(1, 90, "Default,,0,0,0,,{\\i1}Long{\\i0} line"), (50, 2, "Default,,0,0,0,,{\\c&H00FF00&}Short")], to: plain)
+    // A styled one: the same plus a placed sign.
+    let styled = dir.appendingPathComponent("styled.mkv")
+    writeMatroska([(1, 90, "Default,,0,0,0,,Long line"), (70, 3, "Default,,0,0,0,,{\\pos(10,10)}Placed")], to: styled)
+
+    guard let reader = MediaReaders.open(plain) as? MkvDemuxer else { return check(false, "the synthetic Matroska file opens") }
+    guard let index = NativeSubtitleIndex.start(url: plain, tracks: reader.tracks) else {
+      return check(false, "an SSA/ASS track gets an event index")
+    }
+    check(index.wait(timeout: 10), "the event index of a local file completes")
+    check(index.packets(track: 2)?.count == 2, "the index holds every event of the track")
+    let active = index.packets(track: 2, overlapping: 60 * s, 66 * s, defaultNs: 2 * s) ?? []
+    check(active.count == 1 && active.first?.ptsNs == 1 * s,
+          "an event that started 59 s before a segment (or a seek target) is found in it")
+    let late = index.packets(track: 2, overlapping: 95 * s, 101 * s, defaultNs: 2 * s) ?? []
+    check(late.isEmpty, "an event is not shown after its end")
+
+    // The cue path a link takes: only the clusters the Cues name, only the subtitle blocks.
+    let clusters = reader.cueClusterOffsets(track: 2)
+    reader.trackFilter = [2]
+    let viaCues = clusters.flatMap { reader.packets(inClusterAt: $0) }
+    check(clusters.count == 2 && viaCues.count == 2 && viaCues.allSatisfy { $0.track == 2 },
+          "a link reads just the clusters the Cues name for the subtitles, skipping video blocks")
+    reader.seek(toNs: 0, videoTrack: nil)
+    var filtered = 0, other = 0
+    while let p = reader.nextPacket() { if p.track == 2 { filtered += 1 } else { other += 1 } }
+    check(filtered == 2 && other == 0, "a filtered pass never reads another track's blocks")
+
+    // WebVTT or burn-in, decided once per track from its styles and events.
+    let header = assHeader
+    func block(_ text: String) -> Data { Data("0,0,\(text)".utf8) }
+    check(!NativeAssClassifier.needsBurnIn(header: header, blocks: [block("Default,,0,0,0,,{\\i1}Hi{\\i0} {\\b1}there{\\c&HFF&}"),
+                                                                     block("Default,,0,0,0,,{a comment} plain")]),
+          "bold, italic, colour and comments go as WebVTT text")
+    check(NativeAssClassifier.needsBurnIn(header: header, blocks: [block("Default,,0,0,0,,{\\pos(100,200)}Sign")]), "a position burns in")
+    check(NativeAssClassifier.needsBurnIn(header: header, blocks: [block("Default,,0,0,0,,{\\k20}Ka{\\k30}ra")]), "karaoke burns in")
+    check(NativeAssClassifier.needsBurnIn(header: header, blocks: [block("Default,,0,0,0,,{\\t(0,500,\\frz30)}Turn")]),
+          "a transform burns in")
+    check(NativeAssClassifier.needsBurnIn(header: header, blocks: [block("Default,,0,0,0,,{\\p1}m 0 0 l 10 10{\\p0}")]),
+          "a vector drawing burns in")
+    check(NativeAssClassifier.needsBurnIn(header: header, blocks: [block("Sign,,0,0,0,,Top text")]),
+          "a style placed off the bottom row burns in")
+    check(NativeAssClassifier.needsBurnIn(header: header, blocks: [block("Default,,0,0,0,Banner;10,Scrolling")]),
+          "an effect burns in")
+    if let file = try? String(contentsOfFile: NSHomeDirectory() + "/Desktop/vecvel/dovo-test-media/containers/subs/movie.ass",
+                              encoding: .utf8) {
+      check(NativeAssClassifier.needsBurnIn(file: file), "a sidecar file with per-event margins burns in")
+      check(!NativeAssClassifier.needsBurnIn(file: file.replacingOccurrences(of: ",10,10,50,", with: ",0,0,0,")),
+            "the same file without them goes as WebVTT text")
+    }
+
+    // The cast's decision per track: plain SSA/ASS is a rendition (no re-encode), styled burns in.
+    for (url, styledFile) in [(plain, false), (styled, true)] {
+      guard let source = NativeHlsSource.open(url) else {
+        check(false, "the synthetic file is a cast source")
+        continue
+      }
+      let packager = NativeHlsPackager(source: source, preferredAudio: nil, preferredSubtitle: nil)
+      guard packager.prepare() else {
+        check(false, "the synthetic file can be packaged")
+        continue
+      }
+      check(packager.isTextRendition("s2"), "an SSA/ASS track is offered as a WebVTT rendition")
+      check(packager.needsBurnIn("s2") == styledFile,
+            styledFile ? "SSA/ASS with a placed sign burns in" : "plain SSA/ASS is drawn by the TV, the video passes through")
+      if !styledFile, let vtt = packager.respond("s2/10.vtt").flatMap({ String(data: $0.body, encoding: .utf8) }) {
+        check(vtt.contains("<i>Long</i> line"), "a WebVTT segment far into a long event still carries it")
+      }
+      packager.stop()
+    }
+  }
+
+  // MARK: - Keyframe indexes, scans, nominal grid, configuration periods (AirPlay)
+
+  static let seeds = NSHomeDirectory() + "/Desktop/vecvel/dovo-test-media/seeds/"
+
+  /// Every keyframe time a fresh reader hands out for [video].
+  private static func readerKeyframes(_ url: URL, video: Int) -> [Int64] {
+    guard let reader = MediaReaders.open(url) else { return [] }
+    reader.seek(toNs: 0, videoTrack: video)
+    var out: [Int64] = []
+    while out.count < 100_000, let p = reader.nextPacket() {
+      if p.track == video, p.keyframe { out.append(p.ptsNs) }
+    }
+    return out.sorted()
+  }
+
+  private static func indexesAndScans() {
+    // Readers with an index of their own: every time it lists is a keyframe the reader flags.
+    var withIndex: Set<String> = []
+    for name in ["h264_aac.mkv", "mjpeg_pcm.avi", "mpeg4_mp3.avi", "mp43_wmav2.avi", "wmv1_wmav1.asf", "wmv2_wmav2.wmv",
+                 "h264_aac.flv", "flv1_mp3.flv", "mpeg4_aac.mp4", "hevc_alac.mov", "mjpeg_pcm.mov"] {
+      let url = URL(fileURLWithPath: seeds + name)
+      guard let reader = MediaReaders.open(url), let video = reader.tracks.first(where: { $0.kind == .video }) else { continue }
+      let listed = (reader as? MediaKeyframeIndex)?.keyframeTimesNs(track: video.number) ?? []
+      let flagged = readerKeyframes(url, video: video.number)
+      let matches = listed.allSatisfy { k in flagged.contains { abs($0 - k) <= 1_000_000 } }
+      print("      index \(name): \(listed.count) listed, \(flagged.count) flagged by the reader"
+        + (matches ? "" : " \(listed.map { $0 / 1_000_000 }) vs \(flagged.map { $0 / 1_000_000 }) ms"))
+      if !listed.isEmpty {
+        withIndex.insert(reader.container.rawValue)
+        check(matches, "\(name): every indexed keyframe is one the reader hands out")
+      }
+    }
+    for container in ["matroska", "avi", "asf", "flv", "mp4"] {
+      check(withIndex.contains(container), "\(container) files give VOD playlists from their own index")
+    }
+    // Readers without one: the scan finds the reader's keyframes (the TS pass reads headers only).
+    for name in ["h264_aac.ts", "mpeg2_mp2.ts", "h264_ac3.m2ts", "mpeg1_mp2.mpg", "mpeg2_mp2.vob", "theora_vorbis.ogv",
+                 "h264_aac_frag.mp4"] {
+      let url = URL(fileURLWithPath: seeds + name)
+      guard let reader = MediaReaders.open(url), let video = reader.tracks.first(where: { $0.kind == .video }) else { continue }
+      let scan = NativeHlsScan.start(url: url, video: video, audios: [])
+      let found = scan.wait(timeout: 20)?.keyframesNs ?? []
+      let flagged = readerKeyframes(url, video: video.number)
+      let subset = found.allSatisfy { k in flagged.contains { abs($0 - k) <= 1_000_000 } }
+      print("      scan \(name): \(found.count) found, \(flagged.count) flagged by the reader")
+      check(!found.isEmpty && subset && found.count * 10 >= flagged.count * 9,
+            "\(name): the scan finds the reader's keyframes")
+    }
+  }
+
+  /// The nominal grid: VOD at once, each boundary on the first keyframe in its step (or the step
+  /// itself), every frame in exactly one segment, and no segment swallowing the next.
+  private static func nominalGrid() {
+    let s: Int64 = 1_000_000_000
+    let index = NativeHlsIndex(nominalEndNs: 20 * s, periodStarts: [], splitsIndependent: false)
+    let snapshot = index.snapshot()
+    check(snapshot.isVod && snapshot.complete && snapshot.durationsNs == [6 * s, 6 * s, 6 * s, 2 * s],
+          "a file without an index is VOD at once on the 6 s grid")
+    check(!snapshot.independent, "passed-through grid segments don't claim to start on keyframes")
+    let keys: Set<Int64> = [0, 15 * s / 2, 19 * s]
+    index.resolve(1, keyframeNs: 15 * s / 2)
+    index.resolve(2, keyframeNs: nil)
+    index.resolve(3, keyframeNs: 19 * s)
+    let frames = (0..<40).map { Int64($0) * s / 2 }.map {
+      MediaPacket(track: 1, ptsNs: $0, durationNs: s / 2, keyframe: keys.contains($0), data: Data())
+    }
+    var owner: [Int64: Int] = [:]
+    var starts: [Int64] = []
+    for n in 0..<4 {
+      guard let range = index.range(n) else { continue }
+      // A reader seeks to the keyframe at or before where the segment's video starts.
+      let from = keys.filter { $0 <= range.videoStartNs }.max() ?? 0
+      var walker = NativeHlsVideoWalker(index: index, target: n, keyStart: range.keyStartIndex)
+      var first: Int64?
+      for p in frames where p.ptsNs >= from {
+        if walker.place(p) == .inside {
+          owner[p.ptsNs, default: 0] += 1
+          if first == nil { first = p.ptsNs }
+        }
+        if walker.isDone { break }
+      }
+      starts.append(first ?? -1)
+    }
+    check(owner.count == frames.count && owner.values.allSatisfy { $0 == 1 }, "every frame lands in exactly one grid segment")
+    check(starts == [0, 15 * s / 2, 12 * s, 19 * s],
+          "grid segments start on the first keyframe of their step, or carry on the GOP before")
+
+    // An exact index with a configuration change forces a keyframe boundary there.
+    let exact = NativeHlsIndex(keyframes: [0, 3 * s, 13 * s / 2, 13 * s, 20 * s], endNs: 25 * s, splitAfterNs: 60 * s,
+                               splitsIndependent: false, periodStarts: [13 * s])
+    let e = exact.snapshot()
+    check(e.periods == [0, 0, 1, 1] && exact.range(2)?.videoStartNs == 13 * s,
+          "a configuration change is a segment boundary and starts the next period")
+    // A keyframe the index lists but the reader doesn't flag still ends the segment before it.
+    var walker = NativeHlsVideoWalker(index: exact, target: 0, keyStart: 0)
+    var inside = 0
+    for p in frames where p.ptsNs < 10 * s {
+      let flagged = MediaPacket(track: 1, ptsNs: p.ptsNs, durationNs: nil, keyframe: p.ptsNs == 0, data: Data())
+      if walker.place(flagged) == .inside { inside += 1 }
+    }
+    check(inside == 14, "an unflagged keyframe can't make a segment swallow the next (\(inside) frames)")
+  }
+
+  // MARK: Synthetic transport streams
+
+  /// The PES times of a transport stream rewritten by [shift] (90 kHz), packet by packet.
+  private static func shiftedTs(_ data: [UInt8], by shift: Int64) -> [UInt8] {
+    var out = data
+    var i = 0
+    while i + 188 <= out.count {
+      defer { i += 188 }
+      guard out[i] == 0x47, out[i + 1] & 0x40 != 0 else { continue }
+      var at = i + 4
+      if out[i + 3] & 0x20 != 0 { at += 1 + Int(out[i + 4]) }
+      guard at + 14 <= i + 188, out[at] == 0, out[at + 1] == 0, out[at + 2] == 1, out[at + 7] & 0x80 != 0 else { continue }
+      func rewrite(_ o: Int) {
+        let b = out
+        var v = Int64((b[o] >> 1) & 7) << 30 | Int64(b[o + 1]) << 22 | Int64(b[o + 2] >> 1) << 15 | Int64(b[o + 3]) << 7 | Int64(b[o + 4] >> 1)
+        v = (v + shift) & ((1 << 33) - 1)
+        out[o] = (b[o] & 0xF0) | UInt8((v >> 29) & 0x0E) | 1
+        out[o + 1] = UInt8((v >> 22) & 0xFF)
+        out[o + 2] = UInt8((v >> 14) & 0xFE) | 1
+        out[o + 3] = UInt8((v >> 7) & 0xFF)
+        out[o + 4] = UInt8((v << 1) & 0xFE) | 1
+      }
+      rewrite(at + 9)
+      if out[at + 7] & 0x40 != 0, at + 19 <= i + 188 { rewrite(at + 14) }
+    }
+    return out
+  }
+
+  /// The span of a transport stream's PES times (90 kHz), plus one frame.
+  private static func tsSpan(_ data: [UInt8]) -> (first: Int64, span: Int64) {
+    var lo = Int64.max, hi = Int64.min
+    var i = 0
+    while i + 188 <= data.count {
+      defer { i += 188 }
+      guard data[i] == 0x47, data[i + 1] & 0x40 != 0 else { continue }
+      var at = i + 4
+      if data[i + 3] & 0x20 != 0 { at += 1 + Int(data[i + 4]) }
+      guard at + 14 <= i + 188, data[at] == 0, data[at + 1] == 0, data[at + 2] == 1, data[at + 7] & 0x80 != 0 else { continue }
+      let b = data, o = at + 9
+      let v = Int64((b[o] >> 1) & 7) << 30 | Int64(b[o + 1]) << 22 | Int64(b[o + 2] >> 1) << 15 | Int64(b[o + 3]) << 7 | Int64(b[o + 4] >> 1)
+      lo = min(lo, v)
+      hi = max(hi, v)
+    }
+    return (lo, hi - lo + 6000)
+  }
+
+  /// [parts] (file, copies) one after another with continuous times; [bitRate] (bit/s) pads each
+  /// copy with null packets up to that rate, like the other services of a broadcast multiplex.
+  private static func writeTs(_ parts: [(name: String, copies: Int)], to url: URL, bitRate: Double = 0) -> Bool {
+    FileManager.default.createFile(atPath: url.path, contents: nil)
+    guard let out = try? FileHandle(forWritingTo: url) else { return false }
+    defer { try? out.close() }
+    var clock: Int64 = 900_000
+    for (name, copies) in parts {
+      guard let data = FileManager.default.contents(atPath: seeds + name) else { return false }
+      let bytes = [UInt8](data.prefix(data.count / 188 * 188))
+      let (first, span) = tsSpan(bytes)
+      let padPackets = max(0, Int(bitRate * Double(span) / 90_000 / 8 / 188) - bytes.count / 188)
+      let padding = Data((0..<padPackets).flatMap { _ in [UInt8(0x47), 0x1F, 0xFF, 0x10] + [UInt8](repeating: 0xFF, count: 184) })
+      for _ in 0..<copies {
+        out.write(Data(shiftedTs(bytes, by: clock - first)))
+        if !padding.isEmpty { out.write(padding) }
+        clock += span
+      }
+    }
+    return true
+  }
+
+  private static func programmeChange() {
+    let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("dovo-selfcheck-ts-\(getpid())")
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    // H.264 + AAC, then the next programme: MPEG-2 + MPEG audio on the same PIDs.
+    let url = dir.appendingPathComponent("programmes.ts")
+    guard writeTs([("h264_aac.ts", 25), ("mpeg2_mp2.ts", 25)], to: url),
+          let reader = MediaReaders.open(url), let plan = NativeProbe.plan(reader) else {
+      return check(false, "a synthetic programme change opens")
+    }
+    let scan = NativeHlsScan.start(url: url, video: plan.videoTrack, audios: plan.audios.map(\.track))
+    guard let result = scan.wait(timeout: 30) else { return check(false, "the scan of the programme change completes") }
+    let change = result.periods.first
+    print("      programme change: \(result.periods.map { "\($0.ns / 1_000_000)ms \($0.video?.codecId ?? "-") \($0.audio.mapValues(\.codecId))" })")
+    check(result.periods.count == 1 && change?.video?.codecId == "V_MPEG2" && change?.audio[257]?.codecId == "A_MPEG/L2",
+          "the scan finds the programme change and its new video and audio configuration")
+    let flagged = readerKeyframes(url, video: plan.videoTrack.number)
+    check(change.map { c in flagged.contains(c.ns) } ?? false, "the change starts at a keyframe")
+
+    guard let source = NativeHlsSource.open(url) else { return check(false, "the programme change is a cast source") }
+    let packager = NativeHlsPackager(source: source, preferredAudio: nil, preferredSubtitle: nil)
+    guard packager.prepare() else { return check(false, "the programme change can be packaged") }
+    defer { packager.stop() }
+    let knowledge = packager.knowledge
+    check(knowledge.periods.count == 1 && !knowledge.nominal, "a short local TS is scanned before the playlists go out")
+    let video = packager.respond("v.m3u8").flatMap { String(data: $0.body, encoding: .utf8) } ?? ""
+    let audio = packager.respond("a257.m3u8").flatMap { String(data: $0.body, encoding: .utf8) } ?? ""
+    func segmentBefore(_ marker: String, in playlist: String) -> Int? {
+      let lines = playlist.split(separator: "\n").map(String.init)
+      guard let at = lines.firstIndex(of: marker) else { return nil }
+      return lines[at...].first { $0.hasSuffix(".m4s") }.flatMap { Int($0.split(separator: "/").last?.dropLast(4) ?? "") }
+    }
+    let videoAt = segmentBefore("#EXT-X-DISCONTINUITY", in: video)
+    let audioAt = segmentBefore("#EXT-X-DISCONTINUITY", in: audio)
+    check(videoAt != nil && video.contains("#EXT-X-MAP:URI=\"v/init-1.mp4\""),
+          "the video playlist marks the change with a discontinuity and the next init segment")
+    check(videoAt == audioAt && audio.contains("#EXT-X-MAP:URI=\"a257/init-1.mp4\""),
+          "every rendition has its discontinuity at the same segment")
+    let firstInit = packager.respond("v/init.mp4")?.body, nextInit = packager.respond("v/init-1.mp4")?.body
+    check(firstInit != nil && nextInit != nil && firstInit != nextInit, "each period has its own init segment")
+    if let n = videoAt {
+      let before = packager.respond("v/\(n - 1).m4s")?.body.count ?? 0
+      let after = packager.respond("v/\(n).m4s")?.body.count ?? 0
+      let sound = packager.respond("a257/\(n).m4s")?.body.count ?? 0
+      print("      around the change: video \(before) / \(after) bytes, audio \(sound) bytes")
+      check(before > 0 && after > 0 && sound > 0, "segments on both sides of the change are made, each in its own configuration")
+      // Back before the change after reading past it: the reader announces the first configuration
+      // again, which is no unknown change.
+      let back = packager.respond("v/\(max(0, n - 3)).m4s")?.body.count ?? 0
+      check(back > 0, "seeking back across the change makes the earlier segment as it was")
+    }
+  }
+
+  /// The TS pre-scan on a large file: how long it takes (the result is reported, not judged).
+  private static func largeTsScan() {
+    guard let gigabytes = Double(ProcessInfo.processInfo.environment["DOVO_SCAN_GB"] ?? "") else { return }
+    let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("dovo-selfcheck-big-\(getpid())")
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let url = dir.appendingPathComponent("large.ts")
+    guard let seed = FileManager.default.contents(atPath: seeds + "h264_aac.ts") else { return }
+    // At a broadcast HD rate (15 Mbit/s), so the file is as long as a real recording of that size.
+    let bitRate = 15_000_000.0
+    let bytes0 = [UInt8](seed.prefix(seed.count / 188 * 188))
+    let perCopy = max(Double(bytes0.count), bitRate * Double(tsSpan(bytes0).span) / 90_000 / 8)
+    let copies = Int(gigabytes * 1_000_000_000 / perCopy)
+    guard writeTs([("h264_aac.ts", copies)], to: url, bitRate: bitRate), let reader = MediaReaders.open(url),
+          let video = reader.tracks.first(where: { $0.kind == .video }) else { return check(false, "a large TS is written") }
+    let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+    let bytes = (attributes?[.size] as? NSNumber)?.doubleValue ?? 0
+    let scan = NativeHlsScan.start(url: url, video: video, audios: [])
+    let result = scan.wait(timeout: 600)
+    let keysPerCopy = readerKeyframes(URL(fileURLWithPath: seeds + "h264_aac.ts"), video: video.number).count
+    let found = result?.keyframesNs.count ?? 0
+    print(String(format: "      TS pre-scan: %.2f GB, %.1f h of video, %d keyframes in %.2f s (%.0f MB/s)",
+                 bytes / 1e9, Double(result?.endNs ?? 0) / 3.6e12, found, scan.seconds, bytes / 1e6 / max(scan.seconds, 0.001)))
+    check(found == copies * keysPerCopy, "the TS pre-scan finds every keyframe of a large file (\(found) of \(copies * keysPerCopy))")
+  }
 }

@@ -6,21 +6,27 @@ import 'dart:math' as math;
 
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_engine/dovo_engine.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Whether the viewport draws the color adjustments over libmpv's picture (true where libmpv's own
-/// output has no video equalizer: its software output on iOS). Tests override it.
-final playerViewportDrawsColorsProvider = Provider<bool>((ref) => !MpvPlaybackEngine.appliesVideoAdjust);
+/// output has no video equalizer). Never on iOS: there the native engine adjusts the pictures
+/// itself (libmpv is not in the iOS app). Tests override it.
+final playerViewportDrawsColorsProvider =
+    Provider<bool>((ref) => !_isIOS && !MpvPlaybackEngine.appliesVideoAdjust);
 
 /// Whether the viewport hides media_kit's Flutter subtitle view because libmpv draws the
 /// subtitles itself in the player's style (see [MpvPlaybackEngine.drawsSubtitles]). Tests override it.
 final playerEngineDrawsSubtitlesProvider = Provider<bool>((ref) => MpvPlaybackEngine.drawsSubtitles);
 
 /// Whether the engine can do night mode and loudness normalization (the bundled libmpv lacks the
-/// dynamics filters on iOS and macOS); Settings offers them only then. Tests override it.
-final playerAudioDynamicsProvider = Provider<bool>((ref) => MpvPlaybackEngine.supportsAudioDynamics);
+/// dynamics filters on macOS; on iOS the native engine has its own); Settings offers them only
+/// then. Tests override it.
+final playerAudioDynamicsProvider = Provider<bool>((ref) => _isIOS || MpvPlaybackEngine.supportsAudioDynamics);
+
+bool get _isIOS => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
 /// A 4×5 color matrix (Flutter's [ColorFilter.matrix] layout, offsets on a 0–255 scale) for
 /// [adjust], following libmpv's controls (each -100…100): hue turns the colors up to ±180°,

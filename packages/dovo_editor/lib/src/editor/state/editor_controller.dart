@@ -78,6 +78,50 @@ final class _BindingFrameScheduler implements EditorFrameScheduler {
 /// Builds the PlanSync of a preview session (tests inject a counting one).
 typedef PlanSyncFactory = PlanSync Function(PreviewSession session, PlanCompile compile);
 
+/// Gesture transients (a slider drag) go to the engine at most once per display frame: one
+/// leaves at once, and the ones that come within the same frame are coalesced (latest per item)
+/// and sent at the start of the next frame instead of after a fixed delay.
+final class FramePlanSyncClock implements PlanSyncClock {
+  /// Creates the clock over [frames].
+  FramePlanSyncClock(this._frames) : _watch = Stopwatch()..start();
+
+  /// One refresh of a 120 Hz display: transients closer together than this wait for the next frame.
+  static const Duration frameInterval = Duration(microseconds: 8333);
+
+  final EditorFrameScheduler _frames;
+  final Stopwatch _watch;
+
+  @override
+  Duration now() => _watch.elapsed;
+
+  @override
+  Timer timer(Duration delay, void Function() callback) => _FrameTimer(_frames, callback);
+}
+
+/// A one-shot "timer" that fires at the next frame.
+final class _FrameTimer implements Timer {
+  _FrameTimer(EditorFrameScheduler frames, void Function() callback) {
+    frames.schedule(() {
+      if (!_active) return;
+      _active = false;
+      _tick = 1;
+      callback();
+    });
+  }
+
+  bool _active = true;
+  int _tick = 0;
+
+  @override
+  void cancel() => _active = false;
+
+  @override
+  bool get isActive => _active;
+
+  @override
+  int get tick => _tick;
+}
+
 /// Result of [EditorController.saveNow].
 @immutable
 final class SaveOutcome {
@@ -149,7 +193,13 @@ class EditorController extends StateNotifier<EditorState> implements EditorShell
         _prefs = prefs,
         _compilers = compilers ?? ResolvingPlanCompilerPort.offline,
         _frames = frames,
-        _planSyncFactory = planSyncFactory ?? ((s, compile) => PlanSync(s, compile: compile)),
+        _planSyncFactory = planSyncFactory ??
+            ((s, compile) => PlanSync(
+                  s,
+                  compile: compile,
+                  transientInterval: FramePlanSyncClock.frameInterval,
+                  clock: FramePlanSyncClock(frames),
+                )),
         _ids = ids,
         _clock = clock,
         super(const EditorState.opening()) {
@@ -867,6 +917,17 @@ class EditorController extends StateNotifier<EditorState> implements EditorShell
     return EditApplied(label: label, affected: out.affected, changedTracks: out.changedTracks, notices: out.notices);
   }
 
+  /// QA-04's commit → preview span (ARCH §18.2): from the commit until the engine acknowledged the
+  /// plan (a param-only patch is acknowledged once its frame is redrawn).
+  void _timeCommitToPreview(PlanSync sync) {
+    if (!EditorPerfHooks.available) return;
+    final span = EditorPerfHooks.begin(EditorPerfMarks.commitToPreview);
+    unawaited(sync.flush().then((_) {
+      final ack = sync.lastAck;
+      span.end(args: ack == null ? const {} : {'structural': ack.structural, 'applyMs': ack.applyMs});
+    }));
+  }
+
   EditResult _reject(String label, EditRejection rejection) {
     _emitCurrent();
     _emit(const EditorHaptic(EditorHapticKind.warning));
@@ -885,7 +946,11 @@ class EditorController extends StateNotifier<EditorState> implements EditorShell
     SelectionHint? hint,
   }) {
     _consecutiveHistory = 0;
-    _session.planSync?.schedule(project);
+    final sync = _session.planSync;
+    if (sync != null) {
+      sync.schedule(project);
+      _timeCommitToPreview(sync);
+    }
     _requestAutosave();
     final edit = _session.edit;
     final selection = hint != null && hint.items.isNotEmpty

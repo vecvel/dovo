@@ -12,7 +12,12 @@ enum WmvIdct {
   private static let w0 = 2048, w1 = 2841, w2 = 2676, w3 = 2408, w5 = 1609, w6 = 1108, w7 = 565
 
   /// The version 8 8×8 inverse transform of [b] in place.
+  @inline(__always)
   static func transform8x8(_ b: UnsafeMutablePointer<Int16>) {
+    if NativeSimd.enabled { dovo_wmv_idct8x8(b) } else { transform8x8Reference(b) }
+  }
+
+  static func transform8x8Reference(_ b: UnsafeMutablePointer<Int16>) {
     for row in 0..<8 { rowPass(b + row * 8) }
     for column in 0..<8 { columnPass(b + column) }
   }

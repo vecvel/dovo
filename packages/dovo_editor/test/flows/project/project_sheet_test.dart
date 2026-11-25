@@ -170,10 +170,32 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testProject('no shortcut on a phone', (tester) async {
+    testProject('no shortcut and no Keyboard shortcuts row on a phone', (tester) async {
       final rig = await ProjectRig.pump(tester, withPanel: false, surface: const EditorSurface(Size(390, 844), platform: TargetPlatform.android));
       await rig.invoke(EditorActionId.projectSheet);
       expect(find.descendant(of: key('project.save'), matching: find.text('Ctrl+S')), findsNothing);
+      expect(key('project.shortcuts'), findsNothing);
+      expect(find.text(ProjectStrings.shortcuts), findsNothing);
+    });
+
+    testProject('no Keyboard shortcuts row on an iPhone, in either orientation', (tester) async {
+      for (final size in const [Size(390, 844), Size(844, 390)]) {
+        final rig = await ProjectRig.pump(tester, withPanel: false, surface: EditorSurface(size, platform: TargetPlatform.iOS));
+        await rig.invoke(EditorActionId.projectSheet);
+        expect(key('project.shortcuts'), findsNothing, reason: '$size');
+        expect(find.descendant(of: key('project.save'), matching: find.text('⌘S')), findsNothing, reason: '$size');
+        await tester.tap(find.tooltip('Close'));
+        await tester.pumpAndSettle();
+      }
+    });
+
+    testProject('an iPad shows the Keyboard shortcuts row and the save shortcut', (tester) async {
+      final rig = await ProjectRig.pump(tester, withPanel: false, surface: const EditorSurface(Size(820, 1180), platform: TargetPlatform.iOS));
+      await rig.invoke(EditorActionId.projectSheet);
+      expect(key('project.shortcuts'), findsOneWidget);
+      expect(find.descendant(of: key('project.save'), matching: find.text('⌘S')), findsOneWidget);
+      await choose(tester, ProjectSheetChoice.shortcuts);
+      expect(find.text(EditorActionStrings.sheetTitle), findsWidgets);
     });
   });
 
@@ -328,6 +350,10 @@ void main() {
         expectNoOverflow(tester);
         expectOwnerUiRules(tester);
         for (final c in ProjectSheetChoice.values) {
+          if (c == ProjectSheetChoice.shortcuts && surface.phone) {
+            expect(key('project.${c.name}'), findsNothing, reason: 'phones list no keyboard shortcuts');
+            continue;
+          }
           await tester.ensureVisible(key('project.${c.name}'));
           await tester.pumpAndSettle();
           expectInside(tester, key('project.${c.name}'));

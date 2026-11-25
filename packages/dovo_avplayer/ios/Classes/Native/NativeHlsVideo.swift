@@ -15,7 +15,7 @@
 //   segment is encoded on its own, starting with an IDR picture, so any segment can be made in any
 //   order; one compression session serves the whole cast, so the parameter sets in the init
 //   segment hold for every segment.
-// - Burn-in: a picture subtitle (PGS) selected while casting is drawn into a re-encoded variant of
+// - Burn-in: a subtitle (any kind) selected while casting is drawn into a re-encoded variant of
 //   the video (same targets as above), see NativeHlsBurner.
 // - Open GOPs: a pass-through segment that starts on an H.264 intra picture that isn't an IDR, or on
 //   an HEVC CRA / BLA picture, flags the leading pictures that reference the GOP before
@@ -54,29 +54,38 @@ final class NativeHlsVideo {
   }
 
   /// Whether the TV takes [plan]'s video as it is.
-  static func passesThrough(_ plan: NativeMkvProbe.Plan) -> Bool {
-    guard let config = plan.video.codecPrivate else { return false }
-    return NativeHlsVideoPolicy.receiverDecodes(codecId: plan.video.codecId, config: config)
+  static func passesThrough(_ plan: NativeMkvProbe.Plan) -> Bool { passesThrough(plan.videoTrack) }
+
+  /// Whether the TV takes [track] (one video configuration) as it is.
+  static func passesThrough(_ track: MediaTrack) -> Bool {
+    guard NativeFormats.videoCodecs[track.codecId] != nil, let config = track.codecPrivate else { return false }
+    return NativeHlsVideoPolicy.receiverDecodes(codecId: track.codecId, config: config)
   }
 
   /// Whether a subtitle can be burnt into [plan]'s video: not into Dolby Vision profile 5, whose
   /// pictures are in the stream's own colour space that only a Dolby Vision display shows right.
   static func canBurn(_ plan: NativeMkvProbe.Plan) -> Bool {
-    guard let dv = plan.video.dolbyVision, let info = DolbyVisionInfo(dv.record) else { return true }
+    guard let dv = plan.videoTrack.dolbyVision, let info = DolbyVisionInfo(dv.record) else { return true }
     return info.profile != 5
   }
 
   /// The rendition of [plan]'s video: passed through when the TV decodes it and [transcode] is off,
   /// else re-encoded from the pictures [decode] makes (nil: nothing on this device decodes it).
-  init?(plan: NativeMkvProbe.Plan, transcode: Bool, decode: NativeVideoTranscoder.Decode?) {
-    let t = plan.video
+  convenience init?(plan: NativeMkvProbe.Plan, transcode: Bool, decode: NativeVideoTranscoder.Decode?) {
+    self.init(track: plan.videoTrack, transcode: transcode, decode: decode)
+  }
+
+  /// The rendition of one video configuration [t] (the file's, or a period's after a mid-stream
+  /// change). Any codec the engine decodes can be re-encoded; only H.264 and HEVC pass through.
+  init?(track t: MediaTrack, transcode: Bool, decode: NativeVideoTranscoder.Decode?) {
     track = t
     width = t.width
     height = t.height
     displaySize = NativeFormats.displaySize(t)
     frameNs = t.defaultDurationNs ?? 41_708_333
-    guard let (codec, atom) = NativeFormats.videoCodecs[t.codecId], let config = t.codecPrivate else { return nil }
-    if !transcode, NativeHlsVideoPolicy.receiverDecodes(codecId: t.codecId, config: config) {
+    let known = NativeFormats.videoCodecs[t.codecId]
+    if !transcode, let (codec, atom) = known, let config = t.codecPrivate,
+       NativeHlsVideoPolicy.receiverDecodes(codecId: t.codecId, config: config) {
       transcoder = nil
       let nal: NalCodec = codec == kCMVideoCodecType_H264 ? .h264 : .hevc
       nalCodec = nal
@@ -97,8 +106,9 @@ final class NativeHlsVideo {
       entry = SampleEntry(fourcc: fourcc, configAtom: atom, config: config, dolbyVision: dv)
     } else {
       guard let decode else { return nil }
-      let tenBit = max(t.bitDepth ?? 8, NativeHlsVideoPolicy.bitDepth(codecId: t.codecId, config: config)) > 8
-      let target: NativeVideoTranscoder.Target = tenBit || codec == kCMVideoCodecType_HEVC ? .hevc : .h264
+      let streamDepth = t.codecPrivate.map { NativeHlsVideoPolicy.bitDepth(codecId: t.codecId, config: $0) } ?? 8
+      let tenBit = max(t.bitDepth ?? 8, streamDepth) > 8
+      let target: NativeVideoTranscoder.Target = tenBit || known?.0 == kCMVideoCodecType_HEVC ? .hevc : .h264
       guard let made = NativeVideoTranscoder(decode: decode, width: t.width, height: t.height, target: target,
                                              tenBit: tenBit, frameNs: frameNs),
             let format = made.outputFormat,

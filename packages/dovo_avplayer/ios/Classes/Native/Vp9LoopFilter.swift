@@ -142,6 +142,17 @@ enum Vp9EdgeFilter {
   /// `along` steps to the next of the four positions.
   static func run<P: VpxSample>(_ q0: UnsafeMutablePointer<P>, across: Int, along: Int, size: Int,
                   limit: Int32, blimit: Int32, thresh: Int32, bitDepth: Int) {
+    if NativeSimd.enabled {
+      if P.self == UInt8.self && bitDepth == 8 {
+        dovo_vp9_lf_edge_u8(q0.samples(UInt8.self), across, along, Int32(size), limit, blimit, thresh)
+        return
+      }
+      if P.self == UInt16.self {
+        dovo_vp9_lf_edge_u16(q0.samples(UInt16.self), across, along, Int32(size), limit, blimit, thresh,
+                             Int32(bitDepth))
+        return
+      }
+    }
     let reach = size == Vp9.tx16x16 ? 8 : 4
     // s[8 + k]: k = -reach ..< reach (p0 at k = -1, q0 at k = 0).
     withUnsafeTemporaryAllocation(of: V.self, capacity: 16) { buffer in

@@ -117,7 +117,8 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
             FoldersRecentlyDeleted() => 'trash',
           }}'),
           slivers: [for (final s in slivers) SliverPadding(padding: padding.copyWith(top: 0, bottom: 0), sliver: s)]
-            ..insert(0, SliverToBoxAdapter(child: SizedBox(height: padding.top)))
+            // The frame's header overlays the page's top.
+            ..insert(0, DovoFrameTopInsetSliver(extra: padding.top))
             ..add(SliverToBoxAdapter(child: SizedBox(height: padding.bottom))),
         );
       },

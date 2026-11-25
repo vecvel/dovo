@@ -5,7 +5,13 @@
 // where the system has no decoder, VC-1/WMV, Theora). A decoder turns compressed packets into
 // pictures; the player wraps each picture with `NativeSamples.picture` and enqueues it on the same
 // display layer the hardware path uses, so PiP, snapshots and subtitles work unchanged.
+//
+// Mid-stream format changes (a packet's `format`: a new PMT or sequence header, another MP4 sample
+// description, the next link of a chained Ogg file): NativeVideoRoute picks the path for the new
+// configuration the same way the player picks it at open, so a stream can move from the layer's
+// hardware path to a software decoder and back at that packet (NativeVideoPipeline.switchDecoder).
 
+import CoreMedia
 import CoreVideo
 import Foundation
 
@@ -71,13 +77,62 @@ enum NativeVideoDecoders {
 
   /// A software decoder for [track], or nil when there is none (the hardware path or libmpv plays it).
   static func make(for track: MediaTrack) -> NativeVideoDecoder? {
-    factories[track.codecId]?(track)
+    #if canImport(Dav1d)
+    if track.codecId == "V_AV1" { return Dav1dVideoDecoder(track: track) }
+    #endif
+    return factories[track.codecId]?(track)
   }
 
   /// Whether [track] has a software decoder.
   static func handles(_ track: MediaTrack) -> Bool {
+    #if canImport(Dav1d)
+    if track.codecId == "V_AV1" { return !track.unsupportedEncoding }
+    #endif
     guard factories[track.codecId] != nil else { return false }
     // VFW tracks carry many FourCCs; only those with a decoder count.
     return track.codecId != VfwBitmapHeader.codecId || VfwVideoDecoders.handles(track)
+  }
+}
+
+/// How the player decodes a video configuration: compressed onto the display layer (its own
+/// hardware decoding, with this format description), or through NativeVideoPipeline with a
+/// decoder (one of the engine's software decoders, or VideoToolbox for interlaced H.264 / MPEG-2 so
+/// the pipeline can deinterlace it).
+enum NativeVideoRoute {
+  case layer(CMVideoFormatDescription)
+  case pipeline(NativeVideoDecoder)
+
+  /// The route for [track]: the hardware when it decodes it (preferred), else a software decoder;
+  /// nil when nothing on this device decodes it.
+  static func choose(_ track: MediaTrack) -> NativeVideoRoute? {
+    if let format = NativeFormats.video(track) {
+      if let interlaced = NativeHardwareVideoDecoder.forInterlaced(track, format: format) { return .pipeline(interlaced) }
+      // The single video path: hardware pictures go through the picture pipeline too, so picture
+      // adjustments and forced deinterlacing apply to every file (Dolby Vision excepted, see
+      // forPipeline); the compressed-to-layer path remains the fallback.
+      if let hardware = NativeHardwareVideoDecoder.forPipeline(track, format: format) { return .pipeline(hardware) }
+      return .layer(format)
+    }
+    return NativeVideoDecoders.make(for: track).map { .pipeline($0) }
+  }
+
+  var decoder: NativeVideoDecoder? {
+    if case .pipeline(let decoder) = self { return decoder }
+    return nil
+  }
+
+  var format: CMVideoFormatDescription? {
+    if case .layer(let format) = self { return format }
+    return nil
+  }
+
+  /// Whether [a] and [b] decode the same way (a repeated format is no change): codec, its
+  /// configuration, coded and display size, bit depth, interlace and colour.
+  static func sameConfiguration(_ a: MediaTrack, _ b: MediaTrack) -> Bool {
+    a.codecId == b.codecId && a.codecPrivate == b.codecPrivate && a.width == b.width && a.height == b.height
+      && a.displayWidth == b.displayWidth && a.displayHeight == b.displayHeight && a.bitDepth == b.bitDepth
+      && a.interlaced == b.interlaced && a.fieldOrder == b.fieldOrder && a.colour.matrix == b.colour.matrix
+      && a.colour.transfer == b.colour.transfer && a.colour.primaries == b.colour.primaries
+      && a.colour.fullRange == b.colour.fullRange
   }
 }

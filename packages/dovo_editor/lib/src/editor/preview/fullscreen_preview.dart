@@ -308,7 +308,7 @@ class _Controls extends ConsumerWidget {
     final playhead = ref.watch(playheadProvider(projectId));
     final editor = ref.read(editorControllerProvider(projectId).notifier);
     final size = MediaQuery.sizeOf(context);
-    final phone = context.isTouchPlatform && size.shortestSide < 600;
+    final phone = context.isPhoneFormFactor;
     final compact = size.width < 420;
     final chapters = [
       for (var i = 0; i < view.markers.length; i++) Chapter(id: i, title: view.markers[i].name, start: Duration(microseconds: view.markers[i].time)),

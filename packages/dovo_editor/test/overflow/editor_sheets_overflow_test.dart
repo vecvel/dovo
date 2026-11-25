@@ -85,6 +85,12 @@ void main() {
       // With the keyboard up the layout ladder hides the preview, so there is nothing to show
       // fullscreen (ARCH §17.2 degradation ladder).
       if (action == EditorActionId.fullscreenPreview && !rig.spec.shows(EditorRegion.preview)) continue;
+      // Phones list no keyboard shortcuts: the action is hidden there, so no sheet opens.
+      if (action == EditorActionId.showShortcuts && surface.phone) {
+        final result = registry.invoke(action, WidgetActionContext.container(projectId: rig.id, context: rig.context, container: rig.container));
+        if (result != EditorActionResult.hidden) rig.log.add('[$name] ${action.name} is not hidden on a phone: $result');
+        continue;
+      }
       await _sheet(rig, name, () {
         final result = registry.invoke(action, WidgetActionContext.container(projectId: rig.id, context: rig.context, container: rig.container));
         if (result != EditorActionResult.ran) rig.log.add('[$name] ${action.name} did not run: $result');

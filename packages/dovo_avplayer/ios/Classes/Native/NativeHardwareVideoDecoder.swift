@@ -23,7 +23,7 @@ import Foundation
 import VideoToolbox
 
 final class NativeHardwareVideoDecoder: NativeVideoDecoderSkipping {
-  private enum Codec { case h264(lengthSize: Int), mpeg2 }
+  private enum Codec { case h264(lengthSize: Int), mpeg2, other }
 
   private let format: CMVideoFormatDescription
   private let codec: Codec
@@ -77,6 +77,50 @@ final class NativeHardwareVideoDecoder: NativeVideoDecoderSkipping {
     guard let order else { return nil }
     return NativeHardwareVideoDecoder(track: track, format: format, codec: codec, fieldOrder: order,
                                       reorderDepth: sps?.reorderDepth ?? 2, tenBit: (sps?.bitDepth ?? 8) > 8)
+  }
+
+  /// A decoder that hands every picture of [track] to the picture pipeline (the single video path:
+  /// adjustments, deinterlacing and everything else apply to every file the same way). Any codec
+  /// VideoToolbox decodes in hardware with [format] (H.264, HEVC, AV1, VP9, MPEG-2, ProRes), except
+  /// Dolby Vision, which the display layer reshapes itself until its decoded pictures are verified
+  /// to carry the reshaped colours (docs/v1.2/player/ENGINE_TODO.md). Interlaced streams take
+  /// [forInterlaced] first.
+  static func forPipeline(_ track: MkvTrack, format: CMVideoFormatDescription) -> NativeHardwareVideoDecoder? {
+    let subtype = CMFormatDescriptionGetMediaSubType(format)
+    guard subtype != kCMVideoCodecType_DolbyVisionHEVC, track.dolbyVision == nil else { return nil }
+    let codec: Codec
+    var reorder = 4
+    switch subtype {
+    case kCMVideoCodecType_H264:
+      guard let config = track.codecPrivate, let sps = H264Sps(avcC: config) else { return nil }
+      codec = .h264(lengthSize: sps.lengthSize)
+      reorder = sps.reorderDepth
+    case kCMVideoCodecType_MPEG2Video, kCMVideoCodecType_MPEG1Video:
+      codec = .mpeg2
+      reorder = 2
+    case kCMVideoCodecType_HEVC:
+      codec = .other
+    default:
+      // AV1, VP9, ProRes and the rest come out of the decoder in display order.
+      codec = .other
+      reorder = 1
+    }
+    return NativeHardwareVideoDecoder(track: track, format: format, codec: codec, fieldOrder: .progressive,
+                                      reorderDepth: reorder, tenBit: highBitDepth(track, subtype: subtype))
+  }
+
+  /// Whether [track] carries more than 8 bits per sample: the codec configuration says (hvcC, av1C,
+  /// vpcC), else an HDR transfer implies it.
+  private static func highBitDepth(_ track: MkvTrack, subtype: CMVideoCodecType) -> Bool {
+    if let c = track.codecPrivate.map([UInt8].init) {
+      switch subtype {
+      case kCMVideoCodecType_HEVC where c.count > 21: return c[21] & 0x07 > 0 // bitDepthLumaMinus8
+      case 0x6176_3031 where c.count > 2: return c[2] & 0x40 != 0 // av1C high_bitdepth
+      case kCMVideoCodecType_VP9 where c.count > 5: return c[5] >> 4 > 8 // vpcC bitDepth
+      default: break
+      }
+    }
+    return [16, 18].contains(track.colour.transfer ?? 0)
   }
 
   private init?(track: MkvTrack, format: CMVideoFormatDescription, codec: Codec, fieldOrder: NativeFieldOrder,
@@ -234,6 +278,8 @@ final class NativeHardwareVideoDecoder: NativeVideoDecoderSkipping {
           i += lengthSize + size
         }
         return sawSlice
+      case .other:
+        return false
       case .mpeg2:
         // picture_coding_type 3 in the first picture header.
         var i = 0
@@ -258,6 +304,65 @@ final class NativeHardwareVideoDecoder: NativeVideoDecoderSkipping {
       i += 1
     }
     return false
+  }
+}
+
+/// VideoToolbox pictures of any hardware format for a snapshot (BGRA, in whatever order they come:
+/// the caller picks by time). MPEG-1 / MPEG-2 keyframes get the sequence header put in front.
+final class NativeSnapshotVtDecoder: NativeVideoDecoder {
+  let width: Int
+  let height: Int
+  private let format: CMVideoFormatDescription
+  private let keyframePrefix: Data?
+  private let session: VTDecompressionSession
+  private let lock = NSLock()
+  private var out: [NativePicture] = []
+
+  init?(format: CMVideoFormatDescription, keyframePrefix: Data?) {
+    let dims = CMVideoFormatDescriptionGetDimensions(format)
+    width = Int(dims.width)
+    height = Int(dims.height)
+    self.format = format
+    self.keyframePrefix = keyframePrefix
+    var made: VTDecompressionSession?
+    let attributes = [kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA] as CFDictionary
+    guard VTDecompressionSessionCreate(allocator: kCFAllocatorDefault, formatDescription: format,
+                                       decoderSpecification: nil, imageBufferAttributes: attributes,
+                                       outputCallback: nil, decompressionSessionOut: &made) == noErr,
+          let made else { return nil }
+    session = made
+  }
+
+  deinit { VTDecompressionSessionInvalidate(session) }
+
+  func decode(_ packet: Data, ptsNs: Int64, dtsNs: Int64?, keyframe: Bool) -> [NativePicture] {
+    var data = packet
+    if keyframe, let header = keyframePrefix { data = NativeFormats.withMpegSequenceHeader(data, header: header) }
+    guard let sample = NativeSamples.video(data, format: format, ptsNs: ptsNs, durationNs: nil, keyframe: keyframe) else {
+      return []
+    }
+    VTDecompressionSessionDecodeFrame(session, sampleBuffer: sample, flags: [], infoFlagsOut: nil) { [weak self] status, _, image, pts, _ in
+      guard status == noErr, let image, let self else { return }
+      self.lock.lock()
+      self.out.append(NativePicture(pixels: image, ptsNs: NativeSamples.ns(pts), durationNs: nil))
+      self.lock.unlock()
+    }
+    return take()
+  }
+
+  func flush() -> [NativePicture] {
+    VTDecompressionSessionWaitForAsynchronousFrames(session)
+    return take()
+  }
+
+  func reset() {}
+
+  private func take() -> [NativePicture] {
+    lock.lock()
+    defer { lock.unlock() }
+    let pictures = out
+    out.removeAll()
+    return pictures
   }
 }
 

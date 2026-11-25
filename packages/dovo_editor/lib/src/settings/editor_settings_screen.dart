@@ -45,7 +45,7 @@ class EditorSettingsScreen extends ConsumerWidget {
             listenable: prefs,
             builder: (context, _) {
               final proxyMode = defaults.effectiveProxyMedia(prefs);
-              return ListView(
+              return DovoFrameScrollView(
                 key: const ValueKey('editor-settings-list'),
                 padding: DovoSpacing.pageInsets(constraints.maxWidth).copyWith(
                   top: dovoInnerTopInset,

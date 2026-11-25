@@ -35,6 +35,16 @@ abstract interface class AvPlayerHost {
   Future<void> setAllowsExternalPlayback(int playerId, bool allowed);
   Future<void> stop(int playerId);
   Future<void> dispose(int playerId);
+
+  // Native engine only (see [AvPlayerEngine.forceNative]).
+  Future<void> setAudioDelay(int playerId, int delayMs);
+  Future<void> setSubtitleDelay(int playerId, int delayMs);
+  Future<void> setAudioFilter(int playerId, AvAudioFilterMsg filter);
+  Future<void> setVideoAdjust(int playerId, AvVideoAdjustMsg adjust);
+  Future<void> setDeinterlace(int playerId, bool on);
+  Future<void> setSecondarySubtitle(int playerId, String? trackId);
+  Future<void> setSubtitleStyle(int playerId, AvSubtitleStyleMsg style);
+  Future<bool> addSubtitleFile(int playerId, String path);
 }
 
 /// [AvPlayerHost] over the generated Pigeon API. One per app ([instance]): the state channel has a
@@ -124,6 +134,34 @@ final class PigeonAvPlayerHost implements AvPlayerHost, AvPlayerFlutterApi {
   Future<void> stop(int playerId) => _api.stop(playerId);
   @override
   Future<void> dispose(int playerId) => _api.dispose(playerId);
+
+  @override
+  Future<void> setAudioDelay(int playerId, int delayMs) => _api.setAudioDelay(playerId, delayMs);
+
+  @override
+  Future<void> setSubtitleDelay(int playerId, int delayMs) => _api.setSubtitleDelay(playerId, delayMs);
+
+  @override
+  Future<void> setAudioFilter(int playerId, AvAudioFilterMsg filter) => _api.setAudioFilter(playerId, filter);
+
+  @override
+  Future<void> setVideoAdjust(int playerId, AvVideoAdjustMsg adjust) => _api.setVideoAdjust(playerId, adjust);
+
+  @override
+  Future<void> setDeinterlace(int playerId, bool on) => _api.setDeinterlace(playerId, on);
+
+  @override
+  Future<void> setSecondarySubtitle(int playerId, String? trackId) => _api.setSecondarySubtitle(playerId, trackId);
+
+  @override
+  Future<void> setSubtitleStyle(int playerId, AvSubtitleStyleMsg style) => _api.setSubtitleStyle(playerId, style);
+
+  @override
+  Future<bool> addSubtitleFile(int playerId, String path) => _api.addSubtitleFile(playerId, path);
+
+  /// A thumbnail of any video the native readers know (no player needed).
+  Future<bool> grabFrame(String path, int maxPixels, String outputPath) =>
+      _api.grabFrame(path, maxPixels, outputPath);
 }
 
 /// AVPlayer could not play the file it was opening (`unsupported` or `decode` before it was
@@ -148,7 +186,12 @@ final class AvFallback {
 /// filters, delays, deinterlacing, extra subtitle files, raw mpv) are silent no-ops: the
 /// [HybridPlaybackEngine] hands the file to libmpv before they get here.
 class AvPlayerEngine implements PlaybackEngine {
-  AvPlayerEngine({required this.host, this.handOffUnsupported = false, this.nativeEngine = false});
+  AvPlayerEngine({
+    required this.host,
+    this.handOffUnsupported = false,
+    this.nativeEngine = false,
+    this.forceNative = false,
+  });
 
   final AvPlayerHost host;
 
@@ -158,6 +201,12 @@ class AvPlayerEngine implements PlaybackEngine {
 
   /// The native engine is on: an MP4 / MOV AVPlayer refuses opens there ([nativeFallbackFor]).
   final bool nativeEngine;
+
+  /// Every file opens in the native engine (Dovo's own readers and decoders), whatever its
+  /// extension, with its HTTP headers; the settings AVPlayer can't apply (delays, audio filters and
+  /// boost, picture adjustments, deinterlacing, subtitle style and files) go to it. The iOS player's
+  /// fallback engine, which replaced libmpv there.
+  final bool forceNative;
 
   static const Set<String> _fallbackCodes = {'unsupported', 'decode'};
 
@@ -288,6 +337,7 @@ class AvPlayerEngine implements PlaybackEngine {
     _lastErrorKey = null;
     _pendingSeek = null;
     _rateFallbackFor = null;
+    _secondarySubtitle = null;
     _clearAbLoop();
     _emit(_snapshot = _snapshot.copyWith(
       status: PlaybackStatus.loading,
@@ -319,6 +369,8 @@ class AvPlayerEngine implements PlaybackEngine {
           startMs: start == null || start <= Duration.zero ? null : start.inMilliseconds,
           title: source.title,
           nativeFallback: nativeFallbackFor(source, nativeEngine: nativeEngine),
+          forceNative: forceNative ? true : null,
+          headers: forceNative ? source.httpHeaders : null,
         ),
       );
     } on PlatformException catch (e) {
@@ -403,7 +455,8 @@ class AvPlayerEngine implements PlaybackEngine {
       speed: _speed,
       volume: _volume,
       muted: m.muted,
-      tracks: mapAvTracks(m.tracks, width: m.width, height: m.height),
+      tracks: mapAvTracks(m.tracks, width: m.width, height: m.height)
+          .copyWith(selectedSecondarySubtitleTrackId: _secondarySubtitle),
       chapters: const [],
       adjust: VideoAdjust.normal,
       transform: _transform,
@@ -412,8 +465,20 @@ class AvPlayerEngine implements PlaybackEngine {
       abLoop: _abLoop,
       hwdecCurrent: hasPicture ? 'videotoolbox' : null,
       stats: DiagnosticsStats(
+        container: m.info?.container,
+        videoCodec: m.info?.videoCodec,
+        audioCodec: m.info?.audioCodec,
         resolution: hasPicture ? '${m.width}x${m.height}' : null,
-        hwdec: hasPicture ? 'videotoolbox' : null,
+        colorSpace: m.info?.colorSpace,
+        primaries: [m.info?.primaries, m.info?.transfer].nonNulls.join(' · ').ifEmptyNull,
+        bitDepth: m.info?.bitDepth,
+        hwdec: m.info?.decoder ?? (hasPicture ? 'videotoolbox' : null),
+        fps: m.info?.fps ?? 0,
+        droppedFrames: m.info?.droppedFrames ?? 0,
+        videoBitrate: m.info?.videoBitrateKbps ?? 0,
+        audioBitrate: m.info?.audioBitrateKbps ?? 0,
+        audioChannels: m.info?.audioChannels,
+        audioSampleRate: m.info?.audioSampleRate,
         cacheDuration: m.bufferedMs > m.positionMs ? Duration(milliseconds: m.bufferedMs - m.positionMs) : Duration.zero,
       ),
       error: error,
@@ -558,7 +623,8 @@ class AvPlayerEngine implements PlaybackEngine {
 
   // ---- Audio
 
-  double get _avVolume => (_volume / 100.0).clamp(0.0, 1.0);
+  /// AVPlayer stops at 100 %; the native engine boosts up to 300 % (with a limiter).
+  double get _avVolume => (_volume / 100.0).clamp(0.0, forceNative ? 3.0 : 1.0);
 
   @override
   Future<void> setVolume(double percent) async {
@@ -584,10 +650,27 @@ class AvPlayerEngine implements PlaybackEngine {
   }
 
   @override
-  Future<void> setAudioDelay(Duration delay) async {}
+  Future<void> setAudioDelay(Duration delay) => _native((id) => host.setAudioDelay(id, delay.inMilliseconds));
 
   @override
-  Future<void> setAudioFilters(AudioFilter filter) async {}
+  Future<void> setAudioFilters(AudioFilter filter) => _native((id) => host.setAudioFilter(
+        id,
+        AvAudioFilterMsg(
+          bandFrequencies: [for (final b in filter.equalizerBands) b.frequency],
+          bandGainsDb: [for (final b in filter.equalizerBands) b.gain],
+          nightMode: filter.nightModeDrc,
+          loudnessNormalization: filter.loudnessNormalization,
+          downmix: filter.channelDownmix,
+        ),
+      ));
+
+  /// [body] with the player id, only in [forceNative] mode (AVPlayer has none of these settings;
+  /// the hybrid moves the file to the native engine before they matter).
+  Future<void> _native(Future<void> Function(int id) body) async {
+    final id = _playerId;
+    if (!forceNative || id == null) return;
+    await _call(() => body(id));
+  }
 
   // ---- Video
 
@@ -610,7 +693,16 @@ class AvPlayerEngine implements PlaybackEngine {
   Future<void> setVideoTrack(String? id) async {}
 
   @override
-  Future<void> setVideoAdjust(VideoAdjust adjust) async {}
+  Future<void> setVideoAdjust(VideoAdjust adjust) => _native((id) => host.setVideoAdjust(
+        id,
+        AvVideoAdjustMsg(
+          brightness: adjust.brightness,
+          contrast: adjust.contrast,
+          saturation: adjust.saturation,
+          gamma: adjust.gamma,
+          hue: adjust.hue,
+        ),
+      ));
 
   /// Zoom, pan, rotation and flips are drawn by the viewport around the surface; only the aspect
   /// override reaches the native layer, as its gravity.
@@ -624,7 +716,7 @@ class AvPlayerEngine implements PlaybackEngine {
   }
 
   @override
-  Future<void> setDeinterlace(bool on) async {}
+  Future<void> setDeinterlace(bool on) => _native((id) => host.setDeinterlace(id, on));
 
   @override
   Future<void> setHwdec(HwdecMode mode) async {}
@@ -639,19 +731,51 @@ class AvPlayerEngine implements PlaybackEngine {
   }
 
   @override
-  Future<void> addSubtitleFile(String path, {bool select = true}) async {}
+  Future<void> addSubtitleFile(String path, {bool select = true}) async {
+    final id = _playerId;
+    if (!forceNative || id == null) return;
+    try {
+      if (!await host.addSubtitleFile(id, path)) _fail('subtitle', 'subtitle file not readable');
+    } catch (e) {
+      _fail('other', '${e.runtimeType}');
+    }
+  }
 
   @override
-  Future<void> setSubtitleDelay(Duration delay) async {}
+  Future<void> setSubtitleDelay(Duration delay) => _native((id) => host.setSubtitleDelay(id, delay.inMilliseconds));
 
   @override
   Future<void> setSubtitleStyle(SubtitleStyle style) async {
     _subtitleStyle = style;
     _emit(_snapshot = _snapshot.copyWith(subtitleStyle: style));
+    await _native((id) => host.setSubtitleStyle(
+          id,
+          AvSubtitleStyleMsg(
+            fontFamily: style.fontFamily,
+            fontSize: style.fontSize,
+            fontColor: style.fontColor,
+            borderColor: style.borderColor,
+            borderSize: style.borderSize,
+            backgroundColor: style.backgroundColor,
+            shadowOffset: style.shadowOffset,
+            verticalPosition: style.verticalPosition,
+            scale: style.scale,
+            overrideAss: style.assOverrideMode == 'force' || style.assOverrideMode == 'yes',
+          ),
+        ));
   }
 
+  /// The secondary subtitle the native engine shows (forceNative only); reported in the tracks.
+  String? _secondarySubtitle;
+
   @override
-  Future<void> setSecondarySubtitleTrack(String? id) async {}
+  Future<void> setSecondarySubtitleTrack(String? id) async {
+    final track = id == null || id == 'no' || id == 'auto' ? null : id;
+    if (!forceNative) return;
+    _secondarySubtitle = track;
+    _emit(_snapshot = _snapshot.copyWith(tracks: _snapshot.tracks.copyWith(selectedSecondarySubtitleTrackId: track)));
+    await _native((pid) => host.setSecondarySubtitle(pid, track));
+  }
 
   /// iOS draws AVPlayer's captions; colors never apply here (they move the file to libmpv).
   @override
@@ -787,4 +911,9 @@ TrackSelection mapAvTracks(List<AvTrackMsg> tracks, {int width = 0, int height =
     selectedAudioTrackId: selected('audio'),
     selectedSubtitleTrackId: selected('subtitle'),
   );
+}
+
+extension on String {
+  /// Null for an empty string (a joined list with nothing in it).
+  String? get ifEmptyNull => isEmpty ? null : this;
 }
