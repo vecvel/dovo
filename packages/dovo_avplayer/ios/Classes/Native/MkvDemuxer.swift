@@ -44,6 +44,10 @@ struct MkvTrack {
   var height = 0
   var displayWidth: Int?
   var displayHeight: Int?
+  /// FlagInterlaced (0 undetermined, 1 interlaced, 2 progressive) and FieldOrder (0 progressive,
+  /// 1 top first, 2 undetermined, 6 bottom first, 9 / 14 bottom / top first swapped in storage).
+  var interlaced = 0
+  var fieldOrder = 2
   var sampleRate: Double = 0
   var outputSampleRate: Double?
   var channels = 0
@@ -119,6 +123,8 @@ final class MkvDemuxer {
     static let pixelHeight: UInt32 = 0xBA
     static let displayWidth: UInt32 = 0x54B0
     static let displayHeight: UInt32 = 0x54BA
+    static let flagInterlaced: UInt32 = 0x9A
+    static let fieldOrder: UInt32 = 0x9D
     static let audio: UInt32 = 0xE1
     static let samplingFrequency: UInt32 = 0xB5
     static let outputSamplingFrequency: UInt32 = 0x78B5
@@ -397,6 +403,8 @@ final class MkvDemuxer {
       case Id.pixelHeight: t.height = Int(uint(c))
       case Id.displayWidth: t.displayWidth = Int(uint(c))
       case Id.displayHeight: t.displayHeight = Int(uint(c))
+      case Id.flagInterlaced: t.interlaced = Int(uint(c))
+      case Id.fieldOrder: t.fieldOrder = Int(uint(c))
       case Id.colour: parseColour(c, into: &t.colour)
       default: break
       }

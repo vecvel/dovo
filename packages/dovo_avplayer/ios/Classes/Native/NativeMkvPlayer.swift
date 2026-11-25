@@ -8,7 +8,9 @@
 // - Video: AVSampleBufferDisplayLayer decodes H.264 / HEVC / Dolby Vision on the media engine and
 //   composes the picture (HDR included) with no CPU copy. It is also Picture in Picture's source.
 //   Codecs the hardware does not take (MPEG-2 where VideoToolbox lacks it, Theora…) are decoded by
-//   Dovo's own decoders on a decode queue (NativeVideoPipeline) and shown on the same layer.
+//   Dovo's own decoders on a decode queue (NativeVideoPipeline) and shown on the same layer, as
+//   are interlaced H.264 / MPEG-2 tracks (decoded in hardware, deinterlaced by the pipeline). After
+//   a seek on that path the clock starts once the picture at the target is on the layer (pre-roll).
 // - Audio: AVSampleBufferAudioRenderer takes AAC / AC3 / E-AC3 / MP3 compressed; FLAC, Opus and
 //   ALAC are decoded to PCM first (NativeAudioDecoder).
 // - Clock: one AVSampleBufferRenderSynchronizer drives both (play, pause, rate, seek).
@@ -84,6 +86,9 @@ final class NativeMkvPlayer: NSObject {
   private var disposed = false
   /// The software video path (set once in `open`, before the demux queue uses it; thread-safe).
   private var videoPipeline: NativeVideoPipeline?
+  /// While the software path decodes from the keyframe to a new position, the clock waits.
+  private var prerolling = false
+  private var prerollToken = 0
   private var seekGeneration = 0
   private var recoveries = 0
 
@@ -151,8 +156,11 @@ final class NativeMkvPlayer: NSObject {
           return
         }
         // No hardware format: a software decoder, or libmpv when it can't take the stream.
+        // Interlaced H.264 / MPEG-2 decode in hardware into the picture path, which deinterlaces.
         var decoder: NativeVideoDecoder?
-        if plan.videoFormat == nil {
+        if let format = plan.videoFormat {
+          decoder = NativeHardwareVideoDecoder.forInterlaced(plan.video, format: format)
+        } else {
           decoder = NativeVideoDecoders.make(for: plan.video)
           if decoder == nil {
             continuation.resume(returning: nil)
@@ -201,10 +209,38 @@ final class NativeMkvPlayer: NSObject {
     synchronizer.setRate(0, time: NativeSamples.time(ns: startNs))
     opened = true
     startTick()
+    let token = beginPreroll()
     if request.autoplay { play() }
     onChange()
+    if prerolling { Task { @MainActor in await self.endPreroll(token, atNs: startNs) } }
     return true
   }
+
+  // MARK: - Pre-roll
+
+  /// The clock stays stopped from here until `endPreroll` (software path only): the decode queue
+  /// decodes from the keyframe to the position without any picture counting as late.
+  @MainActor
+  private func beginPreroll() -> Int {
+    prerollToken += 1
+    prerolling = videoPipeline != nil
+    return prerollToken
+  }
+
+  /// Waits for the first picture at [ns] to be on the layer, then starts the clock there when
+  /// playback is wanted (unless a later seek took over).
+  @MainActor
+  private func endPreroll(_ token: Int, atNs ns: Int64) async {
+    if let pipeline = videoPipeline { await pipeline.waitForPreroll(timeout: Self.prerollTimeout) }
+    guard token == prerollToken, !disposed else { return }
+    prerolling = false
+    synchronizer.setRate(wantsPlay && !stalled && !ended ? desiredRate : 0, time: NativeSamples.time(ns: ns))
+    pip?.invalidatePlaybackState()
+    onChange()
+  }
+
+  /// The longest the clock waits for a pre-roll (a broken stream starts anyway).
+  private static let prerollTimeout: TimeInterval = 5
 
   /// Runs [body] on the demux queue and waits for it.
   @MainActor
@@ -381,7 +417,7 @@ final class NativeMkvPlayer: NSObject {
   }
 
   private func startRate() {
-    if !stalled { synchronizer.rate = desiredRate }
+    if !stalled, !prerolling { synchronizer.rate = desiredRate }
     setPumpInterval(playing: true)
     updateFrameLink()
     pip?.invalidatePlaybackState()
@@ -408,10 +444,19 @@ final class NativeMkvPlayer: NSObject {
     let resume = wantsPlay
     ended = false
     synchronizer.setRate(0, time: NativeSamples.time(ns: target))
+    let token = beginPreroll()
     let ns = target
     await onQueue { self.restart(atNs: ns) }
     guard gen == seekGeneration, !disposed else { return }
-    synchronizer.setRate(resume && !stalled ? desiredRate : 0, time: NativeSamples.time(ns: target))
+    if videoPipeline != nil {
+      // The software path starts the clock once the picture at the target is on the layer.
+      updateSubtitle(force: true)
+      onChange()
+      await endPreroll(token, atNs: target)
+      guard gen == seekGeneration, !disposed else { return }
+    } else {
+      synchronizer.setRate(resume && !stalled ? desiredRate : 0, time: NativeSamples.time(ns: target))
+    }
     updateSubtitle(force: true)
     pip?.invalidatePlaybackState()
     onChange()
@@ -531,7 +576,7 @@ final class NativeMkvPlayer: NSObject {
         onChange()
       } else if stalled, complete || ahead > Self.resumeAheadNs {
         stalled = false
-        synchronizer.rate = desiredRate
+        if !prerolling { synchronizer.rate = desiredRate }
         onChange()
       }
     }
@@ -841,7 +886,7 @@ final class NativeMkvPlayer: NSObject {
       status = loading ? "loading" : "idle"
     } else if ended {
       status = "ended"
-    } else if stalled {
+    } else if stalled || (prerolling && wantsPlay) {
       status = "buffering"
     } else if isPlaying {
       status = "playing"
