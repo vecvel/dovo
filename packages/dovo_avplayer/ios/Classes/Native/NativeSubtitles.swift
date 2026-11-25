@@ -1,7 +1,7 @@
 // OWNER: NAT-03
 //
 // The native engine's subtitles (docs/v1.2/player/NATIVE_ENGINE.md, steps 2 and 2b): the file's
-// SRT, SSA/ASS and PGS tracks plus subtitle files next to a local file (`.srt`, `.ass`, `.ssa` whose
+// SRT, SSA/ASS, PGS and DVD (VobSub) tracks plus subtitle files next to a local file (`.srt`, `.ass`, `.ssa` whose
 // name contains the video's, like libmpv's `sub-auto=fuzzy`). Frames of the selected embedded track
 // arrive from the demux queue; sidecar files are read whole when the file opens. The main thread
 // asks for the picture at a time and a size; it is drawn once and reused until the lines change.
@@ -39,6 +39,8 @@ final class NativeSubtitles {
   private var events: [AssEvent] = []
   private var pgs: [(startNs: Int64, set: PgsDisplaySet)] = []
   private var pgsDecoder = NativePgsDecoder()
+  private var vobsubConfigs: [String: Data] = [:]
+  private var vobsubDecoder: NativeVobSubDecoder?
   private var renderer: NativeAssRenderer?
   private var order = 0
 
@@ -57,6 +59,7 @@ final class NativeSubtitles {
       case .ass: scripts[id] = AssScript(header: t.codecPrivate.map { String(decoding: $0, as: UTF8.self) } ?? "")
       case .srt: scripts[id] = AssScript.srt()
       case .pgs: break
+      case .vobsub: vobsubConfigs[id] = t.codecPrivate ?? Data()
       }
     }
     for (i, url) in Self.sidecars(of: mediaURL).enumerated() {
@@ -102,6 +105,7 @@ final class NativeSubtitles {
     events = track.flatMap { sidecarEvents[$0.id] } ?? []
     pgs = []
     pgsDecoder = NativePgsDecoder()
+    vobsubDecoder = track.flatMap { t in vobsubConfigs[t.id].map { NativeVobSubDecoder(config: $0) } }
     self.renderer = renderer
     lock.unlock()
     cacheKey = ""
@@ -131,6 +135,14 @@ final class NativeSubtitles {
       pgs.append((p.ptsNs, set))
       pgs.sort { $0.startNs < $1.startNs }
       if pgs.count > 600 { pgs.removeFirst(pgs.count - 600) }
+    case .vobsub:
+      guard let decoded = vobsubDecoder?.decode(p.data, ptsNs: p.ptsNs), !decoded.isEmpty else { return }
+      for (start, set) in decoded {
+        pgs.removeAll { $0.startNs == start }
+        pgs.append((start, set))
+      }
+      pgs.sort { $0.startNs < $1.startNs }
+      if pgs.count > 600 { pgs.removeFirst(pgs.count - 600) }
     case .ass, .srt:
       let end = p.ptsNs + (p.durationNs ?? 4_000_000_000)
       let event: AssEvent?
@@ -157,7 +169,7 @@ final class NativeSubtitles {
     lock.unlock()
     guard let track else { return nil }
     let sizeKey = "\(Int(size.width))x\(Int(size.height))"
-    if track.kind == .pgs {
+    if track.kind == .pgs || track.kind == .vobsub {
       // A display set shows until the next one (an empty one clears the screen); 10 s at most.
       guard let set, ns - set.startNs < 10_000_000_000, !set.set.pictures.isEmpty else { return remember("", nil) }
       let key = "p\(set.startNs)|\(sizeKey)"

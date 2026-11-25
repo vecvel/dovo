@@ -46,6 +46,12 @@ enum NativeVideoDecoders {
     "V_VP8": { Vp8Decoder(track: $0) },
     "V_VP9": { Vp9Decoder(track: $0) },
     VfwBitmapHeader.codecId: VfwVideoDecoders.make,
+    "V_MPEG4/ISO/ASP": { Mpeg4VisualDecoder(track: $0) },
+    "V_MPEG4/ISO/SP": { Mpeg4VisualDecoder(track: $0) },
+    "V_MPEG4/ISO/AP": { Mpeg4VisualDecoder(track: $0) },
+    "V_H263": { Mpeg4VideoDecoder(syntax: .h263, config: nil, defaultDurationNs: $0.defaultDurationNs) },
+    "V_FLV1": { Mpeg4VideoDecoder(syntax: .flash, config: nil, defaultDurationNs: $0.defaultDurationNs) },
+    "V_MJPEG": { MotionJpegDecoder(track: $0) },
   ]
 
   /// A software decoder for [track], or nil when there is none (the hardware path or libmpv plays it).

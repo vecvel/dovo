@@ -65,7 +65,9 @@ struct VfwBitmapHeader {
 }
 
 /// The software decoders of VFW-mode tracks, by FourCC. `NativeVideoDecoders` routes the
-/// "V_MS/VFW/FOURCC" codec id here; decoders of other FourCCs add one entry each.
+/// "V_MS/VFW/FOURCC" codec id here; decoders of other FourCCs add one entry each. FourCCs without
+/// an entry go to `VfwFamilyDecoders`, which picks the MPEG-4 Part 2, H.263 or Motion JPEG decoder
+/// from the header's tag or extra data.
 enum VfwVideoDecoders {
   typealias Factory = (VfwBitmapHeader, MediaTrack) -> NativeVideoDecoder?
 
@@ -73,15 +75,19 @@ enum VfwVideoDecoders {
     "WMV3": Vc1Decoder.make,
     "WVC1": Vc1Decoder.make,
     "WMVA": Vc1Decoder.make,
+    "WMV1": { WmvDecoder.make(track: $1) },
+    "WMV2": { WmvDecoder.make(track: $1) },
+    "MP43": { WmvDecoder.make(track: $1) },
   ]
 
   static func make(for track: MediaTrack) -> NativeVideoDecoder? {
     guard let header = VfwBitmapHeader.of(track) else { return nil }
-    return factories[header.fourCC]?(header, track)
+    if let factory = factories[header.fourCC] { return factory(header, track) }
+    return VfwFamilyDecoders.make(track)
   }
 
   static func handles(_ track: MediaTrack) -> Bool {
     guard let header = VfwBitmapHeader.of(track) else { return false }
-    return factories[header.fourCC] != nil
+    return factories[header.fourCC] != nil || VfwFamilyDecoders.handles(track)
   }
 }

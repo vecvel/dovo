@@ -1,0 +1,1418 @@
+// OWNER: NAT-08
+//
+// Dovo's own MPEG-4 Part 2 visual decoder (ISO/IEC 14496-2, Simple and Advanced Simple profiles)
+// with ITU-T H.263 baseline and the H.263 variant of Flash video on the same macroblock layer
+// (docs/v1.2/player/NATIVE_ENGINE.md, step 5):
+//
+// - VOPs: I, P, B and S (global motion compensation); not-coded VOPs repeat the last reference.
+// - Macroblocks: intra with DC / AC prediction and its three scans, inter with one or four vectors,
+//   half or quarter sample motion, field (interlaced) prediction and field DCT, GMC macroblocks,
+//   B macroblocks in direct, forward, backward and interpolated mode.
+// - Quantisation: H.263 and MPEG (matrices, mismatch control); intra DC by its own code or with
+//   the AC codes (intra_dc_vlc_thr); the three escape modes.
+// - Error resilience: resync markers with video packet headers (and their header extension), data
+//   partitioning (without reversible codes), H.263 GOB headers; damaged macroblocks are concealed
+//   from the reference picture.
+// - Packed bitstreams (two VOPs in one AVI chunk, then a not-coded placeholder) decode like any
+//   other: every VOP of a packet is decoded in turn and its time comes from the VOP clock.
+// - Pictures leave in presentation order (a reference is held until the next one arrives unless
+//   the layer is low-delay); times follow the VOP clock anchored to the packets' times.
+//
+// Pictures are 4:2:0 bi-planar CVPixelBuffers from an IOSurface-backed pool (BiPlanarPicturePool).
+
+import CoreVideo
+import Foundation
+
+final class Mpeg4VideoDecoder: NativeVideoDecoder {
+  enum Syntax { case mpeg4, h263, flash }
+
+  let syntax: Syntax
+  private(set) var width = 0
+  private(set) var height = 0
+  private let defaultDurationNs: Int64?
+
+  private let buffer = M4vPacketBuffer()
+  private var vol: M4vVol?
+  private var visualVerid = 1
+  private var colour = MediaColour()
+
+  // Geometry and pictures.
+  private var mbW = 0, mbH = 0, mbCount = 0
+  private var store: MbStore?
+  private var older: M4vFrame?
+  private var previous: M4vFrame?
+  private var work: M4vFrame?
+  private var pool: BiPlanarPicturePool?
+  private var refCount = 0
+  private var pendingNs: Int64?
+  private var output: [NativePicture] = []
+
+  // The VOP clock.
+  private var timeBase = 0
+  private var lastTimeBase = 0
+  private var lastNonBTicks = 0
+  private var ppTicks = 0
+  private var pbTicks = 0
+  private var maxTicks = Int.min
+  private var anchor: (ticks: Int, ns: Int64)?
+
+  // The picture being decoded.
+  private var vop = M4vVop()
+  private var qpel = false
+  private var interlaced = false
+  private var packetSerial: Int32 = 0
+  private var currentPacket: Int32 = 0
+  private var running = 1
+  private var scan: UnsafePointer<UInt8> = M4vDecoderScans.zigzag
+  private var gmc = M4vGmc()
+  private let blocks = UnsafeMutablePointer<Int16>.allocate(capacity: 64 * 6)
+  private let scratch = UnsafeMutablePointer<UInt8>.allocate(capacity: 24 * 48)
+
+  init(syntax: Syntax, config: Data?, defaultDurationNs: Int64?) {
+    self.syntax = syntax
+    self.defaultDurationNs = defaultDurationNs
+    if let config, syntax == .mpeg4 {
+      buffer.load(config)
+      readHeaders(in: 0..<buffer.count)
+    }
+  }
+
+  deinit {
+    blocks.deallocate()
+    scratch.deallocate()
+  }
+
+  // MARK: - NativeVideoDecoder
+
+  func decode(_ packet: Data, ptsNs: Int64, dtsNs: Int64?, keyframe: Bool) -> [NativePicture] {
+    guard !packet.isEmpty else { return [] }
+    buffer.load(packet)
+    output.removeAll(keepingCapacity: true)
+    switch syntax {
+    case .mpeg4: decodeMpeg4Packet(ptsNs: ptsNs)
+    case .h263, .flash: decodeH263Packet(ptsNs: ptsNs)
+    }
+    return output
+  }
+
+  func flush() -> [NativePicture] {
+    output.removeAll(keepingCapacity: true)
+    if let ns = pendingNs, let previous { emit(previous, ns) }
+    pendingNs = nil
+    return output
+  }
+
+  func reset() {
+    refCount = 0
+    pendingNs = nil
+    anchor = nil
+    maxTicks = .min
+  }
+
+  // MARK: - Packets
+
+  private func decodeMpeg4Packet(ptsNs: Int64) {
+    let codes = buffer.startCodes()
+    var vops: [(header: M4vVop, start: Int, end: Int, ticks: Int)] = []
+    for (n, at) in codes.enumerated() {
+      let end = n + 1 < codes.count ? codes[n + 1] - 3 : buffer.count
+      guard at < buffer.count else { continue }
+      let code = buffer.bytes[at]
+      if code == 0xB6 {
+        guard let vol, vol.isSupported else { continue }
+        var r = M4vBitReader(buffer, from: at + 1, to: end)
+        guard let header = M4vVop.parse(&r, vol: vol) else { continue }
+        vops.append((header, r.position, end, clockTicks(header, vol)))
+      } else {
+        readHeaders(in: (at - 3)..<end)
+      }
+    }
+    guard let vol, let last = vops.last else { return }
+    let res = vol.timeResolution
+    func ns(_ ticks: Int) -> Int64 {
+      guard res > 0, let anchor else { return ptsNs }
+      return anchor.ns + Int64((Double(ticks - anchor.ticks) * 1_000_000_000 / Double(res)).rounded())
+    }
+    if res > 0, anchor == nil || abs(ns(last.ticks) - ptsNs) > 1_000_000_000 { anchor = (last.ticks, ptsNs) }
+    for v in vops {
+      decodePicture(v.header, start: v.start, end: v.end, ns: ns(v.ticks), ticks: v.ticks)
+    }
+  }
+
+  private func decodeH263Packet(ptsNs: Int64) {
+    var r = M4vBitReader(buffer)
+    let parsed = syntax == .flash ? M4vVop.parseFlash(&r) : M4vVop.parseH263(&r)
+    guard let (header, w, h) = parsed else { return }
+    if vol == nil || vol!.width != w || vol!.height != h { vol = M4vVol.shortHeader(width: w, height: h) }
+    decodePicture(header, start: r.position, end: buffer.count, ns: ptsNs, ticks: nil)
+  }
+
+  /// Visual object sequence, visual object and video object layer headers in [range].
+  private func readHeaders(in range: Range<Int>) {
+    for at in buffer.startCodes(from: range.lowerBound, to: range.upperBound) where at < range.upperBound {
+      var r = M4vBitReader(buffer, from: at + 1, to: range.upperBound)
+      let code = buffer.bytes[at]
+      switch code {
+      case 0xB5:
+        if r.flag() {
+          visualVerid = r.read(4)
+          r.skip(3)
+        }
+        if r.read(4) == 1, r.flag() { // video, video_signal_type
+          r.skip(3)
+          colour.fullRange = r.flag()
+          if r.flag() {
+            colour.primaries = r.read(8)
+            colour.transfer = r.read(8)
+            colour.matrix = r.read(8)
+          }
+        }
+      case 0x20...0x2F:
+        guard var parsed = M4vVol.parse(&r, visualVerid: visualVerid) else { continue }
+        parsed.colour = colour
+        vol = parsed
+      default:
+        break
+      }
+    }
+  }
+
+  /// The VOP's display time in ticks of the layer's time base (and the B-frame distances).
+  private func clockTicks(_ v: M4vVop, _ vol: M4vVol) -> Int {
+    let res = max(vol.timeResolution, 1)
+    if v.type != .b {
+      lastTimeBase = timeBase
+      timeBase += v.moduloTimeBase
+      let t = timeBase * res + v.timeIncrement
+      if v.coded {
+        ppTicks = t - lastNonBTicks
+        lastNonBTicks = t
+      }
+      return t
+    }
+    let t = (lastTimeBase + v.moduloTimeBase) * res + v.timeIncrement
+    pbTicks = ppTicks - (lastNonBTicks - t)
+    return t
+  }
+
+  // MARK: - Pictures
+
+  private func configure(width w: Int, height h: Int) -> Bool {
+    if w == width, h == height, store != nil { return true }
+    guard w > 0, h > 0, w <= 4096, h <= 4096 else { return false }
+    width = w
+    height = h
+    mbW = (w + 15) / 16
+    mbH = (h + 15) / 16
+    mbCount = mbW * mbH
+    store = MbStore(mbW: mbW, mbH: mbH)
+    older = M4vFrame(width: mbW * 16, height: mbH * 16)
+    previous = M4vFrame(width: mbW * 16, height: mbH * 16)
+    work = M4vFrame(width: mbW * 16, height: mbH * 16)
+    pool = BiPlanarPicturePool(width: w, height: h)
+    refCount = 0
+    pendingNs = nil
+    return pool != nil
+  }
+
+  private var frameNs: Int64? {
+    if let vol, vol.fixedRate, vol.fixedIncrement > 0, vol.timeResolution > 0, syntax == .mpeg4 {
+      return Int64(vol.fixedIncrement) * 1_000_000_000 / Int64(vol.timeResolution)
+    }
+    return defaultDurationNs
+  }
+
+  private func emit(_ frame: M4vFrame, _ ns: Int64) {
+    guard let pool, let pixels = pool.picture(from: frame, colour: colour) else { return }
+    output.append(NativePicture(pixels: pixels, ptsNs: ns, durationNs: frameNs))
+  }
+
+  private func decodePicture(_ header: M4vVop, start: Int, end: Int, ns: Int64, ticks: Int?) {
+    guard let vol, configure(width: vol.width, height: vol.height) else { return }
+    let lowDelay = vol.lowDelay || syntax != .mpeg4
+    if let ticks {
+      if !header.coded {
+        // A placeholder for a picture already decoded (packed bitstreams), or a repeat.
+        guard ticks > maxTicks, refCount > 0, let previous else { return }
+        maxTicks = ticks
+        if let pending = pendingNs { emit(previous, pending) }
+        pendingNs = nil
+        emit(previous, ns)
+        return
+      }
+      if header.type != .b { maxTicks = max(maxTicks, ticks) }
+    }
+    if header.reducedResolution { return }
+    switch header.type {
+    case .i: break
+    case .p, .s: guard refCount >= 1 else { return }
+    case .b: guard refCount >= 2, !lowDelay else { return }
+    }
+    if header.droppable, refCount == 0 { return }
+    guard let target = work else { return }
+    vop = header
+    qpel = vol.quarterSample && syntax == .mpeg4
+    interlaced = vol.interlaced && syntax == .mpeg4
+    if header.type == .s { gmc = M4vGmc(vop: header, vol: vol) }
+    var r = M4vBitReader(buffer, from: start >> 3, to: end)
+    r.seek(bit: start)
+    if header.type == .b {
+      decodeB(&r, into: target)
+      target.extendEdges(visibleWidth: width, visibleHeight: height)
+      emit(target, ns)
+      return
+    }
+    decodeReference(&r, into: target)
+    target.extendEdges(visibleWidth: width, visibleHeight: height)
+    if let pending = pendingNs, let previous { emit(previous, pending) }
+    pendingNs = nil
+    // Rotate: the new picture becomes the newest reference.
+    let freed = older
+    older = previous
+    previous = target
+    work = freed
+    refCount = min(refCount + 1, 2)
+    if lowDelay { emit(target, ns) } else { pendingNs = ns }
+  }
+
+  // MARK: - I, P and S pictures
+
+  private struct MbHeader {
+    var type = 0 // 0 inter, 1 inter + q, 2 inter 4MV, 3 intra, 4 intra + q
+    var cbp = 0
+    var acPred = false
+    var mcsel = false
+    var notCoded = false
+    var fieldDct = false
+    var fieldPred = false
+    var fieldRefs = 0
+    var useDcVlc = false
+    var qp = 1
+    var dc: (Int, Int, Int, Int, Int, Int) = (0, 0, 0, 0, 0, 0)
+    var mv = [SIMD2<Int32>](repeating: .zero, count: 4)
+    var isIntra: Bool { type >= 3 }
+  }
+
+  private var resyncLength: Int {
+    switch vop.type {
+    case .i: return 17
+    case .b: return 16 + max(vop.fcodeForward, vop.fcodeBackward)
+    default: return 16 + vop.fcodeForward
+    }
+  }
+
+  /// A video packet header after a resync marker: the macroblock it starts at.
+  private func readPacketHeader(_ r: inout M4vBitReader) -> Int? {
+    guard let vol else { return nil }
+    r.skipStuffing()
+    r.skip(resyncLength)
+    let mb = r.read(M4vVol.macroblockNumberBits(mbCount))
+    let qp = r.read(vol.quantPrecision)
+    if r.flag() { // header_extension_code
+      while r.flag() { if r.overrun { return nil } }
+      r.marker()
+      r.skip(vol.timeIncrementBits)
+      r.marker()
+      r.skip(2) // vop_coding_type (the VOP header's stands)
+      r.skip(3) // intra_dc_vlc_thr
+      if vol.sprite == .gmc, vop.type == .s, vol.warpingPoints > 0 {
+        _ = M4vVop.readTrajectory(&r, points: vol.warpingPoints)
+      }
+      if vop.type != .i { r.skip(3) }
+      if vop.type == .b { r.skip(3) }
+    }
+    guard mb < mbCount, qp > 0, !r.overrun else { return nil }
+    running = qp
+    packetSerial &+= 1
+    currentPacket = packetSerial
+    return mb
+  }
+
+  private func decodeReference(_ r: inout M4vBitReader, into frame: M4vFrame) {
+    guard let vol else { return }
+    running = vop.quant
+    packetSerial &+= 1
+    currentPacket = packetSerial
+    var mb = 0
+    if vol.dataPartitioned, syntax == .mpeg4 {
+      decodePartitioned(&r, into: frame)
+      return
+    }
+    while mb < mbCount {
+      let mbx = mb % mbW, mby = mb / mbW
+      if mb > 0, syntax == .mpeg4, vol.resyncMarkers, r.atResyncMarker(length: resyncLength) {
+        guard let next = readPacketHeader(&r) else { break }
+        while mb < min(next, mbCount) {
+          conceal(mb, frame)
+          mb += 1
+        }
+        mb = next
+        continue
+      }
+      if syntax == .h263, mbx == 0, mby > 0, vop.gobRows > 0, mby % vop.gobRows == 0 { readGobHeader(&r) }
+      if !decodeMacroblock(&r, mbx: mbx, mby: mby, frame: frame) {
+        // Damage: conceal up to the next video packet (or the end).
+        if syntax == .mpeg4, vol.resyncMarkers, r.findResyncMarker(length: resyncLength),
+           let next = readPacketHeaderAligned(&r), next > mb {
+          while mb < next {
+            conceal(mb, frame)
+            mb += 1
+          }
+          continue
+        }
+        while mb < mbCount {
+          conceal(mb, frame)
+          mb += 1
+        }
+        break
+      }
+      mb += 1
+    }
+  }
+
+  /// A packet header whose marker starts exactly at the reader (after a damaged packet).
+  private func readPacketHeaderAligned(_ r: inout M4vBitReader) -> Int? {
+    guard let vol else { return nil }
+    r.skip(resyncLength)
+    let mb = r.read(M4vVol.macroblockNumberBits(mbCount))
+    let qp = r.read(vol.quantPrecision)
+    if r.flag() {
+      while r.flag() { if r.overrun { return nil } }
+      r.marker()
+      r.skip(vol.timeIncrementBits)
+      r.marker()
+      r.skip(5)
+      if vol.sprite == .gmc, vop.type == .s, vol.warpingPoints > 0 {
+        _ = M4vVop.readTrajectory(&r, points: vol.warpingPoints)
+      }
+      if vop.type != .i { r.skip(3) }
+      if vop.type == .b { r.skip(3) }
+    }
+    guard mb < mbCount, qp > 0, !r.overrun else { return nil }
+    running = qp
+    packetSerial &+= 1
+    currentPacket = packetSerial
+    return mb
+  }
+
+  /// An H.263 GOB header at a GOB start, if one is there (it resets prediction like a packet).
+  private func readGobHeader(_ r: inout M4vBitReader) {
+    var probe = r
+    while !probe.isByteAligned, probe.peek(1) == 0 { probe.skip(1) }
+    guard probe.peek(17) == 1 else { return }
+    probe.skip(17)
+    probe.skip(5) // GN
+    probe.skip(2) // GFID (and GSBI only with CPM, not used)
+    let q = probe.read(5)
+    guard q > 0 else { return }
+    running = q
+    r = probe
+    packetSerial &+= 1
+    currentPacket = packetSerial
+  }
+
+  /// Parses and reconstructs one macroblock of an I, P or S picture.
+  private func decodeMacroblock(_ r: inout M4vBitReader, mbx: Int, mby: Int, frame: M4vFrame) -> Bool {
+    guard let store else { return false }
+    let mb = mby * mbW + mbx
+    var h = MbHeader()
+    if vop.type == .i {
+      var code: Int
+      repeat {
+        guard let c = r.vlc(M4vTables.mcbpcIntra) else { return false }
+        code = c
+      } while code == 8
+      h.type = 3 + (code >> 2)
+      h.cbp = code & 3
+    } else {
+      var code = 20
+      while code == 20 {
+        if r.flag() {
+          h.notCoded = true
+          break
+        }
+        guard let c = r.vlc(M4vTables.mcbpcInter), c <= 20 else { return false }
+        code = c
+      }
+      if h.notCoded {
+        store.packet[mb] = currentPacket
+        store.qp[mb] = UInt8(running)
+        if vop.type == .s {
+          predictGmc(mbx: mbx, mby: mby, frame: frame)
+          store.type[mb] = MbKind.gmcSkipped
+          let v = gmc.vector(mbx: mbx, mby: mby, qpel: qpel)
+          for k in 0..<4 { store.mvs[mb * 4 + k] = v }
+        } else {
+          copyMacroblock(mbx: mbx, mby: mby, frame: frame)
+          store.type[mb] = MbKind.skipped
+          for k in 0..<4 { store.mvs[mb * 4 + k] = .zero }
+        }
+        return !r.overrun
+      }
+      h.type = code >> 2
+      h.cbp = code & 3
+      if vop.type == .s, h.type < 2 { h.mcsel = r.flag() }
+    }
+    if h.isIntra, syntax == .mpeg4 { h.acPred = r.flag() }
+    guard let cbpy = r.vlc(M4vTables.cbpy) else { return false }
+    h.cbp |= (h.isIntra ? cbpy : 15 - cbpy) << 2
+    h.useDcVlc = running < M4vTables.intraDcThreshold[vop.intraDcThreshold]
+    if h.type == 1 || h.type == 4 {
+      running = max(1, min(31, running + [-1, -2, 1, 2][r.read(2)]))
+    }
+    h.qp = running
+    if interlaced {
+      if h.cbp != 0 || h.isIntra { h.fieldDct = r.flag() }
+      if !h.isIntra, !h.mcsel, h.type < 2 {
+        h.fieldPred = r.flag()
+        if h.fieldPred { h.fieldRefs = r.read(2) }
+      }
+    }
+    store.packet[mb] = currentPacket
+    store.qp[mb] = UInt8(h.qp)
+    if h.isIntra {
+      store.type[mb] = MbKind.intra
+      for k in 0..<4 { store.mvs[mb * 4 + k] = .zero }
+      return reconstructIntra(&r, h, mbx: mbx, mby: mby, frame: frame, preread: false)
+    }
+    guard readVectors(&r, &h, mbx: mbx, mby: mby) else { return false }
+    predictInter(h, mbx: mbx, mby: mby, frame: frame)
+    return readResidual(&r, h, mbx: mbx, mby: mby, frame: frame)
+  }
+
+  /// The motion vectors of an inter macroblock (stored for prediction and for B-pictures).
+  private func readVectors(_ r: inout M4vBitReader, _ h: inout MbHeader, mbx: Int, mby: Int) -> Bool {
+    guard let store else { return false }
+    let mb = mby * mbW + mbx
+    if h.mcsel {
+      store.type[mb] = MbKind.gmc
+      let v = gmc.vector(mbx: mbx, mby: mby, qpel: qpel)
+      for k in 0..<4 {
+        h.mv[k] = v
+        store.mvs[mb * 4 + k] = v
+      }
+      return true
+    }
+    let fcode = vop.fcodeForward
+    if h.type == 2 {
+      store.type[mb] = MbKind.inter4v
+      for k in 0..<4 {
+        let p = predictor(mbx: mbx, mby: mby, block: k)
+        guard let v = readVector(&r, pred: p, fcode: fcode) else { return false }
+        h.mv[k] = v
+        store.mvs[mb * 4 + k] = v
+      }
+      return true
+    }
+    let p = predictor(mbx: mbx, mby: mby, block: 0)
+    if h.fieldPred {
+      store.type[mb] = MbKind.field
+      let fp = SIMD2<Int32>(p.x, p.y >> 1)
+      guard let top = readVector(&r, pred: fp, fcode: fcode), let bottom = readVector(&r, pred: fp, fcode: fcode) else {
+        return false
+      }
+      h.mv[0] = top
+      h.mv[1] = bottom
+      // Neighbours predict from the average in frame units.
+      let avg = SIMD2<Int32>((top.x + bottom.x) >> 1, top.y + bottom.y)
+      for k in 0..<4 { store.mvs[mb * 4 + k] = avg }
+      return true
+    }
+    store.type[mb] = MbKind.inter
+    guard let v = readVector(&r, pred: p, fcode: fcode) else { return false }
+    for k in 0..<4 {
+      h.mv[k] = v
+      store.mvs[mb * 4 + k] = v
+    }
+    return true
+  }
+
+  @inline(__always)
+  private func readComponent(_ r: inout M4vBitReader, fcode: Int) -> Int? {
+    guard let code = r.vlc(M4vTables.motionCode) else { return nil }
+    if fcode == 1 || code == 0 { return code }
+    let size = fcode - 1
+    let residual = r.read(size)
+    let magnitude = ((abs(code) - 1) << size) + residual + 1
+    return code < 0 ? -magnitude : magnitude
+  }
+
+  @inline(__always)
+  private func readVector(_ r: inout M4vBitReader, pred: SIMD2<Int32>, fcode: Int) -> SIMD2<Int32>? {
+    guard let dx = readComponent(&r, fcode: fcode), let dy = readComponent(&r, fcode: fcode) else { return nil }
+    let range = 64 << (fcode - 1)
+    func wrap(_ v: Int) -> Int32 {
+      var v = v
+      if v < -range / 2 { v += range } else if v >= range / 2 { v -= range }
+      return Int32(v)
+    }
+    return SIMD2(wrap(Int(pred.x) + dx), wrap(Int(pred.y) + dy))
+  }
+
+  /// The median predictor of luma block [block] (14496-2 §7.6.5, H.263 §6.1.1).
+  private func predictor(mbx: Int, mby: Int, block: Int) -> SIMD2<Int32> {
+    guard let store else { return .zero }
+    let mb = mby * mbW + mbx
+    // (dx, dy, block) of each candidate relative to the current macroblock.
+    let table: [(Int, Int, Int)]
+    switch block {
+    case 0: table = [(-1, 0, 1), (0, -1, 2), (1, -1, 2)]
+    case 1: table = [(0, 0, 0), (0, -1, 3), (1, -1, 2)]
+    case 2: table = [(-1, 0, 3), (0, 0, 0), (0, 0, 1)]
+    default: table = [(0, 0, 2), (0, 0, 0), (0, 0, 1)]
+    }
+    var candidates = [SIMD2<Int32>](repeating: .zero, count: 3)
+    var valid = [false, false, false]
+    for (i, (dx, dy, b)) in table.enumerated() {
+      let x = mbx + dx, y = mby + dy
+      guard x >= 0, x < mbW, y >= 0 else { continue }
+      let n = y * mbW + x
+      if n != mb, store.packet[n] != currentPacket { continue }
+      valid[i] = true
+      candidates[i] = store.mvs[n * 4 + b]
+    }
+    let count = valid.filter { $0 }.count
+    if count == 0 { return .zero }
+    if count == 1 { return candidates[valid.firstIndex(of: true)!] }
+    for i in 0..<3 where !valid[i] { candidates[i] = .zero }
+    let a = candidates[0], b = candidates[1], c = candidates[2]
+    func median(_ x: Int32, _ y: Int32, _ z: Int32) -> Int32 { max(min(x, y), min(max(x, y), z)) }
+    return SIMD2(median(a.x, b.x, c.x), median(a.y, b.y, c.y))
+  }
+
+  // MARK: Prediction
+
+  /// Chroma half-sample vector from one luma vector (H.263 rounding: quarter positions to half).
+  @inline(__always)
+  private func chromaVector(_ v: Int32) -> Int32 {
+    let half = qpel ? v / 2 : v
+    return (half >> 1) | (half & 1)
+  }
+
+  /// Chroma vector from the sum of four luma vectors.
+  @inline(__always)
+  private func chromaVector4(_ s: Int32) -> Int32 {
+    let table: [Int32] = [0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2]
+    let a = abs(s)
+    let v = (a >> 4) * 2 + table[Int(a & 15)]
+    return s < 0 ? -v : v
+  }
+
+  /// A clamped source pointer for a [w] × [h] block at integer position (x, y) of [plane].
+  @inline(__always)
+  private func source(_ plane: M4vPlane, _ x: Int, _ y: Int, _ w: Int, _ h: Int, rowStep: Int = 1) -> UnsafePointer<UInt8> {
+    let margin = plane.border - 6
+    let cx = max(-margin, min(x, plane.width + margin - w - 2))
+    let cy = max(-margin, min(y, plane.height + margin - h * rowStep - 2 * rowStep))
+    return UnsafePointer(plane.pointer(cx, cy))
+  }
+
+  /// Luma prediction of a [w] × [h] block at (x, y) from [ref] with vector [v] (half or quarter
+  /// units); [field] ≥ 0 predicts one field from field [refField].
+  private func predictLuma(_ ref: M4vFrame, _ dst: M4vFrame, x: Int, y: Int, w: Int, h: Int, v: SIMD2<Int32>,
+                           rounding: Int, average: Bool, field: Int = -1, refField: Int = 0) {
+    let plane = ref.y
+    let shift = qpel ? 2 : 1
+    let ix = x + Int(v.x >> Int32(shift)), fx = Int(v.x) & ((1 << shift) - 1)
+    let fy = Int(v.y) & ((1 << shift) - 1)
+    let srcStride = field >= 0 ? plane.stride * 2 : plane.stride
+    let dstPtr = field >= 0 ? dst.y.pointer(x, y + field) : dst.y.pointer(x, y)
+    let dstStride = field >= 0 ? dst.y.stride * 2 : dst.y.stride
+    let src: UnsafePointer<UInt8>
+    if field >= 0 {
+      let fyInt = y / 2 + Int(v.y >> Int32(shift))
+      let clamped = max(-(plane.border / 2 - 6), min(fyInt, plane.height / 2 + plane.border / 2 - h - 6))
+      let cx = max(-(plane.border - 6), min(ix, plane.width + plane.border - 6 - w - 2))
+      src = UnsafePointer(plane.pointer(cx, clamped * 2 + refField))
+    } else {
+      src = source(plane, ix, y + Int(v.y >> Int32(shift)), w, h)
+    }
+    if qpel {
+      M4vMotion.quarterPel(src, srcStride, dstPtr, dstStride, width: w, height: h, qx: fx, qy: fy, rounding: rounding,
+                           average: average, scratch: scratch)
+    } else {
+      M4vMotion.halfPel(src, srcStride, dstPtr, dstStride, w: w, h: h, dx: fx, dy: fy, rounding: rounding, average: average)
+    }
+  }
+
+  /// Chroma prediction of a [w] × [h] block at chroma position (x, y) with half-sample vector [v].
+  private func predictChroma(_ ref: M4vFrame, _ dst: M4vFrame, x: Int, y: Int, w: Int, h: Int, v: SIMD2<Int32>,
+                             rounding: Int, average: Bool, field: Int = -1, refField: Int = 0) {
+    for (srcPlane, dstPlane) in [(ref.cb, dst.cb), (ref.cr, dst.cr)] {
+      let ix = x + Int(v.x >> 1), fx = Int(v.x & 1), fy = Int(v.y & 1)
+      let src: UnsafePointer<UInt8>
+      let srcStride: Int, dstPtr: UnsafeMutablePointer<UInt8>, dstStride: Int
+      if field >= 0 {
+        let fyInt = y / 2 + Int(v.y >> 1)
+        let clamped = max(-(srcPlane.border / 2 - 4), min(fyInt, srcPlane.height / 2 + srcPlane.border / 2 - h - 4))
+        let cx = max(-(srcPlane.border - 4), min(ix, srcPlane.width + srcPlane.border - 4 - w - 2))
+        src = UnsafePointer(srcPlane.pointer(cx, clamped * 2 + refField))
+        srcStride = srcPlane.stride * 2
+        dstPtr = dstPlane.pointer(x, y + field)
+        dstStride = dstPlane.stride * 2
+      } else {
+        src = source(srcPlane, ix, y + Int(v.y >> 1), w, h)
+        srcStride = srcPlane.stride
+        dstPtr = dstPlane.pointer(x, y)
+        dstStride = dstPlane.stride
+      }
+      M4vMotion.halfPel(src, srcStride, dstPtr, dstStride, w: w, h: h, dx: fx, dy: fy, rounding: rounding, average: average)
+    }
+  }
+
+  /// The prediction of an inter macroblock of a P or S picture.
+  private func predictInter(_ h: MbHeader, mbx: Int, mby: Int, frame: M4vFrame) {
+    guard let ref = previous else { return }
+    if h.mcsel {
+      predictGmc(mbx: mbx, mby: mby, frame: frame)
+      return
+    }
+    predictMacroblock(from: ref, into: frame, mbx: mbx, mby: mby, type: h.type, fieldPred: h.fieldPred,
+                      fieldRefs: h.fieldRefs, mv: h.mv, rounding: vop.rounding, average: false)
+  }
+
+  private func predictMacroblock(from ref: M4vFrame, into frame: M4vFrame, mbx: Int, mby: Int, type: Int, fieldPred: Bool,
+                                 fieldRefs: Int, mv: [SIMD2<Int32>], rounding: Int, average: Bool) {
+    let x = mbx * 16, y = mby * 16
+    if fieldPred {
+      for field in 0..<2 {
+        let refField = (fieldRefs >> (1 - field)) & 1
+        let v = mv[field]
+        predictLuma(ref, frame, x: x, y: y, w: 16, h: 8, v: v, rounding: rounding, average: average, field: field,
+                    refField: refField)
+        let cv = SIMD2<Int32>(chromaVector(v.x), chromaVector(v.y))
+        predictChroma(ref, frame, x: x / 2, y: y / 2, w: 8, h: 4, v: cv, rounding: rounding, average: average,
+                      field: field, refField: refField)
+      }
+    } else if type == 2 {
+      var sum = SIMD2<Int32>.zero
+      for k in 0..<4 {
+        predictLuma(ref, frame, x: x + (k & 1) * 8, y: y + (k >> 1) * 8, w: 8, h: 8, v: mv[k], rounding: rounding,
+                    average: average)
+        sum &+= qpel ? mv[k] / 2 : mv[k]
+      }
+      let cv = SIMD2<Int32>(chromaVector4(sum.x), chromaVector4(sum.y))
+      predictChroma(ref, frame, x: x / 2, y: y / 2, w: 8, h: 8, v: cv, rounding: rounding, average: average)
+    } else {
+      predictLuma(ref, frame, x: x, y: y, w: 16, h: 16, v: mv[0], rounding: rounding, average: average)
+      let cv = SIMD2<Int32>(chromaVector(mv[0].x), chromaVector(mv[0].y))
+      predictChroma(ref, frame, x: x / 2, y: y / 2, w: 8, h: 8, v: cv, rounding: rounding, average: average)
+    }
+  }
+
+  private func copyMacroblock(mbx: Int, mby: Int, frame: M4vFrame) {
+    guard let ref = previous else { return }
+    predictMacroblock(from: ref, into: frame, mbx: mbx, mby: mby, type: 0, fieldPred: false, fieldRefs: 0,
+                      mv: [.zero, .zero, .zero, .zero], rounding: 0, average: false)
+  }
+
+  private func predictGmc(mbx: Int, mby: Int, frame: M4vFrame) {
+    guard let ref = previous else { return }
+    gmc.predict(from: ref, into: frame, mbx: mbx, mby: mby, rounding: vop.rounding)
+  }
+
+  /// A macroblock that could not be decoded: the reference's samples (grey without one).
+  private func conceal(_ mb: Int, _ frame: M4vFrame) {
+    guard let store else { return }
+    let mbx = mb % mbW, mby = mb / mbW
+    store.type[mb] = MbKind.skipped
+    store.packet[mb] = -1
+    for k in 0..<4 { store.mvs[mb * 4 + k] = .zero }
+    if refCount > 0 {
+      copyMacroblock(mbx: mbx, mby: mby, frame: frame)
+    } else {
+      for row in 0..<16 { frame.y.pointer(mbx * 16, mby * 16 + row).update(repeating: 128, count: 16) }
+      for row in 0..<8 {
+        frame.cb.pointer(mbx * 8, mby * 8 + row).update(repeating: 128, count: 8)
+        frame.cr.pointer(mbx * 8, mby * 8 + row).update(repeating: 128, count: 8)
+      }
+    }
+  }
+
+  // MARK: Texture
+
+  /// Where block [k] of a macroblock lies, and the line step (field DCT steps two lines).
+  @inline(__always)
+  private func blockTarget(_ frame: M4vFrame, mbx: Int, mby: Int, k: Int, fieldDct: Bool) -> (UnsafeMutablePointer<UInt8>, Int) {
+    switch k {
+    case 4: return (frame.cb.pointer(mbx * 8, mby * 8), frame.cb.stride)
+    case 5: return (frame.cr.pointer(mbx * 8, mby * 8), frame.cr.stride)
+    default:
+      let x = mbx * 16 + (k & 1) * 8
+      if fieldDct { return (frame.y.pointer(x, mby * 16 + (k >> 1)), frame.y.stride * 2) }
+      return (frame.y.pointer(x, mby * 16 + (k >> 1) * 8), frame.y.stride)
+    }
+  }
+
+  private func readResidual(_ r: inout M4vBitReader, _ h: MbHeader, mbx: Int, mby: Int, frame: M4vFrame) -> Bool {
+    let interScan = vop.alternateVerticalScan ? M4vDecoderScans.alternateVertical : M4vDecoderScans.zigzag
+    for k in 0..<6 where h.cbp & (32 >> k) != 0 {
+      let blk = blocks + k * 64
+      blk.update(repeating: 0, count: 64)
+      guard readCoefficients(&r, blk, start: 0, intraTable: false, scan: interScan) else { return false }
+      dequantInter(blk, qp: h.qp, chroma: k >= 4)
+      let (dst, stride) = blockTarget(frame, mbx: mbx, mby: mby, k: k, fieldDct: h.fieldDct)
+      M4vIdct.transform(blk)
+      M4vIdct.store(blk, to: dst, stride: stride, add: true)
+    }
+    return !r.overrun
+  }
+
+  /// Transform coefficients of one block into [blk] (raster order) from scan position [start].
+  private func readCoefficients(_ r: inout M4vBitReader, _ blk: UnsafeMutablePointer<Int16>, start: Int,
+                                intraTable: Bool, scan: UnsafePointer<UInt8>) -> Bool {
+    let table = intraTable ? M4vTables.intraCoefficients : M4vTables.interCoefficients
+    let intraIndex = intraTable ? 1 : 0
+    var i = start
+    while true {
+      guard let symbol = r.vlc(table) else { return false }
+      var last: Int, run: Int, level: Int
+      if symbol != M4vTables.coefficientEscape {
+        last = symbol >> 16
+        run = (symbol >> 8) & 0xFF
+        level = symbol & 0xFF
+        if r.flag() { level = -level }
+      } else if syntax == .mpeg4 {
+        if !r.flag() {
+          guard let s = r.vlc(table), s != M4vTables.coefficientEscape else { return false }
+          last = s >> 16
+          run = (s >> 8) & 0xFF
+          level = (s & 0xFF) + M4vTables.maxLevel[intraIndex][last][run]
+          if r.flag() { level = -level }
+        } else if !r.flag() {
+          guard let s = r.vlc(table), s != M4vTables.coefficientEscape else { return false }
+          last = s >> 16
+          level = s & 0xFF
+          run = ((s >> 8) & 0xFF) + M4vTables.maxRun[intraIndex][last][level] + 1
+          if r.flag() { level = -level }
+        } else {
+          last = r.read(1)
+          run = r.read(6)
+          r.marker()
+          level = r.read(12)
+          if level >= 2048 { level -= 4096 }
+          r.marker()
+        }
+      } else if syntax == .flash, vop.flashVersion == 1 {
+        let wide = r.flag()
+        last = r.read(1)
+        run = r.read(6)
+        let bits = wide ? 11 : 7
+        level = r.read(bits)
+        if level >= 1 << (bits - 1) { level -= 1 << bits }
+      } else {
+        last = r.read(1)
+        run = r.read(6)
+        level = r.read(8)
+        if level >= 128 { level -= 256 }
+        if level == 0 { return false }
+      }
+      i += run
+      guard i < 64 else { return false }
+      blk[Int(scan[i])] = Int16(clamping: level)
+      i += 1
+      if last == 1 { return true }
+      if r.overrun { return false }
+    }
+  }
+
+  @inline(__always)
+  private func dequantInter(_ blk: UnsafeMutablePointer<Int16>, qp: Int, chroma: Bool) {
+    if let vol, vol.mpegQuant, syntax == .mpeg4 {
+      var sum = 0
+      vol.interMatrix.withUnsafeBufferPointer { w in
+        for i in 0..<64 where blk[i] != 0 {
+          let l = Int(blk[i])
+          var v = ((2 * l + (l > 0 ? 1 : -1)) * Int(w[i]) * qp) / 32
+          v = max(-2048, min(2047, v))
+          blk[i] = Int16(v)
+          sum += v
+        }
+      }
+      if sum & 1 == 0 { blk[63] ^= 1 }
+      return
+    }
+    let odd = qp & 1
+    for i in 0..<64 where blk[i] != 0 {
+      let l = Int(blk[i])
+      let m = qp * (2 * abs(l) + 1) - (1 - odd)
+      blk[i] = Int16(max(-2048, min(2047, l < 0 ? -m : m)))
+    }
+  }
+
+  // MARK: Intra
+
+  private func reconstructIntra(_ r: inout M4vBitReader, _ h: MbHeader, mbx: Int, mby: Int, frame: M4vFrame,
+                                preread: Bool) -> Bool {
+    let dcs = [h.dc.0, h.dc.1, h.dc.2, h.dc.3, h.dc.4, h.dc.5]
+    for k in 0..<6 {
+      let blk = blocks + k * 64
+      blk.update(repeating: 0, count: 64)
+      let coded = h.cbp & (32 >> k) != 0
+      if syntax != .mpeg4 {
+        var dc = r.read(8)
+        if dc == 255 { dc = 128 }
+        guard dc != 0 else { return false }
+        if coded { guard readCoefficients(&r, blk, start: 1, intraTable: false, scan: M4vDecoderScans.zigzag) else { return false } }
+        dequantInter(blk, qp: h.qp, chroma: k >= 4)
+        blk[0] = Int16(dc * 8)
+      } else {
+        guard intraBlock(&r, blk, k: k, mbx: mbx, mby: mby, h: h, coded: coded, dcDiff: preread ? dcs[k] : nil) else {
+          return false
+        }
+      }
+      let (dst, stride) = blockTarget(frame, mbx: mbx, mby: mby, k: k, fieldDct: h.fieldDct)
+      M4vIdct.transform(blk)
+      M4vIdct.store(blk, to: dst, stride: stride, add: false)
+    }
+    return !r.overrun
+  }
+
+  @inline(__always)
+  private func readDcDiff(_ r: inout M4vBitReader, chroma: Bool) -> Int? {
+    guard let size = r.vlc(chroma ? M4vTables.dcSizeChroma : M4vTables.dcSizeLuma) else { return nil }
+    guard size > 0 else { return 0 }
+    let code = r.read(size)
+    if size > 8 { r.marker() }
+    return code >> (size - 1) == 0 ? code - (1 << size) + 1 : code
+  }
+
+  /// One MPEG-4 intra block: DC and AC prediction (14496-2 §7.4.3), coefficients, dequantisation.
+  private func intraBlock(_ r: inout M4vBitReader, _ blk: UnsafeMutablePointer<Int16>, k: Int, mbx: Int, mby: Int,
+                          h: MbHeader, coded: Bool, dcDiff: Int?) -> Bool {
+    guard let store else { return false }
+    let chroma = k >= 4
+    let qp = h.qp
+    // The block and its neighbours A (left), B (above left) and C (above).
+    let (bx, by, gridW, base): (Int, Int, Int, Int) = chroma
+      ? (mbx, mby, mbW, 4 * mbCount + (k - 4) * mbCount)
+      : (mbx * 2 + (k & 1), mby * 2 + (k >> 1), mbW * 2, 0)
+    func index(_ x: Int, _ y: Int) -> Int? {
+      guard x >= 0, y >= 0 else { return nil }
+      let mb = chroma ? y * mbW + x : (y / 2) * mbW + x / 2
+      let own = mby * mbW + mbx
+      guard mb == own || (store.type[mb] == MbKind.intra && store.packet[mb] == currentPacket) else { return nil }
+      return base + y * gridW + x
+    }
+    let a = index(bx - 1, by), b = index(bx - 1, by - 1), c = index(bx, by - 1)
+    func dcOf(_ i: Int?) -> Int { i.map { Int(store.pred[$0 * 16]) } ?? 1024 }
+    let fa = dcOf(a), fb = dcOf(b), fc = dcOf(c)
+    let vertical = abs(fa - fb) < abs(fb - fc)
+    let scanTable: UnsafePointer<UInt8>
+    if vop.alternateVerticalScan {
+      scanTable = M4vDecoderScans.alternateVertical
+    } else if h.acPred {
+      scanTable = vertical ? M4vDecoderScans.alternateHorizontal : M4vDecoderScans.alternateVertical
+    } else {
+      scanTable = M4vDecoderScans.zigzag
+    }
+    var diff = 0
+    if h.useDcVlc {
+      if let dcDiff {
+        diff = dcDiff
+      } else {
+        guard let d = readDcDiff(&r, chroma: chroma) else { return false }
+        diff = d
+      }
+    }
+    if coded {
+      guard readCoefficients(&r, blk, start: h.useDcVlc ? 1 : 0, intraTable: true, scan: scanTable) else { return false }
+    }
+    if h.useDcVlc { blk[0] = Int16(clamping: diff) }
+    let scaler = M4vTables.dcScaler(qp, chroma: chroma)
+    let fp = vertical ? fc : fa
+    let qfDc = Int(blk[0]) + (fp + scaler / 2) / scaler
+    let dc = max(-2048, min(2047, qfDc * scaler))
+    // AC prediction from the first row (above) or column (left) of the chosen neighbour.
+    let source = vertical ? c : a
+    if h.acPred, let source {
+      let p = store.pred + source * 16
+      let pq = Int(p[15])
+      for i in 1..<8 {
+        let v = Int(p[vertical ? i : 7 + i])
+        guard v != 0 else { continue }
+        let scaled = pq == qp ? v : Self.roundDiv(v * pq, qp)
+        let at = vertical ? i : i * 8
+        blk[at] = Int16(clamping: Int(blk[at]) + scaled)
+      }
+    }
+    let own = store.pred + (base + by * gridW + bx) * 16
+    own[0] = Int16(dc)
+    for i in 1..<8 {
+      own[i] = blk[i]
+      own[7 + i] = blk[i * 8]
+    }
+    own[15] = Int16(qp)
+    dequantIntra(blk, qp: qp, dc: dc)
+    return true
+  }
+
+  @inline(__always)
+  private static func roundDiv(_ a: Int, _ b: Int) -> Int { a >= 0 ? (a + b / 2) / b : -((-a + b / 2) / b) }
+
+  @inline(__always)
+  private func dequantIntra(_ blk: UnsafeMutablePointer<Int16>, qp: Int, dc: Int) {
+    blk[0] = 0
+    if let vol, vol.mpegQuant {
+      var sum = dc
+      vol.intraMatrix.withUnsafeBufferPointer { w in
+        for i in 1..<64 where blk[i] != 0 {
+          let f = max(-2048, min(2047, (2 * Int(blk[i]) * Int(w[i]) * qp) / 32))
+          blk[i] = Int16(f)
+          sum += f
+        }
+      }
+      blk[0] = Int16(dc)
+      if sum & 1 == 0 { blk[63] ^= 1 }
+      return
+    }
+    let odd = qp & 1
+    for i in 1..<64 where blk[i] != 0 {
+      let l = Int(blk[i])
+      let m = qp * (2 * abs(l) + 1) - (1 - odd)
+      blk[i] = Int16(max(-2048, min(2047, l < 0 ? -m : m)))
+    }
+    blk[0] = Int16(dc)
+  }
+
+  // MARK: Data partitioning
+
+  private func decodePartitioned(_ r: inout M4vBitReader, into frame: M4vFrame) {
+    var mb = 0
+    var needHeader = false
+    while mb < mbCount {
+      if needHeader {
+        var next: Int?
+        if r.atResyncMarker(length: resyncLength) {
+          next = readPacketHeader(&r)
+        } else if r.findResyncMarker(length: resyncLength) {
+          next = readPacketHeaderAligned(&r)
+        }
+        guard let next, next >= mb else { break }
+        while mb < next {
+          conceal(mb, frame)
+          mb += 1
+        }
+      }
+      needHeader = true
+      let start = mb
+      if let end = decodePartitionedPacket(&r, from: start, frame: frame), end > start {
+        mb = end
+      } else {
+        conceal(start, frame)
+        mb = start + 1
+      }
+    }
+    while mb < mbCount {
+      conceal(mb, frame)
+      mb += 1
+    }
+  }
+
+  /// One data-partitioned video packet starting at macroblock [from]; the macroblock after it.
+  private func decodePartitionedPacket(_ r: inout M4vBitReader, from: Int, frame: M4vFrame) -> Int? {
+    guard let store else { return nil }
+    var headers: [MbHeader] = []
+    let isI = vop.type == .i
+    let markerLength = isI ? 19 : 17
+    let marker = isI ? 0x6B001 : 0x1F001
+    var mb = from
+    // Partition 1: types (and DC for I), motion for P.
+    while Int(r.peek(markerLength)) != marker {
+      guard mb < mbCount, r.bitsLeft > 0 else { return nil }
+      let mbx = mb % mbW, mby = mb / mbW
+      var h = MbHeader()
+      store.packet[mb] = currentPacket
+      if isI {
+        var code: Int
+        repeat {
+          guard let c = r.vlc(M4vTables.mcbpcIntra) else { return nil }
+          code = c
+        } while code == 8
+        h.type = 3 + (code >> 2)
+        h.cbp = code & 3
+        h.useDcVlc = running < M4vTables.intraDcThreshold[vop.intraDcThreshold]
+        if h.type == 4 { running = max(1, min(31, running + [-1, -2, 1, 2][r.read(2)])) }
+        h.qp = running
+        store.qp[mb] = UInt8(h.qp)
+        store.type[mb] = MbKind.intra
+        if h.useDcVlc {
+          var d = [Int](repeating: 0, count: 6)
+          for k in 0..<6 {
+            guard let v = readDcDiff(&r, chroma: k >= 4) else { return nil }
+            d[k] = v
+          }
+          h.dc = (d[0], d[1], d[2], d[3], d[4], d[5])
+        }
+      } else {
+        var code = 20
+        while code == 20 {
+          if r.flag() {
+            h.notCoded = true
+            break
+          }
+          guard let c = r.vlc(M4vTables.mcbpcInter), c <= 20 else { return nil }
+          code = c
+        }
+        if h.notCoded {
+          store.type[mb] = vop.type == .s ? MbKind.gmcSkipped : MbKind.skipped
+          let v = vop.type == .s ? gmc.vector(mbx: mbx, mby: mby, qpel: qpel) : .zero
+          for k in 0..<4 { store.mvs[mb * 4 + k] = v }
+        } else {
+          h.type = code >> 2
+          h.cbp = code & 3
+          if vop.type == .s, h.type < 2 { h.mcsel = r.flag() }
+          if h.isIntra {
+            store.type[mb] = MbKind.intra
+            for k in 0..<4 { store.mvs[mb * 4 + k] = .zero }
+          } else {
+            guard readVectors(&r, &h, mbx: mbx, mby: mby) else { return nil }
+          }
+        }
+      }
+      headers.append(h)
+      mb += 1
+    }
+    r.skip(markerLength)
+    // Partition 2.
+    for n in headers.indices {
+      if isI {
+        headers[n].acPred = r.flag()
+        guard let cbpy = r.vlc(M4vTables.cbpy) else { return nil }
+        headers[n].cbp |= cbpy << 2
+        continue
+      }
+      guard !headers[n].notCoded else { continue }
+      if headers[n].isIntra { headers[n].acPred = r.flag() }
+      guard let cbpy = r.vlc(M4vTables.cbpy) else { return nil }
+      headers[n].cbp |= (headers[n].isIntra ? cbpy : 15 - cbpy) << 2
+      headers[n].useDcVlc = running < M4vTables.intraDcThreshold[vop.intraDcThreshold]
+      if headers[n].type == 1 || headers[n].type == 4 {
+        running = max(1, min(31, running + [-1, -2, 1, 2][r.read(2)]))
+      }
+      headers[n].qp = running
+      store.qp[from + n] = UInt8(running)
+      if headers[n].isIntra, headers[n].useDcVlc {
+        var d = [Int](repeating: 0, count: 6)
+        for k in 0..<6 {
+          guard let v = readDcDiff(&r, chroma: k >= 4) else { return nil }
+          d[k] = v
+        }
+        headers[n].dc = (d[0], d[1], d[2], d[3], d[4], d[5])
+      }
+    }
+    // Partition 3: texture, and reconstruction.
+    for (n, h) in headers.enumerated() {
+      let m = from + n, mbx = m % mbW, mby = m / mbW
+      if h.notCoded {
+        if vop.type == .s { predictGmc(mbx: mbx, mby: mby, frame: frame) } else { copyMacroblock(mbx: mbx, mby: mby, frame: frame) }
+        continue
+      }
+      if h.isIntra {
+        guard reconstructIntra(&r, h, mbx: mbx, mby: mby, frame: frame, preread: true) else { return nil }
+      } else {
+        predictInter(h, mbx: mbx, mby: mby, frame: frame)
+        guard readResidual(&r, h, mbx: mbx, mby: mby, frame: frame) else { return nil }
+      }
+    }
+    return mb
+  }
+
+  // MARK: - B pictures
+
+  private func decodeB(_ r: inout M4vBitReader, into frame: M4vFrame) {
+    guard let vol, let store, let past = older, let future = previous else { return }
+    running = vop.quant
+    var mb = 0
+    var forwardPred = SIMD2<Int32>.zero, backwardPred = SIMD2<Int32>.zero
+    let trd = max(ppTicks, 1), trb = max(0, min(pbTicks, trd))
+    while mb < mbCount {
+      let mbx = mb % mbW, mby = mb / mbW
+      if mbx == 0 {
+        forwardPred = .zero
+        backwardPred = .zero
+      }
+      if mb > 0, vol.resyncMarkers, r.atResyncMarker(length: resyncLength) {
+        guard let next = readPacketHeader(&r) else { break }
+        while mb < next { bConceal(mb, past, frame); mb += 1 }
+        mb = next
+        forwardPred = .zero
+        backwardPred = .zero
+        continue
+      }
+      let colocated = store.type[mb]
+      if colocated == MbKind.skipped || colocated == MbKind.gmcSkipped {
+        predictMacroblock(from: past, into: frame, mbx: mbx, mby: mby, type: 0, fieldPred: false, fieldRefs: 0,
+                          mv: [.zero, .zero, .zero, .zero], rounding: 0, average: false)
+        mb += 1
+        continue
+      }
+      var ok = true
+      // modb, mb_type, cbpb, dbquant.
+      var type = 0 // 0 direct, 1 interpolate, 2 backward, 3 forward
+      var cbp = 0
+      if r.flag() {
+        type = 0
+      } else {
+        let hasCbp = !r.flag()
+        var t = 0
+        while t < 3, !r.flag() { t += 1 }
+        if t == 3, !r.flag() { ok = false } // "0000" is not a type
+        type = t
+        if hasCbp { cbp = r.read(6) }
+        if type != 0, cbp != 0 {
+          if r.flag() { running = max(1, min(31, running + (r.flag() ? 2 : -2))) }
+        }
+      }
+      var fieldDct = false, fieldPred = false, fieldRefs = 0
+      if interlaced {
+        if cbp != 0 { fieldDct = r.flag() }
+        if type != 0 {
+          fieldPred = r.flag()
+          if fieldPred {
+            if type != 2 { fieldRefs = r.read(2) }
+            if type != 3 { fieldRefs |= r.read(2) << 2 }
+          }
+        }
+      }
+      guard ok else {
+        while mb < mbCount { bConceal(mb, past, frame); mb += 1 }
+        break
+      }
+      var forward = [SIMD2<Int32>](repeating: .zero, count: 4)
+      var backward = [SIMD2<Int32>](repeating: .zero, count: 4)
+      func vector(_ pred: inout SIMD2<Int32>, _ fcode: Int, field: Bool) -> [SIMD2<Int32>]? {
+        if field {
+          let fp = SIMD2<Int32>(pred.x, pred.y >> 1)
+          guard let a = readVector(&r, pred: fp, fcode: fcode), let b = readVector(&r, pred: fp, fcode: fcode) else {
+            return nil
+          }
+          pred = SIMD2((a.x + b.x) >> 1, a.y + b.y)
+          return [a, b, a, b]
+        }
+        guard let v = readVector(&r, pred: pred, fcode: fcode) else { return nil }
+        pred = v
+        return [v, v, v, v]
+      }
+      switch type {
+      case 1, 3:
+        guard let f = vector(&forwardPred, vop.fcodeForward, field: fieldPred) else { ok = false; break }
+        forward = f
+        if type == 1 {
+          guard let b = vector(&backwardPred, vop.fcodeBackward, field: fieldPred) else { ok = false; break }
+          backward = b
+        }
+      case 2:
+        guard let b = vector(&backwardPred, vop.fcodeBackward, field: fieldPred) else { ok = false; break }
+        backward = b
+      default:
+        // Direct: the colocated vectors scaled by the temporal distances, plus a delta.
+        guard let delta = readVector(&r, pred: .zero, fcode: 1) else { ok = false; break }
+        for k in 0..<4 {
+          let col = colocated == MbKind.intra ? SIMD2<Int32>.zero : store.mvs[mb * 4 + k]
+          let f = SIMD2<Int32>(Int32(trb) &* col.x / Int32(trd) &+ delta.x, Int32(trb) &* col.y / Int32(trd) &+ delta.y)
+          var b = SIMD2<Int32>.zero
+          b.x = delta.x == 0 ? Int32(trb - trd) &* col.x / Int32(trd) : f.x &- col.x
+          b.y = delta.y == 0 ? Int32(trb - trd) &* col.y / Int32(trd) : f.y &- col.y
+          forward[k] = f
+          backward[k] = b
+        }
+      }
+      guard ok else {
+        while mb < mbCount { bConceal(mb, past, frame); mb += 1 }
+        break
+      }
+      let fieldRefsForward = fieldRefs & 3, fieldRefsBackward = fieldRefs >> 2
+      switch type {
+      case 3:
+        predictMacroblock(from: past, into: frame, mbx: mbx, mby: mby, type: 0, fieldPred: fieldPred,
+                          fieldRefs: fieldRefsForward, mv: forward, rounding: 0, average: false)
+      case 2:
+        predictMacroblock(from: future, into: frame, mbx: mbx, mby: mby, type: 0, fieldPred: fieldPred,
+                          fieldRefs: fieldRefsBackward, mv: backward, rounding: 0, average: false)
+      case 1:
+        predictMacroblock(from: past, into: frame, mbx: mbx, mby: mby, type: 0, fieldPred: fieldPred,
+                          fieldRefs: fieldRefsForward, mv: forward, rounding: 0, average: false)
+        predictMacroblock(from: future, into: frame, mbx: mbx, mby: mby, type: 0, fieldPred: fieldPred,
+                          fieldRefs: fieldRefsBackward, mv: backward, rounding: 0, average: true)
+      default:
+        let four = forward.contains { $0 != forward[0] } || backward.contains { $0 != backward[0] }
+        predictMacroblock(from: past, into: frame, mbx: mbx, mby: mby, type: four ? 2 : 0, fieldPred: false,
+                          fieldRefs: 0, mv: forward, rounding: 0, average: false)
+        predictMacroblock(from: future, into: frame, mbx: mbx, mby: mby, type: four ? 2 : 0, fieldPred: false,
+                          fieldRefs: 0, mv: backward, rounding: 0, average: true)
+      }
+      var h = MbHeader()
+      h.cbp = cbp
+      h.qp = running
+      h.fieldDct = fieldDct
+      if cbp != 0, !readResidual(&r, h, mbx: mbx, mby: mby, frame: frame) {
+        mb += 1
+        while mb < mbCount { bConceal(mb, past, frame); mb += 1 }
+        break
+      }
+      mb += 1
+    }
+  }
+
+  private func bConceal(_ mb: Int, _ past: M4vFrame, _ frame: M4vFrame) {
+    predictMacroblock(from: past, into: frame, mbx: mb % mbW, mby: mb / mbW, type: 0, fieldPred: false, fieldRefs: 0,
+                      mv: [.zero, .zero, .zero, .zero], rounding: 0, average: false)
+  }
+}
+
+// MARK: - Support
+
+/// Macroblock kinds kept per macroblock of the newest reference picture.
+enum MbKind {
+  static let intra: UInt8 = 0
+  static let inter: UInt8 = 1
+  static let inter4v: UInt8 = 2
+  static let skipped: UInt8 = 3
+  static let gmc: UInt8 = 4
+  static let field: UInt8 = 5
+  static let gmcSkipped: UInt8 = 6
+}
+
+/// Per-macroblock state: kind, video packet, quantiser, four vectors, and the DC / AC predictors
+/// of every block (16 values each: DC, first row 1…7, first column 1…7, quantiser).
+private final class MbStore {
+  let type: UnsafeMutablePointer<UInt8>
+  let packet: UnsafeMutablePointer<Int32>
+  let qp: UnsafeMutablePointer<UInt8>
+  let mvs: UnsafeMutablePointer<SIMD2<Int32>>
+  let pred: UnsafeMutablePointer<Int16>
+  private let count: Int
+
+  init(mbW: Int, mbH: Int) {
+    count = mbW * mbH
+    type = .allocate(capacity: count)
+    type.initialize(repeating: MbKind.intra, count: count)
+    packet = .allocate(capacity: count)
+    packet.initialize(repeating: -1, count: count)
+    qp = .allocate(capacity: count)
+    qp.initialize(repeating: 1, count: count)
+    mvs = .allocate(capacity: count * 4)
+    mvs.initialize(repeating: .zero, count: count * 4)
+    pred = .allocate(capacity: count * 6 * 16)
+    pred.initialize(repeating: 0, count: count * 6 * 16)
+  }
+
+  deinit {
+    type.deallocate()
+    packet.deallocate()
+    qp.deallocate()
+    mvs.deallocate()
+    pred.deallocate()
+  }
+}
+
+/// The three scans as stable pointers.
+enum M4vDecoderScans {
+  private static func make(_ table: [UInt8]) -> UnsafePointer<UInt8> {
+    let p = UnsafeMutablePointer<UInt8>.allocate(capacity: 64)
+    p.initialize(from: table, count: 64)
+    return UnsafePointer(p)
+  }
+
+  static let zigzag = make(M4vTables.zigzag)
+  static let alternateHorizontal = make(M4vTables.alternateHorizontal)
+  static let alternateVertical = make(M4vTables.alternateVertical)
+}
+
+/// Global motion compensation of an S-VOP (14496-2 §7.8): one warping point is a translation at
+/// sprite precision; two or three points an affine warp evaluated per sample.
+struct M4vGmc {
+  private var points = 0
+  private var accuracy = 0
+  /// One point: the luma and chroma offsets in 1/s sample units.
+  private var lumaOffset = SIMD2<Int>.zero
+  private var chromaOffset = SIMD2<Int>.zero
+  /// Two or three points: luma displacement = origin + x·ax + y·ay (in samples).
+  private var origin = SIMD2<Double>.zero
+  private var ax = SIMD2<Double>.zero
+  private var ay = SIMD2<Double>.zero
+  private var du0 = SIMD2<Int>.zero
+
+  init() {}
+
+  init(vop: M4vVop, vol: M4vVol) {
+    accuracy = vol.warpingAccuracy
+    var warp = vop.warp
+    while let last = warp.last, warp.count > 1, last.du == 0, last.dv == 0 { warp.removeLast() }
+    points = warp.isEmpty || (warp.count == 1 && warp[0].du == 0 && warp[0].dv == 0) ? 0 : warp.count
+    guard points > 0 else { return }
+    du0 = SIMD2(warp[0].du, warp[0].dv)
+    let luma = du0 &<< accuracy
+    lumaOffset = luma
+    chromaOffset = SIMD2((luma.x >> 1) | (luma.x & 1), (luma.y >> 1) | (luma.y & 1))
+    origin = SIMD2(Double(du0.x), Double(du0.y)) / 2
+    let w = Double(max(vol.width, 1)), h = Double(max(vol.height, 1))
+    if points >= 2 {
+      let d1 = SIMD2(Double(warp[1].du + warp[0].du), Double(warp[1].dv + warp[0].dv)) / 2
+      ax = (d1 - origin) / w
+      // Two points: a rotation and zoom (the y axis follows the x axis turned by 90°).
+      ay = SIMD2(-ax.y, ax.x)
+    }
+    if points >= 3 {
+      let d2 = SIMD2(Double(warp[2].du + warp[0].du), Double(warp[2].dv + warp[0].dv)) / 2
+      ay = (d2 - origin) / h
+    }
+  }
+
+  /// The vector a GMC macroblock contributes to motion vector prediction (half or quarter units).
+  func vector(mbx: Int, mby: Int, qpel: Bool) -> SIMD2<Int32> {
+    let unit = qpel ? 4.0 : 2.0
+    if points == 0 { return .zero }
+    if points == 1 { return SIMD2(Int32(du0.x * (qpel ? 2 : 1)), Int32(du0.y * (qpel ? 2 : 1))) }
+    let cx = Double(mbx * 16) + 7.5, cy = Double(mby * 16) + 7.5
+    let d = origin + ax * cx + ay * cy
+    return SIMD2(Int32((d.x * unit).rounded()), Int32((d.y * unit).rounded()))
+  }
+
+  func predict(from ref: M4vFrame, into dst: M4vFrame, mbx: Int, mby: Int, rounding: Int) {
+    let x = mbx * 16, y = mby * 16
+    if points <= 1 {
+      let shift = accuracy + 1
+      predictTranslation(ref.y, dst.y, x: x, y: y, size: 16, offset: lumaOffset, shift: shift, rounding: rounding)
+      predictTranslation(ref.cb, dst.cb, x: x / 2, y: y / 2, size: 8, offset: chromaOffset, shift: shift, rounding: rounding)
+      predictTranslation(ref.cr, dst.cr, x: x / 2, y: y / 2, size: 8, offset: chromaOffset, shift: shift, rounding: rounding)
+      return
+    }
+    predictAffine(ref.y, dst.y, x: x, y: y, size: 16, scale: 1, rounding: rounding)
+    predictAffine(ref.cb, dst.cb, x: x / 2, y: y / 2, size: 8, scale: 2, rounding: rounding)
+    predictAffine(ref.cr, dst.cr, x: x / 2, y: y / 2, size: 8, scale: 2, rounding: rounding)
+  }
+
+  private func predictTranslation(_ src: M4vPlane, _ dst: M4vPlane, x: Int, y: Int, size: Int, offset: SIMD2<Int>,
+                                  shift: Int, rounding: Int) {
+    let ix = x + (offset.x >> shift), iy = y + (offset.y >> shift)
+    let fx = offset.x & ((1 << shift) - 1), fy = offset.y & ((1 << shift) - 1)
+    let margin = src.border - 4
+    let cx = max(-margin, min(ix, src.width + margin - size - 2))
+    let cy = max(-margin, min(iy, src.height + margin - size - 2))
+    M4vMotion.bilinear(src.pointer(cx, cy), src.stride, dst.pointer(x, y), dst.stride, w: size, h: size, fx: fx, fy: fy,
+                       shift: shift, rounding: rounding)
+  }
+
+  private func predictAffine(_ src: M4vPlane, _ dst: M4vPlane, x: Int, y: Int, size: Int, scale: Double, rounding: Int) {
+    let lo = -src.border + 1
+    for j in 0..<size {
+      let out = dst.pointer(x, y + j)
+      for i in 0..<size {
+        // The luma position of this sample, displaced, back in this plane's units.
+        let lx = Double(x + i) * scale, ly = Double(y + j) * scale
+        let d = origin + ax * lx + ay * ly
+        let px = Double(x + i) + d.x / scale, py = Double(y + j) + d.y / scale
+        let fx16 = Int((px * 16).rounded(.down)), fy16 = Int((py * 16).rounded(.down))
+        let ix = max(lo, min(fx16 >> 4, src.width + src.border - 2))
+        let iy = max(lo, min(fy16 >> 4, src.height + src.border - 2))
+        let fx = fx16 & 15, fy = fy16 & 15
+        let p = src.pointer(ix, iy)
+        let a = (16 - fx) * (16 - fy) * Int(p[0]) + fx * (16 - fy) * Int(p[1])
+        let b = (16 - fx) * fy * Int(p[src.stride]) + fx * fy * Int(p[src.stride + 1])
+        out[i] = UInt8((a + b + 128 - rounding) >> 8)
+      }
+    }
+  }
+}

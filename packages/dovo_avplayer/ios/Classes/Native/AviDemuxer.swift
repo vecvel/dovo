@@ -176,6 +176,7 @@ final class AviDemuxer: MediaReader {
   /// Annex B video without parameter sets in its header: the first frames carry them.
   private func findParameterSets() {
     func waiting(_ s: Stream) -> Bool {
+      if s.video?.needsSniff == true { return true }
       guard case .annexB? = s.video?.framing else { return false }
       return !(s.video?.params?.isComplete ?? true)
     }
@@ -183,7 +184,11 @@ final class AviDemuxer: MediaReader {
     cursor.seek(moviStart + 4)
     while streams.contains(where: waiting), chunks < 400, let chunk = nextChunk() {
       chunks += 1
-      guard let s = chunk.stream, waiting(s), let data = cursor.source.read(chunk.dataOffset, chunk.size) else { continue }
+      guard let s = chunk.stream, waiting(s), chunk.size > 0,
+            let data = cursor.source.read(chunk.dataOffset, chunk.size) else { continue }
+      // A tag the reader doesn't know: the first frame tells the codec.
+      if s.video?.needsSniff == true { s.video = s.video?.redetected(from: data) }
+      guard case .annexB? = s.video?.framing else { continue }
       data.withUnsafeBytes { _ = s.video?.params?.collect($0, AnnexB.units($0)) }
     }
     for s in streams {

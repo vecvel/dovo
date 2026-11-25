@@ -63,6 +63,8 @@ struct RiffVideo {
   let framing: NalFraming
   /// Annex B streams: the parameter sets gathered so far (the header's extra data, then frames).
   var params: VideoParameterSets?
+  /// The codec has been read from the first frame (VideoCodecSniffer).
+  var sniffed = false
 
   /// Fills the track's configuration from the parameter sets once they are complete.
   mutating func finish() {
@@ -95,9 +97,10 @@ enum RiffFormats {
     switch fourCC.uppercased() {
     case "H264", "AVC1", "V264": codec = .h264
     case "HEVC", "HEV1", "HVC1", "H265": codec = .hevc
-    case "WMV3", "WVC1", "WMVA":
-      // VC-1: Matroska's VFW convention, the whole BITMAPINFOHEADER in CodecPrivate, so the same
-      // software decoder (VfwVideoDecoders) takes it from any container.
+    case "WMV3", "WVC1", "WMVA", "WMV1", "WMV2", "MP43":
+      // VC-1, Windows Media Video 7 / 8 and MPEG-4 v3: Matroska's VFW convention, the whole
+      // BITMAPINFOHEADER in CodecPrivate, so the same software decoders (VfwVideoDecoders) take
+      // them from any container.
       codec = nil
       t.codecId = VfwBitmapHeader.codecId
       t.codecPrivate = d
@@ -107,7 +110,6 @@ enum RiffFormats {
       case "FMP4", "MP4V", "M4S2", "MP4S": "V_MPEG4/ISO/ASP"
       case "MPG2", "MPEG", "MPG1": "V_MPEG2"
       case "MJPG": "V_MJPEG"
-      case "WMV1", "WMV2": "V_WMV"
       case "VP80": "V_VP8"
       case "VP90": "V_VP9"
       default: "V_MS/VFW/" + fourCC
