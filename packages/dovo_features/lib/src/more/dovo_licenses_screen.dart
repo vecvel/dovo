@@ -150,7 +150,7 @@ const List<BundledLicenseNotice> dovoBundledNotices = [
   BundledLicenseNotice(
     name: 'dav1d',
     licence: 'BSD-2-Clause',
-    usedFor: '$_playerLibraries: AV1 video',
+    usedFor: 'AV1 video (on iPhone and iPad without hardware AV1, Dovo\'s own player uses it directly)',
     text: 'Copyright © 2018-2024, VideoLAN and dav1d authors. All rights reserved.\n\n'
         'Redistribution and use in source and binary forms, with or without modification, are permitted provided '
         'that the following conditions are met:\n\n'
@@ -358,9 +358,9 @@ class DovoLicensesScreen extends StatefulWidget {
 }
 
 /// The notices of libmpv and the libraries built into it: none of them is in the iOS app, which
-/// plays with Dovo's own native engine.
+/// plays with Dovo's own native engine (dav1d stays: the iOS app uses it on its own for AV1).
 const Set<String> libmpvBundleNotices = {
-  'mpv', 'FFmpeg', 'FriBidi', 'libass', 'dav1d', 'FreeType', 'HarfBuzz', 'libpng', 'libxml2', 'Mbed TLS', //
+  'mpv', 'FFmpeg', 'FriBidi', 'libass', 'FreeType', 'HarfBuzz', 'libpng', 'libxml2', 'Mbed TLS', //
   'uchardet',
 };
 

@@ -71,11 +71,17 @@ enum NativeVideoDecoders {
 
   /// A software decoder for [track], or nil when there is none (the hardware path or libmpv plays it).
   static func make(for track: MediaTrack) -> NativeVideoDecoder? {
-    factories[track.codecId]?(track)
+    #if canImport(Dav1d)
+    if track.codecId == "V_AV1" { return Dav1dVideoDecoder(track: track) }
+    #endif
+    return factories[track.codecId]?(track)
   }
 
   /// Whether [track] has a software decoder.
   static func handles(_ track: MediaTrack) -> Bool {
+    #if canImport(Dav1d)
+    if track.codecId == "V_AV1" { return !track.unsupportedEncoding }
+    #endif
     guard factories[track.codecId] != nil else { return false }
     // VFW tracks carry many FourCCs; only those with a decoder count.
     return track.codecId != VfwBitmapHeader.codecId || VfwVideoDecoders.handles(track)
