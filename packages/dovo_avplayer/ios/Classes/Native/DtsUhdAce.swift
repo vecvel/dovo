@@ -10,10 +10,18 @@
 // synthesis and de-emphasis.
 //
 // The standard's pseudo-code has evident slips; where a line cannot be literal the decoder takes
-// the reading the surrounding text and data imply (each spot says so). Three things the standard
-// leaves undefined are estimated and marked ESTIMATE: compute_unmasked_levels (allocation models
-// 0, 2 and 3), num_steps_band (models 0 to 2) and the LFE predictor quantization table (taken as
-// the XLL LAR table of ETSI TS 102 114, whose index coding it shares).
+// the reading the surrounding text and data imply (each spot says so).
+//
+// Undefined by the standard. Three functions and one table the pseudo-code calls are printed
+// nowhere: not in ETSI TS 103 491 V1.2.1 nor V1.1.1 (2017), and not in the companion parts it
+// references (ETSI TS 102 114 V1.6.1, the DTS core and XLL; ETSI TS 103 584 V1.1.1, the point
+// source renderer). Each spot documents what the decoder does instead:
+//   • PREDICTOR_QUANTIZATION_COEFF (read_predictor, LFE): determined from the coding — see
+//     AceLfeChannel.predictorTable.
+//   • num_steps_band (read_alloc_delta, allocation models 0 to 2) — see stepsBand.
+//   • compute_unmasked_levels (compute_adjustments_from_lognorms, models 0, 2 and 3) — see
+//     adjustmentsFromLognorms.
+//   • The absolute output level (LFE versus full band) — see AceLfeChannel.decode.
 //
 // Output is one frame late (the MDCT overlap): each frame completes the previous frame's PCM.
 
@@ -459,8 +467,11 @@ final class AceStreamSetState {
 final class AceLfeChannel {
   private static let decimation = 64
   private static let taps = 16
-  /// ESTIMATE: the predictor quantization table the standard references but does not print; its
-  /// index coding (255 signed LAR indexes) is the XLL one, so the XLL LAR table (Q16) is used.
+  /// PREDICTOR_QUANTIZATION_COEFF, which TS 103 491 references but does not print. Its coding
+  /// pins it down: a LAR index from a 255-symbol alphabet, odd indexes negative, magnitude entry
+  /// (index + 1) / 2, so 128 magnitudes indexed 0…127 — exactly the LAR-to-reflection-coefficient
+  /// table of the XLL engine (ETSI TS 102 114 §8.5.4, normative reference [1], 128 entries in
+  /// Q16), whose signed LAR index coding (odd = −(v + 1) / 2) this is. That table is used.
   private static let predictorTable: [Float] = DtsLosslessDecoder.reflectionTable.map { Float($0) / 65536 }
 
   private(set) var output = [Float](repeating: 0, count: 1024)
@@ -520,7 +531,14 @@ final class AceLfeChannel {
     for i in 0..<count { decimated[i] = decimated[count + i] }
     for i in 0..<count { decimated[count + i] = current[i] }
     let filter = DtsUhdTables.lfeInterpolation
-    let gain = Float(Self.decimation) // zero-stuffing interpolation gain (the filter sums to 1)
+    // lfe_upsample (9.11.4.4) is literal here except for this gain. Its 1 024-tap filter sums to
+    // 1, i.e. each of the 64 phases to 1 / 64, so the literal output is the decimated level / 64.
+    // The standard defines no absolute LFE level (nor the full band's), only that
+    // LFE_NORMALIZED_STEPSIZE (4.48) normalizes the decimated samples and that synthetic noise has
+    // unit RMS over db_to_linear(dbnorm): with the literal gain the loudest codable LFE would sit
+    // 36 dB under the full-band channels. The decoder takes the decimated domain as the output
+    // level, i.e. unity passband gain (× 64, the zero-stuffing gain of interpolation by 64).
+    let gain = Float(Self.decimation)
     output.withUnsafeMutableBufferPointer { o in
       for n in 0..<count {
         for i in 0..<Self.decimation {
@@ -866,7 +884,12 @@ final class AceStream {
     return bins < 6 ? max(bins, 1) : bins < 48 ? 6 : bins / 8
   }
 
-  /// ESTIMATE: num_steps_band is not defined; the steps that reach the band's maximum allocation.
+  /// num_steps_band, which TS 103 491 calls (read_alloc_delta: ReadUnary(num_steps_band(band) + 1),
+  /// then × num_bits_step(band)) but does not define. The decoder takes the number of steps that
+  /// reach the band's maximum allocation (alloc_max / num_bits_step). A unary code is
+  /// self-terminating, so this decodes as the encoder's whenever the encoder's value is at least
+  /// the coded step count + 1; only a delta at the very end of a smaller encoder alphabet (sent
+  /// without its terminating one) would differ.
   private func stepsBand(_ band: Int) -> Int { allocMax[band] / bitsStep(band) }
 
   private func readNumBands(_ r: inout AceBits, alpha: Int, k: Int, limit: Int, previous: Int) -> Int {
@@ -1048,8 +1071,13 @@ final class AceStream {
     return total
   }
 
-  /// ESTIMATE: compute_unmasked_levels is not defined by the standard. Each band's per-bin level
-  /// (log2 of its RMS) above a floor 8 below the loudest band, halved, as bits per bin.
+  /// compute_adjustments_from_lognorms with compute_unmasked_levels, which TS 103 491 calls
+  /// (Table 9-63: adjustment = unmasked_level[band] × bins, capped at alloc_max and pro-rated to
+  /// half the stream's bits) but does not define. The decoder's model of it: each band's per-bin level
+  /// (log2 of its RMS) above a floor 8 below the loudest band, halved, as bits per bin. The levels
+  /// are not in the bitstream, so a stream encoded with another function allocates bits
+  /// differently in models 0, 2 and 3 and those frames' bands decode misallocated; without a
+  /// definition in any published part this cannot be made exact.
   private func adjustmentsFromLognorms() -> [Int] {
     var level = [Int](repeating: 0, count: Self.bands)
     var peak = Int.min
