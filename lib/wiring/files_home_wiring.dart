@@ -54,7 +54,7 @@ import 'dart:io';
 import 'package:dovo_data/dovo_data.dart' show AppStorage, LibraryRepository;
 import 'package:dovo_documents/dovo_documents.dart' show SavedSignaturesSettingsSection;
 import 'package:dovo_domain/dovo_domain.dart' show MediaRef;
-import 'package:dovo_engine/dovo_engine.dart' show MpvFrameGrabber, MpvFrameGrabberSurface;
+import 'package:dovo_engine/dovo_engine.dart' show MpvFrameGrabber, MpvFrameGrabberSurface, PigeonAvPlayerHost;
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/library/file_actions/file_actions.dart';
@@ -379,6 +379,21 @@ Future<LibraryStore> _openStore(String root, BackupFlagPort backup) async {
 /// surface is mounted under the Home ([MpvFrameGrabberSurface]), which stays under every route.
 final MpvFrameGrabber appFrameGrabber = MpvFrameGrabber();
 
+/// Video frames from Dovo's native engine (its own readers and decoders) for files AVFoundation
+/// can't read: iOS, where libmpv is not in the app.
+final class _NativeVideoFrames implements VideoFrameFallback {
+  @override
+  Future<bool> grab({required String path, required int maxPixels, required String outputPath}) async {
+    try {
+      return await PigeonAvPlayerHost.instance
+          .grabFrame(path, maxPixels, outputPath)
+          .timeout(const Duration(seconds: 12), onTimeout: () => false);
+    } on Object {
+      return false;
+    }
+  }
+}
+
 /// Video frames from libmpv for files the platform thumbnailers can't read (MKV and the like).
 final class _MpvVideoFrames implements VideoFrameFallback {
   _MpvVideoFrames(this._grabber);
@@ -395,7 +410,7 @@ Future<ThumbnailService> _openThumbnails(String cache, {required bool native}) {
   final flags = NativeBackupFlags();
   return openThumbnailService(
     cacheDir: cache,
-    videoFallback: _MpvVideoFrames(appFrameGrabber),
+    videoFallback: Platform.isIOS ? _NativeVideoFrames() : _MpvVideoFrames(appFrameGrabber),
     excludeFromBackup: (path) async {
       try {
         await flags.setExcludedFromBackup(path, excluded: true);
@@ -813,7 +828,8 @@ class FilesHomeState extends State<FilesHome> {
 }
 
 /// [home] with the frame grabber's 1×1 surface painted under it (MKV thumbnails, owner 2026-11-23).
-Widget _withFrameGrabber(Widget home) => Stack(
+/// iOS has no libmpv: its thumbnails come from the native engine, which needs no surface.
+Widget _withFrameGrabber(Widget home) => Platform.isIOS ? home : Stack(
       fit: StackFit.expand,
       children: [
         Positioned(left: 0, top: 0, child: MpvFrameGrabberSurface(grabber: appFrameGrabber)),

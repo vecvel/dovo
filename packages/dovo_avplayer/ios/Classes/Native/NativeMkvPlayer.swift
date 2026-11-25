@@ -52,7 +52,7 @@ extension NativeMkvProbe {
                                                          reason: "native: codec not supported"))
           return
         }
-        continuation.resume(returning: AvCanPlayResult(playable: true, hasVideo: true,
+        continuation.resume(returning: AvCanPlayResult(playable: true, hasVideo: plan.video != nil,
                                                        hasAudio: !plan.audios.isEmpty, reason: nil))
       }
     }
@@ -65,6 +65,8 @@ final class NativeMkvPlayer: NSObject {
   // Main-thread state.
   private var plan: NativeMkvProbe.Plan?
   private var subtitles: NativeSubtitles?
+  /// The user's audio, picture and subtitle settings (NativeMkvPlayerSettings.swift).
+  let settings: NativePlayerSettings
   private var url: URL?
   private var loading = false
   private var opened = false
@@ -112,12 +114,18 @@ final class NativeMkvPlayer: NSObject {
   private var demuxer: MediaReader?
   private var qRunning = false
   private var qVideoTrack = 0
+  /// The track seeks align to: the video's, or an audio-only file's first audio track.
+  private var qSeekTrack = 0
   private var qVideoFormat: CMVideoFormatDescription?
   /// MPEG-1 / MPEG-2 on the hardware path: the sequence header put in front of keyframes.
   private var qVideoKeyframePrefix: Data?
   private var qVideoFrameNs: Int64 = 41_708_333
   private var qAudioTrack: Int?
   private var qAudio: NativeFormats.Audio?
+  /// Audio played this much later than the picture (negative: earlier); the user's audio delay.
+  private var qAudioOffsetNs: Int64 = 0
+  /// The user's audio processing (equalizer, night mode, levelling, downmix, boost), or nil.
+  private var qProcessor: NativeAudioProcessor?
   private var qDecoder: NativePcmDecoder?
   private var qVideoOff = false
   private var qHeld = false
@@ -141,8 +149,11 @@ final class NativeMkvPlayer: NSObject {
   private static let stallAheadNs: Int64 = 250_000_000
   private static let resumeAheadNs: Int64 = 2_000_000_000
 
-  init(onChange: @escaping () -> Void) {
+  /// [settings] are the session's (they outlive one file: what the user set before or between
+  /// files applies to the next one).
+  init(settings: NativePlayerSettings = NativePlayerSettings(), onChange: @escaping () -> Void) {
     self.onChange = onChange
+    self.settings = settings
     super.init()
     displayLayer.videoGravity = .resizeAspect
     displayLayer.backgroundColor = UIColor.black.cgColor
@@ -172,10 +183,10 @@ final class NativeMkvPlayer: NSObject {
         // No hardware format: a software decoder, or libmpv when it can't take the stream.
         // Interlaced H.264 / MPEG-2 decode in hardware into the picture path, which deinterlaces.
         var decoder: NativeVideoDecoder?
-        if let format = plan.videoFormat {
-          decoder = NativeHardwareVideoDecoder.forInterlaced(plan.video, format: format)
-        } else {
-          decoder = NativeVideoDecoders.make(for: plan.video)
+        if let video = plan.video, let format = plan.videoFormat {
+          decoder = NativeHardwareVideoDecoder.forInterlaced(video, format: format)
+        } else if let video = plan.video {
+          decoder = NativeVideoDecoders.make(for: video)
           if decoder == nil {
             continuation.resume(returning: nil)
             return
@@ -188,32 +199,40 @@ final class NativeMkvPlayer: NSObject {
     guard !disposed else { return false }
     loading = false
     guard let (demuxer, plan, subtitles, decoder) = made else { return false }
-    let frameNs = plan.video.defaultDurationNs ?? 41_708_333
+    let frameNs = plan.video?.defaultDurationNs ?? 41_708_333
     if let decoder {
       let sync = synchronizer
       videoPipeline = NativeVideoPipeline(decoder: decoder, layer: displayLayer, frameNs: frameNs) {
         (NativeSamples.ns(sync.currentTime()), sync.rate > 0)
       }
+      if settings.forceDeinterlace { applyDeinterlace() }
+      applyVideoAdjust()
     }
     self.plan = plan
     self.subtitles = subtitles
+    if let style = settings.subtitleStyle { subtitles.applyStyle(style) }
+    applyAudioSettings()
     subtitles.select(subtitles.defaultTrackId)
     durationNs = demuxer.durationNs
-    pictureSize = NativeFormats.displaySize(plan.video)
+    pictureSize = plan.video.map(NativeFormats.displaySize) ?? .zero
     surface?.nativePictureSize = pictureSize
     let audio = plan.audios.first { $0.track.isDefault } ?? plan.audios.first
     selectedAudio = audio?.track.number
     desiredRate = Self.clampRate(Float(request.rate))
     audioRenderer.volume = Float(min(max(request.volume, 0), 1))
+    settings.volume = min(max(request.volume, 0), 3)
     audioRenderer.isMuted = request.muted
     synchronizer.addRenderer(displayLayer)
     if audio != nil { synchronizer.addRenderer(audioRenderer) }
     let startNs = max(0, request.startMs ?? 0) * 1_000_000
     await onQueue {
       self.demuxer = demuxer
-      self.qVideoTrack = plan.video.number
+      // An audio-only file: no packet matches track 0; seeks use the audio track's timing.
+      self.qAudioOffsetNs = self.settings.audioDelayMs * 1_000_000
+      self.qVideoTrack = plan.video?.number ?? 0
+      self.qSeekTrack = plan.video?.number ?? (plan.audios.first?.track.number ?? 0)
       self.qVideoFormat = plan.videoFormat
-      self.qVideoKeyframePrefix = plan.videoFormat == nil ? nil : NativeFormats.mpegSequenceHeader(plan.video)
+      self.qVideoKeyframePrefix = plan.video.flatMap { plan.videoFormat == nil ? nil : NativeFormats.mpegSequenceHeader($0) }
       self.qVideoFrameNs = frameNs
       self.setAudio(audio?.track.number, audio?.format)
       self.qRunning = true
@@ -273,7 +292,10 @@ final class NativeMkvPlayer: NSObject {
   private func setAudio(_ track: Int?, _ format: NativeFormats.Audio?) {
     qAudioTrack = track
     qAudio = format
-    qDecoder = format.flatMap { $0.passthrough == nil ? $0.makeDecoder() : nil }
+    // Audio the renderer could take compressed is decoded here too while processing is on.
+    let process = qProcessor != nil
+    qDecoder = format.flatMap { $0.passthrough == nil || process ? $0.makeDecoder() : nil }
+    qProcessor?.reset()
   }
 
   private func startPumping() {
@@ -298,6 +320,7 @@ final class NativeMkvPlayer: NSObject {
     displayLayer.flush()
     audioRenderer.flush()
     qDecoder?.reset()
+    qProcessor?.reset()
     pendingVideo.removeAll()
     pendingAudio.removeAll()
     eof = false
@@ -310,7 +333,7 @@ final class NativeMkvPlayer: NSObject {
     dropBeforeNs = ns
     needKeyframe = true
     // Far enough back for the audio decoder's pre-roll (frames before [ns] stay hidden).
-    demuxer?.seek(toNs: ns > 0 ? max(0, ns - (qDecoder?.preRollNs ?? 0)) : 0, videoTrack: qVideoTrack)
+    demuxer?.seek(toNs: ns > 0 ? max(0, ns - (qDecoder?.preRollNs ?? 0)) : 0, videoTrack: qSeekTrack)
     pump()
   }
 
@@ -401,7 +424,7 @@ final class NativeMkvPlayer: NSObject {
         setAudio(p.track, format)
         audio = format
       }
-      let pts = p.ptsNs - audio.delayNs
+      let pts = p.ptsNs - audio.delayNs + qAudioOffsetNs
       let end = pts + audio.frameNs
       lastEndNs = max(lastEndNs, end)
       if let decoder = qDecoder {
@@ -409,7 +432,7 @@ final class NativeMkvPlayer: NSObject {
         // before the target (or before the start: priming) and the container's end padding is cut.
         guard end > dropBeforeNs - decoder.preRollNs, let decoded = decoder.decode(p.data, ptsNs: pts),
               let sample = p.trimmedAudio(decoded, fromNs: max(dropBeforeNs, 0)) else { return }
-        pendingAudio.append(sample)
+        pendingAudio.append(qProcessor?.process(sample) ?? sample)
       } else {
         guard end > dropBeforeNs, let format = audio.passthrough,
               let sample = NativeSamples.audio(p.data, format: format, ptsNs: pts) else { return }
@@ -513,7 +536,87 @@ final class NativeMkvPlayer: NSObject {
     onChange()
   }
 
+  /// Restyles the open file's subtitles and redraws the current one.
+  @MainActor
+  func applySubtitleStyle() {
+    guard let style = settings.subtitleStyle, let subtitles else { return }
+    subtitles.applyStyle(style)
+    updateSubtitle(force: true)
+  }
+
+  func applyVideoAdjust() { videoPipeline?.setAdjust(settings.videoAdjust) }
+
+  /// Forced deinterlacing: every picture through the deinterlacer at field rate; off, interlaced
+  /// pictures still deinterlace from the stream's own flags.
+  func applyDeinterlace() {
+    videoPipeline?.setForceDeinterlace(settings.forceDeinterlace)
+  }
+
+  /// The volume asked for, 0–3 (the renderer plays up to 1; the processor boosts above).
+  private var requestedVolume: Double {
+    get { settings.volume }
+    set { settings.volume = newValue }
+  }
+
+  /// Hands the audio settings to the demux queue's processor. Turning processing on or off for
+  /// audio the renderer takes compressed switches its decode path, so the audio is read again
+  /// from the playhead.
+  func applyAudioSettings() {
+    let wanted = NativeAudioProcessor.Settings(settings.audioFilter, volume: settings.volume)
+    queue.async { [self] in
+      let had = qProcessor != nil
+      if wanted.isNeutral {
+        qProcessor = nil
+      } else if let processor = qProcessor {
+        processor.update(wanted)
+      } else {
+        qProcessor = NativeAudioProcessor(settings: wanted)
+      }
+      let switched = had != (qProcessor != nil) && qAudio?.passthrough != nil
+      guard switched else { return }
+      setAudio(qAudioTrack, qAudio)
+      DispatchQueue.main.async { [self] in
+        guard opened else { return }
+        Task { @MainActor in await self.seek(positionMs: self.currentNs / 1_000_000, exact: true) }
+      }
+    }
+  }
+
+  /// Subtitles shown this much later than their timestamps (negative: earlier).
+  private var subtitleDelayNs: Int64 { settings.subtitleDelayMs * 1_000_000 }
+
+  /// The user's subtitle delay; takes effect on the next frame.
+  @MainActor
+  func setSubtitleDelay(ms: Int64) {
+    settings.subtitleDelayMs = ms
+    updateSubtitle(force: true)
+  }
+
+  /// The user's audio delay: audio queued from here on is shifted, and what is already queued is
+  /// read again from the playhead (an exact seek) so the change is heard at once.
+  @MainActor
+  func setAudioDelay(ms: Int64) async {
+    guard opened else { return }
+    settings.audioDelayMs = ms
+    let ns = ms * 1_000_000
+    await onQueue { self.qAudioOffsetNs = ns }
+    await seek(positionMs: currentNs / 1_000_000, exact: true)
+  }
+
+  /// Loads a subtitle file and shows it; false when it can't be read.
+  @MainActor
+  func addSubtitleFile(_ url: URL) -> Bool {
+    guard opened, let subtitles, let id = subtitles.addFile(url) else { return false }
+    if let style = settings.subtitleStyle { subtitles.applyStyle(style) }
+    subtitles.select(id)
+    updateSubtitle(force: true)
+    onChange()
+    return true
+  }
+
   func setVolume(_ volume: Double) {
+    requestedVolume = min(max(volume, 0), 3)
+    applyAudioSettings()
     audioRenderer.volume = Float(min(max(volume, 0), 1))
     onChange()
   }
@@ -533,9 +636,9 @@ final class NativeMkvPlayer: NSObject {
   }
 
   func stepFrames(_ count: Int64) {
-    guard opened, count != 0, let plan else { return }
+    guard opened, count != 0, let plan, let video = plan.video else { return }
     pause()
-    let frame = plan.video.defaultDurationNs ?? 41_708_333
+    let frame = video.defaultDurationNs ?? 41_708_333
     let target = currentNs + Int64(max(min(count, 1000), -1000)) * frame
     Task { @MainActor in await self.seek(positionMs: max(0, target) / 1_000_000, exact: true) }
   }
@@ -571,8 +674,11 @@ final class NativeMkvPlayer: NSObject {
 
   private var tracks: [AvTrackMsg] {
     guard let plan else { return [] }
-    var out = [AvTrackMsg(id: "v\(plan.video.number)", kind: "video", selected: true, title: plan.video.name,
-                          language: plan.video.language)]
+    var out: [AvTrackMsg] = []
+    if let video = plan.video {
+      out.append(AvTrackMsg(id: "v\(video.number)", kind: "video", selected: true, title: video.name,
+                            language: video.language))
+    }
     for (track, _) in plan.audios {
       out.append(AvTrackMsg(id: "a\(track.number)", kind: "audio", selected: track.number == selectedAudio,
                             title: track.name, language: track.language))
@@ -659,7 +765,7 @@ final class NativeMkvPlayer: NSObject {
       surface.setNativeSubtitle(nil, force: force)
       return
     }
-    let image = subtitles.image(atNs: currentNs, size: surface.nativeSubtitlePixelSize)
+    let image = subtitles.image(atNs: currentNs - subtitleDelayNs, size: surface.nativeSubtitlePixelSize)
     surface.setNativeSubtitle(image?.image, force: force)
     let animated = image?.animated ?? false
     if animated != (frameLink != nil) { updateFrameLink(animated: animated) }
@@ -845,7 +951,7 @@ final class NativeMkvPlayer: NSObject {
   /// TV) is never disturbed. The software path saves the picture it already shows when it has one.
   @MainActor
   func snapshot(atNs: Int64? = nil) async -> Data? {
-    guard opened, let url, let plan else { return nil }
+    guard opened, let url, let plan, let video = plan.video else { return nil }
     let target = atNs ?? currentNs
     let shown = videoPipeline?.picture(atNs: target)
     return await withCheckedContinuation { (continuation: CheckedContinuation<Data?, Never>) in
@@ -854,13 +960,39 @@ final class NativeMkvPlayer: NSObject {
         if let shown {
           png = Self.png(shown)
         } else if let format = plan.videoFormat {
-          png = Self.decodeFrame(url: url, track: plan.video.number, format: format,
-                                 keyframePrefix: NativeFormats.mpegSequenceHeader(plan.video), atNs: target)
+          png = Self.decodeFrame(url: url, track: video.number, format: format,
+                                 keyframePrefix: NativeFormats.mpegSequenceHeader(video), atNs: target)
         } else {
-          png = Self.decodeSoftwareFrame(url: url, track: plan.video, atNs: target)
+          png = Self.decodeSoftwareFrame(url: url, track: video, atNs: target)
         }
         continuation.resume(returning: png)
       }
+    }
+  }
+
+  /// A thumbnail of the video at [url] (any container the readers know): the frame about a tenth
+  /// of the way in (at most 30 s), scaled so its longer side is at most [maxPixels], as PNG. Runs on
+  /// the calling thread; nil when no frame could be decoded.
+  static func thumbnail(url: URL, maxPixels: Int) -> Data? {
+    guard let reader = MediaReaders.open(url), let plan = NativeProbe.plan(reader), let video = plan.video else { return nil }
+    let duration = max(reader.durationNs, 0)
+    let target = min(duration / 10, 30_000_000_000)
+    let png: Data?
+    if let format = plan.videoFormat {
+      png = decodeFrame(url: url, track: video.number, format: format,
+                        keyframePrefix: NativeFormats.mpegSequenceHeader(video), atNs: target)
+    } else {
+      png = decodeSoftwareFrame(url: url, track: video, atNs: target)
+    }
+    guard let png, maxPixels > 0, let image = UIImage(data: png) else { return png }
+    let longest = max(image.size.width, image.size.height)
+    guard longest > CGFloat(maxPixels) else { return png }
+    let scale = CGFloat(maxPixels) / longest
+    let size = CGSize(width: (image.size.width * scale).rounded(), height: (image.size.height * scale).rounded())
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    return UIGraphicsImageRenderer(size: size, format: format).pngData { _ in
+      image.draw(in: CGRect(origin: .zero, size: size))
     }
   }
 
@@ -953,7 +1085,8 @@ final class NativeMkvPlayer: NSObject {
 
   /// The open file and what plays of it (nil before it opened or after an error).
   var castSource: (url: URL, plan: NativeMkvProbe.Plan)? {
-    guard opened, errorCode == nil, let url, let plan else { return nil }
+    // Only a file with a picture goes to the TV (an audio-only one plays on the phone's route).
+    guard opened, errorCode == nil, let url, let plan, plan.video != nil else { return nil }
     return (url, plan)
   }
 
@@ -961,7 +1094,7 @@ final class NativeMkvPlayer: NSObject {
   var positionMs: Int64 { currentNs / 1_000_000 }
   var selectedAudioTrack: Int? { selectedAudio }
   var selectedSubtitleId: String? { subtitles?.selectedId }
-  var frameDurationNs: Int64 { plan?.video.defaultDurationNs ?? 41_708_333 }
+  var frameDurationNs: Int64 { plan?.video?.defaultDurationNs ?? 41_708_333 }
   /// Subtitle files next to the video, for the TV.
   var castSidecars: [NativeHlsTextTrack] { subtitles?.castSidecars ?? [] }
 
@@ -1112,7 +1245,7 @@ final class NativeMkvPlayer: NSObject {
       durationMs: durationNs / 1_000_000,
       bufferedMs: min(bufferedNs, durationNs) / 1_000_000,
       rate: Double(desiredRate),
-      volume: Double(audioRenderer.volume),
+      volume: settings.volume,
       muted: audioRenderer.isMuted,
       width: Int64(pictureSize.width),
       height: Int64(pictureSize.height),

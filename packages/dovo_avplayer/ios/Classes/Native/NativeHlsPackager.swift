@@ -106,7 +106,7 @@ final class NativeHlsPackager {
   func prepare() -> Bool {
     guard let reader = source.open() else { return false }
     let plan = source.plan
-    let videoTrack = plan.video.number
+    let videoTrack = plan.videoTrack.number
 
     // The first packets of each audio track (stream headers and the decoded format) and the
     // first video keyframe.
@@ -122,7 +122,7 @@ final class NativeHlsPackager {
       if key != nil && wanted.allSatisfy({ probes[$0]?.count ?? 0 >= 48 }) { break }
     }
     firstKeyframe = key
-    openGops = key.map { NativeHlsVideo.opensGop(plan.video, keyframe: $0.data) } ?? false
+    openGops = key.map { NativeHlsVideo.opensGop(plan.videoTrack, keyframe: $0.data) } ?? false
 
     // Pass-through unless the TV can't decode the video or a GOP is too long to keep whole.
     let keys = reader.keyframeTimesNs(track: videoTrack)
@@ -211,8 +211,8 @@ final class NativeHlsPackager {
       if let format = plan.videoFormat,
          NativeVideoTranscoder.hardwareDecodes(format, keyframe: key.data, ptsNs: key.ptsNs) {
         path = .hardware(format)
-      } else if NativeVideoDecoders.handles(plan.video) {
-        let track = plan.video
+      } else if NativeVideoDecoders.handles(plan.videoTrack) {
+        let track = plan.videoTrack
         path = .software { NativeVideoDecoders.make(for: track) }
       }
     } else if let format = plan.videoFormat {
@@ -251,8 +251,8 @@ final class NativeHlsPackager {
       variantLock.unlock()
       return nil
     }
-    let burner = NativeHlsBurner(track: number, width: plan.video.width, height: plan.video.height,
-                                 transfer: plan.video.colour.transfer)
+    let burner = NativeHlsBurner(track: number, width: plan.videoTrack.width, height: plan.videoTrack.height,
+                                 transfer: plan.videoTrack.colour.transfer)
     let made = (video: video, burner: burner, initSegment: video.initSegment())
     variantLock.lock()
     defer { variantLock.unlock() }
@@ -559,7 +559,7 @@ final class NativeHlsPackager {
   private func produce(_ n: Int, _ prefixes: Set<String>, reader: NativeHlsReader) -> [String: Data] {
     guard let index, let range = index.range(n) else { return [:] }
     let plan = source.plan
-    let videoTrack = plan.video.number
+    let videoTrack = plan.videoTrack.number
     let videoWork = prefixes.filter(isVideo).compactMap { p in videoVariant(p).map { (prefix: p, video: $0.video, burner: $0.burner) } }
     let wantsVideo = !videoWork.isEmpty
     let decodesLead = videoWork.contains { $0.video.transcoder != nil }

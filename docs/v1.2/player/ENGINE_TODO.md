@@ -99,18 +99,34 @@ yet**. Resume each one by building the harness first, then continuing the list b
 - [ ] AirPlay on the owner's Apple TV: every container and every subtitle kind, burned in.
 - [ ] Play the owner's own library and log every file that fails.
 
-## 4. Step 6: iOS without libmpv/FFmpeg (after the test pass)
+## 4. Step 6: iOS without libmpv/FFmpeg (branch `step6`, code done 2026-11-25, compile-checked)
 
-- [ ] Routing never picks mpv on iOS, and links with headers go through `HttpByteSource`.
-- [ ] Audio-only files play on the native path.
-- [ ] Move the remaining media_kit uses off iOS (player controller, picture, video viewport,
-      subtitle layer, selection actions, frame grabber).
-- [ ] Remove `media_kit_libs_ios_video` from the iOS build only; Android, macOS and Windows
-      keep their libs.
-- [ ] dav1d as a standalone AV1 decoder for iPhones without hardware AV1, credited on Licences.
-- [ ] Drop the mpv/FFmpeg/libass entries from the iOS Licences screen.
-- [ ] Measure the app size before and after.
-- [ ] Remove each codec's mpv fallback only after that codec passes the test pass.
+- [x] The hybrid player's fallback on iOS is the native engine (`AvPlayerEngine.forceNative`):
+      every file AVPlayer can't play, links with HTTP headers, and every setting AVPlayer can't
+      apply go there. Routing never reaches libmpv on iOS.
+- [x] Audio-only files play natively; a file with one undecodable audio track plays the others.
+- [x] mpv-only settings rebuilt natively: audio and subtitle delay, a picked subtitle file,
+      volume up to 300 % with a limiter, 10-band EQ, night mode, loudness levelling, downmix,
+      subtitle style, forced deinterlacing, picture adjustments. They persist across files.
+- [x] MKV and other thumbnails come from the native engine (`grabFrame`), not libmpv.
+- [x] `media_kit_libs_video` replaced by the Android/macOS/Windows/Linux libs: no libmpv or
+      FFmpeg in the iOS app; media_kit_video builds its iOS stub.
+- [x] dav1d 1.5.1 (official VideoLAN source, `tool/build_dav1d_xcframework.sh`, SHA-256 pinned)
+      for AV1 where the device has no AV1 hardware; AV1 hardware path added for A17 Pro and later.
+- [x] iOS Licences drop mpv, FFmpeg (player), libass and the other libmpv libraries; dav1d stays.
+- [x] Link streaming rebuilt: small first request plus the file's tail in parallel, read-ahead
+      sized from consumption (about 45 s, up to 96 MB), up to 4 parallel range requests nearest
+      first, adaptive chunk size, seek-aware cancelling, retries, shared keep-alive session,
+      progressive download for servers without ranges.
+- [ ] Picture adjustments on the hardware-decoded path (H.264/HEVC sent compressed to the display
+      layer): needs a decode-to-pictures path for those codecs; today they apply to pictures the
+      engine decodes itself (software codecs, interlaced video).
+- [ ] Forced deinterlacing on the hardware-decoded progressive path: same dependency.
+- [ ] Secondary subtitles and raw mpv properties have no native equivalent (they did nothing
+      useful on iOS before either); decide whether the UI hides them on iOS.
+- [ ] Measure the app size before and after on the phone build.
+- [ ] Device test: every container, links with headers, audio-only files, each setting, AV1 on an
+      older iPhone (dav1d) and on the 17 (hardware).
 
 ## 5. Known gaps to keep an eye on
 

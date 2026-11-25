@@ -55,21 +55,21 @@ final class NativeHlsVideo {
 
   /// Whether the TV takes [plan]'s video as it is.
   static func passesThrough(_ plan: NativeMkvProbe.Plan) -> Bool {
-    guard let config = plan.video.codecPrivate else { return false }
-    return NativeHlsVideoPolicy.receiverDecodes(codecId: plan.video.codecId, config: config)
+    guard let config = plan.videoTrack.codecPrivate else { return false }
+    return NativeHlsVideoPolicy.receiverDecodes(codecId: plan.videoTrack.codecId, config: config)
   }
 
   /// Whether a subtitle can be burnt into [plan]'s video: not into Dolby Vision profile 5, whose
   /// pictures are in the stream's own colour space that only a Dolby Vision display shows right.
   static func canBurn(_ plan: NativeMkvProbe.Plan) -> Bool {
-    guard let dv = plan.video.dolbyVision, let info = DolbyVisionInfo(dv.record) else { return true }
+    guard let dv = plan.videoTrack.dolbyVision, let info = DolbyVisionInfo(dv.record) else { return true }
     return info.profile != 5
   }
 
   /// The rendition of [plan]'s video: passed through when the TV decodes it and [transcode] is off,
   /// else re-encoded from the pictures [decode] makes (nil: nothing on this device decodes it).
   init?(plan: NativeMkvProbe.Plan, transcode: Bool, decode: NativeVideoTranscoder.Decode?) {
-    let t = plan.video
+    let t = plan.videoTrack
     track = t
     width = t.width
     height = t.height

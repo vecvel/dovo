@@ -83,6 +83,63 @@ final class NativeSubtitles {
     }
   }
 
+  /// Loads a subtitle file the user picked (SRT, or ASS / SSA / VTT through the ASS reader) as a new
+  /// track; its id, or nil when it can't be read.
+  func addFile(_ url: URL) -> String? {
+    guard let text = Self.text(url) else { return nil }
+    lock.lock()
+    defer { lock.unlock() }
+    let id = "f\(tracks.count)"
+    let ext = url.pathExtension.lowercased()
+    if ext == "srt" {
+      let events = Self.srtEvents(text)
+      guard !events.isEmpty else { return nil }
+      scripts[id] = AssScript.srt()
+      sidecarEvents[id] = events
+    } else {
+      let (script, events) = AssEvents.fromFile(text)
+      guard !events.isEmpty else { return nil }
+      scripts[id] = script
+      sidecarEvents[id] = events
+    }
+    tracks.append(Track(id: id, title: url.deletingPathExtension().lastPathComponent, language: nil, isDefault: false,
+                        isForced: false, kind: ext == "srt" ? .srt : .ass, embedded: nil))
+    return id
+  }
+
+  /// The user's subtitle style over plain-text tracks (SRT, teletext, subtitle files), and over
+  /// ASS ones when it overrides their own styling. Sizes follow the player's scale: 55 is the
+  /// default size, borders and shadows in the same units, the position 0–100 from the top.
+  func applyStyle(_ style: AvSubtitleStyleMsg) {
+    lock.lock()
+    defer { lock.unlock() }
+    for track in tracks {
+      guard let script = scripts[track.id], track.kind == .srt || track.kind == .teletext || style.overrideAss else {
+        continue
+      }
+      let unit = script.playResY / 288 * CGFloat(style.scale)
+      script.restyle { s in
+        if !style.fontFamily.isEmpty, style.fontFamily != "Figtree" { s.font = style.fontFamily }
+        s.size = 16 * CGFloat(style.fontSize / 55) * unit
+        s.primary = Self.color(style.fontColor)
+        s.outline = Self.color(style.borderColor)
+        s.outlineWidth = 1.2 * CGFloat(style.borderSize / 3) * unit
+        s.shadow = 0.8 * CGFloat(style.shadowOffset / 1.5) * unit
+        let box = Self.color(style.backgroundColor)
+        s.boxBorder = box.a > 0
+        if box.a > 0 { s.back = box }
+        // 100 is the bottom margin the plain style uses; lower values move the line up.
+        s.marginV = (14 + CGFloat(100 - min(max(style.verticalPosition, 0), 100)) / 100 * 260) * script.playResY / 288
+      }
+    }
+    cacheKey = ""
+  }
+
+  private static func color(_ argb: Int64) -> AssColor {
+    AssColor(r: CGFloat((argb >> 16) & 0xFF) / 255, g: CGFloat((argb >> 8) & 0xFF) / 255,
+             b: CGFloat(argb & 0xFF) / 255, a: CGFloat((argb >> 24) & 0xFF) / 255)
+  }
+
   /// libmpv's default choice: a sidecar file first, then a forced track, then one flagged default.
   var defaultTrackId: String? {
     (tracks.first { $0.embedded == nil } ?? tracks.first { $0.isForced } ?? tracks.first { $0.isDefault })?.id

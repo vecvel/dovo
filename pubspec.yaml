@@ -67,9 +67,13 @@ dependencies:
 
   # Native libraries for media_kit (the app must carry these; dovo_engine and dovo_features
   # depend on media_kit and media_kit_video themselves).
-  media_kit_libs_video: ^1.0.7
+  # Not media_kit_libs_video: that bundle carries libmpv for iOS too, and the iOS app plays with
+  # Dovo's own native engine (docs/v1.2/player/NATIVE_ENGINE.md). Without libmpv on iOS,
+  # media_kit_video builds its iOS stub and the app links no FFmpeg or libmpv there.
   media_kit_libs_android_video: ^1.3.8
-  media_kit_libs_ios_video: ^1.1.4
+  media_kit_libs_macos_video: ^1.1.4
+  media_kit_libs_windows_video: ^1.0.11
+  media_kit_libs_linux: ^1.2.1
 
   # Platform & Hardware Integration
   file_selector: ^0.9.4
