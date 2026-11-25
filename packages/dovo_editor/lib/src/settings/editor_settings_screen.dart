@@ -48,7 +48,7 @@ class EditorSettingsScreen extends ConsumerWidget {
               return ListView(
                 key: const ValueKey('editor-settings-list'),
                 padding: DovoSpacing.pageInsets(constraints.maxWidth).copyWith(
-                  top: dovoInnerTopInset,
+                  top: MediaQuery.paddingOf(context).top + dovoInnerTopInset,
                   bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
                 ),
                 children: [

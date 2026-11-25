@@ -153,7 +153,7 @@ class _DovoStreamCheckScreenState extends ConsumerState<DovoStreamCheckScreen> {
             return SingleChildScrollView(
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: insets.copyWith(
-                top: dovoInnerTopInset,
+                top: MediaQuery.paddingOf(context).top + dovoInnerTopInset,
                 bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
               ),
               child: Column(

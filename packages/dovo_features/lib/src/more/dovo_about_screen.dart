@@ -46,7 +46,7 @@ class DovoAboutScreen extends ConsumerWidget {
             final insets = DovoSpacing.pageInsets(constraints.maxWidth);
             return ListView(
               padding: insets.copyWith(
-                top: dovoInnerTopInset,
+                top: MediaQuery.paddingOf(context).top + dovoInnerTopInset,
                 bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
               ),
               children: [

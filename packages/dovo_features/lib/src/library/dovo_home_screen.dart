@@ -709,7 +709,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
           builder: (context, constraints) => HomeProjectsPane(
             onOpenProjects: widget.callbacks.onOpenProjects!,
             padding: dovoLibraryInsets(constraints.maxWidth).copyWith(
-              top: homeTabTopInset,
+              top: MediaQuery.paddingOf(context).top + homeTabTopInset,
               bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
             ),
           ),
@@ -721,7 +721,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
       builder: (context, constraints) {
         final insets = dovoLibraryInsets(constraints.maxWidth);
         final padding = insets.copyWith(
-          top: homeTabTopInset,
+          top: MediaQuery.paddingOf(context).top + homeTabTopInset,
           bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
         );
         // The screen reads the latest library state itself (it lives on its own route).
@@ -778,6 +778,8 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
                 scrolledSeparatorColor: homeTabStripSeparatorColor,
                 separatorWidth: homeTabStripSeparatorWidth,
                 scrollDepth: 2,
+                // Each tab page (and the search's every-file view) keeps its own scroll position.
+                contentKey: (selected, showAll),
                 topBar: LayoutBuilder(
                   builder: (context, constraints) {
                     final insets = dovoLibraryInsets(constraints.maxWidth);
@@ -808,17 +810,14 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
                           onSelected: _selectTab,
                           padding: insets,
                         ),
+                        // The one "Filtered: …" capsule of the current tab, part of the header
+                        // so the pages scroll under it like under the strip.
+                        _FilterCapsuleSlot(tab: sortable ? selected : null),
                       ],
                     );
                   },
                 ),
-                body: Column(
-                  children: [
-                    // The one "Filtered: …" capsule of the current tab (always in the tree, so
-                    // the tab pages below keep their state when it appears).
-                    _FilterCapsuleSlot(tab: sortable ? selected : null),
-                    Expanded(
-                      child: Stack(
+                body: Stack(
                   children: [
                     Positioned.fill(
                       child: Builder(
@@ -854,9 +853,6 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
                         ),
                       ),
                   ],
-                      ),
-                    ),
-                  ],
                 ),
               ),
             ),
@@ -873,7 +869,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
       builder: (context, constraints) => HomeEmptyTabPane(
         tab: null,
         padding: dovoLibraryInsets(constraints.maxWidth).copyWith(
-          top: homeTabTopInset,
+          top: MediaQuery.paddingOf(context).top + homeTabTopInset,
           bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
         ),
       ),
@@ -890,7 +886,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
       builder: (context, constraints) {
         final insets = dovoLibraryInsets(constraints.maxWidth);
         final padding = insets.copyWith(
-          top: homeTabTopInset,
+          top: MediaQuery.paddingOf(context).top + homeTabTopInset,
           bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
         );
         if (tab != HomeTab.home) return HomeEmptyTabPane(tab: tab, padding: padding);

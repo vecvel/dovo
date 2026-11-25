@@ -70,7 +70,7 @@ class DovoMoreScreen extends StatelessWidget {
             return ListView(
               key: const PageStorageKey('more-list'),
               padding: insets.copyWith(
-                top: DovoSpacing.sm,
+                top: MediaQuery.paddingOf(context).top + DovoSpacing.sm,
                 bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
               ),
               children: [

@@ -435,7 +435,7 @@ class _DovoLicensesScreenState extends State<DovoLicensesScreen> {
             final insets = DovoSpacing.pageInsets(constraints.maxWidth);
             return ListView.builder(
               padding: insets.copyWith(
-                top: dovoInnerTopInset,
+                top: MediaQuery.paddingOf(context).top + dovoInnerTopInset,
                 bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
               ),
               itemCount: items.length,

@@ -103,7 +103,7 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final insets = dovoLibraryInsets(constraints.maxWidth);
-        final padding = insets.copyWith(top: homeTabTopInset, bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl);
+        final padding = insets.copyWith(top: MediaQuery.paddingOf(context).top + homeTabTopInset, bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl);
         _contentWidth = constraints.maxWidth - padding.horizontal;
         final slivers = switch (at) {
           FoldersRoot() => _root(store),

@@ -74,7 +74,7 @@ class _DocumentsTabState extends ConsumerState<DocumentsTab> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final insets = dovoLibraryInsets(constraints.maxWidth);
-        final padding = insets.copyWith(top: homeTabTopInset, bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl);
+        final padding = insets.copyWith(top: MediaQuery.paddingOf(context).top + homeTabTopInset, bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl);
         final side = padding.copyWith(top: 0, bottom: 0);
         final columns = documentsTabColumns(constraints.maxWidth - side.horizontal);
         return LibraryEntrySelectionRegion(

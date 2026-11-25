@@ -88,13 +88,17 @@ class _DovoFolderScreenState extends ConsumerState<DovoFolderScreen> {
             ],
           ),
           body: listingAsync.when(
-            loading: () => const Center(child: DovoSpinner(size: 28)),
-            error: (error, _) => DovoEmptyState(
-              icon: DovoIcons.error,
-              iconColor: DovoColors.errorLight,
-              title: "Couldn't open this folder",
-              message: dovoErrorMessage(error),
-              actions: [_tryAgainButton()],
+            // States that don't scroll sit below the frame's header (the body runs up under it).
+            loading: () => const SafeArea(bottom: false, child: Center(child: DovoSpinner(size: 28))),
+            error: (error, _) => SafeArea(
+              bottom: false,
+              child: DovoEmptyState(
+                icon: DovoIcons.error,
+                iconColor: DovoColors.errorLight,
+                title: "Couldn't open this folder",
+                message: dovoErrorMessage(error),
+                actions: [_tryAgainButton()],
+              ),
             ),
             data: (listing) => _body(context, listing, root, isDevice: isRoot && root.isDevice),
           ),
@@ -108,22 +112,28 @@ class _DovoFolderScreenState extends ConsumerState<DovoFolderScreen> {
 
   Widget _body(BuildContext context, DirectoryListing listing, LibraryFolder? root, {required bool isDevice}) {
     if (listing.hasError) {
-      return DovoEmptyState(
-        icon: DovoIcons.folderOff,
-        iconColor: DovoColors.errorLight,
-        title: "Can't open this folder",
-        message: listing.error,
-        actions: [_tryAgainButton()],
+      return SafeArea(
+        bottom: false,
+        child: DovoEmptyState(
+          icon: DovoIcons.folderOff,
+          iconColor: DovoColors.errorLight,
+          title: "Can't open this folder",
+          message: listing.error,
+          actions: [_tryAgainButton()],
+        ),
       );
     }
     if (listing.isEmpty) {
-      return DovoEmptyState(
-        icon: isDevice ? DovoIcons.device : DovoIcons.folderOpen,
-        title: isDevice ? 'No videos on this device yet' : 'No videos here',
-        message: _emptyMessage(context, isDevice: isDevice),
-        actions: [
-          DovoButton.secondary(label: 'Refresh', icon: DovoIcons.refresh, onPressed: _reload),
-        ],
+      return SafeArea(
+        bottom: false,
+        child: DovoEmptyState(
+          icon: isDevice ? DovoIcons.device : DovoIcons.folderOpen,
+          title: isDevice ? 'No videos on this device yet' : 'No videos here',
+          message: _emptyMessage(context, isDevice: isDevice),
+          actions: [
+            DovoButton.secondary(label: 'Refresh', icon: DovoIcons.refresh, onPressed: _reload),
+          ],
+        ),
       );
     }
 
@@ -140,7 +150,7 @@ class _DovoFolderScreenState extends ConsumerState<DovoFolderScreen> {
         return CustomScrollView(
           slivers: [
             SliverPadding(
-              padding: insets.copyWith(top: dovoInnerTopInset),
+              padding: insets.copyWith(top: MediaQuery.paddingOf(context).top + dovoInnerTopInset),
               sliver: SliverToBoxAdapter(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

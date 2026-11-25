@@ -43,7 +43,7 @@ class VideosTab extends ConsumerWidget {
       builder: (context, constraints) {
         final insets = dovoLibraryInsets(constraints.maxWidth);
         final padding =
-            insets.copyWith(top: homeTabTopInset, bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl);
+            insets.copyWith(top: MediaQuery.paddingOf(context).top + homeTabTopInset, bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl);
         final side = padding.copyWith(top: 0, bottom: 0);
         final gridWidth = constraints.maxWidth - side.horizontal;
         final columns = homeAdaptiveColumns(gridWidth);
