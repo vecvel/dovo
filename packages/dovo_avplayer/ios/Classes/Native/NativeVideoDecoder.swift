@@ -9,11 +9,26 @@
 import CoreVideo
 import Foundation
 
-/// One decoded picture, ready to show at [ptsNs].
+/// How a picture's lines were captured: all at once, or as two fields woven together (the one
+/// captured first named).
+enum NativeFieldOrder: Equatable {
+  case progressive
+  case topFirst
+  case bottomFirst
+
+  var isInterlaced: Bool { self != .progressive }
+}
+
+/// One decoded picture, ready to show at [ptsNs] for [durationNs] (nil: the stream's frame period).
 struct NativePicture {
   let pixels: CVPixelBuffer
   let ptsNs: Int64
   let durationNs: Int64?
+  /// Interlaced pictures are deinterlaced by the pipeline; progressive ones pass through.
+  var fieldOrder = NativeFieldOrder.progressive
+  /// The first field is shown again after the second (3:2 pulldown): the picture lasts three
+  /// field periods instead of two.
+  var repeatFirstField = false
 }
 
 /// A software video decoder. Packets arrive in decode order; pictures leave in presentation order
