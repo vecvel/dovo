@@ -516,6 +516,16 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
   }
 
   /// The clusters the Cues name for [track], in file order (empty without Cues for it).
+  /// The clusters [track]'s Cues place between [fromNs] and [toNs], earliest first.
+  func cueClusters(track: Int, fromNs: Int64, toNs: Int64) -> [(timeNs: Int64, offset: Int64)] {
+    loadCuesIfNeeded()
+    var seen = Set<Int64>()
+    return cues.filter { $0.track == track && $0.timeNs >= fromNs && $0.timeNs <= toNs }
+      .filter { seen.insert($0.clusterOffset).inserted }
+      .map { ($0.timeNs, $0.clusterOffset) }
+      .sorted { $0.timeNs < $1.timeNs }
+  }
+
   func cueClusterOffsets(track: Int) -> [Int64] {
     loadCuesIfNeeded()
     var seen = Set<Int64>()

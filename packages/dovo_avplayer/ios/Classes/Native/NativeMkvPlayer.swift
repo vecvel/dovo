@@ -439,6 +439,32 @@ final class NativeMkvPlayer: NSObject {
     }
   }
 
+  /// After a seek on a Matroska link whose text subtitle the index doesn't hold (no subtitle Cues):
+  /// the events that started up to a minute before [target] are read from the clusters the video's
+  /// Cues place there, the subtitle's blocks only, at most 16 MB, in the background. A long sign
+  /// that began before the seek point shows at once instead of only after the next event.
+  private func lookBackForSubtitles(beforeNs target: Int64, generation gen: Int) {
+    guard let url, !url.isFileURL, let subtitles, let track = subtitles.textTrackNeedingLookback,
+          let videoTrack = plan?.video.number else { return }
+    DispatchQueue.global(qos: .utility).async { [weak self] in
+      guard let mkv = MediaReaders.open(url) as? MkvDemuxer else { return }
+      let clusters = mkv.cueClusters(track: videoTrack, fromNs: target - 60_000_000_000, toNs: target)
+      guard let last = clusters.last else { return }
+      let budget: Int64 = 16 * 1024 * 1024
+      mkv.trackFilter = [track]
+      for cluster in clusters where last.offset - cluster.offset <= budget {
+        guard let self, !self.disposed, self.seekGeneration == gen else { return }
+        for p in mkv.packets(inClusterAt: cluster.offset) where p.track == track && p.ptsNs < target {
+          subtitles.ingest(p)
+        }
+      }
+      DispatchQueue.main.async { [weak self] in
+        guard let self, !self.disposed, self.seekGeneration == gen else { return }
+        self.updateSubtitle(force: true)
+      }
+    }
+  }
+
   // MARK: - Playback
 
   private static func clampRate(_ rate: Float) -> Float {
@@ -512,6 +538,7 @@ final class NativeMkvPlayer: NSObject {
     let ns = target
     await onQueue { self.restart(atNs: ns) }
     guard gen == seekGeneration, !disposed else { return }
+    lookBackForSubtitles(beforeNs: target, generation: gen)
     // The target may lie in another video configuration than where playback was: the path after
     // the restart decides (its first packets have been read by now).
     if prerolling || videoPipeline?.isActive == true {

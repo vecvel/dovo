@@ -119,15 +119,26 @@ final class NativeSubtitles {
     cached = nil
   }
 
-  /// Forgets the embedded track's frames read so far (a seek reads them again); events that came
-  /// from the index stay, as they cover the whole file.
+  /// Forgets the embedded track's frames read so far (a seek reads them again). Text events stay:
+  /// those from the index cover the whole file, and those met while playing still apply when the
+  /// user seeks back over them (ingest skips duplicates); a long sign met before a seek isn't lost.
   func clearEmbedded() {
     lock.lock()
-    if selected?.embedded != nil {
-      if !selectedIndexed { events.removeAll() }
+    if let track = selected, track.embedded != nil {
+      if !selectedIndexed, track.kind != .ass, track.kind != .srt { events.removeAll() }
       picture?.reset()
     }
     lock.unlock()
+  }
+
+  /// The selected embedded text track (SRT, SSA/ASS) when the index doesn't hold it whole: a seek
+  /// on a link then looks back for events that started before the target.
+  var textTrackNeedingLookback: Int? {
+    lock.lock()
+    defer { lock.unlock() }
+    guard let track = selected, let number = track.embedded, track.kind == .ass || track.kind == .srt,
+          !selectedIndexed else { return nil }
+    return number
   }
 
   /// Uses [index] for the embedded text tracks: once it is complete, the selected track (and any
