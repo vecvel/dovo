@@ -60,6 +60,8 @@ void main() {
     }
     expect(libraryBytes(store, result.imported[1]), pdf);
     expect(libraryBytes(store, result.imported[2]), video);
+    expect(result.entriesByBatch.keys, ['b1']);
+    expect(result.entriesByBatch['b1']!.map((e) => e.id), result.imported.map((e) => e.id), reason: 'in share order');
     expect(inbox.hasBatch('b1'), isFalse, reason: 'the batch is deleted after its imports');
     expect(stagedFiles(), isEmpty, reason: 'staged copies are deleted after the commit');
   });
@@ -181,7 +183,10 @@ void main() {
     gate.complete();
     final results = await Future.wait([first, second]);
 
-    expect(identical(results[0], results[1]), isTrue, reason: 'both callers get the last run');
+    expect(identical(results[0], results[1]), isTrue, reason: 'both callers get the same result');
+    expect(results[0].imported.map((e) => e.displayName).toSet(), {'a.pdf', 'b.pdf'},
+        reason: 'the result covers every round, so a caller waiting for b1 sees it');
+    expect(results[0].entriesByBatch.keys.toSet(), {'b1', 'b2'});
     expect(live().map((e) => e.displayName).toSet(), {'a.pdf', 'b.pdf'});
     expect(live(), hasLength(2));
     expect(inbox.hasBatch('b1') || inbox.hasBatch('b2'), isFalse);
@@ -199,6 +204,8 @@ void main() {
     final skipping = InboxImporter(port: inbox, imports: imports, stagingDirectory: staging, duplicates: DuplicatePolicy.skip);
     final skipped = await skipping.run();
     expect(skipped.skipped, 1);
+    expect(live().map((e) => e.id), contains(skipped.entriesByBatch['b3']!.single.id),
+        reason: 'a skipped duplicate still names the library entry to open');
     expect(live(), hasLength(2));
     expect(inbox.hasBatch('b3'), isFalse);
     expect(stagedFiles(), isEmpty);
