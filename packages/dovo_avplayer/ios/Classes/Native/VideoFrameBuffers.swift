@@ -59,6 +59,48 @@ final class VideoFrame {
   }
 }
 
+extension VideoFrame {
+  /// Fills this frame from [source], decoded at half width and/or half height ([horizontal],
+  /// [vertical]) with [lumaWidth]x[lumaHeight] coded luma samples. Each output sample lies a
+  /// quarter of a source sample from its nearer source sample: weights 3/4 and 1/4, the source
+  /// edges replicated. Rows are resampled first, then columns.
+  func upsample(from source: VideoFrame, lumaWidth: Int, lumaHeight: Int, horizontal: Bool, vertical: Bool) {
+    for p in 0..<3 {
+      let src = source.plane(p), dst = plane(p)
+      let sw = min(p == 0 ? lumaWidth : lumaWidth >> 1, src.width)
+      let sh = min(p == 0 ? lumaHeight : lumaHeight >> 1, src.height)
+      let dw = dst.width, dh = dst.height
+      guard sw > 0, sh > 0 else { continue }
+      // Horizontal pass into a temporary of sh rows by dw columns.
+      let temp = UnsafeMutablePointer<UInt8>.allocate(capacity: dw * sh)
+      defer { temp.deallocate() }
+      DispatchQueue.concurrentPerform(iterations: sh) { y in
+        let s = src.row(y), d = temp + y * dw
+        if horizontal {
+          for x in 0..<dw {
+            let i = min(x >> 1, sw - 1)
+            let j = x & 1 == 0 ? max(i - 1, 0) : min(i + 1, sw - 1)
+            d[x] = UInt8(truncatingIfNeeded: (3 * Int(s[i]) + Int(s[j]) + 2) >> 2)
+          }
+        } else {
+          for x in 0..<dw { d[x] = s[min(x, sw - 1)] }
+        }
+      }
+      DispatchQueue.concurrentPerform(iterations: dh) { y in
+        let d = dst.row(y)
+        if vertical {
+          let i = min(y >> 1, sh - 1)
+          let j = y & 1 == 0 ? max(i - 1, 0) : min(i + 1, sh - 1)
+          let a = temp + i * dw, b = temp + j * dw
+          for x in 0..<dw { d[x] = UInt8(truncatingIfNeeded: (3 * Int(a[x]) + Int(b[x]) + 2) >> 2) }
+        } else {
+          memcpy(d, temp + min(y, sh - 1) * dw, dw)
+        }
+      }
+    }
+  }
+}
+
 /// Recycles frames of one size.
 final class VideoFramePool {
   private var free: [VideoFrame] = []
@@ -211,10 +253,9 @@ struct VideoTimestampQueue {
 
   private var last: Int64 = 0
 
-  /// Forgets one pending time (a packet that made no picture): the largest, as that one has no
-  /// picture waiting for it.
-  mutating func dropOne() {
-    if !pending.isEmpty { pending.removeLast() }
+  /// Forgets the time [ptsNs] of a packet that made no picture (one entry of it).
+  mutating func drop(_ ptsNs: Int64) {
+    if let i = pending.lastIndex(of: ptsNs) { pending.remove(at: i) }
   }
 
   mutating func removeAll() { pending.removeAll() }

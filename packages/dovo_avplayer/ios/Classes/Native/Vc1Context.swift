@@ -52,32 +52,14 @@ final class Vc1Array<T> {
   }
 }
 
-/// Sample remap tables for intensity compensation: per field parity, luma and chroma.
-struct Vc1IntensityLuts {
-  var luma: [[UInt8]] = [Array(0...255), Array(0...255)]
-  var chroma: [[UInt8]] = [Array(0...255), Array(0...255)]
-  var inUse = false
-
-  static let identity = Vc1IntensityLuts()
-
-  /// Applies LUMSCALE/LUMSHIFT to field [parity] (chained onto the existing map when [chain]).
-  mutating func apply(scale lumscale: Int, shift lumshift: Int, parity: Int, chain: Bool) {
-    var scale: Int, shift: Int
-    if lumscale == 0 {
-      scale = -64
-      shift = (255 - lumshift * 2) * 64
-      if lumshift > 31 { shift += 128 << 6 }
-    } else {
-      scale = lumscale + 32
-      shift = lumshift > 31 ? (lumshift - 64) * 64 : lumshift << 6
-    }
-    for i in 0..<256 {
-      let iy = chain ? Int(luma[parity][i]) : i
-      let iu = chain ? Int(chroma[parity][i]) : i
-      luma[parity][i] = UInt8(clamping: (scale * iy + shift + 32) >> 6)
-      chroma[parity][i] = UInt8(clamping: (scale * (iu - 128) + 128 * 64 + 32) >> 6)
-    }
-  }
+/// One intensity compensation signalled by a picture header (8.3.8, 10.3.8): LUMSCALE/LUMSHIFT
+/// for the field of parity [parity] of a reference.
+struct Vc1IntensityOp {
+  enum Target { case forward, currentFrame }
+  let target: Target
+  let parity: Int
+  let scale: Int
+  let shift: Int
 }
 
 /// A destination plane view: the current frame, or one field of it.
@@ -175,6 +157,17 @@ final class Vc1Context {
   /// Escape mode 3 lengths, fixed by the first escape of a picture.
   var esc3LevelLength = 0
   var esc3RunLength = 0
+  /// Display repetition (PULLDOWN): RPTFRM extra frames, or RFF one extra field.
+  var rptfrm = 0
+  var rff = false
+  /// The pan-scan windows in force (8.9).
+  var panScan: [Vc1PanScanWindow] = []
+  /// The picture is X8 intra coded (Simple/Main I and BI pictures with RES_X8).
+  var x8Picture = false
+  /// RESPIC of the current picture and of the I picture that set the coded size (bit 0
+  /// horizontal half, bit 1 vertical half).
+  var respic = 0
+  var multiresScale = 0
 
   // MARK: Bitplanes (stride mbWidth)
 
@@ -212,6 +205,9 @@ final class Vc1Context {
   var chromaMvField: Vc1Array<UInt8>!
   var fieldTx: Vc1Array<UInt8>!
   var overlapMb: Vc1Array<UInt8>!
+  /// Per macroblock row of the picture (or field): 1 where a slice starts. Deblocking and overlap
+  /// smoothing treat slice tops and bottoms as picture edges (7.1.2).
+  var sliceTop: Vc1Array<UInt8>!
 
   // MARK: Pictures
 
@@ -224,11 +220,9 @@ final class Vc1Context {
   var intraPlanes: [Vc1Array<Int16>] = []
   var intraStrides = [0, 0, 0]
 
-  // Intensity compensation (see `beginPictureLuts`).
-  var icLast = Vc1IntensityLuts.identity
-  var icNext = Vc1IntensityLuts.identity
-  var icAux = Vc1IntensityLuts.identity
-  var currIsNext = true
+  /// Intensity compensation the last parsed header signalled; applied to the reference pictures
+  /// when the picture (or field) starts, so a repeated slice header doesn't apply it twice.
+  var pendingIntensity: [Vc1IntensityOp] = []
   /// Reference sample maps for the current picture: [source][parity] for luma and chroma, where
   /// source 0 is the forward reference, 1 the backward, 2 the current frame's first field.
   /// Stored as 12 tables of 256 bytes: index (source * 2 + parity) * 2 + (0 luma / 1 chroma).
@@ -309,6 +303,7 @@ final class Vc1Context {
     chromaMvField = Vc1Array(mbCount, zero: 0)
     fieldTx = Vc1Array(mbCount, zero: 0)
     overlapMb = Vc1Array(mbCount, zero: 0)
+    sliceTop = Vc1Array(mbHeightFrame + 1, zero: 0)
     let lw = mbWidth * 16, lh = mbHeightFrame * 16
     intraStrides = [lw, lw >> 1, lw >> 1]
     intraPlanes = [Vc1Array(lw * lh, zero: 0), Vc1Array((lw >> 1) * (lh >> 1), zero: 0),
@@ -347,6 +342,8 @@ final class Vc1Context {
     chromaMvField.clear()
     fieldTx.clear()
     overlapMb.clear()
+    sliceTop.clear()
+    sliceTop[0] = 1
     esc3LevelLength = 0
     esc3RunLength = 0
   }
@@ -368,6 +365,14 @@ final class Vc1Context {
     let base = intraPlanes[p].pointer + (fieldMode && curFieldType == 1 ? s : 0)
     return Vc1IntraView(base: base, stride: s << (fieldMode ? 1 : 0))
   }
+
+  /// Whether macroblock row [row] is the first of its slice (or of the picture).
+  @inline(__always)
+  func isSliceTop(_ row: Int) -> Bool { row <= 0 || sliceTop[row] != 0 }
+
+  /// Whether macroblock row [row] is the last of its slice (or of the picture).
+  @inline(__always)
+  func isSliceBottom(_ row: Int) -> Bool { row >= mbHeight - 1 || sliceTop[row + 1] != 0 }
 
   /// The visible picture size in samples of plane [p] for the current picture (edge positions).
   func edgeSize(_ p: Int) -> (Int, Int) {

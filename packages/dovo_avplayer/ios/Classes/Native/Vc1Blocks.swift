@@ -246,6 +246,39 @@ extension Vc1Context {
 
   // MARK: Inter blocks
 
+  /// Adds the inverse transform of a [w]x[h] residual block to [dst]: the fast transform (with
+  /// its lone-DC shortcut) or, for RES_FASTTX = 0 streams, the legacy one.
+  @inline(__always)
+  func addResidual(_ block: UnsafeMutablePointer<Int16>, loneDc: Bool, to dst: UnsafeMutablePointer<UInt8>,
+                   stride: Int, w: Int, h: Int) {
+    if !seq.resFastTx {
+      Vc1LegacyTransform.add(block, to: dst, stride: stride, w: w, h: h)
+      return
+    }
+    switch (w, h) {
+    case (8, 8):
+      if loneDc { Vc1Transform.addConstant(Vc1Transform.dc8x8(Int32(block[0])), to: dst, stride: stride, w: 8, h: 8); return }
+      Vc1Transform.inverse8x8(block)
+    case (8, 4):
+      if loneDc { Vc1Transform.addConstant(Vc1Transform.dc8x4(Int32(block[0])), to: dst, stride: stride, w: 8, h: 4); return }
+      Vc1Transform.inverse8x4(block)
+    case (4, 8):
+      if loneDc { Vc1Transform.addConstant(Vc1Transform.dc4x8(Int32(block[0])), to: dst, stride: stride, w: 4, h: 8); return }
+      Vc1Transform.inverse4x8(block)
+    default:
+      if loneDc { Vc1Transform.addConstant(Vc1Transform.dc4x4(Int32(block[0])), to: dst, stride: stride, w: 4, h: 4); return }
+      Vc1Transform.inverse4x4(block)
+    }
+    Vc1Transform.add(block, to: dst, stride: stride, w: w, h: h)
+  }
+
+  /// The inverse transform of an intra block in place.
+  @inline(__always)
+  func inverseIntra(_ block: UnsafeMutablePointer<Int16>) {
+    if seq.resFastTx { Vc1Transform.inverse8x8(block) } else { Vc1LegacyTransform.inverse8x8(block) }
+  }
+
+
   /// Decodes inter block [n] and adds its residual to [dst]. [ttmb] is the macroblock transform
   /// type state (-1: read TTBLK). Returns the sub-block coded pattern (bit 0 top-left, 1 top-right,
   /// 2 bottom-left, 3 bottom-right) and the transform type used, or nil on a bad code.
@@ -311,12 +344,7 @@ extension Vc1Context {
       pattern = 0xF
       guard let used = readCoefficients(scan: interlacedScan ? Vc1Tables.interlaced8x8 : Vc1Tables.scan8x8[0],
                                         count: 64, offset: 0) else { return nil }
-      if used == 1 {
-        Vc1Transform.addConstant(Vc1Transform.dc8x8(Int32(block[0])), to: dst, stride: stride, w: 8, h: 8)
-      } else {
-        Vc1Transform.inverse8x8(block)
-        Vc1Transform.add(block, to: dst, stride: stride, w: 8, h: 8)
-      }
+      addResidual(block, loneDc: used == 1, to: dst, stride: stride, w: 8, h: 8)
     case Vc1Tt.t4x4:
       pattern = subblocks4x4
       let scan = interlacedScan ? Vc1Tables.interlaced4x4 : Vc1Tables.progressive4x4
@@ -324,12 +352,7 @@ extension Vc1Context {
         let off = (j & 1) * 4 + (j & 2) * 16
         guard let used = readCoefficients(scan: scan, count: 16, offset: off) else { return nil }
         let d = dst + (j & 1) * 4 + (j & 2) * 2 * stride
-        if used == 1 {
-          Vc1Transform.addConstant(Vc1Transform.dc4x4(Int32(block[off])), to: d, stride: stride, w: 4, h: 4)
-        } else {
-          Vc1Transform.inverse4x4(block + off)
-          Vc1Transform.add(block + off, to: d, stride: stride, w: 4, h: 4)
-        }
+        addResidual(block + off, loneDc: used == 1, to: d, stride: stride, w: 4, h: 4)
       }
     case Vc1Tt.t8x4:
       let scan = interlacedScan ? Vc1Tables.interlaced8x4 : (seq.isAdvanced ? Vc1Tables.advanced8x4 : Vc1Tables.simple8x4)
@@ -338,12 +361,7 @@ extension Vc1Context {
         let off = j * 32
         guard let used = readCoefficients(scan: scan, count: 32, offset: off) else { return nil }
         let d = dst + j * 4 * stride
-        if used == 1 {
-          Vc1Transform.addConstant(Vc1Transform.dc8x4(Int32(block[off])), to: d, stride: stride, w: 8, h: 4)
-        } else {
-          Vc1Transform.inverse8x4(block + off)
-          Vc1Transform.add(block + off, to: d, stride: stride, w: 8, h: 4)
-        }
+        addResidual(block + off, loneDc: used == 1, to: d, stride: stride, w: 8, h: 4)
       }
     default: // 4x8
       let scan = interlacedScan ? Vc1Tables.interlaced4x8 : (seq.isAdvanced ? Vc1Tables.advanced4x8 : Vc1Tables.simple4x8)
@@ -352,12 +370,7 @@ extension Vc1Context {
         let off = j * 4
         guard let used = readCoefficients(scan: scan, count: 32, offset: off) else { return nil }
         let d = dst + j * 4
-        if used == 1 {
-          Vc1Transform.addConstant(Vc1Transform.dc4x8(Int32(block[off])), to: d, stride: stride, w: 4, h: 8)
-        } else {
-          Vc1Transform.inverse4x8(block + off)
-          Vc1Transform.add(block + off, to: d, stride: stride, w: 4, h: 8)
-        }
+        addResidual(block + off, loneDc: used == 1, to: d, stride: stride, w: 4, h: 8)
       }
     }
     return (pattern, tt)

@@ -16,8 +16,45 @@ struct Vc1RefView {
   let height: Int
   /// Replicate edges per field (an interlaced frame read with frame motion vectors).
   let interlaced: Bool
-  /// A 256-entry sample map (intensity compensation, range conversion), or nil.
+  /// A 256-entry sample map (intensity compensation, range conversion), or nil. A frame view
+  /// uses it for its even lines and [mapOdd] for its odd ones (the fields of an interlaced
+  /// reference may be compensated differently).
   let map: UnsafePointer<UInt8>?
+  var mapOdd: UnsafePointer<UInt8>?
+  /// For one field of a progressive frame: its parity. Lines outside the field then replicate
+  /// the frame's top or bottom line, whatever its parity (the progressive rule, 10.3.8); -1 for
+  /// every other view.
+  var progressiveFieldParity = -1
+  /// The frame's line count when [progressiveFieldParity] is set.
+  var frameHeight = 0
+
+  init(base: UnsafePointer<UInt8>, stride: Int, width: Int, height: Int, interlaced: Bool,
+       map: UnsafePointer<UInt8>?) {
+    self.base = base
+    self.stride = stride
+    self.width = width
+    self.height = height
+    self.interlaced = interlaced
+    self.map = map
+    self.mapOdd = map
+  }
+
+  /// The line of the view [r] lines from its first, with out-of-range lines replicated, and
+  /// the sample map that applies to it.
+  @inline(__always)
+  func line(_ r: Int) -> (UnsafePointer<UInt8>, UnsafePointer<UInt8>?) {
+    var row = r
+    if r < 0 || r >= height {
+      if progressiveFieldParity >= 0 {
+        let parity = progressiveFieldParity
+        let frameLine = min(max(2 * r + parity, 0), frameHeight - 1)
+        return (base + (frameLine - parity) * (stride >> 1), map)
+      }
+      let maxY = height - 1
+      if r < 0 { row = interlaced ? (r & 1) : 0 } else { row = interlaced ? (((maxY ^ r) & 1) == 0 ? maxY : maxY - 1) : maxY }
+    }
+    return (base + row * stride, row & 1 == 0 ? map : mapOdd)
+  }
 }
 
 /// Scratch memory for one decoder (no allocation per block).
@@ -40,21 +77,15 @@ enum Vc1Interpolation {
   @inline(__always)
   static func window(_ ref: Vc1RefView, x: Int, y: Int, w: Int, h: Int,
                      scratch: Vc1McScratch) -> (UnsafePointer<UInt8>, Int) {
-    if ref.map == nil, x >= 0, y >= 0, x + w <= ref.width, y + h <= ref.height {
+    if ref.map == nil, ref.mapOdd == nil, x >= 0, y >= 0, x + w <= ref.width, y + h <= ref.height {
       return (ref.base + y * ref.stride + x, ref.stride)
     }
     let out = scratch.window, os = scratch.windowStride
-    let maxX = ref.width - 1, maxY = ref.height - 1
+    let maxX = ref.width - 1
     for j in 0..<h {
-      var r = y + j
-      if r < 0 {
-        r = ref.interlaced ? (r & 1) : 0
-      } else if r > maxY {
-        r = ref.interlaced ? (((maxY ^ r) & 1) == 0 ? maxY : maxY - 1) : maxY
-      }
-      let line = ref.base + r * ref.stride
+      let (line, lineMap) = ref.line(y + j)
       let dst = out + j * os
-      if let map = ref.map {
+      if let map = lineMap {
         for i in 0..<w { dst[i] = map[Int(line[min(max(x + i, 0), maxX)])] }
       } else if x >= 0, x + w <= ref.width {
         memcpy(dst, line + x, w)

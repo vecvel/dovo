@@ -16,6 +16,15 @@ enum Vc1StartCode: UInt8 {
   case sliceUser = 0x1B, fieldUser = 0x1C, frameUser = 0x1D, entryPointUser = 0x1E, sequenceUser = 0x1F
 }
 
+/// One pan-scan window (8.9.2): offsets in 1/16 luma samples, size in luma samples, at frame
+/// resolution.
+struct Vc1PanScanWindow: Equatable {
+  var horizontalOffset: Int
+  var verticalOffset: Int
+  var width: Int
+  var height: Int
+}
+
 /// Everything the sequence and entry-point headers set.
 struct Vc1Sequence {
   var profile: Vc1Profile = .main
@@ -91,12 +100,25 @@ struct Vc1Sequence {
     s.maxBFrames = bits.read(3)
     s.quantizerMode = bits.read(2)
     s.finterpFlag = bits.flag()
-    s.resRtmFlag = s.resSprite ? true : bits.flag()
+    var codedWidth = width, codedHeight = height
+    if s.resSprite {
+      // Windows Media Image: the sprite size, frame rate, X8 flag, a DC table switch this decoder
+      // doesn't take, and the slice code.
+      codedWidth = bits.read(11)
+      codedHeight = bits.read(11)
+      bits.skip(5)
+      s.resX8 = bits.flag()
+      guard !bits.flag(), codedWidth > 0, codedHeight > 0 else { return nil }
+      bits.skip(3)
+      s.resRtmFlag = false
+    } else {
+      s.resRtmFlag = bits.flag()
+    }
     if s.profile == .simple { s.loopFilter = false }
-    s.codedWidth = width
-    s.codedHeight = height
-    s.maxCodedWidth = width
-    s.maxCodedHeight = height
+    s.codedWidth = codedWidth
+    s.codedHeight = codedHeight
+    s.maxCodedWidth = codedWidth
+    s.maxCodedHeight = codedHeight
     return s
   }
 

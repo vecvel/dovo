@@ -73,8 +73,10 @@ enum VfwVideoDecoders {
 
   static let factories: [String: Factory] = [
     "WMV3": Vc1Decoder.make,
+    "WMVP": Vc1Decoder.make,
     "WVC1": Vc1Decoder.make,
     "WMVA": Vc1Decoder.make,
+    "WVP2": Vc1Decoder.make,
     "WMV1": { WmvDecoder.make(track: $1) },
     "WMV2": { WmvDecoder.make(track: $1) },
     "MP43": { WmvDecoder.make(track: $1) },
