@@ -108,14 +108,19 @@ const List<BundledLicenseNotice> dovoBundledNotices = [
         'Copyright © the FFmpeg developers.\n\n$_lgplTerms\n\n$_playerSource',
   ),
   BundledLicenseNotice(
-    name: 'FFmpeg (DTS and TrueHD references)',
+    name: 'FFmpeg (DTS, TrueHD, WMA and VC-1 references)',
     licence: 'LGPL-2.1-or-later',
-    usedFor: 'Dovo\'s own DTS and Dolby TrueHD decoders: reference number tables and the bit-exact integer '
-        'reconstruction',
+    usedFor: 'Dovo\'s own DTS, Dolby TrueHD, WMA and VC-1 decoders: reference number and code tables and the '
+        'bit-exact integer reconstruction',
     text: 'Dovo\'s DTS decoder uses number tables from FFmpeg\'s libavcodec (the ADPCM and high-frequency vector '
         'codebooks, the integer synthesis windows, modulation constants and LFE filters, the joint scale '
         'factors and the lossless frequency band assembly coefficients), and its integer reconstruction and TrueHD matrix noise were written with reference to '
-        'FFmpeg\'s DTS and MLP decoders and use its TrueHD noise table. FFmpeg (https://ffmpeg.org) is licensed '
+        'FFmpeg\'s DTS and MLP decoders and use its TrueHD noise table. Dovo\'s WMA decoders (WMA 7/8, WMA 9 '
+        'Professional and WMA 9 Lossless) use the WMA code tables from FFmpeg\'s libavcodec (the Huffman and '
+        'run-level codes, scale factor, coefficient and band tables), and Dovo\'s VC-1 decoder (WMV3, WVC1, '
+        'WMVA) uses the VC-1 code tables from it (the variable-length codes, coefficient, motion vector and '
+        'quantizer tables); both decoders were written with reference to FFmpeg\'s WMA and VC-1 decoders. '
+        'FFmpeg (https://ffmpeg.org) is licensed '
         'under the LGPLv2.1; its source can be downloaded at https://ffmpeg.org/download.html. The source of '
         'Dovo\'s files derived from it is available on request.\n\n'
         'Copyright © the FFmpeg developers.\n\n$_lgplTerms',
