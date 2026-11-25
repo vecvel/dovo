@@ -9,6 +9,7 @@
 // file to a folder; `hlsserve file.mkv` serves it on this Mac's network address until stopped.
 // The container readers (step 5a): `demux file [seconds]` lists the tracks and per-track packet
 // counts, keyframes and first / last times (after a seek when given); `rewrap in out.mp4` writes MP4.
+// Robustness (robust.swift, driven by corpus.py and fuzz.py): `probe`, `fuzz`, `mutate`, `replay`.
 
 import CoreMedia
 import Foundation
@@ -22,7 +23,7 @@ let args = CommandLine.arguments
 guard args.count >= 3 else { fail("usage: native_codecs dts|thd|mkvaudio|rewrap|hls|hlsserve <file> [out]") }
 // Modes that read the file through a reader don't load it whole.
 let data: Data = {
-  if ["mkvaudio", "rewrap", "hls", "hlsserve"].contains(args[1]) { return Data() }
+  if ["mkvaudio", "rewrap", "hls", "hlsserve", "demux", "probe", "fuzz", "mutate", "replay"].contains(args[1]) { return Data() }
   guard let bytes = FileManager.default.contents(atPath: args[2]) else { fail("can't read the file") }
   return bytes
 }()
@@ -267,6 +268,12 @@ case "hlsserve":
     print(url.appendingPathComponent("master.m3u8").absoluteString)
   }
   dispatchMain()
+case "probe":
+  robustProbe(RobustOptions(Array(args.dropFirst(2))))
+case "fuzz", "mutate":
+  robustFuzz(args[1], RobustOptions(Array(args.dropFirst(2))))
+case "replay":
+  robustReplay(RobustOptions(Array(args.dropFirst(2))))
 default:
   fail("unknown mode")
 }
