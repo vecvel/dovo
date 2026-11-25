@@ -12,6 +12,12 @@ enum Vc1Filters {
   /// rows. Two samples each side change over [rows] rows; rounding alternates row by row.
   @inline(__always)
   static func overlapVerticalEdge(_ p: UnsafeMutablePointer<Int16>, stride: Int, rows: Int, startOdd: Bool = false) {
+    if NativeSimd.enabled { dovo_vc1_overlap_v(p, stride, Int32(rows), startOdd ? 1 : 0) } else {
+      overlapVerticalEdgeReference(p, stride: stride, rows: rows, startOdd: startOdd)
+    }
+  }
+
+  static func overlapVerticalEdgeReference(_ p: UnsafeMutablePointer<Int16>, stride: Int, rows: Int, startOdd: Bool = false) {
     var rnd1: Int32 = startOdd ? 3 : 4
     var rnd2: Int32 = 7 - rnd1
     var q = p
@@ -32,6 +38,12 @@ enum Vc1Filters {
   /// wide, rounding alternating column by column.
   @inline(__always)
   static func overlapHorizontalEdge(_ p: UnsafeMutablePointer<Int16>, stride: Int, columns: Int) {
+    if NativeSimd.enabled { dovo_vc1_overlap_h(p, stride, Int32(columns)) } else {
+      overlapHorizontalEdgeReference(p, stride: stride, columns: columns)
+    }
+  }
+
+  static func overlapHorizontalEdgeReference(_ p: UnsafeMutablePointer<Int16>, stride: Int, columns: Int) {
     var rnd1: Int32 = 4, rnd2: Int32 = 3
     for x in 0..<columns {
       let q = p + x
@@ -82,6 +94,12 @@ enum Vc1Filters {
   /// on the first line, [along] steps to the next line, [across] crosses the edge.
   @inline(__always)
   static func filterEdge(_ p: UnsafeMutablePointer<UInt8>, along: Int, across: Int, length: Int, pq: Int32) {
+    // The NEON form (dovo_vc1_loop_filter_edge, checked equal) loses to this early-out on most
+    // lines, so the Swift filter stays in use.
+    filterEdgeReference(p, along: along, across: across, length: length, pq: pq)
+  }
+
+  static func filterEdgeReference(_ p: UnsafeMutablePointer<UInt8>, along: Int, across: Int, length: Int, pq: Int32) {
     var q = p
     for _ in 0..<(length >> 2) {
       if filterLine(q + 2 * along, across: across, pq: pq) {
