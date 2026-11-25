@@ -211,5 +211,11 @@ struct VideoTimestampQueue {
 
   private var last: Int64 = 0
 
+  /// Forgets one pending time (a packet that made no picture): the largest, as that one has no
+  /// picture waiting for it.
+  mutating func dropOne() {
+    if !pending.isEmpty { pending.removeLast() }
+  }
+
   mutating func removeAll() { pending.removeAll() }
 }

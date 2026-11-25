@@ -231,8 +231,9 @@ final class Vc1Context {
   var currIsNext = true
   /// Reference sample maps for the current picture: [source][parity] for luma and chroma, where
   /// source 0 is the forward reference, 1 the backward, 2 the current frame's first field.
-  var refMapLuma = [[[UInt8]?]](repeating: [nil, nil], count: 3)
-  var refMapChroma = [[[UInt8]?]](repeating: [nil, nil], count: 3)
+  /// Stored as 12 tables of 256 bytes: index (source * 2 + parity) * 2 + (0 luma / 1 chroma).
+  let refMaps = UnsafeMutablePointer<UInt8>.allocate(capacity: 12 * 256)
+  var refMapInUse = [Bool](repeating: false, count: 12)
 
   let scratch = Vc1McScratch()
   /// Coefficient blocks of one macroblock (6 × 64), reused.
@@ -251,12 +252,22 @@ final class Vc1Context {
   var curMv = [[SIMD2<Int32>]](repeating: [SIMD2<Int32>](repeating: .zero, count: 4), count: 2)
   var bmvType: Vc1BType = .backward
 
+  private static let emptyStream: UnsafeMutablePointer<UInt8> = {
+    let p = UnsafeMutablePointer<UInt8>.allocate(capacity: videoBitPadding * 2)
+    p.initialize(repeating: 0, count: videoBitPadding * 2)
+    return p
+  }()
+
   init() {
-    bits = VideoBitReader(UnsafePointer(blocks.withMemoryRebound(to: UInt8.self, capacity: 1) { $0 }), count: 0)
+    bits = VideoBitReader(UnsafePointer(Vc1Context.emptyStream), count: 0)
     blocks.initialize(repeating: 0, count: 6 * 64)
+    refMaps.initialize(repeating: 0, count: 12 * 256)
   }
 
-  deinit { blocks.deallocate() }
+  deinit {
+    blocks.deallocate()
+    refMaps.deallocate()
+  }
 
   /// Sizes everything for a [w]x[h] coded picture.
   func configure(width w: Int, height h: Int) {
