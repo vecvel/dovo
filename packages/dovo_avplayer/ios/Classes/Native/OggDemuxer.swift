@@ -13,11 +13,11 @@
 // - Seeking: a bisection on page granules, with Opus pre-roll and the Theora keyframe the granule
 //   names; the length comes from the last page's granule.
 // - Chains (RFC 3533 §4: logical bitstream groups one after another, as internet radio dumps and
-//   joined files have them): local files and links up to 64 MB are walked page by page at open for
+//   joined files have them): local files up to 1 GB and links up to 64 MB are walked page by page for
 //   each link's start, end and length, so the duration covers them all and a seek lands in the
 //   right one. A link's streams take over the first link's track numbers by kind and run on from
 //   where the link before ended; a stream configured differently (another rate, channel count,
-//   codec) brings a new format with its first packet. Larger links find their chain while reading.
+//   codec) brings a new format with its first packet. Larger files find their links while reading.
 //
 // Nothing is logged (rule 30).
 
@@ -121,8 +121,8 @@ final class OggDemuxer: MediaReader {
   private var kindNumbers: [MediaTrack.Kind: [Int]] = [:]
   /// The configuration the player has for each track number.
   private var activeTracks: [Int: MediaTrack] = [:]
-  /// Links are walked page by page at open for local files and links up to this size.
-  private static let walkLimit: Int64 = 64 * 1024 * 1024
+  /// Links are walked page by page at open for local files up to 1 GB and links up to 64 MB.
+  private static let walkLimit: (file: Int64, link: Int64) = (1 << 30, 64 << 20)
 
   init?(source: MediaByteSource) {
     cursor = SourceCursor(source)
@@ -135,7 +135,7 @@ final class OggDemuxer: MediaReader {
       activeTracks[t.number] = t
     }
     linkEnd = cursor.size
-    if isChained(), source is FileByteSource || cursor.size <= Self.walkLimit { walkLinks() }
+    if isChained(), cursor.size <= (source is FileByteSource ? Self.walkLimit.file : Self.walkLimit.link) { walkLinks() }
     if links.count > 1, let last = links.last {
       durationNs = last.startNs + last.durationNs
       linkEnd = links[0].end
