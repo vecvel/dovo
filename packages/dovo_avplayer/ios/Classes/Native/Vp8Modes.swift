@@ -3,12 +3,13 @@
 // VP8 macroblock headers (RFC 6386 sections 10, 11, 16 and 17): segment ids, skip flags, intra
 // modes with their key-frame contexts, reference frames, motion vector modes with the near/nearest
 // search, split motion vectors and motion vector decoding. All of it is in the first partition,
-// read sequentially before reconstruction starts.
+// read sequentially one macroblock row at a time, ahead of that row's reconstruction.
 
 import Foundation
 
 extension Vp8Decoder {
-  func parseModes(_ bool: inout VpxBoolDecoder) {
+  /// Reads the headers of macroblock row `row`, reporting the count of finished macroblocks.
+  func parseModeRow(_ bool: inout VpxBoolDecoder, row: Int, done: (Int) -> Void) {
     guard let info = mbInfo, let modes = bModes, let mvs = subMvs else { return }
     let kfBProbs = Vp8Tables.kfBModeProbs
     let bTree = Vp8Tables.bModeTree
@@ -16,29 +17,27 @@ extension Vp8Decoder {
     kfBProbs.withUnsafeBufferPointer { kfB in
     bTree.withUnsafeBufferPointer { bTreeP in
     defaultB.withUnsafeBufferPointer { defaultBP in
-      for row in 0..<mbRows {
-        for col in 0..<mbCols {
-          let index = mbIndex(row, col)
-          let mb = info + index
-          if updateSegmentMap {
-            mb.pointee.segmentId = UInt8(readSegmentId(&bool))
-          } else if keyFrame {
-            mb.pointee.segmentId = 0
-          }
-          mb.pointee.skip = skipEnabled ? bool.read(skipProb) : false
-          mb.pointee.hasCoefficients = false
-          let blockModes = modes + index * 16
-          let blockMvs = mvs + index * 16
-          if keyFrame {
-            parseKeyFrameModes(&bool, mb, blockModes, index, kfB.baseAddress!, bTreeP.baseAddress!)
-            blockMvs.update(repeating: Vp8Mv(), count: 16)
-          } else if bool.read(probIntra) {
-            parseInterModes(&bool, row: row, col: col, index: index)
-          } else {
-            parseIntraModes(&bool, mb, blockModes, bTreeP.baseAddress!, defaultBP.baseAddress!)
-            blockMvs.update(repeating: Vp8Mv(), count: 16)
-          }
+      for col in 0..<mbCols {
+        let index = mbIndex(row, col)
+        let mb = info + index
+        if updateSegmentMap {
+          mb.pointee.segmentId = UInt8(readSegmentId(&bool))
+        } else if keyFrame {
+          mb.pointee.segmentId = 0
         }
+        mb.pointee.skip = skipEnabled ? bool.read(skipProb) : false
+        let blockModes = modes + index * 16
+        let blockMvs = mvs + index * 16
+        if keyFrame {
+          parseKeyFrameModes(&bool, mb, blockModes, index, kfB.baseAddress!, bTreeP.baseAddress!)
+          blockMvs.update(repeating: Vp8Mv(), count: 16)
+        } else if bool.read(probIntra) {
+          parseInterModes(&bool, row: row, col: col, index: index)
+        } else {
+          parseIntraModes(&bool, mb, blockModes, bTreeP.baseAddress!, defaultBP.baseAddress!)
+          blockMvs.update(repeating: Vp8Mv(), count: 16)
+        }
+        done(col + 1)
       }
     }
     }

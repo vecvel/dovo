@@ -1,9 +1,16 @@
 // OWNER: NAT-06
 //
-// Turns the VP8/VP9 decoders' planar pictures into the bi-planar 4:2:0 CVPixelBuffers the display
-// layer takes (NV12 for 8-bit, P010-style 10-bit for deeper pictures), from an IOSurface-backed
-// CVPixelBufferPool, with the colour attachments the format description is built from.
-// 4:2:2, 4:4:0 and 4:4:4 pictures are reduced to 4:2:0 by averaging the chroma.
+// Turns the VP8/VP9 decoders' planar pictures into CVPixelBuffers for the display layer, from an
+// IOSurface-backed CVPixelBufferPool, with the colour attachments the format description is built
+// from. Chroma keeps its resolution and samples keep their precision:
+//
+// - 4:2:0, 4:2:2 and 4:4:4 go to the bi-planar format of the same subsampling (8-bit, or 10-bit
+//   with the samples in the top bits); 4:4:0 goes to 4:4:4 with each chroma row shown twice.
+// - 12-bit goes to the 16-bit bi-planar formats (4:2:0 as 4:2:2 with its chroma rows doubled,
+//   4:4:0 as 4:4:4). Where the system lacks them, and for full-range video (which they do not
+//   describe), it goes to 10-bit with rounding.
+// - VP9's RGB pictures (G, B and R in the three planes) go to BGRA, or to 64-bit RGBA when deeper.
+// A format the system refuses falls back to the next best one, down to 4:2:0.
 
 import CoreVideo
 import Foundation
@@ -64,8 +71,12 @@ final class VpxPixelBufferFactory {
   private var poolFormat: OSType = 0
   private var color = VpxColor()
   private var colorAttachments: CFDictionary?
+  /// Formats the system refused to make pools of.
+  private var unsupported: Set<OSType> = []
 
+  /// A buffer from the pool, or nil when the format cannot be made here.
   func buffer(width: Int, height: Int, format: OSType, color: VpxColor) -> CVPixelBuffer? {
+    if unsupported.contains(format) { return nil }
     if pool == nil || width != poolWidth || height != poolHeight || format != poolFormat {
       let attributes: [CFString: Any] = [
         kCVPixelBufferPixelFormatTypeKey: format,
@@ -77,7 +88,11 @@ final class VpxPixelBufferFactory {
       let poolAttributes: [CFString: Any] = [kCVPixelBufferPoolMinimumBufferCountKey: 4]
       var created: CVPixelBufferPool?
       guard CVPixelBufferPoolCreate(kCFAllocatorDefault, poolAttributes as CFDictionary,
-                                    attributes as CFDictionary, &created) == kCVReturnSuccess else { return nil }
+                                    attributes as CFDictionary, &created) == kCVReturnSuccess, created != nil else {
+        unsupported.insert(format)
+        pool = nil
+        return nil
+      }
       pool = created
       poolWidth = width
       poolHeight = height
@@ -98,141 +113,301 @@ final class VpxPixelBufferFactory {
   func reset() { pool = nil }
 }
 
+/// How one output buffer is laid out.
+private enum VpxOutputKind {
+  /// A luma plane and an interleaved CbCr plane of `bits` (8; 10 in the top bits of 16; or 16)
+  /// with the chroma subsampled by `shiftX`, `shiftY`.
+  case biPlanar(bits: Int, shiftX: Int, shiftY: Int)
+  /// One plane of B, G, R, A bytes.
+  case bgra
+  /// One plane of R, G, B, A little-endian 16-bit words.
+  case rgba64
+}
+
 enum VpxPixelOutput {
-  /// An NV12 buffer from an 8-bit 4:2:0 picture (VP8).
-  static func make(from picture: VpxPicture<UInt8>, width: Int, height: Int, color: VpxColor,
-                   factory: VpxPixelBufferFactory) -> CVPixelBuffer? {
-    let format = color.fullRange ? kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
-      : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-    guard let buffer = factory.buffer(width: width, height: height, format: format, color: color) else { return nil }
-    CVPixelBufferLockBaseAddress(buffer, [])
-    defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
-    guard let yBase = CVPixelBufferGetBaseAddressOfPlane(buffer, 0)?.assumingMemoryBound(to: UInt8.self),
-          let cBase = CVPixelBufferGetBaseAddressOfPlane(buffer, 1)?.assumingMemoryBound(to: UInt8.self)
-    else { return nil }
-    let yStride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
-    let cStride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 1)
-    let cw = (width + 1) >> 1
-    let ch = (height + 1) >> 1
-    let bands = bandCount(height)
-    VpxParallel.forEach(bands) { band in
-      let y0 = band * height / bands, y1 = (band + 1) * height / bands
-      for y in y0..<y1 {
-        (yBase + y * yStride).update(from: picture.y.row(y), count: width)
+  /// A buffer for the `width` x `height` area of `picture` (`bitDepth` bits per sample). `rgb`
+  /// marks VP9's RGB pictures (G in the first plane, B in the second, R in the third).
+  static func make<P: VpxSample>(from picture: VpxPicture<P>, width: Int, height: Int, bitDepth: Int, rgb: Bool,
+                                 color: VpxColor, factory: VpxPixelBufferFactory) -> CVPixelBuffer? {
+    var attached = color
+    if rgb { attached.matrix = nil }
+    for (format, kind) in candidates(bitDepth: bitDepth, shiftX: picture.chromaShiftX, shiftY: picture.chromaShiftY,
+                                     rgb: rgb, fullRange: color.fullRange) {
+      guard let buffer = factory.buffer(width: width, height: height, format: format, color: attached) else { continue }
+      CVPixelBufferLockBaseAddress(buffer, [])
+      defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+      let written: Bool
+      switch kind {
+      case let .biPlanar(bits, sx, sy):
+        written = writeBiPlanar(picture, to: buffer, width: width, height: height, bitDepth: bitDepth,
+                                bits: bits, outShiftX: sx, outShiftY: sy)
+      case .bgra:
+        written = writeRgb(picture, to: buffer, width: width, height: height, bitDepth: bitDepth, wide: false)
+      case .rgba64:
+        written = writeRgb(picture, to: buffer, width: width, height: height, bitDepth: bitDepth, wide: true)
       }
-      let c0 = band * ch / bands, c1 = (band + 1) * ch / bands
-      for y in c0..<c1 {
-        let u = picture.u.row(y), v = picture.v.row(y)
-        let dst = cBase + y * cStride
-        for x in 0..<cw {
-          dst[2 * x] = u[x]
-          dst[2 * x + 1] = v[x]
-        }
-      }
+      return written ? buffer : nil
     }
-    return buffer
+    return nil
   }
 
-  /// A bi-planar 4:2:0 buffer from a 16-bit-sample picture (VP9): 8-bit NV12 when `bitDepth` is
-  /// 8, else 10-bit (12-bit pictures are rounded to 10 bits).
-  static func make(from picture: VpxPicture<UInt16>, width: Int, height: Int, bitDepth: Int,
-                   color: VpxColor, factory: VpxPixelBufferFactory) -> CVPixelBuffer? {
-    let deep = bitDepth > 8
-    let format: OSType
-    if deep {
-      format = color.fullRange ? kCVPixelFormatType_420YpCbCr10BiPlanarFullRange
-        : kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
-    } else {
-      format = color.fullRange ? kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
-        : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+  /// Output formats to try, best first.
+  private static func candidates(bitDepth: Int, shiftX: Int, shiftY: Int, rgb: Bool, fullRange: Bool)
+    -> [(OSType, VpxOutputKind)] {
+    if rgb {
+      return bitDepth > 8 ? [(kCVPixelFormatType_64RGBALE, .rgba64), (kCVPixelFormatType_32BGRA, .bgra)]
+        : [(kCVPixelFormatType_32BGRA, .bgra)]
     }
-    guard let buffer = factory.buffer(width: width, height: height, format: format, color: color) else { return nil }
-    CVPixelBufferLockBaseAddress(buffer, [])
-    defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
-    guard let yRaw = CVPixelBufferGetBaseAddressOfPlane(buffer, 0),
-          let cRaw = CVPixelBufferGetBaseAddressOfPlane(buffer, 1) else { return nil }
-    let yStride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
-    let cStride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 1)
-    let cw = (width + 1) >> 1
-    let ch = (height + 1) >> 1
-    let sx = picture.chromaShiftX, sy = picture.chromaShiftY
-    // 8-bit output: drop the extra bits. 10-bit output: samples sit in the top 10 bits.
-    let down = deep ? max(0, bitDepth - 10) : bitDepth - 8
-    let up = deep ? 6 : 0
-    let bands = bandCount(height)
-    VpxParallel.forEach(bands) { band in
-      let y0 = band * height / bands, y1 = (band + 1) * height / bands
-      for y in y0..<y1 {
-        let src = picture.y.row(y)
-        if deep {
-          let dst = (yRaw + y * yStride).assumingMemoryBound(to: UInt16.self)
-          for x in 0..<width { dst[x] = (src[x] >> UInt16(down)) << UInt16(up) }
-        } else {
-          let dst = (yRaw + y * yStride).assumingMemoryBound(to: UInt8.self)
-          for x in 0..<width { dst[x] = UInt8(truncatingIfNeeded: src[x] >> UInt16(down)) }
-        }
-      }
-      let c0 = band * ch / bands, c1 = (band + 1) * ch / bands
-      for y in c0..<c1 {
-        // Source chroma rows covering output chroma row y.
-        let sy0 = sy == 1 ? y : 2 * y
-        let sy1 = sy == 1 ? y : min(2 * y + 1, picture.v.height - 1)
-        let u0 = picture.u.row(sy0), u1 = picture.u.row(sy1)
-        let v0 = picture.v.row(sy0), v1 = picture.v.row(sy1)
-        if deep {
-          let dst = (cRaw + y * cStride).assumingMemoryBound(to: UInt16.self)
-          chromaRow(dst, cw, u0, u1, v0, v1, sx, sy, down, up)
-        } else {
-          let dst = (cRaw + y * cStride).assumingMemoryBound(to: UInt8.self)
-          chromaRow(dst, cw, u0, u1, v0, v1, sx, sy, down, up)
-        }
+    func format(_ bits: Int, _ sx: Int, _ sy: Int) -> OSType? {
+      switch (bits, sx, sy, fullRange) {
+      case (8, 1, 1, false): return kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+      case (8, 1, 1, true): return kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
+      case (8, 1, 0, false): return kCVPixelFormatType_422YpCbCr8BiPlanarVideoRange
+      case (8, 1, 0, true): return kCVPixelFormatType_422YpCbCr8BiPlanarFullRange
+      case (8, 0, 0, false): return kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange
+      case (8, 0, 0, true): return kCVPixelFormatType_444YpCbCr8BiPlanarFullRange
+      case (10, 1, 1, false): return kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
+      case (10, 1, 1, true): return kCVPixelFormatType_420YpCbCr10BiPlanarFullRange
+      case (10, 1, 0, false): return kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange
+      case (10, 1, 0, true): return kCVPixelFormatType_422YpCbCr10BiPlanarFullRange
+      case (10, 0, 0, false): return kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange
+      case (10, 0, 0, true): return kCVPixelFormatType_444YpCbCr10BiPlanarFullRange
+      case (16, 1, 0, false): return kCVPixelFormatType_422YpCbCr16BiPlanarVideoRange
+      case (16, 0, 0, false): return kCVPixelFormatType_444YpCbCr16BiPlanarVideoRange
+      default: return nil
       }
     }
-    return buffer
+    var out: [(OSType, VpxOutputKind)] = []
+    func add(_ bits: Int, _ sx: Int, _ sy: Int) {
+      if let f = format(bits, sx, sy) { out.append((f, .biPlanar(bits: bits, shiftX: sx, shiftY: sy))) }
+    }
+    // 4:4:0 has no format of its own: it is shown as 4:4:4.
+    let sy = shiftX == 0 ? 0 : shiftY
+    if bitDepth > 10 { add(16, shiftX, 0) }
+    add(bitDepth > 8 ? 10 : 8, shiftX, sy)
+    if (shiftX, sy) != (1, 1) { add(bitDepth > 8 ? 10 : 8, 1, 1) }
+    return out
   }
 
   private static func bandCount(_ height: Int) -> Int {
     height >= 256 ? min(VpxParallel.cores, 8) : 1
   }
 
-  /// Interleaves one output chroma row, averaging source chroma down to 4:2:0 where needed.
-  @inline(__always)
-  private static func chromaRow<Out: FixedWidthInteger & UnsignedInteger>(
-    _ dst: UnsafeMutablePointer<Out>, _ cw: Int,
-    _ u0: UnsafeMutablePointer<UInt16>, _ u1: UnsafeMutablePointer<UInt16>,
-    _ v0: UnsafeMutablePointer<UInt16>, _ v1: UnsafeMutablePointer<UInt16>,
-    _ sx: Int, _ sy: Int, _ down: Int, _ up: Int
-  ) {
-    let d = UInt32(down), s = UInt32(up)
-    if sx == 1 && sy == 1 {
-      for x in 0..<cw {
-        dst[2 * x] = Out(truncatingIfNeeded: (UInt32(u0[x]) >> d) << s)
-        dst[2 * x + 1] = Out(truncatingIfNeeded: (UInt32(v0[x]) >> d) << s)
+  /// How a source sample becomes an output sample: `min((v + round) >> down, maxValue) << up`.
+  private struct Conversion {
+    let down: Int32
+    let up: Int32
+    let round: Int32
+    let maxValue: Int32
+
+    init(bitDepth: Int, bits: Int) {
+      let kept = bits == 16 ? bitDepth : min(bitDepth, bits)
+      down = Int32(bitDepth - kept)
+      up = Int32(bits == 8 ? 0 : 16 - kept)
+      round = down > 0 ? 1 << (down - 1) : 0
+      maxValue = (1 << Int32(kept)) - 1
+    }
+
+    var identity: Bool { down == 0 && up == 0 }
+
+    @inline(__always)
+    func apply(_ v: SIMD8<Int32>) -> SIMD8<Int32> {
+      if down == 0 { return v &<< up }
+      return pointwiseMin((v &+ round) &>> down, SIMD8(repeating: maxValue)) &<< up
+    }
+
+    @inline(__always)
+    func apply(_ v: Int32) -> Int32 {
+      if down == 0 { return v << up }
+      return min((v + round) >> down, maxValue) << up
+    }
+  }
+
+  /// Writes a bi-planar buffer. Output chroma row y reads source chroma row y >> (source shift -
+  /// output shift); a fallback output with fewer chroma samples than the source averages them.
+  private static func writeBiPlanar<P: VpxSample>(_ picture: VpxPicture<P>, to buffer: CVPixelBuffer, width: Int,
+                                                  height: Int, bitDepth: Int, bits: Int,
+                                                  outShiftX: Int, outShiftY: Int) -> Bool {
+    guard let yRaw = CVPixelBufferGetBaseAddressOfPlane(buffer, 0),
+          let cRaw = CVPixelBufferGetBaseAddressOfPlane(buffer, 1) else { return false }
+    let yStride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
+    let cStride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 1)
+    let conv = Conversion(bitDepth: bitDepth, bits: bits)
+    let sx = picture.chromaShiftX, sy = picture.chromaShiftY
+    let cw = (width + outShiftX) >> outShiftX
+    let ch = (height + outShiftY) >> outShiftY
+    let rowShift = max(0, sy - outShiftY)
+    let pairX = outShiftX > sx, pairY = outShiftY > sy
+    let lastChromaRow = picture.u.height - 1
+    let bands = bandCount(height)
+    VpxParallel.forEach(bands) { band in
+      let y0 = band * height / bands, y1 = (band + 1) * height / bands
+      for y in y0..<y1 {
+        let src = picture.y.row(y)
+        if bits == 8 {
+          lumaRow(src, (yRaw + y * yStride).assumingMemoryBound(to: UInt8.self), width, conv)
+        } else {
+          lumaRow(src, (yRaw + y * yStride).assumingMemoryBound(to: UInt16.self), width, conv)
+        }
       }
-    } else if sx == 1 {
-      // 4:2:2: average two rows.
-      for x in 0..<cw {
-        let u = (UInt32(u0[x]) + UInt32(u1[x]) + 1) >> 1
-        let v = (UInt32(v0[x]) + UInt32(v1[x]) + 1) >> 1
-        dst[2 * x] = Out(truncatingIfNeeded: (u >> d) << s)
-        dst[2 * x + 1] = Out(truncatingIfNeeded: (v >> d) << s)
-      }
-    } else if sy == 1 {
-      // 4:4:0: average two columns.
-      for x in 0..<cw {
-        let u = (UInt32(u0[2 * x]) + UInt32(u0[2 * x + 1]) + 1) >> 1
-        let v = (UInt32(v0[2 * x]) + UInt32(v0[2 * x + 1]) + 1) >> 1
-        dst[2 * x] = Out(truncatingIfNeeded: (u >> d) << s)
-        dst[2 * x + 1] = Out(truncatingIfNeeded: (v >> d) << s)
-      }
-    } else {
-      // 4:4:4: average 2 x 2.
-      for x in 0..<cw {
-        let u = (UInt32(u0[2 * x]) + UInt32(u0[2 * x + 1]) + UInt32(u1[2 * x]) + UInt32(u1[2 * x + 1]) + 2) >> 2
-        let v = (UInt32(v0[2 * x]) + UInt32(v0[2 * x + 1]) + UInt32(v1[2 * x]) + UInt32(v1[2 * x + 1]) + 2) >> 2
-        dst[2 * x] = Out(truncatingIfNeeded: (u >> d) << s)
-        dst[2 * x + 1] = Out(truncatingIfNeeded: (v >> d) << s)
+      let c0 = band * ch / bands, c1 = (band + 1) * ch / bands
+      for y in c0..<c1 {
+        let dst = cRaw + y * cStride
+        if pairX || pairY {
+          let r0 = pairY ? 2 * y : y >> rowShift
+          let r1 = pairY ? min(2 * y + 1, lastChromaRow) : r0
+          reducedChromaRow(dst, bits: bits, cw, picture.u.row(r0), picture.u.row(r1),
+                           picture.v.row(r0), picture.v.row(r1), pairX, conv)
+        } else {
+          let row = y >> rowShift
+          if bits == 8 {
+            interleave8(picture.u.row(row), picture.v.row(row), dst.assumingMemoryBound(to: UInt8.self), cw, conv)
+          } else {
+            interleave16(picture.u.row(row), picture.v.row(row), dst.assumingMemoryBound(to: UInt16.self), cw, conv)
+          }
+        }
       }
     }
+    return true
+  }
+
+  @inline(__always)
+  private static func lumaRow<P: VpxSample, O: VpxSample>(_ src: UnsafePointer<P>, _ dst: UnsafeMutablePointer<O>,
+                                                          _ count: Int, _ conv: Conversion) {
+    if P.self == O.self && conv.identity {
+      UnsafeMutableRawPointer(dst).copyMemory(from: src, byteCount: count * MemoryLayout<P>.stride)
+      return
+    }
+    var x = 0
+    while x + 8 <= count {
+      VpxSimd.store8(conv.apply(VpxSimd.load8(src + x)), dst + x)
+      x += 8
+    }
+    while x < count {
+      dst[x] = O(truncatingIfNeeded: conv.apply(Int32(truncatingIfNeeded: src[x])))
+      x += 1
+    }
+  }
+
+  /// Cb, Cr byte pairs, built as little-endian 16-bit lanes.
+  @inline(__always)
+  private static func interleave8<P: VpxSample>(_ u: UnsafePointer<P>, _ v: UnsafePointer<P>,
+                                                _ dst: UnsafeMutablePointer<UInt8>, _ count: Int, _ conv: Conversion) {
+    var x = 0
+    while x + 8 <= count {
+      let cb = SIMD8<UInt16>(truncatingIfNeeded: conv.apply(VpxSimd.load8(u + x)))
+      let cr = SIMD8<UInt16>(truncatingIfNeeded: conv.apply(VpxSimd.load8(v + x)))
+      UnsafeMutableRawPointer(dst + 2 * x).storeBytes(of: cb | (cr &<< 8), as: SIMD8<UInt16>.self)
+      x += 8
+    }
+    while x < count {
+      dst[2 * x] = UInt8(truncatingIfNeeded: conv.apply(Int32(truncatingIfNeeded: u[x])))
+      dst[2 * x + 1] = UInt8(truncatingIfNeeded: conv.apply(Int32(truncatingIfNeeded: v[x])))
+      x += 1
+    }
+  }
+
+  /// Cb, Cr 16-bit pairs, built as little-endian 32-bit lanes.
+  @inline(__always)
+  private static func interleave16<P: VpxSample>(_ u: UnsafePointer<P>, _ v: UnsafePointer<P>,
+                                                 _ dst: UnsafeMutablePointer<UInt16>, _ count: Int, _ conv: Conversion) {
+    var x = 0
+    while x + 8 <= count {
+      let cb = SIMD8<UInt32>(truncatingIfNeeded: conv.apply(VpxSimd.load8(u + x)))
+      let cr = SIMD8<UInt32>(truncatingIfNeeded: conv.apply(VpxSimd.load8(v + x)))
+      UnsafeMutableRawPointer(dst + 2 * x).storeBytes(of: cb | (cr &<< 16), as: SIMD8<UInt32>.self)
+      x += 8
+    }
+    while x < count {
+      dst[2 * x] = UInt16(truncatingIfNeeded: conv.apply(Int32(truncatingIfNeeded: u[x])))
+      dst[2 * x + 1] = UInt16(truncatingIfNeeded: conv.apply(Int32(truncatingIfNeeded: v[x])))
+      x += 1
+    }
+  }
+
+  /// One chroma row of a fallback format with fewer chroma samples than the source: pairs of
+  /// rows (`r0`, `r1`) and, with `pairX`, pairs of columns are averaged.
+  private static func reducedChromaRow<P: VpxSample>(_ dst: UnsafeMutableRawPointer, bits: Int, _ count: Int,
+                                                     _ u0: UnsafePointer<P>, _ u1: UnsafePointer<P>,
+                                                     _ v0: UnsafePointer<P>, _ v1: UnsafePointer<P>,
+                                                     _ pairX: Bool, _ conv: Conversion) {
+    @inline(__always) func sample(_ a: UnsafePointer<P>, _ b: UnsafePointer<P>, _ x: Int) -> Int32 {
+      if pairX {
+        let s = Int32(a[2 * x]) + Int32(a[2 * x + 1]) + Int32(b[2 * x]) + Int32(b[2 * x + 1])
+        return (s + 2) >> 2
+      }
+      return (Int32(a[x]) + Int32(b[x]) + 1) >> 1
+    }
+    if bits == 8 {
+      let d = dst.assumingMemoryBound(to: UInt8.self)
+      for x in 0..<count {
+        d[2 * x] = UInt8(truncatingIfNeeded: conv.apply(sample(u0, u1, x)))
+        d[2 * x + 1] = UInt8(truncatingIfNeeded: conv.apply(sample(v0, v1, x)))
+      }
+    } else {
+      let d = dst.assumingMemoryBound(to: UInt16.self)
+      for x in 0..<count {
+        d[2 * x] = UInt16(truncatingIfNeeded: conv.apply(sample(u0, u1, x)))
+        d[2 * x + 1] = UInt16(truncatingIfNeeded: conv.apply(sample(v0, v1, x)))
+      }
+    }
+  }
+
+  /// Writes a packed RGB buffer from a G, B, R picture: BGRA bytes, or (`wide`) RGBA 16-bit words
+  /// with the samples scaled to the full 16 bits.
+  private static func writeRgb<P: VpxSample>(_ picture: VpxPicture<P>, to buffer: CVPixelBuffer, width: Int, height: Int,
+                                             bitDepth: Int, wide: Bool) -> Bool {
+    guard let base = CVPixelBufferGetBaseAddress(buffer) else { return false }
+    let stride = CVPixelBufferGetBytesPerRow(buffer)
+    let down = Int32(max(0, bitDepth - 8))
+    let up = Int32(16 - bitDepth), back = Int32(max(0, 2 * bitDepth - 16))
+    let bands = bandCount(height)
+    VpxParallel.forEach(bands) { band in
+      let y0 = band * height / bands, y1 = (band + 1) * height / bands
+      for y in y0..<y1 {
+        let g = picture.y.row(y), b = picture.u.row(y), r = picture.v.row(y)
+        let row = base + y * stride
+        var x = 0
+        if wide {
+          @inline(__always) func s16(_ v: SIMD8<Int32>) -> SIMD8<UInt64> {
+            SIMD8<UInt64>(truncatingIfNeeded: (v &<< up) | (v &>> back))
+          }
+          let alpha = SIMD8<UInt64>(repeating: 0xFFFF << 48)
+          while x + 8 <= width {
+            let px = s16(VpxSimd.load8(r + x)) | (s16(VpxSimd.load8(g + x)) &<< 16)
+              | (s16(VpxSimd.load8(b + x)) &<< 32) | alpha
+            (row + 8 * x).storeBytes(of: px, as: SIMD8<UInt64>.self)
+            x += 8
+          }
+          let d = row.assumingMemoryBound(to: UInt16.self)
+          @inline(__always) func w(_ v: P) -> UInt16 {
+            let i = Int32(v)
+            return UInt16(truncatingIfNeeded: (i << up) | (i >> back))
+          }
+          while x < width {
+            d[4 * x] = w(r[x]); d[4 * x + 1] = w(g[x]); d[4 * x + 2] = w(b[x]); d[4 * x + 3] = 0xFFFF
+            x += 1
+          }
+        } else {
+          let alpha = SIMD8<UInt32>(repeating: 0xFF00_0000)
+          while x + 8 <= width {
+            let px = SIMD8<UInt32>(truncatingIfNeeded: VpxSimd.load8(b + x) &>> down)
+              | (SIMD8<UInt32>(truncatingIfNeeded: VpxSimd.load8(g + x) &>> down) &<< 8)
+              | (SIMD8<UInt32>(truncatingIfNeeded: VpxSimd.load8(r + x) &>> down) &<< 16) | alpha
+            (row + 4 * x).storeBytes(of: px, as: SIMD8<UInt32>.self)
+            x += 8
+          }
+          let d = row.assumingMemoryBound(to: UInt8.self)
+          while x < width {
+            d[4 * x] = UInt8(truncatingIfNeeded: Int32(b[x]) >> down)
+            d[4 * x + 1] = UInt8(truncatingIfNeeded: Int32(g[x]) >> down)
+            d[4 * x + 2] = UInt8(truncatingIfNeeded: Int32(r[x]) >> down)
+            d[4 * x + 3] = 0xFF
+            x += 1
+          }
+        }
+      }
+    }
+    return true
   }
 }

@@ -1,9 +1,10 @@
 // OWNER: NAT-06
 //
-// The VP9 loop filter (VP9 bitstream specification, 8.8). Superblocks are filtered in raster
-// order as a wavefront (a superblock's horizontal edges reach into the row above, which its right
-// neighbour's vertical edges also touch, so row r trails row r - 1 by one superblock). Within a
-// superblock: each plane, vertical edges then horizontal edges, edges in increasing order. Every
+// The VP9 loop filter (VP9 bitstream specification, 8.8). One call filters one superblock: each
+// plane, vertical edges then horizontal edges, edges in increasing order. The frame pipeline
+// (Vp9Decoder.swift) runs superblocks in raster order as a wavefront one superblock row behind
+// reconstruction (a superblock's horizontal edges reach into the row above, which its right
+// neighbour's vertical edges also touch, so row r trails row r - 1 by one superblock). Every
 // decision of 8.8.2-8.8.4 is constant over runs of four samples along an edge, so decisions are
 // made per run and the sample filters of 8.8.5 run on four SIMD lanes at once, with the masks
 // selecting between the narrow, 8-wide and 16-wide results per lane.
@@ -16,10 +17,26 @@ struct Vp9LoopFilterLevels {
   var sharpness = 0
 }
 
-enum Vp9LoopFilter {
-  static func filterFrame(_ f: Vp9FrameState, _ params: Vp9LoopFilterLevels) {
-    // limit, blimit and thresh by level (8.8.4).
-    var limits = [Int32](repeating: 0, count: 64 * 3)
+/// The loop filter of the frame being decoded: its levels and limits, read by the filter threads.
+final class Vp9LoopFilter {
+  private let levels: UnsafeMutablePointer<UInt8>
+  /// limit, blimit and thresh by level (8.8.4).
+  private let limits: UnsafeMutablePointer<Int32>
+
+  init() {
+    levels = .allocate(capacity: 64)
+    levels.initialize(repeating: 0, count: 64)
+    limits = .allocate(capacity: 64 * 3)
+    limits.initialize(repeating: 0, count: 64 * 3)
+  }
+
+  deinit {
+    levels.deallocate()
+    limits.deallocate()
+  }
+
+  func prepare(_ params: Vp9LoopFilterLevels) {
+    for i in 0..<64 { levels[i] = params.levels[i] }
     let sharp = params.sharpness
     let shift = sharp > 4 ? 2 : (sharp > 0 ? 1 : 0)
     for lvl in 0..<64 {
@@ -28,97 +45,91 @@ enum Vp9LoopFilter {
       limits[lvl * 3 + 1] = Int32(2 * (lvl + 2) + limit)
       limits[lvl * 3 + 2] = Int32(lvl >> 4)
     }
-    params.levels.withUnsafeBufferPointer { levels in
-    limits.withUnsafeBufferPointer { limitsP in
-      let context = Context(f: f, levels: levels.baseAddress!, limits: limitsP.baseAddress!)
-      VpxParallel.wavefront(rows: f.sb64Rows, cols: f.sb64Cols, lag: 1) { r, c in
-        for plane in 0..<3 {
-          context.superblock(plane: plane, pass: 0, row: r * 8, col: c * 8)
-          context.superblock(plane: plane, pass: 1, row: r * 8, col: c * 8)
-        }
-      }
-    }
+  }
+
+  /// Filters the superblock at superblock row `row`, column `col`.
+  func superblock<P: VpxSample>(_ f: Vp9FrameState, _ picture: VpxPicture<P>, row: Int, col: Int) {
+    for plane in 0..<3 {
+      filter(f, picture.plane(plane), plane: plane, pass: 0, row: row * 8, col: col * 8)
+      filter(f, picture.plane(plane), plane: plane, pass: 1, row: row * 8, col: col * 8)
     }
   }
 
-  private struct Context {
-    let f: Vp9FrameState
-    let levels: UnsafePointer<UInt8>
-    let limits: UnsafePointer<Int32>
-
-    /// The superblock loop filter process (8.8.2) for one plane and direction.
-    func superblock(plane: Int, pass: Int, row: Int, col: Int) {
-      let subX = plane > 0 ? f.subsamplingX : 0
-      let subY = plane > 0 ? f.subsamplingY : 0
-      let sub = pass == 0 ? subX : subY
-      let edgeLen = 64 >> (pass == 0 ? subY : subX)
-      let miRows = f.miRows, miCols = f.miCols
-      let pl = f.current.plane(plane)
-      let bitDepth = f.bitDepth
-      for edge in 0..<(16 >> sub) {
-        var i = 0
-        while i < edgeLen {
-          defer { i += 4 }
-          let x = pass == 0 ? col * 8 + edge * (4 << subX) : col * 8 + (i << subX)
-          let y = pass == 0 ? row * 8 + (i << subY) : row * 8 + edge * (4 << subY)
-          // onScreen (step 13).
-          if x >= 8 * miCols || y >= 8 * miRows { continue }
-          if pass == 0 && x == 0 { continue }
-          if pass == 1 && y == 0 { continue }
-          let loopCol = ((x >> 3) >> subX) << subX
-          let loopRow = ((y >> 3) >> subY) << subY
-          let pos = loopRow * miCols + loopCol
-          let miSize = Int(f.miSizes[pos])
-          let txSize = Int(f.txSizes[pos])
-          var txSz = txSize
-          if plane > 0 {
-            if miSize < Vp9.block8x8 {
-              txSz = Vp9.tx4x4
-            } else {
-              let uv = Vp9L.ssSize[miSize * 4 + f.subsamplingX * 2 + f.subsamplingY]
-              txSz = uv == Vp9.blockInvalid ? Vp9.tx4x4 : min(txSize, Vp9L.maxTxSize[uv])
-            }
-          }
-          let sbSize = sub == 0 ? miSize : max(Vp9.block16x16, miSize)
-          let skip = f.skips[pos] != 0
-          let isIntra = f.refFrames[2 * pos] <= Vp9.intraFrame
-          let isBlockEdge = pass == 0 ? x % (8 * Vp9L.num8x8W[sbSize]) == 0 : y % (8 * Vp9L.num8x8H[sbSize]) == 0
-          let isTxEdge: Bool
-          if pass == 1 && subX == 1 && (miCols & 1) == 1 && (edge & 1) == 1 && (x + 8) >= miCols * 8 {
-            isTxEdge = false
+  /// The superblock loop filter process (8.8.2) for one plane and direction.
+  private func filter<P: VpxSample>(_ f: Vp9FrameState, _ pl: VpxPlane<P>, plane: Int, pass: Int, row: Int, col: Int) {
+    let subX = plane > 0 ? f.subsamplingX : 0
+    let subY = plane > 0 ? f.subsamplingY : 0
+    let frameSubX = f.subsamplingX, frameSubY = f.subsamplingY
+    let sub = pass == 0 ? subX : subY
+    let edgeLen = 64 >> (pass == 0 ? subY : subX)
+    let miRows = f.miRows, miCols = f.miCols
+    let bitDepth = f.bitDepth
+    let miSizes = f.miSizes!, txSizes = f.txSizes!, skips = f.skips!
+    let refFrames = f.refFrames!, segmentIds = f.segmentIds!, yModes = f.yModes!
+    let levels = self.levels, limits = self.limits
+    for edge in 0..<(16 >> sub) {
+      var i = 0
+      while i < edgeLen {
+        defer { i += 4 }
+        let x = pass == 0 ? col * 8 + edge * (4 << subX) : col * 8 + (i << subX)
+        let y = pass == 0 ? row * 8 + (i << subY) : row * 8 + edge * (4 << subY)
+        // onScreen (step 13).
+        if x >= 8 * miCols || y >= 8 * miRows { continue }
+        if pass == 0 && x == 0 { continue }
+        if pass == 1 && y == 0 { continue }
+        let loopCol = ((x >> 3) >> subX) << subX
+        let loopRow = ((y >> 3) >> subY) << subY
+        let pos = loopRow * miCols + loopCol
+        let miSize = Int(miSizes[pos])
+        let txSize = Int(txSizes[pos])
+        var txSz = txSize
+        if plane > 0 {
+          if miSize < Vp9.block8x8 {
+            txSz = Vp9.tx4x4
           } else {
-            isTxEdge = edge % (1 << txSz) == 0
+            let uv = Vp9L.ssSize[miSize * 4 + frameSubX * 2 + frameSubY]
+            txSz = uv == Vp9.blockInvalid ? Vp9.tx4x4 : min(txSize, Vp9L.maxTxSize[uv])
           }
-          let is32Edge = edge % 8 == 0
-          guard isBlockEdge || (isTxEdge && (isIntra || !skip)) else { continue }
-          // Filter size (8.8.3).
-          let baseSize = (txSz == Vp9.tx4x4 && is32Edge) ? Vp9.tx8x8 : min(Vp9.tx16x16, txSz)
-          var filterSize = baseSize
-          if baseSize == Vp9.tx16x16 {
-            if pass == 0 && subX == 1 && (x >> 3) == miCols - 1 { filterSize = Vp9.tx8x8 }
-            if pass == 1 && subY == 1 && (y >> 3) == miRows - 1 { filterSize = Vp9.tx8x8 }
-          }
-          // Strength (8.8.4).
-          let segment = Int(f.segmentIds[pos])
-          let ref = max(Int(f.refFrames[2 * pos]), 0)
-          let mode = f.yModes[pos]
-          let modeType = (mode == Vp9.nearestMv || mode == Vp9.nearMv || mode == Vp9.newMv) ? 1 : 0
-          let lvl = Int(levels[(segment * 4 + ref) * 2 + modeType])
-          guard lvl > 0 else { continue }
-          let px = x >> subX, py = y >> subY
-          let q0 = pl.pointer(px, py)
-          if pass == 0 {
-            Vp9EdgeFilter.run(q0, across: 1, along: pl.stride, size: filterSize, limit: limits[lvl * 3],
-                              blimit: limits[lvl * 3 + 1], thresh: limits[lvl * 3 + 2], bitDepth: bitDepth)
-          } else {
-            Vp9EdgeFilter.run(q0, across: pl.stride, along: 1, size: filterSize, limit: limits[lvl * 3],
-                              blimit: limits[lvl * 3 + 1], thresh: limits[lvl * 3 + 2], bitDepth: bitDepth)
-          }
+        }
+        let sbSize = sub == 0 ? miSize : max(Vp9.block16x16, miSize)
+        let skip = skips[pos] != 0
+        let isIntra = refFrames[2 * pos] <= Vp9.intraFrame
+        let isBlockEdge = pass == 0 ? x % (8 * Vp9L.num8x8W[sbSize]) == 0 : y % (8 * Vp9L.num8x8H[sbSize]) == 0
+        let isTxEdge: Bool
+        if pass == 1 && subX == 1 && (miCols & 1) == 1 && (edge & 1) == 1 && (x + 8) >= miCols * 8 {
+          isTxEdge = false
+        } else {
+          isTxEdge = edge % (1 << txSz) == 0
+        }
+        let is32Edge = edge % 8 == 0
+        guard isBlockEdge || (isTxEdge && (isIntra || !skip)) else { continue }
+        // Filter size (8.8.3).
+        let baseSize = (txSz == Vp9.tx4x4 && is32Edge) ? Vp9.tx8x8 : min(Vp9.tx16x16, txSz)
+        var filterSize = baseSize
+        if baseSize == Vp9.tx16x16 {
+          if pass == 0 && subX == 1 && (x >> 3) == miCols - 1 { filterSize = Vp9.tx8x8 }
+          if pass == 1 && subY == 1 && (y >> 3) == miRows - 1 { filterSize = Vp9.tx8x8 }
+        }
+        // Strength (8.8.4).
+        let segment = Int(segmentIds[pos])
+        let ref = max(Int(refFrames[2 * pos]), 0)
+        let mode = yModes[pos]
+        let modeType = (mode == Vp9.nearestMv || mode == Vp9.nearMv || mode == Vp9.newMv) ? 1 : 0
+        let lvl = Int(levels[(segment * 4 + ref) * 2 + modeType])
+        guard lvl > 0 else { continue }
+        let q0 = pl.pointer(x >> subX, y >> subY)
+        if pass == 0 {
+          Vp9EdgeFilter.run(q0, across: 1, along: pl.stride, size: filterSize, limit: limits[lvl * 3],
+                            blimit: limits[lvl * 3 + 1], thresh: limits[lvl * 3 + 2], bitDepth: bitDepth)
+        } else {
+          Vp9EdgeFilter.run(q0, across: pl.stride, along: 1, size: filterSize, limit: limits[lvl * 3],
+                            blimit: limits[lvl * 3 + 1], thresh: limits[lvl * 3 + 2], bitDepth: bitDepth)
         }
       }
     }
   }
 }
+
 
 /// The sample filtering process (8.8.5) on four positions of one edge.
 enum Vp9EdgeFilter {
@@ -129,7 +140,7 @@ enum Vp9EdgeFilter {
 
   /// `q0` is the first sample past the edge; `across` steps over the edge (p0 is at -across);
   /// `along` steps to the next of the four positions.
-  static func run(_ q0: UnsafeMutablePointer<UInt16>, across: Int, along: Int, size: Int,
+  static func run<P: VpxSample>(_ q0: UnsafeMutablePointer<P>, across: Int, along: Int, size: Int,
                   limit: Int32, blimit: Int32, thresh: Int32, bitDepth: Int) {
     let reach = size == Vp9.tx16x16 ? 8 : 4
     // s[8 + k]: k = -reach ..< reach (p0 at k = -1, q0 at k = 0).
@@ -212,10 +223,10 @@ enum Vp9EdgeFilter {
         for k in -span..<span {
           let v = o[k]
           let p = q0 + k * across
-          p[0] = UInt16(truncatingIfNeeded: v[0])
-          p[along] = UInt16(truncatingIfNeeded: v[1])
-          p[2 * along] = UInt16(truncatingIfNeeded: v[2])
-          p[3 * along] = UInt16(truncatingIfNeeded: v[3])
+          p[0] = P(truncatingIfNeeded: v[0])
+          p[along] = P(truncatingIfNeeded: v[1])
+          p[2 * along] = P(truncatingIfNeeded: v[2])
+          p[3 * along] = P(truncatingIfNeeded: v[3])
         }
       }
     }
