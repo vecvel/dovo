@@ -87,6 +87,8 @@ final class Vp8Decoder: NativeVideoDecoder {
 
   // Frame header.
   var keyFrame = false
+  /// Macroblocks of the current frame whose header was lost and taken from the last picture.
+  var damagedMacroblocks = 0
   var version = 0
   private var showFrame = true
 
@@ -274,6 +276,7 @@ final class Vp8Decoder: NativeVideoDecoder {
     prepareIntraBorders(picture)
 
     modeReader.pointee = bool
+    damagedMacroblocks = 0
     decodeMacroblocks(picture, modes: modeReader)
     picture.extendEdges(visibleWidth: mbCols * 16, visibleHeight: mbRows * 16)
 

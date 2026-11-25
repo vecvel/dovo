@@ -267,8 +267,12 @@ enum NativeFormats {
 
     var frameNs: Int64 { framesPerPacket > 0 ? Int64(Double(framesPerPacket) / sampleRate * 1_000_000_000) : 20_000_000 }
 
-    /// A fresh decoder to PCM (each player or writer owns its own: decoders keep state).
-    func makeDecoder() -> NativePcmDecoder? { decoderFactory() }
+    /// A fresh decoder to PCM (each player or writer owns its own: decoders keep state), with
+    /// click-free gaps where a damaged packet decodes to nothing.
+    func makeDecoder() -> NativePcmDecoder? {
+      guard let decoder = decoderFactory() else { return nil }
+      return decoder is NativeAudioConcealer ? decoder : NativeAudioConcealer(decoder)
+    }
   }
 
   static func isAac(_ id: String) -> Bool { id == "A_AAC" || id.hasPrefix("A_AAC/") }

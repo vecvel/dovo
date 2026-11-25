@@ -150,7 +150,8 @@ enum RobustDecoders {
       return MpegAudioLayer12Decoder(sampleRate: t.sampleRate, channels: t.channels > 0 ? t.channels : 2).map { ($0, true) }
     default:
       guard let format = NativeFormats.audio(t), let decoder = format.makeDecoder() else { return nil }
-      return (decoder, !(decoder is NativeAudioDecoder))
+      let core = (decoder as? NativeAudioConcealer)?.inner ?? decoder
+      return (decoder, !(core is NativeAudioDecoder))
     }
   }
 

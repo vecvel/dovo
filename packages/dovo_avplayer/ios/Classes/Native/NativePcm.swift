@@ -247,8 +247,9 @@ struct NativeBits {
   mutating func readSigned(_ n: Int) -> Int32 {
     let raw = read(n)
     guard n > 0, n < 32 else { return Int32(bitPattern: raw) }
-    let sign = UInt32(1) << UInt32(n - 1)
-    return raw & sign != 0 ? Int32(raw) - Int32(1 << n) : Int32(raw)
+    // Sign-extend by moving the field's top bit to bit 31 and shifting back arithmetically.
+    let unused = UInt32(32 - n)
+    return Int32(bitPattern: raw << unused) >> Int32(unused)
   }
 
   @inline(__always)

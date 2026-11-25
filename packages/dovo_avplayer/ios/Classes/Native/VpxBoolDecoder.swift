@@ -18,6 +18,8 @@ struct VpxBoolDecoder {
   private var range: UInt32 = 255
   private var ptr: UnsafePointer<UInt8>
   private let end: UnsafePointer<UInt8>
+  /// The stream bits still in the window when the data ran out (see `overrunBits`).
+  private var spare = 0
 
   /// A reader over `count` bytes at `data` (VP8 initialisation: no marker bit).
   init(_ data: UnsafePointer<UInt8>, count: Int) {
@@ -60,12 +62,21 @@ struct VpxBoolDecoder {
           bits += 8
         } else {
           // Past the end: only zero bits follow, so never refill again.
+          spare = bits
           bits = 1 << 30
           return
         }
       }
     }
   }
+
+  /// How many bits the reads so far took beyond the end of the data. The arithmetic decoder looks a
+  /// little ahead, so a few bits past the end are normal at the end of a partition; many more mean
+  /// the data was cut short or damaged and what was read from there on is not the stream.
+  var overrunBits: Int { bits >= 1 << 29 ? max(0, (1 << 30) - bits - spare) : 0 }
+
+  /// Whether the reads ran clearly past the end of the data (damage).
+  var overran: Bool { overrunBits > 64 }
 
   /// `read_bool( p )`: one bool whose probability of being 0 is `prob` / 256.
   @inline(__always)

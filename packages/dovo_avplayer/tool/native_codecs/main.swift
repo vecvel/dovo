@@ -318,8 +318,54 @@ enum SelfCheck {
     nominalGrid()
     programmeChange()
     largeTsScan()
+    audioConcealment()
     print(failures == 0 ? "selfcheck passed" : "selfcheck: \(failures) failed")
     return failures == 0
+  }
+
+  // MARK: - Audio concealment (NativeAudioConcealer)
+
+  /// A decoder of a 440 Hz stereo tone, 1024 frames per packet, that refuses packets starting
+  /// with 0xFF (a damaged packet).
+  final class ToneDecoder: NativePcmDecoder {
+    let sampleRate: Double = 48000
+    let channels = 2
+    let outputFormat = NativePcm.format(rate: 48000, speakers: [.left, .right])!
+    func reset() {}
+    func decode(_ packet: Data, ptsNs: Int64) -> CMSampleBuffer? {
+      guard packet.first != 0xFF else { return nil }
+      let start = Int(ptsNs * 48000 / 1_000_000_000)
+      var pcm = [Float](repeating: 0, count: 2048)
+      for i in 0..<1024 {
+        let v = Float(0.8 * sin(2 * Double.pi * 440 * Double(start + i) / 48000))
+        pcm[2 * i] = v
+        pcm[2 * i + 1] = v
+      }
+      return pcm.withUnsafeBufferPointer { NativePcm.sample($0, frames: 1024, format: outputFormat, ptsNs: ptsNs) }
+    }
+  }
+
+  private static func audioConcealment() {
+    let concealer = NativeAudioConcealer(ToneDecoder())
+    var out: [Float] = []
+    var nextNs: Int64 = 0
+    var continuous = true
+    for k in 0..<12 {
+      let pts = Int64(k) * 1024 * 1_000_000_000 / 48000
+      let packet = Data([k == 5 || k == 6 ? 0xFF : 0x00])
+      guard let sample = concealer.decode(packet, ptsNs: pts) else { continue }
+      let start = NativeSamples.ns(CMSampleBufferGetPresentationTimeStamp(sample))
+      if abs(start - nextNs) > 100_000 { continuous = false }
+      nextNs = start + Int64(CMSampleBufferGetNumSamples(sample)) * 1_000_000_000 / 48000
+      out += RobustDecoders.pcm(sample)
+    }
+    check(continuous && out.count == 12 * 2048, "concealed audio keeps the timeline (\(out.count / 2) of \(12 * 1024) frames)")
+    // A click is a jump far above the tone's own largest step (2π·440/48000·0.8 ≈ 0.046).
+    var jump: Float = 0
+    for i in stride(from: 2, to: out.count, by: 2) { jump = max(jump, abs(out[i] - out[i - 2])) }
+    check(jump < 0.1, "concealed audio has no click (largest step \(String(format: "%.3f", jump)))")
+    let silent = out[(5 * 2048 + 1024)..<(7 * 2048 - 2)].allSatisfy { $0 == 0 }
+    check(silent, "the lost packets play as silence after the fade-out")
   }
 
   // MARK: - Mid-stream format switches (NativeVideoPipeline, NativeVideoRoute)

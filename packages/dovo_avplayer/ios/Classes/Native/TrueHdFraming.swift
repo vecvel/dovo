@@ -123,6 +123,9 @@ struct TrueHdAccessUnit {
       ends.append(Int(b.read(12)) * 2)
       if extra { b.skip(16) }
     }
-    return TrueHdAccessUnit(length: length, major: major, substreamEnds: ends, dataOffset: b.position / 8)
+    // A damaged directory can point past the unit: such a unit is skipped whole.
+    let dataOffset = b.position / 8
+    guard dataOffset <= length else { return nil }
+    return TrueHdAccessUnit(length: length, major: major, substreamEnds: ends, dataOffset: dataOffset)
   }
 }

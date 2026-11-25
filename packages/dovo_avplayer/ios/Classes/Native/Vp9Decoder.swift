@@ -126,7 +126,10 @@ final class Vp9Decoder: NativeVideoDecoder {
         do {
           if let picture = try decodeFrame(base + offset, count: size) { shown.append(picture) }
         } catch {
-          needsKeyFrame = true
+          // A damaged frame is dropped: the last good picture stays on screen, its reference
+          // slots keep their pictures, and the next frame decodes from them (a frame that needs
+          // a reference that never arrived fails on its own), so the picture moves on without
+          // waiting for the next keyframe.
           break
         }
       }
@@ -795,6 +798,8 @@ final class Vp9Decoder: NativeVideoDecoder {
         parser.parseSuperblockRow(g * 8, slot: g % slots, store: store) { done in
           progress.publish(parsed + g * tileCols + k, done)
         }
+        // A tile whose data ran out is damaged: the frame is dropped (and decoding goes on).
+        if parser.bool.overran { parser.corrupt = true }
       } else if k == tileCols {
         // Reconstruct superblock row g.
         for c in 0..<sbCols {

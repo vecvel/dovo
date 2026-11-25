@@ -42,6 +42,11 @@ struct Mpeg2PictureParams {
   var current: Mpeg2Frame
   var forward: Mpeg2Frame?
   var backward: Mpeg2Frame?
+  /// Per macroblock of the picture, what decoding left for concealment: [status, x, y] with
+  /// status 0 lost, 1 decoded, 2 decoded with a forward vector (x, y) in half samples of the
+  /// picture's own lines (frame lines in a frame picture, field lines in a field picture).
+  /// Slices write disjoint macroblocks, so the workers share it without locks.
+  var map: UnsafeMutablePointer<Int32>? = nil
 
   @inline(__always) func fcode(_ s: Int, _ t: Int) -> Int {
     s == 0 ? (t == 0 ? fcode00 : fcode01) : (t == 0 ? fcode10 : fcode11)
@@ -75,6 +80,8 @@ final class Mpeg2SliceWorker {
   private var dcOnly = true
   /// The coefficients (DC included) a block holds in this partition (data partitioning).
   private var coefficientLimit = Int.max
+  /// The forward vector of the last decoded macroblock, for concealment (nil: none).
+  private var vector: (x: Int, y: Int)?
 
   init() {
     block.initialize(repeating: 0, count: 64)
@@ -125,6 +132,7 @@ final class Mpeg2SliceWorker {
     var address = row * p.mbWidth + increment - 1
     while address >= 0, address < total, !bits.overrun {
       guard decodeMacroblock(address, &bits, p) else { return }
+      record(address, p)
       if bits.peek(23) == 0 || bits.overrun { return }
       increment = readIncrement(&bits)
       guard increment > 0 else { return }
@@ -133,6 +141,7 @@ final class Mpeg2SliceWorker {
         var skipped = address + 1
         while skipped < end {
           skipMacroblock(skipped, p)
+          record(skipped, p)
           skipped += 1
         }
       }
@@ -173,6 +182,7 @@ final class Mpeg2SliceWorker {
 
   private func decodeMacroblock(_ address: Int, _ bits: inout Mpeg2Bits, _ p: Mpeg2PictureParams) -> Bool {
     let mbx = address % p.mbWidth, mby = address / p.mbWidth
+    vector = nil
     if p.codingType == 4 {
       // D pictures (ISO/IEC 11172-2 2.4.3.6): macroblock_type '1', the DC coefficient of each
       // block, then end_of_macroblock '1'.
@@ -210,6 +220,8 @@ final class Mpeg2SliceWorker {
         // Concealment vectors only update the predictors.
         guard motionVectors(0, motionType: p.structure == 3 ? 2 : 1, &bits, p) else { return false }
         bits.skip(1)
+        // Sent for exactly this: hiding the macroblock below if it is lost.
+        vector = (mv[0], mv[1])
       } else {
         resetVectors()
       }
@@ -227,6 +239,7 @@ final class Mpeg2SliceWorker {
         forward = true
       }
       previousFlags = (forward ? T.mbForward : 0) | (backward ? T.mbBackward : 0)
+      if forward { vector = forwardVector(motionType: motionType, p) }
       predict(mbx, mby, forward: forward, backward: backward, motionType: motionType, p)
     }
 
@@ -253,19 +266,43 @@ final class Mpeg2SliceWorker {
   }
 
   /// A skipped macroblock: P repeats the reference with a zero vector, B the previous directions.
+  /// Notes macroblock [address] as decoded, with its forward vector.
+  @inline(__always) private func record(_ address: Int, _ p: Mpeg2PictureParams) {
+    guard let map = p.map else { return }
+    let entry = map + address * 3
+    if let v = vector {
+      entry[0] = 2
+      entry[1] = Int32(truncatingIfNeeded: v.x)
+      entry[2] = Int32(truncatingIfNeeded: v.y)
+    } else {
+      entry[0] = 1
+    }
+  }
+
   private func skipMacroblock(_ address: Int, _ p: Mpeg2PictureParams) {
     resetDc(p)
+    vector = nil
     let mbx = address % p.mbWidth, mby = address / p.mbWidth
     if p.codingType == 2 {
       resetVectors()
       zeroPrediction(p)
+      vector = (0, 0)
       predict(mbx, mby, forward: true, backward: false, motionType: p.structure == 3 ? 2 : 1, p)
     } else if p.codingType == 3, previousFlags != 0 {
       // Frame (or, in field pictures, field) prediction with the predictors as vectors (7.6.6.4).
       for i in 0..<4 { mv[i] = pmv[i] }
+      if previousFlags & T.mbForward != 0 { vector = forwardVector(motionType: p.structure == 3 ? 2 : 1, p) }
       predict(mbx, mby, forward: previousFlags & T.mbForward != 0, backward: previousFlags & T.mbBackward != 0,
               motionType: p.structure == 3 ? 2 : 1, p)
     }
+  }
+
+  /// The macroblock's forward vector in half samples of the picture's own lines (a field vector
+  /// of a frame picture counts double vertically).
+  @inline(__always) private func forwardVector(motionType: Int, _ p: Mpeg2PictureParams) -> (x: Int, y: Int) {
+    let unit = !p.mpeg2 && p.fullPelForward ? 2 : 1
+    let fieldInFrame = p.structure == 3 && p.mpeg2 && motionType != 2
+    return (mv[0] * unit, mv[1] * unit * (fieldInFrame ? 2 : 1))
   }
 
   /// Zero vectors; a field picture predicts from the field of the same parity.

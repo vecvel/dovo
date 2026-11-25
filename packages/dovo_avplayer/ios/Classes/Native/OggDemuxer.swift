@@ -168,7 +168,7 @@ final class OggDemuxer: MediaReader {
     linkEnd = cursor.size
     if isChained(), cursor.size <= (source is FileByteSource ? Self.walkLimit.file : Self.walkLimit.link) { walkLinks() }
     if links.count > 1, let last = links.last {
-      durationNs = last.startNs + last.durationNs
+      durationNs = Bytes.add(last.startNs, last.durationNs)
       linkEnd = links[0].end
     } else {
       links = []
@@ -466,20 +466,21 @@ final class OggDemuxer: MediaReader {
       var end = page.granule
       for i in stride(from: media.count - 1, through: 0, by: -1) {
         end -= lengths[i] ?? 0
-        times[i] = s.codec == .theora ? (s.ns(granule: page.granule) - Int64(media.count - 1 - i) * s.frameNs) : s.ns(granule: end)
+        times[i] = s.codec == .theora ? Bytes.add(s.ns(granule: page.granule), -Bytes.mul(Int64(media.count - 1 - i), s.frameNs)) : s.ns(granule: end)
       }
     } else if page.granule >= 0, s.lastGranule >= 0 {
       // Lengths unknown: spread the page's span evenly.
       let start = s.ns(granule: s.lastGranule), stop = s.ns(granule: page.granule)
-      for i in media.indices { times[i] = start + (stop - start) * Int64(i) / Int64(media.count) }
+      let span = Double(stop) - Double(start)
+      for i in media.indices { times[i] = Bytes.add(start, Bytes.ns(span * Double(i) / Double(media.count))) }
     }
     if page.granule >= 0 { s.lastGranule = page.granule }
     for (i, p) in media.enumerated() {
       guard let pts = times[i] else { continue }
       let duration = lengths[i].map { s.codec == .theora ? s.frameNs : Bytes.ns(Double($0) / s.rate * 1_000_000_000) }
       let keyframe = s.codec == .theora ? (p.first ?? 0) & 0x40 == 0 : true
-      let at = linkOffsetNs + max(0, pts)
-      lastEndNs = max(lastEndNs, at + (duration ?? 0))
+      let at = Bytes.add(linkOffsetNs, max(0, pts))
+      lastEndNs = max(lastEndNs, Bytes.add(at, duration ?? 0))
       var packet = MediaPacket(track: s.track.number, ptsNs: at, durationNs: duration, keyframe: keyframe, data: p,
                                format: s.takeFormat())
       if padding[i] > 0 { packet.discardPaddingNs = Bytes.ns(Double(padding[i]) / s.rate * 1_000_000_000) }
@@ -513,9 +514,9 @@ final class OggDemuxer: MediaReader {
         .min { ($0.track.kind == .video ? 0 : 1, $0.serial) < ($1.track.kind == .video ? 0 : 1, $1.serial) }
       var length: Int64 = 0
       if let main, let g = last[main.serial] {
-        length = max(0, main.ns(granule: g) - (main.codec == .opus ? main.track.codecDelayNs : 0))
+        length = max(0, Bytes.add(main.ns(granule: g), -(main.codec == .opus ? main.track.codecDelayNs : 0)))
       }
-      let startNs = list.last.map { $0.startNs + $0.durationNs } ?? 0
+      let startNs = list.last.map { Bytes.add($0.startNs, $0.durationNs) } ?? 0
       list.append(Link(start: start, end: end, startNs: startNs, durationNs: length))
     }
     cursor.seek(0)
@@ -661,13 +662,13 @@ final class OggDemuxer: MediaReader {
       seekToStart()
       return
     }
-    var target = ns - linkOffsetNs
+    var target = Bytes.add(ns, -linkOffsetNs)
     if main.codec == .opus { target -= 80_000_000 } // decoder pre-roll
     var offset = bisect(target, main)
     if main.codec == .theora, main.keyframeShift > 0, let found = granule(after: offset, main) {
       // Back to the keyframe the granule names.
       let keyframe = found.granule >> Int64(main.keyframeShift)
-      offset = bisect(keyframe * main.frameNs, main)
+      offset = bisect(Bytes.mul(keyframe, main.frameNs), main)
     }
     resetReading()
     cursor.seek(offset)
