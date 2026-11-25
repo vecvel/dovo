@@ -1001,7 +1001,7 @@ final class MpegTsDemuxer: MediaReader {
         }
       }
     }
-    let duration = Int64(Double(frames) / rate * 1_000_000_000)
+    let duration = Bytes.ns(Double(frames) / rate * 1_000_000_000)
     emit(MediaPacket(track: s.track.number, ptsNs: ns(pts), durationNs: duration, keyframe: true, data: out,
                      format: probing ? nil : s.takeFormat()))
   }
@@ -1101,7 +1101,7 @@ final class MpegTsDemuxer: MediaReader {
     // A first guess from the average bitrate, then a bisection on the PID's times.
     let span = source.size - firstPacket
     var lo = firstPacket, hi = source.size
-    let guess = aligned(firstPacket + Int64(Double(span) * Double(ns) / Double(durationNs)))
+    let guess = aligned(firstPacket + Bytes.ns(Double(span) * Double(ns) / Double(durationNs)))
     if let t = firstTime(after: guess, pids: pids) {
       if t.ns <= ns { lo = guess } else { hi = guess }
     }

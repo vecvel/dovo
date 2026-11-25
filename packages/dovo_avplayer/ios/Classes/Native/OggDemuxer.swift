@@ -66,10 +66,10 @@ final class OggDemuxer: MediaReader {
       switch codec {
       case .theora:
         let frame = (g >> Int64(keyframeShift)) + (g & ((1 << Int64(keyframeShift)) - 1))
-        return frame * frameNs
+        return Bytes.mul(frame, frameNs)
       default:
         // Opus pre-skip stays in: the player drops it as the track's codec delay, as for Matroska.
-        return rate > 0 ? Int64(Double(g) / rate * 1_000_000_000) : 0
+        return rate > 0 ? Bytes.ns(Double(g) / rate * 1_000_000_000) : 0
       }
     }
 
@@ -314,7 +314,7 @@ final class OggDemuxer: MediaReader {
       t.height = Int(b[17]) << 16 | Int(b[18]) << 8 | Int(b[19])
       let num = Bytes.u32be(b, 22), den = Bytes.u32be(b, 26)
       if num > 0, den > 0 {
-        s.frameNs = Int64(Double(den) / Double(num) * 1_000_000_000)
+        s.frameNs = Bytes.ns(Double(den) / Double(num) * 1_000_000_000)
         t.defaultDurationNs = s.frameNs
       }
       s.keyframeShift = Int((b[40] & 3) << 3 | b[41] >> 5)
@@ -476,13 +476,13 @@ final class OggDemuxer: MediaReader {
     if page.granule >= 0 { s.lastGranule = page.granule }
     for (i, p) in media.enumerated() {
       guard let pts = times[i] else { continue }
-      let duration = lengths[i].map { s.codec == .theora ? s.frameNs : Int64(Double($0) / s.rate * 1_000_000_000) }
+      let duration = lengths[i].map { s.codec == .theora ? s.frameNs : Bytes.ns(Double($0) / s.rate * 1_000_000_000) }
       let keyframe = s.codec == .theora ? (p.first ?? 0) & 0x40 == 0 : true
       let at = linkOffsetNs + max(0, pts)
       lastEndNs = max(lastEndNs, at + (duration ?? 0))
       var packet = MediaPacket(track: s.track.number, ptsNs: at, durationNs: duration, keyframe: keyframe, data: p,
                                format: s.takeFormat())
-      if padding[i] > 0 { packet.discardPaddingNs = Int64(Double(padding[i]) / s.rate * 1_000_000_000) }
+      if padding[i] > 0 { packet.discardPaddingNs = Bytes.ns(Double(padding[i]) / s.rate * 1_000_000_000) }
       pending.append(packet)
     }
   }

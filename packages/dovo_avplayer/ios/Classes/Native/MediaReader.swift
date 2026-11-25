@@ -241,7 +241,7 @@ final class SourceCursor {
 
   func seek(_ offset: Int64) { position = max(0, min(offset, source.size)) }
 
-  func skip(_ count: Int64) { seek(position + count) }
+  func skip(_ count: Int64) { seek(Bytes.add(position, count)) }
 
   /// [count] bytes from the position (the position moves past them), or nil past the end.
   func read(_ count: Int) -> Data? {
@@ -252,7 +252,7 @@ final class SourceCursor {
 
   /// [count] bytes from the position without moving it.
   func peek(_ count: Int) -> Data? {
-    guard count >= 0, position + Int64(count) <= source.size else { return nil }
+    guard count >= 0, Int64(count) <= source.size - position else { return nil }
     if count == 0 { return Data() }
     let bufferEnd = bufferStart + Int64(buffer.count)
     if position >= bufferStart, position + Int64(count) <= bufferEnd {
@@ -302,6 +302,39 @@ enum Bytes {
 
   static func u64le(_ d: Data, _ offset: Int) -> UInt64 {
     UInt64(u32le(d, offset)) | UInt64(u32le(d, offset + 4)) << 32
+  }
+
+  /// A 64-bit size, count or time from a file as a signed value, capped at 2^48 so that sums and
+  /// small products with it can't overflow (no real file comes near).
+  static func i64le(_ d: Data, _ offset: Int) -> Int64 { Int64(min(u64le(d, offset), 1 << 48)) }
+
+  /// A time or offset computed in floating point from file fields, as an integer: 0 for a value
+  /// that is not a number, and never beyond ±2^60 (so a later sum can't overflow).
+  static func ns(_ v: Double) -> Int64 {
+    guard v.isFinite else { return 0 }
+    return Int64(max(-1.152921504606847e18, min(1.152921504606847e18, v)))
+  }
+
+  /// A size computed in floating point from file fields, as an integer (0 … 2^31).
+  static func int(_ v: Double) -> Int {
+    guard v.isFinite else { return 0 }
+    return Int(max(0, min(2_147_483_648, v)))
+  }
+
+  /// A product of file fields that stays within ±2^60 instead of overflowing.
+  static func mul(_ a: Int64, _ b: Int64) -> Int64 {
+    let (value, overflow) = a.multipliedReportingOverflow(by: b)
+    let limit: Int64 = 1 << 60
+    if overflow { return (a < 0) == (b < 0) ? limit : -limit }
+    return max(-limit, min(limit, value))
+  }
+
+  /// A sum of file fields that stays within ±2^60 instead of overflowing.
+  static func add(_ a: Int64, _ b: Int64) -> Int64 {
+    let (value, overflow) = a.addingReportingOverflow(b)
+    let limit: Int64 = 1 << 60
+    if overflow { return a < 0 ? -limit : limit }
+    return max(-limit, min(limit, value))
   }
 
   static func u16le(_ b: [UInt8], _ i: Int) -> Int { Int(b[i]) | Int(b[i + 1]) << 8 }

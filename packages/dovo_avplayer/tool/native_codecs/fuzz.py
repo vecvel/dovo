@@ -45,7 +45,8 @@ def signature(args, mode, saved):
                                          "__pthread", "abort", "raise", "Foundation.", "__DataStorage", "main", "robust")):
             continue
         name = re.sub(r"\(.*", "", name).replace("generic specialization ", "").replace("specialized ", "")
-        frames.append(name.strip())
+        at = re.search(r" at (\S+\.swift:\d+)", line)
+        frames.append(name.strip() + (f" ({at.group(1)})" if at else ""))
         if len(frames) == 3:
             break
     return " < ".join(frames) or "?"
@@ -89,7 +90,9 @@ def fuzz_seed(args, mode, seed):
         saved = os.path.join(out_dir, f"{kind}-{args.rng}-{last}{ext}")
         subprocess.run([args.harness, "mutate", mode, seed, str(last), "1", str(args.rng), saved], stdin=subprocess.DEVNULL,
                        capture_output=True, timeout=120)
-        where = signature(args, mode, saved) if kind == "crash" and args.signatures else ""
+        # The debugger costs seconds: only a seed's first crashes are located.
+        located = sum(1 for f in findings if f[2] == "crash")
+        where = signature(args, mode, saved) if kind == "crash" and args.signatures and located < args.locate else ""
         key = (kind, message if kind == "crash" else "", where)
         seen[key] = seen.get(key, 0) + 1
         if seen[key] > args.keep:
@@ -121,6 +124,7 @@ def main():
     ap.add_argument("--decode", type=int, default=24, help="packets per track a reader run decodes")
     ap.add_argument("--keep", type=int, default=2, help="inputs kept per distinct finding")
     ap.add_argument("--no-signatures", dest="signatures", action="store_false")
+    ap.add_argument("--locate", type=int, default=6, help="crashes per seed located with the debugger")
     ap.add_argument("--only", default="")
     args = ap.parse_args()
     seeds = sorted(os.path.join(root, n) for root, _, names in os.walk(args.seeds) for n in names

@@ -124,7 +124,7 @@ final class AsfDemuxer: MediaReader {
   init?(source: MediaByteSource) {
     cursor = SourceCursor(source)
     guard let header = cursor.read(30), Array(header.prefix(16)) == Self.headerGuid else { return nil }
-    let headerEnd = Int64(Bytes.u64le(header, 16))
+    let headerEnd = Bytes.i64le(header, 16)
     guard headerEnd > 30, headerEnd < cursor.size else { return nil }
     readObjects(from: 30, to: headerEnd)
     readTopLevel(from: headerEnd)
@@ -162,15 +162,15 @@ final class AsfDemuxer: MediaReader {
     var at = start
     while at + 24 <= end, let head = cursor.source.read(at, 24) {
       let id = Array(head.prefix(16))
-      let size = Int64(Bytes.u64le(head, 16))
-      guard size >= 24, at + size <= end, let body = cursor.source.read(at + 24, Int(size - 24)) else { break }
+      let size = Bytes.i64le(head, 16)
+      guard size >= 24, size <= end - at, let body = cursor.source.read(at + 24, Int(size - 24)) else { break }
       switch id {
       case Self.filePropertiesGuid where body.count >= 80:
-        let playDuration = Int64(Bytes.u64le(body, 40)) // 100 ns
-        prerollMs = Int64(Bytes.u64le(body, 56))
+        let playDuration = Bytes.i64le(body, 40) // 100 ns
+        prerollMs = min(Bytes.i64le(body, 56), 1 << 32)
         let minSize = Int(Bytes.u32le(body, 68)), maxSize = Int(Bytes.u32le(body, 72))
         packetSize = minSize == maxSize ? minSize : 0
-        packetCount = Int64(Bytes.u64le(body, 32))
+        packetCount = Bytes.i64le(body, 32)
         durationNs = max(0, playDuration * 100 - prerollMs * 1_000_000)
       case Self.streamPropertiesGuid:
         readStreamProperties(body)
@@ -217,7 +217,7 @@ final class AsfDemuxer: MediaReader {
     guard b.count >= 64 else { return }
     let number = Int(Bytes.u16le(b, 48))
     let languageIndex = Int(Bytes.u16le(b, 50))
-    let timePerFrame = Int64(Bytes.u64le(b, 52))
+    let timePerFrame = Bytes.i64le(b, 52)
     let names = Int(Bytes.u16le(b, 60)), systems = Int(Bytes.u16le(b, 62))
     var i = 64
     for _ in 0..<names {
@@ -230,7 +230,7 @@ final class AsfDemuxer: MediaReader {
     }
     // A Stream Properties object may follow for a stream the header doesn't list.
     if i + 24 <= b.count, Array(b[(b.startIndex + i)..<(b.startIndex + i + 16)]) == Self.streamPropertiesGuid {
-      let size = Int(Bytes.u64le(b, i + 16))
+      let size = Int(Bytes.i64le(b, i + 16))
       if size > 24, i + size <= b.count {
         readStreamProperties(b.subdata(in: (b.startIndex + i + 24)..<(b.startIndex + i + size)))
       }
@@ -258,14 +258,14 @@ final class AsfDemuxer: MediaReader {
     var at = start
     while at + 24 <= cursor.size, let head = cursor.source.read(at, 24) {
       let id = Array(head.prefix(16))
-      var size = Int64(Bytes.u64le(head, 16))
+      var size = Bytes.i64le(head, 16)
       if id == Self.dataGuid {
         dataStart = at + 50
-        if size < 50 || at + size > cursor.size { size = cursor.size - at } // still being written
+        if size < 50 || size > cursor.size - at { size = cursor.size - at } // still being written
         if packetSize > 0 { packetCount = (size - 50) / Int64(packetSize) }
       } else if id == Self.simpleIndexGuid, size >= 56, let body = cursor.source.read(at + 24, Int(min(size - 24, 64 << 20))) {
-        let interval = Int64(Bytes.u64le(body, 16)) * 100
-        let count = Int(Bytes.u32le(body, 28))
+        let interval = Bytes.i64le(body, 16) * 100
+        let count = min(Int(Bytes.u32le(body, 28)), max(0, body.count - 32) / 6)
         var packets: [UInt32] = []
         packets.reserveCapacity(count)
         for e in 0..<count where 32 + e * 6 + 6 <= body.count { packets.append(Bytes.u32le(body, 32 + e * 6)) }

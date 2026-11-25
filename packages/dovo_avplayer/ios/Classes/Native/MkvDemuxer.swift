@@ -277,7 +277,7 @@ final class MkvDemuxer: MediaReader {
       default: break
       }
     }
-    if rawDuration > 0 { durationNs = Int64(rawDuration * Double(timestampScale)) }
+    if rawDuration > 0 { durationNs = Bytes.ns(rawDuration * Double(timestampScale)) }
   }
 
   private func parseSeekHead(_ e: MkvElement) {

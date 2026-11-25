@@ -57,7 +57,7 @@ final class AviDemuxer: MediaReader {
     init(index: Int) { self.index = index }
 
     func ns(units: Int64) -> Int64 {
-      rate > 0 ? Int64((Double(start + units) * Double(scale) / Double(rate) * 1_000_000_000).rounded()) : 0
+      rate > 0 ? Bytes.ns((Double(start + units) * Double(scale) / Double(rate) * 1_000_000_000).rounded()) : 0
     }
 
     func reset() {
@@ -158,7 +158,7 @@ final class AviDemuxer: MediaReader {
         s.sampleSize = Int64(Bytes.u32le(d, 44))
       case "strf" where type == "vids":
         guard var video = RiffFormats.video(d) else { break }
-        if s.rate > 0 { video.track.defaultDurationNs = Int64(Double(s.scale) / Double(s.rate) * 1_000_000_000) }
+        if s.rate > 0 { video.track.defaultDurationNs = Bytes.ns(Double(s.scale) / Double(s.rate) * 1_000_000_000) }
         s.isVideo = true
         s.video = video
         s.track = video.track

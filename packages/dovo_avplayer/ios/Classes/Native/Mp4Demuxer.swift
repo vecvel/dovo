@@ -401,6 +401,7 @@ final class Mp4Demuxer: MediaReader {
     var stts: [(count: Int, delta: Int64)] = []
     var ctts: [(count: Int, offset: Int32)] = []
     var syncNumbers: [Int]?
+    var pcmFrames: (size: Int, count: Int)?
     for box in Self.boxes(b, stbl) {
       let i = box.body.lowerBound, end = box.body.upperBound
       guard box.body.count >= 8 else { continue }
@@ -409,15 +410,18 @@ final class Mp4Demuxer: MediaReader {
       case "stsz":
         guard box.body.count >= 12 else { continue }
         let fixed = Bytes.u32be(b, i + 4), n = Bytes.u32be(b, i + 8)
-        if fixed != 0 {
-          sizes = [UInt32](repeating: UInt32(fixed), count: n)
+        if fixed != 0, t.pcm {
+          // One entry per PCM frame would cost 20 bytes of table per frame: runs are built below.
+          pcmFrames = (fixed, n)
+        } else if fixed != 0 {
+          sizes = [UInt32](repeating: UInt32(fixed), count: min(n, Self.maxSamples))
         } else {
-          sizes.reserveCapacity(n)
+          sizes.reserveCapacity(min(n, (end - i) / 4))
           for k in 0..<n where i + 12 + 4 * k + 4 <= end { sizes.append(UInt32(Bytes.u32be(b, i + 12 + 4 * k))) }
         }
       case "stz2":
         guard box.body.count >= 12 else { continue }
-        let field = Int(b[i + 7]), n = Bytes.u32be(b, i + 8)
+        let field = Int(b[i + 7]), n = min(Bytes.u32be(b, i + 8), 2 * (end - i))
         sizes.reserveCapacity(n)
         for k in 0..<n {
           switch field {
@@ -434,10 +438,10 @@ final class Mp4Demuxer: MediaReader {
           }
         }
       case "stco":
-        chunkOffsets.reserveCapacity(count)
+        chunkOffsets.reserveCapacity(min(count, (end - i) / 4))
         for k in 0..<count where i + 8 + 4 * k + 4 <= end { chunkOffsets.append(Int64(Bytes.u32be(b, i + 8 + 4 * k))) }
       case "co64":
-        chunkOffsets.reserveCapacity(count)
+        chunkOffsets.reserveCapacity(min(count, (end - i) / 8))
         for k in 0..<count where i + 8 + 8 * k + 8 <= end { chunkOffsets.append(Self.u64(b, i + 8 + 8 * k)) }
       case "stsc":
         for k in 0..<count where i + 8 + 12 * k + 12 <= end {
@@ -456,7 +460,7 @@ final class Mp4Demuxer: MediaReader {
         }
       case "stss":
         var list: [Int] = []
-        list.reserveCapacity(count)
+        list.reserveCapacity(min(count, (end - i) / 4))
         for k in 0..<count where i + 8 + 4 * k + 4 <= end { list.append(Bytes.u32be(b, i + 8 + 4 * k) - 1) }
         syncNumbers = list
       case "sgpd":
@@ -464,6 +468,10 @@ final class Mp4Demuxer: MediaReader {
       default:
         break
       }
+    }
+    if let pcm = pcmFrames {
+      groupPcm(t, frames: pcm.count, stszSize: pcm.size, chunkOffsets, stsc, delta: stts.first?.delta ?? 1)
+      return
     }
     let n = sizes.count
     guard n > 0, !chunkOffsets.isEmpty, !stsc.isEmpty else { return }
@@ -516,6 +524,42 @@ final class Mp4Demuxer: MediaReader {
       t.allSync = false
       t.syncs = syncNumbers.filter { $0 >= 0 && $0 < count }.sorted()
     }
+  }
+
+  /// The most samples one track's table may hold (a damaged count can't ask for more memory).
+  private static let maxSamples = 16 << 20
+
+  /// The table of a linear PCM track whose samples all have one size: one entry per run of up to
+  /// 1024 frames inside a chunk instead of one per frame (hours of PCM stay a small table).
+  /// QuickTime writes a sample size of 1 for whole frames: the frame's real size is used then.
+  private func groupPcm(_ t: Track, frames: Int, stszSize: Int, _ chunkOffsets: [Int64],
+                        _ stsc: [(first: Int, perChunk: Int, desc: Int)], delta: Int64) {
+    guard frames > 0, !chunkOffsets.isEmpty, !stsc.isEmpty else { return }
+    let described = max(1, t.media.channels) * max(1, (t.media.bitDepth ?? 16) / 8)
+    let frameSize = Int64(stszSize == 1 ? described : min(stszSize, 1 << 16))
+    var frame = 0
+    var lastRun = 1
+    for (r, run) in stsc.enumerated() {
+      let lastChunk = r + 1 < stsc.count ? stsc[r + 1].first - 1 : chunkOffsets.count
+      guard run.first >= 1, run.first <= lastChunk, run.perChunk > 0 else { continue }
+      for chunk in run.first...min(lastChunk, chunkOffsets.count) {
+        var offset = chunkOffsets[chunk - 1]
+        var left = min(run.perChunk, frames - frame)
+        while left > 0, t.offsets.count < Self.maxSamples {
+          let take = min(left, 1024)
+          t.offsets.append(offset)
+          t.sizes.append(UInt32(Int64(take) * frameSize))
+          t.dts.append(Int64(frame) &* delta)
+          offset &+= Int64(take) * frameSize
+          frame += take
+          left -= take
+          lastRun = take
+        }
+        if frame >= frames || t.offsets.count >= Self.maxSamples { break }
+      }
+      if frame >= frames || t.offsets.count >= Self.maxSamples { break }
+    }
+    t.lastDuration = Int64(lastRun) &* delta
   }
 
   /// The roll distance of an audio `roll` sample group (samples before a seek point to decode).
@@ -616,7 +660,7 @@ final class Mp4Demuxer: MediaReader {
       case "pasp" where box.body.count >= 8:
         let h = Bytes.u32be(b, i), v = Bytes.u32be(b, i + 4)
         if h > 0, v > 0, h != v, m.width > 0 {
-          m.displayWidth = Int((Double(m.width) * Double(h) / Double(v)).rounded())
+          m.displayWidth = Bytes.int((Double(m.width) * Double(h) / Double(v)).rounded())
           m.displayHeight = m.height
         }
       case "mdcv" where box.body.count >= 24:
@@ -890,7 +934,7 @@ final class Mp4Demuxer: MediaReader {
     var count = 1
     var size = Int64(t.sizes[i])
     if t.pcm {
-      while i + count < t.count, count < 4096, t.offsets[i + count] == t.offsets[i] + size {
+      while i + count < t.count, count < 4096, size < 32768, t.offsets[i + count] == t.offsets[i] + size {
         size += Int64(t.sizes[i + count])
         count += 1
       }
@@ -1265,10 +1309,10 @@ enum Ttml {
     let parts = value.split(separator: ":")
     if parts.count >= 3, let h = Double(parts[0]), let m = Double(parts[1]), let s = Double(parts[2]) {
       let frames = parts.count == 4 ? (Double(parts[3]) ?? 0) / 30 : 0
-      return Int64(((h * 60 + m) * 60 + s + frames) * 1_000_000_000)
+      return Bytes.ns(((h * 60 + m) * 60 + s + frames) * 1_000_000_000)
     }
     for (suffix, scale) in [("ms", 0.001), ("s", 1.0), ("m", 60.0), ("h", 3600.0)] where value.hasSuffix(suffix) {
-      if let v = Double(value.dropLast(suffix.count)) { return Int64(v * scale * 1_000_000_000) }
+      if let v = Double(value.dropLast(suffix.count)) { return Bytes.ns(v * scale * 1_000_000_000) }
     }
     return nil
   }
