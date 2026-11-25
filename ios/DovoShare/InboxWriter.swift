@@ -4,9 +4,10 @@
 // (ARCH v1.2 §5.6). The layout and the manifest are read by the plugin's InboxStore
 // (packages/dovo_library_native/darwin/Classes/Inbox/InboxCore.swift):
 //
-//   Inbox/<batchId>/items/<n>/<name>    one streamed copy per item (FileManager copy: an APFS clone
-//                                       or a chunked copy, never the whole file in memory, so a
-//                                       2 GB video stays under the extension memory limit)
+//   Inbox/<batchId>/items/<n>/<name>    one streamed copy per item, read under NSFileCoordinator
+//                                       (FileManager copy: an APFS clone or a chunked copy, never
+//                                       the whole file in memory, so a 2 GB video stays under the
+//                                       extension memory limit)
 //   Inbox/<batchId>/manifest.json       {"format":"dovo.inbox","schema":1,"createdAt":<ms>,
 //                                        "items":[{"file","name","uti","size","targetFolderId"}]}
 //
@@ -27,6 +28,16 @@ enum DovoAppGroup {
 
   /// The Darwin notification the app's plugin listens for (an `inboxChanged` library event).
   static let inboxChangedNotification = "com.vecvel.dovo.inboxChanged"
+
+  /// The link "Open in Dovo" opens once batch [batchId] is complete: the app imports the batch as
+  /// for "Save to Dovo" and opens its first item (lib/wiring/shared_open_wiring.dart).
+  static func openSharedURL(batchId: String) -> URL? {
+    var components = URLComponents()
+    components.scheme = "dovo"
+    components.host = "open-shared"
+    components.queryItems = [URLQueryItem(name: "batch", value: batchId)]
+    return components.url
+  }
 }
 
 /// Inbox write failures (no names or paths, rule 30).
@@ -55,7 +66,8 @@ final class InboxWriter {
 
   let groupRoot: URL
   let batchId: String
-  let targetFolderId: String?
+  /// The folder the batch lands in (nil: `Imported`); the share sheet may change it until [finish].
+  var targetFolderId: String?
   private let createdAt: Date
   private let fm = FileManager.default
   private(set) var items: [InboxWrittenItem] = []
@@ -118,13 +130,25 @@ final class InboxWriter {
     return (dir.appendingPathComponent(safe), rel)
   }
 
-  /// Copies the file at [source] (streamed) as [name]; the source is only read.
+  /// Copies the file at [source] (streamed) as [name]; the source is only read, under a coordinated
+  /// read so a file another process (Files, iCloud) is writing is copied whole. A security-scoped
+  /// source (an in-place file from Files) is accessed for the copy only.
   @discardableResult
   func addFile(at source: URL, name: String, uti: String?) throws -> InboxWrittenItem {
+    let scoped = source.startAccessingSecurityScopedResource()
+    defer { if scoped { source.stopAccessingSecurityScopedResource() } }
     let size = (try? fm.attributesOfItem(atPath: source.path)[.size] as? NSNumber)?.int64Value ?? 0
     guard InboxWriter.hasRoom(for: size, at: groupRoot) else { throw InboxWriterError.noSpace }
     let (dest, rel) = try slot(name)
-    do { try fm.copyItem(at: source, to: dest) } catch { throw InboxWriterError.copyFailed }
+    var coordinationError: NSError?
+    var copyError: Error?
+    NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: source, options: [.withoutChanges], error: &coordinationError) { readable in
+      do { try fm.copyItem(at: readable, to: dest) } catch { copyError = error }
+    }
+    if coordinationError != nil || copyError != nil {
+      try? fm.removeItem(at: dest)
+      throw InboxWriterError.copyFailed
+    }
     let written = (try? fm.attributesOfItem(atPath: dest.path)[.size] as? NSNumber)?.int64Value ?? size
     let item = InboxWrittenItem(file: rel, name: InboxWriter.safeName(name), uti: uti, size: written)
     items.append(item)

@@ -36,6 +36,7 @@ import '../contracts/contracts.dart';
 import '../editor_scope.dart';
 import '../inspector/inspector_header.dart';
 import '../inspector/inspector_rows.dart' show InspectorEditSession;
+import '../inspector/inspector_scroll_end.dart';
 import '../state/editor_controller.dart';
 import '../state/editor_state.dart';
 import '../timeline/timeline_semantics.dart' show editorAnnounce;
@@ -236,6 +237,7 @@ class _SpeedPanelState extends ConsumerState<SpeedPanel> {
             ],
           ])),
         ),
+        const InspectorScrollEnd(),
       ],
     );
     return InspectorHeaderActions.publish(

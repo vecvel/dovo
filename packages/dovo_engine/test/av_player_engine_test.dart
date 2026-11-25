@@ -1,6 +1,7 @@
 // AvPlayerEngine over a fake native host: state mapping, volume scale, A-B loop, errors and dispose.
 import 'dart:async';
 
+import 'package:dovo_avplayer/dovo_avplayer.dart' show AvChapterMsg;
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_engine/dovo_engine.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -115,6 +116,32 @@ void main() {
     expect(mapAvError('unsupported', null), isA<UnsupportedFormat>());
     expect(mapAvError('decode', null), isA<UnsupportedFormat>());
     expect(mapAvError('other', 'x'), isA<GenericPlayerError>());
+  });
+
+  test('an encrypted disc is an error of its own, never handed off', () async {
+    await setUpEngine(handOff: true);
+    final fallbacks = <AvFallback>[];
+    engine.fallbacks.listen(fallbacks.add);
+    await engine.open(MediaSource.file('/m/Movie.iso'));
+    await host.push(status: 'failed', errorCode: 'encrypted', errorMessage: 'encrypted disc', positionMs: 0, durationMs: 0);
+    expect(fallbacks, isEmpty);
+    expect(errors.single, isA<UnsupportedFormat>().having((e) => e.format, 'format', encryptedDiscFormat));
+    expect(snaps.last.status, PlaybackStatus.error);
+  });
+
+  test('chapters reach the snapshot, each ending where the next starts', () async {
+    await setUpEngine();
+    await engine.open(MediaSource.file('/m/Movie/BDMV/index.bdmv'));
+    await host.push(durationMs: 100000, chapters: [
+      AvChapterMsg(startMs: 60000),
+      AvChapterMsg(startMs: 0, title: 'Opening'),
+    ]);
+    final chapters = snaps.last.chapters;
+    expect(chapters.map((c) => c.title), ['Opening', 'Chapter 2']);
+    expect(chapters.map((c) => c.start), [Duration.zero, const Duration(minutes: 1)]);
+    expect(chapters.map((c) => c.end), [const Duration(minutes: 1), const Duration(seconds: 100)]);
+    await host.push(durationMs: 100000);
+    expect(snaps.last.chapters, isEmpty);
   });
 
   test('handing off: unsupported while loading goes to fallbacks, not errors', () async {

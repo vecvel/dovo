@@ -114,6 +114,8 @@ class PlatformBridge {
     'public.3gpp',
     'org.matroska.mkv',
     'org.webmproject.webm',
+    // Blu-ray and DVD images (the iOS native engine plays unencrypted ones).
+    'public.iso-image',
   ];
 
   /// Folder picking is only available on desktop; mobile pickers can't grant folder access.

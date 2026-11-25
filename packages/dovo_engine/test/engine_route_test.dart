@@ -35,6 +35,14 @@ void main() {
       expect(routeFor(MediaSource.file('/media/clip.mkv')), EngineRoute.mpv, reason: 'off by default');
     });
 
+    test('native engine on: discs (an image, index.bdmv, VIDEO_TS.IFO) ask the native side first', () {
+      for (final path in ['/media/Movie.iso', '/media/Movie/BDMV/index.bdmv', '/media/Show/VIDEO_TS/VIDEO_TS.IFO']) {
+        expect(routeFor(MediaSource.file(path), nativeEngine: true), EngineRoute.avPlayerIfPlayable, reason: path);
+        expect(routeFor(MediaSource.file(path)), EngineRoute.mpv, reason: '$path, native engine off');
+      }
+      expect(discExtensions, {'iso', 'bdmv', 'ifo'});
+    });
+
     test('a file without an extension goes to libmpv', () {
       expect(routeFor(MediaSource.file('/media/clip')), EngineRoute.mpv);
       expect(routeFor(MediaSource.file('/media/.mp4')), EngineRoute.mpv);

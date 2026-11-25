@@ -21,7 +21,14 @@ const Set<String> avPlayerExtensions = {'mp4', 'mov', 'm4v', 'm4a', 'mp3', 'aac'
 /// to libmpv as before. Audio-only extensions are left out: the native engine plays video files.
 const Set<String> nativeEngineExtensions = {
   'mkv', 'webm', 'ts', 'm2ts', 'mts', 'm2t', 'avi', 'flv', 'ogv', 'asf', 'wmv', 'mpg', 'mpeg', 'vob', //
+  ...discExtensions,
 };
+
+/// Unencrypted discs the native engine plays through their own navigation (its Blu-ray playlist
+/// reader and DVD title sets): a disc image (`.iso`, UDF), a Blu-ray `BDMV/index.bdmv` and a DVD
+/// `VIDEO_TS/VIDEO_TS.IFO` (a disc copied into a folder opens through these; see
+/// `LibraryRepository.discEntryPath`). The native side also takes the disc's folder itself.
+const Set<String> discExtensions = {'iso', 'bdmv', 'ifo'};
 
 /// MP4 / QuickTime files AVPlayer plays itself; with the native engine on, one AVPlayer refuses
 /// (DTS, TrueHD, FLAC, Opus or PCM sound, MPEG-2 or VP9 video, …) goes to the native engine's own

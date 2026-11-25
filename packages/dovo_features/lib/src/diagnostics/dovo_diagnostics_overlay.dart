@@ -14,18 +14,38 @@ class DovoDiagnosticsOverlay extends ConsumerWidget {
 
   static const String _unknown = '—';
 
-  static List<(String, String)> _rows(DiagnosticsStats stats) => <(String, String)>[
-        ('Resolution', stats.resolution ?? _unknown),
-        ('FPS', '${stats.fps.toStringAsFixed(2)} / est ${stats.estimatedFps.toStringAsFixed(2)}'),
-        ('Video codec', stats.videoCodec ?? _unknown),
-        ('Audio codec', stats.audioCodec ?? _unknown),
-        ('HW decode', stats.hwdec ?? _unknown),
-        ('Dropped frames', '${stats.droppedFrames} / ${stats.voDelayedFrames} delayed'),
-        ('A/V desync', '${(stats.avDesync * 1000).toStringAsFixed(1)} ms'),
-        ('Video bitrate', '${stats.videoBitrate.toStringAsFixed(1)} kbps'),
-        ('Audio channels', stats.audioChannels ?? _unknown),
-        ('Color space', stats.colorSpace ?? _unknown),
-      ];
+  static List<(String, String)> _rows(DiagnosticsStats stats) {
+    String kbps(double v) => v > 0 ? '${v.toStringAsFixed(v >= 100 ? 0 : 1)} kbps' : _unknown;
+    final fps = stats.fps > 0
+        ? (stats.estimatedFps > 0
+            ? '${stats.fps.toStringAsFixed(2)} / est ${stats.estimatedFps.toStringAsFixed(2)}'
+            : stats.fps.toStringAsFixed(3))
+        : _unknown;
+    final buffered = stats.cacheDuration > Duration.zero
+        ? '${(stats.cacheDuration.inMilliseconds / 1000).toStringAsFixed(1)} s ahead'
+        : _unknown;
+    return <(String, String)>[
+      ('Container', stats.container ?? _unknown),
+      ('Resolution', stats.resolution ?? _unknown),
+      ('Frame rate', fps),
+      ('Video codec', stats.videoCodec ?? _unknown),
+      ('Decoder', stats.hwdec ?? _unknown),
+      ('Bit depth', stats.bitDepth ?? _unknown),
+      ('Color space', stats.colorSpace ?? _unknown),
+      ('Primaries · HDR', stats.primaries ?? _unknown),
+      ('Video bitrate', kbps(stats.videoBitrate)),
+      (
+        'Dropped frames',
+        '${stats.droppedFrames}${stats.voDelayedFrames > 0 ? ' / ${stats.voDelayedFrames} delayed' : ''}'
+      ),
+      ('Audio codec', stats.audioCodec ?? _unknown),
+      ('Audio channels', stats.audioChannels ?? _unknown),
+      ('Sample rate', stats.audioSampleRate == null ? _unknown : '${stats.audioSampleRate} Hz'),
+      ('Audio bitrate', kbps(stats.audioBitrate)),
+      if (stats.avDesync != 0) ('A/V desync', '${(stats.avDesync * 1000).toStringAsFixed(1)} ms'),
+      ('Buffered', buffered),
+    ];
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

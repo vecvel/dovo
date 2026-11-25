@@ -5,8 +5,8 @@
 // current revision (else `planOutOfSync`): removals first, then upserts that replace whole objects
 // by id; layers re-sorted by (z, t0, id) and audio by (t0, id). Structural = layer set change, a
 // layer's kind / z / t / asset / map / hold / seq, any audio change except `gain`, canvas, durUs,
-// the asset set or an asset entry. Param-only = xf, crop, base, fx, anim, cmasks, color and audio
-// gain: those swap the ParamSnapshot and redraw. Shared vectors:
+// the asset set or an asset entry other than a LUT. Param-only = xf, crop, base, fx, anim, cmasks,
+// color, audio gain and LUT asset entries: those swap the ParamSnapshot and redraw. Shared vectors:
 // packages/dovo_editor_core/test/fixtures/render_plans/classification.json.
 
 package com.vecvel.dovo.editor.engine.plan
@@ -63,8 +63,7 @@ object PlanPatches {
     fun isStructural(from: RenderPlan, patch: RenderPlanPatch): Boolean {
         if (patch.canvas != null && patch.canvas != from.canvas) return true
         if (patch.durUs != null && patch.durUs != from.durUs) return true
-        if (patch.assetRemovals.any { from.assets.containsKey(it) }) return true
-        if (patch.assetUpserts.any { (id, a) -> from.assets[id] != a }) return true
+        if (assetsStructural(from, patch)) return true
         if (patch.layers.remove.isNotEmpty() && from.layers.any { it.id in patch.layers.remove }) return true
         if (patch.audio.remove.isNotEmpty() && from.audio.any { it.id in patch.audio.remove }) return true
         if (patch.layers.upsert.isNotEmpty()) {
@@ -80,6 +79,23 @@ object PlanPatches {
                 val old = byId[a.id] ?: return true
                 if (audioStructureChanged(old, a)) return true
             }
+        }
+        return false
+    }
+
+    /**
+     * Whether the asset part of [patch] is structural: any entry other than a LUT added, changed or
+     * removed. LUT entries are param-only: only the compositor reads them, through a layer's `fx.lut`.
+     */
+    fun assetsStructural(from: RenderPlan, patch: RenderPlanPatch): Boolean {
+        for (id in patch.assetRemovals) {
+            val old = from.assets[id] ?: continue
+            if (old.kind != PlanAssetKind.LUT) return true
+        }
+        for ((id, a) in patch.assetUpserts) {
+            val old = from.assets[id]
+            if (old == a) continue
+            if (a.kind != PlanAssetKind.LUT || (old != null && old.kind != PlanAssetKind.LUT)) return true
         }
         return false
     }

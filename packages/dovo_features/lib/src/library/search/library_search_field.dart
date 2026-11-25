@@ -7,15 +7,20 @@
 // labels; no overflow at 280–1280 px and text scale 0.85–1.35 (test/v12/organise/). The widget
 // takes no height of its own: hosts put it in their scroll view. Focusing the field opens the
 // search ([homeSearchOpenProvider]: the Home then lists every file while the query is empty) and
-// shows Cancel, which clears the query and closes it.
+// shows two square buttons after the field (owner 2026-11-25): Close, which clears the query and
+// closes it, and Sort and filter for the every-file view and the hits (search_sort_filter.dart).
+// They sit in the field's own row, so the hits under it span the whole row.
 
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../home/home_chrome.dart' show HomeSearchCloseButton;
 import '../organise/organise_widgets.dart';
+import '../tabs/all_tab.dart' show libraryAllDefaultOptions;
 import 'home_search_state.dart';
 import 'name_search_controller.dart';
+import 'search_sort_filter.dart';
 
 /// The search field and its hits.
 class LibrarySearchField extends ConsumerStatefulWidget {
@@ -74,14 +79,16 @@ class _LibrarySearchFieldState extends ConsumerState<LibrarySearchField> {
     if (_focus.hasFocus && !ref.read(homeSearchOpenProvider)) ref.read(homeSearchOpenProvider.notifier).state = true;
   }
 
-  /// Cancel: clears the query, drops the keyboard and closes the search.
-  void _cancel() {
+  /// Close: clears the query, drops the keyboard and closes the search.
+  void _close() {
     ref.read(homeSearchOpenProvider.notifier).state = false;
   }
 
+  /// The search closed: the query, the keyboard and its sort and filter go.
   void _onClosed() {
     _text.clear();
     ref.read(nameSearchControllerProvider.notifier).clear();
+    setLibrarySearchOptions(ref, libraryAllDefaultOptions);
     _focus.unfocus();
   }
 
@@ -113,8 +120,10 @@ class _LibrarySearchFieldState extends ConsumerState<LibrarySearchField> {
               ),
             ),
             if (open) ...[
-              const SizedBox(width: DovoSpacing.xs),
-              DovoButton.text(key: const ValueKey('library-search-cancel'), label: 'Cancel', onPressed: _cancel),
+              const SizedBox(width: DovoSpacing.sm),
+              HomeSearchCloseButton(key: const ValueKey('library-search-close'), onPressed: _close),
+              const SizedBox(width: DovoSpacing.sm),
+              const LibrarySearchFilterButton(),
             ],
           ],
         ),

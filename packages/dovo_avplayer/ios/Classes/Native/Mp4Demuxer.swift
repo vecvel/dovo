@@ -131,6 +131,8 @@ final class Mp4Demuxer: MediaReader {
   private let source: MediaByteSource
   private var all: [Track] = []
   private var reading: [Track] = []
+  /// Only these tracks are read (MediaTrackFiltering).
+  var trackFilter: Set<Int>?
   private var isQuickTime = false
   private var pending: [MediaPacket] = []
   private var pendingHead = 0
@@ -874,7 +876,7 @@ final class Mp4Demuxer: MediaReader {
       pendingHead = 0
       var best: Track?
       var bestOffset = Int64.max
-      for t in reading where t.next < t.count && t.offsets[t.next] < bestOffset {
+      for t in reading where t.next < t.count && t.offsets[t.next] < bestOffset && trackFilter?.contains(t.id) != false {
         best = t
         bestOffset = t.offsets[t.next]
       }
@@ -1221,6 +1223,63 @@ final class Mp4Demuxer: MediaReader {
     seekVideoOffset = fragmentIndex[k].offset
     seekOthersNs = fragmentIndex[k].ns - 500_000_000
     for t in reading { t.clearSamples() }
+  }
+}
+
+/// Where a plain file's sample descriptions change (a new video or audio configuration from that
+/// sample on), as configuration periods starting at video sync samples, for the AirPlay packager.
+extension Mp4Demuxer: MediaFormatChangeIndex {
+  func formatChanges(videoTrack: Int, audioTracks: [Int]) -> [NativeHlsPeriodStart] {
+    guard !fragmented, let v = all.first(where: { $0.id == videoTrack }), v.count > 0 else { return [] }
+    /// The first sync sample of the video at or after [ns], as a time.
+    func keyframe(atOrAfter ns: Int64) -> Int64? {
+      var best: Int64?
+      for i in 0..<v.count where v.isSync(i) {
+        let t = v.ptsNs(i)
+        if t >= ns, best.map({ t < $0 }) ?? true { best = t }
+      }
+      return best
+    }
+    var starts: [Int64: NativeHlsPeriodStart] = [:]
+    func changes(_ t: Track, _ body: (Int64, MediaTrack) -> Void) {
+      guard !t.descIndex.isEmpty else { return }
+      var last = Int(t.descIndex[0])
+      for i in 1..<min(t.descIndex.count, t.count) {
+        let d = Int(t.descIndex[i])
+        if d != last, d < t.descriptions.count { body(t.ptsNs(i), t.descriptions[d]) }
+        last = d
+      }
+    }
+    changes(v) { ns, track in
+      guard let at = keyframe(atOrAfter: ns) else { return }
+      starts[at, default: NativeHlsPeriodStart(ns: at, video: nil, audio: [:])].video = track
+    }
+    for number in audioTracks {
+      guard let a = all.first(where: { $0.id == number }) else { continue }
+      changes(a) { ns, track in
+        guard let at = keyframe(atOrAfter: ns) else { return }
+        starts[at, default: NativeHlsPeriodStart(ns: at, video: nil, audio: [:])].audio[number] = track
+      }
+    }
+    return starts.values.filter { $0.ns > 0 }.sorted { $0.ns < $1.ns }
+  }
+}
+
+/// A subtitle index pass reads only the tracks it wants (the others' samples are never read).
+extension Mp4Demuxer: MediaTrackFiltering {}
+
+/// The sync samples of a plain (unfragmented) file's sample table, for the AirPlay packager's VOD
+/// playlists; a fragmented file's fragments are only known once read (the packager scans it).
+extension Mp4Demuxer: MediaKeyframeIndex {
+  func keyframeTimesNs(track: Int) -> [Int64] {
+    guard !fragmented, let t = all.first(where: { $0.id == track }), t.media.kind == .video, t.count > 0 else { return [] }
+    let indices = t.allSync ? Array(0..<t.count) : t.syncs.filter { $0 < t.count }
+    var out = indices.map { t.ptsNs($0) }.filter { $0 >= 0 }
+    out.sort()
+    var unique: [Int64] = []
+    unique.reserveCapacity(out.count)
+    for ns in out where unique.last != ns { unique.append(ns) }
+    return unique
   }
 }
 

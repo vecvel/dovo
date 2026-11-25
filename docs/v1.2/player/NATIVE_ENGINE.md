@@ -104,13 +104,13 @@ Foundation pieces come first because every later step reuses them.
 | 2b | **Our own ASS/SSA renderer** on CoreText: styles, positioning, outlines, shadows, basic animation and karaoke. It replaces libass. **Done 2026-11-24:** `NativeAssRenderer` with embedded fonts; libass is still used by the libmpv fallback until step 6. | done |
 | 3a | **Our own DTS decoder:** core, then the DTS-HD MA lossless extension. **Done, bit-exact (2026-11-24).** Core (`DtsCoreDecoder.swift`): the ETSI TS 102 114 V1.6.1 bitstream with the reference decoder's integer reconstruction (dequantization, ADPCM, joint subbands, the integer DCT and 32/64-band synthesis, LFE interpolation). DTS-HD MA (`DtsSubstream.swift`, `DtsLosslessDecoder.swift`, `DtsDecoder.swift`): extension substream and asset descriptors, XLL channel sets, residuals, prediction, decorrelation, core + residual at each set's resolution, MSB/LSB parts, hierarchical downmix reversal, first-frame recovery after a seek, 96 kHz XLL over a 48 kHz core (64-band synthesis). **Checked against reference decodes on real discs:** DTS 5.1, DTS-ES, 96/24 cores and a synthetic stream 100 % identical on every channel; DTS-HD MA 5.1 16-bit, 7.1 24-bit and 5.0 96 kHz 100 % identical on every complete frame. Tables: `gen_dts_tables.py` derives everything the standard prints (two V1.6.1 print errors corrected from V1.2.1) and computes the DCT matrices; the reference number tables it does not print come from a plain-numbers JSON and are listed on the Licences screen. Not yet: DTS-ES/XCH, XXCH, X96 and XBR extensions (their core plays), bands above 96 kHz (band 0 plays), DTS:X objects. | done |
 | 3b | **Our own TrueHD (MLP) decoder:** up to 7.1; Atmos plays as its 7.1 bed. **Done, bit-exact (2026-11-24):** identical to reference decodes on a real Dolby TrueHD 5.1 movie track (including type-1 matrix noise) and on 44.1–192 kHz 2.0 / 5.0 / 5.1 / 7.1 test streams; type-0 and type-1 matrix noise are generated (`TrueHdTables.swift`). Real Atmos samples are still to check. **Not for a release before Dolby licensing is settled.** | done |
-| 4 | AirPlay to a TV for every file: our own HLS segmenter on the local network, with Apple hardware encoders where the TV needs another codec. Needs the Local Network permission. **Code done 2026-11-25** (merged; gap fixes on `gap-airplay`); compile-checked only — test pass and a real Apple TV check pending. |
-| 5a | **Our own readers:** MPEG-TS/M2TS, AVI, FLV, OGG, ASF/WMV **Code done 2026-11-25** (merged: TS/M2TS, AVI, FLV, Ogg, ASF, plus VOB/MPG on the gap-filler branch; MP4/MOV reader on `gap-readers`); compile-checked only — test pass pending. |
-| 5b | **Our own MPEG-2 video decoder** (VideoToolbox where available) and Vorbis audio decoder **Code done 2026-11-25** (merged: MPEG-1/2 with VideoToolbox first, Vorbis; gap fixes on `gap-pictures`); compile-checked only — test pass pending. |
-| 5c | **Our own VP8 and VP9 decoders** (Apple's VP9 decoder where the system offers it) **Code done 2026-11-25** (merged: VP8, VP9 with Apple's decoder first; gap fixes on `gap-vpx`); compile-checked only — test pass pending. |
-| 5d | **Our own VC-1/WMV, WMA and Theora decoders** **Code done 2026-11-25** (merged: VC-1/WMV3/WVC1, WMA 7/8/Pro/Lossless, Theora; WMV1/WMV2/MP43 on the gap-filler branch; gap fixes on `gap-vc1`); compile-checked only — test pass pending. |
-| 6 | libmpv removed: every format runs on our engine, and the app gets smaller | ~1 week |
-| 7 | **Our own AV1 decoder** (Metal-assisted). dav1d bridges AV1 on iPhones without AV1 hardware until then. | ~3–6 months |
+| 4 | AirPlay to a TV for every file: our own HLS segmenter on the local network, with Apple hardware encoders where the TV needs another codec. Needs the Local Network permission. **Code done and merged 2026-11-25** (with `gap-airplay` and `gap-fixes-2`: every container, text subtitles as WebVTT, mid-stream format changes); harness self-checks pass — a real Apple TV check is pending. | done (untested on TV) |
+| 5a | **Our own readers:** MPEG-TS/M2TS, AVI, FLV, OGG, ASF/WMV **Code done and merged 2026-11-25** (TS/M2TS, AVI, FLV, Ogg, ASF, VOB/MPG, MP4/MOV); MPEG-PS video and TS past 13.25 h fixed on `reader-fixes` (merged); test pass pending. | done (untested) |
+| 5b | **Our own MPEG-2 video decoder** (VideoToolbox where available) and Vorbis audio decoder **Code done and merged 2026-11-25** (with `gap-pictures`); test pass pending. | done (untested) |
+| 5c | **Our own VP8 and VP9 decoders** (Apple's VP9 decoder where the system offers it) **Code done and merged 2026-11-25** (with `gap-vpx`); NEON kernels on `neon-kernels` (paused); test pass pending. | done (untested) |
+| 5d | **Our own VC-1/WMV, WMA and Theora decoders** **Code done and merged 2026-11-25** (with `gap-vc1`, `gap-audio`, WMV1/WMV2/MP43); test pass pending. | done (untested) |
+| 6 | libmpv removed: every format runs on our engine, and the app gets smaller. **Done on iOS 2026-11-25** (merged; see *Step 6* below): no libmpv/FFmpeg in the iOS app (85.6 → about 64 MB), the native engine is the hybrid's fallback, native audio/subtitle/picture settings, audio-only files, native thumbnails, the single video pipeline, faster link streaming. Android, macOS and Windows keep libmpv. | done on iOS (untested) |
+| 7 | **Our own AV1 decoder** (Metal-assisted). Until then: VideoToolbox where the device has AV1 hardware (A17 Pro, M3 and later) and dav1d 1.5.1 elsewhere (**in since 2026-11-25**). | ~3–6 months |
 
 **Total without AV1:** about 30–40 weeks. Each step is a milestone checked on the owner's iPhone,
 behind a flag until finished. The order follows what users meet most (subtitles and movie audio
@@ -141,15 +141,16 @@ video/audio decoders) is compile-checked only until the full test pass.
 
 - **DTS:** XLL peak-bit-rate buffering (frames split across substreams) is not implemented; a core carried only inside the extension substream (no backward-compatible core) is not decoded; LFF = 1 (128× LFE) uses the floating-point D.8 filter because the reference has no integer version.
 - **TrueHD:** Atmos major-sync extension blocks were fixed without a sample to confirm.
-- **Readers (5a):** untested on real files. Riskiest: TS seeking on Blu-ray rips, the TrueHD/AC-3 split in M2TS, Blu-ray LPCM channel order, HEVC parameter parsing for HDR, AVI with B-frames. Approximations: HEVC in AVI uses decode order as display order; H.264/HEVC in ASF takes stored times as presentation times; AVI seeks to non-refresh keyframes may shift video by a frame or two. Not handled: HDR mastering/light-level data from inside the stream, mid-stream layout changes, chained Ogg, DVB and teletext subtitles. Opening a TS link can read up to 24 MB to find its formats.
-- **Audio-only files** (FLAC, Opus, Ogg, WMA, MKA…) never play on the native engine yet: the probe needs a video track. Step 6.
-- **AirPlay (4):** picture subtitles (PGS) and sidecar subtitle files do not reach the TV; inside split long GOPs, seeking can show artifacts until the next keyframe; E-AC-3 7.1 channel signalling and the WebVTT time mapping for fMP4 are unverified; whether iOS has AC-3/E-AC-3 encoders shows only on a device (else AAC 5.1/7.1); H.264 10-bit can likely not be decoded on iPhone, so those casts hand back to the phone; snapshot, frame stepping and PiP are off while casting; the phone keeps the last frame under the AirPlay placeholder. Needs a real Apple TV test (hand-over, permission prompt, HomePod fallback, seeking, track switching, HDR10/HLG/Dolby Vision 5 and 8.1).
-- **Still on libmpv until step 6:** everything above that falls back, plus any format no reader or decoder covers yet.
+- **Readers (5a):** untested on real files. Riskiest: TS seeking on Blu-ray rips, the TrueHD/AC-3 split in M2TS, Blu-ray LPCM channel order, HEVC parameter parsing for HDR, AVI with B-frames. Approximations: HEVC in AVI uses decode order as display order; H.264/HEVC in ASF takes stored times as presentation times; AVI seeks to non-refresh keyframes may shift video by a frame or two. Not handled: HDR mastering/light-level data from inside the stream, chained Ogg, DVB and teletext subtitles. Opening a TS link can read up to 24 MB to find its formats.
+- ~~**Audio-only files** never play on the native engine~~ — **closed in step 6:** audio-only files play, and an audio track the engine can't decode no longer refuses the whole file.
+- **AirPlay (4):** inside split long GOPs, seeking can show artifacts until the next keyframe; E-AC-3 7.1 channel signalling and the WebVTT time mapping for fMP4 are unverified; whether iOS has AC-3/E-AC-3 encoders shows only on a device (else AAC 5.1/7.1); H.264 10-bit can likely not be decoded on iPhone, so those casts hand back to the phone; snapshot, frame stepping and PiP are off while casting; the phone keeps the last frame under the AirPlay placeholder. Needs a real Apple TV test (hand-over, permission prompt, HomePod fallback, seeking, track switching, HDR10/HLG/Dolby Vision 5 and 8.1).
+- ~~Still on libmpv until step 6~~ — **closed on iOS:** there is no libmpv in the iOS app; a format no reader or decoder covers fails as unsupported instead of falling back. The format branches (`formats-*`) are what closes the remaining formats.
 
-### Gap-closing round (2026-11-25): closed in code, waiting to merge and test
+### Gap-closing round (2026-11-25): merged, waiting for the test pass
 
-Each branch below is pushed and compile-checked only; the limits above stay listed until the
-branch is merged and the single test pass confirms it.
+Every branch below is merged into `v1.2-wip` (gap-fixes-2 through `reader-fixes`, 2026-11-25);
+they are compile- and harness-checked only, so the limits above stay listed until the single test
+pass confirms them.
 
 | Branch | Closes | Still open after it |
 |---|---|---|
@@ -157,7 +158,209 @@ branch is merged and the single test pass confirms it.
 | `gap-vpx` | Vectorised VP8/VP9 paths, row-pipelined decode on every core (single-tile VP9 included), native 8-bit VP9, 4:2:2/4:4:4/12-bit/sRGB output, no exclusivity checks in release | 12-bit full range loses 2 bits; display-layer acceptance of 16-bit formats needs a device check |
 | `gap-vc1` | Interlaced frame deblocking, overlap and clamping; intensity compensation per reference; X8 intra; sprites (WMVP/WVP2); legacy transform; multires; pan-scan parsing; correct timestamps | Multires upscale filter is our choice (unspecified); pan-scan not applied on screen; sprite effects not drawn |
 | `gap-dts` | XLL peak-bit-rate buffering; core carried only in the extension substream; integer 128× LFE; DTS-UHD lossless chunks, chunk 0x02, smoothing buffer, loudness/DRC (off by default), TS 103 584 rendering, presentation selection, MP4 `udts` config | DTS-UHD `compute_unmasked_levels` and `num_steps_band` are undefined in every published part; the XLL chunk layout inside DTS-UHD is assumed |
-| `gap-airplay` | PGS burn-in and sidecar subtitles on the TV; keyframe-aligned segments (re-encode for very long GOPs); E-AC-3 dec3 channel fix; 10-bit/4:2:2 via software decode; PiP, snapshot and frame step while casting; "Playing on TV" card | No software H.264 High 10 decoder; Dolby Vision profile 5 PGS not offered; casting still Matroska-only |
+| `gap-airplay` | PGS burn-in and sidecar subtitles on the TV; keyframe-aligned segments (re-encode for very long GOPs); E-AC-3 dec3 channel fix; 10-bit/4:2:2 via software decode; PiP, snapshot and frame step while casting; "Playing on TV" card | No software H.264 High 10 decoder; Dolby Vision profile 5 burn-in not offered |
+| `gap-fixes-2` | **AirPlay reads every container** through `MediaReader` (Matroska, MPEG-TS, MPEG-PS, AVI, FLV, Ogg, ASF, MP4); re-encoding works for every codec the engine decodes (it was H.264/HEVC only), MPEG-1/2 in TS included (size measured on the first keyframe). **Subtitles on the TV:** SRT, teletext and plain SSA/ASS go as WebVTT renditions (EXT-X-MEDIA, X-TIMESTAMP-MAP), the video passes through untouched and switching text subtitles swaps no stream; PGS, VobSub, DVB and SSA/ASS that needs its styling (positions, alignment off the bottom row, karaoke, transforms, drawings, fades, font/border changes, effects, per-event margins; decided once per track from its styles and every event, `NativeAssClassifier`) burn in with the phone's own renderers. **Long events:** `NativeSubtitleIndex` reads every SRT/SSA/ASS event once (a filtered pass over a local file that skips other tracks' payload; the Cues clusters of a Matroska link), so the phone after a seek and every TV segment show events however early they started. **Seekable from the start:** keyframes from each reader's own index (Matroska Cues, MP4 sample table, AVI `idx1`/OpenDML, ASF Simple Index, FLV keyframe metadata) or a scan (MPEG-TS: a header-only pass, random-access flags used and spot-checked, 4 GB at 15 Mbit/s in 1.8 s on the Mac); a local scan gets 6 s, otherwise (or for a link) the playlists are VOD at once on a nominal 6 s grid, each segment starting at the first keyframe of its step, with pictures at their own times so a seek never lands wrong. **Mid-stream format changes on the TV:** each configuration is a period with its own video and audio init segments; EXT-X-DISCONTINUITY and the next EXT-X-MAP sit at the same segment in every rendition; each period passes through or re-encodes on its own, burn-in variants with an encoder per period; a change the playlists didn't know (a late scan, or a link meeting it) holds the affected segments and the cast swaps to a refined stream generation at the same moment. The TS reader now announces a programme change to MPEG-1/2 video (it didn't). **Phone:** software decoder reinit and hardware/software path switches at a format change, ordered by output epochs so a second switch always waits for the first (selfcheck: four switches in under 0.5 s, every frame in order). Harness `selfcheck` covers all of it | Compile and harness only: no device or Apple TV test yet. A Matroska link without subtitle Cues gets no event index (events seen from 12 s before a segment, as before), and links are never scanned. On the nominal grid a passed-through segment whose 6 s hold no keyframe starts inside a GOP (only with GOPs over 6 s). WebVTT renditions drop SSA/ASS colours. Audio packets of a configuration a pass didn't expect are left out until the refined stream takes over. Transport stream times more than 13.25 h after the first wrap negative in the reader (and so the scan). The MPEG-PS reader finds no video track in the two PS test files (`mpeg1_mp2.mpg`, `mpeg2_mp2.vob`), so the PS scan is untested |
 | `worktree-agent-ae8b7f82329845e6c` | MPEG-4 Part 2/Xvid, H.263/Sorenson, MJPEG, MP1/MP2 audio, LATM AAC, VOB/MPG reader with cell clock stitching and IFO palettes, VobSub, WMV1/WMV2/MP43, codec sniffing in AVI/ASF | MPEG-4 RVLC and 2–3 point GMC need sources; WMV2 transform/deblock written from memory of the reference |
+| `gap-readers` | Own MP4/MOV reader, HEVC/ASF reorder, HDR SEI, chained Ogg, DVB/teletext subtitles, lighter TS link probe | Test pass |
+| `gap-audio` | WMA Voice, WMA Pro DRC, WMA Lossless prediction, delay trims, Vorbis > 8 channels, Opus ambisonics | Test pass |
+| `reader-fixes` | The gap-fixes-2 leftovers: **MPEG-PS video** (the track list dropped every video stream: video never set "seen"; both FATE samples now match the reference prober); **TS past 13.25 h** (times unwrapped against the previous one, or after a jump against the byte position's predicted time; checked with files restamped over 14 h and 30 h); **GOP-sized grid** (the nominal grid step is the longest keyframe gap of the first 30 s plus a quarter, 6–30 s, so pass-through segments start on keyframes); **link subtitles without Cues** (text events met while playing survive seeks, and a seek looks back up to a minute, at most 16 MB, for the subtitle's blocks through the video's Cues) | WebVTT renditions drop SSA/ASS colours; audio of an unexpected configuration waits for the refined stream; GOPs over 30 s can still start a segment mid-GOP |
+
+## Step 6 (2026-11-25): iOS without libmpv
+
+Merged into `v1.2-wip`; compile- and harness-checked, on the owner's phone for testing.
+
+- **Routing:** the hybrid player's fallback on iOS is the native engine (`AvPlayerEngine.forceNative`):
+  every file AVPlayer can't play, every link with HTTP headers, and every setting AVPlayer can't
+  apply go there; it is the fallback whatever `DOVO_NATIVE_ENGINE` says (the flag only decides
+  whether native containers skip AVPlayer's probe). A native file closing reconnects AVPlayer to
+  the surface, so the next AVPlayer file shows its picture.
+- **Settings (native, kept across files by the session):** audio delay (a time offset plus an
+  exact seek), subtitle delay, a picked subtitle file, volume up to 300 % with a peak limiter,
+  `NativeAudioProcessor` (10-band EQ, night-mode compressor, loudness levelling, stereo/mono
+  downmix; compressed audio is decoded while any of it is on), subtitle style over text tracks
+  (and ASS when overridden), forced deinterlacing, picture adjustments on the GPU
+  (`NativePictureAdjuster`). The engine has its own setting types; the session converts the
+  bridge's messages.
+- **Single video pipeline:** `NativeVideoRoute.choose` sends hardware formats through
+  VideoToolbox into the picture pipeline too (`NativeHardwareVideoDecoder.forPipeline`, 8/10-bit
+  from the codec configuration), so adjustments and deinterlacing apply to every file and after
+  format changes. Dolby Vision keeps the display layer's own decode until its pictures are
+  verified; the compressed-to-layer path is the fallback when a session can't start.
+- **Audio timeline:** one continuous timeline as other players keep it. Container times are
+  rounded (1 ms in Matroska), so frames landed with sub-millisecond gaps and overlaps the renderer
+  played as discontinuities (sound cutting in and out); a frame within the rounding of where the
+  previous one ended now starts there, decoded audio using its exact decoded length.
+- **Audio-only files** play; an undecodable audio track no longer refuses the file.
+- **Thumbnails** of every container from the native engine (`grabFrame`).
+- **AV1:** VideoToolbox where the device decodes it, dav1d 1.5.1 elsewhere
+  (`tool/build_dav1d_xcframework.sh`, official release, SHA-256 pinned, git-ignored xcframework).
+- **Links:** `HttpByteSource` rebuilt (small first request plus the tail in parallel, read-ahead
+  sized from consumption, up to 4 parallel range requests nearest first, adaptive chunks,
+  seek-aware cancelling, retries, one keep-alive session, progressive download for servers without
+  ranges); the can-it-play check and the player share one source (`HttpSourceCache`); plain
+  `http://` media allowed (App Transport Security).
+- **Build:** `media_kit_libs_video` replaced by the Android/macOS/Windows/Linux libs, so
+  media_kit_video builds its iOS stub; the app's link line drops the plugins' vendored static
+  libraries (clean builds no longer race); iOS Licences list only what the iOS app ships.
+- **Still open:** secondary subtitles and a stats overlay (replacing raw mpv properties);
+  Dolby Vision on the single pipeline; automated simulator tests; battery and frame-timing traces;
+  every item above needs the device test pass.
+
 | `gap-readers` | (running) own MP4/MOV reader, HEVC/ASF reorder, HDR SEI, chained Ogg, DVB/teletext subtitles, lighter TS link probe | — |
 | `gap-audio` | (running) WMA Voice, WMA Pro DRC, WMA Lossless prediction, delay trims, Vorbis > 8 channels, Opus ambisonics | — |
+
+## SIMD kernels (branch `neon-kernels`)
+
+Our own NEON kernels for the software decoders' hot loops, written from the codec specifications
+and ARM's documentation. They live in `ios/Classes/Native/Simd/` as C with NEON intrinsics, with a
+plain C path for x86_64, and the podspec compiles them. Swift reaches them through the pod's
+umbrella header, or through `-import-objc-header Simd/dovo_simd.h` in the harness. The decoders
+call a kernel while `NativeSimd.enabled` is set. The Swift code they replace stays as the
+reference, and `tool/native_codecs/run.sh simd [name]` checks every kernel against it on random
+and edge input, which must match exactly, then prints the speed-up. Run of 2026-11-25 on an M2:
+39 checks pass, 0 fail. Run of 2026-11-26 after the merge of `v1.2-wip` (step 6): 64 checks pass,
+0 fail (kernel checks plus the whole-decoder audio and video checks below).
+
+| Kernel | Speed-up over the Swift reference |
+|---|---|
+| VP9 inverse DCT/ADST, 8-bit: 4x4 / 8x8 / 16x16 / 32x32 | 26–31 ns / 65–76 ns / 232–252 ns / 1.0 µs per block (see note) |
+| VP9 inverse DCT/ADST, 10/12-bit (64-bit lanes): 8x8 / 32x32 | 137 ns / 2.6 µs per block (see note) |
+| VP9 lossless iWHT 4x4 (8/10/12-bit) | x18 |
+| VP9 DC-only add 16x16 (8/10/12-bit) | 25 ns per block (see note) |
+| VP9 loop filter, 8-bit, 4-wide and 16-wide, vertical / horizontal edges | x11.6–14.1 / x22–38 |
+| VP9 loop filter, 10/12-bit | x12.8–16.8 / x24–38 |
+| VP9 8-tap MC 2D (8x8, 64x64), scaled MC, compound average, 8/10/12-bit | 61–68 ns per 8x8, 2.2–2.6 µs per 64x64 (see note) |
+| VC-1 inverse transforms 8x8 / 8x4 / 4x8 / 4x4 | x2.58 / x2.44 / x3.06 / x2.49 |
+| VC-1 residual add and add-constant | x1.18–4.88 |
+| VC-1 legacy (RES_FASTTX = 0) 8x8 transform / add | x1.60 / x3.07 |
+| WMV 7/8 IDCT 8x8 | x2.78 |
+| X8 intra IDCT and add | x8.41 |
+| MPEG-4 Part 2 IDCT | x9.35 |
+| MPEG-2 IDCT | x1.67 |
+| MPEG-1/2 half-sample MC 16x16: copy / horizontal / both, put and average | x5.69 / x2.31 / x1.64, x2.54 / x1.56 / x1.66 |
+| VC-1 overlap smoothing, vertical / horizontal edge | x1.06 / x1.79 |
+| VC-1 bicubic / half-pel / chroma MC | x1.69 / x2.96 / x2.73 |
+| MPEG-4 half-pel MC | x2.95 |
+| DTS half DCT 32 / 64 | x2.28 / x2.22 |
+| DTS synthesis (DCT + QMF) 32 / 64 bands | x4.85 / x4.60 |
+| TrueHD FIR+IIR, channels side by side (6 channels x 160 samples) | x2.60 (one channel at a time: x0.97) |
+
+Note on VP9: the Swift reference transforms and MC filters are generic over sample type and lane
+type and ran 12 µs (4x4 transform) to 1.6 ms (64x64 MC) per call, which suggests they are not
+specialised. The ratios came out at x200–1500, so the table gives the kernels' absolute times
+instead. Profile the decoder on a device before quoting a speed-up.
+
+Whole-decoder video checks (`run.sh simd video`): every stream below decodes to identical
+pictures with and without the kernels (hash of every plane). Decode time of the first 400
+packets, reference -> kernels: VP9 8-bit x3.8–26.7 (lf_deltas 1538 -> 75 ms, tiling-pedestrian
+1275 -> 65 ms, yuv444 884 -> 47 ms), VP9 10-bit 4:2:0 x8.1, 12-bit 4:2:2 x8.9 (with the 64-bit-lane
+transform kernel; x2.4–2.6 before it), VC-1 advanced x1.39, VC-1 interlaced x1.14, WMV1 x1.45, WMV2 x1.12,
+WMV2 X8 x1.19, WMV8 X8 intra x1.17, MS-MPEG4 v3 x1.74, MPEG-4 ASP x1.21, FLV1 x1.37, MPEG-2 x1.16.
+The VP9 figures confirm the note above: the generic Swift paths are slow in the decoder too.
+
+Whole-decoder audio checks (same run as the kernel table): DTS-ES, DTS-HD MA 7.1 and TrueHD/Atmos test streams decode to
+identical PCM with and without the kernels. DTS-ES went from 50.5 to 12.8 ms and DTS-HD MA 7.1
+from 233.5 to 189.8 ms. Several `.dtshd` samples decode to 0 bytes in this harness mode on both
+paths, so they don't exercise the kernels.
+
+Kept off: the VC-1 in-loop deblock kernel (x0.37; the Swift exits early on most lines) and the
+VC-1 put kernel. Both pass their checks. WMA's MDCT already runs on Accelerate's vDSP DCT-IV
+(float), so it gets no kernel of its own.
+
+**Next steps:**
+1. Profile VP9 on the iPhone 17 Pro with `NativeSimd.enabled` on and off.
+2. Remaining kernels: 16-bit-lane transforms for 8-bit VP9 content, WMV 8x4/4x8, WMV mspel MC
+   and loop filter, MPEG-4 quarter-pel/bilinear MC, X8 deblock, DTS LFE interpolation.
+3. Threading (assessed 2026-11-26, not started). VP9 already runs tile columns in parallel with a
+   superblock-row pipeline on every core (`VpxParallel`), and MPEG-2 decodes slices in parallel.
+   VC-1/WMV and MPEG-4 Part 2 decode macroblocks on one thread. Only the VC-1 post filter runs in
+   parallel. The test media on this Mac hold no HD stream of these codecs, so a threading change
+   could not be measured or checked on realistic input. Plan: frame threading inside the decoder
+   (picture N's reconstruction on a worker while N + 1 parses, with row-progress waits before
+   motion compensation reads a reference row). `NativeVideoDecoder` already lets a decoder hold
+   pictures back and hand them over at `flush`, so the pipeline needs no change. After that,
+   parallel VC-1 slices (one context per slice) and parallel MPEG-4 video packets.
+## Blu-ray and DVD discs (2026-11-26, branch `bluray`)
+
+Unencrypted disc copies play in the native engine the way dedicated disc players open them: the
+main movie starts by itself, as one continuous file with its chapters, languages and seeking.
+Everything is our own code, written from the formats' published structure (ECMA-167 and the OSTA
+UDF profile; the BDMV navigation files). Compile- and harness-checked; not yet tried on the phone.
+
+**What opens** (`MediaReaders.openChecked`, `DiscLocation`): a disc image (`.iso`, a local file or
+an http(s) link read by range), a disc root folder, its `BDMV` or `VIDEO_TS` folder, a Blu-ray
+`BDMV/index.bdmv`, or a DVD `VIDEO_TS/VIDEO_TS.IFO`. Names on the disc match in any case.
+
+- **Disc images** (`DiscUdf.swift`): the anchor, the volume descriptor sequence (reserve copy as a
+  fallback), partition maps (physical, sparable read as physical, and the UDF 2.50/2.60
+  **metadata partition** with its mirror as a fallback), the file set, file entries and extended
+  file entries, short / long / extended allocation descriptors with continuation extents, data
+  embedded in the entry, and unrecorded extents read as zeros. Directories load one at a time on
+  request. A file inside the image is an `ExtentByteSource` over its extents, so an `.m2ts` or a
+  `.VOB` is read in place with seeking and nothing is extracted. UDF 1.02 (DVD) works the same way.
+  Virtual (VAT) partitions, used only by incrementally written discs, are not read.
+- **Navigation files** (`BluRayFiles.swift`): `index.bdmv` (first play, top menu, titles),
+  `MovieObject.bdmv` (the playlists each movie object plays by number), `*.mpls` (play items with
+  in / out times, connection conditions and angles, the STN table, playlist marks) and `*.clpi`
+  (the programme's PIDs and coding types, STC sequences, and the EP map whose entry points give
+  each keyframe's PTS and source packet). AVCHD spellings (`.mpl` / `.cpi` / `.mts`) are read too.
+- **Main title** (`BluRayDisc.swift`): playlists under a minute are left out; a playlist that
+  repeats another's clips, in and out times is hidden as a duplicate. The longest playlist is the
+  movie; within a second of each other, the one a title's movie object plays, then more chapters,
+  then the lower number wins. When eight or more playlists sit within 10 % of the longest
+  (playlist obfuscation), the one whose clip order is most sequential wins, then more chapters,
+  then a movie object's choice. Every other title stays in `BluRayDisc.titles` (with duration,
+  chapters, clips, angles and streams) for an "Other titles" menu later;
+  `BluRayPlaylistReader(disc:playlist:)` already opens any of them. What a disc's navigation said
+  is kept for a minute, so the probe, the player, the subtitle index and the AirPlay scan read it once.
+- **Playback** (`BluRayPlaylistReader.swift`): one `MediaReader` over the playlist's clips, each
+  read by `MpegTsDemuxer`. Item *n* starts on the timeline where item *n − 1* ended; a packet's time
+  is its clip time minus the item's in time plus the item's start, so times run on across clips
+  whatever each clip's clock does. A clip is entered at its in time and left once every audio and
+  video track is half a second past its out time; packets outside [in, out) are dropped. A later
+  clip whose stream configuration differs hands its new format out with its first packet.
+  Seeking finds the item, then the CLPI EP map's last entry point at or before the target on the
+  video PID (the keyframe's first packet), falling back to the TS reader's bisection when a clip
+  has no EP map (entry point times keep only the PTS bits above the ninth, so a seek may start at
+  a keyframe up to 5.7 ms after the target). Chapters are the playlist's entry marks (`MediaChapterProviding`). Tracks follow
+  the STN table: only what it lists, in its order, with its languages; the first primary audio is
+  the default and no subtitle is on by default; interactive graphics, secondary audio and
+  secondary video are left out. The AirPlay keyframe scan runs each clip's own fast TS scan and
+  marks item starts as possible configuration changes.
+- **DVD** (`DvdDisc.swift`): the title set with the most video plays (its `VTS_nn_1…9.VOB` end to
+  end through `ConcatByteSource` into `MpegPsDemuxer`, which stitches the cells' clock jumps),
+  with the subpicture palette from `VTS_nn_0.IFO`; menus are never played.
+- **Encrypted discs are refused**, never played as noise and never worked around. Blu-ray: the
+  main title's first clip is sampled at four places, four aligned units (6144 bytes) each; a unit
+  is encrypted when its packets lose their sync bytes after the first 16 bytes and its
+  copy-permission bits are set. A decrypted backup that kept its `AACS` folder plays; a disc whose
+  only playable title can't be found while it has `AACS` / `BDSVM` folders or scrambled streams is
+  refused as encrypted too. DVD: PES scrambling-control bits on the title set's packs (CSS). The
+  player fails with the error code `encrypted` (never handed over) and the app says "This disc is
+  encrypted. Dovo plays only unencrypted disc copies."
+- **App:** the native state carries `chapters` (Pigeon `AvChapterMsg`), mapped to the player
+  snapshot's chapters; the statistics name the container "Blu-ray" and use the disc's stream
+  bytes for the bit rate. `.iso`, `.bdmv` and `.ifo` are in `discExtensions` (routed to the native
+  engine on iOS); the library lists a disc copied into a folder as one video (opened through its
+  `index.bdmv` / `VIDEO_TS.IFO`), `.iso` files classify as video, the video picker and the app's
+  document types accept `public.iso-image`.
+- **Harness:** `bdinfo <disc>` (titles, the main one, chapters, STN streams, tracks), `demux <disc>`,
+  `bdmake <dir> [iso]` (the synthetic test disc). `selfcheck` builds a synthetic Blu-ray from the
+  seed `h264_ac3.m2ts` (two clips on unrelated clocks, a main playlist that enters a clip mid-way
+  and comes back to the first clip, a duplicate, a multi-angle title, a short one, EP maps) and
+  checks the title choice, multi-clip continuity (every picture once, no gap, no step back), seek
+  accuracy through the EP maps, chapters, STN tracks, the keyframe scan, UDF 2.50 images with a
+  metadata partition and continued allocation descriptors, UDF 1.02 images (ours and one made by
+  `hdiutil`), encrypted-disc refusal (folder and image), a decrypted backup with its AACS folder,
+  playlist obfuscation, and a DVD title set (folder, image, CSS refusal). The UDF 2.50 test image
+  also mounts in macOS's own UDF driver with identical files, which checks the writer against an
+  independent reader.
+- **Limits:** no real disc has been read yet (none available); the main angle only (other angles
+  are listed); text subtitles (TextST) and anything on a sub path (secondary audio, PiP video,
+  out-of-mux subtitles) don't play; no disc menus (HDMV interactivity, BD-J), by design; a
+  non-seamless item that enters its clip between keyframes loses the pictures up to the next
+  keyframe; DVD chapters (PGC programs) and DVD title choice by the IFO's title table aren't read
+  (the largest title set plays whole, including all its programme chains); multi-angle DVDs play
+  their interleaved blocks as stored; incrementally written UDF (VAT) isn't read; on iOS a disc
+  folder can be opened from the app's own folder (Files sharing) but there is no folder picker
+  yet, so a `BDMV` folder elsewhere needs a picker that keeps a security-scoped folder bookmark.

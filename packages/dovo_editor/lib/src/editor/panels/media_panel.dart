@@ -41,6 +41,7 @@ import '../actions/editor_action_registry.dart';
 import '../contracts/contracts.dart';
 import '../editor_scope.dart';
 import '../flows/import_media_sheet.dart';
+import '../inspector/inspector_scroll_end.dart';
 import '../state/edit_transaction.dart' show EditApplied;
 import '../state/editor_state.dart' show SavePhase;
 import '../state/media_health_controller.dart';
@@ -525,6 +526,7 @@ class _MediaPanelState extends ConsumerState<MediaPanel> {
                 },
               ),
             ),
+          const InspectorScrollEnd(),
         ],
       ),
     );

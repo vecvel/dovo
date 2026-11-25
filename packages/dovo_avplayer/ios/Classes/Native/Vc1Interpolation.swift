@@ -143,9 +143,21 @@ enum Vc1Interpolation {
   /// Predicts a [size]x[size] luma block (size 8 or 16) from [src], which points at the integer
   /// sample position and has at least one sample of margin before and two after in each
   /// direction. [fx]/[fy] are the quarter-pel fractions.
+  @inline(__always)
   static func bicubic(_ dst: UnsafeMutablePointer<UInt8>, dstStride: Int, src: UnsafePointer<UInt8>,
                       srcStride: Int, size: Int, fx: Int, fy: Int, rnd: Int32, avg: Bool,
                       scratch: Vc1McScratch) {
+    if NativeSimd.enabled {
+      dovo_vc1_bicubic(dst, dstStride, src, srcStride, Int32(size), Int32(fx), Int32(fy), rnd, avg ? 1 : 0)
+    } else {
+      bicubicReference(dst, dstStride: dstStride, src: src, srcStride: srcStride, size: size, fx: fx, fy: fy, rnd: rnd,
+                       avg: avg, scratch: scratch)
+    }
+  }
+
+  static func bicubicReference(_ dst: UnsafeMutablePointer<UInt8>, dstStride: Int, src: UnsafePointer<UInt8>,
+                               srcStride: Int, size: Int, fx: Int, fy: Int, rnd: Int32, avg: Bool,
+                               scratch: Vc1McScratch) {
     let groups = size >> 3
     if fx == 0 && fy == 0 {
       for j in 0..<size {
@@ -209,8 +221,19 @@ enum Vc1Interpolation {
 
   /// Predicts a [size]x[size] block with half-pel bilinear interpolation; [src] has one sample of
   /// margin after in each direction.
+  @inline(__always)
   static func halfPel(_ dst: UnsafeMutablePointer<UInt8>, dstStride: Int, src: UnsafePointer<UInt8>,
                       srcStride: Int, size: Int, hx: Bool, hy: Bool, rnd: Int32, avg: Bool) {
+    if NativeSimd.enabled {
+      dovo_vc1_halfpel(dst, dstStride, src, srcStride, Int32(size), hx ? 1 : 0, hy ? 1 : 0, rnd, avg ? 1 : 0)
+    } else {
+      halfPelReference(dst, dstStride: dstStride, src: src, srcStride: srcStride, size: size, hx: hx, hy: hy, rnd: rnd,
+                       avg: avg)
+    }
+  }
+
+  static func halfPelReference(_ dst: UnsafeMutablePointer<UInt8>, dstStride: Int, src: UnsafePointer<UInt8>,
+                               srcStride: Int, size: Int, hx: Bool, hy: Bool, rnd: Int32, avg: Bool) {
     let groups = size >> 3
     for j in 0..<size {
       let s = src + j * srcStride
@@ -233,8 +256,19 @@ enum Vc1Interpolation {
 
   /// Predicts a [w]x[h] chroma block (w 8 or 4) at eighth-pel fraction ([x8], [y8]); [src] has one
   /// sample of margin after in each direction.
+  @inline(__always)
   static func chroma(_ dst: UnsafeMutablePointer<UInt8>, dstStride: Int, src: UnsafePointer<UInt8>,
                      srcStride: Int, w: Int, h: Int, x8: Int, y8: Int, rnd: Int32, avg: Bool) {
+    if NativeSimd.enabled {
+      dovo_vc1_chroma(dst, dstStride, src, srcStride, Int32(w), Int32(h), Int32(x8), Int32(y8), rnd, avg ? 1 : 0)
+    } else {
+      chromaReference(dst, dstStride: dstStride, src: src, srcStride: srcStride, w: w, h: h, x8: x8, y8: y8, rnd: rnd,
+                      avg: avg)
+    }
+  }
+
+  static func chromaReference(_ dst: UnsafeMutablePointer<UInt8>, dstStride: Int, src: UnsafePointer<UInt8>,
+                              srcStride: Int, w: Int, h: Int, x8: Int, y8: Int, rnd: Int32, avg: Bool) {
     let a = Int32((8 - x8) * (8 - y8)), b = Int32(x8 * (8 - y8)), c = Int32((8 - x8) * y8), d = Int32(x8 * y8)
     let round = SIMD8<Int32>(repeating: rnd == 0 ? 32 : 28)
     for j in 0..<h {

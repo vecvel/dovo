@@ -180,6 +180,13 @@ abstract final class DovoBreakpoints {
   static bool isCompactWidth(double width) => width < compact;
   static bool isMediumWidth(double width) => width >= compact && width < medium;
   static bool isExpandedWidth(double width) => width >= medium;
+
+  /// The shortest screen side from which a touch device is a tablet (iPad, Android tablet) rather
+  /// than a phone, whatever its orientation.
+  static const double tabletShortestSide = 600;
+
+  /// Whether a screen of [size] has a tablet's shortest side ([tabletShortestSide]).
+  static bool isTabletSize(Size size) => size.shortestSide >= tabletShortestSide;
 }
 
 abstract final class DovoMotion {
@@ -195,6 +202,15 @@ extension DovoContextX on BuildContext {
   bool get isCompact => DovoBreakpoints.isCompactWidth(dovoWidth);
   bool get isMedium => DovoBreakpoints.isMediumWidth(dovoWidth);
   bool get isExpanded => DovoBreakpoints.isExpandedWidth(dovoWidth);
+
+  /// Whether this is a phone: a touch platform whose screen is narrower than a tablet's on its
+  /// shortest side ([DovoBreakpoints.isTabletSize]). iPads and desktops are not phones; without a
+  /// [MediaQuery] the screen size is unknown and it is not treated as one.
+  bool get isPhoneFormFactor {
+    if (!isTouchPlatform) return false;
+    final size = MediaQuery.maybeSizeOf(this);
+    return size != null && !DovoBreakpoints.isTabletSize(size);
+  }
 
   bool get isTouchPlatform {
     switch (Theme.of(this).platform) {

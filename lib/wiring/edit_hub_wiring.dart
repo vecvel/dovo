@@ -27,7 +27,7 @@
 import 'dart:async';
 
 import 'package:dovo_documents/dovo_documents.dart';
-import 'package:dovo_features/chrome.dart' show DovoLibraryFrame, DovoLibraryTopBar;
+import 'package:dovo_features/chrome.dart' show DovoFrameScrollView, DovoLibraryFrame, DovoLibraryTopBar;
 import 'package:dovo_features/dovo_features.dart' show HomeProject;
 import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/library/file_actions/file_actions.dart'
@@ -98,11 +98,7 @@ enum EditHubDocumentTool {
   sign('Sign', DovoIcons.sign),
 
   /// Compress (HOM-31).
-  compress('Compress', DovoIcons.compress),
-
-  /// The saved signatures of the Sign tool, managed here with the other document tools (owner
-  /// 2026-11-25: moved out of Settings › Privacy).
-  signatures('Saved signatures', DovoIcons.pen);
+  compress('Compress', DovoIcons.compress);
 
   const EditHubDocumentTool(this.label, this.icon);
 
@@ -143,10 +139,25 @@ final editHubDocumentToolsProvider = Provider<List<EditHubDocumentTool>>((ref) {
     if (canOrganise(tools) && ref.watch(pdfPageToolsHandlerProvider) != null) EditHubDocumentTool.organise,
     if (caps.contains(PdfTool.annotate) && environment?.annotate != null) EditHubDocumentTool.annotate,
     if (caps.contains(PdfTool.sign) && ref.watch(signPdfHandlerProvider) != null) EditHubDocumentTool.sign,
-    if (supported.contains(PdfTool.sign) && ref.watch(signatureStoreProvider) != null) EditHubDocumentTool.signatures,
     if (caps.contains(PdfTool.compress) && ref.watch(compressPdfHandlerProvider) != null) EditHubDocumentTool.compress,
   ];
 });
+
+/// The Sign tool's saved signatures, where this build and platform sign PDFs and the store is
+/// wired; null hides them. They are stored data, not a tool: the hub's Document tab lists them
+/// under its tools (owner 2026-11-25), and Settings › Privacy no longer does.
+final editHubSignatureStoreProvider = Provider<SignatureStore?>((ref) {
+  if (!FeatureFlags.filesHomeEnabled || ref.watch(libraryStoreProvider) == null) return null;
+  final supported = ref.watch(pdfToolsSupportedProvider).valueOrNull ?? const <PdfTool>{};
+  return supported.contains(PdfTool.sign) ? ref.watch(signatureStoreProvider) : null;
+});
+
+/// The words a hub search finds the saved signatures by, besides "Saved signatures".
+const List<String> editHubSavedSignaturesKeywords = ['signature', 'signatures', 'autograph', 'sign', 'manage'];
+
+/// Opens Edit › Document › Saved signatures on [store] (add, rename, delete).
+Future<void> openEditHubSavedSignatures(BuildContext context, SignatureStore store) =>
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _SavedSignaturesPage(store: store)));
 
 // ---------------------------------------------------------------------------------------------
 // Recent edits.
@@ -278,7 +289,6 @@ List<String> editHubDocumentToolKeywords(EditHubDocumentTool tool) => switch (to
       EditHubDocumentTool.annotate => const ['pdf', 'markup', 'highlight', 'draw', 'notes', 'comment', 'document'],
       EditHubDocumentTool.sign => const ['pdf', 'signature', 'autograph', 'document'],
       EditHubDocumentTool.compress => const ['pdf', 'shrink', 'reduce', 'smaller', 'size', 'document'],
-      EditHubDocumentTool.signatures => const ['signature', 'signatures', 'saved', 'autograph', 'sign', 'manage'],
     };
 
 /// The query's words, lowercased; empty for a blank query.
@@ -300,6 +310,7 @@ final class EditHubSearchResults {
     this.photoTools = const [],
     this.documentTools = const [],
     this.recentFiles = const [],
+    this.savedSignatures = false,
   });
 
   /// The matching video projects.
@@ -314,19 +325,25 @@ final class EditHubSearchResults {
   /// The matching PDF tool outputs.
   final List<EditHubRecentFile> recentFiles;
 
+  /// Whether the saved signatures match (their own row, not a tool).
+  final bool savedSignatures;
+
   /// Whether nothing matched.
-  bool get isEmpty => projects.isEmpty && photoTools.isEmpty && documentTools.isEmpty && recentFiles.isEmpty;
+  bool get isEmpty =>
+      projects.isEmpty && photoTools.isEmpty && documentTools.isEmpty && recentFiles.isEmpty && !savedSignatures;
 }
 
 /// Searches what the hub already shows, in memory: [projects] by name, [photoTools] and
-/// [documentTools] by label and keyword, and the PDF tool outputs [files] by file name. Every word
-/// of [query] must match (case-insensitive); a blank query finds nothing.
+/// [documentTools] by label and keyword, the PDF tool outputs [files] by file name, and the saved
+/// signatures (when [signatures] shows them) by name and keyword. Every word of [query] must match
+/// (case-insensitive); a blank query finds nothing.
 EditHubSearchResults searchEditHub(
   String query, {
   List<HomeProject> projects = const [],
   List<EditHubPhotoTool> photoTools = const [],
   List<EditHubDocumentTool> documentTools = const [],
   List<FileEntry> files = const [],
+  bool signatures = false,
 }) {
   final terms = editHubQueryTerms(query);
   if (terms.isEmpty) return const EditHubSearchResults();
@@ -344,6 +361,7 @@ EditHubSearchResults searchEditHub(
       for (final f in files)
         if (editHubOutputKindOf(f.displayName) case final kind? when _matches(terms, f.displayName)) EditHubRecentFile(f, kind),
     ],
+    savedSignatures: signatures && _matches(terms, ['Saved signatures', ...editHubSavedSignaturesKeywords].join(' ')),
   );
 }
 
@@ -428,13 +446,6 @@ FileEntry? _entryOf(LibraryStore store, PdfMergeItem item) {
 
 /// Runs [tool]: picks library PDFs, then opens the tool on them.
 Future<void> runEditHubDocumentTool(BuildContext context, ProviderRead read, EditHubDocumentTool tool) async {
-  if (tool == EditHubDocumentTool.signatures) {
-    final signatures = read(signatureStoreProvider);
-    if (signatures != null) {
-      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _SavedSignaturesPage(store: signatures)));
-    }
-    return;
-  }
   final store = read(libraryStoreProvider);
   if (store == null) return;
   if (tool == EditHubDocumentTool.merge) {
@@ -453,7 +464,6 @@ Future<void> runEditHubDocumentTool(BuildContext context, ProviderRead read, Edi
   final item = mediaItemOfEntry(entry, path);
   switch (tool) {
     case EditHubDocumentTool.merge:
-    case EditHubDocumentTool.signatures:
       return;
     case EditHubDocumentTool.organise:
       final environment = read(pdfToolsEnvironmentProvider);
@@ -578,9 +588,16 @@ class _SavedSignaturesPage extends StatelessWidget {
           subtitle: 'Used by Sign in any PDF',
           onBack: () => Navigator.of(context).maybePop(),
         ),
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(DovoSpacing.lg, DovoSpacing.md, DovoSpacing.lg, DovoSpacing.xxl),
-          children: [SavedSignaturesSettingsSection(store: store)],
+        body: Builder(
+          builder: (context) => DovoFrameScrollView(
+            padding: EdgeInsets.fromLTRB(
+              DovoSpacing.lg,
+              DovoSpacing.md,
+              DovoSpacing.lg,
+              MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
+            ),
+            children: [SavedSignaturesSettingsSection(store: store)],
+          ),
         ),
       ),
     );
