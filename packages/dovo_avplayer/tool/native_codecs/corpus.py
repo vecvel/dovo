@@ -119,25 +119,63 @@ def parse(lines):
     return info
 
 
+def planes(name, w, h):
+    """Luma and chroma plane sizes of a planar layout name (yuv420p, yuv422p16le...)."""
+    sub = name[3:6]
+    # Chroma: full width for 4:4:4 and 4:4:0, half height for 4:2:0 and 4:4:0.
+    cw, ch = (w if sub in ("444", "440") else (w + 1) // 2), ((h + 1) // 2 if sub in ("420", "440") else h)
+    return sub, cw, ch
+
+
+def native_format(path, index):
+    r = run(["ffprobe", "-v", "error", "-select_streams", f"v:{index}", "-show_entries", "stream=pix_fmt",
+             "-of", "csv=p=0", path], 60)
+    return r.stdout.decode().strip().split("\n")[0].strip(",") if r and r.returncode == 0 else ""
+
+
 def psnr_video(path, index, layout_text, dump_file, frames):
     """Mean and worst PSNR of our first pictures against the reference decode, and its frame count."""
     size, name = layout_text.split(":")
     w, h = (int(v) for v in size.split("x"))
-    sub = name[3:6]
+    sub, cw, ch = planes(name, w, h)
     wide = name.endswith("le")
-    cw, ch = (w if sub == "444" else (w + 1) // 2), (h if sub != "420" else (h + 1) // 2)
-    frame_bytes = (w * h + 2 * cw * ch) * (2 if wide else 1)
+    ours = np.fromfile(dump_file, np.uint16 if wide else np.uint8)
+    per = w * h + 2 * cw * ch
+    # A 10/12-bit picture that we hand out in a 16-bit container (MSB-aligned, chroma rows doubled
+    # for 4:2:0 / 4:4:0) is compared in its own format: the reference's conversion to 16 bits
+    # replicates bits and interpolates chroma, which is not what the decoder produced.
+    native = native_format(path, index)
+    target = name
+    def depth(fmt):
+        return int(fmt[7:-2]) if fmt.endswith("le") and fmt[7:-2].isdigit() else (8 if fmt[3:6].isdigit() and fmt.endswith("p") else 0)
+
+    if native.startswith("yuv") and native != name and depth(native) and depth(name) and (depth(native) > 8) == wide:
+        bits, ours_bits = depth(native), depth(name)
+        nsub, ncw, nch = planes(native, w, h)
+        if (ours_bits == 16 or ours_bits == bits) and bits <= ours_bits and ncw == cw and nch in (ch, (h + 1) // 2):
+            n = len(ours) // per
+            out = []
+            for i in range(n):
+                f = ours[i * per:(i + 1) * per] >> (ours_bits - bits)
+                y, u, v = f[:w * h], f[w * h:w * h + cw * ch], f[w * h + cw * ch:]
+                if nch != ch:
+                    u, v = u.reshape(ch, cw)[::2].ravel(), v.reshape(ch, cw)[::2].ravel()
+                out.append(np.concatenate([y, u, v]))
+            ours = np.concatenate(out) if out else ours[:0]
+            target, cw, ch, per = native, ncw, nch, w * h + 2 * ncw * nch
+    # Full-range JPEG pictures are handed out in video range (as every other picture): the reference
+    # is brought to video range too.
+    size_args = (["-vf", f"scale={w}:{h}:in_range=full:out_range=limited"] if native.startswith("yuvj")
+                 else ["-s", f"{w}x{h}"])
     r = run(["ffmpeg", "-v", "error", "-i", path, "-map", f"0:v:{index}", "-fps_mode", "passthrough",
-             "-frames:v", str(frames), "-s", f"{w}x{h}", "-pix_fmt", name, "-f", "rawvideo", "-"], 180)
+             "-frames:v", str(frames), *size_args, "-pix_fmt", target, "-f", "rawvideo", "-"], 180)
     if r is None or not r.stdout:
         return None
     ref = np.frombuffer(r.stdout[:len(r.stdout) // 2 * 2], np.uint16 if wide else np.uint8)
-    ours = np.fromfile(dump_file, np.uint16 if wide else np.uint8)
-    per = frame_bytes // (2 if wide else 1)
     n = min(len(ref) // per, len(ours) // per)
     if n == 0:
         return None
-    peak = float((1 << int(name[7:-2])) - 1) if wide else 255.0
+    peak = float((1 << int(target[7:-2])) - 1) if wide else 255.0
     values = []
     for i in range(n):
         a = ours[i * per:(i + 1) * per].astype(np.float64)
@@ -156,9 +194,13 @@ def oracle_frames(path, index):
     return int(text) if text.isdigit() else None
 
 
-def snr_audio(path, index, channels, rate, dump_file):
+def snr_audio(path, index, channels, rate, dump_file, codec=""):
     """Sample count of the reference decode and how close ours is (channels matched by content)."""
-    r = run(["ffmpeg", "-v", "error", "-i", path, "-map", f"0:a:{index}", "-f", "f32le", "-"], 180)
+    # DTS core has an integer reconstruction (ours) and a float one (the reference's default); they
+    # differ by far more than rounding (LFE interpolation, no clipping of overs), so the reference
+    # is asked for its integer one.
+    exact = ["-flags", "+bitexact"] if codec == "dts" else []
+    r = run(["ffmpeg", "-v", "error", *exact, "-i", path, "-map", f"0:a:{index}", "-f", "f32le", "-"], 180)
     if r is None:
         return None
     r2 = run(["ffprobe", "-v", "error", "-select_streams", f"a:{index}", "-show_entries", "stream=channels,sample_rate",
@@ -319,7 +361,7 @@ def check_file(args, path):
                 if kind == "audio" and number in info["audio"]:
                     a = info["audio"][number]
                     own = a.get("own") == "true"
-                    q = snr_audio(target, index, int(a["ch"]), int(a["rate"]), os.path.join(dump, f"a{number}.f32"))
+                    q = snr_audio(target, index, int(a["ch"]), int(a["rate"]), os.path.join(dump, f"a{number}.f32"), name)
                     if q:
                         samples = int(a["samples"])
                         if abs(samples - q["ref_samples"]) > max(4608, q["ref_samples"] // 50):

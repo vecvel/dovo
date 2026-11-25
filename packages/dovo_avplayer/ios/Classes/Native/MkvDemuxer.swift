@@ -126,6 +126,8 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
   // The reading position and the cluster being read.
   private var position: Int64 = 0
   private var clusterTimestamp: Int64 = 0
+  /// Where the cluster being read ends (nil: unknown size, or between clusters).
+  private var clusterEnd: Int64?
   private var pending: [MediaPacket] = []
   private var trackIndex: [Int: Int] = [:]
   /// Tracks whose frames are zlib-compressed (ContentCompAlgo 0), by number.
@@ -629,6 +631,7 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
   func seek(toNs ns: Int64, videoTrack: Int?) {
     pending.removeAll()
     clusterTimestamp = 0
+    clusterEnd = nil
     loadCuesIfNeeded()
     let forVideo = videoTrack.map { v in cues.filter { $0.track == v } } ?? []
     let points = forVideo.isEmpty ? cues : forVideo
@@ -643,11 +646,14 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
   func nextPacket() -> MediaPacket? {
     if !pending.isEmpty { return pending.removeFirst() }
     while position < segmentEnd {
-      guard let e = element(at: position), Self.streamIds.contains(e.id), e.id == Id.cluster || e.end != nil else {
-        // Damage (an id or size that can't be, bytes that are no element): on to the next
-        // cluster. What the segment said about its length no longer counts: frames may lie past it.
+      if let end = clusterEnd, position >= end { clusterEnd = nil }
+      guard let e = element(at: position), isPlausible(e) else {
+        // Damage (an id or size that can't be, bytes that are no element, a child running past
+        // its cluster): on to the next cluster. What the segment said about its length no longer
+        // counts: frames may lie past it.
         guard let next = nextCluster(after: position) else { return nil }
         segmentEnd = source.size
+        clusterEnd = nil
         position = next
         continue
       }
@@ -655,6 +661,7 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
       case Id.cluster:
         // Into the cluster: its children follow (an unknown-size cluster ends at the next one).
         clusterTimestamp = 0
+        clusterEnd = e.end
         position = e.dataStart
         continue
       case Id.clusterTimestamp:
@@ -671,6 +678,17 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
       if !pending.isEmpty { return pending.removeFirst() }
     }
     return nil
+  }
+
+  /// Whether [e] can be the next element of the stream. Inside a cluster of known size, any
+  /// element that ends within it (an unknown one is skipped, as EBML intends); elsewhere the
+  /// elements a segment's body is made of, or a small unknown one. A cluster may start anywhere
+  /// (the one before may have been cut short).
+  private func isPlausible(_ e: MkvElement) -> Bool {
+    if e.id == Id.cluster { return e.end.map { $0 <= source.size } ?? true }
+    guard let end = e.end, end <= source.size else { return false }
+    if let clusterEnd { return end <= clusterEnd }
+    return Self.streamIds.contains(e.id) || (e.size ?? 0) <= 64 * 1024
   }
 
   /// The elements a segment's body is made of once its clusters begin (clusters and their

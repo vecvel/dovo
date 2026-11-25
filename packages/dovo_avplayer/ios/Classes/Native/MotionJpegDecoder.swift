@@ -35,8 +35,8 @@ final class MotionJpegDecoder: NativeVideoDecoder {
   func decode(_ packet: Data, ptsNs: Int64, dtsNs: Int64?, keyframe: Bool) -> [NativePicture] {
     let images = Self.split(packet)
     guard let first = images.first else { return [] }
-    if images.count >= 2, let top = picture(images[0], ptsNs), let bottom = picture(images[1], ptsNs),
-       let woven = weave(top, bottom) {
+    if images.count >= 2, let first = picture(images[0], ptsNs), let second = picture(images[1], ptsNs),
+       let woven = Self.firstFieldIsBottom([UInt8](images[0])) ? weave(second, first) : weave(first, second) {
       return [NativePicture(pixels: woven, ptsNs: ptsNs, durationNs: durationNs)]
     }
     guard let pixels = picture(first, ptsNs) else { return [] }
@@ -82,6 +82,23 @@ final class MotionJpegDecoder: NativeVideoDecoder {
       i += 1
     }
     return nil
+  }
+
+  /// Whether a field pair's first picture is the bottom field: the AVI1 APP0 segment of capture
+  /// cards gives the field polarity (1: the first field holds the odd, lower lines).
+  static func firstFieldIsBottom(_ jpeg: [UInt8]) -> Bool {
+    var at = 2
+    while at + 9 <= jpeg.count, jpeg[at] == 0xFF {
+      let marker = jpeg[at + 1]
+      let length = Int(jpeg[at + 2]) << 8 | Int(jpeg[at + 3])
+      if marker == 0xE0, length >= 7, jpeg[at + 4] == 0x41, jpeg[at + 5] == 0x56, jpeg[at + 6] == 0x49,
+         jpeg[at + 7] == 0x31 {
+        return jpeg[at + 8] == 1
+      }
+      if marker == 0xDA { break }
+      at += 2 + length
+    }
+    return false
   }
 
   /// The frame size from its SOF segment.

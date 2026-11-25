@@ -87,7 +87,7 @@ final class NativeAudioConcealer: NativePcmDecoder {
     var values = [Float](repeating: 0, count: length / 4)
     let ok = values.withUnsafeMutableBytes { raw -> Bool in
       guard let base = raw.baseAddress else { return length == 0 }
-      return CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: values.count * 4, destination: base) == noErr
+      return CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: raw.count, destination: base) == noErr
     }
     return ok ? values : nil
   }

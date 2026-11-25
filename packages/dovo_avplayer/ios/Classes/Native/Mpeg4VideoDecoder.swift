@@ -119,9 +119,14 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
       guard at < buffer.count else { continue }
       let code = buffer.bytes[at]
       if code == 0xB6 {
-        guard let vol, vol.isSupported else { continue }
+        guard var vol, vol.isSupported else { continue }
         var r = M4vBitReader(buffer, from: at + 1, to: end)
         guard let header = M4vVop.parse(&r, vol: vol) else { continue }
+        if header.incrementBits > 0, header.incrementBits != vol.timeIncrementBits {
+          // The stream's own width from here on (video packet headers repeat the increment).
+          vol.timeIncrementBits = header.incrementBits
+          self.vol = vol
+        }
         vops.append((header, r.position, end, clockTicks(header, vol)))
       } else {
         readHeaders(in: (at - 3)..<end)

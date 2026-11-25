@@ -260,6 +260,8 @@ struct M4vVol {
 struct M4vVop {
   var type = M4vVopType.i
   var moduloTimeBase = 0
+  /// The width the stream's vop_time_increment turned out to have (see `parse`).
+  var incrementBits = 0
   var timeIncrement = 0
   var coded = true
   var rounding = 0
@@ -288,7 +290,15 @@ struct M4vVop {
       if r.overrun { return nil }
     }
     r.marker()
-    v.timeIncrement = r.read(vol.timeIncrementBits)
+    // Some encoders write the increment one or more bits wider or narrower than the VOL's time
+    // resolution implies. The marker after it then reads 0: the width whose marker and
+    // vop_coded both read 1 is the one the stream uses.
+    var width = vol.timeIncrementBits
+    if r.peek(width + 1) & 1 == 0, let found = (1...16).first(where: { r.peek($0 + 2) & 3 == 3 }) {
+      width = found
+    }
+    v.incrementBits = width
+    v.timeIncrement = r.read(width)
     r.marker()
     v.coded = r.flag()
     guard v.coded else { return v }

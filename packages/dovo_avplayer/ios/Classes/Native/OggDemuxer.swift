@@ -447,11 +447,12 @@ final class OggDemuxer: MediaReader {
     var times = [Int64?](repeating: nil, count: media.count)
     var padding = [Int64](repeating: 0, count: media.count)
     let known = lengths.allSatisfy { $0 != nil }
-    if page.granule >= 0, known, page.flags & 4 != 0, s.codec != .theora, s.lastGranule >= 0 {
+    if page.granule >= 0, known, page.flags & 4 != 0, s.codec != .theora {
       // The last page: its granule ends the stream, so what the packets decode past it is encoder
       // padding (Vorbis I section A.2, RFC 7845 section 4.4). Times count forward from the previous
-      // page, the padding comes off the last packets.
-      var start = s.lastGranule
+      // page (from the start when the stream is this one page), the padding comes off the last
+      // packets.
+      var start = max(s.lastGranule, 0)
       for i in media.indices {
         times[i] = s.ns(granule: start)
         start += lengths[i] ?? 0
@@ -468,6 +469,15 @@ final class OggDemuxer: MediaReader {
         end -= lengths[i] ?? 0
         times[i] = s.codec == .theora ? Bytes.add(s.ns(granule: page.granule), -Bytes.mul(Int64(media.count - 1 - i), s.frameNs)) : s.ns(granule: end)
       }
+    } else if page.granule < 0, known, s.lastGranule >= 0, s.codec != .theora {
+      // Packets end on a page without a granule (early Vorbis encoders wrote -1 there): they are
+      // timed forward from where the last packet ended.
+      var start = s.lastGranule
+      for i in media.indices {
+        times[i] = s.ns(granule: start)
+        start = Bytes.add(start, lengths[i] ?? 0)
+      }
+      s.lastGranule = start
     } else if page.granule >= 0, s.lastGranule >= 0 {
       // Lengths unknown: spread the page's span evenly.
       let start = s.ns(granule: s.lastGranule), stop = s.ns(granule: page.granule)

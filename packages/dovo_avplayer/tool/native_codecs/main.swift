@@ -76,7 +76,7 @@ case "thd":
       major = major ?? m
       substreams = m.substreams
     }
-    guard let last = unit.substreamEnds.last, unit.dataOffset - offset + last <= unit.length else {
+    guard let last = unit.substreamEnds.last, unit.dataOffset + last <= unit.length else {
       fail("substream directory overruns unit \(units)")
     }
     units += 1
