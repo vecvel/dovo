@@ -852,6 +852,9 @@ final class MpegTsDemuxer: MediaReader {
       case .otherVideo, .raw:
         guard let pts = s.pts else { return }
         s.seen = true
+        // A stream that took over a track (a new programme): its configuration goes out with its
+        // first packet, as for NAL video and audio.
+        if !probing { announce(s) }
         emit(MediaPacket(track: s.track.number, ptsNs: ns(pts), durationNs: nil, keyframe: Self.hasSequenceHeader(payload),
                          data: Data(payload), dtsNs: s.dts.map(ns), format: probing ? nil : s.takeFormat()))
       }
@@ -1203,6 +1206,199 @@ final class MpegTsDemuxer: MediaReader {
     }
     decide()
     return best
+  }
+}
+
+// MARK: - Keyframe pre-scan (AirPlay)
+
+/// A fast pass over the whole file for the HLS packager (NativeHlsScan): only packet headers, PSI
+/// sections and the PES headers of the video PID are looked at, plus the first bytes of each video
+/// access unit until its first slice (or picture) header shows whether it is a keyframe; payload is
+/// never reassembled. Once the stream has flagged its first keyframes with the adaptation field's
+/// random_access_indicator, access units without the flag are not looked into at all. A new PMT
+/// (another programme) or a keyframe whose parameter sets differ from the last ones marks a
+/// possible configuration change at that keyframe; the caller asks a fresh reader what it is.
+extension MpegTsDemuxer: MediaKeyframeScanning {
+  func scanKeyframes(videoTrack: Int, progress: (Int64, Bool) -> Bool) -> (keys: [Int64], changes: [Int64], endNs: Int64)? {
+    // A stream that flags some keyframes but not others is caught by the sampled checks: the pass
+    // then runs again looking into every access unit.
+    guard let fast = keyframePass(videoTrack: videoTrack, useFlags: true, progress: progress) else { return nil }
+    if !fast.flagsLie { return (fast.keys, fast.changes, fast.endNs) }
+    guard let full = keyframePass(videoTrack: videoTrack, useFlags: false, progress: progress) else { return nil }
+    return (full.keys, full.changes, full.endNs)
+  }
+
+  private func keyframePass(videoTrack: Int, useFlags: Bool,
+                            progress: (Int64, Bool) -> Bool) -> (keys: [Int64], changes: [Int64], endNs: Int64, flagsLie: Bool)? {
+    // The video PID and codec on air (the first programme's to start with).
+    var videoPid = -1
+    var codec: NalCodec?
+    func adopt(_ entries: [Entry]) {
+      guard let e = entries.first(where: { $0.track.kind == .video }) else { return }
+      videoPid = e.pid
+      if case .video(let c) = e.payload { codec = c } else { codec = nil }
+    }
+    if let first = programs.first { adopt(first.entries) }
+    guard videoPid >= 0 else { return nil }
+    var patPmt = pmtPid
+    var identity = pmtIdentity
+    sections.removeAll()
+
+    var keys: [Int64] = []
+    var changes: [Int64] = []
+    var pendingChange = false
+    var lastParams: [UInt8]?
+    var endNs: Int64 = 0
+    // The access unit being looked into: its time, its first bytes, and whether its PES carried
+    // the random access flag.
+    var unit: (ns: Int64, prefix: [UInt8], rai: Bool)?
+    var flaggedKeys = 0
+    var unflaggedKeys = 0
+    var stop = false
+    // Unflagged units skipped while the flags are trusted; every eighth is looked into anyway.
+    var skipped = 0
+    var flagsLie = false
+
+    /// Decides [unit] once its first bytes show its kind (or when it ends, [final]).
+    func decide(final: Bool) {
+      guard let u = unit else { return }
+      var key = false
+      var params: [UInt8] = []
+      var decided = final
+      u.prefix.withUnsafeBytes { bytes in
+        if let codec {
+          let units = AnnexB.units(bytes)
+          let vcl = units.first { u in
+            let type = codec.type(bytes[u.lowerBound])
+            return codec == .h264 ? (1...5).contains(type) : type < 32
+          }
+          if let vcl, vcl.count >= 16 || final { decided = true }
+          guard decided else { return }
+          key = VideoFrames.isKeyframe(bytes, units, codec: codec)
+          for r in units {
+            let type = codec.type(bytes[r.lowerBound])
+            if codec == .h264 ? (type == 7 || type == 8) : (32...34).contains(type) { params += bytes[r] }
+          }
+        } else {
+          // MPEG-1/2 and VC-1: a picture that starts with a sequence header.
+          let n = bytes.count
+          var picture = false
+          var i = 0
+          while i + 3 < n {
+            if bytes[i] == 0, bytes[i + 1] == 0, bytes[i + 2] == 1 {
+              let code = bytes[i + 3]
+              if code == 0xB3 || code == 0x0F {
+                key = true
+                params = Array(bytes[(i + 4)..<min(n, i + 12)])
+              }
+              if code == 0x00 || code == 0x0D {
+                picture = true
+                break
+              }
+            }
+            i += 1
+          }
+          if picture || n >= 512 { decided = true }
+        }
+      }
+      guard decided else { return }
+      unit = nil
+      guard key else { return }
+      if !u.rai, useFlags, flaggedKeys >= 3, unflaggedKeys == 0 {
+        // A keyframe the flags didn't announce: the skipped units may have held more.
+        flagsLie = true
+        stop = true
+        return
+      }
+      if u.rai { flaggedKeys += 1 } else { unflaggedKeys += 1 }
+      if u.ns > (keys.last ?? .min) {
+        keys.append(u.ns)
+        if let last = lastParams, !params.isEmpty, params != last { pendingChange = true }
+        let change = pendingChange && keys.count > 1
+        if change { changes.append(u.ns) }
+        pendingChange = false
+        if !params.isEmpty { lastParams = params }
+        if !progress(u.ns, change) { stop = true }
+      }
+    }
+
+    let chunkPackets = 16_384
+    var offset = firstPacket
+    let size = source.size
+    while !stop, offset + Int64(packetSize) <= size {
+      let count = Int(min(Int64(chunkPackets * packetSize), (size - offset) / Int64(packetSize) * Int64(packetSize)))
+      guard count > 0, let data = source.read(offset, count) else { break }
+      var consumed = 0
+      data.withUnsafeBytes { raw in
+        var i = 0
+        let step = packetSize
+        while i + step <= raw.count {
+          let p = i + syncOffset
+          guard raw[p] == 0x47 else {
+            // Lost sync: the next place with two sync bytes a packet apart.
+            i += 1
+            while i + 2 * step <= raw.count, !(raw[i + syncOffset] == 0x47 && raw[i + syncOffset + step] == 0x47) { i += 1 }
+            continue
+          }
+          let pid = Int(raw[p + 1] & 0x1F) << 8 | Int(raw[p + 2])
+          if pid == videoPid {
+            let packet = UnsafeRawBufferPointer(rebasing: raw[p..<(p + 188)])
+            let h = Self.header(packet)
+            if h.start {
+              decide(final: true)
+              let control = (raw[p + 3] >> 4) & 3
+              let rai = control & 2 != 0 && raw[p + 4] > 0 && raw[p + 5] & 0x40 != 0
+              let payload = UnsafeRawBufferPointer(rebasing: packet[h.payload])
+              if let times = Self.pesTimes(payload) {
+                let t = ns(times.pts)
+                endNs = max(endNs, t)
+                // A stream that flags its keyframes: an unflagged unit isn't one.
+                let trusted = useFlags && flaggedKeys >= 3 && unflaggedKeys == 0
+                var look = !trusted || rai
+                if !look {
+                  skipped += 1
+                  look = skipped % 8 == 0
+                }
+                if look {
+                  let headerLength = 9 + Int(payload[8])
+                  unit = (t, headerLength < payload.count ? Array(payload[headerLength...]) : [], rai)
+                  decide(final: false)
+                }
+              }
+            } else if unit != nil, !h.payload.isEmpty {
+              unit?.prefix += UnsafeRawBufferPointer(rebasing: packet[h.payload])
+              decide(final: (unit?.prefix.count ?? 0) >= 16 * 1024)
+            }
+          } else if pid == 0 || pid == patPmt {
+            let packet = UnsafeRawBufferPointer(rebasing: raw[p..<(p + 188)])
+            let h = Self.header(packet)
+            if !h.payload.isEmpty, let table = section(h, packet) {
+              if pid == 0 {
+                if let next = Self.parsePat(table) { patPmt = next }
+              } else if let (id, entries) = pmtEntries(table), !entries.isEmpty, id != identity {
+                // Another programme: its first keyframe may bring another configuration.
+                identity = id
+                adopt(entries)
+                unit = nil
+                pendingChange = true
+              }
+            }
+          }
+          i += step
+          if stop { break }
+        }
+        consumed = i
+      }
+      if consumed <= 0 { break }
+      offset += Int64(consumed)
+    }
+    if !stop { decide(final: true) }
+    sections.removeAll()
+    rewind(to: firstPacket)
+    if flagsLie { return ([], [], 0, true) }
+    guard !stop else { return nil }
+    let frame = tracks.first { $0.number == videoTrack }?.defaultDurationNs ?? 40_000_000
+    return (keys, changes, max(durationNs, endNs + frame), false)
   }
 }
 
