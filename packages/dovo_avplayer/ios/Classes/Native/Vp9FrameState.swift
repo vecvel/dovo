@@ -3,7 +3,8 @@
 // Everything the VP9 tile workers share while decoding one frame: the frame header's decoding
 // parameters, the per-8x8 mode info of the current and previous frames (structure of arrays, so
 // the mode info syntax, motion vector prediction and the loop filter read compact rows), the
-// above-row contexts, the segmentation and quantizer tables, the probabilities and the pictures.
+// above-row contexts, the segmentation and quantizer tables, the probabilities, and the
+// superblock store that carries parsed blocks from the tile parsers to the reconstruction threads.
 
 import Foundation
 
@@ -14,8 +15,8 @@ struct Vp9Mv: Equatable {
 }
 
 /// One reference used by the current frame: its picture and the scale to the current size.
-struct Vp9Reference {
-  let picture: VpxPicture<UInt16>
+struct Vp9Reference<Pixel: VpxSample> {
+  let picture: VpxPicture<Pixel>
   let width: Int
   let height: Int
   /// (RefFrameWidth << 14) / FrameWidth and the same for heights (8.5.2.3).
@@ -64,11 +65,11 @@ final class Vp9FrameState {
   /// The probabilities in use (owned by the decoder).
   var probs: UnsafeMutablePointer<UInt8>!
 
-  // MARK: Pictures
+  /// Whether LAST, GOLDEN and ALTREF (index ref_frame - 1) have a usable picture.
+  var referenceAvailable = [false, false, false]
 
-  var current: VpxPicture<UInt16>!
-  /// References for LAST, GOLDEN and ALTREF (index ref_frame - 1).
-  var references: [Vp9Reference?] = [nil, nil, nil]
+  /// Parsed blocks on their way to reconstruction.
+  let store = Vp9BlockStore()
 
   // MARK: Mode info, structure of arrays over miRows x miCols
 
@@ -193,5 +194,94 @@ final class Vp9FrameState {
     prevRefFrames.deallocate()
     prevMvs.deallocate()
     capacity = 0
+  }
+}
+
+/// One parsed block, in decode order within its superblock. Everything else reconstruction needs
+/// is in the frame's mode info at (miRow, miCol).
+struct Vp9BlockRecord {
+  static let inter: UInt8 = 1
+  /// Residual tokens were read (the block's own skip flag was clear).
+  static let tokens: UInt8 = 2
+  static let left: UInt8 = 4
+  static let above: UInt8 = 8
+
+  var miRow: Int32 = 0
+  var miCol: Int32 = 0
+  var uvMode: UInt8 = 0
+  var flags: UInt8 = 0
+}
+
+/// One transform block whose tokens were read, in the order reconstruction visits them.
+struct Vp9TxRecord {
+  /// Start of the block's transposed coefficients in its superblock's coefficient area.
+  var coefOffset: Int32 = 0
+  var eob: Int16 = 0
+  var maxRow: UInt8 = 0
+  var txType: UInt8 = 0
+}
+
+/// A ring of superblock rows of parsed blocks: per superblock, its block records, its transform
+/// records and its dequantized coefficients (each transform block with any coefficients takes
+/// n x n entries; together they never exceed the superblock's area). Coefficient areas are left
+/// zeroed by reconstruction, as the token reader expects.
+final class Vp9BlockStore {
+  static let blocksPerSuperblock = 64
+  private(set) var slots = 0
+  private(set) var sbCols = 0
+  private(set) var coefPerSuperblock = 0
+  private(set) var txPerSuperblock = 0
+  // Allocated sizes, in elements.
+  private var coefCapacity = 0
+  private var txCapacity = 0
+  private var sbCapacity = 0
+  private(set) var coefficients: UnsafeMutablePointer<Int32>!
+  private(set) var blocks: UnsafeMutablePointer<Vp9BlockRecord>!
+  private(set) var transforms: UnsafeMutablePointer<Vp9TxRecord>!
+  /// Block records per superblock.
+  private(set) var blockCounts: UnsafeMutablePointer<Int32>!
+
+  deinit { free() }
+
+  /// Lays the store out for `slots` superblock rows of `sbCols` superblocks.
+  func prepare(slots: Int, sbCols: Int, subsamplingX: Int, subsamplingY: Int) {
+    let coef = 4096 + 2 * (4096 >> (subsamplingX + subsamplingY))
+    let tx = 256 + 2 * (256 >> (subsamplingX + subsamplingY))
+    let count = slots * sbCols
+    if count > sbCapacity || count * coef > coefCapacity || count * tx > txCapacity {
+      free()
+      sbCapacity = count
+      coefCapacity = count * coef
+      txCapacity = count * tx
+      coefficients = .allocate(capacity: coefCapacity)
+      coefficients.initialize(repeating: 0, count: coefCapacity)
+      blocks = .allocate(capacity: count * Self.blocksPerSuperblock)
+      blocks.initialize(repeating: Vp9BlockRecord(), count: count * Self.blocksPerSuperblock)
+      transforms = .allocate(capacity: txCapacity)
+      transforms.initialize(repeating: Vp9TxRecord(), count: txCapacity)
+      blockCounts = .allocate(capacity: count)
+      blockCounts.initialize(repeating: 0, count: count)
+    }
+    self.slots = slots
+    self.sbCols = sbCols
+    coefPerSuperblock = coef
+    txPerSuperblock = tx
+  }
+
+  /// Zeroes every coefficient (after a frame that stopped part-way).
+  func clearCoefficients() {
+    guard coefCapacity > 0 else { return }
+    coefficients.update(repeating: 0, count: coefCapacity)
+  }
+
+  private func free() {
+    guard sbCapacity > 0 else { return }
+    coefficients.deallocate()
+    blocks.deallocate()
+    transforms.deallocate()
+    blockCounts.deallocate()
+    sbCapacity = 0
+    coefCapacity = 0
+    txCapacity = 0
   }
 }

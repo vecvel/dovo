@@ -8,5 +8,5 @@ src="$here/../../ios/Classes/Native"
 out="${TMPDIR:-/tmp}/dovo_native_codecs"
 sources=$(grep -L "^import UIKit\|^import AVKit\|^import Flutter" "$src"/*.swift | grep -v "/NativeSubtitles.swift$")
 # shellcheck disable=SC2086
-xcrun swiftc -O -o "$out" "$here/main.swift" $sources 2> "$out.log" || { grep -v warning "$out.log"; exit 1; }
+xcrun swiftc -O -enforce-exclusivity=unchecked -o "$out" "$here/main.swift" $sources 2> "$out.log" || { grep -v warning "$out.log"; exit 1; }
 exec "$out" "$@"

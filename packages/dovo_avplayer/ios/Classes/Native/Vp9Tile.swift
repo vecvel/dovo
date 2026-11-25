@@ -1,10 +1,12 @@
 // OWNER: NAT-06
 //
-// A VP9 tile worker (VP9 bitstream specification, sections 6.4 and 6.5): partition trees, mode
+// A VP9 tile parser (VP9 bitstream specification, sections 6.4 and 6.5): partition trees, mode
 // info of intra and inter frames, segment ids, reference frames, motion vector reading and the
 // motion vector prediction (find_mv_refs, find_best_ref_mvs, append_sub8x8_mvs). Each tile column
-// of a tile row decodes on its own worker; tiles share only the frame state, in disjoint columns.
-// Residuals and prediction are in Vp9Residual.swift and Vp9Prediction.swift.
+// has its own parser, which parses one superblock row of its tile at a time; tiles share only the
+// frame state, in disjoint columns. Parsed blocks (mode info in the frame state, block and
+// transform records and coefficients in the block store) are reconstructed by other threads
+// (Vp9Reconstruction.swift). The token reader is in Vp9Residual.swift.
 
 import Foundation
 
@@ -42,7 +44,7 @@ enum Vp9L {
   static let kfUvModeProbs = Vp9Tables.kfUvModeProbs.permanentCopy()
 }
 
-final class Vp9TileWorker {
+final class Vp9TileParser {
   let f: Vp9FrameState
   private let boolStorage: UnsafeMutablePointer<VpxBoolDecoder>
   /// The tile's boolean decoder, accessed in place (no copies, no exclusivity bookkeeping).
@@ -80,8 +82,6 @@ final class Vp9TileWorker {
   var leftRef0: Int8 = 0, leftRef1: Int8 = -1, aboveRef0: Int8 = 0, aboveRef1: Int8 = -1
   var leftIntra = true, aboveIntra = true, leftSingle = true, aboveSingle = true
   var eobTotal = 0
-  var currentTxType = 0
-  var currentMaxRow = 0
 
   // Motion vector prediction state.
   let refListMv: UnsafeMutablePointer<Vp9Mv>  // [2]
@@ -92,14 +92,18 @@ final class Vp9TileWorker {
   let mv: UnsafeMutablePointer<Vp9Mv>  // [2]
   let modeContext: UnsafeMutablePointer<Int>  // [4]
 
-  // Residual and prediction scratch (Vp9Residual.swift, Vp9Prediction.swift).
-  let coefficients: UnsafeMutablePointer<Int32>  // 32 x 32, transposed
   let tokenCache: UnsafeMutablePointer<UInt8>  // 32 x 32
-  let transformTemp: UnsafeMutableRawPointer  // 32 x 32 x 8 bytes
-  let interTemp: UnsafeMutablePointer<UInt16>  // filter intermediate, up to 336 rows of 64
-  let predTemp: UnsafeMutablePointer<UInt16>  // 2 x 64 x 64 compound predictions
-  let fetchTemp: UnsafeMutablePointer<UInt16>  // (64 x 2 + 16 + 8)^2 edge-emulated reference block
-  let edgeInts: UnsafeMutablePointer<Int>  // intra edges: above[-1 ..< 128] at 1, left[0 ..< 64] at 129
+
+  // Output of the superblock being parsed (in the block store).
+  var sbBlocks: UnsafeMutablePointer<Vp9BlockRecord>
+  var sbTransforms: UnsafeMutablePointer<Vp9TxRecord>
+  var sbCoefficients: UnsafeMutablePointer<Int32>
+  var blockCount = 0
+  var txCount = 0
+  var coefUsed = 0
+  /// The allocations the output pointers start at (freed at deinit).
+  private let placeholders: (UnsafeMutablePointer<Vp9BlockRecord>, UnsafeMutablePointer<Vp9TxRecord>,
+                             UnsafeMutablePointer<Int32>)
 
   init(frame: Vp9FrameState) {
     f = frame
@@ -122,13 +126,12 @@ final class Vp9TileWorker {
     bestMv = alloc(2, .zero)
     mv = alloc(2, .zero)
     modeContext = alloc(4, 0)
-    coefficients = alloc(1024, 0)
     tokenCache = alloc(1024, 0)
-    transformTemp = UnsafeMutableRawPointer.allocate(byteCount: 1024 * 8, alignment: 64)
-    interTemp = alloc(336 * 64, 0)
-    predTemp = alloc(2 * 64 * 64, 0)
-    fetchTemp = alloc(160 * 160, 0)
-    edgeInts = alloc(200, 0)
+    let blocks = alloc(1, Vp9BlockRecord()), transforms = alloc(1, Vp9TxRecord()), coefficients = alloc(1, Int32(0))
+    placeholders = (blocks, transforms, coefficients)
+    sbBlocks = blocks
+    sbTransforms = transforms
+    sbCoefficients = coefficients
   }
 
   deinit {
@@ -139,8 +142,8 @@ final class Vp9TileWorker {
     subModes.deallocate(); blockMvs.deallocate()
     refListMv.deallocate(); nearestMv.deallocate(); nearMv.deallocate(); bestMv.deallocate(); mv.deallocate()
     modeContext.deallocate()
-    coefficients.deallocate(); tokenCache.deallocate(); transformTemp.deallocate()
-    interTemp.deallocate(); predTemp.deallocate(); fetchTemp.deallocate(); edgeInts.deallocate()
+    tokenCache.deallocate()
+    placeholders.0.deallocate(); placeholders.1.deallocate(); placeholders.2.deallocate()
   }
 
   @inline(__always)
@@ -148,18 +151,28 @@ final class Vp9TileWorker {
 
   // MARK: Tiles and partitions (6.4)
 
-  func decodeTile() {
-    var r = miRowStart
-    while r < miRowEnd && !corrupt {
-      leftNonzero.update(repeating: 0, count: 48)
-      leftPartition.update(repeating: 0, count: 8)
-      leftSegPred.update(repeating: 0, count: 8)
-      var c = miColStart
-      while c < miColEnd && !corrupt {
-        decodePartition(r, c, Vp9.block64x64)
-        c += 8
-      }
-      r += 8
+  /// Parses the superblock row starting at mi row `r` across this tile's columns into store slot
+  /// `slot`, reporting the count of finished superblocks. Once the tile is corrupt, the remaining
+  /// superblocks are left empty.
+  func parseSuperblockRow(_ r: Int, slot: Int, store: Vp9BlockStore, done: (Int) -> Void) {
+    leftNonzero.update(repeating: 0, count: 48)
+    leftPartition.update(repeating: 0, count: 8)
+    leftSegPred.update(repeating: 0, count: 8)
+    var c = miColStart
+    var finished = 0
+    while c < miColEnd {
+      let sb = slot * store.sbCols + (c >> 3)
+      sbBlocks = store.blocks + sb * Vp9BlockStore.blocksPerSuperblock
+      sbTransforms = store.transforms + sb * store.txPerSuperblock
+      sbCoefficients = store.coefficients + sb * store.coefPerSuperblock
+      blockCount = 0
+      txCount = 0
+      coefUsed = 0
+      if !corrupt { decodePartition(r, c, Vp9.block64x64) }
+      store.blockCounts[sb] = Int32(blockCount)
+      finished += 1
+      done(finished)
+      c += 8
     }
   }
 
@@ -225,7 +238,8 @@ final class Vp9TileWorker {
     if f.frameIsIntra { intraFrameModeInfo() } else { interFrameModeInfo() }
     guard !corrupt else { return }
     eobTotal = 0
-    residual()
+    parseResidual()
+    guard !corrupt else { return }
     if isInter && subsize >= Vp9.block8x8 && eobTotal == 0 { skip = true }
     storeModeInfo()
   }
@@ -507,7 +521,7 @@ final class Vp9TileWorker {
   private func readRefFrames() {
     if f.segFeatureActive(segmentId, Vp9.segLvlRefFrame) {
       let ref = f.featureData[segmentId * 4 + Vp9.segLvlRefFrame]
-      guard ref >= 1 && ref <= 3 else { corrupt = true; return }
+      guard ref >= 1 && ref <= 3, f.referenceAvailable[ref - 1] else { corrupt = true; return }
       refFrame0 = Int8(ref)
       refFrame1 = Vp9.none
       return
@@ -538,6 +552,11 @@ final class Vp9TileWorker {
         refFrame0 = Vp9.lastFrame
       }
       refFrame1 = Vp9.none
+    }
+    // A block predicted from a missing reference cannot be reconstructed.
+    if !f.referenceAvailable[Int(refFrame0) - 1]
+      || (refFrame1 > Vp9.intraFrame && !f.referenceAvailable[Int(refFrame1) - 1]) {
+      corrupt = true
     }
   }
 

@@ -5,16 +5,17 @@
 // lanes (8 rows or columns at a time, 4 for 4x4): 32-bit lanes for 8-bit video, 64-bit lanes for
 // 10/12-bit, where the ADST's intermediate products need more than 32 bits. Row groups past the
 // last non-zero coefficient row are skipped, DC-only DCT blocks take a shortcut with identical
-// results, and lossless frames use the Walsh-Hadamard transform.
+// results, and lossless frames use the Walsh-Hadamard transform. The destination holds 8- or
+// 16-bit samples.
 
 import Foundation
 
 enum Vp9InverseTransform {
   /// Adds the inverse transform of the transposed coefficients `coefT` (column-major n x n) to the
   /// n x n block at `dst`.
-  static func add(_ coefT: UnsafeMutablePointer<Int32>, txSize: Int, txType: Int, eob: Int, maxRow: Int,
-                  lossless: Bool, bitDepth: Int, dst: UnsafeMutablePointer<UInt16>, stride: Int,
-                  temp: UnsafeMutableRawPointer) {
+  static func add<P: VpxSample>(_ coefT: UnsafeMutablePointer<Int32>, txSize: Int, txType: Int, eob: Int, maxRow: Int,
+                                lossless: Bool, bitDepth: Int, dst: UnsafeMutablePointer<P>, stride: Int,
+                                temp: UnsafeMutableRawPointer) {
     let maxValue = (1 << bitDepth) - 1
     if lossless {
       walsh(coefT, dst, stride, maxValue)
@@ -40,9 +41,10 @@ enum Vp9InverseTransform {
     }
   }
 
-  private static func run<V: SIMD>(_: V.Type, _ coefT: UnsafeMutablePointer<Int32>, log2: Int, txType: Int, maxRow: Int,
-                                   _ dst: UnsafeMutablePointer<UInt16>, _ stride: Int, _ maxValue: Int,
-                                   _ temp: UnsafeMutableRawPointer) where V.Scalar: FixedWidthInteger & SignedInteger {
+  private static func run<V: SIMD, P: VpxSample>(_: V.Type, _ coefT: UnsafeMutablePointer<Int32>, log2: Int, txType: Int,
+                                                 maxRow: Int, _ dst: UnsafeMutablePointer<P>, _ stride: Int,
+                                                 _ maxValue: Int, _ temp: UnsafeMutableRawPointer)
+  where V.Scalar: FixedWidthInteger & SignedInteger {
     let n = 1 << log2
     let lanes = V.scalarCount
     let rowAdst = txType == Vp9.dctAdst || txType == Vp9.adstAdst
@@ -59,9 +61,13 @@ enum Vp9InverseTransform {
         }
         for j in 0..<n {
           let src = coefT + j * n + r0
-          var x = V()
-          for k in 0..<lanes { x[k] = V.Scalar(truncatingIfNeeded: src[k]) }
-          v[j] = x
+          if V.Scalar.self == Int32.self {
+            v[j] = UnsafeRawPointer(src).loadUnaligned(as: V.self)
+          } else {
+            var x = V()
+            for k in 0..<lanes { x[k] = V.Scalar(truncatingIfNeeded: src[k]) }
+            v[j] = x
+          }
         }
         transform(v, log2, adst: rowAdst)
         for j in 0..<n {
@@ -76,18 +82,23 @@ enum Vp9InverseTransform {
       var c0 = 0
       while c0 < n {
         for i in 0..<n {
-          let src = tmp + i * n + c0
-          var x = V()
-          for k in 0..<lanes { x[k] = src[k] }
-          v[i] = x
+          v[i] = UnsafeRawPointer(tmp + i * n + c0).loadUnaligned(as: V.self)
         }
         transform(v, log2, adst: colAdst)
         for i in 0..<n {
           let r = (v[i] &+ round) &>> V.Scalar(shift)
           let row = dst + i * stride + c0
-          for k in 0..<lanes {
-            let s = Int(row[k]) + Int(truncatingIfNeeded: r[k])
-            row[k] = UInt16(truncatingIfNeeded: s < 0 ? 0 : (s > maxValue ? maxValue : s))
+          if V.self == SIMD8<Int32>.self {
+            let sum = VpxSimd.load8(row) &+ unsafeBitCast(r, to: SIMD8<Int32>.self)
+            VpxSimd.store8(sum.clamped(lowerBound: .zero, upperBound: SIMD8(repeating: Int32(maxValue))), row)
+          } else if V.self == SIMD4<Int32>.self {
+            let sum = VpxSimd.load4(row) &+ unsafeBitCast(r, to: SIMD4<Int32>.self)
+            VpxSimd.store4(sum.clamped(lowerBound: .zero, upperBound: SIMD4(repeating: Int32(maxValue))), row)
+          } else {
+            for k in 0..<lanes {
+              let s = Int(row[k]) + Int(truncatingIfNeeded: r[k])
+              row[k] = P(truncatingIfNeeded: s < 0 ? 0 : (s > maxValue ? maxValue : s))
+            }
           }
         }
         c0 += lanes
@@ -127,23 +138,21 @@ enum Vp9InverseTransform {
   }
 
   /// A DCT_DCT block whose only coefficient is the DC: every output sample is the same.
-  private static func dcOnly(_ dc: Int, log2: Int, _ dst: UnsafeMutablePointer<UInt16>, _ stride: Int, _ maxValue: Int) {
+  private static func dcOnly<P: VpxSample>(_ dc: Int, log2: Int, _ dst: UnsafeMutablePointer<P>, _ stride: Int,
+                                            _ maxValue: Int) {
     let a = (dc * 11585 + 8192) >> 14
     let b = (a * 11585 + 8192) >> 14
     let shift = min(6, log2 + 2)
-    let value = (b + (1 << (shift - 1))) >> shift
+    let value = Int32(truncatingIfNeeded: (b + (1 << (shift - 1))) >> shift)
     let n = 1 << log2
     for i in 0..<n {
-      let row = dst + i * stride
-      for j in 0..<n {
-        let s = Int(row[j]) + value
-        row[j] = UInt16(truncatingIfNeeded: s < 0 ? 0 : (s > maxValue ? maxValue : s))
-      }
+      VpxSimd.addClamped(dst + i * stride, count: n, value: value, maxValue: Int32(maxValue))
     }
   }
 
   /// Lossless: the inverse Walsh-Hadamard transform (8.7.1.10), rows with shift 2, columns 0.
-  private static func walsh(_ coefT: UnsafeMutablePointer<Int32>, _ dst: UnsafeMutablePointer<UInt16>, _ stride: Int, _ maxValue: Int) {
+  private static func walsh<P: VpxSample>(_ coefT: UnsafeMutablePointer<Int32>, _ dst: UnsafeMutablePointer<P>,
+                                          _ stride: Int, _ maxValue: Int) {
     var m = SIMD16<Int>()
     @inline(__always) func wht(_ t: inout (Int, Int, Int, Int), _ shift: Int) {
       var a = t.0 >> shift, c = t.1 >> shift, d = t.2 >> shift, b = t.3 >> shift
@@ -169,7 +178,7 @@ enum Vp9InverseTransform {
       for i in 0..<4 {
         let row = dst + i * stride
         let s = Int(row[j]) + out[i]
-        row[j] = UInt16(truncatingIfNeeded: s < 0 ? 0 : (s > maxValue ? maxValue : s))
+        row[j] = P(truncatingIfNeeded: s < 0 ? 0 : (s > maxValue ? maxValue : s))
       }
     }
   }

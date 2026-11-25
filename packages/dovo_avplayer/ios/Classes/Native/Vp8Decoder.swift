@@ -2,16 +2,12 @@
 //
 // Dovo's own VP8 decoder (RFC 6386), for WebM/Matroska "V_VP8" tracks.
 //
-// A frame is decoded in three passes:
-// 1. the first partition: frame header, probability updates and every macroblock's modes and
-//    motion vectors (Vp8Modes.swift), sequentially;
-// 2. tokens and reconstruction (Vp8Reconstruction.swift) as a wavefront over macroblock rows:
-//    row r uses token partition r mod P, waits for the row above to be one macroblock ahead (intra
-//    prediction reads above-right) and for row r - P to finish (it shares the partition's reader);
-// 3. the loop filter (Vp8LoopFilter.swift), also a wavefront, then the border extension that
-//    motion compensation relies on.
-// Intra prediction reads unfiltered pixels, exactly as the reference decoder, because the whole
-// frame is filtered after reconstruction. Pictures are recycled through a pool; references are
+// A frame's header and probability updates are read first; then three stages run as one pipeline
+// over macroblock rows (Vp8Reconstruction.swift): the macroblock modes and motion vectors of the
+// first partition (Vp8Modes.swift), tokens and reconstruction as a wavefront (row r uses token
+// partition r mod P), and the loop filter (Vp8LoopFilter.swift) one row behind; then the border
+// extension that motion compensation relies on. Intra prediction reads unfiltered pixels, exactly
+// as the reference decoder: a row is filtered only after the row below has been reconstructed. Pictures are recycled through a pool; references are
 // shared pictures, so golden/altref copies cost nothing. VP8 has no frame reordering, so each shown
 // frame is output at once.
 
@@ -63,8 +59,6 @@ struct Vp8MacroblockInfo {
   var refFrame: UInt8 = 0
   var segmentId: UInt8 = 0
   var skip = false
-  /// Any coefficient data (the loop filter skips inner edges of macroblocks without).
-  var hasCoefficients = false
   var mv = Vp8Mv()
 }
 
@@ -142,6 +136,8 @@ final class Vp8Decoder: NativeVideoDecoder {
 
   // Macroblock storage with a one-macroblock border on the left and top.
   var mbInfo: UnsafeMutablePointer<Vp8MacroblockInfo>?
+  /// Per macroblock: any coefficient data (the loop filter skips inner edges of macroblocks without).
+  var mbCoded: UnsafeMutablePointer<UInt8>?
   var bModes: UnsafeMutablePointer<Int8>?
   var subMvs: UnsafeMutablePointer<Vp8Mv>?
   var mbStride = 0
@@ -150,6 +146,13 @@ final class Vp8Decoder: NativeVideoDecoder {
   var rowCoefficients: UnsafeMutablePointer<Int16>?
   var partitions: UnsafeMutablePointer<VpxBoolDecoder>
   var partitionCount = 1
+  /// The first partition's reader while the macroblock pipeline runs.
+  private let modeReader: UnsafeMutablePointer<VpxBoolDecoder>
+  let progress = VpxProgress()
+
+  // Loop filter tables of the frame: levels by segment, reference and mode class; parameters by level.
+  let filterLevels: UnsafeMutablePointer<Int32>
+  let filterParams: UnsafeMutablePointer<Vp8EdgeParams>
 
   // Pictures.
   private let pool = VpxPicturePool<UInt8>(border: 48)
@@ -168,6 +171,12 @@ final class Vp8Decoder: NativeVideoDecoder {
     savedEntropy.initialize(repeating: 0, count: Self.entropySize)
     partitions = .allocate(capacity: 8)
     partitions.initialize(repeating: .empty, count: 8)
+    modeReader = .allocate(capacity: 1)
+    modeReader.initialize(to: .empty)
+    filterLevels = .allocate(capacity: 80)
+    filterLevels.initialize(repeating: 0, count: 80)
+    filterParams = .allocate(capacity: 64)
+    filterParams.initialize(repeating: Vp8EdgeParams(), count: 64)
   }
 
   deinit {
@@ -175,6 +184,10 @@ final class Vp8Decoder: NativeVideoDecoder {
     savedEntropy.deallocate()
     partitions.deinitialize(count: 8)
     partitions.deallocate()
+    modeReader.deinitialize(count: 1)
+    modeReader.deallocate()
+    filterLevels.deallocate()
+    filterParams.deallocate()
     freeMacroblockStorage()
   }
 
@@ -191,7 +204,7 @@ final class Vp8Decoder: NativeVideoDecoder {
       return []
     }
     guard shown, let picture = current,
-          let pixels = VpxPixelOutput.make(from: picture, width: width, height: height,
+          let pixels = VpxPixelOutput.make(from: picture, width: width, height: height, bitDepth: 8, rgb: false,
                                           color: VpxColor(matrix: 6, primaries: 6, transfer: 6).overridden(by: trackColor),
                                           factory: output)
     else { return [] }
@@ -260,9 +273,8 @@ final class Vp8Decoder: NativeVideoDecoder {
     current = picture
     prepareIntraBorders(picture)
 
-    parseModes(&bool)
-    reconstructFrame(picture)
-    if filterLevel > 0 { loopFilterFrame(picture) }
+    modeReader.pointee = bool
+    decodeMacroblocks(picture, modes: modeReader)
     picture.extendEdges(visibleWidth: mbCols * 16, visibleHeight: mbRows * 16)
 
     if !refreshEntropy { entropy.update(from: savedEntropy, count: Self.entropySize) }
@@ -282,6 +294,8 @@ final class Vp8Decoder: NativeVideoDecoder {
     let count = (cols + 1) * (rows + 1)
     mbInfo = .allocate(capacity: count)
     mbInfo!.initialize(repeating: Vp8MacroblockInfo(), count: count)
+    mbCoded = .allocate(capacity: count)
+    mbCoded!.initialize(repeating: 0, count: count)
     bModes = .allocate(capacity: count * 16)
     bModes!.initialize(repeating: 0, count: count * 16)
     subMvs = .allocate(capacity: count * 16)
@@ -299,6 +313,7 @@ final class Vp8Decoder: NativeVideoDecoder {
 
   private func freeMacroblockStorage() {
     mbInfo?.deallocate(); mbInfo = nil
+    mbCoded?.deallocate(); mbCoded = nil
     bModes?.deallocate(); bModes = nil
     subMvs?.deallocate(); subMvs = nil
     aboveTokens?.deallocate(); aboveTokens = nil

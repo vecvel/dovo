@@ -2,13 +2,28 @@
 //
 // Decoded-picture storage shared by the VP8 and VP9 decoders: three planes with a replicated
 // border, so motion compensation can read outside the picture without per-pixel clamping, and a
-// small pool that recycles pictures once no reference slot holds them.
+// small pool that recycles pictures once no reference slot holds them. Pictures store samples
+// natively: 8-bit video in bytes, deeper video in 16-bit words.
 
 import Foundation
 
+/// A stored sample type: `UInt8` for 8-bit pictures, `UInt16` for 10- and 12-bit ones.
+protocol VpxSample: FixedWidthInteger & UnsignedInteger & SIMDScalar {}
+extension UInt8: VpxSample {}
+extension UInt16: VpxSample {}
+
+/// The format of a picture whatever its sample type (reference slots hold either kind).
+protocol VpxAnyPicture: AnyObject {
+  var width: Int { get }
+  var height: Int { get }
+  var bitDepth: Int { get }
+  var chromaShiftX: Int { get }
+  var chromaShiftY: Int { get }
+}
+
 /// One plane: `origin` points at sample (0, 0); rows are `stride` samples apart; `border` samples
 /// are addressable on every side of the `width` x `height` area.
-struct VpxPlane<Pixel: FixedWidthInteger & UnsignedInteger> {
+struct VpxPlane<Pixel: VpxSample> {
   let origin: UnsafeMutablePointer<Pixel>
   let stride: Int
   let width: Int
@@ -56,7 +71,7 @@ struct VpxPlane<Pixel: FixedWidthInteger & UnsignedInteger> {
 }
 
 /// A picture with three planes of `Pixel` samples.
-final class VpxPicture<Pixel: FixedWidthInteger & UnsignedInteger> {
+final class VpxPicture<Pixel: VpxSample>: VpxAnyPicture {
   /// The decoded area of the luma plane (whole macroblocks or superblocks).
   let alignedWidth: Int
   let alignedHeight: Int
@@ -126,7 +141,7 @@ final class VpxPicture<Pixel: FixedWidthInteger & UnsignedInteger> {
 }
 
 /// Recycles pictures: a picture is free when only the pool holds it.
-final class VpxPicturePool<Pixel: FixedWidthInteger & UnsignedInteger> {
+final class VpxPicturePool<Pixel: VpxSample> {
   private var pictures: [VpxPicture<Pixel>] = []
   let border: Int
 

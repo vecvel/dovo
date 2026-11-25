@@ -2,15 +2,22 @@
 //
 // Dovo's own VP9 decoder (VP9 bitstream specification v0.6), for WebM/Matroska "V_VP9" tracks on
 // devices without Apple's VP9 decoder (NativeFormats routes VP9 to VideoToolbox where the system
-// has it). Profiles 0-3: 8, 10 and 12 bits, 4:2:0, 4:2:2, 4:4:0 and 4:4:4 (output as 4:2:0).
+// has it). Profiles 0-3: 8, 10 and 12 bits, 4:2:0, 4:2:2, 4:4:0 and 4:4:4, YUV or RGB, each output
+// in its own format (VpxPixelOutput.swift). 8-bit video is decoded in 8-bit samples, deeper video
+// in 16-bit samples: reconstruction and the loop filter are specialised for each.
 //
 // Per packet: superframes are split (Annex B); each frame's uncompressed and compressed headers
-// are parsed here; tiles decode on Vp9TileWorker instances, the tile columns of a tile row in
-// parallel; the loop filter runs as a superblock wavefront; then backward probability adaptation,
-// the reference updates and the border extension. show_existing_frame outputs a reference again.
-// Frame size changes and scaled references are supported; pictures are recycled through a pool.
-// VP9 has no reordering at the decoder: shown frames leave in decode order, which is
-// presentation order.
+// are parsed here; then one pipeline over superblock rows decodes the tiles. Per superblock row g,
+// in this order: every tile column's parser reads row g of its tile (Vp9TileParser, in parallel
+// across tile columns, each after its own row g - 1); one thread reconstructs row g as a
+// wavefront (superblock c waits for its parse and for superblock c + 1 of row g - 1: intra
+// prediction reads above-right); another loop-filters row g - 1 (once row g has read its
+// unfiltered bottom edge, and one superblock behind row g - 2's filter). A single-tile stream
+// thus parses, reconstructs several rows and filters at once. Then backward probability
+// adaptation, the reference updates and the border extension. show_existing_frame outputs a
+// reference again. Frame size changes and scaled references are supported; pictures are recycled
+// through a pool. VP9 has no reordering at the decoder: shown frames leave in decode order, which
+// is presentation order.
 
 import CoreVideo
 import Foundation
@@ -27,13 +34,16 @@ final class Vp9Decoder: NativeVideoDecoder {
   private let trackColor: MediaColour
 
   // Persistent stream state.
-  private var refSlots: [VpxPicture<UInt16>?] = Array(repeating: nil, count: 8)
+  private var refSlots: [VpxAnyPicture?] = Array(repeating: nil, count: 8)
   private let frameContexts: [UnsafeMutablePointer<UInt8>]
   private let probs: UnsafeMutablePointer<UInt8>
   private let counts: UnsafeMutablePointer<UInt32>
   private let f = Vp9FrameState()
-  private var workers: [Vp9TileWorker] = []
-  private let pool = VpxPicturePool<UInt16>(border: 96)
+  private var parsers: [Vp9TileParser] = []
+  private let loopFilter = Vp9LoopFilter()
+  private let progress = VpxProgress()
+  private lazy var lowDepth = Vp9SamplePath<UInt8>(frame: f)
+  private lazy var highDepth = Vp9SamplePath<UInt16>(frame: f)
   private let output = VpxPixelBufferFactory()
   private var needsKeyFrame = true
 
@@ -109,7 +119,7 @@ final class Vp9Decoder: NativeVideoDecoder {
   // MARK: NativeVideoDecoder
 
   func decode(_ packet: Data, ptsNs: Int64, dtsNs: Int64?, keyframe: Bool) -> [NativePicture] {
-    var shown: [VpxPicture<UInt16>] = []
+    var shown: [VpxAnyPicture] = []
     packet.withUnsafeBytes { raw in
       guard let base = raw.bindMemory(to: UInt8.self).baseAddress, raw.count > 0 else { return }
       for (offset, size) in Self.superframeFrames(base, count: raw.count) {
@@ -135,23 +145,31 @@ final class Vp9Decoder: NativeVideoDecoder {
   func reset() {
     needsKeyFrame = true
     refSlots = Array(repeating: nil, count: 8)
-    f.references = [nil, nil, nil]
-    f.current = nil
+    f.referenceAvailable = [false, false, false]
   }
 
-  private func makePixels(_ picture: VpxPicture<UInt16>) -> CVPixelBuffer? {
+  private func makePixels(_ picture: VpxAnyPicture) -> CVPixelBuffer? {
     var color = VpxColor()
+    let rgb = colorSpace == 7
     switch colorSpace {
     case 1, 3: color = VpxColor(matrix: 6, primaries: 6, transfer: 6)
     case 2: color = VpxColor(matrix: 1, primaries: 1, transfer: 1)
     case 4: color = VpxColor(matrix: 7, primaries: 7, transfer: 7)
     case 5: color = VpxColor(matrix: 9, primaries: 9, transfer: picture.bitDepth > 8 ? 14 : 1)
+    case 7: color = VpxColor(matrix: nil, primaries: 1, transfer: 13)
     default: break
     }
     color.fullRange = colorRange == 1
     color = color.overridden(by: trackColor)
-    return VpxPixelOutput.make(from: picture, width: picture.width, height: picture.height, bitDepth: picture.bitDepth,
-                               color: color, factory: output)
+    if let low = picture as? VpxPicture<UInt8> {
+      return VpxPixelOutput.make(from: low, width: low.width, height: low.height, bitDepth: low.bitDepth, rgb: rgb,
+                                 color: color, factory: output)
+    }
+    if let high = picture as? VpxPicture<UInt16> {
+      return VpxPixelOutput.make(from: high, width: high.width, height: high.height, bitDepth: high.bitDepth, rgb: rgb,
+                                 color: color, factory: output)
+    }
+    return nil
   }
 
   /// Splits a packet into its frames (Annex B); a packet without a superframe index is one frame.
@@ -182,7 +200,7 @@ final class Vp9Decoder: NativeVideoDecoder {
   // MARK: Frame (6.1)
 
   /// Decodes one frame; returns the picture to show, if any.
-  private func decodeFrame(_ data: UnsafePointer<UInt8>, count: Int) throws -> VpxPicture<UInt16>? {
+  private func decodeFrame(_ data: UnsafePointer<UInt8>, count: Int) throws -> VpxAnyPicture? {
     var r = VpxBitReader(data, count: count)
     var h = Header()
     try parseUncompressedHeader(&r, &h)
@@ -203,20 +221,16 @@ final class Vp9Decoder: NativeVideoDecoder {
     guard var bool = VpxBoolDecoder.vp9(data + compressedStart, count: h.headerSize) else { throw Vp9Error.corrupt }
     parseCompressedHeader(&bool)
 
-    // Picture and references (drop the previous frame's first so its pictures can be recycled).
-    f.references = [nil, nil, nil]
-    f.current = nil
-    let picture = pool.acquire(alignedWidth: f.sb64Cols * 64, alignedHeight: f.sb64Rows * 64,
-                               chromaShiftX: subsamplingX, chromaShiftY: subsamplingY)
-    picture.width = f.width
-    picture.height = f.height
-    picture.bitDepth = bitDepth
-    f.current = picture
-    try setupReferences(h)
-
-    try decodeTiles(data + compressedStart + h.headerSize, count: count - compressedStart - h.headerSize, h)
-
-    if h.filterLevel > 0 { Vp9LoopFilter.filterFrame(f, loopFilterLevels(h)) }
+    // Tiles, reconstruction and loop filter, in the sample type of this bit depth.
+    if h.filterLevel > 0 { loopFilter.prepare(loopFilterLevels(h)) }
+    let tiles = data + compressedStart + h.headerSize
+    let tilesCount = count - compressedStart - h.headerSize
+    let picture: VpxAnyPicture
+    if bitDepth == 8 {
+      picture = try decodePicture(lowDepth, tiles, count: tilesCount, h)
+    } else {
+      picture = try decodePicture(highDepth, tiles, count: tilesCount, h)
+    }
 
     // refresh_probs (6.1.2).
     if adapt {
@@ -235,7 +249,6 @@ final class Vp9Decoder: NativeVideoDecoder {
 
     // Segmentation map, references and motion vectors for the next frame (8.1, 8.10).
     if f.segmentationEnabled && f.segmentationUpdateMap { f.saveSegmentation() }
-    picture.extendEdges(visibleWidth: f.width, visibleHeight: f.height)
     for i in 0..<8 where (h.refreshFlags >> i) & 1 == 1 { refSlots[i] = picture }
     f.saveMotionVectors()
     if f.frameIsIntra { needsKeyFrame = false }
@@ -633,44 +646,77 @@ final class Vp9Decoder: NativeVideoDecoder {
     if b.read(252) { probs[index] = UInt8((b.literal(7) << 1) | 1) }
   }
 
-  // MARK: References
+  // MARK: Pictures and tiles (6.4)
 
-  private func setupReferences(_ h: Header) throws {
-    f.references = [nil, nil, nil]
-    guard !f.frameIsIntra else { return }
-    for i in 0..<3 {
-      guard let ref = refSlots[h.refIdx[i]] else { continue }
-      // Conformance: same format, and at most 2x smaller or 16x larger.
-      guard ref.chromaShiftX == subsamplingX, ref.chromaShiftY == subsamplingY, ref.bitDepth == bitDepth,
-            2 * f.width >= ref.width, 2 * f.height >= ref.height,
-            f.width <= 16 * ref.width, f.height <= 16 * ref.height else { continue }
-      f.references[i] = Vp9Reference(picture: ref, width: ref.width, height: ref.height,
+  /// Decodes the tiles into a fresh picture of sample type P, with the frame's references, and
+  /// extends its borders.
+  private func decodePicture<P: VpxSample>(_ path: Vp9SamplePath<P>, _ data: UnsafePointer<UInt8>, count: Int,
+                                           _ h: Header) throws -> VpxPicture<P> {
+    let picture = path.pool.acquire(alignedWidth: f.sb64Cols * 64, alignedHeight: f.sb64Rows * 64,
+                                    chromaShiftX: subsamplingX, chromaShiftY: subsamplingY)
+    picture.width = f.width
+    picture.height = f.height
+    picture.bitDepth = bitDepth
+    var references: [Vp9Reference<P>?] = [nil, nil, nil]
+    f.referenceAvailable = [false, false, false]
+    if !f.frameIsIntra {
+      for i in 0..<3 {
+        guard let ref = refSlots[h.refIdx[i]] as? VpxPicture<P> else { continue }
+        // Conformance: same format, and at most 2x smaller or 16x larger.
+        guard ref.chromaShiftX == subsamplingX, ref.chromaShiftY == subsamplingY, ref.bitDepth == bitDepth,
+              2 * f.width >= ref.width, 2 * f.height >= ref.height,
+              f.width <= 16 * ref.width, f.height <= 16 * ref.height else { continue }
+        references[i] = Vp9Reference(picture: ref, width: ref.width, height: ref.height,
                                      xScale: (ref.width << 14) / f.width, yScale: (ref.height << 14) / f.height)
+        f.referenceAvailable[i] = true
+      }
     }
+    let threads = VpxParallel.cores
+    let reconstructors = path.reconstructors(threads)
+    for r in reconstructors {
+      r.picture = picture
+      r.references = references
+    }
+    // Let go of the pictures afterwards, so the pool can recycle them.
+    defer {
+      for r in reconstructors {
+        r.picture = nil
+        r.references = [nil, nil, nil]
+      }
+    }
+    let filter = loopFilter, frame = f
+    try decodeTiles(data, count: count, h, threads: threads, reconstruct: { thread, slot, column in
+      reconstructors[thread].superblock(slot: slot, sbCol: column)
+    }, filter: h.filterLevel > 0 ? { row, column in
+      filter.superblock(frame, picture, row: row, col: column)
+    } : nil)
+    picture.extendEdges(visibleWidth: f.width, visibleHeight: f.height)
+    return picture
   }
 
-  // MARK: Tiles (6.4)
-
-  private func decodeTiles(_ data: UnsafePointer<UInt8>, count: Int, _ h: Header) throws {
+  /// Parses, reconstructs and loop-filters the frame as one pipeline over superblock rows (see the
+  /// top of the file). `reconstruct(thread, slot, column)` rebuilds one parsed superblock;
+  /// `filter(row, column)` loop-filters one.
+  private func decodeTiles(_ data: UnsafePointer<UInt8>, count: Int, _ h: Header, threads: Int,
+                           reconstruct: (_ thread: Int, _ slot: Int, _ column: Int) -> Void,
+                           filter: ((_ row: Int, _ column: Int) -> Void)?) throws {
     let tileCols = 1 << h.tileColsLog2
     let tileRows = 1 << h.tileRowsLog2
     f.clearAboveContext()
-    while workers.count < tileCols { workers.append(Vp9TileWorker(frame: f)) }
-    for w in workers.prefix(tileCols) {
+    while parsers.count < tileCols { parsers.append(Vp9TileParser(frame: f)) }
+    let active = Array(parsers.prefix(tileCols))
+    for w in active {
       w.p = probs
       w.countsOn = f.countsEnabled
+      w.corrupt = false
       if f.countsEnabled { w.counts.update(repeating: 0, count: Vp9C.size) }
     }
-    func offset(_ n: Int, _ mis: Int, _ log2: Int) -> Int {
-      let sbs = (mis + 7) >> 3
-      return min(((n * sbs) >> log2) << 3, mis)
-    }
+    // Every tile's data, in tile order.
+    var tiles: [(offset: Int, size: Int)] = []
+    tiles.reserveCapacity(tileRows * tileCols)
     var p = 0
     var remaining = count
-    var corrupt = false
     for row in 0..<tileRows {
-      // Tile sizes of this row, then its columns in parallel.
-      var ranges: [(Int, Int)] = []
       for col in 0..<tileCols {
         let lastTile = row == tileRows - 1 && col == tileCols - 1
         var size = remaining
@@ -681,38 +727,110 @@ final class Vp9Decoder: NativeVideoDecoder {
           remaining -= 4
           guard size <= remaining else { throw Vp9Error.corrupt }
         }
-        ranges.append((p, size))
+        tiles.append((p, size))
         p += size
         remaining -= size
       }
-      let rowStart = offset(row, f.miRows, h.tileRowsLog2)
-      let rowEnd = offset(row + 1, f.miRows, h.tileRowsLog2)
-      for col in 0..<tileCols {
-        let w = workers[col]
-        w.miRowStart = rowStart
-        w.miRowEnd = rowEnd
-        w.miColStart = offset(col, f.miCols, h.tileColsLog2)
-        w.miColEnd = offset(col + 1, f.miCols, h.tileColsLog2)
-        w.corrupt = false
-        if let reader = VpxBoolDecoder.vp9(data + ranges[col].0, count: ranges[col].1) {
-          w.bool = reader
-        } else {
-          w.bool = .empty
-          if w.miRowEnd > w.miRowStart && w.miColEnd > w.miColStart { w.corrupt = true }
+    }
+    func offset(_ n: Int, _ mis: Int, _ log2: Int) -> Int {
+      let sbs = (mis + 7) >> 3
+      return min(((n * sbs) >> log2) << 3, mis)
+    }
+    let sbCols = f.sb64Cols, sbRows = f.sb64Rows
+    // Tile columns in mi units and superblocks; the tile row of each superblock row.
+    let colStart = (0...tileCols).map { offset($0, f.miCols, h.tileColsLog2) }
+    let rowStart = (0...tileRows).map { offset($0, f.miRows, h.tileRowsLog2) }
+    var tileOfColumn = [Int](repeating: 0, count: sbCols)
+    for t in 0..<tileCols { for c in (colStart[t] >> 3)..<(colStart[t + 1] >> 3) { tileOfColumn[c] = t } }
+    var tileRowOfRow = [Int](repeating: 0, count: sbRows)
+    for t in 0..<tileRows { for r in (rowStart[t] >> 3)..<(rowStart[t + 1] >> 3) { tileRowOfRow[r] = t } }
+
+    // A ring of superblock rows carries parsed blocks to reconstruction.
+    let slots = min(sbRows, threads + 1)
+    let store = f.store
+    store.prepare(slots: slots, sbCols: sbCols, subsamplingX: subsamplingX, subsamplingY: subsamplingY)
+    // Progress: superblocks parsed per (row, tile column), reconstructed and filtered per row.
+    let parsed = 0, built = sbRows * tileCols, filtered = built + sbRows
+    let progress = self.progress
+    progress.reset(count: filtered + sbRows)
+
+    func filterRow(_ r: Int, _ filter: (Int, Int) -> Void) {
+      let reader = r + 1 < sbRows ? r + 1 : r
+      for c in 0..<sbCols {
+        progress.wait(built + reader, atLeast: min(c + 2, sbCols))
+        if r > 0 { progress.wait(filtered + r - 1, atLeast: min(c + 2, sbCols)) }
+        filter(r, c)
+        progress.publish(filtered + r, c + 1)
+      }
+    }
+
+    let perRow = tileCols + 1 + (filter == nil ? 0 : 1)
+    let jobs = sbRows * perRow + (filter == nil ? 0 : 1)
+    VpxParallel.pipeline(jobs: jobs, threads: threads) { job, thread in
+      let g = job / perRow, k = job % perRow
+      if g == sbRows {
+        if let filter { filterRow(sbRows - 1, filter) }
+        return
+      }
+      if k < tileCols {
+        // Parse superblock row g of tile column k.
+        let parser = active[k]
+        let tileSbs = (colStart[k + 1] - colStart[k] + 7) >> 3
+        if g > 0 { progress.wait(parsed + (g - 1) * tileCols + k, atLeast: tileSbs) }
+        if g >= slots { progress.wait(built + g - slots, atLeast: sbCols) }
+        let tileRow = tileRowOfRow[g]
+        if g * 8 == rowStart[tileRow] {
+          parser.miRowStart = rowStart[tileRow]
+          parser.miRowEnd = rowStart[tileRow + 1]
+          parser.miColStart = colStart[k]
+          parser.miColEnd = colStart[k + 1]
+          let tile = tiles[tileRow * tileCols + k]
+          if let reader = VpxBoolDecoder.vp9(data + tile.offset, count: tile.size) {
+            parser.bool = reader
+          } else {
+            parser.bool = .empty
+            if parser.miColEnd > parser.miColStart { parser.corrupt = true }
+          }
         }
+        parser.parseSuperblockRow(g * 8, slot: g % slots, store: store) { done in
+          progress.publish(parsed + g * tileCols + k, done)
+        }
+      } else if k == tileCols {
+        // Reconstruct superblock row g.
+        for c in 0..<sbCols {
+          let t = tileOfColumn[c]
+          progress.wait(parsed + g * tileCols + t, atLeast: c - (colStart[t] >> 3) + 1)
+          if g > 0 { progress.wait(built + g - 1, atLeast: min(c + 2, sbCols)) }
+          reconstruct(thread, g % slots, c)
+          progress.publish(built + g, c + 1)
+        }
+      } else if g > 0, let filter {
+        filterRow(g - 1, filter)
       }
-      let active = workers.prefix(tileCols).map { $0 }
-      VpxParallel.forEach(tileCols) { col in
-        let w = active[col]
-        if !w.corrupt { w.decodeTile() }
-      }
-      if active.contains(where: { $0.corrupt }) { corrupt = true }
     }
     if f.countsEnabled {
-      for w in workers.prefix(tileCols) {
+      for w in active {
         for i in 0..<Vp9C.size { counts[i] &+= w.counts[i] }
       }
     }
-    if corrupt { throw Vp9Error.corrupt }
+    if active.contains(where: { $0.corrupt }) {
+      store.clearCoefficients()
+      throw Vp9Error.corrupt
+    }
+  }
+}
+
+/// What decoding in sample type P keeps between frames: the picture pool and one reconstructor
+/// per pipeline thread.
+final class Vp9SamplePath<P: VpxSample> {
+  let pool = VpxPicturePool<P>(border: 96)
+  private let frame: Vp9FrameState
+  private var all: [Vp9Reconstructor<P>] = []
+
+  init(frame: Vp9FrameState) { self.frame = frame }
+
+  func reconstructors(_ count: Int) -> [Vp9Reconstructor<P>] {
+    while all.count < count { all.append(Vp9Reconstructor<P>(frame: frame)) }
+    return all
   }
 }

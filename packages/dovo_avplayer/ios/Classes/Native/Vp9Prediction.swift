@@ -3,140 +3,76 @@
 // VP9 prediction (VP9 bitstream specification, 8.5): the ten intra predictors with the
 // specification's edge rules, and inter prediction: motion vector selection (chroma averages of
 // sub-8x8 vectors), clamping, reference scaling and the eight-tap sub-pixel filters (regular,
-// smooth, sharp, bilinear) with compound averaging. Unscaled blocks inside the reference's border
-// filter straight from the reference with SIMD; blocks reaching further out are first copied with
-// edge clamping; scaled references follow the specification's stepping exactly.
+// smooth, sharp, bilinear) with compound averaging.
+//
+// Everything runs on SIMD lanes without allocating. Intra: DC sums, TM and the edge filters are
+// vector code, and every directional mode is a 2- or 3-tap filtered edge line of which each
+// predicted row is a shifted copy. Inter: unscaled blocks inside the reference's border filter
+// straight from the reference (blocks reaching further out are first copied with edge clamping);
+// scaled blocks step through the reference exactly as the specification does, each horizontal
+// sample one eight-lane dot product, each vertical output row one vector pass over the columns.
 
 import Foundation
 
 private let subpelFilterTable = Vp9Tables.subpelFilters.permanentCopy()
 
-extension Vp9TileWorker {
+/// The sub-pixel kernels as eight-lane vectors, [filter][phase].
+private let subpelKernels: UnsafePointer<SIMD8<Int32>> = {
+  var kernels: [SIMD8<Int32>] = []
+  for k in 0..<(4 * 16) {
+    var v = SIMD8<Int32>()
+    for t in 0..<8 { v[t] = Int32(Vp9Tables.subpelFilters[k * 8 + t]) }
+    kernels.append(v)
+  }
+  return kernels.permanentCopy()
+}()
+
+extension Vp9Reconstructor {
   // MARK: Intra (8.5.1)
 
   func predictIntra(plane: Int, x: Int, y: Int, haveLeft: Bool, haveAbove: Bool, notOnRight: Bool, txSz: Int, blockIdx: Int) {
     let mode = plane > 0 ? uvMode : (miSize >= Vp9.block8x8 ? yMode : subModes[blockIdx])
     let log2 = txSz + 2
-    let size = 1 << log2
+    let n = 1 << log2
     let subX = plane > 0 ? f.subsamplingX : 0
     let subY = plane > 0 ? f.subsamplingY : 0
     let maxX = ((f.miCols * 8) >> subX) - 1
     let maxY = ((f.miRows * 8) >> subY) - 1
-    let pl = f.current.plane(plane)
+    let pl = picture.plane(plane)
     let stride = pl.stride
     let dst = pl.pointer(x, y)
-    let base = 1 << (f.bitDepth - 1)
-    let maxValue = (1 << f.bitDepth) - 1
-    // above[-1 ..< 2 * size] and left[0 ..< size], as Ints.
-    let above = edgeInts + 1
-    let left = edgeInts + 1 + 128
+    let bitDepth = f.bitDepth
+    let base = Int32(1) << Int32(bitDepth - 1)
+    // above[-1 ..< 2n] and left[0 ..< n + 2].
+    let above = edges + 16
+    let left = edges + 96
 
     if !haveAbove {
-      for i in -1..<(2 * size) { above[i] = base - 1 }
+      (above - 1).update(repeating: P(truncatingIfNeeded: base - 1), count: 2 * n + 1)
     } else {
       let row = dst - stride
       let limit = maxX - x
-      for i in 0..<size { above[i] = Int(row[min(limit, i)]) }
-      if notOnRight && txSz == 0 {
-        for i in size..<(2 * size) { above[i] = Int(row[min(limit, i)]) }
+      // Above-right samples are used by 4x4 blocks only, else the last above sample repeats.
+      let count = notOnRight && txSz == 0 ? 2 * n : n
+      if limit >= count - 1 {
+        above.update(from: row, count: count)
       } else {
-        let last = above[size - 1]
-        for i in size..<(2 * size) { above[i] = last }
+        for i in 0..<count { above[i] = row[min(limit, i)] }
       }
-      above[-1] = haveLeft ? Int(row[-1]) : base + 1
+      if count == n { (above + n).update(repeating: above[n - 1], count: n) }
+      above[-1] = haveLeft ? row[-1] : P(truncatingIfNeeded: base + 1)
     }
     if haveLeft {
       let limit = maxY - y
-      for i in 0..<size { left[i] = Int(dst[min(limit, i) * stride - 1]) }
+      for i in 0..<n { left[i] = dst[min(limit, i) * stride - 1] }
     } else {
-      for i in 0..<size { left[i] = base + 1 }
+      left.update(repeating: P(truncatingIfNeeded: base + 1), count: n)
     }
-
-    @inline(__always) func put(_ i: Int, _ j: Int, _ v: Int) { dst[i * stride + j] = UInt16(truncatingIfNeeded: v) }
-    @inline(__always) func get(_ i: Int, _ j: Int) -> Int { Int(dst[i * stride + j]) }
-    @inline(__always) func r1(_ a: Int, _ b: Int) -> Int { (a + b + 1) >> 1 }
-    @inline(__always) func r2(_ a: Int, _ b: Int, _ c: Int) -> Int { (a + 2 * b + c + 2) >> 2 }
-
-    switch mode {
-    case Vp9.vPred:
-      for i in 0..<size {
-        let row = dst + i * stride
-        for j in 0..<size { row[j] = UInt16(truncatingIfNeeded: above[j]) }
-      }
-    case Vp9.hPred:
-      for i in 0..<size { (dst + i * stride).update(repeating: UInt16(truncatingIfNeeded: left[i]), count: size) }
-    case Vp9.d207Pred:
-      for j in 0..<size { put(size - 1, j, left[size - 1]) }
-      for i in 0..<(size - 1) { put(i, 0, r1(left[i], left[i + 1])) }
-      if size >= 3 { for i in 0..<(size - 2) { put(i, 1, r2(left[i], left[i + 1], left[i + 2])) } }
-      put(size - 2, 1, (left[size - 2] + 3 * left[size - 1] + 2) >> 2)
-      var i = size - 2
-      while i >= 0 {
-        for j in 2..<size { put(i, j, get(i + 1, j - 2)) }
-        i -= 1
-      }
-    case Vp9.d45Pred:
-      let last = above[2 * size - 1]
-      for i in 0..<size {
-        for j in 0..<size {
-          put(i, j, i + j + 2 < size * 2 ? r2(above[i + j], above[i + j + 1], above[i + j + 2]) : last)
-        }
-      }
-    case Vp9.d63Pred:
-      for i in 0..<size {
-        let i2 = i >> 1
-        for j in 0..<size {
-          put(i, j, (i & 1) != 0 ? r2(above[i2 + j], above[i2 + j + 1], above[i2 + j + 2]) : r1(above[i2 + j], above[i2 + j + 1]))
-        }
-      }
-    case Vp9.d117Pred:
-      for j in 0..<size { put(0, j, r1(above[j - 1], above[j])) }
-      put(1, 0, r2(left[0], above[-1], above[0]))
-      for j in 1..<size { put(1, j, r2(above[j - 2], above[j - 1], above[j])) }
-      put(2, 0, r2(above[-1], left[0], left[1]))
-      if size > 3 { for i in 3..<size { put(i, 0, r2(left[i - 3], left[i - 2], left[i - 1])) } }
-      for i in 2..<size { for j in 1..<size { put(i, j, get(i - 2, j - 1)) } }
-    case Vp9.d135Pred:
-      put(0, 0, r2(left[0], above[-1], above[0]))
-      for j in 1..<size { put(0, j, r2(above[j - 2], above[j - 1], above[j])) }
-      put(1, 0, r2(above[-1], left[0], left[1]))
-      for i in 2..<size { put(i, 0, r2(left[i - 2], left[i - 1], left[i])) }
-      for i in 1..<size { for j in 1..<size { put(i, j, get(i - 1, j - 1)) } }
-    case Vp9.d153Pred:
-      put(0, 0, r1(left[0], above[-1]))
-      for i in 1..<size { put(i, 0, r1(left[i - 1], left[i])) }
-      put(0, 1, r2(left[0], above[-1], above[0]))
-      put(1, 1, r2(above[-1], left[0], left[1]))
-      for i in 2..<size { put(i, 1, r2(left[i - 2], left[i - 1], left[i])) }
-      for j in 2..<size { put(0, j, r2(above[j - 3], above[j - 2], above[j - 1])) }
-      for i in 1..<size { for j in 2..<size { put(i, j, get(i - 1, j - 2)) } }
-    case Vp9.tmPred:
-      let corner = above[-1]
-      for i in 0..<size {
-        let row = dst + i * stride
-        let l = left[i] - corner
-        for j in 0..<size {
-          let v = above[j] + l
-          row[j] = UInt16(truncatingIfNeeded: v < 0 ? 0 : (v > maxValue ? maxValue : v))
-        }
-      }
-    default:  // DC_PRED
-      var value = base
-      if haveLeft && haveAbove {
-        var sum = 0
-        for k in 0..<size { sum += left[k] + above[k] }
-        value = (sum + size) >> (log2 + 1)
-      } else if haveLeft {
-        var sum = 0
-        for k in 0..<size { sum += left[k] }
-        value = (sum + (1 << (log2 - 1))) >> log2
-      } else if haveAbove {
-        var sum = 0
-        for k in 0..<size { sum += above[k] }
-        value = (sum + (1 << (log2 - 1))) >> log2
-      }
-      for i in 0..<size { (dst + i * stride).update(repeating: UInt16(truncatingIfNeeded: value), count: size) }
-    }
+    left[n] = left[n - 1]
+    left[n + 1] = left[n - 1]
+    Vp9IntraPredictor.predict(mode: mode, log2: log2, dst: dst, stride: stride, above: above, left: left,
+                              haveLeft: haveLeft, haveAbove: haveAbove, base: base,
+                              maxValue: (Int32(1) << Int32(bitDepth)) - 1, scratch: edges + 160)
   }
 
   // MARK: Inter (8.5.2)
@@ -145,8 +81,8 @@ extension Vp9TileWorker {
     let isCompound = refFrame1 > Vp9.intraFrame
     let sx = plane > 0 ? f.subsamplingX : 0
     let sy = plane > 0 ? f.subsamplingY : 0
-    let pl = f.current.plane(plane)
-    let maxValue = (1 << f.bitDepth) - 1
+    let pl = picture.plane(plane)
+    let maxValue = Int32((1 << f.bitDepth) - 1)
     for refList in 0..<(isCompound ? 2 : 1) {
       // Motion vector selection (8.5.2.1).
       let mvs = blockMvs + 4 * refList
@@ -177,11 +113,12 @@ extension Vp9TileWorker {
       let clampedCol = min(max((2 * mvCol) >> sx, toLeft - spelLeft), toRight + spelRight)
 
       let refIndex = Int(refList == 0 ? refFrame0 : refFrame1) - 1
-      guard refIndex >= 0 && refIndex < 3, let ref = f.references[refIndex] else { corrupt = true; return }
+      // The parser rejects blocks whose reference is missing.
+      guard refIndex >= 0 && refIndex < 3, let ref = references[refIndex] else { return }
       let refPlane = ref.picture.plane(plane)
       let lastX = ((ref.width + sx) >> sx) - 1
       let lastY = ((ref.height + sy) >> sy) - 1
-      let out: UnsafeMutablePointer<UInt16>
+      let out: UnsafeMutablePointer<P>
       let outStride: Int
       if isCompound {
         out = predTemp + refList * 4096
@@ -190,13 +127,12 @@ extension Vp9TileWorker {
         out = pl.pointer(x, y)
         outStride = pl.stride
       }
-      let taps = subpelFilterTable + interpFilter * 128
       if ref.unscaled {
         let startX = (x << 4) + clampedCol
         let startY = (y << 4) + clampedRow
         Vp9InterFilter.unscaled(ref: refPlane, lastX: lastX, lastY: lastY, startX: startX, startY: startY, w: w, h: h,
-                                taps: taps, dst: out, dstStride: outStride, maxValue: maxValue,
-                                temp: interTemp, fetch: fetchTemp)
+                                taps: subpelFilterTable + interpFilter * 128, dst: out, dstStride: outStride,
+                                maxValue: maxValue, temp: interTemp, fetch: fetchTemp)
       } else {
         // Scaling (8.5.2.3).
         let xScale = ref.xScale, yScale = ref.yScale
@@ -210,17 +146,15 @@ extension Vp9TileWorker {
         let dY = ((clampedRow * yScale) >> 14) + fracY
         let stepX = (16 * xScale) >> 14
         let stepY = (16 * yScale) >> 14
-        Vp9InterFilter.scaled(ref: refPlane, lastX: lastX, lastY: lastY, startX: (baseX << 4) + dX, startY: (baseY << 4) + dY,
-                              stepX: stepX, stepY: stepY, w: w, h: h, taps: taps, dst: out, dstStride: outStride,
-                              maxValue: maxValue, temp: interTemp)
+        Vp9InterFilter.scaled(ref: refPlane, lastX: lastX, lastY: lastY, startX: (baseX << 4) + dX,
+                              startY: (baseY << 4) + dY, stepX: stepX, stepY: stepY, w: w, h: h,
+                              filter: interpFilter, dst: out, dstStride: outStride, maxValue: maxValue,
+                              temp: interTemp, row: rowTemp)
       }
     }
     if isCompound {
-      let p0 = predTemp, p1 = predTemp + 4096
       for i in 0..<h {
-        let row = pl.pointer(x, y + i)
-        let a = p0 + i * 64, b = p1 + i * 64
-        for j in 0..<w { row[j] = UInt16(truncatingIfNeeded: (Int(a[j]) + Int(b[j]) + 1) >> 1) }
+        VpxSimd.average(predTemp + i * 64, predTemp + 4096 + i * 64, pl.pointer(x, y + i), count: w)
       }
     }
   }
@@ -232,14 +166,185 @@ extension Vp9TileWorker {
   private func roundQ4(_ v: Int) -> Int { (v < 0 ? v - 2 : v + 2) / 4 }
 }
 
+/// The intra prediction process (8.5.1.2) on an assembled edge: `above[-1 ..< 2n]` and
+/// `left[0 ..< n + 2]` (the last two repeating `left[n - 1]`).
+enum Vp9IntraPredictor {
+  static func predict<P: VpxSample>(mode: UInt8, log2: Int, dst: UnsafeMutablePointer<P>, stride: Int,
+                                    above: UnsafeMutablePointer<P>, left: UnsafeMutablePointer<P>,
+                                    haveLeft: Bool, haveAbove: Bool, base: Int32, maxValue: Int32,
+                                    scratch: UnsafeMutablePointer<P>) {
+    let n = 1 << log2
+    @inline(__always) func row(_ i: Int) -> UnsafeMutablePointer<P> { dst + i * stride }
+    @inline(__always) func r1(_ a: P, _ b: P) -> P { P(truncatingIfNeeded: (Int32(a) + Int32(b) + 1) >> 1) }
+    @inline(__always) func r2(_ a: P, _ b: P, _ c: P) -> P {
+      P(truncatingIfNeeded: (Int32(a) + 2 * Int32(b) + Int32(c) + 2) >> 2)
+    }
+
+    switch mode {
+    case Vp9.vPred:
+      for i in 0..<n { copy(row(i), above, n) }
+
+    case Vp9.hPred:
+      for i in 0..<n { row(i).update(repeating: left[i], count: n) }
+
+    case Vp9.d45Pred:
+      // Row i is line[i ..< i + n]: the 3-tap filtered above edge, then its last sample.
+      let line = scratch
+      avg3(above, 2 * n - 2, line)
+      line[2 * n - 2] = above[2 * n - 1]
+      for i in 0..<n { copy(row(i), line + i, n) }
+
+    case Vp9.d63Pred:
+      // Even rows shift the 2-tap line, odd rows the 3-tap line, by i / 2.
+      let count = (n - 1) / 2 + n
+      let even = scratch, odd = scratch + 128
+      avg2(above, count, even)
+      avg3(above, count, odd)
+      for i in 0..<n { copy(row(i), ((i & 1) == 0 ? even : odd) + (i >> 1), n) }
+
+    case Vp9.d207Pred:
+      // pred[i][j] = line[2i + j]: interleaved 2- and 3-tap filtered left edge, then left[n - 1].
+      let line = scratch
+      for m in 0..<n {
+        line[2 * m] = r1(left[m], left[m + 1])
+        line[2 * m + 1] = r2(left[m], left[m + 1], left[m + 2])
+      }
+      (line + 2 * n).update(repeating: left[n - 1], count: n)
+      for i in 0..<n { copy(row(i), line + 2 * i, n) }
+
+    case Vp9.d135Pred:
+      // The edge left[n - 1] ... left[0], above[-1], above[0 ..< n] filtered with 3 taps; row i
+      // starts i samples further down-left.
+      let edge = scratch, line = scratch + 96
+      for t in 0..<n { edge[n - 1 - t] = left[t] }
+      copy(edge + n, above - 1, n + 1)
+      avg3(edge, 2 * n - 1, line)
+      for i in 0..<n { copy(row(i), line + (n - 1 - i), n) }
+
+    case Vp9.d117Pred:
+      // Even rows: the 2-tap above line preceded by left-column values; odd rows: the 3-tap line.
+      let even = scratch + n, odd = scratch + 96 + n
+      avg2(above - 1, n, even)
+      odd[0] = r2(left[0], above[-1], above[0])
+      if n > 1 { avg3(above - 1, n - 1, odd + 1) }
+      // Column 0 below the first two rows: pred[2][0], then 3-tap filtered left samples.
+      @inline(__always) func column0(_ i: Int) -> P {
+        i == 2 ? r2(above[-1], left[0], left[1]) : r2(left[i - 3], left[i - 2], left[i - 1])
+      }
+      var t = 1
+      while 2 * t < n { even[-t] = column0(2 * t); t += 1 }
+      t = 1
+      while 2 * t + 1 < n { odd[-t] = column0(2 * t + 1); t += 1 }
+      for i in 0..<n { copy(row(i), ((i & 1) == 0 ? even : odd) - (i >> 1), n) }
+
+    case Vp9.d153Pred:
+      // pred[i][j] = line[j - 2i]: the top row continued down-left by the interleaved 2- and
+      // 3-tap filtered left column.
+      let line = scratch + 2 * n
+      line[0] = r1(left[0], above[-1])
+      line[1] = r2(left[0], above[-1], above[0])
+      if n > 2 { avg3(above - 1, n - 2, line + 2) }
+      for r in 1..<n {
+        line[-2 * r] = r1(left[r - 1], left[r])
+        line[1 - 2 * r] = r == 1 ? r2(above[-1], left[0], left[1]) : r2(left[r - 2], left[r - 1], left[r])
+      }
+      for i in 0..<n { copy(row(i), line - 2 * i, n) }
+
+    case Vp9.tmPred:
+      let corner = Int32(above[-1])
+      for i in 0..<n {
+        let l = Int32(left[i]) - corner
+        let out = row(i)
+        var j = 0
+        if n >= 8 {
+          let add = SIMD8<Int32>(repeating: l), hi = SIMD8<Int32>(repeating: maxValue)
+          while j < n {
+            VpxSimd.store8((VpxSimd.load8(above + j) &+ add).clamped(lowerBound: .zero, upperBound: hi), out + j)
+            j += 8
+          }
+        } else {
+          let add = SIMD4<Int32>(repeating: l), hi = SIMD4<Int32>(repeating: maxValue)
+          VpxSimd.store4((VpxSimd.load4(above) &+ add).clamped(lowerBound: .zero, upperBound: hi), out)
+        }
+      }
+
+    default:  // DC_PRED
+      var value = base
+      if haveLeft && haveAbove {
+        value = (sum(left, n) + sum(above, n) + Int32(n)) >> Int32(log2 + 1)
+      } else if haveLeft {
+        value = (sum(left, n) + Int32(1 << (log2 - 1))) >> Int32(log2)
+      } else if haveAbove {
+        value = (sum(above, n) + Int32(1 << (log2 - 1))) >> Int32(log2)
+      }
+      let fill = P(truncatingIfNeeded: value)
+      for i in 0..<n { row(i).update(repeating: fill, count: n) }
+    }
+  }
+
+  /// Copies `n` samples (4 with one vector move).
+  @inline(__always)
+  private static func copy<P: VpxSample>(_ dst: UnsafeMutablePointer<P>, _ src: UnsafePointer<P>, _ n: Int) {
+    if n == 4 {
+      UnsafeMutableRawPointer(dst).storeBytes(of: UnsafeRawPointer(src).loadUnaligned(as: SIMD4<P>.self),
+                                              as: SIMD4<P>.self)
+    } else {
+      dst.update(from: src, count: n)
+    }
+  }
+
+  @inline(__always)
+  private static func sum<P: VpxSample>(_ p: UnsafePointer<P>, _ n: Int) -> Int32 {
+    if n == 4 { return VpxSimd.load4(p).wrappedSum() }
+    var acc = SIMD8<Int32>()
+    var k = 0
+    while k < n {
+      acc &+= VpxSimd.load8(p + k)
+      k += 8
+    }
+    return acc.wrappedSum()
+  }
+
+  /// `out[k] = Round2(a[k] + a[k + 1], 1)` for k in 0..<count.
+  @inline(__always)
+  private static func avg2<P: VpxSample>(_ a: UnsafePointer<P>, _ count: Int, _ out: UnsafeMutablePointer<P>) {
+    var k = 0
+    let one = SIMD8<Int32>(repeating: 1)
+    while k + 8 <= count {
+      VpxSimd.store8((VpxSimd.load8(a + k) &+ VpxSimd.load8(a + k + 1) &+ one) &>> 1, out + k)
+      k += 8
+    }
+    while k < count {
+      out[k] = P(truncatingIfNeeded: (Int32(a[k]) + Int32(a[k + 1]) + 1) >> 1)
+      k += 1
+    }
+  }
+
+  /// `out[k] = Round2(a[k] + 2 a[k + 1] + a[k + 2], 2)` for k in 0..<count.
+  @inline(__always)
+  private static func avg3<P: VpxSample>(_ a: UnsafePointer<P>, _ count: Int, _ out: UnsafeMutablePointer<P>) {
+    var k = 0
+    let two = SIMD8<Int32>(repeating: 2)
+    while k + 8 <= count {
+      let s = VpxSimd.load8(a + k) &+ (VpxSimd.load8(a + k + 1) &<< 1) &+ VpxSimd.load8(a + k + 2)
+      VpxSimd.store8((s &+ two) &>> 2, out + k)
+      k += 8
+    }
+    while k < count {
+      out[k] = P(truncatingIfNeeded: (Int32(a[k]) + 2 * Int32(a[k + 1]) + Int32(a[k + 2]) + 2) >> 2)
+      k += 1
+    }
+  }
+}
+
 enum Vp9InterFilter {
   /// Block inter prediction (8.5.2.4) for an unscaled reference: one filter phase per direction.
-  static func unscaled(ref: VpxPlane<UInt16>, lastX: Int, lastY: Int, startX: Int, startY: Int, w: Int, h: Int,
-                       taps: UnsafePointer<Int16>, dst: UnsafeMutablePointer<UInt16>, dstStride: Int, maxValue: Int,
-                       temp: UnsafeMutablePointer<UInt16>, fetch: UnsafeMutablePointer<UInt16>) {
+  static func unscaled<P: VpxSample>(ref: VpxPlane<P>, lastX: Int, lastY: Int, startX: Int, startY: Int, w: Int, h: Int,
+                                     taps: UnsafePointer<Int16>, dst: UnsafeMutablePointer<P>, dstStride: Int,
+                                     maxValue: Int32, temp: UnsafeMutablePointer<P>, fetch: UnsafeMutablePointer<P>) {
     let ix = startX >> 4, iy = startY >> 4
     let fx = startX & 15, fy = startY & 15
-    var src: UnsafeMutablePointer<UInt16>
+    var src: UnsafeMutablePointer<P>
     var srcStride: Int
     if ix - 3 >= -ref.border && iy - 3 >= -ref.border
       && ix + w + 4 <= ref.width + ref.border && iy + h + 4 <= ref.height + ref.border {
@@ -261,140 +366,91 @@ enum Vp9InterFilter {
     if fx == 0 && fy == 0 {
       for r in 0..<h { (dst + r * dstStride).update(from: src + r * srcStride, count: w) }
     } else if fy == 0 {
-      horizontal(src, srcStride, dst, dstStride, w, h, hTaps, maxValue)
+      filter(src - 3, 1, srcStride, dst, dstStride, w, h, hTaps, maxValue)
     } else if fx == 0 {
-      vertical(src, srcStride, dst, dstStride, w, h, vTaps, maxValue)
+      filter(src - 3 * srcStride, srcStride, srcStride, dst, dstStride, w, h, vTaps, maxValue)
     } else {
-      horizontal(src - 3 * srcStride, srcStride, temp, 64, w, h + 7, hTaps, maxValue)
-      vertical(temp + 3 * 64, 64, dst, dstStride, w, h, vTaps, maxValue)
+      filter(src - 3 * srcStride - 3, 1, srcStride, temp, 64, w, h + 7, hTaps, maxValue)
+      filter(temp, 64, 64, dst, dstStride, w, h, vTaps, maxValue)
     }
   }
 
-  /// Block inter prediction with reference scaling, sample by sample as the specification steps.
-  static func scaled(ref: VpxPlane<UInt16>, lastX: Int, lastY: Int, startX: Int, startY: Int, stepX: Int, stepY: Int,
-                     w: Int, h: Int, taps: UnsafePointer<Int16>, dst: UnsafeMutablePointer<UInt16>, dstStride: Int,
-                     maxValue: Int, temp: UnsafeMutablePointer<UInt16>) {
+  /// Block inter prediction with reference scaling, stepping through the reference as the
+  /// specification does: the intermediate rows filter each sample at its own phase (one eight-lane
+  /// dot product), then each output row filters the intermediate columns at its row's phase.
+  static func scaled<P: VpxSample>(ref: VpxPlane<P>, lastX: Int, lastY: Int, startX: Int, startY: Int, stepX: Int,
+                                   stepY: Int, w: Int, h: Int, filter kind: Int, dst: UnsafeMutablePointer<P>,
+                                   dstStride: Int, maxValue: Int32, temp: UnsafeMutablePointer<P>,
+                                   row: UnsafeMutablePointer<P>) {
+    let kernels = subpelKernels + kind * 16
     let intermediateHeight = min((((h - 1) * stepY + 15) >> 4) + 8, 336)
+    // Reference columns the block reads; read in place when the border covers them.
+    let firstX = (startX >> 4) - 3
+    let lastRead = ((startX + stepX * (w - 1)) >> 4) + 4
+    let inPlace = firstX >= -ref.border && lastRead < ref.width + ref.border && lastRead - firstX < 504
     for r in 0..<intermediateHeight {
-      let row = ref.row(min(max((startY >> 4) + r - 3, 0), lastY))
+      let source = ref.row(min(max((startY >> 4) + r - 3, 0), lastY))
+      var s: UnsafeMutablePointer<P>
+      if inPlace {
+        s = source + firstX
+      } else {
+        let span = min(lastRead - firstX + 1, 504)
+        for c in 0..<span { row[c] = source[min(max(firstX + c, 0), lastX)] }
+        s = row
+      }
+      s -= firstX
+      let out = temp + r * 64
       for c in 0..<w {
         let p = startX + stepX * c
-        let k = taps + (p & 15) * 8
-        var s = 0
-        for t in 0..<8 { s += Int(k[t]) * Int(row[min(max((p >> 4) + t - 3, 0), lastX)]) }
-        let v = (s + 64) >> 7
-        temp[r * 64 + c] = UInt16(truncatingIfNeeded: v < 0 ? 0 : (v > maxValue ? maxValue : v))
+        let v = (VpxSimd.load8(s + (p >> 4) - 3) &* kernels[p & 15]).wrappedSum()
+        out[c] = P(truncatingIfNeeded: min(max((v + 64) >> 7, 0), maxValue))
       }
     }
     for r in 0..<h {
       let p = (startY & 15) + stepY * r
-      let k = taps + (p & 15) * 8
       let base = temp + min(p >> 4, intermediateHeight - 8) * 64
-      let out = dst + r * dstStride
-      for c in 0..<w {
-        var s = 0
-        for t in 0..<8 { s += Int(k[t]) * Int(base[t * 64 + c]) }
-        let v = (s + 64) >> 7
-        out[c] = UInt16(truncatingIfNeeded: v < 0 ? 0 : (v > maxValue ? maxValue : v))
-      }
+      filter(base, 64, 64, dst + r * dstStride, dstStride, w, 1, subpelFilterTable + (kind * 16 + (p & 15)) * 8, maxValue)
     }
   }
 
-  @inline(__always)
-  private static func load8(_ p: UnsafePointer<UInt16>) -> SIMD8<Int32> {
-    SIMD8<Int32>(truncatingIfNeeded: UnsafeRawPointer(p).loadUnaligned(as: SIMD8<UInt16>.self))
-  }
-
-  @inline(__always)
-  private static func load4(_ p: UnsafePointer<UInt16>) -> SIMD4<Int32> {
-    SIMD4<Int32>(truncatingIfNeeded: UnsafeRawPointer(p).loadUnaligned(as: SIMD4<UInt16>.self))
-  }
-
-  /// Eight-tap horizontal filter: Clip1(Round2(sum, 7)).
-  private static func horizontal(_ src: UnsafePointer<UInt16>, _ srcStride: Int, _ dst: UnsafeMutablePointer<UInt16>,
-                                 _ dstStride: Int, _ w: Int, _ h: Int, _ k: UnsafePointer<Int16>, _ maxValue: Int) {
-    let hi8 = SIMD8<Int32>(repeating: Int32(maxValue)), hi4 = SIMD4<Int32>(repeating: Int32(maxValue))
+  /// Eight-tap filter of a w x h block: output (r, c) is Clip1(Round2(sum over t of
+  /// k[t] * src[r * srcStride + c + t * tap], 7)), `tap` being 1 (horizontal) or a row stride
+  /// (vertical); `src` points at the first tap of output (0, 0).
+  private static func filter<P: VpxSample>(_ src: UnsafePointer<P>, _ tap: Int, _ srcStride: Int,
+                                           _ dst: UnsafeMutablePointer<P>, _ dstStride: Int, _ w: Int, _ h: Int,
+                                           _ k: UnsafePointer<Int16>, _ maxValue: Int32) {
     let k0 = Int32(k[0]), k1 = Int32(k[1]), k2 = Int32(k[2]), k3 = Int32(k[3])
     let k4 = Int32(k[4]), k5 = Int32(k[5]), k6 = Int32(k[6]), k7 = Int32(k[7])
+    let hi8 = SIMD8<Int32>(repeating: maxValue), hi4 = SIMD4<Int32>(repeating: maxValue)
     for r in 0..<h {
-      let s = src + r * srcStride - 3
+      let s = src + r * srcStride
       let d = dst + r * dstStride
-      if w & 7 == 0 {
-        var c = 0
-        while c < w {
-          var acc = load8(s + c) &* k0
-          acc &+= load8(s + c + 1) &* k1
-          acc &+= load8(s + c + 2) &* k2
-          acc &+= load8(s + c + 3) &* k3
-          acc &+= load8(s + c + 4) &* k4
-          acc &+= load8(s + c + 5) &* k5
-          acc &+= load8(s + c + 6) &* k6
-          acc &+= load8(s + c + 7) &* k7
-          let v = ((acc &+ 64) &>> 7).clamped(lowerBound: .zero, upperBound: hi8)
-          UnsafeMutableRawPointer(d + c).storeBytes(of: SIMD8<UInt16>(truncatingIfNeeded: v), as: SIMD8<UInt16>.self)
-          c += 8
-        }
-      } else {
-        var c = 0
-        while c < w {
-          var acc = load4(s + c) &* k0
-          acc &+= load4(s + c + 1) &* k1
-          acc &+= load4(s + c + 2) &* k2
-          acc &+= load4(s + c + 3) &* k3
-          acc &+= load4(s + c + 4) &* k4
-          acc &+= load4(s + c + 5) &* k5
-          acc &+= load4(s + c + 6) &* k6
-          acc &+= load4(s + c + 7) &* k7
-          let v = ((acc &+ 64) &>> 7).clamped(lowerBound: .zero, upperBound: hi4)
-          UnsafeMutableRawPointer(d + c).storeBytes(of: SIMD4<UInt16>(truncatingIfNeeded: v), as: SIMD4<UInt16>.self)
-          c += 4
-        }
+      var c = 0
+      while c + 8 <= w {
+        let p = s + c
+        var acc = VpxSimd.load8(p) &* k0
+        acc &+= VpxSimd.load8(p + tap) &* k1
+        acc &+= VpxSimd.load8(p + 2 * tap) &* k2
+        acc &+= VpxSimd.load8(p + 3 * tap) &* k3
+        acc &+= VpxSimd.load8(p + 4 * tap) &* k4
+        acc &+= VpxSimd.load8(p + 5 * tap) &* k5
+        acc &+= VpxSimd.load8(p + 6 * tap) &* k6
+        acc &+= VpxSimd.load8(p + 7 * tap) &* k7
+        VpxSimd.store8(((acc &+ 64) &>> 7).clamped(lowerBound: .zero, upperBound: hi8), d + c)
+        c += 8
       }
-    }
-  }
-
-  /// Eight-tap vertical filter: Clip1(Round2(sum, 7)).
-  private static func vertical(_ src: UnsafePointer<UInt16>, _ srcStride: Int, _ dst: UnsafeMutablePointer<UInt16>,
-                               _ dstStride: Int, _ w: Int, _ h: Int, _ k: UnsafePointer<Int16>, _ maxValue: Int) {
-    let hi8 = SIMD8<Int32>(repeating: Int32(maxValue)), hi4 = SIMD4<Int32>(repeating: Int32(maxValue))
-    let k0 = Int32(k[0]), k1 = Int32(k[1]), k2 = Int32(k[2]), k3 = Int32(k[3])
-    let k4 = Int32(k[4]), k5 = Int32(k[5]), k6 = Int32(k[6]), k7 = Int32(k[7])
-    let st = srcStride
-    for r in 0..<h {
-      let s = src + (r - 3) * st
-      let d = dst + r * dstStride
-      if w & 7 == 0 {
-        var c = 0
-        while c < w {
-          let p = s + c
-          var acc = load8(p) &* k0
-          acc &+= load8(p + st) &* k1
-          acc &+= load8(p + 2 * st) &* k2
-          acc &+= load8(p + 3 * st) &* k3
-          acc &+= load8(p + 4 * st) &* k4
-          acc &+= load8(p + 5 * st) &* k5
-          acc &+= load8(p + 6 * st) &* k6
-          acc &+= load8(p + 7 * st) &* k7
-          let v = ((acc &+ 64) &>> 7).clamped(lowerBound: .zero, upperBound: hi8)
-          UnsafeMutableRawPointer(d + c).storeBytes(of: SIMD8<UInt16>(truncatingIfNeeded: v), as: SIMD8<UInt16>.self)
-          c += 8
-        }
-      } else {
-        var c = 0
-        while c < w {
-          let p = s + c
-          var acc = load4(p) &* k0
-          acc &+= load4(p + st) &* k1
-          acc &+= load4(p + 2 * st) &* k2
-          acc &+= load4(p + 3 * st) &* k3
-          acc &+= load4(p + 4 * st) &* k4
-          acc &+= load4(p + 5 * st) &* k5
-          acc &+= load4(p + 6 * st) &* k6
-          acc &+= load4(p + 7 * st) &* k7
-          let v = ((acc &+ 64) &>> 7).clamped(lowerBound: .zero, upperBound: hi4)
-          UnsafeMutableRawPointer(d + c).storeBytes(of: SIMD4<UInt16>(truncatingIfNeeded: v), as: SIMD4<UInt16>.self)
-          c += 4
-        }
+      while c < w {
+        let p = s + c
+        var acc = VpxSimd.load4(p) &* k0
+        acc &+= VpxSimd.load4(p + tap) &* k1
+        acc &+= VpxSimd.load4(p + 2 * tap) &* k2
+        acc &+= VpxSimd.load4(p + 3 * tap) &* k3
+        acc &+= VpxSimd.load4(p + 4 * tap) &* k4
+        acc &+= VpxSimd.load4(p + 5 * tap) &* k5
+        acc &+= VpxSimd.load4(p + 6 * tap) &* k6
+        acc &+= VpxSimd.load4(p + 7 * tap) &* k7
+        VpxSimd.store4(((acc &+ 64) &>> 7).clamped(lowerBound: .zero, upperBound: hi4), d + c)
+        c += 4
       }
     }
   }

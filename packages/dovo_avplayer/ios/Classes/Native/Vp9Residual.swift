@@ -1,10 +1,10 @@
 // OWNER: NAT-06
 //
-// VP9 residuals (VP9 bitstream specification, sections 6.4.21-6.4.26, 8.6 and 9.3): the per-plane
-// loop over transform blocks with intra prediction in raster order, the coefficient token reader
-// with its band and neighbour contexts and the Pareto-derived probabilities, dequantization, and
-// the hand-off to the inverse transform. Coefficients are stored transposed so the transform's
-// row pass reads whole columns with vector loads.
+// VP9 residual parsing (VP9 bitstream specification, sections 6.4.21-6.4.26 and 9.3): the
+// per-plane loop over transform blocks in raster order, the coefficient token reader with its band
+// and neighbour contexts and the Pareto-derived probabilities, and dequantization. Coefficients go
+// to the block store, transposed so the inverse transform's row pass reads whole columns with
+// vector loads; reconstruction (Vp9Reconstruction.swift) walks the same loop later.
 
 import Foundation
 
@@ -90,9 +90,10 @@ enum Vp9TokenTables {
   static let cat: [UnsafePointer<UInt8>] = Vp9.catProbs.map { $0.permanentCopy() }
 }
 
-extension Vp9TileWorker {
-  /// residual() (6.4.21).
-  func residual() {
+extension Vp9TileParser {
+  /// The parsing half of residual() (6.4.21): reads the tokens of every transform block in the
+  /// order reconstruction visits them, keeps the nonzero contexts, and records the block.
+  func parseResidual() {
     let bsize = miSize < Vp9.block8x8 ? Vp9.block8x8 : miSize
     let f = self.f
     for plane in 0..<3 {
@@ -105,24 +106,12 @@ extension Vp9TileWorker {
       let num4x4w = Vp9L.num4x4W[planeSz], num4x4h = Vp9L.num4x4H[planeSz]
       let baseX = (miCol * 8) >> subX
       let baseY = (miRow * 8) >> subY
-      if isInter {
-        if miSize < Vp9.block8x8 {
-          for y in 0..<num4x4h {
-            for x in 0..<num4x4w {
-              predictInter(plane: plane, x: baseX + 4 * x, y: baseY + 4 * y, w: 4, h: 4, blockIdx: y * num4x4w + x)
-            }
-          }
-        } else {
-          predictInter(plane: plane, x: baseX, y: baseY, w: num4x4w * 4, h: num4x4h * 4, blockIdx: 0)
-        }
-        if corrupt { return }
-      }
       let maxX = (f.miCols * 8) >> subX
       let maxY = (f.miRows * 8) >> subY
       let above = f.aboveNonzero[plane]
       let left = leftNonzero + plane * 16
-      if skip && isInter {
-        // Nothing to predict or read: only the contexts change.
+      if skip {
+        // No tokens: only the contexts change.
         above.advanced(by: baseX >> 2).update(repeating: 0, count: num4x4w)
         for i in 0..<num4x4h { left[((baseY >> 2) + i) & 15] = 0 }
         continue
@@ -135,17 +124,7 @@ extension Vp9TileWorker {
           let startX = baseX + 4 * x, startY = baseY + 4 * y
           var nonzero: UInt8 = 0
           if startX < maxX && startY < maxY {
-            if !isInter {
-              predictIntra(plane: plane, x: startX, y: startY, haveLeft: availL || x > 0, haveAbove: availU || y > 0,
-                           notOnRight: x + step < num4x4w, txSz: txSz, blockIdx: blockIdx)
-            }
-            if !skip {
-              let eob = tokens(plane: plane, startX: startX, startY: startY, txSz: txSz, blockIdx: blockIdx)
-              if eob > 0 {
-                nonzero = 1
-                reconstruct(plane: plane, x: startX, y: startY, txSz: txSz, eob: eob)
-              }
-            }
+            if tokens(plane: plane, startX: startX, startY: startY, txSz: txSz, blockIdx: blockIdx) > 0 { nonzero = 1 }
           }
           for i in 0..<step {
             above[(startX >> 2) + i] = nonzero
@@ -157,6 +136,13 @@ extension Vp9TileWorker {
         y += step
       }
     }
+    var flags: UInt8 = 0
+    if isInter { flags |= Vp9BlockRecord.inter }
+    if !skip { flags |= Vp9BlockRecord.tokens }
+    if availL { flags |= Vp9BlockRecord.left }
+    if availU { flags |= Vp9BlockRecord.above }
+    sbBlocks[blockCount] = Vp9BlockRecord(miRow: Int32(miRow), miCol: Int32(miCol), uvMode: uvMode, flags: flags)
+    blockCount += 1
   }
 
   /// get_uv_tx_size (6.4.22).
@@ -179,12 +165,11 @@ extension Vp9TileWorker {
     return Vp9TokenTables.modeToTxType[Int(yMode)]
   }
 
-  /// tokens() (6.4.24): reads one transform block's coefficients, dequantized, into the
-  /// transposed coefficient buffer. Returns the end of block (0 when empty).
+  /// tokens() (6.4.24): reads one transform block's coefficients, dequantized, transposed, into the
+  /// superblock's coefficient area and records the block. Returns the end of block (0 when empty).
   private func tokens(plane: Int, startX: Int, startY: Int, txSz: Int, blockIdx: Int) -> Int {
     let f = self.f
     let txType = transformType(plane: plane, txSz: txSz, blockIdx: blockIdx)
-    currentTxType = txType
     let scanIndex = txSz == Vp9.tx32x32 ? 9 : txSz * 3 + (txType == Vp9.dctAdst ? 1 : (txType == Vp9.adstDct ? 2 : 0))
     let scans = Vp9ScanSet.all[scanIndex]
     let scan = scans.scan, transposed = scans.transposed, nb = scans.neighbors
@@ -214,7 +199,7 @@ extension Vp9TileWorker {
     let dqShift = txSz == Vp9.tx32x32 ? 1 : 0
     let bitDepth = f.bitDepth
     let cache = tokenCache
-    let coef = coefficients
+    let coef = sbCoefficients + coefUsed
     let pareto = Vp9TokenTables.pareto
 
     var c = 0
@@ -289,8 +274,13 @@ extension Vp9TileWorker {
       c += 1
       if c < segEob { ctx = (1 + Int(cache[Int(nb[2 * c])]) + Int(cache[Int(nb[2 * c + 1])])) >> 1 }
     }
-    currentMaxRow = maxRowSeen
-    if c > 0 { eobTotal += 1 }
+    sbTransforms[txCount] = Vp9TxRecord(coefOffset: Int32(coefUsed), eob: Int16(c), maxRow: UInt8(maxRowSeen),
+                                        txType: UInt8(txType))
+    txCount += 1
+    if c > 0 {
+      coefUsed += n * n
+      eobTotal += 1
+    }
     return c
   }
 
@@ -299,18 +289,5 @@ extension Vp9TileWorker {
     var v = 0
     for i in 0..<count { v = (v << 1) | (bool.read(probs[i]) ? 1 : 0) }
     return v
-  }
-
-  /// reconstruct() (8.6.2): inverse transform and add to the prediction.
-  private func reconstruct(plane: Int, x: Int, y: Int, txSz: Int, eob: Int) {
-    let pl = f.current.plane(plane)
-    let scanIndex = txSz == Vp9.tx32x32 ? 9
-      : txSz * 3 + (currentTxType == Vp9.dctAdst ? 1 : (currentTxType == Vp9.adstDct ? 2 : 0))
-    Vp9InverseTransform.add(coefficients, txSize: txSz, txType: currentTxType, eob: eob, maxRow: currentMaxRow,
-                            lossless: f.lossless, bitDepth: f.bitDepth, dst: pl.pointer(x, y), stride: pl.stride,
-                            temp: transformTemp)
-    // Leave the coefficient buffer zeroed.
-    let transposed = Vp9ScanSet.all[scanIndex].transposed
-    for c in 0..<eob { coefficients[Int(transposed[c])] = 0 }
   }
 }

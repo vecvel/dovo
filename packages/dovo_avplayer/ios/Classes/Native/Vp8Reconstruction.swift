@@ -4,16 +4,26 @@
 // macroblock row's partition, dequantization, the inverse WHT and DCT, intra prediction (16x16,
 // 8x8 chroma and the ten 4x4 subblock modes) and inter prediction with the six-tap or bilinear
 // filters, with motion vectors that leave the picture handled as infinite edge extension.
+//
+// The frame pipeline also lives here. Per macroblock row r, in this order: parse the modes of row
+// r from the first partition, reconstruct row r, loop-filter row r - 1. Mode parsing runs ahead of
+// reconstruction (macroblock c of row r starts once its modes are read), reconstruction is a
+// wavefront (it waits for macroblock c + 1 of the row above: intra prediction reads above-right,
+// and for row r - P to finish: it shares token partition r mod P), and the loop filter trails
+// reconstruction by a row (intra prediction reads unfiltered pixels, so row r - 1 is filtered
+// once row r has read its bottom edge). The transforms and the six-tap filters run on SIMD lanes.
 
 import Foundation
 
-/// Read-only view of everything reconstruction of one frame needs, so the wavefront workers
+/// Read-only view of everything reconstruction of one frame needs, so the pipeline's workers
 /// touch no decoder properties.
 struct Vp8FrameView {
   let mbCols: Int
   let mbRows: Int
   let mbStride: Int
   let info: UnsafeMutablePointer<Vp8MacroblockInfo>
+  /// Per macroblock: 1 when it has coefficients (the loop filter's inner-edge test).
+  let coded: UnsafeMutablePointer<UInt8>
   let bModes: UnsafeMutablePointer<Int8>
   let subMvs: UnsafeMutablePointer<Vp8Mv>
   let aboveTokens: UnsafeMutablePointer<UInt8>
@@ -35,30 +45,62 @@ private let sixtapTable = Vp8Tables.sixtapFilters.permanentCopy()
 private let bilinearTable = Vp8Tables.bilinearFilters.permanentCopy()
 
 extension Vp8Decoder {
-  func reconstructFrame(_ picture: VpxPicture<UInt8>) {
-    guard let info = mbInfo, let modes = bModes, let mvs = subMvs, let above = aboveTokens,
+  /// Modes, reconstruction and loop filter of every macroblock, pipelined over rows. `modes` is
+  /// the first partition's reader, positioned at the first macroblock header.
+  func decodeMacroblocks(_ picture: VpxPicture<UInt8>, modes: UnsafeMutablePointer<VpxBoolDecoder>) {
+    guard let info = mbInfo, let coded = mbCoded, let bModes, let subMvs, let above = aboveTokens,
           let left = rowLeftTokens, let coefficients = rowCoefficients else { return }
     above.update(repeating: 0, count: mbCols * 9)
+    let filter = filterLevel > 0
+    if filter { prepareLoopFilter() }
     dequant.withUnsafeBufferPointer { dq in
       let view = Vp8FrameView(
-        mbCols: mbCols, mbRows: mbRows, mbStride: mbStride, info: info, bModes: modes, subMvs: mvs,
+        mbCols: mbCols, mbRows: mbRows, mbStride: mbStride, info: info, coded: coded, bModes: bModes, subMvs: subMvs,
         aboveTokens: above, rowLeftTokens: left, rowCoefficients: coefficients, partitions: partitions,
         partitionCount: partitionCount, coefProbs: coefProbs, dequant: dq.baseAddress!, picture: picture,
         references: references, filters: version == 0 ? sixtapTable : bilinearTable, fullPixel: version == 3)
-      let partitionsCount = partitionCount
-      Vp8Reconstructor.run(view, exclusiveRows: partitionsCount)
+      let filterView = Vp8FilterView(picture: picture, info: info, coded: coded, mbStride: mbStride,
+                                     levels: filterLevels, params: filterParams, simple: filterSimple)
+      let rows = mbRows, cols = mbCols
+      // Progress counters (macroblocks done): modes of row r at r, reconstruction at rows + r,
+      // loop filter at 2 * rows + r.
+      let progress = self.progress
+      progress.reset(count: 3 * rows)
+      let parsed = 0, built = rows, filtered = 2 * rows
+      let perRow = filter ? 3 : 2
+      VpxParallel.pipeline(jobs: rows * perRow + (filter ? 1 : 0), threads: VpxParallel.cores) { job, _ in
+        let r = job / perRow
+        if r == rows {
+          Vp8Reconstructor.filterRow(filterView, view, row: rows - 1, progress: progress, built: built, filtered: filtered)
+          return
+        }
+        switch job % perRow {
+        case 0:
+          if r > 0 { progress.wait(parsed + r - 1, atLeast: cols) }
+          parseModeRow(&modes.pointee, row: r) { c in progress.publish(parsed + r, c) }
+        case 1:
+          Vp8Reconstructor.row(view, row: r, progress: progress, parsed: parsed, built: built)
+        default:
+          if r > 0 {
+            Vp8Reconstructor.filterRow(filterView, view, row: r - 1, progress: progress, built: built, filtered: filtered)
+          }
+        }
+      }
     }
   }
 }
 
 enum Vp8Reconstructor {
-  /// Reconstructs every macroblock as a wavefront; rows sharing a token partition never overlap.
-  static func run(_ view: Vp8FrameView, exclusiveRows: Int) {
-    let rows = view.mbRows, cols = view.mbCols
-    // Lag 1: intra prediction reads the above-right macroblock; the last column of a row also
-    // reads the above row's right-edge extension, written when that row completes.
-    VpxParallel.wavefront(rows: rows, cols: cols, lag: 1, exclusiveRows: exclusiveRows) { row, col in
-      if col == 0 { (view.rowLeftTokens + row * 9).update(repeating: 0, count: 9) }
+  /// Reconstructs macroblock row `row`, waiting for its modes, the row above and the previous
+  /// user of its token partition.
+  static func row(_ view: Vp8FrameView, row: Int, progress: VpxProgress, parsed: Int, built: Int) {
+    let cols = view.mbCols, rows = view.mbRows
+    let partitions = view.partitionCount
+    if row >= partitions { progress.wait(built + row - partitions, atLeast: cols) }
+    (view.rowLeftTokens + row * 9).update(repeating: 0, count: 9)
+    for col in 0..<cols {
+      progress.wait(parsed + row, atLeast: col + 1)
+      if row > 0 { progress.wait(built + row - 1, atLeast: min(col + 2, cols)) }
       macroblock(view, row: row, col: col)
       if col == cols - 1, row < rows - 1 {
         // Above-right pixels for the next row's last macroblock: the last pixel, repeated.
@@ -67,6 +109,21 @@ enum Vp8Reconstructor {
         let last = y[x - 1]
         y[x] = last; y[x + 1] = last; y[x + 2] = last; y[x + 3] = last
       }
+      progress.publish(built + row, col + 1)
+    }
+  }
+
+  /// Loop-filters macroblock row `row` once the row below has read its unfiltered bottom edge
+  /// and the row above is filtered one macroblock ahead.
+  static func filterRow(_ filter: Vp8FilterView, _ view: Vp8FrameView, row: Int, progress: VpxProgress,
+                        built: Int, filtered: Int) {
+    let cols = view.mbCols
+    let reader = row + 1 < view.mbRows ? row + 1 : row
+    for col in 0..<cols {
+      progress.wait(built + reader, atLeast: min(col + 2, cols))
+      if row > 0 { progress.wait(filtered + row - 1, atLeast: min(col + 2, cols)) }
+      filter.macroblock(row: row, col: col)
+      progress.publish(filtered + row, col + 1)
     }
   }
 
@@ -87,8 +144,8 @@ enum Vp8Reconstructor {
       let bool = view.partitions + (row % view.partitionCount)
       Vp8Tokens.decode(&bool.pointee, left: left, above: above, coeffs: coeffs, hasY2: hasY2,
                        probs: view.coefProbs, dequant: dq, nonzeroMask: &nonzeroMask, acMask: &acMask)
-      mb.pointee.hasCoefficients = nonzeroMask != 0
     }
+    view.coded[index] = nonzeroMask != 0 ? 1 : 0
 
     let picture = view.picture
     let yPlane = picture.y, uPlane = picture.u, vPlane = picture.v
@@ -307,80 +364,75 @@ enum Vp8Tokens {
   }
 }
 
+
 // MARK: - Transforms (14.3, 14.4)
 
 enum Vp8Transform {
   /// Inverse WHT of the Y2 block into the DC of the 16 luma blocks (`out[16 * i]`).
   static func inverseWalsh(_ input: UnsafeMutablePointer<Int16>, into out: UnsafeMutablePointer<Int16>) {
-    var tmp = SIMD16<Int32>()
-    for i in 0..<4 {
-      let a1 = Int32(input[i]) + Int32(input[12 + i])
-      let b1 = Int32(input[4 + i]) + Int32(input[8 + i])
-      let c1 = Int32(input[4 + i]) - Int32(input[8 + i])
-      let d1 = Int32(input[i]) - Int32(input[12 + i])
-      tmp[i] = a1 + b1
-      tmp[4 + i] = c1 + d1
-      tmp[8 + i] = a1 - b1
-      tmp[12 + i] = d1 - c1
+    typealias V = SIMD4<Int32>
+    @inline(__always) func row(_ k: Int) -> V {
+      V(truncatingIfNeeded: UnsafeRawPointer(input + 4 * k).loadUnaligned(as: SIMD4<Int16>.self))
     }
+    // Vertical pass, lanes are columns.
+    let i0 = row(0), i1 = row(1), i2 = row(2), i3 = row(3)
+    let a1 = i0 &+ i3, b1 = i1 &+ i2, c1 = i1 &- i2, d1 = i0 &- i3
+    let r0 = a1 &+ b1, r1 = c1 &+ d1, r2 = a1 &- b1, r3 = d1 &- c1
+    // Horizontal pass, lanes are rows: column vectors of the vertical result.
+    let k0 = V(r0[0], r1[0], r2[0], r3[0]), k1 = V(r0[1], r1[1], r2[1], r3[1])
+    let k2 = V(r0[2], r1[2], r2[2], r3[2]), k3 = V(r0[3], r1[3], r2[3], r3[3])
+    let a2 = k0 &+ k3, b2 = k1 &+ k2, c2 = k1 &- k2, d2 = k0 &- k3
+    let three = V(repeating: 3)
+    let o0 = (a2 &+ b2 &+ three) &>> 3, o1 = (c2 &+ d2 &+ three) &>> 3
+    let o2 = (a2 &- b2 &+ three) &>> 3, o3 = (d2 &- c2 &+ three) &>> 3
     for i in 0..<4 {
-      let a1 = tmp[4 * i] + tmp[4 * i + 3]
-      let b1 = tmp[4 * i + 1] + tmp[4 * i + 2]
-      let c1 = tmp[4 * i + 1] - tmp[4 * i + 2]
-      let d1 = tmp[4 * i] - tmp[4 * i + 3]
-      out[(4 * i) * 16] = Int16(truncatingIfNeeded: (a1 + b1 + 3) >> 3)
-      out[(4 * i + 1) * 16] = Int16(truncatingIfNeeded: (c1 + d1 + 3) >> 3)
-      out[(4 * i + 2) * 16] = Int16(truncatingIfNeeded: (a1 - b1 + 3) >> 3)
-      out[(4 * i + 3) * 16] = Int16(truncatingIfNeeded: (d1 - c1 + 3) >> 3)
+      out[(4 * i) * 16] = Int16(truncatingIfNeeded: o0[i])
+      out[(4 * i + 1) * 16] = Int16(truncatingIfNeeded: o1[i])
+      out[(4 * i + 2) * 16] = Int16(truncatingIfNeeded: o2[i])
+      out[(4 * i + 3) * 16] = Int16(truncatingIfNeeded: o3[i])
     }
     input.update(repeating: 0, count: 16)
   }
 
   @inline(__always)
   static func dcOnlyAdd(_ dc: Int, _ dst: UnsafeMutablePointer<UInt8>, _ stride: Int) {
-    let delta = (dc + 4) >> 3
+    let delta = SIMD4<Int32>(repeating: Int32(truncatingIfNeeded: (dc + 4) >> 3))
+    let hi = SIMD4<Int32>(repeating: 255)
     for y in 0..<4 {
       let row = dst + y * stride
-      for x in 0..<4 { row[x] = clamp255(Int(row[x]) + delta) }
+      VpxSimd.store4((VpxSimd.load4(row) &+ delta).clamped(lowerBound: .zero, upperBound: hi), row)
     }
   }
 
-  /// Inverse DCT of one block, added to the prediction in place.
+  /// Inverse DCT of one block, added to the prediction in place: the vertical pass on column
+  /// lanes (kept to 16 bits like the reference), the horizontal pass on row lanes.
   @inline(__always)
   static func inverseDctAdd(_ input: UnsafeMutablePointer<Int16>, _ dst: UnsafeMutablePointer<UInt8>, _ stride: Int) {
-    let c1k: Int32 = 20091, s1k: Int32 = 35468
-    // Columns, kept as 16-bit like the reference.
-    var t = SIMD16<Int32>()
-    for i in 0..<4 {
-      let i0 = Int32(input[i]), i4 = Int32(input[4 + i]), i8 = Int32(input[8 + i]), i12 = Int32(input[12 + i])
-      let a1 = i0 + i8
-      let b1 = i0 - i8
-      var temp1 = (i4 * s1k) >> 16
-      var temp2 = i12 + ((i12 * c1k) >> 16)
-      let c1 = temp1 - temp2
-      temp1 = i4 + ((i4 * c1k) >> 16)
-      temp2 = (i12 * s1k) >> 16
-      let d1 = temp1 + temp2
-      t[i] = Int32(Int16(truncatingIfNeeded: a1 + d1))
-      t[12 + i] = Int32(Int16(truncatingIfNeeded: a1 - d1))
-      t[4 + i] = Int32(Int16(truncatingIfNeeded: b1 + c1))
-      t[8 + i] = Int32(Int16(truncatingIfNeeded: b1 - c1))
+    typealias V = SIMD4<Int32>
+    let c1k = V(repeating: 20091), s1k = V(repeating: 35468)
+    @inline(__always) func row(_ k: Int) -> V {
+      V(truncatingIfNeeded: UnsafeRawPointer(input + 4 * k).loadUnaligned(as: SIMD4<Int16>.self))
     }
+    @inline(__always) func to16(_ v: V) -> V { V(truncatingIfNeeded: SIMD4<Int16>(truncatingIfNeeded: v)) }
+    @inline(__always) func butterfly(_ x0: V, _ x1: V, _ x2: V, _ x3: V) -> (V, V, V, V) {
+      let a1 = x0 &+ x2
+      let b1 = x0 &- x2
+      let c1 = ((x1 &* s1k) &>> 16) &- (x3 &+ ((x3 &* c1k) &>> 16))
+      let d1 = (x1 &+ ((x1 &* c1k) &>> 16)) &+ ((x3 &* s1k) &>> 16)
+      return (a1 &+ d1, b1 &+ c1, b1 &- c1, a1 &- d1)
+    }
+    let (v0, v1, v2, v3) = butterfly(row(0), row(1), row(2), row(3))
+    let r0 = to16(v0), r1 = to16(v1), r2 = to16(v2), r3 = to16(v3)
+    let k0 = V(r0[0], r1[0], r2[0], r3[0]), k1 = V(r0[1], r1[1], r2[1], r3[1])
+    let k2 = V(r0[2], r1[2], r2[2], r3[2]), k3 = V(r0[3], r1[3], r2[3], r3[3])
+    var (h0, h1, h2, h3) = butterfly(k0, k1, k2, k3)
+    let four = V(repeating: 4)
+    h0 = (h0 &+ four) &>> 3; h1 = (h1 &+ four) &>> 3; h2 = (h2 &+ four) &>> 3; h3 = (h3 &+ four) &>> 3
+    let hi = V(repeating: 255)
     for i in 0..<4 {
-      let c0 = t[4 * i], c1v = t[4 * i + 1], c2 = t[4 * i + 2], c3 = t[4 * i + 3]
-      let a1 = c0 + c2
-      let b1 = c0 - c2
-      var temp1 = (c1v * s1k) >> 16
-      var temp2 = c3 + ((c3 * c1k) >> 16)
-      let cc = temp1 - temp2
-      temp1 = c1v + ((c1v * c1k) >> 16)
-      temp2 = (c3 * s1k) >> 16
-      let dd = temp1 + temp2
-      let row = dst + i * stride
-      row[0] = clamp255(Int(row[0]) + Int((a1 + dd + 4) >> 3))
-      row[3] = clamp255(Int(row[3]) + Int((a1 - dd + 4) >> 3))
-      row[1] = clamp255(Int(row[1]) + Int((b1 + cc + 4) >> 3))
-      row[2] = clamp255(Int(row[2]) + Int((b1 - cc + 4) >> 3))
+      let out = dst + i * stride
+      let residual = V(h0[i], h1[i], h2[i], h3[i])
+      VpxSimd.store4((VpxSimd.load4(out) &+ residual).clamped(lowerBound: .zero, upperBound: hi), out)
     }
   }
 
@@ -498,7 +550,7 @@ enum Vp8Inter {
                       x: Int, y: Int, w: Int, h: Int, mv: Vp8Mv, filters: UnsafePointer<Int16>) {
     let mx = Int(mv.x) & 7, my = Int(mv.y) & 7
     let rx = x + (Int(mv.x) >> 3), ry = y + (Int(mv.y) >> 3)
-    // Six-tap filtering reads two pixels before and three after the block.
+    // Six-tap filtering reads two pixels before and three after the block (the vector loads too).
     let inside = rx - 2 >= -ref.border && ry - 2 >= -ref.border
       && rx + w + 3 <= ref.width + ref.border && ry + h + 3 <= ref.height + ref.border
     if inside {
@@ -506,16 +558,16 @@ enum Vp8Inter {
       return
     }
     // Far outside: build the clamped (edge-extended) source block first.
-    withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 21 * 21) { buffer in
+    withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 21 * 32) { buffer in
       let t = buffer.baseAddress!
       for j in 0..<(h + 5) {
         let sy = min(max(ry - 2 + j, 0), ref.height - 1)
         let src = ref.row(sy)
         for i in 0..<(w + 5) {
-          t[j * 21 + i] = src[min(max(rx - 2 + i, 0), ref.width - 1)]
+          t[j * 32 + i] = src[min(max(rx - 2 + i, 0), ref.width - 1)]
         }
       }
-      filter(dst, dstStride, t + 2 * 21 + 2, 21, w: w, h: h, mx: mx, my: my, filters: filters)
+      filter(dst, dstStride, t + 2 * 32 + 2, 32, w: w, h: h, mx: mx, my: my, filters: filters)
     }
   }
 
@@ -542,36 +594,70 @@ enum Vp8Inter {
     }
   }
 
+  /// Six taps at `offsets` (in samples) around each of the lanes: Clamp255(Round2(sum, 7)).
+  @inline(__always)
+  private static func sixTap8(_ s: UnsafePointer<UInt8>, _ step: Int, _ k: (Int32, Int32, Int32, Int32, Int32, Int32))
+    -> SIMD8<Int32> {
+    var acc = VpxSimd.load8(s - 2 * step) &* k.0
+    acc &+= VpxSimd.load8(s - step) &* k.1
+    acc &+= VpxSimd.load8(s) &* k.2
+    acc &+= VpxSimd.load8(s + step) &* k.3
+    acc &+= VpxSimd.load8(s + 2 * step) &* k.4
+    acc &+= VpxSimd.load8(s + 3 * step) &* k.5
+    return ((acc &+ 64) &>> 7).clamped(lowerBound: .zero, upperBound: SIMD8(repeating: 255))
+  }
+
+  @inline(__always)
+  private static func sixTap4(_ s: UnsafePointer<UInt8>, _ step: Int, _ k: (Int32, Int32, Int32, Int32, Int32, Int32))
+    -> SIMD4<Int32> {
+    var acc = VpxSimd.load4(s - 2 * step) &* k.0
+    acc &+= VpxSimd.load4(s - step) &* k.1
+    acc &+= VpxSimd.load4(s) &* k.2
+    acc &+= VpxSimd.load4(s + step) &* k.3
+    acc &+= VpxSimd.load4(s + 2 * step) &* k.4
+    acc &+= VpxSimd.load4(s + 3 * step) &* k.5
+    return ((acc &+ 64) &>> 7).clamped(lowerBound: .zero, upperBound: SIMD4(repeating: 255))
+  }
+
+  @inline(__always)
+  private static func taps(_ t: UnsafePointer<Int16>) -> (Int32, Int32, Int32, Int32, Int32, Int32) {
+    (Int32(t[0]), Int32(t[1]), Int32(t[2]), Int32(t[3]), Int32(t[4]), Int32(t[5]))
+  }
+
   @inline(__always)
   private static func horizontal(_ dst: UnsafeMutablePointer<UInt8>, _ dstStride: Int, _ src: UnsafeMutablePointer<UInt8>,
-                                 _ srcStride: Int, w: Int, h: Int, taps: UnsafePointer<Int16>) {
-    let t0 = Int32(taps[0]), t1 = Int32(taps[1]), t2 = Int32(taps[2])
-    let t3 = Int32(taps[3]), t4 = Int32(taps[4]), t5 = Int32(taps[5])
+                                 _ srcStride: Int, w: Int, h: Int, taps t: UnsafePointer<Int16>) {
+    let k = taps(t)
     for j in 0..<h {
       let s = src + j * srcStride
       let d = dst + j * dstStride
-      for i in 0..<w {
-        var v = Int32(s[i - 2]) * t0 + Int32(s[i - 1]) * t1 + Int32(s[i]) * t2
-        v += Int32(s[i + 1]) * t3 + Int32(s[i + 2]) * t4 + Int32(s[i + 3]) * t5
-        v = (v + 64) >> 7
-        d[i] = UInt8(truncatingIfNeeded: v < 0 ? 0 : (v > 255 ? 255 : v))
+      if w >= 8 {
+        var i = 0
+        while i < w {
+          VpxSimd.store8(sixTap8(s + i, 1, k), d + i)
+          i += 8
+        }
+      } else {
+        VpxSimd.store4(sixTap4(s, 1, k), d)
       }
     }
   }
 
   @inline(__always)
   private static func vertical(_ dst: UnsafeMutablePointer<UInt8>, _ dstStride: Int, _ src: UnsafeMutablePointer<UInt8>,
-                               _ srcStride: Int, w: Int, h: Int, taps: UnsafePointer<Int16>) {
-    let t0 = Int32(taps[0]), t1 = Int32(taps[1]), t2 = Int32(taps[2])
-    let t3 = Int32(taps[3]), t4 = Int32(taps[4]), t5 = Int32(taps[5])
+                               _ srcStride: Int, w: Int, h: Int, taps t: UnsafePointer<Int16>) {
+    let k = taps(t)
     for j in 0..<h {
       let s = src + j * srcStride
       let d = dst + j * dstStride
-      for i in 0..<w {
-        var v = Int32(s[i - 2 * srcStride]) * t0 + Int32(s[i - srcStride]) * t1 + Int32(s[i]) * t2
-        v += Int32(s[i + srcStride]) * t3 + Int32(s[i + 2 * srcStride]) * t4 + Int32(s[i + 3 * srcStride]) * t5
-        v = (v + 64) >> 7
-        d[i] = UInt8(truncatingIfNeeded: v < 0 ? 0 : (v > 255 ? 255 : v))
+      if w >= 8 {
+        var i = 0
+        while i < w {
+          VpxSimd.store8(sixTap8(s + i, srcStride, k), d + i)
+          i += 8
+        }
+      } else {
+        VpxSimd.store4(sixTap4(s, srcStride, k), d)
       }
     }
   }
