@@ -155,7 +155,8 @@ class HomeMediaCard extends StatelessWidget {
       semanticLabel: semanticLabel,
       isButton: onTap != null,
       builder: (context, state) => Container(
-        padding: const EdgeInsets.all(DovoBorders.width),
+        // The thumbnail runs to the card's outer edge over its hairline (owner 2026-11-25): the line
+        // only frames the text below it.
         clipBehavior: Clip.antiAlias,
         decoration: DovoDepth.card(borderRadius: DovoRadius.mediaAll),
         // Keyboard focus only; drawn on the card's own edge so a row never clips it.
@@ -191,8 +192,8 @@ class HomeMediaPlaceholder extends StatelessWidget {
 /// this height, so the cards of a row are always equal.
 double homeMediaCardExtent(double width, BuildContext context, {bool menu = true}) {
   final scaler = MediaQuery.textScalerOf(context);
-  const inset = 2 * DovoBorders.width;
-  final thumb = math.max(0.0, width - inset) * 9 / 16;
+  const inset = DovoBorders.width;
+  final thumb = width * 9 / 16;
   final text = scaler.scale(20) + 2 + scaler.scale(16);
   final button = menu ? (context.isTouchPlatform ? DovoSpacing.minTapTarget : 40.0) : 0.0;
   return (inset + thumb + 6 + math.max(text, button) + 7 + 1).ceilToDouble();

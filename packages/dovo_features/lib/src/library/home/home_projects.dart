@@ -162,6 +162,8 @@ class _ProjectCardShell extends StatelessWidget {
       semanticLabel: semanticLabel,
       borderRadius: DovoRadius.mediaAll,
       child: DovoSurface(
+        // The poster runs to the card's edge: no hairline drawn over it (owner 2026-11-25).
+        border: false,
         color: DovoColors.surface,
         shadow: DovoShadow.subtle,
         child: Column(

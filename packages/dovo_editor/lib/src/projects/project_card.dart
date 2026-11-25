@@ -156,9 +156,11 @@ class ProjectCard extends StatelessWidget {
           onLongPress: openMenu,
           semanticLabel: label,
           borderRadius: DovoRadius.mediaAll,
+          // The poster runs to the card's edge: no hairline drawn over it (owner 2026-11-25).
           child: DovoSurface(
             color: DovoColors.surface,
             shadow: DovoShadow.subtle,
+            border: false,
             child: content,
           ),
         ),
