@@ -13,7 +13,8 @@
 //   with its first packet. Every PMT version is kept with where it started, so a seek reads the
 //   programme that was on air there.
 // - PES: payloads are reassembled per PID, with PTS / DTS (33-bit, 90 kHz) made relative to the
-//   file's first time; a wrap past 2^33 is undone against that base.
+//   file's first time; wraps past 2^33 are undone against the time read before (reading on) or the
+//   byte position's predicted time (after a jump), so recordings of any length keep counting up.
 // - Video: H.264 and HEVC access units are rewritten from Annex B to 4-byte length-prefixed NAL
 //   units, and the avcC / hvcC record is built from the first parameter sets, so VideoToolbox and
 //   the MP4 writer take them as they take Matroska's. A keyframe whose SPS is new (another
@@ -179,6 +180,19 @@ final class MpegTsDemuxer: MediaReader {
 
   private static let chunkPackets = 512
   private static let ptsMask: Int64 = (1 << 33) - 1
+  /// The 90 kHz clock wraps every 2^33 ticks (26.5 hours).
+  private static let wrapTicks: Int64 = 1 << 33
+
+  /// Bytes per 90 kHz tick, measured while probing (0: unknown); picks the wrap after a jump.
+  private var bytesPerTick: Double = 0
+  private var probeFirst: (offset: Int64, raw: Int64)?
+  private var probeLast: (offset: Int64, raw: Int64)?
+  /// The last time read and its unwrapped value (ticks since the base): reading on, each time is
+  /// unwrapped against the one before, so recordings longer than 13 hours keep counting up.
+  private var lastTime: (raw: Int64, ticks: Int64)?
+  /// Where the read position jumped (a seek, the tail, a bisection step): the time the byte
+  /// position predicts, which picks the wrap of the first time read there.
+  private var expectedTicks: Int64?
   private static let probeStart: Int64 = 4 * 1024 * 1024
   private static let probeWindow: Int64 = 1024 * 1024
   private static let teletextShownNs: Int64 = 12_000_000_000
@@ -638,6 +652,11 @@ final class MpegTsDemuxer: MediaReader {
     if let reference = firsts.first {
       base = firsts.map { reference + Self.signedDelta($0, reference) }.min() ?? reference
     }
+    // The average byte rate over the probed span (a second or more), for picking wraps later.
+    if let a = probeFirst, let b = probeLast {
+      let ticks = Self.signedDelta(b.raw, a.raw)
+      if ticks > 90_000, b.offset > a.offset { bytesPerTick = Double(b.offset - a.offset) / Double(ticks) }
+    }
     var list: [MediaTrack] = []
     for s in streams.values.sorted(by: { $0.pid < $1.pid }) {
       var t = s.track
@@ -682,7 +701,31 @@ final class MpegTsDemuxer: MediaReader {
     return d >= (1 << 32) ? d - (1 << 33) : d
   }
 
-  private func ns(_ raw: Int64) -> Int64 { Self.signedDelta(raw, base) * 100_000 / 9 }
+  private func ns(_ raw: Int64) -> Int64 { unwrap(raw) * 100_000 / 9 }
+
+  /// [raw] in ticks since the base, unwrapped: against the time read just before when reading on,
+  /// against the byte position's predicted time right after a jump, else against the base.
+  private func unwrap(_ raw: Int64) -> Int64 {
+    let ticks: Int64
+    if let expected = expectedTicks {
+      let near = Self.signedDelta(raw, base)
+      let wraps = (Double(expected - near) / Double(Self.wrapTicks)).rounded()
+      ticks = near + Int64(wraps) * Self.wrapTicks
+      expectedTicks = nil
+    } else if let last = lastTime {
+      ticks = last.ticks + Self.signedDelta(raw, last.raw)
+    } else {
+      ticks = Self.signedDelta(raw, base)
+    }
+    lastTime = (raw, ticks)
+    return ticks
+  }
+
+  /// The read position moved to [offset] other than by reading on.
+  private func jumped(to offset: Int64) {
+    lastTime = nil
+    expectedTicks = bytesPerTick > 0 ? Int64(Double(max(0, offset - firstPacket)) / bytesPerTick) : nil
+  }
 
   /// The duration from the last times near the end of the file: the last 512 KB first, 4 MB when
   /// those hold no time.
@@ -692,6 +735,7 @@ final class MpegTsDemuxer: MediaReader {
     var last: Int64?
     for window: Int64 in [512 * 1024, 4 * 1024 * 1024] {
       position = aligned(source.size - window)
+      jumped(to: position)
       chunk = Data()
       sections.removeAll()
       var tailPmt = pmtPid
@@ -815,6 +859,10 @@ final class MpegTsDemuxer: MediaReader {
     let end = s.expected > 0 ? min(s.expected, s.pes.count) : s.pes.count
     guard end > s.payloadStart else { return }
     if probing, let pts = s.pts, s.probeTimes.count < 24 { s.probeTimes.append(pts) }
+    if probing, let pts = s.pts {
+      if probeFirst == nil { probeFirst = (position, pts) }
+      probeLast = (position, pts)
+    }
     s.pes.withUnsafeBytes { all in
       let payload = UnsafeRawBufferPointer(rebasing: all[s.payloadStart..<end])
       switch s.payload {
@@ -1047,6 +1095,7 @@ final class MpegTsDemuxer: MediaReader {
 
   private func rewind(to offset: Int64) {
     position = offset
+    jumped(to: offset)
     chunk = Data()
     pending.removeAll(keepingCapacity: true)
     pendingHead = 0
@@ -1141,6 +1190,7 @@ final class MpegTsDemuxer: MediaReader {
   /// The first PES start with a time on one of [pids] at or after [offset] (within 2 MB).
   private func firstTime(after offset: Int64, pids: Set<Int>) -> (ns: Int64, offset: Int64)? {
     position = aligned(offset)
+    jumped(to: position)
     chunk = Data()
     let limit = position + 2 * 1024 * 1024
     while position < limit {
@@ -1162,6 +1212,7 @@ final class MpegTsDemuxer: MediaReader {
     for pid in pids { if case .video(let codec)? = pidPayloads[pid] { codecs[pid] = codec } }
     guard !codecs.isEmpty else { return nil }
     position = from
+    jumped(to: from)
     chunk = Data()
     var best: Int64?
     var candidate: (offset: Int64, ns: Int64, codec: NalCodec)?
