@@ -172,6 +172,8 @@ final class AvPlayerSession: NSObject {
   private var layerDetachedForBackground = false
   /// The item generation whose PiP controller was already rebuilt once for not becoming possible.
   private var pipRebuiltFor = -1
+  /// Restarts after a refused PiP start (another app held it).
+  private var pipStartRetries = 0
 
   /// The native engine playing the current file (a container it reads, with video it decodes in
   /// hardware), if any;
@@ -434,6 +436,15 @@ final class AvPlayerSession: NSObject {
       },
       center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
         self?.enteringForeground()
+      },
+      // Dovo's Picture in Picture comes first (owner 2026-11-25): while a video plays, the playback
+      // session is claimed again as the app comes forward and just before it leaves, so iOS hands
+      // PiP to Dovo even when another app had it.
+      center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+        self?.claimPipPriority()
+      },
+      center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+        self?.claimPipPriority()
       },
       center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
         self?.airPlayRouteChanged()
@@ -885,16 +896,29 @@ final class AvPlayerSession: NSObject {
       controller.startPictureInPicture()
       return
     }
-    // Not possible yet (a controller that never became possible): make it again, then try once.
+    // Not possible yet (another app's PiP, or a controller that never became possible): make it
+    // again and keep trying for a few seconds.
     makePipController(for: layer, fresh: true)
-    let gen = generation
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+    retryPipStart(generation: generation, attempt: 0)
+  }
+
+  /// Tries to start PiP every 0.25 s for up to 3 s, until it starts or the item changes.
+  private func retryPipStart(generation gen: Int, attempt: Int) {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
       guard let self, !self.disposed, gen == self.generation, !(self.pipActive || self.pipStarting) else { return }
       if let controller = self.pipController, controller.isPictureInPicturePossible {
         controller.startPictureInPicture()
+      } else if attempt < 11 {
+        self.retryPipStart(generation: gen, attempt: attempt + 1)
       }
       self.scheduleState()
     }
+  }
+
+  /// Claims the playback session while a video plays with PiP on, so Dovo's PiP wins.
+  private func claimPipPriority() {
+    guard native == nil, autoPip, player.rate != 0, !(pipActive || pipStarting) else { return }
+    AvAudioSessionGate.activate()
   }
 
   func stopPip() {
@@ -1105,6 +1129,15 @@ extension AvPlayerSession: AVPictureInPictureControllerDelegate {
     pipStarting = false
     pipActive = false
     pushNow()
+    // Another app may have held PiP: claim the session and try again, twice at most.
+    guard pipStartRetries < 2 else { pipStartRetries = 0; return }
+    pipStartRetries += 1
+    let gen = generation
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+      guard let self, !self.disposed, gen == self.generation else { return }
+      AvAudioSessionGate.activate()
+      self.startPip()
+    }
   }
 
   func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {

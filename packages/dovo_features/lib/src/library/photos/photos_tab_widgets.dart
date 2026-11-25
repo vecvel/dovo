@@ -108,10 +108,9 @@ class PhotoMonthHeaderDelegate extends SliverPersistentHeaderDelegate {
 
   @override
   Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
-    final pinned = overlapsContent || shrinkOffset > 0;
     return DovoBarEdge(
       key: ValueKey('photos-header-${group.label}'),
-      showLine: pinned,
+      showLine: false,
       child: PhotoDateHeader(group: group),
     );
   }

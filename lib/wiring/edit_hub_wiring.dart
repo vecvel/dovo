@@ -27,6 +27,7 @@
 import 'dart:async';
 
 import 'package:dovo_documents/dovo_documents.dart';
+import 'package:dovo_features/chrome.dart' show DovoLibraryFrame, DovoLibraryTopBar;
 import 'package:dovo_features/dovo_features.dart' show HomeProject;
 import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/library/file_actions/file_actions.dart'
@@ -47,7 +48,7 @@ import 'package:material_ui/material_ui.dart';
 import 'device_pick_wiring.dart' show devicePickSources;
 import 'documents_wiring.dart' show ProviderRead, openDocumentViewer, pdfCapabilitiesProvider, viewerFileOfEntry;
 import 'files_home_wiring.dart' show mediaItemOfEntry;
-import 'pdf_tools_wiring.dart' show pdfToolsEnvironmentProvider, pdfToolsSupportedProvider;
+import 'pdf_tools_wiring.dart' show pdfToolsEnvironmentProvider, pdfToolsSupportedProvider, signatureStoreProvider;
 
 /// Whether the hub offers "Edit photo". Off until the photo editor lands (S8, Still Photo Mode),
 /// which flips it on together with [editHubEditPhotoHandlerProvider].
@@ -97,7 +98,11 @@ enum EditHubDocumentTool {
   sign('Sign', DovoIcons.sign),
 
   /// Compress (HOM-31).
-  compress('Compress', DovoIcons.compress);
+  compress('Compress', DovoIcons.compress),
+
+  /// The saved signatures of the Sign tool, managed here with the other document tools (owner
+  /// 2026-11-25: moved out of Settings › Privacy).
+  signatures('Saved signatures', DovoIcons.pen);
 
   const EditHubDocumentTool(this.label, this.icon);
 
@@ -138,6 +143,7 @@ final editHubDocumentToolsProvider = Provider<List<EditHubDocumentTool>>((ref) {
     if (canOrganise(tools) && ref.watch(pdfPageToolsHandlerProvider) != null) EditHubDocumentTool.organise,
     if (caps.contains(PdfTool.annotate) && environment?.annotate != null) EditHubDocumentTool.annotate,
     if (caps.contains(PdfTool.sign) && ref.watch(signPdfHandlerProvider) != null) EditHubDocumentTool.sign,
+    if (supported.contains(PdfTool.sign) && ref.watch(signatureStoreProvider) != null) EditHubDocumentTool.signatures,
     if (caps.contains(PdfTool.compress) && ref.watch(compressPdfHandlerProvider) != null) EditHubDocumentTool.compress,
   ];
 });
@@ -272,6 +278,7 @@ List<String> editHubDocumentToolKeywords(EditHubDocumentTool tool) => switch (to
       EditHubDocumentTool.annotate => const ['pdf', 'markup', 'highlight', 'draw', 'notes', 'comment', 'document'],
       EditHubDocumentTool.sign => const ['pdf', 'signature', 'autograph', 'document'],
       EditHubDocumentTool.compress => const ['pdf', 'shrink', 'reduce', 'smaller', 'size', 'document'],
+      EditHubDocumentTool.signatures => const ['signature', 'signatures', 'saved', 'autograph', 'sign', 'manage'],
     };
 
 /// The query's words, lowercased; empty for a blank query.
@@ -421,6 +428,13 @@ FileEntry? _entryOf(LibraryStore store, PdfMergeItem item) {
 
 /// Runs [tool]: picks library PDFs, then opens the tool on them.
 Future<void> runEditHubDocumentTool(BuildContext context, ProviderRead read, EditHubDocumentTool tool) async {
+  if (tool == EditHubDocumentTool.signatures) {
+    final signatures = read(signatureStoreProvider);
+    if (signatures != null) {
+      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _SavedSignaturesPage(store: signatures)));
+    }
+    return;
+  }
   final store = read(libraryStoreProvider);
   if (store == null) return;
   if (tool == EditHubDocumentTool.merge) {
@@ -439,6 +453,7 @@ Future<void> runEditHubDocumentTool(BuildContext context, ProviderRead read, Edi
   final item = mediaItemOfEntry(entry, path);
   switch (tool) {
     case EditHubDocumentTool.merge:
+    case EditHubDocumentTool.signatures:
       return;
     case EditHubDocumentTool.organise:
       final environment = read(pdfToolsEnvironmentProvider);
@@ -544,4 +559,30 @@ Future<void> openEditHubRecentFile(BuildContext context, ProviderRead read, File
   if (store == null || live == null || live.isTrashed) return;
   final path = store.paths.entryFile(live.id, live.displayName);
   unawaited(openDocumentViewer(context, read, viewerFileOfEntry(live, path), fileMenuItem: mediaItemOfEntry(live, path)));
+}
+
+
+/// Edit › Document › Saved signatures: the Sign tool's saved signatures (add, rename, delete).
+class _SavedSignaturesPage extends StatelessWidget {
+  const _SavedSignaturesPage({required this.store});
+
+  final SignatureStore store;
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: DovoColors.background,
+      child: DovoLibraryFrame(
+        topBar: DovoLibraryTopBar(
+          title: 'Saved signatures',
+          subtitle: 'Used by Sign in any PDF',
+          onBack: () => Navigator.of(context).maybePop(),
+        ),
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(DovoSpacing.lg, DovoSpacing.md, DovoSpacing.lg, DovoSpacing.xxl),
+          children: [SavedSignaturesSettingsSection(store: store)],
+        ),
+      ),
+    );
+  }
 }

@@ -640,6 +640,8 @@ final class NativeMkvPlayer: NSObject {
     pip = nil
   }
 
+  private var pipStartRetries = 0
+
   func startPip() {
     guard !(pipActive || pipStarting), surface != nil else { return }
     AvAudioSessionGate.activate()
@@ -649,10 +651,26 @@ final class NativeMkvPlayer: NSObject {
       pip.startPictureInPicture()
       return
     }
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+    retryPipStart(attempt: 0)
+  }
+
+  /// Tries to start PiP every 0.25 s for up to 3 s (another app's PiP may still be letting go).
+  private func retryPipStart(attempt: Int) {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
       guard let self, !self.disposed, !(self.pipActive || self.pipStarting) else { return }
-      if let pip = self.pip, pip.isPictureInPicturePossible { pip.startPictureInPicture() }
+      if let pip = self.pip, pip.isPictureInPicturePossible {
+        pip.startPictureInPicture()
+      } else if attempt < 11 {
+        self.retryPipStart(attempt: attempt + 1)
+      }
     }
+  }
+
+  /// Claims the playback session while a video plays with PiP on, so Dovo's PiP wins (owner
+  /// 2026-11-25).
+  private func claimPipPriority() {
+    guard opened, autoPip, isPlaying, !(pipActive || pipStarting) else { return }
+    AvAudioSessionGate.activate()
   }
 
   func stopPip() {
@@ -675,6 +693,12 @@ final class NativeMkvPlayer: NSObject {
       },
       center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
         self?.enteringForeground()
+      },
+      center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+        self?.claimPipPriority()
+      },
+      center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+        self?.claimPipPriority()
       },
     ]
   }
@@ -946,6 +970,14 @@ extension NativeMkvPlayer: AVPictureInPictureControllerDelegate {
     pipStarting = false
     pipActive = false
     onChange()
+    // Another app may have held PiP: claim the session and try again, twice at most.
+    guard pipStartRetries < 2 else { pipStartRetries = 0; return }
+    pipStartRetries += 1
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+      guard let self, !self.disposed else { return }
+      AvAudioSessionGate.activate()
+      self.startPip()
+    }
   }
 
   func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {

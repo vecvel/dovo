@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:material_ui/material_ui.dart';
 
 import 'package:dovo_platform/dovo_platform.dart';
@@ -450,43 +451,111 @@ class DovoLibraryFrame extends StatefulWidget {
   State<DovoLibraryFrame> createState() => _DovoLibraryFrameState();
 }
 
-class _DovoLibraryFrameState extends State<DovoLibraryFrame> {
-  bool _scrolled = false;
+class _DovoLibraryFrameState extends State<DovoLibraryFrame> with SingleTickerProviderStateMixin {
+  /// 1 while the top bar shows, 0 once it has slid away; animated, so the body never jumps.
+  late final AnimationController _bar = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+    value: 1,
+  );
 
+  @override
+  void dispose() {
+    _bar.dispose();
+    super.dispose();
+  }
+
+  // Streaming-app chrome (owner 2026-11-25): the title bar fades up and away while the body scrolls
+  // down, and comes back as soon as it scrolls up or reaches the top.
   bool _onScroll(ScrollNotification notification) {
-    if (notification.depth <= widget.scrollDepth && notification.metrics.axis == Axis.vertical) {
-      final scrolled = notification.metrics.pixels > notification.metrics.minScrollExtent;
-      if (scrolled != _scrolled) setState(() => _scrolled = scrolled);
+    if (notification.depth > widget.scrollDepth || notification.metrics.axis != Axis.vertical) {
+      return false;
+    }
+    final metrics = notification.metrics;
+    if (metrics.pixels <= metrics.minScrollExtent + 1) {
+      _show(true);
+    } else if (notification is ScrollUpdateNotification && notification.dragDetails != null) {
+      final delta = notification.scrollDelta ?? 0;
+      if (delta > 2 && metrics.pixels > 48) _show(false);
+      if (delta < -2) _show(true);
+    } else if (notification is UserScrollNotification) {
+      if (notification.direction == ScrollDirection.reverse && metrics.pixels > 48) _show(false);
+      if (notification.direction == ScrollDirection.forward) _show(true);
     }
     return false;
   }
 
+  void _show(bool shown) {
+    final target = shown ? 1.0 : 0.0;
+    if (_bar.value == target || (_bar.isAnimating && _bar.velocity.sign == (shown ? 1 : -1))) return;
+    _bar.animateTo(target, curve: Curves.easeOutCubic);
+  }
+
   @override
   Widget build(BuildContext context) {
-    // One line for every top bar (DovoBarEdge, white at 14 %): at rest under pushed screens' bars,
-    // only once scrolled under tab roots' bars.
-    final shown = _scrolled || (widget.topBar != null && widget.separatorAtRest);
-    final color = widget.separatorColor ?? (_scrolled ? widget.scrolledSeparatorColor : null) ?? DovoColors.barSeparator;
-    return Column(
+    final topBar = widget.topBar;
+    final statusBar = MediaQuery.paddingOf(context).top;
+    final desktopTitleBar = PlatformBridge.isDesktop && !context.isTouchPlatform;
+    // Full-screen chrome (owner 2026-11-25): the status-bar strip and the title bar fold away
+    // together as the body scrolls down, so content runs up to the top edge under the clock; a soft
+    // fade from the background keeps the status bar legible over it. Scrolling up brings both back.
+    final header = DovoBarEdge(
+      // Screen title bars carry no separator line (owner 2026-11-25); the edge keeps its space.
+      showLine: false,
+      child: Padding(
+        padding: EdgeInsets.only(top: statusBar),
+        child: topBar == null
+            ? const SizedBox(width: double.infinity)
+            : MediaQuery.removePadding(context: context, removeTop: true, child: topBar),
+      ),
+    );
+    return Stack(
       children: [
-        // The window has no native title bar on desktop; this one drags it and holds its buttons.
-        if (PlatformBridge.isDesktop && !context.isTouchPlatform) const DovoTitleBar(),
-        DovoBarEdge(
-          showLine: widget.separatorColor != null || shown,
-          line: BorderSide(color: color, width: widget.separatorWidth ?? DovoBorders.width),
-          child: SafeArea(bottom: false, child: widget.topBar ?? const SizedBox(width: double.infinity)),
+        Column(
+          children: [
+            // The window has no native title bar on desktop; this one drags it and holds its buttons.
+            if (desktopTitleBar) const DovoTitleBar(),
+            SizeTransition(
+              sizeFactor: _bar,
+              alignment: Alignment.bottomCenter,
+              child: FadeTransition(opacity: _bar, child: header),
+            ),
+            Expanded(
+              child: MediaQuery.removePadding(
+                context: context,
+                removeTop: true,
+                child: SafeArea(
+                  top: false,
+                  bottom: false,
+                  child: NotificationListener<ScrollNotification>(onNotification: _onScroll, child: widget.body),
+                ),
+              ),
+            ),
+          ],
         ),
-        Expanded(
-          child: MediaQuery.removePadding(
-            context: context,
-            removeTop: true,
-            child: SafeArea(
-              top: false,
-              bottom: false,
-              child: NotificationListener<ScrollNotification>(onNotification: _onScroll, child: widget.body),
+        if (!desktopTitleBar && statusBar > 0)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: statusBar + 20,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      DovoColors.background.withValues(alpha: 0.92),
+                      DovoColors.background.withValues(alpha: 0.6),
+                      DovoColors.background.withValues(alpha: 0),
+                    ],
+                    stops: const [0, 0.55, 1],
+                  ),
+                ),
+              ),
             ),
           ),
-        ),
       ],
     );
   }

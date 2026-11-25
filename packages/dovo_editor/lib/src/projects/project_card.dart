@@ -52,8 +52,10 @@ final class ProjectBadge {
         if (summary.health == ProjectHealth.readOnlyNewer)
           const ProjectBadge(ProjectsStrings.readOnlyBadge, DovoColors.textSecondary, DovoIcons.lock),
         if (summary.missingMediaCount > 0)
-          ProjectBadge(ProjectsStrings.missingBadge(summary.missingMediaCount), DovoColors.errorLight, DovoIcons.linkOff),
-        if (summary.hasRecovery) const ProjectBadge(ProjectsStrings.recoveryBadge, DovoColors.warning, DovoIcons.recovery),
+          ProjectBadge(
+              ProjectsStrings.missingBadge(summary.missingMediaCount), DovoColors.errorLight, DovoIcons.linkOff),
+        if (summary.hasRecovery)
+          const ProjectBadge(ProjectsStrings.recoveryBadge, DovoColors.warning, DovoIcons.recovery),
       ];
 }
 
@@ -109,7 +111,8 @@ class ProjectCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final badges = ProjectBadge.of(summary);
     final meta = ProjectsStrings.meta(summary.duration, summary.aspect, summary.updatedAt, now);
-    final label = ProjectsStrings.cardSemantics(name: summary.name, meta: meta, badges: [for (final b in badges) b.label]);
+    final label =
+        ProjectsStrings.cardSemantics(name: summary.name, meta: meta, badges: [for (final b in badges) b.label]);
     if (menuEntries.isEmpty) return _card(context, badges, meta, label, null);
     return DovoMenuAnchor(
       entries: menuEntries,
@@ -132,7 +135,8 @@ class ProjectCard extends StatelessWidget {
             onPressed: openMenu,
           );
     final content = switch (layout) {
-      ProjectCardLayout.grid => _GridBody(summary: summary, meta: meta, badges: badges, reserveBadgeLine: reserveBadgeLine, more: more),
+      ProjectCardLayout.grid =>
+        _GridBody(summary: summary, meta: meta, badges: badges, reserveBadgeLine: reserveBadgeLine, more: more),
       ProjectCardLayout.row => _RowBody(summary: summary, meta: meta, badges: badges, more: more),
     };
     return Semantics(
@@ -164,7 +168,12 @@ class ProjectCard extends StatelessWidget {
 }
 
 class _GridBody extends StatelessWidget {
-  const _GridBody({required this.summary, required this.meta, required this.badges, required this.reserveBadgeLine, required this.more});
+  const _GridBody(
+      {required this.summary,
+      required this.meta,
+      required this.badges,
+      required this.reserveBadgeLine,
+      required this.more});
 
   final ProjectSummary summary;
   final String meta;
@@ -179,10 +188,11 @@ class _GridBody extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AspectRatio(
-            aspectRatio: 16 / 9, child: ExcludeSemantics(child: ProjectPoster(path: summary.thumbnailPath, aspect: summary.aspect))),
+            aspectRatio: 16 / 9,
+            child: ExcludeSemantics(child: ProjectPoster(path: summary.thumbnailPath, aspect: summary.aspect))),
         Padding(
-          padding:
-              EdgeInsets.fromLTRB(DovoSpacing.md, DovoSpacing.sm, more == null ? DovoSpacing.md : DovoSpacing.xxs, DovoSpacing.md),
+          padding: EdgeInsets.fromLTRB(
+              DovoSpacing.md, DovoSpacing.sm, more == null ? DovoSpacing.md : DovoSpacing.xxs, DovoSpacing.md),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -221,38 +231,38 @@ class _RowBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(DovoSpacing.sm, DovoSpacing.sm, more == null ? DovoSpacing.md : DovoSpacing.xxs, DovoSpacing.sm),
+    // The thumbnail sits flush against the card's edges, unrounded (the card's own corners clip it).
+    return IntrinsicHeight(
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SizedBox(
-            width: 96,
-            child: ClipRRect(
-              borderRadius: DovoRadius.thumbAll,
-              child: AspectRatio(
-                  aspectRatio: 16 / 9, child: ExcludeSemantics(child: ProjectPoster(path: summary.thumbnailPath, aspect: summary.aspect))),
-            ),
+            width: 112,
+            child: ExcludeSemantics(child: ProjectPoster(path: summary.thumbnailPath, aspect: summary.aspect)),
           ),
           const SizedBox(width: DovoSpacing.md),
           Expanded(
-            child: ExcludeSemantics(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _Name(summary.name, maxLines: 2),
-                  const SizedBox(height: 2),
-                  _Meta(meta, maxLines: 2),
-                  if (badges.isNotEmpty) ...[
-                    const SizedBox(height: DovoSpacing.xs + 2),
-                    Wrap(
-                      spacing: DovoSpacing.xs,
-                      runSpacing: DovoSpacing.xs,
-                      children: [for (final b in badges) DovoBadge(b.label, color: b.color, icon: b.icon)],
-                    ),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                  0, DovoSpacing.sm, more == null ? DovoSpacing.md : DovoSpacing.xxs, DovoSpacing.sm),
+              child: ExcludeSemantics(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _Name(summary.name, maxLines: 2),
+                    const SizedBox(height: 2),
+                    _Meta(meta, maxLines: 2),
+                    if (badges.isNotEmpty) ...[
+                      const SizedBox(height: DovoSpacing.xs + 2),
+                      Wrap(
+                        spacing: DovoSpacing.xs,
+                        runSpacing: DovoSpacing.xs,
+                        children: [for (final b in badges) DovoBadge(b.label, color: b.color, icon: b.icon)],
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -336,28 +346,27 @@ class ProjectPoster extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final poster = path;
+    // The poster fills the frame it's given edge to edge (owner 2026-11-25: no padding around
+    // thumbnails), cropped like any video thumbnail.
     return ColoredBox(
       color: DovoColors.surfaceElevatedHigher,
-      child: Center(
-        child: AspectRatio(
-          aspectRatio: aspect.value.clamp(0.25, 4.0),
-          child: poster == null
-              ? const _PosterPlaceholder()
-              : LayoutBuilder(
-                  builder: (context, constraints) {
-                    final dpr = MediaQuery.devicePixelRatioOf(context);
-                    final width = constraints.hasBoundedWidth ? constraints.maxWidth : 320.0;
-                    return Image.file(
-                      File(poster),
-                      fit: BoxFit.cover,
-                      cacheWidth: math.max(1, (width * dpr).round()),
-                      gaplessPlayback: true,
-                      excludeFromSemantics: true,
-                      errorBuilder: (context, error, stack) => const _PosterPlaceholder(),
-                    );
-                  },
-                ),
-        ),
+      child: SizedBox.expand(
+        child: poster == null
+            ? const _PosterPlaceholder()
+            : LayoutBuilder(
+                builder: (context, constraints) {
+                  final dpr = MediaQuery.devicePixelRatioOf(context);
+                  final width = constraints.hasBoundedWidth ? constraints.maxWidth : 320.0;
+                  return Image.file(
+                    File(poster),
+                    fit: BoxFit.cover,
+                    cacheWidth: math.max(1, (width * dpr).round()),
+                    gaplessPlayback: true,
+                    excludeFromSemantics: true,
+                    errorBuilder: (context, error, stack) => const _PosterPlaceholder(),
+                  );
+                },
+              ),
       ),
     );
   }
