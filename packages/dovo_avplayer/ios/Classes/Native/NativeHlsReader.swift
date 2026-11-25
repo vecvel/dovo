@@ -1,25 +1,20 @@
 // OWNER: NAT-05
 //
-// What the HLS packager (AirPlay to a TV, docs/v1.2/player/NATIVE_ENGINE.md step 4) needs from a
-// container reader: its tracks, length, keyframe index and packets in storage order. Kept this
-// small on purpose, so any reader of the native engine (Matroska today, more containers later)
-// can feed AirPlay by conforming to it.
+// What the HLS packager (AirPlay to a TV, docs/v1.2/player/NATIVE_ENGINE.md step 4) streams: any
+// file the native engine plays, read through the same MediaReader the player uses (Matroska,
+// MPEG-TS, MPEG-PS, AVI, FLV, Ogg, ASF, MP4), so every container that plays on the phone casts too.
+// A reader with a keyframe index (Matroska Cues, an MP4 sample table) gives VOD playlists from the
+// start; any other is scanned in the background (EVENT playlists meanwhile).
 
 import Foundation
 
-protocol NativeHlsReader: AnyObject {
-  var durationNs: Int64 { get }
-  var tracks: [MkvTrack] { get }
-  /// Indexed keyframe times of [track] in ns, ascending; empty when the container indexes none
-  /// (the packager then scans the file).
+/// A reader that knows its keyframes without reading the file.
+protocol MediaKeyframeIndex: AnyObject {
+  /// Indexed keyframe presentation times of [track] in ns, ascending; empty when it has none.
   func keyframeTimesNs(track: Int) -> [Int64]
-  /// Moves to the indexed keyframe at or before [ns] (the start when there is none).
-  func seek(toNs ns: Int64, videoTrack: Int?)
-  /// The next packet in storage order, or nil at the end.
-  func nextPacket() -> MkvPacket?
 }
 
-extension MkvDemuxer: NativeHlsReader {
+extension MkvDemuxer: MediaKeyframeIndex {
   func keyframeTimesNs(track: Int) -> [Int64] { cueTimesNs(track: track) }
 }
 
@@ -31,8 +26,8 @@ struct NativeHlsCue {
   let text: String
 }
 
-/// A text subtitle the TV shows itself, as a WebVTT rendition: an embedded SRT or SSA/ASS track
-/// (read from the file by each pass) or a sidecar file (all its cues in memory).
+/// A text subtitle the TV can show itself, as a WebVTT rendition: an embedded SRT, SSA/ASS or
+/// teletext track (read from the file by each pass) or a sidecar file (all its cues in memory).
 struct NativeHlsTextTrack {
   /// The native engine's id ("s<track number>" embedded, "x<index>" sidecar), also the rendition's
   /// playlist name, so the cast and the phone speak of the same track.
@@ -42,58 +37,59 @@ struct NativeHlsTextTrack {
   let isForced: Bool
   /// The track number of an embedded track.
   let embedded: Int?
-  /// Whether the text is SSA/ASS (else SRT).
+  /// Whether the text is SSA/ASS (else SRT or teletext).
   let ass: Bool
   /// A sidecar's cues, by start time.
   let cues: [NativeHlsCue]
-}
-
-/// A picture subtitle (PGS) the TV can't take as a rendition: it is burnt into a re-encoded video
-/// variant while it is selected (NativeHlsBurner).
-struct NativeHlsPictureTrack {
-  /// "s<track number>", as the native engine calls it.
-  let id: String
-  let number: Int
-  let title: String?
-  let language: String?
+  /// Teletext: a page shows until the next one of its track (an empty page clears the screen).
+  var untilNext = false
 }
 
 /// Everything the packager needs to stream one file: what plays, and how to open more readers
 /// (each production pass and the index scan own one).
 struct NativeHlsSource {
   let plan: NativeMkvProbe.Plan
-  /// Text subtitles the receiver shows itself (embedded SRT and SSA/ASS, then sidecar files).
+  /// Text subtitles the receiver can show itself (embedded SRT, SSA/ASS and teletext, then
+  /// sidecar files).
   let texts: [NativeHlsTextTrack]
-  /// Picture subtitles, burnt in while selected.
-  let pictures: [NativeHlsPictureTrack]
+  /// Every subtitle that can be burnt into the picture while selected (all of them, sidecars too).
+  let burns: [NativeHlsBurnTrack]
   /// The file's size in bytes when known (for the playlist's bandwidth estimate).
   let byteCount: Int64?
-  let open: () -> NativeHlsReader?
+  let open: () -> MediaReader?
+  /// The canvas a burn track is drawn on (nil: that track can't burn in).
+  let canvas: (NativeHlsBurnTrack) -> NativeHlsSubtitleCanvas?
 
-  /// A Matroska file or link that the native engine plays, with [sidecars] (subtitle files next to
-  /// it, as the player found them); nil otherwise.
-  static func matroska(_ url: URL, sidecars: [NativeHlsTextTrack] = []) -> NativeHlsSource? {
-    guard let demuxer = MkvDemuxer(url: url), let plan = NativeMkvProbe.plan(demuxer) else { return nil }
+  /// A file or link the native engine plays, in any container it reads, with [sidecars] (subtitle
+  /// files next to it, as the player found them, as WebVTT cues and as burn tracks) and [canvases]
+  /// (the phone's subtitle renderer; without it only picture subtitles burn in). Nil when the
+  /// engine doesn't play it.
+  static func open(_ url: URL, sidecars: [NativeHlsTextTrack] = [], sidecarBurns: [NativeHlsBurnTrack] = [],
+                   canvases: NativeHlsCanvasMaker? = nil) -> NativeHlsSource? {
+    guard let reader = MediaReaders.open(url), let plan = NativeMkvProbe.plan(reader) else { return nil }
     var texts: [NativeHlsTextTrack] = []
-    var pictures: [NativeHlsPictureTrack] = []
-    for t in demuxer.tracks {
-      switch NativeFormats.subtitleKind(t) {
-      case .srt?, .ass?:
+    var burns: [NativeHlsBurnTrack] = []
+    for t in reader.tracks {
+      guard let kind = NativeFormats.subtitleKind(t) else { continue }
+      switch kind {
+      case .srt, .ass, .teletext:
         texts.append(NativeHlsTextTrack(id: "s\(t.number)", title: t.name, language: t.language, isForced: t.isForced,
-                                        embedded: t.number, ass: NativeFormats.subtitleKind(t) == .ass, cues: []))
-      case .pgs?:
-        pictures.append(NativeHlsPictureTrack(id: "s\(t.number)", number: t.number, title: t.name, language: t.language))
-      case .vobsub?, .dvb?, .teletext?, nil:
-        // VobSub and DVB pictures aren't burnt in yet; teletext is MPEG-TS only.
+                                        embedded: t.number, ass: kind == .ass, cues: [], untilNext: kind == .teletext))
+      case .pgs, .vobsub, .dvb:
         break
       }
+      burns.append(NativeHlsBurnTrack(id: "s\(t.number)", embedded: t.number, kind: kind, title: t.name, language: t.language))
     }
+    burns += sidecarBurns.filter { $0.embedded == nil }
     var size: Int64?
     if url.isFileURL, let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
        let bytes = attributes[.size] as? NSNumber {
       size = bytes.int64Value
     }
-    return NativeHlsSource(plan: plan, texts: texts + sidecars.filter { $0.embedded == nil }, pictures: pictures,
-                           byteCount: size) { MkvDemuxer(url: url) }
+    let tracks = reader.tracks, attachments = reader.attachments
+    let maker = canvases ?? NativePictureSubtitleCanvas.maker
+    return NativeHlsSource(plan: plan, texts: texts + sidecars.filter { $0.embedded == nil }, burns: burns,
+                           byteCount: size, open: { MediaReaders.open(url) },
+                           canvas: { maker($0, tracks, attachments) })
   }
 }

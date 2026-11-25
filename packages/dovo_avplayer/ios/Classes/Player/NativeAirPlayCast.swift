@@ -8,10 +8,12 @@
 // - Start: the stream is prepared while the native player keeps playing; once the AVPlayer item is
 //   ready the native player pauses and holds (a "Playing on <TV>" card on its layer instead of the
 //   last frame) and the AVPlayer resumes at the same moment with the same audio and subtitle.
-// - Subtitles: text subtitles, embedded or files next to the video, are WebVTT renditions the TV
-//   switches itself. A picture subtitle (PGS) plays from a second master playlist whose video has
-//   it burnt in: selecting one swaps the item to that stream at the same moment, selecting a text
-//   subtitle or none swaps back.
+// - Subtitles: the selected subtitle, whatever its kind (PGS, VobSub, DVB, teletext, SRT, SSA/ASS,
+//   embedded or a file next to the video), plays from a second master playlist whose video has it
+//   burnt in, drawn by the phone's own subtitle renderers, so it looks as it does on the phone:
+//   selecting one swaps the item to that stream at the same moment, selecting none swaps back.
+//   Where a burn-in can't be made (no decoder for the re-encode, Dolby Vision profile 5), a text
+//   subtitle falls back to its WebVTT rendition, which the TV draws itself.
 // - While cast: Dart sees the same track ids, duration and controls; position, status and the
 //   AirPlay route come from the AVPlayer. Picture in Picture shows the card and drives the TV;
 //   snapshots decode the TV's current frame from the file with a second reader; frame steps are
@@ -98,17 +100,18 @@ final class NativeAirPlayCast: NSObject {
   func start() {
     let url = sourceURL
     let sidecars = native.castSidecars
+    let burnTracks = native.castBurnTracks
     selectedAudio = native.selectedAudioTrack
     selectedSubtitle = native.selectedSubtitleId
     let audio = selectedAudio, subtitle = selectedSubtitle
-    let picture = native.isPictureSubtitle(subtitle) ? subtitle : nil
     DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-      let packager = NativeHlsSource.matroska(url, sidecars: sidecars).map {
-        NativeHlsPackager(source: $0, preferredAudio: audio, preferredSubtitle: picture == nil ? subtitle : nil)
-      }
+      let source = NativeHlsSource.open(url, sidecars: sidecars, sidecarBurns: burnTracks,
+                                        canvases: NativeSubtitles.castCanvases(mediaURL: url))
+      let packager = source.map { NativeHlsPackager(source: $0, preferredAudio: audio, preferredSubtitle: subtitle) }
       let ready = packager?.prepare() ?? false
-      // A picture subtitle selected now plays burnt in from the start, if it can be.
-      let burn = ready ? picture.flatMap { packager?.canBurn($0) == true ? $0 : nil } : nil
+      // The subtitle selected now plays burnt in from the start, if it can be (else a text one is
+      // the TV's own rendition, on by default in the master playlist).
+      let burn = ready ? subtitle.flatMap { packager?.canBurn($0) == true ? $0 : nil } : nil
       DispatchQueue.main.async {
         guard let self, !self.finished, let packager, ready else {
           packager?.stop()
@@ -138,7 +141,7 @@ final class NativeAirPlayCast: NSObject {
   /// The master playlist of the stream the TV should play: with the burnt-in subtitle, if any.
   private var masterURL: URL? {
     guard let base else { return nil }
-    if let burning, let number = Int(burning.dropFirst()) { return base.appendingPathComponent("master-p\(number).m3u8") }
+    if let burning { return base.appendingPathComponent("master-p\(burning).m3u8") }
     return base.appendingPathComponent("master.m3u8")
   }
 
@@ -464,8 +467,8 @@ final class NativeAirPlayCast: NSObject {
     onChange()
   }
 
-  /// Audio and text subtitles switch on the TV; a picture subtitle swaps to the stream with it
-  /// burnt in (and back when a text subtitle or none is chosen).
+  /// Audio switches on the TV; a subtitle swaps to the stream with it burnt in (and back when none
+  /// is chosen).
   func selectTrack(kind: String, trackId: String?) {
     guard switched, let item else { return native.selectTrack(kind: kind, trackId: trackId) }
     switch kind {
@@ -475,9 +478,9 @@ final class NativeAirPlayCast: NSObject {
     case "subtitle":
       if let trackId {
         guard subtitleNames[trackId] != nil else { return }
-        if native.isPictureSubtitle(trackId) { return burn(trackId) }
+        return burn(trackId)
       }
-      selectedSubtitle = trackId
+      selectedSubtitle = nil
       if burning != nil {
         burning = nil
         load()
@@ -490,8 +493,9 @@ final class NativeAirPlayCast: NSObject {
     onChange()
   }
 
-  /// Swaps to the stream with picture subtitle [id] burnt in (its variant is made off the main
-  /// thread first; one that can't be made leaves the subtitle as it was).
+  /// Swaps to the stream with subtitle [id] burnt in (its variant is made off the main thread
+  /// first). One that can't be made plays as the TV's own WebVTT rendition when it is text, else
+  /// leaves the subtitle as it was.
   private func burn(_ id: String) {
     guard id != burning, let packager else {
       selectedSubtitle = id
@@ -502,10 +506,20 @@ final class NativeAirPlayCast: NSObject {
     onChange()
     DispatchQueue.global(qos: .userInitiated).async { [weak self, weak packager] in
       let ok = packager?.canBurn(id) ?? false
+      let text = packager?.isTextRendition(id) ?? false
       DispatchQueue.main.async {
         guard let self, !self.finished, self.selectedSubtitle == id else { return }
         guard ok else {
-          self.selectedSubtitle = previous
+          guard text else {
+            self.selectedSubtitle = previous
+            return self.onChange()
+          }
+          if self.burning != nil {
+            self.burning = nil
+            self.load()
+          } else if let item = self.item {
+            self.applySelection(item)
+          }
           return self.onChange()
         }
         self.burning = id

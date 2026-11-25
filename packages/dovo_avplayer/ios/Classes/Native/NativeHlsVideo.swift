@@ -15,7 +15,7 @@
 //   segment is encoded on its own, starting with an IDR picture, so any segment can be made in any
 //   order; one compression session serves the whole cast, so the parameter sets in the init
 //   segment hold for every segment.
-// - Burn-in: a picture subtitle (PGS) selected while casting is drawn into a re-encoded variant of
+// - Burn-in: a subtitle (any kind) selected while casting is drawn into a re-encoded variant of
 //   the video (same targets as above), see NativeHlsBurner.
 // - Open GOPs: a pass-through segment that starts on an H.264 intra picture that isn't an IDR, or on
 //   an HEVC CRA / BLA picture, flags the leading pictures that reference the GOP before

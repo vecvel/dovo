@@ -37,13 +37,10 @@ final class NativeSubtitles {
   // The selected track (guarded by the lock: the demux queue reads it).
   private var selected: Track?
   private var events: [AssEvent] = []
-  private var pgs: [(startNs: Int64, set: PgsDisplaySet)] = []
-  private var pgsDecoder = NativePgsDecoder()
-  private var vobsubConfigs: [String: Data] = [:]
-  private var vobsubDecoder: NativeVobSubDecoder?
-  private var dvbDecoder = NativeDvbSubtitleDecoder()
-  /// DVB tracks' page ids (Matroska S_DVBSUB private data), by track id.
-  private var dvbPages: [String: Data] = [:]
+  /// The selected picture track's display sets (PGS, VobSub, DVB).
+  private var picture: NativePictureSubtitleTrack?
+  /// Picture tracks' private data (VobSub palette and size, DVB page ids), by track id.
+  private var pictureConfigs: [String: Data?] = [:]
   private var renderer: NativeAssRenderer?
   private var order = 0
 
@@ -61,9 +58,7 @@ final class NativeSubtitles {
       switch kind {
       case .ass: scripts[id] = AssScript(header: t.codecPrivate.map { String(decoding: $0, as: UTF8.self) } ?? "")
       case .srt, .teletext: scripts[id] = AssScript.srt()
-      case .dvb: dvbPages[id] = t.codecPrivate
-      case .pgs: break
-      case .vobsub: vobsubConfigs[id] = t.codecPrivate ?? Data()
+      case .pgs, .vobsub, .dvb: pictureConfigs[id] = .some(t.codecPrivate)
       }
     }
     for (i, url) in Self.sidecars(of: mediaURL).enumerated() {
@@ -107,19 +102,11 @@ final class NativeSubtitles {
     lock.lock()
     selected = track
     events = track.flatMap { sidecarEvents[$0.id] } ?? []
-    pgs = []
-    resetDecoders()
+    picture = track.flatMap { t in pictureConfigs[t.id].flatMap { NativePictureSubtitleTrack(kind: t.kind, codecPrivate: $0) } }
     self.renderer = renderer
     lock.unlock()
     cacheKey = ""
     cached = nil
-  }
-
-  /// Fresh picture decoders for the selected track (lock held).
-  private func resetDecoders() {
-    pgsDecoder = NativePgsDecoder()
-    dvbDecoder = NativeDvbSubtitleDecoder(codecPrivate: selected.flatMap { dvbPages[$0.id] })
-    vobsubDecoder = selected.flatMap { t in vobsubConfigs[t.id].map { NativeVobSubDecoder(config: $0) } }
   }
 
   /// Forgets the embedded track's frames read so far (a seek reads them again).
@@ -127,8 +114,7 @@ final class NativeSubtitles {
     lock.lock()
     if selected?.embedded != nil {
       events.removeAll()
-      pgs.removeAll()
-      resetDecoders()
+      picture?.reset()
     }
     lock.unlock()
   }
@@ -139,20 +125,8 @@ final class NativeSubtitles {
     defer { lock.unlock() }
     guard let track = selected, track.embedded == p.track else { return }
     switch track.kind {
-    case .pgs, .dvb:
-      guard let set = track.kind == .pgs ? pgsDecoder.decode(p.data) : dvbDecoder.decode(p.data) else { return }
-      pgs.removeAll { $0.startNs == p.ptsNs }
-      pgs.append((p.ptsNs, set))
-      pgs.sort { $0.startNs < $1.startNs }
-      if pgs.count > 600 { pgs.removeFirst(pgs.count - 600) }
-    case .vobsub:
-      guard let decoded = vobsubDecoder?.decode(p.data, ptsNs: p.ptsNs), !decoded.isEmpty else { return }
-      for (start, set) in decoded {
-        pgs.removeAll { $0.startNs == start }
-        pgs.append((start, set))
-      }
-      pgs.sort { $0.startNs < $1.startNs }
-      if pgs.count > 600 { pgs.removeFirst(pgs.count - 600) }
+    case .pgs, .vobsub, .dvb:
+      picture?.ingest(p)
     case .ass, .srt:
       let end = p.ptsNs + (p.durationNs ?? 4_000_000_000)
       let event: AssEvent?
@@ -183,19 +157,18 @@ final class NativeSubtitles {
   func image(atNs ns: Int64, size: CGSize) -> NativeSubtitleImage? {
     guard size.width >= 1, size.height >= 1 else { return nil }
     lock.lock()
-    let track = selected
+    let hasTrack = selected != nil
     let renderer = self.renderer
     let active = events.filter { $0.startNs <= ns && ns < $0.endNs }
-    let set = pgs.last { $0.startNs <= ns }
+    let set = picture?.shown(atNs: ns)
+    let isPicture = picture != nil
     lock.unlock()
-    guard let track else { return nil }
+    guard hasTrack else { return nil }
     let sizeKey = "\(Int(size.width))x\(Int(size.height))"
-    if track.kind == .pgs || track.kind == .vobsub || track.kind == .dvb {
+    if isPicture {
       // A display set shows until the next one (an empty one clears the screen); 10 s at most, or
-      // the DVB page time-out.
-      guard let set, ns - set.startNs < (set.set.timeoutNs ?? 10_000_000_000), !set.set.pictures.isEmpty else {
-        return remember("", nil)
-      }
+      // the DVB page time-out (NativePictureSubtitleTrack).
+      guard let set else { return remember("", nil) }
       let key = "p\(set.startNs)|\(sizeKey)"
       if key == cacheKey { return cached }
       return remember(key, NativeSubtitleImage(image: set.set.render(size: size), animated: false))
@@ -224,6 +197,21 @@ final class NativeSubtitles {
       let cues = events.sorted { $0.startNs < $1.startNs }.map { NativeHlsCue(startNs: $0.startNs, endNs: $0.endNs, text: $0.text) }
       return NativeHlsTextTrack(id: t.id, title: t.title, language: t.language, isForced: false, embedded: nil,
                                 ass: true, cues: cues)
+    }
+  }
+
+  /// What an AirPlay cast can burn in: every track this player shows (the packager reads embedded
+  /// tracks from the file; sidecar files are held here). Read-only after init, so no lock.
+  var castBurnTracks: [NativeHlsBurnTrack] {
+    tracks.map { NativeHlsBurnTrack(id: $0.id, embedded: $0.embedded, kind: $0.kind, title: $0.title, language: $0.language) }
+  }
+
+  /// Makes the canvases an AirPlay burn-in draws with: each one its own NativeSubtitles over the
+  /// same file, so the TV's subtitle comes from the very decoders and renderer the phone uses.
+  static func castCanvases(mediaURL: URL) -> NativeHlsCanvasMaker {
+    { track, embedded, attachments in
+      NativeSubtitleCanvas(subtitles: NativeSubtitles(embedded: embedded, attachments: attachments, mediaURL: mediaURL),
+                           id: track.id)
     }
   }
 
@@ -282,4 +270,23 @@ final class NativeSubtitles {
     guard parts.count == 3, let h = Double(parts[0]), let m = Double(parts[1]), let sec = Double(parts[2]) else { return nil }
     return Int64(((h * 60 + m) * 60 + sec) * 1_000_000_000)
   }
+}
+
+/// One subtitle track drawn for the AirPlay burn-in (NativeHlsBurner) by a NativeSubtitles of its
+/// own: the same picture decoders, the same CoreText renderer and fonts, the same timing.
+final class NativeSubtitleCanvas: NativeHlsSubtitleCanvas {
+  private let subtitles: NativeSubtitles
+
+  init?(subtitles: NativeSubtitles, id: String) {
+    guard subtitles.tracks.contains(where: { $0.id == id }) else { return nil }
+    self.subtitles = subtitles
+    subtitles.select(id)
+  }
+
+  /// A new pass: the embedded track's frames read so far go (a sidecar file's cues stay).
+  func reset() { subtitles.clearEmbedded() }
+
+  func ingest(_ p: MediaPacket) { subtitles.ingest(p) }
+
+  func image(atNs ns: Int64, size: CGSize) -> CGImage? { subtitles.image(atNs: ns, size: size)?.image }
 }

@@ -12,11 +12,13 @@
 //   the start, so the TV can scrub the whole file; without one a background scan builds the index
 //   and the playlists are EVENT until it is done (with a 30 s target duration, as a GOP's length
 //   is not known before its end; only a pass-through GOP over 30 s is then split).
+// - Source: any container the native engine reads (NativeHlsSource over MediaReader).
 // - Renditions: one video playlist, one audio playlist per audio track (EXT-X-MEDIA, grouped by
-//   codec, so the TV switches tracks itself) and one WebVTT playlist per text subtitle, embedded
-//   or a subtitle file next to the video. A picture subtitle (PGS) can't be a rendition: each has a
-//   second master playlist whose video has it burnt in (`master-p<track>.m3u8`, made on first use,
-//   see NativeHlsBurner); the cast switches to it while that subtitle is selected.
+//   codec, so the TV switches tracks itself) and one WebVTT playlist per text subtitle (SRT,
+//   SSA/ASS, teletext), embedded or a subtitle file next to the video. Every subtitle, pictures
+//   and text alike, also has a second master playlist whose video has it burnt in
+//   (`master-p<id>.m3u8`, made on first use, see NativeHlsBurner); the cast switches to it while
+//   that subtitle is selected.
 // - Making a segment: one pass reads the file from the keyframe before it and builds that segment
 //   for every rendition the TV is using, so a video and an audio request share the read. Passes run
 //   one at a time on a serial queue; the next two segments are made ahead. Seeking is the TV asking
@@ -58,7 +60,7 @@ final class NativeHlsPackager {
   private var video: NativeHlsVideo?
   private var audios: [NativeHlsAudio] = []
   private var texts: [NativeHlsTextTrack] = []
-  private var pictures: [NativeHlsPictureTrack] = []
+  private var burns: [NativeHlsBurnTrack] = []
   private var videoInit = Data()
   private var audioInits: [Int: Data] = [:]
   private var index: NativeHlsIndex?
@@ -69,14 +71,14 @@ final class NativeHlsPackager {
   /// before (open GOPs): a re-encode then decodes that GOP too, so they come out whole.
   private var openGops = false
   /// The playlist NAME of each audio track and subtitle (unique within its kind; subtitles by
-  /// their native id, picture subtitles included).
+  /// their native id, burn-only picture subtitles included).
   private(set) var audioNames: [Int: String] = [:]
   private(set) var subtitleNames: [String: String] = [:]
 
   // Burn-in variants, made on first use (guarded by [variantLock]).
   private let variantLock = NSLock()
-  private var burnVideos: [Int: (video: NativeHlsVideo, burner: NativeHlsBurner, initSegment: Data)] = [:]
-  private var burnFailed: Set<Int> = []
+  private var burnVideos: [String: (video: NativeHlsVideo, burner: NativeHlsBurner, initSegment: Data)] = [:]
+  private var burnFailed: Set<String> = []
   private var decodePath: NativeVideoTranscoder.Decode??
 
   // Production (guarded by [lock]).
@@ -93,7 +95,7 @@ final class NativeHlsPackager {
   // Work queue state.
   private let work = DispatchQueue(label: "dovo.hls.produce", qos: .userInitiated)
   private let scanQueue = DispatchQueue(label: "dovo.hls.scan", qos: .utility)
-  private var reader: NativeHlsReader?
+  private var reader: MediaReader?
 
   init(source: NativeHlsSource, preferredAudio: Int?, preferredSubtitle: String?) {
     self.source = source
@@ -125,7 +127,7 @@ final class NativeHlsPackager {
     openGops = key.map { NativeHlsVideo.opensGop(plan.video, keyframe: $0.data) } ?? false
 
     // Pass-through unless the TV can't decode the video or a GOP is too long to keep whole.
-    let keys = reader.keyframeTimesNs(track: videoTrack)
+    let keys = (reader as? MediaKeyframeIndex)?.keyframeTimesNs(track: videoTrack) ?? []
     let isVod = !keys.isEmpty && reader.durationNs > 0
     var gopLimit = Self.passThroughGopNs
     if let bytes = source.byteCount, bytes > 0, reader.durationNs > 0 {
@@ -157,15 +159,16 @@ final class NativeHlsPackager {
     self.video = video
     self.audios = audios
     texts = source.texts
-    pictures = NativeHlsVideo.canBurn(plan) ? source.pictures : []
+    burns = NativeHlsVideo.canBurn(plan) ? source.burns : []
     self.index = index
     durationNs = reader.durationNs
     videoInit = video.initSegment()
     for audio in audios { audioInits[audio.track.number] = audio.initSegment() }
     let audioEntries: [NameEntry] = audios.map { NameEntry(key: "\($0.track.number)", title: $0.track.name, language: $0.track.language) }
     audioNames = Self.names(audioEntries, fallback: "Audio").reduce(into: [Int: String]()) { $0[Int($1.key) ?? 0] = $1.value }
+    let textIds = Set(texts.map(\.id))
     let subtitleEntries: [NameEntry] = texts.map { NameEntry(key: $0.id, title: $0.title, language: $0.language) }
-      + pictures.map { NameEntry(key: $0.id, title: $0.title, language: $0.language) }
+      + burns.filter { !textIds.contains($0.id) }.map { NameEntry(key: $0.id, title: $0.title, language: $0.language) }
     subtitleNames = Self.names(subtitleEntries, fallback: "Subtitles")
     work.sync { self.reader = reader }
     return true
@@ -225,48 +228,48 @@ final class NativeHlsPackager {
 
   // MARK: - Burn-in variants
 
-  /// Whether picture subtitle [id] ("s<track>") can be burnt in (its variant is made now if needed:
-  /// blocking, call off the main thread).
-  func canBurn(_ id: String) -> Bool {
-    guard id.hasPrefix("s"), let number = Int(id.dropFirst()) else { return false }
-    return burnVariant(number) != nil
-  }
+  /// Whether subtitle [id] ("s<track>" embedded, "x<index>" a file) can be burnt in (its variant
+  /// is made now if needed: blocking, call off the main thread).
+  func canBurn(_ id: String) -> Bool { burnVariant(id) != nil }
 
-  private func burnVariant(_ number: Int) -> (video: NativeHlsVideo, burner: NativeHlsBurner, initSegment: Data)? {
-    guard pictures.contains(where: { $0.number == number }) else { return nil }
+  /// Whether subtitle [id] is also a WebVTT rendition the TV shows itself.
+  func isTextRendition(_ id: String) -> Bool { isText(id) }
+
+  private func burnVariant(_ id: String) -> (video: NativeHlsVideo, burner: NativeHlsBurner, initSegment: Data)? {
+    guard let track = burns.first(where: { $0.id == id }) else { return nil }
     variantLock.lock()
-    if let made = burnVideos[number] {
+    if let made = burnVideos[id] {
       variantLock.unlock()
       return made
     }
-    let refused = burnFailed.contains(number)
+    let refused = burnFailed.contains(id)
     variantLock.unlock()
     guard !refused else { return nil }
     let plan = source.plan
-    // The same encoder settings as a re-encoded main video; made outside the lock (a probe decode
-    // and an encoder start), then kept by whoever comes first.
-    guard let decode = decoder(), let video = NativeHlsVideo(plan: plan, transcode: true, decode: decode) else {
+    // The same encoder settings as a re-encoded main video; made outside the lock (a probe decode,
+    // an encoder start, the subtitle's renderer), then kept by whoever comes first.
+    guard let canvas = source.canvas(track), let decode = decoder(),
+          let video = NativeHlsVideo(plan: plan, transcode: true, decode: decode) else {
       variantLock.lock()
-      burnFailed.insert(number)
+      burnFailed.insert(id)
       variantLock.unlock()
       return nil
     }
-    let burner = NativeHlsBurner(track: number, width: plan.video.width, height: plan.video.height,
-                                 transfer: plan.video.colour.transfer)
+    let burner = NativeHlsBurner(track: track, canvas: canvas, video: plan.video)
     let made = (video: video, burner: burner, initSegment: video.initSegment())
     variantLock.lock()
     defer { variantLock.unlock() }
-    if let existing = burnVideos[number] { return existing }
-    burnVideos[number] = made
+    if let existing = burnVideos[id] { return existing }
+    burnVideos[id] = made
     return made
   }
 
   private func isVideo(_ prefix: String) -> Bool { prefix == "v" || prefix.hasPrefix("p") }
 
-  /// The video of rendition [prefix] ("v", or "p<track>" with that picture subtitle burnt in).
+  /// The video of rendition [prefix] ("v", or "p<subtitle id>" with that subtitle burnt in).
   private func videoVariant(_ prefix: String) -> (video: NativeHlsVideo, burner: NativeHlsBurner?)? {
     if prefix == "v" { return video.map { ($0, nil) } }
-    guard prefix.hasPrefix("p"), let number = Int(prefix.dropFirst()), let made = burnVariant(number) else { return nil }
+    guard prefix.hasPrefix("p"), let made = burnVariant(String(prefix.dropFirst())) else { return nil }
     return (made.video, made.burner)
   }
 
@@ -292,7 +295,7 @@ final class NativeHlsPackager {
     let prefix = parts[0], file = parts[1]
     if file == "init.mp4" {
       if prefix == "v" { return Response(body: videoInit, mime: "video/mp4") }
-      if prefix.hasPrefix("p"), let number = Int(prefix.dropFirst()), let made = burnVariant(number) {
+      if prefix.hasPrefix("p"), let made = burnVariant(String(prefix.dropFirst())) {
         return Response(body: made.initSegment, mime: "video/mp4")
       }
       guard prefix.hasPrefix("a"), let number = Int(prefix.dropFirst()), let data = audioInits[number] else { return nil }
@@ -318,10 +321,9 @@ final class NativeHlsPackager {
 
   private func isRendition(_ prefix: String) -> Bool {
     if prefix == "v" || isText(prefix) { return true }
-    guard let number = Int(prefix.dropFirst()) else { return false }
-    if prefix.hasPrefix("a") { return audios.contains { $0.track.number == number } }
-    if prefix.hasPrefix("p") { return burnVariant(number) != nil }
-    return false
+    if prefix.hasPrefix("p") { return burnVariant(String(prefix.dropFirst())) != nil }
+    guard prefix.hasPrefix("a"), let number = Int(prefix.dropFirst()) else { return false }
+    return audios.contains { $0.track.number == number }
   }
 
   // MARK: - Playlists
@@ -351,7 +353,7 @@ final class NativeHlsPackager {
         lines.append("#EXT-X-MEDIA:" + attributes.joined(separator: ","))
       }
     }
-    // Text subtitles (none is on by default under a burnt-in picture subtitle).
+    // Text subtitles (none is on by default under a burnt-in subtitle).
     let burning = videoPrefix != "v"
     for track in texts {
       var attributes = ["TYPE=SUBTITLES", "GROUP-ID=\"subs\"", "NAME=\"\(subtitleNames[track.id] ?? "Subtitles")\""]
@@ -556,7 +558,7 @@ final class NativeHlsPackager {
 
   // MARK: - One pass
 
-  private func produce(_ n: Int, _ prefixes: Set<String>, reader: NativeHlsReader) -> [String: Data] {
+  private func produce(_ n: Int, _ prefixes: Set<String>, reader: MediaReader) -> [String: Data] {
     guard let index, let range = index.range(n) else { return [:] }
     let plan = source.plan
     let videoTrack = plan.video.number
@@ -565,7 +567,7 @@ final class NativeHlsPackager {
     let decodesLead = videoWork.contains { $0.video.transcoder != nil }
     let audioWork = audios.filter { prefixes.contains("a\($0.track.number)") }
     let textWork = texts.filter { $0.embedded != nil && prefixes.contains($0.id) }
-    let burnNumbers = Set(videoWork.compactMap { $0.burner?.track })
+    let burnNumbers = Set(videoWork.compactMap { $0.burner?.track.embedded })
     let windows = Dictionary(uniqueKeysWithValues: audioWork.map {
       ($0.track.number, $0.readWindow(startNs: range.startNs, endNs: range.endNs))
     })
@@ -576,7 +578,10 @@ final class NativeHlsPackager {
     if decodesLead, openGops, let earlier = index.keyframeBoundary(before: range.keyStartIndex) { keyStart = earlier }
     var from = keyStart.ns
     for (_, w) in windows { from = min(from, w.from) }
-    if !textWork.isEmpty { from = min(from, range.startNs - 2_000_000_000) }
+    // A teletext page shows until the next one: read back as far as a burn pass would.
+    if !textWork.isEmpty {
+      from = min(from, range.startNs - (textWork.contains(where: \.untilNext) ? NativeHlsBurner.leadNs : 2_000_000_000))
+    }
     if !burnNumbers.isEmpty { from = min(from, range.startNs - NativeHlsBurner.leadNs) }
     reader.seek(toNs: max(0, from - 100_000_000), videoTrack: videoTrack)
 
@@ -587,6 +592,7 @@ final class NativeHlsPackager {
     var burnPackets: [Int: [MkvPacket]] = [:]
     var audioDone = Set<Int>()
     let textNumbers = Set(textWork.compactMap(\.embedded))
+    let untilNextNumbers = Set(textWork.filter(\.untilNext).compactMap(\.embedded))
     let waitsForSubtitles = !textNumbers.isEmpty || !burnNumbers.isEmpty
     var reads = 0
     while let p = reader.nextPacket() {
@@ -606,8 +612,11 @@ final class NativeHlsPackager {
       } else if let w = windows[p.track] {
         if p.ptsNs > w.to { audioDone.insert(p.track) } else if p.ptsNs >= w.from { audioPackets[p.track, default: []].append(p) }
       } else if textNumbers.contains(p.track) {
+        // Teletext keeps every page from the lead on (the next page ends the one before).
         let end = p.ptsNs + (p.durationNs ?? 2_000_000_000)
-        if p.ptsNs < range.endNs && end > range.startNs { textPackets[p.track, default: []].append(p) }
+        if p.ptsNs < range.endNs && (end > range.startNs || untilNextNumbers.contains(p.track)) {
+          textPackets[p.track, default: []].append(p)
+        }
       } else if burnNumbers.contains(p.track) {
         if p.ptsNs < range.endNs && p.ptsNs >= range.startNs - NativeHlsBurner.leadNs { burnPackets[p.track, default: []].append(p) }
       }
@@ -619,7 +628,7 @@ final class NativeHlsPackager {
 
     var out: [String: Data] = [:]
     for job in videoWork {
-      let overlay = job.burner.flatMap { $0.overlay(burnPackets[$0.track] ?? []) }
+      let overlay = job.burner.map { $0.overlay($0.track.embedded.flatMap { burnPackets[$0] } ?? []) }
       if let data = videoSegment(n, frames: frames, range: range, video: job.video, overlay: overlay) {
         out["\(job.prefix)/\(n)"] = data
       }
@@ -631,7 +640,8 @@ final class NativeHlsPackager {
     }
     for track in textWork {
       guard let number = track.embedded else { continue }
-      out["\(track.id)/\(n)"] = Data(NativeHlsWebVtt.segment(textPackets[number] ?? [], ass: track.ass).utf8)
+      out["\(track.id)/\(n)"] = Data(NativeHlsWebVtt.segment(textPackets[number] ?? [], ass: track.ass, untilNext: track.untilNext,
+                                                             startNs: range.startNs, endNs: range.endNs).utf8)
     }
     return out
   }
@@ -925,12 +935,20 @@ enum NativeHlsWebVtt {
     "WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:\(NativeHlsTimeline.offsetNs * 9 / 100_000),LOCAL:00:00:00.000\n\n"
   }
 
-  /// A segment from an embedded track's packets.
-  static func segment(_ packets: [MkvPacket], ass: Bool) -> String {
+  /// A segment from an embedded track's packets. [untilNext] (teletext): each cue also ends where
+  /// the next packet starts, and only cues overlapping [startNs, endNs) are kept.
+  static func segment(_ packets: [MkvPacket], ass: Bool, untilNext: Bool = false, startNs: Int64 = .min,
+                      endNs: Int64 = .max) -> String {
     var cues: [(start: Int64, end: Int64, text: String)] = []
-    for p in packets {
+    let ordered = untilNext ? packets.sorted { $0.ptsNs < $1.ptsNs } : packets
+    for (i, p) in ordered.enumerated() {
       guard let raw = String(data: p.data, encoding: .utf8) else { continue }
-      cues.append((p.ptsNs, p.ptsNs + (p.durationNs ?? 2_000_000_000), ass ? assText(eventText(raw)) : srtText(raw)))
+      var end = p.ptsNs + (p.durationNs ?? 2_000_000_000)
+      if untilNext {
+        if i + 1 < ordered.count { end = min(end, ordered[i + 1].ptsNs) }
+        guard end > startNs, p.ptsNs < endNs else { continue }
+      }
+      cues.append((p.ptsNs, end, ass ? assText(eventText(raw)) : srtText(raw)))
     }
     return body(cues)
   }

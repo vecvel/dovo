@@ -1222,6 +1222,21 @@ final class Mp4Demuxer: MediaReader {
   }
 }
 
+/// The sync samples of a plain (unfragmented) file's sample table, for the AirPlay packager's VOD
+/// playlists; a fragmented file's fragments are only known once read (the packager scans it).
+extension Mp4Demuxer: MediaKeyframeIndex {
+  func keyframeTimesNs(track: Int) -> [Int64] {
+    guard !fragmented, let t = all.first(where: { $0.id == track }), t.media.kind == .video, t.count > 0 else { return [] }
+    let indices = t.allSync ? Array(0..<t.count) : t.syncs.filter { $0 < t.count }
+    var out = indices.map { t.ptsNs($0) }.filter { $0 >= 0 }
+    out.sort()
+    var unique: [Int64] = []
+    unique.reserveCapacity(out.count)
+    for ns in out where unique.last != ns { unique.append(ns) }
+    return unique
+  }
+}
+
 /// Paragraphs of a TTML document (ISO/IEC 14496-30 `stpp` samples): text with `<br/>` as line
 /// breaks, timed by their begin / end when they carry them, else by the sample.
 enum Ttml {
