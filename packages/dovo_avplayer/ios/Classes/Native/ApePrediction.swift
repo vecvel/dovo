@@ -11,7 +11,8 @@
 //   - from 3.95: the same first stage plus five taps over the other channel's integrated signal,
 //     kept in 64 bits. Most streams fit 32 bits and are decoded that way; 24-bit stereo may need the
 //     full width, which shows as samples leaving 24 bits: such streams switch for good (the
-//     decision is made per 4608-sample run, both ways decoded until it is clear).
+//     decision is made per 4608-sample run, both ways decoded until it is clear; when both ways
+//     leave 24 bits, which only damaged data does, 32 bits stay).
 // Before 3.93 the predictor is a three-tap first stage with a two-tap second stage per channel,
 // preceded at high levels by one or two long sign-sign filters over whole frames (16, 128 or 256
 // taps, plus an 8-tap one from 3.83); the fast level uses a single tap instead.

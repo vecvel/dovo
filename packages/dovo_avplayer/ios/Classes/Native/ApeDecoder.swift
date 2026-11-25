@@ -17,8 +17,8 @@ import Foundation
 final class ApeDecoder: NativeIntegerPcmDecoder {
   /// Blocks decoded per run (3.93+).
   static let run = 4608
-  /// The most blocks a frame may claim.
-  static let maxBlocks = 1 << 23
+  /// The most blocks a frame may claim (encoders use up to 73728 × 16).
+  static let maxBlocks = 1 << 21
 
   let sampleRate: Double
   let channels: Int
@@ -42,7 +42,9 @@ final class ApeDecoder: NativeIntegerPcmDecoder {
   init?(_ info: ApeStreamInfo) {
     guard info.isDecodable,
           let output = IntegerPcmOutput(sampleRate: Double(info.sampleRate),
-                                        speakers: IntegerPcmOutput.speakers(info.channels), bits: info.bits) else { return nil }
+                                        speakers: IntegerPcmOutput.speakers(info.channels), bits: info.bits) else {
+      return nil
+    }
     self.output = output
     sampleRate = Double(info.sampleRate)
     channels = info.channels

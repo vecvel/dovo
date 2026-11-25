@@ -211,7 +211,7 @@ struct ApeRangeReader {
 }
 
 /// One channel's adaptive Rice state: the parameter and its running sum.
-struct ApeRice {
+struct ApeRiceTracker {
   var k: UInt32 = 10
   var sum: UInt32 = 1 << 14
 }
@@ -226,8 +226,8 @@ struct ApeEntropy {
   let version: Int
   var bits: ApeBitReader
   var range: ApeRangeReader
-  var first = ApeRice()
-  var second = ApeRice()
+  var first = ApeRiceTracker()
+  var second = ApeRiceTracker()
   var failed = false
 
   init(version: Int, bits: ApeBitReader, range: ApeRangeReader) {
@@ -249,7 +249,8 @@ struct ApeEntropy {
 
   /// A 3.99 value: quotient times the pivot plus a remainder below it.
   @inline(__always)
-  static func pivotValue(_ r: inout ApeRangeReader, _ rice: inout ApeRice, _ model: UnsafePointer<UInt32>) -> Int32 {
+  static func pivotValue(_ r: inout ApeRangeReader, _ rice: inout ApeRiceTracker,
+                         _ model: UnsafePointer<UInt32>) -> Int32 {
     let pivot = max(rice.sum >> 5, 1)
     var q = r.quotient(model)
     if q == escape {
@@ -281,7 +282,7 @@ struct ApeEntropy {
 
   /// A 3.90–3.98 value: quotient, then k − 1 raw bits (or an escaped width).
   @inline(__always)
-  static func shiftValue(_ r: inout ApeRangeReader, _ rice: inout ApeRice, _ model: UnsafePointer<UInt32>,
+  static func shiftValue(_ r: inout ApeRangeReader, _ rice: inout ApeRiceTracker, _ model: UnsafePointer<UInt32>,
                          splitWide: Bool) -> Int32 {
     var q = r.quotient(model)
     let n: UInt32
@@ -374,7 +375,8 @@ struct ApeEntropy {
 
   /// A 3.86–3.89 value: unary quotient, k raw bits, then a one-step parameter update.
   @inline(__always)
-  static func stepValue(_ r: inout ApeBitReader, _ rice: inout ApeRice, _ widen: Bool, _ failed: inout Bool) -> Int32 {
+  static func stepValue(_ r: inout ApeBitReader, _ rice: inout ApeRiceTracker, _ widen: Bool,
+                        _ failed: inout Bool) -> Int32 {
     var q = r.unary()
     if widen, q >= 16 {
       rice.k &+= 4 * (q / 16)

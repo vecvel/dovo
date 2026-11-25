@@ -158,7 +158,8 @@ struct ApeFileHeader {
         blocksPerFrame = 9216
       }
     }
-    guard frames > 0, frames < 1 << 22, seekTableBytes / 4 >= frames, blocksPerFrame > 0, blocksPerFrame <= 1 << 23,
+    guard frames > 0, frames < 1 << 22, seekTableBytes / 4 >= frames, blocksPerFrame > 0,
+          blocksPerFrame <= ApeDecoder.maxBlocks,
           finalBlocks <= blocksPerFrame, channels > 0, sampleRate > 0, sampleRate <= 1_000_000 else { return nil }
   }
 
@@ -245,8 +246,9 @@ final class ApeFileDemuxer: RawAudioDemuxer {
     }
     guard let last = entries.last else { return nil }
 
-    let info = ApeStreamInfo(version: header.version, level: header.level, flags: header.flags, channels: header.channels,
-                             bits: header.bits, blocksPerFrame: header.blocksPerFrame, sampleRate: header.sampleRate)
+    let info = ApeStreamInfo(version: header.version, level: header.level, flags: header.flags,
+                             channels: header.channels, bits: header.bits, blocksPerFrame: header.blocksPerFrame,
+                             sampleRate: header.sampleRate)
     var t = MediaTrack()
     t.number = 1
     t.kind = .audio
