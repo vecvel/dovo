@@ -59,8 +59,10 @@ private func itxCheck() -> Bool {
     // Realistic levels, the conformance range, then the whole 32-bit range (wrapping must match).
     let range = [64, 1 << 10, 1 << 15, Int(Int32.max)][rng.int(0, 3)]
     let density = rng.int(1, 8)
+    // Rows past maxRow (the last row with a coefficient) are zero, as the parser leaves them.
     for i in 0..<(n * n) {
-      coef[i] = rng.int(0, density) == 0 ? Int32(truncatingIfNeeded: rng.edgy(-range, range)) : 0
+      let row = i % n
+      coef[i] = row <= maxRow && rng.int(0, density) == 0 ? Int32(truncatingIfNeeded: rng.edgy(-range, range)) : 0
     }
     let lossless = txSize == 0 && rng.int(0, 5) == 0
     let eob = rng.int(0, 4) == 0 ? 1 : 2
@@ -143,6 +145,8 @@ private func itxCheck() -> Bool {
   return true
 }
 
+@_specialize(where P == UInt8)
+@_specialize(where P == UInt16)
 private func loopFilterCheck<P: VpxSample>(_: P.Type, bitDepths: [Int]) -> Bool {
   var rng = SimdRandom(17)
   let a = SampleBox<P>(width: 32, height: 32, margin: 16), b = SampleBox<P>(width: 32, height: 32, margin: 16)
@@ -197,6 +201,8 @@ private func loopFilterCheck<P: VpxSample>(_: P.Type, bitDepths: [Int]) -> Bool 
 
 private let vp9Taps = Vp9Tables.subpelFilters.permanentCopy()
 
+@_specialize(where P == UInt8)
+@_specialize(where P == UInt16)
 private func motionCheck<P: VpxSample>(_: P.Type, bitDepths: [Int]) -> Bool {
   var rng = SimdRandom(29)
   let src = SampleBox<P>(width: 80, height: 80, margin: 8)
