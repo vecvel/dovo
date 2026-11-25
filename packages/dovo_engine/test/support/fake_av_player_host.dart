@@ -158,6 +158,10 @@ final class FakeAvPlayerHost implements AvPlayerHost {
   Future<void> setDeinterlace(int playerId, bool on) async => calls.add('deinterlace:$playerId:$on');
 
   @override
+  Future<void> setSecondarySubtitle(int playerId, String? trackId) async =>
+      calls.add('secondarySubtitle:$playerId:$trackId');
+
+  @override
   Future<void> setSubtitleStyle(int playerId, AvSubtitleStyleMsg style) async => calls.add('subtitleStyle:$playerId');
 
   @override

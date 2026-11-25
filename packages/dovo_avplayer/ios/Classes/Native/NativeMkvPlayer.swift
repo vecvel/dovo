@@ -69,6 +69,10 @@ final class NativeMkvPlayer: NSObject {
   /// What the open file is and how it plays, for the statistics view (set once it opens).
   private var mediaInfo: AvMediaInfoMsg?
   private var subtitles: NativeSubtitles?
+  /// The secondary subtitle: a second renderer for another track, drawn at the top.
+  private var secondarySubtitles: NativeSubtitles?
+  /// What a secondary renderer is made from (the file's tracks and fonts).
+  private var subtitleSource: (tracks: [MediaTrack], attachments: [MediaAttachment])?
   /// The user's audio, picture and subtitle settings (NativeMkvPlayerSettings.swift).
   let settings: NativePlayerSettings
   private var subtitleIndex: NativeSubtitleIndex?
@@ -223,6 +227,7 @@ final class NativeMkvPlayer: NSObject {
     applyVideoAdjust()
     self.plan = plan
     self.subtitles = subtitles
+    subtitleSource = (demuxer.tracks, demuxer.attachments)
     if let style = settings.subtitleStyle { subtitles.applyStyle(style) }
     applyAudioSettings()
     subtitles.select(subtitles.defaultTrackId)
@@ -351,6 +356,7 @@ final class NativeMkvPlayer: NSObject {
     sharedBufferedNs = ns
     lock.unlock()
     subtitles?.clearEmbedded()
+    secondarySubtitles?.clearEmbedded()
     dropBeforeNs = ns
     needKeyframe = true
     // Far enough back for the audio decoder's pre-roll (frames before [ns] stay hidden).
@@ -477,6 +483,8 @@ final class NativeMkvPlayer: NSObject {
               let sample = NativeSamples.audio(p.data, format: format, ptsNs: pts) else { return }
         pendingAudio.append(sample)
       }
+    } else if p.track == secondarySubtitles?.selectedEmbeddedTrack, p.track != subtitles?.selectedEmbeddedTrack {
+      secondarySubtitles?.ingest(p)
     } else if p.track == subtitles?.selectedEmbeddedTrack {
       subtitles?.ingest(p)
     }
@@ -755,6 +763,33 @@ final class NativeMkvPlayer: NSObject {
 
   // MARK: - Tracks
 
+  /// Shows [trackId] as the secondary subtitle at the top of the picture (nil: none). Another
+  /// renderer reads that track (an embedded one from around now, after a quick exact seek), in the
+  /// user's style, moved to the top so the two never overlap.
+  @MainActor
+  func selectSecondarySubtitle(_ trackId: String?) {
+    guard opened, let url, let source = subtitleSource else { return }
+    guard let trackId, trackId != subtitles?.selectedId else {
+      secondarySubtitles = nil
+      surface?.setNativeSecondarySubtitle(nil)
+      onChange()
+      return
+    }
+    let second = NativeSubtitles(embedded: source.tracks, attachments: source.attachments, mediaURL: url)
+    guard second.tracks.contains(where: { $0.id == trackId }) else { return }
+    if let style = settings.subtitleStyle { second.applyStyle(style) }
+    second.placeAtTop()
+    if let subtitleIndex { second.adopt(subtitleIndex) }
+    second.select(trackId)
+    secondarySubtitles = second
+    if trackId.hasPrefix("s") {
+      let now = currentNs / 1_000_000
+      Task { @MainActor in await self.seek(positionMs: now, exact: true) }
+    }
+    updateSubtitle(force: true)
+    onChange()
+  }
+
   func selectTrack(kind: String, trackId: String?) {
     guard opened, let plan else { return }
     switch kind {
@@ -877,7 +912,9 @@ final class NativeMkvPlayer: NSObject {
     }
     let image = subtitles.image(atNs: currentNs - subtitleDelayNs, size: surface.nativeSubtitlePixelSize)
     surface.setNativeSubtitle(image?.image, force: force)
-    let animated = image?.animated ?? false
+    let second = secondarySubtitles?.image(atNs: currentNs - subtitleDelayNs, size: surface.nativeSubtitlePixelSize)
+    surface.setNativeSecondarySubtitle(second?.image, force: force)
+    let animated = (image?.animated ?? false) || (second?.animated ?? false)
     if animated != (frameLink != nil) { updateFrameLink(animated: animated) }
   }
 

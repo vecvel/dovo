@@ -81,6 +81,26 @@ final class AvPlayerLayerView: UIView {
   }
 
   private var shownSubtitle: CGImage?
+  private var shownSecondary: CGImage?
+
+  /// The secondary subtitle (a second track at the top of the picture), over the primary.
+  private let secondarySubtitleLayer: CALayer = {
+    let layer = CALayer()
+    layer.contentsGravity = .resize
+    layer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
+    return layer
+  }()
+
+  /// Shows the secondary subtitle's [image] over the picture.
+  func setNativeSecondarySubtitle(_ image: CGImage?, force: Bool = false) {
+    guard force || image !== shownSecondary else { return }
+    shownSecondary = image
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    secondarySubtitleLayer.contents = image
+    secondarySubtitleLayer.frame = nativeVideoRect
+    CATransaction.commit()
+  }
 
   /// Shows [image] over the picture ([force]: set it even when it is the same image).
   func setNativeSubtitle(_ image: CGImage?, force: Bool = false) {
@@ -104,6 +124,8 @@ final class AvPlayerLayerView: UIView {
     }
     subtitleLayer.removeFromSuperlayer()
     self.layer.addSublayer(subtitleLayer)
+    secondarySubtitleLayer.removeFromSuperlayer()
+    self.layer.addSublayer(secondarySubtitleLayer)
     CATransaction.commit()
     setNeedsLayout()
   }
@@ -114,6 +136,9 @@ final class AvPlayerLayerView: UIView {
     nativeLayer = nil
     subtitleLayer.contents = nil
     subtitleLayer.removeFromSuperlayer()
+    secondarySubtitleLayer.contents = nil
+    secondarySubtitleLayer.removeFromSuperlayer()
+    shownSecondary = nil
   }
 
   override func layoutSubviews() {
@@ -122,6 +147,7 @@ final class AvPlayerLayerView: UIView {
     CATransaction.setDisableActions(true)
     nativeLayer?.frame = bounds
     subtitleLayer.frame = nativeVideoRect
+    secondarySubtitleLayer.frame = nativeVideoRect
     CATransaction.commit()
   }
 }
@@ -644,6 +670,9 @@ final class AvPlayerSession: NSObject {
     nativeSettings.videoAdjust = adjust
     native?.setVideoAdjust(adjust)
   }
+
+  @MainActor
+  func setSecondarySubtitle(_ trackId: String?) { native?.selectSecondarySubtitle(trackId) }
 
   func setDeinterlace(_ on: Bool) {
     nativeSettings.forceDeinterlace = on

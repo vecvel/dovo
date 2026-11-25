@@ -738,6 +738,16 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
     final tracks = state.tracks;
     final selectedId = tracks.selectedSubtitleTrackId;
     final isOn = selectedId != null && selectedId != 'no';
+    final second = tracks.selectedSecondarySubtitleTrackId;
+    final secondId = second == null || second == 'no' ? null : second;
+    final first = tracks.subtitleTracks.where((t) => t.id == selectedId).firstOrNull;
+    final secondCandidates = [
+      for (final t in tracks.subtitleTracks)
+        if (t.id != selectedId) t,
+    ]..sort((a, b) {
+        int differs(MediaTrack t) => t.language != null && t.language != first?.language ? 0 : 1;
+        return differs(a).compareTo(differs(b));
+      });
     return DovoMenuIconTrigger(
       icon: isOn ? DovoIcons.subtitles : DovoIcons.subtitlesOff,
       iconSize: 20,
@@ -753,6 +763,23 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
             selected: track.id == selectedId,
             onTap: () => playerCtrl.setSubtitleTrack(track.id),
           ),
+        // A second line at the top of the picture (two languages at once), once a first one is on
+        // and the file has another: tracks in another language than the first come first.
+        if (isOn && secondCandidates.isNotEmpty) ...[
+          const DovoMenuDivider(),
+          const DovoMenuHeader('Second subtitle (top)'),
+          DovoMenuItem(
+            label: 'Off',
+            selected: secondId == null,
+            onTap: () => playerCtrl.setSecondarySubtitleTrack('no'),
+          ),
+          for (final track in secondCandidates)
+            DovoMenuItem(
+              label: track.displayName,
+              selected: track.id == secondId,
+              onTap: () => playerCtrl.setSecondarySubtitleTrack(track.id),
+            ),
+        ],
         const DovoMenuDivider(),
         DovoMenuItem(
           label: 'Load subtitle file…',
