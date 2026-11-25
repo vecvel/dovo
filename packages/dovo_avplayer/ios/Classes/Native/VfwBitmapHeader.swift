@@ -85,11 +85,12 @@ enum VfwVideoDecoders {
   static func make(for track: MediaTrack) -> NativeVideoDecoder? {
     guard let header = VfwBitmapHeader.of(track) else { return nil }
     if let factory = factories[header.fourCC] { return factory(header, track) }
+    if let classic = ClassicVideoCodecs.make(track) { return classic }
     return VfwFamilyDecoders.make(track)
   }
 
   static func handles(_ track: MediaTrack) -> Bool {
     guard let header = VfwBitmapHeader.of(track) else { return false }
-    return factories[header.fourCC] != nil || VfwFamilyDecoders.handles(track)
+    return factories[header.fourCC] != nil || ClassicVideoCodecs.handles(track) || VfwFamilyDecoders.handles(track)
   }
 }

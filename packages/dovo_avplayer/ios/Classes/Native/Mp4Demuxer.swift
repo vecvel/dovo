@@ -552,6 +552,8 @@ final class Mp4Demuxer: MediaReader {
       m.width = Bytes.u16be(b, i + 24)
       m.height = Bytes.u16be(b, i + 26)
       videoEntry(type, b, (i + 78)..<end, &m)
+      // Classic codecs read the whole description (depth, colour table, codec atoms).
+      if m.codecId.hasPrefix("V_QUICKTIME/"), m.codecPrivate == nil { m.codecPrivate = Data(b[i..<end]) }
     case .audio:
       guard i + 28 <= end else { return m }
       audioEntry(type, b, i..<end, &m, t)

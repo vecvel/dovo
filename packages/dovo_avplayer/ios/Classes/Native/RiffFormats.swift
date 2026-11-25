@@ -94,6 +94,12 @@ enum RiffFormats {
     let fourCC = Bytes.fourCC(Bytes.u32le(d, 16))
     let extra = d.count > 40 ? d.subdata(in: (d.startIndex + 40)..<d.endIndex) : Data()
     let codec: NalCodec?
+    if ClassicVideoCodecs.handlesCompression(Bytes.u32le(d, 16)) {
+      // Classic, archival and game codecs read the whole header (palette, codec extra data).
+      t.codecId = VfwBitmapHeader.codecId
+      t.codecPrivate = d
+      return RiffVideo(track: t, framing: .opaque, params: nil)
+    }
     switch fourCC.uppercased() {
     case "H264", "AVC1", "V264": codec = .h264
     case "HEVC", "HEV1", "HVC1", "H265": codec = .hevc
