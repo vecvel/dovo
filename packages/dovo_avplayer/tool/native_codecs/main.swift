@@ -21,6 +21,10 @@
 // its chapters and streams; `bdmake <dir> [iso]` writes the synthetic test Blu-ray (and a UDF 2.50
 // image of it). `selfcheck` also runs the disc checks: title choice, multi-clip continuity, seek
 // accuracy, chapters, encrypted-disc refusal, UDF images with a metadata partition, DVD title sets.
+//
+// Decoder checks against a reference decode: `audiopcm file out.f32 [track]` writes a file's audio
+// as interleaved float32, `videoyuv file out.yuv [max]` its pictures as I420 (times in out.yuv.txt),
+// `packets file out.txt` every packet as text.
 
 import AVFoundation
 import CoreMedia

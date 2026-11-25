@@ -14,13 +14,14 @@ enum EngineRoute {
 const Set<String> avPlayerExtensions = {'mp4', 'mov', 'm4v', 'm4a', 'mp3', 'aac', 'wav', 'caf', 'm3u8'};
 
 /// Containers the native engine (dovo_avplayer's own readers for Matroska / WebM, MPEG-TS / M2TS,
-/// MPEG program streams (`.mpg`, `.mpeg`, DVD `.vob`), AVI, FLV, Ogg video and ASF, with Apple's
-/// hardware decoders and Dovo's own) may play when it is on
+/// MPEG program streams (`.mpg`, `.mpeg`, DVD `.vob`), AVI, FLV, Ogg video, ASF and RealMedia
+/// (`.rm`, `.rmvb`), with Apple's hardware decoders and Dovo's own) may play when it is on
 /// (docs/v1.2/player/NATIVE_ENGINE.md): local files and http(s) links. The native probe decides per
 /// file (a WMV with VC-1 video, an Xvid AVI, a Theora OGV are refused); whatever it can't play goes
 /// to libmpv as before. Audio-only extensions are left out: the native engine plays video files.
 const Set<String> nativeEngineExtensions = {
   'mkv', 'webm', 'ts', 'm2ts', 'mts', 'm2t', 'avi', 'flv', 'ogv', 'asf', 'wmv', 'mpg', 'mpeg', 'vob', //
+  'rm', 'rmvb', //
   ...discExtensions,
 };
 
