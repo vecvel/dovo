@@ -5,8 +5,11 @@
 // the extension substream, XBR) and DTS-HD Master Audio. A packet whose extension substream carries
 // XLL decodes losslessly, bit-exact: the integer core is reduced to each channel set's resolution
 // and added to the residual, embedded downmixes are undone and, above 96 kHz, the frequency bands
-// are assembled (two up to 192 kHz, four up to 384 kHz). A DTS:X frame's height channels are decoded over its 7.1 bed. Any other
-// packet plays its core with the extensions it carries.
+// are assembled (two up to 192 kHz, four up to 384 kHz). A DTS:X frame's height channels are
+// decoded over its 7.1 bed. Any other packet plays its core with the extensions it carries.
+//
+// A DTS-UHD (DTS:X Profile 2/3) stream also comes as `A_DTS`: its frames start with a DTS-UHD sync
+// word and go to DtsUhdDecoder, whose format this decoder then reports.
 
 import CoreMedia
 import Foundation
@@ -29,6 +32,10 @@ final class DtsDecoder: NativePcmDecoder {
   private var heightsSeen = false
   /// Per channel set: the top-level band assembly history of four-band (384 kHz) streams.
   private var bandCarry: [[[Int32]]] = []
+  /// The DTS-UHD decoder, once the stream shows a DTS-UHD sync word.
+  private var uhd: DtsUhdDecoder?
+  private let containerRate: Double
+  private let containerChannels: Int
 
   /// The DTS:X heights (Lh, Rh, Lhr, Rhr) and the 7.1 bed speakers each is folded into (−3 dB).
   private static let heightPositions = [DtsSpeakerMask.leftHeight, DtsSpeakerMask.rightHeight,
@@ -45,6 +52,8 @@ final class DtsDecoder: NativePcmDecoder {
   init?(sampleRate: Double, channels: Int) {
     guard let core = DtsCoreDecoder(sampleRate: sampleRate, channels: min(channels, 6)) else { return nil }
     self.core = core
+    containerRate = sampleRate
+    containerChannels = channels
     self.sampleRate = core.sampleRate
     self.channels = core.channels
     positions = DtsSpeakerMask.positions(core.mask)
@@ -55,9 +64,19 @@ final class DtsDecoder: NativePcmDecoder {
     core.reset()
     residualReady = false
     bandCarry = []
+    uhd?.reset()
   }
 
   func decode(_ packet: Data, ptsNs: Int64) -> CMSampleBuffer? {
+    if uhd != nil || DtsUhdDecoder.isUhd(packet) {
+      if uhd == nil { uhd = DtsUhdDecoder(sampleRate: containerRate, channels: containerChannels) }
+      guard let uhd else { return nil }
+      let out = uhd.decode(packet, ptsNs: ptsNs)
+      sampleRate = uhd.sampleRate
+      channels = uhd.channels
+      outputFormat = uhd.outputFormat
+      return out
+    }
     guard let header = DtsCoreHeader.parse(packet), header.frameSize <= packet.count else { return nil }
     // The extension substream follows the core frame on a 4-byte boundary.
     let aligned = (header.frameSize + 3) & ~3

@@ -182,6 +182,9 @@ final class DtsLosslessDecoder {
   private static let rates = [8000, 16000, 32000, 64000, 128000, 22050, 44100, 88200, 176400, 352800,
                               12000, 24000, 48000, 96000, 192000, 384000]
 
+  /// LAR index → reflection coefficient (Q16), §8.5.4 (shared with the DTS-UHD LFE predictor).
+  static var reflectionTable: [Int32] { reflection }
+
   /// LAR index → reflection coefficient (Q16), §8.5.4.
   private static let reflection: [Int32] = [
     0, 3070, 5110, 7140, 9156, 11154, 13132, 15085, 17010, 18904, 20764, 22588, 24373, 26117, 27818, 29474,
