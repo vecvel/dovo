@@ -7,12 +7,22 @@
 //   (profile 5 as `dvh1`, profiles 8.x as `hvc1` with `dvvC` and a supplemental codec in the
 //   playlist; profile 7's enhancement layer can't go over HLS, so its HEVC base layer plays).
 // - Transcode: what a TV can't decode (H.264 at 10 bits or 4:2:2 / 4:4:4, HEVC range extensions,
-//   and every codec the engine decodes later) is decoded by VideoToolbox and re-encoded on the
-//   hardware encoder to HEVC (10-bit sources) or H.264. Each segment is encoded on its own,
-//   starting with an IDR picture, so any segment can be made in any order; one compression
-//   session serves the whole cast, so the parameter sets in the init segment hold for every
-//   segment.
+//   and every codec the engine decodes later) is decoded and re-encoded on the hardware encoder:
+//   HEVC Main 10 for sources deeper than 8 bits, HEVC Main for other HEVC, H.264 High otherwise.
+//   Decoding is VideoToolbox's when a probe decode of the first keyframe works on this device
+//   (iPhones have no H.264 High 10 / 4:2:2 decoder), else the engine's own software decoder for
+//   the codec when it has one; with neither the cast is refused and the phone plays on. Each
+//   segment is encoded on its own, starting with an IDR picture, so any segment can be made in any
+//   order; one compression session serves the whole cast, so the parameter sets in the init
+//   segment hold for every segment.
+// - Burn-in: a picture subtitle (PGS) selected while casting is drawn into a re-encoded variant of
+//   the video (same targets as above), see NativeHlsBurner.
+// - Open GOPs: a pass-through segment that starts on an H.264 intra picture that isn't an IDR, or on
+//   an HEVC CRA / BLA picture, flags the leading pictures that reference the GOP before
+//   (`is_leading` = 1 in the sample flags, ISO/IEC 14496-12 §8.8.3.1), so a receiver that starts
+//   there (a seek) skips them instead of showing them broken.
 
+import CoreImage
 import CoreMedia
 import CoreVideo
 import Foundation
@@ -28,8 +38,11 @@ final class NativeHlsVideo {
   let height: Int
   let displaySize: CGSize
   let frameNs: Int64
-  /// The re-encoder when the TV can't take the source as it is.
+  /// The re-encoder when the TV can't take the source as it is (or a subtitle is burnt in).
   let transcoder: NativeVideoTranscoder?
+  /// The NAL codec and length size of a pass-through stream (for the open-GOP check).
+  private let nalCodec: NalCodec?
+  private let lengthSize: Int
 
   private var entry: SampleEntry
 
@@ -40,7 +53,22 @@ final class NativeHlsVideo {
     var dolbyVision: (type: String, record: Data)?
   }
 
-  init?(plan: NativeMkvProbe.Plan) {
+  /// Whether the TV takes [plan]'s video as it is.
+  static func passesThrough(_ plan: NativeMkvProbe.Plan) -> Bool {
+    guard let config = plan.video.codecPrivate else { return false }
+    return NativeHlsVideoPolicy.receiverDecodes(codecId: plan.video.codecId, config: config)
+  }
+
+  /// Whether a subtitle can be burnt into [plan]'s video: not into Dolby Vision profile 5, whose
+  /// pictures are in the stream's own colour space that only a Dolby Vision display shows right.
+  static func canBurn(_ plan: NativeMkvProbe.Plan) -> Bool {
+    guard let dv = plan.video.dolbyVision, let info = DolbyVisionInfo(dv.record) else { return true }
+    return info.profile != 5
+  }
+
+  /// The rendition of [plan]'s video: passed through when the TV decodes it and [transcode] is off,
+  /// else re-encoded from the pictures [decode] makes (nil: nothing on this device decodes it).
+  init?(plan: NativeMkvProbe.Plan, transcode: Bool, decode: NativeVideoTranscoder.Decode?) {
     let t = plan.video
     track = t
     width = t.width
@@ -48,8 +76,11 @@ final class NativeHlsVideo {
     displaySize = NativeFormats.displaySize(t)
     frameNs = t.defaultDurationNs ?? 41_708_333
     guard let (codec, atom) = NativeFormats.videoCodecs[t.codecId], let config = t.codecPrivate else { return nil }
-    if NativeHlsVideoPolicy.receiverDecodes(codecId: t.codecId, config: config) {
+    if !transcode, NativeHlsVideoPolicy.receiverDecodes(codecId: t.codecId, config: config) {
       transcoder = nil
+      let nal: NalCodec = codec == kCMVideoCodecType_H264 ? .h264 : .hevc
+      nalCodec = nal
+      lengthSize = VideoFrames.lengthSize(config, codec: nal)
       var fourcc = codec == kCMVideoCodecType_H264 ? "avc1" : "hvc1"
       var dv: (type: String, record: Data)?
       if codec == kCMVideoCodecType_HEVC, let record = t.dolbyVision, let info = DolbyVisionInfo(record.record) {
@@ -65,16 +96,19 @@ final class NativeHlsVideo {
       }
       entry = SampleEntry(fourcc: fourcc, configAtom: atom, config: config, dolbyVision: dv)
     } else {
-      let tenBit = (t.bitDepth ?? 8) > 8 || NativeHlsVideoPolicy.isHighBitDepth(codecId: t.codecId, config: config)
-      guard let made = NativeVideoTranscoder(source: plan.videoFormat, width: t.width, height: t.height,
-                                             target: tenBit ? .hevc : .h264, tenBit: tenBit, frameNs: frameNs),
+      guard let decode else { return nil }
+      let tenBit = max(t.bitDepth ?? 8, NativeHlsVideoPolicy.bitDepth(codecId: t.codecId, config: config)) > 8
+      let target: NativeVideoTranscoder.Target = tenBit || codec == kCMVideoCodecType_HEVC ? .hevc : .h264
+      guard let made = NativeVideoTranscoder(decode: decode, width: t.width, height: t.height, target: target,
+                                             tenBit: tenBit, frameNs: frameNs),
             let format = made.outputFormat,
             let atoms = CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms) as? [String: Any]
       else { return nil }
-      let target = made.target
       let atomName = target == .hevc ? "hvcC" : "avcC"
       guard let out = atoms[atomName] as? Data else { return nil }
       transcoder = made
+      nalCodec = nil
+      lengthSize = 0
       entry = SampleEntry(fourcc: target == .hevc ? "hvc1" : "avc1", configAtom: atomName, config: out, dolbyVision: nil)
     }
   }
@@ -126,6 +160,53 @@ final class NativeHlsVideo {
   }
 
   private static func gcd(_ a: Int, _ b: Int) -> Int { b == 0 ? max(a, 1) : gcd(b, a % b) }
+
+  // MARK: - Open GOPs
+
+  /// The `is_leading` value of each frame of a pass-through segment (decode order, from the
+  /// keyframe that opens it): 1 for a picture that needs the GOP before to decode, else 0.
+  func leading(_ frames: [(data: Data, ptsNs: Int64, keyframe: Bool)]) -> [Int] {
+    var out = [Int](repeating: 0, count: frames.count)
+    guard transcoder == nil, let codec = nalCodec, let first = frames.first, first.keyframe, frames.count > 1 else { return out }
+    switch codec {
+    case .h264:
+      // An IDR refreshes everything; after an intra picture that isn't one (a keyframe of an
+      // open-GOP stream) the B-pictures shown before it still reference the previous GOP.
+      guard !nalTypes(first.data).contains(5) else { return out }
+      for i in 1..<frames.count where !frames[i].keyframe && frames[i].ptsNs < first.ptsNs { out[i] = 1 }
+    case .hevc:
+      // RASL pictures (types 8 and 9) of a CRA or BLA can't be decoded from it.
+      for i in 1..<frames.count {
+        let types = nalTypes(frames[i].data)
+        if types.contains(8) || types.contains(9) { out[i] = 1 }
+      }
+    }
+    return out
+  }
+
+  /// Whether [keyframe] of [track] can be followed by leading pictures that need the GOP before it:
+  /// an H.264 intra picture that isn't an IDR, or an HEVC CRA / BLA picture.
+  static func opensGop(_ track: MkvTrack, keyframe: Data) -> Bool {
+    guard let config = track.codecPrivate, let (codec, _) = NativeFormats.videoCodecs[track.codecId] else { return false }
+    let nal: NalCodec = codec == kCMVideoCodecType_H264 ? .h264 : .hevc
+    let size = VideoFrames.lengthSize(config, codec: nal)
+    let types = keyframe.withUnsafeBytes { raw -> [Int] in
+      AnnexB.lengthPrefixedUnits(raw, lengthSize: size).compactMap { u in u.isEmpty ? nil : nal.type(raw[u.lowerBound]) }
+    }
+    switch nal {
+    case .h264: return !types.contains(5) && types.contains(1)
+    case .hevc: return types.contains { (16...18).contains($0) || $0 == 21 }
+    }
+  }
+
+  private func nalTypes(_ data: Data) -> [Int] {
+    guard let codec = nalCodec, lengthSize > 0 else { return [] }
+    return data.withUnsafeBytes { raw -> [Int] in
+      AnnexB.lengthPrefixedUnits(raw, lengthSize: lengthSize).compactMap { u in
+        u.isEmpty ? nil : codec.type(raw[u.lowerBound])
+      }
+    }
+  }
 
   // MARK: - Playlist attributes
 
@@ -218,18 +299,30 @@ enum NativeHlsVideoPolicy {
     }
   }
 
-  /// A 10-bit (or deeper) source, so the re-encode keeps 10 bits on HEVC Main 10.
-  static func isHighBitDepth(codecId: String, config: Data) -> Bool {
+  /// The deepest bit depth the configuration record declares (8 when it doesn't say): from the
+  /// first SPS of an avcC (the High 10 / 4:2:2 / 4:4:4 profiles carry it), from an hvcC's
+  /// bitDepthLumaMinus8 / bitDepthChromaMinus8.
+  static func bitDepth(codecId: String, config: Data) -> Int {
     let b = [UInt8](config)
     switch codecId {
-    case "V_MPEG4/ISO/AVC": return b.count >= 2 && [110, 122, 244].contains(Int(b[1]))
-    case "V_MPEGH/ISO/HEVC": return b.count >= 2 && Int(b[1] & 0x1F) != 1
-    default: return false
+    case "V_MPEG4/ISO/AVC":
+      // version, profile, compatibility, level, length size, SPS count, then a 16-bit length.
+      guard b.count > 8, b[5] & 0x1F > 0 else { return 8 }
+      let length = Int(b[6]) << 8 | Int(b[7])
+      guard length > 0, b.count >= 8 + length, let info = VideoSequenceInfo.h264(Array(b[8..<(8 + length)])) else {
+        return [110, 122, 244].contains(Int(b[1])) ? 10 : 8
+      }
+      return max(info.bitDepthLuma, info.bitDepthChroma)
+    case "V_MPEGH/ISO/HEVC":
+      guard b.count > 18 else { return b.count >= 2 && Int(b[1] & 0x1F) == 2 ? 10 : 8 }
+      return max(Int(b[17] & 7), Int(b[18] & 7)) + 8
+    default:
+      return 8
     }
   }
 }
 
-// MARK: - Hardware re-encode
+// MARK: - Re-encode
 
 /// One compressed source frame in decode order.
 struct NativeHlsVideoFrame {
@@ -247,19 +340,35 @@ struct NativeEncodedFrame {
   let keyframe: Bool
 }
 
-/// Decodes compressed frames with VideoToolbox and encodes them again on the hardware encoder.
+/// Decodes compressed frames (VideoToolbox or a software decoder of the engine), optionally draws
+/// a subtitle over each picture, and encodes them again on the hardware encoder.
 /// Not thread-safe: the packager encodes one segment at a time.
 final class NativeVideoTranscoder {
   enum Target { case hevc, h264 }
 
+  /// Where the pictures to re-encode come from.
+  enum Decode {
+    /// VideoToolbox, with the source's format description.
+    case hardware(CMVideoFormatDescription)
+    /// One of the engine's own decoders (made once, reset for every segment).
+    case software(() -> NativeVideoDecoder?)
+  }
+
+  /// What to draw over the picture shown at a time: an image covering the whole frame in pixels
+  /// (Core Image coordinates), or nil for nothing.
+  typealias Overlay = (Int64) -> CIImage?
+
   let target: Target
   private(set) var outputFormat: CMVideoFormatDescription?
-  private let source: CMVideoFormatDescription
+  private let decodeSource: Decode
   private let width: Int
   private let height: Int
   private let tenBit: Bool
   private let frameNs: Int64
   private var encoder: VTCompressionSession?
+  private var softwareDecoder: NativeVideoDecoder?
+  /// Converts and composes pictures into the encoder's own buffers (only when needed).
+  private lazy var ciContext = CIContext(options: [.cacheIntermediates: false, .useSoftwareRenderer: false])
 
   // Encoder output, collected on VideoToolbox's threads.
   private let lock = NSLock()
@@ -269,8 +378,8 @@ final class NativeVideoTranscoder {
   private var clock: Int64 = 0
   private var pendingTimes: [Int64] = []
 
-  init?(source: CMVideoFormatDescription, width: Int, height: Int, target: Target, tenBit: Bool, frameNs: Int64) {
-    self.source = source
+  init?(decode: Decode, width: Int, height: Int, target: Target, tenBit: Bool, frameNs: Int64) {
+    decodeSource = decode
     self.width = width
     self.height = height
     self.target = target
@@ -283,6 +392,25 @@ final class NativeVideoTranscoder {
     if let encoder {
       VTCompressionSessionInvalidate(encoder)
     }
+  }
+
+  /// Whether VideoToolbox decodes [keyframe] of [format] on this device: a real decode, since
+  /// creating a session succeeds for profiles the decoder then refuses (H.264 High 10 on iPhone).
+  static func hardwareDecodes(_ format: CMVideoFormatDescription, keyframe: Data, ptsNs: Int64) -> Bool {
+    var made: VTDecompressionSession?
+    guard VTDecompressionSessionCreate(allocator: kCFAllocatorDefault, formatDescription: format,
+                                       decoderSpecification: nil, imageBufferAttributes: nil,
+                                       outputCallback: nil, decompressionSessionOut: &made) == noErr,
+          let session = made,
+          let sample = NativeSamples.video(keyframe, format: format, ptsNs: ptsNs, durationNs: nil, keyframe: true)
+    else { return false }
+    defer { VTDecompressionSessionInvalidate(session) }
+    var decoded = false
+    let status = VTDecompressionSessionDecodeFrame(session, sampleBuffer: sample, flags: [], infoFlagsOut: nil) { status, _, image, _, _ in
+      if status == noErr, image != nil { decoded = true }
+    }
+    VTDecompressionSessionWaitForAsynchronousFrames(session)
+    return status == noErr && decoded
   }
 
   private var pixelFormat: OSType {
@@ -323,16 +451,18 @@ final class NativeVideoTranscoder {
     ]
     VTSessionSetProperties(session, propertyDictionary: properties as CFDictionary)
     // The source's colour and HDR metadata carry over.
-    let carried: [(CFString, CFString)] = [
-      (kCMFormatDescriptionExtension_ColorPrimaries, kVTCompressionPropertyKey_ColorPrimaries),
-      (kCMFormatDescriptionExtension_TransferFunction, kVTCompressionPropertyKey_TransferFunction),
-      (kCMFormatDescriptionExtension_YCbCrMatrix, kVTCompressionPropertyKey_YCbCrMatrix),
-      (kCMFormatDescriptionExtension_MasteringDisplayColorVolume, kVTCompressionPropertyKey_MasteringDisplayColorVolume),
-      (kCMFormatDescriptionExtension_ContentLightLevelInfo, kVTCompressionPropertyKey_ContentLightLevelInfo),
-    ]
-    for (from, to) in carried {
-      if let value = CMFormatDescriptionGetExtension(source, extensionKey: from) {
-        VTSessionSetProperty(session, key: to, value: value)
+    if case let .hardware(source) = decodeSource {
+      let carried: [(CFString, CFString)] = [
+        (kCMFormatDescriptionExtension_ColorPrimaries, kVTCompressionPropertyKey_ColorPrimaries),
+        (kCMFormatDescriptionExtension_TransferFunction, kVTCompressionPropertyKey_TransferFunction),
+        (kCMFormatDescriptionExtension_YCbCrMatrix, kVTCompressionPropertyKey_YCbCrMatrix),
+        (kCMFormatDescriptionExtension_MasteringDisplayColorVolume, kVTCompressionPropertyKey_MasteringDisplayColorVolume),
+        (kCMFormatDescriptionExtension_ContentLightLevelInfo, kVTCompressionPropertyKey_ContentLightLevelInfo),
+      ]
+      for (from, to) in carried {
+        if let value = CMFormatDescriptionGetExtension(source, extensionKey: from) {
+          VTSessionSetProperty(session, key: to, value: value)
+        }
       }
     }
     VTCompressionSessionPrepareToEncodeFrames(session)
@@ -342,16 +472,22 @@ final class NativeVideoTranscoder {
 
   /// Encodes one black frame to learn the session's parameter sets (the init segment's config).
   private func primeFormat() -> Bool {
-    guard let encoder, let pool = VTCompressionSessionGetPixelBufferPool(encoder) else { return false }
-    var pixels: CVPixelBuffer?
-    guard CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &pixels) == kCVReturnSuccess, let pixels else { return false }
+    guard let pixels = poolBuffer() else { return false }
     Self.fillBlack(pixels, tenBit: tenBit)
     _ = encode(pixels, ptsNs: 0, keyframe: true)
-    VTCompressionSessionCompleteFrames(encoder, untilPresentationTimeStamp: .invalid)
+    if let encoder { VTCompressionSessionCompleteFrames(encoder, untilPresentationTimeStamp: .invalid) }
     lock.lock()
     encoded.removeAll()
+    pendingTimes.removeAll()
     lock.unlock()
     return outputFormat != nil
+  }
+
+  private func poolBuffer() -> CVPixelBuffer? {
+    guard let encoder, let pool = VTCompressionSessionGetPixelBufferPool(encoder) else { return nil }
+    var pixels: CVPixelBuffer?
+    guard CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &pixels) == kCVReturnSuccess else { return nil }
+    return pixels
   }
 
   private static func fillBlack(_ pixels: CVPixelBuffer, tenBit: Bool) {
@@ -416,46 +552,88 @@ final class NativeVideoTranscoder {
     encoded.append(NativeEncodedFrame(data: data, ptsNs: pts, keyframe: key))
   }
 
+  /// The picture to encode for [pixels]: as it is when the encoder takes it and nothing is drawn
+  /// over it, else converted (and composed with [layer]) into one of the encoder's buffers.
+  private func prepared(_ pixels: CVPixelBuffer, layer: CIImage?) -> CVPixelBuffer? {
+    let fits = CVPixelBufferGetPixelFormatType(pixels) == pixelFormat
+      && CVPixelBufferGetWidth(pixels) == width && CVPixelBufferGetHeight(pixels) == height
+    if fits && layer == nil { return pixels }
+    guard let out = poolBuffer() else { return nil }
+    var image = CIImage(cvPixelBuffer: pixels)
+    let w = CVPixelBufferGetWidth(pixels), h = CVPixelBufferGetHeight(pixels)
+    if w != width || h != height, w > 0, h > 0 {
+      image = image.transformed(by: CGAffineTransform(scaleX: CGFloat(width) / CGFloat(w), y: CGFloat(height) / CGFloat(h)))
+    }
+    if let layer { image = layer.composited(over: image) }
+    // The output keeps the source's colour tags, so Core Image writes it back in the same space.
+    CVBufferPropagateAttachments(pixels, out)
+    var space: CGColorSpace?
+    if let attachments = CVBufferCopyAttachments(pixels, .shouldPropagate) {
+      space = CVImageBufferCreateColorSpaceFromAttachments(attachments)?.takeRetainedValue()
+    }
+    ciContext.render(image, to: out, bounds: CGRect(x: 0, y: 0, width: width, height: height),
+                     colorSpace: space ?? CGColorSpace(name: CGColorSpace.itur_709))
+    return out
+  }
+
   /// Re-encodes one segment's frames (decode order, starting at a keyframe; frames marked not to
-  /// encode are only decoded); the output starts with an IDR picture and comes in presentation
-  /// order. Nil when decoding fails.
-  func transcode(_ frames: [NativeHlsVideoFrame]) -> [NativeEncodedFrame]? {
+  /// encode are only decoded), drawing [overlay] over each picture; the output starts with an IDR
+  /// picture and comes in presentation order. Nil when decoding fails.
+  func transcode(_ frames: [NativeHlsVideoFrame], overlay: Overlay? = nil) -> [NativeEncodedFrame]? {
     guard let encoder, !frames.isEmpty else { return nil }
-    let destination: [CFString: Any] = [
-      kCVPixelBufferPixelFormatTypeKey: pixelFormat,
-      kCVPixelBufferIOSurfacePropertiesKey: [:] as [CFString: Any],
-    ]
-    var made: VTDecompressionSession?
-    guard VTDecompressionSessionCreate(allocator: kCFAllocatorDefault, formatDescription: source,
-                                       decoderSpecification: nil, imageBufferAttributes: destination as CFDictionary,
-                                       outputCallback: nil, decompressionSessionOut: &made) == noErr,
-          let decoder = made else { return nil }
-    defer { VTDecompressionSessionInvalidate(decoder) }
     lock.lock()
     encoded.removeAll()
     lock.unlock()
 
-    // Decoded pictures come in decode order: a small window puts them in presentation order.
-    let reorder = NativeReorderWindow()
     let wanted = Set(frames.filter(\.encode).map(\.ptsNs))
     var first = true
+    var lastOut = Int64.min
     let feed: (CVImageBuffer, Int64) -> Void = { [weak self] pixels, pts in
-      guard let self, wanted.contains(pts) else { return }
-      self.encode(pixels, ptsNs: pts, keyframe: first)
+      // A late picture (deeper reordering than the window) is dropped, not sent out of order.
+      guard let self, wanted.contains(pts), pts > lastOut else { return }
+      lastOut = pts
+      guard let picture = self.prepared(pixels, layer: overlay?(pts)) else { return }
+      self.encode(picture, ptsNs: pts, keyframe: first)
       first = false
     }
-    for frame in frames {
-      guard let sample = NativeSamples.video(frame.data, format: source, ptsNs: frame.ptsNs, durationNs: frameNs,
-                                             keyframe: frame.keyframe) else { continue }
-      _ = VTDecompressionSessionDecodeFrame(decoder, sampleBuffer: sample, flags: [], infoFlagsOut: nil) { status, _, image, pts, _ in
-        guard status == noErr, let image else { return }
-        reorder.add(image, ptsNs: NativeSamples.ns(pts))
+
+    switch decodeSource {
+    case let .hardware(source):
+      let destination: [CFString: Any] = [
+        kCVPixelBufferPixelFormatTypeKey: pixelFormat,
+        kCVPixelBufferIOSurfacePropertiesKey: [:] as [CFString: Any],
+      ]
+      var made: VTDecompressionSession?
+      guard VTDecompressionSessionCreate(allocator: kCFAllocatorDefault, formatDescription: source,
+                                         decoderSpecification: nil, imageBufferAttributes: destination as CFDictionary,
+                                         outputCallback: nil, decompressionSessionOut: &made) == noErr,
+            let decoder = made else { return nil }
+      defer { VTDecompressionSessionInvalidate(decoder) }
+      // Decoded pictures come in decode order: a small window puts them in presentation order.
+      let reorder = NativeReorderWindow()
+      for frame in frames {
+        guard let sample = NativeSamples.video(frame.data, format: source, ptsNs: frame.ptsNs, durationNs: frameNs,
+                                               keyframe: frame.keyframe) else { continue }
+        _ = VTDecompressionSessionDecodeFrame(decoder, sampleBuffer: sample, flags: [], infoFlagsOut: nil) { status, _, image, pts, _ in
+          guard status == noErr, let image else { return }
+          reorder.add(image, ptsNs: NativeSamples.ns(pts))
+        }
+        // Synchronous decode (no asynchronous flag): the picture is in the window now.
+        reorder.drain(keeping: 6, into: feed)
       }
-      // Synchronous decode (no asynchronous flag): the picture is in the window now.
-      reorder.drain(keeping: 6, into: feed)
+      VTDecompressionSessionWaitForAsynchronousFrames(decoder)
+      reorder.drain(keeping: 0, into: feed)
+    case let .software(make):
+      if let decoder = softwareDecoder { decoder.reset() } else { softwareDecoder = make() }
+      guard let decoder = softwareDecoder else { return nil }
+      // The decoder hands pictures over in presentation order already.
+      for frame in frames {
+        for picture in decoder.decode(frame.data, ptsNs: frame.ptsNs, dtsNs: nil, keyframe: frame.keyframe) {
+          feed(picture.pixels, picture.ptsNs)
+        }
+      }
+      for picture in decoder.flush() { feed(picture.pixels, picture.ptsNs) }
     }
-    VTDecompressionSessionWaitForAsynchronousFrames(decoder)
-    reorder.drain(keeping: 0, into: feed)
     VTCompressionSessionCompleteFrames(encoder, untilPresentationTimeStamp: .invalid)
     lock.lock()
     defer { lock.unlock() }
@@ -469,7 +647,6 @@ final class NativeVideoTranscoder {
 /// Decoded pictures in presentation order.
 private final class NativeReorderWindow {
   private var frames: [(CVImageBuffer, Int64)] = []
-  private var lastOut = Int64.min
 
   func add(_ image: CVImageBuffer, ptsNs: Int64) { frames.append((image, ptsNs)) }
 
@@ -477,9 +654,6 @@ private final class NativeReorderWindow {
     frames.sort { $0.1 < $1.1 }
     while frames.count > keeping {
       let (image, pts) = frames.removeFirst()
-      // A late picture (deeper reordering than the window) is dropped, not sent out of order.
-      guard pts > lastOut else { continue }
-      lastOut = pts
       body(image, pts)
     }
   }

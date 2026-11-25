@@ -6,10 +6,16 @@
 // stream of the same file (NativeHlsPackager behind NativeHlsServer on the Wi-Fi address).
 //
 // - Start: the stream is prepared while the native player keeps playing; once the AVPlayer item is
-//   ready the native player pauses and the AVPlayer resumes at the same moment with the same audio
-//   and subtitle track (text subtitles go to the TV as WebVTT; picture subtitles can't).
+//   ready the native player pauses and holds (a "Playing on <TV>" card on its layer instead of the
+//   last frame) and the AVPlayer resumes at the same moment with the same audio and subtitle.
+// - Subtitles: text subtitles, embedded or files next to the video, are WebVTT renditions the TV
+//   switches itself. A picture subtitle (PGS) plays from a second master playlist whose video has
+//   it burnt in: selecting one swaps the item to that stream at the same moment, selecting a text
+//   subtitle or none swaps back.
 // - While cast: Dart sees the same track ids, duration and controls; position, status and the
-//   AirPlay route come from the AVPlayer.
+//   AirPlay route come from the AVPlayer. Picture in Picture shows the card and drives the TV;
+//   snapshots decode the TV's current frame from the file with a second reader; frame steps are
+//   exact seeks on the TV.
 // - End: when the route goes, the TV stops external playback, the stream fails, or the receiver
 //   turns out to take sound only (a speaker), the native player picks up where the TV was. A
 //   sound-only route is remembered for the session, so it isn't tried again.
@@ -30,13 +36,15 @@ final class NativeAirPlayCast: NSObject {
 
   private var packager: NativeHlsPackager?
   private var server: NativeHlsServer?
+  private var base: URL?
   private var item: AVPlayerItem?
   private var audibleGroup: AVMediaSelectionGroup?
   private var legibleGroup: AVMediaSelectionGroup?
   private var observations: [NSKeyValueObservation] = []
   private var tokens: [NSObjectProtocol] = []
+  private var follow: Timer?
   private var audioNames: [Int: String] = [:]
-  private var subtitleNames: [Int: String] = [:]
+  private var subtitleNames: [String: String] = [:]
 
   /// The AVPlayer has taken over from the native player.
   private(set) var switched = false
@@ -45,9 +53,16 @@ final class NativeAirPlayCast: NSObject {
   private var ended = false
   private var wasExternal = false
   private var selectedAudio: Int?
-  private var selectedSubtitle: Int?
+  /// The selected subtitle by its native id ("s<track>" embedded, "x<index>" file).
+  private var selectedSubtitle: String?
+  /// The picture subtitle burnt into the stream the TV plays, if any.
+  private var burning: String?
   private var audioAtTakeOver: Int?
-  private var subtitleAtTakeOver: Int?
+  private var subtitleAtTakeOver: String?
+  /// Item loads in flight (a newer one supersedes an older).
+  private var loadGeneration = 0
+  /// Swapping to another master playlist: where the TV was, and whether the swap is under way.
+  private var swapPositionMs: Int64?
   private let routeId: String?
   private let sourceURL: URL
 
@@ -82,18 +97,25 @@ final class NativeAirPlayCast: NSObject {
   /// Prepares the stream off the main thread, then serves it and loads it into the AVPlayer.
   func start() {
     let url = sourceURL
+    let sidecars = native.castSidecars
     selectedAudio = native.selectedAudioTrack
-    selectedSubtitle = Self.textSubtitle(native.selectedSubtitleId)
+    selectedSubtitle = native.selectedSubtitleId
     let audio = selectedAudio, subtitle = selectedSubtitle
+    let picture = native.isPictureSubtitle(subtitle) ? subtitle : nil
     DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-      let packager = NativeHlsSource.matroska(url).map { NativeHlsPackager(source: $0, preferredAudio: audio, preferredSubtitle: subtitle) }
+      let packager = NativeHlsSource.matroska(url, sidecars: sidecars).map {
+        NativeHlsPackager(source: $0, preferredAudio: audio, preferredSubtitle: picture == nil ? subtitle : nil)
+      }
       let ready = packager?.prepare() ?? false
+      // A picture subtitle selected now plays burnt in from the start, if it can be.
+      let burn = ready ? picture.flatMap { packager?.canBurn($0) == true ? $0 : nil } : nil
       DispatchQueue.main.async {
         guard let self, !self.finished, let packager, ready else {
           packager?.stop()
           self?.end(.failed)
           return
         }
+        self.burning = burn
         self.serve(packager)
       }
     }
@@ -108,21 +130,39 @@ final class NativeAirPlayCast: NSObject {
     server.start { [weak self] base in
       guard let self, !self.finished else { return }
       guard let base else { return self.end(.failed) }
-      self.load(base.appendingPathComponent("master.m3u8"))
+      self.base = base
+      self.load()
     }
   }
 
-  private func load(_ url: URL) {
+  /// The master playlist of the stream the TV should play: with the burnt-in subtitle, if any.
+  private var masterURL: URL? {
+    guard let base else { return nil }
+    if let burning, let number = Int(burning.dropFirst()) { return base.appendingPathComponent("master-p\(number).m3u8") }
+    return base.appendingPathComponent("master.m3u8")
+  }
+
+  /// Loads the current master playlist; once playable it becomes the AVPlayer's item (the first
+  /// one, or a swap at the TV's current moment).
+  private func load() {
+    guard let url = masterURL else { return end(.failed) }
+    loadGeneration += 1
+    let generation = loadGeneration
     let asset = AVURLAsset(url: url)
     asset.loadValuesAsynchronously(forKeys: ["playable", "availableMediaCharacteristicsWithMediaSelectionOptions"]) { [weak self] in
       DispatchQueue.main.async {
-        guard let self, !self.finished else { return }
+        guard let self, !self.finished, generation == self.loadGeneration else { return }
         var error: NSError?
         guard asset.statusOfValue(forKey: "playable", error: &error) == .loaded, asset.isPlayable else { return self.end(.failed) }
         self.audibleGroup = asset.mediaSelectionGroup(forMediaCharacteristic: .audible)
         self.legibleGroup = asset.mediaSelectionGroup(forMediaCharacteristic: .legible)
         let item = AVPlayerItem(asset: asset)
         item.audioTimePitchAlgorithm = .timeDomain
+        if self.switched {
+          // The TV goes on from where it is in the other stream.
+          self.swapPositionMs = AvPlayerSession.ms(self.player.currentTime())
+          self.player.pause()
+        }
         self.item = item
         self.observe(item)
         self.player.replaceCurrentItem(with: item)
@@ -131,6 +171,7 @@ final class NativeAirPlayCast: NSObject {
   }
 
   private func observe(_ item: AVPlayerItem) {
+    unobserve()
     observations = [
       item.observe(\.status, options: [.new]) { [weak self] item, _ in
         avOnMain { self?.statusChanged(item) }
@@ -139,7 +180,10 @@ final class NativeAirPlayCast: NSObject {
         avOnMain { self?.externalChanged(player.isExternalPlaybackActive) }
       },
       player.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
-        avOnMain { self?.onChange() }
+        avOnMain {
+          self?.followTV()
+          self?.onChange()
+        }
       },
     ]
     let center = NotificationCenter.default
@@ -155,16 +199,25 @@ final class NativeAirPlayCast: NSObject {
     ]
   }
 
+  private func unobserve() {
+    for o in observations { o.invalidate() }
+    observations = []
+    for t in tokens { NotificationCenter.default.removeObserver(t) }
+    tokens = []
+  }
+
   private func statusChanged(_ item: AVPlayerItem) {
     guard item === self.item, !finished else { return }
     switch item.status {
     case .readyToPlay where !switched: takeOver(item)
+    case .readyToPlay where swapPositionMs != nil: finishSwap(item)
     case .failed: end(.failed)
     default: onChange()
     }
   }
 
-  /// The item is ready: the native player pauses and the TV goes on from the same moment.
+  /// The item is ready: the native player pauses and holds, and the TV goes on from the same
+  /// moment.
   private func takeOver(_ item: AVPlayerItem) {
     switched = true
     wantsPlay = native.wantsPlayback
@@ -175,14 +228,17 @@ final class NativeAirPlayCast: NSObject {
     player.isMuted = state.muted
     desiredRate = Float(min(max(state.rate, 0.25), 2))
     selectedAudio = native.selectedAudioTrack
-    selectedSubtitle = Self.textSubtitle(native.selectedSubtitleId)
+    selectedSubtitle = native.selectedSubtitleId
     audioAtTakeOver = selectedAudio
     subtitleAtTakeOver = selectedSubtitle
+    native.holdForCast(self, routeName: Self.airPlayRoute?.portName)
+    startFollowing()
     applySelection(item)
     player.seek(to: CMTime(value: positionMs, timescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
       avOnMain {
         guard let self, !self.finished else { return }
         if self.wantsPlay { self.startRate() }
+        self.followTV()
         self.onChange()
       }
     }
@@ -194,13 +250,35 @@ final class NativeAirPlayCast: NSObject {
     onChange()
   }
 
+  /// The swapped-in item is ready: on from where the TV was, playing if it played.
+  private func finishSwap(_ item: AVPlayerItem) {
+    let positionMs = swapPositionMs ?? 0
+    applySelection(item)
+    player.seek(to: CMTime(value: positionMs, timescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+      avOnMain {
+        guard let self, !self.finished, item === self.item else { return }
+        self.swapPositionMs = nil
+        if self.wantsPlay && !self.ended { self.startRate() }
+        self.followTV()
+        self.onChange()
+        // The route should still carry the picture; if it doesn't within a moment, hand back.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+          guard let self, !self.finished, self.swapPositionMs == nil, !self.player.isExternalPlaybackActive else { return }
+          self.end(.routeGone)
+        }
+      }
+    }
+    onChange()
+  }
+
   private func applySelection(_ item: AVPlayerItem) {
     if let group = audibleGroup, let number = selectedAudio, let name = audioNames[number],
        let option = group.options.first(where: { $0.displayName == name }) {
       item.select(option, in: group)
     }
     if let group = legibleGroup {
-      if let number = selectedSubtitle, let name = subtitleNames[number],
+      // A burnt-in subtitle is in the picture: no text subtitle over it.
+      if burning == nil, let id = selectedSubtitle, let name = subtitleNames[id],
          let option = group.options.first(where: { $0.displayName == name }) {
         item.select(option, in: group)
       } else if group.allowsEmptySelection {
@@ -212,7 +290,8 @@ final class NativeAirPlayCast: NSObject {
   private func externalChanged(_ active: Bool) {
     if active {
       wasExternal = true
-    } else if wasExternal && switched {
+    } else if wasExternal && switched && swapPositionMs == nil {
+      // (A swap replaces the item, which may drop external playback for a moment.)
       end(.routeGone)
     }
     onChange()
@@ -224,12 +303,28 @@ final class NativeAirPlayCast: NSObject {
     if Self.airPlayRoute == nil { end(.routeGone) }
   }
 
+  // MARK: - Following the TV
+
+  /// The held native player's clock follows the TV (Picture in Picture's progress, snapshots).
+  private func startFollowing() {
+    follow?.invalidate()
+    let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.followTV() }
+    RunLoop.main.add(timer, forMode: .common)
+    follow = timer
+  }
+
+  private func followTV() {
+    guard switched, !finished, swapPositionMs == nil else { return }
+    native.followCast(positionNs: AvPlayerSession.ms(player.currentTime()) * 1_000_000,
+                      rate: player.timeControlStatus == .playing ? player.rate : 0)
+  }
+
   // MARK: - Ending
 
   /// Ends the cast; the native player continues from where the TV was.
   func end(_ reason: End) {
     guard !finished else { return }
-    let positionMs = switched ? AvPlayerSession.ms(player.currentTime()) : nil
+    let positionMs = switched ? (swapPositionMs ?? AvPlayerSession.ms(player.currentTime())) : nil
     let resume = wantsPlay && !ended
     let wasSwitched = switched
     teardown()
@@ -239,19 +334,19 @@ final class NativeAirPlayCast: NSObject {
     default: break
     }
     if wasSwitched {
+      native.releaseFromCast()
       // Tracks changed on the TV carry over.
       if let audio = selectedAudio, audio != audioAtTakeOver {
         native.selectTrack(kind: "audio", trackId: "a\(audio)")
       }
       if selectedSubtitle != subtitleAtTakeOver {
-        native.selectTrack(kind: "subtitle", trackId: selectedSubtitle.map { "s\($0)" })
+        native.selectTrack(kind: "subtitle", trackId: selectedSubtitle)
       }
-      if let positionMs {
-        let native = self.native
-        Task { @MainActor in
-          await native.seek(positionMs: positionMs, exact: true)
-          if resume { native.play() }
-        }
+      let native = self.native
+      let target = positionMs ?? native.positionMs
+      Task { @MainActor in
+        await native.seek(positionMs: target, exact: true)
+        if resume { native.play() }
       }
     }
     onEnd(reason)
@@ -261,14 +356,14 @@ final class NativeAirPlayCast: NSObject {
   func cancel() {
     guard !finished else { return }
     teardown()
+    native.releaseFromCast()
   }
 
   private func teardown() {
     finished = true
-    for o in observations { o.invalidate() }
-    observations = []
-    for t in tokens { NotificationCenter.default.removeObserver(t) }
-    tokens = []
+    unobserve()
+    follow?.invalidate()
+    follow = nil
     if item != nil, player.currentItem === item {
       player.pause()
       player.replaceCurrentItem(with: nil)
@@ -294,6 +389,7 @@ final class NativeAirPlayCast: NSObject {
   func play() {
     guard switched else { return native.play() }
     wantsPlay = true
+    guard swapPositionMs == nil else { return onChange() } // the swap starts it
     if ended {
       ended = false
       player.seek(to: .zero) { [weak self] _ in avOnMain { if self?.wantsPlay == true { self?.startRate() } } }
@@ -307,6 +403,7 @@ final class NativeAirPlayCast: NSObject {
     guard switched else { return native.pause() }
     wantsPlay = false
     player.pause()
+    followTV()
     onChange()
   }
 
@@ -314,12 +411,38 @@ final class NativeAirPlayCast: NSObject {
   func seek(positionMs: Int64, exact: Bool) async {
     guard switched else { return await native.seek(positionMs: positionMs, exact: exact) }
     ended = false
+    if swapPositionMs != nil {
+      // Mid-swap: the new item starts there instead.
+      swapPositionMs = max(0, positionMs)
+      return onChange()
+    }
     let tolerance: CMTime = exact ? .zero : .positiveInfinity
     await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
       player.seek(to: CMTime(value: max(0, positionMs), timescale: 1000), toleranceBefore: tolerance,
                   toleranceAfter: tolerance) { _ in DispatchQueue.main.async { continuation.resume() } }
     }
+    followTV()
     onChange()
+  }
+
+  /// Steps [count] frames on the TV: paused, then an exact seek by that many frame lengths
+  /// (receivers don't step an AirPlay stream themselves).
+  func stepFrames(_ count: Int64) {
+    guard switched else { return native.stepFrames(count) }
+    guard count != 0 else { return }
+    pause()
+    let frameNs = native.frameDurationNs
+    let nowNs = AvPlayerSession.ms(player.currentTime()) * 1_000_000
+    let targetMs = max(0, nowNs + Int64(max(min(count, 1000), -1000)) * frameNs) / 1_000_000
+    Task { @MainActor in await self.seek(positionMs: targetMs, exact: true) }
+  }
+
+  /// The TV's current frame as PNG, decoded from the file with a second reader.
+  @MainActor
+  func snapshot() async -> Data? {
+    guard switched else { return await native.snapshot() }
+    let positionMs = swapPositionMs ?? AvPlayerSession.ms(player.currentTime())
+    return await native.snapshot(atNs: positionMs * 1_000_000)
   }
 
   func setRate(_ rate: Double) {
@@ -341,7 +464,8 @@ final class NativeAirPlayCast: NSObject {
     onChange()
   }
 
-  /// Audio and text subtitle tracks switch on the TV; picture subtitles can't go there.
+  /// Audio and text subtitles switch on the TV; a picture subtitle swaps to the stream with it
+  /// burnt in (and back when a text subtitle or none is chosen).
   func selectTrack(kind: String, trackId: String?) {
     guard switched, let item else { return native.selectTrack(kind: kind, trackId: trackId) }
     switch kind {
@@ -350,10 +474,14 @@ final class NativeAirPlayCast: NSObject {
       selectedAudio = number
     case "subtitle":
       if let trackId {
-        guard let number = Self.textSubtitle(trackId), subtitleNames[number] != nil else { return }
-        selectedSubtitle = number
-      } else {
-        selectedSubtitle = nil
+        guard subtitleNames[trackId] != nil else { return }
+        if native.isPictureSubtitle(trackId) { return burn(trackId) }
+      }
+      selectedSubtitle = trackId
+      if burning != nil {
+        burning = nil
+        load()
+        return onChange()
       }
     default:
       return
@@ -362,21 +490,41 @@ final class NativeAirPlayCast: NSObject {
     onChange()
   }
 
-  /// The track number of a native subtitle id when it is an embedded track ("s<number>").
-  private static func textSubtitle(_ id: String?) -> Int? {
-    guard let id, id.hasPrefix("s") else { return nil }
-    return Int(id.dropFirst())
+  /// Swaps to the stream with picture subtitle [id] burnt in (its variant is made off the main
+  /// thread first; one that can't be made leaves the subtitle as it was).
+  private func burn(_ id: String) {
+    guard id != burning, let packager else {
+      selectedSubtitle = id
+      return onChange()
+    }
+    let previous = selectedSubtitle
+    selectedSubtitle = id
+    onChange()
+    DispatchQueue.global(qos: .userInitiated).async { [weak self, weak packager] in
+      let ok = packager?.canBurn(id) ?? false
+      DispatchQueue.main.async {
+        guard let self, !self.finished, self.selectedSubtitle == id else { return }
+        guard ok else {
+          self.selectedSubtitle = previous
+          return self.onChange()
+        }
+        self.burning = id
+        self.load()
+        self.onChange()
+      }
+    }
   }
 
   // MARK: - State
 
   /// The state Dart sees: the native player's until the take-over, then the TV's position and
-  /// status with the native track list (same ids) and the AirPlay route.
+  /// status with the native track list (same ids), the AirPlay route and the held player's
+  /// Picture in Picture.
   func makeState(playerId: Int64) -> AvStateMsg {
     let base = native.makeState(playerId: playerId)
     guard switched, let item else { return base }
     let status: String
-    if item.status != .readyToPlay {
+    if swapPositionMs != nil || item.status != .readyToPlay {
       status = "buffering"
     } else if ended {
       status = "ended"
@@ -387,18 +535,16 @@ final class NativeAirPlayCast: NSObject {
       default: status = "paused"
       }
     }
-    let now = item.currentTime()
+    let now = swapPositionMs.map { CMTime(value: $0, timescale: 1000) } ?? item.currentTime()
     var buffered: Int64 = 0
     for value in item.loadedTimeRanges where value.timeRangeValue.end >= now {
       buffered = AvPlayerSession.ms(value.timeRangeValue.end)
       break
     }
-    let external = player.isExternalPlaybackActive
-    let subtitleId = selectedSubtitle.map { "s\($0)" }
     let tracks = base.tracks.map { t -> AvTrackMsg in
       switch t.kind {
       case "audio": return AvTrackMsg(id: t.id, kind: t.kind, selected: t.id == "a\(selectedAudio ?? -1)", title: t.title, language: t.language)
-      case "subtitle": return AvTrackMsg(id: t.id, kind: t.kind, selected: t.id == subtitleId, title: t.title, language: t.language)
+      case "subtitle": return AvTrackMsg(id: t.id, kind: t.kind, selected: t.id == selectedSubtitle, title: t.title, language: t.language)
       default: return t
       }
     }
@@ -414,13 +560,28 @@ final class NativeAirPlayCast: NSObject {
       width: base.width,
       height: base.height,
       isLive: false,
-      pipPossible: false,
-      pipActive: false,
-      externalPlaybackActive: external,
-      externalRouteName: external ? Self.airPlayRoute?.portName : nil,
+      pipPossible: base.pipPossible,
+      pipActive: base.pipActive,
+      // From the take-over on the picture is the TV's (a sound-only receiver hands back).
+      externalPlaybackActive: true,
+      externalRouteName: Self.airPlayRoute?.portName,
       tracks: tracks,
       errorCode: nil,
       errorMessage: nil
     )
+  }
+}
+
+// MARK: - Picture in Picture while cast
+
+extension NativeAirPlayCast: NativeCastRemote {
+  var isPlayingOnTV: Bool { wantsPlay && !ended }
+
+  func skip(byMs ms: Int64, completion: @escaping () -> Void) {
+    let nowMs = swapPositionMs ?? AvPlayerSession.ms(player.currentTime())
+    Task { @MainActor in
+      await self.seek(positionMs: max(0, nowMs + ms), exact: false)
+      completion()
+    }
   }
 }
