@@ -117,7 +117,7 @@ final class WmaDecoder: NativePcmDecoder {
     channels = f.channels
     outputFormat = outFormat
     blockAlign = f.blockAlign
-    packetNs = Int64(Double(f.blockAlign * 8) / Double(f.bitRate) * 1_000_000_000)
+    packetNs = f.bitRate > 0 ? Bytes.ns(Double(f.blockAlign * 8) / Double(f.bitRate) * 1_000_000_000) : 0
 
     let flags2 = (version == 1 ? f.extra16(2) : f.extra16(4)) ?? 0
     useExpVlc = flags2 & 1 != 0

@@ -148,7 +148,7 @@ final class FlvDemuxer: MediaReader {
       if let info = Self.sequenceInfo(record, codec: codec) { info.apply(to: &t) }
     }
     if t.width == 0, let size = metadataSize { (t.width, t.height) = size }
-    if let rate = metadataFrameRate, rate > 0, t.defaultDurationNs == nil { t.defaultDurationNs = Int64(1_000_000_000 / rate) }
+    if let rate = metadataFrameRate, rate > 0, t.defaultDurationNs == nil { t.defaultDurationNs = Bytes.ns(1_000_000_000 / rate) }
     return t
   }
 

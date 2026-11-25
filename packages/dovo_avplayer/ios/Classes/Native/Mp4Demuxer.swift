@@ -69,8 +69,22 @@ final class Mp4Demuxer: MediaReader {
     var allSync = true
     var lastDuration: Int64 = 0
     var next = 0
+    /// A fragmented file whose movie box lists samples too (a recording cut before its fragments
+    /// took over): that table, played before the first fragment.
+    var movieTable: (offsets: [Int64], sizes: [UInt32], dts: [Int64], cts: [Int32], syncs: [Int], allSync: Bool,
+                     lastDuration: Int64, descIndex: [UInt8])?
 
     var count: Int { offsets.count }
+
+    /// Back to the movie box's own samples; false when it has none.
+    func restoreMovieTable() -> Bool {
+      guard let m = movieTable else { return false }
+      (offsets, sizes, dts, cts, syncs, allSync, lastDuration, descIndex) =
+        (m.offsets, m.sizes, m.dts, m.cts, m.syncs, m.allSync, m.lastDuration, m.descIndex)
+      next = 0
+      decodeEnd = (m.dts.last ?? 0) + m.lastDuration
+      return true
+    }
 
     func ns(_ t: Int64) -> Int64 {
       guard timescale > 0 else { return 0 }
@@ -165,9 +179,14 @@ final class Mp4Demuxer: MediaReader {
     reading = all.filter { $0.media.kind != .other && !$0.descriptions.isEmpty }
     guard !reading.isEmpty else { return nil }
     if fragmented {
+      for t in reading where t.count > 0 {
+        t.movieTable = (t.offsets, t.sizes, t.dts, t.cts, t.syncs, t.allSync, t.lastDuration, t.descIndex)
+        t.decodeEnd = (t.dts.last ?? 0) + t.lastDuration
+      }
       buildFragmentIndex()
       nextBox = firstFragment
-      _ = loadFragment()
+      // The movie box's samples come first when it has some; else the first fragment's.
+      if !reading.contains(where: { $0.movieTable != nil }) { _ = loadFragment() }
     }
     for t in reading { finishTrack(t) }
     var audioSeen = false, videoSeen = false
@@ -1279,11 +1298,12 @@ final class Mp4Demuxer: MediaReader {
     seekVideoOffset = nil
     seekOthersNs = nil
     awaitVideoSync = anchor?.media.kind == .video
-    guard ns > 0, !fragmentIndex.isEmpty else {
+    let beforeFragments = fragmentIndex.first.map { ns < $0.ns } ?? true
+    guard ns > 0, !fragmentIndex.isEmpty, !(beforeFragments && reading.contains { $0.movieTable != nil }) else {
       nextBox = firstFragment
       for t in reading {
         t.clearSamples()
-        t.decodeEnd = 0
+        if !t.restoreMovieTable() { t.decodeEnd = 0 }
       }
       return
     }

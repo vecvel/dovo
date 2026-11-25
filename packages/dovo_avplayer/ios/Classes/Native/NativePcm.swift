@@ -171,12 +171,14 @@ enum NativePcm {
     let rate = asbd.mSampleRate
     let ptsNs = NativeSamples.ns(CMSampleBufferGetPresentationTimeStamp(sample))
     var first = 0
-    if fromNs > ptsNs { first = Int((Double(fromNs - ptsNs) * rate / 1e9).rounded()) }
+    // Frame counts from times: clamped, so a damaged time or rate can't trap the conversion.
+    func count(_ ns: Int64) -> Int { Int(max(-1e15, min(1e15, (Double(ns) * rate / 1e9).rounded()))) }
+    if fromNs > ptsNs { first = count(fromNs - ptsNs) }
     var last = frames
-    if endPaddingNs > 0 { last -= Int((Double(endPaddingNs) * rate / 1e9).rounded()) }
+    if endPaddingNs > 0 { last -= count(endPaddingNs) }
     if let stated {
-      let decodedNs = Int64(Double(frames) / rate * 1e9)
-      if decodedNs - stated.ns > stated.precisionNs { last = min(last, Int((Double(stated.ns) * rate / 1e9).rounded())) }
+      let decodedNs = Bytes.ns(Double(frames) / rate * 1e9)
+      if decodedNs - stated.ns > stated.precisionNs { last = min(last, count(stated.ns)) }
     }
     first = max(0, first)
     last = min(frames, last)

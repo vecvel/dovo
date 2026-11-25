@@ -100,9 +100,9 @@ final class NativeAudioConcealer: NativePcmDecoder {
     }
     let frames = CMSampleBufferGetNumSamples(sample)
     let start = NativeSamples.ns(CMSampleBufferGetPresentationTimeStamp(sample))
-    lastEndNs = start + Int64(Double(frames) / layout.rate * 1_000_000_000)
+    lastEndNs = start + Bytes.ns(Double(frames) / layout.rate * 1_000_000_000)
     lastFormat = format
-    let keep = min(frames, Int(Double(Self.fadeNs) / 1_000_000_000 * layout.rate))
+    let keep = min(frames, Int(min(Double(frames), Double(Self.fadeNs) / 1_000_000_000 * layout.rate)))
     if keep > 0, let values = Self.floats(sample), values.count >= frames * layout.channels {
       lastFrames = Array(values[((frames - keep) * layout.channels)..<(frames * layout.channels)])
     } else {
@@ -116,7 +116,7 @@ final class NativeAudioConcealer: NativePcmDecoder {
     guard let layout = Self.layout(format), var body = Self.floats(out) else { return nil }
     let ch = layout.channels
     let frames = min(CMSampleBufferGetNumSamples(out), body.count / ch)
-    let fade = max(1, Int(Double(Self.fadeNs) / 1_000_000_000 * layout.rate))
+    let fade = max(1, Int(min(4096, Double(Self.fadeNs) / 1_000_000_000 * layout.rate)))
     // Fade in the new buffer's start (raised cosine).
     let fadeIn = min(fade, frames)
     for i in 0..<fadeIn {
@@ -131,9 +131,10 @@ final class NativeAudioConcealer: NativePcmDecoder {
     }
     // The gap in frames: a fade-out tail (the last good frames mirrored at the junction, so the
     // level carries on from where it stopped), then zeros.
-    let gapFrames = Int((Double(gapNs) / 1_000_000_000 * layout.rate).rounded())
     // A rate or a gap no real stream has (damaged headers): no fill.
-    guard layout.rate <= 768_000, (gapFrames + frames) * ch <= 1 << 22 else { return nil }
+    guard layout.rate <= 768_000 else { return nil }
+    let gapFrames = Int((Double(gapNs) / 1_000_000_000 * layout.rate).rounded())
+    guard (gapFrames + frames) * ch <= 1 << 22 else { return nil }
     var filled = [Float](repeating: 0, count: (gapFrames + frames) * ch)
     let have = lastFrames.count / ch
     let tail = min(fade, gapFrames, have)

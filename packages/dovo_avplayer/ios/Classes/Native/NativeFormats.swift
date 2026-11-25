@@ -157,6 +157,8 @@ enum NativeFormats {
   }
 
   private static func make(_ codec: CMVideoCodecType, _ t: MediaTrack, _ extensions: [CFString: Any]) -> CMVideoFormatDescription? {
+    // A size no decoder takes (a damaged header) describes nothing.
+    guard (0...65535).contains(t.width), (0...65535).contains(t.height) else { return nil }
     var description: CMVideoFormatDescription?
     let status = CMVideoFormatDescriptionCreate(
       allocator: kCFAllocatorDefault, codecType: codec, width: Int32(t.width), height: Int32(t.height),
@@ -279,7 +281,7 @@ enum NativeFormats {
     /// Leading samples to drop (Opus / AAC priming).
     let delayNs: Int64
 
-    var frameNs: Int64 { framesPerPacket > 0 ? Int64(Double(framesPerPacket) / sampleRate * 1_000_000_000) : 20_000_000 }
+    var frameNs: Int64 { framesPerPacket > 0 ? Bytes.ns(Double(framesPerPacket) / sampleRate * 1_000_000_000) : 20_000_000 }
 
     /// A fresh decoder to PCM (each player or writer owns its own: decoders keep state), with
     /// click-free gaps where a damaged packet decodes to nothing.
@@ -435,7 +437,8 @@ enum NativeFormats {
     case "A_OPUS": return 20_000_000
     default: return nil
     }
-    return Int64(frames / t.sampleRate * 1_000_000_000)
+    guard t.sampleRate > 0 else { return nil }
+    return Bytes.ns(frames / t.sampleRate * 1_000_000_000)
   }
 
   private struct AscInfo {
