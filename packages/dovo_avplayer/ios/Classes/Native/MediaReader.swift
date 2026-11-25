@@ -116,6 +116,8 @@ struct MediaPacket {
 /// The containers the engine reads.
 enum MediaContainer: String {
   case matroska, mpegTs, mpegPs, avi, flv, ogg, asf, mp4
+  /// A standalone audio file (RawAudioReader: AMR, APE, WavPack, TTA, Musepack, DSD, AC-4).
+  case rawAudio
 }
 
 /// A container reader: tracks, length and compressed packets in storage order.
@@ -148,10 +150,10 @@ typealias MkvAttachment = MediaAttachment
 /// Opens the right reader for a file or link.
 enum MediaReaders {
   /// Extensions the engine tries; the first bytes decide the reader (a mislabelled file still opens).
-  static let extensions: Set<String> = [
+  static let extensions: Set<String> = Set([
     "mkv", "webm", "ts", "m2ts", "mts", "m2t", "tsv", "avi", "flv", "ogg", "ogv", "oga", "opus", "asf", "wmv", "wma",
     "mpg", "mpeg", "vob", "m2p",
-  ]
+  ]).union(RawAudioReaders.extensions)
 
   /// MP4 / QuickTime: AVPlayer's own, so the engine reads them only when AVPlayer refuses one.
   static let fallbackExtensions: Set<String> = ["mp4", "m4v", "mov"]
@@ -175,6 +177,8 @@ enum MediaReaders {
   /// The reader for [url], or nil when no reader knows the file.
   static func open(_ url: URL) -> MediaReader? {
     guard let source = ByteSources.open(url) else { return nil }
+    if RawAudioReaders.extensions.contains(url.pathExtension.lowercased()),
+       let raw = RawAudioReaders.open(source, extension: url.pathExtension.lowercased(), url: url) { return raw }
     let reader = open(source, extension: url.pathExtension.lowercased())
     if let ps = reader as? MpegPsDemuxer, let palette = MpegPsDemuxer.discPalette(forVob: url) { ps.useDiscPalette(palette) }
     return reader
@@ -193,9 +197,11 @@ enum MediaReaders {
     case .ogg: return OggDemuxer(source: source)
     case .asf: return AsfDemuxer(source: source)
     case .mp4: return Mp4Demuxer(source: source)
+    case .rawAudio: return RawAudioReaders.open(source, extension: ext)
     case nil:
       // A transport stream that starts mid-packet resyncs inside the reader.
       if ["ts", "m2ts", "mts", "m2t", "tsv"].contains(ext) { return MpegTsDemuxer(source: source) }
+      if let raw = RawAudioReaders.open(source, extension: ext) { return raw }
       // A program stream whose first pack isn't at offset 0 (the reader finds it).
       return ["mpg", "mpeg", "vob", "m2p"].contains(ext) ? MpegPsDemuxer(source: source) : nil
     }

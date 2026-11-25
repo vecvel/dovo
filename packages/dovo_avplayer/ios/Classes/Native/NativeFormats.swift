@@ -368,7 +368,8 @@ enum NativeFormats {
       cookies = [config]
       passthrough = false
     default:
-      return nil
+      // AMR, Monkey's Audio, WavPack, TTA, Musepack, DSD, AC-4, MPEG-H (NativeAudioFormats).
+      return NativeAudioFormats.audio(t)
     }
     guard rate > 0, channels > 0 else { return nil }
     asbd.mSampleRate = rate

@@ -22,7 +22,7 @@ let args = CommandLine.arguments
 guard args.count >= 3 else { fail("usage: native_codecs dts|thd|mkvaudio|rewrap|hls|hlsserve <file> [out]") }
 // Modes that read the file through a reader don't load it whole.
 let data: Data = {
-  if ["mkvaudio", "rewrap", "hls", "hlsserve"].contains(args[1]) { return Data() }
+  if ["mkvaudio", "rewrap", "hls", "hlsserve", "rawpcm", "demux"].contains(args[1]) { return Data() }
   guard let bytes = FileManager.default.contents(atPath: args[2]) else { fail("can't read the file") }
   return bytes
 }()
@@ -186,6 +186,47 @@ case "xll":
     offset = next + ext.size
     frame += 1
   }
+case "rawpcm":
+  // The first audio track of any file through its reader and decoder, written as raw PCM: integer
+  // decoders as signed 32-bit little-endian, left-justified (compare with the oracle's s32le);
+  // float decoders and float formats as float32 little-endian. A fourth argument seeks first
+  // (seconds); `tags` as the fifth prints the file's tags.
+  guard args.count >= 4, let reader = MediaReaders.open(URL(fileURLWithPath: args[2])) else { fail("usage: rawpcm in out [seconds]") }
+  guard let track = reader.tracks.first(where: { $0.kind == .audio }) else { fail("no audio track") }
+  guard let format = NativeFormats.audio(track), let decoder = format.makeDecoder() else { fail("no decoder for \(track.codecId)") }
+  if args.count >= 5, let seconds = Double(args[4]) { reader.seek(toNs: Int64(seconds * 1e9), videoTrack: nil) }
+  if let raw = reader as? RawAudioReader {
+    for (k, v) in raw.tags.fields.sorted(by: { $0.key < $1.key }) { print("tag \(k)=\(v)") }
+    if let cover = raw.tags.cover { print("cover \(raw.tags.coverMime ?? "?") \(cover.count) bytes") }
+  }
+  let integer = decoder as? NativeIntegerPcmDecoder
+  var out = Data()
+  var packets = 0, failed = 0
+  let started = Date()
+  while let p = reader.nextPacket() {
+    guard p.track == track.number else { continue }
+    packets += 1
+    if let integer {
+      guard let samples = integer.decodeSamples(p.data) else { failed += 1; continue }
+      let shift = integer.isFloat ? 0 : 32 - integer.bitsPerSample
+      samples.withUnsafeBufferPointer { b in
+        var shifted = [Int32](repeating: 0, count: b.count)
+        for i in 0..<b.count { shifted[i] = b[i] << Int32(shift) }
+        shifted.withUnsafeBytes { out.append(contentsOf: $0) }
+      }
+    } else if let sample = decoder.decode(p.data, ptsNs: p.ptsNs), let block = CMSampleBufferGetDataBuffer(sample) {
+      let length = CMBlockBufferGetDataLength(block)
+      var bytes = Data(count: length)
+      _ = bytes.withUnsafeMutableBytes { CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: length, destination: $0.baseAddress!) }
+      out.append(bytes)
+    } else {
+      failed += 1
+    }
+  }
+  try! out.write(to: URL(fileURLWithPath: args[3]))
+  print("rawpcm codec=\(track.codecId) rate=\(decoder.sampleRate) ch=\(decoder.channels) "
+    + "kind=\(integer.map { $0.isFloat ? "float" : "s\($0.bitsPerSample)" } ?? "f32") packets=\(packets) failed=\(failed) "
+    + "duration=\(reader.durationNs / 1_000_000)ms bytes=\(out.count) in \(String(format: "%.3f", Date().timeIntervalSince(started)))s")
 case "demux":
   // Any container through its reader: tracks, then per track the packet count, keyframes, first
   // and last time; with a third argument (seconds), a seek there first.
