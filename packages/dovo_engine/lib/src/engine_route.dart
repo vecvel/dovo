@@ -18,10 +18,11 @@ const Set<String> avPlayerExtensions = {'mp4', 'mov', 'm4v', 'm4a', 'mp3', 'aac'
 /// (`.rm`, `.rmvb`), with Apple's hardware decoders and Dovo's own) may play when it is on
 /// (docs/v1.2/player/NATIVE_ENGINE.md): local files and http(s) links. The native probe decides per
 /// file (a WMV with VC-1 video, an Xvid AVI, a Theora OGV are refused); whatever it can't play goes
-/// to libmpv as before. Audio-only extensions are left out: the native engine plays video files.
+/// to libmpv as before. Audio-only extensions are left out (other players take them), except RealAudio
+/// `.ra`: on iOS only the native engine plays it. `.ram` is a playlist of links, not audio, and stays out.
 const Set<String> nativeEngineExtensions = {
   'mkv', 'webm', 'ts', 'm2ts', 'mts', 'm2t', 'avi', 'flv', 'ogv', 'asf', 'wmv', 'mpg', 'mpeg', 'vob', //
-  'rm', 'rmvb', //
+  'rm', 'rmvb', 'ra', //
   ...discExtensions,
 };
 

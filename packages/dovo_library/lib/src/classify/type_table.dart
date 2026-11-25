@@ -159,7 +159,7 @@ const List<TypeRow> typeTable = [
     },
     mimes: {'application/ogg'},
     mimePrefixes: {'audio/'},
-    extensions: {'mp3', 'm4a', 'aac', 'wav', 'aif', 'aiff', 'flac', 'ogg', 'oga', 'opus', 'wma'},
+    extensions: {'mp3', 'm4a', 'aac', 'wav', 'aif', 'aiff', 'flac', 'ogg', 'oga', 'opus', 'wma', 'ra'},
   ),
   TypeRow(
     id: 'pdf',

@@ -257,11 +257,11 @@ void main() {
         expect(host.opened, isEmpty);
       });
 
-      test('an MKV link asks the native side; a RealAudio file still goes straight to libmpv', () async {
+      test('an MKV link asks the native side; a RealAudio playlist (.ram) still goes straight to libmpv', () async {
         await native.open(MediaSource.network('https://cdn.example/a.mkv'));
         expect(native.activeKind, PlaybackEngineKind.avPlayer);
         expect(host.canPlayUrls, ['https://cdn.example/a.mkv']);
-        await native.open(MediaSource.file('/m/a.ra'));
+        await native.open(MediaSource.file('/m/a.ram'));
         expect(native.activeKind, PlaybackEngineKind.mpv);
         expect(host.canPlayUrls, hasLength(1));
       });
