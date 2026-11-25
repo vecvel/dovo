@@ -43,6 +43,8 @@ enum NativeVideoDecoders {
     "V_MPEG2": { Mpeg2VideoDecoder(track: $0) },
     "V_MPEG1": { Mpeg2VideoDecoder(track: $0) },
     "V_THEORA": { TheoraDecoder(track: $0) },
+    "V_VP8": { Vp8Decoder(track: $0) },
+    "V_VP9": { Vp9Decoder(track: $0) },
   ]
 
   /// A software decoder for [track], or nil when there is none (the hardware path or libmpv plays it).

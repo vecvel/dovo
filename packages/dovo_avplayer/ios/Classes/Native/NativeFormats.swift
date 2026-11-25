@@ -64,6 +64,7 @@ enum NativeFormats {
 
   static func video(_ t: MediaTrack) -> CMVideoFormatDescription? {
     if let codec = mpegVideoCodecs[t.codecId] { return mpegVideo(t, codec) }
+    if t.codecId == "V_VP9" { return vp9(t) }
     guard t.kind == .video, !t.unsupportedEncoding, let (codec, atom) = videoCodecs[t.codecId],
           let config = t.codecPrivate, config.count > 6, t.width > 0, t.height > 0,
           hardwareDecodes(codec) else { return nil }
@@ -142,6 +143,56 @@ enum NativeFormats {
       allocator: kCFAllocatorDefault, codecType: codec, width: Int32(t.width), height: Int32(t.height),
       extensions: extensions as CFDictionary, formatDescriptionOut: &description)
     return status == noErr ? description : nil
+  }
+
+  /// VP9 for Apple's decoder where the device has one (after registering the supplemental
+  /// decoder), with a `vpcC` built from the WebM CodecPrivate features (profile 1, level 2, bit
+  /// depth 3, chroma subsampling 4) and the track's colour; nil sends VP9 to Dovo's own decoder.
+  private static func vp9(_ t: MediaTrack) -> CMVideoFormatDescription? {
+    guard t.kind == .video, !t.unsupportedEncoding, t.width > 0, t.height > 0 else { return nil }
+    if #available(iOS 26.2, *) { VTRegisterSupplementalVideoDecoderIfAvailable(kCMVideoCodecType_VP9) }
+    guard VTIsHardwareDecodeSupported(kCMVideoCodecType_VP9) else { return nil }
+    var profile = 0, level = 0, bitDepth = t.bitDepth ?? 8, chroma = 1
+    if let cp = t.codecPrivate {
+      let b = [UInt8](cp)
+      var i = 0
+      while i + 2 <= b.count {
+        let id = b[i], length = Int(b[i + 1])
+        guard i + 2 + length <= b.count else { break }
+        if length >= 1 {
+          let v = Int(b[i + 2])
+          switch id {
+          case 1: profile = v
+          case 2: level = v
+          case 3: bitDepth = v
+          case 4: chroma = v
+          default: break
+          }
+        }
+        i += 2 + length
+      }
+    }
+    if bitDepth > 8 && profile < 2 { profile = 2 }
+    if level == 0 {
+      // Level from the picture size (VP9 levels 2.0 to 6.0) when the container does not say.
+      let samples = t.width * t.height
+      let limits = [(36_864, 10), (73_728, 11), (122_880, 20), (245_760, 21), (552_960, 30), (983_040, 31),
+                    (2_228_224, 40), (8_912_896, 50), (35_651_584, 60)]
+      level = limits.first { samples <= $0.0 }?.1 ?? 62
+    }
+    let c = t.colour
+    var vpcc = Data([1, 0, 0, 0])
+    vpcc.append(UInt8(truncatingIfNeeded: profile))
+    vpcc.append(UInt8(truncatingIfNeeded: level))
+    vpcc.append(UInt8(truncatingIfNeeded: (bitDepth << 4) | ((chroma & 7) << 1) | (c.fullRange ? 1 : 0)))
+    vpcc.append(UInt8(truncatingIfNeeded: c.primaries ?? 2))
+    vpcc.append(UInt8(truncatingIfNeeded: c.transfer ?? 2))
+    vpcc.append(UInt8(truncatingIfNeeded: c.matrix ?? 2))
+    vpcc.append(contentsOf: [0, 0])
+    var extensions = colourExtensions(t)
+    addPixelAspect(t, to: &extensions)
+    extensions[kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms] = ["vpcC": vpcc]
+    return make(kCMVideoCodecType_VP9, t, extensions)
   }
 
   /// The colour extensions of the track's Colour element (ISO/IEC 23091-2 code points).
