@@ -249,7 +249,8 @@ struct BdPlaylist {
 
 /// `CLIPINF/nnnnn.clpi`.
 struct BdClipInfo {
-  /// One entry point: a keyframe's PTS (90 kHz) and the source packet it starts in.
+  /// One entry point: a keyframe's PTS (90 kHz, its low nine bits cleared: the map stores only the
+  /// bits above them) and the source packet it starts in.
   struct EntryPoint {
     let pts: Int64
     let packet: Int64

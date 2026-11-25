@@ -1532,6 +1532,6 @@ protocol NativeCastRemote: AnyObject {
 
 /// Why a disc didn't open, handed from the demux queue to the main thread through the open's
 /// continuation (written before it resumes, read after).
-private final class DiscFailureBox {
+private final class DiscFailureBox: @unchecked Sendable {
   var value: DiscError?
 }

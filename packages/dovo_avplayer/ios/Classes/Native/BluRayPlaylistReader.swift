@@ -263,23 +263,19 @@ final class BluRayPlaylistReader: MediaReader, MediaChapterProviding, MediaDiscI
 
   // MARK: - Keyframes (AirPlay)
 
-  /// Keyframes straight from the EP maps (every entry point is one), else from each clip's own
-  /// scan; every item start after the first may change the configuration.
+  /// Keyframes from each clip's own scan, cut to the items' in and out times; every item start
+  /// after the first may change the configuration.
   func scanKeyframes(videoTrack: Int, progress: (Int64, Bool) -> Bool) -> (keys: [Int64], changes: [Int64], endNs: Int64)? {
     var keys: [Int64] = []
     var changes: [Int64] = []
     for (i, item) in playlist.items.enumerated() {
       guard let source = disc.clipSource(item.clip), let reader = MpegTsDemuxer(source: source) else { return nil }
       let shift = Self.signedDelta(reader.startPts90k, item.inTime * 2) * 100_000 / 9
-      var found: [Int64] = []
-      if let points = disc.clipInfo(item.clip)?.entryPoints[videoTrack], !points.isEmpty {
-        found = points.map { Self.signedDelta($0.pts, reader.startPts90k) * 100_000 / 9 }
-      } else {
-        guard let scanned = reader.scanKeyframes(videoTrack: videoTrack, progress: { _, _ in true }) else { return nil }
-        found = scanned.keys
-      }
+      // The clip's own fast scan: EP map times keep only the PTS bits above the ninth, too coarse
+      // to name the exact keyframe times the reader hands out.
+      guard let scanned = reader.scanKeyframes(videoTrack: videoTrack, progress: { _, _ in true }) else { return nil }
       var first = true
-      for k in found.sorted() {
+      for k in scanned.keys.sorted() {
         let inItem = k + shift
         guard inItem >= 0, inItem < lengths[i] else { continue }
         let ns = starts[i] + inItem

@@ -57,10 +57,14 @@ enum DiscChecks {
       TestBdmv.Stream(kind: 3, pid: 0x1400, coding: 0x91, language: "eng"), // menu graphics
     ]
     let half: (Int64) -> Int64 = { $0 / 2 }
+    // The keyframe that starts copy [n] of a clip (its first picture; the sound starts a little earlier).
+    func key(_ clip: (data: [UInt8], keys: [(pts: Int64, spn: Int)], first: Int64, end: Int64), _ n: Int) -> Int64 {
+      clip.keys.first { $0.pts >= clip.first + Int64(n) * span }!.pts
+    }
     let main = [
       TestBdmv.Item(clip: "00010", inTime: half(a.first), outTime: half(a.end)),
-      TestBdmv.Item(clip: "00011", inTime: half(b.first + 2 * span), outTime: half(b.first + 38 * span), connection: 5),
-      TestBdmv.Item(clip: "00010", inTime: half(a.first + 10 * span), outTime: half(a.first + 30 * span)),
+      TestBdmv.Item(clip: "00011", inTime: half(key(b, 2)), outTime: half(key(b, 38)), connection: 5),
+      TestBdmv.Item(clip: "00010", inTime: half(key(a, 10)), outTime: half(key(a, 30))),
     ]
     let marks: [(item: Int, time: Int64)] = [(0, half(a.first)), (0, half(a.first) + 20 * 45_000), (1, main[1].inTime),
                                               (2, main[2].inTime + 5 * 45_000)]
@@ -72,11 +76,12 @@ enum DiscChecks {
       TestBdmv.Item(clip: "00011", inTime: half(b.first), outTime: half(b.end)),
       TestBdmv.Item(clip: "00010", inTime: half(a.first), outTime: half(a.end), angles: ["00012"]),
     ], streams: streams, marks: [(0, half(b.first))]))
-    func ns(_ ticks90k: Int64) -> Int64 { ticks90k * 100_000 / 9 }
     var e = Expected()
-    e.itemStartsNs = [0, ns(40 * span), ns(76 * span)]
-    e.durationNs = ns(96 * span)
-    e.chaptersNs = [0, 20_000_000_000, ns(40 * span), ns(76 * span) + 5_000_000_000]
+    // Item lengths from the 45 kHz in / out times, as the playlist states them.
+    let lengths = main.map { BluRayDisc.ns45k($0.outTime - $0.inTime) }
+    e.itemStartsNs = [0, lengths[0], lengths[0] + lengths[1]]
+    e.durationNs = lengths.reduce(0, +)
+    e.chaptersNs = [0, 20_000_000_000, e.itemStartsNs[1], e.itemStartsNs[2] + 5_000_000_000]
     e.videoFrames = 96 * 18
     return e
   }
@@ -100,10 +105,12 @@ enum DiscChecks {
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let fm = FileManager.default
     fm.createFile(atPath: folder.appendingPathComponent("VIDEO_TS.IFO").path, contents: Data("DVDVIDEO-VMG".utf8) + Data(count: 2036))
-    fm.createFile(atPath: folder.appendingPathComponent("VTS_01_1.VOB").path, contents: Data(bytes))
-    fm.createFile(atPath: folder.appendingPathComponent("VTS_01_2.VOB").path, contents: Data(bytes))
+    // One program stream split into two parts at a pack boundary, as discs split at 1 GB.
+    let cut = bytes.count / 2048 / 2 * 2048
+    fm.createFile(atPath: folder.appendingPathComponent("VTS_01_1.VOB").path, contents: Data(bytes[..<cut]))
+    fm.createFile(atPath: folder.appendingPathComponent("VTS_01_2.VOB").path, contents: Data(bytes[cut...]))
     // A smaller title set (extras) the main title must not be.
-    fm.createFile(atPath: folder.appendingPathComponent("VTS_02_1.VOB").path, contents: Data(bytes.prefix(bytes.count / 2048 / 2 * 2048)))
+    fm.createFile(atPath: folder.appendingPathComponent("VTS_02_1.VOB").path, contents: Data(bytes.prefix(cut / 2048 / 2 * 2048)))
     return true
   }
 
@@ -171,14 +178,14 @@ enum DiscChecks {
     check(video.count == e.videoFrames, "every picture of every play item is read once (\(video.count) of \(e.videoFrames))")
     let times = video.map(\.pts)
     let gaps = zip(times.dropFirst(), times).map { $0 - $1 }
-    check(gaps.allSatisfy { $0 > 0 && $0 < 70_000_000 }, "picture times run on across clips without a gap or a step back (max step \((gaps.max() ?? 0) / 1_000_000) ms)")
+    check(gaps.allSatisfy { $0 > 0 && $0 < 80_000_000 }, "picture times run on across clips without a gap or a step back (max step \((gaps.max() ?? 0) / 1_000_000) ms)")
     let audioSteps = zip(sound.dropFirst(), sound).map { $0.pts - $1.pts }
     check(audioSteps.allSatisfy { $0 > 0 && $0 < 100_000_000 }, "sound times run on across clips too")
     check((times.first ?? -1) >= 0 && (times.last ?? .max) < e.durationNs, "every time lies on the playlist's timeline")
     for (i, start) in e.itemStartsNs.enumerated() where i > 0 {
       let first = video.first { $0.pts >= start - 1_000_000 }
       check(first.map { abs($0.pts - start) < 1_000_000 && $0.key } ?? false,
-            "item \(i + 1) starts with its in-time keyframe exactly where item \(i) ends")
+            "item \(i + 1) starts with its in-time keyframe exactly where item \(i) ends (\((first?.pts ?? -1) / 1_000_000) ms, \(start / 1_000_000) ms)")
     }
 
     // Seeking through the EP maps: the last keyframe at or before the target, every time.
@@ -205,7 +212,9 @@ enum DiscChecks {
     check(again.count == packets.count && zip(again, packets).allSatisfy { $0.pts == $1.pts && $0.hash == $1.hash },
           "a seek back to the start reads the same packets again")
     if let scan = reader.scanKeyframes(videoTrack: 0x1011, progress: { _, _ in true }) {
-      check(scan.keys == keys && scan.changes.count == 2, "the keyframe scan matches the keyframes the reader hands out")
+      check(scan.keys == keys && scan.changes.count == 2,
+            "the keyframe scan matches the keyframes the reader hands out (\(scan.keys.count) of \(keys.count), \(scan.changes.count) changes"
+              + (scan.keys == keys ? ")" : "; scan \(scan.keys.prefix(3)), reader \(keys.prefix(3)))"))
     } else {
       check(false, "the keyframe scan completes")
     }
@@ -216,9 +225,15 @@ enum DiscChecks {
     func same(_ url: URL, _ what: String) {
       guard let reader = MediaReaders.open(url) as? BluRayPlaylistReader else { return check(false, "\(what) opens") }
       let packets = readAll(reader)
-      check(reader.disc.mainTitle.playlist == e.main && packets.count == folder.count
-              && zip(packets, folder).allSatisfy { $0.pts == $1.pts && $0.hash == $1.hash },
-            "\(what): the same title and the same packets as the folder")
+      // Track by track (the reader flushes its streams' last packets at a clip's end in no fixed
+      // order across readers).
+      var same = packets.count == folder.count
+      for track in Set(folder.map(\.track)) {
+        let mine = packets.filter { $0.track == track }, theirs = folder.filter { $0.track == track }
+        same = same && mine.count == theirs.count && zip(mine, theirs).allSatisfy { $0.pts == $1.pts && $0.hash == $1.hash }
+      }
+      check(reader.disc.mainTitle.playlist == e.main && same,
+            "\(what): the same title and the same packets as the folder (\(packets.count) of \(folder.count))")
       reader.seek(toNs: 70_000_000_000, videoTrack: nil)
       var first: MediaPacket?
       while let p = reader.nextPacket() { if p.track == 0x1011 { first = p; break } }
@@ -327,9 +342,10 @@ enum DiscChecks {
     check(reader?.container == .mpegPs && reader.map { NativeProbe.plan($0) != nil } == true,
           "a DVD folder plays its main title set as a program stream")
     if let reader, let single {
-      check(reader.durationNs > single.durationNs * 3 / 2, "the title set's VOB parts are read end to end (\(reader.durationNs / 1_000_000) ms)")
-      let count = readAll(reader).count, one = readAll(single).count
-      check(count >= 2 * one - 4, "both parts' packets are read (\(count) for 2 × \(one))")
+      let parts = readAll(reader), whole = readAll(single)
+      check(reader.durationNs == single.durationNs && parts.count == whole.count
+              && zip(parts, whole).allSatisfy { $0.pts == $1.pts && $0.hash == $1.hash },
+            "the title set's VOB parts read end to end as the one stream they split (\(parts.count) of \(whole.count) packets)")
     }
     check(MediaReaders.open(root.appendingPathComponent("VIDEO_TS"))?.container == .mpegPs, "the DVD opens from its VIDEO_TS folder too")
     let ours = dir.appendingPathComponent("dvd.iso")

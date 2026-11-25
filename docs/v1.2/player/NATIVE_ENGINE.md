@@ -205,3 +205,88 @@ Merged into `v1.2-wip`; compile- and harness-checked, on the owner's phone for t
 - **Still open:** secondary subtitles and a stats overlay (replacing raw mpv properties);
   Dolby Vision on the single pipeline; automated simulator tests; battery and frame-timing traces;
   every item above needs the device test pass.
+
+## Blu-ray and DVD discs (2026-11-26, branch `bluray`)
+
+Unencrypted disc copies play in the native engine the way dedicated disc players open them: the
+main movie starts by itself, as one continuous file with its chapters, languages and seeking.
+Everything is our own code, written from the formats' published structure (ECMA-167 and the OSTA
+UDF profile; the BDMV navigation files). Compile- and harness-checked; not yet tried on the phone.
+
+**What opens** (`MediaReaders.openChecked`, `DiscLocation`): a disc image (`.iso`, a local file or
+an http(s) link read by range), a disc root folder, its `BDMV` or `VIDEO_TS` folder, a Blu-ray
+`BDMV/index.bdmv`, or a DVD `VIDEO_TS/VIDEO_TS.IFO`. Names on the disc match in any case.
+
+- **Disc images** (`DiscUdf.swift`): the anchor, the volume descriptor sequence (reserve copy as a
+  fallback), partition maps (physical, sparable read as physical, and the UDF 2.50/2.60
+  **metadata partition** with its mirror as a fallback), the file set, file entries and extended
+  file entries, short / long / extended allocation descriptors with continuation extents, data
+  embedded in the entry, and unrecorded extents read as zeros. Directories load one at a time on
+  request. A file inside the image is an `ExtentByteSource` over its extents, so an `.m2ts` or a
+  `.VOB` is read in place with seeking and nothing is extracted. UDF 1.02 (DVD) works the same way.
+  Virtual (VAT) partitions, used only by incrementally written discs, are not read.
+- **Navigation files** (`BluRayFiles.swift`): `index.bdmv` (first play, top menu, titles),
+  `MovieObject.bdmv` (the playlists each movie object plays by number), `*.mpls` (play items with
+  in / out times, connection conditions and angles, the STN table, playlist marks) and `*.clpi`
+  (the programme's PIDs and coding types, STC sequences, and the EP map whose entry points give
+  each keyframe's PTS and source packet). AVCHD spellings (`.mpl` / `.cpi` / `.mts`) are read too.
+- **Main title** (`BluRayDisc.swift`): playlists under a minute are left out; a playlist that
+  repeats another's clips, in and out times is hidden as a duplicate. The longest playlist is the
+  movie; within a second of each other, the one a title's movie object plays, then more chapters,
+  then the lower number wins. When eight or more playlists sit within 10 % of the longest
+  (playlist obfuscation), the one whose clip order is most sequential wins, then more chapters,
+  then a movie object's choice. Every other title stays in `BluRayDisc.titles` (with duration,
+  chapters, clips, angles and streams) for an "Other titles" menu later;
+  `BluRayPlaylistReader(disc:playlist:)` already opens any of them. What a disc's navigation said
+  is kept for a minute, so the probe, the player, the subtitle index and the AirPlay scan read it once.
+- **Playback** (`BluRayPlaylistReader.swift`): one `MediaReader` over the playlist's clips, each
+  read by `MpegTsDemuxer`. Item *n* starts on the timeline where item *n − 1* ended; a packet's time
+  is its clip time minus the item's in time plus the item's start, so times run on across clips
+  whatever each clip's clock does. A clip is entered at its in time and left once every audio and
+  video track is half a second past its out time; packets outside [in, out) are dropped. A later
+  clip whose stream configuration differs hands its new format out with its first packet.
+  Seeking finds the item, then the CLPI EP map's last entry point at or before the target on the
+  video PID (the keyframe's first packet), falling back to the TS reader's bisection when a clip
+  has no EP map (entry point times keep only the PTS bits above the ninth, so a seek may start at
+  a keyframe up to 5.7 ms after the target). Chapters are the playlist's entry marks (`MediaChapterProviding`). Tracks follow
+  the STN table: only what it lists, in its order, with its languages; the first primary audio is
+  the default and no subtitle is on by default; interactive graphics, secondary audio and
+  secondary video are left out. The AirPlay keyframe scan runs each clip's own fast TS scan and
+  marks item starts as possible configuration changes.
+- **DVD** (`DvdDisc.swift`): the title set with the most video plays (its `VTS_nn_1…9.VOB` end to
+  end through `ConcatByteSource` into `MpegPsDemuxer`, which stitches the cells' clock jumps),
+  with the subpicture palette from `VTS_nn_0.IFO`; menus are never played.
+- **Encrypted discs are refused**, never played as noise and never worked around. Blu-ray: the
+  main title's first clip is sampled at four places, four aligned units (6144 bytes) each; a unit
+  is encrypted when its packets lose their sync bytes after the first 16 bytes and its
+  copy-permission bits are set. A decrypted backup that kept its `AACS` folder plays; a disc whose
+  only playable title can't be found while it has `AACS` / `BDSVM` folders or scrambled streams is
+  refused as encrypted too. DVD: PES scrambling-control bits on the title set's packs (CSS). The
+  player fails with the error code `encrypted` (never handed over) and the app says "This disc is
+  encrypted. Dovo plays only unencrypted disc copies."
+- **App:** the native state carries `chapters` (Pigeon `AvChapterMsg`), mapped to the player
+  snapshot's chapters; the statistics name the container "Blu-ray" and use the disc's stream
+  bytes for the bit rate. `.iso`, `.bdmv` and `.ifo` are in `discExtensions` (routed to the native
+  engine on iOS); the library lists a disc copied into a folder as one video (opened through its
+  `index.bdmv` / `VIDEO_TS.IFO`), `.iso` files classify as video, the video picker and the app's
+  document types accept `public.iso-image`.
+- **Harness:** `bdinfo <disc>` (titles, the main one, chapters, STN streams, tracks), `demux <disc>`,
+  `bdmake <dir> [iso]` (the synthetic test disc). `selfcheck` builds a synthetic Blu-ray from the
+  seed `h264_ac3.m2ts` (two clips on unrelated clocks, a main playlist that enters a clip mid-way
+  and comes back to the first clip, a duplicate, a multi-angle title, a short one, EP maps) and
+  checks the title choice, multi-clip continuity (every picture once, no gap, no step back), seek
+  accuracy through the EP maps, chapters, STN tracks, the keyframe scan, UDF 2.50 images with a
+  metadata partition and continued allocation descriptors, UDF 1.02 images (ours and one made by
+  `hdiutil`), encrypted-disc refusal (folder and image), a decrypted backup with its AACS folder,
+  playlist obfuscation, and a DVD title set (folder, image, CSS refusal). The UDF 2.50 test image
+  also mounts in macOS's own UDF driver with identical files, which checks the writer against an
+  independent reader.
+- **Limits:** no real disc has been read yet (none available); the main angle only (other angles
+  are listed); text subtitles (TextST) and anything on a sub path (secondary audio, PiP video,
+  out-of-mux subtitles) don't play; no disc menus (HDMV interactivity, BD-J), by design; a
+  non-seamless item that enters its clip between keyframes loses the pictures up to the next
+  keyframe; DVD chapters (PGC programs) and DVD title choice by the IFO's title table aren't read
+  (the largest title set plays whole, including all its programme chains); multi-angle DVDs play
+  their interleaved blocks as stored; incrementally written UDF (VAT) isn't read; on iOS a disc
+  folder can be opened from the app's own folder (Files sharing) but there is no folder picker
+  yet, so a `BDMV` folder elsewhere needs a picker that keeps a security-scoped folder bookmark.
