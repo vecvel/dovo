@@ -215,6 +215,12 @@ enum NativeFormats {
       let make = { LinearPcmDecoder(sampleRate: rate, channels: count, bits: bits, bigEndian: big, isFloat: float) }
       guard make() != nil else { return nil }
       return Audio(decoderFactory: make, passthrough: nil, sampleRate: rate, framesPerPacket: 0, isAac: false, delayNs: 0)
+    case "A_MPEG/L1", "A_MPEG/L2":
+      // MPEG audio layers I and II: AudioToolbox where the system decodes them, else Dovo's own.
+      guard t.sampleRate > 0 else { return nil }
+      let rate = t.sampleRate, count = t.channels > 0 ? t.channels : 2, layer = t.codecId == "A_MPEG/L1" ? 1 : 2
+      return Audio(decoderFactory: { MpegAudioDecoders.make(layer: layer, sampleRate: rate, channels: count) },
+                   passthrough: nil, sampleRate: rate, framesPerPacket: 0, isAac: false, delayNs: 0)
     case "A_ALAC":
       guard let config = t.codecPrivate, let info = alacConfig(config) else { return nil }
       rate = info.sampleRate
@@ -263,6 +269,8 @@ enum NativeFormats {
     case let id where isAac(id): frames = 1024
     case "A_AC3", "A_EAC3": frames = 1536
     case "A_MPEG/L3": frames = t.sampleRate < 32000 ? 576 : 1152
+    case "A_MPEG/L2": frames = 1152
+    case "A_MPEG/L1": frames = 384
     case "A_OPUS": return 20_000_000
     default: return nil
     }

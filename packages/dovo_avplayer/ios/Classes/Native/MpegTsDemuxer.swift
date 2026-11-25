@@ -14,7 +14,8 @@
 //   the MP4 writer take them as they take Matroska's.
 // - Audio: ADTS AAC, AC-3, E-AC-3 (Blu-ray: AC-3 core plus E-AC-3 extension), MPEG audio and DTS /
 //   DTS-HD are split into frames (AudioFraming); TrueHD packets lose the AC-3 frames Blu-ray
-//   interleaves with them; Blu-ray LPCM is unpacked to little-endian PCM.
+//   interleaves with them; Blu-ray LPCM is unpacked to little-endian PCM; LATM / LOAS AAC becomes raw
+//   AAC with its AudioSpecificConfig (LatmFraming).
 // - Subtitles: PGS segments are gathered into display sets, one packet each, as Matroska stores them.
 // - Seeking: a first guess from the average bitrate, a bisection on the video PID's times, then a
 //   short forward scan for the last keyframe at or before the target.
@@ -40,6 +41,7 @@ final class MpegTsDemuxer: MediaReader {
     case video(NalCodec)
     case otherVideo
     case framed(AudioFrameKind)
+    case latm
     case trueHd
     case blurayPcm
     case pgs
@@ -66,6 +68,7 @@ final class MpegTsDemuxer: MediaReader {
     var params: VideoParameterSets?
     var lastVideoNs: Int64?
     var splitter: AudioFrameSplitter?
+    var latm: LatmFramer?
     // PGS: the display set being gathered.
     var pgsSet: [UInt8] = []
     var pgsPts: Int64?
@@ -79,6 +82,7 @@ final class MpegTsDemuxer: MediaReader {
       self.track = track
       if case .framed(let kind) = payload { splitter = AudioFrameSplitter(kind: kind) }
       if case .video(let codec) = payload { params = VideoParameterSets(codec: codec) }
+      if case .latm = payload { latm = LatmFramer() }
     }
 
     func reset() {
@@ -90,6 +94,7 @@ final class MpegTsDemuxer: MediaReader {
       auDts = nil
       lastVideoNs = nil
       splitter?.reset()
+      latm?.reset()
       pgsSet.removeAll(keepingCapacity: true)
       pgsPts = nil
     }
@@ -330,7 +335,7 @@ final class MpegTsDemuxer: MediaReader {
     case 0x33: return (.otherVideo, .video, "V_VVC")
     case 0x03, 0x04: return (.framed(.mpeg), .audio, "A_MPEG/L3")
     case 0x0F: return (.framed(.adts), .audio, "A_AAC")
-    case 0x11: return (.raw, .audio, "A_AAC/LATM")
+    case 0x11: return (.latm, .audio, "A_AAC")
     case 0x81: return (.framed(.ac3), .audio, "A_AC3")
     case 0x84, 0x87, 0xA1: return (.framed(.ac3), .audio, "A_EAC3")
     case 0x82, 0x85, 0x86, 0x8A, 0xA2: return (.framed(.dts), .audio, "A_DTS")
@@ -374,7 +379,7 @@ final class MpegTsDemuxer: MediaReader {
       let open = streams.values.contains { s in
         switch s.payload {
         case .video: return s.track.codecPrivate == nil || s.probeTimes.count < 24
-        case .framed, .trueHd, .blurayPcm: return !s.seen
+        case .framed, .latm, .trueHd, .blurayPcm: return !s.seen
         default: return false
         }
       }
@@ -399,7 +404,7 @@ final class MpegTsDemuxer: MediaReader {
           let steps = zip(sorted.dropFirst(), sorted).map { $0 - $1 }.filter { $0 > 0 }
           if let step = steps.min() { t.defaultDurationNs = step * 100_000 / 9 }
         }
-      case .framed, .trueHd, .blurayPcm:
+      case .framed, .latm, .trueHd, .blurayPcm:
         guard s.seen else { continue } // declared but silent: leave it out
       default:
         break
@@ -548,6 +553,9 @@ final class MpegTsDemuxer: MediaReader {
       case .framed:
         s.splitter?.push(payload, ptsNs: s.pts.map(ns))
         drainAudio(s, final: false)
+      case .latm:
+        s.latm?.push(payload, ptsNs: s.pts.map(ns))
+        drainLatm(s)
       case .trueHd:
         emitTrueHd(s, payload)
       case .blurayPcm:
@@ -609,6 +617,20 @@ final class MpegTsDemuxer: MediaReader {
       }
       guard let pts = frame.ptsNs else { continue }
       emit(MediaPacket(track: s.pid, ptsNs: pts, durationNs: frame.header.durationNs, keyframe: true, data: frame.data))
+    }
+  }
+
+  /// LATM / LOAS AAC: raw access units with the stream's AudioSpecificConfig.
+  private func drainLatm(_ s: Stream) {
+    while let frame = s.latm?.next() {
+      if !s.seen {
+        s.seen = true
+        s.track.sampleRate = frame.sampleRate
+        s.track.channels = frame.channels
+        s.track.codecPrivate = frame.config
+      }
+      guard let pts = frame.ptsNs else { continue }
+      emit(MediaPacket(track: s.pid, ptsNs: pts, durationNs: frame.durationNs, keyframe: true, data: frame.data))
     }
   }
 
