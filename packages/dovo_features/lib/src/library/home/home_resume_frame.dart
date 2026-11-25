@@ -20,34 +20,47 @@ import 'home_media_card.dart' show HomeMediaPlaceholder;
 /// until it decodes and when it fails.
 Widget? homeRecentPicture({required ResumeFrame? frame, required Widget? library, required IconData icon}) {
   if (frame == null) return library;
+  // One stable widget per card: a fresh capture swaps in once it has decoded, over the previous
+  // frame, so returning from the player never flashes the fallback (owner 2026-11-25).
   return HomeResumeFrame(
-    key: ValueKey('home-resume-frame-${frame.modified.microsecondsSinceEpoch}'),
+    key: const ValueKey('home-resume-frame'),
     frame: frame,
     fallback: library ?? HomeMediaPlaceholder(icon: icon),
   );
 }
 
-/// The picture of [frame], over [fallback] until (or instead of) it decodes.
-class HomeResumeFrame extends StatelessWidget {
+/// The picture of [frame], over [fallback] until (or instead of) the first frame decodes; a newer
+/// frame replaces the shown one only once it has decoded.
+class HomeResumeFrame extends StatefulWidget {
   /// The resume frame [frame]; [fallback] is the card's thumbnail without it.
   const HomeResumeFrame({super.key, required this.frame, required this.fallback});
 
   /// The stored frame.
   final ResumeFrame frame;
 
-  /// Shown while the frame loads and when it fails.
+  /// Shown while the first frame loads and when it fails.
   final Widget fallback;
+
+  @override
+  State<HomeResumeFrame> createState() => _HomeResumeFrameState();
+}
+
+class _HomeResumeFrameState extends State<HomeResumeFrame> {
+  /// Whether a picture has been shown: later frames keep it on screen while they decode.
+  bool _shown = false;
 
   @override
   Widget build(BuildContext context) {
     return Image(
-      image: ResumeFrameImage(frame),
+      image: ResumeFrameImage(widget.frame),
       fit: BoxFit.cover,
       gaplessPlayback: true,
       excludeFromSemantics: true,
-      frameBuilder: (context, child, loaded, synchronous) =>
-          loaded == null && !synchronous ? fallback : child,
-      errorBuilder: (context, error, stackTrace) => fallback,
+      frameBuilder: (context, child, loaded, synchronous) {
+        if (loaded != null || synchronous) _shown = true;
+        return _shown ? child : widget.fallback;
+      },
+      errorBuilder: (context, error, stackTrace) => widget.fallback,
     );
   }
 }
