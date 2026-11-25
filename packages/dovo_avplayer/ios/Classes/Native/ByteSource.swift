@@ -22,7 +22,7 @@ enum ByteSources {
   static func open(_ url: URL) -> MediaByteSource? {
     if url.isFileURL { return FileByteSource(url: url) }
     guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return nil }
-    return HttpByteSource(url: url)
+    return HttpSourceCache.source(for: url)
   }
 }
 
@@ -78,3 +78,32 @@ final class FileByteSource: MediaByteSource {
   }
 }
 
+
+/// The link sources opened in the last minute, shared: the "can it play" check and the player
+/// (and a thumbnail or the AirPlay cast) read the same link through one source, so its head, tail
+/// and read-ahead are fetched once and playback starts from what the check already downloaded.
+enum HttpSourceCache {
+  private static let lock = NSLock()
+  private static var recent: [(url: URL, source: HttpByteSource, at: Date)] = []
+  private static let keep: TimeInterval = 60
+  private static let maxSources = 3
+
+  static func source(for url: URL) -> MediaByteSource? {
+    lock.lock()
+    let now = Date()
+    recent.removeAll { now.timeIntervalSince($0.at) > keep }
+    if let hit = recent.firstIndex(where: { $0.url == url }) {
+      recent[hit].at = now
+      let source = recent[hit].source
+      lock.unlock()
+      return source
+    }
+    lock.unlock()
+    guard let made = HttpByteSource(url: url) else { return nil }
+    lock.lock()
+    recent.append((url, made, now))
+    if recent.count > maxSources { recent.removeFirst(recent.count - maxSources) }
+    lock.unlock()
+    return made
+  }
+}

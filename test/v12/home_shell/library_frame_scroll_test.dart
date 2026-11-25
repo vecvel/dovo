@@ -83,19 +83,21 @@ void main() {
       expect(_hidden(tester), closeTo(pixels.clamp(0.0, _extent), 0.001), reason: 'at $pixels');
       expect(tester.getRect(find.byKey(_list)), viewport, reason: 'the scroll view keeps its layout');
     }
-    // Back up a little: the header comes back by the same amount, still no layout change.
-    final hiddenBefore = _hidden(tester);
+    // Back toward the top past the finger's slop: the whole header returns at once (quick return)
+    // while the content only moves by the drag; still no layout change.
     final pixelsBefore = _pixels(tester);
     await gesture.moveBy(const Offset(0, 30));
     await tester.pump();
-    expect(_hidden(tester), closeTo(hiddenBefore - (pixelsBefore - _pixels(tester)), 0.001));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(_hidden(tester), 0, reason: 'the header is back whole');
+    expect(_pixels(tester), closeTo(pixelsBefore - 30, 0.001), reason: 'the content moved only by the drag');
     expect(tester.getRect(find.byKey(_list)), viewport);
     await gesture.up();
     await _settle(tester);
     expect(_hidden(tester), 0, reason: 'last moved toward the top: settles shown');
   });
 
-  testWidgets('a scroll that stops part way settles: hidden after moving on, shown after moving back', (tester) async {
+  testWidgets('a scroll that stops part way settles hidden after moving on; moving back brings it back whole at once', (tester) async {
     tester.view
       ..physicalSize = _screen
       ..devicePixelRatio = 1;
@@ -117,10 +119,15 @@ void main() {
     expect(_hidden(tester), _extent, reason: 'moving on: hidden');
 
     final back = await tester.startGesture(tester.getCenter(find.byKey(_list)));
-    await back.moveBy(const Offset(0, 20));
+    // Within the finger's slop toward the top: nothing yet (a wobble while reading).
+    await back.moveBy(const Offset(0, 5));
+    await tester.pump();
+    expect(_hidden(tester), _extent, reason: 'a wobble keeps it hidden');
+    // A deliberate move toward the top: the whole header comes back at once.
     await back.moveBy(const Offset(0, 30));
     await tester.pump();
-    expect(_hidden(tester), inExclusiveRange(0, _extent), reason: 'part way while dragging');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(_hidden(tester), 0, reason: 'quick return while dragging');
     await back.up();
     await _settle(tester);
     expect(_hidden(tester), 0, reason: 'moving back: shown');

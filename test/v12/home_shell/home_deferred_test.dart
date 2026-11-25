@@ -149,7 +149,7 @@ void main() {
       await finishHome(tester, env);
     });
 
-    testWidgets('flag on: scrolling a page keeps the bar and its title; the search row stays pinned', (tester) async {
+    testWidgets('flag on: the bar slides with the page and keeps its title; back at the top all returns', (tester) async {
       final env = await _pump(
         tester,
         _home(slots: HomeTabSlots(search: (_) => const SizedBox(key: ValueKey('search-probe'), height: 44))),
@@ -158,14 +158,16 @@ void main() {
       final bar = tester.getRect(find.byKey(const ValueKey('home-top-bar')));
       final search = tester.getRect(find.byKey(const ValueKey('home-slot-search')));
       final title = _title(tester);
-      // The fixture's Home page scrolls less than twice the header's height: too short for the
-      // header to slide away (owner 2026-11-25; the slide itself: library_frame_scroll_test.dart).
+      // Every page that scrolls lets the header leave with the content, short ones too (owner
+      // 2026-11-25; the slide itself: library_frame_scroll_test.dart); the bar never grows or shrinks.
       await tester.drag(_pageScrollable(HomeTab.home), const Offset(0, -600));
       await pumpFrames(tester, count: 20);
-      expect(tester.getRect(find.byKey(const ValueKey('home-top-bar'))), bar, reason: 'a short page keeps its header');
-      await tester.drag(_pageScrollable(HomeTab.home), const Offset(0, 120));
+      final moved = tester.getRect(find.byKey(const ValueKey('home-top-bar')));
+      expect(moved.top, lessThanOrEqualTo(bar.top), reason: 'it slides up, never down');
+      expect(moved.size, bar.size, reason: 'the bar keeps its size');
+      await tester.drag(_pageScrollable(HomeTab.home), const Offset(0, 1200));
       await pumpFrames(tester, count: 20);
-      expect(tester.getRect(find.byKey(const ValueKey('home-top-bar'))), bar, reason: 'back on scroll up');
+      expect(tester.getRect(find.byKey(const ValueKey('home-top-bar'))), bar, reason: 'back at the top');
       expect(tester.getRect(find.byKey(const ValueKey('home-slot-search'))), search);
       expect(_title(tester), title);
 

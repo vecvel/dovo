@@ -126,6 +126,9 @@ final class NativeMkvPlayer: NSObject {
   private var qAudioOffsetNs: Int64 = 0
   /// The user's audio processing (equalizer, night mode, levelling, downmix, boost), or nil.
   private var qProcessor: NativeAudioProcessor?
+  /// Where the next audio frame starts on the continuous timeline (nil after a seek or a new
+  /// audio track).
+  private var qAudioNextNs: Int64?
   private var qDecoder: NativePcmDecoder?
   private var qVideoOff = false
   private var qHeld = false
@@ -296,6 +299,7 @@ final class NativeMkvPlayer: NSObject {
     let process = qProcessor != nil
     qDecoder = format.flatMap { $0.passthrough == nil || process ? $0.makeDecoder() : nil }
     qProcessor?.reset()
+    qAudioNextNs = nil
   }
 
   private func startPumping() {
@@ -321,6 +325,7 @@ final class NativeMkvPlayer: NSObject {
     audioRenderer.flush()
     qDecoder?.reset()
     qProcessor?.reset()
+    qAudioNextNs = nil
     pendingVideo.removeAll()
     pendingAudio.removeAll()
     eof = false
@@ -424,14 +429,20 @@ final class NativeMkvPlayer: NSObject {
         setAudio(p.track, format)
         audio = format
       }
-      let pts = p.ptsNs - audio.delayNs + qAudioOffsetNs
+      let pts = continuousAudioPts(p.ptsNs - audio.delayNs + qAudioOffsetNs, frameNs: audio.frameNs)
       let end = pts + audio.frameNs
       lastEndNs = max(lastEndNs, end)
       if let decoder = qDecoder {
         // Decoded audio: the pre-roll before a seek target primes the decoder, and what comes out
         // before the target (or before the start: priming) and the container's end padding is cut.
-        guard end > dropBeforeNs - decoder.preRollNs, let decoded = decoder.decode(p.data, ptsNs: pts),
-              let sample = p.trimmedAudio(decoded, fromNs: max(dropBeforeNs, 0)) else { return }
+        guard end > dropBeforeNs - decoder.preRollNs, let decoded = decoder.decode(p.data, ptsNs: pts) else {
+          qAudioNextNs = nil
+          return
+        }
+        // The decoded length is exact: the next frame starts where this one ends.
+        let decodedNs = NativeSamples.ns(CMSampleBufferGetDuration(decoded))
+        if decodedNs > 0 { qAudioNextNs = pts + decodedNs }
+        guard let sample = p.trimmedAudio(decoded, fromNs: max(dropBeforeNs, 0)) else { return }
         pendingAudio.append(qProcessor?.process(sample) ?? sample)
       } else {
         guard end > dropBeforeNs, let format = audio.passthrough,
@@ -442,6 +453,24 @@ final class NativeMkvPlayer: NSObject {
       subtitles?.ingest(p)
     }
   }
+
+  /// One continuous audio timeline, as other players keep it: containers store times rounded (to
+  /// the millisecond in Matroska, so a 21.333 ms AAC frame lands up to half a millisecond early or
+  /// late), and the audio renderer hears every such gap or overlap as a discontinuity, cutting the
+  /// sound in and out many times a second. A frame whose time is within the rounding of where the
+  /// previous one ended starts exactly there; a real jump (a seek, a gap in the file, a new
+  /// programme) is kept. Queue only.
+  private func continuousAudioPts(_ raw: Int64, frameNs: Int64) -> Int64 {
+    var pts = raw
+    if let next = qAudioNextNs, abs(raw - next) <= tolerance(frameNs) { pts = next }
+    // Decoded audio replaces this with its exact decoded length right after.
+    qAudioNextNs = frameNs > 0 ? pts + frameNs : nil
+    return pts
+  }
+
+  /// How far a stored time may sit from the continuous one and still be rounding: 2 ms, or a
+  /// quarter frame for long frames.
+  private func tolerance(_ frameNs: Int64) -> Int64 { max(2_000_000, frameNs / 4) }
 
   // MARK: - Playback
 
@@ -534,6 +563,28 @@ final class NativeMkvPlayer: NSObject {
     desiredRate = Self.clampRate(Float(rate))
     if isPlaying { synchronizer.rate = desiredRate }
     onChange()
+  }
+
+  func setAudioFilter(_ filter: NativeAudioFilter) {
+    settings.audioFilter = filter
+    applyAudioSettings()
+  }
+
+  /// Picture adjustments apply to every picture the engine hands the display layer itself.
+  func setVideoAdjust(_ adjust: NativeVideoAdjust) {
+    settings.videoAdjust = adjust
+    applyVideoAdjust()
+  }
+
+  func setDeinterlace(_ on: Bool) {
+    settings.forceDeinterlace = on
+    applyDeinterlace()
+  }
+
+  @MainActor
+  func setSubtitleStyle(_ style: NativeSubtitleStyle) {
+    settings.subtitleStyle = style
+    applySubtitleStyle()
   }
 
   /// Restyles the open file's subtitles and redraws the current one.

@@ -110,7 +110,7 @@ final class NativeSubtitles {
   /// The user's subtitle style over plain-text tracks (SRT, teletext, subtitle files), and over
   /// ASS ones when it overrides their own styling. Sizes follow the player's scale: 55 is the
   /// default size, borders and shadows in the same units, the position 0–100 from the top.
-  func applyStyle(_ style: AvSubtitleStyleMsg) {
+  func applyStyle(_ style: NativeSubtitleStyle) {
     lock.lock()
     defer { lock.unlock() }
     for track in tracks {

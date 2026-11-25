@@ -22,7 +22,7 @@ let args = CommandLine.arguments
 guard args.count >= 3 else { fail("usage: native_codecs dts|thd|mkvaudio|rewrap|hls|hlsserve <file> [out]") }
 // Modes that read the file through a reader don't load it whole.
 let data: Data = {
-  if ["mkvaudio", "rewrap", "hls", "hlsserve"].contains(args[1]) { return Data() }
+  if ["mkvaudio", "rewrap", "hls", "hlsserve", "demux"].contains(args[1]) { return Data() }
   guard let bytes = FileManager.default.contents(atPath: args[2]) else { fail("can't read the file") }
   return bytes
 }()
@@ -189,7 +189,10 @@ case "xll":
 case "demux":
   // Any container through its reader: tracks, then per track the packet count, keyframes, first
   // and last time; with a third argument (seconds), a seek there first.
-  guard let reader = MediaReaders.open(URL(fileURLWithPath: args[2])) else { fail("no reader") }
+  let target = args[2].hasPrefix("http") ? URL(string: args[2])! : URL(fileURLWithPath: args[2])
+  let opened = Date()
+  guard let reader = MediaReaders.open(target) else { fail("no reader") }
+  print("opened in \(Int(Date().timeIntervalSince(opened) * 1000)) ms")
   print("container=\(reader.container.rawValue) duration=\(reader.durationNs / 1_000_000)ms native=\(NativeProbe.plan(reader) != nil)")
   for t in reader.tracks {
     print("track \(t.number) \(t.kind) \(t.codecId) \(t.width)x\(t.height) rate=\(t.sampleRate) ch=\(t.channels) "
