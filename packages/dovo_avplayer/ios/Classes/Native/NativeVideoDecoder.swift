@@ -39,7 +39,9 @@ protocol NativeVideoDecoder: AnyObject {
 enum NativeVideoDecoders {
   typealias Factory = (MkvTrack) -> NativeVideoDecoder?
 
-  static let factories: [String: Factory] = [:]
+  static let factories: [String: Factory] = [
+    VfwBitmapHeader.codecId: VfwVideoDecoders.make,
+  ]
 
   /// A software decoder for [track], or nil when there is none (the hardware path or libmpv plays it).
   static func make(for track: MkvTrack) -> NativeVideoDecoder? {
@@ -47,5 +49,9 @@ enum NativeVideoDecoders {
   }
 
   /// Whether [track] has a software decoder.
-  static func handles(_ track: MkvTrack) -> Bool { factories[track.codecId] != nil }
+  static func handles(_ track: MkvTrack) -> Bool {
+    guard factories[track.codecId] != nil else { return false }
+    // VFW tracks carry many FourCCs; only those with a decoder count.
+    return track.codecId != VfwBitmapHeader.codecId || VfwVideoDecoders.handles(track)
+  }
 }

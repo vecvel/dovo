@@ -63,3 +63,25 @@ struct VfwBitmapHeader {
     return String(chars).uppercased()
   }
 }
+
+/// The software decoders of VFW-mode tracks, by FourCC. `NativeVideoDecoders` routes the
+/// "V_MS/VFW/FOURCC" codec id here; decoders of other FourCCs add one entry each.
+enum VfwVideoDecoders {
+  typealias Factory = (VfwBitmapHeader, MkvTrack) -> NativeVideoDecoder?
+
+  static let factories: [String: Factory] = [
+    "WMV3": Vc1Decoder.make,
+    "WVC1": Vc1Decoder.make,
+    "WMVA": Vc1Decoder.make,
+  ]
+
+  static func make(for track: MkvTrack) -> NativeVideoDecoder? {
+    guard let header = VfwBitmapHeader.of(track) else { return nil }
+    return factories[header.fourCC]?(header, track)
+  }
+
+  static func handles(_ track: MkvTrack) -> Bool {
+    guard let header = VfwBitmapHeader.of(track) else { return false }
+    return factories[header.fourCC] != nil
+  }
+}
