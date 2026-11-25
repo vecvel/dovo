@@ -1,12 +1,12 @@
 // The Edit hub: the phone's Edit tab root (large title "Edit", no back button, the tab bar below),
 // one place to start any edit. iOS grouped sections, each under a large section header:
 //
-// * Video (DOVO_EDITOR): the "New project" primary card, then the recent projects as the Home's
-//   project cards in one horizontal row; the header's "See all" opens the Projects screen.
+// * Video (DOVO_EDITOR): the "New project" primary card.
 // * Photo and Document (DOVO_FILES_HOME): wrapping grids of quick action tiles (a neutral icon
 //   tile and the label; two per row on phones, more on wider screens, never width-capped), only the
 //   tools this build and platform offer (lib/wiring/edit_hub_wiring.dart).
-// * Recent: the newest video projects and PDF tool outputs, mixed, as one grouped list.
+// * Recent: the newest video projects and PDF tool outputs, mixed, as one grouped list; its
+//   "See all" opens the Projects screen.
 //
 // Under the title sits Library's search field ("Search projects and tools", no filter button):
 // typing swaps the sections for the matches (Projects, Tools, Recent edits) or "No matches";
@@ -48,11 +48,8 @@ abstract final class EditHubKeys {
   /// The New project card.
   static const newProject = ValueKey('edit-hub-new-project');
 
-  /// The Video header's See all.
+  /// The Recent header's See all.
   static const seeAll = ValueKey('edit-hub-see-all');
-
-  /// The recent projects row.
-  static const projectsRow = ValueKey('edit-hub-projects-row');
 
   /// The filter tabs under the search row (All, Video, Photo, Document).
   static const tabs = ValueKey('edit-hub-tabs');
@@ -300,7 +297,6 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
     required DateTime now,
     HomeTab tab = HomeTab.home,
   }) {
-    final onOpenProject = widget.onOpenProject;
     bool shows(HomeTab kind) => tab == HomeTab.home || tab == kind;
     // The kind tabs (Video, Photo, Document) already say what the page holds, so their own section
     // shows no title; only All labels its sections, like Library's tabs (owner 2026-11-23).
@@ -316,49 +312,9 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
       if (widget.showVideo && shows(HomeTab.videos))
         _Section(
           key: EditHubKeys.video,
-          // The Video tab has no title of its own, but still offers the way into Projects
-          // (owner 2026-11-25).
-          header: !titled
-              ? (widget.onSeeAllProjects == null
-                  ? _untitled(takeFirst())
-                  : DovoSectionHeader(
-                      'Projects',
-                      padding: _headerPadding(takeFirst()),
-                      action: DovoButton.text(
-                        key: EditHubKeys.seeAll,
-                        label: 'See all',
-                        size: DovoButtonSize.sm,
-                        onPressed: widget.onSeeAllProjects,
-                      ),
-                    ))
-              : DovoSectionHeader.large(
-            'Video',
-            padding: _headerPadding(takeFirst()),
-            action: widget.onSeeAllProjects == null
-                ? null
-                : DovoButton.text(
-                    key: EditHubKeys.seeAll,
-                    label: 'See all',
-                    size: DovoButtonSize.sm,
-                    onPressed: widget.onSeeAllProjects,
-                  ),
-          ),
+          header: titled ? DovoSectionHeader.large('Video', padding: _headerPadding(takeFirst())) : _untitled(takeFirst()),
           children: [
             if (widget.onNewProject case final create?) _NewProjectCard(onTap: create),
-            if (projects.isNotEmpty) ...[
-              const SizedBox(height: DovoSpacing.md),
-              HomeProjectCardRow(
-                key: EditHubKeys.projectsRow,
-                children: [
-                  for (final p in projects.take(editHubRecentLimit))
-                    HomeProjectCard(
-                      project: p,
-                      now: now,
-                      onOpen: onOpenProject == null ? null : () => onOpenProject(p.id),
-                    ),
-                ],
-              ),
-            ],
           ],
         ),
       if (photoTools.isNotEmpty && shows(HomeTab.photos))
@@ -376,7 +332,20 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
       if (recent.isNotEmpty)
         _Section(
           key: EditHubKeys.recent,
-          header: DovoSectionHeader.large('Recent', padding: _headerPadding(takeFirst())),
+          // Recent replaces the old project card row; its See all opens the Projects screen
+          // whenever it lists a project (owner 2026-11-25).
+          header: DovoSectionHeader.large(
+            'Recent',
+            padding: _headerPadding(takeFirst()),
+            action: widget.onSeeAllProjects == null || !recent.any((r) => r is EditHubRecentProject)
+                ? null
+                : DovoButton.text(
+                    key: EditHubKeys.seeAll,
+                    label: 'See all',
+                    size: DovoButtonSize.sm,
+                    onPressed: widget.onSeeAllProjects,
+                  ),
+          ),
           children: [
             DovoGroupedList(children: [for (final item in recent) _recentRow(context, item, now)]),
           ],

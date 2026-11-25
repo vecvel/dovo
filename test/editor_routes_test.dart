@@ -285,10 +285,12 @@ void main() {
         expect(find.byKey(EditHubKeys.photo), findsNothing, reason: 'DOVO_FILES_HOME is off');
         expect(find.byKey(EditHubKeys.document), findsNothing);
         expect(find.byKey(EditHubKeys.newProject), findsOneWidget);
-        expect(find.descendant(of: find.byKey(EditHubKeys.projectsRow), matching: find.text('Trip')), findsOneWidget);
+        expect(find.descendant(of: find.byKey(EditHubKeys.recent), matching: find.text('Trip')), findsOneWidget);
         expect(tester.takeException(), isNull);
 
         // See all opens the full Projects screen above the shell.
+        await tester.ensureVisible(find.byKey(EditHubKeys.seeAll));
+        await pumpFrames(tester);
         await tester.tap(find.byKey(EditHubKeys.seeAll));
         await pumpFrames(tester, count: 10);
         expect(app.location, projectsLocation);
@@ -318,7 +320,9 @@ void main() {
         expect(app.location, editLocation);
         expect(tester.element(find.byType(EditHubScreen)), same(hub));
 
-        await tester.tap(find.byKey(ValueKey('home-project-$id')));
+        await tester.ensureVisible(find.byKey(ValueKey('edit-hub-recent-project-$id')));
+        await pumpFrames(tester);
+        await tester.tap(find.byKey(ValueKey('edit-hub-recent-project-$id')));
         await pumpFrames(tester, count: 10);
         expect(app.location, editorLocation(id));
         // The editor covers the tab bar.

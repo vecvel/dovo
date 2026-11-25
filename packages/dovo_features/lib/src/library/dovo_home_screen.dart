@@ -1417,9 +1417,11 @@ class _RingPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    // The ring's outer edge is the 40 pt circle of the play button beside it; the button's 44 pt
+    // touch area around it stays invisible.
     const stroke = 2.0;
-    final rect = Offset.zero & size;
-    final ring = rect.deflate(stroke / 2 + 1);
+    const diameter = 40.0;
+    final ring = Rect.fromCircle(center: size.center(Offset.zero), radius: (diameter - stroke) / 2);
     final track = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
