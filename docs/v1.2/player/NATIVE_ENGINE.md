@@ -201,7 +201,15 @@ type and ran 12 µs (4x4 transform) to 1.6 ms (64x64 MC) per call, which suggest
 specialised. The ratios came out at x200–1500, so the table gives the kernels' absolute times
 instead. Profile the decoder on a device before quoting a speed-up.
 
-Whole-decoder checks (same run): DTS-ES, DTS-HD MA 7.1 and TrueHD/Atmos test streams decode to
+Whole-decoder video checks (`run.sh simd video`): every stream below decodes to identical
+pictures with and without the kernels (hash of every plane). Decode time of the first 400
+packets, reference -> kernels: VP9 8-bit x3.8–26.7 (lf_deltas 1538 -> 75 ms, tiling-pedestrian
+1275 -> 65 ms, yuv444 884 -> 47 ms), VP9 10-bit 4:2:0 x2.55, 12-bit 4:2:2 x2.37 (their inverse
+transforms are still Swift), VC-1 advanced x1.39, VC-1 interlaced x1.14, WMV1 x1.45, WMV2 x1.12,
+WMV2 X8 x1.19, WMV8 X8 intra x1.17, MS-MPEG4 v3 x1.74, MPEG-4 ASP x1.21, FLV1 x1.37, MPEG-2 x1.16.
+The VP9 figures confirm the note above: the generic Swift paths are slow in the decoder too.
+
+Whole-decoder audio checks (same run as the kernel table): DTS-ES, DTS-HD MA 7.1 and TrueHD/Atmos test streams decode to
 identical PCM with and without the kernels. DTS-ES went from 50.5 to 12.8 ms and DTS-HD MA 7.1
 from 233.5 to 189.8 ms. Several `.dtshd` samples decode to 0 bytes in this harness mode on both
 paths, so they don't exercise the kernels.
