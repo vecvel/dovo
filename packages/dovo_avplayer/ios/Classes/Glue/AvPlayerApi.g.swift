@@ -257,6 +257,9 @@ struct AvOpenRequest: Hashable, CustomStringConvertible {
   /// For the Now Playing card while in PiP / AirPlay (never logged).
   var title: String? = nil
   var artist: String? = nil
+  /// An MP4 / MOV that AVPlayer refuses opens in the native engine instead of failing as
+  /// unsupported (the native engine is on).
+  var nativeFallback: Bool? = nil
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -270,6 +273,7 @@ struct AvOpenRequest: Hashable, CustomStringConvertible {
     let startMs: Int64? = nilOrValue(pigeonVar_list[6])
     let title: String? = nilOrValue(pigeonVar_list[7])
     let artist: String? = nilOrValue(pigeonVar_list[8])
+    let nativeFallback: Bool? = nilOrValue(pigeonVar_list[9])
 
     return AvOpenRequest(
       url: url,
@@ -280,7 +284,8 @@ struct AvOpenRequest: Hashable, CustomStringConvertible {
       rate: rate,
       startMs: startMs,
       title: title,
-      artist: artist
+      artist: artist,
+      nativeFallback: nativeFallback
     )
   }
   func toList() -> [Any?] {
@@ -294,13 +299,14 @@ struct AvOpenRequest: Hashable, CustomStringConvertible {
       startMs,
       title,
       artist,
+      nativeFallback,
     ]
   }
   static func == (lhs: AvOpenRequest, rhs: AvOpenRequest) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return AvPlayerApiPigeonInternal.deepEquals(lhs.url, rhs.url) && AvPlayerApiPigeonInternal.deepEquals(lhs.isLocalFile, rhs.isLocalFile) && AvPlayerApiPigeonInternal.deepEquals(lhs.autoplay, rhs.autoplay) && AvPlayerApiPigeonInternal.deepEquals(lhs.volume, rhs.volume) && AvPlayerApiPigeonInternal.deepEquals(lhs.muted, rhs.muted) && AvPlayerApiPigeonInternal.deepEquals(lhs.rate, rhs.rate) && AvPlayerApiPigeonInternal.deepEquals(lhs.startMs, rhs.startMs) && AvPlayerApiPigeonInternal.deepEquals(lhs.title, rhs.title) && AvPlayerApiPigeonInternal.deepEquals(lhs.artist, rhs.artist)
+    return AvPlayerApiPigeonInternal.deepEquals(lhs.url, rhs.url) && AvPlayerApiPigeonInternal.deepEquals(lhs.isLocalFile, rhs.isLocalFile) && AvPlayerApiPigeonInternal.deepEquals(lhs.autoplay, rhs.autoplay) && AvPlayerApiPigeonInternal.deepEquals(lhs.volume, rhs.volume) && AvPlayerApiPigeonInternal.deepEquals(lhs.muted, rhs.muted) && AvPlayerApiPigeonInternal.deepEquals(lhs.rate, rhs.rate) && AvPlayerApiPigeonInternal.deepEquals(lhs.startMs, rhs.startMs) && AvPlayerApiPigeonInternal.deepEquals(lhs.title, rhs.title) && AvPlayerApiPigeonInternal.deepEquals(lhs.artist, rhs.artist) && AvPlayerApiPigeonInternal.deepEquals(lhs.nativeFallback, rhs.nativeFallback)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -314,10 +320,11 @@ struct AvOpenRequest: Hashable, CustomStringConvertible {
     AvPlayerApiPigeonInternal.deepHash(value: startMs, hasher: &hasher)
     AvPlayerApiPigeonInternal.deepHash(value: title, hasher: &hasher)
     AvPlayerApiPigeonInternal.deepHash(value: artist, hasher: &hasher)
+    AvPlayerApiPigeonInternal.deepHash(value: nativeFallback, hasher: &hasher)
   }
 
   public var description: String {
-    return "AvOpenRequest(url: \(String(describing: url)), isLocalFile: \(String(describing: isLocalFile)), autoplay: \(String(describing: autoplay)), volume: \(String(describing: volume)), muted: \(String(describing: muted)), rate: \(String(describing: rate)), startMs: \(String(describing: startMs)), title: \(String(describing: title)), artist: \(String(describing: artist)))"
+    return "AvOpenRequest(url: \(String(describing: url)), isLocalFile: \(String(describing: isLocalFile)), autoplay: \(String(describing: autoplay)), volume: \(String(describing: volume)), muted: \(String(describing: muted)), rate: \(String(describing: rate)), startMs: \(String(describing: startMs)), title: \(String(describing: title)), artist: \(String(describing: artist)), nativeFallback: \(String(describing: nativeFallback)))"
   }
 }
 
@@ -676,7 +683,9 @@ class AvPlayerApiPigeonCodec: FlutterStandardMessageCodec, @unchecked Sendable {
 
 /// Generated protocol from Pigeon that represents a handler of messages from Flutter.
 protocol AvPlayerHostApi {
-  func canPlay(url: String) async throws -> AvCanPlayResult
+  /// With [nativeFallback], an MP4 / MOV that AVFoundation refuses is asked of the native engine
+  /// (its own MP4 reader) before the answer is no.
+  func canPlay(url: String, nativeFallback: Bool) async throws -> AvCanPlayResult
   /// A new native player; returns its id.
   func create() throws -> Int64
   func open(playerId: Int64, request: AvOpenRequest) async throws
@@ -716,14 +725,17 @@ class AvPlayerHostApiSetup {
   /// Sets up an instance of `AvPlayerHostApi` to handle messages through the `binaryMessenger`.
   static func setUp(binaryMessenger: FlutterBinaryMessenger, api: AvPlayerHostApi?, messageChannelSuffix: String = "") {
     let channelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+    /// With [nativeFallback], an MP4 / MOV that AVFoundation refuses is asked of the native engine
+    /// (its own MP4 reader) before the answer is no.
     let canPlayChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.dovo_avplayer.AvPlayerHostApi.canPlay\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       canPlayChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
         let urlArg = args[0] as! String
+        let nativeFallbackArg = args[1] as! Bool
         Task { @MainActor in
           do {
-            let result = try await api.canPlay(url: urlArg)
+            let result = try await api.canPlay(url: urlArg, nativeFallback: nativeFallbackArg)
             reply(wrapResult(result))
           } catch {
             reply(wrapError(error))

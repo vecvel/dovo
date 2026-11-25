@@ -51,6 +51,7 @@ class AvOpenRequest {
     this.startMs,
     this.title,
     this.artist,
+    this.nativeFallback,
   });
 
   /// A `file://` URL or an http(s) URL (HLS included).
@@ -65,6 +66,10 @@ class AvOpenRequest {
   /// For the Now Playing card while in PiP / AirPlay (never logged).
   String? title;
   String? artist;
+
+  /// An MP4 / MOV that AVPlayer refuses opens in the native engine instead of failing as
+  /// unsupported (the native engine is on).
+  bool? nativeFallback;
 }
 
 /// One audio, subtitle (legible) or video track.
@@ -159,8 +164,10 @@ class RewrapResult {
 
 @HostApi()
 abstract class AvPlayerHostApi {
+  /// With [nativeFallback], an MP4 / MOV that AVFoundation refuses is asked of the native engine
+  /// (its own MP4 reader) before the answer is no.
   @async
-  AvCanPlayResult canPlay(String url);
+  AvCanPlayResult canPlay(String url, bool nativeFallback);
 
   /// A new native player; returns its id.
   int create();

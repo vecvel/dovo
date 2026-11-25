@@ -75,8 +75,8 @@ final class AvPlayerHostApiImpl: NSObject, AvPlayerHostApi, AvStateSink {
   // MARK: AvPlayerHostApi
 
   @MainActor
-  func canPlay(url: String) async throws -> AvCanPlayResult {
-    await AvCanPlayProbe.probe(url)
+  func canPlay(url: String, nativeFallback: Bool) async throws -> AvCanPlayResult {
+    await AvCanPlayProbe.probe(url, nativeFallback: nativeFallback)
   }
 
   func create() throws -> Int64 {

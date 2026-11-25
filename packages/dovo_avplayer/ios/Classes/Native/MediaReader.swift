@@ -1,9 +1,9 @@
 // OWNER: NAT-07
 //
 // The native engine's container readers behind one interface (docs/v1.2/player/NATIVE_ENGINE.md,
-// step 5a). Every reader (Matroska / WebM, MPEG-TS / M2TS, AVI, FLV, Ogg, ASF) turns its file into
-// the same tracks and compressed packets, so the player, the probe, the snapshot and the MP4 rewrap
-// writer never look at the container.
+// step 5a). Every reader (Matroska / WebM, MPEG-TS / M2TS, AVI, FLV, Ogg, ASF, and MP4 / QuickTime
+// for the files AVPlayer refuses) turns its file into the same tracks and compressed packets, so the
+// player, the probe, the snapshot and the MP4 rewrap writer never look at the container.
 //
 // The common vocabulary for codecs is the Matroska codec id ("V_MPEG4/ISO/AVC" with an avcC record,
 // "A_AAC" with an AudioSpecificConfig, "A_AC3", "A_DTS", "S_HDMV/PGS", …): a reader converts its
@@ -95,7 +95,7 @@ struct MediaPacket {
 
 /// The containers the engine reads.
 enum MediaContainer: String {
-  case matroska, mpegTs, avi, flv, ogg, asf
+  case matroska, mpegTs, avi, flv, ogg, asf, mp4
 }
 
 /// A container reader: tracks, length and compressed packets in storage order.
@@ -132,9 +132,20 @@ enum MediaReaders {
     "mkv", "webm", "ts", "m2ts", "mts", "m2t", "tsv", "avi", "flv", "ogg", "ogv", "oga", "opus", "asf", "wmv", "wma",
   ]
 
+  /// MP4 / QuickTime: AVPlayer's own, so the engine reads them only when AVPlayer refuses one.
+  static let fallbackExtensions: Set<String> = ["mp4", "m4v", "mov"]
+
   /// A local file or an http(s) link with one of [extensions].
   static func isCandidate(_ url: URL) -> Bool {
-    guard extensions.contains(url.pathExtension.lowercased()) else { return false }
+    extensions.contains(url.pathExtension.lowercased()) && isReadable(url)
+  }
+
+  /// A local file or an http(s) link with one of [fallbackExtensions].
+  static func isFallbackCandidate(_ url: URL) -> Bool {
+    fallbackExtensions.contains(url.pathExtension.lowercased()) && isReadable(url)
+  }
+
+  private static func isReadable(_ url: URL) -> Bool {
     if url.isFileURL { return true }
     let scheme = url.scheme?.lowercased()
     return scheme == "http" || scheme == "https"
@@ -157,6 +168,7 @@ enum MediaReaders {
     case .flv: return FlvDemuxer(source: source)
     case .ogg: return OggDemuxer(source: source)
     case .asf: return AsfDemuxer(source: source)
+    case .mp4: return Mp4Demuxer(source: source)
     case nil:
       // A transport stream that starts mid-packet resyncs inside the reader.
       return ["ts", "m2ts", "mts", "m2t", "tsv"].contains(ext) ? MpegTsDemuxer(source: source) : nil
@@ -173,6 +185,10 @@ enum MediaReaders {
     if at(0, Array("FLV".utf8)), head.count > 3, head[3] == 1 { return .flv }
     if at(0, Array("OggS".utf8)) { return .ogg }
     if at(0, AsfDemuxer.headerGuid) { return .asf }
+    // ISO base media / QuickTime: a known box type in the first box header.
+    if head.count >= 8, ["ftyp", "moov", "mdat", "free", "wide", "skip", "pnot", "styp", "sidx"].contains(where: { at(4, Array($0.utf8)) }) {
+      return .mp4
+    }
     if MpegTsDemuxer.packetLayout(head) != nil { return .mpegTs }
     return nil
   }

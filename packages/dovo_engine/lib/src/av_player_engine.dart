@@ -14,7 +14,8 @@ abstract interface class AvPlayerHost {
   /// Every native player's state pushes ([AvStateMsg.playerId] tells them apart).
   Stream<AvStateMsg> get states;
 
-  Future<AvCanPlayResult> canPlay(String url);
+  /// With [nativeFallback], an MP4 / MOV AVFoundation refuses gets the native engine's answer.
+  Future<AvCanPlayResult> canPlay(String url, {bool nativeFallback = false});
   Future<int> create();
   Future<void> open(int playerId, AvOpenRequest request);
   Future<void> play(int playerId);
@@ -84,7 +85,7 @@ final class PigeonAvPlayerHost implements AvPlayerHost, AvPlayerFlutterApi {
   Future<void> cancelRewrap(String jobId) => _api.cancelRewrap(jobId);
 
   @override
-  Future<AvCanPlayResult> canPlay(String url) => _api.canPlay(url);
+  Future<AvCanPlayResult> canPlay(String url, {bool nativeFallback = false}) => _api.canPlay(url, nativeFallback);
   @override
   Future<int> create() => _api.create();
   @override
@@ -147,13 +148,16 @@ final class AvFallback {
 /// filters, delays, deinterlacing, extra subtitle files, raw mpv) are silent no-ops: the
 /// [HybridPlaybackEngine] hands the file to libmpv before they get here.
 class AvPlayerEngine implements PlaybackEngine {
-  AvPlayerEngine({required this.host, this.handOffUnsupported = false});
+  AvPlayerEngine({required this.host, this.handOffUnsupported = false, this.nativeEngine = false});
 
   final AvPlayerHost host;
 
   /// Report AVPlayer refusing a file while loading on [fallbacks] (the hybrid then switches to
   /// libmpv) rather than as an error.
   final bool handOffUnsupported;
+
+  /// The native engine is on: an MP4 / MOV AVPlayer refuses opens there ([nativeFallbackFor]).
+  final bool nativeEngine;
 
   static const Set<String> _fallbackCodes = {'unsupported', 'decode'};
 
@@ -314,6 +318,7 @@ class AvPlayerEngine implements PlaybackEngine {
           rate: _speed,
           startMs: start == null || start <= Duration.zero ? null : start.inMilliseconds,
           title: source.title,
+          nativeFallback: nativeFallbackFor(source, nativeEngine: nativeEngine),
         ),
       );
     } on PlatformException catch (e) {

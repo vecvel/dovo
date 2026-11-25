@@ -66,7 +66,7 @@ struct VideoStreamSignals {
       guard i + size <= p.count else { return }
       let body = p[i..<(i + size)]
       switch type {
-      case 137 where size >= 24: masteringDisplay(Array(body))
+      case 137 where size >= 24: mastering = Self.mastering(Array(body)) ?? mastering
       case 144 where size >= 4:
         let b = Array(body)
         maxCll = Int(b[0]) << 8 | Int(b[1])
@@ -79,20 +79,22 @@ struct VideoStreamSignals {
     }
   }
 
-  private mutating func masteringDisplay(_ b: [UInt8]) {
+  /// A SMPTE ST 2086 mastering display colour volume as SEI payload 137 and the MP4 `mdcv` box
+  /// carry it (24 bytes, big-endian), in MediaColour's order and units.
+  static func mastering(_ b: [UInt8]) -> [Double]? {
+    guard b.count >= 24 else { return nil }
     func u16(_ i: Int) -> Double { Double(Int(b[i]) << 8 | Int(b[i + 1])) }
     func u32(_ i: Int) -> Double { Double(Int(b[i]) << 24 | Int(b[i + 1]) << 16 | Int(b[i + 2]) << 8 | Int(b[i + 3])) }
     // Three primaries in the stream's order (G, B, R by convention): told apart by colour, red has
     // the largest x and green the largest y, so a muxer's other order still reads right.
     var primaries = (0..<3).map { (x: u16($0 * 4) * 0.00002, y: u16($0 * 4 + 2) * 0.00002) }
-    guard primaries.allSatisfy({ $0.x > 0 && $0.y > 0 }) else { return }
+    guard primaries.allSatisfy({ $0.x > 0 && $0.y > 0 }) else { return nil }
     let red = primaries.indices.max { primaries[$0].x < primaries[$1].x }!
     let r = primaries.remove(at: red)
     let green = primaries.indices.max { primaries[$0].y < primaries[$1].y }!
     let g = primaries.remove(at: green)
     let blue = primaries[0]
-    mastering = [r.x, r.y, g.x, g.y, blue.x, blue.y, u16(12) * 0.00002, u16(14) * 0.00002,
-                 u32(16) * 0.0001, u32(20) * 0.0001]
+    return [r.x, r.y, g.x, g.y, blue.x, blue.y, u16(12) * 0.00002, u16(14) * 0.00002, u32(16) * 0.0001, u32(20) * 0.0001]
   }
 
   /// Fills what the container left out of [track]: mastering display, light levels and, for an

@@ -1,8 +1,9 @@
 // OWNER: NAT-01
 //
 // The native engine's player (docs/v1.2/player/NATIVE_ENGINE.md): Dovo's own container readers
-// (Matroska, MPEG-TS, AVI, FLV, Ogg, ASF) feed Apple's renderers, so playback costs what AVPlayer
-// costs.
+// (Matroska, MPEG-TS, AVI, FLV, Ogg, ASF, and MP4 / MOV that AVPlayer refuses) feed Apple's
+// renderers, so playback costs what AVPlayer costs. A packet carrying a new track configuration
+// (a new programme or sequence header, the next Ogg link) swaps the video format or audio decoder.
 //
 // - Bytes: a local file or an http(s) link (range requests read ahead; playback waits while the
 //   link catches up, reported as buffering).

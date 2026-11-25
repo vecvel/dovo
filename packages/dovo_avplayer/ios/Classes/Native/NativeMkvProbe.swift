@@ -1,7 +1,8 @@
 // OWNER: NAT-01
 //
 // What the native engine plays (docs/v1.2/player/NATIVE_ENGINE.md): a file or link in a container
-// one of its readers knows (Matroska / WebM, MPEG-TS / M2TS, AVI, FLV, Ogg, ASF) whose video the
+// one of its readers knows (Matroska / WebM, MPEG-TS / M2TS, AVI, FLV, Ogg, ASF, and MP4 / MOV that
+// AVPlayer refuses) whose video the
 // device decodes in hardware or one of Dovo's software decoders decodes, and whose every audio
 // track the engine decodes. Shared by the player, the MP4 rewrap writer and the Mac codec harness.
 
@@ -14,6 +15,9 @@ enum NativeProbe {
 
   /// A local file or an http(s) link whose path ends in an extension a reader handles.
   static func isCandidate(_ url: URL) -> Bool { MediaReaders.isCandidate(url) }
+
+  /// An MP4 / MOV: the engine plays it only when AVPlayer refuses it.
+  static func isFallbackCandidate(_ url: URL) -> Bool { MediaReaders.isFallbackCandidate(url) }
 
   struct Plan {
     let video: MediaTrack
