@@ -182,6 +182,15 @@ modulation = {n: ref(n, c) for n, c in [("modulation32a", 16), ("modulation32b",
                                         ("modulation64a", 32), ("modulation64b", 16), ("modulation64c", 64)]}
 noise = ref("trueHdNoise", 256)
 
+# The LFE 128× interpolation filter (LFF = 1) for the integer core, derived from D.8 the way the
+# 64× integer filter relates to its floating-point table: the coefficients in Q23
+# (floor(c · 2^23 + 0.5)), laid out by output phase and tap (phase j < 64, tap k < 4 at
+# j · 4 + k = D.8 entry j + 128 · k). D.8 is symmetric (entry i = entry 511 − i), so these 256 also
+# give the upper 64 phases (entry 255 − j · 4 − k), exactly like the 64× table.
+assert all(lfe128[i] == lfe128[511 - i] for i in range(512))
+lfe128_fixed = [int(math.floor(lfe128[j + 128 * k] * (1 << 23) + 0.5)) for j in range(64) for k in range(4)]
+assert abs(sum(lfe128_fixed) * 2 / (1 << 23) - 128) < 1e-3
+
 # The DCT matrices of the integer synthesis (cosines in Q23).
 Q23 = 1 << 23
 dct_a = [int(math.floor(math.cos((2 * i + 1) * (2 * j + 1) * math.pi / 32) * Q23 + 0.5)) for i in range(8) for j in range(8)]
@@ -210,10 +219,6 @@ for name, entries in huff.items():
 
 def swift_ints(values, per_line=16):
     return ",\n".join("    " + ", ".join(str(v) for v in values[i:i + per_line]) for i in range(0, len(values), per_line))
-
-
-def swift_floats(values, per_line=6):
-    return ",\n".join("    " + ", ".join(repr(float(v)) for v in values[i:i + per_line]) for i in range(0, len(values), per_line))
 
 
 def b64(fmt, values):
@@ -261,7 +266,7 @@ out.append(ints("lfe", "LFE 64× interpolation filter (Q23), by phase and tap.",
 out.append(ints("lfeUpsample", "LFE 2× upsampling taps for 96 kHz output (Q23).", lfe_upsample))
 out.append(ints("xllBandAssembly", "XLL frequency band assembly lattice: four Q22 steps, then eight pairs of Q23 steps.",
                 xll_band_assembly))
-out.append("  /// D.8: LFE 128× interpolation filter (LFF = 1 streams).\n  static let lfe128: [Float] = [\n" + swift_floats(lfe128) + ",\n  ]\n")
+out.append(ints("lfe128", "D.8: LFE 128× interpolation filter (Q23, LFF = 1), by phase and tap.", lfe128_fixed))
 out.append("  /// D.5: Huffman codebooks by name, each entry (value, length, code).")
 out.append("  static let huffman: [String: [(value: Int32, length: Int, code: UInt32)]] = [")
 for name in sorted(huff):

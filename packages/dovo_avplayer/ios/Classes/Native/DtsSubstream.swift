@@ -38,6 +38,15 @@ struct DtsExtensionSubstream {
     let lossless: Lossless?
     /// Each channel feeds one speaker (false for sound-field representations).
     let oneToOne: Bool
+
+    /// The asset with every byte range moved by [delta] (for a reader that starts [−delta] bytes
+    /// into the packet).
+    func shifted(by delta: Int) -> Asset {
+      func move(_ r: Range?) -> Range? { r.map { Range(offset: $0.offset + delta, size: $0.size) } }
+      return Asset(range: move(range)!, core: move(core), xbr: move(xbr), xxch: move(xxch), x96: move(x96),
+                   lossless: lossless.map { Lossless(range: move($0.range)!, buffering: $0.buffering) },
+                   oneToOne: oneToOne)
+    }
   }
 
   let offset: Int

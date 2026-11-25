@@ -8,6 +8,11 @@
 // are assembled (two up to 192 kHz, four up to 384 kHz). A DTS:X frame's height channels are
 // decoded over its 7.1 bed. Any other packet plays its core with the extensions it carries.
 //
+// The core may also travel inside the extension substream (a packet with no backward-compatible
+// core frame: the asset's core range), and an asset may be lossless only (no core at all). XLL
+// frames that peak bit rate smoothing splits over several substreams are joined before decoding
+// (DtsLosslessSmoothing).
+//
 // A DTS-UHD (DTS:X Profile 2/3) stream also comes as `A_DTS`: its frames start with a DTS-UHD sync
 // word and go to DtsUhdDecoder, whose format this decoder then reports.
 
@@ -23,6 +28,8 @@ final class DtsDecoder: NativePcmDecoder {
 
   private let core: DtsCoreDecoder
   private let lossless = DtsLosslessDecoder()
+  /// XLL frames split over substreams (peak bit rate smoothing) are joined here.
+  private var smoothing = DtsLosslessSmoothing()
   private var pcm: [Float] = []
   private var playedLossless = false
   /// Whether a frame has been decoded since the last seek (the first XLL frame after one plays its
@@ -64,6 +71,7 @@ final class DtsDecoder: NativePcmDecoder {
     core.reset()
     residualReady = false
     bandCarry = []
+    smoothing.reset()
     uhd?.reset()
   }
 
@@ -77,18 +85,39 @@ final class DtsDecoder: NativePcmDecoder {
       outputFormat = uhd.outputFormat
       return out
     }
-    guard let header = DtsCoreHeader.parse(packet), header.frameSize <= packet.count else { return nil }
-    // The extension substream follows the core frame on a 4-byte boundary.
-    let aligned = (header.frameSize + 3) & ~3
-    let substream = DtsExtensionSubstream.parse(packet, at: aligned)
-      ?? (aligned != header.frameSize ? DtsExtensionSubstream.parse(packet, at: header.frameSize) : nil)
+    let bytes = [UInt8](packet)
+    // A backward-compatible core frame, then (4-byte aligned) the extension substream; or the
+    // extension substream alone, its asset carrying the core (if any) and the extensions.
+    var coreOffset: Int?
+    var substream: DtsExtensionSubstream?
+    if let header = DtsCoreHeader.parse(packet), header.frameSize <= packet.count {
+      coreOffset = 0
+      let aligned = (header.frameSize + 3) & ~3
+      substream = DtsExtensionSubstream.parse(packet, at: aligned)
+        ?? (aligned != header.frameSize ? DtsExtensionSubstream.parse(packet, at: header.frameSize) : nil)
+    } else if let exss = DtsExtensionSubstream.parse(packet, at: 0) {
+      substream = exss
+      coreOffset = exss.assets.first?.core?.offset
+    } else {
+      return nil
+    }
     let asset = substream?.assets.first
     var frame: DtsLosslessFrame?
     if let asset, let xll = asset.lossless {
-      frame = lossless.decode(packet, at: xll.range.offset, limit: xll.range.size, oneToOne: asset.oneToOne)
+      frame = smoothing.frame(bytes, xll, oneToOne: asset.oneToOne, decoder: lossless)
+    } else {
+      smoothing.reset()
     }
     if frame?.heightsPresent == true { heightsSeen = true }
-    guard core.parse(packet, asset: asset, lossless: frame != nil) != nil else { return nil }
+
+    guard let coreOffset else {
+      // A lossless-only asset: every channel is coded whole (no residuals over a core).
+      guard let frame, !frame.sets.contains(where: { $0.residual.contains(true) }),
+            let produced = combine(frame) else { return nil }
+      residualReady = true
+      return pcm.withUnsafeBufferPointer { NativePcm.sample($0, frames: produced, format: outputFormat, ptsNs: ptsNs) }
+    }
+    guard let header = core.parse(packet, at: coreOffset, asset: asset, lossless: frame != nil) else { return nil }
 
     if let frame {
       // A 96 kHz lossless stream over a 48 kHz core needs the core synthesized at 96 kHz.

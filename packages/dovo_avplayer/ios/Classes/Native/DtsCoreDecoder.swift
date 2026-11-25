@@ -423,18 +423,23 @@ final class DtsCoreDecoder: NativePcmDecoder {
 
   // MARK: Parsing
 
-  /// Parses the core frame at the start of [packet] and, unless [coreOnly], the extensions it
-  /// carries: XCH, XXCH or X96 in the core substream, and XXCH, XBR and X96 of [asset] in the
-  /// extension substream that follows it. X96 is left out when [lossless] (an XLL frame replaces
-  /// it). Nil when the core frame is damaged; a damaged extension is left out.
+  /// Parses the core frame [offset] bytes into [packet] (0 for a backward-compatible core; a core
+  /// carried inside the extension substream starts at its asset's core range) and, unless
+  /// [coreOnly], the extensions it carries: XCH, XXCH or X96 in the core substream, and XXCH, XBR
+  /// and X96 of [asset] (ranges in [packet]) in the extension substream. X96 is left out when
+  /// [lossless] (an XLL frame replaces it). Nil when the core frame is damaged; a damaged
+  /// extension is left out.
   @discardableResult
-  func parse(_ packet: Data, asset: DtsExtensionSubstream.Asset? = nil, coreOnly: Bool = false,
-             lossless: Bool = false) -> DtsCoreHeader? {
+  func parse(_ packet: Data, at offset: Int = 0, asset packetAsset: DtsExtensionSubstream.Asset? = nil,
+             coreOnly: Bool = false, lossless: Bool = false) -> DtsCoreHeader? {
     header = nil
     extensions = []
-    guard let h = DtsCoreHeader.parse(packet), h.frameSize <= packet.count, h.blocks <= Self.maxBlocks,
+    guard offset >= 0, offset < packet.count else { return nil }
+    let frame = offset == 0 ? packet : packet.subdata(in: (packet.startIndex + offset)..<packet.endIndex)
+    let asset = offset == 0 ? packetAsset : packetAsset?.shifted(by: -offset)
+    guard let h = DtsCoreHeader.parse(frame), h.frameSize <= frame.count, h.blocks <= Self.maxBlocks,
           h.amode < DtsSpeakerMask.core.count else { return nil }
-    let bytes = [UInt8](packet)
+    let bytes = [UInt8](frame)
     var b = NativeBits(bytes, bitOffset: h.headerBits)
     if !h.predictorHistory { eraseAdpcmHistory() }
     guard parseFrameData(h, .core, base: 0, &b) else { return nil }
@@ -902,35 +907,33 @@ final class DtsCoreDecoder: NativePcmDecoder {
     }
   }
 
-  /// LFE interpolation: 64× (LFF 2) with the integer filter, 128× (LFF 1) with the D.8 filter; at
-  /// 96 kHz the result is upsampled 2×.
+  /// LFE interpolation in integer arithmetic: 64× (LFF 2, eight taps per phase) or 128× (LFF 1,
+  /// four taps per phase), each a symmetric Q23 filter whose 256 stored coefficients give the
+  /// lower half of the phases and, mirrored, the upper half; at 96 kHz the result is upsampled 2×.
   private func interpolateLfe(_ h: DtsCoreHeader, wide: Bool) {
-    let decimated = h.lfeFlag == 2 ? h.blocks / 2 : h.blocks / 4
+    let factor = h.lfeFlag == 2 ? 64 : 128
+    let taps = 512 / factor
+    let decimated = h.blocks * 32 / factor
     let produced = h.samples
     let history = Self.lfeHistory
-    if h.lfeFlag == 2 {
-      let f = DtsTables.lfe
-      for d in 0..<decimated {
-        let cur = history + d
-        for j in 0..<32 {
-          var a: Int64 = 0, c: Int64 = 0
-          for k in 0..<8 {
-            let s = Int64(lfeSamples[cur - k])
-            a += Int64(f[j * 8 + k]) * s
-            c += Int64(f[255 - j * 8 - k]) * s
+    let f = h.lfeFlag == 2 ? DtsTables.lfe : DtsTables.lfe128
+    let half = factor / 2
+    f.withUnsafeBufferPointer { f in
+      lfeSamples.withUnsafeBufferPointer { s in
+        lfeScratch.withUnsafeMutableBufferPointer { out in
+          for d in 0..<decimated {
+            let cur = history + d, o = d * factor
+            for j in 0..<half {
+              var a: Int64 = 0, c: Int64 = 0
+              for k in 0..<taps {
+                let x = Int64(s[cur - k])
+                a += Int64(f[j * taps + k]) * x
+                c += Int64(f[255 - j * taps - k]) * x
+              }
+              out[o + j] = DtsFixed.clip23(DtsFixed.norm(a, 23))
+              out[o + half + j] = DtsFixed.clip23(DtsFixed.norm(c, 23))
+            }
           }
-          lfeScratch[d * 64 + j] = DtsFixed.clip23(DtsFixed.norm(a, 23))
-          lfeScratch[d * 64 + 32 + j] = DtsFixed.clip23(DtsFixed.norm(c, 23))
-        }
-      }
-    } else {
-      let f = DtsTables.lfe128
-      for d in 0..<decimated {
-        let cur = history + d
-        for k in 0..<128 {
-          var acc: Float = 0
-          for j in 0..<4 { acc += Float(lfeSamples[cur - j]) * f[k + j * 128] }
-          lfeScratch[d * 128 + k] = DtsFixed.clip23(Int64(acc.rounded()))
         }
       }
     }

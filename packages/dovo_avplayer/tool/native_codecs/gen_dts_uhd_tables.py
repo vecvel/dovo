@@ -84,6 +84,20 @@ masks = [int(x, 16) for x in re.findall(r"0x[0-9A-Fa-f]{8}",
 expect("layout masks", masks, 14)
 per_bit = expect("channels per bit", ints(block("const uchar ucNumChPerChMaskBit_Table[] =")), 20)
 lam = expect("lambda", numbers(block("float m_rExpWinLambdaTable[32] =")), 32)
+# 5.2.2.2 / 5.2.2.4 to 5.2.2.6 and Table 7-15: loudness and DRC parameters.
+loudness = expect("loudness", numbers(block("const float rLongTermLoudnessMeasure_Table[] =")), 64)
+attack = expect("attack", numbers(block("const float rDRCFastAttackTable[] =")), 64)
+# Print error: the fast attack table rises monotonically ... 17, 18, "9", 20, 21 ...; entry 57 is 19.
+if attack[57] == 9.0 and attack[56] == 18.0 and attack[58] == 20.0:
+    attack[57] = 19.0
+if any(b < a for a, b in zip(attack, attack[1:])):
+    raise SystemExit("fast attack table is not monotonic")
+release = expect("release", numbers(block("const float rDRCFastReleaseTable[] =")), 64)
+threshold = expect("threshold", numbers(block("const float rDRCSlow2FastThrshld_Table[] =")), 64)
+drc_alphabets = [expect(n, numbers(block("const float " + n + "[%d] =" % c)), c) for n, c in [
+    ("rDrcDwnwCurveNullEnd_Table", 7), ("rDrcDwnwCurveRatio1_Table", 3), ("rDrcDwnwCurveRatio2_Table", 4),
+    ("rDrcDwnwCurveKnee_Table", 3), ("rDrcUpwCurveNullEnd_Table", 5), ("rDrcUpwCurveRatio1_Table", 3),
+    ("rDrcUpwCurveKnee_Table", 6)]]
 
 # 8.4.1: 2^(i/128) in Q9.
 exponential = expect("exponential", ints(block("const uint EXPONENTIAL_TABLE[] =")), 128)
@@ -190,6 +204,16 @@ out.append(swift_ints("scaleFactors", "5.2.2.1: scale factors (Q15), by 6-bit in
 out.append(swift_ints("layoutMasks", "Table 7-27: channel activity masks by layout index 0–13.", masks, "UInt32", 7))
 out.append(swift_ints("channelsPerMaskBit", "Table 7-29: speakers per channel activity mask bit.", per_bit, "Int"))
 out.append(swift_floats("expWindowLambda", "5.2.2.7: exponential window smoothing lambda.", lam))
+out.append(swift_floats("longTermLoudness", "5.2.2.2: long term loudness measure (dB), by 6-bit index.", loudness))
+out.append(swift_floats("drcFastAttack", "5.2.2.4: DRC fast attack smoothing constant, by 6-bit index (entry 57 "
+                        "printed as 9, corrected to 19).", attack))
+out.append(swift_floats("drcFastRelease", "5.2.2.5: DRC fast release smoothing constant, by 6-bit index.", release))
+out.append(swift_floats("drcSlowToFast", "5.2.2.6: DRC slow to fast threshold (power), by 6-bit index.", threshold))
+out.append(swift_floats("drcCurveAlphabets", "Table 7-15: DRC curve parameter alphabets, concatenated in code order "
+                        "(down null end, ratio 1, ratio 2, knee; up null end, ratio, knee).",
+                        [v for a in drc_alphabets for v in a]))
+out.append(swift_ints("drcCurveAlphabetSizes", "Table 7-15: sizes of the DRC curve parameter alphabets.",
+                      [len(a) for a in drc_alphabets], "Int"))
 out.append(swift_ints("exponential", "8.4.1: 2^(i/128) in Q9.", exponential, "Int"))
 out.append(swift_ints("allocationSlope", "Table 9-62: BAFACTOR (Q10), by allocation model parameter.", bafactor, "Int"))
 out.append(band_config("bands48", "Table 10-4: 48 kHz.", b48))
