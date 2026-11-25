@@ -161,3 +161,41 @@ branch is merged and the single test pass confirms it.
 | `worktree-agent-ae8b7f82329845e6c` | MPEG-4 Part 2/Xvid, H.263/Sorenson, MJPEG, MP1/MP2 audio, LATM AAC, VOB/MPG reader with cell clock stitching and IFO palettes, VobSub, WMV1/WMV2/MP43, codec sniffing in AVI/ASF | MPEG-4 RVLC and 2–3 point GMC need sources; WMV2 transform/deblock written from memory of the reference |
 | `gap-readers` | (running) own MP4/MOV reader, HEVC/ASF reorder, HDR SEI, chained Ogg, DVB/teletext subtitles, lighter TS link probe | — |
 | `gap-audio` | (running) WMA Voice, WMA Pro DRC, WMA Lossless prediction, delay trims, Vorbis > 8 channels, Opus ambisonics | — |
+
+## SIMD kernels (branch `neon-kernels`, in progress)
+
+Our own NEON kernels for the software decoders' hot loops, written from the codec specifications
+and ARM's documentation. They live in `ios/Classes/Native/Simd/` as C with NEON intrinsics, with a
+plain C path for x86_64, and the podspec compiles them. Swift reaches them through the pod's
+umbrella header, or through `-import-objc-header Simd/dovo_simd.h` in the harness. The decoders
+call a kernel while `NativeSimd.enabled` is set. The Swift code they replace stays as the
+reference, and `tool/native_codecs/run.sh simd [name]` checks every kernel against it on random
+and edge input, which must match exactly, then prints the speed-up.
+
+| Kernel | Status | Speed-up (M2, harness) |
+|---|---|---|
+| VP9 inverse DCT/ADST 4–32, 8-bit (+ DC-only, lossless iWHT 8/10/12-bit) | checks written; one test-input bug fixed (rows past maxRow must be zero), re-run pending | pending |
+| VP9 loop filter 4/8/16-wide, H and V, 8- and 10/12-bit | equality checks pass | x10–37 (reference unspecialised in that run; re-measure) |
+| VP9 8-tap MC (H, V, 2D), scaled MC, compound average, 8- and 10/12-bit | 8-bit checks pass; high bit depth pending | pending (the first run timed an unspecialised Swift reference) |
+| VC-1 inverse 8x8/8x4/4x8/4x4, WMV 7/8 IDCT, X8 intra IDCT, MPEG-4 and MPEG-2 IDCT, overlap smoothing, bicubic/half-pel/chroma MC, MPEG-4 half-pel MC | 35/35 checks pass (`neon-vc1`); add-constant rewrite not re-checked | x1.05–x21.6 (noisy, Mac loaded) |
+| DTS 32/64-band half DCT and QMF synthesis | checks pass (`neon-audio`) | see `run.sh simd dts` |
+| TrueHD FIR+IIR prediction, one channel | checks pass (`neon-audio`) | x1.14 (serial recursion) |
+| TrueHD, channels side by side (up to 4 interleaved) | code and check written, not run yet | pending |
+
+WMA's MDCT already runs on Accelerate's vDSP DCT-IV (float), so it gets no kernel of its own.
+
+**Next steps:**
+1. Rebuild the harness once (`run.sh simd`), fix any mismatch, and record the measured speed-ups
+   in the table above.
+2. Run the iOS typecheck with `-import-objc-header ios/Classes/Native/Simd/dovo_simd.h` against
+   `Flutter.xcframework/ios-arm64`, then build once with `flutter build ios` to confirm the
+   umbrella header carries the kernels.
+3. Remaining kernels: VP9 10-bit inverse transforms (64-bit lanes), 16-bit-lane transforms for
+   8-bit content, WMV 8x4/4x8, WMV mspel MC and loop filter, MPEG-4 quarter-pel/bilinear MC,
+   MPEG-2 MC, X8 deblock, VC-1 in-loop deblock (the current kernel is slower than Swift's early
+   exit and stays off), DTS LFE interpolation.
+4. Frame threading (VP9, VC-1, MPEG-2/4), VP9 tile threading and row/slice threading. These were
+   asked for later and are not started. They need the `NativeVideoPipeline` changes on
+   `gap-fixes-2` to land first.
+5. Run the DTS/TrueHD PCM regressions (`dtspcm`, `thdpcm`) when test streams are available.
+   None were present on this Mac.

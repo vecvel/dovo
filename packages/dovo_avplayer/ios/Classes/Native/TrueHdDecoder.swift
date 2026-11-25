@@ -362,9 +362,56 @@ final class TrueHdDecoder: NativePcmDecoder {
         samples[pos][ch] = value
       }
     }
-    for ch in s.minChannel...s.maxChannel { filter(&s, ch, from: blockPos, count: s.blockSize) }
+    if NativeSimd.enabled {
+      filterChannels(&s, from: blockPos, count: s.blockSize)
+    } else {
+      for ch in s.minChannel...s.maxChannel { filter(&s, ch, from: blockPos, count: s.blockSize) }
+    }
     blockPos += s.blockSize
     return true
+  }
+
+  /// The FIR + IIR prediction of every channel of [s] over [count] samples from [from], the
+  /// channels side by side in the kernel (their recursions are independent): one pass gathers the
+  /// channels into planar rows, one scatters the results back.
+  private func filterChannels(_ s: inout Substream, from: Int, count: Int) {
+    let first = s.minChannel, n = s.maxChannel - s.minChannel + 1
+    guard n > 0, count > 0 else { return }
+    withUnsafeTemporaryAllocation(of: Int32.self, capacity: n * (count + 32)) { buffer in
+      let planes = buffer.baseAddress!, params = planes + n * count
+      for i in 0..<count {
+        samples[from + i].withUnsafeBufferPointer { row in
+          for j in 0..<n { planes[j * count + i] = row[first + j] }
+        }
+      }
+      withUnsafeTemporaryAllocation(of: DovoTrueHdChannel.self, capacity: n) { channels in
+        for j in 0..<n {
+          let c = s.channels[first + j]
+          let p = params + j * 32
+          for k in 0..<8 {
+            p[k] = c.fir.state[k]; p[8 + k] = c.fir.coeff[k]; p[16 + k] = c.iir.state[k]; p[24 + k] = c.iir.coeff[k]
+          }
+          channels[j] = DovoTrueHdChannel(samples: planes + j * count, firState: p, firCoeff: p + 8,
+                                          firOrder: Int32(c.fir.order), iirState: p + 16, iirCoeff: p + 24,
+                                          iirOrder: Int32(c.iir.order),
+                                          shift: Int32(c.fir.order > 0 ? c.fir.shift : c.iir.shift),
+                                          mask: ~((1 << Int32(s.quantStep[first + j])) - 1))
+        }
+        dovo_truehd_filter_channels(channels.baseAddress!, Int32(n), Int32(count))
+      }
+      for j in 0..<n {
+        let p = params + j * 32
+        for k in 0..<8 {
+          s.channels[first + j].fir.state[k] = p[k]
+          s.channels[first + j].iir.state[k] = p[16 + k]
+        }
+      }
+      for i in 0..<count {
+        samples[from + i].withUnsafeMutableBufferPointer { row in
+          for j in 0..<n { row[first + j] = planes[j * count + i] }
+        }
+      }
+    }
   }
 
   /// The FIR + IIR prediction of channel [ch] over [count] samples from [from]: the channel's

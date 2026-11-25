@@ -40,4 +40,21 @@ void dovo_dts_synthesis(int bands, const int32_t *input, int32_t *history, int o
 void dovo_truehd_filter(int32_t *samples, int count, int32_t *firState, const int32_t *firCoeff, int firOrder,
                         int32_t *iirState, const int32_t *iirCoeff, int iirOrder, int shift, int32_t mask);
 
+/// One channel of dovo_truehd_filter_channels: the same arguments as dovo_truehd_filter.
+typedef struct {
+  int32_t *samples;
+  int32_t *firState;
+  const int32_t *firCoeff;
+  int firOrder;
+  int32_t *iirState;
+  const int32_t *iirCoeff;
+  int iirOrder;
+  int shift;
+  int32_t mask;
+} DovoTrueHdChannel;
+
+/// dovo_truehd_filter on n channels at once, count samples each: the channels' recursions are
+/// independent, so up to four run interleaved and their serial latencies overlap.
+void dovo_truehd_filter_channels(const DovoTrueHdChannel *channels, int n, int count);
+
 #endif

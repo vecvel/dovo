@@ -76,3 +76,93 @@ void dovo_truehd_filter(int32_t *samples, int count, int32_t *firState, const in
     iirState[k] = ih[7 - k];
   }
 }
+
+// Channels side by side. Each channel's prediction depends on its previous result (a chain of
+// load, multiply-accumulate, reduce, shift, add and mask per sample), so one channel leaves the
+// core mostly waiting; stepping up to four channels per sample keeps four chains in flight.
+#define DOVO_TRUEHD_CHUNK 256
+
+typedef struct {
+  int32_t fh[DOVO_TRUEHD_CHUNK + 8], ih[DOVO_TRUEHD_CHUNK + 8];
+  int32_t fc[8], ic[8];
+} TrueHdLane;
+
+static inline void laneStep(TrueHdLane *l, const DovoTrueHdChannel *c, int32_t *x, int i) {
+#if defined(__ARM_NEON)
+  const int32x4_t fa = vld1q_s32(l->fh + i + 4), ia = vld1q_s32(l->ih + i + 4);
+  const int32x4_t fb = vld1q_s32(l->fh + i), ib = vld1q_s32(l->ih + i);
+  int64x2_t acc = vmull_s32(vget_low_s32(fa), vget_low_s32(vld1q_s32(l->fc + 4)));
+  acc = vmlal_high_s32(acc, fa, vld1q_s32(l->fc + 4));
+  acc = vmlal_s32(acc, vget_low_s32(ia), vget_low_s32(vld1q_s32(l->ic + 4)));
+  acc = vmlal_high_s32(acc, ia, vld1q_s32(l->ic + 4));
+  acc = vmlal_s32(acc, vget_low_s32(fb), vget_low_s32(vld1q_s32(l->fc)));
+  acc = vmlal_high_s32(acc, fb, vld1q_s32(l->fc));
+  acc = vmlal_s32(acc, vget_low_s32(ib), vget_low_s32(vld1q_s32(l->ic)));
+  acc = vmlal_high_s32(acc, ib, vld1q_s32(l->ic));
+  const int64_t accum = vaddvq_s64(acc);
+#else
+  int64_t accum = 0;
+  for (int m = 0; m < 8; m++) accum += (int64_t)l->fh[i + m] * l->fc[m] + (int64_t)l->ih[i + m] * l->ic[m];
+#endif
+  const int32_t predicted = (int32_t)(accum >> c->shift);
+  const int32_t result = (int32_t)((uint32_t)predicted + (uint32_t)x[i]) & c->mask;
+  l->fh[i + 8] = result;
+  l->ih[i + 8] = (int32_t)((uint32_t)result - (uint32_t)predicted);
+  x[i] = result;
+}
+
+static inline void runGroup(const DovoTrueHdChannel *c, int g, int count) {
+  TrueHdLane lanes[4];
+  for (int j = 0; j < g; j++) {
+    TrueHdLane *l = &lanes[j];
+    for (int k = 0; k < 8; k++) {
+      l->fh[7 - k] = c[j].firState[k];
+      l->ih[7 - k] = c[j].iirState[k];
+      l->fc[7 - k] = k < c[j].firOrder ? c[j].firCoeff[k] : 0;
+      l->ic[7 - k] = k < c[j].iirOrder ? c[j].iirCoeff[k] : 0;
+    }
+  }
+  for (int done = 0; done < count;) {
+    const int n = count - done < DOVO_TRUEHD_CHUNK ? count - done : DOVO_TRUEHD_CHUNK;
+    if (g == 4) {
+      int32_t *x0 = c[0].samples + done, *x1 = c[1].samples + done, *x2 = c[2].samples + done, *x3 = c[3].samples + done;
+      for (int i = 0; i < n; i++) {
+        laneStep(&lanes[0], &c[0], x0, i);
+        laneStep(&lanes[1], &c[1], x1, i);
+        laneStep(&lanes[2], &c[2], x2, i);
+        laneStep(&lanes[3], &c[3], x3, i);
+      }
+    } else if (g == 3) {
+      int32_t *x0 = c[0].samples + done, *x1 = c[1].samples + done, *x2 = c[2].samples + done;
+      for (int i = 0; i < n; i++) {
+        laneStep(&lanes[0], &c[0], x0, i);
+        laneStep(&lanes[1], &c[1], x1, i);
+        laneStep(&lanes[2], &c[2], x2, i);
+      }
+    } else if (g == 2) {
+      int32_t *x0 = c[0].samples + done, *x1 = c[1].samples + done;
+      for (int i = 0; i < n; i++) {
+        laneStep(&lanes[0], &c[0], x0, i);
+        laneStep(&lanes[1], &c[1], x1, i);
+      }
+    } else {
+      int32_t *x0 = c[0].samples + done;
+      for (int i = 0; i < n; i++) laneStep(&lanes[0], &c[0], x0, i);
+    }
+    for (int j = 0; j < g; j++)
+      for (int k = 0; k < 8; k++) {
+        lanes[j].fh[k] = lanes[j].fh[n + k];
+        lanes[j].ih[k] = lanes[j].ih[n + k];
+      }
+    done += n;
+  }
+  for (int j = 0; j < g; j++)
+    for (int k = 0; k < 8; k++) {
+      c[j].firState[k] = lanes[j].fh[7 - k];
+      c[j].iirState[k] = lanes[j].ih[7 - k];
+    }
+}
+
+void dovo_truehd_filter_channels(const DovoTrueHdChannel *channels, int n, int count) {
+  for (int first = 0; first < n; first += 4) runGroup(channels + first, n - first < 4 ? n - first : 4, count);
+}
