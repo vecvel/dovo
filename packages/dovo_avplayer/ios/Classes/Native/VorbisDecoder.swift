@@ -5,7 +5,9 @@
 // square-polar channel coupling, multiplies in the floor curves, runs the inverse MDCT (vDSP),
 // windows and overlap-adds with the previous block. The PCM between the previous block's centre
 // and this block's centre comes out as interleaved Float32 in the Vorbis channel order, labelled
-// with its speakers.
+// with its speakers. Streams with more than 8 channels (whose extra channels the specification
+// leaves undefined) decode every channel and play as 7.1 with the extra channels spread over front
+// left and right (NativeSpeakerLayouts.foldBeyond71).
 //
 // All buffers are sized once from the headers; decoding a packet allocates nothing but the
 // sample buffer handed to the renderer.
@@ -21,9 +23,12 @@ final class VorbisDecoder: NativePcmDecoder {
 
   private let id: VorbisIdentification
   private let setup: VorbisSetup
-  /// Decoded channels (all of them) and the channels output (8 at most: the Vorbis order defines
-  /// speakers up to 7.1).
+  /// Decoded channels (all of them; the interleaved PCM holds them all) and the channels output (8
+  /// at most: the Vorbis order defines speakers up to 7.1).
   private let codedChannels: Int
+  /// Above 8 channels: the fold to 7.1 and its output.
+  private let fold: NativeChannelMatrix?
+  private let folded: UnsafeMutablePointer<Float>?
   private let modeBits: Int
   private let mdctShort: NativeMdct, mdctLong: NativeMdct
   /// Rising window slopes of blocksize0 / 2 and blocksize1 / 2 samples.
@@ -62,7 +67,8 @@ final class VorbisDecoder: NativePcmDecoder {
           let setup = try? VorbisSetup(setupPacket, identification: id),
           let mdctShort = NativeMdct(size: id.blocksize0), let mdctLong = NativeMdct(size: id.blocksize1) else { return nil }
     let out = min(id.channels, 8)
-    guard let speakers = NativeSpeakerLayouts.vorbis(out),
+    let fold = NativeSpeakerLayouts.foldBeyond71(id.channels)
+    guard id.channels <= 8 || fold != nil, let speakers = NativeSpeakerLayouts.vorbis(out),
           let format = NativePcm.format(rate: Double(id.sampleRate), speakers: speakers) else { return nil }
     self.id = id
     self.setup = setup
@@ -94,8 +100,10 @@ final class VorbisDecoder: NativePcmDecoder {
     interleavedCapacity = half * id.channels + maxDimensions + 8
     interleaved = .allocate(capacity: interleavedCapacity)
     interleaved.initialize(repeating: 0, count: interleavedCapacity)
-    pcm = .allocate(capacity: half * out)
-    pcm.initialize(repeating: 0, count: half * out)
+    pcm = .allocate(capacity: half * id.channels)
+    pcm.initialize(repeating: 0, count: half * id.channels)
+    self.fold = fold
+    folded = fold == nil ? nil : .allocate(capacity: half * out)
     let floorCapacity = setup.floors.map(\.stateCapacity).max() ?? 1
     floorStates = (0..<id.channels).map { _ in VorbisFloorState(capacity: floorCapacity) }
     floorUsed = [Bool](repeating: false, count: id.channels)
@@ -116,12 +124,16 @@ final class VorbisDecoder: NativePcmDecoder {
     block.deallocate()
     interleaved.deallocate()
     pcm.deallocate()
+    folded?.deallocate()
   }
 
   func reset() {
     previousSize = 0
     lastInputPtsNs = .min
   }
+
+  /// A packet's audio needs the previous block's right half: one long block back.
+  var preRollNs: Int64 { Int64(Double(id.blocksize1) / sampleRate * 1_000_000_000) }
 
   /// The rising half of the Vorbis power-complementary window over [n] samples.
   private static func slope(_ n: Int) -> [Float] {
@@ -140,7 +152,12 @@ final class VorbisDecoder: NativePcmDecoder {
     lastInputPtsNs = ptsNs
     nextOutputPtsNs = pts + Int64(Double(frames) / sampleRate * 1_000_000_000)
     guard frames > 0 else { return nil }
-    return NativePcm.sample(UnsafeBufferPointer(start: pcm, count: frames * channels), frames: frames,
+    var out = UnsafePointer(pcm)
+    if let fold, let folded {
+      fold.apply(pcm, frames: frames, into: folded)
+      out = UnsafePointer(folded)
+    }
+    return NativePcm.sample(UnsafeBufferPointer(start: out, count: frames * channels), frames: frames,
                             format: outputFormat, ptsNs: pts)
   }
 
@@ -210,7 +227,7 @@ final class VorbisDecoder: NativePcmDecoder {
         vDSP_vclr(block, 1, vDSP_Length(n))
       }
       applyWindow(n: n, long: mode.long, previousLong: previousLong, nextLong: nextLong)
-      if c < channels, previous > 0 { overlapAdd(channel: c, n: n, previous: previous, frames: frames) }
+      if previous > 0 { overlapAdd(channel: c, n: n, previous: previous, frames: frames) }
       // Keep this block's right half for the next packet.
       memcpy(overlaps[c], block + half, half * MemoryLayout<Float>.size)
     }
@@ -250,7 +267,7 @@ final class VorbisDecoder: NativePcmDecoder {
   /// channel [channel] of [pcm]: the saved right half plus this block's left half, aligned on the
   /// centre of their overlap.
   private func overlapAdd(channel c: Int, n: Int, previous: Int, frames: Int) {
-    let stride = channels
+    let stride = codedChannels
     let out = pcm + c
     let saved = min(frames, previous / 2)
     Self.copy(overlaps[c], 1, out, stride, saved)

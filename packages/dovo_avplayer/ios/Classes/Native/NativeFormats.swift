@@ -192,8 +192,8 @@ enum NativeFormats {
       passthrough = false
     case "A_OPUS":
       if let head = t.codecPrivate.flatMap(OpusHead.init), head.family != 0 {
-        // Multichannel (RFC 7845 families 1 and 255): Dovo's multistream layer over
-        // AudioToolbox's mono / stereo Opus decoder.
+        // Multichannel and ambisonic (RFC 7845 families 1 and 255, RFC 8486 families 2 and 3):
+        // Dovo's multistream layer over AudioToolbox's mono / stereo Opus decoder.
         guard OpusMultistreamDecoder(head: head) != nil else { return nil }
         return Audio(decoderFactory: { OpusMultistreamDecoder(head: head) }, passthrough: nil, sampleRate: 48000,
                      framesPerPacket: 960, isAac: false, delayNs: t.codecDelayNs)

@@ -1,11 +1,21 @@
 // OWNER: NAT-09
 //
 // Multichannel Opus (docs/v1.2/player/NATIVE_ENGINE.md, step 5; RFC 7845 section 5.1.1, RFC 6716
-// appendix B): an Opus packet of a 5.1 or 7.1 track holds several elementary streams, coupled
-// (stereo) ones first, all but the last in self-delimiting framing. This decoder splits a packet
-// into its streams, rewrites each to standard framing, decodes it with AudioToolbox's Opus decoder
-// (mono or stereo, which is all it takes) and maps the decoded channels to the output channels
-// through the header's channel mapping, in the Vorbis channel order of mapping family 1.
+// appendix B, RFC 8486): an Opus packet of a multichannel track holds several elementary streams,
+// coupled (stereo) ones first, all but the last in self-delimiting framing. This decoder splits a
+// packet into its streams, rewrites each to standard framing, decodes it with AudioToolbox's Opus
+// decoder (mono or stereo, which is all it takes) and maps the decoded channels to the output:
+//
+// - Mapping families 1 and 255 up to 8 channels: through the header's channel mapping, in the
+//   Vorbis channel order (family 255 has no defined order and plays in that one too).
+// - Family 255 above 8 channels: the channels have no defined meaning; the first 8 play as 7.1 and
+//   the rest are spread over front left and right (NativeSpeakerLayouts.foldBeyond71).
+// - Ambisonics, family 2 (channel mapping onto ACN/SN3D channels) and family 3 (a demixing matrix
+//   from the coded channels to ACN/SN3D), orders 0 to 14 with optional non-diegetic stereo:
+//   rendered to a 7.1.4 bed that iOS spatialises for headphones (NativeAmbisonics).
+//
+// Everything past the plain mapping is one matrix product per packet (vDSP), with the output gain
+// folded in.
 
 import AudioToolbox
 import Accelerate
@@ -21,8 +31,11 @@ struct OpusHead {
   let family: Int
   let streams: Int
   let coupled: Int
-  /// The stream channel of each output channel (255: silent).
+  /// The stream channel of each output channel (255: silent); empty for family 3.
   let mapping: [Int]
+  /// Family 3: the demixing matrix from the (streams + coupled) decoded channels to the [channels]
+  /// ambisonic channels, Q15, column-major (decoded channel j's column starts at j × channels).
+  let demixing: [Int16]
 
   init?(_ data: Data) {
     let b = [UInt8](data)
@@ -33,17 +46,29 @@ struct OpusHead {
     family = Int(b[18])
     guard channels > 0 else { return nil }
     if family == 0 {
+      demixing = []
       guard channels <= 2 else { return nil }
       streams = 1
       coupled = channels - 1
       mapping = Array(0..<channels)
+    } else if family == 3 {
+      guard b.count >= 21 else { return nil }
+      streams = Int(b[19])
+      coupled = Int(b[20])
+      let coded = streams + coupled
+      guard streams > 0, coupled <= streams, coded <= 255, b.count >= 21 + 2 * channels * coded,
+            NativeAmbisonics.order(channels: channels) != nil else { return nil }
+      mapping = []
+      demixing = (0..<(channels * coded)).map { Int16(bitPattern: UInt16(b[21 + 2 * $0]) | UInt16(b[22 + 2 * $0]) << 8) }
     } else {
+      demixing = []
       guard b.count >= 21 + channels else { return nil }
       streams = Int(b[19])
       coupled = Int(b[20])
       mapping = b[21..<(21 + channels)].map(Int.init)
       guard streams > 0, coupled <= streams, streams + coupled <= 255,
             mapping.allSatisfy({ $0 == 255 || $0 < streams + coupled }) else { return nil }
+      if family == 2 { guard NativeAmbisonics.order(channels: channels) != nil else { return nil } }
     }
   }
 }
@@ -59,6 +84,10 @@ final class OpusMultistreamDecoder: NativePcmDecoder {
   private let streamPcm: [UnsafeMutablePointer<Float>]
   private let pcm: UnsafeMutablePointer<Float>
   private let gain: Float
+  /// The map from the decoded channels (coupled pairs, then mono streams) to the output, for
+  /// everything but a plain channel mapping; [coded] holds the decoded channels interleaved for it.
+  private let matrix: NativeChannelMatrix?
+  private let coded: UnsafeMutablePointer<Float>?
   /// One stream rewritten to standard framing.
   private var undelimited: [UInt8] = []
 
@@ -66,11 +95,38 @@ final class OpusMultistreamDecoder: NativePcmDecoder {
   private static let maxFrames = 5760
 
   init?(head: OpusHead) {
-    // Families 0, 1 (Vorbis order) and 255 (unidentified, played in the Vorbis order); the
-    // ambisonic families can't be played as speakers.
-    guard [0, 1, 255].contains(head.family), head.channels <= 8,
-          let speakers = NativeSpeakerLayouts.vorbis(head.channels),
-          let format = NativePcm.format(rate: 48000, speakers: speakers) else { return nil }
+    let gain = Float(pow(10, head.gainDb / 20))
+    let codedCount = head.streams + head.coupled
+    var matrix: NativeChannelMatrix?
+    let speakers: [NativeSpeaker]
+    switch head.family {
+    case 0, 1:
+      guard let layout = NativeSpeakerLayouts.vorbis(head.channels) else { return nil }
+      speakers = layout
+    case 255 where head.channels <= 8:
+      guard let layout = NativeSpeakerLayouts.vorbis(head.channels) else { return nil }
+      speakers = layout
+    case 255:
+      guard let fold = NativeSpeakerLayouts.foldBeyond71(head.channels),
+            let routed = fold.after(Self.routing(head)), let layout = NativeSpeakerLayouts.vorbis(8) else { return nil }
+      matrix = routed
+      speakers = layout
+    case 2:
+      guard let render = NativeAmbisonics.decoder(channels: head.channels), let routed = render.after(Self.routing(head))
+      else { return nil }
+      matrix = routed
+      speakers = NativeSpeakerLayouts.atmos714
+    case 3:
+      let demix = NativeChannelMatrix(inputs: codedCount, outputs: head.channels,
+                                      coefficients: head.demixing.map { Float($0) / 32768 })
+      guard let demix, let render = NativeAmbisonics.decoder(channels: head.channels), let routed = render.after(demix)
+      else { return nil }
+      matrix = routed
+      speakers = NativeSpeakerLayouts.atmos714
+    default:
+      return nil
+    }
+    guard let format = NativePcm.format(rate: 48000, speakers: speakers) else { return nil }
     var list: [OpusStreamDecoder] = []
     for s in 0..<head.streams {
       guard let decoder = OpusStreamDecoder(channels: s < head.coupled ? 2 : 1) else { return nil }
@@ -78,20 +134,34 @@ final class OpusMultistreamDecoder: NativePcmDecoder {
     }
     self.head = head
     decoders = list
-    channels = head.channels
+    channels = speakers.count
     outputFormat = format
     streamPcm = (0..<head.streams).map { _ in .allocate(capacity: Self.maxFrames * 2) }
-    pcm = .allocate(capacity: Self.maxFrames * head.channels)
-    gain = Float(pow(10, head.gainDb / 20))
+    pcm = .allocate(capacity: Self.maxFrames * speakers.count)
+    self.gain = gain
+    self.matrix = matrix?.scaled(gain)
+    coded = matrix == nil ? nil : .allocate(capacity: Self.maxFrames * codedCount)
     undelimited.reserveCapacity(1500)
   }
 
   deinit {
     streamPcm.forEach { $0.deallocate() }
     pcm.deallocate()
+    coded?.deallocate()
   }
 
   func reset() { decoders.forEach { $0.reset() } }
+
+  /// RFC 7845 section 4.6: 80 ms of pre-roll before a seek target.
+  var preRollNs: Int64 { 80_000_000 }
+
+  /// The header's channel mapping as a matrix from the decoded channels to the stream's channels.
+  private static func routing(_ head: OpusHead) -> NativeChannelMatrix {
+    let coded = head.streams + head.coupled
+    var m = [Float](repeating: 0, count: coded * head.channels)
+    for (c, index) in head.mapping.enumerated() where index != 255 { m[index * head.channels + c] = 1 }
+    return NativeChannelMatrix(inputs: coded, outputs: head.channels, coefficients: m)!
+  }
 
   func decode(_ packet: Data, ptsNs: Int64) -> CMSampleBuffer? {
     var frames = Int.max
@@ -113,9 +183,25 @@ final class OpusMultistreamDecoder: NativePcmDecoder {
       return true
     }
     guard ok, frames > 0, frames != Int.max else { return nil }
-    mix(frames)
+    if let matrix, let coded {
+      gather(frames, into: coded)
+      matrix.apply(coded, frames: frames, into: pcm)
+    } else {
+      mix(frames)
+    }
     return NativePcm.sample(UnsafeBufferPointer(start: pcm, count: frames * channels), frames: frames,
                             format: outputFormat, ptsNs: ptsNs)
+  }
+
+  /// Interleaves the decoded channels (coupled pairs first, then the mono streams) into [out].
+  private func gather(_ frames: Int, into out: UnsafeMutablePointer<Float>) {
+    let stride = vDSP_Length(head.streams + head.coupled)
+    var column = 0
+    for (s, decoder) in decoders.enumerated() {
+      vDSP_mmov(streamPcm[s], out + column, vDSP_Length(decoder.channels), vDSP_Length(frames),
+                vDSP_Length(decoder.channels), stride)
+      column += decoder.channels
+    }
   }
 
   /// Routes each stream channel to its output channels (RFC 7845 section 5.1.1).
