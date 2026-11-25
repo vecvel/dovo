@@ -10,7 +10,7 @@ enum NativeMediaNames {
 
   /// A reader codec ID ("V_MPEGH/ISO/HEVC", "A_EAC3", …) as a plain name.
   static func codec(id: String) -> String {
-    if let name = codecIds[id] { return name }
+    if let name = codecIds[id] ?? CodecPlaceholders.name(id) { return name }
     for (prefix, name) in codecPrefixes where id.hasPrefix(prefix) { return name }
     if id.hasPrefix("V_MS/VFW/") || id.hasPrefix("A_MS/") { return "Windows Media / VfW" }
     return id.isEmpty ? "Unknown" : id
@@ -74,6 +74,10 @@ enum NativeMediaNames {
     case .ogg: return "Ogg"
     case .asf: return "ASF / WMV"
     case .mp4: return "MP4 / QuickTime"
+    case .mxf: return "MXF"
+    case .wtv: return "Windows Recorded TV"
+    case .elementary: return "Raw stream"
+    case .audioFile: return "Audio file"
     }
   }
 

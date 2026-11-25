@@ -96,9 +96,21 @@ class PlatformBridge {
   static const List<String> videoExtensions = <String>[
     'mkv', 'mp4', 'm4v', 'mov', 'avi', 'webm', 'ts', 'm2ts', 'mts',
     'flv', 'wmv', 'ogv', '3gp', 'mpg', 'mpeg',
+    '3g2', 'm2t', 'vob', 'asf', 'mxf', 'wtv', 'dvr-ms', 'dv', 'rm', 'rmvb', 'bik', 'bk2', 'smk',
+    'h264', '264', 'avc', 'h265', 'hevc', '265', 'vvc', '266', 'ivf', 'obu', 'y4m', 'm2v', 'mpv',
   ];
 
-  static const List<String> subtitleExtensions = <String>['srt', 'ass', 'ssa', 'vtt', 'sub'];
+  /// Audio files and raw audio streams the players open.
+  static const List<String> audioExtensions = <String>[
+    'm4a', 'mp3', 'aac', 'wav', 'flac', 'ogg', 'oga', 'opus', 'aif', 'aiff', 'aifc', 'wma', 'caf', 'w64', 'rf64',
+    'ac3', 'eac3', 'ec3', 'dts', 'mlp', 'thd', 'ra', 'amr', 'awb', 'ape', 'wv', 'tta', 'mpc', 'dsf', 'dff',
+  ];
+
+  /// Subtitle files: SubRip, WebVTT, SSA/ASS, MicroDVD / SubViewer, VobSub (`.idx` + `.sub`), SAMI,
+  /// TTML / DFXP (and `.xml`), lyrics, YouTube `.sbv`, MPL2 and TMPlayer (`.txt`).
+  static const List<String> subtitleExtensions = <String>[
+    'srt', 'ass', 'ssa', 'vtt', 'sub', 'idx', 'smi', 'sami', 'ttml', 'dfxp', 'xml', 'lrc', 'sbv', 'mpl2', 'txt',
+  ];
 
   // iOS filters by UTI only; mkv/webm resolve through UTImportedTypeDeclarations in Info.plist.
   static const List<String> _videoTypeIdentifiers = <String>[
@@ -116,6 +128,18 @@ class PlatformBridge {
     'org.webmproject.webm',
     // Blu-ray and DVD images (the iOS native engine plays unencrypted ones).
     'public.iso-image',
+    'public.3gpp2',
+    'public.mpeg-2-video',
+    'public.dv-movie',
+    'com.microsoft.windows-media-wmv',
+    'com.microsoft.advanced-systems-format',
+    'com.real.realmedia',
+    'org.smpte.mxf',
+    'com.vecvel.dovo.wtv',
+    'com.vecvel.dovo.dvr-ms',
+    'com.vecvel.dovo.elementary-video',
+    'com.vecvel.dovo.bink-video',
+    'com.vecvel.dovo.smacker-video',
   ];
 
   /// Folder picking is only available on desktop; mobile pickers can't grant folder access.
@@ -139,7 +163,7 @@ class PlatformBridge {
   /// Extensions Media info inspects: videos, audio, photos and documents.
   static const List<String> inspectableExtensions = <String>[
     ...videoExtensions,
-    'm4a', 'mp3', 'aac', 'wav', 'flac', 'ogg', 'opus', 'aif', 'aiff', 'wma',
+    ...audioExtensions,
     'jpg', 'jpeg', 'png', 'heic', 'heif', 'avif', 'gif', 'tif', 'tiff', 'webp', 'bmp', 'dng',
     'cr2', 'cr3', 'nef', 'arw', 'raf', 'orf', 'rw2',
     'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp', 'rtf', 'txt', 'md',
