@@ -1,7 +1,7 @@
 // OWNER: NAT-02
 //
-// Rewrapping a video into an MP4 (docs/v1.2/player/NATIVE_ENGINE.md, foundation): an MKV / WebM
-// the native engine reads becomes an MP4 with the picture copied as is (audio AAC). The app root
+// Rewrapping a video into an MP4 (docs/v1.2/player/NATIVE_ENGINE.md, foundation): an MKV, WebM,
+// TS, AVI or FLV the native engine reads becomes an MP4 with the picture copied as is (audio AAC). The app root
 // provides it on iOS with the native engine on; null hides "Save as MP4", leaves Save to Photos as
 // it was, and keeps the editor's "can't edit MKV" message. One port serves the library and the
 // editor's import. Nothing is logged (rule 30).

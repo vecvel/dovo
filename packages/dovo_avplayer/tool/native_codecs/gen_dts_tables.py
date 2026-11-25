@@ -3,7 +3,8 @@
 #
 # Everything the ETSI TS 102 114 V1.6.1 text prints (`pdftotext -layout`) is parsed from it; the
 # DCT matrices are computed. The reference number tables the standard does not print (vector
-# codebooks, integer filter windows and modulation constants, joint scales, TrueHD noise) come from
+# codebooks, integer filter windows and modulation constants, joint scales, the XLL band assembly
+# lattice, TrueHD noise) come from
 # a JSON file of plain numbers; they are listed on the app's Licences screen.
 #
 #   python3 -I gen_dts_tables.py spec.txt reference-tables.json ../../ios/Classes/Native
@@ -176,6 +177,7 @@ qmf64_fixed = ref("qmf64Fixed", 1024)
 lfe_fixed = ref("lfeFixed", 256)
 joint_q17 = ref("jointScaleQ17", 129)
 lfe_upsample = ref("lfeUpsample", 2)
+xll_band_assembly = ref("xllBandAssembly", 20)
 modulation = {n: ref(n, c) for n, c in [("modulation32a", 16), ("modulation32b", 8), ("modulation32c", 32),
                                         ("modulation64a", 32), ("modulation64b", 16), ("modulation64c", 64)]}
 noise = ref("trueHdNoise", 256)
@@ -257,6 +259,8 @@ out.append(ints("qmfNonPerfect", "32-band synthesis window, non-perfect reconstr
 out.append(ints("qmf64", "64-band synthesis window (integer, 96 kHz output).", qmf64_fixed))
 out.append(ints("lfe", "LFE 64× interpolation filter (Q23), by phase and tap.", lfe_fixed))
 out.append(ints("lfeUpsample", "LFE 2× upsampling taps for 96 kHz output (Q23).", lfe_upsample))
+out.append(ints("xllBandAssembly", "XLL frequency band assembly lattice: four Q22 steps, then eight pairs of Q23 steps.",
+                xll_band_assembly))
 out.append("  /// D.8: LFE 128× interpolation filter (LFF = 1 streams).\n  static let lfe128: [Float] = [\n" + swift_floats(lfe128) + ",\n  ]\n")
 out.append("  /// D.5: Huffman codebooks by name, each entry (value, length, code).")
 out.append("  static let huffman: [String: [(value: Int32, length: Int, code: UInt32)]] = [")

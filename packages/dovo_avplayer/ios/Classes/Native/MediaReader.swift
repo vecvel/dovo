@@ -1,0 +1,276 @@
+// OWNER: NAT-07
+//
+// The native engine's container readers behind one interface (docs/v1.2/player/NATIVE_ENGINE.md,
+// step 5a). Every reader (Matroska / WebM, MPEG-TS / M2TS, AVI, FLV, Ogg, ASF) turns its file into
+// the same tracks and compressed packets, so the player, the probe, the snapshot and the MP4 rewrap
+// writer never look at the container.
+//
+// The common vocabulary for codecs is the Matroska codec id ("V_MPEG4/ISO/AVC" with an avcC record,
+// "A_AAC" with an AudioSpecificConfig, "A_AC3", "A_DTS", "S_HDMV/PGS", …): a reader converts its
+// own codec tags and configuration into that form (Annex B video gets an avcC / hvcC built from its
+// parameter sets, ADTS loses its headers), so NativeFormats has one table for every container.
+// Codecs the engine can't decode yet still get an id, so the probe refuses the file by name and it
+// stays with libmpv.
+//
+// One reader belongs to one queue at a time. Nothing is logged (rule 30).
+
+import Foundation
+
+/// One track of a file.
+struct MediaTrack {
+  enum Kind: Int {
+    case video = 1
+    case audio = 2
+    case subtitle = 17
+    case other = 0
+  }
+
+  /// The reader's id for the track (Matroska track number, MPEG-TS PID, AVI / ASF stream number…);
+  /// packets carry it.
+  var number = 0
+  var kind: Kind = .other
+  /// The codec as a Matroska codec id (see the file comment).
+  var codecId = ""
+  /// The codec configuration in the form Matroska stores it (avcC, hvcC, AudioSpecificConfig, …).
+  var codecPrivate: Data?
+  var language: String?
+  var name: String?
+  var isDefault = true
+  var isForced = false
+  var isEnabled = true
+  var defaultDurationNs: Int64?
+  var width = 0
+  var height = 0
+  var displayWidth: Int?
+  var displayHeight: Int?
+  var sampleRate: Double = 0
+  var outputSampleRate: Double?
+  var channels = 0
+  var bitDepth: Int?
+  /// Bytes the muxer stripped from the start of every frame (header-stripping compression).
+  var strippedHeader: Data?
+  /// A content encoding the reader can't undo (zlib, encryption): the track can't be used.
+  var unsupportedEncoding = false
+  /// Opus/AAC priming to drop at the start (CodecDelay).
+  var codecDelayNs: Int64 = 0
+  var colour = MediaColour()
+  /// A Dolby Vision configuration record (`dvcC` / `dvvC`) and its type.
+  var dolbyVision: (type: String, record: Data)?
+}
+
+/// A video track's colour (ISO/IEC 23091-2 code points, SMPTE ST 2086 / CTA-861.3).
+struct MediaColour {
+  var matrix: Int?
+  var transfer: Int?
+  var primaries: Int?
+  var fullRange = false
+  var maxCll: Int?
+  var maxFall: Int?
+  /// Primaries R, G, B and the white point as CIE xy, then max and min luminance (cd/m²).
+  var mastering: [Double]?
+}
+
+/// One attached file (fonts for SSA/ASS subtitles).
+struct MediaAttachment {
+  let name: String
+  let mime: String
+  let data: Data
+}
+
+/// One compressed frame.
+struct MediaPacket {
+  let track: Int
+  let ptsNs: Int64
+  let durationNs: Int64?
+  let keyframe: Bool
+  let data: Data
+  /// The decode time, for containers that store one (MPEG-TS, FLV); nil: the MP4 writer rebuilds it
+  /// from the presentation times.
+  var dtsNs: Int64? = nil
+}
+
+/// The containers the engine reads.
+enum MediaContainer: String {
+  case matroska, mpegTs, avi, flv, ogg, asf
+}
+
+/// A container reader: tracks, length and compressed packets in storage order.
+protocol MediaReader: AnyObject {
+  var container: MediaContainer { get }
+  var tracks: [MediaTrack] { get }
+  /// The length in nanoseconds (0 when unknown).
+  var durationNs: Int64 { get }
+  /// Fonts for SSA/ASS subtitles (Matroska only so far).
+  var attachments: [MediaAttachment] { get }
+
+  /// Moves to the last keyframe at or before [ns] (of [videoTrack] when given), or the start.
+  func seek(toNs ns: Int64, videoTrack: Int?)
+
+  /// The next packet in storage order, or nil at the end.
+  func nextPacket() -> MediaPacket?
+}
+
+extension MediaReader {
+  var attachments: [MediaAttachment] { [] }
+
+  func track(number: Int) -> MediaTrack? { tracks.first { $0.number == number } }
+}
+
+// Older names, kept while code written against the Matroska-only engine moves over.
+typealias MkvTrack = MediaTrack
+typealias MkvPacket = MediaPacket
+typealias MkvAttachment = MediaAttachment
+
+/// Opens the right reader for a file or link.
+enum MediaReaders {
+  /// Extensions the engine tries; the first bytes decide the reader (a mislabelled file still opens).
+  static let extensions: Set<String> = [
+    "mkv", "webm", "ts", "m2ts", "mts", "m2t", "tsv", "avi", "flv", "ogg", "ogv", "oga", "opus", "asf", "wmv", "wma",
+  ]
+
+  /// A local file or an http(s) link with one of [extensions].
+  static func isCandidate(_ url: URL) -> Bool {
+    guard extensions.contains(url.pathExtension.lowercased()) else { return false }
+    if url.isFileURL { return true }
+    let scheme = url.scheme?.lowercased()
+    return scheme == "http" || scheme == "https"
+  }
+
+  /// The reader for [url], or nil when no reader knows the file.
+  static func open(_ url: URL) -> MediaReader? {
+    guard let source = ByteSources.open(url) else { return nil }
+    return open(source, extension: url.pathExtension.lowercased())
+  }
+
+  /// The reader for [source]: by its first bytes, with [ext] breaking ties (MPEG-TS has no magic
+  /// at offset 0 when it starts mid-packet).
+  static func open(_ source: MediaByteSource, extension ext: String = "") -> MediaReader? {
+    guard let head = source.read(0, Int(min(source.size, 1024))) else { return nil }
+    switch sniff([UInt8](head)) {
+    case .matroska: return MkvDemuxer(source: source)
+    case .mpegTs: return MpegTsDemuxer(source: source)
+    case .avi: return AviDemuxer(source: source)
+    case .flv: return FlvDemuxer(source: source)
+    case .ogg: return OggDemuxer(source: source)
+    case .asf: return AsfDemuxer(source: source)
+    case nil:
+      // A transport stream that starts mid-packet resyncs inside the reader.
+      return ["ts", "m2ts", "mts", "m2t", "tsv"].contains(ext) ? MpegTsDemuxer(source: source) : nil
+    }
+  }
+
+  /// The container whose signature [head] starts with.
+  static func sniff(_ head: [UInt8]) -> MediaContainer? {
+    func at(_ offset: Int, _ bytes: [UInt8]) -> Bool {
+      offset + bytes.count <= head.count && Array(head[offset..<(offset + bytes.count)]) == bytes
+    }
+    if at(0, [0x1A, 0x45, 0xDF, 0xA3]) { return .matroska }
+    if at(0, Array("RIFF".utf8)), at(8, Array("AVI ".utf8)) || at(8, Array("AVIX".utf8)) { return .avi }
+    if at(0, Array("FLV".utf8)), head.count > 3, head[3] == 1 { return .flv }
+    if at(0, Array("OggS".utf8)) { return .ogg }
+    if at(0, AsfDemuxer.headerGuid) { return .asf }
+    if MpegTsDemuxer.packetLayout(head) != nil { return .mpegTs }
+    return nil
+  }
+}
+
+/// Sequential reads over a MediaByteSource through a reusable buffer: the small header reads of
+/// RIFF, ASF, FLV and Ogg cost no source call each.
+final class SourceCursor {
+  let source: MediaByteSource
+  private(set) var position: Int64 = 0
+  private var buffer = Data()
+  private var bufferStart: Int64 = 0
+  private let chunk: Int
+
+  init(_ source: MediaByteSource, chunk: Int = 256 * 1024) {
+    self.source = source
+    self.chunk = chunk
+  }
+
+  var size: Int64 { source.size }
+  var remaining: Int64 { source.size - position }
+  var atEnd: Bool { position >= source.size }
+
+  func seek(_ offset: Int64) { position = max(0, min(offset, source.size)) }
+
+  func skip(_ count: Int64) { seek(position + count) }
+
+  /// [count] bytes from the position (the position moves past them), or nil past the end.
+  func read(_ count: Int) -> Data? {
+    guard let data = peek(count) else { return nil }
+    position += Int64(count)
+    return data
+  }
+
+  /// [count] bytes from the position without moving it.
+  func peek(_ count: Int) -> Data? {
+    guard count >= 0, position + Int64(count) <= source.size else { return nil }
+    if count == 0 { return Data() }
+    let bufferEnd = bufferStart + Int64(buffer.count)
+    if position >= bufferStart, position + Int64(count) <= bufferEnd {
+      let start = Int(position - bufferStart)
+      return buffer.subdata(in: start..<(start + count))
+    }
+    if count > chunk / 2 { return source.read(position, count) }
+    guard let fresh = source.read(position, Int(min(Int64(chunk), source.size - position))) else { return nil }
+    buffer = fresh
+    bufferStart = position
+    return buffer.subdata(in: 0..<count)
+  }
+
+  func u8() -> UInt8? { read(1)?.first }
+
+  func u16le() -> UInt16? { read(2).map { UInt16($0[$0.startIndex]) | UInt16($0[$0.startIndex + 1]) << 8 } }
+
+  func u32le() -> UInt32? { read(4).map { Bytes.u32le($0, 0) } }
+
+  func u64le() -> UInt64? { read(8).map { UInt64(Bytes.u32le($0, 0)) | UInt64(Bytes.u32le($0, 4)) << 32 } }
+
+  func u16be() -> UInt16? { read(2).map { UInt16($0[$0.startIndex]) << 8 | UInt16($0[$0.startIndex + 1]) } }
+
+  func u24be() -> UInt32? { read(3).map { Bytes.be($0, 0, 3) } }
+
+  func u32be() -> UInt32? { read(4).map { Bytes.be($0, 0, 4) } }
+}
+
+/// Integer reads from Data at an offset relative to its start index.
+enum Bytes {
+  static func be(_ d: Data, _ offset: Int, _ count: Int) -> UInt32 {
+    var v: UInt32 = 0
+    let base = d.startIndex + offset
+    for i in 0..<count { v = v << 8 | UInt32(d[base + i]) }
+    return v
+  }
+
+  static func u16le(_ d: Data, _ offset: Int) -> UInt16 {
+    let base = d.startIndex + offset
+    return UInt16(d[base]) | UInt16(d[base + 1]) << 8
+  }
+
+  static func u32le(_ d: Data, _ offset: Int) -> UInt32 {
+    let base = d.startIndex + offset
+    return UInt32(d[base]) | UInt32(d[base + 1]) << 8 | UInt32(d[base + 2]) << 16 | UInt32(d[base + 3]) << 24
+  }
+
+  static func u64le(_ d: Data, _ offset: Int) -> UInt64 {
+    UInt64(u32le(d, offset)) | UInt64(u32le(d, offset + 4)) << 32
+  }
+
+  static func u16le(_ b: [UInt8], _ i: Int) -> Int { Int(b[i]) | Int(b[i + 1]) << 8 }
+
+  static func u32le(_ b: [UInt8], _ i: Int) -> Int {
+    Int(b[i]) | Int(b[i + 1]) << 8 | Int(b[i + 2]) << 16 | Int(b[i + 3]) << 24
+  }
+
+  static func u16be(_ b: [UInt8], _ i: Int) -> Int { Int(b[i]) << 8 | Int(b[i + 1]) }
+
+  static func u32be(_ b: [UInt8], _ i: Int) -> Int {
+    Int(b[i]) << 24 | Int(b[i + 1]) << 16 | Int(b[i + 2]) << 8 | Int(b[i + 3])
+  }
+
+  /// A little-endian FourCC as text ("avc1", "H264").
+  static func fourCC(_ value: UInt32) -> String {
+    String(bytes: (0..<4).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) }, encoding: .ascii) ?? ""
+  }
+}

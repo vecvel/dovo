@@ -96,7 +96,7 @@ Future<bool> runFileAction(BuildContext context, WidgetRef ref, FileAction actio
           _toast(context, fileOutErrorMessage(FileOutError.missing, action), kind: DovoToastKind.error);
           return false;
         }
-        // Photos takes no MKV / WebM: those go as MP4s rewrapped for the occasion.
+        // Photos takes no MKV, WebM, TS, AVI or FLV: those go as MP4s rewrapped for the occasion.
         final rewrap = ref.read(mediaRewrapPortProvider);
         Directory? temp;
         if (action == FileAction.saveToPhotos && rewrap != null && files.any((f) => rewrap.handles(f.path))) {
@@ -177,7 +177,8 @@ Future<bool> runFileAction(BuildContext context, WidgetRef ref, FileAction actio
   }
 }
 
-/// [files] with every MKV / WebM rewrapped into [dir] as an MP4 (the rest as they are), with a
+/// [files] with every MKV, WebM, TS, AVI or FLV rewrapped into [dir] as an MP4 (the rest as they
+/// are), with a
 /// progress toast that can cancel; null when cancelled or a rewrap failed.
 Future<List<OutFile>?> _rewrapAll(BuildContext context, MediaRewrapPort rewrap, List<OutFile> files, String dir,
     {required String verb}) async {

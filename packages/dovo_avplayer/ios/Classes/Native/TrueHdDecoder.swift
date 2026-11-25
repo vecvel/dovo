@@ -46,6 +46,8 @@ final class TrueHdDecoder: NativePcmDecoder {
     var restartSeen = false
     var minChannel = 0
     var maxChannel = 0
+    /// The channels the substream codes (from its last restart header; kept across seeks).
+    var codedChannels: UInt32 = 0
     var maxMatrixChannel = 0
     var noiseType = false
     /// The matrix noise generator: its shift and running 23-bit seed (from the restart header).
@@ -66,6 +68,8 @@ final class TrueHdDecoder: NativePcmDecoder {
 
   private var substreams = [Substream](repeating: Substream(), count: 4)
   private var substreamCount = 0
+  /// The major sync's substream info byte.
+  private var substreamInfo = 0
   /// The substream whose presentation is output.
   private var outputSubstream = 0
   /// Decoded samples of the current access unit, [sample][channel].
@@ -108,6 +112,7 @@ final class TrueHdDecoder: NativePcmDecoder {
   /// Takes the layout, rate and presentation from a major sync (once, or when they change).
   private func configure(_ major: TrueHdMajorSync) {
     substreamCount = major.substreams
+    substreamInfo = major.substreamInfo
     noiseLength = 64 << (major.rateCode & 7)
     outputSubstream = Self.substream(for: major)
     let wanted = Array(major.bestSpeakers.prefix(8))
@@ -204,9 +209,24 @@ final class TrueHdDecoder: NativePcmDecoder {
         guard readParams(&s, &b) else { return false }
       }
       guard s.restartSeen else { return true }
+      guard !skipsBlocks(index, s) else { return true }
       guard readBlock(&s, &b), b.position <= endBits else { return false }
     } while !b.bit()
     return true
+  }
+
+  /// Whether substream [index] skips its blocks, as the reference decoder does: a lower substream
+  /// whose channels the output substream codes again, or (unless the substream info says the
+  /// presentations share channels) one that overlaps the substream before it.
+  private func skipsBlocks(_ index: Int, _ s: Substream) -> Bool {
+    let last = outputSubstream
+    guard index != last else { return false }
+    if index > 0, index < last, s.minChannel <= substreams[index - 1].maxChannel {
+      let shared6 = substreamInfo >> 2 & 0x3 == 0x3
+      let shared8 = [0x7, 0x6, 0x3].contains(substreamInfo >> 4 & 0x7)
+      if (channels == 6 && !shared6) || (channels == 8 && !shared8) { return true }
+    }
+    return s.codedChannels & substreams[last].codedChannels != 0
   }
 
   private func readRestart(_ s: inout Substream, _ b: inout NativeBits) -> Bool {
@@ -217,6 +237,7 @@ final class TrueHdDecoder: NativePcmDecoder {
     s.maxChannel = Int(b.read(4))
     s.maxMatrixChannel = Int(b.read(4))
     guard s.minChannel <= s.maxChannel, s.maxChannel < Self.maxChannels, s.maxMatrixChannel < Self.maxChannels else { return false }
+    s.codedChannels = (UInt32(1) << UInt32(s.maxChannel - s.minChannel + 1) - 1) << UInt32(s.minChannel)
     s.noiseShift = Int(b.read(4))
     s.noiseSeed = b.read(23)
     b.skip(19)

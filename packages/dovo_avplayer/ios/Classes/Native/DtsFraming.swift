@@ -23,6 +23,14 @@ struct DtsCoreHeader {
   let crcPresent: Bool
   /// An extension in the core (XCH, X96, XXCH; EXT_AUDIO_ID).
   let extensionId: Int?
+  /// TIMEF / AUXF: a time code stamp or auxiliary data follows the audio data.
+  let timeStamp: Bool
+  let auxiliary: Bool
+  /// HFLAG: the ADPCM predictors carry their history over from the previous frame.
+  let predictorHistory: Bool
+  /// The extended surround (ES) mastering flag (odd PCMR): an XCH channel is folded into the
+  /// surrounds.
+  let extendedSurround: Bool
   /// PCMR: the source PCM resolution (16, 20 or 24 bits).
   let sourceBits: Int
   /// LFF: 0 no LFE, 1 LFE decimated 128×, 2 decimated 64×.
@@ -78,14 +86,14 @@ struct DtsCoreHeader {
     let rate = Int(b.read(5))
     b.skip(1) // fixed bit
     let dynf = b.bit()
-    b.skip(1) // TIMEF
-    b.skip(1) // AUXF
+    let timef = b.bit()
+    let auxf = b.bit()
     b.skip(1) // HDCD
     let extId = Int(b.read(3))
     let ext = b.bit()
     let aspf = b.bit()
     let lff = Int(b.read(2))
-    b.skip(1) // HFLAG
+    let hflag = b.bit()
     if cpf { b.skip(16) } // HCRC
     let filts = b.bit()
     b.skip(4) // VERNUM
@@ -97,8 +105,81 @@ struct DtsCoreHeader {
     guard nblks >= 5, fsize >= 95, sfreq < rates.count, rates[sfreq] > 0, amode < amodeChannels.count else { return nil }
     return DtsCoreHeader(blocks: nblks + 1, frameSize: fsize + 1, amode: amode, sampleRate: rates[sfreq],
                          rateIndex: rate, lfe: lff == 1 || lff == 2, crcPresent: cpf,
-                         extensionId: ext ? extId : nil, sourceBits: resolutions[pcmr], lfeFlag: lff == 3 ? 0 : lff,
+                         extensionId: ext ? extId : nil, timeStamp: timef, auxiliary: auxf,
+                         predictorHistory: hflag, extendedSurround: pcmr & 1 == 1, sourceBits: resolutions[pcmr], lfeFlag: lff == 3 ? 0 : lff,
                          dynamicRange: dynf, syncEverySubsubframe: aspf, perfectFilter: filts,
                          frontSumDifference: sumf, surroundSumDifference: sums, headerBits: b.position)
+  }
+}
+
+/// DTS speaker positions: bit n of an ETSI TS 102 114 table 6-22 / 7-10 speaker mask.
+enum DtsSpeakerMask {
+  static let center = 0, left = 1, right = 2, leftSurround = 3, rightSurround = 4, lfe = 5, centerSurround = 6
+  static let leftRear = 7, rightRear = 8, leftSide = 9, rightSide = 10, leftHeight = 13, rightHeight = 15
+  static let leftRearHeight = 23, rightRearHeight = 24
+
+  /// Speaker positions of the core's main channels by AMODE (0–9), in coding order.
+  static let core: [[Int]] = [
+    [0], [1, 2], [1, 2], [1, 2], [1, 2], [0, 1, 2], [1, 2, 6], [0, 1, 2, 6], [1, 2, 3, 4], [0, 1, 2, 3, 4],
+  ]
+
+  /// The mask of AMODE [amode]'s main channels.
+  static func coreMask(amode: Int) -> Int { core[amode].reduce(0) { $0 | 1 << $1 } }
+
+  /// The output speaker of position [bit] (nil for positions the output has no speaker for).
+  static func speaker(_ bit: Int) -> NativeSpeaker? {
+    switch bit {
+    case 0: return .center
+    case 1: return .left
+    case 2: return .right
+    case 3: return .leftSurround
+    case 4: return .rightSurround
+    case 5: return .lfe
+    case 6: return .centerSurround
+    case 7: return .rearSurroundLeft
+    case 8: return .rearSurroundRight
+    case 9: return .leftSurroundDirect
+    case 10: return .rightSurroundDirect
+    case 11: return .leftCenter
+    case 12: return .rightCenter
+    case 13: return .verticalHeightLeft
+    case 14: return .verticalHeightCenter
+    case 15: return .verticalHeightRight
+    case 16: return .lfe2
+    case 17: return .leftWide
+    case 18: return .rightWide
+    case 19: return .topCenterSurround
+    case 22: return .topBackCenter
+    case 23: return .topBackLeft
+    case 24: return .topBackRight
+    default: return nil
+    }
+  }
+
+  /// The positions of [mask] that have an output speaker, lowest bit first (the output order).
+  static func positions(_ mask: Int) -> [Int] { (0..<32).filter { mask >> $0 & 1 == 1 && speaker($0) != nil } }
+
+  static func speakers(_ mask: Int) -> [NativeSpeaker] { positions(mask).compactMap(speaker) }
+}
+
+/// The CRC16 of DTS headers (CCITT polynomial, initial value 0xFFFF).
+enum DtsCrc {
+  private static let table: [UInt16] = (0..<256).map { i -> UInt16 in
+    var c = UInt16(i) << 8
+    for _ in 0..<8 { c = c & 0x8000 != 0 ? c << 1 ^ 0x1021 : c << 1 }
+    return c
+  }
+
+  /// Whether bytes [from, to) of [bytes], which end with their CRC16, check out.
+  static func valid(_ bytes: [UInt8], from: Int, to: Int) -> Bool {
+    guard from >= 0, from <= to, to <= bytes.count else { return false }
+    var crc: UInt16 = 0xFFFF
+    for i in from..<to { crc = crc << 8 ^ table[Int(crc >> 8 ^ UInt16(bytes[i]))] }
+    return crc == 0
+  }
+
+  /// [valid] over a bit range that must sit on byte boundaries.
+  static func valid(_ bytes: [UInt8], fromBit: Int, toBit: Int) -> Bool {
+    fromBit & 7 == 0 && toBit & 7 == 0 && valid(bytes, from: fromBit >> 3, to: toBit >> 3)
   }
 }

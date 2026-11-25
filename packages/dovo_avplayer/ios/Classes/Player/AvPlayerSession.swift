@@ -173,9 +173,14 @@ final class AvPlayerSession: NSObject {
   /// The item generation whose PiP controller was already rebuilt once for not becoming possible.
   private var pipRebuiltFor = -1
 
-  /// The native engine playing the current file (an MKV / WebM it decodes in hardware), if any;
+  /// The native engine playing the current file (a container it reads, with video it decodes in
+  /// hardware), if any;
   /// every call goes to it while it is set (docs/v1.2/player/NATIVE_ENGINE.md).
   private var native: NativeMkvPlayer?
+
+  /// That file on an AirPlay TV through Dovo's own HLS stream (NativeAirPlayCast); every call goes
+  /// to it while it is set.
+  private var cast: NativeAirPlayCast?
 
   init(playerId: Int64, sink: AvStateSink?) {
     self.playerId = playerId
@@ -210,7 +215,7 @@ final class AvPlayerSession: NSObject {
       return
     }
     isLocal = request.isLocalFile || url.isFileURL
-    if NativeMkvProbe.isCandidate(url) {
+    if NativeProbe.isCandidate(url) {
       await openNative(request, url: url, generation: gen)
       return
     }
@@ -283,6 +288,20 @@ final class AvPlayerSession: NSObject {
       return
     }
     pushNow()
+    airPlayRouteChanged() // already on an AirPlay route
+  }
+
+  /// A native-engine file goes to the TV while an AirPlay route is on, and comes back when it ends.
+  private func airPlayRouteChanged() {
+    if let cast { return cast.routeChanged() }
+    guard let native, player.allowsExternalPlayback, NativeAirPlayCast.shouldCast(native) else { return }
+    let made = NativeAirPlayCast(player: player, native: native, onChange: { [weak self] in self?.scheduleState() },
+                                 onEnd: { [weak self] _ in
+                                   self?.cast = nil
+                                   self?.scheduleState()
+                                 })
+    cast = made
+    made?.start()
   }
 
   /// Loads [keys] of every value in [loadables], resuming on the main thread.
@@ -305,6 +324,8 @@ final class AvPlayerSession: NSObject {
 
   /// Drops the current item and everything learned about it.
   private func resetItem() {
+    cast?.cancel()
+    cast = nil
     if let native {
       native.dispose()
       self.native = nil
@@ -354,6 +375,7 @@ final class AvPlayerSession: NSObject {
       player.observe(\.status, options: [.new]) { [weak self] player, _ in
         avOnMain {
           guard let self, player.status == .failed else { return }
+          if let cast = self.cast { return cast.end(.failed) }
           self.fail(player.error.map { AvErrorMapper.map($0, isLocal: self.isLocal) }
             ?? AvMappedError(code: .other, message: "player failed"))
         }
@@ -414,6 +436,7 @@ final class AvPlayerSession: NSObject {
         self?.enteringForeground()
       },
       center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
+        self?.airPlayRouteChanged()
         self?.scheduleState()
       },
     ]
@@ -481,6 +504,7 @@ final class AvPlayerSession: NSObject {
   private var isItemReady: Bool { item?.status == .readyToPlay && readyHandled }
 
   func play() {
+    if let cast { return cast.play() }
     if let native { return native.play() }
     wantsPlay = true
     guard isItemReady, pendingSeekMs == nil else { return }
@@ -506,6 +530,7 @@ final class AvPlayerSession: NSObject {
   }
 
   func pause() {
+    if let cast { return cast.pause() }
     if let native { return native.pause() }
     wantsPlay = false
     player.pause()
@@ -515,6 +540,7 @@ final class AvPlayerSession: NSObject {
   /// Seeks to [positionMs]; before the item is ready the seek waits for it.
   @MainActor
   func seek(positionMs: Int64, exact: Bool) async {
+    if let cast { return await cast.seek(positionMs: positionMs, exact: exact) }
     if let native { return await native.seek(positionMs: positionMs, exact: exact) }
     guard item != nil else { return }
     let target = max(0, positionMs)
@@ -534,6 +560,7 @@ final class AvPlayerSession: NSObject {
   }
 
   func setRate(_ rate: Double) {
+    if let cast { return cast.setRate(rate) }
     if let native { return native.setRate(rate) }
     desiredRate = clampRate(Float(rate), item: item)
     if player.timeControlStatus != .paused || player.rate != 0 {
@@ -554,12 +581,14 @@ final class AvPlayerSession: NSObject {
   }
 
   func setVolume(_ volume: Double) {
+    if let cast { return cast.setVolume(volume) }
     if let native { return native.setVolume(volume) }
     player.volume = Float(min(max(volume, 0), 1))
     scheduleState()
   }
 
   func setMuted(_ muted: Bool) {
+    if let cast { return cast.setMuted(muted) }
     if let native { return native.setMuted(muted) }
     player.isMuted = muted
     scheduleState()
@@ -574,6 +603,7 @@ final class AvPlayerSession: NSObject {
   }
 
   func stepFrames(_ count: Int64) {
+    if cast?.switched == true { return } // the TV plays on
     if let native { return native.stepFrames(count) }
     guard let item, isItemReady, count != 0 else { return }
     wantsPlay = false
@@ -628,6 +658,7 @@ final class AvPlayerSession: NSObject {
   /// Selects track [trackId] of [kind] through its media-selection group; a null subtitle id
   /// turns subtitles off (audio ignores null).
   func selectTrack(kind: String, trackId: String?) {
+    if let cast { return cast.selectTrack(kind: kind, trackId: trackId) }
     if let native { return native.selectTrack(kind: kind, trackId: trackId) }
     guard let item else { return }
     let group: AVMediaSelectionGroup?
@@ -657,6 +688,7 @@ final class AvPlayerSession: NSObject {
   /// a paused player re-renders its frame with an exact seek to where it is.
   @MainActor
   func snapshot() async -> Data? {
+    if cast?.switched == true { return nil } // the picture is on the TV
     if let native { return await native.snapshot() }
     guard let item, isItemReady, !item.presentationSize.equalTo(.zero) else { return nil }
     // Not while Picture in Picture is taking the picture over (the player screen asks for a frame
@@ -843,6 +875,7 @@ final class AvPlayerSession: NSObject {
   }
 
   func startPip() {
+    if cast?.switched == true { return }
     if let native { return native.startPip() }
     guard !(pipActive || pipStarting), let layer = surface?.playerLayer else { return }
     AvAudioSessionGate.activate()
@@ -878,6 +911,7 @@ final class AvPlayerSession: NSObject {
 
   func setAllowsExternalPlayback(_ allowed: Bool) {
     player.allowsExternalPlayback = allowed
+    if allowed { airPlayRouteChanged() } else { cast?.end(.stopped) }
     scheduleState()
   }
 
@@ -966,6 +1000,7 @@ final class AvPlayerSession: NSObject {
   private var pendingOpen = false
 
   func makeState() -> AvStateMsg {
+    if let cast { return cast.makeState(playerId: playerId) }
     if let native { return native.makeState(playerId: playerId) }
     let item = self.item
     let ready = item?.status == .readyToPlay
@@ -1032,6 +1067,8 @@ final class AvPlayerSession: NSObject {
   /// Stops everything and lets go of the player (no state after this).
   func dispose() {
     guard !disposed else { return }
+    cast?.cancel()
+    cast = nil
     native?.dispose()
     native = nil
     wantsPlay = false

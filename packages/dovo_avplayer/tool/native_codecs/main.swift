@@ -4,6 +4,11 @@
 // tools on this Mac. Build and run:
 //
 //   tool/native_codecs/run.sh dts file.dts     tool/native_codecs/run.sh thd file.thd
+//
+// AirPlay's HLS packager (step 4): `hls file.mkv outdir` writes every playlist and segment of a
+// file to a folder; `hlsserve file.mkv` serves it on this Mac's network address until stopped.
+// The container readers (step 5a): `demux file [seconds]` lists the tracks and per-track packet
+// counts, keyframes and first / last times (after a seek when given); `rewrap in out.mp4` writes MP4.
 
 import CoreMedia
 import Foundation
@@ -14,7 +19,13 @@ func fail(_ message: String) -> Never {
 }
 
 let args = CommandLine.arguments
-guard args.count >= 3, let data = FileManager.default.contents(atPath: args[2]) else { fail("usage: native_codecs dts|thd <file>") }
+guard args.count >= 3 else { fail("usage: native_codecs dts|thd|mkvaudio|rewrap|hls|hlsserve <file> [out]") }
+// Modes that read the file through a reader don't load it whole.
+let data: Data = {
+  if ["mkvaudio", "rewrap", "hls", "hlsserve"].contains(args[1]) { return Data() }
+  guard let bytes = FileManager.default.contents(atPath: args[2]) else { fail("can't read the file") }
+  return bytes
+}()
 
 switch args[1] {
 case "dts":
@@ -164,15 +175,41 @@ case "xll":
       let x = l.range.offset
       print("xll at \(x) size \(l.range.size) head \(data[x..<x+24].map { String(format: "%02x", $0) }.joined())")
       if let r = DtsLosslessDecoder().decode(data, at: x, limit: l.range.size) {
-        print("frameSize \(r.size)")
+        print("frameSize \(r.size) heights=\(r.heightsPresent)/\(r.heights != nil)")
         for s in r.sets {
-          print("set ch=\(s.msb.count) spk=\(s.speakers.map { String($0, radix: 16) }) res=\(s.residual) bits=\(s.pcmBits)/\(s.storageBits) fs=\(s.sampleRate) primary=\(s.primary) hier=\(s.hierarchical) dmx=\(s.downmixEmbedded) hierOfs=\(s.hierarchyOffset) lsb=\(s.lsbWidth) coeffs=\(s.downmixCoefficients)")
+          let widths = (0..<s.channelCount).map { s.lsbWidth(band: 0, channel: $0) }
+          print("set ch=\(s.channelCount) pos=\(s.positions) res=\(s.residual) bits=\(s.pcmBits)/\(s.storageBits) fs=\(s.sampleRate) bands=\(s.bands.count) primary=\(s.primary) hier=\(s.hierarchical) dmx=\(s.downmixEmbedded) hierOfs=\(s.hierarchyOffset) lsb=\(widths) coeffs=\(s.downmixCoefficients)")
         }
       } else { print("decode failed") }
       break
     }
     offset = next + ext.size
     frame += 1
+  }
+case "demux":
+  // Any container through its reader: tracks, then per track the packet count, keyframes, first
+  // and last time; with a third argument (seconds), a seek there first.
+  guard let reader = MediaReaders.open(URL(fileURLWithPath: args[2])) else { fail("no reader") }
+  print("container=\(reader.container.rawValue) duration=\(reader.durationNs / 1_000_000)ms native=\(NativeProbe.plan(reader) != nil)")
+  for t in reader.tracks {
+    print("track \(t.number) \(t.kind) \(t.codecId) \(t.width)x\(t.height) rate=\(t.sampleRate) ch=\(t.channels) "
+      + "config=\(t.codecPrivate?.count ?? 0) frame=\(t.defaultDurationNs ?? 0) lang=\(t.language ?? "-")")
+  }
+  if args.count >= 4, let seconds = Double(args[3]) {
+    reader.seek(toNs: Int64(seconds * 1_000_000_000), videoTrack: nil)
+  }
+  var stats: [Int: (count: Int, keys: Int, first: Int64, last: Int64, bytes: Int)] = [:]
+  while let p = reader.nextPacket() {
+    var s = stats[p.track] ?? (0, 0, p.ptsNs, p.ptsNs, 0)
+    s.count += 1
+    s.keys += p.keyframe ? 1 : 0
+    s.first = min(s.first, p.ptsNs)
+    s.last = max(s.last, p.ptsNs)
+    s.bytes += p.data.count
+    stats[p.track] = s
+  }
+  for (track, s) in stats.sorted(by: { $0.key < $1.key }) {
+    print("packets \(track): count=\(s.count) keys=\(s.keys) first=\(s.first / 1_000_000)ms last=\(s.last / 1_000_000)ms bytes=\(s.bytes)")
   }
 case "rewrap":
   let started = Date()
@@ -181,6 +218,55 @@ case "rewrap":
   }
   let outcome = rewrapper.run()
   print("\nrewrap ok=\(outcome.ok) error=\(outcome.error ?? "-") diag=\(rewrapper.diagnostic ?? "-") \(outcome.width)x\(outcome.height) dur=\(outcome.durationMs) in \(String(format: "%.2f", Date().timeIntervalSince(started)))s")
+case "hls":
+  // Packages the whole file into a folder, exactly as the server would serve it.
+  guard args.count >= 4, let source = NativeHlsSource.matroska(URL(fileURLWithPath: args[2])) else {
+    fail("usage: hls <file.mkv> <outdir> (a file the native engine plays)")
+  }
+  let started = Date()
+  let packager = NativeHlsPackager(source: source, preferredAudio: nil, preferredSubtitle: nil)
+  guard packager.prepare() else { fail("can't stream this file") }
+  let out = URL(fileURLWithPath: args[3], isDirectory: true)
+  func save(_ path: String) -> Data? {
+    guard let response = packager.respond(path) else { return nil }
+    let file = out.appendingPathComponent(path)
+    try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try? response.body.write(to: file)
+    return response.body
+  }
+  guard let master = save("master.m3u8").flatMap({ String(data: $0, encoding: .utf8) }) else { fail("no master playlist") }
+  var bytes = 0, files = 0
+  for line in master.split(separator: "\n") {
+    // Every media playlist the master names, then every file each one names.
+    var playlist: String?
+    if line.hasSuffix(".m3u8") && !line.hasPrefix("#") { playlist = String(line) }
+    if line.hasPrefix("#EXT-X-MEDIA"), let range = line.range(of: "URI=\"") {
+      playlist = String(line[range.upperBound...].prefix { $0 != "\"" })
+    }
+    guard let name = playlist, !FileManager.default.fileExists(atPath: out.appendingPathComponent(name).path),
+          let text = save(name).flatMap({ String(data: $0, encoding: .utf8) }) else { continue }
+    for entry in text.split(separator: "\n") {
+      var file: String?
+      if !entry.hasPrefix("#") { file = String(entry) }
+      if entry.hasPrefix("#EXT-X-MAP:URI=\"") { file = String(entry.dropFirst(16).prefix { $0 != "\"" }) }
+      guard let file, let body = save(file) else { continue }
+      bytes += body.count
+      files += 1
+    }
+  }
+  let t = packager.transcodes
+  print("hls files=\(files) bytes=\(bytes) videoTranscode=\(t.video) audioTranscode=\(t.audio) in \(String(format: "%.2f", Date().timeIntervalSince(started)))s")
+  packager.stop()
+case "hlsserve":
+  guard let source = NativeHlsSource.matroska(URL(fileURLWithPath: args[2])) else { fail("not a file the native engine plays") }
+  let packager = NativeHlsPackager(source: source, preferredAudio: nil, preferredSubtitle: nil)
+  guard packager.prepare() else { fail("can't stream this file") }
+  let server = NativeHlsServer { packager.respond($0) }
+  server.start { url in
+    guard let url else { fail("no local network address") }
+    print(url.appendingPathComponent("master.m3u8").absoluteString)
+  }
+  dispatchMain()
 default:
   fail("unknown mode")
 }
