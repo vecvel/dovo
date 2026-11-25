@@ -1,4 +1,5 @@
 // OWNER: NAT-01
+// EXTENDED: NAT-09
 //
 // What the native engine plays (docs/v1.2/player/NATIVE_ENGINE.md) and the Core Media formats it
 // hands Apple's renderers:
@@ -10,9 +11,9 @@
 //   video codec with a software decoder (NativeVideoDecoders) has no format here: the player
 //   decodes it itself.
 // - Audio: AAC, AC3, E-AC3 and MP3 go to the audio renderer compressed; FLAC, Opus and ALAC are
-//   decoded to PCM first (NativeAudioDecoder); DTS, TrueHD and linear PCM (AVI, ASF, Blu-ray LPCM)
-//   by Dovo's own decoders. Every codec also has a decoder input, so the MP4 writer can re-encode
-//   any of them to AAC.
+//   decoded to PCM first (NativeAudioDecoder); DTS, TrueHD, Vorbis, WMA, multichannel Opus and
+//   linear PCM (AVI, ASF, Blu-ray LPCM) by Dovo's own decoders. Every codec also has a decoder
+//   input, so the MP4 writer can re-encode any of them to AAC.
 // - Every container reader (MediaReader.swift) names its codecs with these Matroska codec ids.
 // - Subtitles: SRT, SSA/ASS (rendered by NativeAssRenderer) and PGS pictures (NativePgsDecoder).
 //
@@ -251,7 +252,14 @@ enum NativeFormats {
       cookies = info.cookies
       passthrough = false
     case "A_OPUS":
-      // Mapping family 0 (mono / stereo); multichannel Opus stays with libmpv for now.
+      if let head = t.codecPrivate.flatMap(OpusHead.init), head.family != 0 {
+        // Multichannel (RFC 7845 families 1 and 255): Dovo's multistream layer over
+        // AudioToolbox's mono / stereo Opus decoder.
+        guard OpusMultistreamDecoder(head: head) != nil else { return nil }
+        return Audio(decoderFactory: { OpusMultistreamDecoder(head: head) }, passthrough: nil, sampleRate: 48000,
+                     framesPerPacket: 960, isAac: false, delayNs: t.codecDelayNs)
+      }
+      // Mapping family 0: mono / stereo straight through AudioToolbox.
       guard channels >= 1, channels <= 2 else { return nil }
       rate = 48000
       frames = 960
@@ -276,6 +284,18 @@ enum NativeFormats {
       let make = { LinearPcmDecoder(sampleRate: rate, channels: count, bits: bits, bigEndian: big, isFloat: float) }
       guard make() != nil else { return nil }
       return Audio(decoderFactory: make, passthrough: nil, sampleRate: rate, framesPerPacket: 0, isAac: false, delayNs: 0)
+    case "A_VORBIS":
+      // Dovo's own Vorbis decoder (the three header packets are Xiph-laced in CodecPrivate).
+      guard let config = t.codecPrivate, let probe = VorbisDecoder(codecPrivate: config) else { return nil }
+      return Audio(decoderFactory: { VorbisDecoder(codecPrivate: config) }, passthrough: nil,
+                   sampleRate: probe.sampleRate, framesPerPacket: 0, isAac: false, delayNs: 0)
+    case "A_MS/ACM":
+      // A WAVEFORMATEX in CodecPrivate: WMA 7/8, Pro and Lossless by format tag go to Dovo's own
+      // decoders; any other ACM format stays with libmpv.
+      guard let config = t.codecPrivate, let format = WmaFormat(waveFormat: config),
+            let probe = format.makeDecoder() else { return nil }
+      return Audio(decoderFactory: { format.makeDecoder() }, passthrough: nil, sampleRate: probe.sampleRate,
+                   framesPerPacket: 0, isAac: false, delayNs: 0)
     case "A_ALAC":
       guard let config = t.codecPrivate, let info = alacConfig(config) else { return nil }
       rate = info.sampleRate
