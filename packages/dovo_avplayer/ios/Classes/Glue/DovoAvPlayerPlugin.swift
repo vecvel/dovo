@@ -200,6 +200,10 @@ final class AvPlayerHostApiImpl: NSObject, AvPlayerHostApi, AvStateSink {
 
   func setDeinterlace(playerId: Int64, on: Bool) throws { sessions[playerId]?.setDeinterlace(on) }
 
+  func setSecondarySubtitle(playerId: Int64, trackId: String?) throws {
+    MainActor.assumeIsolated { sessions[playerId]?.setSecondarySubtitle(trackId) }
+  }
+
   func setSubtitleStyle(playerId: Int64, style: AvSubtitleStyleMsg) throws {
     MainActor.assumeIsolated { sessions[playerId]?.setSubtitleStyle(style) }
   }

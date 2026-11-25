@@ -1581,6 +1581,25 @@ class AvPlayerHostApi {
     ;
   }
 
+  /// Native engine only: [trackId] as the secondary subtitle at the top of the picture (null:
+  /// none).
+  Future<void> setSecondarySubtitle(int playerId, String? trackId) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.dovo_avplayer.AvPlayerHostApi.setSecondarySubtitle$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[playerId, trackId]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
   /// Native engine only: loads a subtitle file and selects it; false when it can't be read.
   Future<bool> addSubtitleFile(int playerId, String path) async {
     final pigeonVar_channelName = 'dev.flutter.pigeon.dovo_avplayer.AvPlayerHostApi.addSubtitleFile$pigeonVar_messageChannelSuffix';

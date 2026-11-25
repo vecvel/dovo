@@ -362,6 +362,10 @@ abstract class AvPlayerHostApi {
   /// Native engine only: the text-subtitle style.
   void setSubtitleStyle(int playerId, AvSubtitleStyleMsg style);
 
+  /// Native engine only: [trackId] as the secondary subtitle at the top of the picture (null:
+  /// none).
+  void setSecondarySubtitle(int playerId, String? trackId);
+
   /// Native engine only: loads a subtitle file and selects it; false when it can't be read.
   @async
   bool addSubtitleFile(int playerId, String path);

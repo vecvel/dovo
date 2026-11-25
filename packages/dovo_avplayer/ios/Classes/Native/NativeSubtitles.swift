@@ -138,6 +138,17 @@ final class NativeSubtitles {
     cacheKey = ""
   }
 
+  /// Moves every style to the top of the picture (bottom-left/centre/right become top), for the
+  /// secondary subtitle, so it never covers the primary one at the bottom.
+  func placeAtTop() {
+    lock.lock()
+    defer { lock.unlock() }
+    for script in scripts.values {
+      script.restyle { s in if (1...3).contains(s.alignment) { s.alignment += 6 } }
+    }
+    cacheKey = ""
+  }
+
   private static func color(_ argb: Int64) -> AssColor {
     AssColor(r: CGFloat((argb >> 16) & 0xFF) / 255, g: CGFloat((argb >> 8) & 0xFF) / 255,
              b: CGFloat(argb & 0xFF) / 255, a: CGFloat((argb >> 24) & 0xFF) / 255)

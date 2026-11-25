@@ -1079,6 +1079,9 @@ protocol AvPlayerHostApi {
   func setDeinterlace(playerId: Int64, on: Bool) throws
   /// Native engine only: the text-subtitle style.
   func setSubtitleStyle(playerId: Int64, style: AvSubtitleStyleMsg) throws
+  /// Native engine only: [trackId] as the secondary subtitle at the top of the picture (null:
+  /// none).
+  func setSecondarySubtitle(playerId: Int64, trackId: String?) throws
   /// Native engine only: loads a subtitle file and selects it; false when it can't be read.
   func addSubtitleFile(playerId: Int64, path: String) async throws -> Bool
 }
@@ -1590,6 +1593,24 @@ class AvPlayerHostApiSetup {
       }
     } else {
       setSubtitleStyleChannel.setMessageHandler(nil)
+    }
+    /// Native engine only: [trackId] as the secondary subtitle at the top of the picture (null:
+    /// none).
+    let setSecondarySubtitleChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.dovo_avplayer.AvPlayerHostApi.setSecondarySubtitle\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      setSecondarySubtitleChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let playerIdArg = args[0] as! Int64
+        let trackIdArg: String? = nilOrValue(args[1])
+        do {
+          try api.setSecondarySubtitle(playerId: playerIdArg, trackId: trackIdArg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      setSecondarySubtitleChannel.setMessageHandler(nil)
     }
     /// Native engine only: loads a subtitle file and selects it; false when it can't be read.
     let addSubtitleFileChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.dovo_avplayer.AvPlayerHostApi.addSubtitleFile\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)

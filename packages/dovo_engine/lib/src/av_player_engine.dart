@@ -42,6 +42,7 @@ abstract interface class AvPlayerHost {
   Future<void> setAudioFilter(int playerId, AvAudioFilterMsg filter);
   Future<void> setVideoAdjust(int playerId, AvVideoAdjustMsg adjust);
   Future<void> setDeinterlace(int playerId, bool on);
+  Future<void> setSecondarySubtitle(int playerId, String? trackId);
   Future<void> setSubtitleStyle(int playerId, AvSubtitleStyleMsg style);
   Future<bool> addSubtitleFile(int playerId, String path);
 }
@@ -148,6 +149,9 @@ final class PigeonAvPlayerHost implements AvPlayerHost, AvPlayerFlutterApi {
 
   @override
   Future<void> setDeinterlace(int playerId, bool on) => _api.setDeinterlace(playerId, on);
+
+  @override
+  Future<void> setSecondarySubtitle(int playerId, String? trackId) => _api.setSecondarySubtitle(playerId, trackId);
 
   @override
   Future<void> setSubtitleStyle(int playerId, AvSubtitleStyleMsg style) => _api.setSubtitleStyle(playerId, style);
@@ -333,6 +337,7 @@ class AvPlayerEngine implements PlaybackEngine {
     _lastErrorKey = null;
     _pendingSeek = null;
     _rateFallbackFor = null;
+    _secondarySubtitle = null;
     _clearAbLoop();
     _emit(_snapshot = _snapshot.copyWith(
       status: PlaybackStatus.loading,
@@ -450,7 +455,8 @@ class AvPlayerEngine implements PlaybackEngine {
       speed: _speed,
       volume: _volume,
       muted: m.muted,
-      tracks: mapAvTracks(m.tracks, width: m.width, height: m.height),
+      tracks: mapAvTracks(m.tracks, width: m.width, height: m.height)
+          .copyWith(selectedSecondarySubtitleTrackId: _secondarySubtitle),
       chapters: const [],
       adjust: VideoAdjust.normal,
       transform: _transform,
@@ -759,8 +765,17 @@ class AvPlayerEngine implements PlaybackEngine {
         ));
   }
 
+  /// The secondary subtitle the native engine shows (forceNative only); reported in the tracks.
+  String? _secondarySubtitle;
+
   @override
-  Future<void> setSecondarySubtitleTrack(String? id) async {}
+  Future<void> setSecondarySubtitleTrack(String? id) async {
+    final track = id == null || id == 'no' || id == 'auto' ? null : id;
+    if (!forceNative) return;
+    _secondarySubtitle = track;
+    _emit(_snapshot = _snapshot.copyWith(tracks: _snapshot.tracks.copyWith(selectedSecondarySubtitleTrackId: track)));
+    await _native((pid) => host.setSecondarySubtitle(pid, track));
+  }
 
   /// iOS draws AVPlayer's captions; colors never apply here (they move the file to libmpv).
   @override
