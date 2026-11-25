@@ -19,6 +19,10 @@ func fail(_ message: String) -> Never {
 }
 
 let args = CommandLine.arguments
+// The SIMD kernel checks (tool/native_codecs/simd): `simd [name]`, no file.
+if args.count >= 2 && args[1] == "simd" {
+  exit(SimdHarness.runAll(filter: args.count >= 3 ? args[2] : nil) ? 0 : 1)
+}
 guard args.count >= 3 else { fail("usage: native_codecs dts|thd|mkvaudio|rewrap|hls|hlsserve <file> [out]") }
 // Modes that read the file through a reader don't load it whole.
 let data: Data = {
