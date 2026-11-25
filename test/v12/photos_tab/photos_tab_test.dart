@@ -298,7 +298,7 @@ void main() {
     await env.dispose();
   });
 
-  testWidgets('one date header is pinned at a time, opaque with a hairline, and the next one pushes it away', (tester) async {
+  testWidgets('one date header is pinned at a time, as a floating capsule, and the next one pushes it away', (tester) async {
     useSurface(tester, librarySurfaces[2]);
     final env = await LibraryTestEnv.create();
     await tester.pumpWidget(_app(env, const PhotosTab(), photos: synthetic(600)));
@@ -344,15 +344,17 @@ void main() {
     final pushed = tester.getRect(find.byKey(const ValueKey('photos-header-This month')));
     expect(pushed.top, moreOrLessEquals(grid.top - extent / 2, epsilon: 0.5));
     expect(tester.getRect(september).top, moreOrLessEquals(pushed.bottom, epsilon: 0.5));
-    // Scrolled past: September alone is pinned, opaque black with the hairline under it.
+    // Scrolled past: September alone is pinned, as a floating capsule as wide as its label (no
+    // full-width strip over the grid); a header in its place in the grid is plain text.
     position.jumpTo(position.pixels + extent);
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(atTop().map((h) => h.$1), ['September']);
-    final box = tester.widget<DecoratedBox>(september);
-    final decoration = box.decoration as BoxDecoration;
-    expect(decoration.color, DovoColors.background);
-    expect((decoration.border! as Border).bottom.color, DovoColors.borderBright);
-    expect((decoration.border! as Border).bottom.width, DovoBorders.width);
+    final pinnedHeader = tester.widget<PhotoDateHeader>(find.descendant(of: september, matching: find.byType(PhotoDateHeader)));
+    expect(pinnedHeader.floating, isTrue);
+    final capsule = tester.getRect(find.descendant(of: september, matching: find.byType(AnimatedContainer)));
+    expect(capsule.width, lessThan(grid.width / 2), reason: 'as wide as the label, not the page');
+    expect(find.descendant(of: september, matching: find.byType(BackdropFilter)), findsOneWidget);
     // Square cells, 2 pt apart, edge to edge.
     final cells = [for (final e in find.byType(PhotoGridCell).evaluate()) tester.getRect(find.byWidget(e.widget))]
       ..sort((a, b) => a.top != b.top ? a.top.compareTo(b.top) : a.left.compareTo(b.left));

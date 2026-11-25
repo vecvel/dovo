@@ -26,7 +26,13 @@ import '../library/library_widgets.dart';
 @immutable
 final class BundledLicenseNotice {
   /// Creates a notice.
-  const BundledLicenseNotice({required this.name, required this.licence, required this.usedFor, required this.text});
+  const BundledLicenseNotice({
+    required this.name,
+    required this.licence,
+    required this.usedFor,
+    required this.text,
+    this.platforms,
+  });
 
   /// The component's name as the page lists it.
   final String name;
@@ -39,6 +45,9 @@ final class BundledLicenseNotice {
 
   /// The notice: copyright lines and licence text or terms.
   final String text;
+
+  /// The platforms whose app bundles it (null: every platform).
+  final Set<TargetPlatform>? platforms;
 }
 
 const String _mitPermission = 'Permission is hereby granted, free of charge, to any person obtaining a copy of this '
@@ -220,24 +229,28 @@ const List<BundledLicenseNotice> dovoBundledNotices = [
         'basis, WITHOUT WARRANTY OF ANY KIND, either express or implied.',
   ),
   BundledLicenseNotice(
+    platforms: {TargetPlatform.iOS, TargetPlatform.android},
     name: 'whisper.cpp and ggml',
     licence: 'MIT',
-    usedFor: 'Auto captions on iPhone, iPad and Android: speech recognition',
+    usedFor: 'Auto captions: speech recognition',
     text: 'Copyright © 2023-2026 The ggml authors. https://github.com/ggml-org/whisper.cpp\n\n$_mitPermission',
   ),
   BundledLicenseNotice(
+    platforms: {TargetPlatform.iOS, TargetPlatform.android},
     name: 'OpenAI Whisper speech models',
     licence: 'MIT',
-    usedFor: 'Auto captions on iPhone, iPad and Android; downloaded only if you use it',
+    usedFor: 'Auto captions; downloaded only if you use it',
     text: 'Copyright © 2022 OpenAI. https://github.com/openai/whisper\n\n$_mitPermission',
   ),
   BundledLicenseNotice(
+    platforms: {TargetPlatform.iOS, TargetPlatform.android},
     name: 'Silero VAD',
     licence: 'MIT',
-    usedFor: 'Auto captions on iPhone, iPad and Android: finds speech; downloaded only if you use it',
+    usedFor: 'Auto captions: finds speech; downloaded only if you use it',
     text: 'Copyright © 2020-present Silero Team. https://github.com/snakers4/silero-vad\n\n$_mitPermission',
   ),
   BundledLicenseNotice(
+    platforms: {TargetPlatform.android},
     name: 'AndroidX Media3',
     licence: 'Apache-2.0',
     usedFor: 'Video editor on Android: preview and export',
@@ -255,6 +268,7 @@ const List<BundledLicenseNotice> dovoBundledNotices = [
   // FIX-S3Q-A2: HOM-25 ships PdfBox-Android (and its Bouncy Castle dependency) in the Android app.
   // S4-W: the S4 PDF tools (HOM-28A…HOM-31A) write with it; its NOTICE (Apache-2.0 §4 d) is shown.
   BundledLicenseNotice(
+    platforms: {TargetPlatform.android},
     name: 'PdfBox-Android',
     licence: 'Apache-2.0',
     usedFor: 'Documents on Android: PDF text and search, and the PDF tools (organise pages, merge, annotate, '
@@ -263,6 +277,7 @@ const List<BundledLicenseNotice> dovoBundledNotices = [
         '$_apacheTerms\n\nNOTICE\n\n$_pdfBoxNotice',
   ),
   BundledLicenseNotice(
+    platforms: {TargetPlatform.android},
     name: 'Bouncy Castle',
     licence: 'MIT',
     usedFor: 'Documents on Android: opening protected PDFs and keeping PDF tool results protected (used by PdfBox-Android)',
@@ -314,14 +329,16 @@ final class LicenseListItem {
 
 /// Groups registry [entries] by package, sorted by name ignoring case. Packages whose name is one
 /// of [dovoBundledNotices] are left out (the explicit notice already lists them).
-List<LicenseListItem> groupLicenseEntries(Iterable<LicenseEntry> entries) {
+List<LicenseListItem> groupLicenseEntries(Iterable<LicenseEntry> entries, {TargetPlatform? platform}) {
   final explicit = {for (final n in dovoBundledNotices) n.name.toLowerCase()};
+  final target = platform ?? defaultTargetPlatform;
   final texts = <String, List<String>>{};
   for (final entry in entries) {
     final text = entry.paragraphs.map((p) => '${'  ' * p.indent.clamp(0, 8)}${p.text}').join('\n\n').trim();
     if (text.isEmpty) continue;
     for (final package in entry.packages) {
       if (explicit.contains(package.toLowerCase())) continue;
+      if (!packageShipsOn(package, target)) continue;
       final list = texts.putIfAbsent(package, () => <String>[]);
       if (!list.contains(text)) list.add(text);
     }
@@ -364,11 +381,39 @@ const Set<String> libmpvBundleNotices = {
   'uchardet',
 };
 
-/// The notices that apply to the app on [platform] (iOS leaves out [libmpvBundleNotices]).
+/// The notices that apply to the app on [platform]: each notice's own platforms, and on iOS none
+/// of [libmpvBundleNotices].
 List<BundledLicenseNotice> bundledNoticesFor(TargetPlatform platform) => [
       for (final n in dovoBundledNotices)
-        if (platform != TargetPlatform.iOS || !libmpvBundleNotices.contains(n.name)) n,
+        if ((n.platforms?.contains(platform) ?? true) &&
+            (platform != TargetPlatform.iOS || !libmpvBundleNotices.contains(n.name)))
+          n,
     ];
+
+/// Whether the package licence [name] (from the licence registry) ships on [platform]: Flutter
+/// registers every package of the dependency graph, including other platforms' implementations
+/// (`…_android`, `…_windows`, `media_kit_libs_linux`, desktop window managers), which the app on
+/// [platform] never contains.
+bool packageShipsOn(String name, TargetPlatform platform) {
+  final lower = name.toLowerCase();
+  const platformWords = {
+    TargetPlatform.android: 'android',
+    TargetPlatform.iOS: 'ios',
+    TargetPlatform.macOS: 'macos',
+    TargetPlatform.windows: 'windows',
+    TargetPlatform.linux: 'linux',
+  };
+  for (final MapEntry(key: other, value: word) in platformWords.entries) {
+    if (other == platform) continue;
+    if (RegExp('(^|[_-])$word([_-]|\$)').hasMatch(lower)) return false;
+  }
+  const desktopOnly = {'window_manager', 'screen_retriever', 'tray_manager', 'hotkey_manager'};
+  final mobile = platform == TargetPlatform.iOS || platform == TargetPlatform.android;
+  if (mobile && desktopOnly.contains(lower)) return false;
+  // Web implementations never ship in the apps.
+  if (RegExp(r'(^|[_-])web([_-]|$)').hasMatch(lower)) return false;
+  return true;
+}
 
 class _DovoLicensesScreenState extends State<DovoLicensesScreen> {
   static final List<LicenseListItem> _bundled = [
