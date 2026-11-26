@@ -80,9 +80,10 @@ final class Mp4Demuxer: MediaReader {
     /// Every edit (duration in the movie timescale, media time in this track's; -1: empty).
     var edits: [(duration: Int64, mediaTime: Int64)] = []
     /// After an edit list rewrote the samples: those decoded only to decode others (empty: none),
-    /// and the padding (ns) at the end of a sample an edit cuts.
+    /// and how much of a sample an edit cuts at its end keeps (ns from the sample's start: a last
+    /// packet often decodes to fewer frames than its table duration says).
     var decodeOnly: [Bool] = []
-    var endPaddingNs: [Int: Int64] = [:]
+    var keptNs: [Int: Int64] = [:]
     /// A fragmented file whose movie box lists samples too (a recording cut before its fragments
     /// took over): that table, played before the first fragment.
     var movieTable: (offsets: [Int64], sizes: [UInt32], dts: [Int64], cts: [Int32], syncs: [Int], allSync: Bool,
@@ -510,7 +511,7 @@ final class Mp4Demuxer: MediaReader {
   /// end, edits that skip or repeat media. The samples are rewritten into presentation order of
   /// the edits: each edit's pictures in its window keep their order and get the edit's times; the
   /// pictures that only lead up to them (from the keyframe before, references after the window)
-  /// are decode-only; audio cut at an edit's end carries the cut as padding. Edits that continue
+  /// are decode-only; audio cut at an edit's end keeps only the edit's part. Edits that continue
   /// the media where the one before ended join it, so an edit list that only restates the media
   /// plays it straight through, decoded once.
   private func applyEdits(_ t: Track, movieScale: Int64) {
@@ -578,7 +579,7 @@ final class Mp4Demuxer: MediaReader {
         range = primeFrom...lastIn
         shown = { i in w == 0 ? true : i >= firstIn }
         let end = t.dts[lastIn] + t.duration(lastIn)
-        if end > window.to { padding[order.count + (lastIn - primeFrom)] = t.ns(end - window.to) }
+        if end > window.to { padding[order.count + (lastIn - primeFrom)] = t.ns(window.to - t.dts[lastIn]) }
       }
       for i in range {
         order.append(i)
@@ -600,7 +601,7 @@ final class Mp4Demuxer: MediaReader {
     t.dts = dts
     t.cts = cts
     t.decodeOnly = hidden.contains(true) ? hidden : []
-    t.endPaddingNs = padding
+    t.keptNs = padding
     t.mediaTime = 0
     t.emptyNs = 0
   }
@@ -1266,7 +1267,7 @@ final class Mp4Demuxer: MediaReader {
     var packet = MediaPacket(track: t.id, ptsNs: pts, durationNs: durationNs, keyframe: key, data: data,
                              dtsNs: t.dtsNs(i), format: format)
     if i < t.decodeOnly.count { packet.decodeOnly = t.decodeOnly[i] }
-    if let padding = t.endPaddingNs[i] { packet.discardPaddingNs = padding }
+    if let kept = t.keptNs[i] { packet.statedDuration = (kept, 0) }
     pending.append(packet)
   }
 

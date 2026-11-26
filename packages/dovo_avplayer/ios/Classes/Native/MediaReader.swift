@@ -96,7 +96,7 @@ struct MediaPacket {
   /// from the presentation times.
   var dtsNs: Int64? = nil
   /// Encoder padding at the end of the decoded audio, to cut (Matroska DiscardPadding, the end
-  /// granule of the last Ogg page, an MP4 edit that ends inside the frame).
+  /// granule of the last Ogg page, an MPEG-TS Opus end trim).
   var discardPaddingNs: Int64 = 0
   /// Decoded only so later frames decode (an MP4 edit list's lead-in before its window, or a
   /// reference picture past it): its picture or sound is not presented.
@@ -105,8 +105,9 @@ struct MediaPacket {
   /// overlap the end of the link before it); nil: only what lies before the start or a seek target.
   var trimBeforeNs: Int64? = nil
   /// The audio's exact length when the container states one for this very packet (a Matroska
-  /// BlockDuration on an unlaced block) and how precise the statement is (two container ticks:
-  /// rounded timestamps): decoded audio longer than that by more than the precision is padding.
+  /// BlockDuration on an unlaced block, the part of an MP4 sample an edit keeps) and how precise
+  /// the statement is (two container ticks: rounded timestamps): decoded audio longer than that by
+  /// more than the precision is padding.
   var statedDuration: (ns: Int64, precisionNs: Int64)? = nil
 
   /// [sample], this packet's decoded audio, without what lies before [fromNs] (a seek target, the
