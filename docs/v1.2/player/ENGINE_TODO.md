@@ -85,13 +85,23 @@ details and numbers in NATIVE_ENGINE.md, "Known gaps". 278 files bit-exact befor
 - [x] VP9 profiles 1–3 (4:2:2, 4:4:0, 4:4:4, 10/12-bit) and Theora 4:2:2/4:4:4: verified
       bit-exact in the output layout, no change needed.
 - [x] MPEG-4 VOL from AVI/ASF extra data (MP4S, M4S2, FMP4, MP4V).
-- [ ] MPEG-4 interlaced B-pictures: direct macroblocks over field-predicted colocated ones
-      (vectors match, prediction doesn't yet; 39.5 dB).
-- [ ] DivX 5/6 quarter-sample streams: about half the pictures exact.
-- [ ] MPEG-4 "resize" streams: 8 of 150 pictures (bottom row of a 400×300 part) differ.
-- [ ] VC-1 / WMV3 / WVC1: still differ on most samples (see NATIVE_ENGINE.md).
-- [ ] VP3 / VP3.1 in AVI (`VP30`/`VP31`): no decoder yet (needs the VP3 default setup tables).
-- [ ] H.263+ (PLUSPTYPE: UMV, AIC, OBMC, deblocking) and Intel H.263 (`I263`): not decoded.
+- [x] MPEG-4 interlaced B-pictures: bit-exact (the 39.5 dB was the reference's frame threading;
+      checked single threaded since). (`step3-video-2`)
+- [x] DivX 5/6 quarter-sample streams: every picture matches (277 and 279 of 280; the rest is the
+      reference's own order at the ends). (`step3-video-2`)
+- [x] MPEG-4 "resize" streams: 150/150 each (four-vector blocks held inside the display picture).
+- [x] VC-1 / WMV3 / WVC1 / WMVA: every sample bit-exact (nokia_n90 and rtvc1: the reference's
+      own guard and range mapping, see NATIVE_ENGINE.md); `V_VC1` in TS/MP4/MXF decodes.
+- [x] VP3.1 in AVI / QuickTime: bit-exact on all five samples. VP3.0 (`VP30`) has no decoder (no
+      description of its frames; the reference misreads them too).
+- [x] H.263+ (PLUSPTYPE modes D, F, I, J, K, S, T, custom formats) and Intel H.263 (`I263`):
+      bit-exact on every sample and 16 synthetic streams.
+- [x] Found on the way and fixed: MPEG-4 fixed-length escape dequantisation (smov0004/000012),
+      the 5.00 build 413 encoder's GMC (01.avi).
+- [ ] Reader lane: our ASF reader drops the last packet of `vc1.cmplx.wmv`; the AVI index of
+      `T263_atomic.avi` gives no video packets; MOV `cmov` (compressed movie header) has no
+      reader; MXF hands over a GOV header instead of the MPEG-4 descriptor's VOL
+      (`C0023S01.mxf`).
 - [ ] Raw `.vc1` / `.rcv` / `.h263` elementary streams and VP8 in Ogg: no reader (checked here
       after remuxing; reader work).
 

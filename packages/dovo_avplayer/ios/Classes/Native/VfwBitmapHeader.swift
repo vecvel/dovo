@@ -80,7 +80,15 @@ enum VfwVideoDecoders {
       "WVC1": Vc1Decoder.make,
       "WMVA": Vc1Decoder.make,
       "WVP2": Vc1Decoder.make,
+      "VP31": { TheoraDecoder.vp31(track: $1, width: $0.width, height: abs($0.height)) },
+      "I263": { Mpeg4VideoDecoder(syntax: .intelH263, config: nil, defaultDurationNs: $1.defaultDurationNs,
+                                  size: ($0.width, abs($0.height))) },
     ]
+    // H.263 (versions 1 and 2) under the FourCCs capture and conferencing codecs gave it.
+    for tag in ["H263", "X263", "T263", "L263", "M263", "U263", "S263", "VX1K"] {
+      all[tag] = { Mpeg4VideoDecoder(syntax: .h263, config: nil, defaultDurationNs: $1.defaultDurationNs,
+                                     size: ($0.width, abs($0.height))) }
+    }
     // Windows Media Video 7 / 8 and MS-MPEG-4 v1-v3 under all their FourCCs.
     for tag in WmvDecoder.fourCCs.keys { all[tag] = { WmvDecoder.make(track: $1) } }
     return all

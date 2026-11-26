@@ -117,10 +117,10 @@ const List<BundledLicenseNotice> dovoBundledNotices = [
         'Copyright © the FFmpeg developers.\n\n$_lgplTerms\n\n$_playerSource',
   ),
   BundledLicenseNotice(
-    name: 'FFmpeg (DTS, TrueHD, WMA, VC-1, WMV and RealMedia references)',
+    name: 'FFmpeg (DTS, TrueHD, WMA, VC-1, WMV, VP3 and RealMedia references)',
     licence: 'LGPL-2.1-or-later',
-    usedFor: 'Dovo\'s own DTS, Dolby TrueHD, WMA, VC-1, Windows Media Video 7/8, RealVideo, RealAudio and ATRAC3 '
-        'decoders: reference number and code tables and the bit-exact integer reconstruction',
+    usedFor: 'Dovo\'s own DTS, Dolby TrueHD, WMA, VC-1, Windows Media Video 7/8, VP3, RealVideo, RealAudio and '
+        'ATRAC3 decoders: reference number and code tables and the bit-exact integer reconstruction',
     text: 'Dovo\'s DTS decoder uses number tables from FFmpeg\'s libavcodec (the ADPCM and high-frequency vector '
         'codebooks, the integer synthesis windows, modulation constants and LFE filters, the joint scale '
         'factors and the lossless frequency band assembly coefficients), and its integer reconstruction and '
@@ -132,7 +132,9 @@ const List<BundledLicenseNotice> dovoBundledNotices = [
         '7/8 decoder (WMV1, WMV2, and MPEG-4 v3) uses code tables from it (macroblock pattern, coefficient, DC '
         'and motion vector tables, the adaptive block transform scans and the J-frame tables). These decoders, '
         'including the J-frame spatial prediction, were written with reference to FFmpeg\'s WMA, VC-1 and '
-        'Windows Media Video decoders. Dovo\'s RealVideo 1.0/2.0 and 3.0/4.0 decoders use code and quantizer '
+        'Windows Media Video decoders. Dovo\'s VP3.1 decoding uses VP3\'s fixed setup tables from it (the base '
+        'quantization matrices, the DC and AC scale factors, the loop filter limits and the 80 token code '
+        'tables). Dovo\'s RealVideo 1.0/2.0 and 3.0/4.0 decoders use code and quantizer '
         'tables from it (the H.263 version 2 tables of RealVideo 2.0, RealVideo 1.0\'s DC code, the coded block '
         'pattern, coefficient, intra mode and macroblock type codes of RealVideo 3.0/4.0, and their deblocking '
         'tables), and Dovo\'s Cook, ATRAC3, RealAudio 14.4, RealAudio 28.8 and Sipro decoders use its number '

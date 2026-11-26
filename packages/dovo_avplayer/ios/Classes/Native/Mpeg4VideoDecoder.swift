@@ -1,8 +1,8 @@
 // OWNER: NAT-08
 //
 // Dovo's own MPEG-4 Part 2 visual decoder (ISO/IEC 14496-2, Simple and Advanced Simple profiles)
-// with ITU-T H.263 baseline and the H.263 variant of Flash video on the same macroblock layer
-// (docs/v1.2/player/NATIVE_ENGINE.md, step 5):
+// with ITU-T H.263 (baseline, version 2's optional modes and Intel's variant) and the H.263 variant
+// of Flash video (docs/v1.2/player/NATIVE_ENGINE.md, step 5):
 //
 // - VOPs: I, P, B and S (global motion compensation); not-coded VOPs repeat the last reference.
 // - Macroblocks: intra with DC / AC prediction and its three scans, inter with one or four vectors,
@@ -11,8 +11,12 @@
 // - Quantisation: H.263 and MPEG (matrices, mismatch control); intra DC by its own code or with
 //   the AC codes (intra_dc_vlc_thr); the three escape modes.
 // - Error resilience: resync markers with video packet headers (and their header extension), data
-//   partitioning with or without reversible codes (the texture partition read forwards), H.263 GOB
-//   headers; damaged macroblocks are concealed from the reference picture.
+//   partitioning with or without reversible codes (the texture partition read forwards); damaged
+//   macroblocks are concealed from the reference picture.
+// - H.263: GOB and slice structured headers (Annex K), unrestricted and unlimited vectors (D),
+//   four vectors with overlapped block motion compensation (F), advanced intra coding (I), the
+//   deblocking filter (J), the alternative inter codes (S), modified quantisation (T), custom
+//   picture formats and clocks; PB-frames decode their P part (the B part is read past).
 // - Packed bitstreams (two VOPs in one AVI chunk, then a not-coded placeholder) decode like any
 //   other: every VOP of a packet is decoded in turn and its time comes from the VOP clock.
 // - Pictures leave in presentation order (a reference is held until the next one arrives unless
@@ -24,7 +28,7 @@ import CoreVideo
 import Foundation
 
 final class Mpeg4VideoDecoder: NativeVideoDecoder {
-  enum Syntax { case mpeg4, h263, flash }
+  enum Syntax { case mpeg4, h263, intelH263, flash }
 
   let syntax: Syntax
   private(set) var width = 0
@@ -81,8 +85,17 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
   /// Whether the texture being read uses the reversible codes (the texture partition of a
   /// data-partitioned packet when the layer says reversible_vlc).
   private var reversibleTexture = false
-  private let blocks = UnsafeMutablePointer<Int16>.allocate(capacity: 64 * 6)
+  /// Six blocks of a macroblock and one more (a PB-frame's B part, read and dropped).
+  private let blocks = UnsafeMutablePointer<Int16>.allocate(capacity: 64 * 7)
   private let scratch = UnsafeMutablePointer<UInt8>.allocate(capacity: 24 * 48)
+  /// H.263: what picture headers carry over, the slice being decoded, advanced intra prediction and
+  /// the five 8×8 predictions of overlapped motion compensation.
+  private var h263State = H263State()
+  private var firstSliceLine = true
+  private var resyncX = 0
+  private var resyncY = 0
+  private var intraPredictor: H263IntraPredictor?
+  private let obmcScratch = UnsafeMutablePointer<UInt8>.allocate(capacity: 5 * 64)
 
   // MARK: Frame threading
 
@@ -133,8 +146,10 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
   private var timeBitsCandidates: Set<Int>?
   private static let workers = DispatchQueue(label: "dovo.m4v.b", qos: .userInitiated, attributes: .concurrent)
 
-  init(syntax: Syntax, config: Data?, defaultDurationNs: Int64?, fourCC: String? = nil) {
+  /// [size] is the container's picture size (Intel's H.263 headers may leave it out).
+  init(syntax: Syntax, config: Data?, defaultDurationNs: Int64?, fourCC: String? = nil, size: (Int, Int)? = nil) {
     self.syntax = syntax
+    if let size { (h263State.width, h263State.height) = size }
     self.fourCC = fourCC
     self.defaultDurationNs = defaultDurationNs
     if let config, syntax == .mpeg4 {
@@ -146,6 +161,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
   deinit {
     blocks.deallocate()
     scratch.deallocate()
+    obmcScratch.deallocate()
   }
 
   // MARK: - NativeVideoDecoder
@@ -157,7 +173,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
     output.removeAll(keepingCapacity: true)
     switch syntax {
     case .mpeg4: decodeMpeg4Packet(ptsNs: ptsNs)
-    case .h263, .flash: decodeH263Packet(ptsNs: ptsNs)
+    case .h263, .intelH263, .flash: decodeH263Packet(ptsNs: ptsNs)
     }
     drainPending(wait: false)
     return output
@@ -211,7 +227,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
           }
         }
         var r = M4vBitReader(buffer, from: at + 1, to: end)
-        guard let header = M4vVop.parse(&r, vol: vol) else { continue }
+        guard let header = M4vVop.parse(&r, vol: vol, legacyTrajectory: encoder.isLegacyGmcBuild) else { continue }
         vops.append((header, r.position, end, clockTicks(header, vol)))
       } else {
         readHeaders(in: (at - 3)..<end)
@@ -231,7 +247,16 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
 
   private func decodeH263Packet(ptsNs: Int64) {
     var r = M4vBitReader(buffer)
-    let parsed = syntax == .flash ? M4vVop.parseFlash(&r) : M4vVop.parseH263(&r)
+    if syntax != .flash {
+      // The picture starts at the first byte-aligned picture start code (bytes before it are junk).
+      var at = 0
+      while at + 3 <= buffer.count, !(buffer.bytes[at] == 0 && buffer.bytes[at + 1] == 0 && buffer.bytes[at + 2] & 0xFC == 0x80) {
+        at += 1
+      }
+      guard at + 3 <= buffer.count else { return }
+      r.seek(bit: at * 8)
+    }
+    let parsed = syntax == .flash ? M4vVop.parseFlash(&r) : M4vVop.parseH263(&r, state: &h263State, intel: syntax == .intelH263)
     guard let (header, w, h) = parsed else { return }
     if vol == nil || vol!.width != w || vol!.height != h { vol = M4vVol.shortHeader(width: w, height: h) }
     decodePicture(header, start: r.position, end: buffer.count, ns: ptsNs, ticks: nil)
@@ -334,6 +359,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
     previous = M4vFrame(width: mbW * 16, height: mbH * 16)
     work = M4vFrame(width: mbW * 16, height: mbH * 16)
     pool = BiPlanarPicturePool(width: w, height: h)
+    intraPredictor = syntax == .mpeg4 ? nil : H263IntraPredictor(mbW: mbW, mbH: mbH)
     refCount = 0
     pendingNs = nil
     return pool != nil
@@ -452,7 +478,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
     qpel = vol.quarterSample && syntax == .mpeg4
     interlaced = vol.interlaced && syntax == .mpeg4
     if header.type == .s {
-      gmc = M4vGmc(vop: header, vol: vol, qpel: qpel, edgeWidth: edgeWidth, edgeHeight: edgeHeight)
+      gmc = M4vGmc(vop: header, vol: vol, qpel: qpel, edgeWidth: edgeWidth, edgeHeight: edgeHeight, legacy: quirks.legacyGmc)
     }
     var r = M4vBitReader(buffer, from: start >> 3, to: end)
     r.seek(bit: start)
@@ -528,7 +554,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
       r.skip(2) // vop_coding_type (the VOP header's stands)
       r.skip(3) // intra_dc_vlc_thr
       if vol.sprite == .gmc, vop.type == .s, vol.warpingPoints > 0 {
-        _ = M4vVop.readTrajectory(&r, points: vol.warpingPoints)
+        _ = M4vVop.readTrajectory(&r, points: vol.warpingPoints, legacy: quirks.legacyGmc)
       }
       if vop.type != .i { r.skip(3) }
       if vop.type == .b { r.skip(3) }
@@ -542,17 +568,21 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
 
   private func decodeReference(_ r: inout M4vBitReader, into frame: M4vFrame) {
     guard let vol else { return }
+    if syntax != .mpeg4 {
+      decodeH263Picture(&r, into: frame)
+      return
+    }
     running = vop.quant
     packetSerial &+= 1
     currentPacket = packetSerial
     var mb = 0
-    if vol.dataPartitioned, syntax == .mpeg4 {
+    if vol.dataPartitioned {
       decodePartitioned(&r, into: frame)
       return
     }
     while mb < mbCount {
       let mbx = mb % mbW, mby = mb / mbW
-      if mb > 0, syntax == .mpeg4, vol.resyncMarkers, r.atResyncMarker(length: resyncLength) {
+      if mb > 0, vol.resyncMarkers, r.atResyncMarker(length: resyncLength) {
         guard let next = readPacketHeader(&r) else { break }
         while mb < min(next, mbCount) {
           conceal(mb, frame)
@@ -561,10 +591,9 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
         mb = next
         continue
       }
-      if syntax == .h263, mbx == 0, mby > 0, vop.gobRows > 0, mby % vop.gobRows == 0 { readGobHeader(&r) }
       if !decodeMacroblock(&r, mbx: mbx, mby: mby, frame: frame) {
         // Damage: conceal up to the next video packet (or the end).
-        if syntax == .mpeg4, vol.resyncMarkers, r.findResyncMarker(length: resyncLength),
+        if vol.resyncMarkers, r.findResyncMarker(length: resyncLength),
            let next = readPacketHeaderAligned(&r), next > mb {
           while mb < next {
             conceal(mb, frame)
@@ -595,7 +624,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
       r.marker()
       r.skip(5)
       if vol.sprite == .gmc, vop.type == .s, vol.warpingPoints > 0 {
-        _ = M4vVop.readTrajectory(&r, points: vol.warpingPoints)
+        _ = M4vVop.readTrajectory(&r, points: vol.warpingPoints, legacy: quirks.legacyGmc)
       }
       if vop.type != .i { r.skip(3) }
       if vop.type == .b { r.skip(3) }
@@ -605,22 +634,6 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
     packetSerial &+= 1
     currentPacket = packetSerial
     return mb
-  }
-
-  /// An H.263 GOB header at a GOB start, if one is there (it resets prediction like a packet).
-  private func readGobHeader(_ r: inout M4vBitReader) {
-    var probe = r
-    while !probe.isByteAligned, probe.peek(1) == 0 { probe.skip(1) }
-    guard probe.peek(17) == 1 else { return }
-    probe.skip(17)
-    probe.skip(5) // GN
-    probe.skip(2) // GFID (and GSBI only with CPM, not used)
-    let q = probe.read(5)
-    guard q > 0 else { return }
-    running = q
-    r = probe
-    packetSerial &+= 1
-    currentPacket = packetSerial
   }
 
   /// Parses and reconstructs one macroblock of an I, P or S picture.
@@ -665,7 +678,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
       h.cbp = code & 3
       if vop.type == .s, h.type < 2 { h.mcsel = r.flag() }
     }
-    if h.isIntra, syntax == .mpeg4 { h.acPred = r.flag() }
+    if h.isIntra { h.acPred = r.flag() }
     guard let cbpy = r.vlc(M4vTables.cbpy) else { return false }
     h.cbp |= (h.isIntra ? cbpy : 15 - cbpy) << 2
     h.useDcVlc = running < M4vTables.intraDcThreshold[vop.intraDcThreshold]
@@ -849,11 +862,20 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
   /// Luma prediction of a [w] × [h] block at (x, y) from [ref] with vector [v] (half or quarter
   /// units); [field] ≥ 0 predicts one field from field [refField].
   private func predictLuma(_ ref: M4vFrame, _ dst: M4vFrame, x: Int, y: Int, w: Int, h: Int, v: SIMD2<Int32>,
-                           rounding: Int, average: Bool, field: Int = -1, refField: Int = 0) {
+                           rounding: Int, average: Bool, field: Int = -1, refField: Int = 0, clamp: Bool = false) {
     let plane = ref.y
     let shift = qpel ? 2 : 1
-    let ix = x + Int(v.x >> Int32(shift)), fx = Int(v.x) & ((1 << shift) - 1)
-    let fy = Int(v.y) & ((1 << shift) - 1)
+    var ix = x + Int(v.x >> Int32(shift)), fx = Int(v.x) & ((1 << shift) - 1)
+    var fy = Int(v.y) & ((1 << shift) - 1)
+    var iy = y + Int(v.y >> Int32(shift))
+    if clamp {
+      // An 8×8 block of a four-vector macroblock starts at most at the picture's (display) right
+      // and bottom edge, where its fractional part goes, as the reference decoder does.
+      ix = min(max(ix, -16), width)
+      if ix == width { fx = 0 }
+      iy = min(max(iy, -16), height)
+      if iy == height { fy = 0 }
+    }
     let srcStride = field >= 0 ? plane.stride * 2 : plane.stride
     let dstPtr = field >= 0 ? dst.y.pointer(x, y + field) : dst.y.pointer(x, y)
     let dstStride = field >= 0 ? dst.y.stride * 2 : dst.y.stride
@@ -864,7 +886,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
       let cx = max(-(plane.border - 6), min(ix, plane.width + plane.border - 6 - w - 2))
       src = UnsafePointer(plane.pointer(cx, clamped * 2 + refField))
     } else {
-      src = source(plane, ix, y + Int(v.y >> Int32(shift)), w, h)
+      src = source(plane, ix, iy, w, h)
     }
     if qpel {
       M4vMotion.quarterPel(src, srcStride, dstPtr, dstStride, width: w, height: h, qx: fx, qy: fy, rounding: rounding,
@@ -876,9 +898,17 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
 
   /// Chroma prediction of a [w] × [h] block at chroma position (x, y) with half-sample vector [v].
   private func predictChroma(_ ref: M4vFrame, _ dst: M4vFrame, x: Int, y: Int, w: Int, h: Int, v: SIMD2<Int32>,
-                             rounding: Int, average: Bool, field: Int = -1, refField: Int = 0) {
+                             rounding: Int, average: Bool, field: Int = -1, refField: Int = 0, clamp: Bool = false) {
     for (srcPlane, dstPlane) in [(ref.cb, dst.cb), (ref.cr, dst.cr)] {
-      let ix = x + Int(v.x >> 1), fx = Int(v.x & 1), fy = Int(v.y & 1)
+      var ix = x + Int(v.x >> 1), fx = Int(v.x & 1), fy = Int(v.y & 1)
+      var iy = y + Int(v.y >> 1)
+      if clamp {
+        // The four-vector chroma block is held inside the (display) picture the same way.
+        ix = min(max(ix, -8), width >> 1)
+        if ix == width >> 1 { fx = 0 }
+        iy = min(max(iy, -8), height >> 1)
+        if iy == height >> 1 { fy = 0 }
+      }
       let src: UnsafePointer<UInt8>
       let srcStride: Int, dstPtr: UnsafeMutablePointer<UInt8>, dstStride: Int
       if field >= 0 {
@@ -890,7 +920,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
         dstPtr = dstPlane.pointer(x, y + field)
         dstStride = dstPlane.stride * 2
       } else {
-        src = source(srcPlane, ix, y + Int(v.y >> 1), w, h)
+        src = source(srcPlane, ix, iy, w, h)
         srcStride = srcPlane.stride
         dstPtr = dstPlane.pointer(x, y)
         dstStride = dstPlane.stride
@@ -927,11 +957,11 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
       var sum = SIMD2<Int32>.zero
       for k in 0..<4 {
         predictLuma(ref, frame, x: x + (k & 1) * 8, y: y + (k >> 1) * 8, w: 8, h: 8, v: mv[k], rounding: rounding,
-                    average: average)
+                    average: average, clamp: true)
         sum &+= qpel ? mv[k] / 2 : mv[k]
       }
       let cv = SIMD2<Int32>(chromaVector4(sum.x), chromaVector4(sum.y))
-      predictChroma(ref, frame, x: x / 2, y: y / 2, w: 8, h: 8, v: cv, rounding: rounding, average: average)
+      predictChroma(ref, frame, x: x / 2, y: y / 2, w: 8, h: 8, v: cv, rounding: rounding, average: average, clamp: true)
     } else {
       predictLuma(ref, frame, x: x, y: y, w: 16, h: 16, v: mv[0], rounding: rounding, average: average)
       let cv = SIMD2<Int32>(chromaVector(mv[0].x), chromaVector(mv[0].y))
@@ -995,8 +1025,12 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
     for k in 0..<6 where h.cbp & (32 >> k) != 0 {
       let blk = blocks + k * 64
       blk.update(repeating: 0, count: 64)
-      guard readCoefficients(&r, blk, start: 0, intraTable: false, scan: interScan) else { return false }
-      dequantInter(blk, qp: h.qp, chroma: k >= 4)
+      if vol?.mpegQuant == false, !reversibleTexture {
+        guard readCoefficients(&r, blk, start: 0, intraTable: false, scan: interScan, h263Quant: h.qp) else { return false }
+      } else {
+        guard readCoefficients(&r, blk, start: 0, intraTable: false, scan: interScan) else { return false }
+        dequantInter(blk, qp: h.qp, chroma: k >= 4)
+      }
       let (dst, stride) = blockTarget(frame, mbx: mbx, mby: mby, k: k, fieldDct: h.fieldDct)
       inverseTransform(blk)
       M4vIdct.store(blk, to: dst, stride: stride, add: true)
@@ -1005,8 +1039,11 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
   }
 
   /// Transform coefficients of one block into [blk] (raster order) from scan position [start].
+  /// With [h263Quant] (an inter block's quantiser) each level is dequantised as it is read, as the
+  /// reference decoder does: a fixed-length escape level of 0 becomes −(the rounding offset), and
+  /// those escapes saturate at −2048…2047.
   private func readCoefficients(_ r: inout M4vBitReader, _ blk: UnsafeMutablePointer<Int16>, start: Int,
-                                intraTable: Bool, scan: UnsafePointer<UInt8>) -> Bool {
+                                intraTable: Bool, scan: UnsafePointer<UInt8>, h263Quant: Int = 0) -> Bool {
     if reversibleTexture { return readReversibleCoefficients(&r, blk, start: start, intraTable: intraTable, scan: scan) }
     let table = intraTable ? M4vTables.intraCoefficients : M4vTables.interCoefficients
     let intraIndex = intraTable ? 1 : 0
@@ -1019,7 +1056,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
         run = (symbol >> 8) & 0xFF
         level = symbol & 0xFF
         if r.flag() { level = -level }
-      } else if syntax == .mpeg4 {
+      } else {
         if !r.flag() {
           guard let s = r.vlc(table), s != M4vTables.coefficientEscape else { return false }
           last = s >> 16
@@ -1039,24 +1076,25 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
           level = r.read(12)
           if level >= 2048 { level -= 4096 }
           r.marker()
+          if h263Quant > 0 {
+            let mul = 2 * h263Quant, add = (h263Quant - 1) | 1
+            level = max(-2048, min(2047, level > 0 ? level * mul + add : level * mul - add))
+            i += run
+            guard i < 64 else { return false }
+            blk[Int(scan[i])] = Int16(level)
+            i += 1
+            if last == 1 { return true }
+            continue
+          }
         }
-      } else if syntax == .flash, vop.flashVersion == 1 {
-        let wide = r.flag()
-        last = r.read(1)
-        run = r.read(6)
-        let bits = wide ? 11 : 7
-        level = r.read(bits)
-        if level >= 1 << (bits - 1) { level -= 1 << bits }
-      } else {
-        last = r.read(1)
-        run = r.read(6)
-        level = r.read(8)
-        if level >= 128 { level -= 256 }
-        if level == 0 { return false }
+      }
+      if h263Quant > 0 {
+        let mul = 2 * h263Quant, add = (h263Quant - 1) | 1
+        level = level > 0 ? level * mul + add : level * mul - add
       }
       i += run
       guard i < 64 else { return false }
-      blk[Int(scan[i])] = Int16(clamping: level)
+      blk[Int(scan[i])] = h263Quant > 0 ? Int16(truncatingIfNeeded: level) : Int16(clamping: level)
       i += 1
       if last == 1 { return true }
       if r.overrun { return false }
@@ -1099,7 +1137,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
   /// (valid streams never reach it; damaged ones then decode as the reference decoder does).
   @inline(__always)
   private func dequantInter(_ blk: UnsafeMutablePointer<Int16>, qp: Int, chroma: Bool) {
-    if let vol, vol.mpegQuant, syntax == .mpeg4 {
+    if let vol, vol.mpegQuant {
       var sum = 0
       vol.interMatrix.withUnsafeBufferPointer { w in
         for i in 0..<64 where blk[i] != 0 {
@@ -1130,17 +1168,8 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
       let blk = blocks + k * 64
       blk.update(repeating: 0, count: 64)
       let coded = h.cbp & (32 >> k) != 0
-      if syntax != .mpeg4 {
-        var dc = r.read(8)
-        if dc == 255 { dc = 128 }
-        guard dc != 0 else { return false }
-        if coded { guard readCoefficients(&r, blk, start: 1, intraTable: false, scan: M4vDecoderScans.zigzag) else { return false } }
-        dequantInter(blk, qp: h.qp, chroma: k >= 4)
-        blk[0] = Int16(dc * 8)
-      } else {
-        guard intraBlock(&r, blk, k: k, mbx: mbx, mby: mby, h: h, coded: coded, dcDiff: preread ? dcs[k] : nil) else {
-          return false
-        }
+      guard intraBlock(&r, blk, k: k, mbx: mbx, mby: mby, h: h, coded: coded, dcDiff: preread ? dcs[k] : nil) else {
+        return false
       }
       let (dst, stride) = blockTarget(frame, mbx: mbx, mby: mby, k: k, fieldDct: h.fieldDct)
       inverseTransform(blk)
@@ -1401,6 +1430,603 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
     return mb
   }
 
+  // MARK: - H.263
+
+  /// Decodes an H.263 picture (baseline, version 2 or Intel's, and Flash video's) into [frame]:
+  /// slices start at the picture, a GOB header or a slice header (Annex K); a slice ends where 16
+  /// zero bits follow a macroblock. What no slice reaches is concealed from the reference.
+  private func decodeH263Picture(_ r: inout M4vBitReader, into frame: M4vFrame) {
+    guard let store else { return }
+    let o = vop.h263
+    running = vop.quant
+    intraPredictor?.reset()
+    // Vectors are zero until decoded (what a skipped macroblock's right neighbour shows).
+    store.mvs.update(repeating: .zero, count: mbCount * 4)
+    var mbx = 0, mby = 0
+    var sliceStart = r
+    startH263Slice(mbx, mby)
+    // Macroblocks before [done] are decoded or concealed.
+    var done = 0
+    func concealUpTo(_ end: Int) {
+      while done < min(end, mbCount) {
+        conceal(done, frame)
+        done += 1
+      }
+    }
+    while mby < mbH {
+      if mbx == resyncX, mby == resyncY + 1 { firstSliceLine = false }
+      let mb = mby * mbW + mbx
+      if decodeH263Macroblock(&r, mbx: mbx, mby: mby, frame: frame) {
+        if o.deblocking {
+          H263Tools.deblock(frame, mbX: mbx, mbY: mby, mbW: mbW, mbH: mbH,
+                            current: store.type[mb] == MbKind.skipped ? 0 : running, quant: { Int(store.qp[$0]) },
+                            skipped: { store.type[$0] == MbKind.skipped }, chroma: { self.h263ChromaQuant($0) })
+        }
+        done = mb + 1
+        mbx += 1
+        if mbx == mbW {
+          mbx = 0
+          mby += 1
+        }
+        guard mby < mbH else { break }
+        // The slice goes on unless 16 zero bits (or the end of the data) follow.
+        let left = r.bitsLeft
+        guard left >= 0 else { break }
+        let next = left >= 16 ? Int(r.peek(16)) : (left > 0 ? Int(r.peek(left)) : 0)
+        guard next == 0 else { continue }
+      } else {
+        // Damage: on from the next slice or GOB header after the slice's start.
+        r = sliceStart
+      }
+      guard let (x, y) = h263Resync(&r), y * mbW + x >= done else { break }
+      concealUpTo(y * mbW + x)
+      mbx = x
+      mby = y
+      sliceStart = r
+      startH263Slice(mbx, mby)
+    }
+    concealUpTo(mbCount)
+  }
+
+  private func startH263Slice(_ mbx: Int, _ mby: Int) {
+    firstSliceLine = true
+    resyncX = mbx
+    resyncY = mby
+    packetSerial &+= 1
+    currentPacket = packetSerial
+  }
+
+  /// The next GOB or slice header, at the reader or (when that isn't one) at a byte boundary on;
+  /// moves the reader past it and returns the macroblock it starts at.
+  private func h263Resync(_ r: inout M4vBitReader) -> (Int, Int)? {
+    if r.bitsLeft >= 16, r.peek(16) == 0 {
+      var probe = r
+      if let at = readH263SliceHeader(&probe) {
+        r = probe
+        return at
+      }
+    }
+    var probe = r
+    probe.alignToByte()
+    while probe.bitsLeft > 16 + 1 + 5 + 5 {
+      if probe.peek(16) == 0 {
+        var header = probe
+        if let at = readH263SliceHeader(&header) {
+          r = header
+          return at
+        }
+      }
+      probe.skip(8)
+    }
+    return nil
+  }
+
+  /// A GOB header (§5.2) or, in slice structured mode, a slice header (Annex K) at the reader:
+  /// the macroblock it starts at, with the new quantiser set.
+  private func readH263SliceHeader(_ r: inout M4vBitReader) -> (Int, Int)? {
+    guard r.peek(16) == 0 else { return nil }
+    r.skip(16)
+    var left = min(r.bitsLeft, 32)
+    while left > 13 {
+      if r.flag() { break }
+      left -= 1
+    }
+    guard left > 13 else { return nil }
+    var x = 0, y = 0
+    if vop.h263.sliceStructured {
+      guard r.flag() else { return nil }
+      let address = r.read(H263State.addressBits(macroblocks: mbCount))
+      if mbCount > 1583 { guard r.flag() else { return nil } }
+      let q = r.read(5)
+      guard r.flag() else { return nil }
+      r.skip(2) // GFID
+      x = address % mbW
+      y = address / mbW
+      running = q
+      guard q > 0 else { return nil }
+    } else {
+      let number = r.read(5)
+      r.skip(2) // GFID
+      let q = r.read(5)
+      y = vop.gobRows * number
+      running = q
+      guard q > 0 else { return nil }
+    }
+    guard y < mbH, !r.overrun else { return nil }
+    return (x, y)
+  }
+
+  /// Chroma's quantiser for luma's [q]: its own table with modified quantisation (Annex T).
+  @inline(__always)
+  private func h263ChromaQuant(_ q: Int) -> Int {
+    vop.h263.modifiedQuant ? Int(RealVideo12Tables.chromaQuant[max(0, min(31, q))]) : q
+  }
+
+  /// DQUANT: by table or an absolute value with modified quantisation, else a step of −2…2.
+  private func readH263Dquant(_ r: inout M4vBitReader) {
+    if vop.h263.modifiedQuant {
+      if r.flag() {
+        let table = r.flag() ? RealVideo12Tables.modifiedQuantUp : RealVideo12Tables.modifiedQuantDown
+        running = Int(table[running])
+      } else {
+        running = r.read(5)
+      }
+    } else {
+      running += [-1, -2, 1, 2][r.read(2)]
+    }
+    running = max(1, min(31, running))
+  }
+
+  /// One vector component (f_code 1) added to [prediction]: the unlimited codes of Annex D with
+  /// PLUSPTYPE, else H.263's with the long-vector wrap (Annex D) or the 6-bit wrap.
+  @inline(__always)
+  private func readH263Component(_ r: inout M4vBitReader, prediction: Int32, unlimited: Bool) -> Int32? {
+    if unlimited { return H263Tools.unlimitedComponent(&r, prediction: prediction) }
+    guard let code = r.vlc(M4vTables.motionCode) else { return nil }
+    if code == 0 { return prediction }
+    var v = prediction + Int32(code)
+    if !vop.h263.longVectors {
+      v = ((v + 32) & 63) - 32
+    } else {
+      if prediction < -31, v < -63 { v += 64 }
+      if prediction > 32, v > 63 { v -= 64 }
+    }
+    return v
+  }
+
+  /// A vector (both components) and, with unlimited vectors, the stuffing bit after a (1, 1)
+  /// difference.
+  private func readH263Vector(_ r: inout M4vBitReader, prediction p: SIMD2<Int32>) -> SIMD2<Int32>? {
+    let unlimited = vop.h263.umvPlus
+    guard let x = readH263Component(&r, prediction: p.x, unlimited: unlimited),
+          let y = readH263Component(&r, prediction: p.y, unlimited: unlimited) else { return nil }
+    if unlimited, x - p.x == 1, y - p.y == 1 { r.skip(1) }
+    return SIMD2(x, y)
+  }
+
+  /// H.263's vector prediction for block [k] of macroblock ([mbx], [mby]) (§6.1.1): the median of
+  /// left, above and above right; on a slice's first line the left one alone (zero at its first
+  /// column), blocks 2 and 3 taking the rest from their own macroblock.
+  private func h263Predictor(mbx: Int, mby: Int, block k: Int) -> SIMD2<Int32> {
+    guard let store else { return .zero }
+    // A block's vector on the 8×8 grid; zero outside the picture.
+    func at(_ bx: Int, _ by: Int) -> SIMD2<Int32> {
+      guard bx >= 0, by >= 0, bx < 2 * mbW, by < 2 * mbH else { return .zero }
+      return store.mvs[((by >> 1) * mbW + (bx >> 1)) * 4 + (by & 1) * 2 + (bx & 1)]
+    }
+    let bx = 2 * mbx + (k & 1), by = 2 * mby + (k >> 1)
+    let a = at(bx - 1, by)
+    func median(_ x: Int32, _ y: Int32, _ z: Int32) -> Int32 { max(min(x, y), min(max(x, y), z)) }
+    let cOffset = [2, 1, 1, -1][k]
+    if firstSliceLine, k < 3 {
+      switch k {
+      case 0: return mbx == resyncX ? .zero : a
+      case 1: return a
+      default:
+        var left = a
+        if mbx == resyncX {
+          // The left block's vector reads as zero from here on (as the reference decoder leaves it).
+          left = .zero
+          if bx - 1 >= 0 { store.mvs[((by >> 1) * mbW + ((bx - 1) >> 1)) * 4 + (by & 1) * 2 + ((bx - 1) & 1)] = .zero }
+        }
+        let b = at(bx, by - 1), c = at(bx + cOffset, by - 1)
+        return SIMD2(median(left.x, b.x, c.x), median(left.y, b.y, c.y))
+      }
+    }
+    let b = at(bx, by - 1), c = at(bx + cOffset, by - 1)
+    return SIMD2(median(a.x, b.x, c.x), median(a.y, b.y, c.y))
+  }
+
+  /// PB-frames: MODB (and CBPB) of the B part; how many B vectors follow.
+  private func readH263Modb(_ r: inout M4vBitReader, cbpb: inout Int) -> Int {
+    var coded = false, vectors = 1
+    if vop.h263.pbFrame < 3 {
+      coded = r.flag()
+      if vop.h263.pbFrame == 2, coded { vectors = r.flag() ? 0 : 1 }
+    } else {
+      var n = 0
+      while n < 4, r.flag() { n += 1 }
+      let mv = n + 1
+      coded = mv & 1 != 0
+      vectors = mv & 2 != 0 ? 1 : 0
+    }
+    if coded { cbpb = r.read(6) }
+    return vectors
+  }
+
+  /// Parses and reconstructs one macroblock of an H.263 I or P picture; false when it can't be read.
+  private func decodeH263Macroblock(_ r: inout M4vBitReader, mbx: Int, mby: Int, frame: M4vFrame) -> Bool {
+    guard let store else { return false }
+    let o = vop.h263
+    let mb = mby * mbW + mbx
+    var intra = false, quant = false, four = false, cbpc = 0
+    store.packet[mb] = currentPacket
+    if vop.type == .p {
+      var code = 20
+      while code == 20 {
+        if r.flag() {
+          store.type[mb] = MbKind.skipped
+          store.qp[mb] = UInt8(running)
+          for k in 0..<4 { store.mvs[mb * 4 + k] = .zero }
+          intraPredictor?.clear(mbx, mby)
+          if o.advancedPrediction, let ref = previous {
+            predictH263Obmc(from: ref, into: frame, mbx: mbx, mby: mby)
+          } else {
+            copyMacroblock(mbx: mbx, mby: mby, frame: frame)
+          }
+          return !r.overrun
+        }
+        guard let c = r.vlc(H263Tools.interTypes) else { return false }
+        code = c
+      }
+      intra = code & 4 != 0
+      quant = code & 8 != 0
+      four = code & 16 != 0
+      cbpc = code & 3
+    } else {
+      var code = 8
+      while code == 8 {
+        guard let c = r.vlc(M4vTables.mcbpcIntra) else { return false }
+        code = c
+      }
+      intra = true
+      quant = code & 4 != 0
+      cbpc = code & 3
+    }
+    var cbpb = 0, pbVectors = 0, acPred = false, leftPred = false, cbp = 0
+    // A one-vector macroblock's vector goes into the store after the look ahead (which predicts
+    // the next macroblock's vectors from what the store held before, as the reference decoder does).
+    var oneVector: SIMD2<Int32>?
+    if intra {
+      if o.advancedIntra {
+        acPred = r.flag()
+        if acPred { leftPred = r.flag() }
+      }
+      if o.pbFrame != 0, r.flag() { pbVectors = readH263Modb(&r, cbpb: &cbpb) }
+      guard let cbpy = r.vlc(M4vTables.cbpy) else { return false }
+      cbp = cbpc | cbpy << 2
+      if quant { readH263Dquant(&r) }
+      if o.pbFrame != 0 { pbVectors += 1 }
+      store.type[mb] = MbKind.intra
+      for k in 0..<4 { store.mvs[mb * 4 + k] = .zero }
+    } else {
+      if o.pbFrame != 0, r.flag() { pbVectors = readH263Modb(&r, cbpb: &cbpb) }
+      guard var cbpy = r.vlc(M4vTables.cbpy) else { return false }
+      if !o.alternativeInterVlc || cbpc != 3 { cbpy ^= 15 }
+      cbp = cbpc | cbpy << 2
+      if quant { readH263Dquant(&r) }
+      if four {
+        store.type[mb] = MbKind.inter4v
+        for k in 0..<4 {
+          let p = h263Predictor(mbx: mbx, mby: mby, block: k)
+          guard let v = readH263Vector(&r, prediction: p) else { return false }
+          store.mvs[mb * 4 + k] = v
+        }
+      } else {
+        store.type[mb] = MbKind.inter
+        let p = h263Predictor(mbx: mbx, mby: mby, block: 0)
+        guard let v = readH263Vector(&r, prediction: p) else { return false }
+        oneVector = v
+      }
+    }
+    store.qp[mb] = UInt8(running)
+    // The B part's vectors of a PB-frame (its picture isn't shown, as by the reference decoder).
+    for _ in 0..<pbVectors {
+      guard readH263Component(&r, prediction: 0, unlimited: false) != nil,
+            readH263Component(&r, prediction: 0, unlimited: false) != nil else { return false }
+    }
+    // The six blocks, dequantised.
+    let q = running, qc = h263ChromaQuant(running)
+    for k in 0..<6 {
+      let blk = blocks + k * 64
+      blk.update(repeating: 0, count: 64)
+      let coded = cbp & (32 >> k) != 0
+      let bq = k >= 4 ? qc : q
+      if intra {
+        guard readH263IntraBlock(&r, blk, k: k, mbx: mbx, mby: mby, coded: coded, q: bq, acPred: acPred,
+                                 left: leftPred) else { return false }
+      } else if coded {
+        guard readH263InterBlock(&r, blk) else { return false }
+        dequantH263(blk, q: bq, from: 0, add: (bq - 1) | 1)
+      }
+    }
+    if o.pbFrame != 0 {
+      for k in 0..<6 where cbpb & (32 >> k) != 0 {
+        let scratchBlock = blocks + 6 * 64
+        scratchBlock.update(repeating: 0, count: 64)
+        guard readH263InterBlock(&r, scratchBlock) else { return false }
+      }
+    }
+    if !intra {
+      intraPredictor?.clear(mbx, mby)
+      if o.advancedPrediction, vop.type == .p, mbx + 1 < mbW { previewH263Vectors(r, mbx: mbx + 1, mby: mby) }
+      if let v = oneVector { for k in 0..<4 { store.mvs[mb * 4 + k] = v } }
+    }
+    // Reconstruction.
+    if intra {
+      for k in 0..<6 {
+        let blk = blocks + k * 64
+        let (dst, stride) = blockTarget(frame, mbx: mbx, mby: mby, k: k, fieldDct: false)
+        inverseTransform(blk)
+        M4vIdct.store(blk, to: dst, stride: stride, add: false)
+      }
+    } else {
+      guard let ref = previous else { return false }
+      if o.advancedPrediction {
+        predictH263Obmc(from: ref, into: frame, mbx: mbx, mby: mby)
+      } else {
+        predictMacroblock(from: ref, into: frame, mbx: mbx, mby: mby, type: four ? 2 : 0, fieldPred: false,
+                          fieldRefs: 0, mv: (0..<4).map { store.mvs[mb * 4 + $0] }, rounding: vop.rounding, average: false)
+      }
+      for k in 0..<6 where cbp & (32 >> k) != 0 {
+        let blk = blocks + k * 64
+        let (dst, stride) = blockTarget(frame, mbx: mbx, mby: mby, k: k, fieldDct: false)
+        inverseTransform(blk)
+        M4vIdct.store(blk, to: dst, stride: stride, add: true)
+      }
+    }
+    return !r.overrun
+  }
+
+  /// H.263 inverse quantisation of the levels from [from] on: 2q·level ± [add].
+  @inline(__always)
+  private func dequantH263(_ blk: UnsafeMutablePointer<Int16>, q: Int, from: Int, add: Int) {
+    let mul = 2 * q
+    for i in from..<64 {
+      let level = Int(blk[i])
+      if level > 0 {
+        blk[i] = Int16(truncatingIfNeeded: level * mul + add)
+      } else if level < 0 {
+        blk[i] = Int16(truncatingIfNeeded: level * mul - add)
+      }
+    }
+  }
+
+  /// An intra block: with advanced intra coding the DC among the coefficients (Annex I's codes and
+  /// scans) and DC / AC prediction, else an 8-bit DC; dequantised with quantiser [q].
+  private func readH263IntraBlock(_ r: inout M4vBitReader, _ blk: UnsafeMutablePointer<Int16>, k: Int, mbx: Int,
+                                  mby: Int, coded: Bool, q: Int, acPred: Bool, left: Bool) -> Bool {
+    if vop.h263.advancedIntra {
+      let scan = acPred ? (left ? M4vDecoderScans.alternateVertical : M4vDecoderScans.alternateHorizontal)
+        : M4vDecoderScans.zigzag
+      if coded { guard readH263Coefficients(&r, blk, start: 0, advancedIntra: true, scan: scan) == .ok else { return false } }
+      intraPredictor?.predict(blk, k: k, mbX: mbx, mbY: mby, acPrediction: acPred, left: left, scale: 2 * q,
+                              firstSliceLine: firstSliceLine, resyncX: resyncX)
+      dequantH263(blk, q: q, from: 1, add: 0)
+      return true
+    }
+    var dc = r.read(8)
+    if dc == 255 { dc = 128 }
+    if coded { guard readH263Coefficients(&r, blk, start: 1, advancedIntra: false, scan: M4vDecoderScans.zigzag) == .ok else { return false } }
+    dequantH263(blk, q: q, from: 1, add: (q - 1) | 1)
+    blk[0] = Int16(dc * 8)
+    return true
+  }
+
+  /// An inter block's coefficients; with the alternative inter codes (Annex S) a block that runs
+  /// past 64 coefficients is read again with the intra codes.
+  private func readH263InterBlock(_ r: inout M4vBitReader, _ blk: UnsafeMutablePointer<Int16>) -> Bool {
+    let start = r
+    switch readH263Coefficients(&r, blk, start: 0, advancedIntra: false, scan: M4vDecoderScans.zigzag) {
+    case .ok: return true
+    case .bad: return false
+    case .overrun:
+      guard vop.h263.alternativeInterVlc else { return false }
+      r = start
+      blk.update(repeating: 0, count: 64)
+      return readH263Coefficients(&r, blk, start: 0, advancedIntra: true, scan: M4vDecoderScans.zigzag) == .ok
+    }
+  }
+
+  private enum H263BlockResult { case ok, bad, overrun }
+
+  /// Coefficients from scan position [start]: H.263's codes (or Annex I's), escapes with an 8-bit
+  /// level (−128 extending it to 11 bits), or Flash video's own escapes.
+  private func readH263Coefficients(_ r: inout M4vBitReader, _ blk: UnsafeMutablePointer<Int16>, start: Int,
+                                    advancedIntra: Bool, scan: UnsafePointer<UInt8>) -> H263BlockResult {
+    var i = start
+    while true {
+      var last: Bool, run: Int, level: Int
+      if advancedIntra {
+        guard let code = r.vlc(Self.advancedIntraCodes) else { return .bad }
+        if code == 102 {
+          (last, run, level) = readH263Escape(&r)
+        } else {
+          last = code >= RealVideo12Tables.intraLastStart
+          run = Int(RealVideo12Tables.intraRun[code])
+          level = Int(RealVideo12Tables.intraLevel[code])
+          if r.flag() { level = -level }
+        }
+      } else {
+        guard let symbol = r.vlc(M4vTables.interCoefficients) else { return .bad }
+        if symbol == M4vTables.coefficientEscape {
+          (last, run, level) = readH263Escape(&r)
+        } else {
+          last = symbol >> 16 != 0
+          run = (symbol >> 8) & 0xFF
+          level = symbol & 0xFF
+          if r.flag() { level = -level }
+        }
+      }
+      i += run
+      guard i < 64 else { return .overrun }
+      blk[Int(scan[i])] = Int16(truncatingIfNeeded: level)
+      i += 1
+      if last { return .ok }
+      if r.overrun { return .bad }
+    }
+  }
+
+  @inline(__always)
+  private func readH263Escape(_ r: inout M4vBitReader) -> (Bool, Int, Int) {
+    if syntax == .flash, vop.flashVersion == 1 {
+      let wide = r.flag()
+      let last = r.flag()
+      let run = r.read(6)
+      let bits = wide ? 11 : 7
+      var level = r.read(bits)
+      if level >= 1 << (bits - 1) { level -= 1 << bits }
+      return (last, run, level)
+    }
+    let last = r.flag()
+    let run = r.read(6)
+    var level = Int(Int8(truncatingIfNeeded: r.read(8)))
+    if level == -128 {
+      let low = r.read(5)
+      let high = Int(Int32(truncatingIfNeeded: UInt32(r.read(6)) << 26) >> 26)
+      level = low | high << 5
+    }
+    return (last, run, level)
+  }
+
+  private static let advancedIntraCodes: M4vVlc = {
+    var list: [(String, Int)] = []
+    for (i, code) in RealVideo12Tables.intraCodes.enumerated() where i < RealVideo12Tables.intraLengths.count {
+      let n = Int(RealVideo12Tables.intraLengths[i])
+      guard n > 0 else { continue }
+      var text = String(code, radix: 2)
+      if text.count < n { text = String(repeating: "0", count: n - text.count) + text }
+      list.append((String(text.suffix(n)), i))
+    }
+    return M4vVlc(list)
+  }()
+
+  /// Overlapped block motion compensation's look ahead: the next macroblock's vectors (or that it
+  /// is intra), read from a copy of the reader, for the current one's right neighbour (Annex F).
+  private func previewH263Vectors(_ reader: M4vBitReader, mbx: Int, mby: Int) {
+    guard let store else { return }
+    var r = reader
+    let mb = mby * mbW + mbx
+    var code = 20
+    while code == 20 {
+      if r.flag() {
+        store.type[mb] = MbKind.skipped
+        for k in 0..<4 { store.mvs[mb * 4 + k] = .zero }
+        return
+      }
+      // A code that can't be read counts as intra (it is no inter macroblock).
+      guard let c = r.vlc(H263Tools.interTypes) else { store.type[mb] = MbKind.intra; return }
+      code = c
+    }
+    if code & 4 != 0 {
+      store.type[mb] = MbKind.intra
+      return
+    }
+    _ = r.vlc(M4vTables.cbpy)
+    if code & 8 != 0 {
+      if vop.h263.modifiedQuant { r.skip(r.flag() ? 1 : 5) } else { r.skip(2) }
+    }
+    if code & 16 == 0 {
+      store.type[mb] = MbKind.inter
+      let p = h263Predictor(mbx: mbx, mby: mby, block: 0)
+      guard let v = readH263Vector(&r, prediction: p) else { return }
+      for k in 0..<4 { store.mvs[mb * 4 + k] = v }
+    } else {
+      store.type[mb] = MbKind.inter4v
+      for k in 0..<4 {
+        let p = h263Predictor(mbx: mbx, mby: mby, block: k)
+        guard let v = readH263Vector(&r, prediction: p) else { return }
+        store.mvs[mb * 4 + k] = v
+      }
+    }
+  }
+
+  /// Overlapped block motion compensation (Annex F) of macroblock ([mbx], [mby]): each 8×8 luma
+  /// block blends the predictions of its own vector and of the vectors above, left, right and
+  /// below it (a neighbour that is intra or outside the picture lends the block's own); chroma
+  /// from the four own vectors.
+  private func predictH263Obmc(from ref: M4vFrame, into frame: M4vFrame, mbx: Int, mby: Int) {
+    guard let store else { return }
+    let mb = mby * mbW + mbx
+    // Vectors on a 4×4 grid around the macroblock: rows 0 (above) to 3, columns 0 (left) to 3.
+    var cache = [SIMD2<Int32>](repeating: .zero, count: 16)
+    func set(_ y: Int, _ x: Int, _ v: SIMD2<Int32>) { cache[y * 4 + x] = v }
+    for k in 0..<4 { set(1 + (k >> 1), 1 + (k & 1), store.mvs[mb * 4 + k]) }
+    set(3, 1, store.mvs[mb * 4 + 2])
+    set(3, 2, store.mvs[mb * 4 + 3])
+    if mby == 0 || store.type[mb - mbW] == MbKind.intra {
+      set(0, 1, cache[5])
+      set(0, 2, cache[6])
+    } else {
+      set(0, 1, store.mvs[(mb - mbW) * 4 + 2])
+      set(0, 2, store.mvs[(mb - mbW) * 4 + 3])
+    }
+    if mbx == 0 || store.type[mb - 1] == MbKind.intra {
+      set(1, 0, cache[5])
+      set(2, 0, cache[9])
+    } else {
+      set(1, 0, store.mvs[(mb - 1) * 4 + 1])
+      set(2, 0, store.mvs[(mb - 1) * 4 + 3])
+    }
+    if mbx + 1 >= mbW || store.type[mb + 1] == MbKind.intra {
+      set(1, 3, cache[6])
+      set(2, 3, cache[10])
+    } else {
+      set(1, 3, store.mvs[(mb + 1) * 4])
+      set(2, 3, store.mvs[(mb + 1) * 4 + 2])
+    }
+    let rounding = vop.rounding
+    var sum = SIMD2<Int32>.zero
+    for k in 0..<4 {
+      let gx = 1 + (k & 1), gy = 1 + (k >> 1)
+      let own = cache[gy * 4 + gx]
+      let neighbours = [cache[(gy - 1) * 4 + gx], cache[gy * 4 + gx - 1], cache[gy * 4 + gx + 1], cache[(gy + 1) * 4 + gx]]
+      let x = mbx * 16 + (k & 1) * 8, y = mby * 16 + (k >> 1) * 8
+      // Five predictions into the scratch rows (8 wide each), the own one first.
+      let ownPredicted = obmcScratch
+      predictH263Block(ref, x: x, y: y, v: own, rounding: rounding, into: ownPredicted)
+      var parts: [UnsafePointer<UInt8>] = []
+      for (n, v) in neighbours.enumerated() {
+        if v == own {
+          parts.append(UnsafePointer(ownPredicted))
+        } else {
+          let p = obmcScratch + (n + 1) * 64
+          predictH263Block(ref, x: x, y: y, v: v, rounding: rounding, into: p)
+          parts.append(UnsafePointer(p))
+        }
+      }
+      H263Tools.blendObmc(frame.y.pointer(x, y), stride: frame.y.stride, own: UnsafePointer(ownPredicted),
+                          top: parts[0], left: parts[1], right: parts[2], bottom: parts[3])
+      sum &+= own
+    }
+    let cv = SIMD2<Int32>(chromaVector4(sum.x), chromaVector4(sum.y))
+    predictChroma(ref, frame, x: mbx * 8, y: mby * 8, w: 8, h: 8, v: cv, rounding: rounding, average: false, clamp: true)
+  }
+
+  /// One 8×8 half-sample luma prediction at (x, y) with vector [v], held inside the picture as a
+  /// four-vector block is, into [dst] (stride 8).
+  private func predictH263Block(_ ref: M4vFrame, x: Int, y: Int, v: SIMD2<Int32>, rounding: Int,
+                                into dst: UnsafeMutablePointer<UInt8>) {
+    var ix = x + Int(v.x >> 1), iy = y + Int(v.y >> 1)
+    var fx = Int(v.x & 1), fy = Int(v.y & 1)
+    ix = min(max(ix, -16), width)
+    if ix == width { fx = 0 }
+    iy = min(max(iy, -16), height)
+    if iy == height { fy = 0 }
+    M4vMotion.halfPel(source(ref.y, ix, iy, 8, 8), ref.y.stride, dst, 8, w: 8, h: 8, dx: fx, dy: fy, rounding: rounding,
+                      average: false)
+  }
+
   // MARK: - B pictures
 
   private func decodeB(_ r: inout M4vBitReader, into frame: M4vFrame) {
@@ -1519,9 +2145,9 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
             }
           }
           // One colocated vector predicts 16×16, except in quarter-sample streams, where the
-          // four (equal) vectors predict as 8×8 blocks with the four-vector chroma (some
-          // encoders predict 16×16 there too).
-          blockType = four || (qpel && !quirks.directBlocksize16) ? 2 : 0
+          // four (equal) vectors predict as 8×8 blocks with the four-vector chroma, whatever the
+          // encoder (the reference decoder never takes the 16×16 variant of the old encoders).
+          blockType = four || qpel ? 2 : 0
         }
       }
       guard ok else {
@@ -1695,10 +2321,13 @@ struct M4vGmc {
   private var qpel = false
   /// Prediction vectors are clipped to the forward f_code range.
   private var vectorRange = 32
+  /// A one-point warp's prediction vector truncates instead of rounding (see M4vQuirks.legacyGmc).
+  private var legacy = false
 
   init() {}
 
-  init(vop: M4vVop, vol: M4vVol, qpel: Bool, edgeWidth: Int, edgeHeight: Int) {
+  init(vop: M4vVop, vol: M4vVol, qpel: Bool, edgeWidth: Int, edgeHeight: Int, legacy: Bool = false) {
+    self.legacy = legacy
     let accuracy = vol.warpingAccuracy
     precision = accuracy + 1
     let s = 2 << accuracy
@@ -1713,14 +2342,17 @@ struct M4vGmc {
     for k in 0..<count { d[k] = SIMD2<Int>(vop.warp[k].du, vop.warp[k].dv) }
     // Sprite reference points (1/s units) of the picture's corners (0, 0), (W, 0), (0, H).
     let half = s >> 1
-    let p0 = d[0] &* half
+    // The reference points of (0, 0), (W, 0) and (0, H); the legacy build left out the half scaling.
+    let p0 = legacy ? d[0] : d[0] &* half
     guard count >= 2 else {
       setTranslation(luma: p0, chroma: SIMD2<Int>((p0.x >> 1) | (p0.x & 1), (p0.y >> 1) | (p0.y & 1)))
       return
     }
     let w = width, h = height
-    let p1 = SIMD2<Int>(2 * w + d[0].x + d[1].x, d[0].y + d[1].y) &* half
-    let p2 = SIMD2<Int>(d[0].x + d[2].x, 2 * h + d[0].y + d[2].y) &* half
+    let p1 = legacy ? SIMD2<Int>(s * w + d[0].x + d[1].x, d[0].y + d[1].y)
+      : SIMD2<Int>(2 * w + d[0].x + d[1].x, d[0].y + d[1].y) &* half
+    let p2 = legacy ? SIMD2<Int>(d[0].x + d[2].x, s * h + d[0].y + d[2].y)
+      : SIMD2<Int>(d[0].x + d[2].x, 2 * h + d[0].y + d[2].y) &* half
     // Powers of two at or above the picture size, and r = 16 / s = 2^rho.
     var alpha = 0, beta = 0
     while 1 << alpha < w { alpha += 1 }
@@ -1779,7 +2411,10 @@ struct M4vGmc {
   func vector(mbx: Int, mby: Int) -> SIMD2<Int32> {
     let units = qpel ? 1 : 0
     var sum = SIMD2<Int>.zero
-    if translation {
+    if translation, legacy, precision - 1 >= units {
+      let divisor = 1 << (precision - 1 - units)
+      sum = SIMD2<Int>(lumaOffset.x / divisor, lumaOffset.y / divisor)
+    } else if translation {
       sum = SIMD2<Int>(Self.shiftRounded(lumaOffset.x << units, precision - 1),
                   Self.shiftRounded(lumaOffset.y << units, precision - 1))
     } else {

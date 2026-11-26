@@ -7,8 +7,8 @@
 //   matrices, quarter sample, complexity estimation, resync markers, data partitioning) and the
 //   video object plane (VOP) header with its sprite trajectory, and the video packet header that
 //   follows each resync marker.
-// - ITU-T H.263 §5.1: the picture header (baseline, and PLUSPTYPE pictures that use no optional
-//   mode) and the GOB header.
+// - ITU-T H.263 §5.1: the picture header (baseline, PLUSPTYPE from version 2 with its optional
+//   modes, and Intel's variant).
 // - The H.263 variant of Flash video (FLV codec id 2): its own picture header and escape coding.
 
 import Foundation
@@ -260,6 +260,48 @@ struct M4vVol {
 }
 
 /// One video object plane header (14496-2 §6.2.5), or an H.263 picture header in the same terms.
+/// H.263's optional modes as the picture headers set them (version 2's PLUSPTYPE and Intel's
+/// header among them).
+struct H263Options {
+  /// A PLUSPTYPE header (version 2).
+  var plus = false
+  /// Annex D in baseline headers: vectors past the picture with the long-vector wrap rule.
+  var longVectors = false
+  /// Annex D with PLUSPTYPE: unlimited vectors with their own codes.
+  var umvPlus = false
+  /// Annex F: four vectors per macroblock and overlapped block motion compensation.
+  var advancedPrediction = false
+  /// PB-frames: 0 none, 1 Annex G, 2 Intel's improved ones, 3 Annex M.
+  var pbFrame = 0
+  /// Annex I: intra DC / AC prediction with its own coefficient codes.
+  var advancedIntra = false
+  /// Annex J (and Intel's loop filter): the in-loop deblocking filter.
+  var deblocking = false
+  /// Annex K: slices with their own headers instead of GOBs.
+  var sliceStructured = false
+  /// Annex S: inter blocks may use the intra coefficient codes.
+  var alternativeInterVlc = false
+  /// Annex T: quantiser changes by table, chroma's own quantiser, wider escapes.
+  var modifiedQuant = false
+  /// A custom picture clock (extended temporal references).
+  var customPcf = false
+}
+
+/// What an H.263 picture header may leave as the one before set it.
+struct H263State {
+  var options = H263Options()
+  var width = 0
+  var height = 0
+  var noRounding = false
+
+  /// The width of a slice header's macroblock address for a picture of [macroblocks] (Annex K).
+  static func addressBits(macroblocks: Int) -> Int {
+    let limits = [47, 98, 395, 1583, 6335, 9215], bits = [6, 7, 9, 11, 13, 14]
+    for i in 0..<limits.count where macroblocks - 1 <= limits[i] { return bits[i] }
+    return bits[bits.count - 1]
+  }
+}
+
 struct M4vVop {
   var type = M4vVopType.i
   var moduloTimeBase = 0
@@ -277,12 +319,15 @@ struct M4vVop {
   var reducedResolution = false
   /// H.263: GOB headers may follow; the GOB height in macroblock rows.
   var gobRows = 0
+  /// H.263: the optional modes of this picture.
+  var h263 = H263Options()
   /// Flash video H.263: 0 (H.263 escapes) or 1 (7- or 11-bit escape levels); −1 for others.
   var flashVersion = -1
   /// H.263 frames a decoder may drop (Flash video "disposable" inter frames).
   var droppable = false
 
-  static func parse(_ r: inout M4vBitReader, vol: M4vVol) -> M4vVop? {
+  /// [legacyTrajectory]: one encoder build wrote no marker between a warping point's du and dv.
+  static func parse(_ r: inout M4vBitReader, vol: M4vVol, legacyTrajectory: Bool = false) -> M4vVop? {
     var v = M4vVop()
     guard let type = M4vVopType(rawValue: r.read(2)) else { return nil }
     v.type = type
@@ -310,7 +355,7 @@ struct M4vVop {
       v.alternateVerticalScan = r.flag()
     }
     if type == .s, vol.sprite != .none {
-      if vol.warpingPoints > 0 { v.warp = readTrajectory(&r, points: vol.warpingPoints) }
+      if vol.warpingPoints > 0 { v.warp = readTrajectory(&r, points: vol.warpingPoints, legacy: legacyTrajectory) }
       if vol.brightnessChange { return nil }
     }
     v.quant = r.read(vol.quantPrecision)
@@ -354,22 +399,23 @@ struct M4vVop {
     return found
   }
 
-  /// sprite_trajectory(): each warping point's du and dv.
-  static func readTrajectory(_ r: inout M4vBitReader, points: Int) -> [(du: Int, dv: Int)] {
-    func component() -> Int {
+  /// sprite_trajectory(): each warping point's du and dv, each followed by a marker ([legacy]: no
+  /// marker after du).
+  static func readTrajectory(_ r: inout M4vBitReader, points: Int, legacy: Bool = false) -> [(du: Int, dv: Int)] {
+    func component(marker: Bool) -> Int {
       let length = r.vlc(M4vTables.spriteLength) ?? 0
       var value = 0
       if length > 0 {
         let code = r.read(length)
         value = code >> (length - 1) == 0 ? code - (1 << length) + 1 : code
       }
-      r.marker()
+      if marker { r.marker() }
       return value
     }
     var out: [(du: Int, dv: Int)] = []
     for _ in 0..<min(points, 4) {
-      let du = component()
-      let dv = component()
+      let du = component(marker: !legacy)
+      let dv = component(marker: true)
       out.append((du, dv))
     }
     return out
@@ -379,65 +425,130 @@ struct M4vVop {
 
   private static let sourceFormats: [(Int, Int)] = [(0, 0), (128, 96), (176, 144), (352, 288), (704, 576), (1408, 1152)]
 
-  /// An H.263 picture header from its picture start code; the layer's size comes with it.
-  static func parseH263(_ r: inout M4vBitReader) -> (M4vVop, width: Int, height: Int)? {
+  /// An H.263 picture header (§5.1, with PLUSPTYPE from version 2) from its picture start code, or
+  /// Intel's variant ([intel], FourCC I263). [state] holds what a header leaves as it was: the
+  /// options a PLUSPTYPE header without UFEP keeps, the size, the rounding type. The layer's size
+  /// comes with the picture.
+  static func parseH263(_ r: inout M4vBitReader, state: inout H263State, intel: Bool) -> (M4vVop, width: Int, height: Int)? {
     guard r.read(22) == 0x20 else { return nil }
     var v = M4vVop()
     v.timeIncrement = r.read(8)
     guard r.flag(), !r.flag() else { return nil } // PTYPE bits 1 and 2
     r.skip(3) // split screen, document camera, freeze picture release
-    let format = r.read(3)
-    var width = 0, height = 0
-    if format >= 1, format <= 5 {
-      (width, height) = sourceFormats[format]
+    var format = r.read(3)
+    var o = state.options
+    if intel {
+      guard format != 0, format != 6 else { return nil } // free format
+      o.plus = false
       v.type = r.flag() ? .p : .i
-      // Unrestricted motion vectors, arithmetic coding, advanced prediction, PB-frames.
-      guard r.read(4) == 0 else { return nil }
-      v.quant = r.read(5)
-      if r.flag() { r.skip(2) } // CPM / PSBI
-    } else if format == 7 {
-      // PLUSPTYPE: only pictures that use no optional mode.
-      let ufep = r.read(3)
-      var custom = false
-      if ufep == 1 {
-        let source = r.read(3)
-        let options = r.read(11)
-        guard options == 0, r.read(4) == 0b1000 else { return nil }
-        if source == 6 {
-          custom = true
-        } else if source >= 1, source <= 5 {
-          (width, height) = sourceFormats[source]
-        } else {
-          return nil
-        }
+      o.longVectors = r.flag()
+      guard !r.flag() else { return nil } // syntax-based arithmetic coding
+      o.advancedPrediction = r.flag()
+      o.pbFrame = r.read(1)
+      if format < 6 {
+        (state.width, state.height) = sourceFormats[format]
       } else {
-        return nil
+        format = r.read(3)
+        guard format != 0, format != 7 else { return nil }
+        r.skip(2)
+        o.deblocking = r.flag()
+        r.skip(1)
+        if r.flag() { o.pbFrame = 2 }
+        r.skip(5)
+        r.skip(5) // a marker field (1)
+        // The extended format code leaves the size as it was (the container's to begin with).
       }
-      let pictureType = r.read(3)
-      guard pictureType <= 1 else { return nil }
-      v.type = pictureType == 0 ? .i : .p
-      guard r.read(2) == 0 else { return nil } // RPR, RRU
-      v.rounding = r.read(1)
-      guard r.read(3) == 0b001 else { return nil }
-      if r.flag() { r.skip(2) } // CPM / PSBI
-      if custom {
-        let par = r.read(4)
-        width = (r.read(9) + 1) * 4
-        r.marker()
-        height = r.read(9) * 4
-        if par == 15 { r.skip(16) }
+      if format == 6 {
+        let aspect = r.read(4)
+        r.skip(9 + 1 + 9) // display width, marker, display height
+        if aspect == 15 { r.skip(16) }
       }
       v.quant = r.read(5)
+      r.skip(1) // continuous presence multipoint
+      if o.pbFrame != 0 { r.skip(3 + 2) } // B-picture temporal reference, its quantiser
+    } else if format != 7, format != 6 {
+      guard format >= 1 else { return nil }
+      o.plus = false
+      (state.width, state.height) = sourceFormats[format]
+      v.type = r.flag() ? .p : .i
+      o.longVectors = r.flag()
+      guard !r.flag() else { return nil } // syntax-based arithmetic coding
+      o.advancedPrediction = r.flag()
+      o.pbFrame = r.read(1)
+      v.quant = r.read(5)
+      r.skip(1) // continuous presence multipoint
     } else {
-      return nil
+      // PLUSPTYPE: UFEP 1 carries the options (OPPTYPE); UFEP 0 keeps the last ones.
+      o.plus = true
+      let ufep = r.read(3)
+      guard ufep <= 1 else { return nil }
+      if ufep == 1 {
+        format = r.read(3)
+        o.customPcf = r.flag()
+        o.umvPlus = r.flag()
+        guard !r.flag() else { return nil } // syntax-based arithmetic coding
+        o.advancedPrediction = r.flag()
+        o.advancedIntra = r.flag()
+        o.deblocking = r.flag()
+        o.sliceStructured = r.flag()
+        r.skip(2) // reference picture selection, independent segment decoding
+        o.alternativeInterVlc = r.flag()
+        o.modifiedQuant = r.flag()
+        r.skip(1 + 3) // start code emulation bit, reserved
+      }
+      switch r.read(3) {
+      case 0, 7: v.type = .i
+      case 1: v.type = .p
+      case 2:
+        v.type = .p
+        o.pbFrame = 3
+      default: return nil // true B-pictures (Annex O) and the rest
+      }
+      r.skip(2) // reference picture resampling, reduced resolution update
+      state.noRounding = r.flag()
+      r.skip(4)
+      if ufep == 1 {
+        if format == 6 {
+          let aspect = r.read(4)
+          state.width = (r.read(9) + 1) * 4
+          r.marker()
+          state.height = r.read(9) * 4
+          if aspect == 15 { r.skip(16) }
+        } else {
+          guard format >= 1, format <= 5 else { return nil }
+          (state.width, state.height) = sourceFormats[format]
+        }
+        if o.customPcf { r.skip(1 + 7) } // clock conversion code and divisor
+      }
+      if o.customPcf { r.skip(2) } // extended temporal reference
+      if ufep == 1 {
+        if o.umvPlus, !r.flag() { r.skip(1) } // unlimited vectors indicator
+        if o.sliceStructured { r.skip(2) } // rectangular slices, arbitrary slice order
+      }
+      v.quant = r.read(5)
     }
-    while r.flag() { // PEI / PSPARE
+    guard state.width > 0, state.height > 0 else { return nil }
+    if o.pbFrame != 0, !intel {
+      r.skip(3) // B-picture temporal reference
+      if o.customPcf { r.skip(2) }
+      r.skip(2) // its quantiser
+    }
+    while r.flag() { // PEI / PSUPP
       r.skip(8)
       if r.overrun { return nil }
     }
-    guard width > 0, height > 0, v.quant > 0 else { return nil }
-    v.gobRows = height <= 400 ? 1 : (height <= 800 ? 2 : 4)
-    return (v, width, height)
+    if o.sliceStructured {
+      // The first slice's address (always the picture's first macroblock).
+      r.marker()
+      r.skip(H263State.addressBits(macroblocks: ((state.width + 15) / 16) * ((state.height + 15) / 16)))
+      r.marker()
+    }
+    guard v.quant > 0, !r.overrun else { return nil }
+    state.options = o
+    v.h263 = o
+    v.rounding = state.noRounding ? 1 : 0
+    v.gobRows = state.height <= 400 ? 1 : (state.height <= 800 ? 2 : 4)
+    return (v, state.width, state.height)
   }
 
   /// The Flash video H.263 picture header from its 17-bit start code.
@@ -493,6 +604,9 @@ struct M4vEncoder {
   var libraryBuild = -1
   /// The commercial encoder's packed bitstream flag (a B-picture rides in the anchor's packet).
   var packed = false
+
+  /// The commercial encoder build whose GMC differs (see M4vQuirks.legacyGmc).
+  var isLegacyGmcBuild: Bool { commercialVersion == 500 && commercialBuild == 413 }
 
   /// Reads one user_data() string (the bytes after its start code, up to the next start code).
   mutating func read(_ text: [UInt8]) {
@@ -588,8 +702,6 @@ struct M4vEncoder {
 /// Decoding choices that follow the encoder (each one what that encoder's own decoder did, so
 /// its pictures come out as it meant them; the reference decoder makes the same choices).
 struct M4vQuirks {
-  /// Direct mode over a one-vector colocated macroblock predicts 16×16 even with quarter samples.
-  var directBlocksize16 = false
   /// Half-sample field vectors take chroma's vertical position without rounding up.
   var fieldChromaFloor = false
   /// Quarter-sample 16×16 chroma rounds the halved vector up (1) or by a table (2); 0 truncates.
@@ -600,6 +712,10 @@ struct M4vQuirks {
   var dcNoClip = false
   /// The encoder's own integer IDCT (its streams drift under any other).
   var encoderIdct = false
+  /// One commercial encoder build (5.00, build 413) placed GMC's sprite reference points without the
+  /// half scaling, averaged one-point warps by truncation and wrote no marker inside a warping
+  /// point.
+  var legacyGmc = false
 
   init() {}
 
@@ -611,8 +727,8 @@ struct M4vQuirks {
     if below(e.openBuild, 2) { qpelChroma = max(qpelChroma, 1) }
     displayEdges = below(e.openBuild, 13) || below(e.libraryBuild, 4670) || below(e.commercialVersion, 500)
     dcNoClip = below(e.openBuild, 33) || below(e.libraryBuild, 4713)
-    directBlocksize16 = below(e.libraryBuild, 4655) || e.commercialVersion >= 0
     fieldChromaFloor = e.commercialVersion >= 0
     encoderIdct = e.openBuild >= 0
+    legacyGmc = e.isLegacyGmcBuild
   }
 }
