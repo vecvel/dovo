@@ -89,14 +89,19 @@ class _SizeRow extends StatelessWidget {
         title: title,
         subtitle: subtitle,
         subtitleMaxLines: 2,
-        trailing: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 96),
-          child: Text(
-            size,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.end,
-            style: DovoTextStyles.caption.copyWith(color: DovoColors.textPrimary),
+        // The row leaves 4 pt for trailing buttons (which pad themselves); the size gets the other
+        // 8 so it sits as far from the right edge as the icon tile does from the left.
+        trailing: Padding(
+          padding: const EdgeInsetsDirectional.only(end: DovoSpacing.sm),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 96),
+            child: Text(
+              size,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.end,
+              style: DovoTextStyles.caption.copyWith(color: DovoColors.textPrimary),
+            ),
           ),
         ),
       ),

@@ -741,7 +741,7 @@ void main() {
         await _scrollToTop(tester);
         expect(find.text('21.6\u00A0GB'), findsOneWidget);
 
-        await tester.tap(find.bySemanticsLabel('Watch time'));
+        await tester.tap(find.bySemanticsLabel(RegExp('Switch to watch time')));
         await pumpFrames(tester);
         // 5 GB at 16 Mbps lasts 41 min 40 s.
         expect(find.text('41\u00A0min'), findsOneWidget);
