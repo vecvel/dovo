@@ -328,6 +328,23 @@ case "hlsserve":
     print(url.appendingPathComponent("master.m3u8").absoluteString)
   }
   dispatchMain()
+case "shareserve":
+  // Share on Wi-Fi on this Mac: prints the browser link; joins from nearby Dovo devices are allowed
+  // and viewers may control playback. A fake host plays from 0 at 1x (Watch together checks).
+  let url = URL(fileURLWithPath: args[2])
+  let server = NativeShareServer(content: .init(fileURL: url, title: url.deletingPathExtension().lastPathComponent,
+                                                durationMs: 0, thumbnail: nil), hostName: "Dovo harness")
+  server.onEvent = { event in
+    if event["type"] as? String == "joinRequest", let id = event["id"] as? String { server.answerJoin(id, allow: true) }
+    print("event", event)
+  }
+  server.setViewerControl(true)
+  server.start { link in
+    guard let link else { fail("no local network address") }
+    print(link.absoluteString)
+    server.updatePlayback(playing: true, positionMs: 0, rate: 1)
+  }
+  dispatchMain()
 case "audiopcm":
   // A file's first audio track (or track N) through its reader and decoder, written as
   // interleaved float32 little-endian PCM, for comparison with a reference decode.

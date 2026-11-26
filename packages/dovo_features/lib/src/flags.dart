@@ -43,6 +43,10 @@ abstract final class FeatureFlags {
   /// 1). Default false.
   static const bool nativeEngine = bool.fromEnvironment('DOVO_NATIVE_ENGINE');
 
+  /// `DOVO_WIFI_SHARE`: Share on Wi-Fi (slice S11: share to nearby Dovo, the browser link and QR
+  /// code, Watch together). Default false.
+  static const bool wifiShare = bool.fromEnvironment('DOVO_WIFI_SHARE');
+
   /// Test-only override of [photoEditor]; null uses the compile-time value.
   @visibleForTesting
   static bool? debugPhotoEditorOverride;
@@ -63,6 +67,10 @@ abstract final class FeatureFlags {
   @visibleForTesting
   static bool? debugNativeEngineOverride;
 
+  /// Test-only override of [wifiShare]; null uses the compile-time value.
+  @visibleForTesting
+  static bool? debugWifiShareOverride;
+
   /// The effective `DOVO_PHOTO_EDITOR` value.
   static bool get photoEditorEnabled => debugPhotoEditorOverride ?? photoEditor;
 
@@ -78,6 +86,9 @@ abstract final class FeatureFlags {
   /// The effective `DOVO_NATIVE_ENGINE` value.
   static bool get nativeEngineEnabled => debugNativeEngineOverride ?? nativeEngine;
 
+  /// The effective `DOVO_WIFI_SHARE` value.
+  static bool get wifiShareEnabled => debugWifiShareOverride ?? wifiShare;
+
   /// Clears every test override.
   @visibleForTesting
   static void debugReset() {
@@ -86,5 +97,6 @@ abstract final class FeatureFlags {
     debugAiStudioOverride = null;
     debugRichSubtitlesOverride = null;
     debugNativeEngineOverride = null;
+    debugWifiShareOverride = null;
   }
 }

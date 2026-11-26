@@ -17,9 +17,9 @@
 // [HomeTabSlots]. A section's "See all" pushes the Projects, Playlists or Folders screen
 // ([HomeDestination]); the filter's "Show: All" swaps the tab for the view of every file.
 
-import 'dart:math' as math;
-
+import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:dovo_library/dovo_library.dart' show incomingLocalPath;
 import 'package:material_ui/material_ui.dart';
@@ -32,6 +32,8 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../controllers/providers.dart';
 import '../flags.dart';
+import '../share/wifi_share.dart';
+import '../share/wifi_share_sheets.dart';
 import '../player/dovo_player_actions.dart';
 import '../player/link_save.dart' show linkSaveControllerProvider, linkSaveMenuEntries;
 import '../player/resume_frames.dart';
@@ -279,6 +281,18 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
     if (media != null && mounted) _play([media]);
   }
 
+  /// Nearby on Wi-Fi (S11): joins a share, plays it and watches together with its host.
+  Future<void> _openNearby() async {
+    final joined = await showNearbySharesSheet(context);
+    if (joined == null || !mounted) return;
+    final join = joined.join;
+    _play([
+      MediaRef(id: join.playUrl, title: join.title, pathOrUri: join.playUrl, isRemote: true, duration: join.duration),
+    ]);
+    unawaited(ref.read(watchTogetherProvider.notifier).start(join, host: joined.host));
+    DovoToast.show(context, 'Watching together with ${joined.host}', icon: DovoIcons.network);
+  }
+
   void _playRecent(LibraryRecentItem item) {
     if (!item.exists) {
       DovoToast.show(
@@ -368,6 +382,9 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
         ],
         for (final action in _quickActions)
           DovoMenuItem(label: action.label, icon: action.icon, onTap: action.onTap),
+        // S11: watch what someone shares on this Wi-Fi.
+        if (FeatureFlags.wifiShareEnabled && ref.read(wifiSharePortProvider) != null)
+          DovoMenuItem(label: WifiShareLabels.nearby, icon: DovoIcons.network, onTap: _openNearby),
         const DovoMenuDivider(),
         DovoMenuItem(label: 'New playlist', icon: DovoIcons.playlistAdd, onTap: _newPlaylist),
         if (canPickFolders) DovoMenuItem(label: 'Add folder', icon: DovoIcons.folderAdd, onTap: _addFolder),
