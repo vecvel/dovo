@@ -58,6 +58,10 @@
 - **Document:** [`docs/v1.2/video-editor-update/VIDEO_EDITOR_UPDATE_PLAN.md`](video-editor-update/VIDEO_EDITOR_UPDATE_PLAN.md) (VED-01 to VED-32, decisions D-116 to D-145).
 - **Summary:** The editor opens photos in a still-photo workspace (16-bit half-float pipeline, pro tone controls, 8-channel HSL mixer, spline RGB curves, gradient and brush masks, perspective keystone, batch export, "Add to Video Project") and keeps the multi-track timeline for video. The 8-category Beauty & Retouching Suite works on both, with temporal One-Euro landmark tracking on moving video. This plan owns the face landmark tracker and beauty shaders that the 1.3.0 camera reuses. iOS and Android only.
 
+### Pillar 4: Audio (added 2026-11-26, slice S10)
+- **Document:** [`docs/v1.2/BUILD_PLAN.md`](BUILD_PLAN.md) §1B (AUD-01 to AUD-09).
+- **Summary:** Dovo is one app for files, audio, video, photos and documents, so audio becomes a full pillar: an Audio tab with Songs, Albums and Artists read from the files' own tags and artwork, a full audio player and mini player with background, lock-screen and AirPlay playback, audio playlists and the queue, embedded and synced lyrics, and an Audio section in the Edit hub (trim, cut, fade, join, normalise, convert, ringtone, extract audio from a video). It builds on the native engine's audio decoders. iOS first, Android on the Windows lane.
+
 ---
 
 ### Also in 1.2.0: speed test provider fallback
