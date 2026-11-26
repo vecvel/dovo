@@ -203,7 +203,7 @@ void main() {
       expect(rig.state.selection.primary, rig.items.textA);
       expect(rig.state.tool, ToolId.text);
       await _open(rig, TextInspector(rig.items.textA));
-      await tester.tap(find.tooltip(InspectorStrings.done));
+      await tester.tap(find.tooltip(InspectorStrings.close));
       await tester.pump();
       expect(rig.state.inspector, isNull);
       expect(rig.state.tool, isNull);

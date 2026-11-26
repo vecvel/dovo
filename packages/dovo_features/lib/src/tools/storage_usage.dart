@@ -383,19 +383,15 @@ class StorageContributorUsage {
 /// What a contributor's clear action did.
 @immutable
 class StorageClearOutcome {
-  /// The clean-up ran and freed [freedBytes]; [message] replaces the default "Freed …" toast.
-  const StorageClearOutcome.done({this.freedBytes = 0, this.message}) : blockedReason = null;
+  /// The clean-up ran and freed [freedBytes].
+  const StorageClearOutcome.done({this.freedBytes = 0}) : blockedReason = null;
 
   /// Nothing was deleted because something still uses the data ([blockedReason] is shown).
   const StorageClearOutcome.blocked(String this.blockedReason)
-      : freedBytes = 0,
-        message = null;
+      : freedBytes = 0;
 
   /// Bytes freed.
   final int freedBytes;
-
-  /// Toast text, or null for the default.
-  final String? message;
 
   /// Why nothing was deleted, or null when the clean-up ran.
   final String? blockedReason;

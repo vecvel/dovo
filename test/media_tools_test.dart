@@ -817,7 +817,6 @@ void main() {
         expect(env.session.getResumeInfo(media.id), isNull);
       }
       expect(env.library.getSavedPlaylistNames(), playlists);
-      expect(find.text('Watch history cleared'), findsOneWidget);
       expect(find.text('History is empty'), findsOneWidget);
       expect(find.text('No saved positions'), findsOneWidget);
       await _finish(tester, env);
@@ -844,7 +843,6 @@ void main() {
       for (final media in history) {
         expect(env.session.getResumeInfo(media.id), isNull);
       }
-      expect(find.text('Resume points cleared'), findsOneWidget);
       expect(find.text('No saved positions'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await _finish(tester, env);
@@ -879,7 +877,6 @@ void main() {
         {playing},
       ]);
       expect(storage.measured, 2);
-      expect(find.text('Freed 120\u00A0MB. Files in use were kept.'), findsOneWidget);
       expect(find.descendant(of: find.byKey(const ValueKey('storage-row-temporary')), matching: find.text('Nothing to clear')),
           findsOneWidget);
       // Imported videos are never part of a clean-up.

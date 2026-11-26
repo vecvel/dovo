@@ -537,11 +537,13 @@ class _PdfViewerState extends State<PdfViewer> {
     final view = _view;
     if (session == null) return;
     try {
+      // The markup buttons are off until text is selected (with a hint). A selection the page can't
+      // measure marks nothing and the screen wouldn't change, so that one case says so.
       final marked = await session.markup(kind);
-      if (marked == 0) {
-        _toast('Select some text first.');
-      } else if (view != null) {
-        pdfIgnore(view.clearSelection());
+      if (marked > 0) {
+        if (view != null) pdfIgnore(view.clearSelection());
+      } else {
+        _toast('Couldn’t mark this text. Try selecting it again.', error: true);
       }
     } on PdfException {
       _toast('That didn’t work. Try again.', error: true);
@@ -831,9 +833,9 @@ class _PdfViewerState extends State<PdfViewer> {
   Future<void> _copy() async {
     final view = _view;
     if (view == null) return;
+    // Copy is off without a selection; only a copy that happened says so.
     final ok = await view.copySelection().catchError((Object _) => false);
-    if (!mounted) return;
-    DovoToast.show(context, ok ? 'Copied' : 'Nothing to copy');
+    if (ok && mounted) DovoToast.show(context, 'Copied');
   }
 
   // ---------------------------------------------------------------------------------------------

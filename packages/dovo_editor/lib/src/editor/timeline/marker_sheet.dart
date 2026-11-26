@@ -568,22 +568,14 @@ class _MarkerEditViewState extends State<MarkerEditView> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            DovoIconButton(
-              key: const ValueKey('marker-back'),
-              icon: DovoIcons.back,
-              tooltip: MarkerStrings.allMarkers,
-              onPressed: widget.onBack,
-            ),
-            const SizedBox(width: 4),
-            Expanded(
-              child: Semantics(
-                header: true,
-                child: Text(MarkerStrings.editTitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: DovoTextStyles.sheetTitle),
-              ),
-            ),
-          ],
+        DovoSheetHeader(
+          title: MarkerStrings.editTitle,
+          leading: DovoIconButton(
+            key: const ValueKey('marker-back'),
+            icon: DovoIcons.back,
+            tooltip: MarkerStrings.allMarkers,
+            onPressed: widget.onBack,
+          ),
         ),
         const SizedBox(height: 8),
         DovoListTile(
@@ -799,27 +791,8 @@ class _MarkerSheetState extends ConsumerState<MarkerSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Semantics(
-                    header: true,
-                    child: Text(MarkerStrings.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: DovoTextStyles.sheetTitle),
-                  ),
-                ),
-                DovoIconButton(
-                  icon: DovoIcons.close,
-                  size: 30,
-                  iconSize: 17,
-                  variant: DovoIconButtonVariant.toolbar,
-                  tooltip: 'Close',
-                  onPressed: _close,
-                ),
-              ],
-            ),
-          ),
+          DovoSheetHeader(title: MarkerStrings.title, onClose: _close),
+          const SizedBox(height: 8),
           MarkerListView(
             model: MarkerListModel.of(markers, rate, selected: state.selection.marker),
             canEdit: canEdit,

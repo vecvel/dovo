@@ -54,8 +54,6 @@ abstract final class SpeechStorageStrings {
   /// Blocked while a job runs (ai.md §5.6).
   static const String inUse = 'In use by auto captions';
 
-  /// Toast when nothing was installed.
-  static const String nothingToDelete = 'No speech model is downloaded';
 
   /// Detail before the size: the installed tiers ("Balanced", "Fast and Balanced").
   static String installed(List<SpeechModelTier> tiers) {
@@ -181,6 +179,6 @@ final class SpeechStorageContributor extends StorageContributor {
     final after = await measure();
     if (!_changed.isClosed) _changed.add(null);
     final freed = before.bytes > after.bytes ? before.bytes - after.bytes : 0;
-    return StorageClearOutcome.done(freedBytes: freed, message: before.bytes == 0 ? SpeechStorageStrings.nothingToDelete : null);
+    return StorageClearOutcome.done(freedBytes: freed);
   }
 }

@@ -48,16 +48,7 @@ class RelinkSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final provider = relinkControllerProvider(projectId);
-    ref.listen<int>(provider.select((s) => s.applies), (previous, next) {
-      if (next > (previous ?? 0)) {
-        DovoToast.show(
-          context,
-          RelinkStrings.relinkedToast(ref.read(provider).lastRelinked),
-          icon: DovoIcons.checkCircle,
-          kind: DovoToastKind.success,
-        );
-      }
-    });
+    // A relink shows by the banner going and the clips playing: no toast.
     final state = ref.watch(provider);
     final controller = ref.read(provider.notifier);
     return switch (state.stage) {
@@ -506,17 +497,13 @@ class RelinkRowTile extends StatelessWidget {
       icon: DovoIcons.delete,
     );
     if (!ok || !context.mounted) return;
-    final removed = controller.removeClips(_asset.id);
-    if (removed > 0 && context.mounted) {
-      DovoToast.show(context, RelinkStrings.removedClips(removed), icon: DovoIcons.delete);
-    }
+    // The clips leave the timeline: no toast.
+    controller.removeClips(_asset.id);
   }
 
   Future<void> _replace(BuildContext context, MediaPickSource source) async {
-    final replaced = await controller.replaceWith(_asset.id, source);
-    if (replaced > 0 && context.mounted) {
-      DovoToast.show(context, RelinkStrings.replacedClips(replaced), icon: DovoIcons.fileReplace, kind: DovoToastKind.success);
-    }
+    // The clips show the new media: no toast.
+    await controller.replaceWith(_asset.id, source);
   }
 }
 

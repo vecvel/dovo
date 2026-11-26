@@ -620,9 +620,11 @@ class _SubtitlesPanelState extends ConsumerState<SubtitlesPanel> {
               SliverPadding(
                 padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.sm),
                 sliver: SliverToBoxAdapter(
-                  child: Container(
+                  child: DovoSurface(
                     key: _editorKey,
-                    decoration: const BoxDecoration(color: DovoColors.surfaceElevated, borderRadius: DovoRadius.controlAll),
+                    borderRadius: DovoRadius.controlAll,
+                    border: false,
+                    clip: false,
                     child: _CueEditor(
                       key: SubtitlesPanelKeys.editor,
                       cue: cues[focusedIndex],
@@ -743,20 +745,17 @@ class _SubtitlesPanelState extends ConsumerState<SubtitlesPanel> {
         ],
         if (!transcript && !cueSection) ...[
           const SizedBox(height: DovoSpacing.sm),
-          Semantics(
-            container: true,
-            label: SubtitleStrings.sections,
-            child: DovoSegmentedControl<SubtitlesPanelSection>(
-              key: SubtitlesPanelKeys.sections,
-              value: _shownSection(route.section),
-              options: [
-                for (final s in SubtitlesPanelSection.v11) DovoOption<SubtitlesPanelSection>(value: s, label: SubtitleStrings.section(s)),
-              ],
-              onChanged: (s) {
-                if (s == route.section) return;
-                _openRoute(SubtitlesInspector(track: track.id, cue: route.cue, section: s));
-              },
-            ),
+          DovoTabs<SubtitlesPanelSection>(
+            key: SubtitlesPanelKeys.sections,
+            semanticLabel: SubtitleStrings.sections,
+            value: _shownSection(route.section),
+            options: [
+              for (final s in SubtitlesPanelSection.v11) DovoOption<SubtitlesPanelSection>(value: s, label: SubtitleStrings.section(s)),
+            ],
+            onChanged: (s) {
+              if (s == route.section) return;
+              _openRoute(SubtitlesInspector(track: track.id, cue: route.cue, section: s));
+            },
           ),
         ],
       ],

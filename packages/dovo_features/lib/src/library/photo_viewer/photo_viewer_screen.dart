@@ -230,10 +230,8 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
   Future<void> _toggleFavourite(PhotoViewerEntry entry) async {
     final organiser = ref.read(libraryOrganiserProvider);
     if (organiser == null) return;
-    final starred = await organiser.toggleFavourite(entry.id);
-    if (!mounted) return;
-    DovoToast.show(context, starred ? 'Added to Favourites' : 'Removed from Favourites',
-        icon: starred ? DovoIcons.favouriteFilled : DovoIcons.favourite);
+    // The heart in the bar shows it.
+    await organiser.toggleFavourite(entry.id);
   }
 
   void _edit(PhotoViewerEntry entry) {
@@ -424,7 +422,7 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
       DovoToast.show(context, 'The photo couldn’t be deleted', kind: DovoToastKind.error);
       return;
     }
-    DovoToast.show(context, 'Moved to Recently deleted', icon: DovoIcons.delete);
+    // The photo leaves the viewer (Recently deleted keeps it).
     _removeCurrent();
   }
 

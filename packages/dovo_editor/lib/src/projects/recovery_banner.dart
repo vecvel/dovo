@@ -46,8 +46,8 @@ class _RecoveryBannerState extends ConsumerState<RecoveryBanner> {
     setState(() => _working.add(session.projectId));
     try {
       final id = await ref.read(projectsControllerProvider.notifier).restore(session);
+      // The banner goes and the project opens: no toast.
       if (!mounted) return;
-      DovoToast.show(context, RelinkStrings.restoredProject(session.projectName), icon: DovoIcons.recovery, kind: DovoToastKind.success);
       widget.onRestored?.call(id);
     } on Object catch (e) {
       if (e is Error) rethrow;
@@ -70,9 +70,8 @@ class _RecoveryBannerState extends ConsumerState<RecoveryBanner> {
     if (!ok || !mounted) return;
     setState(() => _working.add(session.projectId));
     try {
+      // The banner goes: no toast.
       await ref.read(projectsControllerProvider.notifier).discard(session);
-      if (!mounted) return;
-      DovoToast.show(context, RelinkStrings.discardedProject(session.projectName), icon: DovoIcons.delete);
     } on Object catch (e) {
       if (e is Error) rethrow;
       if (mounted) DovoToast.show(context, RelinkStrings.recoveryActionFailed, icon: DovoIcons.error, kind: DovoToastKind.error);

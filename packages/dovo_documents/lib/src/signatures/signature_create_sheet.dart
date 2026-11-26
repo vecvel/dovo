@@ -294,7 +294,7 @@ class _SignatureCreatePanelState extends State<SignatureCreatePanel> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          DovoSegmentedControl<SignatureCreateMode>(
+          DovoTabs<SignatureCreateMode>(
             key: const ValueKey('signature-create-mode'),
             value: _mode,
             options: modes,

@@ -139,14 +139,10 @@ abstract final class StorageStrings {
   static const String clearWavesMessage = 'Audio waveforms are deleted and drawn again when a project needs them. '
       'Your projects and media stay.';
 
-  /// Waveforms cleared with nothing to free.
-  static const String wavesAlreadyEmpty = 'There are no waveforms to clear';
 
   /// Cache clear confirmation button.
   static const String clearCacheConfirm = 'Clear';
 
-  /// Cache cleared with nothing to free.
-  static const String cacheAlreadyEmpty = 'The editor cache is already empty';
 
   /// Why the cache can't be cleared right now.
   static String cacheBlocked(EditorCacheUse use) => switch (use) {
@@ -171,8 +167,6 @@ abstract final class StorageStrings {
   static const String clearExportsMessage = 'Export files that no export still needs are deleted. Exports that are '
       'running or waiting to be saved stay, and so do your projects and saved videos.';
 
-  /// Export files cleared with nothing to free.
-  static const String exportsAlreadyEmpty = 'There are no export files to clear';
 
   /// The export records could not be read, so nothing was cleared.
   static const String exportsUnreadable = 'Export files could not be checked. Try again in a moment.';

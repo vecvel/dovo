@@ -285,10 +285,9 @@ class _PdfMergePickerBodyState extends State<PdfMergePickerBody> {
                   // adds no safe-area padding of its own (that left a gap above the first row).
                   : Align(
                       alignment: Alignment.topCenter,
-                      child: Container(
-                        clipBehavior: Clip.antiAlias,
-                        decoration: ShapeDecoration(color: DovoColors.surface, shape: DovoDepth.shape(DovoRadius.controlAll)),
-                        foregroundDecoration: ShapeDecoration(shape: DovoDepth.border(borderRadius: DovoRadius.controlAll)),
+                      child: DovoSurface(
+                        color: DovoColors.surface,
+                        borderRadius: DovoRadius.controlAll,
                         child: ListView.separated(
                           key: const ValueKey('pdf-merge-picker-list'),
                           shrinkWrap: true,

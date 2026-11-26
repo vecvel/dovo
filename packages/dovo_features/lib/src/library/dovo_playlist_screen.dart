@@ -115,7 +115,6 @@ class _DovoPlaylistScreenState extends ConsumerState<DovoPlaylistScreen> {
     setState(() => _closing = true);
     await ref.read(libraryControllerProvider.notifier).deletePlaylist(name);
     if (!mounted) return;
-    showDovoSuccess(context, 'Deleted "$name"');
     widget.onBack();
   }
 

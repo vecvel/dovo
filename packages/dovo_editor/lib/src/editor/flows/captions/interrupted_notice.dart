@@ -58,8 +58,6 @@ abstract final class InterruptedCaptionsStrings {
   /// Discard.
   static const String discard = 'Discard';
 
-  /// Toast after Discard.
-  static const String discarded = 'Interrupted captions discarded';
 
   /// Resume is unavailable (read-only or not ready yet).
   static const String notEditable = "This project can't be edited right now, so captions can't be resumed.";
@@ -313,7 +311,7 @@ class _InterruptedNoticeState extends ConsumerState<InterruptedNotice> {
       _busy = false;
       _pending = null;
     });
-    DovoToast.show(context, InterruptedCaptionsStrings.discarded, icon: DovoIcons.subtitlesOff);
+    // The notice goes away; the person chose Discard: no toast.
   }
 
   Future<void> _resume(ResumableTranscription job) async {

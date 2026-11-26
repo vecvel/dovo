@@ -366,11 +366,8 @@ class SavedSignaturesSettingsSection extends StatelessWidget {
                 semanticLabel: 'Delete all saved signatures',
                 onPressed: (n ?? 0) == 0
                     ? null
-                    : () async {
-                        if (await confirmDeleteAllSignatures(context, store) && context.mounted) {
-                          DovoToast.show(context, 'Saved signatures deleted');
-                        }
-                      },
+                    // The list empties: no toast.
+                    : () => unawaited(confirmDeleteAllSignatures(context, store)),
               ),
             ),
             const Padding(

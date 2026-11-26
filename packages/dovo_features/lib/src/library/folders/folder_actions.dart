@@ -65,19 +65,15 @@ final class DovoFolderActions {
     try {
       return await store.write(op);
     } on LibraryWriteException catch (e) {
-      _toast(libraryWriteErrorMessage(e.error), error: true);
+      _error(libraryWriteErrorMessage(e.error));
       return null;
     }
   }
 
-  void _toast(String message, {bool error = false}) {
+  /// A write that failed (success shows in the list itself).
+  void _error(String message) {
     if (!context.mounted) return;
-    DovoToast.show(
-      context,
-      message,
-      kind: error ? DovoToastKind.error : DovoToastKind.success,
-      icon: error ? DovoIcons.error : DovoIcons.checkCircle,
-    );
+    DovoToast.show(context, message, kind: DovoToastKind.error, icon: DovoIcons.error);
   }
 
   /// Asks for a name and creates a folder in [parent] (the top level when null).
@@ -192,10 +188,10 @@ final class DovoFolderActions {
     final store = _store;
     if (store == null) return;
     try {
+      // The item leaves Recently deleted: no toast.
       await store.write((w, now) => w.restore(id, now: now));
-      _toast('Restored "${item.name}"');
     } on LibraryWriteException catch (e) {
-      _toast(libraryWriteErrorMessage(e.error), error: true);
+      _error(libraryWriteErrorMessage(e.error));
     }
   }
 

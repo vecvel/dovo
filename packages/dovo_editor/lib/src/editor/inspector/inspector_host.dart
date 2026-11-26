@@ -209,7 +209,6 @@ class _InspectorViewState extends ConsumerState<InspectorView> {
                 },
               ),
             ),
-            const SizedBox(height: 1, child: ColoredBox(color: DovoColors.hairline)),
             Expanded(
               // Panels lay their content out 16 pt in: rows outside a card line up with it.
               child: DovoRowBleed(

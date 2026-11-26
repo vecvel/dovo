@@ -330,19 +330,15 @@ class _AdjustPanelState extends ConsumerState<AdjustPanel> {
               child: Row(
                 children: [
                   Expanded(
-                    child: Semantics(
-                      container: true,
-                      label: ColorStrings.sectionsLabel,
-                      child: DovoSegmentedControl<AdjustSection>(
-                        value: _section,
-                        enabled: true,
-                        onChanged: (s) => setState(() => _section = s),
-                        options: const [
-                          DovoOption(value: AdjustSection.light, label: ColorStrings.sectionLight),
-                          DovoOption(value: AdjustSection.color, label: ColorStrings.sectionColor),
-                          DovoOption(value: AdjustSection.detail, label: ColorStrings.sectionDetail),
-                        ],
-                      ),
+                    child: DovoTabs<AdjustSection>(
+                      semanticLabel: ColorStrings.sectionsLabel,
+                      value: _section,
+                      onChanged: (s) => setState(() => _section = s),
+                      options: const [
+                        DovoOption(value: AdjustSection.light, label: ColorStrings.sectionLight),
+                        DovoOption(value: AdjustSection.color, label: ColorStrings.sectionColor),
+                        DovoOption(value: AdjustSection.detail, label: ColorStrings.sectionDetail),
+                      ],
                     ),
                   ),
                   const SizedBox(width: DovoSpacing.sm),

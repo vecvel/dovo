@@ -218,7 +218,7 @@ void main() {
 
       final again = await c.clear();
       expect(again.done, isTrue);
-      expect(again.message, SpeechStorageStrings.nothingToDelete);
+      expect(again.freedBytes, 0);
     });
 
     test('usage re-measures when a job starts and ends', () async {

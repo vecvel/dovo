@@ -371,6 +371,9 @@ class _EditorTopBarHost extends ConsumerWidget {
     final bindings = ref.watch(editorActionBindingsProvider);
     final id = EditorScope.idOf(context);
 
+    // Export turns on with the first clip: rebuild when the timeline stops (or starts) being empty.
+    ref.watch(editorControllerProvider(id).select((s) => (s.project?.duration ?? 0) > 0));
+
     VoidCallback? action(EditorActionId actionId) {
       final binding = bindings[actionId];
       if (binding == null) return null;

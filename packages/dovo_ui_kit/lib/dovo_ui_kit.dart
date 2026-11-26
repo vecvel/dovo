@@ -9,6 +9,7 @@ export 'src/foundation/dovo_scroll_behavior.dart';
 export 'src/components/dovo_button.dart';
 export 'src/components/dovo_button_bar.dart';
 export 'src/components/dovo_chips.dart';
+export 'src/components/dovo_tabs.dart';
 export 'src/components/dovo_color_picker.dart';
 export 'src/components/dovo_date_picker.dart';
 export 'src/components/dovo_dialog.dart';

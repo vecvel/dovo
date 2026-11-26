@@ -269,8 +269,6 @@ abstract final class FontsStrings {
   static String deleteMessage(int usage) =>
       usage == 0 ? 'No project uses it. You can import it again later.' : '${usedIn(usage)}. Captions using it will show in the app’s default font.';
 
-  /// Toast after a delete.
-  static String deleted(String name) => '$name deleted';
 
   /// Toast after a failed rename or delete.
   static const String changeFailed = "That change couldn't be saved. Try again.";
