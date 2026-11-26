@@ -20,6 +20,13 @@ extension Vp8Decoder {
       for col in 0..<mbCols {
         let index = mbIndex(row, col)
         let mb = info + index
+        // The first partition ran out: what follows is not the stream. The macroblock is taken
+        // from the previous picture instead, moved like the one above it (concealment).
+        if bool.overran, references[1] != nil {
+          concealMacroblock(mb, above: info + mbIndex(row - 1, col), mvs: mvs + index * 16)
+          done(col + 1)
+          continue
+        }
         if updateSegmentMap {
           mb.pointee.segmentId = UInt8(readSegmentId(&bool))
         } else if keyFrame {
@@ -42,6 +49,22 @@ extension Vp8Decoder {
     }
     }
     }
+  }
+
+  /// A lost macroblock header: an inter macroblock with no residual, predicted from the last
+  /// picture with the motion of the macroblock above when that one is inter (row 0 and intra
+  /// neighbours: no motion). Keeps its segment, so the loop filter treats it as before.
+  private func concealMacroblock(_ mb: UnsafeMutablePointer<Vp8MacroblockInfo>,
+                                 above: UnsafePointer<Vp8MacroblockInfo>, mvs: UnsafeMutablePointer<Vp8Mv>) {
+    let moved = above.pointee.refFrame != 0
+    mb.pointee.refFrame = moved && references[Int(above.pointee.refFrame)] != nil ? above.pointee.refFrame : 1
+    mb.pointee.mv = moved ? above.pointee.mv : Vp8Mv()
+    mb.pointee.yMode = moved && mb.pointee.mv != Vp8Mv() ? Vp8Mode.newMv : Vp8Mode.zeroMv
+    mb.pointee.uvMode = mb.pointee.yMode
+    mb.pointee.skip = true
+    if keyFrame { mb.pointee.segmentId = 0 }
+    mvs.update(repeating: mb.pointee.mv, count: 16)
+    damagedMacroblocks += 1
   }
 
   private func readSegmentId(_ bool: inout VpxBoolDecoder) -> Int {

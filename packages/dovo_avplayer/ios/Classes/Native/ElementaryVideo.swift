@@ -282,7 +282,7 @@ final class NalVideoPacketizer: ElementaryPacketizer {
   private func release(_ indexes: [Int64], track number: Int) -> [MediaPacket] {
     var out: [MediaPacket] = []
     for (frame, display) in zip(held, indexes) {
-      var p = MediaPacket(track: number, ptsNs: display * frameNs, durationNs: frameNs, keyframe: frame.key, data: frame.data)
+      var p = MediaPacket(track: number, ptsNs: Bytes.mul(display, frameNs), durationNs: frameNs, keyframe: frame.key, data: frame.data)
       p.format = frame.format
       out.append(p)
     }

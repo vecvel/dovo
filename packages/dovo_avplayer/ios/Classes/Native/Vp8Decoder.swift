@@ -87,6 +87,8 @@ final class Vp8Decoder: NativeVideoDecoder {
 
   // Frame header.
   var keyFrame = false
+  /// Macroblocks of the current frame whose header was lost and taken from the last picture.
+  var damagedMacroblocks = 0
   var version = 0
   private var showFrame = true
 
@@ -234,7 +236,12 @@ final class Vp8Decoder: NativeVideoDecoder {
       guard count >= 10, data[3] == 0x9D, data[4] == 0x01, data[5] == 0x2A else { throw Vp8Error.corrupt }
       let w = (Int(data[6]) | Int(data[7]) << 8) & 0x3FFF
       let h = (Int(data[8]) | Int(data[9]) << 8) & 0x3FFF
-      guard w > 0, h > 0 else { throw Vp8Error.corrupt }
+      // Beyond 8K a picture is damage here: decoding one would take seconds and gigabytes.
+      guard w > 0, h > 0, w <= 8192, h <= 8192 else { throw Vp8Error.corrupt }
+      // Every key frame macroblock codes its luma mode with fixed probabilities, at least 0.8
+      // bits: a first partition under half a bit per macroblock can't hold the frame, and a
+      // damaged size field would have every following frame concealed at that size.
+      guard firstPartSize * 16 >= ((w + 15) >> 4) * ((h + 15) >> 4) else { throw Vp8Error.corrupt }
       offset = 10
       if w != width || h != height || mbInfo == nil {
         width = w
@@ -243,6 +250,9 @@ final class Vp8Decoder: NativeVideoDecoder {
       setupFrameSize()
     } else {
       guard haveKeyFrame, mbInfo != nil else { throw Vp8Error.corrupt }
+      // An inter macroblock costs a few hundredths of a bit at the very least; a first partition
+      // smaller than that for the whole frame is damage (dropped: the last picture stays).
+      guard firstPartSize * 800 >= mbCols * mbRows else { throw Vp8Error.corrupt }
     }
     guard version <= 3, count - offset > firstPartSize else { throw Vp8Error.corrupt }
 
@@ -274,6 +284,7 @@ final class Vp8Decoder: NativeVideoDecoder {
     prepareIntraBorders(picture)
 
     modeReader.pointee = bool
+    damagedMacroblocks = 0
     decodeMacroblocks(picture, modes: modeReader)
     picture.extendEdges(visibleWidth: mbCols * 16, visibleHeight: mbRows * 16)
 

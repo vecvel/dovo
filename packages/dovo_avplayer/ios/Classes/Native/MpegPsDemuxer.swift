@@ -530,7 +530,7 @@ final class MpegPsDemuxer: MediaReader {
       let rates: [Double] = [0, 24000.0 / 1001, 24, 25, 30000.0 / 1001, 30, 50, 60000.0 / 1001, 60]
       if rateCode > 0, rateCode < rates.count { s.track.defaultDurationNs = Int64(1_000_000_000 / rates[rateCode]) }
       if mpeg2, let ratio = [2: 4.0 / 3, 3: 16.0 / 9, 4: 2.21][aspect], h > 0 {
-        s.track.displayWidth = Int((Double(h) * ratio).rounded())
+        s.track.displayWidth = Bytes.int((Double(h) * ratio).rounded())
         s.track.displayHeight = h
       }
       let end = codes.first { $0 > seq && (bytes[$0] == 0xB8 || bytes[$0] == 0x00) } ?? bytes.count
@@ -640,8 +640,8 @@ final class MpegPsDemuxer: MediaReader {
     }
     let bytesPerFrame = channels * (bits == 16 ? 2 : 3)
     let frames = out.count / bytesPerFrame
-    let carriedNs = Int64(Double(carried / max(group, 1) * 2) / rate * 1_000_000_000)
-    let duration = Int64(Double(frames) / rate * 1_000_000_000)
+    let carriedNs = Bytes.ns(Double(carried / max(group, 1) * 2) / rate * 1_000_000_000)
+    let duration = Bytes.ns(Double(frames) / rate * 1_000_000_000)
     emit(MediaPacket(track: s.key, ptsNs: ns(pts) - carriedNs, durationNs: duration, keyframe: true, data: Data(out)))
   }
 
@@ -735,7 +735,7 @@ final class MpegPsDemuxer: MediaReader {
     guard target > 0, durationNs > 0, let key else { return rewind(to: start) }
     let span = cursor.size - start
     var lo = start, hi = cursor.size
-    let guess = start + Int64(Double(span) * Double(target) / Double(durationNs))
+    let guess = start + Bytes.ns(Double(span) * Double(target) / Double(durationNs))
     if let t = firstTime(after: guess, key: key) {
       if t.ns <= target { lo = t.offset } else { hi = guess }
     }

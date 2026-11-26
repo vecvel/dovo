@@ -99,7 +99,7 @@ struct TrueHdAccessUnit {
   let major: TrueHdMajorSync?
   /// Where each substream's data ends, as byte offsets from the end of the directory.
   let substreamEnds: [Int]
-  /// Where the substream data starts in the unit.
+  /// Where the substream data starts, in bytes from the start of the unit.
   let dataOffset: Int
 
   /// The access unit at [offset] in [data]; [substreams] comes from the last major sync.
@@ -123,6 +123,9 @@ struct TrueHdAccessUnit {
       ends.append(Int(b.read(12)) * 2)
       if extra { b.skip(16) }
     }
-    return TrueHdAccessUnit(length: length, major: major, substreamEnds: ends, dataOffset: b.position / 8)
+    // Relative to the unit. A damaged directory can point past the unit: such a unit is skipped whole.
+    let dataOffset = b.position / 8 - offset
+    guard dataOffset <= length else { return nil }
+    return TrueHdAccessUnit(length: length, major: major, substreamEnds: ends, dataOffset: dataOffset)
   }
 }

@@ -148,7 +148,7 @@ final class FlvDemuxer: MediaReader {
       if let info = Self.sequenceInfo(record, codec: codec) { info.apply(to: &t) }
     }
     if t.width == 0, let size = metadataSize { (t.width, t.height) = size }
-    if let rate = metadataFrameRate, rate > 0, t.defaultDurationNs == nil { t.defaultDurationNs = Int64(1_000_000_000 / rate) }
+    if let rate = metadataFrameRate, rate > 0, t.defaultDurationNs == nil { t.defaultDurationNs = Bytes.ns(1_000_000_000 / rate) }
     return t
   }
 
@@ -261,16 +261,16 @@ final class FlvDemuxer: MediaReader {
     case .object(let o): fields = o
     default: return
     }
-    if case .number(let seconds)? = fields["duration"], seconds > 0 { durationNs = Int64(seconds * 1_000_000_000) }
+    if case .number(let seconds)? = fields["duration"], seconds > 0 { durationNs = Bytes.ns(seconds * 1_000_000_000) }
     if case .number(let w)? = fields["width"], case .number(let h)? = fields["height"], w > 0, h > 0 {
-      metadataSize = (Int(w), Int(h))
+      metadataSize = (Bytes.int(w), Bytes.int(h))
     }
     if case .number(let rate)? = fields["framerate"] { metadataFrameRate = rate }
     if case .object(let index)? = fields["keyframes"], case .array(let times)? = index["times"],
        case .array(let positions)? = index["filepositions"] {
       for (t, p) in zip(times, positions) {
         guard case .number(let seconds) = t, case .number(let offset) = p, offset > 0 else { continue }
-        keyframes.append((Int64(seconds * 1_000_000_000), Int64(offset)))
+        keyframes.append((Bytes.ns(seconds * 1_000_000_000), Bytes.ns(offset)))
       }
       keyframes.sort { $0.ns < $1.ns }
       keyframesScanned = !keyframes.isEmpty

@@ -522,7 +522,7 @@ final class RealMediaDemuxer: MediaReader {
         pending.append(MediaPacket(track: s.track.number, ptsNs: ns, durationNs: nil, keyframe: true,
                                    data: Data(b[i..<(i + n)])))
         i += n
-        ns += a.frameDurationNs
+        ns = Bytes.add(ns, a.frameDurationNs)
       }
       return
     }
@@ -554,7 +554,7 @@ final class RealMediaDemuxer: MediaReader {
       pending.append(MediaPacket(track: s.track.number, ptsNs: ns, durationNs: frameNs > 0 ? frameNs : nil, keyframe: true,
                                  data: d.subdata(in: (d.startIndex + i)..<(d.startIndex + i + size))))
       i += size
-      ns += frameNs
+      ns = Bytes.add(ns, frameNs)
     }
   }
 
@@ -572,7 +572,7 @@ final class RealMediaDemuxer: MediaReader {
       let block = rowIndex / max(1, a.subPacketHeight)
       let framesPerBlock = a.codecFrameSize > 0 ? a.frameSize * a.subPacketHeight / a.codecFrameSize : 0
       let first = rowIndex % max(1, a.subPacketHeight) == 0
-      audio(row, timeMs: Int64(block * framesPerBlock) * a.frameDurationNs / 1_000_000, keyframe: first, s, a)
+      audio(row, timeMs: Bytes.mul(Int64(block * framesPerBlock), a.frameDurationNs) / 1_000_000, keyframe: first, s, a)
       return true
     }
     let size = max(1, a.codecFrameSize)
@@ -593,10 +593,11 @@ final class RealMediaDemuxer: MediaReader {
       let frameNs = max(1, a.frameDurationNs)
       if a.isBlockInterleaved {
         let framesPerBlock = max(1, a.codecFrameSize > 0 ? a.frameSize * a.subPacketHeight / a.codecFrameSize : 1)
-        let block = max(0, ns) / (frameNs * Int64(framesPerBlock))
-        cursor.seek(min(dataEnd, dataStart + block * Int64(a.frameSize * a.subPacketHeight)))
+        // Saturating: the header's sizes and a far seek target must not overflow.
+        let block = max(0, ns) / max(1, Bytes.mul(frameNs, Int64(framesPerBlock)))
+        cursor.seek(min(dataEnd, Bytes.add(dataStart, Bytes.mul(block, Int64(a.frameSize * a.subPacketHeight)))))
       } else {
-        cursor.seek(min(dataEnd, dataStart + max(0, ns) / frameNs * Int64(max(1, a.codecFrameSize))))
+        cursor.seek(min(dataEnd, Bytes.add(dataStart, Bytes.mul(max(0, ns) / frameNs, Int64(max(1, a.codecFrameSize))))))
       }
       return
     }

@@ -30,7 +30,12 @@ final class OggDemuxer: MediaReader {
   private(set) var tracks: [MediaTrack] = []
   private(set) var durationNs: Int64 = 0
 
-  private enum Codec { case opus, flac, vorbis, theora, other }
+  private enum Codec {
+    case opus, flac, vorbis, theora, vp8, other
+
+    /// Video: one picture per packet, timed in frames.
+    var isVideo: Bool { self == .theora || self == .vp8 }
+  }
 
   private final class Stream {
     let serial: UInt32
@@ -66,10 +71,13 @@ final class OggDemuxer: MediaReader {
       switch codec {
       case .theora:
         let frame = (g >> Int64(keyframeShift)) + (g & ((1 << Int64(keyframeShift)) - 1))
-        return frame * frameNs
+        return Bytes.mul(frame, frameNs)
+      case .vp8:
+        // The VP8 mapping keeps the frame number in the granule's top 32 bits.
+        return Bytes.mul(g >> 32, frameNs)
       default:
         // Opus pre-skip stays in: the player drops it as the track's codec delay, as for Matroska.
-        return rate > 0 ? Int64(Double(g) / rate * 1_000_000_000) : 0
+        return rate > 0 ? Bytes.ns(Double(g) / rate * 1_000_000_000) : 0
       }
     }
 
@@ -80,6 +88,7 @@ final class OggDemuxer: MediaReader {
       case .opus: return OggDemuxer.opusSamples(p)
       case .flac: return OggDemuxer.flacBlockSize(p)
       case .theora: return first & 0x80 == 0 ? 1 : nil
+      case .vp8: return 1
       case .vorbis: return vorbisLength(p)
       default: return nil
       }
@@ -168,7 +177,7 @@ final class OggDemuxer: MediaReader {
     linkEnd = cursor.size
     if isChained(), cursor.size <= (source is FileByteSource ? Self.walkLimit.file : Self.walkLimit.link) { walkLinks() }
     if links.count > 1, let last = links.last {
-      durationNs = last.startNs + last.durationNs
+      durationNs = Bytes.add(last.startNs, last.durationNs)
       linkEnd = links[0].end
     } else {
       links = []
@@ -188,6 +197,29 @@ final class OggDemuxer: MediaReader {
     let granule = Int64(bitPattern: Bytes.u64le(h, 6))
     return Page(offset: offset, flags: h[h.startIndex + 5], granule: granule, serial: Bytes.u32le(h, 14),
                 lacing: [UInt8](lacing), bodySize: lacing.reduce(0) { $0 + Int($1) })
+  }
+
+  /// Whether [page]'s CRC-32 (polynomial 0x04C11DB7, no reflection, over the whole page with its
+  /// checksum field zeroed; RFC 3533 section 6) matches the one it carries.
+  private func intact(_ page: Page) -> Bool {
+    let length = 27 + page.lacing.count + page.bodySize
+    guard let data = cursor.source.read(page.offset, length), data.count == length else { return false }
+    return data.withUnsafeBytes { raw -> Bool in
+      let b = raw.bindMemory(to: UInt8.self)
+      let stored = UInt32(b[22]) | UInt32(b[23]) << 8 | UInt32(b[24]) << 16 | UInt32(b[25]) << 24
+      var crc: UInt32 = 0
+      for i in 0..<length {
+        let byte = i >= 22 && i < 26 ? 0 : b[i]
+        crc = crc << 8 ^ Self.crcTable[Int(UInt8(truncatingIfNeeded: crc >> 24) ^ byte)]
+      }
+      return crc == stored
+    }
+  }
+
+  private static let crcTable: [UInt32] = (0..<256).map { i -> UInt32 in
+    var r = UInt32(i) << 24
+    for _ in 0..<8 { r = r & 0x8000_0000 != 0 ? r << 1 ^ 0x04C1_1DB7 : r << 1 }
+    return r
   }
 
   /// The next page at or after the cursor, searching for the capture pattern (after a seek).
@@ -314,10 +346,23 @@ final class OggDemuxer: MediaReader {
       t.height = Int(b[17]) << 16 | Int(b[18]) << 8 | Int(b[19])
       let num = Bytes.u32be(b, 22), den = Bytes.u32be(b, 26)
       if num > 0, den > 0 {
-        s.frameNs = Int64(Double(den) / Double(num) * 1_000_000_000)
+        s.frameNs = Bytes.ns(Double(den) / Double(num) * 1_000_000_000)
         t.defaultDurationNs = s.frameNs
       }
       s.keyframeShift = Int((b[40] & 3) << 3 | b[41] >> 5)
+    } else if b.count >= 26, b[0] == 0x4F, starts("VP80", at: 1), b[5] == 1 {
+      // VP8 in Ogg: a stream header (size, aspect, frame rate); a comment header may follow.
+      s.codec = .vp8
+      s.headersLeft = 1
+      t.kind = .video
+      t.codecId = "V_VP8"
+      t.width = Int(Bytes.u16be(b, 8))
+      t.height = Int(Bytes.u16be(b, 10))
+      let num = Bytes.u32be(b, 18), den = Bytes.u32be(b, 22)
+      if num > 0, den > 0 {
+        s.frameNs = Bytes.ns(Double(den) / Double(num) * 1_000_000_000)
+        t.defaultDurationNs = s.frameNs
+      }
     } else {
       s.codec = .other
       s.headersLeft = 0
@@ -411,16 +456,35 @@ final class OggDemuxer: MediaReader {
     while pendingHead >= pending.count {
       pending.removeAll(keepingCapacity: true)
       pendingHead = 0
-      guard let page = searchPage ? findPage(limit: cursor.size) : readPage() else { return nil }
+      // A damaged page header: reading goes on at the next page (the partial packets of every
+      // stream are dropped, as after a seek), as the reference reader does, instead of ending.
+      let before = cursor.position
+      var page = searchPage ? findPage(limit: cursor.size) : readPage()
+      if page == nil, !searchPage {
+        cursor.seek(before + 1)
+        page = findPage(limit: cursor.size)
+        if page != nil { for s in streams.values { s.resync = true } }
+      }
+      guard let page else { return nil }
       searchPage = false
       if page.flags & 2 != 0, streams[page.serial] == nil {
         // The next link of a chain: its own streams, headers and timeline from here.
         enterLink(at: page.offset)
-        cursor.seek(mediaStart)
+        // A damaged first page whose stream the headers don't take would be entered again and
+        // again: reading goes on after it instead.
+        cursor.seek(streams[page.serial] != nil && mediaStart > page.offset ? mediaStart : page.end)
         continue
       }
       guard let s = streams[page.serial], s.codec != .other else {
         cursor.skip(Int64(page.bodySize))
+        continue
+      }
+      // A page whose checksum fails carries damaged packets (decoded, they are noise): it is
+      // dropped with the packet it continues and the one it leaves open.
+      guard intact(page) else {
+        cursor.skip(Int64(page.bodySize))
+        s.partial.removeAll()
+        s.resync = true
         continue
       }
       timePackets(packets(page, s), page, s)
@@ -437,6 +501,7 @@ final class OggDemuxer: MediaReader {
       switch s.codec {
       case .vorbis: return first & 1 == 0
       case .theora: return first & 0x80 == 0
+      case .vp8: return !(first == 0x4F && p.starts(with: Array("OVP80".utf8)))
       case .opus: return !p.starts(with: Array("Opus".utf8))
       case .flac: return first == 0xFF
       case .other: return false
@@ -447,11 +512,12 @@ final class OggDemuxer: MediaReader {
     var times = [Int64?](repeating: nil, count: media.count)
     var padding = [Int64](repeating: 0, count: media.count)
     let known = lengths.allSatisfy { $0 != nil }
-    if page.granule >= 0, known, page.flags & 4 != 0, s.codec != .theora, s.lastGranule >= 0 {
+    if page.granule >= 0, known, page.flags & 4 != 0, !s.codec.isVideo {
       // The last page: its granule ends the stream, so what the packets decode past it is encoder
       // padding (Vorbis I section A.2, RFC 7845 section 4.4). Times count forward from the previous
-      // page, the padding comes off the last packets.
-      var start = s.lastGranule
+      // page (from the start when the stream is this one page), the padding comes off the last
+      // packets.
+      var start = max(s.lastGranule, 0)
       for i in media.indices {
         times[i] = s.ns(granule: start)
         start += lengths[i] ?? 0
@@ -466,23 +532,38 @@ final class OggDemuxer: MediaReader {
       var end = page.granule
       for i in stride(from: media.count - 1, through: 0, by: -1) {
         end -= lengths[i] ?? 0
-        times[i] = s.codec == .theora ? (s.ns(granule: page.granule) - Int64(media.count - 1 - i) * s.frameNs) : s.ns(granule: end)
+        times[i] = s.codec.isVideo ? Bytes.add(s.ns(granule: page.granule), -Bytes.mul(Int64(media.count - 1 - i), s.frameNs)) : s.ns(granule: end)
       }
+    } else if page.granule < 0, known, s.lastGranule >= 0, !s.codec.isVideo {
+      // Packets end on a page without a granule (early Vorbis encoders wrote -1 there): they are
+      // timed forward from where the last packet ended.
+      var start = s.lastGranule
+      for i in media.indices {
+        times[i] = s.ns(granule: start)
+        start = Bytes.add(start, lengths[i] ?? 0)
+      }
+      s.lastGranule = start
     } else if page.granule >= 0, s.lastGranule >= 0 {
       // Lengths unknown: spread the page's span evenly.
       let start = s.ns(granule: s.lastGranule), stop = s.ns(granule: page.granule)
-      for i in media.indices { times[i] = start + (stop - start) * Int64(i) / Int64(media.count) }
+      let span = Double(stop) - Double(start)
+      for i in media.indices { times[i] = Bytes.add(start, Bytes.ns(span * Double(i) / Double(media.count))) }
     }
     if page.granule >= 0 { s.lastGranule = page.granule }
     for (i, p) in media.enumerated() {
       guard let pts = times[i] else { continue }
-      let duration = lengths[i].map { s.codec == .theora ? s.frameNs : Int64(Double($0) / s.rate * 1_000_000_000) }
-      let keyframe = s.codec == .theora ? (p.first ?? 0) & 0x40 == 0 : true
-      let at = linkOffsetNs + max(0, pts)
-      lastEndNs = max(lastEndNs, at + (duration ?? 0))
+      let duration = lengths[i].map { s.codec.isVideo ? s.frameNs : Bytes.ns(Double($0) / s.rate * 1_000_000_000) }
+      let keyframe: Bool
+      switch s.codec {
+      case .theora: keyframe = (p.first ?? 0) & 0x40 == 0
+      case .vp8: keyframe = (p.first ?? 1) & 1 == 0
+      default: keyframe = true
+      }
+      let at = Bytes.add(linkOffsetNs, max(0, pts))
+      lastEndNs = max(lastEndNs, Bytes.add(at, duration ?? 0))
       var packet = MediaPacket(track: s.track.number, ptsNs: at, durationNs: duration, keyframe: keyframe, data: p,
                                format: s.takeFormat())
-      if padding[i] > 0 { packet.discardPaddingNs = Int64(Double(padding[i]) / s.rate * 1_000_000_000) }
+      if padding[i] > 0 { packet.discardPaddingNs = Bytes.ns(Double(padding[i]) / s.rate * 1_000_000_000) }
       pending.append(packet)
     }
   }
@@ -513,9 +594,9 @@ final class OggDemuxer: MediaReader {
         .min { ($0.track.kind == .video ? 0 : 1, $0.serial) < ($1.track.kind == .video ? 0 : 1, $1.serial) }
       var length: Int64 = 0
       if let main, let g = last[main.serial] {
-        length = max(0, main.ns(granule: g) - (main.codec == .opus ? main.track.codecDelayNs : 0))
+        length = max(0, Bytes.add(main.ns(granule: g), -(main.codec == .opus ? main.track.codecDelayNs : 0)))
       }
-      let startNs = list.last.map { $0.startNs + $0.durationNs } ?? 0
+      let startNs = list.last.map { Bytes.add($0.startNs, $0.durationNs) } ?? 0
       list.append(Link(start: start, end: end, startNs: startNs, durationNs: length))
     }
     cursor.seek(0)
@@ -661,13 +742,13 @@ final class OggDemuxer: MediaReader {
       seekToStart()
       return
     }
-    var target = ns - linkOffsetNs
+    var target = Bytes.add(ns, -linkOffsetNs)
     if main.codec == .opus { target -= 80_000_000 } // decoder pre-roll
     var offset = bisect(target, main)
     if main.codec == .theora, main.keyframeShift > 0, let found = granule(after: offset, main) {
       // Back to the keyframe the granule names.
       let keyframe = found.granule >> Int64(main.keyframeShift)
-      offset = bisect(keyframe * main.frameNs, main)
+      offset = bisect(Bytes.mul(keyframe, main.frameNs), main)
     }
     resetReading()
     cursor.seek(offset)

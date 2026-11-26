@@ -7,11 +7,11 @@
 // run-level coded coefficients, and noise substitution for high bands, optionally as mid/side.
 // The inverse MDCT runs on vDSP, with sine windows of the overlapping block sizes.
 //
-// A frame's output needs the block before it, so the first frame decoded is never output: at the
-// start of a stream it is the encoder's delay (one frame of fade-in), after a seek it primes the
-// overlap; there its time, and that of a frame begun before the packet, move the output's
-// timestamp, and the decoder asks for a packet and two frames of pre-roll so the audio at the
-// target comes out whole.
+// A frame's output needs the block before it, so the first two frames decoded are never output: at
+// the start of a stream they are the encoder's delay (a frame of fade-in and the overlap it
+// completes), after a seek they prime the overlap; there their time, and that of a frame begun
+// before the packet, move the output's timestamp, and the decoder asks for a packet and four
+// frames of pre-roll so the audio at the target comes out whole.
 //
 // Output is interleaved Float32, mono or stereo.
 
@@ -99,8 +99,10 @@ final class WmaDecoder: NativePcmDecoder {
   /// Interleaved PCM of the packet being decoded.
   private var pcm: [Float] = []
   private var pcmFrames = 0
-  /// Frames to decode without output (the first after the start or a seek).
-  private var primingFrames = 1
+  /// Frames to decode without output after the start or a seek: the encoder's delay is two frames
+  /// (the first fades in, the second completes the first overlap).
+  private static let delayFrames = 2
+  private var primingFrames = WmaDecoder.delayFrames
   /// Frames the current packet decoded or lost before its first output frame.
   private var framesBeforeOutput = 0
   /// The length of one packet's audio, for the pre-roll.
@@ -115,7 +117,7 @@ final class WmaDecoder: NativePcmDecoder {
     channels = f.channels
     outputFormat = outFormat
     blockAlign = f.blockAlign
-    packetNs = Int64(Double(f.blockAlign * 8) / Double(f.bitRate) * 1_000_000_000)
+    packetNs = f.bitRate > 0 ? Bytes.ns(Double(f.blockAlign * 8) / Double(f.bitRate) * 1_000_000_000) : 0
 
     let flags2 = (version == 1 ? f.extra16(2) : f.extra16(4)) ?? 0
     useExpVlc = flags2 & 1 != 0
@@ -319,12 +321,30 @@ final class WmaDecoder: NativePcmDecoder {
     lastBitOffset = 0
     resetBlockLengths = true
     exponentsInitialized = [false, false]
-    primingFrames = 1
+    primingFrames = Self.delayFrames
     for c in 0..<channels { vDSP_vclr(frameOut[c], 1, vDSP_Length(Self.blockMax * 2)) }
   }
 
-  /// A packet (it may finish a frame begun before it), the priming frame and one more.
-  var preRollNs: Int64 { packetNs + Int64(Double(3 * frameLen) / sampleRate * 1_000_000_000) }
+  /// The last frame's second half, which only the next frame's overlap would complete: at the end
+  /// of the stream it is the last frameLen samples of the sound.
+  func drain(ptsNs: Int64) -> CMSampleBuffer? {
+    defer { reset() }
+    guard primingFrames == 0 else { return nil }
+    if pcm.count < frameLen * channels { pcm += [Float](repeating: 0, count: frameLen * channels - pcm.count) }
+    pcm.withUnsafeMutableBufferPointer { out in
+      var zero: Float = 0
+      for c in 0..<channels {
+        vDSP_vsadd(frameOut[c], 1, &zero, out.baseAddress! + c, channels, vDSP_Length(frameLen))
+      }
+    }
+    return pcm.withUnsafeBufferPointer {
+      NativePcm.sample(UnsafeBufferPointer(start: $0.baseAddress, count: frameLen * channels), frames: frameLen,
+                       format: outputFormat, ptsNs: ptsNs)
+    }
+  }
+
+  /// A packet (it may finish a frame begun before it), the priming frames and one more.
+  var preRollNs: Int64 { packetNs + Int64(Double((Self.delayFrames + 2) * frameLen) / sampleRate * 1_000_000_000) }
 
   // MARK: - Packets
 
@@ -488,7 +508,8 @@ final class WmaDecoder: NativePcmDecoder {
     let n4 = blockLen / 2
     for c in 0..<channels {
       if channelCoded[c] {
-        mdct.inverse(coefs[c], output, scale: 1.0 / 32768)
+        // The transform's sign convention is the Vorbis one; WMA's output is its negative.
+        mdct.inverse(coefs[c], output, scale: -1.0 / 32768)
       } else if !(msStereo && c == 1) {
         vDSP_vclr(output, 1, vDSP_Length(blockLen * 2))
       }

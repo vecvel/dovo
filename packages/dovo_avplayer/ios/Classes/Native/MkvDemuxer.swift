@@ -4,7 +4,8 @@
 // header, Info, Tracks (colour, Dolby Vision mappings), Attachments (fonts), Cues and Clusters,
 // read from any MediaByteSource (a local file or an http(s) link). It hands out compressed frames
 // with their presentation time through the MediaReader interface; Apple's decoders do the rest. Lacing (Xiph, EBML, fixed) and
-// header-stripping compression are handled; any other content encoding marks the track unusable.
+// header-stripping, zlib and LZO compression are handled; any other content encoding marks the track
+// unusable. A damaged stretch is skipped to the next cluster (see `nextCluster`).
 // RealAudio tracks (Cook, ATRAC3, Sipro, 28.8) store interleave rows as blocks: they leave as
 // whole codec frames through RealAudioDeinterleaver, or are marked unusable when their geometry
 // is unknown.
@@ -12,6 +13,7 @@
 // One reader belongs to one queue at a time (the native player's demux queue, or the snapshot's).
 // Nothing is logged, least of all a path or a title (rule 30).
 
+import Compression
 import Foundation
 
 /// One element: its id, where its data starts and its size (nil: unknown size).
@@ -121,6 +123,8 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
   private var segmentEnd: Int64 = 0
   private var firstCluster: Int64?
   private var cuesOffset: Int64?
+  /// Where the SeekHead says the Tracks element is (it may come after the first cluster).
+  private var tracksOffset: Int64?
   private var cues: [CuePoint] = []
   private var cuesLoaded = false
   private var attachmentsOffset: Int64?
@@ -130,8 +134,14 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
   // The reading position and the cluster being read.
   private var position: Int64 = 0
   private var clusterTimestamp: Int64 = 0
+  /// Where the cluster being read ends (nil: unknown size, or between clusters).
+  private var clusterEnd: Int64?
   private var pending: [MediaPacket] = []
   private var trackIndex: [Int: Int] = [:]
+  /// Tracks whose frames are zlib-compressed (ContentCompAlgo 0), by number.
+  private var deflated: Set<Int> = []
+  /// Tracks whose frames are LZO1X-compressed (ContentCompAlgo 2), by number.
+  private var lzoCompressed: Set<Int> = []
   /// RealAudio tracks whose blocks are interleave rows (RealAudioInterleave), by track number.
   private var realAudio: [Int: RealAudioDeinterleaver] = [:]
   /// Only these tracks' blocks are read whole (MediaTrackFiltering); the others are skipped after
@@ -203,14 +213,17 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
     }
   }
 
+  /// An unsigned integer element, capped at 2^60 (so it converts to a signed value and adds
+  /// without overflow whatever a damaged file holds).
   private func uint(_ e: MkvElement) -> UInt64 {
     guard let size = e.size, size > 0, size <= 8, let bytes = source.read(e.dataStart, Int(size)) else { return 0 }
-    return bytes.reduce(0) { $0 << 8 | UInt64($1) }
+    return min(bytes.reduce(0) { $0 << 8 | UInt64($1) }, 1 << 60)
   }
 
   private func int(_ e: MkvElement) -> Int64 {
     guard let size = e.size, size > 0, size <= 8 else { return 0 }
-    let raw = uint(e)
+    guard let bytes = source.read(e.dataStart, Int(size)) else { return 0 }
+    let raw = bytes.reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
     let shift = UInt64(64 - 8 * size)
     return Int64(bitPattern: raw << shift) >> Int64(shift)
   }
@@ -257,12 +270,16 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
     segmentStart = segment.dataStart
     segmentEnd = min(segment.end ?? source.size, source.size)
     offset = segment.dataStart
-    while offset < segmentEnd, let e = element(at: offset) {
+    while offset < segmentEnd {
+      guard let e = element(at: offset), let end = e.id == Id.cluster ? e.dataStart : e.end, end <= segmentEnd else {
+        // A damaged element before the clusters: the tracks read so far still play.
+        firstCluster = nextCluster(after: offset)
+        break
+      }
       if e.id == Id.cluster {
         firstCluster = e.headerStart
         break
       }
-      guard let end = e.end else { break }
       switch e.id {
       case Id.info: parseInfo(e)
       case Id.tracks: parseTracks(e)
@@ -272,6 +289,11 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
       default: break
       }
       offset = end
+    }
+    if tracks.isEmpty, firstCluster != nil, let at = tracksOffset ?? findTracks(after: firstCluster!),
+       let e = element(at: at), e.id == Id.tracks {
+      // Tracks after the first cluster (allowed when a SeekHead points at them).
+      parseTracks(e)
     }
     guard firstCluster != nil, !tracks.isEmpty else { return false }
     position = firstCluster ?? segmentStart
@@ -283,12 +305,12 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
     var rawDuration: Double = 0
     children(e.dataStart, end) { child in
       switch child.id {
-      case Id.timestampScale: timestampScale = Int64(max(uint(child), 1))
+      case Id.timestampScale: timestampScale = Int64(min(max(uint(child), 1), 1_000_000_000_000))
       case Id.duration: rawDuration = float(child)
       default: break
       }
     }
-    if rawDuration > 0 { durationNs = Int64(rawDuration * Double(timestampScale)) }
+    if rawDuration > 0 { durationNs = Bytes.ns(rawDuration * Double(timestampScale)) }
   }
 
   private func parseSeekHead(_ e: MkvElement) {
@@ -304,8 +326,9 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
           where_ = Int64(uint(child))
         }
       }
-      if id == Id.cues, let where_ { cuesOffset = segmentStart + where_ }
-      if id == Id.attachments, let where_ { attachmentsOffset = segmentStart + where_ }
+      if id == Id.cues, let where_ { cuesOffset = Bytes.add(segmentStart, where_) }
+      if id == Id.tracks, let where_ { tracksOffset = Bytes.add(segmentStart, where_) }
+      if id == Id.attachments, let where_ { attachmentsOffset = Bytes.add(segmentStart, where_) }
     }
   }
 
@@ -327,7 +350,7 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
         case Id.language: t.language = string(c)
         case Id.languageBcp47: bcp47 = string(c)
         case Id.name: t.name = string(c)
-        case Id.defaultDuration: t.defaultDurationNs = Int64(uint(c))
+        case Id.defaultDuration: t.defaultDurationNs = Int64(min(uint(c), 3_600_000_000_000))
         case Id.video: parseVideo(c, into: &t)
         case Id.audio: parseAudio(c, into: &t)
         case Id.contentEncodings: parseEncodings(c, into: &t)
@@ -338,6 +361,16 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
       }
       if let bcp47, !bcp47.isEmpty { t.language = bcp47 }
       if t.language == "und" { t.language = nil }
+      if let scope = pendingDeflateScope {
+        pendingDeflateScope = nil
+        if scope & 1 != 0 {
+          if pendingLzo { lzoCompressed.insert(t.number) } else { deflated.insert(t.number) }
+        }
+        if scope & 2 != 0, let config = t.codecPrivate {
+          let plain = pendingLzo ? NativeLzo.decompress(config) : Self.inflate(config)
+          if let plain { t.codecPrivate = plain } else { t.unsupportedEncoding = true }
+        }
+      }
       if t.kind == .audio, ["A_REAL/COOK", "A_REAL/ATRC", "A_REAL/SIPR", "A_REAL/28_8"].contains(t.codecId) {
         // Interleaved RealAudio: held back unless its geometry is known and sound.
         if let header = RealAudioHeader.matroska(codecId: t.codecId, codecPrivate: t.codecPrivate),
@@ -460,6 +493,10 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
     guard let end = e.end else { return }
     children(e.dataStart, end) { enc in
       guard enc.id == Id.contentEncoding, let encEnd = enc.end else { return }
+      var scope: UInt64 = 1
+      children(enc.dataStart, encEnd) { c in
+        if c.id == 0x5032 { scope = uint(c) }
+      }
       children(enc.dataStart, encEnd) { c in
         if c.id == Id.contentEncryption {
           t.unsupportedEncoding = true
@@ -470,10 +507,52 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
             if s.id == Id.contentCompAlgo { algo = uint(s) }
             if s.id == Id.contentCompSettings { settings = binary(s) }
           }
-          if algo == 3 { t.strippedHeader = settings } else { t.unsupportedEncoding = true }
+          if algo == 3 {
+            t.strippedHeader = settings
+          } else if algo == 0 || algo == 2 {
+            pendingDeflateScope = scope
+            pendingLzo = algo == 2
+          } else {
+            t.unsupportedEncoding = true
+          }
         }
       }
     }
+  }
+
+  /// The scope (1: frames, 2: codec private) of the zlib or LZO encoding of the track being parsed.
+  private var pendingDeflateScope: UInt64?
+  /// Whether that encoding is LZO rather than zlib.
+  private var pendingLzo = false
+
+  /// [data] (a zlib stream) inflated, or nil when it isn't one or grows past [limit].
+  private static func inflate(_ data: Data, limit: Int = 32 << 20) -> Data? {
+    // A zlib stream: two header bytes, raw deflate data, a checksum.
+    guard data.count > 2, data[data.startIndex] & 0x0F == 8 else { return nil }
+    let stream = UnsafeMutablePointer<compression_stream>.allocate(capacity: 1)
+    defer { stream.deallocate() }
+    guard compression_stream_init(stream, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB) == COMPRESSION_STATUS_OK else { return nil }
+    defer { compression_stream_destroy(stream) }
+    let chunk = 64 * 1024
+    let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: chunk)
+    defer { buffer.deallocate() }
+    var out = Data()
+    let ok: Bool = data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) -> Bool in
+      guard let base = raw.bindMemory(to: UInt8.self).baseAddress else { return false }
+      stream.pointee.src_ptr = base + 2
+      stream.pointee.src_size = raw.count - 2
+      while true {
+        stream.pointee.dst_ptr = buffer
+        stream.pointee.dst_size = chunk
+        let status = compression_stream_process(stream, Int32(COMPRESSION_STREAM_FINALIZE.rawValue))
+        let made = chunk - stream.pointee.dst_size
+        if made > 0 { out.append(buffer, count: made) }
+        if status == COMPRESSION_STATUS_END { return true }
+        // No progress or too much output: not a stream to trust.
+        guard status == COMPRESSION_STATUS_OK, made > 0, out.count <= limit else { return false }
+      }
+    }
+    return ok ? out : nil
   }
 
   private func parseCues(_ e: MkvElement) {
@@ -496,7 +575,7 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
         }
       }
       for (track, cluster) in positions {
-        points.append(CuePoint(timeNs: time * timestampScale, track: track, clusterOffset: segmentStart + cluster))
+        points.append(CuePoint(timeNs: Bytes.mul(time, timestampScale), track: track, clusterOffset: Bytes.add(segmentStart, cluster)))
       }
     }
     cues = points.sorted { $0.timeNs < $1.timeNs }
@@ -586,6 +665,7 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
     pending.removeAll()
     for number in realAudio.keys { realAudio[number]?.reset() }
     clusterTimestamp = 0
+    clusterEnd = nil
     loadCuesIfNeeded()
     let forVideo = videoTrack.map { v in cues.filter { $0.track == v } } ?? []
     let points = forVideo.isEmpty ? cues : forVideo
@@ -600,11 +680,22 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
   func nextPacket() -> MediaPacket? {
     if !pending.isEmpty { return pending.removeFirst() }
     while position < segmentEnd {
-      guard let e = element(at: position) else { return nil }
+      if let end = clusterEnd, position >= end { clusterEnd = nil }
+      guard let e = element(at: position), isPlausible(e) else {
+        // Damage (an id or size that can't be, bytes that are no element, a child running past
+        // its cluster): on to the next cluster. What the segment said about its length no longer
+        // counts: frames may lie past it.
+        guard let next = nextCluster(after: position) else { return nil }
+        segmentEnd = source.size
+        clusterEnd = nil
+        position = next
+        continue
+      }
       switch e.id {
       case Id.cluster:
         // Into the cluster: its children follow (an unknown-size cluster ends at the next one).
         clusterTimestamp = 0
+        clusterEnd = e.end.map { min($0, source.size) }
         position = e.dataStart
         continue
       case Id.clusterTimestamp:
@@ -619,6 +710,68 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
       guard let end = e.end else { return nil }
       position = end
       if !pending.isEmpty { return pending.removeFirst() }
+    }
+    return nil
+  }
+
+  /// Whether [e] can be the next element of the stream. Inside a cluster of known size, any
+  /// element that ends within it (an unknown one is skipped, as EBML intends); elsewhere the
+  /// elements a segment's body is made of, or a small unknown one. A cluster may start anywhere
+  /// (the one before may have been cut short).
+  private func isPlausible(_ e: MkvElement) -> Bool {
+    // A cluster running past the end of the file is a cut file: read what it holds.
+    if e.id == Id.cluster { return true }
+    guard let end = e.end, end <= source.size else { return false }
+    if let clusterEnd { return end <= clusterEnd }
+    return Self.streamIds.contains(e.id) || (e.size ?? 0) <= 64 * 1024
+  }
+
+  /// The elements a segment's body is made of once its clusters begin (clusters and their
+  /// children, the top-level elements that may follow, Void and CRC-32); anything else there is
+  /// damage.
+  private static let streamIds: Set<UInt32> = [
+    Id.cluster, Id.clusterTimestamp, Id.simpleBlock, Id.blockGroup, Id.cues, Id.seekHead, Id.info, Id.tracks,
+    Id.attachments, 0xA7, 0xAB, 0xEC, 0xBF, 0xAF, 0x5854, 0x1254_C367, 0x1043_A770,
+  ]
+
+  /// A Tracks element within the 4 MB after [offset] (a file without a SeekHead that writes its
+  /// tracks after a cluster).
+  private func findTracks(after offset: Int64) -> Int64? {
+    let count = Int(min(Int64(4 << 20), source.size - offset))
+    guard count >= 4, let chunk = source.read(offset, count) else { return nil }
+    let found: Int? = chunk.withUnsafeBytes { raw in
+      for i in 0...(raw.count - 4) where raw[i] == 0x16 && raw[i + 1] == 0x54 && raw[i + 2] == 0xAE && raw[i + 3] == 0x6B {
+        return i
+      }
+      return nil
+    }
+    return found.map { offset + Int64($0) }
+  }
+
+  /// Where the next cluster starts after [offset]: its id followed by a size that can be one, or
+  /// nil when none is found (the scan gives up after 64 MB, a file's worth of damage).
+  private func nextCluster(after offset: Int64) -> Int64? {
+    let marker: [UInt8] = [0x1F, 0x43, 0xB6, 0x75]
+    var at = max(offset + 1, 0)
+    let limit = min(source.size, at + (64 << 20))
+    while at + 5 <= limit {
+      let count = Int(min(Int64(256 * 1024), source.size - at))
+      guard let chunk = source.read(at, count) else { return nil }
+      let found: Int? = chunk.withUnsafeBytes { raw in
+        guard raw.count >= 4 else { return nil }
+        for i in 0...(raw.count - 4) where raw[i] == marker[0] && raw[i + 1] == marker[1] && raw[i + 2] == marker[2] && raw[i + 3] == marker[3] {
+          return i
+        }
+        return nil
+      }
+      if let found {
+        let candidate = at + Int64(found)
+        if let e = element(at: candidate), e.size.map({ $0 > 0 }) ?? true { return candidate }
+        at = candidate + 1
+      } else {
+        // The marker may straddle two chunks.
+        at += Int64(max(count - 3, 1))
+      }
     }
     return nil
   }
@@ -708,12 +861,15 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
       case 3: // EBML
         guard let (firstSize, used) = Self.vint(bytes, offset) else { return }
         offset += used
+        guard firstSize <= Int64(bytes.count) else { return }
         sizes.append(Int(firstSize))
         for _ in 1..<max(count - 1, 1) where count > 2 {
           guard let (raw, used) = Self.vint(bytes, offset) else { return }
           offset += used
           let bias = (Int64(1) << (7 * used - 1)) - 1
-          sizes.append(sizes[sizes.count - 1] + Int(raw - bias))
+          let next = Int64(sizes[sizes.count - 1]) + (raw - bias)
+          guard next >= 0, next <= Int64(bytes.count) else { return }
+          sizes.append(Int(next))
         }
       default: // fixed
         let each = (bytes.count - offset) / count
@@ -723,18 +879,26 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
       guard used <= bytes.count - offset else { return }
       sizes.append(bytes.count - offset - used)
     }
-    let basePts = (clusterTimestamp + relative) * timestampScale
+    let basePts = Bytes.mul(clusterTimestamp + relative, timestampScale)
     let frameNs = track.defaultDurationNs ?? NativeFormats.frameDurationNs(track)
-    let blockDurationNs = durationTicks.map { $0 * timestampScale }
+    let blockDurationNs = durationTicks.map { Bytes.mul($0, timestampScale) }
     for (i, frameSize) in sizes.enumerated() {
       guard frameSize >= 0, offset + frameSize <= bytes.count else { return }
       var data = Data(bytes[offset..<(offset + frameSize)])
       offset += frameSize
+      if deflated.contains(number) {
+        // A frame that doesn't inflate is damage: the next one may be whole.
+        guard let plain = Self.inflate(data) else { continue }
+        data = plain
+      } else if lzoCompressed.contains(number) {
+        guard let plain = NativeLzo.decompress(data) else { continue }
+        data = plain
+      }
       if let stripped = track.strippedHeader { data = stripped + data }
       if track.codecId == "S_TEXT/WEBVTT" || track.codecId.hasPrefix("D_WEBVTT/") {
         data = SubtitleFiles.matroskaWebVtt(data, additional: additional)
       }
-      let pts = basePts + Int64(i) * (frameNs ?? 0)
+      let pts = Bytes.add(basePts, Int64(i) * (frameNs ?? 0))
       if var interleave = realAudio[number] {
         // One interleave row: the block's frames leave once its last row is in.
         for f in interleave.add([UInt8](data), timeNs: pts) {

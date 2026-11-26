@@ -24,6 +24,11 @@ protocol NativePcmDecoder: AnyObject {
   /// Forgets the decoder's state (after a seek).
   func reset()
 
+  /// At the end of the stream: the PCM of what the decoder still holds (whole frames whose bits
+  /// came with the last packet but that only a following packet would have released), at
+  /// [ptsNs], or nil. Decoding after it starts over, as after `reset`.
+  func drain(ptsNs: Int64) -> CMSampleBuffer?
+
   /// How much earlier than a seek target decoding has to start for the audio at the target to come
   /// out whole (overlapping transforms, pitch and filter history, Opus's 80 ms convergence).
   var preRollNs: Int64 { get }
@@ -31,6 +36,7 @@ protocol NativePcmDecoder: AnyObject {
 
 extension NativePcmDecoder {
   var preRollNs: Int64 { 0 }
+  func drain(ptsNs: Int64) -> CMSampleBuffer? { nil }
 }
 
 /// Speaker positions in the order a decoder writes its channels (CoreAudio channel labels).
@@ -171,12 +177,14 @@ enum NativePcm {
     let rate = asbd.mSampleRate
     let ptsNs = NativeSamples.ns(CMSampleBufferGetPresentationTimeStamp(sample))
     var first = 0
-    if fromNs > ptsNs { first = Int((Double(fromNs - ptsNs) * rate / 1e9).rounded()) }
+    // Frame counts from times: clamped, so a damaged time or rate can't trap the conversion.
+    func count(_ ns: Int64) -> Int { Int(max(-1e15, min(1e15, (Double(ns) * rate / 1e9).rounded()))) }
+    if fromNs > ptsNs { first = count(fromNs - ptsNs) }
     var last = frames
-    if endPaddingNs > 0 { last -= Int((Double(endPaddingNs) * rate / 1e9).rounded()) }
+    if endPaddingNs > 0 { last -= count(endPaddingNs) }
     if let stated {
-      let decodedNs = Int64(Double(frames) / rate * 1e9)
-      if decodedNs - stated.ns > stated.precisionNs { last = min(last, Int((Double(stated.ns) * rate / 1e9).rounded())) }
+      let decodedNs = Bytes.ns(Double(frames) / rate * 1e9)
+      if decodedNs - stated.ns > stated.precisionNs { last = min(last, count(stated.ns)) }
     }
     first = max(0, first)
     last = min(frames, last)
@@ -247,8 +255,9 @@ struct NativeBits {
   mutating func readSigned(_ n: Int) -> Int32 {
     let raw = read(n)
     guard n > 0, n < 32 else { return Int32(bitPattern: raw) }
-    let sign = UInt32(1) << UInt32(n - 1)
-    return raw & sign != 0 ? Int32(raw) - Int32(1 << n) : Int32(raw)
+    // Sign-extend by moving the field's top bit to bit 31 and shifting back arithmetically.
+    let unused = UInt32(32 - n)
+    return Int32(bitPattern: raw << unused) >> Int32(unused)
   }
 
   @inline(__always)

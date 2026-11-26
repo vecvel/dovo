@@ -102,6 +102,8 @@ final class Vc1Decoder: NativeVideoDecoder {
   }
 
   init?(advanced: Bool, sprite: Bool = false, extraData: Data, width: Int, height: Int, frameDurationNs: Int64?) {
+    // Coded sizes are at most 4096 × 4096 in every profile; a container giving more is damaged.
+    guard width >= 0, height >= 0, width <= 8192, height <= 8192 else { return nil }
     self.advanced = advanced
     spriteMode = sprite
     self.width = width

@@ -291,7 +291,10 @@ final class OpusMultistreamDecoder: NativePcmDecoder {
 /// One mono or stereo Opus stream through AudioToolbox, decoding into a caller's buffer.
 final class OpusStreamDecoder {
   let channels: Int
-  private let converter: AudioConverterRef
+  private var converter: AudioConverterRef
+  /// The packet length (in 48 kHz samples) the converter was made for; the system decoder wants
+  /// it to match, so 2.5 and 5 ms packets get their own converter.
+  private var framesPerPacket = 960
   private var input: UnsafeRawPointer?
   private var inputCount = 0
   private var pending = false
@@ -301,21 +304,46 @@ final class OpusStreamDecoder {
   private static let drained: OSStatus = 0x6472_6E64 // 'drnd'
 
   init?(channels: Int) {
+    guard let ref = Self.makeConverter(channels: channels, framesPerPacket: 960) else {
+      description.deallocate()
+      return nil
+    }
+    converter = ref
+    self.channels = channels
+  }
+
+  private static func makeConverter(channels: Int, framesPerPacket: Int) -> AudioConverterRef? {
     var source = AudioStreamBasicDescription(
       mSampleRate: 48000, mFormatID: kAudioFormatOpus, mFormatFlags: 0, mBytesPerPacket: 0,
-      mFramesPerPacket: 960, mBytesPerFrame: 0, mChannelsPerFrame: UInt32(channels), mBitsPerChannel: 0, mReserved: 0)
+      mFramesPerPacket: UInt32(framesPerPacket), mBytesPerFrame: 0, mChannelsPerFrame: UInt32(channels),
+      mBitsPerChannel: 0, mReserved: 0)
     var pcm = AudioStreamBasicDescription(
       mSampleRate: 48000, mFormatID: kAudioFormatLinearPCM,
       mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
       mBytesPerPacket: UInt32(4 * channels), mFramesPerPacket: 1, mBytesPerFrame: UInt32(4 * channels),
       mChannelsPerFrame: UInt32(channels), mBitsPerChannel: 32, mReserved: 0)
     var ref: AudioConverterRef?
-    guard AudioConverterNew(&source, &pcm, &ref) == noErr, let ref else {
-      description.deallocate()
-      return nil
+    guard AudioConverterNew(&source, &pcm, &ref) == noErr else { return nil }
+    return ref
+  }
+
+  /// The 48 kHz samples of the standard-framed packet at [p] (RFC 6716 section 3.1), or nil.
+  static func samples(_ p: UnsafePointer<UInt8>, _ count: Int) -> Int? {
+    guard count >= 1 else { return nil }
+    let config = Int(p[0] >> 3)
+    let perFrame: Int
+    switch config {
+    case 0...11: perFrame = [480, 960, 1920, 2880][config & 3]
+    case 12...15: perFrame = config & 1 == 0 ? 480 : 960
+    default: perFrame = [120, 240, 480, 960][config & 3]
     }
-    converter = ref
-    self.channels = channels
+    switch p[0] & 3 {
+    case 0: return perFrame
+    case 1, 2: return 2 * perFrame
+    default:
+      guard count >= 2, p[1] & 0x3F > 0, Int(p[1] & 0x3F) * perFrame <= 5760 else { return nil }
+      return Int(p[1] & 0x3F) * perFrame
+    }
   }
 
   deinit {
@@ -328,6 +356,18 @@ final class OpusStreamDecoder {
   /// Decodes one standard-framed packet into [output] (room for 5760 frames); the frames.
   func decode(_ packet: UnsafePointer<UInt8>, _ count: Int, into output: UnsafeMutablePointer<Float>) -> Int {
     guard count > 0 else { return 0 }
+    let frames = convert(packet, count, into: output)
+    // The system decoder refuses packets much shorter than the length its converter was made for
+    // (2.5 ms CELT frames): such a stream gets a converter made for its own length.
+    guard frames == 0, let length = Self.samples(packet, count), length != framesPerPacket,
+          let made = Self.makeConverter(channels: channels, framesPerPacket: length) else { return frames }
+    AudioConverterDispose(converter)
+    converter = made
+    framesPerPacket = length
+    return convert(packet, count, into: output)
+  }
+
+  private func convert(_ packet: UnsafePointer<UInt8>, _ count: Int, into output: UnsafeMutablePointer<Float>) -> Int {
     input = UnsafeRawPointer(packet)
     inputCount = count
     pending = true

@@ -124,6 +124,23 @@ final class MotionJpegDecoder: NativeVideoDecoder {
     return nil
   }
 
+  /// Whether a field pair's first picture is the bottom field: the AVI1 APP0 segment of capture
+  /// cards gives the field polarity (1: the first field holds the odd, lower lines).
+  static func firstFieldIsBottom(_ jpeg: [UInt8]) -> Bool {
+    var at = 2
+    while at + 9 <= jpeg.count, jpeg[at] == 0xFF {
+      let marker = jpeg[at + 1]
+      let length = Int(jpeg[at + 2]) << 8 | Int(jpeg[at + 3])
+      if marker == 0xE0, length >= 7, jpeg[at + 4] == 0x41, jpeg[at + 5] == 0x56, jpeg[at + 6] == 0x49,
+         jpeg[at + 7] == 0x31 {
+        return jpeg[at + 8] == 1
+      }
+      if marker == 0xDA { break }
+      at += 2 + length
+    }
+    return false
+  }
+
   /// The frame size from its SOF segment.
   static func size(_ jpeg: [UInt8]) -> (Int, Int)? {
     var at = 2
@@ -155,7 +172,8 @@ final class MotionJpegDecoder: NativeVideoDecoder {
 
   private func picture(_ jpegData: Data, _ ptsNs: Int64) -> CVPixelBuffer? {
     let jpeg = Self.withHuffmanTables([UInt8](jpegData))
-    guard let (w, h) = Self.size(jpeg), w > 0, h > 0 else { return nil }
+    // Beyond 64 megapixels a frame size is damage: decoding it would take gigabytes.
+    guard let (w, h) = Self.size(jpeg), w > 0, h > 0, w * h <= 8192 * 8192 else { return nil }
     let data = Data(jpeg)
     if session == nil || sessionSize != (w, h) {
       sessionSize = (w, h)

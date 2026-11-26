@@ -75,6 +75,11 @@ final class Mpeg2VideoDecoder: NativeVideoDecoderSkipping {
   private var firstField: (frame: Mpeg2Frame, structure: Int, codingType: Int)?
   private var skippedFirstField: Int?
   private let workers: [Mpeg2SliceWorker]
+  /// The picture's macroblock map for concealment (see `Mpeg2PictureParams.map`).
+  private var concealmentMap: UnsafeMutablePointer<Int32>?
+  private var concealmentMapSize = 0
+  /// Macroblocks hidden by concealment so far (damaged or missing slices).
+  private(set) var concealedMacroblocks = 0
 
   // The packet being parsed (padded with zeros for the bit reader).
   private var buffer: UnsafeMutablePointer<UInt8>
@@ -107,6 +112,7 @@ final class Mpeg2VideoDecoder: NativeVideoDecoderSkipping {
   deinit {
     buffer.deallocate()
     matrices.deallocate()
+    concealmentMap?.deallocate()
   }
 
   var width: Int { horizontalSize > 0 ? horizontalSize : trackWidth }
@@ -439,7 +445,18 @@ final class Mpeg2VideoDecoder: NativeVideoDecoderSkipping {
     default:
       break
     }
+    let macroblocks = p.mbWidth * p.mbRows
+    if concealmentMapSize < macroblocks {
+      concealmentMap?.deallocate()
+      concealmentMap = .allocate(capacity: macroblocks * 3)
+      concealmentMapSize = macroblocks
+    }
+    concealmentMap?.initialize(repeating: 0, count: macroblocks * 3)
+    p.map = concealmentMap
     decodeSlices(p)
+    // A reference of the right size for an I picture's lost macroblocks: the latest one.
+    let previous = newer.flatMap { $0 === frame ? older : $0 }
+    concealedMacroblocks += Mpeg2Concealment.conceal(p, previous: previous)
 
     if isField, !second {
       firstField = (frame, structure, codingType)
@@ -461,9 +478,10 @@ final class Mpeg2VideoDecoder: NativeVideoDecoderSkipping {
 
   private func emit(_ frame: Mpeg2Frame, _ out: inout [NativePicture]) {
     frame.shown = true
-    let chroma = mpeg2 ? chromaFormat : 1
-    let shiftX = chroma == 3 ? 0 : 1
-    let shiftY = chroma == 1 ? 1 : 0
+    // The frame's own layout: a damaged sequence extension may have changed the chroma format
+    // since it was allocated (a frame handed out at a flush), and its planes are what they are.
+    let shiftX = frame.chromaWidth == frame.width ? 0 : 1
+    let shiftY = frame.chromaHeight == frame.height ? 0 : 1
     let picture = NativePlanarPicture(
       y: NativePlane(base: UnsafePointer(frame.y), stride: frame.width),
       cb: NativePlane(base: UnsafePointer(frame.cb), stride: frame.chromaWidth),
