@@ -478,9 +478,10 @@ final class Mpeg2VideoDecoder: NativeVideoDecoderSkipping {
 
   private func emit(_ frame: Mpeg2Frame, _ out: inout [NativePicture]) {
     frame.shown = true
-    let chroma = mpeg2 ? chromaFormat : 1
-    let shiftX = chroma == 3 ? 0 : 1
-    let shiftY = chroma == 1 ? 1 : 0
+    // The frame's own layout: a damaged sequence extension may have changed the chroma format
+    // since it was allocated (a frame handed out at a flush), and its planes are what they are.
+    let shiftX = frame.chromaWidth == frame.width ? 0 : 1
+    let shiftY = frame.chromaHeight == frame.height ? 0 : 1
     let picture = NativePlanarPicture(
       y: NativePlane(base: UnsafePointer(frame.y), stride: frame.width),
       cb: NativePlane(base: UnsafePointer(frame.cb), stride: frame.chromaWidth),
