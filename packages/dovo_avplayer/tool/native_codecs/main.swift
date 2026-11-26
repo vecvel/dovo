@@ -451,6 +451,7 @@ enum SelfCheck {
     largeTsScan()
     failures += DiscChecks.run()
     failures += RealMediaChecks.run()
+    failures += DolbyVisionChecks.run()
     print(failures == 0 ? "selfcheck passed" : "selfcheck: \(failures) failed")
     return failures == 0
   }

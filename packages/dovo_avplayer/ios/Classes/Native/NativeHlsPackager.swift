@@ -297,7 +297,7 @@ final class NativeHlsPackager {
     self.periodAudios = periodAudios
     audios = plan.audios.compactMap { periodAudios.first?[$0.track.number] }
     texts = source.texts
-    burns = NativeHlsVideo.canBurn(plan) ? source.burns : []
+    burns = source.burns
     self.index = index
     videoInits = videos.map { $0.initSegment() }
     audioInits = periodAudios.map { $0.mapValues { $0.initSegment() } }
@@ -499,7 +499,12 @@ final class NativeHlsPackager {
     var ok = source.canvas(track) != nil
     if ok {
       for i in periods.indices {
-        guard let decode = decoder(i), let video = NativeHlsVideo(track: periods[i].video, transcode: true, decode: decode) else {
+        // Dolby Vision profile 5 stays Dolby Vision: its base layer decodes as plain HEVC.
+        let track = periods[i].video
+        let dolbyVision = NativeHlsVideo.isDolbyVision5(track)
+        let decode = dolbyVision ? NativeFormats.video(track, baseLayer: true).map { .hardware($0) } : decoder(i)
+        guard let decode, let video = NativeHlsVideo(track: track, transcode: true, decode: decode,
+                                                     keepDolbyVision: dolbyVision) else {
           ok = false
           break
         }

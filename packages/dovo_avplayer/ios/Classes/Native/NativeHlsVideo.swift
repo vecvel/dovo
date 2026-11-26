@@ -62,11 +62,11 @@ final class NativeHlsVideo {
     return NativeHlsVideoPolicy.receiverDecodes(codecId: track.codecId, config: config)
   }
 
-  /// Whether a subtitle can be burnt into [plan]'s video: not into Dolby Vision profile 5, whose
-  /// pictures are in the stream's own colour space that only a Dolby Vision display shows right.
-  static func canBurn(_ plan: NativeMkvProbe.Plan) -> Bool {
-    guard let dv = plan.videoTrack.dolbyVision, let info = DolbyVisionInfo(dv.record) else { return true }
-    return info.profile != 5
+  /// Whether [track] is Dolby Vision profile 5 (IPT-PQ-c2 pictures that only a Dolby Vision
+  /// display turns into colour): its burn variant stays Dolby Vision (DolbyVisionBurn).
+  static func isDolbyVision5(_ track: MediaTrack) -> Bool {
+    guard let dv = track.dolbyVision, let info = DolbyVisionInfo(dv.record) else { return false }
+    return info.profile == 5 && NativeFormats.videoCodecs[track.codecId]?.0 == kCMVideoCodecType_HEVC
   }
 
   /// The rendition of [plan]'s video: passed through when the TV decodes it and [transcode] is off,
@@ -77,7 +77,9 @@ final class NativeHlsVideo {
 
   /// The rendition of one video configuration [t] (the file's, or a period's after a mid-stream
   /// change). Any codec the engine decodes can be re-encoded; only H.264 and HEVC pass through.
-  init?(track t: MediaTrack, transcode: Bool, decode: NativeVideoTranscoder.Decode?) {
+  /// [keepDolbyVision]: a re-encoded Dolby Vision profile 5 stream stays one (its burn variant:
+  /// [decode] gives the base layer's pictures, each frame keeps its RPU).
+  init?(track t: MediaTrack, transcode: Bool, decode: NativeVideoTranscoder.Decode?, keepDolbyVision: Bool = false) {
     track = t
     width = t.width
     height = t.height
@@ -107,10 +109,12 @@ final class NativeHlsVideo {
     } else {
       guard let decode else { return nil }
       let streamDepth = t.codecPrivate.map { NativeHlsVideoPolicy.bitDepth(codecId: t.codecId, config: $0) } ?? 8
-      let tenBit = max(t.bitDepth ?? 8, streamDepth) > 8
+      let dolbyVision = keepDolbyVision && Self.isDolbyVision5(t)
+      let tenBit = max(t.bitDepth ?? 8, streamDepth) > 8 || dolbyVision
       let target: NativeVideoTranscoder.Target = tenBit || known?.0 == kCMVideoCodecType_HEVC ? .hevc : .h264
+      let rpuLengthSize: Int? = dolbyVision ? t.codecPrivate.map { VideoFrames.lengthSize($0, codec: .hevc) } : nil
       guard let made = NativeVideoTranscoder(decode: decode, width: t.width, height: t.height, target: target,
-                                             tenBit: tenBit, frameNs: frameNs),
+                                             tenBit: tenBit, frameNs: frameNs, dolbyVisionLengthSize: rpuLengthSize),
             let format = made.outputFormat,
             let atoms = CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms) as? [String: Any]
       else { return nil }
@@ -119,7 +123,11 @@ final class NativeHlsVideo {
       transcoder = made
       nalCodec = nil
       lengthSize = 0
-      entry = SampleEntry(fourcc: target == .hevc ? "hvc1" : "avc1", configAtom: atomName, config: out, dolbyVision: nil)
+      if dolbyVision, let dv = t.dolbyVision {
+        entry = SampleEntry(fourcc: "dvh1", configAtom: atomName, config: out, dolbyVision: dv)
+      } else {
+        entry = SampleEntry(fourcc: target == .hevc ? "hvc1" : "avc1", configAtom: atomName, config: out, dolbyVision: nil)
+      }
     }
   }
 
@@ -371,6 +379,15 @@ final class NativeVideoTranscoder {
   let target: Target
   private(set) var outputFormat: CMVideoFormatDescription?
   private let decodeSource: Decode
+  /// Dolby Vision profile 5 (the length size of the source's NAL units): pictures stay in their
+  /// full-range base layer codewords, subtitles go in through DolbyVisionBurn and every frame
+  /// keeps its RPU.
+  private let dolbyVisionLengthSize: Int?
+  private var rpuReader = DolbyVisionRpuReader()
+  /// Each frame's RPU NAL units and what they say, by presentation time (guarded by [lock]).
+  private var rpus: [Int64: (units: [Data], rpu: DolbyVisionRpu?)] = [:]
+  /// The subtitle of the current picture as BGRA (Dolby Vision path).
+  private var subtitlePixels: CVPixelBuffer?
   private let width: Int
   private let height: Int
   private let tenBit: Bool
@@ -388,8 +405,10 @@ final class NativeVideoTranscoder {
   private var clock: Int64 = 0
   private var pendingTimes: [Int64] = []
 
-  init?(decode: Decode, width: Int, height: Int, target: Target, tenBit: Bool, frameNs: Int64) {
+  init?(decode: Decode, width: Int, height: Int, target: Target, tenBit: Bool, frameNs: Int64,
+        dolbyVisionLengthSize: Int? = nil) {
     decodeSource = decode
+    self.dolbyVisionLengthSize = dolbyVisionLengthSize
     self.width = width
     self.height = height
     self.target = target
@@ -424,7 +443,8 @@ final class NativeVideoTranscoder {
   }
 
   private var pixelFormat: OSType {
-    tenBit ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+    if dolbyVisionLengthSize != nil { return kCVPixelFormatType_420YpCbCr10BiPlanarFullRange }
+    return tenBit ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
   }
 
   private func makeEncoder() -> Bool {
@@ -543,6 +563,7 @@ final class NativeVideoTranscoder {
     defer { lock.unlock() }
     let pts = pendingTimes.isEmpty ? 0 : pendingTimes.removeFirst()
     guard status == noErr, let sample, let block = CMSampleBufferGetDataBuffer(sample) else { return }
+    let rpuUnits = rpus.removeValue(forKey: pts)?.units ?? []
     if outputFormat == nil { outputFormat = CMSampleBufferGetFormatDescription(sample) }
     var length = 0
     var pointer: UnsafeMutablePointer<CChar>?
@@ -554,6 +575,12 @@ final class NativeVideoTranscoder {
     } else {
       _ = data.withUnsafeMutableBytes { CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: length, destination: $0.baseAddress!) }
     }
+    // The frame's RPU goes back at the end of its access unit (VideoToolbox writes 4-byte lengths).
+    for unit in rpuUnits {
+      var length = UInt32(unit.count).bigEndian
+      data.append(Data(bytes: &length, count: 4))
+      data.append(unit)
+    }
     var key = true
     if let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[CFString: Any]],
        let notSync = attachments.first?[kCMSampleAttachmentKey_NotSync] as? Bool {
@@ -564,7 +591,8 @@ final class NativeVideoTranscoder {
 
   /// The picture to encode for [pixels]: as it is when the encoder takes it and nothing is drawn
   /// over it, else converted (and composed with [layer]) into one of the encoder's buffers.
-  private func prepared(_ pixels: CVPixelBuffer, layer: CIImage?) -> CVPixelBuffer? {
+  private func prepared(_ pixels: CVPixelBuffer, layer: CIImage?, ptsNs: Int64) -> CVPixelBuffer? {
+    if dolbyVisionLengthSize != nil { return preparedDolbyVision(pixels, layer: layer, ptsNs: ptsNs) }
     let fits = CVPixelBufferGetPixelFormatType(pixels) == pixelFormat
       && CVPixelBufferGetWidth(pixels) == width && CVPixelBufferGetHeight(pixels) == height
     if fits && layer == nil { return pixels }
@@ -586,6 +614,43 @@ final class NativeVideoTranscoder {
     return out
   }
 
+  /// A Dolby Vision profile 5 picture: its base layer codewords copied as decoded, the subtitle
+  /// written in as the codewords the frame's RPU turns into the subtitle's colours.
+  private func preparedDolbyVision(_ pixels: CVPixelBuffer, layer: CIImage?, ptsNs: Int64) -> CVPixelBuffer? {
+    guard CVPixelBufferGetPixelFormatType(pixels) == pixelFormat, CVPixelBufferGetWidth(pixels) == width,
+          CVPixelBufferGetHeight(pixels) == height else { return nil }
+    if layer == nil { return pixels }
+    guard let out = poolBuffer() else { return nil }
+    CVPixelBufferLockBaseAddress(pixels, .readOnly)
+    CVPixelBufferLockBaseAddress(out, [])
+    for plane in 0..<CVPixelBufferGetPlaneCount(pixels) {
+      guard let from = CVPixelBufferGetBaseAddressOfPlane(pixels, plane), let to = CVPixelBufferGetBaseAddressOfPlane(out, plane) else { continue }
+      let a = CVPixelBufferGetBytesPerRowOfPlane(pixels, plane), b = CVPixelBufferGetBytesPerRowOfPlane(out, plane)
+      for row in 0..<CVPixelBufferGetHeightOfPlane(pixels, plane) { memcpy(to + row * b, from + row * a, min(a, b)) }
+    }
+    CVPixelBufferUnlockBaseAddress(out, [])
+    CVPixelBufferUnlockBaseAddress(pixels, .readOnly)
+    CVBufferPropagateAttachments(pixels, out)
+    lock.lock()
+    let rpu = rpus[ptsNs]?.rpu
+    lock.unlock()
+    guard let layer, let rpu, let subtitle = subtitleBuffer() else { return out }
+    ciContext.render(layer, to: subtitle, bounds: CGRect(x: 0, y: 0, width: width, height: height),
+                     colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+    DolbyVisionBurn.compose(subtitle, into: out, rpu: rpu)
+    return out
+  }
+
+  /// The BGRA buffer the subtitle is drawn into (Dolby Vision path), made once.
+  private func subtitleBuffer() -> CVPixelBuffer? {
+    if let subtitlePixels { return subtitlePixels }
+    let attributes: [CFString: Any] = [kCVPixelBufferIOSurfacePropertiesKey: [:] as [CFString: Any]]
+    var made: CVPixelBuffer?
+    CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA, attributes as CFDictionary, &made)
+    subtitlePixels = made
+    return made
+  }
+
   /// Re-encodes one segment's frames (decode order, starting at a keyframe; frames marked not to
   /// encode are only decoded), drawing [overlay] over each picture; the output starts with an IDR
   /// picture and comes in presentation order. Nil when decoding fails.
@@ -596,13 +661,24 @@ final class NativeVideoTranscoder {
     lock.unlock()
 
     let wanted = Set(frames.filter(\.encode).map(\.ptsNs))
+    if let size = dolbyVisionLengthSize {
+      // Each frame's RPU, read in decode order (one may reuse an earlier one's mapping).
+      lock.lock()
+      rpus.removeAll()
+      for frame in frames {
+        let units = DolbyVisionBurn.rpuUnits(frame.data, lengthSize: size)
+        let rpu = units.first.flatMap { rpuReader.read(nal: [UInt8]($0)) }
+        if frame.encode { rpus[frame.ptsNs] = (units, rpu) }
+      }
+      lock.unlock()
+    }
     var first = true
     var lastOut = Int64.min
     let feed: (CVImageBuffer, Int64) -> Void = { [weak self] pixels, pts in
       // A late picture (deeper reordering than the window) is dropped, not sent out of order.
       guard let self, wanted.contains(pts), pts > lastOut else { return }
       lastOut = pts
-      guard let picture = self.prepared(pixels, layer: overlay?(pts)) else { return }
+      guard let picture = self.prepared(pixels, layer: overlay?(pts), ptsNs: pts) else { return }
       self.encode(picture, ptsNs: pts, keyframe: first)
       first = false
     }

@@ -19,10 +19,10 @@
 #include <arm_neon.h>
 #endif
 
-// The cosines of the reference-precision transform (x 2^14 for the 8-point, x 2^12 and the same
-// x sqrt(2) x 2^11 for the 4-point).
+// The cosines of the reference-precision transform (x sqrt(2) x 2^14 for the 8-point; x sqrt(2) x 2^12
+// for the 4-point column pass and x sqrt(2) x 2^15 for the 4-point row pass).
 enum { S1 = 22725, S2 = 21407, S3 = 19266, S4 = 16383, S5 = 12873, S6 = 8867, S7 = 4520 };
-enum { C1 = 2676, C2 = 1108, C3 = 2048, R1 = 1892, R2 = 784, R3 = 1448 };
+enum { C1 = 3784, C2 = 1567, C3 = 2896, R1 = 30274, R2 = 12540, R3 = 23170 };
 // The largest coefficient magnitude for which every sum fits in 32 bits.
 enum { WMV_SAFE = 16383 };
 
@@ -342,8 +342,9 @@ void dovo_wmv_mspel(int dxy, uint8_t *dst, const uint8_t *src, ptrdiff_t stride)
 
 // MARK: - WMV in-loop edge filter
 
-static const int8_t wmvStrength[32] = {0, 1, 1, 2, 2, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 7,
-                                       7, 7, 8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12};
+// H.263 Table J.2: the filter strength for each quantiser.
+static const int8_t wmvStrength[32] = {0, 1, 1, 2, 2, 3, 3, 4, 4, 4, 5, 5, 6, 6, 7, 7,
+                                       7, 8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12, 12};
 
 static void wmvEdgeScalar(uint8_t *p, ptrdiff_t step, ptrdiff_t along, int s) {
   for (int k = 0; k < 8; k++) {

@@ -129,10 +129,17 @@ enum VpxPixelOutput {
   /// marks VP9's RGB pictures (G in the first plane, B in the second, R in the third).
   static func make<P: VpxSample>(from picture: VpxPicture<P>, width: Int, height: Int, bitDepth: Int, rgb: Bool,
                                  color: VpxColor, factory: VpxPixelBufferFactory) -> CVPixelBuffer? {
-    var attached = color
-    if rgb { attached.matrix = nil }
     for (format, kind) in candidates(bitDepth: bitDepth, shiftX: picture.chromaShiftX, shiftY: picture.chromaShiftY,
                                      rgb: rgb, fullRange: color.fullRange) {
+      var attached = color
+      if rgb { attached.matrix = nil }
+      // Full-range samples written into a 16-bit (video-range only) format are remapped into
+      // video range, and the buffer says so.
+      var remap = false
+      if case .biPlanar(16, _, _) = kind, color.fullRange {
+        remap = true
+        attached.fullRange = false
+      }
       guard let buffer = factory.buffer(width: width, height: height, format: format, color: attached) else { continue }
       CVPixelBufferLockBaseAddress(buffer, [])
       defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
@@ -140,7 +147,7 @@ enum VpxPixelOutput {
       switch kind {
       case let .biPlanar(bits, sx, sy):
         written = writeBiPlanar(picture, to: buffer, width: width, height: height, bitDepth: bitDepth,
-                                bits: bits, outShiftX: sx, outShiftY: sy)
+                                bits: bits, outShiftX: sx, outShiftY: sy, fullToVideo: remap)
       case .bgra:
         written = writeRgb(picture, to: buffer, width: width, height: height, bitDepth: bitDepth, wide: false)
       case .rgba64:
@@ -172,8 +179,10 @@ enum VpxPixelOutput {
       case (10, 1, 0, true): return kCVPixelFormatType_422YpCbCr10BiPlanarFullRange
       case (10, 0, 0, false): return kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange
       case (10, 0, 0, true): return kCVPixelFormatType_444YpCbCr10BiPlanarFullRange
-      case (16, 1, 0, false): return kCVPixelFormatType_422YpCbCr16BiPlanarVideoRange
-      case (16, 0, 0, false): return kCVPixelFormatType_444YpCbCr16BiPlanarVideoRange
+      // 16-bit formats exist in video range only; full-range samples are remapped into it (losslessly
+      // at 16 bits), so 12-bit full-range video keeps all its bits.
+      case (16, 1, 0, _): return kCVPixelFormatType_422YpCbCr16BiPlanarVideoRange
+      case (16, 0, 0, _): return kCVPixelFormatType_444YpCbCr16BiPlanarVideoRange
       default: return nil
       }
     }
@@ -193,31 +202,48 @@ enum VpxPixelOutput {
     height >= 256 ? min(VpxParallel.cores, 8) : 1
   }
 
-  /// How a source sample becomes an output sample: `min((v + round) >> down, maxValue) << up`.
+  /// How a source sample becomes an output sample: `min((v + round) >> down, maxValue) << up`;
+  /// or, for full-range samples in a 16-bit video-range format, the full range mapped onto the
+  /// video one (luma 4096...60160, chroma 4096...61440 around 32768), one-to-one at 16 bits.
   private struct Conversion {
     let down: Int32
     let up: Int32
     let round: Int32
     let maxValue: Int32
+    /// Full-to-video remap: 0 none, 1 luma, 2 chroma.
+    let remap: Int32
+    /// Luma: `4096 + (v * lumaScale + 2^14) >> 15`. Chroma: `32768 + (v - half) * chromaScale`.
+    let lumaScale: Int32
+    let chromaScale: Int32
+    let half: Int32
 
-    init(bitDepth: Int, bits: Int) {
+    init(bitDepth: Int, bits: Int, fullToVideo: Int32 = 0) {
       let kept = bits == 16 ? bitDepth : min(bitDepth, bits)
       down = Int32(bitDepth - kept)
       up = Int32(bits == 8 ? 0 : 16 - kept)
       round = down > 0 ? 1 << (down - 1) : 0
       maxValue = (1 << Int32(kept)) - 1
+      remap = bits == 16 ? fullToVideo : 0
+      let levels = Double((1 << bitDepth) - 1)
+      lumaScale = Int32((56064 / levels * 32768).rounded())
+      chromaScale = Int32(57344 >> bitDepth)
+      half = Int32(1 << (bitDepth - 1))
     }
 
-    var identity: Bool { down == 0 && up == 0 }
+    var identity: Bool { down == 0 && up == 0 && remap == 0 }
 
     @inline(__always)
     func apply(_ v: SIMD8<Int32>) -> SIMD8<Int32> {
+      if remap == 1 { return SIMD8(repeating: 4096) &+ ((v &* lumaScale &+ 16384) &>> 15) }
+      if remap == 2 { return SIMD8(repeating: 32768) &+ ((v &- half) &* chromaScale) }
       if down == 0 { return v &<< up }
       return pointwiseMin((v &+ round) &>> down, SIMD8(repeating: maxValue)) &<< up
     }
 
     @inline(__always)
     func apply(_ v: Int32) -> Int32 {
+      if remap == 1 { return 4096 + ((v * lumaScale + 16384) >> 15) }
+      if remap == 2 { return 32768 + (v - half) * chromaScale }
       if down == 0 { return v << up }
       return min((v + round) >> down, maxValue) << up
     }
@@ -227,12 +253,13 @@ enum VpxPixelOutput {
   /// output shift); a fallback output with fewer chroma samples than the source averages them.
   private static func writeBiPlanar<P: VpxSample>(_ picture: VpxPicture<P>, to buffer: CVPixelBuffer, width: Int,
                                                   height: Int, bitDepth: Int, bits: Int,
-                                                  outShiftX: Int, outShiftY: Int) -> Bool {
+                                                  outShiftX: Int, outShiftY: Int, fullToVideo: Bool = false) -> Bool {
     guard let yRaw = CVPixelBufferGetBaseAddressOfPlane(buffer, 0),
           let cRaw = CVPixelBufferGetBaseAddressOfPlane(buffer, 1) else { return false }
     let yStride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
     let cStride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 1)
-    let conv = Conversion(bitDepth: bitDepth, bits: bits)
+    let lumaConv = Conversion(bitDepth: bitDepth, bits: bits, fullToVideo: fullToVideo ? 1 : 0)
+    let conv = Conversion(bitDepth: bitDepth, bits: bits, fullToVideo: fullToVideo ? 2 : 0)
     let sx = picture.chromaShiftX, sy = picture.chromaShiftY
     let cw = (width + outShiftX) >> outShiftX
     let ch = (height + outShiftY) >> outShiftY
@@ -245,9 +272,9 @@ enum VpxPixelOutput {
       for y in y0..<y1 {
         let src = picture.y.row(y)
         if bits == 8 {
-          lumaRow(src, (yRaw + y * yStride).assumingMemoryBound(to: UInt8.self), width, conv)
+          lumaRow(src, (yRaw + y * yStride).assumingMemoryBound(to: UInt8.self), width, lumaConv)
         } else {
-          lumaRow(src, (yRaw + y * yStride).assumingMemoryBound(to: UInt16.self), width, conv)
+          lumaRow(src, (yRaw + y * yStride).assumingMemoryBound(to: UInt16.self), width, lumaConv)
         }
       }
       let c0 = band * ch / bands, c1 = (band + 1) * ch / bands
