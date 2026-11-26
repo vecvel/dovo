@@ -239,6 +239,25 @@ yet**. Resume each one by building the harness first, then continuing the list b
 - [ ] AirPlay on the owner's Apple TV: every container and every subtitle kind, burned in.
 - [ ] Play the owner's own library and log every file that fails.
 
+## 3B. Links, Share on Wi-Fi and downloads for every media kind (owner 2026-11-27)
+
+What already works for video reaches photos and documents too, and audio when its slice (S10) is
+built.
+
+- [ ] **Open any link**: a link to an image, a video or a document (PDF, Office, text, e-book,
+      archive) opens in Dovo's own viewer for that kind, from Open link, the share sheet, the
+      clipboard and `dovo://` links; the format is told by the content (not only the extension),
+      and each viewer streams or downloads the file as it needs.
+- [ ] **Share on Wi-Fi** serves photos (single and albums, with full-size and preview images) and
+      documents (PDF and the formats the browser can show; the rest offered as a download) next to
+      videos, from the same viewers' Share on Wi-Fi.
+- [ ] **Nearby on Wi-Fi** lists and opens shared photos and documents from another Dovo on the
+      network, in their viewers.
+- [ ] **Download while sharing**: the other device (a Dovo or a browser) can save the shared
+      video, photo or document, with progress, resume after a drop, and the original file and name.
+- [ ] **Audio (with S10)**: audio links open in the audio player; Share on Wi-Fi, Nearby on Wi-Fi
+      and downloads cover audio the same way.
+
 ## 4. Step 6: iOS without libmpv/FFmpeg (branch `step6`, code done 2026-11-25, compile-checked)
 
 - [x] The hybrid player's fallback on iOS is the native engine (`AvPlayerEngine.forceNative`):

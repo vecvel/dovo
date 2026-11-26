@@ -8,6 +8,7 @@ import '../theme/dovo_theme.dart';
 import '../theme/dovo_tokens.dart';
 import 'dovo_bar_edge.dart';
 import 'dovo_icon_button.dart';
+import 'dovo_keyboard_skirt.dart';
 import 'dovo_row_layout.dart';
 import 'dovo_toast.dart';
 import '../icons/dovo_icons.dart';
@@ -345,7 +346,10 @@ class _DovoSheetState extends State<_DovoSheet> with SingleTickerProviderStateMi
       right: math.max(0.0, insetRight - sideGap),
     );
 
-    final sheet = DecoratedBox(
+    // The keyboard's rounded corners show this surface, not what lies under it.
+    final sheet = DovoKeyboardSkirt(
+      color: DovoColors.surface,
+      child: DecoratedBox(
       key: _sheetKey,
       // §8 bottom sheet: surface, continuous top radius 24, hairline depth.
       decoration: ShapeDecoration(
@@ -433,6 +437,7 @@ class _DovoSheetState extends State<_DovoSheet> with SingleTickerProviderStateMi
           ),
         ),
       ),
+    ),
     );
 
     return dovoOverlayScope(

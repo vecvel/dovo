@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../foundation/dovo_internal.dart';
 import '../theme/dovo_theme.dart';
 import '../theme/dovo_tokens.dart';
+import 'dovo_keyboard_skirt.dart';
 import 'dovo_sheet.dart';
 
 /// The two resting heights of a [DovoDockedPanel].
@@ -290,7 +291,10 @@ class _DovoDockedPanelState extends State<DovoDockedPanel> {
               )
             : Padding(padding: padding, child: widget.child);
 
-    final panel = DecoratedBox(
+    // The keyboard's rounded corners show this surface, not what lies under it.
+    final panel = DovoKeyboardSkirt(
+      color: DovoColors.surface,
+      child: DecoratedBox(
       position: DecorationPosition.foreground,
       decoration: const BoxDecoration(borderRadius: DovoRadius.sheetTop, border: DovoBorders.all),
       child: DecoratedBox(
@@ -327,6 +331,7 @@ class _DovoDockedPanelState extends State<DovoDockedPanel> {
           ),
         ),
       ),
+    ),
     );
 
     return dovoOverlayScope(

@@ -76,13 +76,16 @@ class HomeSelectionBar extends ConsumerWidget {
                 container: true,
                 explicitChildNodes: true,
                 label: 'Selection',
-                // The bottom tab bar's look (owner 2026-11-23): `surface` at 92 %, square corners and
-                // the same 0.5 pt top hairline, full width.
-                child: DecoratedBox(
+                // A solid `surface` bar (owner 2026-11-27: nothing shows through it), square corners
+                // and the tab bar's 0.5 pt top hairline, full width; with the keyboard up its colour
+                // runs on behind the keyboard so the keyboard's rounded corners show the bar.
+                child: DovoKeyboardSkirt(
+                  color: DovoColors.surface,
+                  child: DecoratedBox(
                   key: const ValueKey('home-selection-bar'),
-                  decoration: BoxDecoration(
-                    color: DovoColors.surface.withValues(alpha: 0.92),
-                    border: const Border(top: BorderSide(color: DovoColors.hairline, width: DovoBorders.width)),
+                  decoration: const BoxDecoration(
+                    color: DovoColors.surface,
+                    border: Border(top: BorderSide(color: DovoColors.hairline, width: DovoBorders.width)),
                   ),
                   child: Padding(
                     // 12 pt under the action row so the buttons don't sit on the tab bar's line
@@ -142,7 +145,8 @@ class HomeSelectionBar extends ConsumerWidget {
                                     for (final action in group.actions)
                                       Padding(
                                         padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.xxs),
-                                        child: DovoButton.tonal(
+                                        // The app's own solid button (owner 2026-11-27), not a see-through tint.
+                                        child: DovoButton.secondary(
                                           key: ValueKey('selection-action-${action.id}'),
                                           label: action.label,
                                           icon: action.icon,
@@ -158,6 +162,7 @@ class HomeSelectionBar extends ConsumerWidget {
                       ],
                     ),
                   ),
+                ),
                 ),
               ),
             ),
