@@ -315,7 +315,11 @@ class DovoLibraryRow extends StatelessWidget {
           curve: DovoMotion.curve,
           constraints: const BoxConstraints(minHeight: 52),
           padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 4, 8),
-          decoration: ShapeDecoration(color: background, shape: DovoDepth.shape(DovoRadius.controlAll)),
+          // Inside a grouped card the fill follows the card's corners; on its own it is rounded.
+          decoration: ShapeDecoration(
+            color: background,
+            shape: DovoDepth.shape(DovoGroupScope.cornersOf(context) ?? DovoRadius.controlAll),
+          ),
           foregroundDecoration: DovoDepth.focusRing(focused: state.focused),
           child: Row(
             children: [
@@ -367,7 +371,8 @@ class DovoLibraryGroup extends StatelessWidget {
         children: [
           for (var i = 0; i < children.length; i++) ...[
             if (dividers && i > 0) const DovoRowDivider(),
-            children[i],
+            // Each row's fill follows the card: rounded only on the card's own corners.
+            DovoGroupScope(corners: DovoGroupScope.cornersAt(i, children.length), child: children[i]),
           ],
         ],
       ),
