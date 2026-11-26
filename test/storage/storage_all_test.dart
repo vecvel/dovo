@@ -124,7 +124,7 @@ class _Contributor extends StorageContributor {
   @override
   String get subtitle => 'Kept by the editor.';
   @override
-  IconData get icon => DovoIcons.editor;
+  IconData get icon => DovoIcons.editVideo;
 
   @override
   Stream<StorageContributorUsage> watchUsage() async* {

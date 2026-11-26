@@ -101,7 +101,8 @@ abstract final class DovoIcons {
   /// An editor project: a clapperboard.
   static const DovoIconData project = DovoIconData(IconData(0xE01B, fontFamily: _f));
 
-  /// The video editor (the Edit tab's glyph): a page with a pencil.
+  /// The Editor (the Edit tab's glyph, the hub of every editing tool): a page with a pencil. The
+  /// video editor itself is [editVideo].
   static const DovoIconData editor = DovoIconData(IconData(0xE01C, fontFamily: _f));
 
   /// The library (the Library tab's glyph): a page with a play mark.
@@ -269,6 +270,10 @@ abstract final class DovoIcons {
 
   /// Edit a photo: a wand with sparkles.
   static const DovoIconData editPhoto = DovoIconData(IconData(0xE12F, fontFamily: _f));
+
+  /// The video editor and editing a video (Edit video, Settings › Video editor, its caches): a
+  /// screen with a play mark and a pencil.
+  static const DovoIconData editVideo = DovoIconData(IconData(0xE153, fontFamily: _f));
 
   /// AI features: sparkles.
   static const DovoIconData ai = DovoIconData(IconData(0xE130, fontFamily: _f));
@@ -964,6 +969,7 @@ abstract final class DovoIcons {
     upload,
     edit,
     editPhoto,
+    editVideo,
     ai,
     sign,
     annotate,
@@ -1665,6 +1671,15 @@ abstract final class DovoIcons {
       DovoIconPath.stroke('M17.52 3.37L20.63 6.48L17.09 10.02L13.98 6.91z'),
       DovoIconPath.stroke('M12.57 5.49L18.51 11.43'),
       DovoIconPath.stroke('M14.55 7.47L7.47 14.55L5.99 18.01L9.45 16.53L16.53 9.45'),
+    ]),
+    0xE153: DovoIconDrawing('editVideo', [
+      DovoIconPath.stroke('M5.5 5h13a3 3 0 0 1 3 3v2.5M11.5 19h-6a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3'),
+      DovoIconPath.fill('M8.8 9.3v5.4L13.3 12z'),
+      DovoIconPath.stroke('M8.8 9.3v5.4L13.3 12z'),
+      DovoIconPath.erase('M22.03 12.97L14.53 20.47', width: 6.2),
+      DovoIconPath.fill('M21.32 10.99L24.01 13.68L17.22 20.47L14.53 17.78z'),
+      DovoIconPath.fill('M14.25 18.07L16.93 20.75L13.4 21.6z'),
+      DovoIconPath.fill('M22.45 9.86L25.14 12.55L24.43 13.26L21.74 10.57z'),
     ]),
     0xE200: DovoIconDrawing('playbackSpeed', [
       DovoIconPath.stroke('M6.34 17.66A8 8 0 1 1 17.66 17.66'),

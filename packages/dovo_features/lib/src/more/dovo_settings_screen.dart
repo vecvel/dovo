@@ -154,7 +154,7 @@ class DovoSettingsScreen extends StatelessWidget {
                     children: [
                       SettingsNavRow(
                         key: const ValueKey('settings-video-editor'),
-                        icon: DovoIcons.editor,
+                        icon: DovoIcons.editVideo,
                         title: 'Video editor',
                         subtitle: 'Proxy media, preview quality and new projects',
                         onTap: openEditorSettings,
