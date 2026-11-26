@@ -52,7 +52,8 @@ class DovoQueueSheet extends ConsumerWidget {
           ],
         ),
         Flexible(
-          child: queue.items.isEmpty
+          // 12 pt under the header line, measured to what the first row draws.
+          child: DovoSheetTopGap(child: queue.items.isEmpty
               ? SingleChildScrollView(
                   // The home indicator's space scrolls with the content (no fixed band under it).
                   padding: EdgeInsets.only(bottom: dovoSheetBottomInset(context)),
@@ -98,7 +99,7 @@ class DovoQueueSheet extends ConsumerWidget {
                       onRemove: () => queueCtrl.remove(index),
                     );
                   },
-                ),
+                )),
         ),
       ],
     );

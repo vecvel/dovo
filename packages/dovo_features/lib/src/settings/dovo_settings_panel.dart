@@ -88,7 +88,8 @@ class _DovoSettingsPanelState extends ConsumerState<DovoSettingsPanel> {
                 DovoSpacing.page,
                 DovoSpacing.page + dovoSheetBottomInset(context),
               ),
-              child: Consumer(
+              // 12 pt under the header line, measured to what the first row or card draws.
+              child: DovoSheetTopGap(child: Consumer(
                 builder: (context, ref, _) {
                   final state = ref.watch(playerControllerProvider);
                   final playerCtrl = ref.read(playerControllerProvider.notifier);
@@ -103,7 +104,7 @@ class _DovoSettingsPanelState extends ConsumerState<DovoSettingsPanel> {
                     SettingsCategory.shortcuts => _buildShortcutsMenu(),
                   };
                 },
-              ),
+              )),
             ),
           ),
         ),

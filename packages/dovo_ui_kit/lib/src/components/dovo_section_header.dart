@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/dovo_theme.dart';
+import 'dovo_row_layout.dart';
 import '../theme/dovo_tokens.dart';
 import 'dovo_button.dart';
 
@@ -97,6 +98,7 @@ class DovoSectionHeader extends StatelessWidget {
       ],
     );
 
+    final top = padding.resolve(Directionality.of(context)).top;
     final header = Padding(
       padding: padding,
       child: action == null
@@ -121,9 +123,10 @@ class DovoSectionHeader extends StatelessWidget {
               },
             ),
     );
-    if (action == null) return header;
+    // What it draws starts after its top padding (a sheet measures the gap under its line to it).
+    if (action == null) return DovoTopInset(inset: top, child: header);
     final insets = padding.resolve(Directionality.of(context));
-    return _HeaderHitSlop(top: insets.top, bottom: insets.bottom, child: header);
+    return DovoTopInset(inset: top, child: _HeaderHitSlop(top: insets.top, bottom: insets.bottom, child: header));
   }
 }
 

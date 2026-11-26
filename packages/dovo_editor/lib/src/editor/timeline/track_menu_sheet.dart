@@ -516,7 +516,8 @@ class TrackMenuSheet extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           DovoSheetHeader(title: TrackStrings.menuTitle(lane.displayName)),
-          Padding(
+          DovoSheetTopGap(
+            child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.lg),
             child: DovoRowBleed(
               padding: DovoSpacing.lg,
@@ -539,6 +540,7 @@ class TrackMenuSheet extends ConsumerWidget {
             },
               ),
             ),
+          ),
           ),
         ],
       ),

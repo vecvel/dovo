@@ -5,6 +5,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../icons/dovo_icon.dart';
@@ -259,4 +260,157 @@ class _RenderRowBleed extends RenderProxyBox {
 
   @override
   void applyPaintTransform(RenderBox child, Matrix4 transform) => transform.translateByDouble(-_bleed, 0, 0, 1);
+}
+
+
+/// Marks what [child] draws as starting [inset] below its top edge (a section header's top
+/// padding), so [DovoSheetTopGap] can measure the gap under a sheet's header line to it.
+class DovoTopInset extends SingleChildRenderObjectWidget {
+  const DovoTopInset({super.key, required this.inset, required super.child});
+
+  /// From the child's top to what it draws.
+  final double inset;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderTopInset(inset);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderTopInset renderObject) => renderObject.inset = inset;
+}
+
+class _RenderTopInset extends RenderProxyBox {
+  _RenderTopInset(this._inset);
+
+  double _inset;
+  double get inset => _inset;
+  set inset(double value) {
+    if (value == _inset) return;
+    _inset = value;
+    markParentNeedsLayout();
+  }
+}
+
+/// The space between a sheet's header line and its content: [gap] (12 pt, the padding rule)
+/// measured to what the content draws first. A row outside a card draws its icon and text 12 pt
+/// inside its own frame, and a section header after its top padding, so the content moves up by
+/// that much; a card, picker, field or note sits [gap] under the line.
+class DovoSheetTopGap extends SingleChildRenderObjectWidget {
+  const DovoSheetTopGap({super.key, this.gap = DovoRowMetrics.inset, required super.child});
+
+  /// Line to what is drawn.
+  final double gap;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderSheetTopGap(gap);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderSheetTopGap renderObject) => renderObject.gap = gap;
+}
+
+class _RenderSheetTopGap extends RenderProxyBox {
+  _RenderSheetTopGap(this._gap);
+
+  double _gap;
+  set gap(double value) {
+    if (value == _gap) return;
+    _gap = value;
+    markNeedsLayout();
+  }
+
+  /// Where the child sits under this box's top (negative: it starts above, over its own space).
+  double _shift = 0;
+
+  /// How far below the child's top its first drawn thing starts, as measured after the last frame
+  /// (null: not measured yet, or nothing to tell).
+  double? _drawn;
+  bool _measureScheduled = false;
+
+  /// How far below the child's top its first drawn thing starts (a row's icon and text, a section
+  /// header's title, a card's edge, a picture or a line of text, after any padding or spacer
+  /// above them), or null when that can't be told. Only called once the frame is laid out.
+  double? _firstDrawn(RenderBox child) {
+    double topOf(RenderObject node) => MatrixUtils.transformPoint(node.getTransformTo(child), Offset.zero).dy;
+    // Depth first, children in order: the first marked row or header, or the first thing that
+    // paints; empty spacers (a SizedBox, a Padding with nothing in it) are passed over.
+    double? visit(RenderObject node, int depth) {
+      if (depth > 64 || !node.attached) return null;
+      if (node is RenderBox && !node.hasSize) return null;
+      final inset = switch (node) {
+        _RenderRowBleed() => DovoRowMetrics.inset,
+        _RenderTopInset(:final inset) => inset,
+        _ => null,
+      };
+      if (inset != null) return topOf(node) + inset;
+      if (node is RenderDecoratedBox || node is RenderPhysicalModel || node is RenderPhysicalShape || node is RenderParagraph ||
+          node is RenderImage || node is RenderCustomPaint || node is RenderEditable || node is RenderClipRRect ||
+          node is RenderClipRSuperellipse) {
+        return topOf(node);
+      }
+      double? found;
+      node.visitChildren((c) => found ??= visit(c, depth + 1));
+      return found;
+    }
+
+    return visit(child, 0);
+  }
+
+  /// Measures what the child draws first once the frame is done, and lays out again when the
+  /// gap has to change (the content moves; it isn't laid out again).
+  void _scheduleMeasure() {
+    if (_measureScheduled) return;
+    _measureScheduled = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _measureScheduled = false;
+      final child = this.child;
+      if (!attached || child == null || !child.hasSize) return;
+      final drawn = _firstDrawn(child);
+      if ((drawn ?? -1) != (_drawn ?? -1) && ((drawn ?? 0) - (_drawn ?? 0)).abs() > 0.25) {
+        _drawn = drawn;
+        markNeedsLayout();
+      }
+    });
+  }
+
+  @override
+  void performLayout() {
+    final child = this.child;
+    if (child == null) {
+      size = constraints.smallest;
+      return;
+    }
+    final inner = constraints.hasBoundedHeight
+        ? constraints.copyWith(minHeight: 0, maxHeight: math.max(0.0, constraints.maxHeight - _gap))
+        : constraints.copyWith(minHeight: 0);
+    child.layout(inner, parentUsesSize: true);
+    final drawn = _drawn;
+    _shift = drawn == null ? _gap : _gap - drawn;
+    (child.parentData! as BoxParentData).offset = Offset(0, _shift);
+    size = constraints.constrain(Size(child.size.width, math.max(0.0, child.size.height + _shift)));
+    _scheduleMeasure();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final child = this.child;
+    if (child != null) context.paintChild(child, offset.translate(0, _shift));
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    final child = this.child;
+    if (child == null) return false;
+    return result.addWithPaintOffset(
+      offset: Offset(0, _shift),
+      position: position,
+      hitTest: (result, transformed) => child.hitTest(result, position: transformed),
+    );
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) => transform.translateByDouble(0, _shift, 0, 1);
+
+  @override
+  void setupParentData(RenderObject child) {
+    if (child.parentData is! BoxParentData) child.parentData = BoxParentData();
+  }
 }
