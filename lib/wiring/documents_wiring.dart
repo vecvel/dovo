@@ -41,23 +41,8 @@ import 'dart:isolate';
 import 'package:dovo_documents/dovo_documents.dart';
 import 'package:dovo_domain/dovo_domain.dart' as domain show LibraryFolder;
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_features/src/library/file_actions/file_actions.dart'
-    show
-        CompressPdfHandler,
-        anchorOf,
-        compressPdfHandlerProvider,
-        fileActionIcon,
-        fileActionId,
-        fileActionLabel,
-        fileMenuActions,
-        fileOutPortProvider,
-        libraryFileActionsProvider,
-        runFileAction;
-import 'package:dovo_features/src/library/filters/filter_providers.dart' show linkedDocumentsProvider;
-import 'package:dovo_features/src/library/import/import_providers.dart';
-import 'package:dovo_features/src/library/import/incoming_intents.dart';
-import 'package:dovo_features/src/library/organise/organise_providers.dart' show recordLibraryOpenProvider;
-import 'package:dovo_features/src/player/dovo_player_actions.dart';
+import 'package:dovo_features/files_home.dart';
+import 'package:dovo_features/player_actions.dart';
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_library_native/dovo_library_native.dart' show IncomingAction, NativeBackupFlags, NativeInbox;
 import 'package:dovo_pdf/dovo_pdf.dart'

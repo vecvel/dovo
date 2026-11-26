@@ -16,7 +16,7 @@ import 'dart:io' show Directory, Platform;
 
 import 'package:dovo_data/dovo_data.dart' show AppStorage;
 import 'package:dovo_downloads/dovo_downloads.dart';
-import 'package:dovo_features/src/player/link_save.dart';
+import 'package:dovo_features/player_actions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
