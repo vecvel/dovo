@@ -78,7 +78,7 @@ struct M4vVol {
   /// Whether the layer uses only tools the decoder implements.
   var isSupported: Bool {
     shape == 0 && sprite != .staticSprite && !scalable && bitsPerPixel == 8 && width > 0 && height > 0
-      && width <= 4096 && height <= 4096 && !reversibleVlc
+      && width <= 4096 && height <= 4096
   }
 
   /// Whether a hardware MPEG-4 Visual decoder (Simple profile tools only) can take the stream.
@@ -341,7 +341,11 @@ struct M4vVop {
       if vol.reducedResolution, type == .p || type == .i { r.skip(1) }
       r.skip(3) // intra_dc_vlc_thr
       if vol.interlaced { r.skip(2) }
-      if type == .s, vol.sprite != .none { continue } // trajectory before the quantiser: unchecked
+      // An S-VOP's sprite trajectory sits before the quantiser: the width can't be ruled out.
+      if type == .s, vol.sprite != .none {
+        found.insert(width)
+        continue
+      }
       if r.read(vol.quantPrecision) != 0, !r.overrun { found.insert(width) }
     }
     return found

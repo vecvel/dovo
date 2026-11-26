@@ -11,8 +11,8 @@
 // - Quantisation: H.263 and MPEG (matrices, mismatch control); intra DC by its own code or with
 //   the AC codes (intra_dc_vlc_thr); the three escape modes.
 // - Error resilience: resync markers with video packet headers (and their header extension), data
-//   partitioning (without reversible codes), H.263 GOB headers; damaged macroblocks are concealed
-//   from the reference picture.
+//   partitioning with or without reversible codes (the texture partition read forwards), H.263 GOB
+//   headers; damaged macroblocks are concealed from the reference picture.
 // - Packed bitstreams (two VOPs in one AVI chunk, then a not-coded placeholder) decode like any
 //   other: every VOP of a packet is decoded in turn and its time comes from the VOP clock.
 // - Pictures leave in presentation order (a reference is held until the next one arrives unless
@@ -38,6 +38,10 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
 
   // Geometry and pictures.
   private var mbW = 0, mbH = 0, mbCount = 0
+  /// Where a reference's edge samples start repeating outwards: the macroblock grid (the samples
+  /// decoded past the display size stay part of the reference), as encoders predict.
+  private var edgeWidth: Int { mbW * 16 }
+  private var edgeHeight: Int { mbH * 16 }
   private var store: MbStore?
   private var older: M4vFrame?
   private var previous: M4vFrame?
@@ -65,6 +69,9 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
   private var running = 1
   private var scan: UnsafePointer<UInt8> = M4vDecoderScans.zigzag
   private var gmc = M4vGmc()
+  /// Whether the texture being read uses the reversible codes (the texture partition of a
+  /// data-partitioned packet when the layer says reversible_vlc).
+  private var reversibleTexture = false
   private let blocks = UnsafeMutablePointer<Int16>.allocate(capacity: 64 * 6)
   private let scratch = UnsafeMutablePointer<UInt8>.allocate(capacity: 24 * 48)
 
@@ -361,12 +368,12 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
     let job = BJob(frame: frame, past: past, future: future, store: store, context: context, ns: ns)
     jobs.append(job)
     pending.append(.job(job))
-    let visibleWidth = width, visibleHeight = height
+    let edgeWidth = edgeWidth, edgeHeight = edgeHeight
     Self.workers.async(group: job.done) {
       var r = M4vBitReader(context.buffer, from: start >> 3, to: end)
       r.seek(bit: start)
       context.decodeB(&r, into: frame)
-      frame.extendEdges(visibleWidth: visibleWidth, visibleHeight: visibleHeight)
+      frame.extendEdges(visibleWidth: edgeWidth, visibleHeight: edgeHeight)
     }
   }
 
@@ -396,7 +403,9 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
     vop = header
     qpel = vol.quarterSample && syntax == .mpeg4
     interlaced = vol.interlaced && syntax == .mpeg4
-    if header.type == .s { gmc = M4vGmc(vop: header, vol: vol) }
+    if header.type == .s {
+      gmc = M4vGmc(vop: header, vol: vol, qpel: qpel, edgeWidth: edgeWidth, edgeHeight: edgeHeight)
+    }
     var r = M4vBitReader(buffer, from: start >> 3, to: end)
     r.seek(bit: start)
     if header.type == .b, Self.frameThreading, mbCount >= Self.threadingMinMacroblocks {
@@ -405,7 +414,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
     }
     if header.type == .b {
       decodeB(&r, into: target)
-      target.extendEdges(visibleWidth: width, visibleHeight: height)
+      target.extendEdges(visibleWidth: edgeWidth, visibleHeight: edgeHeight)
       emit(target, ns)
       return
     }
@@ -417,7 +426,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
       waitForReaders(of: target, store)
     }
     decodeReference(&r, into: target)
-    target.extendEdges(visibleWidth: width, visibleHeight: height)
+    target.extendEdges(visibleWidth: edgeWidth, visibleHeight: edgeHeight)
     if let pending = pendingNs, let previous { emit(previous, pending) }
     pendingNs = nil
     // Rotate: the new picture becomes the newest reference.
@@ -594,7 +603,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
         if vop.type == .s {
           predictGmc(mbx: mbx, mby: mby, frame: frame)
           store.type[mb] = MbKind.gmcSkipped
-          let v = gmc.vector(mbx: mbx, mby: mby, qpel: qpel)
+          let v = gmc.vector(mbx: mbx, mby: mby)
           for k in 0..<4 { store.mvs[mb * 4 + k] = v }
         } else {
           copyMacroblock(mbx: mbx, mby: mby, frame: frame)
@@ -640,7 +649,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
     let mb = mby * mbW + mbx
     if h.mcsel {
       store.type[mb] = MbKind.gmc
-      let v = gmc.vector(mbx: mbx, mby: mby, qpel: qpel)
+      let v = gmc.vector(mbx: mbx, mby: mby)
       for k in 0..<4 {
         h.mv[k] = v
         store.mvs[mb * 4 + k] = v
@@ -915,6 +924,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
   /// Transform coefficients of one block into [blk] (raster order) from scan position [start].
   private func readCoefficients(_ r: inout M4vBitReader, _ blk: UnsafeMutablePointer<Int16>, start: Int,
                                 intraTable: Bool, scan: UnsafePointer<UInt8>) -> Bool {
+    if reversibleTexture { return readReversibleCoefficients(&r, blk, start: start, intraTable: intraTable, scan: scan) }
     let table = intraTable ? M4vTables.intraCoefficients : M4vTables.interCoefficients
     let intraIndex = intraTable ? 1 : 0
     var i = start
@@ -961,6 +971,38 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
         if level >= 128 { level -= 256 }
         if level == 0 { return false }
       }
+      i += run
+      guard i < 64 else { return false }
+      blk[Int(scan[i])] = Int16(clamping: level)
+      i += 1
+      if last == 1 { return true }
+      if r.overrun { return false }
+    }
+  }
+
+  /// Transform coefficients coded with the reversible codes (14496-2 Table B-23), read forwards.
+  /// An escape is followed by a marker, last, a 6-bit run, a marker, an 11-bit level magnitude, a
+  /// marker, the escape again and the sign, so the code reads the same from either end.
+  private func readReversibleCoefficients(_ r: inout M4vBitReader, _ blk: UnsafeMutablePointer<Int16>, start: Int,
+                                          intraTable: Bool, scan: UnsafePointer<UInt8>) -> Bool {
+    let table = intraTable ? M4vTables.reversibleIntraCoefficients : M4vTables.reversibleInterCoefficients
+    var i = start
+    while true {
+      guard let symbol = r.vlc(table) else { return false }
+      var last: Int, run: Int, level: Int
+      if symbol != M4vTables.coefficientEscape {
+        last = symbol >> 16
+        run = (symbol >> 8) & 0xFF
+        level = symbol & 0xFF
+      } else {
+        guard r.flag() else { return false }
+        last = r.read(1)
+        run = r.read(6)
+        guard r.flag() else { return false }
+        level = r.read(11)
+        guard r.flag(), r.read(4) == 0, level > 0 else { return false }
+      }
+      if r.flag() { level = -level }
       i += run
       guard i < 64 else { return false }
       blk[Int(scan[i])] = Int16(clamping: level)
@@ -1210,7 +1252,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
         }
         if h.notCoded {
           store.type[mb] = vop.type == .s ? MbKind.gmcSkipped : MbKind.skipped
-          let v = vop.type == .s ? gmc.vector(mbx: mbx, mby: mby, qpel: qpel) : .zero
+          let v = vop.type == .s ? gmc.vector(mbx: mbx, mby: mby) : .zero
           for k in 0..<4 { store.mvs[mb * 4 + k] = v }
         } else {
           h.type = code >> 2
@@ -1256,6 +1298,8 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
       }
     }
     // Partition 3: texture, and reconstruction.
+    reversibleTexture = vol?.reversibleVlc ?? false
+    defer { reversibleTexture = false }
     for (n, h) in headers.enumerated() {
       let m = from + n, mbx = m % mbW, mby = m / mbW
       if h.notCoded {
@@ -1295,7 +1339,9 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
         continue
       }
       let colocated = store.type[mb]
-      if colocated == MbKind.skipped || colocated == MbKind.gmcSkipped {
+      // A macroblock skipped in the future reference skips here too; a not-coded GMC macroblock of
+      // an S-VOP is not skipped (it moved with the global motion), so it predicts as usual.
+      if colocated == MbKind.skipped {
         predictMacroblock(from: past, into: frame, mbx: mbx, mby: mby, type: 0, fieldPred: false, fieldRefs: 0,
                           mv: [.zero, .zero, .zero, .zero], rounding: 0, average: false)
         mb += 1
@@ -1474,98 +1520,204 @@ enum M4vDecoderScans {
   static let alternateVertical = make(M4vTables.alternateVertical)
 }
 
-/// Global motion compensation of an S-VOP (14496-2 §7.8): one warping point is a translation at
-/// sprite precision; two or three points an affine warp evaluated per sample.
+/// Global motion compensation of an S-VOP (14496-2 §7.8). The warping points give the sprite
+/// reference points; the integer warp of §7.8.4/§7.8.5 maps every sample (i, j) of the picture to
+/// a position in 1/s sample units (s = 2 << sprite_warping_accuracy):
+///
+///   x = (offset.x + dxx·i + dxy·j) >> shift,  y = (offset.y + dyx·i + dyy·j) >> shift
+///
+/// which is then read with s-step bilinear interpolation, positions held inside the reference
+/// picture. One point (or a warp that comes out as a pure translation) is a translation at
+/// sprite precision; two points a rotation and zoom; three points a full affine warp. Chroma uses
+/// its own offset and two more bits of shift (its samples sit between luma samples).
 struct M4vGmc {
-  private var points = 0
-  private var accuracy = 0
-  /// One point: the luma and chroma offsets in 1/s sample units.
+  /// Whether the warp is a translation ([lumaOffset] / [chromaOffset] in 1/s units).
+  private var translation = true
   private var lumaOffset = SIMD2<Int>.zero
   private var chromaOffset = SIMD2<Int>.zero
-  /// Two or three points: luma displacement = origin + x·ax + y·ay (in samples).
-  private var origin = SIMD2<Double>.zero
-  private var ax = SIMD2<Double>.zero
-  private var ay = SIMD2<Double>.zero
-  private var du0 = SIMD2<Int>.zero
+  /// The affine warp: luma and chroma offsets and the shared per-sample steps.
+  private var lumaOrigin = SIMD2<Int>.zero
+  private var chromaOrigin = SIMD2<Int>.zero
+  private var dxx = 0, dxy = 0, dyx = 0, dyy = 0
+  private var shift = 0
+  /// log2(s): the interpolation precision.
+  private var precision = 1
+  /// The picture's display size (a translation's block is held inside it) and where the
+  /// reference's edge samples start repeating (a warped position is held inside that).
+  private var width = 0
+  private var height = 0
+  private var edgeWidth = 0
+  private var edgeHeight = 0
+  private var qpel = false
+  /// Prediction vectors are clipped to the forward f_code range.
+  private var vectorRange = 32
 
   init() {}
 
-  init(vop: M4vVop, vol: M4vVol) {
-    accuracy = vol.warpingAccuracy
-    var warp = vop.warp
-    while let last = warp.last, warp.count > 1, last.du == 0, last.dv == 0 { warp.removeLast() }
-    points = warp.isEmpty || (warp.count == 1 && warp[0].du == 0 && warp[0].dv == 0) ? 0 : warp.count
-    guard points > 0 else { return }
-    du0 = SIMD2(warp[0].du, warp[0].dv)
-    let luma = du0 &<< accuracy
-    lumaOffset = luma
-    chromaOffset = SIMD2((luma.x >> 1) | (luma.x & 1), (luma.y >> 1) | (luma.y & 1))
-    origin = SIMD2(Double(du0.x), Double(du0.y)) / 2
-    let w = Double(max(vol.width, 1)), h = Double(max(vol.height, 1))
-    if points >= 2 {
-      let d1 = SIMD2(Double(warp[1].du + warp[0].du), Double(warp[1].dv + warp[0].dv)) / 2
-      ax = (d1 - origin) / w
-      // Two points: a rotation and zoom (the y axis follows the x axis turned by 90°).
-      ay = SIMD2(-ax.y, ax.x)
+  init(vop: M4vVop, vol: M4vVol, qpel: Bool, edgeWidth: Int, edgeHeight: Int) {
+    let accuracy = vol.warpingAccuracy
+    precision = accuracy + 1
+    let s = 2 << accuracy
+    width = max(vol.width, 1)
+    height = max(vol.height, 1)
+    self.edgeWidth = max(edgeWidth, 1)
+    self.edgeHeight = max(edgeHeight, 1)
+    self.qpel = qpel
+    vectorRange = 1 << (vop.fcodeForward + 4)
+    let count = min(vop.warp.count, vol.warpingPoints, 3)
+    var d = [SIMD2<Int>](repeating: .zero, count: 3)
+    for k in 0..<count { d[k] = SIMD2<Int>(vop.warp[k].du, vop.warp[k].dv) }
+    // Sprite reference points (1/s units) of the picture's corners (0, 0), (W, 0), (0, H).
+    let half = s >> 1
+    let p0 = d[0] &* half
+    guard count >= 2 else {
+      setTranslation(luma: p0, chroma: SIMD2<Int>((p0.x >> 1) | (p0.x & 1), (p0.y >> 1) | (p0.y & 1)))
+      return
     }
-    if points >= 3 {
-      let d2 = SIMD2(Double(warp[2].du + warp[0].du), Double(warp[2].dv + warp[0].dv)) / 2
-      ay = (d2 - origin) / h
+    let w = width, h = height
+    let p1 = SIMD2<Int>(2 * w + d[0].x + d[1].x, d[0].y + d[1].y) &* half
+    let p2 = SIMD2<Int>(d[0].x + d[2].x, 2 * h + d[0].y + d[2].y) &* half
+    // Powers of two at or above the picture size, and r = 16 / s = 2^rho.
+    var alpha = 0, beta = 0
+    while 1 << alpha < w { alpha += 1 }
+    while 1 << beta < h { beta += 1 }
+    let wv = 1 << alpha, hv = 1 << beta
+    let rho = 3 - accuracy, r = 1 << rho
+    // Virtual sprite points at distance W' to the right of and H' below the origin (1/16 units).
+    let v1 = SIMD2<Int>(16 * wv + Self.divideRounded((w - wv) * r * p0.x + wv * (r * p1.x - 16 * w), w),
+                   Self.divideRounded((w - wv) * r * p0.y + wv * r * p1.y, w))
+    let v2 = SIMD2<Int>(Self.divideRounded((h - hv) * r * p0.x + hv * r * p2.x, h),
+                   16 * hv + Self.divideRounded((h - hv) * r * p0.y + hv * (r * p2.y - 16 * h), h))
+    let e1 = v1 &- p0 &* r
+    if count == 2 {
+      shift = alpha + rho
+      dxx = e1.x; dxy = -e1.y
+      dyx = e1.y; dyy = e1.x
+    } else {
+      let common = min(alpha, beta)
+      let w3 = wv >> common, h3 = hv >> common
+      let e2 = v2 &- p0 &* r
+      shift = alpha + beta + rho - common
+      dxx = e1.x * h3; dxy = e2.x * w3
+      dyx = e1.y * h3; dyy = e2.y * w3
     }
+    lumaOrigin = (p0 &<< shift) &+ (1 << (shift - 1))
+    let chromaBias = (1 << (shift + 1)) - (1 << (shift - rho + 4))
+    chromaOrigin = SIMD2<Int>(dxx + dxy, dyx + dyy) &+ (p0 &<< (shift + 1)) &+ chromaBias
+    // A warp with unit steps is a translation.
+    if dxx == s << shift, dyy == s << shift, dxy == 0, dyx == 0 {
+      setTranslation(luma: lumaOrigin &>> shift, chroma: chromaOrigin &>> (shift + 2))
+      return
+    }
+    translation = false
   }
 
-  /// The vector a GMC macroblock contributes to motion vector prediction (half or quarter units).
-  func vector(mbx: Int, mby: Int, qpel: Bool) -> SIMD2<Int32> {
-    let unit = qpel ? 4.0 : 2.0
-    if points == 0 { return .zero }
-    if points == 1 { return SIMD2(Int32(du0.x * (qpel ? 2 : 1)), Int32(du0.y * (qpel ? 2 : 1))) }
-    let cx = Double(mbx * 16) + 7.5, cy = Double(mby * 16) + 7.5
-    let d = origin + ax * cx + ay * cy
-    return SIMD2(Int32((d.x * unit).rounded()), Int32((d.y * unit).rounded()))
+  private mutating func setTranslation(luma: SIMD2<Int>, chroma: SIMD2<Int>) {
+    translation = true
+    lumaOffset = luma
+    chromaOffset = chroma
+  }
+
+  /// Integer division rounded to the nearest, halves away from zero (the standard's //).
+  private static func divideRounded(_ a: Int, _ b: Int) -> Int {
+    a >= 0 ? (a + b / 2) / b : (a - b / 2) / b
+  }
+
+  /// A division by 2^[bits] rounded to the nearest, halves away from zero.
+  private static func shiftRounded(_ a: Int, _ bits: Int) -> Int {
+    guard bits > 0 else { return a << -bits }
+    let half = 1 << (bits - 1)
+    return a > 0 ? (a + half) >> bits : (a + half - 1) >> bits
+  }
+
+  /// The vector a GMC macroblock contributes to motion vector prediction (half or quarter units):
+  /// the mean displacement of its 256 luma samples, clipped to the f_code range.
+  func vector(mbx: Int, mby: Int) -> SIMD2<Int32> {
+    let units = qpel ? 1 : 0
+    var sum = SIMD2<Int>.zero
+    if translation {
+      sum = SIMD2<Int>(Self.shiftRounded(lumaOffset.x << units, precision - 1),
+                  Self.shiftRounded(lumaOffset.y << units, precision - 1))
+    } else {
+      let unit = (1 << precision) << shift
+      let x0 = mbx * 16, y0 = mby * 16
+      var total = SIMD2<Int>.zero
+      for j in 0..<16 {
+        var vx = lumaOrigin.x + (dxx - unit) * x0 + dxy * (y0 + j)
+        var vy = lumaOrigin.y + dyx * x0 + (dyy - unit) * (y0 + j)
+        for _ in 0..<16 {
+          total.x += vx >> shift
+          total.y += vy >> shift
+          vx += dxx - unit
+          vy += dyx
+        }
+      }
+      sum = SIMD2<Int>(Self.shiftRounded(total.x, precision - 1 + 8 - units),
+                  Self.shiftRounded(total.y, precision - 1 + 8 - units))
+    }
+    let clipped = sum.clamped(lowerBound: SIMD2<Int>(repeating: -vectorRange), upperBound: SIMD2<Int>(repeating: vectorRange - 1))
+    return SIMD2<Int32>(Int32(clipped.x), Int32(clipped.y))
   }
 
   func predict(from ref: M4vFrame, into dst: M4vFrame, mbx: Int, mby: Int, rounding: Int) {
     let x = mbx * 16, y = mby * 16
-    if points <= 1 {
-      let shift = accuracy + 1
-      predictTranslation(ref.y, dst.y, x: x, y: y, size: 16, offset: lumaOffset, shift: shift, rounding: rounding)
-      predictTranslation(ref.cb, dst.cb, x: x / 2, y: y / 2, size: 8, offset: chromaOffset, shift: shift, rounding: rounding)
-      predictTranslation(ref.cr, dst.cr, x: x / 2, y: y / 2, size: 8, offset: chromaOffset, shift: shift, rounding: rounding)
+    if translation {
+      predictTranslation(ref.y, dst.y, x: x, y: y, size: 16, offset: lumaOffset, limit: SIMD2(width, height),
+                         rounding: rounding)
+      let chromaLimit = SIMD2<Int>(width >> 1, height >> 1)
+      predictTranslation(ref.cb, dst.cb, x: x / 2, y: y / 2, size: 8, offset: chromaOffset, limit: chromaLimit,
+                         rounding: rounding)
+      predictTranslation(ref.cr, dst.cr, x: x / 2, y: y / 2, size: 8, offset: chromaOffset, limit: chromaLimit,
+                         rounding: rounding)
       return
     }
-    predictAffine(ref.y, dst.y, x: x, y: y, size: 16, scale: 1, rounding: rounding)
-    predictAffine(ref.cb, dst.cb, x: x / 2, y: y / 2, size: 8, scale: 2, rounding: rounding)
-    predictAffine(ref.cr, dst.cr, x: x / 2, y: y / 2, size: 8, scale: 2, rounding: rounding)
+    let chromaW = (edgeWidth + 1) >> 1, chromaH = (edgeHeight + 1) >> 1
+    predictAffine(ref.y, dst.y, x: x, y: y, size: 16, origin: lumaOrigin, steps: 1, shift: shift,
+                  width: edgeWidth, height: edgeHeight, rounding: rounding)
+    predictAffine(ref.cb, dst.cb, x: x / 2, y: y / 2, size: 8, origin: chromaOrigin, steps: 4, shift: shift + 2,
+                  width: chromaW, height: chromaH, rounding: rounding)
+    predictAffine(ref.cr, dst.cr, x: x / 2, y: y / 2, size: 8, origin: chromaOrigin, steps: 4, shift: shift + 2,
+                  width: chromaW, height: chromaH, rounding: rounding)
   }
 
+  /// The translated block: its top-left sample held within [-size, limit] (the display size), the
+  /// fraction dropped on an axis held at its limit; the edge-extended reference supplies the rest.
   private func predictTranslation(_ src: M4vPlane, _ dst: M4vPlane, x: Int, y: Int, size: Int, offset: SIMD2<Int>,
-                                  shift: Int, rounding: Int) {
-    let ix = x + (offset.x >> shift), iy = y + (offset.y >> shift)
-    let fx = offset.x & ((1 << shift) - 1), fy = offset.y & ((1 << shift) - 1)
-    let margin = src.border - 4
-    let cx = max(-margin, min(ix, src.width + margin - size - 2))
-    let cy = max(-margin, min(iy, src.height + margin - size - 2))
-    M4vMotion.bilinear(src.pointer(cx, cy), src.stride, dst.pointer(x, y), dst.stride, w: size, h: size, fx: fx, fy: fy,
-                       shift: shift, rounding: rounding)
+                                  limit: SIMD2<Int>, rounding: Int) {
+    var ix = x + (offset.x >> precision), iy = y + (offset.y >> precision)
+    var fx = offset.x & ((1 << precision) - 1), fy = offset.y & ((1 << precision) - 1)
+    ix = max(-size, min(ix, limit.x))
+    iy = max(-size, min(iy, limit.y))
+    if ix == limit.x { fx = 0 }
+    if iy == limit.y { fy = 0 }
+    M4vMotion.bilinear(src.pointer(ix, iy), src.stride, dst.pointer(x, y), dst.stride, w: size, h: size, fx: fx, fy: fy,
+                       shift: precision, rounding: rounding)
   }
 
-  private func predictAffine(_ src: M4vPlane, _ dst: M4vPlane, x: Int, y: Int, size: Int, scale: Double, rounding: Int) {
-    let lo = -src.border + 1
+  /// The warped block: each sample's position from the affine warp ([steps] scales the per-sample
+  /// steps: 4 for chroma), read bilinearly at 1/s precision. The references are edge-extended past
+  /// the visible picture, so holding the top-left sample inside [-1, size - 1] reads exactly the
+  /// edge-replicated picture the standard defines.
+  private func predictAffine(_ src: M4vPlane, _ dst: M4vPlane, x: Int, y: Int, size: Int, origin: SIMD2<Int>,
+                             steps: Int, shift: Int, width: Int, height: Int, rounding: Int) {
+    let s = 1 << precision, mask = s - 1
+    let bias = (1 << (2 * precision - 1)) - rounding
+    let sxx = dxx * steps, sxy = dxy * steps, syx = dyx * steps, syy = dyy * steps
     for j in 0..<size {
       let out = dst.pointer(x, y + j)
+      var vx = origin.x + sxx * x + sxy * (y + j)
+      var vy = origin.y + syx * x + syy * (y + j)
       for i in 0..<size {
-        // The luma position of this sample, displaced, back in this plane's units.
-        let lx = Double(x + i) * scale, ly = Double(y + j) * scale
-        let d = origin + ax * lx + ay * ly
-        let px = Double(x + i) + d.x / scale, py = Double(y + j) + d.y / scale
-        let fx16 = Int((px * 16).rounded(.down)), fy16 = Int((py * 16).rounded(.down))
-        let ix = max(lo, min(fx16 >> 4, src.width + src.border - 2))
-        let iy = max(lo, min(fy16 >> 4, src.height + src.border - 2))
-        let fx = fx16 & 15, fy = fy16 & 15
+        let px = vx >> shift, py = vy >> shift
+        let fx = px & mask, fy = py & mask
+        let ix = max(-1, min(px >> precision, width - 1))
+        let iy = max(-1, min(py >> precision, height - 1))
         let p = src.pointer(ix, iy)
-        let a = (16 - fx) * (16 - fy) * Int(p[0]) + fx * (16 - fy) * Int(p[1])
-        let b = (16 - fx) * fy * Int(p[src.stride]) + fx * fy * Int(p[src.stride + 1])
-        out[i] = UInt8((a + b + 128 - rounding) >> 8)
+        let top = (s - fx) * Int(p[0]) + fx * Int(p[1])
+        let bottom = (s - fx) * Int(p[src.stride]) + fx * Int(p[src.stride + 1])
+        out[i] = UInt8(truncatingIfNeeded: ((s - fy) * top + fy * bottom + bias) >> (2 * precision))
+        vx += sxx
+        vy += syx
       }
     }
   }
