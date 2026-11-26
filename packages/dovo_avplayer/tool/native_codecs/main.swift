@@ -509,6 +509,7 @@ enum SelfCheck {
     failures += DiscChecks.run()
     failures += RealMediaChecks.run()
     failures += DolbyVisionChecks.run()
+    failures += OpusChecks.run()
     print(failures == 0 ? "selfcheck passed" : "selfcheck: \(failures) failed")
     return failures == 0
   }
@@ -647,7 +648,7 @@ enum SelfCheck {
     paths.switchTo(b, frameNs: frameNs)
     for i in 10..<20 { pipeline.submit(largeFrame, ptsNs: Int64(i) * frameNs, keyframe: true) }
     pipeline.service()
-    _ = wait { b.packets == 10 }
+    _ = wait { b.packets == 10 && a.sizes.count + b.sizes.count == 20 }
     check(a.packets == 10 && b.packets == 10, "each decoder gets exactly its configuration's packets")
     check(a.flushes == 1, "the old decoder hands over what it holds back at the switch")
     check(pipeline.decoderSwitches == 1, "the decoder is replaced once, at the format change")
