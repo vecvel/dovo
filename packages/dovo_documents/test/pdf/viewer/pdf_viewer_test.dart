@@ -70,6 +70,10 @@ void main() {
 
     // TOKEN-1, TOKEN-10, TOKEN-11, TOKEN-12.
     expect(find.text('1 of 4 matches'), findsOneWidget);
+    // The field sits 12 pt under the panel's line, like every sheet (the padding rule).
+    final panelTop = tester.getTopLeft(find.byType(PdfSearchPanel)).dy;
+    final lineTop = tester.getTopLeft(find.ancestor(of: find.byType(PdfSearchPanel), matching: find.byType(DecoratedBox)).first).dy;
+    expect(tester.getTopLeft(find.byType(DovoSearchField)).dy - lineTop, closeTo(12, 1), reason: 'panel top at ${panelTop - lineTop}');
     expectEqualRowHeights(
         tester, [find.byType(DovoSearchField), find.tooltip('Previous match'), find.tooltip('Next match')],
         height: DovoSpacing.controlHeight);
