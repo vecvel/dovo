@@ -68,4 +68,31 @@ if [ -d "$fate" ]; then
   cp "$fate/ogg/empty_theora_packets.ogv" "$out/theora_empty_packets.ogv"
   ff -i "$fate/vp8-test-vectors-r1/vp80-00-comprehensive-007.ivf" -c copy -frames:v 10 "$out/vp8_vector.mkv"
 fi
+# The readers merged later (formats-containers, formats-real): MXF, PCM wrappers, raw streams,
+# RealMedia, QCP, WTV.
+# shellcheck disable=SC2086
+{
+ff $v $a48 -r 25 -c:v mpeg2video -b:v 300k -g 6 -c:a pcm_s16le "$out/mpeg2_pcm.mxf"
+ff $a -c:a pcm_s16le "$out/pcm.wav"
+ff $a -c:a pcm_s16le -f w64 "$out/pcm.w64"
+ff $a -c:a pcm_s16be "$out/pcm.aiff"
+ff $a -c:a pcm_s16le "$out/pcm.caf"
+ff $v -c:v libx264 -preset ultrafast -g 6 -bf 2 -f h264 "$out/raw.h264"
+ff $v -c:v libx265 -preset ultrafast -x265-params log-level=error -g 6 -f hevc "$out/raw.hevc"
+ff $v -c:v mpeg4 -b:v 200k -g 6 -f m4v "$out/raw.m4v"
+ff $v -c:v libvpx -b:v 150k -g 6 -f ivf "$out/vp8.ivf"
+ff $v -frames:v 3 -pix_fmt yuv420p "$out/raw.y4m"
+ff $a -c:a aac -b:a 48k -f adts "$out/raw.aac"
+ff $a48 -c:a ac3 -b:a 64k "$out/raw.ac3"
+ff $a -c:a libmp3lame -b:a 48k "$out/raw.mp3"
+ff $a -c:a flac "$out/raw.flac"
+}
+real="$media/real"
+containers="$media/containers"
+[ -f "$real/sipr_5k0.rm" ] && cp "$real/sipr_5k0.rm" "$out/sipr.rm"
+[ -f "$real/ra_cook.rm" ] && cp "$real/ra_cook.rm" "$out/cook.rm"
+[ -f "$real/ra4_288.ra" ] && cp "$real/ra4_288.ra" "$out/ra288.ra"
+[ -f "$real/rv30.rm" ] && head -c 120000 "$real/rv30.rm" > "$out/rv30.rm"
+[ -f "$containers/0036580847.QCP" ] && cp "$containers/0036580847.QCP" "$out/qcelp.qcp"
+[ -f "$containers/law-and-order-partial.wtv" ] && head -c 262144 "$containers/law-and-order-partial.wtv" > "$out/recording.wtv"
 ls -l "$out" | awk 'NR > 1 { print $5, $9 }'

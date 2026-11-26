@@ -119,17 +119,6 @@ struct RobustOptions {
 // MARK: - Sources and decoders
 
 /// A file held in memory, read with the file source's rules.
-final class DataByteSource: MediaByteSource {
-  let data: Data
-  init(_ data: Data) { self.data = data }
-  var size: Int64 { Int64(data.count) }
-
-  func read(_ offset: Int64, _ count: Int) -> Data? {
-    guard count >= 0, offset >= 0, offset <= size, Int64(count) <= size - offset else { return nil }
-    return data.subdata(in: Int(offset)..<(Int(offset) + count))
-  }
-}
-
 /// The decoders of one file's tracks, as the player would make them, except that formats the
 /// system decodes on this Mac still go through Dovo's own decoder (that is the code under test).
 enum RobustDecoders {
