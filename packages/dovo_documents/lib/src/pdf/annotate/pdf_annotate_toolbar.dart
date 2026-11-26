@@ -10,6 +10,7 @@
 // least 44 pt, labelled for screen readers, without hover or press tints. Nothing here logs
 // annotation text (rule 30).
 
+import '../pdf_color_memory.dart';
 import '../pdf_tool_palette.dart';
 import 'package:dovo_pdf/dovo_pdf.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
@@ -52,6 +53,7 @@ class PdfAnnotateToolbar extends StatefulWidget {
     required this.onDeleteSelected,
     required this.onEditSelected,
     this.enabled = true,
+    this.colors,
   });
 
   /// The session.
@@ -72,12 +74,15 @@ class PdfAnnotateToolbar extends StatefulWidget {
   /// False while a save runs.
   final bool enabled;
 
+  /// The colours added with "+", shown after the built-in ones (none without it).
+  final PdfColorMemory? colors;
+
   @override
   State<PdfAnnotateToolbar> createState() => _PdfAnnotateToolbarState();
 }
 
 class _PdfAnnotateToolbarState extends State<PdfAnnotateToolbar> {
-  /// Whether the row under the palette shows (the style button folds it away for more page).
+  /// Whether the strip under the tabs shows (the style tab folds it away for more page).
   bool _showOptions = true;
 
   PdfAnnotateModel get model => widget.model;
@@ -92,88 +97,106 @@ class _PdfAnnotateToolbarState extends State<PdfAnnotateToolbar> {
       };
 
   @override
+  void initState() {
+    super.initState();
+    widget.colors?.load();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final memory = widget.colors;
+    final body = LayoutBuilder(
+      builder: (context, c) {
+        final wide = c.maxWidth >= pdfAnnotateWideToolbar;
+        final gutter = DovoSpacing.pageGutter(c.maxWidth);
+        final options = _options(wide);
+        final hint = _hint();
+        // A selected mark's actions always show, folded or not.
+        final showStrip = options.isNotEmpty && (_showOptions || model.selected != null);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _tabs(gutter),
+            if (showStrip) ...[
+              const SizedBox(height: DovoSpacing.xxs),
+              PdfOptionStrip(key: const ValueKey('pdf-annotate-strip'), gutter: gutter, children: options),
+            ],
+            if (hint != null && (showStrip || options.isEmpty)) PdfToolHint(hint, key: const ValueKey('pdf-annotate-hint')),
+          ],
+        );
+      },
+    );
     return ColoredBox(
       color: pdfPageGround,
       child: SafeArea(
         top: false,
-        child: LayoutBuilder(
-          builder: (context, c) {
-            final wide = c.maxWidth >= pdfAnnotateWideToolbar;
-            final gutter = DovoSpacing.pageGutter(c.maxWidth);
-            final options = _options(context, wide, gutter);
-            // A selected mark's actions always show, folded or not.
-            final showRow = options != null && (_showOptions || model.selected != null);
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: DovoSpacing.xs),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(padding: EdgeInsets.symmetric(horizontal: gutter), child: _palette()),
-                  if (showRow) ...[const SizedBox(height: DovoSpacing.xxs), options],
-                ],
-              ),
-            );
-          },
-        ),
+        minimum: const EdgeInsets.only(bottom: DovoSpacing.xs),
+        child: memory == null ? body : ListenableBuilder(listenable: memory, builder: (context, _) => body),
       ),
     );
   }
 
-  Widget _palette() {
+  Widget _tabs(double gutter) {
     final color = _toolColor;
-    return PdfToolPalette(
+    return PdfToolTabs(
+      gutter: gutter,
       children: [
         for (final tool in PdfAnnotateTool.values)
-          PdfPaletteButton(
+          PdfToolTab(
             key: ValueKey('pdf-annotate-tool-${tool.name}'),
             icon: pdfAnnotateToolLook(tool).$2,
             label: pdfAnnotateToolLook(tool).$1,
             selected: model.tool == tool,
             onTap: enabled ? () => model.tool = tool : null,
           ),
-        if (color != null) ...[
-          const PdfPaletteDivider(),
+        if (color != null)
           PdfAnnotateStyleButton(
             key: const ValueKey('pdf-annotate-style'),
             color: Color(color),
             open: _showOptions,
             onTap: () => setState(() => _showOptions = !_showOptions),
           ),
-        ],
       ],
     );
   }
 
-  Widget? _options(BuildContext context, bool wide, double gutter) {
+  /// What the next tap does, or null when the strip says it all.
+  String? _hint() {
+    final selected = model.selected;
+    return switch (model.tool) {
+      PdfAnnotateTool.select when !widget.hasTextSelection && selected == null => 'Select text to mark it',
+      PdfAnnotateTool.text when selected == null => 'Tap the page to add text',
+      PdfAnnotateTool.eraser => 'Tap a mark to remove it',
+      _ => null,
+    };
+  }
+
+  List<Widget> _options(bool wide) {
     final hasTextSelection = widget.hasTextSelection;
-    final onMarkup = widget.onMarkup;
-    final onDeleteSelected = widget.onDeleteSelected;
-    final onEditSelected = widget.onEditSelected;
     final children = <Widget>[];
     final selected = model.selected;
     if (selected != null) {
       if (selected.annotation?.kind == PdfAnnotationKind.freeText) {
-        children.add(_action('pdf-annotate-edit', DovoIcons.edit, 'Edit text', enabled ? onEditSelected : null, wide));
+        children.add(_action('pdf-annotate-edit', DovoIcons.edit, 'Edit text', enabled ? widget.onEditSelected : null, wide));
       }
-      children.add(_action('pdf-annotate-delete', DovoIcons.delete, 'Delete', enabled ? onDeleteSelected : null, wide));
+      children.add(_action('pdf-annotate-delete', DovoIcons.delete, 'Delete', enabled ? widget.onDeleteSelected : null, wide));
     }
     switch (model.tool) {
       case PdfAnnotateTool.select:
         final can = enabled && hasTextSelection;
         children
-          ..add(_action(
-              'pdf-annotate-highlight', DovoIcons.highlighter, 'Highlight', can ? () => onMarkup(PdfAnnotationKind.highlight) : null, wide))
-          ..add(_action(
-              'pdf-annotate-underline', DovoIcons.underline, 'Underline', can ? () => onMarkup(PdfAnnotationKind.underline) : null, wide))
+          ..add(_action('pdf-annotate-highlight', DovoIcons.highlighter, 'Highlight',
+              can ? () => widget.onMarkup(PdfAnnotationKind.highlight) : null, wide))
+          ..add(_action('pdf-annotate-underline', DovoIcons.underline, 'Underline',
+              can ? () => widget.onMarkup(PdfAnnotationKind.underline) : null, wide))
           ..add(_action('pdf-annotate-strike', DovoIcons.strikethrough, 'Strike through',
-              can ? () => onMarkup(PdfAnnotationKind.strikeOut) : null, wide))
+              can ? () => widget.onMarkup(PdfAnnotationKind.strikeOut) : null, wide))
+          ..add(const PdfToolDivider())
           ..addAll(_swatches(PdfAnnotateModel.markupColors, model.markupColor, (c) => model.markupColor = c, 'markup'));
-        if (!hasTextSelection && selected == null) children.add(_hint('Select text to mark it'));
       case PdfAnnotateTool.pen:
+        if (children.isNotEmpty) children.add(const PdfToolDivider());
         children
-          ..addAll(_swatches(PdfAnnotateModel.inkColors, model.penColor, (c) => model.penColor = c, 'pen'))
           ..addAll([
             for (final (i, w) in PdfAnnotateModel.penWidths.indexed)
               PdfAnnotateWidthDot(
@@ -183,27 +206,45 @@ class _PdfAnnotateToolbarState extends State<PdfAnnotateToolbar> {
                 selected: model.penWidth == w,
                 onTap: enabled ? () => model.penWidth = w : null,
               ),
-          ]);
+          ])
+          ..add(const PdfToolDivider())
+          ..addAll(_swatches(PdfAnnotateModel.inkColors, model.penColor, (c) => model.penColor = c, 'pen'));
       case PdfAnnotateTool.text:
+        if (children.isNotEmpty) children.add(const PdfToolDivider());
         children.addAll(_swatches(PdfAnnotateModel.inkColors, model.textColor, (c) => model.textColor = c, 'text'));
-        if (selected == null) children.add(_hint('Tap the page to add text'));
       case PdfAnnotateTool.eraser:
-        children.add(_hint('Tap a mark to remove it'));
+        break;
     }
-    if (children.isEmpty) return null;
-    return PdfToolbarRow(gutter: gutter, children: children);
+    return children;
   }
 
-  List<Widget> _swatches(List<int> colors, int current, ValueChanged<int> pick, String group) => [
-        for (final c in colors)
-          PdfAnnotateSwatch(
-            key: ValueKey('pdf-annotate-$group-color-${c.toRadixString(16)}'),
-            color: Color(c),
-            label: pdfAnnotateColorNames[c] ?? 'Colour',
-            selected: current == c,
-            onTap: enabled ? () => pick(c) : null,
-          ),
-      ];
+  /// The built-in [colors], then the added ones, then "+".
+  List<Widget> _swatches(List<int> colors, int current, ValueChanged<int> pick, String group) {
+    final added = [
+      for (final c in widget.colors?.colors ?? const <int>[])
+        if (!colors.contains(c)) c,
+    ];
+    return [
+      for (final c in [...colors, ...added])
+        PdfAnnotateSwatch(
+          key: ValueKey('pdf-annotate-$group-color-${c.toRadixString(16)}'),
+          color: Color(c),
+          label: pdfAnnotateColorNames[c] ?? 'Custom colour',
+          selected: current == c,
+          onTap: enabled ? () => pick(c) : null,
+        ),
+      PdfColorAddButton(
+        key: ValueKey('pdf-annotate-$group-color-add'),
+        initial: Color(current),
+        enabled: enabled,
+        onPicked: (c) {
+          final argb = c.toARGB32();
+          widget.colors?.add(argb);
+          pick(argb);
+        },
+      ),
+    ];
+  }
 
   Widget _action(String key, IconData icon, String label, VoidCallback? onTap, bool wide) {
     if (wide) {
@@ -212,22 +253,10 @@ class _PdfAnnotateToolbarState extends State<PdfAnnotateToolbar> {
     }
     return DovoIconButton.toolbar(key: ValueKey(key), icon: icon, tooltip: label, semanticLabel: label, onPressed: onTap);
   }
-
-  Widget _hint(String text) => ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: DovoSpacing.minTapTarget),
-        child: Align(
-          widthFactor: 1,
-          child: Text(text,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: DovoTextStyles.footnote.copyWith(color: DovoColors.textSecondary)),
-        ),
-      );
 }
 
-/// The palette's last button: the active tool's colour in a ring; it shows or hides the row of
-/// colours, widths and actions under the palette.
+/// The tabs' last item: the active tool's colour; it shows or hides the strip of colours, widths
+/// and actions under the tabs.
 class PdfAnnotateStyleButton extends StatelessWidget {
   /// The button showing [color]; [open] while the row shows.
   const PdfAnnotateStyleButton({super.key, required this.color, required this.open, required this.onTap});
@@ -252,24 +281,16 @@ class PdfAnnotateStyleButton extends StatelessWidget {
       selected: open,
       semanticLabel: label,
       tooltip: label,
-      builder: (context, state) => SizedBox.square(
-        dimension: DovoSpacing.minTapTarget,
-        child: Center(
-          child: Container(
-            width: PdfPaletteButton.size,
-            height: PdfPaletteButton.size,
-            alignment: Alignment.center,
-            // A neutral ring around the colour; a raised tile while the row shows.
-            decoration: open ? DovoDepth.iconTile(borderRadius: DovoRadius.capsuleAll) : null,
-            foregroundDecoration: DovoDepth.focusRing(focused: state.focused, circle: true),
-            child: Container(
-              width: disc,
-              height: disc,
-              decoration: DovoDepth.circle(
-                color: color,
-                side: color.computeLuminance() < 0.05 ? const BorderSide(color: Color(0x4DFFFFFF)) : DovoBorders.hairline,
-              ),
-            ),
+      // The colour alone, like a tab; no line, it is not a tool.
+      builder: (context, state) => PdfTabLine(
+        selected: false,
+        child: Container(
+          width: disc,
+          height: disc,
+          foregroundDecoration: DovoDepth.focusRing(focused: state.focused, circle: true),
+          decoration: DovoDepth.circle(
+            color: color,
+            side: color.computeLuminance() < 0.05 ? const BorderSide(color: Color(0x4DFFFFFF)) : DovoBorders.hairline,
           ),
         ),
       ),

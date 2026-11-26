@@ -49,7 +49,7 @@ Finder _key(String key) => find.byKey(ValueKey(key));
 bool _enabled(WidgetTester tester, Finder f) => switch (tester.widget(f)) {
       final DovoButton b => b.onPressed != null,
       final DovoIconButton b => b.onPressed != null,
-      final PdfPaletteButton c => c.onTap != null,
+      final PdfToolTab c => c.onTap != null,
       final w => throw StateError('unexpected ${w.runtimeType}'),
     };
 
