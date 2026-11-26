@@ -281,7 +281,9 @@ extension Vc1Context {
     a.intra || b.intra || a.mv != b.mv || (fieldMode && a.field != b.field)
   }
 
-  /// The P picture rules (progressive and field pictures).
+  /// The P picture rules (progressive and field pictures). Each block filters its bottom (then
+  /// right) edge before its own internal transform edge, chroma blocks included: the filters
+  /// read samples the previous one wrote, so the order is part of the result.
   private func loopFilterP() {
     let q = Int32(pq)
     let rows = mbHeight, cols = mbWidth
@@ -289,54 +291,56 @@ extension Vc1Context {
       let d = destination(p)
       let size = p == 0 ? 16 : 8
       let blockList = p == 0 ? [0, 1, 2, 3] : [p + 3]
-      // Horizontal edges: each block's internal y=4 edge and its bottom edge.
+      // Horizontal edges: each block's bottom edge, then its internal y=4 edge.
       DispatchQueue.concurrentPerform(iterations: cols) { mx in
         for my in 0..<rows {
           for n in blockList {
             let bx = p == 0 ? (n & 1) * 8 : 0, by = p == 0 ? (n >> 1) * 8 : 0
             let origin = d.base + (my * size + by) * d.stride + mx * size + bx
             let a = blockInfo(mx: mx, my: my, n: n)
-            if p == 0 && (a.tt == Vc1Tt.t4x4 || a.tt == Vc1Tt.t8x4) {
-              if a.cbp & 5 != 0 { Vc1Filters.filterEdge(origin + 4 * d.stride, along: 1, across: d.stride, length: 4, pq: q) }
-              if a.cbp & 10 != 0 { Vc1Filters.filterEdge(origin + 4 * d.stride + 4, along: 1, across: d.stride, length: 4, pq: q) }
-            }
-            let below: BlockInfo
+            var below: BlockInfo?
             if p == 0 && n < 2 { below = blockInfo(mx: mx, my: my, n: n + 2) }
             else if !isSliceBottom(my) { below = blockInfo(mx: mx, my: my + 1, n: p == 0 ? n - 2 : n) }
-            else { continue }
-            let edge = origin + 8 * d.stride
-            if needsFullEdge(a, below) {
-              Vc1Filters.filterEdge(edge, along: 1, across: d.stride, length: 8, pq: q)
-            } else {
-              if a.cbp & 4 != 0 || below.cbp & 1 != 0 { Vc1Filters.filterEdge(edge, along: 1, across: d.stride, length: 4, pq: q) }
-              if a.cbp & 8 != 0 || below.cbp & 2 != 0 { Vc1Filters.filterEdge(edge + 4, along: 1, across: d.stride, length: 4, pq: q) }
+            if let below {
+              let edge = origin + 8 * d.stride
+              if needsFullEdge(a, below) {
+                Vc1Filters.filterEdge(edge, along: 1, across: d.stride, length: 8, pq: q)
+              } else {
+                if a.cbp & 8 != 0 || below.cbp & 2 != 0 { Vc1Filters.filterEdge(edge + 4, along: 1, across: d.stride, length: 4, pq: q) }
+                if a.cbp & 4 != 0 || below.cbp & 1 != 0 { Vc1Filters.filterEdge(edge, along: 1, across: d.stride, length: 4, pq: q) }
+              }
+            }
+            if a.tt == Vc1Tt.t4x4 || a.tt == Vc1Tt.t8x4 {
+              if a.cbp & 10 != 0 { Vc1Filters.filterEdge(origin + 4 * d.stride + 4, along: 1, across: d.stride, length: 4, pq: q) }
+              if a.cbp & 5 != 0 { Vc1Filters.filterEdge(origin + 4 * d.stride, along: 1, across: d.stride, length: 4, pq: q) }
             }
           }
         }
       }
-      // Vertical edges: each block's internal x=4 edge and its right edge.
+      // Vertical edges: each block's right edge, then its internal x=4 edge.
       DispatchQueue.concurrentPerform(iterations: rows) { my in
         for mx in 0..<cols {
           for n in blockList {
             let bx = p == 0 ? (n & 1) * 8 : 0, by = p == 0 ? (n >> 1) * 8 : 0
             let origin = d.base + (my * size + by) * d.stride + mx * size + bx
             let a = blockInfo(mx: mx, my: my, n: n)
-            if p == 0 && (a.tt == Vc1Tt.t4x4 || a.tt == Vc1Tt.t4x8) {
-              if a.cbp & 3 != 0 { Vc1Filters.filterEdge(origin + 4, along: d.stride, across: 1, length: 4, pq: q) }
-              if a.cbp & 12 != 0 { Vc1Filters.filterEdge(origin + 4 + 4 * d.stride, along: d.stride, across: 1, length: 4, pq: q) }
-            }
-            let right: BlockInfo
+            var right: BlockInfo?
             if p == 0 && n & 1 == 0 { right = blockInfo(mx: mx, my: my, n: n + 1) }
             else if mx + 1 < cols { right = blockInfo(mx: mx + 1, my: my, n: p == 0 ? n - 1 : n) }
-            else { continue }
-            let edge = origin + 8
-            if needsFullEdge(a, right) {
-              Vc1Filters.filterEdge(edge, along: d.stride, across: 1, length: 8, pq: q)
-            } else {
-              if a.cbp & 2 != 0 || right.cbp & 1 != 0 { Vc1Filters.filterEdge(edge, along: d.stride, across: 1, length: 4, pq: q) }
-              if a.cbp & 8 != 0 || right.cbp & 4 != 0 {
-                Vc1Filters.filterEdge(edge + 4 * d.stride, along: d.stride, across: 1, length: 4, pq: q)
+            if let right {
+              let edge = origin + 8
+              if needsFullEdge(a, right) {
+                Vc1Filters.filterEdge(edge, along: d.stride, across: 1, length: 8, pq: q)
+              } else {
+                if a.cbp & 8 != 0 || right.cbp & 4 != 0 {
+                  Vc1Filters.filterEdge(edge + 4 * d.stride, along: d.stride, across: 1, length: 4, pq: q)
+                }
+                if a.cbp & 2 != 0 || right.cbp & 1 != 0 { Vc1Filters.filterEdge(edge, along: d.stride, across: 1, length: 4, pq: q) }
               }
+            }
+            if a.tt == Vc1Tt.t4x4 || a.tt == Vc1Tt.t4x8 {
+              if a.cbp & 12 != 0 { Vc1Filters.filterEdge(origin + 4 + 4 * d.stride, along: d.stride, across: 1, length: 4, pq: q) }
+              if a.cbp & 3 != 0 { Vc1Filters.filterEdge(origin + 4, along: d.stride, across: 1, length: 4, pq: q) }
             }
           }
         }
@@ -344,7 +348,7 @@ extension Vc1Context {
     }
   }
 
-  /// B field pictures: every block edge, internal transform edges by the block's own pattern.
+  /// B field pictures: every block edge, then internal transform edges by the block's own pattern.
   private func loopFilterBField() {
     let q = Int32(pq)
     let rows = mbHeight, cols = mbWidth
@@ -358,13 +362,13 @@ extension Vc1Context {
             let bx = p == 0 ? (n & 1) * 8 : 0, by = p == 0 ? (n >> 1) * 8 : 0
             let origin = d.base + (my * size + by) * d.stride + mx * size + bx
             let a = blockInfo(mx: mx, my: my, n: n)
-            if p == 0 && (a.tt == Vc1Tt.t4x4 || a.tt == Vc1Tt.t8x4) {
-              if a.cbp & 5 != 0 { Vc1Filters.filterEdge(origin + 4 * d.stride, along: 1, across: d.stride, length: 4, pq: q) }
-              if a.cbp & 10 != 0 { Vc1Filters.filterEdge(origin + 4 * d.stride + 4, along: 1, across: d.stride, length: 4, pq: q) }
-            }
             let bottomOfMb = p != 0 || n >= 2
             if !bottomOfMb || !isSliceBottom(my) {
               Vc1Filters.filterEdge(origin + 8 * d.stride, along: 1, across: d.stride, length: 8, pq: q)
+            }
+            if a.tt == Vc1Tt.t4x4 || a.tt == Vc1Tt.t8x4 {
+              if a.cbp & 10 != 0 { Vc1Filters.filterEdge(origin + 4 * d.stride + 4, along: 1, across: d.stride, length: 4, pq: q) }
+              if a.cbp & 5 != 0 { Vc1Filters.filterEdge(origin + 4 * d.stride, along: 1, across: d.stride, length: 4, pq: q) }
             }
           }
         }
@@ -375,13 +379,13 @@ extension Vc1Context {
             let bx = p == 0 ? (n & 1) * 8 : 0, by = p == 0 ? (n >> 1) * 8 : 0
             let origin = d.base + (my * size + by) * d.stride + mx * size + bx
             let a = blockInfo(mx: mx, my: my, n: n)
-            if p == 0 && (a.tt == Vc1Tt.t4x4 || a.tt == Vc1Tt.t4x8) {
-              if a.cbp & 3 != 0 { Vc1Filters.filterEdge(origin + 4, along: d.stride, across: 1, length: 4, pq: q) }
-              if a.cbp & 12 != 0 { Vc1Filters.filterEdge(origin + 4 + 4 * d.stride, along: d.stride, across: 1, length: 4, pq: q) }
-            }
             let rightOfMb = p != 0 || n & 1 == 1
             if !rightOfMb || mx + 1 < cols {
               Vc1Filters.filterEdge(origin + 8, along: d.stride, across: 1, length: 8, pq: q)
+            }
+            if a.tt == Vc1Tt.t4x4 || a.tt == Vc1Tt.t4x8 {
+              if a.cbp & 12 != 0 { Vc1Filters.filterEdge(origin + 4 + 4 * d.stride, along: d.stride, across: 1, length: 4, pq: q) }
+              if a.cbp & 3 != 0 { Vc1Filters.filterEdge(origin + 4, along: d.stride, across: 1, length: 4, pq: q) }
             }
           }
         }
