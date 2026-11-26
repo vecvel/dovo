@@ -307,20 +307,7 @@ class ManipulationPainter extends CustomPainter {
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1,
         );
-        final glyph = TextPainter(
-          text: TextSpan(
-            text: String.fromCharCode(rotateIcon.codePoint),
-            style: TextStyle(
-              fontFamily: rotateIcon.fontFamily,
-              package: rotateIcon.fontPackage,
-              fontSize: 16,
-              color: DovoColors.textPrimary,
-            ),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        glyph.paint(canvas, r.position - Offset(glyph.width / 2, glyph.height / 2));
-        glyph.dispose();
+        paintDovoIcon(canvas, rotateIcon, center: r.position, size: 16, color: DovoColors.textPrimary);
       }
     }
     final text = readout;

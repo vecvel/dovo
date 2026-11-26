@@ -23,7 +23,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoIcons, DovoRadius;
+import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoIcons, DovoRadius, paintDovoIcon;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:dovo_editor_core/model.dart';
@@ -687,24 +687,23 @@ class TimelineCanvasPainter {
     canvas.drawPath(path, paint);
   }
 
-  /// Badge glyphs of [item] in paint order: (bit, text, isIcon).
-  static List<(int, String, bool)> _badgesOf(ItemModel item) {
+  /// Badges of [item] in paint order: (bit, text, icon); icon badges carry an empty text.
+  static List<(int, String, IconData?)> _badgesOf(ItemModel item) {
     final b = item.badges;
     if (b == 0) return const [];
-    String icon(IconData d) => String.fromCharCode(d.codePoint);
     return [
-      if (b & ItemBadges.speed != 0) (ItemBadges.speed, speedText(item.avgSpeed), false),
-      if (b & ItemBadges.ramp != 0) (ItemBadges.ramp, icon(DovoIcons.ramp), true),
-      if (b & ItemBadges.reversed != 0) (ItemBadges.reversed, icon(DovoIcons.reverse), true),
-      if (b & ItemBadges.freeze != 0) (ItemBadges.freeze, icon(DovoIcons.freeze), true),
-      if (b & ItemBadges.muted != 0) (ItemBadges.muted, icon(DovoIcons.volumeMuted), true),
-      if (b & ItemBadges.fx != 0) (ItemBadges.fx, 'fx', false),
-      if (b & ItemBadges.color != 0) (ItemBadges.color, icon(DovoIcons.adjust), true),
-      if (b & ItemBadges.lut != 0) (ItemBadges.lut, icon(DovoIcons.palette), true),
-      if (b & ItemBadges.chroma != 0) (ItemBadges.chroma, icon(DovoIcons.eyedropper), true),
-      if (b & ItemBadges.mask != 0) (ItemBadges.mask, icon(DovoIcons.mask), true),
-      if (b & ItemBadges.keyframes != 0) (ItemBadges.keyframes, icon(DovoIcons.keyframe), true),
-      if (b & ItemBadges.pending != 0) (ItemBadges.pending, icon(DovoIcons.pending), true),
+      if (b & ItemBadges.speed != 0) (ItemBadges.speed, speedText(item.avgSpeed), null),
+      if (b & ItemBadges.ramp != 0) (ItemBadges.ramp, '', DovoIcons.ramp),
+      if (b & ItemBadges.reversed != 0) (ItemBadges.reversed, '', DovoIcons.reverse),
+      if (b & ItemBadges.freeze != 0) (ItemBadges.freeze, '', DovoIcons.freeze),
+      if (b & ItemBadges.muted != 0) (ItemBadges.muted, '', DovoIcons.volumeMuted),
+      if (b & ItemBadges.fx != 0) (ItemBadges.fx, 'fx', null),
+      if (b & ItemBadges.color != 0) (ItemBadges.color, '', DovoIcons.adjust),
+      if (b & ItemBadges.lut != 0) (ItemBadges.lut, '', DovoIcons.palette),
+      if (b & ItemBadges.chroma != 0) (ItemBadges.chroma, '', DovoIcons.eyedropper),
+      if (b & ItemBadges.mask != 0) (ItemBadges.mask, '', DovoIcons.mask),
+      if (b & ItemBadges.keyframes != 0) (ItemBadges.keyframes, '', DovoIcons.keyframe),
+      if (b & ItemBadges.pending != 0) (ItemBadges.pending, '', DovoIcons.pending),
     ];
   }
 
@@ -717,14 +716,12 @@ class TimelineCanvasPainter {
 
   /// Paints badges right-aligned at [right]; collapses to a "+N" count when they do not fit in
   /// [available]. Returns the left edge and the number of badges painted (count chip included).
-  ({double left, int count}) _paintBadges(Canvas canvas, List<(int, String, bool)> badges,
+  ({double left, int count}) _paintBadges(Canvas canvas, List<(int, String, IconData?)> badges,
       {required double right, required double top, required double available}) {
     const size = TimelineMetrics.badgeSize, gap = 2.0;
-    final glyph = TimelineTextStyle(
-        fontFamily: DovoIcons.adjust.fontFamily ?? 'MaterialIcons', fontSize: 12, color: style.labelForeground, ellipsis: false);
     final text = TimelineTextStyle(
         fontFamily: style.fontFamily, fontSize: 9, fontWeight: FontWeight.w700, color: style.labelForeground, ellipsis: false);
-    double widthOf((int, String, bool) b) => b.$3 ? size : math.max(size, paragraphs.widthOf(b.$2, text) + 4);
+    double widthOf((int, String, IconData?) b) => b.$3 != null ? size : math.max(size, paragraphs.widthOf(b.$2, text) + 4);
     var total = 0.0;
     for (final b in badges) {
       total += widthOf(b) + gap;
@@ -742,7 +739,7 @@ class TimelineCanvasPainter {
         n++;
       }
       if (countChip > available) return (left: right, count: 0);
-      shown = [...badges.take(n), (0, '+${badges.length - n}', false)];
+      shown = [...badges.take(n), (0, '+${badges.length - n}', null)];
     }
     var x = right;
     final bg = Paint()..color = style.labelChip;
@@ -750,7 +747,18 @@ class TimelineCanvasPainter {
       final bw = widthOf(b);
       final rect = Rect.fromLTWH(x - bw, top, bw, size);
       canvas.drawRRect(RRect.fromRectAndRadius(rect, const Radius.circular(DovoRadius.xs)), bg);
-      final p = paragraphs.paragraph(b.$2, b.$3 ? glyph : text);
+      // Icon badges are drawn from their vector drawings (never as code points in text: iOS's
+      // emoji font fills Dovo's private-use icon range with emoji).
+      final icon = b.$3;
+      if (icon != null) {
+        canvas.save();
+        canvas.clipRect(rect);
+        paintDovoIcon(canvas, icon, center: rect.center, size: 12, color: style.labelForeground);
+        canvas.restore();
+        x -= bw + gap;
+        continue;
+      }
+      final p = paragraphs.paragraph(b.$2, text);
       if (p != null) {
         canvas.save();
         canvas.clipRect(rect);
@@ -764,16 +772,13 @@ class TimelineCanvasPainter {
 
   void _offlineMark(Canvas canvas, Rect visible, List<String> labels) {
     if (visible.width < 24) return;
-    final glyph = paragraphs.paragraph(
-      String.fromCharCode(DovoIcons.linkOff.codePoint),
-      TimelineTextStyle(fontFamily: DovoIcons.linkOff.fontFamily ?? 'MaterialIcons', fontSize: 14, color: style.labelForeground, ellipsis: false),
-    );
+    const glyphSize = 14.0;
     final text = paragraphs.paragraph(
       TimelineCanvasStrings.missing,
       TimelineTextStyle(fontFamily: style.fontFamily, fontSize: TimelineMetrics.labelFontSize * metrics.textScale, color: style.labelForeground),
       maxWidth: visible.width - 30,
     );
-    final gw = glyph?.maxIntrinsicWidth ?? 0;
+    const gw = glyphSize;
     final tw = text == null ? 0.0 : math.min(text.maxIntrinsicWidth, text.width);
     final chipW = math.min(visible.width - 4, gw + (text == null ? 0 : tw + 4) + 8);
     final chipH = math.min(visible.height - 4, math.max(16.0, (text?.height ?? 14) + 2));
@@ -785,10 +790,9 @@ class TimelineCanvasPainter {
     canvas.save();
     canvas.clipRRect(chip);
     var x = chip.left + 4;
-    if (glyph != null) {
-      canvas.drawParagraph(glyph, Offset(x, chip.center.dy - glyph.height / 2));
-      x += gw + 4;
-    }
+    paintDovoIcon(canvas, DovoIcons.linkOff,
+        center: Offset(x + glyphSize / 2, chip.center.dy), size: glyphSize, color: style.labelForeground);
+    x += gw + 4;
     if (text != null) {
       canvas.drawParagraph(text, Offset(x, chip.center.dy - text.height / 2));
       labels.add(TimelineCanvasStrings.missing);

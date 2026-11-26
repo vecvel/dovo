@@ -171,6 +171,10 @@ final class NativeMkvPlayer: NSObject {
   private let lock = NSLock()
   private var sharedEndNs: Int64?
   private var sharedBufferedNs: Int64 = 0
+  /// What the video and the selected audio stream carry, measured from the packets read (most
+  /// containers state no per-stream rates).
+  private var videoRate = NativeBitrateMeter()
+  private var audioRate = NativeBitrateMeter()
 
   /// How far ahead the queue reads (by time, so tiny packets like TrueHD's 1/1200 s ones and big
   /// ones alike), and a count cap that keeps memory bounded.
@@ -342,6 +346,11 @@ final class NativeMkvPlayer: NSObject {
 
   /// The audio the queue feeds (queue only).
   private func setAudio(_ track: Int?, _ format: NativeFormats.Audio?) {
+    if track != qAudioTrack {
+      lock.lock()
+      audioRate = NativeBitrateMeter()
+      lock.unlock()
+    }
     qAudioTrack = track
     qAudio = format
     // Audio the renderer could take compressed is decoded here too while processing is on.
@@ -381,6 +390,9 @@ final class NativeMkvPlayer: NSObject {
     lock.lock()
     sharedEndNs = nil
     sharedBufferedNs = ns
+    // Rates are measured over contiguous stretches; a seek starts new ones.
+    videoRate.restart()
+    audioRate.restart()
     lock.unlock()
     subtitles?.clearEmbedded()
     secondarySubtitles?.clearEmbedded()
@@ -464,6 +476,12 @@ final class NativeMkvPlayer: NSObject {
   }
 
   private func route(_ p: MediaPacket) {
+    if p.track == qVideoTrack || p.track == qAudioTrack {
+      lock.lock()
+      if p.track == qVideoTrack { videoRate.add(bytes: p.data.count, ptsNs: p.ptsNs, durationNs: p.durationNs) }
+      else { audioRate.add(bytes: p.data.count, ptsNs: p.ptsNs, durationNs: p.durationNs) }
+      lock.unlock()
+    }
     if p.track == qVideoTrack {
       if let track = p.format { reconfigureVideo(track) }
       lastEndNs = max(lastEndNs, p.ptsNs + (p.durationNs ?? qVideoFrameNs))
@@ -1410,6 +1428,11 @@ final class NativeMkvPlayer: NSObject {
       info.audioChannels = NativeMediaNames.channels(audio.channels)
       info.audioSampleRate = audio.sampleRate > 0 ? Int64(audio.sampleRate) : nil
     }
+    lock.lock()
+    let video = videoRate.kbps, audio = audioRate.kbps
+    lock.unlock()
+    if let video, info.videoCodec != nil { info.videoBitrateKbps = video.rounded() }
+    if let audio, info.audioCodec != nil { info.audioBitrateKbps = audio.rounded() }
     return info
   }
 
@@ -1440,7 +1463,7 @@ final class NativeMkvPlayer: NSObject {
       bitDepth: video.flatMap { v in v.bitDepth.map { "\($0)-bit" } ?? (hdr ? "10-bit" : "8-bit") },
       decoder: decoder,
       fps: (fps * 1000).rounded() / 1000,
-      // The file's average over its length (the container has no per-stream rates).
+      // The file's average over its length until the packets read measure the stream's own rate.
       videoBitrateKbps: video == nil ? 0 : totalKbps.rounded(),
       audioBitrateKbps: 0,
       droppedFrames: 0
@@ -1571,4 +1594,49 @@ protocol NativeCastRemote: AnyObject {
 /// continuation (written before it resumes, read after).
 private final class DiscFailureBox: @unchecked Sendable {
   var value: DiscError?
+}
+
+/// A stream's bitrate measured from its packets: the bytes of the last [windowNs] of media over the
+/// time they cover. Packets arrive in decode order, so the span runs from the earliest presentation
+/// time in the window to the latest end. After a seek the previous stretch's rate stands until the
+/// new one has covered [minimumNs].
+struct NativeBitrateMeter {
+  private static let windowNs: Int64 = 10_000_000_000
+  private static let minimumNs: Int64 = 1_000_000_000
+  /// One second of media each: (start, bytes, end). Few entries however small the packets.
+  private var buckets: [(startNs: Int64, bytes: Int, endNs: Int64)] = []
+  private var held: Double?
+
+  /// The measured rate in kbit/s, nil before a second of media.
+  var kbps: Double? {
+    guard let first = buckets.first, let last = buckets.last else { return held }
+    let start = buckets.reduce(first.startNs) { min($0, $1.startNs) }
+    let end = buckets.reduce(last.endNs) { max($0, $1.endNs) }
+    let span = end - start
+    guard span >= Self.minimumNs else { return held }
+    let bytes = buckets.reduce(0) { $0 + $1.bytes }
+    return Double(bytes) * 8 / (Double(span) / 1e9) / 1000
+  }
+
+  mutating func add(bytes: Int, ptsNs: Int64, durationNs: Int64?) {
+    let end = ptsNs + max(0, durationNs ?? 0)
+    if var last = buckets.last, ptsNs >= last.startNs - Self.minimumNs, ptsNs < last.startNs + Self.minimumNs {
+      last.bytes += bytes
+      last.startNs = min(last.startNs, ptsNs)
+      last.endNs = max(last.endNs, end)
+      buckets[buckets.count - 1] = last
+    } else {
+      buckets.append((ptsNs, bytes, max(end, ptsNs)))
+    }
+    // Keep the newest [windowNs].
+    if let newest = buckets.last?.endNs {
+      while buckets.count > 1, newest - buckets[0].endNs > Self.windowNs { buckets.removeFirst() }
+    }
+  }
+
+  /// A new contiguous stretch (a seek): the rate so far stands until the new stretch measures one.
+  mutating func restart() {
+    if let rate = kbps { held = rate }
+    buckets.removeAll()
+  }
 }
