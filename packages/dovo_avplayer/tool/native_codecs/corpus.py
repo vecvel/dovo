@@ -70,6 +70,10 @@ INTENDED = {
     "mov/mov_editlist_reorder_delay.mp4": _EDITS_DECODED_ONCE + "; the first edit's pictures keep their composition times",
     "h264/wwwq_cut.mp4": "a cut file: every sample present plays (the reference stops at the first sample of a track "
                          "it ignores that lies past the end)",
+    "h264/bbc2.sample.h264": "the two fields of a field-coded frame make one packet, as containers store them (the "
+                             "reference's raw reader gives each field a packet of its own)",
+    "flv/multitrack.flv": "every multitrack id is a track (5 video, 5 audio, packets checked per track against the "
+                          "enhanced-FLV tag layout); the reference's reader splits them into 13 streams, most unreadable",
     "mp3-conformance/he_free.bit": "free-format MPEG audio, which the reference misreads as G.729: it plays (86 dB "
                                    "against the conformance PCM)",
 }
@@ -252,13 +256,14 @@ def snr_audio(path, index, channels, rate, dump_file, codec=""):
     probe = min(len(ref), len(ours), 200000)
     loud = int(np.argmax(np.sum(np.abs(ref[:probe]), axis=0)))
     best = (0.0, 0, 0)
+    # Every lag within ±4096 samples, by FFT cross-correlation of each of our channels with the
+    # reference's loudest (a direct search for the short files).
+    size = 1 << int(np.ceil(np.log2(2 * probe + 8192)))
+    reference = np.fft.rfft(ref[:probe, loud].astype(np.float64), size)
     for c in range(channels):
-        for lag in (0, *range(-4096, 4097, 1)) if probe < 30000 else (0, -2048, -1152, -1105, -1024, -576, -529, -512, -481,
-                                                                    -256, 256, 481, 512, 529, 576, 1024, 1105, 1152, 2048):
-            a = ours[max(0, lag):probe + min(0, lag), c]
-            b = ref[max(0, -lag):, loud][:len(a)]
-            a = a[:len(b)]
-            d = float(np.dot(a, b))
+        corr = np.fft.irfft(np.fft.rfft(ours[:probe, c].astype(np.float64), size) * np.conj(reference), size)
+        for lag in range(-4096, 4097):
+            d = float(corr[lag % size])
             if d > best[0]:
                 best = (d, lag, c)
     lag = best[1]

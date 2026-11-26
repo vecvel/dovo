@@ -578,6 +578,8 @@ final class OggDemuxer: MediaReader {
       var packet = MediaPacket(track: s.track.number, ptsNs: at, durationNs: duration, keyframe: keyframe, data: p,
                                format: s.takeFormat())
       if padding[i] > 0 { packet.discardPaddingNs = Bytes.ns(Double(padding[i]) / s.rate * 1_000_000_000) }
+      // A later link's audio starts where the link before ended: its pre-skip is cut there.
+      if linkOffsetNs > 0, !s.codec.isVideo { packet.trimBeforeNs = linkOffsetNs }
       pending.append(packet)
     }
   }

@@ -297,7 +297,33 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
     }
     guard firstCluster != nil, !tracks.isEmpty else { return false }
     position = firstCluster ?? segmentStart
+    alignPreSkip()
     return true
+  }
+
+  /// Opus tracks whose delay came from the OpusHead (no CodecDelay element).
+  private var preSkipFromHead: Set<Int> = []
+
+  /// Writers that leave out CodecDelay start the track at its first kept sample (the first block
+  /// a little after zero) rather than before zero by the pre-skip: the pre-skip is counted from
+  /// that first block, so what the decoder makes before it is cut as the reference decoder does.
+  private func alignPreSkip() {
+    guard !preSkipFromHead.isEmpty else { return }
+    var first: [Int: Int64] = [:]
+    var read = 0
+    while read < 500, first.count < preSkipFromHead.count, let p = nextPacket() {
+      read += 1
+      if preSkipFromHead.contains(p.track), first[p.track] == nil { first[p.track] = p.ptsNs }
+    }
+    for i in tracks.indices {
+      guard let start = first[tracks[i].number], start > 0, start <= tracks[i].codecDelayNs + 1_000_000 else { continue }
+      tracks[i].codecDelayNs += start
+    }
+    pending.removeAll()
+    for number in realAudio.keys { realAudio[number]?.reset() }
+    clusterTimestamp = 0
+    clusterEnd = nil
+    position = firstCluster ?? segmentStart
   }
 
   private func parseInfo(_ e: MkvElement) {
@@ -361,10 +387,12 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
       }
       if let bcp47, !bcp47.isEmpty { t.language = bcp47 }
       if t.language == "und" { t.language = nil }
-      // Opus without a CodecDelay element: the OpusHead's pre-skip is the delay (RFC 7845 §4.2).
+      // Opus without a CodecDelay element: the OpusHead's pre-skip is the delay (RFC 7845 §4.2),
+      // counted from the track's first block (see open).
       if t.codecId == "A_OPUS", t.codecDelayNs == 0, let head = t.codecPrivate, head.count >= 19,
-         head.starts(with: Array("OpusHead".utf8)) {
+         head.starts(with: Array("OpusHead".utf8)), Bytes.u16le(head, 10) > 0 {
         t.codecDelayNs = Int64(Bytes.u16le(head, 10)) * 1_000_000_000 / 48000
+        preSkipFromHead.insert(t.number)
       }
       if let scope = pendingDeflateScope {
         pendingDeflateScope = nil

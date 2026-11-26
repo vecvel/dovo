@@ -58,7 +58,11 @@ enum ElementaryAudio {
     b.withUnsafeBytes { raw -> Int? in
       var i = 0
       while i < min(raw.count, 65536) {
-        if case .frame = AudioFrameParser.header(kind, raw, i), run(kind, raw, at: i, count: wanted) { return i }
+        if case .frame = AudioFrameParser.header(kind, raw, i), run(kind, raw, at: i, count: wanted),
+           // Free-format MPEG audio has no bit rate to check a frame against: a longer run.
+           kind != .mpeg || raw[i + 2] >> 4 != 0 || run(kind, raw, at: i, count: 4 * wanted) {
+          return i
+        }
         i += 1
       }
       return nil

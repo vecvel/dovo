@@ -176,6 +176,8 @@ enum AudioFrameParser {
       samples = v1 ? 1152 : 576
     }
     if bitrateIndex == 0 {
+      // Free format exists for layers II and III in practice; layer I "frames" are chance bytes.
+      guard layer > 1 else { return .invalid }
       // Free format: the frame runs to the next header of the same stream (the bit rate is the
       // stream's own, at most 640 kbit/s for layer III; its padding is in the distance).
       let limit = min(b.count, i + 2 * (layer == 1 ? 48 : (v1 ? 144 : 72)) * 640_000 / rate + 8)

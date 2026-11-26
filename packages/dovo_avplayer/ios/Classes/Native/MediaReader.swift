@@ -101,6 +101,9 @@ struct MediaPacket {
   /// Decoded only so later frames decode (an MP4 edit list's lead-in before its window, or a
   /// reference picture past it): its picture or sound is not presented.
   var decodeOnly = false
+  /// Decoded audio before this time is cut (a chained Ogg link's pre-skip, which would otherwise
+  /// overlap the end of the link before it); nil: only what lies before the start or a seek target.
+  var trimBeforeNs: Int64? = nil
   /// The audio's exact length when the container states one for this very packet (a Matroska
   /// BlockDuration on an unlaced block) and how precise the statement is (two container ticks:
   /// rounded timestamps): decoded audio longer than that by more than the precision is padding.
@@ -110,7 +113,8 @@ struct MediaPacket {
   /// start of the timeline) and without the padding the container marks at its end; nil when
   /// nothing is left.
   func trimmedAudio(_ sample: CMSampleBuffer, fromNs: Int64) -> CMSampleBuffer? {
-    NativePcm.trim(sample, fromNs: fromNs, endPaddingNs: max(0, discardPaddingNs), stated: statedDuration)
+    NativePcm.trim(sample, fromNs: max(fromNs, trimBeforeNs ?? fromNs), endPaddingNs: max(0, discardPaddingNs),
+                   stated: statedDuration)
   }
   /// The track's configuration from this packet on, when it changed mid-stream (a new PMT or
   /// sequence header, a new AAC config, the next link of a chained Ogg file): the player builds a new

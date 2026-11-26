@@ -77,6 +77,21 @@ final class StartCodeFramer: ElementaryFramer {
     fields = H264Fields(record: codec == .h264 ? record : nil)
   }
 
+  /// MPEG-2: the picture structure of the picture header at [p], from the picture coding
+  /// extension after it (3, a frame, without one: MPEG-1).
+  private func pictureStructure(after p: Int64) -> Int {
+    var at = p
+    for _ in 0..<4 {
+      guard let n = bytes.nextStartCode(from: at + 3) else { return 3 }
+      let b = Array(bytes.bytes(n + 3, 4))
+      guard b.count == 4 else { return 3 }
+      if b[0] == 0xB5, b[1] >> 4 == 8 { return Int(b[3] & 3) }
+      if b[0] <= 0xAF || b[0] == 0xB3 || b[0] == 0xB8 { return 3 } // a slice or the next header: none
+      at = n
+    }
+    return 3
+  }
+
   /// The next H.264 picture's first slice after the start code at [p] (header NAL units before it
   /// skipped): its offset and first bytes, or nil.
   private func upcomingSlice(after p: Int64) -> (offset: Int64, bytes: ArraySlice<UInt8>)? {
@@ -202,9 +217,23 @@ final class StartCodeFramer: ElementaryFramer {
     // H.264: the unit's first picture when it is a field, and where its second field starts.
     var firstField: H264Fields.Field?
     var secondField: Int64?
+    // MPEG-2: the unit's first picture structure (1 top field, 2 bottom, 3 frame), and whether its
+    // second field joined it.
+    var firstStructure = 3
+    var fieldsPaired = false
     while true {
       let info = bytes.bytes(p + 3, codec == .h264 ? 64 : 24)
       var r = role(info)
+      if codec == .mpeg12, r == .picture {
+        let structure = pictureStructure(after: p)
+        if sawPicture, !fieldsPaired, firstStructure != 3, structure != 3, structure != firstStructure {
+          // The second field of the frame: one packet holds both, as containers store them.
+          r = .inside
+          fieldsPaired = true
+        } else if !sawPicture {
+          firstStructure = structure
+        }
+      }
       // Everything up to the second field's first slice (its delimiter, parameter sets, SEI) and
       // that slice itself stay in the frame.
       if let second = secondField, p <= second { r = .inside }

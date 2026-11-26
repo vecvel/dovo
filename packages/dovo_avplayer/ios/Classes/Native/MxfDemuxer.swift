@@ -421,7 +421,7 @@ final class MxfDemuxer: MediaReader {
       let bits = Self.u32(d.items[0x3D01]) ?? 16
       m.bitDepth = bits
       if Self.matches(sound, [0x04, 0x02, 0x02, 0x02, 0x03, 0x01]) {
-        m.codecId = "A_MS/ACM/0006" // A-law: one byte per sample, whatever the descriptor says
+        m.codecId = "A_PCM/ALAW" // one byte per sample, whatever the descriptor says
         m.bitDepth = 8
       } else if Self.matches(sound, [0x04, 0x02, 0x02, 0x02, 0x03, 0x02, 0x01]) {
         m.codecId = "A_AC3"
