@@ -169,8 +169,10 @@ enum PcmFiles {
       let b = [UInt8](h)
       let id = String(bytes: b[0..<4], encoding: .isoLatin1) ?? ""
       var size = Int64(Bytes.u32be(b, 4)) << 32 | Int64(Bytes.u32be(b, 8))
-      if id == "data", size < 0 || at + 12 + size > source.size { size = source.size - at - 12 }
+      if id == "data", size < 0 || size > source.size - at - 12 { size = source.size - at - 12 }
       guard size >= 0 else { return nil }
+      // Capped like every 64-bit size (the walk's sum overflowed with a damaged one).
+      size = min(size, 1 << 48)
       switch id {
       case "desc": desc = source.read(at + 12, 32).map { [UInt8]($0) }
       case "kuki": cookie = source.read(at + 12, Int(min(size, 1 << 20)))
