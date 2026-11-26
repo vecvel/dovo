@@ -115,6 +115,10 @@ enum RiffFormats {
       case "VP90": "V_VP9"
       default: "V_MS/VFW/" + fourCC
       }
+      // MPEG-4 Part 2 keeps its VOL headers in the extra data (the frames often don't repeat them).
+      if t.codecId == "V_MPEG4/ISO/ASP", extra.count >= 4, extra.starts(with: [0, 0, 1]) {
+        t.codecPrivate = extra
+      }
     }
     guard let codec else { return RiffVideo(track: t, framing: .opaque, params: nil) }
     t.codecId = codec.codecId
