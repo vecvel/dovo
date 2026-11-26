@@ -3,7 +3,8 @@
 // The sign toolbar under the PDF pages (HOM plan §8.5; Cinema B, DESIGN_SYSTEM §7–§8; owner
 // 2026-11-26, option T4): a floating palette with round New and Saved signatures buttons and the
 // saved signatures as ink on the palette, no paper (the chosen one white over a red line, the others
-// grey), scrolling sideways when they don't fit; above it,
+// grey), scrolling sideways when they don't fit; above it, the ink colours (the selected signature
+// and every one placed after take the chosen colour; none chosen keeps each as it was saved) and
 // centred, one line saying what a tap does next, with Delete for a selected signature. Every
 // control is at least 44 pt and labelled for screen readers, without hover or press tints and
 // without accent outlines. Nothing here logs a path (rule 30).
@@ -15,7 +16,8 @@ import 'package:flutter/widgets.dart';
 
 import '../../signatures/signature_list.dart';
 import '../../signatures/signature_store.dart';
-import '../annotate/pdf_annotate_toolbar.dart' show pdfAnnotateWideToolbar;
+import '../../signatures/signature_image.dart' show signatureInkColors, signatureInkNames;
+import '../annotate/pdf_annotate_toolbar.dart' show PdfAnnotateSwatch, pdfAnnotateWideToolbar;
 import 'pdf_sign_model.dart';
 
 /// What the sign toolbar says the next tap does.
@@ -74,6 +76,16 @@ class PdfSignToolbar extends StatelessWidget {
                 PdfToolbarRow(
                   gutter: gutter,
                   children: [
+                    if (model.signature != null || model.selectedId != null)
+                      for (final c in signatureInkColors)
+                        PdfAnnotateSwatch(
+                          key: ValueKey('pdf-sign-ink-${c.toRadixString(16)}'),
+                          color: Color(c),
+                          label: '${signatureInkNames[c]} ink',
+                          selected: model.ink == c,
+                          // The chosen colour again goes back to each signature as it was saved.
+                          onTap: enabled ? () => model.ink = model.ink == c ? null : c : null,
+                        ),
                     if (model.selectedId != null)
                       wide
                           ? DovoButton.secondary(

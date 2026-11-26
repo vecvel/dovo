@@ -132,4 +132,17 @@ void main() {
       expect(SignatureStore.isPng(made.png!), isTrue);
     });
   });
+
+  test('ink colours every pixel and keeps the alpha, so soft edges stay soft', () {
+    final b = SignatureBitmap(2, 1, Uint8List.fromList([17, 17, 17, 255, 17, 17, 17, 96]));
+    final out = inkSignature(b, 0xFF1E6FE5);
+    expect(out.rgba, [0x1E, 0x6F, 0xE5, 255, 0x1E, 0x6F, 0xE5, 96]);
+    expect(b.rgba, [17, 17, 17, 255, 17, 17, 17, 96], reason: 'the saved image is untouched');
+  });
+
+  test('the ink colours have names for screen readers', () {
+    for (final c in signatureInkColors) {
+      expect(signatureInkNames[c], isNotNull);
+    }
+  });
 }

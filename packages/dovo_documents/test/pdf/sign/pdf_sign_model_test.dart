@@ -115,4 +115,55 @@ void main() {
     m.select(null);
     expect(pdfSignHint(m), contains('tap a page to add another'));
   });
+
+  group('ink colour', () {
+    const letter = PdfPageSize(612, 792);
+    const blue = 0xFF1E6FE5;
+
+    test('without a colour each signature keeps its saved image', () {
+      final m = PdfSignModel()..signature = _sig;
+      expect(m.ink, isNull);
+      expect(m.inkNeeded, isEmpty);
+      expect(m.stampOf(m.place(0, const Offset(300, 400), letter)!)!.imagePath, _sig.path);
+    });
+
+    test('a colour recolours the selected stamp in one step and every one placed after', () {
+      final m = PdfSignModel()..signature = _sig;
+      final first = m.place(0, const Offset(300, 400), letter)!;
+      m.ink = blue;
+      expect(m.inkNeeded, {(_sig.path, blue)}, reason: 'the viewer makes the blue image');
+      m.addInked(_sig.path, blue, '/tmp/ink/sig-1-blue.png');
+      expect(m.stampOf(first)!.imagePath, '/tmp/ink/sig-1-blue.png');
+      expect(m.inkNeeded, isEmpty);
+      final second = m.place(1, const Offset(300, 400), letter)!;
+      expect(m.stampOf(second)!.imagePath, '/tmp/ink/sig-1-blue.png');
+      expect(m.pathsInUse, {_sig.path}, reason: 'the saved signature stays in use, not the recoloured copy');
+      m.undo();
+      m.undo();
+      expect(m.stampOf(first)!.imagePath, _sig.path, reason: 'recolouring was one undo step');
+    });
+
+    test('a stamp placed before its colour is ready takes it in the same step', () {
+      final m = PdfSignModel()
+        ..signature = _sig
+        ..ink = blue;
+      final id = m.place(0, const Offset(300, 400), letter)!;
+      expect(m.stampOf(id)!.imagePath, _sig.path);
+      final steps = m.canUndo;
+      m.addInked(_sig.path, blue, '/tmp/ink/sig-1-blue.png');
+      expect(m.stampOf(id)!.imagePath, '/tmp/ink/sig-1-blue.png');
+      m.undo();
+      expect(m.items, isEmpty, reason: 'placing and colouring stayed one step');
+      expect(steps, isTrue);
+    });
+
+    test('back to no colour returns the selected stamp to its saved image', () {
+      final m = PdfSignModel()..signature = _sig;
+      final id = m.place(0, const Offset(300, 400), letter)!;
+      m.ink = blue;
+      m.addInked(_sig.path, blue, '/tmp/ink/sig-1-blue.png');
+      m.ink = null;
+      expect(m.stampOf(id)!.imagePath, _sig.path);
+    });
+  });
 }
