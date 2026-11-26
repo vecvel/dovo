@@ -343,7 +343,13 @@ final class Mpeg2SliceWorker {
       predict(mbx, mby, forward: true, backward: false, motionType: p.structure == 3 ? 2 : 1, p)
     } else if p.codingType == 3, previousFlags != 0 {
       // Frame (or, in field pictures, field) prediction with the predictors as vectors (7.6.6.4).
+      // In a field picture both directions predict from the field of the same parity, whatever
+      // field the previous macroblock chose.
       for i in 0..<4 { mv[i] = pmv[i] }
+      if p.structure != 3 {
+        fieldSelect[0] = p.parity
+        fieldSelect[1] = p.parity
+      }
       if previousFlags & T.mbForward != 0 { vector = forwardVector(motionType: p.structure == 3 ? 2 : 1, p) }
       predict(mbx, mby, forward: previousFlags & T.mbForward != 0, backward: previousFlags & T.mbBackward != 0,
               motionType: p.structure == 3 ? 2 : 1, p)
