@@ -91,11 +91,13 @@ class _PdfSignToolbarState extends State<PdfSignToolbar> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SignatureListBuilder(store: widget.store, builder: (context, list) => _tabs(gutter, list ?? const [])),
-            if (strip.isNotEmpty) ...[
-              const SizedBox(height: DovoSpacing.xxs),
-              PdfOptionStrip(key: const ValueKey('pdf-sign-options'), gutter: gutter, children: strip),
-            ],
-            PdfToolHint(pdfSignHint(model), key: const ValueKey('pdf-sign-hint')),
+            PdfToolRows(
+              gutter: gutter,
+              strip: strip,
+              stripKey: const ValueKey('pdf-sign-options'),
+              hint: pdfSignHint(model),
+              hintKey: const ValueKey('pdf-sign-hint'),
+            ),
           ],
         );
       },
@@ -104,7 +106,8 @@ class _PdfSignToolbarState extends State<PdfSignToolbar> {
       color: pdfPageGround,
       child: SafeArea(
         top: false,
-        minimum: const EdgeInsets.only(bottom: DovoSpacing.xs),
+        // The rows keep the home indicator's space themselves (PdfToolRows).
+        bottom: false,
         child: memory == null ? body : ListenableBuilder(listenable: memory, builder: (context, _) => body),
       ),
     );

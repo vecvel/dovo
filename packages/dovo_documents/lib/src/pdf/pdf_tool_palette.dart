@@ -6,6 +6,11 @@
 // sizes) that scrolls sideways from edge to edge when it is wider than the screen and sits centred
 // when it isn't; and under that a one-line hint. No bar or pill behind them: they sit on the pages'
 // own ground ([pdfPageGround]). Every control keeps a 44 pt target and its screen-reader label.
+//
+// Spacing (the padding rule, owner 2026-11-26), measured to what is drawn, not to the 44 pt targets:
+// 12 pt from the tabs' line to the first thing under it (the strip's circles, or the hint when there
+// is no strip), 8 pt from the strip to the hint, 12 pt under the last row (more where the home
+// indicator needs it); the strip's first and last drawn circle sit on the page gutter.
 
 import 'dart:math' as math;
 
@@ -139,26 +144,85 @@ class PdfTabLine extends StatelessWidget {
   }
 }
 
+/// The space from the tabs' line to what is drawn under it, and under the last row.
+const double pdfToolRowGap = 12;
+
+/// The space from the strip's circles to the hint.
+const double pdfToolHintGap = 8;
+
+/// The tool bar's rows under the tabs: the [strip] (if any) and the [hint] (if any), spaced to what
+/// they draw.
+class PdfToolRows extends StatelessWidget {
+  /// The rows inside [gutter].
+  const PdfToolRows({super.key, required this.gutter, this.strip = const [], this.stripKey, this.hint, this.hintKey});
+
+  /// The page gutter.
+  final double gutter;
+
+  /// The strip's items (none: no strip).
+  final List<Widget> strip;
+
+  /// Key of the strip.
+  final Key? stripKey;
+
+  /// The hint, or null.
+  final String? hint;
+
+  /// Key of the hint.
+  final Key? hintKey;
+
+  @override
+  Widget build(BuildContext context) {
+    // The tallest drawn control sets the strip's top and bottom (dividers and text don't count).
+    final controls = [for (final w in strip) if (w is DovoEdgeBleed) PdfOptionStrip.bleedOf(context, w)];
+    final bleed = controls.isEmpty ? 0.0 : controls.reduce(math.min);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (strip.isNotEmpty) ...[
+          SizedBox(height: pdfToolRowGap - bleed),
+          PdfOptionStrip(key: stripKey, gutter: gutter, children: strip),
+        ],
+        if (hint case final hint?) ...[
+          SizedBox(height: strip.isEmpty ? pdfToolRowGap : pdfToolHintGap - bleed),
+          PdfToolHint(hint, key: hintKey),
+        ],
+        // Under the last row: 12 pt, or the home indicator's space when that is larger (not both).
+        SizedBox(
+          height: math.max(pdfToolRowGap, MediaQuery.paddingOf(context).bottom) - (hint == null && strip.isNotEmpty ? bleed : 0),
+        ),
+      ],
+    );
+  }
+}
+
 /// The strip under the tabs: [children] in one line that scrolls sideways from edge to edge when
-/// it is wider than the screen, and sits centred when it isn't.
+/// it is wider than the screen, and sits centred when it isn't; its first and last drawn item sit
+/// on the gutter.
 class PdfOptionStrip extends StatelessWidget {
-  /// The strip of [children] starting [gutter] in.
+  /// The strip of [children] inside [gutter].
   const PdfOptionStrip({super.key, required this.gutter, required this.children});
 
-  /// Where the first item starts (the strip scrolls under the edges).
+  /// Where the first drawn item starts (the strip scrolls under the edges).
   final double gutter;
 
   /// The items.
   final List<Widget> children;
 
+  /// How far [w]'s 44 pt target reaches past what it draws, on each side.
+  static double bleedOf(BuildContext context, Widget w) => w is DovoEdgeBleed ? (w as DovoEdgeBleed).edgeBleed(context) : 0;
+
   @override
   Widget build(BuildContext context) {
+    final start = children.isEmpty ? gutter : math.max(0.0, gutter - bleedOf(context, children.first));
+    final end = children.isEmpty ? gutter : math.max(0.0, gutter - bleedOf(context, children.last));
     return LayoutBuilder(
       builder: (context, c) => SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        padding: EdgeInsets.symmetric(horizontal: math.max(0, gutter - DovoSpacing.xs)),
+        padding: EdgeInsetsDirectional.only(start: start, end: end),
         child: ConstrainedBox(
-          constraints: BoxConstraints(minWidth: math.max(0, c.maxWidth - 2 * math.max(0, gutter - DovoSpacing.xs))),
+          constraints: BoxConstraints(minWidth: math.max(0, c.maxWidth - start - end)),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -193,7 +257,7 @@ class PdfToolHint extends StatelessWidget {
 }
 
 /// The "+" at the end of a colour row: opens a picker for any colour.
-class PdfColorAddButton extends StatelessWidget {
+class PdfColorAddButton extends StatelessWidget implements DovoEdgeBleed {
   /// The button picking a colour that starts at [initial].
   const PdfColorAddButton({super.key, required this.initial, required this.onPicked, this.enabled = true});
 
@@ -205,6 +269,12 @@ class PdfColorAddButton extends StatelessWidget {
 
   /// False while a save runs.
   final bool enabled;
+
+  /// What the button draws in its 44 pt target.
+  static const double size = 28;
+
+  @override
+  double edgeBleed(BuildContext context) => (DovoSpacing.minTapTarget - size) / 2;
 
   Future<void> _open(BuildContext context) async {
     final current = ValueNotifier<Color>(initial);
@@ -249,8 +319,8 @@ class PdfColorAddButton extends StatelessWidget {
         dimension: DovoSpacing.minTapTarget,
         child: Center(
           child: Container(
-            width: 28,
-            height: 28,
+            width: size,
+            height: size,
             decoration: DovoDepth.circle(color: DovoColors.surfaceElevated, side: const BorderSide(color: Color(0x4DFFFFFF))),
             foregroundDecoration: DovoDepth.focusRing(focused: state.focused, circle: true),
             child: const DovoIcon(DovoIcons.add, size: 16, color: DovoColors.textPrimary),

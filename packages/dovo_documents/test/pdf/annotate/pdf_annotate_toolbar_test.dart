@@ -81,4 +81,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(_key('pdf-annotate-text-color-ff7a3ff2'), findsOneWidget, reason: 'the text colours offer it too');
   });
+
+  testWidgets('spacing: 12 from the tabs line to what is drawn, 8 to the hint, the first circle on the gutter', (tester) async {
+    await _pump(tester, tool: PdfAnnotateTool.select);
+    final line = tester.getBottomLeft(find.byType(PdfToolTabs)).dy;
+    // The first item is Highlight: a 34 pt toolbar circle in its 44 pt target.
+    final highlight = tester.getRect(_key('pdf-annotate-highlight'));
+    final drawnTop = highlight.top + (highlight.height - 34) / 2;
+    expect(drawnTop - line, closeTo(pdfToolRowGap, 0.5));
+    expect(highlight.left + (highlight.width - 34) / 2, closeTo(DovoSpacing.pageGutter(402), 0.5));
+    final hintTop = tester.getTopLeft(find.text('Select text to mark it')).dy;
+    final drawnBottom = highlight.bottom - (highlight.height - 34) / 2;
+    expect(hintTop - drawnBottom, closeTo(pdfToolHintGap, 0.5));
+  });
+
+  testWidgets('eraser: the hint alone sits 12 under the tabs line', (tester) async {
+    await _pump(tester, tool: PdfAnnotateTool.eraser);
+    final line = tester.getBottomLeft(find.byType(PdfToolTabs)).dy;
+    expect(tester.getTopLeft(find.text('Tap a mark to remove it')).dy - line, closeTo(pdfToolRowGap, 0.5));
+  });
 }
