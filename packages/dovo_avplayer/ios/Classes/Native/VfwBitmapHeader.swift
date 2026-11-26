@@ -73,16 +73,18 @@ struct VfwBitmapHeader {
 enum VfwVideoDecoders {
   typealias Factory = (VfwBitmapHeader, MediaTrack) -> NativeVideoDecoder?
 
-  static let factories: [String: Factory] = [
-    "WMV3": Vc1Decoder.make,
-    "WMVP": Vc1Decoder.make,
-    "WVC1": Vc1Decoder.make,
-    "WMVA": Vc1Decoder.make,
-    "WVP2": Vc1Decoder.make,
-    "WMV1": { WmvDecoder.make(track: $1) },
-    "WMV2": { WmvDecoder.make(track: $1) },
-    "MP43": { WmvDecoder.make(track: $1) },
-  ]
+  static let factories: [String: Factory] = {
+    var all: [String: Factory] = [
+      "WMV3": Vc1Decoder.make,
+      "WMVP": Vc1Decoder.make,
+      "WVC1": Vc1Decoder.make,
+      "WMVA": Vc1Decoder.make,
+      "WVP2": Vc1Decoder.make,
+    ]
+    // Windows Media Video 7 / 8 and MS-MPEG-4 v1-v3 under all their FourCCs.
+    for tag in WmvDecoder.fourCCs.keys { all[tag] = { WmvDecoder.make(track: $1) } }
+    return all
+  }()
 
   static func make(for track: MediaTrack) -> NativeVideoDecoder? {
     guard let header = VfwBitmapHeader.of(track) else { return nil }

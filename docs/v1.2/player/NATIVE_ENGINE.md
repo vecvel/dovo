@@ -138,7 +138,7 @@ video/audio decoders) is compile-checked only until the full test pass.
 | **DTS:X height channels, DTS-HD MA 176.4/192 kHz, TrueHD Atmos bed** | Written to match the reference decoder, but the installed reference build does not decode DTS:X heights and no 192 kHz / Atmos samples were tested. | Build a current reference decoder from its official source for the test pass, and find real samples. |
 | **Bit-exactness of everything added in phase 5** | DTS extensions (XCH, XXCH, X96, XBR), the readers, AirPlay and the new decoders are compile-only. | The full test pass: re-run the DTS/TrueHD bit-exact regressions first, then readers vs `ffprobe`, then playback on the simulator and the phone. |
 
-### Known gaps in what we built (status 2026-11-26)
+### Known gaps in what we built (status 2026-11-26, step 3)
 
 Done items stay listed (struck through) so the history is visible; the open ones say what is left
 and how it gets checked.
@@ -169,11 +169,9 @@ and how it gets checked.
   macroblocks) match at the level of the MPEG-4 IDCT difference (61–71 dB without B-pictures).
   Found on the way: S-VOP time widths were wrongly ruled out (GMC streams lost half their
   pictures); a B-picture skipped its macroblocks wherever the S-VOP had a not-coded GMC one;
-  references are now padded from the macroblock grid, as encoders predict (a few very old
-  encoders padded from the display size; their streams can differ slightly at the right and
-  bottom edges when the size is off the grid). **Found, not fixed:** MPEG-4 B-pictures differ
-  from the reference (26–43 dB) on streams from two different encoders, GMC or not, in every
-  build before this one too; the B-VOP path needs its own pass.
+  references are now padded from the macroblock grid, as encoders predict (the very old
+  encoders that padded from the display size are recognised since step 3 and get display-size
+  edges). ~~MPEG-4 B-pictures differ from the reference (26–43 dB)~~ — fixed in step 3 (below).
 - ~~**MPEG-4 RVLC** (data-partitioned streams with reversible codes refused)~~ — **closed
   2026-11-26:** the texture partition reads Table B-23 forwards, with the reversible escape. Not
   done: decoding backwards from the partition's end after an error (the reference decoder doesn't
@@ -214,6 +212,78 @@ and how it gets checked.
   wrapping and 16-bit truncation. Also fixed: the same precedence slip in WMA Pro's quantiser
   step for 24-bit streams. Left: `avi_wmv2_mp3_212577.AVI` differs in 4 of 120 pictures (±1–4 on
   a few dozen samples around one macroblock edge, 82.7 dB worst).
+- **Step 3 (2026-11-26, `step3-video`): software video decoders against the reference decoder.**
+  Checked with the harness `videoyuv` / `videoraw` modes against the reference decoder's output
+  (passthrough timing, each picture at its own size) over 466 video files (FATE, the public
+  sample archive, synthetic streams made from test patterns): 278 files bit-exact before, 377
+  after; exact pictures 12 717 → 31 237; nothing that was bit-exact regressed.
+  - ~~**MPEG-family IDCT drift (61–71 dB)**~~ — **closed:** MPEG-1/2, MPEG-4 Part 2, H.263,
+    Sorenson, MS-MPEG-4 and WMV 7 now share one integer IDCT (14-bit cosines, 16-bit row results,
+    the column rounding folded into the first input; NEON in `dovo_simd_idct.c`), the transform
+    the reference decoder runs on arm64 and the common encoders use. MPEG-2 conformance and
+    broadcast streams, P-only MPEG-4, FLV1, WMV1 became bit-exact. Streams from the encoder family
+    with its own IDCT (named in the user data, or FourCC XVID/XVIX/RMP4/ZMP4/SIPP) decode with that
+    transform (`M4vEncoderIdct`).
+  - ~~**MPEG-4 Part 2 B-pictures (26–43 dB)**~~ — **closed.** Causes: B-VOP resync markers need
+    at least 17 zeros (16 + max(f_code, 2)); with both f_codes 1 the decoder missed every video
+    packet in a B-picture and concealed the rest of it. A modb '1' macroblock read a delta vector
+    it doesn't have. Direct mode now follows the colocated macroblock (four vectors over 4MV, field
+    direct with field distances over field macroblocks, 8×8 blocks with quarter samples), field
+    vector predictors per field, the field predictor halved towards zero. MPEG quantisation was
+    half the right size (÷32 instead of ÷16; I-pictures too), intra mismatch control and the
+    ±2048 saturation are gone (neither the encoders nor the reference apply them), intra DC
+    predictors are kept to 0…2047. Encoder identity (user data, else the AVI FourCC, now on
+    `MediaTrack.fourCC`) picks what that encoder's decoder did: quarter-sample chroma rounding,
+    display-size edges, DC clipping, 16×16 direct blocks, field chroma, the UMP4 time base.
+    Not-coded VOPs move the clock. **Verified:** synthetic B streams (1–3 B, 4MV, quarter sample,
+    data partitioning, MPEG quantisation), DivX 5 B-frames, the 3GP/3G2 set, old-encoder streams
+    (Xvid FourCC, UMP4) bit-exact; a quarter-sample GMC stream 358/400. **Left:** interlaced
+    B-pictures differ only in direct macroblocks over field-predicted colocated ones (vectors
+    match the reference's exactly; the prediction doesn't yet, 39.5 dB, two macroblocks per
+    picture in the synthetic stream); DivX 5.0.5 / 6.6.1 quarter-sample streams 139 and 146 of
+    280 pictures exact.
+  - ~~**Packed B-frames**~~ — **checked:** `packed_bframes.avi` gives the reference's 15 pictures
+    exactly, plus the last packed B-picture, which the reference drops because the file ends
+    before its placeholder.
+  - ~~**MS-MPEG-4 v1/v2 missing, v3 at 23 dB**~~ — **closed:** v1 and v2 decode (H.263 macroblock
+    syntax, MPEG-4 DC size codes inverted, v1's last-DC prediction and fixed-length escapes, v2's
+    own type and intra-pattern codes, double-range vectors); v3 used the WMV scans instead of
+    MPEG-4's. Every FourCC of the three (MPG4, MP41, MP42, DIV2, MP43, DIV3–DIV6, MPG3, DVX3,
+    AP41, COL0/1) is recognised. **Verified:** FATE `mpg4.avi` (v1), synthetic v2 and v3 streams,
+    `mpg3.avi`, `Park_auto_no_driver.wmv`, `ayaneshk-test.avi` (DIV5) bit-exact.
+  - ~~**MJPEG field order**~~ — **closed:** AVI `MJPG` files without a field order are bottom field
+    first (as the capture cards and the reference); Avid `AVRn`/`AVDJ` pictures keep the bottom
+    container-height lines (the extra ones sit on top; `AVID_CODEC_encoded.06.AVI` 496 → 486).
+    `mjpeg_field_order.avi` luma 12 → 68.7 dB (the level of the system JPEG decoder, which isn't
+    ours: bit-exactness would need our own JPEG decoder).
+  - **VP9 4:4:0 and 12-bit** — **verified, no change needed:** all eleven profile 1–3 test
+    vectors (4:2:2, 4:4:0, 4:4:4 at 8, 10 and 12 bits) and the 10-bit HDR10+ sample are bit-exact
+    in the output layout (4:4:0 as 4:4:4 with each chroma row twice, 12-bit in the top bits of
+    16). The earlier mismatch was the harness's 8-bit 4:2:0 conversion; `videoraw` checks the
+    native layout.
+  - **Theora** 4:2:2, 4:4:4 and sizes off the macroblock grid: bit-exact (`videoraw`).
+  - **MPEG-4 VOL in AVI/ASF extra data** (FourCC MP4S/M4S2/FMP4/MP4V): now read, so streams that
+    don't repeat the VOL in their frames (`divx4.avi`, `T2_cif_30fps_768Kbps.asf`) decode.
+  - **H.263 "resize" streams** (FATE `resize_*.h263`, MPEG-4 with VOL size changes): sizes and
+    frame counts match; 142 of 150 pictures exact (120 in `up-down`), the rest 56–98 dB in the
+    bottom macroblock row of the 400×300 part (height off the grid). **Open.**
+  - **VC-1 / WMV3 / WVC1** — **partly:** the P-picture loop filter now filters each block's
+    bottom/right edge before its internal transform edge (the filters read what the previous one
+    wrote) and filters chroma transform edges too (they were skipped); B field pictures the same.
+    `bloodyback.wmv` 15 → 22 and `niceday.wmv` 6 → 11 exact pictures, nothing regressed.
+    **Still open:** most VC-1 samples differ (SA00040/50 from the third P-picture, 27–33 dB;
+    SA10091/SA20021 12–14 dB; the WVC1 interlaced samples 20–33 dB). On SA00040 the bitstream
+    parse (every macroblock's bit position) and every motion vector match the reference exactly,
+    so the cause is in reconstruction (motion compensation of 4MV blocks reads data that isn't the
+    reference's previous picture); needs its own pass with the oracle method below.
+  - **Not decoded (open):** VP3 / VP3.1 in AVI (`VP30`/`VP31`, needs VP3's default setup tables),
+    H.263+ with PLUSPTYPE (UMV, AIC, OBMC, deblocking) and Intel H.263 (`I263`). Raw `.vc1`,
+    `.rcv`, `.h263` streams and VP8 in Ogg have no reader (checked here after remuxing).
+  - **How it was checked:** besides the harness comparison, a reference-decoder build from its
+    release source (outside the repo, oracle only) printing each macroblock's bit position, the
+    direct-mode and VC-1 vectors and frame-header fields; the same printed from our decoders
+    located each first divergence (the B-VOP resync length, the MS-MPEG-4 v1 MCBPC layout).
+
 - **Readers (5a).** Closed: HEVC/ASF reordering, HDR mastering and light-level SEI, chained Ogg,
   DVB and teletext subtitles, a lighter TS link probe (`gap-readers`); mid-stream layout changes
   (`gap-fixes-2`); MPEG-PS video and TS past 13.25 h (`reader-fixes`). Checked against the

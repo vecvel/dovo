@@ -35,6 +35,8 @@ struct M4vVol {
   var parWidth = 1
   var parHeight = 1
   var lowDelay = false
+  /// vol_control_parameters were present (low_delay among them).
+  var controlParameters = false
   var shape = 0
   var timeResolution = 0
   var timeIncrementBits = 1
@@ -110,6 +112,7 @@ struct M4vVol {
     default: break
     }
     if r.flag() { // vol_control_parameters
+      v.controlParameters = true
       r.skip(2) // chroma_format
       v.lowDelay = r.flag()
       if r.flag() { r.skip(15 + 1 + 15 + 1 + 15 + 1 + 3 + 11 + 1 + 15 + 1) }
@@ -476,5 +479,140 @@ struct M4vVop {
     }
     guard width > 0, height > 0, v.quant > 0 else { return nil }
     return (v, width, height)
+  }
+}
+
+// MARK: - Encoder identity
+
+/// The encoder a stream came from, as its user data names it (the version strings of the three
+/// common encoder families: a commercial one, an open one and an encoder library), else as its
+/// FourCC implies; -1 where unknown.
+struct M4vEncoder {
+  var commercialVersion = -1, commercialBuild = -1
+  var openBuild = -1
+  var libraryBuild = -1
+  /// The commercial encoder's packed bitstream flag (a B-picture rides in the anchor's packet).
+  var packed = false
+
+  /// Reads one user_data() string (the bytes after its start code, up to the next start code).
+  mutating func read(_ text: [UInt8]) {
+    var s = Scanner(text)
+    // The commercial family: name, version, "Build" or "b", build, an optional packed flag.
+    if s.literal("DivX"), let version = s.integer(), s.literal("Build") || s.literal("b"), let build = s.integer() {
+      commercialVersion = version
+      commercialBuild = build
+      packed = s.next() == UInt8(ascii: "p")
+    }
+    // The encoder library: its old and new version strings (build numbers, or A.B.C as
+    // A·2^16 + B·2^8 + C), or its bare name (an early build).
+    var library: Int?
+    s = Scanner(text)
+    if s.literal("FFmpe"), s.skip(until: UInt8(ascii: "b")), let build = s.integer() { library = build }
+    s = Scanner(text)
+    if library == nil, s.literal("FFmpeg v"), s.integer() != nil, s.literal("."), s.integer() != nil, s.literal("."),
+       s.integer() != nil, s.literal(" / libavcodec build: "), let build = s.integer() {
+      library = build
+    }
+    s = Scanner(text)
+    if library == nil, s.literal("Lavc"), let a = s.integer(), s.literal("."), let b = s.integer(), s.literal("."),
+       let c = s.integer() {
+      library = (a & 0xFF) << 16 | (b & 0xFF) << 8 | (c & 0xFF)
+    }
+    if library == nil, text == Array("ffmpeg".utf8) { library = 4600 }
+    if let library { libraryBuild = library }
+    s = Scanner(text)
+    if s.literal("XviD"), let build = s.integer() { openBuild = build }
+  }
+
+  /// Fills in what the FourCC says when the user data named nobody.
+  mutating func apply(fourCC: String?, vol: M4vVol) {
+    if openBuild < 0, commercialVersion < 0, libraryBuild < 0 {
+      if let tag = fourCC, ["XVID", "XVIX", "RMP4", "ZMP4", "SIPP"].contains(tag) {
+        openBuild = 0
+      } else if fourCC == "DIVX", vol.objectType == 0, !vol.controlParameters {
+        commercialVersion = 400
+      }
+    }
+    if openBuild >= 0, commercialVersion >= 0 {
+      commercialVersion = -1
+      commercialBuild = -1
+    }
+  }
+
+  /// A minimal scanf-like reader over the user data bytes.
+  private struct Scanner {
+    let b: [UInt8]
+    var i = 0
+    init(_ b: [UInt8]) { self.b = b }
+    mutating func literal(_ text: String) -> Bool {
+      let t = Array(text.utf8)
+      guard i + t.count <= b.count, Array(b[i..<(i + t.count)]) == t else { return false }
+      i += t.count
+      return true
+    }
+    /// An optionally signed decimal integer after optional spaces.
+    mutating func integer() -> Int? {
+      var j = i
+      while j < b.count, b[j] == 0x20 { j += 1 }
+      var negative = false
+      if j < b.count, b[j] == UInt8(ascii: "-") || b[j] == UInt8(ascii: "+") {
+        negative = b[j] == UInt8(ascii: "-")
+        j += 1
+      }
+      var v = 0, digits = 0
+      while j < b.count, b[j] >= 0x30, b[j] <= 0x39, digits < 10 {
+        v = v * 10 + Int(b[j] - 0x30)
+        j += 1
+        digits += 1
+      }
+      guard digits > 0 else { return nil }
+      i = j
+      return negative ? -v : v
+    }
+    /// Skips at least one byte up to [byte], then past it.
+    mutating func skip(until byte: UInt8) -> Bool {
+      var j = i
+      while j < b.count, b[j] != byte { j += 1 }
+      guard j > i, j < b.count else { return false }
+      i = j + 1
+      return true
+    }
+    mutating func next() -> UInt8? {
+      guard i < b.count else { return nil }
+      defer { i += 1 }
+      return b[i]
+    }
+  }
+}
+
+/// Decoding choices that follow the encoder (each one what that encoder's own decoder did, so
+/// its pictures come out as it meant them; the reference decoder makes the same choices).
+struct M4vQuirks {
+  /// Direct mode over a one-vector colocated macroblock predicts 16×16 even with quarter samples.
+  var directBlocksize16 = false
+  /// Half-sample field vectors take chroma's vertical position without rounding up.
+  var fieldChromaFloor = false
+  /// Quarter-sample 16×16 chroma rounds the halved vector up (1) or by a table (2); 0 truncates.
+  var qpelChroma = 0
+  /// References repeat their edges from the display size instead of the macroblock grid.
+  var displayEdges = false
+  /// Intra DC values above 2047 are kept instead of clipped.
+  var dcNoClip = false
+  /// The encoder's own integer IDCT (its streams drift under any other).
+  var encoderIdct = false
+
+  init() {}
+
+  init(_ e: M4vEncoder) {
+    // Unknown versions are -1 and never match the "below" tests (the reference compares unsigned).
+    func below(_ v: Int, _ limit: Int) -> Bool { v >= 0 && v < limit }
+    if e.commercialVersion >= 500, e.commercialBuild < 1814 { qpelChroma = 1 }
+    if e.commercialVersion > 502, e.commercialBuild < 1814 { qpelChroma = 2 }
+    if below(e.openBuild, 2) { qpelChroma = max(qpelChroma, 1) }
+    displayEdges = below(e.openBuild, 13) || below(e.libraryBuild, 4670) || below(e.commercialVersion, 500)
+    dcNoClip = below(e.openBuild, 33) || below(e.libraryBuild, 4713)
+    directBlocksize16 = below(e.libraryBuild, 4655) || e.commercialVersion >= 0
+    fieldChromaFloor = e.commercialVersion >= 0
+    encoderIdct = e.openBuild >= 0
   }
 }

@@ -65,10 +65,35 @@ Each checked against the reference decoder; details and numbers in NATIVE_ENGINE
 - [x] Dolby Vision profile 5 subtitle burn-in on AirPlay: code and selfcheck.
 - [ ] Apple TV check of the profile 5 burn-in (re-encoded `dvh1` with the source RPUs).
 - [ ] `avi_wmv2_mp3_212577.AVI`: 4 of 120 pictures differ slightly (82.7 dB worst).
-- [ ] MPEG-4 Part 2 B-pictures differ from the reference (26–43 dB) on every B-picture stream
-      tried, GMC or not; found during step 2, older than it.
-- [ ] MPEG-4 Part 2 IDCT: the reference picks a transform per encoder, ours one IEEE 1180
-      transform for all, hence the 61–71 dB drift over long GOPs.
+- [x] MPEG-4 Part 2 B-pictures differ from the reference (26–43 dB) on every B-picture stream
+      tried, GMC or not; found during step 2, older than it. (Fixed in step 3.)
+- [x] MPEG-4 Part 2 IDCT: the reference picks a transform per encoder, ours one IEEE 1180
+      transform for all, hence the 61–71 dB drift over long GOPs. (Fixed in step 3.)
+
+### Step 3: software video decoders against the reference (branch `step3-video`, 2026-11-26)
+
+Checked over 466 video files with the harness (`videoyuv`, and `videoraw` for native layouts);
+details and numbers in NATIVE_ENGINE.md, "Known gaps". 278 files bit-exact before, 377 after.
+
+- [x] One MPEG-family IDCT (the reference's arm64 transform) for MPEG-1/2, MPEG-4 Part 2, H.263,
+      Sorenson, MS-MPEG-4, WMV 7, RealVideo 1/2; the encoder's own IDCT for the family that has one.
+- [x] MPEG-4 Part 2 B-pictures bit-exact (resync length, modb, direct mode, field predictors, MPEG
+      quantisation, encoder quirks from user data / FourCC).
+- [x] MS-MPEG-4 v1 and v2 decoders; v3 scans; every MS-MPEG-4 FourCC.
+- [x] Packed B-frames: the reference's 15 pictures exactly (plus the last packed B it drops).
+- [x] MJPEG field order (AVI `MJPG` bottom first) and Avid height.
+- [x] VP9 profiles 1–3 (4:2:2, 4:4:0, 4:4:4, 10/12-bit) and Theora 4:2:2/4:4:4: verified
+      bit-exact in the output layout, no change needed.
+- [x] MPEG-4 VOL from AVI/ASF extra data (MP4S, M4S2, FMP4, MP4V).
+- [ ] MPEG-4 interlaced B-pictures: direct macroblocks over field-predicted colocated ones
+      (vectors match, prediction doesn't yet; 39.5 dB).
+- [ ] DivX 5/6 quarter-sample streams: about half the pictures exact.
+- [ ] MPEG-4 "resize" streams: 8 of 150 pictures (bottom row of a 400×300 part) differ.
+- [ ] VC-1 / WMV3 / WVC1: still differ on most samples (see NATIVE_ENGINE.md).
+- [ ] VP3 / VP3.1 in AVI (`VP30`/`VP31`): no decoder yet (needs the VP3 default setup tables).
+- [ ] H.263+ (PLUSPTYPE: UMV, AIC, OBMC, deblocking) and Intel H.263 (`I263`): not decoded.
+- [ ] Raw `.vc1` / `.rcv` / `.h263` elementary streams and VP8 in Ogg: no reader (checked here
+      after remuxing; reader work).
 
 ## 1. AC-4 and MPEG-H 3D Audio: close every gap
 

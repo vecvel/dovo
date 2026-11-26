@@ -58,7 +58,6 @@ final class Mpeg2SliceWorker {
   private typealias T = Mpeg2Tables
 
   private let block = UnsafeMutablePointer<Int16>.allocate(capacity: 64)
-  private let scratch = UnsafeMutablePointer<Int32>.allocate(capacity: 64)
   /// PMV[r][s][t] and the macroblock's vectors, as r * 4 + s * 2 + t.
   private let pmv = UnsafeMutablePointer<Int>.allocate(capacity: 8)
   private let mv = UnsafeMutablePointer<Int>.allocate(capacity: 8)
@@ -71,7 +70,6 @@ final class Mpeg2SliceWorker {
   /// The prediction directions of the previous macroblock (repeated by skipped macroblocks in B pictures).
   private var previousFlags = 0
   /// Rows with coefficients and whether only the DC one is set (filled by [decodeBlock]).
-  private var rowMask = 0
   private var dcOnly = true
   /// The coefficients (DC included) a block holds in this partition (data partitioning).
   private var coefficientLimit = Int.max
@@ -81,7 +79,6 @@ final class Mpeg2SliceWorker {
 
   init() {
     block.initialize(repeating: 0, count: 64)
-    scratch.initialize(repeating: 0, count: 64)
     pmv.initialize(repeating: 0, count: 8)
     mv.initialize(repeating: 0, count: 8)
     fieldSelect.initialize(repeating: 0, count: 4)
@@ -90,7 +87,6 @@ final class Mpeg2SliceWorker {
 
   deinit {
     block.deallocate()
-    scratch.deallocate()
     pmv.deallocate()
     mv.deallocate()
     fieldSelect.deallocate()
@@ -203,7 +199,7 @@ final class Mpeg2SliceWorker {
           return false
         }
         let (dst, stride) = destination(b, mbx, mby, false, p)
-        Mpeg2Idct.apply(block, rows: rowMask, dcOnly: dcOnly, scratch: scratch, dst: dst, stride: stride, add: false)
+        Mpeg2Idct.apply(block, dcOnly: dcOnly, dst: dst, stride: stride, add: false)
       }
       return bits.read(1) == 1 && !bits.overrun
     }
@@ -274,7 +270,7 @@ final class Mpeg2SliceWorker {
         return false
       }
       let (dst, stride) = destination(b, mbx, mby, fieldDct, p)
-      Mpeg2Idct.apply(block, rows: rowMask, dcOnly: dcOnly, scratch: scratch, dst: dst, stride: stride, add: !intra)
+      Mpeg2Idct.apply(block, dcOnly: dcOnly, dst: dst, stride: stride, add: !intra)
     }
     return !bits.overrun
   }
@@ -459,13 +455,12 @@ final class Mpeg2SliceWorker {
 
   // MARK: - Blocks (7.2 – 7.4)
 
-  /// Decodes block [b]'s coefficients, inverse-quantised, into [block] (sets [rowMask], [dcOnly]).
+  /// Decodes block [b]'s coefficients, inverse-quantised, into [block] (sets [dcOnly]).
   private func decodeBlock(_ b: Int, intra: Bool, _ bits: inout Mpeg2Bits, _ p: Mpeg2PictureParams) -> Bool {
     let luma = b < 4
     let scan = p.alternateScan ? T.alternate : T.zigzag
     let qs = quantiserScale
     var parity = 0
-    var rows = 0
     var onlyDc = true
     var i: Int
     var first: Bool
@@ -486,12 +481,10 @@ final class Mpeg2SliceWorker {
       let dc = min(max(predictor << (3 - p.intraDcPrecision), -2048), 2047)
       block[0] = Int16(dc)
       if p.codingType == 4 {
-        rowMask = 1
         dcOnly = true
         return true
       }
       parity = dc
-      rows = 1
       i = 0
       first = false
       table = p.mpeg2 && p.intraVlc ? T.coefficientsOne : T.coefficientsZero
@@ -548,16 +541,13 @@ final class Mpeg2SliceWorker {
       f = min(max(f, -2048), 2047)
       block[pos] = Int16(f)
       parity ^= f
-      rows |= 1 << (pos >> 3)
       if pos != 0 { onlyDc = false }
     }
     if p.mpeg2, parity & 1 == 0 {
       // Mismatch control: make the sum of the coefficients odd through the last one.
       block[63] ^= 1
-      rows |= 0x80
       onlyDc = false
     }
-    rowMask = rows
     dcOnly = onlyDc
     return true
   }
