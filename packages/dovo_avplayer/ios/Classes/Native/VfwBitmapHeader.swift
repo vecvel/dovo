@@ -31,8 +31,10 @@ struct VfwBitmapHeader {
       func u16(_ o: Int) -> UInt16 { UInt16(raw[o]) | UInt16(raw[o + 1]) << 8 }
       func u32(_ o: Int) -> UInt32 { UInt32(u16(o)) | UInt32(u16(o + 2)) << 16 }
       let declared = Int(u32(0))
-      // Some muxers write a larger biSize; the extra data starts after the declared header.
-      let headerSize = (size...data.count).contains(declared) ? declared : size
+      // The extra data follows the 40-byte header. Many writers count it in biSize (biSize = 40 +
+      // its length, so a biSize covering the whole buffer still starts it at 40); only the larger
+      // bitmap headers (V4: 108, V5: 124 bytes) come before it in full.
+      let headerSize = (declared == 108 || declared == 124) && declared <= data.count ? declared : size
       let compression = u32(16)
       let start = data.startIndex
       return VfwBitmapHeader(

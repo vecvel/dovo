@@ -303,7 +303,7 @@ and edge input, which must match exactly, then prints the speed-up. Run of 2026-
 
 | Kernel | Speed-up over the Swift reference |
 |---|---|
-| VP9 inverse DCT/ADST, 8-bit: 4x4 / 8x8 / 16x16 / 32x32 | 26–31 ns / 65–76 ns / 232–252 ns / 1.0 µs per block (see note) |
+| VP9 inverse DCT/ADST, 8-bit: 4x4 / 8x8 / 16x16 / 32x32 | 25–30 ns / 42–48 ns / 217–256 ns / 0.92 µs per block (see note) |
 | VP9 inverse DCT/ADST, 10/12-bit (64-bit lanes): 8x8 / 32x32 | 137 ns / 2.6 µs per block (see note) |
 | VP9 lossless iWHT 4x4 (8/10/12-bit) | x18 |
 | VP9 DC-only add 16x16 (8/10/12-bit) | 25 ns per block (see note) |
@@ -314,7 +314,11 @@ and edge input, which must match exactly, then prints the speed-up. Run of 2026-
 | VC-1 residual add and add-constant | x1.18–4.88 |
 | VC-1 legacy (RES_FASTTX = 0) 8x8 transform / add | x1.60 / x3.07 |
 | WMV 7/8 IDCT 8x8 | x2.78 |
+| WMV 7/8 8x4 / 4x8 transform halves and add (32-bit lanes; exact 64-bit path past 16383) | x14.1 / x18.0 |
+| WMV mspel motion 8x8 (all eight phases) | x10.4 |
+| WMV in-loop edge filter | x1.33 |
 | X8 intra IDCT and add | x8.41 |
+| X8 intra edge filter | x1.10 |
 | MPEG-4 Part 2 IDCT | x9.35 |
 | MPEG-2 IDCT | x1.67 |
 | MPEG-1/2 half-sample MC 16x16: copy / horizontal / both, put and average | x5.69 / x2.31 / x1.64, x2.54 / x1.56 / x1.66 |
@@ -325,6 +329,7 @@ and edge input, which must match exactly, then prints the speed-up. Run of 2026-
 | MPEG-4 one-point GMC bilinear 16x16 | x15.67 |
 | DTS half DCT 32 / 64 | x2.28 / x2.22 |
 | DTS synthesis (DCT + QMF) 32 / 64 bands | x4.85 / x4.60 |
+| DTS LFE interpolation x64 / x128 | x5.39 / x4.78 |
 | TrueHD FIR+IIR, channels side by side (6 channels x 160 samples) | x2.60 (one channel at a time: x0.97) |
 
 Note on VP9: the Swift reference transforms and MC filters are generic over sample type and lane
@@ -353,33 +358,31 @@ identical PCM with and without the kernels. DTS-ES went from 50.5 to 12.8 ms and
 from 233.5 to 189.8 ms. Several `.dtshd` samples decode to 0 bytes in this harness mode on both
 paths, so they don't exercise the kernels.
 
-Kept off: the VC-1 in-loop deblock kernel (x0.37; the Swift exits early on most lines) and the
-VC-1 put kernel. Both pass their checks. WMA's MDCT already runs on Accelerate's vDSP DCT-IV
+8x8 VP9 blocks of 8-bit video run on eight 16-bit lanes when their absolute coefficient sum is
+within a limit (32767) that `gen_simd_vp9_butterflies16.py` proves from every step's exact linear
+form: products and their sums stay in 32 bits, so the result is the reference's bit for bit; other
+blocks take the 32-bit path. 16x16 and 32x32 gain nothing from it and keep the 32-bit path.
+
+The VC-1 in-loop deblock kernel checks each four-line group's deciding line first (the Swift's
+early exit) and filters with vectors only where both groups of an eight-line run qualify: VC-1
+advanced decode x1.39 -> x2.26. Kept off: the VC-1 put kernel (passes its checks). WMA's MDCT already runs on Accelerate's vDSP DCT-IV
 (float), so it gets no kernel of its own.
 
-**Next steps:**
-1. Profile VP9 on the iPhone 17 Pro with `NativeSimd.enabled` on and off.
-2. Remaining kernels: 16-bit-lane transforms for 8-bit VP9 content (needs a coefficient-range
-   guard to stay exact), WMV 8x4/4x8 (64-bit arithmetic in the reference), WMV mspel MC and loop
-   filter, X8 deblock, DTS LFE interpolation, and a VC-1 deblock that keeps the Swift's early exit.
-3. Threading (assessed 2026-11-26, not started). VP9 already runs tile columns in parallel with a
-   superblock-row pipeline on every core (`VpxParallel`), and MPEG-2 decodes slices in parallel.
-   VC-1/WMV and MPEG-4 Part 2 decode macroblocks on one thread. Only the VC-1 post filter runs in
-   parallel. HD timing above: MPEG-4 ASP 1080p takes 17–20 ms per picture on one M2 core with the
-   kernels, so 1080p60 and 4K need threading.
-   Design for MPEG-4, B-pictures alongside the next anchor (a B-picture is never a reference):
-   - B-pictures decode into their own frame. Today they use `work`, the frame the next anchor
-     decodes into.
-   - The macroblock store becomes two buffers, so a B-picture's direct mode reads the colocated
-     vectors of its own future anchor while the next P-picture writes the other buffer.
-   - The per-picture state moves into a context object handed to each decode: bit buffer, block
-     and scratch buffers, VOP header, GMC parameters, packet serials. Today it lives on the decoder.
-   - The anchor after next must wait for the B-picture to finish before the rotation frees the
-     B-picture's past reference.
-   The `NativeVideoDecoder` protocol already lets a decoder hold pictures back, so the pipeline
-   needs no change. The same split (per-picture context, own B target, two vector stores) fits
-   VC-1, where B and BI pictures are never references either. After that come row-progress waits,
-   so anchors can overlap too, then VC-1 slices and MPEG-4 video packets in parallel.
+**Frame threading (2026-11-26).** MPEG-4 Part 2 and VC-1 B-pictures (never references) decode on
+worker threads beside the next anchor, from about SD up (smaller pictures decode faster than the
+hand-off). Each runs on its own context and target picture: MPEG-4 B-pictures read the two anchors
+and the newer anchor's macroblock store (anchors alternate between two stores); VC-1 ones get the
+parsed header state and bitplanes copied over. An anchor waits only for B-pictures still reading
+the frame or store it overwrites (VC-1: an anchor with intensity compensation waits for all, as it
+rewrites its references' maps; field-coded and intensity-compensated B-pictures stay on the
+decoding thread). Pictures leave in decode order with their times handed out on the way out. The
+video checks decode every stream three ways (reference, kernels, kernels with threads) and require
+identical pictures and times: 33 streams pass, among them three FATE VC-1 streams with B-pictures
+remuxed to MKV/AVI. 1080p MPEG-4 ASP (synthetic, I B B): 4106 -> 931 ms for 120 pictures (x4.4,
+7.8 ms per picture); quarter-pel x6.5. Next for threading: row-progress waits so anchors overlap
+too, then VC-1 slices and MPEG-4 video packets in parallel.
+
+**Still to measure:** VP9 with `NativeSimd.enabled` on and off on the iPhone 17 Pro.
 
 Unencrypted disc copies play in the native engine the way dedicated disc players open them: the
 main movie starts by itself, as one continuous file with its chapters, languages and seeking.
