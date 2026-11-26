@@ -251,6 +251,11 @@ built.
 - [ ] **Share on Wi-Fi** serves photos (single and albums, with full-size and preview images) and
       documents (PDF and the formats the browser can show; the rest offered as a download) next to
       videos, from the same viewers' Share on Wi-Fi.
+- [ ] **Share a selection**: Share on Wi-Fi from the Home's multi-select bar shares everything
+      selected at once (videos, photos and documents mixed, from any tab or folder): one link and
+      one Nearby entry for the whole set, the browser page and the other Dovo show it as a list or
+      grid to open one by one or play in order, and **Download all** saves the set (one file at a
+      time with resume, or a single archive in the browser).
 - [ ] **Nearby on Wi-Fi** lists and opens shared photos and documents from another Dovo on the
       network, in their viewers.
 - [ ] **Download while sharing**: the other device (a Dovo or a browser) can save the shared
