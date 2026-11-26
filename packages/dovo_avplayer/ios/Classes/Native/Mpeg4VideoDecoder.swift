@@ -849,11 +849,20 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
   /// Luma prediction of a [w] × [h] block at (x, y) from [ref] with vector [v] (half or quarter
   /// units); [field] ≥ 0 predicts one field from field [refField].
   private func predictLuma(_ ref: M4vFrame, _ dst: M4vFrame, x: Int, y: Int, w: Int, h: Int, v: SIMD2<Int32>,
-                           rounding: Int, average: Bool, field: Int = -1, refField: Int = 0) {
+                           rounding: Int, average: Bool, field: Int = -1, refField: Int = 0, clamp: Bool = false) {
     let plane = ref.y
     let shift = qpel ? 2 : 1
-    let ix = x + Int(v.x >> Int32(shift)), fx = Int(v.x) & ((1 << shift) - 1)
-    let fy = Int(v.y) & ((1 << shift) - 1)
+    var ix = x + Int(v.x >> Int32(shift)), fx = Int(v.x) & ((1 << shift) - 1)
+    var fy = Int(v.y) & ((1 << shift) - 1)
+    var iy = y + Int(v.y >> Int32(shift))
+    if clamp {
+      // An 8×8 block of a four-vector macroblock starts at most at the picture's (display) right
+      // and bottom edge, where its fractional part goes, as the reference decoder does.
+      ix = min(max(ix, -16), width)
+      if ix == width { fx = 0 }
+      iy = min(max(iy, -16), height)
+      if iy == height { fy = 0 }
+    }
     let srcStride = field >= 0 ? plane.stride * 2 : plane.stride
     let dstPtr = field >= 0 ? dst.y.pointer(x, y + field) : dst.y.pointer(x, y)
     let dstStride = field >= 0 ? dst.y.stride * 2 : dst.y.stride
@@ -864,7 +873,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
       let cx = max(-(plane.border - 6), min(ix, plane.width + plane.border - 6 - w - 2))
       src = UnsafePointer(plane.pointer(cx, clamped * 2 + refField))
     } else {
-      src = source(plane, ix, y + Int(v.y >> Int32(shift)), w, h)
+      src = source(plane, ix, iy, w, h)
     }
     if qpel {
       M4vMotion.quarterPel(src, srcStride, dstPtr, dstStride, width: w, height: h, qx: fx, qy: fy, rounding: rounding,
@@ -876,9 +885,17 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
 
   /// Chroma prediction of a [w] × [h] block at chroma position (x, y) with half-sample vector [v].
   private func predictChroma(_ ref: M4vFrame, _ dst: M4vFrame, x: Int, y: Int, w: Int, h: Int, v: SIMD2<Int32>,
-                             rounding: Int, average: Bool, field: Int = -1, refField: Int = 0) {
+                             rounding: Int, average: Bool, field: Int = -1, refField: Int = 0, clamp: Bool = false) {
     for (srcPlane, dstPlane) in [(ref.cb, dst.cb), (ref.cr, dst.cr)] {
-      let ix = x + Int(v.x >> 1), fx = Int(v.x & 1), fy = Int(v.y & 1)
+      var ix = x + Int(v.x >> 1), fx = Int(v.x & 1), fy = Int(v.y & 1)
+      var iy = y + Int(v.y >> 1)
+      if clamp {
+        // The four-vector chroma block is held inside the (display) picture the same way.
+        ix = min(max(ix, -8), width >> 1)
+        if ix == width >> 1 { fx = 0 }
+        iy = min(max(iy, -8), height >> 1)
+        if iy == height >> 1 { fy = 0 }
+      }
       let src: UnsafePointer<UInt8>
       let srcStride: Int, dstPtr: UnsafeMutablePointer<UInt8>, dstStride: Int
       if field >= 0 {
@@ -890,7 +907,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
         dstPtr = dstPlane.pointer(x, y + field)
         dstStride = dstPlane.stride * 2
       } else {
-        src = source(srcPlane, ix, y + Int(v.y >> 1), w, h)
+        src = source(srcPlane, ix, iy, w, h)
         srcStride = srcPlane.stride
         dstPtr = dstPlane.pointer(x, y)
         dstStride = dstPlane.stride
@@ -927,11 +944,11 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
       var sum = SIMD2<Int32>.zero
       for k in 0..<4 {
         predictLuma(ref, frame, x: x + (k & 1) * 8, y: y + (k >> 1) * 8, w: 8, h: 8, v: mv[k], rounding: rounding,
-                    average: average)
+                    average: average, clamp: true)
         sum &+= qpel ? mv[k] / 2 : mv[k]
       }
       let cv = SIMD2<Int32>(chromaVector4(sum.x), chromaVector4(sum.y))
-      predictChroma(ref, frame, x: x / 2, y: y / 2, w: 8, h: 8, v: cv, rounding: rounding, average: average)
+      predictChroma(ref, frame, x: x / 2, y: y / 2, w: 8, h: 8, v: cv, rounding: rounding, average: average, clamp: true)
     } else {
       predictLuma(ref, frame, x: x, y: y, w: 16, h: 16, v: mv[0], rounding: rounding, average: average)
       let cv = SIMD2<Int32>(chromaVector(mv[0].x), chromaVector(mv[0].y))
