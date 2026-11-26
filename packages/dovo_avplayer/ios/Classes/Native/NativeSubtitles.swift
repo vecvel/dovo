@@ -1,10 +1,13 @@
 // OWNER: NAT-03
 //
 // The native engine's subtitles (docs/v1.2/player/NATIVE_ENGINE.md, steps 2 and 2b): the file's
-// SRT, SSA/ASS, PGS, DVD (VobSub), DVB (pictures) and teletext (text) tracks plus subtitle files next to a local file (`.srt`, `.ass`, `.ssa` whose
-// name contains the video's, like libmpv's `sub-auto=fuzzy`). Frames of the selected embedded track
-// arrive from the demux queue; sidecar files are read whole when the file opens. The main thread
-// asks for the picture at a time and a size; it is drawn once and reused until the lines change.
+// SRT, WebVTT, SSA/ASS, PGS, DVD (VobSub), DVB (pictures) and teletext (text) tracks, plus subtitle
+// files next to a local file (SubtitleFiles.swift: SubRip, WebVTT, SSA/ASS, MicroDVD, SubViewer,
+// SAMI, TTML, LRC, SBV, MPL2, TMPlayer and VobSub .idx/.sub pairs, found by name, language suffix
+// or a Subs/ folder). Frames of the selected embedded track arrive from the demux queue; text
+// sidecar files are read whole when the file opens, VobSub sidecar pictures are decoded as they
+// come up. The main thread asks for the picture at a time and a size; it is drawn once and reused
+// until the lines change.
 
 import CoreGraphics
 import Foundation
@@ -28,6 +31,22 @@ final class NativeSubtitles {
     let embedded: Int?
   }
 
+  /// Where a sidecar track comes from: its file, which document of it (SAMI holds one per
+  /// language) and the encoding it was forced to (nil: detected).
+  private struct Sidecar {
+    let url: URL
+    let document: Int
+    var encoding: String.Encoding?
+  }
+
+  /// A VobSub sidecar track: its subpictures' times and offsets in the `.sub` file.
+  private struct SidecarPictures {
+    let sub: Data
+    let index: Int
+    let units: [(ns: Int64, position: Int64)]
+    var decoded = Set<Int>()
+  }
+
   private(set) var tracks: [Track] = []
   private let lock = NSLock()
   private let attachments: [MediaAttachment]
@@ -35,6 +54,11 @@ final class NativeSubtitles {
   private var sidecarEvents: [String: [AssEvent]] = [:]
   /// Whether each sidecar SSA/ASS file needs burn-in on a TV (NativeAssClassifier), by track id.
   private var sidecarNeedsBurn: [String: Bool] = [:]
+  private var sidecarSources: [String: Sidecar] = [:]
+  /// Frame rate for frame-based files (MicroDVD) that don't state theirs.
+  private var videoFps: Double?
+  /// VobSub sidecars (guarded by the lock, like the selection).
+  private var sidecarPictures: [String: SidecarPictures] = [:]
   /// Every event of the embedded text tracks, once read (NativeSubtitleIndex; under the lock).
   private var index: NativeSubtitleIndex?
   /// The selected track's events came whole from the index: a seek keeps them, and frames read
@@ -68,45 +92,96 @@ final class NativeSubtitles {
       case .pgs, .vobsub, .dvb: pictureConfigs[id] = .some(t.codecPrivate)
       }
     }
-    for (i, url) in Self.sidecars(of: mediaURL).enumerated() {
-      guard let text = Self.text(url) else { continue }
-      let id = "x\(i)"
-      let ext = url.pathExtension.lowercased()
-      if ext == "srt" {
-        scripts[id] = AssScript.srt()
-        sidecarEvents[id] = Self.srtEvents(text)
-      } else {
-        let (script, events) = AssEvents.fromFile(text)
-        scripts[id] = script
-        sidecarEvents[id] = events
-        sidecarNeedsBurn[id] = NativeAssClassifier.needsBurnIn(file: text)
+    videoFps = embedded.first { $0.kind == .video }?.defaultDurationNs.flatMap { $0 > 0 ? 1e9 / Double($0) : nil }
+    var n = 0
+    for sidecar in SubtitleSidecars.find(for: mediaURL) {
+      if let pictures = sidecar.pictures {
+        // VobSub: one track per sub-stream of the index.
+        guard let data = try? Data(contentsOf: sidecar.url), data.count < 4 << 20,
+              let index = VobSubIndex(idx: String(decoding: data, as: UTF8.self)),
+              let sub = try? Data(contentsOf: pictures, options: .alwaysMapped) else { continue }
+        for t in index.tracks {
+          let id = "x\(n)"
+          n += 1
+          pictureConfigs[id] = .some(index.config)
+          sidecarPictures[id] = SidecarPictures(sub: sub, index: t.index, units: t.entries.sorted { $0.ns < $1.ns })
+          tracks.append(Track(id: id, title: sidecar.label ?? t.language?.uppercased() ?? "VobSub",
+                              language: t.language ?? sidecar.language, isDefault: index.defaultIndex == t.index,
+                              isForced: sidecar.forced, kind: .vobsub, embedded: nil))
+        }
+        continue
       }
-      tracks.append(Track(id: id, title: Self.sidecarTitle(url, media: mediaURL), language: nil, isDefault: false,
-                          isForced: false, kind: ext == "srt" ? .srt : .ass, embedded: nil))
+      guard let data = try? Data(contentsOf: sidecar.url), data.count < 20 * 1024 * 1024 else { continue }
+      let documents = SubtitleFiles.parse(data, extension: sidecar.url.pathExtension, fps: videoFps)
+      for (k, document) in documents.enumerated() where !document.cues.isEmpty {
+        let id = "x\(n)"
+        n += 1
+        sidecarSources[id] = Sidecar(url: sidecar.url, document: k, encoding: nil)
+        load(document, id: id)
+        let title = documents.count > 1 ? document.title ?? sidecar.label : sidecar.label ?? document.title
+        tracks.append(Track(id: id, title: title ?? sidecar.url.pathExtension.uppercased(),
+                            language: document.language ?? sidecar.language, isDefault: false, isForced: sidecar.forced,
+                            kind: document.header == nil ? .srt : .ass, embedded: nil))
+      }
     }
   }
+
+  /// A sidecar document's script and lines under [id].
+  private func load(_ document: SubtitleDocument, id: String) {
+    scripts[id] = document.header.map { AssScript(header: $0) } ?? AssScript.srt()
+    sidecarEvents[id] = Self.events(document)
+    if let header = document.header {
+      sidecarNeedsBurn[id] = NativeAssClassifier.needsBurnIn(file: header + "\n" + document.cues.map(\.text).joined(separator: "\n"))
+    }
+  }
+
+  private static func events(_ document: SubtitleDocument) -> [AssEvent] {
+    document.cues.enumerated().map { k, c in
+      AssEvent(startNs: c.startNs, endNs: c.endNs, layer: c.layer, order: k, style: c.style,
+               marginL: c.marginL.map { CGFloat($0) }, marginR: c.marginR.map { CGFloat($0) },
+               marginV: c.marginV.map { CGFloat($0) }, text: c.text)
+    }
+  }
+
+  /// The character sets a user can choose for a text sidecar.
+  static var encodingChoices: [(name: String, encoding: String.Encoding)] { SubtitleTextEncoding.choices }
+
+  /// Reads text sidecar track [id] again in [encoding] (the manual override when the guess was
+  /// wrong; nil detects again). The other tracks of the same file follow. False when the file
+  /// doesn't decode in it.
+  @discardableResult
+  func reloadSidecar(_ id: String, encoding: String.Encoding?) -> Bool {
+    guard let source = sidecarSources[id], let data = try? Data(contentsOf: source.url) else { return false }
+    let documents = SubtitleFiles.parse(data, extension: source.url.pathExtension, fps: videoFps, encoding: encoding)
+    guard !documents.isEmpty else { return false }
+    let current = selectedId
+    lock.lock()
+    for (other, s) in sidecarSources where s.url == source.url && s.document < documents.count {
+      load(documents[s.document], id: other)
+      sidecarSources[other]?.encoding = encoding
+    }
+    lock.unlock()
+    if let current, sidecarSources[current]?.url == source.url { select(current) }
+    return true
+  }
+
+  /// The encoding text sidecar track [id] was forced to; nil when it was detected.
+  func sidecarEncoding(_ id: String) -> String.Encoding? { sidecarSources[id]?.encoding }
 
   /// Loads a subtitle file the user picked (SRT, or ASS / SSA / VTT through the ASS reader) as a new
   /// track; its id, or nil when it can't be read.
   func addFile(_ url: URL) -> String? {
-    guard let text = Self.text(url) else { return nil }
+    guard let data = try? Data(contentsOf: url), data.count < 20 * 1024 * 1024 else { return nil }
+    let documents = SubtitleFiles.parse(data, extension: url.pathExtension, fps: videoFps)
+    guard let k = documents.firstIndex(where: { !$0.cues.isEmpty }) else { return nil }
+    let document = documents[k]
     lock.lock()
     defer { lock.unlock() }
     let id = "f\(tracks.count)"
-    let ext = url.pathExtension.lowercased()
-    if ext == "srt" {
-      let events = Self.srtEvents(text)
-      guard !events.isEmpty else { return nil }
-      scripts[id] = AssScript.srt()
-      sidecarEvents[id] = events
-    } else {
-      let (script, events) = AssEvents.fromFile(text)
-      guard !events.isEmpty else { return nil }
-      scripts[id] = script
-      sidecarEvents[id] = events
-    }
-    tracks.append(Track(id: id, title: url.deletingPathExtension().lastPathComponent, language: nil, isDefault: false,
-                        isForced: false, kind: ext == "srt" ? .srt : .ass, embedded: nil))
+    sidecarSources[id] = Sidecar(url: url, document: k, encoding: nil)
+    load(document, id: id)
+    tracks.append(Track(id: id, title: url.deletingPathExtension().lastPathComponent, language: document.language,
+                        isDefault: false, isForced: false, kind: document.header == nil ? .srt : .ass, embedded: nil))
     return id
   }
 
@@ -138,14 +213,28 @@ final class NativeSubtitles {
     cacheKey = ""
   }
 
+  /// Moves every style to the top of the picture (bottom-left/centre/right become top), for the
+  /// secondary subtitle, so it never covers the primary one at the bottom.
+  func placeAtTop() {
+    lock.lock()
+    defer { lock.unlock() }
+    for script in scripts.values {
+      script.restyle { s in if (1...3).contains(s.alignment) { s.alignment += 6 } }
+    }
+    cacheKey = ""
+  }
+
   private static func color(_ argb: Int64) -> AssColor {
     AssColor(r: CGFloat((argb >> 16) & 0xFF) / 255, g: CGFloat((argb >> 8) & 0xFF) / 255,
              b: CGFloat(argb & 0xFF) / 255, a: CGFloat((argb >> 24) & 0xFF) / 255)
   }
 
-  /// libmpv's default choice: a sidecar file first, then a forced track, then one flagged default.
+  /// libmpv's default choice: a sidecar file first (one the index marks, else a full one before a
+  /// forced one), then a forced track, then one flagged default.
   var defaultTrackId: String? {
-    (tracks.first { $0.embedded == nil } ?? tracks.first { $0.isForced } ?? tracks.first { $0.isDefault })?.id
+    let sidecars = tracks.filter { $0.embedded == nil }
+    return (sidecars.first { $0.isDefault } ?? sidecars.first { !$0.isForced } ?? sidecars.first
+      ?? tracks.first { $0.isForced } ?? tracks.first { $0.isDefault })?.id
   }
 
   var selectedId: String? {
@@ -169,6 +258,7 @@ final class NativeSubtitles {
     events = track.flatMap { sidecarEvents[$0.id] } ?? []
     selectedIndexed = false
     picture = track.flatMap { t in pictureConfigs[t.id].flatMap { NativePictureSubtitleTrack(kind: t.kind, codecPrivate: $0) } }
+    for key in Array(sidecarPictures.keys) { sidecarPictures[key]?.decoded.removeAll() }
     self.renderer = renderer
     loadIndexedEvents()
     lock.unlock()
@@ -268,6 +358,7 @@ final class NativeSubtitles {
   func image(atNs ns: Int64, size: CGSize) -> NativeSubtitleImage? {
     guard size.width >= 1, size.height >= 1 else { return nil }
     lock.lock()
+    preparePictures(atNs: ns)
     let hasTrack = selected != nil
     let renderer = self.renderer
     let active = events.filter { $0.startNs <= ns && ns < $0.endNs }
@@ -292,6 +383,25 @@ final class NativeSubtitles {
     return remember(key, NativeSubtitleImage(image: renderer.render(active, atNs: ns, size: size), animated: animated))
   }
 
+  /// A VobSub sidecar: decodes the subpictures around [ns] into the picture track (lock held).
+  private func preparePictures(atNs ns: Int64) {
+    guard let id = selected?.id, var pictures = sidecarPictures[id], let picture else { return }
+    var lo = 0, hi = pictures.units.count
+    while lo < hi {
+      let mid = (lo + hi) / 2
+      if pictures.units[mid].ns <= ns { lo = mid + 1 } else { hi = mid }
+    }
+    // The unit showing now and the one before it (whose stop may still be ahead).
+    for k in [lo - 2, lo - 1] where k >= 0 && !pictures.decoded.contains(k) {
+      pictures.decoded.insert(k)
+      let unit = pictures.units[k]
+      guard let data = VobSubIndex.unit(pictures.sub, at: unit.position, index: pictures.index) else { continue }
+      picture.ingest(MediaPacket(track: 0, ptsNs: unit.ns, durationNs: nil, keyframe: true, data: data))
+    }
+    if pictures.decoded.count > 256 { pictures.decoded.removeAll() }
+    sidecarPictures[id] = pictures
+  }
+
   private func remember(_ key: String, _ image: NativeSubtitleImage?) -> NativeSubtitleImage? {
     cacheKey = key
     cached = image
@@ -301,12 +411,13 @@ final class NativeSubtitles {
   // MARK: - AirPlay
 
   /// The sidecar files as WebVTT-ready cues for an AirPlay cast (the packager reads embedded
-  /// tracks from the file itself). Read-only after init, so no lock.
+  /// tracks from the file itself; VobSub sidecars aren't cast). Changed only on the main thread
+  /// (init, reloadSidecar), so no lock.
   var castSidecars: [NativeHlsTextTrack] {
     tracks.compactMap { t in
       guard t.embedded == nil, let events = sidecarEvents[t.id] else { return nil }
       let cues = events.sorted { $0.startNs < $1.startNs }.map { NativeHlsCue(startNs: $0.startNs, endNs: $0.endNs, text: $0.text) }
-      return NativeHlsTextTrack(id: t.id, title: t.title, language: t.language, isForced: false, embedded: nil,
+      return NativeHlsTextTrack(id: t.id, title: t.title, language: t.language, isForced: t.isForced, embedded: nil,
                                 ass: true, cues: cues)
     }
   }
@@ -332,59 +443,10 @@ final class NativeSubtitles {
 
   // MARK: - Sidecar files
 
-  static let sidecarExtensions: Set<String> = ["srt", "ass", "ssa"]
+  static var sidecarExtensions: Set<String> { SubtitleFiles.extensions }
 
-  /// Subtitle files next to a local [media] file whose names contain its name (libmpv's fuzzy rule).
-  static func sidecars(of media: URL) -> [URL] {
-    guard media.isFileURL else { return [] }
-    let dir = media.deletingLastPathComponent()
-    let stem = media.deletingPathExtension().lastPathComponent.lowercased()
-    guard !stem.isEmpty, let names = try? FileManager.default.contentsOfDirectory(atPath: dir.path) else { return [] }
-    return names.filter { name in
-      let url = URL(fileURLWithPath: name)
-      return sidecarExtensions.contains(url.pathExtension.lowercased())
-        && url.deletingPathExtension().lastPathComponent.lowercased().contains(stem)
-    }.sorted().map { dir.appendingPathComponent($0) }
-  }
-
-  private static func sidecarTitle(_ url: URL, media: URL) -> String? {
-    // "movie.en.srt" → "en"; otherwise the file's extension in capitals.
-    let stem = media.deletingPathExtension().lastPathComponent
-    let rest = url.deletingPathExtension().lastPathComponent.dropFirst(stem.count).trimmingCharacters(in: CharacterSet(charactersIn: ". _-"))
-    return rest.isEmpty ? url.pathExtension.uppercased() : rest
-  }
-
-  private static func text(_ url: URL) -> String? {
-    guard let data = try? Data(contentsOf: url), data.count < 20 * 1024 * 1024 else { return nil }
-    var bytes = data
-    if bytes.starts(with: [0xEF, 0xBB, 0xBF]) { bytes.removeFirst(3) }
-    return String(data: bytes, encoding: .utf8) ?? String(data: bytes, encoding: .utf16)
-      ?? String(data: bytes, encoding: .windowsCP1252)
-  }
-
-  /// The cues of an SRT file.
-  static func srtEvents(_ text: String) -> [AssEvent] {
-    var out: [AssEvent] = []
-    let blocks = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n\n")
-    for block in blocks {
-      let lines = block.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-      guard let timing = lines.firstIndex(where: { $0.contains("-->") }) else { continue }
-      let parts = lines[timing].components(separatedBy: "-->")
-      guard parts.count == 2, let start = srtTime(parts[0]), let end = srtTime(parts[1]) else { continue }
-      let body = lines[(timing + 1)...].joined(separator: "\n")
-      guard !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
-      out.append(AssEvents.fromSrt(body, startNs: start, endNs: end, order: out.count))
-    }
-    return out
-  }
-
-  /// `HH:MM:SS,mmm` (or `.mmm`) in ns.
-  private static func srtTime(_ raw: String) -> Int64? {
-    let s = raw.trimmingCharacters(in: .whitespaces).split(separator: " ").first.map(String.init) ?? ""
-    let parts = s.replacingOccurrences(of: ",", with: ".").split(separator: ":")
-    guard parts.count == 3, let h = Double(parts[0]), let m = Double(parts[1]), let sec = Double(parts[2]) else { return nil }
-    return Int64(((h * 60 + m) * 60 + sec) * 1_000_000_000)
-  }
+  /// Subtitle files for a local [media] file (SubtitleSidecars: same name, language suffixes, Subs/).
+  static func sidecars(of media: URL) -> [URL] { SubtitleSidecars.find(for: media).map(\.url) }
 }
 
 /// One subtitle track drawn for the AirPlay burn-in (NativeHlsBurner) by a NativeSubtitles of its

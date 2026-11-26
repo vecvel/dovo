@@ -12,6 +12,7 @@ class MediaUrl {
 
   static const _mediaExtensions = {
     'mp4', 'mkv', 'm4v', 'mov', 'avi', 'webm', 'ts', 'm2ts', 'flv', 'wmv', 'ogv', '3gp', 'mpg', 'mpeg', 'm3u8', 'mpd',
+    '3g2', 'mts', 'vob', 'asf', 'mxf', 'wtv', 'dvr-ms', 'rm', 'rmvb', 'mp3', 'aac', 'flac', 'ogg', 'opus', 'wav',
   };
 
   static const _unsupportedExtensions = {

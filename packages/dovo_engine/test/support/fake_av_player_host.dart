@@ -52,6 +52,7 @@ final class FakeAvPlayerHost implements AvPlayerHost {
     String? errorMessage,
     int? playerId,
     double? rate,
+    List<AvChapterMsg>? chapters,
   }) async {
     _states.add(AvStateMsg(
       playerId: playerId ?? lastId!,
@@ -72,6 +73,7 @@ final class FakeAvPlayerHost implements AvPlayerHost {
       tracks: tracks,
       errorCode: errorCode,
       errorMessage: errorMessage,
+      chapters: chapters,
     ));
     await pumpEvents();
   }
@@ -156,6 +158,10 @@ final class FakeAvPlayerHost implements AvPlayerHost {
 
   @override
   Future<void> setDeinterlace(int playerId, bool on) async => calls.add('deinterlace:$playerId:$on');
+
+  @override
+  Future<void> setSecondarySubtitle(int playerId, String? trackId) async =>
+      calls.add('secondarySubtitle:$playerId:$trackId');
 
   @override
   Future<void> setSubtitleStyle(int playerId, AvSubtitleStyleMsg style) async => calls.add('subtitleStyle:$playerId');

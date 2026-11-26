@@ -18,7 +18,8 @@
 //   `mdcv` and `clli` give the picture's shape and colour. HDR SEI and Dolby Vision RPUs in the
 //   first keyframe fill what the boxes leave out. The first sample tells DTS, AC-3, MPEG audio and
 //   TrueHD rates and channels the way the other readers read them.
-// - Timed text: tx3g (and QuickTime text), wvtt and stpp (TTML, its paragraphs) become UTF-8 text.
+// - Timed text: tx3g (with its styles; QuickTime text too), wvtt (with cue settings) and stpp (TTML)
+//   become SRT-style UTF-8 text with ASS tags (SubtitleMp4Text, SubtitleTtml).
 // - Fragmented MP4: `moof` / `traf` (`tfhd`, `tfdt`, `trun`) after an `mvex` (`trex` defaults),
 //   read a fragment at a time; seeking uses `sidx`, else `mfra` / `tfra`, else one walk over the
 //   fragment headers.
@@ -47,6 +48,8 @@ final class Mp4Demuxer: MediaReader {
     var mediaTime: Int64 = 0
     var emptyNs: Int64 = 0
     var text: TextFormat?
+    /// A `tx3g` entry's default style.
+    var tx3gDefaults: SubtitleMp4Text.Tx3gDefaults?
     /// Linear PCM: samples are frames and get joined.
     var pcm = false
     /// The sample descriptions (stsd entries) and, with more than one, each sample's.
@@ -643,7 +646,9 @@ final class Mp4Demuxer: MediaReader {
     case .subtitle:
       m.codecId = "S_TEXT/UTF8"
       switch type {
-      case "tx3g", "text": t.text = .tx3g
+      case "tx3g", "text":
+        t.text = .tx3g
+        if type == "tx3g", t.tx3gDefaults == nil { t.tx3gDefaults = SubtitleMp4Text.tx3gDefaults(b, body: entry.body) }
       case "wvtt": t.text = .wvtt
       case "stpp": t.text = .ttml
       default: m.codecId = "S_MP4/" + type.trimmingCharacters(in: .whitespaces)
@@ -685,6 +690,7 @@ final class Mp4Demuxer: MediaReader {
         m.codecId = "V_MPEG2"
       case "mp1v": m.codecId = "V_MPEG1"
       case "apch", "apcn", "apcs", "apco", "ap4h", "ap4x": m.codecId = "V_PRORES"
+      case "s263", "h263", "H263": m.codecId = "V_H263" // 3GPP H.263 (d263 holds only the profile / level)
       default: m.codecId = "V_QUICKTIME/" + type
       }
     }
@@ -842,6 +848,17 @@ final class Mp4Demuxer: MediaReader {
       t.pcm = true
       m.bitDepth = 8
       m.codecId = type == "alaw" ? "A_PCM/ALAW" : "A_PCM/MULAW"
+    case "samr", "sawb":
+      // 3GPP AMR (damr: vendor, mode set, frames per sample); each sample holds storage-format
+      // frames, a TOC byte each.
+      m.codecId = type == "samr" ? "A_AMR/NB" : "A_AMR/WB"
+      m.sampleRate = type == "samr" ? 8000 : 16000
+      m.channels = 1
+    case "sevc", "sqcp", "ssmv", "secb":
+      // 3GPP2 speech: EVRC, QCELP 13k, SMV, EVRC-B.
+      m.codecId = ["sevc": "A_EVRC", "sqcp": "A_QCELP", "ssmv": "A_SMV", "secb": "A_EVRC/B"][type] ?? "A_QUICKTIME/" + type
+      m.sampleRate = 8000
+      m.channels = 1
     default:
       m.codecId = "A_QUICKTIME/" + type
     }
@@ -1000,7 +1017,7 @@ final class Mp4Demuxer: MediaReader {
       }
     }
     if let text = t.text {
-      for (start, end, line) in Self.text(data, text, startNs: pts, endNs: pts + durationNs) where !line.isEmpty {
+      for (start, end, line) in Self.text(data, text, startNs: pts, endNs: pts + durationNs, tx3g: t.tx3gDefaults) where !line.isEmpty {
         pending.append(MediaPacket(track: t.id, ptsNs: start, durationNs: end - start, keyframe: true, data: Data(line.utf8)))
       }
       return
@@ -1025,30 +1042,18 @@ final class Mp4Demuxer: MediaReader {
 
   // MARK: - Timed text
 
-  /// The lines a text sample shows: (start, end, text).
-  private static func text(_ data: Data, _ format: TextFormat, startNs: Int64, endNs: Int64) -> [(Int64, Int64, String)] {
+  /// The lines a text sample shows: (start, end, text as SRT-style text with ASS tags; see
+  /// SubtitleMp4Text and SubtitleTtml).
+  private static func text(_ data: Data, _ format: TextFormat, startNs: Int64, endNs: Int64,
+                           tx3g: SubtitleMp4Text.Tx3gDefaults?) -> [(Int64, Int64, String)] {
     let b = [UInt8](data)
     switch format {
     case .tx3g:
-      guard b.count >= 2 else { return [] }
-      let length = min(Bytes.u16be(b, 0), b.count - 2)
-      guard length > 0 else { return [] }
-      let body = Array(b[2..<(2 + length)])
-      let text: String
-      if body.starts(with: [0xFE, 0xFF]) {
-        text = String(data: Data(body.dropFirst(2)), encoding: .utf16BigEndian) ?? ""
-      } else if body.starts(with: [0xFF, 0xFE]) {
-        text = String(data: Data(body.dropFirst(2)), encoding: .utf16LittleEndian) ?? ""
-      } else {
-        text = String(decoding: body, as: UTF8.self)
-      }
-      return [(startNs, endNs, text.replacingOccurrences(of: "\r", with: "\n"))]
+      let text = SubtitleMp4Text.tx3g(b, defaults: tx3g)
+      return text.isEmpty ? [] : [(startNs, endNs, text)]
     case .wvtt:
-      var lines: [String] = []
-      for cue in boxes(b, 0..<b.count) where cue.type == "vttc" {
-        if let payload = child(b, cue.body, "payl") { lines.append(String(decoding: b[payload.body], as: UTF8.self)) }
-      }
-      return lines.isEmpty ? [] : [(startNs, endNs, lines.joined(separator: "\n"))]
+      // One packet per cue: cues of one sample may sit in different places.
+      return SubtitleMp4Text.wvtt(b).map { (startNs, endNs, $0) }
     case .ttml:
       return Ttml.paragraphs(String(decoding: b, as: UTF8.self), sampleStartNs: startNs, sampleEndNs: endNs)
     }
@@ -1374,54 +1379,10 @@ extension Mp4Demuxer: MediaKeyframeIndex {
   }
 }
 
-/// Paragraphs of a TTML document (ISO/IEC 14496-30 `stpp` samples): text with `<br/>` as line
-/// breaks, timed by their begin / end when they carry them, else by the sample.
+/// Paragraphs of a TTML document (ISO/IEC 14496-30 `stpp` samples), styled and placed, timed by
+/// their begin / end when they carry them, else by the sample (SubtitleTtml).
 enum Ttml {
   static func paragraphs(_ xml: String, sampleStartNs: Int64, sampleEndNs: Int64) -> [(Int64, Int64, String)] {
-    var out: [(Int64, Int64, String)] = []
-    var rest = xml[...]
-    while let open = rest.range(of: "<p") {
-      guard let close = rest[open.upperBound...].range(of: "</p>") else { break }
-      let element = rest[open.upperBound..<close.lowerBound]
-      rest = rest[close.upperBound...]
-      guard let tagEnd = element.firstIndex(of: ">") else { continue }
-      let attributes = String(element[..<tagEnd])
-      var body = String(element[element.index(after: tagEnd)...])
-      body = body.replacingOccurrences(of: "<br\\s*/?>", with: "\n", options: .regularExpression)
-      body = body.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
-      for (entity, text) in [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&apos;", "'"), ("&amp;", "&")] {
-        body = body.replacingOccurrences(of: entity, with: text)
-      }
-      body = body.trimmingCharacters(in: .whitespacesAndNewlines)
-      guard !body.isEmpty else { continue }
-      var start = time(attributes, "begin") ?? sampleStartNs
-      var end = time(attributes, "end") ?? sampleEndNs
-      // Times inside the sample's span are on the track's timeline; others count from the
-      // sample's start (documents written per sample).
-      if start < sampleStartNs - 1_000_000 || start > sampleEndNs {
-        let length = max(end - start, 0)
-        start = sampleStartNs + max(start, 0)
-        end = start + length
-        if start > sampleEndNs { (start, end) = (sampleStartNs, sampleEndNs) }
-      }
-      out.append((start, max(end, start), body))
-    }
-    return out
-  }
-
-  /// A TTML time expression: clock time (hh:mm:ss.fff or hh:mm:ss:ff at 30 fps) or an offset
-  /// (12.5s, 1500ms, 2h, 3m).
-  private static func time(_ attributes: String, _ name: String) -> Int64? {
-    guard let range = attributes.range(of: "\(name)=\"") else { return nil }
-    let value = attributes[range.upperBound...].prefix { $0 != "\"" }
-    let parts = value.split(separator: ":")
-    if parts.count >= 3, let h = Double(parts[0]), let m = Double(parts[1]), let s = Double(parts[2]) {
-      let frames = parts.count == 4 ? (Double(parts[3]) ?? 0) / 30 : 0
-      return Bytes.ns(((h * 60 + m) * 60 + s + frames) * 1_000_000_000)
-    }
-    for (suffix, scale) in [("ms", 0.001), ("s", 1.0), ("m", 60.0), ("h", 3600.0)] where value.hasSuffix(suffix) {
-      if let v = Double(value.dropLast(suffix.count)) { return Bytes.ns(v * scale * 1_000_000_000) }
-    }
-    return nil
+    SubtitleTtml.sample(xml, sampleStartNs: sampleStartNs, sampleEndNs: sampleEndNs)
   }
 }

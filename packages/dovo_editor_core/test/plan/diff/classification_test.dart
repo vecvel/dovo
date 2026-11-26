@@ -1,8 +1,9 @@
 // OWNER: CORE-32
 //
 // Patch classification vectors (ARCH §11.2 "Patch classification"): one case per field of the
-// rule — param-only: xf, crop, base, fx, anim, cmasks, color, audio gain; structural: layer set,
-// kind, z, t, asset, map, hold, seq, any other audio field, canvas, durUs, asset set and entries.
+// rule — param-only: xf, crop, base, fx, anim, cmasks, color, audio gain, LUT asset entries;
+// structural: layer set, kind, z, t, asset, map, hold, seq, any other audio field, canvas, durUs,
+// and any other asset added, removed or changed.
 // The vectors are written to test/fixtures/render_plans/classification.json (plan JSON + patch
 // JSON + expected class) for the native suites (IOS-08, AND-08); this test checks the Dart
 // classifier against them and that the committed file is current
@@ -17,7 +18,12 @@ import 'package:dovo_editor_core/plan.dart';
 
 import '../compile_lowering/lowering_support.dart';
 
-/// The base plan: a media clip, a dip helper solid, an image overlay and two audio segments.
+/// The `.vlut` asset of a look (LUT entries are param-only).
+PlanAsset lutAsset(String presetId, {int n = 33}) =>
+    PlanAsset(kind: PlanAssetKind.lut, uri: 'file:///cache/dovo/editor/looks/$presetId.vlut', n: n);
+
+/// The base plan: a media clip, a dip helper solid, an image overlay with the `warm` look and two
+/// audio segments.
 RenderPlan basePlan() {
   final vA = asset('md_videoA00001', MediaKind.video);
   final vB = asset('md_videoB00001', MediaKind.video);
@@ -31,7 +37,14 @@ RenderPlan basePlan() {
     lane('tr_ov1', TrackKind.overlay, [clip('it_photo000001', 0, 30, 'md_photo000001')]),
     lane('tr_music', TrackKind.audio, [audioClip('it_music000001', 0, 90, 'md_music000001')]),
   ], assets: [vA, vB, photo, music]);
-  return compileStd(p, PlanTarget.preview).plan;
+  final plan = compileStd(p, PlanTarget.preview).plan;
+  return plan.copyWith(
+    assets: {...plan.assets, 'lk_warm': lutAsset('warm')},
+    layers: [
+      for (final l in plan.layers)
+        l.id == 'it_photo000001#v' ? edit(l, fx: const PlanEffects(lut: PlanLut('lk_warm', 1))) : l,
+    ],
+  );
 }
 
 PlanLayer edit(PlanLayer l,
@@ -102,6 +115,38 @@ List<(String, RenderPlanPatch, bool)> vectors(RenderPlan from) {
     ('param_color', layers([edit(solid, color: 0xFFFFFFFF)]), false),
     ('param_several_layers', layers([edit(media, xf: const PlanTransform(s: 2)), edit(image, fx: const PlanEffects(detail: PlanDetail(blur: 0.2)))]), false),
     ('param_audio_gain', audio([editAudio(music, gain: const [AnimKey(0, 0.5)])]), false),
+    (
+      'param_lut_added',
+      RenderPlanPatch(
+        from: from.rev,
+        to: from.rev + 1,
+        assetUpserts: {'lk_cool': lutAsset('cool')},
+        layers: PatchSet<PlanLayer>(upsert: [edit(media, fx: const PlanEffects(lut: PlanLut('lk_cool', 1)))]),
+      ),
+      false
+    ),
+    (
+      'param_lut_removed',
+      RenderPlanPatch(
+        from: from.rev,
+        to: from.rev + 1,
+        assetRemovals: const ['lk_warm'],
+        layers: PatchSet<PlanLayer>(upsert: [edit(image, fx: PlanEffects.none)]),
+      ),
+      false
+    ),
+    (
+      'param_lut_swapped',
+      RenderPlanPatch(
+        from: from.rev,
+        to: from.rev + 1,
+        assetUpserts: {'lk_cool': lutAsset('cool')},
+        assetRemovals: const ['lk_warm'],
+        layers: PatchSet<PlanLayer>(upsert: [edit(image, fx: const PlanEffects(lut: PlanLut('lk_cool', 0.8)))]),
+      ),
+      false
+    ),
+    ('param_lut_entry_changed', RenderPlanPatch(from: from.rev, to: from.rev + 1, assetUpserts: {'lk_warm': lutAsset('warm', n: 17)}), false),
     ('structural_layer_added', layers([PlanLayer(id: 'it_new00000001#v', z: 10010, t0: 0, t1: fr(30), kind: PlanLayerKind.solid, color: 0xFF303030, base: const PlanSize(1920, 1080))]), true),
     ('structural_layer_removed', layers(const [], ['it_photo000001#v']), true),
     ('structural_kind', layers([edit(image, kind: PlanLayerKind.solid, color: 0xFF303030)]), true),
@@ -122,6 +167,14 @@ List<(String, RenderPlanPatch, bool)> vectors(RenderPlan from) {
     ('structural_duration', RenderPlanPatch(from: from.rev, to: from.rev + 1, durUs: from.durUs + fr(1)), true),
     ('structural_asset_added', RenderPlanPatch(from: from.rev, to: from.rev + 1, assetUpserts: const {'md_extra000001': PlanAsset(kind: PlanAssetKind.image, uri: 'file:///media/md_extra000001.jpg')}), true),
     ('structural_asset_removed', RenderPlanPatch(from: from.rev, to: from.rev + 1, assetRemovals: const ['md_photo000001']), true),
+    (
+      'structural_lut_with_media_asset',
+      RenderPlanPatch(from: from.rev, to: from.rev + 1, assetUpserts: const {
+        'lk_cool': PlanAsset(kind: PlanAssetKind.lut, uri: 'file:///cache/dovo/editor/looks/cool.vlut', n: 33),
+        'md_extra000001': PlanAsset(kind: PlanAssetKind.image, uri: 'file:///media/md_extra000001.jpg'),
+      }),
+      true
+    ),
     (
       'structural_asset_entry_changed',
       RenderPlanPatch(from: from.rev, to: from.rev + 1, assetUpserts: {

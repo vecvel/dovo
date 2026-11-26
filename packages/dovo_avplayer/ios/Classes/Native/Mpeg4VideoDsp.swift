@@ -117,7 +117,12 @@ enum M4vIdct {
   private static let w5: Int32 = 1609, w6: Int32 = 1108, w7: Int32 = 565
 
   /// The 8×8 inverse transform of [block] (raster order) in place, clipped to −256…255.
+  @inline(__always)
   static func transform(_ block: UnsafeMutablePointer<Int16>) {
+    if NativeSimd.enabled { dovo_m4v_idct(block) } else { transformReference(block) }
+  }
+
+  static func transformReference(_ block: UnsafeMutablePointer<Int16>) {
     // Rows: lane r holds row r, so the eight row transforms run side by side.
     var c = [V](repeating: .zero, count: 8)
     for k in 0..<8 {
@@ -243,8 +248,19 @@ enum M4vMotion {
   /// Half-sample prediction of a [w] × [h] block (w = 8 or 16) from [src] at half-sample phase
   /// ([dx], [dy]) ∈ {0, 1}², with rounding control [rounding]. [average] blends into what [dst]
   /// already holds (bidirectional prediction: (a + b + 1) >> 1).
+  @inline(__always)
   static func halfPel(_ src: UnsafePointer<UInt8>, _ srcStride: Int, _ dst: UnsafeMutablePointer<UInt8>, _ dstStride: Int,
                       w: Int, h: Int, dx: Int, dy: Int, rounding: Int, average: Bool) {
+    if NativeSimd.enabled {
+      dovo_m4v_halfpel(src, srcStride, dst, dstStride, Int32(w), Int32(h), Int32(dx), Int32(dy), Int32(rounding),
+                       average ? 1 : 0)
+    } else {
+      halfPelReference(src, srcStride, dst, dstStride, w: w, h: h, dx: dx, dy: dy, rounding: rounding, average: average)
+    }
+  }
+
+  static func halfPelReference(_ src: UnsafePointer<UInt8>, _ srcStride: Int, _ dst: UnsafeMutablePointer<UInt8>,
+                               _ dstStride: Int, w: Int, h: Int, dx: Int, dy: Int, rounding: Int, average: Bool) {
     if w == 16 {
       halfPelBlock(SIMD16<UInt16>.self, src, srcStride, dst, dstStride, h: h, dx: dx, dy: dy, rounding: rounding, average: average)
     } else {

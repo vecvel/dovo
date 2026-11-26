@@ -42,6 +42,7 @@ abstract interface class AvPlayerHost {
   Future<void> setAudioFilter(int playerId, AvAudioFilterMsg filter);
   Future<void> setVideoAdjust(int playerId, AvVideoAdjustMsg adjust);
   Future<void> setDeinterlace(int playerId, bool on);
+  Future<void> setSecondarySubtitle(int playerId, String? trackId);
   Future<void> setSubtitleStyle(int playerId, AvSubtitleStyleMsg style);
   Future<bool> addSubtitleFile(int playerId, String path);
 }
@@ -148,6 +149,9 @@ final class PigeonAvPlayerHost implements AvPlayerHost, AvPlayerFlutterApi {
 
   @override
   Future<void> setDeinterlace(int playerId, bool on) => _api.setDeinterlace(playerId, on);
+
+  @override
+  Future<void> setSecondarySubtitle(int playerId, String? trackId) => _api.setSecondarySubtitle(playerId, trackId);
 
   @override
   Future<void> setSubtitleStyle(int playerId, AvSubtitleStyleMsg style) => _api.setSubtitleStyle(playerId, style);
@@ -333,6 +337,7 @@ class AvPlayerEngine implements PlaybackEngine {
     _lastErrorKey = null;
     _pendingSeek = null;
     _rateFallbackFor = null;
+    _secondarySubtitle = null;
     _clearAbLoop();
     _emit(_snapshot = _snapshot.copyWith(
       status: PlaybackStatus.loading,
@@ -450,8 +455,9 @@ class AvPlayerEngine implements PlaybackEngine {
       speed: _speed,
       volume: _volume,
       muted: m.muted,
-      tracks: mapAvTracks(m.tracks, width: m.width, height: m.height),
-      chapters: const [],
+      tracks: mapAvTracks(m.tracks, width: m.width, height: m.height)
+          .copyWith(selectedSecondarySubtitleTrackId: _secondarySubtitle),
+      chapters: mapAvChapters(m.chapters, duration: Duration(milliseconds: m.durationMs)),
       adjust: VideoAdjust.normal,
       transform: _transform,
       subtitleStyle: _subtitleStyle,
@@ -759,8 +765,17 @@ class AvPlayerEngine implements PlaybackEngine {
         ));
   }
 
+  /// The secondary subtitle the native engine shows (forceNative only); reported in the tracks.
+  String? _secondarySubtitle;
+
   @override
-  Future<void> setSecondarySubtitleTrack(String? id) async {}
+  Future<void> setSecondarySubtitleTrack(String? id) async {
+    final track = id == null || id == 'no' || id == 'auto' ? null : id;
+    if (!forceNative) return;
+    _secondarySubtitle = track;
+    _emit(_snapshot = _snapshot.copyWith(tracks: _snapshot.tracks.copyWith(selectedSecondarySubtitleTrackId: track)));
+    await _native((pid) => host.setSecondarySubtitle(pid, track));
+  }
 
   /// iOS draws AVPlayer's captions; colors never apply here (they move the file to libmpv).
   @override
@@ -863,9 +878,30 @@ PlaybackStatus mapAvStatus(String status, {required bool playIntent}) => switch 
 PlayerError mapAvError(String code, String? details, {MediaSource? source}) => switch (code) {
       'unsupported' => UnsupportedFormat('AVPlayer', details: details),
       'decode' => UnsupportedFormat('codec', details: details),
+      'encrypted' => UnsupportedFormat(encryptedDiscFormat, details: details),
       'network' => NetworkUnreachable(source?.uri ?? '', details: details),
       _ => GenericPlayerError('Playback failed', technicalDetails: details),
     };
+
+/// The [UnsupportedFormat.format] of a disc whose streams are still encrypted (AACS, BD+, CSS).
+const String encryptedDiscFormat = 'encrypted disc';
+
+/// The native chapters (start times in order) as [Chapter]s, each ending where the next starts and
+/// the last at [duration]; untitled chapters are numbered.
+List<Chapter> mapAvChapters(List<AvChapterMsg>? chapters, {required Duration duration}) {
+  final list = [...?chapters]..sort((a, b) => a.startMs.compareTo(b.startMs));
+  return [
+    for (var i = 0; i < list.length; i++)
+      Chapter(
+        id: i + 1,
+        title: list[i].title ?? 'Chapter ${i + 1}',
+        start: Duration(milliseconds: list[i].startMs),
+        end: i + 1 < list.length
+            ? Duration(milliseconds: list[i + 1].startMs)
+            : (duration > Duration.zero ? duration : null),
+      ),
+  ];
+}
 
 /// The native tracks as a [TrackSelection]; the video track gets the presentation size.
 TrackSelection mapAvTracks(List<AvTrackMsg> tracks, {int width = 0, int height = 0}) {

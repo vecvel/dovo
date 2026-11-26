@@ -615,9 +615,13 @@ StreamKind? _kindFromPath(String path) {
     'm3u8' || 'm3u' => StreamKind.hls,
     'mpd' => StreamKind.dash,
     'mp4' || 'm4v' || 'mkv' || 'webm' || 'mov' || 'ts' || 'm2ts' || 'avi' || 'flv' || 'wmv' || 'ogv' || '3gp' || 'mpg' ||
-    'mpeg' =>
+    'mpeg' || '3g2' || 'mts' || 'm2t' || 'vob' || 'asf' || 'mxf' || 'wtv' || 'dvr-ms' || 'dv' || 'rm' || 'rmvb' ||
+    'h264' || '264' || 'h265' || 'hevc' || '265' || 'vvc' || '266' || 'ivf' || 'obu' || 'y4m' || 'm2v' || 'mpv' =>
       StreamKind.video,
-    'mp3' || 'aac' || 'm4a' || 'flac' || 'ogg' || 'opus' || 'wav' => StreamKind.audio,
+    'mp3' || 'aac' || 'm4a' || 'flac' || 'ogg' || 'opus' || 'wav' || 'oga' || 'aif' || 'aiff' || 'aifc' || 'caf' ||
+    'w64' || 'rf64' || 'ac3' || 'eac3' || 'ec3' || 'dts' || 'mlp' || 'thd' || 'ra' || 'amr' || 'awb' || 'ape' || 'wv' ||
+    'tta' || 'mpc' || 'dsf' || 'dff' || 'wma' =>
+      StreamKind.audio,
     _ => null,
   };
 }

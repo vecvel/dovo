@@ -627,11 +627,14 @@ struct AvStateMsg: Hashable, CustomStringConvertible {
   var externalPlaybackActive: Bool
   var externalRouteName: String? = nil
   var tracks: [AvTrackMsg]
-  /// `unsupported` (hand over to libmpv), `network`, `decode` or `other`, with debug text.
+  /// `unsupported` (hand over to libmpv), `network`, `decode`, `encrypted` (a disc whose streams
+  /// are still encrypted: never handed over) or `other`, with debug text.
   var errorCode: String? = nil
   var errorMessage: String? = nil
   /// What the open file is and how it plays (the player's statistics); null before it loads.
   var info: AvMediaInfoMsg? = nil
+  /// The file's chapters in time order (a Blu-ray playlist's marks); null when it has none.
+  var chapters: [AvChapterMsg]? = nil
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -655,6 +658,7 @@ struct AvStateMsg: Hashable, CustomStringConvertible {
     let errorCode: String? = nilOrValue(pigeonVar_list[16])
     let errorMessage: String? = nilOrValue(pigeonVar_list[17])
     let info: AvMediaInfoMsg? = nilOrValue(pigeonVar_list[18])
+    let chapters: [AvChapterMsg]? = nilOrValue(pigeonVar_list[19])
 
     return AvStateMsg(
       playerId: playerId,
@@ -675,7 +679,8 @@ struct AvStateMsg: Hashable, CustomStringConvertible {
       tracks: tracks,
       errorCode: errorCode,
       errorMessage: errorMessage,
-      info: info
+      info: info,
+      chapters: chapters
     )
   }
   func toList() -> [Any?] {
@@ -699,13 +704,14 @@ struct AvStateMsg: Hashable, CustomStringConvertible {
       errorCode,
       errorMessage,
       info,
+      chapters,
     ]
   }
   static func == (lhs: AvStateMsg, rhs: AvStateMsg) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return AvPlayerApiPigeonInternal.deepEquals(lhs.playerId, rhs.playerId) && AvPlayerApiPigeonInternal.deepEquals(lhs.status, rhs.status) && AvPlayerApiPigeonInternal.deepEquals(lhs.positionMs, rhs.positionMs) && AvPlayerApiPigeonInternal.deepEquals(lhs.durationMs, rhs.durationMs) && AvPlayerApiPigeonInternal.deepEquals(lhs.bufferedMs, rhs.bufferedMs) && AvPlayerApiPigeonInternal.deepEquals(lhs.rate, rhs.rate) && AvPlayerApiPigeonInternal.deepEquals(lhs.volume, rhs.volume) && AvPlayerApiPigeonInternal.deepEquals(lhs.muted, rhs.muted) && AvPlayerApiPigeonInternal.deepEquals(lhs.width, rhs.width) && AvPlayerApiPigeonInternal.deepEquals(lhs.height, rhs.height) && AvPlayerApiPigeonInternal.deepEquals(lhs.isLive, rhs.isLive) && AvPlayerApiPigeonInternal.deepEquals(lhs.pipPossible, rhs.pipPossible) && AvPlayerApiPigeonInternal.deepEquals(lhs.pipActive, rhs.pipActive) && AvPlayerApiPigeonInternal.deepEquals(lhs.externalPlaybackActive, rhs.externalPlaybackActive) && AvPlayerApiPigeonInternal.deepEquals(lhs.externalRouteName, rhs.externalRouteName) && AvPlayerApiPigeonInternal.deepEquals(lhs.tracks, rhs.tracks) && AvPlayerApiPigeonInternal.deepEquals(lhs.errorCode, rhs.errorCode) && AvPlayerApiPigeonInternal.deepEquals(lhs.errorMessage, rhs.errorMessage) && AvPlayerApiPigeonInternal.deepEquals(lhs.info, rhs.info)
+    return AvPlayerApiPigeonInternal.deepEquals(lhs.playerId, rhs.playerId) && AvPlayerApiPigeonInternal.deepEquals(lhs.status, rhs.status) && AvPlayerApiPigeonInternal.deepEquals(lhs.positionMs, rhs.positionMs) && AvPlayerApiPigeonInternal.deepEquals(lhs.durationMs, rhs.durationMs) && AvPlayerApiPigeonInternal.deepEquals(lhs.bufferedMs, rhs.bufferedMs) && AvPlayerApiPigeonInternal.deepEquals(lhs.rate, rhs.rate) && AvPlayerApiPigeonInternal.deepEquals(lhs.volume, rhs.volume) && AvPlayerApiPigeonInternal.deepEquals(lhs.muted, rhs.muted) && AvPlayerApiPigeonInternal.deepEquals(lhs.width, rhs.width) && AvPlayerApiPigeonInternal.deepEquals(lhs.height, rhs.height) && AvPlayerApiPigeonInternal.deepEquals(lhs.isLive, rhs.isLive) && AvPlayerApiPigeonInternal.deepEquals(lhs.pipPossible, rhs.pipPossible) && AvPlayerApiPigeonInternal.deepEquals(lhs.pipActive, rhs.pipActive) && AvPlayerApiPigeonInternal.deepEquals(lhs.externalPlaybackActive, rhs.externalPlaybackActive) && AvPlayerApiPigeonInternal.deepEquals(lhs.externalRouteName, rhs.externalRouteName) && AvPlayerApiPigeonInternal.deepEquals(lhs.tracks, rhs.tracks) && AvPlayerApiPigeonInternal.deepEquals(lhs.errorCode, rhs.errorCode) && AvPlayerApiPigeonInternal.deepEquals(lhs.errorMessage, rhs.errorMessage) && AvPlayerApiPigeonInternal.deepEquals(lhs.info, rhs.info) && AvPlayerApiPigeonInternal.deepEquals(lhs.chapters, rhs.chapters)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -729,10 +735,53 @@ struct AvStateMsg: Hashable, CustomStringConvertible {
     AvPlayerApiPigeonInternal.deepHash(value: errorCode, hasher: &hasher)
     AvPlayerApiPigeonInternal.deepHash(value: errorMessage, hasher: &hasher)
     AvPlayerApiPigeonInternal.deepHash(value: info, hasher: &hasher)
+    AvPlayerApiPigeonInternal.deepHash(value: chapters, hasher: &hasher)
   }
 
   public var description: String {
-    return "AvStateMsg(playerId: \(String(describing: playerId)), status: \(String(describing: status)), positionMs: \(String(describing: positionMs)), durationMs: \(String(describing: durationMs)), bufferedMs: \(String(describing: bufferedMs)), rate: \(String(describing: rate)), volume: \(String(describing: volume)), muted: \(String(describing: muted)), width: \(String(describing: width)), height: \(String(describing: height)), isLive: \(String(describing: isLive)), pipPossible: \(String(describing: pipPossible)), pipActive: \(String(describing: pipActive)), externalPlaybackActive: \(String(describing: externalPlaybackActive)), externalRouteName: \(String(describing: externalRouteName)), tracks: \(String(describing: tracks)), errorCode: \(String(describing: errorCode)), errorMessage: \(String(describing: errorMessage)), info: \(String(describing: info)))"
+    return "AvStateMsg(playerId: \(String(describing: playerId)), status: \(String(describing: status)), positionMs: \(String(describing: positionMs)), durationMs: \(String(describing: durationMs)), bufferedMs: \(String(describing: bufferedMs)), rate: \(String(describing: rate)), volume: \(String(describing: volume)), muted: \(String(describing: muted)), width: \(String(describing: width)), height: \(String(describing: height)), isLive: \(String(describing: isLive)), pipPossible: \(String(describing: pipPossible)), pipActive: \(String(describing: pipActive)), externalPlaybackActive: \(String(describing: externalPlaybackActive)), externalRouteName: \(String(describing: externalRouteName)), tracks: \(String(describing: tracks)), errorCode: \(String(describing: errorCode)), errorMessage: \(String(describing: errorMessage)), info: \(String(describing: info)), chapters: \(String(describing: chapters)))"
+  }
+}
+
+/// One chapter: where it starts and its name, when the file gives one.
+///
+/// Generated class from Pigeon that represents data sent in messages.
+struct AvChapterMsg: Hashable, CustomStringConvertible {
+  var startMs: Int64
+  var title: String? = nil
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> AvChapterMsg? {
+    let startMs = pigeonVar_list[0] as! Int64
+    let title: String? = nilOrValue(pigeonVar_list[1])
+
+    return AvChapterMsg(
+      startMs: startMs,
+      title: title
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      startMs,
+      title,
+    ]
+  }
+  static func == (lhs: AvChapterMsg, rhs: AvChapterMsg) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return AvPlayerApiPigeonInternal.deepEquals(lhs.startMs, rhs.startMs) && AvPlayerApiPigeonInternal.deepEquals(lhs.title, rhs.title)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("AvChapterMsg")
+    AvPlayerApiPigeonInternal.deepHash(value: startMs, hasher: &hasher)
+    AvPlayerApiPigeonInternal.deepHash(value: title, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "AvChapterMsg(startMs: \(String(describing: startMs)), title: \(String(describing: title)))"
   }
 }
 
@@ -962,10 +1011,12 @@ private class AvPlayerApiPigeonCodecReader: FlutterStandardReader {
     case 135:
       return AvStateMsg.fromList(self.readValue() as! [Any?])
     case 136:
-      return AvMediaInfoMsg.fromList(self.readValue() as! [Any?])
+      return AvChapterMsg.fromList(self.readValue() as! [Any?])
     case 137:
-      return RewrapRequest.fromList(self.readValue() as! [Any?])
+      return AvMediaInfoMsg.fromList(self.readValue() as! [Any?])
     case 138:
+      return RewrapRequest.fromList(self.readValue() as! [Any?])
+    case 139:
       return RewrapResult.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
@@ -996,14 +1047,17 @@ private class AvPlayerApiPigeonCodecWriter: FlutterStandardWriter {
     } else if let value = value as? AvStateMsg {
       super.writeByte(135)
       super.writeValue(value.toList())
-    } else if let value = value as? AvMediaInfoMsg {
+    } else if let value = value as? AvChapterMsg {
       super.writeByte(136)
       super.writeValue(value.toList())
-    } else if let value = value as? RewrapRequest {
+    } else if let value = value as? AvMediaInfoMsg {
       super.writeByte(137)
       super.writeValue(value.toList())
-    } else if let value = value as? RewrapResult {
+    } else if let value = value as? RewrapRequest {
       super.writeByte(138)
+      super.writeValue(value.toList())
+    } else if let value = value as? RewrapResult {
+      super.writeByte(139)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)
@@ -1079,6 +1133,9 @@ protocol AvPlayerHostApi {
   func setDeinterlace(playerId: Int64, on: Bool) throws
   /// Native engine only: the text-subtitle style.
   func setSubtitleStyle(playerId: Int64, style: AvSubtitleStyleMsg) throws
+  /// Native engine only: [trackId] as the secondary subtitle at the top of the picture (null:
+  /// none).
+  func setSecondarySubtitle(playerId: Int64, trackId: String?) throws
   /// Native engine only: loads a subtitle file and selects it; false when it can't be read.
   func addSubtitleFile(playerId: Int64, path: String) async throws -> Bool
 }
@@ -1590,6 +1647,24 @@ class AvPlayerHostApiSetup {
       }
     } else {
       setSubtitleStyleChannel.setMessageHandler(nil)
+    }
+    /// Native engine only: [trackId] as the secondary subtitle at the top of the picture (null:
+    /// none).
+    let setSecondarySubtitleChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.dovo_avplayer.AvPlayerHostApi.setSecondarySubtitle\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      setSecondarySubtitleChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let playerIdArg = args[0] as! Int64
+        let trackIdArg: String? = nilOrValue(args[1])
+        do {
+          try api.setSecondarySubtitle(playerId: playerIdArg, trackId: trackIdArg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      setSecondarySubtitleChannel.setMessageHandler(nil)
     }
     /// Native engine only: loads a subtitle file and selects it; false when it can't be read.
     let addSubtitleFileChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.dovo_avplayer.AvPlayerHostApi.addSubtitleFile\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)

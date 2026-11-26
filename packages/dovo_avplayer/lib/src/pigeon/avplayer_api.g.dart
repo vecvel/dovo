@@ -598,6 +598,7 @@ class AvStateMsg {
     this.errorCode,
     this.errorMessage,
     this.info,
+    this.chapters,
   });
 
   int playerId;
@@ -636,13 +637,17 @@ class AvStateMsg {
 
   List<AvTrackMsg> tracks;
 
-  /// `unsupported` (hand over to libmpv), `network`, `decode` or `other`, with debug text.
+  /// `unsupported` (hand over to libmpv), `network`, `decode`, `encrypted` (a disc whose streams
+  /// are still encrypted: never handed over) or `other`, with debug text.
   String? errorCode;
 
   String? errorMessage;
 
   /// What the open file is and how it plays (the player's statistics); null before it loads.
   AvMediaInfoMsg? info;
+
+  /// The file's chapters in time order (a Blu-ray playlist's marks); null when it has none.
+  List<AvChapterMsg>? chapters;
 
   List<Object?> _toList() {
     return <Object?>[
@@ -665,6 +670,7 @@ class AvStateMsg {
       errorCode,
       errorMessage,
       info,
+      chapters,
     ];
   }
 
@@ -693,6 +699,7 @@ class AvStateMsg {
       errorCode: result[16] as String?,
       errorMessage: result[17] as String?,
       info: result[18] as AvMediaInfoMsg?,
+      chapters: (result[19] as List<Object?>?)?.cast<AvChapterMsg>(),
     );
   }
 
@@ -705,7 +712,7 @@ class AvStateMsg {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(playerId, other.playerId) && _deepEquals(status, other.status) && _deepEquals(positionMs, other.positionMs) && _deepEquals(durationMs, other.durationMs) && _deepEquals(bufferedMs, other.bufferedMs) && _deepEquals(rate, other.rate) && _deepEquals(volume, other.volume) && _deepEquals(muted, other.muted) && _deepEquals(width, other.width) && _deepEquals(height, other.height) && _deepEquals(isLive, other.isLive) && _deepEquals(pipPossible, other.pipPossible) && _deepEquals(pipActive, other.pipActive) && _deepEquals(externalPlaybackActive, other.externalPlaybackActive) && _deepEquals(externalRouteName, other.externalRouteName) && _deepEquals(tracks, other.tracks) && _deepEquals(errorCode, other.errorCode) && _deepEquals(errorMessage, other.errorMessage) && _deepEquals(info, other.info);
+    return _deepEquals(playerId, other.playerId) && _deepEquals(status, other.status) && _deepEquals(positionMs, other.positionMs) && _deepEquals(durationMs, other.durationMs) && _deepEquals(bufferedMs, other.bufferedMs) && _deepEquals(rate, other.rate) && _deepEquals(volume, other.volume) && _deepEquals(muted, other.muted) && _deepEquals(width, other.width) && _deepEquals(height, other.height) && _deepEquals(isLive, other.isLive) && _deepEquals(pipPossible, other.pipPossible) && _deepEquals(pipActive, other.pipActive) && _deepEquals(externalPlaybackActive, other.externalPlaybackActive) && _deepEquals(externalRouteName, other.externalRouteName) && _deepEquals(tracks, other.tracks) && _deepEquals(errorCode, other.errorCode) && _deepEquals(errorMessage, other.errorMessage) && _deepEquals(info, other.info) && _deepEquals(chapters, other.chapters);
   }
 
   @override
@@ -714,7 +721,58 @@ class AvStateMsg {
 
   @override
   String toString() {
-    return 'AvStateMsg(playerId: $playerId, status: $status, positionMs: $positionMs, durationMs: $durationMs, bufferedMs: $bufferedMs, rate: $rate, volume: $volume, muted: $muted, width: $width, height: $height, isLive: $isLive, pipPossible: $pipPossible, pipActive: $pipActive, externalPlaybackActive: $externalPlaybackActive, externalRouteName: $externalRouteName, tracks: $tracks, errorCode: $errorCode, errorMessage: $errorMessage, info: $info)';
+    return 'AvStateMsg(playerId: $playerId, status: $status, positionMs: $positionMs, durationMs: $durationMs, bufferedMs: $bufferedMs, rate: $rate, volume: $volume, muted: $muted, width: $width, height: $height, isLive: $isLive, pipPossible: $pipPossible, pipActive: $pipActive, externalPlaybackActive: $externalPlaybackActive, externalRouteName: $externalRouteName, tracks: $tracks, errorCode: $errorCode, errorMessage: $errorMessage, info: $info, chapters: $chapters)';
+  }
+}
+
+/// One chapter: where it starts and its name, when the file gives one.
+class AvChapterMsg {
+  AvChapterMsg({
+    required this.startMs,
+    this.title,
+  });
+
+  int startMs;
+
+  String? title;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      startMs,
+      title,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static AvChapterMsg decode(Object result) {
+    result as List<Object?>;
+    return AvChapterMsg(
+      startMs: result[0]! as int,
+      title: result[1] as String?,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! AvChapterMsg || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(startMs, other.startMs) && _deepEquals(title, other.title);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'AvChapterMsg(startMs: $startMs, title: $title)';
   }
 }
 
@@ -983,14 +1041,17 @@ class _PigeonCodec extends StandardMessageCodec {
     }    else if (value is AvStateMsg) {
       buffer.putUint8(135);
       writeValue(buffer, value.encode());
-    }    else if (value is AvMediaInfoMsg) {
+    }    else if (value is AvChapterMsg) {
       buffer.putUint8(136);
       writeValue(buffer, value.encode());
-    }    else if (value is RewrapRequest) {
+    }    else if (value is AvMediaInfoMsg) {
       buffer.putUint8(137);
       writeValue(buffer, value.encode());
-    }    else if (value is RewrapResult) {
+    }    else if (value is RewrapRequest) {
       buffer.putUint8(138);
+      writeValue(buffer, value.encode());
+    }    else if (value is RewrapResult) {
+      buffer.putUint8(139);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -1015,10 +1076,12 @@ class _PigeonCodec extends StandardMessageCodec {
       case 135:
         return AvStateMsg.decode(readValue(buffer)!);
       case 136:
-        return AvMediaInfoMsg.decode(readValue(buffer)!);
+        return AvChapterMsg.decode(readValue(buffer)!);
       case 137:
-        return RewrapRequest.decode(readValue(buffer)!);
+        return AvMediaInfoMsg.decode(readValue(buffer)!);
       case 138:
+        return RewrapRequest.decode(readValue(buffer)!);
+      case 139:
         return RewrapResult.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
@@ -1572,6 +1635,25 @@ class AvPlayerHostApi {
       binaryMessenger: pigeonVar_binaryMessenger,
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[playerId, style]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  /// Native engine only: [trackId] as the secondary subtitle at the top of the picture (null:
+  /// none).
+  Future<void> setSecondarySubtitle(int playerId, String? trackId) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.dovo_avplayer.AvPlayerHostApi.setSecondarySubtitle$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[playerId, trackId]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
         pigeonVar_replyList,

@@ -185,6 +185,7 @@ class AvStateMsg {
     this.errorCode,
     this.errorMessage,
     this.info,
+    this.chapters,
   });
 
   int playerId;
@@ -212,12 +213,23 @@ class AvStateMsg {
   String? externalRouteName;
   List<AvTrackMsg> tracks;
 
-  /// `unsupported` (hand over to libmpv), `network`, `decode` or `other`, with debug text.
+  /// `unsupported` (hand over to libmpv), `network`, `decode`, `encrypted` (a disc whose streams
+  /// are still encrypted: never handed over) or `other`, with debug text.
   String? errorCode;
   String? errorMessage;
 
   /// What the open file is and how it plays (the player's statistics); null before it loads.
   AvMediaInfoMsg? info;
+
+  /// The file's chapters in time order (a Blu-ray playlist's marks); null when it has none.
+  List<AvChapterMsg>? chapters;
+}
+
+/// One chapter: where it starts and its name, when the file gives one.
+class AvChapterMsg {
+  AvChapterMsg({required this.startMs, this.title});
+  int startMs;
+  String? title;
 }
 
 /// The open file's formats and how they are decoded, for the statistics view. Names are plain
@@ -361,6 +373,10 @@ abstract class AvPlayerHostApi {
 
   /// Native engine only: the text-subtitle style.
   void setSubtitleStyle(int playerId, AvSubtitleStyleMsg style);
+
+  /// Native engine only: [trackId] as the secondary subtitle at the top of the picture (null:
+  /// none).
+  void setSecondarySubtitle(int playerId, String? trackId);
 
   /// Native engine only: loads a subtitle file and selects it; false when it can't be read.
   @async
