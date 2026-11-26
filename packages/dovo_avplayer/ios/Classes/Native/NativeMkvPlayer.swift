@@ -1159,8 +1159,10 @@ final class NativeMkvPlayer: NSObject {
   }
 
   /// A thumbnail of the video at [url] (any container the readers know): the frame about a tenth
-  /// of the way in (at most 30 s), scaled so its longer side is at most [maxPixels], as PNG. Runs on
-  /// the calling thread; nil when no frame could be decoded.
+  /// of the way in (at most 30 s), scaled so its longer side is at most [maxPixels], as HEIC (JPEG
+  /// where the device has no HEIC encoder) at near-lossless quality: a fraction of a PNG's size,
+  /// as the library's other thumbnails. Runs on the calling thread; nil when no frame could be
+  /// decoded.
   static func thumbnail(url: URL, maxPixels: Int) -> Data? {
     guard let reader = MediaReaders.open(url), let plan = NativeProbe.plan(reader), let video = plan.video else { return nil }
     let duration = max(reader.durationNs, 0)
@@ -1168,14 +1170,27 @@ final class NativeMkvPlayer: NSObject {
     guard let png = decodeFrame(url: url, track: video, atNs: target), maxPixels > 0,
           let image = UIImage(data: png) else { return nil }
     let longest = max(image.size.width, image.size.height)
-    guard longest > CGFloat(maxPixels) else { return png }
-    let scale = CGFloat(maxPixels) / longest
+    let scale = longest > CGFloat(maxPixels) ? CGFloat(maxPixels) / longest : 1
     let size = CGSize(width: (image.size.width * scale).rounded(), height: (image.size.height * scale).rounded())
     let format = UIGraphicsImageRendererFormat()
     format.scale = 1
-    return UIGraphicsImageRenderer(size: size, format: format).pngData { _ in
+    format.opaque = true
+    let scaled = UIGraphicsImageRenderer(size: size, format: format).image { _ in
       image.draw(in: CGRect(origin: .zero, size: size))
     }
+    guard let cg = scaled.cgImage else { return png }
+    return compactImage(cg) ?? png
+  }
+
+  /// [image] as HEIC at quality 0.8 (visually lossless at thumbnail sizes), else JPEG at 0.85.
+  private static func compactImage(_ image: CGImage) -> Data? {
+    for (type, quality) in [("public.heic", 0.8), ("public.jpeg", 0.85)] {
+      let data = NSMutableData()
+      guard let destination = CGImageDestinationCreateWithData(data, type as CFString, 1, nil) else { continue }
+      CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+      if CGImageDestinationFinalize(destination), data.length > 0 { return data as Data }
+    }
+    return nil
   }
 
   /// The picture at [target], from the keyframe before it, decoded with a second reader the way
