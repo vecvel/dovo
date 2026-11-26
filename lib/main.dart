@@ -36,6 +36,7 @@ import 'wiring/link_save_wiring.dart' show linkSaveOverrides;
 import 'wiring/media_rewrap_wiring.dart';
 import 'wiring/player_wiring.dart' show createPlaybackEngine;
 import 'wiring/projects_wiring.dart' show homeProjectsOverrides;
+import 'wiring/share_wiring.dart' show wifiShareOverrides;
 
 Future<void> main([List<String> args = const []]) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -90,6 +91,8 @@ Future<void> main([List<String> args = const []]) async {
         ...linkSave,
         // MKV / WebM → MP4 for the editor, Save as MP4 and Save to Photos (native engine).
         ...mediaRewrapOverrides(),
+        // Share on Wi-Fi (S11, DOVO_WIFI_SHARE).
+        ...wifiShareOverrides(),
       ],
       child: const DovoApp(),
     ),

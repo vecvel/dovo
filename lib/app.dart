@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/flags.dart';
+import 'package:dovo_features/share.dart' show WifiShareJoinPrompts;
 import 'package:dovo_platform/dovo_platform.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'router/app_router.dart';
@@ -131,11 +133,16 @@ class _DovoAppState extends ConsumerState<DovoApp> {
       // No rubber-band bounce anywhere: lists stop at their ends (owner 2026-11-23).
       scrollBehavior: const DovoScrollBehavior(),
       routerConfig: _router,
-      builder: (context, child) => MediaQuery.withClampedTextScaling(
-        minScaleFactor: 0.85,
-        maxScaleFactor: 1.35,
-        child: child ?? const SizedBox.shrink(),
-      ),
+      builder: (context, child) {
+        final content = MediaQuery.withClampedTextScaling(
+          minScaleFactor: 0.85,
+          maxScaleFactor: 1.35,
+          child: child ?? const SizedBox.shrink(),
+        );
+        // Share on Wi-Fi (S11): the host's person allows or declines each nearby join.
+        if (!FeatureFlags.wifiShareEnabled) return content;
+        return WifiShareJoinPrompts(navigatorContext: () => appNavigatorKey.currentContext, child: content);
+      },
     );
   }
 }

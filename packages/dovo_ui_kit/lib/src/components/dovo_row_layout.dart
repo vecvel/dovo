@@ -4,6 +4,7 @@
 
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../icons/dovo_icon.dart';
@@ -159,4 +160,96 @@ class DovoRowFrame extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The side padding of a sheet or panel whose content holds rows outside any card. A row there
+/// reaches over that padding by its own inset, so its icon and text line up with the rest of the
+/// content (the title, chips and notes) instead of sitting 12 pt further in; its selection fill
+/// then spans nearly the sheet's width. Rows inside a card ([DovoGroupScope]) keep their inset.
+class DovoRowBleed extends InheritedWidget {
+  const DovoRowBleed({super.key, required this.padding, required super.child});
+
+  /// The content's side padding (the most a row may reach over).
+  final double padding;
+
+  /// How far a row outside a card reaches over the padding at [context] (0 outside a sheet).
+  static double of(BuildContext context) {
+    if (DovoGroupScope.inCardOf(context)) return 0;
+    final padding = context.dependOnInheritedWidgetOfExactType<DovoRowBleed>()?.padding ?? 0;
+    return math.min(DovoRowMetrics.inset, padding);
+  }
+
+  /// [row], widened by [of] on both sides.
+  static Widget wrap(BuildContext context, Widget row) {
+    final bleed = of(context);
+    return bleed <= 0 ? row : _RowBleedBox(bleed: bleed, child: row);
+  }
+
+  @override
+  bool updateShouldNotify(DovoRowBleed oldWidget) => oldWidget.padding != padding;
+}
+
+class _RowBleedBox extends SingleChildRenderObjectWidget {
+  const _RowBleedBox({required this.bleed, required super.child});
+
+  final double bleed;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderRowBleed(bleed);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderRowBleed renderObject) => renderObject.bleed = bleed;
+}
+
+/// Lays its child out [bleed] wider on both sides and paints it shifted by -[bleed]; it takes the
+/// parent's width and the child's height. Taps in the widened margins don't reach the child.
+class _RenderRowBleed extends RenderProxyBox {
+  _RenderRowBleed(this._bleed);
+
+  double _bleed;
+  set bleed(double value) {
+    if (value == _bleed) return;
+    _bleed = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    final child = this.child;
+    if (child == null) {
+      size = constraints.smallest;
+      return;
+    }
+    final width = constraints.maxWidth;
+    child.layout(
+      BoxConstraints(
+        minWidth: width.isFinite ? width + 2 * _bleed : 0,
+        maxWidth: width.isFinite ? width + 2 * _bleed : double.infinity,
+        minHeight: constraints.minHeight,
+        maxHeight: constraints.maxHeight,
+      ),
+      parentUsesSize: true,
+    );
+    size = constraints.constrain(Size(width.isFinite ? width : child.size.width - 2 * _bleed, child.size.height));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final child = this.child;
+    if (child != null) context.paintChild(child, offset.translate(-_bleed, 0));
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    final child = this.child;
+    if (child == null) return false;
+    return result.addWithPaintOffset(
+      offset: Offset(-_bleed, 0),
+      position: position,
+      hitTest: (result, transformed) => child.hitTest(result, position: transformed),
+    );
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) => transform.translateByDouble(-_bleed, 0, 0, 1);
 }

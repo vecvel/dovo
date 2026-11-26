@@ -56,10 +56,11 @@ final class NativeHlsVideo {
   /// Whether the TV takes [plan]'s video as it is.
   static func passesThrough(_ plan: NativeMkvProbe.Plan) -> Bool { passesThrough(plan.videoTrack) }
 
-  /// Whether the TV takes [track] (one video configuration) as it is.
-  static func passesThrough(_ track: MediaTrack) -> Bool {
+  /// Whether [receiver] takes [track] (one video configuration) as it is.
+  static func passesThrough(_ track: MediaTrack, for receiver: NativeHlsReceiver = .tv) -> Bool {
     guard NativeFormats.videoCodecs[track.codecId] != nil, let config = track.codecPrivate else { return false }
-    return NativeHlsVideoPolicy.receiverDecodes(codecId: track.codecId, config: config)
+    if receiver == .browser, track.dolbyVision != nil { return false }
+    return NativeHlsVideoPolicy.decodes(receiver, codecId: track.codecId, config: config)
   }
 
   /// Whether [track] is Dolby Vision profile 5 (IPT-PQ-c2 pictures that only a Dolby Vision
@@ -79,7 +80,8 @@ final class NativeHlsVideo {
   /// change). Any codec the engine decodes can be re-encoded; only H.264 and HEVC pass through.
   /// [keepDolbyVision]: a re-encoded Dolby Vision profile 5 stream stays one (its burn variant:
   /// [decode] gives the base layer's pictures, each frame keeps its RPU).
-  init?(track t: MediaTrack, transcode: Bool, decode: NativeVideoTranscoder.Decode?, keepDolbyVision: Bool = false) {
+  init?(track t: MediaTrack, transcode: Bool, decode: NativeVideoTranscoder.Decode?, keepDolbyVision: Bool = false,
+        receiver: NativeHlsReceiver = .tv) {
     track = t
     width = t.width
     height = t.height
@@ -87,14 +89,14 @@ final class NativeHlsVideo {
     frameNs = t.defaultDurationNs ?? 41_708_333
     let known = NativeFormats.videoCodecs[t.codecId]
     if !transcode, let (codec, atom) = known, let config = t.codecPrivate,
-       NativeHlsVideoPolicy.receiverDecodes(codecId: t.codecId, config: config) {
+       NativeHlsVideoPolicy.decodes(receiver, codecId: t.codecId, config: config) {
       transcoder = nil
       let nal: NalCodec = codec == kCMVideoCodecType_H264 ? .h264 : .hevc
       nalCodec = nal
       lengthSize = VideoFrames.lengthSize(config, codec: nal)
       var fourcc = codec == kCMVideoCodecType_H264 ? "avc1" : "hvc1"
       var dv: (type: String, record: Data)?
-      if codec == kCMVideoCodecType_HEVC, let record = t.dolbyVision, let info = DolbyVisionInfo(record.record) {
+      if receiver == .tv, codec == kCMVideoCodecType_HEVC, let record = t.dolbyVision, let info = DolbyVisionInfo(record.record) {
         switch info.profile {
         case 5:
           fourcc = "dvh1"
@@ -109,9 +111,10 @@ final class NativeHlsVideo {
     } else {
       guard let decode else { return nil }
       let streamDepth = t.codecPrivate.map { NativeHlsVideoPolicy.bitDepth(codecId: t.codecId, config: $0) } ?? 8
-      let dolbyVision = keepDolbyVision && Self.isDolbyVision5(t)
-      let tenBit = max(t.bitDepth ?? 8, streamDepth) > 8 || dolbyVision
-      let target: NativeVideoTranscoder.Target = tenBit || known?.0 == kCMVideoCodecType_HEVC ? .hevc : .h264
+      let dolbyVision = receiver == .tv && keepDolbyVision && Self.isDolbyVision5(t)
+      // A browser gets 8-bit H.264 whatever the source is.
+      let tenBit = receiver == .tv && (max(t.bitDepth ?? 8, streamDepth) > 8 || dolbyVision)
+      let target: NativeVideoTranscoder.Target = receiver == .tv && (tenBit || known?.0 == kCMVideoCodecType_HEVC) ? .hevc : .h264
       let rpuLengthSize: Int? = dolbyVision ? t.codecPrivate.map { VideoFrames.lengthSize($0, codec: .hevc) } : nil
       guard let made = NativeVideoTranscoder(decode: decode, width: t.width, height: t.height, target: target,
                                              tenBit: tenBit, frameNs: frameNs, dolbyVisionLengthSize: rpuLengthSize),
@@ -300,8 +303,24 @@ struct DolbyVisionInfo {
   }
 }
 
+/// Who plays the HLS stream: an AirPlay TV (H.264 / HEVC, AAC / AC3 / E-AC3, Dolby Vision) or a web
+/// browser of Share on Wi-Fi (H.264 at 8 bits and stereo AAC: what every browser's media source
+/// plays).
+enum NativeHlsReceiver {
+  case tv
+  case browser
+}
+
 /// What an AirPlay receiver decodes as it is.
 enum NativeHlsVideoPolicy {
+  /// Whether [receiver] decodes the configuration as it is.
+  static func decodes(_ receiver: NativeHlsReceiver, codecId: String, config: Data) -> Bool {
+    switch receiver {
+    case .tv: return receiverDecodes(codecId: codecId, config: config)
+    case .browser: return codecId == "V_MPEG4/ISO/AVC" && receiverDecodes(codecId: codecId, config: config)
+    }
+  }
+
   /// H.264 up to High at 8 bits 4:2:0 and HEVC Main / Main 10 go through; the rest is re-encoded.
   static func receiverDecodes(codecId: String, config: Data) -> Bool {
     let b = [UInt8](config)

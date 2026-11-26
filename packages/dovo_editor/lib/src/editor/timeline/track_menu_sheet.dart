@@ -477,9 +477,12 @@ class TrackMenuSheet extends ConsumerWidget {
   final BuildContext? host;
 
   /// Shows the menu of [track] as a bottom sheet.
+  /// The sheet draws its own header (its title follows a rename), so the sheet itself has no side
+  /// padding and the content below the header keeps the usual 16 pt.
   static Future<void> show(BuildContext context, {required ProjectId projectId, required TrackId track}) => showDovoSheet<void>(
         context,
         title: null,
+        padding: const EdgeInsets.only(top: 4, bottom: 16),
         builder: (_) => TrackMenuSheet(track: track, projectId: projectId, host: context),
       );
 
@@ -512,14 +515,12 @@ class TrackMenuSheet extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          DovoSheetHeader(title: TrackStrings.menuTitle(lane.displayName)),
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
-            child: Semantics(
-              header: true,
-              child: Text(TrackStrings.menuTitle(lane.displayName), maxLines: 2, overflow: TextOverflow.ellipsis, style: DovoTextStyles.sheetTitle),
-            ),
-          ),
-          TrackMenuView(
+            padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.lg),
+            child: DovoRowBleed(
+              padding: DovoSpacing.lg,
+              child: TrackMenuView(
             model: model,
             laneHeight: state.modes.laneHeight,
             actions: actions,
@@ -536,6 +537,8 @@ class TrackMenuSheet extends ConsumerWidget {
               );
               registry.invoke(id, ctx);
             },
+              ),
+            ),
           ),
         ],
       ),
