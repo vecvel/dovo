@@ -9,6 +9,7 @@
 // readers, without hover or press tints; icon-only capsules on narrow windows, labelled ones from
 // 600 px. Nothing here logs annotation text (rule 30).
 
+import '../pdf_toolbar_row.dart';
 import 'package:dovo_pdf/dovo_pdf.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
@@ -79,16 +80,17 @@ class PdfAnnotateToolbar extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, c) {
             final wide = c.maxWidth >= pdfAnnotateWideToolbar;
-            final gutter = wide ? DovoSpacing.pageGutter(c.maxWidth) : DovoSpacing.xs;
+            // The page gutter on every width; each row measures it to what its first item draws.
+            final gutter = DovoSpacing.pageGutter(c.maxWidth);
             return Padding(
-              padding: EdgeInsets.fromLTRB(gutter, DovoSpacing.xs, gutter, DovoSpacing.xs),
+              padding: const EdgeInsets.symmetric(vertical: DovoSpacing.xs),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _tools(wide),
+                  Padding(padding: EdgeInsets.symmetric(horizontal: gutter), child: _tools(wide)),
                   const SizedBox(height: DovoSpacing.xxs),
-                  _options(context, wide),
+                  _options(context, wide, gutter),
                 ],
               ),
             );
@@ -110,10 +112,11 @@ class PdfAnnotateToolbar extends StatelessWidget {
         ),
     ];
     if (wide) return Wrap(spacing: DovoSpacing.sm, runSpacing: DovoSpacing.xs, children: tools);
-    return Row(children: [for (final t in tools) Expanded(child: Center(child: t))]);
+    // Edge to edge: the first tool starts and the last ends at the gutter.
+    return Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: tools);
   }
 
-  Widget _options(BuildContext context, bool wide) {
+  Widget _options(BuildContext context, bool wide, double gutter) {
     final children = <Widget>[];
     final selected = model.selected;
     if (selected != null) {
@@ -151,10 +154,15 @@ class PdfAnnotateToolbar extends StatelessWidget {
       case PdfAnnotateTool.eraser:
         children.add(_hint('Tap a mark to remove it'));
     }
-    return Wrap(
-      spacing: DovoSpacing.xs,
-      runSpacing: DovoSpacing.xxs,
-      crossAxisAlignment: WrapCrossAlignment.center,
+    final first = children.isEmpty ? null : children.first;
+    return PdfToolbarRow(
+      gutter: gutter,
+      // Swatches draw 28 pt and width dots 34 pt in their 44 pt targets.
+      leadBleed: switch (first) {
+        PdfAnnotateSwatch() => (DovoSpacing.minTapTarget - PdfAnnotateSwatch.size) / 2,
+        PdfAnnotateWidthDot() => (DovoSpacing.minTapTarget - PdfAnnotateWidthDot.size) / 2,
+        _ => null,
+      },
       children: children,
     );
   }
@@ -179,13 +187,10 @@ class PdfAnnotateToolbar extends StatelessWidget {
 
   Widget _hint(String text) => ConstrainedBox(
         constraints: const BoxConstraints(minHeight: DovoSpacing.minTapTarget),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.xs),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            widthFactor: 1,
-            child: Text(text, maxLines: 2, overflow: TextOverflow.ellipsis, style: DovoTextStyles.footnote.copyWith(color: DovoColors.textSecondary)),
-          ),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          widthFactor: 1,
+          child: Text(text, maxLines: 2, overflow: TextOverflow.ellipsis, style: DovoTextStyles.footnote.copyWith(color: DovoColors.textSecondary)),
         ),
       );
 }
@@ -263,6 +268,9 @@ class PdfAnnotateToolCapsule extends StatelessWidget {
 
 /// A colour swatch: a 28 pt disc in a 44 pt target; the chosen one shows a check.
 class PdfAnnotateSwatch extends StatelessWidget {
+  /// What a swatch draws inside its 44 pt target.
+  static const double size = 28;
+
   /// A swatch of [color] named [label].
   const PdfAnnotateSwatch({super.key, required this.color, required this.label, required this.selected, required this.onTap});
 
@@ -291,8 +299,8 @@ class PdfAnnotateSwatch extends StatelessWidget {
         dimension: DovoSpacing.minTapTarget,
         child: Center(
           child: Container(
-            width: 28,
-            height: 28,
+            width: PdfAnnotateSwatch.size,
+            height: PdfAnnotateSwatch.size,
             // A dark disc (black ink) gets a lighter neutral edge so it reads on the dark bar.
             decoration: DovoDepth.circle(
               color: color,
@@ -309,6 +317,9 @@ class PdfAnnotateSwatch extends StatelessWidget {
 
 /// A pen width: a dot of that width in a 44 pt target; the chosen one sits on a raised tile.
 class PdfAnnotateWidthDot extends StatelessWidget {
+  /// The tile a width dot draws inside its 44 pt target.
+  static const double size = 34;
+
   /// The dot of [width] points named [label].
   const PdfAnnotateWidthDot({super.key, required this.width, required this.label, required this.selected, required this.onTap});
 
@@ -337,8 +348,8 @@ class PdfAnnotateWidthDot extends StatelessWidget {
         dimension: DovoSpacing.minTapTarget,
         child: Center(
           child: Container(
-            width: 34,
-            height: 34,
+            width: PdfAnnotateWidthDot.size,
+            height: PdfAnnotateWidthDot.size,
             alignment: Alignment.center,
             decoration: selected ? DovoDepth.iconTile(borderRadius: DovoRadius.capsuleAll) : null,
             foregroundDecoration: DovoDepth.focusRing(focused: state.focused, circle: true),
