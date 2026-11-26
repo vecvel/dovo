@@ -145,8 +145,16 @@ final class TimelineMetrics {
 
   // ---- Text-derived sizes (ux.md §6.2) --------------------------------------------------------
 
-  /// Height of the ruler: `max(24, 8 + 11·s·1.2)`, rounded up to whole pixels.
-  double get rulerHeight => math.max(24, 8 + labelFontSize * textScale * 1.2).ceilToDouble();
+  /// Height of the ruler's own band (labels and ticks): `max(24, 8 + 11·s·1.2)`, rounded up to
+  /// whole pixels.
+  double get rulerBodyHeight => math.max(24, 8 + labelFontSize * textScale * 1.2).ceilToDouble();
+
+  /// Height of the render-preview strip under the ruler's band, inside the ruler (so it never
+  /// covers the first lane's clip labels and badges).
+  static const double renderStripHeight = 10;
+
+  /// Height of the whole ruler above the lanes: its band and the render-preview strip.
+  double get rulerHeight => rulerBodyHeight + renderStripHeight;
 
   /// Line height of an 11 px label at this scale.
   double get labelLineHeight => labelFontSize * textScale * 1.25;

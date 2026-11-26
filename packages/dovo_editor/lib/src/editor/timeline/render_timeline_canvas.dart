@@ -536,15 +536,17 @@ class TimelineCanvasPainter {
     if (selected && item.hasAudio) _volumeLine(canvas, geometry, item, body, visible);
     canvas.restore();
 
-    // 3. Label chip and 4. badges.
+    // 3. Label chip and 4. badges, clear of the fade handles at the top corners while those show.
     final badges = _badgesOf(item);
-    var badgeLeft = visible.right - 4;
+    final handles = selected && item.hasAudio && !lane.locked;
+    final inset = handles ? TimelineCanvasGeometry.fadeHandleRadius * 2 + 6 : 4.0;
+    var badgeLeft = visible.right - inset;
     var badgesPainted = 0;
     final showsLabel = !item.isTextLike && body.width >= TimelineMetrics.labelMinClipWidth;
     if (body.width >= TimelineMetrics.badgesMinClipWidth && badges.isNotEmpty) {
       // With a label chip, badges get at most half of the clip; the rest collapses to a count.
       final room = showsLabel ? (visible.width - 8) / 2 : visible.width - 8;
-      final r = _paintBadges(canvas, badges, right: visible.right - 4, top: body.top + 3, available: room);
+      final r = _paintBadges(canvas, badges, right: visible.right - inset, top: body.top + 3, available: room - (inset - 4));
       badgeLeft = r.left;
       badgesPainted = r.count;
     }
@@ -553,7 +555,7 @@ class TimelineCanvasPainter {
       final text = item.label.isEmpty
           ? Timecode.clock(item.duration)
           : (withDuration ? '${item.label} · ${Timecode.clock(item.duration)}' : item.label);
-      final left = visible.left + 4;
+      final left = visible.left + inset;
       final room = badgeLeft - 4 - left - 8;
       final p = paragraphs.paragraph(
         text,

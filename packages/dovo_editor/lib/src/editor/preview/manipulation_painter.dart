@@ -95,6 +95,9 @@ final class ManipulationHandles {
   /// Distance of the rotate handle outside the box edge.
   static const double rotateOffset = 28;
 
+  /// The least gap between the rotate handle and the view's edges.
+  static const double edgeGap = 8;
+
   /// Hit radius of handles on touch.
   static const double touchHitRadius = 22;
 
@@ -134,15 +137,28 @@ final class ManipulationHandles {
       var anchor = topMid;
       var at = topMid + n * rotateOffset;
       const r = rotateDiameter / 2;
-      if (at.dy < r + 2 || at.dx < r + 2 || at.dx > view.width - r - 2) {
-        // Flip below the bottom edge when the top one is near the top of the view.
+      // Room the handle keeps from the view's edges, so it never sits on them.
+      const margin = r + edgeGap;
+      bool fits(Offset p) =>
+          p.dy >= margin && p.dy <= view.height - margin && p.dx >= margin && p.dx <= view.width - margin;
+      if (!fits(at)) {
+        // Below the bottom edge when the top one is near the top of the view, else (a box that
+        // fills the view) inside the box, under its top edge.
         final below = bottomMid - n * rotateOffset;
-        if (below.dy <= view.height - r - 2) {
+        if (fits(below)) {
           anchor = bottomMid;
           at = below;
+        } else {
+          at = topMid - n * rotateOffset;
         }
       }
-      rotate = HandleSpot(clampInside(at, r), anchor);
+      rotate = HandleSpot(
+        Offset(
+          at.dx.clamp(margin, math.max(margin, view.width - margin)),
+          at.dy.clamp(margin, math.max(margin, view.height - margin)),
+        ),
+        anchor,
+      );
     }
     return ManipulationHandles._(
       outline: outline,

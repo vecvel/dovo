@@ -563,7 +563,7 @@ class TimelineRuler extends LeafRenderObjectWidget {
       selectedMarker: selectedMarker,
       style: style ?? TimelineStyle.standard,
       textScale: m.textScale,
-      rulerHeight: m.rulerHeight,
+      rulerHeight: m.rulerBodyHeight,
       devicePixelRatio: _dprOf(context),
       labelCache: labelCache,
     );
@@ -578,7 +578,7 @@ class TimelineRuler extends LeafRenderObjectWidget {
       ..selectedMarker = selectedMarker
       ..style = style ?? TimelineStyle.standard
       ..textScale = m.textScale
-      ..rulerHeight = m.rulerHeight
+      ..rulerHeight = m.rulerBodyHeight
       ..devicePixelRatio = _dprOf(context)
       ..labelCache = labelCache;
   }

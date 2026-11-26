@@ -61,7 +61,7 @@ void main() {
     for (final (scale, height) in [(0.85, 24.0), (1.0, 24.0), (1.35, 26.0)]) {
       final ruler = await _pump(tester, _viewport(), textScale: scale);
       expect(ruler.size, Size(400, height), reason: 'text scale $scale');
-      expect(TimelineMetrics(textScale: scale).rulerHeight, height);
+      expect(TimelineMetrics(textScale: scale).rulerBodyHeight, height);
     }
   });
 
