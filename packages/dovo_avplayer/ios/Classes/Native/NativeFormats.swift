@@ -339,7 +339,7 @@ enum NativeFormats {
                    framesPerPacket: 960, isAac: false, delayNs: t.codecDelayNs)
     case "A_TRUEHD", "A_MLP":
       // Dovo's own decoder (the speaker layout comes from the stream's first major sync).
-      guard t.codecId == "A_TRUEHD", t.sampleRate > 0, t.channels > 0 else { return nil }
+      guard t.sampleRate > 0, t.channels > 0 else { return nil }
       let rate = t.sampleRate, count = t.channels
       return Audio(decoderFactory: { TrueHdDecoder(sampleRate: rate, channels: count) }, passthrough: nil,
                    sampleRate: rate, framesPerPacket: 0, isAac: false, delayNs: 0)

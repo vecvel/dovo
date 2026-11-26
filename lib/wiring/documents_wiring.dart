@@ -642,7 +642,7 @@ void requestSharedOpen(String batch, ProviderContainer? scope, void Function(Fil
 const Set<String> _incomingVideoExtensions = {
   'mp4', 'm4v', 'mov', 'mkv', 'webm', 'avi', 'ts', 'm2ts', 'mts', 'flv', 'wmv', '3gp', '3g2', 'mpg', 'mpeg', //
   'ogv', 'vob', 'divx', 'asf', 'rm', 'rmvb', 'm2t', 'mxf', 'wtv', 'dvr-ms', 'dv', 'bik', 'bk2', 'smk', 'h264', //
-  '264', 'avc', 'h265', 'hevc', '265', 'vvc', '266', 'ivf', 'obu', 'y4m', 'm2v', 'mpv',
+  '264', 'avc', 'h265', 'hevc', '265', 'vvc', '266', 'ivf', 'obu', 'y4m', 'm2v', 'mpv', 'vc1', 'rcv', 'h263', '263',
 };
 
 /// Asks whether to play the incoming video [media] or import it first. True when it was imported

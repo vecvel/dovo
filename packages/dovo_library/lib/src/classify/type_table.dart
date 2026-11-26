@@ -122,6 +122,7 @@ const List<TypeRow> typeTable = [
       'mpeg', 'rm', 'rmvb', 'iso', 'm2t', 'vob', 'asf', 'mxf', 'wtv', 'dvr-ms', 'dv', 'bik', 'bk2', 'smk', //
       // Raw elementary video streams.
       'h264', '264', 'avc', 'h265', 'hevc', '265', 'vvc', '266', 'ivf', 'obu', 'y4m', 'm2v', 'mpv',
+      'vc1', 'rcv', 'h263', '263',
     },
   ),
   TypeRow(

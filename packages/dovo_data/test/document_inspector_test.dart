@@ -176,7 +176,7 @@ void main() {
 
   test('photo details from ImageIO become plain facts; bad coordinates are dropped', () {
     final info = PhotoFileInfo.fromNative(
-      {
+      const {
         'uti': 'com.adobe.raw-image',
         'make': 'Apple',
         'model': 'iPhone 17 Pro',

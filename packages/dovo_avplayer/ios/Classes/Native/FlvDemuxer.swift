@@ -4,6 +4,9 @@
 // (version 10.1) and its enhanced extension for HEVC, AV1, VP9, Opus, FLAC, AC-3 and E-AC-3:
 //
 // - Tags: audio (8), video (9) and script data (18) with 24+8-bit millisecond decode times.
+// - Enhanced multitrack tags (one tag carrying several video or audio tracks, each with its own
+//   track id and maybe its own codec): every track id is its own track; id 0 and legacy tags are
+//   the default track of their kind. Modifier extensions (timestamp offsets) are skipped.
 // - Video: H.264 (and HEVC) arrive length-prefixed already; the sequence header tag is the avcC /
 //   hvcC record, and each frame's composition offset turns its decode time into its presentation
 //   time. The first keyframe's HDR SEI messages and Dolby Vision RPUs fill the track's colour.
@@ -22,19 +25,30 @@ final class FlvDemuxer: MediaReader {
   private(set) var tracks: [MediaTrack] = []
   private(set) var durationNs: Int64 = 0
 
+  /// Track numbers: the default track of each kind (legacy tags, multitrack id 0) keeps the tag
+  /// type as its number; other multitrack ids are numbered above them.
   private static let videoTrack = 9
   private static let audioTrack = 8
+  private static func number(video: Bool, id: Int) -> Int {
+    id == 0 ? (video ? videoTrack : audioTrack) : (video ? 0x100 : 0x200) + id
+  }
 
   private let cursor: SourceCursor
   private let firstTag: Int64
   /// Keyframes as (time ns, tag offset), in time order.
   private var keyframes: [(ns: Int64, offset: Int64)] = []
   private var keyframesScanned = false
-  private var aacAudio = false
-  private var videoCodec: String?
-  /// Configurations changed by a sequence header mid-stream, handed out with the next frame.
-  private var pendingVideoFormat: MediaTrack?
-  private var pendingAudioFormat: MediaTrack?
+
+  /// What each track's tags need while reading.
+  private struct TrackState {
+    var codecId: String
+    /// AAC: frames wait for the AudioSpecificConfig.
+    var aac = false
+    /// A configuration changed by a sequence header mid-stream, handed out with the next frame.
+    var pending: MediaTrack?
+  }
+
+  private var states: [Int: TrackState] = [:]
 
   private struct Tag {
     let type: UInt8
@@ -42,6 +56,20 @@ final class FlvDemuxer: MediaReader {
     let dataOffset: Int64
     let size: Int
     let timeMs: Int64
+  }
+
+  /// One track's part of a tag: a legacy tag is one unit of track 0; an enhanced multitrack tag
+  /// holds one unit per track.
+  private struct Unit {
+    let trackId: Int
+    /// The enhanced FourCC (nil for legacy tags).
+    let fourCC: String?
+    /// Enhanced packet type (video: 0 sequence start, 1 coded frames, 3 frames without composition
+    /// offset; audio: 0 sequence start, 1 coded frames); legacy tags: -1.
+    let packetType: Int
+    let frameType: Int
+    /// The unit's bytes after its headers (for legacy tags: the whole tag body).
+    let payload: Range<Int>
   }
 
   init?(source: MediaByteSource) {
@@ -69,40 +97,122 @@ final class FlvDemuxer: MediaReader {
 
   private func skipPast(_ tag: Tag) { cursor.seek(tag.dataOffset + Int64(tag.size) + 4) }
 
-  /// The tags before the media starts: metadata and both sequence headers (or the first frames).
+  /// The units of an audio (8) or video (9) tag body [d] (offsets relative to its start).
+  private static func units(_ d: [UInt8], video: Bool) -> [Unit] {
+    guard let first = d.first else { return [] }
+    let enhanced = video ? first & 0x80 != 0 : first >> 4 == 9
+    guard enhanced else { return [Unit(trackId: 0, fourCC: nil, packetType: -1, frameType: Int(first >> 4), payload: 0..<d.count)] }
+    let frameType = video ? Int((first >> 4) & 7) : 1
+    var packetType = Int(first & 0x0F)
+    var at = 1
+    // Modifier extensions (timestamp offsets): skipped, each names the packet type after it.
+    while packetType == 7 {
+      guard at < d.count else { return [] }
+      var size = Int(d[at]) + 1
+      at += 1
+      if size == 256 {
+        guard at + 2 <= d.count else { return [] }
+        size = Bytes.u16be(d, at) + 1
+        at += 2
+      }
+      at += size
+      guard at < d.count else { return [] }
+      packetType = Int(d[at] & 0x0F)
+      at += 1
+    }
+    func fourCC(_ i: Int) -> String? { i + 4 <= d.count ? String(bytes: d[i..<(i + 4)], encoding: .isoLatin1) : nil }
+    let multitrack = video ? 6 : 5
+    guard packetType == multitrack else {
+      guard let code = fourCC(at) else { return [] }
+      return [Unit(trackId: 0, fourCC: code, packetType: packetType, frameType: frameType, payload: (at + 4)..<d.count)]
+    }
+    // Multitrack: one track with one codec, several tracks of one codec, or several codecs.
+    guard at < d.count else { return [] }
+    let kind = Int(d[at] >> 4)
+    let inner = Int(d[at] & 0x0F)
+    at += 1
+    var shared: String?
+    if kind != 2 {
+      shared = fourCC(at)
+      at += 4
+    }
+    var out: [Unit] = []
+    while at < d.count, out.count < 64 {
+      let id = Int(d[at])
+      at += 1
+      var code = shared
+      if kind == 2 {
+        code = fourCC(at)
+        at += 4
+      }
+      var size = d.count - at
+      if kind != 0 {
+        guard at + 3 <= d.count else { break }
+        size = Int(d[at]) << 16 | Int(d[at + 1]) << 8 | Int(d[at + 2])
+        at += 3
+      }
+      guard let code, size >= 0, at + size <= d.count else { break }
+      out.append(Unit(trackId: id, fourCC: code, packetType: inner, frameType: frameType, payload: at..<(at + size)))
+      at += size
+      if kind == 0 { break }
+    }
+    return out
+  }
+
+  /// The tags before the media starts: metadata and every track's sequence header (or first frame).
   private func readHeaderTags() {
-    var video: MediaTrack?
-    var audio: MediaTrack?
-    // H.264 / HEVC: the first keyframe's SEI messages and Dolby Vision units.
-    var signals: VideoStreamSignals?
+    var found: [Int: MediaTrack] = [:]
+    // H.264 / HEVC: each track's first keyframe's SEI messages and Dolby Vision units.
+    var signals: [Int: VideoStreamSignals] = [:]
     var count = 0
+    var quietTags = 0
     while count < 400, cursor.position < firstTag + 8 * 1024 * 1024, let tag = readTag() {
       count += 1
       defer { skipPast(tag) }
       guard tag.size > 0, let data = cursor.read(min(tag.size, 4 * 1024 * 1024)) else { continue }
-      switch tag.type {
-      case 18: readMetadata(data)
-      case 9 where video == nil || video?.codecPrivate == nil:
-        if let t = videoTrack(data) {
-          video = t
-          if t.codecPrivate != nil, Self.nalCodec(t.codecId) != nil { signals = VideoStreamSignals() }
-        }
-      case 9 where signals != nil:
-        if let codec = video.flatMap({ Self.nalCodec($0.codecId) }), let record = video?.codecPrivate,
-           case .frame(let start, _, let frameType) = parseVideo(data) {
-          signals?.scan(frame: data.subdata(in: (data.startIndex + start)..<data.endIndex),
-                        lengthSize: VideoFrames.lengthSize(record, codec: codec), codec: codec, keyframe: frameType == 1)
-        }
-      case 8 where audio == nil || (aacAudio && audio?.codecPrivate == nil):
-        if let t = audioTrack(data) { audio = t }
-      default: break
+      if tag.type == 18 {
+        readMetadata(data)
+        continue
       }
-      let videoReady = video.map { $0.codecPrivate != nil || !Self.needsConfig($0.codecId) } ?? false
-      let audioReady = audio.map { !aacAudio || $0.codecPrivate != nil } ?? false
-      if videoReady && audioReady && signals.map({ $0.sawKeyframe }) != false { break }
+      guard tag.type == 8 || tag.type == 9 else { continue }
+      let video = tag.type == 9
+      let bytes = [UInt8](data)
+      var discovered = false
+      for unit in Self.units(bytes, video: video) {
+        let number = Self.number(video: video, id: unit.trackId)
+        let known = found[number]
+        if video {
+          if known == nil || known?.codecPrivate == nil, let t = videoTrack(bytes, unit, number: number) {
+            discovered = discovered || known == nil
+            found[number] = t
+            if t.codecPrivate != nil, Self.nalCodec(t.codecId) != nil { signals[number] = VideoStreamSignals() }
+          } else if signals[number] != nil, let t = known, let codec = Self.nalCodec(t.codecId), let record = t.codecPrivate,
+                    case .frame(let start, _, let frameType) = parseVideo(bytes, unit, codecId: t.codecId) {
+            signals[number]?.scan(frame: Data(bytes[start..<unit.payload.upperBound]),
+                                  lengthSize: VideoFrames.lengthSize(record, codec: codec), codec: codec, keyframe: frameType == 1)
+          }
+        } else if known == nil || (states[number]?.aac == true && known?.codecPrivate == nil) || known?.sampleRate == 0,
+                  let t = audioTrack(bytes, unit, number: number) {
+          discovered = discovered || known == nil
+          found[number] = t
+        }
+      }
+      quietTags = discovered ? 0 : quietTags + 1
+      let ready = !found.isEmpty && found.allSatisfy { number, t in
+        if t.kind == .video { return (t.codecPrivate != nil || !Self.needsConfig(t.codecId)) && signals[number].map({ $0.sawKeyframe }) != false }
+        return (states[number]?.aac != true || t.codecPrivate != nil) && t.sampleRate > 0
+      }
+      // Every track known and ready, and a while without new ones (multitrack streams announce
+      // their tracks at the start).
+      if ready, quietTags >= 32 || (found.keys.contains(Self.videoTrack) && found.keys.contains(Self.audioTrack) && found.count == 2) {
+        break
+      }
     }
-    if video != nil { signals?.apply(to: &video!) }
-    tracks = [video, audio].compactMap { $0 }
+    for (number, s) in signals { if found[number] != nil { s.apply(to: &found[number]!) } }
+    let video = found.values.filter { $0.kind == .video }.sorted { $0.number < $1.number }
+    let audio = found.values.filter { $0.kind == .audio }.sorted { $0.number < $1.number }
+    tracks = (video.enumerated().map { i, t in var t = t; t.isDefault = i == 0; return t })
+      + (audio.enumerated().map { i, t in var t = t; t.isDefault = i == 0; return t })
   }
 
   private static func nalCodec(_ codecId: String) -> NalCodec? {
@@ -113,16 +223,13 @@ final class FlvDemuxer: MediaReader {
     codecId == NalCodec.h264.codecId || codecId == NalCodec.hevc.codecId
   }
 
-  /// The video track a tag describes (its sequence header, or a frame for codecs without one).
-  private func videoTrack(_ d: Data) -> MediaTrack? {
+  /// The video track a unit describes (its sequence header, or a frame for codecs without one).
+  private func videoTrack(_ d: [UInt8], _ unit: Unit, number: Int) -> MediaTrack? {
     guard let first = d.first else { return nil }
     var t = MediaTrack()
-    t.number = Self.videoTrack
+    t.number = number
     t.kind = .video
-    if first & 0x80 != 0 {
-      // Enhanced: frame type, packet type and a FourCC.
-      guard d.count >= 5 else { return nil }
-      let fourCC = String(bytes: d[(d.startIndex + 1)..<(d.startIndex + 5)], encoding: .ascii) ?? ""
+    if let fourCC = unit.fourCC {
       t.codecId = switch fourCC {
       case "avc1": NalCodec.h264.codecId
       case "hvc1": NalCodec.hevc.codecId
@@ -130,24 +237,26 @@ final class FlvDemuxer: MediaReader {
       case "vp09": "V_VP9"
       default: "V_FLV/" + fourCC
       }
-      if first & 0x0F == 0, d.count > 5 { t.codecPrivate = d.subdata(in: (d.startIndex + 5)..<d.endIndex) }
+      // Metadata, sequence end and the like don't describe the track.
+      guard [0, 1, 3].contains(unit.packetType) else { return nil }
+      if unit.packetType == 0, !unit.payload.isEmpty { t.codecPrivate = Data(d[unit.payload]) }
     } else {
       let codec = first & 0x0F
       switch codec {
       case 7, 12:
         t.codecId = codec == 7 ? NalCodec.h264.codecId : NalCodec.hevc.codecId
-        if d.count > 5, d[d.startIndex + 1] == 0 { t.codecPrivate = d.subdata(in: (d.startIndex + 5)..<d.endIndex) }
+        if d.count > 5, d[1] == 0 { t.codecPrivate = Data(d[5...]) }
       case 2: t.codecId = "V_FLV1"
       case 4, 5: t.codecId = "V_VP6"
       default: t.codecId = "V_FLV/\(codec)"
       }
     }
-    videoCodec = t.codecId
+    states[number] = TrackState(codecId: t.codecId)
     if let record = t.codecPrivate, Self.needsConfig(t.codecId) {
       let codec: NalCodec = t.codecId == NalCodec.h264.codecId ? .h264 : .hevc
       if let info = Self.sequenceInfo(record, codec: codec) { info.apply(to: &t) }
     }
-    if t.width == 0, let size = metadataSize { (t.width, t.height) = size }
+    if t.width == 0, number == Self.videoTrack, let size = metadataSize { (t.width, t.height) = size }
     if let rate = metadataFrameRate, rate > 0, t.defaultDurationNs == nil { t.defaultDurationNs = Bytes.ns(1_000_000_000 / rate) }
     return t
   }
@@ -182,40 +291,25 @@ final class FlvDemuxer: MediaReader {
     }
   }
 
-  private func audioTrack(_ d: Data) -> MediaTrack? {
+  private func audioTrack(_ d: [UInt8], _ unit: Unit, number: Int) -> MediaTrack? {
     guard let first = d.first else { return nil }
     var t = MediaTrack()
-    t.number = Self.audioTrack
+    t.number = number
     t.kind = .audio
-    let format = first >> 4
-    t.sampleRate = [5512.5, 11025, 22050, 44100][Int((first >> 2) & 3)]
-    t.channels = first & 1 == 1 ? 2 : 1
-    t.bitDepth = first & 2 != 0 ? 16 : 8
-    switch format {
-    case 10:
-      aacAudio = true
-      t.codecId = "A_AAC"
-      if d.count > 2, d[d.startIndex + 1] == 0 { t.codecPrivate = d.subdata(in: (d.startIndex + 2)..<d.endIndex) }
-    case 2, 14:
-      t.codecId = "A_MPEG/L3"
-      if format == 14 { t.sampleRate = 8000 }
-      if let h = mpegHeader(d.dropFirst()) {
-        t.sampleRate = h.sampleRate
-        t.channels = h.channels
-      }
-    case 0, 3:
-      // Linear PCM, little-endian (8-bit is unsigned).
-      t.codecId = "A_PCM/INT/LIT"
-    case 9:
-      // Enhanced audio: packet type, FourCC, then the payload.
-      guard d.count >= 5 else { return nil }
-      let fourCC = String(bytes: d[(d.startIndex + 1)..<(d.startIndex + 5)], encoding: .ascii) ?? ""
-      let start = first & 0x0F == 0 && d.count > 5 ? d.subdata(in: (d.startIndex + 5)..<d.endIndex) : nil
+    var aac = false
+    if let fourCC = unit.fourCC {
+      guard [0, 1].contains(unit.packetType) else { return nil }
+      let start = unit.packetType == 0 && !unit.payload.isEmpty ? Data(d[unit.payload]) : nil
       switch fourCC {
       case "mp4a":
-        aacAudio = true
+        aac = true
         t.codecId = "A_AAC"
         t.codecPrivate = start
+        if let asc = start, let info = NativeHlsAudio.ascInfo(asc) {
+          // Explicit SBR (HE-AAC v1 / v2) plays at twice the core rate the config names first.
+          t.sampleRate = Double(info.sampleRate * ([5, 29].contains(info.objectType) ? 2 : 1))
+          t.channels = info.channels > 0 ? info.channels : 2
+        }
       case "Opus":
         t.codecId = "A_OPUS"
         t.codecPrivate = start
@@ -226,24 +320,68 @@ final class FlvDemuxer: MediaReader {
         }
       case "fLaC":
         t.codecId = "A_FLAC"
-        t.codecPrivate = start
-      case "ac-3": t.codecId = "A_AC3"
-      case "ec-3": t.codecId = "A_EAC3"
-      case ".mp3": t.codecId = "A_MPEG/L3"
+        // The sequence start is the STREAMINFO block's body (or, from some writers, the FLAC
+        // signature and the block): the track keeps the signature and the block, as Matroska does.
+        var config = start
+        if let s = start, s.count == 34 { config = Data(Array("fLaC".utf8) + [0x80, 0, 0, 34]) + s }
+        t.codecPrivate = config
+        if let s = config, s.count >= 42, s.starts(with: Array("fLaC".utf8)) {
+          let info = [UInt8](s[(s.startIndex + 8)..<(s.startIndex + 42)])
+          t.sampleRate = Double(Int(info[10]) << 12 | Int(info[11]) << 4 | Int(info[12]) >> 4)
+          t.channels = Int((info[12] >> 1) & 7) + 1
+          t.bitDepth = Int((info[12] & 1) << 4 | info[13] >> 4) + 1
+        }
+      case "ac-3", "ec-3":
+        t.codecId = fourCC == "ac-3" ? "A_AC3" : "A_EAC3"
+        if unit.packetType == 1, let h = Self.header(.ac3, Array(d[unit.payload])) {
+          t.sampleRate = h.sampleRate
+          t.channels = h.channels
+        }
+      case ".mp3":
+        t.codecId = "A_MPEG/L3"
+        if unit.packetType == 1, let h = Self.header(.mpeg, Array(d[unit.payload])) {
+          t.sampleRate = h.sampleRate
+          t.channels = h.channels
+        }
       default: t.codecId = "A_FLV/" + fourCC
       }
       if start == nil, ["A_OPUS", "A_FLAC", "A_AAC"].contains(t.codecId) { return nil }
-    case 11: t.codecId = "A_SPEEX"
-    case 7, 8: t.codecId = "A_G711"
-    default: t.codecId = "A_FLV/\(format)"
+    } else {
+      let format = first >> 4
+      t.sampleRate = [5512.5, 11025, 22050, 44100][Int((first >> 2) & 3)]
+      t.channels = first & 1 == 1 ? 2 : 1
+      t.bitDepth = first & 2 != 0 ? 16 : 8
+      switch format {
+      case 10:
+        aac = true
+        t.codecId = "A_AAC"
+        if d.count > 2, d[1] == 0 {
+          t.codecPrivate = Data(d[2...])
+          // The tag's channel flag is fixed for AAC (stereo): the config tells.
+          if let info = NativeHlsAudio.ascInfo(Data(d[2...])), info.channels > 0 { t.channels = info.channels }
+        }
+      case 2, 14:
+        t.codecId = "A_MPEG/L3"
+        if format == 14 { t.sampleRate = 8000 }
+        if let h = Self.header(.mpeg, Array(d.dropFirst())) {
+          t.sampleRate = h.sampleRate
+          t.channels = h.channels
+        }
+      case 0, 3:
+        // Linear PCM, little-endian (8-bit is unsigned).
+        t.codecId = "A_PCM/INT/LIT"
+      case 11: t.codecId = "A_SPEEX"
+      case 7, 8: t.codecId = "A_G711"
+      default: t.codecId = "A_FLV/\(format)"
+      }
     }
+    states[number] = TrackState(codecId: t.codecId, aac: aac)
     return t
   }
 
-  private func mpegHeader(_ d: Data) -> AudioFrameHeader? {
-    let bytes = [UInt8](d.prefix(4))
-    return bytes.withUnsafeBytes { raw in
-      if case .frame(let h) = AudioFrameParser.header(.mpeg, raw, 0) { return h }
+  private static func header(_ kind: AudioFrameKind, _ bytes: [UInt8]) -> AudioFrameHeader? {
+    bytes.withUnsafeBytes { raw in
+      if case .frame(let h) = AudioFrameParser.header(kind, raw, 0) { return h }
       return nil
     }
   }
@@ -289,11 +427,22 @@ final class FlvDemuxer: MediaReader {
 
   // MARK: - Reading
 
+  /// Packets of a multitrack tag beyond the first, handed out before the next tag is read.
+  private var queued: [MediaPacket] = []
+
   func nextPacket() -> MediaPacket? {
+    if !queued.isEmpty { return queued.removeFirst() }
     while let tag = readTag() {
       defer { skipPast(tag) }
       guard tag.size > 0, tag.type == 8 || tag.type == 9, let data = cursor.read(tag.size) else { continue }
-      if let packet = tag.type == 9 ? videoPacket(data, tag) : audioPacket(data, tag) { return packet }
+      let bytes = [UInt8](data)
+      let video = tag.type == 9
+      for unit in Self.units(bytes, video: video) {
+        let number = Self.number(video: video, id: unit.trackId)
+        guard let packet = video ? videoPacket(bytes, unit, number, tag) : audioPacket(bytes, unit, number, tag) else { continue }
+        queued.append(packet)
+      }
+      if !queued.isEmpty { return queued.removeFirst() }
     }
     return nil
   }
@@ -301,29 +450,27 @@ final class FlvDemuxer: MediaReader {
   private enum VideoTag {
     /// A sequence header: the avcC / hvcC record (or the enhanced codec's configuration).
     case config(Data)
-    case frame(start: Int, cts: Int64, frameType: UInt8)
+    case frame(start: Int, cts: Int64, frameType: Int)
     case other
   }
 
-  private func parseVideo(_ d: Data) -> VideoTag {
-    guard let first = d.first else { return .other }
-    if first & 0x80 != 0 {
-      // Enhanced: frame type, packet type and a FourCC.
-      let frameType = (first >> 4) & 7
-      switch first & 0x0F {
-      case 0: return d.count > 5 ? .config(d.subdata(in: (d.startIndex + 5)..<d.endIndex)) : .other
-      case 1 where Self.needsConfig(videoCodec ?? ""):
-        return d.count > 8 && frameType != 5 ? .frame(start: 8, cts: Self.signed24(d, 5), frameType: frameType) : .other
-      case 1, 3: return d.count > 5 && frameType != 5 ? .frame(start: 5, cts: 0, frameType: frameType) : .other
+  private func parseVideo(_ d: [UInt8], _ unit: Unit, codecId: String) -> VideoTag {
+    let p = unit.payload
+    if unit.fourCC != nil {
+      switch unit.packetType {
+      case 0: return p.isEmpty ? .other : .config(Data(d[p]))
+      case 1 where Self.needsConfig(codecId):
+        return p.count > 3 && unit.frameType != 5 ? .frame(start: p.lowerBound + 3, cts: Self.signed24(d, p.lowerBound), frameType: unit.frameType) : .other
+      case 1, 3: return !p.isEmpty && unit.frameType != 5 ? .frame(start: p.lowerBound, cts: 0, frameType: unit.frameType) : .other
       default: return .other // sequence end, metadata
       }
     }
-    let frameType = first >> 4
-    let codec = first & 0x0F
+    let frameType = unit.frameType
+    let codec = d[0] & 0x0F
     if codec == 7 || codec == 12 {
       guard d.count > 5 else { return .other }
-      switch d[d.startIndex + 1] {
-      case 0: return .config(d.subdata(in: (d.startIndex + 5)..<d.endIndex))
+      switch d[1] {
+      case 0: return .config(Data(d[5...]))
       case 1: return frameType == 5 ? .other : .frame(start: 5, cts: Self.signed24(d, 2), frameType: frameType)
       default: return .other
       }
@@ -332,9 +479,9 @@ final class FlvDemuxer: MediaReader {
     return d.count > start && frameType != 5 ? .frame(start: start, cts: 0, frameType: frameType) : .other
   }
 
-  private func videoPacket(_ d: Data, _ tag: Tag) -> MediaPacket? {
-    guard let index = tracks.firstIndex(where: { $0.number == Self.videoTrack }) else { return nil }
-    switch parseVideo(d) {
+  private func videoPacket(_ d: [UInt8], _ unit: Unit, _ number: Int, _ tag: Tag) -> MediaPacket? {
+    guard let index = tracks.firstIndex(where: { $0.number == number }) else { return nil }
+    switch parseVideo(d, unit, codecId: tracks[index].codecId) {
     case .config(let record):
       // A new sequence header mid-stream (another resolution or encoder): a new format from the
       // next frame. Repeated identical headers change nothing.
@@ -342,46 +489,46 @@ final class FlvDemuxer: MediaReader {
       guard let codec = Self.nalCodec(current.codecId), record != current.codecPrivate,
             let info = Self.sequenceInfo(record, codec: codec) else { return nil }
       tracks[index] = current.reconfigured(record: record, info: info)
-      pendingVideoFormat = tracks[index]
+      states[number]?.pending = tracks[index]
       return nil
     case .frame(let start, let cts, let frameType):
       let dts = tag.timeMs * 1_000_000
-      let format = pendingVideoFormat
-      pendingVideoFormat = nil
-      return MediaPacket(track: Self.videoTrack, ptsNs: dts + cts * 1_000_000, durationNs: tracks[index].defaultDurationNs,
-                         keyframe: frameType == 1, data: d.subdata(in: (d.startIndex + start)..<d.endIndex), dtsNs: dts,
-                         format: format)
+      let format = states[number]?.pending
+      states[number]?.pending = nil
+      let end = unit.fourCC == nil ? d.count : unit.payload.upperBound
+      guard end > start else { return nil }
+      return MediaPacket(track: number, ptsNs: dts + cts * 1_000_000, durationNs: tracks[index].defaultDurationNs,
+                         keyframe: frameType == 1, data: Data(d[start..<end]), dtsNs: dts, format: format)
     case .other:
       return nil
     }
   }
 
-  private func audioPacket(_ d: Data, _ tag: Tag) -> MediaPacket? {
-    guard let index = tracks.firstIndex(where: { $0.number == Self.audioTrack }), let first = d.first else { return nil }
-    var start = 1
-    switch first >> 4 {
-    case 10:
+  private func audioPacket(_ d: [UInt8], _ unit: Unit, _ number: Int, _ tag: Tag) -> MediaPacket? {
+    guard let index = tracks.firstIndex(where: { $0.number == number }) else { return nil }
+    var range = 1..<d.count
+    if unit.fourCC != nil {
+      switch unit.packetType {
+      case 0:
+        if !unit.payload.isEmpty { audioConfig(Data(d[unit.payload]), index) }
+        return nil
+      case 1: range = unit.payload
+      default: return nil
+      }
+    } else if d[0] >> 4 == 10 {
       guard d.count > 2 else { return nil }
-      if d[d.startIndex + 1] == 0 {
-        audioConfig(d.subdata(in: (d.startIndex + 2)..<d.endIndex), index)
+      if d[1] == 0 {
+        audioConfig(Data(d[2...]), index)
         return nil
       }
-      guard d[d.startIndex + 1] == 1 else { return nil }
-      start = 2
-    case 9:
-      if first & 0x0F == 0, d.count > 5 {
-        audioConfig(d.subdata(in: (d.startIndex + 5)..<d.endIndex), index)
-        return nil
-      }
-      guard first & 0x0F == 1 else { return nil }
-      start = 5
-    default: break
+      guard d[1] == 1 else { return nil }
+      range = 2..<d.count
     }
-    guard d.count > start else { return nil }
-    let format = pendingAudioFormat
-    pendingAudioFormat = nil
-    return MediaPacket(track: Self.audioTrack, ptsNs: tag.timeMs * 1_000_000, durationNs: nil, keyframe: true,
-                       data: d.subdata(in: (d.startIndex + start)..<d.endIndex), format: format)
+    guard !range.isEmpty else { return nil }
+    let format = states[number]?.pending
+    states[number]?.pending = nil
+    return MediaPacket(track: number, ptsNs: tag.timeMs * 1_000_000, durationNs: nil, keyframe: true,
+                       data: Data(d[range]), format: format)
   }
 
   /// An audio sequence header mid-stream (AAC AudioSpecificConfig, Opus head, FLAC STREAMINFO):
@@ -395,17 +542,19 @@ final class FlvDemuxer: MediaReader {
       t.codecDelayNs = Int64(Bytes.u16le(config, 10)) * 1_000_000_000 / 48000
     }
     tracks[index] = t
-    pendingAudioFormat = t
+    states[t.number]?.pending = t
   }
 
-  private static func signed24(_ d: Data, _ i: Int) -> Int64 {
-    let v = Int64(Bytes.be(d, i, 3))
+  private static func signed24(_ d: [UInt8], _ i: Int) -> Int64 {
+    guard i + 3 <= d.count else { return 0 }
+    let v = Int64(d[i]) << 16 | Int64(d[i + 1]) << 8 | Int64(d[i + 2])
     return v & 0x80_0000 != 0 ? v - 0x100_0000 : v
   }
 
   // MARK: - Seeking
 
   func seek(toNs ns: Int64, videoTrack: Int?) {
+    queued.removeAll()
     if !keyframesScanned { scanKeyframes() }
     let target = keyframes.last { $0.ns <= ns }
     cursor.seek(target?.offset ?? firstTag)
@@ -414,7 +563,7 @@ final class FlvDemuxer: MediaReader {
   /// Walks every tag header once, keeping where the video keyframes are.
   private func scanKeyframes() {
     keyframesScanned = true
-    let hasVideo = tracks.contains { $0.number == Self.videoTrack }
+    let hasVideo = tracks.contains { $0.kind == .video }
     cursor.seek(firstTag)
     while let tag = readTag() {
       if tag.type == 9 || (!hasVideo && tag.type == 8), let first = cursor.peek(1)?.first {
@@ -534,15 +683,21 @@ extension FlvDemuxer: MediaKeyframeIndex {
     var out: [Int64] = []
     for k in keyframes {
       cursor.seek(k.offset)
-      guard let tag = readTag(), tag.type == 9, let head = cursor.read(min(tag.size, 5)), let first = head.first else { continue }
-      // The metadata index may list tags that aren't keyframes (or aren't video at all).
-      guard first >> 4 == 1 else { continue }
+      guard let tag = readTag(), tag.type == 9, let head = cursor.read(min(tag.size, 64)) else { continue }
+      let bytes = [UInt8](head)
+      // The metadata index may list tags that aren't keyframes (or aren't video at all); only coded
+      // pictures of the default track count, not sequence headers or the end of sequence.
+      guard let unit = Self.units(bytes, video: true).first(where: { $0.trackId == 0 }), unit.frameType == 1 else { continue }
       var cts: Int64 = 0
-      let codec = first & 0x0F
-      if codec == 7 || codec == 12 {
-        // Only coded pictures (AVC packet type 1), not sequence headers or the end of sequence.
-        guard head.count >= 5, head[head.startIndex + 1] == 1 else { continue }
-        cts = Self.signed24(head, 2)
+      if let fourCC = unit.fourCC {
+        guard unit.packetType == 1 || unit.packetType == 3 else { continue }
+        if unit.packetType == 1, fourCC == "avc1" || fourCC == "hvc1" { cts = Self.signed24(bytes, unit.payload.lowerBound) }
+      } else {
+        let codec = bytes[0] & 0x0F
+        if codec == 7 || codec == 12 {
+          guard bytes.count >= 5, bytes[1] == 1 else { continue }
+          cts = Self.signed24(bytes, 2)
+        }
       }
       let t = tag.timeMs * 1_000_000 + cts * 1_000_000
       if t > (out.last ?? .min) { out.append(t) }

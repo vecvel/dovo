@@ -211,6 +211,8 @@ final class NativeVideoPipeline {
     /// The container's decode time (MPEG-TS, FLV), nil where it stores none.
     let dtsNs: Int64?
     let keyframe: Bool
+    /// Decoded only so later pictures decode: its picture isn't shown.
+    let hidden: Bool
   }
 
   private enum Item {
@@ -326,9 +328,9 @@ final class NativeVideoPipeline {
   }
 
   /// One compressed picture in decode order.
-  func submit(_ data: Data, ptsNs: Int64, dtsNs: Int64? = nil, keyframe: Bool) {
+  func submit(_ data: Data, ptsNs: Int64, dtsNs: Int64? = nil, keyframe: Bool, decodeOnly: Bool = false) {
     lock.lock()
-    inbox.append(.packet(Packet(data: data, ptsNs: ptsNs, dtsNs: dtsNs, keyframe: keyframe)))
+    inbox.append(.packet(Packet(data: data, ptsNs: ptsNs, dtsNs: dtsNs, keyframe: keyframe, hidden: decodeOnly)))
     lock.unlock()
   }
 
@@ -380,6 +382,7 @@ final class NativeVideoPipeline {
       decoder?.reset()
       interlace.reset()
       ready.removeAll()
+      hiddenPts.removeAll()
       lastQueuedNs = .min
       showFromNs = ns
     }
@@ -478,7 +481,7 @@ final class NativeVideoPipeline {
         if ready.isEmpty { markPrerolled(gen) }
       case .packet(let p):
         guard let decoder else { continue }
-        let hidden = p.ptsNs + frameNs <= showFromNs
+        let hidden = p.ptsNs + frameNs <= showFromNs || p.hidden
         let late = running && now - p.ptsNs > frameNs
         let pictures: [NativePicture]
         if let skipping = decoder as? NativeVideoDecoderSkipping {
@@ -487,7 +490,8 @@ final class NativeVideoPipeline {
         } else {
           pictures = decoder.decode(p.data, ptsNs: p.ptsNs, dtsNs: p.dtsNs, keyframe: p.keyframe)
         }
-        keep(pictures.flatMap { interlace.push($0, frameNs: frameNs, showFromNs: showFromNs) })
+        if p.hidden { hiddenPts.insert(p.ptsNs) }
+        keep(visible(pictures).flatMap { interlace.push($0, frameNs: frameNs, showFromNs: showFromNs) })
       case .switchTo(let nextDecoder, let nextFrameNs, let nextEpoch):
         // The configuration before ends whole (each picture keeps its own length), then the new
         // decoder starts from a clean deinterlacer. Leaving this path closes its epoch.
@@ -512,7 +516,7 @@ final class NativeVideoPipeline {
   /// What the current decoder and the deinterlacer still hold, each picture with its length set
   /// (the frame period may change next).
   private func drainDecoder() -> [NativePicture] {
-    let held = (decoder?.flush() ?? []).flatMap { interlace.push($0, frameNs: frameNs, showFromNs: showFromNs) }
+    let held = visible(decoder?.flush() ?? []).flatMap { interlace.push($0, frameNs: frameNs, showFromNs: showFromNs) }
       + interlace.drain(frameNs: frameNs, showFromNs: showFromNs)
     return held.map { p in
       guard p.durationNs == nil else { return p }
@@ -521,6 +525,18 @@ final class NativeVideoPipeline {
       out.repeatFirstField = p.repeatFirstField
       return out
     }
+  }
+
+  /// Times of decode-only packets whose pictures are still to come out of the decoder (decode queue).
+  private var hiddenPts: Set<Int64> = []
+
+  /// [pictures] without those of decode-only packets (each such time hides one picture).
+  private func visible(_ pictures: [NativePicture]) -> [NativePicture] {
+    guard !hiddenPts.isEmpty else { return pictures }
+    let out = pictures.filter { hiddenPts.remove($0.ptsNs) == nil }
+    // A decode-only picture the decoder skipped leaves its time behind: forget times long past.
+    if let last = out.last?.ptsNs { hiddenPts = hiddenPts.filter { $0 > last - 10_000_000_000 } }
+    return out
   }
 
   /// Queues [pictures] for the layer in the current epoch, except those that end before the

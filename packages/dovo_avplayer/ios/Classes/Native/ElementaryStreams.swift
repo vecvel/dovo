@@ -354,6 +354,7 @@ enum ElementaryStreams {
 
   static let videoExtensions: Set<String> = [
     "h264", "264", "avc", "h265", "hevc", "265", "vvc", "266", "ivf", "obu", "y4m", "m2v", "mpv", "m4v", "cmp",
+    "vc1", "rcv", "h263", "263",
   ]
   static let audioExtensions: Set<String> = ["aac", "adts", "ac3", "eac3", "ec3", "dts", "dtshd", "mlp", "thd", "mp3", "mp2", "flac"]
   static let fileExtensions: Set<String> = ["wav", "wave", "rf64", "bw64", "w64", "aif", "aiff", "aifc", "caf"]

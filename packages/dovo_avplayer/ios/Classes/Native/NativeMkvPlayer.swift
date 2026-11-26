@@ -502,14 +502,14 @@ final class NativeMkvPlayer: NSObject {
         needKeyframe = false
       }
       if videoPaths?.software == true, let software = videoPipeline {
-        software.submit(p.data, ptsNs: p.ptsNs, dtsNs: p.dtsNs, keyframe: p.keyframe)
+        software.submit(p.data, ptsNs: p.ptsNs, dtsNs: p.dtsNs, keyframe: p.keyframe, decodeOnly: p.decodeOnly)
         return
       }
       guard let format = qVideoFormat else { return }
       var data = p.data
       if p.keyframe, let header = qVideoKeyframePrefix { data = NativeFormats.withMpegSequenceHeader(data, header: header) }
       if let sample = NativeSamples.video(data, format: format, ptsNs: p.ptsNs, durationNs: p.durationNs,
-                                          keyframe: p.keyframe, hidden: p.ptsNs < dropBeforeNs) {
+                                          keyframe: p.keyframe, hidden: p.ptsNs < dropBeforeNs || p.decodeOnly) {
         videoPaths?.appendLayer(sample)
       }
     } else if p.track == qAudioTrack, var audio = qAudio {
@@ -529,13 +529,18 @@ final class NativeMkvPlayer: NSObject {
           qAudioNextNs = nil
           return
         }
+        // A frame that only primes the decoder (an edit list's lead-in): its sound isn't played.
+        guard !p.decodeOnly else {
+          qAudioNextNs = nil
+          return
+        }
         // The decoded length is exact: the next frame starts where this one ends.
         let decodedNs = NativeSamples.ns(CMSampleBufferGetDuration(decoded))
         if decodedNs > 0 { qAudioNextNs = pts + decodedNs }
         guard let sample = p.trimmedAudio(decoded, fromNs: max(dropBeforeNs, 0)) else { return }
         pendingAudio.append(qProcessor?.process(sample) ?? sample)
       } else {
-        guard end > dropBeforeNs, let format = audio.passthrough,
+        guard end > dropBeforeNs, !p.decodeOnly, let format = audio.passthrough,
               let sample = NativeSamples.audio(p.data, format: format, ptsNs: pts) else { return }
         pendingAudio.append(sample)
       }

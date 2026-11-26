@@ -47,6 +47,7 @@ class LibraryRepository {
     '.flv', '.wmv', '.ogv', '.3gp', '.mpg', '.mpeg', '.iso',
     '.3g2', '.m2t', '.vob', '.asf', '.mxf', '.wtv', '.dvr-ms', '.dv', '.rm', '.rmvb', '.bik', '.bk2', '.smk',
     '.h264', '.264', '.avc', '.h265', '.hevc', '.265', '.vvc', '.266', '.ivf', '.obu', '.y4m', '.m2v', '.mpv',
+    '.vc1', '.rcv', '.h263', '.263',
   };
 
   static const _systemEntryNames = {

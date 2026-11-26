@@ -290,6 +290,8 @@ func robustProbe(_ options: RobustOptions) {
     var file: FileHandle?
     var layouts: [String] = []
     var lastPts = Int64.min, backwards = 0
+    /// Times of decode-only packets: their pictures aren't shown (as in the player).
+    var hidden: Set<Int64> = []
     init(_ d: NativeVideoDecoder) { decoder = d }
   }
   final class AudioState {
@@ -349,6 +351,7 @@ func robustProbe(_ options: RobustOptions) {
 
   func take(_ pictures: [NativePicture], _ state: VideoState) {
     for picture in pictures {
+      if state.hidden.remove(picture.ptsNs) != nil { continue }
       state.frames += 1
       if picture.ptsNs < state.lastPts { state.backwards += 1 }
       state.lastPts = picture.ptsNs
@@ -378,6 +381,7 @@ func robustProbe(_ options: RobustOptions) {
     s.empty += p.data.isEmpty ? 1 : 0
     stats[p.track] = s
     if let v = videos[p.track] {
+      if p.decodeOnly { v.hidden.insert(p.ptsNs) }
       let pictures = v.decoder.decode(p.data, ptsNs: p.ptsNs, dtsNs: p.dtsNs, keyframe: p.keyframe)
       take(pictures, v)
     } else if let a = audios[p.track] {
@@ -391,7 +395,7 @@ func robustProbe(_ options: RobustOptions) {
       // As the player does: the codec delay comes off the time, and what lies before the start
       // and the container's end padding is cut.
       if let decoded = a.decoder.decode(p.data, ptsNs: p.ptsNs - a.delayNs) {
-        guard let sample = p.trimmedAudio(decoded, fromNs: 0) else { continue }
+        guard !p.decodeOnly, let sample = p.trimmedAudio(decoded, fromNs: 0) else { continue }
         let floats = RobustDecoders.pcm(sample)
         a.samples += floats.count / max(1, a.decoder.channels)
         floats.withUnsafeBytes { a.hash.add($0) }

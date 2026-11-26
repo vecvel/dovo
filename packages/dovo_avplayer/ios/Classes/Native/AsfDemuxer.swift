@@ -283,7 +283,8 @@ final class AsfDemuxer: MediaReader {
       if id == Self.dataGuid {
         dataStart = at + 50
         if size < 50 || size > cursor.size - at { size = cursor.size - at } // still being written
-        if packetSize > 0 { packetCount = (size - 50) / Int64(packetSize) }
+        // A cut file's last packet counts too: its whole payloads are read.
+        if packetSize > 0 { packetCount = (size - 50 + Int64(packetSize) - 1) / Int64(packetSize) }
       } else if id == Self.simpleIndexGuid, size >= 56, let body = cursor.source.read(at + 24, Int(min(size - 24, 64 << 20))) {
         let interval = Bytes.i64le(body, 16) * 100
         let count = min(Int(Bytes.u32le(body, 28)), max(0, body.count - 32) / 6)
@@ -399,8 +400,9 @@ final class AsfDemuxer: MediaReader {
 
   /// Reads the next data packet into its streams; false at the end.
   private func readPacket() -> Bool {
-    guard nextPacketIndex < packetCount,
-          let raw = cursor.source.read(dataStart + nextPacketIndex * Int64(packetSize), packetSize) else { return false }
+    let at = dataStart + nextPacketIndex * Int64(packetSize)
+    guard nextPacketIndex < packetCount, at < cursor.size,
+          let raw = cursor.source.read(at, Int(min(Int64(packetSize), cursor.size - at))), !raw.isEmpty else { return false }
     nextPacketIndex += 1
     raw.withUnsafeBytes { parsePayloads($0) }
     return true
@@ -441,13 +443,16 @@ final class AsfDemuxer: MediaReader {
         }
         i += replicated
       }
-      let length: Int
+      var length: Int
       if multiple {
         guard let l = Self.field(b, &i, lengthType) else { return }
         length = l
       } else {
         length = end - i
       }
+      // The file's cut last packet: its payloads keep what is there (the object they belong to
+      // goes out short at the end, as the reference reader hands it over).
+      if b.count < packetSize, i + length > end { length = end - i }
       guard length >= 0, i + length <= end else { return }
       let s = streams[Int(streamByte & 0x7F)]
       let key = streamByte & 0x80 != 0
@@ -579,6 +584,11 @@ final class AsfDemuxer: MediaReader {
         guard !flushed else { return nil }
         flushed = true
         for s in streams.values {
+          // An object the file cut short.
+          if s.collecting, !s.object.isEmpty {
+            s.collecting = false
+            s.object.withUnsafeBytes { deliver(s, $0, timeMs: s.objectTimeMs, key: s.objectKey) }
+          }
           drain(s, final: true)
           if let indexes = s.reorder?.flush() { release(s, indexes) }
         }

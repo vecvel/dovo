@@ -50,6 +50,8 @@ final class OggDemuxer: MediaReader {
     var keyframeShift = 0
     var frameNs: Int64 = 0
     var lastGranule: Int64 = -1
+    /// Whether a media page of this stream was timed since its start or the last seek.
+    var mediaSeen = false
     /// Vorbis: the two block sizes, whether each mode uses the long one, the bits of a mode number,
     /// and the previous packet's block size (0: none yet, after the start or a seek).
     var vorbisBlocks = (short: 0, long: 0)
@@ -73,8 +75,9 @@ final class OggDemuxer: MediaReader {
         let frame = (g >> Int64(keyframeShift)) + (g & ((1 << Int64(keyframeShift)) - 1))
         return Bytes.mul(frame, frameNs)
       case .vp8:
-        // The VP8 mapping keeps the frame number in the granule's top 32 bits.
-        return Bytes.mul(g >> 32, frameNs)
+        // The VP8 mapping keeps in the granule's top 32 bits the frames shown up to the end of the
+        // page's last frame: that frame starts one earlier.
+        return Bytes.mul(max(0, (g >> 32) - 1), frameNs)
       default:
         // Opus pre-skip stays in: the player drops it as the track's codec delay, as for Matroska.
         return rate > 0 ? Bytes.ns(Double(g) / rate * 1_000_000_000) : 0
@@ -276,6 +279,11 @@ final class OggDemuxer: MediaReader {
     var pages = 0
     while pages < 500, let page = readPage() {
       pages += 1
+      // The first media page when every stream's headers ended on a first page.
+      if page.flags & 2 == 0, !streams.isEmpty, streams.values.allSatisfy({ $0.headersLeft == 0 }) {
+        mediaStart = page.offset
+        break
+      }
       if page.flags & 2 != 0, streams[page.serial] == nil { streams[page.serial] = Stream(serial: page.serial) }
       guard let s = streams[page.serial] else {
         cursor.skip(Int64(page.bodySize))
@@ -289,7 +297,9 @@ final class OggDemuxer: MediaReader {
         }
         if s.headersLeft > 0 { s.headersLeft -= 1 }
       }
-      if streams.values.allSatisfy({ $0.headersLeft == 0 }) {
+      // Every stream's first page comes before any other page (RFC 3533 §4): a first page still
+      // means more streams may follow (a VP8 stream needs one header, its audio three).
+      if page.flags & 2 == 0, streams.values.allSatisfy({ $0.headersLeft == 0 }) {
         mediaStart = page.end
         break
       }
@@ -446,6 +456,7 @@ final class OggDemuxer: MediaReader {
       s.partial = Data()
       s.resync = false
       s.lastGranule = -1
+      s.mediaSeen = false
       s.previousBlock = 0
     }
     searchPage = false
@@ -515,9 +526,11 @@ final class OggDemuxer: MediaReader {
     if page.granule >= 0, known, page.flags & 4 != 0, !s.codec.isVideo {
       // The last page: its granule ends the stream, so what the packets decode past it is encoder
       // padding (Vorbis I section A.2, RFC 7845 section 4.4). Times count forward from the previous
-      // page (from the start when the stream is this one page), the padding comes off the last
-      // packets.
-      var start = max(s.lastGranule, 0)
+      // page, the padding comes off the last packets. When the stream is this one page (or a seek
+      // landed on it), the packets end at the granule: one that is more than they hold starts the
+      // stream later than zero (A.2), it doesn't add samples.
+      let total = lengths.reduce(Int64(0)) { $0 + ($1 ?? 0) }
+      var start = s.mediaSeen && s.lastGranule >= 0 ? s.lastGranule : max(0, page.granule - total)
       for i in media.indices {
         times[i] = s.ns(granule: start)
         start += lengths[i] ?? 0
@@ -550,6 +563,7 @@ final class OggDemuxer: MediaReader {
       for i in media.indices { times[i] = Bytes.add(start, Bytes.ns(span * Double(i) / Double(media.count))) }
     }
     if page.granule >= 0 { s.lastGranule = page.granule }
+    s.mediaSeen = true
     for (i, p) in media.enumerated() {
       guard let pts = times[i] else { continue }
       let duration = lengths[i].map { s.codec.isVideo ? s.frameNs : Bytes.ns(Double($0) / s.rate * 1_000_000_000) }
@@ -564,6 +578,8 @@ final class OggDemuxer: MediaReader {
       var packet = MediaPacket(track: s.track.number, ptsNs: at, durationNs: duration, keyframe: keyframe, data: p,
                                format: s.takeFormat())
       if padding[i] > 0 { packet.discardPaddingNs = Bytes.ns(Double(padding[i]) / s.rate * 1_000_000_000) }
+      // A later link's audio starts where the link before ended: its pre-skip is cut there.
+      if linkOffsetNs > 0, !s.codec.isVideo { packet.trimBeforeNs = linkOffsetNs }
       pending.append(packet)
     }
   }

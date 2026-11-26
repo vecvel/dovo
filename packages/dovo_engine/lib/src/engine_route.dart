@@ -29,6 +29,7 @@ const Set<String> nativeEngineExtensions = {
   'mxf', 'wtv', 'dvr-ms', //
   // Raw elementary video streams.
   'h264', '264', 'avc', 'h265', 'hevc', '265', 'vvc', '266', 'ivf', 'obu', 'y4m', 'm2v', 'mpv', //
+  'vc1', 'rcv', 'h263', '263', //
   // Other video formats with readers or decoders of their own.
   'rm', 'rmvb', 'dv', 'bik', 'bk2', 'smk', //
   // Audio files and raw audio streams AVPlayer doesn't take.
