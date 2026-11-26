@@ -72,19 +72,40 @@ final class Mp4Demuxer: MediaReader {
     var allSync = true
     var lastDuration: Int64 = 0
     var next = 0
+    /// A fragmented file whose movie box lists samples too (a recording cut before its fragments
+    /// took over): that table, played before the first fragment.
+    var movieTable: (offsets: [Int64], sizes: [UInt32], dts: [Int64], cts: [Int32], syncs: [Int], allSync: Bool,
+                     lastDuration: Int64, descIndex: [UInt8])?
 
     var count: Int { offsets.count }
 
-    func ns(_ t: Int64) -> Int64 {
-      guard timescale > 0 else { return 0 }
-      return t / timescale * 1_000_000_000 + t % timescale * 1_000_000_000 / timescale
+    /// Back to the movie box's own samples; false when it has none.
+    func restoreMovieTable() -> Bool {
+      guard let m = movieTable else { return false }
+      (offsets, sizes, dts, cts, syncs, allSync, lastDuration, descIndex) =
+        (m.offsets, m.sizes, m.dts, m.cts, m.syncs, m.allSync, m.lastDuration, m.descIndex)
+      next = 0
+      decodeEnd = (m.dts.last ?? 0) + m.lastDuration
+      return true
     }
 
-    func units(_ ns: Int64) -> Int64 { ns / 1_000_000_000 * timescale + ns % 1_000_000_000 * timescale / 1_000_000_000 }
+    func ns(_ t: Int64) -> Int64 {
+      guard timescale > 0 else { return 0 }
+      return Bytes.add(Bytes.mul(t / timescale, 1_000_000_000), t % timescale * 1_000_000_000 / timescale)
+    }
 
-    func ptsNs(_ i: Int) -> Int64 { ns(dts[i] + (cts.isEmpty ? 0 : Int64(cts[i])) - mediaTime) + emptyNs }
+    func units(_ ns: Int64) -> Int64 {
+      Bytes.add(Bytes.mul(ns / 1_000_000_000, timescale), ns % 1_000_000_000 * timescale / 1_000_000_000)
+    }
 
-    func dtsNs(_ i: Int) -> Int64 { ns(dts[i] - mediaTime) + emptyNs }
+    func ptsNs(_ i: Int) -> Int64 {
+      Bytes.add(ns(Bytes.add(dts[i], (cts.isEmpty ? 0 : Int64(cts[i])) - mediaTime)), emptyNs)
+    }
+
+    func dtsNs(_ i: Int) -> Int64 { Bytes.add(ns(Bytes.add(dts[i], -mediaTime)), emptyNs) }
+
+    /// Media time [t] (timescale units) on the presentation timeline, in ns.
+    func timelineNs(_ t: Int64) -> Int64 { Bytes.add(ns(Bytes.add(t, -mediaTime)), emptyNs) }
 
     func duration(_ i: Int) -> Int64 { i + 1 < dts.count ? dts[i + 1] - dts[i] : lastDuration }
 
@@ -161,9 +182,14 @@ final class Mp4Demuxer: MediaReader {
     reading = all.filter { $0.media.kind != .other && !$0.descriptions.isEmpty }
     guard !reading.isEmpty else { return nil }
     if fragmented {
+      for t in reading where t.count > 0 {
+        t.movieTable = (t.offsets, t.sizes, t.dts, t.cts, t.syncs, t.allSync, t.lastDuration, t.descIndex)
+        t.decodeEnd = (t.dts.last ?? 0) + t.lastDuration
+      }
       buildFragmentIndex()
       nextBox = firstFragment
-      _ = loadFragment()
+      // The movie box's samples come first when it has some; else the first fragment's.
+      if !reading.contains(where: { $0.movieTable != nil }) { _ = loadFragment() }
     }
     for t in reading { finishTrack(t) }
     var audioSeen = false, videoSeen = false
@@ -211,8 +237,9 @@ final class Mp4Demuxer: MediaReader {
       var size = Bytes.u32be(b, i)
       var header = 8
       if size == 1 {
-        guard i + 16 <= range.upperBound else { break }
-        size = Int(Bytes.u32be(b, i + 8)) << 32 | Bytes.u32be(b, i + 12)
+        // A 64-bit size: a box inside an in-memory parent never needs the high word.
+        guard i + 16 <= range.upperBound, Bytes.u32be(b, i + 8) == 0 else { break }
+        size = Bytes.u32be(b, i + 12)
         header = 16
       } else if size == 0 {
         size = range.upperBound - i
@@ -240,7 +267,18 @@ final class Mp4Demuxer: MediaReader {
     return found
   }
 
-  private static func u64(_ b: [UInt8], _ i: Int) -> Int64 { Int64(Bytes.u32be(b, i)) << 32 | Int64(Bytes.u32be(b, i + 4)) }
+  /// A 64-bit field as a signed value within ±2^48 (−1, the "none" marker, stays −1), so sums and
+  /// time conversions of file values can't overflow.
+  private static func u64(_ b: [UInt8], _ i: Int) -> Int64 {
+    let raw = Int64(bitPattern: UInt64(Bytes.u32be(b, i)) << 32 | UInt64(Bytes.u32be(b, i + 4)))
+    return max(-(1 << 48), min(1 << 48, raw))
+  }
+
+  /// How many [size]-byte table entries of a box whose entries start at [start] fit before [end]
+  /// (a damaged count can't make a loop run past the box).
+  private static func entries(_ count: Int, from start: Int, to end: Int, size: Int) -> Int {
+    max(0, min(count, (end - start) / size))
+  }
 
   /// The top-level header of the box at [offset]: type, total size, header size.
   private func boxHeader(_ offset: Int64) -> (type: String, size: Int64, header: Int)? {
@@ -309,7 +347,7 @@ final class Mp4Demuxer: MediaReader {
         movieDuration = v == 1 ? Self.u64(b, at + 4) : Int64(Bytes.u32be(b, at + 4))
       }
     }
-    if movieDuration > 0, movieDuration != 0xFFFF_FFFF { durationNs = movieDuration * 1_000_000_000 / movieScale }
+    if movieDuration > 0, movieDuration != 0xFFFF_FFFF { durationNs = Bytes.mul(movieDuration, 1_000_000_000) / movieScale }
     for box in Self.boxes(b, moov) where box.type == "trak" {
       if let t = parseTrack(b, box.body, movieScale: movieScale) { all.append(t) }
     }
@@ -323,7 +361,7 @@ final class Mp4Demuxer: MediaReader {
           t.defaultFlags = UInt32(Bytes.u32be(b, i + 20))
         } else if box.type == "mehd", box.body.count >= 8 {
           let d = b[i] == 1 ? Self.u64(b, i + 4) : Int64(Bytes.u32be(b, i + 4))
-          durationNs = max(durationNs, d * 1_000_000_000 / movieScale)
+          durationNs = max(durationNs, Bytes.mul(d, 1_000_000_000) / movieScale)
         }
       }
     }
@@ -389,7 +427,7 @@ final class Mp4Demuxer: MediaReader {
       let mediaTime = v == 1 ? Self.u64(b, i + 8) : Int64(Int32(bitPattern: UInt32(Bytes.u32be(b, i + 4))))
       i += entry
       if mediaTime == -1 {
-        t.emptyNs += duration * 1_000_000_000 / max(movieScale, 1)
+        t.emptyNs = Bytes.add(t.emptyNs, Bytes.mul(duration, 1_000_000_000) / max(movieScale, 1))
         continue
       }
       t.mediaTime = max(0, mediaTime)
@@ -406,6 +444,7 @@ final class Mp4Demuxer: MediaReader {
     var stts: [(count: Int, delta: Int64)] = []
     var ctts: [(count: Int, offset: Int32)] = []
     var syncNumbers: [Int]?
+    var pcmFrames: (size: Int, count: Int)?
     for box in Self.boxes(b, stbl) {
       let i = box.body.lowerBound, end = box.body.upperBound
       guard box.body.count >= 8 else { continue }
@@ -414,15 +453,18 @@ final class Mp4Demuxer: MediaReader {
       case "stsz":
         guard box.body.count >= 12 else { continue }
         let fixed = Bytes.u32be(b, i + 4), n = Bytes.u32be(b, i + 8)
-        if fixed != 0 {
-          sizes = [UInt32](repeating: UInt32(fixed), count: n)
+        if fixed != 0, t.pcm {
+          // One entry per PCM frame would cost 20 bytes of table per frame: runs are built below.
+          pcmFrames = (fixed, n)
+        } else if fixed != 0 {
+          sizes = [UInt32](repeating: UInt32(fixed), count: min(n, Self.maxSamples))
         } else {
-          sizes.reserveCapacity(n)
-          for k in 0..<n where i + 12 + 4 * k + 4 <= end { sizes.append(UInt32(Bytes.u32be(b, i + 12 + 4 * k))) }
+          sizes.reserveCapacity(min(n, (end - i) / 4))
+          for k in 0..<Self.entries(n, from: i + 12, to: end, size: 4) { sizes.append(UInt32(Bytes.u32be(b, i + 12 + 4 * k))) }
         }
       case "stz2":
         guard box.body.count >= 12 else { continue }
-        let field = Int(b[i + 7]), n = Bytes.u32be(b, i + 8)
+        let field = Int(b[i + 7]), n = min(Bytes.u32be(b, i + 8), 2 * (end - i))
         sizes.reserveCapacity(n)
         for k in 0..<n {
           switch field {
@@ -439,36 +481,40 @@ final class Mp4Demuxer: MediaReader {
           }
         }
       case "stco":
-        chunkOffsets.reserveCapacity(count)
-        for k in 0..<count where i + 8 + 4 * k + 4 <= end { chunkOffsets.append(Int64(Bytes.u32be(b, i + 8 + 4 * k))) }
+        chunkOffsets.reserveCapacity(min(count, (end - i) / 4))
+        for k in 0..<Self.entries(count, from: i + 8, to: end, size: 4) { chunkOffsets.append(Int64(Bytes.u32be(b, i + 8 + 4 * k))) }
       case "co64":
-        chunkOffsets.reserveCapacity(count)
-        for k in 0..<count where i + 8 + 8 * k + 8 <= end { chunkOffsets.append(Self.u64(b, i + 8 + 8 * k)) }
+        chunkOffsets.reserveCapacity(min(count, (end - i) / 8))
+        for k in 0..<Self.entries(count, from: i + 8, to: end, size: 8) { chunkOffsets.append(Self.u64(b, i + 8 + 8 * k)) }
       case "stsc":
-        for k in 0..<count where i + 8 + 12 * k + 12 <= end {
+        for k in 0..<Self.entries(count, from: i + 8, to: end, size: 12) {
           let e = i + 8 + 12 * k
           stsc.append((Bytes.u32be(b, e), Bytes.u32be(b, e + 4), Bytes.u32be(b, e + 8)))
         }
       case "stts":
-        for k in 0..<count where i + 8 + 8 * k + 8 <= end {
+        for k in 0..<Self.entries(count, from: i + 8, to: end, size: 8) {
           stts.append((Bytes.u32be(b, i + 8 + 8 * k), Int64(Bytes.u32be(b, i + 12 + 8 * k))))
         }
       case "ctts":
-        for k in 0..<count where i + 8 + 8 * k + 8 <= end {
+        for k in 0..<Self.entries(count, from: i + 8, to: end, size: 8) {
           let raw = UInt32(Bytes.u32be(b, i + 12 + 8 * k))
           // Version 1 is signed; version 0 offsets past 2^31 are negative ones written unsigned.
           ctts.append((Bytes.u32be(b, i + 8 + 8 * k), Int32(bitPattern: raw)))
         }
       case "stss":
         var list: [Int] = []
-        list.reserveCapacity(count)
-        for k in 0..<count where i + 8 + 4 * k + 4 <= end { list.append(Bytes.u32be(b, i + 8 + 4 * k) - 1) }
+        list.reserveCapacity(min(count, (end - i) / 4))
+        for k in 0..<Self.entries(count, from: i + 8, to: end, size: 4) { list.append(Bytes.u32be(b, i + 8 + 4 * k) - 1) }
         syncNumbers = list
       case "sgpd":
         t.roll = Self.rollDistance(b, box.body) ?? t.roll
       default:
         break
       }
+    }
+    if let pcm = pcmFrames {
+      groupPcm(t, frames: pcm.count, stszSize: pcm.size, chunkOffsets, stsc, delta: stts.first?.delta ?? 1)
+      return
     }
     let n = sizes.count
     guard n > 0, !chunkOffsets.isEmpty, !stsc.isEmpty else { return }
@@ -477,7 +523,7 @@ final class Mp4Demuxer: MediaReader {
     t.dts.reserveCapacity(n)
     var time: Int64 = 0
     for run in stts {
-      for _ in 0..<run.count where t.dts.count < n {
+      for _ in 0..<max(0, min(run.count, n - t.dts.count)) {
         t.dts.append(time)
         time += run.delta
       }
@@ -492,7 +538,7 @@ final class Mp4Demuxer: MediaReader {
     if !ctts.isEmpty {
       t.cts.reserveCapacity(n)
       for run in ctts {
-        for _ in 0..<run.count where t.cts.count < n { t.cts.append(run.offset) }
+        for _ in 0..<max(0, min(run.count, n - t.cts.count)) { t.cts.append(run.offset) }
       }
       while t.cts.count < n { t.cts.append(0) }
     }
@@ -502,13 +548,16 @@ final class Mp4Demuxer: MediaReader {
     var sample = 0
     for (r, run) in stsc.enumerated() {
       let lastChunk = r + 1 < stsc.count ? stsc[r + 1].first - 1 : chunkOffsets.count
-      guard run.first >= 1, run.first <= lastChunk else { continue }
-      for chunk in run.first...lastChunk where chunk <= chunkOffsets.count {
+      // A run may name chunks past the offset table (damage): only those that exist are read.
+      let last = min(lastChunk, chunkOffsets.count)
+      guard run.first >= 1, run.first <= last else { continue }
+      guard sample < n else { break }
+      for chunk in run.first...last where sample < n {
         var offset = chunkOffsets[chunk - 1]
-        for _ in 0..<run.perChunk where sample < n {
+        for _ in 0..<max(0, min(run.perChunk, n - sample)) {
           t.offsets.append(offset)
           if multiple { t.descIndex.append(UInt8(clamping: max(run.desc - 1, 0))) }
-          offset += Int64(sizes[sample])
+          offset = Bytes.add(offset, Int64(sizes[sample]))
           sample += 1
         }
       }
@@ -521,6 +570,42 @@ final class Mp4Demuxer: MediaReader {
       t.allSync = false
       t.syncs = syncNumbers.filter { $0 >= 0 && $0 < count }.sorted()
     }
+  }
+
+  /// The most samples one track's table may hold (a damaged count can't ask for more memory).
+  private static let maxSamples = 16 << 20
+
+  /// The table of a linear PCM track whose samples all have one size: one entry per run of up to
+  /// 1024 frames inside a chunk instead of one per frame (hours of PCM stay a small table).
+  /// QuickTime writes a sample size of 1 for whole frames: the frame's real size is used then.
+  private func groupPcm(_ t: Track, frames: Int, stszSize: Int, _ chunkOffsets: [Int64],
+                        _ stsc: [(first: Int, perChunk: Int, desc: Int)], delta: Int64) {
+    guard frames > 0, !chunkOffsets.isEmpty, !stsc.isEmpty else { return }
+    let described = max(1, t.media.channels) * max(1, (t.media.bitDepth ?? 16) / 8)
+    let frameSize = Int64(stszSize == 1 ? described : min(stszSize, 1 << 16))
+    var frame = 0
+    var lastRun = 1
+    for (r, run) in stsc.enumerated() {
+      let lastChunk = r + 1 < stsc.count ? stsc[r + 1].first - 1 : chunkOffsets.count
+      guard run.first >= 1, run.first <= lastChunk, run.perChunk > 0 else { continue }
+      for chunk in run.first...min(lastChunk, chunkOffsets.count) {
+        var offset = chunkOffsets[chunk - 1]
+        var left = min(run.perChunk, frames - frame)
+        while left > 0, t.offsets.count < Self.maxSamples {
+          let take = min(left, 1024)
+          t.offsets.append(offset)
+          t.sizes.append(UInt32(Int64(take) * frameSize))
+          t.dts.append(Int64(frame) &* delta)
+          offset &+= Int64(take) * frameSize
+          frame += take
+          left -= take
+          lastRun = take
+        }
+        if frame >= frames || t.offsets.count >= Self.maxSamples { break }
+      }
+      if frame >= frames || t.offsets.count >= Self.maxSamples { break }
+    }
+    t.lastDuration = Int64(lastRun) &* delta
   }
 
   /// The roll distance of an audio `roll` sample group (samples before a seek point to decode).
@@ -624,7 +709,7 @@ final class Mp4Demuxer: MediaReader {
       case "pasp" where box.body.count >= 8:
         let h = Bytes.u32be(b, i), v = Bytes.u32be(b, i + 4)
         if h > 0, v > 0, h != v, m.width > 0 {
-          m.displayWidth = Int((Double(m.width) * Double(h) / Double(v)).rounded())
+          m.displayWidth = Bytes.int((Double(m.width) * Double(h) / Double(v)).rounded())
           m.displayHeight = m.height
         }
       case "mdcv" where box.body.count >= 24:
@@ -761,6 +846,10 @@ final class Mp4Demuxer: MediaReader {
       }
       let float = type.hasPrefix("fl")
       m.codecId = float ? (little ? "A_PCM/FLOAT/IEEE" : "A_PCM/FLOAT/IEEE/BE") : (little ? "A_PCM/INT/LIT" : "A_PCM/INT/BIG")
+    case "alaw", "ulaw":
+      t.pcm = true
+      m.bitDepth = 8
+      m.codecId = type == "alaw" ? "A_PCM/ALAW" : "A_PCM/MULAW"
     case "samr", "sawb":
       // 3GPP AMR (damr: vendor, mode set, frames per sample); each sample holds storage-format
       // frames, a TOC byte each.
@@ -909,7 +998,7 @@ final class Mp4Demuxer: MediaReader {
     var count = 1
     var size = Int64(t.sizes[i])
     if t.pcm {
-      while i + count < t.count, count < 4096, t.offsets[i + count] == t.offsets[i] + size {
+      while i + count < t.count, count < 4096, size < 32768, t.offsets[i + count] == t.offsets[i] + size {
         size += Int64(t.sizes[i + count])
         count += 1
       }
@@ -1003,6 +1092,9 @@ final class Mp4Demuxer: MediaReader {
       guard let tfhd = Self.child(b, traf.body, "tfhd"), tfhd.body.count >= 8 else { continue }
       let h = tfhd.body.lowerBound
       let flags = Bytes.u32be(b, h) & 0xFF_FFFF
+      // The optional fields the flags announce must be inside the box.
+      let fields = (flags & 0x01 != 0 ? 8 : 0) + [0x02, 0x08, 0x10, 0x20].reduce(0) { $0 + (flags & $1 != 0 ? 4 : 0) }
+      guard 8 + fields <= tfhd.body.count else { continue }
       guard let t = all.first(where: { $0.id == Bytes.u32be(b, h + 4) }) else { continue }
       let keep = fill && reading.contains { $0 === t }
       var at = h + 8
@@ -1033,8 +1125,8 @@ final class Mp4Demuxer: MediaReader {
         let r = trun.body.lowerBound
         guard trun.body.count >= 8 else { continue }
         let rf = Bytes.u32be(b, r) & 0xFF_FFFF
-        let count = Bytes.u32be(b, r + 4)
         var p = r + 8
+        guard p + (rf & 0x001 != 0 ? 4 : 0) + (rf & 0x004 != 0 ? 4 : 0) <= trun.body.upperBound else { continue }
         if rf & 0x001 != 0 {
           dataOffset = base + Int64(Int32(bitPattern: UInt32(Bytes.u32be(b, p))))
           p += 4
@@ -1045,8 +1137,10 @@ final class Mp4Demuxer: MediaReader {
           p += 4
         }
         let entry = (rf & 0x100 != 0 ? 4 : 0) + (rf & 0x200 != 0 ? 4 : 0) + (rf & 0x400 != 0 ? 4 : 0) + (rf & 0x800 != 0 ? 4 : 0)
+        // Samples with no per-sample fields take no bytes: a damaged count is capped instead.
+        let stated = Bytes.u32be(b, r + 4)
+        let count = entry == 0 ? min(stated, 1 << 20) : Self.entries(stated, from: p, to: trun.body.upperBound, size: entry)
         for k in 0..<count {
-          guard p + entry <= trun.body.upperBound else { break }
           var duration = defaultDuration, size = defaultSize, sampleFlags = k == 0 ? (firstFlags ?? defaultFlags) : defaultFlags
           var composition: Int32 = 0
           if rf & 0x100 != 0 {
@@ -1079,8 +1173,8 @@ final class Mp4Demuxer: MediaReader {
             t.cts.append(composition)
             t.lastDuration = Int64(duration)
           }
-          dataOffset += Int64(size)
-          decode += Int64(duration)
+          dataOffset = Bytes.add(dataOffset, Int64(size))
+          decode = Bytes.add(decode, Int64(duration))
         }
       }
       previousDataEnd = dataOffset
@@ -1105,8 +1199,8 @@ final class Mp4Demuxer: MediaReader {
         hops += 1
         if h.type == "moof", h.size < 64 << 20, let data = source.read(at, Int(h.size)) {
           if let span = parseFragment([UInt8](data), start: at, fill: false)[main.id] {
-            fragmentIndex.append((at, main.ns(span.0 - main.mediaTime) + main.emptyNs))
-            durationNs = max(durationNs, main.ns(span.1 - main.mediaTime) + main.emptyNs)
+            fragmentIndex.append((at, main.timelineNs(span.0)))
+            durationNs = max(durationNs, main.timelineNs(span.1))
           }
         }
         at += h.size
@@ -1117,7 +1211,7 @@ final class Mp4Demuxer: MediaReader {
     if durationNs == 0, let main, let last = fragmentIndex.last, let h = boxHeader(last.offset), h.type == "moof",
        h.size < 64 << 20, let data = source.read(last.offset, Int(h.size)),
        let span = parseFragment([UInt8](data), start: last.offset, fill: false)[main.id] {
-      durationNs = main.ns(span.1 - main.mediaTime) + main.emptyNs
+      durationNs = main.timelineNs(span.1)
     }
   }
 
@@ -1133,7 +1227,7 @@ final class Mp4Demuxer: MediaReader {
     guard i + 4 <= b.count else { return }
     let count = Bytes.u16be(b, i + 2)
     i += 4
-    var offset = boxEnd + firstOffset
+    var offset = Bytes.add(boxEnd, firstOffset)
     var time = earliest
     for _ in 0..<count {
       guard i + 12 <= b.count else { return }
@@ -1144,13 +1238,13 @@ final class Mp4Demuxer: MediaReader {
         // Another sidx: its subsegments.
         if size < 16 << 20, let data = source.read(offset, Int(size)) { readSidx([UInt8](data), boxEnd: offset + size, depth: depth + 1) }
       } else {
-        fragmentIndex.append((offset, time * 1_000_000_000 / timescale))
+        fragmentIndex.append((offset, Bytes.mul(time, 1_000_000_000) / timescale))
       }
       offset += size
       time += duration
       i += 12
     }
-    durationNs = max(durationNs, time * 1_000_000_000 / timescale)
+    durationNs = max(durationNs, Bytes.mul(time, 1_000_000_000) / timescale)
   }
 
   private func readMfra(_ main: Track) {
@@ -1174,7 +1268,7 @@ final class Mp4Demuxer: MediaReader {
         guard at + entry <= tfra.body.upperBound else { break }
         let time = v == 1 ? Self.u64(b, at) : Int64(Bytes.u32be(b, at))
         let offset = v == 1 ? Self.u64(b, at + 8) : Int64(Bytes.u32be(b, at + 4))
-        fragmentIndex.append((offset, main.ns(time - main.mediaTime) + main.emptyNs))
+        fragmentIndex.append((offset, main.timelineNs(time)))
         at += entry
       }
     }
@@ -1211,11 +1305,12 @@ final class Mp4Demuxer: MediaReader {
     seekVideoOffset = nil
     seekOthersNs = nil
     awaitVideoSync = anchor?.media.kind == .video
-    guard ns > 0, !fragmentIndex.isEmpty else {
+    let beforeFragments = fragmentIndex.first.map { ns < $0.ns } ?? true
+    guard ns > 0, !fragmentIndex.isEmpty, !(beforeFragments && reading.contains { $0.movieTable != nil }) else {
       nextBox = firstFragment
       for t in reading {
         t.clearSamples()
-        t.decodeEnd = 0
+        if !t.restoreMovieTable() { t.decodeEnd = 0 }
       }
       return
     }

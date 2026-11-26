@@ -133,6 +133,9 @@ struct Vc1Sequence {
     s.postprocFlag = bits.flag()
     s.maxCodedWidth = (bits.read(12) + 1) << 1
     s.maxCodedHeight = (bits.read(12) + 1) << 1
+    // No level goes past 4096 × 4096 (level 4 is 2048 × 2048); a larger header is damage that
+    // would ask for gigabytes.
+    guard s.maxCodedWidth <= 4096, s.maxCodedHeight <= 4096 else { return nil }
     s.broadcast = bits.flag()
     s.interlace = bits.flag()
     s.tfcntrFlag = bits.flag()
@@ -192,8 +195,9 @@ struct Vc1Sequence {
     quantizerMode = bits.read(2)
     if hrdBuckets > 0 { bits.skip(8 * hrdBuckets) }
     if bits.flag() { // CODED_SIZE_FLAG
-      codedWidth = (bits.read(12) + 1) << 1
-      codedHeight = (bits.read(12) + 1) << 1
+      // The entry point's size stays within the sequence's maximum.
+      codedWidth = min((bits.read(12) + 1) << 1, maxCodedWidth)
+      codedHeight = min((bits.read(12) + 1) << 1, maxCodedHeight)
     } else {
       codedWidth = maxCodedWidth
       codedHeight = maxCodedHeight

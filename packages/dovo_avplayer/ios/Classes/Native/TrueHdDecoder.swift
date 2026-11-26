@@ -184,7 +184,9 @@ final class TrueHdDecoder: NativePcmDecoder {
 
   /// Decodes one access unit into [pcm]; the number of frames, or nil.
   private func decodeUnit(_ data: Data, unit: TrueHdAccessUnit, at offset: Int) -> Int? {
-    let unitBytes = [UInt8](data[(offset + unit.dataOffset)..<(offset + unit.length)])
+    let first = data.startIndex + offset + unit.dataOffset, end = data.startIndex + offset + unit.length
+    guard first <= end, end <= data.endIndex, !unit.substreamEnds.isEmpty else { return nil }
+    let unitBytes = [UInt8](data[first..<end])
     var start = 0
     blockPos = 0
     let last = min(outputSubstream, unit.substreamEnds.count - 1)
@@ -235,13 +237,20 @@ final class TrueHdDecoder: NativePcmDecoder {
   }
 
   private func readRestart(_ s: inout Substream, _ b: inout NativeBits) -> Bool {
+    // A damaged restart header leaves the substream waiting for the next good one, so no later
+    // block runs with half of a header's ranges.
+    s.restartSeen = false
     guard b.read(13) == 0x31EA >> 1 else { return false }
-    s.noiseType = b.bit()
+    let noiseType = b.bit()
     b.skip(16) // output timestamp
-    s.minChannel = Int(b.read(4))
-    s.maxChannel = Int(b.read(4))
-    s.maxMatrixChannel = Int(b.read(4))
-    guard s.minChannel <= s.maxChannel + 1, s.maxChannel < Self.maxChannels, s.maxMatrixChannel < Self.maxChannels else { return false }
+    let minChannel = Int(b.read(4)), maxChannel = Int(b.read(4)), maxMatrixChannel = Int(b.read(4))
+    // A substream may code no channel of its own (min = max + 1) and only matrix the channels of
+    // the ones before it (a mono presentation made from a stereo one).
+    guard minChannel <= maxChannel + 1, maxChannel < Self.maxChannels, maxMatrixChannel < Self.maxChannels else { return false }
+    s.noiseType = noiseType
+    s.minChannel = minChannel
+    s.maxChannel = maxChannel
+    s.maxMatrixChannel = maxMatrixChannel
     s.codedChannels = (UInt32(1) << UInt32(s.maxChannel - s.minChannel + 1) - 1) << UInt32(s.minChannel)
     s.noiseShift = Int(b.read(4))
     s.noiseSeed = b.read(23)
@@ -362,8 +371,8 @@ final class TrueHdDecoder: NativePcmDecoder {
           b.skip(Int(entry.length))
           value = Int32(entry.symbol)
         }
-        if lsbBits > 0 { value = (value << lsbBits) + Int32(bitPattern: b.read(lsbBits)) }
-        value = (value + c.signHuffOffset) << quant
+        if lsbBits > 0 { value = (value << lsbBits) &+ Int32(bitPattern: b.read(lsbBits)) }
+        value = (value &+ c.signHuffOffset) << quant
         samples[pos][ch] = value
       }
     }
@@ -488,7 +497,7 @@ final class TrueHdDecoder: NativePcmDecoder {
           accum += Int64(noise[position]) << Int64(noiseShift + 7)
           position += stride
         }
-        samples[i][dest] = (Int32(truncatingIfNeeded: accum >> 14) & mask) + Int32(bypassed[i][m])
+        samples[i][dest] = (Int32(truncatingIfNeeded: accum >> 14) & mask) &+ Int32(bypassed[i][m])
       }
     }
   }

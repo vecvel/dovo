@@ -142,8 +142,18 @@ enum Vp8Reconstructor {
     } else {
       let dq = view.dequant[Int(mb.pointee.segmentId)]
       let bool = view.partitions + (row % view.partitionCount)
-      Vp8Tokens.decode(&bool.pointee, left: left, above: above, coeffs: coeffs, hasY2: hasY2,
-                       probs: view.coefProbs, dequant: dq, nonzeroMask: &nonzeroMask, acMask: &acMask)
+      if !bool.pointee.overran {
+        Vp8Tokens.decode(&bool.pointee, left: left, above: above, coeffs: coeffs, hasY2: hasY2,
+                         probs: view.coefProbs, dequant: dq, nonzeroMask: &nonzeroMask, acMask: &acMask)
+      }
+      if bool.pointee.overran {
+        // The token partition ran out: the residual is lost, so the macroblock is its prediction
+        // alone (for an inter macroblock, the motion-compensated previous picture).
+        if nonzeroMask != 0 { coeffs.update(repeating: 0, count: 400) }
+        nonzeroMask = 0
+        acMask = 0
+        for i in 0..<9 { left[i] = 0; above[i] = 0 }
+      }
     }
     view.coded[index] = nonzeroMask != 0 ? 1 : 0
 

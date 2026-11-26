@@ -126,7 +126,10 @@ final class Vp9Decoder: NativeVideoDecoder {
         do {
           if let picture = try decodeFrame(base + offset, count: size) { shown.append(picture) }
         } catch {
-          needsKeyFrame = true
+          // A damaged frame is dropped: the last good picture stays on screen, its reference
+          // slots keep their pictures, and the next frame decodes from them (a frame that needs
+          // a reference that never arrived fails on its own), so the picture moves on without
+          // waiting for the next keyframe.
           break
         }
       }
@@ -318,7 +321,8 @@ final class Vp9Decoder: NativeVideoDecoder {
         f.interpFilter = r.flag() ? Vp9.switchable : Vp9.literalToType[r.f(2)]
       }
     }
-    guard width > 0, height > 0, width <= 16384, height <= 16384 else { throw Vp9Error.corrupt }
+    // Beyond 8K a picture is damage here: decoding one would take seconds and gigabytes.
+    guard width > 0, height > 0, width <= 8192, height <= 8192 else { throw Vp9Error.corrupt }
     computeImageSize(width: width, height: height, h)
 
     if !h.errorResilient {
@@ -795,6 +799,8 @@ final class Vp9Decoder: NativeVideoDecoder {
         parser.parseSuperblockRow(g * 8, slot: g % slots, store: store) { done in
           progress.publish(parsed + g * tileCols + k, done)
         }
+        // A tile whose data ran out is damaged: the frame is dropped (and decoding goes on).
+        if parser.bool.overran { parser.corrupt = true }
       } else if k == tileCols {
         // Reconstruct superblock row g.
         for c in 0..<sbCols {

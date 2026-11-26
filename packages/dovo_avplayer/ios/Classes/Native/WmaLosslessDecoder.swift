@@ -178,6 +178,22 @@ final class WmaLosslessDecoder: NativePcmDecoder {
     }
   }
 
+  /// The frames whose bits the last packet left in the reservoir: a packet's tail starts the next
+  /// frame, and the last packet's tail holds whole frames that no later packet releases.
+  func drain(ptsNs: Int64) -> CMSampleBuffer? {
+    pcmFrames = 0
+    if !packetLoss, !lenPrefix {
+      var more = true
+      while more, !packetLoss, reservoir.bitCount > gb.position { more = decodeFrame() }
+    }
+    reset()
+    guard pcmFrames > 0 else { return nil }
+    return pcm.withUnsafeBufferPointer {
+      NativePcm.sample(UnsafeBufferPointer(start: $0.baseAddress, count: pcmFrames * channels), frames: pcmFrames,
+                       format: outputFormat, ptsNs: ptsNs)
+    }
+  }
+
   private func saveBits(_ source: inout NativeMsbBits, _ count: Int, append: Bool) {
     if !append {
       frameOffset = source.position & 7

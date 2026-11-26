@@ -166,6 +166,9 @@ final class NativePgsDecoder {
 
   /// The run-length coded bitmap of [o] through [palette].
   private static func image(_ o: Object, palette: [UInt32]) -> CGImage? {
+    // Objects cover at most a UHD frame (3840 × 2160); larger sizes are damage, and would ask
+    // for hundreds of megabytes.
+    guard o.width > 0, o.height > 0, o.width <= 4096, o.height <= 4096, o.width * o.height <= 3840 * 2160 else { return nil }
     var pixels = [UInt32](repeating: 0, count: o.width * o.height)
     let rle = [UInt8](o.rle)
     var i = 0, x = 0, y = 0
