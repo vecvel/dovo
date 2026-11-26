@@ -45,12 +45,6 @@ void dovo_wmv_loop_filter_edge(uint8_t *p, ptrdiff_t step, ptrdiff_t along, int3
 // The X8 intra edge filter before p over eight lines.
 void dovo_x8_loop_filter(uint8_t *p, ptrdiff_t across, ptrdiff_t along, int32_t quant);
 
-/// The MPEG-4 Part 2 8x8 IDCT in place, clipped to -256...255.
-void dovo_m4v_idct(int16_t *block);
-/// The MPEG-1/2 8x8 IDCT put into (or added to) dst; rows has bit r set for each row with
-/// coefficients, dcOnly when only the first is non-zero. Leaves the block zeroed.
-void dovo_mpeg2_idct(int16_t *block, int rows, int dcOnly, uint8_t *dst, ptrdiff_t stride, int add);
-
 // MARK: Edge filters
 
 /// VC-1 overlap smoothing of a vertical edge (p: first sample right of it) over rows rows, and of a
