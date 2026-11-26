@@ -80,6 +80,10 @@ final pdfToolsSupportedProvider = FutureProvider<Set<PdfTool>>((ref) async {
 /// The app-private saved signatures (HOM-30), or null where signing isn't wired.
 final signatureStoreProvider = Provider<SignatureStore?>((ref) => null);
 
+/// The colours added with "+" in the annotate and sign tool bars; the app root keeps them in the
+/// app support folder.
+final pdfColorMemoryProvider = Provider<PdfColorMemory?>((ref) => null);
+
 /// The photo picker of "New signature › Import" (null with [signatureFilePickerProvider] null
 /// hides Import); the app root overrides it.
 final signaturePhotoPickerProvider = Provider<SignaturePhotoPicker?>((ref) => null);
@@ -122,6 +126,7 @@ final pdfToolsEnvironmentProvider = Provider<PdfToolsEnvironment?>((ref) {
     signatureFonts: pdfSignatureFonts,
     pickSignaturePhoto: ref.watch(signaturePhotoPickerProvider),
     pickSignatureFile: ref.watch(signatureFilePickerProvider),
+    colors: ref.watch(pdfColorMemoryProvider),
   );
 });
 
@@ -258,6 +263,7 @@ List<Override> pdfToolsOverrides({required TargetPlatform platform, PdfToolsEngi
   return [
     if (chosen != null) pdfToolsEngineProvider.overrideWithValue(chosen),
     if (store != null) signatureStoreProvider.overrideWithValue(store),
+    if (native && support != null) pdfColorMemoryProvider.overrideWithValue(PdfColorMemory(file: File('$support/pdf_colors.json'))),
     // Settings › Storage lists the saved signatures where the sign tool is available.
     storageSignatureStoreProvider.overrideWith((ref) {
       final tools = ref.watch(pdfToolsSupportedProvider).valueOrNull ?? const {};

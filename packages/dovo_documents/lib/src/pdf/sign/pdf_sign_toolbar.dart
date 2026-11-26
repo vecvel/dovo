@@ -1,22 +1,23 @@
 // OWNER: HOM-30
 //
 // The sign toolbar under the PDF pages (HOM plan §8.5; Cinema B, DESIGN_SYSTEM §7–§8; owner
-// 2026-11-26, option T4): a floating palette with round New and Saved signatures buttons and the
-// saved signatures as ink on the palette, no paper (the chosen one white over a red line, the others
-// grey), scrolling sideways when they don't fit; under it, the ink colours (the selected signature
-// and every one placed after take the chosen colour; none chosen keeps each as it was saved) and
-// centred, one line saying what a tap does next, with Delete for a selected signature. Every
-// control is at least 44 pt and labelled for screen readers, without hover or press tints and
-// without accent outlines. Nothing here logs a path (rule 30).
+// 2026-11-26, option M2): a row of tabs (New and Saved signatures, then the saved signatures as ink
+// without paper, the chosen one white over a red line, the others grey) that scrolls sideways when
+// it doesn't fit; under it one strip with the ink colours (built-in, added, and "+" for any colour;
+// the selected signature and every one placed after take it, none chosen keeps each as it was
+// saved) and Delete for a selected signature; under that one line saying what a tap does next.
+// Every control is at least 44 pt and labelled for screen readers, without hover or press tints
+// and without accent outlines. Nothing here logs a path (rule 30).
 
+import '../pdf_color_memory.dart';
 import '../pdf_tool_palette.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 // Icons only (rule 31 bans Material chrome widgets, not the icon font).
 
+import '../../signatures/signature_image.dart' show signatureInkColors, signatureInkNames;
 import '../../signatures/signature_list.dart';
 import '../../signatures/signature_store.dart';
-import '../../signatures/signature_image.dart' show signatureInkColors, signatureInkNames;
 import '../annotate/pdf_annotate_toolbar.dart' show PdfAnnotateSwatch, pdfAnnotateWideToolbar;
 import 'pdf_sign_model.dart';
 
@@ -29,7 +30,7 @@ String pdfSignHint(PdfSignModel model) {
 }
 
 /// The toolbar of a sign session.
-class PdfSignToolbar extends StatelessWidget {
+class PdfSignToolbar extends StatefulWidget {
   /// The toolbar of [model] over [store].
   const PdfSignToolbar({
     super.key,
@@ -39,6 +40,7 @@ class PdfSignToolbar extends StatelessWidget {
     required this.onManage,
     required this.onDeleteSelected,
     this.enabled = true,
+    this.colors,
   });
 
   /// The session.
@@ -59,147 +61,154 @@ class PdfSignToolbar extends StatelessWidget {
   /// False while a save runs.
   final bool enabled;
 
+  /// The colours added with "+", shown after the built-in inks (none without it).
+  final PdfColorMemory? colors;
+
+  @override
+  State<PdfSignToolbar> createState() => _PdfSignToolbarState();
+}
+
+class _PdfSignToolbarState extends State<PdfSignToolbar> {
+  PdfSignModel get model => widget.model;
+  bool get enabled => widget.enabled;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.colors?.load();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final memory = widget.colors;
+    final body = LayoutBuilder(
+      builder: (context, c) {
+        final wide = c.maxWidth >= pdfAnnotateWideToolbar;
+        final gutter = DovoSpacing.pageGutter(c.maxWidth);
+        final strip = _strip(wide);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SignatureListBuilder(store: widget.store, builder: (context, list) => _tabs(gutter, list ?? const [])),
+            PdfToolRows(
+              gutter: gutter,
+              strip: strip,
+              stripKey: const ValueKey('pdf-sign-options'),
+              hint: pdfSignHint(model),
+              hintKey: const ValueKey('pdf-sign-hint'),
+            ),
+          ],
+        );
+      },
+    );
     return ColoredBox(
       color: pdfPageGround,
       child: SafeArea(
         top: false,
-        child: LayoutBuilder(
-          builder: (context, c) {
-            final wide = c.maxWidth >= pdfAnnotateWideToolbar;
-            final gutter = DovoSpacing.pageGutter(c.maxWidth);
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: DovoSpacing.xs),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: EdgeInsets.symmetric(horizontal: gutter),
-                    child: SignatureListBuilder(
-                      store: store,
-                      builder: (context, list) => _palette(list ?? const []),
-                    ),
-                  ),
-                  const SizedBox(height: DovoSpacing.xxs),
-                  PdfToolbarRow(
-                    gutter: gutter,
-                    children: [
-                      if (model.signature != null || model.selectedId != null)
-                        for (final c in signatureInkColors)
-                          PdfAnnotateSwatch(
-                            key: ValueKey('pdf-sign-ink-${c.toRadixString(16)}'),
-                            color: Color(c),
-                            label: '${signatureInkNames[c]} ink',
-                            selected: model.ink == c,
-                            // The chosen colour again goes back to each signature as it was saved.
-                            onTap: enabled ? () => model.ink = model.ink == c ? null : c : null,
-                          ),
-                      if (model.selectedId != null)
-                        wide
-                            ? DovoButton.secondary(
-                                key: const ValueKey('pdf-sign-delete'),
-                                label: 'Delete',
-                                icon: DovoIcons.delete,
-                                size: DovoButtonSize.sm,
-                                semanticLabel: 'Delete signature from the page',
-                                onPressed: enabled ? onDeleteSelected : null,
-                              )
-                            : DovoIconButton.toolbar(
-                                key: const ValueKey('pdf-sign-delete'),
-                                icon: DovoIcons.delete,
-                                tooltip: 'Delete',
-                                semanticLabel: 'Delete signature from the page',
-                                onPressed: enabled ? onDeleteSelected : null,
-                              ),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: DovoSpacing.minTapTarget),
-                        child: Align(
-                          widthFactor: 1,
-                          child: Text(
-                            pdfSignHint(model),
-                            key: const ValueKey('pdf-sign-hint'),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: DovoTextStyles.footnote.copyWith(color: DovoColors.textSecondary),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
+        // The rows keep the home indicator's space themselves (PdfToolRows).
+        bottom: false,
+        child: memory == null ? body : ListenableBuilder(listenable: memory, builder: (context, _) => body),
       ),
     );
   }
 
   /// "New", "Saved signatures" (when there are any), then every saved signature, the chosen one
-  /// checked; "New" always in reach at the start.
-  Widget _palette(List<SavedSignature> signatures) => PdfToolPalette(
+  /// over the red line; "New" always first.
+  Widget _tabs(double gutter, List<SavedSignature> signatures) => PdfToolTabs(
         key: const ValueKey('pdf-sign-strip'),
+        gutter: gutter,
         children: [
-          PdfPaletteButton(
+          PdfToolTab(
             key: const ValueKey('sign-new-signature'),
             icon: DovoIcons.add,
             label: 'New signature',
-            onTap: enabled ? onNew : null,
+            onTap: enabled ? widget.onNew : null,
           ),
           if (signatures.isNotEmpty) ...[
-            PdfPaletteButton(
+            PdfToolTab(
               key: const ValueKey('sign-manage-signatures'),
               icon: DovoIcons.sign,
               label: 'Saved signatures',
-              onTap: enabled ? onManage : null,
+              onTap: enabled ? widget.onManage : null,
             ),
-            const PdfPaletteDivider(),
+            const PdfToolDivider(),
             for (final (i, s) in signatures.indexed)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.xxs),
-                child: DovoPressable.builder(
-                  key: ValueKey('sign-signature-${s.id}'),
-                  onTap: enabled ? () => model.signature = s : null,
-                  enabled: enabled,
-                  selected: model.signature?.id == s.id,
-                  semanticLabel: signatureLabel(s, i + 1),
-                  builder: (context, state) {
-                    final chosen = model.signature?.id == s.id;
-                    return Container(
-                      constraints: const BoxConstraints(minHeight: DovoSpacing.minTapTarget, minWidth: DovoSpacing.minTapTarget),
-                      alignment: Alignment.center,
+              DovoPressable.builder(
+                key: ValueKey('sign-signature-${s.id}'),
+                onTap: enabled ? () => model.signature = s : null,
+                enabled: enabled,
+                selected: model.signature?.id == s.id,
+                semanticLabel: signatureLabel(s, i + 1),
+                builder: (context, state) {
+                  final chosen = model.signature?.id == s.id;
+                  return PdfTabLine(
+                    selected: chosen,
+                    child: Container(
                       foregroundDecoration: DovoDepth.focusRing(focused: state.focused, borderRadius: DovoRadius.smAll),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          SignatureTile(
-                            signature: s,
-                            width: 88,
-                            height: 34,
-                            ink: chosen || state.focused ? DovoColors.textPrimary : DovoColors.textSecondary,
-                          ),
-                          const SizedBox(height: 2),
-                          // The chosen one: the tabs' red line under it.
-                          AnimatedContainer(
-                            duration: DovoMotion.fast,
-                            curve: DovoMotion.curve,
-                            width: 28,
-                            height: 2,
-                            decoration: BoxDecoration(
-                              color: chosen ? DovoColors.primary : const Color(0x00FFFFFF),
-                              borderRadius: BorderRadius.circular(1),
-                            ),
-                          ),
-                        ],
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: SignatureTile(
+                        signature: s,
+                        width: 80,
+                        height: 30,
+                        ink: chosen || state.focused ? DovoColors.textPrimary : DovoColors.textSecondary,
                       ),
-                    );
-                  },
-                ),
+                    ),
+                  );
+                },
               ),
           ],
         ],
       );
+
+  List<Widget> _strip(bool wide) {
+    final children = <Widget>[];
+    if (model.selectedId != null) {
+      children.add(wide
+          ? DovoButton.secondary(
+              key: const ValueKey('pdf-sign-delete'),
+              label: 'Delete',
+              icon: DovoIcons.delete,
+              size: DovoButtonSize.sm,
+              semanticLabel: 'Delete signature from the page',
+              onPressed: enabled ? widget.onDeleteSelected : null,
+            )
+          : DovoIconButton.toolbar(
+              key: const ValueKey('pdf-sign-delete'),
+              icon: DovoIcons.delete,
+              tooltip: 'Delete',
+              semanticLabel: 'Delete signature from the page',
+              onPressed: enabled ? widget.onDeleteSelected : null,
+            ));
+    }
+    if (model.signature == null && model.selectedId == null) return children;
+    if (children.isNotEmpty) children.add(const PdfToolDivider());
+    final added = [
+      for (final c in widget.colors?.colors ?? const <int>[])
+        if (!signatureInkColors.contains(c)) c,
+    ];
+    children
+      ..addAll([
+        for (final c in [...signatureInkColors, ...added])
+          PdfAnnotateSwatch(
+            key: ValueKey('pdf-sign-ink-${c.toRadixString(16)}'),
+            color: Color(c),
+            label: '${signatureInkNames[c] ?? 'Custom'} ink',
+            selected: model.ink == c,
+            // The chosen colour again goes back to each signature as it was saved.
+            onTap: enabled ? () => model.ink = model.ink == c ? null : c : null,
+          ),
+      ])
+      ..add(PdfColorAddButton(
+        key: const ValueKey('pdf-sign-ink-add'),
+        initial: Color(model.ink ?? signatureInkColors.first),
+        enabled: enabled,
+        onPicked: (c) {
+          final argb = c.toARGB32();
+          widget.colors?.add(argb);
+          model.ink = argb;
+        },
+      ));
+    return children;
+  }
 }

@@ -20,6 +20,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../router/viewer_file.dart';
+import '../pdf_color_memory.dart';
 import '../../signatures/signature_create_sheet.dart' show SignatureFont, SignaturePhotoPicker;
 import '../../signatures/signature_store.dart';
 import 'pdf_merge_screen.dart';
@@ -85,10 +86,14 @@ final class PdfToolsEnvironment {
     this.signatureFonts = const [],
     this.pickSignaturePhoto,
     this.pickSignatureFile,
+    this.colors,
   });
 
   /// Read-only documents (thumbnails, passwords, page counts).
   final PdfDocuments documents;
+
+  /// The colours added with "+" in the annotate and sign tool bars (kept between sessions).
+  final PdfColorMemory? colors;
 
   /// The page tools.
   final PdfPageTools tools;

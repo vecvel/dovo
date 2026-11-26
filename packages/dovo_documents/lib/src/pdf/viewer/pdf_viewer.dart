@@ -1083,6 +1083,7 @@ class _PdfViewerState extends State<PdfViewer> {
               onMarkup: (kind) => unawaited(_markup(kind)),
               onDeleteSelected: _deleteSelected,
               onEditSelected: _editSelected,
+              colors: tools?.colors,
             ),
           if (_signModel case final sign? when tools != null && tools.signatures != null)
             PdfSignToolbar(
@@ -1093,6 +1094,7 @@ class _PdfViewerState extends State<PdfViewer> {
               onNew: () => unawaited(_newSignature(tools)),
               onManage: () => unawaited(_manageSignatures(tools)),
               onDeleteSelected: _deleteSelectedSignature,
+              colors: tools.colors,
             ),
         ],
       );
