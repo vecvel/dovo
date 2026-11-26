@@ -1,10 +1,14 @@
 // OWNER: NAT-08
 //
-// Dovo's own Windows Media Video 7 and 8 decoder (FourCC WMV1 / WMV2), and the MPEG-4 v3 variant
-// they grew from (FourCC MP43), for the software video path (docs/v1.2/player/NATIVE_ENGINE.md,
-// step 5). The three share the H.263 / MPEG-4 Part 2 macroblock structure with their own codes, so
-// they reuse that decoder's planes, half-sample prediction, transform and output:
+// Dovo's own Windows Media Video 7 and 8 decoder (FourCC WMV1 / WMV2), and the MS-MPEG-4 v1, v2 and
+// v3 variants they grew from (MPG4, MP42, MP43 / DIV3 and their other FourCCs), for the software
+// video path (docs/v1.2/player/NATIVE_ENGINE.md, step 5). All share the H.263 / MPEG-4 Part 2
+// macroblock structure with their own codes, so they reuse that decoder's planes, half-sample
+// prediction, transform and output:
 //
+// - Versions 1 and 2: H.263 macroblock syntax (version 2 with its own type and intra pattern codes),
+//   DC sizes as MPEG-4's codes inverted, fixed coefficient tables, vectors with twice H.263's range;
+//   version 1 predicts DC from the last block of the component only.
 // - Pictures: I and P (no B); slices of whole macroblock rows; per-picture choice of the
 //   coefficient, DC and motion vector tables, or per macroblock with the high-bitrate signal.
 // - Intra: a coded block pattern predicted from its neighbours, DC prediction and AC prediction with
@@ -23,9 +27,17 @@ import Foundation
 
 final class WmvDecoder: NativeVideoDecoder {
   enum Version: Int, Comparable {
-    case mpeg4v3 = 3, wmv1 = 4, wmv2 = 5
+    case mpeg4v1 = 1, mpeg4v2 = 2, mpeg4v3 = 3, wmv1 = 4, wmv2 = 5
     static func < (a: Version, b: Version) -> Bool { a.rawValue < b.rawValue }
   }
+
+  /// The FourCCs of each version (the many names MPEG-4 v3 shipped under included).
+  static let fourCCs: [String: Version] = [
+    "MPG4": .mpeg4v1, "MP41": .mpeg4v1, "MP42": .mpeg4v2, "DIV2": .mpeg4v2,
+    "MP43": .mpeg4v3, "DIV3": .mpeg4v3, "MPG3": .mpeg4v3, "DIV4": .mpeg4v3, "DIV5": .mpeg4v3, "DIV6": .mpeg4v3,
+    "DVX3": .mpeg4v3, "AP41": .mpeg4v3, "COL0": .mpeg4v3, "COL1": .mpeg4v3,
+    "WMV1": .wmv1, "WMV2": .wmv2, "GXVE": .wmv2,
+  ]
 
   let version: Version
   let width: Int
@@ -56,6 +68,8 @@ final class WmvDecoder: NativeVideoDecoder {
   private var interIntraPred = false
   private var noRounding = 0
   private var esc3Level = 0, esc3Run = 0
+  /// Version 1: the last DC level of luma, Cb and Cr (its only DC prediction).
+  private var lastDc = [128, 128, 128]
   private var mspel = false
   private var cbpTable = 3
   private var perMbAbt = false, abtType = 0, perBlockAbt = false
@@ -72,18 +86,13 @@ final class WmvDecoder: NativeVideoDecoder {
   private let blocks = UnsafeMutablePointer<Int16>.allocate(capacity: 64 * 12)
   private let scratch = UnsafeMutablePointer<UInt8>.allocate(capacity: 256)
   private var jFrame: WmvJFrame?
+  /// Inter, intra, intra after top prediction and intra after left prediction scans.
+  private let scans: [[UInt8]]
 
   /// A decoder for a track whose private data is a BITMAPINFOHEADER with one of the FourCCs.
   static func make(track: MediaTrack) -> NativeVideoDecoder? {
     guard let header = track.codecPrivate, header.count >= 40 else { return nil }
-    let fourCC = Bytes.fourCC(Bytes.u32le(header, 16)).uppercased()
-    let version: Version
-    switch fourCC {
-    case "WMV1": version = .wmv1
-    case "WMV2": version = .wmv2
-    case "MP43": version = .mpeg4v3
-    default: return nil
-    }
+    guard let version = fourCCs[Bytes.fourCC(Bytes.u32le(header, 16)).uppercased()] else { return nil }
     let w = Int(Int32(bitPattern: Bytes.u32le(header, 4)))
     let h = abs(Int(Int32(bitPattern: Bytes.u32le(header, 8))))
     let extra = header.count > 40 ? header.subdata(in: (header.startIndex + 40)..<header.endIndex) : Data()
@@ -109,6 +118,10 @@ final class WmvDecoder: NativeVideoDecoder {
     mvs = [SIMD2<Int32>](repeating: .zero, count: mbCount)
     codedBlock = [UInt8](repeating: 0, count: 4 * mbCount)
     pred = [Int32](repeating: 0, count: 6 * mbCount * 16)
+    // Versions 1-3 scan as MPEG-4 Part 2 does; versions 7 and 8 have their own four scans.
+    scans = version <= .mpeg4v3
+      ? [M4vTables.zigzag, M4vTables.zigzag, M4vTables.alternateHorizontal, M4vTables.alternateVertical]
+      : WmvCodes.shared.scan
     if version == .wmv2 {
       guard extra.count >= 4 else { return nil }
       var r = BitCursor([UInt8](extra.prefix(4)))
@@ -217,6 +230,36 @@ final class WmvDecoder: NativeVideoDecoder {
         interIntraPred = false
         noRounding ^= 1
       }
+    } else if version <= .mpeg4v2 {
+      // Versions 1 and 2: version 1 opens with a start code and a frame number; coefficient
+      // tables are fixed, slices given as a height (1) or a count (2).
+      if version == .mpeg4v1 {
+        guard r.read(32) == 0x100 else { return .invalid }
+        r.skip(5)
+      }
+      let type = r.read(2) + 1
+      guard type == 1 || type == 2 else { return .invalid }
+      isIntraPicture = type == 1
+      qscale = r.read(5)
+      guard qscale > 0 else { return .invalid }
+      if isIntraPicture {
+        let code = r.read(5)
+        if version == .mpeg4v1 {
+          guard code > 0, code <= mbH else { return .invalid }
+          sliceHeight = code
+        } else {
+          guard code >= 0x17 else { return .invalid }
+          sliceHeight = max(1, mbH / (code - 0x16))
+        }
+        noRounding = 1
+      } else {
+        useSkipCode = version == .mpeg4v1 || r.flag()
+        noRounding = 0
+      }
+      rlIndex = 2
+      rlChromaIndex = 2
+      perMbRl = false
+      interIntraPred = false
     } else {
       let type = r.read(2) + 1
       guard type == 1 || type == 2 else { return .invalid }
@@ -319,6 +362,7 @@ final class WmvDecoder: NativeVideoDecoder {
     var failed = false
     for mby in 0..<mbH {
       let sliceTop = (mby / sliceHeight) * sliceHeight
+      if version == .mpeg4v1 { lastDc = [128, 128, 128] }
       for mbx in 0..<mbW {
         let mb = mby * mbW + mbx
         if failed || r.bitsLeft <= 0 && !(version == .wmv2 && !isIntraPicture && skipped[mb]) {
@@ -357,6 +401,7 @@ final class WmvDecoder: NativeVideoDecoder {
   private func lumaIndex(_ mbx: Int, _ mby: Int, _ k: Int) -> Int { (mby * 2 + (k >> 1)) * mbW * 2 + mbx * 2 + (k & 1) }
 
   private func decodeMacroblock(_ r: inout M4vBitReader, mbx: Int, mby: Int, sliceTop: Int, frame: M4vFrame) -> Bool {
+    if version <= .mpeg4v2 { return decodeMacroblockV12(&r, mbx: mbx, mby: mby, sliceTop: sliceTop, frame: frame) }
     let mb = mby * mbW + mbx
     var intra = isIntraPicture
     var cbp = 0
@@ -429,6 +474,70 @@ final class WmvDecoder: NativeVideoDecoder {
     for k in 0..<6 {
       guard intraBlock(&r, k: k, mbx: mbx, mby: mby, sliceTop: sliceTop, coded: cbp & (32 >> k) != 0, acPred: acPred,
                        aicDir: aicDir, frame: frame) else { return false }
+    }
+    return !r.overrun
+  }
+
+  /// Versions 1 and 2: H.263 macroblock syntax (version 2 with its own type and intra pattern
+  /// codes), one vector with twice H.263's range, the fixed coefficient tables.
+  private func decodeMacroblockV12(_ r: inout M4vBitReader, mbx: Int, mby: Int, sliceTop: Int, frame: M4vFrame) -> Bool {
+    let mb = mby * mbW + mbx
+    var intra = isIntraPicture
+    var cbp: Int
+    if !isIntraPicture {
+      if useSkipCode, r.flag() {
+        mvs[mb] = .zero
+        intraSerial[mb] = -1
+        hshift = 0
+        predict(frame, mbx: mbx, mby: mby, mv: .zero)
+        return true
+      }
+      // Version 2's own codes give 0-3 inter, 4-7 intra; version 1 reads H.263's P-picture MCBPC
+      // (type << 2 | cbpc), of which only plain inter and intra are allowed.
+      if version == .mpeg4v2 {
+        guard let code = codes.v2MbType.read(&r) else { return false }
+        intra = code >> 2 == 1
+        cbp = code & 3
+      } else {
+        guard let code = M4vTables.mcbpcInter.read(&r), code >> 2 == 0 || code >> 2 == 3 else { return false }
+        intra = code >> 2 == 3
+        cbp = code & 3
+      }
+    } else {
+      guard let code = version == .mpeg4v2 ? codes.v2IntraCbpc.read(&r) : M4vTables.mcbpcIntra.read(&r),
+            code <= 3 else { return false }
+      cbp = code
+    }
+    if !intra {
+      guard let cbpy = M4vTables.cbpy.read(&r) else { return false }
+      cbp |= cbpy << 2
+      if version == .mpeg4v1 || cbp & 3 != 3 { cbp ^= 0x3C }
+      let predicted = medianPredictor(mbx: mbx, mby: mby, sliceTop: sliceTop)
+      func component(_ p: Int32) -> Int32? {
+        guard let code = M4vTables.motionCode.read(&r) else { return nil }
+        let v = Int(p) + code
+        return Int32(v <= -64 ? v + 64 : (v >= 64 ? v - 64 : v))
+      }
+      guard let x = component(predicted.x), let y = component(predicted.y) else { return false }
+      let mv = SIMD2(x, y)
+      mvs[mb] = mv
+      intraSerial[mb] = -1
+      hshift = 0
+      predict(frame, mbx: mbx, mby: mby, mv: mv)
+      for k in 0..<6 where cbp & (32 >> k) != 0 {
+        guard interBlock(&r, k: k, mbx: mbx, mby: mby, frame: frame) else { return false }
+      }
+      return !r.overrun
+    }
+    let acPred = version == .mpeg4v2 && r.flag()
+    guard let cbpy = M4vTables.cbpy.read(&r) else { return false }
+    cbp |= cbpy << 2
+    if version == .mpeg4v1, !isIntraPicture { cbp ^= 0x3C }
+    mvs[mb] = .zero
+    intraSerial[mb] = pictureSerial
+    for k in 0..<6 {
+      guard intraBlock(&r, k: k, mbx: mbx, mby: mby, sliceTop: sliceTop, coded: cbp & (32 >> k) != 0, acPred: acPred,
+                       aicDir: 0, frame: frame) else { return false }
     }
     return !r.overrun
   }
@@ -575,7 +684,7 @@ final class WmvDecoder: NativeVideoDecoder {
         return true
       }
     }
-    guard coefficients(&r, blk, start: 0, table: table, intra: false, scan: codes.scan[0]) else { return false }
+    guard coefficients(&r, blk, start: 0, table: table, intra: false, scan: scans[0]) else { return false }
     inverse(blk, add: dst, stride, intra: false)
     return true
   }
@@ -585,7 +694,7 @@ final class WmvDecoder: NativeVideoDecoder {
   private func coefficients(_ r: inout M4vBitReader, _ blk: UnsafeMutablePointer<Int16>, start: Int, table: Int,
                             intra: Bool, scan: [UInt8]) -> Bool {
     let rl = codes.rl[table]
-    let runDiff = intra ? (version >= .wmv1 ? 1 : 0) : 1
+    let runDiff = intra ? (version >= .wmv1 ? 1 : 0) : (version == .mpeg4v2 ? 0 : 1)
     var pos = start
     while true {
       guard let symbol = rl.read(&r) else { return false }
@@ -595,6 +704,12 @@ final class WmvDecoder: NativeVideoDecoder {
         run = (symbol >> 8) & 0xFF
         level = symbol & 0xFF
         if r.flag() { level = -level }
+      } else if version == .mpeg4v1 {
+        // Version 1 has only the fixed-length escape.
+        last = r.read(1)
+        run = r.read(6)
+        level = r.read(8)
+        if level >= 128 { level -= 256 }
       } else if r.flag() {
         // First escape: the level beyond the table's largest for the run.
         guard let s = rl.read(&r), s >= 0 else { return false }
@@ -609,7 +724,7 @@ final class WmvDecoder: NativeVideoDecoder {
         level = s & 0xFF
         run = ((s >> 8) & 0xFF) + rl.maxRun[last][min(level, 63)] + runDiff
         if r.flag() { level = -level }
-      } else if version == .mpeg4v3 {
+      } else if version <= .mpeg4v3 {
         last = r.read(1)
         run = r.read(6)
         level = r.read(8)
@@ -656,15 +771,32 @@ final class WmvDecoder: NativeVideoDecoder {
     blk.update(repeating: 0, count: 64)
     let chroma = k >= 4
     // DC.
-    guard let symbol = codes.dc[dcIndex][chroma ? 1 : 0].read(&r) else { return false }
-    var level = symbol
-    if symbol == 119 {
-      level = r.read(8)
-      if r.flag() { level = -level }
-    } else if symbol != 0, r.flag() {
-      level = -level
+    var level: Int
+    if version <= .mpeg4v2 {
+      // MPEG-4's DC size codes with every bit inverted, then the differential.
+      guard let size = (chroma ? codes.v2DcSizeChroma : codes.v2DcSizeLuma).read(&r) else { return false }
+      level = 0
+      if size > 0 {
+        let code = r.read(size)
+        level = code >> (size - 1) == 0 ? code - (1 << size) + 1 : code
+        if size > 8 { r.skip(1) }
+      }
+    } else {
+      guard let symbol = codes.dc[dcIndex][chroma ? 1 : 0].read(&r) else { return false }
+      level = symbol
+      if symbol == 119 {
+        level = r.read(8)
+        if r.flag() { level = -level }
+      } else if symbol != 0, r.flag() {
+        level = -level
+      }
     }
-    let scale = Int(chroma ? codes.dcScaleChroma[qscale] : (version == .mpeg4v3 ? codes.dcScaleLumaV3[qscale] : codes.dcScaleLuma[qscale]))
+    let scale: Int
+    switch version {
+    case .mpeg4v1, .mpeg4v2: scale = 8
+    case .mpeg4v3: scale = Int(chroma ? codes.dcScaleChroma[qscale] : codes.dcScaleLumaV3[qscale])
+    default: scale = Int(chroma ? codes.dcScaleChroma[qscale] : codes.dcScaleLuma[qscale])
+    }
     // Neighbours A (left), B (above left), C (above) on this component's block grid.
     let (bx, by, gridW, base): (Int, Int, Int, Int) = chroma
       ? (mbx, mby, mbW, (4 + k - 4) * mbCount)
@@ -672,8 +804,8 @@ final class WmvDecoder: NativeVideoDecoder {
     func index(_ x: Int, _ y: Int) -> Int? {
       guard x >= 0, y >= 0 else { return nil }
       let mx = chroma ? x : x / 2, my = chroma ? y : y / 2
-      // Version 3 starts prediction afresh at each slice.
-      if version == .mpeg4v3, my < sliceTop { return nil }
+      // Versions 2 and 3 start prediction afresh at each slice.
+      if version <= .mpeg4v3, my < sliceTop { return nil }
       guard intraSerial[my * mbW + mx] == pictureSerial else { return nil }
       return base + y * gridW + x
     }
@@ -706,17 +838,24 @@ final class WmvDecoder: NativeVideoDecoder {
         default: fromTop = true
         }
       }
-    } else if version == .mpeg4v3 {
+    } else if version <= .mpeg4v3 {
       fromTop = abs(a - b) <= abs(b - c)
     } else {
       fromTop = abs(a - b) < abs(b - c)
     }
-    level += fromTop ? c : a
+    if version == .mpeg4v1 {
+      // Version 1 predicts the DC level from the last block of the same component.
+      let component = chroma ? k - 3 : 0
+      level += lastDc[component]
+      lastDc[component] = level
+    } else {
+      level += fromTop ? c : a
+    }
     let own = (base + by * gridW + bx) * 16
     pred[own] = Int32(level * scale)
     // AC.
     if coded {
-      let scan = acPred ? (fromTop ? codes.scan[2] : codes.scan[3]) : codes.scan[1]
+      let scan = acPred ? (fromTop ? scans[2] : scans[3]) : scans[1]
       let table = chroma ? 3 + rlChromaIndex : rlIndex
       guard coefficients(&r, blk, start: 1, table: table, intra: true, scan: scan) else { return false }
     }
@@ -848,6 +987,22 @@ final class WmvCodes {
   let scan = [WmvTables.scan0, WmvTables.scan1, WmvTables.scan2, WmvTables.scan3]
   let abtScan8x4 = WmvTables.abtScan8x4 + [UInt8](repeating: 63, count: 32)
   let abtScan4x8 = WmvTables.abtScan4x8 + [UInt8](repeating: 63, count: 32)
+  /// Version 2 macroblock types of P pictures (values as H.263's MCBPC 0…7) and intra patterns.
+  let v2MbType = M4vVlc([
+    ("1", 0), ("00", 1), ("011", 2), ("01001", 3), ("0101", 4), ("0100001", 5), ("0100000", 6), ("010001", 7),
+  ])
+  let v2IntraCbpc = M4vVlc([("1", 0), ("000", 1), ("001", 2), ("01", 3)])
+  /// Versions 1 and 2: MPEG-4's DC size codes (Tables B-13 / B-14) with every bit inverted.
+  let v2DcSizeLuma = WmvCodes.inverted([
+    "011", "11", "10", "010", "001", "0001", "00001", "000001", "0000001", "00000001",
+  ])
+  let v2DcSizeChroma = WmvCodes.inverted([
+    "11", "10", "01", "001", "0001", "00001", "000001", "0000001", "00000001", "000000001",
+  ])
+
+  private static func inverted(_ codes: [String]) -> M4vVlc {
+    M4vVlc(codes.enumerated().map { (String($0.element.map { $0 == "0" ? "1" : "0" }), $0.offset) })
+  }
 
   private init() {
     intraCbp = WmvVlc(codes: WmvTables.intraCbpCodes, lengths: WmvTables.intraCbpLengths)

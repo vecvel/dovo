@@ -72,7 +72,8 @@ final class Mpeg4VisualDecoder: NativeVideoDecoder {
     durationNs = track.defaultDurationNs
     width = track.width
     height = track.height
-    software = Mpeg4VideoDecoder(syntax: .mpeg4, config: track.codecPrivate, defaultDurationNs: track.defaultDurationNs)
+    software = Mpeg4VideoDecoder(syntax: .mpeg4, config: track.codecPrivate, defaultDurationNs: track.defaultDurationNs,
+                                fourCC: track.fourCC)
     guard let config = track.codecPrivate, let vol = Self.layer(config), vol.isSimpleProfile,
           VTIsHardwareDecodeSupported(kCMVideoCodecType_MPEG4Video),
           let format = VtPictureDecoder.format(kCMVideoCodecType_MPEG4Video, width: vol.width, height: vol.height,

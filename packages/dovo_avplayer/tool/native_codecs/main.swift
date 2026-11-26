@@ -25,6 +25,8 @@
 //
 // Decoder checks against a reference decode: `audiopcm file out.f32 [track]` writes a file's audio
 // as interleaved float32, `videoyuv file out.yuv [max]` its pictures as I420 (times in out.yuv.txt),
+// `videoraw file out.raw [max]` its pictures as the decoder made them (each plane at its own size and
+// sample width, chroma de-interleaved; "time WxH chromaWxchromaH bytes" per picture in out.raw.txt),
 // `packets file out.txt` every packet as text.
 
 import AVFoundation
@@ -47,7 +49,7 @@ guard args.count >= 3 else { fail("usage: native_codecs dts|thd|mkvaudio|rewrap|
 // Modes that read the file through a reader don't load it whole.
 let data: Data = {
   if ["mkvaudio", "rewrap", "hls", "hlsserve", "selfcheck", "demux", "bdinfo", "bdmake", "audiopcm", "videoyuv",
-      "packets"].contains(args[1]) { return Data() }
+      "videoraw", "packets"].contains(args[1]) { return Data() }
   guard let bytes = FileManager.default.contents(atPath: args[2]) else { fail("can't read the file") }
   return bytes
 }()
@@ -395,6 +397,48 @@ case "videoyuv":
   write(decoder.flush())
   try! times.write(toFile: args[3] + ".txt", atomically: true, encoding: .utf8)
   print("videoyuv \(track.codecId) \(decoder.width)x\(decoder.height) packets=\(packets) pictures=\(pictures) in \(String(format: "%.3f", Date().timeIntervalSince(started)))s")
+case "videoraw":
+  guard args.count >= 4, let reader = MediaReaders.open(URL(fileURLWithPath: args[2])) else { fail("usage: videoraw <file> <out.raw> [max]") }
+  let limit = args.count > 4 ? Int(args[4]) ?? Int.max : Int.max
+  guard let track = reader.tracks.first(where: { $0.kind == .video }) else { fail("no video track") }
+  guard let decoder = NativeVideoDecoders.make(for: track) else { fail("\(track.codecId): no decoder") }
+  FileManager.default.createFile(atPath: args[3], contents: nil)
+  let handle = FileHandle(forWritingAtPath: args[3])!
+  var lines = "", pictures = 0
+  func write(_ list: [NativePicture]) {
+    for picture in list where pictures < limit {
+      let buffer = picture.pixels
+      CVPixelBufferLockBaseAddress(buffer, .readOnly)
+      defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+      let w = CVPixelBufferGetWidthOfPlane(buffer, 0), h = CVPixelBufferGetHeightOfPlane(buffer, 0)
+      let cw = CVPixelBufferGetWidthOfPlane(buffer, 1), ch = CVPixelBufferGetHeightOfPlane(buffer, 1)
+      let lumaRow = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
+      let bytes = lumaRow >= 2 * w && CVPixelBufferGetBytesPerRowOfPlane(buffer, 1) >= 4 * cw ? 2 : 1
+      var y = Data(), u = Data(), v = Data()
+      let luma = CVPixelBufferGetBaseAddressOfPlane(buffer, 0)!.assumingMemoryBound(to: UInt8.self)
+      for row in 0..<h { y.append(luma + row * lumaRow, count: w * bytes) }
+      let chroma = CVPixelBufferGetBaseAddressOfPlane(buffer, 1)!.assumingMemoryBound(to: UInt8.self)
+      let chromaRow = CVPixelBufferGetBytesPerRowOfPlane(buffer, 1)
+      for row in 0..<ch {
+        let p = chroma + row * chromaRow
+        for col in 0..<cw {
+          u.append(p + 2 * col * bytes, count: bytes)
+          v.append(p + (2 * col + 1) * bytes, count: bytes)
+        }
+      }
+      handle.write(y + u + v)
+      lines += "\(picture.ptsNs / 1_000_000) \(w)x\(h) \(cw)x\(ch) \(bytes)\n"
+      pictures += 1
+    }
+  }
+  while let p = reader.nextPacket() {
+    guard p.track == track.number else { continue }
+    write(decoder.decode(p.data, ptsNs: p.ptsNs, dtsNs: p.dtsNs, keyframe: p.keyframe))
+    if pictures >= limit { break }
+  }
+  write(decoder.flush())
+  try! lines.write(toFile: args[3] + ".txt", atomically: true, encoding: .utf8)
+  print("videoraw \(track.codecId) pictures=\(pictures)")
 case "packets":
   // Every packet of a file through its reader, as plain text for decoder work: per track
   // "T number kind codecId rate channels width height privateHex", then per packet

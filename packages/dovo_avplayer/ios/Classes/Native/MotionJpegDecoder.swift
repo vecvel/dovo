@@ -8,7 +8,8 @@
 //   with an Accelerate conversion to 4:2:0.
 // - Capture-card frames often leave out their Huffman tables (the stream relies on T.81 Annex K's
 //   example tables): a frame with no DHT segment gets those tables inserted before its scan.
-// - Interlaced frames store two field pictures in one packet: both are decoded and woven.
+// - Interlaced frames store two field pictures in one packet: both are decoded and woven, the first
+//   one into the top or bottom lines by the field order.
 
 import Accelerate
 import CoreGraphics
@@ -22,6 +23,10 @@ final class MotionJpegDecoder: NativeVideoDecoder {
   private(set) var width: Int
   private(set) var height: Int
   private let durationNs: Int64?
+  /// Interlaced packets carry the bottom field first.
+  private let firstFieldBottom: Bool
+  /// The picture height when the coded picture is taller (Avid).
+  private let cropHeight: Int?
   private var session: VtPictureDecoder?
   private var sessionSize = (0, 0)
   private var pool: BiPlanarPicturePool?
@@ -30,19 +35,54 @@ final class MotionJpegDecoder: NativeVideoDecoder {
     width = track.width
     height = track.height
     durationNs = track.defaultDurationNs
+    // Field order: the container's when it gives one; AVI "MJPG" capture files that don't are
+    // bottom field first (the capture cards' convention, which the reference decoder follows).
+    firstFieldBottom = track.fieldOrder == 6 || track.fieldOrder == 9
+      || (track.fieldOrder == 2 && track.fourCC == "MJPG")
+    // Avid's codec codes extra lines above the picture: the container's height is the picture.
+    cropHeight = ["AVRN", "AVDJ"].contains(track.fourCC ?? "") && track.height > 0 ? track.height : nil
   }
 
   func decode(_ packet: Data, ptsNs: Int64, dtsNs: Int64?, keyframe: Bool) -> [NativePicture] {
     let images = Self.split(packet)
     guard let first = images.first else { return [] }
-    if images.count >= 2, let top = picture(images[0], ptsNs), let bottom = picture(images[1], ptsNs),
-       let woven = weave(top, bottom) {
+    if images.count >= 2, let first = picture(images[0], ptsNs), let second = picture(images[1], ptsNs),
+       let woven = firstFieldBottom ? weave(second, first) : weave(first, second) {
       return [NativePicture(pixels: woven, ptsNs: ptsNs, durationNs: durationNs)]
     }
-    guard let pixels = picture(first, ptsNs) else { return [] }
+    guard var pixels = picture(first, ptsNs) else { return [] }
+    if let crop = cropHeight, crop < CVPixelBufferGetHeight(pixels), let cut = cropped(pixels, height: crop) {
+      pixels = cut
+    }
     width = CVPixelBufferGetWidth(pixels)
     height = CVPixelBufferGetHeight(pixels)
     return [NativePicture(pixels: pixels, ptsNs: ptsNs, durationNs: durationNs)]
+  }
+
+  /// The bottom [h] lines of [source] in a buffer of that height (Avid pictures carry their extra
+  /// lines at the top).
+  private func cropped(_ source: CVPixelBuffer, height h: Int) -> CVPixelBuffer? {
+    let w = CVPixelBufferGetWidth(source)
+    if pool?.width != w || pool?.height != h { pool = BiPlanarPicturePool(width: w, height: h) }
+    guard let out = pool?.make() else { return nil }
+    CVPixelBufferLockBaseAddress(out, [])
+    CVPixelBufferLockBaseAddress(source, .readOnly)
+    defer {
+      CVPixelBufferUnlockBaseAddress(out, [])
+      CVPixelBufferUnlockBaseAddress(source, .readOnly)
+    }
+    for plane in 0..<2 {
+      guard let dst = CVPixelBufferGetBaseAddressOfPlane(out, plane),
+            let src = CVPixelBufferGetBaseAddressOfPlane(source, plane) else { return nil }
+      let dstStride = CVPixelBufferGetBytesPerRowOfPlane(out, plane)
+      let srcStride = CVPixelBufferGetBytesPerRowOfPlane(source, plane)
+      let bytes = min(srcStride, dstStride)
+      let skip = CVPixelBufferGetHeightOfPlane(source, plane) - CVPixelBufferGetHeightOfPlane(out, plane)
+      for row in 0..<CVPixelBufferGetHeightOfPlane(out, plane) {
+        (dst + row * dstStride).copyMemory(from: src + (row + skip) * srcStride, byteCount: bytes)
+      }
+    }
+    return out
   }
 
   func flush() -> [NativePicture] { [] }

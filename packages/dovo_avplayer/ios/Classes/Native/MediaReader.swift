@@ -35,6 +35,8 @@ struct MediaTrack {
   var codecId = ""
   /// The codec configuration in the form Matroska stores it (avcC, hvcC, AudioSpecificConfig, …).
   var codecPrivate: Data?
+  /// The container's FourCC for the codec (AVI / VFW tracks), upper-cased: some decoders follow the encoder it names.
+  var fourCC: String?
   var language: String?
   var name: String?
   var isDefault = true
