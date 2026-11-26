@@ -597,6 +597,12 @@ enum Vc1IntraX8Transform {
   /// Filters the edge before [p] over eight lines: [across] steps over the edge (stride for the
   /// top edge, 1 for the left one), [along] to the next line.
   static func loopFilter(_ p: UnsafeMutablePointer<UInt8>, across a: Int, along: Int, quant: Int) {
+    if NativeSimd.enabled { dovo_x8_loop_filter(p, a, along, Int32(clamping: quant)) } else {
+      loopFilterReference(p, across: a, along: along, quant: quant)
+    }
+  }
+
+  static func loopFilterReference(_ p: UnsafeMutablePointer<UInt8>, across a: Int, along: Int, quant: Int) {
     let ql = (quant + 10) >> 3
     var q = p
     for _ in 0..<8 {

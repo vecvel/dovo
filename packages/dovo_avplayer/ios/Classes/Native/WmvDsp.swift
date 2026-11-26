@@ -135,12 +135,20 @@ enum WmvIdct {
 
   /// An 8-wide, 4-high block (coefficients in the first four rows of [b]) added to [dst].
   static func add8x4(_ b: UnsafeMutablePointer<Int16>, _ dst: UnsafeMutablePointer<UInt8>, _ stride: Int) {
+    if NativeSimd.enabled { dovo_wmv_add8x4(b, dst, stride) } else { add8x4Reference(b, dst, stride) }
+  }
+
+  static func add8x4Reference(_ b: UnsafeMutablePointer<Int16>, _ dst: UnsafeMutablePointer<UInt8>, _ stride: Int) {
     for i in 0..<4 { row8(b + i * 8) }
     for i in 0..<8 { column4Add(b + i, dst + i, stride) }
   }
 
   /// A 4-wide, 8-high block (coefficients in the first four columns of [b]) added to [dst].
   static func add4x8(_ b: UnsafeMutablePointer<Int16>, _ dst: UnsafeMutablePointer<UInt8>, _ stride: Int) {
+    if NativeSimd.enabled { dovo_wmv_add4x8(b, dst, stride) } else { add4x8Reference(b, dst, stride) }
+  }
+
+  static func add4x8Reference(_ b: UnsafeMutablePointer<Int16>, _ dst: UnsafeMutablePointer<UInt8>, _ stride: Int) {
     for i in 0..<8 { row4(b + i * 8) }
     for i in 0..<4 { column8Add(b + i, dst + i, stride) }
   }
@@ -185,6 +193,13 @@ enum WmvMspel {
   /// One 8×8 block at phase [dxy] (0…7: copy, ¼ h, ½ h, ¾ h, ½ v, ¼ h ½ v, ½ h ½ v, ¾ h ½ v).
   static func block(_ dxy: Int, _ dst: UnsafeMutablePointer<UInt8>, _ src: UnsafePointer<UInt8>, _ stride: Int,
                     scratch: UnsafeMutablePointer<UInt8>) {
+    if NativeSimd.enabled { dovo_wmv_mspel(Int32(dxy), dst, src, stride) } else {
+      blockReference(dxy, dst, src, stride, scratch: scratch)
+    }
+  }
+
+  static func blockReference(_ dxy: Int, _ dst: UnsafeMutablePointer<UInt8>, _ src: UnsafePointer<UInt8>, _ stride: Int,
+                             scratch: UnsafeMutablePointer<UInt8>) {
     let halfH = scratch, halfV = scratch + 88, halfHV = scratch + 152
     switch dxy {
     case 0:
@@ -241,11 +256,20 @@ enum WmvLoopFilter {
 
   /// A horizontal edge (rows above and below [p]).
   static func horizontalEdge(_ p: UnsafeMutablePointer<UInt8>, _ stride: Int, _ qscale: Int) {
-    edge(p, step: stride, along: 1, qscale: qscale)
+    if NativeSimd.enabled { dovo_wmv_loop_filter_edge(p, stride, 1, Int32(clamping: qscale)) } else {
+      edge(p, step: stride, along: 1, qscale: qscale)
+    }
   }
 
   /// A vertical edge (columns left and right of [p]).
   static func verticalEdge(_ p: UnsafeMutablePointer<UInt8>, _ stride: Int, _ qscale: Int) {
-    edge(p, step: 1, along: stride, qscale: qscale)
+    if NativeSimd.enabled { dovo_wmv_loop_filter_edge(p, 1, stride, Int32(clamping: qscale)) } else {
+      edge(p, step: 1, along: stride, qscale: qscale)
+    }
+  }
+
+  /// The Swift reference of both edges, for the kernel checks.
+  static func edgeReference(_ p: UnsafeMutablePointer<UInt8>, step: Int, along: Int, qscale: Int) {
+    edge(p, step: step, along: along, qscale: qscale)
   }
 }

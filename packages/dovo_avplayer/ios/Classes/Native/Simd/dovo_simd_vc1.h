@@ -33,6 +33,17 @@ void dovo_vc1_legacy_add8x8(int16_t *block, uint8_t *dst, ptrdiff_t stride);
 void dovo_wmv_idct8x8(int16_t *block);
 /// The X8 intra 8x8 inverse transform added to dst (the block keeps the row results).
 void dovo_x8_idct_add(int16_t *block, uint8_t *dst, ptrdiff_t stride);
+// WMV 7/8 adaptive transform halves added to the picture: an 8-wide, 4-high block (coefficients
+// in the first four rows) and a 4-wide, 8-high one (the first four columns); the block keeps the
+// row pass, as the reference leaves it.
+void dovo_wmv_add8x4(int16_t *block, uint8_t *dst, ptrdiff_t stride);
+void dovo_wmv_add4x8(int16_t *block, uint8_t *dst, ptrdiff_t stride);
+// One WMV mspel 8x8 block at phase dxy (0-7).
+void dovo_wmv_mspel(int dxy, uint8_t *dst, const uint8_t *src, ptrdiff_t stride);
+// The WMV in-loop filter across one 8-sample edge at p ([step] across the edge, [along] to the next line).
+void dovo_wmv_loop_filter_edge(uint8_t *p, ptrdiff_t step, ptrdiff_t along, int32_t qscale);
+// The X8 intra edge filter before p over eight lines.
+void dovo_x8_loop_filter(uint8_t *p, ptrdiff_t across, ptrdiff_t along, int32_t quant);
 
 /// The MPEG-4 Part 2 8x8 IDCT in place, clipped to -256...255.
 void dovo_m4v_idct(int16_t *block);
