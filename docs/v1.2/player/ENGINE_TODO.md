@@ -270,3 +270,27 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
       system image library or NEON. Instant even on large photos.
 - [ ] Not worth moving (run once, or wait on disk or network): LUT and subtitle parsing, media and
       document inspection, speed-test byte handling.
+
+### 7.5 Size budget: about 75–85 MB through 1.3 (owner 2026-11-26)
+
+Today 63.6 MB (app bundle, clean release build). Everything planned through 1.3 would reach about
+100–110 MB as planned: remaining engine work +3–5, S6 +27–28 (the stock sherpa-onnx runtime alone
++26), S7 +1–2, S8 +3–5, S9 +1–3, S10 +1–2, 1.3 camera/scan/OCR/QR +2–4. The owner's budget is
+**about 75–85 MB**. How we stay inside it:
+
+- [ ] **Speaker labels on Core ML instead of the bundled sherpa-onnx runtime on iOS** (saves about
+      25 MB, the biggest lever). A spike at the start of resuming S6: convert the pyannote
+      segmentation 3.0 and TitaNet-small models to Core ML (`coremltools`, an owner-approved build
+      tool download), run them with the system's Core ML, and compare segments and speaker
+      clusters with the sherpa-onnx output on the synthetic set (same speakers, boundaries within
+      a tolerance). Go: AIS-45 uses Core ML on iOS and the `sherpa_onnx` package leaves the iOS
+      build; Android keeps its own path (its feature-module plan). No-go: report the size and
+      what failed before S6 goes on. The models still download after consent, never bundled.
+- [ ] **The quick wins in 7.1**: Dart symbols stripped (`--split-debug-info`, `--obfuscate`),
+      the system SQLite on iOS, the engine build flags (together about −5–7 MB).
+- [ ] **Models stay downloads after consent** (speech, speakers, beauty): never in the bundle.
+- [ ] **Cleanup every round** (AGENTS.md): replaced code, assets and dependencies leave in the
+      same change.
+- [ ] **A size line in every slice's release candidate (S<n>-R)**: record the app size of the
+      clean release build next to the previous candidate's; growth beyond the slice's estimate
+      above, or a total over 85 MB, is a defect to fix before the gate closes.
