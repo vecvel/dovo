@@ -1519,9 +1519,9 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
             }
           }
           // One colocated vector predicts 16×16, except in quarter-sample streams, where the
-          // four (equal) vectors predict as 8×8 blocks with the four-vector chroma (some
-          // encoders predict 16×16 there too).
-          blockType = four || (qpel && !quirks.directBlocksize16) ? 2 : 0
+          // four (equal) vectors predict as 8×8 blocks with the four-vector chroma, whatever the
+          // encoder (the reference decoder never takes the 16×16 variant of the old encoders).
+          blockType = four || qpel ? 2 : 0
         }
       }
       guard ok else {

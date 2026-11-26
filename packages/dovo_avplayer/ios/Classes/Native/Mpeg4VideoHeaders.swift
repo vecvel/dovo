@@ -588,8 +588,6 @@ struct M4vEncoder {
 /// Decoding choices that follow the encoder (each one what that encoder's own decoder did, so
 /// its pictures come out as it meant them; the reference decoder makes the same choices).
 struct M4vQuirks {
-  /// Direct mode over a one-vector colocated macroblock predicts 16×16 even with quarter samples.
-  var directBlocksize16 = false
   /// Half-sample field vectors take chroma's vertical position without rounding up.
   var fieldChromaFloor = false
   /// Quarter-sample 16×16 chroma rounds the halved vector up (1) or by a table (2); 0 truncates.
@@ -611,7 +609,6 @@ struct M4vQuirks {
     if below(e.openBuild, 2) { qpelChroma = max(qpelChroma, 1) }
     displayEdges = below(e.openBuild, 13) || below(e.libraryBuild, 4670) || below(e.commercialVersion, 500)
     dcNoClip = below(e.openBuild, 33) || below(e.libraryBuild, 4713)
-    directBlocksize16 = below(e.libraryBuild, 4655) || e.commercialVersion >= 0
     fieldChromaFloor = e.commercialVersion >= 0
     encoderIdct = e.openBuild >= 0
   }
