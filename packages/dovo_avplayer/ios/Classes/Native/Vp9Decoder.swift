@@ -744,10 +744,12 @@ final class Vp9Decoder: NativeVideoDecoder {
     // Tile columns in mi units and superblocks; the tile row of each superblock row.
     let colStart = (0...tileCols).map { offset($0, f.miCols, h.tileColsLog2) }
     let rowStart = (0...tileRows).map { offset($0, f.miRows, h.tileRowsLog2) }
+    // A tile ends in mi units; its last superblock may be a partial one (a picture size off the
+    // 64-sample grid), which belongs to it too.
     var tileOfColumn = [Int](repeating: 0, count: sbCols)
-    for t in 0..<tileCols { for c in (colStart[t] >> 3)..<(colStart[t + 1] >> 3) { tileOfColumn[c] = t } }
+    for t in 0..<tileCols { for c in (colStart[t] >> 3)..<min((colStart[t + 1] + 7) >> 3, sbCols) { tileOfColumn[c] = t } }
     var tileRowOfRow = [Int](repeating: 0, count: sbRows)
-    for t in 0..<tileRows { for r in (rowStart[t] >> 3)..<(rowStart[t + 1] >> 3) { tileRowOfRow[r] = t } }
+    for t in 0..<tileRows { for r in (rowStart[t] >> 3)..<min((rowStart[t + 1] + 7) >> 3, sbRows) { tileRowOfRow[r] = t } }
 
     // A ring of superblock rows carries parsed blocks to reconstruction.
     let slots = min(sbRows, threads + 1)

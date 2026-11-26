@@ -24,7 +24,7 @@ enum NativeMediaNames {
     "V_PRORES": "Apple ProRes", "V_VC1": "VC-1",
     "A_AAC": "AAC", "A_AC3": "AC-3 (Dolby Digital)", "A_EAC3": "E-AC-3 (Dolby Digital Plus)",
     "A_TRUEHD": "Dolby TrueHD", "A_MLP": "MLP", "A_DTS": "DTS", "A_DTS/UHD": "DTS:X (DTS-UHD)", "A_FLAC": "FLAC",
-    "A_ALAC": "Apple Lossless", "A_OPUS": "Opus", "A_OPUS/TS": "Opus", "A_VORBIS": "Vorbis", "A_MPEG/L1": "MPEG Layer I",
+    "A_ALAC": "Apple Lossless", "A_OPUS": "Opus", "A_VORBIS": "Vorbis", "A_MPEG/L1": "MPEG Layer I",
     "A_MPEG/L2": "MPEG Layer II", "A_MPEG/L3": "MP3", "A_SPEEX": "Speex", "A_G711": "G.711",
     "A_PCM/INT/LIT": "PCM", "A_PCM/INT/BIG": "PCM", "A_PCM/FLOAT/IEEE": "PCM (float)",
     "A_PCM/FLOAT/IEEE/BE": "PCM (float)", "A_MS/ACM": "Windows Media Audio",

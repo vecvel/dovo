@@ -373,11 +373,30 @@ final class Mp4Demuxer: MediaReader {
           let cmov = child(b, moov.body, "cmov"), let dcom = child(b, cmov.body, "dcom"), dcom.body.count >= 4,
           fourCC(b, dcom.body.lowerBound) == "zlib", let cmvd = child(b, cmov.body, "cmvd"), cmvd.body.count > 6 else { return nil }
     let size = Bytes.u32be(b, cmvd.body.lowerBound)
-    guard size >= 8, size < 256 << 20,
+    guard size >= 8, size < 64 << 20, cmvd.body.count > 10,
           let plain = MkvDemuxer.inflate(Data(b[(cmvd.body.lowerBound + 4)..<cmvd.body.upperBound]), limit: size) else { return nil }
     let out = [UInt8](plain)
-    guard out.count >= 8, fourCC(out, 4) == "moov" else { return nil }
+    // The zlib stream's Adler-32 (its last four bytes) must match: damaged data inflates to garbage.
+    guard out.count >= 8, fourCC(out, 4) == "moov", Self.adler32(out) == UInt32(Bytes.u32be(b, cmvd.body.upperBound - 4))
+    else { return nil }
     return out
+  }
+
+  /// The Adler-32 checksum of [b] (RFC 1950).
+  private static func adler32(_ b: [UInt8]) -> UInt32 {
+    var a: UInt32 = 1, s: UInt32 = 0
+    var i = 0
+    while i < b.count {
+      let end = min(b.count, i + 5552)
+      while i < end {
+        a &+= UInt32(b[i])
+        s &+= a
+        i += 1
+      }
+      a %= 65521
+      s %= 65521
+    }
+    return s << 16 | a
   }
 
   // MARK: - Movie
@@ -608,7 +627,8 @@ final class Mp4Demuxer: MediaReader {
           // One entry per PCM frame would cost 20 bytes of table per frame: runs are built below.
           pcmFrames = (fixed, n)
         } else if fixed != 0 {
-          sizes = [UInt32](repeating: UInt32(fixed), count: min(n, Self.maxSamples))
+          // No more samples of that size than the file holds (a damaged count claims millions).
+          sizes = [UInt32](repeating: UInt32(fixed), count: min(n, Self.maxSamples, Int(source.size / Int64(fixed)) + 1))
         } else {
           sizes.reserveCapacity(min(n, (end - i) / 4))
           for k in 0..<Self.entries(n, from: i + 12, to: end, size: 4) { sizes.append(UInt32(Bytes.u32be(b, i + 12 + 4 * k))) }
@@ -768,6 +788,8 @@ final class Mp4Demuxer: MediaReader {
   private func groupPackets(_ t: Track, frames: Int, packet: (frames: Int, bytes: Int), _ chunkOffsets: [Int64],
                             _ stsc: [(first: Int, perChunk: Int, desc: Int)], delta: Int64) {
     guard frames > 0, !chunkOffsets.isEmpty, !stsc.isEmpty else { return }
+    // No more packets than the file has bytes for (a damaged table claims billions of frames).
+    let most = min(Self.maxSamples, Int(min(source.size / Int64(max(packet.bytes, 1)) + 1, Int64(Self.maxSamples))))
     var frame = 0
     for (r, run) in stsc.enumerated() {
       let lastChunk = r + 1 < stsc.count ? stsc[r + 1].first - 1 : chunkOffsets.count
@@ -775,7 +797,7 @@ final class Mp4Demuxer: MediaReader {
       for chunk in run.first...min(lastChunk, chunkOffsets.count) {
         var offset = chunkOffsets[chunk - 1]
         var left = min(run.perChunk, frames - frame)
-        while left > 0, t.offsets.count < Self.maxSamples {
+        while left > 0, t.offsets.count < most {
           t.offsets.append(offset)
           t.sizes.append(UInt32(packet.bytes))
           t.dts.append(Int64(frame) &* delta)
@@ -783,9 +805,9 @@ final class Mp4Demuxer: MediaReader {
           frame += min(left, packet.frames)
           left -= min(left, packet.frames)
         }
-        if frame >= frames || t.offsets.count >= Self.maxSamples { break }
+        if frame >= frames || t.offsets.count >= most { break }
       }
-      if frame >= frames || t.offsets.count >= Self.maxSamples { break }
+      if frame >= frames || t.offsets.count >= most { break }
     }
     t.lastDuration = Int64(packet.frames) &* delta
   }
