@@ -159,7 +159,10 @@ final class WmvDecoder: NativeVideoDecoder {
       decodeMacroblocks(&r, into: frame)
     }
     if version == .mpeg4v3, isIntraPicture { readTrailingExtension(&r) }
-    frame.extendEdges(visibleWidth: width, visibleHeight: height)
+    // Motion reads past the picture as if its edge samples repeated outwards from the macroblock
+    // grid (the coded size), not from the display size: the samples decoded beyond the display
+    // size stay part of the reference.
+    frame.extendEdges(visibleWidth: mbW * 16, visibleHeight: mbH * 16)
     work = reference
     reference = frame
     haveReference = true
@@ -339,6 +342,7 @@ final class WmvDecoder: NativeVideoDecoder {
     intraSerial[mb] = -1
     for k in 0..<4 { codedBlock[lumaIndex(mbx, mby, k)] = 0 }
     if haveReference {
+      hshift = 0
       predict(frame, mbx: mbx, mby: mby, mv: .zero)
     } else {
       for row in 0..<16 { frame.y.pointer(mbx * 16, mby * 16 + row).update(repeating: 128, count: 16) }
@@ -363,8 +367,9 @@ final class WmvDecoder: NativeVideoDecoder {
         mvs[mb] = .zero
         intraSerial[mb] = -1
         for k in 0..<4 { codedBlock[lumaIndex(mbx, mby, k)] = 0 }
-        predict(frame, mbx: mbx, mby: mby, mv: .zero)
+        // A skipped macroblock copies the reference: no quarter-sample step left from the last one.
         hshift = 0
+        predict(frame, mbx: mbx, mby: mby, mv: .zero)
         if version == .wmv2 { skippedThisPicture(mb, true) }
         return true
       }
@@ -500,11 +505,22 @@ final class WmvDecoder: NativeVideoDecoder {
     }
     // Chroma: half-sample, the vector halved with quarter positions rounded to half.
     let cx = (mv.x >> 1) | (mv.x & 1), cy = (mv.y >> 1) | (mv.y & 1)
-    let ix = max(-16, min(x / 2 + Int(cx >> 1), ref.cb.width + 6))
-    let iy = max(-16, min(y / 2 + Int(cy >> 1), ref.cb.height + 6))
+    var ix = x / 2 + Int(cx >> 1), iy = y / 2 + Int(cy >> 1)
+    var dx = Int(cx & 1), dy = Int(cy & 1)
+    if version == .wmv2, mspel {
+      // With mspel the chroma position is held within half the display size, its half-sample
+      // step dropped at the right and bottom limits.
+      ix = max(-8, min(ix, width >> 1))
+      iy = max(-8, min(iy, height >> 1))
+      if ix == width >> 1 { dx = 0 }
+      if iy == height >> 1 { dy = 0 }
+    } else {
+      ix = max(-16, min(ix, ref.cb.width + 6))
+      iy = max(-16, min(iy, ref.cb.height + 6))
+    }
     for (src, dst) in [(ref.cb, frame.cb), (ref.cr, frame.cr)] {
       M4vMotion.halfPel(UnsafePointer(src.pointer(ix, iy)), src.stride, dst.pointer(x / 2, y / 2), dst.stride, w: 8, h: 8,
-                        dx: Int(cx & 1), dy: Int(cy & 1), rounding: noRounding, average: false)
+                        dx: dx, dy: dy, rounding: noRounding, average: false)
     }
   }
 
@@ -622,7 +638,9 @@ final class WmvDecoder: NativeVideoDecoder {
         if negative { level = -level }
       }
       pos += run
-      if pos > 63 { return last == 1 }
+      // A coefficient past the block (or a non-final one on its last position) ends the block
+      // without being stored, as the reference decoder does with such overflowing streams.
+      if pos > 63 || (pos == 63 && last == 0) { return true }
       blk[Int(scan[pos])] = intra ? Int16(clamping: level) : dequant(level)
       pos += 1
       if last == 1 { return true }

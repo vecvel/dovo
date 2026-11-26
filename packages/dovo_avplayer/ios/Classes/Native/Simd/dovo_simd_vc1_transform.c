@@ -156,18 +156,7 @@ static inline void mpegCol(const V *b, V *o) {
   o[6] = VSHR(VSUB(x3, x2), 14); o[7] = VSHR(VSUB(x7, x1), 14);
 }
 
-// 181 * x rounded >> 8: 32-bit wrapping for the X8 blocks; exact (64-bit product) for WMV 7/8,
-// whose reference computes in 64 bits.
-#if defined(__ARM_NEON)
-static inline V oddWide(V x) {
-  int64x2_t lo = vmull_n_s32(vget_low_s32(x), 181), hi = vmull_high_n_s32(x, 181);
-  lo = vshrq_n_s64(vaddq_s64(lo, vdupq_n_s64(128)), 8);
-  hi = vshrq_n_s64(vaddq_s64(hi, vdupq_n_s64(128)), 8);
-  return vcombine_s32(vmovn_s64(lo), vmovn_s64(hi));
-}
-#else
-static inline V oddWide(V x) { return (int32_t)(((int64_t)x * 181 + 128) >> 8); }
-#endif
+// 181 * x rounded >> 8 with the product wrapping at 32 bits, as both references compute it.
 static inline V oddWrap(V x) { return VSHR(VADD(VMUL(x, 181), VDUP(128)), 8); }
 
 enum { kV0 = 2048 };
@@ -217,8 +206,8 @@ enum { kV0 = 2048 };
     o[7] = VSHR(VADD(VSUB(VSUB(VADD(a0, a2), a1), a5), r), 14); \
   }
 
-ELEVEN_BIT_ROW(wmvRow, oddWide)
-ELEVEN_BIT_COL(wmvCol, oddWide)
+ELEVEN_BIT_ROW(wmvRow, oddWrap)
+ELEVEN_BIT_COL(wmvCol, oddWrap)
 ELEVEN_BIT_ROW(x8Row, oddWrap)
 ELEVEN_BIT_COL(x8Col, oddWrap)
 
@@ -259,7 +248,6 @@ static inline void legacyCol8(const V *s, V *o) {
 }
 
 __attribute__((unused)) static inline uint8_t clampByte(int32_t v) { return (uint8_t)(v < 0 ? 0 : (v > 255 ? 255 : v)); }
-__attribute__((unused)) static inline int16_t clampShort(int32_t v) { return (int16_t)(v < -32768 ? -32768 : (v > 32767 ? 32767 : v)); }
 
 #if defined(__ARM_NEON)
 
@@ -494,7 +482,8 @@ void dovo_wmv_idct8x8(int16_t *block) {
   for (int i = 0; i < 8; i++) { left[i] = vmovl_s16(vget_low_s16(r[i])); right[i] = vmovl_high_s16(r[i]); }
   wmvCol(left, cl);
   wmvCol(right, cr);
-  for (int i = 0; i < 8; i++) vst1q_s16(block + i * 8, vcombine_s16(vqmovn_s32(cl[i]), vqmovn_s32(cr[i])));
+  // Truncated to 16 bits, as the reference stores its column results.
+  for (int i = 0; i < 8; i++) vst1q_s16(block + i * 8, vcombine_s16(vmovn_s32(cl[i]), vmovn_s32(cr[i])));
 }
 
 void dovo_x8_idct_add(int16_t *block, uint8_t *dst, ptrdiff_t stride) {
@@ -689,7 +678,7 @@ void dovo_wmv_idct8x8(int16_t *block) {
     V s[8], o[8];
     for (int r = 0; r < 8; r++) s[r] = block[r * 8 + c];
     wmvCol(s, o);
-    for (int r = 0; r < 8; r++) block[r * 8 + c] = clampShort(o[r]);
+    for (int r = 0; r < 8; r++) block[r * 8 + c] = (int16_t)o[r];
   }
 }
 

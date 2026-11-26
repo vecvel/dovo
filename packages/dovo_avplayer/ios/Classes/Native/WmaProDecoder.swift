@@ -585,7 +585,7 @@ final class WmaProDecoder: NativePcmDecoder {
     }
 
     if transmit {
-      var quantStep = 90 * bitsPerSample >> 4
+      var quantStep = (90 * bitsPerSample) >> 4
       transmitNumVecCoeffs = gb.bit()
       if transmitNumVecCoeffs {
         let bits = Self.log2((len + 3) / 4) + 1
