@@ -326,6 +326,23 @@ void main() {
         expect(find.text('Replaced'), findsNothing);
         expectNoErrors(tester);
       });
+
+      testWidgets('a toast action runs and the toast goes away (it used to freeze on screen)', (tester) async {
+        late BuildContext ctx;
+        await pumpKit(tester, surface, Builder(builder: (context) {
+          ctx = context;
+          return const SizedBox.expand();
+        }));
+        var opened = 0;
+        DovoToast.show(ctx, 'Saved as Beach.pdf', actionLabel: 'Open', onAction: () => opened++, duration: const Duration(seconds: 8));
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.tap(find.text('Open'));
+        await tester.pump();
+        expect(opened, 1);
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(find.text('Saved as Beach.pdf'), findsNothing, reason: 'gone well before its 8 s');
+        expectNoErrors(tester);
+      });
     });
   }
 }

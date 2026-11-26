@@ -1115,7 +1115,11 @@ class _PdfViewerState extends State<PdfViewer> {
           return Row(children: [Expanded(child: view), SizedBox(width: width, child: panel)]);
         }
         final height = (c.maxHeight * 0.48).clamp(160.0, 420.0);
-        return Column(children: [Expanded(child: view), SizedBox(height: height, child: panel)]);
+        // Typing a search lifts the panel onto the keyboard: its colour runs on behind it.
+        return Column(children: [
+          Expanded(child: view),
+          SizedBox(height: height, child: DovoKeyboardSkirt(color: DovoColors.surface, child: panel)),
+        ]);
       },
     );
   }
