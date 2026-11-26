@@ -416,6 +416,7 @@ final class NativeMkvPlayer: NSObject {
       guard let packet = demuxer.nextPacket() else {
         eof = true
         software?.endOfStream()
+        drainAudio()
         break
       }
       reads += 1
@@ -427,6 +428,16 @@ final class NativeMkvPlayer: NSObject {
     sharedBufferedNs = lastEndNs
     if eof { sharedEndNs = lastEndNs }
     lock.unlock()
+  }
+
+  /// At the end of the file: the sound the audio decoder still holds (whole frames the last
+  /// packet carried that only a following packet would have released), right after the rest.
+  private func drainAudio() {
+    guard let decoder = qDecoder, let next = qAudioNextNs ?? (lastEndNs > 0 ? lastEndNs : nil),
+          let decoded = decoder.drain(ptsNs: next) else { return }
+    let sample = qProcessor?.process(decoded) ?? decoded
+    pendingAudio.append(sample)
+    lastEndNs = max(lastEndNs, next + NativeSamples.ns(CMSampleBufferGetDuration(decoded)))
   }
 
   /// Whether [queue] may take more: under [maxPendingNs] of media and [maxPendingCount] buffers.

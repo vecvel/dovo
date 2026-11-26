@@ -404,6 +404,14 @@ func robustProbe(_ options: RobustOptions) {
     }
   }
   for (number, v) in videos { take(v.decoder.flush(), v); _ = number }
+  // What the audio decoders still hold at the end, as the player takes it.
+  for (number, a) in audios {
+    guard let decoded = a.decoder.drain(ptsNs: (stats[number]?.last ?? 0) - a.delayNs) else { continue }
+    let floats = RobustDecoders.pcm(decoded)
+    a.samples += floats.count / max(1, a.decoder.channels)
+    floats.withUnsafeBytes { a.hash.add($0) }
+    if let file = a.file { floats.withUnsafeBytes { file.write(Data($0)) } }
+  }
   for (track, s) in stats.sorted(by: { $0.key < $1.key }) {
     emit("packets \(track) count=\(s.count) keys=\(s.keys) bytes=\(s.bytes) first_ms=\(s.first / 1_000_000) last_ms=\(s.last / 1_000_000) empty=\(s.empty)")
   }

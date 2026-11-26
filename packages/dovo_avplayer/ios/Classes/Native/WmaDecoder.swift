@@ -325,6 +325,24 @@ final class WmaDecoder: NativePcmDecoder {
     for c in 0..<channels { vDSP_vclr(frameOut[c], 1, vDSP_Length(Self.blockMax * 2)) }
   }
 
+  /// The last frame's second half, which only the next frame's overlap would complete: at the end
+  /// of the stream it is the last frameLen samples of the sound.
+  func drain(ptsNs: Int64) -> CMSampleBuffer? {
+    defer { reset() }
+    guard primingFrames == 0 else { return nil }
+    if pcm.count < frameLen * channels { pcm += [Float](repeating: 0, count: frameLen * channels - pcm.count) }
+    pcm.withUnsafeMutableBufferPointer { out in
+      var zero: Float = 0
+      for c in 0..<channels {
+        vDSP_vsadd(frameOut[c], 1, &zero, out.baseAddress! + c, channels, vDSP_Length(frameLen))
+      }
+    }
+    return pcm.withUnsafeBufferPointer {
+      NativePcm.sample(UnsafeBufferPointer(start: $0.baseAddress, count: frameLen * channels), frames: frameLen,
+                       format: outputFormat, ptsNs: ptsNs)
+    }
+  }
+
   /// A packet (it may finish a frame begun before it), the priming frames and one more.
   var preRollNs: Int64 { packetNs + Int64(Double((Self.delayFrames + 2) * frameLen) / sampleRate * 1_000_000_000) }
 

@@ -344,19 +344,24 @@ case "audiopcm":
   guard let format = NativeFormats.audio(track), let decoder = format.makeDecoder() else { fail("\(track.codecId): no decoder") }
   var out = Data(), packets = 0, frames = 0, empty = 0
   let started = Date()
-  while let p = reader.nextPacket() {
-    guard p.track == track.number else { continue }
-    packets += 1
-    guard let sample = decoder.decode(p.data, ptsNs: p.ptsNs), let block = CMSampleBufferGetDataBuffer(sample) else {
-      empty += 1
-      continue
-    }
+  func take(_ sample: CMSampleBuffer?) -> Bool {
+    guard let sample, let block = CMSampleBufferGetDataBuffer(sample) else { return false }
     frames += CMSampleBufferGetNumSamples(sample)
     let length = CMBlockBufferGetDataLength(block)
     var bytes = Data(count: length)
     _ = bytes.withUnsafeMutableBytes { CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: length, destination: $0.baseAddress!) }
     out.append(bytes)
+    return true
   }
+  var endNs: Int64 = 0
+  while let p = reader.nextPacket() {
+    guard p.track == track.number else { continue }
+    packets += 1
+    endNs = p.ptsNs
+    if !take(decoder.decode(p.data, ptsNs: p.ptsNs)) { empty += 1 }
+  }
+  // What the decoder still holds at the end, as the player takes it.
+  _ = take(decoder.drain(ptsNs: endNs))
   try! out.write(to: URL(fileURLWithPath: args[3]))
   print("audiopcm \(track.codecId) rate=\(decoder.sampleRate) ch=\(decoder.channels) packets=\(packets) frames=\(frames) empty=\(empty) in \(String(format: "%.3f", Date().timeIntervalSince(started)))s")
 case "videoyuv":

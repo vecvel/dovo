@@ -24,6 +24,11 @@ protocol NativePcmDecoder: AnyObject {
   /// Forgets the decoder's state (after a seek).
   func reset()
 
+  /// At the end of the stream: the PCM of what the decoder still holds (whole frames whose bits
+  /// came with the last packet but that only a following packet would have released), at
+  /// [ptsNs], or nil. Decoding after it starts over, as after `reset`.
+  func drain(ptsNs: Int64) -> CMSampleBuffer?
+
   /// How much earlier than a seek target decoding has to start for the audio at the target to come
   /// out whole (overlapping transforms, pitch and filter history, Opus's 80 ms convergence).
   var preRollNs: Int64 { get }
@@ -31,6 +36,7 @@ protocol NativePcmDecoder: AnyObject {
 
 extension NativePcmDecoder {
   var preRollNs: Int64 { 0 }
+  func drain(ptsNs: Int64) -> CMSampleBuffer? { nil }
 }
 
 /// Speaker positions in the order a decoder writes its channels (CoreAudio channel labels).

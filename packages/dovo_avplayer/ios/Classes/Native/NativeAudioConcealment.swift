@@ -52,6 +52,16 @@ final class NativeAudioConcealer: NativePcmDecoder {
     lostSinceLast = false
   }
 
+  func drain(ptsNs: Int64) -> CMSampleBuffer? {
+    defer {
+      lastEndNs = nil
+      lastFormat = nil
+      lastFrames.removeAll()
+      lostSinceLast = false
+    }
+    return inner.drain(ptsNs: ptsNs)
+  }
+
   func decode(_ packet: Data, ptsNs: Int64) -> CMSampleBuffer? {
     guard let out = inner.decode(packet, ptsNs: ptsNs) else {
       if !packet.isEmpty, lastEndNs != nil { lostSinceLast = true }
