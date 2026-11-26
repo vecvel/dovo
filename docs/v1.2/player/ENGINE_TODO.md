@@ -275,7 +275,7 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
 
 Today 63.6 MB (app bundle, clean release build). Everything planned through 1.3 would reach about
 100–110 MB as planned: remaining engine work +3–5, S6 +27–28 (the stock sherpa-onnx runtime alone
-+26), S7 +1–2, S8 +3–5, S9 +1–3, S10 +1–2, 1.3 camera/scan/OCR/QR +2–4. The owner's budget is
++26), S7 +1–2, S8 +3–5, S9 +1–3, S10 +1–2, S11 Share on Wi-Fi +1–3, 1.3 camera/scan/OCR/QR +2–4. The owner's budget is
 **about 75–85 MB**. How we stay inside it:
 
 - [ ] **Speaker labels on Core ML instead of the bundled sherpa-onnx runtime on iOS** (saves about
