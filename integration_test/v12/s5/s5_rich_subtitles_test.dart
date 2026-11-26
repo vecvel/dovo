@@ -129,9 +129,9 @@ String _subtitleFixture(String name) {
   return target.path;
 }
 
-/// Brings up the Projects screen from wherever the app is. With DOVO_FILES_HOME on the Home's
-/// Editor tab is the Edit hub (owner 2026-11-22), which the QA-00 driver's `openProjectsFromHome`
-/// does not know (FIX-S5Q-2): the hub's Video "See all" leads to Projects.
+/// Brings up the Projects screen from wherever the app is. The Home's Editor tab is the Edit hub
+/// (owner 2026-11-22), which the QA-00 driver's `openProjectsFromHome` does not know (FIX-S5Q-2):
+/// the hub's Video "See all" leads to Projects.
 Future<void> _toProjects(WidgetTester tester) async {
   if (find.byType(ProjectsScreen).evaluate().isNotEmpty) return;
   if (!E2eApp.hasKey('edit-hub-see-all')) {

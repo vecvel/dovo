@@ -57,7 +57,7 @@ class LibraryInventory {
 class StorageInventory {
   const StorageInventory({this.library, this.thumbnails, this.signatures});
 
-  /// Null without the library (DOVO_FILES_HOME off).
+  /// Null without the library (it could not be opened).
   final LibraryInventory? library;
 
   /// The thumbnail and preview cache (photos, videos, documents); null without it.
@@ -79,10 +79,10 @@ class StorageInventory {
 class StorageInventoryService {
   StorageInventoryService({this.store, this.thumbnails, this.organiser, this.signatures, this.background = true});
 
-  /// The library store; null with DOVO_FILES_HOME off.
+  /// The library store; null when it could not be opened.
   final LibraryStore? store;
 
-  /// The thumbnail service; null with DOVO_FILES_HOME off.
+  /// The thumbnail service; null when it could not be opened.
   final ThumbnailService? thumbnails;
 
   /// Recents; null without a store.

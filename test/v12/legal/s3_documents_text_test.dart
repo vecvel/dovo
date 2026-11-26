@@ -5,12 +5,10 @@
 // shared to Dovo are copies into Dovo folders, the iOS Share Extension's App Group area is
 // app-only, emptied on import, cleared of interrupted shares after 24 hours, holds folder names
 // only and is outside backups; linked-folder documents are only read. The blocks are in the
-// documents exactly when the build has DOVO_FILES_HOME. Run once plain and once with
-// `--dart-define=DOVO_FILES_HOME=true`.
+// documents.
 
 // ignore_for_file: implementation_imports
 
-import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/more/legal_texts.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -64,20 +62,18 @@ void main() {
     }
   });
 
-  test('the text is in the policy and the terms exactly when the build has the Files & Media Home', () {
+  test('the text is in the policy and the terms', () {
     final policyBullets = _bulletsOf(privacyPolicyText).toList();
     for (final bullet in [...documentsStoredBullets, ...documentsPermissionBullets]) {
-      expect(policyBullets.contains(bullet), FeatureFlags.filesHome, reason: bullet.lead ?? bullet.text);
+      expect(policyBullets.contains(bullet), isTrue, reason: bullet.lead ?? bullet.text);
     }
     final headings = termsOfUseText.sections.map((s) => s.heading).toList();
-    expect(headings.contains(documentsTermsSection.heading), FeatureFlags.filesHome);
-    if (FeatureFlags.filesHome) {
-      String sectionOf(LegalBullet b) =>
-          privacyPolicyText.sections.firstWhere((s) => s.blocks.any((x) => x.bullets?.contains(b) ?? false)).heading;
-      expect(sectionOf(documentsStoredBullets.first), 'What Dovo stores on your device');
-      expect(sectionOf(documentsPermissionBullets.first), 'Files and permissions');
-      // Right after the Home's own blocks.
-      expect(headings.indexOf(documentsTermsSection.heading), headings.indexOf(filesHomeTermsSection.heading) + 1);
-    }
+    expect(headings.contains(documentsTermsSection.heading), isTrue);
+    String sectionOf(LegalBullet b) =>
+        privacyPolicyText.sections.firstWhere((s) => s.blocks.any((x) => x.bullets?.contains(b) ?? false)).heading;
+    expect(sectionOf(documentsStoredBullets.first), 'What Dovo stores on your device');
+    expect(sectionOf(documentsPermissionBullets.first), 'Files and permissions');
+    // Right after the Home's own blocks.
+    expect(headings.indexOf(documentsTermsSection.heading), headings.indexOf(filesHomeTermsSection.heading) + 1);
   });
 }

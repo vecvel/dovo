@@ -6,8 +6,8 @@
 //   row); phones keep the list rows;
 // * the Cinema B Home (DESIGN_SYSTEM §10.3): two columns (media ≈ 60 %, lists ≈ 40 %) from 1100 pt,
 //   the grouped lists 2-up on tablets in portrait, one column on phones; Continue watching is a row
-//   of equal-height media cards; with the Files Home the lists are Documents and Folders, and the
-//   playlist cards live on the Playlists screen (DESIGN_SYSTEM §10.4);
+// of equal-height media cards; the lists are Documents and Folders, and the playlist cards live on
+// the Playlists screen (DESIGN_SYSTEM §10.4);
 // * the tab strip has no fixed height: the pills fit their label, every tab keeps an invisible
 //   44 pt minimum target, and the strip grows with the text scale instead of clipping.
 
@@ -32,10 +32,8 @@ Future<LibraryTestEnv> _pump(
   WidgetTester tester,
   Size size, {
   double textScale = 1.0,
-  bool filesHome = true,
   HomeTabSlots slots = HomeTabSlots.none,
 }) async {
-  useFilesHome(filesHome);
   useSurface(tester, TestSurface(size, textScale));
   final env = await LibraryTestEnv.create();
   await seedFixedLibrary(env);
@@ -62,49 +60,42 @@ void main() {
       expect(dovoLibraryInsets(2560), const EdgeInsets.symmetric(horizontal: 32));
     });
 
-    for (final filesHome in [false, true]) {
-      testWidgets('1280 px (flag ${filesHome ? 'on' : 'off'}): the sections span the width minus 32 pt margins', (tester) async {
-        final env = await _pump(tester, const Size(1280, 800), filesHome: filesHome);
-        final columns = find.byKey(const ValueKey('home-two-columns'));
-        expect(columns, findsOneWidget);
-        final rect = tester.getRect(columns);
-        expect(rect.left, moreOrLessEquals(32));
-        expect(rect.right, moreOrLessEquals(1280 - 32));
-        // Media on the left (≈ 60 %), the grouped lists on the right (≈ 40 %).
-        final media = tester.getRect(find.byKey(const ValueKey('home-continue-watching')));
-        // The lists column: Playlists and Folders on the 1.1 Home, Documents and Folders on the
-        // Files Home's `Home` tab (no documents here, so Folders alone).
-        final lists = tester.getRect(find.byKey(ValueKey(filesHome ? 'home-folders' : 'home-playlists')));
-        expect(media.left, moreOrLessEquals(32));
-        expect(lists.right, moreOrLessEquals(1280 - 32));
-        expect(media.width / (media.width + lists.width), closeTo(0.6, 0.01));
-        expect(media.right, lessThan(lists.left));
-        await finishHome(tester, env);
-      });
-    }
+    testWidgets('1280 px: the sections span the width minus 32 pt margins', (tester) async {
+      final env = await _pump(tester, const Size(1280, 800));
+      final columns = find.byKey(const ValueKey('home-two-columns'));
+      expect(columns, findsOneWidget);
+      final rect = tester.getRect(columns);
+      expect(rect.left, moreOrLessEquals(32));
+      expect(rect.right, moreOrLessEquals(1280 - 32));
+      // Media on the left (≈ 60 %), the grouped lists on the right (≈ 40 %).
+      final media = tester.getRect(find.byKey(const ValueKey('home-continue-watching')));
+      // The lists column: Documents and Folders (no documents here, so Folders alone).
+      final lists = tester.getRect(find.byKey(const ValueKey('home-folders')));
+      expect(media.left, moreOrLessEquals(32));
+      expect(lists.right, moreOrLessEquals(1280 - 32));
+      expect(media.width / (media.width + lists.width), closeTo(0.6, 0.01));
+      expect(media.right, lessThan(lists.left));
+      await finishHome(tester, env);
+    });
 
-    for (final filesHome in [false, true]) {
-      testWidgets('768 px portrait (flag ${filesHome ? 'on' : 'off'}): one column with the grouped lists 2-up',
-          (tester) async {
-        final env = await _pump(
-          tester,
-          const Size(768, 1024),
-          filesHome: filesHome,
-          // The Files Home pairs Documents with Folders.
-          slots: HomeTabSlots(documentsOverview: (_) => const SizedBox(key: ValueKey('documents-probe'), height: 120)),
-        );
-        expect(find.byKey(const ValueKey('home-two-columns')), findsNothing);
-        final media = tester.getRect(find.byKey(const ValueKey('home-continue-watching')));
-        final first = tester.getRect(find.byKey(ValueKey(filesHome ? 'home-slot-documents' : 'home-playlists')));
-        final folders = tester.getRect(find.byKey(const ValueKey('home-folders')));
-        expect(media.left, moreOrLessEquals(24));
-        expect(media.right, moreOrLessEquals(768 - 24));
-        expect(first.top, moreOrLessEquals(folders.top));
-        expect(first.left, moreOrLessEquals(24));
-        expect(folders.right, moreOrLessEquals(768 - 24));
-        await finishHome(tester, env);
-      });
-    }
+    testWidgets('768 px portrait: one column with the grouped lists 2-up', (tester) async {
+      final env = await _pump(
+        tester,
+        const Size(768, 1024),
+        // Documents pair with Folders.
+        slots: HomeTabSlots(documentsOverview: (_) => const SizedBox(key: ValueKey('documents-probe'), height: 120)),
+      );
+      expect(find.byKey(const ValueKey('home-two-columns')), findsNothing);
+      final media = tester.getRect(find.byKey(const ValueKey('home-continue-watching')));
+      final first = tester.getRect(find.byKey(const ValueKey('home-slot-documents')));
+      final folders = tester.getRect(find.byKey(const ValueKey('home-folders')));
+      expect(media.left, moreOrLessEquals(24));
+      expect(media.right, moreOrLessEquals(768 - 24));
+      expect(first.top, moreOrLessEquals(folders.top));
+      expect(first.left, moreOrLessEquals(24));
+      expect(folders.right, moreOrLessEquals(768 - 24));
+      await finishHome(tester, env);
+    });
   });
 
   group('card grids', () {

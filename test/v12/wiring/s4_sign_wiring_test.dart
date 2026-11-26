@@ -4,8 +4,7 @@
 // Settings › Privacy rows in lib/wiring/files_home_wiring.dart) over an in-process fixture library
 // and fake dovo_pdf engines:
 //
-// * flag off: no override and Settings unchanged;
-// * flag on: the saved signatures live app-private in `<app support>/signatures` (beside the
+// * the saved signatures live app-private in `<app support>/signatures` (beside the
 //   library root, never in it) on iOS, macOS and Android, none on Windows and Linux or without the
 //   support folder; the file menu's "Sign…" handler and the viewer's "Sign" appear only where the
 //   platform reports the sign tool; Edit › Document lists the saved signatures there;
@@ -24,7 +23,6 @@ import 'package:dovo/wiring/files_home_wiring.dart' show appSettingsSectionsFor;
 import 'package:dovo/wiring/pdf_tools_wiring.dart';
 import 'package:dovo_documents/dovo_documents.dart';
 import 'package:dovo_features/dovo_features.dart' show SettingsSections;
-import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/library/file_actions/file_actions.dart' show SignPdfHandler, signPdfHandlerProvider;
 import 'package:dovo_features/src/library/import/import_providers.dart' show importStagingDirectoryProvider;
 import 'package:dovo_library/dovo_library.dart';
@@ -164,19 +162,7 @@ final class _View implements PdfViewController {
 }
 
 void main() {
-  tearDown(FeatureFlags.debugReset);
-
-  test('flag off: no override and the Settings sections stay as given', () {
-    FeatureFlags.debugFilesHomeOverride = false;
-    for (final platform in TargetPlatform.values) {
-      expect(pdfToolsOverrides(platform: platform, support: '/support'), isEmpty, reason: platform.name);
-    }
-    const base = SettingsSections();
-    expect(identical(appSettingsSectionsFor(base), base), isTrue);
-  });
-
-  test('flag on: the signatures folder is app-private on iOS, macOS and Android only', () {
-    FeatureFlags.debugFilesHomeOverride = true;
+  test('the signatures folder is app-private on iOS, macOS and Android only', () {
     final support = Directory.systemTemp.createTempSync('hom30_support_');
     addTearDown(() => support.deleteSync(recursive: true));
     for (final platform in TargetPlatform.values) {
@@ -200,14 +186,13 @@ void main() {
     expect(pdfSignatureFonts.every((f) => f.package == 'dovo_editor_fonts'), isTrue);
   });
 
-  group('flag on', () {
+  group('wired', () {
     late LibraryTestEnv env;
     late FixtureLibrary lib;
     late Map<String, FileEntry> files;
     late Directory staging;
 
     Future<void> setUpLibrary(WidgetTester tester) async {
-      FeatureFlags.debugFilesHomeOverride = true;
       env = await LibraryTestEnv.create();
       lib = await FixtureLibrary.open(tester);
       files = await lib.seedFixture(tester);

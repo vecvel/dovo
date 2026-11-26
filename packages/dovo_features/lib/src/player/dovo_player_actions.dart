@@ -1,8 +1,7 @@
 // EXTENDED: HOM-21 (ARCH v1.2 §5.6, V2-116: "Save to Dovo folder" for the playing file, Open
 // with Dovo for photos and documents through IncomingMediaBridge.interceptor, and the iOS Share
 // Extension inbox run on launch, on every foreground and when the extension finishes a batch. All
-// of it is inert until the app root (behind DOVO_FILES_HOME) overrides the providers below and
-// installs the interceptor; with the flag off the player behaves as in 1.1.)
+// of it is inert until the app root overrides the providers below and installs the interceptor.)
 
 import 'dart:async';
 import 'dart:io' show Directory, FileSystemEntity, FileSystemEntityType, Platform;
@@ -152,7 +151,7 @@ MediaRef? _playingLocalMedia(WidgetRef ref) {
 }
 
 /// True when the player menu should offer "Save to Dovo folder": a local file is playing and
-/// the library is open (DOVO_FILES_HOME).
+/// the library is open.
 bool canSaveToDovoFolder(WidgetRef ref) => ref.read(importServiceProvider) != null && saveableCurrentMedia(ref) != null;
 
 /// Copies the playing file into [target] (`Imported` when null) with `sourceHint = player`. The
@@ -197,7 +196,7 @@ Future<FileEntry?> saveToDovoFolder(BuildContext context, WidgetRef ref, {Folder
 }
 
 /// The player menu's "Save to Dovo folder" entry, or null when [canSaveToDovoFolder] is
-/// false (flag off / no library, nothing playing, or a stream). [beforeSave] runs first, e.g. to
+/// false (no library, nothing playing, or a stream). [beforeSave] runs first, e.g. to
 /// close the menu or sheet. A player menu adds it with `if (saveToDovoFolderMenuItem(...)
 /// case final item?) item`.
 DovoMenuItem? saveToDovoFolderMenuItem(BuildContext context, WidgetRef ref, {VoidCallback? beforeSave, FolderId? target}) {
@@ -345,9 +344,9 @@ Future<bool> openIncomingForViewing(
   return true;
 }
 
-/// The interceptor the app root installs on [IncomingMediaBridge.interceptor] (behind
-/// DOVO_FILES_HOME): photos and documents go to [openIncomingForViewing] with the import
-/// service [imports] returns at that moment; everything else plays as in 1.1.
+/// The interceptor the app root installs on [IncomingMediaBridge.interceptor]: photos and
+/// documents go to [openIncomingForViewing] with the import service [imports] returns at that
+/// moment; everything else plays as before.
 IncomingMediaInterceptor incomingDocumentInterceptor({
   required ImportService? Function() imports,
   required void Function(FileEntry entry) openEntry,

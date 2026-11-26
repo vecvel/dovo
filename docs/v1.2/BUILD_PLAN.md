@@ -26,7 +26,7 @@ v1.1 BP §1 applies, with these 1.2.0 additions:
    - Pure-Dart packages stay pure (ARCH rules 9, 16, 20, 24, 25).
    - Nothing logs file names, paths, document or OCR text, labels, landmarks, captions, queries, keys or prompts (ARCH rule 30).
    - Every [VERIFY] your ticket owns (ARCH §15.2) is answered in the PR; integration tickets record the answer in ARCH.
-5. **Flags.** `DOVO_FILES_HOME`, `DOVO_PHOTO_EDITOR`, `DOVO_BEAUTY`, `DOVO_AI_STUDIO` (plus v1.1's `DOVO_EDITOR`, `DOVO_AUTO_CAPTIONS`) default to false and are never flipped in code; AIS-41 passes them in release builds. Develop with all of them `=true`.
+5. **Flags.** `DOVO_PHOTO_EDITOR`, `DOVO_BEAUTY`, `DOVO_AI_STUDIO` (plus v1.1's `DOVO_EDITOR`, `DOVO_AUTO_CAPTIONS`) default to false (the Files & Media Home's `DOVO_FILES_HOME` was removed when the owner made it permanent, 2026-11-26) and are never flipped in code; AIS-41 passes them in release builds. Develop with all of them `=true`.
 6. **Platforms.** Home on iOS 15+, Android 24+ (Dovo folders, viewers), macOS, Windows, Linux per ARCH §3; editor, beauty and AI on iOS 15+ and Android 29+ (v1.1 gates). Desktop builds must keep compiling with the editor hidden (v1.1 D-17).
 7. **Time.** Frame-grid rules of v1.1 BP §1 rule 7 apply to every editor ticket (stills are one-frame plans at frame 0).
 8. **Spikes** (HOM-27, VED-33/33A, AIS-42, AIS-44) start on day 1 in throwaway hosts under `spikes/` with no product dependency, and report before the ticket that freezes their surface (HOM-28 for HOM-27; INT-102 for VED-33; AIS-08 for AIS-42; AIS-45 for AIS-44). Spike code is deleted or kept only as a reference that no product build includes.

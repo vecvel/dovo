@@ -11,8 +11,9 @@
   late v1.1 fixes land there and are merged forward into `v1.2-wip`.
 - `main` is kept up to date with everything (owner, 2026-10-23): after each merge into
   `editor-wip` or `v1.2-wip` that lands finished work (a slice, a fix round, a QA close), merge
-  `v1.2-wip` into `main` with `git merge --no-ff` and push. Unfinished 1.2 features stay behind
-  their flags (default false), so `main` always builds and behaves like the last finished milestone.
+  `v1.2-wip` into `main` with `git merge --no-ff` and push. The Files & Media Home is permanent and
+  has no flag (owner, 2026-11-26); other unfinished 1.2 features stay behind their flags (default
+  false), so `main` always builds and behaves like the last finished milestone.
 - Mac and Windows/Android lanes checkpoint independently as
   `chore(editor): work-in-progress backup (<lane> lane)` commits, so `editor-wip`
   and `editor-android` routinely diverge; expect merges, not fast-forwards.

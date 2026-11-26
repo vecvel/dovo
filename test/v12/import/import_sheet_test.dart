@@ -1,7 +1,7 @@
 // OWNER: HOM-20
 //
 // BUILD_PLAN HOM-20 UI: the import sheet with its folder choice (default `Imported`) and progress
-// rows. Without a library store (DOVO_FILES_HOME off) it offers nothing; From Files imports
+// rows. Without a library store it offers nothing; From Files imports
 // copies and the rows end as Imported; "Already in Dovo: keep both or skip?" is answered on the
 // row; a queued import is cancelled from its row; another folder is chosen in the folder sheet;
 // the layout matrix 280–1280 px × text scale 0.85–1.35 holds every row state with long names,

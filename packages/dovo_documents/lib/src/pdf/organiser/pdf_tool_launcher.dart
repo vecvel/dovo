@@ -11,8 +11,8 @@
 // [PdfToolsEnvironment] (documents for thumbnails and passwords, the page tools, the library result
 // sink, the merge picker) and provides it above the PDF viewer with [PdfToolsScope]; the viewer's
 // top bar, the document row menu and the multi-select bar open the organiser or the merge screen
-// through [openPdfOrganiser] and [openPdfMerge] as full-screen routes. Behind DOVO_FILES_HOME
-// at the app root; without a scope the viewer shows no tool buttons.
+// through [openPdfOrganiser] and [openPdfMerge] as full-screen routes. The app root provides the
+// scope; without one the viewer shows no tool buttons.
 
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_pdf/dovo_pdf.dart';

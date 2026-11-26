@@ -1,5 +1,4 @@
 abstract final class FeatureFlags {
-  static const bool filesHome = bool.fromEnvironment('DOVO_FILES_HOME');
   static const bool photoEditor = bool.fromEnvironment('DOVO_PHOTO_EDITOR');
   static const bool beauty = bool.fromEnvironment('DOVO_BEAUTY');
   static const bool aiStudio = bool.fromEnvironment('DOVO_AI_STUDIO');

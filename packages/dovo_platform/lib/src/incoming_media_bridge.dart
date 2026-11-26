@@ -1,8 +1,7 @@
 // EXTENDED: HOM-21 (Open with Dovo, ARCH v1.2 §5.6: an optional [IncomingMediaBridge.interceptor]
 // the Files & Media Home wiring installs, so incoming photos and documents are imported and opened
 // in their viewer while videos, streams and dovo:// links keep the 1.0/1.1 play path
-// unchanged. Without an interceptor (the default, and always with DOVO_FILES_HOME off) the
-// bridge behaves exactly as before.)
+// unchanged. Without an interceptor (the default) the bridge behaves exactly as before.)
 
 import 'dart:async';
 import 'dart:io';

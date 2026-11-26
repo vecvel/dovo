@@ -7,8 +7,7 @@
 // * many: at most `recentPhotosTrayLimit` tiles plus a "+N See all" tile, scrollable sideways;
 // * the system library joins only after the "Show my photo library" opt-in, never asks for access
 //   before it, and is loaded by the tray once opted in;
-// * DOVO_FILES_HOME off: the tray is absent (standalone and inside the Home slot); on: it sits
-//   in the Overview below Continue watching;
+// * it sits in the Overview below Continue watching;
 // * the matrix 280–1280 px × text scale 0.85–1.35: no overflow, targets ≥ 44 px, semantics
 //   labels, computed contrast ≥ 4.5:1 on the See all tile.
 
@@ -177,7 +176,6 @@ Finder _tiles() => find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w
 
 void main() {
   testWidgets('empty: the tray draws nothing', (tester) async {
-    useFilesHome(true);
     final env = await _pump(tester, const RecentPhotosTray());
     expect(find.byKey(const ValueKey('recent-photos-tray')), findsNothing);
     expect(find.byKey(const ValueKey('recent-photos-hidden'), skipOffstage: false), findsOneWidget);
@@ -187,7 +185,6 @@ void main() {
   });
 
   testWidgets('few: one tile per photo newest first; tap opens the viewer; See all calls back', (tester) async {
-    useFilesHome(true);
     final opened = <(int, int, String)>[];
     var seeAll = 0;
     final photos = synthetic(3);
@@ -214,7 +211,6 @@ void main() {
   });
 
   testWidgets('many: the limit, a "+N See all" tile, sideways scrolling and the whole list to the viewer', (tester) async {
-    useFilesHome(true);
     final opened = <(int, int)>[];
     var seeAll = 0;
     final photos = synthetic(50);
@@ -242,7 +238,6 @@ void main() {
   });
 
   testWidgets('exactly the limit shows no "See all" tile', (tester) async {
-    useFilesHome(true);
     final env = await _pump(tester, const RecentPhotosTray(limit: 4), photos: synthetic(4));
     expect(_tiles(), findsNWidgets(4));
     expect(find.byKey(const ValueKey('recent-photos-more')), findsNothing);
@@ -250,7 +245,6 @@ void main() {
   });
 
   testWidgets('See all without a callback asks the Home shell for the Photos tab', (tester) async {
-    useFilesHome(true);
     final requests = <HomeTab>[];
     final env = await _pump(
       tester,
@@ -270,7 +264,6 @@ void main() {
   });
 
   testWidgets('the system library joins only after the opt-in (Q-N8); no access asked before', (tester) async {
-    useFilesHome(true);
     final fake = _FakeLibrary([_asset('A', DateTime(2026, 10, 22, 19)), _asset('B', DateTime(2020, 1, 1))]);
     final dovo = synthetic(2, from: DateTime(2026, 10, 22, 18));
     var env = await _pump(tester, const RecentPhotosTray(), photos: dovo, system: fake);
@@ -302,7 +295,6 @@ void main() {
     testWidgets('a stored opt-in with access ${status.name} lists no system photos and asks nothing', (tester) async {
       // The stored opt-in can disagree with the OS: a backup restored on a new device, reset
       // privacy settings, or the app killed during the first prompt.
-      useFilesHome(true);
       final fake = _FakeLibrary([_asset('A', DateTime(2026, 10, 22, 19))])..status = status;
       final prefs = InMemorySortPreferenceStore();
       await prefs.write(photosShowSystemLibraryKey, 'true');
@@ -319,7 +311,6 @@ void main() {
   }
 
   testWidgets('an album picked on the Photos tab does not narrow the tray (whole library)', (tester) async {
-    useFilesHome(true);
     final fake = _FakeLibrary(
       [_asset('A', DateTime(2026, 10, 22, 19)), _asset('B', DateTime(2026, 10, 22, 17)), _asset('C', DateTime(2020, 1, 1))],
       albums: {
@@ -350,7 +341,6 @@ void main() {
   });
 
   testWidgets('the "+N" tile counts the whole system library, not only the fetched page', (tester) async {
-    useFilesHome(true);
     final fake = _FakeLibrary([for (var i = 0; i < 9; i++) _asset('S$i', DateTime(2026, 10, 22, 12).subtract(Duration(hours: i)))])
       ..status = PhotoLibraryAuthorization.authorized;
     final prefs = InMemorySortPreferenceStore();
@@ -361,15 +351,6 @@ void main() {
     await tester.scrollUntilVisible(find.byKey(const ValueKey('recent-photos-more')), 200, scrollable: list);
     await pumpFrames(tester, count: 2);
     expect(find.text('+${9 + 2 - 4}'), findsOneWidget);
-    await finishHome(tester, env);
-  });
-
-  testWidgets('flag off: the tray is absent', (tester) async {
-    useFilesHome(false);
-    final env = await _pump(tester, const RecentPhotosTray(), photos: synthetic(5));
-    expect(find.byKey(const ValueKey('recent-photos-tray')), findsNothing);
-    expect(_tiles(), findsNothing);
-    expect(find.text('Recent photos'), findsNothing);
     await finishHome(tester, env);
   });
 
@@ -391,17 +372,7 @@ void main() {
       return env;
     }
 
-    testWidgets('flag off: the 1.1 Home has no tray', (tester) async {
-      useFilesHome(false);
-      final env = await pumpHome(tester);
-      expect(find.byType(RecentPhotosTray), findsNothing);
-      expect(find.text('Recent photos'), findsNothing);
-      expect(find.text('Continue watching'), findsOneWidget);
-      await finishHome(tester, env);
-    });
-
-    testWidgets('flag on: the tray sits below Continue watching, above Folders', (tester) async {
-      useFilesHome(true);
+    testWidgets('the tray sits below Continue watching, above Folders', (tester) async {
       final env = await pumpHome(tester);
       expect(find.byKey(const ValueKey('recent-photos-tray')), findsOneWidget);
       double y(String text) => tester
@@ -420,7 +391,6 @@ void main() {
       ('"+N See all"', const RecentPhotosTray(limit: 4), 'recent-photos-more'),
     ]) {
       testWidgets('$name with no onSeeAll opens the Photos tab of the real Home', (tester) async {
-        useFilesHome(true);
         useSurface(tester, const TestSurface(Size(402, 2400), 1.0));
         final env = await LibraryTestEnv.create();
         await seedFixedLibrary(env);
@@ -474,7 +444,6 @@ void main() {
   group('matrix 280–1280 px × text scale 0.85–1.35', () {
     for (final surface in homeShellSurfaces) {
       testWidgets('${surface.size.width.toInt()}×${surface.size.height.toInt()} @${surface.textScale}', (tester) async {
-        useFilesHome(true);
         final handle = tester.ensureSemantics();
         final env = await _pump(tester, RecentPhotosTray(onOpenPhoto: (_, __) {}, onSeeAll: () {}), photos: synthetic(30), surface: surface);
         expect(tester.takeException(), isNull);

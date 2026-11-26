@@ -2,5 +2,5 @@ import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 // Reads the flag through FeatureFlags, never bool.fromEnvironment itself; DovoCard is a kit widget.
-Widget tab() => FeatureFlags.filesHomeEnabled ? const DovoCard() : const SizedBox();
+Widget tab() => FeatureFlags.photoEditorEnabled ? const DovoCard() : const SizedBox();
 void log() => debugPrint('photos tab built');

@@ -4,7 +4,7 @@
 // EXTENDED: HOM-30 (the "Sign…" handler, [signPdfHandlerProvider], with its label, icon and id.)
 //
 // Providers of the file actions (ARCH v1.2 V2-117, V2-118; BUILD_PLAN HOM-22): the library-side
-// actions over the open store (null with DOVO_FILES_HOME off: nothing opens the store), the
+// actions over the open store (null while no store is open), the
 // getting-files-out port (the native plugin on iOS, macOS and Android; the app root overrides it
 // with a [DesktopFileOut] on Windows and Linux) and the optional "Merge into PDF" handler that
 // HOM-28 supplies through the app root (INT-103), and the "Compress…" handler of HOM-31. Labels and icons of every action live here too,
@@ -57,14 +57,14 @@ typedef PdfPageToolsHandler = Future<void> Function(BuildContext context, FileAc
 /// The PDF page tools handler, or null (the actions are hidden).
 final pdfPageToolsHandlerProvider = Provider<PdfPageToolsHandler?>((ref) => null);
 
-/// Compresses one PDF into a new file (HOM-31, wired by the app root behind DOVO_FILES_HOME).
+/// Compresses one PDF into a new file (HOM-31, wired by the app root).
 typedef CompressPdfHandler = Future<void> Function(BuildContext context, MediaItem item);
 
 /// The "Compress…" handler, or null (the action is hidden).
 final compressPdfHandlerProvider = Provider<CompressPdfHandler?>((ref) => null);
 
-/// Opens one PDF in the viewer's sign mode (HOM-30, wired by the app root behind
-/// DOVO_FILES_HOME where the platform reports the sign tool).
+/// Opens one PDF in the viewer's sign mode (HOM-30, wired by the app root where the platform
+/// reports the sign tool).
 typedef SignPdfHandler = Future<void> Function(BuildContext context, MediaItem item);
 
 /// The "Sign…" handler, or null (the action is hidden).

@@ -1,10 +1,9 @@
 // OWNER: HOM-04
 //
 // Riverpod access to the Home thumbnail service (ARCH v1.2 V2-28, V2-104). The app root opens it
-// with [openThumbnailService] (behind DOVO_FILES_HOME; INT-103 wires it) under the platform
-// cache directory and overrides [thumbnailServiceProvider]; with the flag off nothing opens it,
-// the provider yields null and [LibraryThumbnail] cells show their placeholders, so the 1.1
-// screens are untouched.
+// with [openThumbnailService] (INT-103 wires it) under the platform cache directory and overrides
+// [thumbnailServiceProvider]; when it could not be opened the provider yields null and
+// [LibraryThumbnail] cells show their placeholders.
 
 import 'dart:async';
 
@@ -16,7 +15,8 @@ import 'package:dovo_library_native/dovo_library_native.dart';
 import 'thumb_disk_cache.dart';
 import 'thumbnail_service.dart';
 
-/// The open thumbnail service, or null (flag off, or not opened yet). The app root overrides it.
+/// The open thumbnail service, or null (not opened yet, or it could not be). The app root overrides
+/// it.
 final thumbnailServiceProvider = Provider<ThumbnailService?>((ref) => null);
 
 /// Default size cap of the disk tier, enforced in the background after opening.

@@ -5,7 +5,7 @@
 // and `integration_test/v12/home_stress/`; this file is S2-Q's interim evidence for the S2 tabs and
 // does not replace it.
 //
-// With DOVO_FILES_HOME=true, on the real S2 wiring (`filesHomeOverrides`: HOM-17 store on its
+// On the real S2 wiring (`filesHomeOverrides`: HOM-17 store on its
 // isolate writer, HOM-04 thumbnails) on the iOS Simulator:
 //
 //   1. a Dovo-folder library of N mixed items (default 5,000: 60 % photos, 25 % videos, 15 %
@@ -25,7 +25,7 @@
 // check the 64 MB LRU cap.
 //
 // Run: integration_test/v12/s2/tool/make_s2_media.sh
-//      DV_E2E_EXTRA_DEFINES="DOVO_FILES_HOME=true DV_S2_MEDIA=$PWD/build/e2e/s2_media [DV_S2_STRESS_N=5000]" \
+//      DV_E2E_EXTRA_DEFINES="DV_S2_MEDIA=$PWD/build/e2e/s2_media [DV_S2_STRESS_N=5000]" \
 //        scripts/ci/editor/e2e_ios.sh --target integration_test/v12/s2/s2_home_stress_test.dart iphone
 
 // ignore_for_file: avoid_print, implementation_imports, depend_on_referenced_packages
@@ -39,7 +39,6 @@ import 'package:dovo/wiring/files_home_wiring.dart';
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_engine/dovo_engine.dart';
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_platform/dovo_platform.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
@@ -163,7 +162,6 @@ void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('S2 stress: fling and drag every library tab over a generated library', (tester) async {
-    if (!FeatureFlags.filesHomeEnabled) throw StateError('Build with --dart-define=DOVO_FILES_HOME=true');
     if (_mediaDir.isEmpty) throw StateError('Pass --dart-define=DV_S2_MEDIA=<dir> (make_s2_media.sh)');
     final stressDir = Directory('$_mediaDir/stress');
     final photos = [for (var i = 0; i < 24; i++) File('${stressDir.path}/p${i.toString().padLeft(2, '0')}.jpg').readAsBytesSync()];

@@ -14,11 +14,10 @@ import org.junit.runner.RunWith
 import org.junit.runners.JUnit4
 
 /**
- * INT-104/HOM-21A flag-off parity: the document/photo/text VIEW, SEND and SEND_MULTIPLE filters
- * live on IncomingDocumentsAlias, which follows DOVO_FILES_HOME (BuildConfig, decoded from the
- * dart-defines). A flag-off build resolves none of those intents to Dovo, a flag-on build
- * resolves all of them; the 1.1 video/audio VIEW and dovo:// filters on MainActivity resolve in
- * both. MainActivity corrects a state left by a build with the other flag value at startup.
+ * INT-104/HOM-21A: the document/photo/text VIEW, SEND and SEND_MULTIPLE filters live on
+ * IncomingDocumentsAlias, enabled in the manifest, so all of those intents resolve to Dovo; the
+ * video/audio VIEW and dovo:// filters on MainActivity resolve too. MainActivity re-enables an
+ * alias an earlier build left disabled at startup.
  */
 @RunWith(JUnit4::class)
 class IncomingDocumentsAliasTest {
@@ -26,7 +25,6 @@ class IncomingDocumentsAliasTest {
     private val context = instrumentation.targetContext
     private val pm = context.packageManager
     private val alias = ComponentName(context, "${context.packageName}.IncomingDocumentsAlias")
-    private val flag = BuildConfig.DOVO_FILES_HOME
 
     private val content = Uri.parse("content://com.example.provider/doc")
 
@@ -48,7 +46,7 @@ class IncomingDocumentsAliasTest {
         "SEND_MULTIPLE video" to Intent(Intent.ACTION_SEND_MULTIPLE).setType("video/mp4"),
     )
 
-    /** 1.1 intents on MainActivity, offered whatever the flag. */
+    /** Intents on MainActivity. */
     private fun mainIntents(): List<Pair<String, Intent>> = listOf(
         "VIEW video content" to Intent(Intent.ACTION_VIEW).setDataAndType(content, "video/mp4"),
         "VIEW video https" to Intent(Intent.ACTION_VIEW)
@@ -63,7 +61,7 @@ class IncomingDocumentsAliasTest {
 
     private fun assertResolution(expectAlias: Boolean) {
         for ((name, intent) in aliasIntents()) {
-            assertEquals("$name resolves to Dovo (DOVO_FILES_HOME=$flag)", expectAlias, resolvesToDovo(intent))
+            assertEquals("$name resolves to Dovo", expectAlias, resolvesToDovo(intent))
         }
         for ((name, intent) in mainIntents()) {
             assertTrue("$name no longer resolves to Dovo", resolvesToDovo(intent))
@@ -72,24 +70,20 @@ class IncomingDocumentsAliasTest {
 
     @After
     fun tearDown() {
-        // Back to the manifest default (the value the build's flag declares).
+        // Back to the manifest default (enabled).
         pm.setComponentEnabledSetting(alias, PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, PackageManager.DONT_KILL_APP)
     }
 
     @Test
-    fun filtersFollowTheFlag() {
-        assertResolution(expectAlias = flag)
+    fun filtersResolveToDovo() {
+        assertResolution(expectAlias = true)
     }
 
     @Test
-    fun startupCorrectsAStateLeftByTheOtherFlagValue() {
-        // As if a build with the other flag value had run: its explicit state persists.
-        pm.setComponentEnabledSetting(
-            alias,
-            if (flag) PackageManager.COMPONENT_ENABLED_STATE_DISABLED else PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-            PackageManager.DONT_KILL_APP,
-        )
-        assertResolution(expectAlias = !flag)
+    fun startupReEnablesADisabledAlias() {
+        // As if an earlier build had disabled it: its explicit state persists.
+        pm.setComponentEnabledSetting(alias, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+        assertResolution(expectAlias = false)
 
         val intent = Intent(Intent.ACTION_MAIN)
             .setClassName(context, MainActivity::class.java.name)
@@ -97,10 +91,10 @@ class IncomingDocumentsAliasTest {
         val activity = instrumentation.startActivitySync(intent)
         try {
             val end = SystemClock.uptimeMillis() + 10_000
-            while (SystemClock.uptimeMillis() < end && resolvesToDovo(aliasIntents().first().second) != flag) {
+            while (SystemClock.uptimeMillis() < end && !resolvesToDovo(aliasIntents().first().second)) {
                 SystemClock.sleep(200)
             }
-            assertResolution(expectAlias = flag)
+            assertResolution(expectAlias = true)
         } finally {
             activity.finish()
         }

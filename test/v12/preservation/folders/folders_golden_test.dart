@@ -1,16 +1,15 @@
 // OWNER: HOM-08
 //
-// BUILD_PLAN HOM-08 acceptance ("goldens as HOM-06"): the 1.1 Folders section (P-5: header, the
-// device storage root and user-added folder rows) is pixel-equal between DOVO_FILES_HOME off,
-// the `Home` tab with it on (rows only: its header has "See all", DESIGN_SYSTEM §10.3), the Folders
-// screen's 1.1 fallback, and HOM-18's real Folders body on that screen (rows only: it titles the
-// group "Linked folders", HOM plan §5.2), and the folder screen (breadcrumbs, Play all, Shuffle,
-// naturally sorted rows) is pixel-equal with the flag off and on, at three widths.
+// BUILD_PLAN HOM-08 acceptance ("goldens as HOM-06"): the Folders section (P-5: header, the
+// device storage root and user-added folder rows) matches its goldens in the `Home` tab (rows
+// only: its header has "See all", DESIGN_SYSTEM §10.3) and on the Folders screen's own section;
+// HOM-18's real Folders body on that screen (it titles the group "Linked folders", HOM plan §5.2)
+// draws the same rows; the folder screen (breadcrumbs, Play all, Shuffle, naturally sorted rows)
+// matches its golden; at three widths.
 //
-// The goldens in goldens/ are written from the flag-off runs only:
-//   flutter test test/v12/preservation/folders/folders_golden_test.dart --update-goldens --plain-name "flag off:"
-// and then the whole file must pass without --update-goldens. Each flag-on test also compares
-// against the flag-off capture taken in the same test, so equality holds while goldens refresh.
+// The goldens in goldens/ are written with:
+//   flutter test test/v12/preservation/folders/folders_golden_test.dart --update-goldens
+// and then the whole file must pass without --update-goldens.
 
 import 'dart:async';
 import 'dart:io';
@@ -32,9 +31,9 @@ const _sizeBytes = 16;
 TestSurface _surface(double width) => TestSurface(Size(width, 2400), 1.0, padding: const EdgeInsets.only(top: 20));
 
 /// The pixels of [finder]'s own box. [captureImage] draws the whole nearest repaint boundary,
-/// and that boundary differs between hosts (the 1.1 list gives every row group its own; HOM-18's
-/// Folders tab is one sliver list), so the capture is cropped to the widget's rect. Where the
-/// boundary is the widget itself (the 1.1 Home) the crop is the identity.
+/// and that boundary differs between hosts (the shell's section gives every row group its own;
+/// HOM-18's Folders tab is one sliver list), so the capture is cropped to the widget's rect. Where
+/// the boundary is the widget itself the crop is the identity.
 Future<ui.Image> _capture(WidgetTester tester, Finder finder) async {
   final element = tester.element(finder);
   final target = element.renderObject! as RenderBox;
@@ -109,7 +108,7 @@ Future<Map<String, Uint8List>> _captureHome(
   final sections = <String, Finder>{
     // HOM-18's Folders tab titles the group "Linked folders" (HOM plan §5.2), and the Files Home's
     // `Home` tab puts "See all" (the Folders screen) in the header (DESIGN_SYSTEM §10.3), so only
-    // their rows must match; the other hosts draw the 1.1 "Folders" header pixel-equal.
+    // their rows have goldens; the Folders screen's own section has a header golden too.
     if (host != FoldersHost.linkedFolders && host != FoldersHost.homeTab) 'folders_header': foldersHeader(host),
     'folders_rows': foldersGroup(host, '/Volumes/Media/Movies'),
   };
@@ -128,8 +127,8 @@ Future<Map<String, Uint8List>> _captureHome(
     expect(finder, findsOneWidget, reason: name);
     final image = await _capture(tester, finder);
     pixels[name] = await _pixels(tester, image);
-    // HOM-18's rows share the page's layer, so they are checked against the flag-off capture
-    // (which matches the golden) with [_expectSameRows] instead of the golden file itself.
+    // HOM-18's rows share the page's layer, so they are checked against the Folders screen's
+    // own capture (which matches the golden) with [_expectSameRows] instead of the golden file.
     if (host != FoldersHost.linkedFolders) {
       await expectLater(image, matchesGoldenFile('goldens/${name}_${width.toInt()}.png'));
     }
@@ -140,14 +139,13 @@ Future<Map<String, Uint8List>> _captureHome(
   return pixels;
 }
 
-/// The folder screen on `Disc 2` at [width]; returns its raw pixels.
-Future<Uint8List> _captureFolder(WidgetTester tester, Directory tree, double width, {required bool filesHome}) async {
+/// The folder screen on `Disc 2` at [width]; checks it against its golden.
+Future<void> _captureFolder(WidgetTester tester, Directory tree, double width) async {
   final env = await createFoldersEnv();
   await seedFolderRoots(env, tree);
   await pumpFolderScreen(
     tester,
     env,
-    filesHome: filesHome,
     path: joinPath([tree.path, 'Disc 2']),
     log: FolderScreenLog(),
     surface: _surface(width),
@@ -155,12 +153,10 @@ Future<Uint8List> _captureFolder(WidgetTester tester, Directory tree, double wid
   );
   final screen = find.byType(DovoFolderScreen);
   final image = await _capture(tester, screen);
-  final pixels = await _pixels(tester, image);
   await expectLater(image, matchesGoldenFile('goldens/folder_screen_${width.toInt()}.png'));
   image.dispose();
   expect(tester.takeException(), isNull);
   await finishHome(tester, env);
-  return pixels;
 }
 
 void main() {
@@ -177,33 +173,21 @@ void main() {
   });
 
   for (final width in _widths) {
-    testWidgets('flag off: the Folders section matches the 1.1 goldens at ${width.toInt()} px', (tester) async {
-      await _captureHome(tester, device, width, FoldersHost.flagOff);
-    });
-
-    testWidgets('flag off: the folder screen matches the 1.1 golden at ${width.toInt()} px', (tester) async {
-      await _captureFolder(tester, tree, width, filesHome: false);
-    });
-
-    for (final host in [FoldersHost.homeTab, FoldersHost.foldersScreen, FoldersHost.linkedFolders]) {
-      testWidgets('${host.label}: the Folders section is pixel-equal to flag off at ${width.toInt()} px',
-          (tester) async {
-        final off = await _captureHome(tester, device, width, FoldersHost.flagOff);
-        final on = await _captureHome(tester, device, width, host);
-        for (final name in on.keys) {
-          if (host == FoldersHost.linkedFolders) {
-            _expectSameRows(on[name]!, off[name]!, reason: '$name differs between flag off and ${host.label}');
-          } else {
-            expect(on[name], off[name], reason: '$name differs between flag off and ${host.label}');
-          }
-        }
+    for (final host in [FoldersHost.homeTab, FoldersHost.foldersScreen]) {
+      testWidgets('${host.label}: the Folders section matches its goldens at ${width.toInt()} px', (tester) async {
+        await _captureHome(tester, device, width, host);
       });
     }
 
-    testWidgets('flag on: the folder screen is pixel-equal to flag off at ${width.toInt()} px', (tester) async {
-      final off = await _captureFolder(tester, tree, width, filesHome: false);
-      final on = await _captureFolder(tester, tree, width, filesHome: true);
-      expect(on, off, reason: 'the folder screen differs between flag off and on');
+    testWidgets('${FoldersHost.linkedFolders.label}: the rows equal the Folders screen\'s at ${width.toInt()} px',
+        (tester) async {
+      final shell = await _captureHome(tester, device, width, FoldersHost.foldersScreen);
+      final linked = await _captureHome(tester, device, width, FoldersHost.linkedFolders);
+      _expectSameRows(linked['folders_rows']!, shell['folders_rows']!, reason: 'Linked folders rows differ');
+    });
+
+    testWidgets('the folder screen matches its golden at ${width.toInt()} px', (tester) async {
+      await _captureFolder(tester, tree, width);
     });
   }
 }

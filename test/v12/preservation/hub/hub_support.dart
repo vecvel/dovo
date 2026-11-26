@@ -2,9 +2,9 @@
 //
 // Shared fixtures of the hub preservation tests (BUILD_PLAN HOM-06; FILES_MEDIA_HOME_PLAN P-1,
 // P-2, P-3, P-7): a library whose Continue watching rows exist on disk (so taps play, progress
-// bars and episode badges show) with fixed file names, a pump helper for the Home with
-// DOVO_FILES_HOME off or on, the finders of the 1.1 hub sections in either layout, and a fake
-// of the file_selector channel for Open file / Open folder.
+// bars and episode badges show) with fixed file names, a pump helper for the Home, the finders of
+// the hub sections in the `Home` tab, and a fake of the file_selector channel for Open file / Open
+// folder.
 
 import 'dart:io';
 
@@ -17,9 +17,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../library_test_utils.dart';
-import '../../home_shell/home_shell_support.dart';
 
-export '../../home_shell/home_shell_support.dart' show finishHome, useFilesHome;
+export '../../home_shell/home_shell_support.dart' show finishHome;
 import '../../../tooltip_finder.dart';
 
 /// The stream the Now Playing card shows in the goldens and the return-to-player test.
@@ -89,17 +88,15 @@ class HubCalls {
       );
 }
 
-/// Installs the Home with DOVO_FILES_HOME = [filesHome] over a seeded library.
+/// Installs the Home over a seeded library.
 Future<LibraryTestEnv> pumpHub(
   WidgetTester tester, {
-  required bool filesHome,
   required Directory tree,
   HubCalls? calls,
   TestSurface surface = const TestSurface(Size(402, 1600), 1.0, padding: EdgeInsets.only(top: 47, bottom: 34)),
   bool seed = true,
   HomeTabSlots tabSlots = HomeTabSlots.none,
 }) async {
-  useFilesHome(filesHome);
   useSurface(tester, surface);
   final env = await LibraryTestEnv.create();
   if (seed) await seedHub(env, tree);
@@ -121,11 +118,9 @@ Future<void> startPlaying(WidgetTester tester, MediaRef media) async {
   await pumpFrames(tester);
 }
 
-/// The scroll view holding the hub sections: the only list with the flag off, the Home tab's
-/// page with it on.
-Finder hubScrollable({required bool filesHome}) => filesHome
-    ? find.descendant(of: find.byKey(const ValueKey('home-tab-page-home')), matching: find.byType(Scrollable)).first
-    : find.byType(Scrollable).first;
+/// The scroll view holding the hub sections: the Home tab's page.
+Finder get hubScrollable =>
+    find.descendant(of: find.byKey(const ValueKey('home-tab-page-home')), matching: find.byType(Scrollable)).first;
 
 Finder _private(String type) => find.byWidgetPredicate((w) => w.runtimeType.toString() == type);
 

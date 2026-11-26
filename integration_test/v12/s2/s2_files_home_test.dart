@@ -1,7 +1,7 @@
 // OWNER: S2-Q
 //
 // Slice S2 E2E (BUILD_PLAN v1.2 §1A, S2-Q; the S2 share of the N1 exit criterion and of QA-101
-// scenario 1): with DOVO_FILES_HOME=true, on the real app router and the real S2 wiring
+// scenario 1): on the real app router and the real S2 wiring
 // (`filesHomeOverrides`: HOM-17 library under Application Support, HOM-04 thumbnails, HOM-20 import
 // service, HOM-22 file actions) on the iOS Simulator:
 //
@@ -32,7 +32,7 @@
 // Save to Files (and, with `DV_S2_REAL_PHOTOS=true` after `simctl privacy grant photos-add`, Save to
 // Photos goes through the real NativeFileOut). Taps are 0.1 s (E2eApp.tap); waits poll with deadlines.
 //
-// Run: DV_E2E_EXTRA_DEFINES="DOVO_FILES_HOME=true DV_S2_MEDIA=$PWD/build/e2e/s2_media" \
+// Run: DV_E2E_EXTRA_DEFINES="DV_S2_MEDIA=$PWD/build/e2e/s2_media" \
 //        scripts/ci/editor/e2e_ios.sh --target integration_test/v12/s2/s2_files_home_test.dart iphone
 
 // ignore_for_file: avoid_print, implementation_imports, depend_on_referenced_packages
@@ -47,7 +47,6 @@ import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor_engine/dovo_editor_engine.dart';
 import 'package:dovo_engine/dovo_engine.dart';
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/library/file_actions/file_actions.dart';
 import 'package:dovo_features/src/library/import/import_pickers.dart';
 import 'package:dovo_features/src/library/import/import_providers.dart';
@@ -207,7 +206,6 @@ final class _World {
 }
 
 Future<_World> _boot() async {
-  if (!FeatureFlags.filesHomeEnabled) throw StateError('Build with --dart-define=DOVO_FILES_HOME=true');
   if (_mediaDir.isEmpty) throw StateError('Pass --dart-define=DV_S2_MEDIA=<dir> (integration_test/v12/s2/tool/make_s2_media.sh)');
   IncomingMediaBridge.setLaunchArgs(const []);
   await PlatformBridge.initializeWindow();

@@ -46,12 +46,11 @@ env:
   # features are 'true'. Same list as android-internal.yml (keep the two in sync). Tag pushes build
   # with DOVO_AUTO_CAPTIONS=false; a manual run can turn it on with the auto_captions input.
   DOVO_EDITOR: 'true'
-  DOVO_FILES_HOME: 'true'
   DOVO_AUTO_CAPTIONS: ${{ github.event_name == 'workflow_dispatch' && inputs.auto_captions && 'true' || 'false' }}
   DOVO_PHOTO_EDITOR: 'false'
   DOVO_BEAUTY: 'false'
   DOVO_AI_STUDIO: 'false'
-  DOVO_FLAG_NAMES: 'DOVO_EDITOR DOVO_FILES_HOME DOVO_AUTO_CAPTIONS DOVO_PHOTO_EDITOR DOVO_BEAUTY DOVO_AI_STUDIO'
+  DOVO_FLAG_NAMES: 'DOVO_EDITOR DOVO_AUTO_CAPTIONS DOVO_PHOTO_EDITOR DOVO_BEAUTY DOVO_AI_STUDIO'
 
 jobs:
   build:

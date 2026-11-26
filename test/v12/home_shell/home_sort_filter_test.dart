@@ -19,7 +19,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../library_test_utils.dart';
 import '../filters/filters_support.dart';
-import 'home_shell_support.dart';
 
 Future<void> _tap(WidgetTester tester, Key key) async {
   await tester.ensureVisible(find.byKey(key));
@@ -30,7 +29,6 @@ Future<void> _tap(WidgetTester tester, Key key) async {
 
 void main() {
   testWidgets('the Videos sheet sorts and filters All videos; the dot and the capsule show the filter', (tester) async {
-    useFilesHome(true);
     useSurface(tester, const TestSurface(Size(1280, 1600), 1.0));
     final env = await LibraryTestEnv.create();
     final lib = await FixtureLibrary.open(tester);
@@ -119,7 +117,6 @@ void main() {
   });
 
   testWidgets('the Documents tab has no chip rows; its sheet filters by type', (tester) async {
-    useFilesHome(true);
     useSurface(tester, const TestSurface(Size(390, 1400), 1.0, padding: EdgeInsets.only(top: 47, bottom: 34)));
     final env = await LibraryTestEnv.create();
     final lib = await FixtureLibrary.open(tester);

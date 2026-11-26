@@ -17,7 +17,6 @@ import 'package:dovo/app.dart';
 import 'package:dovo/wiring/files_home_wiring.dart';
 import 'package:dovo_documents/dovo_documents.dart' show DocumentViewer;
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/library/file_actions/file_action_providers.dart' show mergeIntoPdfHandlerProvider;
 import 'package:dovo_features/src/library/search/home_search_state.dart' show homeSearchOpenProvider;
 import 'package:dovo_features/src/library/selection/selection_model.dart' show homeSelectionProvider;
@@ -119,8 +118,6 @@ final class _App {
 }
 
 Future<_App> _pumpApp(WidgetTester tester) async {
-  FeatureFlags.debugFilesHomeOverride = true;
-  addTearDown(FeatureFlags.debugReset);
   final env = await LibraryTestEnv.create();
   final lib = await FixtureLibrary.open(tester);
   final tmp = (await tester.runAsync(() async => Directory.systemTemp.createTempSync('s4fix_selection_')))!;
@@ -150,10 +147,7 @@ Future<_App> _pumpApp(WidgetTester tester) async {
 }
 
 void main() {
-  tearDown(() {
-    FeatureFlags.debugReset();
-    debugDefaultTargetPlatformOverride = null;
-  });
+  tearDown(() => debugDefaultTargetPlatformOverride = null);
 
   for (final size in const [Size(390, 844), Size(1280, 800)]) {
     final label = '${size.width.toInt()} px';

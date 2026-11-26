@@ -5,7 +5,7 @@
 // with its one Clear button, and the sort button (mode and direction, remembered per folder or
 // list). Kit components only, Figtree through the kit theme, dark surfaces, ≥ 44 px targets,
 // semantics labels on every control, no overflow at 280–1280 px and text scale 0.85–1.35
-// (test/v12/organise/). Without a store (DOVO_FILES_HOME off) the row and the section render
+// (test/v12/organise/). Without a store the row and the section render
 // nothing.
 
 import 'package:dovo_library/dovo_library.dart';

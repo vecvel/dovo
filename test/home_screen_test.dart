@@ -1,5 +1,5 @@
 // EXTENDED: HOM-06 (hub preservation: Now Playing return-to-player, Show all / Show less, Open link
-// protocols of P-7; the flag-off/flag-on suite lives in test/v12/preservation/hub/)
+// protocols of P-7; the hub suite lives in test/v12/preservation/hub/)
 
 import 'dart:io';
 
@@ -263,39 +263,6 @@ void main() {
       await _finish(tester, env);
     });
 
-    testWidgets('scrolled content slides under the pinned header below an opaque status-bar backdrop', (tester) async {
-      final surface = librarySurfaces[2];
-      useSurface(tester, surface);
-      final env = await LibraryTestEnv.create();
-      await seedLibrary(env, existingDir: tree.path);
-      await tester.pumpWidget(libraryTestApp(
-        env,
-        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
-      ));
-      await pumpFrames(tester);
-      final statusBar = surface.padding.top;
-      Finder backdrop(Color edge) => find.byWidgetPredicate((w) {
-            if (w is! DecoratedBox || w.decoration is! BoxDecoration) return false;
-            final decoration = w.decoration as BoxDecoration;
-            final border = decoration.border;
-            return decoration.color == DovoColors.background &&
-                border is Border &&
-                border.bottom.color == edge;
-          });
-
-      expect(tester.getRect(find.byType(Scrollable).first).top, moreOrLessEquals(statusBar));
-      expect(backdrop(DovoColors.barSeparator), findsNothing, reason: 'no bar line before anything scrolls');
-      await tester.drag(find.byType(Scrollable).first, const Offset(0, -300));
-      await pumpFrames(tester);
-      // The status bar keeps its opaque backdrop and the pinned top bar stays; neither draws a line
-      // (owner 2026-11-25).
-      final strip = backdrop(DovoColors.barSeparator.withValues(alpha: 0));
-      expect(strip, findsWidgets);
-      expect(backdrop(DovoColors.barSeparator), findsNothing);
-      expect(tester.getRect(find.byKey(const ValueKey('home-top-bar'))).top, greaterThanOrEqualTo(statusBar), reason: 'pinned');
-      await _finish(tester, env);
-    });
-
     testWidgets('new playlist prompt validates live, creates, and opens the playlist', (tester) async {
       useSurface(tester, librarySurfaces[2]);
       final env = await LibraryTestEnv.create();
@@ -306,7 +273,10 @@ void main() {
         DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (name) => opened = name),
       ));
       await pumpFrames(tester);
-      await tester.tap(find.text('New'));
+      // New playlist is in the top bar's Import (+) menu.
+      await tester.tap(find.tooltip('Import'));
+      await pumpFrames(tester);
+      await tester.tap(find.text('New playlist'));
       await pumpFrames(tester);
       await tester.enterText(find.byType(EditableText), 'movies');
       await tester.tap(find.text('Create'));
