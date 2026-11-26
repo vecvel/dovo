@@ -96,7 +96,10 @@ final class MpegTsDemuxer: MediaReader {
     var auDts: Int64?
     var params: VideoParameterSets?
     var signals: VideoStreamSignals?
+    /// The time of the last picture and the latest time any picture had (with B-pictures the last
+    /// one in stream order is often not the latest): an untimed picture comes after the latest.
     var lastVideoNs: Int64?
+    var latestVideoNs: Int64?
     var splitter: AudioFrameSplitter?
     var latm: LatmFramer?
     // PGS: the display set being gathered.
@@ -137,6 +140,7 @@ final class MpegTsDemuxer: MediaReader {
       auPts = nil
       auDts = nil
       lastVideoNs = nil
+      latestVideoNs = nil
       splitter?.reset()
       latm?.reset()
       pgsSet.removeAll(keepingCapacity: true)
@@ -935,7 +939,10 @@ final class MpegTsDemuxer: MediaReader {
         // used to be dropped, which cut every large picture short). A PES without times that
         // starts with a sequence, GOP or picture header starts a picture of its own (a stream's
         // first PES often has no time).
-        if s.pts == nil, !s.au.isEmpty, !Self.startsPicture(payload) {
+        // The second field of a field-coded frame belongs to its frame too, in a PES of its own
+        // and with a time of its own or not: a packet holds whole frames (as the reference
+        // reader's do), timed by the first field.
+        if !s.au.isEmpty, (s.pts == nil && !Self.startsPicture(payload)) || Self.awaitsSecondField(s.au, payload) {
           s.au.append(contentsOf: payload)
         } else {
           emitOtherVideo(s, nextNs: (s.dts ?? s.pts).map(ns))
@@ -963,12 +970,13 @@ final class MpegTsDemuxer: MediaReader {
     guard !s.au.isEmpty else { return }
     // An untimed picture: one frame before the next timed one, else one after the last.
     let frameNs = s.track.defaultDurationNs ?? 40_000_000
-    guard let pts = s.auPts.map(ns) ?? nextNs.map({ $0 - frameNs }) ?? s.lastVideoNs.map({ $0 + frameNs }) else {
+    guard let pts = s.auPts.map(ns) ?? nextNs.map({ $0 - frameNs }) ?? s.latestVideoNs.map({ $0 + frameNs }) else {
       s.au.removeAll(keepingCapacity: true)
       return
     }
     s.seen = true
     s.lastVideoNs = pts
+    s.latestVideoNs = max(s.latestVideoNs ?? pts, pts)
     // A stream that took over a track (a new programme): its configuration goes out with its
     // first packet, as for NAL video and audio.
     if !probing { announce(s) }
@@ -985,6 +993,28 @@ final class MpegTsDemuxer: MediaReader {
   private static func startsPicture(_ b: UnsafeRawBufferPointer) -> Bool {
     guard b.count >= 4, b[0] == 0, b[1] == 0, b[2] == 1 else { return false }
     return [0xB3, 0xB8, 0x00, 0x0F, 0x0E, 0x0D].contains(b[3])
+  }
+
+  /// Whether [au] ends with the first field of an MPEG-2 field-coded frame and [next] starts with
+  /// a picture header (its second field): the picture_structure of each picture coding extension
+  /// (1 top, 2 bottom, 3 frame) counted from the last frame picture.
+  private static func awaitsSecondField(_ au: [UInt8], _ next: UnsafeRawBufferPointer) -> Bool {
+    guard next.count >= 4, next[0] == 0, next[1] == 0, next[2] == 1, next[3] == 0x00 else { return false }
+    var fields = 0
+    var i = 0
+    let n = au.count
+    while i + 6 < n {
+      if au[i] == 0, au[i + 1] == 0, au[i + 2] == 1 {
+        // Picture coding extension: extension id 8, picture_structure in the low bits of byte 2.
+        if au[i + 3] == 0xB5, au[i + 4] >> 4 == 8 {
+          fields = au[i + 6] & 3 == 3 ? 0 : fields + 1
+        }
+        i += 4
+      } else {
+        i += 1
+      }
+    }
+    return fields % 2 == 1
   }
 
   /// MPEG-1/2 and VC-1 pictures that start with a sequence header are where decoding can start.
@@ -1035,8 +1065,11 @@ final class MpegTsDemuxer: MediaReader {
     if probing, s.signals?.sawKeyframe == false { s.signals?.scan(bytes, units, codec: codec, keyframe: keyframe) }
     guard !probing, s.track.codecPrivate != nil else { return nil }
     let ownPts = timed ? s.auPts.map(ns) : nil
-    let pts = ownPts ?? (s.lastVideoNs.map { $0 + frameNs } ?? 0)
+    // Untimed: after the latest picture so far (the last one in stream order may be an earlier
+    // B-picture, and its time plus a frame would repeat a later picture's time).
+    let pts = ownPts ?? (s.latestVideoNs.map { $0 + frameNs } ?? 0)
     s.lastVideoNs = pts
+    s.latestVideoNs = max(s.latestVideoNs ?? pts, pts)
     let dts = timed ? s.auDts.map(ns) ?? pts : pts
     return MediaPacket(track: s.track.number, ptsNs: pts, durationNs: s.track.defaultDurationNs, keyframe: keyframe,
                        data: AnnexB.lengthPrefixed(bytes, units, codec: codec), dtsNs: dts, format: s.takeFormat())
