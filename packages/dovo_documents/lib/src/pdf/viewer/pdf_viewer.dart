@@ -537,9 +537,14 @@ class _PdfViewerState extends State<PdfViewer> {
     final view = _view;
     if (session == null) return;
     try {
-      // The markup buttons are off until text is selected (with a hint), so nothing marked says nothing.
+      // The markup buttons are off until text is selected (with a hint). A selection the page can't
+      // measure marks nothing and the screen wouldn't change, so that one case says so.
       final marked = await session.markup(kind);
-      if (marked > 0 && view != null) pdfIgnore(view.clearSelection());
+      if (marked > 0) {
+        if (view != null) pdfIgnore(view.clearSelection());
+      } else {
+        _toast('Couldn’t mark this text. Try selecting it again.', error: true);
+      }
     } on PdfException {
       _toast('That didn’t work. Try again.', error: true);
     }

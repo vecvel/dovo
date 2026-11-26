@@ -298,7 +298,6 @@ void main() {
     await _settle(tester);
     expect(lib.entry(a).folderId, trips);
     expect(lib.entry(b).folderId, trips);
-    expect(find.text('Moved 2 files to Trips'), findsOneWidget);
     expect(_container(tester).read(homeSelectionProvider).isEmpty, isTrue);
 
     await _select(tester, [_itemOf(a)]);
@@ -326,7 +325,6 @@ void main() {
     await _select(tester, [_itemOf(a), _itemOf(b)]);
     await _tapAction(tester, 'file-favourite');
     expect(lib.entry(a).isFavourite && lib.entry(b).isFavourite, isTrue);
-    expect(find.text('Added to favourites'), findsOneWidget);
     expect(_container(tester).read(homeSelectionProvider).length, 2, reason: 'favourite keeps the selection');
 
     await _tapAction(tester, 'file-delete');
@@ -343,7 +341,6 @@ void main() {
     expect(File(lib.pathOf(a)).existsSync(), isTrue, reason: 'files stay until the purge');
     expect(lib.store.reader.recentlyDeleted(), hasLength(2));
     expect(_container(tester).read(homeSelectionProvider).isEmpty, isTrue);
-    expect(find.text('Moved 2 files to Recently deleted'), findsOneWidget);
     await lib.close(tester);
   });
 

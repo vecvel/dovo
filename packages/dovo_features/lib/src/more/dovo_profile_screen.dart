@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
-import '../library/library_actions.dart';
 import '../library/library_widgets.dart';
 import 'profile_controller.dart';
 import 'settings_widgets.dart';

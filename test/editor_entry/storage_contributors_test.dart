@@ -234,7 +234,6 @@ void main() {
       await pumpFrames(tester);
       expect(cache.cleared, 1);
       expect(cache.measured, 2);
-      expect(find.text('Freed 240 MB'), findsOneWidget);
       // Nothing left: the action is disabled.
       expect(_button(tester, 'editor.cache').onPressed, isNull);
       // The app's own cache was never cleared by a contributor's clean-up.

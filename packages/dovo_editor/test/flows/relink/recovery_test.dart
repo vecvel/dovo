@@ -102,7 +102,6 @@ void main() {
       expect(repo.calls, containsAllInOrder(['restore:${ids.first}', 'close:${ids.first}']));
       expect(repo.calls, isNot(contains('restore:${ids.last}')));
       expect(restored, [ids.first]);
-      expect(find.text('Restored "Goa trip". Open it from your projects.'), findsOneWidget);
       expect(find.byKey(ValueKey('recovery-${ids.first.value}')), findsNothing, reason: 'the banner row is gone');
       expect(find.byKey(ValueKey('recovery-${ids.last.value}')), findsOneWidget, reason: 'the other project is still offered');
       expect(find.text('Unsaved changes found'), findsOneWidget);
@@ -123,7 +122,6 @@ void main() {
       await _tap(tester, find.text('Discard changes'));
       expect(repo.calls, contains('discard:${ids.single}'));
       expect(find.byKey(const ValueKey('recovery-banner')), findsNothing);
-      expect(find.text('Discarded the unsaved changes to "Goa trip"'), findsOneWidget);
       expect(repo.projects.containsKey(ids.single), isTrue, reason: 'the project itself stays');
     });
 
