@@ -16,8 +16,12 @@ enum NativeSharePage {
       .replacingOccurrences(of: "<", with: "&lt;")
       .replacingOccurrences(of: ">", with: "&gt;")
       .replacingOccurrences(of: "\"", with: "&quot;")
-    return page.replacingOccurrences(of: "{{TITLE}}", with: safe)
+    return page.replacingOccurrences(of: "{{TITLE}}", with: safe).replacingOccurrences(of: "{{LOGO}}", with: logo)
   }
+
+  /// The app icon (assets/branding/dovo_icon_rounded.svg, cropped to its tile) as base64 SVG: the
+  /// header's logo and the tab's icon.
+  private static let logo = "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjEwMCAxMDAgODI0IDgyNCI+PGRlZnM+PGNsaXBQYXRoIGlkPSJ0Y3IiPjxwYXRoIHRyYW5zZm9ybT0idHJhbnNsYXRlKDAgMCkgc2NhbGUoMSkiIGQ9Ik02NDAuNjQgMTAwIGM5OS4xODUgMCAxNDguNzc4IDAgMTg2LjY2MiAxOS4zMDMgYTE3Ny4xIDE3Ny4xIDAgMCAxIDc3LjM5NiA3Ny4zOTYgYzE5LjMwMyAzNy44ODQgMTkuMzAzIDg3LjQ3NiAxOS4zMDMgMTg2LjY2MiBMOTI0IDY0MC42NCBjMCA5OS4xODUgMCAxNDguNzc4IC0xOS4zMDMgMTg2LjY2MiBhMTc3LjEgMTc3LjEgMCAwIDEgLTc3LjM5NiA3Ny4zOTYgYy0zNy44ODQgMTkuMzAzIC04Ny40NzYgMTkuMzAzIC0xODYuNjYyIDE5LjMwMyBMMzgzLjM2IDkyNCBjLTk5LjE4NSAwIC0xNDguNzc4IDAgLTE4Ni42NjIgLTE5LjMwMyBhMTc3LjEgMTc3LjEgMCAwIDEgLTc3LjM5NiAtNzcuMzk2IGMtMTkuMzAzIC0zNy44ODQgLTE5LjMwMyAtODcuNDc2IC0xOS4zMDMgLTE4Ni42NjIgTDEwMCAzODMuMzYgYzAgLTk5LjE4NSAwIC0xNDguNzc4IDE5LjMwMyAtMTg2LjY2MiBhMTc3LjEgMTc3LjEgMCAwIDEgNzcuMzk2IC03Ny4zOTYgYzM3Ljg4NCAtMTkuMzAzIDg3LjQ3NiAtMTkuMzAzIDE4Ni42NjIgLTE5LjMwMyBaIi8+PC9jbGlwUGF0aD48ZmlsdGVyIGlkPSJ0c3IiIHg9Ii0yMCUiIHk9Ii0yMCUiIHdpZHRoPSIxNDAlIiBoZWlnaHQ9IjE0MCUiIGNvbG9yLWludGVycG9sYXRpb24tZmlsdGVycz0ic1JHQiI+PGZlR2F1c3NpYW5CbHVyIGluPSJTb3VyY2VBbHBoYSIgc3RkRGV2aWF0aW9uPSIxMiIvPjxmZU9mZnNldCBkeT0iMTAiIHJlc3VsdD0iYmx1ciIvPjxmZUZsb29kIGZsb29kLWNvbG9yPSIjMDAwMDAwIiBmbG9vZC1vcGFjaXR5PSIwLjI4Ii8+PGZlQ29tcG9zaXRlIGluMj0iYmx1ciIgb3BlcmF0b3I9ImluIi8+PC9maWx0ZXI+PC9kZWZzPjxnIGZpbHRlcj0idXJsKCN0c3IpIiBmaWxsPSIjMDAwIj48cGF0aCB0cmFuc2Zvcm09InRyYW5zbGF0ZSgwIDApIHNjYWxlKDEpIiBkPSJNNjQwLjY0IDEwMCBjOTkuMTg1IDAgMTQ4Ljc3OCAwIDE4Ni42NjIgMTkuMzAzIGExNzcuMSAxNzcuMSAwIDAgMSA3Ny4zOTYgNzcuMzk2IGMxOS4zMDMgMzcuODg0IDE5LjMwMyA4Ny40NzYgMTkuMzAzIDE4Ni42NjIgTDkyNCA2NDAuNjQgYzAgOTkuMTg1IDAgMTQ4Ljc3OCAtMTkuMzAzIDE4Ni42NjIgYTE3Ny4xIDE3Ny4xIDAgMCAxIC03Ny4zOTYgNzcuMzk2IGMtMzcuODg0IDE5LjMwMyAtODcuNDc2IDE5LjMwMyAtMTg2LjY2MiAxOS4zMDMgTDM4My4zNiA5MjQgYy05OS4xODUgMCAtMTQ4Ljc3OCAwIC0xODYuNjYyIC0xOS4zMDMgYTE3Ny4xIDE3Ny4xIDAgMCAxIC03Ny4zOTYgLTc3LjM5NiBjLTE5LjMwMyAtMzcuODg0IC0xOS4zMDMgLTg3LjQ3NiAtMTkuMzAzIC0xODYuNjYyIEwxMDAgMzgzLjM2IGMwIC05OS4xODUgMCAtMTQ4Ljc3OCAxOS4zMDMgLTE4Ni42NjIgYTE3Ny4xIDE3Ny4xIDAgMCAxIDc3LjM5NiAtNzcuMzk2IGMzNy44ODQgLTE5LjMwMyA4Ny40NzYgLTE5LjMwMyAxODYuNjYyIC0xOS4zMDMgWiIvPjwvZz48ZyBjbGlwLXBhdGg9InVybCgjdGNyKSI+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTAwIDEwMCkgc2NhbGUoMC44KSI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJiZ3IiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4MT0iMCIgeTE9IjAiIHgyPSIxMDI0IiB5Mj0iMTAyNCI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjMkEyQTJBIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMEEwQTBBIi8+PC9saW5lYXJHcmFkaWVudD48bGluZWFyR3JhZGllbnQgaWQ9ImdsciIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSI1MTIiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI0ZGRkZGRiIgc3RvcC1vcGFjaXR5PSIwLjA1Ii8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjRkZGRkZGIiBzdG9wLW9wYWNpdHk9IjAiLz48L2xpbmVhckdyYWRpZW50PjxmaWx0ZXIgaWQ9InNociIgeD0iLTQwJSIgeT0iLTQwJSIgd2lkdGg9IjE4MCUiIGhlaWdodD0iMTgwJSIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIj48ZmVHYXVzc2lhbkJsdXIgaW49IlNvdXJjZUFscGhhIiBzdGREZXZpYXRpb249IjI1LjYiLz48ZmVPZmZzZXQgZHk9IjE1LjM2IiByZXN1bHQ9ImJsdXIiLz48ZmVGbG9vZCBmbG9vZC1jb2xvcj0iIzAwMDAwMCIgZmxvb2Qtb3BhY2l0eT0iMC4xNiIvPjxmZUNvbXBvc2l0ZSBpbjI9ImJsdXIiIG9wZXJhdG9yPSJpbiIgcmVzdWx0PSJzaGFkb3ciLz48ZmVNZXJnZT48ZmVNZXJnZU5vZGUgaW49InNoYWRvdyIvPjxmZU1lcmdlTm9kZSBpbj0iU291cmNlR3JhcGhpYyIvPjwvZmVNZXJnZT48L2ZpbHRlcj48L2RlZnM+PHJlY3Qgd2lkdGg9IjEwMjQiIGhlaWdodD0iMTAyNCIgZmlsbD0idXJsKCNiZ3IpIi8+PHJlY3Qgd2lkdGg9IjEwMjQiIGhlaWdodD0iMTAyNCIgZmlsbD0idXJsKCNnbHIpIi8+PGRlZnM+PGNsaXBQYXRoIGlkPSJlY3IiPjxwYXRoIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0xMjQuMjcgLTEyNC4yNykgc2NhbGUoMS4yNCkiIGQ9Ik02NDAuNjQgMTAwIGM5OS4xODUgMCAxNDguNzc4IDAgMTg2LjY2MiAxOS4zMDMgYTE3Ny4xIDE3Ny4xIDAgMCAxIDc3LjM5NiA3Ny4zOTYgYzE5LjMwMyAzNy44ODQgMTkuMzAzIDg3LjQ3NiAxOS4zMDMgMTg2LjY2MiBMOTI0IDY0MC42NCBjMCA5OS4xODUgMCAxNDguNzc4IC0xOS4zMDMgMTg2LjY2MiBhMTc3LjEgMTc3LjEgMCAwIDEgLTc3LjM5NiA3Ny4zOTYgYy0zNy44ODQgMTkuMzAzIC04Ny40NzYgMTkuMzAzIC0xODYuNjYyIDE5LjMwMyBMMzgzLjM2IDkyNCBjLTk5LjE4NSAwIC0xNDguNzc4IDAgLTE4Ni42NjIgLTE5LjMwMyBhMTc3LjEgMTc3LjEgMCAwIDEgLTc3LjM5NiAtNzcuMzk2IGMtMTkuMzAzIC0zNy44ODQgLTE5LjMwMyAtODcuNDc2IC0xOS4zMDMgLTE4Ni42NjIgTDEwMCAzODMuMzYgYzAgLTk5LjE4NSAwIC0xNDguNzc4IDE5LjMwMyAtMTg2LjY2MiBhMTc3LjEgMTc3LjEgMCAwIDEgNzcuMzk2IC03Ny4zOTYgYzM3Ljg4NCAtMTkuMzAzIDg3LjQ3NiAtMTkuMzAzIDE4Ni42NjIgLTE5LjMwMyBaIi8+PC9jbGlwUGF0aD48L2RlZnM+PGcgY2xpcC1wYXRoPSJ1cmwoI2VjcikiPjxwYXRoIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0xMjQuMjcgLTEyNC4yNykgc2NhbGUoMS4yNCkiIGQ9Ik02NDAuNjQgMTAwIGM5OS4xODUgMCAxNDguNzc4IDAgMTg2LjY2MiAxOS4zMDMgYTE3Ny4xIDE3Ny4xIDAgMCAxIDc3LjM5NiA3Ny4zOTYgYzE5LjMwMyAzNy44ODQgMTkuMzAzIDg3LjQ3NiAxOS4zMDMgMTg2LjY2MiBMOTI0IDY0MC42NCBjMCA5OS4xODUgMCAxNDguNzc4IC0xOS4zMDMgMTg2LjY2MiBhMTc3LjEgMTc3LjEgMCAwIDEgLTc3LjM5NiA3Ny4zOTYgYy0zNy44ODQgMTkuMzAzIC04Ny40NzYgMTkuMzAzIC0xODYuNjYyIDE5LjMwMyBMMzgzLjM2IDkyNCBjLTk5LjE4NSAwIC0xNDguNzc4IDAgLTE4Ni42NjIgLTE5LjMwMyBhMTc3LjEgMTc3LjEgMCAwIDEgLTc3LjM5NiAtNzcuMzk2IGMtMTkuMzAzIC0zNy44ODQgLTE5LjMwMyAtODcuNDc2IC0xOS4zMDMgLTE4Ni42NjIgTDEwMCAzODMuMzYgYzAgLTk5LjE4NSAwIC0xNDguNzc4IDE5LjMwMyAtMTg2LjY2MiBhMTc3LjEgMTc3LjEgMCAwIDEgNzcuMzk2IC03Ny4zOTYgYzM3Ljg4NCAtMTkuMzAzIDg3LjQ3NiAtMTkuMzAzIDE4Ni42NjIgLTE5LjMwMyBaIiBmaWxsPSJub25lIiBzdHJva2U9IiNGRkZGRkYiIHN0cm9rZS1vcGFjaXR5PSIwLjE0IiBzdHJva2Utd2lkdGg9IjEyLjg4Ii8+PC9nPjxnIGZpbHRlcj0idXJsKCNzaHIpIj48ZGVmcz48bWFzayBpZD0ia3IiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9IjAiIHk9IjAiIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiPjxyZWN0IHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIGZpbGw9IiNmZmYiLz48cG9seWdvbiBwb2ludHM9IjUxNiwyODggNTkxLjI0LDQ5NC43MyA3MzYsNDQyLjA1IiBmaWxsPSIjMDAwIiBzdHJva2U9IiMwMDAiIHN0cm9rZS13aWR0aD0iODgiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L21hc2s+PC9kZWZzPjxwYXRoIGQ9Ik0zNTYgMjg4IEw1MTYgMjg4IEw3MzYgNDQyLjA1IEw3MzYgNTIwIEEyMTYgMjE2IDAgMCAxIDUyMCA3MzYgTDM1NiA3MzYgQTY4IDY4IDAgMCAxIDI4OCA2NjggTDI4OCAzNTYgQTY4IDY4IDAgMCAxIDM1NiAyODggWiIgZmlsbD0iI0ZGRkZGRiIgbWFzaz0idXJsKCNrcikiLz48cG9seWdvbiBwb2ludHM9IjUyNy45MywzMjAuNzcgNTkxLjI0LDQ5NC43MyA3MTMuMDYsNDUwLjQiIGZpbGw9IiNFNTA5MTQiIHN0cm9rZT0iI0U1MDkxNCIgc3Ryb2tlLXdpZHRoPSI4IiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PC9nPjwvZz48L2c+PC9zdmc+Cg=="
 
   private static let page = #"""
 <!doctype html>
@@ -27,16 +31,21 @@ enum NativeSharePage {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <title>{{TITLE}} · Dovo</title>
+<link rel="icon" href="data:image/svg+xml;base64,{{LOGO}}">
 <style>
   :root { --bg:#000; --surface:#141414; --line:rgba(255,255,255,.08); --text:#fff; --muted:rgba(255,255,255,.62); --red:#B20710; }
   * { box-sizing:border-box; }
-  html, body { margin:0; background:var(--bg); color:var(--text);
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
     font:16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-  main { max-width:1100px; margin:0 auto; padding:16px; }
-  header { display:flex; align-items:center; gap:12px; margin-bottom:12px; }
-  .logo { width:28px; height:28px; border-radius:8px; background:var(--red); display:grid; place-items:center; font-weight:700; }
+  body { display:flex; flex-direction:column; min-height:100vh; min-height:100dvh; }
+  header { display:flex; align-items:center; gap:12px; padding:16px 16px 0; width:100%; max-width:1132px; margin:0 auto; }
+  .logo { width:32px; height:32px; flex:none; display:block; }
   h1 { font-size:18px; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; }
-  video { width:100%; aspect-ratio:16/9; background:#000; border-radius:12px; display:block; }
+  /* The video and its bar sit in the middle of the space under the header. */
+  main { flex:1; display:flex; flex-direction:column; justify-content:center; width:100%; max-width:1132px;
+    margin:0 auto; padding:16px; }
+  video { width:100%; max-height:calc(100dvh - 180px); aspect-ratio:16/9; object-fit:contain; background:#000;
+    border-radius:12px; display:block; }
   .bar { display:flex; align-items:center; gap:12px; margin-top:12px; padding:12px; background:var(--surface);
     border:1px solid var(--line); border-radius:12px; flex-wrap:wrap; }
   .bar .status { color:var(--muted); font-size:14px; flex:1; min-width:180px; }
@@ -54,8 +63,8 @@ enum NativeSharePage {
 </style>
 </head>
 <body>
+<header><img class="logo" src="data:image/svg+xml;base64,{{LOGO}}" alt="Dovo"><h1 id="title">{{TITLE}}</h1></header>
 <main>
-  <header><div class="logo">D</div><h1 id="title">{{TITLE}}</h1></header>
   <video id="video" controls playsinline></video>
   <div class="bar">
     <span class="status" id="status">Connecting…</span>
