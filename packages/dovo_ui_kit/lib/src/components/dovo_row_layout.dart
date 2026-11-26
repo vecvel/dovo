@@ -292,8 +292,8 @@ class _RenderTopInset extends RenderProxyBox {
 
 /// The space between a sheet's header line and its content: [gap] (12 pt, the padding rule)
 /// measured to what the content draws first. A row outside a card draws its icon and text 12 pt
-/// inside its own frame, and a section header after its top padding, so the content moves up by
-/// that much; a card, picker, field or note sits [gap] under the line.
+/// inside its own frame, and a section header after its top padding, so they get no more space;
+/// a card, picker, field or note sits [gap] under the line. Content is never moved up.
 class DovoSheetTopGap extends SingleChildRenderObjectWidget {
   const DovoSheetTopGap({super.key, this.gap = DovoRowMetrics.inset, required super.child});
 
@@ -317,36 +317,35 @@ class _RenderSheetTopGap extends RenderProxyBox {
     markNeedsLayout();
   }
 
-  /// Where the child sits under this box's top (negative: it starts above, over its own space).
+  /// Where the child sits under this box's top (negative only to tuck a section header's top
+  /// padding under the line).
   double _shift = 0;
 
   /// How far below the child's top its first drawn thing starts, as measured after the last frame
-  /// (null: not measured yet, or nothing to tell).
-  double? _drawn;
+  /// (null: not measured yet, or nothing to tell), and whether that is a section header (whose
+  /// empty top padding may go under the line).
+  ({double top, bool headerOnly})? _drawn;
   bool _measureScheduled = false;
 
   /// How far below the child's top its first drawn thing starts (a row's icon and text, a section
   /// header's title, a card's edge, a picture or a line of text, after any padding or spacer
   /// above them), or null when that can't be told. Only called once the frame is laid out.
-  double? _firstDrawn(RenderBox child) {
+  ({double top, bool headerOnly})? _firstDrawn(RenderBox child) {
     double topOf(RenderObject node) => MatrixUtils.transformPoint(node.getTransformTo(child), Offset.zero).dy;
     // Depth first, children in order: the first marked row or header, or the first thing that
-    // paints; empty spacers (a SizedBox, a Padding with nothing in it) are passed over.
-    double? visit(RenderObject node, int depth) {
+    // paints; empty spacers (a SizedBox, a Padding with nothing in it) are passed over, and so is a
+    // background as tall as the whole content (a panel's fill), whose children are looked at.
+    ({double top, bool headerOnly})? visit(RenderObject node, int depth) {
       if (depth > 64 || !node.attached) return null;
       if (node is RenderBox && !node.hasSize) return null;
-      final inset = switch (node) {
-        _RenderRowBleed() => DovoRowMetrics.inset,
-        _RenderTopInset(:final inset) => inset,
-        _ => null,
-      };
-      if (inset != null) return topOf(node) + inset;
-      if (node is RenderDecoratedBox || node is RenderPhysicalModel || node is RenderPhysicalShape || node is RenderParagraph ||
-          node is RenderImage || node is RenderCustomPaint || node is RenderEditable || node is RenderClipRRect ||
-          node is RenderClipRSuperellipse) {
-        return topOf(node);
-      }
-      double? found;
+      if (node is _RenderRowBleed) return (top: topOf(node) + DovoRowMetrics.inset, headerOnly: false);
+      if (node is _RenderTopInset) return (top: topOf(node) + node.inset, headerOnly: true);
+      final paints = node is RenderDecoratedBox || node is RenderPhysicalModel || node is RenderPhysicalShape ||
+          node is RenderParagraph || node is RenderImage || node is RenderCustomPaint || node is RenderEditable ||
+          node is RenderClipRRect || node is RenderClipRSuperellipse;
+      final background = node is RenderBox && node.size.height >= child.size.height - 0.5 && node is! RenderParagraph;
+      if (paints && !background) return (top: topOf(node), headerOnly: false);
+      ({double top, bool headerOnly})? found;
       node.visitChildren((c) => found ??= visit(c, depth + 1));
       return found;
     }
@@ -364,7 +363,7 @@ class _RenderSheetTopGap extends RenderProxyBox {
       final child = this.child;
       if (!attached || child == null || !child.hasSize) return;
       final drawn = _firstDrawn(child);
-      if ((drawn ?? -1) != (_drawn ?? -1) && ((drawn ?? 0) - (_drawn ?? 0)).abs() > 0.25) {
+      if (drawn?.headerOnly != _drawn?.headerOnly || ((drawn?.top ?? -1) - (_drawn?.top ?? -1)).abs() > 0.25) {
         _drawn = drawn;
         markNeedsLayout();
       }
@@ -378,12 +377,21 @@ class _RenderSheetTopGap extends RenderProxyBox {
       size = constraints.smallest;
       return;
     }
+    final drawn = _drawn;
+    // Only ever adds space: content that already starts 12 pt or more down (a row, a section
+    // header, its own padding) stays where it is.
+    _shift = switch (drawn) {
+      null => _gap,
+      // A section header's empty top padding may go under the line, so its title sits 12 pt down.
+      (:final top, headerOnly: true) => _gap - top,
+      (:final top, headerOnly: false) => (_gap - top).clamp(0.0, _gap),
+    };
+    // In a bounded space (a panel) the child gets the height the shift leaves, so its foot stays at
+    // the bottom.
     final inner = constraints.hasBoundedHeight
-        ? constraints.copyWith(minHeight: 0, maxHeight: math.max(0.0, constraints.maxHeight - _gap))
+        ? constraints.copyWith(minHeight: 0, maxHeight: math.max(0.0, constraints.maxHeight - _shift))
         : constraints.copyWith(minHeight: 0);
     child.layout(inner, parentUsesSize: true);
-    final drawn = _drawn;
-    _shift = drawn == null ? _gap : _gap - drawn;
     (child.parentData! as BoxParentData).offset = Offset(0, _shift);
     size = constraints.constrain(Size(child.size.width, math.max(0.0, child.size.height + _shift)));
     _scheduleMeasure();
