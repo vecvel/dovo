@@ -98,9 +98,12 @@ enum PdfPageToolsCore {
   // Merge
 
   /// Merges [inputs] in order into [outPath]. The first PDF keeps its metadata and outline; the
-  /// pages of the other inputs follow it. At least two inputs.
+  /// pages of the other inputs follow it. At least two inputs, or one image (a photo made into a
+  /// one-page PDF).
   static func merge(_ inputs: [PdfToolSource], outPath: String, control: PdfToolControl) throws -> PdfWrittenFile {
-    guard inputs.count >= 2 else { throw PdfFailure(.invalidArgument, "merge needs at least two inputs") }
+    guard inputs.count >= 2 || (inputs.count == 1 && inputs[0].isImage) else {
+      throw PdfFailure(.invalidArgument, "merge needs at least two inputs or one image")
+    }
     try checkNewFile(outPath, inputs: inputs.map(\.path))
     return try writingNewFiles { files in
       // Open everything first, so a bad input fails before any work and the totals are known.

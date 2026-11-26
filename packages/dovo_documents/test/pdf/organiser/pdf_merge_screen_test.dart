@@ -47,6 +47,24 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('Make PDF: one photo becomes Name.pdf beside it through the merge tool', (tester) async {
+    late BuildContext ctx;
+    await tester.pumpWidget(docApp(Builder(builder: (c) {
+      ctx = c;
+      return const SizedBox.expand();
+    })));
+    final photo = PdfMergeItem(path: '/l/beach.jpg', displayName: 'Beach.jpg', isImage: true, entryId: EntryId.parse('fe_beach'));
+    final done = makePdfFromPhotos(ctx, env(), [photo]);
+    await tester.pumpAndSettle();
+    final saved = await done;
+    expect(tools.calls.single.tool, 'merge');
+    expect(tools.calls.single.inputs, const [PdfToolInput.image('/l/beach.jpg')]);
+    expect(sink.saved.single.$2, ['Beach.pdf']);
+    expect(sink.saved.single.$3, EntryId.parse('fe_beach'), reason: 'saved beside the photo');
+    expect(saved?.displayName, 'Beach.pdf');
+    await tester.pump(const Duration(seconds: 5)); // the progress sheet's timers
+  });
+
   testWidgets('merges in list order into a new file next to the first Dovo folder input', (tester) async {
     await tester.pumpWidget(docApp(screen([_b, _a, _photo])));
     await tester.pumpAndSettle();

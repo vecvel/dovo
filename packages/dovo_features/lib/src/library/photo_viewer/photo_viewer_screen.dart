@@ -288,6 +288,7 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
     final port = ref.read(fileOutPortProvider);
     final canPhotos = dovo && port != null && port.capabilities.canSaveToPhotos;
     final canRotatedCopy = quarterTurnsOf(entry.id) != 0 && entry.filePath != null && ref.read(importServiceProvider) != null;
+    final makePdf = dovo && entry.filePath != null ? ref.read(photoViewerHooksProvider).makePdf : null;
     return [
       if (dovo)
         DovoMenuItem(
@@ -300,6 +301,13 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
           label: fileActionLabel(FileAction.saveToPhotos),
           icon: fileActionIcon(FileAction.saveToPhotos),
           onTap: () => unawaited(_fileAction(FileAction.saveToPhotos, entry)),
+        ),
+      if (makePdf != null)
+        DovoMenuItem(
+          label: 'Make PDF',
+          icon: DovoIcons.pdf,
+          subtitle: 'A PDF of this photo, saved beside it',
+          onTap: () => unawaited(makePdf(context, entry)),
         ),
       if (canRotatedCopy)
         DovoMenuItem(
