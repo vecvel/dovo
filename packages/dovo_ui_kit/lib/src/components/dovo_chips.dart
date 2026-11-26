@@ -362,3 +362,77 @@ class _Segment<T> extends StatelessWidget {
     );
   }
 }
+
+/// A compact switch between a few [options] shown as icons only: a capsule with a sliding red
+/// thumb under the chosen icon (the segmented control's look in a size that fits a card's corner).
+/// Each option's label is its screen-reader name.
+class DovoIconSwitch<T> extends StatelessWidget {
+  /// A switch over [options] with [value] chosen.
+  const DovoIconSwitch({super.key, required this.value, required this.options, required this.onChanged});
+
+  /// The chosen value.
+  final T value;
+
+  /// The options: each needs an icon; its label names it.
+  final List<DovoOption<T>> options;
+
+  /// Called with the tapped option's value.
+  final ValueChanged<T> onChanged;
+
+  static const double _segment = 44;
+  static const double _height = 36;
+  static const double _inset = 3;
+
+  @override
+  Widget build(BuildContext context) {
+    final index = options.indexWhere((o) => o.value == value);
+    final selectedFg = DovoColors.foregroundOn(DovoColors.primary);
+    return Container(
+      width: _segment * options.length + 2 * _inset,
+      height: _height,
+      padding: const EdgeInsets.symmetric(horizontal: _inset),
+      decoration: ShapeDecoration(color: DovoColors.surfaceElevated, shape: DovoDepth.shape(DovoRadius.capsuleAll)),
+      foregroundDecoration: ShapeDecoration(shape: DovoDepth.border(borderRadius: DovoRadius.capsuleAll)),
+      child: Stack(
+        children: [
+          if (index >= 0)
+            AnimatedPositioned(
+              duration: DovoMotion.normal,
+              curve: DovoMotion.curve,
+              left: _segment * index,
+              top: _inset,
+              bottom: _inset,
+              width: _segment,
+              child: DecoratedBox(decoration: _pillDecoration(true, DovoColors.primary)),
+            ),
+          Row(
+            children: [
+              for (var i = 0; i < options.length; i++)
+                SizedBox(
+                  width: _segment,
+                  height: _height,
+                  child: Semantics(
+                    button: true,
+                    selected: i == index,
+                    label: options[i].label,
+                    excludeSemantics: true,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: options[i].enabled ? () => onChanged(options[i].value) : null,
+                      child: Center(
+                        child: TweenAnimationBuilder<Color?>(
+                          duration: DovoMotion.normal,
+                          tween: ColorTween(end: i == index ? selectedFg : DovoColors.textSecondary),
+                          builder: (context, color, _) => DovoIcon(options[i].icon!, size: 18, color: color),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -45,15 +45,6 @@ class _DovoDataUsageScreenState extends State<DovoDataUsageScreen> {
       subtitle: 'Streaming and download estimates',
       onBack: widget.onBack,
       children: [
-        DovoSegmentedControl<_Mode>(
-          value: _mode,
-          options: const [
-            DovoOption(value: _Mode.data, label: 'Data needed', icon: DovoIcons.dataUsage),
-            DovoOption(value: _Mode.watchTime, label: 'Watch time', icon: DovoIcons.clock),
-          ],
-          onChanged: (mode) => setState(() => _mode = mode),
-        ),
-        const SizedBox(height: DovoSpacing.lg),
         watching ? _watchTimeResult() : _dataResult(),
         DovoLibrarySectionHeader(watching ? 'Data you have' : 'How long'),
         DovoSurface(
@@ -107,12 +98,24 @@ class _DovoDataUsageScreenState extends State<DovoDataUsageScreen> {
     );
   }
 
+  /// The result card's mode switch (owner 2026-11-26: an icon switch on the card instead of tabs).
+  Widget _modeSwitch() => DovoIconSwitch<_Mode>(
+        key: const ValueKey('data-usage-mode'),
+        value: _mode,
+        options: const [
+          DovoOption(value: _Mode.data, label: 'Data needed', icon: DovoIcons.dataUsage),
+          DovoOption(value: _Mode.watchTime, label: 'Watch time', icon: DovoIcons.clock),
+        ],
+        onChanged: (mode) => setState(() => _mode = mode),
+      );
+
   Widget _dataResult() {
     final duration = _duration;
     final total = DataUsageMath.bytesFor(_mbps, duration);
     final perHour = DataUsageMath.bytesPerHour(_mbps);
     return MediaResultCard(
       eyebrow: 'Estimated data',
+      trailing: _modeSwitch(),
       value: formatDataSize(total),
       caption: duration == Duration.zero
           ? 'Choose how long you plan to watch.'
@@ -128,6 +131,7 @@ class _DovoDataUsageScreenState extends State<DovoDataUsageScreen> {
     final bytes = _gigabytes * DataUsageMath.bytesPerGigabyte;
     return MediaResultCard(
       eyebrow: 'Watch time',
+      trailing: _modeSwitch(),
       value: formatWatchTime(DataUsageMath.watchTimeFor(_mbps, bytes)),
       caption: 'With ${formatDataSize(bytes)} of $_qualityLabel video (${formatMbps(_mbps)}).',
       stats: [

@@ -140,9 +140,6 @@ void main() {
       final measured = <String, ({double separator, double gap})>{};
       try {
         for (final location in _locations) {
-          // Data usage's Data needed / Watch time control turns into 44 pt chips at large text,
-          // whose capsules sit inside their tap area: its 1.0x run covers the gap.
-          if (textScale > 1 && location == settingsLocation(SettingsDestination.dataUsage)) continue;
           router.go(location);
           await pumpFrames(tester, count: 12);
           measured[location] = _expectInnerScreen(tester, location);
