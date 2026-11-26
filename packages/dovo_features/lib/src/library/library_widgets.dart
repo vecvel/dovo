@@ -289,7 +289,9 @@ class DovoLibraryRow extends StatelessWidget {
       ],
     );
 
-    return DovoPressable.builder(
+    return DovoRowBleed.wrap(
+      context,
+      DovoPressable.builder(
       onTap: onTap,
       semanticLabel: semanticLabel,
       isButton: onTap != null,
@@ -319,6 +321,7 @@ class DovoLibraryRow extends StatelessWidget {
           ),
         );
       },
+    ),
     );
   }
 }

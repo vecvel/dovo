@@ -65,7 +65,9 @@ class DovoListTile extends StatelessWidget {
     // Inside a grouped card the fill follows the card: rounded only on its own corners.
     final radius = borderRadius ?? DovoGroupScope.cornersOf(context) ?? DovoRadius.controlAll;
 
-    return DovoPressable.builder(
+    return DovoRowBleed.wrap(
+      context,
+      DovoPressable.builder(
       onTap: enabled ? onTap : null,
       onLongPress: enabled ? onLongPress : null,
       enabled: enabled,
@@ -165,6 +167,7 @@ class DovoListTile extends StatelessWidget {
           ),
         );
       },
+    ),
     );
   }
 }
