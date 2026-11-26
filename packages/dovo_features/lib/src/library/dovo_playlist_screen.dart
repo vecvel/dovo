@@ -230,7 +230,7 @@ class _DovoPlaylistScreenState extends ConsumerState<DovoPlaylistScreen> {
                     color: DovoColors.surfaceElevated,
                     borderRadius: DovoRadius.mdAll,
                     shadow: DovoShadow.soft,
-                    child: _row(items, index, divider: false),
+                    child: _row(items, index, divided: false),
                   ),
                 ),
               );
@@ -238,14 +238,14 @@ class _DovoPlaylistScreenState extends ConsumerState<DovoPlaylistScreen> {
           ),
           itemBuilder: (context, index) => KeyedSubtree(
             key: ValueKey(items[index].pathOrUri),
-            child: _row(items, index, divider: index < items.length - 1),
+            child: _row(items, index, divided: index > 0),
           ),
         );
       },
     );
   }
 
-  Widget _row(List<MediaRef> items, int index, {required bool divider}) {
+  Widget _row(List<MediaRef> items, int index, {required bool divided}) {
     final media = items[index];
     final exists = LibraryRepository.mediaExists(media);
     final resume = ref.read(libraryControllerProvider.notifier).resumeInfoFor(media);
@@ -294,12 +294,8 @@ class _DovoPlaylistScreenState extends ConsumerState<DovoPlaylistScreen> {
         ],
       ),
     );
-    if (!divider) return row;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [row, const DovoRowDivider()],
-    );
+    // The row draws the divider above it, under its text.
+    return DovoGroupScope(corners: DovoRadius.controlAll, divided: divided, child: row);
   }
 }
 

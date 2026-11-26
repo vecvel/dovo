@@ -117,11 +117,11 @@ class _Summary extends StatelessWidget {
   Widget build(BuildContext context) {
     return DovoSurface(
       color: DovoColors.surface,
-      padding: const EdgeInsets.all(DovoSpacing.lg),
+      padding: const EdgeInsets.all(DovoRowMetrics.inset),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          DovoIconTile(icon, size: 36),
+          DovoIconTile(icon, size: 40),
           const SizedBox(width: DovoSpacing.md),
           Expanded(
             child: Column(

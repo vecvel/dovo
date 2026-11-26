@@ -49,7 +49,7 @@ class _DovoDataUsageScreenState extends State<DovoDataUsageScreen> {
         DovoLibrarySectionHeader(watching ? 'Data you have' : 'How long'),
         DovoSurface(
           color: DovoColors.surface,
-          padding: const EdgeInsets.fromLTRB(DovoSpacing.lg, DovoSpacing.md, DovoSpacing.md, DovoSpacing.sm),
+          padding: const EdgeInsets.all(DovoRowMetrics.inset),
           child: watching ? _dataInput() : _durationInput(),
         ),
         const DovoLibrarySectionHeader('Video quality'),
@@ -77,7 +77,7 @@ class _DovoDataUsageScreenState extends State<DovoDataUsageScreen> {
           const SizedBox(height: DovoSpacing.md),
           DovoSurface(
             color: DovoColors.surface,
-            padding: const EdgeInsets.fromLTRB(DovoSpacing.lg, DovoSpacing.md, DovoSpacing.md, DovoSpacing.sm),
+            padding: const EdgeInsets.all(DovoRowMetrics.inset),
             child: MediaStepperSlider(
               label: 'Bitrate',
               valueLabel: formatMbps(_customMbps),
@@ -208,19 +208,14 @@ class _DovoDataUsageScreenState extends State<DovoDataUsageScreen> {
         : '${formatDataSize(DataUsageMath.bytesPerHour(mbps))} per hour';
     final subtitle = [if (description != null) description, figure, formatMbps(mbps)].join(' · ');
     return DovoLibraryRow(
-      leading: DovoIconTile(icon, color: selected ? DovoColors.primaryLight : DovoColors.textSecondary, size: 40),
+      leading: DovoIconTile(icon, color: selected ? DovoColors.primaryLight : DovoColors.textSecondary),
       title: title,
       subtitle: subtitle,
       subtitleMaxLines: 2,
       highlighted: selected,
       onTap: onTap,
       semanticLabel: '$title, $subtitle${selected ? ', selected' : ''}',
-      trailing: selected
-          ? const Padding(
-              padding: EdgeInsets.all(DovoSpacing.sm),
-              child: DovoIcon(DovoIcons.check, size: 22, color: DovoColors.primaryLight),
-            )
-          : null,
+      trailing: selected ? const DovoIcon(DovoIcons.check, size: 20, color: DovoColors.primaryLight) : null,
     );
   }
 }

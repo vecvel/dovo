@@ -147,40 +147,37 @@ class _FontsSettingsSectionState extends ConsumerState<FontsSettingsSection> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(DovoSpacing.xs, DovoSpacing.xs, DovoSpacing.xs, 0),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const DovoIconTile(DovoIcons.font, size: 40),
-                    const SizedBox(width: DovoSpacing.md),
-                    Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const SizedBox(height: 1),
-                          Semantics(
-                            header: true,
-                            child: Text(
-                              FontsStrings.settingsTitle,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: DovoTextStyles.headline.copyWith(fontWeight: FontWeight.w500),
-                            ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const DovoIconTile(DovoIcons.font, size: 40),
+                  const SizedBox(width: DovoSpacing.md),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(height: 1),
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            FontsStrings.settingsTitle,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: DovoTextStyles.headline.copyWith(fontWeight: FontWeight.w500),
                           ),
-                          const SizedBox(height: 3),
-                          Text(FontsStrings.settingsDescription, style: DovoTextStyles.caption.copyWith(fontSize: 13, height: 1.3)),
-                          const SizedBox(height: 3),
-                          Text(
-                            FontsStrings.librarySummary(library.fonts.length),
-                            style: DovoTextStyles.caption.copyWith(fontSize: 13, height: 1.3, color: DovoColors.textPrimary),
-                          ),
-                        ],
-                      ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(FontsStrings.settingsDescription, style: DovoTextStyles.caption.copyWith(fontSize: 13, height: 1.3)),
+                        const SizedBox(height: 3),
+                        Text(
+                          FontsStrings.librarySummary(library.fonts.length),
+                          style: DovoTextStyles.caption.copyWith(fontSize: 13, height: 1.3, color: DovoColors.textPrimary),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
               if (canImport) ...[
                 const SizedBox(height: DovoSpacing.md),
@@ -265,59 +262,64 @@ class _FontTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final detail = FontsStrings.fontDetail(style: font.info.style, format: font.info.fileExtension, sizeBytes: font.sizeBytes, usage: usage);
+    final delete = DovoIconButton(
+      key: FontsSettingsSection.deleteKey(font.id),
+      icon: DovoIcons.delete,
+      size: DovoSpacing.minTapTarget,
+      iconSize: 18,
+      tooltip: FontsStrings.delete,
+      semanticLabel: FontsStrings.deleteFont(font.displayName),
+      onPressed: busy ? null : onDelete,
+    );
     return DovoSurface(
       color: DovoColors.surface,
-      padding: const EdgeInsetsDirectional.fromSTEB(DovoSpacing.md, DovoSpacing.sm, DovoSpacing.xs, DovoSpacing.sm),
+      padding: EdgeInsets.zero,
       child: Semantics(
         container: true,
         label: '${font.displayName}, $detail',
-        child: Row(
-          children: [
-            Expanded(
-              child: ExcludeSemantics(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    EditorContentTextRegion(
-                      child: Text(
-                        font.displayName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: loaded ? FontCatalog.importedFamilyOf(font.id) : FontCatalog.instance.fallback.packagedFamily,
-                          fontFamilyFallback: [FontCatalog.instance.fallback.packagedFamily],
-                          fontSize: 18,
-                          height: 1.3,
-                          color: DovoColors.textPrimary,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(detail, maxLines: 2, overflow: TextOverflow.ellipsis, style: DovoTextStyles.caption.copyWith(fontSize: 13, height: 1.3)),
-                  ],
-                ),
+        // The shared row layout: 12 pt to the text and to the last icon.
+        child: DovoRowFrame(
+          twoLine: true,
+          endBleedFrom: delete,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DovoIconButton(
+                key: FontsSettingsSection.renameKey(font.id),
+                icon: DovoIcons.rename,
+                size: DovoSpacing.minTapTarget,
+                iconSize: 18,
+                tooltip: FontsStrings.rename,
+                semanticLabel: FontsStrings.renameFont(font.displayName),
+                onPressed: busy ? null : onRename,
               ),
+              delete,
+            ],
+          ),
+          content: ExcludeSemantics(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                EditorContentTextRegion(
+                  child: Text(
+                    font.displayName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: loaded ? FontCatalog.importedFamilyOf(font.id) : FontCatalog.instance.fallback.packagedFamily,
+                      fontFamilyFallback: [FontCatalog.instance.fallback.packagedFamily],
+                      fontSize: 18,
+                      height: 1.3,
+                      color: DovoColors.textPrimary,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(detail, maxLines: 2, overflow: TextOverflow.ellipsis, style: DovoTextStyles.caption.copyWith(fontSize: 13, height: 1.3)),
+              ],
             ),
-            DovoIconButton(
-              key: FontsSettingsSection.renameKey(font.id),
-              icon: DovoIcons.rename,
-              size: DovoSpacing.minTapTarget,
-              iconSize: 18,
-              tooltip: FontsStrings.rename,
-              semanticLabel: FontsStrings.renameFont(font.displayName),
-              onPressed: busy ? null : onRename,
-            ),
-            DovoIconButton(
-              key: FontsSettingsSection.deleteKey(font.id),
-              icon: DovoIcons.delete,
-              size: DovoSpacing.minTapTarget,
-              iconSize: 18,
-              tooltip: FontsStrings.delete,
-              semanticLabel: FontsStrings.deleteFont(font.displayName),
-              onPressed: busy ? null : onDelete,
-            ),
-          ],
+          ),
         ),
       ),
     );
