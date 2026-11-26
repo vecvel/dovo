@@ -112,13 +112,6 @@ packages:
       relative: true
     source: path
     version: "1.2.0"
-  dovo_avplayer:
-    dependency: "direct main"
-    description:
-      path: "packages/dovo_avplayer"
-      relative: true
-    source: path
-    version: "1.2.0"
   dovo_data:
     dependency: "direct main"
     description:
@@ -182,13 +175,6 @@ packages:
       relative: true
     source: path
     version: "1.1.0"
-  dovo_engine:
-    dependency: "direct main"
-    description:
-      path: "packages/dovo_engine"
-      relative: true
-    source: path
-    version: "1.0.0"
   dovo_features:
     dependency: "direct main"
     description:
@@ -224,6 +210,20 @@ packages:
       relative: true
     source: path
     version: "1.0.0"
+  dovo_playback:
+    dependency: "direct main"
+    description:
+      path: "packages/dovo_playback"
+      relative: true
+    source: path
+    version: "1.0.0"
+  dovo_player_ios:
+    dependency: "direct main"
+    description:
+      path: "packages/dovo_player_ios"
+      relative: true
+    source: path
+    version: "1.2.0"
   dovo_transcription:
     dependency: "direct main"
     description:

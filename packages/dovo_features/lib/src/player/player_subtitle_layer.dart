@@ -5,7 +5,7 @@
 import 'dart:async';
 
 import 'package:dovo_domain/dovo_domain.dart';
-import 'package:dovo_engine/dovo_engine.dart';
+import 'package:dovo_playback/dovo_playback.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoFonts;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';

@@ -9,7 +9,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 const _allowedDovo = {'dovo_editor_core', 'dovo_whisper', 'dovo_data'};
-const _forbiddenFragments = ['dovo_editor_engine', 'dovo_engine', 'dovo_editor/', 'dovo_features', 'dovo_ui_kit', 'dovo_platform'];
+const _forbiddenFragments = ['dovo_editor_engine', 'dovo_playback', 'dovo_editor/', 'dovo_features', 'dovo_ui_kit', 'dovo_platform'];
 
 void main() {
   final root = Directory.current.path.endsWith('dovo_transcription') ? Directory.current : Directory('packages/dovo_transcription');

@@ -2,5 +2,5 @@ name: dovo_features
 dependencies:
   flutter:
     sdk: flutter
-  dovo_avplayer:
-    path: ../dovo_avplayer
+  dovo_player_ios:
+    path: ../dovo_player_ios

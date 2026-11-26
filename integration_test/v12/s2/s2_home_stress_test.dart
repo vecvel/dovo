@@ -37,7 +37,7 @@ import 'dart:typed_data';
 import 'package:dovo/app.dart';
 import 'package:dovo/wiring/files_home_wiring.dart';
 import 'package:dovo_data/dovo_data.dart';
-import 'package:dovo_engine/dovo_engine.dart';
+import 'package:dovo_playback/dovo_playback.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_platform/dovo_platform.dart';

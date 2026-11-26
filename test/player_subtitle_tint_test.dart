@@ -5,7 +5,7 @@
 import 'dart:async';
 
 import 'package:dovo_domain/dovo_domain.dart';
-import 'package:dovo_engine/dovo_engine.dart';
+import 'package:dovo_playback/dovo_playback.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/player/player_subtitle_layer.dart';
 import 'package:flutter/rendering.dart' show ColorFilterLayer;

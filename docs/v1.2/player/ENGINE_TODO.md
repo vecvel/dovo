@@ -251,12 +251,53 @@ built.
 - [ ] **Share on Wi-Fi** serves photos (single and albums, with full-size and preview images) and
       documents (PDF and the formats the browser can show; the rest offered as a download) next to
       videos, from the same viewers' Share on Wi-Fi.
+- [ ] **Share a selection**: Share on Wi-Fi from the Home's multi-select bar shares everything
+      selected at once (videos, photos and documents mixed, from any tab or folder): one link and
+      one Nearby entry for the whole set, the browser page and the other Dovo show it as a list or
+      grid to open one by one or play in order, and **Download all** saves the set (one file at a
+      time with resume, or a single archive in the browser).
 - [ ] **Nearby on Wi-Fi** lists and opens shared photos and documents from another Dovo on the
       network, in their viewers.
 - [ ] **Download while sharing**: the other device (a Dovo or a browser) can save the shared
       video, photo or document, with progress, resume after a drop, and the original file and name.
 - [ ] **Audio (with S10)**: audio links open in the audio player; Share on Wi-Fi, Nearby on Wi-Fi
       and downloads cover audio the same way.
+
+## 3C. One engine for every platform (owner 2026-11-27)
+
+The engine is its own package, `packages/dovo_media_engine` (pod and module `DovoMediaEngine`),
+and the Flutter side talks to it through a thin plugin. The target, reached step by step:
+
+```
+packages/dovo_media_engine/
+  core/      portable Rust: containers, codecs, subtitles, packaging (memory-safe parsing of
+             untrusted files), with a C interface every platform calls
+  kernels/   C with NEON/SSE intrinsics: the hottest SIMD loops, called from the Rust core
+             (cargo for every target; an xcframework for Apple, cargo-ndk for Android)
+  apple/     Swift: VideoToolbox, audio output, Metal views, Network.framework, AirPlay
+  android/   Kotlin + JNI: MediaCodec, AAudio, Surface views, NSD
+  windows/   C++: Media Foundation, D3D11            (later)
+  linux/     C++: VA-API, PipeWire                     (later)
+  tool/      one harness running the same checks on the core everywhere
+packages/dovo_player_platform_interface   one Dart API for every platform
+packages/dovo_player_ios / _android / …   thin bridges to apple/ and android/
+packages/dovo_playback                    picks the engine route (platform-neutral Dart)
+```
+
+- [x] The engine leaves the plugin: `dovo_media_engine` with `kernels/` (the C SIMD kernels) and
+      `apple/` (the Swift engine, by domain), its own podspec; the plugin is `dovo_player_ios`;
+      the Dart playback controller is `dovo_playback` (was `dovo_engine`).
+- [x] The player lives in the engine (`apple/Player`: `NativePlayer`, the AirPlay cast, and plain
+      values for open, state, tracks, media info, chapters and can-play, a video-surface protocol);
+      the plugin only converts its Pigeon messages to them, so the engine builds with no Flutter.
+- [ ] **Core in Rust (owner 2026-11-27)**: set up the crate (`core/`, a C interface, an Apple
+      xcframework and an Android build, the harness calling it), then move the Swift core one
+      area at a time, each bit-exact against the Swift it replaces (harness, corpus, fuzz):
+      container readers first, then the audio decoders, then the video decoders (their hot loops
+      stay the C kernels); Apple then calls the same Rust core. About two weeks of agent work.
+- [ ] `android/` (Kotlin + JNI) over the C core, `dovo_player_platform_interface` and
+      `dovo_player_android`; the Android libmpv fallback leaves format by format (Android lane).
+- [ ] Windows and Linux layers when those apps are planned.
 
 ## 4. Step 6: iOS without libmpv/FFmpeg (branch `step6`, code done 2026-11-25, compile-checked)
 
@@ -309,7 +350,7 @@ built.
 ## 7. App size and speed outside the player (owner 2026-11-26)
 
 Recommended after measuring the 2026-11-26 phone build (61 MB): Dart code 17 MB, editor fonts
-8.3 MB (kept), Flutter engine 10 MB, `dovo_avplayer` 8.6 MB, editor engine 5.0 MB, whisper
+8.3 MB (kept), Flutter engine 10 MB, `dovo_player_ios` 8.6 MB, editor engine 5.0 MB, whisper
 3.6 MB, bundled SQLite 1.1 MB, other assets about 4 MB. Order: 7.1 first (a day, about 4–5 MB),
 then 7.3 (the biggest felt speed-ups), then 7.4.
 
