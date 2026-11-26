@@ -24,9 +24,17 @@ enum ElementaryAudio {
   /// The reader for a raw audio stream in [source], or nil.
   static func open(_ source: MediaByteSource, head: [UInt8], extension ext: String,
                    reopen: (() -> MediaByteSource?)?) -> MediaReader? {
-    let start = id3End(source)
+    var start = id3End(source)
     if let flac = FlacStream.open(source, start: start, reopen: reopen) { return flac }
-    let end = tagStart(source, after: start)
+    var end = tagStart(source, after: start)
+    // A DTS-HD file: only its stream data chunk is audio (a spare silent frame and tables follow).
+    if let file = DtsHdFile.parse(source, at: start) {
+      start = file.streamStart
+      end = file.streamEnd
+      if let format = file.substreamOnly, let probe = source.read(start, 16), probe.starts(with: [0x64, 0x58, 0x20, 0x25]) {
+        return HeaderAudioStream.open(source, kind: format, start: start, end: end, reopen: reopen)
+      }
+    }
     guard let probe = source.read(start, Int(min(end - start, 256 * 1024))) else { return nil }
     let bytes = [UInt8](probe)
     if let truehd = TrueHdStream.open(source, bytes: bytes, start: start, end: end, reopen: reopen) { return truehd }
@@ -95,6 +103,62 @@ enum ElementaryAudio {
       if size + header <= end - start { end -= size + header }
     }
     return end
+  }
+}
+
+// MARK: - DTS-HD files
+
+/// The chunks of a DTS-HD file (an 8-byte name and a 64-bit big-endian size each, from
+/// "DTSHDHDR"): where the stream data lies, and from the audio presentation header the format of
+/// a stream that starts without a core frame.
+struct DtsHdFile {
+  let streamStart: Int64
+  let streamEnd: Int64
+  /// The frame kind for a stream of extension substreams only (nil without a presentation header).
+  let substreamOnly: AudioFrameKind?
+
+  static func parse(_ source: MediaByteSource, at offset: Int64) -> DtsHdFile? {
+    guard let magic = source.read(offset, 8), magic == Data("DTSHDHDR".utf8) else { return nil }
+    var at = offset
+    var stream: (Int64, Int64)?
+    var format: AudioFrameKind?
+    for _ in 0..<64 {
+      guard let head = source.read(at, 16), head.count == 16 else { break }
+      let b = [UInt8](head)
+      let name = String(decoding: b[0..<8], as: UTF8.self)
+      let size = b[8..<16].reduce(Int64(0)) { $0 << 8 | Int64($1) }
+      guard size >= 0, size <= source.size - at - 16 else { break }
+      let payload = at + 16
+      switch name {
+      case "STRMDATA":
+        stream = (payload, payload + size)
+      case "AUPR-HDR":
+        // Presentation index, flags, then the highest sample rate (24 bits), the frame count,
+        // samples per frame at that rate, the original sample count (40 bits) and the speaker mask.
+        if size >= 19, let p = source.read(payload, 19), p.count == 19 {
+          let a = [UInt8](p)
+          let rate = Int(a[3]) << 16 | Int(a[4]) << 8 | Int(a[5])
+          let samples = Int(a[10]) << 8 | Int(a[11])
+          let mask = Int(a[17]) << 8 | Int(a[18])
+          let channels = DtsHdFile.channelCount(mask)
+          if rate > 0, samples > 0, channels > 0 {
+            format = .dtsSubstream(sampleRate: Double(rate), channels: channels, samples: samples)
+          }
+        }
+      default:
+        break
+      }
+      at = payload + size
+      if at >= source.size { break }
+    }
+    guard let (s, e) = stream, e > s else { return nil }
+    return DtsHdFile(streamStart: s, streamEnd: e, substreamOnly: format)
+  }
+
+  /// Channels of a DTS-HD speaker mask: one per bit, two for the bits that stand for a pair.
+  static func channelCount(_ mask: Int) -> Int {
+    let pairs = 0x2 | 0x4 | 0x20 | 0x40 | 0x200 | 0x400 | 0x800 | 0x2000 | 0x8000
+    return (mask & 0xFFFF).nonzeroBitCount + (mask & pairs).nonzeroBitCount
   }
 }
 

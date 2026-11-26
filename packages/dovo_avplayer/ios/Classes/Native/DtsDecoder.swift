@@ -223,7 +223,8 @@ final class DtsDecoder: NativePcmDecoder {
       }
     }
     var mask = byPosition.keys.reduce(0) { $0 | 1 << $1 }
-    let frames = first.bands[0].msb[0].count
+    // After the band assembly: above 96 kHz a frame holds twice (or four times) band 0's samples.
+    let frames = sets[0].bands[0].msb[0].count
 
     // DTS:X heights over a 7.1 bed: decoded, or silent when this frame's did not decode.
     var heights: [[Int32]]?

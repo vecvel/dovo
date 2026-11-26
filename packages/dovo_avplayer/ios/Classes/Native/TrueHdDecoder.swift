@@ -44,6 +44,10 @@ final class TrueHdDecoder: NativePcmDecoder {
   /// One substream's decoding state.
   private struct Substream {
     var restartSeen = false
+    /// Its restart header says it carries no channels (min channel above max channel): a
+    /// presentation it would extend is the one below it, unchanged (a mono stream's 6-channel
+    /// presentation over its 2-channel substream).
+    var carriesNothing = false
     var minChannel = 0
     var maxChannel = 0
     /// The channels the substream codes (from its last restart header; kept across seeks).
@@ -115,6 +119,8 @@ final class TrueHdDecoder: NativePcmDecoder {
     substreamInfo = major.substreamInfo
     noiseLength = 64 << (major.rateCode & 7)
     outputSubstream = Self.substream(for: major)
+    // A top substream found empty keeps the one below it as the output.
+    while outputSubstream > 0, substreams[outputSubstream].carriesNothing { outputSubstream -= 1 }
     let wanted = Array(major.bestSpeakers.prefix(8))
     guard !wanted.isEmpty, wanted != speakers || Double(major.sampleRate) != sampleRate,
           let format = NativePcm.format(rate: Double(major.sampleRate), speakers: wanted) else { return }
@@ -182,12 +188,23 @@ final class TrueHdDecoder: NativePcmDecoder {
     let unitBytes = [UInt8](data[(offset + unit.dataOffset)..<(offset + unit.length)])
     var start = 0
     blockPos = 0
-    let last = min(outputSubstream, unit.substreamEnds.count - 1)
+    var last = min(outputSubstream, unit.substreamEnds.count - 1)
+    var decoded = 0
     for s in 0...last {
       let end = unit.substreamEnds[s]
       guard end > start, end <= unitBytes.count else { return nil }
       var bits = NativeBits(Array(unitBytes[start..<end]))
-      guard decodeSubstream(s, &bits, endBits: (end - start) * 8) else { return nil }
+      guard decodeSubstream(s, &bits, endBits: (end - start) * 8) else {
+        // An empty substream on top: the one below, already decoded, carries the presentation.
+        if s > 0, s == last, substreams[s].carriesNothing {
+          outputSubstream = s - 1
+          last = s - 1
+          blockPos = decoded
+          break
+        }
+        return nil
+      }
+      decoded = blockPos
       start = end
     }
     guard substreams[last].restartSeen, blockPos > 0 else { return nil }
@@ -236,6 +253,10 @@ final class TrueHdDecoder: NativePcmDecoder {
     s.minChannel = Int(b.read(4))
     s.maxChannel = Int(b.read(4))
     s.maxMatrixChannel = Int(b.read(4))
+    if s.minChannel > s.maxChannel {
+      s.carriesNothing = true
+      return false
+    }
     guard s.minChannel <= s.maxChannel, s.maxChannel < Self.maxChannels, s.maxMatrixChannel < Self.maxChannels else { return false }
     s.codedChannels = (UInt32(1) << UInt32(s.maxChannel - s.minChannel + 1) - 1) << UInt32(s.minChannel)
     s.noiseShift = Int(b.read(4))

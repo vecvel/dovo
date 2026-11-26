@@ -34,8 +34,11 @@ struct AudioFrameHeader {
   var durationNs: Int64 { sampleRate > 0 ? Int64(Double(samples) / sampleRate * 1_000_000_000) : 0 }
 }
 
-enum AudioFrameKind {
+enum AudioFrameKind: Equatable {
   case adts, ac3, mpeg, dts
+  /// DTS-HD extension substreams with no core frame before them (a lossless-only DTS-HD file):
+  /// the format comes from the file's audio presentation header.
+  case dtsSubstream(sampleRate: Double, channels: Int, samples: Int)
 }
 
 enum AudioFrameParser {
@@ -54,6 +57,7 @@ enum AudioFrameParser {
     case .ac3: return ac3(b, i)
     case .mpeg: return mpeg(b, i)
     case .dts: return dts(b, i)
+    case .dtsSubstream(let rate, let channels, let samples): return dtsSubstream(b, i, rate, channels, samples)
     }
   }
 
@@ -196,6 +200,21 @@ enum AudioFrameParser {
     return .frame(AudioFrameHeader(length: length, sampleRate: Double(core.sampleRate),
                                    channels: DtsCoreHeader.amodeChannels[core.amode] + (core.lfe ? 1 : 0),
                                    samples: core.samples, codecId: "A_DTS"))
+  }
+}
+
+extension AudioFrameParser {
+  /// One extension substream frame: its size from the header (sync 64 58 20 25).
+  fileprivate static func dtsSubstream(_ b: UnsafeRawBufferPointer, _ i: Int, _ rate: Double, _ channels: Int,
+                                       _ samples: Int) -> Result {
+    guard i + 12 <= b.count else { return .needMore }
+    guard b[i] == 0x64, b[i + 1] == 0x58, b[i + 2] == 0x20, b[i + 3] == 0x25 else { return .invalid }
+    var bits = BitReader([b[i + 4], b[i + 5], b[i + 6], b[i + 7], b[i + 8], b[i + 9]])
+    bits.skip(10)
+    let wide = bits.flag()
+    bits.skip(wide ? 12 : 8)
+    let length = (bits.read(wide ? 20 : 16) ?? 0) + 1
+    return .frame(AudioFrameHeader(length: length, sampleRate: rate, channels: channels, samples: samples, codecId: "A_DTS"))
   }
 }
 
