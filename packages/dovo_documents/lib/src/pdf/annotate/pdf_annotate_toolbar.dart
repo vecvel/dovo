@@ -1,15 +1,16 @@
 // OWNER: HOM-29
 //
-// The annotate toolbar under the PDF pages (HOM plan §8.5; Cinema B, DESIGN_SYSTEM §7–§8): a row of
-// capsule tools (Select, Pen, Text, Eraser) where only the active tool is red, and below it what
-// the tool needs: Highlight / Underline / Strike through for the text selection with the markup
-// colours; the pen's colours and widths; the text colours; a hint for the eraser; and Edit text /
-// Delete for a selected mark. Colour swatches and width dots are neutral: the chosen one carries a
-// check or a raised tile, never an outline. Every control is at least 44 pt, labelled for screen
-// readers, without hover or press tints; icon-only capsules on narrow windows, labelled ones from
-// 600 px. Nothing here logs annotation text (rule 30).
+// The annotate toolbar under the PDF pages (HOM plan §8.5; Cinema B, DESIGN_SYSTEM §7–§8; owner
+// 2026-11-26, option T4): a floating palette of round tools (Select, Pen, Text, Eraser) where only
+// the active tool is red, ending with the tool's current colour, which shows or hides the row above
+// the palette. That row holds what the tool needs: Highlight / Underline / Strike through for the
+// text selection with the markup colours; the pen's colours and widths; the text colours; a hint
+// for the eraser; and Edit text / Delete for a selected mark. Colour swatches and width dots are
+// neutral: the chosen one carries a check or a raised tile, never an outline. Every control is at
+// least 44 pt, labelled for screen readers, without hover or press tints. Nothing here logs
+// annotation text (rule 30).
 
-import '../pdf_toolbar_row.dart';
+import '../pdf_tool_palette.dart';
 import 'package:dovo_pdf/dovo_pdf.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
@@ -17,7 +18,7 @@ import 'package:flutter/widgets.dart';
 
 import 'pdf_annotate_model.dart';
 
-/// Windows at least this wide show labelled tools.
+/// Windows at least this wide show labelled markup actions.
 const double pdfAnnotateWideToolbar = 600;
 
 /// The spoken names of the model's colours.
@@ -41,7 +42,7 @@ const Map<int, String> pdfAnnotateColorNames = {
     };
 
 /// The toolbar of an annotate session.
-class PdfAnnotateToolbar extends StatelessWidget {
+class PdfAnnotateToolbar extends StatefulWidget {
   /// The toolbar of [model]; [hasTextSelection] enables the markup actions.
   const PdfAnnotateToolbar({
     super.key,
@@ -72,51 +73,81 @@ class PdfAnnotateToolbar extends StatelessWidget {
   final bool enabled;
 
   @override
+  State<PdfAnnotateToolbar> createState() => _PdfAnnotateToolbarState();
+}
+
+class _PdfAnnotateToolbarState extends State<PdfAnnotateToolbar> {
+  /// Whether the row above the palette shows (the style button folds it away for more page).
+  bool _showOptions = true;
+
+  PdfAnnotateModel get model => widget.model;
+  bool get enabled => widget.enabled;
+
+  /// The colour the active tool draws with, or null for the eraser.
+  int? get _toolColor => switch (model.tool) {
+        PdfAnnotateTool.select => model.markupColor,
+        PdfAnnotateTool.pen => model.penColor,
+        PdfAnnotateTool.text => model.textColor,
+        PdfAnnotateTool.eraser => null,
+      };
+
+  @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: const BoxDecoration(color: DovoColors.surface, border: Border(top: DovoBorders.hairline)),
-      child: SafeArea(
-        top: false,
-        child: LayoutBuilder(
-          builder: (context, c) {
-            final wide = c.maxWidth >= pdfAnnotateWideToolbar;
-            // The page gutter on every width; each row measures it to what its first item draws.
-            final gutter = DovoSpacing.pageGutter(c.maxWidth);
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: DovoSpacing.xs),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(padding: EdgeInsets.symmetric(horizontal: gutter), child: _tools(wide)),
-                  const SizedBox(height: DovoSpacing.xxs),
-                  _options(context, wide, gutter),
-                ],
-              ),
-            );
-          },
-        ),
+    return SafeArea(
+      top: false,
+      child: LayoutBuilder(
+        builder: (context, c) {
+          final wide = c.maxWidth >= pdfAnnotateWideToolbar;
+          final gutter = DovoSpacing.pageGutter(c.maxWidth);
+          final options = _options(context, wide, gutter);
+          // A selected mark's actions always show, folded or not.
+          final showRow = options != null && (_showOptions || model.selected != null);
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: DovoSpacing.xs),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (showRow) ...[options, const SizedBox(height: DovoSpacing.xxs)],
+                Padding(padding: EdgeInsets.symmetric(horizontal: gutter), child: _palette()),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
 
-  Widget _tools(bool wide) {
-    final tools = [
-      for (final tool in PdfAnnotateTool.values)
-        PdfAnnotateToolCapsule(
-          key: ValueKey('pdf-annotate-tool-${tool.name}'),
-          tool: tool,
-          selected: model.tool == tool,
-          showLabel: wide,
-          onTap: enabled ? () => model.tool = tool : null,
-        ),
-    ];
-    if (wide) return Wrap(spacing: DovoSpacing.sm, runSpacing: DovoSpacing.xs, children: tools);
-    // Edge to edge: the first tool starts and the last ends at the gutter.
-    return Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: tools);
+  Widget _palette() {
+    final color = _toolColor;
+    return PdfToolPalette(
+      children: [
+        for (final tool in PdfAnnotateTool.values)
+          PdfPaletteButton(
+            key: ValueKey('pdf-annotate-tool-${tool.name}'),
+            icon: pdfAnnotateToolLook(tool).$2,
+            label: pdfAnnotateToolLook(tool).$1,
+            selected: model.tool == tool,
+            onTap: enabled ? () => model.tool = tool : null,
+          ),
+        if (color != null) ...[
+          const PdfPaletteDivider(),
+          PdfAnnotateStyleButton(
+            key: const ValueKey('pdf-annotate-style'),
+            color: Color(color),
+            open: _showOptions,
+            onTap: () => setState(() => _showOptions = !_showOptions),
+          ),
+        ],
+      ],
+    );
   }
 
-  Widget _options(BuildContext context, bool wide, double gutter) {
+  Widget? _options(BuildContext context, bool wide, double gutter) {
+    final hasTextSelection = widget.hasTextSelection;
+    final onMarkup = widget.onMarkup;
+    final onDeleteSelected = widget.onDeleteSelected;
+    final onEditSelected = widget.onEditSelected;
     final children = <Widget>[];
     final selected = model.selected;
     if (selected != null) {
@@ -154,17 +185,8 @@ class PdfAnnotateToolbar extends StatelessWidget {
       case PdfAnnotateTool.eraser:
         children.add(_hint('Tap a mark to remove it'));
     }
-    final first = children.isEmpty ? null : children.first;
-    return PdfToolbarRow(
-      gutter: gutter,
-      // Swatches draw 28 pt and width dots 34 pt in their 44 pt targets.
-      leadBleed: switch (first) {
-        PdfAnnotateSwatch() => (DovoSpacing.minTapTarget - PdfAnnotateSwatch.size) / 2,
-        PdfAnnotateWidthDot() => (DovoSpacing.minTapTarget - PdfAnnotateWidthDot.size) / 2,
-        _ => null,
-      },
-      children: children,
-    );
+    if (children.isEmpty) return null;
+    return PdfToolbarRow(gutter: gutter, children: children);
   }
 
   List<Widget> _swatches(List<int> colors, int current, ValueChanged<int> pick, String group) => [
@@ -188,75 +210,58 @@ class PdfAnnotateToolbar extends StatelessWidget {
   Widget _hint(String text) => ConstrainedBox(
         constraints: const BoxConstraints(minHeight: DovoSpacing.minTapTarget),
         child: Align(
-          alignment: Alignment.centerLeft,
           widthFactor: 1,
-          child: Text(text, maxLines: 2, overflow: TextOverflow.ellipsis, style: DovoTextStyles.footnote.copyWith(color: DovoColors.textSecondary)),
+          child: Text(text,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: DovoTextStyles.footnote.copyWith(color: DovoColors.textSecondary)),
         ),
       );
 }
 
-/// One tool: a capsule, red only when it is the active tool.
-class PdfAnnotateToolCapsule extends StatelessWidget {
-  /// The capsule of [tool].
-  const PdfAnnotateToolCapsule({super.key, required this.tool, required this.selected, required this.onTap, this.showLabel = false});
+/// The palette's last button: the active tool's colour in a ring; it shows or hides the row of
+/// colours, widths and actions above the palette.
+class PdfAnnotateStyleButton extends StatelessWidget {
+  /// The button showing [color]; [open] while the row shows.
+  const PdfAnnotateStyleButton({super.key, required this.color, required this.open, required this.onTap});
 
-  /// The tool.
-  final PdfAnnotateTool tool;
+  /// The colour disc inside the ring.
+  static const double disc = 20;
 
-  /// It is the active tool.
-  final bool selected;
+  /// The tool's colour.
+  final Color color;
 
-  /// Picks it.
-  final VoidCallback? onTap;
+  /// The row above shows.
+  final bool open;
 
-  /// Shows its name next to the glyph.
-  final bool showLabel;
+  /// Shows or hides the row.
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final (label, icon) = pdfAnnotateToolLook(tool);
-    final fill = selected ? DovoColors.primary : DovoColors.surfaceElevated;
-    final fg = selected ? DovoColors.onPrimary : DovoColors.textPrimary;
-    final enabled = onTap != null;
+    final label = open ? 'Hide colours and sizes' : 'Show colours and sizes';
     return DovoPressable.builder(
       onTap: onTap,
-      enabled: enabled,
-      selected: selected,
+      selected: open,
       semanticLabel: label,
-      tooltip: showLabel ? null : label,
-      builder: (context, state) => ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: DovoSpacing.minTapTarget, minWidth: DovoSpacing.minTapTarget),
+      tooltip: label,
+      builder: (context, state) => SizedBox.square(
+        dimension: DovoSpacing.minTapTarget,
         child: Center(
-          widthFactor: 1,
-          child: Opacity(
-            opacity: enabled ? 1 : DovoColors.disabledOpacity,
+          child: Container(
+            width: PdfPaletteButton.size,
+            height: PdfPaletteButton.size,
+            alignment: Alignment.center,
+            // A neutral ring around the colour; a raised tile while the row shows.
+            decoration: open ? DovoDepth.iconTile(borderRadius: DovoRadius.capsuleAll) : null,
+            foregroundDecoration: DovoDepth.focusRing(focused: state.focused, circle: true),
             child: Container(
-              constraints: const BoxConstraints(minHeight: 34, minWidth: 48),
-              padding: EdgeInsets.symmetric(horizontal: showLabel ? DovoSpacing.md : DovoSpacing.sm, vertical: 6),
-              decoration: ShapeDecoration(
-                color: fill,
-                shape: DovoDepthBorder(
-                  borderRadius: DovoRadius.capsuleAll,
-                  side: DovoBorders.hairline,
-                  highlight: selected ? DovoColors.highlightStrong : DovoColors.highlight,
-                ),
-              ),
-              foregroundDecoration: DovoDepth.focusRing(focused: state.focused, borderRadius: DovoRadius.capsuleAll),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  DovoIcon(icon, size: 20, color: fg),
-                  if (showLabel) ...[
-                    const SizedBox(width: DovoSpacing.xs),
-                    Flexible(
-                      child: Text(label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: DovoTextStyles.subhead.copyWith(color: fg, fontWeight: selected ? FontWeight.w600 : FontWeight.w500)),
-                    ),
-                  ],
-                ],
+              width: disc,
+              height: disc,
+              decoration: DovoDepth.circle(
+                color: color,
+                side: color.computeLuminance() < 0.05 ? const BorderSide(color: Color(0x4DFFFFFF)) : DovoBorders.hairline,
               ),
             ),
           ),

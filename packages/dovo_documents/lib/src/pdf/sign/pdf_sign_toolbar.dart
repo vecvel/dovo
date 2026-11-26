@@ -1,12 +1,13 @@
 // OWNER: HOM-30
 //
-// The sign toolbar under the PDF pages (HOM plan §8.5; Cinema B, DESIGN_SYSTEM §7–§8): the saved
-// signatures wrapped in a strip (the chosen one has a check), "New" and "Saved signatures", then
-// one line saying what a tap does next, with Delete for a selected signature. Every control is at
-// least 44 pt and labelled for screen readers, without hover or press tints and without accent
-// outlines. Nothing here logs a path (rule 30).
+// The sign toolbar under the PDF pages (HOM plan §8.5; Cinema B, DESIGN_SYSTEM §7–§8; owner
+// 2026-11-26, option T4): a floating palette with round New and Saved signatures buttons and the
+// saved signatures (the chosen one has a check), scrolling sideways when they don't fit; above it,
+// centred, one line saying what a tap does next, with Delete for a selected signature. Every
+// control is at least 44 pt and labelled for screen readers, without hover or press tints and
+// without accent outlines. Nothing here logs a path (rule 30).
 
-import '../pdf_toolbar_row.dart';
+import '../pdf_tool_palette.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 // Icons only (rule 31 bans Material chrome widgets, not the icon font).
@@ -57,79 +58,110 @@ class PdfSignToolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: const BoxDecoration(color: DovoColors.surface, border: Border(top: DovoBorders.hairline)),
-      child: SafeArea(
-        top: false,
-        child: LayoutBuilder(
-          builder: (context, c) {
-            final wide = c.maxWidth >= pdfAnnotateWideToolbar;
-            // The page gutter on every width; each row measures it to what its first item draws.
-            final gutter = DovoSpacing.pageGutter(c.maxWidth);
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: DovoSpacing.xs),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: EdgeInsets.symmetric(horizontal: gutter),
-                    child: SignatureListBuilder(
-                      store: store,
-                      builder: (context, list) => SignatureStrip(
-                        key: const ValueKey('pdf-sign-strip'),
-                        signatures: list ?? const [],
-                        selected: model.signature,
-                        enabled: enabled,
-                        onSelect: (s) => model.signature = s,
-                        onNew: onNew,
-                        onManage: onManage,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: DovoSpacing.xxs),
-                  PdfToolbarRow(
-                    gutter: gutter,
-                    children: [
-                      if (model.selectedId != null)
-                        wide
-                            ? DovoButton.secondary(
-                                key: const ValueKey('pdf-sign-delete'),
-                                label: 'Delete',
-                                icon: DovoIcons.delete,
-                                size: DovoButtonSize.sm,
-                                semanticLabel: 'Delete signature from the page',
-                                onPressed: enabled ? onDeleteSelected : null,
-                              )
-                            : DovoIconButton.toolbar(
-                                key: const ValueKey('pdf-sign-delete'),
-                                icon: DovoIcons.delete,
-                                tooltip: 'Delete',
-                                semanticLabel: 'Delete signature from the page',
-                                onPressed: enabled ? onDeleteSelected : null,
-                              ),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: DovoSpacing.minTapTarget),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          widthFactor: 1,
-                          child: Text(
-                            pdfSignHint(model),
-                            key: const ValueKey('pdf-sign-hint'),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: DovoTextStyles.footnote.copyWith(color: DovoColors.textSecondary),
-                          ),
+    return SafeArea(
+      top: false,
+      child: LayoutBuilder(
+        builder: (context, c) {
+          final wide = c.maxWidth >= pdfAnnotateWideToolbar;
+          final gutter = DovoSpacing.pageGutter(c.maxWidth);
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: DovoSpacing.xs),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                PdfToolbarRow(
+                  gutter: gutter,
+                  children: [
+                    if (model.selectedId != null)
+                      wide
+                          ? DovoButton.secondary(
+                              key: const ValueKey('pdf-sign-delete'),
+                              label: 'Delete',
+                              icon: DovoIcons.delete,
+                              size: DovoButtonSize.sm,
+                              semanticLabel: 'Delete signature from the page',
+                              onPressed: enabled ? onDeleteSelected : null,
+                            )
+                          : DovoIconButton.toolbar(
+                              key: const ValueKey('pdf-sign-delete'),
+                              icon: DovoIcons.delete,
+                              tooltip: 'Delete',
+                              semanticLabel: 'Delete signature from the page',
+                              onPressed: enabled ? onDeleteSelected : null,
+                            ),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: DovoSpacing.minTapTarget),
+                      child: Align(
+                        widthFactor: 1,
+                        child: Text(
+                          pdfSignHint(model),
+                          key: const ValueKey('pdf-sign-hint'),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: DovoTextStyles.footnote.copyWith(color: DovoColors.textSecondary),
                         ),
                       ),
-                    ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: DovoSpacing.xxs),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: gutter),
+                  child: SignatureListBuilder(
+                    store: store,
+                    builder: (context, list) => _palette(list ?? const []),
                   ),
-                ],
-              ),
-            );
-          },
-        ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
+
+  /// "New", "Saved signatures" (when there are any), then every saved signature, the chosen one
+  /// checked; "New" always in reach at the start.
+  Widget _palette(List<SavedSignature> signatures) => PdfToolPalette(
+        key: const ValueKey('pdf-sign-strip'),
+        children: [
+          PdfPaletteButton(
+            key: const ValueKey('sign-new-signature'),
+            icon: DovoIcons.add,
+            label: 'New signature',
+            onTap: enabled ? onNew : null,
+          ),
+          if (signatures.isNotEmpty) ...[
+            PdfPaletteButton(
+              key: const ValueKey('sign-manage-signatures'),
+              icon: DovoIcons.sign,
+              label: 'Saved signatures',
+              onTap: enabled ? onManage : null,
+            ),
+            const PdfPaletteDivider(),
+            for (final (i, s) in signatures.indexed)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.xxs),
+                child: DovoPressable.builder(
+                  key: ValueKey('sign-signature-${s.id}'),
+                  onTap: enabled ? () => model.signature = s : null,
+                  enabled: enabled,
+                  selected: model.signature?.id == s.id,
+                  semanticLabel: signatureLabel(s, i + 1),
+                  builder: (context, state) => Container(
+                    constraints: const BoxConstraints(minHeight: DovoSpacing.minTapTarget, minWidth: DovoSpacing.minTapTarget),
+                    alignment: Alignment.center,
+                    foregroundDecoration: DovoDepth.focusRing(focused: state.focused, borderRadius: DovoRadius.capsuleAll),
+                    child: ClipRRect(
+                      borderRadius: DovoRadius.capsuleAll,
+                      child: SignatureTile(signature: s, width: 96, height: 40, selected: model.signature?.id == s.id),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ],
+      );
 }
