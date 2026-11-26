@@ -8,7 +8,7 @@
 //
 // Surfaces: the PDF viewer's Organise pages, Annotate, Sign (top bar) and Merge with…, Compress…
 // (menu); a PDF's file menu Organise pages, Merge with…, Compress…, Sign…; the multi-select bar's
-// Merge into PDF; Settings › Privacy's saved signatures.
+// Merge into PDF; Edit › Document › Saved signatures (never Settings › Privacy).
 //
 // Capability sets: iOS and macOS (PDFKit: every tool); Android as merged today (HOM-28A page tools
 // and HOM-31A compress; annotate and sign not yet reported); Android once HOM-29A / HOM-30A report
@@ -294,8 +294,8 @@ void main() {
         });
         await pumpFrames(tester, count: 4);
 
-        // Settings › Privacy: saved signatures.
-        expect(find.byKey(const ValueKey('settings-saved-signatures')), c.sign ? findsOneWidget : findsNothing, reason: 'Settings rows');
+        // Saved signatures live in Edit › Document now (owner 2026-11-25), not Settings › Privacy.
+        expect(find.byKey(const ValueKey('settings-saved-signatures')), findsNothing, reason: 'Settings rows');
 
         // Handlers behind the file menu and the selection bar.
         expect(container.read(pdfPageToolsHandlerProvider) != null, c.organise && c.merge, reason: 'Organise pages / Merge with…');

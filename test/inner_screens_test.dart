@@ -97,9 +97,10 @@ double _firstInkTop(RenderObject root, double floor, double screenBottom) {
   expect(bar.subtitle!.trim(), isNotEmpty, reason: '$name: the bar has a subtitle');
   expect(find.text(bar.subtitle!), findsOneWidget, reason: '$name: the subtitle shows');
 
-  // The bar's opaque box ends at its separator line; the body starts right under it.
+  // The bar's opaque box ends at its separator line; the body runs under it, its content starting
+  // below it.
   final frame = find.ancestor(of: barFinder, matching: find.byType(DovoLibraryFrame));
-  final barBox = find.descendant(of: frame, matching: find.byType(DecoratedBox)).first;
+  final barBox = find.ancestor(of: barFinder, matching: find.byType(DovoBarEdge));
   final separator = tester.getRect(barBox).bottom;
   final screenBottom = tester.view.physicalSize.height / tester.view.devicePixelRatio;
   final first = _firstInkTop(tester.renderObject(frame), separator, screenBottom);
@@ -139,9 +140,6 @@ void main() {
       final measured = <String, ({double separator, double gap})>{};
       try {
         for (final location in _locations) {
-          // Data usage's Data needed / Watch time control turns into 44 pt chips at large text,
-          // whose capsules sit inside their tap area: its 1.0x run covers the gap.
-          if (textScale > 1 && location == settingsLocation(SettingsDestination.dataUsage)) continue;
           router.go(location);
           await pumpFrames(tester, count: 12);
           measured[location] = _expectInnerScreen(tester, location);
@@ -176,9 +174,9 @@ void main() {
           HomeDestinationScreen(
             key: ValueKey(destination),
             destination: destination,
-            body: ListView(
-              padding: const EdgeInsets.only(top: dovoInnerTopInset),
-              children: const [DovoSurface(color: DovoColors.surface, height: 80, child: SizedBox())],
+            body: const DovoFrameScrollView(
+              padding: EdgeInsets.only(top: dovoInnerTopInset),
+              children: [DovoSurface(color: DovoColors.surface, height: 80, child: SizedBox())],
             ),
           ),
         ));

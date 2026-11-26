@@ -11,10 +11,10 @@ import 'package:dovo_editor_core/model.dart';
 
 void main() {
   test('ruler height is max(24, 8 + 11·s·1.2), whole pixels', () {
-    expect(const TimelineMetrics().rulerHeight, 24);
-    expect(const TimelineMetrics(textScale: 0.85).rulerHeight, 24);
-    expect(const TimelineMetrics(textScale: 1.35).rulerHeight, 26);
-    expect(const TimelineMetrics(textScale: 2).rulerHeight, 35);
+    expect(const TimelineMetrics().rulerBodyHeight, 24);
+    expect(const TimelineMetrics(textScale: 0.85).rulerBodyHeight, 24);
+    expect(const TimelineMetrics(textScale: 1.35).rulerBodyHeight, 26);
+    expect(const TimelineMetrics(textScale: 2).rulerBodyHeight, 35);
   });
 
   test('lane heights by kind and preset; text lanes follow the text scale', () {

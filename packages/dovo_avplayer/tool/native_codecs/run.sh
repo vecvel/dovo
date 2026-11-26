@@ -1,10 +1,25 @@
 #!/bin/sh
-# Builds the native codec harness for macOS from the app's own Swift files and runs it.
+# Builds the native codec harness for macOS from the app's own Swift files and runs it: the
+# harness files (main.swift, the disc fixtures and checks) plus every engine source in
+# ios/Classes/Native except the ones that need UIKit/AVKit (the player and the subtitle renderer
+# with what draws through it), the SIMD kernels in ios/Classes/Native/Simd (C, compiled with clang
+# and seen by Swift through dovo_simd.h, as the pod's umbrella header does in the app) and the
+# kernel checks in tool/native_codecs/simd. DOVO_HARNESS_OUT overrides where the binary goes.
+#
+#   tool/native_codecs/run.sh simd [name]     kernel equality checks and speed-ups (all, or matching)
 set -e
 here="$(cd "$(dirname "$0")" && pwd)"
 src="$here/../../ios/Classes/Native"
-out="${TMPDIR:-/tmp}/dovo_native_codecs"
-xcrun swiftc -O -o "$out" "$here/main.swift" "$src/NativePcm.swift" "$src/NativeSamples.swift" \
-  "$src/DtsFraming.swift" "$src/TrueHdFraming.swift" "$src/MkvDemuxer.swift" "$src/ByteSource.swift" \
-  "$src/NativeFormats.swift" "$src/NativeAudioDecoder.swift" "$src/TrueHdDecoder.swift" "$src/DtsTables.swift" "$src/TrueHdTables.swift" "$src/DtsCoreDecoder.swift" "$src/DtsSubstream.swift" "$src/DtsLosslessDecoder.swift" "$src/DtsDecoder.swift" "$src/NativeRewrapper.swift" "$src/NativeMkvProbe.swift" 2> "$out.log" || { grep -v warning "$out.log"; exit 1; }
+out="${DOVO_HARNESS_OUT:-${TMPDIR:-/tmp}/dovo_native_codecs}"
+objs="$out.objs"
+rm -rf "$objs" && mkdir -p "$objs"
+for c in "$src"/Simd/*.c; do
+  [ -e "$c" ] || continue
+  xcrun clang -O3 -std=c11 -Wall -Werror -c "$c" -o "$objs/$(basename "$c" .c).o"
+done
+sources=$(grep -L "^import UIKit\|^import AVKit\|^import Flutter" "$src"/*.swift | grep -v "/NativeSubtitles.swift$")
+# shellcheck disable=SC2086
+xcrun swiftc -O -enforce-exclusivity=unchecked -import-objc-header "$src/Simd/dovo_simd.h" -o "$out" \
+  "$here"/*.swift "$here"/simd/*.swift $sources $(ls "$objs"/*.o 2>/dev/null) 2> "$out.log" \
+  || { grep -v warning "$out.log"; exit 1; }
 exec "$out" "$@"

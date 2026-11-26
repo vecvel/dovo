@@ -62,7 +62,8 @@ class DovoListTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final interactive = enabled && (onTap != null || onLongPress != null);
     final titleColor = destructive ? DovoColors.destructive : DovoColors.textPrimary;
-    final radius = borderRadius ?? DovoRadius.controlAll;
+    // Inside a grouped card the fill follows the card: rounded only on its own corners.
+    final radius = borderRadius ?? DovoGroupScope.cornersOf(context) ?? DovoRadius.controlAll;
 
     return DovoPressable.builder(
       onTap: enabled ? onTap : null,
@@ -231,8 +232,8 @@ class DovoIconTile extends StatelessWidget {
 
 /// A §8 grouped list: a [DovoColors.surface] card, radius 12, holding rows separated by
 /// 0.5 pt inset dividers (white 6 %) that start after the icon tile. Rows are usually
-/// [DovoListTile]s with a [DovoIconTile] leading, a `value` and `showChevron`; pass them
-/// `borderRadius: BorderRadius.zero` (the card clips them).
+/// [DovoListTile]s with a [DovoIconTile] leading, a `value` and `showChevron`; a row's selection
+/// fill follows the card (rounded only on the card's own corners).
 class DovoGroupedList extends StatelessWidget {
   const DovoGroupedList({
     super.key,
@@ -272,10 +273,38 @@ class DovoGroupedList extends StatelessWidget {
                   child: ColoredBox(color: DovoColors.divider),
                 ),
               ),
-            children[i],
+            DovoGroupScope(corners: DovoGroupScope.cornersAt(i, children.length, radius: borderRadius), child: children[i]),
           ],
         ],
       ),
     );
   }
+}
+
+/// Marks rows inside a grouped card ([DovoGroupedList], the library's group): their selection
+/// and focus fills follow the card, square between rows and rounded only on the card's own
+/// corners ([corners]: the first row's top, the last row's bottom, all four when alone).
+class DovoGroupScope extends InheritedWidget {
+  const DovoGroupScope({super.key, this.corners = BorderRadius.zero, required super.child});
+
+  /// The row's corner radii inside its card.
+  final BorderRadius corners;
+
+  /// A row's corners at [index] of [count] in a card of [radius].
+  static BorderRadius cornersAt(int index, int count, {BorderRadius radius = DovoRadius.controlAll}) {
+    final first = index == 0, last = index == count - 1;
+    return BorderRadius.only(
+      topLeft: first ? radius.topLeft : Radius.zero,
+      topRight: first ? radius.topRight : Radius.zero,
+      bottomLeft: last ? radius.bottomLeft : Radius.zero,
+      bottomRight: last ? radius.bottomRight : Radius.zero,
+    );
+  }
+
+  /// The corners of the row at [context] inside a grouped card, or null outside one.
+  static BorderRadius? cornersOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<DovoGroupScope>()?.corners;
+
+  @override
+  bool updateShouldNotify(DovoGroupScope oldWidget) => oldWidget.corners != corners;
 }

@@ -53,12 +53,12 @@ void _expectSeparator(WidgetTester tester, Rect strip, String reason) {
   expect(rect.bottom, strip.bottom, reason: reason);
 }
 
-/// The line under the strip once a page has scrolled under it: the theme's `border` (10 %).
+/// Screen title bars draw no line under them, even once a page scrolls (owner 2026-11-25); the
+/// edge keeps its space, transparent.
 void _expectSeparatorShown(WidgetTester tester, String reason) {
   final box = find.ancestor(of: find.byKey(const ValueKey('home-files-top-bar')), matching: find.byType(DecoratedBox)).first;
   final side = ((tester.widget<DecoratedBox>(box).decoration as BoxDecoration).border! as Border).bottom;
-  expect(side.color, DovoColors.barSeparator, reason: reason);
-  expect(side.width, DovoBorders.width, reason: reason);
+  expect(side.color.a, 0, reason: reason);
 }
 
 void main() {
@@ -93,8 +93,11 @@ void main() {
       expect(tester.takeException(), isNull);
 
       final strip = tester.getRect(find.byKey(const ValueKey('home-tab-strip')));
-      // The strip is the top bar's last row: the page starts at its bottom edge (the hairline).
-      expect(tester.getTopLeft(find.byKey(homeTabPageKey(HomeTab.home))).dy, strip.bottom);
+      // The strip is the top bar's last row. The header overlays the pages, which run up to the
+      // screen's top with the header's height (down to the strip's bottom edge) as their inset.
+      final homePage = find.byKey(homeTabPageKey(HomeTab.home));
+      expect(tester.getTopLeft(homePage).dy, 0);
+      expect(MediaQuery.paddingOf(tester.element(homePage)).top, strip.bottom);
 
       final offsets = <HomeTab, double>{};
       Future<void> show(HomeTab tab) async {
@@ -181,7 +184,7 @@ void main() {
     await tester.drag(find.byKey(const ValueKey('page')), const Offset(0, -120));
     await tester.pump();
     _expectSeparatorShown(tester, 'scrolled');
-    expect(edge(), homeTabStripSeparatorColor);
+    expect(edge().a, 0, reason: 'no line once scrolled either');
     await tester.drag(find.byKey(const ValueKey('page')), const Offset(0, 400));
     await tester.pumpAndSettle();
     expect(edge().a, 0, reason: 'back at the top');

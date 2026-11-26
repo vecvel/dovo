@@ -21,7 +21,11 @@ struct TrueHdMajorSync {
   /// Channels of the 8-channel presentation (7.1 bed), when the stream has one.
   let speakers8: [NativeSpeaker]
   let substreams: Int
-  /// Bytes the major sync occupies after the access unit header.
+  /// The substream info byte: which substreams carry the 6- and 8-channel presentations (bit 7: a
+  /// 16-channel spatial presentation, Atmos, in the fourth substream).
+  var substreamInfo = 0
+  /// Bytes the major sync occupies after the access unit header (28, or more with extension
+  /// blocks, which Atmos streams carry).
   let length: Int
 
   /// The fullest presentation: the 8-channel one when present, else the 6-channel one.
@@ -52,7 +56,7 @@ struct TrueHdMajorSync {
 
   /// The major sync at [offset] in [data] (just after an access unit header), or nil.
   static func parse(_ data: Data, at offset: Int) -> TrueHdMajorSync? {
-    guard offset + 28 <= data.count else { return nil }
+    guard offset >= 0, offset + 28 <= data.count else { return nil }
     var b = NativeBits(data, offset: offset)
     guard b.read(32) == sync else { return nil }
     let rateCode = Int(b.read(4))
@@ -69,10 +73,20 @@ struct TrueHdMajorSync {
     b.skip(1)  // variable rate
     b.skip(15) // peak data rate
     let substreams = Int(b.read(4))
+    b.skip(2)  // reserved
+    b.skip(2)  // extended substream info
+    let substreamInfo = Int(b.read(8))
+    // Byte 25 flags extension blocks; byte 26 counts them (two bytes each, after a two-byte header).
+    b.seek(toBit: (offset + 25) * 8)
+    let hasExtension = b.read(8) & 1 == 1
+    let extensions = Int(b.read(8) >> 4)
+    let length = 28 + (hasExtension ? 2 + extensions * 2 : 0)
+    guard offset + length <= data.count else { return nil }
     var major = TrueHdMajorSync(sampleRate: rate, speakers6: speakers(arrangement: arrangement6, bits: 5),
                                 speakers8: speakers(arrangement: arrangement8, bits: 13), substreams: max(substreams, 1),
-                                length: 28)
+                                length: length)
     major.rateCode = rateCode
+    major.substreamInfo = substreamInfo
     return major
   }
 }

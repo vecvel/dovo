@@ -40,8 +40,8 @@ void main() {
         // Classification agrees with the definition: param-only iff no structural field moved.
         final structural = a.canvas != b.canvas ||
             a.durUs != b.durUs ||
-            patch.assetUpserts.isNotEmpty ||
-            patch.assetRemovals.isNotEmpty ||
+            patch.assetUpserts.entries.any((e) => e.value.kind != PlanAssetKind.lut || (a.assets[e.key]?.kind ?? PlanAssetKind.lut) != PlanAssetKind.lut) ||
+            patch.assetRemovals.any((id) => a.assets[id]?.kind != PlanAssetKind.lut) ||
             patch.layers.remove.isNotEmpty ||
             patch.audio.remove.isNotEmpty ||
             patch.layers.upsert.any((l) {

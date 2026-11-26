@@ -377,10 +377,21 @@ GoRouter createAppRouter() => GoRouter(
         GoRoute(
           path: '/player',
           name: 'player',
-          builder: (context, state) => DovoPlayerScreen(
-            onBack: () => _back(context),
-            // Hidden on desktop, with DOVO_EDITOR off and when the editor failed to wire (D-17).
-            onEditVideo: editorReachable(context) ? (request) => unawaited(editFromPlayer(context, request)) : null,
+          // A short fade instead of the sliding push (owner 2026-11-25): the native video view is
+          // composited by iOS and trails a sliding page by a frame, which read as a shake on open.
+          pageBuilder: (context, state) => CustomTransitionPage<void>(
+            key: state.pageKey,
+            transitionDuration: const Duration(milliseconds: 220),
+            reverseTransitionDuration: const Duration(milliseconds: 180),
+            transitionsBuilder: (context, animation, secondaryAnimation, child) => FadeTransition(
+              opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut, reverseCurve: Curves.easeIn),
+              child: child,
+            ),
+            child: DovoPlayerScreen(
+              onBack: () => _back(context),
+              // Hidden on desktop, with DOVO_EDITOR off and when the editor failed to wire (D-17).
+              onEditVideo: editorReachable(context) ? (request) => unawaited(editFromPlayer(context, request)) : null,
+            ),
           ),
         ),
         GoRoute(

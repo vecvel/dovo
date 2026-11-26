@@ -24,6 +24,11 @@
 // * Built-in looks are bundled `.vlut` assets extracted on first use to
 //   `<cache>/dovo/editor/looks/<presetId>.vlut` (ARCH §10.2); imported LUTs are the `.vlut` written
 //   next to the imported `.cube` (CORE-27).
+// * The per-compile checks (a file's existence, an 8-byte `.vlut` header) are synchronous stat and
+//   read calls behind completed futures: the refresh before a compile then never yields to the
+//   event loop when nothing new must be resolved, so a commit's patch leaves for the engine in the
+//   same turn instead of waiting behind the frame that rebuilds the editor for the commit (a
+//   picked filter used to reach the preview one UI frame late).
 
 import 'dart:async';
 import 'dart:io';
@@ -108,7 +113,7 @@ final class DefaultPlanCompiler implements PlanCompilerPort {
         isolateThreshold: isolateThreshold,
       );
 
-  static Future<bool> _fileExists(String path) => File(path).exists();
+  static Future<bool> _fileExists(String path) => _existsNow(path);
 }
 
 /// The compiler of one session: refreshes [assets] before every compile, then compiles through
@@ -182,7 +187,7 @@ final class SessionAssetResolver {
     this.readVlutSize = readVlutTableSize,
     FileExistsProbe? exists,
   })  : looks = looks ?? BundledLookFiles(roots: roots).resolve,
-        exists = exists ?? ((path) => File(path).exists());
+        exists = exists ?? _existsNow;
 
   /// The platform media access.
   final MediaAccessPort access;
@@ -339,17 +344,35 @@ final class SessionAssetResolver {
       };
 }
 
+/// Whether a file exists at [path], checked now (one `stat`) behind a completed future, so a
+/// caller that awaits it does not yield to the event loop (file header).
+Future<bool> _existsNow(String path) {
+  try {
+    return Future<bool>.value(File(path).existsSync());
+  } on FileSystemException {
+    return Future<bool>.value(false);
+  }
+}
+
 /// Reads the table size N from a `.vlut` header (`'VLUT'`, u16 version 1, u16 N, little-endian;
-/// ARCH §10.2), or null when the file is missing, short or invalid.
-Future<int?> readVlutTableSize(String path) async {
+/// ARCH §10.2), or null when the file is missing, short or invalid. The 8 bytes are read now
+/// behind a completed future (file header).
+Future<int?> readVlutTableSize(String path) => Future<int?>.value(readVlutTableSizeSync(path));
+
+/// [readVlutTableSize], synchronously.
+int? readVlutTableSizeSync(String path) {
   RandomAccessFile? f;
   try {
-    f = await File(path).open();
-    return vlutTableSizeOf(await f.read(8));
+    f = File(path).openSync();
+    return vlutTableSizeOf(f.readSync(8));
   } on FileSystemException {
     return null;
   } finally {
-    await f?.close();
+    try {
+      f?.closeSync();
+    } on FileSystemException {
+      // Nothing to release.
+    }
   }
 }
 
@@ -387,10 +410,9 @@ final class BundledLookFiles {
     if (!_safeId.hasMatch(presetId)) return null;
     final path = pathOf(presetId);
     final file = File(path);
-    if (await file.exists()) {
-      final n = await readVlutTableSize(path);
-      if (n != null) return ResolvedLut(uri: Uri.file(path).toString(), size: n);
-    }
+    // Already extracted: answered without yielding to the event loop (file header).
+    final n = file.existsSync() ? readVlutTableSizeSync(path) : null;
+    if (n != null) return ResolvedLut(uri: Uri.file(path).toString(), size: n);
     final ByteData data;
     try {
       data = await (_bundle ?? rootBundle).load(assetKeyOf(presetId));
@@ -398,12 +420,12 @@ final class BundledLookFiles {
       return null;
     }
     final bytes = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
-    final n = vlutTableSizeOf(bytes);
-    if (n == null) return null;
+    final size = vlutTableSizeOf(bytes);
+    if (size == null) return null;
     await file.parent.create(recursive: true);
     final part = File('$path.part');
     await part.writeAsBytes(bytes, flush: true);
     await part.rename(path);
-    return ResolvedLut(uri: Uri.file(path).toString(), size: n);
+    return ResolvedLut(uri: Uri.file(path).toString(), size: size);
   }
 }

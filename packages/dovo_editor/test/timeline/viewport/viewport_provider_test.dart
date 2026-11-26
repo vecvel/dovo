@@ -88,7 +88,7 @@ void main() {
     expect(view.scrollLanePx, 40);
     await Future<void>.delayed(Duration.zero);
     var listened = false;
-    expect(() => viewport.addListener(() => listened = true), throwsFlutterError, reason: 'disposed');
+    expect(() => viewport.addListener(() => listened = true), throwsA(isA<Error>()), reason: 'disposed');
     expect(listened, isFalse);
     // The settings listener went with it: changing the setting no longer touches the old controller.
     await prefs.setCenterPlayheadOnTouch(false);

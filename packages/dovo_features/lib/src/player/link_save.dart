@@ -38,6 +38,7 @@ import 'resume_frames.dart' show resumeFrameStoreProvider;
 /// The video extensions the library imports that a link may end in (no HLS: a later step).
 const linkSaveVideoExtensions = <String>{
   'mp4', 'm4v', 'mov', 'mkv', 'webm', 'avi', 'ts', 'mpg', 'mpeg', '3gp', 'wmv', 'flv', 'ogv',
+  '3g2', 'm2ts', 'mts', 'vob', 'asf', 'mxf', 'wtv', 'dvr-ms', 'dv', 'rm', 'rmvb',
 };
 
 /// Whether [url] is a direct video link Dovo can save: http(s) (plain http only with

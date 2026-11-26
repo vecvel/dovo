@@ -185,7 +185,10 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                           : ProjectsStrings.subtitle,
                       onBack: widget.onBack,
                     ),
-              body: unsupported != null ? _UnsupportedState(reason: unsupported.reason, onBack: widget.onBack) : _body(state),
+              body: unsupported != null
+                  // Below the frame's header (the body runs up under it).
+                  ? SafeArea(bottom: false, child: _UnsupportedState(reason: unsupported.reason, onBack: widget.onBack))
+                  : _body(state),
             ),
           ),
           if (state.pendingDelete.isNotEmpty)
@@ -203,18 +206,27 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
   Widget _body(ProjectsState state) {
     return state.projects.when(
       skipLoadingOnRefresh: false,
-      loading: () => const Center(child: DovoSpinner(semanticLabel: ProjectsStrings.loading)),
-      error: (_, __) => DovoEmptyState(
-        icon: DovoIcons.error,
-        iconColor: DovoColors.errorLight,
-        title: ProjectsStrings.errorTitle,
-        message: ProjectsStrings.errorMessage,
-        actions: [DovoButton.primary(label: ProjectsStrings.retry, icon: DovoIcons.refresh, onPressed: _controller.refresh)],
+      // States that don't scroll sit below the frame's header (the body runs up under it).
+      loading: () => const SafeArea(
+        bottom: false,
+        child: Center(child: DovoSpinner(semanticLabel: ProjectsStrings.loading)),
+      ),
+      error: (_, __) => SafeArea(
+        bottom: false,
+        child: DovoEmptyState(
+          icon: DovoIcons.error,
+          iconColor: DovoColors.errorLight,
+          title: ProjectsStrings.errorTitle,
+          message: ProjectsStrings.errorMessage,
+          actions: [DovoButton.primary(label: ProjectsStrings.retry, icon: DovoIcons.refresh, onPressed: _controller.refresh)],
+        ),
       ),
       data: (_) => state.count == 0 && state.recoverable.isEmpty
           ? LayoutBuilder(
-              builder: (context, constraints) => ListView(
-                padding: projectsInsets(constraints.maxWidth).copyWith(top: dovoInnerTopInset),
+              builder: (context, constraints) => DovoFrameScrollView(
+                padding: projectsInsets(constraints.maxWidth).copyWith(
+                  top: dovoInnerTopInset,
+                ),
                 children: [
                   if (_newCard case final card?) card,
                   const DovoEmptyState(
@@ -255,6 +267,8 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
           key: const ValueKey('projects-list'),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           slivers: [
+            // The frame's header overlays the list's top.
+            const DovoFrameTopInsetSliver(),
             if (_newCard case final card?)
               SliverPadding(
                 padding: insets.copyWith(top: dovoInnerTopInset),
@@ -446,17 +460,20 @@ class _Footer extends StatelessWidget {
                       ),
                     ),
                   if (totalBytes > 0 && open != null) const SizedBox(width: DovoSpacing.xs),
+                  // The action keeps its whole label; the size beside it gives way first.
                   if (open != null)
-                    Flexible(
-                      child: SizedBox(
-                        height: projectsFooterHeight,
-                        child: DovoButton.ghost(
+                    SizedBox(
+                      height: projectsFooterHeight,
+                      child: DovoButton.ghost(
                         key: const ValueKey('projects-manage-storage'),
-                        label: ProjectsStrings.manageStorage,
+                        // The short label where the full one can't fit (narrow screens, large text).
+                        label: constraints.maxWidth < 260 * MediaQuery.textScalerOf(context).scale(1)
+                            ? ProjectsStrings.manageStorageShort
+                            : ProjectsStrings.manageStorage,
+                        semanticLabel: ProjectsStrings.manageStorage,
                         trailingIcon: DovoIcons.chevronRight,
                         size: DovoButtonSize.sm,
-                          onPressed: open,
-                        ),
+                        onPressed: open,
                       ),
                     ),
                 ],

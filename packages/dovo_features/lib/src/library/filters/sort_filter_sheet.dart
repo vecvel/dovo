@@ -11,6 +11,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../home/home_chrome.dart' show HomeSearchRowButton;
 import '../home/home_tabs.dart';
 import '../photos/photos_tab_providers.dart';
 import '../photos/photos_tab_widgets.dart' show selectPhotoAlbum;
@@ -93,8 +94,8 @@ Future<void> showHomeSortFilterSheet(BuildContext context, HomeTab tab) => showD
       builder: (context) => HomeSortFilterSheet(tab: tab),
     );
 
-/// The square Sort and filter button (§8: radius 12, a `tune` glyph, raised like a field) of the
-/// current [tab], with a neutral white dot while one of its filters is on.
+/// The square Sort and filter button of the search row ([HomeSearchRowButton]) for the current
+/// [tab], with its neutral dot while one of its filters is on.
 class HomeSortFilterButton extends ConsumerWidget {
   const HomeSortFilterButton({super.key, required this.tab});
 
@@ -104,39 +105,16 @@ class HomeSortFilterButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final filters = homeTabFilterLabels(ref, tab).length;
-    return DovoPressable.builder(
+    return HomeSearchRowButton(
       key: HomeSortFilterLabels.button,
-      onTap: () => showHomeSortFilterSheet(context, tab),
+      icon: DovoIcons.filter,
       tooltip: HomeSortFilterLabels.title,
       semanticLabel: filters == 0
           ? '${HomeSortFilterLabels.title}: ${tab.label}'
           : '${HomeSortFilterLabels.title}: ${tab.label}, ${filters == 1 ? '1 filter' : '$filters filters'} on',
-      builder: (context, state) => AnimatedContainer(
-        duration: DovoMotion.fast,
-        curve: DovoMotion.curve,
-        alignment: Alignment.center,
-        decoration: DovoDepth.raised(),
-        foregroundDecoration: DovoDepth.focusRing(focused: state.focused),
-        child: Stack(
-          clipBehavior: Clip.none,
-          alignment: Alignment.center,
-          children: [
-            const DovoIcon(DovoIcons.filter, size: 20, color: DovoColors.textPrimary),
-            if (filters > 0)
-              const PositionedDirectional(
-                top: -3,
-                end: -4,
-                child: SizedBox.square(
-                  key: HomeSortFilterLabels.dot,
-                  dimension: 7,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(color: DovoColors.textPrimary, shape: BoxShape.circle),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
+      dot: filters > 0,
+      dotKey: HomeSortFilterLabels.dot,
+      onPressed: () => showHomeSortFilterSheet(context, tab),
     );
   }
 }
@@ -222,7 +200,7 @@ class HomeSortFilterSheet extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _Section('Sort by', [
+                HomeSortFilterSection('Sort by', [
                   for (final sort in LibraryAllSort.values)
                     DovoChoiceChip(
                       key: HomeSortFilterLabels.sort(sort),
@@ -274,13 +252,13 @@ class HomeSortFilterSheet extends ConsumerWidget {
       );
 
   List<Widget> _videoFilters(HomeTabOptions options, ValueChanged<HomeTabOptions> set) => [
-        _Section('Show', [
+        HomeSortFilterSection('Show', [
           _toggle('sort-filter-favourites', 'Favourites only', options.favouritesOnly,
               () => set(options.copyWith(favouritesOnly: !options.favouritesOnly))),
           _toggle('sort-filter-unwatched', 'Unwatched', options.unwatchedOnly,
               () => set(options.copyWith(unwatchedOnly: !options.unwatchedOnly))),
         ]),
-        _Section('Length', [
+        HomeSortFilterSection('Length', [
           for (final length in VideoLengthFilter.values)
             _toggle('sort-filter-length-${length.name}', length.label, options.length == length,
                 () => set(options.copyWith(length: length))),
@@ -294,14 +272,14 @@ class HomeSortFilterSheet extends ConsumerWidget {
     final years = ref.watch(photosYearsProvider);
     void pick(PhotoAlbumSelection selection) => selectPhotoAlbum(ref, selection);
     return [
-      _Section('Show', [
+      HomeSortFilterSection('Show', [
         _toggle('photos-album-all', 'All photos', !options.favouritesOnly,
             () => set(options.copyWith(favouritesOnly: false))),
         _toggle('photos-album-favourites', 'Favourites', options.favouritesOnly,
             () => set(options.copyWith(favouritesOnly: true))),
       ]),
       if (folders.isNotEmpty || albums.isNotEmpty)
-        _Section('Album', [
+        HomeSortFilterSection('Album', [
           _toggle('photos-album-every', 'Every album', album is AllPhotosSelection || album is FavouritePhotosSelection,
               () => pick(PhotoAlbumSelection.all)),
           for (final f in folders)
@@ -312,7 +290,7 @@ class HomeSortFilterSheet extends ConsumerWidget {
                 () => pick(SystemAlbumSelection(a.albumId))),
         ]),
       if (years.length > 1 || options.year != null)
-        _Section('Year', [
+        HomeSortFilterSection('Year', [
           _toggle(
               'sort-filter-year-any', 'Any year', options.year == null, () => set(options.copyWith(clearYear: true))),
           for (final year in years)
@@ -322,7 +300,7 @@ class HomeSortFilterSheet extends ConsumerWidget {
   }
 
   List<Widget> _documentFilters(HomeTabOptions options, ValueChanged<HomeTabOptions> set) => [
-        _Section('Type', [
+        HomeSortFilterSection('Type', [
           for (final kind in documentSubFilters)
             _toggle(
                 'documents-sub-${kind?.code ?? 'all'}',
@@ -334,9 +312,9 @@ class HomeSortFilterSheet extends ConsumerWidget {
       ];
 }
 
-/// A sheet section: a header over its capsule chips.
-class _Section extends StatelessWidget {
-  const _Section(this.title, this.chips);
+/// A sheet section: a header over its capsule chips (every sort-and-filter sheet uses it).
+class HomeSortFilterSection extends StatelessWidget {
+  const HomeSortFilterSection(this.title, this.chips, {super.key});
 
   final String title;
   final List<Widget> chips;

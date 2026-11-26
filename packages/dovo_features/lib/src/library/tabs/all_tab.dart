@@ -2,10 +2,10 @@
 //
 // The `All` filter tab (ARCH v1.2 V2-114; HOM plan §5.2, D-98a; DESIGN_SYSTEM §10.4): every
 // Dovo library entry of every kind (photos, videos, documents, audio, other files, and kinds of
-// a newer build shown as files). Sort chips (Newest, Oldest, Name) and type chips (All types,
-// Videos, Photos, Documents, Other) sit over a mixed adaptive grid (2 / 4 / 6 columns by width)
-// of media cards and document tiles; the date sorts keep a month header whenever the month
-// changes. Rows are read a page at a time from HOM-17's paged queries, so a 50,000-entry library
+// a newer build shown as files), the open search's every-file view. Its sort (Newest, Oldest,
+// Name, Size) and type (All types, Videos, Photos, Documents, Other) are the search row's Sort and
+// filter ([libraryAllOptionsProvider]); a mixed adaptive grid (2 / 4 / 6 columns by width) of media
+// cards and document tiles, where the date sorts keep a month header whenever the month changes. Rows are read a page at a time from HOM-17's paged queries, so a 50,000-entry library
 // builds only what is on screen. The tab re-reads after every library write. Without a store it
 // shows the neutral empty pane.
 // EXTENDED: S4-FIX (FIX-S4Q-2: the cards take part in the Home selection through
@@ -95,7 +95,7 @@ enum LibraryAllSort {
   bool get descending => this == LibraryAllSort.newest || this == LibraryAllSort.size;
 }
 
-/// The All tab's type chips.
+/// The All tab's types.
 enum LibraryAllType {
   /// Every kind (including kinds a newer build adds).
   all('All types', null),
@@ -124,6 +124,13 @@ enum LibraryAllType {
 /// One list of the All tab: a sort and a type.
 typedef LibraryAllKey = ({LibraryAllSort sort, LibraryAllType type});
 
+/// The All tab's default list: newest first, every type.
+const LibraryAllKey libraryAllDefaultOptions = (sort: LibraryAllSort.newest, type: LibraryAllType.all);
+
+/// The All tab's current sort and type, set from the open search's Sort and filter
+/// (`setLibrarySearchOptions`).
+final libraryAllOptionsProvider = StateProvider<LibraryAllKey>((ref) => libraryAllDefaultOptions);
+
 /// The entries of the All tab for a sort and type (empty without a store). Newest of every type
 /// is exactly the `All` filter list.
 final libraryAllEntriesProvider = Provider.family<LibraryEntryPages, LibraryAllKey>((ref, key) {
@@ -140,7 +147,7 @@ final libraryAllEntriesProvider = Provider.family<LibraryEntryPages, LibraryAllK
 });
 
 /// The `All` tab.
-class AllTab extends ConsumerStatefulWidget {
+class AllTab extends ConsumerWidget {
   /// The tab; [onOpenEntry] opens an entry in its viewer, [actions] add the card menus (the app
   /// passes the file actions; none by default).
   const AllTab({super.key, this.onOpenEntry, this.actions});
@@ -152,50 +159,17 @@ class AllTab extends ConsumerStatefulWidget {
   final LibraryEntryActions? actions;
 
   @override
-  ConsumerState<AllTab> createState() => _AllTabState();
-}
-
-class _AllTabState extends ConsumerState<AllTab> {
-  LibraryAllSort _sort = LibraryAllSort.newest;
-  LibraryAllType _type = LibraryAllType.all;
-
-  @override
-  Widget build(BuildContext context) {
-    final entries = ref.watch(libraryAllEntriesProvider((sort: _sort, type: _type)));
-    final actions = widget.actions;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final options = ref.watch(libraryAllOptionsProvider);
+    final entries = ref.watch(libraryAllEntriesProvider(options));
+    final actions = this.actions;
     final cardActions = LibraryEntryActions(
-      onOpen: widget.onOpenEntry,
+      onOpen: onOpenEntry,
       onRename: actions?.onRename,
       onMove: actions?.onMove,
       onDelete: actions?.onDelete,
       onMore: actions?.onMore,
       mediaOf: actions?.mediaOf,
-    );
-    final chips = Semantics(
-      container: true,
-      label: 'Sort and type',
-      child: DovoChipGroup(
-        key: const ValueKey('library-all-chips'),
-        children: [
-          for (final sort in LibraryAllSort.values)
-            DovoChoiceChip(
-              key: ValueKey('library-all-sort-${sort.name}'),
-              label: sort.label,
-              icon: sort == _sort ? DovoIcons.sortOrder : null,
-              selected: sort == _sort,
-              onTap: () => setState(() => _sort = sort),
-            ),
-          // A hairline-free gap between the sort and the type chips.
-          const SizedBox(width: DovoSpacing.sm),
-          for (final type in LibraryAllType.values)
-            DovoChoiceChip(
-              key: ValueKey('library-all-type-${type.name}'),
-              label: type.label,
-              selected: type == _type,
-              onTap: () => setState(() => _type = type),
-            ),
-        ],
-      ),
     );
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -209,15 +183,13 @@ class _AllTabState extends ConsumerState<AllTab> {
           child: CustomScrollView(
             key: const PageStorageKey('library-all-tab'),
             slivers: [
+              // The frame's header overlays the page's top.
+              const DovoFrameTopInsetSliver(),
               SliverPadding(
-                padding: padding.copyWith(bottom: DovoSpacing.md),
-                sliver: SliverToBoxAdapter(child: chips),
-              ),
-              SliverPadding(
-                padding: padding.copyWith(top: 0),
+                padding: padding,
                 sliver: entries.isEmpty
                     ? SliverToBoxAdapter(
-                        child: _type == LibraryAllType.all
+                        child: options.type == LibraryAllType.all
                             ? const LibraryFilterEmpty(filter: LibraryFilter.all)
                             : const DovoInlineEmpty(
                                 icon: DovoIcons.filterOff,
@@ -225,7 +197,7 @@ class _AllTabState extends ConsumerState<AllTab> {
                                 message: 'Pick another type to see more of your library.',
                               ),
                       )
-                    : _grid(entries, columns, homeCardCellWidth(width, columns), cardActions),
+                    : _grid(entries, columns, homeCardCellWidth(width, columns), cardActions, options),
               ),
             ],
           ),
@@ -241,10 +213,10 @@ class _AllTabState extends ConsumerState<AllTab> {
 
   /// The mixed grid, lazily in order: month headers between rows for the date sorts (a row never
   /// mixes two months), plain rows by name. Every card of a row has the same height.
-  Widget _grid(LibraryEntryPages entries, int columns, double cell, LibraryEntryActions actions) {
-    final rows = _MonthGridRows(entries, columns, byMonth: _sort.byDate);
+  static Widget _grid(LibraryEntryPages entries, int columns, double cell, LibraryEntryActions actions, LibraryAllKey options) {
+    final rows = _MonthGridRows(entries, columns, byMonth: options.sort.byDate);
     return SliverList.builder(
-      key: ValueKey('library-all-grid-${_sort.name}-${_type.name}'),
+      key: ValueKey('library-all-grid-${options.sort.name}-${options.type.name}'),
       itemBuilder: (context, i) {
         final item = rows.item(i);
         if (item == null) return null;

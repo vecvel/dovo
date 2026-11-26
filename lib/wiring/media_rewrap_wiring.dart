@@ -1,8 +1,8 @@
 // OWNER: NAT-02
 //
 // The MP4 rewrap port (docs/v1.2/player/NATIVE_ENGINE.md, foundation): on iOS with the native
-// engine on, dovo_engine's native writer turns an MKV / WebM into an MP4 (picture copied as is,
-// audio AAC) for the editor's import, Save as MP4 and Save to Photos. Elsewhere the port is null:
+// engine on, dovo_engine's native writer turns an MKV, WebM, TS, AVI or FLV into an MP4 (picture
+// copied as is, audio AAC) for the editor's import, Save as MP4 and Save to Photos. Elsewhere the port is null:
 // "Save as MP4" stays hidden and the editor keeps its "can't edit MKV" message. Nothing is logged.
 
 import 'dart:io' show File;

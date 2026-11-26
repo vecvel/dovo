@@ -162,3 +162,30 @@ Directory createMediaTree() {
   }
   return root;
 }
+
+/// Taps the Home tab [tab] the way a person reaches it: a page scrolled far enough to fold the
+/// quick-return header (with its tab strip) away is pulled back a little first, and a tab past the
+/// edge of a narrow screen is brought in by scrolling only the strip sideways (scrolling the page
+/// to it would fold the header again).
+Future<void> tapHomeTab(WidgetTester tester, HomeTab tab) async {
+  final pill = find.byKey(homeTabKey(tab));
+  final size = tester.view.physicalSize / tester.view.devicePixelRatio;
+  for (var i = 0; i < 4 && pill.evaluate().isNotEmpty && tester.getRect(pill).top < 0; i++) {
+    await tester.dragFrom(Offset(size.width / 2, size.height / 2), const Offset(0, 80));
+    for (var f = 0; f < 20; f++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+  }
+  if (pill.hitTestable().evaluate().isEmpty) {
+    final strip = find.ancestor(
+      of: pill,
+      matching: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.right),
+    );
+    if (strip.evaluate().isNotEmpty) {
+      final ahead = tester.getCenter(pill).dx > size.width;
+      await tester.dragUntilVisible(pill, strip.first, Offset(ahead ? -80 : 80, 0));
+      await tester.pump();
+    }
+  }
+  await tester.tap(pill.hitTestable().first);
+}

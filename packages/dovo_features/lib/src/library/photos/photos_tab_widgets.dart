@@ -7,6 +7,7 @@
 // inside a scrollable, so nothing overflows at 280–1280 px and text scale 0.85–1.35.
 
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:dovo_library_native/dovo_library_native.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
@@ -16,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_library/dovo_library.dart' show MediaItem;
 
 import '../badges/media_badge_overlay.dart';
+import '../library_widgets.dart' show dovoLibraryInsets;
 import '../selection/selection_gestures.dart';
 import '../selection/selection_model.dart';
 import '../sources/system_photos_source.dart';
@@ -88,8 +90,10 @@ class PhotoZoomPill extends StatelessWidget {
   }
 }
 
-/// The pinned header of one date group: opaque black, the group's label, and a 0.5 pt divider at
-/// its bottom while it is pinned over the photos.
+/// The pinned header of one date group. In its place in the grid it is the group's label on the
+/// page; pinned over the photos it becomes a floating capsule as wide as the label (a dark,
+/// blurred, see-through material with the app's full rounding), as the system photo library shows
+/// it, so no full-width strip cuts the grid off from the bar above. The change animates.
 class PhotoMonthHeaderDelegate extends SliverPersistentHeaderDelegate {
   /// The header of [group], [extent] tall.
   PhotoMonthHeaderDelegate({required this.group, required this.extent});
@@ -108,11 +112,10 @@ class PhotoMonthHeaderDelegate extends SliverPersistentHeaderDelegate {
 
   @override
   Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
-    final pinned = overlapsContent || shrinkOffset > 0;
-    return DovoBarEdge(
+    return KeyedSubtree(
       key: ValueKey('photos-header-${group.label}'),
-      showLine: pinned,
-      child: PhotoDateHeader(group: group),
+      // Pinned past its place in the grid (its scroll offset is past zero), or over content.
+      child: PhotoDateHeader(group: group, floating: shrinkOffset > 0 || overlapsContent),
     );
   }
 
@@ -191,11 +194,14 @@ class PhotoLibraryOptInRow extends ConsumerWidget {
 
 /// The header of one date group.
 class PhotoDateHeader extends StatelessWidget {
-  /// The header of [group].
-  const PhotoDateHeader({super.key, required this.group});
+  /// The header of [group]; [floating] while pinned over the photos.
+  const PhotoDateHeader({super.key, required this.group, this.floating = false});
 
   /// The group.
   final PhotoDateGroup group;
+
+  /// Pinned over the photos: the label sits in a floating capsule.
+  final bool floating;
 
   /// The header height at [textScaler]: one line of the headline style plus padding, ≥ 44.
   static double extentFor(TextScaler textScaler) {
@@ -211,17 +217,58 @@ class PhotoDateHeader extends StatelessWidget {
       header: true,
       label: '${group.label}, $count',
       excludeSemantics: true,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.md),
-        child: Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: Text(
-            group.label,
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
-            style: DovoTextStyles.headline.copyWith(height: 1.2),
+      // The capsule's edge sits on the page gutter, like every other element of the page, and
+      // keeps its inset around the label in both states, so the label never moves sideways when
+      // the header starts or stops floating.
+      child: LayoutBuilder(
+        builder: (context, constraints) => Padding(
+          padding: dovoLibraryInsets(constraints.maxWidth),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: _Capsule(
+              floating: floating,
+              child: Text(
+                group.label,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: DovoTextStyles.headline.copyWith(height: 1.2),
+              ),
+            ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The capsule's horizontal inset around the label.
+const double _capsulePadX = DovoSpacing.md;
+
+/// The label's capsule: invisible in the grid, a blurred dark stadium while floating.
+class _Capsule extends StatelessWidget {
+  const _Capsule({required this.floating, required this.child});
+
+  final bool floating;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return ClipRRect(
+      borderRadius: DovoRadius.capsuleAll,
+      child: BackdropFilter(
+        enabled: floating,
+        filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        child: AnimatedContainer(
+          duration: reduceMotion ? Duration.zero : DovoMotion.fast,
+          curve: DovoMotion.curve,
+          padding: const EdgeInsets.symmetric(horizontal: _capsulePadX, vertical: DovoSpacing.xs),
+          decoration: ShapeDecoration(
+            shape: const StadiumBorder(),
+            color: floating ? DovoColors.scrim : DovoColors.scrim.withValues(alpha: 0),
+          ),
+          child: child,
         ),
       ),
     );

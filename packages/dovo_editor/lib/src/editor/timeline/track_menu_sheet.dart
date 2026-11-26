@@ -516,7 +516,7 @@ class TrackMenuSheet extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
             child: Semantics(
               header: true,
-              child: Text(TrackStrings.menuTitle(lane.displayName), maxLines: 2, overflow: TextOverflow.ellipsis, style: DovoTextStyles.title.copyWith(fontFamily: DovoFonts.family)),
+              child: Text(TrackStrings.menuTitle(lane.displayName), maxLines: 2, overflow: TextOverflow.ellipsis, style: DovoTextStyles.sheetTitle),
             ),
           ),
           TrackMenuView(

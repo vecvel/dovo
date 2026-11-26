@@ -1,4 +1,5 @@
 // OWNER: NAT-01
+// EXTENDED: NAT-09
 //
 // What the native engine plays (docs/v1.2/player/NATIVE_ENGINE.md) and the Core Media formats it
 // hands Apple's renderers:
@@ -6,9 +7,14 @@
 // - Video: H.264 (avcC) and HEVC (hvcC), only where the device decodes them in hardware, with the
 //   track's colour (HDR10, HLG, mastering display and content light levels) and Dolby Vision
 //   (`dvh1` with its dvcC/dvvC record where the device decodes it, else the HEVC base layer).
+//   MPEG-1 / MPEG-2 go to VideoToolbox where the device decodes them in hardware. Every other
+//   video codec with a software decoder (NativeVideoDecoders) has no format here: the player
+//   decodes it itself.
 // - Audio: AAC, AC3, E-AC3 and MP3 go to the audio renderer compressed; FLAC, Opus and ALAC are
-//   decoded to PCM first (NativeAudioDecoder). Every codec also has a decoder input, so the MP4
-//   writer can re-encode any of them to AAC.
+//   decoded to PCM first (NativeAudioDecoder); DTS, TrueHD, Vorbis, WMA, multichannel Opus and
+//   linear PCM (AVI, ASF, Blu-ray LPCM) by Dovo's own decoders. Every codec also has a decoder
+//   input, so the MP4 writer can re-encode any of them to AAC.
+// - Every container reader (MediaReader.swift) names its codecs with these Matroska codec ids.
 // - Subtitles: SRT, SSA/ASS (rendered by NativeAssRenderer) and PGS pictures (NativePgsDecoder).
 //
 // A file plays natively only if its video and every audio track are listed here; anything else
@@ -25,14 +31,27 @@ enum NativeFormats {
     "V_MPEGH/ISO/HEVC": (kCMVideoCodecType_HEVC, "hvcC"),
   ]
 
-  enum SubtitleKind { case srt, ass, pgs }
+  /// MPEG-1 / MPEG-2 video: the hardware path where VideoToolbox decodes it in hardware (the
+  /// sequence header travels in-band, see `mpegSequenceHeader`), else Dovo's own decoder.
+  static let mpegVideoCodecs: [String: CMVideoCodecType] = [
+    "V_MPEG2": kCMVideoCodecType_MPEG2Video,
+    "V_MPEG1": kCMVideoCodecType_MPEG1Video,
+  ]
 
-  static func subtitleKind(_ t: MkvTrack) -> SubtitleKind? {
+  /// Teletext is text the TS reader decoded (each packet shows until the next); DVB subtitles are
+  /// pictures like PGS (NativeDvbSubtitleDecoder).
+  enum SubtitleKind { case srt, ass, pgs, vobsub, dvb, teletext }
+
+  static func subtitleKind(_ t: MediaTrack) -> SubtitleKind? {
     guard t.kind == .subtitle, !t.unsupportedEncoding else { return nil }
     switch t.codecId {
-    case "S_TEXT/UTF8": return .srt
+    // WebVTT cues arrive as SRT-style text with ASS tags for their settings (MkvDemuxer, Mp4Demuxer).
+    case "S_TEXT/UTF8", "S_TEXT/WEBVTT", "D_WEBVTT/SUBTITLES", "D_WEBVTT/CAPTIONS": return .srt
     case "S_TEXT/ASS", "S_TEXT/SSA", "S_ASS", "S_SSA": return .ass
     case "S_HDMV/PGS": return .pgs
+    case "S_VOBSUB": return .vobsub
+    case "S_DVBSUB": return .dvb
+    case TeletextSubtitleDecoder.codecId: return .teletext
     default: return nil
     }
   }
@@ -49,19 +68,15 @@ enum NativeFormats {
 
   // MARK: - Video
 
-  static func video(_ t: MkvTrack) -> CMVideoFormatDescription? {
+  static func video(_ t: MediaTrack) -> CMVideoFormatDescription? {
+    if let codec = mpegVideoCodecs[t.codecId] { return mpegVideo(t, codec) }
+    if t.codecId == "V_VP9" { return vp9(t) }
+    if t.codecId == "V_AV1" { return av1(t) }
     guard t.kind == .video, !t.unsupportedEncoding, let (codec, atom) = videoCodecs[t.codecId],
           let config = t.codecPrivate, config.count > 6, t.width > 0, t.height > 0,
           hardwareDecodes(codec) else { return nil }
     var extensions = colourExtensions(t)
-    if let dw = t.displayWidth, let dh = t.displayHeight, dw > 0, dh > 0, dw * t.height != dh * t.width {
-      // Anamorphic: the pixel aspect ratio that stretches the coded size to the display size.
-      let h = dw * t.height, v = dh * t.width, g = gcd(h, v)
-      extensions[kCMFormatDescriptionExtension_PixelAspectRatio] = [
-        kCMFormatDescriptionKey_PixelAspectRatioHorizontalSpacing: h / g,
-        kCMFormatDescriptionKey_PixelAspectRatioVerticalSpacing: v / g,
-      ]
-    }
+    addPixelAspect(t, to: &extensions)
     // Dolby Vision on HEVC: the full picture where the device decodes it, else the base layer.
     if codec == kCMVideoCodecType_HEVC, let dv = t.dolbyVision, hardwareDecodes(kCMVideoCodecType_DolbyVisionHEVC) {
       var dvExtensions = extensions
@@ -72,7 +87,77 @@ enum NativeFormats {
     return make(codec, t, extensions)
   }
 
-  private static func make(_ codec: CMVideoCodecType, _ t: MkvTrack, _ extensions: [CFString: Any]) -> CMVideoFormatDescription? {
+  /// AV1 for VideoToolbox, only where the device decodes it in hardware (A17 Pro, M3 and later;
+  /// never the simulator shortcut): elsewhere the dav1d decoder plays it. The track's av1C record
+  /// (4 bytes plus optional config OBUs) is the sample description's extension atom.
+  private static func av1(_ t: MediaTrack) -> CMVideoFormatDescription? {
+    let codec: CMVideoCodecType = 0x6176_3031 // 'av01'
+    guard t.kind == .video, !t.unsupportedEncoding, t.width > 0, t.height > 0, let config = t.codecPrivate,
+          config.count >= 4, VTIsHardwareDecodeSupported(codec) else { return nil }
+    var extensions = colourExtensions(t)
+    addPixelAspect(t, to: &extensions)
+    extensions[kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms] = ["av1C": config]
+    return make(codec, t, extensions)
+  }
+
+  /// MPEG-1 / MPEG-2 for VideoToolbox, only where the device decodes it in hardware (never the
+  /// simulator shortcut: there Dovo's own decoder plays it).
+  private static func mpegVideo(_ t: MediaTrack, _ codec: CMVideoCodecType) -> CMVideoFormatDescription? {
+    guard t.kind == .video, !t.unsupportedEncoding, t.width > 0, t.height > 0,
+          VTIsHardwareDecodeSupported(codec) else { return nil }
+    var extensions = colourExtensions(t)
+    addPixelAspect(t, to: &extensions)
+    return make(codec, t, extensions)
+  }
+
+  /// Anamorphic tracks: the pixel aspect ratio that stretches the coded size to the display size.
+  private static func addPixelAspect(_ t: MediaTrack, to extensions: inout [CFString: Any]) {
+    guard let dw = t.displayWidth, let dh = t.displayHeight, dw > 0, dh > 0, dw * t.height != dh * t.width else { return }
+    let h = dw * t.height, v = dh * t.width, g = gcd(h, v)
+    extensions[kCMFormatDescriptionExtension_PixelAspectRatio] = [
+      kCMFormatDescriptionKey_PixelAspectRatioHorizontalSpacing: h / g,
+      kCMFormatDescriptionKey_PixelAspectRatioVerticalSpacing: v / g,
+    ]
+  }
+
+  /// The sequence header (with its extensions) of an MPEG-1 / MPEG-2 track's CodecPrivate, for
+  /// keyframes that carry none: a hardware decoder can then start at any keyframe after a seek.
+  static func mpegSequenceHeader(_ t: MediaTrack) -> Data? {
+    guard mpegVideoCodecs[t.codecId] != nil, let config = t.codecPrivate else { return nil }
+    let bytes = [UInt8](config)
+    var start: Int?
+    var i = 0
+    while i + 3 < bytes.count {
+      if bytes[i] == 0, bytes[i + 1] == 0, bytes[i + 2] == 1 {
+        let code = bytes[i + 3]
+        if start == nil, code == 0xB3 {
+          start = i
+        } else if let start, code == 0x00 || code == 0xB8 {
+          return Data(bytes[start..<i])
+        }
+        i += 3
+      } else {
+        i += 1
+      }
+    }
+    return start.map { Data(bytes[$0...]) }
+  }
+
+  /// [data] with [header] in front unless its first start code already is a sequence header.
+  static func withMpegSequenceHeader(_ data: Data, header: Data) -> Data {
+    let carries: Bool = data.withUnsafeBytes { raw in
+      let b = raw.bindMemory(to: UInt8.self)
+      var i = 0
+      while i + 3 < min(b.count, 64) {
+        if b[i] == 0, b[i + 1] == 0, b[i + 2] == 1 { return b[i + 3] == 0xB3 }
+        i += 1
+      }
+      return false
+    }
+    return carries ? data : header + data
+  }
+
+  private static func make(_ codec: CMVideoCodecType, _ t: MediaTrack, _ extensions: [CFString: Any]) -> CMVideoFormatDescription? {
     var description: CMVideoFormatDescription?
     let status = CMVideoFormatDescriptionCreate(
       allocator: kCFAllocatorDefault, codecType: codec, width: Int32(t.width), height: Int32(t.height),
@@ -80,8 +165,58 @@ enum NativeFormats {
     return status == noErr ? description : nil
   }
 
+  /// VP9 for Apple's decoder where the device has one (after registering the supplemental
+  /// decoder), with a `vpcC` built from the WebM CodecPrivate features (profile 1, level 2, bit
+  /// depth 3, chroma subsampling 4) and the track's colour; nil sends VP9 to Dovo's own decoder.
+  private static func vp9(_ t: MediaTrack) -> CMVideoFormatDescription? {
+    guard t.kind == .video, !t.unsupportedEncoding, t.width > 0, t.height > 0 else { return nil }
+    if #available(iOS 26.2, *) { VTRegisterSupplementalVideoDecoderIfAvailable(kCMVideoCodecType_VP9) }
+    guard VTIsHardwareDecodeSupported(kCMVideoCodecType_VP9) else { return nil }
+    var profile = 0, level = 0, bitDepth = t.bitDepth ?? 8, chroma = 1
+    if let cp = t.codecPrivate {
+      let b = [UInt8](cp)
+      var i = 0
+      while i + 2 <= b.count {
+        let id = b[i], length = Int(b[i + 1])
+        guard i + 2 + length <= b.count else { break }
+        if length >= 1 {
+          let v = Int(b[i + 2])
+          switch id {
+          case 1: profile = v
+          case 2: level = v
+          case 3: bitDepth = v
+          case 4: chroma = v
+          default: break
+          }
+        }
+        i += 2 + length
+      }
+    }
+    if bitDepth > 8 && profile < 2 { profile = 2 }
+    if level == 0 {
+      // Level from the picture size (VP9 levels 2.0 to 6.0) when the container does not say.
+      let samples = t.width * t.height
+      let limits = [(36_864, 10), (73_728, 11), (122_880, 20), (245_760, 21), (552_960, 30), (983_040, 31),
+                    (2_228_224, 40), (8_912_896, 50), (35_651_584, 60)]
+      level = limits.first { samples <= $0.0 }?.1 ?? 62
+    }
+    let c = t.colour
+    var vpcc = Data([1, 0, 0, 0])
+    vpcc.append(UInt8(truncatingIfNeeded: profile))
+    vpcc.append(UInt8(truncatingIfNeeded: level))
+    vpcc.append(UInt8(truncatingIfNeeded: (bitDepth << 4) | ((chroma & 7) << 1) | (c.fullRange ? 1 : 0)))
+    vpcc.append(UInt8(truncatingIfNeeded: c.primaries ?? 2))
+    vpcc.append(UInt8(truncatingIfNeeded: c.transfer ?? 2))
+    vpcc.append(UInt8(truncatingIfNeeded: c.matrix ?? 2))
+    vpcc.append(contentsOf: [0, 0])
+    var extensions = colourExtensions(t)
+    addPixelAspect(t, to: &extensions)
+    extensions[kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms] = ["vpcC": vpcc]
+    return make(kCMVideoCodecType_VP9, t, extensions)
+  }
+
   /// The colour extensions of the track's Colour element (ISO/IEC 23091-2 code points).
-  private static func colourExtensions(_ t: MkvTrack) -> [CFString: Any] {
+  private static func colourExtensions(_ t: MediaTrack) -> [CFString: Any] {
     let c = t.colour
     var out: [CFString: Any] = [:]
     switch c.primaries {
@@ -121,7 +256,7 @@ enum NativeFormats {
   }
 
   /// The picture size the viewer sees (display size for anamorphic files).
-  static func displaySize(_ t: MkvTrack) -> CGSize {
+  static func displaySize(_ t: MediaTrack) -> CGSize {
     if let dw = t.displayWidth, let dh = t.displayHeight, dw > 0, dh > 0 {
       return CGSize(width: (Double(t.height) * Double(dw) / Double(dh)).rounded(), height: Double(t.height))
     }
@@ -153,7 +288,7 @@ enum NativeFormats {
 
   static func isAac(_ id: String) -> Bool { id == "A_AAC" || id.hasPrefix("A_AAC/") }
 
-  static func audio(_ t: MkvTrack) -> Audio? {
+  static func audio(_ t: MediaTrack) -> Audio? {
     guard t.kind == .audio, !t.unsupportedEncoding else { return nil }
     var asbd = AudioStreamBasicDescription()
     var cookies: [Data?] = [nil]
@@ -188,7 +323,14 @@ enum NativeFormats {
       cookies = info.cookies
       passthrough = false
     case "A_OPUS":
-      // Mapping family 0 (mono / stereo); multichannel Opus stays with libmpv for now.
+      if let head = t.codecPrivate.flatMap(OpusHead.init), head.family != 0 {
+        // Multichannel and ambisonic (RFC 7845 families 1 and 255, RFC 8486 families 2 and 3):
+        // Dovo's multistream layer over AudioToolbox's mono / stereo Opus decoder.
+        guard OpusMultistreamDecoder(head: head) != nil else { return nil }
+        return Audio(decoderFactory: { OpusMultistreamDecoder(head: head) }, passthrough: nil, sampleRate: 48000,
+                     framesPerPacket: 960, isAac: false, delayNs: t.codecDelayNs)
+      }
+      // Mapping family 0: mono / stereo straight through AudioToolbox.
       guard channels >= 1, channels <= 2 else { return nil }
       rate = 48000
       frames = 960
@@ -201,11 +343,37 @@ enum NativeFormats {
       return Audio(decoderFactory: { TrueHdDecoder(sampleRate: rate, channels: count) }, passthrough: nil,
                    sampleRate: rate, framesPerPacket: 0, isAac: false, delayNs: 0)
     case "A_DTS":
-      // Dovo's own DTS decoder: the core, and DTS-HD Master Audio through its XLL extension.
+      // Dovo's own DTS decoder: the core, DTS-HD Master Audio through its XLL extension, and
+      // DTS-UHD (DTS:X Profile 2/3), recognized by its sync word.
       guard t.sampleRate > 0, t.channels > 0 else { return nil }
       let rate = t.sampleRate, count = t.channels
       return Audio(decoderFactory: { DtsDecoder(sampleRate: rate, channels: count) }, passthrough: nil,
                    sampleRate: rate, framesPerPacket: 0, isAac: false, delayNs: 0)
+    case "A_PCM/INT/LIT", "A_PCM/INT/BIG", "A_PCM/FLOAT/IEEE", "A_PCM/FLOAT/IEEE/BE":
+      // Linear PCM (AVI, ASF, Blu-ray LPCM, WAV / AIFF / CAF): converted to Float32 by Dovo's own decoder.
+      let rate = t.sampleRate, count = t.channels, bits = t.bitDepth ?? 16
+      let big = t.codecId.hasSuffix("/BIG") || t.codecId.hasSuffix("/BE"), float = t.codecId.hasPrefix("A_PCM/FLOAT")
+      let make = { LinearPcmDecoder(sampleRate: rate, channels: count, bits: bits, bigEndian: big, isFloat: float) }
+      guard make() != nil else { return nil }
+      return Audio(decoderFactory: make, passthrough: nil, sampleRate: rate, framesPerPacket: 0, isAac: false, delayNs: 0)
+    case "A_VORBIS":
+      // Dovo's own Vorbis decoder (the three header packets are Xiph-laced in CodecPrivate).
+      guard let config = t.codecPrivate, let probe = VorbisDecoder(codecPrivate: config) else { return nil }
+      return Audio(decoderFactory: { VorbisDecoder(codecPrivate: config) }, passthrough: nil,
+                   sampleRate: probe.sampleRate, framesPerPacket: 0, isAac: false, delayNs: 0)
+    case "A_MS/ACM":
+      // A WAVEFORMATEX in CodecPrivate: WMA 7/8, Pro and Lossless by format tag go to Dovo's own
+      // decoders; any other ACM format stays with libmpv.
+      guard let config = t.codecPrivate, let format = WmaFormat(waveFormat: config),
+            let probe = format.makeDecoder() else { return nil }
+      return Audio(decoderFactory: { format.makeDecoder() }, passthrough: nil, sampleRate: probe.sampleRate,
+                   framesPerPacket: 0, isAac: false, delayNs: 0)
+    case "A_MPEG/L1", "A_MPEG/L2":
+      // MPEG audio layers I and II: AudioToolbox where the system decodes them, else Dovo's own.
+      guard t.sampleRate > 0 else { return nil }
+      let rate = t.sampleRate, count = t.channels > 0 ? t.channels : 2, layer = t.codecId == "A_MPEG/L1" ? 1 : 2
+      return Audio(decoderFactory: { MpegAudioDecoders.make(layer: layer, sampleRate: rate, channels: count) },
+                   passthrough: nil, sampleRate: rate, framesPerPacket: 0, isAac: false, delayNs: 0)
     case "A_ALAC":
       guard let config = t.codecPrivate, let info = alacConfig(config) else { return nil }
       rate = info.sampleRate
@@ -214,6 +382,9 @@ enum NativeFormats {
       asbd.mFormatID = kAudioFormatAppleLossless
       cookies = [config]
       passthrough = false
+    case let id where id.hasPrefix("A_REAL/"):
+      // RealAudio: Dovo's own decoders (RealMediaCodecs).
+      return RealMediaCodecs.audio(t)
     default:
       return nil
     }
@@ -247,13 +418,15 @@ enum NativeFormats {
   }
 
   /// A frame's length when the track gives none (laced audio, packets without a duration).
-  static func frameDurationNs(_ t: MkvTrack) -> Int64? {
+  static func frameDurationNs(_ t: MediaTrack) -> Int64? {
     guard t.kind == .audio, t.sampleRate > 0 else { return nil }
     let frames: Double
     switch t.codecId {
     case let id where isAac(id): frames = 1024
     case "A_AC3", "A_EAC3": frames = 1536
     case "A_MPEG/L3": frames = t.sampleRate < 32000 ? 576 : 1152
+    case "A_MPEG/L2": frames = 1152
+    case "A_MPEG/L1": frames = 384
     case "A_OPUS": return 20_000_000
     default: return nil
     }
@@ -287,7 +460,7 @@ enum NativeFormats {
   }
 
   /// An AAC-LC AudioSpecificConfig for old-style codec ids that carry no CodecPrivate.
-  private static func synthesizedAsc(_ t: MkvTrack) -> Data? {
+  private static func synthesizedAsc(_ t: MediaTrack) -> Data? {
     guard let index = aacRates.firstIndex(of: t.sampleRate), t.channels > 0, t.channels < 8 else { return nil }
     let objectType = t.codecId.contains("SBR") ? 5 : 2
     let bits = objectType << 11 | index << 7 | t.channels << 3

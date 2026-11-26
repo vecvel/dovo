@@ -47,7 +47,7 @@ enum ImportItemPhase {
   /// Being probed (and fingerprinted) without a copy.
   checking,
 
-  /// An MKV / WebM being rewrapped into an MP4 first (the editor takes MP4 and MOV).
+  /// An MKV, WebM, TS, AVI or FLV being rewrapped into an MP4 first (the editor takes MP4 and MOV).
   converting,
 
   /// Being copied into the editor's storage.
@@ -561,7 +561,7 @@ class _ImportMediaSheetState extends ConsumerState<ImportMediaSheet> {
     }
     final cancellation = _cancellation = ImportCancellation();
     setState(() => _stage = _Stage.running);
-    final picks = await _rewrapMatroska(widget.picks, cancellation);
+    final picks = await _rewrapToMp4(widget.picks, cancellation);
     if (!mounted) return;
     final run = ImportRun(
       picks: picks,
@@ -595,11 +595,12 @@ class _ImportMediaSheetState extends ConsumerState<ImportMediaSheet> {
     }
   }
 
-  /// [picks] with every MKV / WebM rewrapped into an MP4 first (the picture copied as is), where
+  /// [picks] with every MKV, WebM, TS, AVI or FLV rewrapped into an MP4 first (the picture copied
+  /// as is), where
   /// the app provides a rewrap port. A pick that can't be rewrapped stays as it is, so the job
   /// explains why it can't be added. The MP4s are temporary copies the import moves into the
   /// project.
-  Future<List<PickedMedia>> _rewrapMatroska(List<PickedMedia> picks, ImportCancellation cancellation) async {
+  Future<List<PickedMedia>> _rewrapToMp4(List<PickedMedia> picks, ImportCancellation cancellation) async {
     final port = ref.read(mediaRewrapPortProvider);
     if (port == null) return picks;
     final out = [...picks];

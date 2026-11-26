@@ -3,7 +3,8 @@
 #
 # Everything the ETSI TS 102 114 V1.6.1 text prints (`pdftotext -layout`) is parsed from it; the
 # DCT matrices are computed. The reference number tables the standard does not print (vector
-# codebooks, integer filter windows and modulation constants, joint scales, TrueHD noise) come from
+# codebooks, integer filter windows and modulation constants, joint scales, the XLL band assembly
+# lattice, TrueHD noise) come from
 # a JSON file of plain numbers; they are listed on the app's Licences screen.
 #
 #   python3 -I gen_dts_tables.py spec.txt reference-tables.json ../../ios/Classes/Native
@@ -176,9 +177,19 @@ qmf64_fixed = ref("qmf64Fixed", 1024)
 lfe_fixed = ref("lfeFixed", 256)
 joint_q17 = ref("jointScaleQ17", 129)
 lfe_upsample = ref("lfeUpsample", 2)
+xll_band_assembly = ref("xllBandAssembly", 20)
 modulation = {n: ref(n, c) for n, c in [("modulation32a", 16), ("modulation32b", 8), ("modulation32c", 32),
                                         ("modulation64a", 32), ("modulation64b", 16), ("modulation64c", 64)]}
 noise = ref("trueHdNoise", 256)
+
+# The LFE 128× interpolation filter (LFF = 1) for the integer core, derived from D.8 the way the
+# 64× integer filter relates to its floating-point table: the coefficients in Q23
+# (floor(c · 2^23 + 0.5)), laid out by output phase and tap (phase j < 64, tap k < 4 at
+# j · 4 + k = D.8 entry j + 128 · k). D.8 is symmetric (entry i = entry 511 − i), so these 256 also
+# give the upper 64 phases (entry 255 − j · 4 − k), exactly like the 64× table.
+assert all(lfe128[i] == lfe128[511 - i] for i in range(512))
+lfe128_fixed = [int(math.floor(lfe128[j + 128 * k] * (1 << 23) + 0.5)) for j in range(64) for k in range(4)]
+assert abs(sum(lfe128_fixed) * 2 / (1 << 23) - 128) < 1e-3
 
 # The DCT matrices of the integer synthesis (cosines in Q23).
 Q23 = 1 << 23
@@ -208,10 +219,6 @@ for name, entries in huff.items():
 
 def swift_ints(values, per_line=16):
     return ",\n".join("    " + ", ".join(str(v) for v in values[i:i + per_line]) for i in range(0, len(values), per_line))
-
-
-def swift_floats(values, per_line=6):
-    return ",\n".join("    " + ", ".join(repr(float(v)) for v in values[i:i + per_line]) for i in range(0, len(values), per_line))
 
 
 def b64(fmt, values):
@@ -257,7 +264,9 @@ out.append(ints("qmfNonPerfect", "32-band synthesis window, non-perfect reconstr
 out.append(ints("qmf64", "64-band synthesis window (integer, 96 kHz output).", qmf64_fixed))
 out.append(ints("lfe", "LFE 64× interpolation filter (Q23), by phase and tap.", lfe_fixed))
 out.append(ints("lfeUpsample", "LFE 2× upsampling taps for 96 kHz output (Q23).", lfe_upsample))
-out.append("  /// D.8: LFE 128× interpolation filter (LFF = 1 streams).\n  static let lfe128: [Float] = [\n" + swift_floats(lfe128) + ",\n  ]\n")
+out.append(ints("xllBandAssembly", "XLL frequency band assembly lattice: four Q22 steps, then eight pairs of Q23 steps.",
+                xll_band_assembly))
+out.append(ints("lfe128", "D.8: LFE 128× interpolation filter (Q23, LFF = 1), by phase and tap.", lfe128_fixed))
 out.append("  /// D.5: Huffman codebooks by name, each entry (value, length, code).")
 out.append("  static let huffman: [String: [(value: Int32, length: Int, code: UInt32)]] = [")
 for name in sorted(huff):

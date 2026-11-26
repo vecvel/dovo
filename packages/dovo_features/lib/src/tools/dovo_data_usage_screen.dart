@@ -45,15 +45,6 @@ class _DovoDataUsageScreenState extends State<DovoDataUsageScreen> {
       subtitle: 'Streaming and download estimates',
       onBack: widget.onBack,
       children: [
-        DovoSegmentedControl<_Mode>(
-          value: _mode,
-          options: const [
-            DovoOption(value: _Mode.data, label: 'Data needed', icon: DovoIcons.dataUsage),
-            DovoOption(value: _Mode.watchTime, label: 'Watch time', icon: DovoIcons.clock),
-          ],
-          onChanged: (mode) => setState(() => _mode = mode),
-        ),
-        const SizedBox(height: DovoSpacing.lg),
         watching ? _watchTimeResult() : _dataResult(),
         DovoLibrarySectionHeader(watching ? 'Data you have' : 'How long'),
         DovoSurface(
@@ -107,12 +98,36 @@ class _DovoDataUsageScreenState extends State<DovoDataUsageScreen> {
     );
   }
 
+  /// The result card's mode toggle (owner 2026-11-26): one round icon button, like the phone's
+  /// mobile-data control. It shows the current mode's icon and each tap switches to the other mode.
+  Widget _modeSwitch() {
+    final watching = _mode == _Mode.watchTime;
+    return AnimatedSwitcher(
+      duration: DovoMotion.normal,
+      transitionBuilder: (child, animation) => RotationTransition(
+        turns: Tween<double>(begin: 0.75, end: 1).animate(animation),
+        child: FadeTransition(opacity: animation, child: child),
+      ),
+      child: DovoIconButton(
+        key: ValueKey(watching ? 'data-usage-mode-watch' : 'data-usage-mode-data'),
+        icon: watching ? DovoIcons.clock : DovoIcons.dataUsage,
+        variant: DovoIconButtonVariant.primary,
+        size: 36,
+        iconSize: 18,
+        tooltip: watching ? 'Show data needed' : 'Show watch time',
+        semanticLabel: watching ? 'Watch time. Switch to data needed' : 'Data needed. Switch to watch time',
+        onPressed: () => setState(() => _mode = watching ? _Mode.data : _Mode.watchTime),
+      ),
+    );
+  }
+
   Widget _dataResult() {
     final duration = _duration;
     final total = DataUsageMath.bytesFor(_mbps, duration);
     final perHour = DataUsageMath.bytesPerHour(_mbps);
     return MediaResultCard(
       eyebrow: 'Estimated data',
+      trailing: _modeSwitch(),
       value: formatDataSize(total),
       caption: duration == Duration.zero
           ? 'Choose how long you plan to watch.'
@@ -128,6 +143,7 @@ class _DovoDataUsageScreenState extends State<DovoDataUsageScreen> {
     final bytes = _gigabytes * DataUsageMath.bytesPerGigabyte;
     return MediaResultCard(
       eyebrow: 'Watch time',
+      trailing: _modeSwitch(),
       value: formatWatchTime(DataUsageMath.watchTimeFor(_mbps, bytes)),
       caption: 'With ${formatDataSize(bytes)} of $_qualityLabel video (${formatMbps(_mbps)}).',
       stats: [

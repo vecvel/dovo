@@ -76,6 +76,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'pdf_tools_wiring.dart' show pdfToolsOverrides, withPdfTools;
+import 'shared_open_wiring.dart';
 
 /// Whether this build wires the S3 documents features (`DOVO_FILES_HOME`, default false).
 bool get documentsWired => FeatureFlags.filesHomeEnabled;
@@ -621,6 +622,8 @@ bool installIncomingDocumentOpen(GlobalKey<NavigatorState> navigator, {required 
     final os = platform ?? defaultTargetPlatform;
     if (os != TargetPlatform.iOS && os != TargetPlatform.macOS) return false;
     IncomingMediaBridge.interceptor = (media) async {
+      // The Share Extension only ships with the flag on; a stray "Open in Dovo" link is not a video.
+      if (sharedOpenBatchOf(media) != null) return true;
       if (routeIncoming(media) != IncomingRoute.importAndView) return false;
       final c = _insideOverlayOf(navigator);
       if (c != null && c.mounted) DovoToast.show(c, incomingNotSupportedMessage, icon: DovoIcons.info);
@@ -658,6 +661,12 @@ bool installIncomingDocumentOpen(GlobalKey<NavigatorState> navigator, {required 
   // A video handed to Dovo (Open with from Files, another app) asks first: play it now, or keep a
   // copy in Dovo and play that (owner 2026-11-23). Photos and documents keep their import-and-view.
   IncomingMediaBridge.interceptor = (media) async {
+    // "Open in Dovo" from the Share Extension: its items are in the inbox; open the batch's first
+    // item once the inbox import has kept them in the library.
+    if (sharedOpenBatchOf(media) case final batch?) {
+      requestSharedOpen(batch, container(), open);
+      return true;
+    }
     final imports = container()?.read(importServiceProvider);
     if (imports != null && await _playOrImportIncomingVideo(navigator, media, imports, open)) return true;
     return viewing(media);
@@ -665,10 +674,23 @@ bool installIncomingDocumentOpen(GlobalKey<NavigatorState> navigator, {required 
   return true;
 }
 
+/// Opens the first item of the Share Extension batch [batch] ("Open in Dovo"): at once when the
+/// inbox already imported it, else when the inbox run that imports it reports to
+/// [InboxImportHost]. A running import (the Home is built) is asked to run now; before that (a cold
+/// start) the Home's first run picks the batch up.
+void requestSharedOpen(String batch, ProviderContainer? scope, void Function(FileEntry entry) open) {
+  final ready = sharedOpenRequests.request(batch);
+  if (ready != null) return open(ready);
+  if (scope != null && scope.exists(inboxAutoImportProvider)) {
+    unawaited(scope.read(inboxAutoImportProvider)?.runNow());
+  }
+}
+
 /// The extensions an incoming file is asked about as a video.
 const Set<String> _incomingVideoExtensions = {
   'mp4', 'm4v', 'mov', 'mkv', 'webm', 'avi', 'ts', 'm2ts', 'mts', 'flv', 'wmv', '3gp', '3g2', 'mpg', 'mpeg', //
-  'ogv', 'vob', 'divx', 'asf', 'rm', 'rmvb',
+  'ogv', 'vob', 'divx', 'asf', 'rm', 'rmvb', 'm2t', 'mxf', 'wtv', 'dvr-ms', 'dv', 'bik', 'bk2', 'smk', 'h264', //
+  '264', 'avc', 'h265', 'hevc', '265', 'vvc', '266', 'ivf', 'obu', 'y4m', 'm2v', 'mpv',
 };
 
 /// Asks whether to play the incoming video [media] or import it first. True when it was imported
@@ -780,7 +802,7 @@ class _InboxImportHostState extends ConsumerState<InboxImportHost> {
   void initState() {
     super.initState();
     final auto = ref.read(inboxAutoImportProvider);
-    _results = auto?.results.listen(_toast);
+    _results = auto?.results.listen(_onInboxRun);
     _incoming = ref.read(incomingIntentImportProvider)?.results.listen((result) {
       if (result.action == IncomingAction.view) {
         final entry = result.toOpen;
@@ -794,6 +816,18 @@ class _InboxImportHostState extends ConsumerState<InboxImportHost> {
       }
       _toast(result.asInboxResult);
     });
+  }
+
+  /// Opens what an "Open in Dovo" link waits for, and says what a plain "Save to Dovo" saved.
+  void _onInboxRun(InboxRunResult result) {
+    final toOpen = sharedOpenRequests.claim(result);
+    final open = _incomingOpen;
+    if (toOpen.isNotEmpty && open != null) {
+      // One item opens: the latest request's.
+      open(toOpen.last);
+      if (result.failed == 0 && sharedOpenRequests.onlyOpenRequests(result)) return;
+    }
+    _toast(result);
   }
 
   void _toast(InboxRunResult result) {

@@ -1,7 +1,7 @@
 // The Home's chrome (DESIGN_SYSTEM §10.1, §10.5): the top bar (logo tile, the "Dovo" large
-// title and the round toolbar buttons), the search row (search field and the square filter
-// button, equal heights) and, on compact widths, the phone tab bar (Library · Editor ·
-// AI Studio · More). Kit tokens only; every icon-only control has a tooltip and a semantics label,
+// title and the round toolbar buttons), the search row (the search field and its square icon
+// buttons, equal heights: Sort and filter, and Close while a search is open) and, on compact
+// widths, the phone tab bar (Library · Editor · AI Studio · More). Kit tokens only; every icon-only control has a tooltip and a semantics label,
 // and every target is at least 44 pt.
 
 import 'dart:math' as math;
@@ -23,6 +23,9 @@ abstract final class HomeChromeLabels {
 
   /// The Sort and filter button's tooltip.
   static const String filter = 'Sort and filter';
+
+  /// The open search's close button: its tooltip and semantics label.
+  static const String closeSearch = 'Close search';
 
   /// The video editor button's tooltip.
   static const String editor = 'Video editor';
@@ -124,34 +127,129 @@ double homeSearchFieldHeight(BuildContext context) => math.max(
       MediaQuery.textScalerOf(context).scale(15) * 1.3 + 2 * DovoSpacing.md,
     );
 
-/// The search row under the title: [search] takes all the width the square [filter] button
-/// leaves (all of it without one); both are the same height. Search hits open under the field.
+/// The search row under the title: [search] takes all the width its square [actions] leave (all
+/// of it without any); every action is a [HomeSearchRowButton], as tall as the field. Search hits
+/// open under the field.
 class HomeSearchRow extends StatelessWidget {
-  /// A row of [search] and [filter].
-  const HomeSearchRow({super.key, required this.search, this.filter});
+  /// A row of [search] and [actions].
+  const HomeSearchRow({super.key, required this.search, this.actions = const []});
 
   /// The search field (and its hits).
   final Widget search;
 
-  /// The Sort and filter button, or null (the Home tab, the open search).
-  final Widget? filter;
+  /// The square buttons after the field, in order (Sort and filter on a library tab; Close on the
+  /// Edit hub's open search); none on the Home tab.
+  final List<Widget> actions;
 
   @override
   Widget build(BuildContext context) {
-    final height = homeSearchFieldHeight(context);
-    final filter = this.filter;
     return Row(
-      // The hits open below the field; the filter button stays level with the field.
+      // The hits open below the field; the buttons stay level with the field.
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(child: search),
-        if (filter != null) ...[
+        for (final action in actions) ...[
           const SizedBox(width: DovoSpacing.sm),
-          SizedBox(width: height, height: height, child: filter),
+          action,
         ],
       ],
     );
   }
+}
+
+/// A square icon button of the search row (§8: radius 12, raised like the field and exactly as
+/// tall, [homeSearchFieldHeight] square): Sort and filter, or Close on an open search. [dot] adds a
+/// small neutral dot at the glyph's top end while a non-default choice is on (no outline, no
+/// accent).
+class HomeSearchRowButton extends StatelessWidget {
+  /// A button showing [icon]; [tooltip] and [semanticLabel] name it.
+  const HomeSearchRowButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.semanticLabel,
+    required this.onPressed,
+    this.dot = false,
+    this.dotKey,
+  });
+
+  /// The glyph's size.
+  static const double iconSize = 20;
+
+  /// The dot's diameter.
+  static const double dotSize = DovoSpacing.sm;
+
+  /// The glyph.
+  final IconData icon;
+
+  /// The pointer tooltip.
+  final String tooltip;
+
+  /// The spoken label (it says when a choice is on).
+  final String semanticLabel;
+
+  /// Called on a tap.
+  final VoidCallback onPressed;
+
+  /// Whether the "a choice is on" dot shows.
+  final bool dot;
+
+  /// The dot's key (tests).
+  final Key? dotKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final side = homeSearchFieldHeight(context);
+    return SizedBox.square(
+      dimension: side,
+      child: DovoPressable.builder(
+        onTap: onPressed,
+        tooltip: tooltip,
+        semanticLabel: semanticLabel,
+        builder: (context, state) => Container(
+          alignment: Alignment.center,
+          decoration: DovoDepth.raised(),
+          foregroundDecoration: DovoDepth.focusRing(focused: state.focused),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              DovoIcon(icon, size: iconSize, color: DovoColors.textPrimary),
+              if (dot)
+                PositionedDirectional(
+                  top: -(DovoSpacing.xs + DovoSpacing.xxs),
+                  end: -(DovoSpacing.xs + DovoSpacing.xxs),
+                  child: SizedBox.square(
+                    key: dotKey,
+                    dimension: dotSize,
+                    child: const DecoratedBox(
+                      decoration: BoxDecoration(color: DovoColors.textPrimary, shape: BoxShape.circle),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The open search's close button: ends the search ([onPressed] clears the query, drops the
+/// keyboard and closes it).
+class HomeSearchCloseButton extends StatelessWidget {
+  /// The button.
+  const HomeSearchCloseButton({super.key, required this.onPressed});
+
+  /// Ends the search.
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => HomeSearchRowButton(
+        icon: DovoIcons.close,
+        tooltip: HomeChromeLabels.closeSearch,
+        semanticLabel: HomeChromeLabels.closeSearch,
+        onPressed: onPressed,
+      );
 }
 
 /// One item of the phone tab bar.

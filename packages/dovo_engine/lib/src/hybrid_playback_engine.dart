@@ -10,12 +10,17 @@ import 'mpv_playback_engine.dart';
 import 'playback_engine.dart';
 
 /// The iOS player: Apple's AVPlayer for what iOS plays itself (hardware decoding, Picture in
-/// Picture, AirPlay, least battery and heat) and libmpv for everything else.
+/// Picture, AirPlay, least battery and heat) and a fallback engine for everything else. The
+/// fallback is whatever [createMpv] builds: on iOS Dovo's own native engine
+/// ([AvPlayerEngine.forceNative], libmpv is not in the iOS app), elsewhere libmpv. "libmpv" below
+/// means that fallback engine.
 ///
 /// - **Routing** ([routeFor]): a file or http(s) URL with an AVPlayer extension goes to AVPlayer
 ///   when AVFoundation says it can play it; everything else goes to libmpv. Each engine is created
 ///   the first time a file needs it. A local file with a sidecar subtitle next to it (or in a
-///   `sub-file-paths` folder) goes to libmpv, which loads it by itself; AVPlayer loads none.
+///   `sub-file-paths` folder) goes to libmpv, which loads it by itself; AVPlayer loads none. With
+///   the native engine on, an MP4 / MOV AVPlayer refuses plays in the native engine
+///   ([nativeFallbackFor]) before libmpv is asked.
 /// - **Delegation:** every call goes to the active engine; [snapshots] and [errors] carry only the
 ///   active engine's, and [videoController] is its handle ([AvVideoHandle] or media_kit's).
 /// - **Handoff:** when AVPlayer refuses a file while loading, or a libmpv-only feature is asked for
@@ -128,7 +133,10 @@ class HybridPlaybackEngine implements PlaybackEngine {
 
   bool get _onAv => _active != null && identical(_active, _av);
 
-  PlaybackEngineKind _kindOf(PlaybackEngine e) => identical(e, _av) ? PlaybackEngineKind.avPlayer : PlaybackEngineKind.mpv;
+  /// The fallback engine is libmpv, or (iOS without libmpv) a native-engine [AvPlayerEngine], whose
+  /// picture is the same native surface as AVPlayer's.
+  PlaybackEngineKind _kindOf(PlaybackEngine e) =>
+      identical(e, _av) || e is AvPlayerEngine ? PlaybackEngineKind.avPlayer : PlaybackEngineKind.mpv;
 
   @override
   Future<void> initialize({EngineConfig config = EngineConfig.defaultDesktop}) async {
@@ -147,7 +155,7 @@ class HybridPlaybackEngine implements PlaybackEngine {
       }();
 
   Future<AvPlayerEngine> _ensureAv() => _avReady ??= () async {
-        final engine = AvPlayerEngine(host: _avHost, handOffUnsupported: true);
+        final engine = AvPlayerEngine(host: _avHost, handOffUnsupported: true, nativeEngine: nativeEngine);
         _av = engine;
         _wire(engine);
         _subscriptions.add(engine.fallbacks.listen((_) {
@@ -256,7 +264,10 @@ class HybridPlaybackEngine implements PlaybackEngine {
     if (!native && path != null && await _hasSidecarSubtitles(path)) return PlaybackEngineKind.mpv;
     var playable = false;
     try {
-      playable = (await _avHost.canPlay(url).timeout(canPlayTimeout)).playable;
+      playable = (await _avHost
+              .canPlay(url, nativeFallback: nativeFallbackFor(source, nativeEngine: nativeEngine))
+              .timeout(canPlayTimeout))
+          .playable;
     } catch (e) {
       _debug('canPlay failed: ${e.runtimeType}');
     }

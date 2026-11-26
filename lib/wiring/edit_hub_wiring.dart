@@ -27,6 +27,7 @@
 import 'dart:async';
 
 import 'package:dovo_documents/dovo_documents.dart';
+import 'package:dovo_features/chrome.dart' show DovoFrameScrollView, DovoLibraryFrame, DovoLibraryTopBar, dovoInnerTopInset;
 import 'package:dovo_features/dovo_features.dart' show HomeProject;
 import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/library/file_actions/file_actions.dart'
@@ -47,7 +48,7 @@ import 'package:material_ui/material_ui.dart';
 import 'device_pick_wiring.dart' show devicePickSources;
 import 'documents_wiring.dart' show ProviderRead, openDocumentViewer, pdfCapabilitiesProvider, viewerFileOfEntry;
 import 'files_home_wiring.dart' show mediaItemOfEntry;
-import 'pdf_tools_wiring.dart' show pdfToolsEnvironmentProvider, pdfToolsSupportedProvider;
+import 'pdf_tools_wiring.dart' show pdfToolsEnvironmentProvider, pdfToolsSupportedProvider, signatureStoreProvider;
 
 /// Whether the hub offers "Edit photo". Off until the photo editor lands (S8, Still Photo Mode),
 /// which flips it on together with [editHubEditPhotoHandlerProvider].
@@ -141,6 +142,22 @@ final editHubDocumentToolsProvider = Provider<List<EditHubDocumentTool>>((ref) {
     if (caps.contains(PdfTool.compress) && ref.watch(compressPdfHandlerProvider) != null) EditHubDocumentTool.compress,
   ];
 });
+
+/// The Sign tool's saved signatures, where this build and platform sign PDFs and the store is
+/// wired; null hides them. They are stored data, not a tool: the hub's Document tab lists them
+/// under its tools (owner 2026-11-25), and Settings › Privacy no longer does.
+final editHubSignatureStoreProvider = Provider<SignatureStore?>((ref) {
+  if (!FeatureFlags.filesHomeEnabled || ref.watch(libraryStoreProvider) == null) return null;
+  final supported = ref.watch(pdfToolsSupportedProvider).valueOrNull ?? const <PdfTool>{};
+  return supported.contains(PdfTool.sign) ? ref.watch(signatureStoreProvider) : null;
+});
+
+/// The words a hub search finds the saved signatures by, besides "Saved signatures".
+const List<String> editHubSavedSignaturesKeywords = ['signature', 'signatures', 'autograph', 'sign', 'manage'];
+
+/// Opens Edit › Document › Saved signatures on [store] (add, rename, delete).
+Future<void> openEditHubSavedSignatures(BuildContext context, SignatureStore store) =>
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _SavedSignaturesPage(store: store)));
 
 // ---------------------------------------------------------------------------------------------
 // Recent edits.
@@ -293,6 +310,7 @@ final class EditHubSearchResults {
     this.photoTools = const [],
     this.documentTools = const [],
     this.recentFiles = const [],
+    this.savedSignatures = false,
   });
 
   /// The matching video projects.
@@ -307,19 +325,25 @@ final class EditHubSearchResults {
   /// The matching PDF tool outputs.
   final List<EditHubRecentFile> recentFiles;
 
+  /// Whether the saved signatures match (their own row, not a tool).
+  final bool savedSignatures;
+
   /// Whether nothing matched.
-  bool get isEmpty => projects.isEmpty && photoTools.isEmpty && documentTools.isEmpty && recentFiles.isEmpty;
+  bool get isEmpty =>
+      projects.isEmpty && photoTools.isEmpty && documentTools.isEmpty && recentFiles.isEmpty && !savedSignatures;
 }
 
 /// Searches what the hub already shows, in memory: [projects] by name, [photoTools] and
-/// [documentTools] by label and keyword, and the PDF tool outputs [files] by file name. Every word
-/// of [query] must match (case-insensitive); a blank query finds nothing.
+/// [documentTools] by label and keyword, the PDF tool outputs [files] by file name, and the saved
+/// signatures (when [signatures] shows them) by name and keyword. Every word of [query] must match
+/// (case-insensitive); a blank query finds nothing.
 EditHubSearchResults searchEditHub(
   String query, {
   List<HomeProject> projects = const [],
   List<EditHubPhotoTool> photoTools = const [],
   List<EditHubDocumentTool> documentTools = const [],
   List<FileEntry> files = const [],
+  bool signatures = false,
 }) {
   final terms = editHubQueryTerms(query);
   if (terms.isEmpty) return const EditHubSearchResults();
@@ -337,6 +361,7 @@ EditHubSearchResults searchEditHub(
       for (final f in files)
         if (editHubOutputKindOf(f.displayName) case final kind? when _matches(terms, f.displayName)) EditHubRecentFile(f, kind),
     ],
+    savedSignatures: signatures && _matches(terms, ['Saved signatures', ...editHubSavedSignaturesKeywords].join(' ')),
   );
 }
 
@@ -544,4 +569,36 @@ Future<void> openEditHubRecentFile(BuildContext context, ProviderRead read, File
   if (store == null || live == null || live.isTrashed) return;
   final path = store.paths.entryFile(live.id, live.displayName);
   unawaited(openDocumentViewer(context, read, viewerFileOfEntry(live, path), fileMenuItem: mediaItemOfEntry(live, path)));
+}
+
+
+/// Edit › Document › Saved signatures: the Sign tool's saved signatures (add, rename, delete).
+class _SavedSignaturesPage extends StatelessWidget {
+  const _SavedSignaturesPage({required this.store});
+
+  final SignatureStore store;
+
+  @override
+  Widget build(BuildContext context) {
+    // A Scaffold, like every pushed page: its Material gives the texts the kit's style.
+    return Scaffold(
+      backgroundColor: DovoColors.background,
+      body: DovoLibraryFrame(
+        topBar: DovoLibraryTopBar(
+          title: 'Saved signatures',
+          subtitle: 'Used by Sign in any PDF',
+          onBack: () => Navigator.of(context).maybePop(),
+        ),
+        body: LayoutBuilder(
+          builder: (context, constraints) => DovoFrameScrollView(
+            padding: DovoSpacing.pageInsets(constraints.maxWidth).copyWith(
+              top: dovoInnerTopInset,
+              bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
+            ),
+            children: [SavedSignaturesSettingsSection(store: store)],
+          ),
+        ),
+      ),
+    );
+  }
 }

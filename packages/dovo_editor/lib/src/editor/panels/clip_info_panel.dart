@@ -24,6 +24,7 @@ import '../../app/editor_providers.dart';
 import '../../app/strings/clip_strings.dart';
 import '../contracts/inspector_routes.dart';
 import '../editor_scope.dart';
+import '../inspector/inspector_scroll_end.dart';
 import '../state/editor_state.dart';
 import '../state/tasks_controller.dart';
 import '../timeline/timeline_semantics.dart' show editorAnnounce;
@@ -150,6 +151,7 @@ class ClipInfoPanel extends ConsumerWidget {
             ),
           ),
         ),
+        const InspectorScrollEnd(),
       ],
     );
   }

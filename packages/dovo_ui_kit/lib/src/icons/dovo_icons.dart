@@ -336,7 +336,8 @@ abstract final class DovoIcons {
   /// Redo.
   static const DovoIconData redo = DovoIconData(IconData(0xE145, fontFamily: _f));
 
-  /// Refresh or try again: two circling arrows.
+  /// Refresh, sync or try again: one clockwise loop, open at the lower left, led by a solid
+  /// arrowhead.
   static const DovoIconData refresh = DovoIconData(IconData(0xE146, fontFamily: _f));
 
   /// Reset or undo all changes: a circling arrow round a dot.
@@ -1609,10 +1610,8 @@ abstract final class DovoIcons {
       DovoIconPath.stroke('M20 9H9.5a5.5 5.5 0 0 0 0 11H13'),
     ]),
     0xE146: DovoIconDrawing('refresh', [
-      DovoIconPath.stroke('M4 12a8 8 0 0 1 13.66-5.66L20 8.5'),
-      DovoIconPath.stroke('M20 4v4.5h-4.5'),
-      DovoIconPath.stroke('M20 12a8 8 0 0 1-13.66 5.66L4 15.5'),
-      DovoIconPath.stroke('M4 20v-4.5h4.5'),
+      DovoIconPath.stroke('M5.05 9.47A7.4 7.4 0 1 1 6.33 16.76'),
+      DovoIconPath.fill('M4.27 19.27L4.27 14.31L9.17 15.16z'),
     ]),
     0xE147: DovoIconDrawing('reset', [
       DovoIconPath.stroke('M4 12a8 8 0 1 0 2.34-5.66L4 8.5'),

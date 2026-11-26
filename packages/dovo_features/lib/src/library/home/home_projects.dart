@@ -18,6 +18,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../library_widgets.dart';
 import 'home_callbacks.dart';
+import 'home_media_card.dart' show HomeMediaCard;
 import 'home_tab_host.dart' show homeTabTopInset;
 import 'home_tabs.dart';
 
@@ -95,9 +96,16 @@ String homeProjectEditedLabel(DateTime updatedAt, DateTime now) {
 /// How many project cards the Overview's Recent projects section shows at most.
 const int homeProjectsOverviewLimit = 2;
 
-/// Opens the Projects screen from [context] (inside the Home shell).
-void homeOpenProjectsScreen(BuildContext context) =>
-    const HomeDestinationRequestNotification(HomeDestination.projects).dispatch(context);
+/// Opens the one Projects screen (the editor's) from [context]; Home's own projects page only
+/// stands in where the app wired no editor screen (owner 2026-11-25: one Projects screen).
+void homeOpenProjectsScreen(BuildContext context) {
+  final open = HomeCallbacksScope.of(context).onOpenProjects;
+  if (open != null) {
+    open();
+    return;
+  }
+  const HomeDestinationRequestNotification(HomeDestination.projects).dispatch(context);
+}
 
 /// One project card, drawn exactly like the editor's Projects screen card on phones (its grid
 /// layout): a surface card with the poster letterboxed in a 16:9 area, the name and the one-line
@@ -122,12 +130,16 @@ class HomeProjectCard extends StatelessWidget {
     final meta = details == null || details.isEmpty ? edited : '$details · $edited';
     return KeyedSubtree(
       key: ValueKey('home-project-${project.id}'),
-      child: _ProjectCardShell(
+      // The video card's own layout (owner 2026-11-26): the poster flush to the edges, then the
+      // name and meta centred under it, so project and video cards read as one family.
+      child: HomeMediaCard(
         title: project.name,
-        meta: meta,
+        subtitle: meta,
+        icon: DovoIcons.project,
+        showPlay: false,
         semanticLabel: 'Project ${project.name}, $meta',
         onTap: onOpen,
-        poster: _ProjectPoster(path: project.thumbnailPath, aspectRatio: project.aspectRatio ?? 16 / 9),
+        thumbnail: _ProjectPoster(path: project.thumbnailPath, aspectRatio: project.aspectRatio ?? 16 / 9),
       ),
     );
   }
@@ -155,6 +167,8 @@ class _ProjectCardShell extends StatelessWidget {
       semanticLabel: semanticLabel,
       borderRadius: DovoRadius.mediaAll,
       child: DovoSurface(
+        // The poster runs to the card's edge: no hairline drawn over it (owner 2026-11-25).
+        border: false,
         color: DovoColors.surface,
         shadow: DovoShadow.subtle,
         child: Column(
@@ -200,7 +214,7 @@ class _ProjectCardShell extends StatelessWidget {
   }
 }
 
-/// A poster letterboxed to the project's aspect inside the 16:9 area, or the placeholder tile
+/// A poster covering the 16:9 area (cropped), or the placeholder tile
 /// (the Projects screen's `ProjectPoster`).
 class _ProjectPoster extends StatelessWidget {
   const _ProjectPoster({required this.path, required this.aspectRatio, this.icon = DovoIcons.project});
@@ -213,11 +227,10 @@ class _ProjectPoster extends StatelessWidget {
   Widget build(BuildContext context) {
     final poster = path;
     final placeholder = _PosterPlaceholder(icon: icon);
+    // The poster covers the whole 16:9 area, cropped like any thumbnail (owner 2026-11-25).
     return ColoredBox(
       color: DovoColors.surfaceElevatedHigher,
-      child: Center(
-        child: AspectRatio(
-          aspectRatio: aspectRatio.clamp(0.25, 4.0),
+      child: SizedBox.expand(
           child: poster == null
               ? placeholder
               : LayoutBuilder(
@@ -234,7 +247,6 @@ class _ProjectPoster extends StatelessWidget {
                     );
                   },
                 ),
-        ),
       ),
     );
   }
@@ -442,6 +454,8 @@ class HomeProjectsTab extends ConsumerWidget {
         return CustomScrollView(
           key: const PageStorageKey('home-projects-tab'),
           slivers: [
+            // The frame's header overlays the page's top.
+            const DovoFrameTopInsetSliver(),
             if (showHeader)
               SliverPadding(
                 padding: padding.copyWith(bottom: 0),
@@ -503,7 +517,6 @@ class _ProjectsHeader extends StatelessWidget {
         'Projects',
         prominent: true,
         topSpacing: 0,
-        action: HomeProjectsManageButton(),
       );
 }
 

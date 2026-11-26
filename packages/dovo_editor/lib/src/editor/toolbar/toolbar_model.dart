@@ -25,6 +25,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../app/editor_providers.dart';
 import '../actions/editor_action_registry.dart';
+import '../actions/shortcuts_sheet.dart';
 import '../contracts/contracts.dart';
 import '../layout/editor_layout_scope.dart';
 import '../state/editor_controller.dart';
@@ -142,6 +143,7 @@ abstract final class ToolbarModel {
       controller: controller,
       explain: (reason) => showDisabledReason(context, reason),
       topLevelOnly: topLevelOnly,
+      showKeys: ShortcutsSheet.shownIn(context),
     );
   }
 
@@ -151,7 +153,8 @@ abstract final class ToolbarModel {
     DovoToast.show(context, reason, bottomOffset: (spec?.toolStripHeight ?? 0) + 16);
   }
 
-  /// The contents for [inputs]; [explain] shows a disabled tool's reason.
+  /// The contents for [inputs]; [explain] shows a disabled tool's reason. Tiles name their
+  /// shortcut (tooltip, semantics hint) only with [showKeys] (not on phones).
   static ToolbarContents resolve({
     required ToolbarInputs inputs,
     required EditorActionRegistry registry,
@@ -159,6 +162,7 @@ abstract final class ToolbarModel {
     required EditorController controller,
     required void Function(String reason) explain,
     bool topLevelOnly = false,
+    bool showKeys = true,
   }) {
     final ready = inputs.phase == EditorPhase.ready;
 
@@ -174,8 +178,8 @@ abstract final class ToolbarModel {
         icon: e.icon ?? spec.icon,
         enabled: enabled,
         reason: reason,
-        tooltip: registry.tooltip(e.action, label),
-        shortcut: spec.primaryShortcut,
+        tooltip: registry.tooltip(e.action, label, showKeys),
+        shortcut: showKeys ? spec.primaryShortcut : null,
         onTap: () {
           if (!enabled) return explain(reason ?? ToolbarStrings.notOpen);
           final result = registry.invoke(e.action, ctx);
@@ -232,7 +236,7 @@ abstract final class ToolbarModel {
     }
 
     return ToolbarContents(tiles: [
-      for (final tool in ToolId.stripOrder) _topLevelTile(tool, inputs, registry, ctx, controller, explain, ready),
+      for (final tool in ToolId.stripOrder) _topLevelTile(tool, inputs, registry, ctx, controller, explain, ready, showKeys: showKeys),
     ]);
   }
 
@@ -243,8 +247,9 @@ abstract final class ToolbarModel {
     EditorActionContext ctx,
     EditorController controller,
     void Function(String reason) explain,
-    bool ready,
-  ) {
+    bool ready, {
+    required bool showKeys,
+  }) {
     final label = ToolbarStrings.tool(tool);
     final icon = ToolbarStrings.toolIcon(tool);
     // A panel tool reads as active only while a panel is open: once its panel closes (Done, back,
@@ -272,8 +277,8 @@ abstract final class ToolbarModel {
       enabled: enabled,
       selected: selected,
       reason: reason,
-      tooltip: registry.tooltip(tool.primaryAction, label),
-      shortcut: spec.primaryShortcut,
+      tooltip: registry.tooltip(tool.primaryAction, label, showKeys),
+      shortcut: showKeys ? spec.primaryShortcut : null,
       onTap: () {
         if (!enabled) return explain(reason!);
         controller.setTool(tool);

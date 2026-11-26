@@ -26,7 +26,13 @@ import '../library/library_widgets.dart';
 @immutable
 final class BundledLicenseNotice {
   /// Creates a notice.
-  const BundledLicenseNotice({required this.name, required this.licence, required this.usedFor, required this.text});
+  const BundledLicenseNotice({
+    required this.name,
+    required this.licence,
+    required this.usedFor,
+    required this.text,
+    this.platforms,
+  });
 
   /// The component's name as the page lists it.
   final String name;
@@ -39,6 +45,9 @@ final class BundledLicenseNotice {
 
   /// The notice: copyright lines and licence text or terms.
   final String text;
+
+  /// The platforms whose app bundles it (null: every platform).
+  final Set<TargetPlatform>? platforms;
 }
 
 const String _mitPermission = 'Permission is hereby granted, free of charge, to any person obtaining a copy of this '
@@ -108,16 +117,29 @@ const List<BundledLicenseNotice> dovoBundledNotices = [
         'Copyright © the FFmpeg developers.\n\n$_lgplTerms\n\n$_playerSource',
   ),
   BundledLicenseNotice(
-    name: 'FFmpeg (DTS and TrueHD references)',
+    name: 'FFmpeg (DTS, TrueHD, WMA, VC-1, WMV and RealMedia references)',
     licence: 'LGPL-2.1-or-later',
-    usedFor: 'Dovo\'s own DTS and Dolby TrueHD decoders: reference number tables and the bit-exact integer '
-        'reconstruction',
+    usedFor: 'Dovo\'s own DTS, Dolby TrueHD, WMA, VC-1, Windows Media Video 7/8, RealVideo, RealAudio and ATRAC3 '
+        'decoders: reference number and code tables and the bit-exact integer reconstruction',
     text: 'Dovo\'s DTS decoder uses number tables from FFmpeg\'s libavcodec (the ADPCM and high-frequency vector '
-        'codebooks, the integer synthesis windows, modulation constants and LFE filters, and the joint scale '
-        'factors), and its integer reconstruction and TrueHD matrix noise were written with reference to '
-        'FFmpeg\'s DTS and MLP decoders and use its TrueHD noise table. FFmpeg (https://ffmpeg.org) is licensed '
-        'under the LGPLv2.1; its source can be downloaded at https://ffmpeg.org/download.html. The source of '
-        'Dovo\'s files derived from it is available on request.\n\n'
+        'codebooks, the integer synthesis windows, modulation constants and LFE filters, the joint scale '
+        'factors and the lossless frequency band assembly coefficients), and its integer reconstruction and '
+        'TrueHD matrix noise were written with reference to FFmpeg\'s DTS and MLP decoders and use its TrueHD '
+        'noise table. Dovo\'s WMA decoders (WMA 7/8, WMA 9 Professional and WMA 9 Lossless) use the WMA code '
+        'tables from FFmpeg\'s libavcodec (the Huffman and run-level codes, scale factor, coefficient and band '
+        'tables), and Dovo\'s VC-1 decoder (WMV3, WVC1, WMVA) uses the VC-1 code tables from it (the '
+        'variable-length codes, coefficient, motion vector and quantizer tables). Dovo\'s Windows Media Video '
+        '7/8 decoder (WMV1, WMV2, and MPEG-4 v3) uses code tables from it (macroblock pattern, coefficient, DC '
+        'and motion vector tables, the adaptive block transform scans and the J-frame tables). These decoders, '
+        'including the J-frame spatial prediction, were written with reference to FFmpeg\'s WMA, VC-1 and '
+        'Windows Media Video decoders. Dovo\'s RealVideo 1.0/2.0 and 3.0/4.0 decoders use code and quantizer '
+        'tables from it (the H.263 version 2 tables of RealVideo 2.0, RealVideo 1.0\'s DC code, the coded block '
+        'pattern, coefficient, intra mode and macroblock type codes of RealVideo 3.0/4.0, and their deblocking '
+        'tables), and Dovo\'s Cook, ATRAC3, RealAudio 14.4, RealAudio 28.8 and Sipro decoders use its number '
+        'tables (codebooks, quantizer, gain and window tables); these decoders were written with reference to '
+        'FFmpeg\'s RealMedia decoders. FFmpeg (https://ffmpeg.org) is licensed under the LGPLv2.1; its source '
+        'can be downloaded at https://ffmpeg.org/download.html. The source of Dovo\'s files derived from it is '
+        'available on request.\n\n'
         'Copyright © the FFmpeg developers.\n\n$_lgplTerms',
   ),
   BundledLicenseNotice(
@@ -142,7 +164,7 @@ const List<BundledLicenseNotice> dovoBundledNotices = [
   BundledLicenseNotice(
     name: 'dav1d',
     licence: 'BSD-2-Clause',
-    usedFor: '$_playerLibraries: AV1 video',
+    usedFor: 'AV1 video (on iPhone and iPad without hardware AV1, Dovo\'s own player uses it directly)',
     text: 'Copyright © 2018-2024, VideoLAN and dav1d authors. All rights reserved.\n\n'
         'Redistribution and use in source and binary forms, with or without modification, are permitted provided '
         'that the following conditions are met:\n\n'
@@ -212,24 +234,28 @@ const List<BundledLicenseNotice> dovoBundledNotices = [
         'basis, WITHOUT WARRANTY OF ANY KIND, either express or implied.',
   ),
   BundledLicenseNotice(
+    platforms: {TargetPlatform.iOS, TargetPlatform.android},
     name: 'whisper.cpp and ggml',
     licence: 'MIT',
-    usedFor: 'Auto captions on iPhone, iPad and Android: speech recognition',
+    usedFor: 'Auto captions: speech recognition',
     text: 'Copyright © 2023-2026 The ggml authors. https://github.com/ggml-org/whisper.cpp\n\n$_mitPermission',
   ),
   BundledLicenseNotice(
+    platforms: {TargetPlatform.iOS, TargetPlatform.android},
     name: 'OpenAI Whisper speech models',
     licence: 'MIT',
-    usedFor: 'Auto captions on iPhone, iPad and Android; downloaded only if you use it',
+    usedFor: 'Auto captions; downloaded only if you use it',
     text: 'Copyright © 2022 OpenAI. https://github.com/openai/whisper\n\n$_mitPermission',
   ),
   BundledLicenseNotice(
+    platforms: {TargetPlatform.iOS, TargetPlatform.android},
     name: 'Silero VAD',
     licence: 'MIT',
-    usedFor: 'Auto captions on iPhone, iPad and Android: finds speech; downloaded only if you use it',
+    usedFor: 'Auto captions: finds speech; downloaded only if you use it',
     text: 'Copyright © 2020-present Silero Team. https://github.com/snakers4/silero-vad\n\n$_mitPermission',
   ),
   BundledLicenseNotice(
+    platforms: {TargetPlatform.android},
     name: 'AndroidX Media3',
     licence: 'Apache-2.0',
     usedFor: 'Video editor on Android: preview and export',
@@ -247,6 +273,7 @@ const List<BundledLicenseNotice> dovoBundledNotices = [
   // FIX-S3Q-A2: HOM-25 ships PdfBox-Android (and its Bouncy Castle dependency) in the Android app.
   // S4-W: the S4 PDF tools (HOM-28A…HOM-31A) write with it; its NOTICE (Apache-2.0 §4 d) is shown.
   BundledLicenseNotice(
+    platforms: {TargetPlatform.android},
     name: 'PdfBox-Android',
     licence: 'Apache-2.0',
     usedFor: 'Documents on Android: PDF text and search, and the PDF tools (organise pages, merge, annotate, '
@@ -255,6 +282,7 @@ const List<BundledLicenseNotice> dovoBundledNotices = [
         '$_apacheTerms\n\nNOTICE\n\n$_pdfBoxNotice',
   ),
   BundledLicenseNotice(
+    platforms: {TargetPlatform.android},
     name: 'Bouncy Castle',
     licence: 'MIT',
     usedFor: 'Documents on Android: opening protected PDFs and keeping PDF tool results protected (used by PdfBox-Android)',
@@ -306,14 +334,16 @@ final class LicenseListItem {
 
 /// Groups registry [entries] by package, sorted by name ignoring case. Packages whose name is one
 /// of [dovoBundledNotices] are left out (the explicit notice already lists them).
-List<LicenseListItem> groupLicenseEntries(Iterable<LicenseEntry> entries) {
+List<LicenseListItem> groupLicenseEntries(Iterable<LicenseEntry> entries, {TargetPlatform? platform}) {
   final explicit = {for (final n in dovoBundledNotices) n.name.toLowerCase()};
+  final target = platform ?? defaultTargetPlatform;
   final texts = <String, List<String>>{};
   for (final entry in entries) {
     final text = entry.paragraphs.map((p) => '${'  ' * p.indent.clamp(0, 8)}${p.text}').join('\n\n').trim();
     if (text.isEmpty) continue;
     for (final package in entry.packages) {
       if (explicit.contains(package.toLowerCase())) continue;
+      if (!packageShipsOn(package, target)) continue;
       final list = texts.putIfAbsent(package, () => <String>[]);
       if (!list.contains(text)) list.add(text);
     }
@@ -349,9 +379,51 @@ class DovoLicensesScreen extends StatefulWidget {
   State<DovoLicensesScreen> createState() => _DovoLicensesScreenState();
 }
 
+/// The notices of libmpv and the libraries built into it: none of them is in the iOS app, which
+/// plays with Dovo's own native engine (dav1d stays: the iOS app uses it on its own for AV1).
+const Set<String> libmpvBundleNotices = {
+  'mpv', 'FFmpeg', 'FriBidi', 'libass', 'FreeType', 'HarfBuzz', 'libpng', 'libxml2', 'Mbed TLS', //
+  'uchardet',
+};
+
+/// The notices that apply to the app on [platform]: each notice's own platforms, and on iOS none
+/// of [libmpvBundleNotices].
+List<BundledLicenseNotice> bundledNoticesFor(TargetPlatform platform) => [
+      for (final n in dovoBundledNotices)
+        if ((n.platforms?.contains(platform) ?? true) &&
+            (platform != TargetPlatform.iOS || !libmpvBundleNotices.contains(n.name)))
+          n,
+    ];
+
+/// Whether the package licence [name] (from the licence registry) ships on [platform]: Flutter
+/// registers every package of the dependency graph, including other platforms' implementations
+/// (`…_android`, `…_windows`, `media_kit_libs_linux`, desktop window managers), which the app on
+/// [platform] never contains.
+bool packageShipsOn(String name, TargetPlatform platform) {
+  final lower = name.toLowerCase();
+  const platformWords = {
+    TargetPlatform.android: 'android',
+    TargetPlatform.iOS: 'ios',
+    TargetPlatform.macOS: 'macos',
+    TargetPlatform.windows: 'windows',
+    TargetPlatform.linux: 'linux',
+  };
+  for (final MapEntry(key: other, value: word) in platformWords.entries) {
+    if (other == platform) continue;
+    if (RegExp('(^|[_-])$word([_-]|\$)').hasMatch(lower)) return false;
+  }
+  const desktopOnly = {'window_manager', 'screen_retriever', 'tray_manager', 'hotkey_manager'};
+  final mobile = platform == TargetPlatform.iOS || platform == TargetPlatform.android;
+  if (mobile && desktopOnly.contains(lower)) return false;
+  // Web implementations never ship in the apps.
+  if (RegExp(r'(^|[_-])web([_-]|$)').hasMatch(lower)) return false;
+  return true;
+}
+
 class _DovoLicensesScreenState extends State<DovoLicensesScreen> {
-  static final List<LicenseListItem> _bundled = [
-    for (final n in dovoBundledNotices)
+  // Built per page, not once per isolate: the notices depend on the platform.
+  final List<LicenseListItem> _bundled = [
+    for (final n in bundledNoticesFor(defaultTargetPlatform))
       LicenseListItem(name: n.name, subtitle: '${n.licence} · ${n.usedFor}', text: n.text),
   ];
 
@@ -425,7 +497,7 @@ class _DovoLicensesScreenState extends State<DovoLicensesScreen> {
         body: LayoutBuilder(
           builder: (context, constraints) {
             final insets = DovoSpacing.pageInsets(constraints.maxWidth);
-            return ListView.builder(
+            return DovoFrameScrollView.builder(
               padding: insets.copyWith(
                 top: dovoInnerTopInset,
                 bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,

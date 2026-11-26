@@ -87,6 +87,14 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
   static const TextStyle _speedStyle = TextStyle(fontSize: 13, fontWeight: FontWeight.w600);
 
   bool _isVisible = true;
+
+  /// Whether playback has run since the overlay appeared: the centre Play / frame-step cluster
+  /// only stands for a real pause (owner 2026-11-25: no flash of it while a video opens).
+  bool _hasPlayed = false;
+
+  /// A video that opens paused shows the cluster after this grace instead.
+  bool _openGraceOver = false;
+  Timer? _openGraceTimer;
   Timer? _hideTimer;
   TimeDisplayMode _timeMode = TimeDisplayMode.currentAndTotal;
 
@@ -114,6 +122,9 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
   @override
   void initState() {
     super.initState();
+    _openGraceTimer = Timer(const Duration(milliseconds: 800), () {
+      if (mounted) setState(() => _openGraceOver = true);
+    });
     _scheduleHide();
     if (widget.isLocked) _scheduleLockHide();
   }
@@ -135,6 +146,7 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
 
   @override
   void dispose() {
+    _openGraceTimer?.cancel();
     _hideTimer?.cancel();
     _lockHideTimer?.cancel();
     _seekStreakTimer?.cancel();
@@ -273,6 +285,7 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
 
     final playerCtrl = ref.read(playerControllerProvider.notifier);
     final showSpinner = state.isBuffering || state.status == PlaybackStatus.loading;
+    if (state.isPlaying) _hasPlayed = true;
 
     return MouseRegion(
       onHover: (_) => _reveal(),
@@ -311,7 +324,8 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
                         ),
                       ),
                       Positioned(top: 0, left: 0, right: 0, child: topBar),
-                      if (!state.isPlaying && !showSpinner) Center(child: _buildCenterPlay(state, playerCtrl)),
+                      if (!state.isPlaying && !showSpinner && (state.isEnded || _hasPlayed || _openGraceOver))
+                        Center(child: _buildCenterPlay(state, playerCtrl)),
                       Positioned(left: 0, right: 0, bottom: 0, child: _buildBottomBar(state, queue, padding)),
                     ],
                   ),
@@ -724,6 +738,16 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
     final tracks = state.tracks;
     final selectedId = tracks.selectedSubtitleTrackId;
     final isOn = selectedId != null && selectedId != 'no';
+    final second = tracks.selectedSecondarySubtitleTrackId;
+    final secondId = second == null || second == 'no' ? null : second;
+    final first = tracks.subtitleTracks.where((t) => t.id == selectedId).firstOrNull;
+    final secondCandidates = [
+      for (final t in tracks.subtitleTracks)
+        if (t.id != selectedId) t,
+    ]..sort((a, b) {
+        int differs(MediaTrack t) => t.language != null && t.language != first?.language ? 0 : 1;
+        return differs(a).compareTo(differs(b));
+      });
     return DovoMenuIconTrigger(
       icon: isOn ? DovoIcons.subtitles : DovoIcons.subtitlesOff,
       iconSize: 20,
@@ -739,6 +763,23 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
             selected: track.id == selectedId,
             onTap: () => playerCtrl.setSubtitleTrack(track.id),
           ),
+        // A second line at the top of the picture (two languages at once), once a first one is on
+        // and the file has another: tracks in another language than the first come first.
+        if (isOn && secondCandidates.isNotEmpty) ...[
+          const DovoMenuDivider(),
+          const DovoMenuHeader('Second subtitle (top)'),
+          DovoMenuItem(
+            label: 'Off',
+            selected: secondId == null,
+            onTap: () => playerCtrl.setSecondarySubtitleTrack('no'),
+          ),
+          for (final track in secondCandidates)
+            DovoMenuItem(
+              label: track.displayName,
+              selected: track.id == secondId,
+              onTap: () => playerCtrl.setSecondarySubtitleTrack(track.id),
+            ),
+        ],
         const DovoMenuDivider(),
         DovoMenuItem(
           label: 'Load subtitle file…',

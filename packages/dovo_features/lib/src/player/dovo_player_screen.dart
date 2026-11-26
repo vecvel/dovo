@@ -24,6 +24,8 @@ import 'player_options.dart';
 import 'player_sheets.dart';
 import 'player_system_port.dart';
 import 'player_view_transform.dart';
+import '../library/home/home_resume_frame.dart' show ResumeFrameImage;
+import '../library/library_providers.dart' show libraryControllerProvider;
 import 'resume_frames.dart';
 
 // Shortcut Intents
@@ -187,6 +189,7 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
       keyOf: (media) => _playerCtrl.storageRefFor(media).pathOrUri,
     );
     _latest = ref.read(playerControllerProvider);
+    _libraryRefresh = ref.read(libraryControllerProvider.notifier).refresh;
     // HYB-03: follow the hybrid engine from the start (PiP and AirPlay state) and send it the saved
     // "Picture in Picture automatically" choice before the first file plays.
     ref.read(playerNativeStateProvider);
@@ -227,6 +230,8 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
     // Deferred: listeners can't rebuild while the tree is being torn down.
     scheduleMicrotask(() => _playerCtrl.exitFullscreen().ignore());
     if (_isMobilePlatform) PlayerOrientation.release(this);
+    // After the resume point and frame are saved above (both are asked first).
+    scheduleMicrotask(() => _libraryRefresh().ignore());
     super.dispose();
   }
 
@@ -379,8 +384,28 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
     unawaited(_system.updateNowPlaying(info));
   }
 
-  void _handleBack() {
-    _captureFrame(ref.read(playerControllerProvider));
+  bool _leaving = false;
+
+  /// Refreshes the library (Continue watching) as the player closes, whatever the route's
+  /// transition: the player opens with a fade, which doesn't tell the page below it returned.
+  late final Future<void> Function() _libraryRefresh;
+
+  Future<void> _handleBack() async {
+    if (_leaving) return;
+    // Every control hides at once (owner 2026-11-25): the pause below must not flash the centre
+    // Play / frame-step cluster while the player fades out.
+    setState(() => _leaving = true);
+    // Continue watching shows the new frame the moment Home appears (owner 2026-11-25): the
+    // capture finishes and decodes before the player leaves, bounded so Back never feels slow.
+    await _captureAndPrecache(ref.read(playerControllerProvider)).timeout(
+      const Duration(milliseconds: 700),
+      onTimeout: () {},
+    );
+    if (!mounted) return;
+    // Continue watching is refreshed while Home is still covered, so its card already shows the
+    // new frame when Home appears (bounded so Back never waits long).
+    await _libraryRefresh().timeout(const Duration(milliseconds: 400), onTimeout: () {}).catchError((Object _) {});
+    if (!mounted) return;
     // Back ends Picture in Picture too: playback pauses with the player screen (see dispose).
     unawaited(_engine.stopPictureInPicture());
     unawaited(_playerCtrl.pause());
@@ -388,6 +413,23 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
     // Upright right away, not when the closing route is finally disposed.
     if (_isMobilePlatform) unawaited(PlayerOrientation.release(this));
     widget.onBack?.call();
+  }
+
+  /// Captures the current frame (when worth saving) and warms the image cache with it.
+  Future<void> _captureAndPrecache(PlayerState state) async {
+    final media = state.currentMediaRef;
+    final store = ref.read(resumeFrameStoreProvider);
+    if (media == null || store == null) return;
+    Duration at;
+    try {
+      at = _playerCtrl.currentPosition;
+    } on Object {
+      at = state.position;
+    }
+    final saved = await _frames.capture(state, position: at, videoHidden: _videoTrackBeforeHide != null);
+    if (!saved || !mounted) return;
+    final frame = store.lookup(_playerCtrl.storageRefFor(media).pathOrUri);
+    if (frame != null && mounted) await precacheImage(ResumeFrameImage(frame), context);
   }
 
   void _handleEscape() {
@@ -560,14 +602,16 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
                 children: [
                   const Positioned.fill(child: DovoVideoViewport()),
                   Positioned.fill(
-                    child: DovoControlsOverlay(
+                    child: _leaving
+                        ? const SizedBox.shrink()
+                        : DovoControlsOverlay(
                       onOpenSettings: _toggleSettings,
                       onOpenQueue: _toggleQueue,
                       onToggleDiagnostics: _toggleDiagnostics,
                       sheets: _sheets,
                       isLocked: _isLocked,
                       onToggleLock: _toggleLock,
-                      onBack: widget.onBack == null ? null : _handleBack,
+                      onBack: widget.onBack == null ? null : () => unawaited(_handleBack()),
                       onEditVideo: canEdit && !_isLocked ? _editVideo : null,
                       topInset: topInset,
                     ),

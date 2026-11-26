@@ -121,6 +121,9 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
   final Map<ItemId, GlobalKey<PhotoZoomViewState>> _zoomKeys = {};
   bool _chrome = true;
   bool _zoomed = false;
+
+  /// Two fingers are pinching the current photo.
+  bool _pinching = false;
   bool _busy = false;
   final Map<ItemId, int> _turns = {};
   bool _slideshow = false;
@@ -481,7 +484,7 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
     final pages = PageView.builder(
       key: const ValueKey('photo-viewer-pages'),
       controller: _pages,
-      physics: _zoomed ? const NeverScrollableScrollPhysics() : const PageScrollPhysics(),
+      physics: _zoomed || _pinching ? const NeverScrollableScrollPhysics() : const PageScrollPhysics(),
       onPageChanged: _onPageChanged,
       itemCount: _photos.length,
       itemBuilder: (context, i) {
@@ -501,6 +504,10 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
             onZoomChanged: (z) {
               if (i == _index && z != _zoomed) setState(() => _zoomed = z);
             },
+            // Two fingers hold the page swipe and swipe-to-dismiss so the pinch always wins.
+            onPinchChanged: (p) {
+              if (i == _index && p != _pinching) setState(() => _pinching = p);
+            },
           ),
         );
       },
@@ -510,7 +517,7 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
     final progress = _dismissProgress(height);
     final dismissScale = 1 - 0.35 * progress;
     final menu = _menuFor(entry);
-    final draggable = !_zoomed && !_slideshow;
+    final draggable = !_zoomed && !_slideshow && !_pinching;
 
     return CallbackShortcuts(
       bindings: {

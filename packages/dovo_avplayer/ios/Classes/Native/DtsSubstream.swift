@@ -1,8 +1,8 @@
 // OWNER: NAT-05
 //
 // The DTS-HD extension substream (ETSI TS 102 114 §7.4–7.5): its header and the audio asset
-// descriptors that say where each coding component (a core, XLL lossless, ...) sits inside the
-// substream. A Matroska `A_DTS` block of a DTS-HD stream holds one core frame followed by one
+// descriptors that say where each coding component (a core, the XBR, XXCH and X96 core extensions,
+// XLL lossless, ...) sits inside the substream. A Matroska `A_DTS` block of a DTS-HD stream holds one core frame followed by one
 // extension substream.
 
 import Foundation
@@ -30,9 +30,23 @@ struct DtsExtensionSubstream {
     let range: Range
     /// A core frame carried in the extension substream itself (no backward-compatible core).
     let core: Range?
+    /// Core extensions in the extension substream: extra bit rate residuals, extra channels and
+    /// the 96 kHz band.
+    let xbr: Range?
+    let xxch: Range?
+    let x96: Range?
     let lossless: Lossless?
     /// Each channel feeds one speaker (false for sound-field representations).
     let oneToOne: Bool
+
+    /// The asset with every byte range moved by [delta] (for a reader that starts [−delta] bytes
+    /// into the packet).
+    func shifted(by delta: Int) -> Asset {
+      func move(_ r: Range?) -> Range? { r.map { Range(offset: $0.offset + delta, size: $0.size) } }
+      return Asset(range: move(range)!, core: move(core), xbr: move(xbr), xxch: move(xxch), x96: move(x96),
+                   lossless: lossless.map { Lossless(range: move($0.range)!, buffering: $0.buffering) },
+                   oneToOne: oneToOne)
+    }
   }
 
   let offset: Int
@@ -90,6 +104,7 @@ struct DtsExtensionSubstream {
       let descriptorSize = descriptor.descriptorSize
       b.seek(toBit: start + descriptorSize * 8)
       assets.append(Asset(range: Range(offset: assetOffset, size: assetSizes[k]), core: descriptor.core,
+                          xbr: descriptor.xbr, xxch: descriptor.xxch, x96: descriptor.x96,
                           lossless: descriptor.lossless, oneToOne: descriptor.oneToOne))
       assetOffset += assetSizes[k]
     }
@@ -99,6 +114,9 @@ struct DtsExtensionSubstream {
   private struct Descriptor {
     let descriptorSize: Int
     let core: Range?
+    var xbr: Range?
+    var xxch: Range?
+    var x96: Range?
     let lossless: Lossless?
     let oneToOne: Bool
   }
@@ -165,7 +183,13 @@ struct DtsExtensionSubstream {
     // Coding components, laid out in this order inside the asset.
     var cursor = dataOffset
     var core: Range?
+    var xbr: Range?, xxch: Range?, x96: Range?
     var lossless: Lossless?
+    func component(_ bits: Int) -> Range {
+      let range = Range(offset: cursor, size: Int(b.read(bits)) + 1)
+      cursor += range.size
+      return range
+    }
     func losslessField() -> Lossless {
       let size = Int(b.read(sizeBits)) + 1
       var buffering: (Int, Int, Int)?
@@ -187,9 +211,9 @@ struct DtsExtensionSubstream {
         core = Range(offset: cursor, size: size)
         cursor += size
       }
-      if mask & 0x020 != 0 { cursor += Int(b.read(14)) + 1 } // XBR
-      if mask & 0x040 != 0 { cursor += Int(b.read(14)) + 1 } // XXCH
-      if mask & 0x080 != 0 { cursor += Int(b.read(12)) + 1 } // X96
+      if mask & 0x020 != 0 { xbr = component(14) }
+      if mask & 0x040 != 0 { xxch = component(14) }
+      if mask & 0x080 != 0 { x96 = component(12) }
       if mask & 0x100 != 0 { // LBR
         cursor += Int(b.read(14)) + 1
         if b.bit() { b.skip(2) }
@@ -204,6 +228,7 @@ struct DtsExtensionSubstream {
     default:
       break // LBR-only and auxiliary assets carry nothing this decoder plays
     }
-    return Descriptor(descriptorSize: descriptorSize, core: core, lossless: lossless, oneToOne: oneToOne)
+    return Descriptor(descriptorSize: descriptorSize, core: core, xbr: xbr, xxch: xxch, x96: x96, lossless: lossless,
+                      oneToOne: oneToOne)
   }
 }

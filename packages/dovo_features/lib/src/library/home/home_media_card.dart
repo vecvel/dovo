@@ -73,8 +73,9 @@ class HomeMediaCard extends StatelessWidget {
     final showProgress = (progress ?? 0) > 0;
     final frame = AspectRatio(
       aspectRatio: 16 / 9,
-      child: DovoDepth.clip(
-        borderRadius: DovoRadius.thumbAll,
+      // Flush with the card's top edges and unrounded (owner 2026-11-25): the card's own corners
+      // clip it.
+      child: ClipRect(
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -98,12 +99,15 @@ class HomeMediaCard extends StatelessWidget {
               ),
             if (badge case final badge?) PositionedDirectional(top: 6, start: 6, child: _ThumbLabel(badge)),
             if (duration case final duration?)
-              PositionedDirectional(bottom: showProgress ? 13 : 6, end: 6, child: _ThumbLabel(duration)),
+              PositionedDirectional(
+                  bottom: 6 + (showProgress ? _ThumbProgress.height : 0), end: 6, child: _ThumbLabel(duration)),
+            // The progress runs edge to edge on the seam between the picture and the details
+            // (owner 2026-11-26), as video apps show it.
             if (showProgress)
               PositionedDirectional(
-                start: 6,
-                end: 6,
-                bottom: 6,
+                start: 0,
+                end: 0,
+                bottom: 0,
                 child: _ThumbProgress(progress: progress!.clamp(0.0, 1.0)),
               ),
           ],
@@ -111,9 +115,9 @@ class HomeMediaCard extends StatelessWidget {
       ),
     );
     final text = Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(4, 6, 0, 2),
+      padding: const EdgeInsetsDirectional.fromSTEB(9, 6, 5, 6),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Expanded(
             child: Column(
@@ -153,15 +157,21 @@ class HomeMediaCard extends StatelessWidget {
       onTap: onTap,
       semanticLabel: semanticLabel,
       isButton: onTap != null,
-      builder: (context, state) => Container(
-        padding: const EdgeInsets.all(5),
-        decoration: DovoDepth.card(borderRadius: DovoRadius.mediaAll),
+      // The thumbnail runs to the card's outer edge on every side (owner 2026-11-25): the card's
+      // hairline is painted behind the content without insetting it, so it only shows around the
+      // text below the thumbnail.
+      builder: (context, state) => DecoratedBox(
         // Keyboard focus only; drawn on the card's own edge so a row never clips it.
-        foregroundDecoration: DovoDepth.focusRing(focused: state.focused, borderRadius: DovoRadius.mediaAll),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [frame, text],
+        position: DecorationPosition.foreground,
+        decoration: DovoDepth.focusRing(focused: state.focused, borderRadius: DovoRadius.mediaAll),
+        child: DecoratedBox(
+          decoration: DovoDepth.card(borderRadius: DovoRadius.mediaAll),
+          child: ClipPath(
+            clipper: ShapeBorderClipper(shape: DovoDepth.shape(DovoRadius.mediaAll)),
+            // In a grid or a row the card can be taller than its lines (room for the More
+            // button's target): the details sit centred under the picture, not pinned to it.
+            child: DovoCardBody(picture: frame, details: text),
+          ),
         ),
       ),
     );
@@ -189,11 +199,11 @@ class HomeMediaPlaceholder extends StatelessWidget {
 /// this height, so the cards of a row are always equal.
 double homeMediaCardExtent(double width, BuildContext context, {bool menu = true}) {
   final scaler = MediaQuery.textScalerOf(context);
-  const inset = 2 * (5 + DovoBorders.width);
-  final thumb = math.max(0.0, width - inset) * 9 / 16;
+  const inset = 0.0;
+  final thumb = width * 9 / 16;
   final text = scaler.scale(20) + 2 + scaler.scale(16);
   final button = menu ? (context.isTouchPlatform ? DovoSpacing.minTapTarget : 40.0) : 0.0;
-  return (inset + thumb + 6 + math.max(text, button) + 2 + 1).ceilToDouble();
+  return (inset + thumb + 6 + math.max(text, button) + 6 + 1).ceilToDouble();
 }
 
 /// A duration or episode label on a thumbnail: black 55 %, radius 5.
@@ -213,25 +223,27 @@ class _ThumbLabel extends StatelessWidget {
       );
 }
 
-/// The 3 pt progress bar on a thumbnail: `primary` on white 18 %.
+/// The watched part along the thumbnail's bottom edge: `primary` over the track, square ends, flush
+/// with the seam between the picture and the details.
 class _ThumbProgress extends StatelessWidget {
   const _ThumbProgress({required this.progress});
 
   final double progress;
 
+  /// The line's thickness.
+  static const double height = 3;
+
   @override
   Widget build(BuildContext context) => Semantics(
         label: '${(progress * 100).round()}% watched',
         child: Container(
-          height: 3,
-          decoration: BoxDecoration(color: DovoColors.trackBackground, borderRadius: BorderRadius.circular(2)),
+          height: height,
+          color: DovoColors.trackBackground,
           alignment: AlignmentDirectional.centerStart,
           child: FractionallySizedBox(
             widthFactor: progress,
             heightFactor: 1,
-            child: DecoratedBox(
-              decoration: BoxDecoration(color: DovoColors.primary, borderRadius: BorderRadius.circular(2)),
-            ),
+            child: const ColoredBox(color: DovoColors.primary),
           ),
         ),
       );

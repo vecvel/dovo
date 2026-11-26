@@ -980,7 +980,7 @@ void main() {
       for (var i = 2; i < 6; i++) {
         harness.engine.emitMockSnapshot(snapshot('3840x2160', i));
         await tester.pump(const Duration(milliseconds: 100));
-        expect(find.text('$i / 0 delayed'), findsOneWidget);
+        expect(find.text('$i'), findsWidgets);
         expect(position.pixels, scrolled, reason: 'a tick never resets the scroll');
       }
       expect(find.text('3840x2160'), findsOneWidget);

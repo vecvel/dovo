@@ -1,9 +1,10 @@
 // OWNER: UX-40
 //
-// The editor's status banners (ux.md §13.1, §13.4), shown under the top bar:
+// The editor's status banners (ux.md §13.1, §13.4), full-bleed strips under the top bar, every line
+// on one line (ellipsized; the semantics label carries the whole message):
 //
 // * [MissingMediaBanner]: "2 files are missing · Relink" with a warning icon, one line when it
-//   fits (stacked on narrow screens). Relink opens the Missing media sheet through the `relink`
+//   a one-line full-bleed strip (the text ellipsizes, never wraps). Relink opens the Missing media sheet through the `relink`
 //   action; the close button hides it for this session. It returns when more files go missing, and
 //   when the export pre-check calls `MediaHealthController.resurfaceBanner`.
 // * [ReadOnlyBanner]: a project saved by a newer Dovo opened read-only (D-12): "Read-only: made
@@ -26,7 +27,6 @@ import '../../state/editor_state.dart' show SavePhase;
 import '../../state/media_health_controller.dart';
 
 /// Below this width the banner stacks its text above its buttons.
-const double _stackBelow = 420;
 
 /// What the missing media banner shows: the count and whether every file is plainly missing.
 @immutable
@@ -70,10 +70,9 @@ class MissingMediaBanner extends ConsumerWidget {
       title: text,
       semanticLabel: RelinkStrings.bannerSemantics(text),
       actions: [
-        DovoButton.tonal(
+        DovoButton.primary(
           key: const ValueKey('missing-media-relink'),
           label: RelinkStrings.relink,
-          icon: DovoIcons.link,
           size: DovoButtonSize.sm,
           onPressed: onRelink ?? () => _openRelink(context, ref, id),
         ),
@@ -171,64 +170,50 @@ class _BannerFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = Column(
+    // A full-bleed strip under the top bar (owner 2026-11-26): tinted with the banner's colour, the
+    // neutral hairline below (no coloured outline). The title and its detail never wrap; they
+    // ellipsize.
+    // One line each, never wrapping (the full message is the semantics label): the title, and the
+    // detail under it when there is one.
+    final line = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: DovoTextStyles.label.copyWith(color: DovoColors.textPrimary)),
+        Text(title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: DovoTextStyles.label.copyWith(color: DovoColors.textPrimary)),
         if (detail != null)
-          Text(detail!, style: DovoTextStyles.caption.copyWith(color: DovoColors.textSecondary, height: 1.3)),
+          Text(detail!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: DovoTextStyles.caption.copyWith(color: DovoColors.textSecondary, height: 1.25)),
       ],
     );
-    final lead = Padding(padding: const EdgeInsets.only(top: 2), child: DovoIcon(icon, size: 18, color: color));
     return Semantics(
       container: true,
       liveRegion: true,
       label: semanticLabel,
       child: ExcludeSemantics(
         excluding: actions.isEmpty,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.sm, vertical: DovoSpacing.xs),
-          child: DovoSurface(
-            color: DovoColors.surfaceElevated,
-            borderRadius: DovoRadius.controlAll,
-            shadow: DovoShadow.soft,
-            padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.md, vertical: DovoSpacing.xs),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final stacked = constraints.maxWidth < _stackBelow && actions.isNotEmpty;
-                if (stacked) {
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: DovoSpacing.xs),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [lead, const SizedBox(width: DovoSpacing.sm), Expanded(child: text)],
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(top: DovoSpacing.xxs),
-                        child: Wrap(alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.center, spacing: DovoSpacing.xs, children: actions),
-                      ),
-                    ],
-                  );
-                }
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: DovoSpacing.xs),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      lead,
-                      const SizedBox(width: DovoSpacing.sm),
-                      Expanded(child: text),
-                      for (final a in actions) ...[const SizedBox(width: DovoSpacing.xs), a],
-                    ],
-                  ),
-                );
-              },
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: Color.alphaBlend(color.withAlpha(0x26), DovoColors.surface),
+            border: const Border(bottom: BorderSide(color: DovoColors.hairline, width: DovoBorders.width)),
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 40),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(DovoSpacing.md, detail == null ? 0 : DovoSpacing.xs, actions.isEmpty ? DovoSpacing.md : DovoSpacing.xxs,
+                  detail == null ? 0 : DovoSpacing.xs),
+              child: Row(
+                children: [
+                  DovoIcon(icon, size: 18, color: color),
+                  const SizedBox(width: DovoSpacing.sm),
+                  Expanded(child: line),
+                  for (final a in actions) ...[const SizedBox(width: DovoSpacing.xxs), a],
+                ],
+              ),
             ),
           ),
         ),

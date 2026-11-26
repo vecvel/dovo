@@ -26,6 +26,13 @@ enum DovoDockDetent { standard, expanded }
 /// Scaffold already resized for it) and never grows taller than the space above it. The body
 /// scrolls (set [scrollable] to false to lay out a child that scrolls itself, such as a list).
 ///
+/// At the bottom edge the body runs to the screen edge: the home indicator's space is part of the
+/// scrolling content, never a fixed band under it, and it replaces the bottom [padding] instead of
+/// adding to it (the gap under the last row is the larger of the two). A child that scrolls itself
+/// keeps the space in its own scroll padding: it reads it as `MediaQuery.paddingOf(context).bottom`
+/// (the larger of the indicator's space and the bottom [padding]), like a sheet's content reads
+/// `dovoSheetBottomInset`.
+///
 /// [detent] is the starting and externally driven detent; user changes are reported through
 /// [onDetentChanged] and kept internally, so the panel works with or without a controlling parent.
 class DovoDockedPanel extends StatefulWidget {
@@ -238,7 +245,8 @@ class _DovoDockedPanelState extends State<DovoDockedPanel> {
   Widget? _header() {
     if (widget.title == null && widget.onClose == null) return null;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 8, 6),
+      // The same title row as every sheet's (DovoSheetHeader): sheet-title type, toolbar close.
+      padding: const EdgeInsets.fromLTRB(16, 2, 8, 6),
       child: Row(
         children: [
           Expanded(
@@ -251,7 +259,7 @@ class _DovoDockedPanelState extends State<DovoDockedPanel> {
                       widget.title!,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: DovoTextStyles.title,
+                      style: DovoTextStyles.sheetTitle,
                     ),
                   ),
           ),
@@ -259,9 +267,9 @@ class _DovoDockedPanelState extends State<DovoDockedPanel> {
             const SizedBox(width: 8),
             DovoIconButton(
               icon: DovoIcons.close,
-              size: 32,
-              iconSize: 18,
-              variant: DovoIconButtonVariant.filled,
+              size: 30,
+              iconSize: 17,
+              variant: DovoIconButtonVariant.toolbar,
               tooltip: 'Close',
               onPressed: widget.onClose,
             ),
@@ -291,9 +299,28 @@ class _DovoDockedPanelState extends State<DovoDockedPanel> {
     final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
     final header = _header();
+    // The home indicator's space scrolls with the body (file header); with the keyboard up the
+    // padding is already zero.
+    final padding = widget.padding.resolve(Directionality.of(context));
+    final bottomInset = media.padding.bottom;
     final body = widget.scrollable
-        ? SingleChildScrollView(padding: widget.padding, child: widget.child)
-        : Padding(padding: widget.padding, child: widget.child);
+        ? SingleChildScrollView(
+            padding: padding.copyWith(bottom: math.max(padding.bottom, bottomInset)),
+            child: widget.child,
+          )
+        : bottomInset > 0
+            ? Padding(
+                padding: padding.copyWith(bottom: 0),
+                child: Builder(builder: (context) {
+                  // Under the side SafeArea: only the bottom changes.
+                  final inner = MediaQuery.of(context);
+                  return MediaQuery(
+                    data: inner.copyWith(padding: inner.padding.copyWith(bottom: math.max(padding.bottom, bottomInset))),
+                    child: widget.child,
+                  );
+                }),
+              )
+            : Padding(padding: padding, child: widget.child);
 
     final panel = DecoratedBox(
       position: DecorationPosition.foreground,
@@ -308,6 +335,7 @@ class _DovoDockedPanelState extends State<DovoDockedPanel> {
           borderRadius: DovoRadius.sheetTop,
           child: SafeArea(
             top: false,
+            bottom: false,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

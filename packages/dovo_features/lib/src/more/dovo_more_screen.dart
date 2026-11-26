@@ -67,7 +67,7 @@ class DovoMoreScreen extends StatelessWidget {
         body: LayoutBuilder(
           builder: (context, constraints) {
             final insets = DovoSpacing.pageInsets(constraints.maxWidth);
-            return ListView(
+            return DovoFrameScrollView(
               key: const PageStorageKey('more-list'),
               padding: insets.copyWith(
                 top: DovoSpacing.sm,

@@ -103,7 +103,7 @@ void main() {
   for (final scene in _scenes) {
     for (final dpr in [1.0, 3.0]) {
       testWidgets('ruler at ${scene.name} scale, DPR ${dpr.toInt()}', (tester) async {
-        final height = TimelineMetrics(textScale: scene.textScale).rulerHeight;
+        final height = TimelineMetrics(textScale: scene.textScale).rulerBodyHeight;
         tester.view
           ..devicePixelRatio = dpr
           ..physicalSize = const Size(_width, 64) * dpr;

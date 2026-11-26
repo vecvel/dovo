@@ -97,11 +97,6 @@ void main() {
       expectNeutralBorders(tester, of: _key('missing-media-banner'));
       await _report(tester, rig, {'md_1': MediaAvailability.missing, 'md_2': MediaAvailability.accessLost, 'md_3': MediaAvailability.changed});
       expect(find.text('3 files need attention'), findsOneWidget);
-      expect(
-        tester.widget<DovoSurface>(find.descendant(of: _key('missing-media-banner'), matching: find.byType(DovoSurface)).first).borderColor,
-        DovoColors.hairline,
-        reason: 'no warning-coloured outline around the banner',
-      );
       expectNeutralBorders(tester, of: _key('missing-media-banner'));
       await _report(tester, rig, _missing(['md_1']));
       expect(find.text('1 file is missing'), findsOneWidget);

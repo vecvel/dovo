@@ -19,6 +19,26 @@ struct PgsPicture {
 struct PgsDisplaySet {
   let canvas: CGSize
   let pictures: [PgsPicture]
+  /// How long it may stay at most (DVB page time-out); nil: until the next set.
+  var timeoutNs: Int64? = nil
+
+  /// The set scaled from its canvas onto a picture of [size] pixels (premultiplied RGBA, sRGB):
+  /// what the phone draws above the video and what an AirPlay cast burns into it.
+  func render(size: CGSize) -> CGImage? {
+    guard size.width >= 1, size.height >= 1, canvas.width > 0, canvas.height > 0,
+          let ctx = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8,
+                              bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+    let sx = size.width / canvas.width, sy = size.height / canvas.height
+    ctx.interpolationQuality = .high
+    for p in pictures {
+      // CGContext is bottom-up; PGS is top-down.
+      let r = CGRect(x: p.frame.minX * sx, y: size.height - p.frame.maxY * sy, width: p.frame.width * sx,
+                     height: p.frame.height * sy)
+      ctx.draw(p.image, in: r)
+    }
+    return ctx.makeImage()
+  }
 }
 
 final class NativePgsDecoder {

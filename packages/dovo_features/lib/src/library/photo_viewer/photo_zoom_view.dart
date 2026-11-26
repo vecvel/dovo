@@ -15,6 +15,8 @@ import 'dart:io' show File;
 import 'dart:math' as math;
 
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 
 import '../thumbs/library_thumbnail.dart';
@@ -38,6 +40,7 @@ class PhotoZoomView extends StatefulWidget {
     super.key,
     required this.entry,
     this.onZoomChanged,
+    this.onPinchChanged,
     this.onTap,
     this.fullResolution = true,
     this.quarterTurns = 0,
@@ -51,6 +54,10 @@ class PhotoZoomView extends StatefulWidget {
 
   /// Called with true when zoomed in, false when back at fit.
   final ValueChanged<bool>? onZoomChanged;
+
+  /// Called with true when two fingers start a pinch and false when it ends, so the viewer can
+  /// hold its page swipe and swipe-to-dismiss for the length of the pinch.
+  final ValueChanged<bool>? onPinchChanged;
 
   /// A single tap.
   final VoidCallback? onTap;
@@ -70,6 +77,18 @@ class PhotoZoomViewState extends State<PhotoZoomView> with SingleTickerProviderS
   Offset? _doubleTapAt;
   bool _zoomed = false;
   bool _wantFull = false;
+
+  // Two-finger pinch read straight from the pointers (owner 2026-11-25: every pinch must work).
+  // The gesture arena can hand a first finger that drifts to the page swipe or the dismiss drag
+  // before the second finger lands; raw pointer events never lose, so the pinch always takes.
+  final Map<int, Offset> _touches = {};
+  Matrix4? _pinchStart;
+  double _pinchStartDistance = 1;
+  Offset _pinchStartFocal = Offset.zero;
+  bool _pinching = false;
+
+  static bool get _touchPinch =>
+      defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android;
 
   /// The current zoom (1 at fit).
   double get scale => _transform.value.getMaxScaleOnAxis();
@@ -124,6 +143,89 @@ class PhotoZoomViewState extends State<PhotoZoomView> with SingleTickerProviderS
 
   /// Back to fit.
   void reset() => _animateTo(Matrix4.identity());
+
+  void _onPointerDown(PointerDownEvent event) {
+    if (event.kind != PointerDeviceKind.touch) return;
+    _touches[event.pointer] = event.localPosition;
+    if (_touches.length == 2 && !_pinching) _startPinch();
+  }
+
+  void _onPointerMove(PointerMoveEvent event) {
+    if (!_touches.containsKey(event.pointer)) return;
+    _touches[event.pointer] = event.localPosition;
+    if (_pinching && _touches.length >= 2) _updatePinch();
+  }
+
+  void _onPointerEnd(PointerEvent event) {
+    if (_touches.remove(event.pointer) == null) return;
+    if (_pinching && _touches.length < 2) _endPinch();
+  }
+
+  (Offset, Offset) get _pair {
+    final points = _touches.values.take(2).toList();
+    return (points[0], points[1]);
+  }
+
+  void _startPinch() {
+    _animation.stop();
+    final (a, b) = _pair;
+    _pinchStart = _transform.value.clone();
+    _pinchStartDistance = math.max((a - b).distance, 1);
+    _pinchStartFocal = (a + b) / 2;
+    setState(() => _pinching = true);
+    widget.onPinchChanged?.call(true);
+  }
+
+  void _updatePinch() {
+    final start = _pinchStart;
+    final box = context.findRenderObject() as RenderBox?;
+    if (start == null || box == null) return;
+    final (a, b) = _pair;
+    final focal = (a + b) / 2;
+    final startScale = start.getMaxScaleOnAxis();
+    final startTranslation = start.getTranslation();
+    // A little give past the limits (it springs back on release), like the system photo viewer.
+    final s = (startScale * (a - b).distance / _pinchStartDistance).clamp(0.8, photoViewerMaxScale * 1.15);
+    // The point of the photo that was under the fingers stays under them.
+    final sceneX = (_pinchStartFocal.dx - startTranslation.x) / startScale;
+    final sceneY = (_pinchStartFocal.dy - startTranslation.y) / startScale;
+    final size = box.size;
+    double tx = focal.dx - sceneX * s;
+    double ty = focal.dy - sceneY * s;
+    if (s >= 1) {
+      tx = tx.clamp(size.width - size.width * s, 0.0);
+      ty = ty.clamp(size.height - size.height * s, 0.0);
+    } else {
+      tx = (size.width - size.width * s) / 2;
+      ty = (size.height - size.height * s) / 2;
+    }
+    _transform.value = Matrix4.identity()
+      ..translateByDouble(tx, ty, 0, 1)
+      ..scaleByDouble(s, s, 1, 1);
+  }
+
+  void _endPinch() {
+    setState(() => _pinching = false);
+    _pinchStart = null;
+    widget.onPinchChanged?.call(false);
+    final s = scale;
+    if (s < 1.01) {
+      reset();
+    } else if (s > photoViewerMaxScale) {
+      // Settle back to the largest zoom around the centre of the view.
+      final box = context.findRenderObject() as RenderBox?;
+      final t = _transform.value.getTranslation();
+      final centre = box == null ? Offset.zero : box.size.center(Offset.zero);
+      final sceneX = (centre.dx - t.x) / s, sceneY = (centre.dy - t.y) / s;
+      const m = photoViewerMaxScale;
+      final size = box?.size ?? Size.zero;
+      final tx = (centre.dx - sceneX * m).clamp(size.width - size.width * m, 0.0);
+      final ty = (centre.dy - sceneY * m).clamp(size.height - size.height * m, 0.0);
+      _animateTo(Matrix4.identity()
+        ..translateByDouble(tx, ty, 0, 1)
+        ..scaleByDouble(m, m, 1, 1));
+    }
+  }
 
   /// Zooms to [targetScale] keeping [focal] (in the view's coordinates) under the finger.
   void zoomTo(double targetScale, Offset focal) {
@@ -205,22 +307,31 @@ class PhotoZoomViewState extends State<PhotoZoomView> with SingleTickerProviderS
         onTap: widget.onTap,
         onDoubleTapDown: (d) => _doubleTapAt = d.localPosition,
         onDoubleTap: toggleZoom,
-        child: InteractiveViewer(
-          transformationController: _transform,
-          minScale: 1,
-          maxScale: photoViewerMaxScale,
-          panEnabled: _zoomed,
-          clipBehavior: Clip.none,
-          child: SizedBox(
-            width: constraints.maxWidth,
-            height: constraints.maxHeight,
-            child: RotatedBox(
-              key: const ValueKey('photo-viewer-rotation'),
-              quarterTurns: widget.quarterTurns,
-              child: Stack(fit: StackFit.expand, children: [
-                base,
-                if (fullLayer != null) fullLayer,
-              ]),
+        child: Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: _touchPinch ? _onPointerDown : null,
+          onPointerMove: _touchPinch ? _onPointerMove : null,
+          onPointerUp: _touchPinch ? _onPointerEnd : null,
+          onPointerCancel: _touchPinch ? _onPointerEnd : null,
+          child: InteractiveViewer(
+            transformationController: _transform,
+            minScale: 0.8,
+            maxScale: photoViewerMaxScale * 1.15,
+            // Touch pinches are read from the pointers above; trackpads and mice keep the built-in zoom.
+            scaleEnabled: !_touchPinch,
+            panEnabled: _zoomed && !_pinching,
+            clipBehavior: Clip.none,
+            child: SizedBox(
+              width: constraints.maxWidth,
+              height: constraints.maxHeight,
+              child: RotatedBox(
+                key: const ValueKey('photo-viewer-rotation'),
+                quarterTurns: widget.quarterTurns,
+                child: Stack(fit: StackFit.expand, children: [
+                  base,
+                  if (fullLayer != null) fullLayer,
+                ]),
+              ),
             ),
           ),
         ),

@@ -232,15 +232,15 @@ class _SheetHeader extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: Semantics(header: true, child: Text(ExportStrings.sheetTitle, style: ExportText.title)),
+              child: Semantics(header: true, child: Text(ExportStrings.sheetTitle, style: DovoTextStyles.sheetTitle)),
             ),
             if (!busy)
               DovoIconButton(
                 key: const ValueKey('export-close'),
                 icon: DovoIcons.close,
-                size: 32,
-                iconSize: 18,
-                variant: DovoIconButtonVariant.filled,
+                size: 30,
+                iconSize: 17,
+                variant: DovoIconButtonVariant.toolbar,
                 tooltip: ExportStrings.close,
                 onPressed: onClose,
               ),

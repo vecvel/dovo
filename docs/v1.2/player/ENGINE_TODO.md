@@ -1,0 +1,191 @@
+# Native engine: to do
+
+Open work for the iOS native engine, written down so nothing is dropped. Tick an item only once
+it is done *and* verified (tested, not just compiled). Details of what each part does live in
+[NATIVE_ENGINE.md](NATIVE_ENGINE.md).
+
+Started 2026-11-25.
+
+## Status, 2026-11-26
+
+On `v1.2-wip` and on the owner's phone (clean build, 63.6 MB): everything from the 2026-11-25
+status, plus step 6 extras (secondary subtitles, Stats for Nerds), `formats-containers`,
+`formats-real`, Blu-ray/DVD discs, both NEON rounds (`neon-kernels`, `neon-final`: every planned
+kernel, MPEG-4 and VC-1 frame threading) and WMV3 in MKV/AVI. Verified 2026-11-26 against the
+reference decoder: every DTS core and extension stream of the test suite and the TrueHD Atmos bed
+decode bit-exact (details in NATIVE_ENGINE.md, "Known gaps").
+
+### Branches not merged yet (paused; the owner picks which resumes)
+
+| Branch | Done | Open |
+|---|---|---|
+| `formats-video` | About 75 %: Cinepak, MS Video-1/RLE, Apple classics (RLE, SMC, RPZA), DV, Indeo 3, SVQ1, DNxHD/HR, FFV1, HuffYUV, Ut Video, MagicYUV, Bink video and audio, Smacker, the DV/Bink/Smacker readers; written, not compiled | Indeo 4/5, SVQ3; first compile, oracle checks, routing review, merge |
+| `robustness` | About 60–65 %: corpus runner and fuzzer; hardening of the MKV, MP4, TS, Ogg and ASF readers; TrueHD, WMA, Opus multistream and MPEG-2 fixes; LZO for compressed MKV; audio and MPEG-2 concealment | Concealment (paused midway, last batch not compiled); gates and corpus numbers; fuzz finds (TrueHD decode, MP4 init, Ogg seek, MKV element walk); ASan and fuzz budgets; oracle mismatches (DTS in MKV, VC-1, MPEG-2 fields, WMA Pro, MS-MPEG-4 v3, VP9 4:4:0/12-bit, MJPEG fields); one frame short at the end of `dovi-p7.ts` |
+| `formats-audio` | About 40–50 %: AMR-NB, AMR-WB, Monkey's Audio, TTA, DSD (DSF/DFF with DST), standalone audio reader with tags and cover art | WavPack, Musepack, AC-4, MPEG-H (stubs; section 1); first compile and checks |
+
+### Blu-ray and DVD discs (branch `bluray`, merged 2026-11-26)
+
+Unencrypted `.iso` images (UDF 2.50/2.60 with metadata partitions, UDF 1.02), BDMV folders, disc
+roots, `index.bdmv`, DVD `VIDEO_TS`: main-title choice (duplicates, obfuscation), one seamless
+reader over the playlist's clips with EP-map seeking, chapters to the Dart player, STN languages,
+encrypted-disc refusal; harness `bdinfo` / `bdmake` and disc self-checks. Details in
+NATIVE_ENGINE.md, "Blu-ray and DVD discs".
+
+- [ ] Read a real Blu-ray backup and a real DVD image (folder and `.iso`) on the phone: title
+      choice, continuity at clip joins, seeking, chapters, languages, the encrypted-disc message.
+- [ ] "Other titles" in the player (the list is `BluRayDisc.titles`; `BluRayPlaylistReader(disc:playlist:)` opens one).
+- [ ] Other angles (listed, not playable yet).
+- [ ] TextST subtitles and sub-path streams (secondary audio, PiP, out-of-mux subtitles).
+- [ ] DVD: chapters from the PGC programs, title choice from the title table, multi-angle cells.
+- [ ] iOS folder picker (security-scoped bookmark) for disc folders outside the app's own folder.
+
+### On v1.2-wip, still to do or verify
+
+- [ ] Owner's device check: MKV audio, MOV after MKV, MKV links, picture adjustments on an MP4,
+      the Photos month capsule, Licences.
+- [x] Secondary subtitles; stats overlay replacing raw mpv properties on iOS (`step6-extras`,
+      `stats-fix`, merged 2026-11-26).
+- [ ] Dolby Vision on the single pipeline (verify on the phone first).
+- [ ] Automated simulator tests; battery and frame-timing traces of the single pipeline.
+- [ ] Apple TV test of every AirPlay change.
+- [ ] WebVTT renditions keep SSA/ASS colours (WebVTT CSS classes).
+
+## 1. AC-4 and MPEG-H 3D Audio: close every gap
+
+Both standards are very large. The `formats-audio` branch builds what the published specs define
+and lists the parts it could not cover. When it reports:
+
+- [ ] Copy its list of missing AC-4 and MPEG-H parts into this section, one line per item.
+- [ ] Resolve each item properly: find the defining spec text (ETSI TS 103 190 for AC-4,
+      ISO/IEC 23008-3 for MPEG-H), implement it, and add a test stream for it.
+- [ ] Cover every AC-4 presentation type we meet: channel-based, object-based (A-JOC) and
+      immersive, rendered to the device's speaker layout and to stereo/headphones.
+- [ ] Cover MPEG-H channel, object and HOA content, including the user interaction data
+      (dialogue level, presets), rendered to the device's layout.
+- [ ] Test against conformance streams wherever they are freely available; otherwise use real
+      broadcast recordings (TS) and compare levels, channel mapping and sync with a reference
+      player.
+- [ ] Never ship a silent track. Anything still unsupported must say so in the track list
+      instead of playing nothing.
+
+## 2. Integration round: merge the seven branches
+
+Seven branches are being written at the same time, all from `v1.2-wip`. They all touch the
+shared lists (the container enum in `MediaReader`, the `NativeVideoDecoders` registry,
+`VfwVideoDecoders`, the codec routing in `NativeFormats`, the subtitle kinds, the Dart extension
+lists, `run.sh`, the podspec and the Licences screen), so they get merged in one careful round,
+not one at a time as they land.
+
+| Branch | Work |
+|---|---|
+| `gap-fixes-2` | AirPlay subtitle burn-in for every subtitle kind and container; software-path reinit on a mid-stream format change |
+| `robustness` | Corpus runner, fuzzer, and fixes for broken, truncated and odd files |
+| `neon-kernels` | Own NEON kernels and frame/tile/row threading for VP9, VC-1, MPEG-2/4, H.263 and the audio filter banks |
+| `formats-real` | RealMedia: RV10–RV40, Cook, RealAudio 14.4/28.8, Sipro, ATRAC3 |
+| `formats-audio` | AMR-NB/WB, APE, WavPack, TTA, Musepack, DSD, AC-4, MPEG-H |
+| `formats-video` | DV, Cinepak, Indeo 3/4/5, MS Video-1/RLE, QuickTime RLE/SMC/RPZA, SVQ1/3, DNxHD/HR, FFV1, HuffYUV, Ut Video, Bink, Smacker |
+| `formats-containers` | 3GP, MXF, WTV/DVR-MS, raw streams, all subtitle formats and sidecars, plus the app's pickers, library scan and "Open in" |
+
+Merge order. Each step builds on the one before:
+
+1. [ ] `robustness`: parser fixes first, so every later reader inherits the checks (paused).
+2. [x] `gap-fixes-2`: pipeline and AirPlay changes (merged 2026-11-25).
+3. [x] `neon-kernels`: inner loops of the existing decoders (merged 2026-11-26, with `neon-final`).
+4. [x] `formats-containers`: new readers and codec IDs (merged 2026-11-26).
+5. [ ] `formats-audio` (paused), then `formats-video` (paused); [x] `formats-real` (merged
+   2026-11-26).
+
+Rules for every conflict:
+
+- [ ] Shared lists are unions: keep every entry from both sides, exactly once. A duplicate key in
+      a Swift dictionary literal crashes at runtime, so check the registry and routing tables
+      after each merge.
+- [ ] Reconnect placeholders. For example, the AMR codec IDs registered by `formats-containers`
+      must point at the real decoders from `formats-audio`.
+- [ ] One Licences entry for the reference tables. Extend its wording; never add a second line.
+- [ ] After each merge: the harness builds, the whole-plugin iOS typecheck passes, analyze is
+      clean, the affected Dart tests pass, the DTS/TrueHD bit-exact checks still match, and the
+      third-party-name grep finds nothing.
+- [ ] Run the robustness corpus and fuzzer again over the merged result, so the new readers and
+      decoders get the same treatment as the old ones.
+- [ ] Push `v1.2-wip`. Merge into `main` only after the test pass (section 3).
+
+### Paused format branches (2026-11-25)
+
+Paused to free the Mac. Each is pushed as a work-in-progress commit and has **not been compiled
+yet**. Resume each one by building the harness first, then continuing the list below.
+
+- [ ] `formats-audio`: the standalone audio reader (tags, cover art, seeking), TTA, DSD
+      (DSF/DFF with DST and our own DSD-to-PCM filter), AMR-NB/WB and Monkey's Audio are written;
+      WavPack, Musepack, AC-4 and MPEG-H are stubs. Next steps are in
+      `docs/v1.2/player/formats-audio-STATUS.md` on that branch.
+- [x] `formats-real`: RealMedia reader and every decoder (RV10–RV40, Cook, ATRAC3, Sipro,
+      RealAudio 14.4/28.8), RealAudio in Matroska; merged 2026-11-26.
+- [ ] `formats-video`: Cinepak, MS Video-1/RLE, the Apple classics, DV, Indeo 3, SVQ1,
+      DNxHD/HR, FFV1, HuffYUV, Ut Video, MagicYUV, Bink and Smacker are written (not compiled);
+      Indeo 4/5 and SVQ3 are not started.
+- [x] `formats-containers`: everything in the brief written and harness-checked against
+      the reference prober (see NATIVE_ENGINE.md, "Containers, raw streams and subtitle files"). DVR-MS has
+      no sample yet; the device pass is still to do.
+
+## 3. Test pass (one pass, after the merge)
+
+- [ ] DTS core, DTS-HD MA and TrueHD bit-exact regressions.
+- [ ] Every decoder against the oracle on the test media in
+      `~/Desktop/vecvel/dovo-test-media` (bit-exact where integer-defined, PSNR/SNR otherwise).
+- [ ] Every reader against ffprobe: track detection, packet counts and timestamps.
+- [ ] Robustness corpus: no crash, hang or memory blow-up; the fuzz budget finds nothing new.
+- [ ] Speed against mpv on the iPhone with the same files: CPU, dropped frames and battery, for
+      a 4K high-bitrate VP9 file, a 1080i VC-1 file and a high-bitrate MPEG-4 ASP file. Wherever
+      mpv is still faster, tune the kernels or threading and measure again.
+- [ ] Simulator check (iPhone 17 Pro only), then install on the phone with `devicectl`.
+- [ ] AirPlay on the owner's Apple TV: every container and every subtitle kind, burned in.
+- [ ] Play the owner's own library and log every file that fails.
+
+## 4. Step 6: iOS without libmpv/FFmpeg (branch `step6`, code done 2026-11-25, compile-checked)
+
+- [x] The hybrid player's fallback on iOS is the native engine (`AvPlayerEngine.forceNative`):
+      every file AVPlayer can't play, links with HTTP headers, and every setting AVPlayer can't
+      apply go there. Routing never reaches libmpv on iOS.
+- [x] Audio-only files play natively; a file with one undecodable audio track plays the others.
+- [x] mpv-only settings rebuilt natively: audio and subtitle delay, a picked subtitle file,
+      volume up to 300 % with a limiter, 10-band EQ, night mode, loudness levelling, downmix,
+      subtitle style, forced deinterlacing, picture adjustments. They persist across files.
+- [x] MKV and other thumbnails come from the native engine (`grabFrame`), not libmpv.
+- [x] `media_kit_libs_video` replaced by the Android/macOS/Windows/Linux libs: no libmpv or
+      FFmpeg in the iOS app; media_kit_video builds its iOS stub.
+- [x] dav1d 1.5.1 (official VideoLAN source, `tool/build_dav1d_xcframework.sh`, SHA-256 pinned)
+      for AV1 where the device has no AV1 hardware; AV1 hardware path added for A17 Pro and later.
+- [x] iOS Licences drop mpv, FFmpeg (player), libass and the other libmpv libraries; dav1d stays.
+- [x] Link streaming rebuilt: small first request plus the file's tail in parallel, read-ahead
+      sized from consumption (about 45 s, up to 96 MB), up to 4 parallel range requests nearest
+      first, adaptive chunk size, seek-aware cancelling, retries, shared keep-alive session,
+      progressive download for servers without ranges.
+- [x] Picture adjustments on the hardware-decoded path: the single video pipeline (merged)
+      sends hardware formats through VideoToolbox into the picture pipeline (Dolby Vision excepted).
+- [x] Forced deinterlacing on the hardware-decoded path: same pipeline.
+- [x] Secondary subtitles run on the native engine; Stats for Nerds replaces the raw mpv
+      properties on iOS (merged 2026-11-26).
+- [x] App size: 85.6 MB before, about 64 MB after (release build).
+- [ ] Device test: every container, links with headers, audio-only files, each setting, AV1 on an
+      older iPhone (dav1d) and on the 17 (hardware).
+
+## 5. NEON kernels and threading (merged 2026-11-26)
+
+- [x] Every planned kernel, bit-identical to the Swift reference (81 checks): VP9 (8/10/12-bit
+      transforms, 16-bit lanes for 8x8 under a proven limit, loop filter, MC), VC-1 (transforms,
+      overlap, MC, deblock with its early exit), WMV 7/8 (8x8, 8x4/4x8, mspel, loop filter), X8
+      (IDCT, deblock), MPEG-4 (IDCT, half/quarter-pel, GMC), MPEG-1/2 (IDCT, MC), DTS (DCT,
+      synthesis, LFE), TrueHD (filters, channels side by side).
+- [x] MPEG-4 Part 2 and VC-1 B-pictures on worker threads from about SD up; identical pictures
+      with threads on and off on every test stream; 1080p MPEG-4 ASP x4.4.
+- [ ] Profile on the iPhone 17 Pro (kernels on/off; threads on/off).
+- [ ] Row-progress waits so anchors overlap; VC-1 slices and MPEG-4 video packets in parallel.
+
+## 6. Known gaps to keep an eye on
+
+- [ ] Mid-stream format change on the software path: fixed on `gap-fixes-2`, still to be
+      verified on device.
+- [ ] AirPlay burn-in of VobSub, DVB and teletext, and casting non-Matroska files: fixed on
+      `gap-fixes-2`, still to be verified on the Apple TV.
+- [ ] Every new format from section 2 is compile-checked only until the test pass.

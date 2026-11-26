@@ -41,6 +41,7 @@ import '../../app/editor_providers.dart';
 import '../../debug/rebuild_counters.dart';
 import '../a11y/expanded_hit_area.dart';
 import '../actions/editor_action_registry.dart';
+import '../actions/shortcuts_sheet.dart';
 import '../contracts/contracts.dart';
 import '../editor_scope.dart';
 import '../layout/editor_layout_scope.dart';
@@ -298,7 +299,7 @@ class _PlayButton extends StatelessWidget {
             icon: playing ? DovoIcons.pause : DovoIcons.play,
             iconSize: 28,
             size: TransportBar.buttonSize,
-            tooltip: registry.tooltip(EditorActionId.playPause, label),
+            tooltip: registry.tooltip(EditorActionId.playPause, label, ShortcutsSheet.shownIn(context)),
             semanticLabel: label,
             onPressed: enabled ? () => unawaited(transport.togglePlay()) : null,
           ),
@@ -327,7 +328,7 @@ class _ActionButton extends StatelessWidget {
         iconSize: 22,
         size: TransportBar.buttonSize,
         selected: selected,
-        tooltip: registry.tooltip(spec.id),
+        tooltip: registry.tooltip(spec.id, null, ShortcutsSheet.shownIn(context)),
         semanticLabel: spec.label,
         onPressed: runnable ? () => registry.invoke(spec.id, ctx) : null,
       ),
@@ -389,7 +390,7 @@ class _StepButtonState extends State<_StepButton> {
           icon: back ? DovoIcons.chevronLeft : DovoIcons.chevronRight,
           iconSize: 26,
           size: TransportBar.buttonSize,
-          tooltip: widget.registry.tooltip(_id, label),
+          tooltip: widget.registry.tooltip(_id, label, ShortcutsSheet.shownIn(context)),
           semanticLabel: label,
           onPressed: widget.enabled ? _activate : null,
         ),
@@ -517,26 +518,26 @@ class _MoreMenu extends StatelessWidget {
   final TransportController transport;
   final _BarState view;
 
-  List<DovoMenuEntry> _entries() {
+  List<DovoMenuEntry> _entries({required bool showKeys}) {
     final out = <DovoMenuEntry>[];
     for (final item in items) {
       switch (item) {
         case TransportItem.frames:
           out
-            ..add(_step(-1, TransportStrings.previousFrame, DovoIcons.chevronLeft, EditorActionId.prevFrame))
-            ..add(_step(1, TransportStrings.nextFrame, DovoIcons.chevronRight, EditorActionId.nextFrame));
+            ..add(_step(-1, TransportStrings.previousFrame, DovoIcons.chevronLeft, EditorActionId.prevFrame, showKeys))
+            ..add(_step(1, TransportStrings.nextFrame, DovoIcons.chevronRight, EditorActionId.nextFrame, showKeys));
         case TransportItem.edits:
-          out.addAll(registry.menuEntries(ctx, const [EditorActionId.prevEdit, EditorActionId.nextEdit]));
+          out.addAll(registry.menuEntries(ctx, const [EditorActionId.prevEdit, EditorActionId.nextEdit], showKeys: showKeys));
         case TransportItem.marker:
-          out.addAll(registry.menuEntries(ctx, const [EditorActionId.addMarker]));
+          out.addAll(registry.menuEntries(ctx, const [EditorActionId.addMarker], showKeys: showKeys));
         case TransportItem.snapping:
-          out.addAll(registry.menuEntries(ctx, const [EditorActionId.toggleSnapping], selected: (_) => view.snapping));
+          out.addAll(registry.menuEntries(ctx, const [EditorActionId.toggleSnapping], selected: (_) => view.snapping, showKeys: showKeys));
         case TransportItem.ripple:
-          out.addAll(registry.menuEntries(ctx, const [EditorActionId.toggleRipple], selected: (_) => view.ripple));
+          out.addAll(registry.menuEntries(ctx, const [EditorActionId.toggleRipple], selected: (_) => view.ripple, showKeys: showKeys));
         case TransportItem.zoom:
-          out.addAll(registry.menuEntries(ctx, const [EditorActionId.zoomOut, EditorActionId.zoomIn]));
+          out.addAll(registry.menuEntries(ctx, const [EditorActionId.zoomOut, EditorActionId.zoomIn], showKeys: showKeys));
         case TransportItem.fullscreen:
-          out.addAll(registry.menuEntries(ctx, const [EditorActionId.fullscreenPreview]));
+          out.addAll(registry.menuEntries(ctx, const [EditorActionId.fullscreenPreview], showKeys: showKeys));
         case TransportItem.quality:
           if (out.isNotEmpty) out.add(const DovoMenuDivider());
           out.addAll(_qualityEntries(ctx, view));
@@ -545,15 +546,16 @@ class _MoreMenu extends StatelessWidget {
     return out;
   }
 
-  DovoMenuItem _step(int direction, String label, IconData icon, EditorActionId id) => DovoMenuItem(
-        label: label,
-        icon: icon,
-        enabled: view.ready,
-        trailing: registry.spec(id).primaryShortcut == null
-            ? null
-            : Text(registry.spec(id).primaryShortcut!, style: DovoTextStyles.caption.copyWith(fontFamily: DovoFonts.family)),
-        onTap: () => unawaited(transport.stepFrames(direction)),
-      );
+  DovoMenuItem _step(int direction, String label, IconData icon, EditorActionId id, bool showKeys) {
+    final shortcut = showKeys ? registry.spec(id).primaryShortcut : null;
+    return DovoMenuItem(
+      label: label,
+      icon: icon,
+      enabled: view.ready,
+      trailing: shortcut == null ? null : Text(shortcut, style: DovoTextStyles.caption.copyWith(fontFamily: DovoFonts.family)),
+      onTap: () => unawaited(transport.stepFrames(direction)),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -565,7 +567,7 @@ class _MoreMenu extends StatelessWidget {
       tooltip: TransportStrings.more,
       semanticLabel: TransportStrings.more,
       menuWidth: 280,
-      entries: _entries(),
+      entries: _entries(showKeys: ShortcutsSheet.shownIn(context)),
     ));
   }
 }

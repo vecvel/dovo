@@ -232,17 +232,21 @@ class _DovoProfileScreenState extends ConsumerState<DovoProfileScreen> {
             onBack: _leave,
           ),
           body: _loadError != null
-              ? DovoEmptyState(
-                  icon: DovoIcons.error,
-                  iconColor: DovoColors.errorLight,
-                  title: "Couldn't load your profile",
-                  message: 'Nothing was changed. Try loading it again.',
-                  actions: [
-                    DovoButton.secondary(label: 'Try again', icon: DovoIcons.refresh, onPressed: _retry),
-                  ],
+              // Below the frame's header (the body runs up under it).
+              ? SafeArea(
+                  bottom: false,
+                  child: DovoEmptyState(
+                    icon: DovoIcons.error,
+                    iconColor: DovoColors.errorLight,
+                    title: "Couldn't load your profile",
+                    message: 'Nothing was changed. Try loading it again.',
+                    actions: [
+                      DovoButton.secondary(label: 'Try again', icon: DovoIcons.refresh, onPressed: _retry),
+                    ],
+                  ),
                 )
               : !_loaded
-                  ? const Center(child: DovoSpinner(size: 28))
+                  ? const SafeArea(bottom: false, child: Center(child: DovoSpinner(size: 28)))
                   : _form(context),
         ),
       ),
@@ -257,7 +261,7 @@ class _DovoProfileScreenState extends ConsumerState<DovoProfileScreen> {
         final insets = DovoSpacing.pageInsets(constraints.maxWidth);
         // The narrowest phones give the fields the card's padding back.
         final cardPadding = EdgeInsets.all(constraints.maxWidth < 360 ? DovoSpacing.md : DovoSpacing.lg);
-        return ListView(
+        return DovoFrameScrollView(
           padding: insets.copyWith(
             top: dovoInnerTopInset,
             bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,

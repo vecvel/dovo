@@ -1,5 +1,6 @@
 // EXTENDED: INT-101 (settings section slots: privacy, library storage, search index; BUILD_PLAN §5)
 
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -64,11 +65,11 @@ class DovoSettingsScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: DovoColors.background,
       body: DovoLibraryFrame(
-        topBar: DovoLibraryTopBar(title: 'Settings', subtitle: 'Playback, editor and app', onBack: onBack),
+        topBar: DovoLibraryTopBar(title: 'Settings', subtitle: 'Media, editors and app', onBack: onBack),
         body: LayoutBuilder(
           builder: (context, constraints) {
             final insets = DovoSpacing.pageInsets(constraints.maxWidth);
-            return ListView(
+            return DovoFrameScrollView(
               padding: insets.copyWith(
                 top: dovoInnerTopInset,
                 bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
@@ -117,9 +118,32 @@ class DovoSettingsScreen extends StatelessWidget {
                     ],
                   ),
                 ],
+                // Media (owner 2026-11-25): one row per kind of media, each opening its own page;
+                // Video holds playback today, and Audio, Photo and Document join here. Desktops have
+                // no double-tap (a double-click toggles fullscreen), so there is nothing to show yet.
+                if (context.isTouchPlatform) ...[
+                  if (fromMorePage)
+                    const LeadingSpaceTrim.toFirstText(child: DovoLibrarySectionHeader('Media', topSpacing: 0))
+                  else
+                    const DovoLibrarySectionHeader('Media'),
+                  DovoLibraryGroup(
+                    children: [
+                      SettingsNavRow(
+                        key: const ValueKey('settings-media-video'),
+                        icon: DovoIcons.videos,
+                        title: 'Video',
+                        subtitle: 'Playback and gestures',
+                        onTap: () => unawaited(Navigator.of(context).push(
+                          MaterialPageRoute<void>(builder: (_) => const _VideoSettingsPage()),
+                        )),
+                      ),
+                    ],
+                  ),
+                ],
                 // The editors' own settings (video now; photo and document editing join here).
                 if (onOpenEditorSettings case final openEditorSettings?) ...[
-                  if (fromMorePage)
+                  // First on the page only when Media isn't shown above it.
+                  if (fromMorePage && !context.isTouchPlatform)
                     // Its capitals, not its row, sit dovoInnerTopInset under the bar.
                     const LeadingSpaceTrim.toFirstText(
                       child: DovoLibrarySectionHeader(settingsEditorSection, topSpacing: 0),
@@ -144,11 +168,6 @@ class DovoSettingsScreen extends StatelessWidget {
                     child:
                         slot == initialSection ? _ShowOnOpen(child: Builder(builder: build)) : Builder(builder: build),
                   ),
-                // Desktops have no double-tap: a double-click there toggles fullscreen.
-                if (context.isTouchPlatform) ...[
-                  const DovoLibrarySectionHeader('Playback'),
-                  const _DoubleTapSeekSetting(),
-                ],
                 if (!fromMorePage) ...[
                   const DovoLibrarySectionHeader('About'),
                   DovoLibraryGroup(
@@ -352,6 +371,41 @@ class _DoubleTapSeekSetting extends ConsumerWidget {
             onChanged: (value) => ref.read(doubleTapSeekProvider.notifier).set(value),
           ),
         ],
+      ),
+    );
+  }
+}
+
+
+/// Settings › Media › Video: playback settings for videos.
+class _VideoSettingsPage extends StatelessWidget {
+  const _VideoSettingsPage();
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: DovoColors.background,
+      body: DovoLibraryFrame(
+        topBar: DovoLibraryTopBar(
+          title: 'Video',
+          subtitle: 'Playback and gestures',
+          onBack: () => Navigator.of(context).maybePop(),
+        ),
+        body: LayoutBuilder(
+          builder: (context, constraints) {
+            final insets = DovoSpacing.pageInsets(constraints.maxWidth);
+            return DovoFrameScrollView(
+              padding: insets.copyWith(
+                top: dovoInnerTopInset,
+                bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
+              ),
+              children: const [
+                LeadingSpaceTrim.toFirstText(child: DovoLibrarySectionHeader('Playback', topSpacing: 0)),
+                _DoubleTapSeekSetting(),
+              ],
+            );
+          },
+        ),
       ),
     );
   }

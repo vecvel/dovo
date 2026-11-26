@@ -44,8 +44,14 @@ final class TrueHdDecoder: NativePcmDecoder {
   /// One substream's decoding state.
   private struct Substream {
     var restartSeen = false
+    /// Its restart header says it carries no channels (min channel above max channel): a
+    /// presentation it would extend is the one below it, unchanged (a mono stream's 6-channel
+    /// presentation over its 2-channel substream).
+    var carriesNothing = false
     var minChannel = 0
     var maxChannel = 0
+    /// The channels the substream codes (from its last restart header; kept across seeks).
+    var codedChannels: UInt32 = 0
     var maxMatrixChannel = 0
     var noiseType = false
     /// The matrix noise generator: its shift and running 23-bit seed (from the restart header).
@@ -66,6 +72,8 @@ final class TrueHdDecoder: NativePcmDecoder {
 
   private var substreams = [Substream](repeating: Substream(), count: 4)
   private var substreamCount = 0
+  /// The major sync's substream info byte.
+  private var substreamInfo = 0
   /// The substream whose presentation is output.
   private var outputSubstream = 0
   /// Decoded samples of the current access unit, [sample][channel].
@@ -108,8 +116,11 @@ final class TrueHdDecoder: NativePcmDecoder {
   /// Takes the layout, rate and presentation from a major sync (once, or when they change).
   private func configure(_ major: TrueHdMajorSync) {
     substreamCount = major.substreams
+    substreamInfo = major.substreamInfo
     noiseLength = 64 << (major.rateCode & 7)
     outputSubstream = Self.substream(for: major)
+    // A top substream found empty keeps the one below it as the output.
+    while outputSubstream > 0, substreams[outputSubstream].carriesNothing { outputSubstream -= 1 }
     let wanted = Array(major.bestSpeakers.prefix(8))
     guard !wanted.isEmpty, wanted != speakers || Double(major.sampleRate) != sampleRate,
           let format = NativePcm.format(rate: Double(major.sampleRate), speakers: wanted) else { return }
@@ -177,12 +188,23 @@ final class TrueHdDecoder: NativePcmDecoder {
     let unitBytes = [UInt8](data[(offset + unit.dataOffset)..<(offset + unit.length)])
     var start = 0
     blockPos = 0
-    let last = min(outputSubstream, unit.substreamEnds.count - 1)
+    var last = min(outputSubstream, unit.substreamEnds.count - 1)
+    var decoded = 0
     for s in 0...last {
       let end = unit.substreamEnds[s]
       guard end > start, end <= unitBytes.count else { return nil }
       var bits = NativeBits(Array(unitBytes[start..<end]))
-      guard decodeSubstream(s, &bits, endBits: (end - start) * 8) else { return nil }
+      guard decodeSubstream(s, &bits, endBits: (end - start) * 8) else {
+        // An empty substream on top: the one below, already decoded, carries the presentation.
+        if s > 0, s == last, substreams[s].carriesNothing {
+          outputSubstream = s - 1
+          last = s - 1
+          blockPos = decoded
+          break
+        }
+        return nil
+      }
+      decoded = blockPos
       start = end
     }
     guard substreams[last].restartSeen, blockPos > 0 else { return nil }
@@ -204,9 +226,24 @@ final class TrueHdDecoder: NativePcmDecoder {
         guard readParams(&s, &b) else { return false }
       }
       guard s.restartSeen else { return true }
+      guard !skipsBlocks(index, s) else { return true }
       guard readBlock(&s, &b), b.position <= endBits else { return false }
     } while !b.bit()
     return true
+  }
+
+  /// Whether substream [index] skips its blocks, as the reference decoder does: a lower substream
+  /// whose channels the output substream codes again, or (unless the substream info says the
+  /// presentations share channels) one that overlaps the substream before it.
+  private func skipsBlocks(_ index: Int, _ s: Substream) -> Bool {
+    let last = outputSubstream
+    guard index != last else { return false }
+    if index > 0, index < last, s.minChannel <= substreams[index - 1].maxChannel {
+      let shared6 = substreamInfo >> 2 & 0x3 == 0x3
+      let shared8 = [0x7, 0x6, 0x3].contains(substreamInfo >> 4 & 0x7)
+      if (channels == 6 && !shared6) || (channels == 8 && !shared8) { return true }
+    }
+    return s.codedChannels & substreams[last].codedChannels != 0
   }
 
   private func readRestart(_ s: inout Substream, _ b: inout NativeBits) -> Bool {
@@ -216,7 +253,12 @@ final class TrueHdDecoder: NativePcmDecoder {
     s.minChannel = Int(b.read(4))
     s.maxChannel = Int(b.read(4))
     s.maxMatrixChannel = Int(b.read(4))
+    if s.minChannel > s.maxChannel {
+      s.carriesNothing = true
+      return false
+    }
     guard s.minChannel <= s.maxChannel, s.maxChannel < Self.maxChannels, s.maxMatrixChannel < Self.maxChannels else { return false }
+    s.codedChannels = (UInt32(1) << UInt32(s.maxChannel - s.minChannel + 1) - 1) << UInt32(s.minChannel)
     s.noiseShift = Int(b.read(4))
     s.noiseSeed = b.read(23)
     b.skip(19)
@@ -341,33 +383,103 @@ final class TrueHdDecoder: NativePcmDecoder {
         samples[pos][ch] = value
       }
     }
-    for ch in s.minChannel...s.maxChannel { filter(&s, ch, from: blockPos, count: s.blockSize) }
+    if NativeSimd.enabled {
+      filterChannels(&s, from: blockPos, count: s.blockSize)
+    } else {
+      for ch in s.minChannel...s.maxChannel { filter(&s, ch, from: blockPos, count: s.blockSize) }
+    }
     blockPos += s.blockSize
     return true
   }
 
-  /// The FIR + IIR prediction of channel [ch] over [count] samples from [from].
+  /// The FIR + IIR prediction of every channel of [s] over [count] samples from [from], the
+  /// channels side by side in the kernel (their recursions are independent): one pass gathers the
+  /// channels into planar rows, one scatters the results back.
+  private func filterChannels(_ s: inout Substream, from: Int, count: Int) {
+    let first = s.minChannel, n = s.maxChannel - s.minChannel + 1
+    guard n > 0, count > 0 else { return }
+    withUnsafeTemporaryAllocation(of: Int32.self, capacity: n * (count + 32)) { buffer in
+      let planes = buffer.baseAddress!, params = planes + n * count
+      for i in 0..<count {
+        samples[from + i].withUnsafeBufferPointer { row in
+          for j in 0..<n { planes[j * count + i] = row[first + j] }
+        }
+      }
+      withUnsafeTemporaryAllocation(of: DovoTrueHdChannel.self, capacity: n) { channels in
+        for j in 0..<n {
+          let c = s.channels[first + j]
+          let p = params + j * 32
+          for k in 0..<8 {
+            p[k] = c.fir.state[k]; p[8 + k] = c.fir.coeff[k]; p[16 + k] = c.iir.state[k]; p[24 + k] = c.iir.coeff[k]
+          }
+          channels[j] = DovoTrueHdChannel(samples: planes + j * count, firState: p, firCoeff: p + 8,
+                                          firOrder: Int32(c.fir.order), iirState: p + 16, iirCoeff: p + 24,
+                                          iirOrder: Int32(c.iir.order),
+                                          shift: Int32(c.fir.order > 0 ? c.fir.shift : c.iir.shift),
+                                          mask: ~((1 << Int32(s.quantStep[first + j])) - 1))
+        }
+        dovo_truehd_filter_channels(channels.baseAddress!, Int32(n), Int32(count))
+      }
+      for j in 0..<n {
+        let p = params + j * 32
+        for k in 0..<8 {
+          s.channels[first + j].fir.state[k] = p[k]
+          s.channels[first + j].iir.state[k] = p[16 + k]
+        }
+      }
+      for i in 0..<count {
+        samples[from + i].withUnsafeMutableBufferPointer { row in
+          for j in 0..<n { row[first + j] = planes[j * count + i] }
+        }
+      }
+    }
+  }
+
+  /// The FIR + IIR prediction of channel [ch] over [count] samples from [from]: the channel's
+  /// samples go through the SIMD kernel (Simd/dovo_simd_audio_truehd.c) or the Swift reference.
   private func filter(_ s: inout Substream, _ ch: Int, from: Int, count: Int) {
     var c = s.channels[ch]
     let firOrder = c.fir.order, iirOrder = c.iir.order
     let shift = firOrder > 0 ? c.fir.shift : c.iir.shift
     let mask: Int32 = ~((1 << s.quantStep[ch]) - 1)
+    let firCoeff = c.fir.coeff, iirCoeff = c.iir.coeff
+    var firState = c.fir.state, iirState = c.iir.state
+    withUnsafeTemporaryAllocation(of: Int32.self, capacity: count) { buffer in
+      let x = buffer.baseAddress!
+      for i in 0..<count { x[i] = samples[from + i][ch] }
+      if NativeSimd.enabled {
+        dovo_truehd_filter(x, Int32(count), &firState, firCoeff, Int32(firOrder), &iirState, iirCoeff,
+                           Int32(iirOrder), Int32(shift), mask)
+      } else {
+        Self.predictReference(x, count: count, firState: &firState, firCoeff: firCoeff, firOrder: firOrder,
+                              iirState: &iirState, iirCoeff: iirCoeff, iirOrder: iirOrder, shift: shift, mask: mask)
+      }
+      for i in 0..<count { samples[from + i][ch] = x[i] }
+    }
+    c.fir.state = firState
+    c.iir.state = iirState
+    s.channels[ch] = c
+  }
+
+  /// The Swift reference of the prediction filter, in place over [count] contiguous samples.
+  static func predictReference(_ x: UnsafeMutablePointer<Int32>, count: Int, firState: inout [Int32], firCoeff: [Int32],
+                               firOrder: Int, iirState: inout [Int32], iirCoeff: [Int32], iirOrder: Int, shift: Int,
+                               mask: Int32) {
     for i in 0..<count {
       var accum: Int64 = 0
-      for k in 0..<firOrder { accum += Int64(c.fir.state[k]) * Int64(c.fir.coeff[k]) }
-      for k in 0..<iirOrder { accum += Int64(c.iir.state[k]) * Int64(c.iir.coeff[k]) }
+      for k in 0..<firOrder { accum += Int64(firState[k]) * Int64(firCoeff[k]) }
+      for k in 0..<iirOrder { accum += Int64(iirState[k]) * Int64(iirCoeff[k]) }
       let predicted = Int32(truncatingIfNeeded: accum >> Int64(shift))
-      let result = (predicted &+ samples[from + i][ch]) & mask
+      let result = (predicted &+ x[i]) & mask
       // Newest first; the whole history moves, whatever the order (a later block may use more).
       for k in stride(from: 7, to: 0, by: -1) {
-        c.fir.state[k] = c.fir.state[k - 1]
-        c.iir.state[k] = c.iir.state[k - 1]
+        firState[k] = firState[k - 1]
+        iirState[k] = iirState[k - 1]
       }
-      c.fir.state[0] = result
-      c.iir.state[0] = result &- predicted
-      samples[from + i][ch] = result
+      firState[0] = result
+      iirState[0] = result &- predicted
+      x[i] = result
     }
-    s.channels[ch] = c
   }
 
   /// Applies the output substream's primitive matrices to the decoded channels.

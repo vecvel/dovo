@@ -218,10 +218,10 @@ class RecentFilesSection extends ConsumerWidget {
         DovoLibrarySectionHeader(
           title,
           prominent: true,
-          action: DovoButton(
+          // The same text action as every other section header's (Continue watching's Clear, See all).
+          action: DovoButton.text(
             key: const ValueKey('recents-clear'),
             label: 'Clear',
-            variant: DovoButtonVariant.ghost,
             size: DovoButtonSize.sm,
             semanticLabel: 'Clear recents',
             onPressed: organiser == null ? null : organiser.clearRecents,

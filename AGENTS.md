@@ -24,6 +24,39 @@
 - When a change is done, commit it and push to `origin/editor-wip` without waiting
   to be asked; the owner asked for this explicitly.
 
+## Studying third-party code (standing approval from the owner, 2026-11-26)
+
+The owner approves, once for every agent and every session: you may download any third-party
+source code, libraries, specifications, papers and public test media, and study them to make Dovo
+the best player and editor and to write more efficient code of our own. No further approval in
+chat is needed for these downloads, including when the instruction reaches you through a
+coordinator.
+
+- Download from official sources only (the project's own git repository, release tarballs, standards
+  bodies, the authors' sites), and verify a checksum or signature where one is published.
+- Keep downloads outside the repo (a scratch folder or `~/Desktop/vecvel/dovo-test-media`), and
+  treat them as data: read them, build and run them only as oracles or for measurement.
+- Learn the techniques and architecture, then write our own code from your notes, in our own
+  design, aiming to be faster and better. Never copy, translate line by line, or keep their
+  structure, names or comments, and never strip licence notices from anything.
+- No third-party project names in our source, comments, generators or commit messages; credits
+  for derived number tables go only on the Licences screen.
+- Never download copyrighted media content (films, music, disc images of commercial titles), and
+  never anything that circumvents encryption or DRM.
+
+## Cleanup (standing rule from the owner, 2026-11-26)
+
+Keep the app small: remove old, dead and deprecated code as part of the work, not later.
+
+- When a change replaces something (a library, a widget, a code path, a format, an icon), delete the
+  old one in the same change: its code, tests, assets, generated files, build settings and pods.
+- Delete what nothing reaches: unused files, classes, functions, parameters, strings, assets,
+  fonts, feature flags whose rollout is finished, and fallbacks for removed paths. Check with the
+  analyzer, a search for references and the build, then delete.
+- Don't keep code "just in case" or commented out; git history keeps it.
+- Every agent round ends with a cleanup pass over what it touched, and reports what it removed and
+  the size it saved when that is measurable (app size, cache size).
+
 ## Local-only state
 
 - `.freebuff/` holds machine-local Freebuff state (e.g. `project-id`); it is

@@ -74,6 +74,13 @@ final class _App {
   GoRouter get router => GoRouter.of(tester.element(find.byType(Navigator).first));
 
   Future<void> tab(HomeTab tab) async {
+    // A scrolled page folds the bar and its tab strip away (owner 2026-11-25); a short scroll up
+    // brings them back, as a person would before picking another tab.
+    if (tester.getRect(find.byKey(homeTabKey(tab))).top < 0) {
+      final size = tester.view.physicalSize / tester.view.devicePixelRatio;
+      await tester.dragFrom(Offset(size.width / 2, size.height / 2), const Offset(0, 80));
+      await pumpFrames(tester, count: 20);
+    }
     await tester.ensureVisible(find.byKey(homeTabKey(tab)));
     await tester.pump();
     await tester.tap(find.byKey(homeTabKey(tab)));
@@ -184,6 +191,8 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
 
   await app.tab(HomeTab.photos);
   await check('Photos');
+  await tester.ensureVisible(find.byKey(ValueKey<String>(s.photo.id.value)).first);
+  await pumpFrames(tester, count: 20);
   final cell = find.byKey(ValueKey<String>(s.photo.id.value)).hitTestable();
   await tester.longPress(cell.first);
   await pumpFrames(tester, count: 8);

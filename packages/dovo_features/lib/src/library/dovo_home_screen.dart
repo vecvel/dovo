@@ -19,6 +19,8 @@
 // come from [HomeTabSlots]. A section's "See all" pushes the Projects, Playlists or Folders screen
 // ([HomeDestination]); the filter's "Show: All" swaps the tab for the view of every file.
 
+import 'dart:math' as math;
+
 import 'dart:io';
 
 import 'package:dovo_library/dovo_library.dart' show incomingLocalPath;
@@ -734,7 +736,11 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
                   };
             return CustomScrollView(
               key: PageStorageKey('home-screen-scroll-${destination.name}'),
-              slivers: [SliverPadding(padding: padding, sliver: SliverList.list(children: sections))],
+              slivers: [
+                // The frame's header overlays the page's top.
+                const DovoFrameTopInsetSliver(),
+                SliverPadding(padding: padding, sliver: SliverList.list(children: sections)),
+              ],
             );
           },
         );
@@ -776,6 +782,8 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
                 scrolledSeparatorColor: homeTabStripSeparatorColor,
                 separatorWidth: homeTabStripSeparatorWidth,
                 scrollDepth: 2,
+                // Each tab page (and the search's every-file view) keeps its own scroll position.
+                contentKey: (selected, showAll),
                 topBar: LayoutBuilder(
                   builder: (context, constraints) {
                     final insets = dovoLibraryInsets(constraints.maxWidth);
@@ -794,8 +802,11 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
                             child: HomeSearchRow(
                               search: KeyedSubtree(key: const ValueKey('home-slot-search'), child: Builder(builder: search)),
                               // Sort and filter for the current tab; the Home tab has nothing to
-                              // sort, and the search's every-file view has its own chips.
-                              filter: sortable ? HomeSortFilterButton(key: ValueKey('home-filter-${selected.name}'), tab: selected) : null,
+                              // sort. An open search shows its own Close and Sort and filter in
+                              // the field's row (LibrarySearchField), so its hits span the row.
+                              actions: [
+                                if (sortable) HomeSortFilterButton(key: ValueKey('home-filter-${selected.name}'), tab: selected),
+                              ],
                             ),
                           ),
                         const SizedBox(height: DovoSpacing.xs),
@@ -806,17 +817,14 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
                           onSelected: _selectTab,
                           padding: insets,
                         ),
+                        // The one "Filtered: …" capsule of the current tab, part of the header
+                        // so the pages scroll under it like under the strip.
+                        _FilterCapsuleSlot(tab: sortable ? selected : null),
                       ],
                     );
                   },
                 ),
-                body: Column(
-                  children: [
-                    // The one "Filtered: …" capsule of the current tab (always in the tree, so
-                    // the tab pages below keep their state when it appears).
-                    _FilterCapsuleSlot(tab: sortable ? selected : null),
-                    Expanded(
-                      child: Stack(
+                body: Stack(
                   children: [
                     Positioned.fill(
                       child: Builder(
@@ -851,9 +859,6 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
                           child: KeyedSubtree(key: const ValueKey('home-slot-selection-bar'), child: Builder(builder: selectionBar)),
                         ),
                       ),
-                  ],
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -906,7 +911,11 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
             );
             return CustomScrollView(
               key: PageStorageKey('home-tab-scroll-${tab.name}'),
-              slivers: [SliverPadding(padding: padding, sliver: SliverList.list(children: sections))],
+              slivers: [
+                // The frame's header overlays the page's top.
+                const DovoFrameTopInsetSliver(),
+                SliverPadding(padding: padding, sliver: SliverList.list(children: sections)),
+              ],
             );
           },
         );
@@ -1228,7 +1237,8 @@ class _HomeHeaderDelegate extends SliverPersistentHeaderDelegate {
   @override
   Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
     return DovoBarEdge(
-      showLine: shrinkOffset > 0 || overlapsContent,
+      // Pinned headers carry no separator (owner 2026-11-25).
+      showLine: false,
       child: Padding(
         padding: insets.copyWith(top: _top, bottom: 0),
         child: Align(alignment: Alignment.bottomCenter, child: bar),
@@ -1370,25 +1380,71 @@ class _NowPlayingCard extends ConsumerWidget {
                       onPressed: () => ref.read(playerControllerProvider.notifier).togglePlay(),
                     ),
                   const SizedBox(width: 4),
-                  DovoIconButton(
-                    icon: DovoIcons.close,
-                    variant: DovoIconButtonVariant.plain,
-                    size: 40,
-                    tooltip: 'Clear',
-                    onPressed: () => ref.read(queueControllerProvider.notifier).clear(),
+                  // The playback position rings the close button (owner 2026-11-25).
+                  _ProgressRing(
+                    progress: isError ? 0 : progress,
+                    child: DovoIconButton(
+                      icon: DovoIcons.close,
+                      variant: DovoIconButtonVariant.plain,
+                      size: 40,
+                      tooltip: 'Clear',
+                      onPressed: () => ref.read(queueControllerProvider.notifier).clear(),
+                    ),
                   ),
                 ],
               ),
-              if (!isError && progress > 0) ...[
-                const SizedBox(height: DovoSpacing.md),
-                DovoProgressLine(progress: progress),
-              ],
             ],
           ),
         ),
       ),
     );
   }
+}
+
+/// A thin circular progress track around [child] (a 40 pt button), filled clockwise from the top.
+class _ProgressRing extends StatelessWidget {
+  const _ProgressRing({required this.progress, required this.child});
+
+  final double progress;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      foregroundPainter: _RingPainter(progress.clamp(0.0, 1.0)),
+      child: child,
+    );
+  }
+}
+
+class _RingPainter extends CustomPainter {
+  _RingPainter(this.progress);
+
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // The ring's outer edge is the 40 pt circle of the play button beside it; the button's 44 pt
+    // touch area around it stays invisible.
+    const stroke = 2.0;
+    const diameter = 40.0;
+    final ring = Rect.fromCircle(center: size.center(Offset.zero), radius: (diameter - stroke) / 2);
+    final track = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..color = DovoColors.textPrimary.withValues(alpha: 0.14);
+    canvas.drawOval(ring, track);
+    if (progress <= 0) return;
+    final arc = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round
+      ..color = DovoColors.primaryLight;
+    canvas.drawArc(ring, -math.pi / 2, 2 * math.pi * progress, false, arc);
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter old) => old.progress != progress;
 }
 
 class _QuickAction {

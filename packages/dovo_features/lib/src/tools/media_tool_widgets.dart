@@ -31,7 +31,7 @@ class MediaToolPage extends StatelessWidget {
         body: LayoutBuilder(
           builder: (context, constraints) {
             final insets = DovoSpacing.pageInsets(constraints.maxWidth);
-            return ListView(
+            return DovoFrameScrollView(
               padding: insets.copyWith(
                 top: dovoInnerTopInset,
                 bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
@@ -247,7 +247,11 @@ class MediaResultCard extends StatelessWidget {
     required this.caption,
     this.stats = const [],
     this.accent = DovoColors.primaryLight,
+    this.trailing,
   });
+
+  /// A control in the card's top-right corner, beside the eyebrow (a mode switch).
+  final Widget? trailing;
 
   final String eyebrow;
   final String value;
@@ -266,13 +270,20 @@ class MediaResultCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              eyebrow.toUpperCase(),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: DovoTextStyles.micro.copyWith(color: accent, fontWeight: FontWeight.w600, letterSpacing: 0.8),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    eyebrow.toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: DovoTextStyles.micro.copyWith(color: accent, fontWeight: FontWeight.w600, letterSpacing: 0.8),
+                  ),
+                ),
+                if (trailing case final trailing?) ...[const SizedBox(width: DovoSpacing.sm), trailing],
+              ],
             ),
-            const SizedBox(height: 6),
+            SizedBox(height: trailing == null ? 6 : 2),
             Text(
               value,
               maxLines: 2,

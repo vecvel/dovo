@@ -52,9 +52,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dovo_data/dovo_data.dart' show AppStorage, LibraryRepository;
-import 'package:dovo_documents/dovo_documents.dart' show SavedSignaturesSettingsSection;
 import 'package:dovo_domain/dovo_domain.dart' show MediaRef;
-import 'package:dovo_engine/dovo_engine.dart' show MpvFrameGrabber, MpvFrameGrabberSurface;
+import 'package:dovo_engine/dovo_engine.dart' show MpvFrameGrabber, MpvFrameGrabberSurface, PigeonAvPlayerHost;
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/library/file_actions/file_actions.dart';
@@ -65,6 +64,7 @@ import 'package:dovo_features/src/library/home/home_documents_section.dart';
 import 'package:dovo_features/src/library/home/recent_photos_tray.dart';
 import 'package:dovo_features/src/library/import/import_pickers.dart';
 import 'package:dovo_features/src/library/import/import_providers.dart';
+import 'package:dovo_features/src/library/library_widgets.dart' show DovoLibraryFrameScope;
 import 'package:dovo_features/src/library/organise/organise_providers.dart';
 import 'package:dovo_features/src/library/organise/organise_widgets.dart';
 import 'package:dovo_features/src/library/photo_viewer/photo_viewer_actions.dart';
@@ -86,7 +86,6 @@ import 'package:dovo_features/src/library/thumbs/thumbnail_service.dart' show Th
 import 'package:dovo_features/src/more/settings_sections/library_storage_section.dart';
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_library_native/dovo_library_native.dart' show NativeBackupFlags, NativeThumbnails;
-import 'package:dovo_pdf/dovo_pdf.dart' show PdfTool;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:file_selector/file_selector.dart' as file_selector;
 import 'package:flutter/foundation.dart';
@@ -96,7 +95,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqlite3_flutter_libs/sqlite3_flutter_libs.dart' show applyWorkaroundToOpenSqlite3OnOldAndroidVersions;
 
 import 'documents_wiring.dart';
-import 'pdf_tools_wiring.dart' show pdfToolsSupportedProvider, signatureStoreProvider;
 
 /// Whether this build wires the Files & Media Home (`DOVO_FILES_HOME`, default false).
 bool get filesHomeWired => FeatureFlags.filesHomeEnabled;
@@ -379,6 +377,21 @@ Future<LibraryStore> _openStore(String root, BackupFlagPort backup) async {
 /// surface is mounted under the Home ([MpvFrameGrabberSurface]), which stays under every route.
 final MpvFrameGrabber appFrameGrabber = MpvFrameGrabber();
 
+/// Video frames from Dovo's native engine (its own readers and decoders) for files AVFoundation
+/// can't read: iOS, where libmpv is not in the app.
+final class _NativeVideoFrames implements VideoFrameFallback {
+  @override
+  Future<bool> grab({required String path, required int maxPixels, required String outputPath}) async {
+    try {
+      return await PigeonAvPlayerHost.instance
+          .grabFrame(path, maxPixels, outputPath)
+          .timeout(const Duration(seconds: 12), onTimeout: () => false);
+    } on Object {
+      return false;
+    }
+  }
+}
+
 /// Video frames from libmpv for files the platform thumbnailers can't read (MKV and the like).
 final class _MpvVideoFrames implements VideoFrameFallback {
   _MpvVideoFrames(this._grabber);
@@ -395,7 +408,7 @@ Future<ThumbnailService> _openThumbnails(String cache, {required bool native}) {
   final flags = NativeBackupFlags();
   return openThumbnailService(
     cacheDir: cache,
-    videoFallback: _MpvVideoFrames(appFrameGrabber),
+    videoFallback: Platform.isIOS ? _NativeVideoFrames() : _MpvVideoFrames(appFrameGrabber),
     excludeFromBackup: (path) async {
       try {
         await flags.setExcludedFromBackup(path, excluded: true);
@@ -461,7 +474,7 @@ SettingsSections appSettingsSectionsFor(SettingsSections base) {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (privacy != null) privacy(context),
-        const SavedSignaturesPrivacyRows(),
+        // Saved signatures moved to Edit › Document (owner 2026-11-25).
       ],
     ),
     libraryStorage: base.libraryStorage ?? buildLibraryStorageSettingsSection,
@@ -813,7 +826,8 @@ class FilesHomeState extends State<FilesHome> {
 }
 
 /// [home] with the frame grabber's 1×1 surface painted under it (MKV thumbnails, owner 2026-11-23).
-Widget _withFrameGrabber(Widget home) => Stack(
+/// iOS has no libmpv: its thumbnails come from the native engine, which needs no surface.
+Widget _withFrameGrabber(Widget home) => Platform.isIOS ? home : Stack(
       fit: StackFit.expand,
       children: [
         Positioned(left: 0, top: 0, child: MpvFrameGrabberSurface(grabber: appFrameGrabber)),
@@ -857,7 +871,11 @@ class FilesHomePhotosPane extends StatelessWidget {
             key: const ValueKey('s2-photos-two-pane'),
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(width: sidebarWidth, child: sidebar),
+              // The grid scrolls under the frame's header; the sidebar starts below it.
+              SizedBox(
+                width: sidebarWidth,
+                child: Padding(padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top), child: sidebar),
+              ),
               const SizedBox(width: 1, child: divider),
               Expanded(child: photos),
             ],
@@ -868,9 +886,23 @@ class FilesHomePhotosPane extends StatelessWidget {
           key: const ValueKey('s2-photos-stacked'),
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(height: height, child: sidebar),
+            // The band starts below the frame's header; the grid under it is not at the top, so it
+            // takes no inset and doesn't slide the header away.
+            Padding(
+              padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
+              child: SizedBox(height: height, child: sidebar),
+            ),
             const SizedBox(height: 1, child: divider),
-            Expanded(child: photos),
+            Expanded(
+              child: NotificationListener<ScrollNotification>(
+                onNotification: (_) => true,
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeTop: true,
+                  child: DovoLibraryFrameScope.none(child: photos),
+                ),
+              ),
+            ),
           ],
         );
       },
@@ -881,18 +913,3 @@ class FilesHomePhotosPane extends StatelessWidget {
 /// HOM-18's package default for the Documents tab (false); the app shows it from S3 on through
 /// [s3DocumentsShown].
 const bool s2DocumentsShown = documentsFilterShown;
-
-/// Settings › Privacy's saved signatures (HOM-30): shown where the store is wired and the platform
-/// reports the sign tool.
-class SavedSignaturesPrivacyRows extends ConsumerWidget {
-  /// The rows.
-  const SavedSignaturesPrivacyRows({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final store = ref.watch(signatureStoreProvider);
-    final tools = ref.watch(pdfToolsSupportedProvider).valueOrNull ?? const {};
-    if (store == null || !tools.contains(PdfTool.sign)) return const SizedBox.shrink();
-    return SavedSignaturesSettingsSection(key: const ValueKey('settings-saved-signatures'), store: store);
-  }
-}

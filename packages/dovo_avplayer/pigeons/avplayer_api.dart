@@ -7,8 +7,8 @@
 //
 // - One native player per `playerId` (from [AvPlayerHostApi.create]); the Dart engine owns it and
 //   disposes it. Every call on an unknown id is a no-op that replies successfully.
-// - Times are integer milliseconds. Volumes are 0.0–1.0 (the Dart engine maps its 0–300 % scale;
-//   above 100 % stays at 1.0, AVPlayer has no boost). Rates are AVPlayer rates (0.5–2.0 typical,
+// - Times are integer milliseconds. Volumes are 0.0–3.0 (the Dart engine's 0–300 % scale; AVPlayer stops at
+//   1.0, the native engine boosts up to 3.0 with a limiter). Rates are AVPlayer rates (0.5–2.0 typical,
 //   the native side clamps to what the item supports).
 // - The native side pushes [AvStateMsg] through [AvPlayerFlutterApi.onState]: at once after every
 //   change (status, tracks, size, PiP, AirPlay, rate, errors) and every 250 ms while playing. A state
@@ -51,6 +51,9 @@ class AvOpenRequest {
     this.startMs,
     this.title,
     this.artist,
+    this.nativeFallback,
+    this.forceNative,
+    this.headers,
   });
 
   /// A `file://` URL or an http(s) URL (HLS included).
@@ -65,6 +68,85 @@ class AvOpenRequest {
   /// For the Now Playing card while in PiP / AirPlay (never logged).
   String? title;
   String? artist;
+
+  /// An MP4 / MOV that AVPlayer refuses opens in the native engine instead of failing as
+  /// unsupported (the native engine is on).
+  bool? nativeFallback;
+
+  /// Plays in the native engine whatever the extension (the iOS player without libmpv: every file
+  /// AVPlayer can't play, and every setting AVPlayer can't apply, goes here). The native readers
+  /// detect the container from the bytes.
+  bool? forceNative;
+
+  /// HTTP request headers for a link (cookies, referer, user agent, authorization); the native
+  /// engine sends them with every range request.
+  Map<String, String>? headers;
+}
+
+/// The audio processing the native engine applies after decoding (the libmpv audio filters'
+/// replacement): a 10-band equalizer, dynamic range compression and loudness normalization, and the
+/// output downmix.
+class AvAudioFilterMsg {
+  AvAudioFilterMsg({
+    required this.bandFrequencies,
+    required this.bandGainsDb,
+    required this.nightMode,
+    required this.loudnessNormalization,
+    required this.downmix,
+  });
+  List<int> bandFrequencies;
+  List<double> bandGainsDb;
+  bool nightMode;
+  bool loudnessNormalization;
+
+  /// `auto`, `stereo`, `mono` or `5.1`.
+  String downmix;
+}
+
+/// Picture adjustments, each -100…100 with 0 neutral.
+class AvVideoAdjustMsg {
+  AvVideoAdjustMsg({
+    required this.brightness,
+    required this.contrast,
+    required this.saturation,
+    required this.gamma,
+    required this.hue,
+  });
+  double brightness;
+  double contrast;
+  double saturation;
+  double gamma;
+  double hue;
+}
+
+/// How the native engine draws text subtitles (colors are ARGB).
+class AvSubtitleStyleMsg {
+  AvSubtitleStyleMsg({
+    required this.fontFamily,
+    required this.fontSize,
+    required this.fontColor,
+    required this.borderColor,
+    required this.borderSize,
+    required this.backgroundColor,
+    required this.shadowOffset,
+    required this.verticalPosition,
+    required this.scale,
+    required this.overrideAss,
+  });
+  String fontFamily;
+  double fontSize;
+  int fontColor;
+  int borderColor;
+  double borderSize;
+  int backgroundColor;
+  double shadowOffset;
+
+  /// 0–100, 100 = bottom.
+  int verticalPosition;
+  double scale;
+
+  /// Whether the style replaces an ASS subtitle's own styling too.
+  bool overrideAss;
 }
 
 /// One audio, subtitle (legible) or video track.
@@ -102,6 +184,8 @@ class AvStateMsg {
     this.externalRouteName,
     this.errorCode,
     this.errorMessage,
+    this.info,
+    this.chapters,
   });
 
   int playerId;
@@ -129,9 +213,58 @@ class AvStateMsg {
   String? externalRouteName;
   List<AvTrackMsg> tracks;
 
-  /// `unsupported` (hand over to libmpv), `network`, `decode` or `other`, with debug text.
+  /// `unsupported` (hand over to libmpv), `network`, `decode`, `encrypted` (a disc whose streams
+  /// are still encrypted: never handed over) or `other`, with debug text.
   String? errorCode;
   String? errorMessage;
+
+  /// What the open file is and how it plays (the player's statistics); null before it loads.
+  AvMediaInfoMsg? info;
+
+  /// The file's chapters in time order (a Blu-ray playlist's marks); null when it has none.
+  List<AvChapterMsg>? chapters;
+}
+
+/// One chapter: where it starts and its name, when the file gives one.
+class AvChapterMsg {
+  AvChapterMsg({required this.startMs, this.title});
+  int startMs;
+  String? title;
+}
+
+/// The open file's formats and how they are decoded, for the statistics view. Names are plain
+/// ("HEVC Main 10", "E-AC-3", "5.1", "BT.2020", "PQ (HDR10)"); null when unknown.
+class AvMediaInfoMsg {
+  AvMediaInfoMsg({
+    this.container,
+    this.videoCodec,
+    this.audioCodec,
+    this.audioChannels,
+    this.audioSampleRate,
+    this.colorSpace,
+    this.primaries,
+    this.transfer,
+    this.bitDepth,
+    this.decoder,
+    required this.fps,
+    required this.videoBitrateKbps,
+    required this.audioBitrateKbps,
+    required this.droppedFrames,
+  });
+  String? container;
+  String? videoCodec;
+  String? audioCodec;
+  String? audioChannels;
+  int? audioSampleRate;
+  String? colorSpace;
+  String? primaries;
+  String? transfer;
+  String? bitDepth;
+  String? decoder;
+  double fps;
+  double videoBitrateKbps;
+  double audioBitrateKbps;
+  int droppedFrames;
 }
 
 /// MKV / WebM → MP4 without re-encoding the picture (the native engine's rewrap writer:
@@ -159,8 +292,10 @@ class RewrapResult {
 
 @HostApi()
 abstract class AvPlayerHostApi {
+  /// With [nativeFallback], an MP4 / MOV that AVFoundation refuses is asked of the native engine
+  /// (its own MP4 reader) before the answer is no.
   @async
-  AvCanPlayResult canPlay(String url);
+  AvCanPlayResult canPlay(String url, bool nativeFallback);
 
   /// A new native player; returns its id.
   int create();
@@ -213,6 +348,39 @@ abstract class AvPlayerHostApi {
   RewrapResult rewrap(RewrapRequest request);
 
   void cancelRewrap(String jobId);
+
+  /// Writes a frame of the video at [path] (about a tenth of the way in, at most 30 s), scaled so its
+  /// longer side is at most [maxPixels], as PNG to [outputPath]; false when none could be read. Any
+  /// container the native readers know, for thumbnails AVFoundation can't make.
+  @async
+  bool grabFrame(String path, int maxPixels, String outputPath);
+
+  /// Native engine only (AVPlayer files are reopened there first): audio played [delayMs] later
+  /// (negative: earlier) than the picture.
+  void setAudioDelay(int playerId, int delayMs);
+
+  /// Native engine only: subtitles shown [delayMs] later (negative: earlier).
+  void setSubtitleDelay(int playerId, int delayMs);
+
+  /// Native engine only: the audio processing chain.
+  void setAudioFilter(int playerId, AvAudioFilterMsg filter);
+
+  /// Native engine only: picture adjustments.
+  void setVideoAdjust(int playerId, AvVideoAdjustMsg adjust);
+
+  /// Native engine only: deinterlacing forced on (otherwise automatic from the stream's flags).
+  void setDeinterlace(int playerId, bool on);
+
+  /// Native engine only: the text-subtitle style.
+  void setSubtitleStyle(int playerId, AvSubtitleStyleMsg style);
+
+  /// Native engine only: [trackId] as the secondary subtitle at the top of the picture (null:
+  /// none).
+  void setSecondarySubtitle(int playerId, String? trackId);
+
+  /// Native engine only: loads a subtitle file and selects it; false when it can't be read.
+  @async
+  bool addSubtitleFile(int playerId, String path);
 }
 
 @FlutterApi()

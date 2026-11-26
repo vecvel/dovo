@@ -24,6 +24,8 @@ import 'package:dovo_features/src/library/filters/home_tab_options.dart';
 import 'package:dovo_features/src/library/filters/sort_filter_sheet.dart';
 import 'package:dovo_features/src/library/home/home_tab_strip.dart' show HomeTabStrip;
 import 'package:dovo_features/src/library/search/library_search_field.dart';
+import 'package:dovo_features/src/library/search/name_search_controller.dart' show nameSearchControllerProvider;
+import 'package:dovo_features/src/library/search/search_sort_filter.dart';
 import 'package:dovo_features/src/library/tabs/all_tab.dart';
 import 'package:dovo_features/src/library/tabs/videos_tab.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
@@ -235,22 +237,10 @@ void main() {
       expect(find.descendant(of: section, matching: find.byType(HomeProjectCard)), findsNWidgets(2));
       expect(find.descendant(of: section, matching: find.text('Project 0')), findsOneWidget);
       expect(find.descendant(of: section, matching: find.text('Project 2')), findsNothing);
+      // One Projects screen (owner 2026-11-25): See all opens the editor's own list directly.
       await _tapKey(tester, 'home-projects-see-all');
-      final screen = _screen(HomeDestination.projects);
-      expect(screen, findsOneWidget);
-      expect(find.descendant(of: screen, matching: find.byType(HomeProjectCard)), findsNWidgets(5));
-      // Manage in the top bar opens the editor's own list; New project is the screen's primary.
-      await tester.tap(find.descendant(of: screen, matching: find.byKey(const ValueKey('home-projects-manage'))));
-      await tester.pump();
       expect(calls.manage, 1);
-      await tester.tap(find.descendant(of: screen, matching: find.byKey(const ValueKey('home-projects-new'))));
-      await tester.pump();
-      expect(calls.created, 1);
-      await tester.tap(find.descendant(of: screen, matching: find.byKey(const ValueKey('home-project-p4'))));
-      await tester.pump();
-      expect(calls.opened, ['p4']);
-      await _back(tester);
-      expect(screen, findsNothing);
+      expect(_screen(HomeDestination.projects), findsNothing);
       await finishHome(tester, env);
     });
 
@@ -467,7 +457,7 @@ void main() {
       await finishHome(tester, env);
     });
 
-    testWidgets('opening the search lists every file in place of the tab; Cancel and the tabs close it', (tester) async {
+    testWidgets('opening the search lists every file in place of the tab; Close and the tabs close it', (tester) async {
       final env = await _pump(
         tester,
         _home(_Calls(), slots: _editorSlots(all: (_) => const Text('ALL BODY'), search: (_) => LibrarySearchField(onOpen: (_) {}))),
@@ -480,13 +470,28 @@ void main() {
       expect(find.byKey(homeAllPageKey).hitTestable(), findsOneWidget);
       expect(find.text('ALL BODY').hitTestable(), findsOneWidget);
       expect(_page(HomeTab.videos).hitTestable(), findsNothing);
-      // The every-file view has no Sort and filter button of its own; Cancel closes it.
+      // The tab's Sort and filter gives way to the search's own buttons after the field: Close and
+      // the every-file view's Sort and filter, square, as tall as the field, in that order.
       expect(find.byKey(HomeSortFilterLabels.button), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('library-search-cancel')));
+      final close = find.byKey(const ValueKey('library-search-close'));
+      final filter = find.byKey(SearchSortFilterLabels.button);
+      final fieldRect = tester.getRect(field);
+      expect(tester.getRect(close).left, greaterThan(fieldRect.right));
+      expect(tester.getRect(filter).left, greaterThan(tester.getRect(close).right));
+      for (final button in [close, filter]) {
+        expect(tester.getSize(button).width, moreOrLessEquals(fieldRect.height, epsilon: 0.5));
+        expect(tester.getSize(button).height, moreOrLessEquals(fieldRect.height, epsilon: 0.5));
+      }
+      expect(find.text('Cancel'), findsNothing);
+      expect(find.tooltip('Close search'), findsOneWidget);
+      expect(find.bySemanticsLabel('Close search'), findsOneWidget);
+      expect(find.tooltip('Sort and filter'), findsOneWidget);
+      await tester.tap(close);
       await pumpFrames(tester, count: 4);
       expect(_selected(tester), HomeTab.videos);
       expect(find.text('ALL BODY').hitTestable(), findsNothing);
-      expect(find.byKey(const ValueKey('library-search-cancel')), findsNothing);
+      expect(close, findsNothing);
+      expect(filter, findsNothing);
 
       // Picking a tab closes it too.
       await tester.tap(field);
@@ -539,6 +544,84 @@ void main() {
       await tester.enterText(find.byType(EditableText), '');
       await pumpFrames(tester);
       expect(find.byKey(const ValueKey('library-search-count')), findsNothing);
+      expect(shown(), entries.keys.toSet());
+      expect(tester.takeException(), isNull);
+      await lib.close(tester);
+      await env.dispose();
+    });
+
+    testWidgets("the search's Sort and filter: chips that apply at once, a dot while on, reset on Close",
+        (tester) async {
+      useFilesHome(true);
+      useSurface(tester, const TestSurface(Size(1280, 3000), 1.0));
+      final env = await LibraryTestEnv.create();
+      final lib = await FixtureLibrary.open(tester);
+      final entries = await lib.seedFixture(tester);
+      await tester.pumpWidget(libraryTestApp(
+        env,
+        DovoHomeScreen(
+          onOpenPlayer: () {},
+          onOpenFolder: (_) {},
+          onOpenPlaylist: (_) {},
+          tabSlots: HomeTabSlots(
+            all: (_) => const AllTab(),
+            search: (_) => LibrarySearchField(hint: 'Search everything', onOpen: (_) {}),
+          ),
+        ),
+        overrides: [libraryStoreProvider.overrideWithValue(lib.store)],
+      ));
+      await pumpFrames(tester);
+      final container = ProviderScope.containerOf(tester.element(find.byType(DovoHomeScreen)));
+      Set<String> shown() => {
+            for (final e in entries.values)
+              if (find.byKey(ValueKey('library-entry-${e.id.value}')).hitTestable().evaluate().isNotEmpty) e.displayName,
+          };
+      bool chosen(Key chip) => tester.widget<DovoChoiceChip>(find.byKey(chip)).selected;
+      Future<void> tapAndSettle(Finder target) async {
+        await tester.tap(target);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+
+      await tester.tap(find.byType(EditableText));
+      await pumpFrames(tester, count: 4);
+      expect(shown(), entries.keys.toSet());
+      expect(find.byKey(SearchSortFilterLabels.dot), findsNothing, reason: 'the default choice carries no dot');
+
+      await tapAndSettle(find.byKey(SearchSortFilterLabels.button));
+      expect(find.byKey(SearchSortFilterLabels.sheet), findsOneWidget);
+      expect(find.text('Sort by'), findsOneWidget);
+      expect(find.text('Type'), findsOneWidget);
+      for (final sort in LibraryAllSort.values) {
+        expect(chosen(SearchSortFilterLabels.sort(sort)), sort == LibraryAllSort.newest);
+      }
+      for (final type in LibraryAllType.values) {
+        expect(chosen(SearchSortFilterLabels.type(type)), type == LibraryAllType.all);
+      }
+
+      // A tap applies at once: the grid, the hits' kinds and the check follow; the sheet stays.
+      await tapAndSettle(find.byKey(SearchSortFilterLabels.type(LibraryAllType.videos)));
+      expect(find.byKey(SearchSortFilterLabels.sheet), findsOneWidget);
+      expect(chosen(SearchSortFilterLabels.type(LibraryAllType.videos)), isTrue);
+      expect(chosen(SearchSortFilterLabels.type(LibraryAllType.all)), isFalse);
+      expect(container.read(nameSearchControllerProvider).kinds, {FileKind.video});
+      await tapAndSettle(find.byKey(SearchSortFilterLabels.sort(LibraryAllSort.name)));
+      expect(chosen(SearchSortFilterLabels.sort(LibraryAllSort.name)), isTrue);
+      expect(container.read(libraryAllOptionsProvider), (sort: LibraryAllSort.name, type: LibraryAllType.videos));
+
+      await tapAndSettle(find.tooltip('Close'));
+      expect(find.byKey(SearchSortFilterLabels.sheet), findsNothing);
+      expect(shown(), {'Holiday.mp4', 'Interview.mov'});
+      expect(find.byKey(SearchSortFilterLabels.dot), findsOneWidget);
+      expect(find.bySemanticsLabel('Sort and filter: Name, Videos'), findsOneWidget);
+
+      // Close ends the search and its sort and filter.
+      await tapAndSettle(find.byKey(const ValueKey('library-search-close')));
+      expect(container.read(libraryAllOptionsProvider), libraryAllDefaultOptions);
+      expect(container.read(nameSearchControllerProvider).kinds, isNull);
+      await tester.tap(find.byType(EditableText));
+      await pumpFrames(tester, count: 4);
+      expect(find.byKey(SearchSortFilterLabels.dot), findsNothing);
       expect(shown(), entries.keys.toSet());
       expect(tester.takeException(), isNull);
       await lib.close(tester);

@@ -89,7 +89,7 @@ void main() {
     expect(container.read(queueControllerProvider).items.single.isRemote, isTrue);
 
     GoRouter.of(tester.element(find.byType(DovoPlayerScreen))).pop();
-    await pumpFrames(tester, count: 10);
+    await pumpFrames(tester, count: 30);
 
     expect(find.byType(DovoPlayerScreen), findsNothing);
     expect(find.text('Now playing'), findsOneWidget);
