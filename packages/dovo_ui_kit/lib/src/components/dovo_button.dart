@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'dovo_row_layout.dart';
+
 import '../foundation/dovo_internal.dart';
 import '../theme/dovo_depth.dart';
 import '../theme/dovo_theme.dart';
@@ -21,7 +23,7 @@ enum DovoButtonSize {
   field,
 }
 
-class DovoButton extends StatelessWidget {
+class DovoButton extends StatelessWidget implements DovoEdgeBleed {
   const DovoButton({
     super.key,
     required this.label,
@@ -148,16 +150,31 @@ class DovoButton extends StatelessWidget {
     };
   }
 
+  /// A button without a fill draws only its label: its padding is target, not drawing.
+  @override
+  double edgeBleed(BuildContext context) => switch (variant) {
+        DovoButtonVariant.text => _textPadding,
+        DovoButtonVariant.ghost => _metrics.hPad,
+        _ => 0,
+      };
+
+  /// A text action's side padding: it sits close to its edge (section headers, toasts).
+  static const double _textPadding = 6;
+
+  ({double height, double hPad, double fontSize, double iconSize, double gap, BorderRadius radius}) get _metrics =>
+      switch (size) {
+        DovoButtonSize.sm => (height: 32.0, hPad: 12.0, fontSize: 13.0, iconSize: 16.0, gap: 6.0, radius: DovoRadius.thumbAll),
+        DovoButtonSize.md => (height: 40.0, hPad: 16.0, fontSize: 15.0, iconSize: 18.0, gap: 8.0, radius: DovoRadius.controlAll),
+        DovoButtonSize.lg => (height: 48.0, hPad: 20.0, fontSize: 15.0, iconSize: 20.0, gap: 8.0, radius: DovoRadius.controlAll),
+        DovoButtonSize.field =>
+          (height: DovoSpacing.controlHeight, hPad: 16.0, fontSize: 15.0, iconSize: 18.0, gap: 8.0, radius: DovoRadius.controlAll),
+      };
+
   @override
   Widget build(BuildContext context) {
     final enabled = onPressed != null;
     final colors = _colorsFor(variant);
-    final (height, hPad, fontSize, iconSize, gap, radius) = switch (size) {
-      DovoButtonSize.sm => (32.0, 12.0, 13.0, 16.0, 6.0, DovoRadius.thumbAll),
-      DovoButtonSize.md => (40.0, 16.0, 15.0, 18.0, 8.0, DovoRadius.controlAll),
-      DovoButtonSize.lg => (48.0, 20.0, 15.0, 20.0, 8.0, DovoRadius.controlAll),
-      DovoButtonSize.field => (DovoSpacing.controlHeight, 16.0, 15.0, 18.0, 8.0, DovoRadius.controlAll),
-    };
+    final (:height, :hPad, :fontSize, :iconSize, :gap, :radius) = _metrics;
     final fg = colors.foreground;
 
     return DovoPressable.builder(
@@ -169,8 +186,7 @@ class DovoButton extends StatelessWidget {
           duration: DovoMotion.fast,
           curve: DovoMotion.curve,
           constraints: BoxConstraints(minHeight: height, minWidth: height),
-          // A text action sits close to its edge (section headers, toasts).
-          padding: EdgeInsets.symmetric(horizontal: variant == DovoButtonVariant.text ? 6 : hPad, vertical: 4),
+          padding: EdgeInsets.symmetric(horizontal: variant == DovoButtonVariant.text ? _textPadding : hPad, vertical: 4),
           decoration: _frame(variant, dovoInteractiveFill(colors.fill, state), radius),
           foregroundDecoration: DovoDepth.focusRing(focused: state.focused, borderRadius: radius),
           child: Row(

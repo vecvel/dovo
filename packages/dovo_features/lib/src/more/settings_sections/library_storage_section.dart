@@ -61,7 +61,7 @@ class LibraryStorageSettingsSection extends ConsumerWidget {
           ],
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(DovoSpacing.xs, DovoSpacing.sm, DovoSpacing.xs, 0),
+          padding: const EdgeInsets.fromLTRB(DovoRowMetrics.inset, DovoSpacing.sm, DovoRowMetrics.inset, 0),
           child: Text(android ? androidNote : appleNote, style: DovoTextStyles.caption),
         ),
       ],
@@ -85,23 +85,18 @@ class _SizeRow extends StatelessWidget {
       label: '$title, $size, $subtitle',
       excludeSemantics: true,
       child: DovoLibraryRow(
-        leading: DovoIconTile(icon, size: 40),
+        leading: DovoIconTile(icon),
         title: title,
         subtitle: subtitle,
         subtitleMaxLines: 2,
-        // The row leaves 4 pt for trailing buttons (which pad themselves); the size gets the other
-        // 8 so it sits as far from the right edge as the icon tile does from the left.
-        trailing: Padding(
-          padding: const EdgeInsetsDirectional.only(end: DovoSpacing.sm),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 96),
-            child: Text(
-              size,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.end,
-              style: DovoTextStyles.caption.copyWith(color: DovoColors.textPrimary),
-            ),
+        trailing: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 96),
+          child: Text(
+            size,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.end,
+            style: DovoTextStyles.caption.copyWith(color: DovoColors.textPrimary),
           ),
         ),
       ),

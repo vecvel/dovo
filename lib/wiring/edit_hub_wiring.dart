@@ -27,7 +27,7 @@
 import 'dart:async';
 
 import 'package:dovo_documents/dovo_documents.dart';
-import 'package:dovo_features/chrome.dart' show DovoFrameScrollView, DovoLibraryFrame, DovoLibraryTopBar;
+import 'package:dovo_features/chrome.dart' show DovoFrameScrollView, DovoLibraryFrame, DovoLibraryTopBar, dovoInnerTopInset;
 import 'package:dovo_features/dovo_features.dart' show HomeProject;
 import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/library/file_actions/file_actions.dart'
@@ -580,21 +580,20 @@ class _SavedSignaturesPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: DovoColors.background,
-      child: DovoLibraryFrame(
+    // A Scaffold, like every pushed page: its Material gives the texts the kit's style.
+    return Scaffold(
+      backgroundColor: DovoColors.background,
+      body: DovoLibraryFrame(
         topBar: DovoLibraryTopBar(
           title: 'Saved signatures',
           subtitle: 'Used by Sign in any PDF',
           onBack: () => Navigator.of(context).maybePop(),
         ),
-        body: Builder(
-          builder: (context) => DovoFrameScrollView(
-            padding: EdgeInsets.fromLTRB(
-              DovoSpacing.lg,
-              DovoSpacing.md,
-              DovoSpacing.lg,
-              MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
+        body: LayoutBuilder(
+          builder: (context, constraints) => DovoFrameScrollView(
+            padding: DovoSpacing.pageInsets(constraints.maxWidth).copyWith(
+              top: dovoInnerTopInset,
+              bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
             ),
             children: [SavedSignaturesSettingsSection(store: store)],
           ),

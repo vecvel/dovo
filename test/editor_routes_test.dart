@@ -211,8 +211,10 @@ void main() {
         await app.go('/settings');
         final row = find.byKey(const ValueKey('settings-video-editor'));
         expect(row, findsOneWidget);
-        await tester.ensureVisible(row);
-        await tester.tap(row);
+        // Centred, not at the top edge where the floating top bar covers it.
+        await Scrollable.ensureVisible(tester.element(row), alignment: 0.5);
+        await pumpFrames(tester);
+        await tester.tap(row.hitTestable());
         await pumpFrames(tester, count: 10);
         expect(app.location, editorSettingsLocation);
         expect(find.byType(EditorSettingsScreen), findsOneWidget);

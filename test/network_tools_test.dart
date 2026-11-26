@@ -477,7 +477,7 @@ void main() {
       final card = find.ancestor(of: find.text('Playable'), matching: find.byType(DovoSurface)).first;
       expect(
         tester.getSize(find.widgetWithText(DovoButton, 'Play in Dovo')).width,
-        tester.getSize(card).width - 2 * DovoSpacing.lg,
+        tester.getSize(card).width - 2 * DovoRowMetrics.inset,
       );
       await tester.tap(find.text('Play in Dovo'));
       await pumpFrames(tester);

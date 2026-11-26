@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../theme/dovo_theme.dart';
 import '../theme/dovo_tokens.dart';
 import 'dovo_button.dart';
+import 'dovo_row_layout.dart';
 
 class DovoSectionHeader extends StatelessWidget {
   const DovoSectionHeader(
@@ -17,7 +18,7 @@ class DovoSectionHeader extends StatelessWidget {
     this.large = false,
     this.actionLabel,
     this.onAction,
-  }) : padding = padding ?? (large ? const EdgeInsets.fromLTRB(0, DovoSpacing.section, 0, 8) : const EdgeInsets.fromLTRB(4, 16, 4, 8));
+  }) : padding = padding ?? (large ? const EdgeInsets.fromLTRB(0, DovoSpacing.section, 0, 8) : const EdgeInsets.fromLTRB(DovoRowMetrics.inset, 16, DovoRowMetrics.inset, 8));
 
   /// A §8 Home/tab section header: 20/700 white title, [DovoSpacing.section] (20) above and 8 below, with an optional
   /// `primaryLight` text action ("See all", "New", "Add").

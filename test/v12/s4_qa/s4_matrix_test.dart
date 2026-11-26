@@ -35,6 +35,7 @@ import 'dart:io';
 import 'package:dovo/app.dart';
 import 'package:dovo/router/app_router.dart' show appNavigatorKey;
 import 'package:dovo/wiring/documents_wiring.dart';
+import 'package:dovo/wiring/edit_hub_wiring.dart' show openEditHubSavedSignatures;
 import 'package:dovo/wiring/files_home_wiring.dart';
 import 'package:dovo/wiring/pdf_tools_wiring.dart';
 import 'package:dovo_documents/dovo_documents.dart';
@@ -48,7 +49,6 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../library_test_utils.dart';
 import '../../tooltip_finder.dart';
@@ -313,9 +313,7 @@ final class _App {
   }
 
   Future<void> tab(HomeTab tab) async {
-    await tester.ensureVisible(find.byKey(homeTabKey(tab)));
-    await tester.pump();
-    await tester.tap(find.byKey(homeTabKey(tab)));
+    await tapHomeTab(tester, tab);
     await pumpFrames(tester, count: 8);
   }
 
@@ -377,7 +375,9 @@ final class _App {
 
   Future<void> reveal(Finder target) async {
     if (target.hitTestable().evaluate().isNotEmpty) return;
-    final lists = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down);
+    // The vertical list on screen (pages kept alive offstage, the More page among them, have
+    // their own lists further down the tree).
+    final lists = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).hitTestable();
     await tester.scrollUntilVisible(target, 120, scrollable: lists.last, maxScrolls: 80);
     await pumpFrames(tester);
   }
@@ -651,14 +651,14 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
   await app.tapTooltip('Back');
   await app.settle();
 
-  // Settings › Privacy.
-  unawaited(GoRouter.of(appNavigatorKey.currentContext!).push('/settings'));
+  // Edit › Document › Saved signatures (moved out of Settings › Privacy, owner 2026-11-25).
+  unawaited(openEditHubSavedSignatures(appNavigatorKey.currentContext!, store));
   await app.settle(frames: 12);
   final rowFinder = find.byKey(const ValueKey('privacy-saved-signatures'));
   await app.reveal(rowFinder);
   await app.settle(frames: 8);
   expect(rowFinder, findsOneWidget);
-  await check('Settings › Privacy saved signatures');
+  await check('Edit › Saved signatures');
   await app.popTop();
 }
 

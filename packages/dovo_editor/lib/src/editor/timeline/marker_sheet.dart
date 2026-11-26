@@ -628,7 +628,7 @@ class _MarkerEditViewState extends State<MarkerEditView> {
         ),
         if (leftText != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+            padding: const EdgeInsets.fromLTRB(DovoRowMetrics.inset, 4, DovoRowMetrics.inset, 0),
             child: Text(leftText, style: _font(DovoTextStyles.caption)),
           ),
         const SizedBox(height: 16),

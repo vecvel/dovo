@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+
+import 'dovo_row_layout.dart';
 import 'package:flutter/services.dart';
 
 import '../foundation/dovo_internal.dart';
@@ -734,7 +736,7 @@ class _DovoDropdownTrigger extends StatelessWidget {
   }
 }
 
-class DovoMenuIconTrigger extends StatelessWidget {
+class DovoMenuIconTrigger extends StatelessWidget implements DovoEdgeBleed {
   const DovoMenuIconTrigger({
     super.key,
     required this.icon,
@@ -763,6 +765,9 @@ class DovoMenuIconTrigger extends StatelessWidget {
   final DovoIconButtonVariant variant;
   final double menuWidth;
   final DovoMenuAlignment alignment;
+
+  @override
+  double edgeBleed(BuildContext context) => dovoIconButtonBleed(context, variant: variant, size: size, iconSize: iconSize);
 
   @override
   Widget build(BuildContext context) {

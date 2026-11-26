@@ -55,12 +55,12 @@ class MediaInfoGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     return DovoSurface(
       color: DovoColors.surface,
-      padding: const EdgeInsets.all(DovoSpacing.xs),
+      padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (var i = 0; i < rows.length; i++) ...[
-            if (i > 0) const DovoRowDivider(indent: 12),
+            if (i > 0) const DovoRowDivider(),
             rows[i],
           ],
         ],
@@ -91,7 +91,7 @@ class MediaInfoRow extends StatelessWidget {
     );
     return MergeSemantics(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+        padding: const EdgeInsets.all(DovoRowMetrics.inset),
         child: LayoutBuilder(
           builder: (context, constraints) {
             final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
@@ -138,7 +138,7 @@ class MediaToolFootnote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+      padding: const EdgeInsets.fromLTRB(DovoRowMetrics.inset, 10, DovoRowMetrics.inset, 0),
       child: Text(text, style: DovoTextStyles.caption.copyWith(fontSize: 13, height: 1.4)),
     );
   }
@@ -263,7 +263,7 @@ class MediaResultCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return DovoSurface(
       shadow: DovoShadow.subtle,
-      padding: const EdgeInsets.all(DovoSpacing.lg),
+      padding: const EdgeInsets.all(DovoRowMetrics.inset),
       child: Semantics(
         container: true,
         liveRegion: true,

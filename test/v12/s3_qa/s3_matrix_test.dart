@@ -237,9 +237,7 @@ final class _App {
   }
 
   Future<void> tab(HomeTab tab) async {
-    await tester.ensureVisible(find.byKey(homeTabKey(tab)));
-    await tester.pump();
-    await tester.tap(find.byKey(homeTabKey(tab)));
+    await tapHomeTab(tester, tab);
     await pumpFrames(tester, count: 8);
   }
 
