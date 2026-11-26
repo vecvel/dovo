@@ -73,19 +73,25 @@ struct VfwBitmapHeader {
 enum VfwVideoDecoders {
   typealias Factory = (VfwBitmapHeader, MediaTrack) -> NativeVideoDecoder?
 
-  static let factories: [String: Factory] = [
-    "WMV3": Vc1Decoder.make,
-    "WMVP": Vc1Decoder.make,
-    "WVC1": Vc1Decoder.make,
-    "WMVA": Vc1Decoder.make,
-    "WVP2": Vc1Decoder.make,
-    "WMV1": { WmvDecoder.make(track: $1) },
-    "WMV2": { WmvDecoder.make(track: $1) },
-    "MP43": { WmvDecoder.make(track: $1) },
-  ]
+  static let factories: [String: Factory] = {
+    var all: [String: Factory] = [
+      "WMV3": Vc1Decoder.make,
+      "WMVP": Vc1Decoder.make,
+      "WVC1": Vc1Decoder.make,
+      "WMVA": Vc1Decoder.make,
+      "WVP2": Vc1Decoder.make,
+    ]
+    // Windows Media Video 7 / 8 and MS-MPEG-4 v1-v3 under all their FourCCs.
+    for tag in WmvDecoder.fourCCs.keys { all[tag] = { WmvDecoder.make(track: $1) } }
+    return all
+  }()
+
+  /// The largest picture side a VFW header may give (a damaged one asks for gigabytes).
+  static let maxSide = 16384
 
   static func make(for track: MediaTrack) -> NativeVideoDecoder? {
-    guard let header = VfwBitmapHeader.of(track) else { return nil }
+    guard let header = VfwBitmapHeader.of(track), abs(header.width) <= maxSide, abs(header.height) <= maxSide,
+          abs(track.width) <= maxSide, abs(track.height) <= maxSide else { return nil }
     if let factory = factories[header.fourCC] { return factory(header, track) }
     return VfwFamilyDecoders.make(track)
   }

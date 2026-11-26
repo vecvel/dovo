@@ -39,9 +39,10 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
   // Geometry and pictures.
   private var mbW = 0, mbH = 0, mbCount = 0
   /// Where a reference's edge samples start repeating outwards: the macroblock grid (the samples
-  /// decoded past the display size stay part of the reference), as encoders predict.
-  private var edgeWidth: Int { mbW * 16 }
-  private var edgeHeight: Int { mbH * 16 }
+  /// decoded past the display size stay part of the reference), as encoders predict; the display
+  /// size for the old encoders that padded from there.
+  private var edgeWidth: Int { quirks.displayEdges ? width : mbW * 16 }
+  private var edgeHeight: Int { quirks.displayEdges ? height : mbH * 16 }
   private var store: MbStore?
   private var older: M4vFrame?
   private var previous: M4vFrame?
@@ -57,8 +58,16 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
   private var lastNonBTicks = 0
   private var ppTicks = 0
   private var pbTicks = 0
+  private var ppFieldTicks = 4, pbFieldTicks = 2
+  private var frameTicks = 0
   private var maxTicks = Int.min
   private var anchor: (ticks: Int, ns: Int64)?
+
+  /// The encoder that wrote the stream (user data, else the container's FourCC) and the decoding
+  /// behaviour that follows from it.
+  private var encoder = M4vEncoder()
+  private let fourCC: String?
+  private var quirks = M4vQuirks()
 
   // The picture being decoded.
   private var vop = M4vVop()
@@ -124,8 +133,9 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
   private var timeBitsCandidates: Set<Int>?
   private static let workers = DispatchQueue(label: "dovo.m4v.b", qos: .userInitiated, attributes: .concurrent)
 
-  init(syntax: Syntax, config: Data?, defaultDurationNs: Int64?) {
+  init(syntax: Syntax, config: Data?, defaultDurationNs: Int64?, fourCC: String? = nil) {
     self.syntax = syntax
+    self.fourCC = fourCC
     self.defaultDurationNs = defaultDurationNs
     if let config, syntax == .mpeg4 {
       buffer.load(config)
@@ -233,6 +243,15 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
       var r = M4vBitReader(buffer, from: at + 1, to: range.upperBound)
       let code = buffer.bytes[at]
       switch code {
+      case 0xB2:
+        // user_data: up to 255 bytes of text before the next start code.
+        var text: [UInt8] = []
+        var i = at + 1
+        while i < range.upperBound, text.count < 255, !buffer.startCode(at: i) {
+          text.append(buffer.bytes[i])
+          i += 1
+        }
+        encoder.read(text)
       case 0xB5:
         if r.flag() {
           visualVerid = r.read(4)
@@ -261,19 +280,40 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
   private func clockTicks(_ v: M4vVop, _ vol: M4vVol) -> Int {
     let res = max(vol.timeResolution, 1)
     if v.type != .b {
-      lastTimeBase = timeBase
-      timeBase += v.moduloTimeBase
-      let t = timeBase * res + v.timeIncrement
-      if v.coded {
-        ppTicks = t - lastNonBTicks
-        lastNonBTicks = t
+      var base = timeBase + v.moduloTimeBase
+      var t = base * res + v.timeIncrement
+      // One encoder (FourCC UMP4) leaves out the second boundaries: time never runs backwards.
+      if fourCC == "UMP4", t < lastNonBTicks {
+        base += 1
+        t += res
       }
+      // The placeholder after a packed pair repeats a time already decoded and leaves the clock
+      // alone; any other VOP, coded or not, moves it (a not-coded one still sets the distance the
+      // next B-pictures scale by).
+      if !v.coded, t <= maxTicks { return t }
+      lastTimeBase = timeBase
+      timeBase = base
+      ppTicks = t - lastNonBTicks
+      lastNonBTicks = t
       return t
     }
     let t = (lastTimeBase + v.moduloTimeBase) * res + v.timeIncrement
     pbTicks = ppTicks - (lastNonBTicks - t)
+    // Field distances for direct mode on interlaced streams, in field periods counted from the
+    // past reference (one frame period being the first B-picture's distance).
+    if frameTicks == 0 { frameTicks = max(pbTicks, 1) }
+    func fields(_ ticks: Int) -> Int { Self.roundedDiv(ticks, frameTicks) }
+    let origin = fields(lastNonBTicks - ppTicks)
+    ppFieldTicks = (fields(lastNonBTicks) - origin) * 2
+    pbFieldTicks = (fields(t) - origin) * 2
+    if ppFieldTicks <= pbFieldTicks || pbFieldTicks <= 1 {
+      ppFieldTicks = 4
+      pbFieldTicks = 2
+    }
     return t
   }
+
+  private static func roundedDiv(_ a: Int, _ b: Int) -> Int { (a >= 0 ? a + b / 2 : a - b / 2) / b }
 
   // MARK: - Pictures
 
@@ -364,6 +404,9 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
     context.interlaced = interlaced
     context.ppTicks = ppTicks
     context.pbTicks = pbTicks
+    context.ppFieldTicks = ppFieldTicks
+    context.pbFieldTicks = pbFieldTicks
+    context.quirks = quirks
     context.buffer.load(packetData)
     let job = BJob(frame: frame, past: past, future: future, store: store, context: context, ns: ns)
     jobs.append(job)
@@ -393,6 +436,11 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
       if header.type != .b { maxTicks = max(maxTicks, ticks) }
     }
     if header.reducedResolution { return }
+    if syntax == .mpeg4 {
+      var identity = encoder
+      identity.apply(fourCC: fourCC, vol: vol)
+      quirks = M4vQuirks(identity)
+    }
     switch header.type {
     case .i: break
     case .p, .s: guard refCount >= 1 else { return }
@@ -459,7 +507,8 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
   private var resyncLength: Int {
     switch vop.type {
     case .i: return 17
-    case .b: return 16 + max(vop.fcodeForward, vop.fcodeBackward)
+    // At least 17 zeros in B-VOPs, even when both f_codes are 1 (14496-2 6.3.5.2).
+    case .b: return 16 + max(vop.fcodeForward, vop.fcodeBackward, 2)
     default: return 16 + vop.fcodeForward
     }
   }
@@ -670,15 +719,21 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
     let p = predictor(mbx: mbx, mby: mby, block: 0)
     if h.fieldPred {
       store.type[mb] = MbKind.field
-      let fp = SIMD2<Int32>(p.x, p.y >> 1)
+      // Field vectors are in field lines: the predictor's vertical part halves (towards zero).
+      let fp = SIMD2<Int32>(p.x, p.y / 2)
       guard let top = readVector(&r, pred: fp, fcode: fcode), let bottom = readVector(&r, pred: fp, fcode: fcode) else {
         return false
       }
       h.mv[0] = top
       h.mv[1] = bottom
-      // Neighbours predict from the average in frame units.
-      let avg = SIMD2<Int32>((top.x + bottom.x) >> 1, top.y + bottom.y)
+      // Neighbours predict from the two fields' mean in frame units (odd horizontal sums round
+      // away from the even position); B-pictures' direct mode reads the fields themselves.
+      let sx = top.x + bottom.x
+      let avg = SIMD2<Int32>((sx >> 1) | (sx & 1), top.y + bottom.y)
       for k in 0..<4 { store.mvs[mb * 4 + k] = avg }
+      store.fieldMvs[mb * 2] = top
+      store.fieldMvs[mb * 2 + 1] = bottom
+      store.fieldRefs[mb] = UInt8(h.fieldRefs)
       return true
     }
     store.type[mb] = MbKind.inter
@@ -748,8 +803,29 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
   /// Chroma half-sample vector from one luma vector (H.263 rounding: quarter positions to half).
   @inline(__always)
   private func chromaVector(_ v: Int32) -> Int32 {
-    let half = qpel ? v / 2 : v
+    var half = v
+    if qpel {
+      // Quarter-sample vectors halve towards zero; some encoders rounded up, or by a table.
+      switch quirks.qpelChroma {
+      case 1: half = (v >> 1) | (v & 1)
+      case 2: half = (v >> 1) + Self.qpelChromaRounding[Int(v & 7)]
+      default: half = v / 2
+      }
+    }
     return (half >> 1) | (half & 1)
+  }
+
+  private static let qpelChromaRounding: [Int32] = [0, 0, 1, 1, 0, 0, 0, 1]
+
+  /// Chroma half-sample vector of a field vector: quarter-sample vertical parts halve downwards;
+  /// some encoders don't round half-sample vertical positions up.
+  @inline(__always)
+  private func fieldChromaVector(_ v: SIMD2<Int32>) -> SIMD2<Int32> {
+    if qpel {
+      let hx = v.x / 2, hy = v.y >> 1
+      return SIMD2((hx >> 1) | (hx & 1), (hy >> 1) | (hy & 1))
+    }
+    return SIMD2((v.x >> 1) | (v.x & 1), quirks.fieldChromaFloor ? v.y >> 1 : (v.y >> 1) | (v.y & 1))
   }
 
   /// Chroma vector from the sum of four luma vectors.
@@ -843,7 +919,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
         let v = mv[field]
         predictLuma(ref, frame, x: x, y: y, w: 16, h: 8, v: v, rounding: rounding, average: average, field: field,
                     refField: refField)
-        let cv = SIMD2<Int32>(chromaVector(v.x), chromaVector(v.y))
+        let cv = fieldChromaVector(v)
         predictChroma(ref, frame, x: x / 2, y: y / 2, w: 8, h: 4, v: cv, rounding: rounding, average: average,
                       field: field, refField: refField)
       }
@@ -894,6 +970,13 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
 
   // MARK: Texture
 
+  /// The inverse DCT the stream's encoder used: its own for the family that has one, else the
+  /// MPEG-family transform.
+  @inline(__always)
+  private func inverseTransform(_ blk: UnsafeMutablePointer<Int16>) {
+    if quirks.encoderIdct { M4vEncoderIdct.transform(blk) } else { M4vIdct.transform(blk) }
+  }
+
   /// Where block [k] of a macroblock lies, and the line step (field DCT steps two lines).
   @inline(__always)
   private func blockTarget(_ frame: M4vFrame, mbx: Int, mby: Int, k: Int, fieldDct: Bool) -> (UnsafeMutablePointer<UInt8>, Int) {
@@ -915,7 +998,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
       guard readCoefficients(&r, blk, start: 0, intraTable: false, scan: interScan) else { return false }
       dequantInter(blk, qp: h.qp, chroma: k >= 4)
       let (dst, stride) = blockTarget(frame, mbx: mbx, mby: mby, k: k, fieldDct: h.fieldDct)
-      M4vIdct.transform(blk)
+      inverseTransform(blk)
       M4vIdct.store(blk, to: dst, stride: stride, add: true)
     }
     return !r.overrun
@@ -1012,6 +1095,8 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
     }
   }
 
+  /// Inverse quantisation of an inter block. Values keep 16 bits without the standard's saturation
+  /// (valid streams never reach it; damaged ones then decode as the reference decoder does).
   @inline(__always)
   private func dequantInter(_ blk: UnsafeMutablePointer<Int16>, qp: Int, chroma: Bool) {
     if let vol, vol.mpegQuant, syntax == .mpeg4 {
@@ -1019,12 +1104,12 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
       vol.interMatrix.withUnsafeBufferPointer { w in
         for i in 0..<64 where blk[i] != 0 {
           let l = Int(blk[i])
-          var v = ((2 * l + (l > 0 ? 1 : -1)) * Int(w[i]) * qp) / 32
-          v = max(-2048, min(2047, v))
-          blk[i] = Int16(v)
+          let v = ((2 * l + (l > 0 ? 1 : -1)) * Int(w[i]) * qp) / 16
+          blk[i] = Int16(truncatingIfNeeded: v)
           sum += v
         }
       }
+      // Mismatch control: an even sum toggles the last coefficient's lowest bit.
       if sum & 1 == 0 { blk[63] ^= 1 }
       return
     }
@@ -1032,7 +1117,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
     for i in 0..<64 where blk[i] != 0 {
       let l = Int(blk[i])
       let m = qp * (2 * abs(l) + 1) - (1 - odd)
-      blk[i] = Int16(max(-2048, min(2047, l < 0 ? -m : m)))
+      blk[i] = Int16(truncatingIfNeeded: l < 0 ? -m : m)
     }
   }
 
@@ -1058,7 +1143,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
         }
       }
       let (dst, stride) = blockTarget(frame, mbx: mbx, mby: mby, k: k, fieldDct: h.fieldDct)
-      M4vIdct.transform(blk)
+      inverseTransform(blk)
       M4vIdct.store(blk, to: dst, stride: stride, add: false)
     }
     return !r.overrun
@@ -1118,7 +1203,10 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
     let scaler = M4vTables.dcScaler(qp, chroma: chroma)
     let fp = vertical ? fc : fa
     let qfDc = Int(blk[0]) + (fp + scaler / 2) / scaler
-    let dc = max(-2048, min(2047, qfDc * scaler))
+    // The block reconstructs from the scaled DC as it is; the predictor for the blocks after it is
+    // kept to 0…2047 (some old encoders let it run above).
+    let dc = qfDc * scaler
+    let predicted = dc < 0 ? 0 : (dc > 2047 && !quirks.dcNoClip ? 2047 : dc)
     // AC prediction from the first row (above) or column (left) of the chosen neighbour.
     let source = vertical ? c : a
     if h.acPred, let source {
@@ -1133,7 +1221,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
       }
     }
     let own = store.pred + (base + by * gridW + bx) * 16
-    own[0] = Int16(dc)
+    own[0] = Int16(truncatingIfNeeded: predicted)
     for i in 1..<8 {
       own[i] = blk[i]
       own[7 + i] = blk[i * 8]
@@ -1146,29 +1234,26 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
   @inline(__always)
   private static func roundDiv(_ a: Int, _ b: Int) -> Int { a >= 0 ? (a + b / 2) / b : -((-a + b / 2) / b) }
 
+  /// Inverse quantisation of an intra block's AC coefficients, the DC set to [dc]: 16-bit values
+  /// without saturation, and (as the reference decoder and the encoders that use MPEG
+  /// quantisation do) no mismatch control on intra blocks.
   @inline(__always)
   private func dequantIntra(_ blk: UnsafeMutablePointer<Int16>, qp: Int, dc: Int) {
-    blk[0] = 0
     if let vol, vol.mpegQuant {
-      var sum = dc
       vol.intraMatrix.withUnsafeBufferPointer { w in
         for i in 1..<64 where blk[i] != 0 {
-          let f = max(-2048, min(2047, (2 * Int(blk[i]) * Int(w[i]) * qp) / 32))
-          blk[i] = Int16(f)
-          sum += f
+          blk[i] = Int16(truncatingIfNeeded: (2 * Int(blk[i]) * Int(w[i]) * qp) / 16)
         }
       }
-      blk[0] = Int16(dc)
-      if sum & 1 == 0 { blk[63] ^= 1 }
-      return
+    } else {
+      let odd = qp & 1
+      for i in 1..<64 where blk[i] != 0 {
+        let l = Int(blk[i])
+        let m = qp * (2 * abs(l) + 1) - (1 - odd)
+        blk[i] = Int16(truncatingIfNeeded: l < 0 ? -m : m)
+      }
     }
-    let odd = qp & 1
-    for i in 1..<64 where blk[i] != 0 {
-      let l = Int(blk[i])
-      let m = qp * (2 * abs(l) + 1) - (1 - odd)
-      blk[i] = Int16(max(-2048, min(2047, l < 0 ? -m : m)))
-    }
-    blk[0] = Int16(dc)
+    blk[0] = Int16(truncatingIfNeeded: dc)
   }
 
   // MARK: Data partitioning
@@ -1322,20 +1407,19 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
     guard let vol, let store, let past = older, let future = previous else { return }
     running = vop.quant
     var mb = 0
-    var forwardPred = SIMD2<Int32>.zero, backwardPred = SIMD2<Int32>.zero
-    let trd = max(ppTicks, 1), trb = max(0, min(pbTicks, trd))
+    // Vector predictors per direction (0 forward, 1 backward) and field (0 top, 1 bottom): a
+    // frame vector sets both fields' predictors; a field vector its own, in frame lines.
+    var preds = [SIMD2<Int32>](repeating: .zero, count: 4)
     while mb < mbCount {
       let mbx = mb % mbW, mby = mb / mbW
-      if mbx == 0 {
-        forwardPred = .zero
-        backwardPred = .zero
-      }
+      if mbx == 0 { for i in 0..<4 { preds[i] = .zero } }
       if mb > 0, vol.resyncMarkers, r.atResyncMarker(length: resyncLength) {
         guard let next = readPacketHeader(&r) else { break }
         while mb < next { bConceal(mb, past, frame); mb += 1 }
         mb = next
-        forwardPred = .zero
-        backwardPred = .zero
+        // A new packet resets the frame predictors (the field ones carry on).
+        preds[0] = .zero
+        preds[2] = .zero
         continue
       }
       let colocated = store.type[mb]
@@ -1348,11 +1432,12 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
         continue
       }
       var ok = true
-      // modb, mb_type, cbpb, dbquant.
+      // modb, mb_type, cbpb, dbquant. modb '1': direct with no delta and no residual.
       var type = 0 // 0 direct, 1 interpolate, 2 backward, 3 forward
       var cbp = 0
+      var directDelta = true
       if r.flag() {
-        type = 0
+        directDelta = false
       } else {
         let hasCbp = !r.flag()
         var t = 0
@@ -1365,7 +1450,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
         }
       }
       var fieldDct = false, fieldPred = false, fieldRefs = 0
-      if interlaced {
+      if interlaced, directDelta {
         if cbp != 0 { fieldDct = r.flag() }
         if type != 0 {
           fieldPred = r.flag()
@@ -1381,66 +1466,85 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
       }
       var forward = [SIMD2<Int32>](repeating: .zero, count: 4)
       var backward = [SIMD2<Int32>](repeating: .zero, count: 4)
-      func vector(_ pred: inout SIMD2<Int32>, _ fcode: Int, field: Bool) -> [SIMD2<Int32>]? {
-        if field {
-          let fp = SIMD2<Int32>(pred.x, pred.y >> 1)
-          guard let a = readVector(&r, pred: fp, fcode: fcode), let b = readVector(&r, pred: fp, fcode: fcode) else {
-            return nil
+      func vectors(_ dir: Int, _ fcode: Int) -> [SIMD2<Int32>]? {
+        if fieldPred {
+          var v = [SIMD2<Int32>](repeating: .zero, count: 4)
+          for f in 0..<2 {
+            let p = preds[dir * 2 + f]
+            guard let m = readVector(&r, pred: SIMD2(p.x, p.y / 2), fcode: fcode) else { return nil }
+            preds[dir * 2 + f] = SIMD2(m.x, m.y &* 2)
+            v[f] = m
+            v[f + 2] = m
           }
-          pred = SIMD2((a.x + b.x) >> 1, a.y + b.y)
-          return [a, b, a, b]
+          return v
         }
-        guard let v = readVector(&r, pred: pred, fcode: fcode) else { return nil }
-        pred = v
-        return [v, v, v, v]
+        guard let m = readVector(&r, pred: preds[dir * 2], fcode: fcode) else { return nil }
+        preds[dir * 2] = m
+        preds[dir * 2 + 1] = m
+        return [m, m, m, m]
       }
+      var blockType = 0 // as predictMacroblock: 0 one vector, 2 four vectors
+      var directField = false
+      var directRefs = (forward: 0, backward: 0)
       switch type {
       case 1, 3:
-        guard let f = vector(&forwardPred, vop.fcodeForward, field: fieldPred) else { ok = false; break }
+        guard let f = vectors(0, vop.fcodeForward) else { ok = false; break }
         forward = f
         if type == 1 {
-          guard let b = vector(&backwardPred, vop.fcodeBackward, field: fieldPred) else { ok = false; break }
+          guard let b = vectors(1, vop.fcodeBackward) else { ok = false; break }
           backward = b
         }
       case 2:
-        guard let b = vector(&backwardPred, vop.fcodeBackward, field: fieldPred) else { ok = false; break }
+        guard let b = vectors(1, vop.fcodeBackward) else { ok = false; break }
         backward = b
       default:
-        // Direct: the colocated vectors scaled by the temporal distances, plus a delta.
-        guard let delta = readVector(&r, pred: .zero, fcode: 1) else { ok = false; break }
-        for k in 0..<4 {
-          let col = colocated == MbKind.intra ? SIMD2<Int32>.zero : store.mvs[mb * 4 + k]
-          let f = SIMD2<Int32>(Int32(trb) &* col.x / Int32(trd) &+ delta.x, Int32(trb) &* col.y / Int32(trd) &+ delta.y)
-          var b = SIMD2<Int32>.zero
-          b.x = delta.x == 0 ? Int32(trb - trd) &* col.x / Int32(trd) : f.x &- col.x
-          b.y = delta.y == 0 ? Int32(trb - trd) &* col.y / Int32(trd) : f.y &- col.y
-          forward[k] = f
-          backward[k] = b
+        var delta = SIMD2<Int32>.zero
+        if directDelta {
+          guard let d = readVector(&r, pred: .zero, fcode: 1) else { ok = false; break }
+          delta = d
+        }
+        if colocated == MbKind.field {
+          directField = true
+          directRefs = directFieldVectors(mb, delta, &forward, &backward)
+        } else {
+          let four = colocated == MbKind.inter4v
+          for k in 0..<(four ? 4 : 1) {
+            let col = colocated == MbKind.intra ? SIMD2<Int32>.zero : store.mvs[mb * 4 + k]
+            (forward[k], backward[k]) = directVectors(col, delta, pp: ppTicks, pb: pbTicks)
+          }
+          if !four {
+            for k in 1..<4 {
+              forward[k] = forward[0]
+              backward[k] = backward[0]
+            }
+          }
+          // One colocated vector predicts 16×16, except in quarter-sample streams, where the
+          // four (equal) vectors predict as 8×8 blocks with the four-vector chroma (some
+          // encoders predict 16×16 there too).
+          blockType = four || (qpel && !quirks.directBlocksize16) ? 2 : 0
         }
       }
       guard ok else {
         while mb < mbCount { bConceal(mb, past, frame); mb += 1 }
         break
       }
-      let fieldRefsForward = fieldRefs & 3, fieldRefsBackward = fieldRefs >> 2
       switch type {
       case 3:
         predictMacroblock(from: past, into: frame, mbx: mbx, mby: mby, type: 0, fieldPred: fieldPred,
-                          fieldRefs: fieldRefsForward, mv: forward, rounding: 0, average: false)
+                          fieldRefs: fieldRefs & 3, mv: forward, rounding: 0, average: false)
       case 2:
         predictMacroblock(from: future, into: frame, mbx: mbx, mby: mby, type: 0, fieldPred: fieldPred,
-                          fieldRefs: fieldRefsBackward, mv: backward, rounding: 0, average: false)
+                          fieldRefs: fieldRefs >> 2, mv: backward, rounding: 0, average: false)
       case 1:
         predictMacroblock(from: past, into: frame, mbx: mbx, mby: mby, type: 0, fieldPred: fieldPred,
-                          fieldRefs: fieldRefsForward, mv: forward, rounding: 0, average: false)
+                          fieldRefs: fieldRefs & 3, mv: forward, rounding: 0, average: false)
         predictMacroblock(from: future, into: frame, mbx: mbx, mby: mby, type: 0, fieldPred: fieldPred,
-                          fieldRefs: fieldRefsBackward, mv: backward, rounding: 0, average: true)
+                          fieldRefs: fieldRefs >> 2, mv: backward, rounding: 0, average: true)
       default:
-        let four = forward.contains { $0 != forward[0] } || backward.contains { $0 != backward[0] }
-        predictMacroblock(from: past, into: frame, mbx: mbx, mby: mby, type: four ? 2 : 0, fieldPred: false,
-                          fieldRefs: 0, mv: forward, rounding: 0, average: false)
-        predictMacroblock(from: future, into: frame, mbx: mbx, mby: mby, type: four ? 2 : 0, fieldPred: false,
-                          fieldRefs: 0, mv: backward, rounding: 0, average: true)
+        predictMacroblock(from: past, into: frame, mbx: mbx, mby: mby, type: blockType, fieldPred: directField,
+                          fieldRefs: directRefs.forward, mv: forward, rounding: 0, average: false)
+        predictMacroblock(from: future, into: frame, mbx: mbx, mby: mby, type: blockType, fieldPred: directField,
+                          fieldRefs: directRefs.backward, mv: backward, rounding: 0, average: true)
       }
       var h = MbHeader()
       h.cbp = cbp
@@ -1453,6 +1557,36 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
       }
       mb += 1
     }
+  }
+
+  /// Direct-mode vectors from a colocated vector [col] (14496-2 §7.6.9.5): the forward one scaled
+  /// by pb / pp plus the delta; the backward one scaled by (pb − pp) / pp without a delta, else the
+  /// forward one minus [col]. Divisions truncate.
+  @inline(__always)
+  private func directVectors(_ col: SIMD2<Int32>, _ delta: SIMD2<Int32>, pp: Int, pb: Int)
+    -> (SIMD2<Int32>, SIMD2<Int32>) {
+    let pp = Int32(max(pp, 1)), pb = Int32(pb)
+    let f = SIMD2<Int32>(col.x &* pb / pp &+ delta.x, col.y &* pb / pp &+ delta.y)
+    let b = SIMD2<Int32>(delta.x == 0 ? col.x &* (pb - pp) / pp : f.x &- col.x,
+                         delta.y == 0 ? col.y &* (pb - pp) / pp : f.y &- col.y)
+    return (f, b)
+  }
+
+  /// Direct mode over a field-predicted colocated macroblock: each field of this picture scales
+  /// the colocated field vector by the distances between the fields involved (the forward
+  /// prediction from the field the colocated one used, the backward one from the same field).
+  /// Returns the forward and backward field selects (bit 1 top, bit 0 bottom).
+  private func directFieldVectors(_ mb: Int, _ delta: SIMD2<Int32>, _ forward: inout [SIMD2<Int32>],
+                                  _ backward: inout [SIMD2<Int32>]) -> (forward: Int, backward: Int) {
+    guard let store else { return (0, 1) }
+    let refs = Int(store.fieldRefs[mb])
+    for f in 0..<2 {
+      let select = (refs >> (1 - f)) & 1
+      let shift = vop.topFieldFirst ? f - select : select - f
+      let pp = UInt16(truncatingIfNeeded: ppFieldTicks + shift), pb = UInt16(truncatingIfNeeded: pbFieldTicks + shift)
+      (forward[f], backward[f]) = directVectors(store.fieldMvs[mb * 2 + f], delta, pp: Int(pp), pb: Int(pb))
+    }
+    return (refs, 1)
   }
 
   private func bConceal(_ mb: Int, _ past: M4vFrame, _ frame: M4vFrame) {
@@ -1481,6 +1615,10 @@ private final class MbStore {
   let packet: UnsafeMutablePointer<Int32>
   let qp: UnsafeMutablePointer<UInt8>
   let mvs: UnsafeMutablePointer<SIMD2<Int32>>
+  /// A field-predicted macroblock's top and bottom field vectors and its field selects (bit 1:
+  /// the top field's reference field, bit 0: the bottom's).
+  let fieldMvs: UnsafeMutablePointer<SIMD2<Int32>>
+  let fieldRefs: UnsafeMutablePointer<UInt8>
   let pred: UnsafeMutablePointer<Int16>
   private let count: Int
 
@@ -1494,6 +1632,10 @@ private final class MbStore {
     qp.initialize(repeating: 1, count: count)
     mvs = .allocate(capacity: count * 4)
     mvs.initialize(repeating: .zero, count: count * 4)
+    fieldMvs = .allocate(capacity: count * 2)
+    fieldMvs.initialize(repeating: .zero, count: count * 2)
+    fieldRefs = .allocate(capacity: count)
+    fieldRefs.initialize(repeating: 0, count: count)
     pred = .allocate(capacity: count * 6 * 16)
     pred.initialize(repeating: 0, count: count * 6 * 16)
   }
@@ -1503,6 +1645,8 @@ private final class MbStore {
     packet.deallocate()
     qp.deallocate()
     mvs.deallocate()
+    fieldMvs.deallocate()
+    fieldRefs.deallocate()
     pred.deallocate()
   }
 }

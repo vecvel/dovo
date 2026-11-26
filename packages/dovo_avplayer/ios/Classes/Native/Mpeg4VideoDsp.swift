@@ -111,105 +111,65 @@ final class M4vFrame {
 
 // MARK: - Inverse DCT
 
+/// The 8×8 inverse DCT of the MPEG-family decoders (MPEG-1/2, MPEG-4 Part 2, H.263, MS-MPEG-4,
+/// WMV 7, RealVideo 1/2): the integer transform of `dovo_simd_idct.c`, with this scalar reference.
 enum M4vIdct {
-  private typealias V = SIMD8<Int32>
-  private static let w1: Int32 = 2841, w2: Int32 = 2676, w3: Int32 = 2408
-  private static let w5: Int32 = 1609, w6: Int32 = 1108, w7: Int32 = 565
+  private static let c1: Int32 = 22725, c2: Int32 = 21407, c3: Int32 = 19266, c4: Int32 = 16383
+  private static let c5: Int32 = 12873, c6: Int32 = 8867, c7: Int32 = 4520
 
-  /// The 8×8 inverse transform of [block] (raster order) in place, clipped to −256…255.
+  /// The inverse transform of [block] (raster order) in place: residuals to put or add.
   @inline(__always)
   static func transform(_ block: UnsafeMutablePointer<Int16>) {
-    if NativeSimd.enabled { dovo_m4v_idct(block) } else { transformReference(block) }
+    if NativeSimd.enabled { dovo_idct8(block) } else { transformReference(block) }
   }
 
+  /// The inverse transform of [block] put into (or added to) [dst]; leaves [block] zeroed.
+  @inline(__always)
+  static func transformStore(_ block: UnsafeMutablePointer<Int16>, to dst: UnsafeMutablePointer<UInt8>, stride: Int,
+                             add: Bool) {
+    if NativeSimd.enabled {
+      dovo_idct8_store(block, dst, stride, add ? 1 : 0)
+    } else {
+      transformReference(block)
+      store(block, to: dst, stride: stride, add: add)
+      block.update(repeating: 0, count: 64)
+    }
+  }
+
+  /// The eight butterfly sums of one 1-D pass over [x] (stride [step]; [first] replaces x[0]),
+  /// wrapping at 32 bits.
+  @inline(__always)
+  private static func sums(_ x: UnsafePointer<Int16>, step: Int, bias: Int32, first: Int16) -> [Int32] {
+    func v(_ k: Int) -> Int32 { Int32(k == 0 ? first : x[k * step]) }
+    let e = bias &+ c4 &* v(0)
+    let a0 = e &+ c2 &* v(2) &+ c4 &* v(4) &+ c6 &* v(6)
+    let a1 = e &+ c6 &* v(2) &- c4 &* v(4) &- c2 &* v(6)
+    let a2 = e &- c6 &* v(2) &- c4 &* v(4) &+ c2 &* v(6)
+    let a3 = e &- c2 &* v(2) &+ c4 &* v(4) &- c6 &* v(6)
+    let b0 = c1 &* v(1) &+ c3 &* v(3) &+ c5 &* v(5) &+ c7 &* v(7)
+    let b1 = c3 &* v(1) &- c7 &* v(3) &- c1 &* v(5) &- c5 &* v(7)
+    let b2 = c5 &* v(1) &- c1 &* v(3) &+ c7 &* v(5) &+ c3 &* v(7)
+    let b3 = c7 &* v(1) &- c5 &* v(3) &+ c3 &* v(5) &- c1 &* v(7)
+    return [a0 &+ b0, a1 &+ b1, a2 &+ b2, a3 &+ b3, a3 &- b3, a2 &- b2, a1 &- b1, a0 &- b0]
+  }
+
+  /// Rows: (sum + 2^10) >> 11 kept to 16 bits. Columns: the first input + 32 at 16 bits, then the
+  /// top 16 bits of each sum >> 4.
   static func transformReference(_ block: UnsafeMutablePointer<Int16>) {
-    // Rows: lane r holds row r, so the eight row transforms run side by side.
-    var c = [V](repeating: .zero, count: 8)
-    for k in 0..<8 {
-      c[k] = V(Int32(block[k]), Int32(block[8 + k]), Int32(block[16 + k]), Int32(block[24 + k]),
-               Int32(block[32 + k]), Int32(block[40 + k]), Int32(block[48 + k]), Int32(block[56 + k]))
+    for r in 0..<8 {
+      let row = block + r * 8
+      let s = sums(row, step: 1, bias: 1 << 10, first: row[0])
+      for k in 0..<8 { row[k] = Int16(truncatingIfNeeded: s[k] >> 11) }
     }
-    let rows = rowPass(c)
-    // Columns: lane c holds column c of the row results.
-    var t = [Int32](repeating: 0, count: 64)
-    for k in 0..<8 {
-      let v = rows[k]
-      for lane in 0..<8 { t[lane * 8 + k] = v[lane] }
-    }
-    for k in 0..<8 {
-      c[k] = V(t[k * 8], t[k * 8 + 1], t[k * 8 + 2], t[k * 8 + 3], t[k * 8 + 4], t[k * 8 + 5], t[k * 8 + 6], t[k * 8 + 7])
-    }
-    let out = columnPass(c)
-    let lo = V(repeating: -256), hi = V(repeating: 255)
-    for k in 0..<8 {
-      let v = out[k].clamped(lowerBound: lo, upperBound: hi)
-      let row = block + k * 8
-      for lane in 0..<8 { row[lane] = Int16(truncatingIfNeeded: v[lane]) }
+    for c in 0..<8 {
+      let col = block + c
+      let s = sums(col, step: 8, bias: 0, first: col[0] &+ 32)
+      for k in 0..<8 { col[k * 8] = Int16(truncatingIfNeeded: s[k] >> 16) >> 4 }
     }
   }
 
-  @inline(__always)
-  private static func rowPass(_ b: [V]) -> [V] {
-    var x1 = b[4] &<< 11
-    var x2 = b[6], x3 = b[2], x4 = b[1], x5 = b[7], x6 = b[5], x7 = b[3]
-    var x0 = (b[0] &<< 11) &+ 128
-    var x8 = w7 &* (x4 &+ x5)
-    x4 = x8 &+ (w1 - w7) &* x4
-    x5 = x8 &- (w1 + w7) &* x5
-    x8 = w3 &* (x6 &+ x7)
-    x6 = x8 &- (w3 - w5) &* x6
-    x7 = x8 &- (w3 + w5) &* x7
-    x8 = x0 &+ x1
-    x0 = x0 &- x1
-    x1 = w6 &* (x3 &+ x2)
-    x2 = x1 &- (w2 + w6) &* x2
-    x3 = x1 &+ (w2 - w6) &* x3
-    x1 = x4 &+ x6
-    x4 = x4 &- x6
-    x6 = x5 &+ x7
-    x5 = x5 &- x7
-    x7 = x8 &+ x3
-    x8 = x8 &- x3
-    x3 = x0 &+ x2
-    x0 = x0 &- x2
-    x2 = (181 &* (x4 &+ x5) &+ 128) &>> 8
-    x4 = (181 &* (x4 &- x5) &+ 128) &>> 8
-    return [(x7 &+ x1) &>> 8, (x3 &+ x2) &>> 8, (x0 &+ x4) &>> 8, (x8 &+ x6) &>> 8,
-            (x8 &- x6) &>> 8, (x0 &- x4) &>> 8, (x3 &- x2) &>> 8, (x7 &- x1) &>> 8]
-  }
-
-  @inline(__always)
-  private static func columnPass(_ b: [V]) -> [V] {
-    var x1 = b[4] &<< 8
-    var x2 = b[6], x3 = b[2], x4 = b[1], x5 = b[7], x6 = b[5], x7 = b[3]
-    var x0 = (b[0] &<< 8) &+ 8192
-    var x8 = w7 &* (x4 &+ x5) &+ 4
-    x4 = (x8 &+ (w1 - w7) &* x4) &>> 3
-    x5 = (x8 &- (w1 + w7) &* x5) &>> 3
-    x8 = w3 &* (x6 &+ x7) &+ 4
-    x6 = (x8 &- (w3 - w5) &* x6) &>> 3
-    x7 = (x8 &- (w3 + w5) &* x7) &>> 3
-    x8 = x0 &+ x1
-    x0 = x0 &- x1
-    x1 = w6 &* (x3 &+ x2) &+ 4
-    x2 = (x1 &- (w2 + w6) &* x2) &>> 3
-    x3 = (x1 &+ (w2 - w6) &* x3) &>> 3
-    x1 = x4 &+ x6
-    x4 = x4 &- x6
-    x6 = x5 &+ x7
-    x5 = x5 &- x7
-    x7 = x8 &+ x3
-    x8 = x8 &- x3
-    x3 = x0 &+ x2
-    x0 = x0 &- x2
-    x2 = (181 &* (x4 &+ x5) &+ 128) &>> 8
-    x4 = (181 &* (x4 &- x5) &+ 128) &>> 8
-    return [(x7 &+ x1) &>> 14, (x3 &+ x2) &>> 14, (x0 &+ x4) &>> 14, (x8 &+ x6) &>> 14,
-            (x8 &- x6) &>> 14, (x0 &- x4) &>> 14, (x3 &- x2) &>> 14, (x7 &- x1) &>> 14]
-  }
-
-  /// Writes [block] (−256…255 after the transform) as samples at [dst]: intra blocks are put,
-  /// inter residuals added to the prediction already there.
+  /// Writes [block] (residuals after the transform) as samples at [dst]: intra blocks are put,
+  /// inter residuals added to the prediction already there, saturated to 0…255.
   @inline(__always)
   static func store(_ block: UnsafePointer<Int16>, to dst: UnsafeMutablePointer<UInt8>, stride: Int, add: Bool) {
     let lo = SIMD8<Int16>(repeating: 0), hi = SIMD8<Int16>(repeating: 255)
@@ -225,20 +185,79 @@ enum M4vIdct {
       UnsafeMutableRawPointer(line).storeBytes(of: clipped, as: SIMD8<UInt8>.self)
     }
   }
+}
 
-  /// A block whose only coefficient is DC: every sample moves by the same amount.
-  @inline(__always)
-  static func storeDc(_ dc: Int, to dst: UnsafeMutablePointer<UInt8>, stride: Int, add: Bool) {
-    let value = Int16(clamping: (dc + 4) >> 3)
-    let lo = SIMD8<Int16>(repeating: 0), hi = SIMD8<Int16>(repeating: 255)
-    let d = SIMD8<Int16>(repeating: max(-256, min(255, value)))
-    for row in 0..<8 {
-      let line = dst + row * stride
-      var v = d
-      if add { v = d &+ SIMD8<Int16>(truncatingIfNeeded: UnsafeRawPointer(line).loadUnaligned(as: SIMD8<UInt8>.self)) }
-      UnsafeMutableRawPointer(line).storeBytes(of: SIMD8<UInt8>(truncatingIfNeeded: v.clamped(lowerBound: lo, upperBound: hi)),
-                                               as: SIMD8<UInt8>.self)
+/// The integer IDCT of one widespread MPEG-4 Part 2 encoder family (chosen when a stream's user data
+/// or FourCC names it): rows with per-row cosine tables and rounding terms (scaled by 2^6 for the
+/// columns), columns by tangent butterflies with 16-bit fixed-point products. Its streams drift
+/// under any other transform, so they decode with it; this reproduces it bit for bit, 32-bit
+/// wrapping included.
+enum M4vEncoderIdct {
+  private static let cosines: [[Int32]] = [
+    [22725, 21407, 19266, 16384, 12873, 8867, 4520],
+    [31521, 29692, 26722, 22725, 17855, 12299, 6270],
+    [29692, 27969, 25172, 21407, 16819, 11585, 5906],
+    [26722, 25172, 22654, 19266, 15137, 10426, 5315],
+  ]
+  /// Row r's table (rows 0 and 4 share one, then 1 and 7, 2 and 6, 3 and 5) and rounding term.
+  private static let rowTable = [0, 1, 2, 3, 0, 3, 2, 1]
+  private static let rowRounding: [Int32] = [65536, 3597, 2260, 1203, 0, 120, 512, 512]
+  private static let tan1: Int32 = 0x32EC, tan2: Int32 = 0x6A0A, tan3: Int32 = 0xAB0E, sqrt2: Int32 = 0x5A82
+
+  /// The inverse transform of [block] (raster order) in place: residuals to put or add.
+  static func transform(_ block: UnsafeMutablePointer<Int16>) {
+    for r in 0..<8 { row(block + r * 8, cosines[rowTable[r]], rowRounding[r]) }
+    for c in 0..<8 { column(block + c) }
+  }
+
+  private static func row(_ x: UnsafeMutablePointer<Int16>, _ t: [Int32], _ rounding: Int32) {
+    let c1 = t[0], c2 = t[1], c3 = t[2], c4 = t[3], c5 = t[4], c6 = t[5], c7 = t[6]
+    let v = (0..<8).map { Int32(x[$0]) }
+    let k = c4 &* v[0] &+ rounding
+    if v[1] | v[2] | v[3] | v[4] | v[5] | v[6] | v[7] == 0 {
+      // Only the first coefficient: one value for the row, which leaves the row untouched when it
+      // comes out zero (the first coefficient then stays as it was).
+      let a = k >> 11
+      if a != 0 { for i in 0..<8 { x[i] = Int16(truncatingIfNeeded: a) } }
+      return
     }
+    let a0 = k &+ c2 &* v[2] &+ c4 &* v[4] &+ c6 &* v[6]
+    let a1 = k &+ c6 &* v[2] &- c4 &* v[4] &- c2 &* v[6]
+    let a2 = k &- c6 &* v[2] &- c4 &* v[4] &+ c2 &* v[6]
+    let a3 = k &- c2 &* v[2] &+ c4 &* v[4] &- c6 &* v[6]
+    let b0 = c1 &* v[1] &+ c3 &* v[3] &+ c5 &* v[5] &+ c7 &* v[7]
+    let b1 = c3 &* v[1] &- c7 &* v[3] &- c1 &* v[5] &- c5 &* v[7]
+    let b2 = c5 &* v[1] &- c1 &* v[3] &+ c7 &* v[5] &+ c3 &* v[7]
+    let b3 = c7 &* v[1] &- c5 &* v[3] &+ c3 &* v[5] &- c1 &* v[7]
+    let out = [a0 &+ b0, a1 &+ b1, a2 &+ b2, a3 &+ b3, a3 &- b3, a2 &- b2, a1 &- b1, a0 &- b0]
+    for i in 0..<8 { x[i] = Int16(truncatingIfNeeded: out[i] >> 11) }
+  }
+
+  /// (c · x) >> 16 with the product wrapping at 32 bits.
+  @inline(__always)
+  private static func mult(_ c: Int32, _ x: Int32) -> Int32 { (c &* x) >> 16 }
+
+  private static func column(_ p: UnsafeMutablePointer<Int16>) {
+    func v(_ r: Int) -> Int32 { Int32(p[r * 8]) }
+    // Odd part.
+    var m0 = mult(tan1, v(7)) &+ v(1)
+    var m1 = mult(tan1, v(1)) &- v(7)
+    let m2 = mult(tan3, v(5)) &+ v(3)
+    let m3 = mult(tan3, v(3)) &- v(5)
+    let m7 = m0 &+ m2
+    let m4 = m1 &- m3
+    m0 = m0 &- m2
+    m1 = m1 &+ m3
+    let m6 = 2 &* mult(sqrt2, m0 &+ m1)
+    let m5 = 2 &* mult(sqrt2, m0 &- m1)
+    // Even part.
+    let e3 = mult(tan2, v(6)) &+ v(2)
+    let e2 = mult(tan2, v(2)) &- v(6)
+    let s0 = v(0) &+ v(4), s1 = v(0) &- v(4)
+    let a0 = s0 &+ e3, a3 = s0 &- e3
+    let a1 = s1 &+ e2, a2 = s1 &- e2
+    let out = [a0 &+ m7, a1 &+ m6, a2 &+ m5, a3 &+ m4, a3 &- m4, a2 &- m5, a1 &- m6, a0 &- m7]
+    for r in 0..<8 { p[r * 8] = Int16(truncatingIfNeeded: out[r] >> 6) }
   }
 }
 

@@ -445,7 +445,7 @@ final class DataByteSource: MediaByteSource {
   init(_ data: Data) { self.data = data }
 
   func read(_ offset: Int64, _ count: Int) -> Data? {
-    guard count >= 0, offset >= 0, offset + Int64(count) <= size else { return nil }
+    guard count >= 0, offset >= 0, offset <= size, Int64(count) <= size - offset else { return nil }
     let start = data.startIndex + Int(offset)
     return data.subdata(in: start..<(start + count))
   }

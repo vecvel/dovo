@@ -97,17 +97,14 @@ func simdVc1Checks() -> [SimdCheck] {
   }
   add("wmv.add8x4", 74) { k, b, p in k ? dovo_wmv_add8x4(b, p, 24) : WmvIdct.add8x4Reference(b, p, 24) }
   add("wmv.add4x8", 75) { k, b, p in k ? dovo_wmv_add4x8(b, p, 24) : WmvIdct.add4x8Reference(b, p, 24) }
-  add("m4v.idct", 72) { k, b, _ in k ? dovo_m4v_idct(b) : M4vIdct.transformReference(b) }
-  let scratch = UnsafeMutablePointer<Int32>.allocate(capacity: 64)
+  add("m4v.idct", 72) { k, b, _ in k ? dovo_idct8(b) : M4vIdct.transformReference(b) }
   add("mpeg2.idct", 73) { k, b, p in
-    // Row mask and DC flag derived from the block (true masks, and sometimes a single row).
-    var rows = 0
-    for r in 0..<8 where (0..<8).contains(where: { b[r * 8 + $0] != 0 }) { rows |= 1 << r }
-    let dcOnly = b[1] & 0x10 == 0x10 && (1..<64).allSatisfy { b[$0] == 0 }
-    if b[5] & 3 == 3 { rows = 1 }
+    // Every other block keeps only its DC (the shortcut), checked against the full transform.
     let add = b[7] & 1 == 1
-    if k { dovo_mpeg2_idct(b, Int32(rows), dcOnly ? 1 : 0, p, 24, add ? 1 : 0) } else {
-      Mpeg2Idct.applyReference(b, rows: rows, dcOnly: dcOnly, scratch: scratch, dst: p, stride: 24, add: add)
+    let dcOnly = b[1] & 0x10 == 0x10
+    if dcOnly { (b + 1).update(repeating: 0, count: 63) }
+    if k { Mpeg2Idct.apply(b, dcOnly: dcOnly, dst: p, stride: 24, add: add) } else {
+      Mpeg2Idct.applyReference(b, dst: p, stride: 24, add: add)
     }
   }
   return checks + simdVc1FilterChecks()

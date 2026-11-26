@@ -201,7 +201,15 @@ extension Vc1Context {
     }
     if coded {
       let scan: [UInt8]
-      if acPred {
+      if pictType != .i && !isBI {
+        // An intra block in a P or B picture is scanned like an inter block (progressive), by
+        // its prediction direction in an interlaced frame when it predicts, else interlaced.
+        switch fcm {
+        case .progressive: scan = Vc1Tables.scan8x8[0]
+        case .frame: scan = usePred ? Vc1Tables.scan8x8[leftPred ? 3 : 2] : Vc1Tables.interlaced8x8
+        case .field: scan = Vc1Tables.interlaced8x8
+        }
+      } else if acPred {
         scan = (!usePred && fcm == .frame) ? Vc1Tables.interlaced8x8 : Vc1Tables.scan8x8[leftPred ? 3 : 2]
       } else {
         scan = fcm == .frame ? Vc1Tables.interlaced8x8 : Vc1Tables.scan8x8[1]

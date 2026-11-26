@@ -138,7 +138,7 @@ video/audio decoders) is compile-checked only until the full test pass.
 | **DTS:X height channels, DTS-HD MA 176.4/192 kHz, TrueHD Atmos bed** | Written to match the reference decoder, but the installed reference build does not decode DTS:X heights and no 192 kHz / Atmos samples were tested. | Build a current reference decoder from its official source for the test pass, and find real samples. |
 | **Bit-exactness of everything added in phase 5** | DTS extensions (XCH, XXCH, X96, XBR), the readers, AirPlay and the new decoders are compile-only. | The full test pass: re-run the DTS/TrueHD bit-exact regressions first, then readers vs `ffprobe`, then playback on the simulator and the phone. |
 
-### Known gaps in what we built (status 2026-11-26)
+### Known gaps in what we built (status 2026-11-26, step 3)
 
 Done items stay listed (struck through) so the history is visible; the open ones say what is left
 and how it gets checked.
@@ -169,11 +169,9 @@ and how it gets checked.
   macroblocks) match at the level of the MPEG-4 IDCT difference (61–71 dB without B-pictures).
   Found on the way: S-VOP time widths were wrongly ruled out (GMC streams lost half their
   pictures); a B-picture skipped its macroblocks wherever the S-VOP had a not-coded GMC one;
-  references are now padded from the macroblock grid, as encoders predict (a few very old
-  encoders padded from the display size; their streams can differ slightly at the right and
-  bottom edges when the size is off the grid). **Found, not fixed:** MPEG-4 B-pictures differ
-  from the reference (26–43 dB) on streams from two different encoders, GMC or not, in every
-  build before this one too; the B-VOP path needs its own pass.
+  references are now padded from the macroblock grid, as encoders predict (the very old
+  encoders that padded from the display size are recognised since step 3 and get display-size
+  edges). ~~MPEG-4 B-pictures differ from the reference (26–43 dB)~~ — fixed in step 3 (below).
 - ~~**MPEG-4 RVLC** (data-partitioned streams with reversible codes refused)~~ — **closed
   2026-11-26:** the texture partition reads Table B-23 forwards, with the reversible escape. Not
   done: decoding backwards from the partition's end after an error (the reference decoder doesn't
@@ -214,6 +212,95 @@ and how it gets checked.
   wrapping and 16-bit truncation. Also fixed: the same precedence slip in WMA Pro's quantiser
   step for 24-bit streams. Left: `avi_wmv2_mp3_212577.AVI` differs in 4 of 120 pictures (±1–4 on
   a few dozen samples around one macroblock edge, 82.7 dB worst).
+- **Step 3 (2026-11-26, `step3-video`): software video decoders against the reference decoder.**
+  Checked with the harness `videoyuv` / `videoraw` modes against the reference decoder's output
+  (passthrough timing, each picture at its own size) over 466 video files (FATE, the public
+  sample archive, synthetic streams made from test patterns): 278 files bit-exact before, 377
+  after; exact pictures 12 717 → 31 237; nothing that was bit-exact regressed.
+  - ~~**MPEG-family IDCT drift (61–71 dB)**~~ — **closed:** MPEG-1/2, MPEG-4 Part 2, H.263,
+    Sorenson, MS-MPEG-4 and WMV 7 now share one integer IDCT (14-bit cosines, 16-bit row results,
+    the column rounding folded into the first input; NEON in `dovo_simd_idct.c`), the transform
+    the reference decoder runs on arm64 and the common encoders use. MPEG-2 conformance and
+    broadcast streams, P-only MPEG-4, FLV1, WMV1 became bit-exact. Streams from the encoder family
+    with its own IDCT (named in the user data, or FourCC XVID/XVIX/RMP4/ZMP4/SIPP) decode with that
+    transform (`M4vEncoderIdct`).
+  - ~~**MPEG-4 Part 2 B-pictures (26–43 dB)**~~ — **closed.** Causes: B-VOP resync markers need
+    at least 17 zeros (16 + max(f_code, 2)); with both f_codes 1 the decoder missed every video
+    packet in a B-picture and concealed the rest of it. A modb '1' macroblock read a delta vector
+    it doesn't have. Direct mode now follows the colocated macroblock (four vectors over 4MV, field
+    direct with field distances over field macroblocks, 8×8 blocks with quarter samples), field
+    vector predictors per field, the field predictor halved towards zero. MPEG quantisation was
+    half the right size (÷32 instead of ÷16; I-pictures too), intra mismatch control and the
+    ±2048 saturation are gone (neither the encoders nor the reference apply them), intra DC
+    predictors are kept to 0…2047. Encoder identity (user data, else the AVI FourCC, now on
+    `MediaTrack.fourCC`) picks what that encoder's decoder did: quarter-sample chroma rounding,
+    display-size edges, DC clipping, 16×16 direct blocks, field chroma, the UMP4 time base.
+    Not-coded VOPs move the clock. **Verified:** synthetic B streams (1–3 B, 4MV, quarter sample,
+    data partitioning, MPEG quantisation), DivX 5 B-frames, the 3GP/3G2 set, old-encoder streams
+    (Xvid FourCC, UMP4) bit-exact; a quarter-sample GMC stream 358/400. **Left:** interlaced
+    B-pictures differ only in direct macroblocks over field-predicted colocated ones (vectors
+    match the reference's exactly; the prediction doesn't yet, 39.5 dB, two macroblocks per
+    picture in the synthetic stream); DivX 5.0.5 / 6.6.1 quarter-sample streams 139 and 146 of
+    280 pictures exact.
+  - ~~**Packed B-frames**~~ — **checked:** `packed_bframes.avi` gives the reference's 15 pictures
+    exactly, plus the last packed B-picture, which the reference drops because the file ends
+    before its placeholder.
+  - ~~**MS-MPEG-4 v1/v2 missing, v3 at 23 dB**~~ — **closed:** v1 and v2 decode (H.263 macroblock
+    syntax, MPEG-4 DC size codes inverted, v1's last-DC prediction and fixed-length escapes, v2's
+    own type and intra-pattern codes, double-range vectors); v3 used the WMV scans instead of
+    MPEG-4's. Every FourCC of the three (MPG4, MP41, MP42, DIV2, MP43, DIV3–DIV6, MPG3, DVX3,
+    AP41, COL0/1) is recognised. **Verified:** FATE `mpg4.avi` (v1), synthetic v2 and v3 streams,
+    `mpg3.avi`, `Park_auto_no_driver.wmv`, `ayaneshk-test.avi` (DIV5) bit-exact.
+  - ~~**MJPEG field order**~~ — **closed:** AVI `MJPG` files without a field order are bottom field
+    first (as the capture cards and the reference); Avid `AVRn`/`AVDJ` pictures keep the bottom
+    container-height lines (the extra ones sit on top; `AVID_CODEC_encoded.06.AVI` 496 → 486).
+    `mjpeg_field_order.avi` luma 12 → 68.7 dB (the level of the system JPEG decoder, which isn't
+    ours: bit-exactness would need our own JPEG decoder).
+  - **VP9 4:4:0 and 12-bit** — **verified, no change needed:** all eleven profile 1–3 test
+    vectors (4:2:2, 4:4:0, 4:4:4 at 8, 10 and 12 bits) and the 10-bit HDR10+ sample are bit-exact
+    in the output layout (4:4:0 as 4:4:4 with each chroma row twice, 12-bit in the top bits of
+    16). The earlier mismatch was the harness's 8-bit 4:2:0 conversion; `videoraw` checks the
+    native layout.
+  - **Theora** 4:2:2, 4:4:4 and sizes off the macroblock grid: bit-exact (`videoraw`).
+  - **MPEG-4 VOL in AVI/ASF extra data** (FourCC MP4S/M4S2/FMP4/MP4V): now read, so streams that
+    don't repeat the VOL in their frames (`divx4.avi`, `T2_cif_30fps_768Kbps.asf`) decode.
+  - **H.263 "resize" streams** (FATE `resize_*.h263`, MPEG-4 with VOL size changes): sizes and
+    frame counts match; 142 of 150 pictures exact (120 in `up-down`), the rest 56–98 dB in the
+    bottom macroblock row of the 400×300 part (height off the grid). **Open.**
+  - **VC-1 / WMV3 / WVC1** — **partly:** the P-picture loop filter now filters each block's
+    bottom/right edge before its internal transform edge (the filters read what the previous one
+    wrote) and filters chroma transform edges too (they were skipped); B field pictures the same.
+    `bloodyback.wmv` 15 → 22 and `niceday.wmv` 6 → 11 exact pictures, nothing regressed.
+    **Still open:** most VC-1 samples differ (SA00040/50 from the third P-picture, 27–33 dB;
+    SA10091/SA20021 12–14 dB; the WVC1 interlaced samples 20–33 dB). On SA00040 the bitstream
+    parse (every macroblock's bit position) and every motion vector match the reference exactly,
+    so the cause is in reconstruction (motion compensation of 4MV blocks reads data that isn't the
+    reference's previous picture); needs its own pass with the oracle method below.
+  - **Not decoded (open):** VP3 / VP3.1 in AVI (`VP30`/`VP31`, needs VP3's default setup tables),
+    H.263+ with PLUSPTYPE (UMV, AIC, OBMC, deblocking) and Intel H.263 (`I263`). Raw `.vc1`,
+    `.rcv`, `.h263` streams and VP8 in Ogg have no reader (checked here after remuxing).
+  - **How it was checked:** besides the harness comparison, a reference-decoder build from its
+    release source (outside the repo, oracle only) printing each macroblock's bit position, the
+    direct-mode and VC-1 vectors and frame-header fields; the same printed from our decoders
+    located each first divergence (the B-VOP resync length, the MS-MPEG-4 v1 MCBPC layout).
+- ~~**Robustness** (crashes, hangs and memory on damaged files; paused midway)~~ — **closed
+  2026-11-26 (`step3-robustness`):** corpus of 851 files with 0 crashes, hangs or memory
+  overruns (67 MB peak), nine fuzz rounds of up to 348 000 mutations over the 68 seeds with every find
+  fixed and kept in `tool/native_codecs/regress/`, an address-sanitizer pass, concealment checked
+  on damaged clips of every software video decoder (details in "Robustness" below).
+- ~~**MPEG-2 field pictures** (13.8 dB on `mpeg2_field_encoding.ts`, 15–21 dB and 30 pictures
+  missing on `t.mpg`)~~ — **closed 2026-11-26:** pictures spread over several TS packets kept
+  whole, both fields of a frame in one packet, and skipped macroblocks of B field pictures
+  predicting from the field of the same parity. Both files now sit at the 66–70 dB of every
+  MPEG-2 stream (the reference's own IDCT; MPEG-2 is not bit-exact anywhere). The last picture of
+  `mpeg2_field_encoding.ts` is cut by the file; both decoders conceal it, differently (25 dB).
+- ~~**WMA Pro** output inverted (−4 dB); **WMA 1/2 and WMA Lossless** short at the end~~ —
+  **closed 2026-11-26:** WMA Pro equal to the reference within float rounding; the frames a WMA
+  or WMA Lossless decoder still holds at the end of the file play (`NativePcmDecoder.drain`).
+- ~~**`dovi-p7.ts` one frame short at the end**~~ — **closed 2026-11-26:** the final untimed
+  picture is timed after the latest picture instead of repeating a B-picture's time.
+- **DTS:X** (`dtsx_7.1.4_24bit.dts`): we output the 7.1.4 presentation, the reference its embedded
+  7.1 downmix (L, R, Ls, Rs carry 0.7071 × the heights). Checked to one LSB; stays by design.
 - **Readers (5a).** Closed: HEVC/ASF reordering, HDR mastering and light-level SEI, chained Ogg,
   DVB and teletext subtitles, a lighter TS link probe (`gap-readers`); mid-stream layout changes
   (`gap-fixes-2`); MPEG-PS video and TS past 13.25 h (`reader-fixes`). Checked against the
@@ -622,3 +709,115 @@ Licences screen). Harness- and oracle-checked on the FATE samples; not yet tried
 - **Routing:** `.rm`, `.rmvb` and `.ra` go to the native engine (`nativeEngineExtensions`; `.ra` is
   the one audio-only extension there, since nothing else plays it on iOS, and the library files it
   as audio). `.ram` is a RealMedia playlist of links, not audio, and stays out.
+
+## Robustness (branch `step3-robustness`, 2026-11-26)
+
+Goal: the readers and decoders never crash, hang or use unbounded memory on broken, truncated or
+hostile files, and play as much of them as a reference player does.
+
+**Tools** (`packages/dovo_avplayer/tool/native_codecs/`; test media stays outside the repo in
+`~/Desktop/vecvel/dovo-test-media/`):
+
+- `robust.swift`: harness modes `probe`, `fuzz`, `mutate`, `replay`. Each runs in a child process
+  with a time and a memory limit (exit 98 / 97), so a trap, a hang or runaway memory is recorded.
+- `corpus.py`: every corpus file through `probe`, compared with the reference tools (container,
+  tracks, packet counts, decoded frame and sample counts, PSNR / SNR of the output). Writes
+  `report.tsv`, `report.json` and `summary.txt` (with the peak memory of the heaviest file).
+- `fuzz.py`: mutations of small seed files (byte and bit flips, truncation, corrupted length
+  fields, duplicated / removed / overwritten chunks), per reader and per decoder (packet bundles).
+- `regress/` and `regress.sh`: every fixed fuzz finding as a small gzipped input (reader inputs
+  shrunk with `minimise.py`), replayed each in its own process; all must end cleanly.
+- `make_seeds.sh`: writes the seed files (68 in the test-media folder).
+- `run.sh` takes `DOVO_HARNESS_OUT`, `DOVO_HARNESS_FLAGS`, `DOVO_HARNESS_CFLAGS` (clang flags for
+  the C kernels) and `DOVO_HARNESS_BUILD_ONLY`. Address-sanitizer build:
+  `DOVO_HARNESS_FLAGS="-g -sanitize=address -Xllvm -asan-globals=0"`,
+  `DOVO_HARNESS_CFLAGS="-g -fsanitize=address"`. Global redzones stay off for Swift: the compiler
+  sizes a statically laid-out array of `(UInt32, UInt8)` tuples by its last element's size, not
+  its stride, so copying such a table (the VC-1 code tables) reads as a 3-byte overflow (a
+  toolchain false positive, reproduced with a ten-line program). Heap, stack and the C kernels'
+  globals stay checked.
+
+**Corpus.** 851 files from 38 directories of the public sample suite (about 550 MB), each with a
+120 s and 1 GB limit.
+
+| Run | ok | mismatch | unsupported | crash | hang | memory | skipped (not ours) |
+|---|---|---|---|---|---|---|---|
+| Before (v1.2-wip at 207610ed) | 458 | 62 | 23 | 2 | 0 | 1 | 305 |
+| After (`step3-robustness`) | 593 | 31 | 11 | 0 | 0 | 0 | 216 |
+
+Peak memory over the whole corpus: 67 MB (`vc1/ilaced_twomv.vc1`). The 68 seeds: 56 ok, 0 crash,
+hang or memory. The remaining mismatches are reader and decoder parity, not robustness: MOV edit
+lists, raw H.264/HEVC packetisation, multi-layer HEVC, FLV multitrack, DVD VOB still frames, a TS
+programme change, chained Ogg with metadata, DTS:X (by design, below), VC-1 (another branch).
+
+**Fuzzing.** `fuzz.py --mode both --budget 3000` over the 68 seeds: 348 000 mutations per round
+(204 000 for readers only), each round with a new generator seed. Finds per round, all fixed and
+kept as inputs in `regress/` (17 files, 12 KB): round 1 (the merged build) MXF read, Wave64 chunk
+size, RealAudio seek; round 2 MXF partitions; round 3 a VP8 key frame with a damaged size
+(5446×8066 from 288 bytes) after which every frame was concealed at that size, about a second
+each; round 4 a Motion JPEG frame claiming gigapixels (3.3 GB); round 5 MP4 sample-to-chunk runs
+past the offset table, H.264/HEVC order-count widths beyond 16 bits (counts near 2^62), and a
+damaged chained-Ogg first page entered again and again (a hang); round 6 a VC-1 sequence header
+claiming 8192×8192 (656 MB); round 7 a CAF chunk size; round 8 (readers only) an IVF frame time
+at the limit plus its duration; round 9 (readers and decoders, the final build): no finds. The
+four finds of the first triage on the old baseline (TrueHD decode, MP4 init, Ogg granule times,
+Matroska element walk and Info duration) were reproduced with a harness built from that baseline,
+minimised, and replay cleanly now.
+
+**Address sanitizer.** The SIMD kernel checks (every check identical, the C kernels
+instrumented too), `regress/`, a decoder-mode fuzz round (14 400 mutations) and a reader-mode
+round (10 200): one find, a VC-1 B-picture vector prediction that read the row above on a
+slice's first line, before the vector array (the value was never used; fixed), then clean.
+
+**Fixed in this round** (on top of the earlier reader hardening: capped 64-bit fields and
+saturating times in ASF, Matroska, Ogg, FLV, AVI, TS, PS and MP4; Matroska resync; LZO and zlib
+tracks; TrueHD access-unit offsets and damaged restart headers):
+
+- MXF: partition, index, RIP and KLV lengths capped; edit and sample rates outside any real file
+  refused; times saturate. Wave64 / RF64 / OpenDML 64-bit sizes capped. RealAudio seeks saturate.
+- AVI: a damaged chunk header no longer ends the file; reading resumes at the next whole chunk
+  and each stream's clock comes from the index there.
+- Ogg: page checksums are verified; a damaged page is dropped with the packets it touches (they
+  decoded to noise), a damaged page header resumes at the next page.
+- VP8: a first partition too small for the frame's macroblocks (under half a bit each for a key
+  frame, a hundredth for an inter frame) is damage: the frame is dropped.
+- Motion JPEG: frames over 64 megapixels are skipped. CAF chunk sizes capped; raw-stream index
+  end times saturate. MP4: chunk runs past the offset table. H.264/HEVC order counts: parameter
+  sets with widths outside 4–16 bits ignored. Ogg: a damaged chained-link first page no longer
+  loops.
+- VC-1 (small guards in the video-decoder branch's area): B-picture prediction reads the row above
+  only where it exists; sequence headers beyond 4096 × 4096 (no level allows them) are refused
+  and an entry point's size stays within the sequence's maximum.
+- WMA 1/2 and WMA Lossless: the frames still held at the end of a file play (`drain`, called by
+  the player through the concealer); a frame the file cuts short is dropped.
+
+**Concealment.** Checked on synthetic 6 s clips (GOP 25) of MPEG-2 (progressive and interlaced),
+MPEG-4, MS-MPEG-4 v3, H.263, Theora, VP8, VP9, WMV2 and MJPEG, each damaged three ways (256 random
+bytes at 45 %, 4 KB of zeros at 30 %, cut at 60 %) and compared picture by picture with the clean
+decode: no trap or hang; every damaged clip is identical to the clean decode again from the next
+keyframe; pictures in between are concealed (MPEG-1/2 from the reference with neighbour motion,
+VP8 from the last picture, VP9 dropped until the next decodable frame) with no more garbage
+(< 20 dB) pictures than the reference decoder shows on the same damage, and fewer on AVI and Ogg
+(the reference shows 66 garbage pictures on the zeroed MS-MPEG-4 AVI, we show 3). A file cut
+inside an MP4 without its index (moov at the end) still has no reader, as with the reference.
+
+**Oracle mismatches closed in this round:**
+
+| File | Before | After |
+|---|---|---|
+| `mpeg2/mpeg2_field_encoding.ts` (field pictures) | 13.8 dB | 67.6 dB mean (the IDCT level of every MPEG-2 stream); the last picture is cut by the file and concealed differently (25 dB) |
+| `mpeg2/t.mpg` (field pictures with B) | 323 of 353 pictures, 15–21 dB | 353 of 353, 66.2–69.6 dB (B field skipped macroblocks predict from the same parity) |
+| `mpegts/dovi-p7.ts` | 9 of 10 packets (the untimed last picture merged / repeated a time) | 10 of 10, each with its own time |
+| WMA Pro (both FATE samples, seed) | −4 to 2 dB (the output was inverted) | 135–138 dB, equal within float rounding (the corpus's "exact") |
+| WMA 1/2, WMA Lossless | 2048 / 8192 samples short at the end | full length, bit-exact |
+| DTS in Matroska (seeds, the suite's streams wrapped) | 12 dB: the corpus compared with the reference's float decode | bit-exact against its integer decode (the decoder was already; the comparison was wrong) |
+
+MPEG-2 is not bit-exact anywhere (the reference uses its own integer IDCT); every MPEG-2 stream
+sits at 65–72 dB. DTS:X (`dtsx_7.1.4_24bit.dts`) stays different by design: the reference
+outputs the embedded 7.1 downmix, we output the 7.1.4 presentation; checked: each of the
+reference's L, R, Ls, Rs equals ours plus 0.7071 × its height channel to one LSB, and C, LFE, Lsr,
+Rsr are identical.
+
+**Regression check.** DTS / TrueHD bit-exact list (25 streams) and the full video list (346
+files, 252 bit-exact) give the same results as the pre-merge `v1.2-wip` build, apart from the
+improvements above.

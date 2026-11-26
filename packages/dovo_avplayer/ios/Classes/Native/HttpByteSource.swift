@@ -128,7 +128,7 @@ final class HttpByteSource: MediaByteSource {
   // MARK: Reading
 
   func read(_ offset: Int64, _ count: Int) -> Data? {
-    guard count >= 0, offset >= 0, offset + Int64(count) <= size else { return nil }
+    guard count >= 0, offset >= 0, offset <= size, Int64(count) <= size - offset else { return nil }
     if count == 0 { return Data() }
     if let progressive { return progressive.read(offset, count, timeout: Self.readTimeout) }
     noteRead(offset, count)

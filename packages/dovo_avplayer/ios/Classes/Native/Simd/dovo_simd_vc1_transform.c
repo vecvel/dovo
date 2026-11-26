@@ -1,9 +1,9 @@
 // OWNER: NAT-SIMD
 //
-// Inverse transforms of the VC-1 / WMV and MPEG-4 Part 2 / MPEG-2 decoders on NEON: the VC-1
-// fast transform (SMPTE 421M 8.1.4, 8x8 / 8x4 / 4x8 / 4x4), its older reference-precision 8x8, the
-// 11-bit-cosine 8x8 transform with the 181/256 odd butterfly (WMV 7/8 and the X8 intra blocks),
-// the MPEG 8x8 IDCT (separable even/odd butterflies, IEEE 1180 accuracy), and the residual writers.
+// Inverse transforms of the VC-1 / WMV decoders on NEON: the VC-1 fast transform (SMPTE 421M
+// 8.1.4, 8x8 / 8x4 / 4x8 / 4x4), its older reference-precision 8x8, the 11-bit-cosine 8x8
+// transform with the 181/256 odd butterfly (WMV 8 and the X8 intra blocks), and the residual
+// writers. The MPEG-family IDCT lives in dovo_simd_idct.c.
 //
 // Every 1-D pass is written once on a lane type V: four 32-bit NEON lanes on arm64, one int32 in
 // the plain C build. Rows run with one row per lane (the block is transposed in registers), columns
@@ -88,73 +88,8 @@ static inline void vc1Col4(const V *e, V *o) {
   o[2] = VSHR(VADD(t2, t4), 7); o[3] = VSHR(VSUB(t1, t3), 7);
 }
 
-// The MPEG 8-point IDCT (2048 * sqrt(2) * cos(k * pi / 16) cosines), one pass. Rows: inputs scaled
-// by 2^11, +128, outputs >> 8. Columns: inputs scaled by 2^8, +8192, rounded products >> 3,
-// outputs >> 14 (the caller clamps).
+// The 11-bit cosines (2048 * sqrt(2) * cos(k * pi / 16)) of the WMV 8 / X8 transform.
 enum { kW1 = 2841, kW2 = 2676, kW3 = 2408, kW5 = 1609, kW6 = 1108, kW7 = 565 };
-
-static inline void mpegRow(const V *b, V *o) {
-  V x1 = VSHL(b[4], 11);
-  V x2 = b[6], x3 = b[2], x4 = b[1], x5 = b[7], x6 = b[5], x7 = b[3];
-  V x0 = VADD(VSHL(b[0], 11), VDUP(128));
-  V x8 = VMUL(VADD(x4, x5), kW7);
-  x4 = VADD(x8, VMUL(x4, kW1 - kW7));
-  x5 = VSUB(x8, VMUL(x5, kW1 + kW7));
-  x8 = VMUL(VADD(x6, x7), kW3);
-  x6 = VSUB(x8, VMUL(x6, kW3 - kW5));
-  x7 = VSUB(x8, VMUL(x7, kW3 + kW5));
-  x8 = VADD(x0, x1);
-  x0 = VSUB(x0, x1);
-  x1 = VMUL(VADD(x3, x2), kW6);
-  x2 = VSUB(x1, VMUL(x2, kW2 + kW6));
-  x3 = VADD(x1, VMUL(x3, kW2 - kW6));
-  x1 = VADD(x4, x6);
-  x4 = VSUB(x4, x6);
-  x6 = VADD(x5, x7);
-  x5 = VSUB(x5, x7);
-  x7 = VADD(x8, x3);
-  x8 = VSUB(x8, x3);
-  x3 = VADD(x0, x2);
-  x0 = VSUB(x0, x2);
-  x2 = VSHR(VADD(VMUL(VADD(x4, x5), 181), VDUP(128)), 8);
-  x4 = VSHR(VADD(VMUL(VSUB(x4, x5), 181), VDUP(128)), 8);
-  o[0] = VSHR(VADD(x7, x1), 8); o[1] = VSHR(VADD(x3, x2), 8);
-  o[2] = VSHR(VADD(x0, x4), 8); o[3] = VSHR(VADD(x8, x6), 8);
-  o[4] = VSHR(VSUB(x8, x6), 8); o[5] = VSHR(VSUB(x0, x4), 8);
-  o[6] = VSHR(VSUB(x3, x2), 8); o[7] = VSHR(VSUB(x7, x1), 8);
-}
-
-static inline void mpegCol(const V *b, V *o) {
-  V four = VDUP(4);
-  V x1 = VSHL(b[4], 8);
-  V x2 = b[6], x3 = b[2], x4 = b[1], x5 = b[7], x6 = b[5], x7 = b[3];
-  V x0 = VADD(VSHL(b[0], 8), VDUP(8192));
-  V x8 = VADD(VMUL(VADD(x4, x5), kW7), four);
-  x4 = VSHR(VADD(x8, VMUL(x4, kW1 - kW7)), 3);
-  x5 = VSHR(VSUB(x8, VMUL(x5, kW1 + kW7)), 3);
-  x8 = VADD(VMUL(VADD(x6, x7), kW3), four);
-  x6 = VSHR(VSUB(x8, VMUL(x6, kW3 - kW5)), 3);
-  x7 = VSHR(VSUB(x8, VMUL(x7, kW3 + kW5)), 3);
-  x8 = VADD(x0, x1);
-  x0 = VSUB(x0, x1);
-  x1 = VADD(VMUL(VADD(x3, x2), kW6), four);
-  x2 = VSHR(VSUB(x1, VMUL(x2, kW2 + kW6)), 3);
-  x3 = VSHR(VADD(x1, VMUL(x3, kW2 - kW6)), 3);
-  x1 = VADD(x4, x6);
-  x4 = VSUB(x4, x6);
-  x6 = VADD(x5, x7);
-  x5 = VSUB(x5, x7);
-  x7 = VADD(x8, x3);
-  x8 = VSUB(x8, x3);
-  x3 = VADD(x0, x2);
-  x0 = VSUB(x0, x2);
-  x2 = VSHR(VADD(VMUL(VADD(x4, x5), 181), VDUP(128)), 8);
-  x4 = VSHR(VADD(VMUL(VSUB(x4, x5), 181), VDUP(128)), 8);
-  o[0] = VSHR(VADD(x7, x1), 14); o[1] = VSHR(VADD(x3, x2), 14);
-  o[2] = VSHR(VADD(x0, x4), 14); o[3] = VSHR(VADD(x8, x6), 14);
-  o[4] = VSHR(VSUB(x8, x6), 14); o[5] = VSHR(VSUB(x0, x4), 14);
-  o[6] = VSHR(VSUB(x3, x2), 14); o[7] = VSHR(VSUB(x7, x1), 14);
-}
 
 // 181 * x rounded >> 8 with the product wrapping at 32 bits, as both references compute it.
 static inline V oddWrap(V x) { return VSHR(VADD(VMUL(x, 181), VDUP(128)), 8); }
@@ -508,71 +443,6 @@ void dovo_x8_idct_add(int16_t *block, uint8_t *dst, ptrdiff_t stride) {
   }
 }
 
-// MARK: - MPEG 8x8 IDCT
-
-void dovo_m4v_idct(int16_t *block) {
-  V lo[8], hi[8], ol[8], oh[8], left[8], right[8], cl[8], cr[8];
-  loadColumns8x8(block, lo, hi);
-  mpegRow(lo, ol);
-  mpegRow(hi, oh);
-  rowsToRowVectors(ol, oh, left, right);
-  mpegCol(left, cl);
-  mpegCol(right, cr);
-  V lo256 = vdupq_n_s32(-256), hi255 = vdupq_n_s32(255);
-  for (int i = 0; i < 8; i++) {
-    V a = vminq_s32(vmaxq_s32(cl[i], lo256), hi255), b = vminq_s32(vmaxq_s32(cr[i], lo256), hi255);
-    storeRowTruncated(block + i * 8, a, b);
-  }
-}
-
-static inline void mpegStore(int16x8_t v, uint8_t *d, int add) {
-  if (add) v = vaddq_s16(v, vreinterpretq_s16_u16(vmovl_u8(vld1_u8(d))));
-  vst1_u8(d, vqmovun_s16(v));
-}
-
-void dovo_mpeg2_idct(int16_t *block, int rows, int dcOnly, uint8_t *dst, ptrdiff_t stride, int add) {
-  if (dcOnly) {
-    int32_t value = ((int32_t)block[0] + 4) >> 3;
-    block[0] = 0;
-    value = value < -256 ? -256 : (value > 255 ? 255 : value);
-    int16x8_t v = vdupq_n_s16((int16_t)value);
-    for (int y = 0; y < 8; y++) mpegStore(v, dst + y * stride, add);
-    return;
-  }
-  // Rows without coefficients (by [rows]) transform as zeros.
-  int16x8_t r[8];
-  for (int i = 0; i < 8; i++) r[i] = (rows >> i) & 1 ? vld1q_s16(block + i * 8) : vdupq_n_s16(0);
-  for (int i = 0; i < 8; i++) vst1q_s16(block + i * 8, vdupq_n_s16(0));
-  V lo256 = vdupq_n_s32(-256), hi255 = vdupq_n_s32(255);
-  if (rows == 1) {
-    // Only row 0: every row of the column pass is (r0 + 32) >> 6.
-    V lo[8], hi[8], ol[8], oh[8];
-    transpose8x8s16(r);
-    for (int k = 0; k < 8; k++) { lo[k] = vmovl_s16(vget_low_s16(r[k])); hi[k] = vmovl_high_s16(r[k]); }
-    mpegRow(lo, ol);
-    mpegRow(hi, oh);
-    V left[8], right[8];
-    rowsToRowVectors(ol, oh, left, right);
-    V a = vminq_s32(vmaxq_s32(vshrq_n_s32(vaddq_s32(left[0], vdupq_n_s32(32)), 6), lo256), hi255);
-    V b = vminq_s32(vmaxq_s32(vshrq_n_s32(vaddq_s32(right[0], vdupq_n_s32(32)), 6), lo256), hi255);
-    int16x8_t v = vcombine_s16(vmovn_s32(a), vmovn_s32(b));
-    for (int y = 0; y < 8; y++) mpegStore(v, dst + y * stride, add);
-    return;
-  }
-  V lo[8], hi[8], ol[8], oh[8], left[8], right[8], cl[8], cr[8];
-  transpose8x8s16(r);
-  for (int k = 0; k < 8; k++) { lo[k] = vmovl_s16(vget_low_s16(r[k])); hi[k] = vmovl_high_s16(r[k]); }
-  mpegRow(lo, ol);
-  mpegRow(hi, oh);
-  rowsToRowVectors(ol, oh, left, right);
-  mpegCol(left, cl);
-  mpegCol(right, cr);
-  for (int i = 0; i < 8; i++) {
-    V a = vminq_s32(vmaxq_s32(cl[i], lo256), hi255), b = vminq_s32(vmaxq_s32(cr[i], lo256), hi255);
-    mpegStore(vcombine_s16(vmovn_s32(a), vmovn_s32(b)), dst + i * stride, add);
-  }
-}
-
 #else  // Plain C: one row or column at a time through the same passes.
 
 static void separable(int16_t *block, int w, int h, void (*row)(const V *, V *), void (*col)(const V *, V *),
@@ -690,41 +560,6 @@ void dovo_x8_idct_add(int16_t *block, uint8_t *dst, ptrdiff_t stride) {
     x8Col(s, o);
     for (int r = 0; r < 8; r++) dst[r * stride + c] = clampByte(dst[r * stride + c] + (int16_t)o[r]);
   }
-}
-
-void dovo_m4v_idct(int16_t *block) {
-  int32_t out[64];
-  separable(block, 8, 8, mpegRow, mpegCol, out);
-  for (int i = 0; i < 64; i++) block[i] = (int16_t)(out[i] < -256 ? -256 : (out[i] > 255 ? 255 : out[i]));
-}
-
-void dovo_mpeg2_idct(int16_t *block, int rows, int dcOnly, uint8_t *dst, ptrdiff_t stride, int add) {
-  int32_t out[64];
-  if (dcOnly) {
-    int32_t value = ((int32_t)block[0] + 4) >> 3;
-    block[0] = 0;
-    value = value < -256 ? -256 : (value > 255 ? 255 : value);
-    for (int i = 0; i < 64; i++) out[i] = value;
-  } else {
-    int16_t in[64];
-    for (int i = 0; i < 64; i++) { in[i] = (rows >> (i >> 3)) & 1 ? block[i] : 0; block[i] = 0; }
-    separable(in, 8, 8, mpegRow, mpegCol, out);
-    if (rows == 1) {
-      // The reference's shortcut: (r0 + 32) >> 6 of the first row's results.
-      int32_t tmp[8];
-      V s[8], d[8];
-      for (int k = 0; k < 8; k++) s[k] = in[k];
-      mpegRow(s, d);
-      for (int k = 0; k < 8; k++) tmp[k] = VSHR(VADD(d[k], 32), 6);
-      for (int i = 0; i < 64; i++) out[i] = tmp[i & 7];
-    }
-    for (int i = 0; i < 64; i++) out[i] = out[i] < -256 ? -256 : (out[i] > 255 ? 255 : out[i]);
-  }
-  for (int y = 0; y < 8; y++)
-    for (int x = 0; x < 8; x++) {
-      int32_t v = out[y * 8 + x] + (add ? dst[y * stride + x] : 0);
-      dst[y * stride + x] = clampByte(v);
-    }
 }
 
 #endif

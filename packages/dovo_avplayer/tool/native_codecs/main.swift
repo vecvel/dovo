@@ -15,6 +15,7 @@
 // keyframe indexes and scans against the test media, the nominal grid, and a programme change in
 // a transport stream through the scan and the packager's discontinuities. With DOVO_SCAN_GB=<n>
 // it also times the transport stream pre-scan on an n GB file at a broadcast bit rate.
+// Robustness (robust.swift, driven by corpus.py and fuzz.py): `probe`, `fuzz`, `mutate`, `replay`.
 //
 // Discs (DiscChecks.swift): `demux` also takes a disc (an `.iso`, a BDMV or VIDEO_TS folder, a disc
 // root, `index.bdmv`) and reads its main title; `bdinfo <disc>` lists the titles, the main one,
@@ -25,6 +26,8 @@
 //
 // Decoder checks against a reference decode: `audiopcm file out.f32 [track]` writes a file's audio
 // as interleaved float32, `videoyuv file out.yuv [max]` its pictures as I420 (times in out.yuv.txt),
+// `videoraw file out.raw [max]` its pictures as the decoder made them (each plane at its own size and
+// sample width, chroma de-interleaved; "time WxH chromaWxchromaH bytes" per picture in out.raw.txt),
 // `packets file out.txt` every packet as text.
 
 import AVFoundation
@@ -47,7 +50,7 @@ guard args.count >= 3 else { fail("usage: native_codecs dts|thd|mkvaudio|rewrap|
 // Modes that read the file through a reader don't load it whole.
 let data: Data = {
   if ["mkvaudio", "rewrap", "hls", "hlsserve", "selfcheck", "demux", "bdinfo", "bdmake", "audiopcm", "videoyuv",
-      "packets"].contains(args[1]) { return Data() }
+      "videoraw", "packets", "probe", "fuzz", "mutate", "replay"].contains(args[1]) { return Data() }
   guard let bytes = FileManager.default.contents(atPath: args[2]) else { fail("can't read the file") }
   return bytes
 }()
@@ -92,7 +95,7 @@ case "thd":
       major = major ?? m
       substreams = m.substreams
     }
-    guard let last = unit.substreamEnds.last, unit.dataOffset - offset + last <= unit.length else {
+    guard let last = unit.substreamEnds.last, unit.dataOffset + last <= unit.length else {
       fail("substream directory overruns unit \(units)")
     }
     units += 1
@@ -328,6 +331,12 @@ case "hlsserve":
     print(url.appendingPathComponent("master.m3u8").absoluteString)
   }
   dispatchMain()
+case "probe":
+  robustProbe(RobustOptions(Array(args.dropFirst(2))))
+case "fuzz", "mutate":
+  robustFuzz(args[1], RobustOptions(Array(args.dropFirst(2))))
+case "replay":
+  robustReplay(RobustOptions(Array(args.dropFirst(2))))
 case "audiopcm":
   // A file's first audio track (or track N) through its reader and decoder, written as
   // interleaved float32 little-endian PCM, for comparison with a reference decode.
@@ -337,19 +346,24 @@ case "audiopcm":
   guard let format = NativeFormats.audio(track), let decoder = format.makeDecoder() else { fail("\(track.codecId): no decoder") }
   var out = Data(), packets = 0, frames = 0, empty = 0
   let started = Date()
-  while let p = reader.nextPacket() {
-    guard p.track == track.number else { continue }
-    packets += 1
-    guard let sample = decoder.decode(p.data, ptsNs: p.ptsNs), let block = CMSampleBufferGetDataBuffer(sample) else {
-      empty += 1
-      continue
-    }
+  func take(_ sample: CMSampleBuffer?) -> Bool {
+    guard let sample, let block = CMSampleBufferGetDataBuffer(sample) else { return false }
     frames += CMSampleBufferGetNumSamples(sample)
     let length = CMBlockBufferGetDataLength(block)
     var bytes = Data(count: length)
     _ = bytes.withUnsafeMutableBytes { CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: length, destination: $0.baseAddress!) }
     out.append(bytes)
+    return true
   }
+  var endNs: Int64 = 0
+  while let p = reader.nextPacket() {
+    guard p.track == track.number else { continue }
+    packets += 1
+    endNs = p.ptsNs
+    if !take(decoder.decode(p.data, ptsNs: p.ptsNs)) { empty += 1 }
+  }
+  // What the decoder still holds at the end, as the player takes it.
+  _ = take(decoder.drain(ptsNs: endNs))
   try! out.write(to: URL(fileURLWithPath: args[3]))
   print("audiopcm \(track.codecId) rate=\(decoder.sampleRate) ch=\(decoder.channels) packets=\(packets) frames=\(frames) empty=\(empty) in \(String(format: "%.3f", Date().timeIntervalSince(started)))s")
 case "videoyuv":
@@ -395,6 +409,48 @@ case "videoyuv":
   write(decoder.flush())
   try! times.write(toFile: args[3] + ".txt", atomically: true, encoding: .utf8)
   print("videoyuv \(track.codecId) \(decoder.width)x\(decoder.height) packets=\(packets) pictures=\(pictures) in \(String(format: "%.3f", Date().timeIntervalSince(started)))s")
+case "videoraw":
+  guard args.count >= 4, let reader = MediaReaders.open(URL(fileURLWithPath: args[2])) else { fail("usage: videoraw <file> <out.raw> [max]") }
+  let limit = args.count > 4 ? Int(args[4]) ?? Int.max : Int.max
+  guard let track = reader.tracks.first(where: { $0.kind == .video }) else { fail("no video track") }
+  guard let decoder = NativeVideoDecoders.make(for: track) else { fail("\(track.codecId): no decoder") }
+  FileManager.default.createFile(atPath: args[3], contents: nil)
+  let handle = FileHandle(forWritingAtPath: args[3])!
+  var lines = "", pictures = 0
+  func write(_ list: [NativePicture]) {
+    for picture in list where pictures < limit {
+      let buffer = picture.pixels
+      CVPixelBufferLockBaseAddress(buffer, .readOnly)
+      defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+      let w = CVPixelBufferGetWidthOfPlane(buffer, 0), h = CVPixelBufferGetHeightOfPlane(buffer, 0)
+      let cw = CVPixelBufferGetWidthOfPlane(buffer, 1), ch = CVPixelBufferGetHeightOfPlane(buffer, 1)
+      let lumaRow = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
+      let bytes = lumaRow >= 2 * w && CVPixelBufferGetBytesPerRowOfPlane(buffer, 1) >= 4 * cw ? 2 : 1
+      var y = Data(), u = Data(), v = Data()
+      let luma = CVPixelBufferGetBaseAddressOfPlane(buffer, 0)!.assumingMemoryBound(to: UInt8.self)
+      for row in 0..<h { y.append(luma + row * lumaRow, count: w * bytes) }
+      let chroma = CVPixelBufferGetBaseAddressOfPlane(buffer, 1)!.assumingMemoryBound(to: UInt8.self)
+      let chromaRow = CVPixelBufferGetBytesPerRowOfPlane(buffer, 1)
+      for row in 0..<ch {
+        let p = chroma + row * chromaRow
+        for col in 0..<cw {
+          u.append(p + 2 * col * bytes, count: bytes)
+          v.append(p + (2 * col + 1) * bytes, count: bytes)
+        }
+      }
+      handle.write(y + u + v)
+      lines += "\(picture.ptsNs / 1_000_000) \(w)x\(h) \(cw)x\(ch) \(bytes)\n"
+      pictures += 1
+    }
+  }
+  while let p = reader.nextPacket() {
+    guard p.track == track.number else { continue }
+    write(decoder.decode(p.data, ptsNs: p.ptsNs, dtsNs: p.dtsNs, keyframe: p.keyframe))
+    if pictures >= limit { break }
+  }
+  write(decoder.flush())
+  try! lines.write(toFile: args[3] + ".txt", atomically: true, encoding: .utf8)
+  print("videoraw \(track.codecId) pictures=\(pictures)")
 case "packets":
   // Every packet of a file through its reader, as plain text for decoder work: per track
   // "T number kind codecId rate channels width height privateHex", then per packet
@@ -449,11 +505,57 @@ enum SelfCheck {
     nominalGrid()
     programmeChange()
     largeTsScan()
+    audioConcealment()
     failures += DiscChecks.run()
     failures += RealMediaChecks.run()
     failures += DolbyVisionChecks.run()
     print(failures == 0 ? "selfcheck passed" : "selfcheck: \(failures) failed")
     return failures == 0
+  }
+
+  // MARK: - Audio concealment (NativeAudioConcealer)
+
+  /// A decoder of a 440 Hz stereo tone, 1024 frames per packet, that refuses packets starting
+  /// with 0xFF (a damaged packet).
+  final class ToneDecoder: NativePcmDecoder {
+    let sampleRate: Double = 48000
+    let channels = 2
+    let outputFormat = NativePcm.format(rate: 48000, speakers: [.left, .right])!
+    func reset() {}
+    func decode(_ packet: Data, ptsNs: Int64) -> CMSampleBuffer? {
+      guard packet.first != 0xFF else { return nil }
+      let start = Int(ptsNs * 48000 / 1_000_000_000)
+      var pcm = [Float](repeating: 0, count: 2048)
+      for i in 0..<1024 {
+        let v = Float(0.8 * sin(2 * Double.pi * 440 * Double(start + i) / 48000))
+        pcm[2 * i] = v
+        pcm[2 * i + 1] = v
+      }
+      return pcm.withUnsafeBufferPointer { NativePcm.sample($0, frames: 1024, format: outputFormat, ptsNs: ptsNs) }
+    }
+  }
+
+  private static func audioConcealment() {
+    let concealer = NativeAudioConcealer(ToneDecoder())
+    var out: [Float] = []
+    var nextNs: Int64 = 0
+    var continuous = true
+    for k in 0..<12 {
+      let pts = Int64(k) * 1024 * 1_000_000_000 / 48000
+      let packet = Data([k == 5 || k == 6 ? 0xFF : 0x00])
+      guard let sample = concealer.decode(packet, ptsNs: pts) else { continue }
+      let start = NativeSamples.ns(CMSampleBufferGetPresentationTimeStamp(sample))
+      if abs(start - nextNs) > 100_000 { continuous = false }
+      nextNs = start + Int64(CMSampleBufferGetNumSamples(sample)) * 1_000_000_000 / 48000
+      out += RobustDecoders.pcm(sample)
+    }
+    check(continuous && out.count == 12 * 2048, "concealed audio keeps the timeline (\(out.count / 2) of \(12 * 1024) frames)")
+    // A click is a jump far above the tone's own largest step (2π·440/48000·0.8 ≈ 0.046).
+    var jump: Float = 0
+    for i in stride(from: 2, to: out.count, by: 2) { jump = max(jump, abs(out[i] - out[i - 2])) }
+    check(jump < 0.1, "concealed audio has no click (largest step \(String(format: "%.3f", jump)))")
+    let silent = out[(5 * 2048 + 1024)..<(7 * 2048 - 2)].allSatisfy { $0 == 0 }
+    check(silent, "the lost packets play as silence after the fade-out")
   }
 
   // MARK: - Mid-stream format switches (NativeVideoPipeline, NativeVideoRoute)

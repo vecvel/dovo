@@ -79,6 +79,49 @@ enum AnnexB {
     return e
   }
 
+  /// [units] split into access units: a PES may carry more than one picture (the last PES of a
+  /// file often does), and a decoder takes one per sample. An access unit starts at a delimiter, at
+  /// a parameter set, SEI or other leading unit that follows a picture's slices, or at the first
+  /// slice of a new picture (first_mb_in_slice 0, first_slice_segment_in_pic_flag 1) after slices.
+  /// Units of other layers (nuh_layer_id > 0) stay with their picture.
+  static func accessUnits(_ bytes: UnsafeRawBufferPointer, _ units: [Range<Int>], codec: NalCodec) -> [ArraySlice<Range<Int>>] {
+    var groups: [ArraySlice<Range<Int>>] = []
+    var start = 0
+    var slices = false
+    for (i, r) in units.enumerated() where r.count >= (codec == .h264 ? 2 : 3) {
+      let first = bytes[r.lowerBound]
+      let type = codec.type(first)
+      var begins = false
+      switch codec {
+      case .h264:
+        switch type {
+        case 9: begins = i > start
+        case 6, 7, 8, 14...18: begins = slices
+        case 1, 5: begins = slices && bytes[r.lowerBound + 1] & 0x80 != 0
+        default: break
+        }
+      case .hevc:
+        let layer = Int(first & 1) << 5 | Int(bytes[r.lowerBound + 1] >> 3)
+        guard layer == 0 else { continue }
+        switch type {
+        case 35: begins = i > start
+        case 32, 33, 34, 39, 41...44, 48...55: begins = slices
+        case 0...31: begins = slices && bytes[r.lowerBound + 2] & 0x80 != 0
+        default: break
+        }
+      }
+      if begins, i > start {
+        groups.append(units[start..<i])
+        start = i
+        slices = false
+      }
+      let isSlice = codec == .h264 ? (type == 1 || type == 5) : type <= 31
+      if isSlice { slices = true }
+    }
+    if start < units.count { groups.append(units[start...]) }
+    return groups
+  }
+
   /// Whether [bytes] starts with a start code (Annex B) rather than a NAL length.
   static func hasStartCode(_ bytes: UnsafeRawBufferPointer) -> Bool {
     guard bytes.count >= 4 else { return false }

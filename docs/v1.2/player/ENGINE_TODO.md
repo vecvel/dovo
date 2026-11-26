@@ -20,7 +20,7 @@ decode bit-exact (details in NATIVE_ENGINE.md, "Known gaps").
 | Branch | Done | Open |
 |---|---|---|
 | `formats-video` | About 75 %: Cinepak, MS Video-1/RLE, Apple classics (RLE, SMC, RPZA), DV, Indeo 3, SVQ1, DNxHD/HR, FFV1, HuffYUV, Ut Video, MagicYUV, Bink video and audio, Smacker, the DV/Bink/Smacker readers; written, not compiled | Indeo 4/5, SVQ3; first compile, oracle checks, routing review, merge |
-| `robustness` | About 60–65 %: corpus runner and fuzzer; hardening of the MKV, MP4, TS, Ogg and ASF readers; TrueHD, WMA, Opus multistream and MPEG-2 fixes; LZO for compressed MKV; audio and MPEG-2 concealment | Concealment (paused midway, last batch not compiled); gates and corpus numbers; fuzz finds (TrueHD decode, MP4 init, Ogg seek, MKV element walk); ASan and fuzz budgets; oracle mismatches (DTS in MKV, VC-1, MPEG-2 fields, WMA Pro, MS-MPEG-4 v3, VP9 4:4:0/12-bit, MJPEG fields); one frame short at the end of `dovi-p7.ts` |
+| `robustness` (now `step3-robustness`, ready to merge 2026-11-26) | Done: v1.2-wip merged in; concealment finished and checked on damaged clips of every software video decoder (recovery at the next keyframe, no more garbage than the reference); the four triage finds (TrueHD decode, MP4 init, Ogg granule times, Matroska element walk) reproduced on the old baseline and kept as regressions; every later find fixed and kept in `tool/native_codecs/regress/` (MXF, Wave64, RealAudio seek, VP8 and VC-1 damaged sizes, MJPEG gigapixel frames, MP4 chunk runs, H.264/HEVC order-count widths, a chained-Ogg loop, CAF chunk sizes, IVF index times); damaged AVI and Ogg play on past the damage; corpus 851 files, 0 crash / hang / memory, 67 MB peak; nine fuzz rounds of up to 348 000 mutations (the last, on the final build, found nothing); ASan pass (one VC-1 read before an array, fixed); MPEG-2 field pictures, WMA Pro, WMA end frames, `dovi-p7.ts` last frame fixed; DTS in Matroska bit-exact | Reader parity left in the corpus (MOV edit lists, raw H.264/HEVC packets, multi-layer HEVC, FLV multitrack, DVD still-frame VOBs, TS programme change, chained Ogg metadata): test pass. VC-1, MS-MPEG-4 v3, VP9 4:4:0/12-bit and MJPEG fields belong to the video-decoder branch |
 | `formats-audio` | About 40–50 %: AMR-NB, AMR-WB, Monkey's Audio, TTA, DSD (DSF/DFF with DST), standalone audio reader with tags and cover art | WavPack, Musepack, AC-4, MPEG-H (stubs; section 1); first compile and checks |
 
 ### Blu-ray and DVD discs (branch `bluray`, merged 2026-11-26)
@@ -65,10 +65,35 @@ Each checked against the reference decoder; details and numbers in NATIVE_ENGINE
 - [x] Dolby Vision profile 5 subtitle burn-in on AirPlay: code and selfcheck.
 - [ ] Apple TV check of the profile 5 burn-in (re-encoded `dvh1` with the source RPUs).
 - [ ] `avi_wmv2_mp3_212577.AVI`: 4 of 120 pictures differ slightly (82.7 dB worst).
-- [ ] MPEG-4 Part 2 B-pictures differ from the reference (26–43 dB) on every B-picture stream
-      tried, GMC or not; found during step 2, older than it.
-- [ ] MPEG-4 Part 2 IDCT: the reference picks a transform per encoder, ours one IEEE 1180
-      transform for all, hence the 61–71 dB drift over long GOPs.
+- [x] MPEG-4 Part 2 B-pictures differ from the reference (26–43 dB) on every B-picture stream
+      tried, GMC or not; found during step 2, older than it. (Fixed in step 3.)
+- [x] MPEG-4 Part 2 IDCT: the reference picks a transform per encoder, ours one IEEE 1180
+      transform for all, hence the 61–71 dB drift over long GOPs. (Fixed in step 3.)
+
+### Step 3: software video decoders against the reference (branch `step3-video`, 2026-11-26)
+
+Checked over 466 video files with the harness (`videoyuv`, and `videoraw` for native layouts);
+details and numbers in NATIVE_ENGINE.md, "Known gaps". 278 files bit-exact before, 377 after.
+
+- [x] One MPEG-family IDCT (the reference's arm64 transform) for MPEG-1/2, MPEG-4 Part 2, H.263,
+      Sorenson, MS-MPEG-4, WMV 7, RealVideo 1/2; the encoder's own IDCT for the family that has one.
+- [x] MPEG-4 Part 2 B-pictures bit-exact (resync length, modb, direct mode, field predictors, MPEG
+      quantisation, encoder quirks from user data / FourCC).
+- [x] MS-MPEG-4 v1 and v2 decoders; v3 scans; every MS-MPEG-4 FourCC.
+- [x] Packed B-frames: the reference's 15 pictures exactly (plus the last packed B it drops).
+- [x] MJPEG field order (AVI `MJPG` bottom first) and Avid height.
+- [x] VP9 profiles 1–3 (4:2:2, 4:4:0, 4:4:4, 10/12-bit) and Theora 4:2:2/4:4:4: verified
+      bit-exact in the output layout, no change needed.
+- [x] MPEG-4 VOL from AVI/ASF extra data (MP4S, M4S2, FMP4, MP4V).
+- [ ] MPEG-4 interlaced B-pictures: direct macroblocks over field-predicted colocated ones
+      (vectors match, prediction doesn't yet; 39.5 dB).
+- [ ] DivX 5/6 quarter-sample streams: about half the pictures exact.
+- [ ] MPEG-4 "resize" streams: 8 of 150 pictures (bottom row of a 400×300 part) differ.
+- [ ] VC-1 / WMV3 / WVC1: still differ on most samples (see NATIVE_ENGINE.md).
+- [ ] VP3 / VP3.1 in AVI (`VP30`/`VP31`): no decoder yet (needs the VP3 default setup tables).
+- [ ] H.263+ (PLUSPTYPE: UMV, AIC, OBMC, deblocking) and Intel H.263 (`I263`): not decoded.
+- [ ] Raw `.vc1` / `.rcv` / `.h263` elementary streams and VP8 in Ogg: no reader (checked here
+      after remuxing; reader work).
 
 ## 1. AC-4 and MPEG-H 3D Audio: close every gap
 
@@ -108,7 +133,8 @@ not one at a time as they land.
 
 Merge order. Each step builds on the one before:
 
-1. [ ] `robustness`: parser fixes first, so every later reader inherits the checks (paused).
+1. [ ] `robustness`: parser fixes first, so every later reader inherits the checks (finished on
+   `step3-robustness`, v1.2-wip already merged in; waiting for the coordinator's merge).
 2. [x] `gap-fixes-2`: pipeline and AirPlay changes (merged 2026-11-25).
 3. [x] `neon-kernels`: inner loops of the existing decoders (merged 2026-11-26, with `neon-final`).
 4. [x] `formats-containers`: new readers and codec IDs (merged 2026-11-26).
@@ -126,8 +152,10 @@ Rules for every conflict:
 - [ ] After each merge: the harness builds, the whole-plugin iOS typecheck passes, analyze is
       clean, the affected Dart tests pass, the DTS/TrueHD bit-exact checks still match, and the
       third-party-name grep finds nothing.
-- [ ] Run the robustness corpus and fuzzer again over the merged result, so the new readers and
-      decoders get the same treatment as the old ones.
+- [x] Run the robustness corpus and fuzzer again over the merged result, so the new readers and
+      decoders get the same treatment as the old ones (2026-11-26, `step3-robustness` with
+      v1.2-wip merged in: every find in the newer readers and decoders fixed). Rerun after
+      `formats-audio` and `formats-video`.
 - [ ] Push `v1.2-wip`. Merge into `main` only after the test pass (section 3).
 
 ### Paused format branches (2026-11-25)
@@ -150,11 +178,16 @@ yet**. Resume each one by building the harness first, then continuing the list b
 
 ## 3. Test pass (one pass, after the merge)
 
-- [ ] DTS core, DTS-HD MA and TrueHD bit-exact regressions.
+- [x] DTS core, DTS-HD MA and TrueHD bit-exact regressions (2026-11-26 on `step3-robustness`:
+      identical to the pre-merge build; DTS:X differs by design, `xll_51_24_48_none` has no core
+      for the raw `dtspcm` path and is bit-exact through Matroska in the corpus).
 - [ ] Every decoder against the oracle on the test media in
       `~/Desktop/vecvel/dovo-test-media` (bit-exact where integer-defined, PSNR/SNR otherwise).
 - [ ] Every reader against ffprobe: track detection, packet counts and timestamps.
-- [ ] Robustness corpus: no crash, hang or memory blow-up; the fuzz budget finds nothing new.
+- [x] Robustness corpus: no crash, hang or memory blow-up (2026-11-26: 851 files, 67 MB peak);
+      the fuzz budget finds nothing new (the ninth round, 348 000 mutations over readers and
+      decoders on the final build, found nothing); rerun after every merged reader or decoder
+      branch.
 - [ ] Speed against mpv on the iPhone with the same files: CPU, dropped frames and battery, for
       a 4K high-bitrate VP9 file, a 1080i VC-1 file and a high-bitrate MPEG-4 ASP file. Wherever
       mpv is still faster, tune the kernels or threading and measure again.

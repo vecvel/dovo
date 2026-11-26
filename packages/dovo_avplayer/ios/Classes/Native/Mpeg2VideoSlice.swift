@@ -42,6 +42,11 @@ struct Mpeg2PictureParams {
   var current: Mpeg2Frame
   var forward: Mpeg2Frame?
   var backward: Mpeg2Frame?
+  /// Per macroblock of the picture, what decoding left for concealment: [status, x, y] with
+  /// status 0 lost, 1 decoded, 2 decoded with a forward vector (x, y) in half samples of the
+  /// picture's own lines (frame lines in a frame picture, field lines in a field picture).
+  /// Slices write disjoint macroblocks, so the workers share it without locks.
+  var map: UnsafeMutablePointer<Int32>? = nil
 
   @inline(__always) func fcode(_ s: Int, _ t: Int) -> Int {
     s == 0 ? (t == 0 ? fcode00 : fcode01) : (t == 0 ? fcode10 : fcode11)
@@ -58,7 +63,6 @@ final class Mpeg2SliceWorker {
   private typealias T = Mpeg2Tables
 
   private let block = UnsafeMutablePointer<Int16>.allocate(capacity: 64)
-  private let scratch = UnsafeMutablePointer<Int32>.allocate(capacity: 64)
   /// PMV[r][s][t] and the macroblock's vectors, as r * 4 + s * 2 + t.
   private let pmv = UnsafeMutablePointer<Int>.allocate(capacity: 8)
   private let mv = UnsafeMutablePointer<Int>.allocate(capacity: 8)
@@ -71,17 +75,17 @@ final class Mpeg2SliceWorker {
   /// The prediction directions of the previous macroblock (repeated by skipped macroblocks in B pictures).
   private var previousFlags = 0
   /// Rows with coefficients and whether only the DC one is set (filled by [decodeBlock]).
-  private var rowMask = 0
   private var dcOnly = true
   /// The coefficients (DC included) a block holds in this partition (data partitioning).
   private var coefficientLimit = Int.max
+  /// The forward vector of the last decoded macroblock, for concealment (nil: none).
+  private var vector: (x: Int, y: Int)?
   /// A priority_breakpoint below the coefficients (data partitioning): 2 leaves only the
   /// macroblock addresses in this partition, 3 the addresses, modes and vectors (0: neither).
   private var headersOnly = 0
 
   init() {
     block.initialize(repeating: 0, count: 64)
-    scratch.initialize(repeating: 0, count: 64)
     pmv.initialize(repeating: 0, count: 8)
     mv.initialize(repeating: 0, count: 8)
     fieldSelect.initialize(repeating: 0, count: 4)
@@ -90,7 +94,6 @@ final class Mpeg2SliceWorker {
 
   deinit {
     block.deallocate()
-    scratch.deallocate()
     pmv.deallocate()
     mv.deallocate()
     fieldSelect.deallocate()
@@ -143,6 +146,7 @@ final class Mpeg2SliceWorker {
         conceal(address, p)
       } else {
         guard decodeMacroblock(address, &bits, p) else { return }
+        record(address, p)
       }
       if bits.peek(23) == 0 || bits.overrun { return }
       increment = readIncrement(&bits)
@@ -152,7 +156,12 @@ final class Mpeg2SliceWorker {
         var skipped = address + 1
         while skipped < end {
           // Without the modes (breakpoint 2) a B picture's skipped macroblock has no directions.
-          if headersOnly == 2, p.codingType == 3 { conceal(skipped, p) } else { skipMacroblock(skipped, p) }
+          if headersOnly == 2, p.codingType == 3 {
+            conceal(skipped, p)
+          } else {
+            skipMacroblock(skipped, p)
+            record(skipped, p)
+          }
           skipped += 1
         }
       }
@@ -193,6 +202,7 @@ final class Mpeg2SliceWorker {
 
   private func decodeMacroblock(_ address: Int, _ bits: inout Mpeg2Bits, _ p: Mpeg2PictureParams) -> Bool {
     let mbx = address % p.mbWidth, mby = address / p.mbWidth
+    vector = nil
     if p.codingType == 4 {
       // D pictures (ISO/IEC 11172-2 2.4.3.6): macroblock_type '1', the DC coefficient of each
       // block, then end_of_macroblock '1'.
@@ -203,7 +213,7 @@ final class Mpeg2SliceWorker {
           return false
         }
         let (dst, stride) = destination(b, mbx, mby, false, p)
-        Mpeg2Idct.apply(block, rows: rowMask, dcOnly: dcOnly, scratch: scratch, dst: dst, stride: stride, add: false)
+        Mpeg2Idct.apply(block, dcOnly: dcOnly, dst: dst, stride: stride, add: false)
       }
       return bits.read(1) == 1 && !bits.overrun
     }
@@ -230,6 +240,8 @@ final class Mpeg2SliceWorker {
         // Concealment vectors only update the predictors.
         guard motionVectors(0, motionType: p.structure == 3 ? 2 : 1, &bits, p) else { return false }
         bits.skip(1)
+        // Sent for exactly this: hiding the macroblock below if it is lost.
+        vector = (mv[0], mv[1])
       } else {
         resetVectors()
       }
@@ -252,6 +264,7 @@ final class Mpeg2SliceWorker {
         forward = true
       }
       previousFlags = (forward ? T.mbForward : 0) | (backward ? T.mbBackward : 0)
+      if forward { vector = forwardVector(motionType: motionType, p) }
       predict(mbx, mby, forward: forward, backward: backward, motionType: motionType, p)
       // The coded block pattern and the coefficients are in the other partition.
       if headersOnly == 3 { return !bits.overrun }
@@ -274,7 +287,7 @@ final class Mpeg2SliceWorker {
         return false
       }
       let (dst, stride) = destination(b, mbx, mby, fieldDct, p)
-      Mpeg2Idct.apply(block, rows: rowMask, dcOnly: dcOnly, scratch: scratch, dst: dst, stride: stride, add: !intra)
+      Mpeg2Idct.apply(block, dcOnly: dcOnly, dst: dst, stride: stride, add: !intra)
     }
     return !bits.overrun
   }
@@ -296,22 +309,55 @@ final class Mpeg2SliceWorker {
         for row in 0..<size { (dst + row * stride).update(repeating: 128, count: size) }
       }
     }
+    // Filled already: the lost-macroblock pass leaves it alone.
+    vector = nil
+    record(address, p)
+  }
+
+  /// Notes macroblock [address] as decoded, with its forward vector.
+  @inline(__always) private func record(_ address: Int, _ p: Mpeg2PictureParams) {
+    guard let map = p.map else { return }
+    let entry = map + address * 3
+    if let v = vector {
+      entry[0] = 2
+      entry[1] = Int32(truncatingIfNeeded: v.x)
+      entry[2] = Int32(truncatingIfNeeded: v.y)
+    } else {
+      entry[0] = 1
+    }
   }
 
   /// A skipped macroblock: P repeats the reference with a zero vector, B the previous directions.
   private func skipMacroblock(_ address: Int, _ p: Mpeg2PictureParams) {
     resetDc(p)
+    vector = nil
     let mbx = address % p.mbWidth, mby = address / p.mbWidth
     if p.codingType == 2 {
       resetVectors()
       zeroPrediction(p)
+      vector = (0, 0)
       predict(mbx, mby, forward: true, backward: false, motionType: p.structure == 3 ? 2 : 1, p)
     } else if p.codingType == 3, previousFlags != 0 {
       // Frame (or, in field pictures, field) prediction with the predictors as vectors (7.6.6.4).
+      // In a field picture both directions predict from the field of the same parity, whatever
+      // field the previous macroblock chose.
       for i in 0..<4 { mv[i] = pmv[i] }
+      if p.structure != 3 {
+        fieldSelect[0] = p.parity
+        fieldSelect[1] = p.parity
+      }
+      if previousFlags & T.mbForward != 0 { vector = forwardVector(motionType: p.structure == 3 ? 2 : 1, p) }
       predict(mbx, mby, forward: previousFlags & T.mbForward != 0, backward: previousFlags & T.mbBackward != 0,
               motionType: p.structure == 3 ? 2 : 1, p)
     }
+  }
+
+  /// The macroblock's forward vector in half samples of the picture's own lines (a field vector
+  /// of a frame picture counts double vertically).
+  @inline(__always) private func forwardVector(motionType: Int, _ p: Mpeg2PictureParams) -> (x: Int, y: Int) {
+    let unit = !p.mpeg2 && p.fullPelForward ? 2 : 1
+    let fieldInFrame = p.structure == 3 && p.mpeg2 && motionType != 2
+    return (mv[0] * unit, mv[1] * unit * (fieldInFrame ? 2 : 1))
   }
 
   /// Zero vectors; a field picture predicts from the field of the same parity.
@@ -459,13 +505,12 @@ final class Mpeg2SliceWorker {
 
   // MARK: - Blocks (7.2 – 7.4)
 
-  /// Decodes block [b]'s coefficients, inverse-quantised, into [block] (sets [rowMask], [dcOnly]).
+  /// Decodes block [b]'s coefficients, inverse-quantised, into [block] (sets [dcOnly]).
   private func decodeBlock(_ b: Int, intra: Bool, _ bits: inout Mpeg2Bits, _ p: Mpeg2PictureParams) -> Bool {
     let luma = b < 4
     let scan = p.alternateScan ? T.alternate : T.zigzag
     let qs = quantiserScale
     var parity = 0
-    var rows = 0
     var onlyDc = true
     var i: Int
     var first: Bool
@@ -486,12 +531,10 @@ final class Mpeg2SliceWorker {
       let dc = min(max(predictor << (3 - p.intraDcPrecision), -2048), 2047)
       block[0] = Int16(dc)
       if p.codingType == 4 {
-        rowMask = 1
         dcOnly = true
         return true
       }
       parity = dc
-      rows = 1
       i = 0
       first = false
       table = p.mpeg2 && p.intraVlc ? T.coefficientsOne : T.coefficientsZero
@@ -548,16 +591,13 @@ final class Mpeg2SliceWorker {
       f = min(max(f, -2048), 2047)
       block[pos] = Int16(f)
       parity ^= f
-      rows |= 1 << (pos >> 3)
       if pos != 0 { onlyDc = false }
     }
     if p.mpeg2, parity & 1 == 0 {
       // Mismatch control: make the sum of the coefficients odd through the last one.
       block[63] ^= 1
-      rows |= 0x80
       onlyDc = false
     }
-    rowMask = rows
     dcOnly = onlyDc
     return true
   }

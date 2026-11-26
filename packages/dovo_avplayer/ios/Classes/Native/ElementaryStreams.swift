@@ -147,7 +147,7 @@ final class ElementarySeekIndex {
       while let frame = framer.next() {
         guard let self, !self.isCancelled else { return }
         if frame.key { self.add(frame.point) }
-        lastNs = max(lastNs, frame.ns + frame.durationNs)
+        lastNs = max(lastNs, Bytes.add(frame.ns, frame.durationNs))
         count += 1
         if count & 63 == 0 { self.progress(ns: frame.ns, offset: frame.offset) }
       }
@@ -162,7 +162,7 @@ final class ElementarySeekIndex {
     var lastNs: Int64 = 0
     while let frame = framer.next() {
       if frame.key { add(frame.point) }
-      lastNs = max(lastNs, frame.ns + frame.durationNs)
+      lastNs = max(lastNs, Bytes.add(frame.ns, frame.durationNs))
     }
     finish(endNs: lastNs)
     return lastNs

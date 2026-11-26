@@ -38,8 +38,8 @@ final class VtPictureDecoder {
     var extensions: [CFString: Any] = [:]
     if !atoms.isEmpty { extensions[kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms] = atoms }
     var description: CMVideoFormatDescription?
-    guard CMVideoFormatDescriptionCreate(allocator: kCFAllocatorDefault, codecType: codec, width: Int32(width),
-                                         height: Int32(height), extensions: extensions.isEmpty ? nil : extensions as CFDictionary,
+    guard CMVideoFormatDescriptionCreate(allocator: kCFAllocatorDefault, codecType: codec, width: Int32(clamping: width),
+                                         height: Int32(clamping: height), extensions: extensions.isEmpty ? nil : extensions as CFDictionary,
                                          formatDescriptionOut: &description) == noErr else { return nil }
     return description
   }
@@ -72,7 +72,8 @@ final class Mpeg4VisualDecoder: NativeVideoDecoder {
     durationNs = track.defaultDurationNs
     width = track.width
     height = track.height
-    software = Mpeg4VideoDecoder(syntax: .mpeg4, config: track.codecPrivate, defaultDurationNs: track.defaultDurationNs)
+    software = Mpeg4VideoDecoder(syntax: .mpeg4, config: track.codecPrivate, defaultDurationNs: track.defaultDurationNs,
+                                fourCC: track.fourCC)
     guard let config = track.codecPrivate, let vol = Self.layer(config), vol.isSimpleProfile,
           VTIsHardwareDecodeSupported(kCMVideoCodecType_MPEG4Video),
           let format = VtPictureDecoder.format(kCMVideoCodecType_MPEG4Video, width: vol.width, height: vol.height,
