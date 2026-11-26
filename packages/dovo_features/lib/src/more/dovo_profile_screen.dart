@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
-import '../library/library_actions.dart';
 import '../library/library_widgets.dart';
 import 'profile_controller.dart';
 import 'settings_widgets.dart';
@@ -153,8 +152,8 @@ class _DovoProfileScreenState extends ConsumerState<DovoProfileScreen> {
     try {
       final saved = await ref.read(profileProvider.notifier).save(_draft);
       if (!mounted) return;
+      // The form shows the saved profile (Save turns off): no toast.
       _apply(saved);
-      showDovoSuccess(context, saved.isEmpty ? 'Profile cleared' : 'Profile saved');
     } catch (e) {
       debugPrint('[Profile] save failed: $e');
       if (mounted) {
@@ -186,7 +185,6 @@ class _DovoProfileScreenState extends ConsumerState<DovoProfileScreen> {
       await ref.read(profileProvider.notifier).clear();
       if (!mounted) return;
       _apply(UserProfile.empty);
-      showDovoSuccess(context, 'Profile cleared');
     } catch (e) {
       debugPrint('[Profile] clear failed: $e');
       if (mounted) {

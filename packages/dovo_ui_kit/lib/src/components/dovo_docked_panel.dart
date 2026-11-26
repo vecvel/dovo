@@ -6,13 +6,12 @@ import 'package:flutter/services.dart';
 import '../foundation/dovo_internal.dart';
 import '../theme/dovo_theme.dart';
 import '../theme/dovo_tokens.dart';
-import 'dovo_icon_button.dart';
-import '../icons/dovo_icons.dart';
+import 'dovo_sheet.dart';
 
 /// The two resting heights of a [DovoDockedPanel].
 enum DovoDockDetent { standard, expanded }
 
-/// Non-modal bottom dock with the look of the kit's sheet (top radius, elevated surface, hairline
+/// Non-modal bottom dock with the look of the kit's sheet (top radius, the sheet surface, hairline
 /// border, drag handle) that leaves the content behind it interactive.
 ///
 /// Unlike [showDovoSheet] it is an ordinary widget: place it at the bottom of a Stack or Column and
@@ -244,39 +243,8 @@ class _DovoDockedPanelState extends State<DovoDockedPanel> {
 
   Widget? _header() {
     if (widget.title == null && widget.onClose == null) return null;
-    return Padding(
-      // The same title row as every sheet's (DovoSheetHeader): sheet-title type, toolbar close.
-      padding: const EdgeInsets.fromLTRB(16, 2, 8, 6),
-      child: Row(
-        children: [
-          Expanded(
-            child: widget.title == null
-                ? const SizedBox.shrink()
-                : Semantics(
-                    container: true,
-                    header: true,
-                    child: Text(
-                      widget.title!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: DovoTextStyles.sheetTitle,
-                    ),
-                  ),
-          ),
-          if (widget.onClose != null) ...[
-            const SizedBox(width: 8),
-            DovoIconButton(
-              icon: DovoIcons.close,
-              size: 30,
-              iconSize: 17,
-              variant: DovoIconButtonVariant.toolbar,
-              tooltip: 'Close',
-              onPressed: widget.onClose,
-            ),
-          ],
-        ],
-      ),
-    );
+    // Every sheet's header: sheet-title type, toolbar close and the bar line.
+    return DovoSheetHeader(title: widget.title ?? '', showClose: widget.onClose != null, onClose: widget.onClose);
   }
 
   @override
@@ -327,7 +295,7 @@ class _DovoDockedPanelState extends State<DovoDockedPanel> {
       decoration: const BoxDecoration(borderRadius: DovoRadius.sheetTop, border: DovoBorders.all),
       child: DecoratedBox(
         decoration: const BoxDecoration(
-          color: DovoColors.surfaceElevated,
+          color: DovoColors.surface,
           borderRadius: DovoRadius.sheetTop,
           boxShadow: _dockShadow,
         ),

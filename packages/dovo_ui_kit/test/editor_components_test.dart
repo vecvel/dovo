@@ -931,7 +931,7 @@ void main() {
           .map((box) => box.decoration)
           .whereType<BoxDecoration>()
           .toList();
-      expect(decorated.any((d) => d.color == DovoColors.surfaceElevated && d.borderRadius == DovoRadius.sheetTop), isTrue);
+      expect(decorated.any((d) => d.color == DovoColors.surface && d.borderRadius == DovoRadius.sheetTop), isTrue);
       expect(decorated.any((d) => d.border == DovoBorders.all), isTrue);
     });
   });

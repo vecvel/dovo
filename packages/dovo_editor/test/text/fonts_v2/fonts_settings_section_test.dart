@@ -113,7 +113,6 @@ void main() {
     expect(find.byKey(FontsSettingsSection.rowKey(font.id)), findsNothing);
     expect(prefs.readString(FontPrefKeys.favourites), '["lora"]');
     expect(prefs.readString(FontPrefKeys.recent), isNull);
-    expect(find.text(FontsStrings.deleted('Bebas')), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
     await tester.pump(const Duration(milliseconds: 400));
   });

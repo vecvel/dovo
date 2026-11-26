@@ -419,7 +419,6 @@ void main() {
       await rig.pumpSome(tester);
       expect(job.cancelled, isTrue);
       expect(_sheet, findsNothing);
-      expect(find.text('Export cancelled'), findsOneWidget);
       expect(rig.wakelock, [true, false]);
     });
 

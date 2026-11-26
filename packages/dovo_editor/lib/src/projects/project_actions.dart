@@ -94,8 +94,8 @@ final class ProjectActions {
     final name = await showRenameProjectSheet(context, initialName: summary.name);
     if (name == null || name == summary.name || !context.mounted) return;
     try {
+      // The new name shows in the list: no toast.
       await controller.rename(summary.id, name);
-      if (context.mounted) _toast(context, ProjectsStrings.renamed(name), success: true);
     } on ProjectsFailure catch (failure) {
       if (context.mounted) _fail(context, 'rename', summary.name, failure);
     }
@@ -104,10 +104,8 @@ final class ProjectActions {
   /// Duplicates [summary].
   Future<void> duplicate(BuildContext context, ProjectSummary summary) async {
     try {
-      final id = await controller.duplicate(summary.id);
-      if (!context.mounted) return;
-      final copy = controller.summaryOf(id)?.name;
-      _toast(context, copy == null ? ProjectsStrings.duplicatedPlain : ProjectsStrings.duplicated(copy), success: true);
+      // The copy shows in the list: no toast.
+      await controller.duplicate(summary.id);
     } on ProjectsFailure catch (failure) {
       if (context.mounted) _fail(context, 'duplicate', summary.name, failure);
     }
@@ -126,13 +124,6 @@ final class ProjectActions {
     if (!confirmed) return;
     controller.requestDelete(summary.id);
   }
-
-  static void _toast(BuildContext context, String message, {bool success = false}) => DovoToast.show(
-        context,
-        message,
-        kind: success ? DovoToastKind.success : DovoToastKind.info,
-        icon: success ? DovoIcons.checkCircle : DovoIcons.info,
-      );
 
   static void _fail(BuildContext context, String action, String name, ProjectsFailure failure) => showProjectsFailure(
         context,

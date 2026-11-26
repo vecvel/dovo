@@ -209,7 +209,6 @@ void main() {
         expect(find.text('Rename playlist'), findsOneWidget);
         expect(tester.widget<EditableText>(find.byType(EditableText)).controller.text, 'Road Trip');
         await _enterName(tester, 'Coast Trip', 'Rename');
-        expect(find.text('Renamed to "Coast Trip"'), findsOneWidget);
         expect(env.library.getSavedPlaylistNames().first, 'Coast Trip');
         expect(env.library.getPlaylist('Coast Trip'), trip);
         expect(inHost(host, find.text('Road Trip')), findsNothing);
@@ -226,7 +225,6 @@ void main() {
         await playlistMenuAction(tester, host, 'Road Trip', 'Delete');
         await tester.tap(find.widgetWithText(DovoButton, 'Delete'));
         await pumpFrames(tester);
-        expect(find.text('Deleted "Road Trip"'), findsOneWidget);
         expect(env.library.getSavedPlaylistNames(), isNot(contains('Road Trip')));
         for (final media in trip) {
           expect(File(media.pathOrUri).existsSync(), isTrue, reason: media.pathOrUri);
@@ -413,7 +411,6 @@ void main() {
       await pumpFrames(tester);
       expect(calls.backs, 1);
       expect(env.library.getSavedPlaylistNames(), isNot(contains('Coast')));
-      expect(find.text('Deleted "Coast"'), findsOneWidget);
       await finishHome(tester, env);
     });
 

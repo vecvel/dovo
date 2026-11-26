@@ -118,8 +118,8 @@ class _FontsSettingsSectionState extends ConsumerState<FontsSettingsSection> {
     await _run(() async {
       try {
         await controller.delete(font.id);
+        // The font leaves the list: no toast.
         await picks?.forget(font.id);
-        if (mounted) DovoToast.show(context, FontsStrings.deleted(font.displayName), icon: DovoIcons.checkCircle, kind: DovoToastKind.success);
       } on Object catch (e) {
         debugPrint('[Fonts] Delete failed: ${e.runtimeType}');
         if (mounted) DovoToast.show(context, FontsStrings.changeFailed, icon: DovoIcons.error, kind: DovoToastKind.error);

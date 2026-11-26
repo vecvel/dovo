@@ -6,6 +6,9 @@
 // tokens are read here; DC prediction, dequantization, the integer IDCT, motion compensation, the
 // loop filter and the output picture are in TheoraReconstruction.swift.
 //
+// VP3.1 (FourCC VP31 in AVI and QuickTime) decodes with the same frame decoder: no header packets,
+// VP3's fixed setup (TheoraHeaders.vp3), its own frame header and superblock flag runs.
+//
 // Matroska ("V_THEORA") stores the three header packets Xiph-laced in CodecPrivate; the Ogg reader
 // hands them over already split. Every packet is one frame with no reordering, so a picture leaves
 // with each packet; a zero-length packet repeats the previous frame. After a reset, inter frames
@@ -26,6 +29,8 @@ final class TheoraDecoder: NativeVideoDecoder {
   private var headers: [Data]
   private var pendingHeaders: [Data] = []
   private var lastPicture: CVPixelBuffer?
+  /// A VP3 stream: no header packets, VP3's fixed setup.
+  private let vp3: Bool
 
   var width: Int { stream.info.pictureWidth }
   var height: Int { stream.info.pictureHeight }
@@ -41,6 +46,24 @@ final class TheoraDecoder: NativeVideoDecoder {
     guard let stream = Self.makeStream(headers, pool: pool) else { return nil }
     self.stream = stream
     self.headers = headers
+    vp3 = false
+  }
+
+  /// A decoder for VP3 frames ([version] as the FourCC says: 1 for VP3.1) of a [width] × [height]
+  /// track.
+  init?(vp3Version version: Int, width: Int, height: Int, track: MkvTrack) {
+    pool = NativePicturePool(track: track, siting: .center)
+    guard let (info, setup) = TheoraHeaders.vp3(width: width, height: height) else { return nil }
+    stream = TheoraFrameDecoder(info: info, setup: setup, pool: pool, vp3Version: version)
+    headers = []
+    vp3 = true
+  }
+
+  /// A VP3.1 decoder for a track with FourCC VP31 (AVI, QuickTime). VP3.0 (VP30) has no
+  /// decoder: its frames are coded in a form no description covers (VP3.1's rules misread them,
+  /// key frames included, as the reference decoder does).
+  static func vp31(track: MkvTrack, width: Int, height: Int) -> TheoraDecoder? {
+    TheoraDecoder(vp3Version: 1, width: width, height: height, track: track)
   }
 
   func decode(_ packet: Data, ptsNs: Int64, dtsNs: Int64?, keyframe: Bool) -> [NativePicture] {
@@ -49,7 +72,7 @@ final class TheoraDecoder: NativeVideoDecoder {
       guard let lastPicture else { return [] }
       return [NativePicture(pixels: lastPicture, ptsNs: ptsNs, durationNs: nil)]
     }
-    if first & 0x80 != 0 {
+    if !vp3, first & 0x80 != 0 {
       takeHeader(packet)
       return []
     }
@@ -142,8 +165,12 @@ final class TheoraFrameDecoder {
   var qis = [0, 0, 0]
   var qiCount = 1
   var intraFrame = true
+  /// VP3 streams: the VP3 version (0 for VP3.0, 1 for VP3.1, updated by each intra frame); nil
+  /// for Theora.
+  private var vp3Version: Int?
 
-  init(info: TheoraInfo, setup: TheoraSetup, pool: NativePicturePool) {
+  init(info: TheoraInfo, setup: TheoraSetup, pool: NativePicturePool, vp3Version: Int? = nil) {
+    self.vp3Version = vp3Version
     self.info = info
     self.setup = setup
     let layout = TheoraLayout(info)
@@ -191,22 +218,43 @@ final class TheoraFrameDecoder {
   // MARK: - Frame
 
   private func decodeFrame(_ r: inout TheoraBitReader) -> Bool {
-    guard r.read(1) == 0 else { return false } // a header packet
-    intraFrame = r.read(1) == 0
-    qis[0] = r.read(6)
-    qiCount = 1
-    if r.read(1) == 1 {
-      qis[1] = r.read(6)
-      qiCount = 2
-      if r.read(1) == 1 {
-        qis[2] = r.read(6)
-        qiCount = 3
+    if let version = vp3Version {
+      // VP3: frame type, a spare bit and one quality index; an intra frame then gives its size
+      // codes, VP3.1 its version, and VP3.1 the coding type and two reserved bits.
+      intraFrame = r.read(1) == 0
+      _ = r.read(1)
+      qis[0] = r.read(6)
+      qiCount = 1
+      if intraFrame {
+        _ = r.read(8)
+        if version != 0 {
+          let coded = r.read(5)
+          guard coded < 2 else { return false } // VP4 and later are other formats
+          vp3Version = coded
+        }
+        if vp3Version != 0 { _ = r.read(3) }
+      } else if previous == nil || golden == nil || version == 0 {
+        // After a key frame that says VP3.0, inter frames are in VP3.0's own form (see vp31).
+        return false
       }
-    }
-    if intraFrame {
-      _ = r.read(3)
-    } else if previous == nil || golden == nil {
-      return false
+    } else {
+      guard r.read(1) == 0 else { return false } // a header packet
+      intraFrame = r.read(1) == 0
+      qis[0] = r.read(6)
+      qiCount = 1
+      if r.read(1) == 1 {
+        qis[1] = r.read(6)
+        qiCount = 2
+        if r.read(1) == 1 {
+          qis[2] = r.read(6)
+          qiCount = 3
+        }
+      }
+      if intraFrame {
+        _ = r.read(3)
+      } else if previous == nil || golden == nil {
+        return false
+      }
     }
     let blocks = layout.blockCount
     if intraFrame {
@@ -226,8 +274,11 @@ final class TheoraFrameDecoder {
 
   // MARK: - Run-length bit strings
 
-  /// A long-run bit string of [count] bits into [out].
-  private func readLongRun(_ r: inout TheoraBitReader, _ out: UnsafeMutablePointer<UInt8>, _ count: Int) -> Bool {
+  /// A long-run bit string of [count] bits into [out]. After a run of the longest length the next
+  /// bit is read again, except in VP3's superblock flags ([restart] false), where it flips as after
+  /// any other run.
+  private func readLongRun(_ r: inout TheoraBitReader, _ out: UnsafeMutablePointer<UInt8>, _ count: Int,
+                           restart: Bool = true) -> Bool {
     guard count > 0 else { return true }
     var bit = UInt8(r.read(1))
     var length = 0
@@ -248,7 +299,7 @@ final class TheoraFrameDecoder {
       (out + length).update(repeating: bit, count: run)
       length += run
       if length == count { return true }
-      bit = run == 4129 ? UInt8(r.read(1)) : bit ^ 1
+      bit = run == 4129 && restart ? UInt8(r.read(1)) : bit ^ 1
     }
   }
 
@@ -283,11 +334,11 @@ final class TheoraFrameDecoder {
     let sbs = layout.superblockCount
     let partial = superblockFlags.pointer
     let bits = runBits.pointer
-    guard readLongRun(&r, partial, sbs) else { return false }
+    guard readLongRun(&r, partial, sbs, restart: vp3Version == nil) else { return false }
     // Fully coded flags for the superblocks that are not partially coded (2 = full, 0 = none).
     var others = 0
     for i in 0..<sbs where partial[i] == 0 { others += 1 }
-    guard readLongRun(&r, bits, others) else { return false }
+    guard readLongRun(&r, bits, others, restart: vp3Version == nil) else { return false }
     var k = 0
     for i in 0..<sbs where partial[i] == 0 {
       partial[i] = bits[k] == 1 ? 2 : 0

@@ -202,8 +202,9 @@ Future<List<OutFile>?> _rewrapAll(BuildContext context, MediaRewrapPort rewrap, 
       done++;
       if (!r.ok) {
         DovoToast.dismiss();
-        if (context.mounted) {
-          _toast(context, r.cancelled ? 'Cancelled' : 'This video couldn’t be converted to MP4', kind: r.cancelled ? DovoToastKind.info : DovoToastKind.error);
+        // A cancel was the person's own tap: only a failure says so.
+        if (context.mounted && !r.cancelled) {
+          _toast(context, 'This video couldn’t be converted to MP4', kind: DovoToastKind.error);
         }
         return null;
       }
@@ -303,14 +304,15 @@ Future<bool> _library(BuildContext context, WidgetRef ref, LibraryFileActions ac
       } else {
         await actions.copyTo(ids, choice.id);
       }
-      if (context.mounted) {
+      // A move shows by the files leaving; a copy lands where it isn't on screen.
+      if (!move && context.mounted) {
         final what = ids.length == 1 ? '' : ' ${ids.length} files';
-        _toast(context, move ? 'Moved$what to ${choice.name}' : 'Copied$what to ${choice.name}', kind: DovoToastKind.success);
+        _toast(context, 'Copied$what to ${choice.name}', kind: DovoToastKind.success);
       }
       return true;
     case FileAction.favourite:
-      final on = await actions.toggleFavourites(ids);
-      if (context.mounted) _toast(context, on ? 'Added to favourites' : 'Removed from favourites', icon: on ? DovoIcons.favouriteFilled : DovoIcons.favourite);
+      // The heart shows it.
+      await actions.toggleFavourites(ids);
       return true;
     case FileAction.delete:
       final usage = actions.deleteUsage(ids);
@@ -324,8 +326,8 @@ Future<bool> _library(BuildContext context, WidgetRef ref, LibraryFileActions ac
       );
       if (!ok) return false;
       await actions.delete(ids);
+      // The files leave the list (Recently deleted keeps them).
       ref.read(homeSelectionProvider.notifier).removeIds({for (final id in ids) id});
-      if (context.mounted) _toast(context, ids.length == 1 ? 'Moved to Recently deleted' : 'Moved ${ids.length} files to Recently deleted');
       return true;
     default:
       return false;

@@ -597,6 +597,7 @@ void main() {
       final env = await LibraryTestEnv.create();
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
         if (call.method == 'Clipboard.getData') return <String, dynamic>{'text': '  $_mp4Url  '};
+        if (call.method == 'Clipboard.hasStrings') return <String, dynamic>{'value': true};
         return null;
       });
       addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
@@ -605,6 +606,7 @@ void main() {
         DovoStreamCheckScreen(onBack: () {}, onOpenPlayer: () {}),
         overrides: [streamProbeProvider.overrideWithValue(_FakeProbe(_probeResults))],
       ));
+      await tester.pump(); // Paste turns on once the clipboard reports text.
       await tester.tap(find.text('Paste'));
       await pumpFrames(tester, count: 2);
       expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, _mp4Url);

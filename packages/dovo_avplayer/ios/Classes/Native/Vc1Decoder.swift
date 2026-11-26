@@ -347,6 +347,9 @@ final class Vc1Decoder: NativeVideoDecoder {
         if ctx.bits.flag() {
           guard ctx.parseRepeatedHeader() else { ok = false; continue }
         }
+        // Escape mode 3 lengths are signalled again by the first escape of each slice.
+        ctx.esc3LevelLength = 0
+        ctx.esc3RunLength = 0
       }
       if !ctx.decodeRows(b.row, end) { ok = false }
     }
@@ -606,9 +609,13 @@ final class Vc1Decoder: NativeVideoDecoder {
       source = frame
       upsampled = frame
     }
+    // Each picture at its own coded size: an entry point may change the size while earlier
+    // pictures still wait for output (multiresolution pictures were upsampled to the full size).
+    let outWidth = picture.multires == 0 && picture.codedWidth > 0 ? picture.codedWidth : width
+    let outHeight = picture.multires == 0 && picture.codedHeight > 0 ? picture.codedHeight : height
     let buffer: CVPixelBuffer? = lumaMap.withOptionalPointer { lp in
       chromaMap.withOptionalPointer { cp in
-        output.pixelBuffer(source, width: width, height: height, lumaMap: lp, chromaMap: cp)
+        output.pixelBuffer(source, width: outWidth, height: outHeight, lumaMap: lp, chromaMap: cp)
       }
     }
     if let upsampled { displayPool.recycle(upsampled) }

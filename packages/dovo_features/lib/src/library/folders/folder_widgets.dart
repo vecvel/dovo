@@ -247,8 +247,8 @@ class _LinkedFoldersGroupState extends ConsumerState<LinkedFoldersGroup> {
     try {
       final path = await pickFolderPath();
       if (path == null || !mounted) return;
-      final folder = await ref.read(libraryControllerProvider.notifier).addFolder(path);
-      if (mounted) showDovoSuccess(context, 'Added "${folder.label}" to your library');
+      // The folder shows up in the list: no toast.
+      await ref.read(libraryControllerProvider.notifier).addFolder(path);
     } catch (e) {
       if (mounted) showDovoError(context, e);
     } finally {

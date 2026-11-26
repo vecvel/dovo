@@ -195,7 +195,6 @@ void main() {
 
       final again = await contributor.clear();
       expect(again.freedBytes, 0);
-      expect(again.message, 'The editor cache is already empty');
       await sub.cancel();
       for (final path in _kept.keys) {
         expect(w.memory.filePaths, contains(path));

@@ -228,15 +228,13 @@ class _DovoStorageScreenState extends ConsumerState<DovoStorageScreen> {
     ];
   }
 
-  /// Runs one clean-up at a time and reports how it went.
-  Future<void> _run(Future<String> Function() action, {required String failure}) async {
+  /// Runs one clean-up at a time; the sizes on screen show the result, so only a refusal or a
+  /// failure says anything.
+  Future<void> _run(Future<void> Function() action, {required String failure}) async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final message = await action();
-      if (mounted) {
-        DovoToast.show(context, message, kind: DovoToastKind.success, icon: DovoIcons.checkCircle);
-      }
+      await action();
     } on _ClearBlocked catch (blocked) {
       if (mounted) DovoToast.show(context, blocked.reason, icon: DovoIcons.info);
     } catch (e) {
@@ -257,7 +255,7 @@ class _DovoStorageScreenState extends ConsumerState<DovoStorageScreen> {
     String confirmLabel = 'Clear',
     bool destructive = true,
     required String failure,
-    required Future<String> Function() action,
+    required Future<void> Function() action,
   }) async {
     final confirmed = await showDovoConfirm(
       context,
@@ -271,8 +269,6 @@ class _DovoStorageScreenState extends ConsumerState<DovoStorageScreen> {
     await _run(action, failure: failure);
   }
 
-  String _freed(int bytes, String fallback) => bytes > 0 ? 'Freed ${formatDataSize(bytes)}' : fallback;
-
   Future<void> _clearHistory(int count) => _confirmThen(
         title: 'Clear watch history',
         message: 'Continue watching and the resume points of ${formatCount(count, 'video')} will be cleared. '
@@ -281,7 +277,6 @@ class _DovoStorageScreenState extends ConsumerState<DovoStorageScreen> {
         failure: "Couldn't clear the watch history.",
         action: () async {
           await ref.read(libraryControllerProvider.notifier).clearHistory();
-          return 'Watch history cleared';
         },
       );
 
@@ -297,7 +292,6 @@ class _DovoStorageScreenState extends ConsumerState<DovoStorageScreen> {
             await session.clearResumePosition(item.id);
           }
           await ref.read(libraryControllerProvider.notifier).refresh();
-          return 'Resume points cleared';
         },
       );
 
@@ -313,14 +307,12 @@ class _DovoStorageScreenState extends ConsumerState<DovoStorageScreen> {
         failure: "Couldn't clear the temporary files.",
         action: () async {
           final current = ref.read(playerControllerProvider).currentMediaRef;
-          final result = await ref.read(storageUsageServiceProvider).clearCache(
+          await ref.read(storageUsageServiceProvider).clearCache(
             keep: {if (current != null && !current.isRemote) current.pathOrUri},
           );
           // LNK-01: the resume frames went with the cache; the Continue watching cards redraw.
           ref.read(resumeFrameStoreProvider)?.notifyChanged();
           await _measure();
-          final freed = result.files == 0 ? 'Temporary files cleared' : 'Freed ${formatDataSize(result.bytes)}';
-          return result.kept == 0 ? freed : '$freed. Files in use were kept.';
         },
       );
 
@@ -332,9 +324,8 @@ class _DovoStorageScreenState extends ConsumerState<DovoStorageScreen> {
         confirmLabel: 'Empty',
         failure: "Couldn't empty Recently deleted.",
         action: () async {
-          final freed = await ref.read(storageInventoryServiceProvider).emptyTrash();
+          await ref.read(storageInventoryServiceProvider).emptyTrash();
           await _measure();
-          return _freed(freed, 'Recently deleted emptied');
         },
       );
 
@@ -346,9 +337,8 @@ class _DovoStorageScreenState extends ConsumerState<DovoStorageScreen> {
         destructive: false,
         failure: "Couldn't clear the thumbnails.",
         action: () async {
-          final freed = await ref.read(storageInventoryServiceProvider).clearThumbnails();
+          await ref.read(storageInventoryServiceProvider).clearThumbnails();
           await _measure();
-          return _freed(freed, 'Thumbnails cleared');
         },
       );
 
@@ -360,7 +350,6 @@ class _DovoStorageScreenState extends ConsumerState<DovoStorageScreen> {
         action: () async {
           await ref.read(storageInventoryServiceProvider).clearRecentFiles();
           await _measure();
-          return 'Recent files cleared';
         },
       );
 
@@ -373,7 +362,6 @@ class _DovoStorageScreenState extends ConsumerState<DovoStorageScreen> {
         action: () async {
           await ref.read(storageInventoryServiceProvider).deleteSignatures();
           await _measure();
-          return 'Saved signatures deleted';
         },
       );
 
@@ -398,8 +386,6 @@ class _DovoStorageScreenState extends ConsumerState<DovoStorageScreen> {
       if (mounted) _watchContributors(_contributors);
       final reason = outcome.blockedReason;
       if (reason != null) throw _ClearBlocked(reason);
-      final freed = outcome.freedBytes;
-      return outcome.message ?? (freed > 0 ? 'Freed ${formatDataSize(freed)}' : 'Cleared');
     });
   }
 

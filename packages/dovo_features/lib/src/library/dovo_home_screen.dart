@@ -272,8 +272,8 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
   Future<void> _addFolder() => _guarded(() async {
         final path = await pickFolderPath();
         if (path == null || !mounted) return;
-        final folder = await _library.addFolder(path);
-        if (mounted) showDovoSuccess(context, 'Added "${folder.label}" to your library');
+        // The folder shows up in Folders: no toast.
+        await _library.addFolder(path);
       });
 
   Future<void> _openLink() async {

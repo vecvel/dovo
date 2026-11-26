@@ -301,7 +301,6 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('rename-project-save')));
       await _settle(tester);
       expect(repo.projects[id]!.name, 'Goa');
-      expect(find.text('Renamed to "Goa"'), findsOneWidget);
       expect(_cardNames(tester), ['Goa']);
     });
 
@@ -324,7 +323,6 @@ void main() {
       await _pump(tester, h);
       await _openMenu(tester, 'Reel');
       await _tapText(tester, 'Duplicate');
-      expect(find.text('Duplicated as "Reel copy"'), findsOneWidget);
       expect(_cardNames(tester).toSet(), {'Reel', 'Reel copy'});
     });
 
