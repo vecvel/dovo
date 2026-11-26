@@ -44,6 +44,19 @@ coordinator.
 - Never download copyrighted media content (films, music, disc images of commercial titles), and
   never anything that circumvents encryption or DRM.
 
+## Cleanup (standing rule from the owner, 2026-11-26)
+
+Keep the app small: remove old, dead and deprecated code as part of the work, not later.
+
+- When a change replaces something (a library, a widget, a code path, a format, an icon), delete the
+  old one in the same change: its code, tests, assets, generated files, build settings and pods.
+- Delete what nothing reaches: unused files, classes, functions, parameters, strings, assets,
+  fonts, feature flags whose rollout is finished, and fallbacks for removed paths. Check with the
+  analyzer, a search for references and the build, then delete.
+- Don't keep code "just in case" or commented out; git history keeps it.
+- Every agent round ends with a cleanup pass over what it touched, and reports what it removed and
+  the size it saved when that is measurable (app size, cache size).
+
 ## Local-only state
 
 - `.freebuff/` holds machine-local Freebuff state (e.g. `project-id`); it is
