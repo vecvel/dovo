@@ -25,6 +25,7 @@ import '../../signatures/signature_create_sheet.dart' show SignatureFont, Signat
 import '../../signatures/signature_store.dart';
 import 'pdf_merge_screen.dart';
 import 'pdf_page_organiser.dart';
+import 'pdf_tool_progress.dart';
 import 'pdf_tool_save.dart';
 
 /// One input of a merge.
@@ -202,3 +203,25 @@ Future<PdfSavedFile?> openPdfMerge(BuildContext context, PdfToolsEnvironment env
         onClose: (saved) => Navigator.of(routeContext).pop(saved),
       ),
     ));
+
+/// Makes one PDF of [photos] (a page each, in order) with the merge tool and saves it beside the
+/// first Dovo photo: one photo gives `Beach.pdf`, several `Beach (merged).pdf`. Resolves to the
+/// saved file, or null when cancelled or when it failed (said in a toast).
+Future<PdfSavedFile?> makePdfFromPhotos(BuildContext context, PdfToolsEnvironment environment, List<PdfMergeItem> photos) async {
+  if (photos.isEmpty) return null;
+  final name = photos.length == 1 ? photoPdfName(photos.first.displayName) : mergedPdfName(photos.first.displayName);
+  try {
+    final dir = await environment.sink.stagingDirectory();
+    final out = stagingPathFor(dir, name);
+    if (!context.mounted) return null;
+    final result = await runPdfTool(context, environment.tools.merge([for (final p in photos) p.input], outPath: out), title: 'Making PDF');
+    if (result == null) return null;
+    final beside = photos.map((p) => p.entryId).whereType<EntryId>().firstOrNull;
+    return (await environment.sink.saveNew([out], [name], besideEntry: beside)).single;
+  } on PdfException catch (e) {
+    if (context.mounted) DovoToast.show(context, pdfToolErrorMessage(e), kind: DovoToastKind.error, icon: DovoIcons.error);
+  } on Object {
+    if (context.mounted) DovoToast.show(context, 'The PDF couldn’t be made. Try again.', kind: DovoToastKind.error, icon: DovoIcons.error);
+  }
+  return null;
+}

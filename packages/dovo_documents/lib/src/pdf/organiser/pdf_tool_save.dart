@@ -127,6 +127,9 @@ String extractPdfName(String name, List<int> pages) {
 /// The name of a merge whose first input is [firstName]: `Report (merged).pdf`.
 String mergedPdfName(String firstName) => '${_base(firstName)} (merged).pdf';
 
+/// The name of the PDF made from the photo [photoName]: `Beach.pdf`.
+String photoPdfName(String photoName) => '${_base(photoName)}.pdf';
+
 // -----------------------------------------------------------------------------------------------
 // The library sink.
 
