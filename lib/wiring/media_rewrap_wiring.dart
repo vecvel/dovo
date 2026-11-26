@@ -11,7 +11,7 @@ import 'package:dovo_engine/dovo_engine.dart';
 import 'package:dovo_features/media_rewrap.dart';
 // The app root reads the package's flags file directly, like the other wiring files.
 // ignore: implementation_imports
-import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_features/flags.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

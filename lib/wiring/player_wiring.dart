@@ -11,7 +11,7 @@
 import 'package:dovo_engine/dovo_engine.dart';
 // The app root reads the package's flags file directly, like the other wiring files.
 // ignore: implementation_imports
-import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_features/flags.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoFonts;
 import 'package:flutter/foundation.dart';
 

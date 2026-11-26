@@ -33,12 +33,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dovo_documents/dovo_documents.dart';
-import 'package:dovo_features/src/library/file_actions/file_actions.dart'
-    show libraryFileActionsProvider, mergeIntoPdfHandlerProvider, pdfPageToolsHandlerProvider, signPdfHandlerProvider;
-import 'package:dovo_features/src/library/files/library_store_providers.dart' show libraryStoreProvider;
-import 'package:dovo_features/src/library/import/device_import.dart' show DevicePickKind;
-import 'package:dovo_features/src/library/import/import_providers.dart' show importServiceProvider, importStagingDirectoryProvider;
-import 'package:dovo_features/src/tools/storage_inventory.dart' show storageSignatureStoreProvider;
+import 'package:dovo_features/files_home.dart';
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_library_native/dovo_library_native.dart'
     show LibraryNativeErrorCode, LibraryNativeException, NativeBackupFlags, NativePickers, PhotoPickFilter, PickedItem;
