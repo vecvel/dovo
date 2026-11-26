@@ -95,6 +95,8 @@ func simdVc1Checks() -> [SimdCheck] {
   add("x8.idctAdd", 71) { k, b, p in
     if k { dovo_x8_idct_add(b, p, 24) } else { Vc1IntraX8Transform.addReference(b, to: p, stride: 24) }
   }
+  add("wmv.add8x4", 74) { k, b, p in k ? dovo_wmv_add8x4(b, p, 24) : WmvIdct.add8x4Reference(b, p, 24) }
+  add("wmv.add4x8", 75) { k, b, p in k ? dovo_wmv_add4x8(b, p, 24) : WmvIdct.add4x8Reference(b, p, 24) }
   add("m4v.idct", 72) { k, b, _ in k ? dovo_m4v_idct(b) : M4vIdct.transformReference(b) }
   let scratch = UnsafeMutablePointer<Int32>.allocate(capacity: 64)
   add("mpeg2.idct", 73) { k, b, p in
@@ -181,6 +183,41 @@ private func simdVc1FilterChecks() -> [SimdCheck] {
       }
     }, bench: { k, p, _ in
       if k { dovo_vc1_overlap_h(p + at, 48, 8) } else { Vc1Filters.overlapHorizontalEdgeReference(p + at, stride: 48, columns: 8) }
+    })
+  })
+  let wmvScratch = UnsafeMutablePointer<UInt8>.allocate(capacity: 256)
+  checks.append(SimdCheck(name: "wmv.mspel") {
+    pictureCheck("wmv.mspel", UInt8.self, seed: 110, lo: 0, hi: 255, { k, r, p, d in
+      let dxy = r.int(0, 7)
+      if k { dovo_wmv_mspel(Int32(dxy), d + at, p + at, 48) } else {
+        WmvMspel.blockReference(dxy, d + at, p + at, 48, scratch: wmvScratch)
+      }
+    }, bench: { k, p, d in
+      if k { dovo_wmv_mspel(6, d + at, p + at, 48) } else { WmvMspel.blockReference(6, d + at, p + at, 48, scratch: wmvScratch) }
+    })
+  })
+  checks.append(SimdCheck(name: "wmv.loopFilter") {
+    pictureCheck("wmv.loopFilter", UInt8.self, seed: 111, lo: 0, hi: 255, { k, r, p, _ in
+      let geometry = [(48, 1), (1, 48)][r.int(0, 1)]
+      let q = r.edgy(0, 31)
+      if k { dovo_wmv_loop_filter_edge(p + at, geometry.0, geometry.1, Int32(q)) } else {
+        WmvLoopFilter.edgeReference(p + at, step: geometry.0, along: geometry.1, qscale: q)
+      }
+    }, bench: { k, p, _ in
+      if k { dovo_wmv_loop_filter_edge(p + at, 1, 48, 12) } else { WmvLoopFilter.edgeReference(p + at, step: 1, along: 48, qscale: 12) }
+    })
+  })
+  checks.append(SimdCheck(name: "x8.loopFilter") {
+    pictureCheck("x8.loopFilter", UInt8.self, seed: 112, lo: 0, hi: 255, { k, r, p, _ in
+      let geometry = [(48, 1), (1, 48)][r.int(0, 1)]
+      let quant = r.edgy(1, 62)
+      if k { dovo_x8_loop_filter(p + at, geometry.0, geometry.1, Int32(quant)) } else {
+        Vc1IntraX8Transform.loopFilterReference(p + at, across: geometry.0, along: geometry.1, quant: quant)
+      }
+    }, bench: { k, p, _ in
+      if k { dovo_x8_loop_filter(p + at, 1, 48, 20) } else {
+        Vc1IntraX8Transform.loopFilterReference(p + at, across: 1, along: 48, quant: 20)
+      }
     })
   })
   checks.append(SimdCheck(name: "vc1.deblock") {

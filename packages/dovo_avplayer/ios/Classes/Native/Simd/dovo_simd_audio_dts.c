@@ -269,3 +269,52 @@ void dovo_dts_synthesis(int bands, const int32_t *input, int32_t *history, int o
   }
 #endif
 }
+
+// MARK: - LFE interpolation
+
+__attribute__((unused)) static inline int32_t clip23w(int64_t v) { return (int32_t)(v < -8388608 ? -8388608 : v > 8388607 ? 8388607 : v); }
+
+void dovo_dts_lfe_interpolate(const int32_t *samples, int history, int decimated, const int32_t *filter, int factor,
+                              int32_t *out) {
+  const int taps = 512 / factor, half = factor / 2;
+  // The coefficients by tap, then phase: lower[k][j] = filter[j taps + k], and the mirrored upper half.
+  int32_t lower[256], upper[256];
+  for (int j = 0; j < half; j++)
+    for (int k = 0; k < taps; k++) {
+      lower[k * half + j] = filter[j * taps + k];
+      upper[k * half + j] = filter[255 - j * taps - k];
+    }
+  for (int d = 0; d < decimated; d++) {
+    const int32_t *cur = samples + history + d;
+    int32_t *o = out + d * factor;
+#if defined(__ARM_NEON)
+    const int64x2_t lo = vdupq_n_s64(-8388608), hi = vdupq_n_s64(8388607);
+    for (int j = 0; j < half; j += 4) {
+      int64x2_t a0 = vdupq_n_s64(0), a1 = a0, c0 = a0, c1 = a0;
+      for (int k = 0; k < taps; k++) {
+        int32_t x = cur[-k];
+        int32x4_t l = vld1q_s32(lower + k * half + j), u = vld1q_s32(upper + k * half + j);
+        a0 = vmlal_n_s32(a0, vget_low_s32(l), x);
+        a1 = vmlal_n_s32(a1, vget_high_s32(l), x);
+        c0 = vmlal_n_s32(c0, vget_low_s32(u), x);
+        c1 = vmlal_n_s32(c1, vget_high_s32(u), x);
+      }
+#define FINISH(v) vmovn_s64(vbslq_s64(vcltq_s64(vrshrq_n_s64(v, 23), lo), lo, \
+                                      vbslq_s64(vcgtq_s64(vrshrq_n_s64(v, 23), hi), hi, vrshrq_n_s64(v, 23))))
+      vst1q_s32(o + j, vcombine_s32(FINISH(a0), FINISH(a1)));
+      vst1q_s32(o + half + j, vcombine_s32(FINISH(c0), FINISH(c1)));
+#undef FINISH
+    }
+#else
+    for (int j = 0; j < half; j++) {
+      int64_t a = 0, c = 0;
+      for (int k = 0; k < taps; k++) {
+        a += (int64_t)lower[k * half + j] * cur[-k];
+        c += (int64_t)upper[k * half + j] * cur[-k];
+      }
+      o[j] = clip23w((a + (1 << 22)) >> 23);
+      o[half + j] = clip23w((c + (1 << 22)) >> 23);
+    }
+#endif
+  }
+}

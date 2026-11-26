@@ -33,6 +33,12 @@ void dovo_dts_half_dct(int bands, const int32_t *input, int32_t *out, const Dovo
 void dovo_dts_synthesis(int bands, const int32_t *input, int32_t *history, int offset, int32_t *overlap,
                         const int32_t *window, int32_t *out, const DovoDtsTables *tables);
 
+/// The DTS LFE interpolation of one frame: decimated input samples after `history` older ones in
+/// `samples`, each giving factor (64 or 128) outputs from the symmetric 256-coefficient Q23 filter,
+/// rounded half up and clipped to 24 bits, into out[0 ..< decimated * factor].
+void dovo_dts_lfe_interpolate(const int32_t *samples, int history, int decimated, const int32_t *filter, int factor,
+                              int32_t *out);
+
 /// The TrueHD / MLP FIR + IIR prediction of one channel over count samples, in place: each
 /// sample becomes ((predicted + residual) & mask) with predicted = (sum of the fir and iir
 /// state-coefficient products) >> shift; both eight-entry histories (newest first) move on
