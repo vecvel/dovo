@@ -89,6 +89,10 @@ abstract final class MediaRefBridge {
     'h265': 'video/h265',
     'ivf': 'video/x-ivf',
     'y4m': 'video/x-yuv4mpeg',
+    'vc1': 'video/vc1',
+    'rcv': 'video/vc1',
+    'h263': 'video/h263',
+    '263': 'video/h263',
     'rm': 'application/vnd.rn-realmedia',
     'rmvb': 'application/vnd.rn-realmedia-vbr',
   };

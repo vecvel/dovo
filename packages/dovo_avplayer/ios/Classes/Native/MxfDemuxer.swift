@@ -240,7 +240,28 @@ final class MxfDemuxer: MediaReader {
   private struct LocalSet {
     let key: [UInt8]
     var items: [UInt16: [UInt8]]
+    /// Items under dynamic tags (0x8000 and up), by the label the primer gives them.
+    var dynamic: [[UInt8]: [UInt8]] = [:]
     var kind: UInt8 { key[14] }
+  }
+
+  /// A writer's private label for the MPEG-4 Part 2 configuration (VOS / VO / VOL headers) of a
+  /// picture descriptor whose stream doesn't repeat it.
+  private static let mpeg4ConfigLabel: [UInt8] = [0x06, 0x0E, 0x2B, 0x34, 0x04, 0x01, 0x01, 0x01, 0x0E, 0x06, 0x06, 0x02,
+                                                   0x02, 0x01, 0x00, 0x00]
+
+  /// The primer pack's dynamic tags: each local tag's label.
+  private static func primer(_ v: [UInt8]) -> [UInt16: [UInt8]] {
+    guard v.count >= 8 else { return [:] }
+    let count = Bytes.u32be(v, 0), size = Bytes.u32be(v, 4)
+    guard size >= 18 else { return [:] }
+    var out: [UInt16: [UInt8]] = [:]
+    for e in 0..<min(count, (v.count - 8) / size) {
+      let at = 8 + e * size
+      let tag = UInt16(Bytes.u16be(v, at))
+      if tag >= 0x8000 { out[tag] = Array(v[(at + 2)..<(at + 18)]) }
+    }
+    return out
   }
 
   /// The local sets of the header metadata in the partition at [at], by instance UID.
@@ -253,20 +274,25 @@ final class MxfDemuxer: MediaReader {
     var cursor = start
     let end = min(p.essenceStart, source.size)
     var count = 0
+    var labels: [UInt16: [UInt8]] = [:]
     while cursor < end, count < 1_000_000, let k = klv(at: cursor) ?? sync(from: cursor, limit: end) {
       count += 1
-      if k.key[4] == 0x02, k.key[5] == 0x53, k.length < 16 << 20, let value = source.read(k.valueStart, Int(k.length)) {
+      if k.key[4] == 0x02, k.key[5] == 0x05, k.key[13] == 0x05, k.length < 1 << 20, let value = source.read(k.valueStart, Int(k.length)) {
+        labels = Self.primer([UInt8](value))
+      } else if k.key[4] == 0x02, k.key[5] == 0x53, k.length < 16 << 20, let value = source.read(k.valueStart, Int(k.length)) {
         let v = [UInt8](value)
         var items: [UInt16: [UInt8]] = [:]
+        var dynamic: [[UInt8]: [UInt8]] = [:]
         var i = 0
         while i + 4 <= v.count {
           let tag = UInt16(Bytes.u16be(v, i)), length = Bytes.u16be(v, i + 2)
           guard i + 4 + length <= v.count else { break }
           items[tag] = Array(v[(i + 4)..<(i + 4 + length)])
+          if tag >= 0x8000, let label = labels[tag] { dynamic[label] = items[tag] }
           i += 4 + length
         }
         if let uid = items[0x3C0A], uid.count == 16 {
-          sets[uid] = LocalSet(key: k.key, items: items)
+          sets[uid] = LocalSet(key: k.key, items: items, dynamic: dynamic)
         } else if k.key[13] == 0x10 {
           // An index table segment (no instance UID in older files): keyed by its offset.
           var key = [UInt8](repeating: 0xFF, count: 8)
@@ -361,6 +387,7 @@ final class MxfDemuxer: MediaReader {
       if Self.matches(picture, [0x04, 0x01, 0x02, 0x02, 0x01, 0x20]) {
         m.codecId = "V_MPEG4/ISO/ASP"
         codec = .mpeg4
+        if let config = d.dynamic[Self.mpeg4ConfigLabel], !config.isEmpty { m.codecPrivate = Data(config) }
       } else if Self.matches(picture, [0x04, 0x01, 0x02, 0x02, 0x01, 0x31]) || Self.matches(picture, [0x04, 0x01, 0x02, 0x02, 0x01, 0x32])
                   || Self.matches(container, [0x0D, 0x01, 0x03, 0x01, 0x02, 0x10]) {
         m.codecId = NalCodec.h264.codecId
@@ -450,10 +477,15 @@ final class MxfDemuxer: MediaReader {
             if let dw = seq.displayWidth { (t.media.displayWidth, t.media.displayHeight) = (dw, seq.height) }
           }
         case .mpeg4:
-          // Everything before the first VOP is the configuration.
+          // Everything before the first VOP is the configuration, when it holds the VOL (a stream
+          // may start with a GOV only, its VOL in the descriptor).
           var i = 0
-          while i + 3 < b.count, !(b[i] == 0 && b[i + 1] == 0 && b[i + 2] == 1 && b[i + 3] == 0xB6) { i += 1 }
-          if i > 0 { t.media.codecPrivate = Data(b[0..<i]) }
+          var vol = false
+          while i + 3 < b.count, !(b[i] == 0 && b[i + 1] == 0 && b[i + 2] == 1 && b[i + 3] == 0xB6) {
+            if b[i] == 0, b[i + 1] == 0, b[i + 2] == 1, (0x20...0x2F).contains(b[i + 3]) { vol = true }
+            i += 1
+          }
+          if i > 0, vol || t.media.codecPrivate == nil { t.media.codecPrivate = Data(b[0..<i]) }
         case .h264:
           var sets = VideoParameterSets(codec: .h264)
           data.withUnsafeBytes { _ = sets.collect($0, AnnexB.units($0)) }
@@ -572,7 +604,7 @@ final class MxfDemuxer: MediaReader {
       for (offset, length) in units {
         guard length > 0, length < 256 << 20, let data = source.read(offset, length) else { continue }
         // Some writers put several pictures (a GOP) in one element: one packet per picture.
-        for range in Self.pictures(data, codec: t.codec) {
+        for range in Self.pictures(data, codec: t.codec, record: t.media.codecPrivate) {
           picture(t, range.count == data.count ? data : data.subdata(in: range))
         }
       }
@@ -678,12 +710,18 @@ final class MxfDemuxer: MediaReader {
                                dtsNs: Bytes.mul(stored, t.frameNs)))
   }
 
-  /// Where each picture of [data] starts and ends (one range for intra-only codecs).
-  private static func pictures(_ data: Data, codec: Codec) -> [Range<Data.Index>] {
+  /// Where each picture of [data] starts and ends (one range for intra-only codecs). The two
+  /// fields of an H.264 frame (field pictures with one frame number, opposite parities) stay one
+  /// picture: interlaced cameras write a frame per element.
+  private static func pictures(_ data: Data, codec: Codec, record: Data?) -> [Range<Data.Index>] {
     guard codec != .other else { return [data.startIndex..<data.endIndex] }
+    var fields = H264Fields(record: codec == .h264 ? record : nil)
     return data.withUnsafeBytes { raw -> [Range<Data.Index>] in
       var cuts: [Int] = [0]
       var sawPicture = false
+      var lastField: H264Fields.Field?
+      /// Where a cut went before the headers that precede a picture (undone for a second field).
+      var cutBeforeField: Int?
       var i = 0
       while i + 4 < raw.count {
         guard raw[i] == 0, raw[i + 1] == 0, raw[i + 2] == 1 else {
@@ -701,8 +739,23 @@ final class MxfDemuxer: MediaReader {
           header = c == 0xB0 || c == 0xB5 || c == 0xB3 || c <= 0x2F
         case .h264:
           let type = Int(c & 0x1F)
-          if type == 1 || type == 5 { picture = raw[i + 4] & 0x80 != 0 }
+          if type == 7 { fields.addSps([UInt8](raw[(i + 3)..<min(raw.count, i + 259)])) }
+          if type == 1 || type == 5, raw[i + 4] & 0x80 != 0 {
+            picture = true
+            let field = fields.field(ArraySlice([UInt8](raw[(i + 3)..<min(raw.count, i + 35)])))
+            if let field, let last = lastField, field.pairs(with: last) {
+              // The second field of the frame begun before: no cut before it (nor its SEI).
+              picture = false
+              sawPicture = true
+              if let pending = cutBeforeField { cuts.removeAll { $0 == pending } }
+              lastField = nil
+            } else {
+              lastField = field
+            }
+            cutBeforeField = nil
+          }
           header = [6, 7, 8, 9].contains(type)
+          if header, sawPicture { cutBeforeField = i > 0 && raw[i - 1] == 0 ? i - 1 : i }
         case .other:
           break
         }
@@ -919,3 +972,4 @@ final class MxfScanner: ElementaryFramer {
     return true
   }
 }
+

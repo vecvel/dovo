@@ -110,7 +110,7 @@ struct PictureOrderCounter {
 
   /// Takes the parameter sets among [units] of [bytes].
   mutating func addParameterSets(_ bytes: UnsafeRawBufferPointer, _ units: [Range<Int>]) {
-    for u in units {
+    for u in units where codec.isBaseLayer(bytes, u) {
       let type = codec.type(bytes[u.lowerBound])
       let isSet = codec == .h264 ? (type == 7 || type == 8) : (type == 33 || type == 34)
       if isSet { addParameterSet([UInt8](bytes[u])) }
@@ -149,12 +149,13 @@ struct PictureOrderCounter {
   /// when it has no readable slice or its codec settings don't order pictures by count.
   mutating func picture(_ bytes: UnsafeRawBufferPointer, _ units: [Range<Int>]) -> Picture? {
     addParameterSets(bytes, units)
-    for u in units {
+    for u in units where codec.isBaseLayer(bytes, u) {
       let header = bytes[u.lowerBound]
       switch codec {
       case .h264:
         let type = Int(header & 0x1F)
-        guard type == 1 || type == 5 else { continue }
+        // Slices and data partition A (which carries the slice header).
+        guard type == 1 || type == 2 || type == 5 else { continue }
         return h264Picture(bytes, u, type: type, reference: header & 0x60 != 0)
       case .hevc:
         let type = Int((header >> 1) & 0x3F)

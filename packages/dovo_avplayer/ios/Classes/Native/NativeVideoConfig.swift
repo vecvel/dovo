@@ -44,6 +44,12 @@ enum NalCodec {
 
   func type(_ header: UInt8) -> Int { self == .h264 ? Int(header & 0x1F) : Int((header >> 1) & 0x3F) }
 
+  /// Whether the NAL unit [u] of [bytes] belongs to the base layer (HEVC's other layers: multiview,
+  /// frame packing as two layers, scalable; they share the base's access units and sets ids).
+  func isBaseLayer(_ bytes: UnsafeRawBufferPointer, _ u: Range<Int>) -> Bool {
+    self == .h264 || u.count < 2 || (bytes[u.lowerBound] & 1) << 5 | bytes[u.lowerBound + 1] >> 3 == 0
+  }
+
   /// Access unit delimiters and filler data: dropped from rewritten frames.
   func isDroppable(_ type: Int) -> Bool { self == .h264 ? (type == 9 || type == 12) : (type == 35 || type == 38) }
 }
@@ -446,7 +452,7 @@ struct VideoParameterSets {
   @discardableResult
   mutating func collect(_ bytes: UnsafeRawBufferPointer, _ units: [Range<Int>]) -> Bool {
     var changed = false
-    for u in units {
+    for u in units where codec.isBaseLayer(bytes, u) {
       let type = codec.type(bytes[u.lowerBound])
       let nal = [UInt8](bytes[u])
       switch (codec, type) {
@@ -478,7 +484,8 @@ struct VideoParameterSets {
   static func change(_ bytes: UnsafeRawBufferPointer, _ units: [Range<Int>], codec: NalCodec,
                      current: Data?) -> (record: Data, info: VideoSequenceInfo)? {
     let spsType = codec == .h264 ? 7 : 33
-    guard let sps = units.first(where: { codec.type(bytes[$0.lowerBound]) == spsType }) else { return nil }
+    guard let sps = units.first(where: { codec.type(bytes[$0.lowerBound]) == spsType && codec.isBaseLayer(bytes, $0) })
+    else { return nil }
     let known = current.map { ConfigRecords.parameterSets($0, codec: codec) } ?? []
     let nal = [UInt8](bytes[sps])
     guard !known.contains(nal) else { return nil }
@@ -524,16 +531,59 @@ struct VideoParameterSets {
   }
 }
 
+/// Field pictures of H.264 (PAFF): a slice header's field_pic_flag, bottom_field_flag and
+/// frame_num, read with the sequence parameter set. Two fields with one frame number and opposite
+/// parities make one frame, which containers store as one sample.
+struct H264Fields {
+  struct Field {
+    let frameNum: Int
+    let bottom: Bool
+
+    /// Whether this field completes the frame [first] began.
+    func pairs(with first: Field) -> Bool { frameNum == first.frameNum && bottom != first.bottom }
+  }
+
+  private var log2MaxFrameNum = 0
+  private var frameMbsOnly = true
+  private var separateColourPlane = false
+  private var known = false
+
+  init(record: Data?) {
+    guard let record else { return }
+    for nal in ConfigRecords.parameterSets(record, codec: .h264) where nal.first.map({ Int($0 & 0x1F) }) == 7 { addSps(nal) }
+  }
+
+  /// Takes a sequence parameter set (NAL header byte first).
+  mutating func addSps(_ nal: [UInt8]) {
+    guard let info = VideoSequenceInfo.h264(nal) else { return }
+    log2MaxFrameNum = info.log2MaxFrameNum
+    frameMbsOnly = info.frameMbsOnly
+    separateColourPlane = info.separateColourPlane
+    known = true
+  }
+
+  /// The field a slice (NAL header byte first) belongs to; nil for a frame picture or before a
+  /// sequence parameter set.
+  func field(_ slice: ArraySlice<UInt8>) -> Field? {
+    guard known, !frameMbsOnly, slice.count > 1 else { return nil }
+    var b = BitReader(AnnexB.rbsp(slice.dropFirst().prefix(32)))
+    guard b.ue() != nil, b.ue() != nil, b.ue() != nil else { return nil }
+    if separateColourPlane { b.skip(2) }
+    guard let frameNum = b.read(log2MaxFrameNum), b.read(1) == 1, let bottom = b.read(1) else { return nil }
+    return Field(frameNum: frameNum, bottom: bottom == 1)
+  }
+}
+
 enum VideoFrames {
   /// Whether a frame with these NAL units decodes on its own: an IDR / IRAP picture, or an H.264
   /// picture whose first slice is intra-coded (broadcast and disc streams with open GOPs).
   static func isKeyframe(_ bytes: UnsafeRawBufferPointer, _ units: [Range<Int>], codec: NalCodec) -> Bool {
-    for u in units {
+    for u in units where codec.isBaseLayer(bytes, u) {
       let type = codec.type(bytes[u.lowerBound])
       switch codec {
       case .h264:
         if type == 5 { return true }
-        if type == 1, u.count > 1 {
+        if type == 1 || type == 2, u.count > 1 {
           var b = BitReader(AnnexB.rbsp(bytes[(u.lowerBound + 1)..<min(u.upperBound, u.lowerBound + 16)]))
           _ = b.ue()
           if let sliceType = b.ue() { return sliceType % 5 == 2 || sliceType % 5 == 4 }

@@ -166,6 +166,8 @@ final class AviDemuxer: MediaReader {
         guard let (track, framing) = RiffFormats.audio(d) else { break }
         s.track = track
         s.splitter = framing.map { AudioFrameSplitter(kind: $0) }
+        // Byte-counted streams time each chunk by its first byte: frames inside it by their place.
+        if s.sampleSize > 0, s.rate > 0 { s.splitter?.byteRate = Double(s.sampleSize) * Double(s.rate) / Double(s.scale) }
       case "strn":
         let name = String(decoding: d.prefix { $0 != 0 }, as: UTF8.self)
         if !name.isEmpty { s.track.name = name }
@@ -240,9 +242,12 @@ final class AviDemuxer: MediaReader {
     var resynced = false
   }
 
-  /// Whether a chunk id can be one: four printable characters (damage reads as zeros or noise).
+  /// Whether a chunk id can be one: four printable characters (damage reads as zeros or noise), or
+  /// a stream number with a zeroed type (some capture tools write `00\0\0` for every frame).
   private static func plausible(_ id: [UInt8]) -> Bool {
-    id.count == 4 && id.allSatisfy { $0 >= 0x20 && $0 < 0x7F }
+    guard id.count == 4 else { return false }
+    if digit(id[0]) != nil, digit(id[1]) != nil, id[2] == 0, id[3] == 0 { return true }
+    return id.allSatisfy { $0 >= 0x20 && $0 < 0x7F }
   }
 
   /// The next media chunk header at or after [from] whose size fits the file and whose following
@@ -257,7 +262,7 @@ final class AviDemuxer: MediaReader {
       var i = 0
       while i + 8 <= b.count {
         if let tens = Self.digit(b[i]), let ones = Self.digit(b[i + 1]), tens * 10 + ones < streams.count,
-           (0x61...0x7A).contains(b[i + 2]), (0x61...0x7A).contains(b[i + 3]) {
+           (0x61...0x7A).contains(b[i + 2]) && (0x61...0x7A).contains(b[i + 3]) || b[i + 2] == 0 && b[i + 3] == 0 {
           let size = Int64(Bytes.u32le(b, i + 4))
           let start = at + Int64(i)
           let next = start + 8 + size + (size & 1)

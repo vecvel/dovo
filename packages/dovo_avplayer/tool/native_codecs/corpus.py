@@ -30,8 +30,7 @@ CONTAINERS = {
 }
 CLAIMED_CONTAINERS = {name for names in CONTAINERS.values() for name in names}
 # Elementary streams no reader of ours opens: wrapped (stream copy) so their decoder is still tested.
-RAW_FORMATS = {"dts", "dtshd", "truehd", "mlp", "mp3", "ivf", "vc1", "vc1test", "mpegvideo", "m4v", "h263",
-               "mjpeg", "loas", "mp2", "mp1"}
+RAW_FORMATS = {"dts", "dtshd", "truehd", "mlp", "mp3", "ivf", "mjpeg", "loas", "mp2", "mp1"}
 CODECS = {
     "V_MPEG4/ISO/AVC": "h264", "V_MPEGH/ISO/HEVC": "hevc", "V_MPEG2": "mpeg2video", "V_MPEG1": "mpeg1video",
     "V_VP8": "vp8", "V_VP9": "vp9", "V_THEORA": "theora", "V_MPEG4/ISO/ASP": "mpeg4", "V_MPEG4/ISO/SP": "mpeg4",

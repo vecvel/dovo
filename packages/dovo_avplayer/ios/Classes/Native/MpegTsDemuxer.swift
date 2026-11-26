@@ -62,6 +62,8 @@ final class MpegTsDemuxer: MediaReader {
     case pgs
     case dvbSubtitle
     case teletext([TeletextSubtitleDecoder.PageAddress])
+    /// Opus access units, each behind its control header.
+    case opus
     case raw
   }
 
@@ -411,6 +413,11 @@ final class MpegTsDemuxer: MediaReader {
       switch payload {
       case .video(.hevc):
         t.dolbyVision = Self.dolbyVision(descriptors, track: t)
+      case .opus:
+        guard let head = Self.opusHead(descriptors) else { continue }
+        t.codecPrivate = Data(head)
+        t.channels = Int(head[9])
+        t.sampleRate = 48000
       case .dvbSubtitle:
         // The first language's composition and ancillary pages, as Matroska's S_DVBSUB keeps them.
         if let body = Self.descriptorTags(descriptors).first(where: { $0.tag == 0x59 })?.body, body.count >= 8 {
@@ -536,7 +543,7 @@ final class MpegTsDemuxer: MediaReader {
           case "AC-3": return (.framed(.ac3), .audio, "A_AC3")
           case "EAC3": return (.framed(.ac3), .audio, "A_EAC3")
           case "DTS1", "DTS2", "DTS3": return (.framed(.dts), .audio, "A_DTS")
-          case "Opus": return (.raw, .audio, "A_OPUS/TS")
+          case "Opus": return (.opus, .audio, "A_OPUS")
           case "HEVC": return (.video(.hevc), .video, NalCodec.hevc.codecId)
           default: continue
           }
@@ -549,6 +556,83 @@ final class MpegTsDemuxer: MediaReader {
       return (.framed(.ac3), .audio, Self.privateCodec)
     default:
       return nil
+    }
+  }
+
+  /// The OpusHead of an Opus stream from its extension descriptor (tag 0x7F, extension 0x80: the
+  /// channel configuration): 1-2 channels as family 0, 3-8 as family 1 with the default streams
+  /// and Vorbis-order mapping of RFC 7845 §5.1.1.2, 0 as dual mono (two mono streams, family 255).
+  /// Without the descriptor: stereo.
+  static func opusHead(_ d: [UInt8]) -> [UInt8]? {
+    var config = 2
+    for (tag, body) in descriptorTags(d) where tag == 0x7F && body.count >= 2 && body.first == 0x80 {
+      config = Int(body[body.startIndex + 1])
+    }
+    guard config <= 8 else { return nil }
+    let channels = config == 0 ? 2 : config
+    var head = Array("OpusHead".utf8) + [1, UInt8(channels), 0, 0, 0x80, 0xBB, 0, 0, 0, 0]
+    if config == 0 {
+      head += [255, 2, 0, 0, 1]
+    } else if channels > 2 {
+      // Streams, coupled streams and each output channel's decoded channel, by channel count.
+      let layouts: [Int: (Int, Int, [UInt8])] = [
+        3: (2, 1, [0, 2, 1]), 4: (2, 2, [0, 1, 2, 3]), 5: (3, 2, [0, 4, 1, 2, 3]), 6: (4, 2, [0, 4, 1, 2, 3, 5]),
+        7: (5, 2, [0, 4, 1, 2, 3, 5, 6]), 8: (5, 3, [0, 6, 1, 2, 3, 4, 5, 7]),
+      ]
+      guard let (streams, coupled, map) = layouts[channels] else { return nil }
+      head[18] = 1
+      head += [UInt8(streams), UInt8(coupled)] + map
+    }
+    return head
+  }
+
+  /// Splits an Opus PES payload into its access units (a control header each: the 11-bit prefix
+  /// 0x3FF, trim and extension flags, the size in 255-runs, the trims, the extension), timed from
+  /// the PES time by the samples before them. The end trim becomes the packet's padding; the
+  /// start trim of the stream's first unit its codec delay.
+  private func emitOpus(_ s: Stream, _ payload: UnsafeRawBufferPointer) {
+    guard let pts = s.pts else { return }
+    var at = 0
+    var offsetSamples = 0
+    while at + 2 <= payload.count, payload[at] == 0x7F, payload[at + 1] & 0xE0 == 0xE0 {
+      let flags = payload[at + 1]
+      at += 2
+      var size = 0
+      while at < payload.count {
+        let b = Int(payload[at])
+        at += 1
+        size += b
+        if b != 255 { break }
+      }
+      var startTrim = 0, endTrim = 0
+      if flags & 0x10 != 0, at + 2 <= payload.count {
+        startTrim = Int(payload[at] & 0x1F) << 8 | Int(payload[at + 1])
+        at += 2
+      }
+      if flags & 0x08 != 0, at + 2 <= payload.count {
+        endTrim = Int(payload[at] & 0x1F) << 8 | Int(payload[at + 1])
+        at += 2
+      }
+      if flags & 0x04 != 0, at < payload.count { at += 1 + Int(payload[at]) }
+      guard size > 0, at + size <= payload.count else { return }
+      let unit = Data(bytes: payload.baseAddress! + at, count: size)
+      at += size
+      let samples = unit.withUnsafeBytes { raw -> Int in
+        guard let base = raw.bindMemory(to: UInt8.self).baseAddress,
+              let packet = OpusDecoder.Packet(base, count: raw.count, selfDelimited: false) else { return 0 }
+        return packet.samples
+      }
+      if !s.seen {
+        s.seen = true
+        if startTrim > 0 { s.track.codecDelayNs = Int64(startTrim) * 1_000_000_000 / 48000 }
+        if !probing { announce(s) }
+      }
+      var packet = MediaPacket(track: s.track.number, ptsNs: ns(pts) + Int64(offsetSamples) * 1_000_000_000 / 48000,
+                               durationNs: Int64(samples) * 1_000_000_000 / 48000, keyframe: true, data: unit,
+                               format: probing ? nil : s.takeFormat())
+      if endTrim > 0 { packet.discardPaddingNs = Int64(endTrim) * 1_000_000_000 / 48000 }
+      emit(packet)
+      offsetSamples += samples
     }
   }
 
@@ -587,6 +671,8 @@ final class MpegTsDemuxer: MediaReader {
     var freed: [MediaTrack.Kind: [MediaTrack]] = [:]
     for s in streams.values.sorted(by: { $0.pid < $1.pid }) where next[s.pid] == nil {
       freed[s.track.kind, default: []].append(s.track)
+      // What the leaving stream still holds (a PES without a length, the last audio frame) plays.
+      flush(s)
     }
     for var e in entries where next[e.pid] == nil {
       let previous = freed[e.track.kind]?.isEmpty == false ? freed[e.track.kind]?.removeFirst() : nil
@@ -709,6 +795,18 @@ final class MpegTsDemuxer: MediaReader {
       pending.removeAll(keepingCapacity: true)
       pendingHead = 0
     }
+    // A stream whose few frames all arrived but whose PES (unbounded) or last frame waits for what
+    // follows it (a short file, a sparse commentary track): its whole frames tell the format.
+    for s in streams.values where !s.seen {
+      guard case .framed = s.payload else { continue }
+      if s.synced {
+        finishPes(s)
+        s.synced = false
+      }
+      drainAudio(s, final: true)
+    }
+    pending.removeAll(keepingCapacity: true)
+    pendingHead = 0
   }
 
   /// [raw] − [reference] in 90 kHz ticks, wrap-aware (within ±13 hours).
@@ -953,6 +1051,8 @@ final class MpegTsDemuxer: MediaReader {
           s.auDts = s.dts
           s.seen = true
         }
+      case .opus:
+        emitOpus(s, payload)
       case .raw:
         guard let pts = s.pts else { return }
         s.seen = true

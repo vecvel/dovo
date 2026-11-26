@@ -50,6 +50,8 @@ final class OggDemuxer: MediaReader {
     var keyframeShift = 0
     var frameNs: Int64 = 0
     var lastGranule: Int64 = -1
+    /// Whether a media page of this stream was timed since its start or the last seek.
+    var mediaSeen = false
     /// Vorbis: the two block sizes, whether each mode uses the long one, the bits of a mode number,
     /// and the previous packet's block size (0: none yet, after the start or a seek).
     var vorbisBlocks = (short: 0, long: 0)
@@ -446,6 +448,7 @@ final class OggDemuxer: MediaReader {
       s.partial = Data()
       s.resync = false
       s.lastGranule = -1
+      s.mediaSeen = false
       s.previousBlock = 0
     }
     searchPage = false
@@ -515,9 +518,11 @@ final class OggDemuxer: MediaReader {
     if page.granule >= 0, known, page.flags & 4 != 0, !s.codec.isVideo {
       // The last page: its granule ends the stream, so what the packets decode past it is encoder
       // padding (Vorbis I section A.2, RFC 7845 section 4.4). Times count forward from the previous
-      // page (from the start when the stream is this one page), the padding comes off the last
-      // packets.
-      var start = max(s.lastGranule, 0)
+      // page, the padding comes off the last packets. When the stream is this one page (or a seek
+      // landed on it), the packets end at the granule: one that is more than they hold starts the
+      // stream later than zero (A.2), it doesn't add samples.
+      let total = lengths.reduce(Int64(0)) { $0 + ($1 ?? 0) }
+      var start = s.mediaSeen && s.lastGranule >= 0 ? s.lastGranule : max(0, page.granule - total)
       for i in media.indices {
         times[i] = s.ns(granule: start)
         start += lengths[i] ?? 0
@@ -550,6 +555,7 @@ final class OggDemuxer: MediaReader {
       for i in media.indices { times[i] = Bytes.add(start, Bytes.ns(span * Double(i) / Double(media.count))) }
     }
     if page.granule >= 0 { s.lastGranule = page.granule }
+    s.mediaSeen = true
     for (i, p) in media.enumerated() {
       guard let pts = times[i] else { continue }
       let duration = lengths[i].map { s.codec.isVideo ? s.frameNs : Bytes.ns(Double($0) / s.rate * 1_000_000_000) }

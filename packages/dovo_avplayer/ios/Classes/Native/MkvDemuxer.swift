@@ -361,6 +361,11 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
       }
       if let bcp47, !bcp47.isEmpty { t.language = bcp47 }
       if t.language == "und" { t.language = nil }
+      // Opus without a CodecDelay element: the OpusHead's pre-skip is the delay (RFC 7845 §4.2).
+      if t.codecId == "A_OPUS", t.codecDelayNs == 0, let head = t.codecPrivate, head.count >= 19,
+         head.starts(with: Array("OpusHead".utf8)) {
+        t.codecDelayNs = Int64(Bytes.u16le(head, 10)) * 1_000_000_000 / 48000
+      }
       if let scope = pendingDeflateScope {
         pendingDeflateScope = nil
         if scope & 1 != 0 {
@@ -526,7 +531,7 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
   private var pendingLzo = false
 
   /// [data] (a zlib stream) inflated, or nil when it isn't one or grows past [limit].
-  private static func inflate(_ data: Data, limit: Int = 32 << 20) -> Data? {
+  static func inflate(_ data: Data, limit: Int = 32 << 20) -> Data? {
     // A zlib stream: two header bytes, raw deflate data, a checksum.
     guard data.count > 2, data[data.startIndex] & 0x0F == 8 else { return nil }
     let stream = UnsafeMutablePointer<compression_stream>.allocate(capacity: 1)

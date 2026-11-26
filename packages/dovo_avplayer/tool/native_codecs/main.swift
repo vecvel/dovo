@@ -463,7 +463,8 @@ case "packets":
   }
   var count = 0
   while let p = reader.nextPacket() {
-    text += "P \(p.track) \(p.ptsNs / 1_000_000) \(p.keyframe ? 1 : 0) \(p.data.map { String(format: "%02x", $0) }.joined())\n"
+    text += "P \(p.track) \(p.ptsNs / 1_000_000) \(p.keyframe ? 1 : 0) \(p.data.map { String(format: "%02x", $0) }.joined())"
+      + (p.decodeOnly ? " hidden" : "") + "\n"
     count += 1
   }
   try! text.write(toFile: args[3], atomically: true, encoding: .utf8)

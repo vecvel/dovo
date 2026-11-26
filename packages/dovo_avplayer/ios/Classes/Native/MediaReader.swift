@@ -96,8 +96,11 @@ struct MediaPacket {
   /// from the presentation times.
   var dtsNs: Int64? = nil
   /// Encoder padding at the end of the decoded audio, to cut (Matroska DiscardPadding, the end
-  /// granule of the last Ogg page).
+  /// granule of the last Ogg page, an MP4 edit that ends inside the frame).
   var discardPaddingNs: Int64 = 0
+  /// Decoded only so later frames decode (an MP4 edit list's lead-in before its window, or a
+  /// reference picture past it): its picture or sound is not presented.
+  var decodeOnly = false
   /// The audio's exact length when the container states one for this very packet (a Matroska
   /// BlockDuration on an unlaced block) and how precise the statement is (two container ticks:
   /// rounded timestamps): decoded audio longer than that by more than the precision is padding.
@@ -179,6 +182,7 @@ enum MediaReaders {
     "mpg", "mpeg", "vob", "m2p",
     // MXF, Windows recordings, raw video streams and the audio formats AVPlayer doesn't play.
     "mxf", "wtv", "dvr-ms", "h264", "264", "avc", "h265", "hevc", "265", "vvc", "266", "ivf", "obu", "y4m", "m2v", "mpv",
+    "vc1", "rcv", "h263", "263",
     "dts", "dtshd", "mlp", "thd", "w64", "rf64", "bw64",
     "rm", "rmvb", "ra",
   ]

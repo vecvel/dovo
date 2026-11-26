@@ -339,6 +339,13 @@ final class MpegPsDemuxer: MediaReader {
       pendingHead = 0
       if units > 64, !streams.isEmpty, streams.values.allSatisfy(\.ready) { break }
     }
+    // A video stream whose first picture is still being gathered (a DVD still frame: one picture
+    // in the whole file, no start code after it): its headers are in what has arrived.
+    for s in streams.values where s.track.width == 0 {
+      guard case .video(let codec) = s.kind, let gathered = s.assembler?.gathered, !gathered.isEmpty else { continue }
+      describe(s, codec, gathered)
+      if s.track.width > 0 { s.seen = true }
+    }
     let firsts = streams.values.compactMap { $0.probeTimes.first }
     if let reference = firsts.first {
       base = firsts.map { reference + Self.signedDelta($0, reference) }.min() ?? reference
@@ -886,12 +893,14 @@ final class PsVideoAssembler {
       case .h264:
         let type = code & 0x1F
         if [6, 7, 8, 9].contains(type) { boundary = true }
-        if type == 1 || type == 5 {
+        if type == 1 || type == 2 || type == 5 {
           picture = true
           boundary = buffer[i + 4] & 0x80 != 0 // first_mb_in_slice == 0
         }
       case .hevc:
         let type = (code >> 1) & 0x3F
+        // Other layers' NAL units belong to the base layer's access unit.
+        if (code & 1) << 5 | buffer[i + 4] >> 3 != 0 { break }
         if (32...35).contains(type) || type == 39 { boundary = true }
         if type <= 31 {
           picture = true
@@ -930,6 +939,9 @@ final class PsVideoAssembler {
       marks.removeFirst()
     }
   }
+
+  /// The bytes of the unit being gathered so far.
+  var gathered: [UInt8]? { auStart.map { Array(buffer[$0...]) } }
 
   /// The unit still being gathered (end of stream).
   func flush() -> AccessUnit? {

@@ -42,11 +42,15 @@ enum ElementaryAudio {
     var kinds: [AudioFrameKind] = [.ac3, .dts, .adts, .mpeg]
     if ["mp3", "mp2", "mpa"].contains(ext) { kinds = [.mpeg, .ac3, .dts, .adts] }
     if ["aac", "adts"].contains(ext) { kinds = [.adts, .mpeg, .ac3, .dts] }
+    // The kind whose frames line up first (a run of another kind's sync words later in the data
+    // is chance); the order above breaks ties.
+    var best: (kind: AudioFrameKind, at: Int)?
     for kind in kinds {
-      guard let first = firstFrame(kind, bytes, wanted: 3) else { continue }
-      return HeaderAudioStream.open(source, kind: kind, start: start + Int64(first), end: end, reopen: reopen)
+      guard let first = firstFrame(kind, bytes, wanted: 3), first < (best?.at ?? Int.max) else { continue }
+      best = (kind, first)
     }
-    return nil
+    guard let best else { return nil }
+    return HeaderAudioStream.open(source, kind: best.kind, start: start + Int64(best.at), end: end, reopen: reopen)
   }
 
   /// Where a run of [wanted] consecutive [kind] frames starts in [b] (within the first 64 KB).
@@ -261,11 +265,13 @@ enum HeaderAudioStream {
     track.channels = h.channels
     if kind == .adts { track.codecPrivate = h.config }
     if kind == .ac3, h.independent {
-      // E-AC-3 dependent frames after the first add channels (7.1 from 5.1 + 2).
+      // E-AC-3 dependent frames after the first add channels (7.1 from 5.1 + 2); with them the
+      // stream is E-AC-3 even when its independent frames are plain AC-3 (a compatible core).
       head.withUnsafeBytes { raw in
         var at = h.length
         while case .frame(let d) = AudioFrameParser.header(kind, raw, at), !d.independent {
           track.channels += max(d.channels - 2, 0)
+          track.codecId = "A_EAC3"
           at += d.length
         }
       }
