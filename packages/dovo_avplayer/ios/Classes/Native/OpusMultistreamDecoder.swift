@@ -1,23 +1,22 @@
 // OWNER: NAT-09
 //
-// Multichannel Opus (docs/v1.2/player/NATIVE_ENGINE.md, step 5; RFC 7845 section 5.1.1, RFC 6716
-// appendix B, RFC 8486): an Opus packet of a multichannel track holds several elementary streams,
-// coupled (stereo) ones first, all but the last in self-delimiting framing. This decoder splits a
-// packet into its streams, rewrites each to standard framing, decodes it with AudioToolbox's Opus
-// decoder (mono or stereo, which is all it takes) and maps the decoded channels to the output:
+// Opus tracks of every channel count (RFC 7845 section 5.1.1, RFC 6716 appendix B, RFC 8486): a
+// packet holds one elementary stream per coupled pair or mono channel, coupled ones first, all but
+// the last in self-delimited framing. Each stream goes through Dovo's own Opus decoder
+// (OpusDecoder.swift) and the decoded channels are mapped to the output:
 //
-// - Mapping families 1 and 255 up to 8 channels: through the header's channel mapping, in the
-//   Vorbis channel order (family 255 has no defined order and plays in that one too).
+// - Mapping family 0 (mono or stereo, one stream) and families 1 and 255 up to 8 channels: through
+//   the header's channel mapping, in the Vorbis channel order (family 255 has no defined order and
+//   plays in that one too).
 // - Family 255 above 8 channels: the channels have no defined meaning; the first 8 play as 7.1 and
 //   the rest are spread over front left and right (NativeSpeakerLayouts.foldBeyond71).
 // - Ambisonics, family 2 (channel mapping onto ACN/SN3D channels) and family 3 (a demixing matrix
 //   from the coded channels to ACN/SN3D), orders 0 to 14 with optional non-diegetic stereo:
 //   rendered to a 7.1.4 bed that iOS spatialises for headphones (NativeAmbisonics).
 //
-// Everything past the plain mapping is one matrix product per packet (vDSP), with the output gain
-// folded in.
+// The header's output gain is applied by each stream decoder; everything past the plain mapping is
+// one matrix product per packet (vDSP).
 
-import AudioToolbox
 import Accelerate
 import CoreMedia
 import Foundation
@@ -25,9 +24,8 @@ import Foundation
 /// The OpusHead identification header (RFC 7845 section 5.1), Matroska's CodecPrivate.
 struct OpusHead {
   let channels: Int
-  let preSkip: Int
-  /// Output gain in dB.
-  let gainDb: Double
+  /// Output gain in 1/256 dB.
+  let gainQ8: Int
   let family: Int
   let streams: Int
   let coupled: Int
@@ -37,12 +35,23 @@ struct OpusHead {
   /// ambisonic channels, Q15, column-major (decoded channel j's column starts at j × channels).
   let demixing: [Int16]
 
+  /// A mono or stereo stream without a header (mapping family 0, no gain).
+  init?(channels: Int) {
+    guard channels == 1 || channels == 2 else { return nil }
+    self.channels = channels
+    gainQ8 = 0
+    family = 0
+    streams = 1
+    coupled = channels - 1
+    mapping = Array(0..<channels)
+    demixing = []
+  }
+
   init?(_ data: Data) {
     let b = [UInt8](data)
     guard b.count >= 19, Array(b[0..<8]) == Array("OpusHead".utf8), b[8] >> 4 == 0 else { return nil }
     channels = Int(b[9])
-    preSkip = Int(b[10]) | Int(b[11]) << 8
-    gainDb = Double(Int16(bitPattern: UInt16(b[16]) | UInt16(b[17]) << 8)) / 256
+    gainQ8 = Int(Int16(bitPattern: UInt16(b[16]) | UInt16(b[17]) << 8))
     family = Int(b[18])
     guard channels > 0 else { return nil }
     if family == 0 {
@@ -77,25 +86,21 @@ final class OpusMultistreamDecoder: NativePcmDecoder {
   let sampleRate: Double = 48000
   let channels: Int
   let outputFormat: CMAudioFormatDescription
-
   private let head: OpusHead
-  private let decoders: [OpusStreamDecoder]
+  private let decoders: [OpusDecoder]
   /// Each stream's decoded PCM (interleaved, 1 or 2 channels).
   private let streamPcm: [UnsafeMutablePointer<Float>]
   private let pcm: UnsafeMutablePointer<Float>
-  private let gain: Float
   /// The map from the decoded channels (coupled pairs, then mono streams) to the output, for
   /// everything but a plain channel mapping; [coded] holds the decoded channels interleaved for it.
   private let matrix: NativeChannelMatrix?
   private let coded: UnsafeMutablePointer<Float>?
-  /// One stream rewritten to standard framing.
-  private var undelimited: [UInt8] = []
+  /// Samples of the last packet, for concealing a missing one.
+  private var lastSamples = 960
 
-  /// The longest Opus packet: 120 ms at 48 kHz.
-  private static let maxFrames = 5760
+  private static let maxFrames = OpusDecoder.maxFrames
 
   init?(head: OpusHead) {
-    let gain = Float(pow(10, head.gainDb / 20))
     let codedCount = head.streams + head.coupled
     var matrix: NativeChannelMatrix?
     let speakers: [NativeSpeaker]
@@ -127,21 +132,18 @@ final class OpusMultistreamDecoder: NativePcmDecoder {
       return nil
     }
     guard let format = NativePcm.format(rate: 48000, speakers: speakers) else { return nil }
-    var list: [OpusStreamDecoder] = []
-    for s in 0..<head.streams {
-      guard let decoder = OpusStreamDecoder(channels: s < head.coupled ? 2 : 1) else { return nil }
-      list.append(decoder)
+    decoders = (0..<head.streams).map { s in
+      let decoder = OpusDecoder(channels: s < head.coupled ? 2 : 1)
+      decoder.gainQ8 = head.gainQ8
+      return decoder
     }
     self.head = head
-    decoders = list
     channels = speakers.count
     outputFormat = format
     streamPcm = (0..<head.streams).map { _ in .allocate(capacity: Self.maxFrames * 2) }
     pcm = .allocate(capacity: Self.maxFrames * speakers.count)
-    self.gain = gain
-    self.matrix = matrix?.scaled(gain)
+    self.matrix = matrix
     coded = matrix == nil ? nil : .allocate(capacity: Self.maxFrames * codedCount)
-    undelimited.reserveCapacity(1500)
   }
 
   deinit {
@@ -164,25 +166,36 @@ final class OpusMultistreamDecoder: NativePcmDecoder {
   }
 
   func decode(_ packet: Data, ptsNs: Int64) -> CMSampleBuffer? {
-    var frames = Int.max
+    var frames = 0
     let ok = packet.withUnsafeBytes { raw -> Bool in
-      guard let base = raw.bindMemory(to: UInt8.self).baseAddress, !raw.isEmpty else { return false }
+      guard let base = raw.bindMemory(to: UInt8.self).baseAddress, !raw.isEmpty else {
+        // A missing packet: every stream conceals as long as the last one lasted.
+        for (s, decoder) in decoders.enumerated() {
+          guard let n = decoder.decode(nil, count: 0, lostFrames: lastSamples, into: streamPcm[s]) else { return false }
+          frames = n
+        }
+        return true
+      }
+      // RFC 7845 5.1.1: every stream but the last is self-delimited; all must last as long.
+      var packets: [(Int, OpusDecoder.Packet)] = []
       var offset = 0
       for s in 0..<head.streams {
-        let decoded: Int
-        if s < head.streams - 1 {
-          guard let used = Self.undelimit(base + offset, raw.count - offset, into: &undelimited) else { return false }
-          offset += used
-          decoded = undelimited.withUnsafeBufferPointer { decoders[s].decode($0.baseAddress!, $0.count, into: streamPcm[s]) }
-        } else {
-          guard offset < raw.count else { return false }
-          decoded = decoders[s].decode(base + offset, raw.count - offset, into: streamPcm[s])
+        guard offset < raw.count,
+              let p = OpusDecoder.Packet(base + offset, count: raw.count - offset, selfDelimited: s < head.streams - 1),
+              packets.first.map({ $0.1.samples == p.samples }) ?? true else { return false }
+        packets.append((offset, p))
+        offset += p.consumed
+      }
+      for (s, (start, p)) in packets.enumerated() {
+        guard let n = decoders[s].decode(base + start, count: raw.count - start, packet: p, into: streamPcm[s]) else {
+          return false
         }
-        frames = min(frames, decoded)
+        frames = n
       }
       return true
     }
-    guard ok, frames > 0, frames != Int.max else { return nil }
+    guard ok, frames > 0 else { return nil }
+    lastSamples = frames
     if let matrix, let coded {
       gather(frames, into: coded)
       matrix.apply(coded, frames: frames, into: pcm)
@@ -206,196 +219,17 @@ final class OpusMultistreamDecoder: NativePcmDecoder {
 
   /// Routes each stream channel to its output channels (RFC 7845 section 5.1.1).
   private func mix(_ frames: Int) {
-    let n = vDSP_Length(frames)
-    var scale = gain
     for (c, index) in head.mapping.enumerated() {
       let out = pcm + c
       if index == 255 {
-        vDSP_vclr(out, channels, n)
+        for i in 0..<frames { out[i * channels] = 0 }
       } else if index < 2 * head.coupled {
-        vDSP_vsmul(streamPcm[index / 2] + index % 2, 2, &scale, out, channels, n)
+        let source = streamPcm[index / 2] + index % 2
+        for i in 0..<frames { out[i * channels] = source[2 * i] }
       } else {
-        vDSP_vsmul(streamPcm[head.coupled + index - 2 * head.coupled], 1, &scale, out, channels, n)
+        let source = streamPcm[head.coupled + index - 2 * head.coupled]
+        for i in 0..<frames { out[i * channels] = source[i] }
       }
     }
-  }
-
-  /// Rewrites the self-delimited packet at [p] (RFC 6716 appendix B) to standard framing in
-  /// [out]; the bytes it took, or nil when it's malformed.
-  static func undelimit(_ p: UnsafePointer<UInt8>, _ count: Int, into out: inout [UInt8]) -> Int? {
-    guard count > 1 else { return nil }
-    out.removeAll(keepingCapacity: true)
-    out.append(p[0])
-    var pos = 1
-    func size(keep: Bool) -> Int? {
-      guard pos < count else { return nil }
-      let first = Int(p[pos])
-      if first < 252 {
-        if keep { out.append(p[pos]) }
-        pos += 1
-        return first
-      }
-      guard pos + 1 < count else { return nil }
-      if keep { out.append(contentsOf: [p[pos], p[pos + 1]]) }
-      pos += 2
-      return first + 4 * Int(p[pos - 1])
-    }
-    var payload = 0
-    switch p[0] & 3 {
-    case 0:
-      guard let n = size(keep: false) else { return nil }
-      payload = n
-    case 1:
-      guard let n = size(keep: false) else { return nil }
-      payload = 2 * n
-    case 2:
-      guard let first = size(keep: true), let second = size(keep: false) else { return nil }
-      payload = first + second
-    default:
-      guard pos < count else { return nil }
-      let header = p[pos]
-      out.append(header)
-      pos += 1
-      let frameCount = Int(header & 0x3F)
-      guard frameCount > 0 else { return nil }
-      var padding = 0
-      if header & 0x40 != 0 {
-        while true {
-          guard pos < count else { return nil }
-          let v = Int(p[pos])
-          out.append(p[pos])
-          pos += 1
-          padding += v == 255 ? 254 : v
-          if v != 255 { break }
-        }
-      }
-      if header & 0x80 != 0 {
-        for _ in 0..<(frameCount - 1) {
-          guard let n = size(keep: true) else { return nil }
-          payload += n
-        }
-        guard let last = size(keep: false) else { return nil }
-        payload += last
-      } else {
-        guard let n = size(keep: false) else { return nil }
-        payload = n * frameCount
-      }
-      payload += padding
-    }
-    guard pos + payload <= count else { return nil }
-    out.append(contentsOf: UnsafeBufferPointer(start: p + pos, count: payload))
-    return pos + payload
-  }
-}
-
-/// One mono or stereo Opus stream through AudioToolbox, decoding into a caller's buffer.
-final class OpusStreamDecoder {
-  let channels: Int
-  private var converter: AudioConverterRef
-  /// The packet length (in 48 kHz samples) the converter was made for; the system decoder wants
-  /// it to match, so 2.5 and 5 ms packets get their own converter.
-  private var framesPerPacket = 960
-  private var input: UnsafeRawPointer?
-  private var inputCount = 0
-  private var pending = false
-  private let description = UnsafeMutablePointer<AudioStreamPacketDescription>.allocate(capacity: 1)
-
-  private static let maxFrames: UInt32 = 5760
-  private static let drained: OSStatus = 0x6472_6E64 // 'drnd'
-
-  init?(channels: Int) {
-    guard let ref = Self.makeConverter(channels: channels, framesPerPacket: 960) else {
-      description.deallocate()
-      return nil
-    }
-    converter = ref
-    self.channels = channels
-  }
-
-  private static func makeConverter(channels: Int, framesPerPacket: Int) -> AudioConverterRef? {
-    var source = AudioStreamBasicDescription(
-      mSampleRate: 48000, mFormatID: kAudioFormatOpus, mFormatFlags: 0, mBytesPerPacket: 0,
-      mFramesPerPacket: UInt32(framesPerPacket), mBytesPerFrame: 0, mChannelsPerFrame: UInt32(channels),
-      mBitsPerChannel: 0, mReserved: 0)
-    var pcm = AudioStreamBasicDescription(
-      mSampleRate: 48000, mFormatID: kAudioFormatLinearPCM,
-      mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
-      mBytesPerPacket: UInt32(4 * channels), mFramesPerPacket: 1, mBytesPerFrame: UInt32(4 * channels),
-      mChannelsPerFrame: UInt32(channels), mBitsPerChannel: 32, mReserved: 0)
-    var ref: AudioConverterRef?
-    guard AudioConverterNew(&source, &pcm, &ref) == noErr else { return nil }
-    return ref
-  }
-
-  /// The 48 kHz samples of the standard-framed packet at [p] (RFC 6716 section 3.1), or nil.
-  static func samples(_ p: UnsafePointer<UInt8>, _ count: Int) -> Int? {
-    guard count >= 1 else { return nil }
-    let config = Int(p[0] >> 3)
-    let perFrame: Int
-    switch config {
-    case 0...11: perFrame = [480, 960, 1920, 2880][config & 3]
-    case 12...15: perFrame = config & 1 == 0 ? 480 : 960
-    default: perFrame = [120, 240, 480, 960][config & 3]
-    }
-    switch p[0] & 3 {
-    case 0: return perFrame
-    case 1, 2: return 2 * perFrame
-    default:
-      guard count >= 2, p[1] & 0x3F > 0, Int(p[1] & 0x3F) * perFrame <= 5760 else { return nil }
-      return Int(p[1] & 0x3F) * perFrame
-    }
-  }
-
-  deinit {
-    AudioConverterDispose(converter)
-    description.deallocate()
-  }
-
-  func reset() { AudioConverterReset(converter) }
-
-  /// Decodes one standard-framed packet into [output] (room for 5760 frames); the frames.
-  func decode(_ packet: UnsafePointer<UInt8>, _ count: Int, into output: UnsafeMutablePointer<Float>) -> Int {
-    guard count > 0 else { return 0 }
-    let frames = convert(packet, count, into: output)
-    // The system decoder refuses packets much shorter than the length its converter was made for
-    // (2.5 ms CELT frames): such a stream gets a converter made for its own length.
-    guard frames == 0, let length = Self.samples(packet, count), length != framesPerPacket,
-          let made = Self.makeConverter(channels: channels, framesPerPacket: length) else { return frames }
-    AudioConverterDispose(converter)
-    converter = made
-    framesPerPacket = length
-    return convert(packet, count, into: output)
-  }
-
-  private func convert(_ packet: UnsafePointer<UInt8>, _ count: Int, into output: UnsafeMutablePointer<Float>) -> Int {
-    input = UnsafeRawPointer(packet)
-    inputCount = count
-    pending = true
-    description.pointee = AudioStreamPacketDescription(mStartOffset: 0, mVariableFramesInPacket: 0,
-                                                       mDataByteSize: UInt32(count))
-    var frames = Self.maxFrames
-    var list = AudioBufferList(mNumberBuffers: 1, mBuffers: AudioBuffer(
-      mNumberChannels: UInt32(channels), mDataByteSize: frames * UInt32(4 * channels), mData: output))
-    let status = AudioConverterFillComplexBuffer(converter, Self.proc, Unmanaged.passUnretained(self).toOpaque(),
-                                                 &frames, &list, nil)
-    input = nil
-    guard status == noErr || status == Self.drained else { return 0 }
-    return Int(frames)
-  }
-
-  private static let proc: AudioConverterComplexInputDataProc = { _, packets, data, descriptions, user in
-    let me = Unmanaged<OpusStreamDecoder>.fromOpaque(user!).takeUnretainedValue()
-    guard me.pending, let input = me.input else {
-      packets.pointee = 0
-      return OpusStreamDecoder.drained
-    }
-    me.pending = false
-    packets.pointee = 1
-    data.pointee.mNumberBuffers = 1
-    data.pointee.mBuffers.mData = UnsafeMutableRawPointer(mutating: input)
-    data.pointee.mBuffers.mDataByteSize = UInt32(me.inputCount)
-    data.pointee.mBuffers.mNumberChannels = UInt32(me.channels)
-    descriptions?.pointee = me.description
-    return noErr
   }
 }

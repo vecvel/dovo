@@ -2,7 +2,7 @@
 //
 // The decoded-audio path (docs/v1.2/player/NATIVE_ENGINE.md, foundation): compressed packets in,
 // interleaved Float32 PCM sample buffers out, through an AudioToolbox converter. The player uses it
-// for codecs the audio renderer can't take compressed (FLAC, Opus, ALAC), the MP4 writer for
+// for codecs the audio renderer can't take compressed (FLAC, ALAC), the MP4 writer for
 // re-encoding audio to AAC; our own decoders (DTS, TrueHD, …) will produce the same PCM buffers.
 
 import AudioToolbox
@@ -25,7 +25,6 @@ final class NativeAudioDecoder: NativePcmDecoder {
   private let output: UnsafeMutableRawPointer
   private let outputCapacity: Int
   private let feed = Feed()
-  private let formatID: AudioFormatID
 
   /// The largest packet any supported codec decodes to (FLAC allows 65535 frames).
   private static let maxFrames = 65536
@@ -78,7 +77,6 @@ final class NativeAudioDecoder: NativePcmDecoder {
       return nil
     }
     converter = made
-    formatID = input.asbd.mFormatID
     sampleRate = source.mSampleRate
     self.channels = channels
     outputFormat = format
@@ -94,9 +92,6 @@ final class NativeAudioDecoder: NativePcmDecoder {
 
   /// Forgets the decoder's state (after a seek).
   func reset() { AudioConverterReset(converter) }
-
-  /// Opus needs 80 ms of pre-roll before a seek target (RFC 7845 section 4.6).
-  var preRollNs: Int64 { formatID == kAudioFormatOpus ? 80_000_000 : 0 }
 
   /// The PCM of one packet at [ptsNs], or nil when it decodes to nothing (priming, a bad packet).
   func decode(_ packet: Data, ptsNs: Int64) -> CMSampleBuffer? {
