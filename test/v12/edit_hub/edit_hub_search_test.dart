@@ -1,4 +1,4 @@
-// The Editor hub's search (lib/edit_hub/edit_hub_screen.dart, lib/wiring/edit_hub_wiring.dart):
+// The Editor hub's search (package:dovo_features/edit_hub.dart):
 //
 // * the field sits under the title exactly where Library's search field sits, at its height, and
 //   the hub's first section starts 16 pt below it;
@@ -10,9 +10,8 @@
 
 import 'dart:io';
 
-import 'package:dovo/edit_hub/edit_hub_screen.dart';
-import 'package:dovo/wiring/edit_hub_wiring.dart';
 import 'package:dovo_features/dovo_features.dart' show HomeProject, homeProjectsProvider;
+import 'package:dovo_features/edit_hub.dart';
 import 'package:dovo_features/src/library/files/library_store_providers.dart' show libraryStoreProvider;
 import 'package:dovo_features/src/library/home/home_chrome.dart' show homeSearchFieldHeight, homeTopBarRowHeight;
 import 'package:dovo_features/src/library/home/home_projects.dart' show homeProjectsClockProvider;

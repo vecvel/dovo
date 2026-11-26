@@ -67,6 +67,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'edit_hub_wiring.dart' show editHubOverrides;
 import 'pdf_tools_wiring.dart' show pdfToolsOverrides, withPdfTools;
 import 'shared_open_wiring.dart';
 
@@ -547,6 +548,8 @@ List<Override> documentsOverrides({
     if (countPages) importPageCounterProvider.overrideWithValue(pdfPageCounter(pdf ?? PlatformPdfDocuments())),
     // S4: the PDF page tools (organiser, merge, file-menu and multi-select entries).
     ...pdfToolsOverrides(platform: platform, support: support),
+    // The Edit hub's PDF tools, saved signatures and actions.
+    ...editHubOverrides(),
   ];
 }
 
