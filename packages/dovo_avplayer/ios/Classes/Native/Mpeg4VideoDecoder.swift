@@ -1,7 +1,7 @@
 // OWNER: NAT-08
 //
 // Dovo's own MPEG-4 Part 2 visual decoder (ISO/IEC 14496-2, Simple and Advanced Simple profiles)
-// with ITU-T H.263 (baseline, version 2's optional modes and Intel's variant) and the H.263 variant
+// with ITU-T H.263 (baseline, version 2's optional modes and the I263 variant) and the H.263 variant
 // of Flash video (docs/v1.2/player/NATIVE_ENGINE.md, step 5):
 //
 // - VOPs: I, P, B and S (global motion compensation); not-coded VOPs repeat the last reference.
@@ -28,7 +28,7 @@ import CoreVideo
 import Foundation
 
 final class Mpeg4VideoDecoder: NativeVideoDecoder {
-  enum Syntax { case mpeg4, h263, intelH263, flash }
+  enum Syntax { case mpeg4, h263, i263, flash }
 
   let syntax: Syntax
   private(set) var width = 0
@@ -146,7 +146,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
   private var timeBitsCandidates: Set<Int>?
   private static let workers = DispatchQueue(label: "dovo.m4v.b", qos: .userInitiated, attributes: .concurrent)
 
-  /// [size] is the container's picture size (Intel's H.263 headers may leave it out).
+  /// [size] is the container's picture size (I263 headers may leave it out).
   init(syntax: Syntax, config: Data?, defaultDurationNs: Int64?, fourCC: String? = nil, size: (Int, Int)? = nil) {
     self.syntax = syntax
     if let size { (h263State.width, h263State.height) = size }
@@ -173,7 +173,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
     output.removeAll(keepingCapacity: true)
     switch syntax {
     case .mpeg4: decodeMpeg4Packet(ptsNs: ptsNs)
-    case .h263, .intelH263, .flash: decodeH263Packet(ptsNs: ptsNs)
+    case .h263, .i263, .flash: decodeH263Packet(ptsNs: ptsNs)
     }
     drainPending(wait: false)
     return output
@@ -256,7 +256,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
       guard at + 3 <= buffer.count else { return }
       r.seek(bit: at * 8)
     }
-    let parsed = syntax == .flash ? M4vVop.parseFlash(&r) : M4vVop.parseH263(&r, state: &h263State, intel: syntax == .intelH263)
+    let parsed = syntax == .flash ? M4vVop.parseFlash(&r) : M4vVop.parseH263(&r, state: &h263State, i263: syntax == .i263)
     guard let (header, w, h) = parsed else { return }
     if vol == nil || vol!.width != w || vol!.height != h { vol = M4vVol.shortHeader(width: w, height: h) }
     decodePicture(header, start: r.position, end: buffer.count, ns: ptsNs, ticks: nil)
@@ -1432,7 +1432,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
 
   // MARK: - H.263
 
-  /// Decodes an H.263 picture (baseline, version 2 or Intel's, and Flash video's) into [frame]:
+  /// Decodes an H.263 picture (baseline, version 2 or I263, and Flash video's) into [frame]:
   /// slices start at the picture, a GOB header or a slice header (Annex K); a slice ends where 16
   /// zero bits follow a macroblock. What no slice reaches is concealed from the reference.
   private func decodeH263Picture(_ r: inout M4vBitReader, into frame: M4vFrame) {

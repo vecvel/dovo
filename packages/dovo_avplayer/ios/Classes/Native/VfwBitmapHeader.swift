@@ -81,7 +81,7 @@ enum VfwVideoDecoders {
       "WMVA": Vc1Decoder.make,
       "WVP2": Vc1Decoder.make,
       "VP31": { TheoraDecoder.vp31(track: $1, width: $0.width, height: abs($0.height)) },
-      "I263": { Mpeg4VideoDecoder(syntax: .intelH263, config: nil, defaultDurationNs: $1.defaultDurationNs,
+      "I263": { Mpeg4VideoDecoder(syntax: .i263, config: nil, defaultDurationNs: $1.defaultDurationNs,
                                   size: ($0.width, abs($0.height))) },
     ]
     // H.263 (versions 1 and 2) under the FourCCs capture and conferencing codecs gave it.

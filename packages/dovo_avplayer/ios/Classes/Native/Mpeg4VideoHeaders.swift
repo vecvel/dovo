@@ -8,7 +8,7 @@
 //   video object plane (VOP) header with its sprite trajectory, and the video packet header that
 //   follows each resync marker.
 // - ITU-T H.263 §5.1: the picture header (baseline, PLUSPTYPE from version 2 with its optional
-//   modes, and Intel's variant).
+//   modes, and the I263 variant).
 // - The H.263 variant of Flash video (FLV codec id 2): its own picture header and escape coding.
 
 import Foundation
@@ -260,7 +260,7 @@ struct M4vVol {
 }
 
 /// One video object plane header (14496-2 §6.2.5), or an H.263 picture header in the same terms.
-/// H.263's optional modes as the picture headers set them (version 2's PLUSPTYPE and Intel's
+/// H.263's optional modes as the picture headers set them (version 2's PLUSPTYPE and the I263
 /// header among them).
 struct H263Options {
   /// A PLUSPTYPE header (version 2).
@@ -271,11 +271,11 @@ struct H263Options {
   var umvPlus = false
   /// Annex F: four vectors per macroblock and overlapped block motion compensation.
   var advancedPrediction = false
-  /// PB-frames: 0 none, 1 Annex G, 2 Intel's improved ones, 3 Annex M.
+  /// PB-frames: 0 none, 1 Annex G, 2 the I263 improved ones, 3 Annex M.
   var pbFrame = 0
   /// Annex I: intra DC / AC prediction with its own coefficient codes.
   var advancedIntra = false
-  /// Annex J (and Intel's loop filter): the in-loop deblocking filter.
+  /// Annex J (and the I263 loop filter): the in-loop deblocking filter.
   var deblocking = false
   /// Annex K: slices with their own headers instead of GOBs.
   var sliceStructured = false
@@ -426,10 +426,10 @@ struct M4vVop {
   private static let sourceFormats: [(Int, Int)] = [(0, 0), (128, 96), (176, 144), (352, 288), (704, 576), (1408, 1152)]
 
   /// An H.263 picture header (§5.1, with PLUSPTYPE from version 2) from its picture start code, or
-  /// Intel's variant ([intel], FourCC I263). [state] holds what a header leaves as it was: the
+  /// the I263 variant ([i263], FourCC I263). [state] holds what a header leaves as it was: the
   /// options a PLUSPTYPE header without UFEP keeps, the size, the rounding type. The layer's size
   /// comes with the picture.
-  static func parseH263(_ r: inout M4vBitReader, state: inout H263State, intel: Bool) -> (M4vVop, width: Int, height: Int)? {
+  static func parseH263(_ r: inout M4vBitReader, state: inout H263State, i263: Bool) -> (M4vVop, width: Int, height: Int)? {
     guard r.read(22) == 0x20 else { return nil }
     var v = M4vVop()
     v.timeIncrement = r.read(8)
@@ -437,7 +437,7 @@ struct M4vVop {
     r.skip(3) // split screen, document camera, freeze picture release
     var format = r.read(3)
     var o = state.options
-    if intel {
+    if i263 {
       guard format != 0, format != 6 else { return nil } // free format
       o.plus = false
       v.type = r.flag() ? .p : .i
@@ -528,7 +528,7 @@ struct M4vVop {
       v.quant = r.read(5)
     }
     guard state.width > 0, state.height > 0 else { return nil }
-    if o.pbFrame != 0, !intel {
+    if o.pbFrame != 0, !i263 {
       r.skip(3) // B-picture temporal reference
       if o.customPcf { r.skip(2) }
       r.skip(2) // its quantiser
