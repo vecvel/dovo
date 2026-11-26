@@ -78,6 +78,9 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
   /// The harness turns it off to check that both ways give identical pictures.
   nonisolated(unsafe) static var frameThreading = true
 
+  /// Pictures smaller than this (about SD) decode faster than a worker hand-off costs.
+  static let threadingMinMacroblocks = 1000
+
   /// One B-picture decoding on a worker.
   private final class BJob {
     let frame: M4vFrame
@@ -377,7 +380,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
     if header.type == .s { gmc = M4vGmc(vop: header, vol: vol) }
     var r = M4vBitReader(buffer, from: start >> 3, to: end)
     r.seek(bit: start)
-    if header.type == .b, Self.frameThreading {
+    if header.type == .b, Self.frameThreading, mbCount >= Self.threadingMinMacroblocks {
       startB(header, start: start, end: end, ns: ns)
       return
     }

@@ -30,6 +30,47 @@ final class Vc1Decoder: NativeVideoDecoder {
   private var prevAnchor: Vc1Picture?
   /// The newest anchor, not output yet.
   private var heldAnchor: Vc1Picture?
+
+  // MARK: Frame threading
+
+  /// Progressive B and BI pictures (never references) decode on worker threads beside what
+  /// follows: each on its own context (the parsed header state and bitplanes copied over) and
+  /// target picture. An anchor whose header signals intensity compensation waits for them first
+  /// (it rewrites its references' maps), pictures they read are not recycled until they finish,
+  /// and pictures leave in decode order with their times handed out on the way out, exactly as
+  /// without threads. The harness turns it off to check both give identical pictures.
+  nonisolated(unsafe) static var frameThreading = true
+
+  /// Pictures smaller than this (about SD) decode faster than a worker hand-off costs.
+  static let threadingMinMacroblocks = 1000
+
+  private final class BJob {
+    let picture: Vc1Picture
+    let fwd: Vc1Picture?
+    let bwd: Vc1Picture?
+    let context: Vc1Context
+    let packet: VideoPacketBuffer
+    let done = DispatchGroup()
+    init(picture: Vc1Picture, fwd: Vc1Picture?, bwd: Vc1Picture?, context: Vc1Context, packet: VideoPacketBuffer) {
+      self.picture = picture
+      self.fwd = fwd
+      self.bwd = bwd
+      self.context = context
+      self.packet = packet
+    }
+  }
+
+  /// What leaves next: a rendered picture (its time given on the way out) or a B-picture still
+  /// decoding.
+  private enum Pending {
+    case rendered((pixels: CVPixelBuffer, durationNs: Int64?)?)
+    case job(BJob)
+  }
+
+  private var pending: [Pending] = []
+  private var jobs: [BJob] = []
+  private var freeContexts: [(Vc1Context, VideoPacketBuffer)] = []
+  private static let workers = DispatchQueue(label: "dovo.vc1.b", qos: .userInitiated, attributes: .concurrent)
   private var needKeyframe = true
   private var haveSequence = false
   private let advanced: Bool
@@ -100,11 +141,13 @@ final class Vc1Decoder: NativeVideoDecoder {
     } else {
       decodeSimpleMain(data, into: &out)
     }
+    drainPending(into: &out, wait: false)
     return out
   }
 
   func flush() -> [NativePicture] {
     var out: [NativePicture] = []
+    drainPending(into: &out, wait: true)
     if let held = heldAnchor {
       emit(held, into: &out)
       heldAnchor = nil
@@ -113,6 +156,10 @@ final class Vc1Decoder: NativeVideoDecoder {
   }
 
   func reset() {
+    for job in jobs { job.done.wait() }
+    for case .job(let job) in pending { finish(job) }
+    pending.removeAll()
+    jobs.removeAll()
     lastAnchor = nil
     prevAnchor = nil
     heldAnchor = nil
@@ -149,7 +196,7 @@ final class Vc1Decoder: NativeVideoDecoder {
     guard ctx.parseSimpleMainHeader() else { noPicture(); return }
     ctx.rptfrm = 0
     ctx.rff = false
-    decodePicture(into: &out) { [ctx] in
+    decodePicture(into: &out, threaded: { c, _ in c.x8Picture ? c.decodeX8Picture() : c.decodeRows(0, c.mbHeight) }) { [ctx] in
       ctx.x8Picture ? ctx.decodeX8Picture() : ctx.decodeRows(0, ctx.mbHeight)
     }
   }
@@ -249,7 +296,13 @@ final class Vc1Decoder: NativeVideoDecoder {
       if let anchor = lastAnchor { repeatAnchor(anchor, into: &out) } else { noPicture() }
       return
     }
-    decodePicture(into: &out) { [self] in
+    // A progressive B-picture's units, owned, for a worker.
+    var threaded: ((Vc1Context, VideoPacketBuffer) -> Bool)?
+    if Self.frameThreading, ctx.pictType == .b, !ctx.fieldMode, second.isEmpty {
+      let owned = Data(raw)
+      threaded = { c, packet in owned.withUnsafeBytes { Self.decodeSlices($0, first, ctx: c, packet: packet) } }
+    }
+    decodePicture(into: &out, threaded: threaded) { [self] in
       guard decodeSlices(raw, first) else { return false }
       if ctx.fieldMode {
         // Second field.
@@ -269,6 +322,11 @@ final class Vc1Decoder: NativeVideoDecoder {
   /// A slice starts at SLICE_ADDR (counted in frame rows of the whole picture for the second
   /// field of a field pair) and may repeat the picture header (PIC_HEADER_FLAG).
   private func decodeSlices(_ raw: UnsafeRawBufferPointer, _ units: [Unit]) -> Bool {
+    Self.decodeSlices(raw, units, ctx: ctx, packet: packet)
+  }
+
+  private static func decodeSlices(_ raw: UnsafeRawBufferPointer, _ units: [Unit], ctx: Vc1Context,
+                                   packet: VideoPacketBuffer) -> Bool {
     var bounds: [(row: Int, unit: Int)] = [(0, 0)]
     for (k, u) in units.enumerated() where k > 0 && u.code == Vc1StartCode.slice.rawValue {
       guard u.end - u.start >= 2 else { continue }
@@ -314,7 +372,8 @@ final class Vc1Decoder: NativeVideoDecoder {
 
   private func recycle(_ picture: Vc1Picture?) {
     guard let picture, picture !== lastAnchor, picture !== prevAnchor, picture !== heldAnchor,
-          picture !== spriteCur, picture !== spritePrev, sparePictures.count < 4 else { return }
+          picture !== spriteCur, picture !== spritePrev, sparePictures.count < 4,
+          !jobs.contains(where: { $0.picture === picture || $0.fwd === picture || $0.bwd === picture }) else { return }
     sparePictures.append(picture)
   }
 
@@ -333,7 +392,8 @@ final class Vc1Decoder: NativeVideoDecoder {
 
   /// Sets up references for the parsed picture header, runs [body] (the macroblock rows of all
   /// fields), finishes and emits the picture in presentation order.
-  private func decodePicture(into out: inout [NativePicture], _ body: () -> Bool) {
+  private func decodePicture(into out: inout [NativePicture],
+                             threaded: ((Vc1Context, VideoPacketBuffer) -> Bool)? = nil, _ body: () -> Bool) {
     let isB = ctx.pictType == .b
     let intra = ctx.pictType == .i || ctx.isBI
     if needKeyframe {
@@ -358,6 +418,12 @@ final class Vc1Decoder: NativeVideoDecoder {
     picture.rangeMapUV = ctx.seq.rangeMapUV
     picture.multires = ctx.seq.multires ? ctx.multiresScale : 0
     if intra { picture.clearDirect() }
+    if isB, let threaded, Self.frameThreading, ctx.mbWidth * ctx.mbHeightFrame >= Self.threadingMinMacroblocks, !ctx.fieldMode, ctx.pendingIntensity.isEmpty, !ctx.intcomp, !spriteMode {
+      startB(picture, threaded)
+      return
+    }
+    // Intensity compensation rewrites the references' maps, which B-pictures in flight read.
+    if !ctx.pendingIntensity.isEmpty { for job in jobs { job.done.wait() } }
     ctx.cur = picture
     startField()
     _ = body()
@@ -444,9 +510,75 @@ final class Vc1Decoder: NativeVideoDecoder {
     return nil
   }
 
-  /// Converts [picture] to a pixel buffer with the next presentation time.
-  private func emit(_ picture: Vc1Picture, into out: inout [NativePicture]) {
+  /// Starts the B-picture [picture] (its header parsed into `ctx`) on a worker: [body] decodes its
+  /// rows on the worker's context.
+  private func startB(_ picture: Vc1Picture, _ body: @escaping (Vc1Context, VideoPacketBuffer) -> Bool) {
+    let (context, packetCopy) = freeContexts.popLast() ?? (Vc1Context(), VideoPacketBuffer())
+    context.adoptPictureState(from: ctx)
+    // The frame unit as parsed so far, read on from where the header ended.
+    packetCopy.load(UnsafeRawBufferPointer(start: packet.bytes, count: packet.count))
+    context.bits = packetCopy.reader(bitOffset: ctx.bits.position)
+    context.fwd = ctx.fwd
+    context.bwd = ctx.bwd
+    context.cur = picture
+    ctx.fwd = nil
+    ctx.bwd = nil
+    let job = BJob(picture: picture, fwd: context.fwd, bwd: context.bwd, context: context, packet: packetCopy)
+    jobs.append(job)
+    pending.append(.job(job))
+    Self.workers.async(group: job.done) {
+      context.resetPictureState()
+      context.applyPendingIntensity()
+      context.prepareReferenceMaps()
+      _ = body(context, packetCopy)
+      context.finishPicture()
+    }
+  }
+
+  /// Moves what is ready at the front of [pending] (all of it with [wait]) to [out], in order.
+  private func drainPending(into out: inout [NativePicture], wait: Bool) {
+    while let first = pending.first {
+      switch first {
+      case .rendered(let rendered):
+        deliver(rendered, into: &out)
+      case .job(let job):
+        if wait { job.done.wait() } else if job.done.wait(timeout: .now()) != .success { return }
+        jobs.removeAll { $0 === job }
+        deliver(render(job.picture), into: &out)
+        finish(job)
+      }
+      pending.removeFirst()
+    }
+  }
+
+  /// Lets a finished job's context and pictures go back to their pools.
+  private func finish(_ job: BJob) {
+    job.context.cur = nil
+    job.context.fwd = nil
+    job.context.bwd = nil
+    if freeContexts.count < 4 { freeContexts.append((job.context, job.packet)) }
+    jobs.removeAll { $0 === job }
+    recycle(job.picture)
+    recycle(job.fwd)
+    recycle(job.bwd)
+  }
+
+  /// [picture] (or nothing) out with the next presentation time.
+  private func deliver(_ rendered: (pixels: CVPixelBuffer, durationNs: Int64?)?, into out: inout [NativePicture]) {
     let pts = timestamps.pop()
+    guard let rendered else { return }
+    out.append(NativePicture(pixels: rendered.pixels, ptsNs: pts, durationNs: rendered.durationNs))
+  }
+
+  /// Converts [picture] to a pixel buffer with the next presentation time (after the B-pictures
+  /// still decoding before it).
+  private func emit(_ picture: Vc1Picture, into out: inout [NativePicture]) {
+    let rendered = render(picture)
+    if pending.isEmpty { deliver(rendered, into: &out) } else { pending.append(.rendered(rendered)) }
+  }
+
+  /// [picture] as a pixel buffer and its display duration.
+  private func render(_ picture: Vc1Picture) -> (pixels: CVPixelBuffer, durationNs: Int64?)? {
     var lumaMap: [UInt8]?, chromaMap: [UInt8]?
     if picture.rangeReduced {
       let expand: [UInt8] = (0..<256).map { UInt8(clamping: (($0 - 128) << 1) + 128) }
@@ -478,7 +610,7 @@ final class Vc1Decoder: NativeVideoDecoder {
       }
     }
     if let upsampled { displayPool.recycle(upsampled) }
-    guard let buffer else { return }
+    guard let buffer else { return nil }
     // Pulldown: RPTFRM repeats the frame, RFF one field.
     var duration = frameDuration
     if let d = duration {
@@ -488,7 +620,7 @@ final class Vc1Decoder: NativeVideoDecoder {
         duration = d + d / 2
       }
     }
-    out.append(NativePicture(pixels: buffer, ptsNs: pts, durationNs: duration))
+    return (buffer, duration)
   }
 }
 

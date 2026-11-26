@@ -23,6 +23,9 @@ private let videoStreams = [
   "wmv3.mkv",
   "vc1_advanced.mkv",
   "vc1_interlaced.mkv",
+  "SA10143.mkv",
+  "SMM0005.avi",
+  "ilaced_twomv.mkv",
   "wmv1_wmav1.asf",
   "wmv2_wmav2.wmv",
   "wmv2_x8.wmv",
@@ -79,12 +82,13 @@ private func pictureHash(_ buffer: CVPixelBuffer) -> UInt64 {
 /// The picture hashes of the first video track and the decode time in ms; nil when the file or
 /// its software decoder is missing.
 private func decodeVideo(_ path: String, kernels: Bool, threads: Bool) -> (hashes: [UInt64], ms: Double)? {
-  let saved = NativeSimd.enabled, savedThreads = Mpeg4VideoDecoder.frameThreading
+  let saved = NativeSimd.enabled, savedThreads = (Mpeg4VideoDecoder.frameThreading, Vc1Decoder.frameThreading)
   NativeSimd.enabled = kernels
   Mpeg4VideoDecoder.frameThreading = threads
+  Vc1Decoder.frameThreading = threads
   defer {
     NativeSimd.enabled = saved
-    Mpeg4VideoDecoder.frameThreading = savedThreads
+    (Mpeg4VideoDecoder.frameThreading, Vc1Decoder.frameThreading) = savedThreads
   }
   guard let reader = MediaReaders.open(URL(fileURLWithPath: path)),
         let track = reader.tracks.first(where: { $0.kind == .video }),
