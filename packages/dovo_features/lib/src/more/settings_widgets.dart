@@ -51,19 +51,6 @@ class ProfileAvatar extends StatelessWidget {
   }
 }
 
-/// Chevron for rows that open another page.
-class SettingsChevron extends StatelessWidget {
-  const SettingsChevron({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.all(DovoSpacing.sm),
-      child: DovoIcon(DovoIcons.chevronRight, size: 22, color: DovoColors.textMuted),
-    );
-  }
-}
-
 /// A library row with a neutral icon tile (§7) that opens another page.
 class SettingsNavRow extends StatelessWidget {
   const SettingsNavRow({
@@ -96,14 +83,14 @@ class SettingsNavRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DovoLibraryRow(
-      leading: leading ?? DovoIconTile(icon!, size: 40),
+      leading: leading ?? DovoIconTile(icon!),
       title: title,
       titleMaxLines: 2,
       subtitle: subtitle,
       subtitleMaxLines: subtitleMaxLines,
       onTap: onTap,
       semanticLabel: semanticLabel,
-      trailing: trailing ?? (onTap == null ? null : const SettingsChevron()),
+      trailing: trailing ?? (onTap == null ? null : const DovoRowChevron()),
     );
   }
 }

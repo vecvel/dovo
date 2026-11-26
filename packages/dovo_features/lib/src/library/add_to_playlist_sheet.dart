@@ -56,15 +56,18 @@ class _DovoAddToPlaylistSheet extends ConsumerWidget {
             ),
           )
         else
-          for (final playlist in playlists) ...[
-            const DovoRowDivider(),
-            DovoLibraryRow(
-              leading: const DovoIconTile(DovoIcons.playlist),
-              title: playlist.name,
-              subtitle: playlist.itemCount == 0 ? 'No videos yet' : formatCount(playlist.itemCount, 'video'),
-              onTap: () => _add(context, ref, playlist.name),
+          for (final playlist in playlists)
+            // Each row draws the divider above it, under its text.
+            DovoGroupScope(
+              corners: DovoRadius.controlAll,
+              divided: true,
+              child: DovoLibraryRow(
+                leading: const DovoIconTile(DovoIcons.playlist),
+                title: playlist.name,
+                subtitle: playlist.itemCount == 0 ? 'No videos yet' : formatCount(playlist.itemCount, 'video'),
+                onTap: () => _add(context, ref, playlist.name),
+              ),
             ),
-          ],
       ],
     );
   }

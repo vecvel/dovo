@@ -159,12 +159,11 @@ Widget dovoLibrarySliverGroup({
           color: DovoColors.surface,
           shape: DovoDepth.shape(BorderRadius.vertical(top: first ? r : Radius.zero, bottom: last ? r : Radius.zero)),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (!first) const DovoRowDivider(),
-            itemBuilder(context, i),
-          ],
+        // The row's fill follows the card; each row but the first draws the divider above it.
+        child: DovoGroupScope(
+          corners: DovoGroupScope.cornersAt(i, itemCount),
+          divided: !first,
+          child: itemBuilder(context, i),
         ),
       );
     },
@@ -245,58 +244,48 @@ class DovoLibraryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final showProgress = (progress ?? 0) > 0;
-    final content = Row(
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (leading != null) ...[
-          dimmed ? Opacity(opacity: 0.45, child: leading) : leading!,
-          const SizedBox(width: DovoSpacing.md),
-        ],
-        Expanded(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                maxLines: titleMaxLines,
-                overflow: TextOverflow.ellipsis,
-                // Whole-pixel line boxes (22 + 2 + 16), so rows land on the same pixel grid in
-                // every host and the HOM-08 crops compare equal.
-                style: DovoTextStyles.bodyLarge.copyWith(
-                  height: 22 / 17,
-                  color: dimmed ? DovoColors.textSecondary : DovoColors.textPrimary,
-                ),
-              ),
-              if (subtitle != null || badge != null) ...[
-                const SizedBox(height: 2),
-                Row(
-                  children: [
-                    if (badge != null) ...[
-                      DovoBadge(badge!),
-                      const SizedBox(width: 6),
-                    ],
-                    if (subtitle != null)
-                      Flexible(
-                        child: Text(
-                          subtitle!,
-                          maxLines: subtitleMaxLines,
-                          overflow: TextOverflow.ellipsis,
-                          style: DovoTextStyles.footnote.copyWith(
-                            height: 16 / 13,
-                            color: dimmed ? DovoColors.errorLight : DovoColors.textSecondary,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-              if (showProgress) ...[
-                const SizedBox(height: DovoSpacing.sm),
-                DovoProgressLine(progress: progress!),
-              ],
-            ],
+        Text(
+          title,
+          maxLines: titleMaxLines,
+          overflow: TextOverflow.ellipsis,
+          // Whole-pixel line boxes (22 + 2 + 16), so rows land on the same pixel grid in
+          // every host and the HOM-08 crops compare equal.
+          style: DovoTextStyles.bodyLarge.copyWith(
+            height: 22 / 17,
+            color: dimmed ? DovoColors.textSecondary : DovoColors.textPrimary,
           ),
         ),
+        if (subtitle != null || badge != null) ...[
+          const SizedBox(height: 2),
+          Row(
+            children: [
+              if (badge != null) ...[
+                DovoBadge(badge!),
+                const SizedBox(width: 6),
+              ],
+              if (subtitle != null)
+                Flexible(
+                  child: Text(
+                    subtitle!,
+                    maxLines: subtitleMaxLines,
+                    overflow: TextOverflow.ellipsis,
+                    style: DovoTextStyles.footnote.copyWith(
+                      height: 16 / 13,
+                      color: dimmed ? DovoColors.errorLight : DovoColors.textSecondary,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+        if (showProgress) ...[
+          const SizedBox(height: DovoSpacing.sm),
+          DovoProgressLine(progress: progress!),
+        ],
       ],
     );
 
@@ -314,25 +303,19 @@ class DovoLibraryRow extends StatelessWidget {
         return AnimatedContainer(
           duration: DovoMotion.fast,
           curve: DovoMotion.curve,
-          constraints: const BoxConstraints(minHeight: 52),
-          // The same 12 pt inset on every side (owner 2026-11-26): the end's 4 plus the trailing
-          // control's own padding, or the 8 below, make its 12.
-          padding: const EdgeInsetsDirectional.fromSTEB(12, 12, 4, 12),
           // Inside a grouped card the fill follows the card's corners; on its own it is rounded.
           decoration: ShapeDecoration(
             color: background,
             shape: DovoDepth.shape(DovoGroupScope.cornersOf(context) ?? DovoRadius.controlAll),
           ),
           foregroundDecoration: DovoDepth.focusRing(focused: state.focused),
-          child: Row(
-            children: [
-              Expanded(child: content),
-              if (trailing != null) ...[
-                const SizedBox(width: DovoSpacing.xs),
-                trailing!,
-              ] else
-                const SizedBox(width: 8),
-            ],
+          // The shared row layout: 12 pt to what the row draws on every side, the leading sized to
+          // the texts, the divider under the text.
+          child: DovoRowFrame(
+            twoLine: subtitle != null || badge != null,
+            leading: leading == null ? null : (dimmed ? Opacity(opacity: 0.45, child: leading) : leading),
+            trailing: trailing,
+            content: content,
           ),
         );
       },
@@ -340,9 +323,9 @@ class DovoLibraryRow extends StatelessWidget {
   }
 }
 
-/// Inset hairline between grouped-list rows: it starts after the 28 pt icon tile (12 + 28 + 12).
+/// A hairline between items that are not rows (rows draw their own, under their text).
 class DovoRowDivider extends StatelessWidget {
-  const DovoRowDivider({super.key, this.indent = 52});
+  const DovoRowDivider({super.key, this.indent = DovoRowMetrics.inset});
 
   final double indent;
 
@@ -372,11 +355,14 @@ class DovoLibraryGroup extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var i = 0; i < children.length; i++) ...[
-            if (dividers && i > 0) const DovoRowDivider(),
-            // Each row's fill follows the card: rounded only on the card's own corners.
-            DovoGroupScope(corners: DovoGroupScope.cornersAt(i, children.length), child: children[i]),
-          ],
+          // Each row's fill follows the card (rounded only on the card's own corners), and each
+          // row but the first draws the divider above it, starting under its text.
+          for (var i = 0; i < children.length; i++)
+            DovoGroupScope(
+              corners: DovoGroupScope.cornersAt(i, children.length),
+              divided: dividers && i > 0,
+              child: children[i],
+            ),
         ],
       ),
     );
@@ -410,7 +396,7 @@ class DovoInlineEmpty extends StatelessWidget {
       borderRadius: DovoRadius.controlAll,
       padding: const EdgeInsets.all(DovoSpacing.lg),
       child: DovoIconHeading(
-        leading: DovoIconTile(icon, color: iconColor, size: 40),
+        leading: DovoIconTile(icon, color: iconColor),
         title: Padding(
           padding: EdgeInsets.only(top: message == null && action == null ? 0 : 2),
           child: Text(title, style: DovoTextStyles.rowTitle),
@@ -1183,18 +1169,25 @@ class DovoLibrarySectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     // The caller's spacing, else the app's section rhythm (DovoSpacing.section, 20 pt).
     final topSpacing = _topSpacing ?? DovoSpacing.section;
-    if (!prominent) {
-      return DovoSectionHeader(
-        title,
-        action: action,
-        padding: EdgeInsets.fromLTRB(4, topSpacing, 0, DovoSpacing.sm),
-      );
-    }
-    return DovoSectionHeader.large(
-      title,
-      action: action,
-      padding: EdgeInsets.fromLTRB(0, topSpacing, 0, DovoSpacing.sm),
-    );
+    // The title starts where the card's content does (12 pt in) on a quiet header and at the
+    // card's edge on a large one; the action's label ends the same distance from the other edge,
+    // its padding reaching past it.
+    final inset = prominent ? 0.0 : DovoRowMetrics.inset;
+    final bleed = switch (action) {
+      final DovoEdgeBleed control => control.edgeBleed(context),
+      _ => 0.0,
+    };
+    final end = inset - bleed;
+    final shifted = action == null || end >= 0
+        ? action
+        : Transform.translate(
+            offset: Offset(Directionality.of(context) == TextDirection.rtl ? end : -end, 0),
+            child: action,
+          );
+    final padding = EdgeInsetsDirectional.fromSTEB(inset, topSpacing, end < 0 ? 0 : end, DovoSpacing.sm);
+    return prominent
+        ? DovoSectionHeader.large(title, action: shifted, padding: padding)
+        : DovoSectionHeader(title, action: shifted, padding: padding);
   }
 }
 

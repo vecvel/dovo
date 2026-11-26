@@ -380,7 +380,8 @@ void main() {
         final rowHeight = tester.getSize(find.byType(DovoLibraryRow).first).height;
         final gesture = await tester.startGesture(tester.getCenter(handle));
         await tester.pump(const Duration(milliseconds: 50));
-        for (var i = 0; i < 10; i++) {
+        // Two rows down: the first row takes the third place (equal rows put 2.5 on a boundary).
+        for (var i = 0; i < 8; i++) {
           await gesture.moveBy(Offset(0, rowHeight * 0.25));
           await tester.pump(const Duration(milliseconds: 16));
         }

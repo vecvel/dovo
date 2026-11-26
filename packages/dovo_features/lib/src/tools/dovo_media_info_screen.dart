@@ -197,10 +197,7 @@ class _DovoMediaInfoScreenState extends ConsumerState<DovoMediaInfoScreen> {
   }
 
   Widget _sources(MediaRef? current, {required bool busy}) {
-    const chevron = Padding(
-      padding: EdgeInsets.all(DovoSpacing.sm),
-      child: DovoIcon(DovoIcons.chevronRight, size: 22, color: DovoColors.textMuted),
-    );
+    const chevron = DovoRowChevron();
     final picker = ref.watch(mediaInfoPickerProvider);
     final store = ref.watch(libraryStoreProvider);
     return DovoLibraryGroup(
@@ -208,7 +205,7 @@ class _DovoMediaInfoScreenState extends ConsumerState<DovoMediaInfoScreen> {
         if (picker.canPickPhotos)
           DovoLibraryRow(
             key: const ValueKey('media-info-from-photos'),
-            leading: const DovoIconTile(DovoIcons.photos, size: 40),
+            leading: const DovoIconTile(DovoIcons.photos),
             title: 'From Photos',
             subtitle: 'Photos and videos in your library',
             onTap: busy ? null : () => _choose(picker.pickFromPhotos),
@@ -216,7 +213,7 @@ class _DovoMediaInfoScreenState extends ConsumerState<DovoMediaInfoScreen> {
           ),
         DovoLibraryRow(
           key: const ValueKey('media-info-from-files'),
-          leading: const DovoIconTile(DovoIcons.folder, size: 40),
+          leading: const DovoIconTile(DovoIcons.folder),
           title: 'From Files',
           subtitle: 'Videos, audio, photos and documents',
           onTap: busy ? null : () => _choose(picker.pickFromFiles),
@@ -225,7 +222,7 @@ class _DovoMediaInfoScreenState extends ConsumerState<DovoMediaInfoScreen> {
         if (store != null)
           DovoLibraryRow(
             key: const ValueKey('media-info-from-library'),
-            leading: const DovoIconTile(DovoIcons.library, size: 40),
+            leading: const DovoIconTile(DovoIcons.library),
             title: 'From Dovo library',
             subtitle: 'Files you imported into Dovo',
             onTap: busy ? null : () => _choose(() => showMediaInfoLibraryPicker(context, MediaInfoLibraryFile.of(store))),
@@ -233,7 +230,7 @@ class _DovoMediaInfoScreenState extends ConsumerState<DovoMediaInfoScreen> {
           ),
         if (current != null)
           DovoLibraryRow(
-            leading: const DovoIconTile(DovoIcons.video, size: 40),
+            leading: const DovoIconTile(DovoIcons.video),
             title: current.title,
             titleMaxLines: 2,
             subtitle: 'Now in the player',
@@ -465,7 +462,7 @@ class _DovoMediaInfoScreenState extends ConsumerState<DovoMediaInfoScreen> {
       if (t.encrypted) 'Encrypted',
     ];
     return DovoLibraryRow(
-      leading: const DovoIconTile(DovoIcons.subtitles, size: 40),
+      leading: const DovoIconTile(DovoIcons.subtitles),
       title: t.language == null ? 'Unknown language' : formatLanguage(t.language!),
       titleMaxLines: 2,
       subtitle: details.join(' · '),
@@ -614,7 +611,7 @@ class _LoadingCard extends StatelessWidget {
       padding: const EdgeInsets.only(top: DovoSpacing.xl),
       child: DovoSurface(
         color: DovoColors.surface,
-        padding: const EdgeInsets.all(DovoSpacing.lg),
+        padding: const EdgeInsets.all(DovoRowMetrics.inset),
         child: Row(
           children: [
             const DovoSpinner(size: 24),
@@ -660,14 +657,14 @@ class _SummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return DovoSurface(
       shadow: DovoShadow.subtle,
-      padding: const EdgeInsets.all(DovoSpacing.lg),
+      padding: const EdgeInsets.all(DovoRowMetrics.inset),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              DovoIconTile(icon, size: 44),
+              DovoIconTile(icon, size: 40),
               const SizedBox(width: DovoSpacing.md),
               Expanded(
                 child: Column(

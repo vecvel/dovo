@@ -178,10 +178,7 @@ class RecentlyDeletedEntryRow extends StatelessWidget {
       subtitle: subtitle,
       semanticLabel: 'Recently deleted, $subtitle',
       onTap: onOpen,
-      trailing: const Padding(
-        padding: EdgeInsets.all(DovoSpacing.sm),
-        child: DovoIcon(DovoIcons.chevronRight, size: 22, color: DovoColors.textMuted),
-      ),
+      trailing: const DovoRowChevron(),
     );
   }
 }
@@ -329,10 +326,7 @@ class _LinkedFoldersGroupState extends ConsumerState<LinkedFoldersGroup> {
             : 'Device storage',
         subtitleMaxLines: 2,
         onTap: () => widget.onOpenFolder(folder.path),
-        trailing: const Padding(
-          padding: EdgeInsets.all(DovoSpacing.sm),
-          child: DovoIcon(DovoIcons.chevronRight, size: 20, color: DovoColors.chevron),
-        ),
+        trailing: const DovoRowChevron(),
       );
     }
     return DovoLibraryRow(

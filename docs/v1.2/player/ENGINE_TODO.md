@@ -4,7 +4,7 @@ Open work for the iOS native engine, written down so nothing is dropped. Tick an
 it is done *and* verified (tested, not just compiled). Details of what each part does live in
 [NATIVE_ENGINE.md](NATIVE_ENGINE.md).
 
-Started 2026-11-25.
+Started 2026-11-25. Section 7 (app size and speed outside the player) added 2026-11-26.
 
 ## Status, 2026-11-26
 
@@ -189,3 +189,60 @@ yet**. Resume each one by building the harness first, then continuing the list b
 - [ ] AirPlay burn-in of VobSub, DVB and teletext, and casting non-Matroska files: fixed on
       `gap-fixes-2`, still to be verified on the Apple TV.
 - [ ] Every new format from section 2 is compile-checked only until the test pass.
+
+## 7. App size and speed outside the player (owner 2026-11-26)
+
+Recommended after measuring the 2026-11-26 phone build (61 MB): Dart code 17 MB, editor fonts
+8.3 MB (kept), Flutter engine 10 MB, `dovo_avplayer` 8.6 MB, editor engine 5.0 MB, whisper
+3.6 MB, bundled SQLite 1.1 MB, other assets about 4 MB. Order: 7.1 first (a day, about 4–5 MB),
+then 7.3 (the biggest felt speed-ups), then 7.4.
+
+### 7.1 Quick wins: smaller, no rewrite
+
+- [ ] **Strip debug symbols from the Dart code**: release builds with `--split-debug-info=<dir>`
+      and `--obfuscate`; keep the symbol files out of the repo (they decode crash stacks). Usually
+      15–25 % off the 17 MB Dart code (about 3–4 MB), and the code is harder to reverse-engineer.
+      Update the phone-build command in the notes and memory.
+- [ ] **Use the iPhone's own SQLite** instead of the bundled copy (`sqlite3_flutter_libs` stays for
+      Android only; `sqlite3` 2.x opens the system library on iOS): −1.1 MB and Apple's fixes for
+      free. Check first that the system SQLite has every feature `dovo_library` and `dovo_search`
+      use (FTS5, JSON functions) on the oldest iOS we support.
+- [ ] **Remove the 1.1 Home and `DOVO_FILES_HOME`** (owner decision 2026-11-26): the 1.1 Home
+      path in `dovo_home_screen.dart`, every `filesHomeEnabled` check (about 40), the flag-off
+      branches in `lib/wiring`, the flag in `dovo_features` and `dovo_editor`, and the 1.1
+      preservation and flag-off golden tests. Other flags stay. Update the AGENTS.md `main` rule.
+- [ ] **Tune the native engine build**: `-Os` for cold code, `-O3` only for the hot decode and
+      NEON paths, link-time optimisation and dead-stripping. Likely 1–2 MB off the 8.6 MB with no
+      speed loss; measure decode speed before and after.
+
+### 7.2 Structure
+
+- [ ] **Move the Edit hub into `dovo_features`** (`lib/edit_hub/edit_hub_screen.dart` and the UI in
+      `lib/wiring/edit_hub_wiring.dart` → `dovo_features/lib/src/edit_hub/`): `lib/` keeps only
+      wiring, and the hub stops importing `dovo_features`' private `src/` files. Editor and
+      document actions reach it through providers and callbacks.
+
+### 7.3 Dart code to move to native (faster, less battery)
+
+- [ ] **File hashing (SHA-256)** with the system's hardware SHA instead of the Dart `crypto`
+      package, through one shared native call that streams the file: imported files
+      (`dovo_library` `import_copier.dart`), the media scanner (`dovo_data` `media_identity.dart`),
+      speech-model downloads (`dovo_transcription` `model_file_checks.dart`), editor media
+      fingerprints (`dovo_editor_core` `fingerprint.dart`, `media_asset.dart`), fonts
+      (`font_library_store.dart`), link save and resume frames (`dovo_features`). About 10×
+      faster on large files. Small in-memory hashes (AI request payloads, schema ids) can stay in
+      Dart.
+- [ ] **Timeline waveforms** (`dovo_editor` `waveform_cache.dart`): NEON min/max per pixel column
+      over the decoded audio, done where the audio is decoded. Long audio opens noticeably faster.
+- [ ] **zlib for editor sprite files** (`dovo_editor_engine_api` `zlib_stream.dart`, a pure-Dart
+      inflate/deflate): the system zlib on device, keeping the pure-Dart one only where `dart:io`
+      isn't available (the contract package's tests). About 5–10× faster render prep.
+
+### 7.4 Later
+
+- [ ] **Speaker labels (diarization)** (`dovo_diarization` `diarization_core.dart`): the vector
+      maths (cosine similarity, clustering) in C with NEON. Several times faster on long recordings.
+- [ ] **Imported signature clean-up** (`dovo_documents` `signature_image.dart`): pixel loops on the
+      system image library or NEON. Instant even on large photos.
+- [ ] Not worth moving (run once, or wait on disk or network): LUT and subtitle parsing, media and
+      document inspection, speed-test byte handling.

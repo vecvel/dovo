@@ -237,10 +237,7 @@ class _CaptionsSettingsSectionState extends ConsumerState<CaptionsSettingsSectio
             ],
           ),
           const SizedBox(height: DovoSpacing.sm),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.xs),
-            child: Text(CaptionsSettingsStrings.downloadHint, style: DovoTextStyles.caption.copyWith(fontSize: 13, height: 1.3)),
-          ),
+          Text(CaptionsSettingsStrings.downloadHint, style: DovoTextStyles.caption.copyWith(fontSize: 13, height: 1.3)),
           const SizedBox(height: DovoSpacing.md),
           ListenableBuilder(
             listenable: prefs,
@@ -248,25 +245,22 @@ class _CaptionsSettingsSectionState extends ConsumerState<CaptionsSettingsSectio
           ),
         ],
         const SizedBox(height: DovoSpacing.sm),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.xs),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Padding(
-                padding: EdgeInsets.only(top: 1),
-                child: DovoIcon(DovoIcons.lock, size: 16, color: DovoColors.textSecondary),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.only(top: 1),
+              child: DovoIcon(DovoIcons.lock, size: 16, color: DovoColors.textSecondary),
+            ),
+            const SizedBox(width: DovoSpacing.sm),
+            Expanded(
+              child: Text(
+                CaptionsStrings.onDeviceNote,
+                key: const ValueKey('captions-settings-privacy'),
+                style: DovoTextStyles.caption.copyWith(fontSize: 13, height: 1.3),
               ),
-              const SizedBox(width: DovoSpacing.sm),
-              Expanded(
-                child: Text(
-                  CaptionsStrings.onDeviceNote,
-                  key: const ValueKey('captions-settings-privacy'),
-                  style: DovoTextStyles.caption.copyWith(fontSize: 13, height: 1.3),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ],
     );
@@ -296,51 +290,43 @@ class _ModelRow extends StatelessWidget {
       container: true,
       label: '$name. $status',
       excludeSemantics: false,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.sm, vertical: DovoSpacing.sm),
-        child: Row(
-          children: [
-            DovoIconTile(
-              installed ? DovoIcons.speakers : DovoIcons.cloud,
-              size: 36,
-              color: offer.available ? (installed ? DovoColors.success : DovoColors.textSecondary) : DovoColors.textMuted,
-            ),
-            const SizedBox(width: DovoSpacing.md),
-            Expanded(
-              child: ExcludeSemantics(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      offer.recommended ? '$name · ${CaptionsSettingsStrings.recommended}' : name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: DovoTextStyles.body.copyWith(fontWeight: FontWeight.w500),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      status,
-                      key: ValueKey('captions-settings-status-${offer.spec.tier.name}'),
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: DovoTextStyles.caption.copyWith(fontSize: 13, height: 1.3),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            if (installed) ...[
-              const SizedBox(width: DovoSpacing.sm),
-              DovoButton.destructive(
+      // The shared row layout (12 pt to what it draws, the divider under the text).
+      child: DovoRowFrame(
+        twoLine: true,
+        leading: DovoIconTile(
+          installed ? DovoIcons.speakers : DovoIcons.cloud,
+          color: offer.available ? (installed ? DovoColors.success : DovoColors.textSecondary) : DovoColors.textMuted,
+        ),
+        trailing: installed
+            ? DovoButton.destructive(
                 key: ValueKey('captions-settings-delete-${offer.spec.tier.name}'),
                 label: CaptionsSettingsStrings.delete,
                 size: DovoButtonSize.sm,
                 semanticLabel: '${CaptionsSettingsStrings.delete} $name speech model',
                 onPressed: deleteEnabled ? onDelete : null,
+              )
+            : null,
+        content: ExcludeSemantics(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                offer.recommended ? '$name · ${CaptionsSettingsStrings.recommended}' : name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: DovoTextStyles.body.copyWith(fontWeight: FontWeight.w500),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                status,
+                key: ValueKey('captions-settings-status-${offer.spec.tier.name}'),
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: DovoTextStyles.caption.copyWith(fontSize: 13, height: 1.3),
               ),
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -363,35 +349,32 @@ class _LayoutSetting extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(DovoSpacing.xs, DovoSpacing.xs, DovoSpacing.xs, 0),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const DovoIconTile(DovoIcons.subtitles, size: 40),
-                const SizedBox(width: DovoSpacing.md),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 1),
-                      Semantics(
-                        header: true,
-                        child: Text(
-                          CaptionsSettingsStrings.layoutTitle,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: DovoTextStyles.headline.copyWith(fontWeight: FontWeight.w500),
-                        ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const DovoIconTile(DovoIcons.subtitles, size: 40),
+              const SizedBox(width: DovoSpacing.md),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 1),
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        CaptionsSettingsStrings.layoutTitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: DovoTextStyles.headline.copyWith(fontWeight: FontWeight.w500),
                       ),
-                      const SizedBox(height: 3),
-                      Text(CaptionsSettingsStrings.layoutDescription, style: DovoTextStyles.caption.copyWith(fontSize: 13, height: 1.3)),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(CaptionsSettingsStrings.layoutDescription, style: DovoTextStyles.caption.copyWith(fontSize: 13, height: 1.3)),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
           const SizedBox(height: DovoSpacing.md),
           DovoSegmentedControl<SegmentationPreset>(
