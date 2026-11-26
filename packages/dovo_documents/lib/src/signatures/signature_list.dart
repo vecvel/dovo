@@ -232,7 +232,7 @@ class SavedSignaturesPanel extends StatelessWidget {
               ),
               const SizedBox(height: DovoSpacing.sm),
               Text(
-                'Saved signatures stay on this device and aren’t backed up. Up to ${SignatureStore.maxCount}.',
+                'Saved signatures stay on this device and aren’t backed up.',
                 style: DovoTextStyles.footnote.copyWith(color: DovoColors.textSecondary),
               ),
               if (inUse.isEmpty) ...[

@@ -1106,7 +1106,9 @@ class _PdfViewerState extends State<PdfViewer> {
             color: DovoColors.surface,
             border: c.maxWidth >= _dockWidth ? const Border(left: DovoBorders.hairline) : const Border(top: DovoBorders.hairline),
           ),
-          child: _panelBody(doc),
+          // What the panel draws first (the search field, the first thumbnail or outline row) sits
+          // 12 pt under the line above it, like every sheet.
+          child: DovoSheetTopGap(child: _panelBody(doc)),
         );
         if (c.maxWidth >= _dockWidth) {
           final width = (c.maxWidth * 0.36).clamp(300.0, 400.0);
