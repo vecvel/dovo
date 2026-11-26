@@ -515,3 +515,65 @@ Licences screen). Harness- and oracle-checked on the FATE samples; not yet tried
 - **Routing:** `.rm`, `.rmvb` and `.ra` go to the native engine (`nativeEngineExtensions`; `.ra` is
   the one audio-only extension there, since nothing else plays it on iOS, and the library files it
   as audio). `.ram` is a RealMedia playlist of links, not audio, and stays out.
+
+## Classic, pro and game video (2026-11-26, branch `formats-video`)
+
+Our own decoders for the video formats of old PC and QuickTime files, professional and archival
+masters, and games, with their audio where it lives in the same format. All are software decoders
+behind `NativeVideoDecoders` (unchanged pipeline; one fallback line routes to `ClassicVideoCodecs`).
+
+**Routing (`ClassicVideoCodecs.swift`).** One table maps every container's name for a codec to one
+decoder: AVI and Matroska's VFW mode by BITMAPINFOHEADER compression code (the readers now keep the
+whole header, palette and codec data, for these FourCCs), QuickTime by sample entry type (the MP4
+reader hands the whole image description to these: depth, colour table or the default Mac
+palettes, codec atoms), Matroska `V_QUICKTIME` / `V_FFV1`, MXF's `V_DV` and VC-3, and the ids of our
+own readers (`V_DV`, `V_BINK`, `V_SMACKER`). A decoder reconstructs into the layout its format codes
+(`DecodedFrame`: planar Y'CbCr at any subsampling and 8–16 bits with optional alpha, gray, planar
+RGB, packed ARGB, 15-bit RGB); `DecodedFrameOutput` converts that for the display layer: Y'CbCr to
+the pool's bi-planar 4:2:0 / 4:2:2 / 4:4:4 at 8 or 10 bits (4:1:1 and 4:1:0 chroma repeated up,
+deeper samples shifted to 10 bits, gray with neutral chroma), RGB to 32-bit BGRA (alpha kept),
+the stream's pixel aspect and field order passed on.
+
+**Readers.** Raw DV (`.dv`, `.dif`; `DvReader`: frames plus their audio deshuffled from the audio
+DIF blocks, 16-bit or 12-bit non-linear expanded), Bink (`.bik`, `.bk2`, also inside SMUS blocks;
+`BinkReader`) and Smacker (`.smk`; `SmackerReader`, which applies the palette updates and packs
+the palette with each frame). AVI palette-change chunks are no longer handed out as frames.
+
+**Tables.** `tool/native_codecs/gen_classic_video_tables.py` writes `ClassicVideoTables.swift` from a
+JSON of plain numbers kept outside the repo (DV code table, quantizer shifts and weights from
+IEC 61834-2 / SMPTE 314M / 370M; VC-3 profile tables from SMPTE ST 2019-1; Bink, Sorenson Video 1
+and Indeo 3 codebooks and code tables). Everything else (zigzags, DV audio shuffles, Smacker's
+palette levels, FFV1's state transitions, Indeo 3's requantization, the Mac palettes) is computed.
+
+**Checked against reference decodes (frame by frame on public test samples and on streams we
+encoded for every profile):**
+
+| Format | Result |
+|---|---|
+| FFV1 v0, v1, v3 (range coder default/custom tables, Golomb with run mode, slices, CRC, initial states; 8–16-bit Y'CbCr 4:2:0/4:2:2/4:4:4/4:1:0, alpha, gray, RGB 8–16 bits with and without alpha) | 34 streams identical |
+| HuffYUV (4:2:2, RGB24, RGBA; left/plane/median) and the extended variant (4:2:0, 4:4:4 10-bit, 4:2:2+alpha with per-frame tables, 12-bit RGB, 16-bit gray) | all identical |
+| Ut Video (8-bit 4:2:0/4:2:2/4:4:4/RGB/RGBA, none/left/gradient/median, interlaced) | 38 streams identical |
+| MagicYUV (8/10/12-bit, Y'CbCr, gray, RGB(A), interlaced) | all identical |
+| MS RLE, MS Video-1 (8-bit, 15-bit), QuickTime Animation (1–32 bit, gray), Graphics (SMC), Video (RPZA), Cinepak (colour, palette) | identical (see limits) |
+| Indeo 3 | identical (AVI and MOV samples) |
+| Smacker video and audio | identical |
+| Bink video revisions f, i (incl. 'dee' and the audio test files) | identical; revision b identical for 111 of 150 frames |
+| Bink audio (RDFT and DCT variants) | SNR 124–138 dB |
+| DV25 NTSC 4:1:1, PAL 4:2:0 and 4:1:1, DVCPRO50, DVCPRO HD 1080i50/1080i60/720p | 73–76 dB (transform rounding only) |
+| VC-3 / DNxHD 8 and 10 bit, 720p/1080p/1080i, DNxHR LB/SQ/HQ/444/444 RGB | 66–89 dB |
+
+**Notes on the reference.** RPZA's two interpolated colours use 11/32 and 21/32 weights and
+Cinepak's green term divides U by two toward zero, as the installed reference decoder does (its
+newer source has changed both); DNxHR HQX uses the 1235 weight set (the newer, corrected choice),
+so HQX streams written by the installed encoder measure 45–51 dB.
+
+**Robustness.** `run.sh fuzz <file> [seed]` feeds truncated and corrupted packets; every reader of
+a byte or bit stops at the end of its buffer.
+
+**Not done yet:** Indeo 4 and 5, Sorenson Video 3, Bink 2 video (no public description and the
+reference decoder has none either), old HuffYUV streams without codec data (they need built-in
+tables), Ut Video 10-bit and packed streams (written, no sample), palette changes inside AVI and
+QuickTime files, the last block of some Bink audio packets, Bink revision b references outside the
+picture (the reference reads its own padding there). Speed: DV HD and 1080 VC-3 decode at
+10–25 frames per second on one Mac core; the per-bit DV block reader and the float transforms
+need the SIMD pass.
