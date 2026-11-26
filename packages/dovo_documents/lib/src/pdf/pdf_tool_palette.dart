@@ -3,11 +3,14 @@
 // The floating tool palette of the PDF annotate and sign tool bars (owner 2026-11-26, option T4 with
 // round buttons): a capsule centred under the pages holding round tool buttons, the active one
 // filled red; above it, centred, the row with what the tool needs (colours, widths, actions, a
-// hint). No bar behind them: the pages' black shows around the palette. Every control keeps a
-// 44 pt target and its screen-reader label.
+// hint). No bar behind them: they sit on the pages' own ground ([pdfPageGround]), so the palette
+// floats under the last page. Every control keeps a 44 pt target and its screen-reader label.
 
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
+
+/// The ground the native viewer draws around the pages (PdfPlatformView), which the tool bars share.
+const Color pdfPageGround = Color(0xFF07080C);
 
 /// A capsule centred in the available width holding [children]; it scrolls sideways when they
 /// don't fit.

@@ -61,76 +61,79 @@ class PdfSignToolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: LayoutBuilder(
-        builder: (context, c) {
-          final wide = c.maxWidth >= pdfAnnotateWideToolbar;
-          final gutter = DovoSpacing.pageGutter(c.maxWidth);
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: DovoSpacing.xs),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                PdfToolbarRow(
-                  gutter: gutter,
-                  children: [
-                    if (model.signature != null || model.selectedId != null)
-                      for (final c in signatureInkColors)
-                        PdfAnnotateSwatch(
-                          key: ValueKey('pdf-sign-ink-${c.toRadixString(16)}'),
-                          color: Color(c),
-                          label: '${signatureInkNames[c]} ink',
-                          selected: model.ink == c,
-                          // The chosen colour again goes back to each signature as it was saved.
-                          onTap: enabled ? () => model.ink = model.ink == c ? null : c : null,
-                        ),
-                    if (model.selectedId != null)
-                      wide
-                          ? DovoButton.secondary(
-                              key: const ValueKey('pdf-sign-delete'),
-                              label: 'Delete',
-                              icon: DovoIcons.delete,
-                              size: DovoButtonSize.sm,
-                              semanticLabel: 'Delete signature from the page',
-                              onPressed: enabled ? onDeleteSelected : null,
-                            )
-                          : DovoIconButton.toolbar(
-                              key: const ValueKey('pdf-sign-delete'),
-                              icon: DovoIcons.delete,
-                              tooltip: 'Delete',
-                              semanticLabel: 'Delete signature from the page',
-                              onPressed: enabled ? onDeleteSelected : null,
-                            ),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: DovoSpacing.minTapTarget),
-                      child: Align(
-                        widthFactor: 1,
-                        child: Text(
-                          pdfSignHint(model),
-                          key: const ValueKey('pdf-sign-hint'),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: DovoTextStyles.footnote.copyWith(color: DovoColors.textSecondary),
+    return ColoredBox(
+      color: pdfPageGround,
+      child: SafeArea(
+        top: false,
+        child: LayoutBuilder(
+          builder: (context, c) {
+            final wide = c.maxWidth >= pdfAnnotateWideToolbar;
+            final gutter = DovoSpacing.pageGutter(c.maxWidth);
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: DovoSpacing.xs),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  PdfToolbarRow(
+                    gutter: gutter,
+                    children: [
+                      if (model.signature != null || model.selectedId != null)
+                        for (final c in signatureInkColors)
+                          PdfAnnotateSwatch(
+                            key: ValueKey('pdf-sign-ink-${c.toRadixString(16)}'),
+                            color: Color(c),
+                            label: '${signatureInkNames[c]} ink',
+                            selected: model.ink == c,
+                            // The chosen colour again goes back to each signature as it was saved.
+                            onTap: enabled ? () => model.ink = model.ink == c ? null : c : null,
+                          ),
+                      if (model.selectedId != null)
+                        wide
+                            ? DovoButton.secondary(
+                                key: const ValueKey('pdf-sign-delete'),
+                                label: 'Delete',
+                                icon: DovoIcons.delete,
+                                size: DovoButtonSize.sm,
+                                semanticLabel: 'Delete signature from the page',
+                                onPressed: enabled ? onDeleteSelected : null,
+                              )
+                            : DovoIconButton.toolbar(
+                                key: const ValueKey('pdf-sign-delete'),
+                                icon: DovoIcons.delete,
+                                tooltip: 'Delete',
+                                semanticLabel: 'Delete signature from the page',
+                                onPressed: enabled ? onDeleteSelected : null,
+                              ),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: DovoSpacing.minTapTarget),
+                        child: Align(
+                          widthFactor: 1,
+                          child: Text(
+                            pdfSignHint(model),
+                            key: const ValueKey('pdf-sign-hint'),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: DovoTextStyles.footnote.copyWith(color: DovoColors.textSecondary),
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: DovoSpacing.xxs),
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: gutter),
-                  child: SignatureListBuilder(
-                    store: store,
-                    builder: (context, list) => _palette(list ?? const []),
+                    ],
                   ),
-                ),
-              ],
-            ),
-          );
-        },
+                  const SizedBox(height: DovoSpacing.xxs),
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: gutter),
+                    child: SignatureListBuilder(
+                      store: store,
+                      builder: (context, list) => _palette(list ?? const []),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
       ),
     );
   }

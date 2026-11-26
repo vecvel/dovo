@@ -93,27 +93,30 @@ class _PdfAnnotateToolbarState extends State<PdfAnnotateToolbar> {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: LayoutBuilder(
-        builder: (context, c) {
-          final wide = c.maxWidth >= pdfAnnotateWideToolbar;
-          final gutter = DovoSpacing.pageGutter(c.maxWidth);
-          final options = _options(context, wide, gutter);
-          // A selected mark's actions always show, folded or not.
-          final showRow = options != null && (_showOptions || model.selected != null);
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: DovoSpacing.xs),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (showRow) ...[options, const SizedBox(height: DovoSpacing.xxs)],
-                Padding(padding: EdgeInsets.symmetric(horizontal: gutter), child: _palette()),
-              ],
-            ),
-          );
-        },
+    return ColoredBox(
+      color: pdfPageGround,
+      child: SafeArea(
+        top: false,
+        child: LayoutBuilder(
+          builder: (context, c) {
+            final wide = c.maxWidth >= pdfAnnotateWideToolbar;
+            final gutter = DovoSpacing.pageGutter(c.maxWidth);
+            final options = _options(context, wide, gutter);
+            // A selected mark's actions always show, folded or not.
+            final showRow = options != null && (_showOptions || model.selected != null);
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: DovoSpacing.xs),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (showRow) ...[options, const SizedBox(height: DovoSpacing.xxs)],
+                  Padding(padding: EdgeInsets.symmetric(horizontal: gutter), child: _palette()),
+                ],
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -160,10 +163,12 @@ class _PdfAnnotateToolbarState extends State<PdfAnnotateToolbar> {
       case PdfAnnotateTool.select:
         final can = enabled && hasTextSelection;
         children
-          ..add(_action('pdf-annotate-highlight', DovoIcons.highlighter, 'Highlight', can ? () => onMarkup(PdfAnnotationKind.highlight) : null, wide))
-          ..add(_action('pdf-annotate-underline', DovoIcons.underline, 'Underline', can ? () => onMarkup(PdfAnnotationKind.underline) : null, wide))
           ..add(_action(
-              'pdf-annotate-strike', DovoIcons.strikethrough, 'Strike through', can ? () => onMarkup(PdfAnnotationKind.strikeOut) : null, wide))
+              'pdf-annotate-highlight', DovoIcons.highlighter, 'Highlight', can ? () => onMarkup(PdfAnnotationKind.highlight) : null, wide))
+          ..add(_action(
+              'pdf-annotate-underline', DovoIcons.underline, 'Underline', can ? () => onMarkup(PdfAnnotationKind.underline) : null, wide))
+          ..add(_action('pdf-annotate-strike', DovoIcons.strikethrough, 'Strike through',
+              can ? () => onMarkup(PdfAnnotationKind.strikeOut) : null, wide))
           ..addAll(_swatches(PdfAnnotateModel.markupColors, model.markupColor, (c) => model.markupColor = c, 'markup'));
         if (!hasTextSelection && selected == null) children.add(_hint('Select text to mark it'));
       case PdfAnnotateTool.pen:
@@ -202,7 +207,8 @@ class _PdfAnnotateToolbarState extends State<PdfAnnotateToolbar> {
 
   Widget _action(String key, IconData icon, String label, VoidCallback? onTap, bool wide) {
     if (wide) {
-      return DovoButton.secondary(key: ValueKey(key), label: label, icon: icon, size: DovoButtonSize.sm, semanticLabel: label, onPressed: onTap);
+      return DovoButton.secondary(
+          key: ValueKey(key), label: label, icon: icon, size: DovoButtonSize.sm, semanticLabel: label, onPressed: onTap);
     }
     return DovoIconButton.toolbar(key: ValueKey(key), icon: icon, tooltip: label, semanticLabel: label, onPressed: onTap);
   }
