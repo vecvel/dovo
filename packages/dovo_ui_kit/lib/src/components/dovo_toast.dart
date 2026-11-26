@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
@@ -148,7 +149,10 @@ class _DovoToastViewState extends State<_DovoToastView> with SingleTickerProvide
   void _dismissNow() {
     final total = _controller.duration!.inMilliseconds;
     final fadeOutStart = (total - _transition.inMilliseconds) / total;
+    // Setting the value stops the controller, so it runs on from there to the fade-out's end (a
+    // tapped action used to leave the toast frozen on screen).
     if (_controller.value < fadeOutStart) _controller.value = fadeOutStart;
+    unawaited(_controller.forward());
   }
 
   Widget _text(String message) => Text(
