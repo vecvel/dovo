@@ -365,13 +365,21 @@ VC-1 put kernel. Both pass their checks. WMA's MDCT already runs on Accelerate's
 3. Threading (assessed 2026-11-26, not started). VP9 already runs tile columns in parallel with a
    superblock-row pipeline on every core (`VpxParallel`), and MPEG-2 decodes slices in parallel.
    VC-1/WMV and MPEG-4 Part 2 decode macroblocks on one thread. Only the VC-1 post filter runs in
-   parallel. The test media on this Mac hold no HD stream of these codecs, so a threading change
-   could not be measured or checked on realistic input. Plan: frame threading inside the decoder
-   (picture N's reconstruction on a worker while N + 1 parses, with row-progress waits before
-   motion compensation reads a reference row). `NativeVideoDecoder` already lets a decoder hold
-   pictures back and hand them over at `flush`, so the pipeline needs no change. After that,
-   parallel VC-1 slices (one context per slice) and parallel MPEG-4 video packets.
-## Blu-ray and DVD discs (2026-11-26, branch `bluray`)
+   parallel. HD timing above: MPEG-4 ASP 1080p takes 17–20 ms per picture on one M2 core with the
+   kernels, so 1080p60 and 4K need threading.
+   Design for MPEG-4, B-pictures alongside the next anchor (a B-picture is never a reference):
+   - B-pictures decode into their own frame. Today they use `work`, the frame the next anchor
+     decodes into.
+   - The macroblock store becomes two buffers, so a B-picture's direct mode reads the colocated
+     vectors of its own future anchor while the next P-picture writes the other buffer.
+   - The per-picture state moves into a context object handed to each decode: bit buffer, block
+     and scratch buffers, VOP header, GMC parameters, packet serials. Today it lives on the decoder.
+   - The anchor after next must wait for the B-picture to finish before the rotation frees the
+     B-picture's past reference.
+   The `NativeVideoDecoder` protocol already lets a decoder hold pictures back, so the pipeline
+   needs no change. The same split (per-picture context, own B target, two vector stores) fits
+   VC-1, where B and BI pictures are never references either. After that come row-progress waits,
+   so anchors can overlap too, then VC-1 slices and MPEG-4 video packets in parallel.
 
 Unencrypted disc copies play in the native engine the way dedicated disc players open them: the
 main movie starts by itself, as one continuous file with its chapters, languages and seeking.
