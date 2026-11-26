@@ -49,28 +49,24 @@ class HomePlaylistActions {
     if (name != null && context.mounted) onOpenPlaylist(name);
   }
 
-  /// Plays playlist [name] (shuffled with [shuffle]); an empty one shows a toast.
+  /// Plays playlist [name] (shuffled with [shuffle]); the menu disables Play on an empty one.
   void play(String name, {bool shuffle = false}) {
     final list = items(name);
-    if (list.isEmpty) {
-      DovoToast.show(context, '"$name" is empty. Add videos to play it.', icon: DovoIcons.info);
-      return;
-    }
+    if (list.isEmpty) return;
     dovoPlayItems(ref, list, shuffle: shuffle);
     onOpenPlayer();
   }
 
   /// Asks for a new name.
   Future<void> rename(String name) async {
-    final renamed = await promptRenamePlaylist(context, ref, name);
-    if (renamed != null && context.mounted) showDovoSuccess(context, 'Renamed to "$renamed"');
+    // The new name shows in the list: no toast.
+    await promptRenamePlaylist(context, ref, name);
   }
 
   /// Asks first, then deletes the playlist (never its videos).
   Future<void> delete(String name) async {
     if (!await confirmDeletePlaylist(context, name)) return;
     await ref.read(libraryControllerProvider.notifier).deletePlaylist(name);
-    if (context.mounted) showDovoSuccess(context, 'Deleted "$name"');
   }
 
   /// The More menu of a playlist row or card: Play, Shuffle, Rename and Delete.

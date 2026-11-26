@@ -246,10 +246,8 @@ class _PdfPageOrganiserState extends State<PdfPageOrganiser> {
 
   void _rotate() => _model?.rotate();
 
-  void _delete() {
-    final removed = _model?.deleteSelected() ?? 0;
-    if (removed > 0) DovoToast.show(context, removed == 1 ? 'Removed 1 page' : 'Removed $removed pages');
-  }
+  /// The pages leave the grid: no toast.
+  void _delete() => _model?.deleteSelected();
 
   Future<void> _close() async {
     final model = _model;

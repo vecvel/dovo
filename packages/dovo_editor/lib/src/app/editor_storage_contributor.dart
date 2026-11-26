@@ -316,11 +316,8 @@ final class EditorCacheStorageContributor extends EditorStorageContributor {
     if (use != EditorCacheUse.none) return StorageClearOutcome.blocked(StorageStrings.cacheBlocked(use));
     final freed = await cleaner.clear();
     _changed.add(null);
-    return StorageClearOutcome.done(freedBytes: freed, message: freed == 0 ? alreadyEmpty : null);
+    return StorageClearOutcome.done(freedBytes: freed);
   }
-
-  /// The toast when there was nothing to clear.
-  String get alreadyEmpty => StorageStrings.cacheAlreadyEmpty;
 
   Future<StorageContributorUsage> _measure() async {
     final (bytes, use) = await (cleaner.measure(), cacheUse()).wait;
@@ -352,9 +349,6 @@ final class EditorWaveformsStorageContributor extends EditorCacheStorageContribu
   /// The parent folder is owned by "Editor caches".
   @override
   Set<String> get ownedPaths => const {};
-
-  @override
-  String get alreadyEmpty => StorageStrings.wavesAlreadyEmpty;
 
   @override
   StorageClearAction get clearAction => StorageClearAction(
@@ -424,10 +418,7 @@ final class EditorExportsStorageContributor extends EditorStorageContributor {
     final report = await sweeper.clear();
     _changed.add(null);
     if (report.skipped) return const StorageClearOutcome.blocked(StorageStrings.exportsUnreadable);
-    return StorageClearOutcome.done(
-      freedBytes: report.freedBytes,
-      message: report.deletedFiles == 0 ? StorageStrings.exportsAlreadyEmpty : null,
-    );
+    return StorageClearOutcome.done(freedBytes: report.freedBytes);
   }
 
   Future<StorageContributorUsage> _measure() async {

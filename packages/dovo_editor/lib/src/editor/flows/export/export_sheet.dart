@@ -145,11 +145,9 @@ class _ExportSheetState extends ConsumerState<ExportSheet> {
     final id = widget.projectId;
     final state = ref.watch(exportControllerProvider(id));
     final controller = _controller;
+    // A cancel was the person's own tap: the sheet just closes.
     ref.listen<ExportUiState>(exportControllerProvider(id), (previous, next) {
-      if (next is ExportUiCancelled && previous is! ExportUiCancelled) {
-        DovoToast.show(context, ExportStrings.cancelled);
-        _pop();
-      }
+      if (next is ExportUiCancelled && previous is! ExportUiCancelled) _pop();
     });
     final platform = Theme.of(context).platform;
     final busy = exportIsBusy(state);

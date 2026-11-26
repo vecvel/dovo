@@ -619,7 +619,6 @@ class EditorController extends StateNotifier<EditorState> implements EditorShell
       _saveFailureStreak = false;
       final current = _session.editOrNull?.committedProject.docRevision ?? receipt.docRevision;
       _setSave(current > receipt.docRevision ? SaveStatus.edited : SaveStatus.saved(receipt.savedAt));
-      if (manual) _toast(EditorMessages.saved, kind: EditorToastKind.success);
       return SaveOutcome.saved(receipt);
     } catch (e) {
       final failure = _saveFailureOf(e);

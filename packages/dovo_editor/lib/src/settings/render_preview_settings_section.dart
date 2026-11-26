@@ -62,14 +62,17 @@ class _RenderPreviewSettingsSectionState extends ConsumerState<RenderPreviewSett
     );
     if (!ok || !mounted) return;
     setState(() => _clearing = true);
+    var failed = false;
     try {
       await store.clear();
     } on Object catch (e) {
+      failed = true;
       debugPrint('[RenderPreview] clear failed: ${e.runtimeType}');
     }
     if (!mounted) return;
     setState(() => _clearing = false);
-    DovoToast.show(context, RenderPreviewStrings.cleared, icon: DovoIcons.checkCircle, kind: DovoToastKind.success);
+    // The size shows a clear that worked; only a failure says so.
+    if (failed) DovoToast.show(context, RenderPreviewStrings.clearFailed, icon: DovoIcons.error, kind: DovoToastKind.error);
     await _measure(store);
   }
 

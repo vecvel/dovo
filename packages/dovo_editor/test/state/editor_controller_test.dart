@@ -645,7 +645,8 @@ void main() {
       expect(ok.ok, isTrue);
       expect(c.state.save.phase, SavePhase.saved);
       await drain();
-      expect(rig.eventsOf<EditorToast>().last.message, EditorMessages.saved);
+      // A manual save that works says nothing (the save state shows it).
+      expect(errors(), hasLength(1));
       c.apply(const AddMarker(100000));
       repo.failNext['save'] = const StoreFailure(StoreFailureKind.diskFull);
       await c.saveNow();

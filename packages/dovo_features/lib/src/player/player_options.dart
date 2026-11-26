@@ -345,7 +345,7 @@ Future<bool> loadExternalSubtitle(BuildContext context, WidgetRef ref) async {
     return false;
   }
   if (path == null) return false;
+  // The subtitles show on the video: no toast.
   await ref.read(playbackEngineProvider).addSubtitleFile(path);
-  if (context.mounted) showPlayerToast(context, 'Subtitles loaded');
   return true;
 }

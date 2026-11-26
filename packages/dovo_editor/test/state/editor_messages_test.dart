@@ -266,7 +266,6 @@ void main() {
       for (final m in [EditorMessages.openedReadOnly, EditorMessages.migrated, EditorMessages.repaired]) {
         expectPlainCopy(m, m.title);
       }
-      expect(EditorMessages.saved.title, 'Saved');
       expect(EditorMessages.undid('Split clip').title, 'Undid Split clip');
       expect(EditorMessages.redid('Split clip').title, 'Redid Split clip');
     });

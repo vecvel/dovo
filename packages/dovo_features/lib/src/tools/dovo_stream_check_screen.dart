@@ -44,8 +44,27 @@ class _DovoStreamCheckScreenState extends ConsumerState<DovoStreamCheckScreen> {
   String? _unsupported;
   String? _failure;
 
+  /// Whether the clipboard holds text (Paste is off when it doesn't); checked again on return
+  /// to the app, after copying a link elsewhere.
+  bool _canPaste = false;
+  late final AppLifecycleListener _lifecycle = AppLifecycleListener(onResume: _checkClipboard);
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle;
+    _checkClipboard();
+  }
+
+  void _checkClipboard() {
+    Clipboard.hasStrings().then((has) {
+      if (mounted && has != _canPaste) setState(() => _canPaste = has);
+    }, onError: (Object _) {});
+  }
+
   @override
   void dispose() {
+    _lifecycle.dispose();
     _cancel?.cancel();
     _controller.dispose();
     _focusNode.dispose();
@@ -61,10 +80,7 @@ class _DovoStreamCheckScreenState extends ConsumerState<DovoStreamCheckScreen> {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     if (!mounted) return;
     final text = data?.text?.trim() ?? '';
-    if (text.isEmpty) {
-      DovoToast.show(context, 'Nothing to paste. Copy a link first.', icon: DovoIcons.pasteOff);
-      return;
-    }
+    if (text.isEmpty) return setState(() => _canPaste = false);
     _controller.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
     _onChanged(text);
   }
@@ -206,7 +222,7 @@ class _DovoStreamCheckScreenState extends ConsumerState<DovoStreamCheckScreen> {
             DovoButton.secondary(
               label: 'Paste',
               icon: DovoIcons.paste,
-              onPressed: _checking ? null : _paste,
+              onPressed: _checking || !_canPaste ? null : _paste,
             ),
             DovoButton.primary(
               label: _checking ? 'Checking…' : 'Check link',

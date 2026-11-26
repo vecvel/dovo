@@ -143,8 +143,8 @@ abstract final class RenderPreviewStrings {
   static const String clearConfirmMessage =
       'Rendered parts play live again until they are rendered again. Your projects are not changed.';
 
-  /// Clear toast.
-  static const String cleared = 'Rendered previews cleared';
+  /// When clearing failed.
+  static const String clearFailed = "The rendered previews couldn't be cleared. Try again.";
 
   /// Clear is unavailable (no cache on this device).
   static const String clearUnavailable = 'Nothing to clear.';
