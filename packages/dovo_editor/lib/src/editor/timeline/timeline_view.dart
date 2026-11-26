@@ -54,7 +54,7 @@ import '../state/editor_controller.dart';
 import '../state/editor_state.dart';
 import '../state/playhead_controller.dart';
 import 'playhead_layer.dart';
-import 'render_marker_strip.dart' show RenderMarkerStrip, RenderMarkerStripHost;
+import 'render_marker_strip.dart' show RenderMarkerStripHost;
 import 'render_timeline_canvas.dart';
 import 'ruler.dart';
 import 'timeline_gestures.dart';
@@ -762,7 +762,7 @@ class TimelineViewState extends ConsumerState<TimelineView> with TickerProviderS
               left: 0,
               right: 0,
               top: 0,
-              height: ruler,
+              height: metrics.rulerBodyHeight,
               child: TimelineRuler(
                   viewport: viewport, markers: snapshot.markers, selectedMarker: selection.marker, style: style, metrics: metrics),
             ),
@@ -795,15 +795,17 @@ class TimelineViewState extends ConsumerState<TimelineView> with TickerProviderS
                 ),
               ),
             ),
-            // Decoration slot under the ruler: UX-44's render marker strip (D-45). It collapses to
+            // Decoration slot at the bottom of the ruler: UX-44's render marker strip (D-45), in its
+            // own band above the lanes (it used to cover the first lane's top). It collapses to
             // nothing while the project has no render-preview coverage.
             Positioned(
               key: const ValueKey('timeline-ruler-decoration'),
               left: 0,
               right: 0,
-              top: ruler,
-              height: RenderMarkerStrip.defaultHeight,
-              child: RenderMarkerStripHost(projectId: id),
+              top: metrics.rulerBodyHeight,
+              height: TimelineMetrics.renderStripHeight,
+              // The ruler's surface while there is no coverage to show (no dark band).
+              child: ColoredBox(color: style.rulerBackground, child: RenderMarkerStripHost(projectId: id)),
             ),
             Positioned.fill(
                 child: IgnorePointer(child: PlayheadLayer(viewport: viewport, playhead: playhead, style: style, metrics: metrics))),

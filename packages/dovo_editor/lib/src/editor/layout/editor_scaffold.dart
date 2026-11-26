@@ -189,6 +189,19 @@ class _EditorScaffoldState extends ConsumerState<EditorScaffold> {
     region(EditorRegion.preview, const PreviewRegion());
     region(EditorRegion.transport, transport);
     region(EditorRegion.timeline, const TimelineDropTarget(child: TimelineView()));
+    // The tool strip's surface runs on under the home indicator (no page-coloured band below the
+    // bar), as a tab bar's does.
+    final strip = spec.rectOf(EditorRegion.toolStrip);
+    if (strip != null && strip.bottom < spec.size.height && strip.bottom >= spec.size.height - spec.padding.bottom - 1) {
+      children.add(Positioned(
+        key: const ValueKey<String>('tool-strip-underlay'),
+        left: strip.left,
+        width: strip.width,
+        top: strip.bottom - 1,
+        bottom: 0,
+        child: const ColoredBox(color: DovoColors.surface),
+      ));
+    }
     region(EditorRegion.toolStrip, const ToolStrip());
     region(EditorRegion.rail, const ToolRail());
     region(
