@@ -8,9 +8,11 @@
 //   otherwise): removals, then upserts (whole objects by id), layers re-sorted by (z, t0, id) and
 //   audio by (t0, id). `req` is informational and kept.
 // - Structural: a layer set change, a layer's `kind`, `z`, `t`, `asset`, `map`, `hold`, `seq`;
-//   any audio change except `gain`; canvas, `durUs`, the asset set or an asset entry.
-//   Param-only: `xf`, `crop`, `base`, `fx`, `anim`, `cmasks`, `color` and audio `gain`
-//   (snapshot swap + tap envelope swap, no rebuild).
+//   any audio change except `gain`; canvas, `durUs`, the asset set or an asset entry other than
+//   a LUT. Param-only: `xf`, `crop`, `base`, `fx`, `anim`, `cmasks`, `color`, audio `gain` and
+//   `lut` asset entries (snapshot swap + tap envelope swap, no rebuild). Only the compositor reads
+//   a LUT (through `fx.lut`, from the snapshot's plan; LutStore caches the texture by URL), so a
+//   new look shows on the next redraw instead of after a composition rebuild.
 
 import Foundation
 
@@ -65,8 +67,7 @@ enum PlanPatching {
     static func isStructural(_ patch: RenderPlanPatch, from: RenderPlan) -> Bool {
         if let c = patch.canvas, c != from.canvas { return true }
         if let d = patch.durUs, d != from.durUs { return true }
-        if patch.assetRemovals.contains(where: { from.assets[$0] != nil }) { return true }
-        for (id, a) in patch.assetUpserts where from.assets[id] != a { return true }
+        if assetsStructural(patch, from: from) { return true }
         if !patch.layers.remove.isEmpty {
             let ids = Set(from.layers.map(\.id))
             if patch.layers.remove.contains(where: ids.contains) { return true }
@@ -86,6 +87,20 @@ enum PlanPatching {
             for s in patch.audio.upsert {
                 guard let o = old[s.id], !audioStructureChanged(o, s) else { return true }
             }
+        }
+        return false
+    }
+
+    /// Whether the asset part of [patch] is structural: any entry other than a LUT added, changed
+    /// or removed.
+    static func assetsStructural(_ patch: RenderPlanPatch, from: RenderPlan) -> Bool {
+        for id in patch.assetRemovals {
+            if let old = from.assets[id], old.kind != .lut { return true }
+        }
+        for (id, a) in patch.assetUpserts {
+            let old = from.assets[id]
+            if old == a { continue }
+            if a.kind != .lut || (old != nil && old?.kind != .lut) { return true }
         }
         return false
     }

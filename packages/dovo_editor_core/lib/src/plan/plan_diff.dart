@@ -14,7 +14,9 @@
 //   classification": structural = layer set change, a layer's `kind`, `z`, `t`, `asset`, `map`,
 //   `hold` (and `seq`, which only changes together with those), any audio change except `gain`,
 //   canvas, `durUs`, the asset set or an asset entry; param-only = `xf`, `crop`, `base`, `fx`,
-//   `anim`, `cmasks`, `color` and audio `gain`. Shared vectors:
+//   `anim`, `cmasks`, `color`, audio `gain` and `lut` asset entries (added, changed or removed).
+//   A LUT is only ever read by the compositor through a layer's `fx.lut`, never by the platform
+//   composition, so picking a look swaps the ParamSnapshot instead of rebuilding. Shared vectors:
 //   `test/fixtures/render_plans/classification.json` (IOS-08, AND-08).
 
 import 'package:collection/collection.dart';
@@ -191,12 +193,7 @@ PatchClass classifyPatch(RenderPlan from, RenderPlanPatch patch) =>
 bool patchIsStructural(RenderPlan from, RenderPlanPatch patch) {
   if (patch.canvas != null && patch.canvas != from.canvas) return true;
   if (patch.durUs != null && patch.durUs != from.durUs) return true;
-  for (final id in patch.assetRemovals) {
-    if (from.assets.containsKey(id)) return true;
-  }
-  for (final e in patch.assetUpserts.entries) {
-    if (from.assets[e.key] != e.value) return true;
-  }
+  if (assetPatchIsStructural(from, patch)) return true;
   if (patch.layers.remove.isNotEmpty || patch.audio.remove.isNotEmpty) {
     final layerIds = {for (final l in from.layers) l.id};
     if (patch.layers.remove.any(layerIds.contains)) return true;
@@ -216,6 +213,21 @@ bool patchIsStructural(RenderPlan from, RenderPlanPatch patch) {
       final old = audio[s.id];
       if (old == null || audioStructureChanged(old, s)) return true;
     }
+  }
+  return false;
+}
+
+/// Whether the asset part of [patch] applied to [from] is structural: a removed or changed entry
+/// other than a LUT, or a new entry other than a LUT. LUT entries are param-only (file header).
+bool assetPatchIsStructural(RenderPlan from, RenderPlanPatch patch) {
+  for (final id in patch.assetRemovals) {
+    final old = from.assets[id];
+    if (old != null && old.kind != PlanAssetKind.lut) return true;
+  }
+  for (final e in patch.assetUpserts.entries) {
+    final old = from.assets[e.key];
+    if (old == e.value) continue;
+    if (e.value.kind != PlanAssetKind.lut || (old != null && old.kind != PlanAssetKind.lut)) return true;
   }
   return false;
 }

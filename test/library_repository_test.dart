@@ -307,6 +307,25 @@ void main() {
       expect(media, hasLength(5));
     });
 
+    test('a disc copied into a folder lists as one video, not a folder', () async {
+      Directory([root.path, 'Movie', 'BDMV', 'STREAM'].join(Platform.pathSeparator)).createSync(recursive: true);
+      File([root.path, 'Movie', 'BDMV', 'index.bdmv'].join(Platform.pathSeparator)).writeAsStringSync('INDX0200');
+      Directory(join(root.path, 'Show', 'video_ts')).createSync(recursive: true);
+      File([root.path, 'Show', 'video_ts', 'video_ts.ifo'].join(Platform.pathSeparator)).writeAsStringSync('DVDVIDEO-VMG');
+      File(join(root.path, 'Disc.iso')).writeAsStringSync('x');
+      final listing = await LibraryRepository.browseDirectory(root.path);
+      expect(listing.folders.map((f) => f.name), ['Season 1', 'Season 2', 'Season 10']);
+      expect(listing.media.take(2).map((m) => m.title), ['Movie', 'Show']);
+      expect(listing.media.first.pathOrUri, [root.path, 'Movie', 'BDMV', 'index.bdmv'].join(Platform.pathSeparator));
+      // Either spelling finds it (file systems may ignore case).
+      expect(listing.media[1].pathOrUri.toLowerCase(), [root.path, 'Show', 'video_ts', 'video_ts.ifo'].join(Platform.pathSeparator).toLowerCase());
+      expect(listing.media.map((m) => m.title), contains('Disc.iso'));
+      expect(LibraryRepository.mediaExists(listing.media.first), isTrue);
+      // The BDMV folder itself opens the disc too, titled by the disc root.
+      expect(LibraryRepository.mediaRefForDisc(join(root.path, 'Movie', 'BDMV'))?.title, 'Movie');
+      expect(LibraryRepository.discEntryPath(join(root.path, 'Season 2')), isNull);
+    });
+
     test('missing folders return an error listing instead of throwing', () async {
       final listing = await LibraryRepository.browseDirectory(join(root.path, 'nope'));
       expect(listing.hasError, isTrue);

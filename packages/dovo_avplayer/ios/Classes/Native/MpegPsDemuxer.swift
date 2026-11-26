@@ -695,8 +695,13 @@ final class MpegPsDemuxer: MediaReader {
     let stem = String(name[..<underscore]) + "_0"
     let folder = url.deletingLastPathComponent()
     let candidates = ["IFO", "ifo", "BUP", "bup"].map { folder.appendingPathComponent(stem).appendingPathExtension($0) }
-    guard let ifo = candidates.lazy.compactMap({ try? Data(contentsOf: $0, options: .mappedIfSafe) }).first,
-          ifo.count > 0x100, ifo.prefix(12) == Data("DVDVIDEO-VTS".utf8) else { return nil }
+    guard let ifo = candidates.lazy.compactMap({ try? Data(contentsOf: $0, options: .mappedIfSafe) }).first else { return nil }
+    return discPalette(ifo: ifo)
+  }
+
+  /// The palette in a title set's IFO file: its first programme chain's colour lookup table.
+  static func discPalette(ifo: Data) -> [UInt32]? {
+    guard ifo.count > 0x100, ifo.prefix(12) == Data("DVDVIDEO-VTS".utf8) else { return nil }
     let b = [UInt8](ifo)
     func u32(_ i: Int) -> Int { i + 4 <= b.count ? Bytes.u32be(b, i) : -1 }
     let table = u32(0xCC) * 2048

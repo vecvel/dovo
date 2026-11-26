@@ -39,7 +39,7 @@ void main() {
     showDovoSheet<void>(context, title: 'Options', builder: (_) => _rows());
     await tester.pumpAndSettle();
     final scroll = tester.widget<SingleChildScrollView>(find.byType(SingleChildScrollView));
-    expect((scroll.padding! as EdgeInsets).bottom, 16 + _indicator, reason: 'the inset is scroll padding');
+    expect((scroll.padding! as EdgeInsets).bottom, _indicator, reason: 'the inset is scroll padding, once: not added to the 16');
     final view = tester.getRect(find.byType(SingleChildScrollView));
     expect(view.bottom, 874, reason: 'no fixed band under the scrolling content');
   });
@@ -60,6 +60,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(inset, _indicator);
     expect(tester.getRect(find.byType(ListView)).bottom, 874);
+  });
+
+  testWidgets('without a home indicator the sheet keeps its own bottom padding', (tester) async {
+    final context = await _pumpHost(tester);
+    tester.view.padding = const FakeViewPadding(top: 62);
+    tester.view.viewPadding = const FakeViewPadding(top: 62);
+    await tester.pump();
+    showDovoSheet<void>(context, title: 'Options', builder: (_) => _rows());
+    await tester.pumpAndSettle();
+    final scroll = tester.widget<SingleChildScrollView>(find.byType(SingleChildScrollView));
+    expect((scroll.padding! as EdgeInsets).bottom, 16);
+  });
+
+  testWidgets('a sheet with its own scroll view and bottom padding gets the larger of the two, nothing fixed', (tester) async {
+    final context = await _pumpHost(tester);
+    late double inset;
+    showDovoSheet<void>(
+      context,
+      title: 'Queue',
+      isScrollControlled: false,
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 48),
+      builder: (context) {
+        inset = dovoSheetBottomInset(context);
+        return ListView(shrinkWrap: true, padding: EdgeInsets.only(bottom: inset), children: [_rows()]);
+      },
+    );
+    await tester.pumpAndSettle();
+    expect(inset, 48);
+    expect(tester.getRect(find.byType(ListView)).bottom, 874, reason: 'no fixed band under the list');
   });
 
   testWidgets('the header shows the bar line only once the content scrolls', (tester) async {

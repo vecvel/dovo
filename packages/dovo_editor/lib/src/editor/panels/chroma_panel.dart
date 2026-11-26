@@ -36,6 +36,7 @@ import '../editor_scope.dart';
 import '../inspector/color_field.dart';
 import '../inspector/inspector_header.dart';
 import '../inspector/inspector_rows.dart';
+import '../inspector/inspector_scroll_end.dart';
 import '../preview/crop_overlay.dart' show afterFrame, previewToolProvider;
 import '../state/editor_controller.dart';
 import 'transform_panel.dart' show PanelNotice;
@@ -275,6 +276,7 @@ class ChromaPanelState extends ConsumerState<ChromaPanel> {
               ),
             ),
           ),
+          const InspectorScrollEnd(),
         ],
       ),
     );

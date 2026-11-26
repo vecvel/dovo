@@ -36,6 +36,7 @@ import '../../app/strings/transition_strings.dart';
 import '../contracts/inspector_routes.dart';
 import '../editor_scope.dart';
 import '../inspector/inspector_rows.dart';
+import '../inspector/inspector_scroll_end.dart';
 import '../state/transport_controller.dart';
 import 'transform_panel.dart' show PanelNotice;
 
@@ -467,6 +468,7 @@ class _TransitionsPanelState extends ConsumerState<TransitionsPanel> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
           ),
         ),
+        const InspectorScrollEnd(),
       ],
     );
   }
