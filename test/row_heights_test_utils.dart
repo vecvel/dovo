@@ -6,7 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 Finder controlFrame(Finder control) => find
     .descendant(
       of: control,
-      matching: find.byWidgetPredicate((w) => w is AnimatedContainer && w.decoration != null),
+      matching: find.byWidgetPredicate(
+        (w) => (w is AnimatedContainer && w.decoration != null) || (w is Container && w.decoration != null),
+      ),
       matchRoot: true,
     )
     .first;

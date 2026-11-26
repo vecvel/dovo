@@ -421,7 +421,8 @@ bool packageShipsOn(String name, TargetPlatform platform) {
 }
 
 class _DovoLicensesScreenState extends State<DovoLicensesScreen> {
-  static final List<LicenseListItem> _bundled = [
+  // Built per page, not once per isolate: the notices depend on the platform.
+  final List<LicenseListItem> _bundled = [
     for (final n in bundledNoticesFor(defaultTargetPlatform))
       LicenseListItem(name: n.name, subtitle: '${n.licence} · ${n.usedFor}', text: n.text),
   ];
