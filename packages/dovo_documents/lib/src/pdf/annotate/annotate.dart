@@ -13,4 +13,5 @@ export 'pdf_annotate_model.dart';
 export 'pdf_annotate_save.dart';
 export 'pdf_annotate_session.dart';
 export 'pdf_annotate_toolbar.dart';
+export '../pdf_color_memory.dart';
 export '../pdf_tool_palette.dart';

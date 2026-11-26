@@ -1,10 +1,13 @@
 // OWNER: HOM-29
 //
-// The floating tool palette of the PDF annotate and sign tool bars (owner 2026-11-26, option T4 with
-// round buttons): a capsule centred under the pages holding round tool buttons, the active one
-// filled red; under it, centred, the row with what the tool needs (colours, widths, actions, a
-// hint). No bar behind them: they sit on the pages' own ground ([pdfPageGround]), so the palette
-// floats under the last page. Every control keeps a 44 pt target and its screen-reader label.
+// The PDF annotate and sign tool bars (owner 2026-11-26, option M2): a row of icon tabs spread
+// across the width, the active one white over a short red line and the others grey, over one
+// hairline that runs edge to edge; under it one strip with what the tool needs (actions, colours,
+// sizes) that scrolls sideways from edge to edge when it is wider than the screen and sits centred
+// when it isn't; and under that a one-line hint. No bar or pill behind them: they sit on the pages'
+// own ground ([pdfPageGround]). Every control keeps a 44 pt target and its screen-reader label.
+
+import 'dart:math' as math;
 
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,54 +15,56 @@ import 'package:material_ui/material_ui.dart';
 /// The ground the native viewer draws around the pages (PdfPlatformView), which the tool bars share.
 const Color pdfPageGround = Color(0xFF07080C);
 
-/// A capsule centred in the available width holding [children]; it scrolls sideways when they
-/// don't fit.
-class PdfToolPalette extends StatelessWidget {
-  /// The palette of [children].
-  const PdfToolPalette({super.key, required this.children});
+/// A row of tool tabs spread across the width over an edge-to-edge hairline; it scrolls sideways
+/// when the tabs don't fit (many saved signatures).
+class PdfToolTabs extends StatelessWidget {
+  /// The row of [children] inside [gutter].
+  const PdfToolTabs({super.key, required this.gutter, required this.children});
 
-  /// Round buttons, dividers and the style button.
+  /// The page gutter on both sides.
+  final double gutter;
+
+  /// Tabs, dividers and the style tab.
   final List<Widget> children;
-
-  /// Space inside the capsule around the buttons.
-  static const double inset = 4;
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Container(
-        padding: const EdgeInsets.all(inset),
-        decoration: ShapeDecoration(color: DovoColors.surfaceElevated, shape: DovoDepth.shape(DovoRadius.capsuleAll)),
-        foregroundDecoration: ShapeDecoration(shape: DovoDepth.border(borderRadius: DovoRadius.capsuleAll)),
-        clipBehavior: Clip.antiAlias,
-        child: SingleChildScrollView(
+    return DecoratedBox(
+      decoration: const BoxDecoration(border: Border(bottom: DovoBorders.hairline)),
+      child: LayoutBuilder(
+        builder: (context, c) => SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          child: Row(mainAxisSize: MainAxisSize.min, children: children),
+          padding: EdgeInsets.symmetric(horizontal: gutter),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: math.max(0, c.maxWidth - 2 * gutter)),
+            child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: children),
+          ),
         ),
       ),
     );
   }
 }
 
-/// A thin upright line between groups of a [PdfToolPalette].
-class PdfPaletteDivider extends StatelessWidget {
+/// A thin upright line between groups of tabs or strip items.
+class PdfToolDivider extends StatelessWidget {
   /// The divider.
-  const PdfPaletteDivider({super.key});
+  const PdfToolDivider({super.key});
 
   @override
   Widget build(BuildContext context) => const Padding(
         padding: EdgeInsets.symmetric(horizontal: DovoSpacing.xxs),
-        child: SizedBox(width: DovoBorders.width, height: 24, child: ColoredBox(color: DovoColors.border)),
+        child: SizedBox(width: DovoBorders.width, height: 22, child: ColoredBox(color: DovoColors.border)),
       );
 }
 
-/// A round palette button: a 40 pt circle in its 44 pt target, filled red when [selected].
-class PdfPaletteButton extends StatelessWidget {
-  /// The button of [icon] named [label].
-  const PdfPaletteButton({super.key, required this.icon, required this.label, required this.onTap, this.selected = false});
+/// One tool tab: its glyph in a 44 pt target, white over a short red line when [selected], grey
+/// otherwise.
+class PdfToolTab extends StatelessWidget {
+  /// The tab of [icon] named [label].
+  const PdfToolTab({super.key, required this.icon, required this.label, required this.onTap, this.selected = false});
 
-  /// What the circle draws inside its 44 pt target.
-  static const double size = 40;
+  /// Width of the selected line.
+  static const double lineWidth = 24;
 
   /// The glyph.
   final IconData icon;
@@ -82,23 +87,83 @@ class PdfPaletteButton extends StatelessWidget {
       selected: selected,
       semanticLabel: label,
       tooltip: label,
-      builder: (context, state) => SizedBox.square(
-        dimension: DovoSpacing.minTapTarget,
-        child: Center(
-          child: Opacity(
-            opacity: enabled ? 1 : DovoColors.disabledOpacity,
+      builder: (context, state) => Opacity(
+        opacity: enabled ? 1 : DovoColors.disabledOpacity,
+        child: PdfTabLine(
+          selected: selected,
+          child: DovoIcon(icon, size: 22, color: selected || state.focused ? DovoColors.textPrimary : DovoColors.textSecondary),
+        ),
+      ),
+    );
+  }
+}
+
+/// [child] centred in a 44 pt tab with the red selected line at its foot when [selected].
+class PdfTabLine extends StatelessWidget {
+  /// The tab around [child].
+  const PdfTabLine({super.key, required this.child, required this.selected, this.minWidth = DovoSpacing.minTapTarget});
+
+  /// What the tab shows.
+  final Widget child;
+
+  /// Draws the red line.
+  final bool selected;
+
+  /// The tab's least width.
+  final double minWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: BoxConstraints(minWidth: minWidth, minHeight: DovoSpacing.minTapTarget),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Padding(padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.xxs), child: child),
+          Positioned(
+            bottom: 0,
             child: AnimatedContainer(
               duration: DovoMotion.fast,
               curve: DovoMotion.curve,
-              width: size,
-              height: size,
-              alignment: Alignment.center,
-              decoration: selected
-                  ? DovoDepth.circle(color: DovoColors.primary, side: BorderSide.none, highlight: DovoColors.highlightStrong)
-                  : const ShapeDecoration(color: Color(0x00FFFFFF), shape: CircleBorder()),
-              foregroundDecoration: DovoDepth.focusRing(focused: state.focused, circle: true),
-              child: DovoIcon(icon, size: 20, color: selected ? DovoColors.onPrimary : DovoColors.textPrimary),
+              width: PdfToolTab.lineWidth,
+              height: 2,
+              decoration: BoxDecoration(
+                color: selected ? DovoColors.primary : const Color(0x00FFFFFF),
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(2)),
+              ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The strip under the tabs: [children] in one line that scrolls sideways from edge to edge when
+/// it is wider than the screen, and sits centred when it isn't.
+class PdfOptionStrip extends StatelessWidget {
+  /// The strip of [children] starting [gutter] in.
+  const PdfOptionStrip({super.key, required this.gutter, required this.children});
+
+  /// Where the first item starts (the strip scrolls under the edges).
+  final double gutter;
+
+  /// The items.
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, c) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: EdgeInsets.symmetric(horizontal: math.max(0, gutter - DovoSpacing.xs)),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minWidth: math.max(0, c.maxWidth - 2 * math.max(0, gutter - DovoSpacing.xs))),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (final (i, w) in children.indexed) ...[if (i > 0) const SizedBox(width: DovoSpacing.xxs), w],
+            ],
           ),
         ),
       ),
@@ -106,27 +171,91 @@ class PdfPaletteButton extends StatelessWidget {
   }
 }
 
-/// The row under a palette: [children] centred and wrapped inside the page gutter.
-class PdfToolbarRow extends StatelessWidget {
-  /// A row of [children] inside [gutter].
-  const PdfToolbarRow({super.key, required this.gutter, required this.children});
+/// The one-line hint under the strip.
+class PdfToolHint extends StatelessWidget {
+  /// The hint [text].
+  const PdfToolHint(this.text, {super.key});
 
-  /// The page gutter on both sides.
-  final double gutter;
+  /// What the next tap does.
+  final String text;
 
-  /// The row's items.
-  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.lg),
+        child: Text(
+          text,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: DovoTextStyles.footnote.copyWith(color: DovoColors.textSecondary),
+        ),
+      );
+}
+
+/// The "+" at the end of a colour row: opens a picker for any colour.
+class PdfColorAddButton extends StatelessWidget {
+  /// The button picking a colour that starts at [initial].
+  const PdfColorAddButton({super.key, required this.initial, required this.onPicked, this.enabled = true});
+
+  /// What the draw starts from (the current colour).
+  final Color initial;
+
+  /// The chosen colour.
+  final ValueChanged<Color> onPicked;
+
+  /// False while a save runs.
+  final bool enabled;
+
+  Future<void> _open(BuildContext context) async {
+    final current = ValueNotifier<Color>(initial);
+    final picked = await showDovoSheet<Color>(
+      context,
+      title: 'Custom colour',
+      builder: (context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ValueListenableBuilder<Color>(
+            valueListenable: current,
+            builder: (context, value, _) => DovoColorPicker(
+              color: value,
+              showOpacity: false,
+              semanticLabel: 'Custom colour',
+              onChanged: (c) => current.value = c,
+            ),
+          ),
+          const SizedBox(height: DovoSpacing.md),
+          DovoButton.primary(
+            key: const ValueKey('pdf-color-use'),
+            label: 'Use colour',
+            semanticLabel: 'Use colour',
+            onPressed: () => Navigator.of(context).pop(current.value),
+          ),
+        ],
+      ),
+    );
+    current.dispose();
+    if (picked != null) onPicked(picked.withValues(alpha: 1));
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: gutter),
-      child: Wrap(
-        alignment: WrapAlignment.center,
-        spacing: DovoSpacing.xs,
-        runSpacing: DovoSpacing.xxs,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: children,
+    return DovoPressable.builder(
+      onTap: enabled ? () => _open(context) : null,
+      enabled: enabled,
+      semanticLabel: 'Custom colour',
+      tooltip: 'Custom colour',
+      builder: (context, state) => SizedBox.square(
+        dimension: DovoSpacing.minTapTarget,
+        child: Center(
+          child: Container(
+            width: 28,
+            height: 28,
+            decoration: DovoDepth.circle(color: DovoColors.surfaceElevated, side: const BorderSide(color: Color(0x4DFFFFFF))),
+            foregroundDecoration: DovoDepth.focusRing(focused: state.focused, circle: true),
+            child: const DovoIcon(DovoIcons.add, size: 16, color: DovoColors.textPrimary),
+          ),
+        ),
       ),
     );
   }
