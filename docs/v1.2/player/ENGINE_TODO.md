@@ -50,6 +50,26 @@ NATIVE_ENGINE.md, "Blu-ray and DVD discs".
 - [ ] Apple TV test of every AirPlay change.
 - [ ] WebVTT renditions keep SSA/ASS colours (WebVTT CSS classes).
 
+### Step 2: decoder and output fixes (branch `step2-fixes`, 2026-11-26)
+
+Each checked against the reference decoder; details and numbers in NATIVE_ENGINE.md, "Known gaps".
+
+- [x] MPEG-4 Part 2 GMC with two and three warping points: the exact integer warp (bit-exact on
+      12 synthetic warp streams; real encoder GMC streams at the IDCT level).
+- [x] MPEG-4 RVLC (data-partitioned, reversible codes) decodes instead of being refused (forward
+      reading; identical pictures to the plain-code twins).
+- [x] MPEG-2 data partitioning: base partition verified at breakpoints 64+; breakpoints 1–3
+      concealed instead of left undecoded.
+- [x] WMV2 bit-exact on 15 of 16 samples (J-frames, ABT, mspel, edges, loop filter fixed).
+- [x] Mono TrueHD bit-exact (a substream that codes no channels still carries its presentation).
+- [x] Dolby Vision profile 5 subtitle burn-in on AirPlay: code and selfcheck.
+- [ ] Apple TV check of the profile 5 burn-in (re-encoded `dvh1` with the source RPUs).
+- [ ] `avi_wmv2_mp3_212577.AVI`: 4 of 120 pictures differ slightly (82.7 dB worst).
+- [ ] MPEG-4 Part 2 B-pictures differ from the reference (26–43 dB) on every B-picture stream
+      tried, GMC or not; found during step 2, older than it.
+- [ ] MPEG-4 Part 2 IDCT: the reference picks a transform per encoder, ours one IEEE 1180
+      transform for all, hence the 61–71 dB drift over long GOPs.
+
 ## 1. AC-4 and MPEG-H 3D Audio: close every gap
 
 Both standards are very large. The `formats-audio` branch builds what the published specs define
