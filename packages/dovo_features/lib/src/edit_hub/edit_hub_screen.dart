@@ -4,7 +4,8 @@
 // * Video (DOVO_EDITOR): the "New project" primary card.
 // * Photo and Document: wrapping grids of quick action tiles (a neutral icon
 //   tile and the label; two per row on phones, more on wider screens, never width-capped), only the
-//   tools this build and platform offer (lib/wiring/edit_hub_wiring.dart).
+//   tools this build and platform offer (edit_hub_providers.dart, which the app's
+//   lib/wiring/edit_hub_wiring.dart overrides).
 // * Recent: the newest video projects and PDF tool outputs, mixed, as one grouped list; its
 //   "See all" opens the Projects screen.
 //
@@ -18,23 +19,25 @@
 // gutters on phones, 44 pt targets, no hover or press effects and no accent outlines (only the
 // keyboard focus ring).
 
-// The Home's project cards live under dovo_features' lib/src/.
-// ignore_for_file: implementation_imports
-
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_features/src/library/home/home_chrome.dart' show HomeSearchCloseButton, HomeSearchRow;
-import 'package:dovo_features/src/library/home/home_tab_strip.dart' show HomeTabStrip;
-import 'package:dovo_features/src/library/library_widgets.dart' show DovoFrameScrollView, DovoLibraryFrame;
 import 'package:dovo_documents/dovo_documents.dart' show SignatureStore;
-import 'package:dovo_features/src/library/home/leading_space_trim.dart' show LeadingSpaceTrim;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../wiring/edit_hub_wiring.dart';
+import '../library/home/home_chrome.dart' show HomeSearchCloseButton, HomeSearchRow;
+import '../library/home/home_projects.dart' show HomeProject, homeProjectEditedLabel, homeProjectsClockProvider, homeProjectsProvider;
+import '../library/home/home_tab_strip.dart' show HomeTabStrip;
+import '../library/home/home_tabs.dart' show HomeTab;
+import '../library/home/leading_space_trim.dart' show LeadingSpaceTrim;
+import '../library/library_widgets.dart' show DovoFrameScrollView, DovoLibraryFrame;
+import '../shell/dovo_tab_shell.dart' show DovoRootTitleBar;
+import 'edit_hub_flows.dart';
+import 'edit_hub_model.dart';
+import 'edit_hub_providers.dart';
+import 'saved_signatures_page.dart';
 
 /// The hub's keys (tests).
 abstract final class EditHubKeys {
@@ -451,14 +454,14 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
               key: tool.key,
               icon: tool.icon,
               label: tool.label,
-              onTap: () => unawaited(runEditHubPhotoTool(context, ref.read, tool)),
+              onTap: () => unawaited(runEditHubPhotoTool(context, ref, tool)),
             ),
           for (final tool in documentTools)
             EditHubActionTile(
               key: tool.key,
               icon: tool.icon,
               label: tool.label,
-              onTap: () => unawaited(runEditHubDocumentTool(context, ref.read, tool)),
+              onTap: () => unawaited(runEditHubDocumentTool(context, ref, tool)),
             ),
         ],
       );
@@ -483,7 +486,7 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
             showChevron: true,
             borderRadius: BorderRadius.zero,
             semanticLabel: '$kind ${entry.displayName}',
-            onTap: () => unawaited(openEditHubRecentFile(context, ref.read, entry)),
+            onTap: () => unawaited(openEditHubRecentFile(context, ref, entry)),
           ),
       };
 }

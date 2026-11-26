@@ -1,4 +1,4 @@
-// The Edit hub (lib/edit_hub/edit_hub_screen.dart, lib/wiring/edit_hub_wiring.dart) over an
+// The Edit hub (package:dovo_features/edit_hub.dart, wired by lib/wiring/edit_hub_wiring.dart) over an
 // in-process fixture library and fake dovo_pdf engines:
 //
 // * the sections follow the editor (Video) and the tools the platform reports (Photo and
@@ -18,13 +18,13 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:dovo/edit_hub/edit_hub_screen.dart';
 import 'package:dovo/wiring/device_pick_wiring.dart' show devicePickProblem;
 import 'package:dovo/wiring/documents_wiring.dart' show pdfCapabilitiesProvider;
-import 'package:dovo/wiring/edit_hub_wiring.dart';
+import 'package:dovo/wiring/edit_hub_wiring.dart' show editHubOverrides;
 import 'package:dovo/wiring/pdf_tools_wiring.dart';
 import 'package:dovo_documents/dovo_documents.dart';
 import 'package:dovo_features/dovo_features.dart' show HomeProject, HomeProjectCard, HomeTab, homeProjectsProvider;
+import 'package:dovo_features/edit_hub.dart';
 import 'package:dovo_features/src/library/home/home_tab_strip.dart' show homeTabKey;
 import 'package:dovo_features/src/library/file_actions/file_actions.dart' show compressPdfHandlerProvider;
 import 'package:dovo_features/src/library/files/library_store_providers.dart' show libraryStoreProvider;
@@ -252,6 +252,7 @@ void main() {
         importStagingDirectoryProvider.overrideWithValue(staging.path),
         homeProjectsProvider.overrideWithValue(projects),
         homeProjectsClockProvider.overrideWithValue(() => lib.now),
+        ...editHubOverrides(),
         ...overrides,
       ]);
       addTearDown(container.dispose);

@@ -218,10 +218,13 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
 
 ### 7.2 Structure
 
-- [ ] **Move the Edit hub into `dovo_features`** (`lib/edit_hub/edit_hub_screen.dart` and the UI in
-      `lib/wiring/edit_hub_wiring.dart` → `dovo_features/lib/src/edit_hub/`): `lib/` keeps only
-      wiring, and the hub stops importing `dovo_features`' private `src/` files. Editor and
-      document actions reach it through providers and callbacks.
+- [x] **Move the Edit hub into `dovo_features`** (done on branch `edit-hub-move`):
+      `lib/edit_hub/edit_hub_screen.dart` and the UI in `lib/wiring/edit_hub_wiring.dart` →
+      `dovo_features/lib/src/edit_hub/`, public through `package:dovo_features/edit_hub.dart`.
+      `lib/` keeps only the wiring, and the hub no longer imports `dovo_features`' private `src/`
+      files. The PDF engine's tools and saved signatures reach it through
+      `editHubPdfSupportProvider`, the document actions through `editHubActionsProvider`, the
+      editor's projects through the screen's callbacks.
 
 ### 7.3 Dart code to move to native (faster, less battery)
 
