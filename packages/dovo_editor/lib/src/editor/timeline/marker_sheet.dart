@@ -580,7 +580,7 @@ class _MarkerEditViewState extends State<MarkerEditView> {
             Expanded(
               child: Semantics(
                 header: true,
-                child: Text(MarkerStrings.editTitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: _font(DovoTextStyles.title)),
+                child: Text(MarkerStrings.editTitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: DovoTextStyles.sheetTitle),
               ),
             ),
           ],
@@ -806,14 +806,14 @@ class _MarkerSheetState extends ConsumerState<MarkerSheet> {
                 Expanded(
                   child: Semantics(
                     header: true,
-                    child: Text(MarkerStrings.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: _font(DovoTextStyles.title)),
+                    child: Text(MarkerStrings.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: DovoTextStyles.sheetTitle),
                   ),
                 ),
                 DovoIconButton(
                   icon: DovoIcons.close,
-                  size: 32,
-                  iconSize: 18,
-                  variant: DovoIconButtonVariant.filled,
+                  size: 30,
+                  iconSize: 17,
+                  variant: DovoIconButtonVariant.toolbar,
                   tooltip: 'Close',
                   onPressed: _close,
                 ),

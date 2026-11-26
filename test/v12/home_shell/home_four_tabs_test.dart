@@ -550,7 +550,7 @@ void main() {
       await env.dispose();
     });
 
-    testWidgets("the search's Sort and filter: checked rows that apply at once, a dot while on, reset on Close",
+    testWidgets("the search's Sort and filter: chips that apply at once, a dot while on, reset on Close",
         (tester) async {
       useFilesHome(true);
       useSurface(tester, const TestSurface(Size(1280, 3000), 1.0));
@@ -576,8 +576,7 @@ void main() {
             for (final e in entries.values)
               if (find.byKey(ValueKey('library-entry-${e.id.value}')).hitTestable().evaluate().isNotEmpty) e.displayName,
           };
-      Finder checkIn(Key row) => find.descendant(
-          of: find.byKey(row), matching: find.byWidgetPredicate((w) => w is DovoIcon && w.icon == DovoIcons.check));
+      bool chosen(Key chip) => tester.widget<DovoChoiceChip>(find.byKey(chip)).selected;
       Future<void> tapAndSettle(Finder target) async {
         await tester.tap(target);
         await tester.pump();
@@ -594,20 +593,20 @@ void main() {
       expect(find.text('Sort by'), findsOneWidget);
       expect(find.text('Type'), findsOneWidget);
       for (final sort in LibraryAllSort.values) {
-        expect(checkIn(SearchSortFilterLabels.sort(sort)), sort == LibraryAllSort.newest ? findsOneWidget : findsNothing);
+        expect(chosen(SearchSortFilterLabels.sort(sort)), sort == LibraryAllSort.newest);
       }
       for (final type in LibraryAllType.values) {
-        expect(checkIn(SearchSortFilterLabels.type(type)), type == LibraryAllType.all ? findsOneWidget : findsNothing);
+        expect(chosen(SearchSortFilterLabels.type(type)), type == LibraryAllType.all);
       }
 
       // A tap applies at once: the grid, the hits' kinds and the check follow; the sheet stays.
       await tapAndSettle(find.byKey(SearchSortFilterLabels.type(LibraryAllType.videos)));
       expect(find.byKey(SearchSortFilterLabels.sheet), findsOneWidget);
-      expect(checkIn(SearchSortFilterLabels.type(LibraryAllType.videos)), findsOneWidget);
-      expect(checkIn(SearchSortFilterLabels.type(LibraryAllType.all)), findsNothing);
+      expect(chosen(SearchSortFilterLabels.type(LibraryAllType.videos)), isTrue);
+      expect(chosen(SearchSortFilterLabels.type(LibraryAllType.all)), isFalse);
       expect(container.read(nameSearchControllerProvider).kinds, {FileKind.video});
       await tapAndSettle(find.byKey(SearchSortFilterLabels.sort(LibraryAllSort.name)));
-      expect(checkIn(SearchSortFilterLabels.sort(LibraryAllSort.name)), findsOneWidget);
+      expect(chosen(SearchSortFilterLabels.sort(LibraryAllSort.name)), isTrue);
       expect(container.read(libraryAllOptionsProvider), (sort: LibraryAllSort.name, type: LibraryAllType.videos));
 
       await tapAndSettle(find.tooltip('Close'));
