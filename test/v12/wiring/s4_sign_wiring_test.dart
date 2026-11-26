@@ -8,7 +8,7 @@
 // * flag on: the saved signatures live app-private in `<app support>/signatures` (beside the
 //   library root, never in it) on iOS, macOS and Android, none on Windows and Linux or without the
 //   support folder; the file menu's "Sign…" handler and the viewer's "Sign" appear only where the
-//   platform reports the sign tool; Settings › Privacy lists the saved signatures there;
+//   platform reports the sign tool; Edit › Document lists the saved signatures there;
 // * a signed Dovo folder PDF is burned in by the engine and saved through the real library sink
 //   as a NEW file "Report (signed).pdf" next to the original, whose bytes stay the same.
 

@@ -8,7 +8,7 @@
 //
 // Surfaces: the PDF viewer's Organise pages, Annotate, Sign (top bar) and Merge with…, Compress…
 // (menu); a PDF's file menu Organise pages, Merge with…, Compress…, Sign…; the multi-select bar's
-// Merge into PDF; Settings › Privacy's saved signatures.
+// Merge into PDF; Edit › Document › Saved signatures (never Settings › Privacy).
 //
 // Capability sets: iOS and macOS (PDFKit: every tool); Android as merged today (HOM-28A page tools
 // and HOM-31A compress; annotate and sign not yet reported); Android once HOM-29A / HOM-30A report

@@ -17,10 +17,7 @@ abstract final class ProjectsStrings {
   /// Title of the screen as the phone's Edit tab root.
   static const String tabTitle = 'Editor';
 
-  /// Top-bar button that opens the New project sheet.
-  static const String newShort = 'New';
-
-  /// Spoken label of the top-bar New button.
+  /// Spoken label of the New project card.
   static const String newSemantic = 'New project';
 
   /// Empty-state button.

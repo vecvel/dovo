@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:dovo_platform/dovo_platform.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
+
 import '../shell/dovo_tab_shell.dart';
 
 /// Side padding of library content: [DovoSpacing.pageGutter] each side (no cap).
@@ -314,7 +315,9 @@ class DovoLibraryRow extends StatelessWidget {
           duration: DovoMotion.fast,
           curve: DovoMotion.curve,
           constraints: const BoxConstraints(minHeight: 52),
-          padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 4, 8),
+          // The same 12 pt inset on every side (owner 2026-11-26): the end's 4 plus the trailing
+          // control's own padding, or the 8 below, make its 12.
+          padding: const EdgeInsetsDirectional.fromSTEB(12, 12, 4, 12),
           // Inside a grouped card the fill follows the card's corners; on its own it is rounded.
           decoration: ShapeDecoration(
             color: background,

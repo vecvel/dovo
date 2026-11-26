@@ -52,7 +52,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dovo_data/dovo_data.dart' show AppStorage, LibraryRepository;
-import 'package:dovo_documents/dovo_documents.dart' show SavedSignaturesSettingsSection;
 import 'package:dovo_domain/dovo_domain.dart' show MediaRef;
 import 'package:dovo_engine/dovo_engine.dart' show MpvFrameGrabber, MpvFrameGrabberSurface, PigeonAvPlayerHost;
 import 'package:dovo_features/dovo_features.dart';
@@ -87,7 +86,6 @@ import 'package:dovo_features/src/library/thumbs/thumbnail_service.dart' show Th
 import 'package:dovo_features/src/more/settings_sections/library_storage_section.dart';
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_library_native/dovo_library_native.dart' show NativeBackupFlags, NativeThumbnails;
-import 'package:dovo_pdf/dovo_pdf.dart' show PdfTool;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:file_selector/file_selector.dart' as file_selector;
 import 'package:flutter/foundation.dart';
@@ -97,7 +95,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqlite3_flutter_libs/sqlite3_flutter_libs.dart' show applyWorkaroundToOpenSqlite3OnOldAndroidVersions;
 
 import 'documents_wiring.dart';
-import 'pdf_tools_wiring.dart' show pdfToolsSupportedProvider, signatureStoreProvider;
 
 /// Whether this build wires the Files & Media Home (`DOVO_FILES_HOME`, default false).
 bool get filesHomeWired => FeatureFlags.filesHomeEnabled;
@@ -916,18 +913,3 @@ class FilesHomePhotosPane extends StatelessWidget {
 /// HOM-18's package default for the Documents tab (false); the app shows it from S3 on through
 /// [s3DocumentsShown].
 const bool s2DocumentsShown = documentsFilterShown;
-
-/// Settings › Privacy's saved signatures (HOM-30): shown where the store is wired and the platform
-/// reports the sign tool.
-class SavedSignaturesPrivacyRows extends ConsumerWidget {
-  /// The rows.
-  const SavedSignaturesPrivacyRows({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final store = ref.watch(signatureStoreProvider);
-    final tools = ref.watch(pdfToolsSupportedProvider).valueOrNull ?? const {};
-    if (store == null || !tools.contains(PdfTool.sign)) return const SizedBox.shrink();
-    return SavedSignaturesSettingsSection(key: const ValueKey('settings-saved-signatures'), store: store);
-  }
-}
