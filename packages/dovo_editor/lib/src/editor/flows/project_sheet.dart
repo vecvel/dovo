@@ -142,24 +142,17 @@ class ProjectSheet extends ConsumerWidget {
     if (name == null || !context.mounted) return;
     final trimmed = name.trim();
     if (trimmed.isEmpty || trimmed == current) return;
-    String message;
-    var ok = false;
+    // The new name shows in the top bar; only a failure says so.
+    String? failure;
     try {
       await ctx.read(projectRenameProvider)(ctx.projectId, trimmed);
-      message = ProjectStrings.renamed(trimmed);
-      ok = true;
     } on StoreFailure catch (f) {
-      message = f.kind == StoreFailureKind.busy ? ProjectStrings.renameBusy : ProjectStrings.renameFailed;
+      failure = f.kind == StoreFailureKind.busy ? ProjectStrings.renameBusy : ProjectStrings.renameFailed;
     } catch (_) {
-      message = ProjectStrings.renameFailed;
+      failure = ProjectStrings.renameFailed;
     }
-    if (!context.mounted) return;
-    DovoToast.show(
-      context,
-      message,
-      kind: ok ? DovoToastKind.success : DovoToastKind.error,
-      icon: ok ? DovoIcons.checkCircle : DovoIcons.error,
-    );
+    if (failure == null || !context.mounted) return;
+    DovoToast.show(context, failure, kind: DovoToastKind.error, icon: DovoIcons.error);
   }
 
   @override
