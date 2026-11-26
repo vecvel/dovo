@@ -165,7 +165,12 @@ final class NativeHlsPackager {
   private let work = DispatchQueue(label: "dovo.hls.produce", qos: .userInitiated)
   private var reader: MediaReader?
 
-  init(source: NativeHlsSource, preferredAudio: Int?, preferredSubtitle: String?, known: NativeHlsScanResult? = nil) {
+  /// Who plays the stream (an AirPlay TV, or a browser of Share on Wi-Fi).
+  let receiver: NativeHlsReceiver
+
+  init(source: NativeHlsSource, preferredAudio: Int?, preferredSubtitle: String?, known: NativeHlsScanResult? = nil,
+       receiver: NativeHlsReceiver = .tv) {
+    self.receiver = receiver
     self.source = source
     self.preferredAudio = preferredAudio
     self.preferredSubtitle = preferredSubtitle
@@ -240,7 +245,7 @@ final class NativeHlsPackager {
     let longGops = exact && Self.longestGapNs(keys, endNs: durationNs) > gopLimit
     var videos: [NativeHlsVideo] = []
     for (i, p) in periods.enumerated() {
-      let transcode = longGops || !NativeHlsVideo.passesThrough(p.video)
+      let transcode = longGops || !NativeHlsVideo.passesThrough(p.video, for: receiver)
       // A stream whose size is only in its pictures (MPEG-1/2 in a transport stream) is measured
       // on its first keyframe, so the encoder can start.
       // (The period keeps the configuration as the reader reports it, to tell real changes apart.)
@@ -249,7 +254,8 @@ final class NativeHlsPackager {
          let size = Self.pictureSize(track, keyframe: key) {
         (track.width, track.height) = size
       }
-      guard let video = NativeHlsVideo(track: track, transcode: transcode, decode: transcode ? decoder(i) : nil) else {
+      guard let video = NativeHlsVideo(track: track, transcode: transcode, decode: transcode ? decoder(i) : nil,
+                                       receiver: receiver) else {
         return false
       }
       videos.append(video)
@@ -287,7 +293,8 @@ final class NativeHlsPackager {
           continue
         }
         guard let format = NativeFormats.audio(config),
-              let audio = NativeHlsAudio(track: config, format: format, probe: p.probes[number] ?? []) else { continue }
+              let audio = NativeHlsAudio(track: config, format: format, probe: p.probes[number] ?? [],
+                                         receiver: receiver) else { continue }
         map[number] = audio
       }
       periodAudios.append(map)

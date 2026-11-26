@@ -36,7 +36,7 @@ class AirPlayButton extends StatelessWidget {
 
   static final Set<Factory<OneSequenceGestureRecognizer>> _gestures = {
     // The route picker handles its own taps.
-    Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
+    const Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
   };
 
   @override

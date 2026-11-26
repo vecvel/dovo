@@ -23,4 +23,5 @@ export 'src/pigeon/avplayer_api.g.dart'
         AvAudioFilterMsg,
         AvVideoAdjustMsg,
         AvSubtitleStyleMsg;
+export 'src/wifi_share_channel.dart' show AvWifiShareChannel;
 export 'src/view_types.dart' show airPlayButtonViewType, avPlayerSurfaceViewType, avPlayerGravities;

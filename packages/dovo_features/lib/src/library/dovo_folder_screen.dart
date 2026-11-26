@@ -203,6 +203,7 @@ class _DovoFolderScreenState extends ConsumerState<DovoFolderScreen> {
                         // Each row but the first draws the divider above it, under its text.
                         itemBuilder: (context, index) => DovoGroupScope(
                           corners: DovoRadius.controlAll,
+                          inCard: false,
                           divided: index > 0,
                           child: _folderRow(folders[index]),
                         ),
@@ -223,6 +224,7 @@ class _DovoFolderScreenState extends ConsumerState<DovoFolderScreen> {
                         // Each row but the first draws the divider above it, under its text.
                         itemBuilder: (context, index) => DovoGroupScope(
                           corners: DovoRadius.controlAll,
+                          inCard: false,
                           divided: index > 0,
                           child: _mediaRow(media, index),
                         ),

@@ -48,8 +48,6 @@ abstract final class ColorStrings {
 
   // ---- Actions ---------------------------------------------------------------------------------
 
-  /// Toast when the Effects or Filters tool picked the clip under the playhead (ux.md §9.1).
-  static const String editingClipAtPlayhead = 'Editing clip at playhead';
 
   /// Disabled reason: nothing to adjust.
   static const String noClip = 'Add a clip to the timeline first';
