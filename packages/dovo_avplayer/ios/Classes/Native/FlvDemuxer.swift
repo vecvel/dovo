@@ -191,7 +191,7 @@ final class FlvDemuxer: MediaReader {
             signals[number]?.scan(frame: Data(bytes[start..<unit.payload.upperBound]),
                                   lengthSize: VideoFrames.lengthSize(record, codec: codec), codec: codec, keyframe: frameType == 1)
           }
-        } else if known == nil || (states[number]?.aac == true && known?.codecPrivate == nil),
+        } else if known == nil || (states[number]?.aac == true && known?.codecPrivate == nil) || known?.sampleRate == 0,
                   let t = audioTrack(bytes, unit, number: number) {
           discovered = discovered || known == nil
           found[number] = t
@@ -200,7 +200,7 @@ final class FlvDemuxer: MediaReader {
       quietTags = discovered ? 0 : quietTags + 1
       let ready = !found.isEmpty && found.allSatisfy { number, t in
         if t.kind == .video { return (t.codecPrivate != nil || !Self.needsConfig(t.codecId)) && signals[number].map({ $0.sawKeyframe }) != false }
-        return states[number]?.aac != true || t.codecPrivate != nil
+        return (states[number]?.aac != true || t.codecPrivate != nil) && t.sampleRate > 0
       }
       // Every track known and ready, and a while without new ones (multitrack streams announce
       // their tracks at the start).
@@ -305,6 +305,11 @@ final class FlvDemuxer: MediaReader {
         aac = true
         t.codecId = "A_AAC"
         t.codecPrivate = start
+        if let asc = start, let info = NativeHlsAudio.ascInfo(asc) {
+          // Explicit SBR (HE-AAC v1 / v2) plays at twice the core rate the config names first.
+          t.sampleRate = Double(info.sampleRate * ([5, 29].contains(info.objectType) ? 2 : 1))
+          t.channels = info.channels > 0 ? info.channels : 2
+        }
       case "Opus":
         t.codecId = "A_OPUS"
         t.codecPrivate = start
@@ -315,12 +320,16 @@ final class FlvDemuxer: MediaReader {
         }
       case "fLaC":
         t.codecId = "A_FLAC"
-        // The sequence start is the FLAC signature and STREAMINFO, as in a FLAC file.
-        t.codecPrivate = start
-        if let s = start, s.count >= 42, s.starts(with: Array("fLaC".utf8)) {
+        // The sequence start is the STREAMINFO block's body (or, from some writers, the FLAC
+        // signature and the block): the track keeps the signature and the block, as Matroska does.
+        var config = start
+        if let s = start, s.count == 34 { config = Data(Array("fLaC".utf8) + [0x80, 0, 0, 34]) + s }
+        t.codecPrivate = config
+        if let s = config, s.count >= 42, s.starts(with: Array("fLaC".utf8)) {
           let info = [UInt8](s[(s.startIndex + 8)..<(s.startIndex + 42)])
           t.sampleRate = Double(Int(info[10]) << 12 | Int(info[11]) << 4 | Int(info[12]) >> 4)
           t.channels = Int((info[12] >> 1) & 7) + 1
+          t.bitDepth = Int((info[12] & 1) << 4 | info[13] >> 4) + 1
         }
       case "ac-3", "ec-3":
         t.codecId = fourCC == "ac-3" ? "A_AC3" : "A_EAC3"
@@ -346,7 +355,11 @@ final class FlvDemuxer: MediaReader {
       case 10:
         aac = true
         t.codecId = "A_AAC"
-        if d.count > 2, d[1] == 0 { t.codecPrivate = Data(d[2...]) }
+        if d.count > 2, d[1] == 0 {
+          t.codecPrivate = Data(d[2...])
+          // The tag's channel flag is fixed for AAC (stereo): the config tells.
+          if let info = NativeHlsAudio.ascInfo(Data(d[2...])), info.channels > 0 { t.channels = info.channels }
+        }
       case 2, 14:
         t.codecId = "A_MPEG/L3"
         if format == 14 { t.sampleRate = 8000 }

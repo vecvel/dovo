@@ -514,7 +514,7 @@ enum TrueHdStream {
     track.kind = .audio
     track.codecId = truehd ? "A_TRUEHD" : "A_MLP"
     track.sampleRate = Double(rate)
-    if truehd, let major = TrueHdMajorSync.parse(Data(b), at: 4) {
+    if let major = TrueHdMajorSync.parse(Data(b), at: 4) {
       track.channels = min(major.bestSpeakers.count, 8)
     } else {
       track.channels = 2

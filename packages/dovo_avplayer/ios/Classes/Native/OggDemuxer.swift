@@ -75,8 +75,9 @@ final class OggDemuxer: MediaReader {
         let frame = (g >> Int64(keyframeShift)) + (g & ((1 << Int64(keyframeShift)) - 1))
         return Bytes.mul(frame, frameNs)
       case .vp8:
-        // The VP8 mapping keeps the frame number in the granule's top 32 bits.
-        return Bytes.mul(g >> 32, frameNs)
+        // The VP8 mapping keeps in the granule's top 32 bits the frames shown up to the end of the
+        // page's last frame: that frame starts one earlier.
+        return Bytes.mul(max(0, (g >> 32) - 1), frameNs)
       default:
         // Opus pre-skip stays in: the player drops it as the track's codec delay, as for Matroska.
         return rate > 0 ? Bytes.ns(Double(g) / rate * 1_000_000_000) : 0
@@ -278,6 +279,11 @@ final class OggDemuxer: MediaReader {
     var pages = 0
     while pages < 500, let page = readPage() {
       pages += 1
+      // The first media page when every stream's headers ended on a first page.
+      if page.flags & 2 == 0, !streams.isEmpty, streams.values.allSatisfy({ $0.headersLeft == 0 }) {
+        mediaStart = page.offset
+        break
+      }
       if page.flags & 2 != 0, streams[page.serial] == nil { streams[page.serial] = Stream(serial: page.serial) }
       guard let s = streams[page.serial] else {
         cursor.skip(Int64(page.bodySize))
@@ -291,7 +297,9 @@ final class OggDemuxer: MediaReader {
         }
         if s.headersLeft > 0 { s.headersLeft -= 1 }
       }
-      if streams.values.allSatisfy({ $0.headersLeft == 0 }) {
+      // Every stream's first page comes before any other page (RFC 3533 §4): a first page still
+      // means more streams may follow (a VP8 stream needs one header, its audio three).
+      if page.flags & 2 == 0, streams.values.allSatisfy({ $0.headersLeft == 0 }) {
         mediaStart = page.end
         break
       }

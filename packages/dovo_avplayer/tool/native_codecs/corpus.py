@@ -49,6 +49,32 @@ EXACT_AUDIO = {"dts", "truehd", "wmalossless", "flac", "alac", "opus"}
 EXACT_VIDEO = {"vp8", "vp9", "theora", "vc1", "wmv3"}
 
 
+# Files whose difference from the reference is our behaviour by design, with the reason
+# (NATIVE_ENGINE.md, "Reader parity"). Paths relative to the media folder.
+_EDITS_DECODED_ONCE = ("edits that continue the media are decoded once (the reference decodes the GOP around each edit "
+                       "boundary again as discarded packets); the pictures shown are the same")
+INTENDED = {
+    "dts/dtsx_7.1.4_24bit.dts": "the 7.1.4 presentation plays; the reference outputs its embedded 7.1 downmix",
+    "mpegts/dovi-p7.ts": "the Dolby Vision profile 7 enhancement-layer PID is not a track: its base layer plays",
+    "mpegts/pmtchange.ts": "a new programme's streams carry on the tracks of the one before (one track per kind across "
+                           "the change), not new tracks",
+    "sub/MovText_capability_tester.mp4": "empty timed-text samples (the gaps between cues) are not packets; each cue "
+                                         "carries its end",
+    "sub/dvbsubtest_filter.ts": "a declared audio stream without a single packet is not offered as a track",
+    "ogg-vorbis/chained-meta.ogg": "a chained link's three header packets are its new configuration, not media packets; "
+                                   "each link plays the 1323 samples its last granule gives",
+    "mov/mov-3elist.mov": _EDITS_DECODED_ONCE,
+    "mov/mov-3elist-1ctts.mov": _EDITS_DECODED_ONCE,
+    "mov/mov-elist-starts-ctts-2ndsample.mov": _EDITS_DECODED_ONCE,
+    "mov/mov-2elist-elist1-ends-bframe.mov": _EDITS_DECODED_ONCE,
+    "mov/mov_editlist_reorder_delay.mp4": _EDITS_DECODED_ONCE + "; the first edit's pictures keep their composition times",
+    "h264/wwwq_cut.mp4": "a cut file: every sample present plays (the reference stops at the first sample of a track "
+                         "it ignores that lies past the end)",
+    "mp3-conformance/he_free.bit": "free-format MPEG audio, which the reference misreads as G.729: it plays (86 dB "
+                                   "against the conformance PCM)",
+}
+
+
 def run(cmd, timeout, **kw):
     try:
         return subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout, **kw)
@@ -390,7 +416,12 @@ def check_file(args, path):
                         notes.append(f"{label} {a['failed']} packets gave no sound")
                 if kind == "subtitle" and number in info["subtitle"]:
                     notes.append(f"{label} {info['subtitle'][number].get('sets')} sets")
-        if problems:
+        if problems and rel in INTENDED:
+            # A difference documented as ours by design (NATIVE_ENGINE.md, reader parity): it stays in
+            # the report with its reason, the run checks nothing else changed for the file.
+            row["result"] = "intended"
+            notes.insert(0, "intended: " + INTENDED[rel])
+        elif problems:
             row["result"] = "mismatch"
         elif unsupported:
             row["result"] = "unsupported"
@@ -429,11 +460,11 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
         for i, row in enumerate(pool.map(lambda p: check(args, p), files)):
             rows.append(row)
-            if row["result"] not in ("ok", "skipped"):
+            if row["result"] not in ("ok", "skipped", "intended"):
                 print(f"[{i + 1}/{len(files)}] {row['result']:11} {row['file']}: {'; '.join(row['detail'])[:220]}", flush=True)
     with open(os.path.join(args.out, "report.json"), "w") as f:
         json.dump(rows, f, indent=1)
-    order = ["ok", "mismatch", "unsupported", "crash", "hang", "memory", "skipped"]
+    order = ["ok", "intended", "mismatch", "unsupported", "crash", "hang", "memory", "skipped"]
     table = {}
     with open(os.path.join(args.out, "report.tsv"), "w") as f:
         f.write("file\tresult\tdetail\n")

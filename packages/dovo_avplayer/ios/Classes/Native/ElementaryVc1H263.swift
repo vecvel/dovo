@@ -7,8 +7,7 @@
 //   RP 227 carries): one packet per frame, cut at the frame start code with the sequence header,
 //   entry point and user data before it; field and slice start codes stay in their frame. The
 //   sequence header gives the size and the frame rate; an entry point marks where decoding can
-//   start. The track is a VFW-mode WVC1 track whose extra data is the first sequence header and
-//   entry point, as ASF and Matroska store it.
+//   start. The track's configuration is the first sequence header and entry point.
 // - VC-1 Simple / Main profile in the RCV container (.rcv; SMPTE 421M Annex L): a header with the
 //   frame count, the STRUCT_C sequence header, the picture size and (version 2) STRUCT_B with the
 //   frame rate; each frame has a 4-byte size (its top bit: a key frame) and, in version 2, a time
@@ -167,8 +166,7 @@ enum Vc1Stream {
     var track = MediaTrack()
     track.number = 1
     track.kind = .video
-    track.codecId = VfwBitmapHeader.codecId
-    track.fourCC = "WVC1"
+    track.codecId = "V_VC1"
     track.width = seq.width
     track.height = seq.height
     if let dw = seq.displayWidth, let dh = seq.displayHeight, dw != seq.width || dh != seq.height, dh > 0 {
@@ -176,7 +174,7 @@ enum Vc1Stream {
       track.displayWidth = Int((Double(dw) * Double(seq.height) / Double(dh)).rounded())
       track.displayHeight = seq.height
     }
-    track.codecPrivate = vfwHeader(fourCC: "WVC1", width: seq.width, height: seq.height, extraData: Data(b[seqAt..<configEnd]))
+    track.codecPrivate = Data(b[seqAt..<configEnd])
     let frameNs = ElementaryStreams.frameNs(rate: seq.rate, width: seq.width, height: seq.height)
     track.defaultDurationNs = frameNs
     return ElementaryStreams.reader(source, track: track, reopen: reopen) { Vc1Framer(source: $0, frameNs: frameNs) }

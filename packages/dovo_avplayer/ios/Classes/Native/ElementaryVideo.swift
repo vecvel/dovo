@@ -205,12 +205,16 @@ final class StartCodeFramer: ElementaryFramer {
     while true {
       let info = bytes.bytes(p + 3, codec == .h264 ? 64 : 24)
       var r = role(info)
-      if p == secondField { r = .inside }
+      // Everything up to the second field's first slice (its delimiter, parameter sets, SEI) and
+      // that slice itself stay in the frame.
+      if let second = secondField, p <= second { r = .inside }
       if sawPicture, r != .inside {
-        if let first = firstField, secondField == nil, let next = upcomingSlice(after: p),
-           let field = fields.field(next.bytes), field.pairs(with: first) {
-          // The second field follows (behind its own delimiter or SEI): it stays in this frame.
+        // The second field of the frame (this slice, or the one behind a delimiter or SEI) stays
+        // in this unit.
+        let next = r == .picture ? (offset: p, bytes: info) : upcomingSlice(after: p)
+        if let first = firstField, secondField == nil, let next, let field = fields.field(next.bytes), field.pairs(with: first) {
           secondField = next.offset
+          if r == .picture { r = .inside }
         } else {
           end = p
           break

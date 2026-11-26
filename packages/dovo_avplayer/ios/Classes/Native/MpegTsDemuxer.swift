@@ -134,7 +134,13 @@ final class MpegTsDemuxer: MediaReader {
       }
     }
 
+    /// Opus: where the next access unit starts, and units of PES without a time waiting for one.
+    var opusNextNs: Int64?
+    var opusHeld: [(data: Data, samples: Int, padding: Int64)] = []
+
     func reset() {
+      opusNextNs = nil
+      opusHeld.removeAll()
       pes.removeAll(keepingCapacity: true)
       synced = false
       headerParsed = false
@@ -570,9 +576,11 @@ final class MpegTsDemuxer: MediaReader {
     }
     guard config <= 8 else { return nil }
     let channels = config == 0 ? 2 : config
-    var head = Array("OpusHead".utf8) + [1, UInt8(channels), 0, 0, 0x80, 0xBB, 0, 0, 0, 0]
+    // Version, channels, pre-skip (the access units' start trim gives it), 48 kHz, gain, family.
+    var head = Array("OpusHead".utf8) + [1, UInt8(channels), 0, 0, 0x80, 0xBB, 0, 0, 0, 0, 0]
     if config == 0 {
-      head += [255, 2, 0, 0, 1]
+      head[18] = 255
+      head += [2, 0, 0, 1]
     } else if channels > 2 {
       // Streams, coupled streams and each output channel's decoded channel, by channel count.
       let layouts: [Int: (Int, Int, [UInt8])] = [
@@ -591,7 +599,9 @@ final class MpegTsDemuxer: MediaReader {
   /// the PES time by the samples before them. The end trim becomes the packet's padding; the
   /// start trim of the stream's first unit its codec delay.
   private func emitOpus(_ s: Stream, _ payload: UnsafeRawBufferPointer) {
-    guard let pts = s.pts else { return }
+    // A PES without a time continues where the last unit ended (before the first time is known,
+    // its units wait and are timed back from it).
+    let pts = s.pts.map(ns) ?? s.opusNextNs
     var at = 0
     var offsetSamples = 0
     while at + 2 <= payload.count, payload[at] == 0x7F, payload[at + 1] & 0xE0 == 0xE0 {
@@ -627,13 +637,35 @@ final class MpegTsDemuxer: MediaReader {
         if startTrim > 0 { s.track.codecDelayNs = Int64(startTrim) * 1_000_000_000 / 48000 }
         if !probing { announce(s) }
       }
-      var packet = MediaPacket(track: s.track.number, ptsNs: ns(pts) + Int64(offsetSamples) * 1_000_000_000 / 48000,
-                               durationNs: Int64(samples) * 1_000_000_000 / 48000, keyframe: true, data: unit,
-                               format: probing ? nil : s.takeFormat())
-      if endTrim > 0 { packet.discardPaddingNs = Int64(endTrim) * 1_000_000_000 / 48000 }
-      emit(packet)
+      let padding = Int64(endTrim) * 1_000_000_000 / 48000
+      guard let pts else {
+        if s.opusHeld.count < 64 { s.opusHeld.append((unit, samples, padding)) }
+        continue
+      }
+      let start = pts + Int64(offsetSamples) * 1_000_000_000 / 48000
+      if !s.opusHeld.isEmpty {
+        // The stream starts with the waiting units: its first time is theirs.
+        if probing, let raw = s.pts, offsetSamples == 0, let first = s.probeTimes.first, first == raw {
+          s.probeTimes[0] = raw - Int64(s.opusHeld.reduce(0) { $0 + $1.samples }) * 15 / 8
+        }
+        var t = start - Int64(s.opusHeld.reduce(0) { $0 + $1.samples }) * 1_000_000_000 / 48000
+        for held in s.opusHeld {
+          emitOpusUnit(s, held.data, at: t, samples: held.samples, padding: held.padding)
+          t += Int64(held.samples) * 1_000_000_000 / 48000
+        }
+        s.opusHeld.removeAll()
+      }
+      emitOpusUnit(s, unit, at: start, samples: samples, padding: padding)
       offsetSamples += samples
     }
+    if let pts { s.opusNextNs = pts + Int64(offsetSamples) * 1_000_000_000 / 48000 }
+  }
+
+  private func emitOpusUnit(_ s: Stream, _ unit: Data, at ptsNs: Int64, samples: Int, padding: Int64) {
+    var packet = MediaPacket(track: s.track.number, ptsNs: ptsNs, durationNs: Int64(samples) * 1_000_000_000 / 48000,
+                             keyframe: true, data: unit, format: probing ? nil : s.takeFormat())
+    if padding > 0 { packet.discardPaddingNs = padding }
+    emit(packet)
   }
 
   /// Records which PIDs carry which track numbers (seeking follows a track across PMT versions).
@@ -657,13 +689,13 @@ final class MpegTsDemuxer: MediaReader {
     pmtIdentity = identity
     let at = position - Int64(packetSize)
     if let last = programs.last, at > last.offset { programs.append((at, identity, entries)) }
-    switchProgram(to: entries)
+    switchProgram(to: entries, playing: true)
   }
 
   /// Takes the streams of [entries] in place of the current ones: a stream on the same PID with the
   /// same codec goes on as it is; one on a new PID takes over the track of a vanished stream of the
   /// same kind (in PID order), so the player keeps its track numbers.
-  private func switchProgram(to entries: [Entry]) {
+  private func switchProgram(to entries: [Entry], playing: Bool = false) {
     var next: [Int: Stream] = [:]
     for e in entries {
       if let s = streams[e.pid], s.declaredCodec == e.track.codecId { next[e.pid] = s }
@@ -671,8 +703,9 @@ final class MpegTsDemuxer: MediaReader {
     var freed: [MediaTrack.Kind: [MediaTrack]] = [:]
     for s in streams.values.sorted(by: { $0.pid < $1.pid }) where next[s.pid] == nil {
       freed[s.track.kind, default: []].append(s.track)
-      // What the leaving stream still holds (a PES without a length, the last audio frame) plays.
-      flush(s)
+      // What the leaving stream still holds (a PES without a length, the last audio frame) plays
+      // when reading meets the change (after a seek it belongs to another place).
+      if playing { flush(s) }
     }
     for var e in entries where next[e.pid] == nil {
       let previous = freed[e.track.kind]?.isEmpty == false ? freed[e.track.kind]?.removeFirst() : nil
@@ -725,6 +758,7 @@ final class MpegTsDemuxer: MediaReader {
       return s.track.codecPrivate == nil || (s.track.defaultDurationNs == nil && s.probeTimes.count < 12)
         || (s.signals?.sawKeyframe == false && s.probeTimes.count < 12)
     case .framed, .latm, .trueHd, .blurayPcm: return !s.seen && s.declaredCodec != privateCodec
+    case .opus: return !s.seen || s.probeTimes.isEmpty
     default: return false
     }
   }

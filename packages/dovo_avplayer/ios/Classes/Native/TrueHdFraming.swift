@@ -9,9 +9,24 @@
 
 import Foundation
 
-/// The major sync of a TrueHD stream.
+/// The major sync of a TrueHD stream (or of an MLP one, its DVD-Audio predecessor: 0xF8726FBB, the
+/// rate and one channel assignment in place of TrueHD's presentations; the rest is shared).
 struct TrueHdMajorSync {
   static let sync: UInt32 = 0xF872_6FBA
+  static let mlpSync: UInt32 = 0xF872_6FBB
+
+  /// MLP's channel assignments (5 bits) in decoded channel order.
+  private static let mlpAssignments: [[NativeSpeaker]] = [
+    [.center], [.left, .right], [.left, .right, .centerSurround], [.left, .right, .leftSurround, .rightSurround],
+    [.left, .right, .lfe], [.left, .right, .lfe, .centerSurround], [.left, .right, .lfe, .leftSurround, .rightSurround],
+    [.left, .right, .center], [.left, .right, .center, .centerSurround],
+    [.left, .right, .center, .leftSurround, .rightSurround], [.left, .right, .center, .lfe],
+    [.left, .right, .center, .lfe, .centerSurround], [.left, .right, .center, .lfe, .leftSurround, .rightSurround],
+    [.left, .right, .center, .centerSurround], [.left, .right, .center, .leftSurround, .rightSurround],
+    [.left, .right, .center, .lfe], [.left, .right, .center, .lfe, .centerSurround],
+    [.left, .right, .center, .lfe, .leftSurround, .rightSurround], [.left, .right, .leftSurround, .rightSurround, .lfe],
+    [.left, .right, .leftSurround, .rightSurround, .center], [.left, .right, .leftSurround, .rightSurround, .center, .lfe],
+  ]
 
   let sampleRate: Int
   /// The 4-bit rate code (0–2: 48 kHz × 2^n, 8–10: 44.1 kHz × 2^n).
@@ -58,15 +73,30 @@ struct TrueHdMajorSync {
   static func parse(_ data: Data, at offset: Int) -> TrueHdMajorSync? {
     guard offset >= 0, offset + 28 <= data.count else { return nil }
     var b = NativeBits(data, offset: offset)
-    guard b.read(32) == sync else { return nil }
-    let rateCode = Int(b.read(4))
+    let word = b.read(32)
+    guard word == sync || word == mlpSync else { return nil }
+    let rateCode: Int
+    var speakers6: [NativeSpeaker], speakers8: [NativeSpeaker] = []
+    if word == sync {
+      rateCode = Int(b.read(4))
+      b.skip(4)  // reserved
+      b.skip(2)  // 2-ch presentation modifier
+      b.skip(2)  // 6-ch modifier
+      speakers6 = speakers(arrangement: Int(b.read(5)), bits: 5)
+      b.skip(2)  // 8-ch modifier
+      speakers8 = speakers(arrangement: Int(b.read(13)), bits: 13)
+    } else {
+      b.skip(8)  // the two channel groups' sample sizes
+      rateCode = Int(b.read(4))
+      // A second group at another rate isn't decoded.
+      let rate2 = Int(b.read(4))
+      guard rate2 == rateCode || rate2 == 15 else { return nil }
+      b.skip(11) // reserved
+      let assignment = Int(b.read(5))
+      guard assignment < mlpAssignments.count else { return nil }
+      speakers6 = mlpAssignments[assignment]
+    }
     let rate = rate(rateCode)
-    b.skip(4)  // reserved
-    b.skip(2)  // 2-ch presentation modifier
-    b.skip(2)  // 6-ch modifier
-    let arrangement6 = Int(b.read(5))
-    b.skip(2)  // 8-ch modifier
-    let arrangement8 = Int(b.read(13))
     guard b.read(16) == 0xB752, rate > 0 else { return nil } // signature
     b.skip(16) // flags
     b.skip(16) // reserved
@@ -80,10 +110,10 @@ struct TrueHdMajorSync {
     b.seek(toBit: (offset + 25) * 8)
     let hasExtension = b.read(8) & 1 == 1
     let extensions = Int(b.read(8) >> 4)
-    let length = 28 + (hasExtension ? 2 + extensions * 2 : 0)
+    // MLP has no extension blocks (its byte 25 is part of other fields).
+    let length = 28 + (word == sync && hasExtension ? 2 + extensions * 2 : 0)
     guard offset + length <= data.count else { return nil }
-    var major = TrueHdMajorSync(sampleRate: rate, speakers6: speakers(arrangement: arrangement6, bits: 5),
-                                speakers8: speakers(arrangement: arrangement8, bits: 13), substreams: max(substreams, 1),
+    var major = TrueHdMajorSync(sampleRate: rate, speakers6: speakers6, speakers8: speakers8, substreams: max(substreams, 1),
                                 length: length)
     major.rateCode = rateCode
     major.substreamInfo = substreamInfo

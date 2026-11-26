@@ -284,8 +284,10 @@ final class AudioFrameSplitter {
           start += 1
           continue
         case .frame(let h):
-          guard start + h.length <= all.count else { return nil }
-          var end = start + h.length
+          // The stream's last frame cut short goes out as it is (the reference reader's way; the
+          // decoder makes what it can of it).
+          guard start + h.length <= all.count || final && h.independent && all.count - start > 4 else { return nil }
+          var end = min(start + h.length, all.count)
           if kind == .ac3, h.independent {
             // Dependent E-AC-3 frames after this one join it.
             while true {

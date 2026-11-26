@@ -601,7 +601,9 @@ final class MxfDemuxer: MediaReader {
     if t.isVideo {
       // A clip-wrapped picture track: its edit units from the index.
       let units = pictureUnits(t, k)
-      for (offset, length) in units {
+      for (offset, whole) in units {
+        // The file's cut last element: its picture goes out short (the decoder conceals the rest).
+        let length = Int(min(Int64(whole), source.size - offset))
         guard length > 0, length < 256 << 20, let data = source.read(offset, length) else { continue }
         // Some writers put several pictures (a GOP) in one element: one packet per picture.
         for range in Self.pictures(data, codec: t.codec, record: t.media.codecPrivate) {
