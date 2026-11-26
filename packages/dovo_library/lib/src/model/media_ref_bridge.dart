@@ -74,6 +74,23 @@ abstract final class MediaRefBridge {
     '3gp': 'video/3gpp',
     'mpg': 'video/mpeg',
     'mpeg': 'video/mpeg',
+    '3g2': 'video/3gpp2',
+    'm2t': 'video/mp2t',
+    'vob': 'video/mpeg',
+    'm2v': 'video/mpeg',
+    'asf': 'video/x-ms-asf',
+    'mxf': 'application/mxf',
+    'wtv': 'video/x-ms-wtv',
+    'dvr-ms': 'video/x-ms-dvr',
+    'dv': 'video/x-dv',
+    'h264': 'video/h264',
+    '264': 'video/h264',
+    'hevc': 'video/h265',
+    'h265': 'video/h265',
+    'ivf': 'video/x-ivf',
+    'y4m': 'video/x-yuv4mpeg',
+    'rm': 'application/vnd.rn-realmedia',
+    'rmvb': 'application/vnd.rn-realmedia-vbr',
   };
 
   /// The MIME type of the v1.1 video extensions, `application/octet-stream` otherwise. Query and

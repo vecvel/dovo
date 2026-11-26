@@ -7,6 +7,7 @@ Picture for every format.
 |---|---|
 | MP4, MOV and M4V in formats iOS plays itself | AVPlayer, as before. Keeps AirPlay video to the TV. |
 | MKV and WebM with H.264 or HEVC video, and AAC, AC3, E-AC3 or MP3 audio | **Native engine**: our own Matroska reader, Apple's hardware decoder, PiP |
+| RealMedia (`.rm`, `.rmvb`, `.ra`): RealVideo 1.0–4.0; Cook, ATRAC3, RealAudio 14.4 / 28.8, Sipro, AAC, AC-3 | **Native engine**: our own RealMedia reader and decoders (see *RealMedia* below) |
 | Everything else | libmpv, as before, until later phases cover it |
 
 The native engine is behind `DOVO_NATIVE_ENGINE`, which is off by default. The owner's builds pass
@@ -209,6 +210,85 @@ Merged into `v1.2-wip`; compile- and harness-checked, on the owner's phone for t
 | `gap-readers` | (running) own MP4/MOV reader, HEVC/ASF reorder, HDR SEI, chained Ogg, DVB/teletext subtitles, lighter TS link probe | — |
 | `gap-audio` | (running) WMA Voice, WMA Pro DRC, WMA Lossless prediction, delay trims, Vorbis > 8 channels, Opus ambisonics | — |
 
+## Containers, raw streams and subtitle files (branch `formats-containers`, 2026-11-26)
+
+Our own readers for the rest of the containers people meet, behind the same `MediaReader`
+interface, plus every common subtitle file. Harness-checked against a reference prober (track detection,
+packet counts, times) and against truncated, corrupted and garbage input; not yet on a device.
+
+**Readers** (`MediaContainer` gains `mxf`, `wtv`, `elementary`, `audioFile`):
+
+- **MXF** (`MxfDemuxer.swift`): OP1a and OP-Atom; header partition after a run-in, partitions from
+  the Random Index Pack or the footer chain, header metadata completed from later partitions,
+  writer junk between KLVs skipped. File-package tracks with their (sub-)descriptors; codecs from
+  the coding labels. Frame- and clip-wrapped essence (clip-wrapped cut into edit units by the
+  index or the sound's block size); several pictures in one element split per picture; D-10
+  AES3 sound unpacked to PCM. Times from the edit rate, long-GOP order from the index's temporal
+  offsets (or the GOP and temporal reference). Seeking: index table (key frame offsets, stream to
+  file offsets through the partitions), else a background KLV pass.
+- **WTV** (`WtvDemuxer.swift`, `DirectShowFormats.swift`): the file system (4 KB / 256 KB sector
+  tables, one or two levels), the timeline's descriptor, timestamp, language and data chunks,
+  times from the first timestamp; seeking through `table.0.entries.time` and the timeline event
+  table, else a bisection. **DVR-MS** goes through `AsfDemuxer` (binary-media streams carry a
+  DirectShow media type).
+- **Raw streams** (`ElementaryStreams.swift`, `ElementaryVideo.swift`, `ElementaryAudio.swift`):
+  Annex B H.264 / HEVC (avcC / hvcC built, presentation order from the picture order counts),
+  VVC, MPEG-1/2 (GOP + temporal reference) and MPEG-4 Part 2 (VOL time base and VOP times), IVF
+  (VP8 / VP9 / AV1), AV1 OBU streams (av1C from the sequence header), YUV4MPEG; ADTS AAC, AC-3 /
+  E-AC-3, DTS (+ DTS-HD substream), MLP / TrueHD, MPEG audio with Xing / Info / VBRI tables of
+  contents and the encoder tag's delay and padding, FLAC (metadata as the configuration, seektable).
+  Frame rate from the stream (VUI, sequence header, VOL, timing info, IVF / Y4M header), else 25
+  fps (29.97 for 480 lines); `ElementaryStreams.frameRateOverride` is the hook for a user choice.
+  Seeking: a background pass over the frames records seek points while the file plays; a seek
+  waits up to 4 s for the pass to reach the target. Files up to 24 MB are indexed at open (exact
+  length). Constant-frame audio (CBR MP3, AC-3, DTS) and PCM seek by arithmetic.
+- **Audio files** (`PcmFiles.swift`): WAV, RF64 / BW64 (ds64, files past 4 GB), Wave64, AIFF /
+  AIFF-C, CAF (desc, kuki, pakt with priming and remainder); MP3 / AC-3 / DTS / ADTS in WAV are
+  walked as raw streams.
+- **3GP / 3G2** through `Mp4Demuxer`: `samr` / `sawb` → `A_AMR/NB` / `A_AMR/WB`, `sevc` / `sqcp` /
+  `ssmv` / `secb` → `A_EVRC` / `A_QCELP` / `A_SMV` / `A_EVRC/B`, `s263` → `V_H263`; timed text
+  as for MP4.
+
+**Codec ids handed out before their decoders exist** (`CodecPlaceholders.swift`; the probe leaves
+such a track out until a decoder registers the id): `A_AMR/NB`, `A_AMR/WB` (the `formats-audio`
+branch's decoders), `A_EVRC`, `A_EVRC/B`, `A_QCELP`, `A_SMV`, `V_JPEG2000`, `V_QUICKTIME/AVdn`
+(VC-3 / DNxHD from MXF, the id MOV's `AVdn` gets), `V_DV`, `V_VC1` (MXF), `V_UNCOMPRESSED`,
+`V_UNCOMPRESSED/Y4M`, `V_VVC`, `A_MLP`, `A_MS/ACM/0006` (A-law), `A_PCM/INT/S8` (AIFF 8-bit).
+`A_PCM/FLOAT/IEEE/BE` now decodes (AIFF-C / CAF big-endian float).
+
+**Routing:** `MediaReaders.extensions` adds mxf, wtv, dvr-ms, the raw video extensions, dts,
+dtshd, mlp, thd, w64, rf64, bw64; `fallbackExtensions` (AVPlayer first, the engine when it
+refuses) adds 3gp / 3g2 and the audio files iOS plays (mp3, aac, ac3, eac3, wav, aiff, caf, flac).
+The Dart lists (`engine_route.dart`, library type table, MIME maps, pickers, thumbnails, stream
+probe, documents wiring) and `ios/Runner/Info.plist` (document types and imported UTIs) match.
+
+**Subtitles** (`SubtitleFiles.swift`, `SubtitleText.swift`, `SubtitleTtml.swift`,
+`SubtitleMp4Text.swift`): SRT, WebVTT (settings, voices, classes, STYLE, X-TIMESTAMP-MAP),
+SSA/ASS, MicroDVD / SubViewer 1 / SubViewer 2 (by content), SAMI (one track per language class),
+TTML / IMSC / DFXP (times, styling, regions), LRC, SBV, MPL2, TMPlayer and VobSub `.idx` / `.sub`.
+Encoding: BOMs, BOM-less UTF-16, UTF-8, then a scored guess over Windows-1250…1256, GBK, Big5,
+Shift-JIS and EUC-KR; `NativeSubtitles.reloadSidecar(_:encoding:)` is the manual override.
+Sidecars: same base name, language / forced / SDH suffixes, `Subs/` and `Subtitles/` folders.
+In containers: Matroska `S_TEXT/WEBVTT`, MP4 `wvtt`, `tx3g` styling and `stpp` (shared TTML).
+
+**Oracle results (2026-11-26)**, the reference prober vs our reader, per track:
+
+| Samples | Result |
+|---|---|
+| MXF: DV + PCM, XDCAM proxy MPEG-4 + A-law, ProRes HDR10, D-10 IMX, J2K DCI, DNxHD OP-Atom (clip-wrapped), XDCAM HD long GOP + 8 × PCM, OP-Atom PCM | Same tracks (data tracks left out), same packet counts, keyframes, bytes and first / last times; clip-wrapped OP-Atom PCM is one packet where the reference cuts three |
+| WTV recording (MPEG-2, 2 × MP2, DVB subtitles) | Same tracks, packet counts, keyframes and times; video and audio bytes match, DVB subtitle bytes differ (the reference reassembles segments) |
+| Raw: H.264 (B-frames, VUI 29.97), HEVC, MPEG-1, MPEG-2, MPEG-4, VP8 / VP9 / AV1 IVF, AV1 OBU, Y4M, ADTS, AC-3, E-AC-3 5.1, DTS, CBR / VBR MP3, FLAC, MLP, TrueHD | Same counts, keyframes and times; bytes differ only where we rewrite (ADTS headers dropped, Annex B to length prefixes) |
+| WAV, RF64, W64, AIFF, CAF | Same bytes and times; PCM goes out in 4096-frame packets (the reference uses 2048 for AIFF / CAF) |
+| 3GP H.263 + AMR-NB, 3G2 MPEG-4 + AMR-NB | Same counts, keyframes and relative times |
+| Subtitles: the public capability testers (SubRip, MicroDVD, SubViewer 1/2, SAMI, WebVTT ×6, MPL2, VPlayer, LRC, SSA/ASS) and our own samples per format and encoding | Same cue counts and times; differences are the reference counting clearing cues (SAMI, LRC) or refusing input we read (TTML sidecars, a WebVTT map in a cue block) |
+
+Seeking (to 1.5 s) and truncated / corrupted / garbage copies of every sample: no crash, no hang.
+
+**Not done / limits:** no DVR-MS sample was available, so that path is compile-checked only; MXF
+AVC-Intra without in-band parameter sets, encrypted MXF and MXF timed text are not read; WTV
+teletext and captions are listed but not decoded; VVC timestamps are decode order (no reordering);
+raw MPEG-2 ignores pulldown flags; the user frame-rate override has no setting in the UI yet.
+
 ## SIMD kernels (branch `neon-kernels`)
 
 Our own NEON kernels for the software decoders' hot loops, written from the codec specifications
@@ -364,3 +444,74 @@ an http(s) link read by range), a disc root folder, its `BDMV` or `VIDEO_TS` fol
   their interleaved blocks as stored; incrementally written UDF (VAT) isn't read; on iOS a disc
   folder can be opened from the app's own folder (Files sharing) but there is no folder picker
   yet, so a `BDMV` folder elsewhere needs a picker that keeps a security-scoped folder bookmark.
+
+## RealMedia (2026-11-26, branch `formats-real`)
+
+RealMedia files play in the native engine with our own reader and decoders; nothing comes from a
+library. The formats have no public specification: the decoders were written from a study of the
+reference implementations and checked against a reference decode, and the number tables they need
+come through the generated-table pipeline (`gen_real_video12_tables.py`, `gen_real_video34_tables.py`,
+`gen_cook_tables.py`, `gen_atrac3_tables.py`, `gen_real_speech_tables.py`; credited on the
+Licences screen). Harness- and oracle-checked on the FATE samples; not yet tried on the phone.
+
+| Format | Code | Status |
+|---|---|---|
+| RealMedia container (`.rm`, `.rmvb`), stand-alone RealAudio (`.ra` v3/v4/v5) | `RealMediaDemuxer`, `RealMediaHeaders` | Packets identical to the reference demuxer on every sample |
+| RealVideo 3.0 / 4.0 (RV30, RV40) | `RealVideo34Decoder`, `…Dsp`, `…Codes`, `…Tables` | **Bit-exact**: every picture identical (RV30 352×240 and 160×120, RV40 576×320 with B-frames), presentation times identical |
+| RealVideo 1.0 / 2.0 (RV10, RV20) | `RealVideo12Decoder` on the H.263 decoder's bit reader, tables, transform and motion compensation | 54–77 dB PSNR per picture (the 8×8 IDCT is not specified exactly); every picture, in order |
+| Cook (RealAudio G2/8): mono, stereo, joint stereo, multichannel | `CookDecoder` | 47.7–97 dB PSNR (noise filling is random by design) |
+| ATRAC3 in RealMedia (joint stereo included) | `Atrac3Decoder` | 122–160 dB PSNR against the current reference |
+| RealAudio 1.0 (14.4) | `RealAudio144Decoder` | **Bit-exact** |
+| RealAudio 2.0 (28.8) | `RealAudio288Decoder` | 112–118 dB PSNR |
+| Sipro 5.0 / 6.5 / 8.5 / 16 kbit/s | `SiproDecoder`, `RealSpeechFilters` | 132–148 dB PSNR |
+| AAC (`raac`/`racp`), AC-3 (`dnet`) in RealMedia | the existing decoders | routed as `A_AAC` / `A_AC3` |
+
+- **Reader** (`RealMediaDemuxer.swift`): the file header, PROP (length, index and data offsets),
+  CONT (title, author, copyright, comment), MDPR per stream with multi-rate MLTI groups (each
+  encoding a track, the first one default) and the logical-fileinfo properties, DATA chunks
+  (several in a row), version 0 and 1 packet headers, and a search for the next good header after
+  damage. Video frames are gathered from whole-frame, multi-frame and sliced packets into the slice
+  table layout Matroska also uses for RealVideo. Audio interleaving is undone a block at a time
+  (28.8's `Int4`, the generic `genr` of Cook and ATRAC3, Sipro's `sipr` with its nibble swap);
+  `vbrs`/`vbrf` AAC packets are split at their length tables; byte-swapped AC-3 is put right.
+  Every audio packet leaves as one codec frame, timed from its block. Seeking uses the INDX
+  chunk's keyframes, or one walk over the packet headers. Track ids follow Matroska (`V_REAL/RV40`,
+  `A_REAL/COOK`, …), so RealVideo in Matroska takes the same decoders.
+- **RealAudio in Matroska:** Matroska stores RealAudio as interleave rows (one row per block) with
+  the RealAudio header as CodecPrivate. The Matroska reader undoes the interleaving with the same
+  shared `RealAudioDeinterleaver` (`RealAudioInterleave.swift`) the RealMedia reader uses: the
+  codec picks the interleaver (Cook and ATRAC3 `genr`, Sipro `sipr`, 28.8 `Int4`), the header gives
+  the geometry (rows, row size, frame and sub-packet sizes). A track whose header is missing or
+  doesn't hold together is marked unusable (held back, never played as noise). `selfcheck` writes
+  the RealMedia samples' raw rows into synthetic Matroska files (Cook stereo and mono, Sipro 8.5
+  and 16k, 28.8) and checks that they decode to exactly the same samples as the RealMedia files,
+  and that a RealAudio track without its header is held back.
+- **RealVideo 3.0 / 4.0:** slice headers with picture size changes (RV30's size list, RV40's
+  coded sizes), intra 4×4 (nine modes from neighbour context codes) and 16×16 with a separate DC
+  block, P 16×16 / 16×8 / 8×16 / 8×8 and 16×16 with separate DC, skip runs, B forward / backward /
+  bidirectional / direct with distance-scaled vectors, third-sample (RV30) and quarter-sample (RV40)
+  luma filters, eighth-sample chroma, RV40's distance-weighted blending, the 4×4 integer transform,
+  both deblocking filters row by row, and presentation order with B-picture times from the picture
+  clock. 576×320 RV40 decodes at about 220 pictures a second on one Mac core.
+- **RealVideo 1.0 / 2.0:** both picture headers (RV10's DC differences and slice positions; RV20's
+  clock, size list and slice addresses), H.263 macroblocks with RV20's advanced intra coding
+  (DC/AC prediction, its own coefficient code), modified quantisation with the chroma quantiser,
+  the in-loop deblocking filter and B pictures (direct, forward, backward, bidirectional).
+- **Cook:** scrambled groups, gain profiles, envelopes, the bit allocation and vector codes,
+  joint stereo coupling and multichannel groups by channel mask; the first two frames prime the
+  overlap.
+- **ATRAC3:** gain control, tonal components, 32-subband spectra with constant- or variable-length
+  codes, four inverse MDCT bands with QMF synthesis, joint stereo matrixing and weighting.
+- **Speech:** 14.4 is integer and bit-exact; 28.8's backward-adaptive synthesis and gain predictors
+  (hybrid windows, Levinson-Durbin); Sipro's four modes with their postfilters.
+- **Also fixed on the way:** the shared H.263 / MPEG-4 motion vector code had wrong codes for
+  differences 17–32 (it broke RV10/RV20 and any H.263 or MPEG-4 Part 2 stream with large vectors).
+- **Harness:** `audiopcm`, `videoyuv` and `packets` modes (see `main.swift`); every decoder was also
+  fed truncated and byte-flipped packets (eight to ten seeds per sample) without a crash or hang.
+- **Limits:** RealAudio Lossless (`LSD:`, `A_REAL/RALF`) has no decoder, so those files stay
+  refused; RV10's overlapped motion compensation variant (sub-version micro 2) is not done; RealVideo
+  6 (`.rmhd`) is not part of RealMedia's classic formats and is not handled; a damaged final
+  interleave block is dropped rather than zero-filled.
+- **Routing:** `.rm`, `.rmvb` and `.ra` go to the native engine (`nativeEngineExtensions`; `.ra` is
+  the one audio-only extension there, since nothing else plays it on iOS, and the library files it
+  as audio). `.ram` is a RealMedia playlist of links, not audio, and stays out.

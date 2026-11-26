@@ -9,18 +9,31 @@ enum EngineRoute {
   mpv,
 }
 
-/// File extensions iOS plays itself: MP4, MOV, M4V, M4A, MP3, AAC, WAV, CAF and HLS playlists.
-/// Everything else (MKV, AVI, WebM, FLV, WMV, …) is libmpv's.
-const Set<String> avPlayerExtensions = {'mp4', 'mov', 'm4v', 'm4a', 'mp3', 'aac', 'wav', 'caf', 'm3u8'};
+/// File extensions iOS plays itself: MP4, MOV, M4V, 3GP / 3G2, M4A, MP3, AAC, AC-3 / E-AC-3, WAV,
+/// AIFF, CAF, FLAC and HLS playlists. Everything else (MKV, AVI, WebM, FLV, WMV, …) is libmpv's.
+const Set<String> avPlayerExtensions = {
+  'mp4', 'mov', 'm4v', '3gp', '3g2', 'm4a', 'mp3', 'aac', 'ac3', 'eac3', 'ec3', 'wav', 'aif', 'aiff', 'aifc', //
+  'caf', 'flac', 'm3u8', //
+};
 
 /// Containers the native engine (dovo_avplayer's own readers for Matroska / WebM, MPEG-TS / M2TS,
-/// MPEG program streams (`.mpg`, `.mpeg`, DVD `.vob`), AVI, FLV, Ogg video and ASF, with Apple's
-/// hardware decoders and Dovo's own) may play when it is on
-/// (docs/v1.2/player/NATIVE_ENGINE.md): local files and http(s) links. The native probe decides per
-/// file (a WMV with VC-1 video, an Xvid AVI, a Theora OGV are refused); whatever it can't play goes
-/// to libmpv as before. Audio-only extensions are left out: the native engine plays video files.
+/// MPEG program streams (`.mpg`, `.mpeg`, DVD `.vob`), AVI, FLV, Ogg, ASF / DVR-MS, MXF, WTV,
+/// RealMedia, raw elementary streams and audio files, with Apple's hardware decoders and Dovo's
+/// own) may play when it is on (docs/v1.2/player/NATIVE_ENGINE.md): local files and http(s) links.
+/// The native probe decides per file (a codec without a decoder yet, an audio-only file while the
+/// engine still needs a video track); whatever it refuses goes to libmpv as before. The formats iOS
+/// plays itself ([avPlayerExtensions]: MP3, AAC, WAV, CAF…) stay with AVPlayer.
 const Set<String> nativeEngineExtensions = {
   'mkv', 'webm', 'ts', 'm2ts', 'mts', 'm2t', 'avi', 'flv', 'ogv', 'asf', 'wmv', 'mpg', 'mpeg', 'vob', //
+  // Broadcast, professional and Windows recordings.
+  'mxf', 'wtv', 'dvr-ms', //
+  // Raw elementary video streams.
+  'h264', '264', 'avc', 'h265', 'hevc', '265', 'vvc', '266', 'ivf', 'obu', 'y4m', 'm2v', 'mpv', //
+  // Other video formats with readers or decoders of their own.
+  'rm', 'rmvb', 'dv', 'bik', 'bk2', 'smk', //
+  // Audio files and raw audio streams AVPlayer doesn't take.
+  'dts', 'mlp', 'thd', 'w64', 'rf64', 'ogg', 'oga', //
+  'opus', 'wma', 'ra', 'amr', 'awb', 'ape', 'wv', 'tta', 'mpc', 'dsf', 'dff', //
   ...discExtensions,
 };
 
@@ -30,11 +43,13 @@ const Set<String> nativeEngineExtensions = {
 /// `LibraryRepository.discEntryPath`). The native side also takes the disc's folder itself.
 const Set<String> discExtensions = {'iso', 'bdmv', 'ifo'};
 
-/// MP4 / QuickTime files AVPlayer plays itself; with the native engine on, one AVPlayer refuses
+/// MP4 / QuickTime and audio files AVPlayer plays itself; with the native engine on, one AVPlayer refuses
 /// (DTS, TrueHD, FLAC, Opus or PCM sound, MPEG-2 or VP9 video, …) goes to the native engine's own
 /// MP4 reader before libmpv. They still route to AVPlayer first ([routeFor]); [nativeFallbackFor]
 /// tells the native side it may take them over.
-const Set<String> nativeFallbackExtensions = {'mp4', 'm4v', 'mov'};
+const Set<String> nativeFallbackExtensions = {
+  'mp4', 'm4v', 'mov', '3gp', '3g2', 'mp3', 'aac', 'ac3', 'eac3', 'ec3', 'wav', 'aif', 'aiff', 'aifc', 'caf', 'flac', //
+};
 
 /// Whether [source] may fall back from AVPlayer to the native engine (an MP4 / MOV file or link
 /// while [nativeEngine] is on): `canPlay` then answers for the native engine when AVFoundation says
@@ -91,8 +106,8 @@ String? avPlayerUrlFor(MediaSource source) {
 }
 
 /// Subtitle files libmpv loads next to a local file by itself (`sub-auto`). AVPlayer loads none,
-/// so a file that has one plays on libmpv.
-const Set<String> sidecarSubtitleExtensions = {'srt', 'ass', 'ssa', 'vtt', 'sub'};
+/// so a file that has one plays on libmpv (the native engine loads them itself).
+const Set<String> sidecarSubtitleExtensions = {'srt', 'ass', 'ssa', 'vtt', 'sub', 'idx', 'smi'};
 
 /// The local file path of [source] (a plain path or a `file:` URL), or null for anything else.
 String? localPathOf(MediaSource source) {

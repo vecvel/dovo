@@ -24,7 +24,7 @@ NATIVE_ENGINE.md. Everything is compile- and harness-checked only until the test
 | `formats-audio` | Paused, not compiled | TTA and DSD written; AMR, APE, WavPack, Musepack, AC-4, MPEG-H to do |
 | `formats-real` | Paused, not compiled | Reader written; RealVideo 1–4, Cook, ATRAC3, Sipro, RealAudio decoders to do |
 | `formats-video` | Paused, not compiled | Cinepak, MS Video-1/RLE, Apple classics written; DV, Indeo, SVQ1/3, DNxHD, FFV1, HuffYUV, Ut Video, Bink, Smacker to do |
-| `formats-containers` | Paused, not compiled | Sidecar subtitles, WebVTT/TTML/tx3g, file types written; MXF, WTV/DVR-MS, raw streams, 3GP checks to do |
+| `formats-containers` | Done, harness-checked (2026-11-26) | MXF, WTV/DVR-MS, raw streams, audio files, 3GP, subtitle files and file types; DVR-MS untested (no sample); device test pending |
 
 ### Blu-ray and DVD discs (branch `bluray`, 2026-11-26, not merged)
 
@@ -126,10 +126,9 @@ yet**. Resume each one by building the harness first, then continuing the list b
 - [ ] `formats-video`: Cinepak, MS Video-1/RLE, the Apple classic codecs (RLE, SMC, RPZA) and a
       shared decoded-frame output are written. DV, Indeo 3/4/5, SVQ1/3, DNxHD/HR, FFV1,
       HuffYUV, Ut Video, Bink and Smacker are not started.
-- [ ] `formats-containers`: sidecar subtitles (SRT, VTT, ASS, MicroDVD, SubViewer, SAMI, TTML,
-      LRC, SBV, MPL2, TMPlayer), WebVTT/TTML/tx3g in MP4 and MKV, the file types in Info.plist,
-      and the Dart routing and library classification are written. MXF, WTV/DVR-MS, the raw
-      elementary-stream readers and 3GP checks are not started.
+- [x] `formats-containers`: everything in the brief written and harness-checked against
+      the reference prober (see NATIVE_ENGINE.md, "Containers, raw streams and subtitle files"). DVR-MS has
+      no sample yet; the device pass is still to do.
 
 ## 3. Test pass (one pass, after the merge)
 

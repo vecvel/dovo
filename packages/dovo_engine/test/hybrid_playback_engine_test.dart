@@ -257,13 +257,24 @@ void main() {
         expect(host.opened, isEmpty);
       });
 
-      test('an MKV link asks the native side; an RMVB still goes straight to libmpv', () async {
+      test('an MKV link asks the native side; a DivX still goes straight to libmpv', () async {
         await native.open(MediaSource.network('https://cdn.example/a.mkv'));
         expect(native.activeKind, PlaybackEngineKind.avPlayer);
         expect(host.canPlayUrls, ['https://cdn.example/a.mkv']);
-        await native.open(MediaSource.file('/m/a.rmvb'));
+        await native.open(MediaSource.file('/m/a.divx'));
         expect(native.activeKind, PlaybackEngineKind.mpv);
         expect(host.canPlayUrls, hasLength(1));
+      });
+
+      test('MXF, raw streams and audio files ask the native side; a refusal plays on libmpv', () async {
+        await native.open(MediaSource.file('/m/a.mxf'));
+        expect(native.activeKind, PlaybackEngineKind.avPlayer);
+        host.playable = false;
+        for (final name in ['b.h264', 'c.dts', 'd.thd', 'e.wtv']) {
+          await native.open(MediaSource.file('/m/$name'));
+          expect(native.activeKind, PlaybackEngineKind.mpv, reason: name);
+        }
+        expect(host.canPlayUrls, hasLength(5));
       });
 
       test('an MKV with a subtitle file next to it stays native (the native engine loads it)', () async {
