@@ -138,20 +138,44 @@ video/audio decoders) is compile-checked only until the full test pass.
 | **DTS:X height channels, DTS-HD MA 176.4/192 kHz, TrueHD Atmos bed** | Written to match the reference decoder, but the installed reference build does not decode DTS:X heights and no 192 kHz / Atmos samples were tested. | Build a current reference decoder from its official source for the test pass, and find real samples. |
 | **Bit-exactness of everything added in phase 5** | DTS extensions (XCH, XXCH, X96, XBR), the readers, AirPlay and the new decoders are compile-only. | The full test pass: re-run the DTS/TrueHD bit-exact regressions first, then readers vs `ffprobe`, then playback on the simulator and the phone. |
 
-### Known gaps in what we built
+### Known gaps in what we built (status 2026-11-26)
 
-- **DTS:** XLL peak-bit-rate buffering (frames split across substreams) is not implemented; a core carried only inside the extension substream (no backward-compatible core) is not decoded; LFF = 1 (128× LFE) uses the floating-point D.8 filter because the reference has no integer version.
-- **TrueHD:** Atmos major-sync extension blocks were fixed without a sample to confirm.
-- **Readers (5a):** untested on real files. Riskiest: TS seeking on Blu-ray rips, the TrueHD/AC-3 split in M2TS, Blu-ray LPCM channel order, HEVC parameter parsing for HDR, AVI with B-frames. Approximations: HEVC in AVI uses decode order as display order; H.264/HEVC in ASF takes stored times as presentation times; AVI seeks to non-refresh keyframes may shift video by a frame or two. Not handled: HDR mastering/light-level data from inside the stream, chained Ogg, DVB and teletext subtitles. Opening a TS link can read up to 24 MB to find its formats.
-- ~~**Audio-only files** never play on the native engine~~ — **closed in step 6:** audio-only files play, and an audio track the engine can't decode no longer refuses the whole file.
-- **AirPlay (4):** inside split long GOPs, seeking can show artifacts until the next keyframe; E-AC-3 7.1 channel signalling and the WebVTT time mapping for fMP4 are unverified; whether iOS has AC-3/E-AC-3 encoders shows only on a device (else AAC 5.1/7.1); H.264 10-bit can likely not be decoded on iPhone, so those casts hand back to the phone; snapshot, frame stepping and PiP are off while casting; the phone keeps the last frame under the AirPlay placeholder. Needs a real Apple TV test (hand-over, permission prompt, HomePod fallback, seeking, track switching, HDR10/HLG/Dolby Vision 5 and 8.1).
-- ~~Still on libmpv until step 6~~ — **closed on iOS:** there is no libmpv in the iOS app; a format no reader or decoder covers fails as unsupported instead of falling back. The format branches (`formats-*`) are what closes the remaining formats.
+Done items stay listed (struck through) so the history is visible; the open ones say what is left
+and how it gets checked.
 
-### Gap-closing round (2026-11-25): merged, waiting for the test pass
+- ~~**DTS:** XLL peak-bit-rate buffering, a core carried only inside the extension substream, the
+  integer 128× LFE~~ — **closed** (`gap-dts`) and **verified bit-exact 2026-11-26** against the
+  reference decoder on the 18 streams of the DTS test suite (core, XCH, XXCH, X96, XBR, XLL at
+  48 and 96 kHz, XLL over X96 and XCH, DTS-ES, DTS-HD MA 7.1): every sample identical. Found
+  and fixed during that check: DTS-HD files (`DTSHDHDR`) now read only their stream data chunk
+  (the spare silent frame after it played as an extra frame), lossless-only DTS-HD files (no core)
+  open, and 192 kHz lossless streams output both frequency bands (half the samples came out).
+- ~~**TrueHD:** Atmos major-sync extension blocks unconfirmed~~ — **verified 2026-11-26:** the
+  Atmos test stream's 7.1 bed is bit-exact against the reference decoder, as are the other TrueHD
+  test streams (see TRUEHD_MONO below).
+- **Readers (5a).** Closed: HEVC/ASF reordering, HDR mastering and light-level SEI, chained Ogg,
+  DVB and teletext subtitles, a lighter TS link probe (`gap-readers`); mid-stream layout changes
+  (`gap-fixes-2`); MPEG-PS video and TS past 13.25 h (`reader-fixes`). Checked against the
+  reference prober on the test media (`formats-containers`). **Still open:** real-file checks
+  of TS seeking on Blu-ray rips, the TrueHD/AC-3 split in M2TS, Blu-ray LPCM channel order and
+  AVI with B-frames (no such rips in the test media; the owner's library in the test pass);
+  approximations that stay by design: AVI seeks to non-refresh keyframes may shift video by a
+  frame or two.
+- ~~**Audio-only files** never play on the native engine~~ — **closed in step 6.**
+- **AirPlay (4).** Closed in code: PGS and sidecar subtitles on the TV, every container, mid-stream
+  format changes, 10-bit/4:2:2 through software decode, PiP, snapshot and frame step while
+  casting (`gap-airplay`, `gap-fixes-2`). **Still open, Apple TV only:** hand-over, permission
+  prompt, HomePod fallback, seeking inside split long GOPs, track switching, E-AC-3 7.1
+  signalling, WebVTT time mapping, whether the iPhone has AC-3/E-AC-3 encoders, HDR10/HLG/Dolby
+  Vision 5 and 8.1.
+- ~~Still on libmpv until step 6~~ — **closed on iOS:** no libmpv in the iOS app.
 
-Every branch below is merged into `v1.2-wip` (gap-fixes-2 through `reader-fixes`, 2026-11-25);
-they are compile- and harness-checked only, so the limits above stay listed until the single test
-pass confirms them.
+### Gap-closing round (2026-11-25): merged
+
+Every branch below is merged into `v1.2-wip` (gap-fixes-2 through `reader-fixes`, 2026-11-25).
+The DTS and TrueHD parts were verified against the reference decoder on 2026-11-26 (above); the
+"Still open" column is what each branch left, each item either being worked or waiting for a
+device or Apple TV check, as marked in ENGINE_TODO.md.
 
 | Branch | Closes | Still open after it |
 |---|---|---|
