@@ -168,7 +168,12 @@ class _ExportSheetState extends ConsumerState<ExportSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _SheetHeader(busy: busy, onClose: _pop),
+            DovoSheetHeader(
+              title: ExportStrings.sheetTitle,
+              showClose: !busy,
+              closeKey: const ValueKey('export-close'),
+              onClose: _pop,
+            ),
             const SizedBox(height: DovoSpacing.sm),
             switch (state) {
               ExportUiIdle() => const ExportCheckingView(),
@@ -216,35 +221,6 @@ class _ExportSheetState extends ConsumerState<ExportSheet> {
       ),
     );
   }
-}
-
-class _SheetHeader extends StatelessWidget {
-  const _SheetHeader({required this.busy, required this.onClose});
-
-  final bool busy;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: DovoSpacing.sm),
-        child: Row(
-          children: [
-            Expanded(
-              child: Semantics(header: true, child: Text(ExportStrings.sheetTitle, style: DovoTextStyles.sheetTitle)),
-            ),
-            if (!busy)
-              DovoIconButton(
-                key: const ValueKey('export-close'),
-                icon: DovoIcons.close,
-                size: 30,
-                iconSize: 17,
-                variant: DovoIconButtonVariant.toolbar,
-                tooltip: ExportStrings.close,
-                onPressed: onClose,
-              ),
-          ],
-        ),
-      );
 }
 
 /// The side-file options of the export's Captions section (AIS-21, D-54): shown once SRT or VTT

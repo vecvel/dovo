@@ -57,7 +57,7 @@ Future<void> reveal(WidgetTester tester, Finder target) async {
 }
 
 Future<void> section(WidgetTester tester, String label) async {
-  final target = find.descendant(of: find.byType(DovoSegmentedControl<AdjustSection>), matching: find.text(label));
+  final target = find.descendant(of: find.byType(DovoTabs<AdjustSection>), matching: find.text(label));
   await tester.ensureVisible(target);
   await tester.pump();
   await tester.tap(target);

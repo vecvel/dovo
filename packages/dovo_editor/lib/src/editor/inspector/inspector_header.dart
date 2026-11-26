@@ -2,7 +2,8 @@
 //
 // InspectorHeader (ux.md §9.3): back (returns to the tool list), the panel title (one line,
 // ellipsis), reset (asks first only when keyframes would be removed), the keyframe-all toggle (when
-// the panel has keyframable rows) and done.
+// the panel has keyframable rows) and close. It looks like every sheet's header (title, close and
+// the bar line, owner 2026-11-26).
 //
 // Panels own their reset and keyframe-all behaviour and publish it to the header the host draws:
 //
@@ -29,8 +30,8 @@ abstract final class InspectorStrings {
   /// Reset.
   static const String reset = 'Reset';
 
-  /// Done.
-  static const String done = 'Done';
+  /// Close (back to the timeline).
+  static const String close = 'Close';
 
   /// Keyframe every property of the panel.
   static const String keyframeAll = 'Keyframe all';
@@ -212,7 +213,7 @@ class _InspectorHeaderActionsPublisherState extends State<InspectorHeaderActions
   Widget build(BuildContext context) => widget.child;
 }
 
-/// Back, title, reset, keyframe-all and done (ux.md §9.3).
+/// Back, title, reset, keyframe-all and close (ux.md §9.3), drawn like a sheet header.
 class InspectorHeader extends StatelessWidget {
   /// Creates the header.
   const InspectorHeader({super.key, required this.title, this.onBack, this.onDone, this.actions = InspectorHeaderActions.none});
@@ -223,7 +224,7 @@ class InspectorHeader extends StatelessWidget {
   /// Back to the tool list.
   final VoidCallback? onBack;
 
-  /// Done.
+  /// Closes the panel and its tool.
   final VoidCallback? onDone;
 
   /// The panel's reset and keyframe-all.
@@ -251,58 +252,59 @@ class InspectorHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kf = actions.keyframeAll;
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: height),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.xs),
-        child: Row(
-          children: [
-            if (onBack != null)
-              DovoIconButton(
-                icon: DovoIcons.back,
-                iconSize: 18,
-                size: 36,
-                tooltip: InspectorStrings.back,
-                onPressed: onBack,
-              ),
-            const SizedBox(width: DovoSpacing.xs),
-            Expanded(
-              child: Semantics(
-                header: true,
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: DovoTextStyles.headline.copyWith(fontFamily: DovoFonts.family),
+    return DovoBarEdge(
+      color: DovoColors.surface,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: height),
+        child: Padding(
+          // The sheet header's insets: the title starts at the 16 pt content edge, or after back.
+          padding: EdgeInsets.fromLTRB(onBack == null ? DovoSpacing.lg : DovoSpacing.sm, 2, DovoSpacing.sm, 6),
+          child: Row(
+            children: [
+              if (onBack != null) ...[
+                DovoIconButton(
+                  icon: DovoIcons.back,
+                  iconSize: 18,
+                  size: 36,
+                  tooltip: InspectorStrings.back,
+                  onPressed: onBack,
+                ),
+                const SizedBox(width: DovoSpacing.xs),
+              ],
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: DovoTextStyles.sheetTitle),
                 ),
               ),
-            ),
-            if (actions.onReset != null)
-              DovoIconButton(
-                icon: DovoIcons.reset,
-                iconSize: 20,
-                size: 36,
-                tooltip: InspectorStrings.reset,
-                onPressed: () => _reset(context),
-              ),
-            if (kf != null)
-              KeyframeToggle(
-                status: kf,
-                property: InspectorStrings.keyframeAll,
-                showJumps: false,
-                size: 36,
-                onToggle: actions.onKeyframeAll,
-              ),
-            if (onDone != null)
-              DovoIconButton(
-                icon: DovoIcons.check,
-                iconSize: 20,
-                size: 36,
-                variant: DovoIconButtonVariant.tonal,
-                tooltip: InspectorStrings.done,
-                onPressed: onDone,
-              ),
-          ],
+              const SizedBox(width: DovoSpacing.sm),
+              if (actions.onReset != null)
+                DovoIconButton(
+                  icon: DovoIcons.reset,
+                  iconSize: 20,
+                  size: 36,
+                  tooltip: InspectorStrings.reset,
+                  onPressed: () => _reset(context),
+                ),
+              if (kf != null)
+                KeyframeToggle(
+                  status: kf,
+                  property: InspectorStrings.keyframeAll,
+                  showJumps: false,
+                  size: 36,
+                  onToggle: actions.onKeyframeAll,
+                ),
+              if (onDone != null)
+                DovoIconButton(
+                  icon: DovoIcons.close,
+                  size: 30,
+                  iconSize: 17,
+                  variant: DovoIconButtonVariant.toolbar,
+                  tooltip: InspectorStrings.close,
+                  onPressed: onDone,
+                ),
+            ],
+          ),
         ),
       ),
     );

@@ -91,17 +91,24 @@ void main() {
     expect(tester.getRect(find.byType(ListView)).bottom, 874, reason: 'no fixed band under the list');
   });
 
-  testWidgets('the header shows the bar line only once the content scrolls', (tester) async {
+  testWidgets('the header always shows the bar line, at the top and scrolled', (tester) async {
     final context = await _pumpHost(tester);
     showDovoSheet<void>(context, title: 'Options', builder: (_) => _rows());
     await tester.pumpAndSettle();
-    expect(_headerLine(tester).color.a, 0, reason: 'no line at the top');
+    expect(_headerLine(tester).color, DovoColors.barSeparator, reason: 'shown at the top');
+    expect(_headerLine(tester).width, DovoBorders.width);
     await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -200));
     await tester.pumpAndSettle();
     expect(_headerLine(tester).color, DovoColors.barSeparator);
-    expect(_headerLine(tester).width, DovoBorders.width);
-    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, 600));
+  });
+
+  testWidgets('a header the content draws runs over the content padding, edge to edge', (tester) async {
+    final context = await _pumpHost(tester);
+    showDovoSheet<void>(context, builder: (_) => Column(children: [const DovoSheetHeader(title: 'Markers'), _rows()]));
     await tester.pumpAndSettle();
-    expect(_headerLine(tester).color.a, 0, reason: 'gone back at the top');
+    final sheet = tester.getRect(find.byType(DovoSheetHeader));
+    final bar = tester.getRect(find.descendant(of: find.byType(DovoSheetHeader), matching: find.byType(DovoBarEdge)));
+    expect(bar.width, sheet.width + 32, reason: 'widened over the 16 pt padding on both sides');
+    expect(tester.getTopLeft(find.text('Markers')).dx, bar.left + 16, reason: 'the title keeps the 16 pt content edge');
   });
 }

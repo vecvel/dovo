@@ -185,6 +185,13 @@ class DovoRowBleed extends InheritedWidget {
     return bleed <= 0 ? row : _RowBleedBox(bleed: bleed, child: row);
   }
 
+  /// [child] widened over the whole side padding at [context], so a bar inside the content (a
+  /// sheet header drawn by the content itself) runs from edge to edge of the sheet.
+  static Widget edgeToEdge(BuildContext context, Widget child) {
+    final padding = context.dependOnInheritedWidgetOfExactType<DovoRowBleed>()?.padding ?? 0;
+    return padding <= 0 ? child : _RowBleedBox(bleed: padding, child: child);
+  }
+
   @override
   bool updateShouldNotify(DovoRowBleed oldWidget) => oldWidget.padding != padding;
 }
