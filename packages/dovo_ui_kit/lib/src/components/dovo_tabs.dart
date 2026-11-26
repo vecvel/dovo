@@ -6,13 +6,16 @@ import '../foundation/dovo_internal.dart';
 import 'dovo_chips.dart';
 import 'dovo_menu.dart';
 import 'dovo_pressable.dart';
+import 'dovo_row_layout.dart';
 
 /// Text tabs that switch between sections of one panel or sheet (owner 2026-11-26): the labels
 /// sit in a row from the content edge, the selected one in the primary text colour with a 2 pt red
 /// line under it, the others secondary, all over one hairline. Choosing a value (a quality, a mode
 /// that changes the media) stays a [DovoSegmentedControl]; tabs only change what is shown.
 ///
-/// The row scrolls sideways when the labels are wider than the space.
+/// The row scrolls sideways when the labels are wider than the space. A [trailing] control (a
+/// compare button) sits at the row's end, and the hairline runs under it too, from edge to edge of
+/// the sheet or panel like the header's line.
 class DovoTabs<T> extends StatelessWidget {
   const DovoTabs({
     super.key,
@@ -21,6 +24,7 @@ class DovoTabs<T> extends StatelessWidget {
     required this.onChanged,
     this.semanticLabel,
     this.enabled = true,
+    this.trailing,
   });
 
   final T value;
@@ -32,6 +36,9 @@ class DovoTabs<T> extends StatelessWidget {
 
   /// False dims the tabs and ignores taps.
   final bool enabled;
+
+  /// A control at the end of the row, over the same line.
+  final Widget? trailing;
 
   /// Space between two labels.
   static const double gap = 20;
@@ -45,31 +52,46 @@ class DovoTabs<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     if (options.isEmpty) return const SizedBox.shrink();
     final height = context.isTouchPlatform ? DovoSpacing.minTapTarget : 36.0;
-    return Semantics(
-      container: true,
-      label: semanticLabel,
-      child: DecoratedBox(
-        decoration: const BoxDecoration(border: Border(bottom: DovoBorders.hairline)),
-        child: SizedBox(
-          height: height,
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var i = 0; i < options.length; i++) ...[
-                  if (i > 0) const SizedBox(width: gap),
-                  _Tab(
-                    option: options[i],
-                    selected: options[i].value == value,
-                    onTap: enabled && options[i].enabled ? () => onChanged(options[i].value) : null,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                container: true,
+                label: semanticLabel,
+                child: SizedBox(
+                  height: height,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (var i = 0; i < options.length; i++) ...[
+                          if (i > 0) const SizedBox(width: gap),
+                          _Tab(
+                            option: options[i],
+                            selected: options[i].value == value,
+                            onTap: enabled && options[i].enabled ? () => onChanged(options[i].value) : null,
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
-                ],
-              ],
+                ),
+              ),
             ),
-          ),
+            if (trailing case final trailing?) ...[const SizedBox(width: DovoSpacing.sm), trailing],
+          ],
         ),
-      ),
+        // The line under the tabs runs over the content padding, edge to edge.
+        DovoRowBleed.edgeToEdge(
+          context,
+          SizedBox(height: DovoBorders.hairline.width, child: ColoredBox(color: DovoBorders.hairline.color)),
+        ),
+      ],
     );
   }
 }

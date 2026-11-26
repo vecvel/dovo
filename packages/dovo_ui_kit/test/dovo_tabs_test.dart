@@ -51,7 +51,8 @@ void main() {
       expect(_line(tester, 'Detail'), DovoColors.primary);
       expect(_line(tester, 'Light'), isNull);
       expect(tester.getSize(find.byType(DovoTabs<_Section>)).height,
-          surface.platform == TargetPlatform.iOS || surface.platform == TargetPlatform.android ? DovoSpacing.minTapTarget : 36);
+          (surface.platform == TargetPlatform.iOS || surface.platform == TargetPlatform.android ? DovoSpacing.minTapTarget : 36) + DovoBorders.hairline.width,
+          reason: 'the tap row plus the line under it');
       expectNoErrors(tester);
     });
   }
