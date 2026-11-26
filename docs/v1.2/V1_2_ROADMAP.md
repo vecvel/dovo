@@ -62,6 +62,10 @@
 - **Document:** [`docs/v1.2/BUILD_PLAN.md`](BUILD_PLAN.md) §1B (AUD-01 to AUD-09).
 - **Summary:** Dovo is one app for files, audio, video, photos and documents, so audio becomes a full pillar: an Audio tab with Songs, Albums and Artists read from the files' own tags and artwork, a full audio player and mini player with background, lock-screen and AirPlay playback, audio playlists and the queue, embedded and synced lyrics, and an Audio section in the Edit hub (trim, cut, fade, join, normalise, convert, ringtone, extract audio from a video). It builds on the native engine's audio decoders. iOS first, Android on the Windows lane.
 
+### Share on Wi-Fi (added 2026-11-26, slice S11)
+- **Document:** [`docs/v1.2/BUILD_PLAN.md`](BUILD_PLAN.md) §1C (SHR-01 to SHR-08).
+- **Summary:** share what you play with people on the same Wi-Fi: nearby Dovo devices find the share and play it, anyone without Dovo opens a link or QR code in a browser, and Watch together keeps everyone's playback in sync. It reuses the engine's AirPlay stream packager and Apple's own Network framework; local network only, off until you start it.
+
 ---
 
 ### Also in 1.2.0: speed test provider fallback
