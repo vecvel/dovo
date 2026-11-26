@@ -214,6 +214,24 @@ and how it gets checked.
   wrapping and 16-bit truncation. Also fixed: the same precedence slip in WMA Pro's quantiser
   step for 24-bit streams. Left: `avi_wmv2_mp3_212577.AVI` differs in 4 of 120 pictures (±1–4 on
   a few dozen samples around one macroblock edge, 82.7 dB worst).
+- ~~**Robustness** (crashes, hangs and memory on damaged files; paused midway)~~ — **closed
+  2026-11-26 (`step3-robustness`):** corpus of 851 files with 0 crashes, hangs or memory
+  overruns (67 MB peak), nine fuzz rounds of up to 348 000 mutations over the 68 seeds with every find
+  fixed and kept in `tool/native_codecs/regress/`, an address-sanitizer pass, concealment checked
+  on damaged clips of every software video decoder (details in "Robustness" below).
+- ~~**MPEG-2 field pictures** (13.8 dB on `mpeg2_field_encoding.ts`, 15–21 dB and 30 pictures
+  missing on `t.mpg`)~~ — **closed 2026-11-26:** pictures spread over several TS packets kept
+  whole, both fields of a frame in one packet, and skipped macroblocks of B field pictures
+  predicting from the field of the same parity. Both files now sit at the 66–70 dB of every
+  MPEG-2 stream (the reference's own IDCT; MPEG-2 is not bit-exact anywhere). The last picture of
+  `mpeg2_field_encoding.ts` is cut by the file; both decoders conceal it, differently (25 dB).
+- ~~**WMA Pro** output inverted (−4 dB); **WMA 1/2 and WMA Lossless** short at the end~~ —
+  **closed 2026-11-26:** WMA Pro equal to the reference within float rounding; the frames a WMA
+  or WMA Lossless decoder still holds at the end of the file play (`NativePcmDecoder.drain`).
+- ~~**`dovi-p7.ts` one frame short at the end**~~ — **closed 2026-11-26:** the final untimed
+  picture is timed after the latest picture instead of repeating a B-picture's time.
+- **DTS:X** (`dtsx_7.1.4_24bit.dts`): we output the 7.1.4 presentation, the reference its embedded
+  7.1 downmix (L, R, Ls, Rs carry 0.7071 × the heights). Checked to one LSB; stays by design.
 - **Readers (5a).** Closed: HEVC/ASF reordering, HDR mastering and light-level SEI, chained Ogg,
   DVB and teletext subtitles, a lighter TS link probe (`gap-readers`); mid-stream layout changes
   (`gap-fixes-2`); MPEG-PS video and TS past 13.25 h (`reader-fixes`). Checked against the
@@ -623,10 +641,10 @@ Licences screen). Harness- and oracle-checked on the FATE samples; not yet tried
   the one audio-only extension there, since nothing else plays it on iOS, and the library files it
   as audio). `.ram` is a RealMedia playlist of links, not audio, and stays out.
 
-## Robustness (branch `robustness`, in progress, paused 2026-11-25)
+## Robustness (branch `step3-robustness`, 2026-11-26)
 
 Goal: the readers and decoders never crash, hang or use unbounded memory on broken, truncated or
-hostile files, and recover wherever a reference decoder does.
+hostile files, and play as much of them as a reference player does.
 
 **Tools** (`packages/dovo_avplayer/tool/native_codecs/`; test media stays outside the repo in
 `~/Desktop/vecvel/dovo-test-media/`):
@@ -635,58 +653,102 @@ hostile files, and recover wherever a reference decoder does.
   with a time and a memory limit (exit 98 / 97), so a trap, a hang or runaway memory is recorded.
 - `corpus.py`: every corpus file through `probe`, compared with the reference tools (container,
   tracks, packet counts, decoded frame and sample counts, PSNR / SNR of the output). Writes
-  `report.tsv`, `report.json` and `summary.txt`.
+  `report.tsv`, `report.json` and `summary.txt` (with the peak memory of the heaviest file).
 - `fuzz.py`: mutations of small seed files (byte and bit flips, truncation, corrupted length
   fields, duplicated / removed / overwritten chunks), per reader and per decoder (packet bundles).
-  Failing inputs are saved under the test-media folder and replay with `replay`.
-- `make_seeds.sh`: writes the 46 seed files.
-- `run.sh` takes `DOVO_HARNESS_OUT`, `DOVO_HARNESS_FLAGS` (`-g`, `-sanitize=address`) and
-  `DOVO_HARNESS_BUILD_ONLY`.
+- `regress/` and `regress.sh`: every fixed fuzz finding as a small gzipped input (reader inputs
+  shrunk with `minimise.py`), replayed each in its own process; all must end cleanly.
+- `make_seeds.sh`: writes the seed files (68 in the test-media folder).
+- `run.sh` takes `DOVO_HARNESS_OUT`, `DOVO_HARNESS_FLAGS`, `DOVO_HARNESS_CFLAGS` (clang flags for
+  the C kernels) and `DOVO_HARNESS_BUILD_ONLY`. Address-sanitizer build:
+  `DOVO_HARNESS_FLAGS="-g -sanitize=address -Xllvm -asan-globals=0"`,
+  `DOVO_HARNESS_CFLAGS="-g -fsanitize=address"`. Global redzones stay off for Swift: the compiler
+  sizes a statically laid-out array of `(UInt32, UInt8)` tuples by its last element's size, not
+  its stride, so copying such a table (the VC-1 code tables) reads as a 3-byte overflow (a
+  toolchain false positive, reproduced with a ten-line program). Heap, stack and the C kernels'
+  globals stay checked.
 
-**Corpus.** 851 files from 38 directories of the public sample suite (about 550 MB).
+**Corpus.** 851 files from 38 directories of the public sample suite (about 550 MB), each with a
+120 s and 1 GB limit.
 
 | Run | ok | mismatch | unsupported | crash | hang | memory | skipped (not ours) |
 |---|---|---|---|---|---|---|---|
 | Before (v1.2-wip at 207610ed) | 458 | 62 | 23 | 2 | 0 | 1 | 305 |
-| After | not run yet | | | | | | |
+| After (`step3-robustness`) | 593 | 31 | 11 | 0 | 0 | 0 | 216 |
 
-**Fixed so far (compiles unverified: the last build was stopped at the pause).**
+Peak memory over the whole corpus: 67 MB (`vc1/ilaced_twomv.vc1`). The 68 seeds: 56 ok, 0 crash,
+hang or memory. The remaining mismatches are reader and decoder parity, not robustness: MOV edit
+lists, raw H.264/HEVC packetisation, multi-layer HEVC, FLV multitrack, DVD VOB still frames, a TS
+programme change, chained Ogg with metadata, DTS:X (by design, below), VC-1 (another branch).
 
-- Overflow traps on file fields in the ASF, Matroska, Ogg, FLV, AVI, TS, PS and MP4 readers
-  (64-bit sizes and counts, times computed in floating point, timestamp products): capped reads
-  and saturating helpers in `Bytes` (`i64le`, `ns`, `int`, `mul`, `add`).
-- The two corpus crashes (WMA Lossless files: ASF frame time overflow) and the memory case (MP4
-  with hours of PCM: one table entry per frame; now runs of up to 1024 frames, which also fixes
-  QuickTime's "sample size 1" PCM being read four times too short).
-- Allocation caps on MP4 sample tables and the ASF index; overflow-safe bounds in the byte sources.
-- Matroska: resync to the next cluster after a damaged element (`nextCluster`), EBML lacing size
-  checks, zlib-compressed tracks (Compression framework).
+**Fuzzing.** `fuzz.py --mode both --budget 3000` over the 68 seeds: 348 000 mutations per round
+(204 000 for readers only), each round with a new generator seed. Finds per round, all fixed and
+kept as inputs in `regress/` (17 files, 12 KB): round 1 (the merged build) MXF read, Wave64 chunk
+size, RealAudio seek; round 2 MXF partitions; round 3 a VP8 key frame with a damaged size
+(5446×8066 from 288 bytes) after which every frame was concealed at that size, about a second
+each; round 4 a Motion JPEG frame claiming gigapixels (3.3 GB); round 5 MP4 sample-to-chunk runs
+past the offset table, H.264/HEVC order-count widths beyond 16 bits (counts near 2^62), and a
+damaged chained-Ogg first page entered again and again (a hang); round 6 a VC-1 sequence header
+claiming 8192×8192 (656 MB); round 7 a CAF chunk size; round 8 (readers only) an IVF frame time
+at the limit plus its duration; round 9 (readers and decoders, the final build): no finds. The
+four finds of the first triage on the old baseline (TrueHD decode, MP4 init, Ogg granule times,
+Matroska element walk and Info duration) were reproduced with a harness built from that baseline,
+minimised, and replay cleanly now.
 
-**Fuzzing so far.** Only short triage runs on the baseline (a few thousand mutations, readers
-only): crashes in `AsfDemuxer` (header objects, on nearly every mutation), `OggDemuxer` (granule
-times, seek), `MkvDemuxer` (Info duration, element walk), `FlvDemuxer` (metadata numbers),
-`Mp4Demuxer.init` and `TrueHdDecoder.decode`. The fixes above cover the located ones; the full
-budget (several thousand per reader and decoder) has not been run.
+**Address sanitizer.** The SIMD kernel checks (every check identical, the C kernels
+instrumented too), `regress/`, a decoder-mode fuzz round (14 400 mutations) and a reader-mode
+round (10 200): one find, a VC-1 B-picture vector prediction that read the row above on a
+slice's first line, before the vector array (the value was never used; fixed), then clean.
 
-**Next steps.**
+**Fixed in this round** (on top of the earlier reader hardening: capped 64-bit fields and
+saturating times in ASF, Matroska, Ogg, FLV, AVI, TS, PS and MP4; Matroska resync; LZO and zlib
+tracks; TrueHD access-unit offsets and damaged restart headers):
 
-1. Build (`run.sh` with `DOVO_HARNESS_BUILD_ONLY=1`; do not edit sources while it builds), then
-   the gates: DTS / TrueHD bit-exact checks, the iOS typecheck, no third-party names.
-2. `fuzz.py --mode reader`, then `--mode decoder`, one job at a time; fix by location; repeat until
-   a full budget finds nothing. Then one pass with an address-sanitizer build for the decoders
-   that use raw pointers.
-3. Re-run `corpus.py` for the "after" row.
-4. Files the reference plays and we don't, still open: `mkv/zero_length_block.mks` and
-   `mpeg2/matrixbench_mpeg2.lq1.mpg` (MPEG-1 system stream) and `dts/dts.ts` (audio-only TS) get no
-   reader; `ogg/videotest.ogv` (VP8 in Ogg); TS files with missing audio tracks (`loewe.ts`,
-   `pmtchange.ts`, `dvbsubtest_filter.ts`); `mpeg2/dvd_*.vob` (no video track); `mpeg4/demo.m4v`
-   (0 of 42 frames); `truehd/ticket-1726-monocut.thd` and `opus/tron.6ch.tinypkts.mka` (no sound);
-   Ogg Vorbis files that stop early (`vorbis/beta4-test_small.ogg`, `chained-meta.ogg`); WMV3 in
-   Matroska (`vc1/SMM*.rcv`); `flv/multitrack.flv`; MOV edit lists (packet counts differ).
-5. Decoder output that differs from the reference in the baseline, to investigate (some may be
-   the comparison's channel or delay matching): DTS through Matroska (SNR about 12 dB), VC-1
-   (20 to 43 dB), MPEG-2 field pictures, WMA Pro, MS-MPEG-4 v3, VP9 4:4:0 and 12-bit, MJPEG fields.
-6. Concealment: a damaged VP8 / VP9 frame is dropped today (VP9 then waits for a keyframe);
-   MPEG-2 and MPEG-4 slices are not concealed. Planned: motion-compensated concealment from the
-   previous picture for damaged slices, and continuing after a damaged frame without waiting
-   for a keyframe.
+- MXF: partition, index, RIP and KLV lengths capped; edit and sample rates outside any real file
+  refused; times saturate. Wave64 / RF64 / OpenDML 64-bit sizes capped. RealAudio seeks saturate.
+- AVI: a damaged chunk header no longer ends the file; reading resumes at the next whole chunk
+  and each stream's clock comes from the index there.
+- Ogg: page checksums are verified; a damaged page is dropped with the packets it touches (they
+  decoded to noise), a damaged page header resumes at the next page.
+- VP8: a first partition too small for the frame's macroblocks (under half a bit each for a key
+  frame, a hundredth for an inter frame) is damage: the frame is dropped.
+- Motion JPEG: frames over 64 megapixels are skipped. CAF chunk sizes capped; raw-stream index
+  end times saturate. MP4: chunk runs past the offset table. H.264/HEVC order counts: parameter
+  sets with widths outside 4–16 bits ignored. Ogg: a damaged chained-link first page no longer
+  loops.
+- VC-1 (small guards in the video-decoder branch's area): B-picture prediction reads the row above
+  only where it exists; sequence headers beyond 4096 × 4096 (no level allows them) are refused
+  and an entry point's size stays within the sequence's maximum.
+- WMA 1/2 and WMA Lossless: the frames still held at the end of a file play (`drain`, called by
+  the player through the concealer); a frame the file cuts short is dropped.
+
+**Concealment.** Checked on synthetic 6 s clips (GOP 25) of MPEG-2 (progressive and interlaced),
+MPEG-4, MS-MPEG-4 v3, H.263, Theora, VP8, VP9, WMV2 and MJPEG, each damaged three ways (256 random
+bytes at 45 %, 4 KB of zeros at 30 %, cut at 60 %) and compared picture by picture with the clean
+decode: no trap or hang; every damaged clip is identical to the clean decode again from the next
+keyframe; pictures in between are concealed (MPEG-1/2 from the reference with neighbour motion,
+VP8 from the last picture, VP9 dropped until the next decodable frame) with no more garbage
+(< 20 dB) pictures than the reference decoder shows on the same damage, and fewer on AVI and Ogg
+(the reference shows 66 garbage pictures on the zeroed MS-MPEG-4 AVI, we show 3). A file cut
+inside an MP4 without its index (moov at the end) still has no reader, as with the reference.
+
+**Oracle mismatches closed in this round:**
+
+| File | Before | After |
+|---|---|---|
+| `mpeg2/mpeg2_field_encoding.ts` (field pictures) | 13.8 dB | 67.6 dB mean (the IDCT level of every MPEG-2 stream); the last picture is cut by the file and concealed differently (25 dB) |
+| `mpeg2/t.mpg` (field pictures with B) | 323 of 353 pictures, 15–21 dB | 353 of 353, 66.2–69.6 dB (B field skipped macroblocks predict from the same parity) |
+| `mpegts/dovi-p7.ts` | 9 of 10 packets (the untimed last picture merged / repeated a time) | 10 of 10, each with its own time |
+| WMA Pro (both FATE samples, seed) | −4 to 2 dB (the output was inverted) | 135–138 dB, equal within float rounding (the corpus's "exact") |
+| WMA 1/2, WMA Lossless | 2048 / 8192 samples short at the end | full length, bit-exact |
+| DTS in Matroska (seeds, the suite's streams wrapped) | 12 dB: the corpus compared with the reference's float decode | bit-exact against its integer decode (the decoder was already; the comparison was wrong) |
+
+MPEG-2 is not bit-exact anywhere (the reference uses its own integer IDCT); every MPEG-2 stream
+sits at 65–72 dB. DTS:X (`dtsx_7.1.4_24bit.dts`) stays different by design: the reference
+outputs the embedded 7.1 downmix, we output the 7.1.4 presentation; checked: each of the
+reference's L, R, Ls, Rs equals ours plus 0.7071 × its height channel to one LSB, and C, LFE, Lsr,
+Rsr are identical.
+
+**Regression check.** DTS / TrueHD bit-exact list (25 streams) and the full video list (346
+files, 252 bit-exact) give the same results as the pre-merge `v1.2-wip` build, apart from the
+improvements above.
