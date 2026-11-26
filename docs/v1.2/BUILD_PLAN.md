@@ -2,7 +2,7 @@
 
 > **Release:** Dovo 1.2.0 is a development milestone, not a store version. **Owner decision 2026-10-22:** nothing has been released to production yet, so the app version stays **`1.0.0+1`** in every 1.1, 1.2 and 1.3 build and candidate; the first store release ships as 1.0.0 (build 1, or the next free build number only if a store already holds an uploaded build 1). **Date:** 2026-10-21. **Baseline:** `editor-wip` @ `c2ee137` (v1.1: 162 of 166 tickets done; 1.2.0 work starts once v1.1 is code-complete; INT-05 itself stays waiting for the owner's go, and AIS-01's INT-05 dependency means "v1.1 code-complete").
 > **Authority:** [`ARCHITECTURE.md`](ARCHITECTURE.md) (this folder, "ARCH") wins over this plan; this plan wins over the four feature plans: the HOM plan ([`files-media-home/FILES_MEDIA_HOME_PLAN.md`](files-media-home/FILES_MEDIA_HOME_PLAN.md)), the AIS plan ([`ai-studio/AI_STUDIO_PLAN.md`](ai-studio/AI_STUDIO_PLAN.md)), the VED plan ([`video-editor-update/VIDEO_EDITOR_UPDATE_PLAN.md`](video-editor-update/VIDEO_EDITOR_UPDATE_PLAN.md)) and the ST plan ([`speed-test/SPEED_TEST_FALLBACK_PLAN.md`](speed-test/SPEED_TEST_FALLBACK_PLAN.md)). "v1.1 ARCH" and "v1.1 BP" are [`../v1.1/editor/ARCHITECTURE.md`](../v1.1/editor/ARCHITECTURE.md) and [`../v1.1/editor/BUILD_PLAN.md`](../v1.1/editor/BUILD_PLAN.md).
-> **Size:** **166 tickets** in 7 milestones (N0–N6): 41 HOM, 54 AIS (one conditional: AIS-27), 52 VED, 5 ST, 7 INT-1xx, 7 QA-1xx. 116 run on the Mac, 31 on the Windows laptop (Android lane), 19 need both (a report with one section per platform). **Delivery is by release slice (§1A, owner decision 2026-10-22):** ten slices S1–S10 (S10 Audio added 2026-11-26), each ending in a production-ready release-candidate build; the N milestones below only describe the content.
+> **Size:** **166 tickets** in 7 milestones (N0–N6): 41 HOM, 54 AIS (one conditional: AIS-27), 52 VED, 5 ST, 7 INT-1xx, 7 QA-1xx. 116 run on the Mac, 31 on the Windows laptop (Android lane), 19 need both (a report with one section per platform). **Delivery is by release slice (§1A, owner decision 2026-10-22):** eleven slices S1–S11 (S10 Audio and S11 Share on Wi-Fi added 2026-11-26), each ending in a production-ready release-candidate build; the N milestones below only describe the content.
 > **AIS tickets** keep their full specs in the AIS plan §5.5 and §7.9; this plan indexes them, places them in the N milestones and lists the amendments the cross-plan resolutions need (§4.1, §8). **HOM, VED, ST, INT-1xx and QA-1xx** tickets are specified in full in §4.
 > **Validation:** the ticket graph was checked by script: every dependency exists (v1.1 ticket ids count as done), the graph is acyclic, every prefix of §3 is dependency-complete, no ticket depends on a later milestone, every HOM, AIS, VED and ST id of the plans is present, and no two tickets own the same path except the register in §5.
 
@@ -94,6 +94,9 @@ Flags of later slices stay off in every candidate, so each candidate is the prev
 | **S8** | Still Photo Mode | Photo editor: tone, HSL, curves, crop/keystone, masks, text and stickers, high-resolution export, presets and batch, EXIF keep/strip, Add to Video Project | INT-102, INT-102A, VED-01…VED-15, VED-29, VED-29A (needs VED-33) | `DOVO_PHOTO_EDITOR` |
 | **S9** | Beauty & Retouching | Face tracking and the eight beauty categories on stills and video, inspector, comparator, presets, auto-enhance | VED-16…VED-28, VED-34 with their `A` halves | `DOVO_BEAUTY` |
 | **S10** | Audio | An Audio tab with Songs, Albums and Artists from the files' own tags and artwork, a full audio player and a mini player with background, lock-screen and AirPlay playback, audio playlists and the queue, embedded and LRC lyrics, and an Audio section in the Edit hub (trim, cut, fade, join, normalise, convert, ringtone, extract audio from a video) | AUD-01…AUD-09 with their `A` halves (§1B) | `DOVO_AUDIO` |
+| **S11** | Share on Wi-Fi | Share what you play to people on the same Wi-Fi: nearby Dovo devices find it and play it, anyone else opens a link or QR code in a browser, and Watch together keeps everyone's playback in sync | SHR-01…SHR-08 with their `A` halves (§1C) | `DOVO_WIFI_SHARE` |
+
+**S11 Share on Wi-Fi (owner 2026-11-26):** all three parts in one slice: share to nearby Dovo, the browser link / QR code for people without the app, and Watch together. Proposed order: after S10 (S6 → S8 → S10 → S11 → S7 → S9); the owner confirms.
 
 **S10 position (owner 2026-11-26):** Audio is its own slice and pillar (Dovo is one app for files, audio, video, photos and documents). Proposed delivery order after the paused S6 and S8: S6 → S8 → **S10** → S7 → S9, so search (S7) indexes audio tags from the start; the owner confirms the order before S10 starts.
 
@@ -118,6 +121,23 @@ Owner decision 2026-11-26: audio is a full pillar of Dovo, beside video, photos 
 | **AUD-09** | **Optional, owner decides**: voice recorder (record into the library) and CarPlay | Not part of S10 unless the owner adds it |
 
 Gates: **S10-W** (wiring behind `DOVO_AUDIO`, legal text for tags/lyrics and microphone if AUD-09 is taken), **S10-Q** (slice QA as in §1A, playback in the background and interruptions on a device), **S10-R** (release candidate with S1…S10's flags).
+
+## 1C. S11 Share on Wi-Fi: tickets (added 2026-11-26)
+
+Owner decision 2026-11-26: while playing, share it with people on the same Wi-Fi, three ways in one slice. It reuses the native engine's HLS packager (built for AirPlay: it repackages, and converts where needed, almost any file we play into HLS) and Apple's own Network framework (no third-party library). Local network only, never the internet; off until the user starts a share. Every ticket has an Android `A` half on the Windows lane; iOS first.
+
+| Ticket | What | Notes |
+|---|---|---|
+| **SHR-01** | **Local stream server** on the phone: HTTP with range requests on the Wi-Fi interface only, a random port and a per-share token; serves the file as-is when the viewer can play it, otherwise HLS from the engine's packager (remux first, convert only when needed) | Own code on `NWListener`; one share at a time; stops when the share stops |
+| **SHR-02** | **Discovery**: the share is announced with Bonjour (`_dovo-share._tcp`, device name, title, duration, thumbnail) and nearby shares are listed with `NWBrowser` | Android: NSD on the Windows lane |
+| **SHR-03** | **Share on Wi-Fi** sheet from the player's ⋯ menu and a file's menu: status, the viewers list, allow or block a device (or a 4-digit PIN), stop sharing | One design system; a small status pill while sharing |
+| **SHR-04** | **Nearby in Dovo**: a Nearby list (Home and the player's open menu) with the shares on the network; joining plays in Dovo's own player, choosing direct play or HLS by what this device decodes | Resume, captions and audio tracks from the host where the stream carries them |
+| **SHR-05** | **Browser link and QR code** for people without Dovo: the phone serves a small page with a player (HLS where the browser plays it, else an H.264/AAC fragmented-MP4 stream from the packager), the link and a QR code, PIN entry | Works on phones, laptops and TVs with a browser |
+| **SHR-06** | **Watch together**: the host's clock leads; play, pause, seek and speed reach every viewer, drift is corrected from timestamps, a late joiner starts at the host's position; the host can let viewers pause | Over the same local connection; Dovo viewers first, browser viewers follow play/pause/seek where the page can |
+| **SHR-07** | **Background, power and permissions**: serving continues while Dovo plays in the background (the existing audio mode), a battery and heat guard limits on-the-fly conversion, `NSLocalNetworkUsageDescription` and `NSBonjourServices` in Info.plist | |
+| **SHR-08** | **Privacy and legal**: off by default, local network only, who is watching is visible, privacy text and store answers | |
+
+Gates: **S11-W** (wiring behind `DOVO_WIFI_SHARE`, legal), **S11-Q** (two devices on one Wi-Fi: Dovo to Dovo, iPhone to Android, browser on a laptop, Watch together drift under a frame-level tolerance, background and battery checks), **S11-R** (release candidate with S1…S11's flags; size line as in §1A, estimate +1–3 MB).
 
 ## 2. Critical path and lanes
 
