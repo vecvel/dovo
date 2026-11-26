@@ -172,7 +172,7 @@ final class AviDemuxer: MediaReader {
       case "indx" where d.count >= 24 && d[d.startIndex + 3] == 0:
         let entries = Int(Bytes.u32le(d, 4))
         for e in 0..<entries where 24 + e * 16 + 16 <= d.count {
-          s.superIndex.append(Int64(Bytes.u64le(d, 24 + e * 16)))
+          s.superIndex.append(Bytes.i64le(d, 24 + e * 16))
         }
       default: break
       }
@@ -236,14 +236,58 @@ final class AviDemuxer: MediaReader {
     let headerOffset: Int64
     let dataOffset: Int64
     let size: Int
+    /// Found by searching past damage: the chunks between were lost.
+    var resynced = false
+  }
+
+  /// Whether a chunk id can be one: four printable characters (damage reads as zeros or noise).
+  private static func plausible(_ id: [UInt8]) -> Bool {
+    id.count == 4 && id.allSatisfy { $0 >= 0x20 && $0 < 0x7F }
+  }
+
+  /// The next media chunk header at or after [from] whose size fits the file and whose following
+  /// chunk header is plausible too (or the file ends there), or nil: where reading picks up after
+  /// damage, as the reference reader does, instead of ending the file.
+  private func resync(from: Int64) -> Int64? {
+    let block = 1 << 16
+    var at = from
+    while at + 8 <= cursor.size {
+      guard let data = cursor.source.read(at, Int(min(Int64(block + 7), cursor.size - at))) else { return nil }
+      let b = [UInt8](data)
+      var i = 0
+      while i + 8 <= b.count {
+        if let tens = Self.digit(b[i]), let ones = Self.digit(b[i + 1]), tens * 10 + ones < streams.count,
+           (0x61...0x7A).contains(b[i + 2]), (0x61...0x7A).contains(b[i + 3]) {
+          let size = Int64(Bytes.u32le(b, i + 4))
+          let start = at + Int64(i)
+          let next = start + 8 + size + (size & 1)
+          if size < 64 << 20, next <= cursor.size {
+            if next + 8 > cursor.size { return start }
+            if let h = cursor.source.read(next, 4), Self.plausible([UInt8](h)) { return start }
+          }
+        }
+        i += 1
+      }
+      at += Int64(block)
+    }
+    return nil
   }
 
   /// The next data chunk from the cursor (lists entered, everything else skipped past); nil at the end.
   private func nextChunk() -> Chunk? {
+    var resynced = false
     while cursor.position + 8 <= cursor.size {
       let header = cursor.position
       guard let (id, size) = chunkHeader() else { return nil }
       let dataStart = cursor.position
+      // A header that can't be one, or a size past the end: damage. Reading goes on at the next
+      // chunk that looks whole.
+      if !Self.plausible(Array(id.utf8)) || (dataStart + size > cursor.size && id != "LIST" && id != "RIFF") {
+        guard let next = resync(from: header + 1) else { return nil }
+        cursor.seek(next)
+        resynced = true
+        continue
+      }
       if id == "LIST" || id == "RIFF" {
         // Enter `movi`, `rec ` and `AVIX` segments; skip the others.
         let type = cursor.read(4).flatMap { String(bytes: $0, encoding: .ascii) } ?? ""
@@ -252,13 +296,12 @@ final class AviDemuxer: MediaReader {
         continue
       }
       cursor.seek(dataStart + size + (size & 1))
-      guard size >= 0, dataStart + size <= cursor.size else { return nil }
       guard size < 64 << 20 else { continue } // no media chunk is this large: damage
       let bytes = Array(id.utf8)
       guard bytes.count == 4, let tens = Self.digit(bytes[0]), let ones = Self.digit(bytes[1]) else { continue }
       let index = tens * 10 + ones
       guard index < streams.count, !id.hasPrefix("ix") else { continue }
-      return Chunk(stream: streams[index], headerOffset: header, dataOffset: dataStart, size: Int(size))
+      return Chunk(stream: streams[index], headerOffset: header, dataOffset: dataStart, size: Int(size), resynced: resynced)
     }
     return nil
   }
@@ -282,6 +325,7 @@ final class AviDemuxer: MediaReader {
         break
       }
       guard let s = chunk.stream, s.track.kind != .other else { continue }
+      if chunk.resynced { recount(at: chunk.headerOffset) }
       let units = s.isVideo ? s.chunks : (s.sampleSize > 0 ? s.bytes / s.sampleSize : s.chunks)
       s.chunks += 1
       s.bytes += Int64(chunk.size)
@@ -439,6 +483,23 @@ final class AviDemuxer: MediaReader {
     cursor.seek(moviStart + 4)
   }
 
+  /// After chunks were lost to damage: every stream's clock at [offset] from the index, so the
+  /// pictures and sound after the damage keep their times.
+  private func recount(at offset: Int64) {
+    if !indexLoaded {
+      let saved = cursor.position
+      loadIndex()
+      cursor.seek(saved)
+    }
+    for s in streams where !s.offsets.isEmpty {
+      let count = Self.countBefore(offset, s.offsets)
+      // The index must know this chunk's neighbourhood; a stream it says nothing about keeps counting.
+      guard count > 0 || offset <= s.offsets[0] else { continue }
+      s.chunks = Int64(count)
+      s.bytes = s.sizes.prefix(count).reduce(Int64(0)) { $0 + Int64($1 & 0x7FFF_FFFF) }
+    }
+  }
+
   /// How many of the sorted [offsets] lie before [offset].
   private static func countBefore(_ offset: Int64, _ offsets: [Int64]) -> Int {
     var lo = 0, hi = offsets.count
@@ -466,7 +527,7 @@ final class AviDemuxer: MediaReader {
             String(bytes: head.prefix(2), encoding: .ascii) == "ix" else { continue }
       let longs = Int(Bytes.u16le(head, 8))
       let entries = Int(Bytes.u32le(head, 12))
-      let base = Int64(Bytes.u64le(head, 20))
+      let base = Bytes.i64le(head, 20)
       guard longs == 2, entries > 0, let body = cursor.source.read(at + 32, entries * 8) else { continue }
       s.offsets.reserveCapacity(s.offsets.count + entries)
       for e in 0..<entries {

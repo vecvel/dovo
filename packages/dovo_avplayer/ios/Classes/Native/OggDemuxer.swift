@@ -199,6 +199,29 @@ final class OggDemuxer: MediaReader {
                 lacing: [UInt8](lacing), bodySize: lacing.reduce(0) { $0 + Int($1) })
   }
 
+  /// Whether [page]'s CRC-32 (polynomial 0x04C11DB7, no reflection, over the whole page with its
+  /// checksum field zeroed; RFC 3533 section 6) matches the one it carries.
+  private func intact(_ page: Page) -> Bool {
+    let length = 27 + page.lacing.count + page.bodySize
+    guard let data = cursor.source.read(page.offset, length), data.count == length else { return false }
+    return data.withUnsafeBytes { raw -> Bool in
+      let b = raw.bindMemory(to: UInt8.self)
+      let stored = UInt32(b[22]) | UInt32(b[23]) << 8 | UInt32(b[24]) << 16 | UInt32(b[25]) << 24
+      var crc: UInt32 = 0
+      for i in 0..<length {
+        let byte = i >= 22 && i < 26 ? 0 : b[i]
+        crc = crc << 8 ^ Self.crcTable[Int(UInt8(truncatingIfNeeded: crc >> 24) ^ byte)]
+      }
+      return crc == stored
+    }
+  }
+
+  private static let crcTable: [UInt32] = (0..<256).map { i -> UInt32 in
+    var r = UInt32(i) << 24
+    for _ in 0..<8 { r = r & 0x8000_0000 != 0 ? r << 1 ^ 0x04C1_1DB7 : r << 1 }
+    return r
+  }
+
   /// The next page at or after the cursor, searching for the capture pattern (after a seek).
   private func findPage(limit: Int64) -> Page? {
     while cursor.position < min(limit, cursor.size) {
@@ -433,7 +456,16 @@ final class OggDemuxer: MediaReader {
     while pendingHead >= pending.count {
       pending.removeAll(keepingCapacity: true)
       pendingHead = 0
-      guard let page = searchPage ? findPage(limit: cursor.size) : readPage() else { return nil }
+      // A damaged page header: reading goes on at the next page (the partial packets of every
+      // stream are dropped, as after a seek), as the reference reader does, instead of ending.
+      let before = cursor.position
+      var page = searchPage ? findPage(limit: cursor.size) : readPage()
+      if page == nil, !searchPage {
+        cursor.seek(before + 1)
+        page = findPage(limit: cursor.size)
+        if page != nil { for s in streams.values { s.resync = true } }
+      }
+      guard let page else { return nil }
       searchPage = false
       if page.flags & 2 != 0, streams[page.serial] == nil {
         // The next link of a chain: its own streams, headers and timeline from here.
@@ -443,6 +475,14 @@ final class OggDemuxer: MediaReader {
       }
       guard let s = streams[page.serial], s.codec != .other else {
         cursor.skip(Int64(page.bodySize))
+        continue
+      }
+      // A page whose checksum fails carries damaged packets (decoded, they are noise): it is
+      // dropped with the packet it continues and the one it leaves open.
+      guard intact(page) else {
+        cursor.skip(Int64(page.bodySize))
+        s.partial.removeAll()
+        s.resync = true
         continue
       }
       timePackets(packets(page, s), page, s)
