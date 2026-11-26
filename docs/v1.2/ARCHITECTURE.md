@@ -276,7 +276,7 @@ Status: **final** (no owner input needed), **owner 2026-10-15/16** (decided), **
 ```
 app root (lib/: main.dart, app.dart, router/, **adapters/**)
  ├─ dovo_features (+ library tabs, viewers, search UI, settings sections)
- │    ├─ dovo_ui_kit, dovo_domain, dovo_data, dovo_engine, dovo_platform   (v1.1 deps)
+ │    ├─ dovo_ui_kit, dovo_domain, dovo_data, dovo_playback, dovo_platform   (v1.1 deps)
  │    ├─ **dovo_library** (pure Dart: item model, classifier, library.db, folders, trash, import, organise) ──► dovo_domain, sqlite3
  │    ├─ **dovo_library_native** (plugin iOS/macOS/Android, Pigeon: photo library, pickers, out, share, open-in, Quick Look, thumbnails, App Group inbox, incoming intents) ──► no dovo_*
  │    ├─ **dovo_documents** (Flutter UI: viewer router, text/CSV viewer, file card, PDF viewer and tools UI, signatures) ──► dovo_library, dovo_pdf, dovo_library_native, dovo_ui_kit

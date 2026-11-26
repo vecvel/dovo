@@ -18,8 +18,8 @@ dependencies:
   # Internal Modular Packages
   dovo_domain:
     path: packages/dovo_domain
-  dovo_engine:
-    path: packages/dovo_engine
+  dovo_playback:
+    path: packages/dovo_playback
   dovo_data:
     path: packages/dovo_data
   dovo_ui_kit:
@@ -53,9 +53,9 @@ dependencies:
   dovo_pdf:
     path: packages/dovo_pdf
   # Hybrid player (docs/v1.2/player/HYBRID_PLAYER.md, HYB-01): the native iOS AVPlayer engine
-  # (Picture in Picture, AirPlay); dovo_engine's HybridPlaybackEngine drives it, the app root builds it.
-  dovo_avplayer:
-    path: packages/dovo_avplayer
+  # (Picture in Picture, AirPlay); dovo_playback's HybridPlaybackEngine drives it, the app root builds it.
+  dovo_player_ios:
+    path: packages/dovo_player_ios
   # Link videos (docs/v1.2/player/LINK_VIDEOS.md, LNK-02): background downloads of direct video
   # links on iOS (URLSession background session, NWPathMonitor); only lib/wiring/ imports it (rule D).
   dovo_downloads:
@@ -65,7 +65,7 @@ dependencies:
   # app bundles it here (0.5.x is the line for sqlite3 2.x; 0.6 is end-of-life for sqlite3 3.x).
   sqlite3_flutter_libs: ^0.5.42
 
-  # Native libraries for media_kit (the app must carry these; dovo_engine and dovo_features
+  # Native libraries for media_kit (the app must carry these; dovo_playback and dovo_features
   # depend on media_kit and media_kit_video themselves).
   # Not media_kit_libs_video: that bundle carries libmpv for iOS too, and the iOS app plays with
   # Dovo's own native engine (docs/v1.2/player/NATIVE_ENGINE.md). Without libmpv on iOS,

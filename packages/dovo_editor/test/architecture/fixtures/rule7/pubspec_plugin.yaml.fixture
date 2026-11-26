@@ -9,5 +9,5 @@ dependencies:
 dev_dependencies:
   go_router: ^14.0.0
 dependency_overrides:
-  dovo_engine:
-    path: ../dovo_engine
+  dovo_playback:
+    path: ../dovo_playback

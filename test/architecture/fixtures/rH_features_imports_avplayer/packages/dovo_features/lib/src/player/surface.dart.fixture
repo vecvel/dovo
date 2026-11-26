@@ -1,1 +1,1 @@
-import 'package:dovo_avplayer/dovo_avplayer.dart';
+import 'package:dovo_player_ios/dovo_player_ios.dart';

@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_domain/dovo_domain.dart';
-import 'package:dovo_engine/dovo_engine.dart';
+import 'package:dovo_playback/dovo_playback.dart';
 import 'player_controller.dart';
 import 'queue_controller.dart';
 

@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_domain/dovo_domain.dart';
-import 'package:dovo_engine/dovo_engine.dart' show isDefaultSubtitleStyle;
+import 'package:dovo_playback/dovo_playback.dart' show isDefaultSubtitleStyle;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import '../controllers/player_controller.dart';
 import '../controllers/providers.dart';

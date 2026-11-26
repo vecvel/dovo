@@ -637,17 +637,17 @@ final dependencyRules = <DependencyRule>[
     },
   ),
   // EXTENDED: HYB-01 (docs/v1.2/player/HYBRID_PLAYER.md): the AVPlayer plugin is standalone like
-  // the key store; the hybrid engine in dovo_engine and the app root are its only importers.
+  // the key store; the hybrid engine in dovo_playback and the app root are its only importers.
   DependencyRule(
     'H',
-    'dovo_avplayer',
-    'dovo_avplayer depends on no dovo_* package and only dovo_engine and the app root import it',
+    'dovo_player_ios',
+    'dovo_player_ios depends on no dovo_* package and only dovo_playback and the app root import it',
     (repo, pkg, report) {
       _forbidPackages(pkg, null, report, allowDovo: const {}, why: 'the AVPlayer plugin is standalone');
       for (final name in repo.packageNames) {
-        if (name == pkg.name || name == 'dovo_engine') continue;
+        if (name == pkg.name || name == 'dovo_playback') continue;
         final other = repo.package(name)!;
-        _forbidPackages(other, {pkg.name}, report, why: 'only dovo_engine and the app root import dovo_avplayer');
+        _forbidPackages(other, {pkg.name}, report, why: 'only dovo_playback and the app root import dovo_player_ios');
       }
     },
   ),

@@ -1,4 +1,0 @@
-name: dovo_avplayer
-dependencies:
-  flutter:
-    sdk: flutter

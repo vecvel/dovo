@@ -5,7 +5,7 @@
 import 'dart:math' as math;
 
 import 'package:dovo_domain/dovo_domain.dart';
-import 'package:dovo_engine/dovo_engine.dart';
+import 'package:dovo_playback/dovo_playback.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';

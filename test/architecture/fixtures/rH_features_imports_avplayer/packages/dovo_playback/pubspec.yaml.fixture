@@ -1,0 +1,6 @@
+name: dovo_playback
+dependencies:
+  flutter:
+    sdk: flutter
+  dovo_player_ios:
+    path: ../dovo_player_ios
