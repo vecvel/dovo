@@ -51,7 +51,7 @@ enum PcmFiles {
       var size = Int64(Bytes.u32le(b, 4))
       switch id {
       case "ds64":
-        if let body = source.read(at + 8, 24) { ds64Data = Int64(Bytes.u64le(body, 8)) }
+        if let body = source.read(at + 8, 24) { ds64Data = Bytes.i64le(body, 8) }
       case "fmt ":
         fmt = source.read(at + 8, Int(min(size, 4096)))
       case "data":
@@ -81,7 +81,7 @@ enum PcmFiles {
     while at + 24 <= source.size, let h = source.read(at, 24) {
       let b = [UInt8](h)
       let id = String(bytes: b[0..<4], encoding: .isoLatin1) ?? ""
-      let size = Int64(Bytes.u64le(h, 16))
+      let size = Bytes.i64le(h, 16)
       guard size >= 24 else { return nil }
       if Array(b[4..<16]) == w64ChunkTail {
         if id == "fmt " { fmt = source.read(at + 24, Int(min(size - 24, 4096))) }

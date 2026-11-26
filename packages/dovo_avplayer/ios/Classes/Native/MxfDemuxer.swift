@@ -129,7 +129,7 @@ final class MxfDemuxer: MediaReader {
       if !entries.isEmpty {
         durationNs = Int64(entries.count) * anchor.frameNs
       } else if editUnitBytes > 0 {
-        durationNs = (source.size - firstEssence) / editUnitBytes * anchor.frameNs
+        durationNs = Bytes.mul((source.size - firstEssence) / editUnitBytes, anchor.frameNs)
       } else if let end = seekIndex?.finalNs {
         durationNs = end
       }
@@ -164,7 +164,7 @@ final class MxfDemuxer: MediaReader {
       for k in 0..<n { length = length << 8 | Int64(h[17 + k]) }
       used += n
     }
-    guard length >= 0 else { return nil }
+    guard length >= 0, length <= 1 << 48 else { return nil }
     return Klv(key: Array(h[0..<16]), offset: at, valueStart: at + 16 + Int64(used), length: length)
   }
 
@@ -186,7 +186,8 @@ final class MxfDemuxer: MediaReader {
     guard let k = klv(at: at), k.key[4] == 0x02, k.key[5] == 0x05, k.key[13] >= 2, k.key[13] <= 4, k.length >= 88 else { return nil }
     let v = Array(bytes.bytes(k.valueStart, 88))
     guard v.count == 88 else { return nil }
-    func u64(_ i: Int) -> Int64 { Int64(Bytes.u32be(v, i)) << 32 | Int64(Bytes.u32be(v, i + 4)) }
+    // Capped like every 64-bit file field, so the sums below can't overflow.
+    func u64(_ i: Int) -> Int64 { max(0, min(Int64(Bytes.u32be(v, i)) << 32 | Int64(Bytes.u32be(v, i + 4)), 1 << 48)) }
     let headerBytes = u64(32), indexBytes = u64(40)
     // The header metadata (and the byte counts) start after the fill that aligns the pack.
     var metadata = k.end
@@ -206,7 +207,8 @@ final class MxfDemuxer: MediaReader {
         let body = Array(bytes.bytes(k.valueStart, Int(min(k.length, 1 << 20))))
         var i = 0
         while i + 12 <= body.count - 4 {
-          offsets.append(runIn + (Int64(Bytes.u32be(body, i + 4)) << 32 | Int64(Bytes.u32be(body, i + 8))))
+          let offset = Int64(Bytes.u32be(body, i + 4)) << 32 | Int64(Bytes.u32be(body, i + 8))
+          offsets.append(runIn + max(0, min(offset, 1 << 48)))
           i += 12
         }
       }
@@ -221,7 +223,7 @@ final class MxfDemuxer: MediaReader {
         guard let k = klv(at: at) else { break }
         let previous = Int64(Bytes.u32be(Array(bytes.bytes(k.valueStart + 16, 8)), 0)) << 32
           | Int64(Bytes.u32be(Array(bytes.bytes(k.valueStart + 20, 4)), 0))
-        let next = runIn + previous
+        let next = runIn + max(0, min(previous, 1 << 48))
         if next >= at || p.offset == next { break }
         at = next
       }
@@ -287,7 +289,7 @@ final class MxfDemuxer: MediaReader {
   private static func u32(_ v: [UInt8]?) -> Int? { v.flatMap { $0.count >= 4 ? Bytes.u32be($0, 0) : nil } }
 
   private static func u64(_ v: [UInt8]?) -> Int64? {
-    v.flatMap { $0.count >= 8 ? Int64(Bytes.u32be($0, 0)) << 32 | Int64(Bytes.u32be($0, 4)) : nil }
+    v.flatMap { $0.count >= 8 ? max(0, min(Int64(Bytes.u32be($0, 0)) << 32 | Int64(Bytes.u32be($0, 4)), 1 << 48)) : nil }
   }
 
   private static func rational(_ v: [UInt8]?) -> Double? {
@@ -313,7 +315,7 @@ final class MxfDemuxer: MediaReader {
       let subs = Self.refs(descriptor.items[0x3F01]).compactMap { sets[$0] }
       for trackRef in Self.refs(package.items[0x4403]) {
         guard let t = sets[trackRef], let trackNumber = Self.u32(t.items[0x4804]), trackNumber != 0,
-              let editRate = Self.rational(t.items[0x4B01]), editRate > 0 else { continue }
+              let editRate = Self.rational(t.items[0x4B01]), editRate >= 0.001, editRate <= 1_000_000 else { continue }
         let trackID = Self.u32(t.items[0x4801]) ?? 0
         let duration = t.items[0x4803].flatMap { sets[$0] }.flatMap { Self.u64($0.items[0x0202]) }
         // The descriptor of this track: the linked sub-descriptor, else the only one.
@@ -387,7 +389,7 @@ final class MxfDemuxer: MediaReader {
       m.defaultDurationNs = clampedInt64(1e9 / editRate)
     } else {
       m.kind = .audio
-      m.sampleRate = Self.rational(d.items[0x3D03]) ?? 48000
+      m.sampleRate = Self.rational(d.items[0x3D03]).flatMap { $0 >= 1 && $0 <= 1_536_000 ? $0 : nil } ?? 48000
       m.channels = Self.u32(d.items[0x3D07]) ?? 1
       let bits = Self.u32(d.items[0x3D01]) ?? 16
       m.bitDepth = bits
@@ -493,6 +495,7 @@ final class MxfDemuxer: MediaReader {
         let e = 8 + k * length
         var offset: Int64 = 0
         for j in 0..<8 { offset = offset << 8 | Int64(array[e + 3 + j]) }
+        offset = max(0, min(offset, 1 << 48))
         entries.append(IndexEntry(temporalOffset: Int8(bitPattern: array[e]), keyFrameOffset: Int8(bitPattern: array[e + 1]),
                                   flags: array[e + 2], streamOffset: offset))
       }
@@ -576,7 +579,7 @@ final class MxfDemuxer: MediaReader {
       return
     }
     // Sound: one edit unit per element when frame-wrapped; clip-wrapped values in edit-unit chunks.
-    let samplesPerUnit = max(1, Int((t.media.sampleRate / t.editRate).rounded(.up)))
+    let samplesPerUnit = max(1, Bytes.int((t.media.sampleRate / t.editRate).rounded(.up)))
     var start = k.valueStart
     if let resume = resumeInside, resume > k.valueStart, resume < k.end, t.blockAlign > 0 {
       start = k.valueStart + (resume - k.valueStart) / Int64(t.blockAlign) * Int64(t.blockAlign)
@@ -622,7 +625,7 @@ final class MxfDemuxer: MediaReader {
       return out
     }
     if editUnitBytes > 0 {
-      var at = k.valueStart + Int64(t.count) * editUnitBytes
+      var at = Bytes.add(k.valueStart, Bytes.mul(t.count, editUnitBytes))
       while at + editUnitBytes <= k.end {
         out.append((at, Int(editUnitBytes)))
         at += editUnitBytes
@@ -637,14 +640,14 @@ final class MxfDemuxer: MediaReader {
     t.count += 1
     var payload = data
     var key = true
-    var pts = stored * t.frameNs
+    var pts = Bytes.mul(stored, t.frameNs)
     switch t.codec {
     case .mpeg2:
       key = Self.mpegKey(data)
       if !presentation.isEmpty, t === anchor, Int(stored) < presentation.count {
-        pts = presentation[Int(stored)] * t.frameNs
+        pts = Bytes.mul(presentation[Int(stored)], t.frameNs)
       } else if let shown = t.clock.presentation(data, decodeIndex: stored) {
-        pts = shown * t.frameNs
+        pts = Bytes.mul(shown, t.frameNs)
       }
       if !t.sawFirst, let header = NativeFormats.mpegSequenceHeader(t.media) {
         payload = NativeFormats.withMpegSequenceHeader(data, header: header)
@@ -658,12 +661,12 @@ final class MxfDemuxer: MediaReader {
         }
         return false
       }
-      if !presentation.isEmpty, t === anchor, Int(stored) < presentation.count { pts = presentation[Int(stored)] * t.frameNs }
+      if !presentation.isEmpty, t === anchor, Int(stored) < presentation.count { pts = Bytes.mul(presentation[Int(stored)], t.frameNs) }
     case .h264:
       let (out, k) = NalFraming.annexB(.h264).frame(data, opaqueKeyframe: true)
       payload = out
       key = k
-      if !presentation.isEmpty, t === anchor, Int(stored) < presentation.count { pts = presentation[Int(stored)] * t.frameNs }
+      if !presentation.isEmpty, t === anchor, Int(stored) < presentation.count { pts = Bytes.mul(presentation[Int(stored)], t.frameNs) }
     case .other:
       break
     }
@@ -672,7 +675,7 @@ final class MxfDemuxer: MediaReader {
     }
     t.sawFirst = true
     pending.append(MediaPacket(track: t.media.number, ptsNs: pts, durationNs: t.frameNs, keyframe: key, data: payload,
-                               dtsNs: stored * t.frameNs))
+                               dtsNs: Bytes.mul(stored, t.frameNs)))
   }
 
   /// Where each picture of [data] starts and ends (one range for intra-only codecs).
@@ -780,7 +783,7 @@ final class MxfDemuxer: MediaReader {
         offset = o
       }
     } else if editUnitBytes > 0 {
-      if let o = fileOffset(stream: target * editUnitBytes) {
+      if let o = fileOffset(stream: Bytes.mul(target, editUnitBytes)) {
         unit = target
         offset = o
       }
