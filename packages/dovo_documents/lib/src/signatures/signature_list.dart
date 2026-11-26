@@ -25,10 +25,14 @@ String signatureLabel(SavedSignature s, int index) => switch (s.kind) {
       SignatureKind.imported => 'Imported signature $index',
     };
 
-/// A saved signature on paper, [width] × [height].
+/// A saved signature on paper, [width] × [height]; with [ink], the signature alone in that colour
+/// on a transparent ground (the sign palette on the dark bar).
 class SignatureTile extends StatelessWidget {
   /// The tile of [signature].
-  const SignatureTile({super.key, required this.signature, this.width = 112, this.height = 48, this.selected = false});
+  const SignatureTile({super.key, required this.signature, this.width = 112, this.height = 48, this.selected = false, this.ink});
+
+  /// Draws the strokes in this colour with no paper behind them.
+  final Color? ink;
 
   /// The signature.
   final SavedSignature signature;
@@ -44,6 +48,21 @@ class SignatureTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (ink case final ink?) {
+      return SizedBox(
+        width: width,
+        height: height,
+        child: ColorFiltered(
+          colorFilter: ColorFilter.mode(ink, BlendMode.srcIn),
+          child: Image.file(
+            File(signature.path),
+            fit: BoxFit.contain,
+            excludeFromSemantics: true,
+            errorBuilder: (context, _, __) => const DovoIcon(DovoIcons.photoOff, size: 18, color: Color(0xFF8A8A8E)),
+          ),
+        ),
+      );
+    }
     return SizedBox(
       width: width,
       height: height,

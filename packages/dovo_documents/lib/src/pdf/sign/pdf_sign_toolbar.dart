@@ -2,7 +2,8 @@
 //
 // The sign toolbar under the PDF pages (HOM plan §8.5; Cinema B, DESIGN_SYSTEM §7–§8; owner
 // 2026-11-26, option T4): a floating palette with round New and Saved signatures buttons and the
-// saved signatures (the chosen one has a check), scrolling sideways when they don't fit; above it,
+// saved signatures as ink on the palette, no paper (the chosen one white over a red line, the others
+// grey), scrolling sideways when they don't fit; above it,
 // centred, one line saying what a tap does next, with Delete for a selected signature. Every
 // control is at least 44 pt and labelled for screen readers, without hover or press tints and
 // without accent outlines. Nothing here logs a path (rule 30).
@@ -150,15 +151,37 @@ class PdfSignToolbar extends StatelessWidget {
                   enabled: enabled,
                   selected: model.signature?.id == s.id,
                   semanticLabel: signatureLabel(s, i + 1),
-                  builder: (context, state) => Container(
-                    constraints: const BoxConstraints(minHeight: DovoSpacing.minTapTarget, minWidth: DovoSpacing.minTapTarget),
-                    alignment: Alignment.center,
-                    foregroundDecoration: DovoDepth.focusRing(focused: state.focused, borderRadius: DovoRadius.capsuleAll),
-                    child: ClipRRect(
-                      borderRadius: DovoRadius.capsuleAll,
-                      child: SignatureTile(signature: s, width: 96, height: 40, selected: model.signature?.id == s.id),
-                    ),
-                  ),
+                  builder: (context, state) {
+                    final chosen = model.signature?.id == s.id;
+                    return Container(
+                      constraints: const BoxConstraints(minHeight: DovoSpacing.minTapTarget, minWidth: DovoSpacing.minTapTarget),
+                      alignment: Alignment.center,
+                      foregroundDecoration: DovoDepth.focusRing(focused: state.focused, borderRadius: DovoRadius.smAll),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SignatureTile(
+                            signature: s,
+                            width: 88,
+                            height: 34,
+                            ink: chosen || state.focused ? DovoColors.textPrimary : DovoColors.textSecondary,
+                          ),
+                          const SizedBox(height: 2),
+                          // The chosen one: the tabs' red line under it.
+                          AnimatedContainer(
+                            duration: DovoMotion.fast,
+                            curve: DovoMotion.curve,
+                            width: 28,
+                            height: 2,
+                            decoration: BoxDecoration(
+                              color: chosen ? DovoColors.primary : const Color(0x00FFFFFF),
+                              borderRadius: BorderRadius.circular(1),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
               ),
           ],
