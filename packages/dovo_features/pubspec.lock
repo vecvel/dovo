@@ -97,13 +97,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.4.4"
-  dovo_avplayer:
-    dependency: transitive
-    description:
-      path: "../dovo_avplayer"
-      relative: true
-    source: path
-    version: "1.2.0"
   dovo_data:
     dependency: "direct main"
     description:
@@ -122,13 +115,6 @@ packages:
     dependency: "direct main"
     description:
       path: "../dovo_domain"
-      relative: true
-    source: path
-    version: "1.0.0"
-  dovo_engine:
-    dependency: "direct main"
-    description:
-      path: "../dovo_engine"
       relative: true
     source: path
     version: "1.0.0"
@@ -160,6 +146,20 @@ packages:
       relative: true
     source: path
     version: "1.0.0"
+  dovo_playback:
+    dependency: "direct main"
+    description:
+      path: "../dovo_playback"
+      relative: true
+    source: path
+    version: "1.0.0"
+  dovo_player_ios:
+    dependency: transitive
+    description:
+      path: "../dovo_player_ios"
+      relative: true
+    source: path
+    version: "1.2.0"
   dovo_ui_kit:
     dependency: "direct main"
     description:

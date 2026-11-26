@@ -21,7 +21,10 @@ whose every audio track is AAC, AC3, E-AC3 or MP3.
 A file with any other audio track (Opus, FLAC, DTS, TrueHD…) stays with libmpv, so no track is ever
 lost. Links stay with libmpv in this phase.
 
-**How it plays.** The code lives in `packages/dovo_avplayer/ios/Classes/Native/`.
+**How it plays.** The code lives in `packages/dovo_media_engine/`: the Swift layer in `apple/` (by
+domain: `Common/`, `Containers/`, `Video/`, `Audio/`, `Subtitles/`, `Streaming/`, `Share/`, `Player/`)
+and the C kernels in `kernels/`. The Flutter plugin `dovo_player_ios` imports it as the
+`DovoMediaEngine` module and only converts its messages to the player's own values.
 
 - **`MkvDemuxer.swift`** is our own Matroska reader:
   - It reads the EBML header, Info, Tracks, SeekHead, Cues and Clusters.
@@ -35,7 +38,7 @@ lost. Links stay with libmpv in this phase.
   - AC3, E-AC3 and MP3;
   - the anamorphic pixel aspect;
   - SRT text and the text of SSA/ASS lines.
-- **`NativeMkvPlayer.swift`** plays the file:
+- **`NativePlayer.swift`** plays the file:
   - **Video:** compressed frames go to `AVSampleBufferDisplayLayer`, which decodes them on the media
     engine and composites them with no copy through the CPU.
   - **Audio:** goes to `AVSampleBufferAudioRenderer`.
@@ -66,7 +69,7 @@ lost. Links stay with libmpv in this phase.
 
 **Tests.**
 
-- `packages/dovo_engine/test/engine_route_test.dart` and `hybrid_playback_engine_test.dart` check the
+- `packages/dovo_playback/test/engine_route_test.dart` and `hybrid_playback_engine_test.dart` check the
   routing on and off, and that a refused MKV, a link and an AVI go to libmpv.
 - `integration_test/native_engine/native_engine_smoke_test.dart` runs on the iPhone 17 Pro simulator
   with generated MKVs. It checks:
@@ -557,9 +560,9 @@ raw MPEG-2 ignores pulldown flags; the user frame-rate override has no setting i
 ## SIMD kernels (branch `neon-kernels`)
 
 Our own NEON kernels for the software decoders' hot loops, written from the codec specifications
-and ARM's documentation. They live in `ios/Classes/Native/Simd/` as C with NEON intrinsics, with a
+and ARM's documentation. They live in `packages/dovo_media_engine/kernels/` as C with NEON intrinsics, with a
 plain C path for x86_64, and the podspec compiles them. Swift reaches them through the pod's
-umbrella header, or through `-import-objc-header Simd/dovo_simd.h` in the harness. The decoders
+umbrella header, or through `-import-objc-header kernels/dovo_simd.h` in the harness. The decoders
 call a kernel while `NativeSimd.enabled` is set. The Swift code they replace stays as the
 reference, and `tool/native_codecs/run.sh simd [name]` checks every kernel against it on random
 and edge input, which must match exactly, then prints the speed-up. Run of 2026-11-25 on an M2:
@@ -808,7 +811,7 @@ Licences screen). Harness- and oracle-checked on the FATE samples; not yet tried
 Goal: the readers and decoders never crash, hang or use unbounded memory on broken, truncated or
 hostile files, and play as much of them as a reference player does.
 
-**Tools** (`packages/dovo_avplayer/tool/native_codecs/`; test media stays outside the repo in
+**Tools** (`packages/dovo_media_engine/tool/native_codecs/`; test media stays outside the repo in
 `~/Desktop/vecvel/dovo-test-media/`):
 
 - `robust.swift`: harness modes `probe`, `fuzz`, `mutate`, `replay`. Each runs in a child process

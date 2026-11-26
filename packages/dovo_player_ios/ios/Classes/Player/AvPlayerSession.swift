@@ -1,0 +1,1326 @@
+// OWNER: HYB-01
+//
+// One native player (docs/v1.2/player/HYBRID_PLAYER.md, HYB-01): an AVPlayer, the item it plays,
+// the surface layer it draws into and the Picture in Picture controller of that layer. Everything
+// runs on the main thread: Pigeon calls arrive there, KVO and notification callbacks hop there, and
+// the async calls are @MainActor.
+//
+// The whole state goes to Dart as one AvStateMsg after every change (coalesced to one message per
+// main-queue turn) and every 250 ms while playing; the periodic observer exists only while
+// playing, so a paused or stopped player costs no wake-ups. Playback stays on AVFoundation's
+// hardware path: the surface is an AVPlayerLayer composed by iOS, and the snapshot video output is
+// attached only for the moment a snapshot is taken.
+//
+// Nothing is logged here, least of all a URL, a path, a title or a track name (rule 30).
+
+import AVFoundation
+import AVKit
+import CoreImage
+import UIKit
+import DovoMediaEngine
+
+/// Where a session's states go (the plugin forwards them to AvPlayerFlutterApi).
+protocol AvStateSink: AnyObject {
+  func send(_ state: AvStateMsg)
+}
+
+/// A view whose backing layer is an AVPlayerLayer (the surface platform view's view).
+final class AvPlayerLayerView: UIView, NativeVideoSurface {
+  override class var layerClass: AnyClass { AVPlayerLayer.self }
+
+  // The layer class is fixed above, so the cast always succeeds.
+  // swiftlint:disable:next force_cast
+  var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+
+  /// Called when the view enters or leaves a window (Flutter adds a platform view to its window
+  /// only once a frame composites it, after the view was created).
+  var onWindowChange: (() -> Void)?
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    onWindowChange?()
+  }
+
+  // MARK: Native engine (docs/v1.2/player/NATIVE_ENGINE.md)
+
+  /// The native engine's display layer, above the (then idle) AVPlayerLayer, and its subtitles.
+  private var nativeLayer: CALayer?
+  private let subtitleLayer: CALayer = {
+    let layer = CALayer()
+    layer.contentsGravity = .resize
+    layer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
+    return layer
+  }()
+
+  /// The video picture's size (for where the picture, and so the subtitles, sit).
+  var nativePictureSize: CGSize = .zero {
+    didSet { if nativePictureSize != oldValue { setNeedsLayout() } }
+  }
+
+  var nativeGravity: AVLayerVideoGravity = .resizeAspect {
+    didSet { if nativeGravity != oldValue { setNeedsLayout() } }
+  }
+
+  /// Where the picture is drawn in the view (the subtitles' canvas).
+  var nativeVideoRect: CGRect {
+    guard nativePictureSize.width > 0, nativePictureSize.height > 0 else { return bounds }
+    switch nativeGravity {
+    case .resize: return bounds
+    case .resizeAspectFill:
+      let scale = max(bounds.width / nativePictureSize.width, bounds.height / nativePictureSize.height)
+      let size = CGSize(width: nativePictureSize.width * scale, height: nativePictureSize.height * scale)
+      return CGRect(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2, width: size.width, height: size.height)
+    default: return AVMakeRect(aspectRatio: nativePictureSize, insideRect: bounds)
+    }
+  }
+
+  /// The subtitle canvas in pixels.
+  var nativeSubtitlePixelSize: CGSize {
+    let rect = nativeVideoRect
+    let scale = window?.screen.scale ?? UIScreen.main.scale
+    return CGSize(width: (rect.width * scale).rounded(), height: (rect.height * scale).rounded())
+  }
+
+  private var shownSubtitle: CGImage?
+  private var shownSecondary: CGImage?
+
+  /// The secondary subtitle (a second track at the top of the picture), over the primary.
+  private let secondarySubtitleLayer: CALayer = {
+    let layer = CALayer()
+    layer.contentsGravity = .resize
+    layer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
+    return layer
+  }()
+
+  /// Shows the secondary subtitle's [image] over the picture.
+  func setNativeSecondarySubtitle(_ image: CGImage?, force: Bool = false) {
+    guard force || image !== shownSecondary else { return }
+    shownSecondary = image
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    secondarySubtitleLayer.contents = image
+    secondarySubtitleLayer.frame = nativeVideoRect
+    CATransaction.commit()
+  }
+
+  /// Shows [image] over the picture ([force]: set it even when it is the same image).
+  func setNativeSubtitle(_ image: CGImage?, force: Bool = false) {
+    guard force || image !== shownSubtitle else { return }
+    shownSubtitle = image
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    subtitleLayer.contents = image
+    subtitleLayer.frame = nativeVideoRect
+    CATransaction.commit()
+  }
+
+  func showNative(_ layer: CALayer) {
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    if nativeLayer !== layer {
+      nativeLayer?.removeFromSuperlayer()
+      nativeLayer = layer
+      layer.frame = bounds
+      self.layer.addSublayer(layer)
+    }
+    subtitleLayer.removeFromSuperlayer()
+    self.layer.addSublayer(subtitleLayer)
+    secondarySubtitleLayer.removeFromSuperlayer()
+    self.layer.addSublayer(secondarySubtitleLayer)
+    CATransaction.commit()
+    setNeedsLayout()
+  }
+
+  func hideNative(_ layer: CALayer) {
+    guard nativeLayer === layer else { return }
+    layer.removeFromSuperlayer()
+    nativeLayer = nil
+    subtitleLayer.contents = nil
+    subtitleLayer.removeFromSuperlayer()
+    secondarySubtitleLayer.contents = nil
+    secondarySubtitleLayer.removeFromSuperlayer()
+    shownSecondary = nil
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    nativeLayer?.frame = bounds
+    subtitleLayer.frame = nativeVideoRect
+    secondarySubtitleLayer.frame = nativeVideoRect
+    CATransaction.commit()
+  }
+}
+
+final class AvPlayerSession: NSObject {
+  let playerId: Int64
+  let player = AVPlayer()
+  private weak var sink: AvStateSink?
+
+  // The current item and what Dart asked of it.
+  private var item: AVPlayerItem?
+  private var isLocal = false
+  private var generation = 0
+  private var readyHandled = false
+  private var error: AvMappedError?
+  private var ended = false
+  private var startedOnce = false
+  private var wantsPlay = false
+  private var pendingSeekMs: Int64?
+  private var desiredRate: Float = 1
+  private var tracks: [AvTrackMsg] = []
+  private var audibleGroup: AVMediaSelectionGroup?
+  private var legibleGroup: AVMediaSelectionGroup?
+  private var videoTransform: CGAffineTransform = .identity
+
+  // Observation.
+  private var playerObservations: [NSKeyValueObservation] = []
+  private var itemObservations: [NSKeyValueObservation] = []
+  private var itemTokens: [NSObjectProtocol] = []
+  private var appTokens: [NSObjectProtocol] = []
+  private var timeObserver: Any?
+  private var pushScheduled = false
+  private var disposed = false
+
+  // Surface and Picture in Picture.
+  private weak var surface: AvPlayerLayerView?
+  private var pipController: AVPictureInPictureController?
+  private var pipObservation: NSKeyValueObservation?
+  private var pipActive = false
+  private var pipStarting = false
+  private var autoPip = true
+  private var gravity: AVLayerVideoGravity = .resizeAspect
+  private var layerDetachedForBackground = false
+  /// The item generation whose PiP controller was already rebuilt once for not becoming possible.
+  private var pipRebuiltFor = -1
+  /// Restarts after a refused PiP start (another app held it).
+  private var pipStartRetries = 0
+
+  /// The native engine playing the current file (a container it reads, with video it decodes in
+  /// hardware), if any;
+  /// every call goes to it while it is set (docs/v1.2/player/NATIVE_ENGINE.md).
+  private var native: NativePlayer?
+  /// The AVPlayer file's statistics (set once its tracks load).
+  private var avMediaInfo: AvMediaInfoMsg?
+  /// The native engine's user settings, kept across files (each file gets a new NativePlayer).
+  private let nativeSettings = NativePlayerSettings()
+
+  /// That file on an AirPlay TV through Dovo's own HLS stream (NativeAirPlayCast); every call goes
+  /// to it while it is set.
+  private var cast: NativeAirPlayCast?
+
+  init(playerId: Int64, sink: AvStateSink?) {
+    self.playerId = playerId
+    self.sink = sink
+    super.init()
+    player.automaticallyWaitsToMinimizeStalling = true
+    player.preventsDisplaySleepDuringVideoPlayback = true
+    player.allowsExternalPlayback = true
+    player.usesExternalPlaybackWhileExternalScreenIsActive = true
+    player.actionAtItemEnd = .pause
+    observePlayer()
+    observeApp()
+  }
+
+  // MARK: - Opening
+
+  /// Opens [request]: loads the asset's keys, refuses what AVFoundation can't play (`unsupported`,
+  /// so the hybrid hands over to libmpv), then plays the item. Returns once the item is installed
+  /// or refused; errors arrive in the state, never as a thrown error.
+  @MainActor
+  func open(_ request: AvOpenRequest) async {
+    generation += 1
+    let gen = generation
+    resetItem()
+    wantsPlay = request.autoplay
+    pendingSeekMs = (request.startMs ?? 0) > 0 ? request.startMs : nil
+    player.volume = Float(min(max(request.volume, 0), 1))
+    player.isMuted = request.muted
+    desiredRate = clampRate(Float(request.rate), item: nil)
+    guard let url = AvCanPlayProbe.url(from: request.url) else {
+      fail(AvMappedError(code: .other, message: "invalid url"))
+      return
+    }
+    isLocal = request.isLocalFile || url.isFileURL
+    HttpLinkHeaders.register(request.headers, for: url)
+    // Without libmpv every file AVPlayer can't play comes here forced; the readers sniff the bytes.
+    if request.forceNative == true || NativeProbe.isCandidate(url) {
+      await openNative(request, url: url, generation: gen)
+      return
+    }
+    // An MP4 / MOV that AVPlayer refuses opens in the native engine (when the hybrid has it on).
+    let fallback = request.nativeFallback == true && NativeProbe.isFallbackCandidate(url)
+    pendingOpen = true
+    pushNow() // loading
+
+    let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: false])
+    let keys = ["playable", "hasProtectedContent", "tracks", "duration",
+                "availableMediaCharacteristicsWithMediaSelectionOptions"]
+    await Self.load(asset, keys: keys)
+    guard gen == generation, !disposed else { return }
+    for key in keys {
+      var loadError: NSError?
+      if asset.statusOfValue(forKey: key, error: &loadError) != .loaded {
+        // A local file AVFoundation can't load is a format it doesn't know; a link's failure may be
+        // the network, which the native engine wouldn't get past either.
+        if fallback, url.isFileURL { return await refuse("\(key) not loaded", fallback: true, request, url, gen) }
+        fail(loadError.map { AvErrorMapper.map($0, isLocal: isLocal) }
+          ?? AvMappedError(code: .other, message: "\(key) not loaded"))
+        return
+      }
+    }
+    if !asset.isPlayable { return await refuse("not playable", fallback: fallback, request, url, gen) }
+    if asset.hasProtectedContent { return fail(.unsupported("protected")) }
+    let hls = AvCanPlayProbe.isHls(url)
+    if asset.tracks.isEmpty && !hls { return await refuse("no tracks", fallback: fallback, request, url, gen) }
+
+    // A track AVFoundation lists but can't decode (DTS audio, an unsupported video profile) would
+    // play silent or black: the native engine (MP4 / MOV) or libmpv plays it instead.
+    let video = asset.tracks(withMediaType: .video)
+    let audio = asset.tracks(withMediaType: .audio)
+    if !(video.isEmpty && audio.isEmpty) {
+      await Self.load(video + audio, keys: ["playable", "decodable", "preferredTransform"])
+      guard gen == generation, !disposed else { return }
+      if !video.isEmpty && !video.contains(where: { $0.isPlayable && $0.isDecodable }) {
+        return await refuse("video track not decodable", fallback: fallback, request, url, gen)
+      }
+      if !audio.isEmpty && !audio.contains(where: { $0.isPlayable && $0.isDecodable }) {
+        return await refuse("audio track not decodable", fallback: fallback, request, url, gen)
+      }
+      videoTransform = video.first?.preferredTransform ?? .identity
+    }
+
+    avMediaInfo = Self.mediaInfo(asset: asset, url: url, video: video.first, audio: audio.first)
+    audibleGroup = asset.mediaSelectionGroup(forMediaCharacteristic: .audible)
+    legibleGroup = asset.mediaSelectionGroup(forMediaCharacteristic: .legible)
+    let item = AVPlayerItem(asset: asset)
+    // Good speech at other rates for less work than the spectral algorithm.
+    item.audioTimePitchAlgorithm = .timeDomain
+    self.item = item
+    pendingOpen = false
+    observeItem(item)
+    player.replaceCurrentItem(with: item)
+    pushNow()
+  }
+
+  /// What AVPlayer refused: the native engine with [fallback] (its own reader; `unsupported` when it
+  /// can't play it either, so the hybrid hands over to libmpv), else `unsupported` at once.
+  @MainActor
+  private func refuse(_ reason: String, fallback: Bool, _ request: AvOpenRequest, _ url: URL, _ gen: Int) async {
+    guard fallback else { return fail(.unsupported(reason)) }
+    pendingOpen = false
+    await openNative(request, url: url, generation: gen)
+  }
+
+  /// Plays [url] with the native engine; a file it can't play fails `unsupported`, so the hybrid
+  /// hands it to libmpv.
+  @MainActor
+  private func openNative(_ request: AvOpenRequest, url: URL, generation gen: Int) async {
+    // The AVPlayerLayer stays idle under the native layer; only the native PiP source counts.
+    dropPipController()
+    let player = NativePlayer(settings: nativeSettings) { [weak self] in self?.scheduleState() }
+    player.setAutoPip(autoPip)
+    native = player
+    if let surface { player.attach(surface, gravity: gravity) }
+    let ok = await player.open(NativePlayerOpenRequest(request), url: url)
+    guard gen == generation, !disposed, native === player else { return }
+    if !ok {
+      let failure = player.openFailure
+      player.dispose()
+      native = nil
+      if let layer = surface?.playerLayer { makePipController(for: layer) }
+      if failure == .encrypted { return fail(AvMappedError(code: .encrypted, message: DiscError.encrypted.message)) }
+      if let failure { return fail(AvMappedError(code: .other, message: failure.message)) }
+      fail(.unsupported("native: not playable"))
+      return
+    }
+    pushNow()
+    airPlayRouteChanged() // already on an AirPlay route
+  }
+
+  /// A native-engine file goes to the TV while an AirPlay route is on, and comes back when it ends.
+  private func airPlayRouteChanged() {
+    if let cast { return cast.routeChanged() }
+    guard let native, player.allowsExternalPlayback, NativeAirPlayCast.shouldCast(native) else { return }
+    let made = NativeAirPlayCast(player: player, native: native, onChange: { [weak self] in self?.scheduleState() },
+                                 onEnd: { [weak self] _ in
+                                   self?.cast = nil
+                                   self?.scheduleState()
+                                 })
+    cast = made
+    made?.start()
+  }
+
+  /// Loads [keys] of every value in [loadables], resuming on the main thread.
+  @MainActor
+  private static func load(_ loadables: [AVAsynchronousKeyValueLoading], keys: [String]) async {
+    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+      let group = DispatchGroup()
+      for loadable in loadables {
+        group.enter()
+        loadable.loadValuesAsynchronously(forKeys: keys) { group.leave() }
+      }
+      group.notify(queue: .main) { continuation.resume() }
+    }
+  }
+
+  @MainActor
+  private static func load(_ asset: AVAsset, keys: [String]) async {
+    await load([asset], keys: keys)
+  }
+
+  /// Drops the current item and everything learned about it.
+  private func resetItem() {
+    cast?.cancel()
+    cast = nil
+    if let native {
+      native.dispose()
+      self.native = nil
+      // The surface was attached while the native engine had it (its AVPlayerLayer never got the
+      // player): give it back to AVPlayer now, or the next AVPlayer file plays sound over a blank
+      // layer until the screen is opened again.
+      if let view = surface { relinkAvPlayer(view) }
+    }
+    for o in itemObservations { o.invalidate() }
+    itemObservations = []
+    for t in itemTokens { NotificationCenter.default.removeObserver(t) }
+    itemTokens = []
+    removeTimeObserver()
+    if item != nil { player.replaceCurrentItem(with: nil) }
+    item = nil
+    readyHandled = false
+    pendingOpen = false
+    error = nil
+    ended = false
+    startedOnce = false
+    pendingSeekMs = nil
+    tracks = []
+    audibleGroup = nil
+    legibleGroup = nil
+    videoTransform = .identity
+    avMediaInfo = nil
+  }
+
+  /// Ends the current item with [mapped] (the hybrid hands `unsupported` and `decode` to libmpv).
+  private func fail(_ mapped: AvMappedError) {
+    error = mapped
+    pendingOpen = false
+    wantsPlay = false
+    player.pause()
+    pushNow()
+  }
+
+  // MARK: - Observation
+
+  private func observePlayer() {
+    playerObservations = [
+      player.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
+        nativeOnMain { self?.timeControlChanged() }
+      },
+      player.observe(\.rate, options: [.new]) { [weak self] _, _ in
+        nativeOnMain { self?.scheduleState() }
+      },
+      player.observe(\.isExternalPlaybackActive, options: [.new]) { [weak self] _, _ in
+        nativeOnMain { self?.scheduleState() }
+      },
+      player.observe(\.status, options: [.new]) { [weak self] player, _ in
+        nativeOnMain {
+          guard let self, player.status == .failed else { return }
+          if let cast = self.cast { return cast.end(.failed) }
+          self.fail(player.error.map { AvErrorMapper.map($0, isLocal: self.isLocal) }
+            ?? AvMappedError(code: .other, message: "player failed"))
+        }
+      },
+    ]
+  }
+
+  private func observeItem(_ item: AVPlayerItem) {
+    itemObservations = [
+      item.observe(\.status, options: [.initial, .new]) { [weak self, weak item] _, _ in
+        nativeOnMain {
+          guard let self, let item, item === self.item else { return }
+          self.itemStatusChanged(item)
+        }
+      },
+      item.observe(\.presentationSize, options: [.new]) { [weak self] _, _ in
+        nativeOnMain { self?.scheduleState() }
+      },
+      item.observe(\.loadedTimeRanges, options: [.new]) { [weak self] _, _ in
+        // While playing the 250 ms tick carries the buffer; paused, report it as it grows.
+        nativeOnMain {
+          guard let self, self.player.timeControlStatus != .playing else { return }
+          self.scheduleState()
+        }
+      },
+    ]
+    let center = NotificationCenter.default
+    itemTokens = [
+      center.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
+        guard let self else { return }
+        self.ended = true
+        self.wantsPlay = false
+        self.pushNow()
+      },
+      center.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main) { [weak self] note in
+        guard let self else { return }
+        let underlying = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
+        self.fail(underlying.map { AvErrorMapper.map($0, isLocal: self.isLocal) }
+          ?? AvMappedError(code: .other, message: "failed to play to end"))
+      },
+      center.addObserver(forName: .AVPlayerItemPlaybackStalled, object: item, queue: .main) { [weak self] _ in
+        self?.pushNow()
+      },
+      center.addObserver(forName: AVPlayerItem.mediaSelectionDidChangeNotification, object: item, queue: .main) { [weak self] _ in
+        self?.rebuildTracks()
+        self?.scheduleState()
+      },
+    ]
+  }
+
+  private func observeApp() {
+    let center = NotificationCenter.default
+    appTokens = [
+      center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+        self?.enteredBackground()
+      },
+      center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+        self?.enteringForeground()
+      },
+      // Dovo's Picture in Picture comes first (owner 2026-11-25): while a video plays, the playback
+      // session is claimed again as the app comes forward and just before it leaves, so iOS hands
+      // PiP to Dovo even when another app had it.
+      center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+        self?.claimPipPriority()
+      },
+      center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+        self?.claimPipPriority()
+      },
+      center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
+        self?.airPlayRouteChanged()
+        self?.scheduleState()
+      },
+    ]
+  }
+
+  private func itemStatusChanged(_ item: AVPlayerItem) {
+    switch item.status {
+    case .readyToPlay:
+      guard !readyHandled else { return scheduleState() }
+      readyHandled = true
+      desiredRate = clampRate(desiredRate, item: item)
+      rebuildTracks()
+      ensurePipController()
+      if let start = pendingSeekMs {
+        pendingSeekMs = nil
+        let gen = generation
+        player.seek(to: Self.time(start), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+          nativeOnMain {
+            guard let self, gen == self.generation else { return }
+            if self.wantsPlay { self.startPlayback() } else { self.pushNow() }
+          }
+        }
+        pushNow()
+      } else if wantsPlay {
+        startPlayback()
+      } else {
+        pushNow()
+      }
+    case .failed:
+      fail(item.error.map { AvErrorMapper.map($0, isLocal: isLocal) }
+        ?? AvMappedError(code: .other, message: "item failed"))
+    default:
+      scheduleState()
+    }
+  }
+
+  private func timeControlChanged() {
+    if player.timeControlStatus == .playing {
+      startedOnce = true
+      ended = false
+      addTimeObserver()
+      recheckPipSoon()
+    } else {
+      removeTimeObserver()
+    }
+    scheduleState()
+  }
+
+  private func addTimeObserver() {
+    guard timeObserver == nil else { return }
+    let interval = CMTime(value: 250, timescale: 1000)
+    timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] _ in
+      self?.pushNow()
+    }
+  }
+
+  private func removeTimeObserver() {
+    guard let observer = timeObserver else { return }
+    player.removeTimeObserver(observer)
+    timeObserver = nil
+  }
+
+  // MARK: - Transport
+
+  private var isItemReady: Bool { item?.status == .readyToPlay && readyHandled }
+
+  func play() {
+    if let cast { return cast.play() }
+    if let native { return native.play() }
+    wantsPlay = true
+    guard isItemReady, pendingSeekMs == nil else { return }
+    startPlayback()
+  }
+
+  private func startPlayback() {
+    guard let item else { return }
+    NativeAudioSessionGate.activate()
+    // In the background without Picture in Picture a layer would pause the player again: play the
+    // sound alone (e.g. play from the lock screen, or after automatic PiP did not start).
+    if !(pipActive || pipStarting), UIApplication.shared.applicationState == .background {
+      detachForBackground()
+    }
+    if ended {
+      ended = false
+      item.seek(to: .zero, completionHandler: nil)
+    }
+    if #available(iOS 16.0, *) { player.defaultRate = desiredRate }
+    // A non-zero rate plays, waiting to minimise stalls (automaticallyWaitsToMinimizeStalling).
+    player.rate = desiredRate
+    scheduleState()
+  }
+
+  func pause() {
+    if let cast { return cast.pause() }
+    if let native { return native.pause() }
+    wantsPlay = false
+    player.pause()
+    scheduleState()
+  }
+
+  /// Seeks to [positionMs]; before the item is ready the seek waits for it.
+  @MainActor
+  func seek(positionMs: Int64, exact: Bool) async {
+    if let cast { return await cast.seek(positionMs: positionMs, exact: exact) }
+    if let native { return await native.seek(positionMs: positionMs, exact: exact) }
+    guard item != nil else { return }
+    let target = max(0, positionMs)
+    guard isItemReady else {
+      pendingSeekMs = target
+      return
+    }
+    ended = false
+    let tolerance: CMTime = exact ? .zero : .positiveInfinity
+    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+      player.seek(to: Self.time(target), toleranceBefore: tolerance, toleranceAfter: tolerance) { _ in
+        DispatchQueue.main.async { continuation.resume() }
+      }
+    }
+    if disposed { return }
+    pushNow()
+  }
+
+  func setRate(_ rate: Double) {
+    if let cast { return cast.setRate(rate) }
+    if let native { return native.setRate(rate) }
+    desiredRate = clampRate(Float(rate), item: item)
+    if player.timeControlStatus != .paused || player.rate != 0 {
+      if #available(iOS 16.0, *) { player.defaultRate = desiredRate }
+      player.rate = desiredRate
+    }
+    scheduleState()
+  }
+
+  /// [rate] within what AVPlayer and the item allow.
+  private func clampRate(_ rate: Float, item: AVPlayerItem?) -> Float {
+    var r = rate.isFinite && rate > 0 ? min(max(rate, 0.25), 4) : 1
+    if let item {
+      if r > 2, !item.canPlayFastForward { r = 2 }
+      if r < 1, !item.canPlaySlowForward { r = 1 }
+    }
+    return r
+  }
+
+  // MARK: - Native engine only (the hybrid reopens an AVPlayer file there first)
+
+  func setAudioDelay(ms: Int64) {
+    nativeSettings.audioDelayMs = ms
+    guard let native else { return }
+    Task { @MainActor in await native.setAudioDelay(ms: ms) }
+  }
+
+  @MainActor
+  func setSubtitleDelay(ms: Int64) {
+    nativeSettings.subtitleDelayMs = ms
+    native?.setSubtitleDelay(ms: ms)
+  }
+
+  func setAudioFilter(_ msg: AvAudioFilterMsg) {
+    let filter = NativeAudioFilter(bandFrequencies: msg.bandFrequencies.map { Int($0) }, bandGainsDb: msg.bandGainsDb,
+                                   nightMode: msg.nightMode, loudnessNormalization: msg.loudnessNormalization,
+                                   downmix: msg.downmix)
+    nativeSettings.audioFilter = filter
+    native?.setAudioFilter(filter)
+  }
+
+  func setVideoAdjust(_ msg: AvVideoAdjustMsg) {
+    let adjust = NativeVideoAdjust(brightness: msg.brightness, contrast: msg.contrast, saturation: msg.saturation,
+                                   gamma: msg.gamma, hue: msg.hue)
+    nativeSettings.videoAdjust = adjust
+    native?.setVideoAdjust(adjust)
+  }
+
+  @MainActor
+  func setSecondarySubtitle(_ trackId: String?) { native?.selectSecondarySubtitle(trackId) }
+
+  func setDeinterlace(_ on: Bool) {
+    nativeSettings.forceDeinterlace = on
+    native?.setDeinterlace(on)
+  }
+
+  @MainActor
+  func setSubtitleStyle(_ msg: AvSubtitleStyleMsg) {
+    let style = NativeSubtitleStyle(fontFamily: msg.fontFamily, fontSize: msg.fontSize, fontColor: msg.fontColor,
+                                    borderColor: msg.borderColor, borderSize: msg.borderSize,
+                                    backgroundColor: msg.backgroundColor, shadowOffset: msg.shadowOffset,
+                                    verticalPosition: msg.verticalPosition, scale: msg.scale,
+                                    overrideAss: msg.overrideAss)
+    nativeSettings.subtitleStyle = style
+    native?.setSubtitleStyle(style)
+  }
+
+  @MainActor
+  func addSubtitleFile(_ path: String) -> Bool {
+    guard let native, let url = AvCanPlayProbe.url(from: path), url.isFileURL else { return false }
+    return native.addSubtitleFile(url)
+  }
+
+  func setVolume(_ volume: Double) {
+    if let cast { return cast.setVolume(volume) }
+    nativeSettings.volume = min(max(volume, 0), 3)
+    if let native { return native.setVolume(volume) }
+    player.volume = Float(min(max(volume, 0), 1))
+    scheduleState()
+  }
+
+  func setMuted(_ muted: Bool) {
+    if let cast { return cast.setMuted(muted) }
+    if let native { return native.setMuted(muted) }
+    player.isMuted = muted
+    scheduleState()
+  }
+
+  func stop() {
+    generation += 1
+    wantsPlay = false
+    player.pause()
+    resetItem()
+    pushNow()
+  }
+
+  func stepFrames(_ count: Int64) {
+    if let cast, cast.switched { return cast.stepFrames(count) } // exact seeks on the TV
+    if let native { return native.stepFrames(count) }
+    guard let item, isItemReady, count != 0 else { return }
+    wantsPlay = false
+    player.pause()
+    if (count > 0 && item.canStepForward) || (count < 0 && item.canStepBackward) {
+      item.step(byCount: Int(max(min(count, 1000), -1000)))
+    }
+    // Stepping moves the time without a KVO change: report it once the frame is shown.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.pushNow() }
+  }
+
+  // MARK: - Tracks
+
+  /// The tracks from the asset's media-selection groups (audible, legible), each id the option's
+  /// index in its group; audio without a group lists the asset's audio tracks.
+  private func rebuildTracks() {
+    guard let item else {
+      tracks = []
+      return
+    }
+    let asset = item.asset
+    var out: [AvTrackMsg] = []
+    for (i, _) in asset.tracks(withMediaType: .video).enumerated() {
+      out.append(AvTrackMsg(id: "\(i)", kind: "video", selected: i == 0, title: nil, language: nil))
+    }
+    let selection = item.currentMediaSelection
+    if let group = audibleGroup {
+      let chosen = selection.selectedMediaOption(in: group)
+      for (i, option) in group.options.enumerated() {
+        out.append(Self.track(option, id: i, kind: "audio", selected: option == chosen))
+      }
+    } else {
+      for (i, _) in asset.tracks(withMediaType: .audio).enumerated() {
+        out.append(AvTrackMsg(id: "\(i)", kind: "audio", selected: i == 0, title: nil, language: nil))
+      }
+    }
+    if let group = legibleGroup {
+      let chosen = selection.selectedMediaOption(in: group)
+      for (i, option) in group.options.enumerated() {
+        out.append(Self.track(option, id: i, kind: "subtitle", selected: option == chosen))
+      }
+    }
+    tracks = out
+  }
+
+  private static func track(_ option: AVMediaSelectionOption, id: Int, kind: String, selected: Bool) -> AvTrackMsg {
+    let language = option.extendedLanguageTag ?? option.locale?.identifier
+    let title = option.displayName.isEmpty ? nil : option.displayName
+    return AvTrackMsg(id: "\(id)", kind: kind, selected: selected, title: title, language: language)
+  }
+
+  /// Selects track [trackId] of [kind] through its media-selection group; a null subtitle id
+  /// turns subtitles off (audio ignores null).
+  func selectTrack(kind: String, trackId: String?) {
+    if let cast { return cast.selectTrack(kind: kind, trackId: trackId) }
+    if let native { return native.selectTrack(kind: kind, trackId: trackId) }
+    guard let item else { return }
+    let group: AVMediaSelectionGroup?
+    switch kind {
+    case "audio": group = audibleGroup
+    case "subtitle": group = legibleGroup
+    default: return
+    }
+    guard let group else { return }
+    if let trackId {
+      guard let index = Int(trackId), group.options.indices.contains(index) else { return }
+      item.select(group.options[index], in: group)
+    } else if kind == "subtitle" {
+      if group.allowsEmptySelection { item.select(nil, in: group) }
+    } else {
+      return
+    }
+    rebuildTracks()
+    pushNow()
+  }
+
+  // MARK: - Snapshot
+
+  private static let ciContext = CIContext(options: [.cacheIntermediates: false])
+
+  /// The current frame as PNG (upright), or nil. The video output is attached only while this runs;
+  /// a paused player re-renders its frame with an exact seek to where it is.
+  @MainActor
+  func snapshot() async -> Data? {
+    if let cast, cast.switched { return await cast.snapshot() } // the TV's frame, from the file
+    if let native { return await native.snapshot() }
+    guard let item, isItemReady, !item.presentationSize.equalTo(.zero) else { return nil }
+    // Not while Picture in Picture is taking the picture over (the player screen asks for a frame
+    // as the app leaves): an output added to the item mid-transition is not worth the risk.
+    guard !pipStarting else { return nil }
+    let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
+      kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+    ])
+    item.add(output)
+    defer { item.remove(output) }
+    if player.timeControlStatus != .playing {
+      let now = item.currentTime()
+      await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+        item.seek(to: now, toleranceBefore: .zero, toleranceAfter: .zero) { _ in
+          DispatchQueue.main.async { continuation.resume() }
+        }
+      }
+    }
+    var buffer: CVPixelBuffer?
+    for _ in 0..<15 {
+      guard item === self.item else { return nil }
+      let playing = player.timeControlStatus == .playing
+      let time = playing ? output.itemTime(forHostTime: CACurrentMediaTime()) : item.currentTime()
+      if output.hasNewPixelBuffer(forItemTime: time) || !playing {
+        buffer = output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil)
+      }
+      if buffer != nil { break }
+      try? await Task.sleep(nanoseconds: 33_000_000)
+    }
+    guard let pixels = buffer else { return await generatedFrame(of: item) }
+    let frame = AvFrame(pixels: pixels)
+    let orientation = Self.orientation(of: videoTransform)
+    return await withCheckedContinuation { (continuation: CheckedContinuation<Data?, Never>) in
+      DispatchQueue.global(qos: .userInitiated).async {
+        let image = CIImage(cvPixelBuffer: frame.pixels).oriented(orientation)
+        var png: Data?
+        if let cg = Self.ciContext.createCGImage(image, from: image.extent) {
+          png = UIImage(cgImage: cg).pngData()
+        }
+        DispatchQueue.main.async { continuation.resume(returning: png) }
+      }
+    }
+  }
+
+  /// The frame at the playhead read from the asset itself, for when the live video output gives
+  /// none (a paused item that has not rendered into a new output yet): exact time, upright, PNG.
+  private func generatedFrame(of item: AVPlayerItem) async -> Data? {
+    let generator = AVAssetImageGenerator(asset: item.asset)
+    generator.appliesPreferredTrackTransform = true
+    generator.requestedTimeToleranceBefore = .zero
+    generator.requestedTimeToleranceAfter = .zero
+    let time = NSValue(time: item.currentTime())
+    return await withCheckedContinuation { (continuation: CheckedContinuation<Data?, Never>) in
+      // The callback form works from iOS 15 (the async `image(at:)` needs iOS 16).
+      generator.generateCGImagesAsynchronously(forTimes: [time]) { _, cg, _, _, _ in
+        let png = cg.flatMap { UIImage(cgImage: $0).pngData() }
+        DispatchQueue.main.async { continuation.resume(returning: png) }
+      }
+    }
+  }
+
+  /// The image orientation that turns decoded frames upright for a track's preferred transform.
+  private static func orientation(of t: CGAffineTransform) -> CGImagePropertyOrientation {
+    switch (t.a, t.b, t.c, t.d) {
+    case (0, 1, -1, 0): return .right
+    case (0, -1, 1, 0): return .left
+    case (-1, 0, 0, -1): return .down
+    default: return .up
+    }
+  }
+
+  // MARK: - Surface and Picture in Picture
+
+  /// Shows the player in [view]'s layer with [gravityName] and makes it Picture in Picture's
+  /// source (the newest surface wins).
+  func attach(_ view: AvPlayerLayerView, gravityName: String) {
+    gravity = Self.gravity(gravityName)
+    if let native {
+      surface = view
+      view.playerLayer.videoGravity = gravity
+      native.attach(view, gravity: gravity)
+      scheduleState()
+      return
+    }
+    surface = view
+    layerDetachedForBackground = false
+    view.playerLayer.videoGravity = gravity
+    view.playerLayer.player = player
+    view.onWindowChange = { [weak self, weak view] in
+      guard let self, let view else { return }
+      self.surfaceWindowChanged(view)
+    }
+    if !(pipActive || pipStarting) { makePipController(for: view.playerLayer) }
+    scheduleState()
+  }
+
+  /// Connects AVPlayer to [view]'s layer (after a native-engine file let the surface go), with the
+  /// window handler and the Picture in Picture controller a plain attach sets up.
+  private func relinkAvPlayer(_ view: AvPlayerLayerView) {
+    view.playerLayer.videoGravity = gravity
+    if !layerDetachedForBackground { view.playerLayer.player = player }
+    view.onWindowChange = { [weak self, weak view] in
+      guard let self, let view else { return }
+      self.surfaceWindowChanged(view)
+    }
+    if !(pipActive || pipStarting) { makePipController(for: view.playerLayer) }
+  }
+
+  /// [view] entered or left a window. The controller made when Flutter created the view (before it
+  /// was in a window) is made again if it never became possible; PiP needs the layer on screen.
+  private func surfaceWindowChanged(_ view: AvPlayerLayerView) {
+    guard surface === view, !(pipActive || pipStarting) else { return }
+    if view.window != nil, pipController?.isPictureInPicturePossible != true {
+      makePipController(for: view.playerLayer, fresh: true)
+    }
+    scheduleState()
+  }
+
+  /// [view] left the screen: the player lives on. Picture in Picture keeps its layer while active.
+  func detach(_ view: AvPlayerLayerView) {
+    native?.detach(view)
+    view.onWindowChange = nil
+    if surface === view || surface == nil {
+      surface = nil
+      if !(pipActive || pipStarting) {
+        dropPipController()
+        view.playerLayer.player = nil
+      }
+    } else if pipController?.playerLayer !== view.playerLayer {
+      view.playerLayer.player = nil
+    }
+    scheduleState()
+  }
+
+  func setGravity(_ name: String) {
+    gravity = Self.gravity(name)
+    native?.setGravity(gravity)
+    guard let layer = surface?.playerLayer else { return }
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    layer.videoGravity = gravity
+    CATransaction.commit()
+  }
+
+  static func gravity(_ name: String) -> AVLayerVideoGravity {
+    switch name {
+    case "fill": return .resize
+    case "cover": return .resizeAspectFill
+    default: return .resizeAspect
+    }
+  }
+
+  /// Makes [layer] Picture in Picture's source; [fresh] replaces a controller of the same layer.
+  private func makePipController(for layer: AVPlayerLayer, fresh: Bool = false) {
+    guard AVPictureInPictureController.isPictureInPictureSupported() else { return }
+    if !fresh, pipController?.playerLayer === layer { return }
+    dropPipController()
+    // PiP is possible only under the playback category; have it before the controller exists.
+    NativeAudioSessionGate.configure()
+    guard let controller = AVPictureInPictureController(playerLayer: layer) else { return }
+    controller.delegate = self
+    controller.canStartPictureInPictureAutomaticallyFromInline = autoPip
+    pipObservation = controller.observe(\.isPictureInPicturePossible, options: [.initial, .new]) { [weak self] _, _ in
+      nativeOnMain { self?.scheduleState() }
+    }
+    pipController = controller
+  }
+
+  /// A controller for the current surface if there is none (e.g. dropped with an earlier surface).
+  private func ensurePipController() {
+    guard let layer = surface?.playerLayer, !(pipActive || pipStarting) else { return }
+    if pipController == nil { makePipController(for: layer) }
+  }
+
+  /// Once per item, a moment after playback starts: a controller that still can't start PiP while
+  /// the layer plays on screen is made again (one made before the layer had a window can stay so).
+  private func recheckPipSoon() {
+    let gen = generation
+    guard pipRebuiltFor != gen else { return }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+      guard let self, !self.disposed, gen == self.generation, self.pipRebuiltFor != gen else { return }
+      guard self.player.timeControlStatus == .playing, !(self.pipActive || self.pipStarting) else { return }
+      guard let layer = self.surface?.playerLayer, self.surface?.window != nil, layer.player === self.player else { return }
+      guard self.pipController?.isPictureInPicturePossible != true else { return }
+      self.pipRebuiltFor = gen
+      self.makePipController(for: layer, fresh: true)
+      self.scheduleState()
+    }
+  }
+
+  private func dropPipController() {
+    pipObservation?.invalidate()
+    pipObservation = nil
+    pipController?.delegate = nil
+    pipController = nil
+  }
+
+  func startPip() {
+    // While cast, the held native layer shows the "Playing on" card and its PiP drives the TV.
+    if let native { return native.startPip() }
+    guard !(pipActive || pipStarting), let layer = surface?.playerLayer else { return }
+    NativeAudioSessionGate.activate()
+    if layerDetachedForBackground { enteringForeground() }
+    ensurePipController()
+    if let controller = pipController, controller.isPictureInPicturePossible {
+      controller.startPictureInPicture()
+      return
+    }
+    // Not possible yet (another app's PiP, or a controller that never became possible): make it
+    // again and keep trying for a few seconds.
+    makePipController(for: layer, fresh: true)
+    retryPipStart(generation: generation, attempt: 0)
+  }
+
+  /// Tries to start PiP every 0.25 s for up to 3 s, until it starts or the item changes.
+  private func retryPipStart(generation gen: Int, attempt: Int) {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+      guard let self, !self.disposed, gen == self.generation, !(self.pipActive || self.pipStarting) else { return }
+      if let controller = self.pipController, controller.isPictureInPicturePossible {
+        controller.startPictureInPicture()
+      } else if attempt < 11 {
+        self.retryPipStart(generation: gen, attempt: attempt + 1)
+      }
+      self.scheduleState()
+    }
+  }
+
+  /// Claims the playback session while a video plays with PiP on, so Dovo's PiP wins.
+  private func claimPipPriority() {
+    guard native == nil, autoPip, player.rate != 0, !(pipActive || pipStarting) else { return }
+    NativeAudioSessionGate.activate()
+  }
+
+  func stopPip() {
+    if let native { return native.stopPip() }
+    guard pipActive || pipStarting else { return }
+    pipController?.stopPictureInPicture()
+  }
+
+  func setAutoPip(_ enabled: Bool) {
+    native?.setAutoPip(enabled)
+    autoPip = enabled
+    pipController?.canStartPictureInPictureAutomaticallyFromInline = enabled
+  }
+
+  func setAllowsExternalPlayback(_ allowed: Bool) {
+    player.allowsExternalPlayback = allowed
+    if allowed { airPlayRouteChanged() } else { cast?.end(.stopped) }
+    scheduleState()
+  }
+
+  /// In the background a video layer pauses its player; unless Picture in Picture takes over, the
+  /// layer lets go so the sound plays on (Apple QA1668). Dart pauses if background play is off.
+  private func enteredBackground() {
+    guard native == nil else { return }
+    guard let layer = surface?.playerLayer, layer.player != nil else { return }
+    guard player.rate != 0, !(pipActive || pipStarting) else { return }
+    if autoPip, pipController?.isPictureInPicturePossible == true {
+      awaitAutomaticPip()
+      return
+    }
+    detachForBackground()
+  }
+
+  /// iOS starts Picture in Picture by itself as the app leaves while playing, unless the system's
+  /// "Start PiP Automatically" is off. Its delegate calls come at once; if none has come a moment
+  /// later, iOS has paused the player for its layer: let the layer go and play the sound on (only
+  /// if Dart still wants playback; with background play off the player screen pauses first).
+  private func awaitAutomaticPip() {
+    let gen = generation
+    var task = UIBackgroundTaskIdentifier.invalid
+    let end = {
+      guard task != .invalid else { return }
+      UIApplication.shared.endBackgroundTask(task)
+      task = .invalid
+    }
+    task = UIApplication.shared.beginBackgroundTask(withName: "dovo.pip.fallback") { end() }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+      defer { end() }
+      guard let self, !self.disposed, gen == self.generation else { return }
+      guard !(self.pipActive || self.pipStarting),
+            UIApplication.shared.applicationState == .background,
+            self.surface?.playerLayer.player != nil else { return }
+      self.detachForBackground()
+      if self.wantsPlay { self.startPlayback() }
+      self.scheduleState()
+    }
+  }
+
+  /// Lets the surface's layer go so the player keeps playing in the background (sound only).
+  private func detachForBackground() {
+    guard let layer = surface?.playerLayer, layer.player != nil else { return }
+    layer.player = nil
+    layerDetachedForBackground = true
+  }
+
+  private func enteringForeground() {
+    guard layerDetachedForBackground else { return }
+    layerDetachedForBackground = false
+    surface?.playerLayer.player = player
+  }
+
+  // MARK: - State
+
+  /// Queues one state push for this main-queue turn (many changes, one message).
+  private func scheduleState() {
+    guard !pushScheduled, !disposed else { return }
+    pushScheduled = true
+    DispatchQueue.main.async { [weak self] in
+      guard let self else { return }
+      self.pushScheduled = false
+      self.pushNow()
+    }
+  }
+
+  private func pushNow() {
+    guard !disposed else { return }
+    sink?.send(makeState())
+  }
+
+  private var statusName: String {
+    if error != nil { return "failed" }
+    guard let item else { return pendingOpen ? "loading" : "idle" }
+    if item.status != .readyToPlay || !readyHandled { return "loading" }
+    if ended { return "ended" }
+    switch player.timeControlStatus {
+    case .playing: return "playing"
+    case .waitingToPlayAtSpecifiedRate: return "buffering"
+    default: return startedOnce ? "paused" : "ready"
+    }
+  }
+
+  /// An open is loading its asset (no item yet).
+  private var pendingOpen = false
+
+  func makeState() -> AvStateMsg {
+    if let cast { return AvStateMsg(cast.makeState(playerId: playerId)) }
+    if let native { return AvStateMsg(native.makeState(playerId: playerId)) }
+    let item = self.item
+    let ready = item?.status == .readyToPlay
+    let position = item.map { nativeMs($0.currentTime()) } ?? 0
+    var duration: Int64 = 0
+    var live = false
+    if let item, ready {
+      if item.duration.isIndefinite { live = true } else { duration = nativeMs(item.duration) }
+    }
+    var buffered: Int64 = 0
+    if let item {
+      let now = item.currentTime()
+      for value in item.loadedTimeRanges {
+        let range = value.timeRangeValue
+        // The range holding the playhead (its end included), else the next one ahead.
+        if range.end >= now {
+          buffered = nativeMs(range.end)
+          break
+        }
+      }
+    }
+    let size = item?.presentationSize ?? .zero
+    let external = player.isExternalPlaybackActive
+    let routeName = external
+      ? AVAudioSession.sharedInstance().currentRoute.outputs.first { $0.portType == .airPlay }?.portName
+      : nil
+    let pipPossible = ready && surface != nil && (pipController?.isPictureInPicturePossible ?? false)
+    return AvStateMsg(
+      playerId: playerId,
+      status: statusName,
+      positionMs: position,
+      durationMs: duration,
+      bufferedMs: buffered,
+      rate: Double(desiredRate),
+      volume: Double(player.volume),
+      muted: player.isMuted,
+      width: Int64(size.width.rounded()),
+      height: Int64(size.height.rounded()),
+      isLive: live,
+      pipPossible: pipPossible,
+      // Starting counts: the player screen must not treat the picture as gone while iOS takes it.
+      pipActive: pipActive || pipStarting,
+      externalPlaybackActive: external,
+      externalRouteName: routeName,
+      tracks: tracks,
+      errorCode: error?.code.rawValue,
+      errorMessage: error?.message,
+      info: currentAvMediaInfo
+    )
+  }
+
+  /// The statistics of the AVPlayer file, with what the access log knows about playback.
+  private var currentAvMediaInfo: AvMediaInfoMsg? {
+    guard var info = avMediaInfo else { return nil }
+    if let event = item?.accessLog()?.events.last {
+      info.droppedFrames = Int64(max(event.numberOfDroppedVideoFrames, 0))
+      if event.indicatedBitrate > 0, info.videoBitrateKbps == 0 { info.videoBitrateKbps = (event.indicatedBitrate / 1000).rounded() }
+    }
+    return info
+  }
+
+  /// The asset's formats as plain names (track format descriptions, frame rate, data rates).
+  private static func mediaInfo(asset: AVURLAsset, url: URL, video: AVAssetTrack?, audio: AVAssetTrack?) -> AvMediaInfoMsg {
+    let videoFormat = (video?.formatDescriptions.first).map { $0 as! CMFormatDescription }
+    let audioFormat = (audio?.formatDescriptions.first).map { $0 as! CMAudioFormatDescription }
+    func ext(_ key: CFString) -> String? {
+      videoFormat.flatMap { CMFormatDescriptionGetExtension($0, extensionKey: key) as? String }
+    }
+    let asbd = audioFormat.flatMap { CMAudioFormatDescriptionGetStreamBasicDescription($0)?.pointee }
+    let depth = videoFormat.flatMap {
+      CMFormatDescriptionGetExtension($0, extensionKey: kCMFormatDescriptionExtension_BitsPerComponent) as? Int
+    }
+    let transfer = NativeMediaNames.transfer(cv: ext(kCMFormatDescriptionExtension_TransferFunction))
+    let hdr = transfer == "PQ (HDR10)" || transfer == "HLG"
+    let fileType = url.pathExtension.lowercased()
+    let container = AvCanPlayProbe.isHls(url) ? "HLS"
+      : (["mov", "qt"].contains(fileType) ? "QuickTime" : fileType.isEmpty ? nil : fileType.uppercased())
+    return AvMediaInfoMsg(
+      container: container,
+      videoCodec: videoFormat.map { NativeMediaNames.codec(fourCC: CMFormatDescriptionGetMediaSubType($0)) },
+      audioCodec: audioFormat.map { NativeMediaNames.codec(fourCC: CMFormatDescriptionGetMediaSubType($0)) },
+      audioChannels: asbd.flatMap { NativeMediaNames.channels(Int($0.mChannelsPerFrame)) },
+      audioSampleRate: asbd.flatMap { $0.mSampleRate > 0 ? Int64($0.mSampleRate) : nil },
+      colorSpace: NativeMediaNames.matrix(cv: ext(kCMFormatDescriptionExtension_YCbCrMatrix)),
+      primaries: NativeMediaNames.primaries(cv: ext(kCMFormatDescriptionExtension_ColorPrimaries)),
+      transfer: transfer ?? (videoFormat == nil ? nil : "SDR"),
+      bitDepth: videoFormat == nil ? nil : depth.map { "\($0)-bit" } ?? (hdr ? "10-bit" : "8-bit"),
+      decoder: videoFormat == nil ? nil : "Hardware (AVPlayer)",
+      fps: Double(video?.nominalFrameRate ?? 0),
+      videoBitrateKbps: Double(video?.estimatedDataRate ?? 0) / 1000,
+      audioBitrateKbps: Double(audio?.estimatedDataRate ?? 0) / 1000,
+      droppedFrames: 0
+    )
+  }
+
+  static func time(_ ms: Int64) -> CMTime {
+    CMTime(value: ms, timescale: 1000)
+  }
+
+  // MARK: - Dispose
+
+  /// Stops everything and lets go of the player (no state after this).
+  func dispose() {
+    guard !disposed else { return }
+    cast?.cancel()
+    cast = nil
+    native?.dispose()
+    native = nil
+    wantsPlay = false
+    player.pause()
+    resetItem()
+    disposed = true
+    if pipActive || pipStarting { pipController?.stopPictureInPicture() }
+    dropPipController()
+    surface?.playerLayer.player = nil
+    surface = nil
+    for o in playerObservations { o.invalidate() }
+    playerObservations = []
+    for t in appTokens { NotificationCenter.default.removeObserver(t) }
+    appTokens = []
+  }
+}
+
+// MARK: - AVPictureInPictureControllerDelegate
+
+extension AvPlayerSession: AVPictureInPictureControllerDelegate {
+  func pictureInPictureControllerWillStartPictureInPicture(_ controller: AVPictureInPictureController) {
+    pipStarting = true
+    pushNow()
+  }
+
+  func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) {
+    pipStarting = false
+    pipActive = true
+    pushNow()
+  }
+
+  func pictureInPictureController(_ controller: AVPictureInPictureController,
+                                  failedToStartPictureInPictureWithError error: Error) {
+    pipStarting = false
+    pipActive = false
+    pushNow()
+    // Another app may have held PiP: claim the session and try again, twice at most.
+    guard pipStartRetries < 2 else { pipStartRetries = 0; return }
+    pipStartRetries += 1
+    let gen = generation
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+      guard let self, !self.disposed, gen == self.generation else { return }
+      NativeAudioSessionGate.activate()
+      self.startPip()
+    }
+  }
+
+  func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
+    pipStarting = false
+    pipActive = false
+    // The surface that started PiP may have gone (or been replaced) meanwhile.
+    if let layer = surface?.playerLayer {
+      if controller.playerLayer !== layer {
+        controller.playerLayer.player = nil
+        makePipController(for: layer)
+      }
+    } else {
+      controller.playerLayer.player = nil
+      dropPipController()
+    }
+    pushNow()
+  }
+
+  func pictureInPictureController(
+    _ controller: AVPictureInPictureController,
+    restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void
+  ) {
+    // The player screen is Flutter's; there is nothing to restore natively.
+    completionHandler(true)
+  }
+}
+
+/// A decoded frame handed to the encoding queue once (nothing else touches it meanwhile).
+private struct AvFrame: @unchecked Sendable {
+  let pixels: CVPixelBuffer
+}

@@ -32,6 +32,9 @@ flutter_ios_podfile_setup
 target 'Runner' do
   use_frameworks!
 
+  # Dovo's own media engine (readers, decoders, streaming, the native player): a local pod that
+  # the dovo_player_ios plugin depends on.
+  pod 'DovoMediaEngine', :path => '../packages/dovo_media_engine'
   flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
   target 'RunnerTests' do
     inherit! :search_paths

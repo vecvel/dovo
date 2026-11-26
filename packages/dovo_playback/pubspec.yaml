@@ -1,0 +1,24 @@
+name: dovo_playback
+description: Playback control - the PlaybackEngine API the player screens use and the engines behind it (AVPlayer with Dovo's media engine, the libmpv fallback).
+version: 1.0.0
+publish_to: 'none'
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+  flutter: ">=3.10.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  dovo_domain:
+    path: ../dovo_domain
+  # The iOS AVPlayer engine of the hybrid player (HybridPlaybackEngine routes between it and libmpv).
+  dovo_player_ios:
+    path: ../dovo_player_ios
+  media_kit: ^1.1.10
+  media_kit_video: ^1.2.4
+  path_provider: ^2.1.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
