@@ -116,6 +116,8 @@ def parse(lines):
             info[key][int(w[1])] = fields(line)
         elif w[0] == "noreader":
             info["noreader"] = True
+        elif w[0] == "done":
+            info["peak_mb"] = int(fields(". " + line).get("peak_mb", 0))
     return info
 
 
@@ -290,6 +292,7 @@ def check_file(args, path):
         status, detail, lines = child_probe(args, target, dump)
         info = parse(lines)
         row["ours"] = {k: info[k] for k in ("container", "tracks", "packets", "video", "audio", "subtitle")}
+        row["peak_mb"] = info.get("peak_mb", 0)
         if status != "ok":
             row["result"], row["detail"] = status, [via + detail]
             return row
@@ -446,8 +449,11 @@ def main():
                 total[k] += counts[k]
             lines.append(f"{group:24}" + "".join(f"{counts[k]:>12}" for k in order) + f"{sum(counts.values()):>8}")
         lines.append(f"{'total':24}" + "".join(f"{total[k]:>12}" for k in order) + f"{sum(total.values()):>8}")
+        heaviest = max(rows, key=lambda r: r.get("peak_mb", 0), default=None)
+        if heaviest:
+            lines.append(f"peak memory: {heaviest.get('peak_mb', 0)} MB ({heaviest['file']}); limit {args.mb} MB, {args.seconds} s per file")
         f.write("\n".join(lines) + "\n")
-        print("\n".join(lines[-1:]), file=sys.stderr)
+        print("\n".join(lines[-2:]), file=sys.stderr)
     print("\n".join(lines))
 
 

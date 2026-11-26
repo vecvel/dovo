@@ -12,8 +12,9 @@ iteration and the generator seed) and starts the next child after it.
 
 `reader`: the damaged file through its reader, the first packets of each track through the
 decoders, then seeks. `decoder`: the seed's packets and codec configuration damaged and fed
-straight to each of our decoders. Saved inputs replay with the harness's `replay` mode. A saved
-input differs from its seed by one to three small edits, so it is not minimised further.
+straight to each of our decoders. Saved inputs replay with the harness's `replay` mode. Once
+fixed, a finding goes into regress/ (reader inputs shrunk with minimise.py; gzipped), which
+regress.sh replays.
 """
 import argparse
 import concurrent.futures
