@@ -439,6 +439,8 @@ class MaskPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    // Shapes stay inside the preview, however far they are rotated or moved.
+    canvas.clipRect(Offset.zero & size);
     final line = Paint()
       ..color = DovoColors.primaryLight
       ..style = PaintingStyle.stroke

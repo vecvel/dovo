@@ -263,6 +263,9 @@ class ManipulationPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    // The outline of a rotated or enlarged item stays inside the preview (it used to run over the
+    // top bar and the transport row).
+    canvas.clipRect(Offset.zero & size);
     final guidePaint = Paint()
       ..color = DovoColors.primaryLight
       ..strokeWidth = 1
