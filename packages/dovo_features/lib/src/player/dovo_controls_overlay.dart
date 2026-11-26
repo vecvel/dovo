@@ -598,7 +598,7 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
     final mandatory = button + (rotate ? button : 0) + (fullscreen ? button : 0);
     final everything = mandatory + fullTimeWidth + candidates.values.fold(0.0, (sum, w) => sum + w);
     // HOM-21: "Save to Dovo folder" lives in the More sheet, so the sheet is reachable at every
-    // width while it is offered (DOVO_FILES_HOME, a local file playing; D-S3W-2).
+    // width while it is offered (the library open, a local file playing; D-S3W-2).
     // LNK-02: so is "Save to Dovo" for a direct video link (and its progress while it saves).
     final canSave = (ref.watch(importServiceProvider) != null && saveableCurrentMedia(ref) != null) ||
         playerLinkSaveAvailability(ref) is! LinkSaveHidden;

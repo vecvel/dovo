@@ -2,7 +2,7 @@
 // one place to start any edit. iOS grouped sections, each under a large section header:
 //
 // * Video (DOVO_EDITOR): the "New project" primary card.
-// * Photo and Document (DOVO_FILES_HOME): wrapping grids of quick action tiles (a neutral icon
+// * Photo and Document: wrapping grids of quick action tiles (a neutral icon
 //   tile and the label; two per row on phones, more on wider screens, never width-capped), only the
 //   tools this build and platform offer (lib/wiring/edit_hub_wiring.dart).
 // * Recent: the newest video projects and PDF tool outputs, mixed, as one grouped list; its
@@ -29,7 +29,6 @@ import 'package:dovo_features/src/library/home/home_chrome.dart' show HomeSearch
 import 'package:dovo_features/src/library/home/home_tab_strip.dart' show HomeTabStrip;
 import 'package:dovo_features/src/library/library_widgets.dart' show DovoFrameScrollView, DovoLibraryFrame;
 import 'package:dovo_documents/dovo_documents.dart' show SignatureStore;
-import 'package:dovo_library/dovo_library.dart' show FileEntry;
 import 'package:dovo_features/src/library/home/leading_space_trim.dart' show LeadingSpaceTrim;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -82,7 +81,6 @@ class EditHubScreen extends ConsumerStatefulWidget {
   const EditHubScreen({
     super.key,
     required this.showVideo,
-    required this.showFiles,
     this.onBack,
     this.onNewProject,
     this.onOpenProject,
@@ -100,9 +98,6 @@ class EditHubScreen extends ConsumerStatefulWidget {
 
   /// The Video section (the editor is reachable).
   final bool showVideo;
-
-  /// The Photo and Document sections and the Recent PDF outputs (DOVO_FILES_HOME).
-  final bool showFiles;
 
   /// Back (wide windows only).
   final VoidCallback? onBack;
@@ -161,12 +156,11 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
   @override
   Widget build(BuildContext context) {
     final showVideo = widget.showVideo;
-    final showFiles = widget.showFiles;
     final projects = showVideo ? ref.watch(homeProjectsProvider) : const <HomeProject>[];
-    final photoTools = showFiles ? ref.watch(editHubPhotoToolsProvider) : const <EditHubPhotoTool>[];
-    final documentTools = showFiles ? ref.watch(editHubDocumentToolsProvider) : const <EditHubDocumentTool>[];
-    final signatures = showFiles ? ref.watch(editHubSignatureStoreProvider) : null;
-    final outputs = showFiles ? ref.watch(editHubPdfOutputsProvider) : const <FileEntry>[];
+    final photoTools = ref.watch(editHubPhotoToolsProvider);
+    final documentTools = ref.watch(editHubDocumentToolsProvider);
+    final signatures = ref.watch(editHubSignatureStoreProvider);
+    final outputs = ref.watch(editHubPdfOutputsProvider);
     final recent = editHubRecentEdits(projects: projects, files: outputs);
     final now = ref.watch(homeProjectsClockProvider)();
     final empty = !showVideo && photoTools.isEmpty && documentTools.isEmpty && signatures == null && recent.isEmpty;

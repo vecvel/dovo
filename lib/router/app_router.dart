@@ -1,9 +1,8 @@
 // EXTENDED: S1-W (S1 wiring: Settings › Privacy, the speed test's open-network toggle from ST-04,
 // in the privacy settings slot of INT-101; BUILD_PLAN v1.2 §1A. The speed test itself and its
 // one-time consent prompt are reached through the 1.0 `/settings/speed-test` route unchanged.)
-// EXTENDED: S2-W (S2 wiring: the Files & Media Home and Settings › Library storage behind
-// DOVO_FILES_HOME, through lib/wiring/files_home_wiring.dart; with the flag off the Home and
-// Settings are built exactly as in S1.)
+// EXTENDED: S2-W (S2 wiring: the Files & Media Home and Settings › Library storage, through
+// lib/wiring/files_home_wiring.dart.)
 // EXTENDED: S5-W (the OFL texts of the bundled Noto script fonts of the rich subtitles, AIS-22, on
 // the licences screen in every build, through lib/wiring/rich_subtitles_wiring.dart.)
 
@@ -19,7 +18,7 @@ import 'package:dovo_features/licenses.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoToast, DovoToastKind;
 
 import '../edit_hub/edit_hub_screen.dart';
-import '../wiring/files_home_wiring.dart' show appHomeScreen, appSettingsSectionsFor, filesHomeWired;
+import '../wiring/files_home_wiring.dart' show appHomeScreen, appSettingsSectionsFor;
 import '../wiring/rich_subtitles_wiring.dart' show registerSubtitleFontLicenses;
 
 String folderLocation(String path) => '/folder?path=${Uri.encodeQueryComponent(path)}';
@@ -169,12 +168,6 @@ bool editorReachable(BuildContext context) {
 
 String? _editorGate(BuildContext context, GoRouterState state) => editorReachable(context) ? null : '/';
 
-/// Whether the Edit hub has a section: Video with the editor reachable, Photo and Document with
-/// DOVO_FILES_HOME (the Edit tab shows then).
-bool editHubReachable(BuildContext context) => editorReachable(context) || filesHomeWired;
-
-String? _editHubGate(BuildContext context, GoRouterState state) => editHubReachable(context) ? null : '/';
-
 /// The `t` query parameter (µs, non-negative), or null.
 TimeUs? _initialPlayheadOf(GoRouterState state) {
   final t = int.tryParse(state.uri.queryParameters['t'] ?? '');
@@ -199,8 +192,8 @@ Widget _settingsPage(BuildContext context, SettingsDestination destination) {
     SettingsDestination.dataUsage => DovoDataUsageScreen(onBack: back),
     SettingsDestination.storage => DovoStorageScreen(
         onBack: back,
-        // Manage opens the type's tab of the Files & Media Home (DOVO_FILES_HOME only).
-        onOpenLibraryTab: filesHomeWired ? (tab) => openHomeTab(context, tab) : null,
+        // Manage opens the type's tab of the Files & Media Home.
+        onOpenLibraryTab: (tab) => openHomeTab(context, tab),
       ),
     SettingsDestination.about => DovoAboutScreen(
         onBack: back,
@@ -214,8 +207,8 @@ Widget _settingsPage(BuildContext context, SettingsDestination destination) {
 }
 
 /// The 1.2.0 Settings sections the app shows (INT-101 slots). S1 adds Settings › Privacy (ST-04,
-/// no flag: the open-network speed test is consent-gated); S2 adds Library storage (HOM-17) with
-/// DOVO_FILES_HOME on; the search index (INT-103, S7) joins with its slice.
+/// no flag: the open-network speed test is consent-gated); S2 adds Library storage (HOM-17); the
+/// search index (INT-103, S7) joins with its slice.
 SettingsSections get appSettingsSections => appSettingsSectionsFor(const SettingsSections(privacy: buildPrivacySettingsSection));
 
 /// The phone tab bar's tabs, one shell branch each, in branch order.
@@ -233,10 +226,7 @@ GoRouter createAppRouter() => GoRouter(
       routes: [
         StatefulShellRoute.indexedStack(
           builder: (context, state, shell) => DovoPhoneTabShell(
-            tabs: [
-              for (final tab in _branchTabs)
-                if (tab != DovoRootTab.edit || editHubReachable(context)) tab,
-            ],
+            tabs: _branchTabs,
             current: _branchTabs[shell.currentIndex],
             onSelect: (tab) {
               final index = _branchTabs.indexOf(tab);
@@ -250,9 +240,8 @@ GoRouter createAppRouter() => GoRouter(
                 GoRoute(
                   path: '/',
                   name: 'home',
-                  // DOVO_FILES_HOME off: the 1.1 DovoHomeScreen with these same arguments
-                  // (S2-W). On phones the shell draws the tab bar; the editor and settings
-                  // callbacks serve the tablet and desktop top bar.
+                  // On phones the shell draws the tab bar; the editor and settings callbacks
+                  // serve the tablet and desktop top bar.
                   builder: (context, state) => appHomeScreen(
                     onOpenPlayer: () => context.push('/player'),
                     onOpenFolder: (path) => context.push(folderLocation(path)),
@@ -271,21 +260,10 @@ GoRouter createAppRouter() => GoRouter(
                 GoRoute(
                   path: editLocation,
                   name: 'edit',
-                  redirect: _editHubGate,
                   builder: (context, state) => _TabRoot(builder: (context, onBack) {
                     final video = editorReachable(context);
-                    // Every hub section off: the 1.1 root, the editor's projects.
-                    if (!video && !filesHomeWired) {
-                      return ProjectsScreen(
-                        tabRoot: true,
-                        onBack: onBack,
-                        onOpenProject: (id, {initialPlayhead}) => context.push(editorLocation(id, initialPlayhead: initialPlayhead)),
-                        onManageStorage: () => context.push(settingsLocation(SettingsDestination.storage)),
-                      );
-                    }
                     return EditHubScreen(
                       showVideo: video,
-                      showFiles: filesHomeWired,
                       onBack: onBack,
                       onNewProject: video ? () => unawaited(createProjectFromHome(context)) : null,
                       onOpenProject: video ? (id) => context.push(editorLocation(ProjectId(id))) : null,

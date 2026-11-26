@@ -22,7 +22,6 @@ import 'dart:io';
 import 'package:dovo/app.dart';
 import 'package:dovo/wiring/files_home_wiring.dart';
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
@@ -120,8 +119,6 @@ final class _App {
 }
 
 Future<_App> _pumpApp(WidgetTester tester, double textScale) async {
-  FeatureFlags.debugFilesHomeOverride = true;
-  addTearDown(FeatureFlags.debugReset);
   final env = await LibraryTestEnv.create();
   final lib = await FixtureLibrary.open(tester);
   final trips = await lib.folder(tester, 'Trips');
@@ -241,8 +238,6 @@ void main() {
       MockStreamHandler.inline(onListen: (arguments, events) {}),
     );
   });
-  tearDown(FeatureFlags.debugReset);
-
   group('S2 surfaces: no overflow', () {
     for (final width in [280.0, 375.0, 768.0, 1280.0]) {
       for (final scale in [0.85, 1.35]) {

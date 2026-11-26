@@ -8,8 +8,7 @@
 // Pinch (or a trackpad pinch, Ctrl/Cmd + plus/minus, or the floating zoom pill at the bottom
 // right) changes the number of columns while keeping the first visible photo in place. The tab
 // remembers density, album and scroll offset for the app's lifetime, so switching tabs and coming
-// back lands on the same photo. The 1.1 Home is untouched: HOM-05 shows this tab only with
-// DOVO_FILES_HOME on.
+// back lands on the same photo.
 //
 // DESIGN_SYSTEM §10.4: a full-width square grid with 2 pt gaps and square-cornered cells (3 / 5 / 8
 // columns by width at the default density, [photoGridSquareColumns]). Each date group is one

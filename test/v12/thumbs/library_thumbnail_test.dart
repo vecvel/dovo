@@ -74,7 +74,7 @@ void main() {
     expect(gen.started, containsAll(['/lib/a.pdf', '/lib/item2.jpg']));
   });
 
-  testWidgets('without a service (flag off) the placeholder shows and nothing is asked', (tester) async {
+  testWidgets('without a service the placeholder shows and nothing is asked', (tester) async {
     await tester.pumpWidget(_host(SizedBox(width: 100, height: 100, child: _cell(1, placeholder: const Text('PDF')))));
     expect(find.text('PDF'), findsOneWidget);
     final box = tester.widget<ColoredBox>(find.descendant(of: find.byType(LibraryThumbnail), matching: find.byType(ColoredBox)));

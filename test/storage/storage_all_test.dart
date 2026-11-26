@@ -6,7 +6,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/library/home/home_tab_strip.dart' show HomeTabStrip;
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
@@ -204,11 +203,7 @@ Future<void> _finish(WidgetTester tester, LibraryTestEnv env) async {
 }
 
 void main() {
-  tearDown(FeatureFlags.debugReset);
-
-  group('with DOVO_FILES_HOME', () {
-    setUp(() => FeatureFlags.debugFilesHomeOverride = true);
-
+  group('the storage groups', () {
     testWidgets('every group shows its rows with their sizes', (tester) async {
       final (env, _, _) = await _pump(tester, contributors: _editor());
 
@@ -348,7 +343,6 @@ void main() {
   });
 
   testWidgets("Manage's tab request selects that tab on the Home and is cleared", (tester) async {
-    FeatureFlags.debugFilesHomeOverride = true;
     useSurface(tester, librarySurfaces[2]);
     final env = await LibraryTestEnv.create();
     await tester.pumpWidget(libraryTestApp(
@@ -364,25 +358,6 @@ void main() {
     expect(selected(), HomeTab.photos);
     expect(container.read(homeTabRequestProvider), isNull);
     await _finish(tester, env);
-  });
-
-  group('without DOVO_FILES_HOME', () {
-    setUp(() => FeatureFlags.debugFilesHomeOverride = false);
-
-    testWidgets('only videos, caches and history show; no photos, documents or editor rows', (tester) async {
-      final (env, _, _) = await _pump(tester);
-
-      expect(_inRow('videos', '2 videos · 2${_nb}GB'), findsOneWidget);
-      expect(_action('videos'), findsNothing);
-      for (final id in ['photos', 'documents', 'other', 'trash', 'thumbnails', 'recents', 'signatures']) {
-        expect(find.byKey(ValueKey('storage-row-$id'), skipOffstage: false), findsNothing, reason: id);
-      }
-      expect(find.byKey(const ValueKey('storage-group-editor'), skipOffstage: false), findsNothing);
-      expect(find.text('Dovo uses 2.05${_nb}GB on this device'), findsOneWidget);
-      await _scrollTo(tester, _row('resume'));
-      expect(_row('history'), findsOneWidget);
-      await _finish(tester, env);
-    });
   });
 
   group('StorageInventoryService over a real library', () {

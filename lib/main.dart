@@ -1,7 +1,7 @@
-// EXTENDED: S2-W (S2 wiring: the Files & Media Home overrides behind DOVO_FILES_HOME, from
-// lib/wiring/files_home_wiring.dart; none with the flag off.)
+// EXTENDED: S2-W (S2 wiring: the Files & Media Home overrides, from
+// lib/wiring/files_home_wiring.dart.)
 // EXTENDED: S3-W (S3 wiring: Open with Dovo for photos and documents through HOM-21's
-// interceptor, behind DOVO_FILES_HOME; with the flag off incoming media keep the 1.1 path.)
+// interceptor.)
 
 import 'dart:async';
 
@@ -63,12 +63,12 @@ Future<void> main([List<String> args = const []]) async {
   await engine.initialize();
 
   final editorOverrides = await _editorOverrides();
-  // Files & Media Home (S2): the library, thumbnails and import; nothing with the flag off.
+  // Files & Media Home (S2): the library, thumbnails and import.
   final filesHome = await filesHomeOverrides(prefs: prefs);
   // Save to Dovo for direct link videos (LNK-02): the background download plugin on iOS.
   final linkSave = await linkSaveOverrides();
   // Open with Dovo (S3): photos and documents are imported and shown in their viewer; videos,
-  // streams and dovo:// links play as in 1.1. Nothing with the flag off.
+  // streams and dovo:// links play as before.
   installIncomingDocumentOpen(
     appNavigatorKey,
     openEntry: (context, read, entry) => openLibraryEntryWith(

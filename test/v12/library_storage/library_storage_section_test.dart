@@ -2,8 +2,9 @@
 //
 // Settings › Library storage (BUILD_PLAN HOM-17; ARCH v1.2 §5.2, V2-V1): library size and Recently
 // deleted size from the store, updated after every write; the Apple backup note and the plain
-// Android note (imported files are not in the cloud backup, owner 2026-10-22); no store (DOVO_FILES_HOME off) shows zeros without errors; the
-// layout matrix 280–1280 px × text scale 0.85–1.35 with 44 px rows and semantics labels.
+// Android note (imported files are not in the cloud backup, owner 2026-10-22); no store shows zeros
+// without errors; the layout matrix 280–1280 px × text scale 0.85–1.35 with 44 px rows and
+// semantics labels.
 
 import 'dart:io';
 
@@ -33,7 +34,7 @@ Widget _app(LibraryTestEnv env, {double textScale = 1.0, TargetPlatform platform
     );
 
 void main() {
-  testWidgets('without a store (flag off) it shows zeros and the Apple note', (tester) async {
+  testWidgets('without a store it shows zeros and the Apple note', (tester) async {
     useSurface(tester, librarySurfaces[2]);
     final env = await LibraryTestEnv.create();
     await tester.pumpWidget(_app(env));

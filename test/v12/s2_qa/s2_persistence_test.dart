@@ -19,7 +19,6 @@
 import 'dart:io';
 
 import 'package:dovo/wiring/files_home_wiring.dart';
-import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_library/dovo_library.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -48,7 +47,6 @@ void main() {
   late _Clock clock;
 
   setUp(() async {
-    FeatureFlags.debugFilesHomeOverride = true;
     support = Directory.systemTemp.createTempSync('s2q_support_');
     originals = Directory.systemTemp.createTempSync('s2q_originals_');
     SharedPreferences.setMockInitialValues({});
@@ -57,7 +55,6 @@ void main() {
   });
 
   tearDown(() {
-    FeatureFlags.debugReset();
     support.deleteSync(recursive: true);
     originals.deleteSync(recursive: true);
   });

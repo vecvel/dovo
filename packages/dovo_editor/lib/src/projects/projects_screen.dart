@@ -71,15 +71,10 @@ class ProjectsScreen extends ConsumerStatefulWidget {
     required this.onBack,
     required this.onOpenProject,
     this.onManageStorage,
-    this.tabRoot = false,
   });
 
-  /// Leaves the screen; null shows no back button (the phone's Edit tab root).
+  /// Leaves the screen; null shows no back button.
   final VoidCallback? onBack;
-
-  /// The phone's Edit tab root: a large "Edit" title (the Home's top-area style) with New project
-  /// beside it, in place of the pushed screen's top bar.
-  final bool tabRoot;
 
   /// Opens a project.
   final OpenProjectCallback onOpenProject;
@@ -171,20 +166,14 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
         children: [
           Positioned.fill(
             child: DovoLibraryFrame(
-              topBar: widget.tabRoot
-                  ? DovoRootTitleBar(
-                      key: const ValueKey('projects-root-title-bar'),
-                      title: ProjectsStrings.tabTitle,
-                      onBack: widget.onBack,
-                    )
-                  : DovoLibraryTopBar(
-                      key: const ValueKey('projects-top-bar'),
-                      title: ProjectsStrings.title,
-                      subtitle: unsupported == null && state.projects.hasValue && state.count > 0
-                          ? ProjectsStrings.count(state.count)
-                          : ProjectsStrings.subtitle,
-                      onBack: widget.onBack,
-                    ),
+              topBar: DovoLibraryTopBar(
+                key: const ValueKey('projects-top-bar'),
+                title: ProjectsStrings.title,
+                subtitle: unsupported == null && state.projects.hasValue && state.count > 0
+                    ? ProjectsStrings.count(state.count)
+                    : ProjectsStrings.subtitle,
+                onBack: widget.onBack,
+              ),
               body: unsupported != null
                   // Below the frame's header (the body runs up under it).
                   ? SafeArea(bottom: false, child: _UnsupportedState(reason: unsupported.reason, onBack: widget.onBack))

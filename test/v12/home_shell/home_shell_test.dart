@@ -4,9 +4,7 @@
 // covers the new sections and destinations)
 //
 // BUILD_PLAN HOM-05 acceptance (ARCH v1.2 V2-101, V2-32, §1.4, §3):
-// * flag off: no tab shell (the 1.1 tree; pixel-equal goldens in flag_off_golden_test.dart and the
-//   unchanged test/home_screen_test.dart);
-// * flag on: every tab reachable by tap and by keyboard (Tab/Enter, Left/Right, Home/End);
+// * every tab reachable by tap and by keyboard (Tab/Enter, Left/Right, Home/End);
 // * the `Home` tab hosts Continue watching, the Recent photos and Favourites slots and Folders;
 // * tab and screen bodies come from HomeTabSlots, with the shell's Videos page, the 1.1 Folders
 //   section and neutral panes as fallbacks; visited tabs keep their state;
@@ -18,7 +16,6 @@
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/library/search/home_search_state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:dovo_features/src/library/home/home_tab_host.dart';
 import 'package:dovo_features/src/library/home/home_tab_strip.dart';
 import 'package:dovo_features/src/library/tabs/videos_tab.dart' show VideosTab;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
@@ -116,34 +113,8 @@ FocusNode _focusOfTab(WidgetTester tester, HomeTab tab) => Focus.of(
     );
 
 void main() {
-  group('flag off', () {
-    testWidgets('no tab strip, no host, and the slots and callbacks are ignored', (tester) async {
-      useFilesHome(false);
-      var built = 0;
-      final env = await _pump(
-        tester,
-        _home(
-          callbacks: HomeCallbacks(onOpenProjects: () {}),
-          slots: HomeTabSlots(
-            recentPhotos: (_) {
-              built++;
-              return const SizedBox(height: 10);
-            },
-          ),
-        ),
-      );
-      expect(find.byKey(const ValueKey('home-tab-strip')), findsNothing);
-      expect(find.byType(HomeTabHost), findsNothing);
-      expect(find.byKey(const ValueKey('home-slot-recent-photos')), findsNothing);
-      expect(built, 0);
-      expect(find.text('Continue watching'), findsOneWidget);
-      await finishHome(tester, env);
-    });
-  });
-
-  group('flag on', () {
+  group('the tab shell', () {
     testWidgets('the strip lists the library tabs in order; Home is selected first', (tester) async {
-      useFilesHome(true);
       final env = await _pump(tester, _home());
       expect(_stripTabs(tester), _libraryTabs);
       expect(_selectedTab(tester), HomeTab.home);
@@ -155,7 +126,6 @@ void main() {
     });
 
     testWidgets('the Home tab hosts Continue watching, Playlists, the slots and Folders', (tester) async {
-      useFilesHome(true);
       final env = await _pump(
         tester,
         _home(
@@ -189,7 +159,6 @@ void main() {
     });
 
     testWidgets('every tab is reachable by tap and shows its page', (tester) async {
-      useFilesHome(true);
       final env = await _pump(tester, _home(callbacks: HomeCallbacks(onOpenProjects: () {})));
       final tabs = _stripTabs(tester);
       expect(tabs, _libraryTabs, reason: 'the editor adds a screen, never a tab');
@@ -214,7 +183,6 @@ void main() {
     });
 
     testWidgets('every tab is reachable by keyboard', (tester) async {
-      useFilesHome(true);
       final env = await _pump(tester, _home(callbacks: HomeCallbacks(onOpenProjects: () {})));
       final tabs = _stripTabs(tester);
 
@@ -265,7 +233,6 @@ void main() {
     });
 
     testWidgets('tabs carry semantics labels, selected state and button role', (tester) async {
-      useFilesHome(true);
       final handle = tester.ensureSemantics();
       final env = await _pump(tester, _home());
       final tabs = _stripTabs(tester);
@@ -302,7 +269,6 @@ void main() {
     });
 
     testWidgets('targets are at least 44 px and the labels meet 4.5:1', (tester) async {
-      useFilesHome(true);
       final env = await _pump(tester, _home());
       for (final tab in _stripTabs(tester)) {
         final size = tester.getSize(find.byKey(homeTabKey(tab)));
@@ -321,7 +287,6 @@ void main() {
     });
 
     testWidgets('supplied bodies replace the fallbacks and read the callbacks in scope', (tester) async {
-      useFilesHome(true);
       HomeCallbacks? seen;
       final callbacks = HomeCallbacks(onOpenProjects: () {}, onSearchWithAi: (_) {});
       Widget body(String text) => Builder(builder: (context) {
@@ -376,7 +341,6 @@ void main() {
     });
 
     testWidgets('visited tabs keep their state across switches', (tester) async {
-      useFilesHome(true);
       final controller = ScrollController();
       addTearDown(controller.dispose);
       var builds = 0;
@@ -409,7 +373,6 @@ void main() {
     });
 
     testWidgets('hidden pages take no pointer, focus or semantics', (tester) async {
-      useFilesHome(true);
       final handle = tester.ensureSemantics();
       var taps = 0;
       final env = await _pump(
@@ -427,7 +390,6 @@ void main() {
     });
 
     testWidgets('showDocuments false hides the Documents tab (slice S2)', (tester) async {
-      useFilesHome(true);
       final env = await _pump(tester, _home(slots: const HomeTabSlots(showDocuments: false), initialTab: HomeTab.documents));
       expect(_stripTabs(tester), isNot(contains(HomeTab.documents)));
       expect(_selectedTab(tester), HomeTab.home, reason: 'a hidden initial tab falls back to Home');
@@ -435,7 +397,6 @@ void main() {
     });
 
     testWidgets('initialTab opens that tab', (tester) async {
-      useFilesHome(true);
       final env = await _pump(tester, _home(initialTab: HomeTab.videos));
       expect(_selectedTab(tester), HomeTab.videos);
       expect(_page(HomeTab.videos).hitTestable(), findsOneWidget);
@@ -443,7 +404,6 @@ void main() {
     });
 
     testWidgets('the Projects pane opens the projects', (tester) async {
-      useFilesHome(true);
       var opened = 0;
       final env = await _pump(tester, _home(callbacks: HomeCallbacks(onOpenProjects: () => opened++)));
       await _openScreen(tester, HomeDestination.projects);
@@ -455,7 +415,6 @@ void main() {
 
     for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
       testWidgets('the Projects screen opens on ${platform.name} when the editor is wired', (tester) async {
-        useFilesHome(true);
         final env = await _pump(tester, _home(callbacks: HomeCallbacks(onOpenProjects: () {})), platform: platform);
         expect(_stripTabs(tester), _libraryTabs);
         await _openScreen(tester, HomeDestination.projects);
@@ -466,7 +425,6 @@ void main() {
 
     for (final platform in [TargetPlatform.macOS, TargetPlatform.windows, TargetPlatform.linux]) {
       testWidgets('desktop (${platform.name}) never opens the Projects screen', (tester) async {
-        useFilesHome(true);
         final env = await _pump(
           tester,
           _home(
@@ -485,7 +443,6 @@ void main() {
     }
 
     testWidgets('mobile without the editor wired never opens the Projects screen', (tester) async {
-      useFilesHome(true);
       final env = await _pump(tester, _home(), platform: TargetPlatform.android);
       expect(_stripTabs(tester), _libraryTabs);
       await _openScreen(tester, HomeDestination.projects);
@@ -544,7 +501,6 @@ void main() {
     }
 
     testWidgets('the last row of a shell page and of a supplied body scrolls above the bar', (tester) async {
-      useFilesHome(true);
       final selecting = ValueNotifier(false);
       addTearDown(selecting.dispose);
       const surface = TestSurface(Size(402, 874), 1.0, padding: EdgeInsets.only(top: 47, bottom: 34));
@@ -604,7 +560,6 @@ void main() {
   group('matrix 280–1280 px × 0.85–1.35, flag on', () {
     for (final surface in homeShellSurfaces) {
       testWidgets('every tab at $surface', (tester) async {
-        useFilesHome(true);
         final env = await _pump(
           tester,
           _home(

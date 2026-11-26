@@ -2,10 +2,9 @@
 //
 // Riverpod side of Organise (HOM plan §8.1, D-98f / V2-119): the organiser over the open library
 // store, the Favourites list, Recents, the recents hook every viewer calls, and the sort remembered
-// per folder or list. With DOVO_FILES_HOME off no store opens (HOM-17), so favourites and
-// recents are empty and nothing here touches the 1.1 screens. Named sorts live in
-// SharedPreferences through [PrefsSortPreferenceStore], which the app root installs (INT wiring);
-// until then they are kept in memory.
+// per folder or list. Without an open store (HOM-17) favourites and recents are empty. Named sorts
+// live in SharedPreferences through [PrefsSortPreferenceStore], which the app root installs (INT
+// wiring); until then they are kept in memory.
 
 import 'package:dovo_library/dovo_library.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -61,7 +60,7 @@ final class PrefsSortPreferenceStore implements SortPreferenceStore {
 /// Where named sorts are kept. The app root overrides it with [PrefsSortPreferenceStore].
 final sortPreferenceStoreProvider = Provider<SortPreferenceStore>((ref) => InMemorySortPreferenceStore());
 
-/// The organiser of the open library, or null (flag off, or the store not open yet).
+/// The organiser of the open library, or null (the store not open yet, or it could not be).
 final libraryOrganiserProvider = Provider<LibraryOrganiser?>((ref) {
   final store = ref.watch(libraryStoreProvider);
   if (store == null) return null;

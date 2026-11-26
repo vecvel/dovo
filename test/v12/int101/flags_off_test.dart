@@ -1,10 +1,10 @@
 // OWNER: INT-101
 //
-// BUILD_PLAN v1.2 INT-101 acceptance: with all four 1.2.0 flags false (ARCH v1.2 V2-04, the default
-// of every build that passes no `--dart-define`) the Home is the 1.1 Home, there is no photo-editor
-// entry and no beauty tab (and the editor shows no photo, beauty, compare, To video or batch-edit
-// action). The 1.1 Home suite (test/home_screen_test.dart) pins the Home layout;
-// this test pins the flag defaults and the gates the 1.2.0 tickets build on.
+// BUILD_PLAN v1.2 INT-101 acceptance: with the 1.2.0 flags false (ARCH v1.2 V2-04, the default of
+// every build that passes no `--dart-define`) the Home has no photo-editor entry, no beauty tab and
+// no AI search (and the editor shows no photo, beauty, compare, To video or batch-edit action).
+// The Files & Media Home itself is no longer a flag (owner, 2026-11-26). This test pins the flag
+// defaults and the gates the 1.2.0 tickets build on.
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,14 +21,9 @@ import 'package:dovo_features/src/flags.dart';
 
 import '../../library_test_utils.dart';
 
-/// Labels a 1.2.0 Home would add (HOM-05 / HOM-18 filter tabs, VED-01 / HOM-12 photo entries,
-/// VED-26 beauty, AIS-51 AI search). The 1.1 Home already has a "Folders" section, so the Folders
-/// tab is not listed.
+/// Labels the flagged 1.2.0 features would add to the Home (VED-01 / HOM-12 photo entries, VED-26
+/// beauty, AIS-51 AI search).
 const _v12HomeLabels = <String>[
-  'All',
-  'Videos',
-  'Photos',
-  'Documents',
   'Edit photo',
   'Batch edit photos',
   'Make video montage',
@@ -92,12 +87,11 @@ void main() {
 
   group('the 1.2.0 flags default to false (V2-04)', () {
     test('dovo_features', () {
-      expect(FeatureFlags.filesHome, isFalse);
       expect(FeatureFlags.photoEditor, isFalse);
       expect(FeatureFlags.beauty, isFalse);
       expect(FeatureFlags.aiStudio, isFalse);
       expect(
-        [FeatureFlags.filesHomeEnabled, FeatureFlags.photoEditorEnabled, FeatureFlags.beautyEnabled, FeatureFlags.aiStudioEnabled],
+        [FeatureFlags.photoEditorEnabled, FeatureFlags.beautyEnabled, FeatureFlags.aiStudioEnabled],
         everyElement(isFalse),
       );
     });
@@ -105,26 +99,25 @@ void main() {
     test('dovo_editor', () {
       expect(EditorFlagsV12.photoEditor, isFalse);
       expect(EditorFlagsV12.beauty, isFalse);
-      expect(EditorFlagsV12.filesHome, isFalse);
       expect(EditorFlagsV12.aiStudio, isFalse);
       expect(EditorFlagsV12.aiStudio, aiStudioFlag);
       expect(
-        [EditorFlagsV12.photoEditorEnabled, EditorFlagsV12.beautyEnabled, EditorFlagsV12.filesHomeEnabled, EditorFlagsV12.aiStudioEnabled],
+        [EditorFlagsV12.photoEditorEnabled, EditorFlagsV12.beautyEnabled, EditorFlagsV12.aiStudioEnabled],
         everyElement(isFalse),
       );
     });
 
     test('test overrides are effective and reset', () {
-      FeatureFlags.debugFilesHomeOverride = true;
+      FeatureFlags.debugPhotoEditorOverride = true;
       EditorFlagsV12.debugBeautyOverride = true;
       EditorFlags.debugAiStudioOverride = true;
-      expect(FeatureFlags.filesHomeEnabled, isTrue);
+      expect(FeatureFlags.photoEditorEnabled, isTrue);
       expect(EditorFlagsV12.beautyEnabled, isTrue);
       expect(EditorFlagsV12.aiStudioEnabled, isTrue);
       FeatureFlags.debugReset();
       EditorFlagsV12.debugReset();
       EditorFlags.debugAiStudioOverride = null;
-      expect(FeatureFlags.filesHomeEnabled, isFalse);
+      expect(FeatureFlags.photoEditorEnabled, isFalse);
       expect(EditorFlagsV12.beautyEnabled, isFalse);
       expect(EditorFlagsV12.aiStudioEnabled, isFalse);
     });
@@ -132,7 +125,7 @@ void main() {
 
   group('flags off', () {
     for (final surface in [librarySurfaces.first, librarySurfaces[2], librarySurfaces.last]) {
-      testWidgets('the Home is the 1.1 Home with no photo-editor or beauty entry at $surface', (tester) async {
+      testWidgets('the Home has no photo-editor, beauty or AI entry at $surface', (tester) async {
         useSurface(tester, surface);
         final env = await LibraryTestEnv.create();
         await tester.pumpWidget(libraryTestApp(
@@ -142,11 +135,11 @@ void main() {
         ));
         await pumpFrames(tester);
         expect(tester.takeException(), isNull);
-        // The 1.1 Home's empty-library actions are there.
+        // The empty Home's actions are there.
         for (final label in ['Open file', 'Open folder', 'Open link']) {
           expect(find.text(label), findsWidgets, reason: label);
         }
-        // Nothing 1.2.0 shows: no filter tabs, no photo or montage entry, no beauty, no AI search.
+        // No flagged 1.2.0 entry shows: no photo or montage entry, no beauty, no AI search.
         for (final label in _v12HomeLabels) {
           expect(find.text(label), findsNothing, reason: label);
           expect(find.bySemanticsLabel(label), findsNothing, reason: label);

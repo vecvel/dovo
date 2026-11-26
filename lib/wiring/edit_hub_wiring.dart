@@ -1,6 +1,6 @@
 // The Edit hub's data and actions (the phone's Edit tab root; lib/edit_hub/edit_hub_screen.dart
 // draws it). One place to start any edit: the video editor's projects (DOVO_EDITOR), the photo
-// tools and the S4 PDF tools (DOVO_FILES_HOME). Every quick action here runs a tool that
+// tools and the S4 PDF tools. Every quick action here runs a tool that
 // already exists elsewhere in the app:
 //
 // * Photo: "Rotate and save a copy" (the photo viewer's Save rotated copy, photo_rotation.dart) and
@@ -29,7 +29,6 @@ import 'dart:async';
 import 'package:dovo_documents/dovo_documents.dart';
 import 'package:dovo_features/chrome.dart' show DovoFrameScrollView, DovoLibraryFrame, DovoLibraryTopBar, dovoInnerTopInset;
 import 'package:dovo_features/dovo_features.dart' show HomeProject;
-import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/library/file_actions/file_actions.dart'
     show compressPdfHandlerProvider, mergeIntoPdfHandlerProvider, pdfPageToolsHandlerProvider, signPdfHandlerProvider;
 import 'package:dovo_features/src/library/files/library_store_providers.dart' show libraryRevisionProvider, libraryStoreProvider;
@@ -115,9 +114,9 @@ enum EditHubDocumentTool {
 /// Opens the photo editor on a picked photo (S8 overrides it); null hides "Edit photo".
 final editHubEditPhotoHandlerProvider = Provider<Future<void> Function(BuildContext context, FileEntry photo)?>((ref) => null);
 
-/// The photo tools this build offers, in tile order (empty with DOVO_FILES_HOME off).
+/// The photo tools this build offers, in tile order (empty without a library).
 final editHubPhotoToolsProvider = Provider<List<EditHubPhotoTool>>((ref) {
-  if (!FeatureFlags.filesHomeEnabled || ref.watch(libraryStoreProvider) == null) return const [];
+  if (ref.watch(libraryStoreProvider) == null) return const [];
   return [
     if (ref.watch(importServiceProvider) != null) EditHubPhotoTool.rotateCopy,
     if (ref.watch(mergeIntoPdfHandlerProvider) != null) EditHubPhotoTool.mergeIntoPdf,
@@ -125,11 +124,11 @@ final editHubPhotoToolsProvider = Provider<List<EditHubPhotoTool>>((ref) {
   ];
 });
 
-/// The PDF tools this platform reports and this build wires, in tile order (empty with
-/// DOVO_FILES_HOME off). Each needs the platform's capabilities ([pdfCapabilitiesProvider]) to
+/// The PDF tools this platform reports and this build wires, in tile order (empty without a
+/// library). Each needs the platform's capabilities ([pdfCapabilitiesProvider]) to
 /// list it and the same handler the file menu uses, so the hub never offers a tool that can't run.
 final editHubDocumentToolsProvider = Provider<List<EditHubDocumentTool>>((ref) {
-  if (!FeatureFlags.filesHomeEnabled || ref.watch(libraryStoreProvider) == null) return const [];
+  if (ref.watch(libraryStoreProvider) == null) return const [];
   final caps = ref.watch(pdfCapabilitiesProvider).valueOrNull?.tools ?? const <PdfTool>{};
   final supported = ref.watch(pdfToolsSupportedProvider).valueOrNull ?? const <PdfTool>{};
   final environment = ref.watch(pdfToolsEnvironmentProvider);
@@ -147,7 +146,7 @@ final editHubDocumentToolsProvider = Provider<List<EditHubDocumentTool>>((ref) {
 /// wired; null hides them. They are stored data, not a tool: the hub's Document tab lists them
 /// under its tools (owner 2026-11-25), and Settings › Privacy no longer does.
 final editHubSignatureStoreProvider = Provider<SignatureStore?>((ref) {
-  if (!FeatureFlags.filesHomeEnabled || ref.watch(libraryStoreProvider) == null) return null;
+  if (ref.watch(libraryStoreProvider) == null) return null;
   final supported = ref.watch(pdfToolsSupportedProvider).valueOrNull ?? const <PdfTool>{};
   return supported.contains(PdfTool.sign) ? ref.watch(signatureStoreProvider) : null;
 });
@@ -198,10 +197,10 @@ List<FileEntry> editHubPdfOutputs(LibraryStore store, {int limit = editHubRecent
   return out;
 }
 
-/// The PDF tool outputs (live; empty with DOVO_FILES_HOME off or without a library).
+/// The PDF tool outputs (live; empty without a library).
 final editHubPdfOutputsProvider = Provider<List<FileEntry>>((ref) {
   final store = ref.watch(libraryStoreProvider);
-  if (!FeatureFlags.filesHomeEnabled || store == null) return const [];
+  if (store == null) return const [];
   ref.watch(libraryRevisionProvider);
   try {
     return editHubPdfOutputs(store);

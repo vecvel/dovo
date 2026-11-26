@@ -10,7 +10,6 @@
 //     tab switch comes back to the same place (the tab host may dispose the tab);
 //   * the grid model: the photos of the chosen album, newest first, their date groups and aspect
 //     buckets, computed once per change rather than per frame.
-// With DOVO_FILES_HOME off no store opens and the Photos tab is never shown (HOM-05).
 
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_library_native/dovo_library_native.dart';

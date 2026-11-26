@@ -7,8 +7,8 @@
 // * Continue watching, with Clear, is on the Home tab;
 // * the Videos tab shows just the videos grid (owner 2026-11-22), like Photos and Documents: no
 //   Continue watching, Projects, Playlists or "All videos" header, with the editor wired and not,
-//   on mobile and desktop; the grid follows the Sort and filter order and keeps its empty state;
-//   no tabs at all with DOVO_FILES_HOME off. The Edit hub's tests cover the projects row
+//   on mobile and desktop; the grid follows the Sort and filter order and keeps its empty state.
+//   The Edit hub's tests cover the projects row
 //   (test/v12/edit_hub/edit_hub_test.dart);
 // * the search field reads "Search everything"; opening the search lists every file (an empty
 //   query), and Cancel or a tab closes it;
@@ -84,7 +84,6 @@ HomeTabSlots _editorSlots({HomeSlotBuilder? all, HomeSlotBuilder? search}) => Ho
 Future<LibraryTestEnv> _pump(
   WidgetTester tester,
   Widget home, {
-  bool filesHome = true,
   Size size = const Size(402, 1600),
   TargetPlatform platform = TargetPlatform.iOS,
   int projects = 3,
@@ -92,7 +91,6 @@ Future<LibraryTestEnv> _pump(
   bool seed = true,
   FixtureLibrary? lib,
 }) async {
-  useFilesHome(filesHome);
   useSurface(tester, TestSurface(size, 1.0, padding: const EdgeInsets.only(top: 47, bottom: 34)));
   final env = await LibraryTestEnv.create();
   if (seed) await seedFixedLibrary(env);
@@ -191,19 +189,6 @@ void main() {
       await finishHome(tester, env);
     });
 
-    testWidgets('flag off: the 1.1 Home, no tabs, no Videos tab, no screens', (tester) async {
-      final calls = _Calls();
-      final env = await _pump(tester, _home(calls, slots: _editorSlots()), filesHome: false);
-      expect(_strip, findsNothing);
-      expect(find.byKey(const ValueKey('home-filter')), findsNothing);
-      expect(find.byKey(const ValueKey('home-projects-row')), findsNothing);
-      expect(find.byKey(const ValueKey('home-folders-see-all')), findsNothing);
-      // The 1.1 sections: Continue watching, Playlists (New), Folders.
-      for (final label in ['Continue watching', 'Playlists', 'Folders']) {
-        expect(find.text(label), findsOneWidget, reason: label);
-      }
-      await finishHome(tester, env);
-    });
   });
 
   group('See all opens a full screen', () {
@@ -504,7 +489,6 @@ void main() {
     });
 
     testWidgets('an empty search lists every file', (tester) async {
-      useFilesHome(true);
       useSurface(tester, const TestSurface(Size(1280, 3000), 1.0));
       final env = await LibraryTestEnv.create();
       final lib = await FixtureLibrary.open(tester);
@@ -552,7 +536,6 @@ void main() {
 
     testWidgets("the search's Sort and filter: chips that apply at once, a dot while on, reset on Close",
         (tester) async {
-      useFilesHome(true);
       useSurface(tester, const TestSurface(Size(1280, 3000), 1.0));
       final env = await LibraryTestEnv.create();
       final lib = await FixtureLibrary.open(tester);

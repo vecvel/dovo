@@ -1,4 +1,4 @@
-// EXTENDED: HOM-05 (Files & Media Home tab shell behind DOVO_FILES_HOME; ARCH v1.2 V2-101, V2-32)
+// EXTENDED: HOM-05 (Files & Media Home tab shell; ARCH v1.2 V2-101, V2-32)
 // EXTENDED: UI pivot (DESIGN_SYSTEM §10: Cinema B Home structure)
 // EXTENDED: Home four tabs (DESIGN_SYSTEM §10.2–10.4: Home · Videos · Photos · Documents; See all
 // pushes the Projects, Playlists and Folders screens; the filter's "Show: All" lists every file)
@@ -11,12 +11,10 @@
 // is empty one empty state offers Open file / Open folder / Open link. Wide layouts split the
 // sections into two columns, tablets in portrait put the grouped lists 2-up.
 //
-// With DOVO_FILES_HOME off the header scrolls with the sections and there are no tabs (pinned
-// by test/home_screen_test.dart and the goldens of test/v12/home_shell/). With it on, the header,
-// the search row and a tab strip (Home · Videos · Photos · Documents) sit in the top bar and a tab
-// host shows one tab: `Home` holds Continue watching, Playlists, Recent photos, Recent projects,
-// Documents and Folders; `Videos` holds every video; the other tabs
-// come from [HomeTabSlots]. A section's "See all" pushes the Projects, Playlists or Folders screen
+// The header, the search row and a tab strip (Home · Videos · Photos · Documents) sit in the top
+// bar and a tab host shows one tab: `Home` holds Continue watching, Playlists, Recent photos,
+// Recent projects, Documents and Folders; `Videos` holds every video; the other tabs come from
+// [HomeTabSlots]. A section's "See all" pushes the Projects, Playlists or Folders screen
 // ([HomeDestination]); the filter's "Show: All" swaps the tab for the view of every file.
 
 import 'dart:math' as math;
@@ -158,10 +156,10 @@ class DovoHomeScreen extends ConsumerStatefulWidget {
   /// The optional 1.2.0 entry points (editor, projects, AI).
   final HomeCallbacks callbacks;
 
-  /// The bodies of the 1.2.0 tabs and Overview slots; used only with DOVO_FILES_HOME on.
+  /// The bodies of the 1.2.0 tabs and Overview slots.
   final HomeTabSlots tabSlots;
 
-  /// The tab shown first with DOVO_FILES_HOME on (falls back to `Home` when hidden).
+  /// The tab shown first (falls back to `Home` when hidden).
   final HomeTab initialTab;
 
   @override
@@ -174,7 +172,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
   bool _showAllRecent = false;
   bool _busy = false;
 
-  /// The selected tab with DOVO_FILES_HOME on.
+  /// The selected tab.
   late HomeTab _tab = widget.initialTab;
 
   /// The search is open with the Files Home's search slot: every file (the All page) is shown in
@@ -197,7 +195,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ref.read(homeTabRequestProvider.notifier).state = null;
-      if (FeatureFlags.filesHomeEnabled && _visibleTabs().contains(tab)) _selectTab(tab);
+      if (_visibleTabs().contains(tab)) _selectTab(tab);
     });
   }
 
@@ -452,72 +450,20 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
     return HomePhoneTabBar(key: const ValueKey('home-phone-tab-bar'), items: items);
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final state = ref.watch(libraryControllerProvider);
-    final compact = homeIsCompact(MediaQuery.sizeOf(context).width);
-    if (FeatureFlags.filesHomeEnabled) return _buildFilesHome(context, compact: compact);
-    return DovoRefreshOnReturn(
-      onReturn: () => _library.refresh(),
-      child: Scaffold(
-        backgroundColor: DovoColors.background,
-        bottomNavigationBar: _phoneTabBar(context, compact: compact),
-        body: DovoLibraryFrame(
-          body: LayoutBuilder(
-            builder: (context, constraints) {
-              final insets = dovoLibraryInsets(constraints.maxWidth);
-              // The header draws its own hairline once content scrolls under it, so the frame's
-              // scrolled edge (meant for a header outside the scroll view) stays off.
-              return NotificationListener<ScrollNotification>(
-                onNotification: (_) => true,
-                child: CustomScrollView(
-                  slivers: [
-                    SliverPersistentHeader(
-                      pinned: true,
-                      delegate: _HomeHeaderDelegate(
-                        insets: insets,
-                        rowHeight: homeTopBarRowHeight(context),
-                        bar: _topBar(context, compact: compact),
-                      ),
-                    ),
-                    SliverPadding(
-                      padding: insets.copyWith(
-                        top: 0,
-                        bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
-                      ),
-                      sliver: SliverList.list(
-                        children: _overviewSections(state, width: constraints.maxWidth - insets.horizontal),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// The Home sections below the top bar (§10.3). With [slots] (DOVO_FILES_HOME on) the Files
-  /// Home rows join them; the 1.1 sections are the same widgets either way.
-  ///
-  /// With [nowPlaying] given (the Files Home's `Home` tab, whether the Now Playing card shows), the
+  /// The `Home` tab's sections (§10.3). [nowPlaying] says whether the Now Playing card shows; the
   /// top spacing of the first content is trimmed ([LeadingSpaceTrim]): the page's
   /// [homeTabTopInset] alone places it.
   List<Widget> _overviewSections(
     LibraryState state, {
     required double width,
-    HomeTabSlots? slots,
-    bool filesContent = false,
-    bool? nowPlaying,
+    required bool filesContent,
+    required bool nowPlaying,
   }) {
-    final leading = nowPlaying != null;
-    final errorLeads = leading && !nowPlaying;
+    final errorLeads = !nowPlaying;
     const card = DovoSpacing.lg;
     Widget trimmed(bool trim, double amount, Widget child) => trim ? LeadingSpaceTrim(amount: amount, child: child) : child;
     return [
-      trimmed(nowPlaying ?? false, card, _NowPlayingCard(onOpen: widget.onOpenPlayer)),
+      trimmed(nowPlaying, card, _NowPlayingCard(onOpen: widget.onOpenPlayer)),
       if (state.error != null)
         trimmed(errorLeads, card, Padding(
           padding: const EdgeInsets.only(top: card),
@@ -538,7 +484,6 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
         _overviewLayout(
           state,
           width: width,
-          slots: slots,
           filesContent: filesContent,
           leading: errorLeads && state.error == null,
         ),
@@ -548,52 +493,45 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
   /// Lays the sections out for [width]: one column on phones, the grouped lists 2-up on tablets
   /// in portrait, and two columns (media ≈ 60 %, lists ≈ 40 %) from [homeTwoColumnMinWidth].
   ///
-  /// With [slots] (the Files Home's `Home` tab) the sections are Continue watching, Recents,
-  /// Playlists, Recent photos, Favourites, Recent projects, Documents and Folders (with "See all" opening the Folders and
-  /// Playlists screens). Without (flag off) they are the
-  /// 1.1 sections: Continue watching, Playlists and Folders.
+  /// The sections are Continue watching, Recents, Playlists, Recent photos, Favourites, Recent
+  /// projects, Documents and Folders (with "See all" opening the Folders and Playlists screens).
   ///
-  /// The one empty state shows only when every content type is empty: the 1.1 history, playlists
-  /// and folders and, with the Files Home ([filesContent], see [homeHasFilesContentProvider]),
-  /// its videos, photos, documents, Dovo folders and projects.
+  /// The one empty state shows only when every content type is empty: the history, playlists and
+  /// linked folders and ([filesContent], see [homeHasFilesContentProvider]) the library's videos,
+  /// photos, documents, Dovo folders and projects.
   ///
   /// With [leading] the layout is the page's first content: the top spacing of its first shown
   /// section is trimmed ([LeadingSpaceTrim]), so the page's [homeTabTopInset] places it.
   Widget _overviewLayout(
     LibraryState state, {
     required double width,
-    HomeTabSlots? slots,
-    bool filesContent = false,
-    bool leading = false,
+    required bool filesContent,
+    required bool leading,
   }) {
+    final slots = widget.tabSlots;
     final empty = state.recent.isEmpty && state.playlists.isEmpty && state.roots.isEmpty && !filesContent;
     final media = <Widget>[
       if (empty) _HomeEmptyState(actions: _quickActions),
       if (_recentSection(state.recent) case final recent?) recent,
       // Recents right under Continue watching (owner 2026-11-23).
-      if (slots?.recents case final recents?)
+      if (slots.recents case final recents?)
         KeyedSubtree(key: const ValueKey('home-slot-recents'), child: Builder(builder: recents)),
       // The Files Home's Playlists row (owner 2026-11-22: the Videos tab shows just the videos,
       // so the playlists sit here, after Continue watching; See all opens the Playlists screen).
-      if (slots != null && state.playlists.isNotEmpty)
+      if (state.playlists.isNotEmpty)
         HomePlaylistsRow(onOpenPlayer: widget.onOpenPlayer, onOpenPlaylist: widget.onOpenPlaylist),
-      if (slots?.recentPhotos case final tray?)
+      if (slots.recentPhotos case final tray?)
         KeyedSubtree(key: const ValueKey('home-slot-recent-photos'), child: Builder(builder: tray)),
-      if (slots?.favourites case final favourites?)
+      if (slots.favourites case final favourites?)
         KeyedSubtree(key: const ValueKey('home-slot-favourites'), child: Builder(builder: favourites)),
-      if (slots?.projectsOverview case final projects?)
+      if (slots.projectsOverview case final projects?)
         KeyedSubtree(key: const ValueKey('home-slot-projects'), child: Builder(builder: projects)),
     ];
     final lists = <Widget>[
-      if (slots == null) ...[
-        if (_playlistSection(state.playlists, hideEmpty: true) case final playlists?) playlists,
-        if (_folderSection(state.roots, hideEmpty: true) case final folders?) folders,
-      ] else ...[
-        if (slots.showDocuments)
-          if (slots.documentsOverview case final documents?)
-            KeyedSubtree(key: const ValueKey('home-slot-documents'), child: Builder(builder: documents)),
-        if (_folderSection(state.roots, hideEmpty: true, seeAll: true) case final folders?) folders,
-      ],
+      if (slots.showDocuments)
+        if (slots.documentsOverview case final documents?)
+          KeyedSubtree(key: const ValueKey('home-slot-documents'), child: Builder(builder: documents)),
+      if (_folderSection(state.roots, hideEmpty: true, seeAll: true) case final folders?) folders,
     ];
     final layout = _overviewColumns(media, lists, width: width);
     // Every section opens with the app's section rhythm above its header (DovoSpacing.section).
@@ -635,7 +573,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
     return column([...media, ...lists]);
   }
 
-  // ---- DOVO_FILES_HOME on (HOM-05) ----
+  // ---- Tabs and screens (HOM-05) ----
 
   List<HomeTab> _visibleTabs() => visibleHomeTabs(showDocuments: widget.tabSlots.showDocuments);
 
@@ -748,7 +686,9 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
     );
   }
 
-  Widget _buildFilesHome(BuildContext context, {required bool compact}) {
+  @override
+  Widget build(BuildContext context) {
+    final compact = homeIsCompact(MediaQuery.sizeOf(context).width);
     final tabs = _visibleTabs();
     final selected = tabs.contains(_tab) ? _tab : HomeTab.home;
     final selectionBar = widget.tabSlots.selectionBar;
@@ -905,7 +845,6 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
             final sections = _overviewSections(
               state,
               width: width,
-              slots: widget.tabSlots,
               filesContent: ref.watch(homeHasFilesContentProvider),
               nowPlaying: ref.watch(queueControllerProvider.select((q) => q.currentItem != null)),
             );
@@ -981,11 +920,11 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
   }
 
   /// The video's own frame for a Continue watching card (owner 2026-11-23), like the Videos tab: the
-  /// thumbnail service reads local files (MKV included, through libmpv). Streams, missing files and
-  /// the 1.1 Home keep the plain placeholder.
+  /// thumbnail service reads local files (MKV included, through libmpv). Streams and missing files
+  /// keep the plain placeholder.
   Widget? _libraryThumbnail(LibraryRecentItem item) {
     final media = item.media;
-    if (!FeatureFlags.filesHomeEnabled || media.isRemote || !item.exists) return null;
+    if (media.isRemote || !item.exists) return null;
     final path = incomingLocalPath(media.pathOrUri);
     if (path == null) return null;
     DateTime modified;
@@ -1063,36 +1002,6 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
         ),
       ],
     );
-  }
-
-  /// Playlists as a grouped list with New in the header (the 1.1 Home, flag off). Empty: hidden
-  /// with [hideEmpty], else an empty state with New playlist.
-  Widget? _playlistSection(List<PlaylistSummary> playlists, {bool hideEmpty = false}) {
-    if (playlists.isEmpty && hideEmpty) return null;
-    return _section(key: const ValueKey('home-playlists'), [
-      DovoLibrarySectionHeader(
-        'Playlists',
-        prominent: true,
-        action: playlists.isEmpty
-            ? null
-            : DovoButton.text(label: 'New', size: DovoButtonSize.sm, onPressed: _newPlaylist),
-      ),
-      if (playlists.isEmpty)
-        _playlistsEmpty()
-      else
-        DovoLibraryCardGrid(
-          children: [
-            for (final playlist in playlists)
-              DovoLibraryRow(
-                leading: const DovoIconTile(DovoIcons.playlist),
-                title: playlist.name,
-                subtitle: HomePlaylistActions.subtitle(playlist),
-                onTap: () => widget.onOpenPlaylist(playlist.name),
-                trailing: _playlists.menu(playlist),
-              ),
-          ],
-        ),
-    ]);
   }
 
   /// The empty state of the Playlists section and screen: New playlist.
@@ -1206,45 +1115,6 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
       ),
     );
   }
-}
-
-/// The flag-off Home's pinned header (§10.1): the top bar on the background, keeping its size
-/// while the sections scroll under it (no shrinking header, owner 2026-11-22); a hairline appears
-/// under the bar once content is beneath it.
-class _HomeHeaderDelegate extends SliverPersistentHeaderDelegate {
-  _HomeHeaderDelegate({required this.insets, required this.rowHeight, required this.bar});
-
-  /// The page gutters.
-  final EdgeInsets insets;
-
-  /// The bar row's height (homeTopBarRowHeight).
-  final double rowHeight;
-
-  /// The top bar.
-  final Widget bar;
-
-  static const double _top = DovoSpacing.lg;
-
-  @override
-  double get maxExtent => _top + rowHeight;
-
-  @override
-  double get minExtent => maxExtent;
-
-  @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
-    return DovoBarEdge(
-      // Pinned headers carry no separator (owner 2026-11-25).
-      showLine: false,
-      child: Padding(
-        padding: insets.copyWith(top: _top, bottom: 0),
-        child: Align(alignment: Alignment.bottomCenter, child: bar),
-      ),
-    );
-  }
-
-  @override
-  bool shouldRebuild(_HomeHeaderDelegate oldDelegate) => true;
 }
 
 /// Reports [child]'s laid-out size after each layout in which it changed (HOM-05 selection bar).

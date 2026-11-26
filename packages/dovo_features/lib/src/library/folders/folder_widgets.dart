@@ -309,8 +309,8 @@ class _LinkedFoldersGroupState extends ConsumerState<LinkedFoldersGroup> {
                 : null,
           )
         else
-          // Its own layer, as the 1.1 Home's sliver list gives it, so the rows rasterize
-          // pixel-equal to 1.1 wherever the group sits (HOM-08 goldens, P-5).
+          // Its own layer, so the rows rasterize the same wherever the group sits (HOM-08
+          // goldens).
           RepaintBoundary(child: DovoLibraryCardGrid(children: [for (final folder in roots) _row(folder)])),
       ],
     );

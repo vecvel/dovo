@@ -4,10 +4,9 @@
 // §9.1): the PDF tools run on the device and upload nothing, save new files (Replace only for a
 // Dovo folder file), signatures are pictures, not certificates; saved signatures stay on this
 // device in app-private storage, out of backups and device transfer (the Android rules say so too),
-// deletable in Settings › Privacy. The blocks are in the documents exactly when the build has
-// DOVO_FILES_HOME. Licences: PdfBox-Android (Apache-2.0) with its NOTICE, and the OFL fonts of
-// typed signatures are bundled fonts whose licences the licences screen registers. Run once plain
-// and once with `--dart-define=DOVO_FILES_HOME=true`.
+// deletable in Settings › Privacy. The blocks are in the documents. Licences: PdfBox-Android
+// (Apache-2.0) with its NOTICE, and the OFL fonts of typed signatures are bundled fonts whose
+// licences the licences screen registers.
 
 // ignore_for_file: implementation_imports, depend_on_referenced_packages
 
@@ -15,7 +14,6 @@ import 'dart:io';
 
 import 'package:dovo/wiring/pdf_tools_wiring.dart' show pdfSignatureFonts;
 import 'package:dovo_editor_fonts/dovo_editor_fonts.dart' show contentFontFamilies, contentFontsPackage;
-import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/more/dovo_licenses_screen.dart';
 import 'package:dovo_features/src/more/legal_texts.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -82,22 +80,20 @@ void main() {
     expect(s3, contains('viewing never changes them'));
   });
 
-  test('the text is in the policy and the terms exactly when the build has the Files & Media Home', () {
+  test('the text is in the policy and the terms', () {
     final policyBullets = _bulletsOf(privacyPolicyText).toList();
     for (final bullet in [...pdfToolsStoredBullets, ...pdfToolsPermissionBullets, ...pdfToolsChoiceBullets]) {
-      expect(policyBullets.contains(bullet), FeatureFlags.filesHome, reason: bullet.lead ?? bullet.text);
+      expect(policyBullets.contains(bullet), isTrue, reason: bullet.lead ?? bullet.text);
     }
     final headings = termsOfUseText.sections.map((s) => s.heading).toList();
-    expect(headings.contains(pdfToolsTermsSection.heading), FeatureFlags.filesHome);
-    if (FeatureFlags.filesHome) {
-      String sectionOf(LegalBullet b) =>
-          privacyPolicyText.sections.firstWhere((s) => s.blocks.any((x) => x.bullets?.contains(b) ?? false)).heading;
-      expect(sectionOf(pdfToolsStoredBullets.first), 'What Dovo stores on your device');
-      expect(sectionOf(pdfToolsPermissionBullets.first), 'Files and permissions');
-      expect(sectionOf(pdfToolsChoiceBullets.first), 'Your choices');
-      // Right after the S3 documents section.
-      expect(headings.indexOf(pdfToolsTermsSection.heading), headings.indexOf(documentsTermsSection.heading) + 1);
-    }
+    expect(headings.contains(pdfToolsTermsSection.heading), isTrue);
+    String sectionOf(LegalBullet b) =>
+        privacyPolicyText.sections.firstWhere((s) => s.blocks.any((x) => x.bullets?.contains(b) ?? false)).heading;
+    expect(sectionOf(pdfToolsStoredBullets.first), 'What Dovo stores on your device');
+    expect(sectionOf(pdfToolsPermissionBullets.first), 'Files and permissions');
+    expect(sectionOf(pdfToolsChoiceBullets.first), 'Your choices');
+    // Right after the S3 documents section.
+    expect(headings.indexOf(pdfToolsTermsSection.heading), headings.indexOf(documentsTermsSection.heading) + 1);
   });
 
   test('Android keeps saved signatures (files/signatures) out of every backup and transfer', () {

@@ -3,8 +3,7 @@
 // S4 wiring of the PDF page tools (BUILD_PLAN v1.2 §1A slice S4; lib/wiring/pdf_tools_wiring.dart)
 // over an in-process fixture library and a fake dovo_pdf engine:
 //
-// * flag off: no override on any platform (no menu entry, no handler, no tool button);
-// * flag on: the handlers exist only where the engine reports the tools (not on Windows and Linux,
+// * the handlers exist only where the engine reports the tools (not on Windows and Linux,
 //   not on Android before HOM-28A), the merge picker offers the library's PDFs and photos newest
 //   first;
 // * a PDF's file menu lists "Organise pages" and "Merge with…" and opens the organiser; the
@@ -20,7 +19,6 @@ import 'dart:typed_data';
 import 'package:dovo/wiring/files_home_wiring.dart' show mediaItemOfEntry;
 import 'package:dovo/wiring/pdf_tools_wiring.dart';
 import 'package:dovo_documents/dovo_documents.dart';
-import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/library/file_actions/file_actions.dart';
 import 'package:dovo_features/src/library/import/import_providers.dart' show importStagingDirectoryProvider;
 import 'package:dovo_library/dovo_library.dart';
@@ -100,24 +98,13 @@ final class _Tools implements PdfPageTools {
 PdfToolsEngine _engine([Set<PdfTool> tools = _pageTools]) => PdfToolsEngine(documents: _Docs(), tools: _Tools(tools));
 
 void main() {
-  tearDown(FeatureFlags.debugReset);
-
-  test('flag off: no override on any platform', () {
-    FeatureFlags.debugFilesHomeOverride = false;
-    expect(pdfToolsWired, isFalse);
-    for (final platform in TargetPlatform.values) {
-      expect(pdfToolsOverrides(platform: platform, engine: _engine()), isEmpty, reason: platform.name);
-    }
-  });
-
-  group('flag on', () {
+  group('wired', () {
     late LibraryTestEnv env;
     late FixtureLibrary lib;
     late Map<String, FileEntry> files;
     late Directory staging;
 
     Future<void> setUpLibrary(WidgetTester tester) async {
-      FeatureFlags.debugFilesHomeOverride = true;
       env = await LibraryTestEnv.create();
       lib = await FixtureLibrary.open(tester);
       files = await lib.seedFixture(tester);
@@ -223,13 +210,11 @@ void main() {
       expect(tester.getTopLeft(find.text('Beach.jpg')).dy, lessThan(tester.getTopLeft(find.text('Report.pdf')).dy));
     });
 
-    testWidgets('document viewers get the tools scope only when the tools are wired', (tester) async {
+    testWidgets('document viewers get the tools scope', (tester) async {
       await setUpLibrary(tester);
       final container = await pumpHost(tester, overrides(TargetPlatform.iOS, engine: _engine()), (ref) => const SizedBox());
       final wrapped = withPdfTools(container.read, const SizedBox());
       expect(wrapped, isA<PdfToolsScope>());
-      FeatureFlags.debugFilesHomeOverride = false;
-      expect(withPdfTools(container.read, const SizedBox()), isA<SizedBox>());
     });
   });
 }

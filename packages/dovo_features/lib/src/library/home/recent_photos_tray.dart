@@ -5,8 +5,7 @@
 // photos from every Dovo folder and, once the user opted in to "Show my photo library" on the
 // Photos tab (Q-N8 default: off), the system photo library (PhotoKit, MediaStore) and the desktop
 // Pictures folders. It is additive: it sits in HOM-05's Overview slot below Continue watching and
-// draws nothing when there are no photos or when DOVO_FILES_HOME is off, so the 1.1 Home stays
-// exactly as it is (ARCH v1.2 §1.5).
+// draws nothing when there are no photos.
 //
 // * Tap opens the photo in the viewer (HOM-11) through [RecentPhotosTray.onOpenPhoto], with the
 //   whole newest-first list so the viewer can swipe past the tray's last photo.
@@ -26,7 +25,6 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../flags.dart';
 import '../library_widgets.dart';
 import '../photos/photo_grid_item.dart';
 import '../photos/photos_tab_providers.dart';
@@ -157,7 +155,7 @@ class _RecentPhotosTrayState extends ConsumerState<RecentPhotosTray> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && FeatureFlags.filesHomeEnabled && ref.read(photosLibraryOptInProvider)) _loadLibrary();
+      if (mounted && ref.read(photosLibraryOptInProvider)) _loadLibrary();
     });
   }
 
@@ -197,7 +195,6 @@ class _RecentPhotosTrayState extends ConsumerState<RecentPhotosTray> {
 
   @override
   Widget build(BuildContext context) {
-    if (!FeatureFlags.filesHomeEnabled) return const SizedBox.shrink();
     final recent = ref.watch(recentPhotosProvider(widget.limit));
     final photos = recent.items;
     if (photos.isEmpty) return const SizedBox.shrink(key: ValueKey('recent-photos-hidden'));

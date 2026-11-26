@@ -1,8 +1,8 @@
 // The playlist cards (DESIGN_SYSTEM §10.4): a 2×2 mosaic of the playlist's first items, the name
-// and the count, in a media card with the More menu (Play, Shuffle, Rename, Delete). The Videos
-// tab shows them as a horizontal row with "See all" ([HomePlaylistsRow]); "See all" opens the
-// Playlists screen, which lays the same cards in the adaptive grid with New. The 1.1 Home (flag
-// off) keeps the grouped list. [HomePlaylistActions] holds the playlist actions all of them share.
+// and the count, in a media card with the More menu (Play, Shuffle, Rename, Delete). The Videos tab
+// shows them as a horizontal row with "See all" ([HomePlaylistsRow]); "See all" opens the Playlists
+// screen, which lays the same cards in the adaptive grid with New. [HomePlaylistActions] holds the
+// playlist actions all of them share.
 
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';

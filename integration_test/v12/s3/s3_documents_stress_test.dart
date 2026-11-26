@@ -6,7 +6,7 @@
 // evidence for the Documents tab, its sub-filters, the name search and the bounded linked-folder
 // walk, and does not replace them.
 //
-// With DOVO_FILES_HOME=true, on the real S2 + S3 wiring (`filesHomeOverrides` with
+// On the real S2 + S3 wiring (`filesHomeOverrides` with
 // `documentsOverrides`: HOM-17 store on its isolate writer, HOM-04 thumbnails, PDFKit first-page
 // thumbnails) on the iOS Simulator:
 //
@@ -40,7 +40,7 @@
 // device lab). The walk and search timings and the memory numbers are less mode-dependent.
 //
 // Run: integration_test/v12/s3/tool/make_s3_docs.sh
-//      DV_E2E_EXTRA_DEFINES="DOVO_FILES_HOME=true DV_S3_DOCS=$PWD/build/e2e/s3_docs [DV_S3_STRESS_N=10000]" \
+//      DV_E2E_EXTRA_DEFINES="DV_S3_DOCS=$PWD/build/e2e/s3_docs [DV_S3_STRESS_N=10000]" \
 //        scripts/ci/editor/e2e_ios.sh --target integration_test/v12/s3/s3_documents_stress_test.dart iphone
 //
 // Rule 30: nothing here prints a file name, a path or document text; the reports carry counts,
@@ -59,7 +59,6 @@ import 'package:dovo/wiring/files_home_wiring.dart';
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_engine/dovo_engine.dart';
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/library/filters/filter_providers.dart' show linkedDocumentsProvider;
 import 'package:dovo_features/src/library/filters/library_filters.dart' show documentSubFilters;
 import 'package:dovo_features/src/library/search/name_search_controller.dart';
@@ -293,7 +292,6 @@ void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('S3 stress: Documents tab, sub-filters, search and the linked walk over a generated library', (tester) async {
-    if (!FeatureFlags.filesHomeEnabled) throw StateError('Build with --dart-define=DOVO_FILES_HOME=true');
     if (_docsDir.isEmpty) throw StateError('Pass --dart-define=DV_S3_DOCS=<dir> (integration_test/v12/s3/tool/make_s3_docs.sh)');
     final samples = _Samples(
       pdf: File('$_docsDir/s3_shared.pdf').readAsBytesSync(),

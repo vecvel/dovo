@@ -1,9 +1,8 @@
-// Whether the Files & Media Home holds anything beyond the 1.1 library (DESIGN_SYSTEM §10.3: "If
-// everything is empty, Home shows one empty state"). The 1.1 Home counts its watch history,
-// playlists and folders; with DOVO_FILES_HOME on the Home also shows photos, videos and
-// documents of the Dovo library, the opted-in system and desktop photos, the documents of
-// linked folders, Dovo folders and the editor's projects. Any one of them hides the empty
-// state, so a library holding only photos never claims to be empty.
+// Whether the Files & Media Home holds anything beyond the watch history, playlists and linked
+// folders (DESIGN_SYSTEM §10.3: "If everything is empty, Home shows one empty state"): photos,
+// videos and documents of the Dovo library, the opted-in system and desktop photos, the documents
+// of linked folders, Dovo folders and the editor's projects. Any one of them hides the empty state,
+// so a library holding only photos never claims to be empty.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

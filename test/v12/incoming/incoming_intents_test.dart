@@ -14,7 +14,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dovo/wiring/documents_wiring.dart' show DocumentViewerSetup, documentsOverrides;
-import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/library/files/library_store_providers.dart';
 import 'package:dovo_features/src/library/import/incoming_intents.dart';
 import 'package:dovo_features/src/player/dovo_player_actions.dart' show inboxResultMessage;
@@ -204,13 +203,7 @@ void main() {
     expect(none.read(incomingIntentImportProvider), isNull);
   });
 
-  test('the app root wires the incoming port on Android only, and only with the flag on', () {
-    addTearDown(FeatureFlags.debugReset);
-    FeatureFlags.debugFilesHomeOverride = false;
-    for (final platform in TargetPlatform.values) {
-      expect(documentsOverrides(platform: platform, support: root.path, incoming: port, excludeStagingFromBackup: false), isEmpty);
-    }
-    FeatureFlags.debugFilesHomeOverride = true;
+  test('the app root wires the incoming port on Android only', () {
     const viewers = DocumentViewerSetup.builtInOnly;
     for (final platform in TargetPlatform.values) {
       final overrides = documentsOverrides(platform: platform, support: root.path, incoming: port, viewers: viewers, excludeStagingFromBackup: false);

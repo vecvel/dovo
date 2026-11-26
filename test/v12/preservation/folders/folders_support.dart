@@ -1,11 +1,11 @@
 // OWNER: HOM-08
-// EXTENDED: Home four tabs (with the flag on the Folders list is the Folders screen, pushed by the
-// Home tab's Folders "See all", DESIGN_SYSTEM §10.4)
+// EXTENDED: Home four tabs (the Folders list is the Folders screen, pushed by the Home tab's
+// Folders "See all", DESIGN_SYSTEM §10.4)
 //
 // Shared fixtures of the folder preservation tests (BUILD_PLAN HOM-08; FILES_MEDIA_HOME_PLAN
 // P-5, P-8): a media tree on disk whose names only sort right naturally (`Clip 2` before
-// `Clip 10`), a phone "device storage" folder, the places the 1.1 Folders section lives (the
-// Home with DOVO_FILES_HOME off, the `Home` tab and the Folders screen with it on), pump
+// `Clip 10`), a phone "device storage" folder, the places the Folders section lives (the `Home`
+// tab and the Folders screen), pump
 // helpers for the Home, the folder screen and the whole app (for drag-and-drop and `dovo://`
 // links), and a fake of the desktop_drop channel that delivers a drop the way the native side does.
 
@@ -26,40 +26,34 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../library_test_utils.dart';
-import '../../home_shell/home_shell_support.dart';
 
-export '../../home_shell/home_shell_support.dart' show finishHome, useFilesHome;
+export '../../home_shell/home_shell_support.dart' show finishHome;
 import '../../../tooltip_finder.dart';
 
-/// Where the 1.1 Folders section is shown.
+/// Where the Folders section is shown.
 enum FoldersHost {
-  /// DOVO_FILES_HOME off: the 1.1 Home list.
-  flagOff('flag off'),
+  /// The `Home` tab (Overview).
+  homeTab('Home tab'),
 
-  /// DOVO_FILES_HOME on: the `Home` tab (Overview).
-  homeTab('flag on (Home tab)'),
+  /// The Folders screen with no body slot (the shell's own Folders section).
+  foldersScreen('Folders screen'),
 
-  /// DOVO_FILES_HOME on: the Folders screen with no body slot (the shell's 1.1 fallback).
-  foldersScreen('flag on (Folders screen)'),
-
-  /// DOVO_FILES_HOME on: the Folders screen with HOM-18's [FoldersTab] in its slot, as the
-  /// app wires it (`lib/wiring/files_home_wiring.dart`); the 1.1 rows sit under "Linked folders"
-  /// (HOM plan §5.2).
-  linkedFolders('flag on (Folders screen, Linked folders)');
+  /// The Folders screen with HOM-18's [FoldersTab] in its slot, as the app wires it
+  /// (`lib/wiring/files_home_wiring.dart`); the linked rows sit under "Linked folders" (HOM plan
+  /// §5.2).
+  linkedFolders('Folders screen, Linked folders');
 
   const FoldersHost(this.label);
 
   final String label;
 
-  bool get filesHome => this != FoldersHost.flagOff;
-
-  /// The tab whose page holds the section with the flag on (null: the 1.1 list or the screen).
+  /// The tab whose page holds the section (null: the screen).
   HomeTab? get tab => this == FoldersHost.homeTab ? HomeTab.home : null;
 
   /// Whether the section is on the Folders screen.
   bool get onScreen => this == FoldersHost.foldersScreen || this == FoldersHost.linkedFolders;
 
-  /// The header title this host draws over the 1.1 rows.
+  /// The header title this host draws over the linked-folder rows.
   String get headerTitle => this == FoldersHost.linkedFolders ? 'Linked folders' : 'Folders';
 
   /// The tab bodies this host installs; [calls] receives what the real Folders tab hands out.
@@ -187,7 +181,6 @@ Future<void> pumpFoldersHome(
   HomeTabSlots? tabSlots,
 }) async {
   final recorder = calls ?? FolderCalls();
-  useFilesHome(host.filesHome);
   useSurface(tester, surface);
   await tester.runAsync(() async {
     await tester.pumpWidget(libraryTestApp(
@@ -224,7 +217,6 @@ Future<void> openFoldersScreen(WidgetTester tester) async {
 
 /// The part of the tree that holds the host's Folders section.
 Finder foldersScope(FoldersHost host) => switch (host) {
-      FoldersHost.flagOff => find.byType(DovoHomeScreen),
       FoldersHost.homeTab => find.byKey(const ValueKey('home-tab-page-home')),
       FoldersHost.foldersScreen || FoldersHost.linkedFolders => foldersScreen,
     };
@@ -281,18 +273,16 @@ QueueState queueOf(WidgetTester tester, Type under) =>
     ProviderScope.containerOf(tester.element(find.byType(under, skipOffstage: false).first))
         .read(queueControllerProvider);
 
-/// Installs [DovoFolderScreen] on [path] with DOVO_FILES_HOME = [filesHome]; records
-/// opened and jumped-to folders and player opens in [log].
+/// Installs [DovoFolderScreen] on [path]; records opened and jumped-to folders and player opens in
+/// [log].
 Future<void> pumpFolderScreen(
   WidgetTester tester,
   LibraryTestEnv env, {
-  required bool filesHome,
   required String path,
   required FolderScreenLog log,
   TestSurface surface = const TestSurface(Size(402, 874), 1.0, padding: EdgeInsets.only(top: 47, bottom: 34)),
   TargetPlatform platform = TargetPlatform.iOS,
 }) async {
-  useFilesHome(filesHome);
   useSurface(tester, surface);
   await tester.runAsync(() async {
     await tester.pumpWidget(libraryTestApp(
@@ -323,9 +313,8 @@ class FolderScreenLog {
 
 // ---- The whole app (P-8) ----
 
-/// The app with a fake engine over a fresh library, DOVO_FILES_HOME = [filesHome].
-Future<(FakePlaybackEngine, LibraryRepository)> pumpFoldersApp(WidgetTester tester, {required bool filesHome}) async {
-  useFilesHome(filesHome);
+/// The app with a fake engine over a fresh library.
+Future<(FakePlaybackEngine, LibraryRepository)> pumpFoldersApp(WidgetTester tester) async {
   useSurface(tester, const TestSurface(Size(1280, 800), 1.0));
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
