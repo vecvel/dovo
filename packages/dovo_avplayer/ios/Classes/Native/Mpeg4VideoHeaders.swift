@@ -326,7 +326,8 @@ struct M4vVop {
   /// H.263 frames a decoder may drop (Flash video "disposable" inter frames).
   var droppable = false
 
-  static func parse(_ r: inout M4vBitReader, vol: M4vVol) -> M4vVop? {
+  /// [legacyTrajectory]: one encoder build wrote no marker between a warping point's du and dv.
+  static func parse(_ r: inout M4vBitReader, vol: M4vVol, legacyTrajectory: Bool = false) -> M4vVop? {
     var v = M4vVop()
     guard let type = M4vVopType(rawValue: r.read(2)) else { return nil }
     v.type = type
@@ -354,7 +355,7 @@ struct M4vVop {
       v.alternateVerticalScan = r.flag()
     }
     if type == .s, vol.sprite != .none {
-      if vol.warpingPoints > 0 { v.warp = readTrajectory(&r, points: vol.warpingPoints) }
+      if vol.warpingPoints > 0 { v.warp = readTrajectory(&r, points: vol.warpingPoints, legacy: legacyTrajectory) }
       if vol.brightnessChange { return nil }
     }
     v.quant = r.read(vol.quantPrecision)
@@ -398,22 +399,23 @@ struct M4vVop {
     return found
   }
 
-  /// sprite_trajectory(): each warping point's du and dv.
-  static func readTrajectory(_ r: inout M4vBitReader, points: Int) -> [(du: Int, dv: Int)] {
-    func component() -> Int {
+  /// sprite_trajectory(): each warping point's du and dv, each followed by a marker ([legacy]: no
+  /// marker after du).
+  static func readTrajectory(_ r: inout M4vBitReader, points: Int, legacy: Bool = false) -> [(du: Int, dv: Int)] {
+    func component(marker: Bool) -> Int {
       let length = r.vlc(M4vTables.spriteLength) ?? 0
       var value = 0
       if length > 0 {
         let code = r.read(length)
         value = code >> (length - 1) == 0 ? code - (1 << length) + 1 : code
       }
-      r.marker()
+      if marker { r.marker() }
       return value
     }
     var out: [(du: Int, dv: Int)] = []
     for _ in 0..<min(points, 4) {
-      let du = component()
-      let dv = component()
+      let du = component(marker: !legacy)
+      let dv = component(marker: true)
       out.append((du, dv))
     }
     return out
@@ -603,6 +605,9 @@ struct M4vEncoder {
   /// The commercial encoder's packed bitstream flag (a B-picture rides in the anchor's packet).
   var packed = false
 
+  /// The commercial encoder build whose GMC differs (see M4vQuirks.legacyGmc).
+  var isLegacyGmcBuild: Bool { commercialVersion == 500 && commercialBuild == 413 }
+
   /// Reads one user_data() string (the bytes after its start code, up to the next start code).
   mutating func read(_ text: [UInt8]) {
     var s = Scanner(text)
@@ -707,6 +712,10 @@ struct M4vQuirks {
   var dcNoClip = false
   /// The encoder's own integer IDCT (its streams drift under any other).
   var encoderIdct = false
+  /// One commercial encoder build (5.00, build 413) placed GMC's sprite reference points without the
+  /// half scaling, averaged one-point warps by truncation and wrote no marker inside a warping
+  /// point.
+  var legacyGmc = false
 
   init() {}
 
@@ -720,5 +729,6 @@ struct M4vQuirks {
     dcNoClip = below(e.openBuild, 33) || below(e.libraryBuild, 4713)
     fieldChromaFloor = e.commercialVersion >= 0
     encoderIdct = e.openBuild >= 0
+    legacyGmc = e.isLegacyGmcBuild
   }
 }

@@ -227,7 +227,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
           }
         }
         var r = M4vBitReader(buffer, from: at + 1, to: end)
-        guard let header = M4vVop.parse(&r, vol: vol) else { continue }
+        guard let header = M4vVop.parse(&r, vol: vol, legacyTrajectory: encoder.isLegacyGmcBuild) else { continue }
         vops.append((header, r.position, end, clockTicks(header, vol)))
       } else {
         readHeaders(in: (at - 3)..<end)
@@ -478,7 +478,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
     qpel = vol.quarterSample && syntax == .mpeg4
     interlaced = vol.interlaced && syntax == .mpeg4
     if header.type == .s {
-      gmc = M4vGmc(vop: header, vol: vol, qpel: qpel, edgeWidth: edgeWidth, edgeHeight: edgeHeight)
+      gmc = M4vGmc(vop: header, vol: vol, qpel: qpel, edgeWidth: edgeWidth, edgeHeight: edgeHeight, legacy: quirks.legacyGmc)
     }
     var r = M4vBitReader(buffer, from: start >> 3, to: end)
     r.seek(bit: start)
@@ -554,7 +554,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
       r.skip(2) // vop_coding_type (the VOP header's stands)
       r.skip(3) // intra_dc_vlc_thr
       if vol.sprite == .gmc, vop.type == .s, vol.warpingPoints > 0 {
-        _ = M4vVop.readTrajectory(&r, points: vol.warpingPoints)
+        _ = M4vVop.readTrajectory(&r, points: vol.warpingPoints, legacy: quirks.legacyGmc)
       }
       if vop.type != .i { r.skip(3) }
       if vop.type == .b { r.skip(3) }
@@ -624,7 +624,7 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
       r.marker()
       r.skip(5)
       if vol.sprite == .gmc, vop.type == .s, vol.warpingPoints > 0 {
-        _ = M4vVop.readTrajectory(&r, points: vol.warpingPoints)
+        _ = M4vVop.readTrajectory(&r, points: vol.warpingPoints, legacy: quirks.legacyGmc)
       }
       if vop.type != .i { r.skip(3) }
       if vop.type == .b { r.skip(3) }
@@ -2321,10 +2321,13 @@ struct M4vGmc {
   private var qpel = false
   /// Prediction vectors are clipped to the forward f_code range.
   private var vectorRange = 32
+  /// A one-point warp's prediction vector truncates instead of rounding (see M4vQuirks.legacyGmc).
+  private var legacy = false
 
   init() {}
 
-  init(vop: M4vVop, vol: M4vVol, qpel: Bool, edgeWidth: Int, edgeHeight: Int) {
+  init(vop: M4vVop, vol: M4vVol, qpel: Bool, edgeWidth: Int, edgeHeight: Int, legacy: Bool = false) {
+    self.legacy = legacy
     let accuracy = vol.warpingAccuracy
     precision = accuracy + 1
     let s = 2 << accuracy
@@ -2339,14 +2342,17 @@ struct M4vGmc {
     for k in 0..<count { d[k] = SIMD2<Int>(vop.warp[k].du, vop.warp[k].dv) }
     // Sprite reference points (1/s units) of the picture's corners (0, 0), (W, 0), (0, H).
     let half = s >> 1
-    let p0 = d[0] &* half
+    // The reference points of (0, 0), (W, 0) and (0, H); the legacy build left out the half scaling.
+    let p0 = legacy ? d[0] : d[0] &* half
     guard count >= 2 else {
       setTranslation(luma: p0, chroma: SIMD2<Int>((p0.x >> 1) | (p0.x & 1), (p0.y >> 1) | (p0.y & 1)))
       return
     }
     let w = width, h = height
-    let p1 = SIMD2<Int>(2 * w + d[0].x + d[1].x, d[0].y + d[1].y) &* half
-    let p2 = SIMD2<Int>(d[0].x + d[2].x, 2 * h + d[0].y + d[2].y) &* half
+    let p1 = legacy ? SIMD2<Int>(s * w + d[0].x + d[1].x, d[0].y + d[1].y)
+      : SIMD2<Int>(2 * w + d[0].x + d[1].x, d[0].y + d[1].y) &* half
+    let p2 = legacy ? SIMD2<Int>(d[0].x + d[2].x, s * h + d[0].y + d[2].y)
+      : SIMD2<Int>(d[0].x + d[2].x, 2 * h + d[0].y + d[2].y) &* half
     // Powers of two at or above the picture size, and r = 16 / s = 2^rho.
     var alpha = 0, beta = 0
     while 1 << alpha < w { alpha += 1 }
@@ -2405,7 +2411,10 @@ struct M4vGmc {
   func vector(mbx: Int, mby: Int) -> SIMD2<Int32> {
     let units = qpel ? 1 : 0
     var sum = SIMD2<Int>.zero
-    if translation {
+    if translation, legacy, precision - 1 >= units {
+      let divisor = 1 << (precision - 1 - units)
+      sum = SIMD2<Int>(lumaOffset.x / divisor, lumaOffset.y / divisor)
+    } else if translation {
       sum = SIMD2<Int>(Self.shiftRounded(lumaOffset.x << units, precision - 1),
                   Self.shiftRounded(lumaOffset.y << units, precision - 1))
     } else {
