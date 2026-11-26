@@ -68,6 +68,49 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
   private let blocks = UnsafeMutablePointer<Int16>.allocate(capacity: 64 * 6)
   private let scratch = UnsafeMutablePointer<UInt8>.allocate(capacity: 24 * 48)
 
+  // MARK: Frame threading
+
+  /// B-pictures decode on worker threads beside the next anchor (they are never references): each
+  /// on its own context and target frame, reading the two anchors and the macroblock store of the
+  /// newer one. Anchors write the other of two stores, and an anchor waits only for B-pictures
+  /// that still read the frame or store it is about to overwrite (those of two anchors back).
+  /// Pictures leave in display order; a B-picture still decoding holds back what follows it.
+  /// The harness turns it off to check that both ways give identical pictures.
+  nonisolated(unsafe) static var frameThreading = true
+
+  /// One B-picture decoding on a worker.
+  private final class BJob {
+    let frame: M4vFrame
+    let past: M4vFrame
+    let future: M4vFrame
+    let store: MbStore
+    let context: Mpeg4VideoDecoder
+    let ns: Int64
+    let done = DispatchGroup()
+    init(frame: M4vFrame, past: M4vFrame, future: M4vFrame, store: MbStore, context: Mpeg4VideoDecoder, ns: Int64) {
+      self.frame = frame
+      self.past = past
+      self.future = future
+      self.store = store
+      self.context = context
+      self.ns = ns
+    }
+  }
+
+  /// What leaves next, in display order: pictures ready to go and B-pictures still decoding.
+  private enum Pending {
+    case picture(NativePicture)
+    case job(BJob)
+  }
+
+  private var pending: [Pending] = []
+  private var jobs: [BJob] = []
+  private var spareStore: MbStore?
+  private var freeBFrames: [M4vFrame] = []
+  private var freeContexts: [Mpeg4VideoDecoder] = []
+  private var packetData = Data()
+  private static let workers = DispatchQueue(label: "dovo.m4v.b", qos: .userInitiated, attributes: .concurrent)
+
   init(syntax: Syntax, config: Data?, defaultDurationNs: Int64?) {
     self.syntax = syntax
     self.defaultDurationNs = defaultDurationNs
@@ -87,22 +130,30 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
   func decode(_ packet: Data, ptsNs: Int64, dtsNs: Int64?, keyframe: Bool) -> [NativePicture] {
     guard !packet.isEmpty else { return [] }
     buffer.load(packet)
+    packetData = packet
     output.removeAll(keepingCapacity: true)
     switch syntax {
     case .mpeg4: decodeMpeg4Packet(ptsNs: ptsNs)
     case .h263, .flash: decodeH263Packet(ptsNs: ptsNs)
     }
+    drainPending(wait: false)
     return output
   }
 
   func flush() -> [NativePicture] {
     output.removeAll(keepingCapacity: true)
+    drainPending(wait: true)
     if let ns = pendingNs, let previous { emit(previous, ns) }
     pendingNs = nil
     return output
   }
 
   func reset() {
+    // B-pictures in flight finish first (they read frames this decoder keeps), then go unseen.
+    for job in jobs { job.done.wait() }
+    for case .job(let job) in pending { recycle(job) }
+    pending.removeAll()
+    jobs.removeAll()
     refCount = 0
     pendingNs = nil
     anchor = nil
@@ -200,6 +251,10 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
   private func configure(width w: Int, height h: Int) -> Bool {
     if w == width, h == height, store != nil { return true }
     guard w > 0, h > 0, w <= 4096, h <= 4096 else { return false }
+    // A new size: what is still decoding leaves first, at the old size.
+    drainPending(wait: true)
+    freeBFrames.removeAll()
+    spareStore = nil
     width = w
     height = h
     mbW = (w + 15) / 16
@@ -224,7 +279,73 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
 
   private func emit(_ frame: M4vFrame, _ ns: Int64) {
     guard let pool, let pixels = pool.picture(from: frame, colour: colour) else { return }
-    output.append(NativePicture(pixels: pixels, ptsNs: ns, durationNs: frameNs))
+    let picture = NativePicture(pixels: pixels, ptsNs: ns, durationNs: frameNs)
+    if pending.isEmpty { output.append(picture) } else { pending.append(.picture(picture)) }
+  }
+
+  /// Moves the pictures at the front of [pending] that are ready (all of them with [wait]) to the
+  /// output, in order.
+  private func drainPending(wait: Bool) {
+    while let first = pending.first {
+      switch first {
+      case .picture(let picture):
+        output.append(picture)
+      case .job(let job):
+        if wait { job.done.wait() } else if job.done.wait(timeout: .now()) != .success { return }
+        jobs.removeAll { $0 === job }
+        if let pool, let pixels = pool.picture(from: job.frame, colour: colour) {
+          output.append(NativePicture(pixels: pixels, ptsNs: job.ns, durationNs: frameNs))
+        }
+        recycle(job)
+      }
+      pending.removeFirst()
+    }
+  }
+
+  private func recycle(_ job: BJob) {
+    if job.frame.width == mbW * 16, job.frame.height == mbH * 16 { freeBFrames.append(job.frame) }
+    job.context.older = nil
+    job.context.previous = nil
+    job.context.store = nil
+    freeContexts.append(job.context)
+  }
+
+  /// Waits for the B-pictures that read [frame] or [store] (an anchor is about to overwrite them).
+  private func waitForReaders(of frame: M4vFrame, _ store: MbStore?) {
+    for job in jobs where job.past === frame || job.future === frame || job.store === store { job.done.wait() }
+  }
+
+  /// Starts the B-picture [header] (bits [start] ..< [end] of the current packet) on a worker.
+  private func startB(_ header: M4vVop, start: Int, end: Int, ns: Int64) {
+    guard let vol, let store, let past = older, let future = previous else { return }
+    let frame = freeBFrames.popLast() ?? M4vFrame(width: mbW * 16, height: mbH * 16)
+    let context = freeContexts.popLast() ?? Mpeg4VideoDecoder(syntax: syntax, config: nil, defaultDurationNs: nil)
+    context.vol = vol
+    context.visualVerid = visualVerid
+    context.width = width
+    context.height = height
+    context.mbW = mbW
+    context.mbH = mbH
+    context.mbCount = mbCount
+    context.store = store
+    context.older = past
+    context.previous = future
+    context.vop = header
+    context.qpel = qpel
+    context.interlaced = interlaced
+    context.ppTicks = ppTicks
+    context.pbTicks = pbTicks
+    context.buffer.load(packetData)
+    let job = BJob(frame: frame, past: past, future: future, store: store, context: context, ns: ns)
+    jobs.append(job)
+    pending.append(.job(job))
+    let visibleWidth = width, visibleHeight = height
+    Self.workers.async(group: job.done) {
+      var r = M4vBitReader(context.buffer, from: start >> 3, to: end)
+      r.seek(bit: start)
+      context.decodeB(&r, into: frame)
+      frame.extendEdges(visibleWidth: visibleWidth, visibleHeight: visibleHeight)
+    }
   }
 
   private func decodePicture(_ header: M4vVop, start: Int, end: Int, ns: Int64, ticks: Int?) {
@@ -256,11 +377,22 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
     if header.type == .s { gmc = M4vGmc(vop: header, vol: vol) }
     var r = M4vBitReader(buffer, from: start >> 3, to: end)
     r.seek(bit: start)
+    if header.type == .b, Self.frameThreading {
+      startB(header, start: start, end: end, ns: ns)
+      return
+    }
     if header.type == .b {
       decodeB(&r, into: target)
       target.extendEdges(visibleWidth: width, visibleHeight: height)
       emit(target, ns)
       return
+    }
+    if Self.frameThreading {
+      // This anchor writes the store of two anchors back (the newer one stays for the B-pictures
+      // in flight) and the frame they may still read.
+      if spareStore == nil { spareStore = MbStore(mbW: mbW, mbH: mbH) }
+      swap(&store, &spareStore)
+      waitForReaders(of: target, store)
     }
     decodeReference(&r, into: target)
     target.extendEdges(visibleWidth: width, visibleHeight: height)

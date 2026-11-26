@@ -52,6 +52,19 @@ __attribute__((unused)) static int filterLineScalar(uint8_t *p, ptrdiff_t s, int
 #undef VAL
 }
 
+// Whether the line at p would be filtered (filterLineScalar's decision, nothing written): the
+// group's third line decides for all four.
+__attribute__((unused)) static int lineEligible(const uint8_t *p, ptrdiff_t s, int32_t pq) {
+#define VAL(k) ((int32_t)p[(k) * s])
+  int32_t a0 = absI((2 * (VAL(-2) - VAL(1)) - 5 * (VAL(-1) - VAL(0)) + 4) >> 3);
+  if (!(a0 < pq)) return 0;
+  int32_t a1 = absI((2 * (VAL(-4) - VAL(-1)) - 5 * (VAL(-3) - VAL(-2)) + 4) >> 3);
+  int32_t a2 = absI((2 * (VAL(0) - VAL(3)) - 5 * (VAL(1) - VAL(2)) + 4) >> 3);
+  if (!(a1 < a0 || a2 < a0)) return 0;
+  return VAL(-1) - VAL(0) > 1 || VAL(-1) - VAL(0) < -1;
+#undef VAL
+}
+
 #if defined(__ARM_NEON)
 #include <arm_neon.h>
 
@@ -207,6 +220,20 @@ void dovo_vc1_loop_filter_edge(uint8_t *p, ptrdiff_t along, ptrdiff_t across, in
   for (int done = 0; done < length;) {
     int lines = length - done >= 8 ? 8 : 4;
     uint8_t *q = p + done * along;
+    // Most groups are not filtered: their deciding line is checked first, as the scalar filter
+    // does, and only runs where both groups filter go through the vector filter.
+    int first = lineEligible(q + 2 * along, across, pq);
+    int second = lines == 8 && lineEligible(q + 6 * along, across, pq);
+    if (!first && !second) { done += lines; continue; }
+    if (!(first && second)) {
+      uint8_t *line = q + (first ? 0 : 4) * along;
+      filterLineScalar(line + 2 * along, across, pq);
+      filterLineScalar(line, across, pq);
+      filterLineScalar(line + along, across, pq);
+      filterLineScalar(line + 3 * along, across, pq);
+      done += lines;
+      continue;
+    }
     int16x8_t v[8], m1, z0;
     if (along == 1) {
       for (int k = 0; k < 8; k++) v[k] = widen(loadLines(q + (k - 4) * across, lines));
