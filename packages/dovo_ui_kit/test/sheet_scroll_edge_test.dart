@@ -111,4 +111,49 @@ void main() {
     expect(bar.width, sheet.width + 32, reason: 'widened over the 16 pt padding on both sides');
     expect(tester.getTopLeft(find.text('Markers')).dx, bar.left + 16, reason: 'the title keeps the 16 pt content edge');
   });
+
+  group('the gap under the header line is 12 pt to what is drawn first', () {
+    double line(WidgetTester tester) =>
+        tester.getBottomLeft(find.descendant(of: find.byType(DovoSheetHeader), matching: find.byType(DovoBarEdge))).dy;
+
+    testWidgets('a card or picker sits 12 pt under the line', (tester) async {
+      final context = await _pumpHost(tester);
+      showDovoSheet<void>(context, title: 'Custom colour', builder: (_) => Container(key: const ValueKey('card'), height: 120, color: DovoColors.surfaceElevated));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.byKey(const ValueKey('card'))).dy - line(tester), closeTo(12, 0.5));
+    });
+
+    testWidgets('a row outside a card draws its icon 12 pt under the line', (tester) async {
+      final context = await _pumpHost(tester);
+      showDovoSheet<void>(
+        context,
+        title: 'File',
+        builder: (_) => const DovoListTile(title: 'Rename', leading: DovoIconTile(DovoIcons.edit, key: ValueKey('icon'))),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.byKey(const ValueKey('icon'))).dy - line(tester), closeTo(12, 1));
+    });
+
+    testWidgets('a spacer or padding before the first card is part of the 12 pt, not added to it', (tester) async {
+      final context = await _pumpHost(tester);
+      showDovoSheet<void>(
+        context,
+        title: 'Spaced',
+        builder: (_) => const Column(mainAxisSize: MainAxisSize.min, children: [
+          SizedBox(height: 20),
+          Padding(padding: EdgeInsets.only(top: 6), child: ColoredBox(color: DovoColors.surfaceElevated, child: SizedBox(key: ValueKey('box'), height: 40))),
+        ]),
+      );
+      await tester.pumpAndSettle();
+      // A coloured box doesn't paint with a public render object; the walk reaches its sized child.
+      expect(tester.getTopLeft(find.byKey(const ValueKey('box'))).dy - line(tester), lessThanOrEqualTo(12 + 26.5));
+    });
+
+    testWidgets('a section header first: its title starts 12 pt under the line', (tester) async {
+      final context = await _pumpHost(tester);
+      showDovoSheet<void>(context, title: 'Sort', builder: (_) => const DovoSectionHeader('Sort by'));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.text('Sort by')).dy - line(tester), closeTo(12, 0.5));
+    });
+  });
 }

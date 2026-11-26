@@ -399,25 +399,29 @@ class _DovoSheetState extends State<_DovoSheet> with SingleTickerProviderStateMi
                         // indicator's space, whichever is larger (not their sum).
                         final padding = widget.padding.resolve(Directionality.of(context));
                         final bottom = math.max(padding.bottom, bottomInset);
+                        // Under a header line the content starts 12 pt down, measured to what it
+                        // draws first (DovoSheetTopGap); without a header the padding's top stays.
+                        final titled = widget.title != null;
+                        Widget content(Widget child) => titled ? DovoSheetTopGap(child: child) : child;
                         if (widget.isScrollControlled) {
                           return SingleChildScrollView(
-                            padding: padding.copyWith(bottom: bottom),
+                            padding: padding.copyWith(bottom: bottom, top: titled ? 0 : padding.top),
                             // Rows outside a card line up with the sheet's other content.
-                            child: DovoRowBleed(
+                            child: content(DovoRowBleed(
                                 padding: math.min(padding.left, padding.right),
-                                child: Builder(builder: widget.builder)),
+                                child: Builder(builder: widget.builder))),
                           );
                         }
                         // The content scrolls itself and keeps `bottom` in its own scroll
                         // padding (dovoSheetBottomInset), so nothing is fixed under it.
                         final inner = MediaQuery.of(context);
                         return Padding(
-                          padding: padding.copyWith(bottom: 0),
+                          padding: padding.copyWith(bottom: 0, top: titled ? 0 : padding.top),
                           child: MediaQuery(
                             data: inner.copyWith(padding: inner.padding.copyWith(bottom: bottom)),
-                            child: DovoRowBleed(
+                            child: content(DovoRowBleed(
                                 padding: math.min(padding.left, padding.right),
-                                child: Builder(builder: widget.builder)),
+                                child: Builder(builder: widget.builder))),
                           ),
                         );
                       },

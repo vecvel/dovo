@@ -194,7 +194,8 @@ class AdjustPanel extends ConsumerStatefulWidget {
 }
 
 class _AdjustPanelState extends ConsumerState<AdjustPanel> {
-  static const double _topRowHeight = 56;
+  /// The tab row (44 pt tabs, their line and the 4 pt under it).
+  static const double _topRowHeight = 49;
 
   AdjustSection _section = AdjustSection.light;
   EditTransaction? _compare;
@@ -326,7 +327,8 @@ class _AdjustPanelState extends ConsumerState<AdjustPanel> {
           constraints: BoxConstraints(maxHeight: topMax),
           child: SingleChildScrollView(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(DovoSpacing.lg, DovoSpacing.sm, DovoSpacing.lg, DovoSpacing.xs),
+              // No top padding: the panel's 12 pt under the header line is measured to the tab labels.
+              padding: const EdgeInsets.fromLTRB(DovoSpacing.lg, 0, DovoSpacing.lg, DovoSpacing.xs),
               child: DovoTabs<AdjustSection>(
                 semanticLabel: ColorStrings.sectionsLabel,
                 value: _section,
