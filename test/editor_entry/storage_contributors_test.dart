@@ -114,7 +114,7 @@ _FakeContributor _cache({StorageContributorUsage usage = const StorageContributo
       id: 'editor.cache',
       title: 'Editor cache',
       subtitle: 'Thumbnails and waveforms, made again when needed.',
-      icon: DovoIcons.editor,
+      icon: DovoIcons.editVideo,
       usage: usage,
       withClear: true,
       owned: {'/cache/dovo/editor'},
@@ -400,7 +400,7 @@ void main() {
       final env = await pumpSettings(tester);
       expect(find.byKey(const ValueKey('settings-video-editor')), findsNothing);
       expect(find.text('Video editor'), findsNothing);
-      expect(find.byIcon(DovoIcons.editor), findsNothing);
+      expect(find.byIcon(DovoIcons.editVideo), findsNothing);
       await _finish(tester, env);
     });
 
