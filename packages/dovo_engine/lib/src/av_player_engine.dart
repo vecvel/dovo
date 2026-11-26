@@ -457,7 +457,7 @@ class AvPlayerEngine implements PlaybackEngine {
       muted: m.muted,
       tracks: mapAvTracks(m.tracks, width: m.width, height: m.height)
           .copyWith(selectedSecondarySubtitleTrackId: _secondarySubtitle),
-      chapters: const [],
+      chapters: mapAvChapters(m.chapters, duration: Duration(milliseconds: m.durationMs)),
       adjust: VideoAdjust.normal,
       transform: _transform,
       subtitleStyle: _subtitleStyle,
@@ -878,9 +878,30 @@ PlaybackStatus mapAvStatus(String status, {required bool playIntent}) => switch 
 PlayerError mapAvError(String code, String? details, {MediaSource? source}) => switch (code) {
       'unsupported' => UnsupportedFormat('AVPlayer', details: details),
       'decode' => UnsupportedFormat('codec', details: details),
+      'encrypted' => UnsupportedFormat(encryptedDiscFormat, details: details),
       'network' => NetworkUnreachable(source?.uri ?? '', details: details),
       _ => GenericPlayerError('Playback failed', technicalDetails: details),
     };
+
+/// The [UnsupportedFormat.format] of a disc whose streams are still encrypted (AACS, BD+, CSS).
+const String encryptedDiscFormat = 'encrypted disc';
+
+/// The native chapters (start times in order) as [Chapter]s, each ending where the next starts and
+/// the last at [duration]; untitled chapters are numbered.
+List<Chapter> mapAvChapters(List<AvChapterMsg>? chapters, {required Duration duration}) {
+  final list = [...?chapters]..sort((a, b) => a.startMs.compareTo(b.startMs));
+  return [
+    for (var i = 0; i < list.length; i++)
+      Chapter(
+        id: i + 1,
+        title: list[i].title ?? 'Chapter ${i + 1}',
+        start: Duration(milliseconds: list[i].startMs),
+        end: i + 1 < list.length
+            ? Duration(milliseconds: list[i + 1].startMs)
+            : (duration > Duration.zero ? duration : null),
+      ),
+  ];
+}
 
 /// The native tracks as a [TrackSelection]; the video track gets the presentation size.
 TrackSelection mapAvTracks(List<AvTrackMsg> tracks, {int width = 0, int height = 0}) {

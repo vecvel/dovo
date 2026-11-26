@@ -54,6 +54,8 @@ final class AsfDemuxer: MediaReader {
   private static let simpleIndexGuid = guid("33000890-E5B1-11CF-89F4-00A0C90349CB")
   private static let audioMediaGuid = guid("F8699E40-5B4D-11CF-A8FD-00805F5C442B")
   private static let videoMediaGuid = guid("BC19EFC0-5B4D-11CF-A8FD-00805F5C442B")
+  /// DVR-MS streams: a DirectShow media type (DirectShowFormats).
+  private static let binaryMediaGuid = guid("3AFB65E2-47EF-40F2-AC2C-70A90D71D343")
 
   private final class Stream {
     let number: Int
@@ -206,6 +208,17 @@ final class AsfDemuxer: MediaReader {
       else { return }
       s.video = video
       s.track = video.track
+    } else if type == Self.binaryMediaGuid, let stream = DirectShowFormats.stream(binaryMedia: specific) {
+      switch stream {
+      case .video(let video):
+        s.video = video
+        s.track = video.track
+      case .audio(let track, let framing):
+        s.track = track
+        s.splitter = framing.map { AudioFrameSplitter(kind: $0) }
+      case .subtitle:
+        return
+      }
     } else {
       return
     }

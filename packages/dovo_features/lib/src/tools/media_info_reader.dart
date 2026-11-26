@@ -60,6 +60,10 @@ final class MediaInfoDocument extends MediaInfoResult {
 const Set<String> mediaInfoAvExtensions = {
   'mkv', 'mp4', 'm4v', 'mov', 'avi', 'webm', 'ts', 'm2ts', 'mts', 'flv', 'wmv', 'ogv', '3gp', 'mpg', 'mpeg',
   'm4a', 'm4b', 'mp3', 'aac', 'wav', 'flac', 'ogg', 'opus', 'aif', 'aiff', 'wma', 'caf', 'mka',
+  '3g2', 'm2t', 'vob', 'asf', 'mxf', 'wtv', 'dvr-ms', 'dv', 'rm', 'rmvb', 'bik', 'bk2', 'smk', 'h264', '264', 'avc',
+  'h265', 'hevc', '265', 'vvc', '266', 'ivf', 'obu', 'y4m', 'm2v', 'mpv',
+  'oga', 'aifc', 'w64', 'rf64', 'ac3', 'eac3', 'ec3', 'dts', 'mlp', 'thd', 'ra', 'amr', 'awb', 'ape', 'wv', 'tta',
+  'mpc', 'dsf', 'dff',
 };
 
 /// Photo extensions read by the photo reader.

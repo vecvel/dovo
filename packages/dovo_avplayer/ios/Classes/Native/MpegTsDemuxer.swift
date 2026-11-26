@@ -1142,6 +1142,14 @@ final class MpegTsDemuxer: MediaReader {
     return firstPacket + (clamped - firstPacket) / Int64(packetSize) * Int64(packetSize)
   }
 
+  /// The file's first time on the 90 kHz clock: every packet time is counted from it (a Blu-ray
+  /// playlist maps clip times through it).
+  var startPts90k: Int64 { base }
+
+  /// Moves to the packet at byte [offset] (a Blu-ray EP map's entry point, which starts a
+  /// keyframe's PES packet).
+  func seek(toByteOffset offset: Int64) { rewind(to: aligned(offset)) }
+
   func seek(toNs ns: Int64, videoTrack: Int?) {
     let video = videoTrack ?? tracks.first { $0.kind == .video }?.number
     let number = video ?? tracks.first?.number ?? -1

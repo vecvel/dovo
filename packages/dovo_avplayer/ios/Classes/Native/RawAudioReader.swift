@@ -49,7 +49,7 @@ struct AudioFileTags {
 
 /// A raw-audio file as a container.
 final class RawAudioReader: MediaReader {
-  let container = MediaContainer.rawAudio
+  let container = MediaContainer.audioFile
   let demuxer: RawAudioDemuxer
   let tags: AudioFileTags
   var tracks: [MediaTrack] { [demuxer.track] }

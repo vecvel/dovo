@@ -80,7 +80,7 @@ enum NativeVideoDecoders {
     #if canImport(Dav1d)
     if track.codecId == "V_AV1" { return Dav1dVideoDecoder(track: track) }
     #endif
-    return factories[track.codecId]?(track)
+    return (factories[track.codecId] ?? RealMediaCodecs.video[track.codecId])?(track)
   }
 
   /// Whether [track] has a software decoder.
@@ -88,6 +88,7 @@ enum NativeVideoDecoders {
     #if canImport(Dav1d)
     if track.codecId == "V_AV1" { return !track.unsupportedEncoding }
     #endif
+    if RealMediaCodecs.video[track.codecId] != nil { return true }
     guard factories[track.codecId] != nil else { return false }
     // VFW tracks carry many FourCCs; only those with a decoder count.
     return track.codecId != VfwBitmapHeader.codecId || VfwVideoDecoders.handles(track)

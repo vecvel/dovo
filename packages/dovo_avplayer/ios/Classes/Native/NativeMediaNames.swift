@@ -10,7 +10,7 @@ enum NativeMediaNames {
 
   /// A reader codec ID ("V_MPEGH/ISO/HEVC", "A_EAC3", …) as a plain name.
   static func codec(id: String) -> String {
-    if let name = codecIds[id] { return name }
+    if let name = codecIds[id] ?? CodecPlaceholders.name(id) { return name }
     for (prefix, name) in codecPrefixes where id.hasPrefix(prefix) { return name }
     if id.hasPrefix("V_MS/VFW/") || id.hasPrefix("A_MS/") { return "Windows Media / VfW" }
     return id.isEmpty ? "Unknown" : id
@@ -32,6 +32,10 @@ enum NativeMediaNames {
     "A_MPC/SV7": "Musepack SV7", "A_MPC/SV8": "Musepack SV8", "A_DSD/LSBF": "DSD", "A_DSD/MSBF": "DSD",
     "A_DSD/MSBF/INTERLEAVED": "DSD", "A_DST": "DSD (DST)", "A_AC4": "AC-4", "A_MPEGH/MHA1": "MPEG-H 3D Audio",
     "A_MPEGH/MHM1": "MPEG-H 3D Audio",
+    "V_REAL/RV10": "RealVideo 1.0", "V_REAL/RV20": "RealVideo 2.0", "V_REAL/RV30": "RealVideo 3.0",
+    "V_REAL/RV40": "RealVideo 4.0", "A_REAL/COOK": "RealAudio Cook", "A_REAL/ATRC": "ATRAC3",
+    "A_REAL/14_4": "RealAudio 14.4", "A_REAL/28_8": "RealAudio 28.8", "A_REAL/SIPR": "RealAudio Sipro",
+    "A_REAL/RALF": "RealAudio Lossless",
   ]
   private static let codecPrefixes: [(String, String)] = [("A_AAC/", "AAC"), ("V_QUICKTIME/", "QuickTime video"),
                                                           ("A_QUICKTIME/", "QuickTime audio"), ("A_FLV/", "FLV audio")]
@@ -78,7 +82,11 @@ enum NativeMediaNames {
     case .ogg: return "Ogg"
     case .asf: return "ASF / WMV"
     case .mp4: return "MP4 / QuickTime"
-    case .rawAudio: return "Audio file"
+    case .mxf: return "MXF"
+    case .wtv: return "Windows Recorded TV"
+    case .elementary: return "Raw stream"
+    case .audioFile: return "Audio file"
+    case .realMedia: return "RealMedia"
     }
   }
 
