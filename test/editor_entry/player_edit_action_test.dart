@@ -135,7 +135,7 @@ void main() {
       final player = await _pump(tester);
       expect(find.byKey(_editKey), findsOneWidget);
       final button = tester.widget<DovoIconButton>(find.byKey(_editKey));
-      expect(button.icon, DovoIcons.editor);
+      expect(button.icon, DovoIcons.editVideo);
       expect(button.iconSize, 20);
       expect(button.tooltip, 'Edit video (E)');
       expect(button.semanticLabel, 'Edit this video');
@@ -150,7 +150,7 @@ void main() {
 
     testWidgets('no callback (unsupported platform or flag off): no button, no sheet row, E does nothing', (tester) async {
       final player = await _pump(tester, withEdit: false);
-      expect(find.byIcon(DovoIcons.editor), findsNothing);
+      expect(find.byIcon(DovoIcons.editVideo), findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
       await _settle(tester, frames: 2);
       expect(player.requests, isEmpty);
@@ -195,7 +195,7 @@ void main() {
       await tester.tap(find.tooltip('Lock controls'));
       await _settle(tester);
       expect(find.byKey(_editKey), findsNothing);
-      expect(find.byIcon(DovoIcons.editor), findsNothing);
+      expect(find.byIcon(DovoIcons.editVideo), findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
       await _settle(tester, frames: 2);
       expect(player.requests, isEmpty);

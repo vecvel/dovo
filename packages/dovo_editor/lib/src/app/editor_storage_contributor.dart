@@ -285,7 +285,7 @@ final class EditorCacheStorageContributor extends EditorStorageContributor {
   String get subtitle => StorageStrings.cacheSubtitle;
 
   @override
-  IconData get icon => DovoIcons.editor;
+  IconData get icon => DovoIcons.editVideo;
 
   /// The whole `<cache>/dovo/editor` folder: the app's own "Clear cache" never deletes it.
   @override

@@ -487,7 +487,7 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
               if (showEdit)
                 DovoIconButton(
                   key: const ValueKey('player-edit-video'),
-                  icon: DovoIcons.editor,
+                  icon: DovoIcons.editVideo,
                   iconSize: 20,
                   tooltip: 'Edit video (E)',
                   semanticLabel: 'Edit this video',
@@ -991,7 +991,7 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
               if (widget.onEditVideo case final onEdit?)
                 DovoListTile(
                   key: const ValueKey('player-sheet-edit-video'),
-                  leading: const DovoIconTile(DovoIcons.editor),
+                  leading: const DovoIconTile(DovoIcons.editVideo),
                   title: 'Edit video',
                   subtitle: 'Trim, add text, captions and more',
                   showChevron: true,

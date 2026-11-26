@@ -395,7 +395,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
   List<Widget> _topBarActions({required bool compact, required bool canImport}) => [
         if (!compact && widget.onOpenEditor != null)
           DovoIconButton.toolbar(
-            icon: DovoIcons.editor,
+            icon: DovoIcons.editVideo,
             tooltip: HomeChromeLabels.editor,
             semanticLabel: HomeChromeLabels.editorSemantics,
             onPressed: widget.onOpenEditor,
