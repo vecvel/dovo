@@ -118,11 +118,13 @@ class _PdfAnnotateToolbarState extends State<PdfAnnotateToolbar> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _tabs(gutter),
-            if (showStrip) ...[
-              const SizedBox(height: DovoSpacing.xxs),
-              PdfOptionStrip(key: const ValueKey('pdf-annotate-strip'), gutter: gutter, children: options),
-            ],
-            if (hint != null && (showStrip || options.isEmpty)) PdfToolHint(hint, key: const ValueKey('pdf-annotate-hint')),
+            PdfToolRows(
+              gutter: gutter,
+              strip: showStrip ? options : const [],
+              stripKey: const ValueKey('pdf-annotate-strip'),
+              hint: showStrip || options.isEmpty ? hint : null,
+              hintKey: const ValueKey('pdf-annotate-hint'),
+            ),
           ],
         );
       },
@@ -131,7 +133,8 @@ class _PdfAnnotateToolbarState extends State<PdfAnnotateToolbar> {
       color: pdfPageGround,
       child: SafeArea(
         top: false,
-        minimum: const EdgeInsets.only(bottom: DovoSpacing.xs),
+        // The rows keep the home indicator's space themselves (PdfToolRows).
+        bottom: false,
         child: memory == null ? body : ListenableBuilder(listenable: memory, builder: (context, _) => body),
       ),
     );
@@ -299,7 +302,7 @@ class PdfAnnotateStyleButton extends StatelessWidget {
 }
 
 /// A colour swatch: a 28 pt disc in a 44 pt target; the chosen one shows a check.
-class PdfAnnotateSwatch extends StatelessWidget {
+class PdfAnnotateSwatch extends StatelessWidget implements DovoEdgeBleed {
   /// What a swatch draws inside its 44 pt target.
   static const double size = 28;
 
@@ -317,6 +320,9 @@ class PdfAnnotateSwatch extends StatelessWidget {
 
   /// Picks it.
   final VoidCallback? onTap;
+
+  @override
+  double edgeBleed(BuildContext context) => (DovoSpacing.minTapTarget - size) / 2;
 
   @override
   Widget build(BuildContext context) {
@@ -348,7 +354,7 @@ class PdfAnnotateSwatch extends StatelessWidget {
 }
 
 /// A pen width: a dot of that width in a 44 pt target; the chosen one sits on a raised tile.
-class PdfAnnotateWidthDot extends StatelessWidget {
+class PdfAnnotateWidthDot extends StatelessWidget implements DovoEdgeBleed {
   /// The tile a width dot draws inside its 44 pt target.
   static const double size = 34;
 
@@ -366,6 +372,9 @@ class PdfAnnotateWidthDot extends StatelessWidget {
 
   /// Picks it.
   final VoidCallback? onTap;
+
+  @override
+  double edgeBleed(BuildContext context) => (DovoSpacing.minTapTarget - size) / 2;
 
   @override
   Widget build(BuildContext context) {
