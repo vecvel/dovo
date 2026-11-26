@@ -88,6 +88,8 @@ enum NativeVideoDecoders {
     #if canImport(Dav1d)
     if track.codecId == "V_AV1" { return !track.unsupportedEncoding }
     #endif
+    // Encrypted or otherwise unreadable frames decode to noise.
+    guard !track.unsupportedEncoding else { return false }
     if RealMediaCodecs.video[track.codecId] != nil { return true }
     guard factories[track.codecId] != nil else { return false }
     // VFW tracks carry many FourCCs; only those with a decoder count.

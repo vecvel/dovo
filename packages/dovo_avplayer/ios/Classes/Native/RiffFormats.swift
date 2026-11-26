@@ -159,6 +159,8 @@ enum RiffFormats {
     switch tag {
     case 0x0001: t.codecId = "A_PCM/INT/LIT"
     case 0x0003: t.codecId = "A_PCM/FLOAT/IEEE"
+    case 0x0006: t.codecId = "A_PCM/ALAW"
+    case 0x0007: t.codecId = "A_PCM/MULAW"
     case 0x0055:
       t.codecId = "A_MPEG/L3"
       framing = .mpeg

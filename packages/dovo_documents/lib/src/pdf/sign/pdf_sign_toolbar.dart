@@ -6,6 +6,7 @@
 // least 44 pt and labelled for screen readers, without hover or press tints and without accent
 // outlines. Nothing here logs a path (rule 30).
 
+import '../pdf_toolbar_row.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 // Icons only (rule 31 bans Material chrome widgets, not the icon font).
@@ -63,30 +64,32 @@ class PdfSignToolbar extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, c) {
             final wide = c.maxWidth >= pdfAnnotateWideToolbar;
-            final gutter = wide ? DovoSpacing.pageGutter(c.maxWidth) : DovoSpacing.sm;
+            // The page gutter on every width; each row measures it to what its first item draws.
+            final gutter = DovoSpacing.pageGutter(c.maxWidth);
             return Padding(
-              padding: EdgeInsets.fromLTRB(gutter, DovoSpacing.xs, gutter, DovoSpacing.xs),
+              padding: const EdgeInsets.symmetric(vertical: DovoSpacing.xs),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  SignatureListBuilder(
-                    store: store,
-                    builder: (context, list) => SignatureStrip(
-                      key: const ValueKey('pdf-sign-strip'),
-                      signatures: list ?? const [],
-                      selected: model.signature,
-                      enabled: enabled,
-                      onSelect: (s) => model.signature = s,
-                      onNew: onNew,
-                      onManage: onManage,
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: gutter),
+                    child: SignatureListBuilder(
+                      store: store,
+                      builder: (context, list) => SignatureStrip(
+                        key: const ValueKey('pdf-sign-strip'),
+                        signatures: list ?? const [],
+                        selected: model.signature,
+                        enabled: enabled,
+                        onSelect: (s) => model.signature = s,
+                        onNew: onNew,
+                        onManage: onManage,
+                      ),
                     ),
                   ),
                   const SizedBox(height: DovoSpacing.xxs),
-                  Wrap(
-                    spacing: DovoSpacing.xs,
-                    runSpacing: DovoSpacing.xxs,
-                    crossAxisAlignment: WrapCrossAlignment.center,
+                  PdfToolbarRow(
+                    gutter: gutter,
                     children: [
                       if (model.selectedId != null)
                         wide
@@ -107,18 +110,15 @@ class PdfSignToolbar extends StatelessWidget {
                               ),
                       ConstrainedBox(
                         constraints: const BoxConstraints(minHeight: DovoSpacing.minTapTarget),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.xs),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            widthFactor: 1,
-                            child: Text(
-                              pdfSignHint(model),
-                              key: const ValueKey('pdf-sign-hint'),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: DovoTextStyles.footnote.copyWith(color: DovoColors.textSecondary),
-                            ),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          widthFactor: 1,
+                          child: Text(
+                            pdfSignHint(model),
+                            key: const ValueKey('pdf-sign-hint'),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: DovoTextStyles.footnote.copyWith(color: DovoColors.textSecondary),
                           ),
                         ),
                       ),

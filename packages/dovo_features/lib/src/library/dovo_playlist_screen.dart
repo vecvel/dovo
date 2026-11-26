@@ -294,7 +294,7 @@ class _DovoPlaylistScreenState extends ConsumerState<DovoPlaylistScreen> {
       ),
     );
     // The row draws the divider above it, under its text.
-    return DovoGroupScope(corners: DovoRadius.controlAll, divided: divided, child: row);
+    return DovoGroupScope(corners: DovoRadius.controlAll,inCard: false, divided: divided, child: row);
   }
 }
 

@@ -291,6 +291,36 @@ const List<LegalBullet> richSubtitlesChoiceBullets = [
   ),
 ];
 
+// Same builds as Share on Wi-Fi (DOVO_WIFI_SHARE, slice S11).
+
+/// How Share on Wi-Fi uses the network ("Files and permissions").
+const List<LegalBullet> wifiSharePermissionBullets = [
+  LegalBullet(
+    lead: 'Share on Wi-Fi',
+    'On iPhone and iPad, when you share a video on Wi-Fi, Dovo serves that one file from your device to '
+    'people on the same local network, and announces the share there so nearby Dovo devices can find it. '
+    'Nothing leaves your local network and nothing goes to us. The share stops when you stop it or close it.',
+  ),
+  LegalBullet(
+    lead: 'Who watches',
+    'A nearby Dovo device joins only after you allow it. A browser joins with the link or QR code you show, '
+    'and the name its viewer types. You see everyone watching and can remove anyone.',
+  ),
+  LegalBullet(
+    lead: 'Watch together',
+    'Your play, pause, seek and speed go to the people watching together, so their playback stays in step '
+    'with yours. If you let viewers control playback, their play, pause and seek reach your player too.',
+  ),
+];
+
+/// What the user can stop ("Your choices").
+const List<LegalBullet> wifiShareChoiceBullets = [
+  LegalBullet(
+    'On iPhone and iPad, stop a share in the player\'s Options › Share on Wi-Fi › Stop sharing; remove a '
+    'viewer there at any time. iOS asks once for local network access; you can turn it off in the Settings app.',
+  ),
+];
+
 /// The terms for imported fonts, after "Editing and exports".
 const LegalSection richSubtitlesTermsSection = LegalSection('Fonts and caption styles', [
   LegalBlock.paragraph(
@@ -441,6 +471,7 @@ const LegalDocumentText privacyPolicyText = LegalDocumentText(
         ...documentsPermissionBullets,
         ...pdfToolsPermissionBullets,
         if (FeatureFlags.richSubtitles) ...richSubtitlesPermissionBullets,
+        if (FeatureFlags.wifiShare) ...wifiSharePermissionBullets,
       ]),
     ]),
     LegalSection('Your choices', [
@@ -470,6 +501,7 @@ const LegalDocumentText privacyPolicyText = LegalDocumentText(
         ...filesHomeChoiceBullets,
         ...pdfToolsChoiceBullets,
         if (FeatureFlags.richSubtitles) ...richSubtitlesChoiceBullets,
+        if (FeatureFlags.wifiShare) ...wifiShareChoiceBullets,
       ]),
     ]),
     LegalSection("Children's privacy", [

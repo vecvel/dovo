@@ -89,20 +89,18 @@ void main() {
       expect(rig.state.inspector, AdjustInspector(ColorIds.c));
       expect(rig.state.selection.primary, ColorIds.c);
       await tester.pump();
-      expect(find.text(ColorStrings.editingClipAtPlayhead), findsNothing);
       expect(registry.invoke(EditorActionId.filters, ctxOf(rig, tester)), EditorActionResult.ran);
       expect(rig.state.inspector, FiltersInspector(ColorIds.c));
     });
 
-    testWidgets('with nothing selected it selects the clip at the playhead, opens the panel and says so', (tester) async {
+    testWidgets('with nothing selected it selects the clip at the playhead and opens the panel, without a toast', (tester) async {
       final rig = await pumpHome(tester);
       await rig.seek(5 * s);
       registryOf(rig).invoke(EditorActionId.filters, ctxOf(rig, tester));
       await tester.pump();
       expect(rig.state.selection.primary, ColorIds.b);
       expect(rig.state.inspector, FiltersInspector(ColorIds.b));
-      expect(find.text(ColorStrings.editingClipAtPlayhead), findsOneWidget);
-      await tester.pump(const Duration(seconds: 3));
+      expect(find.textContaining('playhead'), findsNothing);
     });
 
     testWidgets('selection, panel and history: selecting is not an edit', (tester) async {

@@ -8,6 +8,7 @@ import '../theme/dovo_theme.dart';
 import '../theme/dovo_tokens.dart';
 import 'dovo_bar_edge.dart';
 import 'dovo_icon_button.dart';
+import 'dovo_row_layout.dart';
 import 'dovo_toast.dart';
 import '../icons/dovo_icons.dart';
 
@@ -424,7 +425,8 @@ class _DovoSheetState extends State<_DovoSheet> with SingleTickerProviderStateMi
                             if (widget.isScrollControlled) {
                               return SingleChildScrollView(
                                 padding: padding.copyWith(bottom: bottom),
-                                child: widget.builder(context),
+                                // Rows outside a card line up with the sheet's other content.
+                                child: DovoRowBleed(padding: math.min(padding.left, padding.right), child: Builder(builder: widget.builder)),
                               );
                             }
                             // The content scrolls itself and keeps `bottom` in its own scroll
@@ -434,7 +436,7 @@ class _DovoSheetState extends State<_DovoSheet> with SingleTickerProviderStateMi
                               padding: padding.copyWith(bottom: 0),
                               child: MediaQuery(
                                 data: inner.copyWith(padding: inner.padding.copyWith(bottom: bottom)),
-                                child: Builder(builder: widget.builder),
+                                child: DovoRowBleed(padding: math.min(padding.left, padding.right), child: Builder(builder: widget.builder)),
                               ),
                             );
                           },

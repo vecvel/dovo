@@ -160,6 +160,8 @@ enum NativeFormats {
   }
 
   private static func make(_ codec: CMVideoCodecType, _ t: MediaTrack, _ extensions: [CFString: Any]) -> CMVideoFormatDescription? {
+    // A size no decoder takes (a damaged header) describes nothing.
+    guard (0...65535).contains(t.width), (0...65535).contains(t.height) else { return nil }
     var description: CMVideoFormatDescription?
     let status = CMVideoFormatDescriptionCreate(
       allocator: kCFAllocatorDefault, codecType: codec, width: Int32(t.width), height: Int32(t.height),
@@ -282,10 +284,14 @@ enum NativeFormats {
     /// Leading samples to drop (Opus / AAC priming).
     let delayNs: Int64
 
-    var frameNs: Int64 { framesPerPacket > 0 ? Int64(Double(framesPerPacket) / sampleRate * 1_000_000_000) : 20_000_000 }
+    var frameNs: Int64 { framesPerPacket > 0 ? Bytes.ns(Double(framesPerPacket) / sampleRate * 1_000_000_000) : 20_000_000 }
 
-    /// A fresh decoder to PCM (each player or writer owns its own: decoders keep state).
-    func makeDecoder() -> NativePcmDecoder? { decoderFactory() }
+    /// A fresh decoder to PCM (each player or writer owns its own: decoders keep state), with
+    /// click-free gaps where a damaged packet decodes to nothing.
+    func makeDecoder() -> NativePcmDecoder? {
+      guard let decoder = decoderFactory() else { return nil }
+      return decoder is NativeAudioConcealer ? decoder : NativeAudioConcealer(decoder)
+    }
   }
 
   static func isAac(_ id: String) -> Bool { id == "A_AAC" || id.hasPrefix("A_AAC/") }
@@ -356,6 +362,11 @@ enum NativeFormats {
       let rate = t.sampleRate, count = t.channels, bits = t.bitDepth ?? 16
       let big = t.codecId.hasSuffix("/BIG") || t.codecId.hasSuffix("/BE"), float = t.codecId.hasPrefix("A_PCM/FLOAT")
       let make = { LinearPcmDecoder(sampleRate: rate, channels: count, bits: bits, bigEndian: big, isFloat: float) }
+      guard make() != nil else { return nil }
+      return Audio(decoderFactory: make, passthrough: nil, sampleRate: rate, framesPerPacket: 0, isAac: false, delayNs: 0)
+    case "A_PCM/ALAW", "A_PCM/MULAW":
+      let rate = t.sampleRate, count = t.channels, aLaw = t.codecId == "A_PCM/ALAW"
+      let make = { G711Decoder(sampleRate: rate, channels: count, aLaw: aLaw) }
       guard make() != nil else { return nil }
       return Audio(decoderFactory: make, passthrough: nil, sampleRate: rate, framesPerPacket: 0, isAac: false, delayNs: 0)
     case "A_VORBIS":
@@ -432,7 +443,8 @@ enum NativeFormats {
     case "A_OPUS": return 20_000_000
     default: return nil
     }
-    return Int64(frames / t.sampleRate * 1_000_000_000)
+    guard t.sampleRate > 0 else { return nil }
+    return Bytes.ns(frames / t.sampleRate * 1_000_000_000)
   }
 
   private struct AscInfo {

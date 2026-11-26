@@ -77,7 +77,7 @@ final class MpegTsDemuxer: MediaReader {
   /// One elementary stream's reassembly state.
   private final class Stream {
     let pid: Int
-    let payload: Payload
+    var payload: Payload
     var track: MediaTrack
     var extraTracks: [MediaTrack]
     /// The codec id the PMT gave (the track's may be refined by the first frame).
@@ -96,7 +96,10 @@ final class MpegTsDemuxer: MediaReader {
     var auDts: Int64?
     var params: VideoParameterSets?
     var signals: VideoStreamSignals?
+    /// The time of the last picture and the latest time any picture had (with B-pictures the last
+    /// one in stream order is often not the latest): an untimed picture comes after the latest.
     var lastVideoNs: Int64?
+    var latestVideoNs: Int64?
     var splitter: AudioFrameSplitter?
     var latm: LatmFramer?
     // PGS: the display set being gathered.
@@ -137,6 +140,7 @@ final class MpegTsDemuxer: MediaReader {
       auPts = nil
       auDts = nil
       lastVideoNs = nil
+      latestVideoNs = nil
       splitter?.reset()
       latm?.reset()
       pgsSet.removeAll(keepingCapacity: true)
@@ -196,6 +200,8 @@ final class MpegTsDemuxer: MediaReader {
   private static let probeStart: Int64 = 4 * 1024 * 1024
   private static let probeWindow: Int64 = 1024 * 1024
   private static let teletextShownNs: Int64 = 12_000_000_000
+  /// The codec id of a private data stream whose frames are still to tell what it is.
+  private static let privateCodec = "A_PRIVATE"
 
   /// The packet size and the offset of the first whole packet in [head], or nil when [head] isn't
   /// a transport stream.
@@ -537,7 +543,10 @@ final class MpegTsDemuxer: MediaReader {
         default: continue
         }
       }
-      return nil
+      // Private data without a descriptor saying what it is: audio frames are looked for (the
+      // first PES decides between AC-3 and DTS); a stream that shows neither never becomes a track,
+      // and it doesn't keep the probe reading.
+      return (.framed(.ac3), .audio, Self.privateCodec)
     default:
       return nil
     }
@@ -629,7 +638,7 @@ final class MpegTsDemuxer: MediaReader {
     case .video:
       return s.track.codecPrivate == nil || (s.track.defaultDurationNs == nil && s.probeTimes.count < 12)
         || (s.signals?.sawKeyframe == false && s.probeTimes.count < 12)
-    case .framed, .latm, .trueHd, .blurayPcm: return !s.seen
+    case .framed, .latm, .trueHd, .blurayPcm: return !s.seen && s.declaredCodec != privateCodec
     default: return false
     }
   }
@@ -638,7 +647,11 @@ final class MpegTsDemuxer: MediaReader {
   /// [probeWindow] reads further in for streams still silent. The earliest first time sets the base.
   private func probe() {
     for s in streams.values { if case .video = s.payload { s.signals = VideoStreamSignals() } }
-    scan(until: firstPacket + Self.probeStart)
+    // From the start of the file, not from the programme table: a recording cut in the middle of
+    // a broadcast can carry its first PAT/PMT long after the first packets of its streams.
+    position = firstPacket
+    chunk = Data()
+    scan(until: firstPacket + Self.probeStart, includingPrivate: true)
     var offset = firstPacket + 2 * Self.probeStart
     while streams.values.contains(where: Self.isOpen), offset < source.size {
       for s in streams.values { s.reset() }
@@ -687,8 +700,11 @@ final class MpegTsDemuxer: MediaReader {
   }
 
   /// Steps through packets up to [limit] while a stream is open.
-  private func scan(until limit: Int64) {
-    while position < min(limit, source.size), streams.values.contains(where: Self.isOpen) {
+  private func scan(until limit: Int64, includingPrivate: Bool = false) {
+    func open(_ s: Stream) -> Bool {
+      Self.isOpen(s) || (includingPrivate && !s.seen && s.declaredCodec == Self.privateCodec)
+    }
+    while position < min(limit, source.size), streams.values.contains(where: open) {
       guard step() else { break }
       pending.removeAll(keepingCapacity: true)
       pendingHead = 0
@@ -876,7 +892,28 @@ final class MpegTsDemuxer: MediaReader {
           s.auPts = s.pts
           s.auDts = s.dts
         }
-      case .framed:
+      case .framed(let kind):
+        // Broadcast recordings label streams wrongly (MPEG audio over AC-3 frames, ADTS over
+        // LATM): the frames the first PES starts with decide.
+        if !s.seen, payload.count >= 3 {
+          if kind == .mpeg, case .frame = AudioFrameParser.header(.ac3, payload, 0) {
+            s.payload = .framed(.ac3)
+            s.splitter = AudioFrameSplitter(kind: .ac3)
+            pidPayloads[s.pid] = s.payload
+          } else if kind == .ac3, case .frame = AudioFrameParser.header(.dts, payload, 0) {
+            s.payload = .framed(.dts)
+            s.splitter = AudioFrameSplitter(kind: .dts)
+            pidPayloads[s.pid] = s.payload
+          } else if kind == .adts, payload[0] == 0x56, payload[1] & 0xE0 == 0xE0 {
+            s.payload = .latm
+            s.splitter = nil
+            s.latm = LatmFramer()
+            pidPayloads[s.pid] = s.payload
+            s.latm?.push(payload, ptsNs: s.pts.map(ns))
+            drainLatm(s)
+            break
+          }
+        }
         s.splitter?.push(payload, ptsNs: s.pts.map(ns))
         drainAudio(s, final: false)
       case .latm:
@@ -897,7 +934,26 @@ final class MpegTsDemuxer: MediaReader {
           emit(MediaPacket(track: s.pageTrack(page.index), ptsNs: page.ptsNs, durationNs: Self.teletextShownNs,
                            keyframe: true, data: Data(page.text.utf8)))
         }
-      case .otherVideo, .raw:
+      case .otherVideo:
+        // A picture larger than one PES goes on in PES without times: they belong to it (they
+        // used to be dropped, which cut every large picture short). A PES without times that
+        // starts with a sequence, GOP or picture header starts a picture of its own (a stream's
+        // first PES often has no time).
+        // The second field of a field-coded frame belongs to its frame too, in a PES of its own
+        // and with a time of its own or not: a packet holds whole frames (as the reference
+        // reader's do), timed by the first field.
+        if !s.au.isEmpty, (s.pts == nil && !Self.startsPicture(payload)) || Self.awaitsSecondField(s.au, payload) {
+          s.au.append(contentsOf: payload)
+        } else {
+          emitOtherVideo(s, nextNs: (s.dts ?? s.pts).map(ns))
+          guard s.pts != nil || Self.startsPicture(payload) else { return }
+          s.au.removeAll(keepingCapacity: true)
+          s.au.append(contentsOf: payload)
+          s.auPts = s.pts
+          s.auDts = s.dts
+          s.seen = true
+        }
+      case .raw:
         guard let pts = s.pts else { return }
         s.seen = true
         // A stream that took over a track (a new programme): its configuration goes out with its
@@ -907,6 +963,58 @@ final class MpegTsDemuxer: MediaReader {
                          data: Data(payload), dtsNs: s.dts.map(ns), format: probing ? nil : s.takeFormat()))
       }
     }
+  }
+
+  /// The gathered picture(s) of an MPEG-1/2 or VC-1 stream.
+  private func emitOtherVideo(_ s: Stream, nextNs: Int64?) {
+    guard !s.au.isEmpty else { return }
+    // An untimed picture: one frame before the next timed one, else one after the last.
+    let frameNs = s.track.defaultDurationNs ?? 40_000_000
+    guard let pts = s.auPts.map(ns) ?? nextNs.map({ $0 - frameNs }) ?? s.latestVideoNs.map({ $0 + frameNs }) else {
+      s.au.removeAll(keepingCapacity: true)
+      return
+    }
+    s.seen = true
+    s.lastVideoNs = pts
+    s.latestVideoNs = max(s.latestVideoNs ?? pts, pts)
+    // A stream that took over a track (a new programme): its configuration goes out with its
+    // first packet, as for NAL video and audio.
+    if !probing { announce(s) }
+    let keyframe = s.au.withUnsafeBytes { Self.hasSequenceHeader($0) }
+    emit(MediaPacket(track: s.track.number, ptsNs: pts, durationNs: nil, keyframe: keyframe, data: Data(s.au),
+                     dtsNs: s.auPts == nil ? pts : s.auDts.map(ns), format: probing ? nil : s.takeFormat()))
+    s.au.removeAll(keepingCapacity: true)
+    s.auPts = nil
+    s.auDts = nil
+  }
+
+  /// Whether a PES payload starts with a sequence, GOP or picture header (MPEG-1/2) or a VC-1
+  /// sequence, entry point or frame header.
+  private static func startsPicture(_ b: UnsafeRawBufferPointer) -> Bool {
+    guard b.count >= 4, b[0] == 0, b[1] == 0, b[2] == 1 else { return false }
+    return [0xB3, 0xB8, 0x00, 0x0F, 0x0E, 0x0D].contains(b[3])
+  }
+
+  /// Whether [au] ends with the first field of an MPEG-2 field-coded frame and [next] starts with
+  /// a picture header (its second field): the picture_structure of each picture coding extension
+  /// (1 top, 2 bottom, 3 frame) counted from the last frame picture.
+  private static func awaitsSecondField(_ au: [UInt8], _ next: UnsafeRawBufferPointer) -> Bool {
+    guard next.count >= 4, next[0] == 0, next[1] == 0, next[2] == 1, next[3] == 0x00 else { return false }
+    var fields = 0
+    var i = 0
+    let n = au.count
+    while i + 6 < n {
+      if au[i] == 0, au[i + 1] == 0, au[i + 2] == 1 {
+        // Picture coding extension: extension id 8, picture_structure in the low bits of byte 2.
+        if au[i + 3] == 0xB5, au[i + 4] >> 4 == 8 {
+          fields = au[i + 6] & 3 == 3 ? 0 : fields + 1
+        }
+        i += 4
+      } else {
+        i += 1
+      }
+    }
+    return fields % 2 == 1
   }
 
   /// MPEG-1/2 and VC-1 pictures that start with a sequence header are where decoding can start.
@@ -923,31 +1031,48 @@ final class MpegTsDemuxer: MediaReader {
   private func emitVideo(_ s: Stream) {
     guard !s.au.isEmpty, case .video(let codec) = s.payload else { return }
     let frameNs = s.track.defaultDurationNs ?? 41_708_333
-    let packet: MediaPacket? = s.au.withUnsafeBytes { bytes in
-      let units = AnnexB.units(bytes)
-      guard !units.isEmpty else { return nil }
-      let keyframe = VideoFrames.isKeyframe(bytes, units, codec: codec)
-      if s.track.codecPrivate == nil {
-        // The first parameter sets (at open, or of a stream a new PMT brought).
-        if s.params?.collect(bytes, units) == true, let record = s.params?.record() {
-          s.track.codecPrivate = record
-          s.params?.info?.apply(to: &s.track)
-          if !probing { announce(s) }
+    let packets: [MediaPacket] = s.au.withUnsafeBytes { bytes in
+      let all = AnnexB.units(bytes)
+      guard !all.isEmpty else { return [] }
+      // One packet per picture; pictures after the first in a PES have no time of their own.
+      var out: [MediaPacket] = []
+      for (index, group) in AnnexB.accessUnits(bytes, all, codec: codec).enumerated() {
+        if let packet = videoPacket(s, bytes, Array(group), codec: codec, timed: index == 0, frameNs: frameNs) {
+          out.append(packet)
         }
-      } else if !probing, keyframe,
-                let change = VideoParameterSets.change(bytes, units, codec: codec, current: s.track.codecPrivate) {
-        s.track = s.track.reconfigured(record: change.record, info: change.info)
-        s.format = s.track
       }
-      if probing, s.signals?.sawKeyframe == false { s.signals?.scan(bytes, units, codec: codec, keyframe: keyframe) }
-      guard !probing, s.track.codecPrivate != nil else { return nil }
-      let pts = s.auPts.map(ns) ?? (s.lastVideoNs.map { $0 + frameNs } ?? 0)
-      s.lastVideoNs = pts
-      return MediaPacket(track: s.track.number, ptsNs: pts, durationNs: s.track.defaultDurationNs, keyframe: keyframe,
-                         data: AnnexB.lengthPrefixed(bytes, units, codec: codec), dtsNs: s.auDts.map(ns) ?? pts,
-                         format: s.takeFormat())
+      return out
     }
-    if let packet { emit(packet) }
+    for packet in packets { emit(packet) }
+  }
+
+  /// The packet of one access unit ([units] of [bytes]); [timed]: the PES times are its own.
+  private func videoPacket(_ s: Stream, _ bytes: UnsafeRawBufferPointer, _ units: [Range<Int>], codec: NalCodec, timed: Bool,
+                           frameNs: Int64) -> MediaPacket? {
+    let keyframe = VideoFrames.isKeyframe(bytes, units, codec: codec)
+    if s.track.codecPrivate == nil {
+      // The first parameter sets (at open, or of a stream a new PMT brought).
+      if s.params?.collect(bytes, units) == true, let record = s.params?.record() {
+        s.track.codecPrivate = record
+        s.params?.info?.apply(to: &s.track)
+        if !probing { announce(s) }
+      }
+    } else if !probing, keyframe,
+              let change = VideoParameterSets.change(bytes, units, codec: codec, current: s.track.codecPrivate) {
+      s.track = s.track.reconfigured(record: change.record, info: change.info)
+      s.format = s.track
+    }
+    if probing, s.signals?.sawKeyframe == false { s.signals?.scan(bytes, units, codec: codec, keyframe: keyframe) }
+    guard !probing, s.track.codecPrivate != nil else { return nil }
+    let ownPts = timed ? s.auPts.map(ns) : nil
+    // Untimed: after the latest picture so far (the last one in stream order may be an earlier
+    // B-picture, and its time plus a frame would repeat a later picture's time).
+    let pts = ownPts ?? (s.latestVideoNs.map { $0 + frameNs } ?? 0)
+    s.lastVideoNs = pts
+    s.latestVideoNs = max(s.latestVideoNs ?? pts, pts)
+    let dts = timed ? s.auDts.map(ns) ?? pts : pts
+    return MediaPacket(track: s.track.number, ptsNs: pts, durationNs: s.track.defaultDurationNs, keyframe: keyframe,
+                       data: AnnexB.lengthPrefixed(bytes, units, codec: codec), dtsNs: dts, format: s.takeFormat())
   }
 
   private func drainAudio(_ s: Stream, final: Bool) {
@@ -1052,7 +1177,7 @@ final class MpegTsDemuxer: MediaReader {
         }
       }
     }
-    let duration = Int64(Double(frames) / rate * 1_000_000_000)
+    let duration = Bytes.ns(Double(frames) / rate * 1_000_000_000)
     emit(MediaPacket(track: s.track.number, ptsNs: ns(pts), durationNs: duration, keyframe: true, data: out,
                      format: probing ? nil : s.takeFormat()))
   }
@@ -1088,6 +1213,7 @@ final class MpegTsDemuxer: MediaReader {
       emitVideo(s)
       s.au.removeAll(keepingCapacity: true)
     }
+    if case .otherVideo = s.payload { emitOtherVideo(s, nextNs: nil) }
     drainAudio(s, final: true)
   }
 
@@ -1161,7 +1287,7 @@ final class MpegTsDemuxer: MediaReader {
     // A first guess from the average bitrate, then a bisection on the PID's times.
     let span = source.size - firstPacket
     var lo = firstPacket, hi = source.size
-    let guess = aligned(firstPacket + Int64(Double(span) * Double(ns) / Double(durationNs)))
+    let guess = aligned(firstPacket + Bytes.ns(Double(span) * Double(ns) / Double(durationNs)))
     if let t = firstTime(after: guess, pids: pids) {
       if t.ns <= ns { lo = guess } else { hi = guess }
     }

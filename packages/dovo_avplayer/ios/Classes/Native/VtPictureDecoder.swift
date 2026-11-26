@@ -38,8 +38,8 @@ final class VtPictureDecoder {
     var extensions: [CFString: Any] = [:]
     if !atoms.isEmpty { extensions[kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms] = atoms }
     var description: CMVideoFormatDescription?
-    guard CMVideoFormatDescriptionCreate(allocator: kCFAllocatorDefault, codecType: codec, width: Int32(width),
-                                         height: Int32(height), extensions: extensions.isEmpty ? nil : extensions as CFDictionary,
+    guard CMVideoFormatDescriptionCreate(allocator: kCFAllocatorDefault, codecType: codec, width: Int32(clamping: width),
+                                         height: Int32(clamping: height), extensions: extensions.isEmpty ? nil : extensions as CFDictionary,
                                          formatDescriptionOut: &description) == noErr else { return nil }
     return description
   }

@@ -60,6 +60,7 @@ class _DovoAddToPlaylistSheet extends ConsumerWidget {
             // Each row draws the divider above it, under its text.
             DovoGroupScope(
               corners: DovoRadius.controlAll,
+              inCard: false,
               divided: true,
               child: DovoLibraryRow(
                 leading: const DovoIconTile(DovoIcons.playlist),

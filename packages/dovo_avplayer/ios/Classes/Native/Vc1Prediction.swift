@@ -294,10 +294,13 @@ extension Vc1Context {
         || (d == 1 && (type == .backward || type == .interpolated)) {
         let mvs = mv[d].pointer
         if mbX == 0 { mvs[xy - 2] = .zero }
-        let a = mvs[xy - 2 * wrap], c = mvs[xy - 2]
-        let b = mvs[xy - 2 * wrap + (mbX == mbWidth - 1 ? -2 : 2)]
+        let c = mvs[xy - 2]
         var p: SIMD2<Int>
         if !firstSliceLine {
+          // The row above exists only below a slice's first line (on the top row it lies before
+          // the vector array).
+          let a = mvs[xy - 2 * wrap]
+          let b = mvs[xy - 2 * wrap + (mbX == mbWidth - 1 ? -2 : 2)]
           p = mbWidth == 1 ? [a.x32, a.y32] : [vc1Median(a.x32, b.x32, c.x32), vc1Median(a.y32, b.y32, c.y32)]
         } else if mbX != 0 {
           p = [c.x32, c.y32]

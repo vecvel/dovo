@@ -37,11 +37,13 @@ public final class DovoAvPlayerPlugin: NSObject, FlutterPlugin {
     registrar.register(AvPlayerSurfaceFactory { [weak host] id in host?.session(id) },
                        withId: AvPlayerSurfaceFactory.viewType)
     registrar.register(AirPlayButtonFactory(), withId: AirPlayButtonFactory.viewType)
+    NativeShareChannel.register(messenger: messenger)
     registrar.publish(plugin)
   }
 
   public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
     AvPlayerHostApiSetup.setUp(binaryMessenger: messenger, api: nil)
+    NativeShareChannel.unregister()
     host.disposeAll()
   }
 }

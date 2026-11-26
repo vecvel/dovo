@@ -9,7 +9,10 @@ import 'package:dovo_engine/dovo_engine.dart' show AirPlayButton;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import '../controllers/player_controller.dart';
 import '../controllers/providers.dart';
+import '../flags.dart';
 import '../library/import/import_providers.dart' show importServiceProvider;
+import '../share/wifi_share.dart';
+import '../share/wifi_share_sheets.dart';
 import 'dovo_player_actions.dart';
 import 'link_save.dart' show LinkSaveHidden, playerLinkSaveAvailability, playerLinkSaveTiles;
 import 'player_airplay_button.dart';
@@ -1004,6 +1007,8 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
                 ),
               // LNK-02: a direct video link: "Save to Dovo", or "Saving… N %" with Cancel.
               ...playerLinkSaveTiles(ref, actionRef: this.ref, toastContext: overlayContext, closeThen: closeThen),
+              // S11: Share on Wi-Fi for a file on this device; Watch together while following a share.
+              if (FeatureFlags.wifiShareEnabled) ..._wifiShareTiles(ref, overlayContext, closeThen),
               DovoListTile(
                 leading: const DovoIconTile(DovoIcons.queue),
                 title: 'Queue',
@@ -1028,6 +1033,39 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
     } else {
       showDovoSheet<void>(context, title: 'Options', builder: builder);
     }
+  }
+
+  /// Share on Wi-Fi (S11): sharing what plays, and Watch together while following a share.
+  List<Widget> _wifiShareTiles(WidgetRef ref, BuildContext overlayContext, void Function(VoidCallback) closeThen) {
+    final media = ref.watch(playerControllerProvider.select((s) => s.currentMediaRef));
+    final share = ref.watch(wifiShareProvider);
+    final together = ref.watch(watchTogetherProvider);
+    final canShare = ref.read(wifiShareProvider.notifier).canShare(media);
+    return [
+      if (canShare && media != null)
+        DovoListTile(
+          key: const ValueKey('player-sheet-wifi-share'),
+          leading: const DovoIconTile(DovoIcons.network),
+          title: WifiShareLabels.share,
+          subtitle: share.active
+              ? (share.viewers.isEmpty ? 'Sharing · no one watching yet' : 'Sharing · ${share.viewers.length} watching')
+              : 'Let people on this Wi-Fi watch',
+          showChevron: true,
+          onTap: () => closeThen(() => unawaited(showWifiShareSheet(overlayContext, this.ref, media))),
+        ),
+      if (together.joined)
+        DovoSwitchRow(
+          key: const ValueKey('player-sheet-watch-together'),
+          leading: const DovoIconTile(DovoIcons.network),
+          title: 'Watch together',
+          subtitle: together.following ? 'Following ${together.host}' : 'Watching on your own',
+          value: together.following,
+          onChanged: (on) {
+            final controller = ref.read(watchTogetherProvider.notifier);
+            on ? controller.rejoin() : controller.watchAlone();
+          },
+        ),
+    ];
   }
 
   double _timeExtent(BuildContext context, Duration duration) {
