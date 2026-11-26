@@ -1025,8 +1025,12 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
     for k in 0..<6 where h.cbp & (32 >> k) != 0 {
       let blk = blocks + k * 64
       blk.update(repeating: 0, count: 64)
-      guard readCoefficients(&r, blk, start: 0, intraTable: false, scan: interScan) else { return false }
-      dequantInter(blk, qp: h.qp, chroma: k >= 4)
+      if vol?.mpegQuant == false, !reversibleTexture {
+        guard readCoefficients(&r, blk, start: 0, intraTable: false, scan: interScan, h263Quant: h.qp) else { return false }
+      } else {
+        guard readCoefficients(&r, blk, start: 0, intraTable: false, scan: interScan) else { return false }
+        dequantInter(blk, qp: h.qp, chroma: k >= 4)
+      }
       let (dst, stride) = blockTarget(frame, mbx: mbx, mby: mby, k: k, fieldDct: h.fieldDct)
       inverseTransform(blk)
       M4vIdct.store(blk, to: dst, stride: stride, add: true)
@@ -1035,8 +1039,11 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
   }
 
   /// Transform coefficients of one block into [blk] (raster order) from scan position [start].
+  /// With [h263Quant] (an inter block's quantiser) each level is dequantised as it is read, as the
+  /// reference decoder does: a fixed-length escape level of 0 becomes −(the rounding offset), and
+  /// those escapes saturate at −2048…2047.
   private func readCoefficients(_ r: inout M4vBitReader, _ blk: UnsafeMutablePointer<Int16>, start: Int,
-                                intraTable: Bool, scan: UnsafePointer<UInt8>) -> Bool {
+                                intraTable: Bool, scan: UnsafePointer<UInt8>, h263Quant: Int = 0) -> Bool {
     if reversibleTexture { return readReversibleCoefficients(&r, blk, start: start, intraTable: intraTable, scan: scan) }
     let table = intraTable ? M4vTables.intraCoefficients : M4vTables.interCoefficients
     let intraIndex = intraTable ? 1 : 0
@@ -1069,11 +1076,25 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
           level = r.read(12)
           if level >= 2048 { level -= 4096 }
           r.marker()
+          if h263Quant > 0 {
+            let mul = 2 * h263Quant, add = (h263Quant - 1) | 1
+            level = max(-2048, min(2047, level > 0 ? level * mul + add : level * mul - add))
+            i += run
+            guard i < 64 else { return false }
+            blk[Int(scan[i])] = Int16(level)
+            i += 1
+            if last == 1 { return true }
+            continue
+          }
         }
+      }
+      if h263Quant > 0 {
+        let mul = 2 * h263Quant, add = (h263Quant - 1) | 1
+        level = level > 0 ? level * mul + add : level * mul - add
       }
       i += run
       guard i < 64 else { return false }
-      blk[Int(scan[i])] = Int16(clamping: level)
+      blk[Int(scan[i])] = h263Quant > 0 ? Int16(truncatingIfNeeded: level) : Int16(clamping: level)
       i += 1
       if last == 1 { return true }
       if r.overrun { return false }
