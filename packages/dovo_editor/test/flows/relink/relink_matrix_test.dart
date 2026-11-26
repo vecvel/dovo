@@ -70,7 +70,8 @@ void main() {
         }));
     await _settle(tester);
     expectNoOverflow(tester);
-    expectFitsFully(tester, find.byKey(const ValueKey('missing-media-banner')));
+    // One line that ellipsizes when narrow: the whole message is in the banner's semantics label.
+    expect(find.semantics.byLabel(RegExp('4 files need attention')), findsWidgets);
     expectOwnerUiRules(tester);
 
     await tester.tap(find.byKey(const ValueKey('missing-media-relink')));
@@ -139,7 +140,8 @@ void main() {
     expect(find.byKey(const ValueKey('read-only-banner')), findsOneWidget);
     expect(find.text('Read-only: made with a newer Dovo'), findsOneWidget);
     expectNoOverflow(tester);
-    expectFitsFully(tester, find.byKey(const ValueKey('read-only-banner')));
+    // One line each, ellipsized when narrow: the whole message is in the semantics label.
+    expect(find.semantics.byLabel(RegExp('Read-only: made with a newer Dovo')), findsWidgets);
     expectOwnerUiRules(tester);
   });
 }
