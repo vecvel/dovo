@@ -8,17 +8,18 @@
 // background isolate. No image or path is logged (rule 30).
 
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
-/// Signature ink: black and dark blue.
-const List<int> signatureInkColors = [0xFF111111, 0xFF1A2F8A];
+/// Signature ink: black, dark blue and blue (for new signatures and for recolouring a placed one).
+const List<int> signatureInkColors = [0xFF111111, 0xFF1A2F8A, 0xFF1E6FE5];
 
 /// The spoken names of [signatureInkColors].
-const Map<int, String> signatureInkNames = {0xFF111111: 'Black', 0xFF1A2F8A: 'Dark blue'};
+const Map<int, String> signatureInkNames = {0xFF111111: 'Black', 0xFF1A2F8A: 'Dark blue', 0xFF1E6FE5: 'Blue'};
 
 /// Imported photos are decoded at most this many pixels on their longer side.
 const int signaturePhotoMaxSide = 1600;
@@ -288,4 +289,38 @@ Future<SignatureBitmap?> renderTypedSignature(String name, TextStyle style, {dou
   final pad = (style.fontSize ?? 48) * 0.5;
   final size = Size(painter.width + pad * 2, painter.height + pad * 2);
   return _render(size, scale, (canvas) => painter.paint(canvas, Offset(pad, pad))).whenComplete(painter.dispose);
+}
+
+/// [b] with every pixel's colour set to [color], keeping its alpha (the ink's shape and its soft
+/// edges stay; only the colour changes).
+SignatureBitmap inkSignature(SignatureBitmap b, int color) {
+  final r = (color >> 16) & 0xFF, g = (color >> 8) & 0xFF, bl = color & 0xFF;
+  final out = Uint8List.fromList(b.rgba);
+  for (var i = 0; i < out.length; i += 4) {
+    out[i] = r;
+    out[i + 1] = g;
+    out[i + 2] = bl;
+  }
+  return SignatureBitmap(b.width, b.height, out);
+}
+
+SignatureBitmap _ink((SignatureBitmap, int) a) => inkSignature(a.$1, a.$2);
+
+/// The signature image [source] recoloured to [color], as a PNG in [directory] (the system's
+/// temporary folder by default), made once per image and colour and reused after that. A placed
+/// signature points at this file until the PDF is saved; the saved signature is never changed.
+Future<String> inkedSignatureFile(String source, int color, {Directory? directory}) async {
+  final dir = directory ?? Directory('${Directory.systemTemp.path}/dovo-signature-ink');
+  await dir.create(recursive: true);
+  final src = File(source);
+  final stamp = (await src.lastModified()).millisecondsSinceEpoch;
+  final key = Object.hash(source, stamp).toUnsigned(32).toRadixString(16);
+  final out = File('${dir.path}/$key-${color.toUnsigned(32).toRadixString(16)}.png');
+  if (await out.exists()) return out.path;
+  final bitmap = await decodeSignaturePhoto(await src.readAsBytes(), maxSide: 1 << 14);
+  final inked = await compute(_ink, (bitmap, color));
+  final tmp = File('${out.path}.part');
+  await tmp.writeAsBytes(await encodeSignaturePng(inked), flush: true);
+  await tmp.rename(out.path);
+  return out.path;
 }

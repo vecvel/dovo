@@ -6,7 +6,9 @@
 // signature on the tapped point at a size that suits the page, kept inside the page and upright as
 // the page is shown (on a page turned 90° or 270° the stamp's rect is its footprint in page space and
 // its image is turned back by the page's rotation); moving and resizing replace a stamp (one undo
-// step each). The native viewer only previews what this model
+// step each). An ink colour recolours the selected stamp (one undo step) and every one placed
+// after it; the recoloured images are files the viewer makes ([addInked]), the saved signature is
+// never changed. The native viewer only previews what this model
 // holds; nothing is written until Save. Nothing here logs a path (rule 30).
 
 import 'dart:math' as math;
@@ -39,6 +41,95 @@ class PdfSignModel extends ChangeNotifier {
   String? _selectedId;
   SavedSignature? _signature;
   int _nextId = 0;
+  int? _ink;
+
+  /// Recoloured images by (source image, colour), and each one's source.
+  final Map<(String, int), String> _inked = {};
+  final Map<String, String> _sourceOf = {};
+
+  /// Stamps placed before their recoloured image was ready (they take it in their placing step).
+  final Set<String> _waitingForInk = {};
+
+  /// Stamps recoloured before their recoloured image was ready (they take it as their own step).
+  final Set<String> _recolourWaiting = {};
+
+  /// The colour new and selected signatures are drawn in, or null for each one as it was saved.
+  int? get ink => _ink;
+
+  set ink(int? value) {
+    if (value == _ink) return;
+    _ink = value;
+    final id = _selectedId;
+    if (id != null) _recolour(id, step: true);
+    notifyListeners();
+  }
+
+  /// The (source image, colour) pairs whose recoloured image is still needed: the chosen
+  /// signature's and the selected stamp's.
+  Set<(String, int)> get inkNeeded {
+    final c = _ink;
+    if (c == null) return const {};
+    return {
+      if (_signature case final s?) (s.path, c),
+      if (_selectedId case final id?)
+        if (_byId(id)?.stamp case final st?) (sourceOf(st.imagePath), c),
+      for (final id in {..._waitingForInk, ..._recolourWaiting})
+        if (_byId(id)?.stamp case final st?) (sourceOf(st.imagePath), c),
+    }..removeWhere(_inked.containsKey);
+  }
+
+  /// The saved image behind the (maybe recoloured) image [path].
+  String sourceOf(String path) => _sourceOf[path] ?? path;
+
+  /// Records the recoloured [path] of [source] in [color]; stamps that waited for it take it.
+  void addInked(String source, int color, String path) {
+    _inked[(source, color)] = path;
+    _sourceOf[path] = source;
+    if (color != _ink) return;
+    final recolour = [
+      for (final id in _recolourWaiting)
+        if (_byId(id)?.stamp case final st? when sourceOf(st.imagePath) == source) id,
+    ];
+    _recolourWaiting.removeAll(recolour);
+    if (recolour.isNotEmpty) {
+      _commit([
+        for (final i in items) recolour.contains(i.id) ? PdfAnnotateItem.stamp(i.id, _withImage(i.stamp!, path)) : i,
+      ]);
+    }
+    final waiting = [
+      for (final id in _waitingForInk)
+        if (_byId(id)?.stamp case final st? when sourceOf(st.imagePath) == source) id,
+    ];
+    if (waiting.isEmpty) return;
+    // The colour was asked for already: the stamps take it in the step that asked.
+    _history[_index] = List.unmodifiable([
+      for (final i in items) waiting.contains(i.id) ? PdfAnnotateItem.stamp(i.id, _withImage(i.stamp!, path)) : i,
+    ]);
+    _waitingForInk.removeAll(waiting);
+    notifyListeners();
+  }
+
+  /// The image a stamp of [source] shows in the current ink.
+  String _imageFor(String source) {
+    final c = _ink;
+    if (c == null) return source;
+    return _inked[(source, c)] ?? source;
+  }
+
+  static PdfStamp _withImage(PdfStamp s, String path) =>
+      PdfStamp(pageIndex: s.pageIndex, rect: s.rect, imagePath: path, rotationDegrees: s.rotationDegrees);
+
+  void _recolour(String id, {required bool step}) {
+    final st = _byId(id)?.stamp;
+    if (st == null) return;
+    final c = _ink;
+    final source = sourceOf(st.imagePath);
+    final path = _imageFor(source);
+    _recolourWaiting.remove(id);
+    if (c != null && !_inked.containsKey((source, c))) _recolourWaiting.add(id);
+    if (path == st.imagePath) return;
+    _commit([for (final i in items) i.id == id ? PdfAnnotateItem.stamp(id, _withImage(st, path)) : i]);
+  }
 
   /// The signature the next tap places, or null.
   SavedSignature? get signature => _signature;
@@ -70,10 +161,10 @@ class PdfSignModel extends ChangeNotifier {
   /// The pages that carry a signature, in order.
   List<int> get signedPages => (items.map((i) => i.pageIndex).toSet().toList())..sort();
 
-  /// Image paths in use by placed (or undoable) stamps.
+  /// Saved signature images in use by placed (or undoable) stamps, recoloured ones by their source.
   Set<String> get pathsInUse => {
         for (final step in _history)
-          for (final i in step) i.stamp!.imagePath,
+          for (final i in step) sourceOf(i.stamp!.imagePath),
       };
 
   PdfAnnotateItem? _byId(String id) {
@@ -127,10 +218,11 @@ class PdfSignModel extends ChangeNotifier {
       PdfStamp(
         pageIndex: pageIndex,
         rect: placedRect(signature, point, page),
-        imagePath: signature.path,
+        imagePath: _imageFor(signature.path),
         rotationDegrees: uprightRotation(page),
       ),
     );
+    if (_ink case final c? when !_inked.containsKey((signature.path, c))) _waitingForInk.add(item.id);
     _selectedId = item.id;
     _commit([...items, item]);
     return item.id;

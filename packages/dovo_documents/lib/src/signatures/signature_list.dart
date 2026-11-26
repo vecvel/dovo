@@ -25,10 +25,14 @@ String signatureLabel(SavedSignature s, int index) => switch (s.kind) {
       SignatureKind.imported => 'Imported signature $index',
     };
 
-/// A saved signature on paper, [width] × [height].
+/// A saved signature on paper, [width] × [height]; with [ink], the signature alone in that colour
+/// on a transparent ground (the sign palette on the dark bar).
 class SignatureTile extends StatelessWidget {
   /// The tile of [signature].
-  const SignatureTile({super.key, required this.signature, this.width = 112, this.height = 48, this.selected = false});
+  const SignatureTile({super.key, required this.signature, this.width = 112, this.height = 48, this.selected = false, this.ink});
+
+  /// Draws the strokes in this colour with no paper behind them.
+  final Color? ink;
 
   /// The signature.
   final SavedSignature signature;
@@ -44,6 +48,21 @@ class SignatureTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (ink case final ink?) {
+      return SizedBox(
+        width: width,
+        height: height,
+        child: ColorFiltered(
+          colorFilter: ColorFilter.mode(ink, BlendMode.srcIn),
+          child: Image.file(
+            File(signature.path),
+            fit: BoxFit.contain,
+            excludeFromSemantics: true,
+            errorBuilder: (context, _, __) => const DovoIcon(DovoIcons.photoOff, size: 18, color: Color(0xFF8A8A8E)),
+          ),
+        ),
+      );
+    }
     return SizedBox(
       width: width,
       height: height,
@@ -134,88 +153,6 @@ class _SignatureListBuilderState extends State<SignatureListBuilder> {
 
   @override
   Widget build(BuildContext context) => widget.builder(context, _list);
-}
-
-/// The sign toolbar's strip: "New", "Saved signatures" (when there are any), then every saved
-/// signature (the [selected] one checked); one row that scrolls sideways, "New" always in reach.
-class SignatureStrip extends StatelessWidget {
-  /// The strip over [signatures].
-  const SignatureStrip({
-    super.key,
-    required this.signatures,
-    required this.selected,
-    required this.onSelect,
-    required this.onNew,
-    required this.onManage,
-    this.enabled = true,
-  });
-
-  /// Saved signatures, newest first.
-  final List<SavedSignature> signatures;
-
-  /// The chosen one.
-  final SavedSignature? selected;
-
-  /// Chooses one.
-  final ValueChanged<SavedSignature> onSelect;
-
-  /// "New signature".
-  final VoidCallback onNew;
-
-  /// "Saved signatures" (delete).
-  final VoidCallback onManage;
-
-  /// False while saving.
-  final bool enabled;
-
-  @override
-  Widget build(BuildContext context) {
-    // One row that scrolls sideways inside the toolbar, so ten signatures never push the pages away.
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          for (final (i, w) in _children().indexed) ...[
-            if (i > 0) const SizedBox(width: DovoSpacing.xs),
-            w,
-          ],
-        ],
-      ),
-    );
-  }
-
-  List<Widget> _children() => [
-        DovoButton.secondary(
-          key: const ValueKey('sign-new-signature'),
-          label: 'New',
-          icon: DovoIcons.add,
-          size: DovoButtonSize.sm,
-          semanticLabel: 'New signature',
-          onPressed: enabled ? onNew : null,
-        ),
-        if (signatures.isNotEmpty)
-          DovoIconButton.toolbar(
-            key: const ValueKey('sign-manage-signatures'),
-            icon: DovoIcons.sign,
-            tooltip: 'Saved signatures',
-            semanticLabel: 'Saved signatures',
-            onPressed: enabled ? onManage : null,
-          ),
-        for (final (i, s) in signatures.indexed)
-          DovoPressable.builder(
-            key: ValueKey('sign-signature-${s.id}'),
-            onTap: enabled ? () => onSelect(s) : null,
-            enabled: enabled,
-            selected: selected?.id == s.id,
-            semanticLabel: signatureLabel(s, i + 1),
-            builder: (context, state) => Container(
-              constraints: const BoxConstraints(minHeight: DovoSpacing.minTapTarget, minWidth: DovoSpacing.minTapTarget),
-              alignment: Alignment.center,
-              foregroundDecoration: DovoDepth.focusRing(focused: state.focused, borderRadius: DovoRadius.smAll),
-              child: SignatureTile(signature: s, width: 104, height: 44, selected: selected?.id == s.id),
-            ),
-          ),
-      ];
 }
 
 /// Asks before deleting every saved signature; true when deleted.

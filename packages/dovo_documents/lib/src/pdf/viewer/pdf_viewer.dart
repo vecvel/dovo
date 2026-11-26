@@ -51,6 +51,7 @@ import '../sign/pdf_sign_save.dart';
 import '../sign/pdf_sign_session.dart';
 import '../sign/pdf_sign_toolbar.dart';
 import '../../signatures/signature_create_sheet.dart';
+import '../../signatures/signature_image.dart' show inkedSignatureFile;
 import '../../signatures/signature_list.dart';
 import '../../signatures/signature_store.dart';
 import 'pdf_password_sheet.dart';
@@ -697,6 +698,25 @@ class _PdfViewerState extends State<PdfViewer> {
 
   void _onSignChanged() {
     if (mounted) setState(() {});
+    final model = _signModel;
+    if (model != null) _inkSignatures(model);
+  }
+
+  /// Recoloured signature images being made, so each is made once.
+  final Set<(String, int)> _inking = {};
+
+  /// Makes the recoloured images the sign session needs (the chosen signature's and the selected
+  /// stamp's in the chosen ink) and hands them to [model].
+  void _inkSignatures(PdfSignModel model) {
+    for (final need in model.inkNeeded) {
+      if (!_inking.add(need)) continue;
+      final (source, color) = need;
+      unawaited(inkedSignatureFile(source, color).then((path) {
+        if (_signModel == model) model.addInked(source, color, path);
+      }, onError: (Object _) {
+        if (mounted && _signModel == model) _toast('That colour couldn’t be applied. Try again.', error: true);
+      }).whenComplete(() => _inking.remove(need)));
+    }
   }
 
   /// Leaves sign mode without asking (the preview goes, the session is dropped).
