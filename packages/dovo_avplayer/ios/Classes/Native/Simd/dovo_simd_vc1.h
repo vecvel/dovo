@@ -70,4 +70,13 @@ void dovo_m4v_halfpel(const uint8_t *src, ptrdiff_t srcStride, uint8_t *dst, ptr
 void dovo_mpeg2_mc_u8(const uint8_t *src, ptrdiff_t stride, uint8_t *dst, ptrdiff_t dstStride, int w, int h, int hx,
                       int hy, int average);
 
+/// MPEG-4 Part 2 quarter-sample luma prediction of a width x height block (width 8 or 16; height
+/// up to 16) at quarter phase (qx, qy), not both zero: src points at the integer sample.
+void dovo_m4v_qpel(const uint8_t *src, ptrdiff_t srcStride, uint8_t *dst, ptrdiff_t dstStride, int width, int height,
+                   int qx, int qy, int rounding, int average);
+
+/// MPEG-4 one-point global motion compensation: bilinear prediction at 1/2^shift sample precision.
+void dovo_m4v_bilinear(const uint8_t *src, ptrdiff_t srcStride, uint8_t *dst, ptrdiff_t dstStride, int w, int h,
+                       int fx, int fy, int shift, int rounding);
+
 #endif

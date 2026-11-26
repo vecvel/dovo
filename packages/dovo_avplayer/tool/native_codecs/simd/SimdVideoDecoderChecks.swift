@@ -1,7 +1,7 @@
 // Whole-decoder checks of the video kernels: each test stream found on this Mac decodes through
 // its software decoder with the kernels and with the Swift reference paths; every picture's
 // planes must hash the same. Prints the decode times of both. Streams that are not present are
-// skipped.
+// skipped. DOVO_EXTRA_MEDIA names one more folder to search (for example locally made HD clips).
 
 import CoreVideo
 import Foundation
@@ -33,14 +33,21 @@ private let videoStreams = [
   "flv1_mp3.flv",
   "mpeg2_mp2.ts",
   "mpeg1_mp2.mpg",
+  "hd_mpeg4.avi",
+  "hd_mpeg4_qpel.avi",
+  "hd_msmpeg4.avi",
+  "hd_wmv1.wmv",
+  "hd_wmv2.wmv",
+  "hd_vp9.webm",
 ]
 
 /// The test stream named `name` anywhere under the media folder.
 private func mediaFile(named name: String) -> String? {
-  guard let walker = FileManager.default.enumerator(atPath: videoMediaRoot) else { return nil }
-  while let relative = walker.nextObject() as? String {
-    if (relative as NSString).lastPathComponent == name {
-      return (videoMediaRoot as NSString).appendingPathComponent(relative)
+  let roots = [videoMediaRoot] + (ProcessInfo.processInfo.environment["DOVO_EXTRA_MEDIA"].map { [$0] } ?? [])
+  for root in roots {
+    guard let walker = FileManager.default.enumerator(atPath: root) else { continue }
+    while let relative = walker.nextObject() as? String {
+      if (relative as NSString).lastPathComponent == name { return (root as NSString).appendingPathComponent(relative) }
     }
   }
   return nil
