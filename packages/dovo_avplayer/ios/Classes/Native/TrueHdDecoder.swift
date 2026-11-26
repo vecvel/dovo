@@ -44,10 +44,13 @@ final class TrueHdDecoder: NativePcmDecoder {
   /// One substream's decoding state.
   private struct Substream {
     var restartSeen = false
+    /// The channels it codes: min channel up to max channel. A substream may code none (min one
+    /// above max) and still carry a presentation: its own matrices, noise, bypassed LSBs and
+    /// output shifts over the channels the substreams below it decoded (a mono presentation
+    /// made from a 2-channel substream).
     var minChannel = 0
     var maxChannel = 0
-    /// The channels the substream codes itself (empty when it only matrixes earlier ones).
-    var coded: Range<Int> { minChannel..<max(minChannel, maxChannel + 1) }
+    var channelRange: Range<Int> { minChannel..<(maxChannel + 1) }
     /// The channels the substream codes (from its last restart header; kept across seeks).
     var codedChannels: UInt32 = 0
     var maxMatrixChannel = 0
@@ -248,7 +251,7 @@ final class TrueHdDecoder: NativePcmDecoder {
     s.minChannel = minChannel
     s.maxChannel = maxChannel
     s.maxMatrixChannel = maxMatrixChannel
-    s.codedChannels = (UInt32(1) << UInt32(s.maxChannel - s.minChannel + 1) - 1) << UInt32(min(s.minChannel, 15))
+    s.codedChannels = (UInt32(1) << UInt32(s.maxChannel - s.minChannel + 1) - 1) << UInt32(s.minChannel)
     s.noiseShift = Int(b.read(4))
     s.noiseSeed = b.read(23)
     b.skip(19)
@@ -271,7 +274,7 @@ final class TrueHdDecoder: NativePcmDecoder {
       s.lsbBypass[i] = false
       s.matrixNoiseShift[i] = 0
     }
-    for ch in s.coded {
+    for ch in s.channelRange {
       s.channels[ch] = Channel()
       s.channels[ch].signHuffOffset = -(1 << 23)
     }
@@ -307,7 +310,7 @@ final class TrueHdDecoder: NativePcmDecoder {
     if s.paramPresence & 0x10 != 0, b.bit() {
       for ch in 0...s.maxChannel { s.quantStep[ch] = Int(b.read(4)) }
     }
-    for ch in s.coded where b.bit() {
+    for ch in s.channelRange where b.bit() {
       var c = s.channels[ch]
       if s.paramPresence & 0x08 != 0, b.bit() { guard readFilter(&c.fir, &b, max: Self.maxFir, iir: false) else { return false } }
       if s.paramPresence & 0x04 != 0, b.bit() { guard readFilter(&c.iir, &b, max: Self.maxIir, iir: true) else { return false } }
@@ -320,7 +323,7 @@ final class TrueHdDecoder: NativePcmDecoder {
       s.channels[ch] = c
     }
     // The offset that also undoes the codebooks' −7 symbol bias.
-    for ch in s.coded {
+    for ch in s.channelRange {
       let c = s.channels[ch]
       let lsbBits = c.huffLsbs - s.quantStep[ch]
       let signShift = lsbBits + (c.codebook > 0 ? 2 - c.codebook : -1)
@@ -357,7 +360,7 @@ final class TrueHdDecoder: NativePcmDecoder {
     for i in 0..<s.blockSize {
       let pos = blockPos + i
       for m in 0..<s.matrices { bypassed[pos][m] = s.lsbBypass[m] ? (b.bit() ? 1 : 0) : 0 }
-      for ch in s.coded {
+      for ch in s.channelRange {
         let c = s.channels[ch]
         let quant = s.quantStep[ch]
         let lsbBits = c.huffLsbs - quant
@@ -376,7 +379,7 @@ final class TrueHdDecoder: NativePcmDecoder {
     if NativeSimd.enabled {
       filterChannels(&s, from: blockPos, count: s.blockSize)
     } else {
-      for ch in s.coded { filter(&s, ch, from: blockPos, count: s.blockSize) }
+      for ch in s.channelRange { filter(&s, ch, from: blockPos, count: s.blockSize) }
     }
     blockPos += s.blockSize
     return true

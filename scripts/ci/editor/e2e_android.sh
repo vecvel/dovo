@@ -9,7 +9,7 @@
 #   scripts/ci/editor/e2e_android.sh emulator-5554           # an already running emulator/device
 #   DOVO_E2E_ONLY="s01 s07 x_android_export_background" scripts/ci/editor/e2e_android.sh
 #   DOVO_E2E_DRY_RUN=1 scripts/ci/editor/e2e_android.sh  # print the batches and commands only
-#   DV_E2E_EXTRA_DEFINES="DOVO_FILES_HOME=true" scripts/ci/editor/e2e_android.sh \
+#   scripts/ci/editor/e2e_android.sh \
 #     --target integration_test/v12/s2/s2_files_home_test.dart emulator-5554   # S2 with its media
 #
 # --target <t>  runs only <t>: a batch name (s07, x_android_export_background[:cancel], ...) or a

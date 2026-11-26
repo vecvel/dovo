@@ -82,6 +82,9 @@ final class Mpeg2SliceWorker {
   private var coefficientLimit = Int.max
   /// The forward vector of the last decoded macroblock, for concealment (nil: none).
   private var vector: (x: Int, y: Int)?
+  /// A priority_breakpoint below the coefficients (data partitioning): 2 leaves only the
+  /// macroblock addresses in this partition, 3 the addresses, modes and vectors (0: neither).
+  private var headersOnly = 0
 
   init() {
     block.initialize(repeating: 0, count: 64)
@@ -109,12 +112,24 @@ final class Mpeg2SliceWorker {
     var row = code - 1
     if p.verticalExtension { row += bits.read(3) << 7 }
     coefficientLimit = .max
+    headersOnly = 0
     if p.dataPartitioning {
       // priority_breakpoint (7.10, Table 7-30): 64 + n keeps the first n + 1 coefficients of each
-      // block here; lower values leave the macroblocks themselves to the other partition.
+      // block in this partition; 3 keeps the macroblock modes and vectors (no coefficients), 2 the
+      // macroblock addresses, 1 the slice header alone. What the other partition holds is
+      // concealed: prediction without residual where the vectors are known, else the co-located
+      // macroblock of the reference.
       let breakpoint = bits.read(7)
-      guard breakpoint >= 64 else { return }
-      coefficientLimit = breakpoint - 63
+      switch breakpoint {
+      case 64...127: coefficientLimit = breakpoint - 63
+      case 1:
+        // In MPEG-2 a slice stays within its macroblock row.
+        let first = row * p.mbWidth
+        for address in first..<min(first + p.mbWidth, p.mbWidth * p.mbRows) { conceal(address, p) }
+        return
+      case 2, 3: headersOnly = breakpoint
+      default: return
+      }
     }
     quantiserScale = scale(bits.read(5), p)
     // intra_slice_flag, intra_slice and reserved bits (MPEG-2), then extra_information_slice.
@@ -131,8 +146,12 @@ final class Mpeg2SliceWorker {
     guard increment > 0 else { return }
     var address = row * p.mbWidth + increment - 1
     while address >= 0, address < total, !bits.overrun {
-      guard decodeMacroblock(address, &bits, p) else { return }
-      record(address, p)
+      if headersOnly == 2 {
+        conceal(address, p)
+      } else {
+        guard decodeMacroblock(address, &bits, p) else { return }
+        record(address, p)
+      }
       if bits.peek(23) == 0 || bits.overrun { return }
       increment = readIncrement(&bits)
       guard increment > 0 else { return }
@@ -140,8 +159,13 @@ final class Mpeg2SliceWorker {
         let end = min(address + increment, total)
         var skipped = address + 1
         while skipped < end {
-          skipMacroblock(skipped, p)
-          record(skipped, p)
+          // Without the modes (breakpoint 2) a B picture's skipped macroblock has no directions.
+          if headersOnly == 2, p.codingType == 3 {
+            conceal(skipped, p)
+          } else {
+            skipMacroblock(skipped, p)
+            record(skipped, p)
+          }
           skipped += 1
         }
       }
@@ -226,6 +250,11 @@ final class Mpeg2SliceWorker {
         resetVectors()
       }
       previousFlags = 0
+      if headersOnly == 3 {
+        // The DC coefficient is in the other partition.
+        conceal(address, p)
+        return !bits.overrun
+      }
     } else {
       resetDc(p)
       if forward || backward {
@@ -241,6 +270,8 @@ final class Mpeg2SliceWorker {
       previousFlags = (forward ? T.mbForward : 0) | (backward ? T.mbBackward : 0)
       if forward { vector = forwardVector(motionType: motionType, p) }
       predict(mbx, mby, forward: forward, backward: backward, motionType: motionType, p)
+      // The coded block pattern and the coefficients are in the other partition.
+      if headersOnly == 3 { return !bits.overrun }
     }
 
     let count = p.blockCount
@@ -265,7 +296,28 @@ final class Mpeg2SliceWorker {
     return !bits.overrun
   }
 
-  /// A skipped macroblock: P repeats the reference with a zero vector, B the previous directions.
+  /// A macroblock whose data is in the partition this decoder doesn't have: the co-located
+  /// macroblock of the nearest reference (forward, else backward), mid grey without one.
+  private func conceal(_ address: Int, _ p: Mpeg2PictureParams) {
+    let mbx = address % p.mbWidth, mby = address / p.mbWidth
+    let source = p.forward ?? p.backward
+    for b in 0..<p.blockCount {
+      let (dst, stride) = destination(b, mbx, mby, false, p)
+      let size = 8
+      if let source {
+        // The same position in the reference (same strides: same geometry).
+        let offset = dst - (b < 4 ? p.current.y : ((b - 4) & 1 == 0 ? p.current.cb : p.current.cr))
+        let src = (b < 4 ? source.y : ((b - 4) & 1 == 0 ? source.cb : source.cr)) + offset
+        for row in 0..<size { (dst + row * stride).update(from: src + row * stride, count: size) }
+      } else {
+        for row in 0..<size { (dst + row * stride).update(repeating: 128, count: size) }
+      }
+    }
+    // Filled already: the lost-macroblock pass leaves it alone.
+    vector = nil
+    record(address, p)
+  }
+
   /// Notes macroblock [address] as decoded, with its forward vector.
   @inline(__always) private func record(_ address: Int, _ p: Mpeg2PictureParams) {
     guard let map = p.map else { return }
@@ -279,6 +331,7 @@ final class Mpeg2SliceWorker {
     }
   }
 
+  /// A skipped macroblock: P repeats the reference with a zero vector, B the previous directions.
   private func skipMacroblock(_ address: Int, _ p: Mpeg2PictureParams) {
     resetDc(p)
     vector = nil

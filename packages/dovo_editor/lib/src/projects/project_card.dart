@@ -234,44 +234,54 @@ class _RowBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The thumbnail sits flush against the card's edges, unrounded (the card's own corners clip it).
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            width: 112,
-            child: ExcludeSemantics(child: ProjectPoster(path: summary.thumbnailPath, aspect: summary.aspect)),
-          ),
-          const SizedBox(width: DovoSpacing.md),
-          Expanded(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                  0, DovoSpacing.sm, more == null ? DovoSpacing.md : DovoSpacing.xxs, DovoSpacing.sm),
-              child: ExcludeSemantics(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _Name(summary.name, maxLines: 2),
-                    const SizedBox(height: 2),
-                    _Meta(meta, maxLines: 2),
-                    if (badges.isNotEmpty) ...[
-                      const SizedBox(height: DovoSpacing.xs + 2),
-                      Wrap(
-                        spacing: DovoSpacing.xs,
-                        runSpacing: DovoSpacing.xs,
-                        children: [for (final b in badges) DovoBadge(b.label, color: b.color, icon: b.icon)],
-                      ),
-                    ],
-                  ],
+    // The thumbnail sits flush against the card's edges, unrounded (the card's own corners clip it),
+    // as tall as the details beside it: the details size the card, the thumbnail is positioned to
+    // fill that height (no intrinsic sizing, which the poster's layout builder can't answer).
+    const posterWidth = 112.0;
+    return Stack(
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: posterWidth + DovoSpacing.md),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                      0, DovoSpacing.sm, more == null ? DovoSpacing.md : DovoSpacing.xxs, DovoSpacing.sm),
+                  child: ExcludeSemantics(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _Name(summary.name, maxLines: 2),
+                        const SizedBox(height: 2),
+                        _Meta(meta, maxLines: 2),
+                        if (badges.isNotEmpty) ...[
+                          const SizedBox(height: DovoSpacing.xs + 2),
+                          Wrap(
+                            spacing: DovoSpacing.xs,
+                            runSpacing: DovoSpacing.xs,
+                            children: [for (final b in badges) DovoBadge(b.label, color: b.color, icon: b.icon)],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
               ),
-            ),
+              if (more != null) more!,
+            ],
           ),
-          if (more != null) more!,
-        ],
-      ),
+        ),
+        Positioned(
+          left: 0,
+          top: 0,
+          bottom: 0,
+          width: posterWidth,
+          child: ExcludeSemantics(child: ProjectPoster(path: summary.thumbnailPath, aspect: summary.aspect)),
+        ),
+      ],
     );
   }
 }

@@ -11,6 +11,10 @@ import Foundation
 enum WmvIdct {
   private static let w0 = 2048, w1 = 2841, w2 = 2676, w3 = 2408, w5 = 1609, w6 = 1108, w7 = 565
 
+  /// (181 · x + 128) >> 8 with the product wrapping at 32 bits, as the reference computes it.
+  @inline(__always)
+  private static func odd(_ x: Int) -> Int { Int(Int32(truncatingIfNeeded: 181 * x + 128)) >> 8 }
+
   /// The version 8 8×8 inverse transform of [b] in place.
   @inline(__always)
   static func transform8x8(_ b: UnsafeMutablePointer<Int16>) {
@@ -30,8 +34,7 @@ enum WmvIdct {
     let a5 = w5 * x5 + w3 * x3, a3 = w3 * x5 - w5 * x3
     let a2 = w2 * x2 + w6 * x6, a6 = w6 * x2 - w2 * x6
     let a0 = w0 * x0 + w0 * x4, a4 = w0 * x0 - w0 * x4
-    let s1 = (181 * (a1 - a5 + a7 - a3) + 128) >> 8
-    let s2 = (181 * (a1 - a5 - a7 + a3) + 128) >> 8
+    let s1 = Self.odd(a1 - a5 + a7 - a3), s2 = Self.odd(a1 - a5 - a7 + a3)
     b[0] = Int16(truncatingIfNeeded: (a0 + a2 + a1 + a5 + 128) >> 8)
     b[1] = Int16(truncatingIfNeeded: (a4 + a6 + s1 + 128) >> 8)
     b[2] = Int16(truncatingIfNeeded: (a4 - a6 + s2 + 128) >> 8)
@@ -50,17 +53,16 @@ enum WmvIdct {
     let a5 = (w5 * x5 + w3 * x3 + 4) >> 3, a3 = (w3 * x5 - w5 * x3 + 4) >> 3
     let a2 = (w2 * x2 + w6 * x6 + 4) >> 3, a6 = (w6 * x2 - w2 * x6 + 4) >> 3
     let a0 = (w0 * x0 + w0 * x4) >> 3, a4 = (w0 * x0 - w0 * x4) >> 3
-    let s1 = (181 * (a1 - a5 + a7 - a3) + 128) >> 8
-    let s2 = (181 * (a1 - a5 - a7 + a3) + 128) >> 8
+    let s1 = Self.odd(a1 - a5 + a7 - a3), s2 = Self.odd(a1 - a5 - a7 + a3)
     let r = 1 << 13
-    b[0] = Int16(clamping: (a0 + a2 + a1 + a5 + r) >> 14)
-    b[8] = Int16(clamping: (a4 + a6 + s1 + r) >> 14)
-    b[16] = Int16(clamping: (a4 - a6 + s2 + r) >> 14)
-    b[24] = Int16(clamping: (a0 - a2 + a7 + a3 + r) >> 14)
-    b[32] = Int16(clamping: (a0 - a2 - a7 - a3 + r) >> 14)
-    b[40] = Int16(clamping: (a4 - a6 - s2 + r) >> 14)
-    b[48] = Int16(clamping: (a4 + a6 - s1 + r) >> 14)
-    b[56] = Int16(clamping: (a0 + a2 - a1 - a5 + r) >> 14)
+    b[0] = Int16(truncatingIfNeeded: (a0 + a2 + a1 + a5 + r) >> 14)
+    b[8] = Int16(truncatingIfNeeded: (a4 + a6 + s1 + r) >> 14)
+    b[16] = Int16(truncatingIfNeeded: (a4 - a6 + s2 + r) >> 14)
+    b[24] = Int16(truncatingIfNeeded: (a0 - a2 + a7 + a3 + r) >> 14)
+    b[32] = Int16(truncatingIfNeeded: (a0 - a2 - a7 - a3 + r) >> 14)
+    b[40] = Int16(truncatingIfNeeded: (a4 - a6 - s2 + r) >> 14)
+    b[48] = Int16(truncatingIfNeeded: (a4 + a6 - s1 + r) >> 14)
+    b[56] = Int16(truncatingIfNeeded: (a0 + a2 - a1 - a5 + r) >> 14)
   }
 
   // MARK: Adaptive block transform halves
@@ -104,8 +106,11 @@ enum WmvIdct {
     for i in 0..<8 { add(dst + i * stride, out[i] >> 20) }
   }
 
-  private static let c1 = 2676, c2 = 1108, c3 = 2048 // 0.6532814824, 0.2705980501, 0.5 × 2^12
-  private static let r1 = 1892, r2 = 784, r3 = 1448 // the same × √2 × 2^11
+  // The 4-point cosines 0.6532814824, 0.2705980501 and 0.5, each × √2: × 2^12 for the column pass
+  // (then >> 17), × 2^15 for the row pass (then >> 11, which leaves the rows 16 times larger, as the
+  // 8-point column pass that follows expects).
+  private static let c1 = 3784, c2 = 1567, c3 = 2896
+  private static let r1 = 30274, r2 = 12540, r3 = 23170
 
   @inline(__always)
   private static func add(_ p: UnsafeMutablePointer<UInt8>, _ v: Int) { p.pointee = UInt8(max(0, min(255, Int(p.pointee) + v))) }
@@ -135,12 +140,20 @@ enum WmvIdct {
 
   /// An 8-wide, 4-high block (coefficients in the first four rows of [b]) added to [dst].
   static func add8x4(_ b: UnsafeMutablePointer<Int16>, _ dst: UnsafeMutablePointer<UInt8>, _ stride: Int) {
+    if NativeSimd.enabled { dovo_wmv_add8x4(b, dst, stride) } else { add8x4Reference(b, dst, stride) }
+  }
+
+  static func add8x4Reference(_ b: UnsafeMutablePointer<Int16>, _ dst: UnsafeMutablePointer<UInt8>, _ stride: Int) {
     for i in 0..<4 { row8(b + i * 8) }
     for i in 0..<8 { column4Add(b + i, dst + i, stride) }
   }
 
   /// A 4-wide, 8-high block (coefficients in the first four columns of [b]) added to [dst].
   static func add4x8(_ b: UnsafeMutablePointer<Int16>, _ dst: UnsafeMutablePointer<UInt8>, _ stride: Int) {
+    if NativeSimd.enabled { dovo_wmv_add4x8(b, dst, stride) } else { add4x8Reference(b, dst, stride) }
+  }
+
+  static func add4x8Reference(_ b: UnsafeMutablePointer<Int16>, _ dst: UnsafeMutablePointer<UInt8>, _ stride: Int) {
     for i in 0..<8 { row4(b + i * 8) }
     for i in 0..<4 { column8Add(b + i, dst + i, stride) }
   }
@@ -185,6 +198,13 @@ enum WmvMspel {
   /// One 8×8 block at phase [dxy] (0…7: copy, ¼ h, ½ h, ¾ h, ½ v, ¼ h ½ v, ½ h ½ v, ¾ h ½ v).
   static func block(_ dxy: Int, _ dst: UnsafeMutablePointer<UInt8>, _ src: UnsafePointer<UInt8>, _ stride: Int,
                     scratch: UnsafeMutablePointer<UInt8>) {
+    if NativeSimd.enabled { dovo_wmv_mspel(Int32(dxy), dst, src, stride) } else {
+      blockReference(dxy, dst, src, stride, scratch: scratch)
+    }
+  }
+
+  static func blockReference(_ dxy: Int, _ dst: UnsafeMutablePointer<UInt8>, _ src: UnsafePointer<UInt8>, _ stride: Int,
+                             scratch: UnsafeMutablePointer<UInt8>) {
     let halfH = scratch, halfV = scratch + 88, halfHV = scratch + 152
     switch dxy {
     case 0:
@@ -214,8 +234,9 @@ enum WmvMspel {
 // MARK: - In-loop deblocking
 
 enum WmvLoopFilter {
+  /// H.263 Table J.2: the filter strength for each quantiser.
   private static let strength: [Int] = [
-    0, 1, 1, 2, 2, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12,
+    0, 1, 1, 2, 2, 3, 3, 4, 4, 4, 5, 5, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12, 12,
   ]
 
   /// Filters across the edge between [p - step·…] and [p] at 8 positions [along] apart.
@@ -241,11 +262,20 @@ enum WmvLoopFilter {
 
   /// A horizontal edge (rows above and below [p]).
   static func horizontalEdge(_ p: UnsafeMutablePointer<UInt8>, _ stride: Int, _ qscale: Int) {
-    edge(p, step: stride, along: 1, qscale: qscale)
+    if NativeSimd.enabled { dovo_wmv_loop_filter_edge(p, stride, 1, Int32(clamping: qscale)) } else {
+      edge(p, step: stride, along: 1, qscale: qscale)
+    }
   }
 
   /// A vertical edge (columns left and right of [p]).
   static func verticalEdge(_ p: UnsafeMutablePointer<UInt8>, _ stride: Int, _ qscale: Int) {
-    edge(p, step: 1, along: stride, qscale: qscale)
+    if NativeSimd.enabled { dovo_wmv_loop_filter_edge(p, 1, stride, Int32(clamping: qscale)) } else {
+      edge(p, step: 1, along: stride, qscale: qscale)
+    }
+  }
+
+  /// The Swift reference of both edges, for the kernel checks.
+  static func edgeReference(_ p: UnsafeMutablePointer<UInt8>, step: Int, along: Int, qscale: Int) {
+    edge(p, step: step, along: along, qscale: qscale)
   }
 }

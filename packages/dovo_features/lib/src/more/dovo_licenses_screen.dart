@@ -421,7 +421,8 @@ bool packageShipsOn(String name, TargetPlatform platform) {
 }
 
 class _DovoLicensesScreenState extends State<DovoLicensesScreen> {
-  static final List<LicenseListItem> _bundled = [
+  // Built per page, not once per isolate: the notices depend on the platform.
+  final List<LicenseListItem> _bundled = [
     for (final n in bundledNoticesFor(defaultTargetPlatform))
       LicenseListItem(name: n.name, subtitle: '${n.licence} · ${n.usedFor}', text: n.text),
   ];
@@ -555,14 +556,7 @@ class _LicenseRow extends StatelessWidget {
               titleMaxLines: 2,
               subtitle: item.subtitle,
               subtitleMaxLines: 3,
-              trailing: Padding(
-                padding: const EdgeInsets.all(DovoSpacing.sm),
-                child: DovoIcon(
-                  open ? DovoIcons.chevronUp : DovoIcons.chevronDown,
-                  size: 22,
-                  color: DovoColors.textMuted,
-                ),
-              ),
+              trailing: DovoIcon(open ? DovoIcons.chevronUp : DovoIcons.chevronDown, size: 20, color: DovoColors.chevron),
               onTap: onTap,
             ),
           ),
@@ -572,7 +566,7 @@ class _LicenseRow extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(12, DovoSpacing.xs, 12, DovoSpacing.md),
             child: Text(item.text, style: _textStyle),
           ),
-        const DovoRowDivider(indent: 12),
+        const DovoRowDivider(),
       ],
     );
   }

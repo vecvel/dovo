@@ -5,8 +5,8 @@
 # simulator without losing the Dovo app or its data there (owner 2026-11-22: one simulator,
 # the iPhone 17 Pro, which the owner reviews on). Same procedure as S4-Q's run_s4_e2e_ios.sh:
 #   1. copies the installed Runner.app, its data container and its App Group container aside;
-#   2. runs `flutter test --no-uninstall` with the S5 build's defines (DOVO_EDITOR,
-#      DOVO_AUTO_CAPTIONS, DOVO_FILES_HOME on; DOVO_AI_STUDIO off) and the local inputs:
+#   2. runs `flutter test --no-uninstall` with the S5 build's defines (DOVO_EDITOR and
+#      DOVO_AUTO_CAPTIONS on; DOVO_AI_STUDIO off) and the local inputs:
 #      the ENG-05 media, the Whisper tiny model + VAD from ~/dovo-models (no download), the
 #      SRT/VTT v2 fixtures and the OFL font fixture of dovo_editor_core;
 #   3. terminates the app, reinstalls the copied Runner.app and puts the data and App Group
@@ -81,7 +81,7 @@ trap restore EXIT
 rm -rf "$OUT"
 mkdir -p "$OUT"
 DEFINES=(--dart-define=DOVO_EDITOR=true --dart-define=DOVO_AUTO_CAPTIONS=true
-  --dart-define=DOVO_FILES_HOME=true --dart-define=DV_E2E_FIXTURES="$MEDIA" --dart-define=DV_E2E_MODELS="$MODELS"
+  --dart-define=DV_E2E_FIXTURES="$MEDIA" --dart-define=DV_E2E_MODELS="$MODELS"
   --dart-define=DV_S5_SUBS="$SUBS" --dart-define=DV_S5_FONT="$FONT" --dart-define=DV_S5_OUT="$OUT")
 say "flutter test (S5 build set) on $UDID; log $OUT.log"
 set +e

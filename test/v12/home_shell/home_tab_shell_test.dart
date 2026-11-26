@@ -24,25 +24,22 @@ Widget _shell({required List<DovoRootTab> selected}) => DovoPhoneTabShell(
     );
 
 void main() {
-  for (final filesHome in [false, true]) {
-    testWidgets('the shell draws the only tab bar (Files Home $filesHome)', (tester) async {
-      useFilesHome(filesHome);
-      useSurface(tester, const TestSurface(Size(390, 844), 1.0, padding: EdgeInsets.only(top: 47, bottom: 34)));
-      final env = await LibraryTestEnv.create();
-      final selected = <DovoRootTab>[];
-      await tester.pumpWidget(libraryTestApp(env, _shell(selected: selected)));
-      await pumpFrames(tester);
-      expect(find.byType(HomePhoneTabBar), findsOneWidget);
-      final items = tester.widget<HomePhoneTabBar>(find.byType(HomePhoneTabBar)).items;
-      expect([for (final item in items) item.label], ['Library', 'Editor', 'More']);
-      expect([for (final item in items) item.selected], [true, false, false]);
-      await tester.tap(find.byKey(const ValueKey('home-tabbar-more')));
-      await tester.tap(find.byKey(const ValueKey('home-tabbar-editor')));
-      expect(selected, [DovoRootTab.more, DovoRootTab.edit]);
-      expect(tester.takeException(), isNull);
-      await finishHome(tester, env);
-    });
-  }
+  testWidgets('the shell draws the only tab bar', (tester) async {
+    useSurface(tester, const TestSurface(Size(390, 844), 1.0, padding: EdgeInsets.only(top: 47, bottom: 34)));
+    final env = await LibraryTestEnv.create();
+    final selected = <DovoRootTab>[];
+    await tester.pumpWidget(libraryTestApp(env, _shell(selected: selected)));
+    await pumpFrames(tester);
+    expect(find.byType(HomePhoneTabBar), findsOneWidget);
+    final items = tester.widget<HomePhoneTabBar>(find.byType(HomePhoneTabBar)).items;
+    expect([for (final item in items) item.label], ['Library', 'Editor', 'More']);
+    expect([for (final item in items) item.selected], [true, false, false]);
+    await tester.tap(find.byKey(const ValueKey('home-tabbar-more')));
+    await tester.tap(find.byKey(const ValueKey('home-tabbar-editor')));
+    expect(selected, [DovoRootTab.more, DovoRootTab.edit]);
+    expect(tester.takeException(), isNull);
+    await finishHome(tester, env);
+  });
 
   testWidgets('tablets get no tab bar under the shell', (tester) async {
     useSurface(tester, const TestSurface(Size(820, 1180), 1.0));
@@ -55,7 +52,6 @@ void main() {
   });
 
   testWidgets('tapping Library again shows the Home tab', (tester) async {
-    useFilesHome(true);
     useSurface(tester, const TestSurface(Size(390, 844), 1.0, padding: EdgeInsets.only(top: 47, bottom: 34)));
     final env = await LibraryTestEnv.create();
     final selected = <DovoRootTab>[];

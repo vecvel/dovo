@@ -1,4 +1,4 @@
-// The Editor hub's search (lib/edit_hub/edit_hub_screen.dart, lib/wiring/edit_hub_wiring.dart):
+// The Editor hub's search (package:dovo_features/edit_hub.dart):
 //
 // * the field sits under the title exactly where Library's search field sits, at its height, and
 //   the hub's first section starts 16 pt below it;
@@ -10,10 +10,8 @@
 
 import 'dart:io';
 
-import 'package:dovo/edit_hub/edit_hub_screen.dart';
-import 'package:dovo/wiring/edit_hub_wiring.dart';
 import 'package:dovo_features/dovo_features.dart' show HomeProject, homeProjectsProvider;
-import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_features/edit_hub.dart';
 import 'package:dovo_features/src/library/files/library_store_providers.dart' show libraryStoreProvider;
 import 'package:dovo_features/src/library/home/home_chrome.dart' show homeSearchFieldHeight, homeTopBarRowHeight;
 import 'package:dovo_features/src/library/home/home_projects.dart' show homeProjectsClockProvider;
@@ -31,8 +29,6 @@ import '../filters/filters_support.dart';
 import '../../tooltip_finder.dart';
 
 void main() {
-  tearDown(FeatureFlags.debugReset);
-
   group('searchEditHub', () {
     final base = DateTime.utc(2026, 11, 1);
     final projects = [
@@ -94,7 +90,6 @@ void main() {
     late FileEntry signed;
 
     Future<void> setUpLibrary(WidgetTester tester) async {
-      FeatureFlags.debugFilesHomeOverride = true;
       env = await LibraryTestEnv.create();
       lib = await FixtureLibrary.open(tester);
       await lib.seedFixture(tester);
@@ -128,7 +123,7 @@ void main() {
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: DovoTheme.darkTheme.copyWith(platform: TargetPlatform.iOS),
-          home: EditHubScreen(showVideo: true, showFiles: true, onNewProject: () {}, onOpenProject: (_) {}, onSeeAllProjects: () {}),
+          home: EditHubScreen(showVideo: true, onNewProject: () {}, onOpenProject: (_) {}, onSeeAllProjects: () {}),
         ),
       ));
       await pumpFrames(tester, count: 3);

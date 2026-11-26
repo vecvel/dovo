@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'dovo_row_layout.dart';
+
 import '../foundation/dovo_internal.dart';
 import '../theme/dovo_depth.dart';
 import '../theme/dovo_theme.dart';
@@ -13,7 +15,7 @@ import '../icons/dovo_icon.dart';
 /// highlight and a 17 pt glyph (use `DovoIconButton.toolbar`).
 enum DovoIconButtonVariant { plain, filled, tonal, primary, toolbar }
 
-class DovoIconButton extends StatelessWidget {
+class DovoIconButton extends StatelessWidget implements DovoEdgeBleed {
   const DovoIconButton({
     super.key,
     required this.icon,
@@ -93,6 +95,10 @@ class DovoIconButton extends StatelessWidget {
     };
   }
 
+  /// What a row insets from its end: the glyph of a plain button, else its circle.
+  @override
+  double edgeBleed(BuildContext context) => dovoIconButtonBleed(context, variant: variant, size: size, iconSize: iconSize);
+
   @override
   Widget build(BuildContext context) {
     final enabled = onPressed != null || onLongPress != null;
@@ -125,3 +131,9 @@ class DovoIconButton extends StatelessWidget {
     );
   }
 }
+
+/// How far an icon button's tap target reaches past what it draws: the glyph of a plain button,
+/// the circle of the others.
+double dovoIconButtonBleed(BuildContext context,
+        {required DovoIconButtonVariant variant, required double size, double? iconSize}) =>
+    DovoRowMetrics.targetBleed(context, variant == DovoIconButtonVariant.plain ? iconSize ?? size * 0.5 : size);

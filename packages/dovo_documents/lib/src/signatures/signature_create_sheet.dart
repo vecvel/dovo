@@ -411,7 +411,7 @@ class _SignatureCreatePanelState extends State<SignatureCreatePanel> {
                 ),
               )
             else
-              Text(
+              const Text(
                 'Take or choose a photo of your signature in dark ink on light paper. The paper is removed.',
                 style: DovoTextStyles.bodySecondary,
               ),

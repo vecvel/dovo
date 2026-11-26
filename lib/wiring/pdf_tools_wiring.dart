@@ -12,10 +12,8 @@
 // as "<name> (signed).pdf" through the same result sink.)
 //
 // S4 wiring of the PDF page tools (BUILD_PLAN v1.2 §1A slice S4; HOM plan §8.5), composed at the
-// app root behind DOVO_FILES_HOME (S4 uses the same flag; default false, never flipped in
-// code). With the flag off [pdfToolsOverrides] returns nothing: no menu entry, no handler, no
-// tool button. With it on, on a platform whose dovo_pdf reports the tools (PDFKit on iOS and
-// macOS, HOM-28; PdfBox-Android once HOM-28A lands; nothing on Windows and Linux until 1.3.0):
+// app root. On a platform whose dovo_pdf reports the tools (PDFKit on iOS and macOS, HOM-28;
+// PdfBox-Android once HOM-28A lands; nothing on Windows and Linux until 1.3.0):
 //
 // * the PDF viewer's top bar gets "Organise pages" and its menu "Merge with…" ([PdfToolsScope]
 //   around the viewer, see `openDocumentViewer`);
@@ -35,7 +33,6 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dovo_documents/dovo_documents.dart';
-import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/library/file_actions/file_actions.dart'
     show libraryFileActionsProvider, mergeIntoPdfHandlerProvider, pdfPageToolsHandlerProvider, signPdfHandlerProvider;
 import 'package:dovo_features/src/library/files/library_store_providers.dart' show libraryStoreProvider;
@@ -51,9 +48,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'device_pick_wiring.dart' show devicePickSources;
 import 'documents_wiring.dart' show ProviderRead, openDocumentViewer, viewerFileOfEntry, viewerFileOfLinked;
-
-/// Whether this build wires the S4 PDF tools (`DOVO_FILES_HOME`, default false).
-bool get pdfToolsWired => FeatureFlags.filesHomeEnabled;
 
 /// The library offers at most this many PDFs and photos in the merge picker (newest first).
 const int pdfMergeCandidateLimit = 2000;
@@ -244,18 +238,16 @@ Future<void> runPdfSign(BuildContext context, ProviderRead read, MediaItem item)
 /// then shows "Organise pages" and "Merge with…"); [startWith] opens it in a tool at once (the file
 /// menu's "Sign…", HOM-30).
 Widget withPdfTools(ProviderRead read, Widget viewer, {PdfViewerStartTool? startWith}) {
-  if (!pdfToolsWired) return viewer;
   final environment = read(pdfToolsEnvironmentProvider);
   if (environment == null) return viewer;
   return PdfToolsScope(environment: environment, startWith: startWith, child: viewer);
 }
 
-/// The S4 overrides of the app root: nothing with DOVO_FILES_HOME off. With it on, the engine
-/// of [platform] (iOS, macOS and Android have dovo_pdf; [engine] is a test seam) and the
-/// handlers, each present only once its tools are reported. With [support] (the app support
-/// folder) the saved signatures live in `<support>/signatures` ([signatures] is a test seam).
+/// The S4 overrides of the app root: the engine of [platform] (iOS, macOS and Android have
+/// dovo_pdf; [engine] is a test seam) and the handlers, each present only once its tools are
+/// reported. With [support] (the app support folder) the saved signatures live in
+/// `<support>/signatures` ([signatures] is a test seam).
 List<Override> pdfToolsOverrides({required TargetPlatform platform, PdfToolsEngine? engine, String? support, SignatureStore? signatures}) {
-  if (!pdfToolsWired) return const [];
   final native = platform == TargetPlatform.iOS || platform == TargetPlatform.macOS || platform == TargetPlatform.android;
   final apple = platform == TargetPlatform.iOS || platform == TargetPlatform.macOS;
   final store = signatures ??

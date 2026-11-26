@@ -3,12 +3,10 @@
 // The S2 privacy and terms text (BUILD_PLAN v1.2 §1A S2-W; ARCH v1.2 §5.2–§5.4, §9.4, §9.5): the
 // Files & Media Home bullets name Dovo folders, the library database, Recently deleted, backups
 // (with the Android 25 MB limit), photo library access, getting files out and how to remove it
-// all, and they are in the documents exactly when the build has DOVO_FILES_HOME. Run once
-// plain and once with `--dart-define=DOVO_FILES_HOME=true`.
+// all, and they are in the documents.
 
 // ignore_for_file: implementation_imports
 
-import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/more/legal_texts.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -81,22 +79,20 @@ void main() {
     }
   });
 
-  test('the text is in the policy and the terms exactly when the build has the Files & Media Home', () {
+  test('the text is in the policy and the terms', () {
     final policyBullets = _bulletsOf(privacyPolicyText).toList();
     final paragraphs = _paragraphsOf(privacyPolicyText).toList();
     final headings = termsOfUseText.sections.map((s) => s.heading).toList();
     for (final bullet in [...filesHomeStoredBullets, ...filesHomePermissionBullets, ...filesHomeChoiceBullets]) {
-      expect(policyBullets.contains(bullet), FeatureFlags.filesHome, reason: bullet.lead ?? bullet.text);
+      expect(policyBullets.contains(bullet), isTrue, reason: bullet.lead ?? bullet.text);
     }
-    expect(paragraphs.contains(filesHomeBackupText), FeatureFlags.filesHome);
-    expect(headings.contains(filesHomeTermsSection.heading), FeatureFlags.filesHome);
-    if (FeatureFlags.filesHome) {
-      // In the sections the reader looks for them.
-      String sectionOf(LegalBullet b) =>
-          privacyPolicyText.sections.firstWhere((s) => s.blocks.any((x) => x.bullets?.contains(b) ?? false)).heading;
-      expect(sectionOf(filesHomeStoredBullets.first), 'What Dovo stores on your device');
-      expect(sectionOf(filesHomePermissionBullets.first), 'Files and permissions');
-      expect(sectionOf(filesHomeChoiceBullets.first), 'Your choices');
-    }
+    expect(paragraphs.contains(filesHomeBackupText), isTrue);
+    expect(headings.contains(filesHomeTermsSection.heading), isTrue);
+    // In the sections the reader looks for them.
+    String sectionOf(LegalBullet b) =>
+        privacyPolicyText.sections.firstWhere((s) => s.blocks.any((x) => x.bullets?.contains(b) ?? false)).heading;
+    expect(sectionOf(filesHomeStoredBullets.first), 'What Dovo stores on your device');
+    expect(sectionOf(filesHomePermissionBullets.first), 'Files and permissions');
+    expect(sectionOf(filesHomeChoiceBullets.first), 'Your choices');
   });
 }

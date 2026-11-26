@@ -10,7 +10,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:dovo/app.dart';
-import 'package:dovo/edit_hub/edit_hub_screen.dart';
 import 'package:dovo/router/app_router.dart';
 import 'package:dovo/wiring/projects_wiring.dart' show homeProjectsOverrides;
 import 'package:dovo_editor/dovo_editor.dart';
@@ -18,8 +17,8 @@ import 'package:dovo_editor_core/store.dart' show EmptyProjectSpec, StoreRoots;
 import 'package:dovo_editor_core/testing.dart' show MemoryStoreFs;
 import 'package:dovo_editor_engine_api/testing.dart' show FakeEditorEngine;
 import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/edit_hub.dart';
 // ignore: implementation_imports
-import 'package:dovo_features/src/flags.dart' show FeatureFlags;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import 'library_test_utils.dart';
@@ -103,11 +102,10 @@ void main() {
   });
 
   group('macOS (D-17)', () {
-    testWidgets('no edit button, no Video editor row, no storage contributor; editor routes redirect to /', (tester) async {
+    testWidgets('no video editing, no Video editor row, no storage contributor; editor routes redirect to /', (tester) async {
       final app = await _pumpApp(tester, platform: TargetPlatform.macOS, flag: true);
       try {
         expect(find.byType(DovoHomeScreen), findsOneWidget);
-        expect(find.tooltip(_editorTooltip), findsNothing);
         expect(app.container.read(storageContributorsProvider), isEmpty);
         expect(app.container.read(editorRuntimeProvider), isNull);
         expect(app.engine.log.calls, isEmpty);
@@ -124,6 +122,10 @@ void main() {
           expect(find.byType(EditorScreen), findsNothing);
           expect(find.byType(EditorSettingsScreen), findsNothing);
         }
+        // The Edit tab is the hub's photo and document tools, without the Video section.
+        await app.go(editLocation);
+        expect(tester.widget<EditHubScreen>(find.byType(EditHubScreen)).showVideo, isFalse);
+        expect(find.byKey(EditHubKeys.video), findsNothing);
         expect(tester.takeException(), isNull);
       } finally {
         await app.dispose();
@@ -136,12 +138,14 @@ void main() {
       testWidgets('$platform: hidden entry points and redirects', (tester) async {
         final app = await _pumpApp(tester, platform: platform, flag: false);
         try {
-          expect(find.tooltip(_editorTooltip), findsNothing);
           expect(app.container.read(storageContributorsProvider), isEmpty);
           await app.go('/projects');
           expect(app.location, '/');
           await app.go('/editor/pr_x');
           expect(app.location, '/');
+          // The Edit tab keeps the photo and document tools; the Video section is hidden.
+          await app.go(editLocation);
+          expect(find.byKey(EditHubKeys.video), findsNothing);
         } finally {
           await app.dispose();
         }
@@ -163,7 +167,6 @@ void main() {
           expect(app.location, editLocation);
           final hub = tester.widget<EditHubScreen>(find.byType(EditHubScreen));
           expect(hub.showVideo, isTrue);
-          expect(hub.showFiles, isFalse, reason: 'DOVO_FILES_HOME is off');
           expect(tester.takeException(), isNull);
         } finally {
           await app.dispose();
@@ -211,8 +214,10 @@ void main() {
         await app.go('/settings');
         final row = find.byKey(const ValueKey('settings-video-editor'));
         expect(row, findsOneWidget);
-        await tester.ensureVisible(row);
-        await tester.tap(row);
+        // Centred, not at the top edge where the floating top bar covers it.
+        await Scrollable.ensureVisible(tester.element(row), alignment: 0.5);
+        await pumpFrames(tester);
+        await tester.tap(row.hitTestable());
         await pumpFrames(tester, count: 10);
         expect(app.location, editorSettingsLocation);
         expect(find.byType(EditorSettingsScreen), findsOneWidget);
@@ -282,7 +287,7 @@ void main() {
         expect(tester.getSemantics(title), isSemantics(isHeader: true));
         expect(tester.getSemantics(title).label, startsWith(EditHubScreen.title));
         expect(find.byKey(EditHubKeys.video), findsOneWidget);
-        expect(find.byKey(EditHubKeys.photo), findsNothing, reason: 'DOVO_FILES_HOME is off');
+        expect(find.byKey(EditHubKeys.photo), findsNothing, reason: 'no library is open');
         expect(find.byKey(EditHubKeys.document), findsNothing);
         expect(find.byKey(EditHubKeys.newProject), findsOneWidget);
         expect(find.descendant(of: find.byKey(EditHubKeys.recent), matching: find.text('Trip')), findsOneWidget);
@@ -338,9 +343,7 @@ void main() {
       }
     });
 
-    testWidgets('DOVO_FILES_HOME without the editor: the Editor tab shows the hub without Video', (tester) async {
-      FeatureFlags.debugFilesHomeOverride = true;
-      addTearDown(FeatureFlags.debugReset);
+    testWidgets('without the editor the Editor tab shows the hub without Video', (tester) async {
       final app = await _pumpApp(tester, platform: TargetPlatform.iOS, flag: false);
       try {
         expect([for (final item in tester.widget<HomePhoneTabBar>(tabBar).items) item.label], ['Library', 'Editor', 'More']);
@@ -349,23 +352,10 @@ void main() {
         expect(app.location, editLocation);
         final hub = tester.widget<EditHubScreen>(find.byType(EditHubScreen));
         expect(hub.showVideo, isFalse);
-        expect(hub.showFiles, isTrue);
         expect(find.byKey(EditHubKeys.video), findsNothing);
         expect(find.byType(ProjectsScreen), findsNothing);
         expect(tabBar, findsOneWidget);
         expect(find.descendant(of: find.byType(EditHubScreen), matching: find.tooltip('Back')), findsNothing);
-      } finally {
-        await app.dispose();
-      }
-    });
-
-    testWidgets('the editor-off build has no Editor tab and /edit redirects to the Home', (tester) async {
-      final app = await _pumpApp(tester, platform: TargetPlatform.iOS, flag: false);
-      try {
-        expect(editTab, findsNothing);
-        expect([for (final item in tester.widget<HomePhoneTabBar>(tabBar).items) item.label], ['Library', 'More']);
-        await app.go(editLocation);
-        expect(app.location, '/');
       } finally {
         await app.dispose();
       }

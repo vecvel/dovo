@@ -5,8 +5,8 @@ import '../theme/dovo_depth.dart';
 import '../theme/dovo_theme.dart';
 import '../theme/dovo_tokens.dart';
 import 'dovo_pressable.dart';
+import 'dovo_row_layout.dart';
 import '../icons/dovo_icon.dart';
-import '../icons/dovo_icons.dart';
 
 class DovoListTile extends StatelessWidget {
   const DovoListTile({
@@ -62,7 +62,8 @@ class DovoListTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final interactive = enabled && (onTap != null || onLongPress != null);
     final titleColor = destructive ? DovoColors.destructive : DovoColors.textPrimary;
-    final radius = borderRadius ?? DovoRadius.controlAll;
+    // Inside a grouped card the fill follows the card: rounded only on its own corners.
+    final radius = borderRadius ?? DovoGroupScope.cornersOf(context) ?? DovoRadius.controlAll;
 
     return DovoPressable.builder(
       onTap: enabled ? onTap : null,
@@ -79,81 +80,87 @@ class DovoListTile extends StatelessWidget {
             : state.focused
                 ? DovoColors.hairlineSubtle
                 : const Color(0x00FFFFFF);
+        final hasValue = value != null;
+        // Value, control and chevron share the end; the inset follows the last of them.
+        final endWidget = showChevron ? const DovoRowChevron() : trailing;
+        final trailingGroup = (!hasValue && !showChevron)
+            ? trailing
+            : (!hasValue && trailing == null)
+                ? endWidget
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (hasValue)
+                        // Sized to its text (at most 40 % of the screen), so the title keeps the rest.
+                        ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.4),
+                          child: Text(
+                            value!,
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.end,
+                            style: DovoTextStyles.subhead.copyWith(
+                              fontSize: dense ? 15 : 17,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ),
+                      if (trailing != null) ...[
+                        if (hasValue) const SizedBox(width: DovoRowMetrics.trailingGap),
+                        trailing!,
+                      ],
+                      if (showChevron) ...[
+                        const SizedBox(width: 6),
+                        const DovoRowChevron(),
+                      ],
+                    ],
+                  );
         return dovoDimmed(
           enabled,
           AnimatedContainer(
             duration: DovoMotion.fast,
             curve: DovoMotion.curve,
-            constraints: BoxConstraints(minHeight: dense ? 44 : 52),
-            padding: padding ?? EdgeInsets.symmetric(horizontal: 12, vertical: dense ? 6 : 8),
             decoration: ShapeDecoration(color: background, shape: DovoDepth.shape(radius)),
             foregroundDecoration: DovoDepth.focusRing(focused: state.focused, borderRadius: radius),
-            child: Row(
-              children: [
-                if (leading != null) ...[
-                  leading!,
-                  const SizedBox(width: 12),
-                ],
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: titleMaxLines,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: dense ? 15 : 17,
-                          fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                          letterSpacing: -0.2,
-                          height: 1.25,
-                          color: titleColor,
-                        ),
-                      ),
-                      if (subtitle != null) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          subtitle!,
-                          maxLines: subtitleMaxLines,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: dense ? 12 : 13,
-                            height: 1.3,
-                            color: DovoColors.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                if (value != null) ...[
-                  const SizedBox(width: 8),
-                  // Sized to its text (at most 40 % of the screen), so the title keeps the rest.
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.4),
-                    child: Text(
-                      value!,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.end,
-                      style: DovoTextStyles.subhead.copyWith(
-                        fontSize: dense ? 15 : 17,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
+            child: DovoRowFrame(
+              twoLine: subtitle != null,
+              dense: dense,
+              padding: padding,
+              leading: leading,
+              trailing: trailingGroup,
+              endBleedFrom: endWidget,
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: titleMaxLines,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: dense ? 15 : 17,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                      letterSpacing: -0.2,
+                      height: 1.25,
+                      color: titleColor,
                     ),
                   ),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle!,
+                      maxLines: subtitleMaxLines,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: dense ? 12 : 13,
+                        height: 1.3,
+                        color: DovoColors.textSecondary,
+                      ),
+                    ),
+                  ],
                 ],
-                if (trailing != null) ...[
-                  const SizedBox(width: 8),
-                  trailing!,
-                ],
-                if (showChevron) ...[
-                  const SizedBox(width: 6),
-                  const DovoIcon(DovoIcons.chevronRight, size: 20, color: DovoColors.chevron),
-                ],
-              ],
+              ),
             ),
           ),
         );
@@ -194,7 +201,7 @@ class DovoTileIcon extends StatelessWidget {
   }
 }
 
-/// The §7 "premium" list icon tile: a neutral [size] (28 pt) tile in
+/// The §7 "premium" list icon tile: a neutral [size] tile in
 /// [DovoColors.surfaceElevatedHigher], radius 8, 10 % hairline, 12 % top highlight and a white
 /// 15 pt glyph. Always neutral, never a coloured square. Use it as a [DovoListTile.leading].
 class DovoIconTile extends StatelessWidget {
@@ -202,7 +209,7 @@ class DovoIconTile extends StatelessWidget {
     this.icon, {
     super.key,
     this.color = DovoColors.textPrimary,
-    this.size = 28,
+    this.size,
     this.iconSize,
   });
 
@@ -210,7 +217,10 @@ class DovoIconTile extends StatelessWidget {
 
   /// Icon colour; white by default ([DovoColors.primaryLight] only for an active state).
   final Color color;
-  final double size;
+
+  /// The side; by default the row's leading size (28 pt beside one line, 40 pt beside two), or
+  /// 28 pt outside a row.
+  final double? size;
 
   /// Defaults to 15 at 28 pt and scales with [size].
   final double? iconSize;
@@ -218,6 +228,7 @@ class DovoIconTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // The radius scales with the tile so a 48 pt tile keeps the same corner shape (8 at 28 pt).
+    final size = this.size ?? DovoRowLeadingScope.sizeOf(context) ?? 28;
     final radius = BorderRadius.all(Radius.circular(DovoRadius.tile * size / 28));
     return Container(
       width: size,
@@ -230,14 +241,13 @@ class DovoIconTile extends StatelessWidget {
 }
 
 /// A §8 grouped list: a [DovoColors.surface] card, radius 12, holding rows separated by
-/// 0.5 pt inset dividers (white 6 %) that start after the icon tile. Rows are usually
-/// [DovoListTile]s with a [DovoIconTile] leading, a `value` and `showChevron`; pass them
-/// `borderRadius: BorderRadius.zero` (the card clips them).
+/// 0.5 pt dividers (white 6 %) that each row draws under its text. Rows are usually
+/// [DovoListTile]s with a [DovoIconTile] leading, a `value` and `showChevron`; a row's selection
+/// fill follows the card (rounded only on the card's own corners).
 class DovoGroupedList extends StatelessWidget {
   const DovoGroupedList({
     super.key,
     required this.children,
-    this.dividerIndent = 52,
     this.color = DovoColors.surface,
     this.borderRadius = DovoRadius.controlAll,
     this.margin,
@@ -245,9 +255,6 @@ class DovoGroupedList extends StatelessWidget {
 
   final List<Widget> children;
 
-  /// Start inset of each divider: row padding 12 + icon tile 28 + gap 12. Use 12 for rows
-  /// without a leading tile.
-  final double dividerIndent;
   final Color color;
   final BorderRadius borderRadius;
   final EdgeInsetsGeometry? margin;
@@ -263,19 +270,50 @@ class DovoGroupedList extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var i = 0; i < children.length; i++) ...[
-            if (i > 0)
-              Padding(
-                padding: EdgeInsetsDirectional.only(start: dividerIndent),
-                child: const SizedBox(
-                  height: DovoBorders.width,
-                  child: ColoredBox(color: DovoColors.divider),
-                ),
-              ),
-            children[i],
-          ],
+          for (var i = 0; i < children.length; i++)
+            DovoGroupScope(
+              corners: DovoGroupScope.cornersAt(i, children.length, radius: borderRadius),
+              divided: i > 0,
+              child: children[i],
+            ),
         ],
       ),
     );
   }
+}
+
+/// Marks rows inside a grouped card ([DovoGroupedList], the library's group): their selection
+/// and focus fills follow the card, square between rows and rounded only on the card's own
+/// corners ([corners]: the first row's top, the last row's bottom, all four when alone).
+class DovoGroupScope extends InheritedWidget {
+  const DovoGroupScope({super.key, this.corners = BorderRadius.zero, this.divided = false, required super.child});
+
+  /// The row's corner radii inside its card.
+  final BorderRadius corners;
+
+  /// Whether the row draws the card's divider above it (every row but the first); rows draw it
+  /// themselves so it starts under their text.
+  final bool divided;
+
+  /// A row's corners at [index] of [count] in a card of [radius].
+  static BorderRadius cornersAt(int index, int count, {BorderRadius radius = DovoRadius.controlAll}) {
+    final first = index == 0, last = index == count - 1;
+    return BorderRadius.only(
+      topLeft: first ? radius.topLeft : Radius.zero,
+      topRight: first ? radius.topRight : Radius.zero,
+      bottomLeft: last ? radius.bottomLeft : Radius.zero,
+      bottomRight: last ? radius.bottomRight : Radius.zero,
+    );
+  }
+
+  /// The corners of the row at [context] inside a grouped card, or null outside one.
+  static BorderRadius? cornersOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<DovoGroupScope>()?.corners;
+
+  /// Whether the row at [context] draws a divider above it.
+  static bool dividedOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<DovoGroupScope>()?.divided ?? false;
+
+  @override
+  bool updateShouldNotify(DovoGroupScope oldWidget) => oldWidget.corners != corners || oldWidget.divided != divided;
 }

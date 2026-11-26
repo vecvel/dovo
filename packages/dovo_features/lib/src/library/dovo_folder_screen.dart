@@ -198,10 +198,14 @@ class _DovoFolderScreenState extends ConsumerState<DovoFolderScreen> {
                 padding: insets,
                 sliver: columns > 1
                     ? dovoLibrarySliverGrid(columns: columns, itemCount: folders.length, itemBuilder: (context, index) => _folderRow(folders[index]))
-                    : SliverList.separated(
+                    : SliverList.builder(
                         itemCount: folders.length,
-                        separatorBuilder: (context, _) => const DovoRowDivider(),
-                        itemBuilder: (context, index) => _folderRow(folders[index]),
+                        // Each row but the first draws the divider above it, under its text.
+                        itemBuilder: (context, index) => DovoGroupScope(
+                          corners: DovoRadius.controlAll,
+                          divided: index > 0,
+                          child: _folderRow(folders[index]),
+                        ),
                       ),
               ),
             ],
@@ -214,10 +218,14 @@ class _DovoFolderScreenState extends ConsumerState<DovoFolderScreen> {
                 padding: insets,
                 sliver: columns > 1
                     ? dovoLibrarySliverGrid(columns: columns, itemCount: media.length, itemBuilder: (context, index) => _mediaRow(media, index))
-                    : SliverList.separated(
+                    : SliverList.builder(
                         itemCount: media.length,
-                        separatorBuilder: (context, _) => const DovoRowDivider(),
-                        itemBuilder: (context, index) => _mediaRow(media, index),
+                        // Each row but the first draws the divider above it, under its text.
+                        itemBuilder: (context, index) => DovoGroupScope(
+                          corners: DovoRadius.controlAll,
+                          divided: index > 0,
+                          child: _mediaRow(media, index),
+                        ),
                       ),
               ),
             ],
@@ -236,10 +244,7 @@ class _DovoFolderScreenState extends ConsumerState<DovoFolderScreen> {
       titleMaxLines: 2,
       subtitle: count == null ? null : (count == 0 ? 'No videos' : formatCount(count, 'video')),
       onTap: () => widget.onOpenFolder(folder.path),
-      trailing: const Padding(
-        padding: EdgeInsets.all(DovoSpacing.sm),
-        child: DovoIcon(DovoIcons.chevronRight, size: 22, color: DovoColors.textMuted),
-      ),
+      trailing: const DovoRowChevron(),
     );
   }
 

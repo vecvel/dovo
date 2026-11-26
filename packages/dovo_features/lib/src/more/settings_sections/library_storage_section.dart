@@ -5,7 +5,7 @@
 // macOS the library is in device and iCloud backups; on Android the plain note says cloud Auto
 // Backup stops at 25 MB per app, so a larger library moves only with a direct device-to-device
 // transfer (HOM plan §8.1). The app root hands [buildLibraryStorageSettingsSection] to
-// `SettingsSections.libraryStorage` with DOVO_FILES_HOME on.
+// `SettingsSections.libraryStorage`.
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -61,7 +61,7 @@ class LibraryStorageSettingsSection extends ConsumerWidget {
           ],
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(DovoSpacing.xs, DovoSpacing.sm, DovoSpacing.xs, 0),
+          padding: const EdgeInsets.fromLTRB(DovoRowMetrics.inset, DovoSpacing.sm, DovoRowMetrics.inset, 0),
           child: Text(android ? androidNote : appleNote, style: DovoTextStyles.caption),
         ),
       ],
@@ -85,7 +85,7 @@ class _SizeRow extends StatelessWidget {
       label: '$title, $size, $subtitle',
       excludeSemantics: true,
       child: DovoLibraryRow(
-        leading: DovoIconTile(icon, size: 40),
+        leading: DovoIconTile(icon),
         title: title,
         subtitle: subtitle,
         subtitleMaxLines: 2,

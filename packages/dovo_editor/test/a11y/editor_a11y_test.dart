@@ -28,6 +28,9 @@ final List<EditorSurface> _surfaces = {
 /// A wide surface where the whole fixture timeline is in view.
 const EditorSurface _wide = EditorSurface(Size(1280, 800), platform: TargetPlatform.iOS);
 
+/// Tall enough that every lane of the rig (the transition's included) is on screen.
+const EditorSurface _tall = EditorSurface(Size(1280, 900), platform: TargetPlatform.iOS);
+
 /// The node of overlay clip `it_o1` (logo.png, 1-6 s, alone on its lane).
 FinderBase<SemanticsNode> _logo() => find.semantics.byLabel(RegExp(r'^Image, logo\.png, length 0:05,'));
 
@@ -163,7 +166,7 @@ void main() {
 
     testWidgets('markers, transitions and keyframes are tappable nodes', (tester) async {
       final semantics = tester.ensureSemantics();
-      final rig = await A11yEditorRig.pump(tester, surface: _wide);
+      final rig = await A11yEditorRig.pump(tester, surface: _tall);
       final marker = find.semantics.byLabel('Marker at 0:03');
       expect(marker, findsOne);
       tester.semantics.tap(marker);
@@ -191,7 +194,7 @@ void main() {
 
     testWidgets('markers, transitions and keyframes carry custom actions (FIX-UX-12-2)', (tester) async {
       final semantics = tester.ensureSemantics();
-      final rig = await A11yEditorRig.pump(tester, surface: _wide);
+      final rig = await A11yEditorRig.pump(tester, surface: _tall);
       final playhead = rig.container.read(playheadProvider(rig.id));
       rig.editor.select(const ItemId('it_o1'));
       await rig.settle();

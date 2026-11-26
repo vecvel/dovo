@@ -74,16 +74,13 @@
              documents, text and images (VIEW), and for those plus video (SEND, SEND_MULTIPLE).
              The dovo_library_native plugin claims these intents (HOM-21A: import and viewer
              through the incoming bridge); a single video or audio item still takes the 1.1
-             player path on MainActivity (P-7), whose filters stay unchanged. These are 1.2
-             (DOVO_FILES_HOME) filters, so they live on an alias of MainActivity that is off
-             unless the flag is on: the dovoFilesHome placeholder comes from the dart-defines in
-             app/build.gradle.kts (enabled right from install), and MainActivity re-applies
-             BuildConfig.DOVO_FILES_HOME at startup with setComponentEnabledSetting, so a
-             state left by an earlier build with the other flag value is corrected. -->
+             player path on MainActivity (P-7), whose filters stay unchanged. They live on an
+             alias of MainActivity; MainActivity re-enables it at startup when an earlier build
+             left it disabled. -->
         <activity-alias
             android:name=".IncomingDocumentsAlias"
             android:targetActivity=".MainActivity"
-            android:enabled="${dovoFilesHome}"
+            android:enabled="true"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

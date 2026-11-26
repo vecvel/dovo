@@ -15,7 +15,7 @@
 #   4. checks that the binary and the data match the copies.
 # It never boots, shuts down, erases or resets a simulator: the device must already be booted.
 #
-# Usage: integration_test/v12/s4/tool/run_s4_e2e_ios.sh [udid] [--flag-off]
+# Usage: integration_test/v12/s4/tool/run_s4_e2e_ios.sh [udid]
 #   default udid: 03808BF6-4E05-4FAD-8A27-94DE9CBA99E2 (the owner's iPhone 17 Pro)
 # Needs: make_s4_docs.sh run first (build/e2e/s4_docs). Results: build/e2e/s4_out/<udid>, log
 # build/e2e/s4_out/<udid>.log; check them with check_s4_outputs.py. bash 3.2 compatible.
@@ -23,13 +23,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 UDID="03808BF6-4E05-4FAD-8A27-94DE9CBA99E2"
-FLAG=true
-for a in "$@"; do
-  case "$a" in
-    --flag-off) FLAG=false ;;
-    *) UDID="$a" ;;
-  esac
-done
+if [ $# -gt 0 ]; then UDID="$1"; fi
 APP_ID="com.vecvel.dovo"
 GROUP_ID="group.com.vecvel.dovo"
 DOCS="$ROOT/build/e2e/s4_docs"
@@ -85,8 +79,7 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 DEFINES=(--dart-define=DOVO_EDITOR=true --dart-define=DOVO_AUTO_CAPTIONS=true
   --dart-define=DV_S4_DOCS="$DOCS" --dart-define=DV_S4_OUT="$OUT")
-[ "$FLAG" = true ] && DEFINES+=(--dart-define=DOVO_FILES_HOME=true)
-say "flutter test (DOVO_FILES_HOME=$FLAG) on $UDID; log $OUT.log"
+say "flutter test on $UDID; log $OUT.log"
 set +e
 (cd "$ROOT" && flutter test integration_test/v12/s4/s4_pdf_tools_test.dart -d "$UDID" --no-uninstall \
   "${DEFINES[@]}") > "$OUT.log" 2>&1

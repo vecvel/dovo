@@ -2,20 +2,17 @@
 //
 // The S4 gate's root wiring test (BUILD_PLAN v1.2 §1A S4-W; the slice's share of INT-103): every
 // S4 entry point, reached through the app root's own composition (`filesHomeOverrides` →
-// `documentsOverrides` → `pdfToolsOverrides`), is present with DOVO_FILES_HOME on exactly where
-// the platform reports its tool, and absent with the flag off. Only the platform leaves are fakes
+// `documentsOverrides` → `pdfToolsOverrides`), is present exactly where the platform reports its
+// tool, and absent without the app root's overrides. Only the platform leaves are fakes
 // (the dovo_pdf engines, the saved-signature store, the PDF view); the rest is the app's.
 //
 // Surfaces: the PDF viewer's Organise pages, Annotate, Sign (top bar) and Merge with…, Compress…
 // (menu); a PDF's file menu Organise pages, Merge with…, Compress…, Sign…; the multi-select bar's
-// Merge into PDF; Settings › Privacy's saved signatures.
+// Merge into PDF; Edit › Document › Saved signatures (never Settings › Privacy).
 //
 // Capability sets: iOS and macOS (PDFKit: every tool); Android as merged today (HOM-28A page tools
 // and HOM-31A compress; annotate and sign not yet reported); Android once HOM-29A / HOM-30A report
 // annotate and sign; Windows and Linux (no dovo_pdf: nothing, PDFs go to the file card).
-//
-// Run plain (the flag-off group runs, the flag-on group overrides the flag) and with
-// `--dart-define=DOVO_FILES_HOME=true`.
 
 // The root package reaches the library through dovo_features in its fixtures.
 // ignore_for_file: depend_on_referenced_packages, implementation_imports
@@ -28,7 +25,6 @@ import 'package:dovo/wiring/files_home_wiring.dart';
 import 'package:dovo/wiring/pdf_tools_wiring.dart';
 import 'package:dovo_documents/dovo_documents.dart';
 import 'package:dovo_features/dovo_features.dart' show SettingsSections;
-import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/library/file_actions/file_actions.dart';
 import 'package:dovo_features/src/library/home/home_callbacks.dart' show HomeCallbacks;
 import 'package:dovo_features/src/library/selection/selection_actions.dart';
@@ -40,7 +36,6 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../library_test_utils.dart';
 import '../filters/filters_support.dart';
@@ -200,24 +195,8 @@ List<String> _menuLabels(WidgetTester tester) => [
     ];
 
 void main() {
-  tearDown(FeatureFlags.debugReset);
-
-  group('flag off', () {
-    setUp(() => FeatureFlags.debugFilesHomeOverride = false);
-
-    test('the app root adds no S4 override on any platform', () async {
-      for (final platform in TargetPlatform.values) {
-        expect(documentsOverrides(platform: platform, support: '/support', excludeStagingFromBackup: false), isEmpty, reason: platform.name);
-        expect(pdfToolsOverrides(platform: platform, support: '/support'), isEmpty, reason: platform.name);
-      }
-      SharedPreferences.setMockInitialValues({});
-      final runtime = await filesHomeOverrides(prefs: await SharedPreferences.getInstance(), platform: TargetPlatform.iOS, observeLifecycle: false);
-      expect(runtime.overrides, isEmpty);
-      const base = SettingsSections();
-      expect(identical(appSettingsSectionsFor(base), base), isTrue, reason: 'no saved-signature rows');
-    });
-
-    test('every S4 entry point is absent', () {
+  group('without the app root', () {
+    test('every S4 entry point is absent (package defaults)', () {
       final container = ProviderContainer();
       addTearDown(container.dispose);
       expect(container.read(pdfToolsEngineProvider), isNull);
@@ -235,10 +214,9 @@ void main() {
     });
   });
 
-  group('flag on', () {
+  group('wired', () {
     for (final c in _cases) {
       testWidgets('${c.name}: the S4 entry points follow the reported tools', (tester) async {
-        FeatureFlags.debugFilesHomeOverride = true;
         final env = await LibraryTestEnv.create();
         final lib = await FixtureLibrary.open(tester);
         final files = await lib.seedFixture(tester);

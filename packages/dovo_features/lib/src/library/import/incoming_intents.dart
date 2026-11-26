@@ -223,7 +223,7 @@ final class IncomingIntentImporter {
 }
 
 /// The Android incoming-intent port; the app root overrides it with [NativeIncomingPort] on
-/// Android behind DOVO_FILES_HOME (null: no incoming intents).
+/// Android (null: no incoming intents).
 final incomingIntentPortProvider = Provider<IncomingIntentPort?>((ref) => null);
 
 /// The started [IncomingIntentImporter], or null without a port or an import service. The app root

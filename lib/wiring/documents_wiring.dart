@@ -1,7 +1,6 @@
 // OWNER: S3-W
 // EXTENDED: HOM-28 (S4 PDF page tools: [documentsOverrides] adds lib/wiring/pdf_tools_wiring.dart's
-// overrides and [openDocumentViewer] puts the tools' scope around the viewers; still nothing with
-// DOVO_FILES_HOME off.)
+// overrides and [openDocumentViewer] puts the tools' scope around the viewers.)
 // EXTENDED: HOM-21A (Android Open with / Share to Dovo: the NativeIncoming batches are
 // imported by IncomingIntentImporter and shown by the same opener and toasts as HOM-21's paths.)
 // EXTENDED: S4-W (S4 wiring audit: [documentViewerSetupFor] takes the PDF view as a test seam for
@@ -12,12 +11,7 @@
 //
 // S3 wiring (BUILD_PLAN v1.2 §1A, slice S3 "Documents: view and share-in"; the slice's share of
 // INT-103): the Documents tab, the viewers and Open with / the iOS Share Extension, composed at the
-// app root behind DOVO_FILES_HOME (default false, never flipped in code). With the flag off
-// nothing here runs: [documentsOverrides] returns no override and [installIncomingDocumentOpen]
-// only guards the 1.1 incoming-media path against the photos and documents the shipped native
-// document types can still send (a neutral toast; videos and links play as in 1.1).
-//
-// With the flag on:
+// app root:
 //
 // * the Home shows the Documents filter and tab (HOM-18) over the Dovo folder documents and
 //   the documents of the user's linked folders ([linkedDocumentsProvider], a bounded background
@@ -47,7 +41,6 @@ import 'dart:isolate';
 import 'package:dovo_documents/dovo_documents.dart';
 import 'package:dovo_domain/dovo_domain.dart' as domain show LibraryFolder;
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/library/file_actions/file_actions.dart'
     show
         CompressPdfHandler,
@@ -71,15 +64,12 @@ import 'package:dovo_pdf/dovo_pdf.dart'
     show PdfCapabilities, PdfCompressEngine, PdfDocuments, PdfTool, PlatformPdfCompressEngine, PlatformPdfDocuments;
 import 'package:dovo_platform/dovo_platform.dart' show IncomingMediaBridge;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'edit_hub_wiring.dart' show editHubOverrides;
 import 'pdf_tools_wiring.dart' show pdfToolsOverrides, withPdfTools;
 import 'shared_open_wiring.dart';
-
-/// Whether this build wires the S3 documents features (`DOVO_FILES_HOME`, default false).
-bool get documentsWired => FeatureFlags.filesHomeEnabled;
 
 /// S3 shows the Documents filter and tab that S2 kept hidden (HOM-18's `documentsFilterShown`
 /// stays the package default; the app root passes this to `libraryFilterTabSlots`).
@@ -518,13 +508,11 @@ Future<List<DocumentItem>> walkLinkedDocuments(List<String> rootPaths) async {
 /// (not the cache, which the system may purge while a staged file waits), never backed up.
 String inboxStagingIn(String support) => '$support${Platform.pathSeparator}DovoInboxStaging';
 
-/// The S3 overrides of the app root: nothing with DOVO_FILES_HOME off.
-///
-/// With the flag on: the viewers of [platform], the linked-document scan, PDF compress (HOM-31;
-/// [compressEngine] is a test seam), and on iOS the Share Extension inbox ([inbox] is a test seam)
-/// with its staging folder under [support]; on Android the incoming intents ([incoming] is a test
-/// seam). Where `dovo_pdf` runs (iOS, macOS, Android) the import records a PDF's page count
-/// ([pdf] is a test seam; FIX-S3Q-4).
+/// The S3 overrides of the app root: the viewers of [platform], the linked-document scan, PDF
+/// compress (HOM-31; [compressEngine] is a test seam), and on iOS the Share Extension inbox
+/// ([inbox] is a test seam) with its staging folder under [support]; on Android the incoming
+/// intents ([incoming] is a test seam). Where `dovo_pdf` runs (iOS, macOS, Android) the import
+/// records a PDF's page count ([pdf] is a test seam; FIX-S3Q-4).
 List<Override> documentsOverrides({
   required TargetPlatform platform,
   required String support,
@@ -535,7 +523,6 @@ List<Override> documentsOverrides({
   PdfCompressEngine? compressEngine,
   bool excludeStagingFromBackup = true,
 }) {
-  if (!documentsWired) return const [];
   final ios = platform == TargetPlatform.iOS;
   // The plugin's probe only on a real host of that platform (widget tests run as iOS or Android on
   // the desktop VM, where no plugin answers), or through the [pdf] seam.
@@ -561,6 +548,8 @@ List<Override> documentsOverrides({
     if (countPages) importPageCounterProvider.overrideWithValue(pdfPageCounter(pdf ?? PlatformPdfDocuments())),
     // S4: the PDF page tools (organiser, merge, file-menu and multi-select entries).
     ...pdfToolsOverrides(platform: platform, support: support),
+    // The Edit hub's PDF tools, saved signatures and actions.
+    ...editHubOverrides(),
   ];
 }
 
@@ -591,18 +580,6 @@ typedef IncomingEntryOpener = Future<void> Function(BuildContext context, Provid
 /// The toast of an Open with import that failed (HOM-21).
 const String incomingOpenFailedMessage = "Couldn't open this file.";
 
-/// The toast for a photo or document opened with Dovo while DOVO_FILES_HOME is off.
-const String incomingNotSupportedMessage = "Dovo can't open this kind of file.";
-
-/// Installs HOM-21's interceptor on [IncomingMediaBridge] (flag on only): photos and documents
-/// another app opens with Dovo are imported into `Imported` and shown by [openEntry] on the
-/// root navigator of [navigator]; everything else plays as in 1.1. Returns whether it installed.
-///
-/// With the flag off nothing of S3 runs, but on iOS and macOS the native document types S3 adds
-/// (Info.plist) ship in every build, so a photo or document can still arrive: there a guard claims
-/// those (nothing is imported or shown) and says so in a neutral toast instead of handing them to
-/// the 1.1 player. Videos, streams and dovo:// links, and every other platform, keep the 1.1
-/// path unchanged.
 /// Tells HOM-21's cleanup where iOS puts its own "Open in" copies: the app container's
 /// `Documents/Inbox` and `tmp/<x>-Inbox` (FIX-S3Q-7). `$HOME` is empty inside an iOS app, so the
 /// default roots matched nothing and those copies piled up. On iOS the temporary directory is
@@ -616,21 +593,12 @@ void configureSystemOpenInCopyRoots() {
   );
 }
 
-bool installIncomingDocumentOpen(GlobalKey<NavigatorState> navigator, {required IncomingEntryOpener openEntry, TargetPlatform? platform}) {
+/// Installs HOM-21's interceptor on [IncomingMediaBridge]: photos and documents another app opens
+/// with Dovo are imported into `Imported` and shown by [openEntry] on the root navigator of
+/// [navigator]; a video asks whether to play it or keep a copy first; streams and dovo:// links
+/// play as before.
+void installIncomingDocumentOpen(GlobalKey<NavigatorState> navigator, {required IncomingEntryOpener openEntry}) {
   configureSystemOpenInCopyRoots();
-  if (!documentsWired) {
-    final os = platform ?? defaultTargetPlatform;
-    if (os != TargetPlatform.iOS && os != TargetPlatform.macOS) return false;
-    IncomingMediaBridge.interceptor = (media) async {
-      // The Share Extension only ships with the flag on; a stray "Open in Dovo" link is not a video.
-      if (sharedOpenBatchOf(media) != null) return true;
-      if (routeIncoming(media) != IncomingRoute.importAndView) return false;
-      final c = _insideOverlayOf(navigator);
-      if (c != null && c.mounted) DovoToast.show(c, incomingNotSupportedMessage, icon: DovoIcons.info);
-      return true;
-    };
-    return false;
-  }
   BuildContext? context() => navigator.currentContext;
   ProviderContainer? container() {
     final c = context();
@@ -671,7 +639,6 @@ bool installIncomingDocumentOpen(GlobalKey<NavigatorState> navigator, {required 
     if (imports != null && await _playOrImportIncomingVideo(navigator, media, imports, open)) return true;
     return viewing(media);
   };
-  return true;
 }
 
 /// Opens the first item of the Share Extension batch [batch] ("Open in Dovo"): at once when the
@@ -779,8 +746,8 @@ BuildContext? _insideOverlayOf(GlobalKey<NavigatorState> navigator) {
 /// Opens an entry Android's Open with imported (HOM-21A); set by [installIncomingDocumentOpen].
 void Function(FileEntry entry)? _incomingOpen;
 
-/// Starts the Share Extension inbox import (iOS with the flag on) and the Android incoming-intent
-/// import (HOM-21A; Android with the flag on) and shows a toast after a run that saved or failed
+/// Starts the Share Extension inbox import (iOS) and the Android incoming-intent import (HOM-21A)
+/// and shows a toast after a run that saved or failed
 /// something; an Android Open with opens its entry. Wraps the Home, which stays mounted under
 /// every route.
 class InboxImportHost extends ConsumerStatefulWidget {

@@ -263,6 +263,39 @@ final class Vc1Context {
     refMaps.deallocate()
   }
 
+  /// Takes the state a picture header parse on [o] left (headers, tables, bitplanes), for a
+  /// B-picture decoded on this context on a worker thread. Sizes [o]'s pictures first.
+  func adoptPictureState(from o: Vc1Context) {
+    configure(width: o.width, height: o.height)
+    seq = o.seq
+    mbHeight = o.mbHeight
+    pictType = o.pictType; isBI = o.isBI; fcm = o.fcm; skippedPicture = o.skippedPicture
+    fptype = o.fptype; secondField = o.secondField; curFieldType = o.curFieldType; tff = o.tff
+    rnd = o.rnd; bfraction = o.bfraction; refdist = o.refdist; frfd = o.frfd; brfd = o.brfd
+    pqindex = o.pqindex; pq = o.pq; halfpq = o.halfpq; pquantizer = o.pquantizer
+    dquantfrm = o.dquantfrm; dqprofile = o.dqprofile; dqsbedge = o.dqsbedge; dqbilevel = o.dqbilevel
+    altpq = o.altpq; rangeredfrm = o.rangeredfrm; mvrange = o.mvrange; dmvrange = o.dmvrange
+    kx = o.kx; ky = o.ky; rangeX = o.rangeX; rangeY = o.rangeY
+    mvMode = o.mvMode; mvMode2 = o.mvMode2; quarterSample = o.quarterSample; mspel = o.mspel
+    numref = o.numref; reffield = o.reffield; refFieldType = o.refFieldType
+    fourMvSwitch = o.fourMvSwitch; intcomp = o.intcomp
+    mbModeVlc = o.mbModeVlc; mvVlc = o.mvVlc; cbpVlc = o.cbpVlc; twoMvVlc = o.twoMvVlc; fourMvVlc = o.fourMvVlc
+    mvTableIndex = o.mvTableIndex; ttmbf = o.ttmbf; ttfrm = o.ttfrm; ttIndex = o.ttIndex
+    cAcTable = o.cAcTable; yAcTable = o.yAcTable; dcTable = o.dcTable
+    condover = o.condover; codingSet = o.codingSet; codingSet2 = o.codingSet2
+    esc3LevelLength = o.esc3LevelLength; esc3RunLength = o.esc3RunLength
+    rptfrm = o.rptfrm; rff = o.rff; panScan = o.panScan; x8Picture = o.x8Picture
+    respic = o.respic; multiresScale = o.multiresScale
+    rawMvType = o.rawMvType; rawSkip = o.rawSkip; rawDirect = o.rawDirect; rawAcPred = o.rawAcPred
+    rawOverflags = o.rawOverflags; rawFieldTx = o.rawFieldTx; rawForward = o.rawForward
+    for (mine, theirs) in [(planeMvType!, o.planeMvType!), (planeSkip!, o.planeSkip!), (planeDirect!, o.planeDirect!),
+                           (planeAcPred!, o.planeAcPred!), (planeOverflags!, o.planeOverflags!),
+                           (planeFieldTx!, o.planeFieldTx!), (planeForward!, o.planeForward!)] {
+      mine.pointer.update(from: theirs.pointer, count: min(mine.count, theirs.count))
+    }
+    pendingIntensity = []
+  }
+
   /// Sizes everything for a [w]x[h] coded picture.
   func configure(width w: Int, height h: Int) {
     guard w != width || h != height else { return }

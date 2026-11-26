@@ -11,7 +11,7 @@
 // * **Linked folders**: the 1.1 Folders section unchanged (P-5): the same rows open the same 1.1
 //   folder browser, and nothing in it renames, moves or deletes a file.
 //
-// Without a store (DOVO_FILES_HOME off, or before the app opened it) only the linked group
+// Without a store (before the app opened it, or when it could not) only the linked group
 // shows. Where it is in the tree stays across tab switches (HOM-05's host keeps the page alive).
 
 import 'package:dovo_library/dovo_library.dart';

@@ -3,11 +3,9 @@
 // test/v12/wiring/s3_wiring_test.dart covers the S3 wiring itself.)
 //
 // BUILD_PLAN v1.2 §1A, S2 gate "Wiring and legal": the S2 features (Photos & Files Home) are
-// reachable in the real app (DovoApp with the app router) behind DOVO_FILES_HOME, and the
-// app is the S1 app without it:
+// reachable in the real app (DovoApp with the app router):
 //
-// * flag off: no override, no Files & Media Home, Settings shows only Settings › Privacy;
-// * flag on: the library opens under the support directory, the import, organise, selection,
+// * the library opens under the support directory, the import, organise, selection,
 //   photo-viewer and thumbnail providers are installed; the Home shows Home, Videos, Photos (and
 //   Documents from S3; DESIGN_SYSTEM §10.2) with Continue watching and Folders on Home, the Import
 //   and "Search everything" row, the filter's Show: All lists every file from the store, See all
@@ -26,7 +24,6 @@ import 'package:dovo/router/app_router.dart';
 import 'package:dovo/wiring/documents_wiring.dart' show s3DocumentsShown;
 import 'package:dovo/wiring/files_home_wiring.dart';
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/library/desktop/desktop_drop_target.dart';
 import 'package:dovo_features/src/library/file_actions/file_actions.dart';
 import 'package:dovo_features/src/library/files/library_store_providers.dart';
@@ -65,7 +62,7 @@ class _App {
   final LibraryTestEnv env;
   final ProviderContainer container;
   final FilesHomeRuntime runtime;
-  final FixtureLibrary? lib;
+  final FixtureLibrary lib;
 
   GoRouter get router => GoRouter.of(tester.element(find.byType(Navigator).first));
 
@@ -88,9 +85,7 @@ class _App {
   }
 
   Future<void> tab(HomeTab tab) async {
-    await tester.ensureVisible(find.byKey(homeTabKey(tab)));
-    await tester.pump();
-    await tester.tap(find.byKey(homeTabKey(tab)));
+    await tapHomeTab(tester, tab);
     await pumpFrames(tester, count: 8);
     expect(tester.takeException(), isNull);
   }
@@ -100,29 +95,24 @@ class _App {
     await tester.pumpWidget(const SizedBox());
     await pumpFrames(tester, count: 6);
     container.dispose();
-    if (lib case final lib?) {
-      await lib.close(tester);
-    }
+    await lib.close(tester);
     await env.dispose();
   }
 }
 
-/// Boots the app. With [filesHome] the S2 runtime is built over an in-process fixture library
-/// (seeded by [seed]) for [platform]; [roots] records where the wiring opened the store.
+/// Boots the app. The S2 runtime is built over an in-process fixture library (seeded by [seed])
+/// for [platform]; [roots] records where the wiring opened the store.
 Future<_App> _pumpApp(
   WidgetTester tester, {
-  bool filesHome = false,
   double textScale = 1.0,
   TargetPlatform platform = TargetPlatform.iOS,
   Future<void> Function(FixtureLibrary lib)? seed,
   List<String>? roots,
   List<Override> overrides = const [],
 }) async {
-  FeatureFlags.debugFilesHomeOverride = filesHome;
-  addTearDown(FeatureFlags.debugReset);
   final env = await LibraryTestEnv.create();
-  final lib = filesHome ? await FixtureLibrary.open(tester) : null;
-  if (lib != null && seed != null) await seed(lib);
+  final lib = await FixtureLibrary.open(tester);
+  if (seed != null) await seed(lib);
   final support = Directory.systemTemp.path;
   final runtime = (await tester.runAsync(() => filesHomeOverrides(
         prefs: env.prefs,
@@ -130,7 +120,7 @@ Future<_App> _pumpApp(
         directories: FilesHomeDirectories(support: support, cache: Directory.systemTemp.path),
         openStore: (root, _) async {
           roots?.add(root);
-          return lib!.store;
+          return lib.store;
         },
         openThumbnails: (_) async => throw const FileSystemException('no thumbnails in tests'),
         observeLifecycle: false,
@@ -151,47 +141,14 @@ Future<void> _seedMixed(FixtureLibrary lib, WidgetTester tester) async {
 }
 
 void main() {
-  tearDown(FeatureFlags.debugReset);
-
-  group('flag off: the S1 app', () {
-    test('DOVO_FILES_HOME defaults to false', () {
-      expect(FeatureFlags.filesHome, isFalse);
-    }, skip: FeatureFlags.filesHome ? 'built with --dart-define=DOVO_FILES_HOME=true' : null);
-
-    test('with the flag off the wiring adds nothing', () async {
-      FeatureFlags.debugFilesHomeOverride = false;
-      expect(filesHomeWired, isFalse);
-      final runtime = await filesHomeOverrides(
-        prefs: (await LibraryTestEnv.create()).prefs,
-        openStore: (_, __) => fail('the library must not open with the flag off'),
-      );
-      expect(runtime.overrides, isEmpty);
-      expect(runtime.store, isNull);
-      expect(appSettingsSections.ordered.map((e) => e.$1), [SettingsSectionSlot.privacy]);
-    });
-
-    testWidgets('Home is the 1.1 Home and Settings has no Library storage', (tester) async {
-      useSurface(tester, const TestSurface(Size(390, 844), 1.0));
-      final app = await _pumpApp(tester);
-      expect(find.byType(DovoHomeScreen), findsOneWidget);
-      expect(find.byType(FilesHome), findsNothing);
-      expect(_tabStrip, findsNothing);
-      expect(find.text('Open file'), findsOneWidget);
-      await app.go('/settings');
-      expect(_privacySection, findsOneWidget);
-      expect(_storageSection, findsNothing);
-      await app.dispose();
-    });
-  });
-
-  group('flag on: the runtime', () {
+  group('the runtime', () {
     testWidgets('opens the library under the support directory and installs the S2 providers', (tester) async {
       useSurface(tester, const TestSurface(Size(390, 844), 1.0));
       final roots = <String>[];
-      final app = await _pumpApp(tester, filesHome: true, roots: roots);
+      final app = await _pumpApp(tester, roots: roots);
       expect(roots, [libraryRootIn(Directory.systemTemp.path, LibraryRootStyle.appSupport)]);
       final c = app.container;
-      expect(c.read(libraryStoreProvider), same(app.lib!.store));
+      expect(c.read(libraryStoreProvider), same(app.lib.store));
       expect(c.read(importServiceProvider), isNotNull);
       expect(c.read(importPickerProvider), isA<NativeImportPicker>());
       expect(c.read(importStagingDirectoryProvider), endsWith('import_staging'));
@@ -208,14 +165,14 @@ void main() {
     testWidgets('Android keeps the library under filesDir/library', (tester) async {
       useSurface(tester, const TestSurface(Size(390, 844), 1.0));
       final roots = <String>[];
-      final app = await _pumpApp(tester, filesHome: true, roots: roots, platform: TargetPlatform.android);
+      final app = await _pumpApp(tester, roots: roots, platform: TargetPlatform.android);
       expect(roots.single, endsWith('${Platform.pathSeparator}library'));
       await app.dispose();
     });
 
     testWidgets('Windows and Linux get the file_selector picker and the save-dialog port, no share', (tester) async {
       useSurface(tester, const TestSurface(Size(1280, 800), 1.0));
-      final app = await _pumpApp(tester, filesHome: true, platform: TargetPlatform.linux);
+      final app = await _pumpApp(tester, platform: TargetPlatform.linux);
       final c = app.container;
       expect(c.read(importPickerProvider), isA<CallbackImportPicker>());
       expect(c.read(importExtraCopiersProvider), isEmpty);
@@ -224,7 +181,6 @@ void main() {
     });
 
     test('a library that fails to open leaves the store out', () async {
-      FeatureFlags.debugFilesHomeOverride = true;
       final runtime = await filesHomeOverrides(
         prefs: (await LibraryTestEnv.create()).prefs,
         platform: TargetPlatform.iOS,
@@ -253,7 +209,6 @@ void main() {
         final dirs = FilesHomeDirectories(support: support, cache: cache);
         expect(dirs.importStaging, '$appCache${sep}dovo${sep}import_staging');
 
-        FeatureFlags.debugFilesHomeOverride = true;
         final thumbRoots = <String>[];
         await filesHomeOverrides(
           prefs: (await LibraryTestEnv.create()).prefs,
@@ -311,10 +266,10 @@ void main() {
     });
   });
 
-  group('flag on: the Home in the app', () {
+  group('the Home in the app', () {
     testWidgets('tabs are Home, Videos, Photos, and Documents from S3', (tester) async {
       useSurface(tester, const TestSurface(Size(390, 844), 1.0, padding: EdgeInsets.only(top: 47, bottom: 34)));
-      final app = await _pumpApp(tester, filesHome: true);
+      final app = await _pumpApp(tester);
       expect(find.byType(FilesHome), findsOneWidget);
       expect(_tabStrip, findsOneWidget);
       for (final tab in [HomeTab.home, HomeTab.videos, HomeTab.photos]) {
@@ -348,7 +303,7 @@ void main() {
 
     testWidgets('Show: All reads the store; a document opens in the viewer (S3)', (tester) async {
       useSurface(tester, const TestSurface(Size(390, 1400), 1.0));
-      final app = await _pumpApp(tester, filesHome: true, seed: (lib) => _seedMixed(lib, tester));
+      final app = await _pumpApp(tester, seed: (lib) => _seedMixed(lib, tester));
       await app.showAll();
       expect(find.text('Beach.jpg'), findsOneWidget);
       expect(find.text('Holiday.mp4'), findsOneWidget);
@@ -362,7 +317,7 @@ void main() {
 
     testWidgets('the Folders screen shows the Dovo folders next to the linked ones', (tester) async {
       useSurface(tester, const TestSurface(Size(390, 1400), 1.0));
-      final app = await _pumpApp(tester, filesHome: true, seed: (lib) => _seedMixed(lib, tester));
+      final app = await _pumpApp(tester, seed: (lib) => _seedMixed(lib, tester));
       await app.screen(HomeDestination.folders);
       expect(find.byKey(homeDestinationScreenKey(HomeDestination.folders)), findsOneWidget);
       expect(find.text('Dovo folders'), findsWidgets);
@@ -373,7 +328,7 @@ void main() {
     testWidgets('a tab request (See all) switches the tab and a folder request pushes the Folders screen, '
         'without re-mounting the Home', (tester) async {
       useSurface(tester, const TestSurface(Size(390, 844), 1.0));
-      final app = await _pumpApp(tester, filesHome: true, seed: (lib) => _seedMixed(lib, tester));
+      final app = await _pumpApp(tester, seed: (lib) => _seedMixed(lib, tester));
       final shell = tester.state(find.byType(DovoHomeScreen));
       // A library of a photo, a video and a document is not empty: the Overview shows the Recent
       // photos tray and no empty state (every content type counts, DESIGN_SYSTEM §10.3).
@@ -410,7 +365,6 @@ void main() {
         useSurface(tester, const TestSurface(Size(1024, 768), 1.0));
         final app = await _pumpApp(
           tester,
-          filesHome: true,
           platform: platform,
           // A desktop resolver that discovers nothing: no home (no Pictures folder) and no mount
           // directories (no volumes), so no real folders are scanned. A null resolver would mean
@@ -453,7 +407,6 @@ void main() {
         useSurface(tester, TestSurface(Size(width, 640), 1.35));
         final app = await _pumpApp(
           tester,
-          filesHome: true,
           textScale: 1.35,
           platform: TargetPlatform.macOS,
           overrides: [desktopRootResolverProvider.overrideWithValue(null)],
@@ -469,7 +422,7 @@ void main() {
 
     testWidgets('the import sheet opens from Home', (tester) async {
       useSurface(tester, const TestSurface(Size(390, 844), 1.0));
-      final app = await _pumpApp(tester, filesHome: true);
+      final app = await _pumpApp(tester);
       await tester.tap(find.byKey(const ValueKey('home-import')));
       await pumpFrames(tester);
       await tester.tap(find.text(HomeChromeLabels.importToLibrary));
@@ -480,7 +433,7 @@ void main() {
 
     testWidgets('Settings shows Library storage after Privacy', (tester) async {
       useSurface(tester, const TestSurface(Size(390, 2400), 1.0));
-      final app = await _pumpApp(tester, filesHome: true, seed: (lib) => _seedMixed(lib, tester));
+      final app = await _pumpApp(tester, seed: (lib) => _seedMixed(lib, tester));
       expect(appSettingsSections.ordered.map((e) => e.$1), [SettingsSectionSlot.privacy, SettingsSectionSlot.libraryStorage]);
       await app.go('/settings');
       expect(_privacySection, findsOneWidget);
@@ -493,7 +446,7 @@ void main() {
     });
   });
 
-  group('flag on: the search and filter row (DESIGN_SYSTEM §10.1)', () {
+  group('the search and filter row (DESIGN_SYSTEM §10.1)', () {
     final field = find.byKey(const ValueKey('library-search-field'));
     final filter = find.byKey(const ValueKey('home-filter'));
 
@@ -501,7 +454,7 @@ void main() {
       testWidgets('${width.toInt()} px: the field takes the free width, the square filter button sits 8 pt to its right',
           (tester) async {
         useSurface(tester, TestSurface(Size(width, 812), 1.0, padding: const EdgeInsets.only(top: 47, bottom: 34)));
-        final app = await _pumpApp(tester, filesHome: true);
+        final app = await _pumpApp(tester);
         // Home: the field takes the whole row.
         expect(filter, findsNothing);
         expect(tester.getRect(field).right, moreOrLessEquals(width - gutter, epsilon: 0.5));
@@ -525,7 +478,7 @@ void main() {
 
     testWidgets('the Sort and filter button opens the current tab\'s sheet', (tester) async {
       useSurface(tester, const TestSurface(Size(390, 844), 1.0, padding: EdgeInsets.only(top: 47, bottom: 34)));
-      final app = await _pumpApp(tester, filesHome: true);
+      final app = await _pumpApp(tester);
       await app.tab(HomeTab.documents);
       await tester.tap(filter);
       await pumpFrames(tester);
@@ -538,12 +491,12 @@ void main() {
     });
   });
 
-  group('flag on: no overflow', () {
+  group('no overflow', () {
     for (final width in [280.0, 375.0, 1280.0]) {
       for (final scale in [0.85, 1.35]) {
         testWidgets('Home, Show: All, Photos, Folders and Settings at ${width.toInt()} px @${scale}x', (tester) async {
           useSurface(tester, TestSurface(Size(width, width > 1000 ? 800 : 640), scale));
-          final app = await _pumpApp(tester, filesHome: true, textScale: scale, seed: (lib) => _seedMixed(lib, tester));
+          final app = await _pumpApp(tester, textScale: scale, seed: (lib) => _seedMixed(lib, tester));
           expect(tester.takeException(), isNull);
           final import = find.byKey(const ValueKey('home-import'));
           await tester.ensureVisible(import);

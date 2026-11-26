@@ -13,7 +13,6 @@ import 'package:dovo_data/dovo_data.dart' show ProfileRepository;
 import 'package:dovo_domain/dovo_domain.dart' show UserProfile;
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/licenses.dart' show DovoLicensesScreen;
-import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -288,10 +287,8 @@ void main() {
   });
 
   group('no overflow', () {
-    tearDown(FeatureFlags.debugReset);
     for (final width in [280.0, 375.0]) {
       testWidgets('More page at ${width.toInt()} px, text scale 1.35', (tester) async {
-        FeatureFlags.debugFilesHomeOverride = true;
         useSurface(tester, TestSurface(Size(width, 667), 1.35, padding: const EdgeInsets.only(top: 20)));
         final env = await LibraryTestEnv.create();
         await tester.pumpWidget(_moreApp(env, textScale: 1.35));

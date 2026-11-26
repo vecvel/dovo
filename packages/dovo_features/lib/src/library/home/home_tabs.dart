@@ -25,7 +25,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// A tab of the Files & Media Home, in strip order.
 enum HomeTab {
-  /// The Overview: the 1.1 Home sections plus the additive slots.
+  /// The Overview: Continue watching, playlists, folders and the additive slots.
   home('Home'),
 
   /// Videos: Continue watching, Projects, Playlists and every video.

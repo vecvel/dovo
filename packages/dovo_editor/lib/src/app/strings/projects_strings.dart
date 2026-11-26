@@ -14,13 +14,7 @@ abstract final class ProjectsStrings {
   /// Screen title.
   static const String title = 'Projects';
 
-  /// Title of the screen as the phone's Edit tab root.
-  static const String tabTitle = 'Editor';
-
-  /// Top-bar button that opens the New project sheet.
-  static const String newShort = 'New';
-
-  /// Spoken label of the top-bar New button.
+  /// Spoken label of the New project card.
   static const String newSemantic = 'New project';
 
   /// Empty-state button.
@@ -169,6 +163,9 @@ abstract final class ProjectsStrings {
 
   /// Footer link.
   static const String manageStorage = 'Manage storage';
+
+  /// The footer action on very narrow screens.
+  static const String manageStorageShort = 'Storage';
 
   // ---- Actions -------------------------------------------------------------------------------
 

@@ -30,6 +30,8 @@ const featureEntryPoints = {
   'package:dovo_features/chrome.dart',
   'package:dovo_features/orientation.dart',
   'package:dovo_features/storage.dart',
+  // The MKV / WebM rewrap port the editor's import takes (NATIVE_ENGINE.md, foundation).
+  'package:dovo_features/media_rewrap.dart',
 };
 
 /// The `dovo_*` packages dovo_editor depends on (BUILD_PLAN UX-01; 1.2.0: AI_STUDIO_PLAN

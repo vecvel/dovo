@@ -94,9 +94,11 @@ enum Vc1Filters {
   /// on the first line, [along] steps to the next line, [across] crosses the edge.
   @inline(__always)
   static func filterEdge(_ p: UnsafeMutablePointer<UInt8>, along: Int, across: Int, length: Int, pq: Int32) {
-    // The NEON form (dovo_vc1_loop_filter_edge, checked equal) loses to this early-out on most
-    // lines, so the Swift filter stays in use.
-    filterEdgeReference(p, along: along, across: across, length: length, pq: pq)
+    // The NEON form checks each group's deciding line first (the early-out that made the plain
+    // vector form slower) and filters only runs where both groups qualify side by side.
+    if NativeSimd.enabled { dovo_vc1_loop_filter_edge(p, along, across, Int32(length), pq) } else {
+      filterEdgeReference(p, along: along, across: across, length: length, pq: pq)
+    }
   }
 
   static func filterEdgeReference(_ p: UnsafeMutablePointer<UInt8>, along: Int, across: Int, length: Int, pq: Int32) {

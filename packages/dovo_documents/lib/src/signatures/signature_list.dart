@@ -262,9 +262,9 @@ class SavedSignaturesPanel extends StatelessWidget {
       builder: (context, list) {
         if (list == null) return const SizedBox(height: 120, child: Center(child: DovoSpinner()));
         if (list.isEmpty) {
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: DovoSpacing.lg),
-            child: Text('No saved signatures.', key: const ValueKey('saved-signatures-empty'), style: DovoTextStyles.bodySecondary),
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: DovoSpacing.lg),
+            child: Text('No saved signatures.', key: ValueKey('saved-signatures-empty'), style: DovoTextStyles.bodySecondary),
           );
         }
         return SingleChildScrollView(
@@ -273,7 +273,6 @@ class SavedSignaturesPanel extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               DovoGroupedList(
-                dividerIndent: DovoSpacing.md,
                 children: [
                   for (final (i, s) in list.indexed)
                     DovoListTile(
@@ -320,7 +319,7 @@ class SavedSignaturesPanel extends StatelessWidget {
   }
 }
 
-/// Settings › Privacy: how many signatures are saved on this device, and "Delete all".
+/// Edit › Document › Saved signatures: how many are saved on this device, and "Delete all".
 class SavedSignaturesSettingsSection extends StatelessWidget {
   /// The rows of [store].
   const SavedSignaturesSettingsSection({super.key, required this.store});
@@ -344,12 +343,11 @@ class SavedSignaturesSettingsSection extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            const SizedBox(height: DovoSpacing.md),
             DovoGroupedList(
               children: [
                 DovoListTile(
                   key: const ValueKey('privacy-saved-signatures'),
-                  leading: const DovoIconTile(DovoIcons.sign, size: 40),
+                  leading: const DovoIconTile(DovoIcons.sign),
                   title: 'Saved signatures',
                   subtitle: subtitle,
                   semanticLabel: 'Saved signatures, $subtitle',
@@ -375,8 +373,8 @@ class SavedSignaturesSettingsSection extends StatelessWidget {
                       },
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(DovoSpacing.xs, DovoSpacing.sm, DovoSpacing.xs, 0),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(DovoRowMetrics.inset, DovoSpacing.sm, DovoRowMetrics.inset, 0),
               child: Text(
                 'Signatures you save to sign PDFs stay on this device, aren’t backed up and never leave Dovo.',
                 style: DovoTextStyles.caption,

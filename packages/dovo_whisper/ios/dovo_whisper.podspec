@@ -61,6 +61,11 @@ Pod::Spec.new do |s|
                              '"${PODS_TARGET_SRCROOT}/../third_party/whisper.cpp/include" ' \
                              '"${PODS_TARGET_SRCROOT}/../third_party/whisper.cpp/ggml/include"',
     'GCC_PREPROCESSOR_DEFINITIONS' => '$(inherited) DV_IOS=1',
+    # The linker finds libWhisperCore.a in the xcframework's own slice, so a clean build doesn't
+    # depend on CocoaPods having unpacked it into XCFrameworkIntermediates first (it runs that
+    # script in the app's aggregate target, which can come after this target links).
+    'LIBRARY_SEARCH_PATHS[sdk=iphoneos*]' => '$(inherited) "${PODS_TARGET_SRCROOT}/Frameworks/WhisperCore.xcframework/ios-arm64"',
+    'LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]' => '$(inherited) "${PODS_TARGET_SRCROOT}/Frameworks/WhisperCore.xcframework/ios-arm64_x86_64-simulator"',
     # D-41: any API newer than iOS 15.0 must sit behind @available / __builtin_available.
     'OTHER_CFLAGS' => '$(inherited) -Werror=unguarded-availability-new',
     # The shim's internal C++ (namespace dv) stays hidden; only DV_API (visibility "default") is exported.

@@ -1,11 +1,11 @@
 // OWNER: HOM-21
 //
-// D-S3W-2: the player offers HOM-21's "Save to Dovo folder" in its actions menu (the Playback
-// sheet behind "More options") while a local file plays and the library is open
-// (DOVO_FILES_HOME); the sheet is reachable at every width then. Tapping the row closes the
-// sheet, imports the playing file once with sourceHint player and shows the toast; the row is at
-// least a 44 pt target. Without a library (flag off) there is no row and the wide control bar keeps
-// its 1.1 layout (no More button); a stream offers nothing.
+// D-S3W-2: the player offers HOM-21's "Save to Dovo folder" in its actions menu (the Playback sheet
+// behind "More options") while a local file plays and the library is open; the sheet is reachable
+// at every width then. Tapping the row closes the sheet, imports the playing file once with
+// sourceHint player and shows the toast; the row is at least a 44 pt target. Without a library
+// there is no row and the wide control bar keeps its 1.1 layout (no More button); a stream offers
+// nothing.
 //
 // The root package reaches dovo_library through dovo_features.
 // ignore_for_file: depend_on_referenced_packages
@@ -152,8 +152,8 @@ void main() {
     });
   });
 
-  group('flag off', () {
-    testWidgets('no row in the Playback sheet with the flag off, at phone and wide sizes', (tester) async {
+  group('no library', () {
+    testWidgets('no row in the Playback sheet without a library, at phone and wide sizes', (tester) async {
       final dir = Directory.systemTemp.createTempSync('d_s3w_2_off_');
       addTearDown(() => dir.deleteSync(recursive: true));
       final video = File('${dir.path}/Trip.mov')..writeAsBytesSync(List<int>.filled(4000, 5));
@@ -166,7 +166,7 @@ void main() {
       await _finish(tester, engine);
 
       // On touch the More button shows at every width now (Rotate, Loop and the sleep timer live
-      // in its sheet, owner 2026-11-22); with the flag off its sheet still has no save row.
+      // in its sheet, owner 2026-11-22); without a library its sheet still has no save row.
       engine = await _pump(tester, size: _wide, media: media);
       await _openMore(tester);
       expect(find.byKey(_saveRow), findsNothing);

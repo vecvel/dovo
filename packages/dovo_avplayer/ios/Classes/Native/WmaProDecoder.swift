@@ -585,7 +585,6 @@ final class WmaProDecoder: NativePcmDecoder {
     }
 
     if transmit {
-      // Parenthesised: in Swift a shift binds tighter than a product.
       var quantStep = (90 * bitsPerSample) >> 4
       transmitNumVecCoeffs = gb.bit()
       if transmitNumVecCoeffs {

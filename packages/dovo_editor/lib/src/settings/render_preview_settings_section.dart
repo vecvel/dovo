@@ -98,39 +98,36 @@ class _RenderPreviewSettingsSectionState extends ConsumerState<RenderPreviewSett
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(DovoSpacing.xs, DovoSpacing.xs, DovoSpacing.xs, 0),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const DovoIconTile(DovoIcons.render, size: 40),
-                        const SizedBox(width: DovoSpacing.md),
-                        Expanded(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const SizedBox(height: 1),
-                              Semantics(
-                                header: true,
-                                child: Text(
-                                  RenderPreviewStrings.settingTitle,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: DovoTextStyles.headline.copyWith(fontWeight: FontWeight.w500),
-                                ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const DovoIconTile(DovoIcons.render, size: 40),
+                      const SizedBox(width: DovoSpacing.md),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const SizedBox(height: 1),
+                            Semantics(
+                              header: true,
+                              child: Text(
+                                RenderPreviewStrings.settingTitle,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: DovoTextStyles.headline.copyWith(fontWeight: FontWeight.w500),
                               ),
-                              const SizedBox(height: 3),
-                              Text(
-                                RenderPreviewStrings.settingDescription,
-                                key: const ValueKey('render-preview-description'),
-                                style: DovoTextStyles.caption.copyWith(fontSize: 13, height: 1.3),
-                              ),
-                            ],
-                          ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              RenderPreviewStrings.settingDescription,
+                              key: const ValueKey('render-preview-description'),
+                              style: DovoTextStyles.caption.copyWith(fontSize: 13, height: 1.3),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: DovoSpacing.md),
                   DovoSegmentedControl<RenderPreviewSetting>(
@@ -142,13 +139,10 @@ class _RenderPreviewSettingsSectionState extends ConsumerState<RenderPreviewSett
                     onChanged: (next) => EditorTierDefaults.setRenderPreview(prefs, next),
                   ),
                   const SizedBox(height: DovoSpacing.sm),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.xs),
-                    child: Text(
-                      hint,
-                      key: const ValueKey('render-preview-hint'),
-                      style: DovoTextStyles.caption.copyWith(fontSize: 13, height: 1.3),
-                    ),
+                  Text(
+                    hint,
+                    key: const ValueKey('render-preview-hint'),
+                    style: DovoTextStyles.caption.copyWith(fontSize: 13, height: 1.3),
                   ),
                 ],
               ),

@@ -178,10 +178,7 @@ class RecentlyDeletedEntryRow extends StatelessWidget {
       subtitle: subtitle,
       semanticLabel: 'Recently deleted, $subtitle',
       onTap: onOpen,
-      trailing: const Padding(
-        padding: EdgeInsets.all(DovoSpacing.sm),
-        child: DovoIcon(DovoIcons.chevronRight, size: 22, color: DovoColors.textMuted),
-      ),
+      trailing: const DovoRowChevron(),
     );
   }
 }
@@ -312,8 +309,8 @@ class _LinkedFoldersGroupState extends ConsumerState<LinkedFoldersGroup> {
                 : null,
           )
         else
-          // Its own layer, as the 1.1 Home's sliver list gives it, so the rows rasterize
-          // pixel-equal to 1.1 wherever the group sits (HOM-08 goldens, P-5).
+          // Its own layer, so the rows rasterize the same wherever the group sits (HOM-08
+          // goldens).
           RepaintBoundary(child: DovoLibraryCardGrid(children: [for (final folder in roots) _row(folder)])),
       ],
     );
@@ -329,10 +326,7 @@ class _LinkedFoldersGroupState extends ConsumerState<LinkedFoldersGroup> {
             : 'Device storage',
         subtitleMaxLines: 2,
         onTap: () => widget.onOpenFolder(folder.path),
-        trailing: const Padding(
-          padding: EdgeInsets.all(DovoSpacing.sm),
-          child: DovoIcon(DovoIcons.chevronRight, size: 20, color: DovoColors.chevron),
-        ),
+        trailing: const DovoRowChevron(),
       );
     }
     return DovoLibraryRow(

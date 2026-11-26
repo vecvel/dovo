@@ -12,6 +12,8 @@ func simdAudioChecks() -> [SimdCheck] {
     SimdCheck(name: "dts.dct64") { simdDtsDct(bands: 64) },
     SimdCheck(name: "dts.synthesis32") { simdDtsSynthesis(bands: 32) },
     SimdCheck(name: "dts.synthesis64") { simdDtsSynthesis(bands: 64) },
+    SimdCheck(name: "dts.lfe64") { simdDtsLfe(factor: 64) },
+    SimdCheck(name: "dts.lfe128") { simdDtsLfe(factor: 128) },
     SimdCheck(name: "truehd.filter") { simdTrueHdFilter() },
     SimdCheck(name: "truehd.channels") { simdTrueHdChannels() },
   ] + simdAudioDecoderChecks()
@@ -83,6 +85,33 @@ private func simdDtsSynthesis(bands n: Int) -> Bool {
     bank.run(input, window: w, out: a)
   })
   return true
+}
+
+/// The LFE interpolator on random 24-bit input (edge values included) against the Swift reference.
+private func simdDtsLfe(factor: Int) -> Bool {
+  var r = SimdRandom(UInt64(900 + factor))
+  let filter = factor == 64 ? DtsTables.lfe : DtsTables.lfe128
+  let history = DtsCoreDecoder.lfeHistory, decimated = 16 * 32 / factor * 2
+  let input = UnsafeMutablePointer<Int32>.allocate(capacity: history + decimated)
+  let a = UnsafeMutablePointer<Int32>.allocate(capacity: decimated * factor)
+  let b = UnsafeMutablePointer<Int32>.allocate(capacity: decimated * factor)
+  defer { input.deallocate(); a.deallocate(); b.deallocate() }
+  return filter.withUnsafeBufferPointer { f in
+    for trial in 0..<2000 {
+      for i in 0..<(history + decimated) { input[i] = Int32(r.edgy(-8_388_608, 8_388_607)) }
+      dovo_dts_lfe_interpolate(input, Int32(history), Int32(decimated), f.baseAddress!, Int32(factor), a)
+      DtsCoreDecoder.interpolateLfeReference(input, history: history, decimated: decimated, filter: f.baseAddress!,
+                                             factor: factor, out: b)
+      guard SimdHarness.same("dts.lfe\(factor)", a, b, decimated * factor, "trial \(trial)") else { return false }
+    }
+    SimdHarness.bench("dts LFE interpolation x\(factor)", iterations: 20000, reference: {
+      DtsCoreDecoder.interpolateLfeReference(input, history: history, decimated: decimated, filter: f.baseAddress!,
+                                             factor: factor, out: b)
+    }, kernel: {
+      dovo_dts_lfe_interpolate(input, Int32(history), Int32(decimated), f.baseAddress!, Int32(factor), a)
+    })
+    return true
+  }
 }
 
 private func simdTrueHdFilter() -> Bool {

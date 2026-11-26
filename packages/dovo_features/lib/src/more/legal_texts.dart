@@ -1,9 +1,8 @@
-// EXTENDED: S2-W (slice S2 share of INT-106: the Files & Media Home text, shown only in builds with
-// DOVO_FILES_HOME, BUILD_PLAN v1.2 §1A)
+// EXTENDED: S2-W (slice S2 share of INT-106: the Files & Media Home text, BUILD_PLAN v1.2 §1A)
 // EXTENDED: S3-W (slice S3 share of INT-106: documents, Open with Dovo and the iOS Share
-// Extension, in the same builds; ARCH v1.2 §5.2, §5.6, §9.3)
-// EXTENDED: S4-W (slice S4 share of INT-106: the PDF tools and saved signatures, in the same builds;
-// HOM plan §8.5, ARCH v1.2 §5.2, §9.1)
+// Extension; ARCH v1.2 §5.2, §5.6, §9.3)
+// EXTENDED: S4-W (slice S4 share of INT-106: the PDF tools and saved signatures; HOM plan §8.5,
+// ARCH v1.2 §5.2, §9.1)
 // EXTENDED: S5-W (slice S5 share of AIS-36/INT-106: imported fonts and caption presets of the rich
 // subtitles, in builds with DOVO_AUTO_CAPTIONS; AI_STUDIO_PLAN D-61, D-62; on-device only)
 
@@ -69,9 +68,7 @@ class LegalDocumentText {
 
 // ---- Files & Media Home (S2-W; ARCH v1.2 §5.2–§5.4, §9.4, §9.5) ----
 //
-// The bullets below join the policy and the terms only in builds with DOVO_FILES_HOME (the S2
-// release candidate and later), so a build without the Home never describes it. INT-106 folds them
-// into the final 1.2.0 text.
+// INT-106 folds the blocks below into the final 1.2.0 text.
 
 /// What the Files & Media Home stores ("What Dovo stores on your device").
 const List<LegalBullet> filesHomeStoredBullets = [
@@ -155,9 +152,6 @@ const LegalSection filesHomeTermsSection = LegalSection('Dovo folders', [
 ]);
 
 // ---- Documents and share-in (S3-W; ARCH v1.2 §3, §5.2, §5.6, §9.3) ----
-//
-// Same builds as the Files & Media Home text above (DOVO_FILES_HOME). INT-106 folds them into
-// the final 1.2.0 text.
 
 /// Files other apps hand to Dovo ("What Dovo stores on your device").
 const List<LegalBullet> documentsStoredBullets = [
@@ -209,9 +203,9 @@ const LegalSection documentsTermsSection = LegalSection('Documents', [
 
 // ---- PDF tools and saved signatures (S4-W; HOM plan §8.5, ARCH v1.2 §5.2, §9.1) ----
 //
-// Same builds as the blocks above (DOVO_FILES_HOME). The tools run where the platform's PDF
-// engine offers them (iPhone, iPad, Mac, Android); the text names no platform so it stays true as
-// the Android annotate and sign tools arrive. INT-106 folds them into the final 1.2.0 text.
+// The tools run where the platform's PDF engine offers them (iPhone, iPad, Mac, Android); the text
+// names no platform so it stays true as the Android annotate and sign tools arrive. INT-106 folds
+// them into the final 1.2.0 text.
 
 /// Saved signatures ("What Dovo stores on your device").
 const List<LegalBullet> pdfToolsStoredBullets = [
@@ -354,12 +348,12 @@ const LegalDocumentText privacyPolicyText = LegalDocumentText(
           'transcribed from your videos so captions can be adjusted later without transcribing again. They are '
           'never uploaded.',
         ),
-        if (FeatureFlags.filesHome) ...filesHomeStoredBullets,
-        if (FeatureFlags.filesHome) ...documentsStoredBullets,
-        if (FeatureFlags.filesHome) ...pdfToolsStoredBullets,
+        ...filesHomeStoredBullets,
+        ...documentsStoredBullets,
+        ...pdfToolsStoredBullets,
         if (FeatureFlags.richSubtitles) ...richSubtitlesStoredBullets,
       ]),
-      if (FeatureFlags.filesHome) LegalBlock.paragraph(filesHomeBackupText),
+      LegalBlock.paragraph(filesHomeBackupText),
       LegalBlock.paragraph(
         'This information stays on your device. It is not uploaded, synced or shared, and we cannot see it.',
       ),
@@ -443,9 +437,9 @@ const LegalDocumentText privacyPolicyText = LegalDocumentText(
           lead: 'Notifications (Android)',
           'Used only to show export and caption progress while Dovo is in the background, if you allow it.',
         ),
-        if (FeatureFlags.filesHome) ...filesHomePermissionBullets,
-        if (FeatureFlags.filesHome) ...documentsPermissionBullets,
-        if (FeatureFlags.filesHome) ...pdfToolsPermissionBullets,
+        ...filesHomePermissionBullets,
+        ...documentsPermissionBullets,
+        ...pdfToolsPermissionBullets,
         if (FeatureFlags.richSubtitles) ...richSubtitlesPermissionBullets,
       ]),
     ]),
@@ -473,8 +467,8 @@ const LegalDocumentText privacyPolicyText = LegalDocumentText(
           'On computers, uninstalling may leave its saved settings behind. Clear your profile in Settings › '
           'Profile and your history in Settings › Storage & history first.',
         ),
-        if (FeatureFlags.filesHome) ...filesHomeChoiceBullets,
-        if (FeatureFlags.filesHome) ...pdfToolsChoiceBullets,
+        ...filesHomeChoiceBullets,
+        ...pdfToolsChoiceBullets,
         if (FeatureFlags.richSubtitles) ...richSubtitlesChoiceBullets,
       ]),
     ]),
@@ -537,9 +531,9 @@ const LegalDocumentText termsOfUseText = LegalDocumentText(
       ),
     ]),
     if (FeatureFlags.richSubtitles) richSubtitlesTermsSection,
-    if (FeatureFlags.filesHome) filesHomeTermsSection,
-    if (FeatureFlags.filesHome) documentsTermsSection,
-    if (FeatureFlags.filesHome) pdfToolsTermsSection,
+    filesHomeTermsSection,
+    documentsTermsSection,
+    pdfToolsTermsSection,
     LegalSection('Auto captions', [
       LegalBlock.paragraph(
         'On iPhone, iPad and Android, automatically created captions may contain mistakes. Review them before you '

@@ -6,7 +6,6 @@ import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../controllers/providers.dart';
-import '../flags.dart';
 import '../library/home/home_tabs.dart' show HomeTab;
 import '../library/library_controller.dart';
 import '../library/library_format.dart';
@@ -47,7 +46,7 @@ export 'storage_usage.dart'
 /// Library files are never deleted from here: each type offers Manage, which opens its library tab
 /// ([onOpenLibraryTab]), and only Recently deleted can be emptied. Caches and history are cleared
 /// after a confirmation. Photos, documents, other files, Recently deleted, thumbnails, recent files
-/// and saved signatures appear with DOVO_FILES_HOME; storage kept by other packages (the video
+/// and saved signatures appear once the library is open; storage kept by other packages (the video
 /// editor, the speech model) comes in through [storageContributorsProvider] (ARCH §17.10).
 ///
 /// Sizes are measured off the UI isolate, kept for the next visit and measured again whenever the
@@ -147,8 +146,6 @@ class _DovoStorageScreenState extends ConsumerState<DovoStorageScreen> {
     _cancelContributors();
     super.dispose();
   }
-
-  bool get _filesHome => FeatureFlags.filesHomeEnabled;
 
   void _remember() {
     ref.read(_storageCacheProvider.notifier).state =
@@ -420,13 +417,13 @@ class _DovoStorageScreenState extends ConsumerState<DovoStorageScreen> {
 
   VoidCallback? _manage(HomeTab tab) {
     final open = widget.onOpenLibraryTab;
-    return open == null || !_filesHome ? null : () => open(tab);
+    return open == null ? null : () => open(tab);
   }
 
   List<_Row> _libraryRows() {
     final usage = _usage;
     final device = usage?.deviceVideos;
-    final library = _filesHome ? _inventory?.library : null;
+    final library = _inventory?.library;
     final libraryVideos = library?.of(StorageLibraryType.videos) ?? const FolderUsage();
     final videos = FolderUsage(
       files: (device?.files ?? 0) + libraryVideos.files,
@@ -497,7 +494,7 @@ class _DovoStorageScreenState extends ConsumerState<DovoStorageScreen> {
   }
 
   List<_Row> _cacheRows() {
-    final thumbnails = _filesHome ? _inventory?.thumbnails : null;
+    final thumbnails = _inventory?.thumbnails;
     final cache = _usage?.cache;
     return [
       if (thumbnails != null)
@@ -532,7 +529,7 @@ class _DovoStorageScreenState extends ConsumerState<DovoStorageScreen> {
   List<_Row> _privacyRows(LibraryState library, List<MediaRef> resumable) {
     final loaded = library.hasLoaded;
     String count(int value, String noun) => loaded ? formatCount(value, noun) : '…';
-    final inventory = _filesHome ? _inventory : null;
+    final inventory = _inventory;
     final recents = inventory?.library?.recentFiles;
     final signatures = inventory?.signatures;
     return [
@@ -678,7 +675,7 @@ class _DovoStorageScreenState extends ConsumerState<DovoStorageScreen> {
   }
 
   String _libraryHint(BuildContext context) {
-    final library = _filesHome && _inventory?.library != null;
+    final library = _inventory?.library != null;
     final intro = library
         ? 'Dovo never deletes library files from here. Use Manage to remove them in the library; '
             'Recently deleted keeps them for 30 days.'
@@ -700,7 +697,7 @@ class _DovoStorageScreenState extends ConsumerState<DovoStorageScreen> {
     final label = row.actionLabel;
     final enabled = row.onAction != null && !_busy;
     final Widget? trailing = row.measuring
-        ? const Padding(padding: EdgeInsets.all(DovoSpacing.sm), child: DovoSpinner(size: 18))
+        ? const DovoSpinner(size: 18)
         : label == null
             ? null
             : KeyedSubtree(
@@ -713,7 +710,7 @@ class _DovoStorageScreenState extends ConsumerState<DovoStorageScreen> {
               );
     return DovoLibraryRow(
       key: ValueKey('storage-row-${row.id}'),
-      leading: DovoIconTile(row.icon, size: 40),
+      leading: DovoIconTile(row.icon),
       title: row.title,
       subtitle: row.subtitle,
       subtitleMaxLines: 3,
@@ -760,7 +757,7 @@ class StorageSummaryCard extends StatelessWidget {
     return DovoSurface(
       key: const ValueKey('storage-summary'),
       shadow: DovoShadow.subtle,
-      padding: const EdgeInsets.all(DovoSpacing.lg),
+      padding: const EdgeInsets.all(DovoRowMetrics.inset),
       child: Semantics(
         container: true,
         liveRegion: true,

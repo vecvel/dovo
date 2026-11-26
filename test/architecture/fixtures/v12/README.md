@@ -26,7 +26,7 @@ Kotlin alike), and the test runs every rule against each tree and expects exactl
 | `r29_editor_imports_library` | 29 (×2) | `dovo_editor` depending on `dovo_library` and importing `dovo_documents` |
 | `r30_v12_logs_content` | 30 (×4) | logging an interpolated path, a document text, a Swift `\(name)` and a Kotlin `$label` |
 | `r31_v12_material_chrome` | 31 (×3) | `Switch` in documents, `Card` in a new Home tab, `Slider` in a photo tool panel |
-| `rF_flag_read_outside_flags_file` | F (×2) | `DOVO_FILES_HOME` read in a Home file and `DOVO_BEAUTY` in `editor_availability.dart` |
+| `rF_flag_read_outside_flags_file` | F (×2) | `DOVO_PHOTO_EDITOR` read in a Home file and `DOVO_BEAUTY` in `editor_availability.dart` |
 
 Adding a fixture: create the directory, add it to `v12FixtureExpectations` (and to
 `v12FixtureViolationCounts` when the count matters), and add a row here.

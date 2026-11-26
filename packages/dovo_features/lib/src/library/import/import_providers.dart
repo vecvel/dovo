@@ -1,7 +1,7 @@
 // OWNER: HOM-20
 //
 // Riverpod side of import (ARCH v1.2 §5.6): the import service over the open library store (none
-// with DOVO_FILES_HOME off, so the 1.1 screens never see it), the picker and the extra copiers
+// while no store is open), the picker and the extra copiers
 // the app root installs, and the live queue the import sheet shows. Creating the service resumes
 // any import an earlier run left half-done (the app was killed) and sweeps stale staged copies.
 

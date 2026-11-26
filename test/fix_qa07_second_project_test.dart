@@ -17,7 +17,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo/app.dart';
-import 'package:dovo/edit_hub/edit_hub_screen.dart';
 import 'package:dovo/main.dart' show editorAppOverrides;
 import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor_core/store.dart' show StoreRoots;
@@ -25,6 +24,7 @@ import 'package:dovo_editor_core/testing.dart' show MemoryStoreFs;
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show PickedMedia;
 import 'package:dovo_editor_core/model.dart' show MediaKind, MediaOrigin, MediaProbe;
 import 'package:dovo_editor_engine_api/testing.dart' show FakeEditorEngine;
+import 'package:dovo_features/edit_hub.dart';
 import 'package:dovo_transcription/testing.dart' show FakeTranscriptionService;
 
 import 'library_test_utils.dart';

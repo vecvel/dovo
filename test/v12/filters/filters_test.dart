@@ -33,7 +33,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../library_test_utils.dart';
-import '../home_shell/home_shell_support.dart' show finishHome, useFilesHome;
+import '../home_shell/home_shell_support.dart' show finishHome;
 import 'filters_support.dart';
 import '../../tooltip_finder.dart';
 
@@ -90,7 +90,6 @@ void main() {
     });
 
     testWidgets('the Home strip has no Documents tab with the S2 slots', (tester) async {
-      useFilesHome(true);
       useSurface(tester, const TestSurface(Size(1280, 800), 1.0));
       final env = await LibraryTestEnv.create();
       Widget body(BuildContext _) => const SizedBox();

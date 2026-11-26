@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # OWNER: HOM-15
 # home-preservation CI job, the merge gate of ARCH v1.2 V2-32 (BUILD_PLAN v1.2 HOM-15). Runs the
-# player and library regression suite test/v12/preservation/suite_test.dart: the 1.1 Home, player,
-# queue, library and incoming-media tests plus HOM-06…HOM-08, with DOVO_FILES_HOME off and on.
+# library regression suite test/v12/preservation/suite_test.dart: the HOM-06…HOM-08 hub, playlist
+# and folder tests of the Files & Media Home.
 # INT-101's `home-preservation` job calls it on every PR touching
 # packages/dovo_features/lib/src/library/**, packages/dovo_platform/** or
 # packages/dovo_library*/**.
@@ -42,7 +42,7 @@ if [ ! -f "$repo/$suite" ]; then
 fi
 
 if [ "$mode" = "run" ]; then
-  group "home preservation suite (DOVO_FILES_HOME off and on)"
+  group "home preservation suite"
   run_suite "$repo" "$@"
   endgroup
   exit 0
@@ -69,7 +69,7 @@ if ! grep -qF "$label" "$scratch/$target"; then
 fi
 
 group "self-check: plant a changed Continue watching label"
-# Replace only the first occurrence (the 1.1 hub header), portable across BSD and GNU sed.
+# Replace only the first occurrence (the hub header), portable across BSD and GNU sed.
 awk -v from="$label" -v to="$planted" '!done && index($0, from) { sub(from, to); done = 1 } { print }' \
   "$scratch/$target" > "$scratch/$target.planted"
 mv "$scratch/$target.planted" "$scratch/$target"

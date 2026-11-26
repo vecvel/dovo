@@ -5,7 +5,7 @@
 // per library revision and rows are read a page at a time as the list builds them, so a
 // 50,000-entry library costs one COUNT and the visible pages (HOM-14). Each provider watches
 // [libraryRevisionProvider], so a write (create, rename, move, delete, restore) re-reads in the
-// frame after it lands. Without a store (DOVO_FILES_HOME off, or not opened yet) every
+// frame after it lands. Without a store (not opened yet, or it could not be) every
 // provider yields null or empty.
 
 import 'package:dovo_library/dovo_library.dart';

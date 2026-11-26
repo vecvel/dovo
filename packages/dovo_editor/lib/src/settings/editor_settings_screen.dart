@@ -86,7 +86,7 @@ class EditorSettingsScreen extends ConsumerWidget {
                     children: [
                       DovoSwitchRow(
                         key: const ValueKey('editor-settings-center-playhead'),
-                        leading: const DovoIconTile(DovoIcons.centre, size: 40),
+                        leading: const DovoIconTile(DovoIcons.centre),
                         title: SettingsStrings.centerPlayheadTitle,
                         subtitle: SettingsStrings.centerPlayheadSubtitle,
                         value: prefs.centerPlayheadOnTouch,
@@ -94,7 +94,7 @@ class EditorSettingsScreen extends ConsumerWidget {
                       ),
                       DovoSwitchRow(
                         key: const ValueKey('editor-settings-snapping-haptics'),
-                        leading: const DovoIconTile(DovoIcons.haptics, size: 40),
+                        leading: const DovoIconTile(DovoIcons.haptics),
                         title: SettingsStrings.snappingHapticsTitle,
                         subtitle: SettingsStrings.snappingHapticsSubtitle,
                         value: prefs.snappingHaptics,
@@ -171,44 +171,38 @@ class _ChoiceSetting<T> extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(DovoSpacing.xs, DovoSpacing.xs, DovoSpacing.xs, 0),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                DovoIconTile(icon, size: 40),
-                const SizedBox(width: DovoSpacing.md),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 1),
-                      Semantics(
-                        header: true,
-                        child: Text(
-                          title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: DovoTextStyles.headline.copyWith(fontWeight: FontWeight.w500),
-                        ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              DovoIconTile(icon, size: 40),
+              const SizedBox(width: DovoSpacing.md),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 1),
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: DovoTextStyles.headline.copyWith(fontWeight: FontWeight.w500),
                       ),
-                      const SizedBox(height: 3),
-                      Text(description, style: DovoTextStyles.caption.copyWith(fontSize: 13, height: 1.3)),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(description, style: DovoTextStyles.caption.copyWith(fontSize: 13, height: 1.3)),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
           const SizedBox(height: DovoSpacing.md),
           DovoSegmentedControl<T>(value: value, options: options, onChanged: (next) => onChanged(next)),
           if (hint case final hint?) ...[
             const SizedBox(height: DovoSpacing.sm),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.xs),
-              child: Text(hint, style: DovoTextStyles.caption.copyWith(fontSize: 13, height: 1.3)),
-            ),
+            Text(hint, style: DovoTextStyles.caption.copyWith(fontSize: 13, height: 1.3)),
           ],
         ],
       ),

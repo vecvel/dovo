@@ -68,7 +68,9 @@ enum NativeFormats {
 
   // MARK: - Video
 
-  static func video(_ t: MediaTrack) -> CMVideoFormatDescription? {
+  /// The format description of video track [t]; [baseLayer]: a Dolby Vision stream as its plain
+  /// HEVC base layer (the pictures as coded, without the Dolby Vision processing).
+  static func video(_ t: MediaTrack, baseLayer: Bool = false) -> CMVideoFormatDescription? {
     if let codec = mpegVideoCodecs[t.codecId] { return mpegVideo(t, codec) }
     if t.codecId == "V_VP9" { return vp9(t) }
     if t.codecId == "V_AV1" { return av1(t) }
@@ -78,7 +80,7 @@ enum NativeFormats {
     var extensions = colourExtensions(t)
     addPixelAspect(t, to: &extensions)
     // Dolby Vision on HEVC: the full picture where the device decodes it, else the base layer.
-    if codec == kCMVideoCodecType_HEVC, let dv = t.dolbyVision, hardwareDecodes(kCMVideoCodecType_DolbyVisionHEVC) {
+    if !baseLayer, codec == kCMVideoCodecType_HEVC, let dv = t.dolbyVision, hardwareDecodes(kCMVideoCodecType_DolbyVisionHEVC) {
       var dvExtensions = extensions
       dvExtensions[kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms] = [atom: config, dv.type: dv.record]
       if let description = make(kCMVideoCodecType_DolbyVisionHEVC, t, dvExtensions) { return description }

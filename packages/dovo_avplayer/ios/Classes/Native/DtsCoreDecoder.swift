@@ -938,27 +938,25 @@ final class DtsCoreDecoder: NativePcmDecoder {
   /// lower half of the phases and, mirrored, the upper half; at 96 kHz the result is upsampled 2×.
   private func interpolateLfe(_ h: DtsCoreHeader, wide: Bool) {
     let factor = h.lfeFlag == 2 ? 64 : 128
-    let taps = 512 / factor
     let decimated = h.blocks * 32 / factor
     let produced = h.samples
     let history = Self.lfeHistory
     let f = h.lfeFlag == 2 ? DtsTables.lfe : DtsTables.lfe128
-    let half = factor / 2
-    f.withUnsafeBufferPointer { f in
-      lfeSamples.withUnsafeBufferPointer { s in
-        lfeScratch.withUnsafeMutableBufferPointer { out in
-          for d in 0..<decimated {
-            let cur = history + d, o = d * factor
-            for j in 0..<half {
-              var a: Int64 = 0, c: Int64 = 0
-              for k in 0..<taps {
-                let x = Int64(s[cur - k])
-                a += Int64(f[j * taps + k]) * x
-                c += Int64(f[255 - j * taps - k]) * x
-              }
-              out[o + j] = DtsFixed.clip23(DtsFixed.norm(a, 23))
-              out[o + half + j] = DtsFixed.clip23(DtsFixed.norm(c, 23))
-            }
+    if NativeSimd.enabled {
+      f.withUnsafeBufferPointer { f in
+        lfeSamples.withUnsafeBufferPointer { s in
+          lfeScratch.withUnsafeMutableBufferPointer { out in
+            dovo_dts_lfe_interpolate(s.baseAddress!, Int32(history), Int32(decimated), f.baseAddress!, Int32(factor),
+                                     out.baseAddress!)
+          }
+        }
+      }
+    } else {
+      f.withUnsafeBufferPointer { f in
+        lfeSamples.withUnsafeBufferPointer { s in
+          lfeScratch.withUnsafeMutableBufferPointer { out in
+            Self.interpolateLfeReference(s.baseAddress!, history: history, decimated: decimated, filter: f.baseAddress!,
+                                         factor: factor, out: out.baseAddress!)
           }
         }
       }
@@ -981,6 +979,25 @@ final class DtsCoreDecoder: NativePcmDecoder {
         lfeUpsampleLast = previous
       } else {
         for i in 0..<min(produced, o.count) { o[i] = lfeScratch[i] }
+      }
+    }
+  }
+
+  /// The Swift reference of the LFE interpolation (the kernel checks compare against it).
+  static func interpolateLfeReference(_ s: UnsafePointer<Int32>, history: Int, decimated: Int, filter f: UnsafePointer<Int32>,
+                                      factor: Int, out: UnsafeMutablePointer<Int32>) {
+    let taps = 512 / factor, half = factor / 2
+    for d in 0..<decimated {
+      let cur = history + d, o = d * factor
+      for j in 0..<half {
+        var a: Int64 = 0, c: Int64 = 0
+        for k in 0..<taps {
+          let x = Int64(s[cur - k])
+          a += Int64(f[j * taps + k]) * x
+          c += Int64(f[255 - j * taps - k]) * x
+        }
+        out[o + j] = DtsFixed.clip23(DtsFixed.norm(a, 23))
+        out[o + half + j] = DtsFixed.clip23(DtsFixed.norm(c, 23))
       }
     }
   }

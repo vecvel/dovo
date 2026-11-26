@@ -745,7 +745,7 @@ class _ImportMediaSheetState extends ConsumerState<ImportMediaSheet> {
       container: true,
       child: DovoIconHeading(
         key: const ValueKey('import-header'),
-        leading: DovoIconTile(icon, color: color, size: 40),
+        leading: DovoIconTile(icon, color: color),
         title: Text(title, style: DovoTextStyles.headline.copyWith(fontWeight: FontWeight.w600)),
         message: message == null
             ? null

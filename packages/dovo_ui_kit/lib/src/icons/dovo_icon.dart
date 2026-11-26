@@ -72,6 +72,20 @@ class DovoIcon extends Icon {
 }
 
 /// Paints a [DovoIconDrawing] in one colour, scaled from its 24-unit grid to the canvas.
+/// Paints [icon] from its vector drawing, [size] square and centred at [center], in [color],
+/// straight onto [canvas]: for canvases that host no widgets (the editor's timeline and preview
+/// overlays). An icon must never be drawn as its code point in text: Dovo's icons sit in the
+/// private-use range, which iOS's emoji font fills with old carrier emoji. Nothing is drawn for an
+/// icon without a drawing.
+void paintDovoIcon(Canvas canvas, IconData icon, {required Offset center, required double size, required Color color}) {
+  final drawing = DovoIconData.drawingOf(icon);
+  if (drawing == null || size <= 0) return;
+  canvas.save();
+  canvas.translate(center.dx - size / 2, center.dy - size / 2);
+  DovoIconPainter(drawing: drawing, color: color).paint(canvas, Size.square(size));
+  canvas.restore();
+}
+
 class DovoIconPainter extends CustomPainter {
   DovoIconPainter({required this.drawing, required this.color, this.mirror = false, this.shadows});
 

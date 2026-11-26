@@ -282,7 +282,7 @@ class ProfileCard extends ConsumerWidget {
       semanticLabel: empty ? 'Set up your profile' : 'Profile: $title. $subtitle',
       child: DovoSurface(
         shadow: DovoShadow.subtle,
-        padding: const EdgeInsetsDirectional.fromSTEB(14, 14, 8, 14),
+        padding: const EdgeInsets.all(DovoRowMetrics.inset),
         child: Row(
           children: [
             ProfileAvatar(initials: profile.initials, size: 52),
@@ -310,8 +310,8 @@ class ProfileCard extends ConsumerWidget {
                 ],
               ),
             ),
-            const SizedBox(width: DovoSpacing.xs),
-            const SettingsChevron(),
+            const SizedBox(width: DovoRowMetrics.trailingGap),
+            const DovoRowChevron(),
           ],
         ),
       ),
@@ -331,35 +331,32 @@ class _DoubleTapSeekSetting extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(DovoSpacing.xs, DovoSpacing.xs, DovoSpacing.xs, 0),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const DovoIconTile(DovoIcons.touch, size: 40),
-                const SizedBox(width: DovoSpacing.md),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 1),
-                      Text(
-                        'Double-tap to seek',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: DovoTextStyles.headline.copyWith(fontWeight: FontWeight.w500),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        'Double-tap the left or right of the video to jump back or forward by $seconds seconds.',
-                        style: DovoTextStyles.caption.copyWith(fontSize: 13, height: 1.3),
-                      ),
-                    ],
-                  ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const DovoIconTile(DovoIcons.touch, size: 40),
+              const SizedBox(width: DovoSpacing.md),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 1),
+                    Text(
+                      'Double-tap to seek',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: DovoTextStyles.headline.copyWith(fontWeight: FontWeight.w500),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'Double-tap the left or right of the video to jump back or forward by $seconds seconds.',
+                      style: DovoTextStyles.caption.copyWith(fontSize: 13, height: 1.3),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
           const SizedBox(height: DovoSpacing.md),
           DovoSegmentedControl<int>(

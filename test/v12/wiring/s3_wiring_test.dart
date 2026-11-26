@@ -1,14 +1,12 @@
 // OWNER: S3-W
 //
 // BUILD_PLAN v1.2 §1A, S3 gate "Wiring and legal": the S3 features (Documents: view and share-in)
-// are reachable in the real app (DovoApp with the app router) behind DOVO_FILES_HOME, and
-// nothing changes without it:
+// are reachable in the real app (DovoApp with the app router):
 //
-// * flag off: no S3 override, no interceptor on the incoming-media bridge;
-// * flag on, runtime: the viewers per platform (PDF on iOS, macOS and Android; Quick Look on iOS and
+// * runtime: the viewers per platform (PDF on iOS, macOS and Android; Quick Look on iOS and
 //   macOS; built-in viewers only on Windows and Linux), the linked-document scan, and on iOS only
 //   the Share Extension inbox (App Group port, change events, staging under the support folder);
-// * flag on, app: the Documents tab lists Dovo and linked-folder documents; a PDF opens in the
+// * app: the Documents tab lists Dovo and linked-folder documents; a PDF opens in the
 //   registered PDF viewer through the router and lands in Recents; an unknown type gets the file
 //   card; audio plays in the player; a linked document opens read-only; the inbox host runs the
 //   importer when the Home mounts; Open with routes a PDF to the import-and-view path and leaves a
@@ -29,7 +27,6 @@ import 'package:dovo/wiring/files_home_wiring.dart';
 import 'package:dovo/wiring/shared_open_wiring.dart';
 import 'package:dovo_documents/dovo_documents.dart';
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/library/import/import_providers.dart' show importPageCounterProvider;
 import 'package:dovo_features/src/library/filters/filter_providers.dart' show linkedDocumentsProvider;
 import 'package:dovo_features/src/player/dovo_player_actions.dart';
@@ -124,9 +121,7 @@ class _App {
   }
 
   Future<void> tab(HomeTab tab) async {
-    await tester.ensureVisible(find.byKey(homeTabKey(tab)));
-    await tester.pump();
-    await tester.tap(find.byKey(homeTabKey(tab)));
+    await tapHomeTab(tester, tab);
     await pumpFrames(tester, count: 8);
     expect(tester.takeException(), isNull);
   }
@@ -151,11 +146,9 @@ Future<Map<String, FileEntry>> _seed(FixtureLibrary lib, WidgetTester tester) as
   return out;
 }
 
-/// Boots the app with the flag on over an in-process fixture library, with the fake PDF viewer,
+/// Boots the app over an in-process fixture library, with the fake PDF viewer,
 /// one linked document and an [inbox].
 Future<_App> _pumpApp(WidgetTester tester, {double textScale = 1.0, _Inbox? inbox, List<Override> overrides = const []}) async {
-  FeatureFlags.debugFilesHomeOverride = true;
-  addTearDown(FeatureFlags.debugReset);
   final env = await LibraryTestEnv.create();
   final lib = await FixtureLibrary.open(tester);
   final entries = await _seed(lib, tester);
@@ -206,43 +199,9 @@ final class _ProbePdfs implements PdfDocuments {
 }
 
 void main() {
-  tearDown(() {
-    FeatureFlags.debugReset();
-    IncomingMediaBridge.interceptor = null;
-  });
+  tearDown(() => IncomingMediaBridge.interceptor = null);
 
-  group('flag off', () {
-    test('no S3 override and no Open with interceptor', () {
-      FeatureFlags.debugFilesHomeOverride = false;
-      expect(documentsWired, isFalse);
-      for (final platform in TargetPlatform.values) {
-        expect(documentsOverrides(platform: platform, support: '/s'), isEmpty, reason: platform.name);
-      }
-      for (final platform in [TargetPlatform.android, TargetPlatform.windows, TargetPlatform.linux]) {
-        expect(installIncomingDocumentOpen(appNavigatorKey, openEntry: (_, __, ___) async {}, platform: platform), isFalse);
-        expect(IncomingMediaBridge.interceptor, isNull, reason: platform.name);
-      }
-    });
-
-    test('iOS and macOS: photos and documents opened with Dovo are claimed, not imported or played', () async {
-      FeatureFlags.debugFilesHomeOverride = false;
-      for (final platform in [TargetPlatform.iOS, TargetPlatform.macOS]) {
-        IncomingMediaBridge.interceptor = null;
-        var opened = 0;
-        expect(installIncomingDocumentOpen(appNavigatorKey, openEntry: (_, __, ___) async => opened++, platform: platform), isFalse);
-        final claim = IncomingMediaBridge.interceptor!;
-        for (final doc in ['/tmp/Guide.pdf', 'file:///tmp/Notes.docx', '/tmp/a.txt', '/tmp/IMG_1.jpg']) {
-          expect(await claim(doc), isTrue, reason: '$doc on ${platform.name}');
-        }
-        for (final media in ['/tmp/clip.mp4', 'https://example.com/live.m3u8', 'dovo://open?url=https://e.com/a.mp4']) {
-          expect(await claim(media), isFalse, reason: '$media keeps the 1.1 path on ${platform.name}');
-        }
-        expect(opened, 0);
-      }
-    });
-  });
-
-  group('flag on: the runtime', () {
+  group('the runtime', () {
     test('viewers per platform: PDF on Apple and Android, Quick Look on Apple, built-in elsewhere', () {
       Set<ViewerKind> kinds(TargetPlatform p) => documentViewerSetupFor(p).viewers.keys.toSet();
       expect(kinds(TargetPlatform.iOS), {ViewerKind.pdf, ViewerKind.quickLook});
@@ -262,7 +221,6 @@ void main() {
     });
 
     test('the iOS app installs the Share Extension inbox; other platforms do not', () {
-      FeatureFlags.debugFilesHomeOverride = true;
       ProviderContainer containerFor(TargetPlatform p) => ProviderContainer(
             overrides: documentsOverrides(platform: p, support: '/support', excludeStagingFromBackup: false),
           );
@@ -282,7 +240,6 @@ void main() {
     });
 
     test('the import counts PDF pages where dovo_pdf runs (FIX-S3Q-4)', () async {
-      FeatureFlags.debugFilesHomeOverride = true;
       ProviderContainer containerFor(TargetPlatform p, {PdfDocuments? pdf}) {
         final c = ProviderContainer(overrides: documentsOverrides(platform: p, support: '/support', pdf: pdf, excludeStagingFromBackup: false));
         addTearDown(c.dispose);
@@ -302,9 +259,6 @@ void main() {
       // A locked or unreadable PDF records no count.
       expect(await pdfPageCounter(_ProbePdfs(const PdfProbe(canOpen: true, encrypted: true)))('/a.pdf'), isNull);
       expect(await pdfPageCounter(_ProbePdfs(const PdfProbe(canOpen: false)))('/a.pdf'), isNull);
-      // Flag off: nothing.
-      FeatureFlags.debugFilesHomeOverride = false;
-      expect(documentsOverrides(platform: TargetPlatform.iOS, support: '/s', pdf: _ProbePdfs(const PdfProbe(canOpen: true))), isEmpty);
     });
 
     test('library documents become viewer files with their type for Quick Look and sharing', () {
@@ -372,7 +326,7 @@ void main() {
     });
   });
 
-  group('flag on: the app', () {
+  group('the app', () {
     testWidgets('the Documents tab lists Dovo and linked documents; a PDF opens in the PDF viewer and lands in Recents',
         (tester) async {
       useSurface(tester, const TestSurface(Size(390, 1400), 1.0));
@@ -449,7 +403,7 @@ void main() {
         if (staging.existsSync()) staging.deleteSync(recursive: true);
       });
       final opened = <FileEntry>[];
-      expect(installIncomingDocumentOpen(appNavigatorKey, openEntry: (context, read, entry) async => opened.add(entry)), isTrue);
+      installIncomingDocumentOpen(appNavigatorKey, openEntry: (context, read, entry) async => opened.add(entry));
       final src = Directory.systemTemp.createTempSync('s3-open-shared');
       addTearDown(() => src.deleteSync(recursive: true));
       final first = File('${src.path}/Shared.pdf')..writeAsBytesSync(List<int>.filled(96, 3));
@@ -477,10 +431,7 @@ void main() {
       useSurface(tester, const TestSurface(Size(390, 844), 1.0));
       final app = await _pumpApp(tester);
       final opened = <FileEntry>[];
-      expect(
-        installIncomingDocumentOpen(appNavigatorKey, openEntry: (context, read, entry) async => opened.add(entry)),
-        isTrue,
-      );
+      installIncomingDocumentOpen(appNavigatorKey, openEntry: (context, read, entry) async => opened.add(entry));
       final claim = IncomingMediaBridge.interceptor!;
       expect(await tester.runAsync(() => claim('https://example.invalid/movie.mp4')), isFalse);
       final src = Directory.systemTemp.createTempSync('s3-open-with');
@@ -503,7 +454,7 @@ void main() {
     testWidgets('Open with: a local video asks Play or Import; Play leaves it to the player', (tester) async {
       useSurface(tester, const TestSurface(Size(390, 844), 1.0));
       final app = await _pumpApp(tester);
-      expect(installIncomingDocumentOpen(appNavigatorKey, openEntry: (context, read, entry) async {}), isTrue);
+      installIncomingDocumentOpen(appNavigatorKey, openEntry: (context, read, entry) async {});
       final claim = IncomingMediaBridge.interceptor!;
       final src = Directory.systemTemp.createTempSync('s3-open-with-video');
       addTearDown(() => src.deleteSync(recursive: true));
@@ -520,7 +471,7 @@ void main() {
     });
   });
 
-  group('flag on: review fixes', () {
+  group('review fixes', () {
     testWidgets('the viewer route gives every text the kit style (no fallback underline, FIX-S3Q-2)', (tester) async {
       useSurface(tester, const TestSurface(Size(390, 1400), 1.0));
       final app = await _pumpApp(tester);
@@ -547,7 +498,7 @@ void main() {
       useSurface(tester, const TestSurface(Size(390, 844), 1.0));
       final app = await _pumpApp(tester);
       final opened = <FileEntry>[];
-      expect(installIncomingDocumentOpen(appNavigatorKey, openEntry: (context, read, entry) async => opened.add(entry)), isTrue);
+      installIncomingDocumentOpen(appNavigatorKey, openEntry: (context, read, entry) async => opened.add(entry));
       final claim = IncomingMediaBridge.interceptor!;
       final src = Directory.systemTemp.createTempSync('s3-open-with-fail');
       addTearDown(() => src.deleteSync(recursive: true));
@@ -585,7 +536,7 @@ void main() {
     });
   });
 
-  group('flag on: file actions for documents (FIX-S3Q-1)', () {
+  group('file actions for documents (FIX-S3Q-1)', () {
     testWidgets('the row menu offers Open and "More actions…", which opens the file menu', (tester) async {
       useSurface(tester, const TestSurface(Size(390, 1400), 1.0));
       final app = await _pumpApp(tester);
@@ -625,7 +576,7 @@ void main() {
     });
   });
 
-  group('flag on: no overflow', () {
+  group('no overflow', () {
     for (final width in [280.0, 375.0, 1280.0]) {
       for (final scale in [0.85, 1.35]) {
         testWidgets('Documents tab and file card at ${width.toInt()} px @${scale}x', (tester) async {

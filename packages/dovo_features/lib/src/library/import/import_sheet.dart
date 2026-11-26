@@ -5,9 +5,8 @@
 // `Imported`), and one progress row per item with its bytes, a cancel button, the "Already in
 // Dovo: keep both or skip?" question and the outcome. Kit components only, Figtree through the
 // kit theme, dark surfaces, ≥ 44 px targets, semantics labels on every control, no overflow at
-// 280–1280 px and text scale 0.85–1.35 (test/v12/import/). Without a library store
-// (DOVO_FILES_HOME off) the sheet says import is unavailable and offers nothing; nothing in
-// the 1.1 Home opens it.
+// 280–1280 px and text scale 0.85–1.35 (test/v12/import/). Without a library store (it could not
+// be opened) the sheet says import is unavailable and offers nothing.
 
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
@@ -329,7 +328,7 @@ class _FolderChooser extends StatelessWidget {
       final isSelected = f == null ? (selected == null || selected == imported?.id) : f.id == selected;
       return DovoListTile(
         key: ValueKey('import-folder-${id?.value ?? 'imported'}'),
-        padding: EdgeInsetsDirectional.only(start: 12 + 16.0 * (depth > 4 ? 4 : depth), end: 12, top: 6, bottom: 6),
+        padding: EdgeInsetsDirectional.only(start: 12 + 16.0 * (depth > 4 ? 4 : depth), end: 12),
         leading: DovoIconTile(f == null ? DovoIcons.import : DovoIcons.folder),
         title: name,
         borderRadius: BorderRadius.zero,

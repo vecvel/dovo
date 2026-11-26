@@ -94,10 +94,90 @@ static inline void addRow4(uint8_t *row, V r) {
 #endif
 }
 
+#if defined(__ARM_NEON)
+
+// MARK: - Eight 16-bit lanes
+
+// 8x8 blocks whose coefficients stay within dovo_vp9_s16_limit run on eight 16-bit lanes: twice
+// the lanes of the 32-bit path, with products and their sums still in 32 bits, so the result is the
+// reference's bit for bit (the generator proves the limit from every step's exact linear form).
+// Larger blocks gain nothing from it and stay on the 32-bit path.
+#include "dovo_vp9_butterflies16.inc"
+
+static inline void transform16(int16x8_t *t, int adst) {
+  if (adst) dovo_vp9_iadst8_s16(t); else dovo_vp9_idct8_s16(t);
+}
+
+static inline void transpose8x8s16(int16x8_t *r) {
+  const int16x8x2_t a = vtrnq_s16(r[0], r[1]), b = vtrnq_s16(r[2], r[3]);
+  const int16x8x2_t c = vtrnq_s16(r[4], r[5]), d = vtrnq_s16(r[6], r[7]);
+  const int32x4x2_t e = vtrnq_s32(vreinterpretq_s32_s16(a.val[0]), vreinterpretq_s32_s16(b.val[0]));
+  const int32x4x2_t f = vtrnq_s32(vreinterpretq_s32_s16(a.val[1]), vreinterpretq_s32_s16(b.val[1]));
+  const int32x4x2_t g = vtrnq_s32(vreinterpretq_s32_s16(c.val[0]), vreinterpretq_s32_s16(d.val[0]));
+  const int32x4x2_t h = vtrnq_s32(vreinterpretq_s32_s16(c.val[1]), vreinterpretq_s32_s16(d.val[1]));
+#define LO(x, y) vreinterpretq_s16_s64(vtrn1q_s64(vreinterpretq_s64_s32(x), vreinterpretq_s64_s32(y)))
+#define HI(x, y) vreinterpretq_s16_s64(vtrn2q_s64(vreinterpretq_s64_s32(x), vreinterpretq_s64_s32(y)))
+  r[0] = LO(e.val[0], g.val[0]); r[1] = LO(f.val[0], h.val[0]);
+  r[2] = LO(e.val[1], g.val[1]); r[3] = LO(f.val[1], h.val[1]);
+  r[4] = HI(e.val[0], g.val[0]); r[5] = HI(f.val[0], h.val[0]);
+  r[6] = HI(e.val[1], g.val[1]); r[7] = HI(f.val[1], h.val[1]);
+#undef LO
+#undef HI
+}
+
+static inline void addRow8(uint8_t *row, int16x8_t r) {
+  vst1_u8(row, vqmovun_s16(vaddq_s16(vreinterpretq_s16_u16(vmovl_u8(vld1_u8(row))), r)));
+}
+
+// An 8x8 block on 16-bit lanes; 0 (nothing written) when its coefficients exceed the limit.
+static int itx16(const int32_t *coefT, int rowAdst, int colAdst, int maxRow, uint8_t *dst, ptrdiff_t stride) {
+  const int n = 8;
+  // The 32-bit path transforms rows in fours up to the group holding maxRow; rows after are zero.
+  const int lastRow = (maxRow < n - 1 ? maxRow : n - 1) | 3;
+  int32x4_t sum = vdupq_n_s32(0);
+  for (int j = 0; j < n; j++)
+    for (int r = 0; r <= lastRow; r += 4) sum = vqaddq_s32(sum, vqabsq_s32(vld1q_s32(coefT + j * n + r)));
+  const int64_t total = vaddlvq_s32(sum);
+  if (total > dovo_vp9_s16_limit[rowAdst][colAdst]) return 0;
+  int16_t tmp[8 * 8] __attribute__((aligned(16)));
+  int16x8_t v[8];
+  for (int r0 = 0; r0 < n; r0 += 8) {
+    if (r0 > lastRow) {
+      memset(tmp + r0 * n, 0, (size_t)(n - r0) * n * sizeof(int16_t));
+      break;
+    }
+    // Lane k is row r0 + k; rows past lastRow count as zero.
+    const int live = lastRow - r0 + 1;
+    const uint16x8_t keep = vcltq_u16((uint16x8_t){0, 1, 2, 3, 4, 5, 6, 7}, vdupq_n_u16((uint16_t)(live > 8 ? 8 : live)));
+    for (int j = 0; j < n; j++) {
+      const int16x8_t c = vcombine_s16(vmovn_s32(vld1q_s32(coefT + j * n + r0)), vmovn_s32(vld1q_s32(coefT + j * n + r0 + 4)));
+      v[j] = vandq_s16(c, vreinterpretq_s16_u16(keep));
+    }
+    transform16(v, rowAdst);
+    for (int j0 = 0; j0 < n; j0 += 8) {
+      transpose8x8s16(v + j0);
+      for (int k = 0; k < 8; k++) vst1q_s16(tmp + (r0 + k) * n + j0, v[j0 + k]);
+    }
+  }
+  for (int c0 = 0; c0 < n; c0 += 8) {
+    for (int i = 0; i < n; i++) v[i] = vld1q_s16(tmp + i * n + c0);
+    transform16(v, colAdst);
+    for (int i = 0; i < n; i++) {
+      addRow8(dst + i * stride + c0, vrshrq_n_s16(v[i], 5));
+    }
+  }
+  return 1;
+}
+
+#endif
+
 void dovo_vp9_itx_add_u8(const int32_t *coefT, int txSize, int txType, int maxRow, uint8_t *dst, ptrdiff_t stride) {
   const int log2 = txSize + 2, n = 1 << log2;
   const int rowAdst = txType == 2 || txType == 3;
   const int colAdst = txType == 1 || txType == 3;
+#if defined(__ARM_NEON)
+  if (log2 == 3 && itx16(coefT, rowAdst, colAdst, maxRow, dst, stride)) return;
+#endif
   int32_t tmp[32 * 32] __attribute__((aligned(16)));
   V v[32];
   // Rows, four at a time: lane k of v[j] is row r0 + k, column j.

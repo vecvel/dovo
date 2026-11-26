@@ -78,7 +78,7 @@ struct M4vVol {
   /// Whether the layer uses only tools the decoder implements.
   var isSupported: Bool {
     shape == 0 && sprite != .staticSprite && !scalable && bitsPerPixel == 8 && width > 0 && height > 0
-      && width <= 4096 && height <= 4096 && !reversibleVlc
+      && width <= 4096 && height <= 4096
   }
 
   /// Whether a hardware MPEG-4 Visual decoder (Simple profile tools only) can take the stream.
@@ -260,8 +260,6 @@ struct M4vVol {
 struct M4vVop {
   var type = M4vVopType.i
   var moduloTimeBase = 0
-  /// The width the stream's vop_time_increment turned out to have (see `parse`).
-  var incrementBits = 0
   var timeIncrement = 0
   var coded = true
   var rounding = 0
@@ -290,15 +288,7 @@ struct M4vVop {
       if r.overrun { return nil }
     }
     r.marker()
-    // Some encoders write the increment one or more bits wider or narrower than the VOL's time
-    // resolution implies. The marker after it then reads 0: the width whose marker and
-    // vop_coded both read 1 is the one the stream uses.
-    var width = vol.timeIncrementBits
-    if r.peek(width + 1) & 1 == 0, let found = (1...16).first(where: { r.peek($0 + 2) & 3 == 3 }) {
-      width = found
-    }
-    v.incrementBits = width
-    v.timeIncrement = r.read(width)
+    v.timeIncrement = r.read(vol.timeIncrementBits)
     r.marker()
     v.coded = r.flag()
     guard v.coded else { return v }
@@ -326,6 +316,39 @@ struct M4vVop {
     if type == .b { v.fcodeBackward = r.read(3) }
     guard v.fcodeForward > 0, v.fcodeBackward > 0, !r.overrun else { return nil }
     return v
+  }
+
+  /// The time-increment widths (1–16) for which the VOP header at [reader] reads as valid: the
+  /// marker after the increment set, and for a coded picture the marker before it set and a
+  /// non-zero quantiser where the field sits for that width. Some encoders wrote a VOL whose
+  /// width disagrees with their VOPs; the decoder narrows these sets over a few VOPs to find the
+  /// real one.
+  static func plausibleTimeBits(_ reader: M4vBitReader, vol: M4vVol) -> Set<Int> {
+    var found = Set<Int>()
+    for width in 1...16 {
+      var r = reader
+      guard let type = M4vVopType(rawValue: r.read(2)) else { return [] }
+      while r.flag() { if r.overrun { return [] } }
+      guard r.read(1) == 1 else { return [] }  // marker before the increment
+      r.skip(width)
+      guard r.read(1) == 1 else { continue }   // marker after it
+      // Not coded: nothing more to check, except that an I-VOP is always coded.
+      guard r.flag() else {
+        if type != .i { found.insert(width) }
+        continue
+      }
+      if type == .p || (type == .s && vol.sprite == .gmc) { r.skip(1) }
+      if vol.reducedResolution, type == .p || type == .i { r.skip(1) }
+      r.skip(3) // intra_dc_vlc_thr
+      if vol.interlaced { r.skip(2) }
+      // An S-VOP's sprite trajectory sits before the quantiser: the width can't be ruled out.
+      if type == .s, vol.sprite != .none {
+        found.insert(width)
+        continue
+      }
+      if r.read(vol.quantPrecision) != 0, !r.overrun { found.insert(width) }
+    }
+    return found
   }
 
   /// sprite_trajectory(): each warping point's du and dv.

@@ -239,7 +239,7 @@ void main() {
     await env.dispose();
   });
 
-  testWidgets('without a store (flag off) the field searches linked folders only, without errors', (tester) async {
+  testWidgets('without a store the field searches linked folders only, without errors', (tester) async {
     useSurface(tester, librarySurfaces[0]);
     final env = await LibraryTestEnv.create();
     await tester.pumpWidget(_app(env));

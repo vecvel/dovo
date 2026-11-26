@@ -38,9 +38,9 @@ void main() {
     raf.closeSync();
     final warm = sourceFile(src, 'Warm.mov', bytesOf(4 * 1024 * 1024, seed: 5));
 
-    final packages = await Isolate.packageConfig;
-    final run = await Process.run(Platform.resolvedExecutable, [
-      if (packages != null) '--packages=${packages.toFilePath()}',
+    final (dart, packages) = await _dartAndPackages();
+    final run = await Process.run(dart, [
+      if (packages != null) '--packages=$packages',
       script.path,
       file.path,
       warm.path,
@@ -67,4 +67,30 @@ void main() {
     // ignore: avoid_print
     print('import ${m['ms']} ms, os copy ${copyWatch.elapsedMilliseconds} ms, rss growth ${growthMb.toStringAsFixed(1)} MB');
   }, timeout: const Timeout(Duration(minutes: 10)));
+}
+
+/// The Dart VM and package config to run the child with. Under `dart test` that is this process's
+/// own; under `flutter test` (whose executable is the Flutter test shell and which can't report a
+/// package config) it is the SDK's `dart` and the nearest `.dart_tool/package_config.json`.
+Future<(String, String?)> _dartAndPackages() async {
+  try {
+    final config = await Isolate.packageConfig;
+    final exe = Platform.resolvedExecutable;
+    if (!exe.contains('flutter_tester')) return (exe, config?.toFilePath());
+  } on UnsupportedError {
+    // flutter test
+  }
+  final flutterRoot = Platform.environment['FLUTTER_ROOT'];
+  final sdkDart = flutterRoot == null ? null : File('$flutterRoot/bin/dart');
+  final dart = sdkDart != null && sdkDart.existsSync() ? sdkDart.path : 'dart';
+  String? packages;
+  for (var dir = Directory.current.absolute; ; dir = dir.parent) {
+    final candidate = File('${dir.path}/.dart_tool/package_config.json');
+    if (candidate.existsSync()) {
+      packages = candidate.path;
+      break;
+    }
+    if (dir.parent.path == dir.path) break;
+  }
+  return (dart, packages);
 }

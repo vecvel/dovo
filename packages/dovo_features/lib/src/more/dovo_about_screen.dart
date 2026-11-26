@@ -83,10 +83,7 @@ class DovoAboutScreen extends ConsumerWidget {
                         title: 'Contact support',
                         subtitle: email,
                         subtitleMaxLines: 1,
-                        trailing: const Padding(
-                          padding: EdgeInsets.all(DovoSpacing.sm),
-                          child: DovoIcon(DovoIcons.copy, size: 18, color: DovoColors.textMuted),
-                        ),
+                        trailing: const DovoIcon(DovoIcons.copy, size: 20, color: DovoColors.textMuted),
                         semanticLabel: 'Contact support, $email. Copy address',
                         onTap: () => _copyEmail(context, email),
                       ),

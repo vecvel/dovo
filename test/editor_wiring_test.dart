@@ -503,8 +503,9 @@ void main() {
         await pumpFrames(tester, count: 10);
         expect(app.location, licensesLocation);
         expect(find.byType(DovoLicensesScreen), findsOneWidget);
-        expect(find.text('FFmpeg'), findsOneWidget);
-        expect(find.text('mpv'), findsOneWidget);
+        // iOS plays with the native engine: no libmpv bundle notices.
+        expect(find.text('FFmpeg'), findsNothing);
+        expect(find.text('mpv'), findsNothing);
 
         // A deep link opens it too, and Back returns to Settings.
         await app.go(licensesLocation);
