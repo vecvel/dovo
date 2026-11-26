@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Shrinks a damaged file that ends the harness (a fuzz finding) to a small one that still does.
 
-    minimise.py --harness <binary> <input> <output> [--seconds 10] [--budget 600]
+    minimise.py --harness <binary> <input> <output> [--kind trap|memory|hang] [--seconds 10]
+                [--mb 768] [--budget 600]
 
 The input is a saved reader input (name.<ext>.bin, as fuzz.py writes them). The harness's `replay
 reader` mode runs each candidate in a child process; a candidate counts when the child traps
-(any exit but 0, 97 memory and 98 time). Steps, each kept only while the input still traps: the
+(any exit but 0, 97 memory and 98 time), or with --kind memory / hang when it passes its memory
+limit (97) / time limit (98). Steps, each kept only while the input still does so: the
 shortest prefix, runs of bytes zeroed (largest first; offsets stay valid), then chunks cut out
 (halving down to one byte). Use it with a build that still has the bug; the result goes gzipped
 into tool/native_codecs/regress/ and must replay cleanly with the fixed build (regress.sh).
@@ -22,8 +24,12 @@ def traps(args, data, ext):
         f.write(data)
         path = f.name
     try:
-        r = subprocess.run([args.harness, "replay", "reader", path, "--seconds", str(args.seconds), "--mb", "1024"],
+        r = subprocess.run([args.harness, "replay", "reader", path, "--seconds", str(args.seconds), "--mb", str(args.mb)],
                            stdin=subprocess.DEVNULL, capture_output=True, timeout=args.seconds * 3 + 10)
+        if args.kind == "memory":
+            return r.returncode == 97
+        if args.kind == "hang":
+            return r.returncode == 98
         return r.returncode not in (0, 97, 98)
     except subprocess.TimeoutExpired:
         return False
@@ -39,6 +45,8 @@ def main():
     ap.add_argument("--seconds", type=int, default=10)
     ap.add_argument("--budget", type=int, default=600, help="most candidates tried")
     ap.add_argument("--tmp", default=None)
+    ap.add_argument("--kind", default="trap", choices=["trap", "memory", "hang"], help="what the input must keep doing")
+    ap.add_argument("--mb", type=int, default=768, help="memory limit of the child (the fuzzer's)")
     args = ap.parse_args()
     name = os.path.basename(args.input)
     ext = name[:-4].rsplit(".", 1)[-1] if name.endswith(".bin") else name.rsplit(".", 1)[-1]

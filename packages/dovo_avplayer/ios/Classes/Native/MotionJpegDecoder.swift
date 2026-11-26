@@ -132,7 +132,8 @@ final class MotionJpegDecoder: NativeVideoDecoder {
 
   private func picture(_ jpegData: Data, _ ptsNs: Int64) -> CVPixelBuffer? {
     let jpeg = Self.withHuffmanTables([UInt8](jpegData))
-    guard let (w, h) = Self.size(jpeg), w > 0, h > 0 else { return nil }
+    // Beyond 64 megapixels a frame size is damage: decoding it would take gigabytes.
+    guard let (w, h) = Self.size(jpeg), w > 0, h > 0, w * h <= 8192 * 8192 else { return nil }
     let data = Data(jpeg)
     if session == nil || sessionSize != (w, h) {
       sessionSize = (w, h)
