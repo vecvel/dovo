@@ -89,6 +89,12 @@ void main() {
   const photo = PdfToolInput.image('/in/c.heic');
 
   group('requests map to the Pigeon messages', () {
+    test('one image is a merge too: the photo becomes a one-page PDF', () async {
+      await api.merge([photo], outPath: '/out/photo.pdf').result;
+      final m = tools.requests.single as PdfMergeRequestMsg;
+      expect(m.outPath, '/out/photo.pdf');
+    });
+
     test('merge', () async {
       final r = await api.merge([a, b, photo], outPath: '/out/m.pdf').result;
       final m = tools.requests.single as PdfMergeRequestMsg;
@@ -139,6 +145,7 @@ void main() {
 
     test('each tool', () async {
       await rejects(api.merge([a], outPath: '/o/m.pdf'));
+      await rejects(api.merge([], outPath: '/o/m.pdf'));
       await rejects(api.merge([a, b], outPath: ''));
       await rejects(api.merge([a, b], outPath: '/in/a.pdf'));
       await rejects(api.split(a, const [PdfPageRange(0, 2)], outPaths: const []));

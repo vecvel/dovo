@@ -135,10 +135,12 @@ object PdfPageToolsCore {
 
     /**
      * Merges [inputs] in order into [outPath]. The first PDF keeps its metadata and outline; the pages
-     * of the other inputs follow it. At least two inputs.
+     * of the other inputs follow it. At least two inputs, or one image (a photo made into a one-page PDF).
      */
     fun merge(inputs: List<PdfToolSource>, outPath: String, control: PdfToolControl): PdfWrittenFile {
-        if (inputs.size < 2) throw PdfFailure.invalid("merge needs at least two inputs")
+        if (inputs.isEmpty() || (inputs.size == 1 && !inputs[0].isImage)) {
+            throw PdfFailure.invalid("merge needs at least two inputs or one image")
+        }
         checkNewFile(outPath, inputs.map { it.path })
         val opened = ArrayList<PDDocument>()
         try {

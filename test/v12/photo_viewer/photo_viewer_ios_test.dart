@@ -60,13 +60,13 @@ Widget _launcher(List<PhotoGridItem> photos) => Builder(
       ),
     );
 
-Widget _app(LibraryTestEnv env, Widget home, {LibraryStore? store, FileOutPort? fileOut}) => libraryTestApp(
+Widget _app(LibraryTestEnv env, Widget home, {LibraryStore? store, FileOutPort? fileOut, PhotoViewerHooks hooks = PhotoViewerHooks.none}) => libraryTestApp(
       env,
       home,
       overrides: [
         if (store != null) libraryStoreProvider.overrideWithValue(store),
         systemPhotoLibraryProvider.overrideWithValue(null),
-        photoViewerHooksProvider.overrideWithValue(PhotoViewerHooks.none),
+        photoViewerHooksProvider.overrideWithValue(hooks),
         if (fileOut != null) fileOutPortProvider.overrideWithValue(fileOut),
       ],
     );
@@ -221,6 +221,34 @@ void main() {
     expect(_turnsOnScreen(tester), 0);
     expect(File(path).readAsBytesSync(), before);
 
+    await tester.pumpWidget(const SizedBox());
+    await lib.close(tester);
+    await env.dispose();
+  });
+
+  testWidgets('Make PDF is in the ⋯ menu of a Dovo photo when the PDF tools are there, and runs on that photo', (tester) async {
+    useSurface(tester, librarySurfaces[2]);
+    final env = await LibraryTestEnv.create();
+    final lib = await ViewerLib.open(tester);
+    final photos = await _seed(tester, lib);
+    final made = <String>[];
+    await tester.pumpWidget(_app(env, _launcher(photos), store: lib.store));
+    await _open(tester, 0);
+    await tester.tap(find.byKey(const ValueKey('photo-viewer-more')));
+    await tester.pumpAndSettle();
+    expect(find.text('Make PDF'), findsNothing, reason: 'hidden without the PDF tools');
+    await tester.tapAt(const Offset(4, 400));
+    await tester.pumpAndSettle();
+
+    await tester.pumpWidget(_app(env, _launcher(photos), store: lib.store, hooks: PhotoViewerHooks(makePdf: (context, entry) async => made.add(entry.id.value))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('photo-viewer-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Make PDF'));
+    await tester.pumpAndSettle();
+    expect(made, [photos[0].id.value]);
+
+    await _drain(tester);
     await tester.pumpWidget(const SizedBox());
     await lib.close(tester);
     await env.dispose();

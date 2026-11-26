@@ -191,9 +191,10 @@ bool canOrganise(Set<PdfTool> tools) => tools.containsAll(const {PdfTool.reorder
 
 PdfException _invalid(String message) => PdfException(PdfErrorCode.invalidArgument, message);
 
-/// Checks a merge request: 2+ inputs and an output path.
+/// Checks a merge request: 2+ inputs, or one image (a photo made into a one-page PDF), and an
+/// output path.
 void validateMerge(List<PdfToolInput> inputs, String outPath) {
-  if (inputs.length < 2) throw _invalid('merge needs at least two inputs');
+  if (inputs.isEmpty || (inputs.length == 1 && !inputs.single.isImage)) throw _invalid('merge needs at least two inputs or one image');
   if (outPath.isEmpty) throw _invalid('empty output path');
   if (inputs.any((i) => i.path == outPath)) throw _invalid('output is an input');
 }
