@@ -170,6 +170,9 @@ abstract final class ProjectsStrings {
   /// Footer link.
   static const String manageStorage = 'Manage storage';
 
+  /// The footer action on very narrow screens.
+  static const String manageStorageShort = 'Storage';
+
   // ---- Actions -------------------------------------------------------------------------------
 
   /// Menu: open.

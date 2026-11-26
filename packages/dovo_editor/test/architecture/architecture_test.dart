@@ -5,7 +5,7 @@
 // * ARCH §4.2 rule 8: `UserConsent.accepted(` only in flows/captions/model_consent_view.dart, checked
 //   over every lib/ tree of the repo.
 // * ARCH §4.2 rule 7: the manifest and every Dart file of the package use the engine API only (never
-//   the plugin), no router, and dovo_features only through chrome/orientation/storage.dart.
+//   the plugin), no router, and dovo_features only through chrome/orientation/storage/media_rewrap.dart.
 // Each rule is proven to fire by the fixtures in fixtures/ (see its README.md).
 
 import 'dart:io';
