@@ -149,6 +149,7 @@ class WifiShareState {
     this.viewers = const [],
     this.viewerControl = false,
     this.starting = false,
+    this.nearbyAvailable = true,
   });
 
   /// The browser link (and the QR code's text); null while not sharing.
@@ -161,6 +162,10 @@ class WifiShareState {
   final bool viewerControl;
   final bool starting;
 
+  /// Whether nearby Dovo devices can find the share (false when iOS doesn't allow local network
+  /// discovery: the link and QR code still work).
+  final bool nearbyAvailable;
+
   /// Whether a share is on.
   bool get active => link != null;
 
@@ -171,6 +176,7 @@ class WifiShareState {
     List<ShareViewer>? viewers,
     bool? viewerControl,
     bool? starting,
+    bool? nearbyAvailable,
   }) =>
       WifiShareState(
         link: link ?? this.link,
@@ -179,6 +185,7 @@ class WifiShareState {
         viewers: viewers ?? this.viewers,
         viewerControl: viewerControl ?? this.viewerControl,
         starting: starting ?? this.starting,
+        nearbyAvailable: nearbyAvailable ?? this.nearbyAvailable,
       );
 }
 
@@ -274,6 +281,11 @@ class WifiShareController extends StateNotifier<WifiShareState> {
 
   void _onEvent(Map<String, Object?> event) {
     switch (event['type']) {
+      case 'link':
+        final link = event['link'];
+        if (link is String && state.active) state = state.copyWith(link: link);
+      case 'nearbyUnavailable':
+        if (state.active) state = state.copyWith(nearbyAvailable: false);
       case 'joinRequest':
         final id = event['id'], name = event['name'];
         if (id is String && state.active) _requests.add(ShareJoinRequest(id: id, name: name as String? ?? 'Dovo'));

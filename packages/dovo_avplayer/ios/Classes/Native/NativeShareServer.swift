@@ -77,45 +77,13 @@ final class NativeShareServer {
 
   /// Starts listening and advertising; [completion] gets the browser link (ending in "/"), or nil
   /// when there is no local network address or port. Called on the main queue.
+  ///
+  /// The listener is watched after it starts: when iOS stops it (the app was suspended, or local
+  /// network access isn't allowed, which makes the Bonjour record fail), it opens again on the same
+  /// port, without the Bonjour record when that was the cause, so the link and QR code keep
+  /// working. A new port reaches the app as a `link` event.
   func start(_ completion: @escaping (URL?) -> Void) {
-    let parameters = NWParameters.tcp
-    parameters.allowLocalEndpointReuse = true
-    #if os(iOS)
-    parameters.prohibitedInterfaceTypes = [.cellular]
-    #endif
-    guard let listener = try? NWListener(using: parameters, on: .any) else {
-      DispatchQueue.main.async { completion(nil) }
-      return
-    }
-    var txt = NWTXTRecord()
-    txt["v"] = "1"
-    txt["i"] = shareId
-    txt["t"] = String(content.title.prefix(80))
-    txt["d"] = String(content.durationMs)
-    listener.service = NWListener.Service(name: hostName.isEmpty ? "Dovo" : hostName, type: Self.serviceType,
-                                          domain: nil, txtRecord: txt)
-    self.listener = listener
-    var reported = false
-    listener.stateUpdateHandler = { [weak self] state in
-      guard let self, !reported else { return }
-      switch state {
-      case .ready:
-        reported = true
-        let url = listener.port.flatMap { port in
-          NativeHlsServer.lanAddress().flatMap { URL(string: "http://\($0):\(port.rawValue)/") }
-        }
-        self.base = url
-        let link = url.flatMap { URL(string: "\(self.linkToken)/", relativeTo: $0)?.absoluteURL }
-        DispatchQueue.main.async { completion(link) }
-      case .failed, .cancelled:
-        reported = true
-        DispatchQueue.main.async { completion(nil) }
-      default:
-        break
-      }
-    }
-    listener.newConnectionHandler = { [weak self] connection in self?.accept(connection) }
-    listener.start(queue: queue)
+    queue.async { self.open(port: .any, advertise: true, first: completion) }
     let timer = DispatchSource.makeTimerSource(queue: queue)
     timer.schedule(deadline: .now() + 5, repeating: 5)
     timer.setEventHandler { [weak self] in self?.broadcast(": keep-alive\n\n") }
@@ -123,8 +91,93 @@ final class NativeShareServer {
     heartbeat = timer
   }
 
+  /// Opens the listener again if iOS stopped it (on return to the foreground).
+  func revive() {
+    queue.async {
+      guard !self.stopped else { return }
+      if let listener = self.listener, case .ready = listener.state { return }
+      self.reopen()
+    }
+  }
+
+  private var stopped = false
+  private var advertising = true
+  private var port: NWEndpoint.Port?
+
+  /// On [queue].
+  private func open(port: NWEndpoint.Port, advertise: Bool, first: ((URL?) -> Void)?) {
+    guard !stopped else { return }
+    let parameters = NWParameters.tcp
+    parameters.allowLocalEndpointReuse = true
+    #if os(iOS)
+    parameters.prohibitedInterfaceTypes = [.cellular]
+    #endif
+    guard let listener = try? NWListener(using: parameters, on: port) else {
+      // The port is taken (another app had it while we were away): any free one.
+      if port != .any { return open(port: .any, advertise: advertise, first: first) }
+      if let first { DispatchQueue.main.async { first(nil) } }
+      return
+    }
+    advertising = advertise
+    if advertise {
+      var txt = NWTXTRecord()
+      txt["v"] = "1"
+      txt["i"] = shareId
+      txt["t"] = String(content.title.prefix(80))
+      txt["d"] = String(content.durationMs)
+      listener.service = NWListener.Service(name: hostName.isEmpty ? "Dovo" : hostName, type: Self.serviceType,
+                                            domain: nil, txtRecord: txt)
+    }
+    self.listener = listener
+    var first = first
+    listener.stateUpdateHandler = { [weak self, weak listener] state in
+      guard let self, let listener, listener === self.listener, !self.stopped else { return }
+      switch state {
+      case .ready:
+        let previous = self.port
+        self.port = listener.port
+        let url = listener.port.flatMap { port in
+          NativeHlsServer.lanAddress().flatMap { URL(string: "http://\($0):\(port.rawValue)/") }
+        }
+        self.base = url
+        let link = url.flatMap { URL(string: "\(self.linkToken)/", relativeTo: $0)?.absoluteURL }
+        if let done = first {
+          first = nil
+          DispatchQueue.main.async { done(link) }
+        } else if let link, previous != listener.port {
+          self.emit(["type": "link", "link": link.absoluteString])
+        }
+      case .failed(let error), .waiting(let error):
+        listener.cancel()
+        // A Bonjour failure (no local network access for advertising): the link still works.
+        if case .dns = error, self.advertising {
+          self.open(port: self.port ?? .any, advertise: false, first: first)
+          self.emit(["type": "nearbyUnavailable"])
+        } else if let done = first {
+          first = nil
+          DispatchQueue.main.async { done(nil) }
+        } else {
+          self.queue.asyncAfter(deadline: .now() + 1) { self.reopen() }
+        }
+      default:
+        break
+      }
+    }
+    listener.newConnectionHandler = { [weak self] connection in self?.accept(connection) }
+    listener.start(queue: queue)
+  }
+
+  /// On [queue].
+  private func reopen() {
+    guard !stopped else { return }
+    listener?.cancel()
+    listener = nil
+    open(port: port ?? .any, advertise: advertising, first: nil)
+  }
+
   func stop() {
     queue.async {
+      self.stopped = true
       self.heartbeat?.cancel()
       self.heartbeat = nil
       for (_, join) in self.pendingJoins { join.connection.cancel() }

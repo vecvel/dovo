@@ -22,7 +22,10 @@ abstract final class WifiShareLabels {
   static const stop = 'Stop sharing';
   static const noNetwork = 'Connect to Wi-Fi to share.';
   static const howTo = 'People on this Wi-Fi can scan the code or open the link in a browser. '
-      'Nearby Dovo devices find this share under Nearby on Wi-Fi.';
+      'Nearby Dovo devices find this share under Nearby on Wi-Fi. Keep Dovo open while you share.';
+  static const nearbyOff = 'People on this Wi-Fi can scan the code or open the link in a browser. To let nearby '
+      'Dovo devices find this share, allow Local Network for Dovo in the Settings app. Keep Dovo open while '
+      'you share.';
   static const control = 'Let viewers pause and seek';
   static const controlDetail = 'Everyone watching together follows what they do';
   static const nobody = 'No one is watching yet.';
@@ -115,9 +118,10 @@ class _WifiShareSheetState extends ConsumerState<WifiShareSheet> {
               ],
             ),
           ),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(DovoRowMetrics.inset, DovoSpacing.sm, DovoRowMetrics.inset, 0),
-            child: Text(WifiShareLabels.howTo, style: DovoTextStyles.caption),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(DovoRowMetrics.inset, DovoSpacing.sm, DovoRowMetrics.inset, 0),
+            child: Text(share.nearbyAvailable ? WifiShareLabels.howTo : WifiShareLabels.nearbyOff,
+                style: DovoTextStyles.caption),
           ),
           const SizedBox(height: DovoSpacing.md),
           DovoGroupedList(

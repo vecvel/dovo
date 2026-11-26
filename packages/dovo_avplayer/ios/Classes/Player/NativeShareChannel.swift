@@ -16,6 +16,12 @@ final class NativeShareChannel: NSObject, FlutterStreamHandler {
   private var sink: FlutterEventSink?
   private var server: NativeShareServer?
   private let browser = NativeShareBrowser()
+  private var foreground: NSObjectProtocol?
+
+  /// While a share is on the phone doesn't lock by itself (a locked phone stops serving).
+  private var sharing = false {
+    didSet { UIApplication.shared.isIdleTimerDisabled = sharing }
+  }
 
   static func register(messenger: FlutterBinaryMessenger) {
     instance = NativeShareChannel(messenger: messenger)
@@ -32,6 +38,11 @@ final class NativeShareChannel: NSObject, FlutterStreamHandler {
     super.init()
     methods.setMethodCallHandler { [weak self] call, result in self?.handle(call, result) }
     events.setStreamHandler(self)
+    // A share survives a trip to the background: the listener opens again on return.
+    foreground = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification,
+                                                        object: nil, queue: .main) { [weak self] _ in
+      self?.server?.revive()
+    }
     browser.onChange = { [weak self] shares in
       self?.send(["type": "nearby", "shares": shares.map {
         ["id": $0.id, "host": $0.host, "title": $0.title, "durationMs": $0.durationMs] as [String: Any]
@@ -40,8 +51,10 @@ final class NativeShareChannel: NSObject, FlutterStreamHandler {
   }
 
   private func teardown() {
+    if let foreground { NotificationCenter.default.removeObserver(foreground) }
     server?.stop()
     server = nil
+    sharing = false
     browser.stop()
     methods.setMethodCallHandler(nil)
     events.setStreamHandler(nil)
@@ -81,11 +94,13 @@ final class NativeShareChannel: NSObject, FlutterStreamHandler {
           self.browser.ownShareId = nil
           return result(nil)
         }
+        self.sharing = true
         result(["link": link.absoluteString, "shareId": made.shareId])
       }
     case "stopShare":
       server?.stop()
       server = nil
+      sharing = false
       browser.ownShareId = nil
       result(nil)
     case "updatePlayback":
