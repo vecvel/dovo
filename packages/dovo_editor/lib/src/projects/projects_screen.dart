@@ -460,17 +460,20 @@ class _Footer extends StatelessWidget {
                       ),
                     ),
                   if (totalBytes > 0 && open != null) const SizedBox(width: DovoSpacing.xs),
+                  // The action keeps its whole label; the size beside it gives way first.
                   if (open != null)
-                    Flexible(
-                      child: SizedBox(
-                        height: projectsFooterHeight,
-                        child: DovoButton.ghost(
+                    SizedBox(
+                      height: projectsFooterHeight,
+                      child: DovoButton.ghost(
                         key: const ValueKey('projects-manage-storage'),
-                        label: ProjectsStrings.manageStorage,
+                        // The short label where the full one can't fit (narrow screens, large text).
+                        label: constraints.maxWidth < 260 * MediaQuery.textScalerOf(context).scale(1)
+                            ? ProjectsStrings.manageStorageShort
+                            : ProjectsStrings.manageStorage,
+                        semanticLabel: ProjectsStrings.manageStorage,
                         trailingIcon: DovoIcons.chevronRight,
                         size: DovoButtonSize.sm,
-                          onPressed: open,
-                        ),
+                        onPressed: open,
                       ),
                     ),
                 ],
