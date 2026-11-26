@@ -46,7 +46,7 @@ CLAIMED_CODECS = set(CODECS.values()) | {
     "wmavoice", "dvd_subtitle", "ssa",
 }
 # Decoders meant to match the reference sample for sample / pixel for pixel.
-EXACT_AUDIO = {"dts", "truehd", "wmalossless", "flac", "alac"}
+EXACT_AUDIO = {"dts", "truehd", "wmalossless", "flac", "alac", "opus"}
 EXACT_VIDEO = {"vp8", "vp9", "theora", "vc1", "wmv3"}
 
 
@@ -202,6 +202,9 @@ def snr_audio(path, index, channels, rate, dump_file, codec=""):
     # differ by far more than rounding (LFE interpolation, no clipping of overs), so the reference
     # is asked for its integer one.
     exact = ["-flags", "+bitexact"] if codec == "dts" else []
+    # Opus: the RFC's reference decoder (its float output), not the reference tools' own decoder.
+    if codec == "opus":
+        exact = ["-request_sample_fmt", "flt", "-c:a", "libopus"]
     r = run(["ffmpeg", "-v", "error", *exact, "-i", path, "-map", f"0:a:{index}", "-f", "f32le", "-"], 180)
     if r is None:
         return None

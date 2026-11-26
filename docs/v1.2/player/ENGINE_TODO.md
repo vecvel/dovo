@@ -95,6 +95,22 @@ details and numbers in NATIVE_ENGINE.md, "Known gaps". 278 files bit-exact befor
 - [ ] Raw `.vc1` / `.rcv` / `.h263` elementary streams and VP8 in Ogg: no reader (checked here
       after remuxing; reader work).
 
+### Step 3: our own Opus decoder (branch `step3-opus`, 2026-11-26)
+
+Details and numbers in NATIVE_ENGINE.md, "Known gaps".
+
+- [x] Range decoder, SILK (bit-exact, resampler included), CELT and hybrid (reference float output
+      within rounding), redundant frames, mode-switch cross-fades, concealment, packet framing.
+- [x] Every mapping family (0, 1, 255, 2, 3) through `OpusMultistreamDecoder` over our decoder;
+      AudioToolbox's Opus path removed.
+- [x] RFC 8251 test vectors: all 12 pass in stereo and mono, final ranges equal, 136–163 dB or
+      identical against the reference decoder; 41 Opus files identical or 136–178 dB.
+- [x] Corpus compares Opus with the reference decoder's float output (`corpus.py`, exact list).
+- [x] Fuzzing (96 000 mutations, 16 Opus seeds) and an address-sanitizer round: no finds.
+- [ ] Readers: Opus in MPEG-TS (channel configuration descriptor, access-unit control headers),
+      Matroska Opus without CodecDelay (drop the OpusHead pre-skip), chained Ogg links after the
+      first (reader work).
+
 ## 1. AC-4 and MPEG-H 3D Audio: close every gap
 
 Both standards are very large. The `formats-audio` branch builds what the published specs define

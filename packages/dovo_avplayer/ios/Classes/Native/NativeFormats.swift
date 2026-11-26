@@ -10,9 +10,9 @@
 //   MPEG-1 / MPEG-2 go to VideoToolbox where the device decodes them in hardware. Every other
 //   video codec with a software decoder (NativeVideoDecoders) has no format here: the player
 //   decodes it itself.
-// - Audio: AAC, AC3, E-AC3 and MP3 go to the audio renderer compressed; FLAC, Opus and ALAC are
-//   decoded to PCM first (NativeAudioDecoder); DTS, TrueHD, Vorbis, WMA, multichannel Opus and
-//   linear PCM (AVI, ASF, Blu-ray LPCM) by Dovo's own decoders. Every codec also has a decoder
+// - Audio: AAC, AC3, E-AC3 and MP3 go to the audio renderer compressed; FLAC and ALAC are
+//   decoded to PCM first (NativeAudioDecoder); DTS, TrueHD, Vorbis, WMA, Opus and linear PCM
+//   (AVI, ASF, Blu-ray LPCM) by Dovo's own decoders. Every codec also has a decoder
 //   input, so the MP4 writer can re-encode any of them to AAC.
 // - Every container reader (MediaReader.swift) names its codecs with these Matroska codec ids.
 // - Subtitles: SRT, SSA/ASS (rendered by NativeAssRenderer) and PGS pictures (NativePgsDecoder).
@@ -331,19 +331,12 @@ enum NativeFormats {
       cookies = info.cookies
       passthrough = false
     case "A_OPUS":
-      if let head = t.codecPrivate.flatMap(OpusHead.init), head.family != 0 {
-        // Multichannel and ambisonic (RFC 7845 families 1 and 255, RFC 8486 families 2 and 3):
-        // Dovo's multistream layer over AudioToolbox's mono / stereo Opus decoder.
-        guard OpusMultistreamDecoder(head: head) != nil else { return nil }
-        return Audio(decoderFactory: { OpusMultistreamDecoder(head: head) }, passthrough: nil, sampleRate: 48000,
-                     framesPerPacket: 960, isAac: false, delayNs: t.codecDelayNs)
-      }
-      // Mapping family 0: mono / stereo straight through AudioToolbox.
-      guard channels >= 1, channels <= 2 else { return nil }
-      rate = 48000
-      frames = 960
-      asbd.mFormatID = kAudioFormatOpus
-      passthrough = false
+      // Dovo's own Opus decoder for every mapping family: mono / stereo (family 0), multichannel
+      // (RFC 7845 families 1 and 255) and ambisonics (RFC 8486 families 2 and 3).
+      guard let head = t.codecPrivate.flatMap(OpusHead.init) ?? OpusHead(channels: t.channels),
+            OpusMultistreamDecoder(head: head) != nil else { return nil }
+      return Audio(decoderFactory: { OpusMultistreamDecoder(head: head) }, passthrough: nil, sampleRate: 48000,
+                   framesPerPacket: 960, isAac: false, delayNs: t.codecDelayNs)
     case "A_TRUEHD", "A_MLP":
       // Dovo's own decoder (the speaker layout comes from the stream's first major sync).
       guard t.codecId == "A_TRUEHD", t.sampleRate > 0, t.channels > 0 else { return nil }
