@@ -2,7 +2,7 @@
 //
 // The annotate toolbar under the PDF pages (HOM plan §8.5; Cinema B, DESIGN_SYSTEM §7–§8; owner
 // 2026-11-26, option T4): a floating palette of round tools (Select, Pen, Text, Eraser) where only
-// the active tool is red, ending with the tool's current colour, which shows or hides the row above
+// the active tool is red, ending with the tool's current colour, which shows or hides the row under
 // the palette. That row holds what the tool needs: Highlight / Underline / Strike through for the
 // text selection with the markup colours; the pen's colours and widths; the text colours; a hint
 // for the eraser; and Edit text / Delete for a selected mark. Colour swatches and width dots are
@@ -77,7 +77,7 @@ class PdfAnnotateToolbar extends StatefulWidget {
 }
 
 class _PdfAnnotateToolbarState extends State<PdfAnnotateToolbar> {
-  /// Whether the row above the palette shows (the style button folds it away for more page).
+  /// Whether the row under the palette shows (the style button folds it away for more page).
   bool _showOptions = true;
 
   PdfAnnotateModel get model => widget.model;
@@ -110,8 +110,8 @@ class _PdfAnnotateToolbarState extends State<PdfAnnotateToolbar> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (showRow) ...[options, const SizedBox(height: DovoSpacing.xxs)],
                   Padding(padding: EdgeInsets.symmetric(horizontal: gutter), child: _palette()),
+                  if (showRow) ...[const SizedBox(height: DovoSpacing.xxs), options],
                 ],
               ),
             );
@@ -227,7 +227,7 @@ class _PdfAnnotateToolbarState extends State<PdfAnnotateToolbar> {
 }
 
 /// The palette's last button: the active tool's colour in a ring; it shows or hides the row of
-/// colours, widths and actions above the palette.
+/// colours, widths and actions under the palette.
 class PdfAnnotateStyleButton extends StatelessWidget {
   /// The button showing [color]; [open] while the row shows.
   const PdfAnnotateStyleButton({super.key, required this.color, required this.open, required this.onTap});
@@ -238,7 +238,7 @@ class PdfAnnotateStyleButton extends StatelessWidget {
   /// The tool's colour.
   final Color color;
 
-  /// The row above shows.
+  /// The row under the palette shows.
   final bool open;
 
   /// Shows or hides the row.

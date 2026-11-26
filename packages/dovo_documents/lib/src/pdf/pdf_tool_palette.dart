@@ -2,7 +2,7 @@
 //
 // The floating tool palette of the PDF annotate and sign tool bars (owner 2026-11-26, option T4 with
 // round buttons): a capsule centred under the pages holding round tool buttons, the active one
-// filled red; above it, centred, the row with what the tool needs (colours, widths, actions, a
+// filled red; under it, centred, the row with what the tool needs (colours, widths, actions, a
 // hint). No bar behind them: they sit on the pages' own ground ([pdfPageGround]), so the palette
 // floats under the last page. Every control keeps a 44 pt target and its screen-reader label.
 
@@ -106,7 +106,7 @@ class PdfPaletteButton extends StatelessWidget {
   }
 }
 
-/// The row above a palette: [children] centred and wrapped inside the page gutter.
+/// The row under a palette: [children] centred and wrapped inside the page gutter.
 class PdfToolbarRow extends StatelessWidget {
   /// A row of [children] inside [gutter].
   const PdfToolbarRow({super.key, required this.gutter, required this.children});
