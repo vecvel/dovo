@@ -779,6 +779,8 @@ class CropPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    // Shapes stay inside the preview, however far they are rotated or moved.
+    canvas.clipRect(Offset.zero & size);
     if (source.isEmpty) return;
     final outside = Path()
       ..fillType = PathFillType.evenOdd
