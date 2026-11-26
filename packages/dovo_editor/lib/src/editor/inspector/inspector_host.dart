@@ -210,12 +210,15 @@ class _InspectorViewState extends ConsumerState<InspectorView> {
               ),
             ),
             Expanded(
-              // Panels lay their content out 16 pt in: rows outside a card line up with it.
-              child: DovoRowBleed(
-                padding: DovoSpacing.lg,
-                child: KeyedSubtree(
-                  key: ValueKey<Type>(route.runtimeType),
-                  child: InspectorRoutes.panelFor(route),
+              // Panels lay their content out 16 pt in: rows outside a card line up with it; the
+              // first thing a panel draws sits 12 pt under the header line (the sheets' rule).
+              child: DovoSheetTopGap(
+                child: DovoRowBleed(
+                  padding: DovoSpacing.lg,
+                  child: KeyedSubtree(
+                    key: ValueKey<Type>(route.runtimeType),
+                    child: InspectorRoutes.panelFor(route),
+                  ),
                 ),
               ),
             ),

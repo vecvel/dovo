@@ -174,8 +174,8 @@ class _ExportSheetState extends ConsumerState<ExportSheet> {
               closeKey: const ValueKey('export-close'),
               onClose: _pop,
             ),
-            const SizedBox(height: DovoSpacing.sm),
-            switch (state) {
+            DovoSheetTopGap(
+              child: switch (state) {
               ExportUiIdle() => const ExportCheckingView(),
               ExportUiNeedsRelink(:final count) => ExportRelinkView(
                   count: count,
@@ -216,6 +216,7 @@ class _ExportSheetState extends ConsumerState<ExportSheet> {
                   },
                 ),
             },
+            ),
           ],
         ),
       ),

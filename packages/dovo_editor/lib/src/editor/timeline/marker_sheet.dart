@@ -577,13 +577,15 @@ class _MarkerEditViewState extends State<MarkerEditView> {
             onPressed: widget.onBack,
           ),
         ),
-        const SizedBox(height: 8),
-        DovoListTile(
+        // 12 pt under the header line, measured to what the row draws.
+        DovoSheetTopGap(
+          child: DovoListTile(
           key: const ValueKey('marker-go-to'),
           title: MarkerStrings.goTo,
           subtitle: Timecode.format(widget.marker.time, widget.frameRate),
           leading: MarkerFlag(colorIndex: _color),
           onTap: widget.onJump,
+        ),
         ),
         const DovoSectionHeader(MarkerStrings.nameLabel),
         DovoTextField(
@@ -792,13 +794,14 @@ class _MarkerSheetState extends ConsumerState<MarkerSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           DovoSheetHeader(title: MarkerStrings.title, onClose: _close),
-          const SizedBox(height: 8),
-          MarkerListView(
-            model: MarkerListModel.of(markers, rate, selected: state.selection.marker),
-            canEdit: canEdit,
-            onJump: _jump,
-            onEdit: _edit,
-            onAdd: _add,
+          DovoSheetTopGap(
+            child: MarkerListView(
+              model: MarkerListModel.of(markers, rate, selected: state.selection.marker),
+              canEdit: canEdit,
+              onJump: _jump,
+              onEdit: _edit,
+              onAdd: _add,
+            ),
           ),
         ],
       );

@@ -101,7 +101,7 @@ Foundation pieces come first because every later step reuses them.
 | Step | What | Estimate |
 |---|---|---|
 | F | **Foundation:** our own MP4 / fragmented-MP4 writer (rewrap without re-encoding), a byte-source layer (files, plus http range reads for links), and decoded-frame and decoded-audio paths into the same renderers. **First users:** MKV import into the editor, Save as MP4 and Save to Photos. **Done 2026-11-24:** rewrap via AVAssetWriter (Apple's writer, no re-encode; a fragmented-MP4 writer of our own is not needed yet), `ByteSource` (files + http range reads), decoded-frame and decoded-audio paths; MKV import, Save as MP4 and Save to Photos use it. | done |
-| 2 | Links; FLAC, Opus and ALAC through AudioToolbox; sidecar subtitles; HDR10, HLG and Dolby Vision; **our own PGS** picture subtitles **Done 2026-11-24:** all listed. Opus plays natively in mono and stereo (multichannel Opus stays on libmpv); links that need custom headers stay on libmpv. Dolby Vision still needs a real-device check. | done |
+| 2 | Links; FLAC, Opus and ALAC through AudioToolbox; sidecar subtitles; HDR10, HLG and Dolby Vision; **our own PGS** picture subtitles **Done 2026-11-24:** all listed. Opus plays natively in mono and stereo (multichannel Opus stays on libmpv; since step 3 every Opus track goes through Dovo's own decoder, see Known gaps); links that need custom headers stay on libmpv. Dolby Vision still needs a real-device check. | done |
 | 2b | **Our own ASS/SSA renderer** on CoreText: styles, positioning, outlines, shadows, basic animation and karaoke. It replaces libass. **Done 2026-11-24:** `NativeAssRenderer` with embedded fonts; libass is still used by the libmpv fallback until step 6. | done |
 | 3a | **Our own DTS decoder:** core, then the DTS-HD MA lossless extension. **Done, bit-exact (2026-11-24).** Core (`DtsCoreDecoder.swift`): the ETSI TS 102 114 V1.6.1 bitstream with the reference decoder's integer reconstruction (dequantization, ADPCM, joint subbands, the integer DCT and 32/64-band synthesis, LFE interpolation). DTS-HD MA (`DtsSubstream.swift`, `DtsLosslessDecoder.swift`, `DtsDecoder.swift`): extension substream and asset descriptors, XLL channel sets, residuals, prediction, decorrelation, core + residual at each set's resolution, MSB/LSB parts, hierarchical downmix reversal, first-frame recovery after a seek, 96 kHz XLL over a 48 kHz core (64-band synthesis). **Checked against reference decodes on real discs:** DTS 5.1, DTS-ES, 96/24 cores and a synthetic stream 100 % identical on every channel; DTS-HD MA 5.1 16-bit, 7.1 24-bit and 5.0 96 kHz 100 % identical on every complete frame. Tables: `gen_dts_tables.py` derives everything the standard prints (two V1.6.1 print errors corrected from V1.2.1) and computes the DCT matrices; the reference number tables it does not print come from a plain-numbers JSON and are listed on the Licences screen. Not yet: DTS-ES/XCH, XXCH, X96 and XBR extensions (their core plays), bands above 96 kHz (band 0 plays), DTS:X objects. | done |
 | 3b | **Our own TrueHD (MLP) decoder:** up to 7.1; Atmos plays as its 7.1 bed. **Done, bit-exact (2026-11-24):** identical to reference decodes on a real Dolby TrueHD 5.1 movie track (including type-1 matrix noise) and on 44.1–192 kHz 2.0 / 5.0 / 5.1 / 7.1 test streams; type-0 and type-1 matrix noise are generated (`TrueHdTables.swift`). Real Atmos samples are still to check. **Not for a release before Dolby licensing is settled.** | done |
@@ -366,6 +366,30 @@ and how it gets checked.
   picture is timed after the latest picture instead of repeating a B-picture's time.
 - **DTS:X** (`dtsx_7.1.4_24bit.dts`): we output the 7.1.4 presentation, the reference its embedded
   7.1 downmix (L, R, Ls, Rs carry 0.7071 × the heights). Checked to one LSB; stays by design.
+- ~~**Opus through Apple's decoder** (mono/stereo and each stream of a multistream packet through
+  AudioToolbox: 83–89 dB against the reference, 39 dB with DTX, 62 dB with mode switching, 2.5 / 5 /
+  10 ms, 40 / 60 / 120 ms and the RFC test vectors refused or garbled, −4 to 36 dB)~~ — **closed
+  2026-11-26 (`step3-opus`):** Dovo's own Opus decoder (`OpusDecoder.swift`, `OpusRangeDecoder`,
+  `OpusSilk*`, `OpusCelt*`; tables from `gen_opus_tables.py`): RFC 6716 with the RFC 8251
+  updates, SILK (NB/MB/WB, 10–60 ms, mid/side stereo, redundant frames parsed and skipped, the
+  loss concealment and comfort noise that also keep their state on good frames, the normative
+  resampler to 48 kHz), CELT (every LM, transients, tf, spreading, intensity / dual stereo,
+  anti-collapse, post-filter, pitch- and noise-based concealment), hybrid, redundant CELT frames
+  and the mode-switch cross-fades, packet codes 0–3 with padding and self-delimited framing, the
+  header's output gain as the reference applies it. `OpusMultistreamDecoder` runs it per stream for
+  every mapping family (0, 1, 255, ambisonic 2 and 3); AudioToolbox's Opus path is gone.
+  **Verified:** SILK is bit-exact (integer, including the resampler); CELT and hybrid equal the
+  reference decoder's float output within float rounding. All 12 RFC 8251 test vectors pass the
+  reference comparison tool in stereo and mono, every frame's final range state equals the
+  reference's, and the output against the reference decoder is identical (SILK-only vectors) or
+  136–163 dB. The test media's 22 Opus files and 19 generated ones (SILK NB/MB/WB 8–60 ms, FEC,
+  DTX, hybrid SWB/FB, CELT 2.5–120 ms, CBR, mode switching, 5.1, 7.1, family 255 with 11
+  channels, Ogg / Matroska / WebM / MP4): identical or 136–178 dB. `selfcheck` covers the final
+  range of 45 test-vector frames and a self-delimited two-stream packet. Fuzzing: 96 000
+  mutations over 16 Opus seeds (reader and decoder), an address-sanitizer round, no finds. Left
+  to the readers: Opus in MPEG-TS (`A_OPUS/TS`: the channel configuration descriptor and the
+  access-unit control headers), Matroska Opus without CodecDelay (the OpusHead pre-skip is not
+  dropped) and chained Ogg links after the first.
 - **Readers (5a).** Closed: HEVC/ASF reordering, HDR mastering and light-level SEI, chained Ogg,
   DVB and teletext subtitles, a lighter TS link probe (`gap-readers`); mid-stream layout changes
   (`gap-fixes-2`); MPEG-PS video and TS past 13.25 h (`reader-fixes`). Checked against the

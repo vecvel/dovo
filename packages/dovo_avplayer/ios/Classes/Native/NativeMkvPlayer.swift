@@ -14,8 +14,8 @@
 //   Dovo's own decoders on a decode queue (NativeVideoPipeline) and shown on the same layer, as
 //   are interlaced H.264 / MPEG-2 tracks (decoded in hardware, deinterlaced by the pipeline). After
 //   a seek on that path the clock starts once the picture at the target is on the layer (pre-roll).
-// - Audio: AVSampleBufferAudioRenderer takes AAC / AC3 / E-AC3 / MP3 compressed; FLAC, Opus and
-//   ALAC are decoded to PCM first (NativeAudioDecoder).
+// - Audio: AVSampleBufferAudioRenderer takes AAC / AC3 / E-AC3 / MP3 compressed; FLAC and ALAC
+//   are decoded to PCM first (NativeAudioDecoder), every other codec by Dovo's own decoders.
 // - Clock: one AVSampleBufferRenderSynchronizer drives both (play, pause, rate, seek).
 // - Reading: a serial demux queue reads about a second ahead on a 25 ms pump (slower while paused);
 //   a seek flushes both renderers, jumps to the cue before the target and decodes from that keyframe
