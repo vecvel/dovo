@@ -273,7 +273,6 @@ class SavedSignaturesPanel extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               DovoGroupedList(
-                dividerIndent: DovoSpacing.md,
                 children: [
                   for (final (i, s) in list.indexed)
                     DovoListTile(
@@ -348,7 +347,7 @@ class SavedSignaturesSettingsSection extends StatelessWidget {
               children: [
                 DovoListTile(
                   key: const ValueKey('privacy-saved-signatures'),
-                  leading: const DovoIconTile(DovoIcons.sign, size: 40),
+                  leading: const DovoIconTile(DovoIcons.sign),
                   title: 'Saved signatures',
                   subtitle: subtitle,
                   semanticLabel: 'Saved signatures, $subtitle',
@@ -375,7 +374,7 @@ class SavedSignaturesSettingsSection extends StatelessWidget {
               ),
             ),
             const Padding(
-              padding: EdgeInsets.fromLTRB(DovoSpacing.xs, DovoSpacing.sm, DovoSpacing.xs, 0),
+              padding: EdgeInsets.fromLTRB(DovoRowMetrics.inset, DovoSpacing.sm, DovoRowMetrics.inset, 0),
               child: Text(
                 'Signatures you save to sign PDFs stay on this device, aren’t backed up and never leave Dovo.',
                 style: DovoTextStyles.caption,

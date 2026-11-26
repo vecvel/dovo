@@ -39,7 +39,7 @@ class PrivacySettingsSection extends ConsumerWidget {
           children: [
             DovoSwitchRow(
               key: const ValueKey('privacy-open-network-speed-test'),
-              leading: const DovoIconTile(DovoIcons.web, size: 40),
+              leading: const DovoIconTile(DovoIcons.web),
               title: title,
               subtitle: subtitle,
               value: allowed,
@@ -50,7 +50,7 @@ class PrivacySettingsSection extends ConsumerWidget {
           ],
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(DovoSpacing.xs, DovoSpacing.sm, DovoSpacing.xs, 0),
+          padding: const EdgeInsets.fromLTRB(DovoRowMetrics.inset, DovoSpacing.sm, DovoRowMetrics.inset, 0),
           child: Text(
             value?.choice == SpeedConsentChoice.unasked ? '$explanation $unaskedNote' : explanation,
             style: DovoTextStyles.caption,

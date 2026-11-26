@@ -361,7 +361,7 @@ class _DovoSpeedTestScreenState extends ConsumerState<DovoSpeedTestScreen> {
         _MetricGrid(metrics: metrics),
         if (result != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, DovoSpacing.sm, 4, 0),
+            padding: const EdgeInsets.fromLTRB(DovoRowMetrics.inset, DovoSpacing.sm, DovoRowMetrics.inset, 0),
             child: Text(
               'Used ${formatDataSize(result.bytesTransferred)} of data in ${formatStreamDuration(result.duration)}.',
               style: DovoTextStyles.caption,
@@ -372,7 +372,7 @@ class _DovoSpeedTestScreenState extends ConsumerState<DovoSpeedTestScreen> {
             if (result.notes.contains(note))
               Padding(
                 key: ValueKey('speed-note-${note.name}'),
-                padding: const EdgeInsets.fromLTRB(4, DovoSpacing.xs, 4, 0),
+                padding: const EdgeInsets.fromLTRB(DovoRowMetrics.inset, DovoSpacing.xs, DovoRowMetrics.inset, 0),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -547,7 +547,7 @@ class _MetricTile extends StatelessWidget {
       excludeSemantics: true,
       child: DovoSurface(
         color: DovoColors.surface,
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(DovoRowMetrics.inset),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -593,33 +593,27 @@ class _MetricRow extends StatelessWidget {
     return Semantics(
       label: '${metric.label}: ${metric.value} ${metric.unit}',
       excludeSemantics: true,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        child: Row(
+      // The shared row layout (it draws the divider above it in the group).
+      child: DovoRowFrame(
+        twoLine: true,
+        leading: DovoIconTile(metric.icon),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            DovoIconTile(metric.icon, size: 40),
-            const SizedBox(width: DovoSpacing.md),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    metric.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: DovoTextStyles.caption.copyWith(color: DovoColors.textSecondary),
-                  ),
-                  const SizedBox(height: 2),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: AlignmentDirectional.centerStart,
-                      child: _MetricValue(metric: metric, fontSize: 22),
-                    ),
-                  ),
-                ],
+            Text(
+              metric.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: DovoTextStyles.caption.copyWith(color: DovoColors.textSecondary),
+            ),
+            const SizedBox(height: 2),
+            SizedBox(
+              width: double.infinity,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: _MetricValue(metric: metric, fontSize: 22),
               ),
             ),
           ],
@@ -737,7 +731,7 @@ class _VideoVerdict extends StatelessWidget {
         const DovoLibrarySectionHeader('What this means for video', topSpacing: 24),
         DovoSurface(
           color: DovoColors.surface,
-          padding: const EdgeInsets.all(DovoSpacing.lg),
+          padding: const EdgeInsets.all(DovoRowMetrics.inset),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -830,7 +824,6 @@ class _VideoVerdict extends StatelessWidget {
       leading: DovoIconTile(
         ok ? DovoIcons.checkCircle : DovoIcons.error,
         color: ok ? DovoColors.success : DovoColors.warning,
-        size: 40,
       ),
       title: title,
       subtitle: subtitle,

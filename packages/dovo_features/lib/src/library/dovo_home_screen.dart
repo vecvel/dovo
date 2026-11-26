@@ -1173,10 +1173,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
             : 'Device storage',
         subtitleMaxLines: 2,
         onTap: () => widget.onOpenFolder(folder.path),
-        trailing: const Padding(
-          padding: EdgeInsets.all(DovoSpacing.sm),
-          child: DovoIcon(DovoIcons.chevronRight, size: 20, color: DovoColors.chevron),
-        ),
+        trailing: const DovoRowChevron(),
       );
     }
     return DovoLibraryRow(

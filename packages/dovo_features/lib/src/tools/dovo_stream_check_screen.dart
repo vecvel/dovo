@@ -384,7 +384,6 @@ class _DovoStreamCheckScreenState extends ConsumerState<DovoStreamCheckScreen> {
                 : height == null
                     ? DovoIcons.audio
                     : DovoIcons.qualitySd,
-        size: 40,
       ),
       title: title,
       subtitle: details.isEmpty ? null : details.join(' · '),
@@ -396,7 +395,7 @@ class _DovoStreamCheckScreenState extends ConsumerState<DovoStreamCheckScreen> {
 
   Widget _redirectRow(StreamRedirect redirect) {
     return DovoLibraryRow(
-      leading: const DovoIconTile(DovoIcons.route, size: 40),
+      leading: const DovoIconTile(DovoIcons.route),
       title: '${redirect.statusCode} ${_redirectName(redirect.statusCode)}',
       subtitle: _readableUrl(redirect.to),
       subtitleMaxLines: 3,
@@ -500,14 +499,14 @@ class _SummaryCard extends StatelessWidget {
     return DovoSurface(
       color: DovoColors.surface,
       shadow: DovoShadow.subtle,
-      padding: const EdgeInsets.all(DovoSpacing.lg),
+      padding: const EdgeInsets.all(DovoRowMetrics.inset),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              DovoIconTile(style.icon, color: style.color, size: 44),
+              DovoIconTile(style.icon, color: style.color, size: 40),
               const SizedBox(width: DovoSpacing.md),
               Expanded(
                 child: Column(
@@ -569,9 +568,16 @@ class _CheckingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cancel = DovoButton.ghost(label: 'Cancel', size: DovoButtonSize.sm, onPressed: onCancel);
     return DovoSurface(
       color: DovoColors.surface,
-      padding: const EdgeInsetsDirectional.fromSTEB(DovoSpacing.lg, DovoSpacing.md, DovoSpacing.sm, DovoSpacing.md),
+      // 12 pt to what it draws on every side; the Cancel label too, not its padding.
+      padding: EdgeInsetsDirectional.fromSTEB(
+        DovoRowMetrics.inset,
+        DovoRowMetrics.inset,
+        DovoRowMetrics.endInset(context, cancel),
+        DovoRowMetrics.inset,
+      ),
       child: Row(
         children: [
           const DovoSpinner(size: 22, semanticLabel: 'Checking link'),
@@ -600,7 +606,7 @@ class _CheckingCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: DovoSpacing.sm),
-          DovoButton.ghost(label: 'Cancel', size: DovoButtonSize.sm, onPressed: onCancel),
+          cancel,
         ],
       ),
     );
@@ -623,7 +629,7 @@ class _IssueRow extends StatelessWidget {
       label: '$label: ${issue.message}',
       excludeSemantics: true,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: const EdgeInsets.all(DovoRowMetrics.inset),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

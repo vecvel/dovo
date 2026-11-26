@@ -700,7 +700,7 @@ class _DovoStorageScreenState extends ConsumerState<DovoStorageScreen> {
     final label = row.actionLabel;
     final enabled = row.onAction != null && !_busy;
     final Widget? trailing = row.measuring
-        ? const Padding(padding: EdgeInsets.all(DovoSpacing.sm), child: DovoSpinner(size: 18))
+        ? const DovoSpinner(size: 18)
         : label == null
             ? null
             : KeyedSubtree(
@@ -713,7 +713,7 @@ class _DovoStorageScreenState extends ConsumerState<DovoStorageScreen> {
               );
     return DovoLibraryRow(
       key: ValueKey('storage-row-${row.id}'),
-      leading: DovoIconTile(row.icon, size: 40),
+      leading: DovoIconTile(row.icon),
       title: row.title,
       subtitle: row.subtitle,
       subtitleMaxLines: 3,
@@ -760,7 +760,7 @@ class StorageSummaryCard extends StatelessWidget {
     return DovoSurface(
       key: const ValueKey('storage-summary'),
       shadow: DovoShadow.subtle,
-      padding: const EdgeInsets.all(DovoSpacing.lg),
+      padding: const EdgeInsets.all(DovoRowMetrics.inset),
       child: Semantics(
         container: true,
         liveRegion: true,

@@ -245,16 +245,17 @@ IconData documentKindIcon(DocumentKind kind) => switch (kind) {
 /// type icon. The thumbnail falls back to the icon until (or unless) one exists.
 class LibraryEntryLeading extends ConsumerWidget {
   /// The tile of [entry].
-  const LibraryEntryLeading({super.key, required this.entry, this.size = 40});
+  const LibraryEntryLeading({super.key, required this.entry, this.size});
 
   /// The entry.
   final FileEntry entry;
 
-  /// Side length.
-  final double size;
+  /// Side length; by default the row's leading size, or 40 pt outside a row.
+  final double? size;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final size = this.size ?? DovoRowLeadingScope.sizeOf(context) ?? 40;
     final doc = entry.docKind;
     final icon = doc != null ? documentKindIcon(doc) : organiseKindIcon(entry.kind);
     final tile = DovoIconTile(icon, size: size);
@@ -414,7 +415,7 @@ class LinkedDocumentRow extends StatelessWidget {
     return KeyedSubtree(
       key: ValueKey('linked-document-${document.id.value}'),
       child: DovoLibraryRow(
-        leading: DovoIconTile(documentKindIcon(document.docKind), size: 40),
+        leading: DovoIconTile(documentKindIcon(document.docKind)),
         title: document.name,
         subtitle: subtitle,
         semanticLabel: 'Document ${document.name} in a linked folder, $subtitle',

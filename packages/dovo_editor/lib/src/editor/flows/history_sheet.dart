@@ -145,7 +145,7 @@ class HistorySheet extends ConsumerWidget {
         if (hidden > 0)
           Padding(
             key: const ValueKey<String>('history.older'),
-            padding: const EdgeInsets.fromLTRB(4, DovoSpacing.sm, 4, 0),
+            padding: const EdgeInsets.fromLTRB(DovoRowMetrics.inset, DovoSpacing.sm, DovoRowMetrics.inset, 0),
             child: Text(ProjectStrings.historyOlder(hidden), style: _captionStyle),
           ),
       ],
