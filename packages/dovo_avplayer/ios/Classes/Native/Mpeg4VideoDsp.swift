@@ -187,6 +187,80 @@ enum M4vIdct {
   }
 }
 
+/// The integer IDCT of one widespread MPEG-4 Part 2 encoder family (chosen when a stream's user data
+/// or FourCC names it): rows with per-row cosine tables and rounding terms (scaled by 2^6 for the
+/// columns), columns by tangent butterflies with 16-bit fixed-point products. Its streams drift
+/// under any other transform, so they decode with it; this reproduces it bit for bit, 32-bit
+/// wrapping included.
+enum M4vEncoderIdct {
+  private static let cosines: [[Int32]] = [
+    [22725, 21407, 19266, 16384, 12873, 8867, 4520],
+    [31521, 29692, 26722, 22725, 17855, 12299, 6270],
+    [29692, 27969, 25172, 21407, 16819, 11585, 5906],
+    [26722, 25172, 22654, 19266, 15137, 10426, 5315],
+  ]
+  /// Row r's table (rows 0 and 4 share one, then 1 and 7, 2 and 6, 3 and 5) and rounding term.
+  private static let rowTable = [0, 1, 2, 3, 0, 3, 2, 1]
+  private static let rowRounding: [Int32] = [65536, 3597, 2260, 1203, 0, 120, 512, 512]
+  private static let tan1: Int32 = 0x32EC, tan2: Int32 = 0x6A0A, tan3: Int32 = 0xAB0E, sqrt2: Int32 = 0x5A82
+
+  /// The inverse transform of [block] (raster order) in place: residuals to put or add.
+  static func transform(_ block: UnsafeMutablePointer<Int16>) {
+    for r in 0..<8 { row(block + r * 8, cosines[rowTable[r]], rowRounding[r]) }
+    for c in 0..<8 { column(block + c) }
+  }
+
+  private static func row(_ x: UnsafeMutablePointer<Int16>, _ t: [Int32], _ rounding: Int32) {
+    let c1 = t[0], c2 = t[1], c3 = t[2], c4 = t[3], c5 = t[4], c6 = t[5], c7 = t[6]
+    let v = (0..<8).map { Int32(x[$0]) }
+    let k = c4 &* v[0] &+ rounding
+    if v[1] | v[2] | v[3] | v[4] | v[5] | v[6] | v[7] == 0 {
+      // Only the first coefficient: one value for the row, which leaves the row untouched when it
+      // comes out zero (the first coefficient then stays as it was).
+      let a = k >> 11
+      if a != 0 { for i in 0..<8 { x[i] = Int16(truncatingIfNeeded: a) } }
+      return
+    }
+    let a0 = k &+ c2 &* v[2] &+ c4 &* v[4] &+ c6 &* v[6]
+    let a1 = k &+ c6 &* v[2] &- c4 &* v[4] &- c2 &* v[6]
+    let a2 = k &- c6 &* v[2] &- c4 &* v[4] &+ c2 &* v[6]
+    let a3 = k &- c2 &* v[2] &+ c4 &* v[4] &- c6 &* v[6]
+    let b0 = c1 &* v[1] &+ c3 &* v[3] &+ c5 &* v[5] &+ c7 &* v[7]
+    let b1 = c3 &* v[1] &- c7 &* v[3] &- c1 &* v[5] &- c5 &* v[7]
+    let b2 = c5 &* v[1] &- c1 &* v[3] &+ c7 &* v[5] &+ c3 &* v[7]
+    let b3 = c7 &* v[1] &- c5 &* v[3] &+ c3 &* v[5] &- c1 &* v[7]
+    let out = [a0 &+ b0, a1 &+ b1, a2 &+ b2, a3 &+ b3, a3 &- b3, a2 &- b2, a1 &- b1, a0 &- b0]
+    for i in 0..<8 { x[i] = Int16(truncatingIfNeeded: out[i] >> 11) }
+  }
+
+  /// (c · x) >> 16 with the product wrapping at 32 bits.
+  @inline(__always)
+  private static func mult(_ c: Int32, _ x: Int32) -> Int32 { (c &* x) >> 16 }
+
+  private static func column(_ p: UnsafeMutablePointer<Int16>) {
+    func v(_ r: Int) -> Int32 { Int32(p[r * 8]) }
+    // Odd part.
+    var m0 = mult(tan1, v(7)) &+ v(1)
+    var m1 = mult(tan1, v(1)) &- v(7)
+    let m2 = mult(tan3, v(5)) &+ v(3)
+    let m3 = mult(tan3, v(3)) &- v(5)
+    let m7 = m0 &+ m2
+    let m4 = m1 &- m3
+    m0 = m0 &- m2
+    m1 = m1 &+ m3
+    let m6 = 2 &* mult(sqrt2, m0 &+ m1)
+    let m5 = 2 &* mult(sqrt2, m0 &- m1)
+    // Even part.
+    let e3 = mult(tan2, v(6)) &+ v(2)
+    let e2 = mult(tan2, v(2)) &- v(6)
+    let s0 = v(0) &+ v(4), s1 = v(0) &- v(4)
+    let a0 = s0 &+ e3, a3 = s0 &- e3
+    let a1 = s1 &+ e2, a2 = s1 &- e2
+    let out = [a0 &+ m7, a1 &+ m6, a2 &+ m5, a3 &+ m4, a3 &- m4, a2 &- m5, a1 &- m6, a0 &- m7]
+    for r in 0..<8 { p[r * 8] = Int16(truncatingIfNeeded: out[r] >> 6) }
+  }
+}
+
 // MARK: - Motion compensation
 
 enum M4vMotion {

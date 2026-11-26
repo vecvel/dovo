@@ -52,6 +52,11 @@ final class M4vPacketBuffer {
     }
     return out
   }
+
+  /// Whether 23 zero bits (a start code prefix, or stuffing before one) begin at byte [i].
+  func startCode(at i: Int) -> Bool {
+    i + 2 < count && bytes[i] == 0 && bytes[i + 1] == 0 && bytes[i + 2] < 2
+  }
 }
 
 /// Reads big-endian bit fields from [start, end) of a padded buffer.

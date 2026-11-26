@@ -35,6 +35,8 @@ struct M4vVol {
   var parWidth = 1
   var parHeight = 1
   var lowDelay = false
+  /// vol_control_parameters were present (low_delay among them).
+  var controlParameters = false
   var shape = 0
   var timeResolution = 0
   var timeIncrementBits = 1
@@ -110,6 +112,7 @@ struct M4vVol {
     default: break
     }
     if r.flag() { // vol_control_parameters
+      v.controlParameters = true
       r.skip(2) // chroma_format
       v.lowDelay = r.flag()
       if r.flag() { r.skip(15 + 1 + 15 + 1 + 15 + 1 + 3 + 11 + 1 + 15 + 1) }
@@ -476,5 +479,139 @@ struct M4vVop {
     }
     guard width > 0, height > 0, v.quant > 0 else { return nil }
     return (v, width, height)
+  }
+}
+
+// MARK: - Encoder identity
+
+/// The encoder a stream came from, as its user data names it ("DivX503b1393p", "XviD0050",
+/// "Lavc58.54.100", older "FFmpeg…b4718" forms), else as its FourCC implies; -1 where unknown.
+struct M4vEncoder {
+  var divxVersion = -1, divxBuild = -1
+  var xvidBuild = -1
+  var lavcBuild = -1
+  /// DivX's packed bitstream flag (a B-picture rides in the packet of the anchor before it).
+  var packed = false
+
+  /// Reads one user_data() string (the bytes after its start code, up to the next start code).
+  mutating func read(_ text: [UInt8]) {
+    var s = Scanner(text)
+    // DivX: "DivX" version ("Build" | "b") build [p]
+    if s.literal("DivX"), let version = s.integer(), s.literal("Build") || s.literal("b"), let build = s.integer() {
+      divxVersion = version
+      divxBuild = build
+      packed = s.next() == UInt8(ascii: "p")
+    }
+    // The open-source encoder library: "FFmpe…b<build>", "FFmpeg vA.B.C / libavcodec build: N",
+    // "LavcA.B.C" (build A·2^16 + B·2^8 + C), or the bare word "ffmpeg" (an early build).
+    var lavc: Int?
+    s = Scanner(text)
+    if s.literal("FFmpe"), s.skip(until: UInt8(ascii: "b")), let build = s.integer() { lavc = build }
+    s = Scanner(text)
+    if lavc == nil, s.literal("FFmpeg v"), s.integer() != nil, s.literal("."), s.integer() != nil, s.literal("."),
+       s.integer() != nil, s.literal(" / libavcodec build: "), let build = s.integer() {
+      lavc = build
+    }
+    s = Scanner(text)
+    if lavc == nil, s.literal("Lavc"), let a = s.integer(), s.literal("."), let b = s.integer(), s.literal("."),
+       let c = s.integer() {
+      lavc = (a & 0xFF) << 16 | (b & 0xFF) << 8 | (c & 0xFF)
+    }
+    if lavc == nil, text == Array("ffmpeg".utf8) { lavc = 4600 }
+    if let lavc { lavcBuild = lavc }
+    s = Scanner(text)
+    if s.literal("XviD"), let build = s.integer() { xvidBuild = build }
+  }
+
+  /// Fills in what the FourCC says when the user data named nobody.
+  mutating func apply(fourCC: String?, vol: M4vVol) {
+    if xvidBuild < 0, divxVersion < 0, lavcBuild < 0 {
+      if let tag = fourCC, ["XVID", "XVIX", "RMP4", "ZMP4", "SIPP"].contains(tag) {
+        xvidBuild = 0
+      } else if fourCC == "DIVX", vol.objectType == 0, !vol.controlParameters {
+        divxVersion = 400
+      }
+    }
+    if xvidBuild >= 0, divxVersion >= 0 {
+      divxVersion = -1
+      divxBuild = -1
+    }
+  }
+
+  /// A minimal scanf-like reader over the user data bytes.
+  private struct Scanner {
+    let b: [UInt8]
+    var i = 0
+    init(_ b: [UInt8]) { self.b = b }
+    mutating func literal(_ text: String) -> Bool {
+      let t = Array(text.utf8)
+      guard i + t.count <= b.count, Array(b[i..<(i + t.count)]) == t else { return false }
+      i += t.count
+      return true
+    }
+    /// An optionally signed decimal integer after optional spaces.
+    mutating func integer() -> Int? {
+      var j = i
+      while j < b.count, b[j] == 0x20 { j += 1 }
+      var negative = false
+      if j < b.count, b[j] == UInt8(ascii: "-") || b[j] == UInt8(ascii: "+") {
+        negative = b[j] == UInt8(ascii: "-")
+        j += 1
+      }
+      var v = 0, digits = 0
+      while j < b.count, b[j] >= 0x30, b[j] <= 0x39, digits < 10 {
+        v = v * 10 + Int(b[j] - 0x30)
+        j += 1
+        digits += 1
+      }
+      guard digits > 0 else { return nil }
+      i = j
+      return negative ? -v : v
+    }
+    /// Skips at least one byte up to [byte], then past it.
+    mutating func skip(until byte: UInt8) -> Bool {
+      var j = i
+      while j < b.count, b[j] != byte { j += 1 }
+      guard j > i, j < b.count else { return false }
+      i = j + 1
+      return true
+    }
+    mutating func next() -> UInt8? {
+      guard i < b.count else { return nil }
+      defer { i += 1 }
+      return b[i]
+    }
+  }
+}
+
+/// Decoding choices that follow the encoder (each one what that encoder's own decoder did, so
+/// its pictures come out as it meant them; the reference decoder makes the same choices).
+struct M4vQuirks {
+  /// Direct mode over a one-vector colocated macroblock predicts 16×16 even with quarter samples.
+  var directBlocksize16 = false
+  /// Half-sample field vectors take chroma's vertical position without rounding up.
+  var fieldChromaFloor = false
+  /// Quarter-sample 16×16 chroma rounds the halved vector up (1) or by a table (2); 0 truncates.
+  var qpelChroma = 0
+  /// References repeat their edges from the display size instead of the macroblock grid.
+  var displayEdges = false
+  /// Intra DC values above 2047 are kept instead of clipped.
+  var dcNoClip = false
+  /// The encoder's own integer IDCT (its streams drift under any other).
+  var encoderIdct = false
+
+  init() {}
+
+  init(_ e: M4vEncoder) {
+    // Unknown versions are -1 and never match the "below" tests (the reference compares unsigned).
+    func below(_ v: Int, _ limit: Int) -> Bool { v >= 0 && v < limit }
+    if e.divxVersion >= 500, e.divxBuild < 1814 { qpelChroma = 1 }
+    if e.divxVersion > 502, e.divxBuild < 1814 { qpelChroma = 2 }
+    if below(e.xvidBuild, 2) { qpelChroma = max(qpelChroma, 1) }
+    displayEdges = below(e.xvidBuild, 13) || below(e.lavcBuild, 4670) || below(e.divxVersion, 500)
+    dcNoClip = below(e.xvidBuild, 33) || below(e.lavcBuild, 4713)
+    directBlocksize16 = below(e.lavcBuild, 4655) || e.divxVersion >= 0
+    fieldChromaFloor = e.divxVersion >= 0
+    encoderIdct = e.xvidBuild >= 0
   }
 }
