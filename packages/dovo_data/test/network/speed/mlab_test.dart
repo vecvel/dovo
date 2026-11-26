@@ -14,6 +14,21 @@ import 'fake_ndt7_server.dart';
 
 const _mb = 1024 * 1024;
 
+/// [_quick] with transfers long and large enough that a connection the fake drops ~150 ms after
+/// data starts always drops mid-test: on loopback the 100 MB cap and the 800 ms box could both end
+/// the test first.
+const _dropWindow = SpeedTestConfig(
+  latencySamples: 3,
+  downloadDuration: Duration(seconds: 5),
+  uploadDuration: Duration(seconds: 5),
+  maxDownloadBytes: 1 << 40,
+  maxUploadBytes: 1 << 40,
+  warmUp: Duration(milliseconds: 200),
+  sampleInterval: Duration(milliseconds: 50),
+  requestTimeout: Duration(seconds: 2),
+  stallTimeout: Duration(seconds: 3),
+);
+
 const _quick = SpeedTestConfig(
   latencySamples: 3,
   downloadDuration: Duration(milliseconds: 800),
@@ -300,7 +315,7 @@ void main() {
     test('a dropped connection mid-test is interrupted', () async {
       fake.download = FakeDownload.dropAfterData;
       await expectLater(
-        provider().download(cancel: NetworkCancelToken()),
+        provider(config: _dropWindow).download(cancel: NetworkCancelToken()),
         throwsA(_failure(SpeedFailureKind.interrupted, SpeedTestPhase.download)),
       );
     });
@@ -402,7 +417,7 @@ void main() {
     test('a dropped connection mid-test is interrupted', () async {
       fake.upload = FakeUpload.dropAfterData;
       await expectLater(
-        provider().upload(cancel: NetworkCancelToken()),
+        provider(config: _dropWindow).upload(cancel: NetworkCancelToken()),
         throwsA(_failure(SpeedFailureKind.interrupted, SpeedTestPhase.upload)),
       );
     });
