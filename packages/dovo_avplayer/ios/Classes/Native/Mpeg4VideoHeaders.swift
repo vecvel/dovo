@@ -318,6 +318,35 @@ struct M4vVop {
     return v
   }
 
+  /// The time-increment widths (1–16) for which the VOP header at [reader] reads as valid: the
+  /// marker after the increment set, and for a coded picture the marker before it set and a
+  /// non-zero quantiser where the field sits for that width. Some encoders wrote a VOL whose
+  /// width disagrees with their VOPs; the decoder narrows these sets over a few VOPs to find the
+  /// real one.
+  static func plausibleTimeBits(_ reader: M4vBitReader, vol: M4vVol) -> Set<Int> {
+    var found = Set<Int>()
+    for width in 1...16 {
+      var r = reader
+      guard let type = M4vVopType(rawValue: r.read(2)) else { return [] }
+      while r.flag() { if r.overrun { return [] } }
+      guard r.read(1) == 1 else { return [] }  // marker before the increment
+      r.skip(width)
+      guard r.read(1) == 1 else { continue }   // marker after it
+      // Not coded: nothing more to check, except that an I-VOP is always coded.
+      guard r.flag() else {
+        if type != .i { found.insert(width) }
+        continue
+      }
+      if type == .p || (type == .s && vol.sprite == .gmc) { r.skip(1) }
+      if vol.reducedResolution, type == .p || type == .i { r.skip(1) }
+      r.skip(3) // intra_dc_vlc_thr
+      if vol.interlaced { r.skip(2) }
+      if type == .s, vol.sprite != .none { continue } // trajectory before the quantiser: unchecked
+      if r.read(vol.quantPrecision) != 0, !r.overrun { found.insert(width) }
+    }
+    return found
+  }
+
   /// sprite_trajectory(): each warping point's du and dv.
   static func readTrajectory(_ r: inout M4vBitReader, points: Int) -> [(du: Int, dv: Int)] {
     func component() -> Int {

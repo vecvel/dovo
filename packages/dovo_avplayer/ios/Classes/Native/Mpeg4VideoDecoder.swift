@@ -112,6 +112,9 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
   private var freeBFrames: [M4vFrame] = []
   private var freeContexts: [Mpeg4VideoDecoder] = []
   private var packetData = Data()
+  /// The time-increment widths still consistent with every VOP read since the VOL's own width
+  /// failed (nil while it holds); one left becomes the stream's width.
+  private var timeBitsCandidates: Set<Int>?
   private static let workers = DispatchQueue(label: "dovo.m4v.b", qos: .userInitiated, attributes: .concurrent)
 
   init(syntax: Syntax, config: Data?, defaultDurationNs: Int64?) {
@@ -173,7 +176,23 @@ final class Mpeg4VideoDecoder: NativeVideoDecoder {
       guard at < buffer.count else { continue }
       let code = buffer.bytes[at]
       if code == 0xB6 {
-        guard let vol, vol.isSupported else { continue }
+        guard var vol, vol.isSupported else { continue }
+        // A VOL whose time-increment width disagrees with its VOPs (some encoders wrote one):
+        // the width every VOP header reads as valid with, found over a few VOPs.
+        let probe = M4vBitReader(buffer, from: at + 1, to: end)
+        let widths = M4vVop.plausibleTimeBits(probe, vol: vol)
+        if !widths.isEmpty, !widths.contains(vol.timeIncrementBits) || timeBitsCandidates != nil {
+          let narrowed = (timeBitsCandidates ?? widths).intersection(widths)
+          timeBitsCandidates = narrowed.isEmpty ? widths : narrowed
+          if let only = timeBitsCandidates, only.count == 1, let width = only.first {
+            vol.timeIncrementBits = width
+            self.vol = vol
+            timeBitsCandidates = nil
+          } else if let guess = timeBitsCandidates?.max(), !widths.contains(vol.timeIncrementBits) {
+            // Until it settles, the widest consistent width reads this header.
+            vol.timeIncrementBits = guess
+          }
+        }
         var r = M4vBitReader(buffer, from: at + 1, to: end)
         guard let header = M4vVop.parse(&r, vol: vol) else { continue }
         vops.append((header, r.position, end, clockTicks(header, vol)))
