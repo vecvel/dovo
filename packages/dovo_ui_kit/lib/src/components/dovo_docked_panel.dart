@@ -245,7 +245,8 @@ class _DovoDockedPanelState extends State<DovoDockedPanel> {
   Widget? _header() {
     if (widget.title == null && widget.onClose == null) return null;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 8, 6),
+      // The same title row as every sheet's (DovoSheetHeader): sheet-title type, toolbar close.
+      padding: const EdgeInsets.fromLTRB(16, 2, 8, 6),
       child: Row(
         children: [
           Expanded(
@@ -258,7 +259,7 @@ class _DovoDockedPanelState extends State<DovoDockedPanel> {
                       widget.title!,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: DovoTextStyles.title,
+                      style: DovoTextStyles.sheetTitle,
                     ),
                   ),
           ),
@@ -266,9 +267,9 @@ class _DovoDockedPanelState extends State<DovoDockedPanel> {
             const SizedBox(width: 8),
             DovoIconButton(
               icon: DovoIcons.close,
-              size: 32,
-              iconSize: 18,
-              variant: DovoIconButtonVariant.filled,
+              size: 30,
+              iconSize: 17,
+              variant: DovoIconButtonVariant.toolbar,
               tooltip: 'Close',
               onPressed: widget.onClose,
             ),
