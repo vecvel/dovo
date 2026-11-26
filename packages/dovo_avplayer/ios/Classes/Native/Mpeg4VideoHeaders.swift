@@ -484,57 +484,58 @@ struct M4vVop {
 
 // MARK: - Encoder identity
 
-/// The encoder a stream came from, as its user data names it ("DivX503b1393p", "XviD0050",
-/// "Lavc58.54.100", older "FFmpeg…b4718" forms), else as its FourCC implies; -1 where unknown.
+/// The encoder a stream came from, as its user data names it (the version strings of the three
+/// common encoder families: a commercial one, an open one and an encoder library), else as its
+/// FourCC implies; -1 where unknown.
 struct M4vEncoder {
-  var divxVersion = -1, divxBuild = -1
-  var xvidBuild = -1
-  var lavcBuild = -1
-  /// DivX's packed bitstream flag (a B-picture rides in the packet of the anchor before it).
+  var commercialVersion = -1, commercialBuild = -1
+  var openBuild = -1
+  var libraryBuild = -1
+  /// The commercial encoder's packed bitstream flag (a B-picture rides in the anchor's packet).
   var packed = false
 
   /// Reads one user_data() string (the bytes after its start code, up to the next start code).
   mutating func read(_ text: [UInt8]) {
     var s = Scanner(text)
-    // DivX: "DivX" version ("Build" | "b") build [p]
+    // The commercial family: name, version, "Build" or "b", build, an optional packed flag.
     if s.literal("DivX"), let version = s.integer(), s.literal("Build") || s.literal("b"), let build = s.integer() {
-      divxVersion = version
-      divxBuild = build
+      commercialVersion = version
+      commercialBuild = build
       packed = s.next() == UInt8(ascii: "p")
     }
-    // The open-source encoder library: "FFmpe…b<build>", "FFmpeg vA.B.C / libavcodec build: N",
-    // "LavcA.B.C" (build A·2^16 + B·2^8 + C), or the bare word "ffmpeg" (an early build).
-    var lavc: Int?
+    // The encoder library: its old and new version strings (build numbers, or A.B.C as
+    // A·2^16 + B·2^8 + C), or its bare name (an early build).
+    var library: Int?
     s = Scanner(text)
-    if s.literal("FFmpe"), s.skip(until: UInt8(ascii: "b")), let build = s.integer() { lavc = build }
+    if s.literal("FFmpe"), s.skip(until: UInt8(ascii: "b")), let build = s.integer() { library = build }
     s = Scanner(text)
-    if lavc == nil, s.literal("FFmpeg v"), s.integer() != nil, s.literal("."), s.integer() != nil, s.literal("."),
+    if library == nil, s.literal("FFmpeg v"), s.integer() != nil, s.literal("."), s.integer() != nil, s.literal("."),
        s.integer() != nil, s.literal(" / libavcodec build: "), let build = s.integer() {
-      lavc = build
+      library = build
     }
     s = Scanner(text)
-    if lavc == nil, s.literal("Lavc"), let a = s.integer(), s.literal("."), let b = s.integer(), s.literal("."),
+    if library == nil, s.literal("Lavc"), let a = s.integer(), s.literal("."), let b = s.integer(), s.literal("."),
        let c = s.integer() {
-      lavc = (a & 0xFF) << 16 | (b & 0xFF) << 8 | (c & 0xFF)
+      library = (a & 0xFF) << 16 | (b & 0xFF) << 8 | (c & 0xFF)
     }
-    if lavc == nil, text == Array("ffmpeg".utf8) { lavc = 4600 }
-    if let lavc { lavcBuild = lavc }
+    if library == nil, text == Array("ffmpeg".utf8) { library = 4600 }
+    if let library { libraryBuild = library }
     s = Scanner(text)
-    if s.literal("XviD"), let build = s.integer() { xvidBuild = build }
+    if s.literal("XviD"), let build = s.integer() { openBuild = build }
   }
 
   /// Fills in what the FourCC says when the user data named nobody.
   mutating func apply(fourCC: String?, vol: M4vVol) {
-    if xvidBuild < 0, divxVersion < 0, lavcBuild < 0 {
+    if openBuild < 0, commercialVersion < 0, libraryBuild < 0 {
       if let tag = fourCC, ["XVID", "XVIX", "RMP4", "ZMP4", "SIPP"].contains(tag) {
-        xvidBuild = 0
+        openBuild = 0
       } else if fourCC == "DIVX", vol.objectType == 0, !vol.controlParameters {
-        divxVersion = 400
+        commercialVersion = 400
       }
     }
-    if xvidBuild >= 0, divxVersion >= 0 {
-      divxVersion = -1
-      divxBuild = -1
+    if openBuild >= 0, commercialVersion >= 0 {
+      commercialVersion = -1
+      commercialBuild = -1
     }
   }
 
@@ -605,13 +606,13 @@ struct M4vQuirks {
   init(_ e: M4vEncoder) {
     // Unknown versions are -1 and never match the "below" tests (the reference compares unsigned).
     func below(_ v: Int, _ limit: Int) -> Bool { v >= 0 && v < limit }
-    if e.divxVersion >= 500, e.divxBuild < 1814 { qpelChroma = 1 }
-    if e.divxVersion > 502, e.divxBuild < 1814 { qpelChroma = 2 }
-    if below(e.xvidBuild, 2) { qpelChroma = max(qpelChroma, 1) }
-    displayEdges = below(e.xvidBuild, 13) || below(e.lavcBuild, 4670) || below(e.divxVersion, 500)
-    dcNoClip = below(e.xvidBuild, 33) || below(e.lavcBuild, 4713)
-    directBlocksize16 = below(e.lavcBuild, 4655) || e.divxVersion >= 0
-    fieldChromaFloor = e.divxVersion >= 0
-    encoderIdct = e.xvidBuild >= 0
+    if e.commercialVersion >= 500, e.commercialBuild < 1814 { qpelChroma = 1 }
+    if e.commercialVersion > 502, e.commercialBuild < 1814 { qpelChroma = 2 }
+    if below(e.openBuild, 2) { qpelChroma = max(qpelChroma, 1) }
+    displayEdges = below(e.openBuild, 13) || below(e.libraryBuild, 4670) || below(e.commercialVersion, 500)
+    dcNoClip = below(e.openBuild, 33) || below(e.libraryBuild, 4713)
+    directBlocksize16 = below(e.libraryBuild, 4655) || e.commercialVersion >= 0
+    fieldChromaFloor = e.commercialVersion >= 0
+    encoderIdct = e.openBuild >= 0
   }
 }
