@@ -219,7 +219,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(renamed, [(rig.id, 'Summer cut')]);
-      expect(find.text(ProjectStrings.renamed('Summer cut')), findsOneWidget);
+      // The new name shows in the title bar; no toast repeats it.
+      expect(find.text(ProjectStrings.renameTitle), findsNothing);
     });
 
     testProject('the default rename calls the repository', (tester) async {

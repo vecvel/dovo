@@ -85,13 +85,23 @@ details and numbers in NATIVE_ENGINE.md, "Known gaps". 278 files bit-exact befor
 - [x] VP9 profiles 1–3 (4:2:2, 4:4:0, 4:4:4, 10/12-bit) and Theora 4:2:2/4:4:4: verified
       bit-exact in the output layout, no change needed.
 - [x] MPEG-4 VOL from AVI/ASF extra data (MP4S, M4S2, FMP4, MP4V).
-- [ ] MPEG-4 interlaced B-pictures: direct macroblocks over field-predicted colocated ones
-      (vectors match, prediction doesn't yet; 39.5 dB).
-- [ ] DivX 5/6 quarter-sample streams: about half the pictures exact.
-- [ ] MPEG-4 "resize" streams: 8 of 150 pictures (bottom row of a 400×300 part) differ.
-- [ ] VC-1 / WMV3 / WVC1: still differ on most samples (see NATIVE_ENGINE.md).
-- [ ] VP3 / VP3.1 in AVI (`VP30`/`VP31`): no decoder yet (needs the VP3 default setup tables).
-- [ ] H.263+ (PLUSPTYPE: UMV, AIC, OBMC, deblocking) and Intel H.263 (`I263`): not decoded.
+- [x] MPEG-4 interlaced B-pictures: bit-exact (the 39.5 dB was the reference's frame threading;
+      checked single threaded since). (`step3-video-2`)
+- [x] DivX 5/6 quarter-sample streams: every picture matches (277 and 279 of 280; the rest is the
+      reference's own order at the ends). (`step3-video-2`)
+- [x] MPEG-4 "resize" streams: 150/150 each (four-vector blocks held inside the display picture).
+- [x] VC-1 / WMV3 / WVC1 / WMVA: every sample bit-exact (nokia_n90 and rtvc1: the reference's
+      own guard and range mapping, see NATIVE_ENGINE.md); `V_VC1` in TS/MP4/MXF decodes.
+- [x] VP3.1 in AVI / QuickTime: bit-exact on all five samples. VP3.0 (`VP30`) has no decoder (no
+      description of its frames; the reference misreads them too).
+- [x] H.263+ (PLUSPTYPE modes D, F, I, J, K, S, T, custom formats) and Intel H.263 (`I263`):
+      bit-exact on every sample and 16 synthetic streams.
+- [x] Found on the way and fixed: MPEG-4 fixed-length escape dequantisation (smov0004/000012),
+      the 5.00 build 413 encoder's GMC (01.avi).
+- [ ] Reader lane: our ASF reader drops the last packet of `vc1.cmplx.wmv`; the AVI index of
+      `T263_atomic.avi` gives no video packets; MOV `cmov` (compressed movie header) has no
+      reader; MXF hands over a GOV header instead of the MPEG-4 descriptor's VOL
+      (`C0023S01.mxf`).
 - [ ] Raw `.vc1` / `.rcv` / `.h263` elementary streams and VP8 in Ogg: no reader (checked here
       after remuxing; reader work).
 
@@ -343,3 +353,81 @@ Today 63.6 MB (app bundle, clean release build). Everything planned through 1.3 
 - [ ] **A size line in every slice's release candidate (S<n>-R)**: record the app size of the
       clean release build next to the previous candidate's; growth beyond the slice's estimate
       above, or a total over 85 MB, is a defect to fix before the gate closes.
+
+## 8. Best in class: their whole product as our features (owner 2026-11-26)
+
+The leading open-source players and media libraries carry 20+ years of fixes for damaged files,
+encoder quirks, streaming and subtitles. Under the standing study approval (AGENTS.md) we read how
+they handle each case, then write our own code in our own design: one shared layer where they
+scatter per-codec code, native SIMD from the start, built for the iPhone. Never copied, no
+third-party names in source or commits.
+
+Every area keeps a **scorecard against the reference on the owner's iPhone 17 Pro**, so "better"
+is measured: files bit-exact, damaged files played as far as the reference plays them, time to
+first picture and stalls, subtitle frames matching the reference renderer, battery and memory on
+the same file side by side. Each area ends with its scorecard in `NATIVE_ENGINE.md`.
+
+Order: 8.1 → 8.2 → 8.3 → 8.4, after the agents running now (readers, Opus, VP3.0). The owner picks
+which lanes start.
+
+### 8.1 Recovery layer: damaged and strange files
+
+- [ ] **One shared recovery layer** for every reader and decoder: resync on the next valid packet
+      or start code, skip bad packets, rebuild missing or broken indexes (AVI, MP4, MKV, ASF), keep
+      timestamps continuous across gaps.
+- [ ] **Error concealment in the video decoders**: damaged blocks filled from the previous picture
+      and neighbouring motion, as the reference does; play on wherever the reference plays on and
+      show what it shows (today we match only up to the first damage, e.g. ttm1.avi, the .k3g
+      sample, rtvc1, nokia_n90).
+- [ ] **Audio concealment**: a lost or broken frame becomes a faded repeat or silence, never a
+      stop or a click.
+- [ ] **Truncated and still-growing files**: play what is there (an interrupted download, a
+      recording in progress), with seeking inside the part that exists.
+- [ ] **Encoder quirk table**: every quirk the reference detects (by encoder build string, FourCC,
+      header pattern) recorded once and applied by our decoders.
+- [ ] **Fuzzing on every build**: the harness `fuzz` mode over the whole corpus, no crash, no hang,
+      bounded memory.
+- [ ] Scorecard: damaged-file corpus (public damaged samples plus our own truncated and bit-flipped
+      copies), frames shown versus the reference.
+
+### 8.2 Subtitles
+
+- [ ] **Full styled subtitles (ASS/SSA)**: every override tag, karaoke, positioning, rotation,
+      clipping, drawings, embedded fonts, collision handling; our own renderer replaces the library
+      one step by step (Step 6 plan).
+- [ ] **Text shaping for every script**: right-to-left, Arabic joining, Indic, Thai, CJK vertical,
+      emoji, font fallback.
+- [ ] **Bitmap subtitles**: Blu-ray PGS, DVD VobSub, DVB subtitles and teletext, with correct
+      palettes, cropping and timing.
+- [ ] **Closed captions**: CEA-608/708 from the video stream, WebVTT and TTML styling.
+- [ ] **Drawn on the GPU with the video**: sharp at any size and zoom, HDR-aware brightness, no
+      extra copy per frame.
+- [ ] **One subtitle model shared with the editor**, so any subtitle the player shows can be
+      edited and exported.
+- [ ] Scorecard: rendered frames against the reference renderer on a styled-subtitle corpus; CPU and
+      GPU time per frame.
+
+### 8.3 Streaming and network
+
+- [ ] **HLS and DASH**: live and on demand, quality switching on measured bandwidth, low-latency
+      modes, encrypted streams where the format allows (never DRM circumvention).
+- [ ] **RTSP/RTP, RTMP, SRT and plain HTTP**: reconnect and resume after a drop, range requests,
+      redirects.
+- [ ] **Network shares**: SMB, NFS, WebDAV, UPnP/DLNA browsing and playback, alongside Share on
+      Wi-Fi.
+- [ ] **Network cache**: read-ahead sized to the network, seek without re-downloading what is
+      cached, start from the cache on a flaky connection.
+- [ ] **Built on the system networking**: the iPhone's network path handling (Wi-Fi to cellular
+      hand-off, low-data mode), no bundled network stack.
+- [ ] Scorecard: time to first picture, stalls per hour and quality switches on a throttled
+      network profile set, against the reference.
+
+### 8.4 Formats: everything they play
+
+- [ ] **Their full codec and container list** compared with ours; every missing one gets a line
+      here with its sample set (the step 4 formats-video and formats-audio work starts from it).
+- [ ] **Native SIMD and threading from the start** for each new decoder, and fast seeking built into
+      every reader.
+- [ ] **VP3.0** stays open until a description or a working decoder to learn from turns up (the
+      research agent's result decides).
+- [ ] Scorecard: files bit-exact against the reference over the full corpus, decode speed per file.

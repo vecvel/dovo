@@ -154,11 +154,7 @@ abstract final class RelinkStrings {
   /// Confirm button.
   static const String removeClipsConfirm = 'Remove clips';
 
-  /// `Removed 3 clips`.
-  static String removedClips(int count) => count == 1 ? 'Removed 1 clip' : 'Removed $count clips';
 
-  /// `Replaced 3 clips`.
-  static String replacedClips(int count) => count == 1 ? 'Replaced 1 clip' : 'Replaced $count clips';
 
   /// The row's staged file is dropped.
   static const String clearPick = 'Remove the picked file';
@@ -220,8 +216,6 @@ abstract final class RelinkStrings {
   /// The primary button of the sheet: `Relink 3 files`.
   static String relinkFiles(int count) => count == 1 ? 'Relink 1 file' : 'Relink $count files';
 
-  /// Toast after relinking.
-  static String relinkedToast(int count) => count == 1 ? 'Relinked 1 file' : 'Relinked $count files';
 
   /// Toast when some clips were shortened by the relink.
   static const String clipsShortened = 'Some clips were shortened to fit the new files.';
@@ -349,11 +343,7 @@ abstract final class RelinkStrings {
   /// Discard confirmation button.
   static const String discardConfirm = 'Discard changes';
 
-  /// Toast after a restore from the banner.
-  static String restoredProject(String project) => 'Restored "$project". Open it from your projects.';
 
-  /// Toast after a discard.
-  static String discardedProject(String project) => 'Discarded the unsaved changes to "$project"';
 
   /// A recovery action failed.
   static const String recoveryActionFailed = "That didn't work. Nothing was changed. Try again.";

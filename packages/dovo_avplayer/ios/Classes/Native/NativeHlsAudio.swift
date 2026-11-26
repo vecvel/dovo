@@ -50,11 +50,13 @@ final class NativeHlsAudio {
   private let decimation: Int
 
   /// Builds the rendition from the track and its first packets (the stream headers).
-  init?(track: MkvTrack, format: NativeFormats.Audio, probe: [MkvPacket]) {
+  init?(track: MkvTrack, format: NativeFormats.Audio, probe: [MkvPacket], receiver: NativeHlsReceiver = .tv) {
     self.track = track
     self.format = format
     let id = track.codecId
-    if NativeFormats.isAac(id), let asc = track.codecPrivate, let info = Self.ascInfo(asc) {
+    let browser = receiver == .browser
+    if NativeFormats.isAac(id), let asc = track.codecPrivate, let info = Self.ascInfo(asc),
+       !browser || (info.objectType == 2 && (1...2).contains(info.channels)) {
       codecs = "mp4a.40.\(info.objectType)"
       channels = max(1, info.channels > 0 ? info.channels : track.channels)
       rate = info.sampleRate
@@ -67,7 +69,7 @@ final class NativeHlsAudio {
       decimation = 1
       return
     }
-    if id == "A_AC3", let first = probe.first, let h = Ac3Header(first.data) {
+    if !browser, id == "A_AC3", let first = probe.first, let h = Ac3Header(first.data) {
       codecs = "ac-3"
       channels = h.channels
       rate = h.sampleRate
@@ -80,7 +82,7 @@ final class NativeHlsAudio {
       decimation = 1
       return
     }
-    if id == "A_EAC3", let first = probe.first, let info = Eac3Info(first.data) {
+    if !browser, id == "A_EAC3", let first = probe.first, let info = Eac3Info(first.data) {
       codecs = "ec-3"
       channels = info.channels
       rate = info.sampleRate
@@ -112,7 +114,7 @@ final class NativeHlsAudio {
       if learnedRate % 48000 == 0 { factor = learnedRate / 48000 } else if learnedRate % 44100 == 0 { factor = learnedRate / 44100 } else { return nil }
       outRate = learnedRate / factor
     }
-    guard let made = NativeHlsAudioEncoder.make(sourceChannels: learnedChannels, rate: outRate),
+    guard let made = NativeHlsAudioEncoder.make(sourceChannels: learnedChannels, rate: outRate, stereoAac: browser),
           let decoder = format.makeDecoder() else { return nil }
     encoder = made
     self.decoder = decoder
@@ -469,7 +471,9 @@ final class NativeHlsAudioEncoder {
 
   /// The best encoder for [sourceChannels] at [rate]: E-AC3, then AC3, then AAC for
   /// multichannel; AAC for mono and stereo.
-  static func make(sourceChannels: Int, rate: Int) -> NativeHlsAudioEncoder? {
+  /// The encoder for [sourceChannels] at [rate]; [stereoAac] (a browser) takes stereo (or mono) AAC
+  /// only, downmixed from surround.
+  static func make(sourceChannels: Int, rate: Int, stereoAac: Bool = false) -> NativeHlsAudioEncoder? {
     typealias P = NativeChannelMixer.Position
     let surround71A: [P] = [.left, .right, .center, .lfe, .sideLeft, .sideRight, .backLeft, .backRight]
     let surround51A: [P] = [.left, .right, .center, .lfe, .sideLeft, .sideRight]
@@ -478,7 +482,13 @@ final class NativeHlsAudioEncoder {
     let aac71: [P] = [.center, .left, .right, .sideLeft, .sideRight, .backLeft, .backRight, .lfe]
     var candidates: [Config] = []
     let dolbyRate = [32000, 44100, 48000].contains(rate)
-    if sourceChannels > 2 {
+    if stereoAac {
+      candidates.append(sourceChannels == 1
+        ? Config(formatId: kAudioFormatMPEG4AAC, fourcc: "mp4a", channels: 1, layout: [.center],
+                 layoutTag: kAudioChannelLayoutTag_Mono, bitRate: 128_000)
+        : Config(formatId: kAudioFormatMPEG4AAC, fourcc: "mp4a", channels: 2, layout: [.left, .right],
+                 layoutTag: kAudioChannelLayoutTag_Stereo, bitRate: 256_000))
+    } else if sourceChannels > 2 {
       if dolbyRate && hasEncoder(kAudioFormatEnhancedAC3) {
         if sourceChannels >= 7 {
           candidates.append(Config(formatId: kAudioFormatEnhancedAC3, fourcc: "ec-3", channels: 8, layout: surround71A,

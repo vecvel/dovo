@@ -8,6 +8,7 @@ import '../theme/dovo_theme.dart';
 import '../theme/dovo_tokens.dart';
 import 'dovo_bar_edge.dart';
 import 'dovo_icon_button.dart';
+import 'dovo_row_layout.dart';
 import 'dovo_toast.dart';
 import '../icons/dovo_icons.dart';
 
@@ -89,6 +90,8 @@ class DovoSheetHeader extends StatelessWidget {
     this.actions = const <Widget>[],
     this.onClose,
     this.closeSemanticLabel,
+    this.showClose = true,
+    this.closeKey,
   });
 
   final String title;
@@ -100,11 +103,17 @@ class DovoSheetHeader extends StatelessWidget {
   /// Read out for the close button instead of "Close".
   final String? closeSemanticLabel;
 
+  /// False hides close while the sheet must stay open (an export that runs).
+  final bool showClose;
+
+  /// Key of the close button.
+  final Key? closeKey;
+
   @override
   Widget build(BuildContext context) {
-    // The shared bar line under the header once the sheet's content scrolls under it (owner
-    // 2026-11-23), the same line as under every page's title bar.
-    final scrolled = _DovoSheetScrollScope.of(context);
+    // Every sheet's header carries the shared bar line from edge to edge, always (owner
+    // 2026-11-26), the same line as under every page's title bar; a header the content draws
+    // reaches over the content's side padding.
     final row = Padding(
       padding: EdgeInsets.fromLTRB(leading == null ? 16 : 8, 2, 8, 6),
       child: Row(
@@ -131,38 +140,22 @@ class DovoSheetHeader extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           ...actions,
-          DovoIconButton(
-            icon: DovoIcons.close,
-            size: 30,
-            iconSize: 17,
-            variant: DovoIconButtonVariant.toolbar,
-            tooltip: 'Close',
-            semanticLabel: closeSemanticLabel,
-            onPressed: onClose ?? () => Navigator.of(context).maybePop(),
-          ),
+          if (showClose)
+            DovoIconButton(
+              key: closeKey,
+              icon: DovoIcons.close,
+              size: 30,
+              iconSize: 17,
+              variant: DovoIconButtonVariant.toolbar,
+              tooltip: 'Close',
+              semanticLabel: closeSemanticLabel,
+              onPressed: onClose ?? () => Navigator.of(context).maybePop(),
+            ),
         ],
       ),
     );
-    if (scrolled == null) return row;
-    return ValueListenableBuilder<bool>(
-      valueListenable: scrolled,
-      builder: (context, shown, child) => DovoBarEdge(color: DovoColors.surface, showLine: shown, child: child!),
-      child: row,
-    );
+    return DovoRowBleed.edgeToEdge(context, DovoBarEdge(color: DovoColors.surface, child: row));
   }
-}
-
-/// Whether the open sheet's content has scrolled from its top, for [DovoSheetHeader]'s line.
-class _DovoSheetScrollScope extends InheritedWidget {
-  const _DovoSheetScrollScope({required this.scrolled, required super.child});
-
-  final ValueNotifier<bool> scrolled;
-
-  static ValueNotifier<bool>? of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<_DovoSheetScrollScope>()?.scrolled;
-
-  @override
-  bool updateShouldNotify(_DovoSheetScrollScope oldWidget) => scrolled != oldWidget.scrolled;
 }
 
 /// The space a sheet's content keeps under its last row: inside the scrolling content, never as a
@@ -274,16 +267,6 @@ class _DovoSheetState extends State<_DovoSheet> with SingleTickerProviderStateMi
   /// content again (no rebuilds of live content while a finger is on the sheet).
   final ValueNotifier<double> _drag = ValueNotifier<double>(0);
 
-  /// Whether the content has scrolled from its top (the header's line).
-  final ValueNotifier<bool> _scrolled = ValueNotifier<bool>(false);
-
-  bool _onScroll(ScrollNotification notification) {
-    if (notification.metrics.axis == Axis.vertical) {
-      _scrolled.value = notification.metrics.pixels > notification.metrics.minScrollExtent + 0.5;
-    }
-    return false;
-  }
-
   double _settleFrom = 0;
   late final AnimationController _settle;
   late final Animation<Offset> _slide;
@@ -305,7 +288,6 @@ class _DovoSheetState extends State<_DovoSheet> with SingleTickerProviderStateMi
     _settle.dispose();
     _fade.dispose();
     _drag.dispose();
-    _scrolled.dispose();
     super.dispose();
   }
 
@@ -388,61 +370,60 @@ class _DovoSheetState extends State<_DovoSheet> with SingleTickerProviderStateMi
               top: false,
               bottom: false,
               minimum: sideInsets,
-              child: _DovoSheetScrollScope(
-                scrolled: _scrolled,
-                child: NotificationListener<ScrollNotification>(
-                  onNotification: _onScroll,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (widget.showDragHandle)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8, bottom: 4),
-                          child: Center(
-                            child: Container(
-                              width: 36,
-                              height: 5,
-                              // Grabber: 36 x 5, white 30 %.
-                              decoration: BoxDecoration(
-                                color: const Color(0x4DFFFFFF),
-                                borderRadius: BorderRadius.circular(2.5),
-                              ),
-                            ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (widget.showDragHandle)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8, bottom: 4),
+                      child: Center(
+                        child: Container(
+                          width: 36,
+                          height: 5,
+                          // Grabber: 36 x 5, white 30 %.
+                          decoration: BoxDecoration(
+                            color: const Color(0x4DFFFFFF),
+                            borderRadius: BorderRadius.circular(2.5),
                           ),
-                        )
-                      else
-                        const SizedBox(height: 8),
-                      if (widget.title case final title?) DovoSheetHeader(title: title),
-                      Flexible(
-                        child: Builder(
-                          builder: (context) {
-                            // The gap under the last row: the padding's bottom or the home
-                            // indicator's space, whichever is larger (not their sum).
-                            final padding = widget.padding.resolve(Directionality.of(context));
-                            final bottom = math.max(padding.bottom, bottomInset);
-                            if (widget.isScrollControlled) {
-                              return SingleChildScrollView(
-                                padding: padding.copyWith(bottom: bottom),
-                                child: widget.builder(context),
-                              );
-                            }
-                            // The content scrolls itself and keeps `bottom` in its own scroll
-                            // padding (dovoSheetBottomInset), so nothing is fixed under it.
-                            final inner = MediaQuery.of(context);
-                            return Padding(
-                              padding: padding.copyWith(bottom: 0),
-                              child: MediaQuery(
-                                data: inner.copyWith(padding: inner.padding.copyWith(bottom: bottom)),
-                                child: Builder(builder: widget.builder),
-                              ),
-                            );
-                          },
                         ),
                       ),
-                    ],
+                    )
+                  else
+                    const SizedBox(height: 8),
+                  if (widget.title case final title?) DovoSheetHeader(title: title),
+                  Flexible(
+                    child: Builder(
+                      builder: (context) {
+                        // The gap under the last row: the padding's bottom or the home
+                        // indicator's space, whichever is larger (not their sum).
+                        final padding = widget.padding.resolve(Directionality.of(context));
+                        final bottom = math.max(padding.bottom, bottomInset);
+                        if (widget.isScrollControlled) {
+                          return SingleChildScrollView(
+                            padding: padding.copyWith(bottom: bottom),
+                            // Rows outside a card line up with the sheet's other content.
+                            child: DovoRowBleed(
+                                padding: math.min(padding.left, padding.right),
+                                child: Builder(builder: widget.builder)),
+                          );
+                        }
+                        // The content scrolls itself and keeps `bottom` in its own scroll
+                        // padding (dovoSheetBottomInset), so nothing is fixed under it.
+                        final inner = MediaQuery.of(context);
+                        return Padding(
+                          padding: padding.copyWith(bottom: 0),
+                          child: MediaQuery(
+                            data: inner.copyWith(padding: inner.padding.copyWith(bottom: bottom)),
+                            child: DovoRowBleed(
+                                padding: math.min(padding.left, padding.right),
+                                child: Builder(builder: widget.builder)),
+                          ),
+                        );
+                      },
+                    ),
                   ),
-                ),
+                ],
               ),
             ),
           ),

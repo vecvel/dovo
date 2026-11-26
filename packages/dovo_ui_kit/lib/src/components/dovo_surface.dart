@@ -3,11 +3,15 @@ import 'package:material_ui/material_ui.dart';
 import '../theme/dovo_depth.dart';
 import '../theme/dovo_theme.dart';
 import '../theme/dovo_tokens.dart';
+import 'dovo_row_layout.dart';
 
 /// A rounded surface with §3 hairline depth: continuous corners, a 0.5 pt near-transparent
 /// hairline and a 1 px inner top highlight, drawn over the content so clipped thumbnails keep it.
 ///
 /// Use [DovoSurface.card] for a card or panel on the black background (§8).
+///
+/// Rows inside keep the card's own 12 pt inset: a surface ends the sheet's row bleed
+/// ([DovoRowBleed]) for everything it holds.
 class DovoSurface extends StatelessWidget {
   const DovoSurface({
     super.key,
@@ -93,7 +97,7 @@ class DovoSurface extends StatelessWidget {
         data: IconThemeData(color: foreground),
         child: DefaultTextStyle.merge(
           style: TextStyle(color: foreground),
-          child: child,
+          child: DovoRowBleed(padding: 0, child: child),
         ),
       ),
     );

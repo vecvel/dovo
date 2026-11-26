@@ -40,6 +40,17 @@ class _DovoOpenLinkDialogState extends State<_DovoOpenLinkDialog> {
   String? _error;
   bool _attempted = false;
 
+  /// Whether the clipboard holds text (Paste is off when it doesn't).
+  bool _canPaste = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Clipboard.hasStrings().then((has) {
+      if (mounted) setState(() => _canPaste = has);
+    }, onError: (Object _) {});
+  }
+
   @override
   void dispose() {
     _controller.dispose();
@@ -68,10 +79,7 @@ class _DovoOpenLinkDialogState extends State<_DovoOpenLinkDialog> {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     if (!mounted) return;
     final text = data?.text?.trim() ?? '';
-    if (text.isEmpty) {
-      DovoToast.show(context, 'Nothing to paste. Copy a link first.', icon: DovoIcons.pasteOff);
-      return;
-    }
+    if (text.isEmpty) return setState(() => _canPaste = false);
     _controller.value = TextEditingValue(
       text: text,
       selection: TextSelection.collapsed(offset: text.length),
@@ -108,7 +116,7 @@ class _DovoOpenLinkDialogState extends State<_DovoOpenLinkDialog> {
               label: 'Paste',
               icon: DovoIcons.paste,
               size: DovoButtonSize.sm,
-              onPressed: _paste,
+              onPressed: _canPaste ? _paste : null,
             ),
           ),
         ],

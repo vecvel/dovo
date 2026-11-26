@@ -348,8 +348,6 @@ abstract final class ExportStrings {
   /// Keep going.
   static const String keepExporting = 'Keep exporting';
 
-  /// Toast after a cancel.
-  static const String cancelled = 'Export cancelled';
 
   /// Background copy for the running export, by what the device does when backgrounded (D-22).
   static String backgroundCopy(BackgroundExportKind kind) => switch (kind) {

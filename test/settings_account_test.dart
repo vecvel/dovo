@@ -399,7 +399,6 @@ void main() {
       expect((await _button(tester, 'Save')).onPressed, isNotNull);
 
       await _tapVisible(tester, find.widgetWithText(DovoButton, 'Save'));
-      expect(find.text('Profile saved'), findsOneWidget);
       expect(
         ProfileRepository(env.prefs).load(),
         const UserProfile(name: 'Ada Lovelace', email: 'ada@example.com', phone: '+44 20 7946 0958'),
@@ -411,7 +410,6 @@ void main() {
       await tester.tap(find.widgetWithText(DovoButton, 'Clear'));
       await pumpFrames(tester);
       expect(ProfileRepository(env.prefs).load(), UserProfile.empty);
-      expect(find.text('Profile cleared'), findsOneWidget);
       expect(find.text('Ada Lovelace'), findsNothing);
       expect((await _button(tester, 'Clear profile')).onPressed, isNull);
       expect(tester.takeException(), isNull);

@@ -234,14 +234,12 @@ and how it gets checked.
     ±2048 saturation are gone (neither the encoders nor the reference apply them), intra DC
     predictors are kept to 0…2047. Encoder identity (user data, else the AVI FourCC, now on
     `MediaTrack.fourCC`) picks what that encoder's decoder did: quarter-sample chroma rounding,
-    display-size edges, DC clipping, 16×16 direct blocks, field chroma, the UMP4 time base.
+    display-size edges, DC clipping, field chroma, the UMP4 time base.
     Not-coded VOPs move the clock. **Verified:** synthetic B streams (1–3 B, 4MV, quarter sample,
     data partitioning, MPEG quantisation), DivX 5 B-frames, the 3GP/3G2 set, old-encoder streams
-    (Xvid FourCC, UMP4) bit-exact; a quarter-sample GMC stream 358/400. **Left:** interlaced
-    B-pictures differ only in direct macroblocks over field-predicted colocated ones (vectors
-    match the reference's exactly; the prediction doesn't yet, 39.5 dB, two macroblocks per
-    picture in the synthetic stream); DivX 5.0.5 / 6.6.1 quarter-sample streams 139 and 146 of
-    280 pictures exact.
+    (Xvid FourCC, UMP4) bit-exact. ~~Interlaced B-pictures at 39.5 dB, DivX 5.0.5 / 6.6.1
+    quarter-sample streams 139 and 146 of 280 exact, a quarter-sample GMC stream 358/400~~ —
+    **closed on `step3-video-2`** (see below).
   - ~~**Packed B-frames**~~ — **checked:** `packed_bframes.avi` gives the reference's 15 pictures
     exactly, plus the last packed B-picture, which the reference drops because the file ends
     before its placeholder.
@@ -264,25 +262,92 @@ and how it gets checked.
   - **Theora** 4:2:2, 4:4:4 and sizes off the macroblock grid: bit-exact (`videoraw`).
   - **MPEG-4 VOL in AVI/ASF extra data** (FourCC MP4S/M4S2/FMP4/MP4V): now read, so streams that
     don't repeat the VOL in their frames (`divx4.avi`, `T2_cif_30fps_768Kbps.asf`) decode.
-  - **H.263 "resize" streams** (FATE `resize_*.h263`, MPEG-4 with VOL size changes): sizes and
-    frame counts match; 142 of 150 pictures exact (120 in `up-down`), the rest 56–98 dB in the
-    bottom macroblock row of the 400×300 part (height off the grid). **Open.**
-  - **VC-1 / WMV3 / WVC1** — **partly:** the P-picture loop filter now filters each block's
-    bottom/right edge before its internal transform edge (the filters read what the previous one
-    wrote) and filters chroma transform edges too (they were skipped); B field pictures the same.
-    `bloodyback.wmv` 15 → 22 and `niceday.wmv` 6 → 11 exact pictures, nothing regressed.
-    **Still open:** most VC-1 samples differ (SA00040/50 from the third P-picture, 27–33 dB;
-    SA10091/SA20021 12–14 dB; the WVC1 interlaced samples 20–33 dB). On SA00040 the bitstream
-    parse (every macroblock's bit position) and every motion vector match the reference exactly,
-    so the cause is in reconstruction (motion compensation of 4MV blocks reads data that isn't the
-    reference's previous picture); needs its own pass with the oracle method below.
-  - **Not decoded (open):** VP3 / VP3.1 in AVI (`VP30`/`VP31`, needs VP3's default setup tables),
-    H.263+ with PLUSPTYPE (UMV, AIC, OBMC, deblocking) and Intel H.263 (`I263`). Raw `.vc1`,
-    `.rcv`, `.h263` streams and VP8 in Ogg have no reader (checked here after remuxing).
+  - ~~**H.263 "resize" streams** (FATE `resize_*.h263`) 142 of 150 pictures exact~~ — **closed
+    on `step3-video-2`** (see below).
+  - ~~**VC-1 / WMV3 / WVC1** (most samples 12–46 dB)~~, ~~**VP3 / VP3.1, H.263+ and Intel H.263 not
+    decoded**~~ — **closed on `step3-video-2`** (see below). Raw `.vc1`, `.rcv`, `.h263` streams and
+    VP8 in Ogg have no reader (the readers' lane).
   - **How it was checked:** besides the harness comparison, a reference-decoder build from its
     release source (outside the repo, oracle only) printing each macroblock's bit position, the
     direct-mode and VC-1 vectors and frame-header fields; the same printed from our decoders
     located each first divergence (the B-VOP resync length, the MS-MPEG-4 v1 MCBPC layout).
+- **Step 3, second round (2026-11-26, `step3-video-2`): the video decoders left open in step 3.**
+  Checked as before (harness `videoyuv` against the reference decoder, which now runs single
+  threaded: its frame-threaded MPEG-4 decoding reads the colocated field vectors of interlaced
+  direct macroblocks before they are written, and that was the 39.5 dB) over 514 files, the 466
+  of step 3 plus 48 added: public samples from the official sample archive (the WMV9
+  simple/main/advanced set, Video_Smoothing, sample-wmv9 complex/main/simple, a WMVP and a WVP2
+  sprite stream, 1440×576 and 1080i WVC1, a VC-1 transport stream excerpt, I263, M263, T263,
+  U263, X263, three QuickTime H.263 clips, VP3.1 clips; checksums checked against the archive's
+  lists), remuxes of three of them whose container feature our readers lack, and 16 synthetic
+  H.263 / H.263+ streams.
+  **413 files bit-exact before, 457 after; exact pictures 38 818 → 45 023; nothing that was
+  bit-exact regressed.**
+  - ~~**VC-1**~~ — **closed: every sample bit-exact** except where the reference itself is the
+    odd one out. Causes: escape mode 3's lengths are signalled again by each slice (SA10091,
+    SA20021 lost every slice after the first); motion compensation replicates the coded size's
+    edges in the Advanced profile and the macroblock grid's in Simple/Main (`vc1.cmplx.wmv`,
+    240×180); interlaced frame B-pictures give the unused direction of a one-vector
+    forward/backward macroblock the two-field predictor (and mark it field-predicted), and a
+    switched two-field macroblock keeps one field vector per direction for the whole macroblock
+    (`ilaced_twomv`, 1080i). Pictures leave at their own coded size when an entry point changes
+    it. `V_VC1` (TS stream type 0xEA, MXF, MP4 `vc-1` with its `dvc1` record) now decodes.
+    **Bit-exact:** SA00040/50, SA10091 (0 → 30/30), SA10143, SA20021 (0 → 60/60), SMM0005/15,
+    `ilaced_twomv` (9 → 13/13), the 1080i WVC1 clip (53 → 86/86), the VC-1 transport stream
+    (254/255, the last picture cut by the excerpt), `vc1-wmapro.ism` (0 → 120/120),
+    `vc1.cmplx.wmv` (8 → 246/246), bloodyback, niceday, wmva, glitch-ffvc1, 480i30, the nine
+    WMV9 sb samples, Video_Smoothing, the three sample-wmv9, the WMVP and WVP2 sprite streams,
+    1440×576 WVC1. **Not the decoder:** `nokia_n90.wmv` 249/400 — the reference stops one
+    macroblock early when exactly one bit is left for a skipped last macroblock and conceals;
+    with that one guard relaxed in an oracle build, all 400 pictures match ours. `rtvc1` is a
+    damaged RTP capture whose entry points use range mapping, which the reference ignores
+    ("Luma scaling is not supported, expect wrong picture"); we apply it (SMPTE 421M); with it
+    off, 115 of the reference's 200 pictures appear exactly in ours, the rest are its
+    concealment of damaged slices and B-pictures it drops. `vc1.cmplx.wmv` has 247 packets of
+    which our ASF reader gives 246 (the last), and `wmv_drm.wmv` is DRM-encrypted (not decoded
+    by design); both are reader matters.
+  - ~~**Interlaced MPEG-4 B-pictures, DivX quarter-sample streams**~~ — **closed.** The
+    interlaced case was the reference's threading (above): single threaded, `m4v_b2_ildct` is
+    100/100. Quarter-sample direct mode over a one-vector colocated macroblock always predicts
+    8×8 (the reference's old-encoder 16×16 workaround never reaches its direct-mode code): DivX
+    5.0.5 139 → 277 and 6.6.1 146 → 279 of 280; every picture of ours is one of the reference's
+    — the rest is its own order at the ends (5.0.5's first P-picture shown twice before it
+    notices B-pictures, the last packed B-picture of both dropped, as with `packed_bframes`).
+  - ~~**H.263 resize streams**~~ — **closed:** each 8×8 block of a four-vector macroblock (and
+    the quarter-sample 8×8 direct blocks) starts at most at the display width and height,
+    dropping its fractional part there, the four-vector chroma block the same. All four
+    `resize_*.h263` 150/150 (142/142/120/142 before); `Kylie_Live.3gp` 79 → 90/90 and
+    `xvid_gmcqpel_artifact.avi` 358 → 400/400 with it.
+  - ~~**H.263+ and Intel H.263**~~ — **closed:** H.263 has its own picture and macroblock layer:
+    PLUSPTYPE (UFEP, custom formats and clocks, rounding type), Intel's header, GOB and slice
+    headers (Annex K), unrestricted and unlimited vectors (D), four vectors with overlapped
+    block motion compensation including the reference's look ahead at the next macroblock (F),
+    advanced intra coding (I), deblocking (J), alternative inter codes (S), modified
+    quantisation (T). PB-frames show their P part and read past the B part, as the reference
+    does. **Bit-exact:** `i263.avi` (0 → 100), `i263_2.avi` (0 → 218), U263 (1 → 400), the
+    three QuickTime H.263 clips with long vectors (0 → 400/361/400), M263 (372 → 400), X263 ×2,
+    T263 (remuxed: the original's AVI index gives our reader no packets), the 3GP/3G2 set, FLV1,
+    and 16 synthetic streams (AP, AIC + MQ, deblocking, UMV, slices, AIV, OBMC + 4MV, custom and
+    400×300 sizes, all modes together). `messenger.avi` 89/96: the remux has 32 KB chunks that
+    split pictures (the raw `.h263` reader's job).
+  - ~~**VP3 / VP3.1**~~ — **closed for VP3.1:** VP31 tracks (AVI, QuickTime) decode through the
+    Theora frame decoder with VP3's fixed setup (generated by `gen_vp3_tables.py`, credited on
+    the Licences screen), VP3's frame header and superblock flag runs. **Bit-exact:** `vp31.avi`
+    114/114, `01-vp31-0500.avi` 400/400, `vp31_crash.avi` 30/30, the two 280×200 QuickTime clips
+    147/147 and 364/364 (remuxed: their compressed `cmov` header has no reader yet). **VP3.0
+    (VP30) gets no decoder:** its frames, key frames included, use a form no description covers;
+    VP3.1's rules misread them, and the reference fails on 300 of the 325 frames of
+    `vp30-logo.avi` and shows garbage for the rest. A format limit (no specification, no working
+    decoder to learn from), not a device one.
+  - **Also fixed:** MPEG-4 inter levels are dequantised as they are read, with the reference's
+    rules for fixed-length escapes (level 0 → minus the rounding offset, saturation at ±2048):
+    `smov0004.avi` (44 → 220/220) and `smov000012.avi` (10 → 46/46). The GMC of the commercial
+    encoder's 5.00 build 413 (no marker inside a warping point, unscaled reference points,
+    truncating one-point averages): `01.avi` 2 of 189 → 239/239.
+  - **Damaged or reader-side, not the decoders:** `ttm1.avi` and `vidoo_MP4_audio_Qcelp13k.k3g`
+    are damaged (the reference reports corrupt macroblocks and conceals; we match it up to the
+    first damage), `C0023S01.mxf` decodes nothing because our MXF reader hands over a GOV header
+    instead of the descriptor's VOL.
 - ~~**Robustness** (crashes, hangs and memory on damaged files; paused midway)~~ — **closed
   2026-11-26 (`step3-robustness`):** corpus of 851 files with 0 crashes, hangs or memory
   overruns (67 MB peak), nine fuzz rounds of up to 348 000 mutations over the 68 seeds with every find
@@ -448,7 +513,7 @@ packet counts, times) and against truncated, corrupted and garbage input; not ye
 **Codec ids handed out before their decoders exist** (`CodecPlaceholders.swift`; the probe leaves
 such a track out until a decoder registers the id): `A_AMR/NB`, `A_AMR/WB` (the `formats-audio`
 branch's decoders), `A_EVRC`, `A_EVRC/B`, `A_QCELP`, `A_SMV`, `V_JPEG2000`, `V_QUICKTIME/AVdn`
-(VC-3 / DNxHD from MXF, the id MOV's `AVdn` gets), `V_DV`, `V_VC1` (MXF), `V_UNCOMPRESSED`,
+(VC-3 / DNxHD from MXF, the id MOV's `AVdn` gets), `V_DV`, `V_UNCOMPRESSED`,
 `V_UNCOMPRESSED/Y4M`, `V_VVC`, `A_MLP`, `A_MS/ACM/0006` (A-law), `A_PCM/INT/S8` (AIFF 8-bit).
 `A_PCM/FLOAT/IEEE/BE` now decodes (AIFF-C / CAF big-endian float).
 

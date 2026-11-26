@@ -31,6 +31,9 @@ import '../editor/flows/captions/auto_captions_controller.dart' show AutoCaption
 
 /// Copy of the captions settings section (ai.md §11.5).
 abstract final class CaptionsSettingsStrings {
+  /// When a speech model couldn't be deleted.
+  static const String deleteFailed = "The speech model couldn't be deleted. Try again.";
+
   /// Section header.
   static const String section = 'Auto captions';
 
@@ -65,8 +68,6 @@ abstract final class CaptionsSettingsStrings {
   /// Delete button.
   static const String delete = 'Delete';
 
-  /// Deleted toast.
-  static String deleted(SpeechModelTier tier) => '${CaptionsStrings.tierName(tier)} speech model deleted';
 
   /// Default layout title.
   static const String layoutTitle = 'Default layout';
@@ -175,20 +176,17 @@ class _CaptionsSettingsSectionState extends ConsumerState<CaptionsSettingsSectio
       return;
     }
     setState(() => _deleting.add(spec.id));
-    var deleted = false;
     try {
       await service.deleteModelById(spec.id);
-      deleted = true;
     } on StateError {
       if (mounted) DovoToast.show(context, SpeechStorageStrings.inUse, kind: DovoToastKind.error);
     } on Object catch (e) {
       debugPrint('[CaptionsSettings] Delete failed: ${e.runtimeType}');
+      if (mounted) DovoToast.show(context, CaptionsSettingsStrings.deleteFailed, kind: DovoToastKind.error, icon: DovoIcons.error);
     }
     if (!mounted) return;
+    // The row shows "not downloaded" once it's gone: no toast.
     setState(() => _deleting.remove(spec.id));
-    if (deleted) {
-      DovoToast.show(context, CaptionsSettingsStrings.deleted(spec.tier), kind: DovoToastKind.success, icon: DovoIcons.check);
-    }
     await _load();
   }
 

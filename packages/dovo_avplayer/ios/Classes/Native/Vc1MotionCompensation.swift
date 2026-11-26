@@ -57,8 +57,13 @@ extension Vc1Context {
     if dir == 0 && fieldMode && secondField && parity != curFieldType { source = 2 }
     guard let picture = source == 0 ? fwd : (source == 1 ? bwd : cur) else { return nil }
     let plane = picture.frame.plane(p)
-    let w = p == 0 ? width : (width + 1) >> 1
-    let h = p == 0 ? height : (height + 1) >> 1
+    // Reads past the picture replicate its edges: the coded size in the Advanced profile, the
+    // macroblock grid in Simple/Main (whose rows and columns past the coded size are decoded
+    // picture data).
+    let edgeWidth = seq.isAdvanced ? width : mbWidth << 4
+    let edgeHeight = seq.isAdvanced ? height : ((height + 15) >> 4) << 4
+    let w = p == 0 ? edgeWidth : (edgeWidth + 1) >> 1
+    let h = p == 0 ? edgeHeight : (edgeHeight + 1) >> 1
     let slot = (source * 2 + parity) * 2 + (p == 0 ? 0 : 1)
     let map: UnsafePointer<UInt8>? = refMapInUse[slot] ? UnsafePointer(refMaps + slot * 256) : nil
     if fieldMode || frameField {

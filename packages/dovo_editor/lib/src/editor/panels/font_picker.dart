@@ -307,16 +307,13 @@ class _FontPickerState extends State<FontPicker> {
             ],
           ],
           const SizedBox(height: DovoSpacing.sm),
-          Semantics(
-            container: true,
-            label: FontsStrings.tabs,
-            child: DovoSegmentedControl<FontPickerTab>(
-              key: FontPicker.tabsKey,
-              value: _tab,
-              enabled: widget.enabled,
-              options: [for (final t in FontPickerTab.values) DovoOption(value: t, label: FontsStrings.tab(t))],
-              onChanged: (t) => setState(() => _tab = t),
-            ),
+          DovoTabs<FontPickerTab>(
+            key: FontPicker.tabsKey,
+            semanticLabel: FontsStrings.tabs,
+            value: _tab,
+            enabled: widget.enabled,
+            options: [for (final t in FontPickerTab.values) DovoOption(value: t, label: FontsStrings.tab(t))],
+            onChanged: (t) => setState(() => _tab = t),
           ),
           const SizedBox(height: DovoSpacing.xs),
           Semantics(

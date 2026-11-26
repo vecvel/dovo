@@ -89,11 +89,8 @@ final class RealVideo12Decoder: NativeVideoDecoder {
   private var nextFour: [Bool] = []
   private var currentFour: [Bool] = []
 
-  // Advanced intra prediction: DC and the first row / column of each block's quantised levels.
-  private var dcStore: [Int32] = []
-  private var acStore: [Int16] = []
-  private var lumaStride = 0
-  private var chromaStride = 0
+  /// Advanced intra prediction: DC and the first row / column of each block's quantised levels.
+  private var intraPredictor: H263IntraPredictor?
 
   private let block = UnsafeMutablePointer<Int16>.allocate(capacity: 64)
 
@@ -105,19 +102,6 @@ final class RealVideo12Decoder: NativeVideoDecoder {
                                                     symbols: Array(0..<4))
   private static let dcLumaVlc = canonicalTable(RealVideo12Tables.dcLumaLengths, RealVideo12Tables.dcLumaSymbols)
   private static let dcChromaVlc = canonicalTable(RealVideo12Tables.dcChromaLengths, RealVideo12Tables.dcChromaSymbols)
-
-  /// P-picture macroblock type and chroma pattern, H.263's full table (four vectors with a
-  /// quantiser change included): value = flags (4 intra, 8 quantiser change, 16 four vectors) | cbpc;
-  /// 20 = stuffing.
-  private static let interTypeVlc = M4vVlc([
-    ("1", 0), ("0011", 1), ("0010", 2), ("000101", 3),
-    ("00011", 4), ("00000100", 5), ("00000011", 6), ("0000011", 7),
-    ("011", 8), ("0000111", 9), ("0000110", 10), ("000000101", 11),
-    ("000100", 12), ("000000100", 13), ("000000011", 14), ("000000010", 15),
-    ("010", 16), ("0000101", 17), ("0000100", 18), ("00000101", 19),
-    ("000000001", 20),
-    ("00000000010", 24), ("0000000001100", 25), ("0000000001110", 26), ("0000000001111", 27),
-  ])
 
   /// B-picture macroblock kinds by code index (H.263 Annex O as RealVideo 2.0 uses it).
   private struct BKind {
@@ -261,11 +245,7 @@ final class RealVideo12Decoder: NativeVideoDecoder {
     forward = [SIMD2<Int32>](repeating: .zero, count: gridSize)
     backward = forward
     nextVectors = forward
-    lumaStride = 2 * mbW + 1
-    chromaStride = mbW + 1
-    let blocks = lumaStride * (2 * mbH + 1) + 2 * chromaStride * (mbH + 1)
-    dcStore = [Int32](repeating: 1024, count: blocks)
-    acStore = [Int16](repeating: 0, count: blocks * 16)
+    intraPredictor = H263IntraPredictor(mbW: mbW, mbH: mbH)
     return pool != nil
   }
 
@@ -320,8 +300,7 @@ final class RealVideo12Decoder: NativeVideoDecoder {
       forward[i] = .zero
       backward[i] = .zero
     }
-    for i in dcStore.indices { dcStore[i] = 1024 }
-    for i in acStore.indices { acStore[i] = 0 }
+    intraPredictor?.reset()
   }
 
   private func finishPicture(ns packetNs: Int64) {
@@ -594,7 +573,7 @@ final class RealVideo12Decoder: NativeVideoDecoder {
           predict16(from: next, into: frame, v: .zero, average: false)
           return !r.overrun
         }
-        guard let c = r.vlc(Self.interTypeVlc) else { return false }
+        guard let c = r.vlc(H263Tools.interTypes) else { return false }
         code = c
       }
       intra = code & 4 != 0
@@ -654,7 +633,8 @@ final class RealVideo12Decoder: NativeVideoDecoder {
                                           scan: acPrediction ? (leftPrediction ? M4vTables.alternateVertical
                                                                                 : M4vTables.alternateHorizontal)
                                             : M4vTables.zigzag) else { return false }
-        predictAdvanced(k, ac: acPrediction, left: leftPrediction, scale: 2 * q)
+        intraPredictor?.predict(block, k: k, mbX: mbX, mbY: mbY, acPrediction: acPrediction, left: leftPrediction,
+                                scale: 2 * q, firstSliceLine: firstSliceLine, resyncX: resyncX)
         for i in 1..<64 where block[i] != 0 { block[i] = Int16(clamping: Int(block[i]) * 2 * q) }
       } else {
         var dc: Int
@@ -732,54 +712,6 @@ final class RealVideo12Decoder: NativeVideoDecoder {
       } else if level < 0 {
         block[i] = Int16(clamping: level * mul - add)
       }
-    }
-  }
-
-  /// Advanced intra coding: DC (and with [ac] the first row or column) predicted from the block
-  /// to the left or above, in the quantised domain; then the DC scaled.
-  private func predictAdvanced(_ k: Int, ac: Bool, left: Bool, scale: Int) {
-    let index: Int, leftIndex: Int, topIndex: Int
-    if k < 4 {
-      let bx = 2 * mbX + (k & 1), by = 2 * mbY + (k >> 1)
-      index = (by + 1) * lumaStride + bx + 1
-      leftIndex = index - 1
-      topIndex = index - lumaStride
-    } else {
-      let base = lumaStride * (2 * mbH + 1) + (k - 4) * chromaStride * (mbH + 1)
-      index = base + (mbY + 1) * chromaStride + mbX + 1
-      leftIndex = index - 1
-      topIndex = index - chromaStride
-    }
-    var a = Int(dcStore[leftIndex]), c = Int(dcStore[topIndex])
-    // Nothing is predicted across the slice's top edge or its first column.
-    if firstSliceLine, k != 3 {
-      if k != 2 { c = 1024 }
-      if k != 1, mbX == resyncX { a = 1024 }
-    }
-    var dcPrediction: Int
-    if ac {
-      dcPrediction = 1024
-      if left {
-        if a != 1024 {
-          for i in 1..<8 { block[i << 3] = Int16(truncatingIfNeeded: Int(block[i << 3]) + Int(acStore[leftIndex * 16 + i])) }
-          dcPrediction = a
-        }
-      } else if c != 1024 {
-        for i in 1..<8 { block[i] = Int16(truncatingIfNeeded: Int(block[i]) + Int(acStore[topIndex * 16 + 8 + i])) }
-        dcPrediction = c
-      }
-    } else if a != 1024, c != 1024 {
-      dcPrediction = (a + c) >> 1
-    } else {
-      dcPrediction = a != 1024 ? a : c
-    }
-    var dc = Int(block[0]) * scale + dcPrediction
-    dc = dc < 0 ? 0 : dc | 1
-    block[0] = Int16(clamping: dc)
-    dcStore[index] = Int32(dc)
-    for i in 1..<8 {
-      acStore[index * 16 + i] = block[i << 3]
-      acStore[index * 16 + 8 + i] = block[i]
     }
   }
 
@@ -921,90 +853,9 @@ final class RealVideo12Decoder: NativeVideoDecoder {
   /// H.263's in-loop filter on the edges of the macroblock just reconstructed (and those it shares
   /// with the macroblocks above and to the left), in decoding order.
   private func deblock(mb: Int, frame: M4vFrame) {
-    let y = frame.y.pointer(mbX * 16, mbY * 16), ys = frame.y.stride
-    let cb = frame.cb.pointer(mbX * 8, mbY * 8), cr = frame.cr.pointer(mbX * 8, mbY * 8), cs = frame.cb.stride
-    func q(_ m: Int) -> Int { mbSkipped[m] ? 0 : Int(mbQuant[m]) }
-    func chroma(_ qp: Int) -> Int { Int(RealVideo12Tables.chromaQuant[qp]) }
-    let qc = mbSkipped[mb] ? 0 : qscale
-    if qc > 0 {
-      Self.filterHorizontalEdge(y + 8 * ys, ys, qc)
-      Self.filterHorizontalEdge(y + 8 * ys + 8, ys, qc)
-    }
-    if mbY > 0 {
-      let qt = q(mb - mbW)
-      let qtc = qc > 0 ? qc : qt
-      if qtc > 0 {
-        Self.filterHorizontalEdge(y, ys, qtc)
-        Self.filterHorizontalEdge(y + 8, ys, qtc)
-        Self.filterHorizontalEdge(cb, cs, chroma(qtc))
-        Self.filterHorizontalEdge(cr, cs, chroma(qtc))
-      }
-      if qt > 0 { Self.filterVerticalEdge(y - 8 * ys + 8, ys, qt) }
-      if mbX > 0 {
-        let qd = (qt > 0 || mbSkipped[mb - 1 - mbW]) ? qt : Int(mbQuant[mb - 1 - mbW])
-        if qd > 0 {
-          Self.filterVerticalEdge(y - 8 * ys, ys, qd)
-          Self.filterVerticalEdge(cb - 8 * cs, cs, chroma(qd))
-          Self.filterVerticalEdge(cr - 8 * cs, cs, chroma(qd))
-        }
-      }
-    }
-    if qc > 0 {
-      Self.filterVerticalEdge(y + 8, ys, qc)
-      if mbY + 1 == mbH { Self.filterVerticalEdge(y + 8 * ys + 8, ys, qc) }
-    }
-    if mbX > 0 {
-      let ql = (qc > 0 || mbSkipped[mb - 1]) ? qc : Int(mbQuant[mb - 1])
-      if ql > 0 {
-        Self.filterVerticalEdge(y, ys, ql)
-        if mbY + 1 == mbH {
-          Self.filterVerticalEdge(y + 8 * ys, ys, ql)
-          Self.filterVerticalEdge(cb, cs, chroma(ql))
-          Self.filterVerticalEdge(cr, cs, chroma(ql))
-        }
-      }
-    }
-  }
-
-  /// The filter across one edge sample run: [p] points at the first sample past the edge, [step]
-  /// crosses the edge, [along] moves along it.
-  @inline(__always)
-  private static func filterEdge(_ p: UnsafeMutablePointer<UInt8>, step: Int, along: Int, _ qp: Int) {
-    let strength = Int(RealVideo12Tables.filterStrength[max(0, min(31, qp))])
-    for n in 0..<8 {
-      let s = p + n * along
-      let a = Int(s[-2 * step]), b = Int(s[-step]), c = Int(s[0]), d = Int(s[step])
-      let delta = (a - d + 4 * (c - b)) / 8
-      let d1: Int
-      if delta < -2 * strength {
-        d1 = 0
-      } else if delta < -strength {
-        d1 = -2 * strength - delta
-      } else if delta < strength {
-        d1 = delta
-      } else if delta < 2 * strength {
-        d1 = 2 * strength - delta
-      } else {
-        d1 = 0
-      }
-      let nb = max(0, min(255, b + d1)), nc = max(0, min(255, c - d1))
-      s[-step] = UInt8(nb)
-      s[0] = UInt8(nc)
-      let half = abs(d1) >> 1
-      let d2 = max(-half, min(half, (a - d) / 4))
-      s[-2 * step] = UInt8(truncatingIfNeeded: a - d2)
-      s[step] = UInt8(truncatingIfNeeded: d + d2)
-    }
-  }
-
-  /// Filters the horizontal edge above [p] (samples above and below it).
-  private static func filterHorizontalEdge(_ p: UnsafeMutablePointer<UInt8>, _ stride: Int, _ qp: Int) {
-    filterEdge(p, step: stride, along: 1, qp)
-  }
-
-  /// Filters the vertical edge left of [p].
-  private static func filterVerticalEdge(_ p: UnsafeMutablePointer<UInt8>, _ stride: Int, _ qp: Int) {
-    filterEdge(p, step: 1, along: stride, qp)
+    H263Tools.deblock(frame, mbX: mbX, mbY: mbY, mbW: mbW, mbH: mbH, current: mbSkipped[mb] ? 0 : qscale,
+                      quant: { Int(self.mbQuant[$0]) }, skipped: { self.mbSkipped[$0] },
+                      chroma: { Int(RealVideo12Tables.chromaQuant[$0]) })
   }
 }
 

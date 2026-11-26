@@ -204,14 +204,8 @@ abstract final class ProjectsStrings {
     return null;
   }
 
-  /// Toast after a rename.
-  static String renamed(String name) => 'Renamed to "$name"';
 
-  /// Toast after a duplicate.
-  static String duplicated(String name) => 'Duplicated as "$name"';
 
-  /// Toast after a duplicate whose new name is not known yet.
-  static const String duplicatedPlain = 'Project duplicated';
 
   /// Delete confirmation title.
   static String deleteTitle(String name) => 'Delete "$name"?';

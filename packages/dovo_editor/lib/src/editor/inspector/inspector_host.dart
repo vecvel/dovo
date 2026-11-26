@@ -209,11 +209,14 @@ class _InspectorViewState extends ConsumerState<InspectorView> {
                 },
               ),
             ),
-            const SizedBox(height: 1, child: ColoredBox(color: DovoColors.hairline)),
             Expanded(
-              child: KeyedSubtree(
-                key: ValueKey<Type>(route.runtimeType),
-                child: InspectorRoutes.panelFor(route),
+              // Panels lay their content out 16 pt in: rows outside a card line up with it.
+              child: DovoRowBleed(
+                padding: DovoSpacing.lg,
+                child: KeyedSubtree(
+                  key: ValueKey<Type>(route.runtimeType),
+                  child: InspectorRoutes.panelFor(route),
+                ),
               ),
             ),
           ],

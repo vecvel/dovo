@@ -300,7 +300,8 @@ class DovoLibraryRow extends StatelessWidget {
             : highlighted
                 ? DovoColors.primarySoft
                 : const Color(0x00FFFFFF);
-        return AnimatedContainer(
+        // Outside a card in a sheet, the row's drawing reaches over the sheet's padding.
+        return DovoRowBleed.wrap(context, AnimatedContainer(
           duration: DovoMotion.fast,
           curve: DovoMotion.curve,
           // Inside a grouped card the fill follows the card's corners; on its own it is rounded.
@@ -317,7 +318,7 @@ class DovoLibraryRow extends StatelessWidget {
             trailing: trailing,
             content: content,
           ),
-        );
+        ));
       },
     );
   }

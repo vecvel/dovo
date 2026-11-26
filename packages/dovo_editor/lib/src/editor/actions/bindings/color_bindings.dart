@@ -16,7 +16,6 @@
 
 import 'package:flutter/widgets.dart';
 import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../../app/editor_providers.dart';
 import '../../../app/strings/color_strings.dart';
@@ -97,11 +96,8 @@ void _open(EditorActionContext ctx, InspectorRoute Function(ItemId item) route) 
   final target = _target(ctx, route);
   if (target == null) return;
   final EditorController editor = ctx.read(editorControllerProvider(ctx.projectId).notifier);
-  if (target.autoTargeted) {
-    editor.select(target.item);
-    final context = ctx.context;
-    if (context.mounted) DovoToast.show(context, ColorStrings.editingClipAtPlayhead, icon: DovoIcons.adjust);
-  }
+  // The clip under the playhead gets selected (its outline shows on the timeline): no toast.
+  if (target.autoTargeted) editor.select(target.item);
   editor.openInspector(route(target.item));
 }
 

@@ -87,8 +87,6 @@ EditorMessage editRejectionMessage(ops.EditRejection rejection) => EditorMessage
 abstract final class EditorMessages {
   // ---- Fixed messages ----
 
-  /// After ⌘S / Project › Save.
-  static const EditorMessage saved = EditorMessage('Saved');
 
   /// A project saved by a newer app opened read-only (D-12).
   static const EditorMessage openedReadOnly = EditorMessage(

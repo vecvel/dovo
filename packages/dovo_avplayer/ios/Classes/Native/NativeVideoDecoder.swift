@@ -64,6 +64,7 @@ enum NativeVideoDecoders {
     "V_MPEG2": { Mpeg2VideoDecoder(track: $0) },
     "V_MPEG1": { Mpeg2VideoDecoder(track: $0) },
     "V_THEORA": { TheoraDecoder(track: $0) },
+    "V_QUICKTIME/VP31": { TheoraDecoder.vp31(track: $0, width: $0.width, height: $0.height) },
     "V_VP8": { Vp8Decoder(track: $0) },
     "V_VP9": { Vp9Decoder(track: $0) },
     VfwBitmapHeader.codecId: VfwVideoDecoders.make,
@@ -73,6 +74,10 @@ enum NativeVideoDecoders {
     "V_H263": { Mpeg4VideoDecoder(syntax: .h263, config: nil, defaultDurationNs: $0.defaultDurationNs) },
     "V_FLV1": { Mpeg4VideoDecoder(syntax: .flash, config: nil, defaultDurationNs: $0.defaultDurationNs) },
     "V_MJPEG": { MotionJpegDecoder(track: $0) },
+    // VC-1 Advanced profile elementary streams (MPEG-2 TS, MP4 `vc-1`, MXF): in-band sequence and
+    // entry-point headers, the configuration record's when the container has one.
+    "V_VC1": { Vc1Decoder(advanced: true, extraData: $0.codecPrivate ?? Data(), width: $0.width, height: $0.height,
+                          frameDurationNs: $0.defaultDurationNs) },
   ]
 
   /// A software decoder for [track], or nil when there is none (the hardware path or libmpv plays it).

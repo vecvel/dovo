@@ -159,8 +159,6 @@ abstract final class ProjectStrings {
   /// Confirm button of the rename prompt.
   static const String renameConfirm = 'Rename';
 
-  /// Toast after a rename.
-  static String renamed(String name) => 'Renamed to "$name"';
 
   /// Toast when the store cannot rename the open project.
   static const String renameBusy = 'Couldn\'t rename the project while it\'s open. Rename it from Projects.';

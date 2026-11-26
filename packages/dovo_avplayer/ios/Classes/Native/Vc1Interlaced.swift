@@ -252,12 +252,16 @@ extension Vc1Context {
     return decodeInterResidual(cbp: cbp, quant: quant, fieldTx: mode.fieldTx)
   }
 
-  /// Copies the vectors of blocks 0/2 (and 1/3) of direction [from] into direction [to].
-  private func copyFrameMvs(from: Int, to: Int) {
-    for n in 0..<4 {
-      let xy = blockIndex(mbX, mbY, n)
-      mv[to][xy] = mv[from][xy]
-      curMv[to][n] = curMv[from][n]
+  /// The direction a one-vector forward or backward macroblock leaves unused gets the predictor a
+  /// two-field macroblock would (the top field's, copied to the bottom field), and the macroblock
+  /// counts as field-predicted for the neighbours that follow.
+  private func predictUnusedDirection(_ dir: Int) {
+    setFieldMv(true)
+    let other = 1 - dir
+    predictMvFrame(n: 0, dmvX: 0, dmvY: 0, mvn: 2, dir: other)
+    for n in 0..<2 {
+      mv[other][blockIndex(mbX, mbY, n + 2)] = mv[other][blockIndex(mbX, mbY, n)]
+      curMv[other][n + 2] = curMv[other][n]
     }
   }
 
@@ -314,7 +318,7 @@ extension Vc1Context {
         } else {
           dir = type == .backward ? 1 : 0
           predictMvFrame(n: 0, dmvX: 0, dmvY: 0, mvn: 1, dir: dir)
-          copyFrameMvs(from: dir, to: 1 - dir)
+          predictUnusedDirection(dir)
         }
       }
       mcOneMv(dir: dir)
@@ -371,7 +375,16 @@ extension Vc1Context {
       predictMvFrame(n: 0, dmvX: dx, dmvY: dy, mvn: 2, dir: dir)
       (dx, dy) = read(twoMvPattern & 1 != 0)
       predictMvFrame(n: 2, dmvX: dx, dmvY: dy, mvn: 2, dir: dir2)
-      if !mvSwitch {
+      if mvSwitch {
+        // Each direction keeps its one field vector for the whole macroblock (what neighbours
+        // predict from).
+        for n in 0..<2 {
+          mv[dir][blockIndex(mbX, mbY, n + 2)] = mv[dir][blockIndex(mbX, mbY, n)]
+          curMv[dir][n + 2] = curMv[dir][n]
+          mv[dir2][blockIndex(mbX, mbY, n)] = mv[dir2][blockIndex(mbX, mbY, n + 2)]
+          curMv[dir2][n] = curMv[dir2][n + 2]
+        }
+      } else {
         predictMvFrame(n: 0, dmvX: 0, dmvY: 0, mvn: 2, dir: 1 - dir)
         predictMvFrame(n: 2, dmvX: 0, dmvY: 0, mvn: 2, dir: 1 - dir)
       }
@@ -382,7 +395,7 @@ extension Vc1Context {
       let dir = type == .backward ? 1 : 0
       let (dx, dy) = read(mode.mv)
       predictMvFrame(n: 0, dmvX: dx, dmvY: dy, mvn: 1, dir: dir)
-      copyFrameMvs(from: dir, to: 1 - dir)
+      predictUnusedDirection(dir)
       mcOneMv(dir: dir)
     }
     let quant = cbp != 0 ? macroblockQuant() : Vc1Quant(value: pq, explicit: false)

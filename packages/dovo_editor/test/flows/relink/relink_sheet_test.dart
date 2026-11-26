@@ -304,7 +304,6 @@ void main() {
       expect(rig.pool.lastRelink!.keys.map((k) => k.value).toSet(), {'md_1', 'md_2'});
       expect(rig.editor.session.historyEntries, hasLength(1));
       expect(rig.editor.state.history.undoLabel, 'Relink media');
-      expect(find.text('Relinked 2 files'), findsOneWidget);
       // The availability report after the relink: md_3 is still missing.
       await _report(tester, rig, _missing(['md_3']));
       expect(find.text('drone.mp4'), findsOneWidget);
@@ -370,7 +369,6 @@ void main() {
       expect(rig.pool.calls.where((c) => c == 'relink'), hasLength(1));
       expect(rig.pool.lastRelink!.keys, hasLength(10));
       expect(rig.editor.session.historyEntries, hasLength(1));
-      expect(find.text('Relinked 10 files'), findsOneWidget);
       await _report(tester, rig, {});
       expect(find.text('Everything is back'), findsOneWidget);
     });
@@ -428,7 +426,6 @@ void main() {
       await _tap(tester, _key('relink-confirm-apply'));
       expect(rig.pool.lastRelink!.keys.map((k) => k.value).toSet(), {'md_1', 'md_2', 'md_3'});
       expect(rig.editor.session.historyEntries, hasLength(1));
-      expect(find.text('Relinked 3 files'), findsOneWidget);
     });
 
     testWidgets('no match at all: the list says so and offers only Back', (tester) async {
@@ -466,7 +463,6 @@ void main() {
       await _tap(tester, find.text('Remove clips that use it'));
       await _tap(tester, find.text('Remove clips'));
       expect(rig.editor.session.historyEntries, hasLength(1));
-      expect(find.text('Removed 2 clips'), findsOneWidget);
     });
 
     testWidgets('Replace with other media imports the pick and swaps the clips', (tester) async {
@@ -476,7 +472,6 @@ void main() {
       await _tap(tester, _key('relink-more-md_1'));
       await _tap(tester, find.text('From Gallery'));
       expect(rig.editor.state.history.undoLabel, 'Replace media');
-      expect(find.text('Replaced 2 clips'), findsOneWidget);
     });
 
     testWidgets('a row without clips has no menu', (tester) async {

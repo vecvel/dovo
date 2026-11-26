@@ -230,12 +230,12 @@ void main() {
     expect(engine.preview.map((i) => i.annotation!.kind),
         [PdfAnnotationKind.underline, PdfAnnotationKind.underline, PdfAnnotationKind.strikeOut, PdfAnnotationKind.strikeOut]);
 
-    // A selection the platform can't measure marks nothing.
+    // A selection the platform can't measure marks nothing, and says so (the page doesn't change).
     engine.selection = const [];
     view().select('TOKEN-1');
     await tester.pumpAndSettle();
     await tapForToast(tester, 'pdf-annotate-highlight');
-    expect(find.text('Select some text first.'), findsOneWidget);
+    expect(find.text('Couldn’t mark this text. Try selecting it again.'), findsOneWidget);
     expect(engine.preview, hasLength(4));
     await toastGone(tester);
   });

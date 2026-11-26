@@ -49,7 +49,7 @@ class _DovoAddToPlaylistSheet extends ConsumerWidget {
         ),
         if (playlists.isEmpty)
           const Padding(
-            padding: EdgeInsets.fromLTRB(12, 8, 12, 4),
+            padding: EdgeInsets.fromLTRB(0, 8, 0, 4),
             child: Text(
               "You don't have any playlists yet. Create one to start collecting videos.",
               style: DovoTextStyles.caption,
@@ -60,6 +60,7 @@ class _DovoAddToPlaylistSheet extends ConsumerWidget {
             // Each row draws the divider above it, under its text.
             DovoGroupScope(
               corners: DovoRadius.controlAll,
+              inCard: false,
               divided: true,
               child: DovoLibraryRow(
                 leading: const DovoIconTile(DovoIcons.playlist),

@@ -115,7 +115,6 @@ class _DovoPlaylistScreenState extends ConsumerState<DovoPlaylistScreen> {
     setState(() => _closing = true);
     await ref.read(libraryControllerProvider.notifier).deletePlaylist(name);
     if (!mounted) return;
-    showDovoSuccess(context, 'Deleted "$name"');
     widget.onBack();
   }
 
@@ -295,7 +294,7 @@ class _DovoPlaylistScreenState extends ConsumerState<DovoPlaylistScreen> {
       ),
     );
     // The row draws the divider above it, under its text.
-    return DovoGroupScope(corners: DovoRadius.controlAll, divided: divided, child: row);
+    return DovoGroupScope(corners: DovoRadius.controlAll,inCard: false, divided: divided, child: row);
   }
 }
 
