@@ -135,6 +135,7 @@ protocol MediaDiscInfo: AnyObject {
 /// The containers the engine reads.
 enum MediaContainer: String {
   case matroska, mpegTs, mpegPs, avi, flv, ogg, asf, mp4
+  case dv, bink, smacker
 }
 
 /// A container reader: tracks, length and compressed packets in storage order.
@@ -170,6 +171,7 @@ enum MediaReaders {
   static let extensions: Set<String> = [
     "mkv", "webm", "ts", "m2ts", "mts", "m2t", "tsv", "avi", "flv", "ogg", "ogv", "oga", "opus", "asf", "wmv", "wma",
     "mpg", "mpeg", "vob", "m2p",
+    "dv", "dif", "bik", "bk2", "smk",
   ]
 
   /// MP4 / QuickTime: AVPlayer's own, so the engine reads them only when AVPlayer refuses one.
@@ -227,6 +229,7 @@ enum MediaReaders {
     case .ogg: return OggDemuxer(source: source)
     case .asf: return AsfDemuxer(source: source)
     case .mp4: return Mp4Demuxer(source: source)
+    case .dv, .bink, .smacker: return ClassicReaders.open(source, head: [UInt8](head))
     case nil:
       // A transport stream that starts mid-packet resyncs inside the reader.
       if ["ts", "m2ts", "mts", "m2t", "tsv"].contains(ext) { return MpegTsDemuxer(source: source) }
@@ -241,6 +244,7 @@ enum MediaReaders {
       offset + bytes.count <= head.count && Array(head[offset..<(offset + bytes.count)]) == bytes
     }
     if at(0, [0x1A, 0x45, 0xDF, 0xA3]) { return .matroska }
+    if let classic = ClassicReaders.sniff(head) { return classic }
     if at(0, Array("RIFF".utf8)), at(8, Array("AVI ".utf8)) || at(8, Array("AVIX".utf8)) { return .avi }
     if at(0, Array("FLV".utf8)), head.count > 3, head[3] == 1 { return .flv }
     if at(0, Array("OggS".utf8)) { return .ogg }

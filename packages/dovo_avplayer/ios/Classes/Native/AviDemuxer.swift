@@ -257,7 +257,8 @@ final class AviDemuxer: MediaReader {
       let bytes = Array(id.utf8)
       guard bytes.count == 4, let tens = Self.digit(bytes[0]), let ones = Self.digit(bytes[1]) else { continue }
       let index = tens * 10 + ones
-      guard index < streams.count, !id.hasPrefix("ix") else { continue }
+      // `##pc` palette changes are not frames (the decoder keeps the header's palette).
+      guard index < streams.count, !id.hasPrefix("ix"), !id.hasSuffix("pc") else { continue }
       return Chunk(stream: streams[index], headerOffset: header, dataOffset: dataStart, size: Int(size))
     }
     return nil

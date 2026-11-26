@@ -40,6 +40,8 @@ struct DecodedFrame {
   var packed: [UInt32] = []
   /// Interlaced pictures name the field shown first.
   var fieldOrder = NativeFieldOrder.progressive
+  /// The sample aspect ratio the bitstream signals (nil: square, or the container's).
+  var pixelAspect: (Int, Int)?
 
   init(layout: Layout, width: Int, height: Int, depth: Int = 8, hasAlpha: Bool = false) {
     self.layout = layout

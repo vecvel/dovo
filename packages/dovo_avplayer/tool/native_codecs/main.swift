@@ -37,6 +37,11 @@ let args = CommandLine.arguments
 if args.count >= 2 && args[1] == "simd" {
   exit(SimdHarness.runAll(filter: args.count >= 3 ? args[2] : nil) ? 0 : 1)
 }
+// Classic, pro and game video (ClassicVideoChecks.swift): `frames`, `fuzz`, `audio`.
+if args.count >= 3 && ["frames", "fuzz", "audio"].contains(args[1]) {
+  ClassicVideoChecks.run(args)
+  exit(0)
+}
 guard args.count >= 3 else { fail("usage: native_codecs dts|thd|mkvaudio|rewrap|hls|hlsserve|demux|bdinfo|bdmake|selfcheck|simd <file> [out]") }
 // Modes that read the file through a reader don't load it whole.
 let data: Data = {

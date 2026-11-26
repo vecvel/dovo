@@ -74,6 +74,9 @@ enum NativeMediaNames {
     case .ogg: return "Ogg"
     case .asf: return "ASF / WMV"
     case .mp4: return "MP4 / QuickTime"
+    case .dv: return "DV"
+    case .bink: return "Bink"
+    case .smacker: return "Smacker"
     }
   }
 

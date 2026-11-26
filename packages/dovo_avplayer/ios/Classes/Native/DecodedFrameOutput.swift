@@ -148,6 +148,7 @@ final class FrameCodecDecoder: NativeVideoDecoder {
 
   private func pictures(_ frames: [(DecodedFrame, Int64)]) -> [NativePicture] {
     frames.compactMap { frame, pts in
+      if let aspect = frame.pixelAspect { pool.setStreamAspect(h: aspect.0, v: aspect.1) }
       guard let pixels = frame.pixelBuffer(pool) else { return nil }
       width = frame.width
       height = frame.height

@@ -137,7 +137,7 @@ final class CinepakCodec: FrameCodec {
         for k in 0..<4 {
           let y = Int(b[at + k])
           let r = UInt32(min(255, max(0, y + 2 * v)))
-          let g = UInt32(min(255, max(0, y - (u >> 1) - v)))
+          let g = UInt32(min(255, max(0, y - u / 2 - v)))
           let bl = UInt32(min(255, max(0, y + 2 * u)))
           book[i * 4 + k] = 0xFF00_0000 | r << 16 | g << 8 | bl
         }

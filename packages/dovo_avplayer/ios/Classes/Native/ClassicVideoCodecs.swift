@@ -36,6 +36,8 @@ enum ClassicVideoCodecs {
   /// Ids of Dovo's own game readers.
   static let binkId = "V_BINK"
   static let smackerId = "V_SMACKER"
+  /// Raw DV files (Dovo's DV reader).
+  static let dvId = "V_DV"
 
   /// The codec of a FourCC or sample entry type (any case).
   static func codec(tag: String) -> ClassicVideoCodec? {
@@ -78,6 +80,15 @@ enum ClassicVideoCodecs {
   static func config(_ track: MediaTrack) -> ClassicVideoConfig? {
     guard track.kind == .video || track.kind == .other else { return nil }
     let id = track.codecId
+    if id == "V_FFV1" {
+      // Matroska's native id: the codec data is the private data itself.
+      return ClassicVideoConfig(codec: .ffv1, tag: "FFV1", width: track.width, height: track.height, bitCount: 0,
+                                extra: track.codecPrivate ?? Data(), palette: nil, track: track)
+    }
+    if id == dvId {
+      return ClassicVideoConfig(codec: .dv, tag: "DVSD", width: track.width, height: track.height, bitCount: 0, extra: Data(),
+                                palette: nil, track: track)
+    }
     if id == binkId || id == smackerId {
       return ClassicVideoConfig(codec: id == binkId ? .bink : .smacker, tag: id, width: track.width, height: track.height,
                                 bitCount: 0, extra: track.codecPrivate ?? Data(), palette: nil, track: track)
@@ -85,9 +96,12 @@ enum ClassicVideoCodecs {
     if id == VfwBitmapHeader.codecId, let header = VfwBitmapHeader.of(track) {
       let tag = Bytes.fourCC(header.compression)
       let codec: ClassicVideoCodec? = header.compression == 1 || header.compression == 2 ? .msRle : codec(tag: tag)
-      guard let codec else { return nil }
+      guard let codec, let raw = track.codecPrivate else { return nil }
+      // Everything after the 40-byte header is codec data (writers disagree on whether biSize
+      // counts it).
+      let extra = raw.count > VfwBitmapHeader.size ? raw.subdata(in: (raw.startIndex + VfwBitmapHeader.size)..<raw.endIndex) : Data()
       return ClassicVideoConfig(codec: codec, tag: tag, width: header.width, height: abs(header.height), bitCount: header.bitCount,
-                                extra: header.extraData, palette: vfwPalette(header), track: track)
+                                extra: extra, palette: vfwPalette(extra, bitCount: header.bitCount), track: track)
     }
     var entry: Data?
     var tag = ""
@@ -127,6 +141,16 @@ enum ClassicVideoCodecs {
     case .smc: return { GraphicsSmcCodec($0) }
     case .rpza: return { RoadPizzaCodec($0) }
     case .cinepak: return { CinepakCodec($0) }
+    case .svq1: return { Svq1Codec($0) }
+    case .indeo3: return { Indeo3Codec($0) }
+    case .huffyuv, .ffvhuff: return { HuffYuvCodec($0) }
+    case .utVideo: return { UtVideoCodec($0) }
+    case .magicYuv: return { MagicYuvCodec($0) }
+    case .ffv1: return { Ffv1Codec($0) }
+    case .dv: return { DvCodec($0) }
+    case .dnxhd: return { Vc3Codec($0) }
+    case .smacker: return { SmackerCodec($0) }
+    case .bink: return { BinkVideoCodec($0) }
     default: return nil
     }
   }
@@ -134,11 +158,10 @@ enum ClassicVideoCodecs {
   // MARK: - Palettes
 
   /// The colour table after a BITMAPINFOHEADER (B, G, R, reserved per entry), for 1–8 bit formats.
-  static func vfwPalette(_ header: VfwBitmapHeader) -> [UInt32]? {
-    guard header.bitCount > 0, header.bitCount <= 8 else { return nil }
-    let count = min(header.extraData.count / 4, 1 << header.bitCount)
+  static func vfwPalette(_ d: Data, bitCount: Int) -> [UInt32]? {
+    guard bitCount > 0, bitCount <= 8 else { return nil }
+    let count = min(d.count / 4, 1 << bitCount)
     guard count > 0 else { return nil }
-    let d = header.extraData
     return (0..<count).map { i in
       let o = d.startIndex + i * 4
       return 0xFF00_0000 | UInt32(d[o + 2]) << 16 | UInt32(d[o + 1]) << 8 | UInt32(d[o])
@@ -172,12 +195,13 @@ struct QuickTimeImageDescription {
         table = QuickTimeImageDescription.grayRamp(bits)
       } else if tableId == 0, at + 8 <= b.count {
         // An inline colour table: seed, flags, last index, then index, R, G, B (16-bit each).
-        let last = Bytes.u16be(b, at + 6)
+        let flags = Bytes.u16be(b, at + 4), last = Bytes.u16be(b, at + 6)
         at += 8
         var colours = [UInt32](repeating: 0xFF00_0000, count: 1 << bits)
         if last < 256 {
-          for _ in 0...last where at + 8 <= b.count {
-            let index = Bytes.u16be(b, at)
+          // Flag 0x8000: the entries are in order and their index fields mean nothing.
+          for k in 0...last where at + 8 <= b.count {
+            let index = flags & 0x8000 != 0 ? k : Bytes.u16be(b, at)
             if index < colours.count {
               colours[index] = 0xFF00_0000 | UInt32(b[at + 2]) << 16 | UInt32(b[at + 4]) << 8 | UInt32(b[at + 6])
             }

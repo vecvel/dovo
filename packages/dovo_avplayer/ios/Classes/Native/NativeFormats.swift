@@ -382,7 +382,8 @@ enum NativeFormats {
       cookies = [config]
       passthrough = false
     default:
-      return nil
+      // Smacker and Bink audio (Dovo's own decoders), else nothing.
+      return ClassicAudioCodecs.audio(t)
     }
     guard rate > 0, channels > 0 else { return nil }
     asbd.mSampleRate = rate

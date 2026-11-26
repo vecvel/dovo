@@ -416,8 +416,8 @@ final class RoadPizzaCodec: FrameCodec {
         four[3] = UInt16(colourA & 0x7FFF)
         for shift in [10, 5, 0] {
           let a = colourA >> shift & 31, b = colourB >> shift & 31
-          four[1] |= UInt16((a + 3 * b) >> 2) << UInt16(shift)
-          four[2] |= UInt16((3 * a + b) >> 2) << UInt16(shift)
+          four[1] |= UInt16((11 * a + 21 * b) >> 5) << UInt16(shift)
+          four[2] |= UInt16((21 * a + 11 * b) >> 5) << UInt16(shift)
         }
         guard c.left >= n * 4 else { return output() }
         for k in 0..<n {
@@ -428,6 +428,8 @@ final class RoadPizzaCodec: FrameCodec {
           }
         }
       case 0x00:
+        // One block, whatever the colour's low bits say.
+        n = 1
         guard c.left >= 30 else { return output() }
         let o = origin(block)
         for y in 0..<4 {
