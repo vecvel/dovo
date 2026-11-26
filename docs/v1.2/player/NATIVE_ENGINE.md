@@ -321,6 +321,8 @@ and edge input, which must match exactly, then prints the speed-up. Run of 2026-
 | VC-1 overlap smoothing, vertical / horizontal edge | x1.06 / x1.79 |
 | VC-1 bicubic / half-pel / chroma MC | x1.69 / x2.96 / x2.73 |
 | MPEG-4 half-pel MC | x2.95 |
+| MPEG-4 quarter-pel MC 16x16 (half / quarter / centre phases) | x5.79 / x10.01 / x9.79 |
+| MPEG-4 one-point GMC bilinear 16x16 | x15.67 |
 | DTS half DCT 32 / 64 | x2.28 / x2.22 |
 | DTS synthesis (DCT + QMF) 32 / 64 bands | x4.85 / x4.60 |
 | TrueHD FIR+IIR, channels side by side (6 channels x 160 samples) | x2.60 (one channel at a time: x0.97) |
@@ -338,6 +340,14 @@ transform kernel; x2.4–2.6 before it), VC-1 advanced x1.39, VC-1 interlaced x1
 WMV2 X8 x1.19, WMV8 X8 intra x1.17, MS-MPEG4 v3 x1.74, MPEG-4 ASP x1.21, FLV1 x1.37, MPEG-2 x1.16.
 The VP9 figures confirm the note above: the generic Swift paths are slow in the decoder too.
 
+HD timing (2026-11-26): synthetic 1080p30 clips, 120 pictures each, made locally with the
+installed encoder from a test pattern with noise and kept outside the repo (pass the folder in
+`DOVO_EXTRA_MEDIA`). All decode to identical pictures with the kernels on and off. Reference ->
+kernels: MPEG-4 ASP 3634 -> 2075 ms (x1.75, 17 ms per picture), MPEG-4 ASP quarter-pel
+6983 -> 2456 ms (x2.84), MS-MPEG4 v3 749 -> 324 ms (x2.31), WMV1 668 -> 317 ms (x2.10), WMV2
+413 -> 327 ms (x1.26), VP9 (2 tile columns) 21917 -> 1628 ms (x13.46, 13.6 ms per picture). No VC-1
+encoder is installed, so there is no HD VC-1 clip.
+
 Whole-decoder audio checks (same run as the kernel table): DTS-ES, DTS-HD MA 7.1 and TrueHD/Atmos test streams decode to
 identical PCM with and without the kernels. DTS-ES went from 50.5 to 12.8 ms and DTS-HD MA 7.1
 from 233.5 to 189.8 ms. Several `.dtshd` samples decode to 0 bytes in this harness mode on both
@@ -349,8 +359,9 @@ VC-1 put kernel. Both pass their checks. WMA's MDCT already runs on Accelerate's
 
 **Next steps:**
 1. Profile VP9 on the iPhone 17 Pro with `NativeSimd.enabled` on and off.
-2. Remaining kernels: 16-bit-lane transforms for 8-bit VP9 content, WMV 8x4/4x8, WMV mspel MC
-   and loop filter, MPEG-4 quarter-pel/bilinear MC, X8 deblock, DTS LFE interpolation.
+2. Remaining kernels: 16-bit-lane transforms for 8-bit VP9 content (needs a coefficient-range
+   guard to stay exact), WMV 8x4/4x8 (64-bit arithmetic in the reference), WMV mspel MC and loop
+   filter, X8 deblock, DTS LFE interpolation, and a VC-1 deblock that keeps the Swift's early exit.
 3. Threading (assessed 2026-11-26, not started). VP9 already runs tile columns in parallel with a
    superblock-row pipeline on every core (`VpxParallel`), and MPEG-2 decodes slices in parallel.
    VC-1/WMV and MPEG-4 Part 2 decode macroblocks on one thread. Only the VC-1 post filter runs in

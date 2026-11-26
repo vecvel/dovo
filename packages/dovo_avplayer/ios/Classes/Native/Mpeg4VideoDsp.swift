@@ -322,6 +322,11 @@ enum M4vMotion {
       halfPel(src, srcStride, dst, dstStride, w: width, h: height, dx: 0, dy: 0, rounding: 0, average: average)
       return
     }
+    if NativeSimd.enabled {
+      dovo_m4v_qpel(src, srcStride, dst, dstStride, Int32(width), Int32(height), Int32(qx), Int32(qy), Int32(rounding),
+                    average ? 1 : 0)
+      return
+    }
     // Horizontal pass over height + 1 rows into [rowsBuf] (stride 24).
     let rowsBuf = scratch
     let colBuf = scratch + 24 * 20
@@ -386,6 +391,11 @@ enum M4vMotion {
   /// warping point global motion compensation.
   static func bilinear(_ src: UnsafePointer<UInt8>, _ srcStride: Int, _ dst: UnsafeMutablePointer<UInt8>,
                        _ dstStride: Int, w: Int, h: Int, fx: Int, fy: Int, shift: Int, rounding: Int) {
+    if NativeSimd.enabled {
+      dovo_m4v_bilinear(src, srcStride, dst, dstStride, Int32(w), Int32(h), Int32(fx), Int32(fy), Int32(shift),
+                        Int32(rounding))
+      return
+    }
     let s = 1 << shift
     let a = (s - fx) * (s - fy), b = fx * (s - fy), c = (s - fx) * fy, d = fx * fy
     let bias = (1 << (2 * shift - 1)) - rounding
