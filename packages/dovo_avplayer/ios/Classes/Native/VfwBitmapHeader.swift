@@ -80,6 +80,7 @@ enum VfwVideoDecoders {
       "WVC1": Vc1Decoder.make,
       "WMVA": Vc1Decoder.make,
       "WVP2": Vc1Decoder.make,
+      "VP31": { TheoraDecoder.vp31(track: $1, width: $0.width, height: abs($0.height)) },
     ]
     // Windows Media Video 7 / 8 and MS-MPEG-4 v1-v3 under all their FourCCs.
     for tag in WmvDecoder.fourCCs.keys { all[tag] = { WmvDecoder.make(track: $1) } }

@@ -64,6 +64,7 @@ enum NativeVideoDecoders {
     "V_MPEG2": { Mpeg2VideoDecoder(track: $0) },
     "V_MPEG1": { Mpeg2VideoDecoder(track: $0) },
     "V_THEORA": { TheoraDecoder(track: $0) },
+    "V_QUICKTIME/VP31": { TheoraDecoder.vp31(track: $0, width: $0.width, height: $0.height) },
     "V_VP8": { Vp8Decoder(track: $0) },
     "V_VP9": { Vp9Decoder(track: $0) },
     VfwBitmapHeader.codecId: VfwVideoDecoders.make,

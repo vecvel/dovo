@@ -178,10 +178,10 @@ enum TheoraHeaders {
   }
 
   private static func setupHeader(_ r: inout TheoraBitReader) -> TheoraSetup? {
-    var s = TheoraSetup()
     // Loop filter limits.
     let lfBits = r.read(3)
-    for qi in 0..<64 { s.loopLimits[qi] = r.read(lfBits) }
+    var loopLimits = [Int](repeating: 0, count: 64)
+    for qi in 0..<64 { loopLimits[qi] = r.read(lfBits) }
     // Quantization parameters.
     let acBits = r.read(4) + 1
     var acScale = [Int](repeating: 0, count: 64)
@@ -225,17 +225,30 @@ enum TheoraHeaders {
       }
     }
     // Huffman trees.
-    var tables: [UInt32] = []
-    for hti in 0..<80 {
+    var trees: [[TheoraCode]] = []
+    for _ in 0..<80 {
       var codes: [TheoraCode] = []
       guard readTree(&r, code: 0, length: 0, into: &codes), !codes.isEmpty else { return nil }
+      trees.append(codes)
+    }
+    guard !r.overrun else { return nil }
+    return makeSetup(loopLimits: loopLimits, acScale: acScale, dcScale: dcScale, bases: bases, sizes: sizes,
+                     matrices: matrices, trees: trees)
+  }
+
+  /// The decoder's tables from the setup parameters: the 80 code tables and every dequantization
+  /// matrix (in zig-zag order) interpolated between the base matrices of each quantizer range.
+  private static func makeSetup(loopLimits: [Int], acScale: [Int], dcScale: [Int], bases: [Int], sizes: [[Int]],
+                                matrices: [[Int]], trees: [[TheoraCode]]) -> TheoraSetup {
+    var s = TheoraSetup()
+    s.loopLimits = loopLimits
+    var tables: [UInt32] = []
+    for (hti, codes) in trees.enumerated() {
       let (offset, bits) = buildTable(codes, into: &tables)
       s.huffmanRoot[hti] = offset
       s.huffmanRootBits[hti] = bits
     }
-    guard !r.overrun else { return nil }
     s.huffman = tables
-    // Every dequantization matrix (in zig-zag order).
     for qti in 0..<2 {
       for pli in 0..<3 {
         let k = qti * 3 + pli
@@ -256,6 +269,40 @@ enum TheoraHeaders {
       }
     }
     return s
+  }
+
+  /// The stream description and setup of a VP3 stream ([width] × [height], no headers of its
+  /// own): the frame covers whole macroblocks, the picture its top-left corner (Theora counts
+  /// rows from the bottom), with VP3's fixed tables: one quantizer range per matrix (intra luma,
+  /// intra chroma, and one inter matrix for all planes).
+  static func vp3(width: Int, height: Int) -> (TheoraInfo, TheoraSetup)? {
+    guard width > 0, height > 0, width <= 16384, height <= 16384 else { return nil }
+    var info = TheoraInfo()
+    info.frameWidthMbs = (width + 15) / 16
+    info.frameHeightMbs = (height + 15) / 16
+    info.pictureWidth = width
+    info.pictureHeight = height
+    info.pictureY = info.frameHeightMbs * 16 - height
+    info.aspectNumerator = 1
+    info.aspectDenominator = 1
+    let bases = (Vp3Tables.intraLuma + Vp3Tables.intraChroma + Vp3Tables.inter).map(Int.init)
+    let matrices = [[0, 0], [1, 1], [1, 1], [2, 2], [2, 2], [2, 2]]
+    var trees: [[TheoraCode]] = []
+    for table in 0..<80 {
+      // Codes follow from the lengths in order: each the next value at its length.
+      var next: UInt64 = 0
+      var codes: [TheoraCode] = []
+      for i in 0..<32 {
+        let token = Int(Vp3Tables.codes[(table * 32 + i) * 2]), length = Int(Vp3Tables.codes[(table * 32 + i) * 2 + 1])
+        codes.append(TheoraCode(value: next >> UInt64(32 - length), length: length, token: token))
+        next += 1 << UInt64(32 - length)
+      }
+      trees.append(codes)
+    }
+    let setup = makeSetup(loopLimits: Vp3Tables.loopLimits.map(Int.init), acScale: Vp3Tables.acScale.map(Int.init),
+                          dcScale: Vp3Tables.dcScale.map(Int.init), bases: bases,
+                          sizes: [[Int]](repeating: [63], count: 6), matrices: matrices, trees: trees)
+    return (info, setup)
   }
 
   struct TheoraCode {
