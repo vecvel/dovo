@@ -4,7 +4,7 @@
 // into Imported and handed to the viewer callback, a video opened from another app still goes to
 // the player at once, "Save to Dovo folder" copies the playing file once (sourceHint player),
 // and the inbox runs on start, on return to the foreground and on the extension's change event.
-// With no library (DOVO_FILES_HOME off) nothing is claimed or offered.
+// With no library nothing is claimed or offered.
 //
 // The root package reaches dovo_library through dovo_features.
 // ignore_for_file: depend_on_referenced_packages
@@ -262,7 +262,7 @@ void main() {
       await pumpFrames(tester);
       await tester.runAsync(() => ref.read(queueControllerProvider.notifier).playFrom([LibraryRepository.mediaRefForFile(video)]));
       await pumpFrames(tester);
-      expect(saveToDovoFolderMenuItem(ctx, ref), isNull, reason: 'flag off: no library');
+      expect(saveToDovoFolderMenuItem(ctx, ref), isNull, reason: 'no library');
       await tester.pumpWidget(const SizedBox());
 
       await tester.pumpWidget(libraryTestApp(

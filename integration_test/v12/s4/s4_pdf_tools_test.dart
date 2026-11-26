@@ -10,8 +10,6 @@
 // (`filesHomeOverrides` → `documentsOverrides` → `pdfToolsOverrides`, real PDFKit through
 // dovo_pdf, the real library, import queue, saved-signature store and backup flag).
 //
-// With DOVO_FILES_HOME=true:
-//
 //   1. real-world PDFs (make_s4_docs.sh: a two-column report with embedded fonts and a picture, a
 //      phone scan, a form with fields and annotations, a 200-page file, a password PDF, a
 //      3-page partner) and two photos are imported "From Files" into Imported;
@@ -40,10 +38,6 @@
 //      timestamps), every result keeps its text selectable (real text extraction), nothing is left
 //      in the tools' staging folder, and no HttpClient is created.
 //
-// With DOVO_FILES_HOME off (the 1.1 build): the app boots to the 1.1 Home, the app root adds no
-// S4 override, no handler or tools scope exists, Settings has no saved-signature rows and no
-// signatures folder is created.
-//
 // Native input seams (system UI and native touches an integration test can't produce): the Files
 // picker stages copies as UIDocumentPicker does; the photo picker of "Import" hands over a photo's
 // bytes; the PDFKit view's text selection, ink strokes, taps and stamp drags arrive through a
@@ -56,7 +50,7 @@
 // tool/check_s4_outputs.py reads them with a second reader (poppler).
 //
 // Run: integration_test/v12/s4/tool/make_s4_docs.sh
-//      integration_test/v12/s4/tool/run_s4_e2e_ios.sh [udid] [--flag-off]
+//      integration_test/v12/s4/tool/run_s4_e2e_ios.sh [udid]
 //      (the owner's booted iPhone 17 Pro by default; the scenario uses the app's real storage and
 //      `flutter test` would uninstall the app, so the script runs it with --no-uninstall and puts
 //      the installed app and its data back afterwards; never through e2e_ios.sh on that device)
@@ -81,12 +75,9 @@ import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor_engine/dovo_editor_engine.dart';
 import 'package:dovo_engine/dovo_engine.dart';
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/library/file_actions/file_actions.dart';
 import 'package:dovo_features/src/library/import/import_pickers.dart';
 import 'package:dovo_features/src/library/import/import_providers.dart';
-import 'package:dovo_features/src/library/selection/selection_actions.dart' show selectionActionGroupsProvider;
-import 'package:dovo_features/src/library/selection/selection_bar.dart' show mediaSelectionGroup;
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_library_native/dovo_library_native.dart' show NativeBackupFlags;
 import 'package:dovo_pdf/dovo_pdf.dart';
@@ -332,14 +323,12 @@ final class _World {
         libraryRepositoryProvider.overrideWithValue(LibraryRepository(prefs)),
         ...editor,
         ...r.overrides,
-        if (FeatureFlags.filesHomeEnabled) ...[
-          // System UI and native touches (see the file header); everything else is the app's.
-          importPickerProvider.overrideWithValue(picker),
-          importStagingDirectoryProvider.overrideWithValue(dirs.importStaging),
-          pdfToolsEngineProvider.overrideWithValue(PdfToolsEngine(documents: PlatformPdfDocuments(), tools: PlatformPdfPageTools(), annotate: annotate)),
-          signaturePhotoPickerProvider.overrideWithValue((_) async => signaturePhoto),
-          documentViewerSetupProvider.overrideWith((ref) => documentViewerSetupFor(TargetPlatform.iOS, compress: pdfCompressLauncher(ref.read), pdfView: _view)),
-        ],
+        // System UI and native touches (see the file header); everything else is the app's.
+        importPickerProvider.overrideWithValue(picker),
+        importStagingDirectoryProvider.overrideWithValue(dirs.importStaging),
+        pdfToolsEngineProvider.overrideWithValue(PdfToolsEngine(documents: PlatformPdfDocuments(), tools: PlatformPdfPageTools(), annotate: annotate)),
+        signaturePhotoPickerProvider.overrideWithValue((_) async => signaturePhoto),
+        documentViewerSetupProvider.overrideWith((ref) => documentViewerSetupFor(TargetPlatform.iOS, compress: pdfCompressLauncher(ref.read), pdfView: _view)),
       ],
       child: const DovoApp(),
     ));
@@ -574,47 +563,6 @@ String _pathOf(LibraryStore store, FileEntry e) => store.paths.entryFile(e.id, e
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-
-  if (!FeatureFlags.filesHomeEnabled) {
-    testWidgets('S4 flag off: the 1.1 Home, no PDF tools anywhere', (tester) async {
-      final spy = _HttpSpy();
-      HttpOverrides.global = spy;
-      addTearDown(() => HttpOverrides.global = null);
-      final world = await _boot();
-      final runtime = world.runtime = await filesHomeOverrides(prefs: world.prefs);
-      expect(runtime.overrides, isEmpty, reason: 'the app root adds nothing with the flag off');
-      expect(pdfToolsOverrides(platform: TargetPlatform.iOS, support: '/x'), isEmpty);
-      expect(documentsOverrides(platform: TargetPlatform.iOS, support: '/x', excludeStagingFromBackup: false), isEmpty);
-      await world.launch(tester);
-      final c = ProviderScope.containerOf(tester.element(find.byType(DovoApp)), listen: false);
-      expect(c.read(pdfToolsEngineProvider), isNull);
-      expect(c.read(pdfToolsEnvironmentProvider), isNull);
-      expect(c.read(signatureStoreProvider), isNull);
-      expect(c.read(pdfCompressEngineProvider), isNull);
-      expect(c.read(pdfPageToolsHandlerProvider), isNull);
-      expect(c.read(compressPdfHandlerProvider), isNull);
-      expect(c.read(signPdfHandlerProvider), isNull);
-      expect(c.read(mergeIntoPdfHandlerProvider), isNull);
-      expect(c.read(selectionActionGroupsProvider), [mediaSelectionGroup]);
-      for (final tab in HomeTab.values) {
-        expect(find.byKey(homeTabKey(tab)), findsNothing, reason: 'the 1.1 Home has no Files & Media tabs');
-      }
-      await E2eApp.screenshot(tester, 's4-off-01-home');
-      unawaited(GoRouter.of(appNavigatorKey.currentContext!).push('/settings'));
-      await E2eApp.pumpUntil(tester, () => _key('settings-section-privacy').evaluate().isNotEmpty || find.text('Privacy').evaluate().isNotEmpty,
-          what: 'Settings');
-      await _settle(tester, 800);
-      expect(_key('settings-saved-signatures'), findsNothing, reason: 'no saved-signature rows');
-      expect(_key('privacy-saved-signatures'), findsNothing);
-      await E2eApp.screenshot(tester, 's4-off-02-settings');
-      final dirs = await FilesHomeDirectories.resolve();
-      expect(Directory(SignatureStore.signaturesPathIn(dirs.support)).existsSync(), isFalse, reason: 'no signatures folder in a flag-off build');
-      _say('flag off: 1.1 Home, no S4 override/handler/engine/store, Settings without saved signatures, no signatures folder');
-      expect(spy.created, isEmpty);
-      await world.close(tester);
-    });
-    return;
-  }
 
   testWidgets('S4: organise, replace, merge, multi-select merge, compress, annotate, sign, passwords, signatures, originals', (tester) async {
     if (_docsDir.isEmpty) throw StateError('Pass --dart-define=DV_S4_DOCS=<dir> (integration_test/v12/s4/tool/make_s4_docs.sh)');

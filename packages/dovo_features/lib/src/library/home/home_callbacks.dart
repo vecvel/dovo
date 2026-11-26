@@ -63,9 +63,9 @@ class HomeCallbacks {
   ///
   /// Wiring point (slice S6): no AI Studio screen exists yet, so the app passes null and the item
   /// stays hidden whatever the flag says. When S6 adds the screen and its route, set this in
-  /// `FilesHome.build` (lib/wiring/files_home_wiring.dart) and in the flag-off `appHomeScreen`
-  /// path, e.g. `onOpenAiStudio: () => context.push(aiStudioLocation)`; nothing in this package
-  /// changes. `DovoHomeScreen._phoneTabBar` already places the item between Editor and More.
+  /// `FilesHome.build` (lib/wiring/files_home_wiring.dart), e.g.
+  /// `onOpenAiStudio: () => context.push(aiStudioLocation)`; nothing in this package changes.
+  /// `DovoHomeScreen._phoneTabBar` already places the item between Editor and More.
   final VoidCallback? onOpenAiStudio;
 
   @override

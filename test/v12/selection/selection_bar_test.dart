@@ -4,7 +4,7 @@
 // videos-only, mixed and document selections; montage, batch edit, play and add to playlist
 // receive the items in selection order; "Play all" skips photos with a notice (V2-V4); clear,
 // Escape and back leave selection mode; drag-select, tap-to-toggle and select all in a group; the
-// bar inside the Home shell (DOVO_FILES_HOME on); and ARCH §1.4: no overflow at 280–1280 px ×
+// bar inside the Home shell; and ARCH §1.4: no overflow at 280–1280 px ×
 // text scale 0.85–1.35, targets ≥ 44 px, semantics labels, computed contrast.
 
 // ignore_for_file: depend_on_referenced_packages
@@ -347,8 +347,7 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('inside the Home shell: the slot draws the bar over every tab (DOVO_FILES_HOME on)', (tester) async {
-    useFilesHome(true);
+  testWidgets('inside the Home shell: the slot draws the bar over every tab', (tester) async {
     useSurface(tester, librarySurfaces[2]);
     final montage = <List<String>>[];
     await tester.pumpWidget(libraryTestApp(

@@ -31,7 +31,6 @@ import 'package:dovo/wiring/documents_wiring.dart';
 import 'package:dovo/wiring/files_home_wiring.dart';
 import 'package:dovo_documents/dovo_documents.dart';
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/library/filters/filter_providers.dart' show linkedDocumentsProvider;
 import 'package:dovo_features/src/player/dovo_player_actions.dart' show inboxResultMessage;
 import 'package:dovo_library/dovo_library.dart';
@@ -310,8 +309,6 @@ final class _App {
 }
 
 Future<_App> _pumpApp(WidgetTester tester, double textScale) async {
-  FeatureFlags.debugFilesHomeOverride = true;
-  addTearDown(FeatureFlags.debugReset);
   final env = await LibraryTestEnv.create();
   final lib = await FixtureLibrary.open(tester);
   final tmp = (await tester.runAsync(() async => Directory.systemTemp.createTempSync('s3q_matrix_')))!;
@@ -455,10 +452,7 @@ List<String> _fallbackTexts(WidgetTester tester) => [
     ];
 
 void main() {
-  tearDown(() {
-    FeatureFlags.debugReset();
-    debugDefaultTargetPlatformOverride = null;
-  });
+  tearDown(() => debugDefaultTargetPlatformOverride = null);
 
   group('S3 surfaces: no overflow', () {
     for (final width in [280.0, 375.0, 768.0, 1280.0]) {

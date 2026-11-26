@@ -10,7 +10,7 @@ and needs only Flutter 3.44.2; nothing is downloaded beyond pub dependency resol
 | `library.sh` | `v12-dart` | INT-101 | `dovo_library` and `dovo_search` (dart analyze `--fatal-infos`, dart test), then the core photo, colour and beauty tests of `dovo_editor_core` with its purity test |
 | `documents.sh` | `v12-flutter` | INT-101 | `dovo_library_native`, `dovo_pdf`, `dovo_documents` (flutter analyze `--fatal-infos`, flutter test), `dovo_features` analyze, and the root `test/architecture` and `test/v12` |
 | `face.sh` | `v12-flutter` | INT-101 | `dovo_face_tracking` (flutter analyze `--fatal-infos`, flutter test) |
-| `home_preservation.sh` | `home-preservation` | HOM-15 | the 1.1 Home, player, playlist, queue, library and incoming-media tests plus HOM-06…HOM-08 with `DOVO_FILES_HOME` off and on (ARCH v1.2 V2-32); the job prints a skip notice until HOM-15 creates it |
+| `home_preservation.sh` | `home-preservation` | HOM-15 | the HOM-06…HOM-08 hub, playlist and folder tests of the Files & Media Home (ARCH v1.2 V2-32); the job prints a skip notice until HOM-15 creates it |
 | `documents_e2e.sh` | (QA, device) | HOM-32 | documents E2E on the iOS Simulator |
 | `e2e_ios.sh`, `e2e_android.sh` | (QA, device) | QA-101, QA-102 | cross-plan E2E |
 

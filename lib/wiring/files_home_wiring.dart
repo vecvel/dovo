@@ -1,8 +1,7 @@
 // OWNER: S2-W
 // EXTENDED: S3-W (slice S3 "Documents: view and share-in": the Documents tab shown, documents and
 // other files opened through HOM-23's viewer router with the native viewers, audio in the player,
-// the S3 overrides of lib/wiring/documents_wiring.dart and the Share Extension inbox host. Still
-// nothing with DOVO_FILES_HOME off.)
+// the S3 overrides of lib/wiring/documents_wiring.dart and the Share Extension inbox host.)
 // EXTENDED: HOM-30 (Settings › Privacy also lists the saved signatures of the PDF sign tool, with
 // "Delete all", where the platform reports the sign tool.)
 // EXTENDED: S4-W (the selection bar's file group offers "Merge into PDF" once the S4 merge handler
@@ -12,12 +11,7 @@
 // PDFs and other documents and "Merge into PDF" works across types, FIX-S4Q-2.)
 //
 // S2 wiring (BUILD_PLAN v1.2 §1A, slice S2 "Photos & Files Home"; the slice's share of INT-103):
-// the Files & Media Home behind DOVO_FILES_HOME. With the flag off (the default, never flipped
-// in code) nothing here runs: [filesHomeOverrides] returns no override, [appHomeScreen] builds the
-// 1.1 `DovoHomeScreen` exactly as before and [appSettingsSectionsFor] adds no section, so the
-// app is the S1 app.
-//
-// With the flag on the app root:
+// the Files & Media Home, the app's only Home (owner, 2026-11-26). The app root:
 //
 // * opens the library (`library.db`, Dovo folders, Recently deleted; HOM-17) under the
 //   application-support directory (ARCH v1.2 §5.2), with the native backup flag on `imports/`
@@ -55,7 +49,6 @@ import 'package:dovo_data/dovo_data.dart' show AppStorage, LibraryRepository;
 import 'package:dovo_domain/dovo_domain.dart' show MediaRef;
 import 'package:dovo_engine/dovo_engine.dart' show MpvFrameGrabber, MpvFrameGrabberSurface, PigeonAvPlayerHost;
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/library/file_actions/file_actions.dart';
 import 'package:dovo_features/src/library/files/library_store_providers.dart';
 import 'package:dovo_features/src/library/filters/entry_widgets.dart' show LibraryEntryActions;
@@ -95,9 +88,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqlite3_flutter_libs/sqlite3_flutter_libs.dart' show applyWorkaroundToOpenSqlite3OnOldAndroidVersions;
 
 import 'documents_wiring.dart';
-
-/// Whether this build wires the Files & Media Home (`DOVO_FILES_HOME`, default false).
-bool get filesHomeWired => FeatureFlags.filesHomeEnabled;
 
 /// The selection bar's file group with "Merge into PDF" (S4; one instance, so the provider's list
 /// compares equal across rebuilds).
@@ -222,9 +212,6 @@ Future<bool> openWithDesktopDefaultApp(String path) async {
 final class FilesHomeRuntime {
   FilesHomeRuntime._(this.store, this.thumbnails, this.overrides, this._observers);
 
-  /// No runtime: the flag is off (or the library could not be opened at all).
-  static final FilesHomeRuntime off = FilesHomeRuntime._(null, null, const [], const []);
-
   /// The open library, or null.
   final LibraryStore? store;
 
@@ -268,10 +255,10 @@ final class LibrarySweepLifecycle with WidgetsBindingObserver {
   }
 }
 
-/// The Files & Media Home overrides of the app: nothing with DOVO_FILES_HOME off.
+/// The Files & Media Home overrides of the app.
 ///
-/// With the flag on it opens the library and the thumbnail cache (failures leave each one out, so
-/// the Home still shows its 1.1 sections and empty library tabs) and installs the import, organise,
+/// Opens the library and the thumbnail cache (failures leave each one out, so the Home still
+/// shows its media sections and empty library tabs) and installs the import, organise,
 /// selection, file-out and photo-viewer providers. [platform], [directories], [openStore] and
 /// [openThumbnails] are test seams.
 Future<FilesHomeRuntime> filesHomeOverrides({
@@ -283,7 +270,6 @@ Future<FilesHomeRuntime> filesHomeOverrides({
   ResumeFrameStoreOpener? openResumeFrames,
   bool observeLifecycle = true,
 }) async {
-  if (!filesHomeWired) return FilesHomeRuntime.off;
   final target = platform ?? defaultTargetPlatform;
   final native = hasNativeLibraryPlugin(target);
   final dirs = directories ?? await FilesHomeDirectories.resolve(platform: target);
@@ -463,10 +449,8 @@ void _toast(BuildContext context, String message, {bool error = false}) {
 // ---------------------------------------------------------------------------------------------
 
 /// The 1.2.0 Settings sections of this build: [base] (S1's Settings › Privacy) plus Settings ›
-/// Library storage (HOM-17) with DOVO_FILES_HOME on; Settings › Privacy then also shows the
-/// saved signatures (HOM-30) where signing is wired.
+/// Library storage (HOM-17).
 SettingsSections appSettingsSectionsFor(SettingsSections base) {
-  if (!filesHomeWired) return base;
   final privacy = base.privacy;
   return SettingsSections(
     privacy: (context) => Column(
@@ -563,8 +547,7 @@ Future<void> showLibraryEntryFileMenu(BuildContext context, WidgetRef ref, FileE
 // The Home.
 // ---------------------------------------------------------------------------------------------
 
-/// The app's Home: the 1.1 [DovoHomeScreen] with DOVO_FILES_HOME off (the same widget and
-/// arguments as before S2), the Files & Media Home with it on.
+/// The app's Home: the Files & Media Home.
 Widget appHomeScreen({
   required VoidCallback onOpenPlayer,
   required ValueChanged<String> onOpenFolder,
@@ -576,16 +559,6 @@ Widget appHomeScreen({
   ValueChanged<String>? onOpenProject,
   VoidCallback? onNewProject,
 }) {
-  if (!filesHomeWired) {
-    return DovoHomeScreen(
-      onOpenPlayer: onOpenPlayer,
-      onOpenFolder: onOpenFolder,
-      onOpenPlaylist: onOpenPlaylist,
-      onOpenSettings: onOpenSettings,
-      onOpenMore: onOpenMore,
-      onOpenEditor: onOpenEditor,
-    );
-  }
   return FilesHome(
     onOpenPlayer: onOpenPlayer,
     onOpenFolder: onOpenFolder,

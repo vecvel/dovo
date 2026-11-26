@@ -2,8 +2,8 @@
 //
 // BUILD_PLAN HOM-19 UI: the favourite star on files and folders, the Favourites row of the
 // Overview and the Favourites filter toggle, Recents with its one Clear button (trashed files
-// never shown), the sort button remembering per folder and per list; without a store
-// (DOVO_FILES_HOME off) the row and section render nothing; the layout matrix 280–1280 px ×
+// never shown), the sort button remembering per folder and per list; without a store the row
+// and section render nothing; the layout matrix 280–1280 px ×
 // text scale 0.85–1.35 with ≥ 44 px targets and semantics labels (ARCH §1.4).
 
 import 'dart:io';

@@ -109,8 +109,8 @@ final class DeviceImport {
   }
 }
 
-/// Device picks for the tools, or null without a picker or an import queue (DOVO_FILES_HOME
-/// off): the pickers then offer only what is already in Dovo.
+/// Device picks for the tools, or null without a picker or an import queue (no open library): the
+/// pickers then offer only what is already in Dovo.
 final deviceImportProvider = Provider<DeviceImport?>((ref) {
   final picker = ref.watch(importPickerProvider);
   final service = ref.watch(importServiceProvider);

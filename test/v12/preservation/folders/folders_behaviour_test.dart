@@ -1,12 +1,11 @@
 // OWNER: HOM-08
 //
 // BUILD_PLAN HOM-08 (FILES_MEDIA_HOME_PLAN P-5, P-8; ARCH v1.2 V2-32, G-R2): linked folders behave
-// exactly as in 1.1 with DOVO_FILES_HOME off, in the `Home` tab with it on, and on the Folders
-// screen with it on (the Home tab's Folders "See all"): the device storage root first, user-added
-// folders, their menu (Open, Play all, Remove from library), the folder screen (natural sort,
-// breadcrumbs, Play all, Shuffle, Add to queue, Play next), desktop drag-and-drop onto the player
-// and `dovo://` links. Each script runs under every host and must produce the same transcript,
-// and the 1.1 values themselves are pinned once.
+// as in 1.1 in the `Home` tab and on the Folders screen (the Home tab's Folders "See all"): the
+// device storage root first, user-added folders, their menu (Open, Play all, Remove from library),
+// the folder screen (natural sort, breadcrumbs, Play all, Shuffle, Add to queue, Play next),
+// desktop drag-and-drop onto the player and `dovo://` links. The Home script runs in every host
+// and must produce the same transcript; every script's values are pinned.
 
 import 'dart:io';
 
@@ -111,11 +110,11 @@ Future<List<Object?>> _homeScript(WidgetTester tester, Directory tree, Directory
 }
 
 /// The folder screen script; returns the transcript of callbacks, listing order and queue.
-Future<List<Object?>> _folderScript(WidgetTester tester, Directory tree, {required bool filesHome}) async {
+Future<List<Object?>> _folderScript(WidgetTester tester, Directory tree) async {
   final env = await createFoldersEnv();
   await seedFolderRoots(env, tree);
   final screenLog = FolderScreenLog();
-  await pumpFolderScreen(tester, env, filesHome: filesHome, path: tree.path, log: screenLog);
+  await pumpFolderScreen(tester, env, path: tree.path, log: screenLog);
   final log = <Object?>[];
   QueueState queue() => queueOf(tester, DovoFolderScreen);
   void record(String step) => log.add([step, screenLog.playerOpens, List.of(screenLog.opened), _queue(queue())]);
@@ -183,14 +182,13 @@ Future<List<Object?>> _folderScript(WidgetTester tester, Directory tree, {requir
 }
 
 /// Breadcrumbs on a wide screen at `Disc 2/Bonus`.
-Future<List<Object?>> _crumbScript(WidgetTester tester, Directory tree, {required bool filesHome}) async {
+Future<List<Object?>> _crumbScript(WidgetTester tester, Directory tree) async {
   final env = await createFoldersEnv();
   await seedFolderRoots(env, tree);
   final screenLog = FolderScreenLog();
   await pumpFolderScreen(
     tester,
     env,
-    filesHome: filesHome,
     path: joinPath([tree.path, 'Disc 2', 'Bonus']),
     log: screenLog,
     surface: const TestSurface(Size(1280, 800), 1.0),
@@ -209,14 +207,14 @@ Future<List<Object?>> _crumbScript(WidgetTester tester, Directory tree, {require
 }
 
 /// The device storage root's folder screen, empty and with videos.
-Future<List<Object?>> _deviceScript(WidgetTester tester, Directory device, {required bool filesHome}) async {
+Future<List<Object?>> _deviceScript(WidgetTester tester, Directory device) async {
   final log = <Object?>[];
   final empty = Directory.systemTemp.createTempSync('dovo_device_empty_');
   addTearDown(() => empty.deleteSync(recursive: true));
   for (final dir in [empty, device]) {
     final env = await createFoldersEnv(device: dir);
     final screenLog = FolderScreenLog();
-    await pumpFolderScreen(tester, env, filesHome: filesHome, path: dir.path, log: screenLog);
+    await pumpFolderScreen(tester, env, path: dir.path, log: screenLog);
     log.add([
       'title',
       find.text(LibraryRepository.deviceFolderLabel).evaluate().length,
@@ -236,11 +234,11 @@ Future<List<Object?>> _deviceScript(WidgetTester tester, Directory device, {requ
 }
 
 /// P-8 through the whole app: `dovo://` links (cold and warm), then drops onto the player.
-Future<List<Object?>> _appScript(WidgetTester tester, Directory tree, {required bool filesHome}) async {
+Future<List<Object?>> _appScript(WidgetTester tester, Directory tree) async {
   const coldUrl = 'https://example.com/deep/cold.mp4';
   IncomingMediaBridge.mockInitialMedia = 'dovo://open?url=$coldUrl';
   addTearDown(() => IncomingMediaBridge.mockInitialMedia = null);
-  final (engine, library) = await pumpFoldersApp(tester, filesHome: filesHome);
+  final (engine, library) = await pumpFoldersApp(tester);
   final log = <Object?>[];
   log.add(['cold', playerMedia(tester), engine.currentSnapshot.status]);
 
@@ -274,9 +272,9 @@ Future<List<Object?>> _appScript(WidgetTester tester, Directory tree, {required 
 }
 
 /// A drop on the Home (no player on screen) does nothing, as in 1.1.
-Future<List<Object?>> _homeDropScript(WidgetTester tester, Directory tree, {required bool filesHome}) async {
+Future<List<Object?>> _homeDropScript(WidgetTester tester, Directory tree) async {
   IncomingMediaBridge.mockInitialMedia = null;
-  final (engine, library) = await pumpFoldersApp(tester, filesHome: filesHome);
+  final (engine, library) = await pumpFoldersApp(tester);
   await dropPaths(tester, [
     joinPath([tree.path, 'Clip 1.mp4']),
     joinPath([tree.path, 'Disc 2'])
@@ -305,13 +303,13 @@ void main() {
     device.deleteSync(recursive: true);
   });
 
-  testWidgets('Home folders: device root, user folders and the folder menu match 1.1 in every host', (tester) async {
-    final off = await _homeScript(tester, tree, device, FoldersHost.flagOff);
-    for (final host in [FoldersHost.homeTab, FoldersHost.foldersScreen, FoldersHost.linkedFolders]) {
+  testWidgets('Home folders: device root, user folders and the folder menu, the same in every host', (tester) async {
+    final off = await _homeScript(tester, tree, device, FoldersHost.homeTab);
+    for (final host in [FoldersHost.foldersScreen, FoldersHost.linkedFolders]) {
       expect(await _homeScript(tester, tree, device, host), off, reason: host.label);
     }
 
-    // The 1.1 values themselves.
+    // The values themselves.
     List<Object?> step(String name) => off.cast<List<Object?>>().firstWhere((e) => e.first == name);
     expect(step('rows'), [
       'rows',
@@ -359,11 +357,9 @@ void main() {
     ]);
   });
 
-  testWidgets('folder screen: natural sort, Play all, Shuffle, Add to queue, Play next (flag off vs on)',
+  testWidgets('folder screen: natural sort, Play all, Shuffle, Add to queue, Play next',
       (tester) async {
-    final off = await _folderScript(tester, tree, filesHome: false);
-    final on = await _folderScript(tester, tree, filesHome: true);
-    expect(on, off);
+    final off = await _folderScript(tester, tree);
 
     List<Object?> step(String name) => off.cast<List<Object?>>().firstWhere((e) => e.first == name);
     final root = refsIn(tree, const [], rootVideos);
@@ -431,11 +427,9 @@ void main() {
     expect(step('back'), ['back', 1]);
   });
 
-  testWidgets('folder screen: breadcrumbs jump to the root and ancestors on wide screens (flag off vs on)',
+  testWidgets('folder screen: breadcrumbs jump to the root and ancestors on wide screens',
       (tester) async {
-    final off = await _crumbScript(tester, tree, filesHome: false);
-    final on = await _crumbScript(tester, tree, filesHome: true);
-    expect(on, off);
+    final off = await _crumbScript(tester, tree);
     expect(off, [
       [
         'videos',
@@ -453,10 +447,8 @@ void main() {
     ]);
   });
 
-  testWidgets('device storage root: empty hint and its videos (flag off vs on)', (tester) async {
-    final off = await _deviceScript(tester, device, filesHome: false);
-    final on = await _deviceScript(tester, device, filesHome: true);
-    expect(on, off);
+  testWidgets('device storage root: empty hint and its videos', (tester) async {
+    final off = await _deviceScript(tester, device);
     final refs = refsIn(device, const [], deviceVideos);
     expect(off, [
       ['title', 1, 1, 1],
@@ -466,10 +458,8 @@ void main() {
     ]);
   });
 
-  testWidgets('dovo:// links and desktop drops onto the player match 1.1 (flag off vs on)', (tester) async {
-    final off = await _appScript(tester, tree, filesHome: false);
-    final on = await _appScript(tester, tree, filesHome: true);
-    expect(on, off);
+  testWidgets('dovo:// links and desktop drops onto the player match 1.1', (tester) async {
+    final off = await _appScript(tester, tree);
 
     List<Object?> step(String name) => off.cast<List<Object?>>().firstWhere((e) => e.first == name);
     expect(step('cold'), ['cold', remoteRef('https://example.com/deep/cold.mp4'), PlaybackStatus.playing]);
@@ -488,10 +478,8 @@ void main() {
     expect(step('library folders'), ['library folders', <LibraryFolder>[]]);
   });
 
-  testWidgets('a desktop drop on the Home does nothing, as in 1.1 (flag off vs on)', (tester) async {
-    final off = await _homeDropScript(tester, tree, filesHome: false);
-    final on = await _homeDropScript(tester, tree, filesHome: true);
-    expect(on, off);
+  testWidgets('a desktop drop on the Home does nothing, as in 1.1', (tester) async {
+    final off = await _homeDropScript(tester, tree);
     expect(off, [1, 0, <MediaRef>[], <LibraryFolder>[]]);
   });
 }

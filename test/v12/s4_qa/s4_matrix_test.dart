@@ -40,7 +40,6 @@ import 'package:dovo/wiring/files_home_wiring.dart';
 import 'package:dovo/wiring/pdf_tools_wiring.dart';
 import 'package:dovo_documents/dovo_documents.dart';
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/library/selection/selection_model.dart' show homeSelectionProvider;
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_pdf/dovo_pdf.dart';
@@ -409,8 +408,6 @@ final class _App {
 }
 
 Future<_App> _pumpApp(WidgetTester tester, double textScale, {bool outline = true}) async {
-  FeatureFlags.debugFilesHomeOverride = true;
-  addTearDown(FeatureFlags.debugReset);
   final env = await LibraryTestEnv.create();
   final lib = await FixtureLibrary.open(tester);
   final tmp = (await tester.runAsync(() async => Directory.systemTemp.createTempSync('s4q_matrix_')))!;
@@ -671,10 +668,7 @@ List<String> _fallbackTexts(WidgetTester tester) => [
     ];
 
 void main() {
-  tearDown(() {
-    FeatureFlags.debugReset();
-    debugDefaultTargetPlatformOverride = null;
-  });
+  tearDown(() => debugDefaultTargetPlatformOverride = null);
 
   group('S4 surfaces: no overflow', () {
     for (final width in [280.0, 375.0, 768.0, 1280.0]) {

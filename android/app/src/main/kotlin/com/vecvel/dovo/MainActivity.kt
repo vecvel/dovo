@@ -43,25 +43,17 @@ class MainActivity : FlutterActivity() {
     }
 
     // EXTENDED: INT-104/HOM-21A, Windows lane. The document/photo/text share filters live on
-    // IncomingDocumentsAlias (AndroidManifest.xml), a 1.2 feature behind DOVO_FILES_HOME. The
-    // manifest already declares it enabled or not from the same flag; this only corrects a state
-    // persisted by an earlier build with the other flag value (component settings survive updates).
-    // Intents delivered through the alias reach this Activity unchanged (only getComponent() names
-    // the alias), so the incoming plugin and handleIntent see them as before.
+    // IncomingDocumentsAlias (AndroidManifest.xml), enabled in the manifest. Earlier development
+    // builds could leave it explicitly disabled (component settings survive updates); this hands it
+    // back to the manifest. Intents delivered through the alias reach this Activity unchanged (only
+    // getComponent() names the alias), so the incoming plugin and handleIntent see them as before.
     private fun syncIncomingDocumentsAlias() {
         try {
             val alias = ComponentName(this, "$packageName.IncomingDocumentsAlias")
-            val want = BuildConfig.DOVO_FILES_HOME
-            val current = when (packageManager.getComponentEnabledSetting(alias)) {
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
-                PackageManager.COMPONENT_ENABLED_STATE_DEFAULT ->
-                    packageManager.getActivityInfo(alias, PackageManager.MATCH_DISABLED_COMPONENTS).enabled
-                else -> false
-            }
-            if (current != want) {
+            if (packageManager.getComponentEnabledSetting(alias) != PackageManager.COMPONENT_ENABLED_STATE_DEFAULT) {
                 packageManager.setComponentEnabledSetting(
                     alias,
-                    if (want) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
                     PackageManager.DONT_KILL_APP,
                 )
             }

@@ -1,10 +1,9 @@
 // OWNER: HOM-17
 //
 // Riverpod providers of the library store (ARCH v1.2 §5.2–§5.4). The app root opens the store
-// (behind DOVO_FILES_HOME, lib/wiring/files_home_wiring.dart) and overrides [libraryStoreProvider];
-// with the flag off nothing opens it and every provider here yields null or empty, so the 1.1
-// screens are untouched. [libraryRevisionProvider] ticks after every write, so folder screens,
-// filters and the Settings sizes re-read in the same frame.
+// (lib/wiring/files_home_wiring.dart) and overrides [libraryStoreProvider]; until then, or when it
+// could not be opened, every provider here yields null or empty. [libraryRevisionProvider] ticks
+// after every write, so folder screens, filters and the Settings sizes re-read in the same frame.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_library/dovo_library.dart';
@@ -22,7 +21,7 @@ export 'package:dovo_library/dovo_library.dart'
         daysLeftUntil,
         libraryRootIn;
 
-/// The open library store, or null (flag off, or not opened yet). The app root overrides it.
+/// The open library store, or null (not opened yet, or it could not be). The app root overrides it.
 final libraryStoreProvider = Provider<LibraryStore?>((ref) => null);
 
 /// Counts the writes since the store opened (0 without a store).

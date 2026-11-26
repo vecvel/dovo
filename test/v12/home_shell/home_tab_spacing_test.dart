@@ -22,7 +22,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../library_test_utils.dart';
 import '../filters/filters_support.dart';
-import 'home_shell_support.dart';
 
 /// The top of a section title's capitals: the visible start of a Home or Videos section, which
 /// lines up with the top edge of the other tabs' first card (owner 2026-11-22).
@@ -67,7 +66,6 @@ void main() {
     TestSurface(Size(375, 667), 1.35, padding: EdgeInsets.only(top: 20)),
   ]) {
     testWidgets('every tab starts its first content homeTabTopInset below the strip at $surface', (tester) async {
-      useFilesHome(true);
       useSurface(tester, surface);
       final env = await LibraryTestEnv.create();
       await env.library.addFolder('/Volumes/Media/Movies');
@@ -191,7 +189,6 @@ void main() {
   });
 
   testWidgets('on the real Home, scrolling a tab shows the line under the strip', (tester) async {
-    useFilesHome(true);
     useSurface(tester, const TestSurface(Size(402, 874), 1.0));
     final env = await LibraryTestEnv.create();
     final lib = await FixtureLibrary.open(tester);

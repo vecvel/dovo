@@ -1,8 +1,8 @@
 // The Edit hub (lib/edit_hub/edit_hub_screen.dart, lib/wiring/edit_hub_wiring.dart) over an
 // in-process fixture library and fake dovo_pdf engines:
 //
-// * the sections follow the flags (Video: the editor; Photo and Document: DOVO_FILES_HOME) and
-//   the tools the platform reports;
+// * the sections follow the editor (Video) and the tools the platform reports (Photo and
+//   Document);
 // * every Document action opens the PDF picker, then its tool (Merge picks two or more);
 // * the Photo actions pick photos, then merge them into a PDF or save a rotated copy;
 // * the pickers also take photos and files straight from the device (a fake native picker): the
@@ -26,7 +26,6 @@ import 'package:dovo/wiring/pdf_tools_wiring.dart';
 import 'package:dovo_documents/dovo_documents.dart';
 import 'package:dovo_features/dovo_features.dart' show HomeProject, HomeProjectCard, HomeTab, homeProjectsProvider;
 import 'package:dovo_features/src/library/home/home_tab_strip.dart' show homeTabKey;
-import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/library/file_actions/file_actions.dart' show compressPdfHandlerProvider;
 import 'package:dovo_features/src/library/files/library_store_providers.dart' show libraryStoreProvider;
 import 'package:dovo_features/src/library/home/home_projects.dart' show homeProjectsClockProvider;
@@ -172,8 +171,6 @@ final class _Routes extends NavigatorObserver {
 }
 
 void main() {
-  tearDown(FeatureFlags.debugReset);
-
   group('pure helpers', () {
     test('a PDF tool output is named by its suffix, with or without a name clash number', () {
       expect(editHubOutputKindOf('Report (edited).pdf'), 'Edited PDF');
@@ -214,7 +211,6 @@ void main() {
     late List<String> compressed;
 
     Future<void> setUpLibrary(WidgetTester tester) async {
-      FeatureFlags.debugFilesHomeOverride = true;
       env = await LibraryTestEnv.create();
       lib = await FixtureLibrary.open(tester);
       files = await lib.seedFixture(tester);
@@ -243,7 +239,6 @@ void main() {
     Future<ProviderContainer> pump(
       WidgetTester tester, {
       bool showVideo = true,
-      bool showFiles = true,
       List<Override> overrides = const [],
       List<HomeProject> projects = const [],
       ValueChanged<String>? onOpenProject,
@@ -268,7 +263,6 @@ void main() {
           navigatorObservers: [routes],
           home: EditHubScreen(
             showVideo: showVideo,
-            showFiles: showFiles,
             onNewProject: showVideo ? (onNewProject ?? () {}) : null,
             onOpenProject: onOpenProject,
             onSeeAllProjects: showVideo ? (onSeeAllProjects ?? () {}) : null,
@@ -296,15 +290,10 @@ void main() {
       await pumpFrames(tester, count: 4);
     }
 
-    testWidgets('sections follow the flags: Video only with DOVO_FILES_HOME off', (tester) async {
+    testWidgets('the tab root title bar: the logo and "Dovo", no back button', (tester) async {
       await setUpLibrary(tester);
-      FeatureFlags.debugFilesHomeOverride = false;
-      await pump(tester, showFiles: false, overrides: pdfOverrides());
-      expect(find.byKey(EditHubKeys.video), findsOneWidget);
-      expect(find.byKey(EditHubKeys.newProject), findsOneWidget);
+      await pump(tester, overrides: pdfOverrides());
       expect(find.byKey(EditHubKeys.seeAll), findsNothing, reason: 'no projects, so Recent has no See all');
-      expect(find.byKey(EditHubKeys.photo), findsNothing);
-      expect(find.byKey(EditHubKeys.document), findsNothing);
       // A tab root without a back button: the logo and "Dovo", with "Editor" as the header's
       // spoken name.
       final titleBar = find.byKey(EditHubKeys.titleBar);
@@ -367,7 +356,7 @@ void main() {
       expect(find.byType(HomeProjectCard), findsNothing);
     });
 
-    testWidgets('sections follow the flags: Photo and Document without the editor, every PDF tool on iOS', (tester) async {
+    testWidgets('sections: Photo and Document without the editor, every PDF tool on iOS', (tester) async {
       await setUpLibrary(tester);
       await pump(tester, showVideo: false, overrides: pdfOverrides());
       expect(find.byKey(EditHubKeys.video), findsNothing);

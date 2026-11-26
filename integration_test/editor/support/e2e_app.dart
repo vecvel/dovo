@@ -2,11 +2,11 @@
 //
 // Boots the real app for the E2E suite: the same wiring as `lib/main.dart` (mpv player engine,
 // session and library repositories, `EditorBootstrap.createRuntime`, `editorAppOverrides` with Auto
-// captions, then S2-W's `filesHomeOverrides`, which is empty with DOVO_FILES_HOME off and the
-// wired library, thumbnails and import with it on; FIX-S2Q-5, and S3-W's `installIncomingDocumentOpen`,
-// the Open with interceptor; FIX-S3Q-5), with the production `MobileEditorEngine` wrapped by `E2eEditorEngine` (picker and
-// handoff seams only). The wiring is built once per test process; every `testWidgets` pumps a new
-// `ProviderScope` + `DovoApp` over it.
+// captions, then S2-W's `filesHomeOverrides`: the wired library, thumbnails and import, FIX-S2Q-5;
+// and S3-W's `installIncomingDocumentOpen`, the Open with interceptor, FIX-S3Q-5), with the
+// production `MobileEditorEngine` wrapped by `E2eEditorEngine` (picker and handoff seams only). The
+// wiring is built once per test process; every `testWidgets` pumps a new `ProviderScope` +
+// `DovoApp` over it.
 //
 // Waiting rules (QA-00 acceptance): every wait polls a condition (an engine ack, a state change, a
 // handshake file) with a deadline; no step relies on a fixed sleep. Taps go through [E2eApp.tap]:
@@ -63,8 +63,7 @@ final class E2eWorld {
   /// Auto captions, when the build has them.
   final AutoCaptionsRuntime? captions;
 
-  /// The Files & Media Home wiring (`FilesHomeRuntime.off` with DOVO_FILES_HOME off). Kept
-  /// alive for the process, as the app keeps it.
+  /// The Files & Media Home wiring. Kept alive for the process, as the app keeps it.
   final FilesHomeRuntime filesHome;
 
   /// The app's provider overrides.
@@ -115,11 +114,10 @@ abstract final class E2eApp {
     final runtime = await EditorBootstrap.createRuntime(engine: engine, roots: roots, prefs: await EditorPrefs.load());
     final captions = EditorAppWiring.autoCaptionsEnabled ? createAutoCaptions(engine: engine, supportDirectory: roots.support) : null;
     if (captions != null) await captions.service.initialize();
-    // Files & Media Home (S2), as lib/main.dart: no override with the flag off (FIX-S2Q-5).
+    // Files & Media Home (S2), as lib/main.dart (FIX-S2Q-5).
     final filesHome = await filesHomeOverrides(prefs: prefs);
     // Open with Dovo (S3), as lib/main.dart: photos and documents are imported and shown in
-    // their viewer, videos keep the 1.1 path; with the flag off, iOS and macOS get only the
-    // "can't open this kind of file" guard for photos and documents (FIX-S3Q-5).
+    // their viewer, videos keep the 1.1 path (FIX-S3Q-5).
     installIncomingDocumentOpen(
       appNavigatorKey,
       openEntry: (context, read, entry) => openLibraryEntryWith(

@@ -1,14 +1,13 @@
 // OWNER: HOM-07
-// EXTENDED: Home four tabs (with the flag on the playlists live on the Playlists screen, opened by
-// the Videos tab's See all; the Home tab keeps Continue watching, so the add-to-playlist sheet)
+// EXTENDED: Home four tabs (the playlists live on the Playlists screen, opened by the Videos tab's
+// See all; the Home tab keeps Continue watching, so the add-to-playlist sheet)
 //
 // Shared fixtures of the playlist preservation tests (BUILD_PLAN HOM-07; FILES_MEDIA_HOME_PLAN
 // P-4, P-6): a media tree whose playlist entries exist on disk under fixed folder names (so no
 // temp path is ever drawn), a library seeded with playlists and a short history (for the
-// add-to-playlist sheet), and pump helpers for the places the 1.1 playlist actions live: the Home
-// with DOVO_FILES_HOME off (the Playlists section), the `Home` tab with it on (Continue
-// watching and its add-to-playlist sheet) and the Playlists screen with it on (DESIGN_SYSTEM
-// §10.4). The playlist screen itself is pumped by [pumpPlaylistScreen] under either flag value.
+// add-to-playlist sheet), and pump helpers for the places the playlist actions live: the `Home`
+// tab (Continue watching and its add-to-playlist sheet) and the Playlists screen (DESIGN_SYSTEM
+// §10.4). The playlist screen itself is pumped by [pumpPlaylistScreen].
 
 import 'dart:io';
 
@@ -20,34 +19,28 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../library_test_utils.dart';
-import '../../home_shell/home_shell_support.dart';
 
-export '../../home_shell/home_shell_support.dart' show finishHome, useFilesHome;
+export '../../home_shell/home_shell_support.dart' show finishHome;
 import '../../../tooltip_finder.dart';
 
-/// Where the 1.1 playlist actions are shown.
+/// Where the playlist actions are shown.
 enum PlaylistsHost {
-  /// DOVO_FILES_HOME off: the 1.1 Home list with its Playlists section.
-  flagOff('flag off'),
+  /// The `Home` tab (Overview): Continue watching and its add-to-playlist sheet, and the
+  /// Playlists row of cards.
+  homeTab('Home tab'),
 
-  /// DOVO_FILES_HOME on: the `Home` tab (Overview): Continue watching and its add-to-playlist
-  /// sheet, and the Playlists row of cards (not the 1.1 section).
-  homeTab('flag on (Home tab)'),
-
-  /// DOVO_FILES_HOME on: the Playlists screen, opened by the Home Playlists row's See all.
-  playlistsScreen('flag on (Playlists screen)');
+  /// The Playlists screen, opened by the Home Playlists row's See all.
+  playlistsScreen('Playlists screen');
 
   const PlaylistsHost(this.label);
 
   final String label;
 
-  bool get filesHome => this != PlaylistsHost.flagOff;
-
-  /// The tab whose page holds the host with the flag on (null: the 1.1 list or the screen).
+  /// The tab whose page holds the host (null: the screen).
   HomeTab? get tab => this == PlaylistsHost.homeTab ? HomeTab.home : null;
 
-  /// The hosts with a Playlists section (header, rows or cards, menus, New).
-  static const List<PlaylistsHost> withSection = [flagOff, playlistsScreen];
+  /// The hosts with a Playlists section (header, cards, menus, New).
+  static const List<PlaylistsHost> withSection = [playlistsScreen];
 }
 
 /// The name of the long-titled playlist used by the overflow and golden checks.
@@ -126,8 +119,8 @@ class PlaylistCalls {
 const TestSurface defaultPlaylistSurface =
     TestSurface(Size(402, 1600), 1.0, padding: EdgeInsets.only(top: 47, bottom: 34));
 
-/// Installs the Home for [host] over a seeded library and, with the flag on, selects its tab by
-/// tapping it the way a user does.
+/// Installs the Home for [host] over a seeded library and opens the Playlists screen for that
+/// host.
 Future<LibraryTestEnv> pumpPlaylistsHome(
   WidgetTester tester, {
   required PlaylistsHost host,
@@ -136,7 +129,6 @@ Future<LibraryTestEnv> pumpPlaylistsHome(
   TestSurface surface = defaultPlaylistSurface,
   bool seed = true,
 }) async {
-  useFilesHome(host.filesHome);
   useSurface(tester, surface);
   final env = await LibraryTestEnv.create();
   if (seed) await seedPlaylists(env, tree);
@@ -168,16 +160,14 @@ Future<void> openPlaylistsScreen(WidgetTester tester) async {
   expect(playlistsScreen, findsOneWidget);
 }
 
-/// Installs the playlist screen of [name] with DOVO_FILES_HOME = [filesHome].
+/// Installs the playlist screen of [name].
 Future<LibraryTestEnv> pumpPlaylistScreen(
   WidgetTester tester, {
-  required bool filesHome,
   required Directory tree,
   String name = 'Road Trip',
   PlaylistCalls? calls,
   TestSurface surface = defaultPlaylistSurface,
 }) async {
-  useFilesHome(filesHome);
   useSurface(tester, surface);
   final env = await LibraryTestEnv.create();
   await seedPlaylists(env, tree);
@@ -208,29 +198,22 @@ QueueState queueOf(WidgetTester tester) => playlistsContainer(tester).read(queue
 QueueController queueControllerOf(WidgetTester tester) =>
     playlistsContainer(tester).read(queueControllerProvider.notifier);
 
-/// The page or screen of [host] (null: the 1.1 Home list).
-Finder? _hostRoot(PlaylistsHost host) => switch (host) {
-      PlaylistsHost.flagOff => null,
+/// The page or screen of [host].
+Finder _hostRoot(PlaylistsHost host) => switch (host) {
       PlaylistsHost.homeTab => find.byKey(const ValueKey('home-tab-page-home')),
       PlaylistsHost.playlistsScreen => playlistsScreen,
     };
 
 /// The scroll view holding the Playlists section for [host].
-Finder playlistsScrollable(PlaylistsHost host) => switch (_hostRoot(host)) {
-      null => find.byType(Scrollable).first,
-      final root => find
-          .descendant(
-            of: root,
-            matching: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down),
-          )
-          .first,
-    };
+Finder playlistsScrollable(PlaylistsHost host) => find
+    .descendant(
+      of: _hostRoot(host),
+      matching: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down),
+    )
+    .first;
 
-/// Restricts [finder] to the page of [host] (with the flag on, other tab pages stay mounted).
-Finder inHost(PlaylistsHost host, Finder finder) => switch (_hostRoot(host)) {
-      null => finder,
-      final root => find.descendant(of: root, matching: finder),
-    };
+/// Restricts [finder] to the page of [host] (other tab pages stay mounted).
+Finder inHost(PlaylistsHost host, Finder finder) => find.descendant(of: _hostRoot(host), matching: finder);
 
 Finder _private(String type) => find.byWidgetPredicate((w) => w.runtimeType.toString() == type);
 

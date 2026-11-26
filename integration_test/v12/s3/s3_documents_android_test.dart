@@ -1,10 +1,10 @@
 // OWNER: S3-Q (Android half)
 //
 // Slice S3 E2E, Android variant (BUILD_PLAN v1.2 §1A, S3-Q; the S3 share of HOM-32 and of QA-101
-// scenario 1), the counterpart of s3_documents_test.dart (iOS). With DOVO_FILES_HOME=true, on
-// the real app router and the real S2 + S3 wiring (`filesHomeOverrides` with `documentsOverrides`:
-// the PdfRenderer viewer of HOM-25 and the NativeIncoming port of HOM-21A; and
-// `installIncomingDocumentOpen` exactly as lib/main.dart does) on the Android Emulator:
+// scenario 1), the counterpart of s3_documents_test.dart (iOS). On the real app router and the real
+// S2 + S3 wiring (`filesHomeOverrides` with `documentsOverrides`: the PdfRenderer viewer of HOM-25
+// and the NativeIncoming port of HOM-21A; and `installIncomingDocumentOpen` exactly as
+// lib/main.dart does) on the Android Emulator:
 //
 //   1. the Home shows the Documents tab next to the S2 tabs;
 //   2. a PDF (200 pages), a text file, a CSV, a Word file and a zip are imported "From Files";
@@ -36,7 +36,6 @@
 // smoke.
 //
 // Run: integration_test/v12/s3/tool/make_s3_docs.sh
-//      DV_E2E_EXTRA_DEFINES="DOVO_FILES_HOME=true" \
 //      DOVO_E2E_FRESH=1 \
 //        scripts/ci/editor/e2e_android.sh --target integration_test/v12/s3/s3_documents_android_test.dart emulator-5554
 //      (the script pushes build/e2e/s3_docs to Android/data/<app>/files/s3_docs and passes DV_S3_DOCS)
@@ -56,7 +55,6 @@ import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor_engine/dovo_editor_engine.dart';
 import 'package:dovo_engine/dovo_engine.dart';
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/library/file_actions/file_actions.dart';
 import 'package:dovo_features/src/library/import/import_pickers.dart';
 import 'package:dovo_features/src/library/import/import_providers.dart';
@@ -215,7 +213,6 @@ final class _World {
 }
 
 Future<_World> _boot() async {
-  if (!FeatureFlags.filesHomeEnabled) throw StateError('Build with --dart-define=DOVO_FILES_HOME=true');
   if (_docsDir.isEmpty) throw StateError('Pass --dart-define=DV_S3_DOCS=<dir> (integration_test/v12/s3/tool/make_s3_docs.sh)');
   if (!Platform.isAndroid) throw StateError('The Android variant; iOS runs s3_documents_test.dart');
   if (!E2eHandshake.available) throw StateError('Run through e2e_android.sh / e2e_host.sh (the host sends the intents)');

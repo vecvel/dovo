@@ -3,8 +3,7 @@
 // S4 wiring of annotate (BUILD_PLAN v1.2 §1A slice S4; lib/wiring/pdf_tools_wiring.dart) over an
 // in-process fixture library and fake dovo_pdf engines:
 //
-// * flag off: no override, so no viewer tool scope and no "Annotate";
-// * flag on: the native engine carries dovo_pdf's annotate engine on iOS, macOS and Android, and
+// * the native engine carries dovo_pdf's annotate engine on iOS, macOS and Android, and
 //   the environment hands it to the viewer, which shows "Annotate" only where the platform reports
 //   the tool (not on Android before HOM-29A; Windows and Linux have no engine at all);
 // * an annotated Dovo folder PDF is saved through the real library sink as a NEW file
@@ -20,7 +19,6 @@ import 'dart:typed_data';
 import 'package:dovo/wiring/documents_wiring.dart' show viewerFileOfEntry;
 import 'package:dovo/wiring/pdf_tools_wiring.dart';
 import 'package:dovo_documents/dovo_documents.dart';
-import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/library/import/import_providers.dart' show importStagingDirectoryProvider;
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_pdf/dovo_pdf.dart';
@@ -129,23 +127,13 @@ final class _View implements PdfViewController {
 }
 
 void main() {
-  tearDown(FeatureFlags.debugReset);
-
-  test('flag off: no override, so no tools scope', () {
-    FeatureFlags.debugFilesHomeOverride = false;
-    for (final platform in TargetPlatform.values) {
-      expect(pdfToolsOverrides(platform: platform), isEmpty, reason: platform.name);
-    }
-  });
-
-  group('flag on', () {
+  group('wired', () {
     late LibraryTestEnv env;
     late FixtureLibrary lib;
     late Map<String, FileEntry> files;
     late Directory staging;
 
     Future<void> setUpLibrary(WidgetTester tester) async {
-      FeatureFlags.debugFilesHomeOverride = true;
       env = await LibraryTestEnv.create();
       lib = await FixtureLibrary.open(tester);
       files = await lib.seedFixture(tester);

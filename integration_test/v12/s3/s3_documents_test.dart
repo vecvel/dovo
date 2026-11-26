@@ -1,7 +1,7 @@
 // OWNER: S3-Q
 //
-// Slice S3 E2E (BUILD_PLAN v1.2 §1A, S3-Q; the S3 share of HOM-32 and of QA-101 scenario 1): with
-// DOVO_FILES_HOME=true, on the real app router and the real S2 + S3 wiring
+// Slice S3 E2E (BUILD_PLAN v1.2 §1A, S3-Q; the S3 share of HOM-32 and of QA-101 scenario 1): on
+// the real app router and the real S2 + S3 wiring
 // (`filesHomeOverrides` with `documentsOverrides`, and `installIncomingDocumentOpen` exactly as
 // lib/main.dart does) on the iOS Simulator:
 //
@@ -42,7 +42,7 @@
 // of S3-QA.md.
 //
 // Run: integration_test/v12/s3/tool/make_s3_docs.sh
-//      DV_E2E_EXTRA_DEFINES="DOVO_FILES_HOME=true DV_S3_DOCS=$PWD/build/e2e/s3_docs" \
+//      DV_E2E_EXTRA_DEFINES="DV_S3_DOCS=$PWD/build/e2e/s3_docs" \
 //        scripts/ci/editor/e2e_ios.sh --target integration_test/v12/s3/s3_documents_test.dart iphone
 
 // ignore_for_file: avoid_print, implementation_imports, depend_on_referenced_packages
@@ -61,7 +61,6 @@ import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor_engine/dovo_editor_engine.dart';
 import 'package:dovo_engine/dovo_engine.dart';
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/library/file_actions/file_actions.dart';
 import 'package:dovo_features/src/library/import/import_pickers.dart';
 import 'package:dovo_features/src/library/import/import_providers.dart';
@@ -257,7 +256,6 @@ final class _World {
 }
 
 Future<_World> _boot() async {
-  if (!FeatureFlags.filesHomeEnabled) throw StateError('Build with --dart-define=DOVO_FILES_HOME=true');
   if (_docsDir.isEmpty) throw StateError('Pass --dart-define=DV_S3_DOCS=<dir> (integration_test/v12/s3/tool/make_s3_docs.sh)');
   IncomingMediaBridge.setLaunchArgs(const []);
   await PlatformBridge.initializeWindow();

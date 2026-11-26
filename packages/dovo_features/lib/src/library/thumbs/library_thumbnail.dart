@@ -5,7 +5,7 @@
 // frame when it can, otherwise loads through the thumbnail service and paints when ready.
 // Leaving the tree (a grid cell scrolled out of the viewport) cancels the request, so a fling
 // never queues work for cells that are gone. Until a thumbnail exists — or when there is none
-// (no service with the flag off, unsupported type, corrupt file) — it shows the dark kit surface
+// (no service, unsupported type, corrupt file) — it shows the dark kit surface
 // with the caller's [placeholder] (a type icon). It fills whatever box its parent gives it, so it
 // never overflows; it is decorative unless given a [semanticLabel].
 

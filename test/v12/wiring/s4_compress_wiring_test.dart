@@ -1,11 +1,10 @@
 // OWNER: HOM-31
 //
-// BUILD_PLAN HOM-31 wiring (S4, behind DOVO_FILES_HOME): "Compress…" is offered in HOM-22's
-// file menu of a PDF once the platform's PDF plugin lists the compress tool (iOS and macOS now,
-// Android with HOM-31A), never for other files, never on Windows or Linux and never with the flag
-// off; the result is saved through the import path as a NEW library file "<name>
-// (compressed).pdf" next to the original (a clash gets " (2)"), the temporary file is gone and
-// the original is untouched (G-H6).
+// BUILD_PLAN HOM-31 wiring (S4): "Compress…" is offered in HOM-22's file menu of a PDF once the
+// platform's PDF plugin lists the compress tool (iOS and macOS now, Android with HOM-31A), never
+// for other files and never on Windows or Linux; the result is saved through the import path as a
+// NEW library file "<name> (compressed).pdf" next to the original (a clash gets " (2)"), the
+// temporary file is gone and the original is untouched (G-H6).
 
 // The root package reaches the library through dovo_features in its fixtures.
 // ignore_for_file: depend_on_referenced_packages, implementation_imports
@@ -13,7 +12,6 @@
 import 'dart:io';
 
 import 'package:dovo/wiring/documents_wiring.dart';
-import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/library/file_actions/file_actions.dart';
 import 'package:dovo_features/src/library/files/library_store_providers.dart';
 import 'package:dovo_library/dovo_library.dart';
@@ -53,8 +51,6 @@ DocumentItem _doc(String name, {DocumentKind kind = DocumentKind.pdf, String mim
     );
 
 void main() {
-  tearDown(FeatureFlags.debugReset);
-
   Future<CompressPdfHandler?> handlerFor(TargetPlatform platform, PdfCapabilities caps) async {
     final container = ProviderContainer(overrides: [
       ...documentsOverrides(
@@ -70,16 +66,13 @@ void main() {
     return container.read(compressPdfHandlerProvider);
   }
 
-  test('flag off: no override, so no Compress action', () async {
-    FeatureFlags.debugFilesHomeOverride = false;
-    expect(documentsOverrides(platform: TargetPlatform.macOS, support: '/s', compressEngine: _Engine()), isEmpty);
+  test('without the app root there is no Compress action', () async {
     final container = ProviderContainer();
     addTearDown(container.dispose);
     expect(container.read(compressPdfHandlerProvider), isNull);
   });
 
-  test('flag on: the action appears where the plugin lists compress', () async {
-    FeatureFlags.debugFilesHomeOverride = true;
+  test('the action appears where the plugin lists compress', () async {
     expect(await handlerFor(TargetPlatform.macOS, _withCompress), isNotNull);
     expect(await handlerFor(TargetPlatform.android, _withCompress), isNotNull, reason: 'Android lights up with HOM-31A');
     expect(await handlerFor(TargetPlatform.android, _withoutCompress), isNull, reason: 'not before HOM-31A lands');

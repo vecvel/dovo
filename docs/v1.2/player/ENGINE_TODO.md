@@ -207,7 +207,8 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
       Android only; `sqlite3` 2.x opens the system library on iOS): −1.1 MB and Apple's fixes for
       free. Check first that the system SQLite has every feature `dovo_library` and `dovo_search`
       use (FTS5, JSON functions) on the oldest iOS we support.
-- [ ] **Remove the 1.1 Home and `DOVO_FILES_HOME`** (owner decision 2026-11-26): the 1.1 Home
+- [x] **Remove the 1.1 Home and `DOVO_FILES_HOME`** (owner decision 2026-11-26; done on branch
+      `remove-home-1-1`): the 1.1 Home
       path in `dovo_home_screen.dart`, every `filesHomeEnabled` check (about 40), the flag-off
       branches in `lib/wiring`, the flag in `dovo_features` and `dovo_editor`, and the 1.1
       preservation and flag-off golden tests. Other flags stay. Update the AGENTS.md `main` rule.

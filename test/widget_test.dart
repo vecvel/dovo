@@ -69,14 +69,19 @@ void main() {
 
     await tester.tap(find.text('Open link'));
     await pumpFrames(tester);
-    await tester.enterText(find.byType(EditableText), 'not a url');
+    // The link dialog's field (the Home's search field sits below the dialog).
+    final field = find.descendant(
+      of: find.byWidgetPredicate((w) => w.runtimeType.toString() == '_DovoOpenLinkDialog'),
+      matching: find.byType(EditableText),
+    );
+    await tester.enterText(field, 'not a url');
     await tester.tap(find.widgetWithText(DovoButton, 'Play'));
     await pumpFrames(tester);
     final error = MediaUrl.validationError('not a url')!;
     expect(find.text(error), findsOneWidget);
     expect(find.byType(DovoPlayerScreen), findsNothing);
 
-    await tester.enterText(find.byType(EditableText), url);
+    await tester.enterText(field, url);
     await pumpFrames(tester);
     expect(find.text(error), findsNothing, reason: 'the error re-checks live after the first submit');
     await tester.tap(find.widgetWithText(DovoButton, 'Play'));

@@ -1,9 +1,10 @@
 // OWNER: S1-W
 //
 // BUILD_PLAN v1.2 §1A, S1 gate "Wiring and legal": the S1 features are reachable in the real app
-// (DovoApp with the app router) and nothing else of 1.2.0 is:
+// (DovoApp with the app router):
 //
-// * Settings shows Settings › Privacy (ST-04) in the privacy slot and no other 1.2.0 section;
+// * Settings shows Settings › Privacy (ST-04) in the privacy slot (and S2's Library storage after
+//   it; test/v12/wiring/s2_wiring_test.dart);
 // * the speed test is the fallback service by default, asks once before the open network, and the
 //   answer shows up in (and is changed from) Settings › Privacy;
 // * every 1.2.0 flag is false by default, and the compile-time flags the app reads are only the
@@ -75,10 +76,10 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 bool _switchOn(WidgetTester tester) => tester.widget<DovoSwitchRow>(_toggle).value;
 
 void main() {
-  group('S1 flag set: identical to 1.1 by default', () {
+  group('S1 flag set: off by default', () {
     test('every 1.2.0 flag defaults to false', () {
       expect(
-        [FeatureFlags.filesHome, FeatureFlags.photoEditor, FeatureFlags.beauty, FeatureFlags.aiStudio],
+        [FeatureFlags.photoEditor, FeatureFlags.beauty, FeatureFlags.aiStudio],
         everyElement(isFalse),
       );
     });
@@ -87,7 +88,6 @@ void main() {
       const known = {
         'DOVO_EDITOR',
         'DOVO_AUTO_CAPTIONS',
-        'DOVO_FILES_HOME',
         'DOVO_PHOTO_EDITOR',
         'DOVO_BEAUTY',
         'DOVO_AI_STUDIO',
@@ -112,9 +112,8 @@ void main() {
       expect(found.keys.toSet().difference(known), isEmpty, reason: 'an unknown flag: $found');
     });
 
-    test('the app hands Settings exactly the S1 section (privacy)', () {
-      expect(appSettingsSections.ordered.map((e) => e.$1), [SettingsSectionSlot.privacy]);
-      expect(appSettingsSections.libraryStorage, isNull, reason: 'HOM-17 joins with S2');
+    test('the app hands Settings the S1 privacy section first', () {
+      expect(appSettingsSections.ordered.map((e) => e.$1).first, SettingsSectionSlot.privacy);
       expect(appSettingsSections.searchIndex, isNull, reason: 'INT-103 joins with S7');
     });
   });
@@ -137,7 +136,9 @@ void main() {
       await app.go('/settings');
       expect(find.byType(DovoSettingsScreen), findsOneWidget);
       expect(_privacySection, findsOneWidget);
-      expect(find.byKey(const ValueKey('settings-section-libraryStorage')), findsNothing);
+      // S2's Library storage follows Privacy (test/v12/wiring/s2_wiring_test.dart); no search index
+      // yet.
+      expect(find.byKey(const ValueKey('settings-section-libraryStorage')), findsOneWidget);
       expect(find.byKey(const ValueKey('settings-section-searchIndex')), findsNothing);
       await tester.ensureVisible(_toggle);
       await pumpFrames(tester);

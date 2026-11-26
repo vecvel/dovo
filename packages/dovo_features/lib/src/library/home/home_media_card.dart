@@ -2,15 +2,15 @@
 // horizontal row of 16:9 cards, and the same cards as a grid once expanded with Show all.
 //
 // A card is a `surface` card, radius 14, padding 5, holding a 16:9 thumbnail at radius 10 with a
-// play disc, an optional episode badge, a duration badge and a 3 pt progress bar; under it a
-// one-line title, a footnote line and the item's menu. Cards in a row share one height.
+// play triangle over a real frame, an optional episode badge, a duration badge and a 3 pt progress
+// bar; under it a one-line title, a footnote line and the item's menu. Cards in a row share one
+// height.
 
 import 'dart:math' as math;
 
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../flags.dart';
 import 'home_grid.dart' show homeAdaptiveColumns, homeCardCellWidth;
 
 /// One media card.
@@ -83,20 +83,11 @@ class HomeMediaCard extends StatelessWidget {
               opacity: dimmed ? 0.45 : 1,
               child: thumbnail ?? HomeMediaPlaceholder(icon: icon),
             ),
-            // Files Home (owner 2026-11-23): the play triangle only over a real frame, with no disc
-            // behind it; without a frame the placeholder's own video icon already says what it is,
-            // and a second triangle on top of it collided with its frame. Flag off keeps 1.1's disc.
-            if (!dimmed && showPlay && FeatureFlags.filesHomeEnabled && thumbnail != null)
-              const Center(child: DovoIcon(DovoIcons.play, size: 22, color: DovoColors.textPrimary))
-            else if (!dimmed && showPlay && !FeatureFlags.filesHomeEnabled)
-              Center(
-                child: Container(
-                  width: 30,
-                  height: 30,
-                  decoration: const BoxDecoration(color: Color(0x73000000), shape: BoxShape.circle),
-                  child: const DovoIcon(DovoIcons.play, size: 18, color: DovoColors.textPrimary),
-                ),
-              ),
+            // The play triangle only over a real frame, with no disc behind it (owner 2026-11-23);
+            // without a frame the placeholder's own video icon already says what it is, and a
+            // second triangle on top of it collided with its frame.
+            if (!dimmed && showPlay && thumbnail != null)
+              const Center(child: DovoIcon(DovoIcons.play, size: 22, color: DovoColors.textPrimary)),
             if (badge case final badge?) PositionedDirectional(top: 6, start: 6, child: _ThumbLabel(badge)),
             if (duration case final duration?)
               PositionedDirectional(
@@ -252,25 +243,16 @@ class _ThumbProgress extends StatelessWidget {
 /// The gap between media cards (§5 grid gap).
 const double homeMediaCardGap = 10;
 
-/// The width of a card in a horizontal row [width] wide. With Files Home, the Videos tab's card:
-/// one cell of its grid at this width (2 / 4 / 6 columns). Flag off, 1.1's width.
+/// The width of a card in a horizontal row [width] wide: the Videos tab's card, one cell of its
+/// grid at this width (2 / 4 / 6 columns).
 double homeMediaCardWidth(double width) {
-  if (!FeatureFlags.filesHomeEnabled) {
-    // 1.1: as many whole cards of at least 250 pt as fit, plus a peek of the next one.
-    if (!width.isFinite || width <= 0) return 240;
-    final whole = math.max(1, (width / 250).floor());
-    return (width - homeMediaCardGap * whole) / (whole + 0.4);
-  }
   if (!width.isFinite || width <= 0) return 180;
   // The Videos tab's card size (owner 2026-11-23): the same columns as its grid at this width.
   return homeCardCellWidth(width, homeAdaptiveColumns(width));
 }
 
-/// How many columns the expanded (Show all) grid uses in [width]: the Videos tab's with Files Home,
-/// otherwise cards of at least 160 pt (1.1).
-int homeMediaGridColumns(double width) => FeatureFlags.filesHomeEnabled
-    ? homeAdaptiveColumns(width)
-    : math.max(1, ((width + homeMediaCardGap) / (160 + homeMediaCardGap)).floor());
+/// How many columns the expanded (Show all) grid uses in [width]: the Videos tab's.
+int homeMediaGridColumns(double width) => homeAdaptiveColumns(width);
 
 /// Continue watching collapsed: one horizontal, scrollable row of equal-height cards. The row is
 /// clipped to its column at the sides (it never paints under a neighbouring column) but not above
