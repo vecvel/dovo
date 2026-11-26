@@ -174,7 +174,7 @@ class DovoRowBleed extends InheritedWidget {
 
   /// How far a row outside a card reaches over the padding at [context] (0 outside a sheet).
   static double of(BuildContext context) {
-    if (DovoGroupScope.cornersOf(context) != null) return 0;
+    if (DovoGroupScope.inCardOf(context)) return 0;
     final padding = context.dependOnInheritedWidgetOfExactType<DovoRowBleed>()?.padding ?? 0;
     return math.min(DovoRowMetrics.inset, padding);
   }

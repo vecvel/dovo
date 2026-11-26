@@ -1,6 +1,6 @@
-// OWNER: UI consistency (owner 2026-11-26)
+// OWNER: HOM-29
 //
-// A row of the PDF tool bars (annotate, sign): the page gutter at its sides, measured to what the
+// A row of the PDF tool bars (annotate, sign; owner's padding rule 2026-11-26): the page gutter at its sides, measured to what the
 // first item draws. Swatches, width dots and toolbar buttons sit in 44 pt targets larger than what
 // they draw, so the row starts that much earlier and the first visible circle lines up with the
 // rows above and below.

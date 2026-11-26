@@ -288,7 +288,22 @@ class DovoGroupedList extends StatelessWidget {
 /// and focus fills follow the card, square between rows and rounded only on the card's own
 /// corners ([corners]: the first row's top, the last row's bottom, all four when alone).
 class DovoGroupScope extends InheritedWidget {
-  const DovoGroupScope({super.key, this.corners = BorderRadius.zero, this.divided = false, required super.child});
+  const DovoGroupScope({
+    super.key,
+    this.corners = BorderRadius.zero,
+    this.divided = false,
+    this.inCard = true,
+    required super.child,
+  });
+
+  /// Whether the row sits in a card (false: a list on the page or in a sheet that only uses the
+  /// scope for its dividers; such a row lines up with the sheet's content like any row outside a
+  /// card, see DovoRowBleed).
+  final bool inCard;
+
+  /// Whether the row at [context] sits in a card.
+  static bool inCardOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<DovoGroupScope>()?.inCard ?? false;
 
   /// The row's corner radii inside its card.
   final BorderRadius corners;
@@ -317,5 +332,6 @@ class DovoGroupScope extends InheritedWidget {
       context.dependOnInheritedWidgetOfExactType<DovoGroupScope>()?.divided ?? false;
 
   @override
-  bool updateShouldNotify(DovoGroupScope oldWidget) => oldWidget.corners != corners || oldWidget.divided != divided;
+  bool updateShouldNotify(DovoGroupScope oldWidget) =>
+      oldWidget.corners != corners || oldWidget.divided != divided || oldWidget.inCard != inCard;
 }
