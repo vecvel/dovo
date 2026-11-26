@@ -327,23 +327,16 @@ class _AdjustPanelState extends ConsumerState<AdjustPanel> {
           child: SingleChildScrollView(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(DovoSpacing.lg, DovoSpacing.sm, DovoSpacing.lg, DovoSpacing.xs),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: DovoTabs<AdjustSection>(
-                      semanticLabel: ColorStrings.sectionsLabel,
-                      value: _section,
-                      onChanged: (s) => setState(() => _section = s),
-                      options: const [
-                        DovoOption(value: AdjustSection.light, label: ColorStrings.sectionLight),
-                        DovoOption(value: AdjustSection.color, label: ColorStrings.sectionColor),
-                        DovoOption(value: AdjustSection.detail, label: ColorStrings.sectionDetail),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: DovoSpacing.sm),
-                  CompareButton(active: _comparing, enabled: ready, onHold: _setCompare),
+              child: DovoTabs<AdjustSection>(
+                semanticLabel: ColorStrings.sectionsLabel,
+                value: _section,
+                onChanged: (s) => setState(() => _section = s),
+                options: const [
+                  DovoOption(value: AdjustSection.light, label: ColorStrings.sectionLight),
+                  DovoOption(value: AdjustSection.color, label: ColorStrings.sectionColor),
+                  DovoOption(value: AdjustSection.detail, label: ColorStrings.sectionDetail),
                 ],
+                trailing: CompareButton(active: _comparing, enabled: ready, onHold: _setCompare),
               ),
             ),
           ),
