@@ -179,7 +179,7 @@ enum MediaReaders {
     "mxf", "wtv", "dvr-ms", "h264", "264", "avc", "h265", "hevc", "265", "vvc", "266", "ivf", "obu", "y4m", "m2v", "mpv",
     "dts", "dtshd", "mlp", "thd", "w64", "rf64", "bw64",
     "rm", "rmvb", "ra",
-  ].union(RawAudioReaders.extensions)
+  ]).union(RawAudioReaders.extensions)
 
   /// MP4 / QuickTime and the audio files AVPlayer plays itself (it keeps them: AirPlay, Now
   /// Playing), so the engine reads them only when AVPlayer refuses one; 3GP / 3G2 go through the
