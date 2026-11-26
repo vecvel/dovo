@@ -11,7 +11,7 @@ enum CodecPlaceholders {
     // Speech codecs from 3GP / 3G2 (and raw .amr / .awb).
     "A_AMR/NB": "AMR-NB", "A_AMR/WB": "AMR-WB", "A_EVRC": "EVRC", "A_EVRC/B": "EVRC-B", "A_QCELP": "QCELP", "A_SMV": "SMV",
     // MXF and raw stream essence.
-    "V_JPEG2000": "JPEG 2000", "V_QUICKTIME/AVdn": "VC-3 / DNxHD", "V_DV": "DV", "V_VC1": "VC-1 (MXF)",
+    "V_JPEG2000": "JPEG 2000", "V_QUICKTIME/AVdn": "VC-3 / DNxHD", "V_DV": "DV",
     "V_UNCOMPRESSED": "uncompressed", "V_UNCOMPRESSED/Y4M": "YUV4MPEG", "V_VVC": "VVC / H.266", "A_MLP": "MLP",
     "A_MS/ACM/0006": "A-law", "A_PCM/INT/S8": "8-bit signed PCM",
   ]

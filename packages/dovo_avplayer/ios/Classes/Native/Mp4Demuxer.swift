@@ -693,6 +693,10 @@ final class Mp4Demuxer: MediaReader {
       case "mp1v": m.codecId = "V_MPEG1"
       case "apch", "apcn", "apcs", "apco", "ap4h", "ap4x": m.codecId = "V_PRORES"
       case "s263", "h263", "H263": m.codecId = "V_H263" // 3GPP H.263 (d263 holds only the profile / level)
+      case "vc-1":
+        // VC-1 Advanced profile; dvc1 carries the sequence and entry-point headers.
+        m.codecId = "V_VC1"
+        m.codecPrivate = body("dvc1")
       default: m.codecId = "V_QUICKTIME/" + type
       }
     }
