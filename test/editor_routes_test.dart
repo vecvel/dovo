@@ -10,7 +10,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:dovo/app.dart';
-import 'package:dovo/edit_hub/edit_hub_screen.dart';
 import 'package:dovo/router/app_router.dart';
 import 'package:dovo/wiring/projects_wiring.dart' show homeProjectsOverrides;
 import 'package:dovo_editor/dovo_editor.dart';
@@ -18,6 +17,7 @@ import 'package:dovo_editor_core/store.dart' show EmptyProjectSpec, StoreRoots;
 import 'package:dovo_editor_core/testing.dart' show MemoryStoreFs;
 import 'package:dovo_editor_engine_api/testing.dart' show FakeEditorEngine;
 import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/edit_hub.dart';
 // ignore: implementation_imports
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 

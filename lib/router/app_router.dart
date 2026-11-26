@@ -14,10 +14,10 @@ import 'package:go_router/go_router.dart';
 import 'package:dovo_data/dovo_data.dart' show LibraryRepository;
 import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/edit_hub.dart' show EditHubScreen;
 import 'package:dovo_features/licenses.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoToast, DovoToastKind;
 
-import '../edit_hub/edit_hub_screen.dart';
 import '../wiring/files_home_wiring.dart' show appHomeScreen, appSettingsSectionsFor;
 import '../wiring/rich_subtitles_wiring.dart' show registerSubtitleFontLicenses;
 
@@ -39,8 +39,8 @@ const licensesLocation = '/settings/licenses';
 /// The phone's More page (the tab bar's More tab root).
 const moreLocation = '/more';
 
-/// The phone's Edit tab root: the Edit hub (lib/edit_hub/edit_hub_screen.dart) with a large "Edit"
-/// title; the video editor's projects when no hub section is on.
+/// The phone's Edit tab root: the Edit hub (package:dovo_features/edit_hub.dart) with a large
+/// "Edit" title; the video editor's projects when no hub section is on.
 const editLocation = '/edit';
 
 /// Settings opened from the More page: settings only (the More page lists the tools and the about
