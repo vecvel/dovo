@@ -19,7 +19,9 @@
 // Each picture of the segment asks the canvas for the subtitle at its presentation time. The
 // subtitle is drawn at the video's display size (so text keeps its shape on anamorphic video) and
 // scaled onto the coded picture, which the TV stretches back. On HDR video the subtitle's white is
-// placed at 203 cd/m², the graphics white of ITU-R BT.2408, rather than at SDR's 100.
+// placed at 203 cd/m², the graphics white of ITU-R BT.2408, rather than at SDR's 100. Dolby Vision
+// profile 5 stays Dolby Vision: the subtitle goes into the base layer as the codewords each frame's
+// RPU maps to its colours, and the RPUs stay with the re-encoded frames (DolbyVisionBurn).
 
 import CoreGraphics
 import CoreImage
@@ -106,7 +108,8 @@ final class NativeHlsBurner {
     codedSize = CGSize(width: max(video.width, 1), height: max(video.height, 1))
     let display = NativeFormats.displaySize(video)
     drawSize = display.width >= 1 && display.height >= 1 ? display : codedSize
-    hdr = video.colour.transfer == 16 || video.colour.transfer == 18
+    // Dolby Vision profile 5 places the subtitle's white itself (DolbyVisionBurn): SDR here.
+    hdr = (video.colour.transfer == 16 || video.colour.transfer == 18) && !NativeHlsVideo.isDolbyVision5(video)
   }
 
   /// What to draw over each picture of a segment, from the burnt track's [packets] (storage order,

@@ -227,7 +227,7 @@ final class WmvJFrame {
       if range < 3 {
         flatDc = true
         s += 9
-        predictedDc = s * 6899 >> 17
+        predictedDc = (s * 6899) >> 17
       }
     }
     if chroma > 0 { return true }
@@ -535,7 +535,7 @@ enum WmvJFilter {
       guard x > 0, (m ^ x0) < 0 else { continue }
       let negative = m < 0
       m = abs(m) >> 1
-      x = min(5 * x >> 3, m)
+      x = min((5 * x) >> 3, m)
       if negative { x = -x }
       q[-step] = UInt8(truncatingIfNeeded: p[4] - x)
       q[0] = UInt8(truncatingIfNeeded: p[5] + x)

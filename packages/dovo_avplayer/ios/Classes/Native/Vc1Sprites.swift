@@ -3,9 +3,9 @@
 // Windows Media Image sprite streams (FourCC WMVP: Main profile, WVP2: Advanced profile). Each
 // packet either carries a new sprite (an I picture at the sprite size) or reuses the last one or
 // two, followed by the transform that places them: per sprite a scale and offset in 16.16 fixed
-// point (and an opacity for the second), plus effect parameters this compositor reads past. The
-// output picture, at the stream's display size, samples the sprites bilinearly and blends the
-// second over the first.
+// point (and an opacity for the second), plus an effect block whose meaning no published document
+// defines (read past). The output picture, at the stream's display size, samples the sprites
+// bilinearly through their full placement (rotation included) and blends the second over the first.
 
 import Foundation
 
@@ -78,6 +78,12 @@ enum Vc1Sprites {
                    spriteWidth: Int, spriteHeight: Int, transforms: [Vc1SpriteTransform]) {
     let count = min(sprites.count, transforms.count)
     guard count > 0, width > 0, height > 0 else { return }
+    // A rotated placement samples through its whole affine map; the rest take the line fast path.
+    if transforms.prefix(count).contains(where: { $0.rotation1 != 0 || $0.rotation2 != 0 }) {
+      drawAffine(into: output, width: width, height: height, sprites: Array(sprites.prefix(count)),
+                 spriteWidth: spriteWidth, spriteHeight: spriteHeight, transforms: Array(transforms.prefix(count)))
+      return
+    }
     var xOff = [Int](repeating: 0, count: 2), xAdv = xOff, yOff = xOff, yAdv = xOff
     for i in 0..<count {
       let t = transforms[i]
@@ -141,6 +147,42 @@ enum Vc1Sprites {
       }
       if plane == 0 {
         for s in 0..<count { xOff[s] >>= 1; yOff[s] >>= 1 }
+      }
+    }
+  }
+
+  /// The general placement: output sample (x, y) reads the sprite at
+  /// (xScale·x + rotation1·y + xOffset, rotation2·x + yScale·y + yOffset), 16.16 fixed point,
+  /// bilinearly and clamped to the sprite; a second sprite blends over the first by its opacity.
+  /// Chroma uses the same map at half the offsets (its samples are half as many both ways).
+  private static func drawAffine(into output: VideoFrame, width: Int, height: Int, sprites: [VideoFrame],
+                                 spriteWidth: Int, spriteHeight: Int, transforms: [Vc1SpriteTransform]) {
+    let alpha = sprites.count > 1 ? min(max(transforms[1].alpha, 0), 0xFFFF) : 0
+    for plane in 0..<3 {
+      let shift = plane == 0 ? 0 : 1
+      let w = width >> shift, h = height >> shift
+      let maxX = (spriteWidth >> shift) - 1, maxY = (spriteHeight >> shift) - 1
+      guard maxX >= 0, maxY >= 0 else { continue }
+      let out = output.plane(plane)
+      for row in 0..<h {
+        let dst = out.row(row)
+        for x in 0..<w {
+          var value = 0
+          for (i, t) in transforms.enumerated() {
+            let sx = t.xScale * x + t.rotation1 * row + (t.xOffset >> shift)
+            let sy = t.rotation2 * x + t.yScale * row + (t.yOffset >> shift)
+            let cx = min(max(sx, 0), maxX << 16), cy = min(max(sy, 0), maxY << 16)
+            let x0 = cx >> 16, y0 = cy >> 16
+            let x1 = min(x0 + 1, maxX), y1 = min(y0 + 1, maxY)
+            let fx = cx & 0xFFFF, fy = cy & 0xFFFF
+            let src = sprites[i].plane(plane)
+            let top = lerp(src.row(y0)[x0], src.row(y0)[x1], fx)
+            let bottom = lerp(src.row(y1)[x0], src.row(y1)[x1], fx)
+            let sample = top + (((bottom - top) * fy) >> 16)
+            value = i == 0 ? sample : value + (((sample - value) * alpha) >> 16)
+          }
+          dst[x] = UInt8(truncatingIfNeeded: min(max(value, 0), 255))
+        }
       }
     }
   }
