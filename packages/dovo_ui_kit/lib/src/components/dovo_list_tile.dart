@@ -65,9 +65,7 @@ class DovoListTile extends StatelessWidget {
     // Inside a grouped card the fill follows the card: rounded only on its own corners.
     final radius = borderRadius ?? DovoGroupScope.cornersOf(context) ?? DovoRadius.controlAll;
 
-    return DovoRowBleed.wrap(
-      context,
-      DovoPressable.builder(
+    return DovoPressable.builder(
       onTap: enabled ? onTap : null,
       onLongPress: enabled ? onLongPress : null,
       enabled: enabled,
@@ -118,7 +116,9 @@ class DovoListTile extends StatelessWidget {
                       ],
                     ],
                   );
-        return dovoDimmed(
+        // Outside a card in a sheet, the row's drawing reaches over the sheet's padding (its
+        // semantics and taps stay the row's own box).
+        return DovoRowBleed.wrap(context, dovoDimmed(
           enabled,
           AnimatedContainer(
             duration: DovoMotion.fast,
@@ -165,9 +165,8 @@ class DovoListTile extends StatelessWidget {
               ),
             ),
           ),
-        );
+        ));
       },
-    ),
     );
   }
 }
