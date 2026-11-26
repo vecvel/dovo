@@ -37,7 +37,7 @@ Branch `formats-audio`, from `v1.2-wip`. Paused by the owner to free the Mac for
 
 ## Placeholders (stub files that compile to "not supported")
 
-`AmrFile.swift`, `ApeFile.swift`, `WavPackFile.swift`, `MusepackFile.swift`, `Ac4File.swift` and
+`AmrFile.swift`, `WavPackFile.swift`, `MusepackFile.swift`, `Ac4File.swift` and
 `MpeghFormat.swift`.
 
 Codec ids are fixed in `NativeAudioFormats.swift`:
@@ -72,10 +72,31 @@ Codec ids are fixed in `NativeAudioFormats.swift`:
    - Raw `.amr`/`.awb` reader with the frame-size scan.
    - Oracle: the installed 3GPP fixed-point AMR decoders; it
      must be bit-exact.
-5. Monkey's Audio: all versions, including below 3.80 and 3.80–3.97 with their range coders and
-   filters.
-   - Reader with header variants and the seek table.
-   - Samples: `luckynight-mac*.ape`, `NoLegacy-cut.ape`; must be bit-exact.
+5. Monkey's Audio: **done** (branch `formats-audio-ape`).
+   - `ApeFile.swift` (reader), `ApeDecoder.swift`, `ApeEntropy.swift`, `ApePrediction.swift`, and
+     `ApeTables.swift` from `tool/native_codecs/gen_ape_tables.py` (reference numbers: the range
+     coder's symbol frequencies, starting weights, filter stages per level; Licences credit).
+   - Reader: both header layouts (before 3.98 and the 3.98+ descriptor), the seek table (32-bit
+     wrap past 4 GiB handled) and the pre-3.81 start-bit table, cut files (the frame the cut runs
+     through is kept short). Seeks land on a frame; no pre-roll.
+   - Decoder: versions 3.80–3.99, all five levels (insane from 3.93), mono, stereo, pseudo-stereo
+     and silent frames, 8/16/24 bits; every entropy generation (pre-3.86 Rice, 3.86–3.89 Rice,
+     3.90–3.92 range coder with the channel restart, 3.93–3.98, 3.99), the pre-3.93 predictors with
+     their long filters, the 3.93 and 3.95+ predictors, 16 to 1280-tap stages with both step rules,
+     and the 24-bit stereo 32/64-bit prediction choice.
+   - Bit-exact against the oracle's s32le on all 19 files in `dovo-test-media/audio/ape/` (the 14
+     cut test files plus `luckynight-mac399-c2000`, `sh3-mac397-c2000`, `sandra-mac397-c3000-cut`,
+     `ticket1662-mac399-c2000`, `ticket1675-mac399-c5000`), on 36 of 39 header-edited variants
+     (other levels, mono, 8/24 bits on the same coded data; the other 3 are the double-overflow
+     case below) and on 12 synthetic range-coded files (mono, pseudo-stereo, silence, 8/24 bits,
+     wide pivots). Fuzzing (truncated and corrupted copies): no crash, no hang.
+   - Speed (`-O` Mac harness): `luckynight-mac394b1-c4000` (3.3 s) in 16 ms, about 210× real
+     time; 3.99 normal about 260×, 3.99 insane about 80×.
+   - Pre-3.90 frames whose CRC has its top bit set read the flags word from the bit stream (the
+     oracle reads it from the frame's first bytes); no test file has such a frame.
+   - Not covered: versions before 3.80 and after 3.99, 32-bit and multichannel streams (newer
+     encoders; no oracle, no samples), and damaged 24-bit stereo where both prediction widths
+     overflow (the oracle then reads a misaligned history; ours stays on 32 bits).
 6. WavPack: lossless, hybrid, float, multichannel and `.wvc` (blocks with their correction
    blocks appended).
    - Samples: `dovo-test-media/audio/wavpack/` (28 files); must be bit-exact.
