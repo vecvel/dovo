@@ -120,7 +120,9 @@ struct PictureOrderCounter {
   private mutating func addParameterSet(_ nal: [UInt8]) {
     switch (codec, codec.type(nal[0])) {
     case (.h264, 7):
-      guard let info = VideoSequenceInfo.h264(nal) else { return }
+      // Both widths are 4 to 16 bits; a damaged set beyond that gives counts in the trillions.
+      guard let info = VideoSequenceInfo.h264(nal), (4...16).contains(info.log2MaxPocLsb),
+            (4...16).contains(info.log2MaxFrameNum) else { return }
       h264Sps[info.id] = H264Sps(log2MaxFrameNum: info.log2MaxFrameNum, pocType: info.pocType,
                                  log2MaxPocLsb: info.log2MaxPocLsb, frameMbsOnly: info.frameMbsOnly,
                                  separateColourPlane: info.separateColourPlane)
@@ -129,7 +131,7 @@ struct PictureOrderCounter {
       guard let pps = b.ue(), let sps = b.ue() else { return }
       h264Pps[pps] = sps
     case (.hevc, 33):
-      guard let info = VideoSequenceInfo.hevc(nal) else { return }
+      guard let info = VideoSequenceInfo.hevc(nal), (4...16).contains(info.log2MaxPocLsb) else { return }
       hevcSps[info.id] = HevcSps(log2MaxPocLsb: info.log2MaxPocLsb, separateColourPlane: info.separateColourPlane)
     case (.hevc, 34):
       var b = BitReader(AnnexB.rbsp(nal.dropFirst(2).prefix(12)))

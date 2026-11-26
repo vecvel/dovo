@@ -548,14 +548,16 @@ final class Mp4Demuxer: MediaReader {
     var sample = 0
     for (r, run) in stsc.enumerated() {
       let lastChunk = r + 1 < stsc.count ? stsc[r + 1].first - 1 : chunkOffsets.count
-      guard run.first >= 1, run.first <= lastChunk else { continue }
+      // A run may name chunks past the offset table (damage): only those that exist are read.
+      let last = min(lastChunk, chunkOffsets.count)
+      guard run.first >= 1, run.first <= last else { continue }
       guard sample < n else { break }
-      for chunk in run.first...min(lastChunk, chunkOffsets.count) where sample < n {
+      for chunk in run.first...last where sample < n {
         var offset = chunkOffsets[chunk - 1]
         for _ in 0..<max(0, min(run.perChunk, n - sample)) {
           t.offsets.append(offset)
           if multiple { t.descIndex.append(UInt8(clamping: max(run.desc - 1, 0))) }
-          offset += Int64(sizes[sample])
+          offset = Bytes.add(offset, Int64(sizes[sample]))
           sample += 1
         }
       }

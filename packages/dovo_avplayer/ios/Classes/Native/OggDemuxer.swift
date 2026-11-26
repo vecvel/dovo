@@ -470,7 +470,9 @@ final class OggDemuxer: MediaReader {
       if page.flags & 2 != 0, streams[page.serial] == nil {
         // The next link of a chain: its own streams, headers and timeline from here.
         enterLink(at: page.offset)
-        cursor.seek(mediaStart)
+        // A damaged first page whose stream the headers don't take would be entered again and
+        // again: reading goes on after it instead.
+        cursor.seek(streams[page.serial] != nil && mediaStart > page.offset ? mediaStart : page.end)
         continue
       }
       guard let s = streams[page.serial], s.codec != .other else {
