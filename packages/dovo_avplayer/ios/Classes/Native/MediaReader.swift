@@ -96,18 +96,26 @@ struct MediaPacket {
   /// from the presentation times.
   var dtsNs: Int64? = nil
   /// Encoder padding at the end of the decoded audio, to cut (Matroska DiscardPadding, the end
-  /// granule of the last Ogg page).
+  /// granule of the last Ogg page, an MPEG-TS Opus end trim).
   var discardPaddingNs: Int64 = 0
+  /// Decoded only so later frames decode (an MP4 edit list's lead-in before its window, or a
+  /// reference picture past it): its picture or sound is not presented.
+  var decodeOnly = false
+  /// Decoded audio before this time is cut (a chained Ogg link's pre-skip, which would otherwise
+  /// overlap the end of the link before it); nil: only what lies before the start or a seek target.
+  var trimBeforeNs: Int64? = nil
   /// The audio's exact length when the container states one for this very packet (a Matroska
-  /// BlockDuration on an unlaced block) and how precise the statement is (two container ticks:
-  /// rounded timestamps): decoded audio longer than that by more than the precision is padding.
+  /// BlockDuration on an unlaced block, the part of an MP4 sample an edit keeps) and how precise
+  /// the statement is (two container ticks: rounded timestamps): decoded audio longer than that by
+  /// more than the precision is padding.
   var statedDuration: (ns: Int64, precisionNs: Int64)? = nil
 
   /// [sample], this packet's decoded audio, without what lies before [fromNs] (a seek target, the
   /// start of the timeline) and without the padding the container marks at its end; nil when
   /// nothing is left.
   func trimmedAudio(_ sample: CMSampleBuffer, fromNs: Int64) -> CMSampleBuffer? {
-    NativePcm.trim(sample, fromNs: fromNs, endPaddingNs: max(0, discardPaddingNs), stated: statedDuration)
+    NativePcm.trim(sample, fromNs: max(fromNs, trimBeforeNs ?? fromNs), endPaddingNs: max(0, discardPaddingNs),
+                   stated: statedDuration)
   }
   /// The track's configuration from this packet on, when it changed mid-stream (a new PMT or
   /// sequence header, a new AAC config, the next link of a chained Ogg file): the player builds a new
@@ -179,6 +187,7 @@ enum MediaReaders {
     "mpg", "mpeg", "vob", "m2p",
     // MXF, Windows recordings, raw video streams and the audio formats AVPlayer doesn't play.
     "mxf", "wtv", "dvr-ms", "h264", "264", "avc", "h265", "hevc", "265", "vvc", "266", "ivf", "obu", "y4m", "m2v", "mpv",
+    "vc1", "rcv", "h263", "263",
     "dts", "dtshd", "mlp", "thd", "w64", "rf64", "bw64",
     "rm", "rmvb", "ra",
   ]

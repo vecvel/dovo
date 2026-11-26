@@ -478,7 +478,7 @@ class MLabNdt7Provider implements SpeedTestProvider {
   SpeedProviderFailure _failure(Object error, SpeedTestPhase phase) {
     SpeedProviderFailure failure(SpeedFailureKind kind, Object cause, {int? status}) =>
         SpeedProviderFailure(kind: kind, phase: phase, providerId: id, cause: cause, status: status);
-    final unexpected = const SpeedTestException(
+    const unexpected = SpeedTestException(
       SpeedTestErrorKind.server,
       'The test server returned an unexpected answer. Try again later.',
     );

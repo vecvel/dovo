@@ -486,11 +486,17 @@
 					<string>obu</string>
 					<string>y4m</string>
 					<string>mpv</string>
+					<string>vc1</string>
+					<string>rcv</string>
+					<string>h263</string>
+					<string>263</string>
 				</array>
 				<key>public.mime-type</key>
 				<array>
 					<string>video/h264</string>
 					<string>video/h265</string>
+					<string>video/vc1</string>
+					<string>video/h263</string>
 					<string>video/x-ivf</string>
 					<string>video/x-yuv4mpeg</string>
 				</array>

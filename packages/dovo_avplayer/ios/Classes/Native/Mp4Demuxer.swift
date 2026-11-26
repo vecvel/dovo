@@ -5,8 +5,10 @@
 // the ones it refuses (DTS, TrueHD, FLAC, Opus or PCM sound it won't decode, MPEG-2 or VP9 video,
 // odd QuickTime entries), so the native engine plays them instead of libmpv.
 //
-// - Header: `moov` with one `trak` per track: `tkhd`, the edit list (`elst`: the first edit's media
-//   time and leading empty edits), `mdhd` (timescale, language), `hdlr` (kind) and the sample table
+// - Header: `moov` (a QuickTime compressed `cmov` inflated first) with one `trak` per track:
+//   `tkhd`, the edit list (`elst`: a start offset and leading empty edits; edits that cut, skip or
+//   repeat media rewrite the samples, see applyEdits), `mdhd` (timescale, language), `hdlr` (kind)
+//   and the sample table
 //   (`stsd` entries; `stts`, `ctts`, `stsc`, `stsz` / `stz2`, `stco` / `co64`, `stss`, and the
 //   `roll` sample group for audio pre-roll). Each track's samples become flat arrays of offsets,
 //   sizes, decode times and composition offsets.
@@ -52,6 +54,9 @@ final class Mp4Demuxer: MediaReader {
     var tx3gDefaults: SubtitleMp4Text.Tx3gDefaults?
     /// Linear PCM: samples are frames and get joined.
     var pcm = false
+    /// QuickTime compressed sound counted in PCM frames (sample size 1): the sound description's
+    /// frames and bytes per packet, to cut each chunk into the codec's packets.
+    var framedSound: (frames: Int, bytes: Int)?
     /// The sample descriptions (stsd entries) and, with more than one, each sample's.
     var descriptions: [MediaTrack] = []
     var descIndex: [UInt8] = []
@@ -72,6 +77,13 @@ final class Mp4Demuxer: MediaReader {
     var allSync = true
     var lastDuration: Int64 = 0
     var next = 0
+    /// Every edit (duration in the movie timescale, media time in this track's; -1: empty).
+    var edits: [(duration: Int64, mediaTime: Int64)] = []
+    /// After an edit list rewrote the samples: those decoded only to decode others (empty: none),
+    /// and how much of a sample an edit cuts at its end keeps (ns from the sample's start: a last
+    /// packet often decodes to fewer frames than its table duration says).
+    var decodeOnly: [Bool] = []
+    var keptNs: [Int: Int64] = [:]
     /// A fragmented file whose movie box lists samples too (a recording cut before its fragments
     /// took over): that table, played before the first fragment.
     var movieTable: (offsets: [Int64], sizes: [UInt32], dts: [Int64], cts: [Int32], syncs: [Int], allSync: Bool,
@@ -311,7 +323,7 @@ final class Mp4Demuxer: MediaReader {
         if let brand = source.read(at + Int64(h.header), 4) { isQuickTime = brand == Data("qt  ".utf8) }
       case "moov":
         guard h.size < 512 << 20, let data = source.read(at, Int(h.size)) else { return nil }
-        moov = [UInt8](data)
+        moov = Self.uncompressedMovie([UInt8](data)) ?? [UInt8](data)
       case "moof":
         if firstFragment == 0 { firstFragment = at }
       case "sidx":
@@ -331,6 +343,61 @@ final class Mp4Demuxer: MediaReader {
     guard let moov else { return nil }
     if firstFragment == 0 { firstFragment = at }
     return moov
+  }
+
+  /// Whether a VC-1 Advanced profile sample starts with a sequence or entry point header.
+  private static func vc1RandomAccess(_ data: Data) -> Bool {
+    data.withUnsafeBytes { b -> Bool in
+      var i = 0
+      while i + 3 < min(b.count, 128) {
+        if b[i] == 0, b[i + 1] == 0, b[i + 2] == 1 {
+          if b[i + 3] == 0x0E || b[i + 3] == 0x0F { return true }
+          if b[i + 3] == 0x0D { return false }
+        }
+        i += 1
+      }
+      return false
+    }
+  }
+
+  /// Whether a plausible box header (a size that fits, a printable type) starts at [at].
+  private static func boxFits(_ b: [UInt8], at: Int, end: Int) -> Bool {
+    guard at + 8 <= end else { return at == end }
+    let size = Bytes.u32be(b, at)
+    return size >= 8 && at + size <= end && b[(at + 4)..<(at + 8)].allSatisfy { $0 >= 0x20 && $0 < 0x7F }
+  }
+
+  /// A QuickTime compressed movie header (`moov` holding `cmov`: `dcom` names the method, `cmvd`
+  /// the uncompressed size and the zlib data): the `moov` box it inflates to, or nil.
+  private static func uncompressedMovie(_ b: [UInt8]) -> [UInt8]? {
+    guard let moov = boxes(b, 0..<b.count).first(where: { $0.type == "moov" }),
+          let cmov = child(b, moov.body, "cmov"), let dcom = child(b, cmov.body, "dcom"), dcom.body.count >= 4,
+          fourCC(b, dcom.body.lowerBound) == "zlib", let cmvd = child(b, cmov.body, "cmvd"), cmvd.body.count > 6 else { return nil }
+    let size = Bytes.u32be(b, cmvd.body.lowerBound)
+    guard size >= 8, size < 64 << 20, cmvd.body.count > 10,
+          let plain = MkvDemuxer.inflate(Data(b[(cmvd.body.lowerBound + 4)..<cmvd.body.upperBound]), limit: size) else { return nil }
+    let out = [UInt8](plain)
+    // The zlib stream's Adler-32 (its last four bytes) must match: damaged data inflates to garbage.
+    guard out.count >= 8, fourCC(out, 4) == "moov", Self.adler32(out) == UInt32(Bytes.u32be(b, cmvd.body.upperBound - 4))
+    else { return nil }
+    return out
+  }
+
+  /// The Adler-32 checksum of [b] (RFC 1950).
+  private static func adler32(_ b: [UInt8]) -> UInt32 {
+    var a: UInt32 = 1, s: UInt32 = 0
+    var i = 0
+    while i < b.count {
+      let end = min(b.count, i + 5552)
+      while i < end {
+        a &+= UInt32(b[i])
+        s &+= a
+        i += 1
+      }
+      a %= 65521
+      s %= 65521
+    }
+    return s << 16 | a
   }
 
   // MARK: - Movie
@@ -412,6 +479,7 @@ final class Mp4Demuxer: MediaReader {
     guard let first = t.descriptions.first else { return t }
     t.media = first
     parseSampleTable(b, stbl.body, t)
+    applyEdits(t, movieScale: movieScale)
     return t
   }
 
@@ -426,13 +494,116 @@ final class Mp4Demuxer: MediaReader {
       let duration = v == 1 ? Self.u64(b, i) : Int64(Bytes.u32be(b, i))
       let mediaTime = v == 1 ? Self.u64(b, i + 8) : Int64(Int32(bitPattern: UInt32(Bytes.u32be(b, i + 4))))
       i += entry
-      if mediaTime == -1 {
-        t.emptyNs = Bytes.add(t.emptyNs, Bytes.mul(duration, 1_000_000_000) / max(movieScale, 1))
+      // A dwell (rate 0) holds one picture: it plays as an ordinary edit of its length.
+      t.edits.append((duration, mediaTime == -1 ? -1 : max(0, mediaTime)))
+    }
+    for e in t.edits {
+      if e.mediaTime == -1 {
+        t.emptyNs = Bytes.add(t.emptyNs, Bytes.mul(e.duration, 1_000_000_000) / max(movieScale, 1))
         continue
       }
-      t.mediaTime = max(0, mediaTime)
+      t.mediaTime = e.mediaTime
       return
     }
+  }
+
+  /// Applies an edit list beyond a start offset (ISO/IEC 14496-12 §8.6.6): media cut at an edit's
+  /// end, edits that skip or repeat media. The samples are rewritten into presentation order of
+  /// the edits: each edit's pictures in its window keep their order and get the edit's times; the
+  /// pictures that only lead up to them (from the keyframe before, references after the window)
+  /// are decode-only; audio cut at an edit's end keeps only the edit's part. Edits that continue
+  /// the media where the one before ended join it, so an edit list that only restates the media
+  /// plays it straight through, decoded once.
+  private func applyEdits(_ t: Track, movieScale: Int64) {
+    guard t.edits.count > 1 || t.edits.first.map({ $0.mediaTime >= 0 && $0.duration > 0 }) == true, !t.pcm, t.text == nil,
+          t.count > 0, t.media.kind == .video || t.media.kind == .audio else { return }
+    let scale = max(movieScale, 1)
+    // Where the media's presentation ends (composition offsets included).
+    var mediaEnd: Int64 = 0
+    for i in max(0, t.count - 64)..<t.count {
+      mediaEnd = max(mediaEnd, t.dts[i] + (t.cts.isEmpty ? 0 : Int64(t.cts[i])) + t.duration(i))
+    }
+    // (presentation start, media start, media end) in this track's timescale.
+    var windows: [(start: Int64, from: Int64, to: Int64)] = []
+    var at: Int64 = 0
+    for (k, e) in t.edits.enumerated() {
+      // The last edit's zero duration (some writers): to the end of the media.
+      let length = e.duration == 0 && k == t.edits.count - 1 ? Int64.max / 4 : Bytes.mul(e.duration, t.timescale) / scale
+      defer { at = Bytes.add(at, length) }
+      guard e.mediaTime >= 0, length > 0 else { continue }
+      let to = min(Bytes.add(e.mediaTime, length), mediaEnd)
+      guard to > e.mediaTime else { continue }
+      // A window that continues the one before in media and on the timeline joins it (durations
+      // converted from the movie timescale round by up to a tick).
+      let slack = max(1, t.timescale / scale)
+      if let last = windows.last, abs(e.mediaTime - last.to) <= slack, abs(at - (last.start + last.to - last.from)) <= slack {
+        windows[windows.count - 1].to = to
+        continue
+      }
+      windows.append((at, e.mediaTime, to))
+    }
+    // Nothing beyond a plain start offset: the media plays to its end as before (audio that starts
+    // more than a second in drops what lies before its priming second).
+    guard let first = windows.first,
+          windows.count > 1 || first.to < mediaEnd || (t.media.kind == .audio && first.from > t.timescale) else { return }
+    let video = t.media.kind == .video
+    var order: [Int] = [], dts: [Int64] = [], cts: [Int32] = [], hidden: [Bool] = []
+    var padding: [Int: Int64] = [:]
+    for (w, window) in windows.enumerated() {
+      let shift = window.start - window.from
+      var range: ClosedRange<Int>
+      var shown: (Int) -> Bool
+      if video {
+        // The pictures whose display interval meets the window.
+        var lo = Int.max, hi = -1
+        for i in 0..<t.count {
+          let c = t.dts[i] + (t.cts.isEmpty ? 0 : Int64(t.cts[i]))
+          if c < window.to, c + t.duration(i) > window.from {
+            lo = min(lo, i)
+            hi = max(hi, i)
+          }
+        }
+        guard hi >= 0 else { continue }
+        range = t.syncAtOrBefore(lo)...hi
+        shown = { i in
+          let c = t.dts[i] + (t.cts.isEmpty ? 0 : Int64(t.cts[i]))
+          return c < window.to && c + t.duration(i) > window.from
+        }
+      } else {
+        guard let firstIn = (0..<t.count).first(where: { t.dts[$0] + t.duration($0) > window.from }),
+              firstIn < t.count, t.dts[firstIn] < window.to else { continue }
+        let lastIn = (firstIn..<t.count).last(where: { t.dts[$0] < window.to }) ?? firstIn
+        // The second before the window primes the decoder (at least the roll distance).
+        let primeStart = window.from - t.timescale
+        let primeFrom = min(max(0, firstIn - max(1, t.roll)), (0..<firstIn).last(where: { t.dts[$0] <= primeStart }) ?? 0)
+        range = primeFrom...lastIn
+        shown = { i in w == 0 ? true : i >= firstIn }
+        let end = t.dts[lastIn] + t.duration(lastIn)
+        if end > window.to { padding[order.count + (lastIn - primeFrom)] = t.ns(window.to - t.dts[lastIn]) }
+      }
+      for i in range {
+        order.append(i)
+        let mappedDts = Bytes.add(t.dts[i], shift)
+        let d = max(mappedDts, (dts.last ?? Int64.min / 2) + 1)
+        dts.append(d)
+        let presentation = Bytes.add(t.dts[i] + (t.cts.isEmpty ? 0 : Int64(t.cts[i])), shift)
+        cts.append(Int32(clamping: presentation - d))
+        hidden.append(!shown(i))
+      }
+    }
+    guard !order.isEmpty else { return }
+    t.offsets = order.map { t.offsets[$0] }
+    t.sizes = order.map { t.sizes[$0] }
+    if !t.descIndex.isEmpty { t.descIndex = order.map { $0 < t.descIndex.count ? t.descIndex[$0] : 0 } }
+    let lastSource = order[order.count - 1]
+    t.lastDuration = t.duration(lastSource)
+    if !t.allSync { t.syncs = order.indices.filter { t.isSync(order[$0]) } }
+    t.dts = dts
+    t.cts = cts
+    t.decodeOnly = hidden.contains(true) ? hidden : []
+    t.keptNs = padding
+    t.mediaTime = 0
+    t.emptyNs = 0
   }
 
   // MARK: - Sample table
@@ -453,11 +624,12 @@ final class Mp4Demuxer: MediaReader {
       case "stsz":
         guard box.body.count >= 12 else { continue }
         let fixed = Bytes.u32be(b, i + 4), n = Bytes.u32be(b, i + 8)
-        if fixed != 0, t.pcm {
+        if fixed != 0, t.pcm || (fixed == 1 && t.framedSound != nil) {
           // One entry per PCM frame would cost 20 bytes of table per frame: runs are built below.
           pcmFrames = (fixed, n)
         } else if fixed != 0 {
-          sizes = [UInt32](repeating: UInt32(fixed), count: min(n, Self.maxSamples))
+          // No more samples of that size than the file holds (a damaged count claims millions).
+          sizes = [UInt32](repeating: UInt32(fixed), count: min(n, Self.maxSamples, Int(source.size / Int64(fixed)) + 1))
         } else {
           sizes.reserveCapacity(min(n, (end - i) / 4))
           for k in 0..<Self.entries(n, from: i + 12, to: end, size: 4) { sizes.append(UInt32(Bytes.u32be(b, i + 12 + 4 * k))) }
@@ -513,7 +685,11 @@ final class Mp4Demuxer: MediaReader {
       }
     }
     if let pcm = pcmFrames {
-      groupPcm(t, frames: pcm.count, stszSize: pcm.size, chunkOffsets, stsc, delta: stts.first?.delta ?? 1)
+      if !t.pcm, let packet = t.framedSound {
+        groupPackets(t, frames: pcm.count, packet: packet, chunkOffsets, stsc, delta: stts.first?.delta ?? 1)
+      } else {
+        groupPcm(t, frames: pcm.count, stszSize: pcm.size, chunkOffsets, stsc, delta: stts.first?.delta ?? 1)
+      }
       return
     }
     let n = sizes.count
@@ -606,6 +782,35 @@ final class Mp4Demuxer: MediaReader {
       if frame >= frames || t.offsets.count >= Self.maxSamples { break }
     }
     t.lastDuration = Int64(lastRun) &* delta
+  }
+
+  /// Compressed sound whose table counts PCM frames (QuickTime sample size 1): each chunk's frames
+  /// cut into packets of the description's frames and bytes (MP3, IMA ADPCM in old movies).
+  private func groupPackets(_ t: Track, frames: Int, packet: (frames: Int, bytes: Int), _ chunkOffsets: [Int64],
+                            _ stsc: [(first: Int, perChunk: Int, desc: Int)], delta: Int64) {
+    guard frames > 0, !chunkOffsets.isEmpty, !stsc.isEmpty else { return }
+    // No more packets than the file has bytes for (a damaged table claims billions of frames).
+    let most = min(Self.maxSamples, Int(min(source.size / Int64(max(packet.bytes, 1)) + 1, Int64(Self.maxSamples))))
+    var frame = 0
+    for (r, run) in stsc.enumerated() {
+      let lastChunk = r + 1 < stsc.count ? stsc[r + 1].first - 1 : chunkOffsets.count
+      guard run.first >= 1, run.first <= lastChunk, run.perChunk > 0 else { continue }
+      for chunk in run.first...min(lastChunk, chunkOffsets.count) {
+        var offset = chunkOffsets[chunk - 1]
+        var left = min(run.perChunk, frames - frame)
+        while left > 0, t.offsets.count < most {
+          t.offsets.append(offset)
+          t.sizes.append(UInt32(packet.bytes))
+          t.dts.append(Int64(frame) &* delta)
+          offset &+= Int64(packet.bytes)
+          frame += min(left, packet.frames)
+          left -= min(left, packet.frames)
+        }
+        if frame >= frames || t.offsets.count >= most { break }
+      }
+      if frame >= frames || t.offsets.count >= most { break }
+    }
+    t.lastDuration = Int64(packet.frames) &* delta
   }
 
   /// The roll distance of an audio `roll` sample group (samples before a seek point to decode).
@@ -745,8 +950,13 @@ final class Mp4Demuxer: MediaReader {
     m.sampleRate = Double(Bytes.u32be(b, i + 24) >> 16)
     var childStart = i + 28
     var lpcmFlags = 0
-    if isQuickTime, version == 1 {
+    if version == 1, isQuickTime || !Self.boxFits(b, at: i + 28, end: body.upperBound) {
+      // The version 1 fields (also in MP4-branded files that kept QuickTime's sound description).
       childStart = i + 44
+      let framesPerPacket = Bytes.u32be(b, i + 28), bytesPerFrame = Bytes.u32be(b, i + 36)
+      if framesPerPacket > 0, framesPerPacket <= 1 << 16, bytesPerFrame > 0, bytesPerFrame <= 1 << 20 {
+        t.framedSound = (framesPerPacket, bytesPerFrame)
+      }
     } else if version == 2, i + 64 <= body.upperBound {
       var bits: UInt64 = 0
       for k in 0..<8 { bits = bits << 8 | UInt64(b[i + 32 + k]) }
@@ -824,7 +1034,14 @@ final class Mp4Demuxer: MediaReader {
       }
     case "alac":
       m.codecId = "A_ALAC"
-      if let alac = box("alac") { m.codecPrivate = Data(b[(alac.body.lowerBound - 8)..<alac.body.upperBound]) }
+      if let alac = box("alac") {
+        m.codecPrivate = Data(b[(alac.body.lowerBound - 8)..<alac.body.upperBound])
+      } else if let wave = boxes.first(where: { $0.type == "wave" }), wave.body.count >= 24,
+                [16, 20, 24, 32].contains(Int(b[wave.body.lowerBound + 5])), Bytes.u32be(b, wave.body.lowerBound) > 0 {
+        // Some writers put the bare ALAC configuration in `wave`: the box the decoder takes is
+        // rebuilt around it.
+        m.codecPrivate = Data([0, 0, 0, 36] + Array("alac".utf8) + [0, 0, 0, 0] + b[wave.body.lowerBound..<(wave.body.lowerBound + 24)])
+      }
     case "ipcm", "fpcm":
       t.pcm = true
       var little = false
@@ -860,6 +1077,21 @@ final class Mp4Demuxer: MediaReader {
       m.codecId = type == "samr" ? "A_AMR/NB" : "A_AMR/WB"
       m.sampleRate = type == "samr" ? 8000 : 16000
       m.channels = 1
+    case "msVo":
+      // Vorbis in a QuickTime sound description: `glbl` holds the three headers, Xiph-laced.
+      m.codecId = "A_VORBIS"
+      if let glbl = box("glbl") { m.codecPrivate = Data(b[glbl.body]) }
+    case "wma ", "owma":
+      // Smooth Streaming / PIFF Windows Media Audio: `wfex` holds the WAVEFORMATEX.
+      if let wfex = box("wfex"), let (wave, _) = RiffFormats.audio(Data(b[wfex.body])) {
+        m.codecId = wave.codecId
+        m.codecPrivate = wave.codecPrivate
+        m.sampleRate = wave.sampleRate
+        m.channels = wave.channels
+        m.bitDepth = wave.bitDepth
+      } else {
+        m.codecId = "A_QUICKTIME/" + type
+      }
     case "sevc", "sqcp", "ssmv", "secb":
       // 3GPP2 speech: EVRC, QCELP 13k, SMV, EVRC-B.
       m.codecId = ["sevc": "A_EVRC", "sqcp": "A_QCELP", "ssmv": "A_SMV", "secb": "A_EVRC/B"][type] ?? "A_QUICKTIME/" + type
@@ -1028,8 +1260,15 @@ final class Mp4Demuxer: MediaReader {
       }
       return
     }
-    pending.append(MediaPacket(track: t.id, ptsNs: pts, durationNs: durationNs, keyframe: t.isSync(i), data: data,
-                               dtsNs: t.dtsNs(i), format: format))
+    var key = t.isSync(i)
+    // VC-1 in Smooth Streaming files marks every sample a sync sample: a random access point is a
+    // sample that carries an entry point (or sequence) header.
+    if key, t.allSync, t.media.codecId == "V_VC1" { key = Self.vc1RandomAccess(data) }
+    var packet = MediaPacket(track: t.id, ptsNs: pts, durationNs: durationNs, keyframe: key, data: data,
+                             dtsNs: t.dtsNs(i), format: format)
+    if i < t.decodeOnly.count { packet.decodeOnly = t.decodeOnly[i] }
+    if let kept = t.keptNs[i] { packet.statedDuration = (kept, 0) }
+    pending.append(packet)
   }
 
   /// After a fragmented seek: whether sample [i] of [t] comes before where playback resumes.

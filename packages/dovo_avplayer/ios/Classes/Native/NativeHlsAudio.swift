@@ -300,7 +300,30 @@ final class NativeHlsAudio {
       rate = aacRates[index]
     }
     let config = bits.read(4) ?? 0
-    return AscInfo(objectType: objectType, sampleRate: rate, channels: config == 7 ? 8 : config)
+    var channels = config == 7 ? 8 : config
+    // Channel configuration 0: a program config element after the GA specific config counts them.
+    if config == 0, [1, 2, 3, 4, 6, 7].contains(objectType) {
+      _ = bits.read(1) // frame length
+      if bits.read(1) == 1 { _ = bits.read(14) } // core coder delay
+      _ = bits.read(1) // extension
+      channels = Self.pceChannels(&bits) ?? 0
+    }
+    return AscInfo(objectType: objectType, sampleRate: rate, channels: channels)
+  }
+
+  /// The channels of a program config element (ISO/IEC 14496-3 4.4.1.1).
+  private static func pceChannels(_ bits: inout BitReader) -> Int? {
+    guard bits.read(4) != nil, bits.read(2) != nil, bits.read(4) != nil, let front = bits.read(4), let side = bits.read(4),
+          let back = bits.read(4), let lfe = bits.read(2), bits.read(3) != nil, bits.read(4) != nil else { return nil }
+    if bits.read(1) == 1 { _ = bits.read(4) } // mono mixdown
+    if bits.read(1) == 1 { _ = bits.read(4) } // stereo mixdown
+    if bits.read(1) == 1 { _ = bits.read(3) } // matrix mixdown
+    var count = lfe
+    for _ in 0..<(front + side + back) {
+      guard let pair = bits.read(1), bits.read(4) != nil else { return nil }
+      count += pair == 1 ? 2 : 1
+    }
+    return count > 0 ? count : nil
   }
 }
 

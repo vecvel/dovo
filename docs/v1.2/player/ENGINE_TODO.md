@@ -20,7 +20,7 @@ decode bit-exact (details in NATIVE_ENGINE.md, "Known gaps").
 | Branch | Done | Open |
 |---|---|---|
 | `formats-video` | About 75 %: Cinepak, MS Video-1/RLE, Apple classics (RLE, SMC, RPZA), DV, Indeo 3, SVQ1, DNxHD/HR, FFV1, HuffYUV, Ut Video, MagicYUV, Bink video and audio, Smacker, the DV/Bink/Smacker readers; written, not compiled | Indeo 4/5, SVQ3; first compile, oracle checks, routing review, merge |
-| `robustness` (now `step3-robustness`, ready to merge 2026-11-26) | Done: v1.2-wip merged in; concealment finished and checked on damaged clips of every software video decoder (recovery at the next keyframe, no more garbage than the reference); the four triage finds (TrueHD decode, MP4 init, Ogg granule times, Matroska element walk) reproduced on the old baseline and kept as regressions; every later find fixed and kept in `tool/native_codecs/regress/` (MXF, Wave64, RealAudio seek, VP8 and VC-1 damaged sizes, MJPEG gigapixel frames, MP4 chunk runs, H.264/HEVC order-count widths, a chained-Ogg loop, CAF chunk sizes, IVF index times); damaged AVI and Ogg play on past the damage; corpus 851 files, 0 crash / hang / memory, 67 MB peak; nine fuzz rounds of up to 348 000 mutations (the last, on the final build, found nothing); ASan pass (one VC-1 read before an array, fixed); MPEG-2 field pictures, WMA Pro, WMA end frames, `dovi-p7.ts` last frame fixed; DTS in Matroska bit-exact | Reader parity left in the corpus (MOV edit lists, raw H.264/HEVC packets, multi-layer HEVC, FLV multitrack, DVD still-frame VOBs, TS programme change, chained Ogg metadata): test pass. VC-1, MS-MPEG-4 v3, VP9 4:4:0/12-bit and MJPEG fields belong to the video-decoder branch |
+| `robustness` (now `step3-robustness`, ready to merge 2026-11-26) | Done: v1.2-wip merged in; concealment finished and checked on damaged clips of every software video decoder (recovery at the next keyframe, no more garbage than the reference); the four triage finds (TrueHD decode, MP4 init, Ogg granule times, Matroska element walk) reproduced on the old baseline and kept as regressions; every later find fixed and kept in `tool/native_codecs/regress/` (MXF, Wave64, RealAudio seek, VP8 and VC-1 damaged sizes, MJPEG gigapixel frames, MP4 chunk runs, H.264/HEVC order-count widths, a chained-Ogg loop, CAF chunk sizes, IVF index times); damaged AVI and Ogg play on past the damage; corpus 851 files, 0 crash / hang / memory, 67 MB peak; nine fuzz rounds of up to 348 000 mutations (the last, on the final build, found nothing); ASan pass (one VC-1 read before an array, fixed); MPEG-2 field pictures, WMA Pro, WMA end frames, `dovi-p7.ts` last frame fixed; DTS in Matroska bit-exact | ~~Reader parity left in the corpus~~ (closed on `step3-readers`: 0 mismatches, 15 documented by design). VC-1, MS-MPEG-4 v3, VP9 4:4:0/12-bit and MJPEG fields belong to the video-decoder branch |
 | `formats-audio` | About 40–50 %: AMR-NB, AMR-WB, Monkey's Audio, TTA, DSD (DSF/DFF with DST), standalone audio reader with tags and cover art | WavPack, Musepack, AC-4, MPEG-H (stubs; section 1); first compile and checks |
 
 ### Blu-ray and DVD discs (branch `bluray`, merged 2026-11-26)
@@ -98,12 +98,28 @@ details and numbers in NATIVE_ENGINE.md, "Known gaps". 278 files bit-exact befor
       bit-exact on every sample and 16 synthetic streams.
 - [x] Found on the way and fixed: MPEG-4 fixed-length escape dequantisation (smov0004/000012),
       the 5.00 build 413 encoder's GMC (01.avi).
-- [ ] Reader lane: our ASF reader drops the last packet of `vc1.cmplx.wmv`; the AVI index of
-      `T263_atomic.avi` gives no video packets; MOV `cmov` (compressed movie header) has no
-      reader; MXF hands over a GOV header instead of the MPEG-4 descriptor's VOL
-      (`C0023S01.mxf`).
-- [ ] Raw `.vc1` / `.rcv` / `.h263` elementary streams and VP8 in Ogg: no reader (checked here
-      after remuxing; reader work).
+- [x] Reader lane (`step3-readers`): the ASF reader reads the cut last packet of `vc1.cmplx.wmv`
+      (247/247), `T263_atomic.avi`'s zero-typed chunks give its 269 video packets, MOV `cmov`
+      headers are inflated, MXF takes the VOL from the descriptor's private tag (`C0023S01.mxf`
+      95/95 exact).
+- [x] Raw `.vc1` / `.rcv` (v1 and v2) / `.h263` readers and VP8 in Ogg (`step3-readers`): the six
+      FATE `.vc1` streams and both `.rcv` bit-exact, `messenger.h263` 96/96, VP8 + Vorbis Ogg exact.
+
+### Step 3: reader parity and raw-stream readers (branch `step3-readers`, 2026-11-27)
+
+Details and numbers in NATIVE_ENGINE.md, "Reader parity and raw-stream readers".
+
+- [x] Corpus reader parity: 30 mismatches → 0 (614 ok, 15 documented by design, 6 encrypted /
+      DRM, 0 crash / hang / memory); `corpus.py` marks the documented ones `intended`.
+- [x] MP4 edit lists (cut, skip, repeat; decode-only packets in the player), raw H.264 / HEVC access
+      units (data partitioning, MVC, other layers, PAFF pairs), raw MPEG-2 field pairs, FLV
+      multitrack, IEC 61937 in WAV, E-AC-3 with an AC-3 core, DVD still frames, TS short audio and
+      programme changes, chained Ogg links, MXF field pairs and dynamic tags, AVI and ASF cut ends,
+      QuickTime `cmov`, sample-size-1 sound, ALAC in `wave`, `msVo`, PIFF audio, MLP decoding,
+      free-format MPEG audio.
+- [x] New readers: raw `.vc1`, `.rcv` (v1 / v2), `.h263`; VP8 in Ogg fixed; routed in the app.
+- [x] Fuzzing of the new readers (18 seeds) and an address-sanitizer round; regress, selfcheck,
+      SIMD, DTS / TrueHD bit-exact list unchanged.
 
 ### Step 3: our own Opus decoder (branch `step3-opus`, 2026-11-26)
 
@@ -117,9 +133,9 @@ Details and numbers in NATIVE_ENGINE.md, "Known gaps".
       identical against the reference decoder; 41 Opus files identical or 136–178 dB.
 - [x] Corpus compares Opus with the reference decoder's float output (`corpus.py`, exact list).
 - [x] Fuzzing (96 000 mutations, 16 Opus seeds) and an address-sanitizer round: no finds.
-- [ ] Readers: Opus in MPEG-TS (channel configuration descriptor, access-unit control headers),
-      Matroska Opus without CodecDelay (drop the OpusHead pre-skip), chained Ogg links after the
-      first (reader work).
+- [x] Readers (`step3-readers`): Opus in MPEG-TS (channel configuration descriptor, access-unit
+      control headers; 512/512 packets, 138–145 dB), Matroska Opus without CodecDelay (pre-skip
+      from the first block), chained Ogg links after the first (their pre-skip cut at the link).
 
 ## 1. AC-4 and MPEG-H 3D Audio: close every gap
 
@@ -209,7 +225,9 @@ yet**. Resume each one by building the harness first, then continuing the list b
       for the raw `dtspcm` path and is bit-exact through Matroska in the corpus).
 - [ ] Every decoder against the oracle on the test media in
       `~/Desktop/vecvel/dovo-test-media` (bit-exact where integer-defined, PSNR/SNR otherwise).
-- [ ] Every reader against ffprobe: track detection, packet counts and timestamps.
+- [x] Every reader against ffprobe: track detection, packet counts and timestamps (2026-11-27 on
+      `step3-readers`: the 851-file corpus has no mismatch left; 15 differences are ours by design,
+      each documented in NATIVE_ENGINE.md and marked `intended` by `corpus.py`).
 - [x] Robustness corpus: no crash, hang or memory blow-up (2026-11-26: 851 files, 67 MB peak);
       the fuzz budget finds nothing new (the ninth round, 348 000 mutations over readers and
       decoders on the final build, found nothing); rerun after every merged reader or decoder

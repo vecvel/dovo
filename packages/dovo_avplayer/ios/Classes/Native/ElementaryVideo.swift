@@ -15,6 +15,7 @@
 //   temporal delimiters; the av1C record is built from the sequence header, whose timing info
 //   (when present) gives the frame rate.
 // - YUV4MPEG2 (.y4m): planar pictures, size and rate from the stream header.
+// - Raw VC-1 (.vc1), VC-1 in RCV (.rcv) and H.263 (.h263 / .263): ElementaryVc1H263.swift.
 //
 // Without a frame rate in the stream: 25 fps (29.97 for 480-line pictures), or the user's choice.
 // Nothing is logged (rule 30).
@@ -29,8 +30,11 @@ enum ElementaryVideo {
     if ["obu"].contains(ext) || Av1Obus.looksLikeStream(h) {
       if let reader = Av1ObuStream.open(source, reopen: reopen) { return reader }
     }
-    guard let codec = StartCodeVideo.detect(h, extension: ext) else { return nil }
-    return StartCodeVideo.open(source, codec: codec, reopen: reopen)
+    if let rcv = RcvStream.header(h), ext == "rcv" || rcv.timed { return RcvStream.open(source, header: rcv, reopen: reopen) }
+    if ext == "vc1" || Vc1Stream.looksLike(h), let reader = Vc1Stream.open(source, reopen: reopen) { return reader }
+    if let codec = StartCodeVideo.detect(h, extension: ext) { return StartCodeVideo.open(source, codec: codec, reopen: reopen) }
+    if ["h263", "263", "h263p"].contains(ext) || H263Stream.firstPicture(h) == 0 { return H263Stream.open(source, head: h, reopen: reopen) }
+    return nil
   }
 }
 
@@ -60,14 +64,51 @@ final class StartCodeFramer: ElementaryFramer {
   // MPEG-4: seconds of the time base (and the one before the last anchor, for B-VOPs).
   private var timeBase: Int64 = 0
   private var lastTimeBase: Int64 = 0
+  /// H.264: the first macroblock of the last slice seen (-1: none in this unit yet).
+  private var lastFirstMb = -1
+  /// H.264 field pictures: the second field of a frame joins the first in one packet, as
+  /// containers store them (and as the hardware decoder wants them).
+  private var fields: H264Fields
 
-  init(source: MediaByteSource, codec: StartCodeCodec, timing: StartCodeTiming) {
+  init(source: MediaByteSource, codec: StartCodeCodec, timing: StartCodeTiming, record: Data? = nil) {
     bytes = ForwardBytes(source)
     self.codec = codec
     self.timing = timing
+    fields = H264Fields(record: codec == .h264 ? record : nil)
+  }
+
+  /// MPEG-2: the picture structure of the picture header at [p], from the picture coding
+  /// extension after it (3, a frame, without one: MPEG-1).
+  private func pictureStructure(after p: Int64) -> Int {
+    var at = p
+    for _ in 0..<4 {
+      guard let n = bytes.nextStartCode(from: at + 3) else { return 3 }
+      let b = Array(bytes.bytes(n + 3, 4))
+      guard b.count == 4 else { return 3 }
+      if b[0] == 0xB5, b[1] >> 4 == 8 { return Int(b[3] & 3) }
+      if b[0] <= 0xAF || b[0] == 0xB3 || b[0] == 0xB8 { return 3 } // a slice or the next header: none
+      at = n
+    }
+    return 3
+  }
+
+  /// The next H.264 picture's first slice after the start code at [p] (header NAL units before it
+  /// skipped): its offset and first bytes, or nil.
+  private func upcomingSlice(after p: Int64) -> (offset: Int64, bytes: ArraySlice<UInt8>)? {
+    var at = p
+    for _ in 0..<32 {
+      guard let n = bytes.nextStartCode(from: at + 3) else { return nil }
+      let b = bytes.bytes(n + 3, 40)
+      guard let first = b.first else { return nil }
+      let type = Int(first & 0x1F)
+      if type == 1 || type == 2 || type == 5 { return b.count > 1 && b[b.startIndex + 1] & 0x80 != 0 ? (n, b) : nil }
+      at = n
+    }
+    return nil
   }
 
   func restart(at point: ElementarySeekPoint) {
+    lastFirstMb = -1
     if point.offset < 0 {
       offset = 0
       frameIndex = 0
@@ -102,17 +143,31 @@ final class StartCodeFramer: ElementaryFramer {
     case .h264:
       let type = Int(first & 0x1F)
       switch type {
-      case 1, 5: return b.count > 1 && b[at + 1] & 0x80 != 0 ? .picture : .inside
-      case 6, 7, 8, 9, 13, 14, 15, 16, 17, 18: return .header
+      case 1, 2, 5:
+        // A slice (or a data partition A, which carries the slice header) starts a picture when
+        // its first macroblock doesn't come after the previous slice's: slice 0 of the next
+        // picture, also when the slices before it came in arbitrary order or one was lost.
+        var r = BitReader(AnnexB.rbsp(b.dropFirst().prefix(8)))
+        guard let firstMb = r.ue() else { return .inside }
+        defer { lastFirstMb = firstMb }
+        return lastFirstMb < 0 || firstMb <= lastFirstMb ? .picture : .inside
+      // MVC's prefix, subset parameter set and extension slices (14, 15, 20) belong to the access
+      // unit of the base view's picture: a multi-slice picture has a prefix before each slice.
+      case 6, 7, 8, 9:
+        lastFirstMb = -1
+        return .header
       default: return .inside
       }
     case .hevc:
       let type = Int((first >> 1) & 0x3F)
+      // NAL units of the other layers (multiview, frame packing as two layers, scalable) go with
+      // the base layer's access unit.
+      if b.count > 1, (first & 1) << 5 | b[at + 1] >> 3 != 0 { return .inside }
       if type <= 31 { return b.count > 2 && b[at + 2] & 0x80 != 0 ? .picture : .inside }
       if (32...35).contains(type) || type == 39 || (41...44).contains(type) || (48...55).contains(type) { return .header }
       return .inside
     case .vvc:
-      guard b.count > 1 else { return .inside }
+      guard b.count > 1, first & 0x3F == 0 else { return .inside }
       let type = Int(b[at + 1] >> 3)
       if type <= 11 { return b.count > 2 && b[at + 2] & 0x80 != 0 ? .picture : .inside }
       if type == 19 { return .picture }
@@ -137,7 +192,7 @@ final class StartCodeFramer: ElementaryFramer {
     case .h264:
       let type = Int(first & 0x1F)
       if type == 5 { return true }
-      if type == 1, b.count > 2 {
+      if type == 1 || type == 2, b.count > 2 {
         var r = BitReader(AnnexB.rbsp(b.dropFirst()))
         _ = r.ue()
         if let sliceType = r.ue() { return sliceType % 5 == 2 }
@@ -159,17 +214,46 @@ final class StartCodeFramer: ElementaryFramer {
     var key = false
     var end = bytes.size
     var pictureNs: Int64?
+    // H.264: the unit's first picture when it is a field, and where its second field starts.
+    var firstField: H264Fields.Field?
+    var secondField: Int64?
+    // MPEG-2: the unit's first picture structure (1 top field, 2 bottom, 3 frame), and whether its
+    // second field joined it.
+    var firstStructure = 3
+    var fieldsPaired = false
     while true {
-      let info = bytes.bytes(p + 3, 24)
-      let r = role(info)
+      let info = bytes.bytes(p + 3, codec == .h264 ? 64 : 24)
+      var r = role(info)
+      if codec == .mpeg12, r == .picture {
+        let structure = pictureStructure(after: p)
+        if sawPicture, !fieldsPaired, firstStructure != 3, structure != 3, structure != firstStructure {
+          // The second field of the frame: one packet holds both, as containers store them.
+          r = .inside
+          fieldsPaired = true
+        } else if !sawPicture {
+          firstStructure = structure
+        }
+      }
+      // Everything up to the second field's first slice (its delimiter, parameter sets, SEI) and
+      // that slice itself stay in the frame.
+      if let second = secondField, p <= second { r = .inside }
       if sawPicture, r != .inside {
-        end = p
-        break
+        // The second field of the frame (this slice, or the one behind a delimiter or SEI) stays
+        // in this unit.
+        let next = r == .picture ? (offset: p, bytes: info) : upcomingSlice(after: p)
+        if let first = firstField, secondField == nil, let next, let field = fields.field(next.bytes), field.pairs(with: first) {
+          secondField = next.offset
+          if r == .picture { r = .inside }
+        } else {
+          end = p
+          break
+        }
       }
       if r == .picture {
         sawPicture = true
         key = isKey(info)
         pictureNs = time(info)
+        if codec == .h264 { firstField = fields.field(info) }
       }
       header(info)
       guard let n = bytes.nextStartCode(from: p + 3) else { break }
@@ -190,6 +274,8 @@ final class StartCodeFramer: ElementaryFramer {
     guard let first = b.first else { return }
     let a = Array(b)
     switch codec {
+    case .h264 where first & 0x1F == 7:
+      fields.addSps(Array(b))
     case .mpeg12 where first == 0xB8:
       gopBase = frameIndex
       sawGop = true
@@ -379,16 +465,16 @@ enum StartCodeVideo {
     }
     track.defaultDurationNs = timing.frameNs
     let (readSource, passSource) = ElementaryStreams.sources(source, reopen: reopen)
-    let framer = StartCodeFramer(source: readSource, codec: codec, timing: timing)
+    let framer = StartCodeFramer(source: readSource, codec: codec, timing: timing, record: track.codecPrivate)
     let index = ElementarySeekIndex()
-    let pass = StartCodeFramer(source: passSource, codec: codec, timing: timing)
+    let pass = StartCodeFramer(source: passSource, codec: codec, timing: timing, record: track.codecPrivate)
     var duration: Int64
     if source.size <= ElementaryStreams.smallFile {
       duration = index.buildNow(with: pass)
     } else {
       index.build(with: pass)
       // An estimate from the first frames until the pass is done.
-      let probe = StartCodeFramer(source: readSource, codec: codec, timing: timing)
+      let probe = StartCodeFramer(source: readSource, codec: codec, timing: timing, record: track.codecPrivate)
       var frames = 0, bytes: Int64 = 0
       while frames < 120, let f = probe.next() {
         frames += 1

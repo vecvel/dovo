@@ -157,12 +157,12 @@ enum AudioFrameParser {
     let rateIndex = Int((b[i + 2] >> 2) & 3)
     let padding = Int((b[i + 2] >> 1) & 1)
     let mono = b[i + 3] >> 6 == 3
-    guard version != 1, layer < 4, bitrateIndex > 0, bitrateIndex < 15, rateIndex < 3 else { return .invalid }
+    guard version != 1, layer < 4, bitrateIndex < 15, rateIndex < 3 else { return .invalid }
     let v1 = version == 3
     let table = v1 ? layer - 1 : (layer == 1 ? 3 : 4)
     let bitrate = bitrates[table][bitrateIndex] * 1000
     let rate = [44100, 48000, 32000][rateIndex] >> (v1 ? 0 : (version == 2 ? 1 : 2))
-    let length: Int
+    var length: Int
     let samples: Int
     switch layer {
     case 1:
@@ -174,6 +174,20 @@ enum AudioFrameParser {
     default:
       length = (v1 ? 144 : 72) * bitrate / rate + padding
       samples = v1 ? 1152 : 576
+    }
+    if bitrateIndex == 0 {
+      // Free format exists for layers II and III in practice; layer I "frames" are chance bytes.
+      guard layer > 1 else { return .invalid }
+      // Free format: the frame runs to the next header of the same stream (the bit rate is the
+      // stream's own, at most 640 kbit/s for layer III; its padding is in the distance).
+      let limit = min(b.count, i + 2 * (layer == 1 ? 48 : (v1 ? 144 : 72)) * 640_000 / rate + 8)
+      var k = i + 4
+      while k + 3 < limit, !(b[k] == b[i] && b[k + 1] == b[i + 1] && b[k + 2] & 0xFC == b[i + 2] & 0xFC
+                              && b[k + 3] & 0xC0 == b[i + 3] & 0xC0) {
+        k += 1
+      }
+      guard k + 3 < limit else { return limit == b.count ? .needMore : .invalid }
+      length = k - i
     }
     guard length > 4 else { return .invalid }
     return .frame(AudioFrameHeader(length: length, sampleRate: Double(rate), channels: mono ? 1 : 2, samples: samples,
@@ -229,6 +243,10 @@ final class AudioFrameSplitter {
   private var base: Int64 = 0
   private var marks: [(offset: Int64, ptsNs: Int64)] = []
   private var nextPtsNs: Int64?
+  /// Bytes per second when each pushed time is that of the chunk's first byte (constant bit rate
+  /// AVI audio): a frame starting inside a chunk is timed by its place in it. 0: each time is the
+  /// time of the first frame that starts in the chunk (MPEG PES).
+  var byteRate: Double = 0
 
   init(kind: AudioFrameKind) { self.kind = kind }
 
@@ -268,8 +286,10 @@ final class AudioFrameSplitter {
           start += 1
           continue
         case .frame(let h):
-          guard start + h.length <= all.count else { return nil }
-          var end = start + h.length
+          // The stream's last frame cut short goes out as it is (the reference reader's way; the
+          // decoder makes what it can of it).
+          guard start + h.length <= all.count || final && h.independent && all.count - start > 4 else { return nil }
+          var end = min(start + h.length, all.count)
           if kind == .ac3, h.independent {
             // Dependent E-AC-3 frames after this one join it.
             while true {
@@ -288,10 +308,13 @@ final class AudioFrameSplitter {
           }
           let offset = base + Int64(start)
           var pts: Int64?
+          var markOffset = offset
           while let first = marks.first, first.offset <= offset {
             pts = first.ptsNs
+            markOffset = first.offset
             marks.removeFirst()
           }
+          if let at = pts, byteRate > 0 { pts = at + Int64((Double(offset - markOffset) * 1e9 / byteRate).rounded()) }
           let frameStart = start + h.strip
           let data = Data(bytes: all.baseAddress! + frameStart, count: end - frameStart)
           start = end

@@ -485,7 +485,7 @@ final class ThumbnailService {
   static const _fallbackVideoExtensions = {
     'mkv', 'webm', 'avi', 'flv', 'wmv', 'ogv', 'ts', 'm2ts', 'mts', 'mpg', 'mpeg', 'vob', 'rmvb', 'rm', //
     'mp4', 'm4v', 'mov', '3gp', '3g2', 'divx', 'asf', 'm2t', 'mxf', 'wtv', 'dvr-ms', 'dv', 'bik', 'bk2', 'smk', //
-    'h264', '264', 'avc', 'h265', 'hevc', '265', 'vvc', '266', 'ivf', 'obu', 'y4m', 'm2v', 'mpv',
+    'h264', '264', 'avc', 'h265', 'hevc', '265', 'vvc', '266', 'ivf', 'obu', 'y4m', 'm2v', 'mpv', 'vc1', 'rcv', 'h263', '263',
   };
 
   void _fail(ThumbKey key) {

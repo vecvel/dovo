@@ -7,7 +7,8 @@
 //   Wave64 (GUID chunks with 64-bit sizes). The fmt chunk is a WAVEFORMATEX / EXTENSIBLE read by
 //   RiffFormats; a data chunk whose size is 0 or 0xFFFFFFFF (a recording that never finished), or
 //   that a plain RIFF file's 32-bit size can't hold, runs to the end of the file. MP3, AC-3, DTS
-//   and ADTS inside a WAV are walked frame by frame like the raw streams.
+//   and ADTS inside a WAV are walked frame by frame like the raw streams; 16-bit stereo PCM that
+//   carries IEC 61937 bursts plays as the compressed audio in them (Iec61937Stream.swift).
 // - AIFF and AIFF-C: COMM (the 80-bit extended rate, the compression type) and SSND.
 // - CAF: desc, kuki (the codec's magic cookie: AAC esds, ALAC config) and pakt (each packet's size
 //   and length; priming and remainder frames become the track's priming and the last packet's
@@ -69,6 +70,11 @@ enum PcmFiles {
       at += 8 + size + (size & 1)
     }
     guard let fmt, let dataStart, dataSize > 0, let (track, framing) = RiffFormats.audio(fmt) else { return nil }
+    // 16-bit stereo PCM that holds IEC 61937 bursts (AC-3, DTS, MPEG audio): the compressed audio.
+    if track.codecId == "A_PCM/INT/LIT", track.channels == 2, track.bitDepth == 16,
+       let spdif = Iec61937Stream.open(source, start: dataStart, size: dataSize, rate: track.sampleRate) {
+      return spdif
+    }
     let blockAlign = fmt.count >= 14 ? Int(Bytes.u16le(fmt, 12)) : 0
     return reader(source, track: track, framing: framing, start: dataStart, size: dataSize, blockAlign: blockAlign)
   }
