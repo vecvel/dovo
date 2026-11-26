@@ -10,8 +10,8 @@
 // * Import: a photo of a signature on paper (the app's picker); its background is removed and it
 //   is cropped to the ink (signature_image.dart), with a preview before saving.
 //
-// Save turns the choice into a transparent PNG and adds it to the app-private store, refusing (with
-// a clear sentence) when [SignatureStore.maxCount] are saved. Cinema B: neutral swatches with a
+// Save turns the choice into a transparent PNG and adds it to the app-private store (no limit on how
+// many). Cinema B: neutral swatches with a
 // check, 44 pt targets, no hover or press tints, labels for screen readers. Nothing here logs the
 // name, a path or the image (rule 30).
 
@@ -100,9 +100,6 @@ String signaturePhotoProblemText(SignaturePhotoProblem problem) => switch (probl
       SignaturePhotoProblem.notOnPaper => 'The background is too dark. Try a photo of the signature on white paper.',
     };
 
-/// The sentence when the store is full.
-const String signatureStoreFullText = 'You have ${SignatureStore.maxCount} saved signatures. Delete one to add another.';
-
 /// Shows "New signature"; resolves to the saved signature, or null.
 Future<SavedSignature?> showSignatureCreateSheet(
   BuildContext context, {
@@ -181,7 +178,6 @@ class _SignatureCreatePanelState extends State<SignatureCreatePanel> {
   Uint8List? _photo;
   bool _working = false;
   String? _message;
-  bool? _full;
   Size _padSize = Size.zero;
 
   List<SignatureFont> get _fonts => widget.fonts.isEmpty ? const [signatureFallbackFont] : widget.fonts;
@@ -191,12 +187,6 @@ class _SignatureCreatePanelState extends State<SignatureCreatePanel> {
     super.initState();
     _pad.addListener(_changed);
     _name.addListener(_changed);
-    unawaited(_checkFull());
-  }
-
-  Future<void> _checkFull() async {
-    final full = await widget.store.count() >= SignatureStore.maxCount;
-    if (mounted) setState(() => _full = full);
   }
 
   @override
@@ -241,7 +231,7 @@ class _SignatureCreatePanelState extends State<SignatureCreatePanel> {
   }
 
   Future<void> _save() async {
-    if (!_ready || _working || _full == true) return;
+    if (!_ready || _working) return;
     setState(() {
       _working = true;
       _message = null;
@@ -267,13 +257,6 @@ class _SignatureCreatePanelState extends State<SignatureCreatePanel> {
       }
       final saved = await widget.store.add(png, kind: kind);
       if (mounted) widget.onDone(saved);
-    } on SignatureStoreFullException {
-      if (mounted) {
-        setState(() {
-          _full = true;
-          _message = signatureStoreFullText;
-        });
-      }
     } on Object {
       if (mounted) setState(() => _message = 'The signature couldn’t be saved. Try again.');
     } finally {
@@ -288,7 +271,7 @@ class _SignatureCreatePanelState extends State<SignatureCreatePanel> {
       const DovoOption(value: SignatureCreateMode.type, label: 'Type', icon: DovoIcons.keyboard),
       if (widget.pickPhoto != null || widget.pickFile != null) const DovoOption(value: SignatureCreateMode.import, label: 'Import', icon: DovoIcons.photo),
     ];
-    final message = _message ?? (_full == true ? signatureStoreFullText : null);
+    final message = _message;
     return SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -326,7 +309,7 @@ class _SignatureCreatePanelState extends State<SignatureCreatePanel> {
                 key: const ValueKey('signature-create-save'),
                 label: 'Save signature',
                 semanticLabel: 'Save signature',
-                onPressed: _ready && !_working && _full == false ? () => unawaited(_save()) : null,
+                onPressed: _ready && !_working ? () => unawaited(_save()) : null,
               ),
             ],
           ),

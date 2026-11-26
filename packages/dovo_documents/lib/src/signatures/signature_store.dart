@@ -4,8 +4,8 @@
 // behind the device's normal app protection; the user can delete them"; ARCH v1.2 V2-29). Each
 // signature is one transparent PNG in its own folder `<app support>/signatures/`, next to (never
 // inside) the Dovo folders' library root, so it never shows in the library, the Files app or a
-// share; the folder is marked excluded from iCloud and device backups. At most [maxCount] are kept:
-// adding one more is refused (the user deletes one first), never a silent delete. The file name
+// share; the folder is marked excluded from iCloud and device backups. There is no limit on how
+// many are kept (the person decides); nothing is ever deleted silently. The file name
 // carries what the list needs (`sig-<created µs>-<kind>.png`); the size comes from the PNG header.
 // Writes go to a temporary name and are renamed into place, so a crash leaves no half signature.
 // Nothing here logs a path, a name or the image (rule 30): there is no print or debugPrint, and
@@ -66,15 +66,6 @@ final class SavedSignature {
   String toString() => 'SavedSignature($id)';
 }
 
-/// Adding failed because [SignatureStore.maxCount] signatures are saved already.
-final class SignatureStoreFullException implements Exception {
-  /// The exception.
-  const SignatureStoreFullException();
-
-  @override
-  String toString() => 'SignatureStoreFullException';
-}
-
 /// Marks a folder excluded from backups (iCloud and device backups on Apple).
 typedef BackupExcluder = Future<void> Function(String path);
 
@@ -87,17 +78,14 @@ abstract class SignatureStore extends ChangeNotifier {
   /// The folder's name.
   static const String folderName = 'signatures';
 
-  /// At most this many signatures are kept.
-  static const int maxCount = 10;
-
   /// The saved signatures, newest first.
   Future<List<SavedSignature>> list();
 
   /// How many are saved.
   Future<int> count() async => (await list()).length;
 
-  /// Saves [png] (a transparent PNG) as a [kind] signature. Throws [SignatureStoreFullException]
-  /// when [maxCount] are saved, [ArgumentError] when [png] isn't a PNG.
+  /// Saves [png] (a transparent PNG) as a [kind] signature. Throws [ArgumentError] when [png] isn't
+  /// a PNG.
   Future<SavedSignature> add(Uint8List png, {required SignatureKind kind});
 
   /// Deletes signature [id] (nothing when it isn't there).
@@ -181,7 +169,6 @@ class FileSignatureStore extends SignatureStore {
   Future<SavedSignature> add(Uint8List png, {required SignatureKind kind}) async {
     if (!SignatureStore.isPng(png)) throw ArgumentError('not a PNG');
     await _prepare();
-    if (await count() >= SignatureStore.maxCount) throw const SignatureStoreFullException();
     var micros = _clock().microsecondsSinceEpoch;
     if (micros <= _last) micros = _last + 1;
     _last = micros;

@@ -77,16 +77,11 @@ void main() {
     expect(changes, 3 + 1 + 1);
   });
 
-  test('at most 10: the 11th is refused and nothing is deleted', () async {
-    for (var i = 0; i < SignatureStore.maxCount; i++) {
-      await store.add(fakePng(300, 100), kind: SignatureKind.drawn);
+  test('no limit: as many as the person saves are kept, none deleted', () async {
+    for (var i = 0; i < 15; i++) {
+      await store.add(fakePng(300, 100), kind: i.isEven ? SignatureKind.drawn : SignatureKind.typed);
     }
-    final before = (await store.list()).map((s) => s.id).toList();
-    await expectLater(store.add(fakePng(300, 100), kind: SignatureKind.typed), throwsA(isA<SignatureStoreFullException>()));
-    expect((await store.list()).map((s) => s.id), before);
-    await store.delete(before.last);
-    await store.add(fakePng(300, 100), kind: SignatureKind.typed);
-    expect(await store.count(), SignatureStore.maxCount);
+    expect(await store.count(), 15);
   });
 
   test('only PNGs are saved and no partial file stays behind', () async {
@@ -117,7 +112,6 @@ void main() {
     final s = await store.add(fakePng(300, 100), kind: SignatureKind.drawn);
     expect(s.toString(), isNot(contains(support.path)));
     expect(s.toString(), isNot(contains('.png')));
-    expect(const SignatureStoreFullException().toString(), isNot(contains('/')));
   });
 
   test('a backup flag that fails does not stop saving', () async {

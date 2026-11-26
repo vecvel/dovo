@@ -205,16 +205,14 @@ void main() {
     expect(find.text('Draw'), findsOneWidget);
   });
 
-  testWidgets('a full store is explained and Save stays off; Cancel saves nothing', (tester) async {
-    store = MemorySignatureStore(count: SignatureStore.maxCount);
+  testWidgets('there is no limit: with 12 saved, a new one still saves', (tester) async {
+    store = MemorySignatureStore(count: 12);
     await tester.pumpWidget(panel());
     await tester.pumpAndSettle();
-    expect(find.text(signatureStoreFullText), findsOneWidget);
     await drawOn(tester);
-    expect(_enabled(tester, _key('signature-create-save')), isFalse);
-    await tap(tester, 'signature-create-cancel');
-    expect(done, [null]);
-    expect(await store.count(), SignatureStore.maxCount);
+    expect(_enabled(tester, _key('signature-create-save')), isTrue);
+    await tap(tester, 'signature-create-save');
+    expect(await store.count(), 13);
   });
 
   testWidgets('Saved signatures: use one, delete one, keep the ones on the PDF, delete all after asking', (tester) async {

@@ -374,7 +374,7 @@ void main() {
         testWidgets('no overflow and 44 px labelled targets at $surface', (tester) async {
           applyDocSurface(tester, surface);
           final handle = tester.ensureSemantics();
-          store = MemorySignatureStore(count: SignatureStore.maxCount);
+          store = MemorySignatureStore(count: 12); // Many saved: the tabs scroll.
           await open(tester, viewer(_entry), textScale: scale);
           expectNoLayoutErrors(tester, '$surface viewer');
           await enter(tester);

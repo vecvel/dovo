@@ -52,7 +52,6 @@ final class MemorySignatureStore extends SignatureStore {
   @override
   Future<SavedSignature> add(Uint8List png, {required SignatureKind kind}) async {
     if (!SignatureStore.isPng(png)) throw ArgumentError('not a PNG');
-    if (_items.length >= SignatureStore.maxCount) throw const SignatureStoreFullException();
     final (w, h) = SignatureStore.pngSize(png);
     final s = _make(kind, w, h);
     _items.insert(0, s);
