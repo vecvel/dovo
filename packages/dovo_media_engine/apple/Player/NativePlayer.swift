@@ -167,7 +167,10 @@ public final class NativePlayer: NSObject {
   private var needKeyframe = true
   /// Video packets seen, for the developer trace (queue only).
   private var traceVideoPackets = 0
-  private var traceObserver: NSObjectProtocol?
+  /// Frames the display layer couldn't decode since the last seek (main thread): a stream the
+  /// device can't decode reports an error instead of playing its sound over a black picture.
+  private var decodeFailures = 0
+  private var decodeFailureObserver: NSObjectProtocol?
   private var lastEndNs: Int64 = 0
 
   // Shared between the queue and the main thread.
@@ -247,12 +250,15 @@ public final class NativePlayer: NSObject {
       NativeTrace.log("open: no plan or no route (unreadable, or no decoder for the video)")
       return false
     }
-    if NativeTrace.on {
-      Self.traceOpen(plan, route: route)
-      traceObserver = NotificationCenter.default.addObserver(
-        forName: .AVSampleBufferDisplayLayerFailedToDecode, object: displayLayer, queue: nil) { note in
-        let error = note.userInfo?[AVSampleBufferDisplayLayerFailedToDecodeNotificationErrorKey] as? NSError
-        NativeTrace.log("layer failed to decode: \(error.map { "\($0.domain) \($0.code)" } ?? "-")")
+    if NativeTrace.on { Self.traceOpen(plan, route: route) }
+    decodeFailureObserver = NotificationCenter.default.addObserver(
+      forName: .AVSampleBufferDisplayLayerFailedToDecode, object: displayLayer, queue: .main) { [weak self] note in
+      let error = note.userInfo?[AVSampleBufferDisplayLayerFailedToDecodeNotificationErrorKey] as? NSError
+      NativeTrace.log("layer failed to decode: \(error.map { "\($0.domain) \($0.code)" } ?? "-")")
+      guard let self, !self.disposed else { return }
+      self.decodeFailures += 1
+      if self.decodeFailures == 8, self.errorCode == nil {
+        self.fail("decode", "This video can't be decoded on this device")
       }
     }
     let frameNs = plan.video?.defaultDurationNs ?? 41_708_333
@@ -678,6 +684,7 @@ public final class NativePlayer: NSObject {
 
   @MainActor
   public func seek(positionMs: Int64, exact: Bool) async {
+    decodeFailures = 0
     guard opened else { return }
     seekGeneration += 1
     let gen = seekGeneration
@@ -936,7 +943,8 @@ public final class NativePlayer: NSObject {
       NativeTrace.log("tick clock=\(currentNs / 1_000_000)ms rate=\(synchronizer.rate) layer=\(displayLayer.status.rawValue) "
         + "ready=\(displayLayer.isReadyForMoreMediaData) flush=\(displayLayer.requiresFlushToResumeDecoding) "
         + "error=\((displayLayer.error as NSError?).map { "\($0.domain) \($0.code)" } ?? "-") "
-        + "audio=\(audioRenderer.status.rawValue) picture=\(Int(pictureSize.width))x\(Int(pictureSize.height))")
+        + "audio=\(audioRenderer.status.rawValue) picture=\(Int(pictureSize.width))x\(Int(pictureSize.height)) "
+        + "videoKbps=\(Int(videoRate.kbps ?? -1)) audioKbps=\(Int(audioRate.kbps ?? -1))")
     }
     if displayLayer.status == .failed || audioRenderer.status == .failed { recover() }
     let now = currentNs
@@ -1495,7 +1503,6 @@ public final class NativePlayer: NSObject {
     return info
   }
 
-  /// The file's formats as plain names, and how the engine decodes its video.
   /// The developer trace of what opened and the path the video takes.
   private static func traceOpen(_ plan: NativeProbe.Plan, route: NativeVideoRoute?) {
     if let v = plan.video {
@@ -1514,6 +1521,7 @@ public final class NativePlayer: NSObject {
     }
   }
 
+  /// The file's formats as plain names, and how the engine decodes its video.
   private static func mediaInfo(reader: MediaReader, plan: NativeProbe.Plan, route: NativeVideoRoute?,
                                 bytes: Int64) -> NativePlayerMediaInfo {
     let video = plan.video
@@ -1524,7 +1532,6 @@ public final class NativePlayer: NSObject {
     case .pipeline(let d)?: decoder = d is NativeHardwareVideoDecoder ? "Hardware (VideoToolbox) + GPU" : "Software (Dovo)"
     case nil: decoder = nil
     }
-    let hdr = [16, 18].contains(video?.colour.transfer ?? 0)
     let seconds = Double(reader.durationNs) / 1e9
     let totalKbps = seconds > 0 && bytes > 0 ? Double(bytes) * 8 / seconds / 1000 : 0
     let fps = video?.defaultDurationNs.map { $0 > 0 ? 1e9 / Double($0) : 0 } ?? 0
@@ -1536,8 +1543,9 @@ public final class NativePlayer: NSObject {
       audioSampleRate: audio.flatMap { $0.sampleRate > 0 ? Int64($0.sampleRate) : nil },
       colorSpace: NativeMediaNames.matrix(video?.colour.matrix),
       primaries: NativeMediaNames.primaries(video?.colour.primaries),
-      transfer: NativeMediaNames.transfer(video?.colour.transfer) ?? (video == nil ? nil : "SDR"),
-      bitDepth: video.flatMap { v in v.bitDepth.map { "\($0)-bit" } ?? (hdr ? "10-bit" : "8-bit") },
+      // Only what the file says: an unknown value shows as unknown, never a guess.
+      transfer: NativeMediaNames.transfer(video?.colour.transfer),
+      bitDepth: video?.bitDepth.map { "\($0)-bit" },
       decoder: decoder,
       fps: (fps * 1000).rounded() / 1000,
       // The file's average over its length until the packets read measure the stream's own rate.
@@ -1551,7 +1559,7 @@ public final class NativePlayer: NSObject {
 
   /// Stops reading and lets go of the renderers and the surface (no state after this).
   public func dispose() {
-    if let traceObserver { NotificationCenter.default.removeObserver(traceObserver) }
+    if let decodeFailureObserver { NotificationCenter.default.removeObserver(decodeFailureObserver) }
     guard !disposed else { return }
     disposed = true
     subtitleIndex?.cancel()
