@@ -290,7 +290,7 @@ void main() {
       expect(MediaUrl.linkValidationError('ftp://files.example.com/a.pdf'), contains("can't be opened"));
       expect(MediaUrl.linkValidationError('/Users/me/a.pdf'), contains('Open file'));
       expect(MediaUrl.linkValidationError('menu.pdf'), contains('full link'));
-      // The playlist's Add link stays video-only.
+      // The video playlist's Add link stays video-only.
       expect(MediaUrl.validationError('https://example.com/a.pdf'), contains('unsupported'));
     });
   });

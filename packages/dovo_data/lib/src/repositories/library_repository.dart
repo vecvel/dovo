@@ -6,17 +6,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../scanner/natural_sort.dart';
 import '../storage/library_storage.dart';
 
-/// Thrown by playlist mutations; [message] is safe to show to the user.
-class PlaylistException implements Exception {
+/// Thrown by video playlist mutations; [message] is safe to show to the user.
+class VideoPlaylistException implements Exception {
   final String message;
 
-  const PlaylistException(this.message);
+  const VideoPlaylistException(this.message);
 
   @override
   String toString() => message;
 }
 
-/// Library state (folders, playlists, history) stored as rows that point at paths.
+/// Library state (folders, video playlists, history) stored as rows that point at paths.
 /// Nothing here writes to, moves, or deletes user media (§7.0).
 class LibraryRepository {
   final SharedPreferences _prefs;
@@ -32,12 +32,12 @@ class LibraryRepository {
     return LibraryRepository(prefs);
   }
 
-  static const _kPlaylists = 'saved_playlists';
-  static const _kPlaylistPrefix = 'playlist_';
+  static const _kVideoPlaylists = 'saved_video_playlists';
+  static const _kVideoPlaylistPrefix = 'video_playlist_';
   static const _kHistory = 'recent_history';
   static const _kFolders = 'library_folders';
   static const _historyLimit = 50;
-  static const _maxPlaylistNameLength = 100;
+  static const _maxVideoPlaylistNameLength = 100;
   static const _countedSubfolderLimit = 64;
 
   static const deviceFolderLabel = 'On This Device';
@@ -224,107 +224,107 @@ class LibraryRepository {
   static Future<List<MediaRef>> scanDirectory(String directoryPath) async =>
       (await browseDirectory(directoryPath)).media;
 
-  // Playlists
+  // Video playlists
 
-  List<String> getSavedPlaylistNames() {
+  List<String> getSavedVideoPlaylistNames() {
     final names = <String>[];
-    for (final name in _readStringList(_kPlaylists)) {
+    for (final name in _readStringList(_kVideoPlaylists)) {
       if (name.trim().isNotEmpty && !names.contains(name)) names.add(name);
     }
     return names;
   }
 
-  /// Null when [name] can be used for a new playlist (or for renaming [renaming]); otherwise
+  /// Null when [name] can be used for a new video playlist (or for renaming [renaming]); otherwise
   /// a user-facing reason. Names are trimmed and compared case-insensitively.
-  String? validatePlaylistName(String name, {String? renaming}) {
+  String? validateVideoPlaylistName(String name, {String? renaming}) {
     final trimmed = name.trim();
-    if (trimmed.isEmpty) return 'Enter a playlist name.';
-    if (trimmed.length > _maxPlaylistNameLength) return 'Use $_maxPlaylistNameLength characters or fewer.';
+    if (trimmed.isEmpty) return 'Enter a Video Playlist name.';
+    if (trimmed.length > _maxVideoPlaylistNameLength) return 'Use $_maxVideoPlaylistNameLength characters or fewer.';
     final lower = trimmed.toLowerCase();
-    final taken = getSavedPlaylistNames().any((n) => n != renaming && n.toLowerCase() == lower);
+    final taken = getSavedVideoPlaylistNames().any((n) => n != renaming && n.toLowerCase() == lower);
     // The verdict comes first so a long name can't push it out of view.
-    return taken ? 'That name is already used by another playlist.' : null;
+    return taken ? 'That name is already used by another Video Playlist.' : null;
   }
 
-  /// Creates an empty playlist and returns its stored (trimmed) name.
-  /// Throws [PlaylistException] when the name is empty, too long, or already used.
-  Future<String> createPlaylist(String name) async {
-    final error = validatePlaylistName(name);
-    if (error != null) throw PlaylistException(error);
+  /// Creates an empty video playlist and returns its stored (trimmed) name.
+  /// Throws [VideoPlaylistException] when the name is empty, too long, or already used.
+  Future<String> createVideoPlaylist(String name) async {
+    final error = validateVideoPlaylistName(name);
+    if (error != null) throw VideoPlaylistException(error);
     final trimmed = name.trim();
-    await _prefs.setStringList(_kPlaylists, [...getSavedPlaylistNames(), trimmed]);
-    await _prefs.setStringList('$_kPlaylistPrefix$trimmed', const []);
+    await _prefs.setStringList(_kVideoPlaylists, [...getSavedVideoPlaylistNames(), trimmed]);
+    await _prefs.setStringList('$_kVideoPlaylistPrefix$trimmed', const []);
     return trimmed;
   }
 
-  /// Renames a playlist in place (keeping its position and items) and returns the new name.
-  /// Throws [PlaylistException] when [oldName] doesn't exist or [newName] is invalid.
-  Future<String> renamePlaylist(String oldName, String newName) async {
-    final names = getSavedPlaylistNames();
+  /// Renames a video playlist in place (keeping its position and items) and returns the new name.
+  /// Throws [VideoPlaylistException] when [oldName] doesn't exist or [newName] is invalid.
+  Future<String> renameVideoPlaylist(String oldName, String newName) async {
+    final names = getSavedVideoPlaylistNames();
     final index = names.indexOf(oldName);
-    if (index < 0) throw const PlaylistException('This playlist no longer exists.');
-    final error = validatePlaylistName(newName, renaming: oldName);
-    if (error != null) throw PlaylistException(error);
+    if (index < 0) throw const VideoPlaylistException('This Video Playlist no longer exists.');
+    final error = validateVideoPlaylistName(newName, renaming: oldName);
+    if (error != null) throw VideoPlaylistException(error);
     final trimmed = newName.trim();
     if (trimmed == oldName) return oldName;
 
-    final items = _readStringList('$_kPlaylistPrefix$oldName');
-    await _prefs.setStringList('$_kPlaylistPrefix$trimmed', items);
+    final items = _readStringList('$_kVideoPlaylistPrefix$oldName');
+    await _prefs.setStringList('$_kVideoPlaylistPrefix$trimmed', items);
     names[index] = trimmed;
-    await _prefs.setStringList(_kPlaylists, names);
-    await _prefs.remove('$_kPlaylistPrefix$oldName');
+    await _prefs.setStringList(_kVideoPlaylists, names);
+    await _prefs.remove('$_kVideoPlaylistPrefix$oldName');
     return trimmed;
   }
 
-  /// Replaces the items of [name], creating the playlist if needed.
-  Future<void> savePlaylist(String name, List<MediaRef> items) async {
-    final names = getSavedPlaylistNames();
+  /// Replaces the items of [name], creating the video playlist if needed.
+  Future<void> saveVideoPlaylist(String name, List<MediaRef> items) async {
+    final names = getSavedVideoPlaylistNames();
     if (!names.contains(name)) {
-      await _prefs.setStringList(_kPlaylists, [...names, name]);
+      await _prefs.setStringList(_kVideoPlaylists, [...names, name]);
     }
-    await _prefs.setStringList('$_kPlaylistPrefix$name', items.map(_encodeRef).toList());
+    await _prefs.setStringList('$_kVideoPlaylistPrefix$name', items.map(_encodeRef).toList());
   }
 
   /// Items of [name] in order; corrupted entries are skipped.
-  List<MediaRef> getPlaylist(String name) => _decodeRefs(_readStringList('$_kPlaylistPrefix$name'));
+  List<MediaRef> getVideoPlaylist(String name) => _decodeRefs(_readStringList('$_kVideoPlaylistPrefix$name'));
 
-  /// Appends [items] not already in the playlist (matched by `pathOrUri`) and returns how many
-  /// were added. Throws [PlaylistException] when the playlist doesn't exist.
-  Future<int> addToPlaylist(String name, List<MediaRef> items) async {
-    _requirePlaylist(name);
-    final current = getPlaylist(name);
+  /// Appends [items] not already in the video playlist (matched by `pathOrUri`) and returns how many
+  /// were added. Throws [VideoPlaylistException] when the video playlist doesn't exist.
+  Future<int> addToVideoPlaylist(String name, List<MediaRef> items) async {
+    _requireVideoPlaylist(name);
+    final current = getVideoPlaylist(name);
     final seen = current.map((m) => m.pathOrUri).toSet();
     final added = items.where((m) => seen.add(m.pathOrUri)).toList();
-    if (added.isNotEmpty) await savePlaylist(name, [...current, ...added]);
+    if (added.isNotEmpty) await saveVideoPlaylist(name, [...current, ...added]);
     return added.length;
   }
 
   /// Removes the item at [index]; out-of-range indexes are ignored.
-  Future<void> removeFromPlaylist(String name, int index) async {
-    final items = getPlaylist(name);
+  Future<void> removeFromVideoPlaylist(String name, int index) async {
+    final items = getVideoPlaylist(name);
     if (index < 0 || index >= items.length) return;
     items.removeAt(index);
-    await savePlaylist(name, items);
+    await saveVideoPlaylist(name, items);
   }
 
   /// Moves the item at [from] so it ends up at index [to]; out-of-range indexes are ignored.
-  Future<void> movePlaylistItem(String name, int from, int to) async {
-    final items = getPlaylist(name);
+  Future<void> moveVideoPlaylistItem(String name, int from, int to) async {
+    final items = getVideoPlaylist(name);
     if (from < 0 || from >= items.length || to < 0 || to >= items.length || from == to) return;
     items.insert(to, items.removeAt(from));
-    await savePlaylist(name, items);
+    await saveVideoPlaylist(name, items);
   }
 
-  List<PlaylistSummary> getPlaylistSummaries() => [
-        for (final name in getSavedPlaylistNames())
-          PlaylistSummary(name: name, itemCount: getPlaylist(name).length),
+  List<VideoPlaylistSummary> getVideoPlaylistSummaries() => [
+        for (final name in getSavedVideoPlaylistNames())
+          VideoPlaylistSummary(name: name, itemCount: getVideoPlaylist(name).length),
       ];
 
-  /// Deletes the playlist only; its media files are untouched.
-  Future<void> deletePlaylist(String name) async {
-    final names = getSavedPlaylistNames()..remove(name);
-    await _prefs.setStringList(_kPlaylists, names);
-    await _prefs.remove('$_kPlaylistPrefix$name');
+  /// Deletes the video playlist only; its media files are untouched.
+  Future<void> deleteVideoPlaylist(String name) async {
+    final names = getSavedVideoPlaylistNames()..remove(name);
+    await _prefs.setStringList(_kVideoPlaylists, names);
+    await _prefs.remove('$_kVideoPlaylistPrefix$name');
   }
 
   // History
@@ -499,9 +499,9 @@ class LibraryRepository {
 
   // Storage helpers
 
-  void _requirePlaylist(String name) {
-    if (!getSavedPlaylistNames().contains(name)) {
-      throw const PlaylistException('This playlist no longer exists.');
+  void _requireVideoPlaylist(String name) {
+    if (!getSavedVideoPlaylistNames().contains(name)) {
+      throw const VideoPlaylistException('This Video Playlist no longer exists.');
     }
   }
 

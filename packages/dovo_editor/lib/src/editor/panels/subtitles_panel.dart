@@ -793,7 +793,7 @@ class _SubtitlesPanelState extends ConsumerState<SubtitlesPanel> {
           ),
         const DovoMenuDivider(),
       ],
-      DovoMenuItem(label: SubtitleStrings.addTrack, icon: DovoIcons.playlistAdd, enabled: canEdit, onTap: _addTrack),
+      DovoMenuItem(label: SubtitleStrings.addTrack, icon: DovoIcons.captionAdd, enabled: canEdit, onTap: _addTrack),
       _actionItem(EditorActionId.autoCaptions, SubtitleStrings.autoCaptions, DovoIcons.ai, track),
       _actionItem(EditorActionId.importSubtitles, SubtitleStrings.importFile, DovoIcons.import, track),
       _actionItem(EditorActionId.exportSubtitles, SubtitleStrings.exportFile, DovoIcons.share, track),
@@ -925,7 +925,7 @@ class _StartState extends StatelessWidget {
                     DovoButton.primary(
                       key: SubtitlesPanelKeys.addTrack,
                       label: SubtitleStrings.addTrack,
-                      icon: DovoIcons.playlistAdd,
+                      icon: DovoIcons.captionAdd,
                       onPressed: canEdit ? onAddTrack : null,
                     ),
                     if (autoCaptions != null)

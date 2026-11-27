@@ -5,7 +5,7 @@ import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../controllers/providers.dart';
-import 'add_to_playlist_sheet.dart';
+import 'add_to_video_playlist_sheet.dart';
 import 'library_actions.dart';
 import 'library_format.dart';
 import 'library_providers.dart';
@@ -282,9 +282,9 @@ class _DovoFolderScreenState extends ConsumerState<DovoFolderScreen> {
           ),
           const DovoMenuDivider(),
           DovoMenuItem(
-            label: 'Add to playlist…',
-            icon: DovoIcons.playlistAdd,
-            onTap: () => showDovoAddToPlaylistSheet(context, [item]),
+            label: 'Add to Video Playlist…',
+            icon: DovoIcons.videoPlaylistAdd,
+            onTap: () => showDovoAddToVideoPlaylistSheet(context, [item]),
           ),
         ],
       ),

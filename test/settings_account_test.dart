@@ -593,7 +593,7 @@ void main() {
       expect(find.textContaining('keeps everything on your device'), findsOneWidget);
       await tester.scrollUntilVisible(find.textContaining('speed.cloudflare.com'), 300);
       expect(find.textContaining('speed.cloudflare.com'), findsOneWidget);
-      // The stream check also follows redirects and loads a playlist's first quality level.
+      // The stream check also follows redirects and loads a video playlist's first quality level.
       expect(find.textContaining('any address it redirects to'), findsOneWidget);
       await _scrollThrough(tester);
       expect(find.textContaining('On computers, uninstalling may leave'), findsOneWidget);

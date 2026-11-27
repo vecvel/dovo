@@ -215,14 +215,14 @@ class _DovoStorageScreenState extends ConsumerState<DovoStorageScreen> {
     await _measure();
   }
 
-  /// History and playlist items, each once: the videos whose resume points the app can list.
+  /// History and video playlist items, each once: the videos whose resume points the app can list.
   List<MediaRef> _knownMedia(LibraryState library) {
     final controller = ref.read(libraryControllerProvider.notifier);
     final seen = <String>{};
     return [
       for (final media in [
         for (final item in library.recent) item.media,
-        for (final playlist in library.playlists) ...controller.playlistItems(playlist.name),
+        for (final videoPlaylist in library.videoPlaylists) ...controller.videoPlaylistItems(videoPlaylist.name),
       ])
         if (seen.add(media.id)) media,
     ];
@@ -272,7 +272,7 @@ class _DovoStorageScreenState extends ConsumerState<DovoStorageScreen> {
   Future<void> _clearHistory(int count) => _confirmThen(
         title: 'Clear watch history',
         message: 'Continue watching and the resume points of ${formatCount(count, 'video')} will be cleared. '
-            'Your videos, playlists and folders stay.',
+            'Your videos, Video Playlists and folders stay.',
         icon: DovoIcons.history,
         failure: "Couldn't clear the watch history.",
         action: () async {
@@ -654,7 +654,7 @@ class _DovoStorageScreenState extends ConsumerState<DovoStorageScreen> {
       StorageGroup.library => _libraryHint(context),
       StorageGroup.caches => 'Caches are made again when needed; clearing them never touches your files.',
       StorageGroup.editor => null,
-      StorageGroup.privacy => 'Resume points are counted for the videos in your history and playlists.',
+      StorageGroup.privacy => 'Resume points are counted for the videos in your history and Video Playlists.',
     };
     final parts = [if (own != null) own, ...contributed];
     return parts.isEmpty ? null : parts.join(' ');

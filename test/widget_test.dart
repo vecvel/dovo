@@ -46,16 +46,16 @@ void main() {
     expect(find.text('Open file'), findsOneWidget);
     expect(find.text('Open folder'), findsOneWidget);
     expect(find.text('Open link'), findsOneWidget);
-    // An empty library shows one empty state (DESIGN_SYSTEM §10.3): the empty Playlists and Folders
-    // sections are hidden, and Add folder sits in the top bar's Import (+) menu (New playlist sits
+    // An empty library shows one empty state (DESIGN_SYSTEM §10.3): the empty Video playlists and Folders
+    // sections are hidden, and Add folder sits in the top bar's Import (+) menu (New video playlist sits
     // there on the Videos tab).
     expect(find.byKey(const ValueKey('home-empty-state')), findsOneWidget);
-    expect(find.text('Playlists'), findsNothing);
+    expect(find.text('Video Playlists'), findsNothing);
     expect(find.text('Folders'), findsNothing);
     expect(find.text('Continue watching'), findsNothing);
     await tester.tap(find.tooltip(HomeChromeLabels.import));
     await pumpFrames(tester);
-    expect(find.text('New playlist'), findsNothing);
+    expect(find.text('New Video Playlist'), findsNothing);
     expect(find.text('Add folder'), findsOneWidget);
     await tester.tapAt(Offset.zero);
     await pumpFrames(tester);

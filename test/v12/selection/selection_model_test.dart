@@ -128,12 +128,12 @@ void main() {
       expect(actionIds(HomeSelection.of([photo(1)]), photos: true), ['media/montage', 'media/batch-edit', 'media/play']);
     });
 
-    test('videos only: montage, play, add to playlist', () {
-      expect(actionIds(HomeSelection.of([video(1), video(2)])), ['media/montage', 'media/play', 'media/add-to-playlist']);
+    test('videos only: montage, play, add to Video Playlist', () {
+      expect(actionIds(HomeSelection.of([video(1), video(2)])), ['media/montage', 'media/play', 'media/add-to-video-playlist']);
     });
 
-    test('mixed photos and videos: montage, play, add to playlist; no batch edit', () {
-      expect(actionIds(HomeSelection.of([photo(1), video(1)])), ['media/montage', 'media/play', 'media/add-to-playlist']);
+    test('mixed photos and videos: montage, play, add to Video Playlist; no batch edit', () {
+      expect(actionIds(HomeSelection.of([photo(1), video(1)])), ['media/montage', 'media/play', 'media/add-to-video-playlist']);
     });
 
     test('documents (alone or mixed) get no media group', () {
@@ -143,7 +143,7 @@ void main() {
 
     test('editor actions are hidden on desktop and when their callback is null', () {
       for (final p in [TargetPlatform.macOS, TargetPlatform.windows, TargetPlatform.linux]) {
-        expect(actionIds(HomeSelection.of([photo(1), video(1)]), platform: p), ['media/play', 'media/add-to-playlist']);
+        expect(actionIds(HomeSelection.of([photo(1), video(1)]), platform: p), ['media/play', 'media/add-to-video-playlist']);
         expect(actionIds(HomeSelection.of([photo(1)]), platform: p), isEmpty);
       }
       expect(actionIds(HomeSelection.of([photo(1)]), platform: TargetPlatform.android), ['media/montage', 'media/batch-edit']);

@@ -8,65 +8,65 @@ import 'library_format.dart';
 import 'library_providers.dart';
 import 'library_widgets.dart';
 
-/// Lets the user pick (or create) a playlist for [items] and reports the result as a toast.
-Future<void> showDovoAddToPlaylistSheet(BuildContext context, List<MediaRef> items) {
+/// Lets the user pick (or create) a video playlist for [items] and reports the result as a toast.
+Future<void> showDovoAddToVideoPlaylistSheet(BuildContext context, List<MediaRef> items) {
   if (items.isEmpty) return Future.value();
   return showDovoSheet<void>(
     context,
-    title: items.length == 1 ? 'Add to playlist' : 'Add ${items.length} videos to playlist',
-    builder: (context) => _DovoAddToPlaylistSheet(items: items),
+    title: items.length == 1 ? 'Add to Video Playlist' : 'Add ${items.length} videos to Video Playlist',
+    builder: (context) => _DovoAddToVideoPlaylistSheet(items: items),
   );
 }
 
-class _DovoAddToPlaylistSheet extends ConsumerWidget {
-  const _DovoAddToPlaylistSheet({required this.items});
+class _DovoAddToVideoPlaylistSheet extends ConsumerWidget {
+  const _DovoAddToVideoPlaylistSheet({required this.items});
 
   final List<MediaRef> items;
 
-  Future<void> _add(BuildContext context, WidgetRef ref, String playlist) async {
+  Future<void> _add(BuildContext context, WidgetRef ref, String videoPlaylist) async {
     final navigator = Navigator.of(context);
-    await addToPlaylistWithFeedback(context, ref, playlist, items);
+    await addToVideoPlaylistWithFeedback(context, ref, videoPlaylist, items);
     if (navigator.mounted) navigator.pop();
   }
 
   Future<void> _createAndAdd(BuildContext context, WidgetRef ref) async {
-    final created = await promptNewPlaylist(context, ref);
+    final created = await promptNewVideoPlaylist(context, ref);
     if (created == null || !context.mounted) return;
     await _add(context, ref, created);
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final playlists = ref.watch(libraryControllerProvider.select((s) => s.playlists));
+    final videoPlaylists = ref.watch(libraryControllerProvider.select((s) => s.videoPlaylists));
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         DovoLibraryRow(
           leading: const DovoIconTile(DovoIcons.add),
-          title: 'New playlist…',
+          title: 'New Video Playlist…',
           onTap: () => _createAndAdd(context, ref),
         ),
-        if (playlists.isEmpty)
+        if (videoPlaylists.isEmpty)
           const Padding(
             padding: EdgeInsets.fromLTRB(0, 8, 0, 4),
             child: Text(
-              "You don't have any playlists yet. Create one to start collecting videos.",
+              "You don't have any Video Playlists yet. Create one to start collecting videos.",
               style: DovoTextStyles.caption,
             ),
           )
         else
-          for (final playlist in playlists)
+          for (final videoPlaylist in videoPlaylists)
             // Each row draws the divider above it, under its text.
             DovoGroupScope(
               corners: DovoRadius.controlAll,
               inCard: false,
               divided: true,
               child: DovoLibraryRow(
-                leading: const DovoIconTile(DovoIcons.playlist),
-                title: playlist.name,
-                subtitle: playlist.itemCount == 0 ? 'No videos yet' : formatCount(playlist.itemCount, 'video'),
-                onTap: () => _add(context, ref, playlist.name),
+                leading: const DovoIconTile(DovoIcons.videoPlaylist),
+                title: videoPlaylist.name,
+                subtitle: videoPlaylist.itemCount == 0 ? 'No videos yet' : formatCount(videoPlaylist.itemCount, 'video'),
+                onTap: () => _add(context, ref, videoPlaylist.name),
               ),
             ),
       ],

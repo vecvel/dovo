@@ -155,7 +155,7 @@ void main() {
       await env.library.recordPlayed(link);
       await tester.pumpWidget(libraryTestApp(
         env,
-        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenVideoPlaylist: (_) {}),
         textScale: textScale,
         overrides: [resumeFrameStoreProvider.overrideWithValue(store)],
       ));

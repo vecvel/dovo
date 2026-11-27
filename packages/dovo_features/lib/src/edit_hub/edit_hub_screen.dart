@@ -20,7 +20,6 @@
 // keyboard focus ring).
 
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:dovo_documents/dovo_documents.dart' show SignatureStore;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
@@ -59,6 +58,9 @@ abstract final class EditHubKeys {
 
   /// The Recent header's See all.
   static const seeAll = ValueKey('edit-hub-see-all');
+
+  /// A section's list of tools.
+  static const tools = ValueKey('edit-hub-tools');
 
   /// The filter tabs under the search row (All, Video, Photo, Document).
   static const tabs = ValueKey('edit-hub-tabs');
@@ -441,29 +443,32 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
     ];
   }
 
-  /// A grid of quick action tiles: [photoTools], then [documentTools].
+  /// The tools as one grouped list, like the hub's Recent (owner 2026-11-27): [photoTools], then
+  /// [documentTools], each row its icon, name and what it does.
   Widget _toolGrid(
     BuildContext context, {
     List<EditHubPhotoTool> photoTools = const [],
     List<EditHubDocumentTool> documentTools = const [],
   }) =>
-      EditHubActionGrid(
+      DovoGroupedList(
+        key: EditHubKeys.tools,
         children: [
           for (final tool in photoTools)
-            EditHubActionTile(
-              key: tool.key,
-              icon: tool.icon,
-              label: tool.label,
-              onTap: () => unawaited(runEditHubPhotoTool(context, ref, tool)),
-            ),
+            _toolRow(tool.key, tool.icon, tool.label, tool.subtitle, () => unawaited(runEditHubPhotoTool(context, ref, tool))),
           for (final tool in documentTools)
-            EditHubActionTile(
-              key: tool.key,
-              icon: tool.icon,
-              label: tool.label,
-              onTap: () => unawaited(runEditHubDocumentTool(context, ref, tool)),
-            ),
+            _toolRow(tool.key, tool.icon, tool.label, tool.subtitle, () => unawaited(runEditHubDocumentTool(context, ref, tool))),
         ],
+      );
+
+  Widget _toolRow(Key key, IconData icon, String label, String subtitle, VoidCallback onTap) => DovoListTile(
+        key: key,
+        leading: DovoIconTile(icon),
+        title: label,
+        subtitle: subtitle,
+        showChevron: true,
+        borderRadius: BorderRadius.zero,
+        semanticLabel: '$label, $subtitle',
+        onTap: onTap,
       );
 
   /// One row of Recent (or of the search's Projects and Recent edits).
@@ -631,101 +636,3 @@ class _NewProjectCard extends StatelessWidget {
 
 /// The New project card's subtitle (the Editor hub and the Projects screen share the card).
 const String newProjectCardSubtitle = 'Start from videos, photos and music';
-
-/// The gap between quick action tiles, both ways.
-const double editHubTileGap = DovoSpacing.md;
-
-/// The narrowest quick action tile on wide screens.
-const double editHubTileMinWidth = 168;
-
-/// Columns of quick action tiles in a [width]-wide column: two on phones, more as it widens.
-int editHubActionColumns(double width) {
-  if (DovoBreakpoints.isCompactWidth(width)) return 2;
-  return math.max(3, ((width + editHubTileGap) / (editHubTileMinWidth + editHubTileGap)).floor());
-}
-
-/// A wrapping grid of quick action tiles; a row is as tall as its tallest tile (large text).
-class EditHubActionGrid extends StatelessWidget {
-  /// A grid of [children].
-  const EditHubActionGrid({super.key, required this.children});
-
-  /// The tiles.
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final columns = editHubActionColumns(constraints.maxWidth);
-        final width = (constraints.maxWidth - editHubTileGap * (columns - 1)) / columns;
-        final rows = <Widget>[];
-        for (var start = 0; start < children.length; start += columns) {
-          final row = children.sublist(start, math.min(start + columns, children.length));
-          if (rows.isNotEmpty) rows.add(const SizedBox(height: editHubTileGap));
-          rows.add(IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var i = 0; i < columns; i++) ...[
-                  if (i > 0) const SizedBox(width: editHubTileGap),
-                  SizedBox(
-                    width: width,
-                    // Tiles take their natural height: the icon, the standard 12 pt gap and one line
-                    // of label (owner 2026-11-22: no tall empty space between them).
-                    child: i < row.length ? row[i] : null,
-                  ),
-                ],
-              ],
-            ),
-          ));
-        }
-        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: rows);
-      },
-    );
-  }
-}
-
-/// One quick action: a card with a neutral icon tile and the label.
-class EditHubActionTile extends StatelessWidget {
-  /// The tile of [label].
-  const EditHubActionTile({super.key, required this.icon, required this.label, required this.onTap});
-
-  /// The glyph.
-  final IconData icon;
-
-  /// The label (up to two lines).
-  final String label;
-
-  /// Runs the action.
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return DovoPressable.builder(
-      semanticLabel: label,
-      onTap: onTap,
-      builder: (context, state) => Container(
-        padding: const EdgeInsets.all(DovoSpacing.md),
-        decoration: DovoDepth.card(shadows: const []),
-        foregroundDecoration: DovoDepth.focusRing(focused: state.focused, borderRadius: DovoRadius.cardAll),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            DovoIconTile(icon, size: 36),
-            const SizedBox(height: DovoSpacing.md),
-            // One line on every tile, so the cards keep one height (owner 2026-11-22).
-            Text(
-              label,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: DovoTextStyles.body
-                  .copyWith(fontSize: 15, fontWeight: FontWeight.w600, height: 1.25, color: DovoColors.textPrimary),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}

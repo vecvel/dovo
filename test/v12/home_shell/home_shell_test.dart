@@ -1,6 +1,6 @@
 // OWNER: HOM-05
 // EXTENDED: Home four tabs (DESIGN_SYSTEM §10.2–10.4: Home · Videos · Photos · Documents; the
-// Projects, Playlists and Folders screens; the filter's "Show: All"; home_four_tabs_test.dart
+// Projects, Video playlists and Folders screens; the filter's "Show: All"; home_four_tabs_test.dart
 // covers the new sections and destinations)
 //
 // BUILD_PLAN HOM-05 acceptance (ARCH v1.2 V2-101, V2-32, §1.4, §3):
@@ -39,7 +39,7 @@ Widget _home({
     DovoHomeScreen(
       onOpenPlayer: () {},
       onOpenFolder: (_) {},
-      onOpenPlaylist: (_) {},
+      onOpenVideoPlaylist: (_) {},
       onOpenSettings: () {},
       onOpenEditor: onOpenEditor,
       callbacks: callbacks,
@@ -125,7 +125,7 @@ void main() {
       await finishHome(tester, env);
     });
 
-    testWidgets('the Home tab hosts Continue watching, Playlists, the slots and Folders', (tester) async {
+    testWidgets('the Home tab hosts Continue watching, Video Playlists, the slots and Folders', (tester) async {
       final env = await _pump(
         tester,
         _home(
@@ -139,11 +139,11 @@ void main() {
       for (final label in ['Continue watching', 'Folders']) {
         expect(find.descendant(of: _page(HomeTab.home), matching: find.text(label)), findsWidgets, reason: label);
       }
-      // The playlists sit on the Home tab, after Continue watching (the Videos tab shows just the
-      // videos), with See all opening the Playlists screen.
-      expect(find.descendant(of: _page(HomeTab.home), matching: find.byKey(const ValueKey('home-playlists-row'))),
+      // The video playlists sit on the Home tab, after Continue watching (the Videos tab shows just the
+      // videos), with See all opening the Video playlists screen.
+      expect(find.descendant(of: _page(HomeTab.home), matching: find.byKey(const ValueKey('home-video-playlists-row'))),
           findsOneWidget);
-      expect(find.byKey(const ValueKey('home-playlists-see-all')), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-video-playlists-see-all')), findsOneWidget);
       expect(find.byKey(const ValueKey('home-folders-see-all')), findsOneWidget);
       // The header stays in the top bar, with Open file / folder / link in its Import (+) menu.
       expect(find.text('Dovo'), findsOneWidget);
@@ -151,8 +151,8 @@ void main() {
           findsOneWidget);
       double y(String text) =>
           tester.getTopLeft(find.descendant(of: _page(HomeTab.home), matching: find.text(text)).first).dy;
-      expect(y('Continue watching'), lessThan(y('Playlists')));
-      expect(y('Playlists'), lessThan(y('TRAY')));
+      expect(y('Continue watching'), lessThan(y('Video Playlists')));
+      expect(y('Video Playlists'), lessThan(y('TRAY')));
       expect(y('TRAY'), lessThan(y('FAVS')));
       expect(y('FAVS'), lessThan(y('Folders')));
       await finishHome(tester, env);
@@ -167,7 +167,7 @@ void main() {
         expect(_selectedTab(tester), tab);
         expect(_page(tab).hitTestable(), findsOneWidget, reason: '$tab');
       }
-      // Fallbacks: the shell's Videos page (the Playlists list, then the empty state without a
+      // Fallbacks: the shell's Videos page (the Video playlists list, then the empty state without a
       // library store), the 1.1 Folders section on the Folders screen, neutral panes for the others.
       await _tapTab(tester, HomeTab.videos);
       expect(find.byType(VideosTab), findsOneWidget);

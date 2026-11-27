@@ -17,7 +17,7 @@ Widget _shell({required List<DovoRootTab> selected}) => DovoPhoneTabShell(
       child: DovoHomeScreen(
         onOpenPlayer: () {},
         onOpenFolder: (_) {},
-        onOpenPlaylist: (_) {},
+        onOpenVideoPlaylist: (_) {},
         onOpenSettings: () {},
         onOpenEditor: () {},
       ),

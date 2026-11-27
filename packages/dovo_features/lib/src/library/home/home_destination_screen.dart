@@ -1,4 +1,4 @@
-// The full screens of the Files & Media Home (DESIGN_SYSTEM §10.4): Projects, Playlists and
+// The full screens of the Files & Media Home (DESIGN_SYSTEM §10.4): Projects, Video playlists and
 // Folders, pushed on the navigator by a section's "See all". Each is the library's pushed-screen
 // chrome (the opaque top bar with Back, the title and the screen's actions) around the body the
 // Home shell builds, with the selection bar slot under it, so the bodies keep every behaviour they

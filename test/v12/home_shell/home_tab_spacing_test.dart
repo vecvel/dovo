@@ -76,7 +76,7 @@ void main() {
         DovoHomeScreen(
           onOpenPlayer: () {},
           onOpenFolder: (_) {},
-          onOpenPlaylist: (_) {},
+          onOpenVideoPlaylist: (_) {},
           onOpenSettings: () {},
           tabSlots: HomeTabSlots(
             photos: (_) => const PhotosTab(),
@@ -111,19 +111,19 @@ void main() {
 
       offsets[HomeTab.home] = _headerContentTop(tester, 'Folders') - strip.bottom;
       await show(HomeTab.videos);
-      // No section headers: the playlist rows (at least New playlist) come first, then the videos.
+      // No section headers: the video playlist rows (at least New video playlist) come first, then the videos.
       final videosPage = find.byKey(homeTabPageKey(HomeTab.videos));
       expect(find.descendant(of: videosPage, matching: find.text('All videos')), findsNothing);
-      final playlists = find.descendant(of: videosPage, matching: find.byKey(const ValueKey('videos-playlists')));
+      final videoPlaylists = find.descendant(of: videosPage, matching: find.byKey(const ValueKey('videos-video-playlists')));
       final firstVideo = find.descendant(
         of: videosPage,
         matching: find.byWidgetPredicate(
             (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('library-video-')),
       );
       expect(firstVideo, findsWidgets);
-      // The videos follow the playlists after the gap between two Home sections.
-      expect(tester.getTopLeft(firstVideo.first).dy - tester.getBottomLeft(playlists).dy, closeTo(DovoSpacing.section, 0.01));
-      offsets[HomeTab.videos] = tester.getTopLeft(playlists).dy - strip.bottom;
+      // The videos follow the video playlists after the gap between two Home sections.
+      expect(tester.getTopLeft(firstVideo.first).dy - tester.getBottomLeft(videoPlaylists).dy, closeTo(DovoSpacing.section, 0.01));
+      offsets[HomeTab.videos] = tester.getTopLeft(videoPlaylists).dy - strip.bottom;
       // (Scrolling shows the line: see 'the line under the tabs shows once a page scrolls' below; the
       // fixture's Videos page is too short to scroll.)
       await show(HomeTab.photos);
@@ -200,7 +200,7 @@ void main() {
       DovoHomeScreen(
         onOpenPlayer: () {},
         onOpenFolder: (_) {},
-        onOpenPlaylist: (_) {},
+        onOpenVideoPlaylist: (_) {},
         onOpenSettings: () {},
         tabSlots: HomeTabSlots(
           videos: (_) => ListView(

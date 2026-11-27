@@ -6,8 +6,8 @@
 //   row); phones keep the list rows;
 // * the Cinema B Home (DESIGN_SYSTEM §10.3): two columns (media ≈ 60 %, lists ≈ 40 %) from 1100 pt,
 //   the grouped lists 2-up on tablets in portrait, one column on phones; Continue watching is a row
-// of equal-height media cards; the lists are Documents and Folders, and the playlist cards live on
-// the Playlists screen (DESIGN_SYSTEM §10.4);
+// of equal-height media cards; the lists are Documents and Folders, and the video playlist cards live on
+// the Video playlists screen (DESIGN_SYSTEM §10.4);
 // * the tab strip has no fixed height: the pills fit their label, every tab keeps an invisible
 //   44 pt minimum target, and the strip grows with the text scale instead of clipping.
 
@@ -23,7 +23,7 @@ import 'home_shell_support.dart';
 Widget _home({HomeTabSlots slots = HomeTabSlots.none}) => DovoHomeScreen(
       onOpenPlayer: () {},
       onOpenFolder: (_) {},
-      onOpenPlaylist: (_) {},
+      onOpenVideoPlaylist: (_) {},
       onOpenSettings: () {},
       tabSlots: slots,
     );

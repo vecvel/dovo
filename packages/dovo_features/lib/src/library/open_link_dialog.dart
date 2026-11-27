@@ -17,7 +17,7 @@ Future<MediaRef?> showDovoOpenLinkDialog(BuildContext context) => showDovoDialog
       ),
     );
 
-/// Asks for a stream or video link to add to a playlist; resolves to the parsed playable ref
+/// Asks for a stream or video link to add to a video playlist; resolves to the parsed playable ref
 /// ([MediaUrl.tryParse]), or null when cancelled.
 Future<MediaRef?> showDovoAddLinkDialog(BuildContext context) => showDovoDialog<MediaRef>(
       context,

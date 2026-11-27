@@ -15,6 +15,8 @@ import 'package:dovo_data/dovo_data.dart' show LibraryRepository;
 import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/edit_hub.dart' show EditHubScreen;
+import 'package:dovo_features/files_home.dart' show libraryOrganiserProvider;
+import 'package:dovo_library/dovo_library.dart' show RecentItem, RecentItemKind;
 import 'package:dovo_features/licenses.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoToast, DovoToastKind;
 
@@ -23,7 +25,7 @@ import '../wiring/rich_subtitles_wiring.dart' show registerSubtitleFontLicenses;
 
 String folderLocation(String path) => '/folder?path=${Uri.encodeQueryComponent(path)}';
 
-String playlistLocation(String name) => '/playlist/${Uri.encodeComponent(name)}';
+String videoPlaylistLocation(String name) => '/video_playlist/${Uri.encodeComponent(name)}';
 
 String settingsLocation(SettingsDestination destination) => '/settings/${destination.path}';
 
@@ -126,6 +128,19 @@ Future<EditorLaunchOutcome> editFromPlayer(BuildContext context, PlayerEditReque
     player: handoff,
     openEditor: (id, at) => context.push<void>(editorLocation(id, initialPlayhead: at)),
   );
+}
+
+/// The last project or video playlist put on Recents: a route rebuilding (a resize, a theme change)
+/// doesn't write again.
+String? _lastRecent;
+
+/// Puts [ref] of [kind] on Recents when its screen opens.
+void _recordRecent(BuildContext context, RecentItemKind kind, String ref) {
+  final key = RecentItem.keyOf(kind, ref);
+  if (key == _lastRecent) return;
+  _lastRecent = key;
+  final organiser = ProviderScope.containerOf(context, listen: false).read(libraryOrganiserProvider);
+  if (organiser != null) unawaited(organiser.markItemOpened(kind, ref).catchError((Object _) {}));
 }
 
 /// [PlayerHandoff] over the app's [PlayerController] (`dovo_features` never imports the editor,
@@ -253,7 +268,7 @@ GoRouter createAppRouter() => GoRouter(
                   builder: (context, state) => appHomeScreen(
                     onOpenPlayer: () => context.push('/player'),
                     onOpenFolder: (path) => context.push(folderLocation(path)),
-                    onOpenPlaylist: (name) => context.push(playlistLocation(name)),
+                    onOpenVideoPlaylist: (name) => context.push(videoPlaylistLocation(name)),
                     onOpenSettings: () => context.push('/settings'),
                     onOpenEditor: editorReachable(context) ? () => openProjects(context) : null,
                     onOpenProjects: editorReachable(context) ? () => openProjects(context) : null,
@@ -350,6 +365,7 @@ GoRouter createAppRouter() => GoRouter(
           redirect: _editorGate,
           builder: (context, state) {
             final id = ProjectId(state.pathParameters['projectId']!);
+            _recordRecent(context, RecentItemKind.project, id.value);
             return EditorScreen(
               key: ValueKey(id),
               projectId: id,
@@ -402,16 +418,17 @@ GoRouter createAppRouter() => GoRouter(
           },
         ),
         GoRoute(
-          path: '/playlist/:name',
-          name: 'playlist',
+          path: '/video_playlist/:name',
+          name: 'videoPlaylist',
           builder: (context, state) {
             final name = state.pathParameters['name']!;
-            return DovoPlaylistScreen(
+            _recordRecent(context, RecentItemKind.videoPlaylist, name);
+            return DovoVideoPlaylistScreen(
               key: ValueKey(name),
               name: name,
               onBack: () => _back(context),
               onOpenPlayer: () => context.push('/player'),
-              onRenamed: (newName) => context.replace(playlistLocation(newName)),
+              onRenamed: (newName) => context.replace(videoPlaylistLocation(newName)),
             );
           },
         ),

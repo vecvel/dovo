@@ -57,7 +57,7 @@ List<MediaRef> hubHistory(Directory tree) => [
     ];
 
 /// History of ten (eight episodes on disk, a stream, a missing file), resume points on the first
-/// four, and the playlists `Docs` and `Empty`.
+/// four, and the video playlists `Docs` and `Empty`.
 Future<void> seedHub(LibraryTestEnv env, Directory tree) async {
   final history = hubHistory(tree);
   for (final media in history.reversed) {
@@ -67,21 +67,21 @@ Future<void> seedHub(LibraryTestEnv env, Directory tree) async {
     await env.session.saveResumePosition(history[i].id, Duration(minutes: 5 + i * 7), const Duration(minutes: 52));
   }
   for (final name in ['Docs', 'Empty']) {
-    await env.library.createPlaylist(name);
+    await env.library.createVideoPlaylist(name);
   }
-  await env.library.addToPlaylist('Docs', history.take(2).toList());
+  await env.library.addToVideoPlaylist('Docs', history.take(2).toList());
 }
 
 /// Counts what the Home hands to its required callbacks.
 class HubCalls {
   int playerOpens = 0;
   final List<String> folders = [];
-  final List<String> playlists = [];
+  final List<String> videoPlaylists = [];
 
   DovoHomeScreen home({HomeTabSlots tabSlots = HomeTabSlots.none}) => DovoHomeScreen(
         onOpenPlayer: () => playerOpens++,
         onOpenFolder: folders.add,
-        onOpenPlaylist: playlists.add,
+        onOpenVideoPlaylist: videoPlaylists.add,
         onOpenSettings: () {},
         onOpenEditor: () {},
         tabSlots: tabSlots,

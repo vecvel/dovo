@@ -62,12 +62,12 @@ Future<List<Object?>> _runScript(WidgetTester tester, Directory tree) async {
   await pumpFrames(tester);
   record('now playing');
 
-  // P-2: Add to playlist… and Remove from history.
-  await _menu(tester, 3, 'Add to playlist…');
+  // P-2: Add to video playlist… and Remove from history.
+  await _menu(tester, 3, 'Add to Video Playlist…');
   await tester.tap(find.text('Empty').last);
   await pumpFrames(tester);
   await tester.pump(const Duration(seconds: 3));
-  log.add(['playlist Empty', env.library.getPlaylist('Empty')]);
+  log.add(['Video Playlist Empty', env.library.getVideoPlaylist('Empty')]);
   await _menu(tester, 4, 'Remove from history');
   log.add(['history', env.library.getRecentlyPlayed()]);
 
@@ -120,7 +120,7 @@ void main() {
     }
     expect(step('open file')[2], [history[7]]);
     expect(step('open folder')[3], [joinPath([tree.path, 'Season 1'])]);
-    expect(step('playlist Empty')[1], [history[3]]);
+    expect(step('Video Playlist Empty')[1], [history[3]]);
     expect(step('history')[1], isNot(contains(history[4])));
     expect(step('history')[1], hasLength(9));
     expect(step('folders')[1], [joinPath([tree.path, 'Season 1'])]);
@@ -180,13 +180,13 @@ void main() {
       await finishHome(tester, env);
     });
 
-    testWidgets('P-2: the item menu lists Play, Add to playlist…, Remove from history', (tester) async {
+    testWidgets('P-2: the item menu lists Play, Add to Video Playlist…, Remove from history', (tester) async {
       final env = await pumpHub(tester, tree: tree);
       await tester.ensureVisible(recentMenu(0));
       await tester.pump();
       await tester.tap(recentMenu(0));
       await pumpFrames(tester);
-      for (final item in ['Play', 'Add to playlist…', 'Remove from history']) {
+      for (final item in ['Play', 'Add to Video Playlist…', 'Remove from history']) {
         expect(find.text(item), findsOneWidget, reason: item);
       }
       await tester.tap(find.text('Remove from history'));
@@ -238,9 +238,9 @@ void main() {
       final ys = [for (final label in ['Open file', 'Open folder', 'Open link']) tester.getCenter(find.text(label)).dy];
       expect(ys[0], lessThan(ys[1]));
       expect(ys[1], lessThan(ys[2]));
-      // Add folder follows; New playlist is on the Videos tab's menu (owner 2026-11-27).
+      // Add folder follows; New video playlist is on the Videos tab's menu (owner 2026-11-27).
       expect(find.text('Add folder'), findsOneWidget);
-      expect(find.text('New playlist'), findsNothing);
+      expect(find.text('New Video Playlist'), findsNothing);
       await tester.tapAt(Offset.zero);
       await pumpFrames(tester);
       await finishHome(tester, env);
@@ -257,9 +257,9 @@ void main() {
         final before = at[i - 1].dy < at[i].dy || (at[i - 1].dy == at[i].dy && at[i - 1].dx < at[i].dx);
         expect(before, isTrue, reason: 'quick action $i is out of order');
       }
-      // Empty sections are hidden (the tab strip's Playlists pill is not a section).
+      // Empty sections are hidden (the tab strip's Video playlists pill is not a section).
       expect(find.byKey(const ValueKey('home-continue-watching')), findsNothing);
-      expect(find.byKey(const ValueKey('home-playlists')), findsNothing);
+      expect(find.byKey(const ValueKey('home-video-playlists')), findsNothing);
       await finishHome(tester, env);
     });
 

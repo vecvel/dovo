@@ -35,7 +35,7 @@ class PlayerController extends StateNotifier<PlayerState> {
   ///
   /// While the player is paused by a command, its position only moves through this controller's
   /// own commands (seek, frame step, open, stop, play). mpv can still report `time-pos` 0 after a
-  /// landed seek, for example when media_kit's `open` rewrites `playlist-pos` and the file restarts
+  /// landed seek, for example when media_kit's `open` rewrites `videoVideoPlaylist-pos` and the file restarts
   /// late on a slow cold first launch. Such a report must not become the Edit handoff position,
   /// so [currentPosition] keeps the last real position until the engine reports a non-zero one.
   Duration? _heldPosition;

@@ -43,7 +43,7 @@ void main() {
       DovoHomeScreen(
         onOpenPlayer: () {},
         onOpenFolder: (_) {},
-        onOpenPlaylist: (_) {},
+        onOpenVideoPlaylist: (_) {},
         tabSlots: HomeTabSlots(
           videos: (_) => const VideosTab(),
           documents: (_) => const DocumentsTab(),
@@ -126,7 +126,7 @@ void main() {
       DovoHomeScreen(
         onOpenPlayer: () {},
         onOpenFolder: (_) {},
-        onOpenPlaylist: (_) {},
+        onOpenVideoPlaylist: (_) {},
         tabSlots: HomeTabSlots(
           documents: (_) => const DocumentsTab(),
           search: (_) => const SizedBox(height: 44),

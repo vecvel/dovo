@@ -369,32 +369,23 @@ void main() {
       for (final tool in EditHubDocumentTool.values) {
         expect(find.byKey(tool.key), findsOneWidget, reason: tool.name);
       }
-      // Saved signatures are stored data, not a tool: no tile, and not on All.
+      // Saved signatures are stored data, not a tool: no row, and not on All.
       expect(find.text('Saved signatures'), findsNothing);
       expect(find.byKey(EditHubKeys.signatures), findsNothing);
-      // Two tiles per row on a phone, the same size.
+      // One list of rows (owner 2026-11-27), in tool order, each with its name, what it does and
+      // a chevron, the same height.
       final merge = tester.getRect(find.byKey(EditHubDocumentTool.merge.key));
       final organise = tester.getRect(find.byKey(EditHubDocumentTool.organise.key));
-      final annotate = tester.getRect(find.byKey(EditHubDocumentTool.annotate.key));
-      expect(organise.top, merge.top);
+      expect(organise.top, greaterThanOrEqualTo(merge.bottom));
+      expect(organise.left, merge.left);
       expect(organise.size, merge.size);
-      expect(annotate.top, greaterThan(merge.bottom));
-      expect(merge.left, 16);
       expect(merge.height, greaterThanOrEqualTo(44));
-      // One-line tool names (owner 2026-11-22): every tile's label is held to one line (the test
-      // font's square glyphs are too wide to check the real fit), so the photo tiles keep one height.
-      expect(find.descendant(of: find.byKey(EditHubPhotoTool.rotateCopy.key), matching: find.text('Rotate photo')),
-          findsOneWidget);
-      expect(find.descendant(of: find.byKey(EditHubPhotoTool.mergeIntoPdf.key), matching: find.text('Photos to PDF')),
-          findsOneWidget);
-      final labels = find.descendant(of: find.byType(EditHubActionTile), matching: find.byType(Text));
-      expect(labels, findsNWidgets(2 + EditHubDocumentTool.values.length));
-      for (final label in tester.widgetList<Text>(labels)) {
-        expect(label.maxLines, 1, reason: label.data);
-        expect(label.softWrap, isFalse, reason: label.data);
+      for (final tool in EditHubDocumentTool.values) {
+        final row = tester.widget<DovoListTile>(find.byKey(tool.key));
+        expect((row.title, row.subtitle, row.showChevron), (tool.label, tool.subtitle, true), reason: tool.name);
       }
-      expect(tester.getSize(find.byKey(EditHubPhotoTool.rotateCopy.key)),
-          tester.getSize(find.byKey(EditHubPhotoTool.mergeIntoPdf.key)));
+      final rotate = tester.widget<DovoListTile>(find.byKey(EditHubPhotoTool.rotateCopy.key));
+      expect((rotate.title, rotate.subtitle), ('Rotate photo', 'Save a turned copy'));
       expect(tester.takeException(), isNull);
     });
 
@@ -640,7 +631,7 @@ void main() {
       expect(tester.widget<DovoListTile>(find.descendant(of: row, matching: find.byType(DovoListTile))).value, '0');
       // Under the tools, never among them.
       expect(tester.getRect(section).top, greaterThanOrEqualTo(tester.getRect(find.byKey(EditHubKeys.document)).bottom));
-      expect(find.descendant(of: find.byType(EditHubActionGrid), matching: find.text('Saved signatures')), findsNothing);
+      expect(find.descendant(of: find.byKey(EditHubKeys.tools), matching: find.text('Saved signatures')), findsNothing);
 
       await tester.ensureVisible(row);
       await tester.tap(row);

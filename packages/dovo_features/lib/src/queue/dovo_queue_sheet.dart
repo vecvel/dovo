@@ -58,7 +58,7 @@ class DovoQueueSheet extends ConsumerWidget {
                   // The home indicator's space scrolls with the content (no fixed band under it).
                   padding: EdgeInsets.only(bottom: dovoSheetBottomInset(context)),
                   child: DovoEmptyState(
-                    icon: DovoIcons.playlist,
+                    icon: DovoIcons.videoPlaylist,
                     title: 'Queue is empty',
                     message: 'Add videos to watch them one after another.',
                     actions: [

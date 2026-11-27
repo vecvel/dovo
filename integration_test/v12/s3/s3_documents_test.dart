@@ -285,7 +285,7 @@ Future<void> _tab(WidgetTester tester, HomeTab tab) async {
   await tester.pump(const Duration(milliseconds: 300));
 }
 
-/// Pops a Home screen (Folders, Playlists, Projects; DESIGN_SYSTEM §10.4) if one is on top.
+/// Pops a Home screen (Folders, Video playlists, Projects; DESIGN_SYSTEM §10.4) if one is on top.
 Future<void> _closeHomeScreen(WidgetTester tester) async {
   final screen = find.byType(HomeDestinationScreen);
   if (screen.evaluate().isEmpty) return;

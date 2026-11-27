@@ -179,7 +179,7 @@ void main() {
     final env = await _pump(tester, const RecentPhotosTray());
     expect(find.byKey(const ValueKey('recent-photos-tray')), findsNothing);
     expect(find.byKey(const ValueKey('recent-photos-hidden'), skipOffstage: false), findsOneWidget);
-    expect(find.text('Recent photos'), findsNothing);
+    expect(find.text('Photos'), findsNothing);
     expect(tester.getSize(find.byKey(const ValueKey('recent-photos-hidden'), skipOffstage: false)).height, 0);
     await finishHome(tester, env);
   });
@@ -194,7 +194,7 @@ void main() {
       photos: photos,
     );
     expect(find.byKey(const ValueKey('recent-photos-tray')), findsOneWidget);
-    expect(find.text('Recent photos'), findsOneWidget);
+    expect(find.text('Photos'), findsOneWidget);
     expect(_tiles(), findsNWidgets(3));
     expect(find.byKey(const ValueKey('recent-photos-more')), findsNothing);
     // Newest first, left to right.
@@ -358,7 +358,7 @@ void main() {
     Widget home() => DovoHomeScreen(
           onOpenPlayer: () {},
           onOpenFolder: (_) {},
-          onOpenPlaylist: (_) {},
+          onOpenVideoPlaylist: (_) {},
           tabSlots: HomeTabSlots(recentPhotos: (_) => const RecentPhotosTray()),
         );
 
@@ -378,10 +378,10 @@ void main() {
       double y(String text) => tester
           .getTopLeft(find.descendant(of: find.byKey(const ValueKey('home-tab-page-home')), matching: find.text(text)).first)
           .dy;
-      expect(y('Continue watching'), lessThan(y('Recent photos')));
-      // The Files Home's Home tab keeps the grouped lists below (Folders; the playlists moved to the
+      expect(y('Continue watching'), lessThan(y('Photos')));
+      // The Files Home's Home tab keeps the grouped lists below (Folders; the video playlists moved to the
       // Videos tab, DESIGN_SYSTEM §10.3).
-      expect(y('Recent photos'), lessThan(y('Folders')));
+      expect(y('Photos'), lessThan(y('Folders')));
       await finishHome(tester, env);
     });
 
@@ -399,7 +399,7 @@ void main() {
           DovoHomeScreen(
             onOpenPlayer: () {},
             onOpenFolder: (_) {},
-            onOpenPlaylist: (_) {},
+            onOpenVideoPlaylist: (_) {},
             tabSlots: HomeTabSlots(
               recentPhotos: (_) => tray,
               photos: (_) => const SizedBox.expand(key: ValueKey('photos-tab-body')),

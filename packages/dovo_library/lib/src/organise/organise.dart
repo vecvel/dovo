@@ -12,4 +12,5 @@ export 'library_search_source.dart';
 export 'library_sort.dart';
 export 'name_search.dart';
 export 'natural_order.dart';
+export 'recent_item.dart';
 export 'sort_memory.dart';

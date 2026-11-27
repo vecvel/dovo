@@ -11,8 +11,6 @@ export 'src/edit_hub/edit_hub_model.dart';
 export 'src/edit_hub/edit_hub_providers.dart';
 export 'src/edit_hub/edit_hub_screen.dart'
     show
-        EditHubActionGrid,
-        EditHubActionTile,
         EditHubKeys,
         EditHubScreen,
         editHubRecentFor,
