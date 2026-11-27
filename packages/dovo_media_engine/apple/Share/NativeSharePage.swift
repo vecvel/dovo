@@ -1,9 +1,14 @@
-// OWNER: SHR-05, SHR-06
+// OWNER: SHR-05, SHR-06, SHR-09
 //
-// The browser page of Share on Wi-Fi (docs/v1.2/BUILD_PLAN.md §1C), for people without Dovo: it
-// opens a session with the viewer's name, plays the share's HLS stream (the browser's own HLS
-// where it has one, else our small media-source player for fragmented-MP4 HLS) and follows the
-// host's playback when "Watch together" is on (server-sent events and the host's clock).
+// The browser page of Share on Wi-Fi (docs/v1.2/BUILD_PLAN.md §1C, ENGINE_TODO §3B), for people
+// without Dovo: it opens a session with the viewer's name, then
+// - for one shared video, plays its HLS stream (the browser's own HLS where it has one, else our
+//   small media-source player for fragmented-MP4 HLS) and follows the host's playback when "Watch
+//   together" is on (server-sent events and the host's clock), with a Download button;
+// - for anything else (a photo, an album, a document, a mixed selection), shows the items as a
+//   grid or a list to open one by one in a viewer (photos, videos, PDFs and text in the page, other
+//   documents offered as a download) or play in order, each with Download, and Download all (one
+//   zip the phone streams).
 // One self-contained page: no external scripts, fonts or requests beyond the phone itself.
 
 import Foundation
@@ -33,151 +38,342 @@ enum NativeSharePage {
 <title>{{TITLE}} · Dovo</title>
 <link rel="icon" href="data:image/svg+xml;base64,{{LOGO}}">
 <style>
-  :root { --bg:#000; --surface:#141414; --line:rgba(255,255,255,.08); --text:#fff; --muted:rgba(255,255,255,.62); --red:#B20710; }
+  :root { --bg:#000; --surface:#141414; --raised:#1c1c1c; --line:rgba(255,255,255,.08); --text:#fff;
+    --muted:rgba(255,255,255,.62); --red:#B20710; }
   * { box-sizing:border-box; }
-  html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
+  html, body { margin:0; min-height:100%; background:var(--bg); color:var(--text);
     font:16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   body { display:flex; flex-direction:column; min-height:100vh; min-height:100dvh; }
   header { display:flex; align-items:center; gap:12px; padding:16px 16px 0; width:100%; max-width:1132px; margin:0 auto; }
   .logo { width:32px; height:32px; flex:none; display:block; }
-  h1 { font-size:18px; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; }
-  /* The video and its bar sit in the middle of the space under the header. */
-  main { flex:1; display:flex; flex-direction:column; justify-content:center; width:100%; max-width:1132px;
-    margin:0 auto; padding:16px; }
+  .heading { flex:1; min-width:0; }
+  h1 { font-size:18px; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .sub { color:var(--muted); font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  main { flex:1; display:flex; flex-direction:column; width:100%; max-width:1132px; margin:0 auto; padding:16px; }
+  #watch { flex:1; display:flex; flex-direction:column; justify-content:center; }
   video { width:100%; max-height:calc(100dvh - 180px); aspect-ratio:16/9; object-fit:contain; background:#000;
     border-radius:12px; display:block; }
   .bar { display:flex; align-items:center; gap:12px; margin-top:12px; padding:12px; background:var(--surface);
     border:1px solid var(--line); border-radius:12px; flex-wrap:wrap; }
-  .bar .status { color:var(--muted); font-size:14px; flex:1; min-width:180px; }
+  .status { color:var(--muted); font-size:14px; flex:1; min-width:160px; }
   label.toggle { display:flex; align-items:center; gap:8px; cursor:pointer; user-select:none; }
   input[type=checkbox] { width:20px; height:20px; accent-color:var(--red); }
-  .overlay { position:fixed; inset:0; background:rgba(0,0,0,.85); display:grid; place-items:center; padding:16px; }
+  button, .btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:40px;
+    padding:8px 14px; border:0; border-radius:10px; background:var(--raised); color:var(--text); font:inherit;
+    font-size:15px; font-weight:600; cursor:pointer; text-decoration:none; white-space:nowrap; }
+  .btn.primary, button.primary { background:var(--red); }
+  .tools { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; }
+  .list { display:flex; flex-direction:column; gap:1px; background:var(--line); border-radius:12px; overflow:hidden; }
+  .tile { display:flex; flex-direction:column; align-items:stretch; gap:0; padding:0; min-height:0; text-align:left;
+    background:var(--surface); border-radius:12px; overflow:hidden; font-weight:400; }
+  .tile .pic { aspect-ratio:1; background:#0a0a0a; display:grid; place-items:center; overflow:hidden; position:relative; }
+  .tile .pic img { width:100%; height:100%; object-fit:cover; display:block; }
+  .tile .glyph { font-size:13px; font-weight:700; color:var(--muted); letter-spacing:.04em; }
+  .tile .badge { position:absolute; right:6px; bottom:6px; font-size:12px; padding:1px 6px; border-radius:6px;
+    background:rgba(0,0,0,.7); }
+  .tile .text { padding:8px 10px 10px; min-width:0; }
+  .name { font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .meta { font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .list .tile { flex-direction:row; align-items:center; border-radius:0; }
+  .list .tile .pic { width:56px; height:56px; flex:none; aspect-ratio:auto; }
+  .list .tile .badge { display:none; }
+  .list .tile .text { flex:1; padding:8px 12px; }
+  .viewer { position:fixed; inset:0; background:#000; display:flex; flex-direction:column; z-index:5; }
+  .vbar { display:flex; align-items:center; gap:8px; padding:10px 12px; background:var(--surface);
+    border-bottom:1px solid var(--line); }
+  .vbar .name { flex:1; font-size:15px; font-weight:600; }
+  .stage { flex:1; min-height:0; display:grid; place-items:center; position:relative; }
+  .stage img, .stage video { max-width:100%; max-height:100%; width:auto; height:auto; object-fit:contain;
+    border-radius:0; aspect-ratio:auto; }
+  .stage video { width:100%; height:100%; }
+  .stage iframe { width:100%; height:100%; border:0; background:#fff; }
+  .stage .card { margin:16px; }
+  .nav { position:absolute; top:50%; transform:translateY(-50%); width:44px; height:64px; padding:0;
+    background:rgba(20,20,20,.7); font-size:28px; z-index:2; }
+  .nav.prev { left:8px; } .nav.next { right:8px; }
+  .overlay { position:fixed; inset:0; background:rgba(0,0,0,.85); display:grid; place-items:center; padding:16px; z-index:9; }
   .card { width:100%; max-width:360px; background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:20px; }
   .card h2 { margin:0 0 4px; font-size:18px; }
   .card p { margin:0 0 16px; color:var(--muted); font-size:14px; }
   .card input { width:100%; padding:12px; border-radius:10px; border:1px solid var(--line); background:#000;
     color:var(--text); font-size:16px; }
-  button { margin-top:12px; width:100%; padding:12px; border:0; border-radius:10px; background:var(--red); color:#fff;
-    font-size:16px; font-weight:600; cursor:pointer; }
-  .hidden { display:none; }
+  .card button, .card .btn { margin-top:12px; width:100%; }
+  .hidden { display:none !important; }
 </style>
 </head>
 <body>
-<header><img class="logo" src="data:image/svg+xml;base64,{{LOGO}}" alt="Dovo"><h1 id="title">{{TITLE}}</h1></header>
+<header><img class="logo" src="data:image/svg+xml;base64,{{LOGO}}" alt="Dovo">
+  <div class="heading"><h1 id="title">{{TITLE}}</h1><div class="sub" id="sub"></div></div></header>
 <main>
-  <video id="video" controls playsinline></video>
-  <div class="bar">
-    <span class="status" id="status">Connecting…</span>
-    <label class="toggle"><input type="checkbox" id="together" checked> Watch together</label>
-  </div>
+  <section id="watch" class="hidden">
+    <video id="video" controls playsinline></video>
+    <div class="bar">
+      <span class="status" id="status">Connecting…</span>
+      <label class="toggle"><input type="checkbox" id="together" checked> Watch together</label>
+      <a class="btn" id="saveVideo" download>Download</a>
+    </div>
+  </section>
+  <section id="set" class="hidden">
+    <div class="tools">
+      <span class="status" id="setStatus">Connecting…</span>
+      <button id="layout" type="button">List</button>
+      <button id="playAll" type="button" class="hidden">Play all</button>
+      <a class="btn primary" id="saveAll" download>Download all</a>
+    </div>
+    <div id="items" class="grid"></div>
+  </section>
 </main>
+<div class="viewer hidden" id="viewer" role="dialog" aria-modal="true">
+  <div class="vbar">
+    <button id="close" type="button" aria-label="Close">✕</button>
+    <span class="name" id="vname"></span>
+    <span class="meta" id="vpos"></span>
+    <a class="btn" id="vsave" download>Download</a>
+  </div>
+  <div class="stage" id="stage"></div>
+  <button class="nav prev" id="prev" type="button" aria-label="Previous">‹</button>
+  <button class="nav next" id="next" type="button" aria-label="Next">›</button>
+</div>
 <div class="overlay" id="join">
   <form class="card" id="joinForm">
-    <h2>Watch on this device</h2>
+    <h2>Open on this device</h2>
     <p>The person sharing sees your name.</p>
     <input id="name" maxlength="40" placeholder="Your name" autocomplete="nickname">
-    <button type="submit">Watch</button>
+    <button type="submit" class="primary">Open</button>
   </form>
 </div>
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
-  const video = $('video'), statusEl = $('status'), together = $('together');
   const link = location.origin + location.pathname.replace(/[^/]*$/, '');
-  let base = '', info = null, clockOffset = 0, lastState = null, control = false, applying = 0;
-  const say = (text) => { statusEl.textContent = text; };
+  let base = '', info = null;
   const getJson = (url, opts) => fetch(url, opts).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
   const getText = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(r.status); return r.text(); });
   const getBytes = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); });
+  const ended = 'This share has ended or the phone left the Wi-Fi.';
+  const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (_) {} return null; };
 
-  try { $('name').value = localStorage.getItem('dovo.name') || ''; } catch (_) {}
+  $('name').value = store('dovo.name') || '';
   $('joinForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const name = $('name').value.trim() || 'Guest';
-    try { localStorage.setItem('dovo.name', name); } catch (_) {}
+    store('dovo.name', name);
     $('join').classList.add('hidden');
-    video.play().catch(() => {});
-    start(name).catch(() => say('This share has ended or the phone left the Wi-Fi.'));
+    $('video').play().catch(() => {});
+    start(name).catch(() => { $('status').textContent = ended; $('setStatus').textContent = ended; $('set').classList.remove('hidden'); });
   });
 
   async function start(name) {
     const session = await getJson(link + 'session', { method: 'POST', body: JSON.stringify({ name }) });
     base = link.replace(/[^/]+\/$/, '') + session.token + '/';
     info = await getJson(base + 'info');
-    control = !!info.control;
+    $('sub').textContent = summary(info.items) + ' · Shared by ' + info.host;
+    if (info.watch) return watch(info.items[0]);
+    showSet();
+  }
+
+  // ---- Sizes, times, kinds ----
+
+  const size = (n) => n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB'
+    : n >= 1e3 ? Math.round(n / 1e3) + ' KB' : n + ' B';
+  const time = (ms) => { const s = Math.round(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+    const ss = String(s % 60).padStart(2, '0'); return h ? h + ':' + String(m).padStart(2, '0') + ':' + ss : m + ':' + ss; };
+  const plural = (n, one) => n + ' ' + one + (n === 1 ? '' : 's');
+  function summary(items) {
+    const count = (k) => items.filter((i) => i.kind === k).length;
+    const parts = [['video', count('video')], ['photo', count('photo')], ['document', count('document')]]
+      .filter(([, n]) => n).map(([k, n]) => plural(n, k));
+    return parts.join(', ') || 'Nothing shared';
+  }
+  const extOf = (name) => (name.match(/\.([^.]+)$/) || [, ''])[1].toUpperCase().slice(0, 5);
+  const save = (item) => base + item.file + '?dl=1';
+
+  // ---- One video: Watch together ----
+
+  function watch(item) {
+    const video = $('video'), statusEl = $('status'), together = $('together');
+    const say = (text) => { statusEl.textContent = text; };
+    let clockOffset = 0, lastState = null, control = !!info.control, applying = 0;
+    $('watch').classList.remove('hidden');
+    $('saveVideo').href = save(item);
     say('Shared by ' + info.host);
-    const hls = base + info.hls;
-    if (video.canPlayType('application/vnd.apple.mpegurl')) {
-      video.src = hls;
-    } else if (window.ManagedMediaSource || window.MediaSource) {
-      await playWithMediaSource(hls, info.timelineOffset || 0);
+    play(video, item).then((ok) => { if (ok) return syncClock().then(follow); }).catch(() => say(ended));
+
+    async function syncClock() {
+      let best = null;
+      for (let i = 0; i < 5; i++) {
+        const t0 = performance.now();
+        const { now } = await getJson(base + 'clock');
+        const t1 = performance.now();
+        if (!best || t1 - t0 < best.rtt) best = { rtt: t1 - t0, offset: now - (t0 + t1) / 2 };
+      }
+      clockOffset = best ? best.offset : 0;
+    }
+
+    function follow() {
+      const events = new EventSource(base + 'events');
+      events.addEventListener('state', (e) => {
+        lastState = JSON.parse(e.data);
+        control = !!lastState.control;
+        apply();
+      });
+      events.onerror = () => say('Reconnecting…');
+      events.onopen = () => say('Shared by ' + info.host);
+      setInterval(() => { syncClock().catch(() => {}); }, 30000);
+      setInterval(apply, 1000);
+    }
+
+    function hostPosition(s) {
+      const hostNow = performance.now() + clockOffset;
+      const elapsed = s.playing ? Math.max(0, hostNow - s.at) / 1000 * s.rate : 0;
+      return s.position / 1000 + elapsed;
+    }
+
+    function apply() {
+      if (!together.checked || !lastState || video.readyState < 1) return;
+      const s = lastState, target = hostPosition(s);
+      applying++;
+      if (Math.abs(video.currentTime - target) > 0.4) video.currentTime = target;
+      if (video.playbackRate !== s.rate) video.playbackRate = s.rate;
+      if (s.playing && video.paused) video.play().catch(() => say('Tap play to start watching together.'));
+      if (!s.playing && !video.paused) video.pause();
+      setTimeout(() => { applying--; }, 300);
+    }
+
+    function userAction(action) {
+      if (applying > 0 || !together.checked || !lastState) return;
+      if (control) {
+        fetch(base + 'request', { method: 'POST',
+          body: JSON.stringify({ action, position: Math.round(video.currentTime * 1000) }) }).catch(() => {});
+      } else {
+        together.checked = false;
+        say('Watching on your own. Turn on Watch together to follow again.');
+      }
+    }
+    video.addEventListener('pause', () => userAction('pause'));
+    video.addEventListener('play', () => userAction('play'));
+    video.addEventListener('seeked', () => userAction('seek'));
+    together.addEventListener('change', () => { if (together.checked) { say('Shared by ' + info.host); apply(); } });
+  }
+
+  // ---- A set: grid or list, a viewer, play in order ----
+
+  let order = [], at = -1, auto = false, timer = 0, stopPlayer = null;
+
+  function showSet() {
+    const items = info.items, grid = $('items');
+    $('set').classList.remove('hidden');
+    $('setStatus').textContent = plural(items.length, 'item') + ' · ' + size(items.reduce((t, i) => t + i.size, 0));
+    $('saveAll').href = base + info.zip;
+    const layout = (list) => { grid.className = list ? 'list' : 'grid'; $('layout').textContent = list ? 'Grid' : 'List'; };
+    layout(store('dovo.layout') === 'list');
+    $('layout').addEventListener('click', () => { const list = grid.className !== 'list'; layout(list); store('dovo.layout', list ? 'list' : 'grid'); });
+    const playable = items.filter((i) => i.kind !== 'document').map((i) => i.index);
+    if (playable.length > 1) {
+      $('playAll').classList.remove('hidden');
+      $('playAll').addEventListener('click', () => { order = playable; auto = true; open(0); });
+    }
+    for (const item of items) {
+      const tile = document.createElement('button');
+      tile.type = 'button';
+      tile.className = 'tile';
+      const pic = document.createElement('div');
+      pic.className = 'pic';
+      const glyph = () => { pic.textContent = ''; const g = document.createElement('span'); g.className = 'glyph'; g.textContent = extOf(item.name) || item.kind.toUpperCase(); pic.appendChild(g); };
+      const img = new Image();
+      img.loading = 'lazy';
+      img.alt = '';
+      img.onerror = glyph;
+      img.src = base + item.thumb;
+      pic.appendChild(img);
+      if (item.kind === 'video' && item.durationMs) {
+        const badge = document.createElement('span'); badge.className = 'badge'; badge.textContent = time(item.durationMs); pic.appendChild(badge);
+      }
+      const text = document.createElement('div');
+      text.className = 'text';
+      const name = document.createElement('div'); name.className = 'name'; name.textContent = item.name;
+      const meta = document.createElement('div'); meta.className = 'meta';
+      meta.textContent = [item.kind === 'video' && item.durationMs ? time(item.durationMs) : extOf(item.name), size(item.size)].filter(Boolean).join(' · ');
+      text.append(name, meta);
+      tile.append(pic, text);
+      tile.addEventListener('click', () => { order = items.map((i) => i.index); auto = false; open(order.indexOf(item.index)); });
+      grid.appendChild(tile);
+    }
+    if (items.length === 1) { order = [items[0].index]; open(0); }
+  }
+
+  function open(position) {
+    clearTimeout(timer);
+    if (stopPlayer) { stopPlayer(); stopPlayer = null; }
+    if (position < 0 || position >= order.length) return close();
+    at = position;
+    const item = info.items[order[at]], stage = $('stage');
+    stage.textContent = '';
+    $('viewer').classList.remove('hidden');
+    $('vname').textContent = item.name;
+    $('vpos').textContent = order.length > 1 ? (at + 1) + ' of ' + order.length : '';
+    $('vsave').href = save(item);
+    $('prev').classList.toggle('hidden', at === 0);
+    $('next').classList.toggle('hidden', at === order.length - 1);
+    if (item.kind === 'photo') {
+      const img = new Image();
+      img.alt = item.name;
+      img.src = base + item.show;
+      stage.appendChild(img);
+      if (auto) timer = setTimeout(() => open(at + 1), 5000);
+    } else if (item.kind === 'video') {
+      const video = document.createElement('video');
+      video.controls = true;
+      video.playsInline = true;
+      video.autoplay = true;
+      stage.appendChild(video);
+      if (auto) video.addEventListener('ended', () => open(at + 1));
+      play(video, item).then(() => video.play().catch(() => {})).catch(() => {});
+      stopPlayer = () => { video.pause(); video.removeAttribute('src'); video.load(); if (video.stopFeed) video.stopFeed(); };
+    } else if (item.show) {
+      const frame = document.createElement('iframe');
+      frame.title = item.name;
+      frame.src = base + item.show;
+      stage.appendChild(frame);
     } else {
-      say('This browser can’t play the stream. Try Safari or Chrome.');
-      return;
-    }
-    await syncClock();
-    follow();
-  }
-
-  // ---- Watch together ----
-
-  async function syncClock() {
-    let best = null;
-    for (let i = 0; i < 5; i++) {
-      const t0 = performance.now();
-      const { now } = await getJson(base + 'clock');
-      const t1 = performance.now();
-      if (!best || t1 - t0 < best.rtt) best = { rtt: t1 - t0, offset: now - (t0 + t1) / 2 };
-    }
-    clockOffset = best ? best.offset : 0;
-  }
-
-  function follow() {
-    const events = new EventSource(base + 'events');
-    events.addEventListener('state', (e) => {
-      lastState = JSON.parse(e.data);
-      control = !!lastState.control;
-      apply();
-    });
-    events.onerror = () => say('Reconnecting…');
-    events.onopen = () => say('Shared by ' + info.host);
-    setInterval(() => { syncClock().catch(() => {}); }, 30000);
-    setInterval(apply, 1000);
-  }
-
-  function hostPosition(s) {
-    const hostNow = performance.now() + clockOffset;
-    const elapsed = s.playing ? Math.max(0, hostNow - s.at) / 1000 * s.rate : 0;
-    return s.position / 1000 + elapsed;
-  }
-
-  function apply() {
-    if (!together.checked || !lastState || video.readyState < 1) return;
-    const s = lastState, target = hostPosition(s);
-    applying++;
-    if (Math.abs(video.currentTime - target) > 0.4) video.currentTime = target;
-    if (video.playbackRate !== s.rate) video.playbackRate = s.rate;
-    if (s.playing && video.paused) video.play().catch(() => say('Tap play to start watching together.'));
-    if (!s.playing && !video.paused) video.pause();
-    setTimeout(() => { applying--; }, 300);
-  }
-
-  function userAction(action) {
-    if (applying > 0 || !together.checked || !lastState) return;
-    if (control) {
-      fetch(base + 'request', { method: 'POST',
-        body: JSON.stringify({ action, position: Math.round(video.currentTime * 1000) }) }).catch(() => {});
-    } else {
-      together.checked = false;
-      say('Watching on your own. Turn on Watch together to follow again.');
+      const card = document.createElement('div');
+      card.className = 'card';
+      const h = document.createElement('h2'); h.textContent = item.name;
+      const p = document.createElement('p'); p.textContent = 'This browser can’t show this kind of file. Download it to open it on this device.';
+      const a = document.createElement('a'); a.className = 'btn primary'; a.href = save(item); a.textContent = 'Download · ' + size(item.size); a.download = '';
+      card.append(h, p, a);
+      stage.appendChild(card);
     }
   }
-  video.addEventListener('pause', () => userAction('pause'));
-  video.addEventListener('play', () => userAction('play'));
-  video.addEventListener('seeked', () => userAction('seek'));
-  together.addEventListener('change', () => { if (together.checked) { say('Shared by ' + (info ? info.host : '')); apply(); } });
 
-  // ---- Media source player for fragmented-MP4 HLS ----
+  function close() {
+    clearTimeout(timer);
+    if (stopPlayer) { stopPlayer(); stopPlayer = null; }
+    $('stage').textContent = '';
+    $('viewer').classList.add('hidden');
+    auto = false;
+  }
+
+  $('close').addEventListener('click', close);
+  $('prev').addEventListener('click', () => open(at - 1));
+  $('next').addEventListener('click', () => open(at + 1));
+  document.addEventListener('keydown', (e) => {
+    if ($('viewer').classList.contains('hidden')) return;
+    if (e.key === 'Escape') close();
+    if (e.key === 'ArrowLeft' && at > 0) open(at - 1);
+    if (e.key === 'ArrowRight' && at < order.length - 1) open(at + 1);
+  });
+
+  // ---- Playing a video: the browser's HLS, or a media source player for fragmented-MP4 HLS ----
+
+  async function play(video, item) {
+    const hls = base + item.hls;
+    if (video.canPlayType('application/vnd.apple.mpegurl')) { video.src = hls; return true; }
+    if (window.ManagedMediaSource || window.MediaSource) return playWithMediaSource(video, hls, info.timelineOffset || 0);
+    video.replaceWith(Object.assign(document.createElement('p'), { textContent: 'This browser can’t play the stream. Try Safari or Chrome, or download the video.' }));
+    return false;
+  }
 
   const attrs = (line) => {
     const out = {}, re = /([A-Z0-9-]+)=("[^"]*"|[^,]*)/g;
@@ -202,7 +398,7 @@ enum NativeSharePage {
     return { segments, ended: text.includes('#EXT-X-ENDLIST'), total: start };
   }
 
-  async function playWithMediaSource(masterUrl, offset) {
+  async function playWithMediaSource(video, masterUrl, offset) {
     const master = await getText(masterUrl);
     let audioUri = null, videoUri = null, codecs = '';
     const lines = master.split('\n').map((l) => l.trim());
@@ -224,8 +420,8 @@ enum NativeSharePage {
     if (videoUri && vCodec) tracks.push({ url: videoUri, type: 'video/mp4; codecs="' + vCodec + '"' });
     if (audioUri) tracks.push({ url: audioUri, type: 'audio/mp4; codecs="' + aCodec + '"' });
     if (!tracks.length || !tracks.every((t) => MS.isTypeSupported(t.type))) {
-      say('This browser can’t play this video’s format. Try Safari.');
-      return;
+      video.replaceWith(Object.assign(document.createElement('p'), { textContent: 'This browser can’t play this video’s format. Try Safari, or download the video.' }));
+      return false;
     }
     for (const t of tracks) t.pl = parseMedia(await getText(t.url), t.url);
     const ms = new MS();
@@ -274,18 +470,20 @@ enum NativeSharePage {
         if (!t.sb.updating && t.sb.buffered.length) { try { t.sb.remove(0, Infinity); } catch (_) {} }
       }
     });
-    setInterval(() => {
+    const feeding = setInterval(() => {
       for (const t of tracks) feed(t);
       if (tracks.every((t) => t.pl.ended && t.next >= t.pl.segments.length && !t.sb.updating) && ms.readyState === 'open') {
         try { ms.endOfStream(); } catch (_) {}
       }
     }, 250);
-    setInterval(async () => {
+    const refreshing = setInterval(async () => {
       for (const t of tracks) {
         if (t.pl.ended) continue;
         try { t.pl = parseMedia(await getText(t.url), t.url); ms.duration = Math.max(ms.duration, t.pl.total); } catch (_) {}
       }
     }, 4000);
+    video.stopFeed = () => { clearInterval(feeding); clearInterval(refreshing); };
+    return true;
   }
 })();
 </script>

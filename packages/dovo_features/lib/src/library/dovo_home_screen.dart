@@ -34,6 +34,7 @@ import '../controllers/providers.dart';
 import '../flags.dart';
 import '../links/link_open.dart' show openAnyLink;
 import '../share/wifi_share.dart';
+import '../share/wifi_share_nearby.dart' show openNearbyShare;
 import '../share/wifi_share_sheets.dart';
 import '../player/dovo_player_actions.dart';
 import '../player/link_save.dart' show linkSaveControllerProvider, linkSaveMenuEntries;
@@ -286,11 +287,15 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
     });
   }
 
-  /// Nearby on Wi-Fi (S11): joins a share, plays it and watches together with its host.
+  /// Nearby on Wi-Fi (S11): joins a share; one video plays and watches together with its host,
+  /// anything else (photos, documents, a set) opens in the share's own screen.
   Future<void> _openNearby() async {
     final joined = await showNearbySharesSheet(context);
     if (joined == null || !mounted) return;
     final join = joined.join;
+    if (!join.isSingleVideo) {
+      return openNearbyShare(context, join, host: joined.host, onOpenPlayer: widget.onOpenPlayer);
+    }
     _play([
       MediaRef(id: join.playUrl, title: join.title, pathOrUri: join.playUrl, isRemote: true, duration: join.duration),
     ]);

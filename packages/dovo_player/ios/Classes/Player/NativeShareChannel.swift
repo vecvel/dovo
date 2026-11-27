@@ -46,7 +46,8 @@ final class NativeShareChannel: NSObject, FlutterStreamHandler {
     }
     browser.onChange = { [weak self] shares in
       self?.send(["type": "nearby", "shares": shares.map {
-        ["id": $0.id, "host": $0.host, "title": $0.title, "durationMs": $0.durationMs] as [String: Any]
+        ["id": $0.id, "host": $0.host, "title": $0.title, "durationMs": $0.durationMs, "kind": $0.kind,
+         "count": $0.count] as [String: Any]
       }])
     }
   }
@@ -77,11 +78,15 @@ final class NativeShareChannel: NSObject, FlutterStreamHandler {
     let args = call.arguments as? [String: Any] ?? [:]
     switch call.method {
     case "startShare":
-      guard let path = args["path"] as? String else { return result(FlutterError(code: "args", message: nil, details: nil)) }
+      let items: [NativeShareServer.Item] = (args["items"] as? [[String: Any]] ?? []).compactMap { item in
+        guard let path = item["path"] as? String,
+              let kind = (item["kind"] as? String).flatMap(NativeShareServer.Item.Kind.init(rawValue:)) else { return nil }
+        return NativeShareServer.Item(fileURL: URL(fileURLWithPath: path), name: item["name"] as? String, kind: kind,
+                                      durationMs: item["durationMs"] as? Int ?? 0)
+      }
+      guard !items.isEmpty else { return result(FlutterError(code: "args", message: nil, details: nil)) }
       server?.stop()
-      let thumbnail = (args["thumbnail"] as? FlutterStandardTypedData)?.data
-      let content = NativeShareServer.Content(fileURL: URL(fileURLWithPath: path), title: args["title"] as? String ?? "",
-                                              durationMs: args["durationMs"] as? Int ?? 0, thumbnail: thumbnail)
+      let content = NativeShareServer.Content(title: args["title"] as? String ?? "", items: items)
       let made = NativeShareServer(content: content, hostName: args["hostName"] as? String ?? UIDevice.current.name)
       made.onEvent = { [weak self] event in self?.send(event) }
       made.setViewerControl(args["viewerControl"] as? Bool ?? false)

@@ -12,6 +12,7 @@ import '../controllers/providers.dart';
 import '../flags.dart';
 import '../library/import/import_providers.dart' show importServiceProvider;
 import '../share/wifi_share.dart';
+import '../share/wifi_share_saves.dart';
 import '../share/wifi_share_sheets.dart';
 import 'dovo_player_actions.dart';
 import 'link_save.dart' show LinkSaveHidden, playerLinkSaveAvailability, playerLinkSaveTiles;
@@ -1065,7 +1066,31 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
             on ? controller.rejoin() : controller.watchAlone();
           },
         ),
+      if (together.join case final join? when ref.watch(importServiceProvider) != null) _wifiShareSaveTile(ref, join, overlayContext),
     ];
+  }
+
+  /// Save to Dovo for the video watched from another Dovo, with its progress.
+  Widget _wifiShareSaveTile(WidgetRef ref, WifiShareJoin join, BuildContext overlayContext) {
+    final item = join.items.first;
+    final save = ref.watch(shareSavesProvider.select((s) => s[ShareSavesController.keyOf(join, item)]));
+    final fraction = save?.fraction;
+    return DovoListTile(
+      key: const ValueKey('player-sheet-wifi-save'),
+      leading: const DovoIconTile(DovoIcons.download),
+      title: switch (save?.status) {
+        ShareSaveStatus.saved => 'Saved to Dovo',
+        ShareSaveStatus.failed => 'Save to Dovo again',
+        null => 'Save to Dovo',
+        _ => fraction == null ? 'Saving…' : 'Saving · ${(fraction * 100).round()} %',
+      },
+      subtitle: save?.status == ShareSaveStatus.failed ? "It stopped; it continues where it was" : 'Keep a copy from ${join.host.isEmpty ? 'the share' : join.host}',
+      enabled: save == null || save.status == ShareSaveStatus.failed,
+      onTap: () {
+        ref.read(shareSavesProvider.notifier).save(join, [item]);
+        DovoToast.show(overlayContext, 'Saving to Dovo', icon: DovoIcons.download);
+      },
+    );
   }
 
   double _timeExtent(BuildContext context, Duration duration) {
