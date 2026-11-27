@@ -1,0 +1,530 @@
+// OWNER: §3B Open any link (docs/v1.2/player/ENGINE_TODO.md)
+//
+// Opens a link in Dovo's own viewer for its kind, the same way from Open link (and its Paste),
+// the share sheet and `dovo://` links:
+//
+// * [resolveLink] tells the kind from the content (link_resolver.dart);
+// * videos, audio and every stream go to the player exactly as before (the caller's `play`);
+// * a photo is fetched whole into the link cache and shown in the photo viewer, a document is
+//   fetched the same way and shown by the app's document viewer ([linkDocumentOpenerProvider]);
+//   both offer Save to Dovo (a copy imported into the library) and the cache file goes when the
+//   viewer closes;
+// * a slow check or a download shows a progress dialog with Cancel; a link nothing opens, and a
+//   failed download, say why.
+//
+// Nothing here logs a link, a name or a path (rule 30).
+
+import 'dart:async';
+import 'dart:io';
+
+import 'package:dovo_data/dovo_data.dart' show LibraryRepository;
+import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../library/filters/entry_widgets.dart' show formatFileSize;
+import '../library/import/import_providers.dart';
+import '../library/photo_viewer/photo_viewer_entry.dart' show photoMimeTypeOf;
+import '../library/photo_viewer/photo_viewer_screen.dart';
+import '../library/photos/photo_grid_item.dart';
+import 'link_fetch.dart';
+import 'link_resolver.dart';
+
+/// Reads a provider (a [WidgetRef]'s or a [ProviderContainer]'s `read`).
+typedef LinkReader = T Function<T>(ProviderListenable<T> provider);
+
+/// The probe links are resolved with; tests override it.
+final linkProbeProvider = Provider<LinkProbe>((ref) => const HttpLinkProbe());
+
+/// A linked photo or document fetched for its viewer.
+@immutable
+final class LinkFile {
+  /// The file at [path], shown as [name], fetched from [url].
+  const LinkFile({required this.path, required this.name, required this.url, this.mimeType, this.docKind, this.sizeBytes});
+
+  /// The local file (in the link cache, or the file of a `file://` link).
+  final String path;
+
+  /// The name shown and saved.
+  final String name;
+
+  /// The link.
+  final String url;
+
+  /// The MIME type, when known.
+  final String? mimeType;
+
+  /// The Documents sub-filter of a document.
+  final DocumentKind? docKind;
+
+  /// The size in bytes.
+  final int? sizeBytes;
+
+  // Never prints the name, the link or the path (rule 30).
+  @override
+  String toString() => 'LinkFile(${docKind?.name ?? mimeType ?? '?'})';
+}
+
+/// Shows a fetched link document full screen; [saveAction] (null: none) goes into the viewer's top
+/// bar. Completes when the viewer closes.
+typedef LinkDocumentOpener = Future<void> Function(BuildContext context, LinkReader read, LinkFile file, {Widget? saveAction});
+
+/// The document viewer for link documents; the app root sets it (null: documents can't open).
+final linkDocumentOpenerProvider = Provider<LinkDocumentOpener?>((ref) => null);
+
+/// How long a check or download runs before its progress dialog shows (quick links show none).
+const Duration linkProgressDelay = Duration(milliseconds: 300);
+
+/// The text of a link whose download failed.
+String linkDownloadFailedMessage(int? statusCode) =>
+    statusCode == null ? "Couldn't download this file. Check your connection and try again." : "Couldn't download this file (error $statusCode).";
+
+/// The target of an incoming value: the link a `dovo://open?url=…` or `dovo://https://…` link
+/// wraps, else [raw] itself (trimmed).
+String unwrapDovoLink(String raw) {
+  final s = raw.trim();
+  if (!s.startsWith('dovo://')) return s;
+  final query = Uri.tryParse(s)?.queryParameters['url'];
+  if (query != null && query.isNotEmpty) return query;
+  final stripped = s.substring('dovo://'.length);
+  return stripped.startsWith('http://') || stripped.startsWith('https://') || stripped.startsWith('/') ? stripped : s;
+}
+
+/// The remote link an incoming value opens (a link, or a `dovo://` link wrapping one); null for a
+/// file, a `file://` link or anything that is not a link.
+MediaRef? incomingLinkOf(String raw) {
+  final link = MediaUrl.tryParseLink(unwrapDovoLink(raw));
+  return link != null && link.isRemote ? link : null;
+}
+
+/// Opens [link] (a ref from [MediaUrl.tryParseLink]) in the viewer for its kind. Videos, audio
+/// and streams go to [play] (as the 1.1 link path did).
+Future<void> openAnyLink(BuildContext context, LinkReader read, MediaRef link, {required void Function(MediaRef media) play}) async {
+  if (!link.isRemote) return _openLocal(context, read, link, play: play);
+  final uri = Uri.tryParse(link.pathOrUri);
+  if (uri == null) return;
+  final progress = _LinkProgress(context)..start();
+  Directory? folder;
+  try {
+    final resolution = await progress.guard(resolveLink(uri, probe: read(linkProbeProvider)));
+    if (resolution == null || !context.mounted) return;
+    switch (resolution.kind) {
+      case LinkKind.video || LinkKind.audio:
+        progress.close();
+        play(link);
+      case LinkKind.unknown:
+        progress.close();
+        if (context.mounted && await _showProblem(context, resolution)) play(link);
+      case LinkKind.image || LinkKind.document:
+        final dir = folder = newLinkCacheFolder(read(linkCacheDirectoryProvider));
+        final name = resolution.fileName ?? 'Download';
+        progress.downloading(name, resolution.sizeBytes);
+        final task = read(linkFetcherProvider).start(uri, File('${dir.path}/$name'), onProgress: progress.update);
+        progress.onCancel = task.cancel;
+        final File? fetched;
+        try {
+          fetched = await progress.guard(task.done);
+        } on LinkFetchCancelled {
+          return;
+        } on LinkFetchException catch (e) {
+          progress.close();
+          if (context.mounted) {
+            DovoToast.show(context, linkDownloadFailedMessage(e.statusCode), kind: DovoToastKind.error, icon: DovoIcons.error);
+          }
+          return;
+        }
+        progress.close();
+        if (fetched == null || !context.mounted) return;
+        final file = LinkFile(
+          path: fetched.path,
+          name: name,
+          url: link.pathOrUri,
+          mimeType: resolution.mimeType,
+          docKind: resolution.docKind,
+          sizeBytes: fetched.lengthSync(),
+        );
+        final saves = _Saves();
+        try {
+          if (resolution.kind == LinkKind.image) {
+            await _openImage(context, read, file, saves: saves);
+          } else {
+            await _openDocument(context, read, file, saves: saves);
+          }
+        } finally {
+          await saves.settled();
+        }
+    }
+  } finally {
+    progress.close();
+    if (folder != null) deleteLinkCacheFolder(folder);
+  }
+}
+
+/// A `file://` link from the dialog: a photo or document opens in its viewer, the rest plays.
+Future<void> _openLocal(BuildContext context, LinkReader read, MediaRef link, {required void Function(MediaRef media) play}) async {
+  final c = classify(fileName: link.pathOrUri);
+  final viewable = c.decidedBy == ClassifiedBy.extension && (c.kind == FileKind.photo || c.kind == FileKind.document);
+  if (!viewable) return play(link);
+  final file = LinkFile(path: link.pathOrUri, name: link.title, url: link.pathOrUri, docKind: c.docKind);
+  if (c.kind == FileKind.photo) return _openImage(context, read, file);
+  return _openDocument(context, read, file);
+}
+
+Future<void> _openImage(BuildContext context, LinkReader read, LinkFile file, {_Saves? saves}) =>
+    _openImages(context, read, [file], saves: saves);
+
+/// Shows [files] (photos) in the photo viewer, from the first; with [saves], its ⋯ menu offers
+/// Save to Dovo for the photo on screen.
+Future<void> _openImages(BuildContext context, LinkReader read, List<LinkFile> files, {_Saves? saves}) {
+  final now = DateTime.now();
+  final byId = <ItemId, LinkFile>{};
+  final items = <PhotoGridItem>[
+    for (final file in files)
+      () {
+        final id = ItemId.opaque(file.path);
+        byId[id] = file;
+        return PhotoGridItem(
+          id: id,
+          origin: PhotoOrigin.desktop,
+          name: file.name,
+          date: now,
+          modifiedAt: now,
+          thumbSource: file.path,
+          sizeBytes: file.sizeBytes ?? 0,
+          media: PhotoMediaItem(
+            id: id,
+            uri: file.path,
+            name: file.name,
+            modifiedAt: now,
+            mimeType: file.mimeType ?? photoMimeTypeOf(file.name),
+            sizeBytes: file.sizeBytes,
+          ),
+        );
+      }(),
+  ];
+  final canSave = saves != null && read(importServiceProvider) != null;
+  return openPhotoViewer(
+    context,
+    items,
+    0,
+    extraMenu: canSave
+        ? (context, entry) => [
+              if (byId[entry.item.id] case final file?)
+                DovoMenuItem(
+                  label: linkSaveLabel,
+                  icon: DovoIcons.import,
+                  onTap: () => saves.track(saveLinkFileToDovo(context, read, file)),
+                ),
+            ]
+        : null,
+  );
+}
+
+/// Shows files shared with Dovo for viewing only (the Share Extension's Open in Dovo), each in the
+/// viewer for its kind with Save to Dovo: photos (all of them, when every file is one) in the photo
+/// viewer, a document in the document viewer; a video or audio file goes to [play]. More than one
+/// file of mixed kinds opens the first. Completes when the photo or document viewer closes, after
+/// any save still copying; a played file stays until the cache sweep.
+Future<bool> openSharedFiles(BuildContext context, LinkReader read, List<LinkFile> files, {required void Function(MediaRef media) play}) async {
+  if (files.isEmpty) return false;
+  final kinds = [for (final f in files) classify(mime: f.mimeType, fileName: f.name)];
+  final saves = _Saves();
+  try {
+    if (kinds.every((k) => k.kind == FileKind.photo)) {
+      await _openImages(context, read, files, saves: saves);
+    } else if (kinds.first.kind == FileKind.photo) {
+      await _openImages(context, read, [files.first], saves: saves);
+    } else if (kinds.first.kind == FileKind.document) {
+      final f = files.first;
+      final file = f.docKind != null ? f : LinkFile(path: f.path, name: f.name, url: f.url, mimeType: f.mimeType, sizeBytes: f.sizeBytes, docKind: kinds.first.docKind);
+      await _openDocument(context, read, file, saves: saves);
+    } else {
+      play(LibraryRepository.mediaRefForFile(files.first.path));
+      return false;
+    }
+  } finally {
+    await saves.settled();
+  }
+  return true;
+}
+
+Future<void> _openDocument(BuildContext context, LinkReader read, LinkFile file, {_Saves? saves}) async {
+  final opener = read(linkDocumentOpenerProvider);
+  if (opener == null) {
+    DovoToast.show(context, "Documents can't be opened here.", kind: DovoToastKind.error, icon: DovoIcons.error);
+    return;
+  }
+  final canSave = saves != null && read(importServiceProvider) != null;
+  await opener(
+    context,
+    read,
+    file,
+    saveAction: canSave ? LinkSaveToDovoButton(onSave: (context) => saves.track(saveLinkFileToDovo(context, read, file))) : null,
+  );
+}
+
+/// The label of Save to Dovo for a linked photo or document.
+const String linkSaveLabel = 'Save to Dovo';
+
+/// Imports the linked [file] into the library (a copy; the same content already there is not
+/// added twice) and says so; true when it is in the library afterwards.
+Future<bool> saveLinkFileToDovo(BuildContext context, LinkReader read, LinkFile file) async {
+  final imports = read(importServiceProvider);
+  if (imports == null) return false;
+  ImportItem? item;
+  try {
+    item = await imports.result(imports.enqueue(
+      ImportSource.file(file.path, displayName: file.name, mime: file.mimeType, sourceHint: SourceHint.player),
+      duplicates: DuplicatePolicy.skip,
+    ));
+  } on Object {
+    item = null;
+  }
+  final saved = (item?.entry ?? item?.duplicateOf) != null;
+  if (context.mounted) {
+    DovoToast.show(
+      context,
+      !saved ? "Couldn't save to Dovo" : (item!.state == ImportItemState.skipped ? 'Already in Dovo' : 'Saved to Dovo'),
+      kind: saved ? DovoToastKind.success : DovoToastKind.error,
+      icon: saved ? DovoIcons.checkCircle : DovoIcons.error,
+    );
+  }
+  return saved;
+}
+
+/// Saves still copying the cache file: the file stays until they finish.
+final class _Saves {
+  final List<Future<Object?>> _running = [];
+
+  Future<T> track<T>(Future<T> save) {
+    _running.add(save);
+    return save;
+  }
+
+  Future<void> settled() => Future.wait(_running.map((f) => f.catchError((Object _) => null)));
+}
+
+/// Asks what to do with a link nothing opens; true to try it in the player anyway (offered when
+/// the link could not be checked or its type is unknown, since the player reads more stream kinds).
+Future<bool> _showProblem(BuildContext context, LinkResolution resolution) async {
+  final tryPlayer = resolution.problem == LinkProblem.unreachable || resolution.problem == LinkProblem.unsupported;
+  final choice = await showDovoDialog<bool>(
+    context,
+    builder: (context) => DovoDialog(
+      key: const ValueKey('link-problem'),
+      icon: DovoIcons.linkOff,
+      title: "Can't open this link",
+      message: resolution.message,
+      actions: [
+        if (tryPlayer)
+          DovoButton.secondary(label: 'Play anyway', icon: DovoIcons.play, onPressed: () => Navigator.of(context).pop(true)),
+        DovoButton.primary(label: 'OK', onPressed: () => Navigator.of(context).pop(false)),
+      ],
+    ),
+  );
+  return choice == true;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Progress.
+// ---------------------------------------------------------------------------------------------
+
+@immutable
+final class _ProgressState {
+  const _ProgressState({this.name, this.received = 0, this.total, this.downloading = false, this.closed = false});
+
+  final String? name;
+  final int received;
+  final int? total;
+  final bool downloading;
+  final bool closed;
+
+  double? get fraction => !downloading || total == null || total! <= 0 ? null : (received / total!).clamp(0.0, 1.0);
+
+  _ProgressState copyWith({String? name, int? received, int? total, bool? downloading, bool? closed}) => _ProgressState(
+        name: name ?? this.name,
+        received: received ?? this.received,
+        total: total ?? this.total,
+        downloading: downloading ?? this.downloading,
+        closed: closed ?? this.closed,
+      );
+}
+
+/// The check and download of one link: a dialog after [linkProgressDelay], with Cancel.
+final class _LinkProgress {
+  _LinkProgress(this.context);
+
+  final BuildContext context;
+  final ValueNotifier<_ProgressState> state = ValueNotifier(const _ProgressState());
+  final Completer<void> _cancelled = Completer<void>();
+
+  /// Stops the running download on Cancel.
+  VoidCallback? onCancel;
+  Timer? _timer;
+  bool _closed = false;
+
+  void start() => _timer = Timer(linkProgressDelay, _show);
+
+  void _show() {
+    if (_closed || !context.mounted) return;
+    unawaited(showDovoDialog<void>(
+      context,
+      barrierDismissible: false,
+      builder: (_) => _LinkProgressDialog(state: state, onCancel: cancel),
+    ));
+  }
+
+  /// [work]'s result, or null once Cancel is tapped.
+  Future<T?> guard<T>(Future<T> work) async {
+    final result = await Future.any<Object?>([work, _cancelled.future.then((_) => _cancelledMarker)]);
+    return identical(result, _cancelledMarker) ? null : result as T;
+  }
+
+  void downloading(String name, int? total) {
+    if (!_closed) state.value = state.value.copyWith(name: name, total: total, downloading: true);
+  }
+
+  void update(int received, int? total) {
+    if (!_closed) state.value = state.value.copyWith(received: received, total: total);
+  }
+
+  void cancel() {
+    if (_cancelled.isCompleted) return;
+    _cancelled.complete();
+    onCancel?.call();
+    close();
+  }
+
+  /// Closes the dialog (if it showed); it pops itself on the change.
+  void close() {
+    if (_closed) return;
+    _closed = true;
+    _timer?.cancel();
+    state.value = state.value.copyWith(closed: true);
+  }
+}
+
+const Object _cancelledMarker = Object();
+
+class _LinkProgressDialog extends StatefulWidget {
+  const _LinkProgressDialog({required this.state, required this.onCancel});
+
+  final ValueListenable<_ProgressState> state;
+  final VoidCallback onCancel;
+
+  @override
+  State<_LinkProgressDialog> createState() => _LinkProgressDialogState();
+}
+
+class _LinkProgressDialogState extends State<_LinkProgressDialog> {
+  bool _popped = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.state.addListener(_onState);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onState());
+  }
+
+  @override
+  void dispose() {
+    widget.state.removeListener(_onState);
+    super.dispose();
+  }
+
+  void _onState() {
+    if (!mounted) return;
+    if (widget.state.value.closed && !_popped) {
+      _popped = true;
+      final route = ModalRoute.of(context);
+      final navigator = Navigator.of(context);
+      if (route == null) return;
+      if (route.isCurrent) {
+        navigator.pop();
+      } else {
+        navigator.removeRoute(route);
+      }
+      return;
+    }
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.state.value;
+    final total = s.total;
+    final detail = !s.downloading
+        ? null
+        : total == null
+            ? formatFileSize(s.received)
+            : '${formatFileSize(s.received)} of ${formatFileSize(total)}';
+    return PopScope(
+      canPop: false,
+      child: DovoDialog(
+        key: const ValueKey('link-progress'),
+        icon: s.downloading ? DovoIcons.download : DovoIcons.link,
+        title: s.downloading ? 'Downloading' : 'Opening link',
+        message: s.downloading ? s.name : 'Checking what this link is…',
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DovoProgressBar(value: s.fraction, semanticLabel: s.downloading ? 'Downloading' : 'Checking the link'),
+            if (detail != null) ...[
+              const SizedBox(height: DovoSpacing.sm),
+              Text(detail, style: DovoTextStyles.footnote, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ],
+          ],
+        ),
+        actions: [DovoButton.secondary(label: 'Cancel', onPressed: widget.onCancel)],
+      ),
+    );
+  }
+}
+
+/// The Save to Dovo button of a linked document's viewer: a spinner while it copies, a check once
+/// the file is in the library.
+class LinkSaveToDovoButton extends StatefulWidget {
+  /// A button running [onSave] (true: saved).
+  const LinkSaveToDovoButton({super.key, required this.onSave});
+
+  /// Saves the file.
+  final Future<bool> Function(BuildContext context) onSave;
+
+  @override
+  State<LinkSaveToDovoButton> createState() => _LinkSaveToDovoButtonState();
+}
+
+class _LinkSaveToDovoButtonState extends State<LinkSaveToDovoButton> {
+  bool _saving = false;
+  bool _saved = false;
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    final saved = await widget.onSave(context);
+    if (mounted) {
+      setState(() {
+        _saving = false;
+        _saved = saved;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_saving) {
+      return const SizedBox.square(dimension: 44, child: Center(child: DovoSpinner(size: 20, semanticLabel: 'Saving to Dovo')));
+    }
+    return DovoIconButton(
+      key: const ValueKey('link-save-to-dovo'),
+      icon: _saved ? DovoIcons.checkCircle : DovoIcons.import,
+      size: 44,
+      tooltip: _saved ? 'Saved to Dovo' : linkSaveLabel,
+      semanticLabel: _saved ? 'Saved to Dovo' : linkSaveLabel,
+      onPressed: _saved ? null : _save,
+    );
+  }
+}

@@ -244,22 +244,35 @@ yet**. Resume each one by building the harness first, then continuing the list b
 What already works for video reaches photos and documents too, and audio when its slice (S10) is
 built.
 
-- [ ] **Open any link**: a link to an image, a video or a document (PDF, Office, text, e-book,
+- [x] **Open any link**: a link to an image, a video or a document (PDF, Office, text, e-book,
       archive) opens in Dovo's own viewer for that kind, from Open link, the share sheet, the
       clipboard and `dovo://` links; the format is told by the content (not only the extension),
-      and each viewer streams or downloads the file as it needs.
-- [ ] **Share on Wi-Fi** serves photos (single and albums, with full-size and preview images) and
+      and each viewer streams or downloads the file as it needs. One resolver
+      (`dovo_features/links.dart`): stream schemes and HLS/DASH manifests are video unprobed; an
+      http(s) link is asked for its first 4 KB (Range, redirects followed) and the Content-Type
+      decides, then the magic bytes, then the served name's extension. Videos and streams keep the
+      player path; photos and documents are fetched into the link cache (progress, Cancel) and open
+      in the photo viewer or the document viewer with Save to Dovo; web pages, unknown types and
+      errors say why. The iOS Share Extension opens a shared web link through
+      `dovo://open?url=…`. Open (Android lane): a link shared as text (`ACTION_SEND` with
+      `EXTRA_TEXT`) is still saved as a text file; route a single http(s) URL to the link path.
+- [x] **Share on Wi-Fi** serves photos (single and albums, with full-size and preview images) and
       documents (PDF and the formats the browser can show; the rest offered as a download) next to
-      videos, from the same viewers' Share on Wi-Fi.
-- [ ] **Share a selection**: Share on Wi-Fi from the Home's multi-select bar shares everything
+      videos, from the same viewers' Share on Wi-Fi. (SHR-09: the photo viewer's ⋯ menu, the
+      document viewer's file menu; previews from ImageIO, AVFoundation and CoreGraphics; HEIC, RAW
+      and TIFF also as a large JPEG for browsers.)
+- [x] **Share a selection**: Share on Wi-Fi from the Home's multi-select bar shares everything
       selected at once (videos, photos and documents mixed, from any tab or folder): one link and
       one Nearby entry for the whole set, the browser page and the other Dovo show it as a list or
       grid to open one by one or play in order, and **Download all** saves the set (one file at a
-      time with resume, or a single archive in the browser).
-- [ ] **Nearby on Wi-Fi** lists and opens shared photos and documents from another Dovo on the
+      time with resume, or a single archive in the browser). (The archive: a stored zip with zip64
+      records, streamed with byte ranges; CRC-32 in `kernels/dovo_crc32.c`.)
+- [x] **Nearby on Wi-Fi** lists and opens shared photos and documents from another Dovo on the
       network, in their viewers.
-- [ ] **Download while sharing**: the other device (a Dovo or a browser) can save the shared
+- [x] **Download while sharing**: the other device (a Dovo or a browser) can save the shared
       video, photo or document, with progress, resume after a drop, and the original file and name.
+      (Dovo: `RangeDownloader` in dovo_downloads, Range with If-Range on the server's ETag, into the
+      library as an import from "Nearby on Wi-Fi"; browsers resume with the same validators.)
 - [ ] **Audio (with S10)**: audio links open in the audio player; Share on Wi-Fi, Nearby on Wi-Fi
       and downloads cover audio the same way.
 

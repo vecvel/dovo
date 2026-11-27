@@ -19,25 +19,20 @@ class AvWifiShareChannel {
   Stream<Map<String, Object?>> get events =>
       _events.receiveBroadcastStream().map((event) => Map<String, Object?>.from(event as Map));
 
-  /// Starts sharing the file at [path]; returns {link, shareId}, or null without a local network.
+  /// Starts sharing [items] ({path, name, kind: video | photo | document, durationMs}, in order)
+  /// as [title]; returns {link, shareId}, or null without a local network.
   Future<Map<String, Object?>?> startShare({
-    required String path,
+    required List<Map<String, Object?>> items,
     required String title,
-    required int durationMs,
     required String hostName,
-    Uint8List? thumbnail,
     bool viewerControl = false,
-  }) async {
-    final result = await _methods.invokeMapMethod<String, Object?>('startShare', {
-      'path': path,
-      'title': title,
-      'durationMs': durationMs,
-      'hostName': hostName,
-      if (thumbnail != null) 'thumbnail': thumbnail,
-      'viewerControl': viewerControl,
-    });
-    return result;
-  }
+  }) =>
+      _methods.invokeMapMethod<String, Object?>('startShare', {
+        'items': items,
+        'title': title,
+        'hostName': hostName,
+        'viewerControl': viewerControl,
+      });
 
   /// Stops the share: the server, its viewers and the Bonjour record go.
   Future<void> stopShare() => _methods.invokeMethod<void>('stopShare');
@@ -62,7 +57,8 @@ class AvWifiShareChannel {
   /// Stops listing shares.
   Future<void> stopBrowsing() => _methods.invokeMethod<void>('stopBrowsing');
 
-  /// Asks the host of share [id] to let [name] watch: {base, file, title, durationMs}, or null.
+  /// Asks the host of share [id] to let [name] in: {base, title, kind, host, items}, and for one
+  /// video {file, durationMs}; or null.
   Future<Map<String, Object?>?> join(String id, {required String name}) =>
       _methods.invokeMapMethod<String, Object?>('join', {'id': id, 'name': name});
 

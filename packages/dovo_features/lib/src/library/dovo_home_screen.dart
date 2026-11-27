@@ -32,7 +32,9 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../controllers/providers.dart';
 import '../flags.dart';
+import '../links/link_open.dart' show openAnyLink;
 import '../share/wifi_share.dart';
+import '../share/wifi_share_nearby.dart' show openNearbyShare;
 import '../share/wifi_share_sheets.dart';
 import '../player/dovo_player_actions.dart';
 import '../player/link_save.dart' show linkSaveControllerProvider, linkSaveMenuEntries;
@@ -276,16 +278,24 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
         await _library.addFolder(path);
       });
 
+  /// Open link: a video or stream plays, a photo or document opens in its viewer (§3B).
   Future<void> _openLink() async {
-    final media = await showDovoOpenLinkDialog(context);
-    if (media != null && mounted) _play([media]);
+    final link = await showDovoOpenLinkDialog(context);
+    if (link == null || !mounted) return;
+    await openAnyLink(context, ref.read, link, play: (media) {
+      if (mounted) _play([media]);
+    });
   }
 
-  /// Nearby on Wi-Fi (S11): joins a share, plays it and watches together with its host.
+  /// Nearby on Wi-Fi (S11): joins a share; one video plays and watches together with its host,
+  /// anything else (photos, documents, a set) opens in the share's own screen.
   Future<void> _openNearby() async {
     final joined = await showNearbySharesSheet(context);
     if (joined == null || !mounted) return;
     final join = joined.join;
+    if (!join.isSingleVideo) {
+      return openNearbyShare(context, join, host: joined.host, onOpenPlayer: widget.onOpenPlayer);
+    }
     _play([
       MediaRef(id: join.playUrl, title: join.title, pathOrUri: join.playUrl, isRemote: true, duration: join.duration),
     ]);
@@ -369,8 +379,8 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
       ];
 
   /// The Import (+) menu: import into the library (Files Home), the quick actions, then New
-  /// playlist and Add folder, so every 1.1 entry point stays one menu away when its section is
-  /// hidden.
+  /// playlist (on Home and Videos, where the playlists are; owner 2026-11-27) and Add folder, so
+  /// every 1.1 entry point stays one menu away when its section is hidden.
   List<DovoMenuEntry> _importEntries({required bool canImport}) => [
         if (canImport) ...[
           DovoMenuItem(
@@ -385,10 +395,13 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
         // S11: watch what someone shares on this Wi-Fi.
         if (FeatureFlags.wifiShareEnabled && ref.read(wifiSharePortProvider) != null)
           DovoMenuItem(label: WifiShareLabels.nearby, icon: DovoIcons.network, onTap: _openNearby),
-        const DovoMenuDivider(),
-        DovoMenuItem(label: 'New playlist', icon: DovoIcons.playlistAdd, onTap: _newPlaylist),
+        if (_offersNewPlaylist || canPickFolders) const DovoMenuDivider(),
+        if (_offersNewPlaylist) DovoMenuItem(label: 'New playlist', icon: DovoIcons.playlistAdd, onTap: _newPlaylist),
         if (canPickFolders) DovoMenuItem(label: 'Add folder', icon: DovoIcons.folderAdd, onTap: _addFolder),
       ];
+
+  /// Whether the Import menu offers New playlist: on the tabs that show the playlists.
+  bool get _offersNewPlaylist => _tab == HomeTab.home || _tab == HomeTab.videos;
 
   /// The top bar's round buttons: Import only on phones; Video editor, Import and Settings on
   /// tablets and desktops.

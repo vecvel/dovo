@@ -1,34 +1,67 @@
-// OWNER: S11-W
+// OWNER: S11-W, SHR-09
 //
-// Share on Wi-Fi (slice S11, docs/v1.2/BUILD_PLAN.md §1C) behind DOVO_WIFI_SHARE: the features'
-// WifiSharePort on the native share server and Nearby browser (iOS), and Watch together's HTTP
-// (the host's events, its clock and viewer requests) on dart:io. Nothing with the flag off or on
-// platforms without the native side.
+// Share on Wi-Fi (slice S11, docs/v1.2/BUILD_PLAN.md §1C, ENGINE_TODO §3B) behind DOVO_WIFI_SHARE:
+// the features' WifiSharePort on the native share server and Nearby browser (iOS), Watch
+// together's HTTP (the host's events, its clock and viewer requests) on dart:io, saves and opens of
+// shared items through dovo_downloads' resumable downloads, and the document viewer for fetched
+// documents. Nothing with the flag off or on platforms without the native side.
 
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:dovo_data/dovo_data.dart' show AppStorage;
+import 'package:dovo_downloads/dovo_downloads.dart' show RangeDownloadException, RangeDownloadFailure, RangeDownloader;
 import 'package:dovo_player/dovo_player.dart' show AvWifiShareChannel;
 import 'package:dovo_features/flags.dart';
 import 'package:dovo_features/share.dart';
+import 'package:dovo_documents/dovo_documents.dart' show ViewerFile;
+import 'package:dovo_library/dovo_library.dart' show classify;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'documents_wiring.dart' show documentTypeOf, openDocumentViewer;
+
 /// The app root's Share on Wi-Fi overrides: none unless the flag is on and the platform has it.
-List<Override> wifiShareOverrides({bool? isIOS}) {
+/// Nearby saves download under [support] (default: the app's support folder, ready once the
+/// Files Home set up [AppStorage]), so a part resumes after a relaunch too.
+List<Override> wifiShareOverrides({bool? isIOS, String? support}) {
   if (!FeatureFlags.wifiShareEnabled || !(isIOS ?? Platform.isIOS)) return const [];
   return [
+    wifiShareSavesDirectoryProvider.overrideWithValue('${support ?? AppStorage.appDataDirectory.path}/DovoNearbySaves'),
     wifiSharePortProvider.overrideWithValue(ChannelWifiSharePort(const AvWifiShareChannel())),
+    wifiShareOpenDocumentProvider.overrideWith((ref) => (context, path, name) => openDocumentViewer(
+          context,
+          ref.read,
+          viewerFileOfFetched(path, name),
+        )),
   ];
+}
+
+/// The viewer's file for a document fetched from a share: its kind and types from its name.
+ViewerFile viewerFileOfFetched(String path, String name) {
+  final cls = classify(fileName: name);
+  final type = documentTypeOf(name);
+  return ViewerFile(
+    path: path,
+    displayName: name,
+    kind: cls.kind,
+    docKind: cls.docKind,
+    sizeBytes: File(path).existsSync() ? File(path).lengthSync() : null,
+    mime: type.mime,
+    uti: type.uti,
+  );
 }
 
 /// [WifiSharePort] on the native channel and dart:io.
 class ChannelWifiSharePort implements WifiSharePort {
-  ChannelWifiSharePort(this._channel, {HttpClient Function()? client}) : _client = client ?? HttpClient.new;
+  ChannelWifiSharePort(this._channel, {HttpClient Function()? client, RangeDownloader? downloader})
+      : _client = client ?? HttpClient.new,
+        _downloader = downloader ?? RangeDownloader(client: client);
 
   final AvWifiShareChannel _channel;
   final HttpClient Function() _client;
+  final RangeDownloader _downloader;
   late final Stream<Map<String, Object?>> _events = _channel.events.asBroadcastStream();
 
   @override
@@ -36,20 +69,37 @@ class ChannelWifiSharePort implements WifiSharePort {
 
   @override
   Future<String?> start({
-    required String path,
+    required List<WifiShareItem> items,
     required String title,
-    required Duration duration,
     required String hostName,
     required bool viewerControl,
   }) async {
     final result = await _channel.startShare(
-      path: path,
+      items: [for (final item in items) item.toMap()],
       title: title,
-      durationMs: duration.inMilliseconds,
       hostName: hostName,
       viewerControl: viewerControl,
     );
     return result?['link'] as String?;
+  }
+
+  @override
+  Future<void> download(
+    String url,
+    String destination, {
+    void Function(int received, int? total)? onProgress,
+    bool Function()? cancelled,
+  }) async {
+    try {
+      await _downloader.download(url, destination, onProgress: onProgress, cancelled: cancelled);
+    } on RangeDownloadException catch (e) {
+      throw WifiShareDownloadException(switch (e.reason) {
+        RangeDownloadFailure.network => WifiShareDownloadFailure.network,
+        RangeDownloadFailure.server => WifiShareDownloadFailure.server,
+        RangeDownloadFailure.disk => WifiShareDownloadFailure.disk,
+        RangeDownloadFailure.cancelled => WifiShareDownloadFailure.cancelled,
+      });
+    }
   }
 
   @override

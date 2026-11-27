@@ -155,6 +155,7 @@ String sourceLabel(SourceHint source) => switch (source) {
       SourceHint.linkedFolder => 'A linked folder',
       SourceHint.editorExport => 'Editor export',
       SourceHint.player => 'Saved from the player',
+      SourceHint.wifiShare => 'Saved from Nearby on Wi-Fi',
       SourceHint.unknown => 'Unknown',
     };
 

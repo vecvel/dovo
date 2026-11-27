@@ -50,6 +50,7 @@ import 'package:dovo_domain/dovo_domain.dart' show MediaRef;
 import 'package:dovo_player/dovo_player.dart' show MpvFrameGrabber, MpvFrameGrabberSurface, PigeonAvPlayerHost;
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/files_home.dart';
+import 'package:dovo_features/share.dart' show WifiShareLabels, shareOnWifi, wifiShareOffered, wifiSharePortProvider, wifiShareSelectionGroup;
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_library_native/dovo_library_native.dart' show NativeBackupFlags, NativeThumbnails;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
@@ -310,6 +311,8 @@ Future<FilesHomeRuntime> filesHomeOverrides({
           mediaSelectionGroup,
           // Photos straight from the device's library: Import to Dovo and Share (owner 2026-11-23).
           deviceSelectionGroup,
+          // S11: the whole selection as one Share on Wi-Fi (DOVO_WIFI_SHARE, where the server exists).
+          if (ref.watch(wifiSharePortProvider) != null) wifiShareSelectionGroup,
           if (ref.watch(mergeIntoPdfHandlerProvider) != null) fileSelectionGroupMerging else fileSelectionGroup,
         ]),
     photoViewerHooksProvider.overrideWith((ref) {
@@ -617,8 +620,22 @@ class FilesHomeState extends State<FilesHome> {
   void _openEntry(BuildContext context, WidgetRef ref, FileEntry entry) =>
       unawaited(openLibraryEntry(context, ref, entry, onOpenPlayer: widget.onOpenPlayer));
 
+  /// A linked-folder document has no file menu in the viewer, so its Share on Wi-Fi (S11) sits in
+  /// the bar beside Info.
   void _openLinkedDocument(BuildContext context, WidgetRef ref, DocumentItem document) =>
-      unawaited(openDocumentViewer(context, ref.read, viewerFileOfLinked(document)));
+      unawaited(openDocumentViewer(context, ref.read, viewerFileOfLinked(document), extraActions: [
+        if (wifiShareOffered(ref))
+          Builder(
+            key: const ValueKey('viewer-wifi-share'),
+            builder: (context) => DovoIconButton(
+              icon: DovoIcons.network,
+              size: 44,
+              onPressed: () => unawaited(shareOnWifi(context, ref, [document])),
+              semanticLabel: WifiShareLabels.share,
+              tooltip: WifiShareLabels.share,
+            ),
+          ),
+      ]));
 
   void _openPhotos(BuildContext context, List<PhotoGridItem> photos, int index) =>
       unawaited(openPhotoViewer(context, photos, index));
@@ -742,7 +759,12 @@ class FilesHomeState extends State<FilesHome> {
           selectionBar: (context) => HomeSelectionBar(onOpenPlayer: widget.onOpenPlayer),
         ),
         all: _consumer((context, ref) => AllTab(onOpenEntry: (e) => _openEntry(context, ref, e), actions: _rowActions(context, ref))),
-        videos: _consumer((context, ref) => VideosTab(onOpenEntry: (e) => _openEntry(context, ref, e), actions: _rowActions(context, ref))),
+        videos: _consumer((context, ref) => VideosTab(
+              onOpenEntry: (e) => _openEntry(context, ref, e),
+              actions: _rowActions(context, ref),
+              onOpenPlayer: widget.onOpenPlayer,
+              onOpenPlaylist: widget.onOpenPlaylist,
+            )),
         folders: _consumer((context, ref) => FoldersTab(
               onOpenFolder: widget.onOpenFolder,
               onOpenEntry: (e) => _openEntry(context, ref, e),

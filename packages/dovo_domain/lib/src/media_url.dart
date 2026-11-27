@@ -1,6 +1,7 @@
 import 'models/media_source.dart';
 
-/// Parses user-typed links into playable [MediaRef]s.
+/// Parses user-typed links into [MediaRef]s: playable ones ([tryParse]) or links of any kind
+/// ([tryParseLink]: videos, streams, photos and documents, told apart by their content later).
 class MediaUrl {
   MediaUrl._();
 
@@ -37,17 +38,27 @@ class MediaUrl {
   /// http(s)/HLS/DASH/RTSP/RTMP/MMS/SRT/UDP/RTP links become remote refs keyed by
   /// the normalized URL; `file://` links become local refs keyed by the file path.
   /// A bare host such as `example.com/video.mp4` is treated as `https://`.
-  static MediaRef? tryParse(String input) => _parse(input).ref;
+  static MediaRef? tryParse(String input) => _parse(input, anyKind: false).ref;
 
   /// A user-facing message explaining why [input] can't be played, or null when it can.
-  static String? validationError(String input) => _parse(input).error;
+  static String? validationError(String input) => _parse(input, anyKind: false).error;
 
-  static _ParseResult _parse(String input) {
+  /// [tryParse] for a link of any kind (Open link): photo, document and web links are accepted
+  /// too, so the link's content can decide where it opens. Every link [tryParse] accepts gives the
+  /// same ref here.
+  static MediaRef? tryParseLink(String input) => _parse(input, anyKind: true).ref;
+
+  /// A user-facing message explaining why [input] is not a link Dovo can open, or null.
+  static String? linkValidationError(String input) => _parse(input, anyKind: true).error;
+
+  static _ParseResult _parse(String input, {required bool anyKind}) {
     final text = input.trim();
-    if (text.isEmpty) return const _ParseResult.error('Paste or type a video link.');
+    if (text.isEmpty) return _ParseResult.error(anyKind ? 'Paste or type a link.' : 'Paste or type a video link.');
     if (_lineBreaks.hasMatch(text)) return const _ParseResult.error('Enter one link at a time.');
     if (_localPath.hasMatch(text)) {
-      return const _ParseResult.error('That looks like a file on this device. Use Open File to play it.');
+      return _ParseResult.error(anyKind
+          ? 'That looks like a file on this device. Use Open file instead.'
+          : 'That looks like a file on this device. Use Open File to play it.');
     }
 
     final prefix = _schemePrefix.firstMatch(text);
@@ -62,9 +73,9 @@ class MediaUrl {
 
     final scheme = uri.scheme.toLowerCase();
     if (!supportedSchemes.contains(scheme)) {
-      return _ParseResult.error('Links starting with "$scheme:" can\'t be played here.');
+      return _ParseResult.error('Links starting with "$scheme:" can\'t be ${anyKind ? 'opened' : 'played'} here.');
     }
-    if (scheme == 'file') return _parseFile(uri);
+    if (scheme == 'file') return _parseFile(uri, anyKind: anyKind);
 
     if (uri.hasPort && (uri.port < 1 || uri.port > 65535)) return const _ParseResult.error(_invalidMessage);
     final host = uri.host;
@@ -78,14 +89,16 @@ class MediaUrl {
       final looksLikeHost = host == 'localhost' || host.contains('.') || host.contains(':');
       if (!looksLikeHost) return const _ParseResult.error(_invalidMessage);
       final lastLabel = host.split('.').last.toLowerCase();
-      if (uri.pathSegments.every((s) => s.isEmpty) && _mediaExtensions.contains(lastLabel)) {
-        return const _ParseResult.error(
-            'That looks like a file name. Enter the full link, like https://example.com/video.mp4');
+      final fileLike = _mediaExtensions.contains(lastLabel) || (anyKind && _unsupportedExtensions.contains(lastLabel));
+      if (uri.pathSegments.every((s) => s.isEmpty) && fileLike) {
+        return _ParseResult.error(anyKind
+            ? 'That looks like a file name. Enter the full link, like https://example.com/file.pdf'
+            : 'That looks like a file name. Enter the full link, like https://example.com/video.mp4');
       }
     }
 
     final lastSegment = uri.pathSegments.where((s) => s.isNotEmpty).lastOrNull;
-    if (lastSegment != null && lastSegment.contains('.')) {
+    if (!anyKind && lastSegment != null && lastSegment.contains('.')) {
       final ext = lastSegment.split('.').last.toLowerCase();
       if (_unsupportedExtensions.contains(ext)) {
         return _ParseResult.error(
@@ -97,7 +110,7 @@ class MediaUrl {
     return _ParseResult.ref(MediaRef(id: url, title: _titleFor(uri), pathOrUri: url, isRemote: true));
   }
 
-  static _ParseResult _parseFile(Uri uri) {
+  static _ParseResult _parseFile(Uri uri, {required bool anyKind}) {
     final String path;
     try {
       path = uri.toFilePath();
@@ -106,7 +119,7 @@ class MediaUrl {
     }
     final name = uri.pathSegments.where((s) => s.isNotEmpty).lastOrNull;
     if (name == null) return const _ParseResult.error(_invalidMessage);
-    if (name.contains('.')) {
+    if (!anyKind && name.contains('.')) {
       final ext = name.split('.').last.toLowerCase();
       if (_unsupportedExtensions.contains(ext)) {
         return _ParseResult.error(

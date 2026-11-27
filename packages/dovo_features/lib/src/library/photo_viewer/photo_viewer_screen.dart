@@ -10,7 +10,7 @@
 //   viewer past a short distance (or a flick), springing back otherwise; Escape or Close leaves;
 // * the top bar names the photo, its position ("3 of 20"), shows the Live Photo indicator, starts
 //   the slideshow (3 s per photo, crossfading) and opens the ⋯ menu: Copy to…, Save to Photos and
-//   Save rotated copy for Dovo photos;
+//   Save rotated copy for Dovo photos, and Share on Wi-Fi (this photo or all open here, S11);
 // * the bottom toolbar holds Share, Favourite, File info, Rotate and Delete
 //   (photo_viewer_actions.dart decides which are shown: hidden, not disabled). Rotate turns the
 //   photo on screen only; "Save rotated copy" writes a new file next to it (photo_rotation.dart);
@@ -35,6 +35,7 @@ import '../files/library_store_providers.dart';
 import '../home/home_callbacks.dart';
 import '../import/import_providers.dart';
 import '../organise/organise_providers.dart';
+import '../../share/wifi_share_entries.dart' show wifiSharePhotoMenu;
 import '../photos/photo_grid_item.dart';
 import '../thumbs/library_thumbnail.dart';
 import '../thumbs/thumb_key.dart';
@@ -63,12 +64,14 @@ const double photoViewerDismissDistance = 110;
 const double photoViewerDismissVelocity = 900;
 
 /// Opens [photos] at [index] in the viewer. [onEditPhoto] defaults to the Home's
-/// (`HomeCallbacksScope`) callback at [context].
+/// (`HomeCallbacksScope`) callback at [context]; [extraMenu] adds rows to the ⋯ menu (a linked
+/// photo's Save to Dovo).
 Future<void> openPhotoViewer(
   BuildContext context,
   List<PhotoGridItem> photos,
   int index, {
   ValueChanged<PhotoMediaItem>? onEditPhoto,
+  PhotoViewerExtraMenu? extraMenu,
 }) {
   if (photos.isEmpty) return Future<void>.value();
   final edit = onEditPhoto ?? HomeCallbacksScope.of(context).onEditPhoto;
@@ -78,10 +81,13 @@ Future<void> openPhotoViewer(
     opaque: false,
     transitionDuration: disable ? Duration.zero : DovoMotion.normal,
     reverseTransitionDuration: disable ? Duration.zero : DovoMotion.fast,
-    pageBuilder: (context, _, __) => PhotoViewerScreen(photos: photos, initialIndex: index, onEditPhoto: edit),
+    pageBuilder: (context, _, __) => PhotoViewerScreen(photos: photos, initialIndex: index, onEditPhoto: edit, extraMenu: extraMenu),
     transitionsBuilder: (context, animation, _, child) => FadeTransition(opacity: animation, child: child),
   ));
 }
+
+/// Rows a caller adds to the viewer's ⋯ menu for the photo on screen.
+typedef PhotoViewerExtraMenu = List<DovoMenuEntry> Function(BuildContext context, PhotoViewerEntry entry);
 
 /// The fullscreen photo viewer.
 class PhotoViewerScreen extends ConsumerStatefulWidget {
@@ -92,6 +98,7 @@ class PhotoViewerScreen extends ConsumerStatefulWidget {
     this.initialIndex = 0,
     this.onEditPhoto,
     this.fullResolution = true,
+    this.extraMenu,
   });
 
   /// The photos, in the order of the grid that opened the viewer.
@@ -105,6 +112,9 @@ class PhotoViewerScreen extends ConsumerStatefulWidget {
 
   /// Whether zoomed photos load their full-resolution layer.
   final bool fullResolution;
+
+  /// Extra ⋯ menu rows (after the viewer's own).
+  final PhotoViewerExtraMenu? extraMenu;
 
   @override
   ConsumerState<PhotoViewerScreen> createState() => PhotoViewerScreenState();
@@ -316,6 +326,18 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
           subtitle: 'A new file; the original stays as it is',
           onTap: () => unawaited(saveRotatedCopy(entry)),
         ),
+      // S11: Share on Wi-Fi, this photo or every photo open here.
+      ...wifiSharePhotoMenu(
+        context,
+        ref,
+        photo: () => entry.toPhotoMediaItem(store: ref.read(libraryStoreProvider)),
+        albumLength: _photos.length,
+        album: () {
+          final store = ref.read(libraryStoreProvider);
+          return [for (final p in _photos) resolvePhotoViewerEntry(p, store: store).toPhotoMediaItem(store: store)];
+        },
+      ),
+      ...?widget.extraMenu?.call(context, entry),
     ];
   }
 

@@ -76,7 +76,7 @@ final class InboxHostApiImpl: InboxHostApi {
     #if os(iOS)
     run(completion) { store in
       store.listBatches().map { b in
-        InboxBatchMsg(batchId: b.batchId, createdAtMs: b.createdAtMs, complete: b.complete, targetFolderId: b.targetFolderId,
+        InboxBatchMsg(batchId: b.batchId, createdAtMs: b.createdAtMs, complete: b.complete, targetFolderId: b.targetFolderId, openOnly: b.openOnly,
                       files: b.files.map { InboxFileMsg(relativePath: $0.relativePath, displayName: $0.displayName, uti: $0.uti, mimeType: $0.mimeType, sizeBytes: $0.sizeBytes) })
       }
     }

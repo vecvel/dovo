@@ -8,6 +8,8 @@
 // EXTENDED: HOM-31 (PDF compress: "Compress…" in the PDF viewer's menu and in HOM-22's file menu
 // of a PDF, shown when the platform lists the compress tool; the result is imported as a NEW
 // library file "<name> (compressed).pdf" next to the original, which is never modified.)
+// EXTENDED: §3B Open any link (documents fetched from a link open through [openLinkDocument] with
+// Save to Dovo in the top bar; [contextInsideOverlay] also serves incoming links in app.dart.)
 //
 // S3 wiring (BUILD_PLAN v1.2 §1A, slice S3 "Documents: view and share-in"; the slice's share of
 // INT-103): the Documents tab, the viewers and Open with / the iOS Share Extension, composed at the
@@ -42,7 +44,9 @@ import 'package:dovo_documents/dovo_documents.dart';
 import 'package:dovo_domain/dovo_domain.dart' as domain show LibraryFolder;
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/files_home.dart';
+import 'package:dovo_features/links.dart' show LinkFile, linkDocumentOpenerProvider;
 import 'package:dovo_features/player_actions.dart';
+import 'package:dovo_features/share.dart' show WifiShareLabels, shareOnWifi, wifiShareOffered;
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_library_native/dovo_library_native.dart' show IncomingAction, NativeBackupFlags, NativeInbox;
 import 'package:dovo_pdf/dovo_pdf.dart'
@@ -167,8 +171,16 @@ typedef ProviderRead = T Function<T>(ProviderListenable<T> provider);
 /// viewers, the file-out port and Recents (Dovo folder entries only). With [fileMenuItem] (a
 /// Dovo folder entry) every viewer's top bar ends with a "File actions" button: HOM-22's
 /// Share, Open in another app, Save out, Copy to, Favourite and File info (FIX-S3Q-1); without one
-/// it ends with an Info button that opens Media info with the file.
-Future<void> openDocumentViewer(BuildContext context, ProviderRead read, ViewerFile file, {MediaItem? fileMenuItem, PdfViewerStartTool? startWith}) {
+/// it ends with an Info button that opens Media info with the file, after [extraActions] (a
+/// linked document's Save to Dovo).
+Future<void> openDocumentViewer(
+  BuildContext context,
+  ProviderRead read,
+  ViewerFile file, {
+  MediaItem? fileMenuItem,
+  PdfViewerStartTool? startWith,
+  List<Widget> extraActions = const [],
+}) {
   final setup = read(documentViewerSetupProvider);
   final fileOut = read(fileOutPortProvider);
   final record = read(recordLibraryOpenProvider);
@@ -188,6 +200,7 @@ Future<void> openDocumentViewer(BuildContext context, ProviderRead read, ViewerF
         child: _withFileMenu(
           fileMenuItem,
           file,
+          extraActions,
           withPdfTools(startWith: startWith, read, DocumentViewer(
             key: const ValueKey('s3-document-viewer'),
             file: file,
@@ -204,6 +217,26 @@ Future<void> openDocumentViewer(BuildContext context, ProviderRead read, ViewerF
   ));
 }
 
+/// The viewer file of a document fetched from a link (§3B: Open any link).
+ViewerFile viewerFileOfLink(LinkFile file) {
+  final type = documentTypeOf(file.name);
+  final c = classify(mime: file.mimeType, fileName: file.name);
+  return ViewerFile(
+    path: file.path,
+    displayName: file.name,
+    kind: FileKind.document,
+    docKind: file.docKind ?? c.docKind ?? DocumentKind.other,
+    sizeBytes: file.sizeBytes,
+    mime: file.mimeType ?? type.mime,
+    uti: type.uti,
+  );
+}
+
+/// Shows a document fetched from a link in the viewer router's viewer, with [saveAction] (Save to
+/// Dovo) before Info ([linkDocumentOpenerProvider]).
+Future<void> openLinkDocument(BuildContext context, ProviderRead read, LinkFile file, {Widget? saveAction}) =>
+    openDocumentViewer(context, read, viewerFileOfLink(file), extraActions: [if (saveAction != null) saveAction]);
+
 /// The file actions a viewer's top bar offers: the ones that leave the open file where it is.
 /// Move to, Rename and Delete stay in the row menu.
 const Set<FileAction> viewerFileActions = {
@@ -215,13 +248,14 @@ const Set<FileAction> viewerFileActions = {
   FileAction.info,
 };
 
-Widget _withFileMenu(MediaItem? item, ViewerFile file, Widget viewer) {
-  // A file outside the library (a linked document) has no file menu, so its File info: an Info
-  // button opens Media info with it instead.
+Widget _withFileMenu(MediaItem? item, ViewerFile file, List<Widget> extraActions, Widget viewer) {
+  // A file outside the library (a linked-folder document, a link) has no file menu, so its File
+  // info: an Info button opens Media info with it instead.
   if (item == null) {
     if (file.path.isEmpty) return viewer;
     return DocumentHostActions(
       actions: [
+        ...extraActions,
         Builder(
           key: const ValueKey('viewer-media-info'),
           builder: (context) => DovoIconButton(
@@ -277,6 +311,18 @@ Future<void> showViewerFileMenu(BuildContext context, WidgetRef ref, MediaItem i
                 leading: DovoIconTile(fileActionIcon(action, favourite: favourite)),
                 title: fileActionLabel(action, capabilities: port?.capabilities, favourite: favourite),
                 onTap: () => Navigator.of(sheetContext).pop(action),
+              ),
+            // S11: Share on Wi-Fi for the open document (PDF and what a browser shows open in the
+            // page; the rest is offered as a download).
+            if (wifiShareOffered(ref))
+              DovoListTile(
+                key: const ValueKey('viewer-wifi-share'),
+                leading: const DovoIconTile(DovoIcons.network),
+                title: WifiShareLabels.share,
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  unawaited(shareOnWifi(context, ref, [item]));
+                },
               ),
           ],
         ),
@@ -520,6 +566,8 @@ List<Override> documentsOverrides({
   if (appGroup != null && excludeStagingFromBackup) unawaited(_prepareStaging(staging));
   return [
     documentViewerSetupProvider.overrideWith((ref) => viewers ?? documentViewerSetupFor(platform, pdf: pdf, compress: pdfCompressLauncher(ref.read))),
+    // §3B: documents fetched from a link open in the same viewers.
+    linkDocumentOpenerProvider.overrideWithValue(openLinkDocument),
     ..._compressOverrides(platform, pdf: pdf, engine: compressEngine),
     linkedDocumentsProvider.overrideWith((ref) => ref.watch(linkedDocumentScanProvider).valueOrNull ?? const <DocumentItem>[]),
     if (appGroup != null) ...[
@@ -605,7 +653,7 @@ void installIncomingDocumentOpen(GlobalKey<NavigatorState> navigator, {required 
       // The navigator's own context (and the Overlay's, and its theater's) sits above the
       // navigator's Overlay, where a toast finds no overlay and is dropped: show it from a
       // context inside one of the overlay's entries.
-      final c = _insideOverlayOf(navigator);
+      final c = contextInsideOverlay(navigator);
       if (c != null && c.mounted) {
         DovoToast.show(c, incomingOpenFailedMessage, kind: DovoToastKind.error, icon: DovoIcons.error);
       }
@@ -614,8 +662,11 @@ void installIncomingDocumentOpen(GlobalKey<NavigatorState> navigator, {required 
   // A video handed to Dovo (Open with from Files, another app) asks first: play it now, or keep a
   // copy in Dovo and play that (owner 2026-11-23). Photos and documents keep their import-and-view.
   IncomingMediaBridge.interceptor = (media) async {
-    // "Open in Dovo" from the Share Extension: its items are in the inbox; open the batch's first
-    // item once the inbox import has kept them in the library.
+    // "Open in Dovo" from the Share Extension shows its items without keeping them: the app root
+    // does that (it plays a shared video).
+    if (sharedViewBatchOf(media) != null) return false;
+    // "Save to Dovo": its items are in the inbox; open the batch's first item once the inbox import
+    // has kept them in the library.
     if (sharedOpenBatchOf(media) case final batch?) {
       requestSharedOpen(batch, container(), open);
       return true;
@@ -626,7 +677,7 @@ void installIncomingDocumentOpen(GlobalKey<NavigatorState> navigator, {required 
   };
 }
 
-/// Opens the first item of the Share Extension batch [batch] ("Open in Dovo"): at once when the
+/// Opens the first item of the Share Extension batch [batch] ("Save to Dovo"): at once when the
 /// inbox already imported it, else when the inbox run that imports it reports to
 /// [InboxImportHost]. A running import (the Home is built) is asked to run now; before that (a cold
 /// start) the Home's first run picks the batch up.
@@ -660,7 +711,7 @@ Future<bool> _playOrImportIncomingVideo(
   final name = path.split(RegExp(r'[\\/]')).last;
   final dot = name.lastIndexOf('.');
   if (dot < 0 || !_incomingVideoExtensions.contains(name.substring(dot + 1).toLowerCase())) return false;
-  final c = _insideOverlayOf(navigator);
+  final c = contextInsideOverlay(navigator);
   if (c == null || !c.mounted) return false;
   final choice = await showDovoDialog<String>(
     c,
@@ -692,7 +743,7 @@ Future<bool> _playOrImportIncomingVideo(
     ));
     final entry = item.entry ?? item.duplicateOf;
     if (entry == null) return false;
-    final t = _insideOverlayOf(navigator);
+    final t = contextInsideOverlay(navigator);
     if (t != null && t.mounted) {
       DovoToast.show(
         t,
@@ -708,8 +759,9 @@ Future<bool> _playOrImportIncomingVideo(
   }
 }
 
-/// A context inside the Overlay of [navigator] (one `Overlay.maybeOf` resolves), or null.
-BuildContext? _insideOverlayOf(GlobalKey<NavigatorState> navigator) {
+/// A context inside the Overlay of [navigator] (one `Overlay.maybeOf` resolves), or null: where
+/// incoming files and links show their dialogs and toasts.
+BuildContext? contextInsideOverlay(GlobalKey<NavigatorState> navigator) {
   final overlay = navigator.currentState?.overlay?.context;
   if (overlay == null || !overlay.mounted) return null;
   // Breadth-first and shallow: the first entry's element is a few levels below the Overlay.

@@ -1953,6 +1953,8 @@ struct InboxBatchMsg: Hashable, CustomStringConvertible {
   var complete: Bool
   /// The Dovo folder the user picked in the extension (`fd_…`), if any.
   var targetFolderId: String? = nil
+  /// "Open in Dovo": shown by the app, never imported.
+  var openOnly: Bool? = nil
   var files: [InboxFileMsg]
 
 
@@ -1962,13 +1964,15 @@ struct InboxBatchMsg: Hashable, CustomStringConvertible {
     let createdAtMs = pigeonVar_list[1] as! Int64
     let complete = pigeonVar_list[2] as! Bool
     let targetFolderId: String? = nilOrValue(pigeonVar_list[3])
-    let files = pigeonVar_list[4] as! [InboxFileMsg]
+    let openOnly: Bool? = nilOrValue(pigeonVar_list[4])
+    let files = pigeonVar_list[5] as! [InboxFileMsg]
 
     return InboxBatchMsg(
       batchId: batchId,
       createdAtMs: createdAtMs,
       complete: complete,
       targetFolderId: targetFolderId,
+      openOnly: openOnly,
       files: files
     )
   }
@@ -1978,6 +1982,7 @@ struct InboxBatchMsg: Hashable, CustomStringConvertible {
       createdAtMs,
       complete,
       targetFolderId,
+      openOnly,
       files,
     ]
   }
@@ -1985,7 +1990,7 @@ struct InboxBatchMsg: Hashable, CustomStringConvertible {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return LibraryApiPigeonInternal.deepEquals(lhs.batchId, rhs.batchId) && LibraryApiPigeonInternal.deepEquals(lhs.createdAtMs, rhs.createdAtMs) && LibraryApiPigeonInternal.deepEquals(lhs.complete, rhs.complete) && LibraryApiPigeonInternal.deepEquals(lhs.targetFolderId, rhs.targetFolderId) && LibraryApiPigeonInternal.deepEquals(lhs.files, rhs.files)
+    return LibraryApiPigeonInternal.deepEquals(lhs.batchId, rhs.batchId) && LibraryApiPigeonInternal.deepEquals(lhs.createdAtMs, rhs.createdAtMs) && LibraryApiPigeonInternal.deepEquals(lhs.complete, rhs.complete) && LibraryApiPigeonInternal.deepEquals(lhs.targetFolderId, rhs.targetFolderId) && LibraryApiPigeonInternal.deepEquals(lhs.openOnly, rhs.openOnly) && LibraryApiPigeonInternal.deepEquals(lhs.files, rhs.files)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -1994,11 +1999,12 @@ struct InboxBatchMsg: Hashable, CustomStringConvertible {
     LibraryApiPigeonInternal.deepHash(value: createdAtMs, hasher: &hasher)
     LibraryApiPigeonInternal.deepHash(value: complete, hasher: &hasher)
     LibraryApiPigeonInternal.deepHash(value: targetFolderId, hasher: &hasher)
+    LibraryApiPigeonInternal.deepHash(value: openOnly, hasher: &hasher)
     LibraryApiPigeonInternal.deepHash(value: files, hasher: &hasher)
   }
 
   public var description: String {
-    return "InboxBatchMsg(batchId: \(String(describing: batchId)), createdAtMs: \(String(describing: createdAtMs)), complete: \(String(describing: complete)), targetFolderId: \(String(describing: targetFolderId)), files: \(String(describing: files)))"
+    return "InboxBatchMsg(batchId: \(String(describing: batchId)), createdAtMs: \(String(describing: createdAtMs)), complete: \(String(describing: complete)), targetFolderId: \(String(describing: targetFolderId)), openOnly: \(String(describing: openOnly)), files: \(String(describing: files)))"
   }
 }
 

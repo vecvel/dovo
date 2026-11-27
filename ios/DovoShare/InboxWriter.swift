@@ -9,6 +9,7 @@
 //                                       the whole file in memory, so a 2 GB video stays under the
 //                                       extension memory limit)
 //   Inbox/<batchId>/manifest.json       {"format":"dovo.inbox","schema":1,"createdAt":<ms>,
+//                                        "openOnly":true (Open in Dovo: shown, never imported),
 //                                        "items":[{"file","name","uti","size","targetFolderId"}]}
 //
 // Until `finish()` writes the manifest the batch is incomplete: the app never imports it and
@@ -29,13 +30,26 @@ enum DovoAppGroup {
   /// The Darwin notification the app's plugin listens for (an `inboxChanged` library event).
   static let inboxChangedNotification = "com.vecvel.dovo.inboxChanged"
 
-  /// The link "Open in Dovo" opens once batch [batchId] is complete: the app imports the batch as
-  /// for "Save to Dovo" and opens its first item (lib/wiring/shared_open_wiring.dart).
-  static func openSharedURL(batchId: String) -> URL? {
+  /// The link the app opens once batch [batchId] is complete (lib/wiring/shared_open_wiring.dart):
+  /// with [view] ("Open in Dovo") the app shows the items without keeping them; without it ("Save to
+  /// Dovo") it imports the batch and opens its first item.
+  static func openSharedURL(batchId: String, view: Bool) -> URL? {
     var components = URLComponents()
     components.scheme = "dovo"
     components.host = "open-shared"
-    components.queryItems = [URLQueryItem(name: "batch", value: batchId)]
+    components.queryItems = [URLQueryItem(name: "batch", value: batchId)] + (view ? [URLQueryItem(name: "mode", value: "view")] : [])
+    return components.url
+  }
+
+  /// The link that opens a shared web [link] in the app: `dovo://open?url=<link>`, the link fully
+  /// percent-encoded so its own query (`&`, `=`, `+`) survives.
+  static func openLinkURL(_ link: URL) -> URL? {
+    let unreserved = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
+    guard let value = link.absoluteString.addingPercentEncoding(withAllowedCharacters: unreserved) else { return nil }
+    var components = URLComponents()
+    components.scheme = "dovo"
+    components.host = "open"
+    components.percentEncodedQueryItems = [URLQueryItem(name: "url", value: value)]
     return components.url
   }
 }
@@ -68,6 +82,8 @@ final class InboxWriter {
   let batchId: String
   /// The folder the batch lands in (nil: `Imported`); the share sheet may change it until [finish].
   var targetFolderId: String?
+  /// True for "Open in Dovo": the app shows the items and never imports the batch.
+  var openOnly = false
   private let createdAt: Date
   private let fm = FileManager.default
   private(set) var items: [InboxWrittenItem] = []
@@ -174,6 +190,7 @@ final class InboxWriter {
       "format": InboxWriter.manifestFormat,
       "schema": 1,
       "createdAt": Int64((createdAt.timeIntervalSince1970 * 1000).rounded()),
+      "openOnly": openOnly,
       "items": items.map { item -> [String: Any] in
         var m: [String: Any] = ["file": item.file, "name": item.name, "size": item.size]
         if let uti = item.uti { m["uti"] = uti }

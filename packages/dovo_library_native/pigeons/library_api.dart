@@ -667,6 +667,9 @@ class InboxBatchMsg {
 
   /// The Dovo folder the user picked in the extension (`fd_…`), if any.
   String? targetFolderId;
+
+  /// "Open in Dovo": shown by the app, never imported.
+  bool? openOnly;
   List<InboxFileMsg> files;
 }
 

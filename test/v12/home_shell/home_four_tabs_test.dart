@@ -251,6 +251,41 @@ void main() {
       await finishHome(tester, env);
     });
 
+    testWidgets('the Videos tab: the Playlists row heads it, the videos follow with no title of their own', (tester) async {
+      final env = await LibraryTestEnv.create();
+      await seedFixedLibrary(env);
+      final opened = <String>[];
+      await tester.pumpWidget(libraryTestApp(env, VideosTab(onOpenPlayer: () {}, onOpenPlaylist: opened.add)));
+      await pumpFrames(tester);
+      final row = find.byKey(const ValueKey('home-playlists-row'));
+      expect(row, findsOneWidget);
+      expect(find.descendant(of: row, matching: find.text('Playlists')), findsOneWidget);
+      expect(find.descendant(of: row, matching: find.byType(HomePlaylistCard)), findsNWidgets(3));
+      expect(find.text('All videos'), findsNothing, reason: 'the videos keep no header');
+      await finishHome(tester, env);
+    });
+
+    testWidgets('without the playlist callback the Videos tab shows just the videos', (tester) async {
+      final env = await LibraryTestEnv.create();
+      await seedFixedLibrary(env);
+      await tester.pumpWidget(libraryTestApp(env, const VideosTab()));
+      await pumpFrames(tester);
+      expect(find.byKey(const ValueKey('home-playlists-row')), findsNothing);
+      await finishHome(tester, env);
+    });
+
+    testWidgets('the + menu offers New playlist on Home and Videos only', (tester) async {
+      final env = await _pump(tester, _home(_Calls(), slots: _editorSlots()));
+      for (final (tab, offered) in [(HomeTab.home, true), (HomeTab.videos, true), (HomeTab.photos, false)]) {
+        await _tapTab(tester, tab);
+        await _tapKey(tester, 'home-import');
+        expect(find.text('New playlist'), offered ? findsOneWidget : findsNothing, reason: '$tab');
+        await tester.tapAt(const Offset(4, 400));
+        await pumpFrames(tester, count: 6);
+      }
+      await finishHome(tester, env);
+    });
+
     testWidgets('the Playlists screen: the cards, New in the top bar and the card menu', (tester) async {
       final calls = _Calls();
       final env = await _pump(tester, _home(calls));

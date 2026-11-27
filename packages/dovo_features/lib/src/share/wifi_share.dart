@@ -1,11 +1,13 @@
-// OWNER: SHR-03, SHR-04, SHR-06
+// OWNER: SHR-03, SHR-04, SHR-06, SHR-09
 //
-// Share on Wi-Fi (docs/v1.2/BUILD_PLAN.md §1C): the port the app implements, and the controllers
-// of the three parts: sharing what plays (host), the Nearby list (join), and Watch together (a
-// viewer following the host's playback). Local network only; nothing is shared until the person
+// Share on Wi-Fi (docs/v1.2/BUILD_PLAN.md §1C, ENGINE_TODO §3B): the port the app implements, and
+// the controllers of the three parts: sharing (host: what plays, a photo or an album, a document,
+// or a selection from the Home), the Nearby list (join), and Watch together (a viewer following
+// the host's playback of one shared video). Local network only; nothing is shared until the person
 // starts a share. The port is null where the platform has no share server (the feature hides).
 
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dovo_domain/dovo_domain.dart';
@@ -14,20 +16,30 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../controllers/player_controller.dart';
 import '../controllers/providers.dart';
 import '../more/profile_controller.dart' show profileProvider;
+import 'wifi_share_items.dart';
 
-/// The platform's share server, Nearby browser and Watch together connection.
+/// The platform's share server, Nearby browser, Watch together connection and downloads.
 abstract class WifiSharePort {
   /// Raw events: `nearby` {shares}, `joinRequest` {id, name}, `joinExpired` {id}, `viewers`
   /// {viewers}, `viewerRequest` {action, position, viewer}.
   Stream<Map<String, Object?>> get events;
 
-  /// Starts sharing the file at [path]; the browser link, or null without a local network.
+  /// Starts sharing [items] as [title]; the browser link, or null without a local network.
   Future<String?> start({
-    required String path,
+    required List<WifiShareItem> items,
     required String title,
-    required Duration duration,
     required String hostName,
     required bool viewerControl,
+  });
+
+  /// Downloads [url] (a shared item) to [destination], resuming a part an earlier try left;
+  /// [onProgress] gets the bytes so far and the total; [cancelled] is asked as it goes. Throws
+  /// [WifiShareDownloadException].
+  Future<void> download(
+    String url,
+    String destination, {
+    void Function(int received, int? total)? onProgress,
+    bool Function()? cancelled,
   });
 
   /// Stops the share.
@@ -67,42 +79,74 @@ abstract class WifiSharePort {
   Future<void> request(String base, {required String action, required Duration position});
 }
 
-/// What an allowed join returns.
+/// Why a download of a shared item stopped.
+enum WifiShareDownloadFailure { network, server, disk, cancelled }
+
+/// A download of a shared item that stopped.
+class WifiShareDownloadException implements Exception {
+  const WifiShareDownloadException(this.reason);
+
+  final WifiShareDownloadFailure reason;
+
+  @override
+  String toString() => 'WifiShareDownloadException(${reason.name})';
+}
+
+/// What an allowed join returns: the viewer's base URL and the shared items.
 class WifiShareJoin {
-  const WifiShareJoin({required this.base, required this.file, required this.title, required this.duration});
+  const WifiShareJoin({required this.base, required this.title, required this.items, this.host = ''});
 
   /// The viewer's own base URL (ends in "/").
   final String base;
-
-  /// The file's path below [base].
-  final String file;
   final String title;
-  final Duration duration;
 
-  /// The URL the player opens.
-  String get playUrl => '$base$file';
+  /// The host's name for itself.
+  final String host;
+  final List<SharedItem> items;
+
+  /// One shared video: it plays, and Watch together follows the host.
+  bool get isSingleVideo => items.length == 1 && items.single.kind == SharedKind.video;
+
+  /// The URL the player opens for a single video.
+  String get playUrl => items.first.url(base);
+
+  /// A single video's length.
+  Duration get duration => items.first.duration;
 
   /// Builds the join from the platform's answer.
   static WifiShareJoin? fromMap(Map<String, Object?>? map) {
-    final base = map?['base'], file = map?['file'];
-    if (base is! String || file is! String) return null;
-    return WifiShareJoin(
-      base: base,
-      file: file,
-      title: map?['title'] as String? ?? '',
-      duration: Duration(milliseconds: (map?['durationMs'] as num?)?.toInt() ?? 0),
-    );
+    final base = map?['base'];
+    if (base is! String || base.isEmpty) return null;
+    final items = [
+      for (final raw in (map?['items'] as List?) ?? const <Object?>[])
+        if (SharedItem.fromMap(raw) case final item?) item,
+    ];
+    if (items.isEmpty) return null;
+    return WifiShareJoin(base: base, title: map?['title'] as String? ?? '', host: map?['host'] as String? ?? '', items: items);
   }
 }
 
 /// A share found on the network.
 class NearbyShare {
-  const NearbyShare({required this.id, required this.host, required this.title, required this.duration});
+  const NearbyShare({
+    required this.id,
+    required this.host,
+    required this.title,
+    required this.duration,
+    this.kind,
+    this.count = 1,
+  });
 
   final String id;
   final String host;
   final String title;
   final Duration duration;
+
+  /// The one kind of a single item; null for a set of items.
+  final SharedKind? kind;
+
+  /// How many items it shares.
+  final int count;
 }
 
 /// Someone watching the share.
@@ -146,6 +190,7 @@ class WifiShareState {
     this.link,
     this.title,
     this.media,
+    this.items = const [],
     this.viewers = const [],
     this.viewerControl = false,
     this.starting = false,
@@ -156,8 +201,11 @@ class WifiShareState {
   final String? link;
   final String? title;
 
-  /// What is shared.
+  /// What plays, when the player shares it (Watch together follows the player).
   final MediaRef? media;
+
+  /// The shared files.
+  final List<WifiShareItem> items;
   final List<ShareViewer> viewers;
   final bool viewerControl;
   final bool starting;
@@ -169,10 +217,11 @@ class WifiShareState {
   /// Whether a share is on.
   bool get active => link != null;
 
+  /// One video that plays here: viewers can watch it together.
+  bool get watchTogether => media != null;
+
   WifiShareState copyWith({
     String? link,
-    String? title,
-    MediaRef? media,
     List<ShareViewer>? viewers,
     bool? viewerControl,
     bool? starting,
@@ -180,8 +229,9 @@ class WifiShareState {
   }) =>
       WifiShareState(
         link: link ?? this.link,
-        title: title ?? this.title,
-        media: media ?? this.media,
+        title: title,
+        media: media,
+        items: items,
         viewers: viewers ?? this.viewers,
         viewerControl: viewerControl ?? this.viewerControl,
         starting: starting ?? this.starting,
@@ -189,7 +239,8 @@ class WifiShareState {
       );
 }
 
-/// Shares what plays with people on the same Wi-Fi and keeps them in step with the player.
+/// Shares files with people on the same Wi-Fi; a video shared from the player keeps them in step
+/// with it (Watch together).
 class WifiShareController extends StateNotifier<WifiShareState> {
   WifiShareController(this._port, this._ref) : super(const WifiShareState()) {
     _events = _port?.events.listen(_onEvent);
@@ -205,6 +256,7 @@ class WifiShareController extends StateNotifier<WifiShareState> {
   PlaybackStatus? _lastStatus;
   double? _lastSpeed;
   Duration _lastPosition = Duration.zero;
+  Directory? _scratch;
 
   /// Join requests as they arrive (the app asks its person to allow or decline).
   Stream<ShareJoinRequest> get joinRequests => _requests.stream;
@@ -212,29 +264,47 @@ class WifiShareController extends StateNotifier<WifiShareState> {
   /// Join requests that timed out before an answer (their prompt closes).
   Stream<String> get expiredRequests => _expired.stream;
 
+  /// Whether Share on Wi-Fi is available here (the platform has the share server).
+  bool get available => _port != null;
+
   /// Whether [media] can be shared: a file on this device, with the share server present.
   bool canShare(MediaRef? media) => _port != null && media != null && !media.isRemote;
 
-  /// Starts sharing [media]; false when there is no local network (or it can't be shared).
+  /// Starts sharing [media] from the player; false when there is no local network (or it can't
+  /// be shared).
   Future<bool> start(MediaRef media) async {
+    if (media.isRemote) return false;
+    final started = await _start([WifiShareItem.ofMedia(media)], title: media.title, media: media);
+    if (started) _followPlayer();
+    return started;
+  }
+
+  /// Starts sharing [items] as [title]; [scratch] (copies made for the share) is deleted when the
+  /// share stops. False when there is no local network.
+  Future<bool> startItems(List<WifiShareItem> items, {String? title, Directory? scratch}) async {
+    final started = await _start(items, title: title ?? wifiShareTitleOf(items), scratch: scratch);
+    if (!started) await _deleteQuietly(scratch);
+    return started;
+  }
+
+  Future<bool> _start(List<WifiShareItem> items, {required String title, MediaRef? media, Directory? scratch}) async {
     final port = _port;
-    if (port == null || media.isRemote) return false;
+    if (port == null || items.isEmpty) return false;
     if (state.active) await stop();
-    state = WifiShareState(starting: true, media: media, title: media.title, viewerControl: state.viewerControl);
+    state = WifiShareState(starting: true, media: media, items: items, title: title, viewerControl: state.viewerControl);
     final link = await port.start(
-      path: media.pathOrUri,
-      title: media.title,
-      duration: media.duration,
+      items: items,
+      title: title,
       hostName: _ref.read(wifiShareDeviceNameProvider),
       viewerControl: state.viewerControl,
     );
     if (!mounted) return false;
     if (link == null) {
-      state = const WifiShareState();
+      state = WifiShareState(viewerControl: state.viewerControl);
       return false;
     }
+    _scratch = scratch;
     state = state.copyWith(link: link, starting: false);
-    _followPlayer();
     return true;
   }
 
@@ -247,6 +317,17 @@ class WifiShareController extends StateNotifier<WifiShareState> {
     final control = state.viewerControl;
     state = WifiShareState(viewerControl: control);
     await _port?.stop();
+    final scratch = _scratch;
+    _scratch = null;
+    await _deleteQuietly(scratch);
+  }
+
+  static Future<void> _deleteQuietly(Directory? dir) async {
+    try {
+      if (dir != null && await dir.exists()) await dir.delete(recursive: true);
+    } on FileSystemException {
+      // The system clears its temporary folder.
+    }
   }
 
   Future<void> setViewerControl(bool allowed) async {
@@ -305,7 +386,7 @@ class WifiShareController extends StateNotifier<WifiShareState> {
             ),
         ]);
       case 'viewerRequest':
-        if (!state.active || !state.viewerControl) return;
+        if (!state.active || !state.viewerControl || !state.watchTogether) return;
         final player = _ref.read(playerControllerProvider.notifier);
         switch (event['action']) {
           case 'play':
@@ -327,6 +408,7 @@ class WifiShareController extends StateNotifier<WifiShareState> {
     unawaited(_requests.close());
     unawaited(_expired.close());
     if (state.active) unawaited(_port?.stop());
+    unawaited(_deleteQuietly(_scratch));
     super.dispose();
   }
 }
@@ -356,6 +438,8 @@ class NearbySharesController extends StateNotifier<List<NearbyShare>> {
             host: s['host'] as String? ?? '',
             title: s['title'] as String? ?? '',
             duration: Duration(milliseconds: (s['durationMs'] as num?)?.toInt() ?? 0),
+            kind: SharedKind.parse(s['kind']),
+            count: (s['count'] as num?)?.toInt() ?? 1,
           ),
       ];
     });

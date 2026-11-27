@@ -2106,6 +2106,7 @@ class InboxBatchMsg {
     required this.createdAtMs,
     required this.complete,
     this.targetFolderId,
+    this.openOnly,
     required this.files,
   });
 
@@ -2119,6 +2120,9 @@ class InboxBatchMsg {
   /// The Dovo folder the user picked in the extension (`fd_…`), if any.
   String? targetFolderId;
 
+  /// "Open in Dovo": shown by the app, never imported.
+  bool? openOnly;
+
   List<InboxFileMsg> files;
 
   List<Object?> _toList() {
@@ -2127,6 +2131,7 @@ class InboxBatchMsg {
       createdAtMs,
       complete,
       targetFolderId,
+      openOnly,
       files,
     ];
   }
@@ -2141,7 +2146,8 @@ class InboxBatchMsg {
       createdAtMs: result[1]! as int,
       complete: result[2]! as bool,
       targetFolderId: result[3] as String?,
-      files: (result[4]! as List<Object?>).cast<InboxFileMsg>(),
+      openOnly: result[4] as bool?,
+      files: (result[5]! as List<Object?>).cast<InboxFileMsg>(),
     );
   }
 
@@ -2154,7 +2160,7 @@ class InboxBatchMsg {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(batchId, other.batchId) && _deepEquals(createdAtMs, other.createdAtMs) && _deepEquals(complete, other.complete) && _deepEquals(targetFolderId, other.targetFolderId) && _deepEquals(files, other.files);
+    return _deepEquals(batchId, other.batchId) && _deepEquals(createdAtMs, other.createdAtMs) && _deepEquals(complete, other.complete) && _deepEquals(targetFolderId, other.targetFolderId) && _deepEquals(openOnly, other.openOnly) && _deepEquals(files, other.files);
   }
 
   @override
@@ -2163,7 +2169,7 @@ class InboxBatchMsg {
 
   @override
   String toString() {
-    return 'InboxBatchMsg(batchId: $batchId, createdAtMs: $createdAtMs, complete: $complete, targetFolderId: $targetFolderId, files: $files)';
+    return 'InboxBatchMsg(batchId: $batchId, createdAtMs: $createdAtMs, complete: $complete, targetFolderId: $targetFolderId, openOnly: $openOnly, files: $files)';
   }
 }
 

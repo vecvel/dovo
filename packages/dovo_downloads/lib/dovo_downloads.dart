@@ -1,10 +1,11 @@
-// OWNER: LNK-02
+// OWNER: LNK-02, SHR-09
 //
-// dovo_downloads: background link downloads on iOS (docs/v1.2/player/LINK_VIDEOS.md). Only the
-// app root (lib/wiring/) imports this library (rule D).
+// dovo_downloads: background link downloads on iOS (docs/v1.2/player/LINK_VIDEOS.md) and resumable
+// byte-range downloads (Share on Wi-Fi's saves, ENGINE_TODO §3B). Only the app root (lib/wiring/)
+// imports this library (rule D).
 
 /// Saves direct video links in a background URLSession: HEAD, network cost, start, cancel,
-/// progress and completion events.
+/// progress and completion events. Downloads files with resume over byte ranges.
 library;
 
 export 'src/link_downloads.dart'
@@ -20,3 +21,4 @@ export 'src/link_downloads.dart'
         NetworkCost,
         linkDownloadsEventChannel,
         linkDownloadsMethodChannel;
+export 'src/range_download.dart' show RangeDownloadException, RangeDownloadFailure, RangeDownloader;
