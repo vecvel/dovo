@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_player/dovo_player.dart';
+import 'package:dovo_features/chrome.dart' show DovoLibraryTopBar;
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
@@ -696,6 +697,9 @@ void main() {
         env,
         DovoPlaylistScreen(name: 'Mix', onBack: () {}, onOpenPlayer: () {}, onRenamed: (_) {}),
       ));
+      await pumpFrames(tester);
+      // Add link sits in the header's ⋯ menu.
+      await tester.tap(find.descendant(of: find.byType(DovoLibraryTopBar), matching: find.byIcon(DovoIcons.more)));
       await pumpFrames(tester);
       await tester.tap(find.text('Add link'));
       await pumpFrames(tester);

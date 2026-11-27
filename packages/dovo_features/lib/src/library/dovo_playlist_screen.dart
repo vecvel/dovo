@@ -153,6 +153,9 @@ class _DovoPlaylistScreenState extends ConsumerState<DovoPlaylistScreen> {
                   icon: DovoIcons.more,
                   tooltip: 'Playlist options',
                   entries: [
+                    DovoMenuItem(label: 'Add videos', icon: DovoIcons.videos, onTap: _addVideos),
+                    DovoMenuItem(label: 'Add link', icon: DovoIcons.link, onTap: _addLink),
+                    const DovoMenuDivider(),
                     DovoMenuItem(label: 'Rename', icon: DovoIcons.edit, onTap: _rename),
                     DovoMenuItem(
                       label: 'Delete playlist',
@@ -207,8 +210,6 @@ class _DovoPlaylistScreenState extends ConsumerState<DovoPlaylistScreen> {
             count: items.length,
             onPlay: () => _playAll(items),
             onShuffle: () => _playAll(items, shuffle: true),
-            onAddVideos: _addVideos,
-            onAddLink: _addLink,
           ),
           itemCount: items.length,
           onReorderItem: (from, to) => _move(items, from, to),
@@ -224,22 +225,33 @@ class _DovoPlaylistScreenState extends ConsumerState<DovoPlaylistScreen> {
                     color: DovoColors.surfaceElevated,
                     borderRadius: DovoRadius.mdAll,
                     shadow: DovoShadow.soft,
-                    child: _row(items, index, divided: false),
+                    child: DovoGroupScope(corners: DovoRadius.mdAll, divided: false, child: _row(items, index)),
                   ),
                 ),
               );
             },
           ),
-          itemBuilder: (context, index) => KeyedSubtree(
-            key: ValueKey(items[index].pathOrUri),
-            child: _row(items, index, divided: index > 0),
-          ),
+          // One grouped card like the Home's Recents: rounded at the list's first and last rows,
+          // dividers between, each row its own piece so drag-to-reorder still works.
+          itemBuilder: (context, index) {
+            final corners = DovoGroupScope.cornersAt(index, items.length, radius: DovoRadius.controlAll);
+            return KeyedSubtree(
+              key: ValueKey(items[index].pathOrUri),
+              child: ClipRRect(
+                borderRadius: corners,
+                child: ColoredBox(
+                  color: DovoColors.surface,
+                  child: DovoGroupScope(corners: corners, divided: index > 0, child: _row(items, index)),
+                ),
+              ),
+            );
+          },
         );
       },
     );
   }
 
-  Widget _row(List<MediaRef> items, int index, {required bool divided}) {
+  Widget _row(List<MediaRef> items, int index) {
     final media = items[index];
     final exists = LibraryRepository.mediaExists(media);
     final resume = ref.read(libraryControllerProvider.notifier).resumeInfoFor(media);
@@ -288,8 +300,7 @@ class _DovoPlaylistScreenState extends ConsumerState<DovoPlaylistScreen> {
         ],
       ),
     );
-    // The row draws the divider above it, under its text.
-    return DovoGroupScope(corners: DovoRadius.controlAll,inCard: false, divided: divided, child: row);
+    return row;
   }
 }
 
@@ -298,15 +309,11 @@ class _PlaylistHeader extends StatelessWidget {
     required this.count,
     required this.onPlay,
     required this.onShuffle,
-    required this.onAddVideos,
-    required this.onAddLink,
   });
 
   final int count;
   final VoidCallback onPlay;
   final VoidCallback onShuffle;
-  final VoidCallback onAddVideos;
-  final VoidCallback onAddLink;
 
   @override
   Widget build(BuildContext context) {
@@ -332,7 +339,7 @@ class _PlaylistHeader extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      count > 1 ? 'Drag the handle to change the order' : 'Add more videos or links anytime',
+                      count > 1 ? 'Drag the handle to change the order' : 'Add more from the ⋯ menu',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: DovoTextStyles.caption,
@@ -357,24 +364,6 @@ class _PlaylistHeader extends StatelessWidget {
                         label: 'Shuffle',
                         icon: DovoIcons.shuffle,
                         onPressed: count > 1 ? onShuffle : null,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: DovoSpacing.sm),
-                  DovoButtonBar(
-                    reverseWhenStacked: false,
-                    children: [
-                      DovoButton.ghost(
-                        label: 'Add videos',
-                        icon: DovoIcons.videos,
-                        size: DovoButtonSize.sm,
-                        onPressed: onAddVideos,
-                      ),
-                      DovoButton.ghost(
-                        label: 'Add link',
-                        icon: DovoIcons.link,
-                        size: DovoButtonSize.sm,
-                        onPressed: onAddLink,
                       ),
                     ],
                   ),
