@@ -312,6 +312,9 @@ lock-screen controls, on the same engine and the same audio session as video.
       - [ ] Matroska, Ogg, RealMedia · MPEG-TS, MPEG-PS, discs · AVI, ASF, WTV · MP4, elementary
             streams, MXF.
       - [ ] Audio decoders, then video decoders.
+      - Paused by the owner 2026-11-27 after FLV. Written but not yet built: the teletext decoder
+        (`codec/teletext.rs`, for the MPEG-TS reader). The lanes' port plans are in the hand-over note
+        of the coordinating session; the FLV fuzz round still has to run.
 - [ ] `dovo_media_engine/android/` (Kotlin + JNI) over the core and `dovo_player/android/`, the
       Kotlin side of the same Pigeon contract; the Android libmpv fallback leaves format by format
       (Android lane).
