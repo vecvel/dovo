@@ -894,6 +894,7 @@ class MediaThumbnailRequestMsg {
     required this.format,
     required this.quality,
     required this.outputPath,
+    this.trimBorders,
   });
 
   /// Caller-chosen id for [ThumbnailHostApi.cancel].
@@ -916,6 +917,10 @@ class MediaThumbnailRequestMsg {
   /// The file to create (in the thumbnail cache, V2-28).
   String outputPath;
 
+  /// The source is a video or a frame of one: black borders baked into the picture (letterbox,
+  /// pillarbox) are trimmed so the thumbnail covers its tile. Photos never set it.
+  bool? trimBorders;
+
   List<Object?> _toList() {
     return <Object?>[
       requestId,
@@ -926,6 +931,7 @@ class MediaThumbnailRequestMsg {
       format,
       quality,
       outputPath,
+      trimBorders,
     ];
   }
 
@@ -943,6 +949,7 @@ class MediaThumbnailRequestMsg {
       format: result[5]! as ThumbnailFormatMsg,
       quality: result[6]! as double,
       outputPath: result[7]! as String,
+      trimBorders: result[8] as bool?,
     );
   }
 
@@ -955,7 +962,7 @@ class MediaThumbnailRequestMsg {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(requestId, other.requestId) && _deepEquals(source, other.source) && _deepEquals(widthPx, other.widthPx) && _deepEquals(heightPx, other.heightPx) && _deepEquals(mode, other.mode) && _deepEquals(format, other.format) && _deepEquals(quality, other.quality) && _deepEquals(outputPath, other.outputPath);
+    return _deepEquals(requestId, other.requestId) && _deepEquals(source, other.source) && _deepEquals(widthPx, other.widthPx) && _deepEquals(heightPx, other.heightPx) && _deepEquals(mode, other.mode) && _deepEquals(format, other.format) && _deepEquals(quality, other.quality) && _deepEquals(outputPath, other.outputPath) && _deepEquals(trimBorders, other.trimBorders);
   }
 
   @override
@@ -964,7 +971,7 @@ class MediaThumbnailRequestMsg {
 
   @override
   String toString() {
-    return 'MediaThumbnailRequestMsg(requestId: $requestId, source: $source, widthPx: $widthPx, heightPx: $heightPx, mode: $mode, format: $format, quality: $quality, outputPath: $outputPath)';
+    return 'MediaThumbnailRequestMsg(requestId: $requestId, source: $source, widthPx: $widthPx, heightPx: $heightPx, mode: $mode, format: $format, quality: $quality, outputPath: $outputPath, trimBorders: $trimBorders)';
   }
 }
 

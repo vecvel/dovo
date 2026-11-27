@@ -968,7 +968,12 @@ data class MediaThumbnailRequestMsg (
   /** Encoder quality 0…1. */
   val quality: Double,
   /** The file to create (in the thumbnail cache, V2-28). */
-  val outputPath: String
+  val outputPath: String,
+  /**
+   * The source is a video or a frame of one: black borders baked into the picture (letterbox,
+   * pillarbox) are trimmed so the thumbnail covers its tile. Photos never set it.
+   */
+  val trimBorders: Boolean? = null
 )
  {
   companion object {
@@ -981,7 +986,8 @@ data class MediaThumbnailRequestMsg (
       val format = pigeonVar_list[5] as ThumbnailFormatMsg
       val quality = pigeonVar_list[6] as Double
       val outputPath = pigeonVar_list[7] as String
-      return MediaThumbnailRequestMsg(requestId, source, widthPx, heightPx, mode, format, quality, outputPath)
+      val trimBorders = pigeonVar_list[8] as Boolean?
+      return MediaThumbnailRequestMsg(requestId, source, widthPx, heightPx, mode, format, quality, outputPath, trimBorders)
     }
   }
   fun toList(): List<Any?> {
@@ -994,6 +1000,7 @@ data class MediaThumbnailRequestMsg (
       format,
       quality,
       outputPath,
+      trimBorders,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -1004,7 +1011,7 @@ data class MediaThumbnailRequestMsg (
       return true
     }
     val other = other as MediaThumbnailRequestMsg
-    return LibraryApiPigeonUtils.deepEquals(this.requestId, other.requestId) && LibraryApiPigeonUtils.deepEquals(this.source, other.source) && LibraryApiPigeonUtils.deepEquals(this.widthPx, other.widthPx) && LibraryApiPigeonUtils.deepEquals(this.heightPx, other.heightPx) && LibraryApiPigeonUtils.deepEquals(this.mode, other.mode) && LibraryApiPigeonUtils.deepEquals(this.format, other.format) && LibraryApiPigeonUtils.deepEquals(this.quality, other.quality) && LibraryApiPigeonUtils.deepEquals(this.outputPath, other.outputPath)
+    return LibraryApiPigeonUtils.deepEquals(this.requestId, other.requestId) && LibraryApiPigeonUtils.deepEquals(this.source, other.source) && LibraryApiPigeonUtils.deepEquals(this.widthPx, other.widthPx) && LibraryApiPigeonUtils.deepEquals(this.heightPx, other.heightPx) && LibraryApiPigeonUtils.deepEquals(this.mode, other.mode) && LibraryApiPigeonUtils.deepEquals(this.format, other.format) && LibraryApiPigeonUtils.deepEquals(this.quality, other.quality) && LibraryApiPigeonUtils.deepEquals(this.outputPath, other.outputPath) && LibraryApiPigeonUtils.deepEquals(this.trimBorders, other.trimBorders)
   }
 
   override fun hashCode(): Int {
@@ -1017,10 +1024,11 @@ data class MediaThumbnailRequestMsg (
     result = 31 * result + LibraryApiPigeonUtils.deepHash(this.format)
     result = 31 * result + LibraryApiPigeonUtils.deepHash(this.quality)
     result = 31 * result + LibraryApiPigeonUtils.deepHash(this.outputPath)
+    result = 31 * result + LibraryApiPigeonUtils.deepHash(this.trimBorders)
     return result
   }
   override fun toString(): String {
-    return "MediaThumbnailRequestMsg(requestId=$requestId, source=$source, widthPx=$widthPx, heightPx=$heightPx, mode=$mode, format=$format, quality=$quality, outputPath=$outputPath)"
+    return "MediaThumbnailRequestMsg(requestId=$requestId, source=$source, widthPx=$widthPx, heightPx=$heightPx, mode=$mode, format=$format, quality=$quality, outputPath=$outputPath, trimBorders=$trimBorders)"
   }
 }
 

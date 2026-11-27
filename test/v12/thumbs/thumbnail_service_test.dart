@@ -73,6 +73,13 @@ void main() {
     expect(gen.started, hasLength(1));
   });
 
+  test('videos and system assets ask for their black borders trimmed, photos never', () async {
+    for (final (i, source) in [(1, '/lib/movie.mkv'), (2, '/lib/clip.MP4'), (3, 'ph:ABC-123'), (4, '/lib/photo.jpg'), (5, '/lib/scan.heic')]) {
+      (await svc.load(req(i, source: source)).result)?.dispose();
+    }
+    expect(gen.trimmed, ['/lib/movie.mkv', '/lib/clip.MP4', 'ph:ABC-123']);
+  });
+
   test('requests for one key coalesce into one job', () async {
     gen.gated = true;
     final hs = [for (var i = 0; i < 5; i++) svc.load(req(7))];
@@ -425,7 +432,7 @@ void main() {
       expect(g2.started, hasLength(1), reason: 'a newer modification time regenerates');
       final files = Directory(root).listSync(recursive: true).whereType<File>().map((f) => f.path).toList();
       expect(files, hasLength(1), reason: 'the old version was removed');
-      expect(files.single, endsWith('${v2.modifiedAt.millisecondsSinceEpoch}.thumb'));
+      expect(files.single, endsWith('${v2.modifiedAt.millisecondsSinceEpoch}-${ThumbKey.renderVersion}.thumb'));
       s2.dispose();
     });
   });
@@ -443,6 +450,7 @@ final class _WritingGenerator extends FakeGenerator {
     NativeThumbnailMode mode = NativeThumbnailMode.fill,
     NativeThumbnailFormat format = NativeThumbnailFormat.jpeg,
     double quality = 0.8,
+    bool trimBorders = false,
   }) async {
     started.add(source);
     File(outputPath).writeAsBytesSync([0xFF, 0xD8, 0xFF]);

@@ -67,6 +67,8 @@ final class NativeResumeFrameEncoder implements ResumeFrameEncoder {
         mode: NativeThumbnailMode.fit,
         format: NativeThumbnailFormat.jpeg,
         quality: quality,
+        // A frame of the video: its baked-in black bars are trimmed, so the card's cover fills.
+        trimBorders: true,
       );
       return out.format == NativeThumbnailFormat.jpeg;
     } on Object {

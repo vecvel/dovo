@@ -44,7 +44,7 @@ void main() {
 
     test('the key is id + modification time + size class and its path carries no id', () {
       const a = ThumbKey(itemId: 'ph:ABC/L0/001', modifiedMs: 1700000000000, sizeClass: ThumbSizeClass.m);
-      expect(a.relativePath, 'm/a3/a3e169d76a6c1b82/1700000000000.thumb');
+      expect(a.relativePath, 'm/a3/a3e169d76a6c1b82/1700000000000-${ThumbKey.renderVersion}.thumb');
       expect(a.relativeItemDir, 'm/a3/a3e169d76a6c1b82');
       expect(a.relativePath, isNot(contains('ABC')));
       expect(a, const ThumbKey(itemId: 'ph:ABC/L0/001', modifiedMs: 1700000000000, sizeClass: ThumbSizeClass.m));

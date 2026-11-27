@@ -129,6 +129,69 @@ enum ThumbnailGeometry {
   }
 }
 
+/// Black borders baked into a video picture (letterbox bars above and below a wide film, pillarbox
+/// bars at its sides): the thumbnail of such a frame shows only the picture inside them, so it
+/// covers its tile at any aspect.
+enum FrameBorders {
+  /// A row or column is a border while fewer than 1 % of its samples are brighter than this.
+  private static let darkLuma: UInt8 = 28
+  /// Borders thinner than this share of the side are left (noise, a thin edge line).
+  private static let minimumShare = 0.02
+
+  /// [image] without its black borders; [image] itself when it has none, or when the picture
+  /// inside them would be under 40 % of either side (a dark scene, not bars).
+  static func trimmed(_ image: CGImage) -> CGImage {
+    guard let rect = contentRect(image), let cropped = image.cropping(to: rect) else { return image }
+    return cropped
+  }
+
+  /// The picture inside the borders in [image]'s pixels, nil when there is nothing to trim.
+  static func contentRect(_ image: CGImage) -> CGRect? {
+    let w = min(image.width, 320)
+    let h = max(1, image.height * w / max(image.width, 1))
+    guard w > 8, h > 8 else { return nil }
+    var luma = [UInt8](repeating: 0, count: w * h)
+    let drawn: Bool = luma.withUnsafeMutableBytes { buffer in
+      guard let context = CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+                                    space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+      context.interpolationQuality = .low
+      context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+      return true
+    }
+    guard drawn else { return nil }
+    func darkRow(_ y: Int) -> Bool {
+      var bright = 0
+      for x in 0..<w where luma[y * w + x] > darkLuma { bright += 1 }
+      return bright * 100 < w
+    }
+    func darkColumn(_ x: Int, _ top: Int, _ bottom: Int) -> Bool {
+      var bright = 0
+      for y in top..<bottom where luma[y * w + x] > darkLuma { bright += 1 }
+      return bright * 100 < bottom - top
+    }
+    var top = 0, bottom = h
+    while top < h, darkRow(top) { top += 1 }
+    while bottom > top, darkRow(bottom - 1) { bottom -= 1 }
+    guard bottom - top >= h * 2 / 5 else { return nil }
+    var left = 0, right = w
+    while left < w, darkColumn(left, top, bottom) { left += 1 }
+    while right > left, darkColumn(right - 1, top, bottom) { right -= 1 }
+    guard right - left >= w * 2 / 5 else { return nil }
+    // Only borders worth trimming: each side at least [minimumShare] of its length, or nothing.
+    let minRows = Int((Double(h) * minimumShare).rounded(.up)), minColumns = Int((Double(w) * minimumShare).rounded(.up))
+    if top < minRows { top = 0 }
+    if h - bottom < minRows { bottom = h }
+    if left < minColumns { left = 0 }
+    if w - right < minColumns { right = w }
+    guard top > 0 || bottom < h || left > 0 || right < w else { return nil }
+    // Back to the image's pixels, one sample inside each trimmed edge (no dark seam left).
+    let sx = Double(image.width) / Double(w), sy = Double(image.height) / Double(h)
+    let x0 = left > 0 ? Double(left + 1) * sx : 0, x1 = right < w ? Double(right - 1) * sx : Double(image.width)
+    let y0 = top > 0 ? Double(top + 1) * sy : 0, y1 = bottom < h ? Double(bottom - 1) * sy : Double(image.height)
+    return CGRect(x: x0.rounded(.up), y: y0.rounded(.up), width: (x1 - x0).rounded(.down), height: (y1 - y0).rounded(.down))
+  }
+}
+
 enum ThumbnailEncoder {
   /// True when HEIC can be encoded here: iOS 17+ (V2-28); macOS writes JPEG.
   static var heicAvailable: Bool {
@@ -183,7 +246,8 @@ enum ThumbnailEncoder {
 
   /// Scales [image] into [box] with [fit] and writes it to [path] atomically (a part file renamed
   /// over the destination; the parent directory is created). Returns what was written.
-  static func write(_ image: CGImage, box: CGSize, fit: ThumbnailFit, format requested: ThumbnailFileFormat, quality: Double, to path: String, token: ThumbnailCancelToken? = nil) throws -> ThumbnailOutput {
+  static func write(_ source: CGImage, box: CGSize, fit: ThumbnailFit, format requested: ThumbnailFileFormat, quality: Double, to path: String, token: ThumbnailCancelToken? = nil, trimBorders: Bool = false) throws -> ThumbnailOutput {
+    let image = trimBorders ? FrameBorders.trimmed(source) : source
     let src = CGSize(width: image.width, height: image.height)
     let size = ThumbnailGeometry.outputSize(source: src, box: box, fit: fit)
     let crop = ThumbnailGeometry.cropRect(source: src, box: box, fit: fit)
@@ -263,7 +327,7 @@ final class FileThumbnailer {
 
   /// Writes the thumbnail of the file [source] to [outputPath]. Blocks the calling (background)
   /// thread; [token] cancels it.
-  func generate(source: String, box: CGSize, fit: ThumbnailFit, format: ThumbnailFileFormat, quality: Double, outputPath: String, token: ThumbnailCancelToken) throws -> ThumbnailOutput {
+  func generate(source: String, box: CGSize, fit: ThumbnailFit, format: ThumbnailFileFormat, quality: Double, outputPath: String, token: ThumbnailCancelToken, trimBorders: Bool = false) throws -> ThumbnailOutput {
     guard let url = FileThumbnailer.fileURL(source) else { throw ThumbnailFailure.invalid("not a file source") }
     var isDir: ObjCBool = false
     guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), !isDir.boolValue else {
@@ -279,7 +343,7 @@ final class FileThumbnailer {
     if image == nil { image = video ? try videoFrame(url, size: want, token: token) : imageIO(url, size: want) }
     if token.isCancelled { throw ThumbnailFailure.cancelled() }
     guard let cg = image else { throw ThumbnailFailure.io("unreadable or corrupt media") }
-    return try ThumbnailEncoder.write(cg, box: box, fit: fit, format: format, quality: quality, to: outputPath, token: token)
+    return try ThumbnailEncoder.write(cg, box: box, fit: fit, format: format, quality: quality, to: outputPath, token: token, trimBorders: trimBorders)
   }
 
   /// `QLThumbnailGenerator`'s thumbnail (nil when it has none for this file).
