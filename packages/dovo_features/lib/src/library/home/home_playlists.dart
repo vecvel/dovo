@@ -1,8 +1,8 @@
 // The playlists. Home shows them as cards (DESIGN_SYSTEM §10.4: a 2×2 mosaic of the playlist's
 // first items, the name and the count, with the More menu) in one horizontal row, whose "See all"
 // opens the Videos tab ([HomePlaylistsRow]). The Videos tab is the playlists' place (owner
-// 2026-11-27, no Playlists screen): a list like Home's Recents, New in its header, a few rows and
-// "See more playlists" loading more ([VideosPlaylistsList]). [HomePlaylistActions] holds the
+// 2026-11-27, no Playlists screen): rows like Home's Recents with no header, a "New playlist" row
+// and "See more playlists" loading more ([VideosPlaylistsList]). [HomePlaylistActions] holds the
 // playlist actions both share: New, Play, Shuffle, Rename and Delete.
 
 import 'package:dovo_domain/dovo_domain.dart';
@@ -155,14 +155,17 @@ class HomePlaylistsRow extends ConsumerWidget {
   }
 }
 
-/// The Videos tab's Playlists section (owner 2026-11-27): the "Playlists" header with New, then
-/// the playlists as rows in one grouped list like the Home's Recents (the playlist icon, the name,
-/// the count and the More menu). It shows [pageSize] rows; a last "See more playlists" row loads
-/// [pageSize] more below. It draws nothing without playlists (New playlist stays in the Import
-/// menu).
+/// The Videos tab's playlists (owner 2026-11-27): rows in one grouped list like the Home's Recents
+/// (the playlist icon, the name, the count and the More menu), with no section header, so the
+/// videos below don't read as part of it. [pageSize] playlists show, then a "New playlist" row,
+/// then "See more playlists" (when there are more) loading [pageSize] more above it. Without
+/// playlists only "New playlist" shows.
 class VideosPlaylistsList extends ConsumerStatefulWidget {
-  /// The section; [onOpenPlayer] and [onOpenPlaylist] are the router's.
+  /// The list; [onOpenPlayer] and [onOpenPlaylist] are the router's.
   const VideosPlaylistsList({super.key, required this.onOpenPlayer, required this.onOpenPlaylist, this.pageSize = 5});
+
+  /// The "New playlist" row's label.
+  static const String newPlaylist = 'New playlist';
 
   /// The "See more" row's label.
   static const String seeMore = 'See more playlists';
@@ -173,7 +176,7 @@ class VideosPlaylistsList extends ConsumerStatefulWidget {
   /// Opens a playlist by name.
   final ValueChanged<String> onOpenPlaylist;
 
-  /// Rows shown at first and added by each "See more".
+  /// Playlists shown at first and added by each "See more".
   final int pageSize;
 
   @override
@@ -186,50 +189,36 @@ class _VideosPlaylistsListState extends ConsumerState<VideosPlaylistsList> {
   @override
   Widget build(BuildContext context) {
     final playlists = ref.watch(libraryControllerProvider.select((s) => s.playlists));
-    if (playlists.isEmpty) return const SizedBox.shrink(key: ValueKey('videos-playlists-hidden'));
     final actions = HomePlaylistActions(context, ref, onOpenPlayer: widget.onOpenPlayer, onOpenPlaylist: widget.onOpenPlaylist);
-    final more = playlists.length > _shown;
-    return Column(
+    return DovoGroupedList(
       key: const ValueKey('videos-playlists'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
       children: [
-        DovoLibrarySectionHeader(
-          'Playlists',
-          prominent: true,
-          topSpacing: 0,
-          action: DovoButton.text(
-            key: const ValueKey('videos-playlists-new'),
-            label: 'New',
-            size: DovoButtonSize.sm,
-            semanticLabel: 'New playlist',
-            onPressed: actions.create,
+        for (final playlist in playlists.take(_shown))
+          DovoListTile(
+            key: ValueKey('videos-playlist-${playlist.name}'),
+            leading: const DovoIconTile(DovoIcons.playlist),
+            title: playlist.name,
+            subtitle: HomePlaylistActions.subtitle(playlist),
+            borderRadius: BorderRadius.zero,
+            semanticLabel: 'Playlist ${playlist.name}, ${HomePlaylistActions.subtitle(playlist)}',
+            onTap: () => widget.onOpenPlaylist(playlist.name),
+            trailing: actions.menu(playlist),
           ),
+        DovoListTile(
+          key: const ValueKey('videos-playlists-new'),
+          leading: const DovoIconTile(DovoIcons.add),
+          title: VideosPlaylistsList.newPlaylist,
+          borderRadius: BorderRadius.zero,
+          onTap: actions.create,
         ),
-        DovoGroupedList(
-          key: const ValueKey('videos-playlists-list'),
-          children: [
-            for (final playlist in playlists.take(_shown))
-              DovoListTile(
-                key: ValueKey('videos-playlist-${playlist.name}'),
-                leading: const DovoIconTile(DovoIcons.playlist),
-                title: playlist.name,
-                subtitle: HomePlaylistActions.subtitle(playlist),
-                borderRadius: BorderRadius.zero,
-                semanticLabel: 'Playlist ${playlist.name}, ${HomePlaylistActions.subtitle(playlist)}',
-                onTap: () => widget.onOpenPlaylist(playlist.name),
-                trailing: actions.menu(playlist),
-              ),
-            if (more)
-              DovoListTile(
-                key: const ValueKey('videos-playlists-more'),
-                title: VideosPlaylistsList.seeMore,
-                borderRadius: BorderRadius.zero,
-                trailing: const DovoIcon(DovoIcons.chevronDown, size: 20, color: DovoColors.chevron),
-                onTap: () => setState(() => _shown += widget.pageSize),
-              ),
-          ],
-        ),
+        if (playlists.length > _shown)
+          DovoListTile(
+            key: const ValueKey('videos-playlists-more'),
+            title: VideosPlaylistsList.seeMore,
+            borderRadius: BorderRadius.zero,
+            trailing: const DovoIcon(DovoIcons.chevronDown, size: 20, color: DovoColors.chevron),
+            onTap: () => setState(() => _shown += widget.pageSize),
+          ),
       ],
     );
   }

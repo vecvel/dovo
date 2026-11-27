@@ -62,9 +62,9 @@ Future<List<Object?>> _runScript(WidgetTester tester, Directory tree, PlaylistsH
   await playlistMenuAction(tester, host, 'Road Trip', 'Shuffle');
   record('shuffle');
 
-  // New (header): create and open.
-  await scrollToInHost(tester, host, playlistsHeader(host));
-  await tester.tap(find.descendant(of: playlistsHeader(host), matching: find.text('New')));
+  // New playlist (its row): create and open.
+  await scrollToInHost(tester, host, playlistsNew(host));
+  await tester.tap(playlistsNew(host));
   await pumpFrames(tester);
   await _enterName(tester, 'Favourites', 'Create');
   record('new');
@@ -159,10 +159,10 @@ void main() {
       testWidgets('P-4: New validates live, creates and opens the playlist', (tester) async {
         final calls = PlaylistCalls();
         final env = await pumpPlaylistsHome(tester, host: host, tree: tree, calls: calls);
-        await scrollToInHost(tester, host, playlistsHeader(host));
-        await tester.tap(find.descendant(of: playlistsHeader(host), matching: find.text('New')));
+        await scrollToInHost(tester, host, playlistsNew(host));
+        await tester.tap(playlistsNew(host));
         await pumpFrames(tester);
-        expect(find.text('New playlist'), findsOneWidget);
+        expect(find.text('New playlist'), findsNWidgets(2), reason: 'the row and the prompt');
         await tester.enterText(find.byType(EditableText), 'road trip');
         await pumpFrames(tester);
         await tester.tap(find.widgetWithText(DovoButton, 'Create'));
@@ -175,15 +175,12 @@ void main() {
         await finishHome(tester, env);
       });
 
-      testWidgets('P-4: with no playlists the + menu creates the first one', (tester) async {
+      testWidgets('P-4: with no playlists the New playlist row creates the first one', (tester) async {
         final calls = PlaylistCalls();
         final env = await pumpPlaylistsHome(tester, host: host, tree: tree, calls: calls, seed: false);
-        // An empty Playlists section is hidden (DESIGN_SYSTEM §10.3); New playlist is in the top
-        // bar's Import (+) menu on the Videos tab.
-        expect(inHost(host, find.text('Playlists')), findsNothing);
-        await tester.tap(find.tooltip('Import'));
-        await pumpFrames(tester);
-        await tester.tap(find.text('New playlist').last);
+        // Without playlists the list is its New playlist row alone.
+        expect(playlistItems(tester, host), isEmpty);
+        await tester.tap(playlistsNew(host));
         await pumpFrames(tester);
         await _enterName(tester, 'First', 'Create');
         expect(calls.opened, ['First']);

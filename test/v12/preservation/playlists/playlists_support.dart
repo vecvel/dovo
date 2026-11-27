@@ -1,6 +1,6 @@
 // OWNER: HOM-07
-// EXTENDED: owner 2026-11-27 (the playlists live on the Videos tab as a list with New and See
-// more; there is no Playlists screen; the Home tab keeps Continue watching, so the add-to-playlist
+// EXTENDED: owner 2026-11-27 (the playlists live on the Videos tab as rows with no header, a New
+// playlist row and See more; there is no Playlists screen; the Home tab keeps Continue watching, so the add-to-playlist
 // sheet, and its Playlists row of cards)
 //
 // Shared fixtures of the playlist preservation tests (BUILD_PLAN HOM-07; FILES_MEDIA_HOME_PLAN
@@ -195,28 +195,23 @@ Finder playlistsScrollable(PlaylistsHost host) => find
 /// Restricts [finder] to the page of [host] (other tab pages stay mounted).
 Finder inHost(PlaylistsHost host, Finder finder) => find.descendant(of: _hostRoot(host), matching: finder);
 
-Finder _private(String type) => find.byWidgetPredicate((w) => w.runtimeType.toString() == type);
-
-/// P-4: the Playlists section header (the title, and New on the Videos tab).
-Finder playlistsHeader(PlaylistsHost host) => inHost(
-      host,
-      find.ancestor(of: find.text('Playlists'), matching: _private('DovoLibrarySectionHeader')),
-    ).first;
+/// P-4: the Videos tab's "New playlist" row.
+Finder playlistsNew(PlaylistsHost host) => inHost(host, find.byKey(const ValueKey('videos-playlists-new')));
 
 /// P-4: the group of playlists: the Videos tab's grouped list, the Home's row of cards.
 Finder playlistsGroup(PlaylistsHost host) => host == PlaylistsHost.videosTab
-    ? inHost(host, find.byKey(const ValueKey('videos-playlists-list'))).first
+    ? inHost(host, find.byKey(const ValueKey('videos-playlists'))).first
     : inHost(host, find.byKey(const ValueKey('home-playlists-row'))).first;
 
 /// The widget type of one playlist in [host]: a list row on the Videos tab, a card on Home.
 Type playlistItemType(PlaylistsHost host) => host == PlaylistsHost.videosTab ? DovoListTile : HomePlaylistCard;
 
-/// The playlists shown in [host], in order, as (title, subtitle) ("See more" is not a playlist).
+/// The playlists shown in [host], in order, as (title, subtitle) (New and See more are not).
 List<(String, String?)> playlistItems(WidgetTester tester, PlaylistsHost host) => [
       for (final w in tester.widgetList(find.descendant(of: playlistsGroup(host), matching: find.byType(playlistItemType(host)))))
         switch (w) {
           HomePlaylistCard(:final name, :final subtitle) => (name, subtitle),
-          DovoListTile(:final title) when title == VideosPlaylistsList.seeMore => null,
+          DovoListTile(:final title) when title == VideosPlaylistsList.seeMore || title == VideosPlaylistsList.newPlaylist => null,
           DovoListTile(:final title, :final subtitle) => (title, subtitle),
           _ => throw StateError('unexpected $w'),
         },

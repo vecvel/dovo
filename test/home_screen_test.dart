@@ -273,9 +273,8 @@ void main() {
         DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (name) => opened = name),
       ));
       await pumpFrames(tester);
-      // New playlist is in the top bar's Import (+) menu on the Videos tab, where the playlists live.
+      // New playlist is the Videos tab's row under the playlists.
       await tapHomeTab(tester, HomeTab.videos);
-      await tester.tap(find.tooltip('Import'));
       await pumpFrames(tester);
       await tester.tap(find.text('New playlist'));
       await pumpFrames(tester);

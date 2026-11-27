@@ -2,9 +2,9 @@
 // EXTENDED: owner 2026-11-27 (the playlists live on the Videos tab, above the videos, which keep
 // no title; there is no Playlists screen)
 //
-// The `Videos` tab (ARCH v1.2 V2-114; HOM plan §5.2): the Playlists list (the "Playlists" header
-// with New, rows like the Home's Recents, "See more playlists" loading more; nothing without
-// playlists), then the Dovo library's videos as a grid of
+// The `Videos` tab (ARCH v1.2 V2-114; HOM plan §5.2): the playlists (rows like the Home's Recents
+// with no header, a "New playlist" row, "See more playlists" loading more), then the Dovo library's
+// videos as a grid of
 // 16:9 media cards (2 / 4 / 6 columns) with HOM-13's badge overlay (duration pill, resolution,
 // frame rate >= 50, HDR; V2-110), in the order and with the filters of the Home's Sort and filter
 // sheet (Newest, Oldest, Name, Size; Favourites, Unwatched, length), like the Photos and
@@ -20,7 +20,6 @@ import '../filters/library_filters.dart';
 import '../home/home_grid.dart';
 import '../home/home_media_card.dart';
 import '../home/home_playlists.dart' show VideosPlaylistsList;
-import '../library_providers.dart' show libraryControllerProvider;
 import '../home/home_tab_host.dart' show homeTabTopInset;
 import '../home/leading_space_trim.dart';
 import '../home/home_tabs.dart';
@@ -60,10 +59,9 @@ class VideosTab extends ConsumerWidget {
         final gridWidth = constraints.maxWidth - side.horizontal;
         final columns = homeAdaptiveColumns(gridWidth);
         final openPlaylist = onOpenPlaylist;
-        final hasPlaylists = openPlaylist != null && ref.watch(libraryControllerProvider.select((s) => s.playlists.isNotEmpty));
-        // The Playlists list, then the videos without a title of their own (owner 2026-11-27).
+        // The playlists (always with New playlist), then the videos; no titles (owner 2026-11-27).
         final header = <Widget>[
-          if (hasPlaylists) ...[
+          if (openPlaylist != null) ...[
             VideosPlaylistsList(onOpenPlayer: onOpenPlayer ?? () {}, onOpenPlaylist: openPlaylist),
             // The gap between two Home sections.
             const SizedBox(height: DovoSpacing.section),
