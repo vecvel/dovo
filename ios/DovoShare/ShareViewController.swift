@@ -262,6 +262,8 @@ final class ShareViewController: UIViewController, UIGestureRecognizerDelegate {
 
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
+    // A shared web link opens the app without the item layout.
+    guard listHeight != nil else { return }
     // The item list shows whole rows up to two fifths of the window, then scrolls.
     let rowsHeight = list.systemLayoutSizeFitting(
       CGSize(width: listScroll.bounds.width, height: UIView.layoutFittingCompressedSize.height),
@@ -421,15 +423,32 @@ final class ShareViewController: UIViewController, UIGestureRecognizerDelegate {
   }
 
   /// The name an item is saved as: the suggested name with the file's extension, else the file's
-  /// own name, else [fallback].
+  /// own name, else a name for its kind ("Photo.jpeg"; Safari shares an image as a provider copy
+  /// with no suggested name), else [fallback].
   static func fileName(suggested: String?, file: URL?, type: UTType?, fallback: String = "Shared item") -> String {
     let ext = file?.pathExtension.isEmpty == false ? file!.pathExtension : (type?.preferredFilenameExtension ?? "")
     if let s = suggested?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty {
       let hasExt = !(s as NSString).pathExtension.isEmpty
       return hasExt || ext.isEmpty ? s : "\(s).\(ext)"
     }
-    if let f = file?.lastPathComponent, !f.isEmpty { return f }
-    return fallback
+    if let f = file?.lastPathComponent, !f.isEmpty, !isProviderCopyName(f) { return f }
+    guard file != nil, let kind = kindName(of: type) else { return fallback }
+    return ext.isEmpty ? kind : "\(kind).\(ext)"
+  }
+
+  /// Whether [name] is the system's name for a provider's temporary copy, not the file's own.
+  static func isProviderCopyName(_ name: String) -> Bool {
+    name.hasPrefix("_com.apple.") || name.contains("NSItemProvider")
+  }
+
+  /// A plain name for an item of [type] that came without one.
+  static func kindName(of type: UTType?) -> String? {
+    guard let type = type else { return nil }
+    if type.conforms(to: .image) { return "Photo" }
+    if type.conforms(to: .movie) { return "Video" }
+    if type.conforms(to: .audio) { return "Audio" }
+    if type.conforms(to: .pdf) || type.conforms(to: .content) { return "Document" }
+    return nil
   }
 
   // MARK: Actions
