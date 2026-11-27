@@ -158,8 +158,9 @@ class HomePlaylistsRow extends ConsumerWidget {
 /// The Videos tab's playlists (owner 2026-11-27): rows in one grouped list like the Home's Recents
 /// (the playlist icon, the name, the count and the More menu), with no section header, so the
 /// videos below don't read as part of it. [pageSize] playlists show, then a "New playlist" row,
-/// then "See more playlists" (when there are more) loading [pageSize] more above it. Without
-/// playlists only "New playlist" shows.
+/// then "See more playlists" (when there are more) loading [pageSize] more above it, or, once all
+/// show past the first page, "See less" folding them back. Without playlists only "New playlist"
+/// shows.
 class VideosPlaylistsList extends ConsumerStatefulWidget {
   /// The list; [onOpenPlayer] and [onOpenPlaylist] are the router's.
   const VideosPlaylistsList({super.key, required this.onOpenPlayer, required this.onOpenPlaylist, this.pageSize = 5});
@@ -167,8 +168,14 @@ class VideosPlaylistsList extends ConsumerStatefulWidget {
   /// The "New playlist" row's label.
   static const String newPlaylist = 'New playlist';
 
+  /// The "New playlist" row's line under its label.
+  static const String newPlaylistSubtitle = 'Collect videos and links to play in order';
+
   /// The "See more" row's label.
   static const String seeMore = 'See more playlists';
+
+  /// The "See less" row's label.
+  static const String seeLess = 'See less';
 
   /// Shows the player after Play.
   final VoidCallback onOpenPlayer;
@@ -208,6 +215,7 @@ class _VideosPlaylistsListState extends ConsumerState<VideosPlaylistsList> {
           key: const ValueKey('videos-playlists-new'),
           leading: const DovoIconTile(DovoIcons.add),
           title: VideosPlaylistsList.newPlaylist,
+          subtitle: VideosPlaylistsList.newPlaylistSubtitle,
           borderRadius: BorderRadius.zero,
           onTap: actions.create,
         ),
@@ -218,6 +226,14 @@ class _VideosPlaylistsListState extends ConsumerState<VideosPlaylistsList> {
             borderRadius: BorderRadius.zero,
             trailing: const DovoIcon(DovoIcons.chevronDown, size: 20, color: DovoColors.chevron),
             onTap: () => setState(() => _shown += widget.pageSize),
+          )
+        else if (playlists.length > widget.pageSize)
+          DovoListTile(
+            key: const ValueKey('videos-playlists-less'),
+            title: VideosPlaylistsList.seeLess,
+            borderRadius: BorderRadius.zero,
+            trailing: const DovoIcon(DovoIcons.chevronUp, size: 20, color: DovoColors.chevron),
+            onTap: () => setState(() => _shown = widget.pageSize),
           ),
       ],
     );

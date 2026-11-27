@@ -88,9 +88,10 @@ class VideosTab extends ConsumerWidget {
               SliverPadding(
                 padding: padding.copyWith(bottom: 0),
                 sliver: SliverList.list(children: [
-                  // The first section's title starts right at the page's top inset, as on every tab
-                  // (its header row centres the title inside the action's taller tap target).
-                  if (header.isNotEmpty) LeadingSpaceTrim.toFirstText(child: header.first),
+                  // The playlists card starts at the page's top inset (16 pt under the tab bar);
+                  // only the empty note, led by text, is trimmed to its first line.
+                  if (header.isNotEmpty)
+                    openPlaylist != null ? header.first : LeadingSpaceTrim.toFirstText(child: header.first),
                   ...header.skip(1),
                 ]),
               ),

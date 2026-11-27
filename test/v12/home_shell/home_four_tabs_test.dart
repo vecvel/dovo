@@ -284,7 +284,7 @@ void main() {
       await finishHome(tester, env);
     });
 
-    testWidgets('See more playlists loads the next page below', (tester) async {
+    testWidgets('See more playlists loads the next page; See less folds it back', (tester) async {
       final env = await LibraryTestEnv.create();
       await seedFixedLibrary(env);
       await tester.pumpWidget(libraryTestApp(
@@ -299,9 +299,14 @@ void main() {
           ];
       expect(rows(), hasLength(4), reason: 'two playlists, New playlist, See more');
       expect(rows().sublist(2), [VideosPlaylistsList.newPlaylist, VideosPlaylistsList.seeMore]);
+      expect(tester.widget<DovoListTile>(find.byKey(const ValueKey('videos-playlists-new'))).subtitle,
+          VideosPlaylistsList.newPlaylistSubtitle);
       await _tapKey(tester, 'videos-playlists-more');
-      expect(rows(), hasLength(4), reason: 'all three playlists and New playlist');
-      expect(rows().last, VideosPlaylistsList.newPlaylist);
+      expect(rows(), hasLength(5), reason: 'all three playlists, New playlist, See less');
+      expect(rows().sublist(3), [VideosPlaylistsList.newPlaylist, VideosPlaylistsList.seeLess]);
+      await _tapKey(tester, 'videos-playlists-less');
+      expect(rows(), hasLength(4), reason: 'back to the first page and See more');
+      expect(rows().last, VideosPlaylistsList.seeMore);
       await finishHome(tester, env);
     });
 
