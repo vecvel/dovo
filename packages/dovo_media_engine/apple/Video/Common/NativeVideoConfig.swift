@@ -330,6 +330,42 @@ struct VideoSequenceInfo {
     frameRate = Double(scale) / Double(units) / (hevc ? 1 : 2)
   }
 
+  /// What the first SPS in an `avcC` or `hvcC` configuration record says, nil for other codecs
+  /// or a record without one.
+  static func fromRecord(codecId: String, _ record: Data?) -> VideoSequenceInfo? {
+    guard let record else { return nil }
+    let b = [UInt8](record)
+    switch codecId {
+    case "V_MPEG4/ISO/AVC":
+      // version, profile, compatibility, level, length size, SPS count, then a 16-bit length.
+      guard b.count > 8, b[5] & 0x1F > 0 else { return nil }
+      let length = Int(b[6]) << 8 | Int(b[7])
+      guard length > 0, b.count >= 8 + length else { return nil }
+      return h264(Array(b[8..<(8 + length)]))
+    case "V_MPEGH/ISO/HEVC":
+      // 22 bytes of header, the array count, then per array: type, NAL count, NALs (16-bit length).
+      guard b.count > 23 else { return nil }
+      var at = 23
+      for _ in 0..<Int(b[22]) {
+        guard at + 3 <= b.count else { return nil }
+        let type = b[at] & 0x3F
+        let count = Int(b[at + 1]) << 8 | Int(b[at + 2])
+        at += 3
+        for _ in 0..<count {
+          guard at + 2 <= b.count else { return nil }
+          let length = Int(b[at]) << 8 | Int(b[at + 1])
+          at += 2
+          guard at + length <= b.count else { return nil }
+          if type == 33 { return hevc(Array(b[at..<(at + length)])) }
+          at += length
+        }
+      }
+      return nil
+    default:
+      return nil
+    }
+  }
+
   // MARK: HEVC
 
   /// An HEVC SPS NAL unit (2-byte header included).

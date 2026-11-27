@@ -23,7 +23,7 @@ lost. Links stay with libmpv in this phase.
 
 **How it plays.** The code lives in `packages/dovo_media_engine/`: the Swift layer in `apple/` (by
 domain: `Common/`, `Containers/`, `Video/`, `Audio/`, `Subtitles/`, `Streaming/`, `Share/`, `Player/`)
-and the C kernels in `kernels/`. The Flutter plugin `dovo_player_ios` imports it as the
+and the C kernels in `kernels/`. The Flutter package `dovo_player` (its `ios/` bridge) imports it as the
 `DovoMediaEngine` module and only converts its messages to the player's own values.
 
 - **`MkvDemuxer.swift`** is our own Matroska reader:
@@ -69,7 +69,7 @@ and the C kernels in `kernels/`. The Flutter plugin `dovo_player_ios` imports it
 
 **Tests.**
 
-- `packages/dovo_playback/test/engine_route_test.dart` and `hybrid_playback_engine_test.dart` check the
+- `packages/dovo_player/test/engine_route_test.dart` and `hybrid_playback_engine_test.dart` check the
   routing on and off, and that a refused MKV, a link and an AVI go to libmpv.
 - `integration_test/native_engine/native_engine_smoke_test.dart` runs on the iPhone 17 Pro simulator
   with generated MKVs. It checks:

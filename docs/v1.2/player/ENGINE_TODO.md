@@ -266,7 +266,8 @@ built.
 ## 3C. One engine for every platform (owner 2026-11-27)
 
 The engine is its own package, `packages/dovo_media_engine` (pod and module `DovoMediaEngine`),
-and the Flutter side talks to it through a thin plugin. The target, reached step by step:
+with no Flutter in it. Flutter reaches it through one package, `dovo_player`: one player for audio
+and video (owner 2026-11-27), with thin platform folders. The target, reached step by step:
 
 ```
 packages/dovo_media_engine/
@@ -279,24 +280,32 @@ packages/dovo_media_engine/
   windows/   C++: Media Foundation, D3D11            (later)
   linux/     C++: VA-API, PipeWire                     (later)
   tool/      one harness running the same checks on the core everywhere
-packages/dovo_player_platform_interface   one Dart API for every platform
-packages/dovo_player_ios / _android / …   thin bridges to apple/ and android/
-packages/dovo_playback                    picks the engine route (platform-neutral Dart)
+packages/dovo_player/        Dovo's player, audio and video (Flutter)
+  lib/       the PlaybackEngine API, routing, the engines; lib/src/platform: Pigeon, views
+  pigeons/   the one message contract every platform implements
+  ios/       thin Swift bridge to apple/
+  android/   thin Kotlin bridge to android/   (Android lane)
+packages/dovo_features/      the screens: video player, audio player, mini player
 ```
 
+Audio (S10) lands in `dovo_player` too: a queue, gapless playback, background playback and the
+lock-screen controls, on the same engine and the same audio session as video.
+
 - [x] The engine leaves the plugin: `dovo_media_engine` with `kernels/` (the C SIMD kernels) and
-      `apple/` (the Swift engine, by domain), its own podspec; the plugin is `dovo_player_ios`;
-      the Dart playback controller is `dovo_playback` (was `dovo_engine`).
+      `apple/` (the Swift engine, by domain), its own podspec.
 - [x] The player lives in the engine (`apple/Player`: `NativePlayer`, the AirPlay cast, and plain
       values for open, state, tracks, media info, chapters and can-play, a video-surface protocol);
-      the plugin only converts its Pigeon messages to them, so the engine builds with no Flutter.
+      the iOS bridge only converts its Pigeon messages to them, so the engine builds with no Flutter.
+- [x] One Flutter player package, `dovo_player` (was `dovo_engine`, then `dovo_playback` plus the
+      separate iOS plugin): the Dart API and engines, the Pigeon contract and the iOS bridge.
 - [ ] **Core in Rust (owner 2026-11-27)**: set up the crate (`core/`, a C interface, an Apple
       xcframework and an Android build, the harness calling it), then move the Swift core one
       area at a time, each bit-exact against the Swift it replaces (harness, corpus, fuzz):
       container readers first, then the audio decoders, then the video decoders (their hot loops
       stay the C kernels); Apple then calls the same Rust core. About two weeks of agent work.
-- [ ] `android/` (Kotlin + JNI) over the C core, `dovo_player_platform_interface` and
-      `dovo_player_android`; the Android libmpv fallback leaves format by format (Android lane).
+- [ ] `dovo_media_engine/android/` (Kotlin + JNI) over the core and `dovo_player/android/`, the
+      Kotlin side of the same Pigeon contract; the Android libmpv fallback leaves format by format
+      (Android lane).
 - [ ] Windows and Linux layers when those apps are planned.
 
 ## 4. Step 6: iOS without libmpv/FFmpeg (branch `step6`, code done 2026-11-25, compile-checked)
@@ -350,7 +359,7 @@ packages/dovo_playback                    picks the engine route (platform-neutr
 ## 7. App size and speed outside the player (owner 2026-11-26)
 
 Recommended after measuring the 2026-11-26 phone build (61 MB): Dart code 17 MB, editor fonts
-8.3 MB (kept), Flutter engine 10 MB, `dovo_player_ios` 8.6 MB, editor engine 5.0 MB, whisper
+8.3 MB (kept), Flutter engine 10 MB, `dovo_avplayer` 8.6 MB, editor engine 5.0 MB, whisper
 3.6 MB, bundled SQLite 1.1 MB, other assets about 4 MB. Order: 7.1 first (a day, about 4–5 MB),
 then 7.3 (the biggest felt speed-ups), then 7.4.
 

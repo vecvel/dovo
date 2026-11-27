@@ -14,7 +14,7 @@ import 'dart:io';
 import 'package:dovo/app.dart';
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_domain/dovo_domain.dart';
-import 'package:dovo_playback/dovo_playback.dart';
+import 'package:dovo_player/dovo_player.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/library/library_widgets.dart' show DovoLibraryRow;
 import 'package:dovo_features/src/library/tabs/folders_tab.dart' show FoldersTab;

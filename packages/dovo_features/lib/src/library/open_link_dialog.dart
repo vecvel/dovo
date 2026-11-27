@@ -109,7 +109,9 @@ class _DovoOpenLinkDialogState extends State<_DovoOpenLinkDialog> {
             onSubmitted: (_) => _submit(),
             semanticLabel: 'Link',
           ),
-          const SizedBox(height: DovoSpacing.sm),
+          // The dialog keeps 16 under its content before the actions: the same above the Paste
+          // button, so its padding is even on both sides.
+          const SizedBox(height: DovoSpacing.lg),
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: DovoButton.ghost(

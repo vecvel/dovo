@@ -1,7 +1,7 @@
 # The CocoaPods spec of Dovo's own media engine (module DovoMediaEngine, iOS 15.0): container
 # readers, video and audio decoders, subtitles, HLS packaging for AirPlay and browsers, Share on
 # Wi-Fi and the native player, all our own code over Apple's system frameworks. The Flutter plugin
-# dovo_player_ios depends on it; the app's Podfile brings it in by path.
+# dovo_player depends on it; the app's Podfile brings it in by path.
 #
 # kernels/ holds the SIMD kernels (C with NEON intrinsics), shared by every platform; their headers
 # reach the Swift sources through the pod's umbrella header. apple/ is the Swift layer, grouped by
@@ -24,6 +24,9 @@ Pod::Spec.new do |s|
   s.preserve_paths   = 'kernels/*.inc'
   s.platform         = :ios, '15.0'
   s.swift_version    = '5.0'
+  # Linked statically into the app with the player (one binary, dead-stripped across both): two
+  # dynamic frameworks cost about 0.4 MB more.
+  s.static_framework = true
   # AV1 in software for devices without hardware AV1, when built into Frameworks/ (git-ignored);
   # without it AV1 plays only where the hardware decodes it.
   dav1d = 'Frameworks/Dav1d.xcframework'
