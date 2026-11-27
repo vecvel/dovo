@@ -63,12 +63,14 @@ const double photoViewerDismissDistance = 110;
 const double photoViewerDismissVelocity = 900;
 
 /// Opens [photos] at [index] in the viewer. [onEditPhoto] defaults to the Home's
-/// (`HomeCallbacksScope`) callback at [context].
+/// (`HomeCallbacksScope`) callback at [context]; [extraMenu] adds rows to the ⋯ menu (a linked
+/// photo's Save to Dovo).
 Future<void> openPhotoViewer(
   BuildContext context,
   List<PhotoGridItem> photos,
   int index, {
   ValueChanged<PhotoMediaItem>? onEditPhoto,
+  PhotoViewerExtraMenu? extraMenu,
 }) {
   if (photos.isEmpty) return Future<void>.value();
   final edit = onEditPhoto ?? HomeCallbacksScope.of(context).onEditPhoto;
@@ -78,10 +80,13 @@ Future<void> openPhotoViewer(
     opaque: false,
     transitionDuration: disable ? Duration.zero : DovoMotion.normal,
     reverseTransitionDuration: disable ? Duration.zero : DovoMotion.fast,
-    pageBuilder: (context, _, __) => PhotoViewerScreen(photos: photos, initialIndex: index, onEditPhoto: edit),
+    pageBuilder: (context, _, __) => PhotoViewerScreen(photos: photos, initialIndex: index, onEditPhoto: edit, extraMenu: extraMenu),
     transitionsBuilder: (context, animation, _, child) => FadeTransition(opacity: animation, child: child),
   ));
 }
+
+/// Rows a caller adds to the viewer's ⋯ menu for the photo on screen.
+typedef PhotoViewerExtraMenu = List<DovoMenuEntry> Function(BuildContext context, PhotoViewerEntry entry);
 
 /// The fullscreen photo viewer.
 class PhotoViewerScreen extends ConsumerStatefulWidget {
@@ -92,6 +97,7 @@ class PhotoViewerScreen extends ConsumerStatefulWidget {
     this.initialIndex = 0,
     this.onEditPhoto,
     this.fullResolution = true,
+    this.extraMenu,
   });
 
   /// The photos, in the order of the grid that opened the viewer.
@@ -105,6 +111,9 @@ class PhotoViewerScreen extends ConsumerStatefulWidget {
 
   /// Whether zoomed photos load their full-resolution layer.
   final bool fullResolution;
+
+  /// Extra ⋯ menu rows (after the viewer's own).
+  final PhotoViewerExtraMenu? extraMenu;
 
   @override
   ConsumerState<PhotoViewerScreen> createState() => PhotoViewerScreenState();
@@ -316,6 +325,7 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
           subtitle: 'A new file; the original stays as it is',
           onTap: () => unawaited(saveRotatedCopy(entry)),
         ),
+      ...?widget.extraMenu?.call(context, entry),
     ];
   }
 

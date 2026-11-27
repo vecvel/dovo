@@ -10,6 +10,9 @@
 //   item in the player or the photo viewer (lib/wiring/shared_open_wiring.dart).
 // * Save to Dovo: the items go into the inbox; the app imports them on its next launch or
 //   foreground (InboxImporter).
+// * A web link shared on its own (a page from Safari, a link from Messages) skips the sheet: the
+//   app opens through `dovo://open?url=<link>` and shows the link in the viewer for its kind
+//   (ENGINE_TODO §3B, Open any link).
 //
 // The copies start as soon as the sheet shows, one item at a time, so either action usually only
 // has to write the manifest. InboxWriter streams each file under a coordinated read (never loaded
@@ -71,7 +74,11 @@ final class ShareViewController: UIViewController, UIGestureRecognizerDelegate {
   override func viewDidLoad() {
     super.viewDidLoad()
     overrideUserInterfaceStyle = .dark
-    providers = ShareViewController.supportedProviders(extensionContext?.inputItems ?? [])
+    let inputItems = extensionContext?.inputItems ?? []
+    providers = ShareViewController.supportedProviders(inputItems)
+    if let link = ShareViewController.webLinkProvider(inputItems, files: providers) {
+      return openWebLink(link)
+    }
     states = providers.map { _ in .copying }
     folders = FolderSnapshot.load(groupRoot: DovoAppGroup.containerURL())
     buildLayout()
@@ -81,6 +88,45 @@ final class ShareViewController: UIViewController, UIGestureRecognizerDelegate {
   /// The attachments of [inputItems] the extension can save, in share order.
   static func supportedProviders(_ inputItems: [Any]) -> [NSItemProvider] {
     inputItems.compactMap { $0 as? NSExtensionItem }.flatMap { $0.attachments ?? [] }.filter { typeIdentifier(of: $0) != nil }
+  }
+
+  /// The shared web link (not a file URL) when nothing but text was shared with it ([files]):
+  /// Safari, Messages and Mail share a page as its link, often with its title as text.
+  static func webLinkProvider(_ inputItems: [Any], files: [NSItemProvider]) -> NSItemProvider? {
+    let textOnly = files.allSatisfy { provider in
+      typeIdentifier(of: provider).flatMap { UTType($0) }?.conforms(to: .plainText) == true
+    }
+    guard textOnly else { return nil }
+    return inputItems.compactMap { $0 as? NSExtensionItem }.flatMap { $0.attachments ?? [] }.first {
+      $0.hasItemConformingToTypeIdentifier(UTType.url.identifier) && !$0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
+    }
+  }
+
+  /// Opens a shared web link in Dovo (`dovo://open?url=…`): the app tells its kind from its content
+  /// and opens it in the player, the photo viewer or the document viewer. Nothing is saved.
+  private func openWebLink(_ provider: NSItemProvider) {
+    view.backgroundColor = ShareStyle.background
+    let label = UILabel()
+    label.text = "Opening in Dovo…"
+    label.font = ShareStyle.font(.footnote)
+    label.textColor = ShareStyle.textSecondary
+    label.adjustsFontForContentSizeCategory = true
+    label.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(label)
+    NSLayoutConstraint.activate([
+      label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+      label.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+    ])
+    _ = provider.loadObject(ofClass: URL.self) { [weak self] url, _ in
+      DispatchQueue.main.async {
+        guard let self = self else { return }
+        let scheme = url?.scheme?.lowercased()
+        guard let url = url, scheme == "http" || scheme == "https", let target = DovoAppGroup.openLinkURL(url) else {
+          return self.close(after: 0)
+        }
+        self.openApp(target) { [weak self] _ in self?.close(after: 0) }
+      }
+    }
   }
 
   /// The registered type of [provider] to load: its most faithful type that conforms to an

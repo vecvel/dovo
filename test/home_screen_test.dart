@@ -823,7 +823,7 @@ void main() {
       for (final link in links) {
         await _tapQuickAction(tester, 'Open link');
         await tester.enterText(find.byType(EditableText), link);
-        await tester.tap(find.widgetWithText(DovoButton, 'Play'));
+        await tester.tap(find.widgetWithText(DovoButton, 'Open'));
         await pumpFrames(tester);
         expect(container.read(queueControllerProvider).items, [MediaUrl.tryParse(link)!], reason: link);
       }

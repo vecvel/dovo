@@ -6,10 +6,12 @@ import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/flags.dart';
+import 'package:dovo_features/links.dart' show incomingLinkOf, openAnyLink, unwrapDovoLink;
 import 'package:dovo_features/share.dart' show WifiShareJoinPrompts;
 import 'package:dovo_platform/dovo_platform.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'router/app_router.dart';
+import 'wiring/documents_wiring.dart' show contextInsideOverlay;
 
 class DovoApp extends ConsumerStatefulWidget {
   const DovoApp({super.key});
@@ -56,43 +58,36 @@ class _DovoAppState extends ConsumerState<DovoApp> {
     _lastOpenedAt = now;
 
     try {
-      final mediaRef = await _resolveMedia(raw);
-      if (mediaRef == null || !mounted) return;
-
-      final queue = ref.read(queueControllerProvider.notifier);
-      await queue.playFrom([mediaRef]);
-
-      if (!mounted) return;
-      final uri = _router.routerDelegate.currentConfiguration.uri.toString();
-      if (uri != '/player') {
-        _router.push('/player');
+      // A link (also one a dovo:// link or the share sheet wraps) opens in the viewer for its
+      // kind: videos and streams play, photos and documents open in their viewers (§3B).
+      final link = incomingLinkOf(raw);
+      final overlay = link == null ? null : contextInsideOverlay(appNavigatorKey);
+      if (link != null && overlay != null) {
+        await openAnyLink(overlay, ref.read, link, play: (media) => unawaited(_play(media)));
+        return;
       }
+
+      final mediaRef = link ?? await _resolveLocal(raw);
+      if (mediaRef != null) await _play(mediaRef);
     } catch (e) {
       debugPrint('[DovoApp] Failed to play incoming media: $e');
     }
   }
 
-  Future<MediaRef?> _resolveMedia(String raw) async {
-    var pathOrUrl = raw.trim();
-    if (pathOrUrl.isEmpty) return null;
-
-    // Custom scheme: dovo://
-    if (pathOrUrl.startsWith('dovo://')) {
-      final uri = Uri.tryParse(pathOrUrl);
-      if (uri != null) {
-        final queryUrl = uri.queryParameters['url'];
-        if (queryUrl != null && queryUrl.isNotEmpty) {
-          pathOrUrl = queryUrl;
-        } else {
-          final stripped = pathOrUrl.substring('dovo://'.length);
-          if (stripped.startsWith('http://') ||
-              stripped.startsWith('https://') ||
-              stripped.startsWith('/')) {
-            pathOrUrl = stripped;
-          }
-        }
-      }
+  Future<void> _play(MediaRef media) async {
+    if (!mounted) return;
+    await ref.read(queueControllerProvider.notifier).playFrom([media]);
+    if (!mounted) return;
+    final uri = _router.routerDelegate.currentConfiguration.uri.toString();
+    if (uri != '/player') {
+      _router.push('/player');
     }
+  }
+
+  /// A local file (a path, a `file://` link, or a `dovo://` link wrapping a path).
+  Future<MediaRef?> _resolveLocal(String raw) async {
+    var pathOrUrl = unwrapDovoLink(raw);
+    if (pathOrUrl.isEmpty) return null;
 
     // file:// URI
     if (pathOrUrl.startsWith('file://')) {
@@ -100,12 +95,6 @@ class _DovoAppState extends ConsumerState<DovoApp> {
       if (fileUri != null) {
         pathOrUrl = fileUri.toFilePath();
       }
-    }
-
-    // Remote network URLs
-    final parsedRemote = MediaUrl.tryParse(pathOrUrl);
-    if (parsedRemote != null && parsedRemote.isRemote) {
-      return parsedRemote;
     }
 
     // Local file path
