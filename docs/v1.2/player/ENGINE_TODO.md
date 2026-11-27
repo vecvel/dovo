@@ -307,12 +307,16 @@ lock-screen controls, on the same engine and the same audio session as video.
       Kotlin side of the same Pigeon contract; the Android libmpv fallback leaves format by format
       (Android lane).
 - [ ] Windows and Linux layers when those apps are planned.
-- [ ] **Direct editing of the formats people play (owner 2026-11-27), after the Rust core, in one
-      piece (no interim windowed conversion)**: the editor's preview, timeline and export read
+- [ ] **Direct editing of every format the engine plays (owner 2026-11-27), after the Rust core, in
+      one piece (no interim windowed conversion)**: the editor's preview, timeline and export read
       through the engine (its readers and decoders, frame-accurate seeks in long files, its own
-      writer for export) instead of AVFoundation, so MKV, WebM, AVI, MPEG-TS/M2TS, FLV, Ogg,
-      ASF/WMV and MP4/MOV edit directly with H.264, HEVC, VP9, AV1, MPEG-2/4, VC-1 and the rest the
-      engine decodes. Cut-only exports copy the picture; edits re-encode as today. Anything the
+      writer for export) instead of AVFoundation. Every container and codec the engine reads and
+      decodes edits directly, not only the popular ones: MKV, WebM, AVI, MPEG-TS/M2TS, FLV, Ogg,
+      ASF/WMV, MP4/MOV, MXF, RealMedia, WTV, disc titles and elementary streams, with H.264, HEVC,
+      VP8/VP9, AV1, MPEG-1/2/4, VC-1/WMV, Theora, RealVideo, MJPEG, ProRes and the rest, including
+      editing-app and broadcast exports (ProRes MOV, XDCAM/XAVC/AVC-Intra MXF). The engine's
+      decoders for the editing exports it lacks (DNxHD/DNxHR, CineForm) join §8, so Avid, Resolve
+      and Premiere exports edit directly too. Cut-only exports copy the picture; edits re-encode as today. Anything the
       engine can't decode keeps the MP4 conversion (lossless for H.264/HEVC, re-encoded otherwise).
       Until then the editor converts MKV/WebM/AVI/TS/FLV to MP4 first, as it does now.
 
