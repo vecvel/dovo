@@ -24,6 +24,9 @@ Pod::Spec.new do |s|
   s.preserve_paths   = 'kernels/*.inc'
   s.platform         = :ios, '15.0'
   s.swift_version    = '5.0'
+  # Linked statically into the app with the player (one binary, dead-stripped across both): two
+  # dynamic frameworks cost about 0.4 MB more.
+  s.static_framework = true
   # AV1 in software for devices without hardware AV1, when built into Frameworks/ (git-ignored);
   # without it AV1 plays only where the hardware decodes it.
   dav1d = 'Frameworks/Dav1d.xcframework'

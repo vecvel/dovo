@@ -20,6 +20,8 @@ Pod::Spec.new do |s|
   s.dependency 'DovoMediaEngine'
   s.platform         = :ios, '15.0'
   s.swift_version    = '5.0'
+  # Static, like DovoMediaEngine, so both link into the app as one piece.
+  s.static_framework = true
   s.frameworks       = 'AVFoundation', 'AVKit', 'MediaPlayer', 'CoreMedia', 'VideoToolbox', 'AudioToolbox', 'Network'
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',
