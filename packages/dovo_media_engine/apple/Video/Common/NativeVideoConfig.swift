@@ -344,6 +344,36 @@ struct VideoSequenceInfo {
     }
   }
 
+  /// The SPS of an avcC / hvcC record.
+  static func firstSps(inRecord record: Data, codec: NalCodec) -> VideoSequenceInfo? {
+    let r = [UInt8](record)
+    switch codec {
+    case .h264:
+      guard r.count > 8, r[5] & 0x1F > 0 else { return nil }
+      let length = Int(r[6]) << 8 | Int(r[7])
+      guard 8 + length <= r.count else { return nil }
+      return h264(Array(r[8..<(8 + length)]))
+    case .hevc:
+      guard r.count > 23 else { return nil }
+      var i = 23
+      for _ in 0..<Int(r[22]) {
+        guard i + 3 <= r.count else { return nil }
+        let type = Int(r[i] & 0x3F)
+        let count = Int(r[i + 1]) << 8 | Int(r[i + 2])
+        i += 3
+        for _ in 0..<count {
+          guard i + 2 <= r.count else { return nil }
+          let length = Int(r[i]) << 8 | Int(r[i + 1])
+          i += 2
+          guard i + length <= r.count else { return nil }
+          if type == 33 { return hevc(Array(r[i..<(i + length)])) }
+          i += length
+        }
+      }
+      return nil
+    }
+  }
+
   // MARK: HEVC
 
   /// An HEVC SPS NAL unit (2-byte header included).

@@ -303,6 +303,15 @@ lock-screen controls, on the same engine and the same audio session as video.
       area at a time, each bit-exact against the Swift it replaces (harness, corpus, fuzz):
       container readers first, then the audio decoders, then the video decoders (their hot loops
       stay the C kernels); Apple then calls the same Rust core. About two weeks of agent work.
+      - [x] Crate `core/` (`dovo_core`, C interface `core/include/dovo_core.h`), kernels built in with
+            `cc`; `core/build-apple.sh` → `Frameworks/DovoCore.xcframework` (iOS, simulator, macOS),
+            linked by the pod (built at `pod install`); `core/build-android.sh` (arm64-v8a, armeabi-v7a).
+      - [x] Harness on the core: `readdump` + `parity.py` (Swift baseline of 1 512 files in
+            `~/Desktop/vecvel/dovo-parity/baseline`), regress, fuzz and selfcheck through the core.
+      - [x] FLV reader in Rust, exact on 8/8 files; `FlvDemuxer.swift` removed.
+      - [ ] Matroska, Ogg, RealMedia · MPEG-TS, MPEG-PS, discs · AVI, ASF, WTV · MP4, elementary
+            streams, MXF.
+      - [ ] Audio decoders, then video decoders.
 - [ ] `dovo_media_engine/android/` (Kotlin + JNI) over the core and `dovo_player/android/`, the
       Kotlin side of the same Pigeon contract; the Android libmpv fallback leaves format by format
       (Android lane).

@@ -65,7 +65,7 @@ __attribute__((unused)) static int lineEligible(const uint8_t *p, ptrdiff_t s, i
 #undef VAL
 }
 
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
 #include <arm_neon.h>
 
 // MARK: - Overlap smoothing

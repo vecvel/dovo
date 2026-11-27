@@ -10,7 +10,7 @@
 
 #include "dovo_simd_audio.h"
 
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
 #include <arm_neon.h>
 #endif
 
@@ -29,13 +29,13 @@ void dovo_truehd_filter(int32_t *samples, int count, int32_t *firState, const in
   }
   while (count > 0) {
     const int n = count < DOVO_TRUEHD_MAX_BLOCK ? count : DOVO_TRUEHD_MAX_BLOCK;
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
     const int32x4_t f0 = vld1q_s32(fc), f1 = vld1q_s32(fc + 4);
     const int32x4_t i0 = vld1q_s32(ic), i1 = vld1q_s32(ic + 4);
     const int wideFir = firOrder > 4, wideIir = iirOrder > 4;
 #endif
     for (int i = 0; i < n; i++) {
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
       // Entries 4-7 of each window are the four newest; 0-3 matter only past order 4.
       const int32x4_t fa = vld1q_s32(fh + i + 4), ia = vld1q_s32(ih + i + 4);
       int64x2_t acc = vmull_s32(vget_low_s32(fa), vget_low_s32(f1));
@@ -88,7 +88,7 @@ typedef struct {
 } TrueHdLane;
 
 static inline void laneStep(TrueHdLane *l, const DovoTrueHdChannel *c, int32_t *x, int i) {
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
   const int32x4_t fa = vld1q_s32(l->fh + i + 4), ia = vld1q_s32(l->ih + i + 4);
   const int32x4_t fb = vld1q_s32(l->fh + i), ib = vld1q_s32(l->ih + i);
   int64x2_t acc = vmull_s32(vget_low_s32(fa), vget_low_s32(vld1q_s32(l->fc + 4)));

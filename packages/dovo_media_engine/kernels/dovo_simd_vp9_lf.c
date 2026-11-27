@@ -10,7 +10,7 @@
 
 #include <string.h>
 
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
 #include <arm_neon.h>
 
 typedef int16x4_t L;

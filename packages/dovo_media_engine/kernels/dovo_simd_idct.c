@@ -18,7 +18,7 @@
 
 enum { C1 = 22725, C2 = 21407, C3 = 19266, C4 = 16383, C5 = 12873, C6 = 8867, C7 = 4520 };
 
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
 #include <arm_neon.h>
 
 // The eight butterfly sums of one pass for four lines: x[k] holds input k of each line.

@@ -1,0 +1,202 @@
+// Dovo media engine core: the C interface of the Rust core (packages/dovo_media_engine/core),
+// which every platform layer calls. Kept in step with dovo_core/src/ffi.rs by hand; a unit test
+// there checks the struct layouts this header declares.
+//
+// Threads: a reader belongs to one thread at a time. Pointers a call hands out (track fields,
+// attachment bytes, the format of a packet) stay valid until the next call on the same reader;
+// copy what you keep. A packet's payload is the caller's: release it with dovo_buffer_free.
+//
+// Faults: a reader that meets a fault in its own code (the core traps on overflow and bad
+// indexes, as the Swift engine did) ends there: its calls return no more packets, and the fault
+// is counted (dovo_core_faults) so test harnesses can fail on it. Nothing is ever logged.
+
+#ifndef DOVO_CORE_H
+#define DOVO_CORE_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/// An absent optional integer field.
+#define DOVO_NONE INT64_MIN
+
+/// Bytes the core owns (NULL: absent).
+typedef struct DovoBytes {
+  const uint8_t *ptr;
+  size_t len;
+} DovoBytes;
+
+/// Bytes handed to the caller: release with dovo_buffer_free.
+typedef struct DovoBuffer {
+  uint8_t *ptr;
+  size_t len;
+  size_t cap;
+} DovoBuffer;
+
+/// Times (ns) handed to the caller: release with dovo_times_free.
+typedef struct DovoTimes {
+  int64_t *ptr;
+  size_t len;
+  size_t cap;
+} DovoTimes;
+
+/// A byte source the platform provides (an HTTP link, bytes in memory). The core calls it from
+/// the reader's thread, and from a background thread only through a reopened source.
+typedef struct DovoSource {
+  void *context;
+  int64_t size;
+  /// Fills `out` with `count` bytes at `offset`: 1, or 0 past the end or on a read error.
+  int32_t (*read)(void *context, int64_t offset, uint8_t *out, size_t count);
+  /// A second, independent source over the same bytes in `*out`: 1, or 0 when there is none.
+  /// May be NULL.
+  int32_t (*reopen)(void *context, struct DovoSource *out);
+  /// The core is done with `context`. May be NULL.
+  void (*release)(void *context);
+} DovoSource;
+
+/// One track; strings are UTF-8 (ptr NULL: absent), integers DOVO_NONE when absent, doubles
+/// NaN when absent.
+typedef struct DovoTrack {
+  int64_t number;
+  int32_t kind;
+  uint8_t is_default;
+  uint8_t is_forced;
+  uint8_t is_enabled;
+  uint8_t unsupported_encoding;
+  DovoBytes codec_id;
+  DovoBytes codec_private;
+  DovoBytes four_cc;
+  DovoBytes language;
+  DovoBytes name;
+  int64_t default_duration_ns;
+  int64_t width;
+  int64_t height;
+  int64_t display_width;
+  int64_t display_height;
+  int64_t interlaced;
+  int64_t field_order;
+  double sample_rate;
+  double output_sample_rate;
+  int64_t channels;
+  int64_t bit_depth;
+  DovoBytes stripped_header;
+  int64_t codec_delay_ns;
+  int64_t colour_matrix;
+  int64_t colour_transfer;
+  int64_t colour_primaries;
+  int64_t max_cll;
+  int64_t max_fall;
+  uint8_t full_range;
+  /// The mastering display (10 values) or NULL.
+  const double *mastering;
+  size_t mastering_len;
+  DovoBytes dolby_vision_type;
+  DovoBytes dolby_vision_record;
+} DovoTrack;
+
+/// One packet. `format` is the track's new configuration from this packet on, or NULL.
+typedef struct DovoPacket {
+  int64_t track;
+  int64_t pts_ns;
+  int64_t duration_ns;
+  int64_t dts_ns;
+  int64_t discard_padding_ns;
+  int64_t trim_before_ns;
+  int64_t stated_ns;
+  int64_t stated_precision_ns;
+  uint8_t keyframe;
+  uint8_t decode_only;
+  DovoBuffer data;
+  const DovoTrack *format;
+} DovoPacket;
+
+typedef struct DovoReader DovoReader;
+
+/// Containers, in the platform layers' order.
+enum {
+  DOVO_CONTAINER_MATROSKA = 0,
+  DOVO_CONTAINER_MPEG_TS = 1,
+  DOVO_CONTAINER_MPEG_PS = 2,
+  DOVO_CONTAINER_AVI = 3,
+  DOVO_CONTAINER_FLV = 4,
+  DOVO_CONTAINER_OGG = 5,
+  DOVO_CONTAINER_ASF = 6,
+  DOVO_CONTAINER_MP4 = 7,
+  DOVO_CONTAINER_MXF = 8,
+  DOVO_CONTAINER_WTV = 9,
+  DOVO_CONTAINER_ELEMENTARY = 10,
+  DOVO_CONTAINER_AUDIO_FILE = 11,
+  DOVO_CONTAINER_REAL_MEDIA = 12,
+};
+
+/// The core's version (the crate's), as "major.minor.patch".
+const char *dovo_core_version(void);
+
+/// Faults met by readers since the process started (see "Faults" above).
+uint64_t dovo_core_faults(void);
+
+/// The description of the last fault, NUL-terminated, into `out` (at most `cap` bytes); its
+/// length, 0 when there was none.
+size_t dovo_core_last_fault(char *out, size_t cap);
+
+/// The reader of `container` over `source` (the core takes it, releasing it even on failure);
+/// `extension` (lower case, without the dot; may be NULL) breaks ties. NULL when the bytes are
+/// not that container.
+DovoReader *dovo_reader_open(DovoSource source, int32_t container, const char *extension);
+
+/// The same over a local file the core opens itself (`path` is UTF-8).
+DovoReader *dovo_reader_open_file(const char *path, int32_t container, const char *extension);
+
+void dovo_reader_free(DovoReader *reader);
+
+int32_t dovo_reader_container(const DovoReader *reader);
+
+/// The length in nanoseconds (0 when unknown).
+int64_t dovo_reader_duration_ns(const DovoReader *reader);
+
+/// Changes whenever the track list changes (a reader may learn tracks as it reads).
+uint64_t dovo_reader_tracks_version(const DovoReader *reader);
+
+size_t dovo_reader_track_count(const DovoReader *reader);
+
+/// Track `index` into `*out`: 1, or 0 when out of range.
+int32_t dovo_reader_track(const DovoReader *reader, size_t index, DovoTrack *out);
+
+size_t dovo_reader_attachment_count(const DovoReader *reader);
+
+/// Attachment `index`: 1, or 0 when out of range.
+int32_t dovo_reader_attachment(const DovoReader *reader, size_t index, DovoBytes *name, DovoBytes *mime,
+                               DovoBytes *data);
+
+/// Moves to the last keyframe at or before `ns` (of `video_track` when not DOVO_NONE).
+void dovo_reader_seek(DovoReader *reader, int64_t ns, int64_t video_track);
+
+/// The next packet in storage order into `*out`: 1, or 0 at the end.
+int32_t dovo_reader_next_packet(DovoReader *reader, DovoPacket *out);
+
+/// What a reader offers beyond packets.
+enum {
+  /// dovo_reader_keyframe_times answers from an index, without reading the file.
+  DOVO_CAP_KEYFRAME_INDEX = 1,
+};
+
+uint32_t dovo_reader_capabilities(const DovoReader *reader);
+
+/// The indexed keyframe presentation times of `track` (ns, ascending; empty when it has none)
+/// into `*out`: 1, or 0 when the reader has no index.
+int32_t dovo_reader_keyframe_times(DovoReader *reader, int64_t track, DovoTimes *out);
+
+/// Releases a payload the core handed out.
+void dovo_buffer_free(DovoBuffer buffer);
+
+/// Releases times the core handed out.
+void dovo_times_free(DovoTimes times);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

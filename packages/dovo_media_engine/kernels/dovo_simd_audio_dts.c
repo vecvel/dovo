@@ -10,7 +10,7 @@
 
 #include "dovo_simd_audio.h"
 
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
 #include <arm_neon.h>
 #endif
 
@@ -40,7 +40,7 @@ static void sum_d(const int32_t *x, int32_t *y, int n) {
 }
 
 static void clip_all(int32_t *x, int n) {
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
   const int32x4_t lo = vdupq_n_s32(CLIP23_LO), hi = vdupq_n_s32(CLIP23_HI);
   for (int i = 0; i < n; i += 4) vst1q_s32(x + i, vminq_s32(vmaxq_s32(vld1q_s32(x + i), lo), hi));
 #else
@@ -50,7 +50,7 @@ static void clip_all(int32_t *x, int n) {
 
 /// y[i] = norm(sum over j of m[i * 8 + j] * x[j], 23), eight outputs.
 static void dct_a(const int32_t *m, const int32_t *x, int32_t *y) {
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
   const int32x4_t x0 = vld1q_s32(x), x1 = vld1q_s32(x + 4);
   for (int i = 0; i < 8; i++) {
     const int32x4_t m0 = vld1q_s32(m + i * 8), m1 = vld1q_s32(m + i * 8 + 4);
@@ -71,7 +71,7 @@ static void dct_a(const int32_t *m, const int32_t *x, int32_t *y) {
 
 /// y[i] = norm((x[0] << 23) + sum over j < 7 of m[i * 7 + j] * x[1 + j], 23), eight outputs.
 static void dct_b(const int32_t *m, const int32_t *x, int32_t *y) {
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
   const int32x4_t x0 = vld1q_s32(x + 1), x1 = vld1q_s32(x + 4);
   const int64_t base = (int64_t)x[0] * ((int64_t)1 << 23);
   for (int i = 0; i < 8; i++) {
@@ -94,7 +94,7 @@ static void dct_b(const int32_t *m, const int32_t *x, int32_t *y) {
 
 /// Sum / difference butterfly with one modulation constant per output (2n constants).
 static void modulate(const int32_t *x, int32_t *y, const int32_t *table, int n) {
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
   for (int i = 0; i < n; i += 4) {
     const int32x4_t s = vaddq_s32(vld1q_s32(x + i), vld1q_s32(x + n + i));
     const int32x4_t t = vld1q_s32(table + i);
@@ -192,7 +192,7 @@ void dovo_dts_half_dct(int bands, const int32_t *input, int32_t *out, const Dovo
   }
 }
 
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
 static inline int32x4_t reverse4(int32x4_t v) {
   v = vrev64q_s32(v);
   return vextq_s32(v, v, 2);
@@ -243,7 +243,7 @@ void dovo_dts_synthesis(int bands, const int32_t *input, int32_t *history, int o
                         const int32_t *window, int32_t *out, const DovoDtsTables *tables) {
   const int n = bands, ring = n * 16, half = n / 2;
   dovo_dts_half_dct(n, input, history + offset, tables);
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
   if (n == 32) {
     DOVO_DTS_QMF(21)
   } else {
@@ -287,7 +287,7 @@ void dovo_dts_lfe_interpolate(const int32_t *samples, int history, int decimated
   for (int d = 0; d < decimated; d++) {
     const int32_t *cur = samples + history + d;
     int32_t *o = out + d * factor;
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
     const int64x2_t lo = vdupq_n_s64(-8388608), hi = vdupq_n_s64(8388607);
     for (int j = 0; j < half; j += 4) {
       int64x2_t a0 = vdupq_n_s64(0), a1 = a0, c0 = a0, c1 = a0;

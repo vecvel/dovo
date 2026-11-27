@@ -1,0 +1,21 @@
+# Dovo's portable media engine core: container readers, decoders, subtitles and packaging in Rust,
+# with a C interface every platform layer calls (include/dovo_core.h). The C SIMD kernels in
+# ../kernels are built into the same library. Apple: build-apple.sh makes the xcframework the pod
+# links; Android: build-android.sh (cargo-ndk).
+[workspace]
+members = ["dovo_core"]
+resolver = "3"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+debug = false
+# Arithmetic on file fields traps instead of wrapping, as in the Swift engine; the C interface
+# turns a trap into the end of that reader instead of the end of the app.
+overflow-checks = true
+panic = "unwind"
+
+[profile.dev]
+opt-level = 1
+overflow-checks = true

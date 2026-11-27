@@ -1,0 +1,37 @@
+#!/bin/sh
+# Builds the core (with the C kernels) for iOS devices, the iOS simulator (arm64 and x86_64) and
+# macOS (arm64), and wraps the static libraries in ../Frameworks/DovoCore.xcframework, which
+# DovoMediaEngine.podspec links (git-ignored; `pod install` runs this script when the framework
+# is missing or older than the core's sources).
+#
+#   core/build-apple.sh             build
+#   core/build-apple.sh --if-stale  build only when a source is newer than the framework
+set -e
+here="$(cd "$(dirname "$0")" && pwd)"
+out="$here/../Frameworks/DovoCore.xcframework"
+stamp="$out/Info.plist"
+if [ "$1" = "--if-stale" ] && [ -f "$stamp" ]; then
+  newer=$(find "$here/Cargo.toml" "$here/Cargo.lock" "$here/dovo_core" "$here/include" "$here/../kernels" -newer "$stamp" -type f 2>/dev/null | head -1)
+  [ -z "$newer" ] && exit 0
+fi
+# Xcode's environment (SDKROOT, ARCHS…) names one platform; cargo picks each target's own.
+cargo="${CARGO:-$HOME/.cargo/bin/cargo}"
+run() {
+  env -i HOME="$HOME" PATH="$HOME/.cargo/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
+    IPHONEOS_DEPLOYMENT_TARGET=15.0 MACOSX_DEPLOYMENT_TARGET=11.0 "$@"
+}
+cd "$here"
+for target in aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios aarch64-apple-darwin; do
+  run "$cargo" build --release --locked --target "$target"
+done
+lib=libdovo_core.a
+sim="$here/target/apple-ios-sim"
+mkdir -p "$sim"
+xcrun lipo -create "target/aarch64-apple-ios-sim/release/$lib" "target/x86_64-apple-ios/release/$lib" -output "$sim/$lib"
+rm -rf "$out"
+xcrun xcodebuild -create-xcframework \
+  -library "target/aarch64-apple-ios/release/$lib" \
+  -library "$sim/$lib" \
+  -library "target/aarch64-apple-darwin/release/$lib" \
+  -output "$out" > /dev/null
+echo "built $out"

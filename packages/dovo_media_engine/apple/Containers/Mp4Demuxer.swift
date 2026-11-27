@@ -1181,7 +1181,7 @@ final class Mp4Demuxer: MediaReader {
           sets.info?.apply(to: &m)
         }
       }
-      if let record = m.codecPrivate, m.colour.primaries == nil, let info = FlvDemuxer.sequenceInfo(record, codec: codec) {
+      if let record = m.codecPrivate, m.colour.primaries == nil, let info = VideoSequenceInfo.firstSps(inRecord: record, codec: codec) {
         var shaped = m
         info.apply(to: &shaped)
         m.colour = shaped.colour

@@ -77,7 +77,7 @@ struct RiffVideo {
   var sequenceInfo: VideoSequenceInfo? {
     switch framing {
     case .annexB: return params?.info
-    case .lengthPrefixed(let codec, _): return track.codecPrivate.flatMap { FlvDemuxer.sequenceInfo($0, codec: codec) }
+    case .lengthPrefixed(let codec, _): return track.codecPrivate.flatMap { VideoSequenceInfo.firstSps(inRecord: $0, codec: codec) }
     case .opaque: return nil
     }
   }
@@ -125,7 +125,7 @@ enum RiffFormats {
     if extra.first == 1, extra.count > 6 {
       // An avcC / hvcC record: the frames are length-prefixed.
       t.codecPrivate = extra
-      FlvDemuxer.sequenceInfo(extra, codec: codec)?.apply(to: &t)
+      VideoSequenceInfo.firstSps(inRecord: extra, codec: codec)?.apply(to: &t)
       return RiffVideo(track: t, framing: .lengthPrefixed(codec, VideoFrames.lengthSize(extra, codec: codec)), params: nil)
     }
     var params = VideoParameterSets(codec: codec)

@@ -249,7 +249,7 @@ enum MediaReaders {
     case .mpegTs: return MpegTsDemuxer(source: source)
     case .mpegPs: return MpegPsDemuxer(source: source)
     case .avi: return AviDemuxer(source: source)
-    case .flv: return FlvDemuxer(source: source)
+    case .flv: return CoreMediaReader.open(source, container: .flv, extension: ext, reopen: reopen)
     case .ogg: return OggDemuxer(source: source)
     case .asf: return AsfDemuxer(source: source)
     case .mp4: return Mp4Demuxer(source: source)
