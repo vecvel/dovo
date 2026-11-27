@@ -251,7 +251,7 @@ void main() {
       await finishHome(tester, env);
     });
 
-    testWidgets('the Videos tab: the Playlists list heads it with New; rows open, menus act', (tester) async {
+    testWidgets('the Videos tab: the playlists head it with no header; rows open, menus act, New playlist asks', (tester) async {
       final env = await LibraryTestEnv.create();
       await seedFixedLibrary(env);
       final opened = <String>[];
@@ -260,9 +260,9 @@ void main() {
       await pumpFrames(tester);
       final list = find.byKey(const ValueKey('videos-playlists'));
       expect(list, findsOneWidget);
-      expect(find.descendant(of: list, matching: find.text('Playlists')), findsOneWidget);
-      expect(find.descendant(of: list, matching: find.byKey(const ValueKey('videos-playlists-list'))), findsOneWidget);
+      expect(find.text('Playlists'), findsNothing, reason: 'no header over the playlists');
       expect(find.descendant(of: list, matching: find.byKey(const ValueKey('videos-playlist-Docs'))), findsOneWidget);
+      expect(find.descendant(of: list, matching: find.byKey(const ValueKey('videos-playlists-new'))), findsOneWidget);
       expect(find.byKey(const ValueKey('home-playlists-see-all')), findsNothing, reason: 'no See all: the list is here');
       expect(find.byKey(const ValueKey('videos-playlists-more')), findsNothing, reason: 'three playlists fit the first page');
       expect(find.text('All videos'), findsNothing, reason: 'the videos keep no header');
@@ -280,7 +280,7 @@ void main() {
       await pumpFrames(tester);
       expect(opened, ['Docs']);
       await _tapKey(tester, 'videos-playlists-new');
-      expect(find.text('New playlist'), findsOneWidget);
+      expect(find.text('New playlist'), findsNWidgets(2), reason: 'the row and the prompt');
       await finishHome(tester, env);
     });
 
@@ -293,15 +293,15 @@ void main() {
       ));
       await pumpFrames(tester);
       List<String> rows() => [
-            for (final w in tester.widgetList<DovoListTile>(find.descendant(
-                of: find.byKey(const ValueKey('videos-playlists-list')), matching: find.byType(DovoListTile))))
+            for (final w in tester.widgetList<DovoListTile>(
+                find.descendant(of: find.byKey(const ValueKey('videos-playlists')), matching: find.byType(DovoListTile))))
               w.title,
           ];
-      expect(rows(), hasLength(3), reason: 'two playlists and See more');
-      expect(rows().last, VideosPlaylistsList.seeMore);
+      expect(rows(), hasLength(4), reason: 'two playlists, New playlist, See more');
+      expect(rows().sublist(2), [VideosPlaylistsList.newPlaylist, VideosPlaylistsList.seeMore]);
       await _tapKey(tester, 'videos-playlists-more');
-      expect(rows(), hasLength(3), reason: 'all three playlists');
-      expect(rows(), isNot(contains(VideosPlaylistsList.seeMore)));
+      expect(rows(), hasLength(4), reason: 'all three playlists and New playlist');
+      expect(rows().last, VideosPlaylistsList.newPlaylist);
       await finishHome(tester, env);
     });
 
@@ -314,12 +314,13 @@ void main() {
       await finishHome(tester, env);
     });
 
-    testWidgets('the + menu offers New playlist on the Videos tab only', (tester) async {
+    testWidgets('the + menu has no New playlist: it is the Videos tab\'s own row', (tester) async {
       final env = await _pump(tester, _home(_Calls(), slots: _editorSlots()));
-      for (final (tab, offered) in [(HomeTab.home, false), (HomeTab.videos, true), (HomeTab.photos, false)]) {
+      for (final tab in [HomeTab.home, HomeTab.videos, HomeTab.photos]) {
         await _tapTab(tester, tab);
         await _tapKey(tester, 'home-import');
-        expect(find.text('New playlist'), offered ? findsOneWidget : findsNothing, reason: '$tab');
+        // Only the Videos tab's own row says New playlist; the menu never does.
+        expect(find.text('New playlist'), tab == HomeTab.videos ? findsOneWidget : findsNothing, reason: '$tab');
         await tester.tapAt(const Offset(4, 400));
         await pumpFrames(tester, count: 6);
       }

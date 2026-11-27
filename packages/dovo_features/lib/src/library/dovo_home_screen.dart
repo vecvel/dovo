@@ -329,17 +329,6 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
     if (mounted) setState(() => _showAllRecent = false);
   }
 
-  /// New, Play, Shuffle, Rename and Delete of a playlist (shared with the Videos tab's row and the
-  /// Playlists screen).
-  HomePlaylistActions get _playlists => HomePlaylistActions(
-        context,
-        ref,
-        onOpenPlayer: widget.onOpenPlayer,
-        onOpenPlaylist: widget.onOpenPlaylist,
-      );
-
-  Future<void> _newPlaylist() => _playlists.create();
-
   Future<void> _playFolder(LibraryFolder folder) async {
     final listing = await LibraryRepository.browseDirectory(folder.path);
     if (!mounted) return;
@@ -377,9 +366,8 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
         _QuickAction('Open link', _openLink, icon: DovoIcons.link),
       ];
 
-  /// The Import (+) menu: import into the library (Files Home), the quick actions, then New
-  /// playlist (on the Videos tab, where the playlists live; owner 2026-11-27) and Add folder, so
-  /// every 1.1 entry point stays one menu away when its section is hidden.
+  /// The Import (+) menu: import into the library (Files Home), the quick actions, then Add folder.
+  /// New playlist is the Videos tab's own row (owner 2026-11-27).
   List<DovoMenuEntry> _importEntries({required bool canImport}) => [
         if (canImport) ...[
           DovoMenuItem(
@@ -394,13 +382,9 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
         // S11: watch what someone shares on this Wi-Fi.
         if (FeatureFlags.wifiShareEnabled && ref.read(wifiSharePortProvider) != null)
           DovoMenuItem(label: WifiShareLabels.nearby, icon: DovoIcons.network, onTap: _openNearby),
-        if (_offersNewPlaylist || canPickFolders) const DovoMenuDivider(),
-        if (_offersNewPlaylist) DovoMenuItem(label: 'New playlist', icon: DovoIcons.playlistAdd, onTap: _newPlaylist),
+        if (canPickFolders) const DovoMenuDivider(),
         if (canPickFolders) DovoMenuItem(label: 'Add folder', icon: DovoIcons.folderAdd, onTap: _addFolder),
       ];
-
-  /// Whether the Import menu offers New playlist: on the Videos tab, where the playlists live.
-  bool get _offersNewPlaylist => _tab == HomeTab.videos;
 
   /// The top bar's round buttons: Import only on phones; Video editor, Import and Settings on
   /// tablets and desktops.

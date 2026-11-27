@@ -1,7 +1,7 @@
 // OWNER: HOM-07
 //
-// BUILD_PLAN HOM-07 acceptance ("goldens as HOM-06"): the Videos tab's Playlists list (its header
-// with New and the rows; owner 2026-11-27, no Playlists screen), the add-to-playlist sheet (from
+// BUILD_PLAN HOM-07 acceptance ("goldens as HOM-06"): the Videos tab's playlists (rows with no
+// header and the New playlist row; owner 2026-11-27, no Playlists screen), the add-to-playlist sheet (from
 // the `Home` tab's Continue watching) and the playlist screen match their goldens at three widths;
 // the Home tab shows the playlists as one row of cards after Continue watching (owner 2026-11-22),
 // whose See all opens the Videos tab.
@@ -31,12 +31,11 @@ Future<void> _check(WidgetTester tester, Finder finder, String golden) async {
 
 Finder get _sheet => find.byWidgetPredicate((w) => w.runtimeType.toString() == '_DovoAddToPlaylistSheet');
 
-/// The Videos tab's Playlists list: its header with New and its rows over the seeded library.
+/// The Videos tab's playlists: the rows and the New playlist row over the seeded library.
 Future<void> _captureVideosList(WidgetTester tester, Directory tree, double width) async {
   final w = width.toInt();
   const host = PlaylistsHost.videosTab;
   final env = await pumpPlaylistsHome(tester, host: host, tree: tree, surface: _surface(width));
-  await _check(tester, playlistsHeader(host), 'playlists_videos_header_$w');
   await _check(tester, playlistsGroup(host), 'playlists_videos_rows_$w');
   expect(tester.takeException(), isNull);
   await finishHome(tester, env);
