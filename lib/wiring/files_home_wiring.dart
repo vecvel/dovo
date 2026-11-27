@@ -50,7 +50,7 @@ import 'package:dovo_domain/dovo_domain.dart' show MediaRef;
 import 'package:dovo_player/dovo_player.dart' show MpvFrameGrabber, MpvFrameGrabberSurface, PigeonAvPlayerHost;
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/files_home.dart';
-import 'package:dovo_features/share.dart' show wifiSharePortProvider, wifiShareSelectionGroup;
+import 'package:dovo_features/share.dart' show WifiShareLabels, shareOnWifi, wifiShareOffered, wifiSharePortProvider, wifiShareSelectionGroup;
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_library_native/dovo_library_native.dart' show NativeBackupFlags, NativeThumbnails;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
@@ -620,8 +620,22 @@ class FilesHomeState extends State<FilesHome> {
   void _openEntry(BuildContext context, WidgetRef ref, FileEntry entry) =>
       unawaited(openLibraryEntry(context, ref, entry, onOpenPlayer: widget.onOpenPlayer));
 
+  /// A linked-folder document has no file menu in the viewer, so its Share on Wi-Fi (S11) sits in
+  /// the bar beside Info.
   void _openLinkedDocument(BuildContext context, WidgetRef ref, DocumentItem document) =>
-      unawaited(openDocumentViewer(context, ref.read, viewerFileOfLinked(document)));
+      unawaited(openDocumentViewer(context, ref.read, viewerFileOfLinked(document), extraActions: [
+        if (wifiShareOffered(ref))
+          Builder(
+            key: const ValueKey('viewer-wifi-share'),
+            builder: (context) => DovoIconButton(
+              icon: DovoIcons.network,
+              size: 44,
+              onPressed: () => unawaited(shareOnWifi(context, ref, [document])),
+              semanticLabel: WifiShareLabels.share,
+              tooltip: WifiShareLabels.share,
+            ),
+          ),
+      ]));
 
   void _openPhotos(BuildContext context, List<PhotoGridItem> photos, int index) =>
       unawaited(openPhotoViewer(context, photos, index));

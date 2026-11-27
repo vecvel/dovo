@@ -4,7 +4,8 @@
 // small preview of every item (a photo scaled down, a video's frame, a PDF's first page) for the
 // browser page's grid and the other Dovo's list, and a large JPEG of a photo whose format the
 // browser may not show (HEIC, RAW, TIFF). Made on demand with ImageIO, AVFoundation and
-// CoreGraphics; JPEG out. Nothing is logged (rule 30).
+// CoreGraphics, and a video AVFoundation can't open (MKV, WebM, AVI, …) through the engine's own
+// readers and decoders; JPEG out. Nothing is logged (rule 30).
 
 import AVFoundation
 import CoreGraphics
@@ -13,13 +14,13 @@ import ImageIO
 
 enum NativeShareImages {
   /// A JPEG preview of [url] (an item of [kind]) at most [size] pixels on its long side, or nil
-  /// when there is nothing to show (a document other than a PDF, a video AVFoundation can't open).
+  /// when there is nothing to show (a document other than a PDF, a video no decoder reads).
   static func preview(of url: URL, kind: NativeShareServer.Item.Kind, size: Int) -> Data? {
     switch kind {
     case .photo:
       return photo(url, size: size)
     case .video:
-      return videoFrame(url, size: size).flatMap { jpeg($0, quality: 0.75) }
+      return (videoFrame(url, size: size) ?? engineFrame(url, size: size)).flatMap { jpeg($0, quality: 0.75) }
     case .document:
       guard url.pathExtension.lowercased() == "pdf" else { return nil }
       return pdfPage(url, size: size).flatMap { jpeg($0, quality: 0.8) }
@@ -58,6 +59,18 @@ enum NativeShareImages {
     }
     if done.wait(timeout: .now() + 10) == .timedOut { generator.cancelAllCGImageGeneration() }
     return frame
+  }
+
+  /// A frame the engine decodes (any container its readers know), for videos AVFoundation can't open.
+  /// (The player is iOS code; the Mac checks build without it.)
+  private static func engineFrame(_ url: URL, size: Int) -> CGImage? {
+    #if canImport(UIKit)
+    guard let data = NativePlayer.thumbnail(url: url, maxPixels: size),
+          let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+    return CGImageSourceCreateImageAtIndex(source, 0, nil)
+    #else
+    return nil
+    #endif
   }
 
   private static func pdfPage(_ url: URL, size: Int) -> CGImage? {
