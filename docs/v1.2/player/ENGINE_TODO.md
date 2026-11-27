@@ -244,10 +244,18 @@ yet**. Resume each one by building the harness first, then continuing the list b
 What already works for video reaches photos and documents too, and audio when its slice (S10) is
 built.
 
-- [ ] **Open any link**: a link to an image, a video or a document (PDF, Office, text, e-book,
+- [x] **Open any link**: a link to an image, a video or a document (PDF, Office, text, e-book,
       archive) opens in Dovo's own viewer for that kind, from Open link, the share sheet, the
       clipboard and `dovo://` links; the format is told by the content (not only the extension),
-      and each viewer streams or downloads the file as it needs.
+      and each viewer streams or downloads the file as it needs. One resolver
+      (`dovo_features/links.dart`): stream schemes and HLS/DASH manifests are video unprobed; an
+      http(s) link is asked for its first 4 KB (Range, redirects followed) and the Content-Type
+      decides, then the magic bytes, then the served name's extension. Videos and streams keep the
+      player path; photos and documents are fetched into the link cache (progress, Cancel) and open
+      in the photo viewer or the document viewer with Save to Dovo; web pages, unknown types and
+      errors say why. The iOS Share Extension opens a shared web link through
+      `dovo://open?url=…`. Open (Android lane): a link shared as text (`ACTION_SEND` with
+      `EXTRA_TEXT`) is still saved as a text file; route a single http(s) URL to the link path.
 - [ ] **Share on Wi-Fi** serves photos (single and albums, with full-size and preview images) and
       documents (PDF and the formats the browser can show; the rest offered as a download) next to
       videos, from the same viewers' Share on Wi-Fi.
