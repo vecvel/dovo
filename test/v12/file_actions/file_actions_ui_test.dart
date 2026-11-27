@@ -392,13 +392,14 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('open-menu')));
     await _settle(tester);
-    expect(find.text('Add to favourites'), findsOneWidget);
+    // Favourite sits in the quick row: its label is short, the full one is its semantics.
+    expect(find.text('Favourite'), findsOneWidget);
     await _tapKey(tester, 'file-favourite');
     expect(lib.entry(a).isFavourite, isTrue);
 
     await tester.tap(find.byKey(const ValueKey('open-menu')));
     await _settle(tester);
-    expect(find.text('Remove from favourites'), findsOneWidget);
+    expect(find.text('Favourited'), findsOneWidget);
     await _tapKey(tester, 'file-open-in');
     expect(port.calls.last.$1, 'open');
     expect(port.calls.last.$2.single.path, lib.pathOf(lib.entry(a)));
