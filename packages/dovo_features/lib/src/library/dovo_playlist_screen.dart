@@ -93,12 +93,7 @@ class _DovoPlaylistScreenState extends ConsumerState<DovoPlaylistScreen> {
   }
 
   Future<void> _addLink() async {
-    final media = await showDovoOpenLinkDialog(
-      context,
-      title: 'Add link',
-      confirmLabel: 'Add',
-      confirmIcon: DovoIcons.add,
-    );
+    final media = await showDovoAddLinkDialog(context);
     if (media != null && mounted) await addToPlaylistWithFeedback(context, ref, _name, [media]);
   }
 

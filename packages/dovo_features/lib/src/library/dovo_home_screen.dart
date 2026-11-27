@@ -32,6 +32,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../controllers/providers.dart';
 import '../flags.dart';
+import '../links/link_open.dart' show openAnyLink;
 import '../share/wifi_share.dart';
 import '../share/wifi_share_sheets.dart';
 import '../player/dovo_player_actions.dart';
@@ -276,9 +277,13 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
         await _library.addFolder(path);
       });
 
+  /// Open link: a video or stream plays, a photo or document opens in its viewer (§3B).
   Future<void> _openLink() async {
-    final media = await showDovoOpenLinkDialog(context);
-    if (media != null && mounted) _play([media]);
+    final link = await showDovoOpenLinkDialog(context);
+    if (link == null || !mounted) return;
+    await openAnyLink(context, ref.read, link, play: (media) {
+      if (mounted) _play([media]);
+    });
   }
 
   /// Nearby on Wi-Fi (S11): joins a share, plays it and watches together with its host.

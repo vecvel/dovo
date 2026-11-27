@@ -37,7 +37,7 @@ Future<void> _menu(WidgetTester tester, int row, String item) async {
 Future<void> _openLink(WidgetTester tester, String link) async {
   await tapQuickAction(tester, 'Open link');
   await tester.enterText(find.byType(EditableText), link);
-  await tester.tap(find.widgetWithText(DovoButton, 'Play'));
+  await tester.tap(find.widgetWithText(DovoButton, 'Open'));
   await pumpFrames(tester);
 }
 
@@ -286,9 +286,9 @@ void main() {
 
       await tapQuickAction(tester, 'Open link');
       await tester.enterText(find.byType(EditableText), 'ftp://files.example.com/movie.mp4');
-      await tester.tap(find.widgetWithText(DovoButton, 'Play'));
+      await tester.tap(find.widgetWithText(DovoButton, 'Open'));
       await pumpFrames(tester);
-      expect(find.text(MediaUrl.validationError('ftp://files.example.com/movie.mp4')!), findsOneWidget);
+      expect(find.text(MediaUrl.linkValidationError('ftp://files.example.com/movie.mp4')!), findsOneWidget);
       expect(calls.playerOpens, hubProtocolLinks.length);
       await finishHome(tester, env);
     });

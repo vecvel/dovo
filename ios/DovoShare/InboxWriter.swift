@@ -38,6 +38,18 @@ enum DovoAppGroup {
     components.queryItems = [URLQueryItem(name: "batch", value: batchId)]
     return components.url
   }
+
+  /// The link that opens a shared web [link] in the app: `dovo://open?url=<link>`, the link fully
+  /// percent-encoded so its own query (`&`, `=`, `+`) survives.
+  static func openLinkURL(_ link: URL) -> URL? {
+    let unreserved = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
+    guard let value = link.absoluteString.addingPercentEncoding(withAllowedCharacters: unreserved) else { return nil }
+    var components = URLComponents()
+    components.scheme = "dovo"
+    components.host = "open"
+    components.percentEncodedQueryItems = [URLQueryItem(name: "url", value: value)]
+    return components.url
+  }
 }
 
 /// Inbox write failures (no names or paths, rule 30).

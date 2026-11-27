@@ -75,16 +75,16 @@ void main() {
       matching: find.byType(EditableText),
     );
     await tester.enterText(field, 'not a url');
-    await tester.tap(find.widgetWithText(DovoButton, 'Play'));
+    await tester.tap(find.widgetWithText(DovoButton, 'Open'));
     await pumpFrames(tester);
-    final error = MediaUrl.validationError('not a url')!;
+    final error = MediaUrl.linkValidationError('not a url')!;
     expect(find.text(error), findsOneWidget);
     expect(find.byType(DovoPlayerScreen), findsNothing);
 
     await tester.enterText(field, url);
     await pumpFrames(tester);
     expect(find.text(error), findsNothing, reason: 'the error re-checks live after the first submit');
-    await tester.tap(find.widgetWithText(DovoButton, 'Play'));
+    await tester.tap(find.widgetWithText(DovoButton, 'Open'));
     await pumpFrames(tester);
 
     expect(find.byType(DovoPlayerScreen), findsOneWidget);
