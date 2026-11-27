@@ -343,11 +343,8 @@ enum NativeHlsVideoPolicy {
     let b = [UInt8](config)
     switch codecId {
     case "V_MPEG4/ISO/AVC":
-      // version, profile, compatibility, level, length size, SPS count, then a 16-bit length.
-      guard b.count > 8, b[5] & 0x1F > 0 else { return 8 }
-      let length = Int(b[6]) << 8 | Int(b[7])
-      guard length > 0, b.count >= 8 + length, let info = VideoSequenceInfo.h264(Array(b[8..<(8 + length)])) else {
-        return [110, 122, 244].contains(Int(b[1])) ? 10 : 8
+      guard let info = VideoSequenceInfo.fromRecord(codecId: codecId, config) else {
+        return b.count > 1 && [110, 122, 244].contains(Int(b[1])) ? 10 : 8
       }
       return max(info.bitDepthLuma, info.bitDepthChroma)
     case "V_MPEGH/ISO/HEVC":

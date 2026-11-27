@@ -54,10 +54,21 @@ public enum NativeProbe {
       if let format = NativeFormats.audio(track) { audios.append((track, format)) }
     }
     let videos = reader.tracks.filter { $0.kind == .video && $0.isEnabled }
-    guard let video = videos.first(where: { $0.isDefault }) ?? videos.first else {
+    guard var video = videos.first(where: { $0.isDefault }) ?? videos.first else {
       return audios.isEmpty ? nil : Plan(video: nil, videoFormat: nil, audios: audios)
     }
     guard !video.unsupportedEncoding else { return nil }
+    // A container that doesn't state the colours or the bit depth: the stream's own SPS does.
+    if let info = VideoSequenceInfo.fromRecord(codecId: video.codecId, video.codecPrivate) {
+      let c = video.colour
+      if c.primaries == nil, c.transfer == nil, c.matrix == nil {
+        video.colour.primaries = info.colour.primaries
+        video.colour.transfer = info.colour.transfer
+        video.colour.matrix = info.colour.matrix
+        video.colour.fullRange = info.colour.fullRange
+      }
+      if video.bitDepth == nil { video.bitDepth = max(info.bitDepthLuma, info.bitDepthChroma) }
+    }
     let videoFormat = NativeFormats.video(video)
     guard videoFormat != nil || NativeVideoDecoders.handles(video) else { return nil }
     return Plan(video: video, videoFormat: videoFormat, audios: audios)
