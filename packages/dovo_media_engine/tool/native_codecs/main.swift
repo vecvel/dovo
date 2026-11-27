@@ -46,11 +46,15 @@ let args = CommandLine.arguments
 if args.count >= 2 && args[1] == "simd" {
   exit(SimdHarness.runAll(filter: args.count >= 3 ? args[2] : nil) ? 0 : 1)
 }
+// Share on Wi-Fi's checks alone (ShareChecks.swift; `selfcheck` runs them too): `sharecheck`.
+if args.count >= 2 && args[1] == "sharecheck" {
+  exit(ShareChecks.run() == 0 ? 0 : 1)
+}
 guard args.count >= 3 else { fail("usage: native_codecs dts|thd|mkvaudio|rewrap|hls|hlsserve|demux|bdinfo|bdmake|selfcheck|simd <file> [out]") }
 // Modes that read the file through a reader don't load it whole.
 let data: Data = {
   if ["mkvaudio", "rewrap", "hls", "hlsserve", "selfcheck", "demux", "bdinfo", "bdmake", "audiopcm", "videoyuv",
-      "videoraw", "packets", "probe", "fuzz", "mutate", "replay"].contains(args[1]) { return Data() }
+      "videoraw", "packets", "probe", "fuzz", "mutate", "replay", "shareserve"].contains(args[1]) { return Data() }
   guard let bytes = FileManager.default.contents(atPath: args[2]) else { fail("can't read the file") }
   return bytes
 }()
@@ -332,11 +336,12 @@ case "hlsserve":
   }
   dispatchMain()
 case "shareserve":
-  // Share on Wi-Fi on this Mac: prints the browser link; joins from nearby Dovo devices are allowed
-  // and viewers may control playback. A fake host plays from 0 at 1x (Watch together checks).
-  let url = URL(fileURLWithPath: args[2])
-  let server = NativeShareServer(content: .init(fileURL: url, title: url.deletingPathExtension().lastPathComponent,
-                                                durationMs: 0, thumbnail: nil), hostName: "Dovo harness")
+  // Share on Wi-Fi on this Mac: shares every file named (one video: Watch together; anything else
+  // a set) and prints the browser link; joins from nearby Dovo devices are allowed and viewers may
+  // control playback. A fake host plays from 0 at 1x (Watch together checks).
+  let items = args.dropFirst(2).map { ShareChecks.item(URL(fileURLWithPath: $0)) }
+  let title = items.count == 1 ? items[0].fileURL.deletingPathExtension().lastPathComponent : "\(items.count) items"
+  let server = NativeShareServer(content: .init(title: title, items: items), hostName: "Dovo harness")
   server.onEvent = { event in
     if event["type"] as? String == "joinRequest", let id = event["id"] as? String { server.answerJoin(id, allow: true) }
     print("event", event)
@@ -528,6 +533,7 @@ enum SelfCheck {
     failures += RealMediaChecks.run()
     failures += DolbyVisionChecks.run()
     failures += OpusChecks.run()
+    failures += ShareChecks.run()
     print(failures == 0 ? "selfcheck passed" : "selfcheck: \(failures) failed")
     return failures == 0
   }

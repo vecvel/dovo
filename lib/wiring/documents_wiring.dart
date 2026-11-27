@@ -46,6 +46,7 @@ import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/files_home.dart';
 import 'package:dovo_features/links.dart' show LinkFile, linkDocumentOpenerProvider;
 import 'package:dovo_features/player_actions.dart';
+import 'package:dovo_features/share.dart' show WifiShareLabels, shareOnWifi, wifiShareOffered;
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_library_native/dovo_library_native.dart' show IncomingAction, NativeBackupFlags, NativeInbox;
 import 'package:dovo_pdf/dovo_pdf.dart'
@@ -310,6 +311,18 @@ Future<void> showViewerFileMenu(BuildContext context, WidgetRef ref, MediaItem i
                 leading: DovoIconTile(fileActionIcon(action, favourite: favourite)),
                 title: fileActionLabel(action, capabilities: port?.capabilities, favourite: favourite),
                 onTap: () => Navigator.of(sheetContext).pop(action),
+              ),
+            // S11: Share on Wi-Fi for the open document (PDF and what a browser shows open in the
+            // page; the rest is offered as a download).
+            if (wifiShareOffered(ref))
+              DovoListTile(
+                key: const ValueKey('viewer-wifi-share'),
+                leading: const DovoIconTile(DovoIcons.network),
+                title: WifiShareLabels.share,
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  unawaited(shareOnWifi(context, ref, [item]));
+                },
               ),
           ],
         ),

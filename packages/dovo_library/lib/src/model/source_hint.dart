@@ -27,6 +27,9 @@ enum SourceHint {
   /// Saved from the player ("Save to Dovo folder").
   player('player'),
 
+  /// Saved from another Dovo's share (Nearby on Wi-Fi).
+  wifiShare('wifiShare'),
+
   /// A stored source this build doesn't know (appended by a later version).
   unknown('unknown');
 

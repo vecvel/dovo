@@ -50,6 +50,7 @@ import 'package:dovo_domain/dovo_domain.dart' show MediaRef;
 import 'package:dovo_player/dovo_player.dart' show MpvFrameGrabber, MpvFrameGrabberSurface, PigeonAvPlayerHost;
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/files_home.dart';
+import 'package:dovo_features/share.dart' show wifiSharePortProvider, wifiShareSelectionGroup;
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_library_native/dovo_library_native.dart' show NativeBackupFlags, NativeThumbnails;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
@@ -310,6 +311,8 @@ Future<FilesHomeRuntime> filesHomeOverrides({
           mediaSelectionGroup,
           // Photos straight from the device's library: Import to Dovo and Share (owner 2026-11-23).
           deviceSelectionGroup,
+          // S11: the whole selection as one Share on Wi-Fi (DOVO_WIFI_SHARE, where the server exists).
+          if (ref.watch(wifiSharePortProvider) != null) wifiShareSelectionGroup,
           if (ref.watch(mergeIntoPdfHandlerProvider) != null) fileSelectionGroupMerging else fileSelectionGroup,
         ]),
     photoViewerHooksProvider.overrideWith((ref) {

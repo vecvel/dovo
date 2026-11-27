@@ -2,10 +2,11 @@
 #
 # Saving direct video links into Dovo (docs/v1.2/player/LINK_VIDEOS.md): a background
 # URLSession download on iOS that keeps going when the app leaves, with progress, cancel, resume
-# data and a mobile-data check (NWPathMonitor). iOS only; Apple frameworks only. Standalone: it
+# data and a mobile-data check (NWPathMonitor). iOS only; Apple frameworks only. Also resumable
+# byte-range downloads on dart:io for Share on Wi-Fi's saves (ENGINE_TODO §3B). Standalone: it
 # depends on no dovo_* package, and only the app root (lib/wiring/) imports it (rule D).
 name: dovo_downloads
-description: Dovo downloads - background link downloads on iOS (URLSession background sessions, NWPathMonitor).
+description: Dovo downloads - background link downloads on iOS (URLSession background sessions, NWPathMonitor) and resumable byte-range downloads.
 version: 1.2.0
 publish_to: 'none'
 

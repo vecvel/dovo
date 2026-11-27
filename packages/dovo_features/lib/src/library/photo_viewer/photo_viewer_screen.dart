@@ -10,7 +10,7 @@
 //   viewer past a short distance (or a flick), springing back otherwise; Escape or Close leaves;
 // * the top bar names the photo, its position ("3 of 20"), shows the Live Photo indicator, starts
 //   the slideshow (3 s per photo, crossfading) and opens the ⋯ menu: Copy to…, Save to Photos and
-//   Save rotated copy for Dovo photos;
+//   Save rotated copy for Dovo photos, and Share on Wi-Fi (this photo or all open here, S11);
 // * the bottom toolbar holds Share, Favourite, File info, Rotate and Delete
 //   (photo_viewer_actions.dart decides which are shown: hidden, not disabled). Rotate turns the
 //   photo on screen only; "Save rotated copy" writes a new file next to it (photo_rotation.dart);
@@ -35,6 +35,7 @@ import '../files/library_store_providers.dart';
 import '../home/home_callbacks.dart';
 import '../import/import_providers.dart';
 import '../organise/organise_providers.dart';
+import '../../share/wifi_share_entries.dart' show wifiSharePhotoMenu;
 import '../photos/photo_grid_item.dart';
 import '../thumbs/library_thumbnail.dart';
 import '../thumbs/thumb_key.dart';
@@ -325,6 +326,17 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
           subtitle: 'A new file; the original stays as it is',
           onTap: () => unawaited(saveRotatedCopy(entry)),
         ),
+      // S11: Share on Wi-Fi, this photo or every photo open here.
+      ...wifiSharePhotoMenu(
+        context,
+        ref,
+        photo: () => entry.toPhotoMediaItem(store: ref.read(libraryStoreProvider)),
+        albumLength: _photos.length,
+        album: () {
+          final store = ref.read(libraryStoreProvider);
+          return [for (final p in _photos) resolvePhotoViewerEntry(p, store: store).toPhotoMediaItem(store: store)];
+        },
+      ),
       ...?widget.extraMenu?.call(context, entry),
     ];
   }
