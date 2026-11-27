@@ -936,7 +936,8 @@ public final class NativePlayer: NSObject {
       NativeTrace.log("tick clock=\(currentNs / 1_000_000)ms rate=\(synchronizer.rate) layer=\(displayLayer.status.rawValue) "
         + "ready=\(displayLayer.isReadyForMoreMediaData) flush=\(displayLayer.requiresFlushToResumeDecoding) "
         + "error=\((displayLayer.error as NSError?).map { "\($0.domain) \($0.code)" } ?? "-") "
-        + "audio=\(audioRenderer.status.rawValue) picture=\(Int(pictureSize.width))x\(Int(pictureSize.height))")
+        + "audio=\(audioRenderer.status.rawValue) picture=\(Int(pictureSize.width))x\(Int(pictureSize.height)) "
+        + "videoKbps=\(Int(videoRate.kbps ?? -1)) audioKbps=\(Int(audioRate.kbps ?? -1))")
     }
     if displayLayer.status == .failed || audioRenderer.status == .failed { recover() }
     let now = currentNs
@@ -1495,7 +1496,6 @@ public final class NativePlayer: NSObject {
     return info
   }
 
-  /// The file's formats as plain names, and how the engine decodes its video.
   /// The developer trace of what opened and the path the video takes.
   private static func traceOpen(_ plan: NativeProbe.Plan, route: NativeVideoRoute?) {
     if let v = plan.video {
@@ -1514,6 +1514,7 @@ public final class NativePlayer: NSObject {
     }
   }
 
+  /// The file's formats as plain names, and how the engine decodes its video.
   private static func mediaInfo(reader: MediaReader, plan: NativeProbe.Plan, route: NativeVideoRoute?,
                                 bytes: Int64) -> NativePlayerMediaInfo {
     let video = plan.video

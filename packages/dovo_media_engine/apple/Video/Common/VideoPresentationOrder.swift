@@ -52,6 +52,45 @@ enum ConfigRecords {
     }
     return out
   }
+
+  /// The NAL codec of an AVC / HEVC track, nil for other codecs.
+  static func codec(of track: MediaTrack) -> NalCodec? {
+    switch track.codecId {
+    case NalCodec.h264.codecId: return .h264
+    case NalCodec.hevc.codecId: return .hevc
+    default: return nil
+    }
+  }
+
+  /// Whether [track] is AVC / HEVC whose record is missing or carries no parameter sets (the
+  /// encoder put them in the stream, at its keyframes).
+  static func lacksParameterSets(_ track: MediaTrack) -> Bool {
+    guard track.kind == .video, let codec = codec(of: track) else { return false }
+    guard let record = track.codecPrivate else { return true }
+    return parameterSets(record, codec: codec).isEmpty
+  }
+
+  /// A complete record for [track] from the parameter sets in [frame] (length-prefixed NAL units,
+  /// as its record's length size says), nil when the frame doesn't carry all of them.
+  static func completed(_ track: MediaTrack, frame: Data) -> Data? {
+    guard let codec = codec(of: track) else { return nil }
+    let r = track.codecPrivate.map([UInt8].init) ?? []
+    let lengthSize: Int
+    switch codec {
+    case .h264: lengthSize = r.count > 4 ? Int(r[4] & 3) + 1 : 4
+    case .hevc: lengthSize = r.count > 21 ? Int(r[21] & 3) + 1 : 4
+    }
+    var sets = VideoParameterSets(codec: codec)
+    frame.withUnsafeBytes { _ = sets.collect($0, AnnexB.lengthPrefixedUnits($0, lengthSize: lengthSize)) }
+    guard sets.isComplete, var record = sets.record().map([UInt8].init) else { return nil }
+    // The new record keeps the stream's own NAL length size.
+    switch codec {
+    case .h264 where record.count > 4: record[4] = 0xFC | UInt8(lengthSize - 1)
+    case .hevc where record.count > 21: record[21] = record[21] & 0xFC | UInt8(lengthSize - 1)
+    default: break
+    }
+    return Data(record)
+  }
 }
 
 /// Picture order counts of H.264 / HEVC frames in decode order.
