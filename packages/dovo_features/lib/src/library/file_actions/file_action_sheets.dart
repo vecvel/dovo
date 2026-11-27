@@ -70,35 +70,22 @@ Future<void> showFileActionsMenu(BuildContext context, WidgetRef ref, MediaItem 
             borderRadius: BorderRadius.zero,
             onTap: () => pick(action),
           );
-      // The quick actions in one row, the rest in short grouped cards (owner 2026-11-27): a PDF's
-      // thirteen actions fit without scrolling and the sheet stays well below the status bar.
-      final quick = [for (final a in _quickActions) if (actions.contains(a)) a];
+      // Grouped cards (owner 2026-11-27): sharing and Favourite, the type's tools, the file, Delete.
+      // The sheet scrolls when the cards are taller than its cap.
       final groups = [
-        for (final group in _actionGroups) [for (final a in group) if (actions.contains(a)) a],
+        for (final group in _actionGroups)
+          [
+            for (final a in group)
+              if (actions.contains(a)) a
+          ],
       ].where((g) => g.isNotEmpty).toList();
       return SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (quick.isNotEmpty)
-              Row(
-                key: const ValueKey('file-actions-quick'),
-                children: [
-                  for (final action in quick)
-                    Expanded(
-                      child: _QuickAction(
-                        key: ValueKey(fileActionId(action)),
-                        icon: fileActionIcon(action, favourite: favourite),
-                        label: _quickLabel(action, favourite: favourite),
-                        semanticLabel: fileActionLabel(action, capabilities: port?.capabilities, favourite: favourite),
-                        onTap: () => pick(action),
-                      ),
-                    ),
-                ],
-              ),
             for (final (i, group) in groups.indexed) ...[
-              if (i > 0 || quick.isNotEmpty) const SizedBox(height: DovoSpacing.md),
+              if (i > 0) const SizedBox(height: DovoSpacing.md),
               DovoGroupedList(children: [for (final action in group) row(action)]),
             ],
           ],
@@ -110,66 +97,25 @@ Future<void> showFileActionsMenu(BuildContext context, WidgetRef ref, MediaItem 
   await runFileAction(context, ref, chosen, [item], anchor: where);
 }
 
-/// The file menu's quick row: leaving the app and Favourite, as round buttons.
-const _quickActions = [FileAction.share, FileAction.openIn, FileAction.saveOut, FileAction.favourite];
-
-/// The file menu's cards under the quick row, in order: the type's tools, the file, Delete.
+/// The file menu's cards, in order: sharing and Favourite, the type's tools, the file, Delete.
 const _actionGroups = [
-  [FileAction.organisePages, FileAction.mergeWith, FileAction.signPdf, FileAction.compressPdf, FileAction.saveToPhotos, FileAction.saveAsMp4],
+  [FileAction.share, FileAction.openIn, FileAction.saveOut, FileAction.favourite],
+  [
+    FileAction.organisePages,
+    FileAction.mergeWith,
+    FileAction.signPdf,
+    FileAction.compressPdf,
+    FileAction.saveToPhotos,
+    FileAction.saveAsMp4
+  ],
   [FileAction.rename, FileAction.moveTo, FileAction.copyTo, FileAction.info],
   [FileAction.delete],
 ];
 
-/// The short label under a quick button.
-String _quickLabel(FileAction action, {required bool favourite}) => switch (action) {
-      FileAction.share => 'Share',
-      FileAction.openIn => 'Open in',
-      FileAction.saveOut => 'Save',
-      FileAction.favourite => favourite ? 'Favourited' : 'Favourite',
-      _ => fileActionLabel(action, favourite: favourite),
-    };
-
-/// One quick button: a round icon over a short label.
-class _QuickAction extends StatelessWidget {
-  const _QuickAction({super.key, required this.icon, required this.label, required this.semanticLabel, required this.onTap});
-
-  final IconData icon;
-  final String label;
-  final String semanticLabel;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-        button: true,
-        label: semanticLabel,
-        excludeSemantics: true,
-        child: DovoPressable(
-          onTap: onTap,
-          borderRadius: DovoRadius.mdAll,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: DovoSpacing.xs),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: const BoxDecoration(color: DovoColors.surface, shape: BoxShape.circle),
-                  alignment: Alignment.center,
-                  child: DovoIcon(icon, size: 22, color: DovoColors.textPrimary),
-                ),
-                const SizedBox(height: DovoSpacing.xs + 2),
-                Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: DovoTextStyles.caption),
-              ],
-            ),
-          ),
-        ),
-      );
-}
-
 /// Shows the Dovo folders and resolves to the one picked (null when dismissed). [current]
 /// marks the folder the items are in (Move to… can't pick it).
-Future<FolderChoice?> showFolderPicker(BuildContext context, List<FolderChoice> choices, {required String title, FolderId? current}) =>
+Future<FolderChoice?> showFolderPicker(BuildContext context, List<FolderChoice> choices,
+        {required String title, FolderId? current}) =>
     showDovoSheet<FolderChoice>(
       context,
       title: title,
@@ -230,7 +176,8 @@ List<(String, String)> fileInfoRows(FileInfo info) => [
       if (info.sizeBytes case final size?) ('Size', _bytes(size)),
       if (info.width != null && info.height != null) ('Dimensions', '${info.width} × ${info.height}'),
       if (info.duration case final d? when d > Duration.zero) ('Duration', _duration(d)),
-      if (info.frameRate case final fps?) ('Frame rate', '${fps.toStringAsFixed(fps.truncateToDouble() == fps ? 0 : 2)} fps'),
+      if (info.frameRate case final fps?)
+        ('Frame rate', '${fps.toStringAsFixed(fps.truncateToDouble() == fps ? 0 : 2)} fps'),
       if (info.pageCount case final pages?) ('Pages', '$pages'),
       if (info.camera case final camera?) ('Camera', camera),
       if (info.takenAt case final taken?) ('Taken', _date(taken)),
@@ -299,4 +246,3 @@ Future<void> showFileInfoSheet(BuildContext context, WidgetRef ref, MediaItem it
     ),
   );
 }
-
