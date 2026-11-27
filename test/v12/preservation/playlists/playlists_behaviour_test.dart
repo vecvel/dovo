@@ -1,10 +1,11 @@
 // OWNER: HOM-07
 //
 // BUILD_PLAN HOM-07 (FILES_MEDIA_HOME_PLAN P-4, P-6; ARCH v1.2 V2-32): the playlist actions, the
-// playlist screen, the add-to-playlist sheet and the queue they feed behave as in 1.1 on the
-// Playlists screen (the Videos tab's See all, DESIGN_SYSTEM §10.4) and in the `Home` tab
-// (Continue watching's add-to-playlist sheet). The transcript test replays one script of playlist
-// actions on the Playlists screen and pins every value it leaves (callbacks, queue, library).
+// playlist screen, the add-to-playlist sheet and the queue they feed behave as in 1.1 in the
+// Videos tab's Playlists list (owner 2026-11-27: the playlists live there; no Playlists screen) and
+// in the `Home` tab (Continue watching's add-to-playlist sheet). The transcript test replays one
+// script of playlist actions on the Videos tab and pins every value it leaves (callbacks, queue,
+// library).
 
 import 'dart:io';
 
@@ -97,8 +98,8 @@ void main() {
   });
   tearDownAll(() => tree.deleteSync(recursive: true));
 
-  testWidgets('one script of playlist actions on the Playlists screen', (tester) async {
-    final log = await _runScript(tester, tree, PlaylistsHost.playlistsScreen);
+  testWidgets('one script of playlist actions on the Videos tab', (tester) async {
+    final log = await _runScript(tester, tree, PlaylistsHost.videosTab);
     List<Object?> step(String name) => log.cast<List<Object?>>().firstWhere((e) => e.first == name);
     expect(step('open row').sublist(1, 3), [0, ['Road Trip']]);
     expect(step('play').sublist(1, 7), [1, ['Road Trip'], trip, trip.toSet(), false, 0]);
@@ -119,10 +120,9 @@ void main() {
 
   group('overflow matrix 280-1280 px x 0.85-1.35', () {
     for (final surface in homeShellSurfaces) {
-      testWidgets('Playlists screen and playlist screen at $surface', (tester) async {
-        var env = await pumpPlaylistsHome(tester, host: PlaylistsHost.playlistsScreen, tree: tree, surface: surface);
-        await scrollToInHost(
-            tester, PlaylistsHost.playlistsScreen, inHost(PlaylistsHost.playlistsScreen, find.text('Empty')));
+      testWidgets('Videos tab playlists and playlist screen at $surface', (tester) async {
+        var env = await pumpPlaylistsHome(tester, host: PlaylistsHost.videosTab, tree: tree, surface: surface);
+        await scrollToInHost(tester, PlaylistsHost.videosTab, inHost(PlaylistsHost.videosTab, find.text('Empty')));
         expect(tester.takeException(), isNull);
         await finishHome(tester, env);
         env = await pumpPlaylistScreen(tester, tree: tree, surface: surface, name: longPlaylistName);
@@ -175,30 +175,19 @@ void main() {
         await finishHome(tester, env);
       });
 
-      testWidgets('P-4: with no playlists the empty state creates the first one', (tester) async {
+      testWidgets('P-4: with no playlists the + menu creates the first one', (tester) async {
         final calls = PlaylistCalls();
         final env = await pumpPlaylistsHome(tester, host: host, tree: tree, calls: calls, seed: false);
-        if (host == PlaylistsHost.playlistsScreen) {
-          await scrollToInHost(tester, host, playlistsEmpty(host));
-          expect(
-              find.descendant(of: playlistsEmpty(host), matching: find.text('Collect videos and links to play them in order.')),
-              findsOneWidget);
-          expect(find.descendant(of: playlistsHeader(host), matching: find.text('New')), findsNothing);
-          await tester.tap(find.descendant(of: playlistsEmpty(host), matching: find.text('New playlist')));
-        } else {
-          // The Home hides an empty Playlists section (DESIGN_SYSTEM §10.3); New playlist is in
-          // the top bar's Import (+) menu.
-          expect(inHost(host, find.text('No playlists yet')), findsNothing);
-          expect(inHost(host, find.text('Playlists')), findsNothing);
-          await tester.tap(find.tooltip('Import'));
-          await pumpFrames(tester);
-          await tester.tap(find.text('New playlist').last);
-        }
+        // An empty Playlists section is hidden (DESIGN_SYSTEM §10.3); New playlist is in the top
+        // bar's Import (+) menu on the Videos tab.
+        expect(inHost(host, find.text('Playlists')), findsNothing);
+        await tester.tap(find.tooltip('Import'));
+        await pumpFrames(tester);
+        await tester.tap(find.text('New playlist').last);
         await pumpFrames(tester);
         await _enterName(tester, 'First', 'Create');
         expect(calls.opened, ['First']);
         expect(env.library.getSavedPlaylistNames(), ['First']);
-        expect(inHost(host, find.text('No playlists yet')), findsNothing);
         expect(inHost(host, find.text('First')), findsOneWidget);
         await finishHome(tester, env);
       });

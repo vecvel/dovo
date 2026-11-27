@@ -167,13 +167,12 @@ void main() {
         expect(_selectedTab(tester), tab);
         expect(_page(tab).hitTestable(), findsOneWidget, reason: '$tab');
       }
-      // Fallbacks: the shell's Videos page (just the videos: the empty state without a library
-      // store, no Playlists row), the 1.1 Folders section on the Folders screen, neutral panes for
-      // the others.
+      // Fallbacks: the shell's Videos page (the Playlists list, then the empty state without a
+      // library store), the 1.1 Folders section on the Folders screen, neutral panes for the others.
       await _tapTab(tester, HomeTab.videos);
       expect(find.byType(VideosTab), findsOneWidget);
       expect(find.descendant(of: _page(HomeTab.videos), matching: find.text('Nothing here yet')), findsOneWidget);
-      expect(find.descendant(of: _page(HomeTab.videos), matching: find.text('Docs')), findsNothing);
+      expect(find.descendant(of: _page(HomeTab.videos), matching: find.text('Docs')), findsOneWidget);
       await _openScreen(tester, HomeDestination.folders);
       expect(find.descendant(of: _screen(HomeDestination.folders), matching: find.text('Movies')), findsOneWidget);
       await _back(tester);
@@ -454,13 +453,12 @@ void main() {
       expect(visibleHomeTabs(), _libraryTabs);
       expect(visibleHomeTabs(showDocuments: false), [HomeTab.home, HomeTab.videos, HomeTab.photos]);
       expect(HomeTab.values, _libraryTabs, reason: 'four tabs (DESIGN_SYSTEM §10.2)');
-      expect(HomeDestination.values.map((d) => d.label), ['Projects', 'Playlists', 'Folders']);
+      expect(HomeDestination.values.map((d) => d.label), ['Projects', 'Folders']);
       expect(homeProjectsShown(platform: TargetPlatform.iOS, projectsAvailable: true), isTrue);
       expect(homeProjectsShown(platform: TargetPlatform.android, projectsAvailable: false), isFalse);
       expect(homeProjectsShown(platform: TargetPlatform.macOS, projectsAvailable: true), isFalse);
       expect(homeEditorPlatform(TargetPlatform.fuchsia), isFalse);
       expect(HomeTabSlots.none.bodyOf(HomeTab.home), isNull);
-      expect(HomeTabSlots.none.screenOf(HomeDestination.playlists), isNull);
       Widget body(BuildContext _) => const SizedBox();
       final slots = HomeTabSlots(folders: body, projects: body, videos: body);
       expect(slots.screenOf(HomeDestination.folders), same(body));

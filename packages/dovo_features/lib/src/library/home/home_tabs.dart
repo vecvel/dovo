@@ -48,9 +48,6 @@ enum HomeDestination {
   /// The editor's projects (the Videos tab's Projects row, the Home's Recent projects).
   projects('Projects'),
 
-  /// The playlist manager (the Videos tab's Playlists row).
-  playlists('Playlists'),
-
   /// Dovo folders and linked folders (the Home's Folders section).
   folders('Folders');
 
@@ -187,6 +184,5 @@ class HomeTabSlots {
   HomeSlotBuilder? screenOf(HomeDestination destination) => switch (destination) {
         HomeDestination.projects => projects,
         HomeDestination.folders => folders,
-        HomeDestination.playlists => null,
       };
 }

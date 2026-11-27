@@ -225,9 +225,8 @@ void main() {
   group('§10.4 grid columns at 320 / 820 / 1280 pt', () {
     double content(double window) => window - dovoLibraryInsets(window).horizontal;
 
-    test('All, Videos and Playlists: 2 / 4 / 6; Projects: 2 / 4 / 7', () {
+    test('All and Videos: 2 / 4 / 6; Projects: 2 / 4 / 7', () {
       expect([for (final w in [320.0, 820.0, 1280.0]) homeAdaptiveColumns(content(w))], [2, 4, 6]);
-      expect([for (final w in [320.0, 820.0, 1280.0]) homePlaylistColumns(content(w))], [2, 4, 6]);
       // Projects follow the editor's Projects screen grid (160 pt cards, 12 pt gaps, 2–8 columns).
       expect([for (final w in [320.0, 820.0, 1280.0]) homeProjectColumns(content(w))], [2, 4, 7]);
     });
