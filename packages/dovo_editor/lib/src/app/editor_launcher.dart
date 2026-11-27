@@ -54,7 +54,7 @@
 // `newMontage`.
 
 import 'dart:async';
-import 'dart:io' show File, Platform, stderr;
+import 'dart:io' show Directory, File, FileMode, Platform;
 
 import 'package:dovo_features/media_rewrap.dart';
 import 'package:flutter/foundation.dart';
@@ -431,10 +431,17 @@ class EditorLauncher {
 
   /// A developer trace of the player handoff's steps, on only when the app was launched with
   /// DOVO_ENGINE_TRACE=1 (the engine's trace switch): step names and outcomes, never a path or a
-  /// title (rule 30).
+  /// title (rule 30), appended to `dovo-trace.log` in the app's temporary folder (Dart output
+  /// doesn't reach the launch console on iOS).
   static final bool _traceOn = Platform.environment['DOVO_ENGINE_TRACE'] == '1';
   static void _trace(String step) {
-    if (_traceOn) stderr.writeln('[dovo-editor] $step');
+    if (!_traceOn) return;
+    try {
+      File('${Directory.systemTemp.path}/dovo-trace.log')
+          .writeAsStringSync('${DateTime.now().toIso8601String()} $step\n', mode: FileMode.append, flush: true);
+    } on Object {
+      // A trace never breaks the launch.
+    }
   }
 
   /// Runs the Edit flow for [request] (see the file header). Never throws; [player] is paused
