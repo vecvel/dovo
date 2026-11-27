@@ -57,22 +57,50 @@ Future<void> showFileActionsMenu(BuildContext context, WidgetRef ref, MediaItem 
         canRewrap: ref.watch(mediaRewrapPortProvider) != null,
       );
       final favourite = ref.watch(libraryFileActionsProvider)?.liveEntry(item.id)?.isFavourite ?? false;
+      void pick(FileAction action) => Navigator.of(sheetContext).pop(action);
+      Widget row(FileAction action) => DovoListTile(
+            key: ValueKey(fileActionId(action)),
+            dense: true,
+            leading: DovoIconTile(
+              fileActionIcon(action, favourite: favourite),
+              color: action == FileAction.delete ? DovoColors.errorLight : DovoColors.primaryLight,
+            ),
+            title: fileActionLabel(action, capabilities: port?.capabilities, favourite: favourite),
+            destructive: action == FileAction.delete,
+            borderRadius: BorderRadius.zero,
+            onTap: () => pick(action),
+          );
+      // The quick actions in one row, the rest in short grouped cards (owner 2026-11-27): a PDF's
+      // thirteen actions fit without scrolling and the sheet stays well below the status bar.
+      final quick = [for (final a in _quickActions) if (actions.contains(a)) a];
+      final groups = [
+        for (final group in _actionGroups) [for (final a in group) if (actions.contains(a)) a],
+      ].where((g) => g.isNotEmpty).toList();
       return SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final action in actions)
-              DovoListTile(
-                key: ValueKey(fileActionId(action)),
-                leading: DovoIconTile(
-                  fileActionIcon(action, favourite: favourite),
-                  color: action == FileAction.delete ? DovoColors.errorLight : DovoColors.primaryLight,
-                ),
-                title: fileActionLabel(action, capabilities: port?.capabilities, favourite: favourite),
-                destructive: action == FileAction.delete,
-                onTap: () => Navigator.of(sheetContext).pop(action),
+            if (quick.isNotEmpty)
+              Row(
+                key: const ValueKey('file-actions-quick'),
+                children: [
+                  for (final action in quick)
+                    Expanded(
+                      child: _QuickAction(
+                        key: ValueKey(fileActionId(action)),
+                        icon: fileActionIcon(action, favourite: favourite),
+                        label: _quickLabel(action, favourite: favourite),
+                        semanticLabel: fileActionLabel(action, capabilities: port?.capabilities, favourite: favourite),
+                        onTap: () => pick(action),
+                      ),
+                    ),
+                ],
               ),
+            for (final (i, group) in groups.indexed) ...[
+              if (i > 0 || quick.isNotEmpty) const SizedBox(height: DovoSpacing.md),
+              DovoGroupedList(children: [for (final action in group) row(action)]),
+            ],
           ],
         ),
       );
@@ -80,6 +108,63 @@ Future<void> showFileActionsMenu(BuildContext context, WidgetRef ref, MediaItem 
   );
   if (chosen == null || !context.mounted) return;
   await runFileAction(context, ref, chosen, [item], anchor: where);
+}
+
+/// The file menu's quick row: leaving the app and Favourite, as round buttons.
+const _quickActions = [FileAction.share, FileAction.openIn, FileAction.saveOut, FileAction.favourite];
+
+/// The file menu's cards under the quick row, in order: the type's tools, the file, Delete.
+const _actionGroups = [
+  [FileAction.organisePages, FileAction.mergeWith, FileAction.signPdf, FileAction.compressPdf, FileAction.saveToPhotos, FileAction.saveAsMp4],
+  [FileAction.rename, FileAction.moveTo, FileAction.copyTo, FileAction.info],
+  [FileAction.delete],
+];
+
+/// The short label under a quick button.
+String _quickLabel(FileAction action, {required bool favourite}) => switch (action) {
+      FileAction.share => 'Share',
+      FileAction.openIn => 'Open in',
+      FileAction.saveOut => 'Save',
+      FileAction.favourite => favourite ? 'Favourited' : 'Favourite',
+      _ => fileActionLabel(action, favourite: favourite),
+    };
+
+/// One quick button: a round icon over a short label.
+class _QuickAction extends StatelessWidget {
+  const _QuickAction({super.key, required this.icon, required this.label, required this.semanticLabel, required this.onTap});
+
+  final IconData icon;
+  final String label;
+  final String semanticLabel;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: semanticLabel,
+        excludeSemantics: true,
+        child: DovoPressable(
+          onTap: onTap,
+          borderRadius: DovoRadius.mdAll,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: DovoSpacing.xs),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: const BoxDecoration(color: DovoColors.surface, shape: BoxShape.circle),
+                  alignment: Alignment.center,
+                  child: DovoIcon(icon, size: 22, color: DovoColors.textPrimary),
+                ),
+                const SizedBox(height: DovoSpacing.xs + 2),
+                Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: DovoTextStyles.caption),
+              ],
+            ),
+          ),
+        ),
+      );
 }
 
 /// Shows the Dovo folders and resolves to the one picked (null when dismissed). [current]
