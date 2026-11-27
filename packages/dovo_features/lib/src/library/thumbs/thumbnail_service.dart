@@ -424,13 +424,14 @@ final class ThumbnailService {
           mode: r.sizeClass.mode,
           format: fmt,
           quality: quality,
+          trimBorders: mayBeVideo(r.source),
         );
       }
       if (job.cancelled) {
         await disk.discard(part);
         return null;
       }
-      if (out == null) return await _fallbackOrFail(job, part);
+      if (out == null) return await _fallbackOrFail(job, part, fmt);
       final path = await disk.commit(key, part);
       stats.generated++;
       return (path: path, format: out.format);
@@ -439,39 +440,63 @@ final class ThumbnailService {
         await disk.discard(part);
         return null;
       }
-      return _fallbackOrFail(job, part);
+      return _fallbackOrFail(job, part, fmt);
     } on Object {
       await disk.evict(key);
-      return _fallbackOrFail(job, part);
+      return _fallbackOrFail(job, part, fmt);
     }
   }
 
   /// Tries [videoFallback] for a video file the platform could not read; otherwise remembers the
-  /// failure. The fallback's image is committed like a platform thumbnail.
-  Future<({String path, NativeThumbnailFormat format})?> _fallbackOrFail(_ThumbJob job, String part) async {
+  /// failure. The fallback's frame goes through the platform thumbnailer like any video frame
+  /// (sized for the class, black borders trimmed) and is committed in [fmt].
+  Future<({String path, NativeThumbnailFormat format})?> _fallbackOrFail(_ThumbJob job, String part, NativeThumbnailFormat fmt) async {
     final key = job.key;
     final r = job.request;
     final fallback = videoFallback;
     if (fallback != null && !job.cancelled && r.kind == ThumbSourceKind.media && isFallbackVideo(r.source)) {
+      final grabbed = await disk.partPathFor(key);
       try {
-        final ok = await fallback.grab(path: r.source, maxPixels: r.sizeClass.pixels, outputPath: part);
-        if (job.cancelled) {
-          await disk.discard(part);
-          return null;
-        }
-        if (ok) {
+        final ok = await fallback.grab(path: r.source, maxPixels: r.sizeClass.pixels, outputPath: grabbed);
+        if (ok && !job.cancelled) {
+          final out = await generator.mediaThumbnail(
+            requestId: 'th-${++_ids}',
+            source: grabbed,
+            width: r.sizeClass.pixels,
+            height: r.sizeClass.pixels,
+            outputPath: part,
+            mode: r.sizeClass.mode,
+            format: fmt,
+            quality: quality,
+            trimBorders: true,
+          );
+          await disk.discard(grabbed);
+          if (job.cancelled) {
+            await disk.discard(part);
+            return null;
+          }
           final path = await disk.commit(key, part);
           stats.generated++;
-          return (path: path, format: NativeThumbnailFormat.jpeg);
+          return (path: path, format: out.format);
         }
       } on Object {
         // Falls through to the remembered failure.
+      }
+      await disk.discard(grabbed);
+      if (job.cancelled) {
+        await disk.discard(part);
+        return null;
       }
     }
     await disk.discard(part);
     if (!job.cancelled) _fail(key);
     return null;
   }
+
+  /// True when [source] may be a video, whose frames can carry baked-in black borders: a system
+  /// asset (the platform checks its type) or a file with a video extension.
+  @visibleForTesting
+  static bool mayBeVideo(String source) => source.startsWith('ph:') || isFallbackVideo(source);
 
   /// True for a local video file the fallback can read (not a system asset or a photo).
   @visibleForTesting

@@ -914,6 +914,9 @@ struct MediaThumbnailRequestMsg: Hashable, CustomStringConvertible {
   var quality: Double
   /// The file to create (in the thumbnail cache, V2-28).
   var outputPath: String
+  /// The source is a video or a frame of one: black borders baked into the picture (letterbox,
+  /// pillarbox) are trimmed so the thumbnail covers its tile. Photos never set it.
+  var trimBorders: Bool? = nil
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -926,6 +929,7 @@ struct MediaThumbnailRequestMsg: Hashable, CustomStringConvertible {
     let format = pigeonVar_list[5] as! ThumbnailFormatMsg
     let quality = pigeonVar_list[6] as! Double
     let outputPath = pigeonVar_list[7] as! String
+    let trimBorders: Bool? = nilOrValue(pigeonVar_list[8])
 
     return MediaThumbnailRequestMsg(
       requestId: requestId,
@@ -935,7 +939,8 @@ struct MediaThumbnailRequestMsg: Hashable, CustomStringConvertible {
       mode: mode,
       format: format,
       quality: quality,
-      outputPath: outputPath
+      outputPath: outputPath,
+      trimBorders: trimBorders
     )
   }
   func toList() -> [Any?] {
@@ -948,13 +953,14 @@ struct MediaThumbnailRequestMsg: Hashable, CustomStringConvertible {
       format,
       quality,
       outputPath,
+      trimBorders,
     ]
   }
   static func == (lhs: MediaThumbnailRequestMsg, rhs: MediaThumbnailRequestMsg) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return LibraryApiPigeonInternal.deepEquals(lhs.requestId, rhs.requestId) && LibraryApiPigeonInternal.deepEquals(lhs.source, rhs.source) && LibraryApiPigeonInternal.deepEquals(lhs.widthPx, rhs.widthPx) && LibraryApiPigeonInternal.deepEquals(lhs.heightPx, rhs.heightPx) && LibraryApiPigeonInternal.deepEquals(lhs.mode, rhs.mode) && LibraryApiPigeonInternal.deepEquals(lhs.format, rhs.format) && LibraryApiPigeonInternal.deepEquals(lhs.quality, rhs.quality) && LibraryApiPigeonInternal.deepEquals(lhs.outputPath, rhs.outputPath)
+    return LibraryApiPigeonInternal.deepEquals(lhs.requestId, rhs.requestId) && LibraryApiPigeonInternal.deepEquals(lhs.source, rhs.source) && LibraryApiPigeonInternal.deepEquals(lhs.widthPx, rhs.widthPx) && LibraryApiPigeonInternal.deepEquals(lhs.heightPx, rhs.heightPx) && LibraryApiPigeonInternal.deepEquals(lhs.mode, rhs.mode) && LibraryApiPigeonInternal.deepEquals(lhs.format, rhs.format) && LibraryApiPigeonInternal.deepEquals(lhs.quality, rhs.quality) && LibraryApiPigeonInternal.deepEquals(lhs.outputPath, rhs.outputPath) && LibraryApiPigeonInternal.deepEquals(lhs.trimBorders, rhs.trimBorders)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -967,10 +973,11 @@ struct MediaThumbnailRequestMsg: Hashable, CustomStringConvertible {
     LibraryApiPigeonInternal.deepHash(value: format, hasher: &hasher)
     LibraryApiPigeonInternal.deepHash(value: quality, hasher: &hasher)
     LibraryApiPigeonInternal.deepHash(value: outputPath, hasher: &hasher)
+    LibraryApiPigeonInternal.deepHash(value: trimBorders, hasher: &hasher)
   }
 
   public var description: String {
-    return "MediaThumbnailRequestMsg(requestId: \(String(describing: requestId)), source: \(String(describing: source)), widthPx: \(String(describing: widthPx)), heightPx: \(String(describing: heightPx)), mode: \(String(describing: mode)), format: \(String(describing: format)), quality: \(String(describing: quality)), outputPath: \(String(describing: outputPath)))"
+    return "MediaThumbnailRequestMsg(requestId: \(String(describing: requestId)), source: \(String(describing: source)), widthPx: \(String(describing: widthPx)), heightPx: \(String(describing: heightPx)), mode: \(String(describing: mode)), format: \(String(describing: format)), quality: \(String(describing: quality)), outputPath: \(String(describing: outputPath)), trimBorders: \(String(describing: trimBorders)))"
   }
 }
 

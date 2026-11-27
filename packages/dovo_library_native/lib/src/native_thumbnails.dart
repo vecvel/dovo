@@ -75,6 +75,8 @@ abstract interface class ThumbnailGenerator {
   /// URI, opened read-only) to [outputPath] at most [width]×[height] pixels. Throws
   /// `LibraryNativeException` (`cancelled` after [cancel], `notFound`, `unavailableOffline` for an
   /// iCloud-only asset, `ioError` for an unreadable or corrupt file, `notSupportedOnDevice`).
+  /// [trimBorders]: the source is a video or a frame of one, whose baked-in black borders
+  /// (letterbox, pillarbox) are trimmed so the thumbnail covers its tile; photos never set it.
   Future<NativeThumbnail> mediaThumbnail({
     required String requestId,
     required String source,
@@ -84,6 +86,7 @@ abstract interface class ThumbnailGenerator {
     NativeThumbnailMode mode = NativeThumbnailMode.fill,
     NativeThumbnailFormat format = NativeThumbnailFormat.jpeg,
     double quality = 0.8,
+    bool trimBorders = false,
   });
 
   /// Writes a thumbnail of the document at [path] to [outputPath]; null when the platform has no
@@ -148,6 +151,7 @@ final class NativeThumbnails implements ThumbnailGenerator {
     NativeThumbnailMode mode = NativeThumbnailMode.fill,
     NativeThumbnailFormat format = NativeThumbnailFormat.jpeg,
     double quality = 0.8,
+    bool trimBorders = false,
   }) {
     _checkBox(width, height, quality);
     if (source.isEmpty) throw ArgumentError.value(source, 'source', 'empty');
@@ -161,6 +165,7 @@ final class NativeThumbnails implements ThumbnailGenerator {
           format: _formatMsg(format),
           quality: quality,
           outputPath: outputPath,
+          trimBorders: trimBorders,
         ))));
   }
 

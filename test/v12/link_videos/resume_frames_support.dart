@@ -70,6 +70,7 @@ final class FakeThumbnailGenerator implements ThumbnailGenerator {
     NativeThumbnailMode mode = NativeThumbnailMode.fill,
     NativeThumbnailFormat format = NativeThumbnailFormat.jpeg,
     double quality = 0.8,
+    bool trimBorders = false,
   }) async {
     if (throwOnNext) {
       throwOnNext = false;

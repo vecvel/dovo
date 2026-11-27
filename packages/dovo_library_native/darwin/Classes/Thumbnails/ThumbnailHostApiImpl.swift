@@ -105,9 +105,11 @@ final class ThumbnailHostApiImpl: ThumbnailHostApi {
         if token.isCancelled { throw ThumbnailFailure.cancelled() }
         let out: ThumbnailOutput
         if PhotoAssetThumbnailer.localIdentifier(request.source) != nil {
-          out = try photos.generate(source: request.source, box: box, fit: fit, format: format, quality: request.quality, outputPath: request.outputPath, token: token)
+          out = try photos.generate(source: request.source, box: box, fit: fit, format: format, quality: request.quality, outputPath: request.outputPath, token: token,
+                                    trimBorders: request.trimBorders ?? false)
         } else {
-          out = try files.generate(source: request.source, box: box, fit: fit, format: format, quality: request.quality, outputPath: request.outputPath, token: token)
+          out = try files.generate(source: request.source, box: box, fit: fit, format: format, quality: request.quality, outputPath: request.outputPath, token: token,
+                                   trimBorders: request.trimBorders ?? false)
         }
         result = .success(ThumbnailHostApiImpl.msg(out))
       } catch let f as ThumbnailFailure {

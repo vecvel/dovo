@@ -179,6 +179,9 @@ class FakeGenerator implements ThumbnailGenerator {
   /// The scale of each document request, in order.
   final List<double> scales = [];
 
+  /// Sources asked for with black borders trimmed (videos and their frames).
+  final List<String> trimmed = [];
+
   /// Formats this "platform" writes as JPEG instead (the iOS < 17 HEIC downgrade).
   final Set<NativeThumbnailFormat> writesJpegFor = {};
   final List<String> cancelled = [];
@@ -230,8 +233,11 @@ class FakeGenerator implements ThumbnailGenerator {
     NativeThumbnailMode mode = NativeThumbnailMode.fill,
     NativeThumbnailFormat format = NativeThumbnailFormat.jpeg,
     double quality = 0.8,
-  }) =>
-      _make(requestId, source, outputPath, width, height, format);
+    bool trimBorders = false,
+  }) {
+    if (trimBorders) trimmed.add(source);
+    return _make(requestId, source, outputPath, width, height, format);
+  }
 
   @override
   Future<NativeThumbnail?> documentThumbnail({
