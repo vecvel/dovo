@@ -22,8 +22,8 @@ import '../library/import/import_providers.dart';
 import 'wifi_share.dart';
 import 'wifi_share_items.dart';
 
-/// Where saves download before the import takes them; null (the app) uses the system's temporary
-/// folder, which keeps a part while Dovo runs (tests point it elsewhere).
+/// Where saves download before the import takes them; the app sets a folder under its support
+/// directory, so a part resumes after a relaunch; null (tests) uses the system's temporary folder.
 final wifiShareSavesDirectoryProvider = Provider<String?>((ref) => null);
 
 /// Where a save stands.

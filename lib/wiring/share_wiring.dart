@@ -11,6 +11,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:dovo_data/dovo_data.dart' show AppStorage;
 import 'package:dovo_downloads/dovo_downloads.dart' show RangeDownloadException, RangeDownloadFailure, RangeDownloader;
 import 'package:dovo_player/dovo_player.dart' show AvWifiShareChannel;
 import 'package:dovo_features/flags.dart';
@@ -22,9 +23,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'documents_wiring.dart' show documentTypeOf, openDocumentViewer;
 
 /// The app root's Share on Wi-Fi overrides: none unless the flag is on and the platform has it.
-List<Override> wifiShareOverrides({bool? isIOS}) {
+/// Nearby saves download under [support] (default: the app's support folder, ready once the
+/// Files Home set up [AppStorage]), so a part resumes after a relaunch too.
+List<Override> wifiShareOverrides({bool? isIOS, String? support}) {
   if (!FeatureFlags.wifiShareEnabled || !(isIOS ?? Platform.isIOS)) return const [];
   return [
+    wifiShareSavesDirectoryProvider.overrideWithValue('${support ?? AppStorage.appDataDirectory.path}/DovoNearbySaves'),
     wifiSharePortProvider.overrideWithValue(ChannelWifiSharePort(const AvWifiShareChannel())),
     wifiShareOpenDocumentProvider.overrideWith((ref) => (context, path, name) => openDocumentViewer(
           context,
