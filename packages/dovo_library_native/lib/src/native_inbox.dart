@@ -42,7 +42,7 @@ final class NativeInboxFile {
 /// One Share Extension batch.
 final class NativeInboxBatch {
   /// A batch.
-  const NativeInboxBatch({required this.batchId, required this.createdAt, required this.complete, required this.files, this.targetFolderId});
+  const NativeInboxBatch({required this.batchId, required this.createdAt, required this.complete, required this.files, this.targetFolderId, this.openOnly = false});
 
   /// The batch directory name.
   final String batchId;
@@ -55,6 +55,9 @@ final class NativeInboxBatch {
 
   /// The Dovo folder (`fd_…`) picked in the extension, or null for Imported.
   final String? targetFolderId;
+
+  /// "Open in Dovo": the app shows the files and never imports them.
+  final bool openOnly;
 
   /// The files in share order (empty while incomplete).
   final List<NativeInboxFile> files;
@@ -69,6 +72,7 @@ NativeInboxBatch inboxBatchFromMessage(InboxBatchMsg m) => NativeInboxBatch(
       createdAt: DateTime.fromMillisecondsSinceEpoch(m.createdAtMs, isUtc: true),
       complete: m.complete,
       targetFolderId: (m.targetFolderId?.isEmpty ?? true) ? null : m.targetFolderId,
+      openOnly: m.openOnly ?? false,
       files: [
         for (final f in m.files)
           NativeInboxFile(relativePath: f.relativePath, displayName: f.displayName, sizeBytes: f.sizeBytes, uti: f.uti, mimeType: f.mimeType),

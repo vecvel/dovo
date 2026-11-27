@@ -6,12 +6,13 @@ import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/flags.dart';
-import 'package:dovo_features/links.dart' show incomingLinkOf, openAnyLink, unwrapDovoLink;
+import 'package:dovo_features/links.dart' show incomingLinkOf, openAnyLink, openSharedBatchForViewing, unwrapDovoLink;
 import 'package:dovo_features/share.dart' show WifiShareJoinPrompts;
 import 'package:dovo_platform/dovo_platform.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'router/app_router.dart';
 import 'wiring/documents_wiring.dart' show contextInsideOverlay;
+import 'wiring/shared_open_wiring.dart' show sharedViewBatchOf;
 
 class DovoApp extends ConsumerStatefulWidget {
   const DovoApp({super.key});
@@ -58,6 +59,17 @@ class _DovoAppState extends ConsumerState<DovoApp> {
     _lastOpenedAt = now;
 
     try {
+      // "Open in Dovo" from the share sheet: its files show in their viewers, not kept.
+      if (sharedViewBatchOf(raw) case final batch?) {
+        final overlay = contextInsideOverlay(appNavigatorKey);
+        if (overlay == null) return;
+        final shown = await openSharedBatchForViewing(overlay, ref.read, batch, play: (media) => unawaited(_play(media)));
+        if (!shown && overlay.mounted) {
+          DovoToast.show(overlay, "Couldn't open the shared items.", kind: DovoToastKind.error, icon: DovoIcons.error);
+        }
+        return;
+      }
+
       // A link (also one a dovo:// link or the share sheet wraps) opens in the viewer for its
       // kind: videos and streams play, photos and documents open in their viewers (§3B).
       final link = incomingLinkOf(raw);

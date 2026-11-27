@@ -373,6 +373,7 @@ final class NativeInboxPort implements InboxPort {
             createdAt: b.createdAt,
             complete: b.complete,
             targetFolder: b.targetFolderId == null ? null : FolderId.tryParse(b.targetFolderId!),
+            openOnly: b.openOnly,
             files: [
               for (final f in b.files)
                 InboxFile(relativePath: f.relativePath, displayName: f.displayName, sizeBytes: f.sizeBytes, uti: f.uti, mimeType: f.mimeType),

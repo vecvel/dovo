@@ -649,8 +649,11 @@ void installIncomingDocumentOpen(GlobalKey<NavigatorState> navigator, {required 
   // A video handed to Dovo (Open with from Files, another app) asks first: play it now, or keep a
   // copy in Dovo and play that (owner 2026-11-23). Photos and documents keep their import-and-view.
   IncomingMediaBridge.interceptor = (media) async {
-    // "Open in Dovo" from the Share Extension: its items are in the inbox; open the batch's first
-    // item once the inbox import has kept them in the library.
+    // "Open in Dovo" from the Share Extension shows its items without keeping them: the app root
+    // does that (it plays a shared video).
+    if (sharedViewBatchOf(media) != null) return false;
+    // "Save to Dovo": its items are in the inbox; open the batch's first item once the inbox import
+    // has kept them in the library.
     if (sharedOpenBatchOf(media) case final batch?) {
       requestSharedOpen(batch, container(), open);
       return true;
@@ -661,7 +664,7 @@ void installIncomingDocumentOpen(GlobalKey<NavigatorState> navigator, {required 
   };
 }
 
-/// Opens the first item of the Share Extension batch [batch] ("Open in Dovo"): at once when the
+/// Opens the first item of the Share Extension batch [batch] ("Save to Dovo"): at once when the
 /// inbox already imported it, else when the inbox run that imports it reports to
 /// [InboxImportHost]. A running import (the Home is built) is asked to run now; before that (a cold
 /// start) the Home's first run picks the batch up.

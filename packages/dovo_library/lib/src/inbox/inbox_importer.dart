@@ -120,7 +120,7 @@ final class InboxImporter {
   /// What to do with a shared file whose content is already in the library.
   final DuplicatePolicy duplicates;
 
-  /// Incomplete batches older than this are deleted.
+  /// Incomplete and open-only batches older than this are deleted.
   final Duration staleAge;
 
   final DateTime Function() _clock;
@@ -193,7 +193,19 @@ final class InboxImporter {
     } on Object {
       return InboxRunResult(staleDeleted: stale);
     }
-    final complete = [for (final b in batches) if (b.complete) b]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    // "Open in Dovo" batches are the open link's to show, never imported; one its link never
+    // reached (the app couldn't be opened) goes when it is stale.
+    final now = _clock();
+    for (final b in batches) {
+      if (!b.complete || !b.openOnly || now.difference(b.createdAt) <= staleAge) continue;
+      try {
+        await port.deleteBatch(b.batchId);
+        stale++;
+      } on Object {
+        // Deleted on the next run.
+      }
+    }
+    final complete = [for (final b in batches) if (b.complete && !b.openOnly) b]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
 
     final imported = <FileEntry>[];
     final entriesByBatch = <String, List<FileEntry>>{};

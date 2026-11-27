@@ -2032,6 +2032,8 @@ data class InboxBatchMsg (
   val complete: Boolean,
   /** The Dovo folder the user picked in the extension (`fd_…`), if any. */
   val targetFolderId: String? = null,
+  /** "Open in Dovo": shown by the app, never imported. */
+  val openOnly: Boolean? = null,
   val files: List<InboxFileMsg>
 )
  {
@@ -2041,8 +2043,9 @@ data class InboxBatchMsg (
       val createdAtMs = pigeonVar_list[1] as Long
       val complete = pigeonVar_list[2] as Boolean
       val targetFolderId = pigeonVar_list[3] as String?
-      val files = pigeonVar_list[4] as List<InboxFileMsg>
-      return InboxBatchMsg(batchId, createdAtMs, complete, targetFolderId, files)
+      val openOnly = pigeonVar_list[4] as Boolean?
+      val files = pigeonVar_list[5] as List<InboxFileMsg>
+      return InboxBatchMsg(batchId, createdAtMs, complete, targetFolderId, openOnly, files)
     }
   }
   fun toList(): List<Any?> {
@@ -2051,6 +2054,7 @@ data class InboxBatchMsg (
       createdAtMs,
       complete,
       targetFolderId,
+      openOnly,
       files,
     )
   }
@@ -2062,7 +2066,7 @@ data class InboxBatchMsg (
       return true
     }
     val other = other as InboxBatchMsg
-    return LibraryApiPigeonUtils.deepEquals(this.batchId, other.batchId) && LibraryApiPigeonUtils.deepEquals(this.createdAtMs, other.createdAtMs) && LibraryApiPigeonUtils.deepEquals(this.complete, other.complete) && LibraryApiPigeonUtils.deepEquals(this.targetFolderId, other.targetFolderId) && LibraryApiPigeonUtils.deepEquals(this.files, other.files)
+    return LibraryApiPigeonUtils.deepEquals(this.batchId, other.batchId) && LibraryApiPigeonUtils.deepEquals(this.createdAtMs, other.createdAtMs) && LibraryApiPigeonUtils.deepEquals(this.complete, other.complete) && LibraryApiPigeonUtils.deepEquals(this.targetFolderId, other.targetFolderId) && LibraryApiPigeonUtils.deepEquals(this.openOnly, other.openOnly) && LibraryApiPigeonUtils.deepEquals(this.files, other.files)
   }
 
   override fun hashCode(): Int {
@@ -2071,11 +2075,12 @@ data class InboxBatchMsg (
     result = 31 * result + LibraryApiPigeonUtils.deepHash(this.createdAtMs)
     result = 31 * result + LibraryApiPigeonUtils.deepHash(this.complete)
     result = 31 * result + LibraryApiPigeonUtils.deepHash(this.targetFolderId)
+    result = 31 * result + LibraryApiPigeonUtils.deepHash(this.openOnly)
     result = 31 * result + LibraryApiPigeonUtils.deepHash(this.files)
     return result
   }
   override fun toString(): String {
-    return "InboxBatchMsg(batchId=$batchId, createdAtMs=$createdAtMs, complete=$complete, targetFolderId=$targetFolderId, files=$files)"
+    return "InboxBatchMsg(batchId=$batchId, createdAtMs=$createdAtMs, complete=$complete, targetFolderId=$targetFolderId, openOnly=$openOnly, files=$files)"
   }
 }
 

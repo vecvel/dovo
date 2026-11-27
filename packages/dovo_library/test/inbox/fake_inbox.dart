@@ -34,8 +34,8 @@ final class FakeInboxPort implements InboxPort {
   final Map<String, _Batch> _batches = {};
 
   /// Starts batch [id] created at [createdAt] with [files] (name → bytes); [complete] writes the
-  /// manifest; [folder] is the folder picked in the extension.
-  void addBatch(String id, Map<String, List<int>> files, {required DateTime createdAt, bool complete = true, FolderId? folder}) {
+  /// manifest; [folder] is the folder picked in the extension; [openOnly] is Open in Dovo's batch.
+  void addBatch(String id, Map<String, List<int>> files, {required DateTime createdAt, bool complete = true, FolderId? folder, bool openOnly = false}) {
     final dir = Directory('${root.path}/$id')..createSync(recursive: true);
     final list = <InboxFile>[];
     var i = 0;
@@ -46,7 +46,7 @@ final class FakeInboxPort implements InboxPort {
         ..writeAsBytesSync(e.value, flush: true);
       list.add(InboxFile(relativePath: rel, displayName: e.key, sizeBytes: e.value.length));
     }
-    _batches[id] = _Batch(createdAt, complete, folder, list);
+    _batches[id] = _Batch(createdAt, complete, folder, list, openOnly: openOnly);
   }
 
   /// True while batch [id] exists.
@@ -63,6 +63,7 @@ final class FakeInboxPort implements InboxPort {
             createdAt: e.value.createdAt,
             complete: e.value.complete,
             targetFolder: e.value.folder,
+            openOnly: e.value.openOnly,
             files: e.value.complete ? e.value.files : const [],
           ),
       ];
@@ -107,10 +108,11 @@ final class FakeInboxPort implements InboxPort {
 }
 
 final class _Batch {
-  _Batch(this.createdAt, this.complete, this.folder, this.files);
+  _Batch(this.createdAt, this.complete, this.folder, this.files, {this.openOnly = false});
 
   final DateTime createdAt;
   final bool complete;
   final FolderId? folder;
   final List<InboxFile> files;
+  final bool openOnly;
 }

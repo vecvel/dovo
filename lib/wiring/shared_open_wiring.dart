@@ -1,8 +1,9 @@
-// "Open in Dovo" from the iOS Share Extension (ios/DovoShare): the extension writes the shared
-// items into the App Group inbox exactly as "Save to Dovo" does, then opens
-// `dovo://open-shared?batch=<batchId>`. The inbox import keeps the items in the library as usual;
-// this file pairs the link with the import run that handled its batch, so the first item of that
-// batch opens in its viewer or the player.
+// The iOS Share Extension's links (ios/DovoShare). "Save to Dovo" writes the shared items into the
+// App Group inbox, then opens `dovo://open-shared?batch=<batchId>`: the inbox import keeps the items
+// in the library as usual, and this file pairs the link with the import run that handled its batch,
+// so the first item of that batch opens in its viewer or the player. "Open in Dovo" writes an
+// open-only batch the import never keeps and opens `dovo://open-shared?batch=<batchId>&mode=view`
+// ([sharedViewBatchOf]): the app shows its files without saving them (openSharedBatchForViewing).
 //
 // The link and the run can arrive in either order (the app may import the batch on resume before
 // the link is delivered), and from a cold start the link can come before the Home, which hosts the
@@ -16,20 +17,26 @@ import 'dart:collection';
 import 'package:dovo_library/dovo_library.dart' show FileEntry, InboxRunResult;
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
-/// The host of the Share Extension's "Open in Dovo" link: `dovo://open-shared?batch=<batchId>`.
+/// The host of the Share Extension's links: `dovo://open-shared?batch=<batchId>[&mode=view]`.
 const String sharedOpenHost = 'open-shared';
 
-/// The inbox batch id an "Open in Dovo" link names, or null for any other value.
-String? sharedOpenBatchOf(String raw) {
+/// The inbox batch id a "Save to Dovo" link names (import, then open), or null for any other value.
+String? sharedOpenBatchOf(String raw) => _sharedBatchOf(raw, view: false);
+
+/// The open-only inbox batch id an "Open in Dovo" link names (show, never import), or null.
+String? sharedViewBatchOf(String raw) => _sharedBatchOf(raw, view: true);
+
+String? _sharedBatchOf(String raw, {required bool view}) {
   final s = raw.trim();
   if (!s.startsWith('dovo://')) return null;
   final uri = Uri.tryParse(s);
   if (uri == null || uri.host != sharedOpenHost) return null;
+  if ((uri.queryParameters['mode'] == 'view') != view) return null;
   final batch = uri.queryParameters['batch']?.trim();
   return batch == null || batch.isEmpty ? null : batch;
 }
 
-/// Pairs "Open in Dovo" links with the inbox runs that import their batches.
+/// Pairs "Save to Dovo" links with the inbox runs that import their batches.
 final class SharedOpenRequests {
   /// Requests that remember at most [memory] imported batches no link asked for yet.
   SharedOpenRequests({this.memory = 8});
@@ -89,5 +96,5 @@ final class SharedOpenRequests {
   }
 }
 
-/// The app's one set of "Open in Dovo" requests (the link handler and the inbox host share it).
+/// The app's one set of "Save to Dovo" requests (the link handler and the inbox host share it).
 final SharedOpenRequests sharedOpenRequests = SharedOpenRequests();

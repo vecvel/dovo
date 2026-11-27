@@ -9,7 +9,7 @@
 //     <batchId>/manifest.json         written last, atomically: the batch is complete
 //   folder-snapshot.json              the app's folder list for the extension's picker
 //
-// manifest.json: {"format":"dovo.inbox","schema":1,"createdAt":<ms>,
+// manifest.json: {"format":"dovo.inbox","schema":1,"createdAt":<ms>,"openOnly":true|false,
 //                 "items":[{"file":"items/0/x.pdf","name":"x.pdf","uti":"…","mime":"…","size":n,
 //                           "targetFolderId":"fd_…"|null}]}
 //
@@ -36,6 +36,8 @@ struct InboxCoreBatch: Equatable {
   var createdAtMs: Int64
   var complete: Bool
   var targetFolderId: String?
+  /// "Open in Dovo": the app shows the items and never imports the batch.
+  var openOnly: Bool = false
   var files: [InboxCoreFile]
 }
 
@@ -108,7 +110,8 @@ final class InboxStore {
       if folder == nil, let f = item["targetFolderId"] as? String, !f.isEmpty { folder = f }
     }
     let created = (json["createdAt"] as? NSNumber)?.int64Value ?? incomplete.createdAtMs
-    return InboxCoreBatch(batchId: id, createdAtMs: created, complete: true, targetFolderId: folder, files: files)
+    return InboxCoreBatch(batchId: id, createdAtMs: created, complete: true, targetFolderId: folder,
+                          openOnly: json["openOnly"] as? Bool ?? false, files: files)
   }
 
   /// The batch directory of [batchId] (one plain path component).

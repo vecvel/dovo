@@ -6,3 +6,4 @@ library;
 export 'src/links/link_fetch.dart';
 export 'src/links/link_open.dart';
 export 'src/links/link_resolver.dart';
+export 'src/links/shared_view.dart';

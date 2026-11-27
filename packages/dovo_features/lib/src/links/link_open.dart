@@ -17,6 +17,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:dovo_data/dovo_data.dart' show LibraryRepository;
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
@@ -172,41 +173,82 @@ Future<void> _openLocal(BuildContext context, LinkReader read, MediaRef link, {r
   return _openDocument(context, read, file);
 }
 
-Future<void> _openImage(BuildContext context, LinkReader read, LinkFile file, {_Saves? saves}) {
+Future<void> _openImage(BuildContext context, LinkReader read, LinkFile file, {_Saves? saves}) =>
+    _openImages(context, read, [file], saves: saves);
+
+/// Shows [files] (photos) in the photo viewer, from the first; with [saves], its ⋯ menu offers
+/// Save to Dovo for the photo on screen.
+Future<void> _openImages(BuildContext context, LinkReader read, List<LinkFile> files, {_Saves? saves}) {
   final now = DateTime.now();
-  final id = ItemId.opaque(file.path);
-  final item = PhotoGridItem(
-    id: id,
-    origin: PhotoOrigin.desktop,
-    name: file.name,
-    date: now,
-    modifiedAt: now,
-    thumbSource: file.path,
-    sizeBytes: file.sizeBytes ?? 0,
-    media: PhotoMediaItem(
-      id: id,
-      uri: file.path,
-      name: file.name,
-      modifiedAt: now,
-      mimeType: file.mimeType ?? photoMimeTypeOf(file.name),
-      sizeBytes: file.sizeBytes,
-    ),
-  );
+  final byId = <ItemId, LinkFile>{};
+  final items = <PhotoGridItem>[
+    for (final file in files)
+      () {
+        final id = ItemId.opaque(file.path);
+        byId[id] = file;
+        return PhotoGridItem(
+          id: id,
+          origin: PhotoOrigin.desktop,
+          name: file.name,
+          date: now,
+          modifiedAt: now,
+          thumbSource: file.path,
+          sizeBytes: file.sizeBytes ?? 0,
+          media: PhotoMediaItem(
+            id: id,
+            uri: file.path,
+            name: file.name,
+            modifiedAt: now,
+            mimeType: file.mimeType ?? photoMimeTypeOf(file.name),
+            sizeBytes: file.sizeBytes,
+          ),
+        );
+      }(),
+  ];
   final canSave = saves != null && read(importServiceProvider) != null;
   return openPhotoViewer(
     context,
-    [item],
+    items,
     0,
     extraMenu: canSave
-        ? (context, _) => [
-              DovoMenuItem(
-                label: linkSaveLabel,
-                icon: DovoIcons.import,
-                onTap: () => saves.track(saveLinkFileToDovo(context, read, file)),
-              ),
+        ? (context, entry) => [
+              if (byId[entry.item.id] case final file?)
+                DovoMenuItem(
+                  label: linkSaveLabel,
+                  icon: DovoIcons.import,
+                  onTap: () => saves.track(saveLinkFileToDovo(context, read, file)),
+                ),
             ]
         : null,
   );
+}
+
+/// Shows files shared with Dovo for viewing only (the Share Extension's Open in Dovo), each in the
+/// viewer for its kind with Save to Dovo: photos (all of them, when every file is one) in the photo
+/// viewer, a document in the document viewer; a video or audio file goes to [play]. More than one
+/// file of mixed kinds opens the first. Completes when the photo or document viewer closes, after
+/// any save still copying; a played file stays until the cache sweep.
+Future<bool> openSharedFiles(BuildContext context, LinkReader read, List<LinkFile> files, {required void Function(MediaRef media) play}) async {
+  if (files.isEmpty) return false;
+  final kinds = [for (final f in files) classify(mime: f.mimeType, fileName: f.name)];
+  final saves = _Saves();
+  try {
+    if (kinds.every((k) => k.kind == FileKind.photo)) {
+      await _openImages(context, read, files, saves: saves);
+    } else if (kinds.first.kind == FileKind.photo) {
+      await _openImages(context, read, [files.first], saves: saves);
+    } else if (kinds.first.kind == FileKind.document) {
+      final f = files.first;
+      final file = f.docKind != null ? f : LinkFile(path: f.path, name: f.name, url: f.url, mimeType: f.mimeType, sizeBytes: f.sizeBytes, docKind: kinds.first.docKind);
+      await _openDocument(context, read, file, saves: saves);
+    } else {
+      play(LibraryRepository.mediaRefForFile(files.first.path));
+      return false;
+    }
+  } finally {
+    await saves.settled();
+  }
+  return true;
 }
 
 Future<void> _openDocument(BuildContext context, LinkReader read, LinkFile file, {_Saves? saves}) async {
