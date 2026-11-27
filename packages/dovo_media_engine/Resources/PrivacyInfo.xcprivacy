@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- OWNER: HYB-01. Privacy manifest of the dovo_player_ios pod: no tracking and no collected data
+<!-- OWNER: HYB-01. Privacy manifest of the dovo_player pod: no tracking and no collected data
      (AVPlayer plays the user's own files and the streams they open; nothing leaves the device
      through this pod); AVFoundation, AVKit and MediaPlayer are not required-reason APIs, so no
      accessed API types are declared. -->

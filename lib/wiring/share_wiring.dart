@@ -10,7 +10,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:dovo_player_ios/dovo_player_ios.dart' show AvWifiShareChannel;
+import 'package:dovo_player/dovo_player.dart' show AvWifiShareChannel;
 import 'package:dovo_features/flags.dart';
 import 'package:dovo_features/share.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

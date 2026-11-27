@@ -8,7 +8,7 @@
 //
 // Nothing here logs (ARCH v1.2 rule 30).
 
-import 'package:dovo_playback/dovo_playback.dart';
+import 'package:dovo_player/dovo_player.dart';
 // The app root reads the package's flags file directly, like the other wiring files.
 // ignore: implementation_imports
 import 'package:dovo_features/flags.dart';

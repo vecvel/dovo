@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_domain/dovo_domain.dart';
-import 'package:dovo_playback/dovo_playback.dart' show AirPlayButton;
+import 'package:dovo_player/dovo_player.dart' show AirPlayButton;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import '../controllers/player_controller.dart';
 import '../controllers/providers.dart';

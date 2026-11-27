@@ -334,9 +334,6 @@ const fixtureExpectations = <String, Set<String>>{
   'r14_http_client_outside_transport': {'14'},
   'r15_key_in_url': {'15'},
   'r15_logs_content': {'15'},
-  // EXTENDED: HYB-01 (the hybrid player's AVPlayer plugin, rule H).
-  'rH_avplayer_depends_on_dovo': {'H'},
-  'rH_features_imports_avplayer': {'H'},
   // EXTENDED: LNK-02 (the link-download plugin, rule D).
   'rD_downloads_depends_on_dovo': {'D'},
   'rD_features_imports_downloads': {'D'},
@@ -361,8 +358,6 @@ const fixtureViolationCounts = <String, int>{
   'r14_http_client_outside_transport': 3,
   'r15_key_in_url': 2,
   'r15_logs_content': 4,
-  'rH_avplayer_depends_on_dovo': 2,
-  'rH_features_imports_avplayer': 2,
   'rD_downloads_depends_on_dovo': 2,
   'rD_features_imports_downloads': 3,
   'rD_downloads_logs_link': 2,
@@ -634,21 +629,6 @@ final dependencyRules = <DependencyRule>[
         report,
         why: 'dovo_editor reaches native plugins only through ports adapted at the app root',
       );
-    },
-  ),
-  // EXTENDED: HYB-01 (docs/v1.2/player/HYBRID_PLAYER.md): the AVPlayer plugin is standalone like
-  // the key store; the hybrid engine in dovo_playback and the app root are its only importers.
-  DependencyRule(
-    'H',
-    'dovo_player_ios',
-    'dovo_player_ios depends on no dovo_* package and only dovo_playback and the app root import it',
-    (repo, pkg, report) {
-      _forbidPackages(pkg, null, report, allowDovo: const {}, why: 'the AVPlayer plugin is standalone');
-      for (final name in repo.packageNames) {
-        if (name == pkg.name || name == 'dovo_playback') continue;
-        final other = repo.package(name)!;
-        _forbidPackages(other, {pkg.name}, report, why: 'only dovo_playback and the app root import dovo_player_ios');
-      }
     },
   ),
   // EXTENDED: LNK-02 (docs/v1.2/player/LINK_VIDEOS.md): the link-download plugin is the one place
