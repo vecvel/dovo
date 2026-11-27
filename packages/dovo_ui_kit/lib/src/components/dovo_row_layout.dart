@@ -151,10 +151,14 @@ class DovoRowFrame extends StatelessWidget {
           if (leading != null) ...[
             // At least the leading size; a wider or taller picture (a signature) keeps its size and
             // the row's inset above and below it, so the row grows rather than the inset shrinking.
+            // A bare icon keeps the one-line slot beside two lines too: only tiles and pictures
+            // grow, so every icon and text in a list starts at the same x.
             Padding(
               padding: EdgeInsets.symmetric(vertical: custom ? 0 : vertical),
               child: ConstrainedBox(
-                constraints: BoxConstraints(minWidth: leadingSize, minHeight: leadingSize),
+                constraints: leading is Icon
+                    ? BoxConstraints(minWidth: DovoRowMetrics.leadingSize(twoLine: false), minHeight: leadingSize)
+                    : BoxConstraints(minWidth: leadingSize, minHeight: leadingSize),
                 child: Center(widthFactor: 1, child: DovoRowLeadingScope(size: leadingSize, child: leading!)),
               ),
             ),
