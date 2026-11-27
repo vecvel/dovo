@@ -47,6 +47,9 @@ abstract final class LauncherStrings {
   /// Title when the project couldn't be prepared.
   static const String failedTitle = "Couldn't open the editor";
 
+  /// The toast when even the failure dialog can't show.
+  static const String openFailed = "Couldn't open the editor. Try again.";
+
   /// The upper-case container name of [fileName] (`MKV`), or null when it has no extension.
   static String? containerOf(String fileName) {
     final dot = fileName.lastIndexOf('.');

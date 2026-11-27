@@ -443,7 +443,14 @@ class EditorLauncher {
       return await _run(request, context, player, openEditor);
     } on Object catch (e) {
       debugPrint('[EditorLauncher] Launch failed: ${e.runtimeType}');
-      if (context.mounted) await _explainFailure(context, EditorFailures.fromError(e));
+      if (context.mounted) {
+        try {
+          await _explainFailure(context, EditorFailures.fromError(e));
+        } on Object {
+          // No dialog can show here: the player's toast says it instead of nothing.
+          player.showToast(LauncherStrings.openFailed);
+        }
+      }
       return EditorLaunchOutcome.failed;
     } finally {
       _running = false;
