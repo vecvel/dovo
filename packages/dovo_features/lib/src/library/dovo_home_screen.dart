@@ -46,7 +46,6 @@ import 'home/home_callbacks.dart';
 import 'home/home_chrome.dart';
 import 'home/home_content.dart';
 import 'home/home_destination_screen.dart';
-import 'home/home_grid.dart';
 import 'home/home_media_card.dart';
 import 'home/home_resume_frame.dart';
 import 'thumbs/library_thumbnail.dart';
@@ -75,7 +74,7 @@ export 'home/home_chrome.dart'
 export 'home/home_content.dart' show homeHasFilesContentProvider;
 export 'home/home_destination_screen.dart' show HomeDestinationScreen, homeDestinationScreenKey;
 export 'home/home_grid.dart' show HomeCardGrid, homeAdaptiveColumns, homeCardGridGap;
-export 'home/home_playlists.dart' show HomePlaylistActions, HomePlaylistCard, HomePlaylistsRow, homePlaylistColumns;
+export 'home/home_playlists.dart' show HomePlaylistActions, HomePlaylistCard, HomePlaylistsRow, VideosPlaylistsList;
 export 'home/home_projects.dart'
     show
         HomeProject,
@@ -379,7 +378,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
       ];
 
   /// The Import (+) menu: import into the library (Files Home), the quick actions, then New
-  /// playlist (on Home and Videos, where the playlists are; owner 2026-11-27) and Add folder, so
+  /// playlist (on the Videos tab, where the playlists live; owner 2026-11-27) and Add folder, so
   /// every 1.1 entry point stays one menu away when its section is hidden.
   List<DovoMenuEntry> _importEntries({required bool canImport}) => [
         if (canImport) ...[
@@ -400,8 +399,8 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
         if (canPickFolders) DovoMenuItem(label: 'Add folder', icon: DovoIcons.folderAdd, onTap: _addFolder),
       ];
 
-  /// Whether the Import menu offers New playlist: on the tabs that show the playlists.
-  bool get _offersNewPlaylist => _tab == HomeTab.home || _tab == HomeTab.videos;
+  /// Whether the Import menu offers New playlist: on the Videos tab, where the playlists live.
+  bool get _offersNewPlaylist => _tab == HomeTab.videos;
 
   /// The top bar's round buttons: Import only on phones; Video editor, Import and Settings on
   /// tablets and desktops.
@@ -646,23 +645,8 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
     );
   }
 
-  /// The top bar actions of the screen [destination]: New (Playlists, once there is one) and
-  /// Manage (Projects).
+  /// The top bar actions of the screen [destination]: Manage (Projects).
   List<Widget> _destinationActions(HomeDestination destination) => switch (destination) {
-        HomeDestination.playlists => [
-            Consumer(
-              builder: (context, ref, _) {
-                final none = ref.watch(libraryControllerProvider.select((s) => s.playlists.isEmpty));
-                if (none) return const SizedBox.shrink();
-                return DovoButton.text(
-                  key: const ValueKey('home-playlists-new'),
-                  label: 'New',
-                  size: DovoButtonSize.sm,
-                  onPressed: _newPlaylist,
-                );
-              },
-            ),
-          ],
         HomeDestination.projects => const [HomeProjectsManageButton()],
         HomeDestination.folders => const [],
       };
@@ -698,10 +682,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
             final state = ref.watch(libraryControllerProvider);
             final sections = !state.hasLoaded
                 ? const <Widget>[]
-                : switch (destination) {
-                    HomeDestination.playlists => [_playlistScreenSection(state.playlists)],
-                    _ => [LeadingSpaceTrim.toFirstText(fallback: DovoSpacing.section, child: _folderSection(state.roots)!)],
-                  };
+                : [LeadingSpaceTrim.toFirstText(fallback: DovoSpacing.section, child: _folderSection(state.roots)!)];
             return CustomScrollView(
               key: PageStorageKey('home-screen-scroll-${destination.name}'),
               slivers: [
@@ -858,7 +839,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
   Widget _tabPage(BuildContext context, HomeTab tab) {
     final body = widget.tabSlots.bodyOf(tab);
     if (body != null) return body(context);
-    if (tab == HomeTab.videos) return const VideosTab();
+    if (tab == HomeTab.videos) return VideosTab(onOpenPlayer: widget.onOpenPlayer, onOpenPlaylist: widget.onOpenPlaylist);
     return LayoutBuilder(
       builder: (context, constraints) {
         final insets = dovoLibraryInsets(constraints.maxWidth);
@@ -1032,33 +1013,6 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
         ),
       ],
     );
-  }
-
-  /// The empty state of the Playlists section and screen: New playlist.
-  Widget _playlistsEmpty() => DovoInlineEmpty(
-        icon: DovoIcons.playlist,
-        title: 'No playlists yet',
-        message: 'Collect videos and links to play them in order.',
-        action: DovoButton.secondary(
-          label: 'New playlist',
-          icon: DovoIcons.add,
-          size: DovoButtonSize.sm,
-          onPressed: _newPlaylist,
-        ),
-      );
-
-  /// The Playlists screen's body (§10.4): playlist cards (a 2×2 mosaic, the name and the count)
-  /// in the adaptive grid; the empty state when there are none. New sits in the screen's top bar.
-  Widget _playlistScreenSection(List<PlaylistSummary> playlists) {
-    if (playlists.isEmpty) return _section(key: const ValueKey('home-playlists'), [_playlistsEmpty()]);
-    final actions = _playlists;
-    return _section(key: const ValueKey('home-playlists'), [
-      HomeCardGrid(
-        key: const ValueKey('home-playlists-grid'),
-        columnsFor: homePlaylistColumns,
-        children: [for (final playlist in playlists) actions.card(playlist)],
-      ),
-    ]);
   }
 
   /// Folders as a grouped list with Add in the header (with [seeAll], the Files Home's `Home`

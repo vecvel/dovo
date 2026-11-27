@@ -1,10 +1,10 @@
 // OWNER: HOM-07
 //
-// BUILD_PLAN HOM-07 acceptance ("goldens as HOM-06"): the Playlists screen (its top bar with New,
-// the card grid and the empty state; DESIGN_SYSTEM §10.4), the add-to-playlist sheet (from the
-// `Home` tab's Continue watching) and the playlist screen match their goldens at three widths; the
-// Home tab shows the playlists as one row of cards after Continue watching (owner 2026-11-22),
-// whose See all opens the Playlists screen.
+// BUILD_PLAN HOM-07 acceptance ("goldens as HOM-06"): the Videos tab's Playlists list (its header
+// with New and the rows; owner 2026-11-27, no Playlists screen), the add-to-playlist sheet (from
+// the `Home` tab's Continue watching) and the playlist screen match their goldens at three widths;
+// the Home tab shows the playlists as one row of cards after Continue watching (owner 2026-11-22),
+// whose See all opens the Videos tab.
 //
 // The goldens in goldens/ are written with:
 //   flutter test test/v12/preservation/playlists/playlists_golden_test.dart --update-goldens
@@ -31,20 +31,13 @@ Future<void> _check(WidgetTester tester, Finder finder, String golden) async {
 
 Finder get _sheet => find.byWidgetPredicate((w) => w.runtimeType.toString() == '_DovoAddToPlaylistSheet');
 
-/// The Playlists screen: its top bar and cards over the seeded library; then, over an empty one,
-/// the top bar and the empty state.
-Future<void> _captureScreenSection(WidgetTester tester, Directory tree, double width) async {
+/// The Videos tab's Playlists list: its header with New and its rows over the seeded library.
+Future<void> _captureVideosList(WidgetTester tester, Directory tree, double width) async {
   final w = width.toInt();
-  const host = PlaylistsHost.playlistsScreen;
-  var env = await pumpPlaylistsHome(tester, host: host, tree: tree, surface: _surface(width));
-  await _check(tester, playlistsHeader(host), 'playlists_screen_header_$w');
-  await _check(tester, playlistsGroup(host), 'playlists_screen_rows_$w');
-  expect(tester.takeException(), isNull);
-  await finishHome(tester, env);
-
-  env = await pumpPlaylistsHome(tester, host: host, tree: tree, surface: _surface(width), seed: false);
-  await _check(tester, playlistsHeader(host), 'playlists_screen_empty_header_$w');
-  await _check(tester, playlistsEmpty(host), 'playlists_screen_empty_$w');
+  const host = PlaylistsHost.videosTab;
+  final env = await pumpPlaylistsHome(tester, host: host, tree: tree, surface: _surface(width));
+  await _check(tester, playlistsHeader(host), 'playlists_videos_header_$w');
+  await _check(tester, playlistsGroup(host), 'playlists_videos_rows_$w');
   expect(tester.takeException(), isNull);
   await finishHome(tester, env);
 }
@@ -93,8 +86,8 @@ void main() {
       await finishHome(tester, env);
     });
 
-    testWidgets('the Playlists screen matches its goldens at $w px', (tester) async {
-      await _captureScreenSection(tester, tree, width);
+    testWidgets("the Videos tab's Playlists list matches its goldens at $w px", (tester) async {
+      await _captureVideosList(tester, tree, width);
     });
 
     testWidgets('the add-to-playlist sheet matches its golden at $w px', (tester) async {

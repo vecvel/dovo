@@ -238,9 +238,9 @@ void main() {
       final ys = [for (final label in ['Open file', 'Open folder', 'Open link']) tester.getCenter(find.text(label)).dy];
       expect(ys[0], lessThan(ys[1]));
       expect(ys[1], lessThan(ys[2]));
-      for (final label in ['New playlist', 'Add folder']) {
-        expect(find.text(label), findsOneWidget, reason: label);
-      }
+      // Add folder follows; New playlist is on the Videos tab's menu (owner 2026-11-27).
+      expect(find.text('Add folder'), findsOneWidget);
+      expect(find.text('New playlist'), findsNothing);
       await tester.tapAt(Offset.zero);
       await pumpFrames(tester);
       await finishHome(tester, env);

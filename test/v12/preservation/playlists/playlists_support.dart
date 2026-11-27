@@ -1,19 +1,20 @@
 // OWNER: HOM-07
-// EXTENDED: Home four tabs (the playlists live on the Playlists screen, opened by the Videos tab's
-// See all; the Home tab keeps Continue watching, so the add-to-playlist sheet)
+// EXTENDED: owner 2026-11-27 (the playlists live on the Videos tab as a list with New and See
+// more; there is no Playlists screen; the Home tab keeps Continue watching, so the add-to-playlist
+// sheet, and its Playlists row of cards)
 //
 // Shared fixtures of the playlist preservation tests (BUILD_PLAN HOM-07; FILES_MEDIA_HOME_PLAN
 // P-4, P-6): a media tree whose playlist entries exist on disk under fixed folder names (so no
 // temp path is ever drawn), a library seeded with playlists and a short history (for the
 // add-to-playlist sheet), and pump helpers for the places the playlist actions live: the `Home`
-// tab (Continue watching and its add-to-playlist sheet) and the Playlists screen (DESIGN_SYSTEM
-// §10.4). The playlist screen itself is pumped by [pumpPlaylistScreen].
+// tab (Continue watching and its add-to-playlist sheet) and the Videos tab's Playlists list. The
+// playlist screen itself is pumped by [pumpPlaylistScreen].
 
 import 'dart:io';
 
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_features/src/library/library_widgets.dart' show DovoLibraryRow;
+import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoListTile;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,18 +30,18 @@ enum PlaylistsHost {
   /// Playlists row of cards.
   homeTab('Home tab'),
 
-  /// The Playlists screen, opened by the Home Playlists row's See all.
-  playlistsScreen('Playlists screen');
+  /// The Videos tab: the Playlists list above the videos.
+  videosTab('Videos tab');
 
   const PlaylistsHost(this.label);
 
   final String label;
 
-  /// The tab whose page holds the host (null: the screen).
-  HomeTab? get tab => this == PlaylistsHost.homeTab ? HomeTab.home : null;
+  /// The tab whose page holds the host.
+  HomeTab get tab => this == PlaylistsHost.homeTab ? HomeTab.home : HomeTab.videos;
 
-  /// The hosts with a Playlists section (header, cards, menus, New).
-  static const List<PlaylistsHost> withSection = [playlistsScreen];
+  /// The hosts with a Playlists section (header, rows, menus, New).
+  static const List<PlaylistsHost> withSection = [videosTab];
 }
 
 /// The name of the long-titled playlist used by the overflow and golden checks.
@@ -134,30 +135,9 @@ Future<LibraryTestEnv> pumpPlaylistsHome(
   if (seed) await seedPlaylists(env, tree);
   await tester.pumpWidget(libraryTestApp(env, (calls ?? PlaylistCalls()).home(), textScale: surface.textScale));
   await pumpFrames(tester);
-  if (host == PlaylistsHost.playlistsScreen) await openPlaylistsScreen(tester);
+  if (host == PlaylistsHost.videosTab) await tapHomeTab(tester, HomeTab.videos);
   expect(tester.takeException(), isNull);
   return env;
-}
-
-/// The Playlists screen.
-final Finder playlistsScreen = find.byKey(homeDestinationScreenKey(HomeDestination.playlists));
-
-/// Opens the Playlists screen: the Playlists row's See all where the Videos tab shows one, else
-/// (the Videos tab shows just the videos since 2026-11-22, and without playlists the row is
-/// hidden) the screen is requested the same way See all does.
-Future<void> openPlaylistsScreen(WidgetTester tester) async {
-  await tapHomeTab(tester, HomeTab.videos);
-  final seeAll = find.byKey(const ValueKey('home-playlists-see-all'));
-  if (seeAll.evaluate().isNotEmpty) {
-    await tester.ensureVisible(seeAll);
-    await tester.pump();
-    await tester.tap(seeAll);
-  } else {
-    const HomeDestinationRequestNotification(HomeDestination.playlists)
-        .dispatch(tester.element(find.byKey(const ValueKey('home-tab-strip'))));
-  }
-  await pumpFrames(tester, count: 8);
-  expect(playlistsScreen, findsOneWidget);
 }
 
 /// Installs the playlist screen of [name].
@@ -201,7 +181,7 @@ QueueController queueControllerOf(WidgetTester tester) =>
 /// The page or screen of [host].
 Finder _hostRoot(PlaylistsHost host) => switch (host) {
       PlaylistsHost.homeTab => find.byKey(const ValueKey('home-tab-page-home')),
-      PlaylistsHost.playlistsScreen => playlistsScreen,
+      PlaylistsHost.videosTab => find.byKey(const ValueKey('home-tab-page-videos')),
     };
 
 /// The scroll view holding the Playlists section for [host].
@@ -217,44 +197,30 @@ Finder inHost(PlaylistsHost host, Finder finder) => find.descendant(of: _hostRoo
 
 Finder _private(String type) => find.byWidgetPredicate((w) => w.runtimeType.toString() == type);
 
-/// P-4: the Playlists section header (title and New button): the section header on the Home, the
-/// screen's top bar on the Playlists screen.
-Finder playlistsHeader(PlaylistsHost host) => host == PlaylistsHost.playlistsScreen
-    ? find.byKey(const ValueKey('home-screen-top-bar-playlists'))
-    : inHost(
-        host,
-        find.ancestor(of: find.text('Playlists'), matching: _private('DovoLibrarySectionHeader')),
-      ).first;
+/// P-4: the Playlists section header (the title, and New on the Videos tab).
+Finder playlistsHeader(PlaylistsHost host) => inHost(
+      host,
+      find.ancestor(of: find.text('Playlists'), matching: _private('DovoLibrarySectionHeader')),
+    ).first;
 
-/// P-4: the group of playlist rows: the grouped list on the Home, the card grid on the Playlists
-/// screen (DESIGN_SYSTEM §10.4: a grid of playlist cards).
-Finder playlistsGroup(PlaylistsHost host) => host == PlaylistsHost.playlistsScreen
-    ? inHost(host, find.byKey(const ValueKey('home-playlists-grid'))).first
-    : inHost(
-        host,
-        find.ancestor(of: find.text('Road Trip'), matching: _private('DovoLibraryCardGrid')),
-      ).first;
+/// P-4: the group of playlists: the Videos tab's grouped list, the Home's row of cards.
+Finder playlistsGroup(PlaylistsHost host) => host == PlaylistsHost.videosTab
+    ? inHost(host, find.byKey(const ValueKey('videos-playlists-list'))).first
+    : inHost(host, find.byKey(const ValueKey('home-playlists-row'))).first;
 
-/// The widget type of one playlist in [host]: a grouped-list row, or a card on the Playlists
-/// screen.
-Type playlistItemType(PlaylistsHost host) =>
-    host == PlaylistsHost.playlistsScreen ? HomePlaylistCard : DovoLibraryRow;
+/// The widget type of one playlist in [host]: a list row on the Videos tab, a card on Home.
+Type playlistItemType(PlaylistsHost host) => host == PlaylistsHost.videosTab ? DovoListTile : HomePlaylistCard;
 
-/// The playlists shown in [host], in order, as (title, subtitle).
+/// The playlists shown in [host], in order, as (title, subtitle) ("See more" is not a playlist).
 List<(String, String?)> playlistItems(WidgetTester tester, PlaylistsHost host) => [
       for (final w in tester.widgetList(find.descendant(of: playlistsGroup(host), matching: find.byType(playlistItemType(host)))))
         switch (w) {
           HomePlaylistCard(:final name, :final subtitle) => (name, subtitle),
-          DovoLibraryRow(:final title, :final subtitle) => (title, subtitle),
+          DovoListTile(:final title) when title == VideosPlaylistsList.seeMore => null,
+          DovoListTile(:final title, :final subtitle) => (title, subtitle),
           _ => throw StateError('unexpected $w'),
         },
-    ];
-
-/// P-4: the empty state shown when there are no playlists.
-Finder playlistsEmpty(PlaylistsHost host) => inHost(
-      host,
-      find.ancestor(of: find.text('No playlists yet'), matching: _private('DovoInlineEmpty')),
-    ).first;
+    ].nonNulls.toList();
 
 /// The `More` menu of the playlist row titled [name].
 Finder playlistMenu(PlaylistsHost host, String name) => inHost(

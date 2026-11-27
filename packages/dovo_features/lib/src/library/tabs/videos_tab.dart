@@ -1,10 +1,10 @@
 // OWNER: HOM-18
-// EXTENDED: owner 2026-11-27 (the Playlists row heads the Videos tab again, the videos below it
-// without a title)
+// EXTENDED: owner 2026-11-27 (the playlists live on the Videos tab, above the videos, which keep
+// no title; there is no Playlists screen)
 //
-// The `Videos` tab (ARCH v1.2 V2-114; HOM plan §5.2): the Playlists row (as on Home: the
-// "Playlists" header with See all, the cards in one row; nothing without playlists), then the
-// Dovo library's videos as a grid of
+// The `Videos` tab (ARCH v1.2 V2-114; HOM plan §5.2): the Playlists list (the "Playlists" header
+// with New, rows like the Home's Recents, "See more playlists" loading more; nothing without
+// playlists), then the Dovo library's videos as a grid of
 // 16:9 media cards (2 / 4 / 6 columns) with HOM-13's badge overlay (duration pill, resolution,
 // frame rate >= 50, HDR; V2-110), in the order and with the filters of the Home's Sort and filter
 // sheet (Newest, Oldest, Name, Size; Favourites, Unwatched, length), like the Photos and
@@ -19,7 +19,7 @@ import '../filters/home_tab_options.dart';
 import '../filters/library_filters.dart';
 import '../home/home_grid.dart';
 import '../home/home_media_card.dart';
-import '../home/home_playlists.dart' show HomePlaylistsRow;
+import '../home/home_playlists.dart' show VideosPlaylistsList;
 import '../library_providers.dart' show libraryControllerProvider;
 import '../home/home_tab_host.dart' show homeTabTopInset;
 import '../home/leading_space_trim.dart';
@@ -30,7 +30,7 @@ import 'all_tab.dart' show LibraryFilterEmpty;
 /// The `Videos` tab.
 class VideosTab extends ConsumerWidget {
   /// The tab; [onOpenEntry] plays a Dovo video; with [onOpenPlaylist] (and [onOpenPlayer] for a
-  /// playlist's Play) the Playlists row heads it.
+  /// playlist's Play) the Playlists list heads it.
   const VideosTab({super.key, this.onOpenEntry, this.actions, this.onOpenPlayer, this.onOpenPlaylist});
 
   /// Plays a Dovo video.
@@ -61,10 +61,10 @@ class VideosTab extends ConsumerWidget {
         final columns = homeAdaptiveColumns(gridWidth);
         final openPlaylist = onOpenPlaylist;
         final hasPlaylists = openPlaylist != null && ref.watch(libraryControllerProvider.select((s) => s.playlists.isNotEmpty));
-        // The Playlists row, then the videos without a title of their own (owner 2026-11-27).
+        // The Playlists list, then the videos without a title of their own (owner 2026-11-27).
         final header = <Widget>[
           if (hasPlaylists) ...[
-            HomePlaylistsRow(onOpenPlayer: onOpenPlayer ?? () {}, onOpenPlaylist: openPlaylist, topSpacing: 0),
+            VideosPlaylistsList(onOpenPlayer: onOpenPlayer ?? () {}, onOpenPlaylist: openPlaylist),
             // The gap between two Home sections.
             const SizedBox(height: DovoSpacing.section),
           ],
