@@ -102,11 +102,19 @@ void _openStorage() {
 }
 
 /// The player's Edit action (ARCH §17.1): `EditorLauncher.openFromPlayer` with the player as the
-/// handoff, opening `/editor/:id?t=<µs>` and restoring the player when that route pops.
-Future<EditorLaunchOutcome> editFromPlayer(BuildContext context, PlayerEditRequest request) {
-  final container = ProviderScope.containerOf(context, listen: false);
-  final launcher = container.read(editorLauncherProvider);
-  final handoff = PlayerControllerHandoff(container.read(playerControllerProvider.notifier), context, position: request.position);
+/// handoff, opening `/editor/:id?t=<µs>` and restoring the player when that route pops. A failure
+/// before the launcher runs (the editor's services not ready) tells the user instead of nothing.
+Future<EditorLaunchOutcome> editFromPlayer(BuildContext context, PlayerEditRequest request) async {
+  final EditorLauncher launcher;
+  final PlayerControllerHandoff handoff;
+  try {
+    final container = ProviderScope.containerOf(context, listen: false);
+    launcher = container.read(editorLauncherProvider);
+    handoff = PlayerControllerHandoff(container.read(playerControllerProvider.notifier), context, position: request.position);
+  } on Object {
+    if (context.mounted) DovoToast.show(context, "Couldn't open the editor. Try again.", kind: DovoToastKind.error);
+    return EditorLaunchOutcome.failed;
+  }
   return launcher.openFromPlayer(
     EditorLaunchRequest(
       pathOrUri: request.media.pathOrUri,
@@ -365,10 +373,15 @@ GoRouter createAppRouter() => GoRouter(
               opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut, reverseCurve: Curves.easeIn),
               child: child,
             ),
-            child: DovoPlayerScreen(
-              onBack: () => _back(context),
-              // Hidden on desktop, with DOVO_EDITOR off and when the editor failed to wire (D-17).
-              onEditVideo: editorReachable(context) ? (request) => unawaited(editFromPlayer(context, request)) : null,
+            // The page's own context (inside the navigator): the Edit handoff shows its import sheet,
+            // "Preparing editor" and failure dialogs on it. The builder's context sits above the
+            // navigator, so those failed and the action did nothing for MKV and WebM files.
+            child: Builder(
+              builder: (pageContext) => DovoPlayerScreen(
+                onBack: () => _back(context),
+                // Hidden on desktop, with DOVO_EDITOR off and when the editor failed to wire (D-17).
+                onEditVideo: editorReachable(context) ? (request) => unawaited(editFromPlayer(pageContext, request)) : null,
+              ),
             ),
           ),
         ),
