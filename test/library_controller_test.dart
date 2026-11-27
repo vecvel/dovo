@@ -45,7 +45,7 @@ void main() {
     return controller;
   }
 
-  test('loads history with resume points and missing-file flags, video playlists and folders', () async {
+  test('loads history with resume points and missing-file flags, Video Playlists and folders', () async {
     final local = _ref(existing);
     final missing = _ref('/nowhere/gone.mp4');
     final remote = _ref('https://example.com/live.m3u8', remote: true);
@@ -99,7 +99,7 @@ void main() {
     expect(session.getResumeInfo(a.id), isNull);
   });
 
-  test('video playlist actions update summaries and bump the revision', () async {
+  test('Video Playlist actions update summaries and bump the revision', () async {
     final controller = await loaded();
     final start = controller.state.videoPlaylistRevision;
 
@@ -125,7 +125,7 @@ void main() {
     expect(controller.state.videoPlaylists, isEmpty);
   });
 
-  test('invalid video playlist names surface VideoPlaylistException messages', () async {
+  test('invalid Video Playlist names surface VideoPlaylistException messages', () async {
     final controller = await loaded();
     await controller.createVideoPlaylist('Movies');
     expect(controller.validateVideoPlaylistName('movies'), contains('already used'));
@@ -176,7 +176,7 @@ void main() {
       return c;
     }
 
-    test('videoPlaylistItemsProvider follows the video playlist and is null when it does not exist', () async {
+    test('videoPlaylistItemsProvider follows the Video Playlist and is null when it does not exist', () async {
       await repo.createVideoPlaylist('Mix');
       await repo.addToVideoPlaylist('Mix', [_ref('/a.mkv'), _ref('/b.mkv')]);
       final c = container();

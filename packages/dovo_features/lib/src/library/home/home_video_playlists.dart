@@ -139,7 +139,7 @@ class HomeVideoPlaylistsRow extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         DovoLibrarySectionHeader(
-          'VideoPlaylists',
+          'Video Playlists',
           prominent: true,
           topSpacing: topSpacing ?? DovoSpacing.section,
           action: DovoButton.text(
@@ -166,13 +166,13 @@ class VideoPlaylistsList extends ConsumerStatefulWidget {
   const VideoPlaylistsList({super.key, required this.onOpenPlayer, required this.onOpenVideoPlaylist, this.pageSize = 5});
 
   /// The "New video playlist" row's label.
-  static const String newVideoPlaylist = 'New video playlist';
+  static const String newVideoPlaylist = 'New Video Playlist';
 
   /// The "New video playlist" row's line under its label.
   static const String newVideoPlaylistSubtitle = 'Collect videos and links to play in order';
 
   /// The "See more" row's label.
-  static const String seeMore = 'See more video playlists';
+  static const String seeMore = 'See more Video Playlists';
 
   /// The "See less" row's label.
   static const String seeLess = 'See less';
@@ -207,7 +207,7 @@ class _VideoPlaylistsListState extends ConsumerState<VideoPlaylistsList> {
             title: videoPlaylist.name,
             subtitle: HomeVideoPlaylistActions.subtitle(videoPlaylist),
             borderRadius: BorderRadius.zero,
-            semanticLabel: 'Video playlist ${videoPlaylist.name}, ${HomeVideoPlaylistActions.subtitle(videoPlaylist)}',
+            semanticLabel: 'Video Playlist ${videoPlaylist.name}, ${HomeVideoPlaylistActions.subtitle(videoPlaylist)}',
             onTap: () => widget.onOpenVideoPlaylist(videoPlaylist.name),
             trailing: actions.menu(videoPlaylist),
           ),

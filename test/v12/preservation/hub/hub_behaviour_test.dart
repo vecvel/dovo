@@ -63,11 +63,11 @@ Future<List<Object?>> _runScript(WidgetTester tester, Directory tree) async {
   record('now playing');
 
   // P-2: Add to video playlist… and Remove from history.
-  await _menu(tester, 3, 'Add to video playlist…');
+  await _menu(tester, 3, 'Add to Video Playlist…');
   await tester.tap(find.text('Empty').last);
   await pumpFrames(tester);
   await tester.pump(const Duration(seconds: 3));
-  log.add(['video playlist Empty', env.library.getVideoPlaylist('Empty')]);
+  log.add(['Video Playlist Empty', env.library.getVideoPlaylist('Empty')]);
   await _menu(tester, 4, 'Remove from history');
   log.add(['history', env.library.getRecentlyPlayed()]);
 
@@ -120,7 +120,7 @@ void main() {
     }
     expect(step('open file')[2], [history[7]]);
     expect(step('open folder')[3], [joinPath([tree.path, 'Season 1'])]);
-    expect(step('video playlist Empty')[1], [history[3]]);
+    expect(step('Video Playlist Empty')[1], [history[3]]);
     expect(step('history')[1], isNot(contains(history[4])));
     expect(step('history')[1], hasLength(9));
     expect(step('folders')[1], [joinPath([tree.path, 'Season 1'])]);
@@ -180,13 +180,13 @@ void main() {
       await finishHome(tester, env);
     });
 
-    testWidgets('P-2: the item menu lists Play, Add to video playlist…, Remove from history', (tester) async {
+    testWidgets('P-2: the item menu lists Play, Add to Video Playlist…, Remove from history', (tester) async {
       final env = await pumpHub(tester, tree: tree);
       await tester.ensureVisible(recentMenu(0));
       await tester.pump();
       await tester.tap(recentMenu(0));
       await pumpFrames(tester);
-      for (final item in ['Play', 'Add to video playlist…', 'Remove from history']) {
+      for (final item in ['Play', 'Add to Video Playlist…', 'Remove from history']) {
         expect(find.text(item), findsOneWidget, reason: item);
       }
       await tester.tap(find.text('Remove from history'));
@@ -240,7 +240,7 @@ void main() {
       expect(ys[1], lessThan(ys[2]));
       // Add folder follows; New video playlist is on the Videos tab's menu (owner 2026-11-27).
       expect(find.text('Add folder'), findsOneWidget);
-      expect(find.text('New video playlist'), findsNothing);
+      expect(find.text('New Video Playlist'), findsNothing);
       await tester.tapAt(Offset.zero);
       await pumpFrames(tester);
       await finishHome(tester, env);

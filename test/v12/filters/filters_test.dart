@@ -305,7 +305,7 @@ void main() {
   });
 
   group('Videos tab', () {
-    testWidgets('shows just the videos grid (no Video playlists row or header) and labels each video', (tester) async {
+    testWidgets('shows just the videos grid (no Video Playlists row or header) and labels each video', (tester) async {
       useSurface(tester, const TestSurface(Size(1280, 2000), 1.0));
       final env = await LibraryTestEnv.create();
       final media = createMediaTree();
@@ -326,7 +326,7 @@ void main() {
       ));
       await pumpFrames(tester);
       // A video playlist and a linked folder exist, yet the tab lists only the videos.
-      expect(find.text('VideoPlaylists'), findsNothing, reason: 'Video playlists are on the Home tab');
+      expect(find.text('Video Playlists'), findsNothing, reason: 'Video Playlists are on the Home tab');
       expect(find.byKey(const ValueKey('home-video-playlists-row')), findsNothing);
       expect(find.text('Road trip'), findsNothing);
       expect(find.text('Continue watching'), findsNothing);

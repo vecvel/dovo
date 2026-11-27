@@ -23,8 +23,8 @@ import 'video_playlists/video_playlists_golden_test.dart' as video_playlists_gol
 final List<({String name, String file, void Function() body})> _preservation = [
   (name: 'HOM-06 hub behaviour', file: 'hub/hub_behaviour_test.dart', body: hub_behaviour.main),
   (name: 'HOM-06 hub goldens', file: 'hub/hub_golden_test.dart', body: hub_golden.main),
-  (name: 'HOM-07 video playlists behaviour', file: 'video_playlists/video_playlists_behaviour_test.dart', body: video_playlists_behaviour.main),
-  (name: 'HOM-07 video playlists goldens', file: 'video_playlists/video_playlists_golden_test.dart', body: video_playlists_golden.main),
+  (name: 'HOM-07 Video Playlists behaviour', file: 'video_playlists/video_playlists_behaviour_test.dart', body: video_playlists_behaviour.main),
+  (name: 'HOM-07 Video Playlists goldens', file: 'video_playlists/video_playlists_golden_test.dart', body: video_playlists_golden.main),
   (name: 'HOM-08 folders behaviour', file: 'folders/folders_behaviour_test.dart', body: folders_behaviour.main),
   (name: 'HOM-08 folders goldens', file: 'folders/folders_golden_test.dart', body: folders_golden.main),
 ];

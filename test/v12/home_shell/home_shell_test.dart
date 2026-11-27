@@ -125,7 +125,7 @@ void main() {
       await finishHome(tester, env);
     });
 
-    testWidgets('the Home tab hosts Continue watching, Video playlists, the slots and Folders', (tester) async {
+    testWidgets('the Home tab hosts Continue watching, Video Playlists, the slots and Folders', (tester) async {
       final env = await _pump(
         tester,
         _home(
@@ -151,8 +151,8 @@ void main() {
           findsOneWidget);
       double y(String text) =>
           tester.getTopLeft(find.descendant(of: _page(HomeTab.home), matching: find.text(text)).first).dy;
-      expect(y('Continue watching'), lessThan(y('VideoPlaylists')));
-      expect(y('VideoPlaylists'), lessThan(y('TRAY')));
+      expect(y('Continue watching'), lessThan(y('Video Playlists')));
+      expect(y('Video Playlists'), lessThan(y('TRAY')));
       expect(y('TRAY'), lessThan(y('FAVS')));
       expect(y('FAVS'), lessThan(y('Folders')));
       await finishHome(tester, env);

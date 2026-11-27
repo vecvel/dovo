@@ -238,12 +238,12 @@ class LibraryRepository {
   /// a user-facing reason. Names are trimmed and compared case-insensitively.
   String? validateVideoPlaylistName(String name, {String? renaming}) {
     final trimmed = name.trim();
-    if (trimmed.isEmpty) return 'Enter a video playlist name.';
+    if (trimmed.isEmpty) return 'Enter a Video Playlist name.';
     if (trimmed.length > _maxVideoPlaylistNameLength) return 'Use $_maxVideoPlaylistNameLength characters or fewer.';
     final lower = trimmed.toLowerCase();
     final taken = getSavedVideoPlaylistNames().any((n) => n != renaming && n.toLowerCase() == lower);
     // The verdict comes first so a long name can't push it out of view.
-    return taken ? 'That name is already used by another video playlist.' : null;
+    return taken ? 'That name is already used by another Video Playlist.' : null;
   }
 
   /// Creates an empty video playlist and returns its stored (trimmed) name.
@@ -262,7 +262,7 @@ class LibraryRepository {
   Future<String> renameVideoPlaylist(String oldName, String newName) async {
     final names = getSavedVideoPlaylistNames();
     final index = names.indexOf(oldName);
-    if (index < 0) throw const VideoPlaylistException('This video playlist no longer exists.');
+    if (index < 0) throw const VideoPlaylistException('This Video Playlist no longer exists.');
     final error = validateVideoPlaylistName(newName, renaming: oldName);
     if (error != null) throw VideoPlaylistException(error);
     final trimmed = newName.trim();
@@ -501,7 +501,7 @@ class LibraryRepository {
 
   void _requireVideoPlaylist(String name) {
     if (!getSavedVideoPlaylistNames().contains(name)) {
-      throw const VideoPlaylistException('This video playlist no longer exists.');
+      throw const VideoPlaylistException('This Video Playlist no longer exists.');
     }
   }
 

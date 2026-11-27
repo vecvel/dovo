@@ -156,7 +156,7 @@ void main() {
         for (final tab in HomeTab.values) {
           expect(find.descendant(of: find.byKey(homeTabKey(tab)), matching: find.text(tab.label)), findsOneWidget);
         }
-        for (final gone in ['All', 'VideoPlaylists', 'Folders', 'Projects']) {
+        for (final gone in ['All', 'Video Playlists', 'Folders', 'Projects']) {
           expect(find.descendant(of: _strip, matching: find.text(gone)), findsNothing, reason: '$gone is no tab');
         }
         expect(_selected(tester), HomeTab.home);
@@ -229,7 +229,7 @@ void main() {
       await finishHome(tester, env);
     });
 
-    testWidgets("the Home's Video playlists row: its cards, and See all asks for the Videos tab", (tester) async {
+    testWidgets("the Home's Video Playlists row: its cards, and See all asks for the Videos tab", (tester) async {
       final env = await LibraryTestEnv.create();
       await seedFixedLibrary(env);
       final requested = <HomeTab>[];
@@ -251,7 +251,7 @@ void main() {
       await finishHome(tester, env);
     });
 
-    testWidgets('the Videos tab: the video playlists head it with no header; rows open, menus act, New video playlist asks', (tester) async {
+    testWidgets('the Videos tab: the Video Playlists head it with no header; rows open, menus act, New Video Playlist asks', (tester) async {
       final env = await LibraryTestEnv.create();
       await seedFixedLibrary(env);
       final opened = <String>[];
@@ -260,11 +260,11 @@ void main() {
       await pumpFrames(tester);
       final list = find.byKey(const ValueKey('videos-video-playlists'));
       expect(list, findsOneWidget);
-      expect(find.text('VideoPlaylists'), findsNothing, reason: 'no header over the video playlists');
+      expect(find.text('Video Playlists'), findsNothing, reason: 'no header over the Video Playlists');
       expect(find.descendant(of: list, matching: find.byKey(const ValueKey('videos-video-playlist-Docs'))), findsOneWidget);
       expect(find.descendant(of: list, matching: find.byKey(const ValueKey('videos-video-playlists-new'))), findsOneWidget);
       expect(find.byKey(const ValueKey('home-video-playlists-see-all')), findsNothing, reason: 'no See all: the list is here');
-      expect(find.byKey(const ValueKey('videos-video-playlists-more')), findsNothing, reason: 'three video playlists fit the first page');
+      expect(find.byKey(const ValueKey('videos-video-playlists-more')), findsNothing, reason: 'three Video Playlists fit the first page');
       expect(find.text('All videos'), findsNothing, reason: 'the videos keep no header');
       // A row's menu: Play, Shuffle, Rename, Delete.
       await tester.tap(find.descendant(of: find.byKey(const ValueKey('videos-video-playlist-Docs')), matching: find.tooltip('More')));
@@ -280,11 +280,11 @@ void main() {
       await pumpFrames(tester);
       expect(opened, ['Docs']);
       await _tapKey(tester, 'videos-video-playlists-new');
-      expect(find.text('New video playlist'), findsNWidgets(2), reason: 'the row and the prompt');
+      expect(find.text('New Video Playlist'), findsNWidgets(2), reason: 'the row and the prompt');
       await finishHome(tester, env);
     });
 
-    testWidgets('See more video playlists loads the next page; See less folds it back', (tester) async {
+    testWidgets('See more Video Playlists loads the next page; See less folds it back', (tester) async {
       final env = await LibraryTestEnv.create();
       await seedFixedLibrary(env);
       await tester.pumpWidget(libraryTestApp(
@@ -297,12 +297,12 @@ void main() {
                 find.descendant(of: find.byKey(const ValueKey('videos-video-playlists')), matching: find.byType(DovoListTile))))
               w.title,
           ];
-      expect(rows(), hasLength(4), reason: 'two video playlists, New video playlist, See more');
+      expect(rows(), hasLength(4), reason: 'two Video Playlists, New Video Playlist, See more');
       expect(rows().sublist(2), [VideoPlaylistsList.newVideoPlaylist, VideoPlaylistsList.seeMore]);
       expect(tester.widget<DovoListTile>(find.byKey(const ValueKey('videos-video-playlists-new'))).subtitle,
           VideoPlaylistsList.newVideoPlaylistSubtitle);
       await _tapKey(tester, 'videos-video-playlists-more');
-      expect(rows(), hasLength(5), reason: 'all three video playlists, New video playlist, See less');
+      expect(rows(), hasLength(5), reason: 'all three Video Playlists, New Video Playlist, See less');
       expect(rows().sublist(3), [VideoPlaylistsList.newVideoPlaylist, VideoPlaylistsList.seeLess]);
       await _tapKey(tester, 'videos-video-playlists-less');
       expect(rows(), hasLength(4), reason: 'back to the first page and See more');
@@ -310,7 +310,7 @@ void main() {
       await finishHome(tester, env);
     });
 
-    testWidgets('without the video playlist callback the Videos tab shows just the videos', (tester) async {
+    testWidgets('without the Video Playlist callback the Videos tab shows just the videos', (tester) async {
       final env = await LibraryTestEnv.create();
       await seedFixedLibrary(env);
       await tester.pumpWidget(libraryTestApp(env, const VideosTab()));
@@ -319,13 +319,13 @@ void main() {
       await finishHome(tester, env);
     });
 
-    testWidgets('the + menu has no New video playlist: it is the Videos tab\'s own row', (tester) async {
+    testWidgets('the + menu has no New Video Playlist: it is the Videos tab\'s own row', (tester) async {
       final env = await _pump(tester, _home(_Calls(), slots: _editorSlots()));
       for (final tab in [HomeTab.home, HomeTab.videos, HomeTab.photos]) {
         await _tapTab(tester, tab);
         await _tapKey(tester, 'home-import');
         // Only the Videos tab's own row says New video playlist; the menu never does.
-        expect(find.text('New video playlist'), tab == HomeTab.videos ? findsOneWidget : findsNothing, reason: '$tab');
+        expect(find.text('New Video Playlist'), tab == HomeTab.videos ? findsOneWidget : findsNothing, reason: '$tab');
         await tester.tapAt(const Offset(4, 400));
         await pumpFrames(tester, count: 6);
       }
@@ -367,7 +367,7 @@ void main() {
       ('editor off', false, TargetPlatform.iOS),
       ('desktop (macOS) with the callbacks', true, TargetPlatform.macOS),
     ]) {
-      testWidgets('$label: the Video playlists list, then the videos grid; no Continue watching, Projects or header', (tester) async {
+      testWidgets('$label: the Video Playlists list, then the videos grid; no Continue watching, Projects or header', (tester) async {
         final lib = await FixtureLibrary.open(tester);
         final names = ['Alpha.mp4', 'Beta.mp4', 'Gamma.mp4'];
         for (final name in names) {

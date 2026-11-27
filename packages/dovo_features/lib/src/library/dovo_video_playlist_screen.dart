@@ -145,20 +145,20 @@ class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScree
         body: DovoLibraryFrame(
           topBar: DovoLibraryTopBar(
             title: _name,
-            subtitle: items == null ? 'VideoPlaylist' : 'Video playlist · ${formatCount(items.length, 'video')}',
+            subtitle: items == null ? 'Video Playlist' : 'Video Playlist · ${formatCount(items.length, 'video')}',
             onBack: widget.onBack,
             actions: [
               if (items != null)
                 DovoMenuIconTrigger(
                   icon: DovoIcons.more,
-                  tooltip: 'Video playlist options',
+                  tooltip: 'Video Playlist options',
                   entries: [
                     DovoMenuItem(label: 'Add videos', icon: DovoIcons.videos, onTap: _addVideos),
                     DovoMenuItem(label: 'Add link', icon: DovoIcons.link, onTap: _addLink),
                     const DovoMenuDivider(),
                     DovoMenuItem(label: 'Rename', icon: DovoIcons.edit, onTap: _rename),
                     DovoMenuItem(
-                      label: 'Delete video playlist',
+                      label: 'Delete Video Playlist',
                       icon: DovoIcons.delete,
                       destructive: true,
                       onTap: _delete,
@@ -180,7 +180,7 @@ class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScree
     if (items == null) {
       return DovoEmptyState(
         icon: DovoIcons.videoPlaylistRemove,
-        title: 'Video playlist not found',
+        title: 'Video Playlist not found',
         message: 'It may have been renamed or deleted.',
         actions: [DovoButton.secondary(label: 'Go back', icon: DovoIcons.back, onPressed: widget.onBack)],
       );
@@ -188,7 +188,7 @@ class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScree
     if (items.isEmpty) {
       return DovoEmptyState(
         icon: DovoIcons.videoPlaylist,
-        title: 'This video playlist is empty',
+        title: 'This Video Playlist is empty',
         message: 'Add videos from your device or paste a link to a stream.',
         actions: [
           DovoButton.primary(label: 'Add videos', icon: DovoIcons.videos, onPressed: _addVideos),
@@ -279,7 +279,7 @@ class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScree
               ),
               const DovoMenuDivider(),
               DovoMenuItem(
-                label: 'Remove from video playlist',
+                label: 'Remove from Video Playlist',
                 icon: DovoIcons.removeCircle,
                 destructive: true,
                 onTap: () => ref.read(libraryControllerProvider.notifier).removeFromVideoPlaylist(_name, index),

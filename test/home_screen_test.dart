@@ -16,7 +16,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'library_test_utils.dart';
 import 'tooltip_finder.dart';
 
-const _longVideoPlaylist = 'Weekend Anime Marathon With An Absurdly Long Video playlist Name That Never Ends';
+const _longVideoPlaylist = 'Weekend Anime Marathon With An Absurdly Long Video Playlist Name That Never Ends';
 
 /// Scrolls the main list to the end, checking every step for layout errors.
 Future<void> _scrollThrough(WidgetTester tester) async {
@@ -125,7 +125,7 @@ void main() {
         // One empty state with the quick actions instead of an empty state per section.
         expect(find.byKey(const ValueKey('home-empty-state')), findsOneWidget);
         expect(find.text('Open file'), findsOneWidget);
-        expect(find.text('No video playlists yet'), findsNothing);
+        expect(find.text('No Video Playlists yet'), findsNothing);
         await _scrollThrough(tester);
         await _finish(tester, env);
       });
@@ -155,7 +155,7 @@ void main() {
         await _finish(tester, env);
       });
 
-      testWidgets('Video playlist at $surface', (tester) async {
+      testWidgets('Video Playlist at $surface', (tester) async {
         useSurface(tester, surface);
         final env = await LibraryTestEnv.create();
         await seedLibrary(env, existingDir: tree.path);
@@ -179,7 +179,7 @@ void main() {
         ));
         await pumpFrames(tester);
         expect(tester.takeException(), isNull);
-        expect(find.text('This video playlist is empty'), findsOneWidget);
+        expect(find.text('This Video Playlist is empty'), findsOneWidget);
         await _finish(tester, env);
       });
     }
@@ -201,7 +201,7 @@ void main() {
       await pumpFrames(tester);
       await tester.tap(find.tooltip('More').first);
       await pumpFrames(tester);
-      expect(find.text('Add to video playlist…'), findsOneWidget);
+      expect(find.text('Add to Video Playlist…'), findsOneWidget);
       await tester.tap(find.text('Remove from history'));
       await pumpFrames(tester);
 
@@ -264,7 +264,7 @@ void main() {
       await _finish(tester, env);
     });
 
-    testWidgets('new video playlist prompt validates live, creates, and opens the video playlist', (tester) async {
+    testWidgets('new Video Playlist prompt validates live, creates, and opens the Video Playlist', (tester) async {
       useSurface(tester, librarySurfaces[2]);
       final env = await LibraryTestEnv.create();
       await env.library.createVideoPlaylist('Movies');
@@ -277,12 +277,12 @@ void main() {
       // New video playlist is the Videos tab's row under the video playlists.
       await tapHomeTab(tester, HomeTab.videos);
       await pumpFrames(tester);
-      await tester.tap(find.text('New video playlist'));
+      await tester.tap(find.text('New Video Playlist'));
       await pumpFrames(tester);
       await tester.enterText(find.byType(EditableText), 'movies');
       await tester.tap(find.text('Create'));
       await pumpFrames(tester);
-      expect(find.text('That name is already used by another video playlist.'), findsOneWidget);
+      expect(find.text('That name is already used by another Video Playlist.'), findsOneWidget);
 
       await tester.enterText(find.byType(EditableText), 'Anime');
       await pumpFrames(tester);
@@ -295,7 +295,7 @@ void main() {
       await _finish(tester, env);
     });
 
-    testWidgets('deleting a video playlist asks first and keeps the videos', (tester) async {
+    testWidgets('deleting a Video Playlist asks first and keeps the videos', (tester) async {
       useSurface(tester, librarySurfaces[2]);
       final env = await LibraryTestEnv.create();
       await env.library.createVideoPlaylist('Movies');
@@ -315,12 +315,12 @@ void main() {
       expect(env.library.getSavedVideoPlaylistNames(), isEmpty);
       // The Home hides the now-empty Video playlists section (DESIGN_SYSTEM §10.3).
       expect(find.text('Movies'), findsNothing);
-      expect(find.text('VideoPlaylists'), findsNothing);
+      expect(find.text('Video Playlists'), findsNothing);
       expect(File(joinPath([tree.path, 'Movie 1 - $longTitle.mp4'])).existsSync(), isTrue);
       await _finish(tester, env);
     });
 
-    testWidgets('add to video playlist sheet adds once and reports duplicates', (tester) async {
+    testWidgets('add to Video Playlist sheet adds once and reports duplicates', (tester) async {
       useSurface(tester, librarySurfaces[2]);
       final env = await LibraryTestEnv.create();
       await seedLibrary(env, existingDir: tree.path);
@@ -334,7 +334,7 @@ void main() {
       Future<void> addFirstTo(String videoPlaylist) async {
         await tester.tap(find.tooltip('More').first);
         await pumpFrames(tester);
-        await tester.tap(find.text('Add to video playlist…'));
+        await tester.tap(find.text('Add to Video Playlist…'));
         await pumpFrames(tester);
         await tester.tap(find.text(videoPlaylist).last);
         await pumpFrames(tester);
@@ -607,7 +607,7 @@ void main() {
     });
   });
 
-  group('VideoPlaylist', () {
+  group('Video Playlist', () {
     Future<LibraryTestEnv> videoPlaylistEnv() async {
       final env = await LibraryTestEnv.create();
       await env.library.createVideoPlaylist('Mix');
@@ -619,7 +619,7 @@ void main() {
 
     List<String> titles(LibraryTestEnv env) => env.library.getVideoPlaylist('Mix').map((m) => m.title).toList();
 
-    testWidgets('drag handle reorders the video playlist', (tester) async {
+    testWidgets('drag handle reorders the Video Playlist', (tester) async {
       useSurface(tester, librarySurfaces[2]);
       final env = await videoPlaylistEnv();
       final before = titles(env);
@@ -663,11 +663,11 @@ void main() {
 
       await tester.tap(find.tooltip('More').first);
       await pumpFrames(tester);
-      await tester.tap(find.text('Remove from video playlist'));
+      await tester.tap(find.text('Remove from Video Playlist'));
       await pumpFrames(tester);
       expect(env.library.getVideoPlaylist('Mix'), hasLength(3));
 
-      await tester.tap(find.tooltip('Video playlist options'));
+      await tester.tap(find.tooltip('Video Playlist options'));
       await pumpFrames(tester);
       await tester.tap(find.text('Rename'));
       await pumpFrames(tester);
@@ -678,15 +678,15 @@ void main() {
       expect(env.library.getVideoPlaylist('Late Night'), hasLength(3));
       expect(find.text('Late Night'), findsOneWidget);
 
-      await tester.tap(find.tooltip('Video playlist options'));
+      await tester.tap(find.tooltip('Video Playlist options'));
       await pumpFrames(tester);
-      await tester.tap(find.text('Delete video playlist'));
+      await tester.tap(find.text('Delete Video Playlist'));
       await pumpFrames(tester);
       await tester.tap(find.widgetWithText(DovoButton, 'Delete'));
       await pumpFrames(tester);
       expect(backs, 1);
       expect(env.library.getSavedVideoPlaylistNames(), isEmpty);
-      expect(find.text('Video playlist not found'), findsNothing);
+      expect(find.text('Video Playlist not found'), findsNothing);
       await _finish(tester, env);
     });
 

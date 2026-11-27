@@ -45,7 +45,7 @@ enum VideoPlaylistsHost {
 }
 
 /// The name of the long-titled video playlist used by the overflow and golden checks.
-const String longVideoPlaylistName = 'Weekend Anime Marathon With An Absurdly Long Video playlist Name';
+const String longVideoPlaylistName = 'Weekend Anime Marathon With An Absurdly Long Video Playlist Name';
 
 /// The videos of the `Road Trip` video playlist, in video playlist order.
 const List<String> roadTripFiles = [

@@ -128,11 +128,11 @@ void main() {
       expect(actionIds(HomeSelection.of([photo(1)]), photos: true), ['media/montage', 'media/batch-edit', 'media/play']);
     });
 
-    test('videos only: montage, play, add to video playlist', () {
+    test('videos only: montage, play, add to Video Playlist', () {
       expect(actionIds(HomeSelection.of([video(1), video(2)])), ['media/montage', 'media/play', 'media/add-to-video-playlist']);
     });
 
-    test('mixed photos and videos: montage, play, add to video playlist; no batch edit', () {
+    test('mixed photos and videos: montage, play, add to Video Playlist; no batch edit', () {
       expect(actionIds(HomeSelection.of([photo(1), video(1)])), ['media/montage', 'media/play', 'media/add-to-video-playlist']);
     });
 

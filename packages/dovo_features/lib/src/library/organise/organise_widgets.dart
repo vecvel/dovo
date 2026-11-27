@@ -262,10 +262,10 @@ class RecentFilesSection extends ConsumerWidget {
               DovoListTile(
                 key: ValueKey('recent-video-playlist-${item.ref}'),
                 title: item.ref,
-                subtitle: 'VideoPlaylist',
+                subtitle: 'Video Playlist',
                 leading: const DovoIconTile(DovoIcons.videoPlaylist),
                 borderRadius: BorderRadius.zero,
-                semanticLabel: 'Video playlist ${item.ref}, opened recently',
+                semanticLabel: 'Video Playlist ${item.ref}, opened recently',
                 trailing: _RemoveButton(
                   key: ValueKey('recent-remove-video-playlist-${item.ref}'),
                   name: item.ref,

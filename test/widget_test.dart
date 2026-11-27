@@ -50,12 +50,12 @@ void main() {
     // sections are hidden, and Add folder sits in the top bar's Import (+) menu (New video playlist sits
     // there on the Videos tab).
     expect(find.byKey(const ValueKey('home-empty-state')), findsOneWidget);
-    expect(find.text('VideoPlaylists'), findsNothing);
+    expect(find.text('Video Playlists'), findsNothing);
     expect(find.text('Folders'), findsNothing);
     expect(find.text('Continue watching'), findsNothing);
     await tester.tap(find.tooltip(HomeChromeLabels.import));
     await pumpFrames(tester);
-    expect(find.text('New video playlist'), findsNothing);
+    expect(find.text('New Video Playlist'), findsNothing);
     expect(find.text('Add folder'), findsOneWidget);
     await tester.tapAt(Offset.zero);
     await pumpFrames(tester);

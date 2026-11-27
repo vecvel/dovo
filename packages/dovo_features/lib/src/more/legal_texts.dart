@@ -350,7 +350,7 @@ const LegalDocumentText privacyPolicyText = LegalDocumentText(
       LegalBlock.bullets([
         LegalBullet('Watch history and resume points, so you can continue where you left off.'),
         LegalBullet(
-          'Video playlists and the library folders you add. Folders are saved as references to where they are; your '
+          'Video Playlists and the library folders you add. Folders are saved as references to where they are; your '
           'files are never copied, moved or changed.',
         ),
         LegalBullet(

@@ -135,12 +135,12 @@ Future<void> seedLibrary(LibraryTestEnv env, {required String existingDir}) asyn
       const Duration(minutes: 52),
     );
   }
-  for (final name in ['Weekend Anime Marathon With An Absurdly Long Video playlist Name That Never Ends', 'Docs', 'Empty']) {
+  for (final name in ['Weekend Anime Marathon With An Absurdly Long Video Playlist Name That Never Ends', 'Docs', 'Empty']) {
     await env.library.createVideoPlaylist(name);
   }
   await env.library.addToVideoPlaylist('Docs', history.take(4).toList());
   await env.library.addToVideoPlaylist(
-    'Weekend Anime Marathon With An Absurdly Long Video playlist Name That Never Ends',
+    'Weekend Anime Marathon With An Absurdly Long Video Playlist Name That Never Ends',
     history,
   );
   await env.library.addFolder(existingDir);

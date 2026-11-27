@@ -272,7 +272,7 @@ class _DovoStorageScreenState extends ConsumerState<DovoStorageScreen> {
   Future<void> _clearHistory(int count) => _confirmThen(
         title: 'Clear watch history',
         message: 'Continue watching and the resume points of ${formatCount(count, 'video')} will be cleared. '
-            'Your videos, video playlists and folders stay.',
+            'Your videos, Video Playlists and folders stay.',
         icon: DovoIcons.history,
         failure: "Couldn't clear the watch history.",
         action: () async {
@@ -654,7 +654,7 @@ class _DovoStorageScreenState extends ConsumerState<DovoStorageScreen> {
       StorageGroup.library => _libraryHint(context),
       StorageGroup.caches => 'Caches are made again when needed; clearing them never touches your files.',
       StorageGroup.editor => null,
-      StorageGroup.privacy => 'Resume points are counted for the videos in your history and video playlists.',
+      StorageGroup.privacy => 'Resume points are counted for the videos in your history and Video Playlists.',
     };
     final parts = [if (own != null) own, ...contributed];
     return parts.isEmpty ? null : parts.join(' ');

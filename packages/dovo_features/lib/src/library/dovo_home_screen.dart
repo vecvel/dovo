@@ -982,7 +982,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
           onTap: () => _playRecent(item),
         ),
         DovoMenuItem(
-          label: 'Add to video playlist…',
+          label: 'Add to Video Playlist…',
           icon: DovoIcons.videoPlaylistAdd,
           onTap: () => showDovoAddToVideoPlaylistSheet(context, [media]),
         ),

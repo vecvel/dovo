@@ -19,7 +19,7 @@ Future<LibraryRepository> _repo([Map<String, Object> initial = const {}]) async 
 }
 
 void main() {
-  group('VideoPlaylists', () {
+  group('Video Playlists', () {
     test('create validates trimmed, non-empty, case-insensitively unique names', () async {
       final repo = await _repo();
       expect(await repo.createVideoPlaylist('  Weekend  '), 'Weekend');
@@ -122,7 +122,7 @@ void main() {
       expect(prefs.getStringList('video_playlist_Old'), hasLength(1));
     });
 
-    test('a non-list value under a video playlist key does not throw', () async {
+    test('a non-list value under a Video Playlist key does not throw', () async {
       final repo = await _repo({'saved_video_playlists': 'oops', 'recent_history': 7});
       expect(repo.getSavedVideoPlaylistNames(), isEmpty);
       expect(repo.getRecentlyPlayed(), isEmpty);

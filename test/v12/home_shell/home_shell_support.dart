@@ -23,7 +23,7 @@ Future<void> seedFixedLibrary(LibraryTestEnv env) async {
   for (var i = 0; i < 4; i++) {
     await env.session.saveResumePosition(history[i].id, Duration(minutes: 5 + i * 7), const Duration(minutes: 52));
   }
-  for (final name in ['Weekend Anime Marathon With An Absurdly Long Video playlist Name', 'Docs', 'Empty']) {
+  for (final name in ['Weekend Anime Marathon With An Absurdly Long Video Playlist Name', 'Docs', 'Empty']) {
     await env.library.createVideoPlaylist(name);
   }
   await env.library.addToVideoPlaylist('Docs', history.take(3).toList());

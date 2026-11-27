@@ -13,7 +13,7 @@ Future<void> showDovoAddToVideoPlaylistSheet(BuildContext context, List<MediaRef
   if (items.isEmpty) return Future.value();
   return showDovoSheet<void>(
     context,
-    title: items.length == 1 ? 'Add to video playlist' : 'Add ${items.length} videos to video playlist',
+    title: items.length == 1 ? 'Add to Video Playlist' : 'Add ${items.length} videos to Video Playlist',
     builder: (context) => _DovoAddToVideoPlaylistSheet(items: items),
   );
 }
@@ -44,14 +44,14 @@ class _DovoAddToVideoPlaylistSheet extends ConsumerWidget {
       children: [
         DovoLibraryRow(
           leading: const DovoIconTile(DovoIcons.add),
-          title: 'New video playlist…',
+          title: 'New Video Playlist…',
           onTap: () => _createAndAdd(context, ref),
         ),
         if (videoPlaylists.isEmpty)
           const Padding(
             padding: EdgeInsets.fromLTRB(0, 8, 0, 4),
             child: Text(
-              "You don't have any video playlists yet. Create one to start collecting videos.",
+              "You don't have any Video Playlists yet. Create one to start collecting videos.",
               style: DovoTextStyles.caption,
             ),
           )

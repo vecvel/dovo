@@ -53,7 +53,7 @@ Future<void> _captureSheet(WidgetTester tester, Directory tree, double width) as
     ),
   ));
   await pumpFrames(tester);
-  await tester.tap(find.text('Add to video playlist…'));
+  await tester.tap(find.text('Add to Video Playlist…'));
   await pumpFrames(tester, count: 10);
   await _check(tester, _sheet, 'add_to_video_playlist_sheet_${width.toInt()}');
   expect(tester.takeException(), isNull);
@@ -77,7 +77,7 @@ void main() {
   for (final width in _widths) {
     final w = width.toInt();
 
-    testWidgets('the Home tab shows the Video playlists row at $w px', (tester) async {
+    testWidgets('the Home tab shows the Video Playlists row at $w px', (tester) async {
       final env = await pumpVideoPlaylistsHome(tester, host: VideoPlaylistsHost.homeTab, tree: tree, surface: _surface(width));
       expect(inHost(VideoPlaylistsHost.homeTab, find.byKey(const ValueKey('home-video-playlists-row'))), findsOneWidget);
       expect(inHost(VideoPlaylistsHost.homeTab, find.byKey(const ValueKey('home-video-playlists-see-all'))), findsOneWidget);
@@ -85,15 +85,15 @@ void main() {
       await finishHome(tester, env);
     });
 
-    testWidgets("the Videos tab's Video playlists list matches its goldens at $w px", (tester) async {
+    testWidgets("the Videos tab's Video Playlists list matches its goldens at $w px", (tester) async {
       await _captureVideosList(tester, tree, width);
     });
 
-    testWidgets('the add-to-video playlist sheet matches its golden at $w px', (tester) async {
+    testWidgets('the add-to-Video Playlist sheet matches its golden at $w px', (tester) async {
       await _captureSheet(tester, tree, width);
     });
 
-    testWidgets('the video playlist screen matches its golden at $w px', (tester) async {
+    testWidgets('the Video Playlist screen matches its golden at $w px', (tester) async {
       await _captureScreen(tester, tree, width);
     });
   }

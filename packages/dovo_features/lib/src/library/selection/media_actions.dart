@@ -65,7 +65,7 @@ SelectionActionGroup? mediaSelectionGroup(SelectionActionContext context) {
     if (mix != SelectionMix.photos)
       SelectionAction(
         id: 'add-to-video-playlist',
-        label: mix == SelectionMix.media ? 'Add videos to video playlist' : 'Add to video playlist',
+        label: mix == SelectionMix.media ? 'Add videos to Video Playlist' : 'Add to Video Playlist',
         icon: DovoIcons.videoPlaylistAdd,
         onInvoke: _addToVideoPlaylist,
       ),

@@ -157,11 +157,11 @@ void main() {
     await _select(tester, [video(1), video(2), video(3)]);
     expect(find.text('3 selected'), findsOneWidget);
     expect(_visibleActions(tester), ['montage', 'play', 'add-to-video-playlist']);
-    expect(find.text('Add to video playlist'), findsOneWidget);
+    expect(find.text('Add to Video Playlist'), findsOneWidget);
 
     await _select(tester, [photo(1), video(1)]);
     expect(_visibleActions(tester), ['montage', 'play', 'add-to-video-playlist']);
-    expect(find.text('Add videos to video playlist'), findsOneWidget);
+    expect(find.text('Add videos to Video Playlist'), findsOneWidget);
 
     await _select(tester, [document(1)]);
     expect(find.text('1 selected'), findsOneWidget);
@@ -255,7 +255,7 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('Add to video playlist adds the selected videos in selection order', (tester) async {
+  testWidgets('Add to Video Playlist adds the selected videos in selection order', (tester) async {
     useSurface(tester, librarySurfaces[2]);
     await env.library.createVideoPlaylist('Trip');
     await tester.pumpWidget(_harness(env));
@@ -264,7 +264,7 @@ void main() {
     await _select(tester, [video(2), photo(1), video(1)]);
     await _tapAction(tester, 'add-to-video-playlist');
     await tester.pumpAndSettle();
-    expect(find.text('Add 2 videos to video playlist'), findsOneWidget);
+    expect(find.text('Add 2 videos to Video Playlist'), findsOneWidget);
     await tester.tap(find.text('Trip'));
     await tester.pumpAndSettle();
     expect([for (final r in env.library.getVideoPlaylist('Trip')) r.id], ['fe_video2', 'fe_video1']);

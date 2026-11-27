@@ -42,8 +42,8 @@ Future<String?> promptNewVideoPlaylist(BuildContext context, WidgetRef ref) asyn
   final library = ref.read(libraryControllerProvider.notifier);
   final name = await showDovoPrompt(
     context,
-    title: 'New video playlist',
-    hint: 'Video playlist name',
+    title: 'New Video Playlist',
+    hint: 'Video Playlist name',
     confirmLabel: 'Create',
     prefixIcon: DovoIcons.videoPlaylist,
     validator: (value) => library.validateVideoPlaylistName(value),
@@ -62,9 +62,9 @@ Future<String?> promptRenameVideoPlaylist(BuildContext context, WidgetRef ref, S
   final library = ref.read(libraryControllerProvider.notifier);
   final newName = await showDovoPrompt(
     context,
-    title: 'Rename video playlist',
+    title: 'Rename Video Playlist',
     initialValue: name,
-    hint: 'Video playlist name',
+    hint: 'Video Playlist name',
     confirmLabel: 'Rename',
     prefixIcon: DovoIcons.videoPlaylist,
     validator: (value) => library.validateVideoPlaylistName(value, renaming: name),
@@ -82,7 +82,7 @@ Future<String?> promptRenameVideoPlaylist(BuildContext context, WidgetRef ref, S
 Future<bool> confirmDeleteVideoPlaylist(BuildContext context, String name) {
   return showDovoConfirm(
     context,
-    title: 'Delete video playlist',
+    title: 'Delete Video Playlist',
     message: '"$name" will be deleted. The videos stay on disk.',
     confirmLabel: 'Delete',
     destructive: true,
