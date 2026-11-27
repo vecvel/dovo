@@ -376,6 +376,7 @@ class MediaThumbnailRequestMsg {
     required this.format,
     required this.quality,
     required this.outputPath,
+    this.trimBorders,
   });
 
   /// Caller-chosen id for [ThumbnailHostApi.cancel].
@@ -393,6 +394,10 @@ class MediaThumbnailRequestMsg {
 
   /// The file to create (in the thumbnail cache, V2-28).
   String outputPath;
+
+  /// The source is a video or a frame of one: black borders baked into the picture (letterbox,
+  /// pillarbox) are trimmed so the thumbnail covers its tile. Photos never set it.
+  bool? trimBorders;
 }
 
 /// A thumbnail of a document's first page or Quick Look preview (HOM-26 on Apple).

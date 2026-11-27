@@ -65,7 +65,7 @@ final class PhotoAssetThumbnailer {
 
   /// Writes the thumbnail of the asset [source] (`ph:<localIdentifier>`) to [outputPath]. Blocks the
   /// calling (background) thread; [token] cancels it.
-  func generate(source: String, box: CGSize, fit: ThumbnailFit, format: ThumbnailFileFormat, quality: Double, outputPath: String, token: ThumbnailCancelToken) throws -> ThumbnailOutput {
+  func generate(source: String, box: CGSize, fit: ThumbnailFit, format: ThumbnailFileFormat, quality: Double, outputPath: String, token: ThumbnailCancelToken, trimBorders: Bool = false) throws -> ThumbnailOutput {
     guard let id = PhotoAssetThumbnailer.localIdentifier(source) else { throw ThumbnailFailure.invalid("not a ph: source") }
     guard PhotoAssetThumbnailer.canRead() else { throw ThumbnailFailure.permission("photo library access not granted") }
     guard let asset = assets([id]).first else { throw ThumbnailFailure.notFound("no such asset") }
@@ -100,7 +100,9 @@ final class PhotoAssetThumbnailer {
     if token.isCancelled { throw ThumbnailFailure.cancelled() }
     if let f = failure { throw f }
     guard let image = cg else { throw ThumbnailFailure.io("PhotoKit returned no bitmap") }
-    return try ThumbnailEncoder.write(image, box: box, fit: fit, format: format, quality: quality, to: outputPath, token: token)
+    // Only a video's frame can carry baked-in bars; a photo keeps its dark edges.
+    return try ThumbnailEncoder.write(image, box: box, fit: fit, format: format, quality: quality, to: outputPath, token: token,
+                                      trimBorders: trimBorders && asset.mediaType == .video)
   }
 
   #if os(iOS)

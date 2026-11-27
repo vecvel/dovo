@@ -2,7 +2,7 @@
 //
 // Keys of the Home thumbnail cache (ARCH v1.2 V2-28, V2-104; BUILD_PLAN HOM-04): an item id, its
 // modification time and a size class (S/M/L). The disk layout is
-// `<cache>/dovo/library/thumbs/<class>/<hh>/<hash>/<modifiedMs>.thumb`, where `<hash>` is a
+// `<cache>/dovo/library/thumbs/<class>/<hh>/<hash>/<modifiedMs>-<renderVersion>.thumb`, where `<hash>` is a
 // 64-bit FNV-1a of the item id, so file names never carry a name, a path or an asset id (rule 30)
 // and every version of one item's thumbnail sits in one small directory (invalidation by
 // modification time removes its siblings). The encoded format is sniffed when decoding, so one
@@ -10,7 +10,7 @@
 //
 // Documents also key on their render scale (screen pixels per PDF point, the device pixel ratio;
 // S2 tail): a scale other than 1 adds `@<scale>x` to the hash directory
-// (`l/<hh>/<hash>@3x/<modifiedMs>.thumb`), so a 1x and a 3x rendering never collide and the
+// (`l/<hh>/<hash>@3x/<modifiedMs>-<renderVersion>.thumb`), so a 1x and a 3x rendering never collide and the
 // sibling clean-up of one scale leaves the other alone. Scale-1 paths are unchanged.
 
 import 'package:flutter/foundation.dart';
@@ -153,10 +153,14 @@ final class ThumbKey {
   /// 16 hex digits of the item id's 64-bit FNV-1a hash.
   String get idHash => fnv1a64Hex(itemId);
 
+  /// Raised when thumbnails are rendered differently, so the cached ones are made again (each is
+  /// replaced the next time it is shown). 2: video frames lose their baked-in black borders.
+  static const int renderVersion = 2;
+
   /// Path of this key's file below the cache root (`/`-separated).
   String get relativePath {
     final h = idHash;
-    return '${sizeClass.name}/${h.substring(0, 2)}/$h$_scaleTag/$modifiedMs.thumb';
+    return '${sizeClass.name}/${h.substring(0, 2)}/$h$_scaleTag/$modifiedMs-$renderVersion.thumb';
   }
 
   /// Directory holding every version of this item's thumbnail at this class, below the root.
