@@ -7,6 +7,7 @@
 // the licences screen in every build, through lib/wiring/rich_subtitles_wiring.dart.)
 
 import 'dart:async';
+import 'dart:io' show Directory, File, FileMode, Platform;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -102,11 +103,21 @@ void _openStorage() {
 }
 
 /// The player's Edit action (ARCH §17.1): `EditorLauncher.openFromPlayer` with the player as the
-/// handoff, opening `/editor/:id?t=<µs>` and restoring the player when that route pops.
-Future<EditorLaunchOutcome> editFromPlayer(BuildContext context, PlayerEditRequest request) {
-  final container = ProviderScope.containerOf(context, listen: false);
-  final launcher = container.read(editorLauncherProvider);
-  final handoff = PlayerControllerHandoff(container.read(playerControllerProvider.notifier), context, position: request.position);
+/// handoff, opening `/editor/:id?t=<µs>` and restoring the player when that route pops. A failure
+/// before the launcher runs (the editor's services not ready) tells the user instead of nothing.
+Future<EditorLaunchOutcome> editFromPlayer(BuildContext context, PlayerEditRequest request) async {
+  _handoffTrace('edit tapped');
+  final EditorLauncher launcher;
+  final PlayerControllerHandoff handoff;
+  try {
+    final container = ProviderScope.containerOf(context, listen: false);
+    launcher = container.read(editorLauncherProvider);
+    handoff = PlayerControllerHandoff(container.read(playerControllerProvider.notifier), context, position: request.position);
+  } on Object catch (e) {
+    _handoffTrace('editor services failed: ${e.runtimeType}: $e');
+    if (context.mounted) DovoToast.show(context, "The editor couldn't open. Try again.", kind: DovoToastKind.error);
+    return EditorLaunchOutcome.failed;
+  }
   return launcher.openFromPlayer(
     EditorLaunchRequest(
       pathOrUri: request.media.pathOrUri,
@@ -118,6 +129,18 @@ Future<EditorLaunchOutcome> editFromPlayer(BuildContext context, PlayerEditReque
     player: handoff,
     openEditor: (id, at) => context.push<void>(editorLocation(id, initialPlayhead: at)),
   );
+}
+
+/// The handoff's developer trace (DOVO_ENGINE_TRACE=1 only; steps and error types, never a path
+/// or a title), in the editor launcher's `dovo-trace.log`.
+void _handoffTrace(String step) {
+  if (Platform.environment['DOVO_ENGINE_TRACE'] != '1') return;
+  try {
+    File('${Directory.systemTemp.path}/dovo-trace.log')
+        .writeAsStringSync('${DateTime.now().toIso8601String()} $step\n', mode: FileMode.append, flush: true);
+  } on Object {
+    // A trace never breaks the action.
+  }
 }
 
 /// [PlayerHandoff] over the app's [PlayerController] (`dovo_features` never imports the editor,
