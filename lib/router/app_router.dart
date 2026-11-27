@@ -7,7 +7,6 @@
 // the licences screen in every build, through lib/wiring/rich_subtitles_wiring.dart.)
 
 import 'dart:async';
-import 'dart:io' show Directory, File, FileMode, Platform;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -106,16 +105,14 @@ void _openStorage() {
 /// handoff, opening `/editor/:id?t=<µs>` and restoring the player when that route pops. A failure
 /// before the launcher runs (the editor's services not ready) tells the user instead of nothing.
 Future<EditorLaunchOutcome> editFromPlayer(BuildContext context, PlayerEditRequest request) async {
-  _handoffTrace('edit tapped');
   final EditorLauncher launcher;
   final PlayerControllerHandoff handoff;
   try {
     final container = ProviderScope.containerOf(context, listen: false);
     launcher = container.read(editorLauncherProvider);
     handoff = PlayerControllerHandoff(container.read(playerControllerProvider.notifier), context, position: request.position);
-  } on Object catch (e) {
-    _handoffTrace('editor services failed: ${e.runtimeType}: $e');
-    if (context.mounted) DovoToast.show(context, "The editor couldn't open. Try again.", kind: DovoToastKind.error);
+  } on Object {
+    if (context.mounted) DovoToast.show(context, "Couldn't open the editor. Try again.", kind: DovoToastKind.error);
     return EditorLaunchOutcome.failed;
   }
   return launcher.openFromPlayer(
@@ -129,18 +126,6 @@ Future<EditorLaunchOutcome> editFromPlayer(BuildContext context, PlayerEditReque
     player: handoff,
     openEditor: (id, at) => context.push<void>(editorLocation(id, initialPlayhead: at)),
   );
-}
-
-/// The handoff's developer trace (DOVO_ENGINE_TRACE=1 only; steps and error types, never a path
-/// or a title), in the editor launcher's `dovo-trace.log`.
-void _handoffTrace(String step) {
-  if (Platform.environment['DOVO_ENGINE_TRACE'] != '1') return;
-  try {
-    File('${Directory.systemTemp.path}/dovo-trace.log')
-        .writeAsStringSync('${DateTime.now().toIso8601String()} $step\n', mode: FileMode.append, flush: true);
-  } on Object {
-    // A trace never breaks the action.
-  }
 }
 
 /// [PlayerHandoff] over the app's [PlayerController] (`dovo_features` never imports the editor,
@@ -388,10 +373,15 @@ GoRouter createAppRouter() => GoRouter(
               opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut, reverseCurve: Curves.easeIn),
               child: child,
             ),
-            child: DovoPlayerScreen(
-              onBack: () => _back(context),
-              // Hidden on desktop, with DOVO_EDITOR off and when the editor failed to wire (D-17).
-              onEditVideo: editorReachable(context) ? (request) => unawaited(editFromPlayer(context, request)) : null,
+            // The page's own context (inside the navigator): the Edit handoff shows its import sheet,
+            // "Preparing editor" and failure dialogs on it. The builder's context sits above the
+            // navigator, so those failed and the action did nothing for MKV and WebM files.
+            child: Builder(
+              builder: (pageContext) => DovoPlayerScreen(
+                onBack: () => _back(context),
+                // Hidden on desktop, with DOVO_EDITOR off and when the editor failed to wire (D-17).
+                onEditVideo: editorReachable(context) ? (request) => unawaited(editFromPlayer(pageContext, request)) : null,
+              ),
             ),
           ),
         ),

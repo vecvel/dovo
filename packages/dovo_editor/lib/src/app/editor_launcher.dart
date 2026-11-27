@@ -54,7 +54,7 @@
 // `newMontage`.
 
 import 'dart:async';
-import 'dart:io' show Directory, File, FileMode, Platform;
+import 'dart:io' show File;
 
 import 'package:dovo_features/media_rewrap.dart';
 import 'package:flutter/foundation.dart';
@@ -429,21 +429,6 @@ class EditorLauncher {
     }
   }
 
-  /// A developer trace of the player handoff's steps, on only when the app was launched with
-  /// DOVO_ENGINE_TRACE=1 (the engine's trace switch): step names and outcomes, never a path or a
-  /// title (rule 30), appended to `dovo-trace.log` in the app's temporary folder (Dart output
-  /// doesn't reach the launch console on iOS).
-  static final bool _traceOn = Platform.environment['DOVO_ENGINE_TRACE'] == '1';
-  static void _trace(String step) {
-    if (!_traceOn) return;
-    try {
-      File('${Directory.systemTemp.path}/dovo-trace.log')
-          .writeAsStringSync('${DateTime.now().toIso8601String()} $step\n', mode: FileMode.append, flush: true);
-    } on Object {
-      // A trace never breaks the launch.
-    }
-  }
-
   /// Runs the Edit flow for [request] (see the file header). Never throws; [player] is paused
   /// first and, once the editor opened, resumed when [openEditor] completes.
   Future<EditorLaunchOutcome> openFromPlayer(
@@ -452,19 +437,20 @@ class EditorLauncher {
     required PlayerHandoff player,
     required EditorRouteOpener openEditor,
   }) async {
-    if (_running) {
-      _trace('busy: an earlier launch is still running');
-      return EditorLaunchOutcome.busy;
-    }
+    if (_running) return EditorLaunchOutcome.busy;
     _running = true;
     try {
-      final outcome = await _run(request, context, player, openEditor);
-      _trace('outcome ${outcome.name}');
-      return outcome;
+      return await _run(request, context, player, openEditor);
     } on Object catch (e) {
-      _trace('threw ${e.runtimeType}');
       debugPrint('[EditorLauncher] Launch failed: ${e.runtimeType}');
-      if (context.mounted) await _explainFailure(context, EditorFailures.fromError(e));
+      if (context.mounted) {
+        try {
+          await _explainFailure(context, EditorFailures.fromError(e));
+        } on Object {
+          // No dialog can show here: the player's toast says it instead of nothing.
+          player.showToast(LauncherStrings.openFailed);
+        }
+      }
       return EditorLaunchOutcome.failed;
     } finally {
       _running = false;
@@ -684,7 +670,6 @@ class EditorLauncher {
   Future<EditorLaunchOutcome> _run(EditorLaunchRequest request, BuildContext context, PlayerHandoff player, EditorRouteOpener openEditor) async {
     final platform = _platform ?? Theme.of(context).platform;
     // 1. Pause.
-    _trace('start');
     await _quietly(player.pause);
     final fileName = _fileNameOf(request);
 
@@ -695,7 +680,6 @@ class EditorLauncher {
     } on Object catch (e) {
       debugPrint('[EditorLauncher] Capabilities failed: ${e.runtimeType}');
     }
-    _trace('capabilities supported=${caps?.supported} lowMemory=${caps?.lowMemoryDevice}');
     if (caps == null || !caps.supported) {
       final reason = caps?.unsupportedReason ?? UnsupportedReasons.engineNotAvailable;
       if (context.mounted) {
@@ -723,7 +707,6 @@ class EditorLauncher {
         compat.code == EditCompatibilityCodes.containerUnsupportedIos &&
         path != null &&
         (rewrap?.handles(path) ?? false);
-    _trace('compatibility ${compat is NotEditable ? compat.code : 'editable'} converts=$converts rewrapPort=${rewrap != null}');
     if (compat case NotEditable(:final code) when !converts) {
       if (code == EditCompatibilityCodes.notFound) {
         if (context.mounted) player.showToast(LauncherStrings.missing);
@@ -762,7 +745,6 @@ class EditorLauncher {
     TimeUs? gridAt;
     if (copies) {
       final reused = await repository.findUntouchedProjectFor(request.pathOrUri);
-      _trace('copy route, reusing=${reused != null}');
       if (reused != null) {
         if (kDebugMode) debugPrint('[EditorLauncher] Handoff: reusing an untouched project (copy route), at $at us');
         id = reused;
@@ -770,7 +752,6 @@ class EditorLauncher {
         if (!context.mounted) return EditorLaunchOutcome.cancelled;
         final spec = await _specFor(request, pick, at);
         if (!context.mounted) return EditorLaunchOutcome.cancelled;
-        _trace('showing the import sheet');
         if (kDebugMode) debugPrint('[EditorLauncher] Handoff: creating a project through the import job (copy route), at $at us');
         final result = await showImportMediaSheet(
           context,
@@ -779,7 +760,6 @@ class EditorLauncher {
           title: LauncherStrings.copyTitle,
         );
         final created = result?.projectId;
-        _trace('import sheet closed: project=${created != null} job=${result?.job != null} cancelled=${result?.job?.cancelled}');
         if (created == null) {
           final cancelled = result == null || result.job == null || (result.job?.cancelled ?? false);
           return cancelled ? EditorLaunchOutcome.cancelled : EditorLaunchOutcome.failed;
@@ -810,7 +790,6 @@ class EditorLauncher {
     await _quietly(() => player.suspend(release: caps!.lowMemoryDevice));
 
     // 6. Open the editor; restore the player when it closes.
-    _trace('opening the editor');
     try {
       await openEditor(id, openAt);
     } finally {
