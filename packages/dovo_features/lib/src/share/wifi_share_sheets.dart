@@ -115,7 +115,9 @@ class _WifiShareSheetState extends ConsumerState<WifiShareSheet> {
               children: [
                 Text(share.title ?? '', maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
                     style: DovoTextStyles.headline),
-                if (!share.watchTogether && share.items.isNotEmpty)
+                if (!share.watchTogether &&
+                    share.items.isNotEmpty &&
+                    wifiShareSummary(share.items.map((i) => i.kind)) != share.title)
                   Text(wifiShareSummary(share.items.map((i) => i.kind)),
                       key: const ValueKey('wifi-share-summary'), textAlign: TextAlign.center, style: DovoTextStyles.caption),
                 const SizedBox(height: DovoSpacing.md),
