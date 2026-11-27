@@ -16,7 +16,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'library_test_utils.dart';
 import 'tooltip_finder.dart';
 
-const _longPlaylist = 'Weekend Anime Marathon With An Absurdly Long Playlist Name That Never Ends';
+const _longVideoPlaylist = 'Weekend Anime Marathon With An Absurdly Long Video playlist Name That Never Ends';
 
 /// Scrolls the main list to the end, checking every step for layout errors.
 Future<void> _scrollThrough(WidgetTester tester) async {
@@ -96,7 +96,7 @@ void main() {
         await seedLibrary(env, existingDir: tree.path);
         await tester.pumpWidget(libraryTestApp(
           env,
-          DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+          DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenVideoPlaylist: (_) {}),
           textScale: surface.textScale,
         ));
         await pumpFrames(tester);
@@ -116,7 +116,7 @@ void main() {
         final env = await LibraryTestEnv.create();
         await tester.pumpWidget(libraryTestApp(
           env,
-          DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+          DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenVideoPlaylist: (_) {}),
           textScale: surface.textScale,
           platform: TargetPlatform.macOS,
         ));
@@ -125,7 +125,7 @@ void main() {
         // One empty state with the quick actions instead of an empty state per section.
         expect(find.byKey(const ValueKey('home-empty-state')), findsOneWidget);
         expect(find.text('Open file'), findsOneWidget);
-        expect(find.text('No playlists yet'), findsNothing);
+        expect(find.text('No video playlists yet'), findsNothing);
         await _scrollThrough(tester);
         await _finish(tester, env);
       });
@@ -155,16 +155,16 @@ void main() {
         await _finish(tester, env);
       });
 
-      testWidgets('Playlist at $surface', (tester) async {
+      testWidgets('Video playlist at $surface', (tester) async {
         useSurface(tester, surface);
         final env = await LibraryTestEnv.create();
         await seedLibrary(env, existingDir: tree.path);
         for (var i = 0; i < 20; i++) {
-          await env.library.addToPlaylist(_longPlaylist, [localRef(joinPath([tree.path, 'Movie $i - $longTitle.mp4']))]);
+          await env.library.addToVideoPlaylist(_longVideoPlaylist, [localRef(joinPath([tree.path, 'Movie $i - $longTitle.mp4']))]);
         }
         await tester.pumpWidget(libraryTestApp(
           env,
-          DovoPlaylistScreen(name: _longPlaylist, onBack: () {}, onOpenPlayer: () {}, onRenamed: (_) {}),
+          DovoVideoPlaylistScreen(name: _longVideoPlaylist, onBack: () {}, onOpenPlayer: () {}, onRenamed: (_) {}),
           textScale: surface.textScale,
         ));
         await pumpFrames(tester);
@@ -174,12 +174,12 @@ void main() {
 
         await tester.pumpWidget(libraryTestApp(
           env,
-          DovoPlaylistScreen(name: 'Empty', onBack: () {}, onOpenPlayer: () {}, onRenamed: (_) {}),
+          DovoVideoPlaylistScreen(name: 'Empty', onBack: () {}, onOpenPlayer: () {}, onRenamed: (_) {}),
           textScale: surface.textScale,
         ));
         await pumpFrames(tester);
         expect(tester.takeException(), isNull);
-        expect(find.text('This playlist is empty'), findsOneWidget);
+        expect(find.text('This video playlist is empty'), findsOneWidget);
         await _finish(tester, env);
       });
     }
@@ -195,13 +195,13 @@ void main() {
 
       await tester.pumpWidget(libraryTestApp(
         env,
-        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenVideoPlaylist: (_) {}),
         textScale: 1.35,
       ));
       await pumpFrames(tester);
       await tester.tap(find.tooltip('More').first);
       await pumpFrames(tester);
-      expect(find.text('Add to playlist…'), findsOneWidget);
+      expect(find.text('Add to video playlist…'), findsOneWidget);
       await tester.tap(find.text('Remove from history'));
       await pumpFrames(tester);
 
@@ -219,7 +219,7 @@ void main() {
       await seedLibrary(env, existingDir: tree.path);
       await tester.pumpWidget(libraryTestApp(
         env,
-        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenVideoPlaylist: (_) {}),
       ));
       await pumpFrames(tester);
       await _tapShowAll(tester);
@@ -256,7 +256,7 @@ void main() {
       await env.library.updateHistoryDuration(clip.pathOrUri, const Duration(seconds: 10));
       await tester.pumpWidget(libraryTestApp(
         env,
-        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenVideoPlaylist: (_) {}),
       ));
       await pumpFrames(tester);
       expect(find.text('10s'), findsOneWidget);
@@ -264,25 +264,25 @@ void main() {
       await _finish(tester, env);
     });
 
-    testWidgets('new playlist prompt validates live, creates, and opens the playlist', (tester) async {
+    testWidgets('new video playlist prompt validates live, creates, and opens the video playlist', (tester) async {
       useSurface(tester, librarySurfaces[2]);
       final env = await LibraryTestEnv.create();
-      await env.library.createPlaylist('Movies');
+      await env.library.createVideoPlaylist('Movies');
       String? opened;
       await tester.pumpWidget(libraryTestApp(
         env,
-        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (name) => opened = name),
+        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenVideoPlaylist: (name) => opened = name),
       ));
       await pumpFrames(tester);
-      // New playlist is the Videos tab's row under the playlists.
+      // New video playlist is the Videos tab's row under the video playlists.
       await tapHomeTab(tester, HomeTab.videos);
       await pumpFrames(tester);
-      await tester.tap(find.text('New playlist'));
+      await tester.tap(find.text('New video playlist'));
       await pumpFrames(tester);
       await tester.enterText(find.byType(EditableText), 'movies');
       await tester.tap(find.text('Create'));
       await pumpFrames(tester);
-      expect(find.text('That name is already used by another playlist.'), findsOneWidget);
+      expect(find.text('That name is already used by another video playlist.'), findsOneWidget);
 
       await tester.enterText(find.byType(EditableText), 'Anime');
       await pumpFrames(tester);
@@ -290,19 +290,19 @@ void main() {
       await tester.tap(find.text('Create'));
       await pumpFrames(tester);
       expect(opened, 'Anime');
-      expect(env.library.getSavedPlaylistNames(), ['Movies', 'Anime']);
+      expect(env.library.getSavedVideoPlaylistNames(), ['Movies', 'Anime']);
       expect(find.text('Anime'), findsOneWidget);
       await _finish(tester, env);
     });
 
-    testWidgets('deleting a playlist asks first and keeps the videos', (tester) async {
+    testWidgets('deleting a video playlist asks first and keeps the videos', (tester) async {
       useSurface(tester, librarySurfaces[2]);
       final env = await LibraryTestEnv.create();
-      await env.library.createPlaylist('Movies');
-      await env.library.addToPlaylist('Movies', [localRef(joinPath([tree.path, 'Movie 1 - $longTitle.mp4']))]);
+      await env.library.createVideoPlaylist('Movies');
+      await env.library.addToVideoPlaylist('Movies', [localRef(joinPath([tree.path, 'Movie 1 - $longTitle.mp4']))]);
       await tester.pumpWidget(libraryTestApp(
         env,
-        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenVideoPlaylist: (_) {}),
       ));
       await pumpFrames(tester);
       await tester.tap(find.tooltip('More'));
@@ -312,42 +312,42 @@ void main() {
       expect(find.text('"Movies" will be deleted. The videos stay on disk.'), findsOneWidget);
       await tester.tap(find.widgetWithText(DovoButton, 'Delete'));
       await pumpFrames(tester);
-      expect(env.library.getSavedPlaylistNames(), isEmpty);
-      // The Home hides the now-empty Playlists section (DESIGN_SYSTEM §10.3).
+      expect(env.library.getSavedVideoPlaylistNames(), isEmpty);
+      // The Home hides the now-empty Video playlists section (DESIGN_SYSTEM §10.3).
       expect(find.text('Movies'), findsNothing);
-      expect(find.text('Playlists'), findsNothing);
+      expect(find.text('VideoPlaylists'), findsNothing);
       expect(File(joinPath([tree.path, 'Movie 1 - $longTitle.mp4'])).existsSync(), isTrue);
       await _finish(tester, env);
     });
 
-    testWidgets('add to playlist sheet adds once and reports duplicates', (tester) async {
+    testWidgets('add to video playlist sheet adds once and reports duplicates', (tester) async {
       useSurface(tester, librarySurfaces[2]);
       final env = await LibraryTestEnv.create();
       await seedLibrary(env, existingDir: tree.path);
       await tester.pumpWidget(libraryTestApp(
         env,
-        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenVideoPlaylist: (_) {}),
       ));
       await pumpFrames(tester);
       final first = env.library.getRecentlyPlayed().first;
 
-      Future<void> addFirstTo(String playlist) async {
+      Future<void> addFirstTo(String videoPlaylist) async {
         await tester.tap(find.tooltip('More').first);
         await pumpFrames(tester);
-        await tester.tap(find.text('Add to playlist…'));
+        await tester.tap(find.text('Add to video playlist…'));
         await pumpFrames(tester);
-        await tester.tap(find.text(playlist).last);
+        await tester.tap(find.text(videoPlaylist).last);
         await pumpFrames(tester);
       }
 
-      expect(env.library.getPlaylist('Empty'), isEmpty);
+      expect(env.library.getVideoPlaylist('Empty'), isEmpty);
       await addFirstTo('Empty');
-      expect(env.library.getPlaylist('Empty').map((m) => m.pathOrUri), [first.pathOrUri]);
+      expect(env.library.getVideoPlaylist('Empty').map((m) => m.pathOrUri), [first.pathOrUri]);
       expect(find.text('Added to Empty'), findsOneWidget);
       await tester.pump(const Duration(seconds: 3));
 
       await addFirstTo('Empty');
-      expect(env.library.getPlaylist('Empty'), hasLength(1));
+      expect(env.library.getVideoPlaylist('Empty'), hasLength(1));
       expect(find.text('Already in Empty'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await _finish(tester, env);
@@ -365,7 +365,7 @@ void main() {
       await tester.runAsync(() async {
         await tester.pumpWidget(libraryTestApp(
           env,
-          DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (path) => opened = path, onOpenPlaylist: (_) {}),
+          DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (path) => opened = path, onOpenVideoPlaylist: (_) {}),
         ));
         await Future<void>.delayed(const Duration(milliseconds: 100));
       });
@@ -393,7 +393,7 @@ void main() {
       final env = await LibraryTestEnv.create();
       await tester.pumpWidget(libraryTestApp(
         env,
-        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenVideoPlaylist: (_) {}),
         platform: TargetPlatform.macOS,
       ));
       await pumpFrames(tester);
@@ -420,7 +420,7 @@ void main() {
       await env.library.addFolder(tree.path);
       await tester.pumpWidget(libraryTestApp(
         env,
-        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenVideoPlaylist: (_) {}),
         platform: TargetPlatform.macOS,
       ));
       await pumpFrames(tester);
@@ -557,7 +557,7 @@ void main() {
       await tester.runAsync(() async {
         await tester.pumpWidget(libraryTestApp(
           env,
-          DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+          DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenVideoPlaylist: (_) {}),
         ));
         await Future<void>.delayed(const Duration(milliseconds: 100));
       });
@@ -607,25 +607,25 @@ void main() {
     });
   });
 
-  group('Playlist', () {
-    Future<LibraryTestEnv> playlistEnv() async {
+  group('VideoPlaylist', () {
+    Future<LibraryTestEnv> videoPlaylistEnv() async {
       final env = await LibraryTestEnv.create();
-      await env.library.createPlaylist('Mix');
-      await env.library.addToPlaylist('Mix', [
+      await env.library.createVideoPlaylist('Mix');
+      await env.library.addToVideoPlaylist('Mix', [
         for (var i = 1; i <= 4; i++) localRef(joinPath([tree.path, 'Movie $i - $longTitle.mp4'])),
       ]);
       return env;
     }
 
-    List<String> titles(LibraryTestEnv env) => env.library.getPlaylist('Mix').map((m) => m.title).toList();
+    List<String> titles(LibraryTestEnv env) => env.library.getVideoPlaylist('Mix').map((m) => m.title).toList();
 
-    testWidgets('drag handle reorders the playlist', (tester) async {
+    testWidgets('drag handle reorders the video playlist', (tester) async {
       useSurface(tester, librarySurfaces[2]);
-      final env = await playlistEnv();
+      final env = await videoPlaylistEnv();
       final before = titles(env);
       await tester.pumpWidget(libraryTestApp(
         env,
-        DovoPlaylistScreen(name: 'Mix', onBack: () {}, onOpenPlayer: () {}, onRenamed: (_) {}),
+        DovoVideoPlaylistScreen(name: 'Mix', onBack: () {}, onOpenPlayer: () {}, onRenamed: (_) {}),
       ));
       await pumpFrames(tester);
 
@@ -647,12 +647,12 @@ void main() {
 
     testWidgets('row menu removes an item; rename and delete go through the top bar menu', (tester) async {
       useSurface(tester, librarySurfaces[2]);
-      final env = await playlistEnv();
+      final env = await videoPlaylistEnv();
       String? renamedTo;
       var backs = 0;
       await tester.pumpWidget(libraryTestApp(
         env,
-        DovoPlaylistScreen(
+        DovoVideoPlaylistScreen(
           name: 'Mix',
           onBack: () => backs++,
           onOpenPlayer: () {},
@@ -663,11 +663,11 @@ void main() {
 
       await tester.tap(find.tooltip('More').first);
       await pumpFrames(tester);
-      await tester.tap(find.text('Remove from playlist'));
+      await tester.tap(find.text('Remove from video playlist'));
       await pumpFrames(tester);
-      expect(env.library.getPlaylist('Mix'), hasLength(3));
+      expect(env.library.getVideoPlaylist('Mix'), hasLength(3));
 
-      await tester.tap(find.tooltip('Playlist options'));
+      await tester.tap(find.tooltip('Video playlist options'));
       await pumpFrames(tester);
       await tester.tap(find.text('Rename'));
       await pumpFrames(tester);
@@ -675,27 +675,27 @@ void main() {
       await tester.tap(find.widgetWithText(DovoButton, 'Rename'));
       await pumpFrames(tester);
       expect(renamedTo, 'Late Night');
-      expect(env.library.getPlaylist('Late Night'), hasLength(3));
+      expect(env.library.getVideoPlaylist('Late Night'), hasLength(3));
       expect(find.text('Late Night'), findsOneWidget);
 
-      await tester.tap(find.tooltip('Playlist options'));
+      await tester.tap(find.tooltip('Video playlist options'));
       await pumpFrames(tester);
-      await tester.tap(find.text('Delete playlist'));
+      await tester.tap(find.text('Delete video playlist'));
       await pumpFrames(tester);
       await tester.tap(find.widgetWithText(DovoButton, 'Delete'));
       await pumpFrames(tester);
       expect(backs, 1);
-      expect(env.library.getSavedPlaylistNames(), isEmpty);
-      expect(find.text('Playlist not found'), findsNothing);
+      expect(env.library.getSavedVideoPlaylistNames(), isEmpty);
+      expect(find.text('Video playlist not found'), findsNothing);
       await _finish(tester, env);
     });
 
     testWidgets('add link validates and appends a stream', (tester) async {
       useSurface(tester, librarySurfaces[2]);
-      final env = await playlistEnv();
+      final env = await videoPlaylistEnv();
       await tester.pumpWidget(libraryTestApp(
         env,
-        DovoPlaylistScreen(name: 'Mix', onBack: () {}, onOpenPlayer: () {}, onRenamed: (_) {}),
+        DovoVideoPlaylistScreen(name: 'Mix', onBack: () {}, onOpenPlayer: () {}, onRenamed: (_) {}),
       ));
       await pumpFrames(tester);
       // Add link sits in the header's ⋯ menu.
@@ -711,7 +711,7 @@ void main() {
       await tester.enterText(find.byType(EditableText), 'https://cdn.example.com/live/master.m3u8');
       await tester.tap(find.widgetWithText(DovoButton, 'Add'));
       await pumpFrames(tester);
-      final items = env.library.getPlaylist('Mix');
+      final items = env.library.getVideoPlaylist('Mix');
       expect(items, hasLength(5));
       expect(items.last.isRemote, isTrue);
       expect(find.text('Added to Mix'), findsOneWidget);
@@ -726,7 +726,7 @@ void main() {
 
       await tester.pumpWidget(libraryTestApp(
         env,
-        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenVideoPlaylist: (_) {}),
         overrides: [
           playbackEngineProvider.overrideWithValue(engine),
         ],
@@ -767,7 +767,7 @@ void main() {
       var opened = 0;
       await tester.pumpWidget(libraryTestApp(
         env,
-        DovoHomeScreen(onOpenPlayer: () => opened++, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+        DovoHomeScreen(onOpenPlayer: () => opened++, onOpenFolder: (_) {}, onOpenVideoPlaylist: (_) {}),
       ));
       await pumpFrames(tester);
       final item = remoteRef('https://example.com/stream.m3u8');
@@ -787,7 +787,7 @@ void main() {
       await seedLibrary(env, existingDir: tree.path);
       await tester.pumpWidget(libraryTestApp(
         env,
-        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenVideoPlaylist: (_) {}),
       ));
       await pumpFrames(tester);
       expect(find.textContaining('Missing Movie'), findsNothing);
@@ -810,7 +810,7 @@ void main() {
       var opened = 0;
       await tester.pumpWidget(libraryTestApp(
         env,
-        DovoHomeScreen(onOpenPlayer: () => opened++, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+        DovoHomeScreen(onOpenPlayer: () => opened++, onOpenFolder: (_) {}, onOpenVideoPlaylist: (_) {}),
       ));
       await pumpFrames(tester);
       final container = ProviderScope.containerOf(tester.element(find.byType(DovoHomeScreen)));

@@ -409,7 +409,7 @@ final class LibraryWriter {
     });
   }
 
-  /// Clears Recents (the one clear button): files, projects and playlists.
+  /// Clears Recents (the one clear button): files, projects and video playlists.
   void clearRecents() {
     _writable();
     transaction(() {
@@ -424,7 +424,7 @@ final class LibraryWriter {
     db.execute('DELETE FROM recents WHERE entry_id = ?', [id.value]);
   }
 
-  /// Records that [ref] of [kind] (a project id, a playlist name) was opened.
+  /// Records that [ref] of [kind] (a project id, a video playlist name) was opened.
   void markItemOpened(RecentItemKind kind, String ref, {required DateTime now}) {
     _writable();
     db.execute('INSERT OR REPLACE INTO recent_items(item_key, kind, ref, opened_at) VALUES (?, ?, ?, ?)',

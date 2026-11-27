@@ -1,6 +1,6 @@
 // OWNER: HOM-19
 //
-// What Recents lists besides files (owner 2026-11-27): editor projects and playlists, by the id the
+// What Recents lists besides files (owner 2026-11-27): editor projects and video playlists, by the id the
 // app opens them with, and when they were last opened. Files stay in their own table (they join
 // the entries); the Home merges both, newest first.
 
@@ -9,11 +9,11 @@ enum RecentItemKind {
   /// An editor project (its id).
   project,
 
-  /// A playlist (its name).
-  playlist,
+  /// A video playlist (its name).
+  videoPlaylist,
 }
 
-/// One project or playlist opened recently.
+/// One project or video playlist opened recently.
 final class RecentItem {
   /// [ref] of [kind], opened at [openedAt].
   const RecentItem({required this.kind, required this.ref, required this.openedAt});
@@ -21,7 +21,7 @@ final class RecentItem {
   /// What it is.
   final RecentItemKind kind;
 
-  /// The project id or the playlist name.
+  /// The project id or the video playlist name.
   final String ref;
 
   /// When it was last opened.

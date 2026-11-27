@@ -24,12 +24,12 @@ void dovoPlayItems(WidgetRef ref, List<MediaRef> items, {int startIndex = 0, boo
 
 String dovoErrorMessage(Object error) => switch (error) {
       MediaPickerException(:final message) => message,
-      PlaylistException(:final message) => message,
+      VideoPlaylistException(:final message) => message,
       _ => 'Something went wrong. Please try again.',
     };
 
 void showDovoError(BuildContext context, Object error) {
-  if (error is! MediaPickerException && error is! PlaylistException) debugPrint('[Library] $error');
+  if (error is! MediaPickerException && error is! VideoPlaylistException) debugPrint('[Library] $error');
   DovoToast.show(context, dovoErrorMessage(error), kind: DovoToastKind.error, icon: DovoIcons.error);
 }
 
@@ -37,52 +37,52 @@ void showDovoSuccess(BuildContext context, String message) {
   DovoToast.show(context, message, kind: DovoToastKind.success, icon: DovoIcons.checkCircle);
 }
 
-/// Asks for a name and creates the playlist; returns its stored name, or null when cancelled.
-Future<String?> promptNewPlaylist(BuildContext context, WidgetRef ref) async {
+/// Asks for a name and creates the video playlist; returns its stored name, or null when cancelled.
+Future<String?> promptNewVideoPlaylist(BuildContext context, WidgetRef ref) async {
   final library = ref.read(libraryControllerProvider.notifier);
   final name = await showDovoPrompt(
     context,
-    title: 'New playlist',
-    hint: 'Playlist name',
+    title: 'New video playlist',
+    hint: 'Video playlist name',
     confirmLabel: 'Create',
-    prefixIcon: DovoIcons.playlist,
-    validator: (value) => library.validatePlaylistName(value),
+    prefixIcon: DovoIcons.videoPlaylist,
+    validator: (value) => library.validateVideoPlaylistName(value),
   );
   if (name == null) return null;
   try {
-    return await library.createPlaylist(name);
-  } on PlaylistException catch (e) {
+    return await library.createVideoPlaylist(name);
+  } on VideoPlaylistException catch (e) {
     if (context.mounted) showDovoError(context, e);
     return null;
   }
 }
 
 /// Returns the new name, or null when cancelled or unchanged.
-Future<String?> promptRenamePlaylist(BuildContext context, WidgetRef ref, String name) async {
+Future<String?> promptRenameVideoPlaylist(BuildContext context, WidgetRef ref, String name) async {
   final library = ref.read(libraryControllerProvider.notifier);
   final newName = await showDovoPrompt(
     context,
-    title: 'Rename playlist',
+    title: 'Rename video playlist',
     initialValue: name,
-    hint: 'Playlist name',
+    hint: 'Video playlist name',
     confirmLabel: 'Rename',
-    prefixIcon: DovoIcons.playlist,
-    validator: (value) => library.validatePlaylistName(value, renaming: name),
+    prefixIcon: DovoIcons.videoPlaylist,
+    validator: (value) => library.validateVideoPlaylistName(value, renaming: name),
   );
   if (newName == null || newName == name) return null;
   try {
-    return await library.renamePlaylist(name, newName);
-  } on PlaylistException catch (e) {
+    return await library.renameVideoPlaylist(name, newName);
+  } on VideoPlaylistException catch (e) {
     if (context.mounted) showDovoError(context, e);
     return null;
   }
 }
 
-/// Asks before deleting a playlist; deleting never touches its videos.
-Future<bool> confirmDeletePlaylist(BuildContext context, String name) {
+/// Asks before deleting a video playlist; deleting never touches its videos.
+Future<bool> confirmDeleteVideoPlaylist(BuildContext context, String name) {
   return showDovoConfirm(
     context,
-    title: 'Delete playlist',
+    title: 'Delete video playlist',
     message: '"$name" will be deleted. The videos stay on disk.',
     confirmLabel: 'Delete',
     destructive: true,
@@ -90,29 +90,29 @@ Future<bool> confirmDeletePlaylist(BuildContext context, String name) {
   );
 }
 
-/// Adds [items] to [playlist] and reports the result as a toast.
-Future<void> addToPlaylistWithFeedback(
+/// Adds [items] to [videoVideoPlaylist] and reports the result as a toast.
+Future<void> addToVideoPlaylistWithFeedback(
   BuildContext context,
   WidgetRef ref,
-  String playlist,
+  String videoPlaylist,
   List<MediaRef> items,
 ) async {
   try {
-    final added = await ref.read(libraryControllerProvider.notifier).addToPlaylist(playlist, items);
+    final added = await ref.read(libraryControllerProvider.notifier).addToVideoPlaylist(videoPlaylist, items);
     if (!context.mounted) return;
     if (added == 0) {
       DovoToast.show(
         context,
-        items.length == 1 ? 'Already in $playlist' : 'These videos are already in $playlist',
+        items.length == 1 ? 'Already in $videoPlaylist' : 'These videos are already in $videoPlaylist',
         icon: DovoIcons.info,
       );
     } else {
       showDovoSuccess(
         context,
-        items.length == 1 ? 'Added to $playlist' : 'Added ${added == 1 ? '1 video' : '$added videos'} to $playlist',
+        items.length == 1 ? 'Added to $videoPlaylist' : 'Added ${added == 1 ? '1 video' : '$added videos'} to $videoPlaylist',
       );
     }
-  } on PlaylistException catch (e) {
+  } on VideoPlaylistException catch (e) {
     if (context.mounted) showDovoError(context, e);
   }
 }

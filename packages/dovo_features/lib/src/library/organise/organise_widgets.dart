@@ -191,13 +191,13 @@ class _FavouriteTile extends StatelessWidget {
 }
 
 /// The Recents section (owner 2026-11-27): the files opened in any viewer (videos too), the editor
-/// projects and the playlists opened, newest first, each with a remove button, and one Clear
-/// button. Projects and playlists that no longer exist are left out. Renders nothing when empty
+/// projects and the video playlists opened, newest first, each with a remove button, and one Clear
+/// button. Projects and video playlists that no longer exist are left out. Renders nothing when empty
 /// (or no store).
 class RecentFilesSection extends ConsumerWidget {
-  /// A section showing at most [maxRows] rows; [onOpen] opens a file, [onOpenPlaylist] a playlist
+  /// A section showing at most [maxRows] rows; [onOpen] opens a file, [onOpenVideoPlaylist] a video playlist
   /// (projects open through the Home's callbacks).
-  const RecentFilesSection({super.key, required this.onOpen, this.onOpenPlaylist, this.maxRows = recentsCap});
+  const RecentFilesSection({super.key, required this.onOpen, this.onOpenVideoPlaylist, this.maxRows = recentsCap});
 
   /// The header.
   static const String title = 'Recents';
@@ -205,8 +205,8 @@ class RecentFilesSection extends ConsumerWidget {
   /// Opens the tapped file.
   final ValueChanged<FileEntry> onOpen;
 
-  /// Opens the tapped playlist; playlists are left out without it.
-  final ValueChanged<String>? onOpenPlaylist;
+  /// Opens the tapped video playlist; video playlists are left out without it.
+  final ValueChanged<String>? onOpenVideoPlaylist;
 
   /// The most rows shown.
   final int maxRows;
@@ -215,9 +215,9 @@ class RecentFilesSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final organiser = ref.watch(libraryOrganiserProvider);
     final openProject = HomeCallbacksScope.of(context).onOpenProject;
-    final openPlaylist = onOpenPlaylist;
+    final openVideoPlaylist = onOpenVideoPlaylist;
     final projects = {for (final p in ref.watch(homeProjectsProvider)) p.id: p};
-    final playlists = {for (final p in ref.watch(libraryControllerProvider.select((s) => s.playlists))) p.name: p};
+    final videoPlaylists = {for (final p in ref.watch(libraryControllerProvider.select((s) => s.videoPlaylists))) p.name: p};
     final rows = <(DateTime, Widget)>[
       for (final open in ref.watch(recentFileOpensProvider))
         (
@@ -257,21 +257,21 @@ class RecentFilesSection extends ConsumerWidget {
                 onTap: () => openProject(item.ref),
               ),
             ),
-          RecentItemKind.playlist when openPlaylist != null && playlists.containsKey(item.ref) => (
+          RecentItemKind.videoPlaylist when openVideoPlaylist != null && videoPlaylists.containsKey(item.ref) => (
               item.openedAt,
               DovoListTile(
-                key: ValueKey('recent-playlist-${item.ref}'),
+                key: ValueKey('recent-video-playlist-${item.ref}'),
                 title: item.ref,
-                subtitle: 'Playlist',
-                leading: const DovoIconTile(DovoIcons.playlist),
+                subtitle: 'VideoPlaylist',
+                leading: const DovoIconTile(DovoIcons.videoPlaylist),
                 borderRadius: BorderRadius.zero,
-                semanticLabel: 'Playlist ${item.ref}, opened recently',
+                semanticLabel: 'Video playlist ${item.ref}, opened recently',
                 trailing: _RemoveButton(
-                  key: ValueKey('recent-remove-playlist-${item.ref}'),
+                  key: ValueKey('recent-remove-video-playlist-${item.ref}'),
                   name: item.ref,
                   onPressed: organiser == null ? null : () => unawaited(organiser.removeRecentItem(item.kind, item.ref)),
                 ),
-                onTap: () => openPlaylist(item.ref),
+                onTap: () => openVideoPlaylist(item.ref),
               ),
             ),
           _ => (DateTime.fromMillisecondsSinceEpoch(0), const SizedBox.shrink()),
@@ -307,7 +307,7 @@ class RecentFilesSection extends ConsumerWidget {
   }
 }
 
-/// A Recents row's remove button: takes it off Recents (the file, project or playlist stays).
+/// A Recents row's remove button: takes it off Recents (the file, project or video playlist stays).
 class _RemoveButton extends StatelessWidget {
   const _RemoveButton({super.key, required this.name, required this.onPressed});
 

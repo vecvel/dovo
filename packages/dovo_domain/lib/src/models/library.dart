@@ -78,15 +78,15 @@ class DirectoryListing {
 }
 
 @immutable
-class PlaylistSummary {
+class VideoPlaylistSummary {
   final String name;
   final int itemCount;
 
-  const PlaylistSummary({required this.name, required this.itemCount});
+  const VideoPlaylistSummary({required this.name, required this.itemCount});
 
   @override
   bool operator ==(Object other) =>
-      identical(this, other) || other is PlaylistSummary && name == other.name && itemCount == other.itemCount;
+      identical(this, other) || other is VideoPlaylistSummary && name == other.name && itemCount == other.itemCount;
 
   @override
   int get hashCode => Object.hash(name, itemCount);

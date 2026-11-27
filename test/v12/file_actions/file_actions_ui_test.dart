@@ -214,7 +214,7 @@ void main() {
     await _select(tester, [_itemOf(photo), _itemOf(video)]);
     expect(_actions(tester), [
       'play',
-      'add-to-playlist',
+      'add-to-video-playlist',
       'file-share',
       'file-move-to',
       'file-copy-to',

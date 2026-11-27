@@ -93,7 +93,7 @@ class HomeTopBar extends StatelessWidget {
 }
 
 /// The Import (+) toolbar circle: an accent glyph that opens [entries] (Open file, Open folder,
-/// Open link, New playlist, Add folder and, with the Files Home, Import to Dovo…).
+/// Open link, New video playlist, Add folder and, with the Files Home, Import to Dovo…).
 class HomeImportButton extends StatelessWidget {
   /// The button; [entries] are the menu's rows.
   const HomeImportButton({super.key, required this.entries});

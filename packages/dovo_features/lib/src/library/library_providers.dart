@@ -18,9 +18,9 @@ final folderListingProvider = FutureProvider.autoDispose.family<DirectoryListing
   (ref, path) => LibraryRepository.browseDirectory(path),
 );
 
-/// Items of a playlist in order; null when no playlist has that name.
-final playlistItemsProvider = Provider.autoDispose.family<List<MediaRef>?, String>((ref, name) {
-  ref.watch(libraryControllerProvider.select((s) => s.playlistRevision));
+/// Items of a video playlist in order; null when no video playlist has that name.
+final videoPlaylistItemsProvider = Provider.autoDispose.family<List<MediaRef>?, String>((ref, name) {
+  ref.watch(libraryControllerProvider.select((s) => s.videoPlaylistRevision));
   final controller = ref.read(libraryControllerProvider.notifier);
-  return controller.hasPlaylist(name) ? controller.playlistItems(name) : null;
+  return controller.hasVideoPlaylist(name) ? controller.videoPlaylistItems(name) : null;
 });

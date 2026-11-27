@@ -25,7 +25,7 @@ const List<String> librarySchemaV1 = [
   'CREATE TABLE entry_meta(entry_id TEXT PRIMARY KEY, width INT, height INT, duration_us INT, fps REAL, codec TEXT, '
       'page_count INT, taken_at INT, camera TEXT, flags INT)',
   'CREATE TABLE recents(entry_id TEXT PRIMARY KEY, opened_at INT NOT NULL)',
-  // Recents' projects and playlists (owner 2026-11-27), capped like the files.
+  // Recents' projects and video playlists (owner 2026-11-27), capped like the files.
   'CREATE TABLE recent_items(item_key TEXT PRIMARY KEY, kind TEXT NOT NULL, ref TEXT NOT NULL, opened_at INT NOT NULL)',
   'CREATE TABLE import_jobs(id TEXT PRIMARY KEY, source_desc TEXT, target_folder TEXT, bytes_total INT, '
       'bytes_done INT, state TEXT, part_path TEXT, created_at INT)',

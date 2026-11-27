@@ -531,7 +531,7 @@ Future<void> showLibraryEntryFileMenu(BuildContext context, WidgetRef ref, FileE
 Widget appHomeScreen({
   required VoidCallback onOpenPlayer,
   required ValueChanged<String> onOpenFolder,
-  required ValueChanged<String> onOpenPlaylist,
+  required ValueChanged<String> onOpenVideoPlaylist,
   VoidCallback? onOpenSettings,
   VoidCallback? onOpenMore,
   VoidCallback? onOpenEditor,
@@ -542,7 +542,7 @@ Widget appHomeScreen({
   return FilesHome(
     onOpenPlayer: onOpenPlayer,
     onOpenFolder: onOpenFolder,
-    onOpenPlaylist: onOpenPlaylist,
+    onOpenVideoPlaylist: onOpenVideoPlaylist,
     onOpenSettings: onOpenSettings,
     onOpenMore: onOpenMore,
     onOpenEditor: onOpenEditor,
@@ -562,7 +562,7 @@ class FilesHome extends StatefulWidget {
     super.key,
     required this.onOpenPlayer,
     required this.onOpenFolder,
-    required this.onOpenPlaylist,
+    required this.onOpenVideoPlaylist,
     this.onOpenSettings,
     this.onOpenMore,
     this.onOpenEditor,
@@ -577,8 +577,8 @@ class FilesHome extends StatefulWidget {
   /// Opens the 1.1 folder browser at a path.
   final ValueChanged<String> onOpenFolder;
 
-  /// Opens a playlist.
-  final ValueChanged<String> onOpenPlaylist;
+  /// Opens a video playlist.
+  final ValueChanged<String> onOpenVideoPlaylist;
 
   /// Opens Settings.
   final VoidCallback? onOpenSettings;
@@ -745,10 +745,10 @@ class FilesHomeState extends State<FilesHome> {
           documentsOverview: _consumer((context, ref) => HomeDocumentsSection(onOpenEntry: (e) => _openEntry(context, ref, e))),
           favourites: _consumer((context, ref) => FavouritesRow(onOpen: (item) => _openFavourite(context, ref, item))),
           // Recents sits right under Continue watching: files (videos too), projects and
-          // playlists, newest first (owner 2026-11-27).
+          // video playlists, newest first (owner 2026-11-27).
           recents: _consumer((context, ref) => RecentFilesSection(
                 onOpen: (e) => _openEntry(context, ref, e),
-                onOpenPlaylist: widget.onOpenPlaylist,
+                onOpenVideoPlaylist: widget.onOpenVideoPlaylist,
               )),
           selectionBar: (context) => HomeSelectionBar(onOpenPlayer: widget.onOpenPlayer),
         ),
@@ -757,7 +757,7 @@ class FilesHomeState extends State<FilesHome> {
               onOpenEntry: (e) => _openEntry(context, ref, e),
               actions: _rowActions(context, ref),
               onOpenPlayer: widget.onOpenPlayer,
-              onOpenPlaylist: widget.onOpenPlaylist,
+              onOpenVideoPlaylist: widget.onOpenVideoPlaylist,
             )),
         folders: _consumer((context, ref) => FoldersTab(
               onOpenFolder: widget.onOpenFolder,
@@ -774,7 +774,7 @@ class FilesHomeState extends State<FilesHome> {
       child: _withFrameGrabber(DovoHomeScreen(
         onOpenPlayer: widget.onOpenPlayer,
         onOpenFolder: widget.onOpenFolder,
-        onOpenPlaylist: widget.onOpenPlaylist,
+        onOpenVideoPlaylist: widget.onOpenVideoPlaylist,
         onOpenSettings: widget.onOpenSettings,
         onOpenMore: widget.onOpenMore,
         onOpenEditor: widget.onOpenEditor,

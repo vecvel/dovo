@@ -25,7 +25,7 @@ import '../wiring/rich_subtitles_wiring.dart' show registerSubtitleFontLicenses;
 
 String folderLocation(String path) => '/folder?path=${Uri.encodeQueryComponent(path)}';
 
-String playlistLocation(String name) => '/playlist/${Uri.encodeComponent(name)}';
+String videoPlaylistLocation(String name) => '/video_playlist/${Uri.encodeComponent(name)}';
 
 String settingsLocation(SettingsDestination destination) => '/settings/${destination.path}';
 
@@ -130,7 +130,7 @@ Future<EditorLaunchOutcome> editFromPlayer(BuildContext context, PlayerEditReque
   );
 }
 
-/// The last project or playlist put on Recents: a route rebuilding (a resize, a theme change)
+/// The last project or video playlist put on Recents: a route rebuilding (a resize, a theme change)
 /// doesn't write again.
 String? _lastRecent;
 
@@ -268,7 +268,7 @@ GoRouter createAppRouter() => GoRouter(
                   builder: (context, state) => appHomeScreen(
                     onOpenPlayer: () => context.push('/player'),
                     onOpenFolder: (path) => context.push(folderLocation(path)),
-                    onOpenPlaylist: (name) => context.push(playlistLocation(name)),
+                    onOpenVideoPlaylist: (name) => context.push(videoPlaylistLocation(name)),
                     onOpenSettings: () => context.push('/settings'),
                     onOpenEditor: editorReachable(context) ? () => openProjects(context) : null,
                     onOpenProjects: editorReachable(context) ? () => openProjects(context) : null,
@@ -418,17 +418,17 @@ GoRouter createAppRouter() => GoRouter(
           },
         ),
         GoRoute(
-          path: '/playlist/:name',
-          name: 'playlist',
+          path: '/video_playlist/:name',
+          name: 'videoPlaylist',
           builder: (context, state) {
             final name = state.pathParameters['name']!;
-            _recordRecent(context, RecentItemKind.playlist, name);
-            return DovoPlaylistScreen(
+            _recordRecent(context, RecentItemKind.videoPlaylist, name);
+            return DovoVideoPlaylistScreen(
               key: ValueKey(name),
               name: name,
               onBack: () => _back(context),
               onOpenPlayer: () => context.push('/player'),
-              onRenamed: (newName) => context.replace(playlistLocation(newName)),
+              onRenamed: (newName) => context.replace(videoPlaylistLocation(newName)),
             );
           },
         ),

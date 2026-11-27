@@ -1,10 +1,10 @@
 // OWNER: HOM-07
 //
-// BUILD_PLAN HOM-07 (FILES_MEDIA_HOME_PLAN P-4, P-6; ARCH v1.2 V2-32): the playlist actions, the
-// playlist screen, the add-to-playlist sheet and the queue they feed behave as in 1.1 in the
-// Videos tab's Playlists list (owner 2026-11-27: the playlists live there; no Playlists screen) and
-// in the `Home` tab (Continue watching's add-to-playlist sheet). The transcript test replays one
-// script of playlist actions on the Videos tab and pins every value it leaves (callbacks, queue,
+// BUILD_PLAN HOM-07 (FILES_MEDIA_HOME_PLAN P-4, P-6; ARCH v1.2 V2-32): the video playlist actions, the
+// video playlist screen, the add-to-video playlist sheet and the queue they feed behave as in 1.1 in the
+// Videos tab's Video playlists list (owner 2026-11-27: the video playlists live there; no Video playlists screen) and
+// in the `Home` tab (Continue watching's add-to-video playlist sheet). The transcript test replays one
+// script of video playlist actions on the Videos tab and pins every value it leaves (callbacks, queue,
 // library).
 
 import 'dart:io';
@@ -18,7 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../../library_test_utils.dart';
 import '../../home_shell/home_shell_support.dart' show homeShellSurfaces;
-import 'playlists_support.dart';
+import 'video_playlists_support.dart';
 import '../../../tooltip_finder.dart';
 
 Future<void> _enterName(WidgetTester tester, String name, String confirm) async {
@@ -28,8 +28,8 @@ Future<void> _enterName(WidgetTester tester, String name, String confirm) async 
   await pumpFrames(tester);
 }
 
-/// Everything a playlist action can change: callbacks, the queue and the stored playlists.
-List<Object?> _snapshot(WidgetTester tester, LibraryTestEnv env, PlaylistCalls calls) {
+/// Everything a video playlist action can change: callbacks, the queue and the stored video playlists.
+List<Object?> _snapshot(WidgetTester tester, LibraryTestEnv env, VideoPlaylistCalls calls) {
   final queue = queueOf(tester);
   return [
     calls.playerOpens,
@@ -39,49 +39,49 @@ List<Object?> _snapshot(WidgetTester tester, LibraryTestEnv env, PlaylistCalls c
     queue.items.toSet(),
     queue.isShuffled,
     queue.currentIndex,
-    {for (final name in env.library.getSavedPlaylistNames()) name: env.library.getPlaylist(name)},
+    {for (final name in env.library.getSavedVideoPlaylistNames()) name: env.library.getVideoPlaylist(name)},
   ];
 }
 
-/// One script of Playlists-section actions; returns what each step left behind.
-Future<List<Object?>> _runScript(WidgetTester tester, Directory tree, PlaylistsHost host) async {
-  final calls = PlaylistCalls();
-  final env = await pumpPlaylistsHome(tester, host: host, tree: tree, calls: calls);
+/// One script of Video playlists-section actions; returns what each step left behind.
+Future<List<Object?>> _runScript(WidgetTester tester, Directory tree, VideoPlaylistsHost host) async {
+  final calls = VideoPlaylistCalls();
+  final env = await pumpVideoPlaylistsHome(tester, host: host, tree: tree, calls: calls);
   final log = <Object?>[];
   void record(String step) => log.add([step, ..._snapshot(tester, env, calls)]);
 
-  // Tap a row: opens the playlist route.
+  // Tap a row: opens the video playlist route.
   await scrollToInHost(tester, host, inHost(host, find.text('Road Trip')));
   await tester.tap(inHost(host, find.text('Road Trip')));
   await pumpFrames(tester);
   record('open row');
 
   // Row menu: Play and Shuffle.
-  await playlistMenuAction(tester, host, 'Road Trip', 'Play');
+  await videoPlaylistMenuAction(tester, host, 'Road Trip', 'Play');
   record('play');
-  await playlistMenuAction(tester, host, 'Road Trip', 'Shuffle');
+  await videoPlaylistMenuAction(tester, host, 'Road Trip', 'Shuffle');
   record('shuffle');
 
-  // New playlist (its row): create and open.
-  await scrollToInHost(tester, host, playlistsNew(host));
-  await tester.tap(playlistsNew(host));
+  // New video playlist (its row): create and open.
+  await scrollToInHost(tester, host, videoPlaylistsNew(host));
+  await tester.tap(videoPlaylistsNew(host));
   await pumpFrames(tester);
   await _enterName(tester, 'Favourites', 'Create');
   record('new');
 
   // Rename and Delete through the row menu.
   await waitOutToasts(tester);
-  await playlistMenuAction(tester, host, 'Single', 'Rename');
+  await videoPlaylistMenuAction(tester, host, 'Single', 'Rename');
   await _enterName(tester, 'Solo', 'Rename');
   record('rename');
   await waitOutToasts(tester);
-  await playlistMenuAction(tester, host, 'Empty', 'Delete');
+  await videoPlaylistMenuAction(tester, host, 'Empty', 'Delete');
   await tester.tap(find.widgetWithText(DovoButton, 'Delete'));
   await pumpFrames(tester);
   record('delete');
 
   // The rows left, in order, with their subtitles.
-  log.add(['rows', for (final (title, subtitle) in playlistItems(tester, host)) '$title · $subtitle']);
+  log.add(['rows', for (final (title, subtitle) in videoPlaylistItems(tester, host)) '$title · $subtitle']);
 
   expect(tester.takeException(), isNull);
   await finishHome(tester, env);
@@ -93,26 +93,26 @@ void main() {
   late List<MediaRef> trip;
 
   setUpAll(() {
-    tree = createPlaylistTree();
+    tree = createVideoPlaylistTree();
     trip = roadTripRefs(tree);
   });
   tearDownAll(() => tree.deleteSync(recursive: true));
 
-  testWidgets('one script of playlist actions on the Videos tab', (tester) async {
-    final log = await _runScript(tester, tree, PlaylistsHost.videosTab);
+  testWidgets('one script of video playlist actions on the Videos tab', (tester) async {
+    final log = await _runScript(tester, tree, VideoPlaylistsHost.videosTab);
     List<Object?> step(String name) => log.cast<List<Object?>>().firstWhere((e) => e.first == name);
     expect(step('open row').sublist(1, 3), [0, ['Road Trip']]);
     expect(step('play').sublist(1, 7), [1, ['Road Trip'], trip, trip.toSet(), false, 0]);
     expect(step('shuffle').sublist(1, 7), [2, ['Road Trip'], trip, trip.toSet(), true, 0]);
     expect(step('new')[2], ['Road Trip', 'Favourites']);
     final library = step('delete')[7]! as Map<String, List<MediaRef>>;
-    expect(library.keys, ['Road Trip', longPlaylistName, 'Solo', 'Favourites']);
+    expect(library.keys, ['Road Trip', longVideoPlaylistName, 'Solo', 'Favourites']);
     expect(library['Solo'], [soloRef(tree)]);
     expect(library['Favourites'], isEmpty);
     expect(step('rows'), [
       'rows',
       'Road Trip · 4 videos',
-      '$longPlaylistName · 4 videos',
+      '$longVideoPlaylistName · 4 videos',
       'Solo · 1 video',
       'Favourites · No videos yet',
     ]);
@@ -120,12 +120,12 @@ void main() {
 
   group('overflow matrix 280-1280 px x 0.85-1.35', () {
     for (final surface in homeShellSurfaces) {
-      testWidgets('Videos tab playlists and playlist screen at $surface', (tester) async {
-        var env = await pumpPlaylistsHome(tester, host: PlaylistsHost.videosTab, tree: tree, surface: surface);
-        await scrollToInHost(tester, PlaylistsHost.videosTab, inHost(PlaylistsHost.videosTab, find.text('Empty')));
+      testWidgets('Videos tab video playlists and video playlist screen at $surface', (tester) async {
+        var env = await pumpVideoPlaylistsHome(tester, host: VideoPlaylistsHost.videosTab, tree: tree, surface: surface);
+        await scrollToInHost(tester, VideoPlaylistsHost.videosTab, inHost(VideoPlaylistsHost.videosTab, find.text('Empty')));
         expect(tester.takeException(), isNull);
         await finishHome(tester, env);
-        env = await pumpPlaylistScreen(tester, tree: tree, surface: surface, name: longPlaylistName);
+        env = await pumpVideoPlaylistScreen(tester, tree: tree, surface: surface, name: longVideoPlaylistName);
         await tester.drag(find.byType(Scrollable).first, const Offset(0, -2000));
         await pumpFrames(tester, count: 2);
         expect(tester.takeException(), isNull);
@@ -134,20 +134,20 @@ void main() {
     }
   });
 
-  for (final host in PlaylistsHost.withSection) {
+  for (final host in VideoPlaylistsHost.withSection) {
     group(host.label, () {
       testWidgets('P-4: rows in creation order with counts; empty and single disable Play/Shuffle', (tester) async {
-        final calls = PlaylistCalls();
-        final env = await pumpPlaylistsHome(tester, host: host, tree: tree, calls: calls);
-        final rows = playlistItems(tester, host);
-        expect([for (final r in rows) r.$1], ['Road Trip', longPlaylistName, 'Single', 'Empty']);
+        final calls = VideoPlaylistCalls();
+        final env = await pumpVideoPlaylistsHome(tester, host: host, tree: tree, calls: calls);
+        final rows = videoPlaylistItems(tester, host);
+        expect([for (final r in rows) r.$1], ['Road Trip', longVideoPlaylistName, 'Single', 'Empty']);
         expect([for (final r in rows) r.$2], ['4 videos', '4 videos', '1 video', 'No videos yet']);
 
         // Empty: Play and Shuffle are disabled; Single: Shuffle is disabled.
-        await playlistMenuAction(tester, host, 'Empty', 'Play');
+        await videoPlaylistMenuAction(tester, host, 'Empty', 'Play');
         await tester.tapAt(Offset.zero);
         await pumpFrames(tester);
-        await playlistMenuAction(tester, host, 'Single', 'Shuffle');
+        await videoPlaylistMenuAction(tester, host, 'Single', 'Shuffle');
         await tester.tapAt(Offset.zero);
         await pumpFrames(tester);
         expect(calls.playerOpens, 0);
@@ -156,77 +156,77 @@ void main() {
         await finishHome(tester, env);
       });
 
-      testWidgets('P-4: New validates live, creates and opens the playlist', (tester) async {
-        final calls = PlaylistCalls();
-        final env = await pumpPlaylistsHome(tester, host: host, tree: tree, calls: calls);
-        await scrollToInHost(tester, host, playlistsNew(host));
-        await tester.tap(playlistsNew(host));
+      testWidgets('P-4: New validates live, creates and opens the video playlist', (tester) async {
+        final calls = VideoPlaylistCalls();
+        final env = await pumpVideoPlaylistsHome(tester, host: host, tree: tree, calls: calls);
+        await scrollToInHost(tester, host, videoPlaylistsNew(host));
+        await tester.tap(videoPlaylistsNew(host));
         await pumpFrames(tester);
-        expect(find.text('New playlist'), findsNWidgets(2), reason: 'the row and the prompt');
+        expect(find.text('New video playlist'), findsNWidgets(2), reason: 'the row and the prompt');
         await tester.enterText(find.byType(EditableText), 'road trip');
         await pumpFrames(tester);
         await tester.tap(find.widgetWithText(DovoButton, 'Create'));
         await pumpFrames(tester);
-        expect(find.text('That name is already used by another playlist.'), findsOneWidget);
+        expect(find.text('That name is already used by another video playlist.'), findsOneWidget);
         await _enterName(tester, 'Anime', 'Create');
         expect(calls.opened, ['Anime']);
-        expect(env.library.getSavedPlaylistNames().last, 'Anime');
+        expect(env.library.getSavedVideoPlaylistNames().last, 'Anime');
         expect(inHost(host, find.text('Anime')), findsOneWidget);
         await finishHome(tester, env);
       });
 
-      testWidgets('P-4: with no playlists the New playlist row creates the first one', (tester) async {
-        final calls = PlaylistCalls();
-        final env = await pumpPlaylistsHome(tester, host: host, tree: tree, calls: calls, seed: false);
-        // Without playlists the list is its New playlist row alone.
-        expect(playlistItems(tester, host), isEmpty);
-        await tester.tap(playlistsNew(host));
+      testWidgets('P-4: with no video playlists the New video playlist row creates the first one', (tester) async {
+        final calls = VideoPlaylistCalls();
+        final env = await pumpVideoPlaylistsHome(tester, host: host, tree: tree, calls: calls, seed: false);
+        // Without video playlists the list is its New video playlist row alone.
+        expect(videoPlaylistItems(tester, host), isEmpty);
+        await tester.tap(videoPlaylistsNew(host));
         await pumpFrames(tester);
         await _enterName(tester, 'First', 'Create');
         expect(calls.opened, ['First']);
-        expect(env.library.getSavedPlaylistNames(), ['First']);
+        expect(env.library.getSavedVideoPlaylistNames(), ['First']);
         expect(inHost(host, find.text('First')), findsOneWidget);
         await finishHome(tester, env);
       });
 
       testWidgets('P-4: Rename keeps the videos and reports the new name', (tester) async {
-        final env = await pumpPlaylistsHome(tester, host: host, tree: tree);
-        await playlistMenuAction(tester, host, 'Road Trip', 'Rename');
-        expect(find.text('Rename playlist'), findsOneWidget);
+        final env = await pumpVideoPlaylistsHome(tester, host: host, tree: tree);
+        await videoPlaylistMenuAction(tester, host, 'Road Trip', 'Rename');
+        expect(find.text('Rename video playlist'), findsOneWidget);
         expect(tester.widget<EditableText>(find.byType(EditableText)).controller.text, 'Road Trip');
         await _enterName(tester, 'Coast Trip', 'Rename');
-        expect(env.library.getSavedPlaylistNames().first, 'Coast Trip');
-        expect(env.library.getPlaylist('Coast Trip'), trip);
+        expect(env.library.getSavedVideoPlaylistNames().first, 'Coast Trip');
+        expect(env.library.getVideoPlaylist('Coast Trip'), trip);
         expect(inHost(host, find.text('Road Trip')), findsNothing);
         await finishHome(tester, env);
       });
 
       testWidgets('P-4: Delete asks first, Cancel keeps it, and the videos stay on disk', (tester) async {
-        final env = await pumpPlaylistsHome(tester, host: host, tree: tree);
-        await playlistMenuAction(tester, host, 'Road Trip', 'Delete');
+        final env = await pumpVideoPlaylistsHome(tester, host: host, tree: tree);
+        await videoPlaylistMenuAction(tester, host, 'Road Trip', 'Delete');
         expect(find.text('"Road Trip" will be deleted. The videos stay on disk.'), findsOneWidget);
         await tester.tap(find.widgetWithText(DovoButton, 'Cancel'));
         await pumpFrames(tester);
-        expect(env.library.getSavedPlaylistNames(), contains('Road Trip'));
-        await playlistMenuAction(tester, host, 'Road Trip', 'Delete');
+        expect(env.library.getSavedVideoPlaylistNames(), contains('Road Trip'));
+        await videoPlaylistMenuAction(tester, host, 'Road Trip', 'Delete');
         await tester.tap(find.widgetWithText(DovoButton, 'Delete'));
         await pumpFrames(tester);
-        expect(env.library.getSavedPlaylistNames(), isNot(contains('Road Trip')));
+        expect(env.library.getSavedVideoPlaylistNames(), isNot(contains('Road Trip')));
         for (final media in trip) {
           expect(File(media.pathOrUri).existsSync(), isTrue, reason: media.pathOrUri);
         }
         await finishHome(tester, env);
       });
 
-      testWidgets('P-4/P-6: Play queues the playlist in order; Shuffle keeps the order to restore', (tester) async {
-        final calls = PlaylistCalls();
-        final env = await pumpPlaylistsHome(tester, host: host, tree: tree, calls: calls);
-        await playlistMenuAction(tester, host, 'Road Trip', 'Play');
+      testWidgets('P-4/P-6: Play queues the video playlist in order; Shuffle keeps the order to restore', (tester) async {
+        final calls = VideoPlaylistCalls();
+        final env = await pumpVideoPlaylistsHome(tester, host: host, tree: tree, calls: calls);
+        await videoPlaylistMenuAction(tester, host, 'Road Trip', 'Play');
         expect(calls.playerOpens, 1);
         expect(queueOf(tester).items, trip);
         expect(queueOf(tester).currentItem, trip.first);
 
-        await playlistMenuAction(tester, host, 'Road Trip', 'Shuffle');
+        await videoPlaylistMenuAction(tester, host, 'Road Trip', 'Shuffle');
         final shuffled = queueOf(tester);
         expect(calls.playerOpens, 2);
         expect(shuffled.isShuffled, isTrue);
@@ -243,8 +243,8 @@ void main() {
     });
   }
 
-  // The add-to-playlist sheet is reached from the Continue watching card menu in the Home tab.
-  for (final host in const [PlaylistsHost.homeTab]) {
+  // The add-to-video playlist sheet is reached from the Continue watching card menu in the Home tab.
+  for (final host in const [VideoPlaylistsHost.homeTab]) {
     group(host.label, () {
       Future<void> openSheet(WidgetTester tester) async {
         final menu = inHost(
@@ -258,59 +258,59 @@ void main() {
         await tester.pump();
         await tester.tap(menu);
         await pumpFrames(tester);
-        await tester.tap(find.text('Add to playlist…'));
+        await tester.tap(find.text('Add to video playlist…'));
         await pumpFrames(tester);
       }
 
-      testWidgets('P-4: the add-to-playlist sheet lists every playlist, adds once, reports duplicates', (tester) async {
-        final env = await pumpPlaylistsHome(tester, host: host, tree: tree);
+      testWidgets('P-4: the add-to-video playlist sheet lists every video playlist, adds once, reports duplicates', (tester) async {
+        final env = await pumpVideoPlaylistsHome(tester, host: host, tree: tree);
         await openSheet(tester);
-        expect(find.text('Add to playlist'), findsOneWidget);
-        expect(find.text('New playlist…'), findsOneWidget);
-        for (final name in ['Road Trip', longPlaylistName, 'Single', 'Empty']) {
+        expect(find.text('Add to video playlist'), findsOneWidget);
+        expect(find.text('New video playlist…'), findsOneWidget);
+        for (final name in ['Road Trip', longVideoPlaylistName, 'Single', 'Empty']) {
           expect(find.text(name), findsWidgets, reason: name);
         }
         await tester.tap(find.text('Empty').last);
         await pumpFrames(tester);
-        expect(env.library.getPlaylist('Empty'), [trip.first]);
+        expect(env.library.getVideoPlaylist('Empty'), [trip.first]);
         expect(find.text('Added to Empty'), findsOneWidget);
-        expect(find.text('New playlist…'), findsNothing);
+        expect(find.text('New video playlist…'), findsNothing);
         await waitOutToasts(tester);
 
         await openSheet(tester);
         await tester.tap(find.text('Road Trip').last);
         await pumpFrames(tester);
-        expect(env.library.getPlaylist('Road Trip'), trip);
+        expect(env.library.getVideoPlaylist('Road Trip'), trip);
         expect(find.text('Already in Road Trip'), findsOneWidget);
         await finishHome(tester, env);
       });
 
-      testWidgets('P-4: New playlist… in the sheet creates the playlist and adds the video', (tester) async {
-        final calls = PlaylistCalls();
-        final env = await pumpPlaylistsHome(tester, host: host, tree: tree, calls: calls);
+      testWidgets('P-4: New video playlist… in the sheet creates the video playlist and adds the video', (tester) async {
+        final calls = VideoPlaylistCalls();
+        final env = await pumpVideoPlaylistsHome(tester, host: host, tree: tree, calls: calls);
         await openSheet(tester);
-        await tester.tap(find.text('New playlist…'));
+        await tester.tap(find.text('New video playlist…'));
         await pumpFrames(tester);
         await _enterName(tester, 'Later', 'Create');
-        expect(env.library.getPlaylist('Later'), [trip.first]);
+        expect(env.library.getVideoPlaylist('Later'), [trip.first]);
         expect(find.text('Added to Later'), findsOneWidget);
-        // The sheet adds and closes; it never navigates to the new playlist.
+        // The sheet adds and closes; it never navigates to the new video playlist.
         expect(calls.opened, isEmpty);
-        expect(find.text('New playlist…'), findsNothing);
+        expect(find.text('New video playlist…'), findsNothing);
         await finishHome(tester, env);
       });
     });
   }
 
-  group('playlist screen', () {
+  group('video playlist screen', () {
     List<String> titles(WidgetTester tester) => [
           for (final row in tester.widgetList<DovoLibraryRow>(find.byType(DovoLibraryRow))) row.title,
         ];
 
-    testWidgets('P-4: Play and Shuffle queue the playlist; Play from here starts at the row', (tester) async {
-      final calls = PlaylistCalls();
-      final env = await pumpPlaylistScreen(tester, tree: tree, calls: calls);
-      expect(find.text('Playlist · 4 videos'), findsOneWidget);
+    testWidgets('P-4: Play and Shuffle queue the video playlist; Play from here starts at the row', (tester) async {
+      final calls = VideoPlaylistCalls();
+      final env = await pumpVideoPlaylistScreen(tester, tree: tree, calls: calls);
+      expect(find.text('Video playlist · 4 videos'), findsOneWidget);
       await tester.tap(find.widgetWithText(DovoButton, 'Play'));
       await pumpFrames(tester);
       expect(calls.playerOpens, 1);
@@ -336,8 +336,8 @@ void main() {
     });
 
     testWidgets('P-4: missing entries are skipped by Play and refused with a toast', (tester) async {
-      final calls = PlaylistCalls();
-      final env = await pumpPlaylistScreen(tester, tree: tree, calls: calls, name: longPlaylistName);
+      final calls = VideoPlaylistCalls();
+      final env = await pumpVideoPlaylistScreen(tester, tree: tree, calls: calls, name: longVideoPlaylistName);
       await tester.tap(find.widgetWithText(DovoButton, 'Play'));
       await pumpFrames(tester);
       expect(queueOf(tester).items, trip.take(3).toList());
@@ -350,7 +350,7 @@ void main() {
     });
 
     testWidgets('P-4: drag the handle to reorder; the order is stored', (tester) async {
-      final env = await pumpPlaylistScreen(tester, tree: tree);
+      final env = await pumpVideoPlaylistScreen(tester, tree: tree);
       expect(titles(tester), [for (final m in trip) m.title]);
       final handle = find.byIcon(DovoIcons.dragHandle).first;
       final rowHeight = tester.getSize(find.byType(DovoLibraryRow).first).height;
@@ -364,45 +364,45 @@ void main() {
       await gesture.up();
       await pumpFrames(tester, count: 8);
       final moved = [trip[1], trip[2], trip[0], trip[3]];
-      expect(env.library.getPlaylist('Road Trip'), moved);
+      expect(env.library.getVideoPlaylist('Road Trip'), moved);
       expect(titles(tester), [for (final m in moved) m.title]);
       expect(tester.takeException(), isNull);
       await finishHome(tester, env);
     });
 
-    testWidgets('P-4: Remove from playlist, rename and delete from the options menu', (tester) async {
-      final calls = PlaylistCalls();
-      final env = await pumpPlaylistScreen(tester, tree: tree, calls: calls);
+    testWidgets('P-4: Remove from video playlist, rename and delete from the options menu', (tester) async {
+      final calls = VideoPlaylistCalls();
+      final env = await pumpVideoPlaylistScreen(tester, tree: tree, calls: calls);
       await tester.tap(find.tooltip('More').at(1));
       await pumpFrames(tester);
-      await tester.tap(find.text('Remove from playlist'));
+      await tester.tap(find.text('Remove from video playlist'));
       await pumpFrames(tester);
-      expect(env.library.getPlaylist('Road Trip'), [trip[0], trip[2], trip[3]]);
-      expect(find.text('Playlist · 3 videos'), findsOneWidget);
+      expect(env.library.getVideoPlaylist('Road Trip'), [trip[0], trip[2], trip[3]]);
+      expect(find.text('Video playlist · 3 videos'), findsOneWidget);
 
-      await tester.tap(find.tooltip('Playlist options'));
+      await tester.tap(find.tooltip('Video playlist options'));
       await pumpFrames(tester);
       await tester.tap(find.text('Rename'));
       await pumpFrames(tester);
       await _enterName(tester, 'Coast', 'Rename');
       expect(calls.renamed, ['Coast']);
       expect(find.text('Coast'), findsOneWidget);
-      expect(env.library.getPlaylist('Coast'), [trip[0], trip[2], trip[3]]);
+      expect(env.library.getVideoPlaylist('Coast'), [trip[0], trip[2], trip[3]]);
 
-      await tester.tap(find.tooltip('Playlist options'));
+      await tester.tap(find.tooltip('Video playlist options'));
       await pumpFrames(tester);
-      await tester.tap(find.text('Delete playlist'));
+      await tester.tap(find.text('Delete video playlist'));
       await pumpFrames(tester);
       await tester.tap(find.widgetWithText(DovoButton, 'Delete'));
       await pumpFrames(tester);
       expect(calls.backs, 1);
-      expect(env.library.getSavedPlaylistNames(), isNot(contains('Coast')));
+      expect(env.library.getSavedVideoPlaylistNames(), isNot(contains('Coast')));
       await finishHome(tester, env);
     });
 
-    testWidgets('P-4: an empty playlist offers Add videos and Add link; a link is added', (tester) async {
-      final env = await pumpPlaylistScreen(tester, tree: tree, name: 'Empty');
-      expect(find.text('This playlist is empty'), findsOneWidget);
+    testWidgets('P-4: an empty video playlist offers Add videos and Add link; a link is added', (tester) async {
+      final env = await pumpVideoPlaylistScreen(tester, tree: tree, name: 'Empty');
+      expect(find.text('This video playlist is empty'), findsOneWidget);
       expect(find.widgetWithText(DovoButton, 'Add videos'), findsOneWidget);
       await tester.tap(find.widgetWithText(DovoButton, 'Add link'));
       await pumpFrames(tester);
@@ -410,13 +410,13 @@ void main() {
       await tester.enterText(find.byType(EditableText), link);
       await tester.tap(find.widgetWithText(DovoButton, 'Add'));
       await pumpFrames(tester);
-      expect(env.library.getPlaylist('Empty'), [MediaUrl.tryParse(link)!]);
-      expect(find.text('Playlist · 1 video'), findsOneWidget);
+      expect(env.library.getVideoPlaylist('Empty'), [MediaUrl.tryParse(link)!]);
+      expect(find.text('Video playlist · 1 video'), findsOneWidget);
       await finishHome(tester, env);
     });
 
-    testWidgets('P-6: auto-advance and repeat Off / All / One over a played playlist', (tester) async {
-      final env = await pumpPlaylistScreen(tester, tree: tree);
+    testWidgets('P-6: auto-advance and repeat Off / All / One over a played video playlist', (tester) async {
+      final env = await pumpVideoPlaylistScreen(tester, tree: tree);
       final queue = queueControllerOf(tester);
       // The current file plays to its end (a playing snapshot, then ended, as mpv reports it).
       Future<void> end() async {
@@ -471,7 +471,7 @@ void main() {
     });
 
     testWidgets('P-6: queue reorder and Play next keep the current item; shuffle off restores', (tester) async {
-      final env = await pumpPlaylistScreen(tester, tree: tree);
+      final env = await pumpVideoPlaylistScreen(tester, tree: tree);
       final queue = queueControllerOf(tester);
       await tester.tap(find.widgetWithText(DovoButton, 'Play'));
       await pumpFrames(tester);

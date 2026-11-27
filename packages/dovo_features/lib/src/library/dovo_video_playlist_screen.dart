@@ -11,9 +11,9 @@ import 'library_widgets.dart';
 import 'media_picker.dart';
 import 'open_link_dialog.dart';
 
-/// A playlist: play/shuffle, add videos or links, reorder by dragging, rename and delete.
-class DovoPlaylistScreen extends ConsumerStatefulWidget {
-  const DovoPlaylistScreen({
+/// A video playlist: play/shuffle, add videos or links, reorder by dragging, rename and delete.
+class DovoVideoPlaylistScreen extends ConsumerStatefulWidget {
+  const DovoVideoPlaylistScreen({
     super.key,
     required this.name,
     required this.onBack,
@@ -29,10 +29,10 @@ class DovoPlaylistScreen extends ConsumerStatefulWidget {
   final ValueChanged<String> onRenamed;
 
   @override
-  ConsumerState<DovoPlaylistScreen> createState() => _DovoPlaylistScreenState();
+  ConsumerState<DovoVideoPlaylistScreen> createState() => _DovoVideoPlaylistScreenState();
 }
 
-class _DovoPlaylistScreenState extends ConsumerState<DovoPlaylistScreen> {
+class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScreen> {
   late String _name = widget.name;
   List<MediaRef>? _lastItems;
   List<MediaRef>? _optimisticOrder;
@@ -41,7 +41,7 @@ class _DovoPlaylistScreenState extends ConsumerState<DovoPlaylistScreen> {
   bool _busy = false;
 
   @override
-  void didUpdateWidget(DovoPlaylistScreen oldWidget) {
+  void didUpdateWidget(DovoVideoPlaylistScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.name != widget.name) _name = widget.name;
   }
@@ -84,7 +84,7 @@ class _DovoPlaylistScreenState extends ConsumerState<DovoPlaylistScreen> {
     _busy = true;
     try {
       final refs = await pickVideoRefs();
-      if (refs.isNotEmpty && mounted) await addToPlaylistWithFeedback(context, ref, _name, refs);
+      if (refs.isNotEmpty && mounted) await addToVideoPlaylistWithFeedback(context, ref, _name, refs);
     } catch (e) {
       if (mounted) showDovoError(context, e);
     } finally {
@@ -94,11 +94,11 @@ class _DovoPlaylistScreenState extends ConsumerState<DovoPlaylistScreen> {
 
   Future<void> _addLink() async {
     final media = await showDovoAddLinkDialog(context);
-    if (media != null && mounted) await addToPlaylistWithFeedback(context, ref, _name, [media]);
+    if (media != null && mounted) await addToVideoPlaylistWithFeedback(context, ref, _name, [media]);
   }
 
   Future<void> _rename() async {
-    final renamed = await promptRenamePlaylist(context, ref, _name);
+    final renamed = await promptRenameVideoPlaylist(context, ref, _name);
     if (renamed == null || !mounted) return;
     setState(() => _name = renamed);
     widget.onRenamed(renamed);
@@ -106,9 +106,9 @@ class _DovoPlaylistScreenState extends ConsumerState<DovoPlaylistScreen> {
 
   Future<void> _delete() async {
     final name = _name;
-    if (!await confirmDeletePlaylist(context, name) || !mounted) return;
+    if (!await confirmDeleteVideoPlaylist(context, name) || !mounted) return;
     setState(() => _closing = true);
-    await ref.read(libraryControllerProvider.notifier).deletePlaylist(name);
+    await ref.read(libraryControllerProvider.notifier).deleteVideoPlaylist(name);
     if (!mounted) return;
     widget.onBack();
   }
@@ -122,7 +122,7 @@ class _DovoPlaylistScreenState extends ConsumerState<DovoPlaylistScreen> {
       _pendingMoves++;
     });
     try {
-      await ref.read(libraryControllerProvider.notifier).movePlaylistItem(_name, from, to);
+      await ref.read(libraryControllerProvider.notifier).moveVideoPlaylistItem(_name, from, to);
     } finally {
       if (mounted) {
         setState(() {
@@ -134,7 +134,7 @@ class _DovoPlaylistScreenState extends ConsumerState<DovoPlaylistScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final watched = ref.watch(playlistItemsProvider(_name));
+    final watched = ref.watch(videoPlaylistItemsProvider(_name));
     if (watched != null) _lastItems = watched;
     final items = _optimisticOrder ?? watched ?? (_closing ? _lastItems : null);
 
@@ -145,20 +145,20 @@ class _DovoPlaylistScreenState extends ConsumerState<DovoPlaylistScreen> {
         body: DovoLibraryFrame(
           topBar: DovoLibraryTopBar(
             title: _name,
-            subtitle: items == null ? 'Playlist' : 'Playlist · ${formatCount(items.length, 'video')}',
+            subtitle: items == null ? 'VideoPlaylist' : 'Video playlist · ${formatCount(items.length, 'video')}',
             onBack: widget.onBack,
             actions: [
               if (items != null)
                 DovoMenuIconTrigger(
                   icon: DovoIcons.more,
-                  tooltip: 'Playlist options',
+                  tooltip: 'Video playlist options',
                   entries: [
                     DovoMenuItem(label: 'Add videos', icon: DovoIcons.videos, onTap: _addVideos),
                     DovoMenuItem(label: 'Add link', icon: DovoIcons.link, onTap: _addLink),
                     const DovoMenuDivider(),
                     DovoMenuItem(label: 'Rename', icon: DovoIcons.edit, onTap: _rename),
                     DovoMenuItem(
-                      label: 'Delete playlist',
+                      label: 'Delete video playlist',
                       icon: DovoIcons.delete,
                       destructive: true,
                       onTap: _delete,
@@ -179,16 +179,16 @@ class _DovoPlaylistScreenState extends ConsumerState<DovoPlaylistScreen> {
   Widget _body(BuildContext context, List<MediaRef>? items) {
     if (items == null) {
       return DovoEmptyState(
-        icon: DovoIcons.playlistRemove,
-        title: 'Playlist not found',
+        icon: DovoIcons.videoPlaylistRemove,
+        title: 'Video playlist not found',
         message: 'It may have been renamed or deleted.',
         actions: [DovoButton.secondary(label: 'Go back', icon: DovoIcons.back, onPressed: widget.onBack)],
       );
     }
     if (items.isEmpty) {
       return DovoEmptyState(
-        icon: DovoIcons.playlist,
-        title: 'This playlist is empty',
+        icon: DovoIcons.videoPlaylist,
+        title: 'This video playlist is empty',
         message: 'Add videos from your device or paste a link to a stream.',
         actions: [
           DovoButton.primary(label: 'Add videos', icon: DovoIcons.videos, onPressed: _addVideos),
@@ -206,7 +206,7 @@ class _DovoPlaylistScreenState extends ConsumerState<DovoPlaylistScreen> {
             top: MediaQuery.paddingOf(context).top + dovoInnerTopInset,
             bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
           ),
-          header: _PlaylistHeader(
+          header: _VideoPlaylistHeader(
             count: items.length,
             onPlay: () => _playAll(items),
             onShuffle: () => _playAll(items, shuffle: true),
@@ -279,10 +279,10 @@ class _DovoPlaylistScreenState extends ConsumerState<DovoPlaylistScreen> {
               ),
               const DovoMenuDivider(),
               DovoMenuItem(
-                label: 'Remove from playlist',
+                label: 'Remove from video playlist',
                 icon: DovoIcons.removeCircle,
                 destructive: true,
-                onTap: () => ref.read(libraryControllerProvider.notifier).removeFromPlaylist(_name, index),
+                onTap: () => ref.read(libraryControllerProvider.notifier).removeFromVideoPlaylist(_name, index),
               ),
             ],
           ),
@@ -304,8 +304,8 @@ class _DovoPlaylistScreenState extends ConsumerState<DovoPlaylistScreen> {
   }
 }
 
-class _PlaylistHeader extends StatelessWidget {
-  const _PlaylistHeader({
+class _VideoPlaylistHeader extends StatelessWidget {
+  const _VideoPlaylistHeader({
     required this.count,
     required this.onPlay,
     required this.onShuffle,

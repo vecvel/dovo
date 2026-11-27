@@ -244,7 +244,7 @@ EditorActionMeta editorActionMeta(EditorActionId id) {
     // Editing.
     EditorActionId.split => EditorActionMeta('Split', DovoIcons.split, combos: [key(LogicalKeyboardKey.keyS)]),
     EditorActionId.delete => EditorActionMeta('Delete', DovoIcons.delete, combos: [key(LogicalKeyboardKey.delete), key(LogicalKeyboardKey.backspace)]),
-    EditorActionId.rippleDelete => EditorActionMeta('Ripple delete', DovoIcons.playlistRemove, combos: [
+    EditorActionId.rippleDelete => EditorActionMeta('Ripple delete', DovoIcons.ripple, combos: [
         key(LogicalKeyboardKey.delete, shift: true),
         key(LogicalKeyboardKey.backspace, shift: true),
       ]),

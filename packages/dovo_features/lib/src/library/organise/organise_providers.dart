@@ -103,7 +103,7 @@ final recentFileOpensProvider = Provider<List<RecentFileOpen<FileEntry>>>((ref) 
   return organiser.recentOpens();
 });
 
-/// Recents' projects and playlists, newest first (empty without a store).
+/// Recents' projects and video playlists, newest first (empty without a store).
 final recentItemsProvider = Provider<List<RecentItem>>((ref) {
   final organiser = ref.watch(libraryOrganiserProvider);
   if (organiser == null) return const [];

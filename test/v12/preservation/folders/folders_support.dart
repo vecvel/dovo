@@ -151,7 +151,7 @@ class FolderCalls {
   DovoHomeScreen home({HomeTabSlots tabSlots = HomeTabSlots.none}) => DovoHomeScreen(
         onOpenPlayer: () => playerOpens++,
         onOpenFolder: folders.add,
-        onOpenPlaylist: (_) {},
+        onOpenVideoPlaylist: (_) {},
         onOpenSettings: () {},
         onOpenEditor: () {},
         tabSlots: tabSlots,

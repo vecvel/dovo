@@ -19,89 +19,89 @@ Future<LibraryRepository> _repo([Map<String, Object> initial = const {}]) async 
 }
 
 void main() {
-  group('Playlists', () {
+  group('VideoPlaylists', () {
     test('create validates trimmed, non-empty, case-insensitively unique names', () async {
       final repo = await _repo();
-      expect(await repo.createPlaylist('  Weekend  '), 'Weekend');
-      expect(repo.getSavedPlaylistNames(), ['Weekend']);
-      expect(repo.getPlaylist('Weekend'), isEmpty);
+      expect(await repo.createVideoPlaylist('  Weekend  '), 'Weekend');
+      expect(repo.getSavedVideoPlaylistNames(), ['Weekend']);
+      expect(repo.getVideoPlaylist('Weekend'), isEmpty);
 
-      expect(() => repo.createPlaylist('   '), throwsA(isA<PlaylistException>()));
+      expect(() => repo.createVideoPlaylist('   '), throwsA(isA<VideoPlaylistException>()));
       expect(
-        () => repo.createPlaylist('weekend'),
-        throwsA(isA<PlaylistException>().having((e) => e.message, 'message', contains('already used'))),
+        () => repo.createVideoPlaylist('weekend'),
+        throwsA(isA<VideoPlaylistException>().having((e) => e.message, 'message', contains('already used'))),
       );
-      expect(() => repo.createPlaylist('x' * 101), throwsA(isA<PlaylistException>()));
-      expect(repo.validatePlaylistName('Movies'), isNull);
-      expect(repo.validatePlaylistName('WEEKEND'), isNotNull);
+      expect(() => repo.createVideoPlaylist('x' * 101), throwsA(isA<VideoPlaylistException>()));
+      expect(repo.validateVideoPlaylistName('Movies'), isNull);
+      expect(repo.validateVideoPlaylistName('WEEKEND'), isNotNull);
     });
 
     test('add dedupes by pathOrUri and reports how many were added', () async {
       final repo = await _repo();
-      await repo.createPlaylist('Mix');
-      expect(await repo.addToPlaylist('Mix', [_ref('/a.mkv'), _ref('/b.mkv'), _ref('/a.mkv')]), 2);
-      expect(await repo.addToPlaylist('Mix', [_ref('/b.mkv'), _ref('https://x.com/c.mp4', remote: true)]), 1);
-      final items = repo.getPlaylist('Mix');
+      await repo.createVideoPlaylist('Mix');
+      expect(await repo.addToVideoPlaylist('Mix', [_ref('/a.mkv'), _ref('/b.mkv'), _ref('/a.mkv')]), 2);
+      expect(await repo.addToVideoPlaylist('Mix', [_ref('/b.mkv'), _ref('https://x.com/c.mp4', remote: true)]), 1);
+      final items = repo.getVideoPlaylist('Mix');
       expect(items.map((m) => m.pathOrUri), ['/a.mkv', '/b.mkv', 'https://x.com/c.mp4']);
       expect(items.last.isRemote, isTrue);
-      expect(() => repo.addToPlaylist('Missing', [_ref('/a.mkv')]), throwsA(isA<PlaylistException>()));
+      expect(() => repo.addToVideoPlaylist('Missing', [_ref('/a.mkv')]), throwsA(isA<VideoPlaylistException>()));
     });
 
     test('rename keeps items and position in the list, and allows a case-only change', () async {
       final repo = await _repo();
-      await repo.createPlaylist('One');
-      await repo.createPlaylist('Two');
-      await repo.createPlaylist('Three');
-      await repo.addToPlaylist('Two', [_ref('/a.mkv'), _ref('/b.mkv')]);
+      await repo.createVideoPlaylist('One');
+      await repo.createVideoPlaylist('Two');
+      await repo.createVideoPlaylist('Three');
+      await repo.addToVideoPlaylist('Two', [_ref('/a.mkv'), _ref('/b.mkv')]);
 
-      expect(await repo.renamePlaylist('Two', '  Second '), 'Second');
-      expect(repo.getSavedPlaylistNames(), ['One', 'Second', 'Three']);
-      expect(repo.getPlaylist('Second').map((m) => m.pathOrUri), ['/a.mkv', '/b.mkv']);
-      expect(repo.getPlaylist('Two'), isEmpty);
+      expect(await repo.renameVideoPlaylist('Two', '  Second '), 'Second');
+      expect(repo.getSavedVideoPlaylistNames(), ['One', 'Second', 'Three']);
+      expect(repo.getVideoPlaylist('Second').map((m) => m.pathOrUri), ['/a.mkv', '/b.mkv']);
+      expect(repo.getVideoPlaylist('Two'), isEmpty);
 
-      expect(await repo.renamePlaylist('Second', 'SECOND'), 'SECOND');
-      expect(repo.getSavedPlaylistNames(), ['One', 'SECOND', 'Three']);
+      expect(await repo.renameVideoPlaylist('Second', 'SECOND'), 'SECOND');
+      expect(repo.getSavedVideoPlaylistNames(), ['One', 'SECOND', 'Three']);
 
-      expect(() => repo.renamePlaylist('SECOND', 'one'), throwsA(isA<PlaylistException>()));
-      expect(() => repo.renamePlaylist('Nope', 'Other'), throwsA(isA<PlaylistException>()));
+      expect(() => repo.renameVideoPlaylist('SECOND', 'one'), throwsA(isA<VideoPlaylistException>()));
+      expect(() => repo.renameVideoPlaylist('Nope', 'Other'), throwsA(isA<VideoPlaylistException>()));
     });
 
     test('remove and move items, ignoring out-of-range indexes', () async {
       final repo = await _repo();
-      await repo.createPlaylist('Queue');
-      await repo.addToPlaylist('Queue', [_ref('/1.mkv'), _ref('/2.mkv'), _ref('/3.mkv'), _ref('/4.mkv')]);
+      await repo.createVideoPlaylist('Queue');
+      await repo.addToVideoPlaylist('Queue', [_ref('/1.mkv'), _ref('/2.mkv'), _ref('/3.mkv'), _ref('/4.mkv')]);
 
-      await repo.movePlaylistItem('Queue', 0, 2);
-      expect(repo.getPlaylist('Queue').map((m) => m.pathOrUri), ['/2.mkv', '/3.mkv', '/1.mkv', '/4.mkv']);
-      await repo.movePlaylistItem('Queue', 3, 0);
-      expect(repo.getPlaylist('Queue').map((m) => m.pathOrUri), ['/4.mkv', '/2.mkv', '/3.mkv', '/1.mkv']);
+      await repo.moveVideoPlaylistItem('Queue', 0, 2);
+      expect(repo.getVideoPlaylist('Queue').map((m) => m.pathOrUri), ['/2.mkv', '/3.mkv', '/1.mkv', '/4.mkv']);
+      await repo.moveVideoPlaylistItem('Queue', 3, 0);
+      expect(repo.getVideoPlaylist('Queue').map((m) => m.pathOrUri), ['/4.mkv', '/2.mkv', '/3.mkv', '/1.mkv']);
 
-      await repo.removeFromPlaylist('Queue', 1);
-      expect(repo.getPlaylist('Queue').map((m) => m.pathOrUri), ['/4.mkv', '/3.mkv', '/1.mkv']);
+      await repo.removeFromVideoPlaylist('Queue', 1);
+      expect(repo.getVideoPlaylist('Queue').map((m) => m.pathOrUri), ['/4.mkv', '/3.mkv', '/1.mkv']);
 
-      await repo.removeFromPlaylist('Queue', 9);
-      await repo.movePlaylistItem('Queue', -1, 0);
-      expect(repo.getPlaylist('Queue'), hasLength(3));
+      await repo.removeFromVideoPlaylist('Queue', 9);
+      await repo.moveVideoPlaylistItem('Queue', -1, 0);
+      expect(repo.getVideoPlaylist('Queue'), hasLength(3));
     });
 
     test('summaries and delete', () async {
       final repo = await _repo();
-      await repo.createPlaylist('A');
-      await repo.createPlaylist('B');
-      await repo.addToPlaylist('B', [_ref('/x.mkv')]);
-      expect(repo.getPlaylistSummaries(), const [
-        PlaylistSummary(name: 'A', itemCount: 0),
-        PlaylistSummary(name: 'B', itemCount: 1),
+      await repo.createVideoPlaylist('A');
+      await repo.createVideoPlaylist('B');
+      await repo.addToVideoPlaylist('B', [_ref('/x.mkv')]);
+      expect(repo.getVideoPlaylistSummaries(), const [
+        VideoPlaylistSummary(name: 'A', itemCount: 0),
+        VideoPlaylistSummary(name: 'B', itemCount: 1),
       ]);
 
-      await repo.deletePlaylist('A');
-      expect(repo.getPlaylistSummaries(), const [PlaylistSummary(name: 'B', itemCount: 1)]);
+      await repo.deleteVideoPlaylist('A');
+      expect(repo.getVideoPlaylistSummaries(), const [VideoPlaylistSummary(name: 'B', itemCount: 1)]);
     });
 
     test('skips corrupted entries and drops them on the next write', () async {
       final repo = await _repo({
-        'saved_playlists': ['Old', '', 'Old'],
-        'playlist_Old': [
+        'saved_video_playlists': ['Old', '', 'Old'],
+        'video_playlist_Old': [
           'not json',
           jsonEncode({'title': 'no path'}),
           jsonEncode([1, 2]),
@@ -109,22 +109,22 @@ void main() {
           jsonEncode({'id': '/b.mkv', 'title': 'B', 'pathOrUri': '/b.mkv', 'durationMs': 42, 'isRemote': false}),
         ],
       });
-      expect(repo.getSavedPlaylistNames(), ['Old']);
-      final items = repo.getPlaylist('Old');
+      expect(repo.getSavedVideoPlaylistNames(), ['Old']);
+      final items = repo.getVideoPlaylist('Old');
       expect(items.map((m) => m.pathOrUri), ['/kept.mkv', '/b.mkv']);
       expect(items.first.id, '/kept.mkv');
       expect(items.first.title, 'kept.mkv');
       expect(items.first.duration, const Duration(milliseconds: 1500));
-      expect(repo.getPlaylistSummaries().single.itemCount, 2);
+      expect(repo.getVideoPlaylistSummaries().single.itemCount, 2);
 
-      await repo.removeFromPlaylist('Old', 1);
+      await repo.removeFromVideoPlaylist('Old', 1);
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getStringList('playlist_Old'), hasLength(1));
+      expect(prefs.getStringList('video_playlist_Old'), hasLength(1));
     });
 
-    test('a non-list value under a playlist key does not throw', () async {
-      final repo = await _repo({'saved_playlists': 'oops', 'recent_history': 7});
-      expect(repo.getSavedPlaylistNames(), isEmpty);
+    test('a non-list value under a video playlist key does not throw', () async {
+      final repo = await _repo({'saved_video_playlists': 'oops', 'recent_history': 7});
+      expect(repo.getSavedVideoPlaylistNames(), isEmpty);
       expect(repo.getRecentlyPlayed(), isEmpty);
     });
   });

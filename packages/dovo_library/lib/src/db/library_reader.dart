@@ -357,7 +357,7 @@ final class LibraryReader {
           RecentFileOpen(entryFromRow(row), timeOrNull(row['recent_opened_at']) ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true)),
       ];
 
-  /// The projects and playlists opened most recently (at most 50), newest first.
+  /// The projects and video playlists opened most recently (at most 50), newest first.
   List<RecentItem> recentItems() => [
         for (final row in db.select('SELECT kind, ref, opened_at FROM recent_items ORDER BY opened_at DESC, item_key'))
           if (RecentItemKind.values.asNameMap()[row['kind'] as String] case final kind?)

@@ -358,7 +358,7 @@ void main() {
     Widget home() => DovoHomeScreen(
           onOpenPlayer: () {},
           onOpenFolder: (_) {},
-          onOpenPlaylist: (_) {},
+          onOpenVideoPlaylist: (_) {},
           tabSlots: HomeTabSlots(recentPhotos: (_) => const RecentPhotosTray()),
         );
 
@@ -379,7 +379,7 @@ void main() {
           .getTopLeft(find.descendant(of: find.byKey(const ValueKey('home-tab-page-home')), matching: find.text(text)).first)
           .dy;
       expect(y('Continue watching'), lessThan(y('Photos')));
-      // The Files Home's Home tab keeps the grouped lists below (Folders; the playlists moved to the
+      // The Files Home's Home tab keeps the grouped lists below (Folders; the video playlists moved to the
       // Videos tab, DESIGN_SYSTEM §10.3).
       expect(y('Photos'), lessThan(y('Folders')));
       await finishHome(tester, env);
@@ -399,7 +399,7 @@ void main() {
           DovoHomeScreen(
             onOpenPlayer: () {},
             onOpenFolder: (_) {},
-            onOpenPlaylist: (_) {},
+            onOpenVideoPlaylist: (_) {},
             tabSlots: HomeTabSlots(
               recentPhotos: (_) => tray,
               photos: (_) => const SizedBox.expand(key: ValueKey('photos-tab-body')),

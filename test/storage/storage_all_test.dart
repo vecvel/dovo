@@ -347,7 +347,7 @@ void main() {
     final env = await LibraryTestEnv.create();
     await tester.pumpWidget(libraryTestApp(
       env,
-      DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+      DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenVideoPlaylist: (_) {}),
     ));
     await pumpFrames(tester);
     HomeTab? selected() => tester.widget<HomeTabStrip>(find.byKey(const ValueKey('home-tab-strip'))).selected;

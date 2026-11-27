@@ -8,7 +8,7 @@
 // * linked-folder documents are read-only: Open only, no Rename / Move / Delete;
 // * the Videos tab shows just the library's videos as a grid with HOM-13's badges (duration,
 //   resolution, frame rate, HDR), like Photos and Documents (owner 2026-11-22): Continue watching
-//   and Playlists are on the Home tab, the video folders on the Home tab and the Folders screen;
+//   and Video playlists are on the Home tab, the video folders on the Home tab and the Folders screen;
 // * a write re-reads the lists in the next frame;
 // * the matrix 280–1280 px × text scale 0.85–1.35 with no overflow, ≥ 44 px targets, semantics
 //   labels (ARCH §1.4).
@@ -96,7 +96,7 @@ void main() {
       Future<void> pumpHome(HomeTabSlots slots) async {
         await tester.pumpWidget(libraryTestApp(
           env,
-          DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}, tabSlots: slots),
+          DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenVideoPlaylist: (_) {}, tabSlots: slots),
         ));
         await pumpFrames(tester);
       }
@@ -305,13 +305,13 @@ void main() {
   });
 
   group('Videos tab', () {
-    testWidgets('shows just the videos grid (no Playlists row or header) and labels each video', (tester) async {
+    testWidgets('shows just the videos grid (no Video playlists row or header) and labels each video', (tester) async {
       useSurface(tester, const TestSurface(Size(1280, 2000), 1.0));
       final env = await LibraryTestEnv.create();
       final media = createMediaTree();
       addTearDown(() => media.deleteSync(recursive: true));
       await env.library.addFolder(media.path);
-      await env.library.createPlaylist('Road trip');
+      await env.library.createVideoPlaylist('Road trip');
       final lib = await FixtureLibrary.open(tester);
       final clip = await lib.add(
         tester,
@@ -325,9 +325,9 @@ void main() {
         lib: lib,
       ));
       await pumpFrames(tester);
-      // A playlist and a linked folder exist, yet the tab lists only the videos.
-      expect(find.text('Playlists'), findsNothing, reason: 'Playlists are on the Home tab');
-      expect(find.byKey(const ValueKey('home-playlists-row')), findsNothing);
+      // A video playlist and a linked folder exist, yet the tab lists only the videos.
+      expect(find.text('VideoPlaylists'), findsNothing, reason: 'Video playlists are on the Home tab');
+      expect(find.byKey(const ValueKey('home-video-playlists-row')), findsNothing);
       expect(find.text('Road trip'), findsNothing);
       expect(find.text('Continue watching'), findsNothing);
       expect(find.text('Video folders'), findsNothing, reason: 'folders live on the Home tab and the Folders screen');

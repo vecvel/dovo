@@ -793,7 +793,7 @@ void main() {
       final env = await LibraryTestEnv.create();
       await seedLibrary(env, existingDir: media.path);
       final history = env.library.getRecentlyPlayed();
-      final playlists = env.library.getSavedPlaylistNames();
+      final videoPlaylists = env.library.getSavedVideoPlaylistNames();
       await tester.pumpWidget(libraryTestApp(
         env,
         DovoStorageScreen(onBack: () {}),
@@ -816,7 +816,7 @@ void main() {
       for (final media in history) {
         expect(env.session.getResumeInfo(media.id), isNull);
       }
-      expect(env.library.getSavedPlaylistNames(), playlists);
+      expect(env.library.getSavedVideoPlaylistNames(), videoPlaylists);
       expect(find.text('History is empty'), findsOneWidget);
       expect(find.text('No saved positions'), findsOneWidget);
       await _finish(tester, env);

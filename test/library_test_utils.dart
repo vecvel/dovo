@@ -117,7 +117,7 @@ MediaRef localRef(String path) => LibraryRepository.mediaRefForFile(path);
 
 MediaRef remoteRef(String url) => MediaUrl.tryParse(url)!;
 
-/// History, resume points, playlists and folders full of very long names.
+/// History, resume points, video playlists and folders full of very long names.
 Future<void> seedLibrary(LibraryTestEnv env, {required String existingDir}) async {
   final history = <MediaRef>[
     for (var i = 1; i <= 9; i++)
@@ -135,12 +135,12 @@ Future<void> seedLibrary(LibraryTestEnv env, {required String existingDir}) asyn
       const Duration(minutes: 52),
     );
   }
-  for (final name in ['Weekend Anime Marathon With An Absurdly Long Playlist Name That Never Ends', 'Docs', 'Empty']) {
-    await env.library.createPlaylist(name);
+  for (final name in ['Weekend Anime Marathon With An Absurdly Long Video playlist Name That Never Ends', 'Docs', 'Empty']) {
+    await env.library.createVideoPlaylist(name);
   }
-  await env.library.addToPlaylist('Docs', history.take(4).toList());
-  await env.library.addToPlaylist(
-    'Weekend Anime Marathon With An Absurdly Long Playlist Name That Never Ends',
+  await env.library.addToVideoPlaylist('Docs', history.take(4).toList());
+  await env.library.addToVideoPlaylist(
+    'Weekend Anime Marathon With An Absurdly Long Video playlist Name That Never Ends',
     history,
   );
   await env.library.addFolder(existingDir);

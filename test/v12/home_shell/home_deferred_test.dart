@@ -47,7 +47,7 @@ Widget _home({
   final home = DovoHomeScreen(
     onOpenPlayer: () {},
     onOpenFolder: (_) {},
-    onOpenPlaylist: (_) {},
+    onOpenVideoPlaylist: (_) {},
     onOpenSettings: () {},
     callbacks: callbacks,
     tabSlots: slots,

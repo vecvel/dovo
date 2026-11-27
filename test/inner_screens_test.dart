@@ -164,7 +164,7 @@ void main() {
     });
   }
 
-  testWidgets('the See all screens (Projects, Playlists, Folders) use the shared bar with a subtitle', (tester) async {
+  testWidgets('the See all screens (Projects, Video playlists, Folders) use the shared bar with a subtitle', (tester) async {
     useSurface(tester, const TestSurface(Size(402, 874), 1.0, padding: EdgeInsets.only(top: 47, bottom: 34)));
     final env = await LibraryTestEnv.create();
     try {

@@ -251,7 +251,7 @@ void main() {
       await player.controller.seek(const Duration(microseconds: 5333334), mode: SeekMode.exact);
       await _settle(tester, frames: 2);
       expect(player.state.position, const Duration(microseconds: 5333334));
-      // The late reset (e.g. media_kit's open restarting the file at `playlist-pos`).
+      // The late reset (e.g. media_kit's open restarting the file at `videoVideoPlaylist-pos`).
       player.engine.emitMockSnapshot(const PlayerSnapshot(status: PlaybackStatus.buffering, position: Duration.zero, duration: Duration(minutes: 10)));
       player.engine.emitMockSnapshot(const PlayerSnapshot(status: PlaybackStatus.paused, position: Duration.zero, duration: Duration(minutes: 10)));
       await _settle(tester, frames: 2);

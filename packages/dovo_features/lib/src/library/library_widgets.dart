@@ -203,7 +203,7 @@ class DovoProgressLine extends StatelessWidget {
   }
 }
 
-/// A grouped-list row for media, folders and playlists (§8): a neutral icon tile, a 17 pt title,
+/// A grouped-list row for media, folders and video playlists (§8): a neutral icon tile, a 17 pt title,
 /// a footnote line with an optional episode badge, an optional progress bar and a compact trailing
 /// control.
 class DovoLibraryRow extends StatelessWidget {

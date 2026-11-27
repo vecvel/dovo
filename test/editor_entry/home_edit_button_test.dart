@@ -24,7 +24,7 @@ Future<LibraryTestEnv> _pumpHome(
     DovoHomeScreen(
       onOpenPlayer: () {},
       onOpenFolder: (_) {},
-      onOpenPlaylist: (_) {},
+      onOpenVideoPlaylist: (_) {},
       onOpenSettings: onOpenSettings,
       onOpenEditor: onOpenEditor,
     ),

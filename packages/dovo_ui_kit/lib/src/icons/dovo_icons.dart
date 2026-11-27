@@ -80,14 +80,15 @@ abstract final class DovoIcons {
   /// The top level of the Dovo folders: a house.
   static const DovoIconData home = DovoIconData(IconData(0xE014, fontFamily: _f));
 
-  /// A video playlist: lines beside a video frame with a play mark.
-  static const DovoIconData playlist = DovoIconData(IconData(0xE015, fontFamily: _f));
+  /// A video playlist: a play mark with the list beside and below it (the queue's lines lead
+  /// with the list and end with the play mark).
+  static const DovoIconData videoPlaylist = DovoIconData(IconData(0xE015, fontFamily: _f));
 
-  /// Add to a playlist, or a new playlist: lines with a plus.
-  static const DovoIconData playlistAdd = DovoIconData(IconData(0xE016, fontFamily: _f));
+  /// Add to a video playlist, or a new video playlist: lines with a plus.
+  static const DovoIconData videoPlaylistAdd = DovoIconData(IconData(0xE016, fontFamily: _f));
 
-  /// Remove from a playlist: lines with a minus.
-  static const DovoIconData playlistRemove = DovoIconData(IconData(0xE017, fontFamily: _f));
+  /// Remove from a video playlist: lines with a minus.
+  static const DovoIconData videoPlaylistRemove = DovoIconData(IconData(0xE017, fontFamily: _f));
 
   /// The play queue (Up next): lines with a play mark.
   static const DovoIconData queue = DovoIconData(IconData(0xE018, fontFamily: _f));
@@ -907,9 +908,9 @@ abstract final class DovoIcons {
     folderOff,
     move,
     home,
-    playlist,
-    playlistAdd,
-    playlistRemove,
+    videoPlaylist,
+    videoPlaylistAdd,
+    videoPlaylistRemove,
     queue,
     addToQueue,
     playNext,
@@ -1270,17 +1271,16 @@ abstract final class DovoIcons {
     0xE014: DovoIconDrawing('home', [
       DovoIconPath.stroke('M4 10.2 12 4l8 6.2v8.3a2 2 0 0 1-2 2h-3.5V15h-5v5.5H6a2 2 0 0 1-2-2z'),
     ]),
-    0xE015: DovoIconDrawing('playlist', [
-      DovoIconPath.stroke('M3.5 6h17M3.5 10.5h6M3.5 15h6'),
-      DovoIconPath.stroke('M14 10h5a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2z'),
-      DovoIconPath.fill('M15.4 12.6v3.8l3.1-1.9z'),
-      DovoIconPath.stroke('M15.4 12.6v3.8l3.1-1.9z'),
+    0xE015: DovoIconDrawing('videoPlaylist', [
+      DovoIconPath.fill('M4 4.8v7.4l6.2-3.7z'),
+      DovoIconPath.stroke('M4 4.8v7.4l6.2-3.7z'),
+      DovoIconPath.stroke('M13.5 6.2h7M13.5 10.8h7M4 15.5h16.5M4 20h16.5'),
     ]),
-    0xE016: DovoIconDrawing('playlistAdd', [
+    0xE016: DovoIconDrawing('videoPlaylistAdd', [
       DovoIconPath.stroke('M4 6h12M4 11h12M4 16h6.5'),
       DovoIconPath.stroke('M17.5 13.5v7M14 17h7'),
     ]),
-    0xE017: DovoIconDrawing('playlistRemove', [
+    0xE017: DovoIconDrawing('videoPlaylistRemove', [
       DovoIconPath.stroke('M4 6h12M4 11h12M4 16h6.5'),
       DovoIconPath.stroke('M14 16.5h7'),
     ]),

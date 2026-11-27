@@ -138,10 +138,10 @@ final class LibraryOrganiser {
   /// The live files opened most recently, newest first, with when (at most 50).
   List<RecentFileOpen<FileEntry>> recentOpens() => _reader.recentOpens();
 
-  /// The projects and playlists opened most recently, newest first (at most 50).
+  /// The projects and video playlists opened most recently, newest first (at most 50).
   List<RecentItem> recentItems() => _reader.recentItems();
 
-  /// Records that [ref] of [kind] was opened (the editor and the playlist screen call this).
+  /// Records that [ref] of [kind] was opened (the editor and the video playlist screen call this).
   Future<void> markItemOpened(RecentItemKind kind, String ref) =>
       store.write((w, now) => w.markItemOpened(kind, ref, now: now));
 
