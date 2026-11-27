@@ -158,6 +158,28 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
   init?(source: MediaByteSource) {
     self.source = source
     guard parseHeader() else { return nil }
+    completeConfigRecords()
+  }
+
+  /// AVC / HEVC tracks whose CodecPrivate carries no parameter sets (the encoder put them in the
+  /// stream): the sets from the track's first keyframe make a complete record, so the hardware
+  /// decoder can start and the colours and bit depth are known. Reads from the first cluster and
+  /// comes back to it.
+  private func completeConfigRecords() {
+    var left = Set(tracks.filter(ConfigRecords.lacksParameterSets).map(\.number))
+    guard !left.isEmpty else { return }
+    let saved = (position, clusterTimestamp, clusterEnd)
+    var read = 0
+    while !left.isEmpty, read < 2000, let p = nextPacket() {
+      read += 1
+      guard left.contains(p.track), p.keyframe, let index = trackIndex[p.track],
+            let record = ConfigRecords.completed(tracks[index], frame: p.data) else { continue }
+      tracks[index].codecPrivate = record
+      left.remove(p.track)
+    }
+    pending.removeAll()
+    for number in realAudio.keys { realAudio[number]?.reset() }
+    (position, clusterTimestamp, clusterEnd) = saved
   }
 
   func track(_ number: Int) -> MediaTrack? { trackIndex[number].map { tracks[$0] } }
