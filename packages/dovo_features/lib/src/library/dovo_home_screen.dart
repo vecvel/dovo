@@ -379,8 +379,8 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
       ];
 
   /// The Import (+) menu: import into the library (Files Home), the quick actions, then New
-  /// playlist and Add folder, so every 1.1 entry point stays one menu away when its section is
-  /// hidden.
+  /// playlist (on Home and Videos, where the playlists are; owner 2026-11-27) and Add folder, so
+  /// every 1.1 entry point stays one menu away when its section is hidden.
   List<DovoMenuEntry> _importEntries({required bool canImport}) => [
         if (canImport) ...[
           DovoMenuItem(
@@ -395,10 +395,13 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
         // S11: watch what someone shares on this Wi-Fi.
         if (FeatureFlags.wifiShareEnabled && ref.read(wifiSharePortProvider) != null)
           DovoMenuItem(label: WifiShareLabels.nearby, icon: DovoIcons.network, onTap: _openNearby),
-        const DovoMenuDivider(),
-        DovoMenuItem(label: 'New playlist', icon: DovoIcons.playlistAdd, onTap: _newPlaylist),
+        if (_offersNewPlaylist || canPickFolders) const DovoMenuDivider(),
+        if (_offersNewPlaylist) DovoMenuItem(label: 'New playlist', icon: DovoIcons.playlistAdd, onTap: _newPlaylist),
         if (canPickFolders) DovoMenuItem(label: 'Add folder', icon: DovoIcons.folderAdd, onTap: _addFolder),
       ];
+
+  /// Whether the Import menu offers New playlist: on the tabs that show the playlists.
+  bool get _offersNewPlaylist => _tab == HomeTab.home || _tab == HomeTab.videos;
 
   /// The top bar's round buttons: Import only on phones; Video editor, Import and Settings on
   /// tablets and desktops.
