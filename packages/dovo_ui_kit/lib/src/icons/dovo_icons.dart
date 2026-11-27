@@ -80,7 +80,7 @@ abstract final class DovoIcons {
   /// The top level of the Dovo folders: a house.
   static const DovoIconData home = DovoIconData(IconData(0xE014, fontFamily: _f));
 
-  /// A playlist: lines with a note.
+  /// A video playlist: lines beside a video frame with a play mark.
   static const DovoIconData playlist = DovoIconData(IconData(0xE015, fontFamily: _f));
 
   /// Add to a playlist, or a new playlist: lines with a plus.
@@ -1271,9 +1271,10 @@ abstract final class DovoIcons {
       DovoIconPath.stroke('M4 10.2 12 4l8 6.2v8.3a2 2 0 0 1-2 2h-3.5V15h-5v5.5H6a2 2 0 0 1-2-2z'),
     ]),
     0xE015: DovoIconDrawing('playlist', [
-      DovoIconPath.stroke('M4 6h12M4 11h12M4 16h6.5'),
-      DovoIconPath.stroke('M19 16.5V8l2.5 1'),
-      DovoIconPath.fill('M14.8 16.6a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0z'),
+      DovoIconPath.stroke('M3.5 6h17M3.5 10.5h6M3.5 15h6'),
+      DovoIconPath.stroke('M14 10h5a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2z'),
+      DovoIconPath.fill('M15.4 12.6v3.8l3.1-1.9z'),
+      DovoIconPath.stroke('M15.4 12.6v3.8l3.1-1.9z'),
     ]),
     0xE016: DovoIconDrawing('playlistAdd', [
       DovoIconPath.stroke('M4 6h12M4 11h12M4 16h6.5'),
