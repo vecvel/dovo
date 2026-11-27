@@ -322,34 +322,6 @@ class _PlaylistHeader extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              const DovoIconTile(DovoIcons.playlist, size: 56),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      formatCount(count, 'video'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: DovoTextStyles.title,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      count > 1 ? 'Drag the handle to change the order' : 'Add more from the ⋯ menu',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: DovoTextStyles.caption,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: DovoSpacing.lg),
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: ConstrainedBox(
