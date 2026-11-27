@@ -284,13 +284,19 @@ ImportJob sessionImportJob({
 
 /// Creates a project with `ProjectRepository.create(fromMedia)` (the player's Edit, UX-41). The
 /// repository imports every item in one call, so items show their working phase until it returns.
-/// A cancel deletes the created project (and with it every copy only it referenced).
+/// A cancel deletes the created project (and with it every copy only it referenced). The project
+/// is made from the run's picks, so an MKV or WebM the sheet converted goes in as its MP4.
 ImportJob createProjectImportJob({required ProjectRepository repository, required FromMediaProjectSpec spec}) => (run) async {
       for (var i = 0; i < run.picks.length; i++) {
         run.report(i, run.workingPhaseOf(i));
       }
       try {
-        final id = await repository.create(spec);
+        final id = await repository.create(FromMediaProjectSpec(
+          picks: run.picks,
+          name: spec.name,
+          initialPlayhead: spec.initialPlayhead,
+          origin: spec.origin,
+        ));
         if (run.isCancelled) {
           await discardCreatedProject(repository, id);
           for (var i = 0; i < run.picks.length; i++) {
@@ -691,7 +697,6 @@ class _ImportMediaSheetState extends ConsumerState<ImportMediaSheet> {
             const SizedBox(height: DovoSpacing.md),
             DovoSurface(
               color: DovoColors.surface,
-              padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.md, vertical: DovoSpacing.xs),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -942,35 +947,25 @@ class ImportItemTile extends StatelessWidget {
       container: true,
       label: '${picked.displayName}. $status',
       excludeSemantics: trailing == null,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: DovoSpacing.sm),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ExcludeSemantics(child: DovoIconTile(importItemIcon(picked, kind), size: 36)),
-            const SizedBox(width: DovoSpacing.md),
-            Expanded(
-              child: ExcludeSemantics(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(picked.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: DovoTextStyles.body),
-                    const SizedBox(height: 2),
-                    Text(status, style: DovoTextStyles.caption.copyWith(color: statusColor, height: 1.3)),
-                    if (p != null) ...[
-                      const SizedBox(height: DovoSpacing.xs + 2),
-                      DovoProgressBar(value: p.isNaN ? null : p.clamp(0.0, 1.0), height: 4),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-            if (trailing != null) ...[
-              const SizedBox(width: DovoSpacing.sm),
-              trailing!,
+      // The kit's row frame (the same insets, icon size and gaps as every list row).
+      child: DovoRowFrame(
+        twoLine: true,
+        leading: ExcludeSemantics(child: DovoIconTile(importItemIcon(picked, kind))),
+        trailing: trailing,
+        content: ExcludeSemantics(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(picked.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: DovoTextStyles.body),
+              const SizedBox(height: 2),
+              Text(status, style: DovoTextStyles.caption.copyWith(color: statusColor, height: 1.3)),
+              if (p != null) ...[
+                const SizedBox(height: DovoSpacing.xs + 2),
+                DovoProgressBar(value: p.isNaN ? null : p.clamp(0.0, 1.0), height: 4),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
