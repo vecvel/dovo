@@ -9,6 +9,7 @@
 
 import '../db/library_folder.dart';
 import '../db/library_reader.dart';
+import 'recent_item.dart';
 import '../db/row_codec.dart';
 import '../model/file_entry.dart';
 import '../model/ids.dart';
@@ -133,6 +134,23 @@ final class LibraryOrganiser {
 
   /// The live files opened most recently, newest first (at most 50).
   List<FileEntry> recents() => _reader.recents();
+
+  /// The live files opened most recently, newest first, with when (at most 50).
+  List<RecentFileOpen<FileEntry>> recentOpens() => _reader.recentOpens();
+
+  /// The projects and playlists opened most recently, newest first (at most 50).
+  List<RecentItem> recentItems() => _reader.recentItems();
+
+  /// Records that [ref] of [kind] was opened (the editor and the playlist screen call this).
+  Future<void> markItemOpened(RecentItemKind kind, String ref) =>
+      store.write((w, now) => w.markItemOpened(kind, ref, now: now));
+
+  /// Takes file [id] off Recents.
+  Future<void> removeRecent(EntryId id) => store.write((w, _) => w.removeRecent(id));
+
+  /// Takes [ref] of [kind] off Recents.
+  Future<void> removeRecentItem(RecentItemKind kind, String ref) =>
+      store.write((w, _) => w.removeRecentItem(kind, ref));
 
   /// Clears Recents.
   Future<void> clearRecents() => store.write((w, _) => w.clearRecents());

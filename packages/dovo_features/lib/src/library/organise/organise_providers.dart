@@ -95,6 +95,22 @@ final recentFilesProvider = Provider<List<FileEntry>>((ref) {
   return organiser.recents();
 });
 
+/// Recents' files with when each was opened, newest first (empty without a store).
+final recentFileOpensProvider = Provider<List<RecentFileOpen<FileEntry>>>((ref) {
+  final organiser = ref.watch(libraryOrganiserProvider);
+  if (organiser == null) return const [];
+  ref.watch(libraryRevisionProvider);
+  return organiser.recentOpens();
+});
+
+/// Recents' projects and playlists, newest first (empty without a store).
+final recentItemsProvider = Provider<List<RecentItem>>((ref) {
+  final organiser = ref.watch(libraryOrganiserProvider);
+  if (organiser == null) return const [];
+  ref.watch(libraryRevisionProvider);
+  return organiser.recentItems();
+});
+
 /// The recents hook: every viewer (photo, PDF, Quick Look, text, the player for a library video)
 /// calls `ref.read(recordLibraryOpenProvider)(entryId)` when it opens a Dovo file. A no-op
 /// without a store; a failed write (a file trashed meanwhile) is ignored.

@@ -31,6 +31,7 @@ import '../model/file_entry.dart';
 import '../model/file_kind.dart';
 import '../model/ids.dart';
 import '../model/source_hint.dart';
+import '../organise/recent_item.dart';
 import '../refs/ref_holder.dart';
 import 'library_faults.dart';
 import 'library_fs.dart';
@@ -408,10 +409,32 @@ final class LibraryWriter {
     });
   }
 
-  /// Clears Recents (the one clear button).
+  /// Clears Recents (the one clear button): files, projects and playlists.
   void clearRecents() {
     _writable();
-    db.execute('DELETE FROM recents');
+    transaction(() {
+      db.execute('DELETE FROM recents');
+      db.execute('DELETE FROM recent_items');
+    });
+  }
+
+  /// Takes entry [id] off Recents (the file itself stays).
+  void removeRecent(EntryId id) {
+    _writable();
+    db.execute('DELETE FROM recents WHERE entry_id = ?', [id.value]);
+  }
+
+  /// Records that [ref] of [kind] (a project id, a playlist name) was opened.
+  void markItemOpened(RecentItemKind kind, String ref, {required DateTime now}) {
+    _writable();
+    db.execute('INSERT OR REPLACE INTO recent_items(item_key, kind, ref, opened_at) VALUES (?, ?, ?, ?)',
+        [RecentItem.keyOf(kind, ref), kind.name, ref, msOf(now)]);
+  }
+
+  /// Takes [ref] of [kind] off Recents.
+  void removeRecentItem(RecentItemKind kind, String ref) {
+    _writable();
+    db.execute('DELETE FROM recent_items WHERE item_key = ?', [RecentItem.keyOf(kind, ref)]);
   }
 
   /// Records [entryId]'s facts.

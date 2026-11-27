@@ -211,7 +211,7 @@ class _RecentPhotosTrayState extends ConsumerState<RecentPhotosTray> {
         mainAxisSize: MainAxisSize.min,
         children: [
           DovoLibrarySectionHeader(
-            'Recent photos',
+            'Photos',
             prominent: true,
             action: DovoButton.text(
               key: const ValueKey('recent-photos-see-all'),

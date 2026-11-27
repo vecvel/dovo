@@ -218,7 +218,7 @@ void main() {
       final calls = _Calls();
       final env = await _pump(tester, _home(calls, slots: _editorSlots()), projects: 5);
       final section = find.byKey(const ValueKey('home-projects'));
-      expect(find.descendant(of: section, matching: find.text('Recent projects')), findsOneWidget);
+      expect(find.descendant(of: section, matching: find.text('Projects')), findsOneWidget);
       expect(find.descendant(of: section, matching: find.byType(HomeProjectCard)), findsNWidgets(2));
       expect(find.descendant(of: section, matching: find.text('Project 0')), findsOneWidget);
       expect(find.descendant(of: section, matching: find.text('Project 2')), findsNothing);

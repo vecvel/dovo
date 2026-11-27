@@ -184,7 +184,7 @@ void main() {
         overrides: projects(8),
       );
       expect(find.byKey(const ValueKey('home-projects')), findsOneWidget);
-      expect(find.descendant(of: find.byKey(const ValueKey('home-projects')), matching: find.text('Recent projects')),
+      expect(find.descendant(of: find.byKey(const ValueKey('home-projects')), matching: find.text('Projects')),
           findsOneWidget);
       expect(find.byKey(const ValueKey('home-projects-see-all')), findsOneWidget);
       expect(homeProjectsOverviewLimit, 2);

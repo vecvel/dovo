@@ -744,18 +744,12 @@ class FilesHomeState extends State<FilesHome> {
           // The Overview's Documents section (§10.3 #6); dropped with the Documents tab in S2.
           documentsOverview: _consumer((context, ref) => HomeDocumentsSection(onOpenEntry: (e) => _openEntry(context, ref, e))),
           favourites: _consumer((context, ref) => FavouritesRow(onOpen: (item) => _openFavourite(context, ref, item))),
-          // Recents sits right under Continue watching and leaves out the videos already there
-          // (owner 2026-11-23).
-          recents: _consumer((context, ref) {
-            final store = ref.watch(libraryStoreProvider);
-            final watching = {for (final r in ref.watch(libraryControllerProvider).recent) r.media.pathOrUri};
-            return RecentFilesSection(
-              onOpen: (e) => _openEntry(context, ref, e),
-              exclude: store == null
-                  ? null
-                  : (e) => e.kind == FileKind.video && watching.contains(store.paths.entryFile(e.id, e.displayName)),
-            );
-          }),
+          // Recents sits right under Continue watching: files (videos too), projects and
+          // playlists, newest first (owner 2026-11-27).
+          recents: _consumer((context, ref) => RecentFilesSection(
+                onOpen: (e) => _openEntry(context, ref, e),
+                onOpenPlaylist: widget.onOpenPlaylist,
+              )),
           selectionBar: (context) => HomeSelectionBar(onOpenPlayer: widget.onOpenPlayer),
         ),
         all: _consumer((context, ref) => AllTab(onOpenEntry: (e) => _openEntry(context, ref, e), actions: _rowActions(context, ref))),
