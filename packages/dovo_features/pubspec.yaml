@@ -18,8 +18,8 @@ dependencies:
   media_kit_video: ^1.2.4
   dovo_domain:
     path: ../dovo_domain
-  dovo_playback:
-    path: ../dovo_playback
+  dovo_player:
+    path: ../dovo_player
   dovo_data:
     path: ../dovo_data
   dovo_ui_kit:

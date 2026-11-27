@@ -377,7 +377,7 @@ dovo/
 ├── lib/                              App root, composition root, router
 ├── packages/
 │   ├── dovo_domain/              Pure Dart player and media models
-│   ├── dovo_playback/              libmpv / media_kit playback engine
+│   ├── dovo_player/              libmpv / media_kit playback engine
 │   ├── dovo_data/                Storage, natural sort, sessions, tools
 │   ├── dovo_ui_kit/              Design system: Figtree, custom components
 │   ├── dovo_platform/            Window, orientation and wakelock bridges

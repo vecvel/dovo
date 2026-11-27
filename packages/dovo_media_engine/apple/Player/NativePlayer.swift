@@ -165,6 +165,9 @@ public final class NativePlayer: NSObject {
   private var eof = false
   private var dropBeforeNs: Int64 = 0
   private var needKeyframe = true
+  /// Video packets seen, for the developer trace (queue only).
+  private var traceVideoPackets = 0
+  private var traceObserver: NSObjectProtocol?
   private var lastEndNs: Int64 = 0
 
   // Shared between the queue and the main thread.
@@ -240,7 +243,18 @@ public final class NativePlayer: NSObject {
     guard !disposed else { return false }
     openFailure = failure.value
     loading = false
-    guard let (demuxer, plan, subtitles, route) = made else { return false }
+    guard let (demuxer, plan, subtitles, route) = made else {
+      NativeTrace.log("open: no plan or no route (unreadable, or no decoder for the video)")
+      return false
+    }
+    if NativeTrace.on {
+      Self.traceOpen(plan, route: route)
+      traceObserver = NotificationCenter.default.addObserver(
+        forName: .AVSampleBufferDisplayLayerFailedToDecode, object: displayLayer, queue: nil) { note in
+        let error = note.userInfo?[AVSampleBufferDisplayLayerFailedToDecodeNotificationErrorKey] as? NSError
+        NativeTrace.log("layer failed to decode: \(error.map { "\($0.domain) \($0.code)" } ?? "-")")
+      }
+    }
     let frameNs = plan.video?.defaultDurationNs ?? 41_708_333
     // The picture path exists from the start, so a mid-stream format change can move to it.
     let sync = synchronizer
@@ -494,6 +508,14 @@ public final class NativePlayer: NSObject {
       lock.unlock()
     }
     if p.track == qVideoTrack {
+      if NativeTrace.on {
+        traceVideoPackets += 1
+        if traceVideoPackets <= 30 || traceVideoPackets % 500 == 0 {
+          NativeTrace.log("video #\(traceVideoPackets) pts=\(p.ptsNs / 1_000_000)ms dts=\(p.dtsNs.map { "\($0 / 1_000_000)ms" } ?? "-") "
+            + "dur=\(p.durationNs.map { "\($0 / 1_000_000)ms" } ?? "-") key=\(p.keyframe) decodeOnly=\(p.decodeOnly) "
+            + "waitKey=\(needKeyframe) \(NativeTrace.hex(p.data, 12))")
+        }
+      }
       if let track = p.format { reconfigureVideo(track) }
       lastEndNs = max(lastEndNs, p.ptsNs + (p.durationNs ?? qVideoFrameNs))
       guard !qVideoOff else { return }
@@ -910,6 +932,12 @@ public final class NativePlayer: NSObject {
     guard opened, !disposed, !castHeld else { return }
     tickCount += 1
     if frameLink == nil { updateSubtitle(force: false) }
+    if NativeTrace.on, tickCount % 10 == 0 {
+      NativeTrace.log("tick clock=\(currentNs / 1_000_000)ms rate=\(synchronizer.rate) layer=\(displayLayer.status.rawValue) "
+        + "ready=\(displayLayer.isReadyForMoreMediaData) flush=\(displayLayer.requiresFlushToResumeDecoding) "
+        + "error=\((displayLayer.error as NSError?).map { "\($0.domain) \($0.code)" } ?? "-") "
+        + "audio=\(audioRenderer.status.rawValue) picture=\(Int(pictureSize.width))x\(Int(pictureSize.height))")
+    }
     if displayLayer.status == .failed || audioRenderer.status == .failed { recover() }
     let now = currentNs
     if !ended, let end = endNs, now >= end - 40_000_000 {
@@ -1468,6 +1496,24 @@ public final class NativePlayer: NSObject {
   }
 
   /// The file's formats as plain names, and how the engine decodes its video.
+  /// The developer trace of what opened and the path the video takes.
+  private static func traceOpen(_ plan: NativeProbe.Plan, route: NativeVideoRoute?) {
+    if let v = plan.video {
+      NativeTrace.log("open video #\(v.number) \(v.codecId) \(v.width)x\(v.height) "
+        + "display=\(v.displayWidth ?? 0)x\(v.displayHeight ?? 0) frameNs=\(v.defaultDurationNs ?? 0) "
+        + "interlaced=\(v.interlaced) bitDepth=\(v.bitDepth ?? 0) colour m=\(v.colour.matrix ?? -1) "
+        + "t=\(v.colour.transfer ?? -1) p=\(v.colour.primaries ?? -1) dv=\(v.dolbyVision?.type ?? "none") "
+        + "stripped=\(v.strippedHeader?.count ?? 0) private=\(NativeTrace.hex(v.codecPrivate, 48))")
+    }
+    for a in plan.audios { NativeTrace.log("open audio #\(a.track.number) \(a.track.codecId) \(a.track.channels)ch") }
+    switch route {
+    case .layer(let format)?:
+      NativeTrace.log("route: compressed frames to the display layer, subtype \(NativeTrace.fourCC(CMFormatDescriptionGetMediaSubType(format)))")
+    case .pipeline(let decoder)?: NativeTrace.log("route: picture pipeline, \(type(of: decoder))")
+    case nil: NativeTrace.log("route: none (audio only)")
+    }
+  }
+
   private static func mediaInfo(reader: MediaReader, plan: NativeProbe.Plan, route: NativeVideoRoute?,
                                 bytes: Int64) -> NativePlayerMediaInfo {
     let video = plan.video
@@ -1505,6 +1551,7 @@ public final class NativePlayer: NSObject {
 
   /// Stops reading and lets go of the renderers and the surface (no state after this).
   public func dispose() {
+    if let traceObserver { NotificationCenter.default.removeObserver(traceObserver) }
     guard !disposed else { return }
     disposed = true
     subtitleIndex?.cancel()

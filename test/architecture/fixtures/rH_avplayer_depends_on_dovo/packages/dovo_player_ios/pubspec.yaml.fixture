@@ -1,6 +1,0 @@
-name: dovo_player_ios
-dependencies:
-  flutter:
-    sdk: flutter
-  dovo_domain:
-    path: ../dovo_domain

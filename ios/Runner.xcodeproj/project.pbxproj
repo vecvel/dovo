@@ -265,6 +265,7 @@
 				E1040A1B2C3D4E5F60710034 /* Embed Foundation Extensions */,
 				3B06AD1E1E4923F5004D2608 /* Thin Binary */,
 				703A4E039868AAA5C3BD797D /* [CP] Embed Pods Frameworks */,
+				BDE73E67CE5B3DBA9A90B0F0 /* [CP] Copy Pods Resources */,
 			);
 			buildRules = (
 			);
@@ -443,6 +444,23 @@
 			shellPath = /bin/sh;
 			shellScript = "/bin/sh \"$FLUTTER_ROOT/packages/flutter_tools/bin/xcode_backend.sh\" build";
 		};
+		BDE73E67CE5B3DBA9A90B0F0 /* [CP] Copy Pods Resources */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+				"${PODS_ROOT}/Target Support Files/Pods-Runner/Pods-Runner-resources-${CONFIGURATION}-input-files.xcfilelist",
+			);
+			name = "[CP] Copy Pods Resources";
+			outputFileListPaths = (
+				"${PODS_ROOT}/Target Support Files/Pods-Runner/Pods-Runner-resources-${CONFIGURATION}-output-files.xcfilelist",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-Runner/Pods-Runner-resources.sh\"\n";
+			showEnvVarsInLog = 0;
+		};
 		EC7887685089555D73A0A34B /* [CP] Check Pods Manifest.lock */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
@@ -594,10 +612,10 @@
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = "$(DOVO_BG_GPU_ENTITLEMENTS_$(DOVO_BG_GPU_ENTITLEMENT))";
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEVELOPMENT_TEAM = 63LNPXAB49;
 				DOVO_BG_GPU_ENTITLEMENT = NO;
 				DOVO_BG_GPU_ENTITLEMENTS_NO = Runner/Runner.entitlements;
 				DOVO_BG_GPU_ENTITLEMENTS_YES = Runner/RunnerBackgroundGpu.entitlements;
-				DEVELOPMENT_TEAM = 63LNPXAB49;
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Dovo;
@@ -793,10 +811,10 @@
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = "$(DOVO_BG_GPU_ENTITLEMENTS_$(DOVO_BG_GPU_ENTITLEMENT))";
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEVELOPMENT_TEAM = 63LNPXAB49;
 				DOVO_BG_GPU_ENTITLEMENT = NO;
 				DOVO_BG_GPU_ENTITLEMENTS_NO = Runner/Runner.entitlements;
 				DOVO_BG_GPU_ENTITLEMENTS_YES = Runner/RunnerBackgroundGpu.entitlements;
-				DEVELOPMENT_TEAM = 63LNPXAB49;
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Dovo;
@@ -825,10 +843,10 @@
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = "$(DOVO_BG_GPU_ENTITLEMENTS_$(DOVO_BG_GPU_ENTITLEMENT))";
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEVELOPMENT_TEAM = 63LNPXAB49;
 				DOVO_BG_GPU_ENTITLEMENT = NO;
 				DOVO_BG_GPU_ENTITLEMENTS_NO = Runner/Runner.entitlements;
 				DOVO_BG_GPU_ENTITLEMENTS_YES = Runner/RunnerBackgroundGpu.entitlements;
-				DEVELOPMENT_TEAM = 63LNPXAB49;
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Dovo;

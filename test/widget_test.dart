@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_domain/dovo_domain.dart';
-import 'package:dovo_playback/dovo_playback.dart';
+import 'package:dovo_player/dovo_player.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo/app.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';

@@ -210,17 +210,10 @@ packages:
       relative: true
     source: path
     version: "1.0.0"
-  dovo_playback:
+  dovo_player:
     dependency: "direct main"
     description:
-      path: "packages/dovo_playback"
-      relative: true
-    source: path
-    version: "1.0.0"
-  dovo_player_ios:
-    dependency: "direct main"
-    description:
-      path: "packages/dovo_player_ios"
+      path: "packages/dovo_player"
       relative: true
     source: path
     version: "1.2.0"

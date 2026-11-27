@@ -27,7 +27,7 @@ import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor_engine/dovo_editor_engine.dart';
 import 'package:dovo_editor_engine/src/mobile_media_access.dart' show MobileMediaAccess;
-import 'package:dovo_playback/dovo_playback.dart';
+import 'package:dovo_player/dovo_player.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_platform/dovo_platform.dart';
 import 'package:dovo_transcription/dovo_transcription.dart' show SpeechModelCatalog;

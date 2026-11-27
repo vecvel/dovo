@@ -1,0 +1,4 @@
+name: dovo_player
+dependencies:
+  flutter:
+    sdk: flutter

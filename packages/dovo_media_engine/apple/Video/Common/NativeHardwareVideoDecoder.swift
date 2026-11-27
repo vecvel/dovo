@@ -112,9 +112,10 @@ final class NativeHardwareVideoDecoder: NativeVideoDecoderSkipping {
   /// Whether [track] carries more than 8 bits per sample: the codec configuration says (hvcC, av1C,
   /// vpcC), else an HDR transfer implies it.
   private static func highBitDepth(_ track: MkvTrack, subtype: CMVideoCodecType) -> Bool {
+    if let depth = track.bitDepth { return depth > 8 }
     if let c = track.codecPrivate.map([UInt8].init) {
       switch subtype {
-      case kCMVideoCodecType_HEVC where c.count > 21: return c[21] & 0x07 > 0 // bitDepthLumaMinus8
+      case kCMVideoCodecType_HEVC where c.count > 17: return c[17] & 0x07 > 0 // bitDepthLumaMinus8
       case 0x6176_3031 where c.count > 2: return c[2] & 0x40 != 0 // av1C high_bitdepth
       case kCMVideoCodecType_VP9 where c.count > 5: return c[5] >> 4 > 8 // vpcC bitDepth
       default: break
@@ -160,6 +161,7 @@ final class NativeHardwareVideoDecoder: NativeVideoDecoderSkipping {
     }
     let status = VTDecompressionSessionDecodeFrame(session, sampleBuffer: sample, flags: [], infoFlagsOut: nil) {
       [weak self] status, _, image, pts, _ in
+      if status != noErr || image == nil { NativeTrace.log("hardware decode status=\(status) image=\(image != nil)") }
       guard status == noErr, let image, let self else { return }
       self.take(image, ptsNs: NativeSamples.ns(pts))
     }
@@ -199,10 +201,11 @@ final class NativeHardwareVideoDecoder: NativeVideoDecoderSkipping {
       kCVPixelBufferMetalCompatibilityKey: true,
     ]
     var made: VTDecompressionSession?
-    guard VTDecompressionSessionCreate(allocator: kCFAllocatorDefault, formatDescription: format,
-                                       decoderSpecification: nil, imageBufferAttributes: attributes as CFDictionary,
-                                       outputCallback: nil, decompressionSessionOut: &made) == noErr,
-          let made else { return false }
+    let status = VTDecompressionSessionCreate(allocator: kCFAllocatorDefault, formatDescription: format,
+                                              decoderSpecification: nil, imageBufferAttributes: attributes as CFDictionary,
+                                              outputCallback: nil, decompressionSessionOut: &made)
+    NativeTrace.log("hardware session \(width)x\(height) out=\(NativeTrace.fourCC(pixelFormat)) status=\(status)")
+    guard status == noErr, let made else { return false }
     session = made
     return true
   }

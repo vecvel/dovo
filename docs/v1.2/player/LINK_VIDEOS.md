@@ -93,7 +93,7 @@ when the app leaves:
 
 Put it where the architecture rules (`test/architecture/dependency_rules_test.dart`, rules 14, 21)
 allow network code. A small new plugin `packages/dovo_downloads` (iOS), registered in those rules
-like `dovo_player_ios` (rule H), is the expected shape. Only the app root, or a wiring file, may
+(rule D), is the expected shape. Only the app root, or a wiring file, may
 import it. Never log URLs (rule 30).
 
 **Flow.**
@@ -141,7 +141,7 @@ Run 2026-11-23 on the Mac (Flutter 3.50, Xcode 27.2), branch `v1.2-wip`, iOS lan
 ### Analyze (`flutter analyze --fatal-infos`; `dart analyze --fatal-infos` for pure Dart packages)
 
 Clean: the app (`lib`, `test`, `integration_test`), `dovo_downloads`, `dovo_features`,
-`dovo_ui_kit`, `dovo_playback`, `dovo_player_ios`, `dovo_platform`, `dovo_data`, `dovo_library`,
+`dovo_ui_kit`, `dovo_player`, `dovo_player`, `dovo_platform`, `dovo_data`, `dovo_library`,
 `dovo_domain`. Swift: `packages/dovo_downloads/ios/Tests/run_xctests.sh ios` type-checks every
 plugin source against Flutter.xcframework.
 
@@ -166,8 +166,8 @@ plugin source against Flutter.xcframework.
 | `test/v12/link_videos/`, `test/architecture/dependency_rules_test.dart`, `test/player_screen_test.dart`, `test/hybrid_player_ui_test.dart`, `test/player_gestures_test.dart`, `test/player_controls_live_test.dart`, `test/now_playing_artwork_test.dart`, `test/v12/wiring/` | all passed except one S5 wiring test (below) |
 | `packages/dovo_downloads` (Dart) | 5 passed |
 | `packages/dovo_downloads` XCTests on the iPhone 17 Pro simulator against `python3 -m http.server` on 127.0.0.1 (`run_xctests.sh sim`) | 8 passed |
-| `packages/dovo_playback` | 120 passed |
-| `packages/dovo_player_ios` | 10 passed |
+| `packages/dovo_player` | 120 passed |
+| `packages/dovo_player` | 10 passed |
 
 `test/v12/wiring/s5_wiring_test.dart` "Settings › Video editor › Fonts and Auto captions are
 reached from the app root" passed at the start of the gate. It failed after a concurrent UI-lane

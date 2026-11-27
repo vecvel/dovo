@@ -137,7 +137,7 @@ Runtime gates still in place: `BGContinuedProcessingTask` behind `#available(iOS
 
 ```
 app root (lib/: main.dart, app.dart, router/)
- ├─ dovo_features ─────────────► dovo_ui_kit, dovo_domain, dovo_data, dovo_playback, dovo_platform   (unchanged deps)
+ ├─ dovo_features ─────────────► dovo_ui_kit, dovo_domain, dovo_data, dovo_player, dovo_platform   (unchanged deps)
  ├─ dovo_editor (NEW, UX)
  │    ├─ dovo_editor_core (NEW, pure Dart)
  │    ├─ dovo_editor_engine_api (NEW, Flutter, no native code) ──► dovo_editor_core
