@@ -25,7 +25,7 @@ Future<T?> showDovoSheet<T>(
   bool isScrollControlled = true,
   bool isDismissible = true,
   bool showDragHandle = true,
-  bool useRootNavigator = true,
+  bool useRootNavigator = false,
   double maxHeightFactor = 0.85,
   EdgeInsetsGeometry padding = const EdgeInsets.fromLTRB(16, 4, 16, 16),
   Color? barrierColor,
@@ -57,7 +57,7 @@ ModalRoute<T> createDovoSheetRoute<T>(
   bool isScrollControlled = true,
   bool isDismissible = true,
   bool showDragHandle = true,
-  bool useRootNavigator = true,
+  bool useRootNavigator = false,
   double maxHeightFactor = 0.85,
   EdgeInsetsGeometry padding = const EdgeInsets.fromLTRB(16, 4, 16, 16),
   Color? barrierColor,
@@ -313,28 +313,21 @@ class _DovoSheetState extends State<_DovoSheet> with SingleTickerProviderStateMi
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    final view = View.maybeOf(context);
-    final dpr = view?.devicePixelRatio ?? media.devicePixelRatio;
-    final viewHeight = view == null ? media.size.height : view.physicalSize.height / dpr;
-    final viewTop = view == null ? 0.0 : view.viewPadding.top / dpr;
     final keyboard = media.viewInsets.bottom;
     // The home indicator's space sits inside the content (it scrolls with it) instead of as a
     // fixed band under it; none while the keyboard lifts the sheet.
     final bottomInset = keyboard > 0 ? 0.0 : math.max(media.padding.bottom, media.viewPadding.bottom);
-    final insetLeft = math.max(media.padding.left, media.viewPadding.left);
-    final insetRight = math.max(media.padding.right, media.viewPadding.right);
+    final view = View.maybeOf(context);
+    final viewTop = view == null ? 0.0 : view.viewPadding.top / view.devicePixelRatio;
+    final topPadding = math.max(viewTop, math.max(media.padding.top, media.viewPadding.top));
+    final overlayTop =
+        (Overlay.maybeOf(context)?.context.findRenderObject() as RenderBox?)?.localToGlobal(Offset.zero).dy ?? 0.0;
+    final topInset = math.max(0.0, topPadding - overlayTop);
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final availableHeight = constraints.hasBoundedHeight ? constraints.maxHeight : media.size.height;
-        final availableWidth = constraints.hasBoundedWidth ? constraints.maxWidth : media.size.width;
-        // Measure from the host Navigator/Overlay's actual bounds rather than assuming it spans
-        // the full screen (a nested Navigator above a bottom tab bar is shorter than size.height),
-        // and still guard the status bar / Dynamic Island when a full-height wrapper stripped
-        // padding.top via MediaQuery.removePadding.
-        final topInset = media.padding.top > 0
-            ? math.max(media.padding.top, viewTop)
-            : (availableHeight >= viewHeight - 1.0 ? math.max(media.viewPadding.top, viewTop) : 0.0);
+        final availableHeight = constraints.maxHeight.isFinite ? constraints.maxHeight : media.size.height;
+        final availableWidth = constraints.maxWidth.isFinite ? constraints.maxWidth : media.size.width;
         final maxHeight = math.max(
           0.0,
           math.min(
@@ -343,19 +336,22 @@ class _DovoSheetState extends State<_DovoSheet> with SingleTickerProviderStateMi
           ),
         );
         // A portrait phone sheet spans the screen; from 600 px it spans the screen minus the page
-        // gutters. A phone in landscape gets a centred sheet at most [landscapePhoneMaxWidth] wide,
-        // as on iOS, so it never runs under the Dynamic Island or the notch even where a
-        // full-screen page (the player) has removed the safe-area padding (owner 2026-11-23). The
-        // content only takes the part of a side inset the sheet still reaches.
+        // gutters. A phone in landscape gets a centred sheet at most [landscapePhoneMaxWidth] wide, as on
+        // iOS, so it never runs under the Dynamic Island or the notch even where a full-screen page (the
+        // player) has removed the safe-area padding (owner 2026-11-23). The content only takes the part
+        // of a side inset the sheet still reaches.
+        final screenWidth = availableWidth;
         final landscapePhone = media.size.shortestSide < 600 && media.size.width > media.size.height;
+        final insetLeft = math.max(media.padding.left, media.viewPadding.left);
+        final insetRight = math.max(media.padding.right, media.viewPadding.right);
         final double sheetWidth;
         if (landscapePhone) {
-          final clear = math.max(DovoSpacing.pageGutter(availableWidth), math.max(insetLeft, insetRight));
-          sheetWidth = math.max(0.0, math.min(landscapePhoneMaxWidth, availableWidth - 2 * clear));
+          final clear = math.max(DovoSpacing.pageGutter(screenWidth), math.max(insetLeft, insetRight));
+          sheetWidth = math.max(0.0, math.min(landscapePhoneMaxWidth, screenWidth - 2 * clear));
         } else {
-          sheetWidth = math.max(0.0, availableWidth - 2 * (availableWidth < 600 ? 0.0 : DovoSpacing.pageGutter(availableWidth)));
+          sheetWidth = math.max(0.0, screenWidth - 2 * (screenWidth < 600 ? 0.0 : DovoSpacing.pageGutter(screenWidth)));
         }
-        final sideGap = (availableWidth - sheetWidth) / 2;
+        final sideGap = (screenWidth - sheetWidth) / 2;
         final sideInsets = EdgeInsets.only(
           left: math.max(0.0, insetLeft - sideGap),
           right: math.max(0.0, insetRight - sideGap),
