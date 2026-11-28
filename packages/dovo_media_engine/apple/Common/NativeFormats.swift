@@ -355,18 +355,11 @@ enum NativeFormats {
       guard let probe = CoreAudioDecoder(track: t) else { return nil }
       return Audio(decoderFactory: { CoreAudioDecoder(track: t) }, passthrough: nil,
                    sampleRate: probe.sampleRate, framesPerPacket: 0, isAac: false, delayNs: 0)
-    case "A_VORBIS":
-      // Dovo's own Vorbis decoder (the three header packets are Xiph-laced in CodecPrivate).
-      guard let config = t.codecPrivate, let probe = VorbisDecoder(codecPrivate: config) else { return nil }
-      return Audio(decoderFactory: { VorbisDecoder(codecPrivate: config) }, passthrough: nil,
+    case "A_VORBIS", "A_MS/ACM":
+      // Vorbis and WMA 7/8/Pro/Lossless/Voice are decoded in Rust; any other ACM tag stays with libmpv.
+      guard let probe = CoreAudioDecoder(track: t) else { return nil }
+      return Audio(decoderFactory: { CoreAudioDecoder(track: t) }, passthrough: nil,
                    sampleRate: probe.sampleRate, framesPerPacket: 0, isAac: false, delayNs: 0)
-    case "A_MS/ACM":
-      // A WAVEFORMATEX in CodecPrivate: WMA 7/8, Pro and Lossless by format tag go to Dovo's own
-      // decoders; any other ACM format stays with libmpv.
-      guard let config = t.codecPrivate, let format = WmaFormat(waveFormat: config),
-            let probe = format.makeDecoder() else { return nil }
-      return Audio(decoderFactory: { format.makeDecoder() }, passthrough: nil, sampleRate: probe.sampleRate,
-                   framesPerPacket: 0, isAac: false, delayNs: 0)
     case "A_MPEG/L1", "A_MPEG/L2":
       // MPEG audio layers I and II: AudioToolbox where the system decodes them, else Dovo's own.
       guard t.sampleRate > 0 else { return nil }

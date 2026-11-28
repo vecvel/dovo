@@ -99,9 +99,10 @@ final class CoreAudioDecoder: NativePcmDecoder {
     let ptr: UnsafePointer<Float>? = packet.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
       dovo_audio_decoder_decode(handle, raw.bindMemory(to: UInt8.self).baseAddress, packet.count, &frames)
     }
+    let outPts = dovo_audio_decoder_output_pts_ns(handle, ptsNs, frames)
     guard let ptr, frames > 0 else { return nil }
     refreshFormatIfChanged()
-    return NativePcm.sample(UnsafeBufferPointer(start: ptr, count: frames * channels), frames: frames, format: outputFormat, ptsNs: ptsNs)
+    return NativePcm.sample(UnsafeBufferPointer(start: ptr, count: frames * channels), frames: frames, format: outputFormat, ptsNs: outPts)
   }
 
   func drain(ptsNs: Int64) -> CMSampleBuffer? {

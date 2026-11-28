@@ -308,6 +308,8 @@ int32_t dovo_audio_decoder_channels(const DovoAudioDecoder *decoder);
 int32_t dovo_audio_decoder_speakers(const DovoAudioDecoder *decoder, uint32_t *out, int32_t cap);
 size_t dovo_audio_decoder_frames_per_packet(const DovoAudioDecoder *decoder);
 int64_t dovo_audio_decoder_pre_roll_ns(const DovoAudioDecoder *decoder);
+int64_t dovo_audio_decoder_output_pts_ns(DovoAudioDecoder *decoder, int64_t input_pts_ns,
+                                         size_t frames);
 
 /// Decodes one compressed packet, returning interleaved float32 PCM (`*out_frames * channels` floats)
 /// valid until the next call on `decoder`, or NULL when nothing is produced.

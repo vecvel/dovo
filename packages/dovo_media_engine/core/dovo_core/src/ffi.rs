@@ -1123,6 +1123,24 @@ pub unsafe extern "C" fn dovo_audio_decoder_pre_roll_ns(decoder: *const DovoAudi
 }
 
 /// # Safety
+/// `decoder` must be valid from `dovo_audio_decoder_open`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_audio_decoder_output_pts_ns(
+    decoder: *mut DovoAudioDecoder,
+    input_pts_ns: i64,
+    frames: usize,
+) -> i64 {
+    if decoder.is_null() {
+        return input_pts_ns;
+    }
+    let d = unsafe { &mut *decoder };
+    if d.failed {
+        return input_pts_ns;
+    }
+    guard(input_pts_ns, || d.inner.output_pts_ns(input_pts_ns, frames))
+}
+
+/// # Safety
 /// `decoder`, `data` (or `len == 0`), and `out_frames` must be valid.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_audio_decoder_decode(

@@ -1,11 +1,14 @@
 //! Portable software audio decoders outputting interleaved `f32` PCM with CoreAudio-compatible
 //! speaker labels.
 
+pub mod bits;
 pub mod mdct;
 pub mod mpeg;
 pub mod pcm;
 pub mod real;
 pub mod speakers;
+pub mod vorbis;
+pub mod wma;
 
 use crate::media::Track;
 
@@ -20,6 +23,10 @@ pub trait AudioDecoder: Send {
     }
     fn pre_roll_ns(&self) -> i64 {
         0
+    }
+    /// Adjusts an input packet timestamp when packets are laced or buffered across packets.
+    fn output_pts_ns(&mut self, input_pts_ns: i64, _frames: usize) -> i64 {
+        input_pts_ns
     }
     /// Decodes one compressed packet, returning interleaved `f32` samples (`frames * channels`).
     fn decode(&mut self, packet: &[u8]) -> Option<&[f32]>;
@@ -55,6 +62,15 @@ pub fn open(track: &Track) -> Option<Box<dyn AudioDecoder>> {
                 .map(|d| Box::new(d) as Box<dyn AudioDecoder>)
         }
         id if id.starts_with("A_REAL/") => real::open(track),
+        "A_VORBIS" => track
+            .codec_private
+            .as_deref()
+            .and_then(vorbis::VorbisDecoder::from_codec_private)
+            .map(|d| Box::new(d) as Box<dyn AudioDecoder>),
+        "A_MS/ACM" => track
+            .codec_private
+            .as_deref()
+            .and_then(wma::open_wave_format),
         _ => None,
     }
 }
