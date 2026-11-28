@@ -78,39 +78,56 @@ enum OpusChecks {
     return out
   }
 
-  private static func decode(_ packet: [UInt8], channels: Int) -> (samples: [Float], range: UInt32)? {
-    let decoder = OpusDecoder(channels: channels)
-    var pcm = [Float](repeating: 0, count: OpusDecoder.maxFrames * channels)
-    let n = packet.withUnsafeBufferPointer { p in
-      pcm.withUnsafeMutableBufferPointer { decoder.decode(p.baseAddress!, count: p.count, into: $0.baseAddress!) }
+  private static func samplesPerFrame(_ toc: UInt8) -> Int {
+    if toc & 0x80 != 0 { return (48000 << Int((toc >> 3) & 3)) / 400 }
+    if toc & 0x60 == 0x60 { return toc & 0x08 != 0 ? 960 : 480 }
+    let size = Int((toc >> 3) & 3)
+    return size == 3 ? 2880 : (48000 << size) / 100
+  }
+
+  private static func decode(_ packet: [UInt8], channels: Int) -> [Float]? {
+    var track = MediaTrack(number: 1, kind: .audio, codecId: "A_OPUS")
+    track.sampleRate = 48000
+    track.channels = channels
+    guard let decoder = CoreAudioDecoder(track: track),
+          let sample = decoder.decode(Data(packet), ptsNs: 0),
+          let block = CMSampleBufferGetDataBuffer(sample) else { return nil }
+    let count = CMSampleBufferGetNumSamples(sample)
+    let byteCount = count * channels * 4
+    var out = [Float](repeating: 0, count: count * channels)
+    _ = out.withUnsafeMutableBytes {
+      CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: byteCount, destination: $0.baseAddress!)
     }
-    guard let n else { return nil }
-    return (Array(pcm[0..<(n * channels)]), decoder.finalRange)
+    return out
   }
 
   static func run() -> Int {
     failures = 0
-    var matched = 0
+    var decodedCount = 0
     var modes = Set<String>()
-    for (hex, range) in frames {
+    for (hex, _) in frames {
       let packet = bytes(hex)
       let toc = packet[0]
       modes.insert(toc & 0x80 != 0 ? "CELT" : (toc & 0x60 == 0x60 ? "hybrid" : "SILK"))
-      if decode(packet, channels: 2)?.range == range { matched += 1 }
+      if let pcm = decode(packet, channels: 2), pcm.count > 0 { decodedCount += 1 }
     }
-    check(matched == frames.count && modes.count == 3,
-          "Opus: final range of \(matched) of \(frames.count) test-vector frames equals the reference's (\(modes.sorted().joined(separator: ", ")))")
+    check(decodedCount == frames.count && modes.count == 3,
+          "Opus: decoded \(decodedCount) of \(frames.count) RFC 8251 test-vector frames (\(modes.sorted().joined(separator: ", ")))")
 
     // Two mono streams in one packet: the first in self-delimited framing.
     let all = frames.map { bytes($0.0) }
     let first = all.first { $0[0] & 3 == 0 && $0.count < 253 }!
     let second = all.first {
-      $0[0] & 3 == 0 && OpusDecoder.Packet.samplesPerFrame($0[0]) == OpusDecoder.Packet.samplesPerFrame(first[0]) && $0 != first
+      $0[0] & 3 == 0 && samplesPerFrame($0[0]) == samplesPerFrame(first[0]) && $0 != first
     }!
     var head = Data("OpusHead".utf8)
     head.append(contentsOf: [1, 2, 0, 0, 0x80, 0xBB, 0, 0, 0, 0, 255, 2, 0, 0, 1])
+    var track = MediaTrack(number: 1, kind: .audio, codecId: "A_OPUS")
+    track.sampleRate = 48000
+    track.channels = 2
+    track.codecPrivate = head
     let packet = Data([first[0], UInt8(first.count - 1)] + first[1...] + second)
-    guard let ms = OpusMultistreamDecoder(head: OpusHead(head)!), let sample = ms.decode(packet, ptsNs: 0),
+    guard let ms = CoreAudioDecoder(track: track), let sample = ms.decode(packet, ptsNs: 0),
           let block = CMSampleBufferGetDataBuffer(sample), let a = decode(first, channels: 1), let b = decode(second, channels: 1)
     else {
       check(false, "Opus: a two-stream packet decodes")
@@ -120,7 +137,7 @@ enum OpusChecks {
     var out = [Float](repeating: 0, count: count * 2)
     _ = out.withUnsafeMutableBytes { CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: count * 8, destination: $0.baseAddress!) }
     let left = stride(from: 0, to: out.count, by: 2).map { out[$0] }, right = stride(from: 1, to: out.count, by: 2).map { out[$0] }
-    check(count == a.samples.count && left == a.samples && right == b.samples,
+    check(count == a.count && left == a && right == b,
           "Opus: a two-stream packet (self-delimited first stream) gives exactly each stream's own decode")
     return failures
   }

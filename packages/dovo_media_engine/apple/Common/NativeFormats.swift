@@ -331,12 +331,11 @@ enum NativeFormats {
       cookies = info.cookies
       passthrough = false
     case "A_OPUS":
-      // Dovo's own Opus decoder for every mapping family: mono / stereo (family 0), multichannel
-      // (RFC 7845 families 1 and 255) and ambisonics (RFC 8486 families 2 and 3).
-      guard let head = t.codecPrivate.flatMap(OpusHead.init) ?? OpusHead(channels: t.channels),
-            OpusMultistreamDecoder(head: head) != nil else { return nil }
-      return Audio(decoderFactory: { OpusMultistreamDecoder(head: head) }, passthrough: nil, sampleRate: 48000,
-                   framesPerPacket: 960, isAac: false, delayNs: t.codecDelayNs)
+      // Opus across all mapping families (0, 1, 255, and ambisonics 2/3) is decoded in Rust.
+      guard let probe = CoreAudioDecoder(track: t) else { return nil }
+      return Audio(decoderFactory: { CoreAudioDecoder(track: t) }, passthrough: nil,
+                   sampleRate: probe.sampleRate, framesPerPacket: probe.framesPerPacket,
+                   isAac: false, delayNs: t.codecDelayNs)
     case "A_TRUEHD", "A_MLP":
       // Dovo's own decoder (the speaker layout comes from the stream's first major sync).
       guard t.sampleRate > 0, t.channels > 0 else { return nil }

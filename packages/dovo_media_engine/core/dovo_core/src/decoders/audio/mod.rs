@@ -4,6 +4,7 @@
 pub mod bits;
 pub mod mdct;
 pub mod mpeg;
+pub mod opus;
 pub mod pcm;
 pub mod real;
 pub mod speakers;
@@ -71,6 +72,11 @@ pub fn open(track: &Track) -> Option<Box<dyn AudioDecoder>> {
             .codec_private
             .as_deref()
             .and_then(wma::open_wave_format),
+        "A_OPUS" => opus::OpusMultistreamDecoder::from_track(
+            track.codec_private.as_deref(),
+            track.channels.max(0) as usize,
+        )
+        .map(|d| Box::new(d) as Box<dyn AudioDecoder>),
         _ => None,
     }
 }
