@@ -33,6 +33,9 @@ class _DovoMarqueeTextState extends State<DovoMarqueeText> with SingleTickerProv
   static const Duration _startPause = Duration(milliseconds: 1400);
   static const Duration _endPause = Duration(milliseconds: 1200);
   static const Duration _resetFade = Duration(milliseconds: 240);
+  static const int _fadeSteps = 16;
+
+  static double _smoothTail(double t) => t * t * (3 - 2 * t);
 
   late final AnimationController _controller = AnimationController(vsync: this);
   double _travel = 0;
@@ -126,18 +129,38 @@ class _DovoMarqueeTextState extends State<DovoMarqueeText> with SingleTickerProv
             animation: _controller,
             builder: (context, child) {
               final frame = _evaluate(_controller.value);
-              final maxFade = math.min(widget.fadeWidth, maxWidth * 0.22);
-              final maxFraction = (maxFade / maxWidth).clamp(0.0, 0.22);
-              final leftProgress = maxFade <= 0 ? 0.0 : (frame.offset / maxFade).clamp(0.0, 1.0);
-              final rightProgress = maxFade <= 0 ? 0.0 : ((travel - frame.offset) / maxFade).clamp(0.0, 1.0);
-              final leftStop = maxFraction * leftProgress;
-              final rightStop = 1.0 - maxFraction * rightProgress;
-
-              final solid = DovoColors.maskOpaque.withValues(alpha: frame.opacity);
-              final midAlpha = DovoColors.maskOpaque.withValues(alpha: frame.opacity * 0.45);
-              final leftEdge = DovoColors.maskOpaque.withValues(alpha: frame.opacity * (1.0 - leftProgress));
-              final rightEdge = DovoColors.maskOpaque.withValues(alpha: frame.opacity * (1.0 - rightProgress));
+              final leftMaxFade = math.min(widget.fadeWidth, maxWidth * 0.25);
+              final rightMaxFade = math.min(DovoSpacing.sm, maxWidth * 0.12);
+              final leftProgress = leftMaxFade <= 0 ? 0.0 : (frame.offset / leftMaxFade).clamp(0.0, 1.0);
+              final rightProgress = rightMaxFade <= 0 ? 0.0 : ((travel - frame.offset) / rightMaxFade).clamp(0.0, 1.0);
+              final leftStop = ((leftMaxFade * leftProgress) / maxWidth).clamp(0.0, 0.25);
+              final rightStop = 1.0 - ((rightMaxFade * rightProgress) / maxWidth).clamp(0.0, 0.12);
               final needsMask = leftProgress > 0 || rightProgress > 0 || frame.opacity < 1;
+
+              final stops = <double>[];
+              final colors = <Color>[];
+              if (leftStop > 0.001) {
+                for (var i = 0; i <= _fadeSteps; i++) {
+                  final t = i / _fadeSteps;
+                  final alpha = 1.0 - leftProgress * (1.0 - _smoothTail(t));
+                  stops.add(leftStop * t);
+                  colors.add(DovoColors.maskOpaque.withValues(alpha: frame.opacity * alpha));
+                }
+              } else {
+                stops.add(0.0);
+                colors.add(DovoColors.maskOpaque.withValues(alpha: frame.opacity));
+              }
+              if (rightStop < 0.999) {
+                for (var i = 0; i <= _fadeSteps; i++) {
+                  final t = i / _fadeSteps;
+                  final alpha = 1.0 - rightProgress * (1.0 - _smoothTail(1.0 - t));
+                  stops.add(rightStop + (1.0 - rightStop) * t);
+                  colors.add(DovoColors.maskOpaque.withValues(alpha: frame.opacity * alpha));
+                }
+              } else {
+                stops.add(1.0);
+                colors.add(DovoColors.maskOpaque.withValues(alpha: frame.opacity));
+              }
 
               Widget content = Transform.translate(
                 offset: Offset(-frame.offset, 0),
@@ -154,22 +177,8 @@ class _DovoMarqueeTextState extends State<DovoMarqueeText> with SingleTickerProv
                 content = ShaderMask(
                   blendMode: BlendMode.modulate,
                   shaderCallback: (bounds) => LinearGradient(
-                    colors: [
-                      leftEdge,
-                      if (leftProgress > 0) midAlpha else solid,
-                      solid,
-                      solid,
-                      if (rightProgress > 0) midAlpha else solid,
-                      rightEdge,
-                    ],
-                    stops: [
-                      0.0,
-                      leftStop * 0.45,
-                      leftStop,
-                      rightStop,
-                      rightStop + (1.0 - rightStop) * 0.55,
-                      1.0,
-                    ],
+                    colors: colors,
+                    stops: stops,
                   ).createShader(bounds),
                   child: content,
                 );
