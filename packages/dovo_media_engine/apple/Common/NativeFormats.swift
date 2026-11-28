@@ -381,9 +381,12 @@ enum NativeFormats {
       asbd.mFormatID = kAudioFormatAppleLossless
       cookies = [config]
       passthrough = false
+    case "A_REAL/COOK", "A_REAL/ATRC", "A_REAL/14_4", "A_REAL/28_8", "A_REAL/SIPR":
+      guard let probe = CoreAudioDecoder(track: t) else { return nil }
+      return Audio(decoderFactory: { CoreAudioDecoder(track: t) }, passthrough: nil,
+                   sampleRate: probe.sampleRate, framesPerPacket: probe.framesPerPacket, isAac: false, delayNs: 0)
     case let id where id.hasPrefix("A_REAL/"):
-      // RealAudio: Dovo's own decoders (RealMediaCodecs).
-      return RealMediaCodecs.audio(t)
+      return nil
     default:
       return nil
     }

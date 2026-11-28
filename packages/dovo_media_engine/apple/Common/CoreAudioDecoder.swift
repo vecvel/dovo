@@ -9,6 +9,7 @@ final class CoreAudioDecoder: NativePcmDecoder {
   private(set) var channels: Int
   private(set) var outputFormat: CMAudioFormatDescription
   private var lastSpeakers: [UInt32] = []
+  let framesPerPacket: Int
   let preRollNs: Int64
 
   convenience init?(track t: MediaTrack) {
@@ -56,6 +57,7 @@ final class CoreAudioDecoder: NativePcmDecoder {
     self.channels = sp.count
     self.lastSpeakers = sp
     self.outputFormat = format
+    self.framesPerPacket = Int(dovo_audio_decoder_frames_per_packet(handle))
     self.preRollNs = dovo_audio_decoder_pre_roll_ns(handle)
   }
 

@@ -4,6 +4,7 @@
 pub mod mdct;
 pub mod mpeg;
 pub mod pcm;
+pub mod real;
 pub mod speakers;
 
 use crate::media::Track;
@@ -14,6 +15,9 @@ pub trait AudioDecoder: Send {
     fn channels(&self) -> usize;
     /// Speaker positions (`speakers::*`, matching Apple `NativeSpeaker.rawValue`) of the interleaved output.
     fn speakers(&self) -> &[u32];
+    fn frames_per_packet(&self) -> usize {
+        0
+    }
     fn pre_roll_ns(&self) -> i64 {
         0
     }
@@ -50,6 +54,7 @@ pub fn open(track: &Track) -> Option<Box<dyn AudioDecoder>> {
             mpeg::MpegAudioLayer12Decoder::new(track.sample_rate, ch)
                 .map(|d| Box::new(d) as Box<dyn AudioDecoder>)
         }
+        id if id.starts_with("A_REAL/") => real::open(track),
         _ => None,
     }
 }

@@ -1105,6 +1105,16 @@ pub unsafe extern "C" fn dovo_audio_decoder_speakers(
 /// # Safety
 /// `decoder` must be valid from `dovo_audio_decoder_open`.
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_audio_decoder_frames_per_packet(decoder: *const DovoAudioDecoder) -> usize {
+    if decoder.is_null() {
+        return 0;
+    }
+    unsafe { &*decoder }.inner.frames_per_packet()
+}
+
+/// # Safety
+/// `decoder` must be valid from `dovo_audio_decoder_open`.
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_audio_decoder_pre_roll_ns(decoder: *const DovoAudioDecoder) -> i64 {
     if decoder.is_null() {
         return 0;

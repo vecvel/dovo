@@ -306,6 +306,7 @@ double dovo_audio_decoder_sample_rate(const DovoAudioDecoder *decoder);
 int32_t dovo_audio_decoder_channels(const DovoAudioDecoder *decoder);
 /// Copies CoreAudio `AudioChannelLabel` speaker values into `out[0..cap]`; returns total count.
 int32_t dovo_audio_decoder_speakers(const DovoAudioDecoder *decoder, uint32_t *out, int32_t cap);
+size_t dovo_audio_decoder_frames_per_packet(const DovoAudioDecoder *decoder);
 int64_t dovo_audio_decoder_pre_roll_ns(const DovoAudioDecoder *decoder);
 
 /// Decodes one compressed packet, returning interleaved float32 PCM (`*out_frames * channels` floats)
