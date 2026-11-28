@@ -4,6 +4,7 @@
 pub mod aac;
 pub mod audio_frames;
 pub mod bits;
+pub mod directshow;
 pub mod inflate;
 pub mod latm;
 pub mod lzo;
@@ -12,6 +13,7 @@ pub mod nal;
 pub mod opus;
 pub mod order;
 pub mod real_audio;
+pub mod riff;
 pub mod signals;
 pub mod sniff;
 pub mod teletext;

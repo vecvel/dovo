@@ -330,7 +330,11 @@ lock-screen controls, on the same engine and the same audio session as video.
             27 000 fuzz mutations over 9 TS/PS seeds: 0 finds); `MpegTsDemuxer.swift`,
             `MpegPsDemuxer.swift`, `LatmFraming.swift`, `TeletextSubtitleDecoder.swift`,
             `Containers/Disc/*` removed.
-      - [ ] AVI, ASF, WTV · MP4, elementary streams, MXF.
+      - [x] AVI, ASF and WTV readers in Rust (216/216 AVI/ASF/WTV parity identical; 30 000 fuzz
+            mutations over 10 AVI/ASF/WMA/WMV/WTV seeds: 0 finds after ASF payload-slice fix);
+            `AviDemuxer.swift`, `AsfDemuxer.swift`, `WtvDemuxer.swift`, `DirectShowFormats.swift`
+            removed.
+      - [ ] MP4, elementary streams, MXF.
       - [ ] Audio decoders, then video decoders.
 - [ ] `dovo_media_engine/android/` (Kotlin + JNI) over the core and `dovo_player/android/`, the
       Kotlin side of the same Pigeon contract; the Android libmpv fallback leaves format by format

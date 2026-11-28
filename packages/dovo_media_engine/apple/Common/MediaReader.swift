@@ -239,13 +239,13 @@ enum MediaReaders {
     case .matroska: return CoreMediaReader.open(source, container: .matroska, extension: ext, reopen: reopen)
     case .mpegTs: return CoreMediaReader.open(source, container: .mpegTs, extension: ext, reopen: reopen)
     case .mpegPs: return CoreMediaReader.open(source, container: .mpegPs, extension: ext, reopen: reopen)
-    case .avi: return AviDemuxer(source: source)
+    case .avi: return CoreMediaReader.open(source, container: .avi, extension: ext, reopen: reopen)
     case .flv: return CoreMediaReader.open(source, container: .flv, extension: ext, reopen: reopen)
     case .ogg: return CoreMediaReader.open(source, container: .ogg, extension: ext, reopen: reopen)
-    case .asf: return AsfDemuxer(source: source)
+    case .asf: return CoreMediaReader.open(source, container: .asf, extension: ext, reopen: reopen)
     case .mp4: return Mp4Demuxer(source: source)
     case .mxf: return MxfDemuxer(source: source)
-    case .wtv: return WtvDemuxer(source: source)
+    case .wtv: return CoreMediaReader.open(source, container: .wtv, extension: ext, reopen: reopen)
     case .elementary, .audioFile: return ElementaryStreams.open(source, extension: ext, reopen: reopen)
     case .realMedia: return CoreMediaReader.open(source, container: .realMedia, extension: ext, reopen: reopen)
     case nil:
@@ -273,10 +273,10 @@ enum MediaReaders {
     if at(0, Array("RIFF".utf8)), at(8, Array("AVI ".utf8)) || at(8, Array("AVIX".utf8)) { return .avi }
     if at(0, Array("FLV".utf8)), head.count > 3, head[3] == 1 { return .flv }
     if at(0, Array("OggS".utf8)) { return .ogg }
-    if at(0, AsfDemuxer.headerGuid) { return .asf }
+    if at(0, [0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11, 0xA6, 0xD9, 0x00, 0xAA, 0x00, 0x62, 0xCE, 0x6C]) { return .asf }
     if at(0, [0x00, 0x00, 0x01, 0xBA]) { return .mpegPs }
     if at(0, MxfDemuxer.partitionPrefix) { return .mxf }
-    if at(0, WtvDemuxer.signature) { return .wtv }
+    if at(0, [0xB7, 0xD8, 0x00, 0x20, 0x37, 0x49, 0xDA, 0x11, 0xA6, 0x4E, 0x00, 0x07, 0xE9, 0x5E, 0xAD, 0x8D]) { return .wtv }
     if ["RIFF", "RF64", "BW64"].contains(where: { at(0, Array($0.utf8)) }), at(8, Array("WAVE".utf8)) { return .audioFile }
     if at(0, Array("FORM".utf8)), at(8, Array("AIFF".utf8)) || at(8, Array("AIFC".utf8)) { return .audioFile }
     if at(0, Array("caff".utf8)) || at(0, Array("riff".utf8)) { return .audioFile }

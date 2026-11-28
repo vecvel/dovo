@@ -1191,20 +1191,20 @@ impl Reader for MpegPsReader {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum AssemblerCodec {
+pub(crate) enum AssemblerCodec {
     Mpeg12,
     Mpeg4,
     H264,
     Hevc,
 }
 
-struct AccessUnit {
-    bytes: Vec<u8>,
-    pts: Option<i64>,
-    dts: Option<i64>,
+pub(crate) struct AccessUnit {
+    pub(crate) bytes: Vec<u8>,
+    pub(crate) pts: Option<i64>,
+    pub(crate) dts: Option<i64>,
 }
 
-struct PsVideoAssembler {
+pub(crate) struct PsVideoAssembler {
     codec: AssemblerCodec,
     buffer: Vec<u8>,
     marks: VecDeque<(usize, i64, Option<i64>)>,
@@ -1216,7 +1216,7 @@ struct PsVideoAssembler {
 }
 
 impl PsVideoAssembler {
-    fn new(codec: AssemblerCodec) -> PsVideoAssembler {
+    pub(crate) fn new(codec: AssemblerCodec) -> PsVideoAssembler {
         PsVideoAssembler {
             codec,
             buffer: Vec::new(),
@@ -1229,7 +1229,7 @@ impl PsVideoAssembler {
         }
     }
 
-    fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) {
         self.buffer.clear();
         self.marks.clear();
         self.au_start = None;
@@ -1239,7 +1239,7 @@ impl PsVideoAssembler {
         self.scan_from = 0;
     }
 
-    fn push(&mut self, bytes: &[u8], pts: Option<i64>, dts: Option<i64>) -> Vec<AccessUnit> {
+    pub(crate) fn push(&mut self, bytes: &[u8], pts: Option<i64>, dts: Option<i64>) -> Vec<AccessUnit> {
         if let Some(pts) = pts {
             self.marks.push_back((self.buffer.len(), pts, dts));
         }
@@ -1339,7 +1339,7 @@ impl PsVideoAssembler {
         self.au_start.map(|s| self.buffer[s..].to_vec())
     }
 
-    fn flush(&mut self) -> Option<AccessUnit> {
+    pub(crate) fn flush(&mut self) -> Option<AccessUnit> {
         let s = self.au_start?;
         if !self.has_picture || s >= self.buffer.len() {
             return None;

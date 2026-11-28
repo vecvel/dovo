@@ -73,3 +73,74 @@ pub fn detect(frame: &[u8]) -> Option<Sniffed> {
     }
     None
 }
+
+/// Metadata and configuration extracted from an MPEG-1/2 video sequence header.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MpegSequence {
+    pub width: i64,
+    pub height: i64,
+    pub rate: Option<f64>,
+    pub mpeg2: bool,
+    pub display_width: Option<i64>,
+    pub header: Vec<u8>,
+}
+
+/// The first MPEG-1/2 sequence header of `b`.
+pub fn mpeg_sequence(b: &[u8]) -> Option<MpegSequence> {
+    let mut at = None;
+    let mut i = 0usize;
+    while i + 3 < b.len() {
+        if b[i] == 0 && b[i + 1] == 0 && b[i + 2] == 1 && b[i + 3] == 0xB3 {
+            at = Some(i + 3);
+            break;
+        }
+        i += 1;
+    }
+    let at = at?;
+    if at + 8 > b.len() {
+        return None;
+    }
+    let width = ((b[at + 1] as i64) << 4) | ((b[at + 2] as i64) >> 4);
+    let height = (((b[at + 2] & 0x0F) as i64) << 8) | (b[at + 3] as i64);
+    let aspect = (b[at + 4] >> 4) as usize;
+    let rate_code = (b[at + 4] & 0x0F) as usize;
+    const RATES: [f64; 9] = [0.0, 24000.0 / 1001.0, 24.0, 25.0, 30000.0 / 1001.0, 30.0, 50.0, 60000.0 / 1001.0, 60.0];
+    let mut end = b.len();
+    let mut mpeg2 = false;
+    let mut j = at + 8;
+    while j + 3 < b.len() {
+        if b[j] == 0 && b[j + 1] == 0 && b[j + 2] == 1 {
+            let c = b[j + 3];
+            if c == 0xB5 && j + 4 < b.len() && (b[j + 4] >> 4) == 1 {
+                mpeg2 = true;
+            }
+            if c == 0xB8 || c == 0x00 {
+                end = j;
+                break;
+            }
+            j += 3;
+        } else {
+            j += 1;
+        }
+    }
+    if width <= 0 || height <= 0 {
+        return None;
+    }
+    let mut display_width = None;
+    if mpeg2 {
+        let ratio = match aspect {
+            2 => Some(4.0 / 3.0),
+            3 => Some(16.0 / 9.0),
+            4 => Some(2.21),
+            _ => None,
+        };
+        if let Some(ratio) = ratio {
+            display_width = Some((height as f64 * ratio).round() as i64);
+        }
+    }
+    if display_width == Some(width) {
+        display_width = None;
+    }
+    let rate = if rate_code > 0 && rate_code < RATES.len() { Some(RATES[rate_code]) } else { None };
+    Some(MpegSequence { width, height, rate, mpeg2, display_width, header: b[at - 3..end].to_vec() })
+}
