@@ -156,4 +156,28 @@ void main() {
       expect(tester.getTopLeft(find.text('Sort by')).dy - line(tester), closeTo(12, 0.5));
     });
   });
+
+  testWidgets('sheet inner MediaQuery clears top padding and max height keeps xs gap below status bar', (tester) async {
+    final context = await _pumpHost(tester);
+    double? innerTop;
+    showDovoSheet<void>(
+      context,
+      title: 'Move to',
+      maxHeightFactor: 1.0,
+      builder: (sheetContext) {
+        innerTop = MediaQuery.paddingOf(sheetContext).top;
+        return ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 1200),
+          child: const Text('First item'),
+        );
+      },
+    );
+    await tester.pumpAndSettle();
+    expect(innerTop, 0);
+    // 874 - top(62) - DovoSpacing.xs(4) = 808 -> outer sheet container sits at y = 66.
+    final sheetBox = find.byWidgetPredicate(
+      (w) => w is ConstrainedBox && w.constraints.maxHeight == 874 - 62 - DovoSpacing.xs,
+    );
+    expect(tester.getTopLeft(sheetBox).dy, closeTo(62 + DovoSpacing.xs, 1.0));
+  });
 }

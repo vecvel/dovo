@@ -13,6 +13,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dovo/app.dart';
+import 'package:dovo_data/dovo_data.dart' show LibraryStorage;
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/links.dart';
@@ -375,6 +376,54 @@ void main() {
       expect(played, hasLength(1));
       expect(played.single.pathOrUri, '/tmp/shared/clip.mp4');
       expect(played.single.recordHistory, isFalse);
+    });
+
+    testWidgets('openPickedFiles routes documents directly and plays videos without copying into Imported', (tester) async {
+      final docsDir = Directory('${cache.path}/docs')..createSync();
+      final storage = LibraryStorage(isMobile: true, documentsDirectory: () async => docsDir);
+      final clipA = File('${cache.path}/a.mp4')..writeAsBytesSync(const [1, 2]);
+      final clipB = File('${cache.path}/b.mkv')..writeAsBytesSync(const [3, 4]);
+      final doc = File('${cache.path}/report.pdf')..writeAsBytesSync(const [0x25, 0x50, 0x44, 0x46]);
+
+      List<MediaRef>? queue;
+      late BuildContext hostContext;
+      late WidgetRef hostRef;
+      await tester.pumpWidget(ProviderScope(
+        overrides: [linkDocumentOpenerProvider.overrideWithValue(documents.open)],
+        child: MaterialApp(
+          home: Consumer(
+            builder: (context, ref, _) {
+              hostContext = context;
+              hostRef = ref;
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      ));
+
+      await tester.runAsync(() => openPickedFiles(
+            hostContext,
+            hostRef.read,
+            [clipA.path, clipB.path],
+            play: (q) => queue = q,
+            storage: storage,
+          ));
+      expect(queue?.map((m) => m.pathOrUri).toList(), [clipA.path, clipB.path]);
+      expect(queue?.every((m) => !m.recordHistory), isTrue);
+      expect(Directory('${docsDir.path}/Imported').existsSync(), isFalse);
+
+      unawaited(openPickedFiles(
+        hostContext,
+        hostRef.read,
+        [doc.path],
+        play: (q) => queue = q,
+        storage: storage,
+      ));
+      await tester.pump();
+      expect(documents.opened.single.path, doc.path);
+      expect(Directory('${docsDir.path}/Imported').existsSync(), isFalse);
+      documents.close();
+      await tester.pump();
     });
   });
 }

@@ -17,7 +17,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:dovo_data/dovo_data.dart' show LibraryRepository;
+import 'package:dovo_data/dovo_data.dart' show LibraryRepository, LibraryStorage;
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
@@ -250,6 +250,41 @@ Future<bool> openSharedFiles(BuildContext context, LinkReader read, List<LinkFil
     await saves.settled();
   }
   return true;
+}
+
+/// Opens local files picked via Open file directly without copying into `<Documents>/Imported`:
+/// photos open in the photo viewer and documents in the document viewer (each with Save to Dovo);
+/// videos and audio go to [play] (omitting transient mobile temp copies from Continue Watching
+/// unless already inside Dovo's Documents folder).
+Future<bool> openPickedFiles(
+  BuildContext context,
+  LinkReader read,
+  List<String> paths, {
+  required void Function(List<MediaRef> queue) play,
+  LibraryStorage? storage,
+}) async {
+  if (paths.isEmpty) return false;
+  final files = [
+    for (final p in paths) LinkFile(path: p, name: _fileNameOf(p), url: p),
+  ];
+  final firstKind = classify(fileName: files.first.name).kind;
+  if (firstKind == FileKind.photo || firstKind == FileKind.document) {
+    return openSharedFiles(context, read, files, play: (m) => play([m]));
+  }
+  final store = storage ?? LibraryStorage();
+  final refs = <MediaRef>[
+    for (final p in paths)
+      LibraryRepository.mediaRefForFile(p).copyWith(
+        recordHistory: !store.isMobile || await store.isInDeviceDirectory(p),
+      ),
+  ];
+  play(refs);
+  return false;
+}
+
+String _fileNameOf(String path) {
+  final i = path.lastIndexOf(RegExp(r'[/\\]'));
+  return i >= 0 && i + 1 < path.length ? path.substring(i + 1) : path;
 }
 
 Future<void> _openDocument(BuildContext context, LinkReader read, LinkFile file, {_Saves? saves}) async {

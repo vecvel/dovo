@@ -144,24 +144,37 @@ Future<FolderChoice?> showFolderPicker(BuildContext context, List<FolderChoice> 
       title: title,
       builder: (sheetContext) => choices.isEmpty
           ? const DovoEmptyState(icon: DovoIcons.folderOff, title: 'No folders yet')
-          : ListView(
+          : Column(
               key: const ValueKey('file-folder-picker'),
-              shrinkWrap: true,
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final c in choices)
+                if (current != null && choices.every((c) => c.id == current))
                   Padding(
-                    padding: EdgeInsets.only(left: DovoSpacing.md * c.depth.clamp(0, 4)),
-                    child: DovoListTile(
-                      key: ValueKey('file-folder-${c.id.value}'),
-                      leading: const DovoIconTile(DovoIcons.folder),
-                      title: c.name,
-                      subtitle: c.depth > 0 ? c.path.sublist(0, c.path.length - 1).join(' › ') : null,
-                      semanticLabel: c.label,
-                      enabled: c.id != current,
-                      selected: c.id == current,
-                      onTap: c.id == current ? null : () => Navigator.of(sheetContext).pop(c),
+                    padding: const EdgeInsets.only(bottom: DovoSpacing.sm),
+                    child: Text(
+                      'Create another folder in Folders to move this here.',
+                      style: DovoTextStyles.footnote.copyWith(color: DovoColors.textSecondary),
                     ),
                   ),
+                DovoGroupedList(
+                  children: [
+                    for (final c in choices)
+                      Padding(
+                        padding: EdgeInsets.only(left: DovoSpacing.md * c.depth.clamp(0, 4)),
+                        child: DovoListTile(
+                          key: ValueKey('file-folder-${c.id.value}'),
+                          leading: const DovoIconTile(DovoIcons.folder),
+                          title: c.name,
+                          subtitle: c.depth > 0 ? c.path.sublist(0, c.path.length - 1).join(' › ') : null,
+                          semanticLabel: c.label,
+                          enabled: c.id != current,
+                          selected: c.id == current,
+                          onTap: c.id == current ? null : () => Navigator.of(sheetContext).pop(c),
+                        ),
+                      ),
+                  ],
+                ),
               ],
             ),
     );

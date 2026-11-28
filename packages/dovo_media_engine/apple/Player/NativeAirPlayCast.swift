@@ -66,6 +66,7 @@ public final class NativeAirPlayCast: NSObject {
   private var wantsPlay = false
   private var ended = false
   private var wasExternal = false
+  private var applyingSelection = false
   private var selectedAudio: Int?
   /// The selected subtitle by its native id ("s<track>" embedded, "x<index>" file).
   private var selectedSubtitle: String?
@@ -277,6 +278,10 @@ public final class NativeAirPlayCast: NSObject {
       center.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main) { [weak self] _ in
         self?.end(.failed)
       },
+      center.addObserver(forName: AVPlayerItem.mediaSelectionDidChangeNotification, object: item, queue: .main) { [weak self, weak item] _ in
+        guard let self, let item else { return }
+        self.selectionChanged(item)
+      },
     ]
   }
 
@@ -353,6 +358,8 @@ public final class NativeAirPlayCast: NSObject {
   }
 
   private func applySelection(_ item: AVPlayerItem) {
+    applyingSelection = true
+    defer { applyingSelection = false }
     if let group = audibleGroup, let number = selectedAudio, let name = audioNames[number],
        let option = group.options.first(where: { $0.displayName == name }) {
       item.select(option, in: group)
@@ -366,6 +373,36 @@ public final class NativeAirPlayCast: NSObject {
         item.select(nil, in: group)
       }
     }
+  }
+
+  /// Reflects audio/text-subtitle changes made on the AirPlay receiver back into Dovo's state.
+  private func selectionChanged(_ item: AVPlayerItem) {
+    guard item === self.item, !finished, switched, swapPositionMs == nil, !applyingSelection else { return }
+    audibleGroup = item.asset.mediaSelectionGroup(forMediaCharacteristic: .audible)
+    legibleGroup = item.asset.mediaSelectionGroup(forMediaCharacteristic: .legible)
+    let selection = item.currentMediaSelection
+    var changed = false
+    if let group = audibleGroup, let chosen = selection.selectedMediaOption(in: group),
+       let number = Self.matchName(chosen, in: audioNames), number != selectedAudio {
+      selectedAudio = number
+      changed = true
+    }
+    if burning == nil, let group = legibleGroup {
+      let next = selection.selectedMediaOption(in: group).flatMap { Self.matchName($0, in: subtitleNames) }
+      if next != selectedSubtitle {
+        selectedSubtitle = next
+        changed = true
+      }
+    }
+    if changed { onChange() }
+  }
+
+  private static func matchName<K>(_ option: AVMediaSelectionOption, in names: [K: String]) -> K? {
+    if let key = names.first(where: { $0.value == option.displayName })?.key { return key }
+    let title = AVMetadataItem.metadataItems(from: option.commonMetadata, filteredByIdentifier: .commonIdentifierTitle)
+      .first?.stringValue
+    if let title, let key = names.first(where: { $0.value == title })?.key { return key }
+    return nil
   }
 
   private func externalChanged(_ active: Bool) {

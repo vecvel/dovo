@@ -8,7 +8,7 @@
 // tablets and desktops); on phones the editor and settings move to the bottom tab bar (§10.5).
 // The Home sections follow §10.3: Now Playing, Continue watching (16:9 media cards), Recent
 // photos, Projects, Video playlists, Folders and Documents. Empty sections are hidden; when everything
-// is empty one empty state offers Open file / Open folder / Open link. Wide layouts split the
+// is empty one empty state offers Open file / Open link. Wide layouts split the
 // sections into two columns, tablets in portrait put the grouped lists 2-up.
 //
 // The header, the search row and a tab strip (Home · Videos · Photos · Documents) sit in the top
@@ -29,7 +29,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../controllers/providers.dart';
 import '../flags.dart';
-import '../links/link_open.dart' show openAnyLink;
+import '../links/link_open.dart' show openAnyLink, openPickedFiles;
 import '../share/wifi_share.dart';
 import '../share/wifi_share_nearby.dart' show openNearbyShare;
 import '../share/wifi_share_sheets.dart';
@@ -248,21 +248,15 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
   }
 
   Future<void> _openFile() => _guarded(() async {
-        final refs = await pickVideoRefs();
-        if (refs.isNotEmpty && mounted) _play(refs);
-      });
-
-  Future<void> _openFolder() => _guarded(() async {
-        if (canPickFolders) {
-          final path = await pickFolderPath();
-          if (path == null || !mounted) return;
-          final folder = await _library.addFolder(path);
-          if (mounted) widget.onOpenFolder(folder.path);
-          return;
-        }
-        final device =
-            ref.read(libraryControllerProvider).deviceFolder ?? await ref.read(libraryRepositoryProvider).getDeviceFolder();
-        if (device != null && mounted) widget.onOpenFolder(device.path);
+        final paths = await pickOpenPaths();
+        if (paths.isEmpty || !mounted) return;
+        await openPickedFiles(
+          context,
+          ref.read,
+          paths,
+          play: _play,
+          storage: ref.read(libraryRepositoryProvider).storage,
+        );
       });
 
   Future<void> _addFolder() => _guarded(() async {
@@ -368,7 +362,6 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
   /// The quick actions: the empty state's buttons and the Import menu's first rows.
   List<_QuickAction> get _quickActions => [
         _QuickAction('Open file', _openFile, icon: DovoIcons.file),
-        _QuickAction('Open folder', _openFolder, icon: DovoIcons.folderOpen),
         _QuickAction('Open link', _openLink, icon: DovoIcons.link),
       ];
 
@@ -1025,7 +1018,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
           title: 'No folders yet',
           message: canPickFolders
               ? 'Add a folder to browse its videos here. Nothing is copied or moved.'
-              : 'Use Open file to add videos from your device.',
+              : 'Use Import to Dovo to add files from your device.',
           action: canPickFolders
               ? DovoButton.secondary(
                   label: 'Add folder',
@@ -1279,7 +1272,7 @@ class _HomeEmptyState extends StatelessWidget {
             ),
             const SizedBox(height: DovoSpacing.xs),
             Text(
-              'Open a video, a folder or a link to start watching.',
+              'Open a file or a link to get started.',
               textAlign: TextAlign.center,
               style: DovoTextStyles.subhead,
             ),

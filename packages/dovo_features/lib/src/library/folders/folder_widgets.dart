@@ -303,7 +303,7 @@ class _LinkedFoldersGroupState extends ConsumerState<LinkedFoldersGroup> {
             title: 'No folders yet',
             message: canPickFolders
                 ? 'Add a folder to browse its videos here. Nothing is copied or moved.'
-                : 'Use Open file to add videos from your device.',
+                : 'Use Import to Dovo to add files from your device.',
             action: canPickFolders
                 ? DovoButton.secondary(label: 'Add folder', icon: DovoIcons.folderAdd, size: DovoButtonSize.sm, onPressed: _addFolder)
                 : null,

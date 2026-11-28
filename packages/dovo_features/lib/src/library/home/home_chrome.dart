@@ -224,8 +224,8 @@ class _WifiWavePainter extends CustomPainter {
   bool shouldRepaint(_WifiWavePainter old) => old.animation != animation || old.reduceMotion != reduceMotion;
 }
 
-/// The Import (+) toolbar circle: an accent glyph that opens [entries] (Open file, Open folder,
-/// Open link, New video playlist, Add folder and, with the Files Home, Import to Dovo…).
+/// The Import (+) toolbar circle: an accent glyph that opens [entries] (Open file, Open link,
+/// New video playlist, Add folder and, with the Files Home, Import to Dovo…).
 class HomeImportButton extends StatelessWidget {
   /// The button; [entries] are the menu's rows.
   const HomeImportButton({super.key, required this.entries});

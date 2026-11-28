@@ -509,12 +509,6 @@ class _PdfViewerState extends State<PdfViewer> {
     );
   }
 
-  Future<void> _leaveAnnotate() async {
-    if (_annotateBusy) return;
-    if (!await _confirmDiscardAnnotations() || !mounted) return;
-    _endAnnotate();
-  }
-
   /// The viewer's back button and the system back: unsaved annotations ask first.
   Future<void> _close() async {
     if (_annotating) {
@@ -599,7 +593,7 @@ class _PdfViewerState extends State<PdfViewer> {
     return DocumentTopBar(
       title: 'Annotate',
       subtitle: widget.file.displayName,
-      onClose: () => unawaited(_leaveAnnotate()),
+      onClose: () => unawaited(_close()),
       actions: [
         DovoIconButton(
           key: const ValueKey('pdf-annotate-undo'),
@@ -745,12 +739,6 @@ class _PdfViewerState extends State<PdfViewer> {
     );
   }
 
-  Future<void> _leaveSign() async {
-    if (_signBusy) return;
-    if (!await _confirmDiscardSignatures() || !mounted) return;
-    _endSign();
-  }
-
   bool _choosingSignature = false;
 
   Future<void> _newSignature(PdfToolsEnvironment tools) async {
@@ -819,7 +807,7 @@ class _PdfViewerState extends State<PdfViewer> {
     return DocumentTopBar(
       title: 'Sign',
       subtitle: widget.file.displayName,
-      onClose: () => unawaited(_leaveSign()),
+      onClose: () => unawaited(_close()),
       actions: [
         DovoIconButton(
           key: const ValueKey('pdf-sign-undo'),

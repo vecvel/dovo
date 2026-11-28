@@ -422,7 +422,10 @@ final class AvPlayerSession: NSObject {
         nativeOnMain { self?.scheduleState() }
       },
       player.observe(\.isExternalPlaybackActive, options: [.new]) { [weak self] _, _ in
-        nativeOnMain { self?.scheduleState() }
+        nativeOnMain {
+          self?.rebuildTracks()
+          self?.scheduleState()
+        }
       },
       player.observe(\.status, options: [.new]) { [weak self] player, _ in
         nativeOnMain {
@@ -450,6 +453,13 @@ final class AvPlayerSession: NSObject {
         // While playing the 250 ms tick carries the buffer; paused, report it as it grows.
         nativeOnMain {
           guard let self, self.player.timeControlStatus != .playing else { return }
+          self.scheduleState()
+        }
+      },
+      item.observe(\.tracks, options: [.new]) { [weak self, weak item] _, _ in
+        nativeOnMain {
+          guard let self, let item, item === self.item else { return }
+          self.rebuildTracks()
           self.scheduleState()
         }
       },
@@ -737,10 +747,14 @@ final class AvPlayerSession: NSObject {
   /// index in its group; audio without a group lists the asset's audio tracks.
   private func rebuildTracks() {
     guard let item else {
+      audibleGroup = nil
+      legibleGroup = nil
       tracks = []
       return
     }
     let asset = item.asset
+    audibleGroup = asset.mediaSelectionGroup(forMediaCharacteristic: .audible)
+    legibleGroup = asset.mediaSelectionGroup(forMediaCharacteristic: .legible)
     var out: [AvTrackMsg] = []
     for (i, _) in asset.tracks(withMediaType: .video).enumerated() {
       out.append(AvTrackMsg(id: "\(i)", kind: "video", selected: i == 0, title: nil, language: nil))
@@ -752,8 +766,16 @@ final class AvPlayerSession: NSObject {
         out.append(Self.track(option, id: i, kind: "audio", selected: option == chosen))
       }
     } else {
-      for (i, _) in asset.tracks(withMediaType: .audio).enumerated() {
-        out.append(AvTrackMsg(id: "\(i)", kind: "audio", selected: i == 0, title: nil, language: nil))
+      let itemAudioTracks = item.tracks.filter { $0.assetTrack?.mediaType == .audio }
+      if !itemAudioTracks.isEmpty {
+        let hasEnabled = itemAudioTracks.contains(where: \.isEnabled)
+        for (i, itemTrack) in itemAudioTracks.enumerated() {
+          out.append(Self.fallbackAudioTrack(itemTrack.assetTrack, id: i, selected: hasEnabled ? itemTrack.isEnabled : i == 0))
+        }
+      } else {
+        for (i, assetTrack) in asset.tracks(withMediaType: .audio).enumerated() {
+          out.append(Self.fallbackAudioTrack(assetTrack, id: i, selected: i == 0))
+        }
       }
     }
     if let group = legibleGroup {
@@ -771,24 +793,43 @@ final class AvPlayerSession: NSObject {
     return AvTrackMsg(id: "\(id)", kind: kind, selected: selected, title: title, language: language)
   }
 
+  private static func fallbackAudioTrack(_ track: AVAssetTrack?, id: Int, selected: Bool) -> AvTrackMsg {
+    let language = track?.extendedLanguageTag ?? track?.languageCode
+    let metaTitle = track.flatMap {
+      AVMetadataItem.metadataItems(from: $0.commonMetadata, filteredByIdentifier: .commonIdentifierTitle)
+        .first?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    let localized = language.flatMap { Locale.current.localizedString(forLanguageCode: $0) }
+    let title = (metaTitle?.isEmpty == false ? metaTitle : nil) ?? (localized?.isEmpty == false ? localized : nil)
+    return AvTrackMsg(id: "\(id)", kind: "audio", selected: selected, title: title, language: language)
+  }
+
   /// Selects track [trackId] of [kind] through its media-selection group; a null subtitle id
   /// turns subtitles off (audio ignores null).
   func selectTrack(kind: String, trackId: String?) {
     if let cast { return cast.selectTrack(kind: kind, trackId: trackId) }
     if let native { return native.selectTrack(kind: kind, trackId: trackId) }
     guard let item else { return }
+    rebuildTracks()
     let group: AVMediaSelectionGroup?
     switch kind {
     case "audio": group = audibleGroup
     case "subtitle": group = legibleGroup
     default: return
     }
-    guard let group else { return }
-    if let trackId {
-      guard let index = Int(trackId), group.options.indices.contains(index) else { return }
-      item.select(group.options[index], in: group)
-    } else if kind == "subtitle" {
-      if group.allowsEmptySelection { item.select(nil, in: group) }
+    if let group {
+      if let trackId {
+        guard let index = Int(trackId), group.options.indices.contains(index) else { return }
+        item.select(group.options[index], in: group)
+      } else if kind == "subtitle" {
+        if group.allowsEmptySelection { item.select(nil, in: group) }
+      } else {
+        return
+      }
+    } else if kind == "audio", let trackId, let index = Int(trackId) {
+      let audioTracks = item.tracks.filter { $0.assetTrack?.mediaType == .audio }
+      guard audioTracks.indices.contains(index) else { return }
+      for (i, t) in audioTracks.enumerated() { t.isEnabled = (i == index) }
     } else {
       return
     }

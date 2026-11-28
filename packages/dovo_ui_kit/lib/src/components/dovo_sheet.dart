@@ -318,7 +318,7 @@ class _DovoSheetState extends State<_DovoSheet> with SingleTickerProviderStateMi
       0.0,
       math.min(
         media.size.height * widget.maxHeightFactor,
-        media.size.height - keyboard - media.padding.top - DovoSpacing.md,
+        media.size.height - keyboard - media.padding.top - DovoSpacing.xs,
       ),
     );
     // The home indicator's space sits inside the content (it scrolls with it) instead of as a
@@ -367,8 +367,8 @@ class _DovoSheetState extends State<_DovoSheet> with SingleTickerProviderStateMi
             // The content reads the bottom inset (dovoSheetBottomInset) and puts it in its own
             // scroll padding; the sides are the sheet's.
             data: media.copyWith(
-              padding: media.padding.copyWith(left: 0, right: 0, bottom: bottomInset),
-              viewPadding: media.viewPadding.copyWith(left: 0, right: 0, bottom: bottomInset),
+              padding: media.padding.copyWith(top: 0, left: 0, right: 0, bottom: bottomInset),
+              viewPadding: media.viewPadding.copyWith(top: 0, left: 0, right: 0, bottom: bottomInset),
             ),
             child: SafeArea(
               top: false,

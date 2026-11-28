@@ -165,7 +165,7 @@ void main() {
     expect(engine.mode?.input, PdfAnnotateInput.erase);
     expect(find.text('Tap a mark to remove it'), findsOneWidget);
 
-    // Leaving without marks asks nothing and ends the viewer's mode.
+    // Leaving without marks asks nothing, ends the mode and closes the viewer.
     await tester.tap(find.bySemanticsLabel('Back'));
     await tester.pumpAndSettle();
     expect(find.text('Discard annotations?'), findsNothing);
@@ -173,7 +173,7 @@ void main() {
     expect(engine.mode, isNull);
     expect(_key('pdf-annotate-toolbar'), findsNothing);
     expect(_key('pdf-viewer-annotate'), findsOneWidget);
-    expect(closed, 0);
+    expect(closed, 1);
   });
 
   testWidgets('ink strokes become marks with undo and redo; the preview follows', (tester) async {
@@ -424,7 +424,7 @@ void main() {
     expect(closed, 1, reason: 'the viewer closes after discarding');
     expect(engine.mode, isNull);
 
-    // The bar's close with marks, discarded: back to plain viewing.
+    // The bar's back with marks, discarded: ends the mode and closes the viewer.
     await open(tester, KeyedSubtree(key: UniqueKey(), child: viewer(_linked, annotate: engine)));
     await enter(tester);
     await tap(tester, 'pdf-annotate-tool-pen');
@@ -434,8 +434,8 @@ void main() {
     await tester.tap(find.text('Discard'));
     await tester.pumpAndSettle();
     expect(_key('pdf-annotate-toolbar'), findsNothing);
-    expect(_key('pdf-viewer-annotate'), findsOneWidget);
-    expect(closed, 1);
+    expect(engine.mode, isNull);
+    expect(closed, 2);
   });
 
   testWidgets('a viewer that refuses annotate mode leaves it with a calm message', (tester) async {

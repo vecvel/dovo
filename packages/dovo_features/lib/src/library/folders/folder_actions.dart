@@ -235,6 +235,7 @@ Future<FolderPick?> showFolderPicker(
     context,
     title: title,
     builder: (context) => ListView(
+      padding: EdgeInsets.zero,
       shrinkWrap: true,
       children: [
         if (allowTopLevel)

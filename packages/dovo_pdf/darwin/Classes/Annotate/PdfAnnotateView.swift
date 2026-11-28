@@ -298,7 +298,9 @@ final class PdfAnnotateSession: NSObject {
     if let m = item.annotation, let spec = try? PdfAnnotator.spec(m),
        spec.pageIndex >= 0, spec.pageIndex < document.pageCount, let page = document.page(at: spec.pageIndex) {
       #if os(iOS)
-      if #available(iOS 16.0, *), spec.kind == .ink {
+      if #available(iOS 16.0, *), spec.kind == .ink,
+         let provider = inkOverlayProviderObj as? PdfInkOverlayProvider,
+         provider.hasAttachedOverlay(for: spec.pageIndex) {
         guard (try? PdfAnnotateCore.validate(spec, pageCount: document.pageCount)) != nil else { return nil }
         return PdfAnnotateShownItem(
           id: item.id, pageIndex: spec.pageIndex, kind: spec.kind,
@@ -454,7 +456,7 @@ final class PdfAnnotateSession: NSObject {
 
   private func installCanvas() {
     guard let container else { return }
-    let canvas = PKCanvasView(frame: pdfView.frame)
+    let canvas = PKCanvasView(frame: container.bounds)
     canvas.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     canvas.backgroundColor = .clear
     canvas.isOpaque = false
@@ -465,6 +467,7 @@ final class PdfAnnotateSession: NSObject {
     canvas.delegate = self
     canvas.accessibilityLabel = "Drawing area"
     container.addSubview(canvas)
+    container.bringSubviewToFront(canvas)
     self.canvas = canvas
     committedStrokes = 0
 
@@ -541,18 +544,44 @@ final class PdfAnnotateSession: NSObject {
 
   private func ensureInkOverlayProvider() {
     guard #available(iOS 16.0, *), inkOverlayProviderObj == nil else { return }
-    let provider = PdfInkOverlayProvider(pdfView: pdfView)
+    let provider: PdfInkOverlayProvider
+    if let existing = pdfView.pageOverlayViewProvider as? PdfInkOverlayProvider {
+      provider = existing
+    } else {
+      provider = PdfInkOverlayProvider(pdfView: pdfView)
+      pdfView.pageOverlayViewProvider = provider
+    }
+    provider.onOverlayAttached = { [weak self] pageIndex in
+      self?.overlayAttached(pageIndex: pageIndex)
+    }
     inkOverlayProviderObj = provider
-    pdfView.pageOverlayViewProvider = provider
     scaleObserver = NotificationCenter.default.addObserver(forName: .PDFViewScaleChanged, object: pdfView, queue: .main) { [weak self] _ in
       self?.syncInkOverlays()
     }
   }
 
+  /// Drops any fallback PDFAnnotation ink once a page's native vector overlay attaches, so strokes
+  /// are drawn once at Retina resolution.
+  private func overlayAttached(pageIndex: Int) {
+    guard #available(iOS 16.0, *),
+          let provider = inkOverlayProviderObj as? PdfInkOverlayProvider,
+          provider.hasAttachedOverlay(for: pageIndex) else { return }
+    var removed = false
+    for i in shown.indices where shown[i].pageIndex == pageIndex && shown[i].kind == .ink && !shown[i].annotations.isEmpty {
+      for a in shown[i].annotations { a.page?.removeAnnotation(a) }
+      let item = shown[i]
+      shown[i] = PdfAnnotateShownItem(
+        id: item.id, pageIndex: item.pageIndex, kind: item.kind, bounds: item.bounds, rects: item.rects,
+        strokes: item.strokes, colorArgb: item.colorArgb, lineWidth: item.lineWidth, annotations: [])
+      removed = true
+    }
+    if removed { syncInkOverlays() }
+  }
+
   private func syncInkOverlays() {
     guard #available(iOS 16.0, *), let provider = inkOverlayProviderObj as? PdfInkOverlayProvider else { return }
     var byPage: [Int: [PdfAnnotateShownItem]] = [:]
-    for item in shown where item.kind == .ink {
+    for item in shown where item.kind == .ink && item.annotations.isEmpty {
       byPage[item.pageIndex, default: []].append(item)
     }
     provider.update(byPage: byPage)
@@ -565,10 +594,8 @@ final class PdfAnnotateSession: NSObject {
     }
     guard #available(iOS 16.0, *) else { return }
     if let provider = inkOverlayProviderObj as? PdfInkOverlayProvider {
+      provider.onOverlayAttached = nil
       provider.clearAll()
-    }
-    if pdfView.pageOverlayViewProvider === inkOverlayProviderObj {
-      pdfView.pageOverlayViewProvider = nil
     }
     inkOverlayProviderObj = nil
   }
@@ -688,13 +715,19 @@ extension PdfAnnotateSession: PKCanvasViewDelegate {
 /// Renders committed ink annotations at native Retina vector resolution (`CAShapeLayer`) per page
 /// via `PDFPageOverlayViewProvider` so strokes stay crisp after lifting Pencil/finger.
 @available(iOS 16.0, *)
-private final class PdfInkOverlayProvider: NSObject, PDFPageOverlayViewProvider {
+final class PdfInkOverlayProvider: NSObject, PDFPageOverlayViewProvider {
   weak var pdfView: PDFView?
+  var onOverlayAttached: ((Int) -> Void)?
   private var itemsByPage: [Int: [PdfAnnotateShownItem]] = [:]
   private var overlays: [Int: PdfPageInkOverlayView] = [:]
 
   init(pdfView: PDFView) {
     self.pdfView = pdfView
+  }
+
+  func hasAttachedOverlay(for pageIndex: Int) -> Bool {
+    guard let overlay = overlays[pageIndex] else { return false }
+    return overlay.window != nil && overlay.bounds.width > 0 && overlay.bounds.height > 0
   }
 
   func update(byPage: [Int: [PdfAnnotateShownItem]]) {
@@ -710,13 +743,13 @@ private final class PdfInkOverlayProvider: NSObject, PDFPageOverlayViewProvider 
   func clearAll() {
     itemsByPage = [:]
     for overlay in overlays.values { overlay.clear() }
-    overlays.removeAll()
   }
 
   func pdfView(_ view: PDFView, overlayViewFor page: PDFPage) -> UIView? {
     guard let index = view.document?.index(for: page), index != NSNotFound else { return nil }
     let overlay = overlays[index] ?? PdfPageInkOverlayView()
     overlays[index] = overlay
+    overlay.onAttached = { [weak self] in self?.onOverlayAttached?(index) }
     overlay.update(items: itemsByPage[index] ?? [], page: page, scaleFactor: view.scaleFactor)
     return overlay
   }
@@ -735,6 +768,7 @@ private final class PdfPageInkOverlayView: UIView {
   private weak var page: PDFPage?
   private var scaleFactor: CGFloat = 1
   private var shapeLayers: [CAShapeLayer] = []
+  var onAttached: (() -> Void)?
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -761,11 +795,13 @@ private final class PdfPageInkOverlayView: UIView {
   override func layoutSubviews() {
     super.layoutSubviews()
     rebuildLayers()
+    if window != nil && bounds.width > 0 && bounds.height > 0 { onAttached?() }
   }
 
   override func didMoveToWindow() {
     super.didMoveToWindow()
     rebuildLayers()
+    if window != nil && bounds.width > 0 && bounds.height > 0 { onAttached?() }
   }
 
   private func rebuildLayers() {

@@ -302,7 +302,7 @@ class _DovoFolderScreenState extends ConsumerState<DovoFolderScreen> {
       return 'In the Files app, copy videos to $location. '
           'On a Mac, you can also drag them into Dovo with Finder file sharing.';
     }
-    return 'Videos you open with Open file are kept here, ready to play again.';
+    return 'Videos you add to Dovo are kept here, ready to play again.';
   }
 }
 

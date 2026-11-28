@@ -402,17 +402,20 @@ void main() {
       await pumpFrames(tester);
       expect(
         find.descendant(
-          of: find.ancestor(of: find.text('Open folder'), matching: find.byType(DovoPressable)).first,
-          matching: find.byWidgetPredicate((w) => w is DovoIcon && w.icon == DovoIcons.folderOpen),
+          of: find.ancestor(of: find.text('Open file'), matching: find.byType(DovoPressable)).first,
+          matching: find.byWidgetPredicate((w) => w is DovoIcon && w.icon == DovoIcons.file),
         ),
         findsOneWidget,
       );
+      expect(find.text('Open folder'), findsNothing);
       // The empty Home hides the empty Folders section; Add folder is a row of the Import menu.
       expect(find.text('No folders yet'), findsNothing);
       await tester.tap(find.tooltip(HomeChromeLabels.import));
       await pumpFrames(tester);
       expect(_iconIn('Add folder', DovoIcons.folderAdd), findsOneWidget);
-      expect(_iconIn('Open folder', DovoIcons.folderOpen), findsWidgets);
+      expect(_iconIn('Open file', DovoIcons.file), findsWidgets);
+      expect(_iconIn('Open link', DovoIcons.link), findsWidgets);
+      expect(find.text('Open folder'), findsNothing);
       expect(tester.takeException(), isNull);
       await _finish(tester, env);
     });

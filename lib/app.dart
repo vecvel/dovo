@@ -112,25 +112,14 @@ class _DovoAppState extends ConsumerState<DovoApp> {
 
     // Local file path
     final storage = ref.read(libraryRepositoryProvider).storage;
-    var localPath = pathOrUrl;
     var recordHistory = true;
-    if (storage.isMobile) {
-      try {
-        final imported = await storage.importPickedFiles([localPath]);
-        if (imported.isNotEmpty) {
-          localPath = imported.first;
-        }
-      } catch (e) {
-        debugPrint('[DovoApp] LibraryStorage import error: $e');
-      }
-      // Files outside Dovo's Documents folder opened via iOS Files / "Open in Dovo"
-      // lose security-scoped access after restart, so omit them from Continue Watching.
-      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
-        recordHistory = await storage.isInDeviceDirectory(localPath);
-      }
+    // Files outside Dovo's Documents folder opened via iOS Files / "Open in Dovo"
+    // lose security-scoped access after restart, so omit them from Continue Watching.
+    if (storage.isMobile && !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+      recordHistory = await storage.isInDeviceDirectory(pathOrUrl);
     }
 
-    return LibraryRepository.mediaRefForFile(localPath).copyWith(recordHistory: recordHistory);
+    return LibraryRepository.mediaRefForFile(pathOrUrl).copyWith(recordHistory: recordHistory);
   }
 
   @override

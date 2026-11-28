@@ -156,13 +156,13 @@ void main() {
     expect(_enabled(tester, _key('pdf-sign-save')), isFalse);
     expect(_enabled(tester, _key('pdf-sign-undo')), isFalse);
 
-    // Leaving without placing asks nothing and ends the viewer's mode.
+    // Leaving without placing asks nothing, ends the mode and closes the viewer.
     await tester.tap(find.bySemanticsLabel('Back'));
     await tester.pumpAndSettle();
     expect(find.text('Discard signatures?'), findsNothing);
     expect(_key('pdf-sign-toolbar'), findsNothing);
     expect(engine.mode, isNull);
-    expect(closed, 0);
+    expect(closed, 1);
   });
 
   testWidgets('place, select, move, resize, delete, several pages, undo and redo', (tester) async {
@@ -344,6 +344,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(closed, 1, reason: 'the viewer closes after discarding');
     expect(engine.mode, isNull);
+
+    // The bar's back with placed signatures, discarded: ends the mode and closes the viewer.
+    await open(tester, KeyedSubtree(key: UniqueKey(), child: viewer(_linked)));
+    await enter(tester);
+    await emit(tester, tapAt(0, 300, 400));
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Discard signatures?'), findsOneWidget);
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+    expect(_key('pdf-sign-toolbar'), findsNothing);
+    expect(engine.mode, isNull);
+    expect(closed, 2);
   });
 
   testWidgets('the file menu’s "Sign…" opens the viewer in sign mode at once', (tester) async {
