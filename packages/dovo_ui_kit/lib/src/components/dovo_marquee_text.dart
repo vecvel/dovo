@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/dovo_theme.dart';
@@ -11,7 +13,7 @@ class DovoMarqueeText extends StatefulWidget {
     super.key,
     this.style,
     this.velocity = 36,
-    this.fadeWidth = DovoSpacing.sm,
+    this.fadeWidth = DovoSpacing.xl,
   });
 
   final String text;
@@ -110,7 +112,7 @@ class _DovoMarqueeTextState extends State<DovoMarqueeText> with SingleTickerProv
         return Text(widget.text, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: style);
       }
 
-      final travel = overflow + widget.fadeWidth * 0.5;
+      final travel = overflow + DovoSpacing.xxs;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _syncAnimation(travel, false);
       });
@@ -124,12 +126,18 @@ class _DovoMarqueeTextState extends State<DovoMarqueeText> with SingleTickerProv
             animation: _controller,
             builder: (context, child) {
               final frame = _evaluate(_controller.value);
-              final fadeFraction = (widget.fadeWidth / maxWidth).clamp(0.0, 0.25);
-              final fadeLeft = frame.offset > 1;
-              final fadeRight = frame.offset < travel - 1;
+              final maxFade = math.min(widget.fadeWidth, maxWidth * 0.22);
+              final maxFraction = (maxFade / maxWidth).clamp(0.0, 0.22);
+              final leftProgress = maxFade <= 0 ? 0.0 : (frame.offset / maxFade).clamp(0.0, 1.0);
+              final rightProgress = maxFade <= 0 ? 0.0 : ((travel - frame.offset) / maxFade).clamp(0.0, 1.0);
+              final leftStop = maxFraction * leftProgress;
+              final rightStop = 1.0 - maxFraction * rightProgress;
 
               final solid = DovoColors.maskOpaque.withValues(alpha: frame.opacity);
-              final needsMask = fadeLeft || fadeRight || frame.opacity < 1;
+              final midAlpha = DovoColors.maskOpaque.withValues(alpha: frame.opacity * 0.45);
+              final leftEdge = DovoColors.maskOpaque.withValues(alpha: frame.opacity * (1.0 - leftProgress));
+              final rightEdge = DovoColors.maskOpaque.withValues(alpha: frame.opacity * (1.0 - rightProgress));
+              final needsMask = leftProgress > 0 || rightProgress > 0 || frame.opacity < 1;
 
               Widget content = Transform.translate(
                 offset: Offset(-frame.offset, 0),
@@ -147,12 +155,21 @@ class _DovoMarqueeTextState extends State<DovoMarqueeText> with SingleTickerProv
                   blendMode: BlendMode.modulate,
                   shaderCallback: (bounds) => LinearGradient(
                     colors: [
-                      if (fadeLeft) DovoColors.maskTransparent else solid,
+                      leftEdge,
+                      if (leftProgress > 0) midAlpha else solid,
                       solid,
                       solid,
-                      if (fadeRight) DovoColors.maskTransparent else solid,
+                      if (rightProgress > 0) midAlpha else solid,
+                      rightEdge,
                     ],
-                    stops: [0, fadeFraction, 1 - fadeFraction, 1],
+                    stops: [
+                      0.0,
+                      leftStop * 0.45,
+                      leftStop,
+                      rightStop,
+                      rightStop + (1.0 - rightStop) * 0.55,
+                      1.0,
+                    ],
                   ).createShader(bounds),
                   child: content,
                 );
