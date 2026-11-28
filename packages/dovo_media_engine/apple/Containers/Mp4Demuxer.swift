@@ -33,6 +33,7 @@
 //
 // Nothing is logged (rule 30).
 
+import Compression
 import Foundation
 
 final class Mp4Demuxer: MediaReader {
@@ -375,12 +376,40 @@ final class Mp4Demuxer: MediaReader {
           fourCC(b, dcom.body.lowerBound) == "zlib", let cmvd = child(b, cmov.body, "cmvd"), cmvd.body.count > 6 else { return nil }
     let size = Bytes.u32be(b, cmvd.body.lowerBound)
     guard size >= 8, size < 64 << 20, cmvd.body.count > 10,
-          let plain = MkvDemuxer.inflate(Data(b[(cmvd.body.lowerBound + 4)..<cmvd.body.upperBound]), limit: size) else { return nil }
+          let plain = Self.inflate(Data(b[(cmvd.body.lowerBound + 4)..<cmvd.body.upperBound]), limit: size) else { return nil }
     let out = [UInt8](plain)
     // The zlib stream's Adler-32 (its last four bytes) must match: damaged data inflates to garbage.
     guard out.count >= 8, fourCC(out, 4) == "moov", Self.adler32(out) == UInt32(Bytes.u32be(b, cmvd.body.upperBound - 4))
     else { return nil }
     return out
+  }
+
+  /// [data] (a zlib stream) inflated, or nil when it isn't one or grows past [limit].
+  private static func inflate(_ data: Data, limit: Int = 32 << 20) -> Data? {
+    guard data.count > 2, data[data.startIndex] & 0x0F == 8 else { return nil }
+    let stream = UnsafeMutablePointer<compression_stream>.allocate(capacity: 1)
+    defer { stream.deallocate() }
+    guard compression_stream_init(stream, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB) == COMPRESSION_STATUS_OK else { return nil }
+    defer { compression_stream_destroy(stream) }
+    let chunk = 64 * 1024
+    let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: chunk)
+    defer { buffer.deallocate() }
+    var out = Data()
+    let ok: Bool = data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) -> Bool in
+      guard let base = raw.bindMemory(to: UInt8.self).baseAddress else { return false }
+      stream.pointee.src_ptr = base + 2
+      stream.pointee.src_size = raw.count - 2
+      while true {
+        stream.pointee.dst_ptr = buffer
+        stream.pointee.dst_size = chunk
+        let status = compression_stream_process(stream, Int32(COMPRESSION_STREAM_FINALIZE.rawValue))
+        let made = chunk - stream.pointee.dst_size
+        if made > 0 { out.append(buffer, count: made) }
+        if status == COMPRESSION_STATUS_END { return true }
+        guard status == COMPRESSION_STATUS_OK, made > 0, out.count <= limit else { return false }
+      }
+    }
+    return ok ? out : nil
   }
 
   /// The Adler-32 checksum of [b] (RFC 1950).

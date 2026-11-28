@@ -459,3 +459,26 @@ impl FrameSplitter {
         None
     }
 }
+
+/// A frame's length in nanoseconds when the track gives none (laced audio, packets without a duration).
+pub fn frame_duration_ns(t: &crate::media::Track) -> Option<i64> {
+    if t.kind != crate::media::TrackKind::Audio || t.sample_rate <= 0.0 {
+        return None;
+    }
+    let frames = match t.codec_id.as_str() {
+        id if id == "A_AAC" || id.starts_with("A_AAC/") => 1024.0,
+        "A_AC3" | "A_EAC3" => 1536.0,
+        "A_MPEG/L3" => {
+            if t.sample_rate < 32000.0 {
+                576.0
+            } else {
+                1152.0
+            }
+        }
+        "A_MPEG/L2" => 1152.0,
+        "A_MPEG/L1" => 384.0,
+        "A_OPUS" => return Some(20_000_000),
+        _ => return None,
+    };
+    Some(crate::io::ns(frames / t.sample_rate * 1_000_000_000.0))
+}

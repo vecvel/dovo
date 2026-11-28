@@ -168,6 +168,38 @@ pub struct DovoPacket {
     pub format: *const DovoTrack,
 }
 
+#[repr(C)]
+pub struct DovoPacketList {
+    pub ptr: *mut DovoPacket,
+    pub len: usize,
+    pub cap: usize,
+}
+
+impl DovoPacketList {
+    fn from_vec(v: Vec<DovoPacket>) -> DovoPacketList {
+        let mut v = std::mem::ManuallyDrop::new(v);
+        DovoPacketList { ptr: v.as_mut_ptr(), len: v.len(), cap: v.capacity() }
+    }
+}
+
+fn c_packet(p: Packet, format: *const DovoTrack) -> DovoPacket {
+    let o = |v: Option<i64>| v.unwrap_or(NONE);
+    DovoPacket {
+        track: p.track,
+        pts_ns: p.pts_ns,
+        duration_ns: o(p.duration_ns),
+        dts_ns: o(p.dts_ns),
+        discard_padding_ns: p.discard_padding_ns,
+        trim_before_ns: o(p.trim_before_ns),
+        stated_ns: o(p.stated_duration.map(|s| s.0)),
+        stated_precision_ns: o(p.stated_duration.map(|s| s.1)),
+        keyframe: p.keyframe as u8,
+        decode_only: p.decode_only as u8,
+        data: DovoBuffer::from_vec(p.data),
+        format,
+    }
+}
+
 // MARK: - Faults
 
 static FAULTS: AtomicU64 = AtomicU64::new(0);
@@ -457,31 +489,111 @@ pub unsafe extern "C" fn dovo_reader_next_packet(reader: *mut DovoReader, out: *
         return 0;
     };
     guard((), || r.note_tracks());
-    let Some(p) = packet else { return 0 };
-    let format = p.format.map(|f| {
+    let Some(mut p) = packet else { return 0 };
+    let format = p.format.take().map(|f| {
         let c = Box::new(DovoTrack::of(&f));
         (f, c)
     });
     let format_ptr = format.as_ref().map_or(ptr::null(), |(_, c)| &**c as *const DovoTrack);
     r.format = format;
-    let o = |v: Option<i64>| v.unwrap_or(NONE);
-    unsafe {
-        out.write(DovoPacket {
-            track: p.track,
-            pts_ns: p.pts_ns,
-            duration_ns: o(p.duration_ns),
-            dts_ns: o(p.dts_ns),
-            discard_padding_ns: p.discard_padding_ns,
-            trim_before_ns: o(p.trim_before_ns),
-            stated_ns: o(p.stated_duration.map(|s| s.0)),
-            stated_precision_ns: o(p.stated_duration.map(|s| s.1)),
-            keyframe: p.keyframe as u8,
-            decode_only: p.decode_only as u8,
-            data: DovoBuffer::from_vec(p.data),
-            format: format_ptr,
-        })
-    };
+    unsafe { out.write(c_packet(p, format_ptr)) };
     1
+}
+
+/// # Safety
+/// `reader` must be valid; `tracks` NULL to clear or `count` readable i64 values.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_reader_set_track_filter(reader: *mut DovoReader, tracks: *const i64, count: usize) {
+    let r = unsafe { &mut *reader };
+    if r.failed {
+        return;
+    }
+    let filter = if tracks.is_null() {
+        None
+    } else {
+        let slice = if count == 0 { &[] } else { unsafe { std::slice::from_raw_parts(tracks, count) } };
+        Some(slice.iter().copied().collect())
+    };
+    if !guard(false, || {
+        r.reader.set_track_filter(filter);
+        true
+    }) {
+        r.failed = true;
+    }
+}
+
+/// # Safety
+/// `reader`, `out_times` and `out_offsets` must be valid.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_reader_cue_clusters(
+    reader: *mut DovoReader,
+    track: i64,
+    from_ns: i64,
+    to_ns: i64,
+    out_times: *mut DovoTimes,
+    out_offsets: *mut DovoTimes,
+) -> i32 {
+    let r = unsafe { &mut *reader };
+    if r.failed {
+        return 0;
+    }
+    let res = guard(None, || Some(r.reader.cue_clusters(track, from_ns, to_ns)));
+    let Some(res) = res else {
+        r.failed = true;
+        return 0;
+    };
+    let Some((times, offsets)) = res else { return 0 };
+    unsafe {
+        out_times.write(DovoTimes::from_vec(times));
+        out_offsets.write(DovoTimes::from_vec(offsets));
+    }
+    1
+}
+
+/// # Safety
+/// `reader` and `out_offsets` must be valid.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_reader_cue_cluster_offsets(reader: *mut DovoReader, track: i64, out_offsets: *mut DovoTimes) -> i32 {
+    let r = unsafe { &mut *reader };
+    if r.failed {
+        return 0;
+    }
+    let res = guard(None, || Some(r.reader.cue_cluster_offsets(track)));
+    let Some(res) = res else {
+        r.failed = true;
+        return 0;
+    };
+    let Some(offsets) = res else { return 0 };
+    unsafe { out_offsets.write(DovoTimes::from_vec(offsets)) };
+    1
+}
+
+/// # Safety
+/// `reader` and `out` must be valid.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_reader_packets_in_cluster(reader: *mut DovoReader, offset: i64, out: *mut DovoPacketList) -> i32 {
+    let r = unsafe { &mut *reader };
+    if r.failed {
+        return 0;
+    }
+    let res = guard(None, || Some(r.reader.packets_in_cluster(offset)));
+    let Some(res) = res else {
+        r.failed = true;
+        return 0;
+    };
+    let Some(packets) = res else { return 0 };
+    let converted: Vec<DovoPacket> = packets.into_iter().map(|p| c_packet(p, ptr::null())).collect();
+    unsafe { out.write(DovoPacketList::from_vec(converted)) };
+    1
+}
+
+/// # Safety
+/// `packets` from the core, released once (each packet's `data` is freed with `dovo_buffer_free`).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_packets_free(packets: DovoPacketList) {
+    if !packets.ptr.is_null() && packets.cap > 0 {
+        drop(unsafe { Vec::from_raw_parts(packets.ptr, packets.len, packets.cap) });
+    }
 }
 
 /// # Safety
@@ -539,6 +651,7 @@ mod tests {
         let word = size_of::<usize>();
         assert_eq!(size_of::<DovoBytes>(), 2 * word);
         assert_eq!(size_of::<DovoBuffer>(), 3 * word);
+        assert_eq!(size_of::<DovoPacketList>(), 3 * word);
         assert_eq!(offset_of!(DovoTrack, codec_id), 16);
         assert_eq!(offset_of!(DovoPacket, keyframe), 64);
         assert_eq!(offset_of!(DovoSource, size), 8.max(word));

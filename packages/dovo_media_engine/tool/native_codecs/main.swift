@@ -108,7 +108,7 @@ case "thd":
     + "ch6=\(m.speakers6.count) ch8=\(m.speakers8.count) best=\(m.bestSpeakers.map { "\($0)" }.joined(separator: ",")) end=\(offset == data.count)")
 case "mkvaudio":
   // Every audio track of a Matroska file through NativeFormats and its decoder.
-  guard let demuxer = MkvDemuxer(url: URL(fileURLWithPath: args[2])) else { fail("not matroska") }
+  guard let demuxer = MediaReaders.open(URL(fileURLWithPath: args[2])), demuxer.container == .matroska else { fail("not matroska") }
   for track in demuxer.tracks where track.kind == .audio {
     guard let format = NativeFormats.audio(track) else {
       print("track \(track.number) \(track.codecId): not supported")
@@ -907,7 +907,7 @@ enum SelfCheck {
     let styled = dir.appendingPathComponent("styled.mkv")
     writeMatroska([(1, 90, "Default,,0,0,0,,Long line"), (70, 3, "Default,,0,0,0,,{\\pos(10,10)}Placed")], to: styled)
 
-    guard let reader = MediaReaders.open(plain) as? MkvDemuxer else { return check(false, "the synthetic Matroska file opens") }
+    guard let reader = MediaReaders.open(plain) as? CoreMatroskaReader else { return check(false, "the synthetic Matroska file opens") }
     guard let index = NativeSubtitleIndex.start(url: plain, tracks: reader.tracks) else {
       return check(false, "an SSA/ASS track gets an event index")
     }

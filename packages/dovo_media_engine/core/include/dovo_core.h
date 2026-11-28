@@ -113,6 +113,14 @@ typedef struct DovoPacket {
   const DovoTrack *format;
 } DovoPacket;
 
+/// Packets handed to the caller: release each packet's `data` with `dovo_buffer_free`, then
+/// release the list with `dovo_packets_free`.
+typedef struct DovoPacketList {
+  DovoPacket *ptr;
+  size_t len;
+  size_t cap;
+} DovoPacketList;
+
 typedef struct DovoReader DovoReader;
 
 /// Containers, in the platform layers' order.
@@ -181,6 +189,10 @@ int32_t dovo_reader_next_packet(DovoReader *reader, DovoPacket *out);
 enum {
   /// dovo_reader_keyframe_times answers from an index, without reading the file.
   DOVO_CAP_KEYFRAME_INDEX = 1,
+  /// dovo_reader_set_track_filter skips packets of unselected tracks.
+  DOVO_CAP_TRACK_FILTER = 2,
+  /// Matroska cluster cue queries and cluster packet reads.
+  DOVO_CAP_MATROSKA_CUES = 4,
 };
 
 uint32_t dovo_reader_capabilities(const DovoReader *reader);
@@ -189,11 +201,27 @@ uint32_t dovo_reader_capabilities(const DovoReader *reader);
 /// into `*out`: 1, or 0 when the reader has no index.
 int32_t dovo_reader_keyframe_times(DovoReader *reader, int64_t track, DovoTimes *out);
 
+/// Restricts reading to `tracks[0..count]` (NULL clears the filter).
+void dovo_reader_set_track_filter(DovoReader *reader, const int64_t *tracks, size_t count);
+
+/// Matroska cue clusters for `track` in `[from_ns, to_ns]`: 1, or 0 when unsupported.
+int32_t dovo_reader_cue_clusters(DovoReader *reader, int64_t track, int64_t from_ns, int64_t to_ns,
+                                 DovoTimes *out_times, DovoTimes *out_offsets);
+
+/// Matroska cue cluster offsets for `track` in file order: 1, or 0 when unsupported.
+int32_t dovo_reader_cue_cluster_offsets(DovoReader *reader, int64_t track, DovoTimes *out_offsets);
+
+/// Packets of the Matroska cluster at `offset`: 1, or 0 when unsupported.
+int32_t dovo_reader_packets_in_cluster(DovoReader *reader, int64_t offset, DovoPacketList *out);
+
 /// Releases a payload the core handed out.
 void dovo_buffer_free(DovoBuffer buffer);
 
 /// Releases times the core handed out.
 void dovo_times_free(DovoTimes times);
+
+/// Releases a packet list array the core handed out.
+void dovo_packets_free(DovoPacketList packets);
 
 #ifdef __cplusplus
 }

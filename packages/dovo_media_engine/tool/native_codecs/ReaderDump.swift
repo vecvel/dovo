@@ -81,7 +81,7 @@ enum ReaderDump {
         emit("scan none")
       }
     }
-    if let mkv = reader as? MkvDemuxer {
+    if let mkv = reader as? CoreMatroskaReader {
       for t in reader.tracks {
         emit("cuetimes \(t.number) \(times(mkv.cueTimesNs(track: t.number)))")
         emit("cueclusters \(t.number) \(times(mkv.cueClusterOffsets(track: t.number)))")

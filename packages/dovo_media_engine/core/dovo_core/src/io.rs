@@ -18,6 +18,11 @@ pub trait ByteSource: Send + Sync {
     fn reopen(&self) -> Option<Source> {
         None
     }
+
+    /// Whether this source reads directly from a local file.
+    fn is_local_file(&self) -> bool {
+        false
+    }
 }
 
 pub type Source = Arc<dyn ByteSource>;
@@ -99,6 +104,10 @@ impl ByteSource for FileSource {
 
     fn reopen(&self) -> Option<Source> {
         FileSource::open(&self.path).map(|s| Arc::new(s) as Source)
+    }
+
+    fn is_local_file(&self) -> bool {
+        true
     }
 }
 

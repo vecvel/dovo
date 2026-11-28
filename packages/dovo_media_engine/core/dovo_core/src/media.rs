@@ -6,7 +6,7 @@
 //! that form, so the formats table has one entry per codec whatever the container.
 
 /// What a track carries (the values are the platform layers').
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 #[repr(i32)]
 pub enum TrackKind {
     #[default]
@@ -169,6 +169,8 @@ impl Container {
     }
 }
 
+use std::collections::HashSet;
+
 /// A container reader: tracks, length and compressed packets in storage order. One reader
 /// belongs to one thread at a time.
 pub trait Reader: Send {
@@ -195,7 +197,30 @@ pub trait Reader: Send {
     fn keyframe_times_ns(&mut self, _track: i64) -> Option<Vec<i64>> {
         None
     }
+
+    /// Restricts packet reading to `tracks`, or None to read all (CAP_TRACK_FILTER).
+    fn set_track_filter(&mut self, _tracks: Option<HashSet<i64>>) {}
+
+    /// Matroska cue cluster (times, offsets) for `track` in `[from_ns, to_ns]` (CAP_MATROSKA_CUES).
+    fn cue_clusters(&mut self, _track: i64, _from_ns: i64, _to_ns: i64) -> Option<(Vec<i64>, Vec<i64>)> {
+        None
+    }
+
+    /// Matroska cue cluster offsets for `track` in file order (CAP_MATROSKA_CUES).
+    fn cue_cluster_offsets(&mut self, _track: i64) -> Option<Vec<i64>> {
+        None
+    }
+
+    /// Packets of the Matroska cluster at `offset`, leaving the reader's position unchanged
+    /// (CAP_MATROSKA_CUES).
+    fn packets_in_cluster(&mut self, _offset: i64) -> Option<Vec<Packet>> {
+        None
+    }
 }
 
 /// The reader knows its keyframes without reading the file (Reader::keyframe_times_ns).
 pub const CAP_KEYFRAME_INDEX: u32 = 1;
+/// The reader can skip packets for unselected tracks (Reader::set_track_filter).
+pub const CAP_TRACK_FILTER: u32 = 2;
+/// The reader exposes Matroska cluster cue queries and cluster packet reads.
+pub const CAP_MATROSKA_CUES: u32 = 4;

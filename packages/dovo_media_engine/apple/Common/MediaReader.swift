@@ -245,18 +245,18 @@ enum MediaReaders {
   static func open(_ source: MediaByteSource, extension ext: String = "", reopen: (() -> MediaByteSource?)? = nil) -> MediaReader? {
     guard let head = source.read(0, Int(min(source.size, 1024))) else { return nil }
     switch sniff([UInt8](head)) {
-    case .matroska: return MkvDemuxer(source: source)
+    case .matroska: return CoreMediaReader.open(source, container: .matroska, extension: ext, reopen: reopen)
     case .mpegTs: return MpegTsDemuxer(source: source)
     case .mpegPs: return MpegPsDemuxer(source: source)
     case .avi: return AviDemuxer(source: source)
     case .flv: return CoreMediaReader.open(source, container: .flv, extension: ext, reopen: reopen)
-    case .ogg: return OggDemuxer(source: source)
+    case .ogg: return CoreMediaReader.open(source, container: .ogg, extension: ext, reopen: reopen)
     case .asf: return AsfDemuxer(source: source)
     case .mp4: return Mp4Demuxer(source: source)
     case .mxf: return MxfDemuxer(source: source)
     case .wtv: return WtvDemuxer(source: source)
     case .elementary, .audioFile: return ElementaryStreams.open(source, extension: ext, reopen: reopen)
-    case .realMedia: return RealMediaDemuxer(source: source)
+    case .realMedia: return CoreMediaReader.open(source, container: .realMedia, extension: ext, reopen: reopen)
     case nil:
       // A transport stream that starts mid-packet resyncs inside the reader.
       if ["ts", "m2ts", "mts", "m2t", "tsv"].contains(ext) { return MpegTsDemuxer(source: source) }

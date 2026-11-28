@@ -309,12 +309,11 @@ lock-screen controls, on the same engine and the same audio session as video.
       - [x] Harness on the core: `readdump` + `parity.py` (Swift baseline of 1 512 files in
             `~/Desktop/vecvel/dovo-parity/baseline`), regress, fuzz and selfcheck through the core.
       - [x] FLV reader in Rust, exact on 8/8 files; `FlvDemuxer.swift` removed.
-      - [ ] Matroska, Ogg, RealMedia · MPEG-TS, MPEG-PS, discs · AVI, ASF, WTV · MP4, elementary
-            streams, MXF.
+      - [x] Matroska, Ogg, RealMedia readers in Rust (exact on 337/337 Matroska, 57/57 Ogg, 17/17
+            RealMedia; 87 000 fuzz mutations over Lane A + FLV seeds: 0 finds); `MkvDemuxer.swift`,
+            `OggDemuxer.swift`, `RealMediaDemuxer.swift` removed.
+      - [ ] MPEG-TS, MPEG-PS, discs · AVI, ASF, WTV · MP4, elementary streams, MXF.
       - [ ] Audio decoders, then video decoders.
-      - Paused by the owner 2026-11-27 after FLV. Written but not yet built: the teletext decoder
-        (`codec/teletext.rs`, for the MPEG-TS reader). The lanes' port plans are in the hand-over note
-        of the coordinating session; the FLV fuzz round still has to run.
 - [ ] `dovo_media_engine/android/` (Kotlin + JNI) over the core and `dovo_player/android/`, the
       Kotlin side of the same Pigeon contract; the Android libmpv fallback leaves format by format
       (Android lane).

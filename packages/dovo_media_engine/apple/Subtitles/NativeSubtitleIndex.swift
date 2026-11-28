@@ -148,7 +148,7 @@ public final class NativeSubtitleIndex {
     }
     if !url.isFileURL {
       // A link: only the clusters the Cues name for these tracks, when every track has them.
-      guard let mkv = reader as? MkvDemuxer else { return nil }
+      guard let mkv = reader as? CoreMatroskaReader else { return nil }
       let clusters = tracks.map { mkv.cueClusterOffsets(track: $0) }
       guard clusters.allSatisfy({ !$0.isEmpty }) else { return nil }
       mkv.trackFilter = tracks

@@ -4,8 +4,13 @@
 pub mod aac;
 pub mod audio_frames;
 pub mod bits;
+pub mod inflate;
+pub mod lzo;
 pub mod m4v;
 pub mod nal;
 pub mod order;
+pub mod real_audio;
 pub mod signals;
 pub mod sniff;
+pub mod vorbis;
+pub mod webvtt;

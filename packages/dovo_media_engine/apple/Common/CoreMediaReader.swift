@@ -45,6 +45,9 @@ class CoreMediaReader: MediaReader {
       return nil
     }
     let capabilities = dovo_reader_capabilities(handle)
+    if capabilities & UInt32(DOVO_CAP_MATROSKA_CUES) != 0 {
+      return CoreMatroskaReader(handle: handle, container: container)
+    }
     if capabilities & UInt32(DOVO_CAP_KEYFRAME_INDEX) != 0 {
       return CoreIndexedMediaReader(handle: handle, container: container)
     }
@@ -120,6 +123,10 @@ class CoreMediaReader: MediaReader {
       checkFaults()
       return nil
     }
+    return Self.packet(p)
+  }
+
+  fileprivate static func packet(_ p: DovoPacket) -> MediaPacket {
     let data: Data
     if let ptr = p.data.ptr, p.data.cap > 0 {
       let buffer = p.data
@@ -127,13 +134,13 @@ class CoreMediaReader: MediaReader {
     } else {
       data = Data()
     }
-    var packet = MediaPacket(track: Int(p.track), ptsNs: p.pts_ns, durationNs: Self.optional(p.duration_ns),
-                             keyframe: p.keyframe != 0, data: data, dtsNs: Self.optional(p.dts_ns))
+    var packet = MediaPacket(track: Int(p.track), ptsNs: p.pts_ns, durationNs: optional(p.duration_ns),
+                             keyframe: p.keyframe != 0, data: data, dtsNs: optional(p.dts_ns))
     packet.discardPaddingNs = p.discard_padding_ns
     packet.decodeOnly = p.decode_only != 0
-    packet.trimBeforeNs = Self.optional(p.trim_before_ns)
-    if let ns = Self.optional(p.stated_ns) { packet.statedDuration = (ns, p.stated_precision_ns) }
-    if let format = p.format { packet.format = Self.track(format.pointee) }
+    packet.trimBeforeNs = optional(p.trim_before_ns)
+    if let ns = optional(p.stated_ns) { packet.statedDuration = (ns, p.stated_precision_ns) }
+    if let format = p.format { packet.format = track(format.pointee) }
     return packet
   }
 
@@ -192,8 +199,8 @@ class CoreMediaReader: MediaReader {
 }
 
 /// A core reader that knows its keyframes without reading the file (FLV's metadata index, AVI's
-/// idx1, ASF's simple index).
-final class CoreIndexedMediaReader: CoreMediaReader, MediaKeyframeIndex {
+/// idx1, ASF's simple index, Matroska's cues).
+class CoreIndexedMediaReader: CoreMediaReader, MediaKeyframeIndex {
   func keyframeTimesNs(track: Int) -> [Int64] {
     var times = DovoTimes()
     guard dovo_reader_keyframe_times(handle, Int64(track), &times) == 1 else {
@@ -203,6 +210,65 @@ final class CoreIndexedMediaReader: CoreMediaReader, MediaKeyframeIndex {
     defer { dovo_times_free(times) }
     guard let ptr = times.ptr else { return [] }
     return Array(UnsafeBufferPointer(start: ptr, count: times.len))
+  }
+}
+
+/// Matroska / WebM core reader with cue cluster lookups and track-filtered reads.
+final class CoreMatroskaReader: CoreIndexedMediaReader, MediaTrackFiltering {
+  var trackFilter: Set<Int>? {
+    didSet {
+      if let filter = trackFilter {
+        let ids = filter.map(Int64.init)
+        ids.withUnsafeBufferPointer { buf in
+          var sentinel: Int64 = 0
+          withUnsafePointer(to: &sentinel) { fallback in
+            dovo_reader_set_track_filter(handle, buf.baseAddress ?? fallback, buf.count)
+          }
+        }
+      } else {
+        dovo_reader_set_track_filter(handle, nil, 0)
+      }
+      checkFaults()
+    }
+  }
+
+  func cueTimesNs(track: Int) -> [Int64] { keyframeTimesNs(track: track) }
+
+  func cueClusters(track: Int, fromNs: Int64, toNs: Int64) -> [(timeNs: Int64, offset: Int64)] {
+    var times = DovoTimes(), offsets = DovoTimes()
+    guard dovo_reader_cue_clusters(handle, Int64(track), fromNs, toNs, &times, &offsets) == 1 else {
+      checkFaults()
+      return []
+    }
+    defer {
+      dovo_times_free(times)
+      dovo_times_free(offsets)
+    }
+    guard let tPtr = times.ptr, let oPtr = offsets.ptr else { return [] }
+    let count = min(times.len, offsets.len)
+    return (0..<count).map { (tPtr[$0], oPtr[$0]) }
+  }
+
+  func cueClusterOffsets(track: Int) -> [Int64] {
+    var offsets = DovoTimes()
+    guard dovo_reader_cue_cluster_offsets(handle, Int64(track), &offsets) == 1 else {
+      checkFaults()
+      return []
+    }
+    defer { dovo_times_free(offsets) }
+    guard let ptr = offsets.ptr else { return [] }
+    return Array(UnsafeBufferPointer(start: ptr, count: offsets.len))
+  }
+
+  func packets(inClusterAt offset: Int64) -> [MediaPacket] {
+    var list = DovoPacketList()
+    guard dovo_reader_packets_in_cluster(handle, offset, &list) == 1 else {
+      checkFaults()
+      return []
+    }
+    defer { dovo_packets_free(list) }
+    guard let ptr = list.ptr else { return [] }
+    return (0..<list.len).map { CoreMediaReader.packet(ptr[$0]) }
   }
 }
 
