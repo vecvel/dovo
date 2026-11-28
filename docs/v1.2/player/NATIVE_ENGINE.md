@@ -1085,15 +1085,17 @@ the layouts): open a reader over a file path or a platform source (`DovoSource`:
 optional reopen for background work, release), read its tracks (a version number changes when a
 reader learns or changes tracks), attachments, duration and capabilities, seek, take packets (the
 payload is handed over and released with `dovo_buffer_free`; a mid-stream format arrives with its
-packet), and the extras a reader offers (`DOVO_CAP_KEYFRAME_INDEX`: indexed keyframe times). A trap in
+packet), and the extras a reader offers (`DOVO_CAP_KEYFRAME_INDEX`, `DOVO_CAP_TRACK_FILTER`,
+`DOVO_CAP_MATROSKA_CUES`, `DOVO_CAP_KEYFRAME_SCAN`, `DOVO_CAP_CHAPTERS`, `DOVO_CAP_DISC_INFO`). A trap in
 the core (overflow, a bad index; the release profile keeps overflow checks, as Swift traps) ends that
 reader instead of the app: the interface catches it, counts it (`dovo_core_faults`) and keeps its
 description (`dovo_core_last_fault`); nothing is logged. The harness fails on any fault.
 
 **Swift side.** `apple/Common/CoreMediaReader.swift` wraps a core reader as a `MediaReader`; readers
-with extras get a subclass that conforms to the same protocol the Swift reader did
-(`CoreIndexedMediaReader: MediaKeyframeIndex`), so the player, probe, packager and rewrap writer don't
-know which language a reader is in. `MediaReaders.open` routes each moved container to the core.
+with extras get a subclass that conforms to the same protocols the Swift readers did
+(`CoreIndexedMediaReader: MediaKeyframeIndex`, `CoreMatroskaReader: MediaTrackFiltering`,
+`CoreTsMediaReader: MediaKeyframeScanning`, `CoreDiscReader: MediaChapterProviding, MediaDiscInfo, MediaKeyframeScanning`),
+so the player, probe, packager and rewrap writer don't know which language a reader is in. `MediaReaders.open` routes each moved container to the core.
 
 **Builds.** Apple: `core/build-apple.sh` builds iOS device, iOS simulator (arm64 + x86_64) and macOS
 (arm64) and makes `Frameworks/DovoCore.xcframework` (git-ignored), which `DovoMediaEngine.podspec`

@@ -193,6 +193,20 @@ enum {
   DOVO_CAP_TRACK_FILTER = 2,
   /// Matroska cluster cue queries and cluster packet reads.
   DOVO_CAP_MATROSKA_CUES = 4,
+  /// dovo_reader_scan_keyframes runs a fast keyframe pass.
+  DOVO_CAP_KEYFRAME_SCAN = 8,
+  /// dovo_reader_chapter_count / dovo_reader_chapter expose chapter markers.
+  DOVO_CAP_CHAPTERS = 16,
+  /// dovo_reader_disc_info exposes disc medium name and byte size.
+  DOVO_CAP_DISC_INFO = 32,
+};
+
+/// Result status from dovo_disc_open_*.
+enum {
+  DOVO_DISC_OK = 0,
+  DOVO_DISC_NOT_DISC = 1,
+  DOVO_DISC_ENCRYPTED = 2,
+  DOVO_DISC_NO_TITLE = 3,
 };
 
 uint32_t dovo_reader_capabilities(const DovoReader *reader);
@@ -213,6 +227,38 @@ int32_t dovo_reader_cue_cluster_offsets(DovoReader *reader, int64_t track, DovoT
 
 /// Packets of the Matroska cluster at `offset`: 1, or 0 when unsupported.
 int32_t dovo_reader_packets_in_cluster(DovoReader *reader, int64_t offset, DovoPacketList *out);
+
+size_t dovo_reader_chapter_count(const DovoReader *reader);
+
+/// Chapter `index`: 1, or 0 when out of range.
+int32_t dovo_reader_chapter(const DovoReader *reader, size_t index, int64_t *out_start_ns, DovoBytes *out_title);
+
+/// Disc name and byte size: 1, or 0 when not a disc reader.
+int32_t dovo_reader_disc_info(const DovoReader *reader, DovoBytes *out_name, int64_t *out_bytes);
+
+typedef uint8_t (*DovoKeyframeProgress)(void *ctx, int64_t pts_ns, uint8_t change);
+
+/// Runs the fast keyframe pass on `video_track`: 1, or 0 when cancelled / unsupported.
+int32_t dovo_reader_scan_keyframes(DovoReader *reader, int64_t video_track, DovoKeyframeProgress progress, void *ctx,
+                                   DovoTimes *out_keys, DovoTimes *out_changes, int64_t *out_end_ns);
+
+/// Detects MPEG-TS packet size (188/192/204) and first packet offset: 1, or 0 when not TS.
+int32_t dovo_ts_packet_layout(const uint8_t *head, size_t len, int64_t *out_size, int64_t *out_start);
+
+/// 1 when `path` is a disc candidate (.iso, .bdmv, .ifo, or directory).
+int32_t dovo_disc_is_candidate(const char *path);
+
+/// Opens a Blu-ray or DVD disc at `path`; sets `*out_error` to DOVO_DISC_*.
+DovoReader *dovo_disc_open_path(const char *path, int32_t *out_error);
+
+/// Opens a Blu-ray or DVD `.iso` via `source` (taking ownership of `source`); sets `*out_error`.
+DovoReader *dovo_disc_open_iso(DovoSource source, const char *key, int32_t *out_error);
+
+/// Lists UDF directory entries (`\n`-separated names) in an `.iso` file: 1, or 0 on failure.
+int32_t dovo_udf_entries(const char *iso_path, const char *dir, DovoBuffer *out_names);
+
+/// Blu-ray disc titles/streams/duplicates summary for diagnostics/checks; sets `*out_error`.
+int32_t dovo_bluray_summary(const char *path, int32_t *out_error, DovoBuffer *out_lines);
 
 /// Releases a payload the core handed out.
 void dovo_buffer_free(DovoBuffer buffer);

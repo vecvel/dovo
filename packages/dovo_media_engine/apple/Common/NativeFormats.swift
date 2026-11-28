@@ -51,7 +51,7 @@ enum NativeFormats {
     case "S_HDMV/PGS": return .pgs
     case "S_VOBSUB": return .vobsub
     case "S_DVBSUB": return .dvb
-    case TeletextSubtitleDecoder.codecId: return .teletext
+    case "S_TELETEXT": return .teletext
     default: return nil
     }
   }

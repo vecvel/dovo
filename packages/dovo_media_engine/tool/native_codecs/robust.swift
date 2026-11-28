@@ -821,3 +821,16 @@ func robustReplay(_ options: RobustOptions) {
   }
   exit(0)
 }
+
+private final class DataByteSource: MediaByteSource {
+  private let data: Data
+  var size: Int64 { Int64(data.count) }
+
+  init(_ data: Data) { self.data = data }
+
+  func read(_ offset: Int64, _ count: Int) -> Data? {
+    guard count >= 0, offset >= 0, offset <= size, Int64(count) <= size - offset else { return nil }
+    let start = data.startIndex + Int(offset)
+    return data.subdata(in: start..<(start + count))
+  }
+}

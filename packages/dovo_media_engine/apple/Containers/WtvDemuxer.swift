@@ -439,3 +439,108 @@ final class WtvDemuxer: MediaReader {
     return nil
   }
 }
+
+/// Cuts a video elementary stream into access units at picture boundaries until WTV moves to Rust.
+private final class PsVideoAssembler {
+  struct AccessUnit {
+    let bytes: [UInt8]
+    let pts: Int64?
+    let dts: Int64?
+  }
+
+  enum Codec { case mpeg12, mpeg4, h264, hevc }
+
+  private let codec: Codec
+  private var buffer: [UInt8] = []
+  private var marks: [(offset: Int, pts: Int64, dts: Int64?)] = []
+  private var auStart: Int?
+  private var auPts: Int64?
+  private var auDts: Int64?
+  private var hasPicture = false
+  private var scanFrom = 0
+
+  init(codec: Codec) { self.codec = codec }
+
+  func reset() {
+    buffer.removeAll(keepingCapacity: true)
+    marks.removeAll()
+    auStart = nil
+    hasPicture = false
+    scanFrom = 0
+  }
+
+  func push(_ bytes: ArraySlice<UInt8>, pts: Int64?, dts: Int64?) -> [AccessUnit] {
+    if let pts { marks.append((buffer.count, pts, dts)) }
+    buffer += bytes
+    var out: [AccessUnit] = []
+    var i = max(scanFrom, 0)
+    while i + 5 < buffer.count {
+      guard buffer[i] == 0, buffer[i + 1] == 0, buffer[i + 2] == 1 else {
+        i += 1
+        continue
+      }
+      let code = buffer[i + 3]
+      var boundary = false
+      var picture = false
+      switch codec {
+      case .mpeg12:
+        boundary = code == 0xB3 || code == 0xB8 || code == 0x00
+        picture = code == 0x00
+      case .mpeg4:
+        boundary = code == 0xB0 || code == 0xB5 || code == 0xB3 || code == 0xB6 || code <= 0x2F
+        picture = code == 0xB6
+      case .h264:
+        let type = code & 0x1F
+        if [6, 7, 8, 9].contains(type) { boundary = true }
+        if type == 1 || type == 2 || type == 5 {
+          picture = true
+          boundary = buffer[i + 4] & 0x80 != 0
+        }
+      case .hevc:
+        let type = (code >> 1) & 0x3F
+        if (code & 1) << 5 | buffer[i + 4] >> 3 != 0 { break }
+        if (32...35).contains(type) || type == 39 { boundary = true }
+        if type <= 31 {
+          picture = true
+          boundary = buffer[i + 5] & 0x80 != 0
+        }
+      }
+      if boundary, hasPicture, let s = auStart {
+        let cut = (codec == .h264 || codec == .hevc) && i > s && buffer[i - 1] == 0 ? i - 1 : i
+        out.append(AccessUnit(bytes: Array(buffer[s..<cut]), pts: auPts, dts: auDts))
+        startUnit(at: cut)
+      } else if auStart == nil {
+        startUnit(at: i)
+      }
+      if picture { hasPicture = true }
+      i += 3
+    }
+    scanFrom = i
+    if let s = auStart, s > 1 << 16 {
+      buffer.removeFirst(s)
+      scanFrom -= s
+      marks = marks.map { ($0.offset - s, $0.pts, $0.dts) }
+      auStart = 0
+    }
+    return out
+  }
+
+  private func startUnit(at offset: Int) {
+    auStart = offset
+    hasPicture = false
+    auPts = nil
+    auDts = nil
+    while let first = marks.first, first.offset <= offset + 3 {
+      auPts = first.pts
+      auDts = first.dts
+      marks.removeFirst()
+    }
+  }
+
+  func flush() -> AccessUnit? {
+    guard let s = auStart, hasPicture, s < buffer.count else { return nil }
+    let unit = AccessUnit(bytes: Array(buffer[s...]), pts: auPts, dts: auDts)
+    reset()
+    return unit
+  }
+}

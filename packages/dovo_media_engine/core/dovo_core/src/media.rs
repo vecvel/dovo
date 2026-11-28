@@ -6,7 +6,7 @@
 //! that form, so the formats table has one entry per codec whatever the container.
 
 /// What a track carries (the values are the platform layers').
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 #[repr(i32)]
 pub enum TrackKind {
     #[default]
@@ -216,6 +216,29 @@ pub trait Reader: Send {
     fn packets_in_cluster(&mut self, _offset: i64) -> Option<Vec<Packet>> {
         None
     }
+
+    /// Chapters on the reader's timeline (CAP_CHAPTERS).
+    fn chapters(&self) -> &[Chapter] {
+        &[]
+    }
+
+    /// Disc medium name ("Blu-ray" / "DVD") and size in bytes (CAP_DISC_INFO).
+    fn disc_info(&self) -> Option<(&'static str, i64)> {
+        None
+    }
+
+    /// Fast keyframe scan across the stream (CAP_KEYFRAME_SCAN).
+    fn scan_keyframes(&mut self, _video_track: i64, _progress: &mut dyn FnMut(i64, bool) -> bool) -> Option<KeyframeScan> {
+        None
+    }
+}
+
+/// Keyframe presentation times, configuration change points, and end timestamp (ns).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct KeyframeScan {
+    pub keys: Vec<i64>,
+    pub changes: Vec<i64>,
+    pub end_ns: i64,
 }
 
 /// The reader knows its keyframes without reading the file (Reader::keyframe_times_ns).
@@ -224,3 +247,9 @@ pub const CAP_KEYFRAME_INDEX: u32 = 1;
 pub const CAP_TRACK_FILTER: u32 = 2;
 /// The reader exposes Matroska cluster cue queries and cluster packet reads.
 pub const CAP_MATROSKA_CUES: u32 = 4;
+/// The reader supports fast keyframe scanning (Reader::scan_keyframes).
+pub const CAP_KEYFRAME_SCAN: u32 = 8;
+/// The reader exposes chapter markers (Reader::chapters).
+pub const CAP_CHAPTERS: u32 = 16;
+/// The reader exposes disc name and byte size (Reader::disc_info).
+pub const CAP_DISC_INFO: u32 = 32;

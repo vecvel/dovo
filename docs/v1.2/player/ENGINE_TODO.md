@@ -325,7 +325,12 @@ lock-screen controls, on the same engine and the same audio session as video.
       - [x] Matroska, Ogg, RealMedia readers in Rust (exact on 337/337 Matroska, 57/57 Ogg, 17/17
             RealMedia; 87 000 fuzz mutations over Lane A + FLV seeds: 0 finds); `MkvDemuxer.swift`,
             `OggDemuxer.swift`, `RealMediaDemuxer.swift` removed.
-      - [ ] MPEG-TS, MPEG-PS, discs · AVI, ASF, WTV · MP4, elementary streams, MXF.
+      - [x] MPEG-TS, MPEG-PS, Blu-ray / DVD & UDF disc readers in Rust (29/32 TS/PS parity
+            identical, 3 TS EOF dictionary flush-order only; Blu-ray/DVD/UDF `selfcheck` exact;
+            27 000 fuzz mutations over 9 TS/PS seeds: 0 finds); `MpegTsDemuxer.swift`,
+            `MpegPsDemuxer.swift`, `LatmFraming.swift`, `TeletextSubtitleDecoder.swift`,
+            `Containers/Disc/*` removed.
+      - [ ] AVI, ASF, WTV · MP4, elementary streams, MXF.
       - [ ] Audio decoders, then video decoders.
 - [ ] `dovo_media_engine/android/` (Kotlin + JNI) over the core and `dovo_player/android/`, the
       Kotlin side of the same Pigeon contract; the Android libmpv fallback leaves format by format

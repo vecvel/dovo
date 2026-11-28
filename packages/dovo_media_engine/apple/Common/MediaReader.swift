@@ -203,7 +203,7 @@ enum MediaReaders {
   /// A local file or an http(s) link with one of [extensions], or a disc: an `.iso` image, a
   /// Blu-ray `index.bdmv`, or a local folder (a disc root, its BDMV or VIDEO_TS folder).
   static func isCandidate(_ url: URL) -> Bool {
-    (extensions.contains(url.pathExtension.lowercased()) && isReadable(url)) || DiscLocation.isCandidate(url)
+    (extensions.contains(url.pathExtension.lowercased()) && isReadable(url)) || CoreMediaReader.isDiscCandidate(url)
   }
 
   /// A local file or an http(s) link with one of [fallbackExtensions].
@@ -223,21 +223,12 @@ enum MediaReaders {
   /// The reader for [url]; nil when no reader knows it, a DiscError when it is a disc that can't
   /// play (encrypted, no title).
   static func openChecked(_ url: URL) throws -> MediaReader? {
-    if DiscLocation.isCandidate(url) {
-      guard let disc = DiscLocation.find(url) else {
-        // An `.iso` without a disc on it, or a folder that holds none.
-        return nil
-      }
-      switch disc.kind {
-      case .bluRay: return try BluRayPlaylistReader(disc: BluRayDisc.open(disc))
-      case .dvd: return try DvdDiscReader.open(disc)
-      }
+    if CoreMediaReader.isDiscCandidate(url) {
+      return try CoreMediaReader.openDisc(url)
     }
     guard let source = ByteSources.open(url) else { return nil }
     let reopen: (() -> MediaByteSource?)? = url.isFileURL ? { ByteSources.open(url) } : nil
-    let reader = open(source, extension: url.pathExtension.lowercased(), reopen: reopen)
-    if let ps = reader as? MpegPsDemuxer, let palette = MpegPsDemuxer.discPalette(forVob: url) { ps.useDiscPalette(palette) }
-    return reader
+    return open(source, extension: url.pathExtension.lowercased(), reopen: reopen)
   }
 
   /// The reader for [source]: by its first bytes, with [ext] breaking ties (MPEG-TS has no magic
@@ -246,8 +237,8 @@ enum MediaReaders {
     guard let head = source.read(0, Int(min(source.size, 1024))) else { return nil }
     switch sniff([UInt8](head)) {
     case .matroska: return CoreMediaReader.open(source, container: .matroska, extension: ext, reopen: reopen)
-    case .mpegTs: return MpegTsDemuxer(source: source)
-    case .mpegPs: return MpegPsDemuxer(source: source)
+    case .mpegTs: return CoreMediaReader.open(source, container: .mpegTs, extension: ext, reopen: reopen)
+    case .mpegPs: return CoreMediaReader.open(source, container: .mpegPs, extension: ext, reopen: reopen)
     case .avi: return AviDemuxer(source: source)
     case .flv: return CoreMediaReader.open(source, container: .flv, extension: ext, reopen: reopen)
     case .ogg: return CoreMediaReader.open(source, container: .ogg, extension: ext, reopen: reopen)
@@ -259,9 +250,13 @@ enum MediaReaders {
     case .realMedia: return CoreMediaReader.open(source, container: .realMedia, extension: ext, reopen: reopen)
     case nil:
       // A transport stream that starts mid-packet resyncs inside the reader.
-      if ["ts", "m2ts", "mts", "m2t", "tsv"].contains(ext) { return MpegTsDemuxer(source: source) }
+      if ["ts", "m2ts", "mts", "m2t", "tsv"].contains(ext) {
+        return CoreMediaReader.open(source, container: .mpegTs, extension: ext, reopen: reopen)
+      }
       // A program stream whose first pack isn't at offset 0 (the reader finds it).
-      if ["mpg", "mpeg", "vob", "m2p"].contains(ext) { return MpegPsDemuxer(source: source) }
+      if ["mpg", "mpeg", "vob", "m2p"].contains(ext) {
+        return CoreMediaReader.open(source, container: .mpegPs, extension: ext, reopen: reopen)
+      }
       // MXF with a run-in before its header partition.
       if ext == "mxf" { return MxfDemuxer(source: source) }
       // Raw streams and plain audio files have no common signature: each format checks its own.
@@ -291,7 +286,7 @@ enum MediaReaders {
     if head.count >= 8, ["ftyp", "moov", "mdat", "free", "wide", "skip", "pnot", "styp", "sidx"].contains(where: { at(4, Array($0.utf8)) }) {
       return .mp4
     }
-    if MpegTsDemuxer.packetLayout(head) != nil { return .mpegTs }
+    if CoreMediaReader.isTsLayout(head) { return .mpegTs }
     return nil
   }
 }

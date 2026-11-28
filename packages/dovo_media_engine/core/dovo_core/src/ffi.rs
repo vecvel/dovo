@@ -605,6 +605,268 @@ pub unsafe extern "C" fn dovo_reader_capabilities(reader: *const DovoReader) -> 
 }
 
 /// # Safety
+/// `reader` must be valid.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_reader_chapter_count(reader: *const DovoReader) -> usize {
+    let r = unsafe { &*reader };
+    guard(0, || r.reader.chapters().len())
+}
+
+/// # Safety
+/// `reader` and out pointers must be valid.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_reader_chapter(
+    reader: *const DovoReader,
+    index: usize,
+    out_start_ns: *mut i64,
+    out_title: *mut DovoBytes,
+) -> i32 {
+    let r = unsafe { &*reader };
+    let Some(c) = r.reader.chapters().get(index) else { return 0 };
+    unsafe {
+        out_start_ns.write(c.start_ns);
+        out_title.write(DovoBytes::opt(&c.title.as_ref().map(|s| s.as_bytes())));
+    }
+    1
+}
+
+/// # Safety
+/// `reader` and out pointers must be valid.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_reader_disc_info(reader: *const DovoReader, out_name: *mut DovoBytes, out_bytes: *mut i64) -> i32 {
+    let r = unsafe { &*reader };
+    let Some((name, bytes)) = r.reader.disc_info() else { return 0 };
+    unsafe {
+        out_name.write(DovoBytes::of(name.as_bytes()));
+        out_bytes.write(bytes);
+    }
+    1
+}
+
+/// # Safety
+/// `reader` and out pointers must be valid.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_reader_scan_keyframes(
+    reader: *mut DovoReader,
+    video_track: i64,
+    progress: Option<extern "C" fn(*mut c_void, i64, u8) -> u8>,
+    ctx: *mut c_void,
+    out_keys: *mut DovoTimes,
+    out_changes: *mut DovoTimes,
+    out_end_ns: *mut i64,
+) -> i32 {
+    let r = unsafe { &mut *reader };
+    if r.failed {
+        return 0;
+    }
+    let res = guard(None, || {
+        let mut cb = |pts_ns: i64, change: bool| -> bool { progress.is_none_or(|f| f(ctx, pts_ns, change as u8) != 0) };
+        Some(r.reader.scan_keyframes(video_track, &mut cb))
+    });
+    let Some(res) = res else {
+        r.failed = true;
+        return 0;
+    };
+    let Some(scan) = res else { return 0 };
+    unsafe {
+        out_keys.write(DovoTimes::from_vec(scan.keys));
+        out_changes.write(DovoTimes::from_vec(scan.changes));
+        out_end_ns.write(scan.end_ns);
+    }
+    1
+}
+
+/// # Safety
+/// `head` must hold `len` readable bytes; `out_size` and `out_start` may be valid pointers.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_ts_packet_layout(head: *const u8, len: usize, out_size: *mut i64, out_start: *mut i64) -> i32 {
+    if head.is_null() || len == 0 {
+        return 0;
+    }
+    let slice = unsafe { std::slice::from_raw_parts(head, len) };
+    let Some((size, start)) = containers::mpeg_ts::MpegTsReader::packet_layout(slice) else { return 0 };
+    if !out_size.is_null() {
+        unsafe { out_size.write(size) };
+    }
+    if !out_start.is_null() {
+        unsafe { out_start.write(start) };
+    }
+    1
+}
+
+/// # Safety
+/// `path` must be valid UTF-8 C string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_disc_is_candidate(path: *const c_char) -> i32 {
+    if path.is_null() {
+        return 0;
+    }
+    let p = unsafe { CStr::from_ptr(path) }.to_string_lossy();
+    i32::from(containers::disc::is_candidate(std::path::Path::new(p.as_ref())))
+}
+
+fn disc_error_code(err: containers::disc::fs::DiscError) -> i32 {
+    match err {
+        containers::disc::fs::DiscError::Encrypted => 2,
+        containers::disc::fs::DiscError::NoTitle => 3,
+    }
+}
+
+/// # Safety
+/// `path` must be valid UTF-8 C string; `out_error` may be NULL.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_disc_open_path(path: *const c_char, out_error: *mut i32) -> *mut DovoReader {
+    let set_err = |code: i32| {
+        if !out_error.is_null() {
+            unsafe { out_error.write(code) };
+        }
+    };
+    if path.is_null() {
+        set_err(1);
+        return ptr::null_mut();
+    }
+    let path_str = unsafe { CStr::from_ptr(path) }.to_string_lossy().into_owned();
+    guard(
+        {
+            set_err(3);
+            ptr::null_mut()
+        },
+        || {
+            let Some(location) = containers::disc::fs::DiscLocation::find_path(std::path::Path::new(&path_str)) else {
+                set_err(1);
+                return ptr::null_mut();
+            };
+            match containers::disc::open_location(&location) {
+                Ok(reader) => {
+                    set_err(0);
+                    DovoReader::new(reader)
+                }
+                Err(e) => {
+                    set_err(disc_error_code(e));
+                    ptr::null_mut()
+                }
+            }
+        },
+    )
+}
+
+/// # Safety
+/// `source` must be valid (ownership transferred); `key` NULL or UTF-8 C string; `out_error` may be NULL.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_disc_open_iso(source: DovoSource, key: *const c_char, out_error: *mut i32) -> *mut DovoReader {
+    let source: Source = Arc::new(CallbackSource { callbacks: source, lock: Mutex::new(()) });
+    let key_str = if key.is_null() { String::new() } else { unsafe { CStr::from_ptr(key) }.to_string_lossy().into_owned() };
+    let set_err = |code: i32| {
+        if !out_error.is_null() {
+            unsafe { out_error.write(code) };
+        }
+    };
+    guard(
+        {
+            set_err(3);
+            ptr::null_mut()
+        },
+        || {
+            let Some(location) = containers::disc::fs::DiscLocation::find_iso(source, key_str) else {
+                set_err(1);
+                return ptr::null_mut();
+            };
+            match containers::disc::open_location(&location) {
+                Ok(reader) => {
+                    set_err(0);
+                    DovoReader::new(reader)
+                }
+                Err(e) => {
+                    set_err(disc_error_code(e));
+                    ptr::null_mut()
+                }
+            }
+        },
+    )
+}
+
+/// # Safety
+/// `iso_path`, `dir`, and `out_names` must be valid.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_udf_entries(iso_path: *const c_char, dir: *const c_char, out_names: *mut DovoBuffer) -> i32 {
+    if iso_path.is_null() || dir.is_null() || out_names.is_null() {
+        return 0;
+    }
+    let path_str = unsafe { CStr::from_ptr(iso_path) }.to_string_lossy().into_owned();
+    let dir_str = unsafe { CStr::from_ptr(dir) }.to_string_lossy().into_owned();
+    guard(0, || {
+        use containers::disc::fs::DiscFileSystem;
+        let Some(src) = FileSource::open(std::path::Path::new(&path_str)) else { return 0 };
+        let Some(udf) = containers::disc::udf::DiscUdf::open(Arc::new(src)) else { return 0 };
+        let Some(entries) = udf.entries(&dir_str) else { return 0 };
+        let mut names: Vec<String> = entries.into_iter().map(|e| e.name).collect();
+        names.sort();
+        unsafe { out_names.write(DovoBuffer::from_vec(names.join("\n").into_bytes())) };
+        1
+    })
+}
+
+/// # Safety
+/// `path` and `out_lines` must be valid; `out_error` may be NULL.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_bluray_summary(path: *const c_char, out_error: *mut i32, out_lines: *mut DovoBuffer) -> i32 {
+    let set_err = |code: i32| {
+        if !out_error.is_null() {
+            unsafe { out_error.write(code) };
+        }
+    };
+    if path.is_null() || out_lines.is_null() {
+        set_err(1);
+        return 0;
+    }
+    let path_str = unsafe { CStr::from_ptr(path) }.to_string_lossy().into_owned();
+    guard(0, || {
+        use containers::disc::bluray::BluRayDisc;
+        use containers::disc::bluray_files::BdStreamKind;
+        use containers::disc::fs::{DiscKind, DiscLocation};
+        let Some(loc) = DiscLocation::find_path(std::path::Path::new(&path_str)) else {
+            set_err(1);
+            return 0;
+        };
+        if loc.kind != DiscKind::BluRay {
+            set_err(1);
+            return 0;
+        }
+        let disc = match BluRayDisc::open(&loc) {
+            Ok(d) => d,
+            Err(e) => {
+                set_err(disc_error_code(e));
+                return 0;
+            }
+        };
+        let mut out = String::new();
+        for t in &disc.titles {
+            out.push_str(&format!("T\t{}\t{}\t{}\t{}\t{}\n", t.playlist, t.duration_ns, t.chapters, t.angles, t.clips.join(",")));
+        }
+        for (hidden, of) in &disc.duplicates {
+            out.push_str(&format!("D\t{hidden}\t{of}\n"));
+        }
+        for s in &disc.main_title().streams {
+            let kind = match s.kind {
+                BdStreamKind::Video => "video",
+                BdStreamKind::Audio => "audio",
+                BdStreamKind::Subtitle => "subtitle",
+                BdStreamKind::TextSubtitle => "textSubtitle",
+                BdStreamKind::Interactive => "interactive",
+                BdStreamKind::SecondaryAudio => "secondaryAudio",
+                BdStreamKind::SecondaryVideo => "secondaryVideo",
+            };
+            let pid = s.pid.map(|p| p.to_string()).unwrap_or_else(|| "-".to_string());
+            let lang = s.language.as_deref().unwrap_or("-");
+            out.push_str(&format!("S\t{kind}\t{pid}\t{}\t{lang}\n", s.coding_type));
+        }
+        set_err(0);
+        unsafe { out_lines.write(DovoBuffer::from_vec(out.into_bytes())) };
+        1
+    })
+}
+
+/// # Safety
 /// `reader` and `out` must be valid.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_reader_keyframe_times(reader: *mut DovoReader, track: i64, out: *mut DovoTimes) -> i32 {

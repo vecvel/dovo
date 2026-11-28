@@ -11,6 +11,22 @@ import Foundation
 import DovoCore
 #endif
 
+/// Why a disc doesn't open.
+public enum DiscError: Error, Equatable {
+  /// AACS / BD+ or CSS protected content: never played, never worked around.
+  case encrypted
+  /// No title worth playing (every playlist shorter than a minute, or none readable).
+  case noTitle
+
+  /// The message the player shows (no path in it).
+  public var message: String {
+    switch self {
+    case .encrypted: return "encrypted disc"
+    case .noTitle: return "no playable title on the disc"
+    }
+  }
+}
+
 /// A reader of the engine core.
 class CoreMediaReader: MediaReader {
   fileprivate let handle: OpaquePointer
@@ -36,25 +52,93 @@ class CoreMediaReader: MediaReader {
   static func open(_ source: MediaByteSource, container: MediaContainer, extension ext: String,
                    reopen: (() -> MediaByteSource?)? = nil) -> MediaReader? {
     let raw = Int32(code(container))
+    let before = dovo_core_faults()
     let opened: OpaquePointer?
     if let file = source as? FileByteSource {
       opened = dovo_reader_open_file(file.path, raw, ext)
     } else {
       opened = dovo_reader_open(CoreSource.callbacks(source, reopen: reopen), raw, ext)
     }
-    let before = dovo_core_faults()
     guard let handle = opened else {
       reportFault(since: before)
       return nil
     }
+    return wrap(handle: handle, container: container)
+  }
+
+  private static func wrap(handle: OpaquePointer, container: MediaContainer) -> MediaReader {
     let capabilities = dovo_reader_capabilities(handle)
+    if capabilities & UInt32(DOVO_CAP_DISC_INFO) != 0 {
+      return CoreDiscReader(handle: handle, container: container)
+    }
     if capabilities & UInt32(DOVO_CAP_MATROSKA_CUES) != 0 {
       return CoreMatroskaReader(handle: handle, container: container)
     }
     if capabilities & UInt32(DOVO_CAP_KEYFRAME_INDEX) != 0 {
       return CoreIndexedMediaReader(handle: handle, container: container)
     }
+    if capabilities & UInt32(DOVO_CAP_KEYFRAME_SCAN) != 0 {
+      return CoreTsMediaReader(handle: handle, container: container)
+    }
     return CoreMediaReader(handle: handle, container: container)
+  }
+
+  static func isDiscCandidate(_ url: URL) -> Bool {
+    let ext = url.pathExtension.lowercased()
+    if ["iso", "bdmv", "ifo"].contains(ext) {
+      if url.isFileURL { return true }
+      let scheme = url.scheme?.lowercased()
+      return (scheme == "http" || scheme == "https") && ext == "iso"
+    }
+    guard url.isFileURL else { return false }
+    return dovo_disc_is_candidate(url.path) == 1
+  }
+
+  static func openDisc(_ url: URL) throws -> MediaReader? {
+    var err: Int32 = Int32(DOVO_DISC_NOT_DISC)
+    let before = dovo_core_faults()
+    let opened: OpaquePointer?
+    if url.pathExtension.lowercased() == "iso", !url.isFileURL {
+      guard let source = ByteSources.open(url) else { return nil }
+      opened = dovo_disc_open_iso(CoreSource.callbacks(source, reopen: { ByteSources.open(url) }), url.absoluteString, &err)
+    } else {
+      guard url.isFileURL else { return nil }
+      opened = dovo_disc_open_path(url.path, &err)
+    }
+    if err == Int32(DOVO_DISC_ENCRYPTED) { throw DiscError.encrypted }
+    if err == Int32(DOVO_DISC_NO_TITLE) { throw DiscError.noTitle }
+    guard let handle = opened else {
+      reportFault(since: before)
+      return nil
+    }
+    let container = mediaContainer(dovo_reader_container(handle)) ?? .mpegTs
+    return wrap(handle: handle, container: container)
+  }
+
+  static func isTsLayout(_ head: [UInt8]) -> Bool {
+    head.withUnsafeBufferPointer { buf in
+      guard let base = buf.baseAddress else { return false }
+      return dovo_ts_packet_layout(base, buf.count, nil, nil) == 1
+    }
+  }
+
+  private static func mediaContainer(_ raw: Int32) -> MediaContainer? {
+    switch raw {
+    case Int32(DOVO_CONTAINER_MATROSKA): return .matroska
+    case Int32(DOVO_CONTAINER_MPEG_TS): return .mpegTs
+    case Int32(DOVO_CONTAINER_MPEG_PS): return .mpegPs
+    case Int32(DOVO_CONTAINER_AVI): return .avi
+    case Int32(DOVO_CONTAINER_FLV): return .flv
+    case Int32(DOVO_CONTAINER_OGG): return .ogg
+    case Int32(DOVO_CONTAINER_ASF): return .asf
+    case Int32(DOVO_CONTAINER_MP4): return .mp4
+    case Int32(DOVO_CONTAINER_MXF): return .mxf
+    case Int32(DOVO_CONTAINER_WTV): return .wtv
+    case Int32(DOVO_CONTAINER_ELEMENTARY): return .elementary
+    case Int32(DOVO_CONTAINER_AUDIO_FILE): return .audioFile
+    case Int32(DOVO_CONTAINER_REAL_MEDIA): return .realMedia
+    default: return nil
+    }
   }
 
   private static func code(_ container: MediaContainer) -> Int {
@@ -273,6 +357,79 @@ final class CoreMatroskaReader: CoreIndexedMediaReader, MediaTrackFiltering {
     guard let ptr = list.ptr else { return [] }
     return (0..<list.len).map { CoreMediaReader.packet(ptr[$0]) }
   }
+}
+
+private final class ScanProgressBox {
+  let progress: (Int64, Bool) -> Bool
+  init(_ progress: @escaping (Int64, Bool) -> Bool) { self.progress = progress }
+}
+
+private func scanKeyframesImpl(_ reader: CoreMediaReader, videoTrack: Int,
+                              progress: @escaping (Int64, Bool) -> Bool) -> (keys: [Int64], changes: [Int64], endNs: Int64)? {
+  let box = ScanProgressBox(progress)
+  var keys = DovoTimes(), changes = DovoTimes()
+  var endNs: Int64 = 0
+  let ok = withExtendedLifetime(box) {
+    let ctx = Unmanaged.passUnretained(box).toOpaque()
+    return dovo_reader_scan_keyframes(
+      reader.handle, Int64(videoTrack),
+      { ctx, ptsNs, change in
+        guard let ctx else { return 0 }
+        let b = Unmanaged<ScanProgressBox>.fromOpaque(ctx).takeUnretainedValue()
+        return b.progress(ptsNs, change != 0) ? 1 : 0
+      },
+      ctx, &keys, &changes, &endNs
+    )
+  }
+  guard ok == 1 else {
+    reader.checkFaults()
+    return nil
+  }
+  defer {
+    dovo_times_free(keys)
+    dovo_times_free(changes)
+  }
+  let ks = keys.ptr.map { Array(UnsafeBufferPointer(start: $0, count: keys.len)) } ?? []
+  let cs = changes.ptr.map { Array(UnsafeBufferPointer(start: $0, count: changes.len)) } ?? []
+  return (ks, cs, endNs)
+}
+
+/// MPEG-TS core reader with fast keyframe scanning.
+class CoreTsMediaReader: CoreMediaReader, MediaKeyframeScanning {
+  func scanKeyframes(videoTrack: Int, progress: (Int64, Bool) -> Bool) -> (keys: [Int64], changes: [Int64], endNs: Int64)? {
+    withoutActuallyEscaping(progress) { escaping in
+      scanKeyframesImpl(self, videoTrack: videoTrack, progress: escaping)
+    }
+  }
+}
+
+/// Blu-ray disc playlist reader from the core.
+final class CoreDiscReader: CoreTsMediaReader, MediaChapterProviding, MediaDiscInfo {
+  private(set) lazy var chapters: [MediaChapter] = {
+    let count = dovo_reader_chapter_count(handle)
+    var out: [MediaChapter] = []
+    out.reserveCapacity(count)
+    for i in 0..<count {
+      var startNs: Int64 = 0
+      var title = DovoBytes()
+      if dovo_reader_chapter(handle, i, &startNs, &title) == 1 {
+        out.append(MediaChapter(startNs: startNs, title: CoreMediaReader.string(title)))
+      }
+    }
+    return out
+  }()
+
+  private lazy var info: (String, Int64) = {
+    var name = DovoBytes()
+    var bytes: Int64 = 0
+    if dovo_reader_disc_info(handle, &name, &bytes) == 1 {
+      return (CoreMediaReader.string(name) ?? "Blu-ray", bytes)
+    }
+    return ("Blu-ray", 0)
+  }()
+
+  var discName: String { info.0 }
+  var discBytes: Int64 { info.1 }
 }
 
 /// A Swift byte source as the core's callbacks.

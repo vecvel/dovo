@@ -1037,3 +1037,25 @@ final class WmvCodes {
     ]
   }
 }
+
+private struct BitCursor {
+  private let bytes: [UInt8]
+  private var position = 0
+
+  init(_ bytes: [UInt8]) { self.bytes = bytes }
+
+  mutating func skip(_ n: Int) { position += n }
+
+  mutating func flag() -> Bool { read(1) == 1 }
+
+  mutating func read(_ n: Int) -> Int {
+    var v = 0
+    for _ in 0..<n {
+      let byte = position >> 3
+      let bit = byte < bytes.count ? Int(bytes[byte] >> (7 - UInt8(position & 7))) & 1 : 0
+      v = v << 1 | bit
+      position += 1
+    }
+    return v
+  }
+}

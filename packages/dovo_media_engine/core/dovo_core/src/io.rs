@@ -23,6 +23,11 @@ pub trait ByteSource: Send + Sync {
     fn is_local_file(&self) -> bool {
         false
     }
+
+    /// Path on disk when opened from a local file.
+    fn file_path(&self) -> Option<&std::path::Path> {
+        None
+    }
 }
 
 pub type Source = Arc<dyn ByteSource>;
@@ -108,6 +113,10 @@ impl ByteSource for FileSource {
 
     fn is_local_file(&self) -> bool {
         true
+    }
+
+    fn file_path(&self) -> Option<&std::path::Path> {
+        Some(&self.path)
     }
 }
 
