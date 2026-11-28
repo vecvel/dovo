@@ -14,6 +14,7 @@ class DovoMarqueeText extends StatefulWidget {
     this.style,
     this.velocity = 36,
     this.fadeWidth = DovoSpacing.xl,
+    this.leftBleed = 0,
   });
 
   final String text;
@@ -24,6 +25,10 @@ class DovoMarqueeText extends StatefulWidget {
 
   /// Width of the horizontal edge alpha mask when text extends past an edge.
   final double fadeWidth;
+
+  /// Extra visual distance to the left of the layout box that scrolling text can slide into
+  /// while dissolving to transparent (e.g. into the empty margin beside a Back icon).
+  final double leftBleed;
 
   @override
   State<DovoMarqueeText> createState() => _DovoMarqueeTextState();
@@ -121,72 +126,89 @@ class _DovoMarqueeTextState extends State<DovoMarqueeText> with SingleTickerProv
       });
 
       final line = Text(widget.text, maxLines: 1, softWrap: false, style: style);
+      final bleed = widget.leftBleed.clamp(0.0, 40.0);
+      final maskWidth = maxWidth + bleed;
       return SizedBox(
         width: maxWidth,
         height: lineHeight,
-        child: ClipRect(
-          child: AnimatedBuilder(
-            animation: _controller,
-            builder: (context, child) {
-              final frame = _evaluate(_controller.value);
-              final leftMaxFade = math.min(widget.fadeWidth, maxWidth * 0.25);
-              final rightMaxFade = math.min(DovoSpacing.sm, maxWidth * 0.12);
-              final leftProgress = leftMaxFade <= 0 ? 0.0 : (frame.offset / leftMaxFade).clamp(0.0, 1.0);
-              final rightProgress = rightMaxFade <= 0 ? 0.0 : ((travel - frame.offset) / rightMaxFade).clamp(0.0, 1.0);
-              final leftStop = ((leftMaxFade * leftProgress) / maxWidth).clamp(0.0, 0.25);
-              final rightStop = 1.0 - ((rightMaxFade * rightProgress) / maxWidth).clamp(0.0, 0.12);
-              final needsMask = leftProgress > 0 || rightProgress > 0 || frame.opacity < 1;
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned(
+              left: -bleed,
+              right: 0,
+              top: 0,
+              bottom: 0,
+              child: IgnorePointer(
+                child: ClipRect(
+                  child: AnimatedBuilder(
+                    animation: _controller,
+                    builder: (context, child) {
+                      final frame = _evaluate(_controller.value);
+                      final leftMaxFade = math.min(widget.fadeWidth + bleed, maskWidth * 0.35);
+                      final rightMaxFade = math.min(DovoSpacing.sm, maskWidth * 0.12);
+                      final leftRampSpan = bleed > 0 ? math.max(bleed * 0.5, 4.0) : leftMaxFade;
+                      final leftProgress = leftRampSpan <= 0 ? 0.0 : (frame.offset / leftRampSpan).clamp(0.0, 1.0);
+                      final rightProgress =
+                          rightMaxFade <= 0 ? 0.0 : ((travel - frame.offset) / rightMaxFade).clamp(0.0, 1.0);
+                      final leftStop = ((leftMaxFade / maskWidth) * (bleed > 0 ? 1.0 : leftProgress)).clamp(0.0, 0.35);
+                      final rightStop = 1.0 - ((rightMaxFade * rightProgress) / maskWidth).clamp(0.0, 0.12);
+                      final needsMask = leftProgress > 0 || rightProgress > 0 || frame.opacity < 1;
 
-              final stops = <double>[];
-              final colors = <Color>[];
-              if (leftStop > 0.001) {
-                for (var i = 0; i <= _fadeSteps; i++) {
-                  final t = i / _fadeSteps;
-                  final alpha = 1.0 - leftProgress * (1.0 - _smoothTail(t));
-                  stops.add(leftStop * t);
-                  colors.add(DovoColors.maskOpaque.withValues(alpha: frame.opacity * alpha));
-                }
-              } else {
-                stops.add(0.0);
-                colors.add(DovoColors.maskOpaque.withValues(alpha: frame.opacity));
-              }
-              if (rightStop < 0.999) {
-                for (var i = 0; i <= _fadeSteps; i++) {
-                  final t = i / _fadeSteps;
-                  final alpha = 1.0 - rightProgress * (1.0 - _smoothTail(1.0 - t));
-                  stops.add(rightStop + (1.0 - rightStop) * t);
-                  colors.add(DovoColors.maskOpaque.withValues(alpha: frame.opacity * alpha));
-                }
-              } else {
-                stops.add(1.0);
-                colors.add(DovoColors.maskOpaque.withValues(alpha: frame.opacity));
-              }
+                      final stops = <double>[];
+                      final colors = <Color>[];
+                      if (leftProgress > 0 && leftStop > 0.001) {
+                        for (var i = 0; i <= _fadeSteps; i++) {
+                          final t = i / _fadeSteps;
+                          final alpha = 1.0 - leftProgress * (1.0 - _smoothTail(t));
+                          stops.add(leftStop * t);
+                          colors.add(DovoColors.maskOpaque.withValues(alpha: frame.opacity * alpha));
+                        }
+                      } else {
+                        stops.add(0.0);
+                        colors.add(DovoColors.maskOpaque.withValues(alpha: frame.opacity));
+                      }
+                      if (rightStop < 0.999) {
+                        for (var i = 0; i <= _fadeSteps; i++) {
+                          final t = i / _fadeSteps;
+                          final alpha = 1.0 - rightProgress * (1.0 - _smoothTail(1.0 - t));
+                          stops.add(rightStop + (1.0 - rightStop) * t);
+                          colors.add(DovoColors.maskOpaque.withValues(alpha: frame.opacity * alpha));
+                        }
+                      } else {
+                        stops.add(1.0);
+                        colors.add(DovoColors.maskOpaque.withValues(alpha: frame.opacity));
+                      }
 
-              Widget content = Transform.translate(
-                offset: Offset(-frame.offset, 0),
-                child: OverflowBox(
-                  alignment: Alignment.centerLeft,
-                  minWidth: textWidth,
-                  maxWidth: textWidth + 1,
-                  minHeight: lineHeight,
-                  maxHeight: lineHeight,
-                  child: child,
+                      Widget content = Transform.translate(
+                        offset: Offset(bleed - frame.offset, 0),
+                        child: OverflowBox(
+                          alignment: Alignment.centerLeft,
+                          minWidth: textWidth,
+                          maxWidth: textWidth + 1,
+                          minHeight: lineHeight,
+                          maxHeight: lineHeight,
+                          child: child,
+                        ),
+                      );
+                      if (needsMask) {
+                        content = ShaderMask(
+                          blendMode: BlendMode.modulate,
+                          shaderCallback: (bounds) => LinearGradient(
+                            colors: colors,
+                            stops: stops,
+                          ).createShader(bounds),
+                          child: content,
+                        );
+                      }
+                      return content;
+                    },
+                    child: line,
+                  ),
                 ),
-              );
-              if (needsMask) {
-                content = ShaderMask(
-                  blendMode: BlendMode.modulate,
-                  shaderCallback: (bounds) => LinearGradient(
-                    colors: colors,
-                    stops: stops,
-                  ).createShader(bounds),
-                  child: content,
-                );
-              }
-              return content;
-            },
-            child: line,
-          ),
+              ),
+            ),
+          ],
         ),
       );
     });
