@@ -473,13 +473,11 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
             Expanded(
               child: title == null
                   ? const SizedBox.shrink()
-                  : Padding(
-                      padding: const EdgeInsets.only(right: DovoSpacing.xs),
-                      child: DovoMarqueeText(
-                        title,
-                        style: DovoTextStyles.headline,
-                        leftBleed: widget.onBack != null ? DovoSpacing.lg : 0,
-                      ),
+                  : DovoMarqueeText(
+                      title,
+                      style: DovoTextStyles.headline,
+                      leftBleed: widget.onBack != null ? DovoSpacing.lg : 0,
+                      rightBleed: hasMedia ? DovoSpacing.sm : 0,
                     ),
             ),
             if (hasMedia) ...[
