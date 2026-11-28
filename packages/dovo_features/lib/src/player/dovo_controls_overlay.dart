@@ -499,10 +499,8 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
                   semanticLabel: native.pipActive ? 'Exit Picture in Picture' : 'Picture in Picture',
                   onPressed: () => unawaited(_togglePictureInPicture(native)),
                 ),
-              if (showAvAirPlay)
-                const AirPlayButton(key: ValueKey('player-airplay-video'), tint: DovoColors.textPrimary)
-              else if (showAudioAirPlay)
-                const PlayerAirPlayButton(),
+              if (showAvAirPlay || showAudioAirPlay)
+                _buildAirPlayButton(native, showAvAirPlay: showAvAirPlay),
               DovoIconButton(
                 icon: DovoIcons.unlock,
                 iconSize: 20,
@@ -520,6 +518,29 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
           ],
         );
       }),
+    );
+  }
+
+  static const double _systemPickerHitOpacity = 0.02;
+
+  Widget _buildAirPlayButton(PlayerNativeState native, {required bool showAvAirPlay}) {
+    final usesSystemPicker = showAvAirPlay || defaultTargetPlatform == TargetPlatform.iOS;
+    final picker = showAvAirPlay
+        ? const AirPlayButton(key: ValueKey('player-airplay-video'), tint: DovoColors.textPrimary)
+        : const PlayerAirPlayButton();
+    if (!usesSystemPicker) return picker;
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        Opacity(opacity: _systemPickerHitOpacity, child: picker),
+        IgnorePointer(
+          child: DovoIcon(
+            DovoIcons.airplay,
+            size: DovoIconSizes.lg,
+            color: native.airPlayActive ? DovoColors.primaryLight : DovoColors.textPrimary,
+          ),
+        ),
+      ],
     );
   }
 
