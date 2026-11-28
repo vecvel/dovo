@@ -1,13 +1,12 @@
 // The touch surface behind the player's controls. Taps and double taps keep their meaning (the
 // overlay decides: show/hide the controls, double-tap seek on the sides); on top of that:
 //
-// * pinch zooms the frame up to 3× around the fingers and pans it while zoomed; a quick pinch out
-//   snaps to fill and a quick pinch in back to fit, like iOS Photos; releasing below fit springs
-//   back;
+// * pinch zooms the frame up to 3× around the fingers and pans it with two fingers while zoomed;
+//   a quick pinch out snaps to fill and a quick pinch in back to fit, like iOS Photos; releasing
+//   below fit springs back;
 // * one finger sideways scrubs, with the target time in a HUD, and seeks on release;
 // * one finger up or down changes the screen brightness on the left half (iOS) and the player's
-//   volume on the right half, each with a small level HUD;
-// * while zoomed, one finger pans instead.
+//   volume on the right half, each with a small level HUD, whether zoomed or not.
 //
 // Swipes that start in the system gesture strips at the top and bottom edge are left to iOS. The
 // lock button replaces this surface entirely, so a locked player ignores every gesture.
@@ -242,7 +241,7 @@ final playerBrightnessProvider = NotifierProvider<PlayerBrightness, double?>(Pla
 
 // ---- Gestures
 
-enum _Mode { none, undecided, scrub, brightness, volume, pinch, pan }
+enum _Mode { none, undecided, scrub, brightness, volume, pinch }
 
 /// Movement, in logical pixels, before a one-finger swipe picks its axis.
 const double playerSwipeDecideDistance = 10;
@@ -380,7 +379,7 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
   // ---- scale callbacks (one finger is a scale gesture with one pointer)
 
   void _onScaleStart(ScaleStartDetails d) {
-    // A pinch that just lost a finger is settling; the remaining finger pans once it has.
+    // A pinch that just lost a finger is settling.
     if (d.pointerCount >= 2 || !_settle.isAnimating) _settle.stop();
     final view = ref.read(playerViewProvider);
     _startScale = view.scale;
@@ -400,8 +399,8 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
       _mode = _Mode.pinch;
       return;
     }
-    if (_mode == _Mode.pinch || view.isZoomed) {
-      _mode = _Mode.pan;
+    if (_mode == _Mode.pinch) {
+      _mode = _Mode.none;
       return;
     }
     _startLocal = _downLocal;
@@ -429,11 +428,6 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
         offset = scale <= 1 ? Offset.zero : clampPlayerPan(offset, scale, _size, aspect, turns);
         _view.setZoom(scale, offset);
         _showHud(ZoomHud(_zoomLabel(scale, playerFillScale(_size, aspect, turns))));
-      case _Mode.pan:
-        if (_settle.isAnimating) return;
-        final view = ref.read(playerViewProvider);
-        final offset = clampPlayerPan(view.offset + d.focalPointDelta, view.scale, _size, _aspect, view.quarterTurns);
-        _view.setZoom(view.scale, offset);
       case _Mode.undecided:
         final moved = d.localFocalPoint - _startLocal;
         if (moved.distance < playerSwipeDecideDistance || _edgeStart) return;
@@ -535,9 +529,6 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
       case _Mode.pinch:
         _pinchClock.stop();
         _settlePinch();
-      case _Mode.pan:
-        final view = ref.read(playerViewProvider);
-        if (!view.isZoomed) _animateZoom(1, Offset.zero);
       case _Mode.scrub || _Mode.brightness || _Mode.volume:
         _finishOneFinger(commit: true);
       case _Mode.undecided || _Mode.none:

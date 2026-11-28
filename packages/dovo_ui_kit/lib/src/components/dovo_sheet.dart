@@ -332,7 +332,7 @@ class _DovoSheetState extends State<_DovoSheet> with SingleTickerProviderStateMi
           0.0,
           math.min(
             availableHeight * widget.maxHeightFactor,
-            availableHeight - keyboard - topInset - DovoSpacing.xs,
+            availableHeight - keyboard - topInset - DovoSpacing.sm,
           ),
         );
         // A portrait phone sheet spans the screen; from 600 px it spans the screen minus the page

@@ -281,16 +281,54 @@ void main() {
     await h.engine.dispose();
   });
 
-  testWidgets('one finger pans a zoomed video instead of scrubbing', (tester) async {
+  testWidgets('two fingers pan a zoomed video while one finger keeps scrubbing, brightness and volume', (tester) async {
     final h = await _pump(tester);
     await _open(tester, h);
+    await _hideControls(tester);
     final container = _container(tester);
     await _pinch(tester, spreadTo: 120, over: const Duration(milliseconds: 900));
     expect(container.read(playerViewProvider).isZoomed, isTrue);
-    await tester.dragFrom(const Offset(437, 201), const Offset(120, 0));
+
+    // Two fingers drag together: pans without changing playback position.
+    final a = await tester.createGesture(pointer: 21);
+    final b = await tester.createGesture(pointer: 22);
+    await a.down(const Offset(400, 200), timeStamp: Duration.zero);
+    await b.down(const Offset(470, 200), timeStamp: Duration.zero);
+    await tester.pump();
+    for (var i = 1; i <= 5; i++) {
+      final stamp = Duration(milliseconds: i * 32);
+      await a.moveBy(const Offset(24, 0), timeStamp: stamp);
+      await b.moveBy(const Offset(24, 0), timeStamp: stamp);
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await a.up(timeStamp: const Duration(milliseconds: 192));
+    await b.up(timeStamp: const Duration(milliseconds: 192));
     await _settle(tester);
     expect(container.read(playerViewProvider).offset.dx, greaterThan(0));
     expect(container.read(playerControllerProvider).position, const Duration(minutes: 1));
+
+    // One finger on a zoomed video still scrubs, adjusts volume (right) and brightness (left).
+    final right = await tester.startGesture(const Offset(700, 300));
+    for (var i = 0; i < 6; i++) {
+      await right.moveBy(const Offset(0, -18));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await right.up();
+    await _settle(tester);
+    expect(container.read(playerControllerProvider).volume, greaterThan(80));
+
+    final left = await tester.startGesture(const Offset(150, 300));
+    for (var i = 0; i < 6; i++) {
+      await left.moveBy(const Offset(0, -18));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await left.up();
+    await _settle(tester);
+    expect(h.port.brightnessValue, greaterThan(0.4));
+
+    await tester.dragFrom(const Offset(300, 200), const Offset(120, 0));
+    await _settle(tester);
+    expect(container.read(playerControllerProvider).position, greaterThan(const Duration(minutes: 1)));
     await h.engine.dispose();
   });
 

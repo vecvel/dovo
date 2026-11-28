@@ -157,7 +157,7 @@ void main() {
     });
   });
 
-  testWidgets('sheet inner MediaQuery clears top padding and max height keeps xs gap below status bar', (tester) async {
+  testWidgets('sheet inner MediaQuery clears top padding and max height keeps sm gap below status bar', (tester) async {
     final context = await _pumpHost(tester);
     double? innerTop;
     showDovoSheet<void>(
@@ -174,11 +174,11 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(innerTop, 0);
-    // 874 - top(62) - DovoSpacing.xs(4) = 808 -> outer sheet container sits at y = 66.
+    // 874 - top(62) - DovoSpacing.sm(8) = 804 -> outer sheet container sits at y = 70.
     final sheetBox = find.byWidgetPredicate(
-      (w) => w is ConstrainedBox && w.constraints.maxHeight == 874 - 62 - DovoSpacing.xs,
+      (w) => w is ConstrainedBox && w.constraints.maxHeight == 874 - 62 - DovoSpacing.sm,
     );
-    expect(tester.getTopLeft(sheetBox).dy, closeTo(62 + DovoSpacing.xs, 1.0));
+    expect(tester.getTopLeft(sheetBox).dy, closeTo(62 + DovoSpacing.sm, 1.0));
   });
 
   testWidgets('sheet in nested navigator above bottom bar stays below status bar on any viewport height', (tester) async {
@@ -215,12 +215,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Available height above bottom bar is 874 - 83 = 791; top still stops at 62 + xs(4) = 66.
+    // Available height above bottom bar is 874 - 83 = 791; top still stops at 62 + sm(8) = 70.
     final sheetBox = find.byWidgetPredicate(
-      (w) => w is ConstrainedBox && w.constraints.maxHeight == 791 - 62 - DovoSpacing.xs,
+      (w) => w is ConstrainedBox && w.constraints.maxHeight == 791 - 62 - DovoSpacing.sm,
     );
     expect(sheetBox, findsOneWidget);
-    expect(tester.getTopLeft(sheetBox).dy, closeTo(62 + DovoSpacing.xs, 1.0));
+    expect(tester.getTopLeft(sheetBox).dy, closeTo(62 + DovoSpacing.sm, 1.0));
     expect(tester.getBottomLeft(sheetBox).dy, closeTo(791, 1.0));
   });
 }
